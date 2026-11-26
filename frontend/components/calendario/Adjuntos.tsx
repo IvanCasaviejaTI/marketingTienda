@@ -40,7 +40,7 @@ function IconoDe({ nombre }: { nombre: string }) {
   return <Icono className={`h-5 w-5 shrink-0 ${tono}`} aria-hidden />
 }
 
-const AYUDA = `Excel, CSV, PDF, Word, imágenes o ZIP · hasta ${pesoLegible(MAX_BYTES_ADJUNTO)} cada uno, ${MAX_ADJUNTOS} por tarea`
+export const AYUDA = `Excel, CSV, PDF, Word, imágenes o ZIP · hasta ${pesoLegible(MAX_BYTES_ADJUNTO)} cada uno, ${MAX_ADJUNTOS} por tarea`
 
 const BOTON_ADJUNTAR = 'flex min-h-[44px] items-center gap-2 rounded-xl border border-dashed border-slate-400 px-3 text-sm font-semibold text-slate-700 transition hover:border-brand-500 hover:bg-brand-50 hover:text-brand-800 active:scale-[.98] disabled:opacity-60 dark:border-slate-600 dark:text-slate-200 dark:hover:border-brand-400 dark:hover:bg-brand-500/10 dark:hover:text-brand-100 sm:min-h-[40px]'
 
@@ -50,7 +50,7 @@ function detalleDeError(e: unknown): string | null {
 }
 
 /** El selector escondido y su botón: elegir uno o varios archivos. */
-function BotonAdjuntar({ onElegidos, cargando = false, etiqueta = 'Adjuntar archivo', clase = BOTON_ADJUNTAR }: {
+export function BotonAdjuntar({ onElegidos, cargando = false, etiqueta = 'Adjuntar archivo', clase = BOTON_ADJUNTAR }: {
   onElegidos: (archivos: File[]) => void
   cargando?: boolean
   etiqueta?: string
@@ -132,10 +132,39 @@ export function ElegirAdjuntos({ valor, onCambiar, ayuda }: {
 }
 
 /**
- * Los archivos del pedido, para bajar (y, quien puede, adjuntar más o sacar
- * alguno). `desde`: la tarea de la que son.
+ * Subir archivos al pedido: lo que hace «Adjuntar archivo» (con sus avisos:
+ * muy pesado, de un tipo que no va, ya hay 5). Lo usan la lista y, en la
+ * tarjeta, el botón de al lado del título «Archivos» (26/11/2026).
  */
-export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conAyuda = true }: {
+export function useAdjuntar(desde: string, propios: number, onCambio: (lista?: Adjunto[]) => void) {
+  const [subiendo, setSubiendo] = useState(false)
+  const [avisos, setAvisos] = useState<string[]>([])
+
+  async function subir(elegidos: File[]) {
+    const r = sumarArchivos([], elegidos, propios)
+    setAvisos(r.avisos)
+    if (r.lista.length === 0) return
+    setSubiendo(true)
+    try {
+      const { data } = await adjuntosApi.subir(desde, r.lista)
+      toast.success(r.lista.length === 1 ? 'Se adjuntó el archivo al pedido.' : `Se adjuntaron ${r.lista.length} archivos al pedido.`)
+      onCambio(data.adjuntos)
+    } catch (e) {
+      setAvisos([detalleDeError(e) ?? 'No se pudo adjuntar. Probá de nuevo.'])
+    } finally {
+      setSubiendo(false)
+    }
+  }
+
+  return { subir, subiendo, avisos }
+}
+
+/**
+ * Los archivos del pedido, para bajar (y, quien puede, adjuntar más o sacar
+ * alguno). `desde`: la tarea de la que son. `conBoton` en false: el botón
+ * para adjuntar va en otro lado (en la tarjeta, al lado del título).
+ */
+export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conAyuda = true, conBoton = true }: {
   desde: string
   adjuntos: Adjunto[]
   puedeAdjuntar: boolean
@@ -144,13 +173,14 @@ export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conA
   /** Qué se puede adjuntar, debajo del botón mientras no hay ninguno. En
    *  la ficha de la acción no: se repetiría en cada tarea abierta. */
   conAyuda?: boolean
+  /** Con su botón «Adjuntar archivo» abajo. */
+  conBoton?: boolean
 }) {
   const [bajando, setBajando] = useState<string | null>(null)
-  const [subiendo, setSubiendo] = useState(false)
   const [sacando, setSacando] = useState<string | null>(null)
   const [confirmando, setConfirmando] = useState<string | null>(null)
-  const [avisos, setAvisos] = useState<string[]>([])
   const propios = adjuntos.length
+  const { subir, subiendo, avisos } = useAdjuntar(desde, propios, onCambio)
 
   async function bajar(a: Adjunto) {
     if (bajando) return
@@ -170,22 +200,6 @@ export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conA
       toast.error(`No se pudo bajar «${a.nombre}». Probá de nuevo.`)
     } finally {
       setBajando(null)
-    }
-  }
-
-  async function subir(elegidos: File[]) {
-    const r = sumarArchivos([], elegidos, propios)
-    setAvisos(r.avisos)
-    if (r.lista.length === 0) return
-    setSubiendo(true)
-    try {
-      const { data } = await adjuntosApi.subir(desde, r.lista)
-      toast.success(r.lista.length === 1 ? 'Se adjuntó el archivo al pedido.' : `Se adjuntaron ${r.lista.length} archivos al pedido.`)
-      onCambio(data.adjuntos)
-    } catch (e) {
-      setAvisos([detalleDeError(e) ?? 'No se pudo adjuntar. Probá de nuevo.'])
-    } finally {
-      setSubiendo(false)
     }
   }
 
@@ -257,7 +271,7 @@ export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conA
           ))}
         </ul>
       )}
-      {puedeAdjuntar && propios < MAX_ADJUNTOS && (
+      {conBoton && puedeAdjuntar && propios < MAX_ADJUNTOS && (
         <div>
           <BotonAdjuntar onElegidos={files => void subir(files)} cargando={subiendo} clase={claseDeBoton('secundario', 'border-dashed')} />
           {adjuntos.length === 0 && conAyuda && <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">{AYUDA}</p>}

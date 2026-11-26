@@ -1,12 +1,14 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
 import {
-  ArrowRight, Building2, Check, ChevronDown, Clock, Download, ExternalLink, FileArchive, Link2, UserRound, X,
+  AlignLeft, ArrowRight, Check, ChevronDown, CircleDot, Download, ExternalLink, FileArchive, Images, Link2,
+  MessageSquareText, Paperclip, Pencil, X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { calendarioApi, entregasApi } from '@/lib/api'
+import { LO_QUE_HIZO, actividadDeLaTarjeta, type Actividad } from '@/lib/calendario/actividad'
 import {
   camposDe, enviosPorFecha, etiquetaDecision, fechaDelEnvio, fechaYHora, nombreDeFase, pasoEnLaVista, proximoPaso,
   reaperturas, seNombranLasFases, tipoDePieza, versionAnterior,
@@ -25,8 +27,8 @@ import { useCatalogoDeTipos } from '@/store/tiposDeTarea'
 import { detalleSinPedido, pedidoEnLista } from '@/lib/calendario/tipos-de-tarea'
 import { defColumna, quienLaHaceTexto } from '@/lib/calendario/tablero'
 import { useDialogo } from '../useDialogo'
-import { ListaDeAdjuntos } from '../Adjuntos'
-import { cuantosArchivos } from '@/lib/calendario/adjuntos'
+import { AYUDA, BotonAdjuntar, ListaDeAdjuntos, useAdjuntar } from '../Adjuntos'
+import { MAX_ADJUNTOS } from '@/lib/calendario/adjuntos'
 import { FormularioEntrega } from './FormularioEntrega'
 import { EditarTarjetaSinAccion } from './EditarTarjetaSinAccion'
 import {
@@ -38,8 +40,8 @@ import { SumarArchivos } from './SumarArchivos'
 import { Revisor } from './Revisor'
 import { urlDeImagen } from './useImagen'
 import {
-  Aviso, Boton, CAJA, CAMPO, Indicador, LINEA, NumeroDeMarca, Seccion, TEXTO, TEXTO_SUAVE, claseDeBoton,
-  type TonoDeIndicador,
+  Aviso, Boton, CAJA, CAMPO, Indicador, Iniciales, LINEA, NumeroDeMarca, PANEL, RECUADRO, Seccion, TEXTO, TEXTO_SUAVE,
+  claseDeBoton, type TonoDeIndicador,
 } from './ui'
 
 function detalleDeError(e: unknown): string | null {
@@ -82,6 +84,16 @@ function Contenido({ tareaId }: { tareaId: string }) {
   const cajaRef = useRef<HTMLDivElement>(null)
   const cerrarRef = useRef<HTMLButtonElement>(null)
   useDialogo(true, cajaRef, cerrarRef)
+  // Los envíos de «Lo que mandaron» que abrió o cerró quien mira (los demás:
+  // el último abierto). Acá arriba porque también los abre el costado: tocar
+  // las imágenes de un envío en «Comentarios y actividad» lo abre y lo trae.
+  const [enviosTocados, setEnviosTocados] = useState<Record<string, boolean>>({})
+  const verEnvio = useCallback((versionId: string) => {
+    setEnviosTocados(t => ({ ...t, [versionId]: true }))
+    window.setTimeout(() => {
+      document.getElementById(`envio-${versionId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 60)
+  }, [])
 
   useEffect(() => {
     let vivo = true
@@ -189,7 +201,8 @@ function Contenido({ tareaId }: { tareaId: string }) {
   // del mismo tamaño, así no pega un salto al pasar de mirar a entregar o
   // revisar (los formularios van centrados, con un ancho de lectura). En el
   // teléfono, la pantalla entera, como antes. Viendo la tarjeta, al costado
-  // van los comentarios (17/11/2026, "como tiene Trello en un costado").
+  // van los comentarios y la actividad (17/11/2026, "como tiene Trello en un
+  // costado"; desde el 26/11/2026, en su propio panel gris).
   const ancho = 'sm:h-[94dvh] sm:max-w-[96vw] xl:max-w-7xl'
 
   return (
@@ -248,14 +261,18 @@ function Contenido({ tareaId }: { tareaId: string }) {
               // formulario quedaba sin nombres. A esa persona no se le ofrece.
               puedeConfigurar={detalle.puedo.configurar && veCalendario(user)}
               onRecargar={() => setRecarga(n => n + 1)}
+              enviosTocados={enviosTocados}
+              onAbrirEnvio={(id, abierto) => setEnviosTocados(t => ({ ...t, [id]: abierto }))}
+              onVerEnvio={verEnvio}
             />
-            {/* En pantalla grande, los comentarios al costado; en una chica,
-                van al final del resumen (ver Resumen). */}
-            <Comentarios
+            {/* En pantalla grande, los comentarios y la actividad al costado,
+                en su panel gris; en una chica, van al final (ver Resumen). */}
+            <ComentariosYActividad
               detalle={detalle}
               onRecargar={() => setRecarga(n => n + 1)}
+              onVerEnvio={verEnvio}
               donde="costado"
-              className="hidden min-h-0 border-l border-slate-200 dark:border-slate-800 lg:flex lg:w-80 lg:shrink-0 lg:flex-col xl:w-96"
+              className="hidden min-h-0 lg:block lg:w-[22rem] lg:shrink-0 xl:w-[26rem]"
             />
           </div>
         )}
@@ -285,8 +302,16 @@ function Encabezado({ detalle, sePuedeCerrar, onCerrar, cerrarRef }: {
   // los junta a todos en "Otro".
   const { tipos } = useCatalogoDeTipos()
   const queEs = (t?.tipo && tipos?.find(x => x.clave === t.tipo)?.nombre) || (detalle ? tipoDePieza(detalle.tipoPieza).nombre : '')
+  const columna = detalle?.columna ? defColumna(detalle.columna) : null
+  // «La hace», como con una agencia: «Entrega Nao» se leía como un sustantivo.
+  const laHace = t?.quienLaHace && t.quienLaHace.tipo !== 'tienda'
+    ? quienLaHaceTexto(t.quienLaHace)
+    : t?.asignadoA != null ? detalle?.personas[String(t.asignadoA)] ?? 'alguien' : 'nadie todavía'
   return (
-    <header className="flex shrink-0 items-start gap-3 border-b border-slate-300 px-4 pb-3 pt-4 dark:border-slate-700 sm:px-6">
+    // Como la tarjeta de Trello (26/11/2026): el título grande y abajo una
+    // fila de datos, cada uno con su rótulo (en qué columna está, quién la
+    // hace y cuándo vence). Lo que se hace con ellos va más abajo.
+    <header className="flex shrink-0 items-start gap-3 border-b border-slate-300 px-4 pb-4 pt-4 dark:border-slate-700 sm:px-6 sm:pt-5">
       <div className="min-w-0 flex-1">
         {detalle ? (
           <>
@@ -299,26 +324,26 @@ function Encabezado({ detalle, sePuedeCerrar, onCerrar, cerrarRef }: {
                 <span className="truncate">{detalle.accion.nombre}</span>
               </span>
             </p>
-            <h2 id="entregas-titulo" className="mt-1 text-xl font-semibold leading-tight text-slate-900 dark:text-slate-100">{t?.titulo}</h2>
-            <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600 dark:text-slate-400">
-              {detalle.columna && (
-                <Indicador claseMarca={defColumna(detalle.columna).punto}>{defColumna(detalle.columna).titulo}</Indicador>
+            <h2 id="entregas-titulo" className="mt-1 break-words text-2xl font-semibold leading-tight text-slate-900 dark:text-slate-100">{t?.titulo}</h2>
+            <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-sm">
+              {columna && (
+                <Dato rotulo="Estado">
+                  <span className="flex items-center gap-1.5 font-semibold">
+                    <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-[1px] ${columna.punto}`} />
+                    {columna.titulo}
+                  </span>
+                </Dato>
               )}
-              {t?.quienLaHace && t.quienLaHace.tipo !== 'tienda' ? (
-                <span className="flex items-center gap-1"><Building2 className="h-4 w-4" aria-hidden /> La hace {quienLaHaceTexto(t.quienLaHace)}</span>
-              ) : (
-                // «La hace», como con una agencia: «Entrega Nao» se leía como un sustantivo.
-                <span className="flex items-center gap-1"><UserRound className="h-4 w-4" aria-hidden /> La hace {t?.asignadoA != null ? detalle.personas[String(t.asignadoA)] ?? 'alguien' : 'nadie todavía'}</span>
-              )}
+              <Dato rotulo="La hace">{laHace}</Dato>
               {t?.vence && (
-                <span className={`flex items-center gap-1 ${vencida ? 'font-semibold text-red-700 dark:text-red-400' : ''}`}>
-                  <Clock className="h-4 w-4" /> {vencida ? 'Venció el' : 'Vence el'} {fechaCorta(t.vence)}
-                </span>
+                <Dato rotulo={vencida ? 'Venció' : 'Vence'}>
+                  <span className={vencida ? 'font-semibold text-red-700 dark:text-red-400' : ''}>{fechaCorta(t.vence)}</span>
+                </Dato>
               )}
-            </p>
+            </dl>
           </>
         ) : (
-          <h2 id="entregas-titulo" className="text-xl font-semibold text-slate-900 dark:text-slate-100">Entregas</h2>
+          <h2 id="entregas-titulo" className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Entregas</h2>
         )}
       </div>
       {sePuedeCerrar && (
@@ -327,6 +352,16 @@ function Encabezado({ detalle, sePuedeCerrar, onCerrar, cerrarRef }: {
         </button>
       )}
     </header>
+  )
+}
+
+/** Un dato del encabezado con su rótulo arriba, en gris («Vence» / «26/11»). */
+function Dato({ rotulo, children }: { rotulo: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-semibold text-slate-600 dark:text-slate-400">{rotulo}</dt>
+      <dd className="mt-0.5 break-words text-slate-900 dark:text-slate-100">{children}</dd>
+    </div>
   )
 }
 
@@ -340,14 +375,21 @@ function Encabezado({ detalle, sePuedeCerrar, onCerrar, cerrarRef }: {
  * verdad: «El pedido de lo que nosotros realizamos al principio de todo
  * debería ser lo que quede más arriba. Acá la imagen queda arriba del pedido
  * y confunde: tenés que andar bajando a ver dónde está el pedido. Es a
- * trasmano para la agencia». De arriba para abajo:
+ * trasmano para la agencia». Y esa misma tarde, con una tarjeta de Trello al
+ * lado: «no diferencia la sección de comentarios de la sección del pedido,
+ * está entreverada». Como en Trello, dos columnas que no se mezclan: a la
+ * izquierda, sobre blanco, las partes de la tarjeta, cada una con su ícono y
+ * su título; a la derecha, en su panel gris, los comentarios y la actividad
+ * (ver ComentariosYActividad). De arriba para abajo, a la izquierda:
  *
- *  1. Lo que se pidió, siempre a la vista (ver Pedido).
- *  2. En qué está, en una línea, con un solo botón principal (ver Estado).
- *  3. Lo que mandaron, por fecha: el último envío abierto y los demás
+ *  1. Lo que se pidió, siempre a la vista, con «Editar» si se puede (ver Pedido).
+ *  2. Los archivos del pedido (ver Archivos).
+ *  3. Lo que sigue, con un solo botón principal (ver LoQueSigue).
+ *  4. Lo que mandaron, por fecha: el último envío abierto y los demás
  *     cerrados (ver LoQueMandaron).
- *  4. Los comentarios: al costado desde la notebook grande; en el teléfono,
- *     acá, al final.
+ *
+ * En el teléfono, lo mismo apilado: primero todo eso y al final los
+ * comentarios y la actividad, con su gris de punta a punta.
  *
  * Sin nada de la IA y sin «Faltan N piezas del pedido» (Ivan: «esos son
  * arreglos que debería darte la IA una vez que vos le ponés revisar tarea,
@@ -362,49 +404,53 @@ function Encabezado({ detalle, sePuedeCerrar, onCerrar, cerrarRef }: {
  * corrección y no me abre la tarjeta en sí"): mandar y revisar salen del
  * botón de la línea del estado.
  */
-function Resumen({ detalle, usuarioId, puedeConfigurar, onRecargar }: {
+function Resumen({ detalle, usuarioId, puedeConfigurar, onRecargar, enviosTocados, onAbrirEnvio, onVerEnvio }: {
   detalle: DetalleEntregas
   usuarioId: number | null
   puedeConfigurar: boolean
   onRecargar: () => void
+  /** Los envíos que abrió o cerró quien mira (los demás: el último abierto). */
+  enviosTocados: Record<string, boolean>
+  onAbrirEnvio: (versionId: string, abierto: boolean) => void
+  onVerEnvio: (versionId: string) => void
 }) {
   const setModo = useVistaEntregas(s => s.setModo)
   const envios = enviosPorFecha(detalle.fases)
   return (
-    <div className="min-w-0 flex-1 space-y-8 overflow-y-auto overscroll-contain px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-6">
-      <Pedido detalle={detalle} onRecargar={onRecargar} />
-      <Estado detalle={detalle} usuarioId={usuarioId} onRecargar={onRecargar} />
-      {envios.length > 0 && <LoQueMandaron detalle={detalle} envios={envios} />}
+    <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain">
+      <div className="space-y-8 px-4 py-5 sm:px-6 sm:py-6">
+        <Pedido detalle={detalle} onEditar={puedeConfigurar ? () => setModo('configurar') : undefined} />
+        <Archivos detalle={detalle} onRecargar={onRecargar} />
+        <LoQueSigue detalle={detalle} usuarioId={usuarioId} onRecargar={onRecargar} />
+        {envios.length > 0 && <LoQueMandaron detalle={detalle} envios={envios} tocados={enviosTocados} onAbrir={onAbrirEnvio} />}
 
-      {/* En pantalla chica, los comentarios van acá; en grande, al costado. */}
-      <Comentarios detalle={detalle} onRecargar={onRecargar} donde="abajo" className="flex flex-col lg:hidden" />
+        {/* Una tarjeta sin acción (24/11/2026) no tiene ficha en el calendario:
+            su nombre, su fecha y su responsable se cambian acá. */}
+        {puedeConfigurar && detalle.accion.sinAccion && <EditarTarjetaSinAccion detalle={detalle} onListo={onRecargar} />}
+      </div>
 
-      {/* Una tarjeta sin acción (24/11/2026) no tiene ficha en el calendario:
-          su nombre, su fecha y su responsable se cambian acá. */}
-      {puedeConfigurar && detalle.accion.sinAccion && <EditarTarjetaSinAccion detalle={detalle} onListo={onRecargar} />}
-      {puedeConfigurar && (
-        <Boton variante="link" onClick={() => setModo('configurar')} className="-ml-2">
-          Cambiar el pedido, las fases o quiénes aprueban
-        </Boton>
-      )}
+      {/* En pantalla chica, los comentarios y la actividad van acá, al final,
+          en su gris de punta a punta; en grande, al costado. */}
+      <ComentariosYActividad detalle={detalle} onRecargar={onRecargar} onVerEnvio={onVerEnvio} donde="abajo" className="lg:hidden" />
     </div>
   )
 }
 
 /**
- * En qué está la tarjeta, en una línea, entre dos rayas, con un solo botón
+ * Lo que sigue: en qué está la tarjeta, en una línea, con un solo botón
  * principal: lo que le toca hacer a quien mira («Mandar a aprobar», «Volver
- * a mandar», «Revisar ahora»). Si volvió con cambios, se dice arriba, en una
- * palabra en rojo (qué pidieron está en el último envío, abajo). Con una
- * cadena de varios que aprueban, quién ya aprobó. Con fases armadas a mano
- * (Boceto, Arte final), la línea de fases; las que arma la plataforma
+ * a mandar», «Revisar ahora»). La columna del tablero va arriba, en los
+ * datos del encabezado; acá, el paso. Si volvió con cambios, se dice arriba,
+ * en una palabra en rojo (qué pidieron está en el último envío, abajo). Con
+ * una cadena de varios que aprueban, quién ya aprobó. Con fases armadas a
+ * mano (Boceto, Arte final), la línea de fases; las que arma la plataforma
  * («Pedido», «Reabierta el 26/11», las viejas «Entrega 2») no se nombran.
  *
  * Esperando que lo revisen, quien la hace igual puede mandar otro envío (que
  * reemplaza al que espera) o sumarle archivos (25/11/2026, «ir y venir»):
  * esos van en blanco, porque no son lo que sigue.
  */
-function Estado({ detalle, usuarioId, onRecargar }: {
+function LoQueSigue({ detalle, usuarioId, onRecargar }: {
   detalle: DetalleEntregas
   usuarioId: number | null
   onRecargar: () => void
@@ -426,73 +472,86 @@ function Estado({ detalle, usuarioId, onRecargar }: {
   const [sumando, setSumando] = useState(false)
 
   return (
-    <section aria-label="En qué está" className={`space-y-4 border-y py-4 ${LINEA}`}>
-      {seNombranLasFases(resumen.fases) && <LineaDeFases resumen={resumen} />}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-        <div className="min-w-0">
-          {resumen.momento === 'cambios' && (
-            <p className="mb-1"><Indicador tono="rojo">Volvió con cambios</Indicador></p>
-          )}
-          <p className={`text-lg font-semibold leading-snug ${TEXTO}`}>{paso.texto}</p>
-          {/* Con una cadena de varios, quién ya aprobó y a quién le toca. */}
-          {resumen.momento === 'revision' && enCurso && detalle.aprobadores.length > 1 && (
-            <CadenaDeAprobacion detalle={detalle} version={enCurso} />
-          )}
-        </div>
-        {(mandar || mandaOtro || revisar) && (
-          <div className="flex shrink-0 flex-wrap gap-2">
-            {mandar && (
-              <Boton variante="primario" onClick={() => setModo('entregar')} className="flex-1 sm:flex-none">
-                {resumen.momento === 'cambios' ? 'Volver a mandar' : 'Mandar a aprobar'}
-              </Boton>
+    <Seccion id={`sigue-${tarea.id}`} icono={<CircleDot />} titulo="Lo que sigue">
+      <div className="space-y-4">
+        {seNombranLasFases(resumen.fases) && <LineaDeFases resumen={resumen} />}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+          <div className="min-w-0">
+            {resumen.momento === 'cambios' && (
+              <p className="mb-1"><Indicador tono="rojo">Volvió con cambios</Indicador></p>
             )}
-            {mandaOtro && puedo.sumar && !sumando && (
-              <Boton onClick={() => setSumando(true)} className="flex-1 sm:flex-none">Sumar archivos</Boton>
-            )}
-            {mandaOtro && (
-              <Boton onClick={() => setModo('entregar')} className="flex-1 sm:flex-none">Mandar otro envío</Boton>
-            )}
-            {revisar && (
-              <Boton variante={puedo.comoRespaldo ? 'secundario' : 'primario'} onClick={() => setModo('revisar')} className="flex-1 sm:flex-none">
-                {puedo.comoRespaldo ? 'Revisar como respaldo' : 'Revisar ahora'}
-              </Boton>
+            <p className={`text-base leading-snug ${TEXTO}`}>{paso.texto}</p>
+            {/* Con una cadena de varios, quién ya aprobó y a quién le toca. */}
+            {resumen.momento === 'revision' && enCurso && detalle.aprobadores.length > 1 && (
+              <CadenaDeAprobacion detalle={detalle} version={enCurso} />
             )}
           </div>
+          {(mandar || mandaOtro || revisar) && (
+            <div className="flex shrink-0 flex-wrap gap-2">
+              {mandar && (
+                <Boton variante="primario" onClick={() => setModo('entregar')} className="flex-1 sm:flex-none">
+                  {resumen.momento === 'cambios' ? 'Volver a mandar' : 'Mandar a aprobar'}
+                </Boton>
+              )}
+              {mandaOtro && puedo.sumar && !sumando && (
+                <Boton onClick={() => setSumando(true)} className="flex-1 sm:flex-none">Sumar archivos</Boton>
+              )}
+              {mandaOtro && (
+                <Boton onClick={() => setModo('entregar')} className="flex-1 sm:flex-none">Mandar otro envío</Boton>
+              )}
+              {revisar && (
+                <Boton variante={puedo.comoRespaldo ? 'secundario' : 'primario'} onClick={() => setModo('revisar')} className="flex-1 sm:flex-none">
+                  {puedo.comoRespaldo ? 'Revisar como respaldo' : 'Revisar ahora'}
+                </Boton>
+              )}
+            </div>
+          )}
+        </div>
+        {resumen.momento === 'aprobada' && puedo.devolver && <DevolverAprobada tareaId={tarea.id} onListo={onRecargar} />}
+        {mandaOtro && sumando && enCurso && (
+          <SumarArchivos
+            detalle={detalle}
+            version={enCurso}
+            onListo={() => { setSumando(false); onRecargar(); huboCambios() }}
+            onCancelar={() => setSumando(false)}
+          />
         )}
       </div>
-      {resumen.momento === 'aprobada' && puedo.devolver && <DevolverAprobada tareaId={tarea.id} onListo={onRecargar} />}
-      {mandaOtro && sumando && enCurso && (
-        <SumarArchivos
-          detalle={detalle}
-          version={enCurso}
-          onListo={() => { setSumando(false); onRecargar(); huboCambios() }}
-          onCancelar={() => setSumando(false)}
-        />
-      )}
-    </section>
+    </Seccion>
   )
 }
 
 /**
- * Los comentarios de la tarjeta, como en Trello (17/11/2026: "deberíamos tener
- * una opción de poner comentario como tiene Trello en un costado, para así
- * poder explicar cambios y cosas así"). Los ve y los escribe cualquiera que ve
- * la tarjeta: el equipo y el tablero al que va; a los demás les llega a la
- * campanita.
+ * Los comentarios y la actividad de la tarjeta, como en Trello (17/11/2026:
+ * "deberíamos tener una opción de poner comentario como tiene Trello en un
+ * costado, para así poder explicar cambios y cosas así"; 26/11/2026, con una
+ * tarjeta de Trello al lado: «no diferencia la sección de comentarios de la
+ * sección del pedido, está entreverada»). Su propio panel gris, con su borde
+ * y su título; el campo para escribir arriba y, abajo, del más nuevo al más
+ * viejo, cada comentario en su recuadro blanco con el círculo de iniciales,
+ * el nombre y la hora. La actividad va mezclada por fecha: cada envío con sus
+ * imágenes adentro (tocarlas lo abre en «Lo que mandaron»), lo que se decidió
+ * y cada reapertura (lib/calendario/actividad.ts). Los ve y los escribe
+ * cualquiera que ve la tarjeta: el equipo y el tablero al que va; a los demás
+ * les llega a la campanita.
  */
-function Comentarios({ detalle, onRecargar, donde, className = '' }: {
+function ComentariosYActividad({ detalle, onRecargar, onVerEnvio, donde, className = '' }: {
   detalle: DetalleEntregas
   onRecargar: () => void
-  /** Al costado (pantalla grande, su propia columna con margen) o abajo, como
-   *  una parte más de la ficha: alineada con las otras y con su línea arriba. */
+  onVerEnvio: (versionId: string) => void
+  /** Al costado (notebook: su columna, que se desplaza sola) o abajo, al
+   *  final de todo (teléfono: el gris de punta a punta). */
   donde: 'costado' | 'abajo'
   className?: string
 }) {
-  const comentarios = detalle.comentarios ?? []
+  const actividad = actividadDeLaTarjeta(detalle.fases, detalle.comentarios ?? [])
   const [texto, setTexto] = useState('')
+  const [enfocado, setEnfocado] = useState(false)
   const [mandando, setMandando] = useState(false)
   const id = `comentar-${detalle.tarea.id}-${donde}`
-  const margen = donde === 'costado' ? 'px-4' : ''
+  // Como en Trello: un renglón para escribir, que se abre al tocarlo.
+  const abierto = enfocado || texto.trim() !== ''
+  const nombreDe = (quien: number | null) => (quien != null ? detalle.personas[String(quien)] : null) ?? 'Alguien'
 
   async function comentar() {
     const t = texto.trim()
@@ -509,49 +568,132 @@ function Comentarios({ detalle, onRecargar, donde, className = '' }: {
     }
   }
 
+  const lugar = donde === 'costado'
+    ? 'overflow-y-auto overscroll-contain border-l px-5 py-5'
+    : 'border-t px-4 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6'
   return (
-    <section aria-labelledby={`${id}-titulo`} className={`${donde === 'abajo' ? `border-t pt-5 ${LINEA}` : ''} ${className}`}>
-      {/* Desde el 26/11/2026, sin burbujas de color: cada comentario en su
-          renglón, con quién y cuándo arriba (el tuyo dice «Vos»). */}
-      <h3 id={`${id}-titulo`} className={`${donde === 'costado' ? 'px-4 pt-4' : ''} text-base font-semibold ${TEXTO}`}>
-        Comentarios
-        {comentarios.length > 0 && <>{' '}<span className="ml-1 font-normal tabular-nums text-slate-500 dark:text-slate-400">{comentarios.length}</span></>}
-      </h3>
-      <div className={`min-h-0 flex-1 overflow-y-auto py-2 ${margen}`}>
-        {comentarios.length === 0 ? (
-          <p className={`py-1 text-sm ${TEXTO_SUAVE}`}>Todavía no hay comentarios. Usalos para explicar cambios o hacer preguntas.</p>
-        ) : (
-          <ol className="divide-y divide-slate-200 dark:divide-slate-800">
-            {comentarios.map(c => (
-              <li key={c.id} className="py-2.5">
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {c.mio ? 'Vos' : (c.autorNombre ?? 'Alguien del equipo')}
-                  {c.fecha && <span className="font-normal text-slate-500 dark:text-slate-400"> · {fechaYHora(c.fecha)}</span>}
-                </p>
-                <p className={`mt-0.5 whitespace-pre-line break-words text-sm ${TEXTO}`}>{c.texto}</p>
-              </li>
-            ))}
-          </ol>
-        )}
+    <section aria-labelledby={`${id}-titulo`} className={`${PANEL} ${LINEA} ${lugar} ${className}`}>
+      <div className="flex min-h-[32px] items-center gap-3">
+        <MessageSquareText aria-hidden className="h-5 w-5 shrink-0 text-slate-700 dark:text-slate-300" />
+        <h3 id={`${id}-titulo`} className={`text-base font-semibold leading-snug ${TEXTO}`}>Comentarios y actividad</h3>
       </div>
-      <div className={`space-y-2 border-t py-3 ${margen} ${LINEA}`}>
+
+      <div className="mt-3">
         <label htmlFor={id} className="sr-only">Escribí un comentario</label>
         <textarea
           id={id}
           value={texto}
           onChange={e => setTexto(e.target.value)}
+          onFocus={() => setEnfocado(true)}
+          onBlur={() => setEnfocado(false)}
           onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void comentar() } }}
-          rows={2}
+          rows={abierto ? 3 : 1}
           maxLength={2000}
           placeholder="Escribí un comentario…"
-          className={`${CAMPO} !h-auto py-2`}
+          className={`${CAMPO} !h-auto min-h-[44px] resize-none py-2.5`}
         />
-        {/* Secundario: el botón principal de la ficha es el de arriba (entregar o revisar). */}
-        <Boton onClick={() => void comentar()} disabled={!texto.trim()} cargando={mandando} className="w-full">
-          Comentar
-        </Boton>
+        {abierto && (
+          <Boton
+            variante="primario"
+            // Que tocarlo no le saque el foco al campo (si no, se cierra antes del clic).
+            onMouseDown={e => e.preventDefault()}
+            onClick={() => void comentar()}
+            disabled={!texto.trim()}
+            cargando={mandando}
+            className="mt-2"
+          >
+            Comentar
+          </Boton>
+        )}
       </div>
+
+      {actividad.length === 0 ? (
+        <p className={`mt-4 text-sm ${TEXTO_SUAVE}`}>Todavía no hay comentarios. Usalos para explicar cambios o hacer preguntas.</p>
+      ) : (
+        <ol className="mt-5 space-y-5">
+          {actividad.map(a => <Suceso key={a.clave} a={a} nombreDe={nombreDe} onVerEnvio={onVerEnvio} />)}
+        </ol>
+      )}
     </section>
+  )
+}
+
+/** Un comentario o algo que pasó, como un comentario de Trello: el círculo
+ *  de iniciales, el nombre (con lo que hizo) y la hora, y abajo, en su
+ *  recuadro, lo que dijo o lo que mandó. */
+function Suceso({ a, nombreDe, onVerEnvio }: {
+  a: Actividad
+  nombreDe: (quien: number | null) => string
+  onVerEnvio: (versionId: string) => void
+}) {
+  const nombre = a.tipo === 'comentario' ? (a.nombre ?? (a.mio ? 'Vos' : 'Alguien del equipo')) : nombreDe(a.quien)
+  const hizo = a.tipo === 'comentario' ? null : a.tipo === 'decision' ? LO_QUE_HIZO[a.decision] : LO_QUE_HIZO[a.tipo]
+  const cuando = fechaDelEnvio(a.fecha)
+  let cuerpo: ReactNode = null
+  if (a.tipo === 'comentario') {
+    cuerpo = <p className="whitespace-pre-line break-words">{a.texto}</p>
+  } else if (a.tipo === 'reapertura') {
+    cuerpo = <p className="whitespace-pre-line break-words">{a.motivo}</p>
+  } else if (a.tipo === 'envio') {
+    cuerpo = (
+      <div className="space-y-2">
+        {a.nota && <p className="whitespace-pre-line break-words">{a.nota}</p>}
+        {a.imagenes.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onVerEnvio(a.versionId)}
+            title="Ver este envío en «Lo que mandaron»"
+            aria-label={`Ver este envío en «Lo que mandaron» (${a.imagenes.length === 1 ? '1 imagen' : `${a.imagenes.length} imágenes`})`}
+            className="flex max-w-full flex-wrap items-start gap-2 rounded-sm text-left"
+          >
+            {a.imagenes.map((im, i) => (
+              <Miniatura key={im} imagenId={im} etiqueta={`Imagen ${i + 1}`} entera perezosa className="max-h-24 max-w-full" />
+            ))}
+          </button>
+        )}
+        {a.cuantas > 0 && a.imagenes.length === 0 && <p className={TEXTO_SUAVE}>Las imágenes ya se borraron.</p>}
+        {(a.link || a.zip) && (
+          <p className={`break-words ${TEXTO_SUAVE}`}>
+            {a.zip && <>Con el ZIP «{a.zip}»{a.link ? ' y ' : ''}</>}
+            {a.link && (
+              <a href={a.link} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-700 underline underline-offset-2 dark:text-brand-300">
+                {a.zip ? 'un link' : 'Abrir el link'}
+              </a>
+            )}
+          </p>
+        )}
+      </div>
+    )
+  } else if (a.comentario || a.marcas > 0) {
+    cuerpo = (
+      <div className="space-y-1">
+        {a.comentario && <p className="whitespace-pre-line break-words">{a.comentario}</p>}
+        {a.marcas > 0 && (
+          <button
+            type="button"
+            onClick={() => onVerEnvio(a.versionId)}
+            className="-my-1 inline-flex min-h-[32px] items-center font-semibold text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
+          >
+            {a.marcas === 1 ? '1 marca en la imagen' : `${a.marcas} marcas en la imagen`}
+          </button>
+        )}
+      </div>
+    )
+  }
+  return (
+    <li className="flex gap-3">
+      <Iniciales nombre={nombre === 'Vos' ? null : nombre} />
+      <div className="min-w-0 flex-1">
+        <p className={`text-sm leading-snug ${TEXTO}`}>
+          <span className="font-semibold">{nombre}</span>
+          {hizo && <> {hizo}</>}
+          {cuando && (
+            <time dateTime={a.fecha ?? undefined} className={`ml-2 whitespace-nowrap text-xs ${TEXTO_SUAVE}`}>{cuando}</time>
+          )}
+        </p>
+        {cuerpo != null && <div className={`mt-1.5 px-3 py-2.5 text-sm leading-relaxed ${TEXTO} ${RECUADRO}`}>{cuerpo}</div>}
+      </div>
+    </li>
   )
 }
 
@@ -920,9 +1062,13 @@ function Decisiones({ detalle, version }: { detalle: DetalleEntregas; version: V
  *
  * El detalle escrito viene con el mismo pedido adelante (así lo arma el
  * servidor): se muestra solo lo que escribió la persona.
+ *
+ * Como «Description» en Trello (26/11/2026): su ícono, su título y, a la
+ * derecha, «Editar» para quien puede cambiar el pedido (abre «Cambiar el
+ * pedido, las fases o quiénes aprueban», que antes era un link al final de
+ * la tarjeta). Los archivos van aparte, abajo (ver Archivos).
  */
-function Pedido({ detalle, onRecargar }: { detalle: DetalleEntregas; onRecargar: () => void }) {
-  const adjuntos = detalle.adjuntos ?? []
+function Pedido({ detalle, onEditar }: { detalle: DetalleEntregas; onEditar?: () => void }) {
   const { tipos } = useCatalogoDeTipos()
   const pedido = detalle.tarea.pedido ?? null
   const tipo = tipos?.find(t => t.clave === detalle.tarea.tipo) ?? null
@@ -932,12 +1078,26 @@ function Pedido({ detalle, onRecargar }: { detalle: DetalleEntregas; onRecargar:
   const reabiertas = reaperturas(detalle.fases, detalle.resumen.momento === 'aprobada' ? null : detalle.resumen.faseActual)
   const nombreDe = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'alguien'
   const lineas = (pedido ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean)
-  const vacio = !lista && lineas.length === 0 && campos.length === 0 && adjuntos.length === 0 && !detalle.puedoAdjuntar
-    && reabiertas.length === 0
+  const vacio = !lista && lineas.length === 0 && campos.length === 0 && reabiertas.length === 0
   const vineta = <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-[1px] bg-slate-500 dark:bg-slate-400" aria-hidden />
 
   return (
-    <Seccion id={`pedido-${detalle.tarea.id}`} titulo="Lo que se pidió">
+    <Seccion
+      id={`pedido-${detalle.tarea.id}`}
+      icono={<AlignLeft />}
+      titulo="Lo que se pidió"
+      accion={onEditar && (
+        <Boton
+          onClick={onEditar}
+          icono={<Pencil className="h-4 w-4" aria-hidden />}
+          title="Cambiar el pedido, las fases o quiénes aprueban"
+          aria-label="Editar: cambiar el pedido, las fases o quiénes aprueban"
+          className="shrink-0 px-3 sm:!min-h-[36px]"
+        >
+          Editar
+        </Boton>
+      )}
+    >
       <div className="space-y-4 text-sm text-slate-800 dark:text-slate-100">
         {lista ? (
           <div>
@@ -1001,16 +1161,6 @@ function Pedido({ detalle, onRecargar }: { detalle: DetalleEntregas; onRecargar:
           </dl>
         )}
 
-        {/* Los archivos del pedido (24/11/2026: "como el Excel"), para bajar. */}
-        {(adjuntos.length > 0 || detalle.puedoAdjuntar) && (
-          <div>
-            {adjuntos.length > 0 && (
-              <p className={`mb-1 text-xs font-semibold ${TEXTO_SUAVE}`}>Archivos · {cuantosArchivos(adjuntos.length)}</p>
-            )}
-            <ListaDeAdjuntos desde={detalle.tarea.id} adjuntos={adjuntos} puedeAdjuntar={!!detalle.puedoAdjuntar} onCambio={onRecargar} />
-          </div>
-        )}
-
         {/* Lo que se pidió al reabrirla, con su fecha: es otro pedido. */}
         {reabiertas.map(r => (
           <Aviso key={r.faseId} tono={r.actual ? 'peligro' : 'neutro'}>
@@ -1027,6 +1177,47 @@ function Pedido({ detalle, onRecargar }: { detalle: DetalleEntregas; onRecargar:
   )
 }
 
+/** Los archivos del pedido (24/11/2026: "como el Excel"), para bajar; quien
+ *  puede, adjunta más o saca alguno. Su propia parte, como «Attachments» en
+ *  Trello (26/11/2026; antes iban adentro de «Lo que se pidió»), con
+ *  «Adjuntar» a la derecha del título, como «Editar» en el pedido. Sin
+ *  archivos y sin poder adjuntar (la agencia), no aparece. */
+function Archivos({ detalle, onRecargar }: { detalle: DetalleEntregas; onRecargar: () => void }) {
+  const adjuntos = detalle.adjuntos ?? []
+  const { subir, subiendo, avisos } = useAdjuntar(detalle.tarea.id, adjuntos.length, () => onRecargar())
+  if (adjuntos.length === 0 && !detalle.puedoAdjuntar) return null
+  const puedeSumar = !!detalle.puedoAdjuntar && adjuntos.length < MAX_ADJUNTOS
+  return (
+    <Seccion
+      id={`archivos-${detalle.tarea.id}`}
+      icono={<Paperclip />}
+      titulo="Archivos"
+      cuenta={adjuntos.length > 0 ? adjuntos.length : null}
+      accion={puedeSumar && (
+        <BotonAdjuntar
+          onElegidos={archivos => void subir(archivos)}
+          cargando={subiendo}
+          etiqueta="Adjuntar"
+          clase={claseDeBoton('secundario', 'shrink-0 px-3 sm:!min-h-[36px]')}
+        />
+      )}
+    >
+      {adjuntos.length > 0 ? (
+        <ListaDeAdjuntos
+          desde={detalle.tarea.id}
+          adjuntos={adjuntos}
+          puedeAdjuntar={!!detalle.puedoAdjuntar}
+          onCambio={onRecargar}
+          conBoton={false}
+        />
+      ) : (
+        <p className={`text-sm ${TEXTO_SUAVE}`}>Todavía no hay archivos ({AYUDA}).</p>
+      )}
+      {avisos.map(a => <Aviso key={a} tono="atencion" role="alert" className="mt-2">{a}</Aviso>)}
+    </Seccion>
+  )
+}
+
 /**
  * Lo que mandaron, por fecha (26/11/2026; hasta ese día, «Versiones»: «v2 ·
  * fecha · estado», y la versión en curso aparte, grande, arriba del pedido).
@@ -1039,13 +1230,18 @@ function Pedido({ detalle, onRecargar }: { detalle: DetalleEntregas; onRecargar:
  * decisiones viejas) se ven igual, por fecha. Con fases armadas a mano, cada
  * envío dice de cuál es («Arte final · Envío del…»).
  */
-function LoQueMandaron({ detalle, envios }: { detalle: DetalleEntregas; envios: EnvioDeLaTarjeta[] }) {
-  // Lo que abrió o cerró quien mira. Lo demás: el último abierto, también
-  // cuando llega uno nuevo mientras se la mira (la tarjeta se pone al día sola).
-  const [tocados, setTocados] = useState<Record<string, boolean>>({})
+function LoQueMandaron({ detalle, envios, tocados, onAbrir }: {
+  detalle: DetalleEntregas
+  envios: EnvioDeLaTarjeta[]
+  /** Lo que abrió o cerró quien mira (acá o desde la actividad del costado).
+   *  Lo demás: el último abierto, también cuando llega uno nuevo mientras se
+   *  la mira (la tarjeta se pone al día sola). */
+  tocados: Record<string, boolean>
+  onAbrir: (versionId: string, abierto: boolean) => void
+}) {
   const ultimo = envios[0]?.version.id ?? null
   return (
-    <Seccion id="lo-que-mandaron" titulo="Lo que mandaron" cuenta={envios.length > 1 ? envios.length : null}>
+    <Seccion id="lo-que-mandaron" icono={<Images />} titulo="Lo que mandaron" cuenta={envios.length > 1 ? envios.length : null}>
       <ol className={`divide-y border-y ${LINEA} divide-slate-300 dark:divide-slate-700`}>
         {envios.map(({ version }) => (
           <Envio
@@ -1053,7 +1249,7 @@ function LoQueMandaron({ detalle, envios }: { detalle: DetalleEntregas; envios: 
             detalle={detalle}
             version={version}
             abierto={tocados[version.id] ?? version.id === ultimo}
-            onAbrir={v => setTocados(t => ({ ...t, [version.id]: v }))}
+            onAbrir={v => onAbrir(version.id, v)}
           />
         ))}
       </ol>
@@ -1076,7 +1272,8 @@ function Envio({ detalle, version, abierto, onAbrir }: {
   const hace = detalle.tarea.quienLaHace
   const quien = hace && hace.tipo !== 'tienda' && hace.nombre ? hace.nombre : nombreDe(version.subidaPor)
   return (
-    <li>
+    // El id: la actividad del costado lo trae a la vista (ver verEnvio).
+    <li id={`envio-${version.id}`} className="scroll-mt-4">
       <button
         type="button"
         onClick={() => onAbrir(!abierto)}
