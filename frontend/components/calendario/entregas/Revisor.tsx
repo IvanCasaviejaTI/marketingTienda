@@ -686,7 +686,7 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
         >
           <div className={`${LINEA} px-4 pt-4 sm:px-6 lg:shrink-0 lg:border-b lg:px-5 lg:pb-3`}>
             <div className="flex min-h-[32px] items-center gap-3">
-              <ListChecks aria-hidden className="h-5 w-5 shrink-0 text-slate-700 dark:text-slate-300" />
+              <ListChecks aria-hidden className="h-[18px] w-[18px] shrink-0 text-slate-700 dark:text-slate-300" />
               <h3 id="para-revisar" className={`text-base font-semibold leading-snug ${TEXTO}`}>
                 {t('calendario.revisar.paraRevisar')}
                 {abiertas > 0 && <>{' '}<span className="ml-1 font-normal tabular-nums text-slate-600 dark:text-slate-400">{abiertas}</span></>}

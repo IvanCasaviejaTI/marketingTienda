@@ -268,7 +268,7 @@ export function Aviso({ tono = 'neutro', titulo, className = '', children, ...re
  * `id`: el del título (si no, uno propio).
  *
  * `icono` (26/11/2026, como las partes de una tarjeta de Trello: «Description»
- * con su ícono): un ícono de línea de 20 px adelante del título, y lo de
+ * con su ícono): un ícono de línea de 18 px (en un lugar de 20) adelante del título, y lo de
  * adentro corrido para que empiece donde empieza el título (en el teléfono
  * no se corre: el ancho es para la pieza).
  */
@@ -293,7 +293,7 @@ export function Seccion({ titulo, cuenta, bajada, nivel = 3, linea = false, acci
     <section aria-labelledby={idTitulo} className={`${linea ? `border-t pt-5 ${LINEA}` : ''} ${className}`} {...resto}>
       <div className="flex min-h-[32px] items-center gap-3">
         {icono != null && (
-          <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center text-slate-700 dark:text-slate-300 [&>svg]:h-5 [&>svg]:w-5">
+          <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center text-slate-700 dark:text-slate-300 [&>svg]:h-[18px] [&>svg]:w-[18px]">
             {icono}
           </span>
         )}

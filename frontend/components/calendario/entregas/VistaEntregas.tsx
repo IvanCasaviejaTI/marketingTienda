@@ -574,7 +574,7 @@ function ComentariosYActividad({ detalle, onRecargar, onVerEnvio, donde, classNa
   return (
     <section aria-labelledby={`${id}-titulo`} className={`${PANEL} ${LINEA} ${lugar} ${className}`}>
       <div className="flex min-h-[32px] items-center gap-3">
-        <MessageSquareText aria-hidden className="h-5 w-5 shrink-0 text-slate-700 dark:text-slate-300" />
+        <MessageSquareText aria-hidden className="h-[18px] w-[18px] shrink-0 text-slate-700 dark:text-slate-300" />
         <h3 id={`${id}-titulo`} className={`text-base font-semibold leading-snug ${TEXTO}`}>Comentarios y actividad</h3>
       </div>
 
