@@ -622,21 +622,31 @@ Acá se escriben sin el prefijo.
 ---
 
 ### Ficha de la tarjeta (entregas) — cuadro global, `/entregas?tarea=ta-…`
-- **Para qué sirve:** todo de una pieza, en este orden (26/11/2026): lo que se pidió, en qué está y a
-  quién le toca, lo que mandaron (por fecha) y los comentarios; y desde acá se manda a aprobar, se
-  revisa, se reabre o se cambia la configuración. Es la misma para el equipo y para la agencia.
+- **Para qué sirve:** todo de una pieza, como una tarjeta de Trello (26/11/2026): a la izquierda, lo que
+  se pidió, los archivos, lo que sigue y lo que mandaron (por fecha); a la derecha, en su panel gris,
+  los comentarios y la actividad. Desde acá se manda a aprobar, se revisa, se reabre o se cambia la
+  configuración. Es la misma para el equipo y para la agencia.
 - **Quién la ve:** quien puede ver la tarea (el equipo del mundo; la agencia dueña). Vive una sola vez en
   el layout: la abren el tablero, la ficha de la acción («Abrir la tarjeta»), Mis tareas y la campanita.
   En el tablero, la abierta queda en la dirección (`/entregas?tarea=…`): recargar, o volver a entrar
   cuando venció la sesión, la abre de nuevo; al cerrarla se saca (H-039 y H-040, 26/11/2026).
 - **Qué hay en la pantalla (modo «ver»):**
-  - Encabezado: tipo, acción, nombre, columna, "La hace <agencia o persona>", "Vence el / Venció el", X.
-  - 1) **«Lo que se pidió»**, siempre abierto y arriba de todo: las piezas con su medida (dos columnas
-    desde la notebook), los datos (el CTA), el **Detalle**, los **archivos del pedido** (Bajar; quien
-    puede, «Adjuntar archivo» o el tacho) y, si se reabrió, "Reabierta el 26/11: <motivo>" con "Lo pidió
-    X" (la que está en curso con raya roja; las de antes, en gris).
-  - 2) **En qué está**, entre dos rayas: "Volvió con cambios" (rojo, si volvió), el **próximo paso** en
-    grande, sin números ("Te toca: mandar a aprobar", "Te toca: corregir y volver a mandar", "Te dieron
+  - Encabezado: tipo y acción en chico, el **nombre en grande** y una fila de datos con su rótulo:
+    "Estado" (la columna con su cuadradito), "La hace" (agencia o persona), "Vence" / "Venció" (rojo); X.
+  - Debajo, **dos columnas que no se mezclan** (Ivan, 26/11 a la tarde: «no diferencia la sección de
+    comentarios de la sección del pedido, está entreverada»). A la izquierda, sobre blanco, cada parte
+    con su ícono de línea y su título, y lo de adentro corrido hasta el título (en el teléfono, sin
+    correr):
+  - 1) **«Lo que se pidió»** (ícono de renglones), siempre abierto y arriba de todo, con **«Editar»** a
+    la derecha si se puede configurar (abre «Cambiar el pedido, las fases o quiénes aprueban»): las
+    piezas con su medida (dos columnas desde la notebook), los datos (el CTA), el **Detalle** y, si se
+    reabrió, "Reabierta el 26/11: <motivo>" con "Lo pidió X" (la que está en curso con raya roja; las de
+    antes, en gris).
+  - 2) **«Archivos»** (clip), con la cantidad y **«Adjuntar»** a la derecha para quien puede: cada
+    archivo con «Bajar» y, quien puede, el tacho. Vacío: "Todavía no hay archivos (Excel, CSV…)". A la
+    agencia, sin archivos, no le aparece.
+  - 3) **«Lo que sigue»** (círculo con punto): "Volvió con cambios" (rojo, si volvió), el **próximo
+    paso**, sin números ("Te toca: mandar a aprobar", "Te toca: corregir y volver a mandar", "Te dieron
     el OK: mandá lo que falta", "Te toca: revisar lo que mandó Publicis", "Le toca a Lucía: revisar lo que
     mandaste"…), la cadena si hay varios ("Marta ✓ → Carlos") y **un solo botón principal**: «Mandar a
     aprobar» / «Volver a mandar» (quien la hace) o «Revisar ahora» / «Revisar como respaldo» (quien
@@ -644,7 +654,7 @@ Acá se escriben sin el prefijo.
     todo aprobado: «Reabrir para otro cambio». La línea de fases, solo con dos o más fases armadas a mano
     (Boceto, Arte final): las que arma la plataforma («Pedido», «Reabierta el 26/11», las viejas «Entrega
     2») no se nombran.
-  - 3) **«Lo que mandaron»** (con el número si son varios): un renglón por envío, del más nuevo al más
+  - 4) **«Lo que mandaron»** (imágenes; con el número si son varios): un renglón por envío, del más nuevo al más
     viejo, "Envío del 26/11, 14:32 · <estado> · Publicis" (estados: En revisión, Aprobado, Volvió con
     cambios, OK para avanzar, Lo reemplazó otro envío). El último va abierto: "Nota: «…»", la imagen con
     sus marcas, miniaturas, «Bajar el ZIP (peso)», «Abrir el link / Bajar el original», «Vista previa
@@ -652,9 +662,15 @@ Acá se escriben sin el prefijo.
     equipo) y la lista de marcas numeradas. Los demás, cerrados, se abren tocándolos. Las tarjetas de
     antes (con «Entrega 2», versiones y decisiones viejas) se ven igual, por fecha.
   - **No hay nada de la IA ni "Faltan N piezas del pedido"** (Ivan, 26/11: eso es de la revisión).
-  - Comentarios (al costado en ≥1024 px; al final en pantallas chicas): "Escribí un comentario…",
-    Ctrl/Cmd+Enter manda.
-  - «Cambiar el pedido, las fases o quiénes aprueban» (con `puedo.configurar` y que vea el calendario).
+  - A la derecha, **«Comentarios y actividad»** (globo con renglones), en su panel gris con borde (al
+    costado en ≥1024 px; al final en pantallas chicas, gris de punta a punta): arriba "Escribí un
+    comentario…" (un renglón que se abre al tocarlo, con «Comentar»; Ctrl/Cmd+Enter manda) y abajo, del
+    más nuevo al más viejo, cada cosa con el círculo de iniciales, el nombre y la hora (de Montevideo), y
+    lo que dijo en un recuadro blanco: los comentarios, cada envío ("Pedro mandó a aprobar", con la nota
+    y sus imágenes adentro; tocarlas abre ese envío en «Lo que mandaron»), lo que se decidió ("pidió
+    cambios" con lo escrito y "N marcas en la imagen", "dio el OK para avanzar", "aprobó") y cada
+    reapertura ("la reabrió", con el motivo). La nota interna no va nunca
+    (`lib/calendario/actividad.ts`).
 - **Qué se puede hacer:** `GET /calendario/tareas/{id}/entregas` (y cada 4 s con `huella` mientras se
   mira; no mientras se manda o revisa), imágenes `GET /calendario/entregas/imagenes/{id}?tam=mini|grande`,
   ZIP `GET /calendario/versiones/{id}/zip`, comentar `POST /calendario/tareas/{id}/comentarios`,
@@ -665,14 +681,16 @@ Acá se escriben sin el prefijo.
   preguntas."; pedido vacío: "El pedido no tiene detalles cargados."; sin envíos: no aparece «Lo que
   mandaron»; ZIP que no entró: "Sin link al original: pedíselo a quien la hace."
 - **Celular:** pantalla entera, sube desde abajo; la misma estructura, apilada (el pedido arriba, el
-  botón a todo el ancho, los comentarios al final).
+  botón a todo el ancho, los comentarios y la actividad al final, en su gris).
 - **Datos para probarla:** una pieza con un envío parcial (un slider de un pedido de seis banners); otra
   que volvió con cambios y tiene otro envío; otra aprobada y reabierta (para «Reabierta el …»); una de
   antes del 26/11 con la fase «Entrega 2» (se puede renombrar en la base).
-- **Código:** `components/calendario/entregas/VistaEntregas.tsx` (Pedido, Estado, LoQueMandaron),
-  `ui.tsx`, `LineaDeFases.tsx`, `ImagenConMarcas.tsx`, `Adjuntos.tsx` (ListaDeAdjuntos), `useImagen.ts`,
-  `store/entregas.ts`, `lib/calendario/entregas.ts` (`proximoPaso`, `fechaDelEnvio`, `enviosPorFecha`,
-  `reaperturas`, `esFaseAutomatica`); servidor `api/routes/entregas.py`.
+- **Código:** `components/calendario/entregas/VistaEntregas.tsx` (Pedido, Archivos, LoQueSigue,
+  LoQueMandaron, ComentariosYActividad), `ui.tsx` (Seccion con ícono, Iniciales, PANEL, RECUADRO),
+  `LineaDeFases.tsx`, `ImagenConMarcas.tsx`, `Adjuntos.tsx` (ListaDeAdjuntos, useAdjuntar),
+  `useImagen.ts`, `store/entregas.ts`, `lib/calendario/entregas.ts` (`proximoPaso`, `fechaDelEnvio`,
+  `enviosPorFecha`, `reaperturas`, `esFaseAutomatica`), `lib/calendario/actividad.ts`; servidor
+  `api/routes/entregas.py`.
 - **Puntos a mirar:**
   - «Cambiar el pedido…» se esconde a quien gestiona tareas pero tiene el calendario en "No lo ve", aunque
     el servidor se lo permite a propósito (`listar_personas`): inconsistencia front/servidor.
@@ -721,12 +739,18 @@ Acá se escriben sin el prefijo.
 #### Revisar (modo «revisar»: aprobar o pedir cambios)
 - **Quién:** el aprobador de turno, o quien tiene `calendario.tareas` como respaldo. Nunca una cuenta
   externa, nunca quien subió ese envío (salvo agencia "de afuera").
-- **Qué hay:** arriba "Revisar lo que mandó Publicis", "Envío del 26/11, 14:32 · lo subió Pedro", la
-  nota de la agencia y «Abrir el original»; «Comparar con lo anterior (25/11)» (lado a lado en
-  notebook; pestañas "Antes · 25/11" / "Ahora · 26/11" en el teléfono). A la izquierda la imagen grande
-  (tocar pone una marca numerada), con su propio desplazamiento; en el teléfono, fija arriba. A la
-  derecha (abajo en el teléfono):
-  - **«Para revisar N»**: UNA lista, en este orden: lo que se pidió cambiar en el envío anterior (con el
+- **Qué hay:** tres zonas que no se mezclan (26/11/2026: «no está diferenciada la parte de la
+  inteligencia artificial del costado con la parte de la izquierda»). A la izquierda, **el visor**: un
+  gris oscuro neutro, igual en claro y en oscuro, con "Revisar lo que mandó Publicis", "Envío del
+  26/11, 14:32 · lo subió Pedro", la nota de la agencia y «Abrir el original»; «Comparar con lo
+  anterior (25/11)» (lado a lado en notebook; pestañas "Antes · 25/11" / "Ahora · 26/11" en el
+  teléfono) y, comparando, **«Comparar con» [envío]** para elegir con cuál (cualquier envío anterior
+  con imágenes, de todas las fases: "Envío del 25/11, 18:29 · con cambios"; Ivan: «deberíamos poder
+  elegir con qué entrega comparar ese material»). Abajo, la imagen grande (tocar pone una marca
+  numerada), con su propio desplazamiento; en el teléfono, fija arriba. A la derecha (abajo en el
+  teléfono), **el panel gris «Para revisar N»** (ícono de lista), con su borde y su título fijo arriba
+  ("A la agencia le llega solo lo que marques o escribas en el comentario."):
+  - UNA lista, en este orden: lo que se pidió cambiar en el envío anterior (con el
     número rojo de cada marca y lo que vio la IA: «Falta», «Revisar», «Bien»), lo del pedido, lo que no
     se pudo abrir del ZIP o el link y lo que encontró la IA ("Revisar · Ortografía · …"). Cada renglón con
     **«Marcar»** (una marca tuya; lo de la IA va donde lo vio, lo del envío anterior en el mismo lugar;
@@ -738,8 +762,9 @@ Acá se escriben sin el prefijo.
   - «Ya marcado en este envío» (solo envíos de antes del 19/11), **«Tus marcas»** con texto y borrar,
     «Comentario para la agencia (opcional)» y la **nota interna**, plegada ("Nota interna (la agencia no
     la ve)").
-  - Abajo, siempre a la vista: **«Pedir cambios»** (rojo; con marcas o comentario) y **«Avanzar»** o
-    **«Aprobar y terminar»** (azul), con la otra salida chica ("¿Ya está todo? Aprobar y terminar").
+  - Abajo, la **barra de acciones**, blanca y siempre a la vista: **«Pedir cambios»** (rojo; con marcas
+    o comentario) y **«Avanzar»** o **«Aprobar y terminar»** (azul), con la otra salida chica ("¿Ya
+    está todo? Aprobar y terminar").
 - **Endpoints:** `POST /calendario/versiones/{id}/decision`, `GET /calendario/versiones/{id}/revision-ia`
   (se reintenta mientras está pendiente; trae `hallazgos`, la lista única), `PATCH
   /calendario/versiones/{id}/revision-ia/{obs}` (descartar).

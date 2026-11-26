@@ -239,15 +239,18 @@ SECCIONES: tuple[Seccion, ...] = (
                 "se dijo.",
         partes=(
             Parte("Qué tiene", (
-                "Arriba: el tipo, la acción (o **Sin acción**), quién la hace y cuándo vence. Primero, **Lo que se "
-                "pidió**, siempre a la vista: las piezas con sus medidas, el detalle y los archivos del pedido para "
-                "bajar. Si se reabrió, también lo que se pidió al reabrirla, con su fecha.",
-                "Después, en qué está y a quién le toca, con un solo botón: **Mandar a aprobar**, **Volver a "
+                "Arriba, el nombre en grande y, abajo, en qué columna está, quién la hace y cuándo vence. A la "
+                "izquierda, primero, **Lo que se pidió**, siempre a la vista: las piezas "
+                "con sus medidas y el detalle (con **Editar**, si podés cambiarlo). Si se reabrió, también lo que se "
+                "pidió al reabrirla, con su fecha. Después, los **Archivos** del pedido para bajar.",
+                "Después, **Lo que sigue**: a quién le toca, con un solo botón: **Mandar a aprobar**, **Volver a "
                 "mandar** o **Revisar ahora**.",
                 "Más abajo, **Lo que mandaron**, por fecha: el último envío abierto, con sus imágenes, la nota y lo "
                 "que se decidió; los demás, cerrados, se abren tocándolos.",
                 "Si trae varias imágenes, la tira de miniaturas las cambia sin que la pantalla salte.",
-                "Los comentarios van al costado (en el celular, al final).",
+                "A la derecha, en su panel gris, **Comentarios y actividad**: arriba se escribe y abajo va todo, "
+                "del más nuevo al más viejo: cada comentario con quién y cuándo, cada envío con sus imágenes "
+                "(tocarlas lo abre en **Lo que mandaron**) y lo que se decidió. En el celular va al final.",
                 "Se pone al día sola cada pocos segundos: no hace falta recargar.",
             )),
             Parte("Los cambios pedidos", (
@@ -262,9 +265,10 @@ SECCIONES: tuple[Seccion, ...] = (
         partes=(
             Parte("Cómo se revisa", (
                 "En la tarjeta aparece **Revisar ahora**.",
-                "A la izquierda, la imagen: queda quieta aunque escribas mucho. A la derecha, una sola lista para "
-                "revisar: primero lo que pidió el equipo, después lo de las piezas que llegaron y al final lo que "
-                "encontró la IA. Cada cosa dice si hay que corregirla, si conviene revisarla o si está bien.",
+                "A la izquierda, la imagen, sobre fondo oscuro, como en un visor: queda quieta aunque escribas "
+                "mucho. A la derecha, en su panel gris, **Para revisar**: una sola lista con lo que pidió el equipo, "
+                "después lo de las piezas que llegaron y al final lo que encontró la IA. Cada cosa dice si hay que "
+                "corregirla, si conviene revisarla o si está bien. Abajo, la barra con los botones para decidir.",
                 "La IA mira lo que llegó en ese envío: si la agencia manda primero un key visual, o los sliders "
                 "después de las adaptaciones, no marca lo que todavía no mandó.",
                 "Para pedir un cambio, tocá la imagen donde está: queda una marca numerada en rojo y escribís qué "
@@ -273,7 +277,9 @@ SECCIONES: tuple[Seccion, ...] = (
                 "en cada una** las marca todas y **Descartar** las descarta juntas.",
                 "Abajo de la lista se dice qué piezas del pedido no vinieron en ese envío: es un dato, no un error "
                 "(se puede mandar por partes).",
-                "**Comparar** pone al lado lo que mandaron antes, cada uno con sus miniaturas.",
+                "**Comparar** pone al lado lo que mandaron antes, cada uno con sus miniaturas. Si mandaron varias "
+                "veces, elegís con cuál comparar: por ejemplo, el slider con el slider anterior y no con el key "
+                "visual.",
                 "La IA es una ayuda y se puede equivocar: decidís vos.",
             )),
             Parte("Decidir", (

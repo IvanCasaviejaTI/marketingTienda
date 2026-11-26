@@ -141,14 +141,23 @@ ser lo que quede más arriba»; «una visión minimalista que no parezca IA».
 Con la agencia se trabaja por partes (primero un key visual o una placa;
 aprobada, las adaptaciones; después otras piezas), y la tarjeta lo acompaña:
 
-- **La ficha** (`VistaEntregas`), la misma para el equipo y la agencia: lo que
-  se pidió, siempre a la vista (las piezas con su medida, el detalle, los
-  archivos y lo que se pidió al reabrir); en qué está, en una línea, con un
-  solo botón principal («Mandar a aprobar», «Volver a mandar», «Revisar
-  ahora»); «Lo que mandaron», por fecha, con el último envío abierto (sus
-  imágenes, la nota y lo que se decidió) y los demás cerrados; y los
-  comentarios, al costado desde `lg`. Sin nada de la IA ni «Faltan N piezas
-  del pedido»: eso vive en la revisión.
+- **La ficha** (`VistaEntregas`), la misma para el equipo y la agencia, como
+  una tarjeta de Trello (Ivan, esa tarde: «no diferencia la sección de
+  comentarios de la sección del pedido, está entreverada»): arriba el nombre
+  en grande y una fila de datos (estado, quién la hace, vence); debajo, dos
+  columnas que no se mezclan. A la izquierda, sobre blanco, cada parte con su
+  ícono y su título: lo que se pidió, siempre a la vista (las piezas con su
+  medida, el detalle y lo que se pidió al reabrir; «Editar» para quien
+  configura), los archivos («Adjuntar» al lado del título), lo que sigue, en
+  una línea, con un solo botón principal («Mandar a aprobar», «Volver a
+  mandar», «Revisar ahora»), y «Lo que mandaron», por fecha, con el último
+  envío abierto (sus imágenes, la nota y lo que se decidió) y los demás
+  cerrados. A la derecha, en su panel gris, «Comentarios y actividad»: el
+  campo arriba y, del más nuevo al más viejo, cada comentario en su recuadro
+  con las iniciales, el nombre y la hora, mezclado con cada envío (con sus
+  imágenes), lo que se decidió y las reaperturas (`actividad.ts`). En el
+  teléfono, apilado, con los comentarios al final. Sin nada de la IA ni
+  «Faltan N piezas del pedido»: eso vive en la revisión.
 - **Sin números.** Cada envío se nombra por su fecha («Envío del 26/11,
   14:32», `fechaDelEnvio`, en hora de Uruguay). La ronda sigue por dentro (el
   orden, comparar, las métricas, el reuso del control previo). Las fases que
@@ -156,13 +165,18 @@ aprobada, las adaptaciones; después otras piezas), y la tarjeta lo acompaña:
   N») no se nombran (`esFaseAutomatica`, con el `automatica` del servidor o,
   si es uno de antes, por el nombre); las armadas a mano (Boceto, Arte final)
   sí, cuando hay dos o más (`seNombranLasFases`).
-- **La revisión** (`Revisor` y `ParaRevisar`): la imagen a la izquierda y, a
-  la derecha, UNA lista «Para revisar» (lo que pidió el equipo, lo del
+- **La revisión** (`Revisor` y `ParaRevisar`): tres zonas que no se mezclan.
+  A la izquierda, el visor (un gris oscuro neutro, igual en claro y en
+  oscuro) con la pieza, sus miniaturas y «Comparar con», donde se elige con
+  qué envío anterior comparar (`enviosParaComparar`: Ivan, «un triple de una
+  categoría se compara con un genérico»). A la derecha, el panel gris con su
+  título fijo, «Para revisar»: UNA lista (lo que pidió el equipo, lo del
   pedido y lo que encontró la IA, con «Marcar» y «Descartar»), lo que no vino
   en el envío como un dato, tus marcas, un comentario y la nota interna
-  plegada. La lista sale de `hallazgos` (el servidor; `para-revisar.ts`), o
-  de las claves de antes si el servidor todavía no la manda. El aro de la IA
-  sobre la imagen es como una marca, pero hueco.
+  plegada. Abajo, la barra con las acciones. La lista sale de `hallazgos` (el
+  servidor; `para-revisar.ts`), o de las claves de antes si el servidor
+  todavía no la manda. El aro de la IA sobre la imagen es como una marca,
+  pero hueco.
 - **El envío de la agencia** (`FormularioEntrega`): archivos (imágenes, ZIP
   y link), nota y «Mandar a aprobar». Lo que no va en ese envío se dice abajo
   de los archivos, sin frenar nada; el control previo de la IA recibe
