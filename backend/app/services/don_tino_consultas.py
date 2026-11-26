@@ -36,18 +36,20 @@ PARA_MI = ("todas", "revisar", "entregar")
 
 
 def _le_toca(e, tarjeta: dict) -> str:
-    """En qué está, en una frase, como lo dice la pantalla."""
+    """En qué está, en una frase, como lo dice la pantalla. Sin números desde
+    el 26/11/2026 (Ivan: "eliminar «entrega 1, entrega 2, entrega 3…»"): ni
+    rondas ni versiones, que siguen solo por dentro."""
     hace = (tarjeta.get("hace") or {}).get("nombre") or "quien la hace"
     if tarjeta.get("cancelada"):
         return "cancelada (archivada sin terminar)"
     if e.momento == "aprobada":
         return "aprobada: no le toca a nadie"
     if e.momento == "revision":
-        return f"revisar la ronda {e.ronda}: le toca a {tarjeta.get('turno') or 'alguien del equipo'}"
+        return f"revisar lo que mandó {hace}: le toca a {tarjeta.get('turno') or 'alguien del equipo'}"
     if e.momento == "cambios":
-        return f"corregir lo que se pidió en la ronda {e.ronda}: le toca a {hace}"
+        return f"corregir lo que le pidieron: le toca a {hace}"
     if reglas.con_ok(e.momento, e.ronda):
-        return f"entregar lo que falta (le dieron el OK a la ronda {e.ronda}): le toca a {hace}"
+        return f"mandar lo que falta (le dieron el OK a lo anterior): le toca a {hace}"
     return f"entregar: le toca a {hace}"
 
 
@@ -99,7 +101,6 @@ async def tablero(usuario, args: dict, db, hoy: date | None = None) -> str:
                 "columna": reglas.NOMBRES_DE_COLUMNA.get(col, col),
                 "la_hace": hace or None,
                 "le_toca": _le_toca(e, tj),
-                "ronda": e.ronda or None,
                 "vence": cc._iso(t.vence),
                 "vencida": True if vencida else None,
                 "link": f"/entregas?tarea={t.id}",
