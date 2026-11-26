@@ -101,6 +101,10 @@ def test_la_tarjeta_no_numera_versiones_ni_entregas():
     assert "versión nueva" not in texto and "la última versión" not in texto
     que_tiene = next(s for s in guia.SECCIONES if s.clave == "tarjeta").partes[0].puntos
     assert "**Lo que se pidió" in que_tiene[0]
+    # El botón se llama como en la pantalla (26/11/2026): «Mandar a aprobar», y
+    # lo que no va en un envío se cuenta en la nota, sin «¿Por qué no va todo?».
+    assert "**Mandar a aprobar**" in tarjeta and "**Volver a mandar**" in tarjeta
+    assert "**Entregar**" not in texto and "¿Por qué no va todo?" not in texto
 
 
 def test_don_tino_lleva_la_misma_guia():

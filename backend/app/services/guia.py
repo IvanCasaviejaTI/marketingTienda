@@ -240,11 +240,14 @@ SECCIONES: tuple[Seccion, ...] = (
         partes=(
             Parte("Qué tiene", (
                 "Arriba: el tipo, la acción (o **Sin acción**), quién la hace y cuándo vence. Primero, **Lo que se "
-                "pidió**: el detalle y los archivos del pedido para bajar.",
-                "Después, a quién le toca ahora y lo último que mandaron, en grande.",
+                "pidió**, siempre a la vista: las piezas con sus medidas, el detalle y los archivos del pedido para "
+                "bajar. Si se reabrió, también lo que se pidió al reabrirla, con su fecha.",
+                "Después, en qué está y a quién le toca, con un solo botón: **Mandar a aprobar**, **Volver a "
+                "mandar** o **Revisar ahora**.",
+                "Más abajo, **Lo que mandaron**, por fecha: el último envío abierto, con sus imágenes, la nota y lo "
+                "que se decidió; los demás, cerrados, se abren tocándolos.",
                 "Si trae varias imágenes, la tira de miniaturas las cambia sin que la pantalla salte.",
-                "**Comparar** pone al lado algo que mandaron antes, cada uno con sus miniaturas.",
-                "Más abajo: lo que mandaron antes, por fecha, con sus marcas, y los comentarios.",
+                "Los comentarios van al costado (en el celular, al final).",
                 "Se pone al día sola cada pocos segundos: no hace falta recargar.",
             )),
             Parte("Los cambios pedidos", (
@@ -265,9 +268,12 @@ SECCIONES: tuple[Seccion, ...] = (
                 "La IA mira lo que llegó en ese envío: si la agencia manda primero un key visual, o los sliders "
                 "después de las adaptaciones, no marca lo que todavía no mandó.",
                 "Para pedir un cambio, tocá la imagen donde está: queda una marca numerada en rojo y escribís qué "
-                "cambiar. Lo que vio la IA lo pasás a marca con **Hacer marca**, o lo sacás con **Descartar**.",
-                "Si la IA vio lo mismo en varias imágenes, va una sola vez («Está en las imágenes 1 y 2»): **Hacer "
-                "una marca en cada una** las marca todas y **Descartar** las descarta juntas.",
+                "cambiar. Cada cosa de la lista la pasás a marca con **Marcar**, o la sacás con **Descartar**.",
+                "Si la IA vio lo mismo en varias imágenes, va una sola vez («Está en las imágenes 1 y 2»): **Marcar "
+                "en cada una** las marca todas y **Descartar** las descarta juntas.",
+                "Abajo de la lista se dice qué piezas del pedido no vinieron en ese envío: es un dato, no un error "
+                "(se puede mandar por partes).",
+                "**Comparar** pone al lado lo que mandaron antes, cada uno con sus miniaturas.",
                 "La IA es una ayuda y se puede equivocar: decidís vos.",
             )),
             Parte("Decidir", (
@@ -306,19 +312,20 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Cuando arrancás una, pasala a **En proceso** (arrastrándola o con **Mover a…**).",
                 "Tocala para ver el pedido: el detalle, la fecha y los archivos para bajar (por ejemplo, el Excel).",
             )),
-            Parte("Entregar", (
-                "En la tarjeta, **Entregar** (o arrastrala a **Esperando feedback**).",
-                "Subí las imágenes (y el ZIP o el link al original, si corresponde).",
+            Parte("Mandar a aprobar", (
+                "En la tarjeta, **Mandar a aprobar** (o arrastrala a **Esperando feedback**).",
+                "Subí las imágenes (y el ZIP o el link al original, si corresponde). Puede ser una parte: primero el "
+                "KV o una placa para probar, después las adaptaciones. Abajo de los archivos se dice qué no va en "
+                "ese envío, sin frenar nada.",
                 "Antes de mandar, la IA revisa lo que mandás y te muestra lo mismo que va a ver Tienda: lo que te "
                 "pidieron cambiar y lo que encontró (ortografía, precios, fechas, legales). Mira solo lo que va en "
                 "ese envío. Elegís **Corregir** o **Mandar igual**.",
-                "Si no va todo (por ejemplo, mandás primero el KV para que lo aprueben), escribí por qué en "
-                "**¿Por qué no va todo?**.",
-                "Si querés contarle algo a quien revisa, va en **Nota de este envío**.",
+                "Si querés contarle algo a quien revisa (por ejemplo, que es el KV para aprobar antes de hacer el "
+                "resto), va en la **Nota para quien lo revisa**.",
             ), numerada=True),
             Parte("Cuando te contestan", (
                 "**Cambios pedidos**: la tarjeta vuelve a En proceso con números rojos sobre la imagen y el "
-                "comentario. Corregís y lo volvés a mandar a aprobar.",
+                "comentario. Corregís y tocás **Volver a mandar**.",
                 "Si a lo que está esperando revisión solo le faltó algo, **Sumar archivos** lo agrega ahí mismo, sin "
                 "mandar todo de nuevo, con una nota corta. A quien revisa le llega el aviso.",
                 "Si te dan el OK para avanzar, esa parte está bien: seguí con el resto y mandalo a aprobar.",

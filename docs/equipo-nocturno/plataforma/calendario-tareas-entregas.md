@@ -367,8 +367,8 @@ Acá se escriben sin el prefijo.
   - El aviso "te pidió" a la agencia sale en el alta, **antes** de que terminen de subir los archivos:
     si la agencia abre enseguida, puede no verlos todavía.
   - Si la lista de archivos de una tarea no carga, no se muestra nada (sin aviso de error).
-  - Links: en el modal de opciones tienen que empezar con `https://`; en «Entregar», también vale
-    `http://`.
+  - Links: en el modal de opciones tienen que empezar con `https://`; en «Mandar a aprobar», también
+    vale `http://`.
   - El vencimiento usa `input type="date"` al crear y `CampoFecha` al editar (dos controles distintos).
 
 #### Ficha › pestaña «Piezas»
@@ -562,11 +562,12 @@ Acá se escriben sin el prefijo.
     cuentas y cualquiera que tenga tarjetas) y «Otras» (si hay tarjetas de Tienda o de agencias de
     afuera), cada una con su número. Recuerda la última que se eligió (26/11/2026).
   - Las cinco columnas con su número y bajada; tarjetas con: acción (y color del mundo), nombre, tipo
-    corto, opciones pedidas, fases compactas si hay varias, para cuándo ("Para el 25/11 · 3 días antes
-    del Ciberlunes", rojo si venció), quién la hace (el equipo ve el nombre de la agencia), a quién le toca
-    ("Te toca…"), miniatura, y botón «Mover». Archivado: «Ver más (N)» y "A los 30 días en Archivado
-    dejan de cargarse: las encontrás con el buscador."
-  - Solo internos: «Análisis de entregas» desplegable (período 30 / 90 / 365 días: rondas hasta
+    corto, opciones pedidas, fases compactas solo con dos o más fases armadas a mano (Boceto, Arte final),
+    para cuándo ("Para el 25/11 · 3 días antes del Ciberlunes", rojo si venció), quién la hace (el equipo
+    ve el nombre de la agencia), a quién le toca ("Te toca: mandar a aprobar", "Le toca a Lucía: revisar
+    lo que mandó Publicis"), miniatura, y botón «Mover». Sin «Versión N» (26/11/2026). Archivado: «Ver
+    más (N)» y "A los 30 días en Archivado dejan de cargarse: las encontrás con el buscador."
+  - Solo internos: «Análisis de entregas» desplegable (período 30 / 90 / 365 días: idas y vueltas hasta
     aprobar, aprobado a la primera, fases aprobadas, tiempos por agencia, se pasaron de fecha, tablas por
     tipo y por quién).
 - **Qué se puede hacer:**
@@ -574,8 +575,9 @@ Acá se escriben sin el prefijo.
     marcan con borde punteado; las que no, se apagan. `Esc` cancela. O usar **«Mover a…»** (menú con lo
     que hace cada columna).
   - Reglas (las decide el servidor, cada tarjeta trae `puedo.mover`):
-    - Quien la hace (la agencia): Ingresado ↔ En proceso; a **Esperando feedback** abre «Entregar» (la
-      tarjeta pasa recién cuando se mandan los materiales). No aprueba, no finaliza, no archiva.
+    - Quien la hace (la agencia): Ingresado ↔ En proceso; a **Esperando feedback** abre «Mandar a
+      aprobar» (la tarjeta pasa recién cuando se mandan los materiales). No aprueba, no finaliza, no
+      archiva.
     - Quien decide (aprobador de turno o respaldo con `calendario.tareas`): Esperando → En proceso abre
       «¿Qué hay que cambiar?» (pedir cambios, con «Ver la revisión completa»); Esperando → Finalizado
       aprueba.
@@ -601,7 +603,8 @@ Acá se escriben sin el prefijo.
   arranca en la que tiene algo tuyo. Al arrastrar con el dedo aparece abajo la barra «Soltala en:» con las
   cinco columnas. «Mover» de 44 px.
 - **Datos para probarla:** varias piezas pedidas a agencias en distintos estados (una sin arrancar, una
-  arrancada, una entregada, una aprobada, una cancelada). Para el análisis, entregas con varias rondas.
+  arrancada, una entregada, una aprobada, una cancelada). Para el análisis, piezas con varias idas y
+  vueltas.
   Con la cuenta de la agencia, al menos una tarjeta de «Agencia de prueba» (ver nota del entorno).
 - **Código:** `frontend/app/(dashboard)/entregas/page.tsx`, `components/calendario/entregas/TarjetaEntrega.tsx`,
   `lib/calendario/tablero.ts`, `lib/calendario/entregas.ts`; servidor `api/routes/entregas.py`
@@ -619,98 +622,134 @@ Acá se escriben sin el prefijo.
 ---
 
 ### Ficha de la tarjeta (entregas) — cuadro global, `/entregas?tarea=ta-…`
-- **Para qué sirve:** todo de una pieza: dónde está, a quién le toca, la ronda en curso grande, lo que hay
-  que corregir, lo que se pidió, las rondas anteriores, comentarios; y desde acá se entrega, se revisa, se
-  devuelve o se cambia la configuración.
+- **Para qué sirve:** todo de una pieza, en este orden (26/11/2026): lo que se pidió, en qué está y a
+  quién le toca, lo que mandaron (por fecha) y los comentarios; y desde acá se manda a aprobar, se
+  revisa, se reabre o se cambia la configuración. Es la misma para el equipo y para la agencia.
 - **Quién la ve:** quien puede ver la tarea (el equipo del mundo; la agencia dueña). Vive una sola vez en
   el layout: la abren el tablero, la ficha de la acción («Abrir la tarjeta»), Mis tareas y la campanita.
   En el tablero, la abierta queda en la dirección (`/entregas?tarea=…`): recargar, o volver a entrar
   cuando venció la sesión, la abre de nuevo; al cerrarla se saca (H-039 y H-040, 26/11/2026).
 - **Qué hay en la pantalla (modo «ver»):**
-  - Encabezado: tipo, nombre, acción, "Vence el / Venció el", X.
-  - 1) Línea de fases (si hay varias), "Ronda 2 · Volvió con cambios" (en rojo), el **próximo paso** en
-    grande ("Te toca entregar", "Esperando que revise X"…), cadena de aprobación si hay varios ("Marta ✓ →
-    Carlos (le toca)"), y el botón: «Entregar» / «Entregar ronda N» (quien la hace) o «Revisar ahora» /
-    «Revisar como respaldo» (quien decide).
-  - «Devolver para corregir» (con todo aprobado, para aprobadores o quien gestiona).
-  - "Volvió después de aprobada: <fase>" con el motivo, si la abrió una devolución.
-  - 2) La ronda en curso grande con miniaturas, link, «Bajar el ZIP (peso)», «Abrir el link / Bajar el
-    original», «Bajar imágenes» (vistas previas 1600 px). Si volvió con cambios: «Lo que hay que corregir
-    (N)» con lo escrito por quien revisó y las marcas sobre la imagen. Si faltan piezas del pedido: lo que
-    falta y el porqué.
-  - 3) «Lo que se pidió» (abierto antes de la primera entrega): lista de opciones con medidas, detalle,
-    **archivos del pedido**.
-  - 4) «Rondas»: cada una en un renglón ("Ronda 1 · Volvió con cambios · Publicis · 19/11") que se abre.
+  - Encabezado: tipo, acción, nombre, columna, "La hace <agencia o persona>", "Vence el / Venció el", X.
+  - 1) **«Lo que se pidió»**, siempre abierto y arriba de todo: las piezas con su medida (dos columnas
+    desde la notebook), los datos (el CTA), el **Detalle**, los **archivos del pedido** (Bajar; quien
+    puede, «Adjuntar archivo» o el tacho) y, si se reabrió, "Reabierta el 26/11: <motivo>" con "Lo pidió
+    X" (la que está en curso con raya roja; las de antes, en gris).
+  - 2) **En qué está**, entre dos rayas: "Volvió con cambios" (rojo, si volvió), el **próximo paso** en
+    grande, sin números ("Te toca: mandar a aprobar", "Te toca: corregir y volver a mandar", "Te dieron
+    el OK: mandá lo que falta", "Te toca: revisar lo que mandó Publicis", "Le toca a Lucía: revisar lo que
+    mandaste"…), la cadena si hay varios ("Marta ✓ → Carlos") y **un solo botón principal**: «Mandar a
+    aprobar» / «Volver a mandar» (quien la hace) o «Revisar ahora» / «Revisar como respaldo» (quien
+    decide). Esperando revisión, quien la hace ve además «Sumar archivos» y «Mandar otro envío». Con
+    todo aprobado: «Reabrir para otro cambio». La línea de fases, solo con dos o más fases armadas a mano
+    (Boceto, Arte final): las que arma la plataforma («Pedido», «Reabierta el 26/11», las viejas «Entrega
+    2») no se nombran.
+  - 3) **«Lo que mandaron»** (con el número si son varios): un renglón por envío, del más nuevo al más
+    viejo, "Envío del 26/11, 14:32 · <estado> · Publicis" (estados: En revisión, Aprobado, Volvió con
+    cambios, OK para avanzar, Lo reemplazó otro envío). El último va abierto: "Nota: «…»", la imagen con
+    sus marcas, miniaturas, «Bajar el ZIP (peso)», «Abrir el link / Bajar el original», «Vista previa
+    (1600 px)», quién decidió qué ("Lucía pidió cambios 26/11 15:02 «…»", la nota interna solo para el
+    equipo) y la lista de marcas numeradas. Los demás, cerrados, se abren tocándolos. Las tarjetas de
+    antes (con «Entrega 2», versiones y decisiones viejas) se ven igual, por fecha.
+  - **No hay nada de la IA ni "Faltan N piezas del pedido"** (Ivan, 26/11: eso es de la revisión).
   - Comentarios (al costado en ≥1024 px; al final en pantallas chicas): "Escribí un comentario…",
     Ctrl/Cmd+Enter manda.
   - «Cambiar el pedido, las fases o quiénes aprueban» (con `puedo.configurar` y que vea el calendario).
 - **Qué se puede hacer:** `GET /calendario/tareas/{id}/entregas` (y cada 4 s con `huella` mientras se
-  mira; no mientras se entrega o revisa), imágenes `GET /calendario/entregas/imagenes/{id}?tam=mini|grande`,
+  mira; no mientras se manda o revisa), imágenes `GET /calendario/entregas/imagenes/{id}?tam=mini|grande`,
   ZIP `GET /calendario/versiones/{id}/zip`, comentar `POST /calendario/tareas/{id}/comentarios`,
-  devolver `POST /calendario/tareas/{id}/devolver`, configurar `PUT /calendario/tareas/{id}/entregas`.
-  `Esc` cierra solo en modo "ver".
+  reabrir `POST /calendario/tareas/{id}/devolver` (toast "Reabierta: le avisamos a quien la hace."),
+  configurar `PUT /calendario/tareas/{id}/entregas`. `Esc` cierra solo en modo "ver".
 - **Estados:** cargando: esqueleto ("Cargando las entregas…"); error: mensaje + «Probar de nuevo» (y se
   puede cerrar); sin comentarios: "Todavía no hay comentarios. Usalos para explicar cambios o hacer
-  preguntas."; pedido vacío: "El pedido no tiene detalles cargados."; ZIP que no entró: "Sin link al
-  original: pedíselo a quien la hace."
-- **Celular:** pantalla entera, sube desde abajo; comentarios al final.
-- **Datos para probarla:** una pieza con al menos una entrega; otra con dos rondas (una con cambios);
-  otra aprobada (para «Devolver»).
-- **Código:** `components/calendario/entregas/VistaEntregas.tsx`, `LineaDeFases.tsx`, `LoQueFalta.tsx`,
-  `ImagenConMarcas.tsx`, `useImagen.ts`, `store/entregas.ts`; servidor `api/routes/entregas.py`.
+  preguntas."; pedido vacío: "El pedido no tiene detalles cargados."; sin envíos: no aparece «Lo que
+  mandaron»; ZIP que no entró: "Sin link al original: pedíselo a quien la hace."
+- **Celular:** pantalla entera, sube desde abajo; la misma estructura, apilada (el pedido arriba, el
+  botón a todo el ancho, los comentarios al final).
+- **Datos para probarla:** una pieza con un envío parcial (un slider de un pedido de seis banners); otra
+  que volvió con cambios y tiene otro envío; otra aprobada y reabierta (para «Reabierta el …»); una de
+  antes del 26/11 con la fase «Entrega 2» (se puede renombrar en la base).
+- **Código:** `components/calendario/entregas/VistaEntregas.tsx` (Pedido, Estado, LoQueMandaron),
+  `ui.tsx`, `LineaDeFases.tsx`, `ImagenConMarcas.tsx`, `Adjuntos.tsx` (ListaDeAdjuntos), `useImagen.ts`,
+  `store/entregas.ts`, `lib/calendario/entregas.ts` (`proximoPaso`, `fechaDelEnvio`, `enviosPorFecha`,
+  `reaperturas`, `esFaseAutomatica`); servidor `api/routes/entregas.py`.
 - **Puntos a mirar:**
   - «Cambiar el pedido…» se esconde a quien gestiona tareas pero tiene el calendario en "No lo ve", aunque
     el servidor se lo permite a propósito (`listar_personas`): inconsistencia front/servidor.
   - `DELETE /calendario/tareas/{id}/entregas` (`entregasApi.quitar`) y `configurarEntregas` del store no
     se usan en ninguna pantalla: endpoint sin botón.
 
-#### Entregar (modo «entregar» de la ficha de la tarjeta)
+#### Mandar a aprobar (modo «entregar» de la ficha de la tarjeta)
 - **Quién:** quien la hace (`puede_entregar`): la persona asignada o cualquier cuenta de la agencia dueña.
-- **Qué hay:** "Entregar los materiales" / "Entregar la ronda N"; "Lo que pidieron cambiar" si fue
-  devuelta; **Las imágenes** "N de 4" con «Sacar foto» (cámara), «Elegir imágenes / Agregar más»; «¿Están
-  en una carpeta? Subí el ZIP (hasta 40 MB)» (saca las imágenes de adentro y, al entregar, el servidor
-  completa con PDF u otras); aviso de que las imágenes se achican (1600 px, JPEG) y que el original es el
-  ZIP o el link (resaltado en la última fase si no hay ninguno); «Comentario (opcional)»; «Link al original
-  (WeTransfer, Smash…)».
-- **Al tocar «Entregar»:** si hay imágenes, primero el **control previo de la IA** (`POST
-  /calendario/tareas/{id}/control-previo`, hasta un minuto, con «Mandar sin esperar»). Mira la primera
-  entrega contra el pedido inicial y una ronda con cambios contra esos cambios. Si la plataforma ve que
-  **faltan piezas del pedido** (por las medidas) o la IA ve algo, aparece el aviso con lo que falta, lo
-  dudoso, lo que encontró en la pieza, «¿Por qué no va todo? (opcional)», y «Corregir» o «Mandar igual».
-  Después `POST /calendario/tareas/{id}/versiones` (multipart; espera según el peso). Toast "Entregaste la
-  ronda N. Quedó en «Esperando feedback»: le avisamos a quien la revisa." La IA revisa en segundo plano.
-- **Estados:** más de 4 imágenes: "Entran hasta 4 imágenes por ronda…"; ZIP muy grande: "pesa X: el
-  máximo es 40 MB. Si es más grande, pegá el link de WeTransfer."; ZIP sin imágenes ni PDF; link sin http;
-  error: "No se pudo entregar. Revisá la conexión y probá de nuevo: no se pierde nada."; ZIP no guardado
-  por espacio: toast de advertencia (la entrega se hace igual).
+- **Qué hay:** "Mandar a aprobar" / "Volver a mandar" (con fases armadas a mano: "· Arte final"), la
+  bajada "Subí las imágenes (hasta 4) o el ZIP… Puede ser una parte: primero un key visual, después las
+  adaptaciones."; si reemplaza lo que espera: "Lo que mandaste el 26/11, 14:32 todavía no lo revisaron:
+  esto lo reemplaza…"; "Lo que te pidieron cambiar" (lo escrito y las marcas con su número) si volvió;
+  "Lo que se pidió al reabrirla" si se reabrió. **Archivos** "N de 4": «Sacar foto» (cámara), «Elegir
+  imágenes / Agregar más» (`data-testid="elegir-imagenes"`), «¿Están en una carpeta? Subí el ZIP (hasta
+  40 MB)» (`data-testid="elegir-zip"`), «Link al original (WeTransfer, Smash…)» y el aviso de que las
+  imágenes se achican (resaltado en la última fase si no hay ZIP ni link). Abajo, mientras se arma, **lo
+  que no va en ese envío** como un dato ("No va en este envío: Header (web), Checkout…" o "Van todas las
+  piezas del pedido.") con "Está bien mandarlo por partes: si querés, contá en la nota qué mandás.".
+  Después, «Nota para quien lo revisa (opcional)».
+- **Al tocar «Mandar a aprobar»:** si hay imágenes, primero el **control previo de la IA** (`POST
+  /calendario/tareas/{id}/control-previo`, con `faltan`: lo que no va, así la IA mira lo que llegó; hasta
+  un minuto, con «Mandar sin esperar»). Si la IA ve algo para mirar, aparece "Antes de mandar, mirá
+  esto" con los mismos renglones que va a ver quien aprueba (lo pedido con «Falta» o «Revisar»; lo que
+  encontró en la pieza con la miniatura y un aro donde lo vio), lo que no va en el envío como dato, el
+  descargo, y «Corregir» o «Mandar igual». Un envío parcial (un KV, unos sliders) **no** frena ni avisa.
+  Después `POST /calendario/tareas/{id}/versiones` (multipart; espera según el peso). Toast "Listo: lo
+  mandaste a aprobar. Quedó en «Esperando feedback»: le avisamos a quien lo revisa." La IA revisa en
+  segundo plano.
+- **Estados:** más de 4 imágenes: "Entran hasta 4 imágenes por envío: se tomaron las primeras N."; ZIP
+  muy grande: "pesa X: el máximo es 40 MB. Si es más grande, pegá el link de WeTransfer."; ZIP sin
+  imágenes ni PDF; link sin http; error: "No se pudo mandar. Revisá la conexión y probá de nuevo: no se
+  pierde nada."; ZIP no guardado por espacio: toast de advertencia (se manda igual).
 - **Si se sale con algo cargado:** Cancelar («¿Descartar lo que cargaste?») y «atrás» («¿Salir sin
   mandar?») preguntan y, si se dice que sí, se descarta; recargar o cerrar la pestaña preguntan con el
-  aviso del navegador (el iPhone no pregunta). Lo cargado (la nota, el link, el porqué y las imágenes sueltas; el ZIP no) queda guardado en
-  ese navegador un día y vuelve al entregar de nuevo esa tarjeta, con «Recuperamos lo que estabas
-  cargando» y «Descartar». Se borra al mandar, al descartar y al cerrar sesión (H-039, 26/11/2026).
-- **Código:** `entregas/FormularioEntrega.tsx`, `LoQueVioLaIA.tsx`, `borradores.ts`, `lib/calendario/zip.ts`,
-  `piezas.ts`, `control-previo.ts`, `borrador.ts`; servidor `entregas.py` (`entregar`, `control_previo`),
-  `services/revision_ia.py`, `services/espacio.py`.
+  aviso del navegador (el iPhone no pregunta). Lo cargado (la nota, el link y las imágenes sueltas; el ZIP
+  no) queda guardado en ese navegador un día y vuelve al mandar de nuevo esa tarjeta, con «Recuperamos lo
+  que estabas cargando» y «Descartar». Se borra al mandar, al descartar y al cerrar sesión (H-039).
+- **Sumar archivos** (esperando revisión): "Sumar archivos al envío del 26/11, 14:32", "No vino en ese
+  envío: …", «Elegir imágenes» (`data-testid="sumar-imagenes"`), nota; toast "Sumaste 1 archivo al envío
+  del 26/11, 14:32: le avisamos a quien lo revisa."
+- **Código:** `entregas/FormularioEntrega.tsx`, `ParaRevisar.tsx` (PiezasQueNoVinieron), `SumarArchivos.tsx`,
+  `borradores.ts`, `lib/calendario/zip.ts`, `piezas.ts`, `control-previo.ts`, `para-revisar.ts`
+  (`listaParaQuienManda`, `piezasDelEnvio`), `borrador.ts`; servidor `entregas.py` (`entregar`,
+  `control_previo`), `services/revision_ia.py` (`hallazgos`), `services/espacio.py`.
 
 #### Revisar (modo «revisar»: aprobar o pedir cambios)
 - **Quién:** el aprobador de turno, o quien tiene `calendario.tareas` como respaldo. Nunca una cuenta
-  externa, nunca quien subió esa versión (salvo agencia "de afuera").
-- **Qué hay:** la imagen grande (tocar pone un pin numerado con su texto), miniaturas, «Comparar con la
-  ronda N / la fase anterior» (lado a lado en notebook, pestañas en el teléfono); al costado (arriba en el
-  teléfono), todo abierto: piezas que faltan, «Lo que se pidió» / «Lo que se pidió en la ronda N» con lo
-  que ve la IA de cada punto (rojo falta, ámbar dudoso, verde hecho; "dice que lo corrigió"), y lo que
-  encontró la IA en la pieza (con «Hacer marca» y descartar). Bloque con borde rojo si algo está mal.
-  «Ya marcado en esta ronda», «Tus marcas» con texto y borrar, «Comentario para la agencia (opcional)»,
-  **nota interna** ("Solo la ve el equipo: la agencia no"). Dos botones: **«Aprobar»** (sin marcas) o
-  **«Pedir cambios»** (con marcas o comentario); la línea de arriba dice cuál va.
+  externa, nunca quien subió ese envío (salvo agencia "de afuera").
+- **Qué hay:** arriba "Revisar lo que mandó Publicis", "Envío del 26/11, 14:32 · lo subió Pedro", la
+  nota de la agencia y «Abrir el original»; «Comparar con lo anterior (25/11)» (lado a lado en
+  notebook; pestañas "Antes · 25/11" / "Ahora · 26/11" en el teléfono). A la izquierda la imagen grande
+  (tocar pone una marca numerada), con su propio desplazamiento; en el teléfono, fija arriba. A la
+  derecha (abajo en el teléfono):
+  - **«Para revisar N»**: UNA lista, en este orden: lo que se pidió cambiar en el envío anterior (con el
+    número rojo de cada marca y lo que vio la IA: «Falta», «Revisar», «Bien»), lo del pedido, lo que no
+    se pudo abrir del ZIP o el link y lo que encontró la IA ("Revisar · Ortografía · …"). Cada renglón con
+    **«Marcar»** (una marca tuya; lo de la IA va donde lo vio, lo del envío anterior en el mismo lugar;
+    sin imágenes, «Pasar al comentario») y **«Descartar»** (lo de la IA queda guardado; lo demás, solo
+    mientras se revisa). Tocar lo de la IA muestra dónde lo vio: un aro rojo hueco, como una marca. Lo
+    mismo en varias imágenes va una vez ("Está en las imágenes 1 y 2. Ver dónde:", «Marcar en cada
+    una»). Mientras mira: "La IA está mirando lo que mandaron…". Un solo descargo al pie.
+  - "No vino en este envío: …" (o "Vinieron todas las piezas del pedido."), como dato, sin alarma.
+  - «Ya marcado en este envío» (solo envíos de antes del 19/11), **«Tus marcas»** con texto y borrar,
+    «Comentario para la agencia (opcional)» y la **nota interna**, plegada ("Nota interna (la agencia no
+    la ve)").
+  - Abajo, siempre a la vista: **«Pedir cambios»** (rojo; con marcas o comentario) y **«Avanzar»** o
+    **«Aprobar y terminar»** (azul), con la otra salida chica ("¿Ya está todo? Aprobar y terminar").
 - **Endpoints:** `POST /calendario/versiones/{id}/decision`, `GET /calendario/versiones/{id}/revision-ia`
-  (se reintenta mientras está pendiente), `PATCH /calendario/versiones/{id}/revision-ia/{obs}` (descartar).
-- **Toasts:** "Listo: volvió a la agencia con tus marcas.", "¡Aprobada! Era la última fase: la tarea quedó
-  hecha.", "Aprobaste tu parte: ahora la revisa el siguiente de la cadena."; error "No se pudo guardar la
-  decisión…"; marca sin texto: "Escribí qué hay que cambiar en la marca N."; versión ya decidida: 409
-  "Esa versión ya no es la que está en revisión: recargá".
-- **Código:** `entregas/Revisor.tsx`, `PanelRevisionIA.tsx`, `ImagenConMarcas.tsx`,
-  `lib/calendario/revision-ia.ts`, `comparar.ts`; servidor `entregas.py` (`decidir`), `revision_ia.py`.
+  (se reintenta mientras está pendiente; trae `hallazgos`, la lista única), `PATCH
+  /calendario/versiones/{id}/revision-ia/{obs}` (descartar).
+- **Toasts:** "Listo: volvió a la agencia con tus marcas.", "Listo: le diste el OK. Sigue con lo que
+  falta.", "Listo: quedó aprobada.", "Aprobaste tu parte: ahora la revisa el siguiente de la cadena.";
+  error "No se pudo guardar la decisión…"; marca sin texto: "Escribí qué hay que cambiar en la marca N.";
+  ya decidido: 409 "Eso ya no es lo que está esperando revisión: recargá".
+- **Código:** `entregas/Revisor.tsx`, `ParaRevisar.tsx`, `ImagenConMarcas.tsx`, `lib/calendario/para-revisar.ts`
+  (`listaParaElRevisor`), `revision-ia.ts`, `comparar.ts`; servidor `entregas.py` (`decidir`),
+  `revision_ia.py` (`hallazgos`), `api/routes/revision_ia.py`.
 
 #### Configurar (modo «configurar»)
 - **Qué hay:** formulario para cambiar el tipo de pieza, el pedido (brief), las **fases** (Boceto, Final…
@@ -810,8 +849,8 @@ Acá se escriben sin el prefijo.
    tilda Header y Slider → cierra. El nombre se arma solo: "Ciberlunes 2026 - Banners".
 5. En «¿Quién la hace?» elige **Publicis** (en el entorno de pruebas: ver el paso 5b). Pone un detalle,
    adjunta un Excel, elige su **responsable de Tienda** y la fecha. Toca **«Crear tarea»**.
-   - Toast: "Listo: nació su tarjeta en el tablero, en «Ingresado»…". La tarea muestra "Entrega ·
-     Te toca…/Le toca a Publicis" y «Abrir la tarjeta».
+   - Toast: "Listo: nació su tarjeta en el tablero, en «Ingresado»…". La tarea muestra "Le toca a
+     Publicis: mandar a aprobar" y «Abrir la tarjeta».
    - Repercute: tarjeta nueva en `/entregas` (pestaña Publicis) en **Ingresado**; aviso "<nombre> te
      pidió: Ciberlunes 2026 - Banners (Header, Slider). Es para el …" en la campanita de **cada cuenta de
      Publicis** (sin mail); aviso al responsable de Tienda (con mail si lo tiene prendido); el semáforo de
@@ -819,29 +858,33 @@ Acá se escriben sin el prefijo.
    - **5b (entorno de pruebas):** en «¿Quién la hace?» elige directo «Agencia de prueba» (está desde el
      26/11/2026). La tarjeta va a la pestaña «Agencia de prueba» del equipo.
 6. **Agencia** entra con su cuenta → cae en **«Tablero de Agencia de prueba»**. Ve la tarjeta en
-   Ingresado y el aviso en la campanita. Toca la tarjeta: lee «Lo que se pidió» y baja el Excel.
+   Ingresado y el aviso en la campanita. Toca la tarjeta: arriba de todo, «Lo que se pidió»; baja el
+   Excel.
 7. Arrastra la tarjeta a **En proceso** (arrancar). Después la arrastra a **Esperando feedback** (o toca
-   «Entregar») → se abre **Entregar**: elige 2 imágenes (o un ZIP), pega un link de WeTransfer, toca
-   **«Entregar»**. La IA hace el control previo (simulada); si faltan piezas del pedido, avisa y deja
-   escribir por qué; toca «Mandar igual».
-   - Repercute: la tarjeta pasa a **Esperando feedback**; aviso "Agencia… entregó la ronda 1 de Entrega en
-     «…». Te toca revisarla." al aprobador (quien creó la tarea); en Mis tareas del aprobador aparece en
-     «Para revisar»; la IA revisa la versión en segundo plano.
+   «Mandar a aprobar») → se abre el envío: elige 1 imagen (por ejemplo, solo el KV), pega un link de
+   WeTransfer; abajo de los archivos dice "No va en este envío: …" sin frenar nada; escribe la nota y
+   toca **«Mandar a aprobar»**. La IA hace el control previo (simulada, con lo que no va): si ve algo,
+   "Antes de mandar, mirá esto"; toca «Mandar igual».
+   - Repercute: la tarjeta pasa a **Esperando feedback**; aviso "Agencia de prueba mandó a aprobar «…»
+     (…). Te toca revisarlo." al aprobador (quien creó la tarea); en Mis tareas del aprobador aparece en
+     «Para revisar»; la IA revisa el envío en segundo plano.
 8. **Equipo** abre el aviso → `/entregas?tarea=…` → ficha de la tarjeta → **«Revisar ahora»**. Ve la
-   imagen, lo que vio la IA; toca la imagen y escribe "Precio más grande"; agrega un comentario para la
-   agencia y una nota interna; toca **«Pedir cambios»**. (Alternativa: en el tablero arrastrar Esperando →
-   En proceso abre "¿Qué hay que cambiar?".)
-   - Repercute: tarjeta a **En proceso** con "Volvió con cambios" en rojo; aviso "… pidió cambios en la
-     ronda 1 … (1 marca). Te toca entregar la ronda 2." a todas las cuentas de la agencia; en Mis tareas de
-     la agencia (si tuviera calendario) y en la tarjeta: «Lo que hay que corregir (1)».
-9. **Agencia** abre la tarjeta: ve la marca y el comentario (no la nota interna). Toca **«Entregar ronda
-   2»**, sube la imagen corregida; el control previo mira si la marca se ve hecha; manda.
+   imagen y, a la derecha, «Para revisar» (lo del pedido y lo que vio la IA) y "No vino en este envío:
+   …"; toca «Marcar» en uno (o la imagen) y escribe "Precio más grande"; agrega un comentario para la
+   agencia y abre la nota interna; toca **«Pedir cambios»**. (Alternativa: en el tablero arrastrar
+   Esperando → En proceso abre "¿Qué hay que cambiar?".)
+   - Repercute: tarjeta a **En proceso** con "Volvió con cambios" en rojo; aviso "… pidió cambios en «…»
+     (1 marca). Te toca corregirlo y volver a mandarlo a aprobar." a todas las cuentas de la agencia; en la
+     tarjeta, el último envío abierto con la marca y el comentario.
+9. **Agencia** abre la tarjeta: ve la marca y el comentario (no la nota interna). Toca **«Volver a
+   mandar»**, sube la imagen corregida; el control previo mira si la marca se ve hecha; manda.
    - Repercute: Esperando feedback, aviso al aprobador.
-10. **Equipo** revisa: en el costado ve la marca de la ronda 1 con el veredicto de la IA; usa «Comparar con
-    la ronda 1»; sin marcas, toca **«Aprobar»**. (O arrastra Esperando → Finalizado.)
+10. **Equipo** revisa: en «Para revisar» ve la marca del envío anterior con lo que vio la IA; usa
+    «Comparar con lo anterior (…)»; sin marcas, toca **«Avanzar»** (falta lo demás) o «Aprobar y
+    terminar». (O arrastra Esperando → Finalizado.)
     - Repercute: tarjeta a **Finalizado**; la tarea queda **hecha** en la ficha y en el semáforo; aviso de
-      aprobación a la agencia ("Era la última fase: la tarea quedó hecha.") y "«…» quedó finalizada" a
-      quien la pidió si no es quien la hace.
+      aprobación a la agencia ("… aprobó «…»") y "«…» quedó finalizada" a quien la pidió si no es quien
+      la hace.
 11. **Archivo:** a los 10 días pasa sola a **Archivado** (pasada diaria `archivar_finalizadas`); también se
     puede arrastrar Finalizado → Archivado. A los 30 días en Archivado deja de cargarse y se encuentra con
     el buscador. Las imágenes no se borran solas.
@@ -884,11 +927,13 @@ Acá se escriben sin el prefijo.
 2. Si la fecha ya pasó, sale ahora (toast). Si no, el servicio lo manda dentro de su ventana (revisa cada
    6 h). Llega a la campanita (y por mail) y abre la ficha de la acción.
 
-### 6. Devolver una pieza ya aprobada
-1. En una tarjeta en Finalizado, quien aprueba o lidera toca «Devolver para corregir», escribe qué cambiar
-   y manda (`POST /calendario/tareas/{id}/devolver`).
-2. Se abre la fase "Entrega 2" (sin tope); la tarjeta vuelve a trabajo; la agencia recibe "… devolvió «…»
-   para corregir: … Te toca entregar Entrega 2." y lo ve arriba al entregar.
+### 6. Reabrir una pieza ya aprobada
+1. En una tarjeta en Finalizado, quien aprueba o lidera toca «Reabrir para otro cambio», escribe qué
+   cambiar y toca «Reabrir» (`POST /calendario/tareas/{id}/devolver`). Toast "Reabierta: le avisamos a
+   quien la hace."
+2. Por dentro se abre otra fase ("Reabierta el 26/11", que no se muestra); la tarjeta vuelve a trabajo;
+   la agencia recibe "… reabrió «…» (…) para otro cambio: …" y lo ve en «Lo que se pidió» ("Reabierta el
+   26/11: …", con raya roja) y arriba del envío ("Lo que se pidió al reabrirla").
 
 ### 7. Cancelar y retomar una pieza
 1. En el tablero, arrastrar una tarjeta de Ingresado o En proceso a Archivado → `confirm` "¿Cancelar «…»?"
