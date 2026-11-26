@@ -117,18 +117,6 @@ export const TIPO_OBSERVACION: Record<TipoObservacionIA, string> = {
   otro: 'Otro',
 }
 
-/** "La IA encontró 3 cosas para mirar". Cuenta todas, también las que ya se
- *  descartaron o se hicieron marca: el título no cambia mientras se trabaja.
- *  `conCambiosPedidos`: si además dijo algo de las marcas de la ronda
- *  anterior. Sin observaciones decía «no encontró nada para marcar» mientras
- *  al lado de una marca decía «IA: falta»: ahí dice «nada nuevo» (revisión
- *  del 19/11/2026). */
-export function tituloRevisionIA(observaciones: ObservacionIA[], conCambiosPedidos = false): string {
-  const n = observaciones.length
-  if (n === 0) return conCambiosPedidos ? 'La IA no encontró nada nuevo para marcar' : 'La IA no encontró nada para marcar'
-  return n === 1 ? 'La IA encontró 1 cosa para mirar' : `La IA encontró ${n} cosas para mirar`
-}
-
 /** Las que siguen abiertas primero (las importantes antes), después las que
  *  ya son marca y al final las descartadas. Dentro de cada grupo, en el orden
  *  en que las dio la IA. */

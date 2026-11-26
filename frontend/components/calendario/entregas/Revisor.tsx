@@ -2,29 +2,29 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalLink, Trash2 } from 'lucide-react'
+import { ChevronDown, ExternalLink, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { entregasApi } from '@/lib/api'
 import { imagenParaComparar } from '@/lib/calendario/comparar'
 import {
-  avanzarSinDecirQueFalta, botonGrandeAlRevisar, faltanAlAprobar, fechaYHora, textoDeAprobar, versionConLoPedido,
+  avanzarSinDecirQueFalta, botonGrandeAlRevisar, diaDelEnvio, faltanAlAprobar, fechaDelEnvio, nombreDeFase, textoDeAprobar,
+  versionConLoPedido,
   type DetalleEntregas, type Marca, type TipoDecision, type Version,
 } from '@/lib/calendario/entregas'
-import { ESTADO_DEL_VEREDICTO } from '@/lib/calendario/control-previo'
+import { listaParaElRevisor, piezasDelEnvio, type Hallazgo } from '@/lib/calendario/para-revisar'
 import {
-  cambiosPorMarca, marcaDesdeObservacion, puntosParaMostrar, textoConArchivo, tieneLugar,
-  type ObservacionIA, type RevisionIA,
+  marcaDesdeObservacion, textoConArchivo, tieneLugar, type ObservacionIA, type RevisionIA,
 } from '@/lib/calendario/revision-ia'
 import { ImagenConMarcas, Miniatura, type Pin } from './ImagenConMarcas'
-import { LoQueFalta } from './LoQueFalta'
-import { LoQueVioLaIA } from './LoQueVioLaIA'
-import { PanelRevisionIA } from './PanelRevisionIA'
+import { ParaRevisar, PiezasQueNoVinieron, type FilaParaRevisar } from './ParaRevisar'
 import {
-  Aviso, Boton, CAJA, CAMPO, Descargo, LINEA, ListaDeControl, NumeroDeMarca, RenglonDeControl, Seccion, claseDeBoton,
+  Aviso, Boton, CAJA, CAMPO, ListaDeControl, NumeroDeMarca, RenglonDeControl, Seccion, TEXTO, TEXTO_SUAVE, claseDeBoton,
 } from './ui'
 
-/** Una marca que se está poniendo. `observacionIA`: si salió de lo que vio la IA. */
-type Nueva = { clave: string; imagenId: string; x: number; y: number; texto: string; observacionIA?: string }
+/** Una marca que se está poniendo. `observacionIA`: si salió de lo que vio la
+ *  IA (va al servidor con la decisión). `desde`: el renglón de «Para revisar»
+ *  del que salió (solo en la pantalla, para decir «Es tu marca 3»). */
+type Nueva = { clave: string; imagenId: string; x: number; y: number; texto: string; observacionIA?: string; desde?: string }
 
 // Mientras la IA mira la pieza, se vuelve a preguntar cada tanto: una
 // revisión tarda entre unos segundos y un par de minutos. Después de eso, si
@@ -33,12 +33,9 @@ type Nueva = { clave: string; imagenId: string; x: number; y: number; texto: str
 const CADA_MS = 5_000
 const MAX_VUELTAS = 36
 
-// La notebook (lg de Tailwind): la imagen a la izquierda y todo lo demás a la
-// derecha. Ahí lo que hay que mirar (lo que falta, lo que se pidió y lo de la
-// IA) va arriba de la columna de la derecha, al lado de la imagen: arriba de
-// la imagen la empujaba media pantalla para abajo y el pin de algo que está
-// abajo en la pieza (los legales) quedaba fuera de la vista. En el teléfono,
-// una columna sola: va arriba de la imagen.
+// La notebook (lg de Tailwind): la imagen a la izquierda, con su propio
+// desplazamiento, y todo lo demás a la derecha. En el teléfono, una columna
+// sola con la imagen fija arriba.
 const NOTEBOOK = '(min-width: 1024px)'
 function useEsNotebook(): boolean {
   return useSyncExternalStore(
@@ -57,7 +54,7 @@ function detalleDeError(e: unknown): string | null {
   return typeof d === 'string' ? d : null
 }
 
-/** Los pins que ya tiene una versión (de otros aprobadores, o pedidos en la ronda anterior). */
+/** Los pins que ya tiene un envío (de otros aprobadores, o pedidos en el anterior). */
 function pinesDe(marcas: Marca[], imagenId: string): Pin[] {
   return marcas.filter(m => m.imagenId === imagenId).map(m => ({
     clave: m.id, numero: m.numero, x: m.x, y: m.y, texto: m.texto,
@@ -65,59 +62,42 @@ function pinesDe(marcas: Marca[], imagenId: string): Pin[] {
   }))
 }
 
+/** La observación de la IA de un renglón: la que mandó el servidor o, si no
+ *  está (no debería pasar), una armada con el renglón, para poder marcarla. */
+function observacionDe(h: Hallazgo, revision: RevisionIA | null): ObservacionIA {
+  return revision?.observaciones.find(o => o.id === h.observacionId) ?? {
+    id: h.observacionId ?? h.id, tipo: 'otro', texto: h.texto, gravedad: h.nivel === 'corregir' ? 'importante' : 'a_revisar',
+    imagenId: h.imagenId, x: h.x, y: h.y, estado: h.estado ?? 'nueva', numero: h.numero, por: null, porNombre: null,
+  }
+}
+
 /**
- * Revisar una versión: la imagen grande, tocar donde hay que cambiar algo
- * (queda un pin numerado con su texto) y decidir. Se puede comparar con la
- * versión anterior: lado a lado en la notebook, con pestañas en el teléfono.
+ * Revisar lo que mandaron: la imagen grande a la izquierda (tocarla pone una
+ * marca numerada con su texto) y, a la derecha, todo lo demás en este orden:
  *
- * Se sacó «Aprobado con cambios» (19/11/2026), que confundía: con marcas,
- * «Pedir cambios» y la pieza vuelve a la agencia. Sin marcas, «Avanzar» (Ivan,
- * 25/11/2026: "si bien se hizo un pedido de muchos banners, ellos primero
- * deben pasarme uno para aprobar y luego trabajar en el resto"): el OK a esa
- * ronda, la agencia sigue con lo que falta y nada se cierra. «Aprobar y
- * terminar» queda abajo, chico, para cuando ya está todo; si ya vinieron todas
- * las piezas del pedido, se invierten (ver botonGrandeAlRevisar). La línea de
- * arriba de los botones dice qué hace cada uno.
+ *  1. «Para revisar»: UNA lista con lo que pidió el equipo, lo del pedido y
+ *     lo que encontró la IA, cada renglón con «Marcar» y «Descartar» (ver
+ *     ParaRevisar). Antes del 26/11/2026 eran cuatro bloques, cada uno con su
+ *     título y su paleta, en una caja que se ponía con borde rojo apenas
+ *     faltaba una pieza (lo normal: primero el key visual).
+ *  2. Lo que no vino en este envío, como un dato, no como una alarma.
+ *  3. Tus marcas, el comentario para la agencia (uno solo) y la nota interna,
+ *     plegada (la ve solo el equipo).
  *
- * Lo que hay que mirar va todo junto y abierto, en el costado (en el
- * teléfono, arriba de la imagen): las piezas del pedido que faltan, lo que
- * se pidió con lo que vio la IA de cada cosa, y lo que encontró la IA en la
- * pieza. Ivan (24/11/2026): "siempre se debe abrir por defecto lo que la IA
- * detecta, no esperar que yo presione arriba, y unifiquemos: aparece un
- * cartel arriba y lo otro en el costado, debería aparecer todo en el
- * costado, y debería tener un color más rojito, colorado: que sea azul da
- * impresión de estar bien". Del 19/11/2026 hasta ese día lo de la IA se
- * abría con un botón arriba, "Ver lo que encontró la IA (3)" (Ivan, ese día:
- * "quizás está demasiado inteligencia artificial"), y lo que faltaba iba en
- * un cartel arriba de todo. Desde el 26/11/2026 el bloque es una caja de
- * borde gris y nada más: con algo mal iba con doble borde rojo, que se
- * prendía con cualquier envío parcial (lo normal: primero el key visual), y
- * cada parte tenía su paleta. Ahora cada cosa lleva su estado con las mismas
- * tres palabras («Falta», «Revisar», «Bien», en ui.tsx) y el único descargo
- * de la IA va al pie.
+ * Abajo, siempre a la vista, «Pedir cambios» (el único botón rojo: pone las
+ * marcas, que son rojas) y «Avanzar» o «Aprobar y terminar» en el azul de lo
+ * que sigue, con la otra salida chica al lado (ver botonGrandeAlRevisar).
  *
- * Un solo estilo para toda la pantalla (Ivan, 26/11/2026: «una visión
- * minimalista que no parezca IA (…) una imagen un poco más dura»): los
- * botones, las secciones y los avisos de ui.tsx. «Pedir cambios» es el único
- * botón rojo (es lo que pone las marcas, que son rojas); aprobar y avanzar
- * van en el azul de lo que sigue.
+ * Ivan, 25-26/11/2026: la corrección estaba «fea y entreverada, con estilos
+ * distintos, muy inteligencia artificial, con emojis de advertencia»;
+ * «reorganizá también la pantalla de aprobación o de revisión»; «una visión
+ * minimalista que no parezca IA». Y sin números: el envío se nombra por su
+ * fecha («Envío del 26/11, 14:32») y quien lo mandó («Revisar lo que mandó
+ * Publicis»).
  *
- * En «Lo que se pidió en la ronda N», si se ve hecho lo que pedía cada marca
- * (19/11/2026, Ivan: "debería de hacerlo"): una etiqueta chica al lado de
- * cada una, con la nota abajo. Es justo el control que hace quien aprueba.
- *
- * Y, desde el 21/11/2026, lo mismo de lo que se pidió sin marcas: en la
- * primera ronda, cada punto del pedido inicial («Lo que se pidió»); si los
- * cambios se pidieron solo con texto, cada pedido del comentario. Ivan, con
- * su prueba de Publicis: a la agencia el control le dijo dos cosas y a quien
- * aprobaba ninguna ("estaría bueno que se reconozcan los mismos"). Se ve con
- * el mismo diseño que el aviso de la agencia (LoQueVioLaIA), más lo que la
- * IA ve hecho. Si la agencia entregó las mismas imágenes que controló, la
- * revisión sale de ese control: es lo mismo que vio ella (desde el
- * 24/11/2026, también lo que encontró en la pieza).
- *
- * Comparar con la ronda anterior: cada columna con su tira de miniaturas, y
- * si la de ahora no tiene pareja se dice (lib/calendario/comparar.ts).
+ * Se puede comparar con lo anterior: lado a lado en la notebook, con
+ * pestañas en el teléfono; cada columna con su tira de miniaturas, y si la de
+ * ahora no tiene pareja se dice (lib/calendario/comparar.ts).
  */
 export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
   detalle: DetalleEntregas
@@ -127,13 +107,14 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
   onCancelar: () => void
 }) {
   const { t } = useTranslation()
-  const fase = detalle.fases.find(f => f.id === version.faseId)
   const nombre = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'Alguien'
   const [activa, setActiva] = useState(version.imagenes[0]?.id ?? '')
   const [nuevas, setNuevas] = useState<Nueva[]>([])
   const [elegido, setElegido] = useState<string | null>(null)
   const [comentario, setComentario] = useState('')
   const [notaInterna, setNotaInterna] = useState('')
+  // La nota interna va plegada: se usa poco y es solo para el equipo.
+  const [conNota, setConNota] = useState(false)
   const [comparar, setComparar] = useState(false)
   const [ladoMovil, setLadoMovil] = useState<'anterior' | 'nueva'>('nueva')
   const [enviando, setEnviando] = useState<TipoDecision | null>(null)
@@ -148,11 +129,13 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
   const verIA = !!detalle.puedo.verRevisionIA
   const [revisionIA, setRevisionIA] = useState<RevisionIA | null>(null)
   const [obsElegida, setObsElegida] = useState<string | null>(null)
-  // Comparando: la de la ronda anterior que se eligió en su tira, para la
-  // imagen de ahora que se estaba mirando (si se cambia, vuelve a su pareja).
+  // Comparando: la de lo anterior que se eligió en su tira, para la imagen de
+  // ahora que se estaba mirando (si se cambia, vuelve a su pareja).
   const [anteriorElegida, setAnteriorElegida] = useState<{ para: string; id: string } | null>(null)
-  // Las observaciones que se pasaron al comentario (ronda sin imágenes: no hay dónde marcar).
+  // Lo que se pasó al comentario (un envío sin imágenes, o lo que no se pudo
+  // abrir) y lo que se descartó mientras se revisa (lo que no es de la IA).
   const [pasadas, setPasadas] = useState<string[]>([])
+  const [descartadas, setDescartadas] = useState<string[]>([])
 
   useEffect(() => {
     if (!verIA) return
@@ -165,7 +148,7 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
           if (!vivo) return
           setRevisionIA(data)
           if (data.estado === 'pendiente' && ++vueltas < MAX_VUELTAS) reloj = setTimeout(pedir, CADA_MS)
-          else if (data.estado === 'pendiente') setRevisionIA({ estado: 'nada', observaciones: [] })
+          else if (data.estado === 'pendiente') setRevisionIA({ ...data, estado: 'nada', observaciones: [] })
         })
         // Si no se puede traer, no se muestra nada: la revisión sigue como siempre.
         .catch(() => { if (vivo) setRevisionIA(null) })
@@ -208,9 +191,9 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
     return () => ro.disconnect()
   }, [esNotebook])
 
-  // Al tocar una observación, que se vea el pin: si quedó fuera de la vista
-  // (en el teléfono la lista está arriba de la imagen), se lleva al medio. Se
-  // busca unas veces porque si es de otra imagen, el pin aparece cuando carga.
+  // Al tocar algo de la IA, que se vea dónde: si el aro quedó fuera de la
+  // vista, se lleva al medio. Se busca unas veces porque si es de otra imagen,
+  // aparece cuando carga.
   useEffect(() => {
     if (!obsElegida) return
     let intentos = 0
@@ -228,16 +211,34 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
     return () => clearTimeout(reloj)
   }, [obsElegida])
 
+  // Qué se revisa: quién lo mandó (la agencia, o la persona de Tienda) y cuándo.
+  const hace = detalle.tarea.quienLaHace
+  const quienLoMando = hace && hace.tipo !== 'tienda' && hace.nombre ? hace.nombre : nombre(version.subidaPor)
+  const fase = detalle.fases.find(f => f.id === version.faseId)
+  const deFase = nombreDeFase(fase, detalle.fases)
+  const fecha = fechaDelEnvio(version.fecha)
+  const esteEnvio = `${deFase ? `${deFase} · ` : ''}${fecha ? t('calendario.revisar.envioDel', { fecha }) : t('calendario.revisar.envio')}`
+  // Lo anterior, para comparar: del mismo trabajo, o de la fase de antes.
+  // Del mismo día, con la hora: «Antes · 26/11» y «Ahora · 26/11» no dicen nada.
+  const mismoDia = !!anterior && diaDelEnvio(anterior.fecha) === diaDelEnvio(version.fecha)
+  const diaAnterior = anterior ? (mismoDia ? fechaDelEnvio(anterior.fecha) : diaDelEnvio(anterior.fecha)) : ''
+  const diaDeAhora = mismoDia ? fechaDelEnvio(version.fecha) : diaDelEnvio(version.fecha)
+  const faseAnterior = anterior && anterior.faseId !== version.faseId
+    ? nombreDeFase(detalle.fases.find(f => f.id === anterior.faseId), detalle.fases) : null
+  const loAnterior = faseAnterior
+    ? `${faseAnterior}${diaAnterior ? ` (${diaAnterior})` : ''}`
+    : diaAnterior ? t('calendario.revisar.loAnteriorDel', { dia: diaAnterior }) : t('calendario.revisar.loAnterior')
+
   const ordenActiva = version.imagenes.find(i => i.id === activa)?.orden ?? 0
   const numeroActiva = version.imagenes.findIndex(i => i.id === activa) + 1
-  // La de la ronda anterior que va al lado (24/11/2026): la elegida en su
-  // tira, si no la del mismo lugar, y si no hay, la primera avisando.
+  // La de lo anterior que va al lado (24/11/2026): la elegida en su tira, si
+  // no la del mismo lugar, y si no hay, la primera avisando.
   const comparada = imagenParaComparar(
     anterior?.imagenes ?? [], ordenActiva, anteriorElegida?.para === activa ? anteriorElegida.id : null,
   )
   const imagenAnterior = comparada.id
   // Las imágenes entre las que se cambia: el lugar de la imagen toma el alto
-  // de la más alta (25/11/2026). Comparando, las de las dos rondas, así las
+  // de la más alta (25/11/2026). Comparando, las de los dos envíos, así las
   // dos columnas (o las dos pestañas, en el teléfono) quedan del mismo alto.
   const vivasDe = (v: Version | null) => (v?.imagenes ?? []).filter(i => !i.purgada).map(i => i.id)
   const ronda = comparar ? [...vivasDe(version), ...vivasDe(anterior)] : vivasDe(version)
@@ -246,41 +247,45 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
   const pinesNuevos: Pin[] = nuevas.flatMap((n, i) => (n.imagenId === activa
     ? [{ clave: n.clave, numero: numeroDe(i), x: n.x, y: n.y, tono: 'nuevo' as const, texto: n.texto }]
     : []))
-  // Las observaciones de la IA que ya se hicieron marca en esta revisión: id -> número de la marca.
-  const convertidas: Record<string, number> = Object.fromEntries(
-    nuevas.flatMap((n, i) => (n.observacionIA ? [[n.observacionIA, numeroDe(i)]] : [])),
+  // Lo que ya se hizo marca en esta revisión: renglón -> número de la marca.
+  const hechas: Record<string, number> = Object.fromEntries(
+    nuevas.flatMap((n, i) => (n.desde ? [[n.desde, numeroDe(i)]] : [])),
   )
-  // Dónde vio la IA lo que se tocó en la lista: un pin rojo que no es una
-  // marca. Si ya se hizo marca, se ve la marca y no hace falta.
-  const observacion = revisionIA?.observaciones.find(o => o.id === obsElegida) ?? null
-  const pinIA: Pin[] = observacion && observacion.imagenId === activa && observacion.estado !== 'marca'
-    && convertidas[observacion.id] == null && tieneLugar(observacion, version.imagenes)
+
+  // Lo que se pidió en el envío anterior (sin contar los que la agencia
+  // reemplazó antes de que los revisaran, 25/11/2026: sobre esos nadie pidió
+  // nada): sus marcas y lo que se escribió al pedir los cambios.
+  const conLoPedido = versionConLoPedido(detalle.fases, version)
+  const pedidoAntes = conLoPedido?.marcas ?? []
+  const comentariosAntes = (conLoPedido?.decisiones ?? [])
+    .filter(d => d.decision === 'cambios' && d.comentario).map(d => d.comentario as string)
+  // La lista única (26/11/2026): de `hallazgos`, o de las claves de antes, más
+  // lo que se pidió en el envío anterior. Lo de la IA, con su observación.
+  const filas: FilaParaRevisar[] = listaParaElRevisor(verIA ? revisionIA : null, { marcas: pedidoAntes, comentarios: comentariosAntes })
+    .map(h => {
+      if (h.de !== 'ia') return { h, o: null }
+      const o = observacionDe(h, revisionIA)
+      return { h: { ...h, estado: o.estado }, o }
+    })
+  // Dónde vio la IA lo que se tocó en la lista: un aro hueco, como una marca
+  // pero sin número. Si ya se hizo marca, se ve la marca y no hace falta.
+  const elegidaFila = filas.find(f => f.o != null && f.o.id === obsElegida) ?? null
+  const observacion = elegidaFila?.o ?? null
+  const pinIA: Pin[] = observacion && elegidaFila && observacion.imagenId === activa && observacion.estado !== 'marca'
+    && hechas[elegidaFila.h.id] == null && tieneLugar(observacion, version.imagenes)
     ? [{ clave: `ia-${observacion.id}`, numero: 0, x: observacion.x as number, y: observacion.y as number, tono: 'ia', texto: observacion.texto }]
     : []
   const pinesActuales = [...pinesDe(version.marcas, activa), ...pinesNuevos, ...pinIA]
   const hayMarcas = nuevas.length > 0
   const hayAlgo = hayMarcas || comentario.trim() !== '' || notaInterna.trim() !== ''
-  // Para pedir cambios hace falta algo que quien entrega VEA: una marca o el
+  // Para pedir cambios hace falta algo que quien la hace VEA: una marca o el
   // comentario. La nota interna no cuenta (el servidor la rechaza igual:
-  // quien entrega no sabría qué cambiar).
+  // quien la hace no sabría qué cambiar).
   const hayParaQuienEntrega = hayMarcas || comentario.trim() !== ''
   const sinTexto = nuevas.findIndex(n => !n.texto.trim())
-  // Lo que se pidió en la versión anterior y si la agencia dice que lo
-  // corrigió. Sin contar las que la agencia reemplazó antes de que las
-  // revisaran (25/11/2026): sobre esas nadie pidió nada.
-  const conLoPedido = versionConLoPedido(detalle.fases, version)
-  const pedidoAntes = conLoPedido?.marcas ?? []
-  // Y lo que ve la IA de cada una (vacío si esta persona no ve la revisión:
-  // entonces no se la pide).
-  const iaDeCadaMarca = cambiosPorMarca(revisionIA)
-  // Lo que se pidió sin marcas (el pedido inicial o el comentario) y lo que
-  // vio la IA de cada cosa (21/11/2026).
-  const puntos = puntosParaMostrar(revisionIA)
   const respaldoDe = detalle.puedo.comoRespaldo ? detalle.resumen.aprobadorDeTurno : null
-  // Lo de la IA se ve siempre abierto (24/11/2026), mientras mira también.
-  const hayIA = verIA && !!revisionIA && revisionIA.estado !== 'nada'
-  // Lo que hay que mirar, todo junto en el costado (24/11/2026).
-  const faltanPiezas = (version.faltan?.length ?? 0) > 0
+  // Lo que no vino en este envío: un dato, no una alarma.
+  const piezas = piezasDelEnvio(version.faltan, version.porQueFaltan, detalle.tarea.piezas?.length ?? 0)
   // Lo que falta, para la pregunta antes de aprobar (H-023).
   const faltanSiAprueba = faltanAlAprobar('aprobada', version.faltan)
   // El botón grande (25/11/2026): Avanzar, salvo que ya estén todas las piezas.
@@ -293,14 +298,10 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
   const textoAprobar = textoDeAprobar(
     esUltimaFase, lugarEnLaCadena === -1 ? 0 : detalle.aprobadores.length - lugarEnLaCadena - 1,
   )
-  // Si en lo que hay que mirar hay algo que dijo la IA: entonces va su
-  // descargo, al pie. Mientras mira todavía no dijo nada.
-  const hayAlgoDeLaIA = (hayIA && revisionIA?.estado !== 'pendiente') || !!puntos
-    || pedidoAntes.some(m => iaDeCadaMarca.has(m.id))
 
   function hayLugarParaOtraMarca(): boolean {
     if (nuevas.length + version.marcas.length >= detalle.limites.marcas) {
-      toast.error(`Son demasiadas marcas en una versión (hasta ${detalle.limites.marcas}).`)
+      toast.error(t('calendario.revisar.demasiadasMarcas', { n: detalle.limites.marcas }))
       return false
     }
     return true
@@ -316,49 +317,72 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
     setElegido(clave)
   }
 
-  /** Tocar una observación de la IA: se va a su imagen y se ve dónde la vio. */
-  function elegirObservacion(o: ObservacionIA) {
+  /** Tocar algo de la IA: se va a su imagen y se ve dónde lo vio. */
+  function elegirFila({ o }: FilaParaRevisar) {
+    if (!o) return
     if (obsElegida === o.id) { setObsElegida(null); return }
     setObsElegida(o.id)
     if (o.imagenId && version.imagenes.some(i => i.id === o.imagenId)) setActiva(o.imagenId)
-    // Comparando en el teléfono, la que tiene el pin es la de ahora.
+    // Comparando en el teléfono, la que tiene el aro es la de ahora.
     setLadoMovil('nueva')
     setElegido(`ia-${o.id}`)
   }
 
-  /** "Hacer marca": una marca normal, del aprobador, con el texto de la IA
-   *  (que puede corregir antes de mandar). Se manda con la decisión. */
-  function convertir(o: ObservacionIA) {
-    if (version.imagenes.length === 0) {
-      // La ronda vino solo con el link (y la IA lo pudo bajar): no hay imagen
-      // donde marcar, así que va al comentario, que la agencia sí ve.
-      setComentario(prev => `${prev.trim() ? `${prev.trimEnd()}\n` : ''}- ${textoConArchivo(o)}`)
-      setPasadas(prev => (prev.includes(o.id) ? prev : [...prev, o.id]))
-      setObsElegida(null)
+  /** La imagen de este envío en el lugar de la de una marca del anterior
+   *  (la misma pieza corregida), o la que se está mirando. */
+  function mismaImagenQue(m: Marca): string {
+    const orden = conLoPedido?.imagenes.find(i => i.id === m.imagenId)?.orden
+    return version.imagenes.find(i => i.orden === orden && !i.purgada)?.id ?? activa
+  }
+
+  /** «Marcar»: una marca tuya con el texto del renglón, que podés corregir
+   *  antes de mandar. Lo de la IA va donde lo vio (y queda anotado que salió
+   *  de ahí); lo que se pidió con una marca en el envío anterior, en el mismo
+   *  lugar de la misma imagen; lo demás, en el medio de la que se está
+   *  mirando (si no va ahí, se borra y se toca donde va). Sin imágenes, o lo
+   *  que no se pudo abrir: al comentario, que quien la hace sí ve. */
+  function marcarFila({ h, o }: FilaParaRevisar) {
+    if (version.imagenes.length === 0 || h.de === 'archivo') {
+      const texto = o ? textoConArchivo(o) : h.texto
+      setComentario(prev => `${prev.trim() ? `${prev.trimEnd()}\n` : ''}- ${texto}`)
+      setPasadas(prev => (prev.includes(h.id) ? prev : [...prev, h.id]))
+      if (o && obsElegida === o.id) setObsElegida(null)
       return
     }
     if (!hayLugarParaOtraMarca()) return
-    const m = marcaDesdeObservacion(o, version.imagenes, activa)
     const clave = nuevaClave()
-    setNuevas(prev => [...prev, { clave, ...m, observacionIA: o.id }])
-    setActiva(m.imagenId)
-    setObsElegida(null)
+    if (o) {
+      const m = marcaDesdeObservacion(o, version.imagenes, activa)
+      setNuevas(prev => [...prev, { clave, ...m, observacionIA: o.id, desde: h.id }])
+      setActiva(m.imagenId)
+      setObsElegida(null)
+    } else {
+      const antes = pedidoAntes.find(m => m.id === h.id)
+      const imagenId = antes ? mismaImagenQue(antes) : activa
+      setNuevas(prev => [...prev, { clave, imagenId, x: antes?.x ?? 0.5, y: antes?.y ?? 0.5, texto: h.texto, desde: h.id }])
+      setActiva(imagenId)
+    }
     setElegido(clave)
   }
 
-  function deshacerConversion(o: ObservacionIA) {
-    setNuevas(prev => prev.filter(n => n.observacionIA !== o.id))
+  function deshacerFila({ h }: FilaParaRevisar) {
+    setNuevas(prev => prev.filter(n => n.desde !== h.id))
   }
 
-  /** Descartar queda guardado ya (el siguiente de la cadena la ve descartada). */
-  async function descartarObservacion(o: ObservacionIA, descartada: boolean) {
-    try {
-      const { data } = await entregasApi.descartarObservacionIA(version.id, o.id, descartada)
-      setRevisionIA(prev => (prev ? { ...prev, observaciones: prev.observaciones.map(x => (x.id === o.id ? data : x)) } : prev))
-      if (descartada && obsElegida === o.id) setObsElegida(null)
-    } catch (e) {
-      toast.error(detalleDeError(e) ?? 'No se pudo guardar. Probá de nuevo.')
+  /** «Descartar»: lo de la IA queda guardado ya (el siguiente de la cadena lo
+   *  ve descartado); lo demás, solo mientras se revisa. */
+  async function descartarFila({ h, o }: FilaParaRevisar, descartada: boolean) {
+    if (o && revisionIA?.observaciones.some(x => x.id === o.id)) {
+      try {
+        const { data } = await entregasApi.descartarObservacionIA(version.id, o.id, descartada)
+        setRevisionIA(prev => (prev ? { ...prev, observaciones: prev.observaciones.map(x => (x.id === o.id ? data : x)) } : prev))
+        if (descartada && obsElegida === o.id) setObsElegida(null)
+      } catch (e) {
+        toast.error(detalleDeError(e) ?? 'No se pudo guardar. Probá de nuevo.')
+      }
+      return
     }
+    setDescartadas(prev => (descartada ? (prev.includes(h.id) ? prev : [...prev, h.id]) : prev.filter(x => x !== h.id)))
   }
 
   async function decidir(decision: TipoDecision) {
@@ -382,8 +406,10 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
         : decision === 'avanzar'
           ? 'Listo: le diste el OK. Sigue con lo que falta.'
           : data.resultado === 'aprobada'
-          ? (data.entrega?.momento === 'aprobada' ? '¡Aprobada! Era la última fase: la tarea quedó hecha.' : `Aprobaste ${fase?.nombre ?? 'la fase'}: ahora le toca a la agencia la siguiente.`)
-          : 'Aprobaste tu parte: ahora la revisa el siguiente de la cadena.'
+            ? (data.entrega?.momento === 'aprobada'
+              ? t('calendario.revisar.quedoAprobada')
+              : deFase ? t('calendario.revisar.aprobasteFase', { fase: deFase }) : t('calendario.revisar.aprobasteParte'))
+            : 'Aprobaste tu parte: ahora la revisa el siguiente de la cadena.'
       toast.success(texto)
       onListo()
     } catch (e) {
@@ -416,14 +442,12 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
     onCancelar()
   }
 
-  // Una ronda puede venir solo con un link (16/11/2026: "imágenes y/o un
+  // Un envío puede venir solo con un link (16/11/2026: "imágenes y/o un
   // link"): no hay dónde marcar, se revisa en el link y se escribe qué cambiar.
   const sinImagenes = version.imagenes.length === 0
   const imagenNueva = sinImagenes ? (
     <div className={`flex flex-col items-center gap-3 border-dashed px-5 py-8 text-center ${CAJA}`}>
-      <p className="max-w-sm text-sm text-slate-700 dark:text-slate-200">
-        Esta ronda vino con un link, sin imágenes. Abrilo para revisarla y, si hay que cambiar algo, escribilo abajo.
-      </p>
+      <p className="max-w-sm text-sm text-slate-700 dark:text-slate-200">{t('calendario.revisar.soloLink')}</p>
       {version.link && (
         <a href={version.link} target="_blank" rel="noopener noreferrer" className={claseDeBoton('primario')}>
           <ExternalLink className="h-4 w-4" aria-hidden /> Abrir los materiales
@@ -438,8 +462,8 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
       elegido={elegido}
       onElegirPin={clave => {
         setElegido(clave)
-        // Tocar una marca hecha desde la IA no cambia la lista; tocar otra cosa
-        // que no sea el pin de la IA deja de mostrarlo.
+        // Tocar una marca no cambia la lista; tocar otra cosa que no sea el
+        // aro de la IA deja de mostrarlo.
         if (!clave.startsWith('ia-')) setObsElegida(null)
       }}
       // La caja ocupa casi toda la pantalla (19/11/2026): la imagen, grande.
@@ -448,113 +472,25 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
       // entra todo sin desplazar (25/11/2026).
       claseImagen={comparar ? 'max-h-[30vh] lg:max-h-[calc(100dvh_-_30rem)]'
         : version.imagenes.length > 1 ? 'max-h-[34vh] lg:max-h-[calc(100%_-_7.5rem)]' : 'max-h-[34vh] lg:max-h-[calc(100%_-_3rem)]'}
-      etiqueta={`Versión ${version.ronda}, imagen ${ordenActiva + 1}`}
+      etiqueta={t('calendario.revisar.imagenDe', { envio: esteEnvio, n: ordenActiva + 1 })}
       ronda={ronda}
     />
   )
-  // Lo que hay que mirar, todo junto y abierto (24/11/2026, Ivan: "debería
-  // aparecer todo en el costado"): las piezas que faltan, lo que se pidió con
-  // lo que vio la IA de cada cosa, y lo que la IA encontró en la pieza. En la
-  // notebook arriba de la columna de la derecha; en el teléfono, arriba de la
-  // imagen. Cada parte, si tiene algo; sin nada, no se muestra.
-  const partes: { clave: string; contenido: React.ReactNode }[] = []
-  if (faltanPiezas) {
-    // Las piezas del pedido que no vinieron en esta ronda, y por qué (21/11/2026).
-    partes.push({ clave: 'faltan', contenido: <LoQueFalta detalle={detalle} version={version} enPanel /> })
-  }
-  if (puntos) {
-    // Lo que se pidió sin marcas y lo que vio la IA de cada cosa
-    // (21/11/2026): en la primera ronda, el pedido inicial; si los cambios
-    // se pidieron solo escritos, cada pedido del comentario. Con el mismo
-    // diseño que el aviso de la agencia antes de mandar. Sin revisión de la
-    // IA (o mientras mira) no hay nada que mostrar: los puntos vienen con ella.
-    // Sin decir "lo que vio la agencia": si mandó sin esperar a la IA, o con
-    // un ZIP o un link, la revisión corrió después. Que es de la IA lo dice
-    // el pie (26/11/2026: antes, también una línea acá).
-    partes.push({ clave: 'puntos', contenido: (
-      <Seccion
-        id="lo-que-se-pidio"
-        nivel={4}
-        titulo={puntos.inicial || !conLoPedido ? 'Lo que se pidió' : `Lo que se pidió en la versión ${conLoPedido.ronda}`}
-      >
-        <div className="-mb-2.5">
-          <LoQueVioLaIA cambios={puntos.puntos} />
-        </div>
-      </Seccion>
-    ) })
-  }
-  if (pedidoAntes.length > 0) {
-    // Lo que se pidió en la ronda anterior, para controlar que esté. Desde el
-    // 19/11/2026 la agencia ya no tilda qué corrigió: la lista va sin tilde,
-    // numerada como las marcas. Si una ronda vieja trae tildes, se muestran.
-    // Al lado de cada marca, lo que ve la IA en esta ronda, con las tres
-    // palabras de siempre («Falta», «Revisar», «Bien»; hasta el 26/11/2026
-    // decía «IA: falta»…) y su nota abajo. El número es rojo, como la marca en
-    // la imagen: hasta ese día tomaba el color de lo que decía la IA.
-    partes.push({ clave: 'pedido', contenido: (
-      <Seccion id="lo-que-se-pidio-antes" nivel={4} titulo={`Lo que se pidió en la versión ${conLoPedido?.ronda}`}>
-        <ListaDeControl className="-mb-2.5">
-          {pedidoAntes.map(m => {
-            const dice = version.corregidas.includes(m.id)
-            const ia = iaDeCadaMarca.get(m.id)
-            return (
-              <RenglonDeControl
-                key={m.id}
-                antes={<NumeroDeMarca numero={m.numero} corregida={dice && !ia} />}
-                etiqueta={ia ? ESTADO_DEL_VEREDICTO[ia.veredicto] : null}
-                texto={(
-                  <>
-                    {m.texto}
-                    {dice && <span className="ml-1.5 text-xs text-slate-600 dark:text-slate-400">(dice que lo corrigió)</span>}
-                  </>
-                )}
-                nota={ia?.nota || null}
-              />
-            )
-          })}
-        </ListaDeControl>
-      </Seccion>
-    ) })
-  }
-  if (hayIA) {
-    partes.push({ clave: 'ia', contenido: (
-      <PanelRevisionIA
-        revision={revisionIA}
-        imagenes={version.imagenes}
-        elegida={obsElegida}
-        convertidas={convertidas}
-        pasadas={pasadas}
-        deshabilitado={!!enviando}
-        onElegir={elegirObservacion}
-        onConvertir={convertir}
-        onDeshacer={deshacerConversion}
-        onDescartar={descartarObservacion}
-      />
-    ) })
-  }
-  // Una caja de borde gris, con cada parte separada por una línea y, si hay
-  // algo de la IA, su único descargo al pie (26/11/2026).
-  const loQueHayQueMirar = partes.length > 0 ? (
-    <div role="region" aria-label="Lo que hay que mirar" className={`divide-y divide-slate-300 dark:divide-slate-700 ${CAJA}`}>
-      {partes.map(p => <div key={p.clave} className="p-3">{p.contenido}</div>)}
-      {hayAlgoDeLaIA && <Descargo className="px-3 py-2" />}
-    </div>
-  ) : null
   const imagenVieja = imagenAnterior && anterior ? (
     <ImagenConMarcas
       imagenId={imagenAnterior}
       pines={pinesDe(anterior.marcas, imagenAnterior)}
       claseImagen="max-h-[30vh] lg:max-h-[calc(100dvh_-_30rem)]"
-      etiqueta={`La versión anterior (v${anterior.ronda}), imagen ${comparada.numero ?? 1}`}
+      etiqueta={t('calendario.revisar.imagenDe', { envio: loAnterior, n: comparada.numero ?? 1 })}
       ronda={ronda}
     />
   ) : null
 
-  // La tira de miniaturas de esta ronda: cambia la imagen de ahora. Al
+  // La tira de miniaturas de este envío: cambia la imagen de ahora. Al
   // comparar va adentro de la columna «Ahora» (24/11/2026: abajo de las dos
-  // parecía de la ronda anterior).
+  // parecía de lo anterior).
   const tiraNueva = version.imagenes.length > 1 ? (
-    <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={`Imágenes de la versión ${version.ronda}`}>
+    <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={t('calendario.revisar.imagenesDe', { envio: esteEnvio })}>
       {version.imagenes.map((im, i) => {
         const cuantas = nuevas.filter(n => n.imagenId === im.id).length
         return (
@@ -575,9 +511,9 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
       })}
     </div>
   ) : null
-  // La de la ronda anterior, si tenía varias: cambia solo la de «Antes».
+  // La de lo anterior, si tenía varias: cambia solo la de «Antes».
   const tiraAnterior = comparar && anterior && anterior.imagenes.length > 1 ? (
-    <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={`Imágenes de la versión ${anterior.ronda}`}>
+    <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={t('calendario.revisar.imagenesDe', { envio: loAnterior })}>
       {anterior.imagenes.map((im, i) => (
         <button
           key={im.id}
@@ -587,27 +523,43 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
           onClick={() => setAnteriorElegida({ para: activa, id: im.id })}
           className={`relative shrink-0 rounded-sm p-0.5 transition ${im.id === imagenAnterior ? 'ring-2 ring-slate-500 dark:ring-slate-300' : 'opacity-70 hover:opacity-100'}`}
         >
-          <Miniatura imagenId={im.id} etiqueta={`Imagen ${i + 1} de la versión ${anterior.ronda}`} className="h-12 w-12" />
+          <Miniatura imagenId={im.id} etiqueta={`Imagen ${i + 1}`} className="h-12 w-12" />
         </button>
       ))}
     </div>
   ) : null
-  const nombreAnterior = anterior?.faseId === version.faseId ? `versión ${anterior?.ronda}` : 'fase anterior'
+  // Con algo escrito no se pliega: se manda con la decisión y tiene que verse.
+  const notaAbierta = conNota || notaInterna.trim() !== ''
+  const conMayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={contenedor} className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 lg:flex lg:flex-col lg:gap-4 lg:space-y-0 lg:overflow-hidden">
-        <div className="flex flex-wrap items-start justify-between gap-2 lg:shrink-0">
-          <div className="min-w-0">
-            <h3 className="text-lg font-semibold leading-snug text-slate-900 dark:text-slate-100">Revisar la versión {version.ronda} de {fase?.nombre}</h3>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              La subió {nombre(version.subidaPor)} · {fechaYHora(version.fecha)}
+        {/* Qué se revisa: quién lo mandó, cuándo y lo que dijo. */}
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 lg:shrink-0">
+          <div className="min-w-0 max-w-3xl">
+            <h3 className={`text-lg font-semibold leading-snug ${TEXTO}`}>{t('calendario.revisar.titulo', { quien: quienLoMando })}</h3>
+            <p className={`text-sm ${TEXTO_SUAVE}`}>
+              {esteEnvio} · {t('calendario.revisar.loSubio', { nombre: nombre(version.subidaPor) })}
             </p>
+            {(version.comentario || version.link) && (
+              <p className="mt-1 whitespace-pre-line break-words text-sm text-slate-700 dark:text-slate-300">
+                {version.comentario && (
+                  <><span className={`font-semibold ${TEXTO}`}>{t('calendario.revisar.nota')}:</span> «{version.comentario}»</>
+                )}
+                {version.link && (
+                  <a href={version.link} target="_blank" rel="noopener noreferrer"
+                    className={`${version.comentario ? 'ml-2' : ''} inline-flex items-center gap-1 font-semibold text-brand-700 underline underline-offset-2 dark:text-brand-300`}>
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Abrir el original
+                  </a>
+                )}
+              </p>
+            )}
           </div>
           {anterior && (
             // Apretado (comparando), en el azul de «estás acá».
             <Boton variante={comparar ? 'primario' : 'secundario'} onClick={() => setComparar(v => !v)} aria-pressed={comparar}>
-              {comparar ? 'Dejar de comparar' : `Comparar con ${anterior.faseId === version.faseId ? `la versión ${anterior.ronda}` : 'la fase anterior'}`}
+              {comparar ? 'Dejar de comparar' : t('calendario.revisar.compararCon', { anterior: loAnterior })}
             </Boton>
           )}
         </div>
@@ -618,170 +570,202 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
           </Aviso>
         )}
 
-        {!esNotebook && loQueHayQueMirar}
-
-        {/* En la notebook, la imagen a la izquierda y las marcas a la derecha,
+        {/* En la notebook, la imagen a la izquierda y lo demás a la derecha,
             cada una con su desplazamiento: agregar marcas mueve solo la
             columna de la derecha, nunca la imagen (25/11/2026). En el
-            teléfono, una abajo de la otra, con la imagen fija arriba. */}
-        <div className="space-y-4 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[minmax(0,1fr)] lg:gap-6 lg:space-y-0">
+            teléfono, una abajo de la otra, con la imagen fija arriba: tocar
+            algo de la lista muestra dónde está sin tener que subir. */}
+        <div className="space-y-5 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[minmax(0,1fr)] lg:gap-6 lg:space-y-0">
           <div
             ref={columnaImagen}
-            className={`space-y-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain ${sinImagenes ? '' : `sticky top-0 z-10 -mx-4 border-b bg-white px-4 pb-3 pt-1 dark:bg-slate-900 sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0 lg:dark:bg-transparent ${LINEA}`}`}
+            // En el teléfono, fija arriba y pegada al borde: el desplazamiento
+            // tiene 1rem de aire arriba, y sin el -top-4 lo de abajo se asomaba
+            // por ahí (el -mt-4 y el pt-5 la dejan donde estaba).
+            className={`space-y-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain ${sinImagenes ? '' : 'sticky -top-4 z-10 -mx-4 -mt-4 border-b border-slate-300 bg-white px-4 pb-3 pt-5 dark:border-slate-700 dark:bg-slate-900 sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:mt-0 lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0 lg:dark:bg-transparent'}`}
           >
-        {comparar && imagenVieja ? (
-          <>
-            {/* En el teléfono no entran dos lado a lado: pestañas. */}
-            <div className="segmentado rounded sm:hidden" role="tablist" aria-label="Qué versión ver">
-              <button type="button" role="tab" aria-selected={ladoMovil === 'anterior'} onClick={() => setLadoMovil('anterior')} className="segmento rounded-sm">
-                Antes · versión {anterior?.ronda}
-              </button>
-              <button type="button" role="tab" aria-selected={ladoMovil === 'nueva'} onClick={() => setLadoMovil('nueva')} className="segmento rounded-sm">
-                Ahora · versión {version.ronda}
-              </button>
-            </div>
-            {/* Cada columna con lo suyo (24/11/2026): la imagen, su número y
-                su tira de miniaturas. */}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <figure className={`space-y-2 ${ladoMovil === 'anterior' ? '' : 'hidden sm:block'}`}>
-                <figcaption className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  Antes · {nombreAnterior}{anterior && anterior.imagenes.length > 1 ? ` · imagen ${comparada.numero}` : ''}
-                </figcaption>
-                {comparada.sinPareja && (
-                  <Aviso tono="atencion">
-                    La {nombreAnterior} no tenía imagen {numeroActiva}: se ve la 1.{tiraAnterior ? ' Elegí otra abajo.' : ''}
-                  </Aviso>
-                )}
-                {imagenVieja}
-                {tiraAnterior}
-              </figure>
-              <figure className={`space-y-2 ${ladoMovil === 'nueva' ? '' : 'hidden sm:block'}`}>
-                <figcaption className="text-xs font-semibold text-brand-700 dark:text-brand-300">
-                  Ahora · versión {version.ronda}{version.imagenes.length > 1 ? ` · imagen ${numeroActiva}` : ''}
-                </figcaption>
+            {comparar && imagenVieja ? (
+              <>
+                {/* En el teléfono no entran dos lado a lado: pestañas. */}
+                <div className="segmentado rounded sm:hidden" role="tablist" aria-label="Qué ver">
+                  <button type="button" role="tab" aria-selected={ladoMovil === 'anterior'} onClick={() => setLadoMovil('anterior')} className="segmento rounded-sm">
+                    {t('calendario.revisar.antes', { cuando: diaAnterior || loAnterior })}
+                  </button>
+                  <button type="button" role="tab" aria-selected={ladoMovil === 'nueva'} onClick={() => setLadoMovil('nueva')} className="segmento rounded-sm">
+                    {t('calendario.revisar.ahora', { cuando: diaDeAhora })}
+                  </button>
+                </div>
+                {/* Cada columna con lo suyo (24/11/2026): la imagen, su número y
+                    su tira de miniaturas. */}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <figure className={`space-y-2 ${ladoMovil === 'anterior' ? '' : 'hidden sm:block'}`}>
+                    <figcaption className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      {t('calendario.revisar.antes', { cuando: faseAnterior ? loAnterior : diaAnterior || loAnterior })}
+                      {anterior && anterior.imagenes.length > 1 ? ` · imagen ${comparada.numero}` : ''}
+                    </figcaption>
+                    {comparada.sinPareja && (
+                      <Aviso tono="atencion">
+                        {t('calendario.revisar.sinPareja', { anterior: conMayuscula(loAnterior), n: numeroActiva })}
+                        {tiraAnterior ? ` ${t('calendario.revisar.elegiOtra')}` : ''}
+                      </Aviso>
+                    )}
+                    {imagenVieja}
+                    {tiraAnterior}
+                  </figure>
+                  <figure className={`space-y-2 ${ladoMovil === 'nueva' ? '' : 'hidden sm:block'}`}>
+                    <figcaption className="text-xs font-semibold text-brand-700 dark:text-brand-300">
+                      {t('calendario.revisar.ahora', { cuando: diaDeAhora })}
+                      {version.imagenes.length > 1 ? ` · imagen ${numeroActiva}` : ''}
+                    </figcaption>
+                    {imagenNueva}
+                    {tiraNueva}
+                  </figure>
+                </div>
+              </>
+            ) : (
+              <>
                 {imagenNueva}
                 {tiraNueva}
-              </figure>
-            </div>
-          </>
-        ) : (
-          <>
-            {imagenNueva}
-            {tiraNueva}
-          </>
-        )}
+              </>
+            )}
 
-        {!sinImagenes && (
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Tocá la imagen donde hay que cambiar algo: queda una marca numerada.
-          </p>
-        )}
+            {!sinImagenes && (
+              <p className={`text-sm ${TEXTO_SUAVE}`}>
+                Tocá la imagen donde hay que cambiar algo: queda una marca numerada.
+              </p>
+            )}
           </div>
 
-          <div className="space-y-4 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-1 lg:pb-2">
-        {esNotebook && loQueHayQueMirar}
-        {(version.comentario || version.link) && (
-          <Aviso>
-            {version.comentario && (
-              <p className="whitespace-pre-line"><span className="font-semibold text-slate-900 dark:text-slate-100">Nota:</span> «{version.comentario}»</p>
+          <div className="space-y-5 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-1 lg:pb-2">
+            <ParaRevisar
+              filas={filas}
+              revision={verIA ? revisionIA : null}
+              imagenes={version.imagenes}
+              verIA={verIA}
+              elegida={obsElegida}
+              hechas={hechas}
+              pasadas={pasadas}
+              descartadas={descartadas}
+              deshabilitado={!!enviando}
+              onElegir={elegirFila}
+              onMarcar={marcarFila}
+              onDeshacer={deshacerFila}
+              onDescartar={descartarFila}
+            />
+
+            {/* Lo que no vino en este envío: un dato, sin alarma. */}
+            <PiezasQueNoVinieron piezas={piezas} quien={quienLoMando} />
+
+            {/* Marcas que ya trae este mismo envío: solo pasa con envíos de
+                antes del 19/11/2026, cuando un aprobador de la cadena podía
+                «aprobar con cambios». Sin esta lista, sus pines quedaban sin
+                texto. */}
+            {version.marcas.length > 0 && (
+              <Seccion nivel={4} titulo={t('calendario.revisar.yaMarcado')}>
+                <ListaDeControl className="-my-2.5">
+                  {version.marcas.map(m => (
+                    <RenglonDeControl key={m.id} antes={<NumeroDeMarca numero={m.numero} />} texto={m.texto} />
+                  ))}
+                </ListaDeControl>
+              </Seccion>
             )}
-            {version.link && (
-              <a href={version.link} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block break-all font-semibold text-brand-700 underline underline-offset-2 dark:text-brand-300">
-                Abrir el original
-              </a>
-            )}
-          </Aviso>
-        )}
 
-        {/* Marcas que ya trae esta misma ronda: solo pasa con rondas de antes
-            del 19/11/2026, cuando un aprobador de la cadena podía «aprobar
-            con cambios». Sin esta lista, sus pines quedaban sin texto. */}
-        {version.marcas.length > 0 && (
-          <Seccion nivel={4} titulo="Ya marcado en esta versión">
-            <ListaDeControl className="-my-2.5">
-              {version.marcas.map(m => (
-                <RenglonDeControl key={m.id} antes={<NumeroDeMarca numero={m.numero} />} texto={m.texto} />
-              ))}
-            </ListaDeControl>
-          </Seccion>
-        )}
+            {/* Tus marcas: las que se ponen tocando la imagen o con «Marcar». */}
+            <Seccion
+              nivel={4}
+              linea
+              titulo={t('calendario.revisar.tusMarcas')}
+              cuenta={nuevas.length > 0 ? nuevas.length : null}
+              className={nuevas.length === 0 ? 'hidden lg:block' : ''}
+            >
+              {nuevas.length === 0 ? (
+                <p className={`border-dashed px-3 py-4 text-center text-sm ${TEXTO_SUAVE} ${CAJA}`}>
+                  Tus marcas van a aparecer acá, para escribir qué hay que cambiar.
+                </p>
+              ) : (
+                <ol className="space-y-2" aria-label={t('calendario.revisar.tusMarcas')}>
+                  {nuevas.map((n, i) => (
+                    <li key={n.clave} className={`flex items-start gap-2 rounded border p-2 transition-colors ${elegido === n.clave ? 'border-brand-600 ring-1 ring-brand-600 dark:border-brand-400 dark:ring-brand-400' : 'border-slate-300 dark:border-slate-700'}`}>
+                      <button
+                        type="button"
+                        onClick={() => { setActiva(n.imagenId); setElegido(n.clave) }}
+                        className="mt-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-red-600 text-xs font-semibold tabular-nums text-white"
+                        // Una marca hecha con lo que vio la IA es tuya: a la agencia le
+                        // llega como una marca más. Se dice al pasar el mouse.
+                        aria-label={`Ver la marca ${numeroDe(i)} en la imagen${n.observacionIA ? ' (la armaste con lo que vio la IA)' : ''}`}
+                        title={n.observacionIA ? 'La armaste con lo que vio la IA: es tu marca, corregila si hace falta' : undefined}
+                      >
+                        {numeroDe(i)}
+                      </button>
+                      <textarea
+                        // Se enfoca sola la que se pone tocando la imagen (ver
+                        // porEnfocar); la que viene de un renglón ya trae texto:
+                        // sin abrir el teclado.
+                        data-marca={n.clave}
+                        value={n.texto}
+                        onFocus={() => setElegido(n.clave)}
+                        onChange={e => setNuevas(prev => prev.map(x => (x.clave === n.clave ? { ...x, texto: e.target.value } : x)))}
+                        placeholder="Qué hay que cambiar acá"
+                        aria-label={`Qué hay que cambiar en la marca ${numeroDe(i)}`}
+                        rows={2}
+                        maxLength={1000}
+                        className={`${CAMPO} !h-auto min-h-[44px] flex-1 py-2`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setNuevas(prev => prev.filter(x => x.clave !== n.clave))}
+                        className="boton-icono mt-1 rounded"
+                        aria-label={`Borrar la marca ${numeroDe(i)}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </Seccion>
 
-        {nuevas.length === 0 && (
-          <p className={`hidden border-dashed px-3 py-4 text-center text-sm text-slate-600 dark:text-slate-400 lg:block ${CAJA}`}>
-            Tus marcas van a aparecer acá, para escribir qué hay que cambiar.
-          </p>
-        )}
+            {/* Un solo comentario para la agencia. */}
+            <label className="block">
+              <span className="etiqueta-campo">Comentario para la agencia (opcional)</span>
+              <textarea
+                ref={campoComentario}
+                value={comentario}
+                onChange={e => setComentario(e.target.value)}
+                rows={2}
+                maxLength={5000}
+                placeholder="Algo general, que no va en un punto de la imagen"
+                className={`${CAMPO} !h-auto py-2`}
+              />
+            </label>
 
-        {nuevas.length > 0 && (
-          <ol className="space-y-2" aria-label="Tus marcas">
-            {nuevas.map((n, i) => (
-              <li key={n.clave} className={`flex items-start gap-2 rounded border p-2 transition-colors ${elegido === n.clave ? 'border-brand-600 ring-1 ring-brand-600 dark:border-brand-400 dark:ring-brand-400' : 'border-slate-300 dark:border-slate-700'}`}>
-                <button
-                  type="button"
-                  onClick={() => { setActiva(n.imagenId); setElegido(n.clave) }}
-                  className="mt-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-red-600 text-xs font-semibold tabular-nums text-white"
-                  // Una marca hecha con lo que vio la IA es tuya: a la agencia le
-                  // llega como una marca más. Se dice al pasar el mouse (antes,
-                  // con una insignia de chispas arriba del número).
-                  aria-label={`Ver la marca ${numeroDe(i)} en la imagen${n.observacionIA ? ' (la armaste con lo que vio la IA)' : ''}`}
-                  title={n.observacionIA ? 'La armaste con lo que vio la IA: es tu marca, corregila si hace falta' : undefined}
-                >
-                  {numeroDe(i)}
-                </button>
+            {/* La nota interna (como los comentarios internos de Basecamp),
+                plegada: la ve el equipo en la historia de la tarjeta; a la
+                agencia el servidor no se la manda nunca. */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setConNota(v => (notaInterna.trim() ? true : !v))}
+                aria-expanded={notaAbierta}
+                aria-controls="nota-interna"
+                className="-ml-2 flex min-h-[44px] items-center gap-1.5 rounded px-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <ChevronDown className={`h-4 w-4 transition-transform ${notaAbierta ? 'rotate-180' : ''}`} aria-hidden />
+                {t('calendario.revisar.notaInterna')}
+              </button>
+              {notaAbierta && (
                 <textarea
-                  // Se enfoca sola la que se pone tocando la imagen (ver
-                  // porEnfocar); la que viene de la IA ya trae texto: sin
-                  // abrir el teclado.
-                  data-marca={n.clave}
-                  value={n.texto}
-                  onFocus={() => setElegido(n.clave)}
-                  onChange={e => setNuevas(prev => prev.map(x => (x.clave === n.clave ? { ...x, texto: e.target.value } : x)))}
-                  placeholder="Qué hay que cambiar acá"
-                  aria-label={`Qué hay que cambiar en la marca ${numeroDe(i)}`}
+                  id="nota-interna"
+                  value={notaInterna}
+                  onChange={e => setNotaInterna(e.target.value)}
                   rows={2}
-                  maxLength={1000}
-                  className={`${CAMPO} !h-auto min-h-[44px] flex-1 py-2`}
+                  maxLength={5000}
+                  autoFocus={conNota && !notaInterna}
+                  aria-label={t('calendario.revisar.notaInterna')}
+                  placeholder="Solo la ve el equipo"
+                  className={`${CAMPO} mt-1 !h-auto py-2`}
                 />
-                <button
-                  type="button"
-                  onClick={() => setNuevas(prev => prev.filter(x => x.clave !== n.clave))}
-                  className="boton-icono mt-1 rounded"
-                  aria-label={`Borrar la marca ${numeroDe(i)}`}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </li>
-            ))}
-          </ol>
-        )}
-
-        <label className="block">
-          <span className="etiqueta-campo">Comentario para la agencia (opcional)</span>
-          <textarea
-            ref={campoComentario}
-            value={comentario}
-            onChange={e => setComentario(e.target.value)}
-            rows={2}
-            maxLength={5000}
-            placeholder="Algo general, que no va en un punto de la imagen"
-            className={`${CAMPO} !h-auto py-2`}
-          />
-        </label>
-
-        {/* La nota interna (como los comentarios internos de Basecamp): la
-            ve el equipo en la historia de la tarea; a la agencia el servidor
-            no se la manda nunca. */}
-        <label className="mt-3 block">
-          <span className="etiqueta-campo">Nota interna (opcional, la agencia no la ve)</span>
-          <textarea
-            value={notaInterna}
-            onChange={e => setNotaInterna(e.target.value)}
-            rows={2}
-            maxLength={5000}
-            placeholder="Solo la ve el equipo"
-            className={`${CAMPO} !h-auto py-2`}
-          />
-        </label>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -903,4 +887,3 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
     </div>
   )
 }
-

@@ -18,17 +18,18 @@ export type Pin = { clave: string; numero: number; x: number; y: number; tono: T
 // tipo tenía su color (rojo, ámbar, verde) y la imagen parecía un semáforo.
 // Ese color es rojo desde el 24/11/2026 (Ivan: "el color debe ser rojo"):
 // son cambios pedidos; antes, el violeta de la marca.
-// La sugerencia de la IA NO es una marca, y se ve distinta: un aro oscuro y
-// hueco, con un borde blanco para que se vea sobre cualquier pieza (clara u
-// oscura), que deja ver lo que señala. Desde el 26/11/2026: era un pin rojo
-// con chispas que latía (Ivan: «muy inteligencia artificial»; el rojo queda
-// para las marcas, que son cambios pedidos). Antes del 24/11/2026, violeta.
-// Va igual en claro y en oscuro: está encima de la pieza, no de la pantalla.
+// La sugerencia de la IA NO es una marca todavía (lo es si quien revisa la
+// marca): se ve igual que una marca, pero hueca (26/11/2026: «el pin de la
+// IA, igual que una marca pero hueco»), con el borde blanco de todas para que
+// se vea sobre cualquier pieza, clara u oscura, y deje ver lo que señala.
+// Hasta ese día fue un pin rojo con chispas que latía (Ivan: «muy
+// inteligencia artificial») y después, por unas horas, un aro oscuro. Va
+// igual en claro y en oscuro: está encima de la pieza, no de la pantalla.
 const TONO: Record<TonoPin, string> = {
   nuevo: 'bg-red-600 text-white ring-white',
   cambio: 'bg-red-600 text-white ring-white',
   corregida: 'bg-red-600 text-white ring-white',
-  ia: 'border-[3px] border-slate-900 bg-white/20 ring-white',
+  ia: 'border-[3px] border-red-600 bg-white/15 ring-white',
 }
 
 /**
@@ -137,7 +138,7 @@ export function ImagenConMarcas({
             }`}
           >
             {/* La sugerencia de la IA va hueca y quieta (sin chispas ni
-                latido desde el 26/11/2026): el aro se ve y deja ver lo que señala. */}
+                latido desde el 26/11/2026): se ve y deja ver lo que señala. */}
             {p.tono === 'corregida' ? <Check className="h-4 w-4" strokeWidth={3} />
               : p.tono === 'ia' ? null : p.numero}
           </button>
