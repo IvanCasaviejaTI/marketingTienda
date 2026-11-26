@@ -2439,7 +2439,11 @@ def test_la_ia_le_avisa_a_la_agencia_antes_de_entregar(monkeypatch):
             "imagen": 2, "x": 0.375, "y": 0.997}
         assert len(api.pedidos) == 1
         texto = api.pedidos[0]["messages"][0]["content"][-1]["text"]
-        assert "<cambios_pedidos>" in texto and "Falta la tilde en «Válido»" in texto and "ronda 2" in texto
+        assert "<cambios_pedidos>" in texto and "Falta la tilde en «Válido»" in texto
+        # Lo que se pidió en el envío anterior, sin el número de la ronda
+        # (26/11/2026: la IA lo repetía en sus notas, y nadie ve números).
+        assert "En el envío anterior (tenía 2 imágenes) se pidieron estos cambios:" in texto
+        assert "ronda" not in texto and "Fase:" not in texto
 
         # Entrega exactamente esas: la revisión sale del control, sin volver a llamar a la IA.
         assert (await a1.post(versiones, data={"versionId": v2}, files=dos)).status_code == 201
@@ -2488,8 +2492,10 @@ def test_la_ia_le_avisa_a_la_agencia_antes_de_entregar(monkeypatch):
         # Si la IA falla (acá, se niega), 'no-disponible' y queda anotado.
         api.respuestas.append(sim.mensaje([sim.texto("")], stop_reason="refusal", entrada=900, salida=10))
         r = await a1.post(control, files=solo_imagenes)
+        # Sin la lista de lo que falta, la lista única va vacía (26/11/2026).
         assert r.status_code == 200 and r.json() == {
-            "estado": "no-disponible", "cambios": [], "controlId": None, "inicial": False, "observaciones": []}, r.text
+            "estado": "no-disponible", "cambios": [], "controlId": None, "inicial": False, "observaciones": [],
+            "hallazgos": []}, r.text
         async with d.Sesion() as s:
             # Todo corre en una transacción: created_at es igual en todas; se
             # busca por descarte de los dos de antes.
