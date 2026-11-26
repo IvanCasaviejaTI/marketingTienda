@@ -2778,6 +2778,118 @@ def test_en_la_primera_entrega_la_ia_controla_el_pedido_inicial(monkeypatch):
     correr(prueba)
 
 
+def test_la_ia_mira_lo_que_llego_y_quien_aprueba_ve_una_sola_lista(monkeypatch):
+    """Ivan (25-26/11/2026): "la revisión con IA hoy mira todo el pedido aunque
+    llegó otra parte: tiene que mirar lo que llegó", y una sola forma de ver
+    lo que hay para revisar. Con la base de verdad y la IA simulada:
+
+    - el control previo acepta `faltan` (el mismo JSON que al entregar): a la
+      IA le llega qué va y qué no, y a la agencia le vuelve todo junto en
+      `hallazgos`;
+    - si entrega esas imágenes con esa lista, la revisión sale del control;
+      con otra lista, no (la huella lleva lo que falta);
+    - quien aprueba ve la misma lista, con lo que dijo quien lo mandó y la
+      imagen guardada;
+    - después de «Avanzar», lo que llega es otra parte del pedido: ya no se
+      controla el pedido inicial entero."""
+    import ia_simulada as sim
+
+    from app.core.config import settings
+    from app.services import ia_cliente, revision_ia
+
+    monkeypatch.setattr(settings, "IA_REVISION_ACTIVA", True)
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-ant-simulada")
+    monkeypatch.setattr(settings, "IA_REVISION_POR_DIA", 10_000)
+    en_segundo_plano = []
+
+    async def espia(version_id, **kw):
+        en_segundo_plano.append(version_id)
+
+    monkeypatch.setattr(revision_ia, "revisar_version", espia)
+    simulador, pedidos = sim.SimuladorDeDonTino(), []
+
+    def responder(cuerpo):
+        pedidos.append(cuerpo)
+        return simulador(cuerpo)
+
+    monkeypatch.setattr(ia_cliente, "cliente_anthropic", lambda: sim.cliente_con(responder))
+
+    async def prueba(d):
+        lider, a1 = Cliente(d.http, d.lider), Cliente(d.http, d.a1)
+        tarea_id, _ = await _pedir_banners(d, d.lider, opciones=["Header", "Checkout"],
+                                           descripcion="Que se vea bien el logo.")
+        header = _jpeg_de_verdad(1600, 347)
+        imagenes = [("imagenes", ("i.jpg", header, "image/jpeg")),
+                    ("miniaturas", ("m.jpg", _jpeg_de_verdad(64, 14), "image/jpeg"))]
+        control = f"/calendario/tareas/{tarea_id}/control-previo"
+        faltan = json.dumps(["Header (mobile)", "Checkout"])
+        v1, v2 = f"ve-ll1-{d.sufijo}", f"ve-ll2-{d.sufijo}"
+
+        # La lista de lo que falta, con la forma de siempre (422 si no).
+        r = await a1.post(control, data={"faltan": "{"}, files=[imagenes[0]])
+        assert r.status_code == 422 and "forma esperada" in r.json()["detail"], r.text
+        assert pedidos == []
+
+        # Primero el header web: a la IA le llega qué va y qué no.
+        r = await a1.post(control, data={"faltan": faltan}, files=[imagenes[0]])
+        assert r.status_code == 200, r.text
+        cuerpo = r.json()
+        texto = pedidos[-1]["messages"][0]["content"][-1]["text"]
+        assert "<este_envio>" in texto and "en este envío llegó: Header (web)." in texto
+        assert "No llegó en este envío (llega en otro): Header (mobile), Checkout. No lo marques" in texto
+        assert "Fase:" not in texto and "ronda" not in texto
+        # A la agencia, todo junto: lo pedido, lo que no va y lo que encontró la IA.
+        assert [(h["de"], h["nivel"], h["texto"]) for h in cuerpo["hallazgos"]] == [
+            ("pedido", "bien", "CTA: Ver ofertas"), ("pedido", "corregir", "Que se vea bien el logo."),
+            ("pieza", "revisar", "No están en este envío: Header (mobile) y Checkout."),
+            ("ia", "corregir", "Dice «OFERAT»: debería ser «OFERTA»."),
+        ]
+        assert cuerpo["hallazgos"][-1]["imagen"] == 1 and cuerpo["hallazgos"][-1]["imagenId"] is None
+        # Las claves de antes siguen, para la pantalla que todavía las lee.
+        assert cuerpo["inicial"] is True and len(cuerpo["cambios"]) == 2 and len(cuerpo["observaciones"]) == 1
+
+        # Entrega eso mismo, con el porqué: la revisión sale del control.
+        r = await a1.post(f"/calendario/tareas/{tarea_id}/versiones", files=imagenes, data={
+            "versionId": v1, "faltan": faltan, "porQueFaltan": "Primero el header, para aprobarlo"})
+        assert r.status_code == 201, r.text
+        assert en_segundo_plano == [] and len(pedidos) == 1
+        r = await lider.get(f"/calendario/versiones/{v1}/revision-ia")
+        assert r.status_code == 200, r.text
+        revision = r.json()
+        imagen_id = (await _detalle(lider, tarea_id))["fases"][0]["versiones"][0]["imagenes"][0]["id"]
+        # Quien aprueba ve la misma lista, con la imagen guardada y el porqué.
+        assert [(h["de"], h["nivel"], h["texto"]) for h in revision["hallazgos"]] == [
+            (h["de"], h["nivel"], h["texto"]) for h in cuerpo["hallazgos"]]
+        pieza, ia = revision["hallazgos"][2], revision["hallazgos"][3]
+        assert pieza["nota"] == "Quien lo mandó dice: «Primero el header, para aprobarlo»"
+        assert (ia["imagenId"], ia["imagen"], ia["observacionId"]) == (imagen_id, 1, revision["observaciones"][0]["id"])
+        assert revision["puntosPedidos"]["inicial"] is True  # las claves de antes siguen
+        # La agencia no ve la revisión de quien aprueba.
+        assert (await a1.get(f"/calendario/versiones/{v1}/revision-ia")).status_code == 403
+
+        # «Avanzar»: lo que llega después es otra parte (el checkout). Ya no
+        # se controla el pedido inicial entero, y la IA sabe qué llega.
+        assert (await _decidir(lider, v1, "avanzar")).status_code == 200
+        checkout = _jpeg_de_verdad(412, 157)
+        faltan_2 = json.dumps(["Header (web)", "Header (mobile)"])
+        r = await a1.post(control, data={"faltan": faltan_2},
+                          files=[("imagenes", ("c.jpg", checkout, "image/jpeg"))])
+        assert r.status_code == 200 and r.json()["estado"] == "listo", r.text
+        segundo = r.json()
+        texto = pedidos[-1]["messages"][0]["content"][-1]["text"]
+        assert "<cambios_pedidos>" not in texto and "en este envío llegó: Checkout." in texto
+        assert segundo["inicial"] is False and segundo["cambios"] == []
+        assert [h["de"] for h in segundo["hallazgos"]] == ["pieza", "ia"]
+        # Entrega esa imagen con OTRA lista de lo que falta: el control no
+        # sirve (miró otra cosa) y la revisión corre de nuevo.
+        r = await a1.post(f"/calendario/tareas/{tarea_id}/versiones", data={"versionId": v2, "faltan": "[]"},
+                          files=[("imagenes", ("c.jpg", checkout, "image/jpeg")),
+                                 ("miniaturas", ("m.jpg", _jpeg_de_verdad(64, 24), "image/jpeg"))])
+        assert r.status_code == 201, r.text
+        assert en_segundo_plano == [v2]
+    correr(prueba)
+
+
 def test_la_ia_controla_solo_la_ronda_anterior_de_la_misma_fase(monkeypatch):
     """Revisión del 19/11/2026: lo que se pidió cuenta solo dentro de la misma
     fase. El Boceto vuelve con cambios y una marca, su ronda 2 se aprueba y

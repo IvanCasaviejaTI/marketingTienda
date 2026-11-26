@@ -1094,6 +1094,7 @@ async def control_previo(
     request: Request,
     tarea_id: str,
     comentario: str = Form("", max_length=5000),
+    faltan: str | None = Form(None, max_length=20_000),
     imagenes: list[UploadFile] | None = File(None),
     current_user: User = Depends(require_permission("calendario.view")),
     db: AsyncSession = Depends(get_db),
@@ -1110,21 +1111,36 @@ async def control_previo(
     lado de Tienda que no encuentra del lado de la agencia"), y mira aunque
     no haya nada pedido.
 
+    Desde el 26/11/2026 puede venir `faltan`, el mismo JSON que al entregar
+    (las piezas del pedido que la pantalla midió que no van): la IA mira lo
+    que llega en este envío y no marca lo demás (Ivan: "la revisión con IA
+    mira todo el pedido aunque llegó otra parte: tiene que mirar lo que
+    llegó"). Sin él, como antes.
+
     Recibe las mismas imágenes que se van a entregar (sin las miniaturas: no
     se guarda nada de ellas) y no crea ninguna versión. Contesta
-    {estado, cambios, controlId, inicial, observaciones}: 'sin-pedido' si no
-    hay imágenes o si ahora no se podría entregar (eso lo dice la entrega),
-    'listo' con cada marca o punto pedido [{numero, texto, veredicto, nota}]
-    (vacío si no se pidió nada) y lo que encontró en las imágenes [{id, tipo,
-    texto, gravedad, imagen, x, y}], o 'no-disponible' (sin IA, tope, falla,
-    demora): la pantalla manda igual. `inicial`: si lo controlado es el
-    pedido inicial. Nunca traba la entrega. Solo quien la hace
-    (`puede_entregar`). Ver revision_ia.controlar_antes_de_entregar."""
+    {estado, cambios, controlId, inicial, observaciones, hallazgos}:
+    'sin-pedido' si no hay imágenes o si ahora no se podría entregar (eso lo
+    dice la entrega), 'listo' con cada marca o punto pedido [{numero, texto,
+    veredicto, nota}] (vacío si no se pidió nada) y lo que encontró en las
+    imágenes [{id, tipo, texto, gravedad, imagen, x, y}], o 'no-disponible'
+    (sin IA, tope, falla, demora): la pantalla manda igual. `inicial`: si lo
+    controlado es el pedido inicial. `hallazgos` (26/11/2026): todo junto en
+    una sola lista, la misma que ve quien aprueba (ver
+    revision_ia.hallazgos); lo de las piezas que no van, aunque la IA no
+    ande. Nunca traba la entrega. Solo quien la hace (`puede_entregar`). Ver
+    revision_ia.controlar_antes_de_entregar."""
     imagenes = imagenes or []
     tarea, barra = await _tarea_y_barra(db, tarea_id, current_user)
     if not puede_entregar(current_user, tarea):
         raise HTTPException(status_code=403, detail="Entrega solo quien hace la tarea")
-    sin_pedido = revision_ia.ResultadoDelControl("sin-pedido", []).para_la_agencia()
+    try:
+        piezas_que_faltan = reglas.faltan_validas(faltan)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    sin_pedido = revision_ia.ResultadoDelControl("sin-pedido", [], hallazgos=revision_ia.hallazgos(
+        estado="", faltan=piezas_que_faltan, piezas=[p["nombre"] for p in revision_ia.piezas_de(tarea)],
+    )).para_la_agencia()
     entrega = await db.get(CalendarioEntrega, tarea_id)
     if entrega is None or entrega.fase_actual_id is None or reglas.archivada_sin_terminar(entrega):
         return sin_pedido
@@ -1142,7 +1158,7 @@ async def control_previo(
     usuario_id = current_user.id
     resultado = await revision_ia.controlar_antes_de_entregar(
         db, tarea=tarea, entrega=entrega, barra=barra, fase=fase, ronda=(ultima.ronda if ultima else 0) + 1,
-        usuario_id=usuario_id, imagenes=leidas, comentario=comentario,
+        usuario_id=usuario_id, imagenes=leidas, comentario=comentario, faltan=piezas_que_faltan,
     )
     return resultado.para_la_agencia()
 
@@ -1352,10 +1368,12 @@ async def entregar(
     # Si la IA ya miró exactamente estas imágenes en el control previo (Ivan,
     # 20/11/2026), la revisión de la versión sale de ahí y no se le paga dos
     # veces; desde el 21/11/2026, también en la primera ronda (el control del
-    # pedido inicial). Con link o ZIP no: eso lo mira al entregar.
+    # pedido inicial). Con link o ZIP no: eso lo mira al entregar. Desde el
+    # 26/11/2026 la huella lleva también lo que falta: la IA mira lo que
+    # llegó, y un control hecho con otra lista no sirve.
     del_control = bool(leidas) and await revision_ia.reusar_control(
         db, tarea_id=tarea_id, usuario_id=current_user.id, fase_id=fase.id, ronda=ronda,
-        huella=revision_ia.huella_de([g for g, _, _, _ in leidas]), con_link=bool(link_ok),
+        huella=revision_ia.huella_de([g for g, _, _, _ in leidas], piezas_que_faltan), con_link=bool(link_ok),
         con_zip=zip_datos is not None, version_id=versionId, ids_de_imagenes=ids_de_imagenes,
     )
 
