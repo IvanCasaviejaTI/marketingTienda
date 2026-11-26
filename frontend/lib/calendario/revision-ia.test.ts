@@ -80,8 +80,10 @@ const lista = (cambiosPedidos?: unknown[]): RevisionIA =>
   ({ estado: 'lista', observaciones: [], cambiosPedidos: cambiosPedidos as CambioPedidoIA[] | undefined })
 igual('lo de cada marca, por su id', [...cambiosPorMarca(lista([hecho, falta])).entries()],
   [['mk-1', hecho], ['mk-2', falta]])
+// Con las mismas tres palabras que el resto de los controles (26/11/2026):
+// antes decía «IA: hecho», «IA: falta» e «IA: dudoso».
 igual('lo que dice, como se ve al lado de la marca', [VEREDICTO_IA.hecho, VEREDICTO_IA.falta, VEREDICTO_IA.dudoso],
-  ['IA: hecho', 'IA: falta', 'IA: dudoso'])
+  ['Bien', 'Falta', 'Revisar'])
 ok('mientras la IA mira, nada', cambiosPorMarca({ estado: 'pendiente', observaciones: [], cambiosPedidos: [hecho] }).size === 0)
 ok('si no se pudo revisar, nada', cambiosPorMarca({ estado: 'nada', observaciones: [] }).size === 0)
 ok('sin revisión, nada', cambiosPorMarca(null).size === 0 && cambiosPorMarca(undefined).size === 0)
@@ -94,7 +96,7 @@ igual('lo que no tiene la forma esperada no se muestra, y una marca repetida val
   ])).entries()],
   [['mk-2', falta]])
 
-// Sin observaciones, pero con «IA: falta» al lado de una marca de la ronda
+// Sin observaciones, pero con «Falta» al lado de una marca de la ronda
 // anterior: el título no puede decir «no encontró nada» (revisión del
 // 19/11/2026). Como en el panel: cuenta lo que se muestra al lado de las marcas.
 const conCambios = (r: RevisionIA) => cambiosPorMarca(r).size > 0

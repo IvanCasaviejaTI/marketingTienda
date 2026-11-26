@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Check, ImageOff, Sparkles } from 'lucide-react'
+import { Check, ImageOff } from 'lucide-react'
 import { useImagen, type Tam } from './useImagen'
 import { useProporcionMaxima } from './proporcion'
 
@@ -18,14 +18,17 @@ export type Pin = { clave: string; numero: number; x: number; y: number; tono: T
 // tipo tenía su color (rojo, ámbar, verde) y la imagen parecía un semáforo.
 // Ese color es rojo desde el 24/11/2026 (Ivan: "el color debe ser rojo"):
 // son cambios pedidos; antes, el violeta de la marca.
-// La sugerencia de la IA va de otro tono porque NO es una marca: rojo desde
-// el 24/11/2026, como lo que encontró la IA en el costado (Ivan: "que sea
-// azul da impresión de estar bien"); antes, violeta.
+// La sugerencia de la IA NO es una marca, y se ve distinta: un aro oscuro y
+// hueco, con un borde blanco para que se vea sobre cualquier pieza (clara u
+// oscura), que deja ver lo que señala. Desde el 26/11/2026: era un pin rojo
+// con chispas que latía (Ivan: «muy inteligencia artificial»; el rojo queda
+// para las marcas, que son cambios pedidos). Antes del 24/11/2026, violeta.
+// Va igual en claro y en oscuro: está encima de la pieza, no de la pantalla.
 const TONO: Record<TonoPin, string> = {
   nuevo: 'bg-red-600 text-white ring-white',
   cambio: 'bg-red-600 text-white ring-white',
   corregida: 'bg-red-600 text-white ring-white',
-  ia: 'bg-rose-600 text-white ring-rose-200 dark:ring-rose-300/60',
+  ia: 'border-[3px] border-slate-900 bg-white/20 ring-white',
 }
 
 /**
@@ -65,7 +68,7 @@ export function ImagenConMarcas({
   // El lugar: todo el ancho, con la proporción de la más alta y el mismo tope
   // de alto que la imagen (claseImagen). Mientras no se sabe, como antes.
   const fijo = proporcion != null
-  const lugar = fijo ? `w-full overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800/60 ${claseImagen}` : ''
+  const lugar = fijo ? `w-full overflow-hidden rounded-sm bg-slate-100 dark:bg-slate-800/60 ${claseImagen}` : ''
   const estiloLugar = fijo ? { aspectRatio: `${1 / proporcion}` } : undefined
   // La imagen no pasa del alto del lugar (que puede venir de un % de la
   // columna, en el Revisor): se mide, porque un % en la imagen no alcanza.
@@ -90,7 +93,7 @@ export function ImagenConMarcas({
 
   if (!url) {
     return (
-      <div style={estiloLugar} className={`flex w-full items-center justify-center rounded-xl ${fijo ? lugar : 'min-h-[14rem]'} ${error ? 'bg-slate-100 dark:bg-slate-800' : 'skeleton'} ${className}`}>
+      <div style={estiloLugar} className={`flex w-full items-center justify-center rounded-sm ${fijo ? lugar : 'min-h-[14rem]'} ${error ? 'bg-slate-100 dark:bg-slate-800' : 'skeleton'} ${className}`}>
         {error ? (
           <p className="flex items-center gap-2 px-4 text-center text-sm text-slate-500 dark:text-slate-400">
             <ImageOff className="h-5 w-5 shrink-0" /> {error}
@@ -113,10 +116,10 @@ export function ImagenConMarcas({
           alt={etiqueta}
           draggable={false}
           style={fijo && altoLugar ? { maxHeight: altoLugar } : undefined}
-          className={`block h-auto w-auto max-w-full rounded-xl bg-white object-contain shadow-sm ring-1 ring-black/5 dark:ring-white/10 ${claseImagen}`}
+          className={`block h-auto w-auto max-w-full rounded-sm bg-white object-contain ring-1 ring-black/10 dark:ring-white/15 ${claseImagen}`}
         />
         {error && (
-          <p className="absolute inset-x-2 bottom-2 rounded-lg bg-black/70 px-2 py-1 text-center text-xs text-white">{error} Se ve la miniatura.</p>
+          <p className="absolute inset-x-2 bottom-2 rounded-sm bg-black/70 px-2 py-1 text-center text-xs text-white">{error} Se ve la miniatura.</p>
         )}
         {pines.map(p => (
           <button
@@ -133,10 +136,10 @@ export function ImagenConMarcas({
               elegido === p.clave ? 'z-10 scale-125 ring-4' : 'hover:scale-110'
             }`}
           >
-            {/* La sugerencia de la IA late, para encontrarla en la pieza. */}
-            {p.tono === 'ia' && <span className="absolute inset-0 animate-ping rounded-full bg-rose-500/40" aria-hidden />}
+            {/* La sugerencia de la IA va hueca y quieta (sin chispas ni
+                latido desde el 26/11/2026): el aro se ve y deja ver lo que señala. */}
             {p.tono === 'corregida' ? <Check className="h-4 w-4" strokeWidth={3} />
-              : p.tono === 'ia' ? <Sparkles className="relative h-4 w-4" /> : p.numero}
+              : p.tono === 'ia' ? null : p.numero}
           </button>
         ))}
       </div>
@@ -167,14 +170,14 @@ export function Miniatura({ imagenId, etiqueta, className = 'h-16 w-16', perezos
   if (!imagenId) return null
   if (url) {
     // eslint-disable-next-line @next/next/no-img-element -- URL local del navegador (blob:)
-    return <img src={url} alt={etiqueta} draggable={false} className={`shrink-0 rounded-lg bg-white object-cover ring-1 ring-black/5 dark:ring-white/10 ${className}`} />
+    return <img src={url} alt={etiqueta} draggable={false} className={`shrink-0 rounded-sm bg-white object-cover ring-1 ring-black/10 dark:ring-white/15 ${className}`} />
   }
   // Ya vencida (se borró) o sin conexión: un hueco con el ícono, no un "cargando" eterno.
   return error ? (
-    <span title={error} className={`flex shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 ${className}`}>
+    <span title={error} className={`flex shrink-0 items-center justify-center rounded-sm bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 ${className}`}>
       <ImageOff className="h-4 w-4" aria-label={error} />
     </span>
   ) : (
-    <span ref={ref} className={`skeleton block shrink-0 rounded-lg ${className}`} aria-hidden />
+    <span ref={ref} className={`skeleton block shrink-0 rounded-sm ${className}`} aria-hidden />
   )
 }

@@ -97,13 +97,12 @@ export type CambioPedidoIA = {
   nota: string
 }
 
-/** Cómo se muestra, al lado de cada marca: discreto (Ivan, 19/11/2026: había
- *  "demasiado inteligencia artificial"). */
-export const VEREDICTO_IA: Record<VeredictoIA, string> = {
-  hecho: 'IA: hecho',
-  falta: 'IA: falta',
-  dudoso: 'IA: dudoso',
-}
+/** Cómo se muestra al lado de cada marca: con las mismas tres palabras que el
+ *  resto de los controles (26/11/2026; ver ESTADO_DEL_VEREDICTO en
+ *  control-previo.ts). Hasta ese día decía «IA: hecho», «IA: falta» e «IA:
+ *  dudoso»: otro vocabulario para lo mismo. Que son sugerencias de la IA lo
+ *  dice una sola vez el pie de la lista. */
+export const VEREDICTO_IA: Record<VeredictoIA, string> = ETIQUETA_DEL_VEREDICTO
 
 export const TIPO_OBSERVACION: Record<TipoObservacionIA, string> = {
   ortografia: 'Ortografía',

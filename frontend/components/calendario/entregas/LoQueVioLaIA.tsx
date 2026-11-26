@@ -1,51 +1,37 @@
 'use client'
 
-import { ETIQUETA_DEL_VEREDICTO, type CambioControlado, type VeredictoIA } from '@/lib/calendario/control-previo'
-
-/** El color de cada veredicto (24/11/2026, Ivan: "debería tener un color más
- *  rojito, colorado: que sea azul da impresión de estar bien"): rojo lo que
- *  falta, ámbar lo que no se ve claro, verde lo hecho. Fuerte en los dos
- *  modos: se usa con luz de oficina. Lo usa también el Revisor, al lado de
- *  cada marca de la ronda anterior. */
-export const COLOR_DEL_VEREDICTO: Record<VeredictoIA, string> = {
-  falta: 'bg-rose-600 text-white',
-  dudoso: 'bg-amber-200 text-amber-950 dark:bg-amber-400/25 dark:text-amber-100',
-  hecho: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100',
-}
+import { ESTADO_DEL_VEREDICTO, type CambioControlado } from '@/lib/calendario/control-previo'
+import { ListaDeControl, RenglonDeControl } from './ui'
 
 /**
  * Lo que vio la IA de cada cosa que se pidió, renglón por renglón (21/11/2026,
  * Ivan: "las correcciones de la IA están súper mezcladas, no tiene un formato
- * bonito de ver ni nada"). Cada renglón: un indicador chico de estado
- * («Falta», «No se ve claro», «Hecho»); lo pedido en negrita y, abajo, en
- * gris, lo que vio la IA.
+ * bonito de ver ni nada"). Cada renglón: el estado adelante, lo pedido en
+ * negrita y, abajo, en gris, lo que vio la IA.
  *
- * El indicador iba gris para todos; desde el 24/11/2026 lleva el color de su
- * veredicto (COLOR_DEL_VEREDICTO): en gris, un «Falta» se leía como que
- * estaba todo bien.
- *
- * El indicador va adentro del renglón, como la gravedad en PanelRevisionIA:
- * en una columna angosta (el teléfono, o al lado de la imagen al revisar) el
- * texto sigue abajo y no queda una columna vacía.
+ * Desde el 26/11/2026 es el renglón común (RenglonDeControl, en ui.tsx) con
+ * las tres palabras de siempre: «Falta» en rojo, «Revisar» en ámbar y «Bien»
+ * en verde, sin pastilla. Hasta ese día tenía su propia paleta
+ * (COLOR_DEL_VEREDICTO, pastillas de fondo lleno) y sus palabras («Hecho»,
+ * «No se ve claro»), distintas de las del Revisor («IA: hecho», «IA:
+ * dudoso»). El color sigue (24/11/2026: en gris, un «Falta» se leía como que
+ * estaba todo bien).
  *
  * Lo usan el aviso antes de mandar (FormularioEntrega: la agencia) y el
- * Revisor (quien aprueba): los dos ven lo mismo, con el mismo diseño. El
- * borde de afuera lo pone quien lo usa.
+ * Revisor (quien aprueba): los dos ven lo mismo, con el mismo diseño. Lo que
+ * va alrededor (el título, el pie con el descargo) lo pone quien lo usa.
  */
 export function LoQueVioLaIA({ cambios }: { cambios: CambioControlado[] }) {
   return (
-    <ul className="divide-y divide-slate-300 dark:divide-slate-700">
+    <ListaDeControl>
       {cambios.map(c => (
-        <li key={c.numero} className="py-2.5">
-          <p className="break-words text-sm font-semibold leading-snug text-slate-900 dark:text-slate-100">
-            <span className={`mr-2 inline-block whitespace-nowrap rounded-full px-2 py-px align-[1px] text-[11px] font-bold leading-4 ${COLOR_DEL_VEREDICTO[c.veredicto] ?? ''}`}>
-              {ETIQUETA_DEL_VEREDICTO[c.veredicto]}
-            </span>
-            {c.texto}
-          </p>
-          {c.nota && <p className="mt-0.5 break-words text-sm leading-snug text-slate-700 dark:text-slate-300">{c.nota}</p>}
-        </li>
+        <RenglonDeControl
+          key={c.numero}
+          etiqueta={ESTADO_DEL_VEREDICTO[c.veredicto] ?? null}
+          texto={<span className="font-semibold">{c.texto}</span>}
+          nota={c.nota || null}
+        />
       ))}
-    </ul>
+    </ListaDeControl>
   )
 }

@@ -66,10 +66,39 @@ export type ControlPrevio = {
   observaciones?: ObservacionDelControl[]
 }
 
-export const ETIQUETA_DEL_VEREDICTO: Record<VeredictoIA, string> = {
-  hecho: 'Hecho',
+/**
+ * Los tres estados de cualquier control, con tres palabras y una sola paleta
+ * (26/11/2026). Hasta ese día el mismo veredicto se decía de tres maneras:
+ * «Hecho / Falta / No se ve claro» antes de mandar, «IA: hecho / IA: falta /
+ * IA: dudoso» al revisar, y «Importante / A revisar» en lo que encontró la
+ * IA, cada uno con sus colores (Ivan, 25-26/11: «un solo estilo, uniforme,
+ * prolijo»). Ahora es lo mismo en todas partes: lo que falta, lo que hay que
+ * mirar y lo que está bien. Cómo se ve: `Etiqueta`, en
+ * components/calendario/entregas/ui.tsx.
+ */
+export type EstadoDeControl = 'falta' | 'revisar' | 'bien'
+
+/** La palabra de cada estado (la pantalla la toma de las traducciones, con
+ *  esta de respaldo). */
+export const PALABRA_DEL_ESTADO: Record<EstadoDeControl, string> = {
   falta: 'Falta',
-  dudoso: 'No se ve claro',
+  revisar: 'Revisar',
+  bien: 'Bien',
+}
+
+/** Lo que dijo la IA de algo pedido, como estado: lo que no se llega a ver
+ *  («dudoso») es para mirar. */
+export const ESTADO_DEL_VEREDICTO: Record<VeredictoIA, EstadoDeControl> = {
+  falta: 'falta',
+  dudoso: 'revisar',
+  hecho: 'bien',
+}
+
+/** La palabra de cada veredicto: la de su estado. */
+export const ETIQUETA_DEL_VEREDICTO: Record<VeredictoIA, string> = {
+  hecho: PALABRA_DEL_ESTADO.bien,
+  falta: PALABRA_DEL_ESTADO.falta,
+  dudoso: PALABRA_DEL_ESTADO.revisar,
 }
 
 /** Si antes de mandar hay que preguntarle a la IA: siempre que haya imágenes

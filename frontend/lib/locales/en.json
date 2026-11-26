@@ -1448,6 +1448,12 @@
       "seAproboSin_one": "Approved without 1 piece of the order",
       "seAproboSin_other": "Approved without {{count}} pieces of the order",
       "avanzarConTodo": "All the pieces of the order are already here: if something is missing, write what in the comment, so the agency knows what to send. If everything is there, approve it."
+    },
+    "control": {
+      "falta": "Missing",
+      "revisar": "Check",
+      "bien": "OK",
+      "descargo": "Automatic suggestions: check them"
     }
   }
 }

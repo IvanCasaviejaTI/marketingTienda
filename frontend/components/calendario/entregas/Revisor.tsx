@@ -2,9 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  ArrowRight, Check, Columns2, ExternalLink, Link2, Loader2, Lock, MousePointerClick, RotateCcw, ShieldCheck, Sparkles, Trash2,
-} from 'lucide-react'
+import { ExternalLink, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { entregasApi } from '@/lib/api'
 import { imagenParaComparar } from '@/lib/calendario/comparar'
@@ -12,14 +10,18 @@ import {
   avanzarSinDecirQueFalta, botonGrandeAlRevisar, faltanAlAprobar, fechaYHora, textoDeAprobar, versionConLoPedido,
   type DetalleEntregas, type Marca, type TipoDecision, type Version,
 } from '@/lib/calendario/entregas'
+import { ESTADO_DEL_VEREDICTO } from '@/lib/calendario/control-previo'
 import {
-  VEREDICTO_IA, cambiosPorMarca, marcaDesdeObservacion, puntosParaMostrar, textoConArchivo, tieneLugar,
-  type ObservacionIA, type RevisionIA, type VeredictoIA,
+  cambiosPorMarca, marcaDesdeObservacion, puntosParaMostrar, textoConArchivo, tieneLugar,
+  type ObservacionIA, type RevisionIA,
 } from '@/lib/calendario/revision-ia'
 import { ImagenConMarcas, Miniatura, type Pin } from './ImagenConMarcas'
 import { LoQueFalta } from './LoQueFalta'
-import { COLOR_DEL_VEREDICTO, LoQueVioLaIA } from './LoQueVioLaIA'
+import { LoQueVioLaIA } from './LoQueVioLaIA'
 import { PanelRevisionIA } from './PanelRevisionIA'
+import {
+  Aviso, Boton, CAJA, CAMPO, Descargo, LINEA, ListaDeControl, NumeroDeMarca, RenglonDeControl, Seccion, claseDeBoton,
+} from './ui'
 
 /** Una marca que se está poniendo. `observacionIA`: si salió de lo que vio la IA. */
 type Nueva = { clave: string; imagenId: string; x: number; y: number; texto: string; observacionIA?: string }
@@ -30,16 +32,6 @@ type Nueva = { clave: string; imagenId: string; x: number; y: number; texto: str
 // los 10 minutos y no muestra nada).
 const CADA_MS = 5_000
 const MAX_VUELTAS = 36
-
-// El número de cada marca de la ronda anterior, del color de lo que dice la
-// IA (24/11/2026, Ivan: "que sea azul da impresión de estar bien"): rojo si
-// falta, ámbar si no se ve claro, verde si se ve hecho. Sin lo de la IA,
-// azul como las marcas. La etiqueta de al lado, COLOR_DEL_VEREDICTO.
-const NUMERO_DEL_VEREDICTO: Record<VeredictoIA, string> = {
-  falta: 'bg-rose-600 text-white',
-  dudoso: 'bg-amber-500 text-white',
-  hecho: 'bg-emerald-600 text-white',
-}
 
 // La notebook (lg de Tailwind): la imagen a la izquierda y todo lo demás a la
 // derecha. Ahí lo que hay que mirar (lo que falta, lo que se pidió y lo de la
@@ -97,9 +89,18 @@ function pinesDe(marcas: Marca[], imagenId: string): Pin[] {
  * impresión de estar bien". Del 19/11/2026 hasta ese día lo de la IA se
  * abría con un botón arriba, "Ver lo que encontró la IA (3)" (Ivan, ese día:
  * "quizás está demasiado inteligencia artificial"), y lo que faltaba iba en
- * un cartel arriba de todo. Si hay algo mal (falta una pieza, algo pedido no
- * está o la IA encontró algo), el bloque va con borde rojo; lo que falta en
- * rojo, lo dudoso en ámbar y lo hecho en verde.
+ * un cartel arriba de todo. Desde el 26/11/2026 el bloque es una caja de
+ * borde gris y nada más: con algo mal iba con doble borde rojo, que se
+ * prendía con cualquier envío parcial (lo normal: primero el key visual), y
+ * cada parte tenía su paleta. Ahora cada cosa lleva su estado con las mismas
+ * tres palabras («Falta», «Revisar», «Bien», en ui.tsx) y el único descargo
+ * de la IA va al pie.
+ *
+ * Un solo estilo para toda la pantalla (Ivan, 26/11/2026: «una visión
+ * minimalista que no parezca IA (…) una imagen un poco más dura»): los
+ * botones, las secciones y los avisos de ui.tsx. «Pedir cambios» es el único
+ * botón rojo (es lo que pone las marcas, que son rojas); aprobar y avanzar
+ * van en el azul de lo que sigue.
  *
  * En «Lo que se pidió en la ronda N», si se ve hecho lo que pedía cada marca
  * (19/11/2026, Ivan: "debería de hacerlo"): una etiqueta chica al lado de
@@ -278,8 +279,7 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
   const respaldoDe = detalle.puedo.comoRespaldo ? detalle.resumen.aprobadorDeTurno : null
   // Lo de la IA se ve siempre abierto (24/11/2026), mientras mira también.
   const hayIA = verIA && !!revisionIA && revisionIA.estado !== 'nada'
-  // Lo que hay que mirar, todo junto en el costado (24/11/2026): si algo
-  // está mal, el bloque va con borde rojo.
+  // Lo que hay que mirar, todo junto en el costado (24/11/2026).
   const faltanPiezas = (version.faltan?.length ?? 0) > 0
   // Lo que falta, para la pregunta antes de aprobar (H-023).
   const faltanSiAprueba = faltanAlAprobar('aprobada', version.faltan)
@@ -293,10 +293,10 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
   const textoAprobar = textoDeAprobar(
     esUltimaFase, lugarEnLaCadena === -1 ? 0 : detalle.aprobadores.length - lugarEnLaCadena - 1,
   )
-  const algoMal = faltanPiezas
-    || (revisionIA?.estado === 'lista' && revisionIA.observaciones.some(o => o.estado === 'nueva'))
-    || !!puntos?.puntos.some(p => p.veredicto !== 'hecho')
-    || pedidoAntes.some(m => { const v = iaDeCadaMarca.get(m.id)?.veredicto; return v === 'falta' || v === 'dudoso' })
+  // Si en lo que hay que mirar hay algo que dijo la IA: entonces va su
+  // descargo, al pie. Mientras mira todavía no dijo nada.
+  const hayAlgoDeLaIA = (hayIA && revisionIA?.estado !== 'pendiente') || !!puntos
+    || pedidoAntes.some(m => iaDeCadaMarca.has(m.id))
 
   function hayLugarParaOtraMarca(): boolean {
     if (nuevas.length + version.marcas.length >= detalle.limites.marcas) {
@@ -420,15 +420,13 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
   // link"): no hay dónde marcar, se revisa en el link y se escribe qué cambiar.
   const sinImagenes = version.imagenes.length === 0
   const imagenNueva = sinImagenes ? (
-    <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-5 py-8 text-center dark:border-slate-700 dark:bg-slate-800/40">
-      <Link2 className="h-6 w-6 text-brand-600 dark:text-brand-300" aria-hidden />
+    <div className={`flex flex-col items-center gap-3 border-dashed px-5 py-8 text-center ${CAJA}`}>
       <p className="max-w-sm text-sm text-slate-700 dark:text-slate-200">
         Esta ronda vino con un link, sin imágenes. Abrilo para revisarla y, si hay que cambiar algo, escribilo abajo.
       </p>
       {version.link && (
-        <a href={version.link} target="_blank" rel="noopener noreferrer"
-          className="flex min-h-[44px] items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-bold text-white shadow-sm hover:bg-brand-700">
-          <ExternalLink className="h-4 w-4" /> Abrir los materiales
+        <a href={version.link} target="_blank" rel="noopener noreferrer" className={claseDeBoton('primario')}>
+          <ExternalLink className="h-4 w-4" aria-hidden /> Abrir los materiales
         </a>
       )}
     </div>
@@ -470,66 +468,52 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
     // se pidieron solo escritos, cada pedido del comentario. Con el mismo
     // diseño que el aviso de la agencia antes de mandar. Sin revisión de la
     // IA (o mientras mira) no hay nada que mostrar: los puntos vienen con ella.
+    // Sin decir "lo que vio la agencia": si mandó sin esperar a la IA, o con
+    // un ZIP o un link, la revisión corrió después. Que es de la IA lo dice
+    // el pie (26/11/2026: antes, también una línea acá).
     partes.push({ clave: 'puntos', contenido: (
-      <section aria-labelledby="lo-que-se-pidio">
-        <h4 id="lo-que-se-pidio" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-          {puntos.inicial || !conLoPedido ? 'Lo que se pidió' : `Lo que se pidió en la versión ${conLoPedido.ronda}`}
-        </h4>
-        {/* No se dice "lo que vio la agencia": si mandó sin esperar a la
-            IA, o con un ZIP o un link, la revisión corrió después. */}
-        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-          Lo que vio la IA en cada punto. Es una ayuda y se puede equivocar.
-        </p>
-        <div className="-mb-2.5 mt-1">
+      <Seccion
+        id="lo-que-se-pidio"
+        nivel={4}
+        titulo={puntos.inicial || !conLoPedido ? 'Lo que se pidió' : `Lo que se pidió en la versión ${conLoPedido.ronda}`}
+      >
+        <div className="-mb-2.5">
           <LoQueVioLaIA cambios={puntos.puntos} />
         </div>
-      </section>
+      </Seccion>
     ) })
   }
   if (pedidoAntes.length > 0) {
     // Lo que se pidió en la ronda anterior, para controlar que esté. Desde el
     // 19/11/2026 la agencia ya no tilda qué corrigió: la lista va sin tilde,
     // numerada como las marcas. Si una ronda vieja trae tildes, se muestran.
-    // Al lado de cada marca, lo que ve la IA en esta ronda («IA: hecho»,
-    // «IA: falta», «IA: dudoso») y su nota abajo; el número, del color de lo
-    // que dice la IA (24/11/2026: en azul, un «falta» parecía estar bien).
+    // Al lado de cada marca, lo que ve la IA en esta ronda, con las tres
+    // palabras de siempre («Falta», «Revisar», «Bien»; hasta el 26/11/2026
+    // decía «IA: falta»…) y su nota abajo. El número es rojo, como la marca en
+    // la imagen: hasta ese día tomaba el color de lo que decía la IA.
     partes.push({ clave: 'pedido', contenido: (
-      <section aria-labelledby="lo-que-se-pidio-antes">
-        <h4 id="lo-que-se-pidio-antes" className="mb-1.5 text-sm font-bold text-slate-900 dark:text-slate-100">
-          Lo que se pidió en la versión {conLoPedido?.ronda}
-        </h4>
-        <ul className="space-y-1.5">
+      <Seccion id="lo-que-se-pidio-antes" nivel={4} titulo={`Lo que se pidió en la versión ${conLoPedido?.ronda}`}>
+        <ListaDeControl className="-mb-2.5">
           {pedidoAntes.map(m => {
             const dice = version.corregidas.includes(m.id)
             const ia = iaDeCadaMarca.get(m.id)
-            const numero = ia ? NUMERO_DEL_VEREDICTO[ia.veredicto] : dice ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
             return (
-              <li key={m.id} className="flex items-start gap-2 text-sm">
-                <span className={`mt-0.5 flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded-full px-1 text-[11px] font-bold ${numero}`}>
-                  {dice && !ia ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : m.numero}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-start justify-between gap-2">
-                    <span className={`min-w-0 ${ia?.veredicto === 'falta' ? 'font-semibold text-slate-900 dark:text-slate-100' : 'text-slate-700 dark:text-slate-300'}`}>
-                      {m.texto}
-                      {dice && <span className="ml-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">dice que lo corrigió</span>}
-                    </span>
-                    {ia && (
-                      <span
-                        title="Lo que ve la IA en esta versión. Es una ayuda: se puede equivocar."
-                        className={`mt-0.5 shrink-0 whitespace-nowrap rounded-full px-1.5 py-px text-[11px] font-bold ${COLOR_DEL_VEREDICTO[ia.veredicto]}`}
-                      >
-                        {VEREDICTO_IA[ia.veredicto]}
-                      </span>
-                    )}
-                  </span>
-                  {ia?.nota && <span className="mt-0.5 block text-xs text-slate-700 dark:text-slate-300">{ia.nota}</span>}
-                </span>
-              </li>
+              <RenglonDeControl
+                key={m.id}
+                antes={<NumeroDeMarca numero={m.numero} corregida={dice && !ia} />}
+                etiqueta={ia ? ESTADO_DEL_VEREDICTO[ia.veredicto] : null}
+                texto={(
+                  <>
+                    {m.texto}
+                    {dice && <span className="ml-1.5 text-xs text-slate-600 dark:text-slate-400">(dice que lo corrigió)</span>}
+                  </>
+                )}
+                nota={ia?.nota || null}
+              />
             )
           })}
-        </ul>
-      </section>
+        </ListaDeControl>
+      </Seccion>
     ) })
   }
   if (hayIA) {
@@ -548,17 +532,12 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
       />
     ) })
   }
+  // Una caja de borde gris, con cada parte separada por una línea y, si hay
+  // algo de la IA, su único descargo al pie (26/11/2026).
   const loQueHayQueMirar = partes.length > 0 ? (
-    <div
-      role="region"
-      aria-label="Lo que hay que mirar"
-      className={`divide-y rounded-2xl border-2 ${
-        algoMal
-          ? 'divide-rose-200 border-rose-300 dark:divide-rose-500/25 dark:border-rose-500/50'
-          : 'divide-slate-300 border-slate-300 dark:divide-slate-700 dark:border-slate-700'
-      }`}
-    >
+    <div role="region" aria-label="Lo que hay que mirar" className={`divide-y divide-slate-300 dark:divide-slate-700 ${CAJA}`}>
       {partes.map(p => <div key={p.clave} className="p-3">{p.contenido}</div>)}
+      {hayAlgoDeLaIA && <Descargo className="px-3 py-2" />}
     </div>
   ) : null
   const imagenVieja = imagenAnterior && anterior ? (
@@ -585,11 +564,11 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
             role="tab"
             aria-selected={im.id === activa}
             onClick={() => setActiva(im.id)}
-            className={`relative shrink-0 rounded-xl p-0.5 transition ${im.id === activa ? 'ring-2 ring-brand-600' : 'opacity-70 hover:opacity-100'}`}
+            className={`relative shrink-0 rounded-sm p-0.5 transition ${im.id === activa ? 'ring-2 ring-brand-600' : 'opacity-70 hover:opacity-100'}`}
           >
             <Miniatura imagenId={im.id} etiqueta={`Imagen ${i + 1}`} className={comparar ? 'h-12 w-12' : 'h-12 w-12 lg:h-16 lg:w-16'} />
             {cuantas > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">{cuantas}</span>
+              <NumeroDeMarca numero={cuantas} className="absolute -right-1.5 -top-1.5 !h-5 !min-w-[1.25rem] ring-2 ring-white dark:ring-slate-900" />
             )}
           </button>
         )
@@ -606,7 +585,7 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
           role="tab"
           aria-selected={im.id === imagenAnterior}
           onClick={() => setAnteriorElegida({ para: activa, id: im.id })}
-          className={`relative shrink-0 rounded-xl p-0.5 transition ${im.id === imagenAnterior ? 'ring-2 ring-slate-500 dark:ring-slate-300' : 'opacity-70 hover:opacity-100'}`}
+          className={`relative shrink-0 rounded-sm p-0.5 transition ${im.id === imagenAnterior ? 'ring-2 ring-slate-500 dark:ring-slate-300' : 'opacity-70 hover:opacity-100'}`}
         >
           <Miniatura imagenId={im.id} etiqueta={`Imagen ${i + 1} de la versión ${anterior.ronda}`} className="h-12 w-12" />
         </button>
@@ -620,30 +599,23 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
       <div ref={contenedor} className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 lg:flex lg:flex-col lg:gap-4 lg:space-y-0 lg:overflow-hidden">
         <div className="flex flex-wrap items-start justify-between gap-2 lg:shrink-0">
           <div className="min-w-0">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Revisar la versión {version.ronda} de {fase?.nombre}</h3>
+            <h3 className="text-lg font-semibold leading-snug text-slate-900 dark:text-slate-100">Revisar la versión {version.ronda} de {fase?.nombre}</h3>
             <p className="text-sm text-slate-600 dark:text-slate-400">
               La subió {nombre(version.subidaPor)} · {fechaYHora(version.fecha)}
             </p>
           </div>
           {anterior && (
-            <button
-              type="button"
-              onClick={() => setComparar(v => !v)}
-              aria-pressed={comparar}
-              className={`flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-sm font-semibold transition active:scale-95 ${
-                comparar ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
-              }`}
-            >
-              <Columns2 className="h-4 w-4" /> {comparar ? 'Dejar de comparar' : `Comparar con ${anterior.faseId === version.faseId ? `la versión ${anterior.ronda}` : 'la fase anterior'}`}
-            </button>
+            // Apretado (comparando), en el azul de «estás acá».
+            <Boton variante={comparar ? 'primario' : 'secundario'} onClick={() => setComparar(v => !v)} aria-pressed={comparar}>
+              {comparar ? 'Dejar de comparar' : `Comparar con ${anterior.faseId === version.faseId ? `la versión ${anterior.ronda}` : 'la fase anterior'}`}
+            </Boton>
           )}
         </div>
 
         {respaldoDe != null && (
-          <p className="flex items-start gap-2 lg:shrink-0 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-200">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+          <Aviso className="lg:shrink-0">
             Le tocaba a {nombre(respaldoDe)}. Decidís vos como respaldo: queda anotado.
-          </p>
+          </Aviso>
         )}
 
         {!esNotebook && loQueHayQueMirar}
@@ -655,16 +627,16 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
         <div className="space-y-4 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[minmax(0,1fr)] lg:gap-6 lg:space-y-0">
           <div
             ref={columnaImagen}
-            className={`space-y-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain ${sinImagenes ? '' : 'sticky top-0 z-10 -mx-4 bg-white px-4 pb-3 pt-1 shadow-[0_10px_10px_-10px_rgba(15,23,42,0.25)] dark:bg-slate-900 sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0 lg:shadow-none lg:dark:bg-transparent'}`}
+            className={`space-y-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain ${sinImagenes ? '' : `sticky top-0 z-10 -mx-4 border-b bg-white px-4 pb-3 pt-1 dark:bg-slate-900 sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0 lg:dark:bg-transparent ${LINEA}`}`}
           >
         {comparar && imagenVieja ? (
           <>
             {/* En el teléfono no entran dos lado a lado: pestañas. */}
-            <div className="segmentado sm:hidden" role="tablist" aria-label="Qué versión ver">
-              <button type="button" role="tab" aria-selected={ladoMovil === 'anterior'} onClick={() => setLadoMovil('anterior')} className="segmento">
+            <div className="segmentado rounded sm:hidden" role="tablist" aria-label="Qué versión ver">
+              <button type="button" role="tab" aria-selected={ladoMovil === 'anterior'} onClick={() => setLadoMovil('anterior')} className="segmento rounded-sm">
                 Antes · versión {anterior?.ronda}
               </button>
-              <button type="button" role="tab" aria-selected={ladoMovil === 'nueva'} onClick={() => setLadoMovil('nueva')} className="segmento">
+              <button type="button" role="tab" aria-selected={ladoMovil === 'nueva'} onClick={() => setLadoMovil('nueva')} className="segmento rounded-sm">
                 Ahora · versión {version.ronda}
               </button>
             </div>
@@ -672,19 +644,19 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
                 su tira de miniaturas. */}
             <div className="grid gap-3 sm:grid-cols-2">
               <figure className={`space-y-2 ${ladoMovil === 'anterior' ? '' : 'hidden sm:block'}`}>
-                <figcaption className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                <figcaption className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   Antes · {nombreAnterior}{anterior && anterior.imagenes.length > 1 ? ` · imagen ${comparada.numero}` : ''}
                 </figcaption>
                 {comparada.sinPareja && (
-                  <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-950 ring-1 ring-amber-300 dark:bg-amber-500/10 dark:text-amber-100 dark:ring-amber-500/40">
+                  <Aviso tono="atencion">
                     La {nombreAnterior} no tenía imagen {numeroActiva}: se ve la 1.{tiraAnterior ? ' Elegí otra abajo.' : ''}
-                  </p>
+                  </Aviso>
                 )}
                 {imagenVieja}
                 {tiraAnterior}
               </figure>
               <figure className={`space-y-2 ${ladoMovil === 'nueva' ? '' : 'hidden sm:block'}`}>
-                <figcaption className="text-xs font-bold uppercase tracking-wide text-brand-700 dark:text-brand-200">
+                <figcaption className="text-xs font-semibold text-brand-700 dark:text-brand-300">
                   Ahora · versión {version.ronda}{version.imagenes.length > 1 ? ` · imagen ${numeroActiva}` : ''}
                 </figcaption>
                 {imagenNueva}
@@ -700,8 +672,7 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
         )}
 
         {!sinImagenes && (
-          <p className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
-            <MousePointerClick className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-300" />
+          <p className="text-sm text-slate-600 dark:text-slate-400">
             Tocá la imagen donde hay que cambiar algo: queda una marca numerada.
           </p>
         )}
@@ -710,37 +681,33 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
           <div className="space-y-4 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-1 lg:pb-2">
         {esNotebook && loQueHayQueMirar}
         {(version.comentario || version.link) && (
-          <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 dark:bg-slate-800/50 dark:text-slate-300">
-            {version.comentario && <p className="whitespace-pre-line">«{version.comentario}»</p>}
+          <Aviso>
+            {version.comentario && (
+              <p className="whitespace-pre-line"><span className="font-semibold text-slate-900 dark:text-slate-100">Nota:</span> «{version.comentario}»</p>
+            )}
             {version.link && (
-              <a href={version.link} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block break-all font-semibold text-brand-700 underline underline-offset-2 dark:text-brand-200">
+              <a href={version.link} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block break-all font-semibold text-brand-700 underline underline-offset-2 dark:text-brand-300">
                 Abrir el original
               </a>
             )}
-          </div>
+          </Aviso>
         )}
 
         {/* Marcas que ya trae esta misma ronda: solo pasa con rondas de antes
             del 19/11/2026, cuando un aprobador de la cadena podía «aprobar
             con cambios». Sin esta lista, sus pines quedaban sin texto. */}
         {version.marcas.length > 0 && (
-          <section className="rounded-xl border border-slate-300 p-3 dark:border-slate-700">
-            <h4 className="mb-1.5 text-sm font-bold text-slate-900 dark:text-slate-100">Ya marcado en esta versión</h4>
-            <ul className="space-y-1">
+          <Seccion nivel={4} titulo="Ya marcado en esta versión">
+            <ListaDeControl className="-my-2.5">
               {version.marcas.map(m => (
-                <li key={m.id} className="flex items-start gap-2 text-sm">
-                  <span className="mt-0.5 flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">
-                    {m.numero}
-                  </span>
-                  <span className="min-w-0 text-slate-700 dark:text-slate-300">{m.texto}</span>
-                </li>
+                <RenglonDeControl key={m.id} antes={<NumeroDeMarca numero={m.numero} />} texto={m.texto} />
               ))}
-            </ul>
-          </section>
+            </ListaDeControl>
+          </Seccion>
         )}
 
         {nuevas.length === 0 && (
-          <p className="hidden rounded-xl border border-dashed border-slate-300 px-3 py-4 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400 lg:block">
+          <p className={`hidden border-dashed px-3 py-4 text-center text-sm text-slate-600 dark:text-slate-400 lg:block ${CAJA}`}>
             Tus marcas van a aparecer acá, para escribir qué hay que cambiar.
           </p>
         )}
@@ -748,22 +715,18 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
         {nuevas.length > 0 && (
           <ol className="space-y-2" aria-label="Tus marcas">
             {nuevas.map((n, i) => (
-              <li key={n.clave} className={`flex items-start gap-2 rounded-xl border p-2 transition ${elegido === n.clave ? 'border-brand-400 bg-brand-50/60 dark:border-brand-500/50 dark:bg-brand-500/10' : 'border-slate-300 dark:border-slate-700'}`}>
+              <li key={n.clave} className={`flex items-start gap-2 rounded border p-2 transition-colors ${elegido === n.clave ? 'border-brand-600 ring-1 ring-brand-600 dark:border-brand-400 dark:ring-brand-400' : 'border-slate-300 dark:border-slate-700'}`}>
                 <button
                   type="button"
                   onClick={() => { setActiva(n.imagenId); setElegido(n.clave) }}
-                  className="relative mt-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white"
+                  className="mt-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-red-600 text-xs font-semibold tabular-nums text-white"
+                  // Una marca hecha con lo que vio la IA es tuya: a la agencia le
+                  // llega como una marca más. Se dice al pasar el mouse (antes,
+                  // con una insignia de chispas arriba del número).
                   aria-label={`Ver la marca ${numeroDe(i)} en la imagen${n.observacionIA ? ' (la armaste con lo que vio la IA)' : ''}`}
                   title={n.observacionIA ? 'La armaste con lo que vio la IA: es tu marca, corregila si hace falta' : undefined}
                 >
                   {numeroDe(i)}
-                  {/* Una marca hecha con lo que vio la IA: para quien revisa,
-                      no para la agencia (a ella le llega como una marca más). */}
-                  {n.observacionIA && (
-                    <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-rose-600 ring-2 ring-white dark:ring-slate-900" aria-hidden>
-                      <Sparkles className="h-2.5 w-2.5" />
-                    </span>
-                  )}
                 </button>
                 <textarea
                   // Se enfoca sola la que se pone tocando la imagen (ver
@@ -777,12 +740,12 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
                   aria-label={`Qué hay que cambiar en la marca ${numeroDe(i)}`}
                   rows={2}
                   maxLength={1000}
-                  className="campo !h-auto min-h-[44px] flex-1 py-2"
+                  className={`${CAMPO} !h-auto min-h-[44px] flex-1 py-2`}
                 />
                 <button
                   type="button"
                   onClick={() => setNuevas(prev => prev.filter(x => x.clave !== n.clave))}
-                  className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"
+                  className="boton-icono mt-1 rounded"
                   aria-label={`Borrar la marca ${numeroDe(i)}`}
                 >
                   <Trash2 className="h-4 w-4" />
@@ -801,7 +764,7 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
             rows={2}
             maxLength={5000}
             placeholder="Algo general, que no va en un punto de la imagen"
-            className="campo !h-auto py-2"
+            className={`${CAMPO} !h-auto py-2`}
           />
         </label>
 
@@ -809,17 +772,14 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
             ve el equipo en la historia de la tarea; a la agencia el servidor
             no se la manda nunca. */}
         <label className="mt-3 block">
-          <span className="etiqueta-campo flex items-center gap-1.5">
-            <Lock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300" aria-hidden />
-            Nota interna (opcional)
-          </span>
+          <span className="etiqueta-campo">Nota interna (opcional, la agencia no la ve)</span>
           <textarea
             value={notaInterna}
             onChange={e => setNotaInterna(e.target.value)}
             rows={2}
             maxLength={5000}
-            placeholder="Solo la ve el equipo: la agencia no"
-            className="campo !h-auto border-amber-200 bg-amber-50/40 py-2 dark:border-amber-500/25 dark:bg-amber-500/5"
+            placeholder="Solo la ve el equipo"
+            className={`${CAMPO} !h-auto py-2`}
           />
         </label>
           </div>
@@ -832,12 +792,9 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
             <p className="flex-1 text-sm font-semibold text-slate-800 dark:text-slate-100">
               Tenés {hayMarcas ? (nuevas.length === 1 ? '1 marca' : `${nuevas.length} marcas`) : 'un comentario'} sin mandar. ¿Salir igual?
             </p>
-            <button type="button" onClick={() => setConfirmandoSalir(false)} className="min-h-[44px] rounded-xl px-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-              Seguir revisando
-            </button>
-            <button type="button" autoFocus onClick={onCancelar} className="min-h-[44px] rounded-xl bg-rose-600 px-3 text-sm font-semibold text-white hover:bg-rose-700">
-              Salir sin mandar
-            </button>
+            {/* Sin rojo (26/11/2026): el rojo es de las marcas y de «Pedir cambios». */}
+            <Boton onClick={() => setConfirmandoSalir(false)}>Seguir revisando</Boton>
+            <Boton autoFocus onClick={onCancelar}>Salir sin mandar</Boton>
           </div>
         ) : confirmandoAprobar && faltanSiAprueba && !hayMarcas ? (
           // Faltan piezas del pedido: antes de aprobar, se pregunta (H-023).
@@ -847,17 +804,11 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
               {t(faltanSiAprueba.otras > 0 ? 'calendario.revisar.faltanAlAprobarYOtras' : 'calendario.revisar.faltanAlAprobar',
                 faltanSiAprueba)}
             </p>
-            <button
-              type="button"
-              autoFocus
-              aria-describedby={idPregunta}
-              onClick={() => setConfirmandoAprobar(false)}
-              className="min-h-[44px] rounded-xl px-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
+            <Boton autoFocus aria-describedby={idPregunta} onClick={() => setConfirmandoAprobar(false)}>
               {t('calendario.revisar.seguirRevisando')}
-            </button>
-            <button
-              type="button"
+            </Boton>
+            <Boton
+              variante="primario"
               aria-describedby={idPregunta}
               // Ese segundo toque tampoco se lleva el foco: si no, quedaba en
               // «Aprobar igual» y un Enter después aprobaba sin haber elegido.
@@ -869,10 +820,9 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
                 setConfirmandoAprobar(false)
                 void decidir('aprobada')
               }}
-              className="min-h-[44px] rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700"
             >
               {t('calendario.revisar.aprobarIgual')}
-            </button>
+            </Boton>
           </div>
         ) : (
           <>
@@ -884,71 +834,67 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
                     ? '«Avanzar»: va bien y sigue con lo que falta. ¿Algo para cambiar? Tocá la imagen.'
                     : 'Ya están todas las piezas del pedido. ¿Algo para cambiar? Tocá la imagen.'}
               </p>
-              <button
-                type="button"
-                onClick={cancelar}
-                disabled={!!enviando}
-                className="-my-1 shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-slate-600 underline-offset-2 hover:underline dark:text-slate-300 sm:hidden"
-              >
+              <Boton variante="sutil" onClick={cancelar} disabled={!!enviando} className="-my-2 shrink-0 sm:hidden">
                 Cancelar
-              </button>
+              </Boton>
             </div>
-            <div className="flex items-stretch gap-2">
-              <button
-                type="button"
-                onClick={cancelar}
-                disabled={!!enviando}
-                className="hidden min-h-[48px] rounded-xl px-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:block"
-              >
+            {/* Arriba: «Cancelar» con borde queda del alto de los otros
+                botones (estirado a toda la barra era una caja enorme). */}
+            <div className="flex items-start gap-2">
+              <Boton onClick={cancelar} disabled={!!enviando} className="hidden sm:inline-flex">
                 Cancelar
-              </button>
+              </Boton>
               <div className="flex flex-1 flex-col gap-1 sm:ml-auto sm:flex-none">
+                {/* «Pedir cambios» es el único botón rojo: pone las marcas, que
+                    son rojas. Avanzar y aprobar, en el azul de lo que sigue
+                    (eran verdes: con el rojo al lado, un semáforo). */}
                 <div className="grid grid-cols-2 gap-2 sm:flex">
-                  <BotonDecision
-                    onClick={() => elegir('cambios')} cargando={enviando === 'cambios'}
-                    deshabilitado={!!enviando || !hayParaQuienEntrega}
-                    titulo={!hayParaQuienEntrega ? 'Primero marcá en la imagen o escribí en el comentario qué cambiar' : undefined}
-                    clase="bg-rose-600 text-white hover:bg-rose-700"
-                    icono={<RotateCcw className="h-4 w-4" />}
-                    texto="Pedir cambios"
-                  />
+                  <Boton
+                    variante="peligro"
+                    onClick={() => elegir('cambios')}
+                    cargando={enviando === 'cambios'}
+                    disabled={!!enviando || !hayParaQuienEntrega}
+                    title={!hayParaQuienEntrega ? 'Primero marcá en la imagen o escribí en el comentario qué cambiar' : undefined}
+                    className="text-center"
+                  >
+                    Pedir cambios
+                  </Boton>
                   {grande === 'avanzar' ? (
-                    <BotonDecision
-                      onClick={() => elegir('avanzar')} cargando={enviando === 'avanzar'}
-                      deshabilitado={!!enviando || hayMarcas}
-                      titulo={hayMarcas ? 'Con marcas, la pieza vuelve a la agencia: «Pedir cambios»' : 'Va bien: la agencia sigue con lo que falta'}
-                      clase="bg-emerald-600 text-white hover:bg-emerald-700"
-                      icono={<Check className="h-4 w-4" strokeWidth={3} />}
-                      texto="Avanzar"
-                    />
+                    <Boton
+                      variante="primario"
+                      onClick={() => elegir('avanzar')}
+                      cargando={enviando === 'avanzar'}
+                      disabled={!!enviando || hayMarcas}
+                      title={hayMarcas ? 'Con marcas, la pieza vuelve a la agencia: «Pedir cambios»' : 'Va bien: la agencia sigue con lo que falta'}
+                      className="text-center"
+                    >
+                      Avanzar
+                    </Boton>
                   ) : (
-                    <BotonDecision
-                      onClick={() => elegir('aprobada')} cargando={enviando === 'aprobada'}
-                      deshabilitado={!!enviando || hayMarcas}
-                      titulo={hayMarcas ? 'Con marcas, la pieza vuelve a la agencia: «Pedir cambios»' : undefined}
-                      clase="bg-emerald-600 text-white hover:bg-emerald-700"
-                      icono={<Check className="h-4 w-4" strokeWidth={3} />}
-                      texto={textoAprobar}
-                    />
+                    <Boton
+                      variante="primario"
+                      onClick={() => elegir('aprobada')}
+                      cargando={enviando === 'aprobada'}
+                      disabled={!!enviando || hayMarcas}
+                      title={hayMarcas ? 'Con marcas, la pieza vuelve a la agencia: «Pedir cambios»' : undefined}
+                      className="text-center"
+                    >
+                      {textoAprobar}
+                    </Boton>
                   )}
                 </div>
                 {/* La otra salida, chica (Ivan, 25/11/2026: «¿Ya está todo?
                     Aprobar y terminar»; si ya vino todo, al revés). */}
-                <button
-                  type="button"
+                <Boton
+                  variante="link"
                   onClick={() => elegir(grande === 'avanzar' ? 'aprobada' : 'avanzar')}
                   disabled={!!enviando || hayMarcas}
-                  className="flex min-h-[36px] items-center justify-end gap-1 self-end rounded-lg px-2 text-[13px] text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-300 dark:hover:bg-slate-800"
+                  cargando={!!enviando && enviando !== 'cambios' && enviando !== (grande === 'avanzar' ? 'avanzar' : 'aprobada')}
+                  className="gap-1 self-end font-normal"
                 >
-                  {enviando && enviando !== 'cambios' && enviando !== (grande === 'avanzar' ? 'avanzar' : 'aprobada')
-                    ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    : null}
-                  <span>{grande === 'avanzar' ? '¿Ya está todo?' : '¿Falta algo?'}</span>
-                  <span className="font-bold text-emerald-700 underline underline-offset-2 dark:text-emerald-300">
-                    {grande === 'avanzar' ? textoAprobar : 'Avanzar'}
-                  </span>
-                  {grande === 'terminar' && <ArrowRight className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-300" />}
-                </button>
+                  <span className="text-slate-600 dark:text-slate-400">{grande === 'avanzar' ? '¿Ya está todo?' : '¿Falta algo?'}</span>
+                  <span className="font-semibold underline">{grande === 'avanzar' ? textoAprobar : 'Avanzar'}</span>
+                </Boton>
               </div>
             </div>
           </>
@@ -958,25 +904,3 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
   )
 }
 
-function BotonDecision({ onClick, cargando, deshabilitado, titulo, clase, icono, texto }: {
-  onClick: () => void
-  cargando: boolean
-  deshabilitado: boolean
-  titulo?: string
-  clase: string
-  icono: React.ReactNode
-  texto: string
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={deshabilitado}
-      title={titulo}
-      className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-center text-[13px] font-bold leading-tight shadow-sm transition active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none dark:disabled:bg-slate-800 dark:disabled:text-slate-500 sm:min-h-[44px] sm:flex-row sm:gap-1.5 sm:px-4 sm:text-sm ${clase}`}
-    >
-      {cargando ? <Loader2 className="h-4 w-4 animate-spin" /> : icono}
-      {texto}
-    </button>
-  )
-}

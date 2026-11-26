@@ -4,9 +4,11 @@
  *     npm run test:calendario
  */
 import {
+  ESTADO_DEL_VEREDICTO, ETIQUETA_DEL_VEREDICTO, PALABRA_DEL_ESTADO,
   conLugar, enOrden, hayQueControlar, mismasImagenes, observacionesParaAvisar, paraAvisar, textosDelControl,
   type ControlPrevio, type ObservacionDelControl,
 } from './control-previo'
+import { VEREDICTO_IA } from './revision-ia'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -30,6 +32,16 @@ igual('en una ronda que volvió, mientras mira: la pieza y los cambios', textosD
 // Desde el 21/11/2026 el aviso es uno solo («Antes de mandar, revisá esto»):
 // ya no hay un «Ojo: parece que falta algo…» para cada caso.
 igual('solo el texto de mientras mira', Object.keys(textosDelControl(true)), ['mirando'])
+
+console.log('Tres estados y tres palabras (26/11/2026)')
+// Ivan (25-26/11/2026): «un solo estilo, uniforme, prolijo». El mismo
+// veredicto se decía «Hecho / Falta / No se ve claro» antes de mandar e «IA:
+// hecho / IA: falta / IA: dudoso» al revisar: ahora, lo mismo en los dos lados.
+igual('los tres estados, con sus palabras', PALABRA_DEL_ESTADO, { falta: 'Falta', revisar: 'Revisar', bien: 'Bien' })
+igual('cada veredicto de la IA cae en un estado: lo dudoso es para revisar', ESTADO_DEL_VEREDICTO,
+  { falta: 'falta', dudoso: 'revisar', hecho: 'bien' })
+igual('antes de mandar dice lo mismo que al revisar', ETIQUETA_DEL_VEREDICTO, VEREDICTO_IA)
+igual('y sin el «IA:» adelante', Object.values(ETIQUETA_DEL_VEREDICTO).some(p => p.startsWith('IA')), false)
 
 console.log('Qué se le avisa')
 const control = (cambios: ControlPrevio['cambios'], estado: ControlPrevio['estado'] = 'listo'): ControlPrevio =>
