@@ -27,6 +27,7 @@
  *    cambiar («Pedir cambios», «Volvió con cambios», lo que falta); ámbar =
  *    mirá esto; verde = bien. Lo demás, gris.
  *  - Los botones, de un solo alto: 44 px en la notebook y 48 en el celular.
+ *    Los links de un renglón, 32 en la notebook y 44 en el celular.
  *  - Lo de la IA no lleva destellos ni latidos: es una sugerencia, y lo dice
  *    una sola vez el pie de la lista (`Descargo`).
  *
@@ -38,6 +39,7 @@ import { forwardRef, useId, type ButtonHTMLAttributes, type HTMLAttributes, type
 import { useTranslation } from 'react-i18next'
 import { Check, Loader2 } from 'lucide-react'
 import { PALABRA_DEL_ESTADO, type EstadoDeControl } from '@/lib/calendario/control-previo'
+import { inicialesDe } from '@/lib/calendario/actividad'
 
 // ---------------------------------------------------------------------------
 // La paleta, en un solo lugar
@@ -52,6 +54,28 @@ export const LINEA = 'border-slate-300 dark:border-slate-700'
 export const CAJA = `rounded border ${LINEA}`
 /** Texto, fecha o nota de estas pantallas: el campo de siempre, con las esquinas de acá. */
 export const CAMPO = 'campo rounded'
+
+/**
+ * Las tres zonas de la tarjeta y de la revisión, como en Trello (Ivan,
+ * 26/11/2026: «no diferencia la sección de comentarios de la sección del
+ * pedido, está entreverada»; en la revisión, «no está diferenciada la parte
+ * de la inteligencia artificial del costado con la parte de la izquierda»).
+ * Cada zona se reconoce por su fondo, su borde y su título:
+ *
+ *  - lo principal, sobre la superficie de siempre (blanco; en oscuro, slate-900);
+ *  - `PANEL`: el costado gris (los comentarios de la tarjeta, «Para revisar»
+ *    en la revisión), más hundido que la superficie en los dos modos;
+ *  - `RECUADRO`: cada cosa apoyada en el panel (un comentario), de nuevo en
+ *    la superficie, con su borde;
+ *  - `VISOR`: donde se mira la pieza al revisar, un gris oscuro neutro (sin
+ *    el azul de los slate, para no teñir la pieza) igual en claro y en
+ *    oscuro. Lleva la clase `dark`: lo de adentro (textos, botones, la tira
+ *    de miniaturas) toma sus colores de modo oscuro aunque la pantalla esté
+ *    en claro, y los controles del navegador también (`color-scheme`).
+ */
+export const PANEL = 'bg-slate-100 dark:bg-slate-950'
+export const RECUADRO = 'rounded border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'
+export const VISOR = 'dark bg-neutral-800 [color-scheme:dark]'
 
 // ---------------------------------------------------------------------------
 // Boton
@@ -69,21 +93,28 @@ export const CAMPO = 'campo rounded'
  */
 export type VarianteDeBoton = 'primario' | 'secundario' | 'peligro' | 'link' | 'sutil'
 
-const BASE_BOTON = 'inline-flex min-h-[48px] items-center justify-center gap-2 rounded text-sm font-semibold leading-tight '
-  + 'transition-colors disabled:cursor-not-allowed sm:min-h-[44px]'
+const BASE_BOTON = 'inline-flex items-center justify-center gap-2 rounded text-sm font-semibold leading-tight '
+  + 'transition-colors disabled:cursor-not-allowed'
+
+// El alto, según lo que es. Un botón: 48 px en el teléfono y 44 en la
+// notebook. Un link dentro de un renglón («Marcar», «Descartar», «Bajar»):
+// 44 para el dedo en el teléfono y 32 en la notebook, donde se apunta con el
+// mouse (26/11/2026: con 44, cada renglón de «Para revisar» quedaba alto).
+const ALTO_BOTON = 'min-h-[48px] sm:min-h-[44px]'
+const ALTO_LINK = 'min-h-[44px] sm:min-h-[32px]'
 
 const VARIANTES: Record<VarianteDeBoton, string> = {
-  primario: 'bg-brand-600 px-4 text-white hover:bg-brand-700 active:bg-brand-800 '
+  primario: `${ALTO_BOTON} bg-brand-600 px-4 text-white hover:bg-brand-700 active:bg-brand-800 `
     + 'disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-500',
-  secundario: 'border border-slate-400 bg-white px-4 text-slate-900 hover:bg-slate-100 active:bg-slate-200 '
+  secundario: `${ALTO_BOTON} border border-slate-400 bg-white px-4 text-slate-900 hover:bg-slate-100 active:bg-slate-200 `
     + 'disabled:border-slate-300 disabled:bg-white disabled:text-slate-400 '
     + 'dark:border-slate-500 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 dark:active:bg-slate-700 '
     + 'dark:disabled:border-slate-700 dark:disabled:bg-slate-900 dark:disabled:text-slate-500',
-  peligro: 'bg-red-600 px-4 text-white hover:bg-red-700 active:bg-red-800 '
+  peligro: `${ALTO_BOTON} bg-red-600 px-4 text-white hover:bg-red-700 active:bg-red-800 `
     + 'disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-500',
-  link: 'px-2 text-brand-700 underline-offset-2 hover:underline disabled:text-slate-400 disabled:no-underline '
+  link: `${ALTO_LINK} px-2 text-brand-700 underline-offset-2 hover:underline disabled:text-slate-400 disabled:no-underline `
     + 'dark:text-brand-300 dark:disabled:text-slate-500',
-  sutil: 'px-2 text-slate-700 underline-offset-2 hover:underline disabled:text-slate-400 disabled:no-underline '
+  sutil: `${ALTO_LINK} px-2 text-slate-700 underline-offset-2 hover:underline disabled:text-slate-400 disabled:no-underline `
     + 'dark:text-slate-300 dark:disabled:text-slate-500',
 }
 
@@ -235,8 +266,13 @@ export function Aviso({ tono = 'neutro', titulo, className = '', children, ...re
  * del título, si hace falta. `linea`: una raya arriba, para separar de lo
  * anterior sin poner una caja. `accion`: algo a la derecha del título.
  * `id`: el del título (si no, uno propio).
+ *
+ * `icono` (26/11/2026, como las partes de una tarjeta de Trello: «Description»
+ * con su ícono): un ícono de línea de 20 px adelante del título, y lo de
+ * adentro corrido para que empiece donde empieza el título (en el teléfono
+ * no se corre: el ancho es para la pieza).
  */
-export function Seccion({ titulo, cuenta, bajada, nivel = 3, linea = false, accion, id, className = '', children, ...resto }:
+export function Seccion({ titulo, cuenta, bajada, nivel = 3, linea = false, accion, icono, id, className = '', children, ...resto }:
   Omit<HTMLAttributes<HTMLElement>, 'title'> & {
     titulo: ReactNode
     /** La cantidad («3») o el lugar que queda («1 de 4»), en gris. */
@@ -245,15 +281,23 @@ export function Seccion({ titulo, cuenta, bajada, nivel = 3, linea = false, acci
     nivel?: 3 | 4
     linea?: boolean
     accion?: ReactNode
+    /** Un ícono de lucide, sin tamaño (lo pone la sección). */
+    icono?: ReactNode
     children?: ReactNode
   }) {
   const propio = useId()
   const idTitulo = id ?? `seccion${propio}`
   const Titulo = nivel === 4 ? 'h4' : 'h3'
+  const corrido = icono != null ? 'sm:pl-8' : ''
   return (
     <section aria-labelledby={idTitulo} className={`${linea ? `border-t pt-5 ${LINEA}` : ''} ${className}`} {...resto}>
-      <div className="flex items-center justify-between gap-3">
-        <Titulo id={idTitulo} className={`${nivel === 4 ? 'text-sm' : 'text-base'} min-w-0 font-semibold leading-snug ${TEXTO}`}>
+      <div className="flex min-h-[32px] items-center gap-3">
+        {icono != null && (
+          <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center text-slate-700 dark:text-slate-300 [&>svg]:h-5 [&>svg]:w-5">
+            {icono}
+          </span>
+        )}
+        <Titulo id={idTitulo} className={`${nivel === 4 ? 'text-sm' : 'text-base'} min-w-0 flex-1 font-semibold leading-snug ${TEXTO}`}>
           {titulo}
           {cuenta != null && (
             <>{' '}<span className="ml-1 font-normal tabular-nums text-slate-500 dark:text-slate-400">{cuenta}</span></>
@@ -262,12 +306,29 @@ export function Seccion({ titulo, cuenta, bajada, nivel = 3, linea = false, acci
         {accion}
       </div>
       {bajada != null && (
-        <p className={`mt-0.5 ${nivel === 4 ? 'text-xs' : 'text-sm'} leading-snug ${TEXTO_SUAVE}`}>{bajada}</p>
+        <p className={`mt-0.5 ${corrido} ${nivel === 4 ? 'text-xs' : 'text-sm'} leading-snug ${TEXTO_SUAVE}`}>{bajada}</p>
       )}
-      {children != null && children !== false && <div className="mt-2">{children}</div>}
+      {children != null && children !== false && <div className={`mt-2 ${corrido}`}>{children}</div>}
     </section>
   )
 }
+
+/**
+ * El círculo con las iniciales de quien habla (como en Trello), en un gris
+ * parejo para todos: identifica sin sumar colores. `nombre` «Pedro Publicis»
+ * → «PP»; una sola palabra → su inicial.
+ */
+export function Iniciales({ nombre, className = '' }: { nombre: string | null; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={`flex h-8 w-8 shrink-0 select-none items-center justify-center rounded-full bg-slate-600 text-xs font-semibold text-white dark:bg-slate-500 ${className}`}
+    >
+      {inicialesDe(nombre)}
+    </span>
+  )
+}
+
 
 // ---------------------------------------------------------------------------
 // RenglonDeControl
@@ -325,9 +386,11 @@ export function RenglonDeControl({
     </>
   )
   // Elegible: una sangría fija, así la raya del elegido no corre el texto.
+  // El elegido, en el azul suave de «estás acá» con su raya: se ve igual
+  // sobre el blanco (antes de mandar) y sobre el gris del panel (al revisar).
   const sangria = elegible ? 'pl-3' : ''
   const marca = elegido
-    ? 'bg-slate-100 shadow-[inset_3px_0_0_0_theme(colors.brand.600)] dark:bg-slate-800 dark:shadow-[inset_3px_0_0_0_theme(colors.brand.400)]'
+    ? 'bg-brand-50 shadow-[inset_3px_0_0_0_theme(colors.brand.600)] dark:bg-brand-500/15 dark:shadow-[inset_3px_0_0_0_theme(colors.brand.400)]'
     : ''
   return (
     <li className={`flex items-start gap-3 py-2.5 pr-1 ${sangria} ${marca} ${apagado ? 'opacity-70' : ''} ${className}`}>

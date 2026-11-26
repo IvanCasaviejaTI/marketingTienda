@@ -44,10 +44,13 @@ const TONO: Record<TonoPin, string> = {
  * pasar de una a otra no mueve nada de lo que está abajo (Ivan, 25/11/2026:
  * "esas cosas no deberían de pasar ni acá ni en ningún lado"). Los pins van
  * sobre la imagen, no sobre el lugar: siguen cayendo en el mismo punto.
+ *
+ * `sinFondo` (26/11/2026): el lugar va sin su gris, porque la imagen ya está
+ * sobre el visor de la revisión (ui.tsx, VISOR).
  */
 export function ImagenConMarcas({
   imagenId, pines = [], onTocar, onElegirPin, elegido, tam = 'grande', className = '', claseImagen = 'max-h-[60vh]',
-  etiqueta, ronda,
+  etiqueta, ronda, sinFondo = false,
 }: {
   imagenId: string
   pines?: Pin[]
@@ -62,6 +65,8 @@ export function ImagenConMarcas({
   etiqueta: string
   /** Las imágenes entre las que se cambia: el lugar toma el alto de la más alta. */
   ronda?: string[]
+  /** Sobre el visor: el lugar sin fondo propio. */
+  sinFondo?: boolean
 }) {
   const { url, error, cargando } = useImagen(imagenId, tam)
   const imgRef = useRef<HTMLImageElement>(null)
@@ -69,7 +74,9 @@ export function ImagenConMarcas({
   // El lugar: todo el ancho, con la proporción de la más alta y el mismo tope
   // de alto que la imagen (claseImagen). Mientras no se sabe, como antes.
   const fijo = proporcion != null
-  const lugar = fijo ? `w-full overflow-hidden rounded-sm bg-slate-100 dark:bg-slate-800/60 ${claseImagen}` : ''
+  // Sobre el visor, lo que sobresale (una marca en el borde de la pieza) se
+  // ve entero: el lugar no tiene un gris que cortar.
+  const lugar = fijo ? `w-full rounded-sm ${sinFondo ? '' : 'overflow-hidden bg-slate-100 dark:bg-slate-800/60'} ${claseImagen}` : ''
   const estiloLugar = fijo ? { aspectRatio: `${1 / proporcion}` } : undefined
   // La imagen no pasa del alto del lugar (que puede venir de un % de la
   // columna, en el Revisor): se mide, porque un % en la imagen no alcanza.
@@ -94,7 +101,7 @@ export function ImagenConMarcas({
 
   if (!url) {
     return (
-      <div style={estiloLugar} className={`flex w-full items-center justify-center rounded-sm ${fijo ? lugar : 'min-h-[14rem]'} ${error ? 'bg-slate-100 dark:bg-slate-800' : 'skeleton'} ${className}`}>
+      <div style={estiloLugar} className={`flex w-full items-center justify-center rounded-sm ${fijo ? lugar : 'min-h-[14rem]'} ${error ? (sinFondo ? '' : 'bg-slate-100 dark:bg-slate-800') : 'skeleton'} ${className}`}>
         {error ? (
           <p className="flex items-center gap-2 px-4 text-center text-sm text-slate-500 dark:text-slate-400">
             <ImageOff className="h-5 w-5 shrink-0" /> {error}
@@ -154,8 +161,12 @@ export function ImagenConMarcas({
  * por aparecer). En el tablero hay decenas de tarjetas y la mayoría quedan
  * fuera de la vista: así el tablero se pinta enseguida y las imágenes llegan
  * a medida que se ven (16/11/2026: "que se sienta instantáneo"). */
-export function Miniatura({ imagenId, etiqueta, className = 'h-16 w-16', perezosa = false }: {
+export function Miniatura({ imagenId, etiqueta, className = 'h-16 w-16', perezosa = false, entera = false }: {
   imagenId: string | null; etiqueta: string; className?: string; perezosa?: boolean
+  /** Entera, con su forma (26/11/2026, adentro de un comentario): sin
+   *  recortar; `className` pone el tope (max-h, max-w). Mientras carga,
+   *  un lugar de 64 × 112 px. */
+  entera?: boolean
 }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [visible, setVisible] = useState(() => !perezosa || typeof IntersectionObserver === 'undefined')
@@ -170,15 +181,22 @@ export function Miniatura({ imagenId, etiqueta, className = 'h-16 w-16', perezos
   const { url, error } = useImagen(visible ? imagenId : null, 'mini')
   if (!imagenId) return null
   if (url) {
-    // eslint-disable-next-line @next/next/no-img-element -- URL local del navegador (blob:)
-    return <img src={url} alt={etiqueta} draggable={false} className={`shrink-0 rounded-sm bg-white object-cover ring-1 ring-black/10 dark:ring-white/15 ${className}`} />
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- URL local del navegador (blob:)
+      <img
+        src={url}
+        alt={etiqueta}
+        draggable={false}
+        className={`shrink-0 rounded-sm bg-white ring-1 ring-black/10 dark:ring-white/15 ${entera ? 'h-auto w-auto object-contain' : 'object-cover'} ${className}`}
+      />
+    )
   }
   // Ya vencida (se borró) o sin conexión: un hueco con el ícono, no un "cargando" eterno.
   return error ? (
-    <span title={error} className={`flex shrink-0 items-center justify-center rounded-sm bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 ${className}`}>
+    <span title={error} className={`flex shrink-0 items-center justify-center rounded-sm bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 ${entera ? 'h-16 w-28' : className}`}>
       <ImageOff className="h-4 w-4" aria-label={error} />
     </span>
   ) : (
-    <span ref={ref} className={`skeleton block shrink-0 rounded-sm ${className}`} aria-hidden />
+    <span ref={ref} className={`skeleton block shrink-0 rounded-sm ${entera ? 'h-16 w-28' : className}`} aria-hidden />
   )
 }
