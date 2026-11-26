@@ -2,13 +2,13 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ExternalLink, Trash2 } from 'lucide-react'
+import { ChevronDown, ExternalLink, ListChecks, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { entregasApi } from '@/lib/api'
 import { imagenParaComparar } from '@/lib/calendario/comparar'
 import {
-  avanzarSinDecirQueFalta, botonGrandeAlRevisar, diaDelEnvio, faltanAlAprobar, fechaDelEnvio, nombreDeFase, textoDeAprobar,
-  versionConLoPedido,
+  avanzarSinDecirQueFalta, botonGrandeAlRevisar, diaDelEnvio, enviosParaComparar, faltanAlAprobar, fechaDelEnvio,
+  nombreDeFase, textoDeAprobar, versionConLoPedido,
   type DetalleEntregas, type Marca, type TipoDecision, type Version,
 } from '@/lib/calendario/entregas'
 import { listaParaElRevisor, piezasDelEnvio, type Hallazgo } from '@/lib/calendario/para-revisar'
@@ -16,9 +16,10 @@ import {
   marcaDesdeObservacion, textoConArchivo, tieneLugar, type ObservacionIA, type RevisionIA,
 } from '@/lib/calendario/revision-ia'
 import { ImagenConMarcas, Miniatura, type Pin } from './ImagenConMarcas'
-import { ParaRevisar, PiezasQueNoVinieron, type FilaParaRevisar } from './ParaRevisar'
+import { ParaRevisar, PiezasQueNoVinieron, cuantasParaRevisar, type FilaParaRevisar } from './ParaRevisar'
 import {
-  Aviso, Boton, CAJA, CAMPO, ListaDeControl, NumeroDeMarca, RenglonDeControl, Seccion, TEXTO, TEXTO_SUAVE, claseDeBoton,
+  Aviso, Boton, CAJA, CAMPO, LINEA, ListaDeControl, NumeroDeMarca, PANEL, RenglonDeControl, Seccion, TEXTO, TEXTO_SUAVE,
+  VISOR, claseDeBoton,
 } from './ui'
 
 /** Una marca que se está poniendo. `observacionIA`: si salió de lo que vio la
@@ -99,15 +100,24 @@ function observacionDe(h: Hallazgo, revision: RevisionIA | null): ObservacionIA 
  * pestañas en el teléfono; cada columna con su tira de miniaturas, y si la de
  * ahora no tiene pareja se dice (lib/calendario/comparar.ts).
  */
-export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
+export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCancelar }: {
   detalle: DetalleEntregas
   version: Version
+  /** Con qué se compara de entrada (versionAnterior); se puede elegir otro. */
   anterior: Version | null
   onListo: () => void
   onCancelar: () => void
 }) {
   const { t } = useTranslation()
   const nombre = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'Alguien'
+  // Con qué se compara (Ivan, 26/11/2026: «deberíamos poder elegir con qué
+  // entrega comparar ese material»; un triple de una categoría terminaba al
+  // lado de un genérico). De entrada, lo anterior; si no tiene imágenes, el
+  // último que tenga. Se puede elegir cualquier envío anterior con imágenes.
+  const candidatos = enviosParaComparar(detalle.fases, version)
+  const [comparadaCon, setComparadaCon] = useState<string | null>(null)
+  const anterior: Version | null = candidatos.find(v => v.id === comparadaCon)
+    ?? (loDeAntes && candidatos.some(v => v.id === loDeAntes.id) ? loDeAntes : candidatos[0] ?? loDeAntes)
   const [activa, setActiva] = useState(version.imagenes[0]?.id ?? '')
   const [nuevas, setNuevas] = useState<Nueva[]>([])
   const [elegido, setElegido] = useState<string | null>(null)
@@ -228,6 +238,15 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
   const loAnterior = faseAnterior
     ? `${faseAnterior}${diaAnterior ? ` (${diaAnterior})` : ''}`
     : diaAnterior ? t('calendario.revisar.loAnteriorDel', { dia: diaAnterior }) : t('calendario.revisar.loAnterior')
+  /** Cada envío en «Comparar con»: su fecha (y su fase, si se nombran) y
+   *  cómo quedó, para reconocerlo («Envío del 25/11, 18:29 · aprobado»). */
+  const nombreParaComparar = (v: Version) => {
+    const deSuFase = nombreDeFase(detalle.fases.find(f => f.id === v.faseId), detalle.fases)
+    const cuando = fechaDelEnvio(v.fecha)
+    const como = t(`calendario.revisar.comoQuedo.${v.estado}`, { defaultValue: '' })
+    const envio = cuando ? t('calendario.revisar.envioDel', { fecha: cuando }) : t('calendario.revisar.envio')
+    return `${deSuFase ? `${deSuFase} · ` : ''}${envio}${como ? ` · ${como}` : ''}`
+  }
 
   const ordenActiva = version.imagenes.find(i => i.id === activa)?.orden ?? 0
   const numeroActiva = version.imagenes.findIndex(i => i.id === activa) + 1
@@ -267,6 +286,8 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
       const o = observacionDe(h, revisionIA)
       return { h: { ...h, estado: o.estado }, o }
     })
+  // Cuántas quedan para mirar: el número al lado del título del panel.
+  const abiertas = cuantasParaRevisar(filas, hechas, pasadas, descartadas)
   // Dónde vio la IA lo que se tocó en la lista: un aro hueco, como una marca
   // pero sin número. Si ya se hizo marca, se ve la marca y no hace falta.
   const elegidaFila = filas.find(f => f.o != null && f.o.id === obsElegida) ?? null
@@ -474,6 +495,7 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
         : version.imagenes.length > 1 ? 'max-h-[34vh] lg:max-h-[calc(100%_-_7.5rem)]' : 'max-h-[34vh] lg:max-h-[calc(100%_-_3rem)]'}
       etiqueta={t('calendario.revisar.imagenDe', { envio: esteEnvio, n: ordenActiva + 1 })}
       ronda={ronda}
+      sinFondo
     />
   )
   const imagenVieja = imagenAnterior && anterior ? (
@@ -483,6 +505,7 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
       claseImagen="max-h-[30vh] lg:max-h-[calc(100dvh_-_30rem)]"
       etiqueta={t('calendario.revisar.imagenDe', { envio: loAnterior, n: comparada.numero ?? 1 })}
       ronda={ronda}
+      sinFondo
     />
   ) : null
 
@@ -500,11 +523,11 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
             role="tab"
             aria-selected={im.id === activa}
             onClick={() => setActiva(im.id)}
-            className={`relative shrink-0 rounded-sm p-0.5 transition ${im.id === activa ? 'ring-2 ring-brand-600' : 'opacity-70 hover:opacity-100'}`}
+            className={`relative shrink-0 rounded-sm p-0.5 transition ${im.id === activa ? 'ring-2 ring-brand-600 dark:ring-brand-400' : 'opacity-70 hover:opacity-100'}`}
           >
             <Miniatura imagenId={im.id} etiqueta={`Imagen ${i + 1}`} className={comparar ? 'h-12 w-12' : 'h-12 w-12 lg:h-16 lg:w-16'} />
             {cuantas > 0 && (
-              <NumeroDeMarca numero={cuantas} className="absolute -right-1.5 -top-1.5 !h-5 !min-w-[1.25rem] ring-2 ring-white dark:ring-slate-900" />
+              <NumeroDeMarca numero={cuantas} className="absolute -right-1.5 -top-1.5 !h-5 !min-w-[1.25rem] ring-2 ring-white dark:ring-neutral-800" />
             )}
           </button>
         )
@@ -534,22 +557,37 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div ref={contenedor} className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 lg:flex lg:flex-col lg:gap-4 lg:space-y-0 lg:overflow-hidden">
-        {/* Qué se revisa: quién lo mandó, cuándo y lo que dijo. */}
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 lg:shrink-0">
+      {/* Tres zonas que no se mezclan (Ivan, 26/11/2026: «no está diferenciada
+          la parte de la inteligencia artificial del costado con la parte de la
+          izquierda, que es donde están las imágenes»): el visor, oscuro y
+          neutro, con la pieza; el panel gris «Para revisar», con su título
+          fijo; y abajo, la barra con las acciones. En la notebook, el visor a
+          la izquierda y el panel a la derecha, cada uno con su
+          desplazamiento: agregar marcas mueve solo el panel, nunca la imagen
+          (25/11/2026). En el teléfono, uno abajo del otro, con la imagen fija
+          arriba: tocar algo de la lista muestra dónde está sin tener que
+          subir. Por eso el visor son dos bloques hermanos del panel (la
+          cabecera y la pieza): lo fijo tiene que estar al lado de lo que se
+          desplaza. */}
+      <div
+        ref={contenedor}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_minmax(0,1fr)] lg:overflow-hidden xl:grid-cols-[minmax(0,1fr)_26rem]"
+      >
+        {/* El visor, arriba: qué se revisa, quién lo mandó, cuándo y lo que dijo. */}
+        <div className={`${VISOR} flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-4 pb-1 pt-4 sm:px-6 lg:col-start-1 lg:row-start-1`}>
           <div className="min-w-0 max-w-3xl">
             <h3 className={`text-lg font-semibold leading-snug ${TEXTO}`}>{t('calendario.revisar.titulo', { quien: quienLoMando })}</h3>
             <p className={`text-sm ${TEXTO_SUAVE}`}>
               {esteEnvio} · {t('calendario.revisar.loSubio', { nombre: nombre(version.subidaPor) })}
             </p>
             {(version.comentario || version.link) && (
-              <p className="mt-1 whitespace-pre-line break-words text-sm text-slate-700 dark:text-slate-300">
+              <p className="mt-1 whitespace-pre-line break-words text-sm text-slate-300">
                 {version.comentario && (
                   <><span className={`font-semibold ${TEXTO}`}>{t('calendario.revisar.nota')}:</span> «{version.comentario}»</>
                 )}
                 {version.link && (
                   <a href={version.link} target="_blank" rel="noopener noreferrer"
-                    className={`${version.comentario ? 'ml-2' : ''} inline-flex items-center gap-1 font-semibold text-brand-700 underline underline-offset-2 dark:text-brand-300`}>
+                    className={`${version.comentario ? 'ml-2' : ''} inline-flex items-center gap-1 font-semibold text-brand-300 underline underline-offset-2`}>
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Abrir el original
                   </a>
                 )}
@@ -557,86 +595,115 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
             )}
           </div>
           {anterior && (
-            // Apretado (comparando), en el azul de «estás acá».
-            <Boton variante={comparar ? 'primario' : 'secundario'} onClick={() => setComparar(v => !v)} aria-pressed={comparar}>
-              {comparar ? 'Dejar de comparar' : t('calendario.revisar.compararCon', { anterior: loAnterior })}
-            </Boton>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Con qué se compara (Ivan, 26/11/2026: «deberíamos poder
+                  elegir con qué entrega comparar ese material»): cualquier
+                  envío anterior con imágenes, no solo el último. */}
+              {comparar && candidatos.length > 1 && (
+                <label className="flex min-w-0 items-center gap-2 text-sm text-slate-300">
+                  <span className="whitespace-nowrap">{t('calendario.revisar.compararConElegir')}</span>
+                  <select
+                    value={anterior.id}
+                    onChange={e => { setComparadaCon(e.target.value); setAnteriorElegida(null) }}
+                    className={`${CAMPO} w-auto min-w-0 max-w-[20rem]`}
+                  >
+                    {candidatos.map(v => <option key={v.id} value={v.id}>{nombreParaComparar(v)}</option>)}
+                  </select>
+                </label>
+              )}
+              {/* Apretado (comparando), en el azul de «estás acá». */}
+              <Boton variante={comparar ? 'primario' : 'secundario'} onClick={() => setComparar(v => !v)} aria-pressed={comparar}>
+                {comparar ? t('calendario.revisar.dejarDeComparar') : t('calendario.revisar.compararCon', { anterior: loAnterior })}
+              </Boton>
+            </div>
           )}
         </div>
 
-        {respaldoDe != null && (
-          <Aviso className="lg:shrink-0">
-            Le tocaba a {nombre(respaldoDe)}. Decidís vos como respaldo: queda anotado.
-          </Aviso>
-        )}
-
-        {/* En la notebook, la imagen a la izquierda y lo demás a la derecha,
-            cada una con su desplazamiento: agregar marcas mueve solo la
-            columna de la derecha, nunca la imagen (25/11/2026). En el
-            teléfono, una abajo de la otra, con la imagen fija arriba: tocar
-            algo de la lista muestra dónde está sin tener que subir. */}
-        <div className="space-y-5 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[minmax(0,1fr)] lg:gap-6 lg:space-y-0">
-          <div
-            ref={columnaImagen}
-            // En el teléfono, fija arriba y pegada al borde: el desplazamiento
-            // tiene 1rem de aire arriba, y sin el -top-4 lo de abajo se asomaba
-            // por ahí (el -mt-4 y el pt-5 la dejan donde estaba).
-            className={`space-y-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain ${sinImagenes ? '' : 'sticky -top-4 z-10 -mx-4 -mt-4 border-b border-slate-300 bg-white px-4 pb-3 pt-5 dark:border-slate-700 dark:bg-slate-900 sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:mt-0 lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0 lg:dark:bg-transparent'}`}
-          >
-            {comparar && imagenVieja ? (
-              <>
-                {/* En el teléfono no entran dos lado a lado: pestañas. */}
-                <div className="segmentado rounded sm:hidden" role="tablist" aria-label="Qué ver">
-                  <button type="button" role="tab" aria-selected={ladoMovil === 'anterior'} onClick={() => setLadoMovil('anterior')} className="segmento rounded-sm">
-                    {t('calendario.revisar.antes', { cuando: diaAnterior || loAnterior })}
-                  </button>
-                  <button type="button" role="tab" aria-selected={ladoMovil === 'nueva'} onClick={() => setLadoMovil('nueva')} className="segmento rounded-sm">
+        {/* La pieza, grande. En el teléfono queda fija arriba mientras se
+            baja por la lista. */}
+        <div
+          ref={columnaImagen}
+          className={`${VISOR} space-y-3 px-4 pb-4 pt-3 sm:px-6 lg:col-start-1 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain ${sinImagenes ? '' : 'sticky top-0 z-10 lg:static'}`}
+        >
+          {comparar && imagenVieja ? (
+            <>
+              {/* En el teléfono no entran dos lado a lado: pestañas. */}
+              <div className="segmentado rounded sm:hidden" role="tablist" aria-label="Qué ver">
+                <button type="button" role="tab" aria-selected={ladoMovil === 'anterior'} onClick={() => setLadoMovil('anterior')} className="segmento rounded-sm">
+                  {t('calendario.revisar.antes', { cuando: diaAnterior || loAnterior })}
+                </button>
+                <button type="button" role="tab" aria-selected={ladoMovil === 'nueva'} onClick={() => setLadoMovil('nueva')} className="segmento rounded-sm">
+                  {t('calendario.revisar.ahora', { cuando: diaDeAhora })}
+                </button>
+              </div>
+              {/* Cada columna con lo suyo (24/11/2026): la imagen, su número y
+                  su tira de miniaturas. */}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <figure className={`space-y-2 ${ladoMovil === 'anterior' ? '' : 'hidden sm:block'}`}>
+                  <figcaption className="text-xs font-semibold text-slate-300">
+                    {t('calendario.revisar.antes', { cuando: faseAnterior ? loAnterior : diaAnterior || loAnterior })}
+                    {anterior && anterior.imagenes.length > 1 ? ` · imagen ${comparada.numero}` : ''}
+                  </figcaption>
+                  {comparada.sinPareja && (
+                    <Aviso tono="atencion">
+                      {t('calendario.revisar.sinPareja', { anterior: conMayuscula(loAnterior), n: numeroActiva })}
+                      {tiraAnterior ? ` ${t('calendario.revisar.elegiOtra')}` : ''}
+                    </Aviso>
+                  )}
+                  {imagenVieja}
+                  {tiraAnterior}
+                </figure>
+                <figure className={`space-y-2 ${ladoMovil === 'nueva' ? '' : 'hidden sm:block'}`}>
+                  <figcaption className="text-xs font-semibold text-brand-300">
                     {t('calendario.revisar.ahora', { cuando: diaDeAhora })}
-                  </button>
-                </div>
-                {/* Cada columna con lo suyo (24/11/2026): la imagen, su número y
-                    su tira de miniaturas. */}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <figure className={`space-y-2 ${ladoMovil === 'anterior' ? '' : 'hidden sm:block'}`}>
-                    <figcaption className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                      {t('calendario.revisar.antes', { cuando: faseAnterior ? loAnterior : diaAnterior || loAnterior })}
-                      {anterior && anterior.imagenes.length > 1 ? ` · imagen ${comparada.numero}` : ''}
-                    </figcaption>
-                    {comparada.sinPareja && (
-                      <Aviso tono="atencion">
-                        {t('calendario.revisar.sinPareja', { anterior: conMayuscula(loAnterior), n: numeroActiva })}
-                        {tiraAnterior ? ` ${t('calendario.revisar.elegiOtra')}` : ''}
-                      </Aviso>
-                    )}
-                    {imagenVieja}
-                    {tiraAnterior}
-                  </figure>
-                  <figure className={`space-y-2 ${ladoMovil === 'nueva' ? '' : 'hidden sm:block'}`}>
-                    <figcaption className="text-xs font-semibold text-brand-700 dark:text-brand-300">
-                      {t('calendario.revisar.ahora', { cuando: diaDeAhora })}
-                      {version.imagenes.length > 1 ? ` · imagen ${numeroActiva}` : ''}
-                    </figcaption>
-                    {imagenNueva}
-                    {tiraNueva}
-                  </figure>
-                </div>
-              </>
-            ) : (
-              <>
-                {imagenNueva}
-                {tiraNueva}
-              </>
-            )}
+                    {version.imagenes.length > 1 ? ` · imagen ${numeroActiva}` : ''}
+                  </figcaption>
+                  {imagenNueva}
+                  {tiraNueva}
+                </figure>
+              </div>
+            </>
+          ) : (
+            <>
+              {imagenNueva}
+              {tiraNueva}
+            </>
+          )}
 
-            {!sinImagenes && (
-              <p className={`text-sm ${TEXTO_SUAVE}`}>
-                Tocá la imagen donde hay que cambiar algo: queda una marca numerada.
-              </p>
-            )}
+          {!sinImagenes && (
+            <p className={`text-sm ${TEXTO_SUAVE}`}>
+              Tocá la imagen donde hay que cambiar algo: queda una marca numerada.
+            </p>
+          )}
+        </div>
+
+        {/* El panel «Para revisar», aparte: su gris, su borde y su título
+            fijo arriba. Primero la lista; abajo, lo que sale de esta
+            revisión (tus marcas, el comentario, la nota interna). */}
+        <section
+          aria-labelledby="para-revisar"
+          className={`${PANEL} ${LINEA} border-t lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:min-h-0 lg:flex-col lg:border-l lg:border-t-0`}
+        >
+          <div className={`${LINEA} px-4 pt-4 sm:px-6 lg:shrink-0 lg:border-b lg:px-5 lg:pb-3`}>
+            <div className="flex min-h-[32px] items-center gap-3">
+              <ListChecks aria-hidden className="h-5 w-5 shrink-0 text-slate-700 dark:text-slate-300" />
+              <h3 id="para-revisar" className={`text-base font-semibold leading-snug ${TEXTO}`}>
+                {t('calendario.revisar.paraRevisar')}
+                {abiertas > 0 && <>{' '}<span className="ml-1 font-normal tabular-nums text-slate-600 dark:text-slate-400">{abiertas}</span></>}
+              </h3>
+            </div>
+            <p className={`mt-0.5 text-xs leading-snug ${TEXTO_SUAVE}`}>{t('calendario.revisar.loQueLlega')}</p>
           </div>
 
-          <div className="space-y-5 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-1 lg:pb-2">
+          <div className="space-y-5 px-4 pb-6 pt-3 sm:px-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:px-5">
+            {respaldoDe != null && (
+              <Aviso>
+                Le tocaba a {nombre(respaldoDe)}. Decidís vos como respaldo: queda anotado.
+              </Aviso>
+            )}
+
             <ParaRevisar
+              conTitulo={false}
               filas={filas}
               revision={verIA ? revisionIA : null}
               imagenes={version.imagenes}
@@ -684,7 +751,7 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
               ) : (
                 <ol className="space-y-2" aria-label={t('calendario.revisar.tusMarcas')}>
                   {nuevas.map((n, i) => (
-                    <li key={n.clave} className={`flex items-start gap-2 rounded border p-2 transition-colors ${elegido === n.clave ? 'border-brand-600 ring-1 ring-brand-600 dark:border-brand-400 dark:ring-brand-400' : 'border-slate-300 dark:border-slate-700'}`}>
+                    <li key={n.clave} className={`flex items-start gap-2 rounded border bg-white p-2 transition-colors dark:bg-slate-900 ${elegido === n.clave ? 'border-brand-600 ring-1 ring-brand-600 dark:border-brand-400 dark:ring-brand-400' : 'border-slate-300 dark:border-slate-700'}`}>
                       <button
                         type="button"
                         onClick={() => { setActiva(n.imagenId); setElegido(n.clave) }}
@@ -747,7 +814,7 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
                 onClick={() => setConNota(v => (notaInterna.trim() ? true : !v))}
                 aria-expanded={notaAbierta}
                 aria-controls="nota-interna"
-                className="-ml-2 flex min-h-[44px] items-center gap-1.5 rounded px-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="-ml-2 flex min-h-[44px] items-center gap-1.5 rounded px-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <ChevronDown className={`h-4 w-4 transition-transform ${notaAbierta ? 'rotate-180' : ''}`} aria-hidden />
                 {t('calendario.revisar.notaInterna')}
@@ -767,9 +834,10 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
               )}
             </div>
           </div>
-        </div>
+        </section>
       </div>
 
+      {/* La barra con las acciones, siempre a la vista, sobre la superficie de siempre. */}
       <div className="shrink-0 border-t border-slate-300 bg-white px-4 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-2.5 dark:border-slate-700 dark:bg-slate-900 sm:px-6">
         {confirmandoSalir ? (
           <div className="flex flex-wrap items-center gap-2 py-1">

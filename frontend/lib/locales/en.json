@@ -1521,7 +1521,16 @@
       "verTodas": "See all ({{n}})",
       "verMenos": "See less",
       "quienDice": "{{quien}} says:",
-      "laAgencia": "The agency"
+      "laAgencia": "The agency",
+      "compararConElegir": "Compare with",
+      "dejarDeComparar": "Stop comparing",
+      "comoQuedo": {
+        "revision": "in review",
+        "cambios": "with changes",
+        "avanzar": "with the OK",
+        "aprobada": "approved",
+        "reemplazada": "replaced"
+      }
     },
     "control": {
       "falta": "Missing",

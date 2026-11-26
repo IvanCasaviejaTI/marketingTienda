@@ -40,10 +40,13 @@ export type FilaParaRevisar = { h: Hallazgo; o: ObservacionIA | null }
  * Lo que no vino en el envío va aparte y abajo, como un dato y no como una
  * alarma (`PiezasQueNoVinieron`): mandar por partes es lo normal. Que la IA
  * se puede equivocar lo dice una sola vez el pie (`Descargo`).
+ *
+ * `conTitulo` en false (26/11/2026): el título va afuera, fijo arriba del
+ * panel gris del Revisor, con la cuenta de `cuantasParaRevisar`.
  */
 export function ParaRevisar({
   filas, revision, imagenes, verIA, elegida, hechas, pasadas, descartadas, deshabilitado,
-  onElegir, onMarcar, onDeshacer, onDescartar,
+  onElegir, onMarcar, onDeshacer, onDescartar, conTitulo = true,
 }: {
   filas: FilaParaRevisar[]
   /** La revisión de la IA (null si quien revisa no la ve, o no se pudo traer). */
@@ -63,6 +66,8 @@ export function ParaRevisar({
   onMarcar: (f: FilaParaRevisar) => void
   onDeshacer: (f: FilaParaRevisar) => void
   onDescartar: (f: FilaParaRevisar, descartada: boolean) => Promise<void> | void
+  /** Con su título y su bajada (si no, los pone quien la usa). */
+  conTitulo?: boolean
 }) {
   const { t } = useTranslation()
   const [ocupada, setOcupada] = useState<string | null>(null)
@@ -73,8 +78,7 @@ export function ParaRevisar({
     const i = imagenes.findIndex(im => im.id === id)
     return i === -1 ? null : i + 1
   }
-  const resuelta = (f: FilaParaRevisar) =>
-    hechas[f.h.id] != null || pasadas.includes(f.h.id) || descartadas.includes(f.h.id)
+  const resuelta = resueltaCon(hechas, pasadas, descartadas)
   // Sin imágenes ni nada que haya podido abrir: no miró nada. Que no diga
   // «no encontró nada», que suena a que estaba todo bien.
   const nadaMirado = estado === 'lista' && sinImagenes && (revision?.revisados ?? []).length === 0
@@ -87,15 +91,7 @@ export function ParaRevisar({
     try { await onDescartar(f, descartada) } finally { setOcupada(null) }
   }
 
-  // Lo mismo en varias imágenes va una sola vez mientras sigue abierto
-  // (25/11/2026: "¿se repiten?"): marcarlo pone una marca en cada imagen;
-  // descartarlo, los descarta todos.
-  const juntable = (f: FilaParaRevisar) =>
-    f.h.de === 'ia' && f.o != null && f.o.estado === 'nueva' && !resuelta(f) && !archivoDe(f.o)
-  const grupos = agruparIguales(
-    filas.map(f => ({ f, tipo: f.o?.tipo ?? f.h.de, gravedad: f.h.nivel ?? '', texto: f.h.texto })),
-    x => juntable(x.f),
-  ).map(g => g.map(x => x.f))
+  const grupos = agrupar(filas, resuelta)
   // Cuántas cosas hay para mirar: un grupo (lo mismo en varias imágenes) cuenta una vez.
   const abiertas = grupos.filter(g => g.some(f => pideAtencion(f.h) && !resuelta(f)))
 
@@ -105,14 +101,8 @@ export function ParaRevisar({
     sinImagenes || f?.h.de === 'archivo' ? t('calendario.revisar.pasarAlComentario')
       : varias ? t('calendario.revisar.marcarEnCadaUna') : t('calendario.revisar.marcar')
 
-  return (
-    <Seccion
-      id="para-revisar"
-      nivel={4}
-      titulo={t('calendario.revisar.paraRevisar')}
-      cuenta={abiertas.length > 0 ? abiertas.length : null}
-      bajada={filas.length > 0 ? t('calendario.revisar.loQueLlega') : null}
-    >
+  const contenido = (
+    <>
       {filas.length > 0 && (
         <ListaDeControl className="-mt-1">
           {grupos.map(g => {
@@ -218,8 +208,47 @@ export function ParaRevisar({
         </div>
       )}
       {deLaIA && estado === 'lista' && <Descargo className="mt-2" />}
+    </>
+  )
+  if (!conTitulo) return <div>{contenido}</div>
+  return (
+    <Seccion
+      id="para-revisar"
+      nivel={4}
+      titulo={t('calendario.revisar.paraRevisar')}
+      cuenta={abiertas.length > 0 ? abiertas.length : null}
+      bajada={filas.length > 0 ? t('calendario.revisar.loQueLlega') : null}
+    >
+      {contenido}
     </Seccion>
   )
+}
+
+/** Si un renglón ya se resolvió mientras se revisa: se hizo marca, se pasó
+ *  al comentario o se descartó. */
+function resueltaCon(hechas: Record<string, number>, pasadas: string[], descartadas: string[]) {
+  return (f: FilaParaRevisar) => hechas[f.h.id] != null || pasadas.includes(f.h.id) || descartadas.includes(f.h.id)
+}
+
+/** Lo mismo en varias imágenes va una sola vez mientras sigue abierto
+ *  (25/11/2026: "¿se repiten?"): marcarlo pone una marca en cada imagen;
+ *  descartarlo, los descarta todos. */
+function agrupar(filas: FilaParaRevisar[], resuelta: (f: FilaParaRevisar) => boolean): FilaParaRevisar[][] {
+  const juntable = (f: FilaParaRevisar) =>
+    f.h.de === 'ia' && f.o != null && f.o.estado === 'nueva' && !resuelta(f) && !archivoDe(f.o)
+  return agruparIguales(
+    filas.map(f => ({ f, tipo: f.o?.tipo ?? f.h.de, gravedad: f.h.nivel ?? '', texto: f.h.texto })),
+    x => juntable(x.f),
+  ).map(g => g.map(x => x.f))
+}
+
+/** Cuántas cosas quedan para mirar (el número al lado de «Para revisar»):
+ *  lo mismo en varias imágenes cuenta una vez, y lo resuelto no cuenta. */
+export function cuantasParaRevisar(
+  filas: FilaParaRevisar[], hechas: Record<string, number>, pasadas: string[], descartadas: string[],
+): number {
+  const resuelta = resueltaCon(hechas, pasadas, descartadas)
+  return agrupar(filas, resuelta).filter(g => g.some(f => pideAtencion(f.h) && !resuelta(f))).length
 }
 
 /** Un renglón solo (lo que no se juntó con otros iguales). */

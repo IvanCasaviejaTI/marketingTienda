@@ -1521,7 +1521,16 @@
       "verTodas": "Ver todas ({{n}})",
       "verMenos": "Ver menos",
       "quienDice": "{{quien}} diz:",
-      "laAgencia": "A agência"
+      "laAgencia": "A agência",
+      "compararConElegir": "Comparar com",
+      "dejarDeComparar": "Parar de comparar",
+      "comoQuedo": {
+        "revision": "em revisão",
+        "cambios": "com alterações",
+        "avanzar": "com o OK",
+        "aprobada": "aprovado",
+        "reemplazada": "substituído"
+      }
     },
     "control": {
       "falta": "Falta",
