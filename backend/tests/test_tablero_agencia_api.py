@@ -2890,6 +2890,56 @@ def test_la_ia_mira_lo_que_llego_y_quien_aprueba_ve_una_sola_lista(monkeypatch):
     correr(prueba)
 
 
+def test_el_control_de_una_pantalla_de_antes_se_reusa_igual(monkeypatch):
+    """Front y servidor se publican por separado: una pantalla de antes del
+    26/11/2026 (o una pestaña que quedó abierta) no manda lo que falta al
+    control previo, pero sí al entregar. Ese control es el de siempre: se
+    reusa igual, en vez de pagarle otra vez a la IA y dejar esperando a
+    quien aprueba."""
+    import ia_simulada as sim
+
+    from app.core.config import settings
+    from app.services import ia_cliente, revision_ia
+
+    monkeypatch.setattr(settings, "IA_REVISION_ACTIVA", True)
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-ant-simulada")
+    monkeypatch.setattr(settings, "IA_REVISION_POR_DIA", 10_000)
+    en_segundo_plano, pedidos = [], []
+
+    async def espia(version_id, **kw):
+        en_segundo_plano.append(version_id)
+
+    monkeypatch.setattr(revision_ia, "revisar_version", espia)
+    simulador = sim.SimuladorDeDonTino()
+
+    def responder(cuerpo):
+        pedidos.append(cuerpo)
+        return simulador(cuerpo)
+
+    monkeypatch.setattr(ia_cliente, "cliente_anthropic", lambda: sim.cliente_con(responder))
+
+    async def prueba(d):
+        lider, a1 = Cliente(d.http, d.lider), Cliente(d.http, d.a1)
+        tarea_id, _ = await _pedir_banners(d, d.lider, opciones=["Header", "Checkout"])
+        imagenes = [("imagenes", ("i.jpg", _jpeg_de_verdad(1600, 347), "image/jpeg")),
+                    ("miniaturas", ("m.jpg", _jpeg_de_verdad(64, 14), "image/jpeg"))]
+        r = await a1.post(f"/calendario/tareas/{tarea_id}/control-previo", files=[imagenes[0]])
+        assert r.status_code == 200 and r.json()["estado"] == "listo", r.text
+        assert "<este_envio>" not in pedidos[0]["messages"][0]["content"][-1]["text"]
+        v1 = f"ve-pv-{d.sufijo}"
+        r = await a1.post(f"/calendario/tareas/{tarea_id}/versiones", files=imagenes, data={
+            "versionId": v1, "faltan": json.dumps(["Header (mobile)", "Checkout"])})
+        assert r.status_code == 201, r.text
+        # La revisión salió del control: ni otra llamada ni revisión en segundo plano.
+        assert en_segundo_plano == [] and len(pedidos) == 1
+        revision = (await lider.get(f"/calendario/versiones/{v1}/revision-ia")).json()
+        assert revision["estado"] == "lista"
+        # Y la lista única dice lo que no vino, que se guardó con la versión.
+        assert [h["texto"] for h in revision["hallazgos"] if h["de"] == "pieza"] == [
+            "No están en este envío: Header (mobile) y Checkout."]
+    correr(prueba)
+
+
 def test_la_ia_controla_solo_la_ronda_anterior_de_la_misma_fase(monkeypatch):
     """Revisión del 19/11/2026: lo que se pidió cuenta solo dentro de la misma
     fase. El Boceto vuelve con cambios y una marca, su ronda 2 se aprueba y

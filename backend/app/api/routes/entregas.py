@@ -1370,11 +1370,15 @@ async def entregar(
     # veces; desde el 21/11/2026, también en la primera ronda (el control del
     # pedido inicial). Con link o ZIP no: eso lo mira al entregar. Desde el
     # 26/11/2026 la huella lleva también lo que falta: la IA mira lo que
-    # llegó, y un control hecho con otra lista no sirve.
+    # llegó, y un control hecho con otra lista no sirve. Uno hecho sin la
+    # lista (una pantalla de antes, que la manda solo al entregar) sirve igual:
+    # es el de siempre.
+    crudas = [g for g, _, _, _ in leidas]
     del_control = bool(leidas) and await revision_ia.reusar_control(
         db, tarea_id=tarea_id, usuario_id=current_user.id, fase_id=fase.id, ronda=ronda,
-        huella=revision_ia.huella_de([g for g, _, _, _ in leidas], piezas_que_faltan), con_link=bool(link_ok),
+        huella=revision_ia.huella_de(crudas, piezas_que_faltan), con_link=bool(link_ok),
         con_zip=zip_datos is not None, version_id=versionId, ids_de_imagenes=ids_de_imagenes,
+        tambien=(revision_ia.huella_de(crudas),) if piezas_que_faltan is not None else (),
     )
 
     avisados = 0

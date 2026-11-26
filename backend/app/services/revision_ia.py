@@ -2441,12 +2441,17 @@ async def _terminar_control(
 
 async def reusar_control(
     db, *, tarea_id: str, usuario_id: int, fase_id: str, ronda: int, huella: str, con_link: bool, con_zip: bool,
-    version_id: str, ids_de_imagenes: list[str], ahora: datetime | None = None,
+    version_id: str, ids_de_imagenes: list[str], ahora: datetime | None = None, tambien: tuple[str, ...] = (),
 ) -> bool:
     """Al entregar: si hay un control previo que sirve (`se_puede_reusar`),
     crea con él la revisión de la versión, en la transacción de la entrega,
     y lo marca como usado. Devuelve si lo reusó: si no, la revisión corre en
-    segundo plano como siempre. No commitea."""
+    segundo plano como siempre. No commitea.
+
+    `tambien`: otras huellas que sirven. Una pantalla de antes del 26/11/2026
+    (una pestaña que quedó abierta) manda lo que falta al entregar pero no al
+    control: ese control se hizo sin la lista, como todos hasta ese día, y se
+    reusa igual en vez de pagarle otra vez a la IA (ver `huella_de`)."""
     from sqlalchemy import select
 
     from app.models.revision_ia import CalendarioControlPrevio, CalendarioRevisionIA
@@ -2457,11 +2462,12 @@ async def reusar_control(
     control = (await db.execute(
         select(CalendarioControlPrevio).where(
             CalendarioControlPrevio.tarea_id == tarea_id, CalendarioControlPrevio.usuario_id == usuario_id,
-            CalendarioControlPrevio.huella == huella, CalendarioControlPrevio.estado == "lista",
+            CalendarioControlPrevio.huella.in_((huella, *tambien)), CalendarioControlPrevio.estado == "lista",
             CalendarioControlPrevio.usado_en_version_id.is_(None),
         ).order_by(CalendarioControlPrevio.created_at.desc()).limit(1).with_for_update()
     )).scalar_one_or_none()
-    if not se_puede_reusar(control, usuario_id=usuario_id, fase_id=fase_id, ronda=ronda, huella=huella,
+    if not se_puede_reusar(control, usuario_id=usuario_id, fase_id=fase_id, ronda=ronda,
+                           huella=control.huella if control is not None else huella,
                            con_link=con_link, con_zip=con_zip, ahora=ahora):
         return False
     if await db.get(CalendarioRevisionIA, version_id) is not None:
