@@ -2842,7 +2842,7 @@ def test_la_ia_mira_lo_que_llego_y_quien_aprueba_ve_una_sola_lista(monkeypatch):
         cuerpo = r.json()
         texto = pedidos[-1]["messages"][0]["content"][-1]["text"]
         assert "<este_envio>" in texto and "en este envío llegó: Header (web)." in texto
-        assert "No llegó en este envío (llega en otro): Header (mobile), Checkout. No lo marques" in texto
+        assert "No llegó en este envío (va en otro, antes o después): Header (mobile), Checkout. No lo marques" in texto
         assert "Fase:" not in texto and "ronda" not in texto
         # A la agencia, todo junto: lo pedido, lo que no va y lo que encontró la IA.
         assert [(h["de"], h["nivel"], h["texto"]) for h in cuerpo["hallazgos"]] == [

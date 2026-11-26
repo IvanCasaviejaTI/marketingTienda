@@ -1969,7 +1969,7 @@ def test_dos_piezas_que_miden_igual_no_se_dan_por_no_llegadas():
     assert rv.lineas_del_envio(e) == [
         "Según las medidas de las imágenes, en este envío llegó: Header (web), Header (mobile) (o Slider fila "
         "(normal) (mobile) o Bases y condiciones (mobile), que mide igual).",
-        "No llegó en este envío (llega en otro): Slider fila (normal) (web), Bases y condiciones (web). "
+        "No llegó en este envío (va en otro, antes o después): Slider fila (normal) (web), Bases y condiciones (web). "
         "No lo marques ni digas que falta.",
     ]
 
@@ -1981,7 +1981,7 @@ def test_un_key_visual_no_trae_ninguna_pieza_del_pedido():
     lineas = rv.lineas_del_envio(e)
     assert lineas[0].startswith("Según las medidas de las imágenes, en este envío no llegó ninguna de las piezas")
     assert "key visual o una placa para aprobar" in lineas[0]
-    assert lineas[1] == ("No llegó en este envío (llega en otro): Header (web), Header (mobile), Checkout. "
+    assert lineas[1] == ("No llegó en este envío (va en otro, antes o después): Header (web), Header (mobile), Checkout. "
                          "No lo marques ni digas que falta.")
     assert lineas[2] == "Quien lo mandó dice por qué no va todo: «Es el KV, para aprobarlo antes»"
     # Con todo: una línea y nada más.
@@ -2009,10 +2009,10 @@ def test_el_pedido_a_la_ia_dice_que_llego_y_que_no_marque_lo_demas():
 def test_las_instrucciones_dicen_que_el_pedido_llega_por_partes():
     for regla in (
         "El pedido puede llegar en partes: la agencia suele mandar primero un key visual o una placa para aprobar",
-        "Lo que no llegó llega en otro envío y no es un error: no hagas observaciones de eso ni digas que falta.",
+        "Lo que no llegó va en otro envío (antes o después) y no es un error: no hagas observaciones de eso ni digas que falta.",
         "no lo compares con lo que se pidió para cada pieza, como el header o el CTA de un banner",
         "si una imagen es claramente otra pieza del pedido, guiate por lo que ves.",
-        "También si es solo de piezas que no llegaron en este envío (ver <este_envio>): eso llega en otro.",
+        "También si es solo de piezas que no llegaron en este envío (ver <este_envio>): eso va en otro.",
     ):
         assert regla in rv.SISTEMA, regla
     # Lo que dice qué llegó trae texto de quien lo manda (los nombres de lo
@@ -2088,7 +2088,7 @@ def test_el_control_previo_mira_lo_que_llega_y_devuelve_la_lista_unica(ia_prendi
         imagenes=[(imagen, "image/jpeg")], comentario=None, cliente=api.cliente(), faltan=["Checkout"],
     ))
     texto = api.pedidos[0]["messages"][0]["content"][-1]["text"]
-    assert "<este_envio>" in texto and "No llegó en este envío (llega en otro): Checkout." in texto
+    assert "<este_envio>" in texto and "No llegó en este envío (va en otro, antes o después): Checkout." in texto
     [control] = [f for f in db.agregadas if isinstance(f, CalendarioControlPrevio)]
     assert control.huella == rv.huella_de([imagen], ["Checkout"]) != rv.huella_de([imagen])
     agencia = resultado.para_la_agencia()
