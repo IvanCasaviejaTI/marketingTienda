@@ -74,6 +74,10 @@ export type RevisionIA = {
    *  null si no hay (se controlaron marcas, o nada) y en las revisiones de
    *  antes. */
   puntosPedidos?: PuntosPedidosIA | null
+  /** Todo lo de arriba en UNA lista, en el orden de lectura (26/11/2026). Llega
+   *  de afuera: se lee con leerHallazgos (para-revisar.ts). Un servidor de
+   *  antes no la manda. */
+  hallazgos?: unknown
 }
 
 /** En la primera ronda de una fase, los puntos del pedido inicial

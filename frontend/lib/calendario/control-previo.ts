@@ -64,6 +64,9 @@ export type ControlPrevio = {
   inicial?: boolean
   /** Lo que encontró en la pieza (24/11/2026). Vacío si no encontró nada. */
   observaciones?: ObservacionDelControl[]
+  /** Todo junto en UNA lista, la misma que ve quien aprueba (26/11/2026). Se
+   *  lee con leerHallazgos (para-revisar.ts); un servidor de antes no la manda. */
+  hallazgos?: unknown
 }
 
 /**
