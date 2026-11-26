@@ -621,6 +621,21 @@ export function versionAnterior(fases: FaseDetalle[], version: Version): Version
   return null
 }
 
+/**
+ * Con qué se puede comparar un envío al revisar (Ivan, 26/11/2026: «en la
+ * comparación deberíamos poder elegir con qué entrega comparar ese
+ * material»: un triple de una categoría terminaba al lado de un genérico,
+ * que era lo último que había llegado). Los envíos anteriores de la tarjeta,
+ * de todas las fases, que tengan alguna imagen guardada, del más nuevo al
+ * más viejo (el orden de «Lo que mandaron»). El que se muestra primero sigue
+ * siendo `versionAnterior`. Pura.
+ */
+export function enviosParaComparar(fases: readonly FaseDetalle[], version: Version): Version[] {
+  const todos = enviosPorFecha(fases)
+  const aca = todos.findIndex(e => e.version.id === version.id)
+  return todos.slice(aca + 1).map(e => e.version).filter(v => v.imagenes.some(i => !i.purgada))
+}
+
 /** "19/11": el día de una versión, para el renglón de cada ronda. */
 export function fechaDia(iso: string | null): string {
   if (!iso) return ''
