@@ -35,6 +35,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import secrets
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -448,9 +449,9 @@ def lugar_para_decidir(
     decidir por él (está de licencia, se trabó la cadena) y queda anotado que
     fue como respaldo. Nadie decide sobre una versión que subió."""
     if resultado_de_version(aprobadores, decisiones) != "revision":
-        raise NoPuedeDecidir("Esta versión ya se decidió: recargá para ver cómo quedó", 409)
+        raise NoPuedeDecidir("Esto ya se decidió: recargá para ver cómo quedó", 409)
     if subida_por_id is not None and usuario_id == subida_por_id:
-        raise NoPuedeDecidir("No podés aprobar ni pedir cambios sobre una versión que subiste vos")
+        raise NoPuedeDecidir("No podés aprobar ni pedir cambios sobre algo que mandaste vos")
     turno = a_quien_le_toca(aprobadores, decisiones)
     orden = aprobadores.index(turno) if turno in aprobadores else len(aprobadores)
     if turno is not None and turno == usuario_id:
@@ -519,16 +520,30 @@ def vinieron_todas(piezas_pedidas: int, imagenes: int, faltan: list[str] | None,
     return piezas_pedidas > 0 and alcanzan and faltan is not None and not faltan
 
 
-def nombre_de_fase_nueva(nombres: list[str]) -> str:
-    """El nombre de la fase que abre una devolución: "Entrega N", donde N es
-    la cantidad de fases que va a haber. La que nace con la pieza se llama
-    "Entrega", así que la primera devolución abre "Entrega 2". Si ese nombre
-    ya está (alguien la nombró así a mano), sigue contando. Pura."""
-    usados = {(n or "").strip().casefold() for n in nombres}
-    n = len(nombres) + 1
-    while f"entrega {n}" in usados:
-        n += 1
-    return f"Entrega {n}"
+# Las fases que arma la plataforma sola, sin números (Ivan, 25-26/11/2026:
+# "eliminar «entrega 1, entrega 2, entrega 3…»"). Una tarjeta nace con una
+# fase interna, "Pedido", y reabrirla abre otra con la fecha ("Reabierta el
+# 26/11") y el motivo. Hasta el 26/11/2026 eran "Entrega", "Entrega 2",
+# "Entrega 3"...: esas quedan en la base como historia. Ninguna se le muestra
+# a nadie (la pantalla usa `automatica`, ver `es_fase_automatica`); las que
+# alguien armó a mano (Boceto, Arte final) sí, porque nombran el trabajo.
+FASE_AL_NACER = "Pedido"
+_FASE_AUTOMATICA = re.compile(r"^(?:entrega(?: \d+)?|pedido|reabierta el \d{1,2}/\d{1,2})$")
+
+
+def nombre_de_reapertura(dia: date) -> str:
+    """El nombre de la fase que abre «Reabrir para otro cambio»: la fecha, en
+    días de Uruguay («Reabierta el 26/11»). Lo que hay que cambiar queda en
+    el motivo de la fase. Si se reabre dos veces el mismo día, las dos se
+    llaman igual: las ordena `orden` y las distingue su motivo. Pura."""
+    return f"Reabierta el {dia:%d/%m}"
+
+
+def es_fase_automatica(nombre: str | None) -> bool:
+    """Si la fase la armó la plataforma (la de nacer, la de reabrir, o las
+    viejas "Entrega N") y no alguien a mano: esas no se nombran en los avisos
+    ni las muestra la pantalla. Pura."""
+    return bool(_FASE_AUTOMATICA.match(" ".join((nombre or "").split()).casefold()))
 
 
 def puede_devolver(usuario_id: int, es_gestor: bool, aprobadores: list[int], momento: str) -> bool:
@@ -864,10 +879,10 @@ def config_por_defecto(
     detalles: dict | None = None,
 ) -> dict:
     """Las entregas con las que nace una tarjeta, sin llenar el formulario
-    largo: una fase "Entrega", la aprueba quien la creó, el tipo de pieza que
-    corresponde a su tipo de tarea ("otro" si no tiene) y, como pedido, lo
-    tildado con sus medidas más la descripción escrita. Lo demás se cambia
-    después en "Más opciones"."""
+    largo: una sola fase, interna (FASE_AL_NACER: no se le muestra a nadie),
+    la aprueba quien la creó, el tipo de pieza que corresponde a su tipo de
+    tarea ("otro" si no tiene) y, como pedido, lo tildado con sus medidas más
+    la descripción escrita. Lo demás se cambia después en "Más opciones"."""
     from app.services.tipos_de_tarea import descripcion_del_pedido, tipo_de
 
     t = tipo_de(tipo)
@@ -876,7 +891,7 @@ def config_por_defecto(
     pieza = t["pieza"] if t and t["pieza"] in TIPOS_DE_PIEZA else "otro"
     return {
         "tipo_pieza": pieza, "brief": {"detalle": texto} if texto else {},
-        "fases": ["Entrega"], "aprobadores": [creador_id],
+        "fases": [FASE_AL_NACER], "aprobadores": [creador_id],
     }
 
 
@@ -1070,71 +1085,98 @@ def _con_nota(texto: str, nota: str | None) -> str:
     return f"{texto} Dice: «{corta}»"
 
 
+# Los avisos no numeran nada (Ivan, 25-26/11/2026: "eliminar «entrega 1,
+# entrega 2, entrega 3…»"): nombran la tarjeta y lo que pasó. La ronda y la
+# fase siguen por dentro (el orden, comparar, el análisis, el reuso del
+# control previo), pero no se le muestran a nadie. Los avisos que ya salieron
+# quedan con su texto: no se repiten, porque se evitan por la referencia.
+
 def mensaje_para_revisar(
-    entrego: str, ronda: int, fase: str, tarea: str, accion: str, *, aprobo_antes: str | None = None,
-    nota: str | None = None, reemplaza: int | None = None,
+    entrego: str, tarea: str, accion: str, *, aprobo_antes: str | None = None, nota: str | None = None,
+    reemplaza: bool = False,
 ) -> str:
+    """A quien le toca revisar: «Publicis mandó a aprobar «Ciberlunes -
+    Banners» (Ciberlunes). Te toca revisarlo.». `reemplaza`: lo nuevo va en
+    lugar de lo que esperaba revisión (25/11/2026, «ir y venir»).
+    `aprobo_antes`: lo aprobó el anterior de la cadena y sigue esta persona."""
     if aprobo_antes:
-        return (f"{aprobo_antes} aprobó la versión {ronda} de {fase} en «{tarea}» ({accion}). "
-                "Ahora te toca revisarla a vos.")
+        que = f"lo que mandó {entrego}" if entrego else "lo que se mandó"
+        return _corto(f"{aprobo_antes} aprobó {que} en «{tarea}» ({accion}). Ahora te toca revisarlo a vos.")
     if reemplaza:
-        texto = (f"{entrego} mandó la versión {ronda} de {fase} en «{tarea}» ({accion}), "
-                 f"en lugar de la {reemplaza}. Te toca revisarla.")
+        texto = f"{entrego} reemplazó lo que había mandado a aprobar en «{tarea}» ({accion}). Te toca revisarlo."
     else:
-        texto = f"{entrego} entregó la versión {ronda} de {fase} en «{tarea}» ({accion}). Te toca revisarla."
+        texto = f"{entrego} mandó a aprobar «{tarea}» ({accion}). Te toca revisarlo."
     return _corto(_con_nota(texto, nota))
 
 
-def mensaje_de_archivos_sumados(quien: str, cantidad: int, ronda: int, tarea: str, nota: str | None = None) -> str:
-    """A quien revisa, cuando la agencia suma archivos a la versión que está
-    esperando (25/11/2026: "si solo les faltó algo, pueden sumarlo a la
-    versión actual sin generar una nueva")."""
+def mensaje_de_archivos_sumados(quien: str, cantidad: int, tarea: str, nota: str | None = None) -> str:
+    """A quien revisa, cuando la agencia suma archivos a lo que está
+    esperando revisión (25/11/2026: "si solo les faltó algo, pueden sumarlo a
+    la versión actual sin generar una nueva")."""
     cuantos = "1 archivo" if cantidad == 1 else f"{cantidad} archivos"
-    return _corto(_con_nota(f"{quien} sumó {cuantos} a la versión {ronda} de «{tarea}».", nota))
+    return _corto(_con_nota(f"{quien} sumó {cuantos} a lo que está para revisar en «{tarea}».", nota))
 
 
-def mensaje_de_reapertura(quien: str, tarea: str, accion: str, fase: str, motivo: str) -> str:
-    """A quien entrega, cuando reabren una pieza que ya estaba aprobada."""
+def texto_de_archivos_sumados(cantidad: int, enviado_at: datetime | None, nota: str | None = None) -> str:
+    """El comentario que queda solo en la conversación de la tarjeta al sumar
+    archivos: «Sumé 1 archivo al envío del 26/11: Faltaba el formato
+    historia». Nombra el envío por su fecha (en Uruguay), no por un número.
+    Pura."""
+    cuantos = "1 archivo" if cantidad == 1 else f"{cantidad} archivos"
+    a_que = f"al envío del {_dia_en_uruguay(enviado_at):%d/%m}" if enviado_at else "a lo que estaba para revisar"
+    nota = " ".join((nota or "").split())
+    return f"Sumé {cuantos} {a_que}" + (f": {nota}" if nota else ".")
+
+
+def mensaje_de_reapertura(quien: str, tarea: str, accion: str, motivo: str) -> str:
+    """A quien la hace, cuando reabren una tarjeta que ya estaba aprobada."""
     motivo = " ".join((motivo or "").split())
     if motivo and motivo[-1] not in ".!?…":
         motivo += "."
-    return _corto(f"{quien} reabrió «{tarea}» ({accion}) para otro cambio: {motivo} Te toca entregar {fase}.")
+    return _corto(f"{quien} reabrió «{tarea}» ({accion}) para otro cambio: {motivo} "
+                  "Te toca hacerlo y mandarlo a aprobar.")
 
 
-def mensaje_de_cambios(quien: str, ronda: int, fase: str, tarea: str, marcas: int) -> str:
+def mensaje_de_cambios(quien: str, tarea: str, marcas: int) -> str:
     cuantas = "1 marca" if marcas == 1 else f"{marcas} marcas"
     detalle = f" ({cuantas})" if marcas else ""
-    return (f"{quien} pidió cambios en la versión {ronda} de {fase} de «{tarea}»{detalle}. "
-            f"Te toca entregar la versión {ronda + 1}.")
+    return f"{quien} pidió cambios en «{tarea}»{detalle}. Te toca corregirlo y volver a mandarlo a aprobar."
 
 
-def mensaje_de_avanzar(quien: str, ronda: int, tarea: str, comentario: str | None = None) -> str:
+def mensaje_de_avanzar(quien: str, tarea: str, comentario: str | None = None) -> str:
     """A quien la hace, cuando le dieron el OK para avanzar (25/11/2026)."""
-    texto = f"{quien} dio el OK a la versión {ronda} de «{tarea}»: avanzá con lo que falta."
+    texto = f"{quien} dio el OK a lo que mandaron en «{tarea}»: avanzá con lo que falta."
     if comentario:
         texto += f" Dice: «{comentario}»"
     return _corto(texto)
 
 
 def mensaje_de_aprobacion(
-    quien: str, ronda: int, fase: str, tarea: str, *,
+    quien: str, fase: str | None, tarea: str, *,
     siguiente_fase: str | None, sigue_revisando: str | None, terminada: bool,
 ) -> str:
-    """Al responsable, cuando se aprobó la fase (o cuando la aprobó el último
+    """A quien la hace, cuando se aprobó la fase (o cuando la aprobó el último
     y sigue otra persona): dice qué sigue. Uno solo por decisión. Hasta el
-    19/11/2026 llevaba también los "ajustes" del aprobado con cambios."""
-    texto = f"{quien} aprobó la versión {ronda} de {fase} de «{tarea}»."
+    19/11/2026 llevaba también los "ajustes" del aprobado con cambios.
+
+    La fase se nombra solo si alguien la armó a mano (Boceto, Arte final):
+    las automáticas (`es_fase_automatica`) no se le muestran a nadie."""
+    de_fase = f" ({fase})" if fase and not es_fase_automatica(fase) else ""
+    texto = f"{quien} aprobó «{tarea}»{de_fase}."
     if sigue_revisando:
         texto += f" Ahora la revisa {sigue_revisando}."
     elif siguiente_fase:
-        texto += f" Te toca entregar {siguiente_fase}."
+        sigue = "lo que falta" if es_fase_automatica(siguiente_fase) else siguiente_fase
+        texto += f" Te toca seguir con {sigue}."
     elif terminada:
-        texto += " Era la última fase: la tarea quedó hecha."
+        texto += " La tarea quedó hecha."
     return _corto(texto)
 
 
-def mensaje_de_tarea_aprobada(tarea: str, accion: str) -> str:
-    return f"Se aprobó la última fase de «{tarea}» ({accion}): la tarea quedó hecha."
+def mensaje_de_aprobada_por_la_cadena(tarea: str) -> str:
+    """A quienes la hacen, cuando sacaron de la cadena al único que faltaba
+    aprobar: lo que esperaba ya lo habían aprobado todos los que quedan."""
+    return _corto(f"Se aprobó «{tarea}»: ya lo habían aprobado todos los que quedan en la cadena.")
 
 
 def mensaje_de_tarjeta_nueva(quien: str, tarea: str, opciones: list[str] | None, vence: date | None) -> str:
@@ -1156,14 +1198,6 @@ def mensaje_de_tarjetas_nuevas(quien: str, tareas: list[tuple[str, list[str] | N
     vences = [v for _, _, v in tareas if v]
     cuando = f" La primera es para el {min(vences).strftime('%d/%m')}." if vences else ""
     return _corto(f"{quien or 'El equipo'} te pidió {len(tareas)} tarjetas: {lista}.{cuando}")
-
-
-def mensaje_de_devolucion(quien: str, tarea: str, accion: str, fase: str, motivo: str) -> str:
-    """A quien entrega, cuando le devuelven una pieza que ya estaba aprobada."""
-    motivo = " ".join((motivo or "").split())
-    if motivo and motivo[-1] not in ".!?…":
-        motivo += "."
-    return _corto(f"{quien} devolvió «{tarea}» ({accion}) para corregir: {motivo} Te toca entregar {fase}.")
 
 
 def mensaje_de_comentario(quien: str, tarea: str, texto: str) -> str:
@@ -1341,7 +1375,10 @@ def resumen_json(entrega: CalendarioEntrega, fases: list[CalendarioFase], rondas
         "fases": [
             {"id": f.id, "nombre": f.nombre, "estado": f.estado, "rondas": rondas.get(f.id, 0),
              # Lo que hay que cambiar, si la fase la abrió una devolución (0072).
-             "motivo": f.motivo}
+             "motivo": f.motivo,
+             # La armó la plataforma (la de nacer, la de reabrir o las viejas
+             # «Entrega N», 26/11/2026): la pantalla no la nombra.
+             "automatica": es_fase_automatica(f.nombre)}
             for f in fases
         ],
     }

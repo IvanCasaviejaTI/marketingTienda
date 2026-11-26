@@ -367,9 +367,7 @@ async def configurar_entregas(
             await reglas.recalcular(db, entrega, tarea)
             for uid in await reglas.destinatarios_de_la_tarjeta(db, tarea, barra.mundo):
                 if uid != current_user.id and await reglas.avisar(
-                    db, uid,
-                    f"Se aprobó la ronda {version.ronda} de {fase.nombre} de «{tarea.titulo}»: "
-                    "ya la habían aprobado todos los que quedan en la cadena.",
+                    db, uid, reglas.mensaje_de_aprobada_por_la_cadena(tarea.titulo),
                     reglas.referencia(barra.id, tarea.id, version.id, "aprobada"),
                 ):
                     avisados += 1
@@ -378,15 +376,11 @@ async def configurar_entregas(
     # esperando, se le avisa (una vez: la referencia lleva la persona).
     if entrega.momento == "revision" and entrega.aprobador_de_turno_id not in (None, turno_antes):
         version = await _ultima_version(db, entrega.fase_actual_id)
-        fase = await db.get(CalendarioFase, entrega.fase_actual_id)
-        if version is not None and fase is not None:
+        if version is not None:
             nombres = await _nombres(db, [version.subida_por_id])
             if await reglas.avisar(
                 db, entrega.aprobador_de_turno_id,
-                reglas.mensaje_para_revisar(
-                    nombres.get(version.subida_por_id, "La agencia"), version.ronda, fase.nombre,
-                    tarea.titulo, barra.nombre,
-                ),
+                reglas.mensaje_para_revisar(nombres.get(version.subida_por_id, "La agencia"), tarea.titulo, barra.nombre),
                 reglas.referencia(barra.id, tarea.id, version.id, f"revisar-{entrega.aprobador_de_turno_id}"),
             ):
                 avisados += 1
@@ -414,7 +408,7 @@ async def quitar_entregas(
     if hay:
         raise HTTPException(
             status_code=409,
-            detail="Ya hay versiones entregadas: las entregas no se pueden sacar sin perder la historia",
+            detail="Ya se mandó algo a aprobar: las entregas no se pueden sacar sin perder la historia",
         )
     await db.execute(delete(CalendarioFase).where(CalendarioFase.tarea_id == tarea_id))
     await db.execute(delete(CalendarioEntrega).where(CalendarioEntrega.tarea_id == tarea_id))
@@ -668,8 +662,13 @@ async def ver_entregas(
             {
                 "id": f.id, "orden": f.orden, "nombre": f.nombre, "estado": f.estado,
                 "aprobadaEl": f.aprobada_at.isoformat() if f.aprobada_at else None,
-                # Si la abrió una devolución (0072): qué hay que cambiar y quién lo pidió.
+                # Si la abrió una devolución (0072): qué hay que cambiar, quién
+                # lo pidió y cuándo (26/11/2026: «Reabierta el 26/11: …»).
                 "motivo": f.motivo, "abiertaPor": f.abierta_por_id,
+                "abiertaEl": f.created_at.isoformat() if f.created_at else None,
+                # La armó la plataforma (la de nacer, la de reabrir o las
+                # viejas «Entrega N»): la pantalla no la nombra (26/11/2026).
+                "automatica": reglas.es_fase_automatica(f.nombre),
                 "versiones": [version_json(v) for v in versiones if v.fase_id == f.id],
             }
             for f in fases
@@ -969,14 +968,14 @@ async def bajar_zip(
         CalendarioVersionZip, por=CalendarioVersionZip.version_id, valor=version_id,
     ))).first()
     if fila is None:
-        raise HTTPException(status_code=404, detail="Esa versión no tiene un ZIP")
+        raise HTTPException(status_code=404, detail="Ese envío no tiene un ZIP")
     nombre, largo, tarea, barra, entrega = fila
     _exigir_ver_archivos(current_user, tarea, barra, entrega,
-                         no_existe="Esa versión no tiene un ZIP", no_podes="No podés ver esta versión")
+                         no_existe="Ese envío no tiene un ZIP", no_podes="No podés ver este envío")
     if largo is None:
         raise HTTPException(
             status_code=404,
-            detail="El ZIP de esta versión no se guardó porque no había lugar en la base: pedile el link a quien la hace.",
+            detail="El ZIP de este envío no se guardó porque no había lugar en la base: pedile el link a quien la hace.",
         )
     # La sesión del pedido ya no hace falta: se suelta su conexión antes de
     # mandar (FastAPI la cierra recién cuando termina la bajada).
@@ -1135,7 +1134,7 @@ async def control_previo(
     if not imagenes:
         return sin_pedido
     if len(imagenes) > MAX_IMAGENES:
-        raise HTTPException(status_code=422, detail=f"Son demasiadas imágenes: hasta {MAX_IMAGENES} por versión")
+        raise HTTPException(status_code=422, detail=f"Son demasiadas imágenes: hasta {MAX_IMAGENES} por envío")
     leidas = []
     for i, grande in enumerate(imagenes, 1):
         leidas.append(await _leer(grande, MAX_BYTES_IMAGEN, f"La imagen {i}" if len(imagenes) > 1 else "La imagen"))
@@ -1210,7 +1209,7 @@ async def entregar(
     existente = await db.get(CalendarioVersion, versionId)
     if existente is not None:
         if existente.tarea_id != tarea_id:
-            raise HTTPException(status_code=409, detail="Esa versión es de otra tarea")
+            raise HTTPException(status_code=409, detail="Ese envío es de otra tarea")
         # Un reintento de la misma subida: ya quedó.
         return {"id": versionId, "rev": None, "ronda": existente.ronda, "yaExistia": True,
                 "entrega": await _resumen(db, tarea_id)}
@@ -1259,7 +1258,7 @@ async def entregar(
     if not imagenes and not (link or "").strip() and zip_datos is None:
         raise HTTPException(status_code=422, detail="Subí al menos una imagen o pegá el link al original")
     if len(imagenes) > MAX_IMAGENES:
-        raise HTTPException(status_code=422, detail=f"Son demasiadas imágenes: hasta {MAX_IMAGENES} por versión")
+        raise HTTPException(status_code=422, detail=f"Son demasiadas imágenes: hasta {MAX_IMAGENES} por envío")
     if len(miniaturas) != len(imagenes):
         raise HTTPException(status_code=422, detail="Falta la miniatura de alguna imagen: volvé a elegirlas")
     try:
@@ -1365,8 +1364,7 @@ async def entregar(
         if await reglas.avisar(
             db, uid,
             reglas.mensaje_para_revisar(
-                _quien(current_user), ronda, fase.nombre, tarea.titulo, barra.nombre,
-                nota=comentario, reemplaza=reemplaza.ronda if reemplaza is not None else None,
+                _quien(current_user), tarea.titulo, barra.nombre, nota=comentario, reemplaza=reemplaza is not None,
             ),
             reglas.referencia(barra.id, tarea.id, versionId, f"revisar-{uid}"),
         ):
@@ -1447,7 +1445,7 @@ async def sumar_archivos(
     imagenes, miniaturas = imagenes or [], miniaturas or []
     version = await db.get(CalendarioVersion, version_id)
     if version is None:
-        raise HTTPException(status_code=404, detail="Esa versión ya no existe")
+        raise HTTPException(status_code=404, detail="Ese envío ya no existe")
     tarea, barra = await _tarea_y_barra(db, version.tarea_id, current_user, bloquear=True)
     entrega = await _entrega_bloqueada(db, tarea.id)
     if not puede_entregar(current_user, tarea):
@@ -1462,12 +1460,12 @@ async def sumar_archivos(
     if version.fase_id != entrega.fase_actual_id or version.estado != "revision":
         raise HTTPException(
             status_code=409,
-            detail="Esa versión ya no está esperando revisión: mandá una versión nueva",
+            detail="Ese envío ya no está esperando revisión: volvé a mandarlo a aprobar con todo",
         )
     if await reglas.decisiones_de(db, version.id):
         raise HTTPException(
             status_code=409,
-            detail="Ya la empezaron a revisar: para sumar algo, mandá una versión nueva",
+            detail="Ya lo empezaron a revisar: para sumar algo, volvé a mandarlo a aprobar con todo",
         )
     if not imagenes:
         raise HTTPException(status_code=422, detail="Elegí al menos una imagen para sumar")
@@ -1486,9 +1484,9 @@ async def sumar_archivos(
         lugar = MAX_IMAGENES - cuantas
         raise HTTPException(
             status_code=422,
-            detail=(f"Esta versión ya tiene {cuantas} y entran hasta {MAX_IMAGENES}"
+            detail=(f"Este envío ya tiene {cuantas} y entran hasta {MAX_IMAGENES}"
                     + (f": podés sumar {lugar} más" if lugar > 0 else "")
-                    + ". Si hace falta más, mandá una versión nueva"),
+                    + ". Si hace falta más, volvé a mandarlo a aprobar con todo"),
         )
     leidas = []
     for i, (grande, mini) in enumerate(zip(imagenes, miniaturas), 1):
@@ -1511,16 +1509,15 @@ async def sumar_archivos(
         orden += 1
     # Queda en la conversación de la tarjeta: lo ven el equipo y la agencia, y
     # cambia la huella (la tarjeta abierta del otro lado se pone al día sola).
-    nota_limpia = " ".join((nota or "").split())
-    cuantos = "1 archivo" if len(leidas) == 1 else f"{len(leidas)} archivos"
+    # Nombra el envío por su fecha, no por un número (26/11/2026).
     db.add(CalendarioComentario(
         id=reglas.nuevo_id("co"), tarea_id=tarea.id, autor_id=current_user.id,
-        texto=f"Sumé {cuantos} a la versión {version.ronda}" + (f": {nota_limpia}" if nota_limpia else "."),
+        texto=reglas.texto_de_archivos_sumados(len(leidas), version.created_at, nota),
     ))
     await db.flush()
 
     avisados = 0
-    mensaje = reglas.mensaje_de_archivos_sumados(_quien(current_user), len(leidas), version.ronda, tarea.titulo, nota)
+    mensaje = reglas.mensaje_de_archivos_sumados(_quien(current_user), len(leidas), tarea.titulo, nota)
     referencia = reglas.referencia(barra.id, tarea.id, version.id, f"sumados-{cuantas + len(leidas)}")
     for uid in await _a_quien_avisar_lo_entregado(db, entrega, tarea, barra, current_user):
         if await reglas.avisar(db, uid, mensaje, referencia):
@@ -1594,7 +1591,7 @@ async def decidir(
         raise HTTPException(status_code=422, detail=str(exc))
     version = await db.get(CalendarioVersion, version_id)
     if version is None:
-        raise HTTPException(status_code=404, detail="Esa versión ya no existe")
+        raise HTTPException(status_code=404, detail="Ese envío ya no existe")
     if externos.es_externo(current_user):
         # La agencia entrega; aprobar o pedir cambios es de la casa. No se la
         # puede poner en la cadena (ver configurar_entregas) y acá tampoco
@@ -1605,12 +1602,12 @@ async def decidir(
     # Con la entrega bloqueada, se vuelve a leer: otro pudo haber decidido.
     await db.refresh(version)
     if version.fase_id != entrega.fase_actual_id:
-        raise HTTPException(status_code=409, detail="Esa versión ya no es la que está en revisión: recargá")
+        raise HTTPException(status_code=409, detail="Eso ya no es lo que está esperando revisión: recargá")
     if version.estado == reglas.REEMPLAZADA:
         # Mientras la revisaba, la agencia mandó otra (25/11/2026).
         raise HTTPException(
             status_code=409,
-            detail="La agencia mandó una versión nueva mientras revisabas: recargá para ver la última",
+            detail="La agencia volvió a mandar mientras revisabas: recargá para ver lo último",
         )
     if reglas.archivada_sin_terminar(entrega):
         raise HTTPException(
@@ -1658,11 +1655,16 @@ async def devolver_aprobada(
     Pedido de Ivan (17/11/2026): con la última fase aprobada la tarjeta
     quedaba cerrada y no había dónde escribir para "volver para atrás el
     arte". Ahora quien la aprueba (o quien lidera) la devuelve con un texto:
-    se abre una fase nueva al final ("Entrega 2", "Entrega 3"... sin tope),
-    que guarda ese texto, y a quien entrega le llega el aviso. La tarjeta
-    deja de estar finalizada (y archivada, si ya lo estaba) y la tarea vuelve
-    a en proceso: es lo que hace `recalcular` cuando vuelve a haber algo para
-    entregar."""
+    se abre una fase nueva al final, sin tope, que guarda ese texto, y a quien
+    entrega le llega el aviso. La tarjeta deja de estar finalizada (y
+    archivada, si ya lo estaba) y la tarea vuelve a en proceso: es lo que hace
+    `recalcular` cuando vuelve a haber algo para entregar.
+
+    Desde el 26/11/2026 la fase nueva no es «Entrega 2», «Entrega 3»... (Ivan:
+    "eliminar «entrega 1, entrega 2, entrega 3…»"): se llama con la fecha
+    («Reabierta el 26/11», ver reglas.nombre_de_reapertura), queda por dentro
+    y la pantalla muestra el motivo con esa fecha. Las «Entrega N» que ya
+    existen quedan como historia."""
     if externos.es_externo(current_user):
         raise HTTPException(status_code=403, detail="Una cuenta externa no devuelve piezas")
     tarea, barra = await _tarea_y_barra(db, tarea_id, current_user, bloquear=True)
@@ -1679,12 +1681,12 @@ async def devolver_aprobada(
             status_code=403,
             detail="La devuelve quien la aprueba o quien lidera las tareas",
         )
-    fases = (await db.execute(
-        select(CalendarioFase).where(CalendarioFase.tarea_id == tarea.id).order_by(CalendarioFase.orden)
-    )).scalars().all()
-    nombre = reglas.nombre_de_fase_nueva([f.nombre for f in fases])
+    ultimo_orden = (await db.execute(
+        select(func.max(CalendarioFase.orden)).where(CalendarioFase.tarea_id == tarea.id)
+    )).scalar_one()
+    nombre = reglas.nombre_de_reapertura(alcance.hoy_en_uruguay())
     fase = CalendarioFase(
-        id=reglas.nuevo_id("fa"), tarea_id=tarea.id, orden=max((f.orden for f in fases), default=-1) + 1,
+        id=reglas.nuevo_id("fa"), tarea_id=tarea.id, orden=(ultimo_orden if ultimo_orden is not None else -1) + 1,
         nombre=nombre, estado="pendiente", motivo=payload.comentario, abierta_por_id=current_user.id,
     )
     db.add(fase)
@@ -1692,9 +1694,7 @@ async def devolver_aprobada(
     await reglas.recalcular(db, entrega, tarea)
 
     avisados = 0
-    mensaje = reglas.mensaje_de_reapertura(
-        current_user.full_name, tarea.titulo, barra.nombre, nombre, payload.comentario,
-    )
+    mensaje = reglas.mensaje_de_reapertura(current_user.full_name, tarea.titulo, barra.nombre, payload.comentario)
     for uid in await reglas.destinatarios_de_la_tarjeta(db, tarea, barra.mundo):
         if uid != current_user.id and await reglas.avisar(
             db, uid, mensaje, reglas.referencia(barra.id, tarea.id, fase.id, "devuelta"),
@@ -1750,7 +1750,7 @@ async def _aplicar_decision(
         )).all()
     }
     if any(m.imagenId not in ids_imagenes for m in marcas):
-        raise HTTPException(status_code=422, detail="Una marca está sobre una imagen que no es de esta versión")
+        raise HTTPException(status_code=422, detail="Una marca está sobre una imagen que no es de este envío")
     if decision == reglas.AVANZAR and not comentario and reglas.vinieron_todas(
         len(tipos_de_tarea.piezas_del_pedido(tarea.tipo, list(tarea.opciones or []))), len(ids_imagenes),
         version.faltan,
@@ -1817,21 +1817,19 @@ async def _aplicar_decision(
         # Aprobó y sigue la cadena: le toca al siguiente. A quien entrega no
         # se le avisa: no tiene nada que hacer todavía, y sería ruido.
         siguiente = entrega.aprobador_de_turno_id
-        await avisar(siguiente, reglas.mensaje_para_revisar(
-            "", version.ronda, fase.nombre, tarea.titulo, barra.nombre, aprobo_antes=quien,
-        ), f"revisar-{siguiente}")
+        if siguiente is not None and siguiente != current_user.id:
+            mando = (await _nombres(db, [version.subida_por_id])).get(version.subida_por_id, "")
+            await avisar(siguiente, reglas.mensaje_para_revisar(
+                mando, tarea.titulo, barra.nombre, aprobo_antes=quien,
+            ), f"revisar-{siguiente}")
     elif resultado == "cambios":
         for uid in quienes_la_hacen:
-            await avisar(uid, reglas.mensaje_de_cambios(
-                quien, version.ronda, fase.nombre, tarea.titulo, len(marcas),
-            ), "cambios")
+            await avisar(uid, reglas.mensaje_de_cambios(quien, tarea.titulo, len(marcas)), "cambios")
     elif resultado == reglas.AVANZAR:
         # El OK para avanzar (25/11/2026): a quien la hace, que siga con lo
         # que falta. La fase no se aprobó: nada para quien la pidió.
         for uid in quienes_la_hacen:
-            await avisar(uid, reglas.mensaje_de_avanzar(
-                quien, version.ronda, tarea.titulo, comentario,
-            ), "avanzar")
+            await avisar(uid, reglas.mensaje_de_avanzar(quien, tarea.titulo, comentario), "avanzar")
     else:
         terminada = entrega.momento == "aprobada"
         siguiente_fase = None
@@ -1839,7 +1837,7 @@ async def _aplicar_decision(
             siguiente_fase = (await db.get(CalendarioFase, entrega.fase_actual_id)).nombre
         for uid in quienes_la_hacen:
             await avisar(uid, reglas.mensaje_de_aprobacion(
-                quien, version.ronda, fase.nombre, tarea.titulo,
+                quien, fase.nombre, tarea.titulo,
                 siguiente_fase=siguiente_fase, sigue_revisando=None, terminada=terminada,
             ), "aprobada")
         # Finalizada: además, a quien la pidió (16/11/2026).

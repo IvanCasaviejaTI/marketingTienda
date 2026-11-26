@@ -14,6 +14,7 @@ import asyncio
 import io
 import json
 import os
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -365,7 +366,8 @@ def test_lucia_pide_una_tarjeta_para_la_agencia_y_le_llega_a_toda_la_agencia():
             fases = (await s.execute(select(CalendarioFase).where(CalendarioFase.tarea_id == tarea_id))).scalars().all()
         assert t.opciones == ["Header", "Checkout"] and t.detalles == {"cta": "Ver ofertas"}
         assert t.ancla == "inicio" and t.ancla_dias == -3
-        assert e.aprobadores == [d.lucia.id] and [f.nombre for f in fases] == ["Entrega"]
+        # Una sola fase, por dentro y sin número (26/11/2026).
+        assert e.aprobadores == [d.lucia.id] and [f.nombre for f in fases] == ["Pedido"]
         assert "Header (web 1920×416 · mobile 640×260)" in e.brief["detalle"]
         # Un aviso a cada cuenta de la agencia, que dice quién pidió qué; a la otra agencia, nada.
         for u in (d.a1, d.a2):
@@ -1340,8 +1342,8 @@ def test_quien_gestiona_las_tareas_sin_ver_el_calendario_elige_aprobadores():
 # Pedido de Ivan: la acción la arma quien lidera; el equipo de analistas crea
 # las tareas y, debajo de cada una, pide sus materiales. Una pieza se revisa,
 # se devuelve con un texto las veces que haga falta y, aunque ya esté
-# aprobada, se puede volver para atrás: cada vuelta abre otra fase (Entrega 2,
-# Entrega 3...), sin tope.
+# aprobada, se puede volver para atrás: cada vuelta abre otra fase, sin tope.
+# Desde el 26/11/2026, sin números: «Reabierta el 26/11», con el motivo.
 
 async def _detalle(cliente, tarea_id) -> dict:
     r = await cliente.get(f"/calendario/tareas/{tarea_id}/entregas")
@@ -1406,19 +1408,24 @@ def test_la_analista_crea_la_tarea_pide_su_material_y_lo_devuelve_hasta_aprobarl
         assert r.status_code == 422
         r = await lucia.post(f"/calendario/tareas/{pieza}/devolver", json={"comentario": "Cambió el precio: ahora es 2x1"})
         assert r.status_code == 200, r.text
-        assert r.json()["fase"]["nombre"] == "Entrega 2" and r.json()["avisados"] == 1
+        reabierta = reglas.nombre_de_reapertura(alcance.hoy_en_uruguay())
+        assert r.json()["fase"]["nombre"] == reabierta and r.json()["avisados"] == 1
         assert await _estado(d, pieza) == "en-proceso"
         det = await _detalle(nathc, pieza)
         assert det["resumen"]["momento"] == "produccion" and det["puedo"]["entregar"]
         assert det["fases"][1]["motivo"] == "Cambió el precio: ahora es 2x1"
+        # Por dentro: la pantalla no la nombra y muestra el motivo con su fecha.
+        assert [f["automatica"] for f in det["fases"]] == [True, True] and det["fases"][1]["abiertaEl"]
+        assert [f["automatica"] for f in det["resumen"]["fases"]] == [True, True]
         assert det["fases"][1]["abiertaPor"] == d.lucia.id
         assert det["personas"][str(d.lucia.id)]
         avisos = await _avisos(d, nath, pieza)
         assert avisos[-1].mensaje.startswith("Lucia Equipo reabrió")
-        assert "Cambió el precio: ahora es 2x1." in avisos[-1].mensaje and "Entrega 2" in avisos[-1].mensaje
+        assert "Cambió el precio: ahora es 2x1." in avisos[-1].mensaje and "Entrega" not in avisos[-1].mensaje
+        assert avisos[-1].mensaje.endswith("Te toca hacerlo y mandarlo a aprobar.")
         assert (await _tarjeta(lucia, pieza))["columna"] == "en-proceso"
 
-        # 6. Entrega 2: Nath entrega y Lucía la aprueba. Vuelve a quedar hecha.
+        # 6. Lo reabierto: Nath entrega y Lucía la aprueba. Vuelve a quedar hecha.
         assert (await _entregar_link(nathc, pieza, f"ve-3-{d.sufijo}")).status_code == 201
         assert (await _decidir(lucia, f"ve-3-{d.sufijo}", "aprobada")).status_code == 200
         assert await _estado(d, pieza) == "hecha"
@@ -1438,9 +1445,13 @@ def test_devolver_una_aprobada_no_tiene_tope_de_fases():
             if n < 10:
                 r = await lider.post(f"/calendario/tareas/{tarea_id}/devolver", json={"comentario": f"Vuelta {n}"})
                 assert r.status_code == 200, r.text
-                assert r.json()["fase"]["nombre"] == f"Entrega {n + 1}"
+                assert r.json()["fase"]["nombre"] == reglas.nombre_de_reapertura(alcance.hoy_en_uruguay())
         det = await _detalle(lider, tarea_id)
-        assert [f["nombre"] for f in det["fases"]] == ["Entrega"] + [f"Entrega {n}" for n in range(2, 11)]
+        # Sin «Entrega 2»...«Entrega 10» (26/11/2026): la de nacer y cada
+        # reapertura con su fecha, todas por dentro.
+        reabierta = reglas.nombre_de_reapertura(alcance.hoy_en_uruguay())
+        assert [f["nombre"] for f in det["fases"]] == ["Pedido"] + [reabierta] * 9
+        assert all(f["automatica"] for f in det["fases"])
         assert all(f["estado"] == "aprobada" for f in det["fases"])
         assert det["resumen"]["momento"] == "aprobada"
         r = await lider.put(f"/calendario/tareas/{tarea_id}/entregas", json={
@@ -1524,7 +1535,7 @@ def test_aprobado_con_cambios_ya_no_existe_y_las_decisiones_viejas_siguen_valien
         assert det["fases"][0]["versiones"][0]["estado"] == "aprobada"
         assert (await _tarjeta(lider, tarea_id))["columna"] == "finalizado"
         aviso = (await _avisos(d, d.a1, tarea_id))[-1].mensaje
-        assert "aprobó la versión 1" in aviso and "con cambios" not in aviso and "justes" not in aviso
+        assert "aprobó «" in aviso and "versión" not in aviso and "con cambios" not in aviso and "justes" not in aviso
         # El retrabajo la cuenta: una fase aprobada en la ronda 1.
         r = await lider.get("/calendario/entregas/metricas", params={"mundo": MUNDO})
         assert r.status_code == 200, r.text
@@ -1828,7 +1839,7 @@ def test_el_zip_se_guarda_tal_cual_y_lo_bajan_el_equipo_y_su_agencia(monkeypatch
             c = Cliente(d.http, u)
             assert (await c.get(f"/calendario/entregas/imagenes/{imagen}")).status_code == 404, u.full_name
             r = await c.get(f"/calendario/versiones/{version}/zip")
-            assert r.status_code == 404 and r.json()["detail"] == "Esa versión no tiene un ZIP", (u.full_name, r.text)
+            assert r.status_code == 404 and r.json()["detail"] == "Ese envío no tiene un ZIP", (u.full_name, r.text)
         assert (await b1.get(f"/calendario/versiones/{version}/zip")).status_code == 404
         # Una ronda sin ZIP, o que no existe: 404.
         assert (await _decidir(lider, version, "cambios", "Otra vuelta")).status_code == 200
@@ -4031,7 +4042,8 @@ def test_avanzar_devuelve_la_ronda_con_el_ok_y_la_tarea_sigue_abierta():
         t = await _tarjeta(a1, tarea_id)
         assert t["columna"] == "en-proceso" and t["puedo"]["entregar"] is True
         avisos = [n for n in await _avisos(d, d.a1, tarea_id) if n.origen_ref.endswith(":avanzar")]
-        assert len(avisos) == 1 and "dio el OK a la versión 1" in avisos[0].mensaje
+        assert len(avisos) == 1 and "dio el OK a lo que mandaron" in avisos[0].mensaje
+        assert "versión" not in avisos[0].mensaje
         assert "avanzá con lo que falta" in avisos[0].mensaje
         # La tarea no se cerró y a quien la pidió no le llega «hecha».
         assert await _estado(d, tarea_id) == "en-proceso"
@@ -4079,7 +4091,7 @@ def test_avanzar_tiene_las_mismas_reglas_que_aprobar():
         assert r.status_code == 200 and r.json()["resultado"] == "avanzar"
         t = await _tarjeta(lucia, tarea_id)
         assert t["columna"] == "en-proceso" and t["puedo"]["decidir"] is False
-        assert not [n for n in await _avisos(d, d.lucia, tarea_id) if "Te toca revisarla" in n.mensaje]
+        assert not [n for n in await _avisos(d, d.lucia, tarea_id) if "Te toca revisarlo" in n.mensaje]
         # Ya decidida: otro OK llega tarde.
         r = await _decidir(lider, v1, "avanzar")
         assert r.status_code == 409
@@ -4171,14 +4183,14 @@ def test_la_agencia_manda_otra_version_sin_esperar_y_la_anterior_queda_reemplaza
         assert [(v["ronda"], v["estado"]) for v in versiones] == [(1, "reemplazada"), (2, "revision")]
         assert versiones[1]["comentario"] == "Ajuste pedido por WhatsApp"
         # Cada envío avisa, con su nota; el segundo dice qué reemplazó.
-        avisos = [n.mensaje for n in await _avisos(d, d.lucia, tarea_id) if "Te toca revisarla" in n.mensaje]
+        avisos = [n.mensaje for n in await _avisos(d, d.lucia, tarea_id) if "Te toca revisarlo" in n.mensaje]
         assert len(avisos) == 2
         assert "«Va el header»" in avisos[0]
-        assert "versión 2" in avisos[1] and "en lugar de la 1" in avisos[1]
+        assert "reemplazó lo que había mandado a aprobar" in avisos[1] and "versión" not in avisos[1]
         assert "«Ajuste pedido por WhatsApp»" in avisos[1]
         # Nadie decide sobre la reemplazada.
         r = await _decidir(lucia, v1, "aprobada")
-        assert r.status_code == 409 and "versión nueva" in r.json()["detail"], r.text
+        assert r.status_code == 409 and "volvió a mandar" in r.json()["detail"], r.text
         # Aprobar la última cierra la tarjeta: ahí ya no se manda más.
         r = await _decidir(lucia, v2, "aprobada")
         assert r.status_code == 200 and r.json()["entrega"]["momento"] == "aprobada", r.text
@@ -4227,7 +4239,9 @@ def test_sumar_archivos_a_la_version_que_espera(monkeypatch):
         assert len(version["imagenes"]) == 2 and version["estado"] == "revision" and version["ronda"] == 1
         # Queda anotado en la conversación de la tarjeta y le avisa a quien revisa.
         textos = [c["texto"] for c in det["comentarios"]]
-        assert "Sumé 1 archivo a la versión 1: Faltaba el formato historia" in textos
+        # Nombra el envío por su fecha, no por un número (26/11/2026).
+        assert any(re.fullmatch(r"Sumé 1 archivo al envío del \d\d/\d\d: Faltaba el formato historia", t)
+                   for t in textos), textos
         avisos = [n.mensaje for n in await _avisos(d, d.lucia, tarea_id) if "sumó 1 archivo" in n.mensaje]
         assert len(avisos) == 1 and "«Faltaba el formato historia»" in avisos[0]
         # La IA la vuelve a mirar, con lo sumado.
@@ -4242,7 +4256,7 @@ def test_sumar_archivos_a_la_version_que_espera(monkeypatch):
         assert (await _decidir(lucia, v1, "avanzar")).status_code == 200
         assert (await _detalle(a1, tarea_id))["puedo"]["sumar"] is False
         r = await _sumar(a1, v1)
-        assert r.status_code == 409 and "versión nueva" in r.json()["detail"], r.text
+        assert r.status_code == 409 and "volvé a mandarlo a aprobar" in r.json()["detail"], r.text
     correr(prueba)
 
 

@@ -36,7 +36,7 @@ _SOLO_APROBADORES = "Lo que encontró la IA lo ven solo quienes aprueban la piez
 async def _version_visible(db: AsyncSession, version_id: str, usuario: User) -> CalendarioVersion:
     version = await db.get(CalendarioVersion, version_id)
     if version is None:
-        raise HTTPException(status_code=404, detail="Esa versión ya no existe")
+        raise HTTPException(status_code=404, detail="Ese envío ya no existe")
     tarea, barra = await _tarea_y_barra(db, version.tarea_id, usuario)
     if not _puede_ver(usuario, barra.mundo, tarea):
         raise HTTPException(status_code=403, detail="No podés ver esta tarea")
@@ -110,10 +110,10 @@ async def descartar_observacion(
     Solo mientras la versión espera una decisión."""
     version = await _version_visible(db, version_id, current_user)
     if version.estado != "revision":
-        raise HTTPException(status_code=409, detail="Esta versión ya se decidió: recargá para ver cómo quedó")
+        raise HTTPException(status_code=409, detail="Esto ya se decidió: recargá para ver cómo quedó")
     fila = await db.get(CalendarioRevisionIA, version_id, with_for_update=True)
     if fila is None or fila.estado != "lista":
-        raise HTTPException(status_code=404, detail="La IA no dejó observaciones en esta versión")
+        raise HTTPException(status_code=404, detail="La IA no dejó observaciones en este envío")
     try:
         fila.observaciones = revision_ia.descartar(
             list(fila.observaciones or []), observacion_id, payload.descartada, current_user.id,

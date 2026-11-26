@@ -13,6 +13,7 @@ tarea, cómo se cuenta el retrabajo y qué se acepta como imagen, link o brief.
 El recorrido completo (con la base y el navegador) se probó a mano: ver el
 informe del 15/11/2026.
 """
+import re
 from datetime import date
 from types import SimpleNamespace
 
@@ -247,21 +248,35 @@ def test_los_nombres_de_las_fases():
         nombres_de_fases(["x"] * 101)
 
 
-def test_devolver_una_aprobada_abre_entrega_n():
-    from app.services.entregas import mensaje_de_devolucion, nombre_de_fase_nueva, puede_devolver
-    assert nombre_de_fase_nueva(["Entrega"]) == "Entrega 2"
-    assert nombre_de_fase_nueva(["Entrega", "Entrega 2"]) == "Entrega 3"
-    assert nombre_de_fase_nueva(["Boceto", "Arte final"]) == "Entrega 3"
-    # Si alguien ya la nombró así a mano, sigue contando.
-    assert nombre_de_fase_nueva(["Entrega", "entrega 3"]) == "Entrega 4"
+def test_reabrir_una_aprobada_abre_una_fase_con_la_fecha_y_sin_numero():
+    """Ivan (25-26/11/2026): "eliminar «entrega 1, entrega 2, entrega 3…»".
+    Reabrir ya no abre «Entrega 2»: la fase nueva se llama con la fecha y
+    queda por dentro; lo que hay que cambiar va en su motivo."""
+    from app.services.entregas import mensaje_de_reapertura, nombre_de_reapertura, puede_devolver
+    assert nombre_de_reapertura(date(2026, 11, 26)) == "Reabierta el 26/11"
+    assert nombre_de_reapertura(date(2026, 1, 3)) == "Reabierta el 03/01"
     # La devuelve quien aprueba o quien lidera, y solo ya aprobada.
     assert puede_devolver(5, False, [5, 6], "aprobada")
     assert puede_devolver(9, True, [5], "aprobada")
     assert not puede_devolver(9, False, [5], "aprobada")
     for momento in ("produccion", "revision", "cambios"):
         assert not puede_devolver(5, True, [5], momento)
-    texto = mensaje_de_devolucion("Lucía", "Ciber - Banners", "Ciberlunes", "Entrega 2", "  El precio  cambió ")
-    assert texto == "Lucía devolvió «Ciber - Banners» (Ciberlunes) para corregir: El precio cambió. Te toca entregar Entrega 2."
+    texto = mensaje_de_reapertura("Lucía", "Ciber - Banners", "Ciberlunes", "  El precio  cambió ")
+    assert texto == ("Lucía reabrió «Ciber - Banners» (Ciberlunes) para otro cambio: El precio cambió. "
+                     "Te toca hacerlo y mandarlo a aprobar.")
+
+
+@pytest.mark.parametrize("nombre, automatica", [
+    # Las que arma la plataforma: la de nacer, la de reabrir y las de antes del 26/11/2026.
+    ("Pedido", True), ("Reabierta el 26/11", True), ("Reabierta el 3/1", True),
+    ("Entrega", True), ("Entrega 2", True), ("entrega  10", True),
+    # Las que alguien armó a mano nombran el trabajo: esas sí se muestran.
+    ("Boceto", False), ("Arte final", False), ("Adaptaciones", False), ("Entrega final", False),
+    ("Pedido especial", False), ("", False), (None, False),
+])
+def test_cuales_fases_son_automaticas(nombre, automatica):
+    from app.services.entregas import es_fase_automatica
+    assert es_fase_automatica(nombre) is automatica
 
 
 def test_cada_tipo_de_pieza_tiene_fases_por_defecto_y_formulario():
@@ -475,28 +490,74 @@ def test_la_referencia_lleva_a_la_tarea():
 
 
 def test_los_textos_de_los_avisos():
-    assert mensaje_para_revisar("Agencia Sur", 2, "Arte final", "Cenefa Navidad", "Navidad") == (
-        "Agencia Sur entregó la versión 2 de Arte final en «Cenefa Navidad» (Navidad). Te toca revisarla."
+    # Sin números (Ivan, 25-26/11/2026): nombran la tarjeta, no la versión ni la fase.
+    assert mensaje_para_revisar("Publicis", "Ciberlunes - Banners", "Ciberlunes") == (
+        "Publicis mandó a aprobar «Ciberlunes - Banners» (Ciberlunes). Te toca revisarlo."
     )
-    assert "Ahora te toca revisarla a vos" in mensaje_para_revisar(
-        "", 1, "Boceto", "X", "Y", aprobo_antes="Marca",
+    assert mensaje_para_revisar("Publicis", "X", "Y", reemplaza=True) == (
+        "Publicis reemplazó lo que había mandado a aprobar en «X» (Y). Te toca revisarlo."
     )
-    assert mensaje_de_cambios("Promo", 1, "Boceto", "X", 2).endswith("(2 marcas). Te toca entregar la versión 2.")
+    assert mensaje_para_revisar("Publicis", "X", "Y", nota="Va el header").endswith("Dice: «Va el header»")
+    assert mensaje_para_revisar("Publicis", "X", "Y", aprobo_antes="Marca") == (
+        "Marca aprobó lo que mandó Publicis en «X» (Y). Ahora te toca revisarlo a vos."
+    )
+    assert mensaje_para_revisar("", "X", "Y", aprobo_antes="Marca").startswith("Marca aprobó lo que se mandó en «X»")
+    assert mensaje_de_cambios("Promo", "X", 2) == (
+        "Promo pidió cambios en «X» (2 marcas). Te toca corregirlo y volver a mandarlo a aprobar.")
+    assert mensaje_de_cambios("Promo", "X", 0) == (
+        "Promo pidió cambios en «X». Te toca corregirlo y volver a mandarlo a aprobar.")
+    # Una fase armada a mano se nombra; la que arma la plataforma, no.
     aprobada = mensaje_de_aprobacion(
-        "Comercial", 2, "Boceto", "X", siguiente_fase="Arte final", sigue_revisando=None, terminada=False,
+        "Comercial", "Boceto", "X", siguiente_fase="Arte final", sigue_revisando=None, terminada=False,
     )
-    assert aprobada == "Comercial aprobó la versión 2 de Boceto de «X». Te toca entregar Arte final."
+    assert aprobada == "Comercial aprobó «X» (Boceto). Te toca seguir con Arte final."
     assert "con cambios" not in aprobada and "justes" not in aprobada
     assert mensaje_de_aprobacion(
-        "Marca", 1, "Arte final", "X", siguiente_fase=None, sigue_revisando=None, terminada=True,
-    ).endswith("la tarea quedó hecha.")
+        "Marca", "Pedido", "X", siguiente_fase=None, sigue_revisando=None, terminada=True,
+    ) == "Marca aprobó «X». La tarea quedó hecha."
     assert mensaje_de_aprobacion(
-        "Marca", 1, "Boceto", "X", siguiente_fase=None, sigue_revisando="Comercial", terminada=False,
+        "Marca", "Entrega 2", "X", siguiente_fase="Reabierta el 26/11", sigue_revisando=None, terminada=False,
+    ) == "Marca aprobó «X». Te toca seguir con lo que falta."
+    assert mensaje_de_aprobacion(
+        "Marca", "Boceto", "X", siguiente_fase=None, sigue_revisando="Comercial", terminada=False,
     ).endswith("Ahora la revisa Comercial.")
     largo = mensaje_de_aprobacion(
-        "M" * 400, 1, "F" * 400, "T", siguiente_fase=None, sigue_revisando=None, terminada=False,
+        "M" * 400, "F" * 400, "T", siguiente_fase=None, sigue_revisando=None, terminada=False,
     )
     assert len(largo) <= 700
+
+
+def test_ningun_aviso_numera_versiones_ni_entregas():
+    """Lo que Ivan pidió sacar (25-26/11/2026): «versión N», «ronda N» y
+    «Entrega N», en cualquiera de los avisos de la tarjeta."""
+    from datetime import datetime, timezone
+
+    from app.services import entregas as r
+    textos = [
+        r.mensaje_para_revisar("Publicis", "X", "Y"), r.mensaje_para_revisar("Publicis", "X", "Y", reemplaza=True),
+        r.mensaje_para_revisar("Publicis", "X", "Y", aprobo_antes="Marca"),
+        r.mensaje_de_archivos_sumados("Publicis", 2, "X"), r.mensaje_de_reapertura("Lucía", "X", "Y", "Otro precio"),
+        r.mensaje_de_cambios("Lucía", "X", 1), r.mensaje_de_avanzar("Lucía", "X"),
+        r.mensaje_de_aprobacion("Lucía", "Entrega 3", "X", siguiente_fase="Entrega 4", sigue_revisando=None,
+                                terminada=False),
+        r.mensaje_de_aprobada_por_la_cadena("X"),
+        r.texto_de_archivos_sumados(1, datetime(2026, 11, 26, 15, tzinfo=timezone.utc)),
+    ]
+    for texto in textos:
+        assert not re.search(r"\b(versi[oó]n|ronda|entrega) \d", texto, re.I), texto
+        assert "versión" not in texto and "Entrega" not in texto, texto
+
+
+def test_el_comentario_de_archivos_sumados_nombra_el_envio_por_su_fecha():
+    from datetime import datetime, timezone
+
+    from app.services.entregas import texto_de_archivos_sumados
+    # 26/11 a las 01:30 en UTC es 25/11 en Uruguay.
+    assert texto_de_archivos_sumados(1, datetime(2026, 11, 26, 1, 30, tzinfo=timezone.utc), " Faltaba  la historia ") == (
+        "Sumé 1 archivo al envío del 25/11: Faltaba la historia")
+    assert texto_de_archivos_sumados(3, datetime(2026, 11, 26, 15, tzinfo=timezone.utc)) == (
+        "Sumé 3 archivos al envío del 26/11.")
+    assert texto_de_archivos_sumados(2, None) == "Sumé 2 archivos a lo que estaba para revisar."
 
 
 def test_la_campanita_muestra_los_avisos_de_entregas_a_quien_ve_el_calendario():
