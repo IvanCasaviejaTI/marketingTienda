@@ -17,7 +17,7 @@ import { diaEnUruguay } from './fechas'
 import {
   avanzarSinDecirQueFalta, botonGrandeAlRevisar, conOk, diaDelEnvio, enviosPorFecha, esFaseAutomatica, estadoDeFase,
   etiquetaDecision, faltanAlAprobar, fechaDelEnvio, fechaDia, nombreDeFase, pasoEnLaVista, proximoPaso, reaperturas,
-  seAproboSinEllas, seNombranLasFases, textoDeAprobar, type FaseDetalle, type ResumenEntrega, type Tarjeta, type Version,
+  seNombranLasFases, textoDeAprobar, type FaseDetalle, type ResumenEntrega, type Tarjeta, type Version,
 } from './entregas'
 import { descripcionDelPedido, detalleSinPedido, linkValido, pedidoEnLista, type TipoDeTarea } from './tipos-de-tarea'
 
@@ -342,10 +342,6 @@ igual('sin piezas que falten (o sin medir): no pregunta',
   [faltanAlAprobar('aprobada', []), faltanAlAprobar('aprobada', null), faltanAlAprobar('aprobada', undefined)], [null, null, null])
 igual('avanzar y pedir cambios no preguntan', [faltanAlAprobar('avanzar', ['Carrito']), faltanAlAprobar('cambios', ['Carrito'])],
   [null, null])
-// Y una vez aprobada, lo que faltaba es un dato (en gris), no un aviso en rojo.
-igual('lo que faltaba, en gris solo si se aprobó',
-  (['aprobada', 'revision', 'avanzar', 'cambios', 'reemplazada'] as const).map(seAproboSinEllas),
-  [true, false, false, false, false])
 // El día de cada ronda, en el renglón cerrado.
 igual('el día de una ronda', [fechaDia(null), fechaDia('x'), fechaDia('2026-11-19T12:00:00')], ['', '', '19/11'])
 

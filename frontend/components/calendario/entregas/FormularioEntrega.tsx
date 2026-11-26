@@ -8,24 +8,22 @@ import { entregasApi } from '@/lib/api'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { claveDeBorrador } from '@/lib/calendario/borrador'
 import {
-  conLugar, hayQueControlar, mismasImagenes, observacionesParaAvisar, paraAvisar, textosDelControl,
-  type CambioControlado, type ControlPrevio, type ObservacionDelControl,
+  conLugar, hayQueControlar, mismasImagenes, type ControlPrevio, type ObservacionDelControl,
 } from '@/lib/calendario/control-previo'
 import { TIPO_OBSERVACION, agruparIguales, textoDeImagenes } from '@/lib/calendario/revision-ia'
 import {
-  nuevoIdDeVersion, prepararImagen, type DetalleEntregas, type ImagenLista,
+  fechaDelEnvio, nombreDeFase, nuevoIdDeVersion, prepararImagen, type DetalleEntregas, type ImagenLista,
 } from '@/lib/calendario/entregas'
-import {
-  faltanEnLaEntrega, medidaDePieza, primeras, tituloDeLasPiezas, type Medidas, type Pieza,
-} from '@/lib/calendario/piezas'
+import { faltanEnLaEntrega, type Medidas, type Pieza } from '@/lib/calendario/piezas'
+import { estadoDeHallazgo, listaParaQuienManda, piezasDelEnvio, type Hallazgo } from '@/lib/calendario/para-revisar'
 import {
   abrirEntrada, avisoZipSinGuardar, detalleDelZip, leerIndiceZip, medidasDeEntrada, nombreCorto, tipoDeImagen,
   zipSumaImagenes, zipYaResueltas, ZipRaro, type EntradaZip, type EstadoDelZip,
 } from '@/lib/calendario/zip'
-import { LoQueVioLaIA } from './LoQueVioLaIA'
 import { useBorradorDeEntrega } from './borradores'
+import { PiezasQueNoVinieron } from './ParaRevisar'
 import {
-  Aviso, Boton, CAJA, CAMPO, Descargo, LINEA, ListaDeControl, RenglonDeControl, Seccion, TEXTO, TEXTO_SUAVE,
+  Aviso, Boton, CAJA, CAMPO, Descargo, LINEA, ListaDeControl, NumeroDeMarca, RenglonDeControl, Seccion, TEXTO, TEXTO_SUAVE,
 } from './ui'
 
 function detalleDeError(e: unknown): string | null {
@@ -35,78 +33,58 @@ function detalleDeError(e: unknown): string | null {
 
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
 
-/** Una imagen de la ronda; `deZip`: su lugar en el índice del ZIP, si salió de ahí. */
+/** Una imagen del envío; `deZip`: su lugar en el índice del ZIP, si salió de ahí. */
 type Imagen = ImagenLista & { deZip?: number }
 
 /** El ZIP elegido: su índice (null si no se pudo leer acá), las imágenes de
- *  adentro que la persona sacó de la ronda (el servidor no las vuelve a poner)
+ *  adentro que la persona sacó del envío (el servidor no las vuelve a poner)
  *  y el tamaño original de todas sus imágenes (null en una que no se pudo
- *  medir; null entero si no se leyó el índice), para ver si falta alguna
- *  pieza del pedido. */
+ *  medir; null entero si no se leyó el índice), para ver qué piezas del
+ *  pedido van. */
 type ZipElegido = { archivo: File; entradas: EntradaZip[] | null; sacadas: number[]; medidas: (Medidas | null)[] | null }
 
-/** Lo que se avisa antes de mandar (ver AvisoAntesDeMandar). */
-type Avisos = { lista: CambioControlado[]; observaciones: ObservacionDelControl[]; faltan: Pieza[] }
-const soloLoQueFalta = (faltan: Pieza[]): Avisos => ({ lista: [], observaciones: [], faltan })
+/** Lo que se avisa antes de mandar: los renglones que piden que los mire (lo
+ *  mismo que va a ver quien aprueba) y lo que encontró la IA, para la
+ *  miniatura y qué es cada cosa. */
+type Avisos = { filas: Hallazgo[]; observaciones: ObservacionDelControl[] }
 
 /**
- * Entregar una ronda: las imágenes (de la cámara o de la galería), un
- * comentario y el link al original. Las imágenes se achican acá antes de
- * subir.
+ * Mandar a aprobar: los archivos (las imágenes de la cámara o de la galería,
+ * el ZIP y el link al original), una nota y «Mandar a aprobar». Las imágenes
+ * se achican acá antes de subir.
  *
- * Antes, en una ronda que volvía, arriba de las imágenes iba "¿Qué
- * corregiste? Tildá cada marca". Se sacó (Ivan, 19/11/2026: "siento que eso
- * no debería ni siquiera estar. Se supone que la agencia ya leyó los
- * cambios, y una vez que cargan la imagen, vos vas a verificar si esos
- * cambios están hechos"). Lo que hay que corregir se ve en la ficha, con la
- * imagen; acá solo se entrega. Al servidor se le sigue mandando la lista de
- * marcas corregidas, vacía, para no cambiarle el pedido.
+ * Desde el 26/11/2026, sin números ni alarmas (Ivan: "eliminar «entrega 1,
+ * entrega 2, entrega 3…»"; «la forma real de trabajar: primero un key visual
+ * o una placa genérica para probar; aprobada, las adaptaciones; después
+ * otras piezas»). Mandar una parte es lo normal: lo que no va en este envío
+ * se dice abajo de los archivos, como un dato, mientras se arma, y no frena
+ * nada. Lo que quiera contar quien manda va en la nota (hasta ese día había
+ * además un «¿Por qué no va todo?» aparte).
+ *
+ * Antes, en un envío que volvía, arriba de las imágenes iba "¿Qué
+ * corregiste? Tildá cada marca". Se sacó (Ivan, 19/11/2026: "se supone que la
+ * agencia ya leyó los cambios, y una vez que cargan la imagen, vos vas a
+ * verificar si esos cambios están hechos"). Lo que pidieron cambiar se ve
+ * arriba (H-037). Al servidor se le sigue mandando la lista de marcas
+ * corregidas, vacía, para no cambiarle el pedido.
  *
  * La carpeta comprimida (19/11/2026, Ivan: "nos pasan link de WeTransfer o
  * link de Smash o una carpeta comprimida directamente"): al elegir el ZIP se
- * sacan acá las primeras imágenes de adentro y quedan como las imágenes de la
- * ronda, para que quien aprueba las vea y las marque. El ZIP viaja siempre:
- * el servidor lo guarda tal cual, como el original de la ronda ("cuando lo
- * subís deberías de subir la carpeta comprimida"), y con los lugares de
- * imagen que queden pasa a la ronda lo que acá no se pudo mostrar, como las
- * páginas de un PDF. Por eso un ZIP con solo el folleto en PDF alcanza para
- * entregar (lib/calendario/zip.ts).
+ * sacan acá las primeras imágenes de adentro y quedan como las imágenes del
+ * envío, para que quien aprueba las vea y las marque. El ZIP viaja siempre:
+ * el servidor lo guarda tal cual, como el original, y con los lugares de
+ * imagen que queden pasa al envío lo que acá no se pudo mostrar, como las
+ * páginas de un PDF (lib/calendario/zip.ts).
  *
  * Antes de mandar, la IA (20/11/2026, Ivan: "que a la agencia, cuando va a
  * subir los archivos, la IA le diga 'che, pará, acá faltan estas cositas de
- * los cambios'"): con imágenes, "Entregar" las manda primero al control
- * previo. En una ronda que volvió con cambios mira esos cambios; desde el
- * 21/11/2026 también la primera entrega, contra el pedido inicial (Ivan:
- * "No lo hace en la primera entrega, eso está mal"), con sus propios textos.
- * Mientras mira (hasta un minuto) se puede "Mandar sin esperar". Si ve algo
- * que falta o que no se ve claro, lo muestra con "Corregir" o "Mandar
- * igual"; si no, manda solo. Si la IA no está, no hay nada que controlar o
- * falla, manda igual: nunca traba (lib/calendario/control-previo.ts).
- *
- * Las piezas del pedido que faltan (21/11/2026, Ivan: "si yo pido 4 banners
- * y me pasan uno (...) tiene que analizar y decir 'che, pará, acá faltan
- * también los banners X o Y'. Y quizás estaría bueno que le des el espacio
- * a la agencia ahí de escribir por qué no los manda"): eso no lo dice la
- * IA, que a veces lo ve y a veces no, sino la plataforma sola, comparando
- * lo pedido (tarea.piezas) con el tamaño original de cada imagen suelta y
- * de todas las del ZIP (lib/calendario/piezas.ts). Si falta alguna, antes de
- * mandar sale el aviso en cualquier ronda, con lo que vea la IA si vio algo,
- * aunque la IA no esté; y un lugar para escribir por qué no va todo. Si se
- * manda igual, lo que falta y el porqué viajan con la ronda.
- *
- * Cómo se ve el aviso (21/11/2026, Ivan: "las correcciones de la IA están
- * súper mezcladas, no tiene un formato bonito de ver ni nada"): ocupa el
- * lugar del formulario, que hace scroll, y los botones quedan siempre a la
- * vista abajo (ver AvisoAntesDeMandar). Desde el 26/11/2026, con las piezas
- * de ui.tsx: los mismos botones, avisos y renglones que la ficha y el
- * Revisor, sin triángulos ni cajas de color.
- *
- * Lo que la IA encontró en la pieza (24/11/2026, Ivan: "la IA sigue
- * encontrando cosas del lado de Tienda que no encuentra del lado de la
- * agencia (...) la acción era TiendaChecks y le mandaron una placa de
- * Ciberofertas"): el aviso trae también las observaciones, las mismas que
- * ve quien aprueba, con la imagen y dónde. La IA mira la pieza aunque no se
- * haya pedido nada.
+ * los cambios'"): con imágenes, «Mandar a aprobar» las manda primero al
+ * control previo, con lo que no va en este envío (`faltan`: la IA mira lo que
+ * llegó y no marca lo demás). Mientras mira (hasta un minuto) se puede
+ * «Mandar sin esperar». Si ve algo para mirar, lo muestra con los mismos
+ * renglones que va a ver quien aprueba, con «Corregir» o «Mandar igual»; si
+ * no, manda solo. Si la IA no está o falla, manda igual: nunca traba
+ * (lib/calendario/control-previo.ts).
  */
 export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   detalle: DetalleEntregas
@@ -114,26 +92,19 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   onCancelar: () => void
 }) {
   const { resumen, limites } = detalle
-  const fase = resumen.fases.find(f => f.id === resumen.faseActual)
-  const ronda = resumen.ronda + 1
-  // Es una ronda que volvió con cambios (cambia el ejemplo del comentario).
+  // Volvió con cambios (cambia el título y el ejemplo de la nota).
   const volvio = resumen.momento === 'cambios'
-  // Ir y venir (25/11/2026): la que espera revisión queda reemplazada por esta.
-  const reemplaza = resumen.momento === 'revision' ? resumen.ronda : null
-  // Lo que pidieron cambiar en la que volvió (H-037 de la auditoría del
-  // 25/11/2026: el formulario solo decía «Subí la pieza» y las marcas
-  // quedaban dos pantallas más abajo): a la vista mientras se entrega.
   const faseDetalle = detalle.fases.find(f => f.id === resumen.faseActual)
+  const deFase = nombreDeFase(faseDetalle, detalle.fases)
+  // Ir y venir (25/11/2026): lo que espera revisión queda reemplazado por esto.
+  const queEspera = resumen.momento === 'revision' ? faseDetalle?.versiones[faseDetalle.versiones.length - 1] ?? null : null
+  // Lo que pidieron cambiar en el envío que volvió (H-037 de la auditoría del
+  // 25/11/2026: el formulario solo decía «Subí la pieza» y las marcas
+  // quedaban dos pantallas más abajo): a la vista mientras se manda.
   const queVolvio = volvio ? faseDetalle?.versiones[faseDetalle.versiones.length - 1] ?? null : null
-  const pedidoDeCambios = queVolvio
-    ? [
-        ...queVolvio.decisiones.filter(d => d.decision === 'cambios' && d.comentario).map(d => d.comentario as string),
-        ...queVolvio.marcas.map(m => `${m.numero}. ${m.texto}`),
-      ]
-    : []
-  // La primera entrega de la fase: la IA la mira contra el pedido inicial
-  // (21/11/2026). Para el texto de mientras mira.
-  const primera = ronda === 1
+  const comentariosDeCambios = (queVolvio?.decisiones ?? [])
+    .filter(d => d.decision === 'cambios' && d.comentario).map(d => d.comentario as string)
+  const marcasDeCambios = queVolvio?.marcas ?? []
 
   // El id se arma una vez: si la subida se corta y se reintenta, el
   // servidor reconoce que es la misma y no la duplica. Vuelve con lo
@@ -148,13 +119,8 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   const [leyendoZip, setLeyendoZip] = useState(false)
   // El control de la IA antes de mandar: mientras mira, y lo que encontró.
   const [controlando, setControlando] = useState<AbortController | null>(null)
-  // Lo que se avisa antes de mandar: `lista`, lo que vio la IA de lo pedido;
-  // `observaciones`, lo que encontró en la pieza (24/11/2026); `faltan`, las
-  // piezas del pedido que no vienen (las ve la plataforma sola).
   const [avisos, setAvisos] = useState<Avisos | null>(null)
-  // «¿Por qué no va todo?»: lo que escribe quien entrega si falta alguna pieza.
-  const [porQue, setPorQue] = useState('')
-  // Las imágenes que ya miró: si se vuelve a entregar sin cambiarlas, se manda.
+  // Las imágenes que ya miró: si se vuelve a mandar sin cambiarlas, se manda.
   const yaControladas = useRef<Blob[] | null>(null)
   const ocupado = subiendo !== null || controlando !== null
   // Si hay algo cargado: «atrás», recargar o cerrar la pestaña preguntan
@@ -164,7 +130,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   const hayAlgoRef = useRef(false)
   // Y si igual se sale (recargar sin querer, el iPhone, que no pregunta, la
   // sesión que venció), lo cargado queda guardado en este navegador y vuelve
-  // al entregar de nuevo esta tarjeta (H-039; lib/calendario/borrador.ts).
+  // al mandar de nuevo esta tarjeta (H-039; lib/calendario/borrador.ts).
   const { t } = useTranslation()
   const { user } = useCurrentUser()
   const olvidarBorrador = useBorradorDeEntrega({
@@ -173,15 +139,16 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
       fase: resumen.faseActual, ronda: resumen.ronda,
       versiones: detalle.fases.flatMap(f => f.versiones.map(v => v.id)),
     },
-    cargado: { versionId, comentario, link, porQue, imagenes, zip: zip?.archivo.name ?? null },
+    // `porQue` ya no se escribe aparte (26/11/2026): va en la nota.
+    cargado: { versionId, comentario, link, porQue: '', imagenes, zip: zip?.archivo.name ?? null },
     quieto: preparando === 0 && !leyendoZip && subiendo === null,
     alRecuperar: b => {
       // Si ya se empezó a cargar otra cosa, manda lo nuevo.
       if (hayAlgoRef.current) return
       setVersionId(b.versionId)
-      setComentario(b.comentario)
+      // Lo guardado antes del 26/11/2026 puede traer un porqué aparte: a la nota.
+      setComentario([b.comentario, b.porQue].map(x => x.trim()).filter(Boolean).join('\n'))
       setLink(b.link)
-      setPorQue(b.porQue)
       setImagenes(b.imagenes.map(im => ({ ...im, vista: URL.createObjectURL(im.mini) })))
       toast.success(b.zip ? t('calendario.entrega.recuperadoSinZip', { zip: b.zip }) : t('calendario.entrega.recuperado'), {
         duration: 10_000,
@@ -199,7 +166,6 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
     setZip(null)
     setComentario('')
     setLink('')
-    setPorQue('')
   }
   const cancelarRef = useRef(onCancelar)
   useEffect(() => {
@@ -250,7 +216,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   const galeriaRef = useRef<HTMLInputElement>(null)
   const zipRef = useRef<HTMLInputElement>(null)
   const topeZip = limites.bytesZip ?? 40 * 1024 * 1024
-  // Las imágenes de la ronda que salieron del ZIP (su lugar en el índice).
+  // Las imágenes del envío que salieron del ZIP (su lugar en el índice).
   const deZip = imagenes.flatMap(im => (im.deZip != null ? [im.deZip] : []))
   const estadoZip: EstadoDelZip | null = zip ? { entradas: zip.entradas, tomadas: deZip, sacadas: zip.sacadas } : null
 
@@ -258,14 +224,14 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   const esLaUltima = resumen.fases.length > 0 && resumen.fases[resumen.fases.length - 1].id === resumen.faseActual
   const linkMalo = link.trim() !== '' && !/^https?:\/\//i.test(link.trim())
   const lugar = limites.imagenes - imagenes.length - preparando
-  // Si al entregar el servidor saca del ZIP alguna imagen más para la ronda
+  // Si al mandar el servidor saca del ZIP alguna imagen más para el envío
   // (las páginas de un PDF, 19/11/2026).
   const zipDaImagenes = !!estadoZip && zipSumaImagenes(estadoZip, lugar)
   // Los materiales son las imágenes y/o el link (16/11/2026): con uno alcanza.
   // Un ZIP solo, si de adentro sale alguna imagen para ver.
   const hayMateriales = imagenes.length > 0 || (link.trim() !== '' && !linkMalo) || zipDaImagenes
 
-  /** Las piezas del pedido que no vienen en lo que se entrega: las imágenes
+  /** Las piezas del pedido que no van en lo que se manda: las imágenes
    *  sueltas y todas las del ZIP, con su tamaño original. Null si no se
    *  puede saber (solo un link, algo del ZIP sin medir). */
   function loQueFalta(): Pieza[] | null {
@@ -276,12 +242,18 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
     const todas = zip ? (zip.medidas ? [...sueltas, ...zip.medidas] : null) : sueltas
     return faltanEnLaEntrega(detalle.tarea.piezas, todas)
   }
+  // Lo que no va en este envío, mientras se arma: un dato, no un error.
+  const faltanAhora = hayMateriales && preparando === 0 && !leyendoZip ? loQueFalta() : null
+  const piezasDeEsteEnvio = faltanAhora
+    ? piezasDelEnvio(faltanAhora.map(p => p.nombre), null, detalle.tarea.piezas?.length ?? 0)
+    : null
+  const esUnaParte = !!piezasDeEsteEnvio && !piezasDeEsteEnvio.todas
 
   async function agregar(archivos: FileList | null) {
     if (!archivos || archivos.length === 0) return
     const lista = Array.from(archivos)
     if (lista.length > lugar) {
-      toast.error(`Entran hasta ${limites.imagenes} imágenes por versión: se tomaron las primeras ${Math.max(0, lugar)}.`)
+      toast.error(t('calendario.entrega.entranHasta', { n: limites.imagenes, m: Math.max(0, lugar) }))
     }
     const tomadas = lista.slice(0, Math.max(0, lugar))
     setPreparando(n => n + tomadas.length)
@@ -341,8 +313,8 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
         return
       }
       // El tamaño original de todas las imágenes de adentro, también las que
-      // no entran en la ronda, leído del principio de cada una: para ver si
-      // falta alguna pieza del pedido (21/11/2026).
+      // no entran en el envío, leído del principio de cada una: para ver qué
+      // piezas del pedido van (21/11/2026).
       let medidas: (Medidas | null)[] | null = null
       if (entradas) {
         medidas = []
@@ -363,7 +335,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
           const preparada = await prepararImagen(new File([datos], nombreCorto(e.nombre), { type: tipoDeImagen(e.nombre) }))
           setImagenes(prev => [...prev, { ...preparada, deZip: e.indice }])
         } catch {
-          // Esa no se pudo sacar acá: queda adentro del ZIP, y al entregar la
+          // Esa no se pudo sacar acá: queda adentro del ZIP, y al mandar la
           // saca el servidor si queda lugar.
         } finally {
           setPreparando(n => n - 1)
@@ -376,25 +348,23 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
     }
   }
 
-  /** "Entregar": con imágenes, primero la IA (los cambios pedidos o, en la
-   *  primera entrega, el pedido inicial). Lo que falta del pedido lo ve la
-   *  plataforma sola, siempre igual, y se avisa haya dicho algo la IA o no. */
-  async function entregar() {
+  /** «Mandar a aprobar»: con imágenes, primero la IA, con lo que no va en
+   *  este envío (`faltan`, 26/11/2026: así mira lo que llegó). Si ve algo
+   *  para mirar, se avisa; si no, se manda. Mandar una parte no frena nada. */
+  async function mandarAAprobar() {
     if (!hayMateriales || linkMalo || ocupado) return
-    const faltan = loQueFalta() ?? []
     const grandes = imagenes.map(im => im.grande)
     if (!hayQueControlar(grandes.length)
       || (yaControladas.current && mismasImagenes(yaControladas.current, grandes))) {
-      // Sin nada para la IA (o ya miró estas): si falta alguna pieza, se avisa igual.
-      if (faltan.length > 0) {
-        setAvisos(soloLoQueFalta(faltan))
-        return
-      }
+      // Sin nada para la IA (o ya miró estas, y se tocó «Corregir»): se manda.
       await enviar()
       return
     }
     const form = new FormData()
     form.append('comentario', comentario.trim())
+    // El mismo JSON que al mandar: si no se pudo medir, no va (no se sabe).
+    const faltan = loQueFalta()
+    if (faltan) form.append('faltan', JSON.stringify(faltan.map(p => p.nombre)))
     imagenes.forEach((im, i) => form.append('imagenes', im.grande, `imagen-${i + 1}.jpg`))
     const ac = new AbortController()
     setControlando(ac)
@@ -403,18 +373,16 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
       control = (await entregasApi.controlPrevio(detalle.tarea.id, form, ac.signal)).data
     } catch {
       // Falló o tardó demasiado: se manda igual (nunca traba). Si fue
-      // "Mandar sin esperar", ya se está mandando.
+      // «Mandar sin esperar», ya se está mandando.
       control = null
     } finally {
       setControlando(c => (c === ac ? null : c))
     }
     if (ac.signal.aborted) return
     yaControladas.current = grandes
-    // Si la IA no estuvo o no vio nada, las listas vienen vacías: lo que falta va igual.
-    const lista = paraAvisar(control)
-    const observaciones = observacionesParaAvisar(control)
-    if (lista.length > 0 || observaciones.length > 0 || faltan.length > 0) {
-      setAvisos({ lista, observaciones, faltan })
+    const filas = listaParaQuienManda(control)
+    if (filas.length > 0) {
+      setAvisos({ filas, observaciones: control?.observaciones ?? [] })
       return
     }
     await enviar()
@@ -423,12 +391,6 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   function mandarSinEsperar() {
     controlando?.abort()
     setControlando(null)
-    // Sin esperar a la IA. Lo que falta del pedido no la necesita: se avisa igual.
-    const faltan = loQueFalta() ?? []
-    if (faltan.length > 0) {
-      setAvisos(soloLoQueFalta(faltan))
-      return
-    }
     void enviar()
   }
 
@@ -440,20 +402,19 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
     form.append('link', link.trim())
     // Ya no se tilda qué se corrigió (ver arriba): va la lista vacía.
     form.append('corregidas', '[]')
-    // Lo que falta del pedido y por qué (21/11/2026): lo ven quien aprueba y
-    // la agencia, en la ronda. Se vuelve a mirar acá por si sacó o sumó algo.
-    // Si se pudo medir, la lista va siempre, también vacía: así quien revisa
-    // sabe que está todo. Si no se pudo, no va, y nadie dice que está todo
-    // (H-035 de la auditoría del 25/11/2026).
+    // Lo que no va en este envío (21/11/2026): lo ve quien aprueba al
+    // revisar, como un dato, y la IA no lo marca. Se vuelve a mirar acá por
+    // si sacó o sumó algo. Si se pudo medir, la lista va siempre, también
+    // vacía: así quien revisa sabe que va todo. Si no se pudo, no va, y nadie
+    // dice que va todo (H-035 de la auditoría del 25/11/2026).
     const faltan = loQueFalta()
     if (faltan) form.append('faltan', JSON.stringify(faltan.map(p => p.nombre)))
-    if (faltan?.length && porQue.trim()) form.append('porQueFaltan', porQue.trim())
     imagenes.forEach((im, i) => {
       form.append('imagenes', im.grande, `imagen-${i + 1}.jpg`)
       form.append('miniaturas', im.mini, `miniatura-${i + 1}.jpg`)
     })
     if (zip && estadoZip) {
-      // Siempre: el servidor lo guarda tal cual, como el original de la ronda.
+      // Siempre: el servidor lo guarda tal cual, como el original.
       form.append('zip', zip.archivo, zip.archivo.name)
       // Las que ya van como imágenes, y las que la persona sacó, no se vuelven
       // a poner ni se revisan dos veces.
@@ -463,76 +424,75 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
     try {
       const { data } = await entregasApi.entregar(detalle.tarea.id, form, f => setSubiendo(f))
       imagenes.forEach(im => URL.revokeObjectURL(im.vista))
-      // Con una sola fase (la "Entrega" de las tarjetas) no se nombra la fase.
-      const deFase = resumen.fases.length > 1 ? ` de ${fase?.nombre ?? 'la fase'}` : ''
       hayAlgoRef.current = false
       olvidarBorrador()
       if (data.zip && !data.zip.guardado) {
-        // Entregada igual; el ZIP no entró en la base (no se borra nada para hacerle lugar).
-        toast.warning(`Mandaste la versión ${ronda}${deFase}. ${avisoZipSinGuardar(link.trim() !== '', true)}`)
+        // Mandado igual; el ZIP no entró en la base (no se borra nada para hacerle lugar).
+        toast.warning(t('calendario.entrega.listoSinZip', { aviso: avisoZipSinGuardar(link.trim() !== '', true) }))
       } else {
-        toast.success(`Mandaste la versión ${ronda}${deFase}. Quedó en «Esperando feedback»: le avisamos a quien la revisa.`)
+        toast.success(t('calendario.entrega.listo'))
       }
       onListo()
     } catch (e) {
-      toast.error(detalleDeError(e) ?? 'No se pudo entregar. Revisá la conexión y probá de nuevo: no se pierde nada.')
+      toast.error(detalleDeError(e) ?? 'No se pudo mandar. Revisá la conexión y probá de nuevo: no se pierde nada.')
       setSubiendo(null)
     }
   }
+
+  const titulo = volvio ? t('calendario.entrega.volverAMandar') : t('calendario.entrega.mandarAAprobar')
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* La caja es ancha (19/11/2026, ver VistaEntregas): el formulario va al
           medio, con aire a los costados, para que los campos no se estiren.
-          Si hay algo que avisar antes de mandar, el aviso ocupa su lugar
+          Si hay algo que mirar antes de mandar, el aviso ocupa su lugar
           (21/11/2026): hace scroll y los botones quedan abajo, a la vista. */}
       <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
       {avisos ? (
         <AvisoAntesDeMandar
-          faltan={avisos.faltan} lista={avisos.lista} observaciones={avisos.observaciones}
-          fotos={imagenes.map(im => im.vista)} inicial={primera} porQue={porQue} onPorQue={setPorQue}
+          filas={avisos.filas} observaciones={avisos.observaciones} piezas={piezasDeEsteEnvio}
+          fotos={imagenes.map(im => im.vista)}
         />
       ) : (
       <div className="mx-auto w-full max-w-3xl space-y-6">
         <div>
-          <h3 className={`text-lg font-semibold leading-snug ${TEXTO}`}>
-            {reemplaza != null
-              ? `Mandar la versión ${ronda}${resumen.fases.length > 1 ? ` de ${fase?.nombre}` : ''}`
-              : resumen.fases.length === 1
-                ? (ronda === 1 ? 'Entregar los materiales' : `Entregar la versión ${ronda}`)
-                : `Entregar ${ronda === 1 ? fase?.nombre : `la versión ${ronda} de ${fase?.nombre}`}`}
-          </h3>
-          <p className={`mt-0.5 text-sm ${TEXTO_SUAVE}`}>
-            Subí la pieza (hasta {limites.imagenes} imágenes, o el ZIP con las piezas) y/o pegá el link al original. La van a revisar en el orden de la cadena.
-          </p>
+          <h3 className={`text-lg font-semibold leading-snug ${TEXTO}`}>{deFase ? `${titulo} · ${deFase}` : titulo}</h3>
+          <p className={`mt-0.5 text-sm ${TEXTO_SUAVE}`}>{t('calendario.entrega.bajada', { n: limites.imagenes })}</p>
         </div>
 
         {/* Ir y venir (25/11/2026): sin esperar respuesta. */}
-        {reemplaza != null && (
-          <Aviso>
-            La versión {reemplaza} todavía no la revisaron: esta la reemplaza y van a ver esta. La {reemplaza} queda en el historial.
-          </Aviso>
+        {queEspera && (
+          <Aviso>{t('calendario.entrega.reemplaza', { fecha: fechaDelEnvio(queEspera.fecha) })}</Aviso>
         )}
 
-        {/* Lo que pidieron cambiar en la que volvió, a la vista (H-037). */}
-        {pedidoDeCambios.length > 0 && (
-          // Rojo: son cambios pedidos, como las marcas. Una raya, no una caja.
+        {/* Lo que pidieron cambiar en el envío que volvió, a la vista (H-037):
+            lo escrito y las marcas, con su número rojo como en la imagen. */}
+        {(comentariosDeCambios.length > 0 || marcasDeCambios.length > 0) && (
           <Aviso tono="peligro" titulo="Lo que te pidieron cambiar">
-            <ul className="space-y-1">
-              {pedidoDeCambios.map((p, i) => <li key={i} className="whitespace-pre-line">{p}</li>)}
-            </ul>
+            {comentariosDeCambios.map((c, i) => <p key={i} className="whitespace-pre-line">«{c}»</p>)}
+            {marcasDeCambios.length > 0 && (
+              <ol className={`space-y-1 ${comentariosDeCambios.length > 0 ? 'mt-1.5' : ''}`}>
+                {marcasDeCambios.map(m => (
+                  <li key={m.id} className="flex items-start gap-2">
+                    <NumeroDeMarca numero={m.numero} className="mt-px !h-5 !min-w-[1.25rem]" />
+                    <span className="min-w-0">{m.texto}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
           </Aviso>
         )}
 
-        {/* Devuelta después de aprobada (17/11/2026): lo que pidieron cambiar,
-            arriba de todo, para entregar sabiendo qué corregir. */}
-        {fase?.motivo && (
-          <Aviso tono="peligro" titulo="Lo que pidieron cambiar">
-            <p className="whitespace-pre-line">{fase.motivo}</p>
+        {/* Reabierta después de aprobada (17/11/2026): lo que se pidió,
+            arriba de todo, para mandar sabiendo qué cambiar. */}
+        {faseDetalle?.motivo && (
+          <Aviso tono="peligro" titulo={t('calendario.entrega.alReabrir')}>
+            <p className="whitespace-pre-line">{faseDetalle.motivo}</p>
           </Aviso>
         )}
 
-        <Seccion id="las-imagenes" nivel={4} titulo="Las imágenes" cuenta={`${imagenes.length} de ${limites.imagenes}`}>
+        {/* Una sola zona de archivos: las imágenes, el ZIP y el link al original. */}
+        <Seccion id="los-archivos" nivel={4} titulo={t('calendario.entrega.archivos')} cuenta={`${imagenes.length} de ${limites.imagenes}`}>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {imagenes.map((im, i) => (
               <div key={im.vista} className={`relative aspect-square overflow-hidden bg-slate-50 dark:bg-slate-800 ${CAJA}`}>
@@ -620,13 +580,28 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
               data-testid="elegir-zip"
               onChange={e => { void elegirZip(e.target.files); e.target.value = '' }} />
             {/* Solo si de verdad no hay nada para ver: un PDF ya no cuenta
-                como "nada" (sus páginas las saca el servidor al entregar). */}
+                como "nada" (sus páginas las saca el servidor al mandar). */}
             {zip && !leyendoZip && preparando === 0 && imagenes.length === 0 && !link.trim() && !zipDaImagenes && (
               <Aviso tono="atencion" className="mt-2">
                 Del ZIP no sale ninguna imagen para mostrar: subí una o pegá el link, así quien aprueba ve la pieza.
               </Aviso>
             )}
           </div>
+
+          <label className="mt-3 block">
+            <span className="etiqueta-campo">Link al original (WeTransfer, Smash…)</span>
+            <input
+              type="url"
+              value={link}
+              onChange={e => setLink(e.target.value)}
+              placeholder="https://we.tl/…"
+              maxLength={1000}
+              aria-invalid={linkMalo}
+              className={CAMPO}
+            />
+            {linkMalo && <span className="mt-1 block text-xs text-red-700 dark:text-red-400">Tiene que empezar con http:// o https://</span>}
+          </label>
+
           {/* Las imágenes se achican antes de subir (la base es chica): sirven
               para revisar, no para publicar. El original es el ZIP, que se
               guarda tal cual (19/11/2026), o el link. En la última fase se
@@ -642,36 +617,31 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
                 : 'Se achican para revisar (1600 px, JPEG). Para que el equipo baje el archivo final, subí el ZIP o pegá el link al original.'}
             </p>
           )}
+
+          {/* Lo que no va en este envío, mientras se arma: un dato, no un
+              error (mandar por partes es lo normal). */}
+          {piezasDeEsteEnvio && (
+            <div className={`mt-3 border-t pt-3 ${LINEA}`}>
+              <PiezasQueNoVinieron piezas={piezasDeEsteEnvio} enEsteEnvio={false} />
+              {esUnaParte && <p className={`mt-0.5 text-sm ${TEXTO_SUAVE}`}>{t('calendario.entrega.porPartes')}</p>}
+            </div>
+          )}
         </Seccion>
 
-        <div className="grid gap-3">
-          <label className="block">
-            <span className="etiqueta-campo">Nota de este envío (opcional)</span>
-            <textarea
-              value={comentario}
-              onChange={e => setComentario(e.target.value)}
-              rows={3}
-              maxLength={5000}
-              placeholder={volvio ? 'Ej: Agrandé el precio y saqué el fondo azul.'
-                : reemplaza != null ? 'Ej: faltaba el formato historia, o el ajuste pedido por WhatsApp'
-                  : 'Algo que tengan que saber al revisarla'}
-              className={`${CAMPO} !h-auto py-2`}
-            />
-          </label>
-          <label className="block">
-            <span className="etiqueta-campo">Link al original (WeTransfer, Smash…)</span>
-            <input
-              type="url"
-              value={link}
-              onChange={e => setLink(e.target.value)}
-              placeholder="https://we.tl/…"
-              maxLength={1000}
-              aria-invalid={linkMalo}
-              className={CAMPO}
-            />
-            {linkMalo && <span className="mt-1 block text-xs text-red-700 dark:text-red-400">Tiene que empezar con http:// o https://</span>}
-          </label>
-        </div>
+        <label className="block">
+          <span className="etiqueta-campo">{t('calendario.entrega.nota')}</span>
+          <textarea
+            value={comentario}
+            onChange={e => setComentario(e.target.value)}
+            rows={3}
+            maxLength={5000}
+            placeholder={volvio ? 'Ej: Agrandé el precio y saqué el fondo azul.'
+              : esUnaParte ? t('calendario.entrega.notaDeUnaParte')
+                : queEspera ? 'Ej: faltaba el formato historia, o el ajuste pedido por WhatsApp'
+                  : 'Algo que tengan que saber al revisarlo'}
+            className={`${CAMPO} !h-auto py-2`}
+          />
+        </label>
       </div>
       )}
       </div>
@@ -683,7 +653,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
           <p className="flex flex-1 items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
             <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-slate-500 dark:text-slate-400" aria-hidden />
             <span>
-              {textosDelControl(primera).mirando}{' '}
+              {t('calendario.entrega.iaMirando')}{' '}
               <span className="text-slate-500 dark:text-slate-400">Puede tardar un minuto.</span>
             </span>
           </p>
@@ -702,17 +672,12 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
         <Boton onClick={cancelar} disabled={ocupado}>Cancelar</Boton>
         <Boton
           variante="primario"
-          onClick={() => void entregar()}
+          onClick={() => void mandarAAprobar()}
           disabled={!hayMateriales || preparando > 0 || leyendoZip || linkMalo || ocupado}
           cargando={subiendo !== null}
           className="ml-auto flex-1 sm:flex-none"
         >
-          {subiendo !== null ? `Subiendo… ${Math.round(subiendo * 100)}%`
-            // Con varias fases, la primera ronda de cada una se nombra por la
-            // fase ("Entregar Entrega 2"), igual que el título: "Entregar
-            // ronda 1" debajo de "Entregar Entrega 2" confundía (17/11/2026).
-            : reemplaza != null ? `Mandar versión ${ronda}`
-              : resumen.fases.length > 1 && ronda === 1 && fase ? `Entregar ${fase.nombre}` : `Entregar versión ${ronda}`}
+          {subiendo !== null ? `Subiendo… ${Math.round(subiendo * 100)}%` : t('calendario.entrega.mandarAAprobar')}
         </Boton>
       </div>
       )}
@@ -721,183 +686,107 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   )
 }
 
+const TIPOS = TIPO_OBSERVACION as Record<string, string>
+
 /**
- * El aviso antes de mandar (21/11/2026). Ivan: "las correcciones de la IA
- * están súper mezcladas, no tiene un formato bonito de ver ni nada". Antes iba
- * en la barra de los botones: arriba un renglón largo en negrita y ámbar con
- * todas las piezas que faltaban seguidas por comas, abajo «Ojo: parece que
- * falta algo del pedido» con tarjetitas amarillas y un número violeta, y al
- * final el campo. Es un solo bloque, en el lugar del formulario:
- *
- * - un título claro, sin el triángulo rojo (26/11/2026: era uno de los
- *   «emojis de advertencia» que veía Ivan);
- * - «Piezas que faltan 10»: una tabla de dos columnas, el nombre y la medida
- *   en gris, separadas por una línea (eran recuadros grises). Si son muchas,
- *   las primeras 6 y «Ver las otras 4» (lib/calendario/piezas.ts);
- * - «Lo que se pidió 2» (o «Los cambios que se pidieron»): un renglón por
- *   cosa pedida que falta o hay que revisar, con su estado, lo pedido en
- *   negrita y lo que vio la IA abajo (LoQueVioLaIA, el mismo que ve quien
- *   aprueba en el Revisor);
- * - «Lo que encontró la IA en la pieza 3» (24/11/2026): cada observación, la
- *   misma que ve quien aprueba, con la miniatura de su imagen y un aro donde
- *   la vio; con «Revisar» adelante, como en el Revisor (eran tarjetas rosas
- *   y ámbar con «Importante» y «A revisar»);
- * - el único descargo de la IA (Descargo), el campo «¿Por qué no va todo?
- *   (opcional)» si falta alguna pieza, y los botones abajo, siempre a la
- *   vista (los pone FormularioEntrega en su barra).
+ * Antes de mandar (21/11/2026; Ivan: "las correcciones de la IA están súper
+ * mezcladas, no tiene un formato bonito de ver ni nada"). Ocupa el lugar del
+ * formulario, que hace scroll, y los botones («Corregir» o «Mandar igual»)
+ * quedan abajo, a la vista. Desde el 26/11/2026 son los mismos renglones que
+ * va a ver quien aprueba (RenglonDeControl; ver para-revisar.ts), en el mismo
+ * orden: lo que se pidió, con su estado («Falta», «Revisar»), y lo que
+ * encontró la IA en la pieza, con la miniatura de su imagen y un aro donde lo
+ * vio. Solo lo que pide que lo mires: lo que está bien no frena nada. Lo que
+ * no va en este envío va abajo, como un dato y no como un error (hasta ese
+ * día era una tabla «Piezas que faltan 10» arriba de todo, y un KV salía con
+ * alarma). El descargo de la IA, una vez, al pie.
  */
-function AvisoAntesDeMandar({ faltan, lista, observaciones, fotos, inicial, porQue, onPorQue }: {
-  faltan: Pieza[]
-  lista: CambioControlado[]
+function AvisoAntesDeMandar({ filas, observaciones, piezas, fotos }: {
+  filas: Hallazgo[]
+  /** Lo que encontró la IA, tal cual vino del control: qué es cada cosa. */
   observaciones: ObservacionDelControl[]
-  /** Las imágenes que se van a entregar (blob:), en su orden: para las miniaturas. */
+  piezas: ReturnType<typeof piezasDelEnvio>
+  /** Las imágenes que se van a mandar (blob:), en su orden: para las miniaturas. */
   fotos: string[]
-  /** La primera entrega de la fase: lo controlado es el pedido inicial. */
-  inicial: boolean
-  porQue: string
-  onPorQue: (texto: string) => void
 }) {
-  const [todas, setTodas] = useState(false)
+  const { t } = useTranslation()
   const titulo = useRef<HTMLHeadingElement>(null)
   // Al aparecer, el título con el foco (y a la vista): es lo que sigue leer.
   useEffect(() => { titulo.current?.focus() }, [])
-  const { vistas, resto } = primeras(faltan)
-  const piezas = todas ? faltan : vistas
+  const tipoDe = (h: Hallazgo) => {
+    const o = observaciones.find(x => x.id != null && x.id === h.observacionId)
+    return o ? TIPOS[o.tipo] ?? 'Otro' : null
+  }
+  // Lo mismo en varias imágenes, una sola vez (25/11/2026: "¿se repiten?").
+  const grupos = agruparIguales(
+    filas.map(h => ({ h, tipo: h.de === 'ia' ? tipoDe(h) ?? 'ia' : `${h.de}:${h.id}`, gravedad: h.nivel ?? '', texto: h.texto })),
+    x => x.h.de === 'ia',
+  ).map(g => g.map(x => x.h))
   return (
-    <section aria-labelledby="antes-de-mandar" className="mx-auto w-full max-w-3xl space-y-6">
-      <h3
-        id="antes-de-mandar"
-        ref={titulo}
-        tabIndex={-1}
-        className={`text-lg font-semibold leading-snug outline-none ${TEXTO}`}
-      >
-        Antes de mandar, revisá esto
-      </h3>
-
-      {faltan.length > 0 && (
-        <Seccion
-          id="piezas-que-faltan"
-          nivel={4}
-          titulo={tituloDeLasPiezas(faltan)}
-          cuenta={faltan.length}
-          bajada="Ninguna imagen tiene esa medida (vale una más grande, con la misma proporción)."
+    <section aria-labelledby="antes-de-mandar" className="mx-auto w-full max-w-3xl space-y-5">
+      <div>
+        <h3
+          id="antes-de-mandar"
+          ref={titulo}
+          tabIndex={-1}
+          className={`text-lg font-semibold leading-snug outline-none ${TEXTO}`}
         >
-          <ul className={`grid border-t sm:grid-cols-2 sm:gap-x-6 ${LINEA}`}>
-            {piezas.map((p, i) => (
-              <li key={`${i}-${p.nombre}`} className={`flex min-w-0 items-baseline justify-between gap-3 border-b py-2 ${LINEA}`}>
-                <span className={`min-w-0 break-words text-sm leading-snug ${TEXTO}`}>{p.nombre}</span>
-                <span className={`shrink-0 text-xs tabular-nums ${TEXTO_SUAVE}`}>{medidaDePieza(p)}</span>
-              </li>
-            ))}
-          </ul>
-          {resto > 0 && (
-            <Boton variante="link" onClick={() => setTodas(v => !v)} aria-expanded={todas} className="-ml-2 mt-1">
-              {todas ? 'Ver menos' : `Ver las otras ${resto}`}
-            </Boton>
-          )}
-        </Seccion>
-      )}
+          {t('calendario.entrega.antesDeMandar')}
+        </h3>
+        <p className={`mt-0.5 text-sm ${TEXTO_SUAVE}`}>{t('calendario.entrega.antesDeMandarBajada')}</p>
+      </div>
 
-      {lista.length > 0 && (
-        <Seccion
-          id="lo-que-vio-la-ia"
-          nivel={4}
-          titulo={inicial ? 'Lo que se pidió' : 'Los cambios que se pidieron'}
-          cuenta={lista.length}
-        >
-          <div className={`border-y ${LINEA}`}>
-            <LoQueVioLaIA cambios={lista} />
-          </div>
-        </Seccion>
-      )}
+      <ListaDeControl className={`border-y ${LINEA}`}>
+        {grupos.map(g => {
+          const h = g[0]
+          const enImagenes = g.map(x => x.imagen).filter((n): n is number => n != null)
+          const esIA = h.de === 'ia'
+          return (
+            <RenglonDeControl
+              key={g.map(x => x.id).join('+')}
+              antes={esIA ? <MiniaturaConAro hallazgo={h} fotos={fotos} /> : undefined}
+              etiqueta={estadoDeHallazgo(h)}
+              prefijo={esIA ? tipoDe(h) ?? 'Otro' : null}
+              texto={esIA ? h.texto : <span className="font-semibold">{h.texto}</span>}
+              nota={esIA
+                ? (new Set(enImagenes).size > 1
+                  ? t('calendario.entrega.estaEnImagenes', { imagenes: textoDeImagenes(enImagenes) })
+                  : h.imagen != null && fotos[h.imagen - 1] ? t('calendario.entrega.enLaImagen', { n: h.imagen }) : t('calendario.entrega.enLaPieza'))
+                : h.nota}
+            />
+          )
+        })}
+      </ListaDeControl>
 
-      {/* Lo que encontró en la pieza (24/11/2026): lo mismo que ve quien aprueba. */}
-      {observaciones.length > 0 && (
-        <Seccion
-          id="lo-que-encontro-la-ia"
-          nivel={4}
-          titulo="Lo que encontró la IA en la pieza"
-          cuenta={agruparIguales(observaciones).length}
-        >
-          <ListaDeControl className={`border-y ${LINEA}`}>
-            {/* Lo mismo en varias imágenes, una sola vez (25/11/2026: "¿se repiten?"). */}
-            {agruparIguales(observaciones).map((g, i) => (
-              <ObservacionAntesDeMandar
-                key={g[0].id ?? i}
-                observacion={g[0]}
-                enImagenes={g.map(x => x.imagen).filter((n): n is number => n != null)}
-                fotos={fotos}
-              />
-            ))}
-          </ListaDeControl>
-        </Seccion>
-      )}
+      {/* Lo que no va en este envío: un dato, no un error. */}
+      <PiezasQueNoVinieron piezas={piezas} enEsteEnvio={false} />
 
       {/* El único descargo de la IA, al pie (26/11/2026). */}
-      {(lista.length > 0 || observaciones.length > 0) && <Descargo />}
-
-      {/* El espacio para explicar (Ivan: "estaría bueno que le des el
-          espacio a la agencia ahí de escribir por qué no los manda"). */}
-      {faltan.length > 0 && (
-        <label className="block">
-          <span className="etiqueta-campo">¿Por qué no va todo? (opcional)</span>
-          <textarea
-            value={porQue}
-            onChange={e => onPorQue(e.target.value)}
-            rows={2}
-            maxLength={500}
-            placeholder="Ej: Es el KV, para aprobarlo antes de hacer el resto"
-            className={`${CAMPO} !h-auto py-2`}
-          />
-        </label>
-      )}
+      <Descargo />
     </section>
   )
 }
 
-const TIPOS = TIPO_OBSERVACION as Record<string, string>
-
-/**
- * Una cosa que encontró la IA en la pieza, antes de mandar (24/11/2026): la
- * miniatura de su imagen con un aro donde la vio (si la ubicó), «Revisar»
- * adelante, qué es y lo que dice la IA. Lo mismo, y con el mismo renglón, que
- * ve quien aprueba (PanelRevisionIA). Hasta el 26/11/2026 era una tarjeta
- * rosa («Importante») o ámbar («A revisar») con un punto rojo: lo importante
- * ahora va primero (observacionesParaAvisar) y el rojo es de las marcas.
- */
-function ObservacionAntesDeMandar({ observacion: o, enImagenes, fotos }: {
-  observacion: ObservacionDelControl
-  /** Si lo mismo está en varias imágenes: todas (la miniatura es la de la primera). */
-  enImagenes: number[]
-  fotos: string[]
-}) {
-  const vista = o.imagen != null ? fotos[o.imagen - 1] : undefined
-  const punto = conLugar(o, fotos.length)
-  const miniatura = vista ? (
-    // La miniatura del tamaño de la imagen (sin bandas), así el aro cae donde la vio.
+/** La miniatura de la imagen donde la IA vio algo, con un aro donde lo vio
+ *  (si lo ubicó): lo mismo que ve quien aprueba, antes de mandar. */
+function MiniaturaConAro({ hallazgo: h, fotos }: { hallazgo: Hallazgo; fotos: string[] }) {
+  const vista = h.imagen != null ? fotos[h.imagen - 1] : undefined
+  if (!vista) return null
+  const punto = conLugar({ id: h.id, tipo: '', texto: h.texto, gravedad: 'a_revisar', imagen: h.imagen, x: h.x, y: h.y }, fotos.length)
+  return (
+    // La miniatura del tamaño de la imagen (sin bandas), así el aro cae donde lo vio.
     <span className={`flex h-16 w-16 items-center justify-center bg-white ${CAJA}`}>
       <span className="relative inline-block">
         {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob:) */}
-        <img src={vista} alt={`Imagen ${o.imagen}`} className="block max-h-[3.75rem] max-w-[3.75rem]" />
+        <img src={vista} alt={`Imagen ${h.imagen}`} className="block max-h-[3.75rem] max-w-[3.75rem]" />
         {punto && (
           <span
             aria-hidden
-            style={{ left: `${(o.x as number) * 100}%`, top: `${(o.y as number) * 100}%` }}
-            className="absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-slate-900 ring-2 ring-white"
+            style={{ left: `${(h.x as number) * 100}%`, top: `${(h.y as number) * 100}%` }}
+            className="absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-red-600 ring-2 ring-white"
           />
         )}
       </span>
     </span>
-  ) : null
-  return (
-    <RenglonDeControl
-      antes={miniatura}
-      etiqueta="revisar"
-      prefijo={TIPOS[o.tipo] ?? 'Otro'}
-      texto={o.texto}
-      nota={new Set(enImagenes).size > 1
-        ? `Está en ${textoDeImagenes(enImagenes)}`
-        : o.imagen != null && vista ? `En la imagen ${o.imagen}` : 'En la pieza en general'}
-    />
   )
 }

@@ -456,20 +456,6 @@ export function faltanAlAprobar(
   return { count: faltan.length, piezas: vistas.join(', '), otras: resto }
 }
 
-/**
- * Si lo que faltaba en una versión ya no es un aviso sino un dato: la
- * versión se aprobó sin esas piezas («Se aprobó sin 1 pieza del pedido», en
- * gris). En las demás (esperando revisión, con el OK para avanzar, con
- * cambios), falta: en rojo. Pura.
- *
- * H-023 de la auditoría del 25/11/2026: con la versión aprobada, arriba
- * decía «Finalizada: se aprobó la entrega» y abajo, en rojo, «Falta 1 pieza
- * del pedido». No se sabía si estaba terminada o no.
- */
-export function seAproboSinEllas(estado: EstadoVersion): boolean {
-  return estado === 'aprobada'
-}
-
 // ---------------------------------------------------------------------------
 // Sin números (Ivan, 25-26/11/2026: "eliminar «entrega 1, entrega 2,
 // entrega 3…»")
