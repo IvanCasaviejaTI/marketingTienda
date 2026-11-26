@@ -9,6 +9,7 @@ import {
   type Adjunto, type ClaseDeArchivo,
 } from '@/lib/calendario/adjuntos'
 import { pesoLegible } from '@/lib/calendario/zip'
+import { Aviso, Boton, LINEA, TEXTO, TEXTO_SUAVE, claseDeBoton } from './entregas/ui'
 
 /**
  * Los archivos del pedido de una tarea (24/11/2026). Ivan: "en el brief de
@@ -49,10 +50,12 @@ function detalleDeError(e: unknown): string | null {
 }
 
 /** El selector escondido y su botón: elegir uno o varios archivos. */
-function BotonAdjuntar({ onElegidos, cargando = false, etiqueta = 'Adjuntar archivo' }: {
+function BotonAdjuntar({ onElegidos, cargando = false, etiqueta = 'Adjuntar archivo', clase = BOTON_ADJUNTAR }: {
   onElegidos: (archivos: File[]) => void
   cargando?: boolean
   etiqueta?: string
+  /** Las clases del botón: en la tarjeta, las de sus piezas comunes. */
+  clase?: string
 }) {
   const ref = useRef<HTMLInputElement>(null)
   return (
@@ -72,7 +75,7 @@ function BotonAdjuntar({ onElegidos, cargando = false, etiqueta = 'Adjuntar arch
           if (elegidos.length > 0) onElegidos(elegidos)
         }}
       />
-      <button type="button" onClick={() => ref.current?.click()} disabled={cargando} className={BOTON_ADJUNTAR} title={AYUDA}>
+      <button type="button" onClick={() => ref.current?.click()} disabled={cargando} className={clase} title={AYUDA}>
         {cargando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
         {cargando ? 'Subiendo…' : etiqueta}
       </button>
@@ -204,44 +207,48 @@ export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conA
   if (adjuntos.length === 0 && !puedeAdjuntar) return null
   return (
     <div className="space-y-2">
+      {/* Un archivo por renglón, separados por una línea (26/11/2026: eran
+          cajas redondeadas; ahora el pedido va arriba de todo en la tarjeta,
+          con las piezas comunes de entregas/ui.tsx). */}
       {adjuntos.length > 0 && (
-        <ul className="space-y-1.5" aria-label="Archivos del pedido">
+        <ul className={`divide-y border-y ${LINEA} divide-slate-300 dark:divide-slate-700`} aria-label="Archivos del pedido">
           {adjuntos.map(a => (
-            <li key={a.id} className="flex min-h-[48px] items-center gap-2.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">
+            <li key={a.id} className="flex min-h-[48px] items-center gap-2.5 py-1">
               <IconoDe nombre={a.nombre} />
               <span className="min-w-0 flex-1 text-sm">
-                <span className="block truncate font-semibold text-slate-900 dark:text-slate-100" title={a.nombre}>{a.nombre}</span>
-                <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{pesoLegible(a.tamano)}</span>
+                <span className={`block truncate font-semibold ${TEXTO}`} title={a.nombre}>{a.nombre}</span>
+                <span className={`block truncate text-xs ${TEXTO_SUAVE}`}>{pesoLegible(a.tamano)}</span>
               </span>
-              <button
-                type="button"
+              <Boton
+                variante="link"
                 onClick={() => void bajar(a)}
-                disabled={bajando !== null}
-                className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-bold text-brand-700 transition hover:bg-brand-50 disabled:opacity-60 dark:text-brand-200 dark:hover:bg-brand-500/10 sm:min-h-[36px]"
+                disabled={bajando !== null && bajando !== a.id}
+                cargando={bajando === a.id}
+                icono={<Download className="h-4 w-4" aria-hidden />}
                 aria-label={`Bajar ${a.nombre}`}
                 title={`Bajar ${a.nombre}`}
+                className="shrink-0"
               >
-                {bajando === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                <span>Bajar</span>
-              </button>
+                Bajar
+              </Boton>
               {a.puedoSacar && (confirmando === a.id ? (
-                <button
-                  type="button"
+                <Boton
+                  variante="peligro"
                   autoFocus
                   onClick={() => void sacar(a)}
                   onBlur={() => { if (sacando !== a.id) setConfirmando(null) }}
-                  disabled={sacando === a.id}
-                  className="min-h-[44px] shrink-0 animate-scale-in rounded-lg bg-rose-600 px-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-70 sm:min-h-[36px]"
+                  cargando={sacando === a.id}
+                  className="shrink-0"
                 >
                   {sacando === a.id ? 'Sacando…' : 'Sí, sacar'}
-                </button>
+                </Boton>
               ) : (
                 <button
                   type="button"
                   onClick={() => setConfirmando(a.id)}
                   aria-label={`Sacar ${a.nombre} del pedido`}
                   title="Sacar del pedido"
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-rose-50 hover:text-rose-700 dark:text-slate-300 dark:hover:bg-rose-500/10 dark:hover:text-rose-300 sm:h-9 sm:w-9"
+                  className="boton-icono shrink-0 rounded"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -252,14 +259,12 @@ export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conA
       )}
       {puedeAdjuntar && propios < MAX_ADJUNTOS && (
         <div>
-          <BotonAdjuntar onElegidos={files => void subir(files)} cargando={subiendo} />
+          <BotonAdjuntar onElegidos={files => void subir(files)} cargando={subiendo} clase={claseDeBoton('secundario', 'border-dashed')} />
           {adjuntos.length === 0 && conAyuda && <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">{AYUDA}</p>}
         </div>
       )}
       {avisos.map(a => (
-        <p key={a} role="alert" className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900 ring-1 ring-amber-300 dark:bg-amber-500/10 dark:text-amber-100 dark:ring-amber-500/40">
-          {a}
-        </p>
+        <Aviso key={a} tono="atencion" role="alert">{a}</Aviso>
       ))}
     </div>
   )

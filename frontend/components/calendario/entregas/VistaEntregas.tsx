@@ -8,8 +8,9 @@ import {
 import { toast } from 'sonner'
 import { calendarioApi, entregasApi } from '@/lib/api'
 import {
-  camposDe, conOk, etiquetaDecision, fechaYHora, pasoEnLaVista, proximoPaso, tipoDePieza, versionAnterior,
-  type DetalleEntregas, type FaseDetalle, type Marca, type Version,
+  camposDe, enviosPorFecha, etiquetaDecision, fechaDelEnvio, fechaYHora, nombreDeFase, pasoEnLaVista, proximoPaso,
+  reaperturas, seNombranLasFases, tipoDePieza, versionAnterior,
+  type DetalleEntregas, type EnvioDeLaTarjeta, type Marca, type Version,
 } from '@/lib/calendario/entregas'
 import { fechaCorta, hoyIso } from '@/lib/calendario/fechas'
 import { avisoZipSinGuardar, pesoLegible } from '@/lib/calendario/zip'
@@ -33,7 +34,6 @@ import {
 } from './FormularioEntregas'
 import { ImagenConMarcas, Miniatura, type Pin } from './ImagenConMarcas'
 import { LineaDeFases } from './LineaDeFases'
-import { LoQueFalta } from './LoQueFalta'
 import { SumarArchivos } from './SumarArchivos'
 import { Revisor } from './Revisor'
 import { urlDeImagen } from './useImagen'
@@ -48,11 +48,10 @@ function detalleDeError(e: unknown): string | null {
 }
 
 /**
- * Las entregas de una tarea, encima de todo: el estado en una línea con su
- * botón, la versión en curso (o lo que hay que corregir) y las rondas
- * cerradas (ver Resumen). Desde acá se entrega y se revisa. Vive una sola
- * vez, en el layout: la abren la ficha de la acción, el tablero, "Mis
- * tareas" y los avisos (ver store/entregas.ts).
+ * La tarjeta, encima de todo: lo que se pidió, en qué está con su botón, lo
+ * que mandaron por fecha y los comentarios (ver Resumen). Desde acá se manda
+ * a aprobar y se revisa. Vive una sola vez, en el layout: la abren la ficha
+ * de la acción, el tablero, "Mis tareas" y los avisos (ver store/entregas.ts).
  */
 export default function VistaEntregas() {
   const tareaId = useVistaEntregas(s => s.tareaId)
@@ -306,9 +305,10 @@ function Encabezado({ detalle, sePuedeCerrar, onCerrar, cerrarRef }: {
                 <Indicador claseMarca={defColumna(detalle.columna).punto}>{defColumna(detalle.columna).titulo}</Indicador>
               )}
               {t?.quienLaHace && t.quienLaHace.tipo !== 'tienda' ? (
-                <span className="flex items-center gap-1"><Building2 className="h-4 w-4" /> La hace {quienLaHaceTexto(t.quienLaHace)}</span>
+                <span className="flex items-center gap-1"><Building2 className="h-4 w-4" aria-hidden /> La hace {quienLaHaceTexto(t.quienLaHace)}</span>
               ) : (
-                <span className="flex items-center gap-1"><UserRound className="h-4 w-4" /> Entrega {t?.asignadoA != null ? detalle.personas[String(t.asignadoA)] ?? 'alguien' : 'nadie todavía'}</span>
+                // «La hace», como con una agencia: «Entrega Nao» se leía como un sustantivo.
+                <span className="flex items-center gap-1"><UserRound className="h-4 w-4" aria-hidden /> La hace {t?.asignadoA != null ? detalle.personas[String(t.asignadoA)] ?? 'alguien' : 'nadie todavía'}</span>
               )}
               {t?.vence && (
                 <span className={`flex items-center gap-1 ${vencida ? 'font-semibold text-red-700 dark:text-red-400' : ''}`}>
@@ -335,36 +335,32 @@ function Encabezado({ detalle, sePuedeCerrar, onCerrar, cerrarRef }: {
 // ---------------------------------------------------------------------------
 
 /**
- * La ficha de una tarjeta, mirando. Ivan la vio en producción (19/11/2026):
- * "está todo muy colorinche (…) veo que se repite: me ponés lo que hay que
- * corregir y ponés los 4 puntos y abajo dice la última versión, ronda 1,
- * volvió con cambios y volvés a repetir los cambios que se pidieron". Quedó
- * así, de arriba para abajo, y cada cosa una sola vez:
+ * La tarjeta, mirando: la misma para el equipo y para la agencia, en la
+ * notebook y en el teléfono. Ivan, 26/11/2026, mirando una tarjeta de
+ * verdad: «El pedido de lo que nosotros realizamos al principio de todo
+ * debería ser lo que quede más arriba. Acá la imagen queda arriba del pedido
+ * y confunde: tenés que andar bajando a ver dónde está el pedido. Es a
+ * trasmano para la agencia». De arriba para abajo:
  *
- *  1. Una línea de estado: la fase, la ronda y a quién le toca, con su botón.
- *     La línea de fases solo cuando hay varias: con una sola, "Entrega · Con
- *     cambios · ronda 1" encima del estado era decir lo mismo dos veces.
- *  2. La versión en curso, grande ("la última versión en realidad siempre va
- *     a estar arriba del todo"). Si volvió con cambios, es "Lo que hay que
- *     corregir": las marcas numeradas sobre la imagen y su lista, acá y no
- *     en otra tarjeta más abajo.
- *  3. "Lo que se pidió", cerrado.
- *  4. "Rondas": cada ronda en un renglón cerrado, que se abre tocándolo,
- *     como las tareas en el calendario (BloqueTareas).
+ *  1. Lo que se pidió, siempre a la vista (ver Pedido).
+ *  2. En qué está, en una línea, con un solo botón principal (ver Estado).
+ *  3. Lo que mandaron, por fecha: el último envío abierto y los demás
+ *     cerrados (ver LoQueMandaron).
+ *  4. Los comentarios: al costado desde la notebook grande; en el teléfono,
+ *     acá, al final.
  *
- * Y menos color: el rojo queda para "volvió con cambios"; las marcas van
- * todas del color de la marca.
- *
- * Desde el 26/11/2026, con las piezas de ui.tsx (Ivan: «la tarjeta está
- * tosca»; «una imagen un poco más dura»): un solo botón principal azul, los
- * demás blancos con borde, sin íconos de adorno (el confeti de aprobada se
- * fue); las partes con su título y una línea arriba, sin cajas de color; lo
- * que falta de un envío, una raya ámbar y no un recuadro rojo.
+ * Sin nada de la IA y sin «Faltan N piezas del pedido» (Ivan: «esos son
+ * arreglos que debería darte la IA una vez que vos le ponés revisar tarea,
+ * pero no deberían ser arreglos que aparezcan en la tarjeta»): eso vive en la
+ * revisión. Sin números (25-26/11: «eliminar entrega 1, entrega 2, entrega
+ * 3…»): cada envío se nombra por su fecha. Si volvió con cambios, lo dice el
+ * último envío, abierto: las marcas sobre la imagen y lo que escribió el
+ * equipo, sin alarmas.
  *
  * Es lo que se abre al tocar una tarjeta, siempre (Ivan, 19/11/2026: "si yo
  * aprieto arriba de la tarjeta, me abre automáticamente la parte de
- * corrección y no me abre la tarjeta en sí"): entregar y revisar salen de
- * los botones de acá arriba.
+ * corrección y no me abre la tarjeta en sí"): mandar y revisar salen del
+ * botón de la línea del estado.
  */
 function Resumen({ detalle, usuarioId, puedeConfigurar, onRecargar }: {
   detalle: DetalleEntregas
@@ -373,165 +369,12 @@ function Resumen({ detalle, usuarioId, puedeConfigurar, onRecargar }: {
   onRecargar: () => void
 }) {
   const setModo = useVistaEntregas(s => s.setModo)
-  const huboCambios = useVistaEntregas(s => s.huboCambios)
-  const { resumen, tarea, puedo } = detalle
-  const nombreDe = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'alguien'
-  const enCurso = versionEnCurso(detalle)
-  const paso = pasoEnLaVista(
-    proximoPaso(resumen, tarea.asignadoA, usuarioId, nombreDe, puedo.decidir && !puedo.comoRespaldo, {
-      entregoYo: puedo.entregar, hace: tarea.quienLaHace,
-    }),
-    puedo.decidir, usuarioId != null && enCurso?.subidaPor === usuarioId,
-  )
-  // La fase que se mira: la que está en curso o, si ya se aprobó todo, la
-  // última (la pieza que salió). Su última versión es la que se ve grande.
-  const faseActual = detalle.fases.find(f => f.id === resumen.faseActual)
-    ?? (resumen.momento === 'aprobada' ? detalle.fases[detalle.fases.length - 1] : undefined)
-  const ultimaDeFase = faseActual?.versiones[faseActual.versiones.length - 1] ?? null
-  // La fase en curso, si la abrió una devolución: su texto va arriba de todo.
-  const faseDevuelta = detalle.fases.find(f => f.id === resumen.faseActual && f.motivo) ?? null
-  // Volvió con cambios: lo que hay que corregir son las marcas de la ronda
-  // que volvió (la agencia ya no tilda qué corrigió, 19/11/2026: lo que
-  // falte lo vuelve a marcar quien revisa la ronda siguiente), más lo que
-  // quien revisó escribió aparte de las marcas.
-  const aCorregir = resumen.momento === 'cambios' && ultimaDeFase ? ultimaDeFase.marcas : []
-  const comentariosDeVuelta = resumen.momento === 'cambios' && ultimaDeFase
-    ? ultimaDeFase.decisiones.filter(d => d.decision === 'cambios' && d.comentario)
-    : []
-  // Con el OK para avanzar, lo que escribió quien lo dio, a la vista: si ya
-  // vinieron todas las piezas, «Avanzar» pide decir qué falta (H-036 de la
-  // auditoría del 25/11/2026), y la agencia lo tiene que leer acá, no solo
-  // en el aviso o adentro de la versión cerrada.
-  const comentariosDelOk = conOk(resumen) && ultimaDeFase
-    ? ultimaDeFase.decisiones.filter(d => d.decision === 'avanzar' && d.comentario)
-    : []
-  const unaFase = resumen.fases.length === 1
-  // El renglón chico arriba del estado, solo si suma algo: con varias fases
-  // la línea de fases ya dice fase, estado y ronda; en revisión y en
-  // producción la ronda ya la nombra el texto del paso. Queda para la ronda
-  // que volvió con cambios ("Ronda 2 · Volvió con cambios") y para cuántas
-  // rondas llevó la aprobada.
-  const rondas = faseActual?.versiones.length ?? 0
-  const cabecera = !unaFase ? null
-    : resumen.momento === 'aprobada' ? (rondas > 0 ? `${rondas} ${rondas === 1 ? 'versión' : 'versiones'}` : null)
-      : resumen.momento === 'cambios' && resumen.ronda > 0 ? `Versión ${resumen.ronda}` : null
-  // Ir y venir (25/11/2026): esperando feedback, quien la hace igual puede
-  // mandar una versión nueva (reemplaza a la que espera) o sumarle archivos.
-  const mandaOtra = puedo.entregar && resumen.momento === 'revision'
-  const [sumando, setSumando] = useState(false)
-  const hayBoton = (paso.accion === 'entregar' && puedo.entregar) || (puedo.decidir && resumen.momento === 'revision') || mandaOtra
-
+  const envios = enviosPorFecha(detalle.fases)
   return (
     <div className="min-w-0 flex-1 space-y-8 overflow-y-auto overscroll-contain px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-6">
-      {/* 1. Dónde está y a quién le toca: una sola línea, con su botón. */}
-      <section aria-label="Dónde está la pieza" className="space-y-4">
-        {!unaFase && <LineaDeFases resumen={resumen} />}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-          <div className="min-w-0">
-            {cabecera && (
-              <p className="mb-1 text-xs font-semibold text-slate-600 dark:text-slate-400">
-                {cabecera}
-                {resumen.momento === 'cambios' && (
-                  <> · <span className="text-red-700 dark:text-red-400">Volvió con cambios</span></>
-                )}
-              </p>
-            )}
-            <p className="text-lg font-semibold leading-snug text-slate-900 dark:text-slate-100">{paso.texto}</p>
-            {/* Con una cadena de varios, quién ya aprobó y a quién le toca. */}
-            {resumen.momento === 'revision' && enCurso && detalle.aprobadores.length > 1 && (
-              <CadenaDeAprobacion detalle={detalle} version={enCurso} />
-            )}
-          </div>
-          {hayBoton && (
-            <div className="flex shrink-0 flex-wrap gap-2">
-              {paso.accion === 'entregar' && puedo.entregar && (
-                <Boton variante="primario" onClick={() => setModo('entregar')} className="flex-1 sm:flex-none">
-                  {resumen.momento === 'cambios' ? `Entregar versión ${resumen.ronda + 1}` : 'Entregar'}
-                </Boton>
-              )}
-              {mandaOtra && puedo.sumar && !sumando && (
-                <Boton onClick={() => setSumando(true)} className="flex-1 sm:flex-none">Sumar archivos</Boton>
-              )}
-              {mandaOtra && (
-                <Boton onClick={() => setModo('entregar')} className="flex-1 sm:flex-none">Mandar versión nueva</Boton>
-              )}
-              {puedo.decidir && resumen.momento === 'revision' && (
-                <Boton variante={puedo.comoRespaldo ? 'secundario' : 'primario'} onClick={() => setModo('revisar')} className="flex-1 sm:flex-none">
-                  {puedo.comoRespaldo ? 'Revisar como respaldo' : 'Revisar ahora'}
-                </Boton>
-              )}
-            </div>
-          )}
-        </div>
-        {resumen.momento === 'aprobada' && puedo.devolver && (
-          <DevolverAprobada tareaId={tarea.id} siguiente={`Entrega ${detalle.fases.length + 1}`} onListo={onRecargar} />
-        )}
-        {mandaOtra && sumando && enCurso && (
-          <SumarArchivos
-            detalle={detalle}
-            version={enCurso}
-            onListo={() => { setSumando(false); onRecargar(); huboCambios() }}
-            onCancelar={() => setSumando(false)}
-          />
-        )}
-      </section>
-
-      {faseDevuelta?.motivo && resumen.momento !== 'aprobada' && (
-        // Rojo: es un cambio pedido (una raya, no una caja).
-        <Aviso tono="peligro" titulo={`Reabierta después de aprobada: ${faseDevuelta.nombre}`}>
-          <p className="whitespace-pre-line">{faseDevuelta.motivo}</p>
-          {faseDevuelta.abiertaPor != null && (
-            <p className={`mt-1 text-xs ${TEXTO_SUAVE}`}>Lo pidió {nombreDe(faseDevuelta.abiertaPor)}</p>
-          )}
-        </Aviso>
-      )}
-
-      {/* 2. La versión en curso, grande. Si volvió con cambios, es lo que hay que corregir. */}
-      {ultimaDeFase && (resumen.momento === 'cambios' ? (
-        // El número, solo si hay marcas: los cambios pueden venir solo
-        // escritos (desde el tablero es lo común), y "(0)" decía que no había
-        // nada que corregir. Lo escrito va arriba de la imagen.
-        <Seccion id="hay-que-corregir" titulo="Lo que hay que corregir" cuenta={aCorregir.length > 0 ? aCorregir.length : null}>
-          <div className="space-y-3">
-          {comentariosDeVuelta.map((d, i) => (
-            <p key={i} className="whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">
-              {/* Quien lo escribió: el respaldo, si decidió por otro. */}
-              <span className="font-semibold text-slate-900 dark:text-slate-100">{nombreDe(d.decididoPor ?? d.aprobador)}:</span> «{d.comentario}»
-            </p>
-          ))}
-          {/* key: al entregar, la ficha pasa de la ronda que volvió a la nueva
-              y la imagen elegida no tiene que quedar la de la ronda vieja. */}
-          <VersionGrande key={ultimaDeFase.id} detalle={detalle} version={ultimaDeFase} />
-          <ListaDeMarcas marcas={aCorregir} version={ultimaDeFase} />
-          </div>
-        </Seccion>
-      ) : (
-        <section aria-label={`Versión ${ultimaDeFase.ronda}`} className="space-y-3">
-          <p className={`text-sm ${TEXTO_SUAVE}`}>
-            v{ultimaDeFase.ronda} · {fechaYHora(ultimaDeFase.fecha)} · la subió {nombreDe(ultimaDeFase.subidaPor)}
-          </p>
-          {comentariosDelOk.map((d, i) => (
-            <p key={i} className="whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">
-              <span className="font-semibold text-slate-900 dark:text-slate-100">{nombreDe(d.decididoPor ?? d.aprobador)}:</span> «{d.comentario}»
-            </p>
-          ))}
-          <VersionGrande key={ultimaDeFase.id} detalle={detalle} version={ultimaDeFase} />
-          {ultimaDeFase.comentario && (
-            <p className="whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">
-              <span className="font-semibold text-slate-900 dark:text-slate-100">Nota:</span> «{ultimaDeFase.comentario}»
-            </p>
-          )}
-          {/* Las piezas del pedido que no venían, y por qué (21/11/2026). */}
-          <LoQueFalta detalle={detalle} version={ultimaDeFase} />
-          <ListaDeMarcas marcas={ultimaDeFase.marcas} version={ultimaDeFase} />
-        </section>
-      ))}
-
-      {/* 3. Antes de la primera entrega, lo que se pidió es lo que hay que leer: abierto. */}
-      <Brief detalle={detalle} abiertoAlInicio={resumen.ronda === 0 && resumen.momento === 'produccion' && !detalle.fases.some(f => f.versiones.length > 0)} onRecargar={onRecargar} />
-
-      {/* 4. Todas las versiones, cerradas. */}
-      <Rondas detalle={detalle} />
+      <Pedido detalle={detalle} onRecargar={onRecargar} />
+      <Estado detalle={detalle} usuarioId={usuarioId} onRecargar={onRecargar} />
+      {envios.length > 0 && <LoQueMandaron detalle={detalle} envios={envios} />}
 
       {/* En pantalla chica, los comentarios van acá; en grande, al costado. */}
       <Comentarios detalle={detalle} onRecargar={onRecargar} donde="abajo" className="flex flex-col lg:hidden" />
@@ -545,6 +388,88 @@ function Resumen({ detalle, usuarioId, puedeConfigurar, onRecargar }: {
         </Boton>
       )}
     </div>
+  )
+}
+
+/**
+ * En qué está la tarjeta, en una línea, entre dos rayas, con un solo botón
+ * principal: lo que le toca hacer a quien mira («Mandar a aprobar», «Volver
+ * a mandar», «Revisar ahora»). Si volvió con cambios, se dice arriba, en una
+ * palabra en rojo (qué pidieron está en el último envío, abajo). Con una
+ * cadena de varios que aprueban, quién ya aprobó. Con fases armadas a mano
+ * (Boceto, Arte final), la línea de fases; las que arma la plataforma
+ * («Pedido», «Reabierta el 26/11», las viejas «Entrega 2») no se nombran.
+ *
+ * Esperando que lo revisen, quien la hace igual puede mandar otro envío (que
+ * reemplaza al que espera) o sumarle archivos (25/11/2026, «ir y venir»):
+ * esos van en blanco, porque no son lo que sigue.
+ */
+function Estado({ detalle, usuarioId, onRecargar }: {
+  detalle: DetalleEntregas
+  usuarioId: number | null
+  onRecargar: () => void
+}) {
+  const setModo = useVistaEntregas(s => s.setModo)
+  const huboCambios = useVistaEntregas(s => s.huboCambios)
+  const { resumen, tarea, puedo } = detalle
+  const nombreDe = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'alguien'
+  const enCurso = versionEnCurso(detalle)
+  const paso = pasoEnLaVista(
+    proximoPaso(resumen, tarea.asignadoA, usuarioId, nombreDe, puedo.decidir && !puedo.comoRespaldo, {
+      entregoYo: puedo.entregar, hace: tarea.quienLaHace,
+    }),
+    puedo.decidir, usuarioId != null && enCurso?.subidaPor === usuarioId,
+  )
+  const mandar = paso.accion === 'entregar' && puedo.entregar
+  const mandaOtro = puedo.entregar && resumen.momento === 'revision'
+  const revisar = puedo.decidir && resumen.momento === 'revision'
+  const [sumando, setSumando] = useState(false)
+
+  return (
+    <section aria-label="En qué está" className={`space-y-4 border-y py-4 ${LINEA}`}>
+      {seNombranLasFases(resumen.fases) && <LineaDeFases resumen={resumen} />}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+        <div className="min-w-0">
+          {resumen.momento === 'cambios' && (
+            <p className="mb-1"><Indicador tono="rojo">Volvió con cambios</Indicador></p>
+          )}
+          <p className={`text-lg font-semibold leading-snug ${TEXTO}`}>{paso.texto}</p>
+          {/* Con una cadena de varios, quién ya aprobó y a quién le toca. */}
+          {resumen.momento === 'revision' && enCurso && detalle.aprobadores.length > 1 && (
+            <CadenaDeAprobacion detalle={detalle} version={enCurso} />
+          )}
+        </div>
+        {(mandar || mandaOtro || revisar) && (
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {mandar && (
+              <Boton variante="primario" onClick={() => setModo('entregar')} className="flex-1 sm:flex-none">
+                {resumen.momento === 'cambios' ? 'Volver a mandar' : 'Mandar a aprobar'}
+              </Boton>
+            )}
+            {mandaOtro && puedo.sumar && !sumando && (
+              <Boton onClick={() => setSumando(true)} className="flex-1 sm:flex-none">Sumar archivos</Boton>
+            )}
+            {mandaOtro && (
+              <Boton onClick={() => setModo('entregar')} className="flex-1 sm:flex-none">Mandar otro envío</Boton>
+            )}
+            {revisar && (
+              <Boton variante={puedo.comoRespaldo ? 'secundario' : 'primario'} onClick={() => setModo('revisar')} className="flex-1 sm:flex-none">
+                {puedo.comoRespaldo ? 'Revisar como respaldo' : 'Revisar ahora'}
+              </Boton>
+            )}
+          </div>
+        )}
+      </div>
+      {resumen.momento === 'aprobada' && puedo.devolver && <DevolverAprobada tareaId={tarea.id} onListo={onRecargar} />}
+      {mandaOtro && sumando && enCurso && (
+        <SumarArchivos
+          detalle={detalle}
+          version={enCurso}
+          onListo={() => { setSumando(false); onRecargar(); huboCambios() }}
+          onCancelar={() => setSumando(false)}
+        />
+      )}
+    </section>
   )
 }
 
@@ -631,14 +556,16 @@ function Comentarios({ detalle, onRecargar, donde, className = '' }: {
 }
 
 /**
- * Devolver una pieza que ya estaba aprobada, con lo que hay que cambiar.
+ * Reabrir una pieza que ya estaba aprobada, con lo que hay que cambiar.
  *
  * Pedido de Ivan (17/11/2026): con la entrega aprobada "no aparece algo para
  * evaluar, un cuadro de texto o algo donde poder escribir algo para que
- * podamos volver para atrás el arte". Esto abre la Entrega siguiente (2, 3...
- * sin tope) y le avisa a quien entrega, con el texto.
+ * podamos volver para atrás el arte". Vuelve a En proceso y le avisa a quien
+ * la hace, con el texto, que queda en «Lo que se pidió» con su fecha
+ * («Reabierta el 26/11: …»). Por dentro abre otra fase; hasta el 26/11/2026
+ * se llamaba «Entrega 2», «Entrega 3»… y se mostraba.
  */
-function DevolverAprobada({ tareaId, siguiente, onListo }: { tareaId: string; siguiente: string; onListo: () => void }) {
+function DevolverAprobada({ tareaId, onListo }: { tareaId: string; onListo: () => void }) {
   const huboCambios = useVistaEntregas(s => s.huboCambios)
   const [abierto, setAbierto] = useState(false)
   const [texto, setTexto] = useState('')
@@ -649,8 +576,8 @@ function DevolverAprobada({ tareaId, siguiente, onListo }: { tareaId: string; si
     if (!comentario || enviando) return
     setEnviando(true)
     try {
-      const { data } = await entregasApi.devolver(tareaId, comentario)
-      toast.success(`Reabierta: le toca entregar ${data.fase.nombre}.`)
+      await entregasApi.devolver(tareaId, comentario)
+      toast.success('Reabierta: le avisamos a quien la hace.')
       setTexto('')
       setAbierto(false)
       onListo()
@@ -686,7 +613,7 @@ function DevolverAprobada({ tareaId, siguiente, onListo }: { tareaId: string; si
         className={`${CAMPO} !h-auto py-2`}
       />
       <p className={`text-xs ${TEXTO_SUAVE}`}>
-        Se abre la {siguiente} y le llega el aviso a quien la hace, con este texto.
+        Vuelve a «En proceso» y le llega el aviso a quien la hace, con este texto.
       </p>
       <div className="flex flex-wrap gap-2">
         {/* Rojo como «Pedir cambios»: reabrir es pedir otro cambio. */}
@@ -724,32 +651,41 @@ function CadenaDeAprobacion({ detalle, version }: { detalle: DetalleEntregas; ve
   )
 }
 
-/** Cómo está cada ronda, en una palabra con su cuadradito (Indicador, en
- *  ui.tsx). El rojo es solo para la que volvió con cambios (Ivan,
+/** Cómo quedó cada envío, en una palabra con su cuadradito (Indicador, en
+ *  ui.tsx). El rojo es solo para el que volvió con cambios (Ivan,
  *  19/11/2026: "está bueno que aparezca en rojo para resaltar que son
  *  cambios"); lo demás, sin color de más. */
 type ComoSeVe = { texto: string; tono: TonoDeIndicador; hueco?: boolean }
 const ESTADO_VERSION: Record<Version['estado'], ComoSeVe> = {
   revision: { texto: 'En revisión', tono: 'gris', hueco: true },
-  aprobada: { texto: 'Aprobada', tono: 'verde' },
+  aprobada: { texto: 'Aprobado', tono: 'verde' },
   cambios: { texto: 'Volvió con cambios', tono: 'rojo' },
-  // El OK para avanzar con lo que falta (25/11/2026): no es «Aprobada».
+  // El OK para avanzar con lo que falta (25/11/2026): no es «Aprobado».
   avanzar: { texto: 'OK para avanzar', tono: 'verde', hueco: true },
-  // La agencia mandó otra antes de que la revisaran (25/11/2026, ir y venir).
-  reemplazada: { texto: 'Reemplazada por una nueva', tono: 'gris' },
+  // La agencia mandó otro antes de que lo revisaran (25/11/2026, ir y venir).
+  reemplazada: { texto: 'Lo reemplazó otro envío', tono: 'gris' },
+}
+
+/** «Envío del 26/11, 14:32»: cómo se nombra un envío (26/11/2026; antes,
+ *  «Versión 3»). Con fases armadas a mano, adelante la fase («Arte final ·
+ *  Envío del…»). */
+function nombreDelEnvio(detalle: DetalleEntregas, version: Version): string {
+  const fecha = fechaDelEnvio(version.fecha)
+  const fase = nombreDeFase(detalle.fases.find(f => f.id === version.faseId), detalle.fases)
+  return `${fase ? `${fase} · ` : ''}${fecha ? `Envío del ${fecha}` : 'Envío'}`
 }
 
 /**
- * Una versión, grande: la imagen con sus marcas, las otras imágenes como
- * miniaturas y, abajo, de dónde bajar el original y la vista previa. La usa
- * la ficha para la versión en curso y cada ronda al abrirse. El original es
+ * Lo que vino en un envío, grande: la imagen con sus marcas, las otras
+ * imágenes como miniaturas y, abajo, de dónde bajar el original y la vista
+ * previa. La usa cada envío de «Lo que mandaron» al abrirse. El original es
  * el ZIP que mandó la agencia, si vino (19/11/2026: se guarda tal cual), o
  * el link.
  */
 function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
   detalle: DetalleEntregas
   version: Version
-  /** El alto máximo de la imagen: más chica adentro de una ronda abierta. */
+  /** El alto máximo de la imagen. */
   claseImagen?: string
 }) {
   const [activa, setActiva] = useState(version.imagenes[0]?.id ?? null)
@@ -767,7 +703,7 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
   // Lo que va bajando el ZIP (0 a 1), o null si no se está bajando.
   const [bajandoZip, setBajandoZip] = useState<number | null>(null)
 
-  /** Bajar el ZIP original de la ronda (19/11/2026, Ivan: "cuando lo subís
+  /** Bajar el ZIP original del envío (19/11/2026, Ivan: "cuando lo subís
    *  deberías de subir la carpeta comprimida"): el que mandó la agencia, tal
    *  cual y con su nombre. Viaja con la sesión, como las imágenes. */
   async function bajarZip() {
@@ -791,7 +727,7 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
     }
   }
 
-  /** Bajar las imágenes de esta ronda (16/11/2026: "para no andar pidiéndolos
+  /** Bajar las imágenes de este envío (16/11/2026: "para no andar pidiéndolos
    *  por mail"). Son las mismas imágenes comprimidas que se ven (no se guarda
    *  nada nuevo: la base es de 500 MB): sirven para revisar, no para
    *  publicar. El archivo final es el original, que es el ZIP (si vino) o el
@@ -799,8 +735,8 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
   async function descargar() {
     setBajando(true)
     try {
-      const fase = detalle.fases.find(f => f.id === version.faseId)?.nombre ?? 'Entrega'
-      const base = `${detalle.tarea.titulo} - ${fase} - v${version.ronda} - vista previa`.replace(/[\\/:*?"<>|]+/g, '-')
+      // «Ciberlunes - Banners - Envío del 26-11, 14-32 - vista previa.jpg»: sin «v3».
+      const base = `${detalle.tarea.titulo} - ${nombreDelEnvio(detalle, version)} - vista previa`.replace(/[\\/:*?"<>|]+/g, '-')
       for (const [i, im] of vivas.entries()) {
         const url = await urlDeImagen(im.id, 'grande')
         const a = document.createElement('a')
@@ -826,10 +762,10 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
     <div className="space-y-2">
       {todasPurgadas ? (
         <Aviso>
-          Las imágenes de esta ronda ya se borraron (se guardan hasta un tiempo después de terminada la acción). Quedan las marcas y las decisiones.
+          Las imágenes de este envío ya se borraron (se guardan hasta un tiempo después de terminada la acción). Quedan las marcas y las decisiones.
         </Aviso>
       ) : activa ? (
-        <ImagenConMarcas imagenId={activa} pines={pines} claseImagen={claseImagen} etiqueta={`Versión ${version.ronda}`} ronda={vivas.map(i => i.id)} />
+        <ImagenConMarcas imagenId={activa} pines={pines} claseImagen={claseImagen} etiqueta={nombreDelEnvio(detalle, version)} ronda={vivas.map(i => i.id)} />
       ) : null}
 
       {!todasPurgadas && version.imagenes.length > 1 && (
@@ -843,7 +779,7 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
         </div>
       )}
 
-      {/* Una ronda que vino solo con un link (16/11/2026: "imágenes y/o un link"). */}
+      {/* Un envío que vino solo con un link (16/11/2026: "imágenes y/o un link"). */}
       {version.imagenes.length === 0 && version.link && (
         <a href={version.link} target="_blank" rel="noopener noreferrer" title={version.link}
           className={`flex min-h-[48px] items-center gap-2 px-3 text-sm font-semibold text-brand-700 transition-colors hover:border-brand-500 dark:text-brand-300 sm:min-h-[44px] ${CAJA}`}>
@@ -865,7 +801,7 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
               onClick={() => void bajarZip()}
               cargando={bajandoZip !== null}
               icono={<FileArchive className="h-4 w-4" aria-hidden />}
-              title={`El original de esta versión, tal cual lo mandaron: ${zip.nombre}`}
+              title={`El original de este envío, tal cual lo mandaron: ${zip.nombre}`}
             >
               {bajandoZip !== null && bajandoZip > 0
                 ? `Bajando el ZIP… ${Math.round(bajandoZip * 100)}%`
@@ -890,14 +826,14 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
               onClick={() => void descargar()}
               cargando={bajando}
               icono={<Download className="h-4 w-4" aria-hidden />}
-              title="Las imágenes de esta versión, achicadas para revisar (1600 px, JPEG): no son el archivo final"
+              title="Las imágenes de este envío, achicadas para revisar (1600 px, JPEG): no son el archivo final"
             >
               Vista previa (1600 px)
             </Boton>
           )}
           {zip && !zip.guardado ? (
-            // No había lugar al entregar (el tope de los ZIP o la base): la
-            // ronda quedó, el ZIP no (y no se borra nada para hacerle lugar).
+            // No había lugar al mandarlo (el tope de los ZIP o la base): el
+            // envío quedó, el ZIP no (y no se borra nada para hacerle lugar).
             <span className="px-2 font-medium text-amber-800 dark:text-amber-300">
               {avisoZipSinGuardar(!!version.link, laHizoQuienMira)}
             </span>
@@ -914,8 +850,8 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
 
 /**
  * Las marcas, numeradas como en la imagen y del mismo color. La que la
- * agencia tildó como corregida (rondas de antes del 19/11/2026: ya no se
- * tilda) lleva el tilde y queda tachada. Si la ronda tiene varias imágenes
+ * agencia tildó como corregida (envíos de antes del 19/11/2026: ya no se
+ * tilda) lleva el tilde y queda tachada. Si el envío tiene varias imágenes
  * se dice en cuál está.
  */
 function ListaDeMarcas({ marcas, version }: { marcas: Marca[]; version: Version }) {
@@ -939,7 +875,8 @@ function ListaDeMarcas({ marcas, version }: { marcas: Marca[]; version: Version 
   )
 }
 
-/** Quién decidió qué en una ronda, con lo que escribió. */
+/** Quién decidió qué sobre un envío, con lo que escribió (lo que pidió
+ *  cambiar, el OK para avanzar). La nota interna, solo para el equipo. */
 function Decisiones({ detalle, version }: { detalle: DetalleEntregas; version: Version }) {
   const nombreDe = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'Alguien'
   if (version.decisiones.length === 0) return null
@@ -969,99 +906,91 @@ function Decisiones({ detalle, version }: { detalle: DetalleEntregas; version: V
   )
 }
 
-function Brief({ detalle, abiertoAlInicio = false, onRecargar }: { detalle: DetalleEntregas; abiertoAlInicio?: boolean; onRecargar: () => void }) {
-  const [abierto, setAbierto] = useState(abiertoAlInicio)
-  // Los archivos del pedido (24/11/2026: "como el Excel"): cuántos hay se ve
-  // aunque esté cerrado.
+/**
+ * Lo que se pidió, arriba de todo y siempre a la vista (Ivan, 26/11/2026:
+ * «el pedido de lo que nosotros realizamos al principio de todo debería ser
+ * lo que quede más arriba»; hasta ese día iba abajo de la imagen y cerrado).
+ * La lista con viñetas (cada pieza con su medida, en dos columnas desde la
+ * notebook; 18/11/2026: "deberíamos tener las cosas estilo bullet list"), los
+ * datos (el CTA), el detalle escrito, los archivos del pedido para bajar y,
+ * si se reabrió después de aprobada, lo que se pidió al reabrir con su fecha
+ * («Reabierta el 26/11: …»): lo que está en curso con la raya roja de lo que
+ * hay que cambiar; lo de antes, en gris. Las tarjetas viejas (las «Entrega
+ * 2») se ven igual, por su fecha.
+ *
+ * El detalle escrito viene con el mismo pedido adelante (así lo arma el
+ * servidor): se muestra solo lo que escribió la persona.
+ */
+function Pedido({ detalle, onRecargar }: { detalle: DetalleEntregas; onRecargar: () => void }) {
   const adjuntos = detalle.adjuntos ?? []
   const { tipos } = useCatalogoDeTipos()
-  // Lo tildado con sus medidas va arriba, como lista (18/11/2026: "deberíamos
-  // tener las cosas estilo bullet list"). El detalle escrito viene con ese
-  // mismo pedido adelante (así lo arma el servidor): se muestra solo lo que
-  // escribió la persona, no el pedido dos veces.
   const pedido = detalle.tarea.pedido ?? null
   const tipo = tipos?.find(t => t.clave === detalle.tarea.tipo) ?? null
   const lista = pedidoEnLista(tipo, detalle.tarea.opciones ?? [], detalle.tarea.detalles ?? {})
   const valorDe = (clave: string) => (clave === 'detalle' ? detalleSinPedido(String(detalle.brief.detalle ?? ''), pedido) : detalle.brief[clave])
   const campos = camposDe(detalle.tipoPieza).filter(c => { const v = valorDe(c.clave); return v != null && v !== '' })
+  const reabiertas = reaperturas(detalle.fases, detalle.resumen.momento === 'aprobada' ? null : detalle.resumen.faseActual)
+  const nombreDe = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'alguien'
+  const lineas = (pedido ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+  const vacio = !lista && lineas.length === 0 && campos.length === 0 && adjuntos.length === 0 && !detalle.puedoAdjuntar
+    && reabiertas.length === 0
+  const vineta = <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-[1px] bg-slate-500 dark:bg-slate-400" aria-hidden />
+
   return (
-    // Una parte más de la ficha: su título (que la abre y la cierra) con una
-    // línea arriba, y el pedido en listas, sin la caja azul ni la grilla gris
-    // (26/11/2026).
-    <section aria-labelledby={`pedido-${detalle.tarea.id}`} className={`border-t pt-5 ${LINEA}`}>
-      <h3 id={`pedido-${detalle.tarea.id}`}>
-        <button
-          type="button"
-          onClick={() => setAbierto(v => !v)}
-          aria-expanded={abierto}
-          className={`-ml-2 flex min-h-[44px] items-center gap-2 rounded px-2 text-left text-base font-semibold transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 ${TEXTO}`}
-        >
-          Lo que se pidió
-          {adjuntos.length > 0 && (
-            <span className="text-sm font-normal text-slate-500 dark:text-slate-400">· {cuantosArchivos(adjuntos.length)}</span>
-          )}
-          <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform dark:text-slate-400 ${abierto ? 'rotate-180' : ''}`} aria-hidden />
-        </button>
-      </h3>
-      {abierto && (lista || pedido) && (
-        <div className="mt-2 text-sm text-slate-800 dark:text-slate-100">
-          {lista ? (
-            <>
-              {lista.items.length > 0 && (
-                <>
-                  <p className={`text-xs font-semibold ${TEXTO_SUAVE}`}>{lista.tipo}</p>
-                  <ul className="mt-1.5 space-y-1">
-                    {lista.items.map(i => (
-                      <li key={i.nombre} className="flex gap-2 leading-snug">
-                        <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-[1px] bg-slate-500 dark:bg-slate-400" aria-hidden />
-                        <span className="min-w-0">
-                          <span className="font-semibold">{i.nombre}</span>
-                          {i.medida && <span className="text-slate-500 dark:text-slate-400"> · {i.medida}</span>}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-              {lista.datos.length > 0 && (
-                <ul className={`space-y-1 ${lista.items.length > 0 ? `mt-2.5 border-t pt-2.5 ${LINEA}` : ''}`}>
-                  {lista.datos.map(d => (
-                    <li key={d.nombre} className="flex gap-2 leading-snug">
-                      <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-[1px] bg-slate-500 dark:bg-slate-400" aria-hidden />
-                      <span className="min-w-0 break-words"><span className="font-semibold">{d.nombre}:</span> {d.valor}</span>
+    <Seccion id={`pedido-${detalle.tarea.id}`} titulo="Lo que se pidió">
+      <div className="space-y-4 text-sm text-slate-800 dark:text-slate-100">
+        {lista ? (
+          <div>
+            {lista.items.length > 0 && (
+              <>
+                <p className={`text-xs font-semibold ${TEXTO_SUAVE}`}>{lista.tipo}</p>
+                {/* En dos columnas desde la notebook (un pedido de diez piezas no
+                    empuja todo para abajo), que se leen de arriba para abajo. */}
+                <ul className="mt-1.5 gap-x-8 sm:columns-2">
+                  {lista.items.map(i => (
+                    <li key={i.nombre} className="mb-1 flex break-inside-avoid gap-2 leading-snug">
+                      {vineta}
+                      <span className="min-w-0">
+                        <span className="font-semibold">{i.nombre}</span>
+                        {i.medida && <span className="text-slate-600 dark:text-slate-400"> · {i.medida}</span>}
+                      </span>
                     </li>
                   ))}
                 </ul>
-              )}
-            </>
-          ) : (
-            // Sin el catálogo de tipos (todavía cargando, o un tipo viejo): el
-            // texto del servidor, un renglón por punto.
-            <ul className="space-y-1">
-              {(pedido ?? '').split(/\r?\n/).filter(l => l.trim()).map(l => (
-                <li key={l} className="flex gap-2 leading-snug">
-                  <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-[1px] bg-slate-500 dark:bg-slate-400" aria-hidden />
-                  <span className="min-w-0 break-words">{l}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-      {abierto && (
-        campos.length === 0 ? (
-          pedido || lista || adjuntos.length > 0 ? null : <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">El pedido no tiene detalles cargados.</p>
-        ) : (
-          <dl className={`mt-3 grid gap-x-6 gap-y-3 border-t pt-3 text-sm sm:grid-cols-2 ${LINEA}`}>
+              </>
+            )}
+            {lista.datos.length > 0 && (
+              <ul className={`space-y-1 ${lista.items.length > 0 ? 'mt-2' : ''}`}>
+                {lista.datos.map(d => (
+                  <li key={d.nombre} className="flex gap-2 leading-snug">
+                    {vineta}
+                    <span className="min-w-0 break-words"><span className="font-semibold">{d.nombre}:</span> {d.valor}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : lineas.length > 0 && (
+          // Sin el catálogo de tipos (todavía cargando, o un tipo viejo): el
+          // texto del servidor, un renglón por punto.
+          <ul className="space-y-1">
+            {lineas.map(l => (
+              <li key={l} className="flex gap-2 leading-snug">{vineta}<span className="min-w-0 break-words">{l}</span></li>
+            ))}
+          </ul>
+        )}
+
+        {campos.length > 0 && (
+          <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
             {campos.map(c => {
               const v = String(valorDe(c.clave))
               return (
                 <div key={c.clave} className={c.entero ? 'sm:col-span-2' : ''}>
-                  <dt className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  <dt className={`text-xs font-semibold ${TEXTO_SUAVE}`}>
                     {/* Con el pedido arriba, lo escrito a mano es "el detalle". */}
                     {c.clave === 'detalle' && (pedido || lista) ? 'Detalle' : c.etiqueta}
                   </dt>
-                  <dd className="whitespace-pre-line break-words text-slate-800 dark:text-slate-200">
+                  <dd className="mt-0.5 whitespace-pre-line break-words leading-relaxed text-slate-800 dark:text-slate-200">
                     {c.tipo === 'fecha' ? fechaCorta(v) : c.tipo === 'url' && /^https?:\/\//i.test(v)
                       ? <a href={v} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline dark:text-brand-300">{v}</a>
                       : v}
@@ -1070,59 +999,79 @@ function Brief({ detalle, abiertoAlInicio = false, onRecargar }: { detalle: Deta
               )
             })}
           </dl>
-        )
-      )}
-      {abierto && (adjuntos.length > 0 || detalle.puedoAdjuntar) && (
-        <div className="mt-2">
-          <ListaDeAdjuntos desde={detalle.tarea.id} adjuntos={adjuntos} puedeAdjuntar={!!detalle.puedoAdjuntar} onCambio={onRecargar} />
-        </div>
-      )}
-    </section>
+        )}
+
+        {/* Los archivos del pedido (24/11/2026: "como el Excel"), para bajar. */}
+        {(adjuntos.length > 0 || detalle.puedoAdjuntar) && (
+          <div>
+            {adjuntos.length > 0 && (
+              <p className={`mb-1 text-xs font-semibold ${TEXTO_SUAVE}`}>Archivos · {cuantosArchivos(adjuntos.length)}</p>
+            )}
+            <ListaDeAdjuntos desde={detalle.tarea.id} adjuntos={adjuntos} puedeAdjuntar={!!detalle.puedoAdjuntar} onCambio={onRecargar} />
+          </div>
+        )}
+
+        {/* Lo que se pidió al reabrirla, con su fecha: es otro pedido. */}
+        {reabiertas.map(r => (
+          <Aviso key={r.faseId} tono={r.actual ? 'peligro' : 'neutro'}>
+            <p className="whitespace-pre-line">
+              <span className={`font-semibold ${TEXTO}`}>{r.dia ? `Reabierta el ${r.dia}` : 'Reabierta'}:</span> {r.motivo}
+            </p>
+            {r.abiertaPor != null && <p className={`mt-0.5 text-xs ${TEXTO_SUAVE}`}>Lo pidió {nombreDe(r.abiertaPor)}</p>}
+          </Aviso>
+        ))}
+
+        {vacio && <p className={TEXTO_SUAVE}>El pedido no tiene detalles cargados.</p>}
+      </div>
+    </Seccion>
   )
 }
 
 /**
- * Todas las rondas, de la más nueva a la más vieja, cada una en un renglón
- * cerrado ("Ronda 1 · Volvió con cambios · Publicis · 19/11"). Tocarlo la
- * abre: la imagen con sus marcas, la lista y quién decidió qué. Es el mismo
- * gesto de las tareas en el calendario. Ivan (19/11/2026): "Si querés mostrar
- * un historial de rondas, abajo del todo, tipo ronda 1, ronda 2, ronda 3…
- * mostralas en versión minimalista, cerraditas, y si la persona quiere
- * expandir la ronda 1 para ver el detalle de qué ocurrió en esa ronda, que
- * lo pueda hacer". Sin "La última versión" ni "Rondas anteriores": la de
- * arriba ya es la última, y acá están todas.
+ * Lo que mandaron, por fecha (26/11/2026; hasta ese día, «Versiones»: «v2 ·
+ * fecha · estado», y la versión en curso aparte, grande, arriba del pedido).
+ * Cada envío en un renglón: «Envío del 26/11, 14:32», cómo quedó y quién lo
+ * mandó. El último va abierto: lo que vino, la nota y lo que se decidió (si
+ * volvió con cambios, ahí están las marcas y lo que escribió el equipo); los
+ * demás, cerrados, se abren tocándolos (Ivan, 19/11/2026: "mostralas en
+ * versión minimalista, cerraditas, y si la persona quiere expandir (…) que lo
+ * pueda hacer"). Las tarjetas de antes (con «Entrega 2», versiones y
+ * decisiones viejas) se ven igual, por fecha. Con fases armadas a mano, cada
+ * envío dice de cuál es («Arte final · Envío del…»).
  */
-function Rondas({ detalle }: { detalle: DetalleEntregas }) {
-  const filas = detalle.fases
-    .flatMap(f => f.versiones.map(v => ({ fase: f, version: v })))
-    .sort((a, b) => b.fase.orden - a.fase.orden || b.version.ronda - a.version.ronda)
-  if (filas.length === 0) return null
+function LoQueMandaron({ detalle, envios }: { detalle: DetalleEntregas; envios: EnvioDeLaTarjeta[] }) {
+  // Lo que abrió o cerró quien mira. Lo demás: el último abierto, también
+  // cuando llega uno nuevo mientras se la mira (la tarjeta se pone al día sola).
+  const [tocados, setTocados] = useState<Record<string, boolean>>({})
+  const ultimo = envios[0]?.version.id ?? null
   return (
-    // Una tabla: un renglón por versión, separados por una línea (eran cajas
-    // redondeadas una abajo de la otra, 26/11/2026).
-    <Seccion id="rondas" titulo="Versiones" cuenta={filas.length} linea>
+    <Seccion id="lo-que-mandaron" titulo="Lo que mandaron" cuenta={envios.length > 1 ? envios.length : null}>
       <ol className={`divide-y border-y ${LINEA} divide-slate-300 dark:divide-slate-700`}>
-        {filas.map(({ fase, version }) => (
-          <Ronda key={version.id} detalle={detalle} fase={fase} version={version} conFase={detalle.fases.length > 1} />
+        {envios.map(({ version }) => (
+          <Envio
+            key={version.id}
+            detalle={detalle}
+            version={version}
+            abierto={tocados[version.id] ?? version.id === ultimo}
+            onAbrir={v => setTocados(t => ({ ...t, [version.id]: v }))}
+          />
         ))}
       </ol>
     </Seccion>
   )
 }
 
-function Ronda({ detalle, fase, version, conFase }: {
+function Envio({ detalle, version, abierto, onAbrir }: {
   detalle: DetalleEntregas
-  fase: FaseDetalle
   version: Version
-  /** Con varias fases, el renglón dice de cuál es ("Boceto · v2"). */
-  conFase: boolean
+  abierto: boolean
+  onAbrir: (abierto: boolean) => void
 }) {
-  const [abierta, setAbierta] = useState(false)
   const nombreDe = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'Alguien'
   // Un estado que la pantalla todavía no conoce (el servidor se publica
   // aparte): su palabra, en gris, en lugar de romper la ficha.
   const estado: ComoSeVe = ESTADO_VERSION[version.estado] ?? { texto: String(version.estado), tono: 'gris' }
-  // Quién la entregó: la agencia por su nombre (es como la nombra Ivan:
+  // Quién lo mandó: la agencia por su nombre (es como la nombra Ivan:
   // "Publicis · 19/11"); si la hace alguien de Tienda, esa persona.
   const hace = detalle.tarea.quienLaHace
   const quien = hace && hace.tipo !== 'tienda' && hace.nombre ? hace.nombre : nombreDe(version.subidaPor)
@@ -1130,33 +1079,32 @@ function Ronda({ detalle, fase, version, conFase }: {
     <li>
       <button
         type="button"
-        onClick={() => setAbierta(v => !v)}
-        aria-expanded={abierta}
-        title={abierta ? 'Cerrar' : 'Ver esta versión'}
+        onClick={() => onAbrir(!abierto)}
+        aria-expanded={abierto}
+        title={abierto ? 'Cerrar' : 'Ver este envío'}
         className={`flex min-h-[48px] w-full items-center gap-2 px-2 text-left text-sm transition-colors sm:min-h-[44px] ${
-          abierta ? '' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+          abierto ? '' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
         }`}
       >
-        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-          <span className="font-semibold text-slate-900 dark:text-slate-100">{conFase ? `${fase.nombre} · ` : ''}v{version.ronda}</span>
-          <span className="text-slate-600 dark:text-slate-400">· {fechaYHora(version.fecha)}</span>
-          <Indicador tono={estado.tono} hueco={estado.hueco} className="mx-1.5">{estado.texto}</Indicador>
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
+          <span className={`font-semibold ${TEXTO}`}>{nombreDelEnvio(detalle, version)}</span>
+          <Indicador tono={estado.tono} hueco={estado.hueco}>{estado.texto}</Indicador>
           <span className="text-slate-600 dark:text-slate-400">{quien}</span>
         </span>
-        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 dark:text-slate-400 ${abierta ? 'rotate-180' : ''}`} aria-hidden />
+        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 dark:text-slate-400 ${abierto ? 'rotate-180' : ''}`} aria-hidden />
       </button>
-      {abierta && (
-        <div className="space-y-3 px-2 pb-4 pt-1">
-          <p className={`text-xs ${TEXTO_SUAVE}`}>La subió {nombreDe(version.subidaPor)} · {fechaYHora(version.fecha)}</p>
-          <VersionGrande detalle={detalle} version={version} claseImagen="max-h-[50vh]" />
+      {abierto && (
+        <div className="space-y-3 px-2 pb-5 pt-1">
+          {/* Lo que dijo quien lo mandó, antes de lo que vino. */}
           {version.comentario && (
             <p className="whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">
-              <span className="font-semibold text-slate-900 dark:text-slate-100">Nota:</span> «{version.comentario}»
+              <span className={`font-semibold ${TEXTO}`}>Nota:</span> «{version.comentario}»
             </p>
           )}
-          <LoQueFalta detalle={detalle} version={version} />
-          <ListaDeMarcas marcas={version.marcas} version={version} />
+          {/* key: si llega otro envío mientras se mira, la imagen elegida no queda la del anterior. */}
+          <VersionGrande key={version.id} detalle={detalle} version={version} claseImagen="max-h-[56vh]" />
           <Decisiones detalle={detalle} version={version} />
+          <ListaDeMarcas marcas={version.marcas} version={version} />
         </div>
       )}
     </li>

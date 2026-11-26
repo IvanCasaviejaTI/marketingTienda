@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ImagePlus, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { entregasApi } from '@/lib/api'
-import { prepararImagen, type DetalleEntregas, type ImagenLista, type Version } from '@/lib/calendario/entregas'
+import { fechaDelEnvio, prepararImagen, type DetalleEntregas, type ImagenLista, type Version } from '@/lib/calendario/entregas'
 import { piezasQueFaltan } from '@/lib/calendario/piezas'
 import { Boton, CAJA, CAMPO, TEXTO, TEXTO_SUAVE } from './ui'
 
@@ -14,16 +14,16 @@ function detalleDeError(e: unknown): string | null {
 }
 
 /**
- * Sumar archivos a la versión que está esperando revisión, sin mandar otra
+ * Sumar archivos a lo que está esperando revisión, sin mandar otro envío
  * (25/11/2026, Ivan: "si solo les faltó algo, pueden sumarlo a la versión
- * actual sin generar una nueva"). Mientras nadie la decidió y hasta el tope
- * de imágenes de la versión; si no entra, se manda una versión nueva. Lleva
- * una nota corta («faltaba el formato historia») que queda en los
- * comentarios de la tarjeta, y a quien revisa le llega el aviso.
+ * actual sin generar una nueva"). Mientras nadie lo decidió y hasta el tope
+ * de imágenes de un envío; si no entra, se manda otro. Lleva una nota corta
+ * («faltaba el formato historia») que queda en los comentarios de la
+ * tarjeta, y a quien revisa le llega el aviso.
  *
  * Desde el 26/11/2026, con las piezas de ui.tsx: una caja de borde fino (es
  * un formulario adentro de la ficha), los botones de siempre y sin el clip en
- * el título.
+ * el título. Y sin números: el envío se nombra por su fecha.
  */
 export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
   detalle: DetalleEntregas
@@ -37,7 +37,7 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
   const [subiendo, setSubiendo] = useState<number | null>(null)
   const galeriaRef = useRef<HTMLInputElement>(null)
   const lugar = detalle.limites.imagenes - version.imagenes.length - imagenes.length - preparando
-  // Lo que faltaba del pedido en esta versión (H-042 de la auditoría del
+  // Lo que no vino del pedido en ese envío (H-042 de la auditoría del
   // 25/11/2026: entregó una pieza de dos y no podía mandar la otra): a la
   // vista, y al sumar se mide de nuevo con lo que se suma.
   const faltaban = version.faltan ?? []
@@ -52,8 +52,8 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
     const lista = Array.from(archivos)
     if (lista.length > lugar) {
       toast.error(lugar > 0
-        ? `A esta versión le entran ${lugar} más: se tomaron las primeras. Si hace falta más, mandá una versión nueva.`
-        : 'Esta versión ya está completa: mandá una versión nueva.')
+        ? `A ese envío le entran ${lugar} más: se tomaron las primeras. Si hace falta más, mandá otro envío.`
+        : 'Ese envío ya está completo: mandá otro.')
     }
     const tomadas = lista.slice(0, Math.max(0, lugar))
     setPreparando(n => n + tomadas.length)
@@ -69,6 +69,9 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
       }
     }
   }
+
+  // «26/11, 14:32»: el envío al que se suma (sin «versión 3»).
+  const fecha = fechaDelEnvio(version.fecha)
 
   async function sumar() {
     if (imagenes.length === 0 || subiendo !== null) return
@@ -88,7 +91,7 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
     setSubiendo(0)
     try {
       const { data } = await entregasApi.sumarArchivos(version.id, form, f => setSubiendo(f))
-      toast.success(`Sumaste ${data.sumadas === 1 ? '1 archivo' : `${data.sumadas} archivos`} a la versión ${data.ronda}: le avisamos a quien la revisa.`)
+      toast.success(`Sumaste ${data.sumadas === 1 ? '1 archivo' : `${data.sumadas} archivos`} al envío del ${fecha}: le avisamos a quien lo revisa.`)
       onListo()
     } catch (e) {
       toast.error(detalleDeError(e) ?? 'No se pudo sumar. Revisá la conexión y probá de nuevo: no se pierde nada.')
@@ -100,14 +103,14 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
     <section aria-labelledby="sumar-archivos" className={`max-w-3xl space-y-3 p-4 ${CAJA}`}>
       <div>
         <h3 id="sumar-archivos" className={`text-base font-semibold leading-snug ${TEXTO}`}>
-          Sumar archivos a la versión {version.ronda}
+          {fecha ? `Sumar archivos al envío del ${fecha}` : 'Sumar archivos a lo que mandaste'}
         </h3>
         <p className={`mt-0.5 text-sm ${TEXTO_SUAVE}`}>
-          Para lo que faltó, sin mandar una versión nueva. Si cambia la pieza, mejor mandá una versión nueva.
+          Para lo que faltó, sin mandar otro envío. Si cambia la pieza, mejor mandá otro envío.
         </p>
         {faltaban.length > 0 && (
           <p className="mt-1 text-sm text-slate-800 dark:text-slate-200">
-            <span className="font-semibold">Falta del pedido:</span> {faltaban.join(' · ')}
+            <span className="font-semibold">No vino en ese envío:</span> {faltaban.join(', ')}
           </p>
         )}
       </div>
@@ -149,7 +152,7 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
             data-testid="sumar-imagenes" onChange={e => { void agregar(e.target.files); e.target.value = '' }} />
         </>
       ) : imagenes.length === 0 && (
-        <p className="text-sm text-slate-700 dark:text-slate-300">Esta versión ya tiene todas las imágenes que entran: mandá una versión nueva.</p>
+        <p className="text-sm text-slate-700 dark:text-slate-300">Ese envío ya tiene todas las imágenes que entran: mandá otro.</p>
       )}
       <label className="block">
         <span className="etiqueta-campo">Nota (opcional)</span>
