@@ -1,11 +1,12 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ImagePlus, Loader2, Paperclip, X } from 'lucide-react'
+import { ImagePlus, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { entregasApi } from '@/lib/api'
 import { prepararImagen, type DetalleEntregas, type ImagenLista, type Version } from '@/lib/calendario/entregas'
 import { piezasQueFaltan } from '@/lib/calendario/piezas'
+import { Boton, CAJA, CAMPO, TEXTO, TEXTO_SUAVE } from './ui'
 
 function detalleDeError(e: unknown): string | null {
   const detail = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
@@ -19,6 +20,10 @@ function detalleDeError(e: unknown): string | null {
  * de imágenes de la versión; si no entra, se manda una versión nueva. Lleva
  * una nota corta («faltaba el formato historia») que queda en los
  * comentarios de la tarjeta, y a quien revisa le llega el aviso.
+ *
+ * Desde el 26/11/2026, con las piezas de ui.tsx: una caja de borde fino (es
+ * un formulario adentro de la ficha), los botones de siempre y sin el clip en
+ * el título.
  */
 export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
   detalle: DetalleEntregas
@@ -92,12 +97,12 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
   }
 
   return (
-    <section aria-labelledby="sumar-archivos" className="max-w-3xl space-y-3 rounded-2xl border border-slate-300 p-4 dark:border-slate-700">
+    <section aria-labelledby="sumar-archivos" className={`max-w-3xl space-y-3 p-4 ${CAJA}`}>
       <div>
-        <h3 id="sumar-archivos" className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
-          <Paperclip className="h-4 w-4" aria-hidden /> Sumar archivos a la versión {version.ronda}
+        <h3 id="sumar-archivos" className={`text-base font-semibold leading-snug ${TEXTO}`}>
+          Sumar archivos a la versión {version.ronda}
         </h3>
-        <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
+        <p className={`mt-0.5 text-sm ${TEXTO_SUAVE}`}>
           Para lo que faltó, sin mandar una versión nueva. Si cambia la pieza, mejor mandá una versión nueva.
         </p>
         {faltaban.length > 0 && (
@@ -109,7 +114,7 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
       {imagenes.length + preparando > 0 && (
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           {imagenes.map((im, i) => (
-            <div key={im.vista} className="relative aspect-square overflow-hidden rounded-xl bg-slate-100 ring-1 ring-black/5 dark:bg-slate-800 dark:ring-white/10">
+            <div key={im.vista} className={`relative aspect-square overflow-hidden bg-slate-50 dark:bg-slate-800 ${CAJA}`}>
               {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob:) */}
               <img src={im.vista} alt={`Para sumar ${i + 1}: ${im.nombre}`} className="h-full w-full object-contain" />
               <button
@@ -117,14 +122,14 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
                 onClick={() => setImagenes(prev => prev.filter((_, j) => j !== i))}
                 disabled={subiendo !== null}
                 aria-label={`Sacar ${im.nombre}`}
-                className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white transition hover:bg-black/80"
+                className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-sm bg-black/70 text-white transition-colors hover:bg-black/90"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
           ))}
           {Array.from({ length: preparando }).map((_, i) => (
-            <div key={`p${i}`} className="skeleton flex aspect-square items-center justify-center rounded-xl">
+            <div key={`p${i}`} className="skeleton flex aspect-square items-center justify-center rounded-sm">
               <Loader2 className="h-5 w-5 animate-spin text-slate-500" />
             </div>
           ))}
@@ -132,14 +137,14 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
       )}
       {lugar > 0 ? (
         <>
-          <button
-            type="button"
+          <Boton
             onClick={() => galeriaRef.current?.click()}
             disabled={subiendo !== null}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-600 dark:text-slate-200 dark:hover:border-brand-500/60 dark:hover:bg-brand-500/10"
+            icono={<ImagePlus className="h-4 w-4" aria-hidden />}
+            className="w-full border-dashed"
           >
-            <ImagePlus className="h-4 w-4" /> Elegir imágenes <span className="font-normal text-slate-500 dark:text-slate-400">(entran {lugar} más)</span>
-          </button>
+            Elegir imágenes <span className={`font-normal ${TEXTO_SUAVE}`}>(entran {lugar} más)</span>
+          </Boton>
           <input ref={galeriaRef} type="file" accept="image/jpeg,image/png,image/webp,image/*" multiple className="hidden"
             data-testid="sumar-imagenes" onChange={e => { void agregar(e.target.files); e.target.value = '' }} />
         </>
@@ -153,24 +158,22 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
           onChange={e => setNota(e.target.value)}
           maxLength={1000}
           placeholder="Ej: faltaba el formato historia"
-          className="campo"
+          className={CAMPO}
         />
       </label>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={onCancelar} disabled={subiendo !== null}
-          className="min-h-[44px] rounded-xl px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-          Cancelar
-        </button>
-        <button
-          type="button"
+        <Boton onClick={onCancelar} disabled={subiendo !== null}>Cancelar</Boton>
+        <Boton
+          variante="primario"
           onClick={() => void sumar()}
-          disabled={imagenes.length === 0 || preparando > 0 || subiendo !== null}
-          className="ml-auto flex min-h-[44px] items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-brand-700 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:shadow-none dark:disabled:bg-slate-700 dark:disabled:text-slate-400"
+          disabled={imagenes.length === 0 || preparando > 0}
+          cargando={subiendo !== null}
+          className="ml-auto"
         >
           {subiendo !== null
-            ? <><Loader2 className="h-4 w-4 animate-spin" /> Subiendo… {Math.round(subiendo * 100)}%</>
-            : <><Paperclip className="h-4 w-4" /> {imagenes.length > 1 ? `Sumar ${imagenes.length} archivos` : 'Sumar'}</>}
-        </button>
+            ? `Subiendo… ${Math.round(subiendo * 100)}%`
+            : imagenes.length > 1 ? `Sumar ${imagenes.length} archivos` : 'Sumar'}
+        </Boton>
       </div>
     </section>
   )

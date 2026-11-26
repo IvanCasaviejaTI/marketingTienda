@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Camera, FileArchive, ImagePlus, Link2, Loader2, RotateCcw, Send, X } from 'lucide-react'
+import { Camera, FileArchive, ImagePlus, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { entregasApi } from '@/lib/api'
@@ -24,6 +24,9 @@ import {
 } from '@/lib/calendario/zip'
 import { LoQueVioLaIA } from './LoQueVioLaIA'
 import { useBorradorDeEntrega } from './borradores'
+import {
+  Aviso, Boton, CAJA, CAMPO, Descargo, LINEA, ListaDeControl, RenglonDeControl, Seccion, TEXTO, TEXTO_SUAVE,
+} from './ui'
 
 function detalleDeError(e: unknown): string | null {
   const d = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
@@ -94,7 +97,9 @@ const soloLoQueFalta = (faltan: Pieza[]): Avisos => ({ lista: [], observaciones:
  * Cómo se ve el aviso (21/11/2026, Ivan: "las correcciones de la IA están
  * súper mezcladas, no tiene un formato bonito de ver ni nada"): ocupa el
  * lugar del formulario, que hace scroll, y los botones quedan siempre a la
- * vista abajo (ver AvisoAntesDeMandar).
+ * vista abajo (ver AvisoAntesDeMandar). Desde el 26/11/2026, con las piezas
+ * de ui.tsx: los mismos botones, avisos y renglones que la ficha y el
+ * Revisor, sin triángulos ni cajas de color.
  *
  * Lo que la IA encontró en la pieza (24/11/2026, Ivan: "la IA sigue
  * encontrando cosas del lado de Tienda que no encuentra del lado de la
@@ -490,93 +495,86 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
       ) : (
       <div className="mx-auto w-full max-w-3xl space-y-6">
         <div>
-          <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+          <h3 className={`text-lg font-semibold leading-snug ${TEXTO}`}>
             {reemplaza != null
               ? `Mandar la versión ${ronda}${resumen.fases.length > 1 ? ` de ${fase?.nombre}` : ''}`
               : resumen.fases.length === 1
                 ? (ronda === 1 ? 'Entregar los materiales' : `Entregar la versión ${ronda}`)
                 : `Entregar ${ronda === 1 ? fase?.nombre : `la versión ${ronda} de ${fase?.nombre}`}`}
           </h3>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className={`mt-0.5 text-sm ${TEXTO_SUAVE}`}>
             Subí la pieza (hasta {limites.imagenes} imágenes, o el ZIP con las piezas) y/o pegá el link al original. La van a revisar en el orden de la cadena.
           </p>
         </div>
 
         {/* Ir y venir (25/11/2026): sin esperar respuesta. */}
         {reemplaza != null && (
-          <p className="rounded-xl bg-slate-100 px-3 py-2.5 text-sm text-slate-800 dark:bg-slate-800 dark:text-slate-100">
+          <Aviso>
             La versión {reemplaza} todavía no la revisaron: esta la reemplaza y van a ver esta. La {reemplaza} queda en el historial.
-          </p>
+          </Aviso>
         )}
 
         {/* Lo que pidieron cambiar en la que volvió, a la vista (H-037). */}
         {pedidoDeCambios.length > 0 && (
-          <section aria-labelledby="que-hay-que-cambiar" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 dark:border-rose-500/30 dark:bg-rose-500/10">
-            <h4 id="que-hay-que-cambiar" className="flex items-center gap-2 text-sm font-bold text-rose-800 dark:text-rose-200">
-              <RotateCcw className="h-4 w-4" /> Lo que te pidieron cambiar
-            </h4>
-            <ul className="mt-1.5 space-y-1 text-sm text-rose-950 dark:text-rose-50">
+          // Rojo: son cambios pedidos, como las marcas. Una raya, no una caja.
+          <Aviso tono="peligro" titulo="Lo que te pidieron cambiar">
+            <ul className="space-y-1">
               {pedidoDeCambios.map((p, i) => <li key={i} className="whitespace-pre-line">{p}</li>)}
             </ul>
-          </section>
+          </Aviso>
         )}
 
         {/* Devuelta después de aprobada (17/11/2026): lo que pidieron cambiar,
             arriba de todo, para entregar sabiendo qué corregir. */}
         {fase?.motivo && (
-          <section aria-labelledby="que-pidieron" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 dark:border-rose-500/30 dark:bg-rose-500/10">
-            <h4 id="que-pidieron" className="flex items-center gap-2 text-sm font-bold text-rose-800 dark:text-rose-200">
-              <RotateCcw className="h-4 w-4" /> Lo que pidieron cambiar
-            </h4>
-            <p className="mt-1.5 whitespace-pre-line text-sm text-rose-950 dark:text-rose-50">{fase.motivo}</p>
-          </section>
+          <Aviso tono="peligro" titulo="Lo que pidieron cambiar">
+            <p className="whitespace-pre-line">{fase.motivo}</p>
+          </Aviso>
         )}
 
-        <section aria-labelledby="las-imagenes">
-          <h4 id="las-imagenes" className="mb-2 text-sm font-bold text-slate-900 dark:text-slate-100">
-            Las imágenes <span className="font-normal tabular-nums text-slate-500 dark:text-slate-400">{imagenes.length} de {limites.imagenes}</span>
-          </h4>
+        <Seccion id="las-imagenes" nivel={4} titulo="Las imágenes" cuenta={`${imagenes.length} de ${limites.imagenes}`}>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {imagenes.map((im, i) => (
-              <div key={im.vista} className="relative aspect-square overflow-hidden rounded-xl bg-slate-100 ring-1 ring-black/5 dark:bg-slate-800 dark:ring-white/10">
+              <div key={im.vista} className={`relative aspect-square overflow-hidden bg-slate-50 dark:bg-slate-800 ${CAJA}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob:) */}
                 <img src={im.vista} alt={`Imagen ${i + 1}: ${im.nombre}`} className="h-full w-full object-contain" />
-                <span className="absolute left-1.5 top-1.5 rounded-md bg-black/60 px-1.5 text-xs font-bold text-white">{i + 1}</span>
+                <span className="absolute left-1.5 top-1.5 rounded-sm bg-black/70 px-1.5 text-xs font-semibold tabular-nums text-white">{i + 1}</span>
                 <button
                   type="button"
                   onClick={() => sacar(i)}
                   disabled={ocupado}
                   aria-label={`Sacar la imagen ${i + 1}`}
-                  className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white transition hover:bg-black/80"
+                  className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-sm bg-black/70 text-white transition-colors hover:bg-black/90"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
             ))}
             {Array.from({ length: preparando }).map((_, i) => (
-              <div key={`p${i}`} className="skeleton flex aspect-square items-center justify-center rounded-xl">
+              <div key={`p${i}`} className="skeleton flex aspect-square items-center justify-center rounded-sm">
                 <Loader2 className="h-5 w-5 animate-spin text-slate-500" />
               </div>
             ))}
           </div>
           {lugar > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
-              <button
-                type="button"
+              {/* Sumar: el mismo botón secundario, con el borde punteado de «acá va algo». */}
+              <Boton
                 onClick={() => camaraRef.current?.click()}
                 disabled={ocupado}
-                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-600 dark:text-slate-200 dark:hover:border-brand-500/60 dark:hover:bg-brand-500/10 sm:hidden"
+                icono={<Camera className="h-4 w-4" aria-hidden />}
+                className="flex-1 border-dashed sm:hidden"
               >
-                <Camera className="h-5 w-5" /> Sacar foto
-              </button>
-              <button
-                type="button"
+                Sacar foto
+              </Boton>
+              <Boton
                 onClick={() => galeriaRef.current?.click()}
                 disabled={ocupado}
-                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-600 dark:text-slate-200 dark:hover:border-brand-500/60 dark:hover:bg-brand-500/10"
+                icono={<ImagePlus className="h-4 w-4" aria-hidden />}
+                className="flex-1 border-dashed"
               >
-                <ImagePlus className="h-5 w-5" /> {imagenes.length === 0 ? 'Elegir imágenes' : 'Agregar más'}
-              </button>
+                {imagenes.length === 0 ? 'Elegir imágenes' : 'Agregar más'}
+              </Boton>
               <input ref={camaraRef} type="file" accept="image/*" capture="environment" className="hidden"
                 onChange={e => { void agregar(e.target.files); e.target.value = '' }} />
               <input ref={galeriaRef} type="file" accept="image/jpeg,image/png,image/webp,image/*" multiple className="hidden"
@@ -588,7 +586,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
           {/* La carpeta comprimida: se toman las imágenes de adentro. */}
           <div className="mt-2">
             {zip ? (
-              <div className="flex items-center gap-2.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/50">
+              <div className={`flex items-center gap-2.5 px-3 py-2 ${CAJA}`}>
                 <FileArchive className="h-5 w-5 shrink-0 text-slate-600 dark:text-slate-300" aria-hidden />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{zip.archivo.name}</p>
@@ -602,21 +600,21 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
                   disabled={ocupado || leyendoZip}
                   aria-label={`Sacar «${zip.archivo.name}» y sus imágenes`}
                   title="Sacar el ZIP"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200 hover:text-slate-900 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+                  className="boton-icono rounded"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
+              <Boton
                 onClick={() => zipRef.current?.click()}
                 disabled={ocupado || leyendoZip}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:border-brand-500/60 dark:hover:bg-brand-500/10"
+                cargando={leyendoZip}
+                icono={<FileArchive className="h-4 w-4" aria-hidden />}
+                className="w-full"
               >
-                {leyendoZip ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileArchive className="h-4 w-4" />}
                 {leyendoZip ? 'Abriendo el ZIP…' : `¿Están en una carpeta? Subí el ZIP (hasta ${mb(topeZip)})`}
-              </button>
+              </Boton>
             )}
             <input ref={zipRef} type="file" accept=".zip,application/zip,application/x-zip-compressed" className="hidden"
               data-testid="elegir-zip"
@@ -624,23 +622,27 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
             {/* Solo si de verdad no hay nada para ver: un PDF ya no cuenta
                 como "nada" (sus páginas las saca el servidor al entregar). */}
             {zip && !leyendoZip && preparando === 0 && imagenes.length === 0 && !link.trim() && !zipDaImagenes && (
-              <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-2 text-xs font-medium text-amber-900 ring-1 ring-amber-300 dark:bg-amber-500/10 dark:text-amber-100 dark:ring-amber-500/40">
+              <Aviso tono="atencion" className="mt-2">
                 Del ZIP no sale ninguna imagen para mostrar: subí una o pegá el link, así quien aprueba ve la pieza.
-              </p>
+              </Aviso>
             )}
           </div>
           {/* Las imágenes se achican antes de subir (la base es chica): sirven
               para revisar, no para publicar. El original es el ZIP, que se
               guarda tal cual (19/11/2026), o el link. En la última fase se
               destaca si no hay ninguno de los dos: es lo que el equipo va a bajar. */}
-          <p className={esLaUltima && !link.trim() && !zip
-            ? 'mt-2 rounded-lg bg-amber-50 px-2.5 py-2 text-xs font-medium text-amber-900 ring-1 ring-amber-300 dark:bg-amber-500/10 dark:text-amber-100 dark:ring-amber-500/40'
-            : 'mt-2 text-xs text-slate-600 dark:text-slate-400'}>
-            {zip
-              ? 'Se achican para revisar (1600 px, JPEG). El ZIP se guarda tal cual: es el original que baja el equipo.'
-              : 'Se achican para revisar (1600 px, JPEG). Para que el equipo baje el archivo final, subí el ZIP o pegá el link al original.'}
-          </p>
-        </section>
+          {esLaUltima && !link.trim() && !zip ? (
+            <Aviso tono="atencion" className="mt-2">
+              Se achican para revisar (1600 px, JPEG). Para que el equipo baje el archivo final, subí el ZIP o pegá el link al original.
+            </Aviso>
+          ) : (
+            <p className={`mt-2 text-xs ${TEXTO_SUAVE}`}>
+              {zip
+                ? 'Se achican para revisar (1600 px, JPEG). El ZIP se guarda tal cual: es el original que baja el equipo.'
+                : 'Se achican para revisar (1600 px, JPEG). Para que el equipo baje el archivo final, subí el ZIP o pegá el link al original.'}
+            </p>
+          )}
+        </Seccion>
 
         <div className="grid gap-3">
           <label className="block">
@@ -653,11 +655,11 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
               placeholder={volvio ? 'Ej: Agrandé el precio y saqué el fondo azul.'
                 : reemplaza != null ? 'Ej: faltaba el formato historia, o el ajuste pedido por WhatsApp'
                   : 'Algo que tengan que saber al revisarla'}
-              className="campo !h-auto py-2"
+              className={`${CAMPO} !h-auto py-2`}
             />
           </label>
           <label className="block">
-            <span className="etiqueta-campo flex items-center gap-1"><Link2 className="h-3.5 w-3.5" /> Link al original (WeTransfer, Smash…)</span>
+            <span className="etiqueta-campo">Link al original (WeTransfer, Smash…)</span>
             <input
               type="url"
               value={link}
@@ -665,9 +667,9 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
               placeholder="https://we.tl/…"
               maxLength={1000}
               aria-invalid={linkMalo}
-              className="campo"
+              className={CAMPO}
             />
-            {linkMalo && <span className="mt-1 block text-xs text-rose-600 dark:text-rose-300">Tiene que empezar con http:// o https://</span>}
+            {linkMalo && <span className="mt-1 block text-xs text-red-700 dark:text-red-400">Tiene que empezar con http:// o https://</span>}
           </label>
         </div>
       </div>
@@ -679,64 +681,39 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
         // La IA está mirando las imágenes (hasta un minuto).
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 sm:flex-row sm:items-center" role="status" aria-live="polite">
           <p className="flex flex-1 items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
-            <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-brand-600 dark:text-brand-300" />
+            <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-slate-500 dark:text-slate-400" aria-hidden />
             <span>
               {textosDelControl(primera).mirando}{' '}
               <span className="text-slate-500 dark:text-slate-400">Puede tardar un minuto.</span>
             </span>
           </p>
-          <button
-            type="button"
-            onClick={mandarSinEsperar}
-            className="min-h-[48px] rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800 sm:min-h-[44px]"
-          >
-            Mandar sin esperar
-          </button>
+          <Boton onClick={mandarSinEsperar}>Mandar sin esperar</Boton>
         </div>
       ) : avisos ? (
         // El aviso está arriba, donde estaba el formulario: acá, sus botones.
         <div className="mx-auto flex w-full max-w-3xl items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setAvisos(null)}
-            className="min-h-[48px] rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800 sm:min-h-[44px]"
-          >
-            Corregir
-          </button>
-          <button
-            type="button"
-            onClick={() => { setAvisos(null); void enviar() }}
-            className="ml-auto flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-brand-700 active:scale-[.98] sm:min-h-[44px] sm:flex-none"
-          >
-            <Send className="h-4 w-4" /> Mandar igual
-          </button>
+          <Boton onClick={() => setAvisos(null)}>Corregir</Boton>
+          <Boton variante="primario" onClick={() => { setAvisos(null); void enviar() }} className="ml-auto flex-1 sm:flex-none">
+            Mandar igual
+          </Boton>
         </div>
       ) : (
       <div className="mx-auto flex w-full max-w-3xl items-center gap-2">
-        <button
-          type="button"
-          onClick={cancelar}
-          disabled={ocupado}
-          className="min-h-[48px] rounded-xl px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[44px]"
-        >
-          Cancelar
-        </button>
-        <button
-          type="button"
+        <Boton onClick={cancelar} disabled={ocupado}>Cancelar</Boton>
+        <Boton
+          variante="primario"
           onClick={() => void entregar()}
           disabled={!hayMateriales || preparando > 0 || leyendoZip || linkMalo || ocupado}
-          className="ml-auto flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-brand-700 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:shadow-none dark:disabled:bg-slate-700 dark:disabled:text-slate-400 sm:min-h-[44px] sm:flex-none"
+          cargando={subiendo !== null}
+          className="ml-auto flex-1 sm:flex-none"
         >
-          {subiendo !== null ? (
-            <><Loader2 className="h-4 w-4 animate-spin" /> Subiendo… {Math.round(subiendo * 100)}%</>
-          ) : (
+          {subiendo !== null ? `Subiendo… ${Math.round(subiendo * 100)}%`
             // Con varias fases, la primera ronda de cada una se nombra por la
             // fase ("Entregar Entrega 2"), igual que el título: "Entregar
             // ronda 1" debajo de "Entregar Entrega 2" confundía (17/11/2026).
-            <><Send className="h-4 w-4" /> {reemplaza != null ? `Mandar versión ${ronda}`
-              : resumen.fases.length > 1 && ronda === 1 && fase ? `Entregar ${fase.nombre}` : `Entregar versión ${ronda}`}</>
-          )}
-        </button>
+            : reemplaza != null ? `Mandar versión ${ronda}`
+              : resumen.fases.length > 1 && ronda === 1 && fase ? `Entregar ${fase.nombre}` : `Entregar versión ${ronda}`}
+        </Boton>
       </div>
       )}
       </div>
@@ -750,22 +727,24 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
  * en la barra de los botones: arriba un renglón largo en negrita y ámbar con
  * todas las piezas que faltaban seguidas por comas, abajo «Ojo: parece que
  * falta algo del pedido» con tarjetitas amarillas y un número violeta, y al
- * final el campo. Ahora es un solo bloque, en el lugar del formulario:
+ * final el campo. Es un solo bloque, en el lugar del formulario:
  *
- * - un título claro, con el único acento de color (el ámbar del ícono);
- * - «Piezas que faltan (10)»: un chip parejo por pieza, con el nombre arriba
- *   y la medida abajo en gris; 3 columnas en la compu y 2 en el teléfono. Si
- *   son muchas, las primeras 6 y «Ver las otras 4» (lib/calendario/piezas.ts);
- * - «Lo que se pidió (2)» (o «Los cambios que se pidieron»): un renglón por
- *   cosa pedida que falta o no se ve clara, con su estado, lo pedido en
- *   negrita y lo que vio la IA abajo (LoQueVioLaIA, el mismo diseño que ve
- *   quien aprueba en el Revisor);
- * - «Lo que encontró la IA en la pieza (3)» (24/11/2026): cada observación,
- *   la misma que ve quien aprueba, con la miniatura de su imagen y un punto
- *   rojo donde la vio; las importantes en rojo, las de revisar en ámbar;
- * - la aclaración chica, el campo «¿Por qué no va todo? (opcional)» si falta
- *   alguna pieza, y los botones abajo, siempre a la vista (los pone
- *   FormularioEntrega en su barra).
+ * - un título claro, sin el triángulo rojo (26/11/2026: era uno de los
+ *   «emojis de advertencia» que veía Ivan);
+ * - «Piezas que faltan 10»: una tabla de dos columnas, el nombre y la medida
+ *   en gris, separadas por una línea (eran recuadros grises). Si son muchas,
+ *   las primeras 6 y «Ver las otras 4» (lib/calendario/piezas.ts);
+ * - «Lo que se pidió 2» (o «Los cambios que se pidieron»): un renglón por
+ *   cosa pedida que falta o hay que revisar, con su estado, lo pedido en
+ *   negrita y lo que vio la IA abajo (LoQueVioLaIA, el mismo que ve quien
+ *   aprueba en el Revisor);
+ * - «Lo que encontró la IA en la pieza 3» (24/11/2026): cada observación, la
+ *   misma que ve quien aprueba, con la miniatura de su imagen y un aro donde
+ *   la vio; con «Revisar» adelante, como en el Revisor (eran tarjetas rosas
+ *   y ámbar con «Importante» y «A revisar»);
+ * - el único descargo de la IA (Descargo), el campo «¿Por qué no va todo?
+ *   (opcional)» si falta alguna pieza, y los botones abajo, siempre a la
+ *   vista (los pone FormularioEntrega en su barra).
  */
 function AvisoAntesDeMandar({ faltan, lista, observaciones, fotos, inicial, porQue, onPorQue }: {
   faltan: Pieza[]
@@ -790,61 +769,57 @@ function AvisoAntesDeMandar({ faltan, lista, observaciones, fotos, inicial, porQ
         id="antes-de-mandar"
         ref={titulo}
         tabIndex={-1}
-        className="flex items-center gap-2 text-lg font-bold text-slate-900 outline-none dark:text-slate-100"
+        className={`text-lg font-semibold leading-snug outline-none ${TEXTO}`}
       >
-        <AlertTriangle className="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden />
         Antes de mandar, revisá esto
       </h3>
 
       {faltan.length > 0 && (
-        <section aria-labelledby="piezas-que-faltan">
-          <h4 id="piezas-que-faltan" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            {tituloDeLasPiezas(faltan)} <span className="font-normal tabular-nums text-slate-600 dark:text-slate-400">({faltan.length})</span>
-          </h4>
-          <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-            Ninguna imagen tiene esa medida (vale una más grande, con la misma proporción).
-          </p>
-          <ul className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <Seccion
+          id="piezas-que-faltan"
+          nivel={4}
+          titulo={tituloDeLasPiezas(faltan)}
+          cuenta={faltan.length}
+          bajada="Ninguna imagen tiene esa medida (vale una más grande, con la misma proporción)."
+        >
+          <ul className={`grid border-t sm:grid-cols-2 sm:gap-x-6 ${LINEA}`}>
             {piezas.map((p, i) => (
-              <li key={`${i}-${p.nombre}`} className="min-w-0 rounded-lg border border-slate-300 px-2.5 py-1.5 dark:border-slate-700">
-                <span className="block break-words text-sm font-medium leading-snug text-slate-900 dark:text-slate-100">{p.nombre}</span>
-                <span className="block text-xs tabular-nums text-slate-600 dark:text-slate-400">{medidaDePieza(p)}</span>
+              <li key={`${i}-${p.nombre}`} className={`flex min-w-0 items-baseline justify-between gap-3 border-b py-2 ${LINEA}`}>
+                <span className={`min-w-0 break-words text-sm leading-snug ${TEXTO}`}>{p.nombre}</span>
+                <span className={`shrink-0 text-xs tabular-nums ${TEXTO_SUAVE}`}>{medidaDePieza(p)}</span>
               </li>
             ))}
           </ul>
           {resto > 0 && (
-            <button
-              type="button"
-              onClick={() => setTodas(v => !v)}
-              aria-expanded={todas}
-              className="-mx-2 mt-1 flex min-h-[40px] items-center rounded-lg px-2 text-sm font-semibold text-brand-700 transition hover:bg-slate-100 dark:text-brand-200 dark:hover:bg-slate-800"
-            >
+            <Boton variante="link" onClick={() => setTodas(v => !v)} aria-expanded={todas} className="-ml-2 mt-1">
               {todas ? 'Ver menos' : `Ver las otras ${resto}`}
-            </button>
+            </Boton>
           )}
-        </section>
+        </Seccion>
       )}
 
       {lista.length > 0 && (
-        <section aria-labelledby="lo-que-vio-la-ia">
-          <h4 id="lo-que-vio-la-ia" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            {inicial ? 'Lo que se pidió' : 'Los cambios que se pidieron'}{' '}
-            <span className="font-normal tabular-nums text-slate-600 dark:text-slate-400">({lista.length})</span>
-          </h4>
-          <div className="mt-2.5 rounded-xl border border-slate-300 px-3 dark:border-slate-700">
+        <Seccion
+          id="lo-que-vio-la-ia"
+          nivel={4}
+          titulo={inicial ? 'Lo que se pidió' : 'Los cambios que se pidieron'}
+          cuenta={lista.length}
+        >
+          <div className={`border-y ${LINEA}`}>
             <LoQueVioLaIA cambios={lista} />
           </div>
-        </section>
+        </Seccion>
       )}
 
       {/* Lo que encontró en la pieza (24/11/2026): lo mismo que ve quien aprueba. */}
       {observaciones.length > 0 && (
-        <section aria-labelledby="lo-que-encontro-la-ia">
-          <h4 id="lo-que-encontro-la-ia" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Lo que encontró la IA en la pieza{' '}
-            <span className="font-normal tabular-nums text-slate-600 dark:text-slate-400">({agruparIguales(observaciones).length})</span>
-          </h4>
-          <ul className="mt-2.5 space-y-2">
+        <Seccion
+          id="lo-que-encontro-la-ia"
+          nivel={4}
+          titulo="Lo que encontró la IA en la pieza"
+          cuenta={agruparIguales(observaciones).length}
+        >
+          <ListaDeControl className={`border-y ${LINEA}`}>
             {/* Lo mismo en varias imágenes, una sola vez (25/11/2026: "¿se repiten?"). */}
             {agruparIguales(observaciones).map((g, i) => (
               <ObservacionAntesDeMandar
@@ -854,15 +829,12 @@ function AvisoAntesDeMandar({ faltan, lista, observaciones, fotos, inicial, porQ
                 fotos={fotos}
               />
             ))}
-          </ul>
-        </section>
+          </ListaDeControl>
+        </Seccion>
       )}
 
-      {(lista.length > 0 || observaciones.length > 0) && (
-        <p className="text-xs text-slate-600 dark:text-slate-400">
-          Lo dice la IA mirando las imágenes y puede equivocarse: si ya está, mandalo igual.
-        </p>
-      )}
+      {/* El único descargo de la IA, al pie (26/11/2026). */}
+      {(lista.length > 0 || observaciones.length > 0) && <Descargo />}
 
       {/* El espacio para explicar (Ivan: "estaría bueno que le des el
           espacio a la agencia ahí de escribir por qué no los manda"). */}
@@ -875,7 +847,7 @@ function AvisoAntesDeMandar({ faltan, lista, observaciones, fotos, inicial, porQ
             rows={2}
             maxLength={500}
             placeholder="Ej: Es el KV, para aprobarlo antes de hacer el resto"
-            className="campo !h-auto py-2"
+            className={`${CAMPO} !h-auto py-2`}
           />
         </label>
       )}
@@ -887,9 +859,11 @@ const TIPOS = TIPO_OBSERVACION as Record<string, string>
 
 /**
  * Una cosa que encontró la IA en la pieza, antes de mandar (24/11/2026): la
- * miniatura de su imagen con un punto rojo donde la vio (si la ubicó), la
- * gravedad («Importante» en rojo, «A revisar» en ámbar), qué es y lo que dice
- * la IA. Lo mismo que ve quien aprueba (PanelRevisionIA).
+ * miniatura de su imagen con un aro donde la vio (si la ubicó), «Revisar»
+ * adelante, qué es y lo que dice la IA. Lo mismo, y con el mismo renglón, que
+ * ve quien aprueba (PanelRevisionIA). Hasta el 26/11/2026 era una tarjeta
+ * rosa («Importante») o ámbar («A revisar») con un punto rojo: lo importante
+ * ahora va primero (observacionesParaAvisar) y el rojo es de las marcas.
  */
 function ObservacionAntesDeMandar({ observacion: o, enImagenes, fotos }: {
   observacion: ObservacionDelControl
@@ -897,49 +871,33 @@ function ObservacionAntesDeMandar({ observacion: o, enImagenes, fotos }: {
   enImagenes: number[]
   fotos: string[]
 }) {
-  const importante = o.gravedad === 'importante'
   const vista = o.imagen != null ? fotos[o.imagen - 1] : undefined
   const punto = conLugar(o, fotos.length)
+  const miniatura = vista ? (
+    // La miniatura del tamaño de la imagen (sin bandas), así el aro cae donde la vio.
+    <span className={`flex h-16 w-16 items-center justify-center bg-white ${CAJA}`}>
+      <span className="relative inline-block">
+        {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob:) */}
+        <img src={vista} alt={`Imagen ${o.imagen}`} className="block max-h-[3.75rem] max-w-[3.75rem]" />
+        {punto && (
+          <span
+            aria-hidden
+            style={{ left: `${(o.x as number) * 100}%`, top: `${(o.y as number) * 100}%` }}
+            className="absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-slate-900 ring-2 ring-white"
+          />
+        )}
+      </span>
+    </span>
+  ) : null
   return (
-    <li className={`flex items-start gap-3 rounded-xl border p-2.5 ${
-      importante
-        ? 'border-rose-300 bg-rose-50 dark:border-rose-500/40 dark:bg-rose-500/10'
-        : 'border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10'
-    }`}>
-      {vista && (
-        // La miniatura del tamaño de la imagen (sin bandas), así el punto cae donde la vio.
-        <span className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-white ring-1 ring-black/10 dark:ring-white/15">
-          <span className="relative inline-block">
-            {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob:) */}
-            <img src={vista} alt={`Imagen ${o.imagen}`} className="block max-h-[4rem] max-w-[4rem] rounded-lg" />
-            {punto && (
-              <span
-                aria-hidden
-                style={{ left: `${(o.x as number) * 100}%`, top: `${(o.y as number) * 100}%` }}
-                className="absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-rose-600 ring-2 ring-white"
-              />
-            )}
-          </span>
-          {/* El número, en la esquina de la caja: sobre la imagen tapaba el punto. */}
-          <span className="absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1 text-[10px] font-bold leading-4 text-white">{o.imagen}</span>
-        </span>
-      )}
-      <div className="min-w-0 flex-1">
-        <p className="break-words text-sm leading-snug text-slate-900 dark:text-slate-100">
-          <span className={`mr-1.5 inline-block whitespace-nowrap rounded-full px-2 py-px align-[1px] text-[11px] font-bold leading-4 ${
-            importante ? 'bg-rose-600 text-white' : 'bg-amber-200 text-amber-950 dark:bg-amber-400/25 dark:text-amber-100'
-          }`}>
-            {importante ? 'Importante' : 'A revisar'}
-          </span>
-          <span className="font-semibold">{TIPOS[o.tipo] ?? 'Otro'}</span>
-          {' · '}{o.texto}
-        </p>
-        <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-300">
-          {new Set(enImagenes).size > 1
-            ? `Está en ${textoDeImagenes(enImagenes)}${punto ? ' (el punto rojo, en la primera)' : ''}`
-            : o.imagen != null && vista ? `En la imagen ${o.imagen}${punto ? ' (el punto rojo)' : ''}` : 'En la pieza en general'}
-        </p>
-      </div>
-    </li>
+    <RenglonDeControl
+      antes={miniatura}
+      etiqueta="revisar"
+      prefijo={TIPOS[o.tipo] ?? 'Otro'}
+      texto={o.texto}
+      nota={new Set(enImagenes).size > 1
+        ? `Está en ${textoDeImagenes(enImagenes)}`
+        : o.imagen != null && vista ? `En la imagen ${o.imagen}` : 'En la pieza en general'}
+    />
   )
 }

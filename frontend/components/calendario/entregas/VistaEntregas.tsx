@@ -3,10 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import {
-  ArrowRight, Building2, Check, MessageSquare, ChevronDown, Clock, Download, ExternalLink, FileArchive, FileText, Layers, Link2,
-  Loader2, Lock, PartyPopper, Pencil, RotateCcw, Send, ShieldCheck, UserRound, X,
+  ArrowRight, Building2, Check, ChevronDown, Clock, Download, ExternalLink, FileArchive, Link2, UserRound, X,
 } from 'lucide-react'
-import { Paperclip } from 'lucide-react'
 import { toast } from 'sonner'
 import { calendarioApi, entregasApi } from '@/lib/api'
 import {
@@ -39,6 +37,10 @@ import { LoQueFalta } from './LoQueFalta'
 import { SumarArchivos } from './SumarArchivos'
 import { Revisor } from './Revisor'
 import { urlDeImagen } from './useImagen'
+import {
+  Aviso, Boton, CAJA, CAMPO, Indicador, LINEA, NumeroDeMarca, Seccion, TEXTO, TEXTO_SUAVE, claseDeBoton,
+  type TonoDeIndicador,
+} from './ui'
 
 function detalleDeError(e: unknown): string | null {
   const d = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
@@ -200,23 +202,22 @@ function Contenido({ tareaId }: { tareaId: string }) {
         aria-modal="true"
         aria-labelledby="entregas-titulo"
         tabIndex={-1}
-        className={`relative flex h-[100dvh] w-full animate-sheet-up flex-col overflow-hidden bg-white shadow-panel outline-none dark:bg-slate-900 dark:ring-1 dark:ring-slate-700 sm:animate-scale-in sm:rounded-2xl ${ancho}`}
+        // Esquinas casi rectas y sin sombra (26/11/2026): el velo ya la separa.
+        className={`relative flex h-[100dvh] w-full animate-sheet-up flex-col overflow-hidden bg-white outline-none dark:bg-slate-900 dark:ring-1 dark:ring-slate-700 sm:animate-scale-in sm:rounded ${ancho}`}
       >
         <Encabezado detalle={detalle} sePuedeCerrar={sePuedeCerrar} onCerrar={cerrar} cerrarRef={cerrarRef} />
 
         {error && !detalle && (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
             <p className="text-sm text-slate-600 dark:text-slate-300">{error}</p>
-            <button type="button" onClick={() => setRecarga(n => n + 1)} className="min-h-[44px] rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white">
-              Probar de nuevo
-            </button>
+            <Boton variante="primario" onClick={() => setRecarga(n => n + 1)}>Probar de nuevo</Boton>
           </div>
         )}
         {!detalle && !error && (
           <div className="flex-1 space-y-4 p-5" role="status" aria-label="Cargando las entregas…">
-            <div className="skeleton h-16 rounded-2xl" />
-            <div className="skeleton h-20 rounded-2xl" />
-            <div className="skeleton h-64 rounded-2xl" />
+            <div className="skeleton h-16 rounded" />
+            <div className="skeleton h-20 rounded" />
+            <div className="skeleton h-64 rounded" />
           </div>
         )}
 
@@ -254,6 +255,7 @@ function Contenido({ tareaId }: { tareaId: string }) {
             <Comentarios
               detalle={detalle}
               onRecargar={() => setRecarga(n => n + 1)}
+              donde="costado"
               className="hidden min-h-0 border-l border-slate-200 dark:border-slate-800 lg:flex lg:w-80 lg:shrink-0 lg:flex-col xl:w-96"
             />
           </div>
@@ -289,22 +291,19 @@ function Encabezado({ detalle, sePuedeCerrar, onCerrar, cerrarRef }: {
       <div className="min-w-0 flex-1">
         {detalle ? (
           <>
+            {/* Qué es y de qué acción, en texto: sin pastillas (26/11/2026). */}
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-slate-600 dark:text-slate-400">
-              <span className="rounded-full bg-brand-50 px-2 py-0.5 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">
-                {queEs}
-              </span>
+              <span className="text-slate-800 dark:text-slate-200">{queEs}</span>
+              <span aria-hidden>·</span>
               <span className="flex min-w-0 items-center gap-1.5">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-inset ring-black/10" style={{ backgroundColor: detalle.accion.color ?? '#cbd5e1' }} />
+                <span className="h-2.5 w-2.5 shrink-0 rounded-[1px] ring-1 ring-inset ring-black/10" style={{ backgroundColor: detalle.accion.color ?? '#cbd5e1' }} />
                 <span className="truncate">{detalle.accion.nombre}</span>
               </span>
             </p>
-            <h2 id="entregas-titulo" className="mt-1 text-xl font-bold leading-tight text-slate-900 dark:text-slate-100">{t?.titulo}</h2>
-            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600 dark:text-slate-400">
+            <h2 id="entregas-titulo" className="mt-1 text-xl font-semibold leading-tight text-slate-900 dark:text-slate-100">{t?.titulo}</h2>
+            <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600 dark:text-slate-400">
               {detalle.columna && (
-                <span className="flex items-center gap-1.5 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                  <span className={`h-2 w-2 rounded-full ${defColumna(detalle.columna).punto}`} aria-hidden />
-                  {defColumna(detalle.columna).titulo}
-                </span>
+                <Indicador claseMarca={defColumna(detalle.columna).punto}>{defColumna(detalle.columna).titulo}</Indicador>
               )}
               {t?.quienLaHace && t.quienLaHace.tipo !== 'tienda' ? (
                 <span className="flex items-center gap-1"><Building2 className="h-4 w-4" /> La hace {quienLaHaceTexto(t.quienLaHace)}</span>
@@ -312,18 +311,18 @@ function Encabezado({ detalle, sePuedeCerrar, onCerrar, cerrarRef }: {
                 <span className="flex items-center gap-1"><UserRound className="h-4 w-4" /> Entrega {t?.asignadoA != null ? detalle.personas[String(t.asignadoA)] ?? 'alguien' : 'nadie todavía'}</span>
               )}
               {t?.vence && (
-                <span className={`flex items-center gap-1 ${vencida ? 'font-semibold text-rose-600 dark:text-rose-300' : ''}`}>
+                <span className={`flex items-center gap-1 ${vencida ? 'font-semibold text-red-700 dark:text-red-400' : ''}`}>
                   <Clock className="h-4 w-4" /> {vencida ? 'Venció el' : 'Vence el'} {fechaCorta(t.vence)}
                 </span>
               )}
             </p>
           </>
         ) : (
-          <h2 id="entregas-titulo" className="text-xl font-bold text-slate-900 dark:text-slate-100">Entregas</h2>
+          <h2 id="entregas-titulo" className="text-xl font-semibold text-slate-900 dark:text-slate-100">Entregas</h2>
         )}
       </div>
       {sePuedeCerrar && (
-        <button ref={cerrarRef} type="button" onClick={onCerrar} className="boton-icono -mr-2 -mt-1" aria-label="Cerrar las entregas" title="Cerrar (Esc)">
+        <button ref={cerrarRef} type="button" onClick={onCerrar} className="boton-icono -mr-2 -mt-1 rounded" aria-label="Cerrar las entregas" title="Cerrar (Esc)">
           <X className="h-5 w-5" />
         </button>
       )}
@@ -355,6 +354,12 @@ function Encabezado({ detalle, sePuedeCerrar, onCerrar, cerrarRef }: {
  *
  * Y menos color: el rojo queda para "volvió con cambios"; las marcas van
  * todas del color de la marca.
+ *
+ * Desde el 26/11/2026, con las piezas de ui.tsx (Ivan: «la tarjeta está
+ * tosca»; «una imagen un poco más dura»): un solo botón principal azul, los
+ * demás blancos con borde, sin íconos de adorno (el confeti de aprobada se
+ * fue); las partes con su título y una línea arriba, sin cajas de color; lo
+ * que falta de un envío, una raya ámbar y no un recuadro rojo.
  *
  * Es lo que se abre al tocar una tarjeta, siempre (Ivan, 19/11/2026: "si yo
  * aprieto arriba de la tarjeta, me abre automáticamente la parte de
@@ -424,17 +429,14 @@ function Resumen({ detalle, usuarioId, puedeConfigurar, onRecargar }: {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
           <div className="min-w-0">
             {cabecera && (
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <p className="mb-1 text-xs font-semibold text-slate-600 dark:text-slate-400">
                 {cabecera}
                 {resumen.momento === 'cambios' && (
-                  <> · <span className="text-rose-700 dark:text-rose-300">Volvió con cambios</span></>
+                  <> · <span className="text-red-700 dark:text-red-400">Volvió con cambios</span></>
                 )}
               </p>
             )}
-            <p className="flex items-start gap-2 text-lg font-bold leading-snug text-slate-900 dark:text-slate-100">
-              {resumen.momento === 'aprobada' && <PartyPopper className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />}
-              <span>{paso.texto}</span>
-            </p>
+            <p className="text-lg font-semibold leading-snug text-slate-900 dark:text-slate-100">{paso.texto}</p>
             {/* Con una cadena de varios, quién ya aprobó y a quién le toca. */}
             {resumen.momento === 'revision' && enCurso && detalle.aprobadores.length > 1 && (
               <CadenaDeAprobacion detalle={detalle} version={enCurso} />
@@ -443,27 +445,20 @@ function Resumen({ detalle, usuarioId, puedeConfigurar, onRecargar }: {
           {hayBoton && (
             <div className="flex shrink-0 flex-wrap gap-2">
               {paso.accion === 'entregar' && puedo.entregar && (
-                <button type="button" onClick={() => setModo('entregar')} className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-brand-700 active:scale-[.98] sm:min-h-[44px] sm:flex-none">
-                  <Send className="h-4 w-4" /> {resumen.momento === 'cambios' ? `Entregar versión ${resumen.ronda + 1}` : 'Entregar'}
-                </button>
+                <Boton variante="primario" onClick={() => setModo('entregar')} className="flex-1 sm:flex-none">
+                  {resumen.momento === 'cambios' ? `Entregar versión ${resumen.ronda + 1}` : 'Entregar'}
+                </Boton>
               )}
               {mandaOtra && puedo.sumar && !sumando && (
-                <button type="button" onClick={() => setSumando(true)} className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 active:scale-[.98] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 sm:min-h-[44px] sm:flex-none">
-                  <Paperclip className="h-4 w-4" /> Sumar archivos
-                </button>
+                <Boton onClick={() => setSumando(true)} className="flex-1 sm:flex-none">Sumar archivos</Boton>
               )}
               {mandaOtra && (
-                <button type="button" onClick={() => setModo('entregar')} className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 active:scale-[.98] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 sm:min-h-[44px] sm:flex-none">
-                  <Send className="h-4 w-4" /> Mandar versión nueva
-                </button>
+                <Boton onClick={() => setModo('entregar')} className="flex-1 sm:flex-none">Mandar versión nueva</Boton>
               )}
               {puedo.decidir && resumen.momento === 'revision' && (
-                <button type="button" onClick={() => setModo('revisar')} className={`flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold shadow-sm transition active:scale-[.98] sm:min-h-[44px] sm:flex-none ${
-                  puedo.comoRespaldo ? 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800' : 'bg-brand-600 text-white hover:bg-brand-700'
-                }`}>
-                  {puedo.comoRespaldo ? <ShieldCheck className="h-4 w-4" /> : <Check className="h-4 w-4" strokeWidth={3} />}
+                <Boton variante={puedo.comoRespaldo ? 'secundario' : 'primario'} onClick={() => setModo('revisar')} className="flex-1 sm:flex-none">
                   {puedo.comoRespaldo ? 'Revisar como respaldo' : 'Revisar ahora'}
-                </button>
+                </Boton>
               )}
             </div>
           )}
@@ -482,26 +477,22 @@ function Resumen({ detalle, usuarioId, puedeConfigurar, onRecargar }: {
       </section>
 
       {faseDevuelta?.motivo && resumen.momento !== 'aprobada' && (
-        <section aria-labelledby="motivo-devolucion">
-          <h3 id="motivo-devolucion" className="flex items-center gap-2 text-sm font-bold text-rose-700 dark:text-rose-300">
-            <RotateCcw className="h-4 w-4" /> Reabierta después de aprobada: {faseDevuelta.nombre}
-          </h3>
-          <p className="mt-1.5 whitespace-pre-line text-sm text-slate-800 dark:text-slate-200">{faseDevuelta.motivo}</p>
+        // Rojo: es un cambio pedido (una raya, no una caja).
+        <Aviso tono="peligro" titulo={`Reabierta después de aprobada: ${faseDevuelta.nombre}`}>
+          <p className="whitespace-pre-line">{faseDevuelta.motivo}</p>
           {faseDevuelta.abiertaPor != null && (
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Lo pidió {nombreDe(faseDevuelta.abiertaPor)}</p>
+            <p className={`mt-1 text-xs ${TEXTO_SUAVE}`}>Lo pidió {nombreDe(faseDevuelta.abiertaPor)}</p>
           )}
-        </section>
+        </Aviso>
       )}
 
       {/* 2. La versión en curso, grande. Si volvió con cambios, es lo que hay que corregir. */}
       {ultimaDeFase && (resumen.momento === 'cambios' ? (
-        <section aria-labelledby="hay-que-corregir" className="space-y-3">
-          {/* El número, solo si hay marcas: los cambios pueden venir solo
-              escritos (desde el tablero es lo común), y "(0)" decía que no
-              había nada que corregir. Lo escrito va arriba de la imagen. */}
-          <h3 id="hay-que-corregir" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Lo que hay que corregir{aCorregir.length > 0 ? ` (${aCorregir.length})` : ''}
-          </h3>
+        // El número, solo si hay marcas: los cambios pueden venir solo
+        // escritos (desde el tablero es lo común), y "(0)" decía que no había
+        // nada que corregir. Lo escrito va arriba de la imagen.
+        <Seccion id="hay-que-corregir" titulo="Lo que hay que corregir" cuenta={aCorregir.length > 0 ? aCorregir.length : null}>
+          <div className="space-y-3">
           {comentariosDeVuelta.map((d, i) => (
             <p key={i} className="whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">
               {/* Quien lo escribió: el respaldo, si decidió por otro. */}
@@ -512,10 +503,11 @@ function Resumen({ detalle, usuarioId, puedeConfigurar, onRecargar }: {
               y la imagen elegida no tiene que quedar la de la ronda vieja. */}
           <VersionGrande key={ultimaDeFase.id} detalle={detalle} version={ultimaDeFase} />
           <ListaDeMarcas marcas={aCorregir} version={ultimaDeFase} />
-        </section>
+          </div>
+        </Seccion>
       ) : (
         <section aria-label={`Versión ${ultimaDeFase.ronda}`} className="space-y-3">
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className={`text-sm ${TEXTO_SUAVE}`}>
             v{ultimaDeFase.ronda} · {fechaYHora(ultimaDeFase.fecha)} · la subió {nombreDe(ultimaDeFase.subidaPor)}
           </p>
           {comentariosDelOk.map((d, i) => (
@@ -542,19 +534,15 @@ function Resumen({ detalle, usuarioId, puedeConfigurar, onRecargar }: {
       <Rondas detalle={detalle} />
 
       {/* En pantalla chica, los comentarios van acá; en grande, al costado. */}
-      <Comentarios detalle={detalle} onRecargar={onRecargar} className="flex flex-col lg:hidden" />
+      <Comentarios detalle={detalle} onRecargar={onRecargar} donde="abajo" className="flex flex-col lg:hidden" />
 
       {/* Una tarjeta sin acción (24/11/2026) no tiene ficha en el calendario:
           su nombre, su fecha y su responsable se cambian acá. */}
       {puedeConfigurar && detalle.accion.sinAccion && <EditarTarjetaSinAccion detalle={detalle} onListo={onRecargar} />}
       {puedeConfigurar && (
-        <button
-          type="button"
-          onClick={() => setModo('configurar')}
-          className="flex min-h-[44px] items-center gap-2 rounded-xl px-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-        >
-          <Pencil className="h-4 w-4" /> Cambiar el pedido, las fases o quiénes aprueban
-        </button>
+        <Boton variante="link" onClick={() => setModo('configurar')} className="-ml-2">
+          Cambiar el pedido, las fases o quiénes aprueban
+        </Boton>
       )}
     </div>
   )
@@ -567,15 +555,19 @@ function Resumen({ detalle, usuarioId, puedeConfigurar, onRecargar }: {
  * la tarjeta: el equipo y el tablero al que va; a los demás les llega a la
  * campanita.
  */
-function Comentarios({ detalle, onRecargar, className = '' }: {
+function Comentarios({ detalle, onRecargar, donde, className = '' }: {
   detalle: DetalleEntregas
   onRecargar: () => void
+  /** Al costado (pantalla grande, su propia columna con margen) o abajo, como
+   *  una parte más de la ficha: alineada con las otras y con su línea arriba. */
+  donde: 'costado' | 'abajo'
   className?: string
 }) {
   const comentarios = detalle.comentarios ?? []
   const [texto, setTexto] = useState('')
   const [mandando, setMandando] = useState(false)
-  const id = `comentar-${detalle.tarea.id}-${className.includes('lg:hidden') ? 'abajo' : 'costado'}`
+  const id = `comentar-${detalle.tarea.id}-${donde}`
+  const margen = donde === 'costado' ? 'px-4' : ''
 
   async function comentar() {
     const t = texto.trim()
@@ -593,29 +585,31 @@ function Comentarios({ detalle, onRecargar, className = '' }: {
   }
 
   return (
-    <section aria-labelledby={`${id}-titulo`} className={className}>
-      <h3 id={`${id}-titulo`} className="flex items-center gap-2 px-4 pt-4 text-sm font-bold text-slate-900 dark:text-slate-100 lg:px-4">
-        <MessageSquare className="h-4 w-4 text-brand-600 dark:text-brand-300" /> Comentarios
-        {comentarios.length > 0 && <span className="rounded-full bg-slate-100 px-1.5 text-xs tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">{comentarios.length}</span>}
+    <section aria-labelledby={`${id}-titulo`} className={`${donde === 'abajo' ? `border-t pt-5 ${LINEA}` : ''} ${className}`}>
+      {/* Desde el 26/11/2026, sin burbujas de color: cada comentario en su
+          renglón, con quién y cuándo arriba (el tuyo dice «Vos»). */}
+      <h3 id={`${id}-titulo`} className={`${donde === 'costado' ? 'px-4 pt-4' : ''} text-base font-semibold ${TEXTO}`}>
+        Comentarios
+        {comentarios.length > 0 && <>{' '}<span className="ml-1 font-normal tabular-nums text-slate-500 dark:text-slate-400">{comentarios.length}</span></>}
       </h3>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3">
+      <div className={`min-h-0 flex-1 overflow-y-auto py-2 ${margen}`}>
         {comentarios.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">Todavía no hay comentarios. Usalos para explicar cambios o hacer preguntas.</p>
+          <p className={`py-1 text-sm ${TEXTO_SUAVE}`}>Todavía no hay comentarios. Usalos para explicar cambios o hacer preguntas.</p>
         ) : (
-          <ol className="space-y-2">
+          <ol className="divide-y divide-slate-200 dark:divide-slate-800">
             {comentarios.map(c => (
-              <li key={c.id} className={`rounded-xl px-3 py-2 ${c.mio ? 'ml-6 bg-brand-50 dark:bg-brand-500/10' : 'mr-6 bg-slate-100 dark:bg-slate-800'}`}>
-                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <li key={c.id} className="py-2.5">
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   {c.mio ? 'Vos' : (c.autorNombre ?? 'Alguien del equipo')}
                   {c.fecha && <span className="font-normal text-slate-500 dark:text-slate-400"> · {fechaYHora(c.fecha)}</span>}
                 </p>
-                <p className="mt-0.5 whitespace-pre-line break-words text-sm text-slate-900 dark:text-slate-100">{c.texto}</p>
+                <p className={`mt-0.5 whitespace-pre-line break-words text-sm ${TEXTO}`}>{c.texto}</p>
               </li>
             ))}
           </ol>
         )}
       </div>
-      <div className="space-y-2 border-t border-slate-200 px-4 py-3 dark:border-slate-800">
+      <div className={`space-y-2 border-t py-3 ${margen} ${LINEA}`}>
         <label htmlFor={id} className="sr-only">Escribí un comentario</label>
         <textarea
           id={id}
@@ -625,16 +619,12 @@ function Comentarios({ detalle, onRecargar, className = '' }: {
           rows={2}
           maxLength={2000}
           placeholder="Escribí un comentario…"
-          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          className={`${CAMPO} !h-auto py-2`}
         />
-        <button
-          type="button"
-          onClick={() => void comentar()}
-          disabled={!texto.trim() || mandando}
-          className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-brand-700 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {mandando && <Loader2 className="h-4 w-4 animate-spin" />} Comentar
-        </button>
+        {/* Secundario: el botón principal de la ficha es el de arriba (entregar o revisar). */}
+        <Boton onClick={() => void comentar()} disabled={!texto.trim()} cargando={mandando} className="w-full">
+          Comentar
+        </Boton>
       </div>
     </section>
   )
@@ -676,19 +666,13 @@ function DevolverAprobada({ tareaId, siguiente, onListo }: { tareaId: string; si
   if (!abierto) {
     return (
       <div>
-        <button
-          type="button"
-          onClick={() => setAbierto(true)}
-          className="flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:border-rose-300 hover:text-rose-700 active:scale-[.98] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-rose-500/50 dark:hover:text-rose-200"
-        >
-          <RotateCcw className="h-4 w-4" /> Reabrir para otro cambio
-        </button>
+        <Boton onClick={() => setAbierto(true)}>Reabrir para otro cambio</Boton>
       </div>
     )
   }
   return (
     <div className="max-w-3xl space-y-2">
-      <label htmlFor={`devolver-${tareaId}`} className="block text-sm font-semibold text-slate-800 dark:text-slate-100">
+      <label htmlFor={`devolver-${tareaId}`} className={`block text-sm font-semibold ${TEXTO}`}>
         ¿Qué hay que cambiar?
       </label>
       <textarea
@@ -699,27 +683,17 @@ function DevolverAprobada({ tareaId, siguiente, onListo }: { tareaId: string; si
         maxLength={5000}
         autoFocus
         placeholder="Por ejemplo: cambió el precio, ahora es 2x1."
-        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        className={`${CAMPO} !h-auto py-2`}
       />
-      <p className="text-xs text-slate-600 dark:text-slate-400">
+      <p className={`text-xs ${TEXTO_SUAVE}`}>
         Se abre la {siguiente} y le llega el aviso a quien la hace, con este texto.
       </p>
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => void devolver()}
-          disabled={!texto.trim() || enviando}
-          className="flex min-h-[44px] items-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />} Reabrir
-        </button>
-        <button
-          type="button"
-          onClick={() => { setAbierto(false); setTexto('') }}
-          className="min-h-[44px] rounded-xl px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-        >
-          Cancelar
-        </button>
+        {/* Rojo como «Pedir cambios»: reabrir es pedir otro cambio. */}
+        <Boton variante="peligro" onClick={() => void devolver()} disabled={!texto.trim()} cargando={enviando}>
+          Reabrir
+        </Boton>
+        <Boton onClick={() => { setAbierto(false); setTexto('') }}>Cancelar</Boton>
       </div>
     </div>
   )
@@ -738,7 +712,7 @@ function CadenaDeAprobacion({ detalle, version }: { detalle: DetalleEntregas; ve
           <li key={id} className="flex items-center gap-1.5">
             {i > 0 && <ArrowRight className="h-3.5 w-3.5 text-slate-400" aria-hidden />}
             <span className={`flex items-center gap-1 ${
-              d ? 'text-emerald-700 dark:text-emerald-300' : toca ? 'font-semibold text-slate-900 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'
+              d ? 'text-green-700 dark:text-green-400' : toca ? 'font-semibold text-slate-900 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400'
             }`}>
               {d && <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />}
               {nombreDe(id)}
@@ -750,18 +724,20 @@ function CadenaDeAprobacion({ detalle, version }: { detalle: DetalleEntregas; ve
   )
 }
 
-/** Cómo está cada ronda, en una palabra. El rojo es solo para la que volvió
- *  con cambios (Ivan, 19/11/2026: "está bueno que aparezca en rojo para
- *  resaltar que son cambios"); lo demás, sin color de más. */
-const ESTADO_VERSION = {
-  revision: { texto: 'En revisión', tono: 'text-slate-700 dark:text-slate-300' },
-  aprobada: { texto: 'Aprobada', tono: 'text-emerald-700 dark:text-emerald-300' },
-  cambios: { texto: 'Volvió con cambios', tono: 'text-rose-700 dark:text-rose-300' },
+/** Cómo está cada ronda, en una palabra con su cuadradito (Indicador, en
+ *  ui.tsx). El rojo es solo para la que volvió con cambios (Ivan,
+ *  19/11/2026: "está bueno que aparezca en rojo para resaltar que son
+ *  cambios"); lo demás, sin color de más. */
+type ComoSeVe = { texto: string; tono: TonoDeIndicador; hueco?: boolean }
+const ESTADO_VERSION: Record<Version['estado'], ComoSeVe> = {
+  revision: { texto: 'En revisión', tono: 'gris', hueco: true },
+  aprobada: { texto: 'Aprobada', tono: 'verde' },
+  cambios: { texto: 'Volvió con cambios', tono: 'rojo' },
   // El OK para avanzar con lo que falta (25/11/2026): no es «Aprobada».
-  avanzar: { texto: 'OK para avanzar', tono: 'text-emerald-700 dark:text-emerald-300' },
+  avanzar: { texto: 'OK para avanzar', tono: 'verde', hueco: true },
   // La agencia mandó otra antes de que la revisaran (25/11/2026, ir y venir).
-  reemplazada: { texto: 'Reemplazada por una nueva', tono: 'text-slate-500 dark:text-slate-400' },
-} as const
+  reemplazada: { texto: 'Reemplazada por una nueva', tono: 'gris' },
+}
 
 /**
  * Una versión, grande: la imagen con sus marcas, las otras imágenes como
@@ -849,9 +825,9 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
   return (
     <div className="space-y-2">
       {todasPurgadas ? (
-        <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800/50 dark:text-slate-400">
+        <Aviso>
           Las imágenes de esta ronda ya se borraron (se guardan hasta un tiempo después de terminada la acción). Quedan las marcas y las decisiones.
-        </p>
+        </Aviso>
       ) : activa ? (
         <ImagenConMarcas imagenId={activa} pines={pines} claseImagen={claseImagen} etiqueta={`Versión ${version.ronda}`} ronda={vivas.map(i => i.id)} />
       ) : null}
@@ -860,7 +836,7 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
         <div className="flex justify-center gap-2 overflow-x-auto">
           {version.imagenes.map((im, i) => (
             <button key={im.id} type="button" onClick={() => setActiva(im.id)} aria-pressed={im.id === activa} aria-label={`Ver la imagen ${i + 1}`}
-              className={`shrink-0 rounded-xl p-0.5 ${im.id === activa ? 'ring-2 ring-brand-600' : 'opacity-70 hover:opacity-100'}`}>
+              className={`shrink-0 rounded-sm p-0.5 ${im.id === activa ? 'ring-2 ring-brand-600' : 'opacity-70 hover:opacity-100'}`}>
               <Miniatura imagenId={im.id} etiqueta={`Imagen ${i + 1}`} className="h-14 w-14" />
             </button>
           ))}
@@ -870,7 +846,7 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
       {/* Una ronda que vino solo con un link (16/11/2026: "imágenes y/o un link"). */}
       {version.imagenes.length === 0 && version.link && (
         <a href={version.link} target="_blank" rel="noopener noreferrer" title={version.link}
-          className="flex items-center gap-2 rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold text-brand-700 transition hover:border-brand-400 dark:border-slate-700 dark:text-brand-200">
+          className={`flex min-h-[48px] items-center gap-2 px-3 text-sm font-semibold text-brand-700 transition-colors hover:border-brand-500 dark:text-brand-300 sm:min-h-[44px] ${CAJA}`}>
           <Link2 className="h-4 w-4 shrink-0" /> <span className="min-w-0 truncate">Materiales en el link: {version.link}</span>
         </a>
       )}
@@ -881,50 +857,48 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
           es, para que nadie publique una imagen achicada creyendo que es el
           archivo final. */}
       {(zip || (version.imagenes.length > 0 && (version.link || vivas.length > 0))) && (
-        <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+        // De a links, sin cajas: el original en azul (es lo que se baja), lo demás en gris.
+        <div className={`-ml-2 flex flex-wrap items-center gap-x-1 gap-y-1 text-xs ${TEXTO_SUAVE}`}>
           {zip?.guardado && (
-            <button
-              type="button"
+            <Boton
+              variante="link"
               onClick={() => void bajarZip()}
-              disabled={bajandoZip !== null}
-              className="flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 font-bold text-brand-700 transition hover:bg-brand-50 disabled:opacity-60 dark:text-brand-200 dark:hover:bg-brand-500/10 sm:min-h-[36px]"
+              cargando={bajandoZip !== null}
+              icono={<FileArchive className="h-4 w-4" aria-hidden />}
               title={`El original de esta versión, tal cual lo mandaron: ${zip.nombre}`}
             >
-              {bajandoZip !== null ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileArchive className="h-3.5 w-3.5" />}
               {bajandoZip !== null && bajandoZip > 0
                 ? `Bajando el ZIP… ${Math.round(bajandoZip * 100)}%`
                 : `Bajar el ZIP (${pesoLegible(zip.tamano)})`}
-            </button>
+            </Boton>
           )}
           {version.link && version.imagenes.length > 0 && (
             <a
               href={version.link}
               target="_blank"
               rel="noopener noreferrer"
-              className={`flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 transition sm:min-h-[36px] ${zip?.guardado
-                ? 'font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
-                : 'font-bold text-brand-700 hover:bg-brand-50 dark:text-brand-200 dark:hover:bg-brand-500/10'}`}
+              className={claseDeBoton(zip?.guardado ? 'sutil' : 'link')}
               title={`El link que dejaron: ${version.link}`}
             >
               {/* Con el ZIP guardado, el original es el ZIP: el link es uno más. */}
-              <ExternalLink className="h-3.5 w-3.5" /> {zip?.guardado ? 'Abrir el link' : todasPurgadas ? 'Abrir el original' : 'Bajar el original'}
+              <ExternalLink className="h-4 w-4" aria-hidden /> {zip?.guardado ? 'Abrir el link' : todasPurgadas ? 'Abrir el original' : 'Bajar el original'}
             </a>
           )}
           {vivas.length > 0 && (
-            <button
-              type="button"
+            <Boton
+              variante="sutil"
               onClick={() => void descargar()}
-              disabled={bajando}
-              className="flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:text-slate-200 dark:hover:bg-slate-800 sm:min-h-[36px]"
+              cargando={bajando}
+              icono={<Download className="h-4 w-4" aria-hidden />}
               title="Las imágenes de esta versión, achicadas para revisar (1600 px, JPEG): no son el archivo final"
             >
-              {bajando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Vista previa (1600 px)
-            </button>
+              Vista previa (1600 px)
+            </Boton>
           )}
           {zip && !zip.guardado ? (
             // No había lugar al entregar (el tope de los ZIP o la base): la
             // ronda quedó, el ZIP no (y no se borra nada para hacerle lugar).
-            <span className="px-2 font-medium text-amber-800 dark:text-amber-200">
+            <span className="px-2 font-medium text-amber-800 dark:text-amber-300">
               {avisoZipSinGuardar(!!version.link, laHizoQuienMira)}
             </span>
           ) : !zip && !version.link && vivas.length > 0 && (
@@ -953,9 +927,7 @@ function ListaDeMarcas({ marcas, version }: { marcas: Marca[]; version: Version 
         const nImagen = variasImagenes ? version.imagenes.findIndex(i => i.id === m.imagenId) + 1 : 0
         return (
           <li key={m.id} className="flex items-start gap-2.5 text-sm">
-            <span className="mt-px flex h-6 min-w-[1.5rem] shrink-0 items-center justify-center rounded-full bg-red-600 px-1 text-xs font-bold text-white">
-              {m.corregida ? <Check className="h-3.5 w-3.5" strokeWidth={3} aria-label={`Marca ${m.numero}, corregida`} /> : m.numero}
-            </span>
+            <NumeroDeMarca numero={m.numero} corregida={m.corregida} className="mt-px" />
             <span className={`min-w-0 leading-relaxed ${m.corregida ? 'text-slate-500 line-through decoration-slate-400 dark:text-slate-400' : 'text-slate-800 dark:text-slate-200'}`}>
               {m.texto}
               {nImagen > 0 && <span className="ml-1.5 text-xs text-slate-500 no-underline dark:text-slate-400">imagen {nImagen}</span>}
@@ -976,9 +948,7 @@ function Decisiones({ detalle, version }: { detalle: DetalleEntregas; version: V
       {version.decisiones.map((d, i) => (
         <li key={i} className="text-sm">
           <p className="flex flex-wrap items-center gap-x-1.5 text-slate-800 dark:text-slate-200">
-            {d.decision === 'cambios'
-              ? <RotateCcw className="h-3.5 w-3.5 text-rose-600 dark:text-rose-300" aria-hidden />
-              : <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" strokeWidth={3} aria-hidden />}
+            <span aria-hidden className={`h-2 w-2 shrink-0 rounded-[1px] ${d.decision === 'cambios' ? 'bg-red-600 dark:bg-red-400' : 'bg-green-700 dark:bg-green-400'}`} />
             <span className="font-semibold">{nombreDe(d.aprobador)} {etiquetaDecision(d.decision).replace(/^./, c => c.toLowerCase())}</span>
             {d.decididoPor !== d.aprobador && d.decididoPor != null && (
               <span className="text-xs text-slate-500 dark:text-slate-400">(decidió {nombreDe(d.decididoPor)} como respaldo)</span>
@@ -989,10 +959,9 @@ function Decisiones({ detalle, version }: { detalle: DetalleEntregas; version: V
           {/* La nota interna (como los comentarios internos de Basecamp): la
               ve el equipo; a la agencia el servidor no se la manda nunca. */}
           {d.notaInterna && (
-            <p className="mt-1 flex items-start gap-1.5 rounded-lg bg-slate-100 px-2 py-1 text-[13px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-              <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span><span className="font-semibold">Nota interna (la agencia no la ve):</span> {d.notaInterna}</span>
-            </p>
+            <Aviso className="mt-1.5">
+              <span className="font-semibold">Nota interna (la agencia no la ve):</span> {d.notaInterna}
+            </Aviso>
           )}
         </li>
       ))}
@@ -1016,33 +985,35 @@ function Brief({ detalle, abiertoAlInicio = false, onRecargar }: { detalle: Deta
   const valorDe = (clave: string) => (clave === 'detalle' ? detalleSinPedido(String(detalle.brief.detalle ?? ''), pedido) : detalle.brief[clave])
   const campos = camposDe(detalle.tipoPieza).filter(c => { const v = valorDe(c.clave); return v != null && v !== '' })
   return (
-    <section>
-      <button
-        type="button"
-        onClick={() => setAbierto(v => !v)}
-        aria-expanded={abierto}
-        className="-ml-2 flex min-h-[40px] items-center gap-1.5 rounded-xl px-2 text-sm font-bold text-slate-900 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
-      >
-        <FileText className="h-4 w-4 text-brand-600 dark:text-brand-300" />
-        Lo que se pidió
-        {adjuntos.length > 0 && (
-          <span className="flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-            <Paperclip className="h-3.5 w-3.5" aria-hidden /> {cuantosArchivos(adjuntos.length)}
-          </span>
-        )}
-        <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform dark:text-slate-400 ${abierto ? 'rotate-180' : ''}`} />
-      </button>
+    // Una parte más de la ficha: su título (que la abre y la cierra) con una
+    // línea arriba, y el pedido en listas, sin la caja azul ni la grilla gris
+    // (26/11/2026).
+    <section aria-labelledby={`pedido-${detalle.tarea.id}`} className={`border-t pt-5 ${LINEA}`}>
+      <h3 id={`pedido-${detalle.tarea.id}`}>
+        <button
+          type="button"
+          onClick={() => setAbierto(v => !v)}
+          aria-expanded={abierto}
+          className={`-ml-2 flex min-h-[44px] items-center gap-2 rounded px-2 text-left text-base font-semibold transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 ${TEXTO}`}
+        >
+          Lo que se pidió
+          {adjuntos.length > 0 && (
+            <span className="text-sm font-normal text-slate-500 dark:text-slate-400">· {cuantosArchivos(adjuntos.length)}</span>
+          )}
+          <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform dark:text-slate-400 ${abierto ? 'rotate-180' : ''}`} aria-hidden />
+        </button>
+      </h3>
       {abierto && (lista || pedido) && (
-        <div className="mt-2 rounded-2xl border border-brand-200 bg-brand-50/60 p-3.5 text-sm text-slate-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-slate-100">
+        <div className="mt-2 text-sm text-slate-800 dark:text-slate-100">
           {lista ? (
             <>
               {lista.items.length > 0 && (
                 <>
-                  <p className="text-xs font-bold uppercase tracking-wide text-brand-700 dark:text-brand-200">{lista.tipo}</p>
+                  <p className={`text-xs font-semibold ${TEXTO_SUAVE}`}>{lista.tipo}</p>
                   <ul className="mt-1.5 space-y-1">
                     {lista.items.map(i => (
                       <li key={i.nombre} className="flex gap-2 leading-snug">
-                        <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" aria-hidden />
+                        <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-[1px] bg-slate-500 dark:bg-slate-400" aria-hidden />
                         <span className="min-w-0">
                           <span className="font-semibold">{i.nombre}</span>
                           {i.medida && <span className="text-slate-500 dark:text-slate-400"> · {i.medida}</span>}
@@ -1053,10 +1024,10 @@ function Brief({ detalle, abiertoAlInicio = false, onRecargar }: { detalle: Deta
                 </>
               )}
               {lista.datos.length > 0 && (
-                <ul className={`space-y-1 ${lista.items.length > 0 ? 'mt-2.5 border-t border-brand-200/70 pt-2.5 dark:border-brand-500/20' : ''}`}>
+                <ul className={`space-y-1 ${lista.items.length > 0 ? `mt-2.5 border-t pt-2.5 ${LINEA}` : ''}`}>
                   {lista.datos.map(d => (
                     <li key={d.nombre} className="flex gap-2 leading-snug">
-                      <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden />
+                      <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-[1px] bg-slate-500 dark:bg-slate-400" aria-hidden />
                       <span className="min-w-0 break-words"><span className="font-semibold">{d.nombre}:</span> {d.valor}</span>
                     </li>
                   ))}
@@ -1069,7 +1040,7 @@ function Brief({ detalle, abiertoAlInicio = false, onRecargar }: { detalle: Deta
             <ul className="space-y-1">
               {(pedido ?? '').split(/\r?\n/).filter(l => l.trim()).map(l => (
                 <li key={l} className="flex gap-2 leading-snug">
-                  <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" aria-hidden />
+                  <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-[1px] bg-slate-500 dark:bg-slate-400" aria-hidden />
                   <span className="min-w-0 break-words">{l}</span>
                 </li>
               ))}
@@ -1081,18 +1052,18 @@ function Brief({ detalle, abiertoAlInicio = false, onRecargar }: { detalle: Deta
         campos.length === 0 ? (
           pedido || lista || adjuntos.length > 0 ? null : <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">El pedido no tiene detalles cargados.</p>
         ) : (
-          <dl className="mt-2 grid gap-x-4 gap-y-2 rounded-2xl bg-slate-50 p-3.5 text-sm dark:bg-slate-800/50 sm:grid-cols-2">
+          <dl className={`mt-3 grid gap-x-6 gap-y-3 border-t pt-3 text-sm sm:grid-cols-2 ${LINEA}`}>
             {campos.map(c => {
               const v = String(valorDe(c.clave))
               return (
                 <div key={c.clave} className={c.entero ? 'sm:col-span-2' : ''}>
-                  <dt className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  <dt className="text-xs font-semibold text-slate-600 dark:text-slate-400">
                     {/* Con el pedido arriba, lo escrito a mano es "el detalle". */}
                     {c.clave === 'detalle' && (pedido || lista) ? 'Detalle' : c.etiqueta}
                   </dt>
                   <dd className="whitespace-pre-line break-words text-slate-800 dark:text-slate-200">
                     {c.tipo === 'fecha' ? fechaCorta(v) : c.tipo === 'url' && /^https?:\/\//i.test(v)
-                      ? <a href={v} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline dark:text-brand-200">{v}</a>
+                      ? <a href={v} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline dark:text-brand-300">{v}</a>
                       : v}
                   </dd>
                 </div>
@@ -1127,17 +1098,15 @@ function Rondas({ detalle }: { detalle: DetalleEntregas }) {
     .sort((a, b) => b.fase.orden - a.fase.orden || b.version.ronda - a.version.ronda)
   if (filas.length === 0) return null
   return (
-    <section aria-labelledby="rondas">
-      <h3 id="rondas" className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
-        <Layers className="h-4 w-4 text-brand-600 dark:text-brand-300" aria-hidden /> Versiones
-        <span className="rounded-full bg-slate-100 px-1.5 text-xs tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">{filas.length}</span>
-      </h3>
-      <ol className="space-y-1.5">
+    // Una tabla: un renglón por versión, separados por una línea (eran cajas
+    // redondeadas una abajo de la otra, 26/11/2026).
+    <Seccion id="rondas" titulo="Versiones" cuenta={filas.length} linea>
+      <ol className={`divide-y border-y ${LINEA} divide-slate-300 dark:divide-slate-700`}>
         {filas.map(({ fase, version }) => (
           <Ronda key={version.id} detalle={detalle} fase={fase} version={version} conFase={detalle.fases.length > 1} />
         ))}
       </ol>
-    </section>
+    </Seccion>
   )
 }
 
@@ -1150,34 +1119,35 @@ function Ronda({ detalle, fase, version, conFase }: {
 }) {
   const [abierta, setAbierta] = useState(false)
   const nombreDe = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'Alguien'
-  const estado = ESTADO_VERSION[version.estado]
+  // Un estado que la pantalla todavía no conoce (el servidor se publica
+  // aparte): su palabra, en gris, en lugar de romper la ficha.
+  const estado: ComoSeVe = ESTADO_VERSION[version.estado] ?? { texto: String(version.estado), tono: 'gris' }
   // Quién la entregó: la agencia por su nombre (es como la nombra Ivan:
   // "Publicis · 19/11"); si la hace alguien de Tienda, esa persona.
   const hace = detalle.tarea.quienLaHace
   const quien = hace && hace.tipo !== 'tienda' && hace.nombre ? hace.nombre : nombreDe(version.subidaPor)
   return (
-    <li className="rounded-2xl border border-slate-300 transition dark:border-slate-700">
+    <li>
       <button
         type="button"
         onClick={() => setAbierta(v => !v)}
         aria-expanded={abierta}
         title={abierta ? 'Cerrar' : 'Ver esta versión'}
-        className={`flex min-h-[48px] w-full items-center gap-2 rounded-2xl px-3.5 text-left text-sm transition sm:min-h-[44px] ${
+        className={`flex min-h-[48px] w-full items-center gap-2 px-2 text-left text-sm transition-colors sm:min-h-[44px] ${
           abierta ? '' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
         }`}
       >
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
           <span className="font-semibold text-slate-900 dark:text-slate-100">{conFase ? `${fase.nombre} · ` : ''}v{version.ronda}</span>
-          <span className="text-slate-500 dark:text-slate-400">· {fechaYHora(version.fecha)}</span>
-          <span className="text-slate-500 dark:text-slate-400" aria-hidden>·</span>
-          <span className={`font-semibold ${estado.tono}`}>{estado.texto}</span>
-          <span className="text-slate-500 dark:text-slate-400">· {quien}</span>
+          <span className="text-slate-600 dark:text-slate-400">· {fechaYHora(version.fecha)}</span>
+          <Indicador tono={estado.tono} hueco={estado.hueco} className="mx-1.5">{estado.texto}</Indicador>
+          <span className="text-slate-600 dark:text-slate-400">{quien}</span>
         </span>
         <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 dark:text-slate-400 ${abierta ? 'rotate-180' : ''}`} aria-hidden />
       </button>
       {abierta && (
-        <div className="space-y-3 border-t border-slate-300 px-3.5 py-3 dark:border-slate-700">
-          <p className="text-xs text-slate-500 dark:text-slate-400">La subió {nombreDe(version.subidaPor)} · {fechaYHora(version.fecha)}</p>
+        <div className="space-y-3 px-2 pb-4 pt-1">
+          <p className={`text-xs ${TEXTO_SUAVE}`}>La subió {nombreDe(version.subidaPor)} · {fechaYHora(version.fecha)}</p>
           <VersionGrande detalle={detalle} version={version} claseImagen="max-h-[50vh]" />
           {version.comentario && (
             <p className="whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">
@@ -1256,17 +1226,10 @@ function EditarConfiguracion({ detalle, onListo, onCancelar }: {
       <div className="shrink-0 border-t border-slate-300 px-4 py-3 pb-[max(.75rem,env(safe-area-inset-bottom))] dark:border-slate-700 sm:px-6">
       <div className="mx-auto flex w-full max-w-3xl items-center gap-2">
         {falta && <p className="flex-1 text-xs text-amber-700 dark:text-amber-300">{falta}</p>}
-        <button type="button" onClick={onCancelar} className="ml-auto min-h-[44px] rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-          Cancelar
-        </button>
-        <button
-          type="button"
-          onClick={() => void guardar()}
-          disabled={!!falta || guardando}
-          className="flex min-h-[44px] items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-bold text-white shadow-sm hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 dark:disabled:bg-slate-700 dark:disabled:text-slate-400"
-        >
-          {guardando && <Loader2 className="h-4 w-4 animate-spin" />} Guardar
-        </button>
+        <Boton onClick={onCancelar} className="ml-auto">Cancelar</Boton>
+        <Boton variante="primario" onClick={() => void guardar()} disabled={!!falta} cargando={guardando}>
+          Guardar
+        </Boton>
       </div>
       </div>
     </div>
