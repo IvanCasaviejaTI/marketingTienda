@@ -16,7 +16,7 @@ import {
   ETIQUETA_ESTADO_TAREA, asignablesPara, delEquipo, mismaEmpresa,
   type BarraGuardada, type EstadoTarea, type Persona, type Tarea, nombreConEmpresa,
 } from '@/lib/calendario/tipos'
-import { estadoDeFase, proximoPaso } from '@/lib/calendario/entregas'
+import { estadoDeFase, proximoPaso, seNombranLasFases } from '@/lib/calendario/entregas'
 import { useVistaEntregas } from '@/store/entregas'
 import { FasesCompactas } from './entregas/LineaDeFases'
 import { AdjuntosDeLaTarea } from './Adjuntos'
@@ -597,8 +597,9 @@ function EstadoDeLaTarea({ tarea, puede }: { tarea: Tarea; puede: boolean }) {
 
 /**
  * La tercera línea de una tarea con tarjeta: a quién le toca y la puerta a la
- * tarjeta. Con una sola fase, un punto del color de cómo está; con varias, una
- * barrita por fase (FasesCompactas), como en el tablero.
+ * tarjeta. Un punto del color de cómo está; con varias fases armadas a mano
+ * (Boceto, Arte final), una barrita por fase (FasesCompactas), como en el
+ * tablero. Las que arma la plataforma (las viejas «Entrega 2») no se cuentan.
  */
 function EnQueEstaLaTarjeta({ tarea, personas, usuarioId }: {
   tarea: Tarea
@@ -618,7 +619,7 @@ function EnQueEstaLaTarjeta({ tarea, personas, usuarioId }: {
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
       <p className={`flex min-w-[min(100%,14rem)] flex-1 items-center gap-2 text-sm font-semibold ${meToca ? 'text-brand-800 dark:text-brand-100' : 'text-slate-800 dark:text-slate-200'}`}>
-        {r.fases.length > 1
+        {seNombranLasFases(r.fases)
           ? <FasesCompactas resumen={r} />
           : <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${PUNTO_DE_FASE[tono]}`} />}
         <span className="min-w-0">{paso.texto}</span>

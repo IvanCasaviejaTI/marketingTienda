@@ -80,7 +80,8 @@ export function queHaceMover(
   // Entregar o decidir, solo a quien le toca; para el resto es moverla a mano.
   const entrega = !puedo || !!puedo.entregar
   const decide = !puedo || !!puedo.decidir
-  if (a === 'esperando') return entrega ? 'Entregar los materiales' : 'Moverla a mano, sin entregar'
+  // «Mandar a aprobar», como el botón de la tarjeta (26/11/2026: sin «Entregar»).
+  if (a === 'esperando') return entrega ? 'Mandar a aprobar' : 'Moverla a mano, sin mandar nada'
   if (desde === 'esperando' && a === 'en-proceso') return decide ? 'Pedir cambios' : 'Volverla a mano, sin decidir'
   if (desde === 'esperando' && a === 'finalizado') return decide ? 'Aprobar' : 'Darla por terminada'
   if (desde === 'ingresado' && a === 'en-proceso') return 'Arrancar'

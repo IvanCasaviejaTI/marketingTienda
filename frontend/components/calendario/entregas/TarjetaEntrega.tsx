@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRightLeft, Building2, CalendarClock, FileImage, UserRound } from 'lucide-react'
-import { proximoPaso, type Columna, type Tarjeta } from '@/lib/calendario/entregas'
+import { proximoPaso, seNombranLasFases, type Columna, type Tarjeta } from '@/lib/calendario/entregas'
 import { defColumna, modoAlTocar, queHaceMover, quienLaHaceTexto, rotuloDePieza, textoDeFecha } from '@/lib/calendario/tablero'
 import { mundoDe } from '@/lib/mundos'
 import { useVistaEntregas } from '@/store/entregas'
@@ -63,6 +63,9 @@ export function TarjetaEntrega({
   const quien = mostrarQuien ? quienLaHaceTexto(tarjeta.hace) : null
   const destinos = tarjeta.puedo?.mover ?? []
   const terminada = tarjeta.columna === 'finalizado' || tarjeta.columna === 'archivado'
+  // Las barritas de las fases, solo con fases armadas a mano (Boceto, Arte
+  // final): las que arma la plataforma («Entrega 2») no se muestran.
+  const conFases = seNombranLasFases(r.fases)
 
   return (
     <li
@@ -82,10 +85,9 @@ export function TarjetaEntrega({
       >
         {/* El color del mundo, como un lomo a la izquierda. */}
         <span aria-hidden className="absolute inset-y-2 left-0 w-1" style={{ backgroundColor: mundo?.color ?? '#94a3b8' }} />
-        {/* Tocar la tarjeta abre la tarjeta, mirando: con su estado, lo que
-            hay que corregir, las rondas y los comentarios. Entregar y revisar
-            salen de los botones de la ficha (Ivan, 19/11/2026; ver
-            modoAlTocar). */}
+        {/* Tocar la tarjeta abre la tarjeta, mirando: lo que se pidió, en qué
+            está, lo que mandaron y los comentarios. Mandar a aprobar y revisar
+            salen del botón de la ficha (Ivan, 19/11/2026; ver modoAlTocar). */}
         <button
           type="button"
           onClick={() => abrir(tarjeta.tareaId, modoAlTocar(paso.accion, r))}
@@ -101,7 +103,7 @@ export function TarjetaEntrega({
               {tarjeta.titulo}
             </span>
             {tarjeta.miniatura ? (
-              <Miniatura imagenId={tarjeta.miniatura} etiqueta={`La última versión de ${tarjeta.titulo}`} className="h-12 w-12" perezosa />
+              <Miniatura imagenId={tarjeta.miniatura} etiqueta={`Lo último que mandaron de ${tarjeta.titulo}`} className="h-12 w-12" perezosa />
             ) : !tarjeta.tipo ? (
               // El tipo con un rótulo corto y entero ("EMM", "Banner") en 12 px
               // oscuro: en 8 px gris y recortado ("EMAIL M") no se leía.
@@ -123,15 +125,14 @@ export function TarjetaEntrega({
             </span>
           )}
 
-          {(tarjeta.cancelada || tarjeta.volvioConCambios || r.ronda > 0 || r.fases.length > 1) && (
+          {/* Sin «Versión N» (26/11/2026, Ivan: "eliminar «entrega 1, entrega 2,
+              entrega 3…»"): lo que importa es en qué está y a quién le toca. */}
+          {(tarjeta.cancelada || tarjeta.volvioConCambios || conFases) && (
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {tarjeta.cancelada && <Indicador hueco>Cancelada</Indicador>}
               {/* Rojo: son cambios pedidos, como las marcas. */}
               {tarjeta.volvioConCambios && <Indicador tono="rojo">Volvió con cambios</Indicador>}
-              {r.ronda > 0 && (
-                <span className="text-xs font-medium tabular-nums text-slate-600 dark:text-slate-300">Versión {r.ronda}</span>
-              )}
-              {r.fases.length > 1 && <FasesCompactas resumen={r} />}
+              {conFases && <FasesCompactas resumen={r} />}
             </span>
           )}
 

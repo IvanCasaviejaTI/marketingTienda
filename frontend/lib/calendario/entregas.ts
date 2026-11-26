@@ -9,8 +9,8 @@
 //
 // Ivan dice que COR (la referencia) "es espantoso y poco intuitivo, la gente
 // se traba". Por eso todo lo de acá apunta a una sola cosa: que el próximo
-// paso esté siempre a la vista ("Te toca: revisar la ronda 2 de Arte final")
-// y que haya pocos botones.
+// paso esté siempre a la vista ("Te toca: revisar lo que mandó Publicis") y
+// que haya pocos botones. Desde el 26/11/2026, sin números: ver "Sin números".
 //
 // Las reglas (a quién le toca, cuándo se aprueba) las decide el servidor:
 // backend/app/services/entregas.py. Acá están los nombres, el formulario del
@@ -47,13 +47,18 @@ export type ResumenEntrega = {
   momento: MomentoEntrega
   /** En qué columna del tablero está. */
   columna?: Columna
-  /** La última ronda de la fase actual (0 = todavía no se entregó nada). */
+  /** La última ronda de la fase actual (0 = todavía no se entregó nada).
+   *  Sigue por dentro (el orden, comparar, las métricas): desde el 26/11/2026
+   *  no se le muestra a nadie (ver `fechaDelEnvio`). */
   ronda: number
   faseActual: string | null
   aprobadorDeTurno: number | null
   aprobadores: number[]
-  /** `motivo`: lo que hay que cambiar, si la fase la abrió una devolución. */
-  fases: { id: string; nombre: string; estado: EstadoFase; rondas: number; motivo?: string | null }[]
+  /** `motivo`: lo que hay que cambiar, si la fase la abrió una devolución.
+   *  `automatica` (26/11/2026): la armó la plataforma («Pedido», «Reabierta
+   *  el 26/11» y las viejas «Entrega N»): no se nombra. Un servidor de antes
+   *  no la manda: ver `esFaseAutomatica`. */
+  fases: { id: string; nombre: string; estado: EstadoFase; rondas: number; motivo?: string | null; automatica?: boolean }[]
 }
 
 export type Marca = {
@@ -123,9 +128,13 @@ export type FaseDetalle = {
   estado: EstadoFase
   aprobadaEl: string | null
   /** Si la abrió una devolución después de aprobada (17/11/2026): lo que hay
-   *  que cambiar y quién lo pidió. */
+   *  que cambiar y quién lo pidió. `abiertaEl` (26/11/2026): cuándo, para
+   *  «Reabierta el 26/11: …» (un servidor de antes no lo manda). */
   motivo?: string | null
   abiertaPor?: number | null
+  abiertaEl?: string | null
+  /** La armó la plataforma: no se nombra (ver `esFaseAutomatica`). */
+  automatica?: boolean
   versiones: Version[]
 }
 
@@ -168,7 +177,7 @@ export type DetalleEntregas = {
     entregar: boolean; decidir: boolean; comoRespaldo: boolean; configurar: boolean
     /** Sumar archivos a la versión que espera, mientras nadie la decidió (25/11/2026). */
     sumar?: boolean
-    /** Devolver una pieza ya aprobada con un texto: abre la Entrega siguiente. */
+    /** Reabrir una pieza ya aprobada con un texto (por dentro abre otra fase). */
     devolver?: boolean
     /** Si ve lo que encontró la IA (aprobadores y quien gestiona; nunca quien entrega). */
     verRevisionIA?: boolean
@@ -461,31 +470,70 @@ export function seAproboSinEllas(estado: EstadoVersion): boolean {
   return estado === 'aprobada'
 }
 
-/** "Fase 1 · Boceto": el estado de cada fase en una línea corta. */
+// ---------------------------------------------------------------------------
+// Sin números (Ivan, 25-26/11/2026: "eliminar «entrega 1, entrega 2,
+// entrega 3…»")
+// ---------------------------------------------------------------------------
+// Con la agencia se trabaja por partes: primero un key visual o una placa
+// para probar; aprobada, las adaptaciones; después otras piezas que no tienen
+// que ver con las anteriores (los sliders). «Versión 3» o «Entrega 2» no
+// dicen nada de eso. La ronda y las fases siguen por dentro (el orden,
+// comparar, las métricas, el reuso del control previo); a la gente se le dice
+// qué y cuándo: «Envío del 26/11, 14:32», «Reabierta el 26/11: …». Las fases
+// que alguien armó a mano (Boceto, Arte final) sí se nombran: nombran el
+// trabajo.
+
+/** Las fases que arma la plataforma sola: la de nacer («Pedido»), la de
+ *  reabrir («Reabierta el 26/11») y las de antes del 26/11/2026 («Entrega»,
+ *  «Entrega 2»…). La misma regla que es_fase_automatica en el servidor. */
+const FASE_AUTOMATICA = /^(?:entrega(?: \d+)?|pedido|reabierta el \d{1,2}\/\d{1,2})$/
+
+/** Si la fase la armó la plataforma: no se le muestra a nadie. Manda lo que
+ *  dice el servidor (`automatica`); uno de antes no lo manda (Vercel y Render
+ *  se publican por separado) y se mira el nombre. Pura. */
+export function esFaseAutomatica(fase: { nombre: string; automatica?: boolean | null }): boolean {
+  if (typeof fase.automatica === 'boolean') return fase.automatica
+  return FASE_AUTOMATICA.test((fase.nombre ?? '').trim().split(/\s+/).join(' ').toLowerCase())
+}
+
+/** Si las fases se nombran: cuando hay dos o más armadas a mano (Boceto, Arte
+ *  final…). Ahí se ven la línea de fases y el nombre en los textos; con una
+ *  sola, o solo las de la plataforma, no se nombra ninguna. Pura. */
+export function seNombranLasFases(fases: readonly { nombre: string; automatica?: boolean | null }[]): boolean {
+  return fases.filter(f => !esFaseAutomatica(f)).length >= 2
+}
+
+/** El nombre de una fase para mostrar («Arte final»), o null si no se nombra. Pura. */
+export function nombreDeFase(
+  fase: { nombre: string; automatica?: boolean | null } | null | undefined,
+  fases: readonly { nombre: string; automatica?: boolean | null }[],
+): string | null {
+  return fase && seNombranLasFases(fases) && !esFaseAutomatica(fase) ? fase.nombre : null
+}
+
+/** La línea corta del estado de una fase armada a mano (la línea de fases). */
 export function estadoDeFase(
   fase: ResumenEntrega['fases'][number], resumen: ResumenEntrega,
 ): { texto: string; tono: 'hecha' | 'actual' | 'cambios' | 'pendiente' } {
-  if (fase.estado === 'aprobada') {
-    return { texto: fase.rondas === 1 ? 'Aprobada a la primera' : `Aprobada en ${fase.rondas} versiones`, tono: 'hecha' }
-  }
+  if (fase.estado === 'aprobada') return { texto: fase.rondas === 1 ? 'Aprobada a la primera' : 'Aprobada', tono: 'hecha' }
   if (fase.estado === 'pendiente') return { texto: 'Pendiente', tono: 'pendiente' }
-  if (resumen.momento === 'revision') return { texto: `En revisión · versión ${resumen.ronda}`, tono: 'actual' }
-  if (resumen.momento === 'cambios') return { texto: `Con cambios · versión ${resumen.ronda}`, tono: 'cambios' }
-  if (conOk(resumen)) return { texto: `OK a la versión ${resumen.ronda} · falta lo demás`, tono: 'actual' }
-  return { texto: resumen.ronda === 0 ? 'En producción' : `En producción · versión ${resumen.ronda + 1}`, tono: 'actual' }
+  if (resumen.momento === 'revision') return { texto: 'En revisión', tono: 'actual' }
+  if (resumen.momento === 'cambios') return { texto: 'Con cambios', tono: 'cambios' }
+  if (conOk(resumen)) return { texto: 'Con el OK · falta lo demás', tono: 'actual' }
+  return { texto: 'En producción', tono: 'actual' }
 }
 
 /**
- * El próximo paso en la vista de UNA entrega, donde el servidor dice si la
- * persona puede decidir. Si la cadena dice que le toca pero la versión la
- * subió ella, no es su turno: nadie aprueba lo que entregó (17/11/2026: antes
- * decía "Te toca: revisar" y no aparecía ningún botón). Las listas (tablero,
- * ficha, Mis tareas) no tienen ese dato y muestran el turno de la cadena.
+ * El próximo paso en la vista de UNA tarjeta, donde el servidor dice si la
+ * persona puede decidir. Si la cadena dice que le toca pero lo mandó ella,
+ * no es su turno: nadie aprueba lo que mandó (17/11/2026: antes decía «Te
+ * toca: revisar» y no aparecía ningún botón). Las listas (tablero, ficha,
+ * Mis tareas) no tienen ese dato y muestran el turno de la cadena.
  */
 export function pasoEnLaVista(paso: ProximoPaso, puedeDecidir: boolean, laSubioYo: boolean): ProximoPaso {
   if (paso.accion === 'revisar' && !puedeDecidir && laSubioYo) {
     return {
-      texto: 'La entregaste vos: la revisa otra persona del equipo (nadie aprueba lo que entregó)',
+      texto: 'Lo mandaste vos: lo revisa otra persona del equipo (nadie aprueba lo que mandó)',
       accion: null, aQuien: 'otro',
     }
   }
@@ -493,7 +541,7 @@ export function pasoEnLaVista(paso: ProximoPaso, puedeDecidir: boolean, laSubioY
 }
 
 export type ProximoPaso = {
-  /** "Te toca: revisar la versión 2 de Arte final" */
+  /** «Te toca: revisar lo que mandó Publicis» */
   texto: string
   /** Lo que hace el botón principal, si es la persona que mira la que tiene que hacer algo. */
   accion: 'entregar' | 'revisar' | null
@@ -504,6 +552,11 @@ export type ProximoPaso = {
 /**
  * El próximo paso, dicho para quien mira. Es lo primero que se ve en la
  * tarea, en el tablero y en "Mis tareas": la respuesta a "¿y ahora qué?".
+ *
+ * Sin números desde el 26/11/2026: «Te toca: mandar a aprobar», «corregir y
+ * volver a mandar», «Te dieron el OK: mandá lo que falta», «revisar lo que
+ * mandó Publicis». La fase se nombra solo si es de las armadas a mano y hay
+ * varias («… (Arte final)»): «entregar Entrega 2» no le decía nada a nadie.
  */
 export function proximoPaso(
   resumen: ResumenEntrega,
@@ -518,39 +571,40 @@ export function proximoPaso(
   const fase = resumen.fases.find(f => f.id === resumen.faseActual)
   if (resumen.momento === 'aprobada' || !fase) {
     return {
-      texto: resumen.fases.length === 1 ? 'Finalizada: se aprobó la entrega' : 'Aprobada: todas las fases quedaron aprobadas',
+      texto: seNombranLasFases(resumen.fases) ? 'Aprobada: todas las fases quedaron aprobadas' : 'Finalizada: está aprobada',
       accion: null, aQuien: 'nadie',
     }
   }
-  // Con una sola fase (la "Entrega" con la que nacen las tarjetas) no se
-  // nombra la fase: "entregar Entrega" no se entiende.
-  const unaSola = resumen.fases.length === 1
-  const deFase = unaSola ? '' : ` de ${fase.nombre}`
+  const nombre = nombreDeFase(fase, resumen.fases)
+  const deFase = nombre ? ` (${nombre})` : ''
   if (resumen.momento === 'revision') {
-    const que = `revisar la versión ${resumen.ronda}${deFase}`
+    // Quién lo mandó: a quien la hace, «lo que mandaste»; si no, la agencia
+    // (o la persona de Tienda que la hace).
+    const quienManda = quien.entregoYo ? 'mandaste' : quien.hace?.nombre ? `mandó ${quien.hace.nombre}` : 'mandaron'
+    const que = `revisar lo que ${quienManda}${deFase}`
     if (puedeDecidir || (usuarioId != null && resumen.aprobadorDeTurno === usuarioId)) {
       return { texto: `Te toca: ${que}`, accion: 'revisar', aQuien: 'vos' }
     }
     return {
-      texto: resumen.aprobadorDeTurno != null ? `Le toca a ${nombreDe(resumen.aprobadorDeTurno)}: ${que}` : `Falta que alguien la revise: ${que}`,
+      texto: resumen.aprobadorDeTurno != null
+        ? `Le toca a ${nombreDe(resumen.aprobadorDeTurno)}: ${que}`
+        : `Falta quién revise lo que ${quienManda}${deFase}`,
       accion: null, aQuien: 'otro',
     }
   }
-  const ronda = resumen.ronda + 1
   const ok = conOk(resumen)
-  const que = resumen.momento === 'cambios'
-    ? `corregir y entregar la versión ${ronda}${deFase}`
-    : ok ? `entregar lo que falta (versión ${ronda}${deFase})`
-      : ronda === 1 ? (unaSola ? 'entregar' : `entregar ${fase.nombre}`) : `entregar la versión ${ronda}${deFase}`
+  const que = resumen.momento === 'cambios' ? `corregir y volver a mandar${deFase}`
+    : ok ? `mandar lo que falta${deFase}`
+      : `mandar a aprobar${deFase}`
   const soyYo = quien.entregoYo ?? (usuarioId != null && responsableId === usuarioId)
-  // Con el OK para avanzar (25/11/2026), a quien entrega se le dice así.
-  if (soyYo && ok) return { texto: `Te dieron el OK: entregá lo que falta (versión ${ronda}${deFase})`, accion: 'entregar', aQuien: 'vos' }
+  // Con el OK para avanzar (25/11/2026), a quien la hace se le dice así.
+  if (soyYo && ok) return { texto: `Te dieron el OK: mandá lo que falta${deFase}`, accion: 'entregar', aQuien: 'vos' }
   if (soyYo) return { texto: `Te toca: ${que}`, accion: 'entregar', aQuien: 'vos' }
   // Una agencia (de la plataforma o de afuera) se nombra por la agencia.
   if (quien.hace && quien.hace.tipo !== 'tienda' && quien.hace.nombre) {
     return { texto: `Le toca a ${quien.hace.nombre}: ${que}`, accion: null, aQuien: 'otro' }
   }
-  if (responsableId == null) return { texto: `Falta asignar quién entrega: ${que}`, accion: null, aQuien: 'nadie' }
+  if (responsableId == null) return { texto: `Falta asignar quién la hace: ${que}`, accion: null, aQuien: 'nadie' }
   return { texto: `Le toca a ${nombreDe(responsableId)}: ${que}`, accion: null, aQuien: 'otro' }
 }
 
@@ -597,6 +651,77 @@ export function fechaYHora(iso: string | null): string {
   const dd = String(d.getDate()).padStart(2, '0')
   const mm = String(d.getMonth() + 1).padStart(2, '0')
   return `${dd}/${mm} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** El día y la hora de una fecha en Uruguay (como «Reabierta el 26/11» en el
+ *  servidor), sin depender de la hora de la compu. Null si no se lee. */
+function enUruguay(iso: string | null | undefined): { dia: string; mes: string; hora: string; minuto: string } | null {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  try {
+    const partes: Record<string, string> = {}
+    for (const p of new Intl.DateTimeFormat('es-UY', {
+      timeZone: 'America/Montevideo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(d)) partes[p.type] = p.value
+    return { dia: partes.day, mes: partes.month, hora: partes.hour, minuto: partes.minute }
+  } catch {
+    const dos = (n: number) => String(n).padStart(2, '0')
+    return { dia: dos(d.getDate()), mes: dos(d.getMonth() + 1), hora: dos(d.getHours()), minuto: dos(d.getMinutes()) }
+  }
+}
+
+/** «26/11, 14:32»: cuándo llegó un envío. Es como se nombra cada envío desde
+ *  el 26/11/2026 («Envío del 26/11, 14:32»), en lugar de «versión 3». Pura. */
+export function fechaDelEnvio(iso: string | null | undefined): string {
+  const f = enUruguay(iso)
+  return f ? `${f.dia}/${f.mes}, ${f.hora}:${f.minuto}` : ''
+}
+
+/** «26/11»: el día, para «Reabierta el 26/11» y «lo anterior (25/11)». Pura. */
+export function diaDelEnvio(iso: string | null | undefined): string {
+  const f = enUruguay(iso)
+  return f ? `${f.dia}/${f.mes}` : ''
+}
+
+/** Un envío de la tarjeta, con la fase de la que es. */
+export type EnvioDeLaTarjeta = { fase: FaseDetalle; version: Version }
+
+/** Lo que mandaron, del más nuevo al más viejo y de todas las fases (también
+ *  las «Entrega 2» de antes del 26/11/2026): el historial de la tarjeta, por
+ *  fecha. Si dos tienen la misma fecha (o no tienen), por fase y por ronda. Pura. */
+export function enviosPorFecha(fases: readonly FaseDetalle[]): EnvioDeLaTarjeta[] {
+  const cuando = (v: Version) => {
+    const t = v.fecha ? Date.parse(v.fecha) : NaN
+    return Number.isNaN(t) ? -Infinity : t
+  }
+  return fases
+    .flatMap(f => f.versiones.map(v => ({ fase: f, version: v })))
+    .sort((a, b) => (cuando(b.version) - cuando(a.version)) || (b.fase.orden - a.fase.orden) || (b.version.ronda - a.version.ronda))
+}
+
+/** Lo que se pidió al reabrir una pieza aprobada: cuándo («26/11», si se
+ *  sabe), qué y quién. `actual`: es lo que hay que hacer ahora. */
+export type Reapertura = { faseId: string; dia: string | null; motivo: string; abiertaPor: number | null; actual: boolean }
+
+/** Cada vez que se reabrió la pieza (17/11/2026), en el orden en que pasó:
+ *  van con el pedido, porque son otro pedido («Reabierta el 26/11: cambió el
+ *  precio»). Hasta el 26/11/2026 eran fases «Entrega 2», «Entrega 3»…: se
+ *  muestran igual, por su fecha. El día sale de `abiertaEl` (un servidor de
+ *  antes no lo manda: del nombre «Reabierta el 26/11», o sin día). Pura. */
+export function reaperturas(fases: readonly FaseDetalle[], faseActual: string | null): Reapertura[] {
+  return [...fases]
+    .sort((a, b) => a.orden - b.orden)
+    .filter(f => (f.motivo ?? '').trim() !== '')
+    .map(f => {
+      const delNombre = /^reabierta el (\d{1,2})\/(\d{1,2})$/i.exec((f.nombre ?? '').trim())
+      const dia = diaDelEnvio(f.abiertaEl)
+        || (delNombre ? `${delNombre[1].padStart(2, '0')}/${delNombre[2].padStart(2, '0')}` : '')
+      return {
+        faseId: f.id, dia: dia || null, motivo: (f.motivo ?? '').trim(), abiertaPor: f.abiertaPor ?? null,
+        actual: f.id === faseActual,
+      }
+    })
 }
 
 /** "1,6" — el promedio de rondas, con coma. */
