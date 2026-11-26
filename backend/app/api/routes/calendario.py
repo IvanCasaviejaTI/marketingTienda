@@ -1392,7 +1392,7 @@ async def _nacer_tarjetas(
     db: AsyncSession, usuario: User, barra: CalendarioBarra, tareas: list[CalendarioTarea],
 ) -> int:
     """Lo que pasa cuando nace una pieza (0070: una tarea con tipo, o para una
-    agencia): le nacen sus entregas por defecto (una fase "Entrega", la
+    agencia): le nacen sus entregas por defecto (una sola fase, interna, que
     aprueba quien la creó), o sea su tarjeta en el tablero, y a quien la hace
     (la agencia entera, o la persona asignada) le llega UN aviso por persona
     con todas sus tarjetas nuevas: "Iván te pidió: Ciberlunes - Banners

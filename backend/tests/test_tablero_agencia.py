@@ -469,7 +469,9 @@ def test_una_plantilla_de_afuera_necesita_quien_cargue():
 
 def test_nace_con_una_fase_que_aprueba_quien_la_pidio():
     conf = reglas.config_por_defecto(7, "Que se lea el precio", "banners", ["Header"], {"cta": "Ver más"})
-    assert conf["fases"] == ["Entrega"] and conf["aprobadores"] == [7]
+    # Una sola fase, interna y sin número (26/11/2026): no se le muestra a nadie.
+    assert conf["fases"] == ["Pedido"] and conf["aprobadores"] == [7]
+    assert reglas.es_fase_automatica(conf["fases"][0])
     assert conf["tipo_pieza"] == "banner"
     assert conf["brief"]["detalle"] == (
         "Banners: Header (web 1920×416 · mobile 640×260)\nCTA: Ver más\nQue se lea el precio")
@@ -520,9 +522,9 @@ def test_con_el_ok_le_toca_a_la_agencia_y_va_en_proceso():
 
 
 def test_el_aviso_del_ok():
-    assert reglas.mensaje_de_avanzar("Ivan", 1, "TiendaChecks - Banners") == (
-        "Ivan dio el OK a la versión 1 de «TiendaChecks - Banners»: avanzá con lo que falta.")
-    assert reglas.mensaje_de_avanzar("Ivan", 2, "X", "Seguí con el slider").endswith("Dice: «Seguí con el slider»")
+    assert reglas.mensaje_de_avanzar("Ivan", "TiendaChecks - Banners") == (
+        "Ivan dio el OK a lo que mandaron en «TiendaChecks - Banners»: avanzá con lo que falta.")
+    assert reglas.mensaje_de_avanzar("Ivan", "X", "Seguí con el slider").endswith("Dice: «Seguí con el slider»")
 
 
 def test_se_sabe_que_vinieron_todas_solo_si_se_midio():
