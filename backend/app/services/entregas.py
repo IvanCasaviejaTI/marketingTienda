@@ -338,9 +338,9 @@ def plan_de_fases(existentes: list[FaseExistente], pedidas: list[tuple[str | Non
     trabajadas = [f.id for f in existentes if f.trabajada]
     for i in trabajadas:
         if i not in ids:
-            raise ValueError("No se puede sacar una fase que ya tiene versiones entregadas")
+            raise ValueError("No se puede sacar una fase a la que ya le mandaron algo")
     if [i for i, _ in pedidas[:len(trabajadas)]] != trabajadas:
-        raise ValueError("Las fases que ya tienen versiones van primero y en el mismo orden")
+        raise ValueError("Las fases a las que ya les mandaron algo van primero y en el mismo orden")
     return [(i, n) for (i, _), n in zip(pedidas, nombres)]
 
 

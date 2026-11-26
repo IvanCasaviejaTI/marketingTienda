@@ -213,7 +213,8 @@ def test_se_puede_agregar_una_fase_al_final_y_renombrar():
 
 def test_no_se_saca_una_fase_con_versiones():
     existentes = _fases(("en-curso", True), ("pendiente", False))
-    with pytest.raises(ValueError, match="versiones"):
+    # Sin «versiones» (26/11/2026): la gente ve lo que le mandaron, no versiones.
+    with pytest.raises(ValueError, match="^No se puede sacar una fase a la que ya le mandaron algo$"):
         plan_de_fases(existentes, [("fa-1", "Arte final")])
 
 
