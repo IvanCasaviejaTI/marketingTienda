@@ -1476,7 +1476,7 @@
       "compararCon": "Comparar com {{anterior}}",
       "antes": "Antes · {{cuando}}",
       "ahora": "Agora · {{cuando}}",
-      "sinPareja": "{{anterior}} não tinha a imagem {{n}}: mostrando a 1.",
+      "sinPareja": "{{anterior}} não tinha a imagem {{n}}: mostrando a {{m}}.",
       "elegiOtra": "Escolha outra abaixo.",
       "imagenDe": "{{envio}}, imagem {{n}}",
       "imagenesDe": "Imagens: {{envio}}",
@@ -1523,6 +1523,9 @@
       "quienDice": "{{quien}} diz:",
       "laAgencia": "A agência",
       "compararConElegir": "Comparar com",
+      "mismaMedida": "mesma medida",
+      "sinMedidaIgual": "Nenhuma imagem anterior tem esta medida: esta é a do envio anterior.",
+      "tocaParaComparar": "Toque na imagem com a qual quer comparar.",
       "dejarDeComparar": "Parar de comparar",
       "comoQuedo": {
         "revision": "em revisão",

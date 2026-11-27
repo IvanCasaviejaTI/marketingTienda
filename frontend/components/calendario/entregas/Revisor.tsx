@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown, ExternalLink, ListChecks, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { entregasApi } from '@/lib/api'
-import { imagenParaComparar } from '@/lib/calendario/comparar'
+import { conQueComparar, mismaMedida, type Eleccion } from '@/lib/calendario/comparar'
 import {
   avanzarSinDecirQueFalta, botonGrandeAlRevisar, diaDelEnvio, enviosParaComparar, faltanAlAprobar, fechaDelEnvio,
   nombreDeFase, textoDeAprobar, versionConLoPedido,
@@ -15,6 +15,7 @@ import { listaParaElRevisor, piezasDelEnvio, type Hallazgo } from '@/lib/calenda
 import {
   marcaDesdeObservacion, textoConArchivo, tieneLugar, type ObservacionIA, type RevisionIA,
 } from '@/lib/calendario/revision-ia'
+import { BotonCompararCon, ListaParaComparar, type PartesDelEnvio } from './CompararCon'
 import { ImagenConMarcas, Miniatura, type Pin } from './ImagenConMarcas'
 import { ParaRevisar, PiezasQueNoVinieron, cuantasParaRevisar, type FilaParaRevisar } from './ParaRevisar'
 import {
@@ -38,6 +39,12 @@ const MAX_VUELTAS = 36
 // desplazamiento, y todo lo demás a la derecha. En el teléfono, una columna
 // sola con la imagen fija arriba.
 const NOTEBOOK = '(min-width: 1024px)'
+
+// Comparando, cada imagen toma en la notebook todo el alto que le deja su
+// columna (la columna es una pila flexible: ver la pieza, abajo) y en el
+// teléfono un tercio de la pantalla. Hasta el 26/11/2026 era un alto fijo
+// según la pantalla, y en una de 768 px un triple quedaba cortado abajo.
+const COMPARANDO = 'max-h-[30vh] lg:max-h-full'
 function useEsNotebook(): boolean {
   return useSyncExternalStore(
     avisar => {
@@ -96,28 +103,31 @@ function observacionDe(h: Hallazgo, revision: RevisionIA | null): ObservacionIA 
  * fecha («Envío del 26/11, 14:32») y quien lo mandó («Revisar lo que mandó
  * Publicis»).
  *
- * Se puede comparar con lo anterior: lado a lado en la notebook, con
- * pestañas en el teléfono; cada columna con su tira de miniaturas, y si la de
- * ahora no tiene pareja se dice (lib/calendario/comparar.ts).
+ * Se puede comparar con lo de antes: lado a lado en la notebook, con
+ * pestañas en el teléfono; cada columna con su tira de miniaturas. De
+ * entrada, cada imagen va con la anterior de su misma medida (un triple con
+ * el triple) y, si no hay, con el envío anterior; «Comparar con» deja elegir
+ * cualquier imagen de cualquier envío anterior (lib/calendario/comparar.ts).
  */
 export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCancelar }: {
   detalle: DetalleEntregas
   version: Version
-  /** Con qué se compara de entrada (versionAnterior); se puede elegir otro. */
+  /** El envío anterior (versionAnterior): con él se compara si ninguna imagen de antes mide lo mismo. */
   anterior: Version | null
   onListo: () => void
   onCancelar: () => void
 }) {
   const { t } = useTranslation()
   const nombre = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'Alguien'
-  // Con qué se compara (Ivan, 26/11/2026: «deberíamos poder elegir con qué
-  // entrega comparar ese material»; un triple de una categoría terminaba al
-  // lado de un genérico). De entrada, lo anterior; si no tiene imágenes, el
-  // último que tenga. Se puede elegir cualquier envío anterior con imágenes.
+  // Con qué se puede comparar: los envíos anteriores con imágenes, de todas
+  // las fases (también las «Entrega 2» de antes), del más nuevo al más viejo.
   const candidatos = enviosParaComparar(detalle.fases, version)
-  const [comparadaCon, setComparadaCon] = useState<string | null>(null)
-  const anterior: Version | null = candidatos.find(v => v.id === comparadaCon)
-    ?? (loDeAntes && candidatos.some(v => v.id === loDeAntes.id) ? loDeAntes : candidatos[0] ?? loDeAntes)
+  // Lo que eligió la persona en «Comparar con», para cada imagen de ahora:
+  // al volver a esa imagen, sigue con lo que había elegido.
+  const [elecciones, setElecciones] = useState<Record<string, Eleccion>>({})
+  const [eligiendo, setEligiendo] = useState(false)
+  const botonCompararCon = useRef<HTMLButtonElement>(null)
+  const idListaComparar = useId()
   const [activa, setActiva] = useState(version.imagenes[0]?.id ?? '')
   const [nuevas, setNuevas] = useState<Nueva[]>([])
   const [elegido, setElegido] = useState<string | null>(null)
@@ -139,9 +149,6 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
   const verIA = !!detalle.puedo.verRevisionIA
   const [revisionIA, setRevisionIA] = useState<RevisionIA | null>(null)
   const [obsElegida, setObsElegida] = useState<string | null>(null)
-  // Comparando: la de lo anterior que se eligió en su tira, para la imagen de
-  // ahora que se estaba mirando (si se cambia, vuelve a su pareja).
-  const [anteriorElegida, setAnteriorElegida] = useState<{ para: string; id: string } | null>(null)
   // Lo que se pasó al comentario (un envío sin imágenes, o lo que no se pudo
   // abrir) y lo que se descartó mientras se revisa (lo que no es de la IA).
   const [pasadas, setPasadas] = useState<string[]>([])
@@ -228,6 +235,21 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
   const deFase = nombreDeFase(fase, detalle.fases)
   const fecha = fechaDelEnvio(version.fecha)
   const esteEnvio = `${deFase ? `${deFase} · ` : ''}${fecha ? t('calendario.revisar.envioDel', { fecha }) : t('calendario.revisar.envio')}`
+  // Con qué se compara la imagen de ahora (26/11/2026): lo que eligió la
+  // persona; si no, la anterior de su misma medida (un triple con el triple,
+  // aunque después hayan llegado los genéricos); si no hay, el envío
+  // anterior. Las medidas vienen con la tarjeta: no se pide nada.
+  const actual = version.imagenes.find(i => i.id === activa) ?? null
+  const comparacion = conQueComparar(activa, version.imagenes, candidatos, loDeAntes?.id ?? null, elecciones[activa] ?? null)
+  const anterior: Version | null = candidatos.find(v => v.id === comparacion.envio) ?? null
+  const imagenAnterior = comparacion.imagen
+  const deLaMismaMedida = !!actual && !!anterior
+    && mismaMedida(anterior.imagenes.find(i => i.id === imagenAnterior) ?? {}, actual)
+  // Hay para elegir si antes llegó más de una imagen.
+  const hayParaElegir = candidatos.reduce((n, v) => n + v.imagenes.filter(i => !i.purgada).length, 0) > 1
+  function compararCon(envio: string, imagen: string) {
+    setElecciones(prev => ({ ...prev, [activa]: { envio, imagen } }))
+  }
   // Lo anterior, para comparar: del mismo trabajo, o de la fase de antes.
   // Del mismo día, con la hora: «Antes · 26/11» y «Ahora · 26/11» no dicen nada.
   const mismoDia = !!anterior && diaDelEnvio(anterior.fecha) === diaDelEnvio(version.fecha)
@@ -239,23 +261,18 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
     ? `${faseAnterior}${diaAnterior ? ` (${diaAnterior})` : ''}`
     : diaAnterior ? t('calendario.revisar.loAnteriorDel', { dia: diaAnterior }) : t('calendario.revisar.loAnterior')
   /** Cada envío en «Comparar con»: su fecha (y su fase, si se nombran) y
-   *  cómo quedó, para reconocerlo («Envío del 25/11, 18:29 · aprobado»). */
-  const nombreParaComparar = (v: Version) => {
+   *  cómo quedó, para reconocerlo («Envío del 25/11, 18:29» · «con cambios»). */
+  const partesDelEnvio = (v: Version): PartesDelEnvio => {
     const deSuFase = nombreDeFase(detalle.fases.find(f => f.id === v.faseId), detalle.fases)
     const cuando = fechaDelEnvio(v.fecha)
     const como = t(`calendario.revisar.comoQuedo.${v.estado}`, { defaultValue: '' })
     const envio = cuando ? t('calendario.revisar.envioDel', { fecha: cuando }) : t('calendario.revisar.envio')
-    return `${deSuFase ? `${deSuFase} · ` : ''}${envio}${como ? ` · ${como}` : ''}`
+    const deLaFase = deSuFase ? `${deSuFase} · ` : ''
+    return { envio: `${deLaFase}${envio}`, corto: `${deLaFase}${cuando || envio}`, como: como || null }
   }
 
-  const ordenActiva = version.imagenes.find(i => i.id === activa)?.orden ?? 0
+  const ordenActiva = actual?.orden ?? 0
   const numeroActiva = version.imagenes.findIndex(i => i.id === activa) + 1
-  // La de lo anterior que va al lado (24/11/2026): la elegida en su tira, si
-  // no la del mismo lugar, y si no hay, la primera avisando.
-  const comparada = imagenParaComparar(
-    anterior?.imagenes ?? [], ordenActiva, anteriorElegida?.para === activa ? anteriorElegida.id : null,
-  )
-  const imagenAnterior = comparada.id
   // Las imágenes entre las que se cambia: el lugar de la imagen toma el alto
   // de la más alta (25/11/2026). Comparando, las de los dos envíos, así las
   // dos columnas (o las dos pestañas, en el teléfono) quedan del mismo alto.
@@ -490,8 +507,9 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
       // La caja ocupa casi toda la pantalla (19/11/2026): la imagen, grande.
       // En el teléfono queda fija arriba mientras se escribe: más baja. En
       // la notebook, lo que deja la columna después de la tira y la ayuda:
-      // entra todo sin desplazar (25/11/2026).
-      claseImagen={comparar ? 'max-h-[30vh] lg:max-h-[calc(100dvh_-_30rem)]'
+      // entra todo sin desplazar (25/11/2026). Comparando, todo el alto que
+      // le deja su columna (ver EnSuLugar).
+      claseImagen={comparar ? COMPARANDO
         : version.imagenes.length > 1 ? 'max-h-[34vh] lg:max-h-[calc(100%_-_7.5rem)]' : 'max-h-[34vh] lg:max-h-[calc(100%_-_3rem)]'}
       etiqueta={t('calendario.revisar.imagenDe', { envio: esteEnvio, n: ordenActiva + 1 })}
       ronda={ronda}
@@ -502,8 +520,8 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
     <ImagenConMarcas
       imagenId={imagenAnterior}
       pines={pinesDe(anterior.marcas, imagenAnterior)}
-      claseImagen="max-h-[30vh] lg:max-h-[calc(100dvh_-_30rem)]"
-      etiqueta={t('calendario.revisar.imagenDe', { envio: loAnterior, n: comparada.numero ?? 1 })}
+      claseImagen={COMPARANDO}
+      etiqueta={t('calendario.revisar.imagenDe', { envio: loAnterior, n: comparacion.numero ?? 1 })}
       ronda={ronda}
       sinFondo
     />
@@ -534,23 +552,27 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
       })}
     </div>
   ) : null
-  // La de lo anterior, si tenía varias: cambia solo la de «Antes».
-  const tiraAnterior = comparar && anterior && anterior.imagenes.length > 1 ? (
+  // La de lo anterior, si tenía varias: cambia solo la de «Antes» (queda
+  // elegida para esta imagen de ahora, como en «Comparar con»). Las que borró
+  // la purga de antes del 19/11/2026 no se ofrecen.
+  const tiraAnterior = comparar && anterior && anterior.imagenes.filter(i => !i.purgada).length > 1 ? (
     <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={t('calendario.revisar.imagenesDe', { envio: loAnterior })}>
-      {anterior.imagenes.map((im, i) => (
+      {anterior.imagenes.map((im, i) => (im.purgada ? null : (
         <button
           key={im.id}
           type="button"
           role="tab"
           aria-selected={im.id === imagenAnterior}
-          onClick={() => setAnteriorElegida({ para: activa, id: im.id })}
+          onClick={() => compararCon(anterior.id, im.id)}
           className={`relative shrink-0 rounded-sm p-0.5 transition ${im.id === imagenAnterior ? 'ring-2 ring-slate-500 dark:ring-slate-300' : 'opacity-70 hover:opacity-100'}`}
         >
           <Miniatura imagenId={im.id} etiqueta={`Imagen ${i + 1}`} className="h-12 w-12" />
         </button>
-      ))}
+      )))}
     </div>
   ) : null
+  // Comparando de verdad: hay con qué (si no, se ve la de ahora sola).
+  const comparando = comparar && imagenVieja != null
   // Con algo escrito no se pliega: se manda con la decisión y tiene que verse.
   const notaAbierta = conNota || notaInterna.trim() !== ''
   const conMayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1)
@@ -595,37 +617,59 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
             )}
           </div>
           {anterior && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
               {/* Con qué se compara (Ivan, 26/11/2026: «deberíamos poder
-                  elegir con qué entrega comparar ese material»): cualquier
-                  envío anterior con imágenes, no solo el último. */}
-              {comparar && candidatos.length > 1 && (
-                <label className="flex min-w-0 items-center gap-2 text-sm text-slate-300">
-                  <span className="whitespace-nowrap">{t('calendario.revisar.compararConElegir')}</span>
-                  <select
-                    value={anterior.id}
-                    onChange={e => { setComparadaCon(e.target.value); setAnteriorElegida(null) }}
-                    className={`${CAMPO} w-auto min-w-0 max-w-[20rem]`}
-                  >
-                    {candidatos.map(v => <option key={v.id} value={v.id}>{nombreParaComparar(v)}</option>)}
-                  </select>
-                </label>
+                  elegir con qué entrega comparar ese material»): la miniatura
+                  y el envío; al tocarlo, los envíos anteriores con sus
+                  imágenes, para elegir cualquiera. */}
+              {comparar && hayParaElegir && (
+                <BotonCompararCon
+                  ref={botonCompararCon}
+                  imagen={imagenAnterior}
+                  partes={partesDelEnvio(anterior)}
+                  abierta={eligiendo}
+                  idLista={idListaComparar}
+                  onClick={() => setEligiendo(v => !v)}
+                />
               )}
               {/* Apretado (comparando), en el azul de «estás acá». */}
-              <Boton variante={comparar ? 'primario' : 'secundario'} onClick={() => setComparar(v => !v)} aria-pressed={comparar}>
+              <Boton
+                variante={comparar ? 'primario' : 'secundario'}
+                onClick={() => { setComparar(v => !v); setEligiendo(false) }}
+                aria-pressed={comparar}
+              >
                 {comparar ? t('calendario.revisar.dejarDeComparar') : t('calendario.revisar.compararCon', { anterior: loAnterior })}
               </Boton>
             </div>
           )}
+          {/* La lista va en el lugar, a todo el ancho del visor: se elige y se cierra. */}
+          {comparar && eligiendo && anterior && (
+            <ListaParaComparar
+              id={idListaComparar}
+              envios={candidatos}
+              partesDe={partesDelEnvio}
+              actual={actual}
+              elegida={imagenAnterior}
+              onElegir={(envio, imagen) => {
+                compararCon(envio, imagen)
+                setEligiendo(false)
+                botonCompararCon.current?.focus()
+              }}
+              onCerrar={() => { setEligiendo(false); botonCompararCon.current?.focus() }}
+              className="mb-2 basis-full"
+            />
+          )}
         </div>
 
         {/* La pieza, grande. En el teléfono queda fija arriba mientras se
-            baja por la lista. */}
+            baja por la lista. Comparando, en la notebook es una pila: el
+            aviso, las dos columnas y lo que sobra de alto es de las
+            imágenes, que entran enteras sin desplazar (26/11/2026). */}
         <div
           ref={columnaImagen}
-          className={`${VISOR} space-y-3 px-4 pb-4 pt-3 sm:px-6 lg:col-start-1 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain ${sinImagenes ? '' : 'sticky top-0 z-10 lg:static'}`}
+          className={`${VISOR} space-y-3 px-4 pb-4 pt-3 sm:px-6 lg:col-start-1 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain ${comparando ? 'lg:flex lg:flex-col' : ''} ${sinImagenes ? '' : 'sticky top-0 z-10 lg:static'}`}
         >
-          {comparar && imagenVieja ? (
+          {comparando ? (
             <>
               {/* En el teléfono no entran dos lado a lado: pestañas. */}
               <div className="segmentado rounded sm:hidden" role="tablist" aria-label="Qué ver">
@@ -636,30 +680,39 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
                   {t('calendario.revisar.ahora', { cuando: diaDeAhora })}
                 </button>
               </div>
+              {/* Ninguna de antes mide como esta (lo primero de una pieza): se
+                  ve la del envío anterior, y se dice. Va arriba de las dos
+                  columnas: es de la comparación, y así las dos imágenes quedan
+                  del mismo alto. */}
+              {comparacion.sinMedidaIgual ? (
+                <Aviso tono="atencion">{t('calendario.revisar.sinMedidaIgual')}</Aviso>
+              ) : comparacion.por === 'primera' && (
+                <Aviso tono="atencion">
+                  {t('calendario.revisar.sinPareja', { anterior: conMayuscula(loAnterior), n: numeroActiva, m: comparacion.numero })}
+                  {tiraAnterior ? ` ${t('calendario.revisar.elegiOtra')}` : ''}
+                </Aviso>
+              )}
               {/* Cada columna con lo suyo (24/11/2026): la imagen, su número y
-                  su tira de miniaturas. */}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <figure className={`space-y-2 ${ladoMovil === 'anterior' ? '' : 'hidden sm:block'}`}>
+                  su tira de miniaturas. Si una columna tiene tira y la otra no,
+                  la otra deja el mismo lugar: las imágenes, del mismo alto. */}
+              <div className="grid gap-3 sm:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-rows-[minmax(0,1fr)]">
+                <figure className={`space-y-2 lg:flex lg:min-h-0 lg:flex-col ${ladoMovil === 'anterior' ? '' : 'hidden sm:block'}`}>
                   <figcaption className="text-xs font-semibold text-slate-300">
                     {t('calendario.revisar.antes', { cuando: faseAnterior ? loAnterior : diaAnterior || loAnterior })}
-                    {anterior && anterior.imagenes.length > 1 ? ` · imagen ${comparada.numero}` : ''}
+                    {anterior && anterior.imagenes.length > 1 ? ` · ${t('calendario.revisar.imagenN', { n: comparacion.numero })}` : ''}
+                    {/* Que es la misma pieza se ve; que mide lo mismo, se dice. */}
+                    {deLaMismaMedida ? ` · ${t('calendario.revisar.mismaMedida')}` : ''}
                   </figcaption>
-                  {comparada.sinPareja && (
-                    <Aviso tono="atencion">
-                      {t('calendario.revisar.sinPareja', { anterior: conMayuscula(loAnterior), n: numeroActiva })}
-                      {tiraAnterior ? ` ${t('calendario.revisar.elegiOtra')}` : ''}
-                    </Aviso>
-                  )}
-                  {imagenVieja}
-                  {tiraAnterior}
+                  <div className="lg:min-h-0 lg:flex-1">{imagenVieja}</div>
+                  {tiraAnterior ?? (tiraNueva && <div aria-hidden className="hidden h-14 shrink-0 lg:block" />)}
                 </figure>
-                <figure className={`space-y-2 ${ladoMovil === 'nueva' ? '' : 'hidden sm:block'}`}>
+                <figure className={`space-y-2 lg:flex lg:min-h-0 lg:flex-col ${ladoMovil === 'nueva' ? '' : 'hidden sm:block'}`}>
                   <figcaption className="text-xs font-semibold text-brand-300">
                     {t('calendario.revisar.ahora', { cuando: diaDeAhora })}
-                    {version.imagenes.length > 1 ? ` · imagen ${numeroActiva}` : ''}
+                    {version.imagenes.length > 1 ? ` · ${t('calendario.revisar.imagenN', { n: numeroActiva })}` : ''}
                   </figcaption>
-                  {imagenNueva}
-                  {tiraNueva}
+                  <div className="lg:min-h-0 lg:flex-1">{imagenNueva}</div>
+                  {tiraNueva ?? (tiraAnterior && <div aria-hidden className="hidden h-14 shrink-0 lg:block" />)}
                 </figure>
               </div>
             </>
@@ -670,8 +723,10 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
             </>
           )}
 
+          {/* Comparando, en la notebook lo dice la barra de abajo («¿Algo
+              para cambiar? Tocá la imagen.») y el lugar es de las imágenes. */}
           {!sinImagenes && (
-            <p className={`text-sm ${TEXTO_SUAVE}`}>
+            <p className={`text-sm ${TEXTO_SUAVE} ${comparando ? 'lg:hidden' : ''}`}>
               Tocá la imagen donde hay que cambiar algo: queda una marca numerada.
             </p>
           )}

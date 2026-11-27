@@ -1476,7 +1476,7 @@
       "compararCon": "Compare with {{anterior}}",
       "antes": "Before · {{cuando}}",
       "ahora": "Now · {{cuando}}",
-      "sinPareja": "{{anterior}} had no image {{n}}: showing image 1.",
+      "sinPareja": "{{anterior}} had no image {{n}}: showing image {{m}}.",
       "elegiOtra": "Pick another one below.",
       "imagenDe": "{{envio}}, image {{n}}",
       "imagenesDe": "Images: {{envio}}",
@@ -1523,6 +1523,9 @@
       "quienDice": "{{quien}} says:",
       "laAgencia": "The agency",
       "compararConElegir": "Compare with",
+      "mismaMedida": "same size",
+      "sinMedidaIgual": "No earlier image has this size: this is the one from the previous delivery.",
+      "tocaParaComparar": "Tap the image you want to compare with.",
       "dejarDeComparar": "Stop comparing",
       "comoQuedo": {
         "revision": "in review",
