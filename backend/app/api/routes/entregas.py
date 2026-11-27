@@ -533,15 +533,23 @@ async def ver_entregas(
     )).scalars().all()
     ids_v = [v.id for v in versiones]
     imagenes: dict[str, list[CalendarioVersionImagen]] = {}
+    # Cuánto mide cada imagen guardada (26/11/2026): con eso la revisión
+    # compara cada pieza con la anterior de su misma medida (un triple con el
+    # triple, no con un genérico) sin pedir ninguna imagen. Sale del
+    # principio de los bytes, en esta misma consulta.
+    medidas: dict[str, tuple[int, int] | None] = {}
     decisiones: dict[str, list[CalendarioDecision]] = {}
     marcas: dict[str, list[CalendarioMarca]] = {}
     zips: dict[str, dict] = {}
     if ids_v:
-        for im in (await db.execute(
-            select(CalendarioVersionImagen).where(CalendarioVersionImagen.version_id.in_(ids_v))
+        for im, cabecera in (await db.execute(
+            select(CalendarioVersionImagen,
+                   func.substring(CalendarioVersionImagen.datos, 1, reglas.BYTES_PARA_MEDIR, type_=LargeBinary))
+            .where(CalendarioVersionImagen.version_id.in_(ids_v))
             .order_by(CalendarioVersionImagen.orden)
-        )).scalars():
+        )).all():
             imagenes.setdefault(im.version_id, []).append(im)
+            medidas[im.id] = reglas.medidas_de_imagen(cabecera)
         # El ZIP original de cada ronda (19/11/2026): nombre, peso y si se
         # guardó, sin traer los bytes (eso es al bajarlo, ver `bajar_zip`).
         for vid, nombre, tamano, fecha, guardado in (await db.execute(
@@ -591,6 +599,14 @@ async def ver_entregas(
             out["notaInterna"] = d.nota_interna
         return out
 
+    def imagen_json(im: CalendarioVersionImagen) -> dict:
+        out = {"id": im.id, "orden": im.orden, "purgada": im.purgada_at is not None}
+        # El tamaño de la imagen guardada (la de 1600 px), si se pudo leer.
+        medida = medidas.get(im.id)
+        if medida:
+            out["ancho"], out["alto"] = medida
+        return out
+
     def version_json(v: CalendarioVersion) -> dict:
         return {
             "id": v.id, "faseId": v.fase_id, "ronda": v.ronda, "estado": v.estado,
@@ -602,10 +618,7 @@ async def ver_entregas(
             # vacía es que se midió y no faltaba nada; null, que no se pudo
             # medir (o es de antes): no se sabe (H-035).
             "faltan": list(v.faltan) if v.faltan is not None else None, "porQueFaltan": v.por_que_faltan,
-            "imagenes": [
-                {"id": im.id, "orden": im.orden, "purgada": im.purgada_at is not None}
-                for im in imagenes.get(v.id, [])
-            ],
+            "imagenes": [imagen_json(im) for im in imagenes.get(v.id, [])],
             # El ZIP que vino con la ronda, si vino: {nombre, tamano, guardado,
             # fecha}. `guardado` en false: no había lugar (el tope de los ZIP o
             # la base) y no se guardó.

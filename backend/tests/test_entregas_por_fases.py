@@ -23,12 +23,12 @@ from pydantic import ValidationError
 from app.api.routes.entregas import DecisionNueva, EntregaConfig, MarcaNueva
 from app.api.routes.watchlist import _notif_visible
 from app.services.entregas import (
-    CAMPOS_DEL_BRIEF, DECISION_VIEJA, DECISIONES, FASES_POR_DEFECTO, MAX_BYTES_IMAGEN, MAX_BYTES_MINIATURA,
-    MAX_IMAGENES, ORIGEN, TIPOS_DE_PIEZA,
+    BYTES_PARA_MEDIR, CAMPOS_DEL_BRIEF, DECISION_VIEJA, DECISIONES, FASES_POR_DEFECTO, MAX_BYTES_IMAGEN,
+    MAX_BYTES_MINIATURA, MAX_IMAGENES, ORIGEN, TIPOS_DE_PIEZA,
     FaseExistente, NoPuedeDecidir, a_quien_le_toca, aprobadores_validos, estado_de_tarea,
-    estados_de_fases, limpiar_brief, link_valido, lugar_para_decidir, mensaje_de_aprobacion, mensaje_de_cambios,
-    mensaje_para_revisar, metricas_de_retrabajo, momento_de, nombres_de_fases, plan_de_fases, referencia,
-    resultado_de_version, tipo_de_imagen, validar_decision, validar_imagen,
+    estados_de_fases, limpiar_brief, link_valido, lugar_para_decidir, medidas_de_imagen, mensaje_de_aprobacion,
+    mensaje_de_cambios, mensaje_para_revisar, metricas_de_retrabajo, momento_de, nombres_de_fases, plan_de_fases,
+    referencia, resultado_de_version, tipo_de_imagen, validar_decision, validar_imagen,
 )
 from app.services.espacio import MENSAJE_SIN_LUGAR, entra
 
@@ -352,6 +352,52 @@ def test_las_imagenes_se_reconocen_por_sus_primeros_bytes():
     assert tipo_de_imagen(b"GIF89a" + b"\x00" * 10) is None
     assert tipo_de_imagen(b"<svg xmlns=...>") is None
     assert tipo_de_imagen(b"%PDF-1.4") is None
+
+
+def _imagen_de(formato: str, medidas: tuple[int, int], **opciones) -> bytes:
+    import io
+
+    from PIL import Image
+
+    modo = "RGBA" if opciones.pop("transparente", False) else "RGB"
+    b = io.BytesIO()
+    Image.new(modo, medidas, "navy").save(b, formato, **opciones)
+    return b.getvalue()
+
+
+@pytest.mark.parametrize("formato, medidas, opciones", [
+    ("JPEG", (390, 240), {}),                              # un triple, como lo achica el navegador
+    ("JPEG", (590, 240), {"progressive": True}),           # un doble, JPG progresivo (SOF2)
+    ("PNG", (1200, 179), {}),                              # un slider
+    ("WEBP", (640, 260), {"quality": 80}),                 # con pérdida (VP8)
+    ("WEBP", (412, 157), {"lossless": True}),              # sin pérdida (VP8L)
+    ("WEBP", (313, 450), {"quality": 80, "transparente": True}),  # extendido (VP8X)
+])
+def test_cuanto_mide_una_imagen_sale_del_principio_de_sus_bytes(formato, medidas, opciones):
+    """26/11/2026: la revisión compara cada pieza con la anterior de su misma
+    medida (Ivan: «un triple de una categoría se compara con un genérico»).
+    El detalle de la tarjeta manda cuánto mide cada imagen guardada, leído de
+    los primeros BYTES_PARA_MEDIR, sin traer la imagen entera."""
+    assert medidas_de_imagen(_imagen_de(formato, medidas, **opciones)[:BYTES_PARA_MEDIR]) == medidas
+
+
+def test_alcanza_con_el_principio_aunque_la_imagen_traiga_un_perfil_de_color():
+    # Un perfil de color de 3 KB (los de las cámaras y los del diseño) va antes del tamaño.
+    con_perfil = _imagen_de("JPEG", (1600, 347), icc_profile=b"\x00" * 3200)
+    assert medidas_de_imagen(con_perfil[:BYTES_PARA_MEDIR]) == (1600, 347)
+    # Cortada antes de llegar al tamaño: no se inventa.
+    assert medidas_de_imagen(con_perfil[:600]) is None
+
+
+def test_lo_que_no_es_una_imagen_o_no_dice_su_tamano_no_tiene_medida():
+    assert medidas_de_imagen(None) is None
+    assert medidas_de_imagen(b"") is None
+    assert medidas_de_imagen(b"<html><script>alert(1)</script></html>") is None
+    assert medidas_de_imagen(b"%PDF-1.4" + b"\x00" * 100) is None
+    # Los de prueba de arriba: la firma sin el resto.
+    assert medidas_de_imagen(JPEG) is None
+    assert medidas_de_imagen(PNG) is None
+    assert medidas_de_imagen(WEBP) is None
 
 
 def test_una_imagen_que_no_es_imagen_no_entra_aunque_diga_jpg():

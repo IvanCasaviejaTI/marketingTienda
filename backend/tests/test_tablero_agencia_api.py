@@ -4571,3 +4571,31 @@ def test_la_agencia_no_marca_avisos_de_una_tarjeta_ajena():
         assert r.status_code == 200
         assert len(_sin_leer(await _avisos(d, d.lucia, tarea_id))) == antes
     correr(prueba)
+
+
+# ---------------------------------------------------------------------------
+# Con qué comparar (26/11/2026): cuánto mide cada imagen
+# ---------------------------------------------------------------------------
+# Ivan: «la comparativa termina siendo a trasmano: podés comparar una imagen
+# de un triple o de un doble de una categoría con un material genérico». La
+# revisión compara cada pieza con la anterior de su misma medida; para eso el
+# detalle de la tarjeta dice cuánto mide cada imagen guardada, sin que la
+# pantalla tenga que pedir ninguna.
+
+def test_el_detalle_dice_cuanto_mide_cada_imagen_guardada():
+    async def prueba(d):
+        lider, a1 = Cliente(d.http, d.lider), Cliente(d.http, d.a1)
+        tarea_id, _ = await _pedir_banners(d, d.lider)
+        # Un triple (390×240) y un slider (1200×179); y una «imagen» que dice
+        # ser JPG pero no dice su tamaño (las de prueba de este archivo).
+        files = []
+        for i, datos in enumerate((_jpeg_de_verdad(390, 240), _jpeg_de_verdad(1200, 179), JPEG)):
+            files += [("imagenes", (f"i{i}.jpg", datos, "image/jpeg")), ("miniaturas", (f"m{i}.jpg", JPEG, "image/jpeg"))]
+        r = await a1.post(f"/calendario/tareas/{tarea_id}/versiones", data={"versionId": f"ve-md-{d.sufijo}"}, files=files)
+        assert r.status_code == 201, r.text
+        imagenes = (await _detalle(lider, tarea_id))["fases"][0]["versiones"][0]["imagenes"]
+        assert [(im.get("ancho"), im.get("alto")) for im in imagenes] == [(390, 240), (1200, 179), (None, None)]
+        # La agencia ve lo mismo de lo suyo.
+        imagenes = (await _detalle(a1, tarea_id))["fases"][0]["versiones"][0]["imagenes"]
+        assert [im.get("ancho") for im in imagenes] == [390, 1200, None]
+    correr(prueba)

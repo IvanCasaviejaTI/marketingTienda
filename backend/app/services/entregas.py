@@ -356,6 +356,84 @@ def tipo_de_imagen(datos: bytes) -> str | None:
     return None
 
 
+# Cuánto se lee del principio de una imagen guardada para saber cuánto mide
+# (26/11/2026, para comparar cada pieza con la anterior de su misma medida):
+# el tamaño está en el encabezado. En las que achica el navegador y en las que
+# saca el servidor de un ZIP está en los primeros cientos de bytes; con un
+# perfil de color, en los primeros 3 KB. La base lee solo ese pedazo (las
+# imágenes se guardan sin comprimir): es cerca de 1 ms cada 40 imágenes.
+BYTES_PARA_MEDIR = 4096
+
+
+def medidas_de_imagen(cabecera: bytes | None) -> tuple[int, int] | None:
+    """El ancho y el alto de una imagen JPG, PNG o WebP, leyendo solo su
+    encabezado (los primeros BYTES_PARA_MEDIR). None si no es una imagen que
+    se entienda o si lo que hay se corta antes de decir el tamaño.
+
+    Es la misma lectura que hace la pantalla con las imágenes de un ZIP
+    (frontend/lib/calendario/piezas.ts, medidasDeImagen), sin la orientación
+    del EXIF: lo que se guarda ya está derecho y sin EXIF (lo dibuja el
+    navegador, o lo rehace el servidor con exif_transpose). Pura."""
+    b = cabecera or b""
+    if b[:2] == b"\xff\xd8":
+        return _medidas_de_jpeg(b)
+    if b[:8] == b"\x89PNG\r\n\x1a\n":
+        if len(b) < 24 or b[12:16] != b"IHDR":
+            return None
+        return _medidas_validas(int.from_bytes(b[16:20], "big"), int.from_bytes(b[20:24], "big"))
+    if len(b) >= 30 and b[:4] == b"RIFF" and b[8:12] == b"WEBP":
+        trozo = b[12:16]
+        if trozo == b"VP8 ":
+            # Con pérdida: después de la marca 9d 01 2a, 14 bits de ancho y 14 de alto.
+            if b[23:26] != b"\x9d\x01\x2a":
+                return None
+            return _medidas_validas(int.from_bytes(b[26:28], "little") & 0x3FFF,
+                                    int.from_bytes(b[28:30], "little") & 0x3FFF)
+        if trozo == b"VP8L":
+            # Sin pérdida: la firma 0x2f y, en 28 bits, ancho-1 y alto-1.
+            if b[20] != 0x2F:
+                return None
+            bits = int.from_bytes(b[21:25], "little")
+            return _medidas_validas((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1)
+        if trozo == b"VP8X":
+            # Extendido (transparencia o animación): el lienzo, ancho-1 y alto-1 en 24 bits.
+            return _medidas_validas(int.from_bytes(b[24:27], "little") + 1, int.from_bytes(b[27:30], "little") + 1)
+    return None
+
+
+def _medidas_validas(ancho: int, alto: int) -> tuple[int, int] | None:
+    return (ancho, alto) if ancho > 0 and alto > 0 else None
+
+
+def _medidas_de_jpeg(b: bytes) -> tuple[int, int] | None:
+    """Recorre las marcas del JPG hasta el SOF, donde están el alto y el ancho."""
+    i = 2
+    while i + 4 <= len(b):
+        if b[i] != 0xFF:
+            return None
+        marca = b[i + 1]
+        # Bytes de relleno (0xFF de más) y marcas sin largo.
+        if marca == 0xFF:
+            i += 1
+            continue
+        if 0xD0 <= marca <= 0xD7 or marca == 0x01:
+            i += 2
+            continue
+        # Fin de la imagen, o empiezan los datos, sin haber dicho el tamaño.
+        if marca in (0xD9, 0xDA):
+            return None
+        largo = int.from_bytes(b[i + 2:i + 4], "big")
+        if largo < 2:
+            return None
+        # Los SOF: C0 a CF, menos C4 (DHT), C8 y CC (DAC).
+        if 0xC0 <= marca <= 0xCF and marca not in (0xC4, 0xC8, 0xCC):
+            if i + 9 > len(b):
+                return None
+            return _medidas_validas(int.from_bytes(b[i + 7:i + 9], "big"), int.from_bytes(b[i + 5:i + 7], "big"))
+        i += 2 + largo
+    return None
+
+
 def _peso(n: int) -> str:
     if n >= 1024 * 1024:
         return f"{n / 1024 / 1024:.1f}".replace(".", ",").replace(",0", "") + " MB"
