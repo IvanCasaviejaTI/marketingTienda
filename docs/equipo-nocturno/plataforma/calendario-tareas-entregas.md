@@ -744,9 +744,16 @@ Acá se escriben sin el prefijo.
   gris oscuro neutro, igual en claro y en oscuro, con "Revisar lo que mandó Publicis", "Envío del
   26/11, 14:32 · lo subió Pedro", la nota de la agencia y «Abrir el original»; «Comparar con lo
   anterior (25/11)» (lado a lado en notebook; pestañas "Antes · 25/11" / "Ahora · 26/11" en el
-  teléfono) y, comparando, **«Comparar con» [envío]** para elegir con cuál (cualquier envío anterior
-  con imágenes, de todas las fases: "Envío del 25/11, 18:29 · con cambios"; Ivan: «deberíamos poder
-  elegir con qué entrega comparar ese material»). Abajo, la imagen grande (tocar pone una marca
+  teléfono). **De entrada, cada imagen va con la anterior de su misma medida** (el triple con el
+  triple, aunque después hayan llegado los genéricos; "Antes · 25/11 · misma medida"); si antes no
+  llegó ninguna de esa medida, con la del envío anterior y el aviso "Antes no llegó ninguna imagen de
+  esta medida: se ve la del envío anterior." La medida viene en el detalle (`ancho`/`alto` de cada
+  imagen guardada, desde el 26/11/2026; uno de antes no la manda y se compara con el envío anterior).
+  Comparando, **«Comparar con» [miniatura + envío]** abre, en el lugar, la lista de los envíos
+  anteriores de todas las fases ("Envío del 25/11, 18:29 · con cambios") con sus imágenes; las de la
+  misma medida dicen "misma medida". Se toca una imagen y queda elegida para esa imagen de ahora
+  (Esc cierra la lista). Ivan: «deberíamos poder elegir con qué entrega comparar ese material».
+  Abajo, la imagen grande (tocar pone una marca
   numerada), con su propio desplazamiento; en el teléfono, fija arriba. A la derecha (abajo en el
   teléfono), **el panel gris «Para revisar N»** (ícono de lista), con su borde y su título fijo arriba
   ("A la agencia le llega solo lo que marques o escribas en el comentario."):
@@ -772,9 +779,10 @@ Acá se escriben sin el prefijo.
   falta.", "Listo: quedó aprobada.", "Aprobaste tu parte: ahora la revisa el siguiente de la cadena.";
   error "No se pudo guardar la decisión…"; marca sin texto: "Escribí qué hay que cambiar en la marca N.";
   ya decidido: 409 "Eso ya no es lo que está esperando revisión: recargá".
-- **Código:** `entregas/Revisor.tsx`, `ParaRevisar.tsx`, `ImagenConMarcas.tsx`, `lib/calendario/para-revisar.ts`
-  (`listaParaElRevisor`), `revision-ia.ts`, `comparar.ts`; servidor `entregas.py` (`decidir`),
-  `revision_ia.py` (`hallazgos`), `api/routes/revision_ia.py`.
+- **Código:** `entregas/Revisor.tsx`, `ParaRevisar.tsx`, `CompararCon.tsx`, `ImagenConMarcas.tsx`,
+  `lib/calendario/para-revisar.ts` (`listaParaElRevisor`), `revision-ia.ts`, `comparar.ts`
+  (`conQueComparar`); servidor `entregas.py` (`decidir`; `medidas_de_imagen`, que lee el tamaño del
+  principio de cada imagen al armar el detalle), `revision_ia.py` (`hallazgos`), `api/routes/revision_ia.py`.
 
 #### Configurar (modo «configurar»)
 - **Qué hay:** formulario para cambiar el tipo de pieza, el pedido (brief), las **fases** (Boceto, Final…

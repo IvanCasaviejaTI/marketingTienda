@@ -167,9 +167,13 @@ aprobada, las adaptaciones; después otras piezas), y la tarjeta lo acompaña:
   sí, cuando hay dos o más (`seNombranLasFases`).
 - **La revisión** (`Revisor` y `ParaRevisar`): tres zonas que no se mezclan.
   A la izquierda, el visor (un gris oscuro neutro, igual en claro y en
-  oscuro) con la pieza, sus miniaturas y «Comparar con», donde se elige con
-  qué envío anterior comparar (`enviosParaComparar`: Ivan, «un triple de una
-  categoría se compara con un genérico»). A la derecha, el panel gris con su
+  oscuro) con la pieza y sus miniaturas. Al comparar, cada imagen va de
+  entrada con la anterior de su misma medida (Ivan, «un triple de una
+  categoría se compara con un genérico»), o con el envío anterior si no hay
+  ninguna (`conQueComparar` en `comparar.ts`, con el `ancho`/`alto` que manda
+  el servidor de cada imagen guardada); «Comparar con» (`CompararCon.tsx`)
+  abre la lista de los envíos anteriores (`enviosParaComparar`) con sus
+  imágenes, para elegir otra. A la derecha, el panel gris con su
   título fijo, «Para revisar»: UNA lista (lo que pidió el equipo, lo del
   pedido y lo que encontró la IA, con «Marcar» y «Descartar»), lo que no vino
   en el envío como un dato, tus marcas, un comentario y la nota interna

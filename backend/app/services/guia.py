@@ -277,9 +277,12 @@ SECCIONES: tuple[Seccion, ...] = (
                 "en cada una** las marca todas y **Descartar** las descarta juntas.",
                 "Abajo de la lista se dice qué piezas del pedido no vinieron en ese envío: es un dato, no un error "
                 "(se puede mandar por partes).",
-                "**Comparar** pone al lado lo que mandaron antes, cada uno con sus miniaturas. Si mandaron varias "
-                "veces, elegís con cuál comparar: por ejemplo, el slider con el slider anterior y no con el key "
-                "visual.",
+                "**Comparar** pone al lado lo que mandaron antes: cada imagen, con la anterior de su misma medida "
+                "(el triple con el triple anterior, aunque en el medio hayan llegado los genéricos). Si antes no "
+                "llegó ninguna de esa medida, se ve la del envío anterior, y lo dice.",
+                "En **Comparar con** elegís otra: están los envíos anteriores con su fecha y sus imágenes, y las de "
+                "la misma medida lo dicen. Tocás la imagen y queda al lado (por ejemplo, el triple con el key visual "
+                "del que sale).",
                 "La IA es una ayuda y se puede equivocar: decidís vos.",
             )),
             Parte("Decidir", (
