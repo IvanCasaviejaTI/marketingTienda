@@ -90,7 +90,11 @@ export type Decision = {
   fecha: string | null
 }
 
-export type ImagenDeVersion = { id: string; orden: number; purgada: boolean }
+/** Una imagen de un envío. `ancho` y `alto` (26/11/2026): cuánto mide la
+ *  guardada (la de 1600 px), para comparar cada pieza con la anterior de su
+ *  misma medida (lib/calendario/comparar.ts). Un servidor de antes no los
+ *  manda, y tampoco van si no se pudo leer el tamaño. */
+export type ImagenDeVersion = { id: string; orden: number; purgada: boolean; ancho?: number | null; alto?: number | null }
 
 /** El ZIP que vino con la ronda, tal cual lo mandó la agencia (19/11/2026):
  *  el original, que se baja desde la ficha. `guardado` en false: la base
@@ -627,8 +631,9 @@ export function versionAnterior(fases: FaseDetalle[], version: Version): Version
  * material»: un triple de una categoría terminaba al lado de un genérico,
  * que era lo último que había llegado). Los envíos anteriores de la tarjeta,
  * de todas las fases, que tengan alguna imagen guardada, del más nuevo al
- * más viejo (el orden de «Lo que mandaron»). El que se muestra primero sigue
- * siendo `versionAnterior`. Pura.
+ * más viejo (el orden de «Lo que mandaron»). Con cuál se compara de entrada
+ * lo decide `conQueComparar` (lib/calendario/comparar.ts): la anterior de la
+ * misma medida o, si no hay, `versionAnterior`. Pura.
  */
 export function enviosParaComparar(fases: readonly FaseDetalle[], version: Version): Version[] {
   const todos = enviosPorFecha(fases)
