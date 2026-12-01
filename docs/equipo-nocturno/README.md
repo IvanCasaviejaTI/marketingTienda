@@ -143,6 +143,17 @@ día después de que se cargan los datos del mes manda el informe a quienes
 tienen acceso, y cada hora de trabajo mira si le respondieron. No consulta a
 nadie (es la especialista) y no contesta otra cosa: eso es de Clara.
 
+**Los lunes, los precios de la competencia** (Ivan, 01/12/2026). Una rutina
+aparte («Escuadrón Lechuza: precios de la semana») corre a las 4 de la mañana
+el scrapeo total, cadena por cadena (`backend/scripts/precios_de_la_semana.sh`,
+en segundo plano: en la nube una tarea larga se corta a los 30 minutos), arma
+el Excel liviano (`backend/scripts/scrapeo_liviano.py`: una fila por producto
+y cadena) y a las 7 se lo manda a pricing con un resumen, con Ivan en copia. A
+quién va está en las instrucciones de la rutina, no acá. Es el único mail del
+equipo que lleva un adjunto. Necesita que la red del entorno deje pasar los
+sitios de las cadenas: si no llega a ninguno, no le escribe a pricing y le
+avisa a Ivan qué sitio no respondió.
+
 ## Cómo probar
 
 Frontend (desde `frontend/`):

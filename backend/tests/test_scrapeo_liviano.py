@@ -1,0 +1,71 @@
+"""El Excel liviano del informe semanal de precios (scripts/scrapeo_liviano.py).
+
+Ivan (01/12/2026): el Escuadrón corre el scrapeo total los lunes y le manda a
+pricing un resumen con un Excel adjunto. El de siempre tiene una fila por
+producto y sucursal (millones): este, una por producto y cadena.
+"""
+import json
+import sys
+from pathlib import Path
+
+from openpyxl import load_workbook
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+import scrapeo_liviano as sl  # noqa: E402
+
+
+def _reg(cadena, sku, precio, sucursales=1, **extra):
+    return {"cadena": cadena, "sku": sku, "barcode": None, "nombre": f"Producto {sku}", "marca": None,
+            "categoria": None, "precio": precio, "precio_lista": None, "moneda": "UYU",
+            "sucursales": sucursales, "sucursales_detalle": "", "url": f"https://x/{sku}?sc=3", **extra}
+
+
+def test_un_producto_con_varios_precios_queda_en_una_fila():
+    productos = sl.agrupar([
+        _reg("Disco", "1", 100, sucursales=20),
+        _reg("Disco", "1", 90, sucursales=5),
+        _reg("Disco", "1", 120, sucursales=6),
+        _reg("Devoto", "1", 95, sucursales=3),   # la misma SKU en otra cadena es otra fila
+    ])
+    assert len(productos) == 2
+    cadena, sku, _, nombre, _, _, moneda, comun, minimo, maximo, promedio, sucursales, link = sl.fila(productos[("Disco", "1")])
+    assert (cadena, sku, nombre, moneda) == ("Disco", "1", "Producto 1", "UYU")
+    assert (comun, minimo, maximo, sucursales) == (100, 90, 120, 31)
+    assert promedio == round((100 * 20 + 90 * 5 + 120 * 6) / 31, 2)
+    assert link == "https://x/1"   # sin la sucursal: es el producto
+
+
+def test_si_empatan_el_mas_comun_es_el_mas_bajo():
+    p = sl.agrupar([_reg("LOi", "9", 50, sucursales=2), _reg("LOi", "9", 40, sucursales=2)])
+    assert sl.fila(p[("LOi", "9")])[7] == 40
+
+
+def test_sin_precio_no_cuenta():
+    assert sl.agrupar([_reg("LOi", "9", None), _reg("LOi", "8", "no")]) == {}
+
+
+def test_armar_deja_el_excel_y_dice_que_cadenas_fallaron(tmp_path: Path):
+    filas = {
+        "GDU": [_reg("Disco", "1", 100, sucursales=2), _reg("Devoto", "2", 80)],
+        "Pigalle": [_reg("Pigalle", "7", 300)],
+    }
+    for archivo, regs in filas.items():
+        (tmp_path / f"{archivo}.jsonl").write_text("\n".join(json.dumps(r) for r in regs) + "\n", encoding="utf-8")
+    (tmp_path / "resumen.json").write_text(json.dumps({"Pigalle": {"filas": 1, "total_reportado": 7000}}), encoding="utf-8")
+
+    destino = tmp_path / "liviano.xlsx"
+    resumen = sl.armar(tmp_path, destino)
+
+    assert resumen["total_productos"] == 3
+    assert {c["cadena"]: c["productos"] for c in resumen["cadenas"]} == {"Disco": 1, "Devoto": 1, "Pigalle": 1}
+    assert next(c for c in resumen["cadenas"] if c["cadena"] == "Pigalle")["alcance"].startswith("PARCIAL")
+    # Las que no dejaron su archivo fallaron esta vez, y se dice.
+    assert resumen["fallaron"] == ["Ta-Ta", "ElDorado", "LOi", "FarmaShop", "BlackDog", "Electrohogar", "CoverCompany"]
+    assert json.loads((tmp_path / "resumen_semana.json").read_text(encoding="utf-8"))["total_productos"] == 3
+
+    wb = load_workbook(destino, read_only=True)
+    assert wb.sheetnames == ["Resumen", "Productos", "Cobertura"]
+    filas_productos = list(wb["Productos"].iter_rows(values_only=True))
+    assert filas_productos[0][0] == "Cadena" and len(filas_productos) == 4
+    assert any("No se pudieron bajar" in str(c) for fila in wb["Resumen"].iter_rows(values_only=True) for c in fila if c)
