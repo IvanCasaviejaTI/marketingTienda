@@ -1,0 +1,123 @@
+/**
+ * «Comentarios y actividad», el costado de la tarjeta (26/11/2026), como en
+ * Trello. Ivan, mirando una tarjeta de Trello de verdad: «yo te pedí que
+ * hicieras algo parecido a lo que se usa en Trello (…) esa tarjeta no
+ * diferencia la sección de comentarios de la sección del pedido». En Trello
+ * el costado es la conversación de la tarjeta: cada comentario en su
+ * recuadro, con quién y cuándo, y la imagen adentro cuando alguien la sube.
+ *
+ * Acá la conversación con la agencia no son solo los comentarios: también es
+ * lo que mandó (con sus imágenes), lo que se decidió (pedir cambios, el OK,
+ * aprobar) y cada vez que se reabrió. Todo junto, del más nuevo al más viejo.
+ * La nota interna del equipo no va nunca: es solo para el equipo y vive en
+ * «Lo que mandaron» (a la agencia el servidor ni se la manda).
+ *
+ * Solo tipos de entregas.ts: así se prueba sola (actividad.test.ts).
+ */
+
+import type { ComentarioDeTarjeta, FaseDetalle, TipoDecision } from './entregas'
+
+export type Actividad =
+  | {
+    tipo: 'comentario'; clave: string; fecha: string | null
+    /** Quién lo escribió (id) y su nombre, como lo manda el servidor. */
+    quien: number | null; nombre: string | null; mio: boolean; texto: string
+  }
+  | {
+    tipo: 'envio'; clave: string; fecha: string | null; quien: number | null; versionId: string
+    /** Lo que escribió quien lo mandó. */
+    nota: string | null
+    /** Las imágenes que siguen guardadas (las vencidas no). */
+    imagenes: string[]
+    /** Cuántas imágenes trajo (también las vencidas). */
+    cuantas: number
+    link: string | null
+    /** El nombre del ZIP, si vino uno. */
+    zip: string | null
+  }
+  | {
+    tipo: 'decision'; clave: string; fecha: string | null
+    /** Quién decidió (el respaldo, si decidió por otro). */
+    quien: number | null; versionId: string
+    decision: TipoDecision
+    comentario: string | null
+    /** Las marcas que puso sobre la imagen al pedir cambios. */
+    marcas: number
+  }
+  | { tipo: 'reapertura'; clave: string; fecha: string | null; quien: number | null; motivo: string }
+
+/**
+ * Todo lo que pasó en la tarjeta, del más nuevo al más viejo: los
+ * comentarios, cada envío, cada decisión y cada reapertura. Si dos cosas
+ * tienen la misma fecha, arriba la que pasó después (la decisión sobre el
+ * envío que decide); lo que no tiene fecha (datos viejos), al final. Las
+ * decisiones «aprobada con cambios» de antes del 19/11/2026 se leen como
+ * aprobadas. Pura.
+ */
+export function actividadDeLaTarjeta(
+  fases: readonly FaseDetalle[], comentarios: readonly ComentarioDeTarjeta[] = [],
+): Actividad[] {
+  const todo: { a: Actividad; orden: number }[] = []
+  const sumar = (a: Actividad) => todo.push({ a, orden: todo.length })
+
+  for (const f of [...fases].sort((a, b) => a.orden - b.orden)) {
+    if ((f.motivo ?? '').trim() !== '') {
+      sumar({ tipo: 'reapertura', clave: `reabierta-${f.id}`, fecha: f.abiertaEl ?? null, quien: f.abiertaPor ?? null, motivo: (f.motivo ?? '').trim() })
+    }
+    for (const v of [...f.versiones].sort((a, b) => a.ronda - b.ronda)) {
+      sumar({
+        tipo: 'envio', clave: `envio-${v.id}`, fecha: v.fecha, quien: v.subidaPor, versionId: v.id,
+        nota: (v.comentario ?? '').trim() || null,
+        imagenes: v.imagenes.filter(i => !i.purgada).map(i => i.id),
+        cuantas: v.imagenes.length,
+        link: v.link, zip: v.zip?.nombre ?? null,
+      })
+      v.decisiones.forEach((d, i) => {
+        const decision: TipoDecision = d.decision === 'cambios' || d.decision === 'avanzar' ? d.decision : 'aprobada'
+        const quien = d.decididoPor ?? d.aprobador
+        // Las marcas de quien pidió los cambios; si las marcas no dicen de
+        // quién son (datos viejos), todas las del envío.
+        const suyas = v.marcas.filter(m => m.autor != null && m.autor === quien).length
+        const marcas = decision !== 'cambios' ? 0 : suyas || (v.marcas.every(m => m.autor == null) ? v.marcas.length : 0)
+        sumar({
+          tipo: 'decision', clave: `decision-${v.id}-${i}`, fecha: d.fecha, quien, versionId: v.id, decision,
+          comentario: (d.comentario ?? '').trim() || null, marcas,
+        })
+      })
+    }
+  }
+  for (const c of comentarios) {
+    sumar({ tipo: 'comentario', clave: `comentario-${c.id}`, fecha: c.fecha, quien: c.autor, nombre: c.autorNombre, mio: c.mio, texto: c.texto })
+  }
+
+  const cuando = (fecha: string | null) => {
+    const t = fecha ? Date.parse(fecha) : NaN
+    return Number.isNaN(t) ? -Infinity : t
+  }
+  return todo
+    .sort((x, y) => (cuando(y.a.fecha) - cuando(x.a.fecha)) || (y.orden - x.orden))
+    .map(x => x.a)
+}
+
+/** Lo que hizo cada uno, en minúscula para ir después del nombre:
+ *  «Pedro Publicis mandó a aprobar», «Lucía pidió cambios». */
+export const LO_QUE_HIZO: Record<Exclude<Actividad['tipo'], 'comentario'> | TipoDecision, string> = {
+  envio: 'mandó a aprobar',
+  decision: 'decidió',
+  reapertura: 'la reabrió',
+  cambios: 'pidió cambios',
+  avanzar: 'dio el OK para avanzar',
+  aprobada: 'aprobó',
+}
+
+/** El círculo de quien habla: «Pedro Publicis» → «PP»; «Lucía» → «L»; sin
+ *  nombre, «?». Las de la primera y la última palabra, como Trello. Pura. */
+export function inicialesDe(nombre: string | null | undefined): string {
+  // Letras del castellano y del portugués (la pantalla compila para ES2017:
+  // sin \p{L}).
+  const letra = /[A-Za-zÀ-ÖØ-öø-ÿ]/
+  const palabras = (nombre ?? '').trim().split(/\s+/).filter(p => letra.test(p))
+  if (palabras.length === 0) return '?'
+  const primera = (p: string) => (p.match(letra)?.[0] ?? '').toLocaleUpperCase('es')
+  return palabras.length === 1 ? primera(palabras[0]) : `${primera(palabras[0])}${primera(palabras[palabras.length - 1])}`
+}

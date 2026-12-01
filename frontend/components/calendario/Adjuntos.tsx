@@ -9,6 +9,7 @@ import {
   type Adjunto, type ClaseDeArchivo,
 } from '@/lib/calendario/adjuntos'
 import { pesoLegible } from '@/lib/calendario/zip'
+import { Aviso, Boton, LINEA, TEXTO, TEXTO_SUAVE, claseDeBoton } from './entregas/ui'
 
 /**
  * Los archivos del pedido de una tarea (24/11/2026). Ivan: "en el brief de
@@ -39,7 +40,7 @@ function IconoDe({ nombre }: { nombre: string }) {
   return <Icono className={`h-5 w-5 shrink-0 ${tono}`} aria-hidden />
 }
 
-const AYUDA = `Excel, CSV, PDF, Word, imágenes o ZIP · hasta ${pesoLegible(MAX_BYTES_ADJUNTO)} cada uno, ${MAX_ADJUNTOS} por tarea`
+export const AYUDA = `Excel, CSV, PDF, Word, imágenes o ZIP · hasta ${pesoLegible(MAX_BYTES_ADJUNTO)} cada uno, ${MAX_ADJUNTOS} por tarea`
 
 const BOTON_ADJUNTAR = 'flex min-h-[44px] items-center gap-2 rounded-xl border border-dashed border-slate-400 px-3 text-sm font-semibold text-slate-700 transition hover:border-brand-500 hover:bg-brand-50 hover:text-brand-800 active:scale-[.98] disabled:opacity-60 dark:border-slate-600 dark:text-slate-200 dark:hover:border-brand-400 dark:hover:bg-brand-500/10 dark:hover:text-brand-100 sm:min-h-[40px]'
 
@@ -49,10 +50,12 @@ function detalleDeError(e: unknown): string | null {
 }
 
 /** El selector escondido y su botón: elegir uno o varios archivos. */
-function BotonAdjuntar({ onElegidos, cargando = false, etiqueta = 'Adjuntar archivo' }: {
+export function BotonAdjuntar({ onElegidos, cargando = false, etiqueta = 'Adjuntar archivo', clase = BOTON_ADJUNTAR }: {
   onElegidos: (archivos: File[]) => void
   cargando?: boolean
   etiqueta?: string
+  /** Las clases del botón: en la tarjeta, las de sus piezas comunes. */
+  clase?: string
 }) {
   const ref = useRef<HTMLInputElement>(null)
   return (
@@ -72,7 +75,7 @@ function BotonAdjuntar({ onElegidos, cargando = false, etiqueta = 'Adjuntar arch
           if (elegidos.length > 0) onElegidos(elegidos)
         }}
       />
-      <button type="button" onClick={() => ref.current?.click()} disabled={cargando} className={BOTON_ADJUNTAR} title={AYUDA}>
+      <button type="button" onClick={() => ref.current?.click()} disabled={cargando} className={clase} title={AYUDA}>
         {cargando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
         {cargando ? 'Subiendo…' : etiqueta}
       </button>
@@ -129,10 +132,39 @@ export function ElegirAdjuntos({ valor, onCambiar, ayuda }: {
 }
 
 /**
- * Los archivos del pedido, para bajar (y, quien puede, adjuntar más o sacar
- * alguno). `desde`: la tarea de la que son.
+ * Subir archivos al pedido: lo que hace «Adjuntar archivo» (con sus avisos:
+ * muy pesado, de un tipo que no va, ya hay 5). Lo usan la lista y, en la
+ * tarjeta, el botón de al lado del título «Archivos» (26/11/2026).
  */
-export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conAyuda = true }: {
+export function useAdjuntar(desde: string, propios: number, onCambio: (lista?: Adjunto[]) => void) {
+  const [subiendo, setSubiendo] = useState(false)
+  const [avisos, setAvisos] = useState<string[]>([])
+
+  async function subir(elegidos: File[]) {
+    const r = sumarArchivos([], elegidos, propios)
+    setAvisos(r.avisos)
+    if (r.lista.length === 0) return
+    setSubiendo(true)
+    try {
+      const { data } = await adjuntosApi.subir(desde, r.lista)
+      toast.success(r.lista.length === 1 ? 'Se adjuntó el archivo al pedido.' : `Se adjuntaron ${r.lista.length} archivos al pedido.`)
+      onCambio(data.adjuntos)
+    } catch (e) {
+      setAvisos([detalleDeError(e) ?? 'No se pudo adjuntar. Probá de nuevo.'])
+    } finally {
+      setSubiendo(false)
+    }
+  }
+
+  return { subir, subiendo, avisos }
+}
+
+/**
+ * Los archivos del pedido, para bajar (y, quien puede, adjuntar más o sacar
+ * alguno). `desde`: la tarea de la que son. `conBoton` en false: el botón
+ * para adjuntar va en otro lado (en la tarjeta, al lado del título).
+ */
+export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conAyuda = true, conBoton = true }: {
   desde: string
   adjuntos: Adjunto[]
   puedeAdjuntar: boolean
@@ -141,13 +173,14 @@ export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conA
   /** Qué se puede adjuntar, debajo del botón mientras no hay ninguno. En
    *  la ficha de la acción no: se repetiría en cada tarea abierta. */
   conAyuda?: boolean
+  /** Con su botón «Adjuntar archivo» abajo. */
+  conBoton?: boolean
 }) {
   const [bajando, setBajando] = useState<string | null>(null)
-  const [subiendo, setSubiendo] = useState(false)
   const [sacando, setSacando] = useState<string | null>(null)
   const [confirmando, setConfirmando] = useState<string | null>(null)
-  const [avisos, setAvisos] = useState<string[]>([])
   const propios = adjuntos.length
+  const { subir, subiendo, avisos } = useAdjuntar(desde, propios, onCambio)
 
   async function bajar(a: Adjunto) {
     if (bajando) return
@@ -170,22 +203,6 @@ export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conA
     }
   }
 
-  async function subir(elegidos: File[]) {
-    const r = sumarArchivos([], elegidos, propios)
-    setAvisos(r.avisos)
-    if (r.lista.length === 0) return
-    setSubiendo(true)
-    try {
-      const { data } = await adjuntosApi.subir(desde, r.lista)
-      toast.success(r.lista.length === 1 ? 'Se adjuntó el archivo al pedido.' : `Se adjuntaron ${r.lista.length} archivos al pedido.`)
-      onCambio(data.adjuntos)
-    } catch (e) {
-      setAvisos([detalleDeError(e) ?? 'No se pudo adjuntar. Probá de nuevo.'])
-    } finally {
-      setSubiendo(false)
-    }
-  }
-
   async function sacar(a: Adjunto) {
     setSacando(a.id)
     try {
@@ -204,44 +221,48 @@ export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conA
   if (adjuntos.length === 0 && !puedeAdjuntar) return null
   return (
     <div className="space-y-2">
+      {/* Un archivo por renglón, separados por una línea (26/11/2026: eran
+          cajas redondeadas; ahora el pedido va arriba de todo en la tarjeta,
+          con las piezas comunes de entregas/ui.tsx). */}
       {adjuntos.length > 0 && (
-        <ul className="space-y-1.5" aria-label="Archivos del pedido">
+        <ul className={`divide-y border-y ${LINEA} divide-slate-300 dark:divide-slate-700`} aria-label="Archivos del pedido">
           {adjuntos.map(a => (
-            <li key={a.id} className="flex min-h-[48px] items-center gap-2.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">
+            <li key={a.id} className="flex min-h-[48px] items-center gap-2.5 py-1">
               <IconoDe nombre={a.nombre} />
               <span className="min-w-0 flex-1 text-sm">
-                <span className="block truncate font-semibold text-slate-900 dark:text-slate-100" title={a.nombre}>{a.nombre}</span>
-                <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{pesoLegible(a.tamano)}</span>
+                <span className={`block truncate font-semibold ${TEXTO}`} title={a.nombre}>{a.nombre}</span>
+                <span className={`block truncate text-xs ${TEXTO_SUAVE}`}>{pesoLegible(a.tamano)}</span>
               </span>
-              <button
-                type="button"
+              <Boton
+                variante="link"
                 onClick={() => void bajar(a)}
-                disabled={bajando !== null}
-                className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-bold text-brand-700 transition hover:bg-brand-50 disabled:opacity-60 dark:text-brand-200 dark:hover:bg-brand-500/10 sm:min-h-[36px]"
+                disabled={bajando !== null && bajando !== a.id}
+                cargando={bajando === a.id}
+                icono={<Download className="h-4 w-4" aria-hidden />}
                 aria-label={`Bajar ${a.nombre}`}
                 title={`Bajar ${a.nombre}`}
+                className="shrink-0"
               >
-                {bajando === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                <span>Bajar</span>
-              </button>
+                Bajar
+              </Boton>
               {a.puedoSacar && (confirmando === a.id ? (
-                <button
-                  type="button"
+                <Boton
+                  variante="peligro"
                   autoFocus
                   onClick={() => void sacar(a)}
                   onBlur={() => { if (sacando !== a.id) setConfirmando(null) }}
-                  disabled={sacando === a.id}
-                  className="min-h-[44px] shrink-0 animate-scale-in rounded-lg bg-rose-600 px-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-70 sm:min-h-[36px]"
+                  cargando={sacando === a.id}
+                  className="shrink-0"
                 >
                   {sacando === a.id ? 'Sacando…' : 'Sí, sacar'}
-                </button>
+                </Boton>
               ) : (
                 <button
                   type="button"
                   onClick={() => setConfirmando(a.id)}
                   aria-label={`Sacar ${a.nombre} del pedido`}
                   title="Sacar del pedido"
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-rose-50 hover:text-rose-700 dark:text-slate-300 dark:hover:bg-rose-500/10 dark:hover:text-rose-300 sm:h-9 sm:w-9"
+                  className="boton-icono shrink-0 rounded"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -250,16 +271,14 @@ export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conA
           ))}
         </ul>
       )}
-      {puedeAdjuntar && propios < MAX_ADJUNTOS && (
+      {conBoton && puedeAdjuntar && propios < MAX_ADJUNTOS && (
         <div>
-          <BotonAdjuntar onElegidos={files => void subir(files)} cargando={subiendo} />
+          <BotonAdjuntar onElegidos={files => void subir(files)} cargando={subiendo} clase={claseDeBoton('secundario', 'border-dashed')} />
           {adjuntos.length === 0 && conAyuda && <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">{AYUDA}</p>}
         </div>
       )}
       {avisos.map(a => (
-        <p key={a} role="alert" className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900 ring-1 ring-amber-300 dark:bg-amber-500/10 dark:text-amber-100 dark:ring-amber-500/40">
-          {a}
-        </p>
+        <Aviso key={a} tono="atencion" role="alert">{a}</Aviso>
       ))}
     </div>
   )

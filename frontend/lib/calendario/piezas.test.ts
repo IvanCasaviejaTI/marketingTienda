@@ -4,8 +4,8 @@
  *     npm run test:calendario
  */
 import {
-  PIEZAS_A_LA_VISTA, TOLERANCIA_EXACTA, cubre, esExacta, faltanEnLaEntrega, loQueFaltaba, medidaDePieza, medidasDeImagen,
-  piezasQueFaltan, primeras, textoDePieza, tituloDeLasPiezas, type Medidas, type Pieza,
+  PIEZAS_A_LA_VISTA, TOLERANCIA_EXACTA, cubre, esExacta, faltanEnLaEntrega, medidasDeImagen,
+  piezasQueFaltan, primeras, textoDePieza, type Medidas, type Pieza,
 } from './piezas'
 import { jpegArmado, pngArmado, webpArmado } from './imagenes-de-prueba'
 
@@ -160,10 +160,6 @@ igual('un pedido sin piezas con medida (a mano, una cenefa): no se sabe', faltan
 console.log('\nLo que se dice (los chips, 21/11/2026)')
 // Ivan: "las correcciones de la IA están súper mezcladas". Antes iba todo en
 // un renglón, seguido por comas; ahora cada pieza es un chip.
-igual('el subtítulo del aviso (la cantidad va aparte, en gris)',
-  [tituloDeLasPiezas([headerMobile, checkout]), tituloDeLasPiezas([checkout])], ['Piezas que faltan', 'Pieza que falta'])
-igual('la medida, abajo del nombre', [medidaDePieza(headerWeb), medidaDePieza(checkout)], ['1920×416', '412×157'])
-igual('las de proporción: la proporción ya está en el nombre', medidaDePieza(prop('Redes 4:5', 4, 5)), 'cualquier tamaño')
 // El pedido de la captura de Ivan: diez piezas que faltan.
 const diez = ['Header (web)', 'Slider fila (normal) (mobile)', 'Carrito', 'Checkout', 'Menú principal', 'Dobles (web)',
   'Dobles (mobile)', 'Quíntuples', 'Séxtuples', 'Óctuples']
@@ -177,15 +173,6 @@ igual('con otro tope', primeras(diez, 3), { vistas: diez.slice(0, 3), resto: 7 }
 const lista = ['Header (web)']
 primeras(lista).vistas.push('otra')
 igual('no toca la lista de entrada', lista, ['Header (web)'])
-igual('lo que faltaba en la ronda, con lo que dice la agencia aparte',
-  loQueFaltaba(['Header (mobile)', 'Checkout'], '  Es el KV, para aprobarlo antes '),
-  { titulo: 'Faltan 2 piezas del pedido', piezas: ['Header (mobile)', 'Checkout'], quien: 'La agencia',
-    porQue: 'Es el KV, para aprobarlo antes' })
-igual('de una y sin porqué', loQueFaltaba(['Checkout'], '  '),
-  { titulo: 'Falta 1 pieza del pedido', piezas: ['Checkout'], quien: 'La agencia', porQue: null })
-igual('si la hizo alguien de Tienda, lo dice esa persona', loQueFaltaba(['Checkout'], 'Mañana', 'Lucía')?.quien, 'Lucía')
-igual('no faltaba nada (o es de antes): nada', [loQueFaltaba([], 'x'), loQueFaltaba(undefined, null)], [null, null])
-
 console.log('\nEl tamaño, del encabezado')
 igual('JPG', medidasDeImagen(jpegArmado(1920, 416)), { ancho: 1920, alto: 416 })
 igual('JPG progresivo', medidasDeImagen(jpegArmado(640, 260, { sof: 0xc2 })), { ancho: 640, alto: 260 })

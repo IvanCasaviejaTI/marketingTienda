@@ -421,9 +421,9 @@
       "borrado": "Tag type deleted",
       "vacio": "There are no tag types in this world yet.",
       "errorCargar": "Could not load the tag types",
-      "reintentar": "Try again",
       "nombrePlaceholder": "Name (e.g. Mega Rompe Precios)",
-      "descripcionPlaceholder": "Short description (optional)"
+      "descripcionPlaceholder": "Short description (optional)",
+      "reintentar": "Try again"
     },
     "rompePrecios": {
       "templateLabel": "Template",
@@ -577,12 +577,6 @@
     "usersTitle": "Users ({{count}})",
     "inactive": "INACTIVE",
     "noRole": "No role",
-    "cuentaAutomatica": "Automated account (not a person): don't ask to change the password",
-    "cuentaAutomaticaBajada": "Not the first time, not every 60 days. For a program that signs in on its own, with no one behind it; never for a person. Use a random password and keep it safe.",
-    "cuentaAutomaticaMarca": "Automated",
-    "cuentaAutomaticaMarcaAyuda": "Automated account (not a person): it is never asked to change the password",
-    "lastLoginWithCount_one": "Last login: {{date}} · {{count}} login",
-    "lastLoginWithCount_other": "Last login: {{date}} · {{count}} logins",
     "neverLoggedIn": "Never logged in",
     "viewActivity": "View activity",
     "editUser": "Edit user",
@@ -624,10 +618,10 @@
       "newRole": "New role",
       "system": "SYSTEM",
       "permCount": "{{count}} permission",
-      "permCount_other": "{{count}} permissions",
       "more": "+{{count}} more",
       "edit": "Edit role",
-      "delete": "Delete role"
+      "delete": "Delete role",
+      "permCount_other": "{{count}} permissions"
     },
     "userEditor": {
       "saving": "Saving…",
@@ -654,13 +648,13 @@
       "descriptionPlaceholder": "Brief description of the role…",
       "permissionsLabel": "Permissions",
       "permsSelected": "{{count}} permission selected",
-      "permsSelected_other": "{{count}} permissions selected",
       "saveChanges": "Save changes",
       "createRole": "Create role",
       "nameRequired": "Role name is required",
       "updated": "Role updated",
       "created": "Role \"{{name}}\" created",
-      "saveError": "Error saving role"
+      "saveError": "Error saving role",
+      "permsSelected_other": "{{count}} permissions selected"
     },
     "permGroups": {
       "platform": "Platform",
@@ -680,7 +674,6 @@
     "auditLog": {
       "title": "Audit log",
       "entryCount": "{{count}} entry",
-      "entryCount_other": "{{count}} entries",
       "loadError": "Couldn't load the audit log.",
       "empty": "No activity recorded yet.",
       "tableHeaders": {
@@ -690,7 +683,8 @@
         "resource": "Resource",
         "details": "Details"
       },
-      "loadMore": "Load more"
+      "loadMore": "Load more",
+      "entryCount_other": "{{count}} entries"
     },
     "aiUsage": {
       "loadError": "Couldn't load AI usage.",
@@ -721,7 +715,13 @@
       "redex": "Redex branches",
       "tienda": "Tienda branches",
       "vacia": "Nothing in this list yet."
-    }
+    },
+    "cuentaAutomatica": "Automated account (not a person): don't ask to change the password",
+    "cuentaAutomaticaBajada": "Not the first time, not every 60 days. For a program that signs in on its own, with no one behind it; never for a person. Use a random password and keep it safe.",
+    "cuentaAutomaticaMarca": "Automated",
+    "cuentaAutomaticaMarcaAyuda": "Automated account (not a person): it is never asked to change the password",
+    "lastLoginWithCount_one": "Last login: {{date}} · {{count}} login",
+    "lastLoginWithCount_other": "Last login: {{date}} · {{count}} logins"
   },
   "redexpres": {
     "anio": "Year",
@@ -754,8 +754,6 @@
     "footerConfirmados": "{{count}} of {{total}} stores confirmed",
     "footerAutosave": "Changes are saved automatically when you stop typing",
     "limiteMaximo": "Maximum {{max}} per store",
-    "soloEnteros": "Whole numbers only, no signs or decimals",
-    "revisaCantidades": "Not saved: check the quantities",
     "errorGuardarLocal": "Error saving {{local}}",
     "pedidoConfirmado": "Order confirmed",
     "errorConfirmar": "Error confirming",
@@ -817,7 +815,9 @@
       "yaConfirmado": "You already confirmed the order for {{mes}}. If you need to change something, ask marketing.",
       "yaConfirmadoGestor": "This order is already confirmed. To change it, unconfirm it in the Order sheet.",
       "noAbierto": "Marketing hasn't opened the order for {{mes}} yet. Once it's open, you'll be able to fill it in here."
-    }
+    },
+    "soloEnteros": "Whole numbers only, no signs or decimals",
+    "revisaCantidades": "Not saved: check the quantities"
   },
   "materiales": {
     "title": "Materials",
@@ -925,7 +925,6 @@
     },
     "merge": {
       "bannerTitle": "{{count}} possible duplicate product detected — same product under two SKUs",
-      "bannerTitle_other": "{{count}} possible duplicate products detected — same product under two SKUs",
       "review": "Review",
       "notSameProduct": "Not the same product",
       "modalTitle": "Merge products",
@@ -934,7 +933,8 @@
       "cancel": "Cancel",
       "confirm": "Confirm merge",
       "confirming": "Merging…",
-      "merged": "Products merged (SKU {{sku}})"
+      "merged": "Products merged (SKU {{sku}})",
+      "bannerTitle_other": "{{count}} possible duplicate products detected — same product under two SKUs"
     },
     "unificar": {
       "button": "Unify categories",
@@ -1147,11 +1147,7 @@
     "armandoExcel": "Building the Excel…",
     "errorExcel": "The Excel could not be built. Try again.",
     "historialVacio": "No checks today.",
-    "deHoyAviso": "Each check is deleted automatically after 24 hours. Here you can reopen one if you closed the tab; if you'll need the Excel, download it first.",
-    "yaNoEsta": "That check is no longer available: checks are deleted automatically after 24 hours. If you need it, run it again.",
     "borrarConfirm": "Delete the check for \"{{nombre}}\"? This cannot be undone.",
-    "borrarSoloQuienLaCreo": "Only the person who ran the check can delete it.",
-    "errorBorrar": "The check could not be deleted. Try again.",
     "hFecha": "Date",
     "hUsuario": "User",
     "hResultado": "Result",
@@ -1170,7 +1166,11 @@
     "planillaLeidas": "Read {{leidas}} product rows, starting at row {{encabezado}}",
     "planillaIgnoradas": "{{count}} left out",
     "planillaJuntadas": "merged {{count}} file rows into those products",
-    "revisandoAhora": "(working on {{count}} at once)"
+    "revisandoAhora": "(working on {{count}} at once)",
+    "deHoyAviso": "Each check is deleted automatically after 24 hours. Here you can reopen one if you closed the tab; if you'll need the Excel, download it first.",
+    "yaNoEsta": "That check is no longer available: checks are deleted automatically after 24 hours. If you need it, run it again.",
+    "borrarSoloQuienLaCreo": "Only the person who ran the check can delete it.",
+    "errorBorrar": "The check could not be deleted. Try again."
   },
   "facturacion": {
     "title": "Finance",
@@ -1230,7 +1230,6 @@
     "upload": {
       "title": "Upload invoice",
       "analyze": "Analyze {{count}} invoice with DogTi",
-      "analyze_other": "Analyze {{count}} invoices with DogTi",
       "addFile": "Add file",
       "removeFile": "Remove",
       "filesHint": ".pdf · up to {{max}} files",
@@ -1244,7 +1243,6 @@
       "allResolvedTitle": "Done",
       "allResolvedSub": "You reviewed all {{count}} invoices in this upload.",
       "processing": "DogTi is reading {{count}} invoice…",
-      "processing_other": "DogTi is reading {{count}} invoices…",
       "extractError": "DogTi couldn't read this PDF — fill in the data by hand.",
       "reviewTitle": "Review before confirming",
       "analysisTitle": "DogTi's analysis",
@@ -1277,7 +1275,9 @@
       "discardSuccess": "Discarded",
       "error": "Something went wrong — try again.",
       "pdfPreview": "PDF preview",
-      "close": "Close"
+      "close": "Close",
+      "analyze_other": "Analyze {{count}} invoices with DogTi",
+      "processing_other": "DogTi is reading {{count}} invoices…"
     }
   },
   "diccionario": {
@@ -1341,7 +1341,6 @@
       "otros": "Other"
     },
     "chainNoData": "chain with no data",
-    "chainNoData_other": "chains with no data",
     "noResultsTooltip": "Responded but with no results",
     "noResponseTooltip": "No response — possible geo-block or timeout",
     "allBranches": "All branches",
@@ -1383,7 +1382,6 @@
       "emptyStart": "You're not tracking any products yet. Go to",
       "emptyEnd": ", open the comparison chart and tap the star on any product to start tracking it.",
       "productCount": "{{count}} product",
-      "productCount_other": "{{count}} products",
       "deleteList": "Delete list",
       "emptyList": "This list doesn't have any products yet.",
       "lastCheck": "Last check",
@@ -1425,8 +1423,10 @@
         "addNew": "Add user",
         "searchPlaceholder": "Search by name or email...",
         "noUsers": "No users available"
-      }
-    }
+      },
+      "productCount_other": "{{count}} products"
+    },
+    "chainNoData_other": "chains with no data"
   },
   "calendario": {
     "accessDenied": "You don't have access to the calendar",
@@ -1461,7 +1461,27 @@
     "entrega": {
       "recuperado": "We brought back what you were getting ready to deliver.",
       "recuperadoSinZip": "We brought back what you were getting ready to deliver. The ZIP “{{zip}}” is not kept: choose it again.",
-      "descartar": "Discard"
+      "descartar": "Discard",
+      "mandarAAprobar": "Send for approval",
+      "volverAMandar": "Send again",
+      "bajada": "Upload the images (up to {{n}}) or the ZIP with the pieces and, if you like, the link to the original. It can be just a part: first a key visual, then the adaptations.",
+      "reemplaza": "What you sent on {{fecha}} hasn't been reviewed yet: this replaces it, and that one stays in the history.",
+      "alReabrir": "What was asked when it was reopened",
+      "archivos": "Files",
+      "noVa": "Not in this delivery:",
+      "vanTodas": "All the pieces in the request are included.",
+      "porPartes": "It's fine to send it in parts: if you like, say in the note what you're sending.",
+      "nota": "Note for the reviewer (optional)",
+      "notaDeUnaParte": "E.g. it's the key visual, to approve it before doing the rest",
+      "iaMirando": "The AI is checking what you're sending…",
+      "entranHasta": "Up to {{n}} images fit in one delivery: the first {{m}} were taken.",
+      "listo": "Done: you sent it for approval. It's now in “Waiting for feedback”, and we let the reviewer know.",
+      "listoSinZip": "You sent it for approval. {{aviso}}",
+      "antesDeMandar": "Before sending, take a look at this",
+      "antesDeMandarBajada": "It's the same thing the reviewer will see. Fix it, or send it anyway.",
+      "enLaImagen": "In image {{n}}",
+      "enLaPieza": "In the piece as a whole",
+      "estaEnImagenes": "It's in {{imagenes}}"
     },
     "revisar": {
       "faltanAlAprobar_one": "1 piece of the order is missing: {{piezas}}. Approve anyway?",
@@ -1469,13 +1489,85 @@
       "faltanAlAprobarYOtras_other": "{{count}} pieces of the order are missing: {{piezas}} and {{otras}} more. Approve anyway?",
       "aprobarIgual": "Approve anyway",
       "seguirRevisando": "Keep reviewing",
+      "avanzarConTodo": "All the pieces of the order are already here: if something is missing, write what in the comment, so the agency knows what to send. If everything is there, approve it.",
+      "titulo": "Review what {{quien}} sent",
+      "envioDel": "Sent {{fecha}}",
+      "envio": "Delivery",
+      "loSubio": "uploaded by {{nombre}}",
+      "nota": "Note",
+      "loAnterior": "the previous one",
+      "loAnteriorDel": "the previous one ({{dia}})",
+      "compararCon": "Compare with {{anterior}}",
+      "antes": "Before · {{cuando}}",
+      "ahora": "Now · {{cuando}}",
+      "sinPareja": "{{anterior}} had no image {{n}}: showing image {{m}}.",
+      "elegiOtra": "Pick another one below.",
+      "imagenDe": "{{envio}}, image {{n}}",
+      "imagenesDe": "Images: {{envio}}",
+      "soloLink": "This came as a link, with no images. Open it to review it and, if something needs changing, write it below.",
+      "demasiadasMarcas": "Too many marks for one delivery (up to {{n}}).",
+      "yaMarcado": "Already marked on this delivery",
+      "tusMarcas": "Your marks",
+      "notaInterna": "Internal note (the agency doesn't see it)",
+      "quedoAprobada": "Done: it's approved.",
+      "aprobasteFase": "You approved {{fase}}: now it's the agency's turn with what comes next.",
+      "aprobasteParte": "You approved this part: now it's the agency's turn with what comes next.",
+      "paraRevisar": "To review",
+      "loQueLlega": "The agency only gets what you mark or write in the comment.",
+      "marcar": "Mark",
+      "marcarEnCadaUna": "Mark each one",
+      "pasarAlComentario": "Add to the comment",
+      "descartar": "Dismiss",
+      "traerDeVuelta": "Bring it back",
+      "descartada": "Dismissed.",
+      "descartadaPor": "Dismissed by {{nombre}}.",
+      "esTuMarca": "It's your mark {{n}}: it goes with your decision.",
+      "deshacer": "Undo",
+      "enTuComentario": "It's in your comment: it goes with your decision.",
+      "yaEsMarca": "It's already mark {{n}}.",
+      "yaEsMarcaDe": "It's already mark {{n}} (made by {{nombre}}).",
+      "tocaParaVer": "Tap to see where",
+      "marcadoEnLaImagen": "Shown on the image",
+      "sinLugar": "No exact spot on the image",
+      "imagenN": "image {{n}}",
+      "lugarN": "spot {{n}}",
+      "estaEnImagenes": "It's in {{imagenes}}. See where:",
+      "estaEnLugares_one": "It's in 1 spot. See where:",
+      "estaEnLugares_other": "It's in {{count}} spots. See where:",
+      "archivo": "File",
+      "iaMirando": "The AI is checking what was sent…",
+      "iaNadaParaMarcar": "In the images, the AI found nothing to mark (it checked spelling, brand, legal text, price and QR).",
+      "iaNoPudoMirar": "The AI couldn't check what was sent: review it yourself at the link.",
+      "tambienMiro": "It also checked {{lista}}.",
+      "noMira": "It doesn't check anything that isn't an image or a PDF: {{lista}}.",
+      "noVino": "Not in this delivery:",
+      "vinieronTodas": "All the pieces in the request came.",
+      "verTodas": "See all ({{n}})",
+      "verMenos": "See less",
+      "quienDice": "{{quien}} says:",
+      "laAgencia": "The agency",
+      "compararConElegir": "Compare with",
+      "mismaMedida": "same size",
+      "sinMedidaIgual": "No earlier image has this size: this is the one from the previous delivery.",
+      "tocaParaComparar": "Tap the image you want to compare with.",
+      "dejarDeComparar": "Stop comparing",
+      "comoQuedo": {
+        "revision": "in review",
+        "cambios": "with changes",
+        "avanzar": "with the OK",
+        "aprobada": "approved",
+        "reemplazada": "replaced"
+      },
       "linkSinAbrir": "This round came only as a link and you haven't opened it from here. Accept it without seeing the files?",
       "abrirMateriales": "Open the files",
       "aprobarSinVer": "Approve without seeing them",
-      "avanzarSinVer": "Move on without seeing them",
-      "seAproboSin_one": "Approved without 1 piece of the order",
-      "seAproboSin_other": "Approved without {{count}} pieces of the order",
-      "avanzarConTodo": "All the pieces of the order are already here: if something is missing, write what in the comment, so the agency knows what to send. If everything is there, approve it."
+      "avanzarSinVer": "Move on without seeing them"
+    },
+    "control": {
+      "falta": "Missing",
+      "revisar": "Check",
+      "bien": "OK",
+      "descargo": "Automatic suggestions: check them"
     }
   },
   "clientesVip": {

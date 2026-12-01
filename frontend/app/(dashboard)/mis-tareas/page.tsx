@@ -514,15 +514,17 @@ function Fila({ tarea, hoy, orden, usuarioId, saliendo, onTildar, onEstado }: {
           // Si la tengo asignada, entregar me toca a mí; si la llevo por
           // Tienda, le toca a la agencia. O espera a quien la aprueba.
           const paso = proximoPaso(entrega, tarea.asignadoA, usuarioId, () => "", false, { hace });
-          const fase = entrega.fases.find(f => f.id === entrega.faseActual);
-          const texto = entrega.momento === "revision" && fase
-            ? `Esperando que revisen la versión ${entrega.ronda} de ${fase.nombre}`
-            : paso.texto;
+          // Sin «la versión N de Entrega» ni «Fase 1 de 1» (26/11/2026): la
+          // fase, solo si es de las armadas a mano (Boceto, Arte final).
+          const texto = entrega.momento === "revision" ? "Esperando que lo revisen" : paso.texto;
+          const fase = faseActualTexto(entrega);
           return (
             <div className="mt-2.5 space-y-2">
-              <span className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
-                <FasesCompactas resumen={entrega} /> {faseActualTexto(entrega)}
-              </span>
+              {fase && (
+                <span className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
+                  <FasesCompactas resumen={entrega} /> {fase}
+                </span>
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 <p className={`min-w-0 flex-1 text-sm font-semibold ${paso.aQuien === "vos" ? "text-brand-700 dark:text-brand-200" : "text-slate-600 dark:text-slate-300"}`}>{texto}</p>
                 {/* Siempre abre la tarjeta mirando (Ivan, 19/11/2026: "vos lo

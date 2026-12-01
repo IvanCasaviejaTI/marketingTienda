@@ -1,7 +1,7 @@
 'use client'
 
 import { Check } from 'lucide-react'
-import { estadoDeFase, type ResumenEntrega } from '@/lib/calendario/entregas'
+import { esFaseAutomatica, estadoDeFase, seNombranLasFases, type ResumenEntrega } from '@/lib/calendario/entregas'
 
 const CIRCULO = {
   hecha: 'bg-emerald-500 text-white',
@@ -17,17 +17,27 @@ const TEXTO = {
   pendiente: 'text-slate-500 dark:text-slate-400',
 } as const
 
+/** Las fases que se muestran: las armadas a mano (Boceto, Arte final…). Las
+ *  que arma la plataforma («Pedido», «Reabierta el 26/11», las viejas
+ *  «Entrega 2») no se muestran a nadie (26/11/2026, Ivan: "eliminar «entrega
+ *  1, entrega 2, entrega 3…»"). */
+function fasesQueSeVen(resumen: ResumenEntrega) {
+  return resumen.fases.filter(f => !esFaseAutomatica(f))
+}
+
 /**
- * La línea de fases: "Boceto ✓ en 2 rondas → Arte final en revisión, ronda 1
- * → Adaptaciones pendiente". Una mirada alcanza para saber dónde está la
- * pieza. Con muchas fases se desplaza de costado (en el teléfono entran tres).
+ * La línea de fases: "Boceto ✓ aprobada a la primera → Arte final en
+ * revisión → Adaptaciones pendiente". Una mirada alcanza para saber dónde
+ * está la pieza. Solo con dos o más fases armadas a mano. Con muchas se
+ * desplaza de costado (en el teléfono entran tres).
  */
 export function LineaDeFases({ resumen }: { resumen: ResumenEntrega }) {
+  const fases = fasesQueSeVen(resumen)
   return (
-    <ol className="flex gap-0 overflow-x-auto pb-1" aria-label="Fases de la entrega">
-      {resumen.fases.map((f, i) => {
+    <ol className="flex gap-0 overflow-x-auto pb-1" aria-label="Fases">
+      {fases.map((f, i) => {
         const { texto, tono } = estadoDeFase(f, resumen)
-        const ultima = i === resumen.fases.length - 1
+        const ultima = i === fases.length - 1
         return (
           <li key={f.id} className="relative flex min-w-[6.5rem] flex-1 flex-col items-center px-1 text-center" aria-current={tono === 'actual' || tono === 'cambios' ? 'step' : undefined}>
             {!ultima && (
@@ -49,11 +59,11 @@ export function LineaDeFases({ resumen }: { resumen: ResumenEntrega }) {
 }
 
 /** La versión chica, para la tarea en la ficha y las tarjetas: una barrita
- *  por fase, del color de cómo está. */
+ *  por fase armada a mano, del color de cómo está. */
 export function FasesCompactas({ resumen }: { resumen: ResumenEntrega }) {
   return (
     <span className="flex items-center gap-1" aria-hidden>
-      {resumen.fases.map(f => {
+      {fasesQueSeVen(resumen).map(f => {
         const { tono } = estadoDeFase(f, resumen)
         return (
           <span
@@ -68,9 +78,13 @@ export function FasesCompactas({ resumen }: { resumen: ResumenEntrega }) {
   )
 }
 
-/** "Fase 2 de 3 · Arte final" */
-export function faseActualTexto(resumen: ResumenEntrega): string {
-  const i = resumen.fases.findIndex(f => f.id === resumen.faseActual)
-  if (i === -1) return resumen.fases.length === 1 ? 'Aprobada' : `${resumen.fases.length} fases aprobadas`
-  return `Fase ${i + 1} de ${resumen.fases.length} · ${resumen.fases[i].nombre}`
+/** «Arte final»: la fase en curso, si las fases se nombran (dos o más armadas
+ *  a mano); «Aprobada», si terminó. null si no hay nada que decir: con una
+ *  sola fase, o solo las de la plataforma (hasta el 26/11/2026 decía «Fase 1
+ *  de 1 · Entrega»). */
+export function faseActualTexto(resumen: ResumenEntrega): string | null {
+  if (!seNombranLasFases(resumen.fases)) return null
+  const actual = resumen.fases.find(f => f.id === resumen.faseActual)
+  if (!actual) return 'Aprobada'
+  return esFaseAutomatica(actual) ? null : actual.nombre
 }

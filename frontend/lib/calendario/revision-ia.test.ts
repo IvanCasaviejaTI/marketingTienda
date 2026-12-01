@@ -7,7 +7,7 @@
 import {
   VEREDICTO_IA, agruparIguales, archivoDe, cambiosPorMarca, marcaDesdeObservacion, ordenarObservaciones, puntosParaMostrar,
   textoDeImagenes,
-  textoConArchivo, textoRevisados, tieneLugar, tituloRevisionIA,
+  textoConArchivo, textoRevisados, tieneLugar,
   type CambioPedidoIA, type ObservacionIA, type PuntosPedidosIA, type RevisionIA,
 } from './revision-ia'
 
@@ -29,10 +29,6 @@ function obs(id: string, extra: Partial<ObservacionIA> = {}): ObservacionIA {
 }
 
 console.log('revision-ia')
-igual('el título cuenta lo que encontró', [
-  tituloRevisionIA([]), tituloRevisionIA([obs('a')]), tituloRevisionIA([obs('a'), obs('b'), obs('c')]),
-], ['La IA no encontró nada para marcar', 'La IA encontró 1 cosa para mirar', 'La IA encontró 3 cosas para mirar'])
-
 igual('abiertas primero (las importantes antes), después las marcas y al final las descartadas',
   ordenarObservaciones([
     obs('descartada', { estado: 'descartada' }),
@@ -80,8 +76,10 @@ const lista = (cambiosPedidos?: unknown[]): RevisionIA =>
   ({ estado: 'lista', observaciones: [], cambiosPedidos: cambiosPedidos as CambioPedidoIA[] | undefined })
 igual('lo de cada marca, por su id', [...cambiosPorMarca(lista([hecho, falta])).entries()],
   [['mk-1', hecho], ['mk-2', falta]])
+// Con las mismas tres palabras que el resto de los controles (26/11/2026):
+// antes decía «IA: hecho», «IA: falta» e «IA: dudoso».
 igual('lo que dice, como se ve al lado de la marca', [VEREDICTO_IA.hecho, VEREDICTO_IA.falta, VEREDICTO_IA.dudoso],
-  ['IA: hecho', 'IA: falta', 'IA: dudoso'])
+  ['Bien', 'Falta', 'Revisar'])
 ok('mientras la IA mira, nada', cambiosPorMarca({ estado: 'pendiente', observaciones: [], cambiosPedidos: [hecho] }).size === 0)
 ok('si no se pudo revisar, nada', cambiosPorMarca({ estado: 'nada', observaciones: [] }).size === 0)
 ok('sin revisión, nada', cambiosPorMarca(null).size === 0 && cambiosPorMarca(undefined).size === 0)
@@ -93,20 +91,6 @@ igual('lo que no tiene la forma esperada no se muestra, y una marca repetida val
     { ...falta, veredicto: 'hecho' },
   ])).entries()],
   [['mk-2', falta]])
-
-// Sin observaciones, pero con «IA: falta» al lado de una marca de la ronda
-// anterior: el título no puede decir «no encontró nada» (revisión del
-// 19/11/2026). Como en el panel: cuenta lo que se muestra al lado de las marcas.
-const conCambios = (r: RevisionIA) => cambiosPorMarca(r).size > 0
-igual('con lo de la ronda anterior, sin observaciones dice que no hay nada nuevo', [
-  tituloRevisionIA([], conCambios(lista([falta]))),
-  tituloRevisionIA([], conCambios(lista([]))),
-  tituloRevisionIA([], conCambios(lista())),
-  tituloRevisionIA([obs('a')], conCambios(lista([falta]))),
-], [
-  'La IA no encontró nada nuevo para marcar', 'La IA no encontró nada para marcar',
-  'La IA no encontró nada para marcar', 'La IA encontró 1 cosa para mirar',
-])
 
 // Lo que se pidió sin marcas (21/11/2026, la prueba de Ivan con Publicis): el
 // pedido inicial o lo escrito en el comentario, como lo vio la agencia.
@@ -132,11 +116,6 @@ igual('lo que no tiene la forma esperada no se muestra', puntosParaMostrar(conPu
   null, { ...cta, veredicto: 'no_aplica' }, { ...cta, veredicto: 'toString' }, { ...cta, texto: '  ' }, { ...cta, numero: '1' },
   { ...cta, nota: null }, menu,
 ] })), { inicial: true, puntos: [menu] })
-// Con los puntos, el título del panel tampoco dice «no encontró nada».
-igual('con puntos y sin observaciones, «nada nuevo»',
-  tituloRevisionIA([], puntosParaMostrar(conPuntos({ inicial: true, puntos: [cta] })) != null),
-  'La IA no encontró nada nuevo para marcar')
-
 console.log('Lo mismo en varias imágenes, una sola vez (25/11/2026)')
 {
   const fecha = { tipo: 'precio_vigencia', gravedad: 'a_revisar', texto: 'Dice "Del 2 al 4 de diciembre"' }

@@ -15,9 +15,9 @@ import {
 } from './tablero'
 import { diaEnUruguay } from './fechas'
 import {
-  avanzarSinDecirQueFalta, botonGrandeAlRevisar, conOk, estadoDeFase, etiquetaDecision, faltanAlAprobar, fechaDia,
-  preguntarSinAbrir,
-  pasoEnLaVista, proximoPaso, seAproboSinEllas, textoDeAprobar, type ResumenEntrega, type Tarjeta,
+  avanzarSinDecirQueFalta, botonGrandeAlRevisar, conOk, diaDelEnvio, enviosPorFecha, esFaseAutomatica, estadoDeFase,
+  etiquetaDecision, faltanAlAprobar, fechaDelEnvio, fechaDia, nombreDeFase, pasoEnLaVista, proximoPaso, reaperturas,
+  preguntarSinAbrir, seNombranLasFases, textoDeAprobar, type FaseDetalle, type ResumenEntrega, type Tarjeta, type Version,
 } from './entregas'
 import {
   descripcionDelPedido, detalleSinPedido, linkValido, nombreDeTarjeta, pedidoEnLista, type TipoDeTarea,
@@ -60,14 +60,14 @@ igual('sin fecha, nada', textoDeFecha(t({ vence: null }), '2026-11-16'), null)
 igual('qué hace cada movimiento', [
   queHaceMover('ingresado', 'en-proceso'), queHaceMover('en-proceso', 'esperando'), queHaceMover('esperando', 'en-proceso'),
   queHaceMover('esperando', 'finalizado'), queHaceMover('finalizado', 'archivado'), queHaceMover('archivado', 'finalizado'),
-], ['Arrancar', 'Entregar los materiales', 'Pedir cambios', 'Aprobar', 'Archivar', 'Sacar del archivo'])
+], ['Arrancar', 'Mandar a aprobar', 'Pedir cambios', 'Aprobar', 'Archivar', 'Sacar del archivo'])
 // Libre, como Trello (18/11/2026): quien no entrega ni decide la mueve a mano.
 const nada = { entregar: false, decidir: false }
 igual('el equipo la mueve a mano', [
   queHaceMover('en-proceso', 'esperando', nada), queHaceMover('esperando', 'en-proceso', nada),
   queHaceMover('esperando', 'finalizado', nada), queHaceMover('en-proceso', 'finalizado', nada),
   queHaceMover('en-proceso', 'esperando', { entregar: true, decidir: false }),
-], ['Moverla a mano, sin entregar', 'Volverla a mano, sin decidir', 'Darla por terminada', 'Darla por terminada', 'Entregar los materiales'])
+], ['Moverla a mano, sin mandar nada', 'Volverla a mano, sin decidir', 'Darla por terminada', 'Darla por terminada', 'Mandar a aprobar'])
 
 ok('se suelta donde el servidor dice', sePuedeSoltar(base, 'en-proceso') && sePuedeSoltar(base, 'esperando'))
 ok('no donde no puede', !sePuedeSoltar(base, 'finalizado') && !sePuedeSoltar(base, 'ingresado') && !sePuedeSoltar(base, null))
@@ -137,7 +137,7 @@ igual('sin filtro, sin filtro', filtroVigente(null, opciones), null)
 // Tocar una tarjeta abre la tarjeta, siempre (Ivan, 19/11/2026): entregar y
 // revisar salen de los botones de la ficha, no del toque.
 igual('nueva, sin nada entregado: se abre mirando', modoAlTocar('entregar', { ronda: 0, momento: 'produccion' }), 'ver')
-igual('volvió con cambios: también mirando (el botón "Entregar versión 2" está en la ficha)', modoAlTocar('entregar', { ronda: 1, momento: 'cambios' }), 'ver')
+igual('volvió con cambios: también mirando (el botón «Volver a mandar» está en la ficha)', modoAlTocar('entregar', { ronda: 1, momento: 'cambios' }), 'ver')
 igual('a revisar: también mirando (el botón "Revisar ahora" está en la ficha)', modoAlTocar('revisar', { ronda: 1, momento: 'revision' }), 'ver')
 igual('nada que hacer: mirando', modoAlTocar(null, { ronda: 2, momento: 'revision' }), 'ver')
 
@@ -180,8 +180,10 @@ igual('en la lista, a quien le toca por la cadena le dice revisar', enLaLista.ac
 igual('en la vista, si puede decidir, sigue igual', pasoEnLaVista(enLaLista, true, false).accion, 'revisar')
 const laSubio = pasoEnLaVista(enLaLista, false, true)
 igual('en la vista, si la subió y no puede decidir: no es su turno', [laSubio.accion, laSubio.aQuien], [null, 'otro'])
-ok('y dice que la revisa otra persona', laSubio.texto.startsWith('La entregaste vos'), laSubio.texto)
-// Devuelta después de aprobada: se abrió la Entrega 2 y le toca a quien entrega.
+ok('y dice que lo revisa otra persona', laSubio.texto.startsWith('Lo mandaste vos'), laSubio.texto)
+// Reabierta después de aprobada: le toca a quien la hace. La fase de antes
+// del 26/11/2026 («Entrega 2») no se nombra (Ivan: "eliminar «entrega 1,
+// entrega 2, entrega 3…»").
 const devuelta: ResumenEntrega = {
   ...enRevision, momento: 'produccion', ronda: 0, faseActual: 'fa-2', aprobadorDeTurno: null,
   fases: [
@@ -189,9 +191,11 @@ const devuelta: ResumenEntrega = {
     { id: 'fa-2', nombre: 'Entrega 2', estado: 'en-curso', rondas: 0, motivo: 'Cambió el precio' },
   ],
 }
-igual('devuelta: le toca entregar la Entrega 2', proximoPaso(devuelta, 9, 9, nombreDe).texto, 'Te toca: entregar Entrega 2')
+igual('reabierta (una fase vieja «Entrega 2»): le toca mandar a aprobar, sin nombrar la fase',
+  proximoPaso(devuelta, 9, 9, nombreDe).texto, 'Te toca: mandar a aprobar')
 const aprobada: ResumenEntrega = { ...devuelta, momento: 'aprobada', faseActual: null, fases: devuelta.fases.map(f => ({ ...f, estado: 'aprobada' as const })) }
 igual('aprobada otra vez: sin próximo paso', proximoPaso(aprobada, 9, 9, nombreDe).accion, null)
+igual('y dice que está aprobada, sin hablar de fases', proximoPaso(aprobada, 9, 9, nombreDe).texto, 'Finalizada: está aprobada')
 
 // Los tres tableros (17/11/2026): cada tarjeta va al de su agencia, escrita como sea.
 const tableros = ['Publicis', 'Another Monday', 'Diseñadores']
@@ -299,11 +303,11 @@ const conElOk: ResumenEntrega = { ...enRevision, momento: 'produccion', ronda: 1
 igual('con el OK: le toca a la agencia y ya hubo una ronda', [conOk(conElOk), conOk(devuelta), conOk(enRevision)], [true, false, false])
 const aLaAgencia = proximoPaso(conElOk, null, 3, nombreDe, false, { entregoYo: true })
 igual('a la agencia se le dice que le dieron el OK', [aLaAgencia.texto, aLaAgencia.accion],
-  ['Te dieron el OK: entregá lo que falta (versión 2)', 'entregar'])
+  ['Te dieron el OK: mandá lo que falta', 'entregar'])
 igual('al equipo, que le toca a la agencia lo que falta',
   proximoPaso(conElOk, null, 7, nombreDe, false, { hace: { tipo: 'agencia', nombre: 'Publicis' } }).texto,
-  'Le toca a Publicis: entregar lo que falta (versión 2)')
-igual('la fase dice que tuvo el OK', estadoDeFase(conElOk.fases[0], conElOk).texto, 'OK a la versión 1 · falta lo demás')
+  'Le toca a Publicis: mandar lo que falta')
+igual('la fase dice que tuvo el OK', estadoDeFase(conElOk.fases[0], conElOk).texto, 'Con el OK · falta lo demás')
 // El botón grande al revisar: Avanzar, salvo que ya estén todas las piezas.
 igual('faltan piezas: Avanzar', botonGrandeAlRevisar(4, 1, ['Header (mobile)']), 'avanzar')
 igual('no se sabe (el pedido no tiene piezas): Avanzar', botonGrandeAlRevisar(0, 2, undefined), 'avanzar')
@@ -357,12 +361,112 @@ igual('sin piezas que falten (o sin medir): no pregunta',
   [faltanAlAprobar('aprobada', []), faltanAlAprobar('aprobada', null), faltanAlAprobar('aprobada', undefined)], [null, null, null])
 igual('avanzar y pedir cambios no preguntan', [faltanAlAprobar('avanzar', ['Carrito']), faltanAlAprobar('cambios', ['Carrito'])],
   [null, null])
-// Y una vez aprobada, lo que faltaba es un dato (en gris), no un aviso en rojo.
-igual('lo que faltaba, en gris solo si se aprobó',
-  (['aprobada', 'revision', 'avanzar', 'cambios', 'reemplazada'] as const).map(seAproboSinEllas),
-  [true, false, false, false, false])
 // El día de cada ronda, en el renglón cerrado.
 igual('el día de una ronda', [fechaDia(null), fechaDia('x'), fechaDia('2026-11-19T12:00:00')], ['', '', '19/11'])
+
+// Sin números (Ivan, 25-26/11/2026: "eliminar «entrega 1, entrega 2, entrega
+// 3…»"). La ronda sigue por dentro; a la gente se le dice qué y cuándo.
+console.log('sin números')
+const publicis = { tipo: 'agencia' as const, nombre: 'Publicis' }
+const nueva: ResumenEntrega = { ...enRevision, momento: 'produccion', ronda: 0, aprobadorDeTurno: null }
+const conCambios: ResumenEntrega = { ...enRevision, momento: 'cambios', ronda: 2, aprobadorDeTurno: null }
+const pasos = [
+  proximoPaso(nueva, null, 3, nombreDe, false, { entregoYo: true, hace: publicis }).texto,
+  proximoPaso(nueva, null, 7, nombreDe, false, { hace: publicis }).texto,
+  proximoPaso(conCambios, null, 3, nombreDe, false, { entregoYo: true, hace: publicis }).texto,
+  proximoPaso(conCambios, null, 7, nombreDe, false, { hace: publicis }).texto,
+  proximoPaso(enRevision, null, 7, nombreDe, true, { hace: publicis }).texto,
+  proximoPaso(enRevision, null, 8, nombreDe, false, { hace: publicis }).texto,
+  proximoPaso({ ...enRevision, aprobadorDeTurno: null }, null, 8, nombreDe, false, { hace: publicis }).texto,
+  proximoPaso(enRevision, 12, 7, nombreDe, true, { hace: { tipo: 'tienda', nombre: 'Nao' } }).texto,
+  proximoPaso(nueva, null, 7, nombreDe, false).texto,
+  proximoPaso(enRevision, null, 3, nombreDe, false, { entregoYo: true, hace: publicis }).texto,
+]
+igual('cada paso, dicho sin números', pasos, [
+  'Te toca: mandar a aprobar',
+  'Le toca a Publicis: mandar a aprobar',
+  'Te toca: corregir y volver a mandar',
+  'Le toca a Publicis: corregir y volver a mandar',
+  'Te toca: revisar lo que mandó Publicis',
+  'Le toca a Lucía: revisar lo que mandó Publicis',
+  'Falta quién revise lo que mandó Publicis',
+  'Te toca: revisar lo que mandó Nao',
+  'Falta asignar quién la hace: mandar a aprobar',
+  'Le toca a Lucía: revisar lo que mandaste',
+])
+ok('ningún paso habla de versiones, rondas ni «Entrega N»', pasos.every(p => !/versi|ronda|entrega \d|entregar/i.test(p)), pasos.join(' | '))
+ok('la fase de estado tampoco', [nueva, conCambios, enRevision, conElOk].every(r => !/versi|ronda|\d/.test(estadoDeFase(r.fases[0], r).texto)))
+igual('aprobada a la primera, o aprobada', [
+  estadoDeFase({ id: 'f', nombre: 'Boceto', estado: 'aprobada', rondas: 1 }, aprobada).texto,
+  estadoDeFase({ id: 'f', nombre: 'Boceto', estado: 'aprobada', rondas: 3 }, aprobada).texto,
+], ['Aprobada a la primera', 'Aprobada'])
+
+// Las fases que arma la plataforma no se nombran; las armadas a mano, sí.
+igual('qué fases son de la plataforma', [
+  'Entrega', 'Entrega 2', '  entrega   10 ', 'Pedido', 'Reabierta el 26/11', 'Reabierta el 3/1',
+  'Boceto', 'Arte final', 'Entrega final', 'Pedido especial',
+].map(nombre => esFaseAutomatica({ nombre })), [true, true, true, true, true, true, false, false, false, false])
+igual('manda lo que dice el servidor', [
+  esFaseAutomatica({ nombre: 'Entrega', automatica: false }), esFaseAutomatica({ nombre: 'Boceto', automatica: true }),
+], [false, true])
+const f = (nombre: string) => ({ nombre })
+igual('las fases se nombran con dos o más armadas a mano', [
+  seNombranLasFases([f('Entrega')]), seNombranLasFases([f('Entrega'), f('Entrega 2')]), seNombranLasFases([f('Boceto')]),
+  seNombranLasFases([f('Boceto'), f('Arte final')]), seNombranLasFases([f('Boceto'), f('Arte final'), f('Reabierta el 26/11')]),
+], [false, false, false, true, true])
+igual('el nombre de una fase, solo si se nombra', [
+  nombreDeFase(f('Arte final'), [f('Boceto'), f('Arte final')]),
+  nombreDeFase(f('Reabierta el 26/11'), [f('Boceto'), f('Arte final'), f('Reabierta el 26/11')]),
+  nombreDeFase(f('Arte final'), [f('Arte final')]), nombreDeFase(null, []),
+], ['Arte final', null, null, null])
+const porFases: ResumenEntrega = {
+  ...enRevision, faseActual: 'fa-2',
+  fases: [
+    { id: 'fa-1', nombre: 'Boceto', estado: 'aprobada', rondas: 1 },
+    { id: 'fa-2', nombre: 'Arte final', estado: 'en-curso', rondas: 1 },
+  ],
+}
+igual('con fases armadas a mano, el paso dice cuál', proximoPaso(porFases, null, 7, nombreDe, true, { hace: publicis }).texto,
+  'Te toca: revisar lo que mandó Publicis (Arte final)')
+const reabiertaConFases: ResumenEntrega = {
+  ...porFases, momento: 'produccion', ronda: 0, faseActual: 'fa-3', aprobadorDeTurno: null,
+  fases: [
+    ...porFases.fases.map(x => ({ ...x, estado: 'aprobada' as const })),
+    { id: 'fa-3', nombre: 'Reabierta el 26/11', estado: 'en-curso', rondas: 0, motivo: 'Cambió el precio', automatica: true },
+  ],
+}
+igual('reabierta: la fase de la reapertura no se nombra', proximoPaso(reabiertaConFases, null, 3, nombreDe, false, { entregoYo: true }).texto,
+  'Te toca: mandar a aprobar')
+
+// Cada envío por su fecha, en la hora de Uruguay (como el servidor).
+igual('la fecha de un envío', [
+  fechaDelEnvio('2026-11-26T17:32:00Z'), fechaDelEnvio('2026-11-27T02:30:00+00:00'), fechaDelEnvio(null), fechaDelEnvio('x'),
+], ['26/11, 14:32', '26/11, 23:30', '', ''])
+igual('el día de un envío', [diaDelEnvio('2026-11-26T17:32:00Z'), diaDelEnvio('2026-12-01T02:59:00Z'), diaDelEnvio(undefined)],
+  ['26/11', '30/11', ''])
+
+const version = (id: string, faseId: string, ronda: number, fecha: string | null): Version => ({
+  id, faseId, ronda, estado: 'aprobada', subidaPor: 3, fecha, decididaEl: null, comentario: null, link: null,
+  corregidas: [], imagenes: [], decisiones: [], marcas: [],
+})
+const fase = (id: string, orden: number, nombre: string, versiones: Version[], extra: Partial<FaseDetalle> = {}): FaseDetalle => ({
+  id, orden, nombre, estado: 'aprobada', aprobadaEl: null, versiones, ...extra,
+})
+const historia: FaseDetalle[] = [
+  fase('fa-1', 1, 'Entrega', [version('v1', 'fa-1', 1, '2026-11-20T13:00:00Z'), version('v2', 'fa-1', 2, '2026-11-21T13:00:00Z')]),
+  fase('fa-2', 2, 'Entrega 2', [version('v3', 'fa-2', 1, '2026-11-25T13:00:00Z'), version('v4', 'fa-2', 2, null)],
+    { motivo: 'Cambió el precio', abiertaPor: 7 }),
+  fase('fa-3', 3, 'Reabierta el 26/11', [], { motivo: '  Otro cambio ', abiertaEl: '2026-11-26T22:10:00Z', estado: 'en-curso' }),
+]
+igual('lo que mandaron, del más nuevo al más viejo, de todas las fases', enviosPorFecha(historia).map(e => e.version.id),
+  ['v3', 'v2', 'v1', 'v4'])
+igual('las reaperturas, en orden, con su día (de antes: sin día)', reaperturas(historia, 'fa-3'), [
+  { faseId: 'fa-2', dia: null, motivo: 'Cambió el precio', abiertaPor: 7, actual: false },
+  { faseId: 'fa-3', dia: '26/11', motivo: 'Otro cambio', abiertaPor: null, actual: true },
+])
+igual('un servidor de antes no manda el día: sale del nombre', reaperturas([
+  fase('fa-9', 4, 'Reabierta el 3/1', [], { motivo: 'Algo' }),
+], null).map(r => [r.dia, r.actual]), [['03/01', false]])
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

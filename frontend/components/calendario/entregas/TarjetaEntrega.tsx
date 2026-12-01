@@ -1,13 +1,14 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRightLeft, Building2, CalendarClock, FileImage, RotateCcw, UserRound } from 'lucide-react'
-import { proximoPaso, type Columna, type Tarjeta } from '@/lib/calendario/entregas'
+import { ArrowRightLeft, Building2, CalendarClock, FileImage, UserRound } from 'lucide-react'
+import { proximoPaso, seNombranLasFases, type Columna, type Tarjeta } from '@/lib/calendario/entregas'
 import { defColumna, modoAlTocar, queHaceMover, quienLaHaceTexto, rotuloDePieza, textoDeFecha } from '@/lib/calendario/tablero'
 import { mundoDe } from '@/lib/mundos'
 import { useVistaEntregas } from '@/store/entregas'
 import { FasesCompactas } from './LineaDeFases'
 import { Miniatura } from './ImagenConMarcas'
+import { Indicador } from './ui'
 
 /**
  * Una tarjeta del tablero (y de "Mis tareas" y el buscador): qué pieza es, de
@@ -18,6 +19,13 @@ import { Miniatura } from './ImagenConMarcas'
  * En el tablero además se arrastra (ver app/(dashboard)/entregas/page.tsx) y
  * tiene "Mover a…", que hace lo mismo sin arrastrar: en el teléfono es lo más
  * cómodo, y con el teclado, lo único.
+ *
+ * Cómo se ve, desde el 26/11/2026 (Ivan: «la tarjeta está tosca»; «una imagen
+ * un poco más dura»): esquinas de 4 px, borde de 1 px y sin sombra (al pasar
+ * el mouse se oscurece el borde); los estados como una palabra con su
+ * cuadradito (Indicador, en ui.tsx), sin pastillas de color; y a quién le
+ * toca, en una línea con una raya a la izquierda (azul si te toca a vos), sin
+ * caja de fondo.
  */
 export function TarjetaEntrega({
   tarjeta, usuarioId, hoy, orden = 0, onMoverA, onPointerDown, arrastrandose = false, fantasma = false, mostrarQuien = true,
@@ -55,6 +63,9 @@ export function TarjetaEntrega({
   const quien = mostrarQuien ? quienLaHaceTexto(tarjeta.hace) : null
   const destinos = tarjeta.puedo?.mover ?? []
   const terminada = tarjeta.columna === 'finalizado' || tarjeta.columna === 'archivado'
+  // Las barritas de las fases, solo con fases armadas a mano (Boceto, Arte
+  // final): las que arma la plataforma («Entrega 2») no se muestran.
+  const conFases = seNombranLasFases(r.fases)
 
   return (
     <li
@@ -64,25 +75,26 @@ export function TarjetaEntrega({
       <div
         onPointerDown={onPointerDown}
         data-tarjeta={tarjeta.tareaId}
-        className={`group relative rounded-2xl border bg-white shadow-card transition-[box-shadow,transform,opacity] dark:bg-slate-900 ${
+        className={`group relative rounded border bg-white transition-[border-color,opacity] dark:bg-slate-900 ${
           arrastrandose ? 'opacity-40 ring-2 ring-dashed ring-slate-400 dark:ring-slate-500' : ''
-        } ${fantasma ? 'rotate-[1.5deg] shadow-2xl ring-2 ring-brand-400' : 'hover:shadow-card-hover'} ${
-          meToca && !terminada ? 'border-brand-400 dark:border-brand-500/60' : 'border-slate-300 dark:border-slate-700'
+        } ${fantasma ? 'rotate-[1.5deg] shadow-pop ring-2 ring-brand-500' : ''} ${
+          meToca && !terminada
+            ? 'border-brand-500 dark:border-brand-400'
+            : 'border-slate-300 hover:border-slate-500 dark:border-slate-700 dark:hover:border-slate-500'
         } ${onPointerDown ? 'cursor-grab touch-pan-y select-none [-webkit-touch-callout:none] active:cursor-grabbing' : ''}`}
       >
         {/* El color del mundo, como un lomo a la izquierda. */}
-        <span aria-hidden className="absolute inset-y-2 left-0 w-1 rounded-r-full" style={{ backgroundColor: mundo?.color ?? '#94a3b8' }} />
-        {/* Tocar la tarjeta abre la tarjeta, mirando: con su estado, lo que
-            hay que corregir, las rondas y los comentarios. Entregar y revisar
-            salen de los botones de la ficha (Ivan, 19/11/2026; ver
-            modoAlTocar). */}
+        <span aria-hidden className="absolute inset-y-2 left-0 w-1" style={{ backgroundColor: mundo?.color ?? '#94a3b8' }} />
+        {/* Tocar la tarjeta abre la tarjeta, mirando: lo que se pidió, en qué
+            está, lo que mandaron y los comentarios. Mandar a aprobar y revisar
+            salen del botón de la ficha (Ivan, 19/11/2026; ver modoAlTocar). */}
         <button
           type="button"
           onClick={() => abrir(tarjeta.tareaId, modoAlTocar(paso.accion, r))}
-          className="flex w-full flex-col gap-2 rounded-2xl py-3 pl-4 pr-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          className="flex w-full flex-col gap-2 rounded py-3 pl-4 pr-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
         >
           <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/40" style={{ backgroundColor: tarjeta.accion.color ?? mundo?.color ?? '#cbd5e1' }} />
+            <span className="h-2.5 w-2.5 shrink-0 rounded-[1px] ring-1 ring-inset ring-black/10 dark:ring-white/40" style={{ backgroundColor: tarjeta.accion.color ?? mundo?.color ?? '#cbd5e1' }} />
             <span className="truncate" title={mundo ? `${tarjeta.accion.nombre} · ${mundo.nombre}` : tarjeta.accion.nombre}>{tarjeta.accion.nombre}</span>
           </span>
 
@@ -91,13 +103,13 @@ export function TarjetaEntrega({
               {tarjeta.titulo}
             </span>
             {tarjeta.miniatura ? (
-              <Miniatura imagenId={tarjeta.miniatura} etiqueta={`La última versión de ${tarjeta.titulo}`} className="h-12 w-12" perezosa />
+              <Miniatura imagenId={tarjeta.miniatura} etiqueta={`Lo último que mandaron de ${tarjeta.titulo}`} className="h-12 w-12" perezosa />
             ) : !tarjeta.tipo ? (
-              // El tipo con un rótulo corto y entero ("EMM", "Banner") en 11 px
+              // El tipo con un rótulo corto y entero ("EMM", "Banner") en 12 px
               // oscuro: en 8 px gris y recortado ("EMAIL M") no se leía.
-              <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200" aria-hidden>
+              <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-sm border border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-200" aria-hidden>
                 <FileImage className="h-4 w-4" />
-                <span className="text-[11px] font-bold leading-none">{rotuloDePieza(r.tipoPieza)}</span>
+                <span className="text-xs font-semibold leading-none">{rotuloDePieza(r.tipoPieza)}</span>
               </span>
             ) : null}
           </span>
@@ -107,34 +119,27 @@ export function TarjetaEntrega({
           )}
 
           {fecha && (
-            <span className={`flex items-start gap-1.5 text-xs font-medium ${fecha.vencida ? 'text-rose-700 dark:text-rose-300' : 'text-slate-600 dark:text-slate-300'}`}>
+            <span className={`flex items-start gap-1.5 text-xs font-medium ${fecha.vencida ? 'text-red-700 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}`}>
               <CalendarClock className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
               <span>{fecha.vencida ? `Venció · ${fecha.texto}` : fecha.texto}</span>
             </span>
           )}
 
-          <span className="flex flex-wrap items-center gap-1.5">
-            {tarjeta.cancelada && (
-              <span className="rounded-full border border-slate-400 bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-800 dark:border-slate-500 dark:bg-slate-800 dark:text-slate-100">
-                Cancelada
-              </span>
-            )}
-            {tarjeta.volvioConCambios && (
-              <span className="flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800 dark:bg-rose-500/20 dark:text-rose-200">
-                <RotateCcw className="h-3 w-3" aria-hidden /> Volvió con cambios
-              </span>
-            )}
-            {r.ronda > 0 && (
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                Versión {r.ronda}
-              </span>
-            )}
-            {r.fases.length > 1 && <FasesCompactas resumen={r} />}
-          </span>
+          {/* Sin «Versión N» (26/11/2026, Ivan: "eliminar «entrega 1, entrega 2,
+              entrega 3…»"): lo que importa es en qué está y a quién le toca. */}
+          {(tarjeta.cancelada || tarjeta.volvioConCambios || conFases) && (
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {tarjeta.cancelada && <Indicador hueco>Cancelada</Indicador>}
+              {/* Rojo: son cambios pedidos, como las marcas. */}
+              {tarjeta.volvioConCambios && <Indicador tono="rojo">Volvió con cambios</Indicador>}
+              {conFases && <FasesCompactas resumen={r} />}
+            </span>
+          )}
 
           {!terminada && (
-            <span className={`rounded-lg px-2 py-1.5 text-xs font-semibold leading-snug ${
-              meToca ? 'bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-100' : 'bg-slate-50 text-slate-700 dark:bg-slate-800/70 dark:text-slate-200'
+            // A quién le toca: una línea con su raya, azul si es a vos (era una cajita de color).
+            <span className={`border-l-2 pl-2 text-xs font-semibold leading-snug ${
+              meToca ? 'border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-300' : 'border-slate-300 text-slate-700 dark:border-slate-600 dark:text-slate-200'
             }`}>
               {paso.texto}
             </span>
@@ -151,7 +156,7 @@ export function TarjetaEntrega({
             ) : conMundo && mundo ? (
               // De qué mundo es: el tablero de la agencia junta todos (25/11/2026).
               <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
-                <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: mundo.color }} />
+                <span aria-hidden className="h-2 w-2 shrink-0 rounded-[1px]" style={{ backgroundColor: mundo.color }} />
                 <span className="truncate">{mundo.nombre}</span>
               </span>
             ) : null}
@@ -188,7 +193,7 @@ function MoverA({ tarjeta, destinos, onMoverA }: { tarjeta: Tarjeta; destinos: C
         aria-label={`Mover a… (${tarjeta.titulo})`}
         title="Mover a otra columna"
         // En el teléfono es la forma cómoda de mover: 44 px para el dedo.
-        className="flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 md:min-h-[36px]"
+        className="flex min-h-[44px] items-center gap-1 rounded px-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 md:min-h-[36px]"
       >
         <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden />
         {/* En la notebook las columnas son angostas y se arrastra: el ícono
@@ -197,7 +202,7 @@ function MoverA({ tarjeta, destinos, onMoverA }: { tarjeta: Tarjeta; destinos: C
       </button>
       {abierto && (
         <div role="menu" aria-label={`Mover ${tarjeta.titulo}`}
-          className="absolute bottom-full right-0 z-20 mb-1 w-56 animate-scale-in overflow-hidden rounded-xl border border-slate-300 bg-white py-1 shadow-panel dark:border-slate-700 dark:bg-slate-900">
+          className="absolute bottom-full right-0 z-20 mb-1 w-56 animate-scale-in overflow-hidden rounded border border-slate-300 bg-white py-1 shadow-pop dark:border-slate-700 dark:bg-slate-900">
           {destinos.map(a => (
             <button
               key={a}
@@ -206,7 +211,7 @@ function MoverA({ tarjeta, destinos, onMoverA }: { tarjeta: Tarjeta; destinos: C
               onClick={() => { setAbierto(false); onMoverA(a) }}
               className="flex min-h-[44px] w-full items-center gap-2.5 px-3 text-left text-sm text-slate-800 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
             >
-              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${defColumna(a).punto}`} aria-hidden />
+              <span className={`h-2.5 w-2.5 shrink-0 rounded-[1px] ${defColumna(a).punto}`} aria-hidden />
               <span className="min-w-0">
                 <span className="block font-semibold">{defColumna(a).titulo}</span>
                 <span className="block text-xs text-slate-500 dark:text-slate-400">{queHaceMover(tarjeta.columna, a, tarjeta.puedo)}</span>

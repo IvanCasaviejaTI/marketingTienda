@@ -103,6 +103,24 @@ def test_no_quedan_cosas_que_ya_no_existen():
     assert "Una pestaña por agencia" in tablero
 
 
+def test_la_tarjeta_no_numera_versiones_ni_entregas():
+    """Ivan (25-26/11/2026): "eliminar «entrega 1, entrega 2, entrega 3…»".
+    La guía (y con ella Don Tino) habla de lo que se mandó y de envíos, no de
+    versiones, rondas ni «Entrega N»; y el pedido va primero en la tarjeta."""
+    texto = guia.como_texto()
+    tarjeta = " ".join(p for s in guia.SECCIONES if s.clave in ("tablero", "tarjeta", "revisar", "agencia")
+                       for parte in s.partes for p in parte.puntos)
+    for palabra in ("versión", "versiones", "ronda", "Entrega 2"):
+        assert palabra not in tarjeta, palabra
+    assert "versión nueva" not in texto and "la última versión" not in texto
+    que_tiene = next(s for s in guia.SECCIONES if s.clave == "tarjeta").partes[0].puntos
+    assert "**Lo que se pidió" in que_tiene[0]
+    # El botón se llama como en la pantalla (26/11/2026): «Mandar a aprobar», y
+    # lo que no va en un envío se cuenta en la nota, sin «¿Por qué no va todo?».
+    assert "**Mandar a aprobar**" in tarjeta and "**Volver a mandar**" in tarjeta
+    assert "**Entregar**" not in texto and "¿Por qué no va todo?" not in texto
+
+
 def test_don_tino_lleva_la_misma_guia():
     from app.api.routes import chat
 
