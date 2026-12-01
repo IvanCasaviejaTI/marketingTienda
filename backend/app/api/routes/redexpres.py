@@ -11,6 +11,7 @@ from app.core.mundos import es_del_equipo_de_tienda_inglesa
 from app.models.user import User
 from app.models.planilla_pedido import PlanillaPedido, RedexpresEstructura
 from app.services import redexpres_estructura as est
+from app.services import redexpres_avisos
 from app.models.local_asignacion import LocalAsignacion
 
 router = APIRouter(prefix="/redexpres", tags=["redexpres"])
@@ -228,8 +229,13 @@ async def crear_mes(
         if previa:
             db.add(RedexpresEstructura(year=year, month=month, estructura=previa.estructura, updated_by_id=current_user.id))
 
+    # A cada local le llega el aviso de que ya puede pedir (H-099, Ivan
+    # 01/12/2026): antes tenía que entrar a mirar cada tanto. En el mismo
+    # commit que el mes: si no se abre, no se avisa.
+    avisados = redexpres_avisos.avisar(db, await redexpres_avisos.destinatarios(db, LOCALES), year, month)
+
     await db.commit()
-    return {"ok": True, "locales_created": len(LOCALES)}
+    return {"ok": True, "locales_created": len(LOCALES), "avisados": avisados}
 
 
 @router.get("/estructura/{year}/{month}")

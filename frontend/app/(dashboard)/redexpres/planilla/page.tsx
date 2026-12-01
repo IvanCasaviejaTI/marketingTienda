@@ -4,7 +4,7 @@ import * as XLSX from "xlsx";
 import { redexpresApi, PlanillaRow } from "@/lib/api";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
-import { CalendarX, CheckCircle2, Clock, Plus, RefreshCw, Download } from "lucide-react";
+import { CalendarX, CheckCircle2, Clock, Plus, RefreshCw, Download, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { clsx } from "clsx";
 import { useTranslation } from "react-i18next";
@@ -13,6 +13,7 @@ import EditorPlanilla from "@/components/redexpres/EditorPlanilla";
 import { useEstructura, valorDeColumna, payloadDeEdicion } from "@/lib/redexpres/estructura";
 import { conEdicion, sinLoGuardado, type Ediciones } from "@/lib/redexpres/ediciones";
 import { limpiarCantidad, teclaEnCantidad } from "@/lib/redexpres/cantidades";
+import { filtrarLocales } from "@/lib/redexpres/buscar";
 
 type ColKey = string;
 
@@ -54,6 +55,10 @@ export default function PlanillaPedidosPage() {
   const [newYear, setNewYear]     = useState(new Date().getFullYear());
   const [newMonth, setNewMonth]   = useState(new Date().getMonth() + 1);
   const [filterOnly, setFilterOnly] = useState(false);
+  // Buscar un local entre los 60 (H-044). Ivan, 01/12/2026: «para usuarios
+  // como yo o Valentina, que tenemos forma de ver la planilla total». Queda
+  // al cambiar de mes: sirve para mirar el mismo local en otro mes.
+  const [busqueda, setBusqueda] = useState("");
 
   // Local editing state (key = local_nombre, value = partial row data)
   const [edits, setEdits] = useState<Ediciones>({});
@@ -209,8 +214,8 @@ export default function PlanillaPedidosPage() {
 
   async function handleCrearMes() {
     try {
-      await redexpresApi.crearMes(newYear, newMonth);
-      toast.success(t("redexpres.mesCreado", { month: MONTH_NAMES[newMonth], year: newYear }));
+      const { data } = await redexpresApi.crearMes(newYear, newMonth);
+      toast.success(t("redexpres.mesAbierto", { mes: MONTH_NAMES[newMonth], year: newYear, count: data?.avisados ?? 0 }));
       setShowNewMes(false);
       await loadMeses();
       setSelected({ year: newYear, month: newMonth });
@@ -221,8 +226,9 @@ export default function PlanillaPedidosPage() {
 
   async function crearMesVacio(m: { year: number; month: number }) {
     try {
-      await redexpresApi.crearMes(m.year, m.month);
+      const { data } = await redexpresApi.crearMes(m.year, m.month);
       setMeses((prev) => [...prev, m].sort((a, b) => a.year - b.year || a.month - b.month));
+      toast.success(t("redexpres.mesAbierto", { mes: MONTH_NAMES[m.month], year: m.year, count: data?.avisados ?? 0 }));
     } catch (e: any) {
       toast.error(e?.response?.data?.detail || t("redexpres.errorCrearMes"));
       throw e;
@@ -232,6 +238,9 @@ export default function PlanillaPedidosPage() {
   const visibleRows = filterOnly && !isSuperuser
     ? rows.filter((r) => r.can_edit)
     : rows;
+  // Lo que se ve en la tabla. El Excel y los totales siguen siendo de todos.
+  const filasDeLaTabla = isSuperuser ? filtrarLocales(visibleRows, busqueda) : visibleRows;
+  const buscando = isSuperuser && busqueda.trim() !== "";
 
   const confirmadoCount = rows.filter((r) => r.confirmado).length;
 
@@ -362,6 +371,41 @@ export default function PlanillaPedidosPage() {
         />
       )}
 
+      {/* Buscador: solo para quien ve la planilla entera */}
+      {isSuperuser && selectedMes && rows.length > 0 && !loading && (
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="relative w-full sm:w-80">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" aria-hidden />
+            <input
+              type="text"
+              enterKeyHint="search"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Escape") setBusqueda(""); }}
+              placeholder={t("redexpres.buscarLocal")}
+              aria-label={t("redexpres.buscarLocal")}
+              className="input text-sm w-full pl-9 pr-9"
+            />
+            {busqueda && (
+              <button
+                type="button"
+                onClick={() => setBusqueda("")}
+                aria-label={t("redexpres.borrarBusqueda")}
+                title={t("redexpres.borrarBusqueda")}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              >
+                <X size={14} aria-hidden />
+              </button>
+            )}
+          </div>
+          {buscando && (
+            <span className="text-xs text-slate-500 dark:text-slate-400" aria-live="polite">
+              {t("redexpres.mostrandoLocales", { count: filasDeLaTabla.length, total: rows.length })}
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Table */}
       {loading ? (
         <div className="card p-10 flex items-center justify-center">
@@ -415,7 +459,7 @@ export default function PlanillaPedidosPage() {
                 </tr>
               </thead>
               <tbody>
-                {visibleRows.map((row) => {
+                {filasDeLaTabla.map((row) => {
                   const isSaving = savingRow === row.local_nombre;
                   const isConfirming = confirmingRow === row.local_nombre;
                   const hasEdits = !!edits[row.local_nombre];
@@ -541,6 +585,16 @@ export default function PlanillaPedidosPage() {
               </tbody>
             </table>
           </div>
+          {buscando && filasDeLaTabla.length === 0 && (
+            <div className="p-8 flex flex-col items-center text-center gap-3">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                {t("redexpres.ningunLocal", { busqueda: busqueda.trim() })}
+              </p>
+              <button type="button" onClick={() => setBusqueda("")} className="btn-secondary text-xs">
+                {t("redexpres.borrarBusqueda")}
+              </button>
+            </div>
+          )}
 
           {/* Footer */}
           <div className="px-4 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-900/50 flex items-center justify-between">

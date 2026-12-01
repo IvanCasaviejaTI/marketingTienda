@@ -4,11 +4,14 @@
  *
  * Y que las cantidades sean enteros desde 0 (lib/redexpres/cantidades.ts).
  *
+ * Y el buscador de locales de la Planilla (lib/redexpres/buscar.ts).
+ *
  *     npm run test:redexpres
  */
 import { conEdicion, sinLoGuardado, type Ediciones } from './ediciones'
 import { estadoDelPedido, mesExiste } from './estado'
 import { limpiarCantidad, teclaEnCantidad } from './cantidades'
+import { filtrarLocales, normalizarParaBuscar } from './buscar'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -86,6 +89,23 @@ igual('fila confirmada: confirmado', estadoDelPedido([dic26], dic26, { confirmad
 igual('fila sin confirmar: abierto', estadoDelPedido([dic26], dic26, { confirmado: false }), 'abierto')
 igual('todavía sin fila: abierto', estadoDelPedido([dic26], dic26, undefined), 'abierto')
 igual('mesExiste distingue el año', [mesExiste([dic26], dic26), mesExiste([dic26], dic27)], [true, false])
+
+console.log('Buscar un local en la Planilla')
+const filas = ['Nativo Florida', 'Costa Verde (600)', 'MAROÑAS (366)', 'ALTOSUR 4 (545)', 'ALTOSUR 1 (425)', 'Abast. San Ramón (393)']
+  .map((local_nombre) => ({ local_nombre }))
+const nombres = (q: string) => filtrarLocales(filas, q).map((f) => f.local_nombre)
+igual('sin búsqueda, todos (y la misma lista)', filtrarLocales(filas, '') === filas, true)
+igual('solo espacios es como no buscar', nombres('   ').length, filas.length)
+igual('una parte del nombre', nombres('costa'), ['Costa Verde (600)'])
+igual('sin importar mayúsculas', nombres('COSTA verde'), ['Costa Verde (600)'])
+igual('las palabras en cualquier orden', nombres('verde costa'), ['Costa Verde (600)'])
+igual('«maroñas» encuentra MAROÑAS', nombres('maroñas'), ['MAROÑAS (366)'])
+igual('«maronas», sin la ñ, también', nombres('maronas'), ['MAROÑAS (366)'])
+igual('«ramon» sin tilde encuentra San Ramón', nombres('ramon'), ['Abast. San Ramón (393)'])
+igual('el número del local', nombres('545'), ['ALTOSUR 4 (545)'])
+igual('«altosur» trae los dos, en el mismo orden', nombres('altosur'), ['ALTOSUR 4 (545)', 'ALTOSUR 1 (425)'])
+igual('nada coincide: vacío', nombres('pocitos'), [])
+igual('normalizar saca tildes y mayúsculas', normalizarParaBuscar('Ñandú ÁÉÍÓÚ'), 'nandu aeiou')
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)
