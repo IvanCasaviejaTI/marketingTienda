@@ -15,25 +15,48 @@ Lo de la base (`lista`) y lo puro (`validar`, `nombre_limpio`,
 `puede_adjuntar`) están juntos; lo puro se prueba sin base
 (tests/test_adjuntos_del_pedido.py). Las rutas están en
 app/api/routes/adjuntos.py.
+
+Desde el 01/12/2026 (0095) los comentarios de la tarjeta también llevan
+archivos, con este mismo sistema (Ivan, mostrando «Comentarios y actividad»:
+«acá tendrías que poner adjunto también»): los mismos tipos, el mismo peso por
+archivo y el mismo tope para todos (`exigir_lugar`), hasta
+MAX_ADJUNTOS_POR_COMENTARIO por comentario. Se suben con el comentario (ver
+`comentar` en app/api/routes/entregas.py) y se bajan por la misma ruta que
+los del pedido. No cuentan entre los 5 del pedido ni aparecen en él.
 """
 from __future__ import annotations
 
 import io
+import logging
 import secrets
 import zipfile
 
-from sqlalchemy import select
+from fastapi import HTTPException
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.models.adjuntos import CalendarioAdjunto
 from app.models.calendario import CalendarioTarea
+from app.services.espacio import entra, hay_lugar
+
+logger = logging.getLogger(__name__)
 
 MB = 1024 * 1024
 # Un Excel de 1.000 productos pesa unos 140 KB; un PDF con referencias, unos
 # pocos MB. Más grande que esto, va como link en el detalle.
 MAX_BYTES_ADJUNTO = 10 * MB
-# Por tarea.
+# Por tarea (los del pedido).
 MAX_ADJUNTOS = 5
+# Por comentario (01/12/2026). Las imágenes llegan comprimidas del navegador
+# (1600 px, JPEG): una foto del teléfono queda en unos cientos de KB.
+MAX_ADJUNTOS_POR_COMENTARIO = 5
+
+_LLENO = (
+    "Los archivos adjuntos de todas las tareas ya ocupan el lugar que tienen en la base ({tope} MB). "
+    "Sacá los de tareas que ya pasaron, o avisale a quien administra Core Tienda. El archivo no se guardó."
+)
+_BASE_LLENA = "La base está casi llena: avisale a quien administra Core Tienda. El archivo no se guardó."
 
 _OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"  # .xls y .doc (los de antes de 2007)
 
@@ -136,15 +159,55 @@ def nuevo_id() -> str:
     return f"ad-{secrets.token_hex(8)}"
 
 
+def resumen_de_adjuntos(nombres: list[str]) -> str:
+    """Lo que dice el aviso de un comentario que es solo archivos: «Adjuntó
+    «Listado.xlsx».» o «Adjuntó 3 archivos.» (01/12/2026). Pura."""
+    if len(nombres) == 1:
+        return f"Adjuntó «{nombres[0]}»."
+    return f"Adjuntó {len(nombres)} archivos."
+
+
+async def exigir_lugar(db: AsyncSession, nuevos: int) -> None:
+    """Que `nuevos` bytes de adjuntos entren: en el tope de todos los
+    adjuntos (ADJUNTOS_TOPE_MB, los del pedido y los de los comentarios
+    juntos) y en la base (BASE_TOPE_MB). Si no, 507 con qué hacer: no se
+    guarda y no se borra nada solo."""
+    ocupan = (await db.execute(select(func.coalesce(func.sum(CalendarioAdjunto.tamano), 0)))).scalar_one()
+    if not entra(ocupan, nuevos, settings.ADJUNTOS_TOPE_MB):
+        logger.error(
+            "adjuntos: los archivos adjuntos ocupan %.1f MB y su tope es %d MB (ADJUNTOS_TOPE_MB): "
+            "no se guardaron %.0f KB. No se borra nada.",
+            ocupan / MB, settings.ADJUNTOS_TOPE_MB, nuevos / 1024,
+        )
+        raise HTTPException(status_code=507, detail=_LLENO.format(tope=settings.ADJUNTOS_TOPE_MB))
+    if not await hay_lugar(db, nuevos):
+        raise HTTPException(status_code=507, detail=_BASE_LLENA)
+
+
+async def de_los_comentarios(db: AsyncSession, tarea_id: str) -> dict[str, list[dict]]:
+    """Lo adjuntado a cada comentario de la tarjeta, sin los bytes: id del
+    comentario -> [{id, nombre, tipo, tamano}]. Una sola consulta."""
+    out: dict[str, list[dict]] = {}
+    for aid, comentario_id, nombre, mime, tamano in (await db.execute(
+        select(CalendarioAdjunto.id, CalendarioAdjunto.comentario_id, CalendarioAdjunto.nombre,
+               CalendarioAdjunto.tipo_mime, CalendarioAdjunto.tamano)
+        .where(CalendarioAdjunto.tarea_id == tarea_id, CalendarioAdjunto.comentario_id.isnot(None))
+        .order_by(CalendarioAdjunto.created_at, CalendarioAdjunto.id)
+    )).all():
+        out.setdefault(comentario_id, []).append({"id": aid, "nombre": nombre, "tipo": mime, "tamano": tamano})
+    return out
+
+
 async def lista(
     db: AsyncSession, tarea: CalendarioTarea, usuario_id: int, *, gestiona: bool, pide: bool,
 ) -> list[dict]:
-    """Los adjuntos de `tarea`, sin los bytes. Desde la 0090 cada tarea tiene
-    los suyos: ya no hay tarea de afuera de la que heredarlos."""
+    """Los adjuntos del pedido de `tarea`, sin los bytes. Desde la 0090 cada
+    tarea tiene los suyos: ya no hay tarea de afuera de la que heredarlos.
+    Los de los comentarios no (0095): esos se ven en su comentario."""
     filas = (await db.execute(
         select(CalendarioAdjunto.id, CalendarioAdjunto.nombre,
                CalendarioAdjunto.tipo_mime, CalendarioAdjunto.tamano, CalendarioAdjunto.created_at)
-        .where(CalendarioAdjunto.tarea_id == tarea.id)
+        .where(CalendarioAdjunto.tarea_id == tarea.id, CalendarioAdjunto.comentario_id.is_(None))
         .order_by(CalendarioAdjunto.created_at, CalendarioAdjunto.id)
     )).all()
     puedo_sacar = puede_adjuntar(usuario_id, tarea.creado_por_id, gestiona=gestiona, pide=pide)
