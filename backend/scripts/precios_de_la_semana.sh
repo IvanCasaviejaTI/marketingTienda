@@ -15,7 +15,14 @@
 # «Precios competencia AAAA-MM-DD (resumen).xlsx».
 set -u
 DIR="${1:-/tmp/precios}"
-TOPE_POR_CADENA="${TOPE_POR_CADENA:-100m}"
+# Topes (estimado del 01/12/2026: la corrida entera, 1 a 2 horas). GDU baja
+# ~66.000 productos × 72 sucursales (~30 min); FarmaShop tiene páginas de 10
+# a 25 s (30 a 75 min); las demás son chicas. Con todos los topes, el peor
+# caso es ~4 h 30. TOPE_POR_CADENA pisa todos (para probar).
+tope() {
+  if [ -n "${TOPE_POR_CADENA:-}" ]; then echo "$TOPE_POR_CADENA"; return; fi
+  case "$1" in GDU) echo 60m ;; FarmaShop) echo 90m ;; *) echo 20m ;; esac
+}
 cd "$(dirname "$0")/.."
 mkdir -p "$DIR"
 rm -f "$DIR/LISTO"
@@ -29,9 +36,9 @@ export ENCRYPTION_KEY="${ENCRYPTION_KEY:-Y2q_vIGd2FgQ4CqY3Fh3du3ZehOWmx4pVHPfpJC
 
 PY="${PYTHON:-python3}"
 for cadena in GDU Ta-Ta ElDorado LOi FarmaShop Pigalle BlackDog Electrohogar CoverCompany; do
-  echo "=== $cadena $(date +%H:%M:%S)"
-  timeout "$TOPE_POR_CADENA" "$PY" scripts/scrapeo_total.py --dir "$DIR" --cadenas "$cadena" --sin-excel \
-    || echo "!!! $cadena terminó con error o pasó el tope ($TOPE_POR_CADENA)"
+  echo "=== $cadena $(date +%H:%M:%S) (tope $(tope "$cadena"))"
+  timeout "$(tope "$cadena")" "$PY" scripts/scrapeo_total.py --dir "$DIR" --cadenas "$cadena" --sin-excel \
+    || echo "!!! $cadena terminó con error o pasó el tope ($(tope "$cadena"))"
 done
 
 echo "=== Excel liviano $(date +%H:%M:%S)"
