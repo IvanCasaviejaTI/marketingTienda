@@ -45,3 +45,4 @@
 - 01/12/2026 · Ivan cambió en el repo la regla del correo (excepción: si él lo pide, se puede escribir a un compañero de su mismo dominio) y pidió mandar el mensaje de ánimo. El envío quedó frenado por los permisos de la rutina, cuyas instrucciones guardadas siguen diciendo «nunca a una dirección nueva»: el cambio en el repo no alcanza, hay que actualizar la rutina. Clara le pasó el texto para reenviar o ponerla en copia.
 - 01/12/2026: salió el mensaje de ánimo a F. Gómez (pedido de Ivan)
 - 01/12/2026: salió la presentación a E. Patka (pedido de Ivan)
+- 01/12/2026: salió el mensaje a C. Rojas (pedido de Ivan)
