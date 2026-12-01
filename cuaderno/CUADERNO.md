@@ -5,7 +5,7 @@ plataforma con las cuentas del equipo, la agencia y un local. Lo mantiene el
 Equipo nocturno cada noche (ver `.claude/skills/cuaderno-de-hallazgos/SKILL.md`
 en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detalle.
 
-**Resumen:** 102 abiertos (93 confirmados, 1 pedido de Ivan, 8 para confirmar) · 2 en curso (las tarjetas, las arregla Claude, pedido de Ivan del 26/11) · 27 hechos · 1 descartado. Última noche: 27/11/2026 (viernes): recorrido de Sofía (ciclo completo con la agencia en el celular, Administración/perfil/Guía/Don Tino/olvidé mi contraseña/conectar calendario, barrido con datos sin alertas 🔴/🟠) + Martina a ciegas (agencia corrigiendo en el celular: lograda en 19 pasos; jefa dando acceso a una persona nueva: abandonada) + Lucía (hojas restantes). 7 nuevos: H-126 🟠, H-123 🟡, H-124 🟡, H-127 🟡, H-125 ⚪, H-128 ⚪, H-129 ⚪. H-005 confirmado en pantalla; H-003 y H-069 suman; ya no pasa H-108; H-090 confirmado arreglado. Desde la noche anterior en `main` solo entró el #101 (no cierra hallazgos abiertos). Antes: 26/11 noche, 6 nuevos (H-111…H-116).
+**Resumen:** 102 abiertos (93 confirmados, 1 pedido de Ivan, 8 para confirmar) · 1 en curso (las tarjetas, las arregla Claude, pedido de Ivan del 26/11) · 33 hechos · 1 descartado. Última noche: 01/12/2026 (martes): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular, zona «Entregas y tablero»: entrega solo con link desde la notebook, Mis tareas en notebook y celular, arrastre a Finalizado; Mi pedido y perfil del local; barrido con datos en notebook y celular claro, sin alertas 🔴/🟠). 5 nuevos: H-131 🟡, H-132 🟡, H-135 🟡 (Sofía y Martina a ciegas: equipo revisando lo de hoy, lograda con dificultad; agencia entregando con link en el celular, lograda), H-133 y H-134 (Lucía); Lucía confirmó H-002, H-026, H-069, H-116, H-025, H-099, H-101 y H-003. Pasan a Hechos las 6 del PR #102 (H-126, H-124, H-085, H-084, H-122, H-125; confirmadas en pantalla H-126, H-124, H-085 y H-084) y la parte de la campanita de H-005; de H-061 quedan los códigos y la Auditoría, y «1 acciones» sigue (H-029). Antes: 27/11, 7 nuevos (H-123…H-129).
 
 > Arranque (24/11/2026): los confirmados salen del primer recorrido de prueba
 > del entorno y de leer el código; los «para confirmar» salen del mapa de la
@@ -17,15 +17,6 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. Siguen descriptos abajo, en Abiertos, hasta que entren a `main`. **La noche no los toma:** elegí de lo que sigue en Abiertos.
 
 - **Tarjetas** (ramas `feat/tarjetas-p1-back` y `feat/tarjetas-p1-front`, parte 1; la parte 2, armar el pedido pieza por pieza, viene después): pedido de Ivan del 26/11 — sin «entrega 1, entrega 2», el pedido armado pieza por pieza, revisar por pieza, la IA mira solo lo que llegó y un solo estilo. Incluye H-094 y H-089.
-
-- **Noche del 27/11** (rama `nocturno/2026-11-27-noche-de-mejoras`, PR #102, 6 mejoras, cada una probada por Ramiro en VERDE). **Ivan dijo ok (27/11, por mail) y entró a `main` (27/11).** La próxima noche los pasa a Hechos:
-  1. H-126 · Administración fija abajo del menú y flecha de «el menú sigue».
-  2. H-124 (y la parte de la campanita de H-005) · la Guía dice que llevar a Finalizado aprueba; el número de la campanita baja al mover. La pregunta al soltar en Finalizado (resto de H-005) queda para después de «Tarjetas» (Tomás).
-  3. H-085 · Mi pedido y la Planilla solo aceptan enteros desde 0, con aviso.
-  4. H-084 · el local ve quién cambia su contraseña en vez del formulario; la Guía del local ya no habla de los 60 días.
-  5. H-122 · «Reintentar las que fallaron» anda con el lote cerrado.
-  6. H-061 (parte: plurales «15 permisos» en toda la app) + H-125 · «Cuenta automática (no es una persona)». Lo demás de H-061 (códigos de permisos, Auditoría) sigue abierto.
-  Frenado por Tomás: H-003 (un cartel está en la zona de «Tarjetas»; va junto, después).
 
 ## Abiertos (de más a menos importante)
 
@@ -41,6 +32,8 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 
 > **Orden del 27/11 noche** (varias mejoras por noche, en una sola rama; fuera de lo que toca «Tarjetas»: ficha, revisión y entrega, H-089, H-094, H-097, H-113, H-114, H-123, H-127, H-128): 1) Administración a la vista en el menú (H-126); 2) arrastrar a Finalizado no aprueba sin mirar + la Guía dice la verdad (H-005, H-124); 3) Mi pedido no acepta negativos sin avisar (H-085); 4) el local no llena «Cambiar contraseña» para nada (H-084); 5) «Reintentar las que fallaron» en RRSS (H-122); 6) carteles «sin acceso» con la palabra justa y un solo estilo (H-003); 7) Administración en palabras (H-061, H-125).
 
+> **Orden del 01/12 noche** (hasta tres mejoras en una rama; fuera de «Tarjetas»: ficha, revisión y entrega, H-089, H-094, H-097, H-113, H-114, H-123, H-127, H-128, H-135; H-005 espera a «Tarjetas»): 1) Materiales se lee (H-002); 2) pedidos con nombre propio (H-131); 3) «vence hoy» en Mis tareas (H-132); 4) «1 acción» y plurales que quedaron (H-029, parte de H-061); 5) letra gris y botones apagados en Diccionario, Convertidor y Cuentas (H-069, H-116); 6) Tinín y RRSS en el celular (H-133, H-134).
+
 ### H-089 · «Comparar con la versión 1» pone lado a lado dos piezas distintas
 - **Gravedad:** 🟠 Traba · **Quién:** equipo (quien revisa) · **Dónde:** ficha de la tarjeta → Revisar ahora → «Comparar con la versión 1», notebook
 - **Qué ve una persona:** «ANTES · VERSIÓN 1» muestra el cuadrado 1080×1080 y «AHORA · VERSIÓN 2» el header 1920×400. No hay forma de elegir qué pieza comparar. Además «Dejar de comparar» queda violeta lleno al lado del «Avanzar» verde (dos botones principales).
@@ -49,15 +42,6 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Evidencia:** ![H-089](procesos-2026-11-26/img/H-089.jpg)
 - **Idea de arreglo:** comparar pieza por pieza, emparejando por medida (o dejar elegir cuál).
 - **Visto:** 26/11 (Lucía) · proceso P23
-
-### H-122 · «Reintentar las que fallaron» nunca anda en la Validación de RRSS: cada placa dice «Esta validación ya está cerrada»
-- **Gravedad:** 🟠 Traba · **Quién:** equipo (quien valida placas) · **Dónde:** Redes sociales → Validación de RRSS, notebook
-- **Qué ve una persona:** CatTi no pudo leer dos placas y el botón «Reintentar las que fallaron (2)» queda arriba. Al tocarlo, cada placa vuelve con «Esta validación ya está cerrada» y el botón sigue ahí para siempre.
-- **Por qué importa:** si CatTi falla en una placa, la única salida es rehacer toda la validación desde cero (el mailing o la planilla y todas las placas).
-- **Cómo repetirlo:** validar un lote donde alguna placa dé «No se pudo leer» (con la IA simulada alcanza una placa sin pareja), esperar a que el lote se cierre y tocar «Reintentar las que fallaron».
-- **Evidencia:** ![H-122](recorridos/2026-11-26/H-122.jpg) (los POST de las placas dan 400)
-- **Idea de arreglo:** que reintentar reabra el lote para esas placas, o que el lote no se cierre mientras haya placas para reintentar.
-- **Visto:** 26/11 (Ramiro, revisando el #100; ya pasaba en `main` desde el 21/09/2026)
 
 ### H-095 · Si la agencia manda una versión mientras revisás, «recargá» te borra la marca que ya escribiste
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (quien revisa) · **Dónde:** ficha → Revisar ahora
@@ -74,7 +58,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Por qué importa:** la agencia tiene que traducir; «fase» y «Entrega 2» no son palabras de la gente (la gente dice «ronda» o «cambio»).
 - **Cómo repetirlo:** reabrir una tarjeta aprobada y mirar la tarjeta y el aviso de la agencia.
 - **Evidencia:** capturas m-agencia2 y 033 de Lucía; 062 de Martina.
-- **Visto:** 26/11 (Lucía, Martina y Ramiro) · procesos P19, P25, P29 · 26/11 noche (sigue: «Revisar la versión 1 de Entrega», «¡Aprobada! Era la última fase», avisos «versión 2 de Entrega») · 27/11 (sigue: aviso «entregó la versión 1 de Entrega en…», «Revisar la versión 1 de Entrega», «¡Aprobada! Era la última fase»)
+- **Visto:** 26/11 (Lucía, Martina y Ramiro) · procesos P19, P25, P29 · 26/11 noche (sigue: «Revisar la versión 1 de Entrega», «¡Aprobada! Era la última fase», avisos «versión 2 de Entrega») · 27/11 (sigue: aviso «entregó la versión 1 de Entrega en…», «Revisar la versión 1 de Entrega», «¡Aprobada! Era la última fase») · 01/12 (sigue: «Revisar la versión 1 de Entrega», aviso «entregó la versión 1 de Entrega en…», «Era la última fase: la tarea quedó hecha»; y al pedir cambios solo con un comentario, sin marcas, el aviso verde dice «volvió a la agencia con tus marcas»)
 
 ### H-094 · La revisión con IA dice «encontró 2 cosas» y muestra una; el control previo no avisa la medida que falta
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo y agencia · **Dónde:** revisión de la versión (equipo) y control previo al entregar (agencia)
@@ -83,7 +67,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Cómo repetirlo:** pedido con dos medidas escritas a mano → la agencia entrega una sola → mirar el control previo y después la revisión.
 - **Evidencia:** capturas 039, 049 y 052 de Sofía; 027 de Martina.
 - **Ojo:** la IA de pruebas es simulada: lo que se juzga es el conteo y el chequeo de medidas (que no depende de la IA), no lo que «ve».
-- **Visto:** 26/11 (Sofía y Martina) · procesos P19, P26 · 26/11 noche (sigue: a la agencia le muestra 1 cosa; al equipo «La IA encontró 3 cosas» en v1 y «4 cosas» en v2, con una sola tarjeta a la vista. El control previo **sí** avisó «Pieza que falta: Dobles (mobile) 315×405» antes de mandar: esa parte ya no pasa) · 27/11 (sigue: «La IA encontró 2 cosas para mirar» con una sola en la lista; el control previo de la agencia sí avisó la pieza que faltaba, Dobles mobile 315×405)
+- **Visto:** 26/11 (Sofía y Martina) · procesos P19, P26 · 26/11 noche (sigue: a la agencia le muestra 1 cosa; al equipo «La IA encontró 3 cosas» en v1 y «4 cosas» en v2, con una sola tarjeta a la vista. El control previo **sí** avisó «Pieza que falta: Dobles (mobile) 315×405» antes de mandar: esa parte ya no pasa) · 27/11 (sigue: «La IA encontró 2 cosas para mirar» con una sola en la lista; el control previo de la agencia sí avisó la pieza que faltaba, Dobles mobile 315×405) · 01/12 (sigue: al revisar la v1 dice «La IA encontró 2 cosas para mirar» con una sola en la lista; el control previo de la agencia sí avisó «Pieza que falta: Dobles (mobile) 315×405»)
 
 ### H-005 · Arrastrar una tarjeta a «Finalizado» la aprueba sin preguntar ni mirar la entrega (y la Guía dice que no aprueba)
 - **Gravedad:** 🟠 · **Quién:** equipo, agencia · **Dónde:** tablero `/entregas`
@@ -95,16 +79,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Por qué importa:** un arrastre sin querer (o con el dedo en el celular, que también arrastra) aprueba una pieza que nadie miró, y la agencia recibe «aprobada». Quien lee la Guía cree que arrastrar es seguro.
 - **Evidencia:** ![H-005](recorridos/2026-11-27/H-005.jpg) ![H-005 campanita](recorridos/2026-11-27/H-005-campanita.jpg)
 - **Idea de arreglo:** al soltar en «Finalizado» abrir la revisión (o pedir «¿Aprobar sin revisar?»), y que aprobar por arrastre limpie los avisos como H-111.
-- **Visto:** 26/11 (Ramiro: confirmado del lado del servidor) · 27/11 (Sofía: confirmado en pantalla)
-
-### H-124 · La Guía dice que mover una tarjeta «no aprueba nada» y que los tableros son «Publicis, Another Monday, Diseñadores y Otras»
-- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (y quien llega nuevo) · **Dónde:** Guía de uso `/ayuda` → «Tableros: las piezas con las agencias», notebook
-- **Qué ve una persona:** busca «aprobar» en la Guía y lee «Moverla a mano no entrega ni aprueba nada: solo la acomoda»; en el tablero, arrastrarla a «Finalizado» la aprueba y le avisa a la agencia (H-005). La misma ficha dice «Pestañas por tablero: Publicis, Another Monday, Diseñadores y Otras», pero desde el #99 cada agencia tiene su pestaña con su nombre («Agencia de prueba», «Agencia Norte») y «Otras» ya no está.
-- **Por qué importa:** la Guía es lo que se lee para no equivocarse; acá le asegura a la persona que arrastrar es seguro justo en lo único que no lo es.
-- **Cómo repetirlo:** equipo → Guía de uso → buscar «aprobar» → «Qué podés hacer».
-- **Evidencia:** ![H-124](recorridos/2026-11-27/H-124.jpg)
-- **Idea de arreglo:** corregir esos dos renglones (y, si se arregla H-005, que la Guía diga lo que quede).
-- **Visto:** 27/11 (Sofía)
+- **Visto:** 26/11 (Ramiro: confirmado del lado del servidor) · 27/11 (Sofía: confirmado en pantalla) · 01/12 (Sofía: sigue: arrastrar «Navidad semana 1 - Banners» con la v2 sin abrir de «Esperando feedback» a «Finalizado» la aprueba sin preguntar, «Aprobada: quedó en Finalizado. Le avisamos a quien la hizo.». **La parte de la campanita ya no pasa** (#102): después de arrastrar, Notificaciones queda sin número) ![H-005](recorridos/2026-12-01/H-005.jpg)
 
 ### H-123 · Al pedir cambios con una marca y un comentario, la agencia lee «Lo que hay que corregir (1)» y la marca queda abajo de la imagen
 - **Gravedad:** 🟡 Desprolijo · **Quién:** agencia · **Dónde:** ficha de la tarjeta (Volvió con cambios), celular
@@ -132,17 +107,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Cómo repetirlo:** agencia → tarjeta → Entregar.
 - **Evidencia:** ![H-128](recorridos/2026-11-27/H-128.jpg)
 - **Ojo:** formulario de entrega, zona de «Tarjetas» (En curso).
-- **Visto:** 27/11 (Martina a ciegas)
-
-### H-126 · Quien administra no encuentra dónde dar de alta a una persona: «Administrador» está al fondo del menú, sin señal de que siga
-- **Gravedad:** 🟠 Traba · **Quién:** jefatura (quien administra) · **Dónde:** menú lateral → Herramientas, notebook 1366×768
-- **Qué ve una persona:** Martina (a ciegas, como la jefa) tenía que darle acceso a una diseñadora nueva. Abrió Herramientas: el menú muestra Materiales, Redes sociales y Medios hasta «Dashboard» y se corta, sin sombra, flecha ni barra que diga que hay más. «Administrador» está debajo de Medios, Loyalty, Finanzas y Comercial, en «Configuración». Probó Mi perfil (dice SUPER ADMIN y no ofrece sumar gente) y el botón «Equipo» del calendario (lleva a «Carga del equipo»). Abandonó en el paso 11 (1 de 7).
-- **Por qué importa:** dar de alta a una persona o a una agencia nueva es lo que Ivan quiere que sea fácil («varias agencias a la vez»); hoy depende de saber que hay que bajar el menú hasta el final.
-- **Cómo repetirlo:** equipo (superadmin) en notebook 1366×768 → abrir Herramientas → buscar Administración sin bajar el menú.
-- **Evidencia:** ![H-126](recorridos/2026-11-27/H-126.jpg) ![H-126 Equipo](recorridos/2026-11-27/H-126-equipo.jpg) (Sofía confirmó con el texto del menú, 27/11: «Configuración → Administrador» queda abajo de «Comercial»; en la captura de /admin el menú también se corta en «Dashboard»)
-- **Ojo:** la rueda de Martina movía el calendario, no el menú (límite de su herramienta); una persona con mouse puede bajar el menú, pero nada le avisa que hay más.
-- **Idea de arreglo:** subir «Administración» arriba de Herramientas para quien tiene el permiso (o fijo abajo, junto a Mi perfil), y que el menú muestre que sigue (sombra al pie).
-- **Visto:** 27/11 (Martina a ciegas; Sofía)
+- **Visto:** 27/11 (Martina a ciegas) · 01/12 (Martina a ciegas en el celular: el botón «Entregar versión 1» apagado, «hasta 4 imágenes» arriba y el campo «Link al original» abajo de todo, casi fuera de la pantalla, cuando lo que traía era solo un link; capturas 010/011)
 
 ### H-098 · La pestaña abierta de la agencia no se pone al día sola
 - **Gravedad:** 🟡 Desprolijo · **Quién:** agencia · **Dónde:** Mi tablero `/entregas`, notebook
@@ -150,7 +115,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Por qué importa:** la agencia deja el tablero abierto todo el día y trabaja sobre algo viejo. (La ficha de la acción del equipo sí se pone al día en ~15 s.)
 - **Cómo repetirlo:** agencia con el tablero abierto → el equipo pide cambios → mirar la pestaña sin recargar.
 - **Evidencia:** captura 051 de Martina.
-- **Visto:** 26/11 (Martina a ciegas) · proceso P22 · 26/11 noche (**no se repitió**: con la ficha abierta en la pestaña de la agencia y en la del equipo, cada cambio del otro apareció solo al volver a la pestaña, sin recargar; si Martina tampoco lo ve, pasa a Hechos) · 27/11 (**no se repitió otra vez**: la ficha abierta en el celular de la agencia mostró sola, sin recargar, «Volvió con cambios» unos segundos después de que el equipo pidió cambios)
+- **Visto:** 26/11 (Martina a ciegas) · proceso P22 · 26/11 noche (**no se repitió**: con la ficha abierta en la pestaña de la agencia y en la del equipo, cada cambio del otro apareció solo al volver a la pestaña, sin recargar; si Martina tampoco lo ve, pasa a Hechos) · 27/11 (**no se repitió otra vez**: la ficha abierta en el celular de la agencia mostró sola, sin recargar, «Volvió con cambios» unos segundos después de que el equipo pidió cambios) · 01/12 (**no se repitió por tercera vez**: la ficha abierta en el celular de la agencia pasó sola a «Volvió con cambios» y a «Finalizada»; la ficha de la acción del equipo pasó de «Le toca a Agencia de prueba: entregar» a «Te toca: revisar la versión 1» en menos de 30 s, sin recargar)
 
 ### H-113 · La versión aprobada dice «Aprobada · Agencia de prueba»: no se sabe quién de Tienda la aprobó
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (y jefatura) · **Dónde:** ficha de la tarjeta → Versiones, notebook
@@ -176,15 +141,6 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Lo que pide Ivan** ([comentario](https://github.com/IvanCasaviejaTI/marketingTienda/issues/82#issuecomment-7169163795)): «una sección o botón de Sugerencias donde puedan dejar comentarios. Cada sugerencia tendría un estado visible (Recibida, En evaluación, Implementada), así ven que su aporte se tiene en cuenta». Sirve para priorizar con información real de quienes la usan.
 - **Visto:** 25/11 (pedido de Ivan)
 
-### H-085 · Mi pedido: una cantidad negativa da «Error al guardar» y queda escrita como si estuviera
-- **Gravedad:** 🟠 Traba · **Quién:** local · **Dónde:** Mi pedido `/redexpres/mi-pedido`, cualquier casilla, notebook
-- **Qué ve una persona:** escribe -5 en «Afiche 54×74», sale de la casilla: aviso rojo «Error al guardar Nativo Florida» y el -5 sigue en la casilla; en la base quedó vacío. Con 99999999 baja a 20 y avisa «Máximo 20 por sucursal» (bien); con 2.5 guarda 2 sin decir nada.
-- **Por qué importa:** el local cree que pidió algo que no quedó, y el error no dice qué casilla ni qué hacer (un guion de más se tipea fácil en el celular).
-- **Cómo repetirlo:** local → Mi pedido (mes abierto) → escribir -5 en una casilla → salir.
-- **Evidencia:** ![H-085](procesos-2026-11-26/img/H-085.jpg)
-- **Idea de arreglo:** no dejar escribir negativos ni decimales (como con el máximo), o volver la casilla a lo guardado y decir cuál falló.
-- **Visto:** 26/11 (Ramiro) · procesos P40, P56
-
 ### H-086 · Desconfirmar un pedido: solo lo ve el superadmin y es una «✕» de 10 px sin explicación
 - **Gravedad:** 🟠 Traba · **Quién:** equipo de Redexpres (gestión) y, de rebote, el local · **Dónde:** Planilla `/redexpres/planilla`, columna Estado, notebook
 - **Qué ve una persona:** en la fila confirmada, «Confirmado» y una ✕ gris chiquita, sin texto ni explicación al pasar el mouse; tocarla desconfirma sin preguntar. La ✕ solo se dibuja para superadmin, aunque el servidor deja desconfirmar a cualquiera con permiso de gestionar Redexpres.
@@ -193,15 +149,6 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Evidencia:** ![H-086](procesos-2026-11-26/img/H-086.jpg)
 - **Idea de arreglo:** botón «Volver a abrir» con texto, para quien tenga el permiso de gestión, con confirmación dentro de la pantalla.
 - **Visto:** 26/11 (Sofía) · proceso P41
-
-### H-084 · Al local le dejan llenar «Cambiar contraseña» y recién al final le dicen que no puede
-- **Gravedad:** 🟠 Traba · **Quién:** local · **Dónde:** Mi perfil `/perfil`, notebook y celular
-- **Qué ve una persona:** el formulario «Cambiar contraseña» está, se deja llenar entero y al tocar «Actualizar contraseña» sale en rojo «Los usuarios de sucursal no pueden cambiar su propia contraseña — pedile a un administrador que la resetee».
-- **Por qué importa:** el encargado pierde tiempo, cree que se equivocó y no sabe a quién pedírselo (la contraseña se vence cada 60 días). Era el «pendiente de ver» de H-010.
-- **Cómo repetirlo:** local → Mi perfil → completar los tres campos → Actualizar contraseña.
-- **Evidencia:** ![H-084](procesos-2026-11-26/img/H-084.jpg) (el mail de prueba tapado)
-- **Idea de arreglo:** para el local, en vez del formulario, un texto «Tu contraseña la cambia marketing: pedíselo a …».
-- **Visto:** 26/11 (Martina a ciegas) · procesos P03, P53 · 27/11 (Lucía: sigue)
 
 ### H-012 · Pasado el bloqueo del login, un solo error vuelve a dejar a la persona 15 minutos afuera
 - **Gravedad:** 🟠 Traba · **Quién:** todos (sobre todo el encargado de local) · **Dónde:** `/login`
@@ -217,7 +164,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Cómo repetirlo:** local con el mes sin abrir → Mi pedido → tocar Octubre; el equipo abre el mes → campanita del local.
 - **Evidencia:** captura 007 de Martina.
 - **Lucía (26/11 noche):** en el celular los 12 meses son palabras grises sin borde, de 28 px de alto, y no marcan el mes en curso: no parecen tocables. ![H-099](recorridos/2026-11-26/H-099-meses.jpg)
-- **Visto:** 26/11 (Martina a ciegas) · proceso P40 · 26/11 noche (Lucía: meses en el celular) · 27/11 (Lucía: sigue)
+- **Visto:** 26/11 (Martina a ciegas) · proceso P40 · 26/11 noche (Lucía: meses en el celular) · 27/11 (Lucía: sigue) · 01/12 (Lucía: sigue: los 12 meses en el celular del local, grises y de 28 px)
 
 ### H-044 · En la Planilla de pedidos no hay cómo buscar un local entre 60
 - **Gravedad:** 🟠 Traba · **Quién:** equipo de Redexpres · **Dónde:** `/redexpres/planilla`, notebook
@@ -307,7 +254,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Cómo repetirlo:** equipo → ir a `/materiales` en modo claro.
 - **Evidencia:** ![H-002](recorridos/2026-11-24/H-002.jpg) · contraste medido 1,1:1 (el mínimo es 4,5:1).
 - **Auditoría 25/11:** además, el texto de las tarjetas toca el borde (sin margen). ![H-002](auditoria-2026-11-25/img/H-002.jpg)
-- **Visto:** 24/11 · 25/11 (sigue en claro; en oscuro los títulos sí se leen) · 25/11 (auditoría) · 26/11 (Lucía: sigue) · 26/11 noche (Lucía: sigue) · 27/11 (sigue: el barrido mide 1.1:1 en «Generar cenefas»)
+- **Visto:** 24/11 · 25/11 (sigue en claro; en oscuro los títulos sí se leen) · 25/11 (auditoría) · 26/11 (Lucía: sigue) · 26/11 noche (Lucía: sigue) · 27/11 (sigue: el barrido mide 1.1:1 en «Generar cenefas») · 01/12 (barrido celular claro: sigue, los nombres de las herramientas no se leen) · 01/12 (Lucía: sigue en notebook y celular claro: los cuatro títulos casi blancos, 1,1:1)
 
 ### H-026 · En Campañas, Analytics y Conexiones el menú no marca dónde estás
 - **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dónde:** `/campaigns`, `/canales`, `/settings`, notebook
@@ -315,7 +262,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Por qué importa:** la persona no sabe en qué pantalla está ni cómo volver; el menú cambia de forma de una pantalla a otra.
 - **Cómo repetirlo:** equipo → /campaigns en 1366×768.
 - **Evidencia:** ![H-026](recorridos/2026-11-25/H-026.jpg)
-- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (Lucía: sigue) · 26/11 noche (Lucía: sigue)
+- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (Lucía: sigue) · 26/11 noche (Lucía: sigue) · 01/12 (Lucía: sigue: encabezados con ícono, sin ícono y centrado en columna angosta (Materiales, Diccionario, Mis tareas) frente a Campañas, Canales y Dashboard sin ícono pegados a la izquierda; mismo botón lila en Nueva tarjeta, Subir factura, Cargar archivo y Nuevo usuario))
 
 ### H-027 · Editor de cenefas en el celular: la barra de arriba se encima y se corta
 - **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dónde:** Editor de plantillas `/materiales/cenefas/v2`, celular
@@ -424,7 +371,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Por qué importa:** no queda claro cuál es la acción principal de la pantalla más usada.
 - **Cómo repetirlo:** equipo → /calendario con una acción en el mes.
 - **Evidencia:** hoja equipo-notebook-claro-1 (Lucía: V4-calendario-dos-principales)
-- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (sigue) · 27/11 (sigue: «1 acciones»)
+- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (sigue) · 27/11 (sigue: «1 acciones») · 01/12 (sigue después del #102: «Calendario comercial · 1 acciones» con una sola acción, en notebook y celular) ![H-029](recorridos/2026-12-01/H-029-1-acciones.jpg)
 
 ### H-052 · Tablero del equipo en el celular: el título en 8 renglones y ninguna tarjeta a la vista
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/entregas`, celular claro y oscuro
@@ -433,7 +380,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Cómo repetirlo:** equipo en el celular → Tablero.
 - **Evidencia:** ![H-052](auditoria-2026-11-25/img/H-052.jpg)
 - **Procesos 26/11:** captura 169 de Sofía; 043 de Lucía · proceso P27
-- **Visto:** 25/11 (Sofía y Lucía) · 26/11 (sigue) · 26/11 noche (Lucía: sigue) · 27/11 (mejoró: el título entra en una línea, pero la explicación ocupa 6 renglones y ninguna tarjeta se ve sin bajar)
+- **Visto:** 25/11 (Sofía y Lucía) · 26/11 (sigue) · 26/11 noche (Lucía: sigue) · 27/11 (mejoró: el título entra en una línea, pero la explicación ocupa 6 renglones y ninguna tarjeta se ve sin bajar) · 01/12 (barrido celular: sigue igual que el 27/11)
 
 ### H-051 · Calendario en el celular: una semana a la vista y filtros que se cortan
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/calendario` y `/campaigns`, celular
@@ -450,7 +397,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Cómo repetirlo:** equipo en el celular → Mis tareas → tocar una tarea vencida.
 - **Evidencia:** capturas 054/055 de Martina.
 - **Procesos 26/11:** en la notebook tampoco abre nada tocar el nombre de la tarea (Sofía) · proceso P28
-- **Visto:** 25/11 (Martina a ciegas) · 26/11 (también en notebook)
+- **Visto:** 25/11 (Martina a ciegas) · 26/11 (también en notebook) · 01/12 (Mis tareas en el celular: «Para revisar» con la tarjeta que vence hoy dice «Para el 01/12», sin «hoy»: ver H-132)
 
 ### H-004 · El nombre del mundo se corta y hay dos botones para cambiarlo
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** menú lateral y encabezado del calendario, notebook 1366×768
@@ -469,7 +416,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Idea de arreglo:** un solo cartel (el del candado, con botón) para todas.
 - **Auditoría 25/11:** sigue; además el local en /entregas deja un error en la consola (pide el tablero y recibe «no») y una dirección que no existe muestra otro cartel más, en inglés (H-058).
 - **Procesos 26/11:** Clientes VIP suma un cuarto estilo («Clientes VIP no es de Redexpres»); con un usuario sin permiso de calendario, «No tenés acceso al calendario» sigue sin salida (Sofía, Lucía, Ramiro) · procesos P49, P52, P55
-- **Visto:** 24/11 · 25/11 (sigue: en el local, /calendario, /mis-tareas y /entregas con escudo rojo sin botón; /mis-tareas dice «No tenés acceso al calendario.») (Lucía: en el local, Convertidor y /materiales dicen «No tenés acceso a las cenefas»; Diccionario «El diccionario no es de Redexpres» con otro dibujo y sin botón; hojas local-celular-claro-3 y local-notebook-oscuro-3) · 25/11 (auditoría) · 26/11 (sigue) · 26/11 noche (barrido: sigue igual en el local) · 26/11 noche (Lucía: además, el Convertidor le dice al local «No tenés acceso a las cenefas») · 27/11 (sigue: en el local, candado gris, escudo rojo sin botón y «no es de Redexpres» con punto rojo, en el mismo barrido) · 27/11 (Lucía: además, títulos con la palabra equivocada: /mis-tareas «No tenés acceso al calendario», /materiales y /materiales/convertidor «No tenés acceso a las cenefas», /canales «No tenés acceso a Analytics». Modelo a seguir: el de /redexpres/mi-pedido, «X no es de Y» + «Pasar a …») ![H-003](recorridos/2026-11-27/H-003-mis-tareas.jpg)
+- **Visto:** 24/11 · 25/11 (sigue: en el local, /calendario, /mis-tareas y /entregas con escudo rojo sin botón; /mis-tareas dice «No tenés acceso al calendario.») (Lucía: en el local, Convertidor y /materiales dicen «No tenés acceso a las cenefas»; Diccionario «El diccionario no es de Redexpres» con otro dibujo y sin botón; hojas local-celular-claro-3 y local-notebook-oscuro-3) · 25/11 (auditoría) · 26/11 (sigue) · 26/11 noche (barrido: sigue igual en el local) · 26/11 noche (Lucía: además, el Convertidor le dice al local «No tenés acceso a las cenefas») · 27/11 (sigue: en el local, candado gris, escudo rojo sin botón y «no es de Redexpres» con punto rojo, en el mismo barrido) · 27/11 (Lucía: además, títulos con la palabra equivocada: /mis-tareas «No tenés acceso al calendario», /materiales y /materiales/convertidor «No tenés acceso a las cenefas», /canales «No tenés acceso a Analytics». Modelo a seguir: el de /redexpres/mi-pedido, «X no es de Y» + «Pasar a …») ![H-003](recorridos/2026-11-27/H-003-mis-tareas.jpg) · 01/12 (barrido del local, celular: siguen los tres estilos: candado con «Volver al inicio», escudo rojo sin botón en /calendario y /entregas, y «no es de Redexpres» con punto rojo) · 01/12 (Lucía: barrido del local en notebook: los mismos tres estilos; /entregas dice «No tenés acceso al tablero.» con escudo rojo y sin botón; /materiales/convertidor sigue diciendo «las cenefas»)
 
 ### H-058 · Una dirección que no existe muestra el 404 de fábrica, en inglés y sin salida
 - **Gravedad:** 🟡 Desprolijo · **Quién:** todos · **Dónde:** cualquier ruta inventada, notebook
@@ -493,7 +440,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Por qué importa:** no se distingue «no se puede» de «no se lee», y no dice qué falta para poder usarlo (vara: pareja en todas partes, contraste alto).
 - **Cómo repetirlo:** equipo → Herramientas → Diccionario con la base vacía; Finanzas → Cuentas; Convertidor sin archivo.
 - **Evidencia:** ![H-116](recorridos/2026-11-26/H-116.jpg) (Lucía, barrido del 26/11 noche)
-- **Visto:** 26/11 noche (Lucía)
+- **Visto:** 26/11 noche (Lucía) · 01/12 (Lucía: sigue: «Descargar Excel» y «Continuar» en lila lavado en Diccionario y Convertidor, «Crear» en Cuentas)
 
 ### H-069 · Letra gris clarito o de 10 px que no se lee
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo, agencia, local · **Dónde:** Generar cenefas (pasos 2 y 3), Informe («DESDE/HASTA»), La Triada («Sin conexión»), Cuentas («ACTIVA»), Perfil («SUPER ADMIN»), Mi pedido («OFERTAS», «BOMBAS»)
@@ -501,7 +448,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Por qué importa:** hay que acercarse para leer; no se distingue «apagado» de «no se lee».
 - **Cómo repetirlo:** abrir esas pantallas en claro.
 - **Evidencia:** barrido `equipo/notebook-claro/materiales__cenefas__v2__generar.jpg`, `analytics.jpg`, `facturacion__cuentas.jpg`; medida aprox. 2,5–2,6:1.
-- **Visto:** 25/11 (Lucía) · 26/11 (Lucía: sigue) · 26/11 noche (Lucía: sigue) · 27/11 (Lucía: el mail en Mi perfil, gris claro ~3,3–3,5:1 en claro)
+- **Visto:** 25/11 (Lucía) · 26/11 (Lucía: sigue) · 26/11 noche (Lucía: sigue) · 27/11 (Lucía: el mail en Mi perfil, gris claro ~3,3–3,5:1 en claro) · 01/12 (Lucía: sigue: 10 px en «CLÁSICO/EDITOR», «TIPO DE PLANTILLA», «SUPER ADMIN»; gris 2,6:1 en los vacíos de Campañas, Cuentas, Cenefas y Jobs)
 
 ### H-068 · El calendario de Redexpres encandila: amarillo flúo y títulos en mayúscula cortados
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/calendario` en Redexpres, notebook
@@ -606,7 +553,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Cómo repetirlo:** /admin; /admin → Auditoría.
 - **Evidencia:** ![admin](auditoria-2026-11-25/img/dis-admin.jpg)
 - **Procesos 26/11:** el rol «Usuario» dice «Arranca sin permisos» y trae 15; la ficha de un usuario dice «Calendario: Todo» aunque no tenga el permiso de verlo (Sofía, Ramiro) · procesos P50, P52
-- **Visto:** 25/11 · 26/11 (sigue) · 27/11 (sigue: «15 permiso» en notebook, `calendario.view` y demás códigos en la ficha)
+- **Visto:** 25/11 · 26/11 (sigue) · 27/11 (sigue: «15 permiso» en notebook, `calendario.view` y demás códigos en la ficha) · 01/12 (la parte de plurales entró con el #102 y «15 permisos» ya se lee bien, pero **el calendario sigue diciendo «1 acciones»** y el aviso del #102 no lo cubrió: ver H-029) · **Estado parcial:** plurales hechos en el #102 (27/11); siguen los códigos de permisos y la Auditoría
 
 ### H-065 · Un link de nueva contraseña vencido dice «Token inválido o expirado» y no da salida
 - **Gravedad:** 🟡 Desprolijo · **Quién:** todos · **Dónde:** `/reset-password?token=…`
@@ -706,7 +653,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Por qué importa:** pantalla nueva y para la jefatura: se ve sin terminar. Familia de H-069 y H-031.
 - **Cómo repetirlo:** /clientes-vip vacío y con datos.
 - **Evidencia:** capturas 003 y 075 de Lucía; 089 de Sofía.
-- **Visto:** 26/11 (Lucía y Sofía) · procesos P47, P48, P57
+- **Visto:** 26/11 (Lucía y Sofía) · procesos P47, P48, P57 · 01/12 (Lucía: sigue: dos «Cargar archivo» violetas en el vacío)
 
 ### H-105 · Cenefas de prueba: arriba dice que no suman al informe y al verificar dice que suman
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/materiales/cenefas?destino=pruebas`
@@ -731,7 +678,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Por qué importa:** promete algo que no tienen.
 - **Cómo repetirlo:** entrar con la agencia o el local.
 - **Evidencia:** hojas agencia-notebook-claro-1, local-notebook-claro-2
-- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (sigue) · 27/11 (Lucía también; sigue: la agencia en notebook, claro y oscuro)
+- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (sigue) · 27/11 (Lucía también; sigue: la agencia en notebook, claro y oscuro) · 01/12 (sigue: la agencia en notebook ve «Calendario y tareas» bajo el logo)
 
 ### H-079 · Buscador de la agencia en el celular: dos cruces y «Arrastrá» donde se usa «Mover»
 - **Gravedad:** ⚪ Detalle · **Quién:** agencia · **Dónde:** Mi tablero, celular
@@ -740,7 +687,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Cómo repetirlo:** agencia celular → escribir en el buscador.
 - **Evidencia:** capturas 001 y 010 de Martina.
 - **Procesos 26/11:** las dos cruces también en el buscador del tablero del equipo en la notebook (captura 106 de Sofía) · proceso P27
-- **Visto:** 25/11 (Martina a ciegas) · 26/11 (amplía) · 27/11 (sigue: el tablero de la agencia en el celular dice «Arrastrá cada tarjeta»)
+- **Visto:** 25/11 (Martina a ciegas) · 26/11 (amplía) · 27/11 (sigue: el tablero de la agencia en el celular dice «Arrastrá cada tarjeta») · 01/12 (sigue: en el celular el tablero de la agencia dice «Arrastrá cada tarjeta»)
 
 ### H-078 · «Tablero»/«Tableros» y «Notificaciones»/«Avisos»
 - **Gravedad:** ⚪ Detalle · **Quién:** equipo · **Dónde:** menú, `/entregas`, barra de arriba y de abajo
@@ -832,15 +779,6 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Ojo (26/11, PR #101):** Tienda Inglesa ya no tiene tipos de cenefa (Rompe Precios, Pruebas y los demás se borraron a pedido de Ivan; Redexpres quedó igual). Para repetirlo, creá un tipo nuevo en Tienda Inglesa o usá Redexpres; si ya no aplica, cerralo.
 - **Visto:** 26/11 noche (Sofía) · 26/11 noche (Martina: tampoco supo si la vigencia cuenta, ver H-115)
 
-### H-125 · Al dar de alta a alguien, la opción «Cuenta de agente… como la de Valentina» no se entiende
-- **Gravedad:** ⚪ Detalle · **Quién:** jefatura (quien administra) · **Dónde:** `/admin` → Nuevo usuario → Del equipo, notebook
-- **Qué ve una persona:** entre los campos de la persona nueva hay una casilla «Cuenta de agente: no pedir cambio de contraseña. Ni la primera vez ni cada 60 días. Para cuentas que entran solas, como la de Valentina.» Para quien administra en Tienda, «agente» y «Valentina» no dicen nada (Valentina es un agente del Escuadrón).
-- **Por qué importa:** quien da de alta a una compañera puede tildarla «por las dudas» y dejar una cuenta de persona sin cambio de contraseña nunca.
-- **Cómo repetirlo:** equipo → Administración → Nuevo usuario.
-- **Evidencia:** ![H-125](recorridos/2026-11-27/H-125.jpg)
-- **Idea de arreglo:** decirlo en palabras de la gente («Cuenta automática (no es una persona)…») sin nombres propios.
-- **Visto:** 27/11 (Sofía)
-
 ### H-129 · Mi perfil: el círculo de iniciales dice «LD» en el menú y «L» en la tarjeta, y hay un escudito gris sin texto
 - **Gravedad:** ⚪ Detalle · **Quién:** todos · **Dónde:** `/perfil`, notebook
 - **Qué ve una persona:** la misma persona tiene dos «fotos» distintas (LD/AD abajo en el menú, L/A en la tarjeta, otro tamaño y color) y un escudito gris a la derecha que no dice qué es.
@@ -856,6 +794,35 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Cómo repetirlo:** equipo en el celular → Administración → lista de usuarios con alguna marca.
 - **Evidencia:** ![H-130](recorridos/2026-11-27/H-130.jpg)
 - **Visto:** 27/11 (Ramiro, regresión final; ya pasaba antes de esta noche)
+
+### H-132 · Una pieza que vence hoy se ve igual que una que vence en una semana
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo y agencia · **Dónde:** Mis tareas (notebook y celular) y tablero `/entregas` (agencia, notebook)
+- **Qué ve una persona:** el martes 01/12, la tarjeta que vence ese día dice «Para el 01/12», con la misma letra y color que la que vence el 04/12. No hay «hoy», ni color, ni orden que la ponga primero. Recién al día siguiente se pinta en rojo (vencida).
+- **Por qué importa:** E4 «¿qué tengo hoy?» pide saberlo en 10 segundos. La persona tiene que traducir la fecha a «es hoy» tarjeta por tarjeta; en Mis tareas del celular (H-056) tampoco hay «Hoy». Lo urgente se ve cuando ya es tarde.
+- **Cómo repetirlo:** equipo → acción → Crear tarea para Agencia de prueba con «Vence el» = hoy → mirar Mis tareas (equipo, cuando la agencia entrega) y Mi tablero (agencia).
+- **Evidencia:** ![H-132](recorridos/2026-12-01/H-132.jpg) ![H-132 agencia](recorridos/2026-12-01/H-132-agencia.jpg) (en el código, la fecha solo distingue «vencida»: `textoDeFecha` en `lib/calendario/tablero.ts`)
+- **Ojo:** la tarjeta del tablero puede tocarla «Tarjetas» (En curso): Tomás confirma antes de tomarla; Mis tareas no es de esa zona.
+- **Idea de arreglo:** «Vence hoy» (y «mañana») en ámbar, y que en Mis tareas lo de hoy vaya primero.
+- **Visto:** 01/12 (Sofía) · 01/12 (Martina a ciegas, equipo en la notebook: el calendario no dice qué toca hoy; lo encontró en Mis tareas, «Tenés 1 pieza para revisar»)
+
+### H-135 · Una entrega que es solo un link se aprueba sin que nada pregunte si la abriste, y «Avanzar» grande compite con «Aprobar y terminar» chico
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (quien revisa) · **Dónde:** ficha → Revisar ahora, con una versión que vino solo con un link (WeTransfer), notebook
+- **Qué ve una persona:** «Esta ronda vino con un link, sin imágenes» y «La IA no pudo mirar la pieza». Martina tocó «Abrir los materiales» (en pruebas el link no abre nada, porque no hay internet) y después «Aprobar y terminar» la aprobó sin advertir que nadie vio la pieza. Además dudó: el botón verde grande es «Avanzar» y lo que termina es un link chico abajo, «¿Ya está todo? Aprobar y terminar»; el texto de abajo dice «Tocá la imagen» y no hay imagen.
+- **Por qué importa:** con solo un link, la plataforma no puede saber si alguien miró la pieza; aprobar a ciegas manda a imprenta o a la web algo sin revisar.
+- **Cómo repetirlo:** agencia → Entregar solo con «Link al original» → equipo → Mis tareas → Revisar ahora → Aprobar y terminar.
+- **Evidencia:** ![H-135](recorridos/2026-12-01/H-135.jpg) (capturas 004/005 de Martina)
+- **Ojo:** inferencia: en la plataforma de verdad el link abre WeTransfer en otra pestaña, así que la parte de «no mostró nada» es del entorno. Es la revisión que rehace «Tarjetas» (En curso): no se propone hasta que entre.
+- **Idea de arreglo:** si la ronda es solo un link y no se abrió, preguntar «¿Abriste los materiales?» antes de aprobar; un solo botón principal según la ronda.
+- **Visto:** 01/12 (Martina a ciegas; Sofía lo repitió)
+
+### H-131 · Dos pedidos de la misma acción salen con el mismo nombre y la agencia no los distingue
+- **Gravedad:** 🟡 Desprolijo · **Quién:** agencia (y equipo) · **Dónde:** Crear tarea en la ficha de la acción → tablero de la agencia, avisos y Mis tareas
+- **Qué ve una persona:** el equipo pide en «Navidad semana 1» unos banners (Cocardas y Dobles) y después otro pedido de banners (Cuenta regresiva). El nombre sugerido es el mismo para los dos, «Navidad semana 1 - Banners», y nada avisa que ya hay una tarea así. En el tablero de la agencia quedan dos tarjetas con el mismo título; en la campanita, «te pidió: Navidad semana 1 - Banners» dos veces. Solo la línea gris chica de las piezas las diferencia.
+- **Por qué importa:** en una campaña real hay varios pedidos de banners por acción. La agencia puede entregar en la tarjeta equivocada, y en el equipo nadie sabe a cuál se refiere un mensaje o un aviso.
+- **Cómo repetirlo:** equipo → acción → Crear tarea → Banners → tildar algo → crear, sin tocar el nombre; repetir con otra pieza → mirar Mi tablero de la agencia.
+- **Evidencia:** ![H-131](recorridos/2026-12-01/H-131.jpg)
+- **Idea de arreglo:** que el nombre sugerido sume la pieza («Navidad semana 1 - Banners: Cuenta regresiva») o avise «ya hay una tarea con este nombre».
+- **Visto:** 01/12 (Sofía) · 01/12 (Martina a ciegas, agencia en el celular: dudó entre dos tarjetas «Navidad semana 1 - Banners»; capturas 007/008)
 
 ### H-071 · Para confirmar: las miniaturas de la entrega recortan la pieza
 - **Gravedad:** ⚪ Detalle · **Quién:** agencia y equipo · **Dónde:** formulario de entrega y ficha
@@ -876,6 +843,24 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Sospecha (código):** el superadmin puede desactivarse a sí mismo; cambiar el rol en la fila borra sin avisar los permisos ajustados a mano. (Probalo con una cuenta descartable, nunca con Equipo nocturno.)
 - **Fuente:** `plataforma/entrada-admin-diseno.md`.
 - **Auditoría 25/11:** el ícono de desactivar está en la fila propia del admin (no se tocó). Desactivar a otro es un toque sin preguntar: H-049.
+
+### H-133 · «Lo que aprendió Tinín» en el celular: la pestaña «Archivado» se corta y nada avisa que se desliza
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/materiales/cenefas/v2/conocimiento`, celular, claro
+- **Qué ve una persona:** las cuatro pestañas (Esperando, Aprobado, Descartado, Archivado) no entran en el ancho: «Archivado» queda cortada contra el borde derecho, sin sombra ni flecha. Además miden 28 px de alto, por debajo de los 44 px para el dedo.
+- **Por qué importa:** parece un error de armado; quien no deslice no sabe que hay una cuarta pestaña.
+- **Cómo repetirlo:** equipo en el celular → /materiales/cenefas/v2/conocimiento.
+- **Evidencia:** ![H-133](recorridos/2026-12-01/H-133.jpg)
+- **Idea de arreglo:** que las pestañas pasen a dos filas o se achiquen a «Esperando · Aprobado · Descartado · Archivado» en 12 px con alto de 44 px, como las pestañas de Mi tablero.
+- **Visto:** 01/12 (Lucía)
+
+### H-134 · Validación de RRSS en el celular dice «Arrastrá acá las placas» y la burbuja de Don Tino la corta
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/redes-sociales/validacion`, celular, claro
+- **Qué ve una persona:** la caja punteada de carga dice «Arrastrá acá las placas o una carpeta entera» en gris claro (≈2,6:1); en un celular no se arrastra nada, y la frase termina debajo de la burbuja del asistente («entera» queda tapada). Los botones «Elegir imágenes» y «Elegir carpeta» sí están, pero arriba y chicos.
+- **Por qué importa:** la instrucción que se lee no es la que sirve en el celular; la frase importante se corta.
+- **Cómo repetirlo:** equipo en el celular → Validación de RRSS.
+- **Evidencia:** ![H-134](recorridos/2026-12-01/H-134.jpg)
+- **Idea de arreglo:** en pantallas táctiles, «Tocá para elegir las placas» con el mismo botón principal dentro de la caja; texto en gris oscuro.
+- **Visto:** 01/12 (Lucía)
 
 ### H-117 · Para confirmar: en English y en Português faltan 75 textos
 - **Gravedad:** 🟡 Desprolijo · **Quién:** quien usa la plataforma en inglés o portugués · **Dónde:** sobre todo el Convertidor (`convertidor.dividir.*`) y otras pantallas
@@ -909,6 +894,67 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Fuente:** al escribir las bibliotecas (25/11); confirmado en el código el 26/11.
 
 ## Hechos
+
+### H-126 · Quien administra no encuentra dónde dar de alta a una persona: «Administrador» está al fondo del menú, sin señal de que siga
+- **Gravedad:** 🟠 Traba · **Quién:** jefatura (quien administra) · **Dónde:** menú lateral → Herramientas, notebook 1366×768
+- **Qué ve una persona:** Martina (a ciegas, como la jefa) tenía que darle acceso a una diseñadora nueva. Abrió Herramientas: el menú muestra Materiales, Redes sociales y Medios hasta «Dashboard» y se corta, sin sombra, flecha ni barra que diga que hay más. «Administrador» está debajo de Medios, Loyalty, Finanzas y Comercial, en «Configuración». Probó Mi perfil (dice SUPER ADMIN y no ofrece sumar gente) y el botón «Equipo» del calendario (lleva a «Carga del equipo»). Abandonó en el paso 11 (1 de 7).
+- **Por qué importa:** dar de alta a una persona o a una agencia nueva es lo que Ivan quiere que sea fácil («varias agencias a la vez»); hoy depende de saber que hay que bajar el menú hasta el final.
+- **Cómo repetirlo:** equipo (superadmin) en notebook 1366×768 → abrir Herramientas → buscar Administración sin bajar el menú.
+- **Evidencia:** ![H-126](recorridos/2026-11-27/H-126.jpg) ![H-126 Equipo](recorridos/2026-11-27/H-126-equipo.jpg) (Sofía confirmó con el texto del menú, 27/11: «Configuración → Administrador» queda abajo de «Comercial»; en la captura de /admin el menú también se corta en «Dashboard»)
+- **Ojo:** la rueda de Martina movía el calendario, no el menú (límite de su herramienta); una persona con mouse puede bajar el menú, pero nada le avisa que hay más.
+- **Idea de arreglo:** subir «Administración» arriba de Herramientas para quien tiene el permiso (o fijo abajo, junto a Mi perfil), y que el menú muestre que sigue (sombra al pie).
+- **Visto:** 27/11 (Martina a ciegas; Sofía) · 01/12 (Sofía: en la notebook 1366×768 «Administración · Usuarios y permisos» queda fija abajo del menú, a la vista sin bajar)
+- **Estado:** Hecho · PR #102 en `main` (27/11) · confirmado en pantalla 01/12 ![#102](recorridos/2026-12-01/hechos-102.jpg)
+
+### H-124 · La Guía dice que mover una tarjeta «no aprueba nada» y que los tableros son «Publicis, Another Monday, Diseñadores y Otras»
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (y quien llega nuevo) · **Dónde:** Guía de uso `/ayuda` → «Tableros: las piezas con las agencias», notebook
+- **Qué ve una persona:** busca «aprobar» en la Guía y lee «Moverla a mano no entrega ni aprueba nada: solo la acomoda»; en el tablero, arrastrarla a «Finalizado» la aprueba y le avisa a la agencia (H-005). La misma ficha dice «Pestañas por tablero: Publicis, Another Monday, Diseñadores y Otras», pero desde el #99 cada agencia tiene su pestaña con su nombre («Agencia de prueba», «Agencia Norte») y «Otras» ya no está.
+- **Por qué importa:** la Guía es lo que se lee para no equivocarse; acá le asegura a la persona que arrastrar es seguro justo en lo único que no lo es.
+- **Cómo repetirlo:** equipo → Guía de uso → buscar «aprobar» → «Qué podés hacer».
+- **Evidencia:** ![H-124](recorridos/2026-11-27/H-124.jpg)
+- **Idea de arreglo:** corregir esos dos renglones (y, si se arregla H-005, que la Guía diga lo que quede).
+- **Visto:** 27/11 (Sofía) · 01/12 (Sofía: la Guía dice «llevarla a Finalizado la da por aprobada y le avisa a quien la hace» y «Una pestaña por agencia, con su nombre»)
+- **Estado:** Hecho · PR #102 en `main` (27/11) · confirmado en pantalla 01/12
+
+### H-085 · Mi pedido: una cantidad negativa da «Error al guardar» y queda escrita como si estuviera
+- **Gravedad:** 🟠 Traba · **Quién:** local · **Dónde:** Mi pedido `/redexpres/mi-pedido`, cualquier casilla, notebook
+- **Qué ve una persona:** escribe -5 en «Afiche 54×74», sale de la casilla: aviso rojo «Error al guardar Nativo Florida» y el -5 sigue en la casilla; en la base quedó vacío. Con 99999999 baja a 20 y avisa «Máximo 20 por sucursal» (bien); con 2.5 guarda 2 sin decir nada.
+- **Por qué importa:** el local cree que pidió algo que no quedó, y el error no dice qué casilla ni qué hacer (un guion de más se tipea fácil en el celular).
+- **Cómo repetirlo:** local → Mi pedido (mes abierto) → escribir -5 en una casilla → salir.
+- **Evidencia:** ![H-085](procesos-2026-11-26/img/H-085.jpg)
+- **Idea de arreglo:** no dejar escribir negativos ni decimales (como con el máximo), o volver la casilla a lo guardado y decir cuál falló.
+- **Visto:** 26/11 (Ramiro) · procesos P40, P56 · 01/12 (Sofía: el local en el celular escribe «-5» en A4 Oferta Vertical: queda «5» y avisa «Solo números enteros, sin signo ni decimales»)
+- **Estado:** Hecho · PR #102 en `main` (27/11) · confirmado en pantalla 01/12 ![#102](recorridos/2026-12-01/hechos-102.jpg)
+
+### H-084 · Al local le dejan llenar «Cambiar contraseña» y recién al final le dicen que no puede
+- **Gravedad:** 🟠 Traba · **Quién:** local · **Dónde:** Mi perfil `/perfil`, notebook y celular
+- **Qué ve una persona:** el formulario «Cambiar contraseña» está, se deja llenar entero y al tocar «Actualizar contraseña» sale en rojo «Los usuarios de sucursal no pueden cambiar su propia contraseña — pedile a un administrador que la resetee».
+- **Por qué importa:** el encargado pierde tiempo, cree que se equivocó y no sabe a quién pedírselo (la contraseña se vence cada 60 días). Era el «pendiente de ver» de H-010.
+- **Cómo repetirlo:** local → Mi perfil → completar los tres campos → Actualizar contraseña.
+- **Evidencia:** ![H-084](procesos-2026-11-26/img/H-084.jpg) (el mail de prueba tapado)
+- **Idea de arreglo:** para el local, en vez del formulario, un texto «Tu contraseña la cambia marketing: pedíselo a …».
+- **Visto:** 26/11 (Martina a ciegas) · procesos P03, P53 · 27/11 (Lucía: sigue) · 01/12 (Sofía: en Mi perfil el local lee «La contraseña de tu local la cambia quien administra Core Tienda», sin formulario)
+- **Estado:** Hecho · PR #102 en `main` (27/11) · confirmado en pantalla 01/12
+
+### H-122 · «Reintentar las que fallaron» nunca anda en la Validación de RRSS: cada placa dice «Esta validación ya está cerrada»
+- **Gravedad:** 🟠 Traba · **Quién:** equipo (quien valida placas) · **Dónde:** Redes sociales → Validación de RRSS, notebook
+- **Qué ve una persona:** CatTi no pudo leer dos placas y el botón «Reintentar las que fallaron (2)» queda arriba. Al tocarlo, cada placa vuelve con «Esta validación ya está cerrada» y el botón sigue ahí para siempre.
+- **Por qué importa:** si CatTi falla en una placa, la única salida es rehacer toda la validación desde cero (el mailing o la planilla y todas las placas).
+- **Cómo repetirlo:** validar un lote donde alguna placa dé «No se pudo leer» (con la IA simulada alcanza una placa sin pareja), esperar a que el lote se cierre y tocar «Reintentar las que fallaron».
+- **Evidencia:** ![H-122](recorridos/2026-11-26/H-122.jpg) (los POST de las placas dan 400)
+- **Idea de arreglo:** que reintentar reabra el lote para esas placas, o que el lote no se cierre mientras haya placas para reintentar.
+- **Visto:** 26/11 (Ramiro, revisando el #100; ya pasaba en `main` desde el 21/09/2026) · 01/12 (no se volvió a probar en pantalla: la zona de RRSS no tocaba esta noche)
+- **Estado:** Hecho · PR #102 en `main` (27/11) · probado por Ramiro en VERDE (27/11); falta mirarlo en pantalla en un recorrido de jueves
+
+### H-125 · Al dar de alta a alguien, la opción «Cuenta de agente… como la de Valentina» no se entiende
+- **Gravedad:** ⚪ Detalle · **Quién:** jefatura (quien administra) · **Dónde:** `/admin` → Nuevo usuario → Del equipo, notebook
+- **Qué ve una persona:** entre los campos de la persona nueva hay una casilla «Cuenta de agente: no pedir cambio de contraseña. Ni la primera vez ni cada 60 días. Para cuentas que entran solas, como la de Valentina.» Para quien administra en Tienda, «agente» y «Valentina» no dicen nada (Valentina es un agente del Escuadrón).
+- **Por qué importa:** quien da de alta a una compañera puede tildarla «por las dudas» y dejar una cuenta de persona sin cambio de contraseña nunca.
+- **Cómo repetirlo:** equipo → Administración → Nuevo usuario.
+- **Evidencia:** ![H-125](recorridos/2026-11-27/H-125.jpg)
+- **Idea de arreglo:** decirlo en palabras de la gente («Cuenta automática (no es una persona)…») sin nombres propios.
+- **Visto:** 27/11 (Sofía) · 01/12 (no se volvió a mirar el alta: la zona de Administración no tocaba esta noche)
+- **Estado:** Hecho · PR #102 en `main` (27/11) · probado por Ramiro en VERDE (27/11)
 
 ### H-108 · Esc no cierra «Conectar mi calendario»
 - **Gravedad:** ⚪ Detalle · **Quién:** equipo · **Dónde:** `/calendario` → Conectar mi calendario
@@ -993,7 +1039,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Idea de arreglo:** subir el botón flotante por encima de la barra de abajo en el celular. Ivan (25/11): los asistentes conservan nombre e identidad aunque se vaya el dibujo de robot.
 - **Auditoría 25/11:** en la notebook tapa el botón de enviar del chat de La Triada (`/analytics`). ![H-025](auditoria-2026-11-25/img/H-025.jpg)
 - **Procesos 26/11:** **ya no tapa «Más»** de la barra del celular (arreglado por #87, una sola burbuja). **Sigue tapando:** «Confirmar pedido» y el sello «Confirmado» de **Mi pedido** del local (notebook: se lee «Confirm…»; celular igual), «Sacar foto» en Fotos (celular), «Validar placas (2)» en **Validación de RRSS** (notebook), «Enviar» en La Triada, el último «Confirmar pedido» visible en la **Planilla**, el final de «Pinchos Bombas», la columna «L» del calendario, el contador de columna del tablero, el texto del informe de Clientes VIP y chips de la Guía y Precios (celular). Al local le sugiere Google Ads / ROAS. ![H-025](procesos-2026-11-26/img/H-025.jpg) · procesos P31, P40, P41, P43, P44, P45, P57
-- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (sigue: «Más» arreglado, tapa en lugares nuevos) · 26/11 noche (Lucía: sigue)
+- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (sigue: «Más» arreglado, tapa en lugares nuevos) · 26/11 noche (Lucía: sigue) · 01/12 (Lucía: sigue: la burbuja tapa texto en Validación de RRSS, Mi perfil del local y Conexiones)
 - **Estado:** hecho: en `main` desde el 26/11/2026 por el PR #99 (arreglos de los hallazgos del Escuadrón, rama `fix/hallazgos-del-escuadron`; cada grupo revisado en verde).
 
 ### H-035 · Al revisar dice «Ya están todas las piezas del pedido» cuando falta el carrito
