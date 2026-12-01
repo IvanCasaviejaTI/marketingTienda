@@ -355,7 +355,7 @@ def test_todo_es_sin_limite():
 def test_lucia_pide_una_tarjeta_para_la_agencia_y_le_llega_a_toda_la_agencia():
     async def prueba(d):
         tarea_id, r = await _pedir_banners(d, d.lucia)
-        assert r["titulo"] == f"{d.ciber.nombre} - Banners"
+        assert r["titulo"] == f"{d.ciber.nombre} - Banners: Header y Checkout"
         assert r["para"] == "agencia" and r["agencia"] == f"Agencia Pampa {d.sufijo}"
         assert r["vence"] == (d.ciber.desde - timedelta(days=3)).isoformat()
         assert r["entrega"]["columna"] == "ingresado"
@@ -422,7 +422,7 @@ def test_una_plantilla_con_dos_tarjetas_le_manda_un_solo_aviso_a_cada_uno():
         a1 = Cliente(d.http, d.a1)
         tarjetas = {t["tareaId"]: t for t in (await a1.get("/calendario/entregas", params={"mundo": MUNDO})).json()["tarjetas"]}
         assert set(tarjetas) == {ids["t1"], ids["t2"]}
-        assert tarjetas[ids["t1"]]["titulo"] == f"{d.ciber.nombre} - Banners"
+        assert tarjetas[ids["t1"]]["titulo"] == f"{d.ciber.nombre} - Banners: Header"
         # La tarea común de Tienda no es tarjeta y le llegó el aviso de siempre.
         assert len(await _avisos(d, d.aprob2, ids["t3"])) == 1
     correr(prueba)
@@ -703,7 +703,7 @@ def test_al_renombrar_o_copiar_la_accion_las_tarjetas_llevan_el_nombre_nuevo():
         r = await lider.patch(f"/calendario/barras/{d.ciber.id}", json={"nombre": f"Ciber Monday {d.sufijo}"})
         assert r.status_code == 200, r.text
         async with d.Sesion() as s:
-            assert (await s.get(CalendarioTarea, tarea_id)).titulo == f"Ciber Monday {d.sufijo} - Banners"
+            assert (await s.get(CalendarioTarea, tarea_id)).titulo == f"Ciber Monday {d.sufijo} - Banners: Header y Checkout"
             assert (await s.get(CalendarioTarea, a_mano)).titulo == "Revisar textos"   # la escrita a mano no se toca
 
         copia = f"br-copia-{d.sufijo}"
@@ -712,7 +712,7 @@ def test_al_renombrar_o_copiar_la_accion_las_tarjetas_llevan_el_nombre_nuevo():
         assert r.status_code == 201, r.text
         tareas = r.json()["barra"]["tareas"]
         pieza = next(x for x in tareas if x.get("tipo") == "banners")
-        assert pieza["titulo"] == f"Hot Sale {d.sufijo} - Banners"
+        assert pieza["titulo"] == f"Hot Sale {d.sufijo} - Banners: Header y Checkout"
         # La copia ya trae su tarjeta: la ficha no la muestra como tarea común.
         assert pieza.get("entrega"), pieza
         # Y a la agencia le llegó con el nombre de la acción nueva.
@@ -2986,7 +2986,7 @@ def test_se_pide_redes_sociales_en_una_tarea_y_el_nombre_se_puede_cambiar():
             "id": pieza, "tipo": "redes", "opciones": ["9:16", "1:1"],
             "para": "tienda", "asignadoA": d.aprob2.id})
         assert r.status_code == 201, r.text
-        assert r.json()["titulo"] == f"{d.ciber.nombre} - Redes sociales"
+        assert r.json()["titulo"] == f"{d.ciber.nombre} - Redes sociales: 1:1 y 9:16"
         async with d.Sesion() as s:
             t = await s.get(CalendarioTarea, pieza)
             assert t.parent_id is None and t.opciones == ["1:1", "9:16"]

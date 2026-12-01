@@ -875,8 +875,11 @@ async def cambiar_barra(
                 CalendarioTarea.barra_id == barra_id, CalendarioTarea.tipo.is_not(None),
             ).with_for_update()
         )).scalars():
-            if tarea.titulo == tipos_de_tarea.nombre_de_tarjeta(nombre_anterior, tarea.tipo):
-                tarea.titulo = tipos_de_tarea.nombre_de_tarjeta(barra.nombre, tarea.tipo)
+            nuevo = tipos_de_tarea.nombre_con_la_accion_nueva(
+                tarea.titulo, nombre_anterior, barra.nombre, tarea.tipo, tarea.opciones,
+            )
+            if nuevo is not None:
+                tarea.titulo = nuevo
     movidas = 0
     if cambio_la_fecha or cambio_el_fin:
         # Las tareas que vinieron de una plantilla y no están hechas se mueven
@@ -1792,7 +1795,7 @@ async def _crear_tarea(db: AsyncSession, current_user: User, barra: CalendarioBa
     # acción, solo el tipo ("Banners").
     accion_texto = sin_accion.nombre_para_texto(barra)
     titulo = payload.titulo or (
-        tipos_de_tarea.nombre_de_tarjeta(accion_texto or "", payload.tipo) if payload.tipo else ""
+        tipos_de_tarea.nombre_de_tarjeta(accion_texto or "", payload.tipo, payload.opciones) if payload.tipo else ""
     )
     orden = (await db.execute(
         select(func.max(CalendarioTarea.orden)).where(CalendarioTarea.barra_id == barra.id)
@@ -2376,7 +2379,7 @@ def tareas_de_plantilla(
         })
         if t.get("tipo"):
             # Una pieza se llama como la acción donde se aplica: "Ciberlunes - Banners".
-            out[-1]["titulo"] = tipos_de_tarea.nombre_de_tarjeta(accion, t["tipo"])
+            out[-1]["titulo"] = tipos_de_tarea.nombre_de_tarjeta(accion, t["tipo"], t.get("opciones"))
     return out
 
 
@@ -2776,8 +2779,12 @@ async def copiar_barra(
     # en el aviso que le llega a la agencia. Uno escrito a mano no coincide
     # con el automático y se respeta.
     for f in copiadas_tareas.filas:
-        if f.get("tipo") and f.get("titulo") == tipos_de_tarea.nombre_de_tarjeta(origen.nombre, f["tipo"]):
-            f["titulo"] = tipos_de_tarea.nombre_de_tarjeta(nombre, f["tipo"])
+        if f.get("tipo"):
+            nuevo = tipos_de_tarea.nombre_con_la_accion_nueva(
+                f.get("titulo"), origen.nombre, nombre, f["tipo"], f.get("opciones"),
+            )
+            if nuevo is not None:
+                f["titulo"] = nuevo
     # Los avisos de Lanzar no se copian: la copia trae los suyos (0077).
     copiados_avisos = copiar_avisos(
         [a for a in avisos if not a.control], payload.id, corrimiento, validos, current_user.id,

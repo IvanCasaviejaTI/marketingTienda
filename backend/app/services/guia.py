@@ -203,7 +203,7 @@ SECCIONES: tuple[Seccion, ...] = (
                 "**¿Qué se pide?**: Banners, Mailing, Redes, Cenefas… u **Otra cosa**. Cada tipo abre sus opciones "
                 "(por ejemplo, Header o Slider y el CTA).",
                 "**¿Quién la hace?**: una agencia (Publicis, Another Monday, Diseñadores) o alguien de Tienda.",
-                "El nombre se arma solo («TiendaChecks Emisión - Banners») y lo podés cambiar. Con **Otra cosa** lo "
+                "El nombre se arma solo, con lo que tildaste («TiendaChecks Emisión - Banners: Header y Carrito»), así dos pedidos de la misma acción no se llaman igual; lo podés cambiar. Con **Otra cosa** lo "
                 "escribís vos.",
                 "**Detalle**: lo que hay que hacer, escrito o con **Dictar el pedido** (la IA lo ordena).",
                 "**Archivos**: Excel, CSV, PDF, Word, imágenes o ZIP; hasta 5, de 10 MB cada uno. La agencia los ve "
