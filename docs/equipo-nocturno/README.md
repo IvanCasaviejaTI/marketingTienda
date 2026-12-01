@@ -29,6 +29,12 @@ mismo criterio: [CRITERIO.md](CRITERIO.md).
   (`equipo-nocturno/cuaderno`). El único que mergea o cierra es el equipo de
   día, y solo cuando Ivan responde **ok** o **no** al mail del informe (ver
   *Hablar con el equipo*).
+- **Todo cambio se ve primero en el entorno de pruebas** (Ivan, 01/12/2026:
+  «el escuadrón lechuza primero tendría que subirlo a ese lugar de pruebas y
+  luego, cuando yo lo veo, le doy el ok»). Cada PR abierto contra `main` entra
+  solo a la rama `pruebas`, que se despliega en https://core-tienda-pruebas.vercel.app (ver *El entorno de
+  pruebas fijo*). A `main` entra recién con el ok de Ivan, como siempre. A
+  `pruebas` no se le empuja a mano: la arma un workflow.
 - **Las direcciones de mail no van al repo** (es público, el cuaderno
   también): están en las instrucciones de las rutinas.
 - **No se toca producción.** Ni la base, ni Render, ni Vercel, ni claves. En la
@@ -262,10 +268,38 @@ quiera ver hay que crearlo como lo haría la gente (ver `tareas.md` del skill
 `backend.log` / `build.log` / `frontend.log`, y si no se arregla en unos
 minutos, seguí con el código y contalo en el informe.
 
-Si algún día hay un servidor de pruebas fijo (Render con su propia base, nunca
-la de producción): `ENTORNO_DE_PRUEBAS=true` y las tres `CLAVE_...` en sus
-variables, y las cuentas se crean solas al arrancar; `/health` dice
-`"entorno": "pruebas"`. Su web lleva `NEXT_PUBLIC_ENTORNO=pruebas`.
+### El entorno de pruebas fijo (desde el 01/12/2026)
+
+Lo de arriba se borra al terminar la noche. Para que **Ivan** vea los cambios
+antes de dar el ok, hay además un entorno de pruebas que queda andando:
+
+| | Dónde | De qué rama |
+|---|---|---|
+| La web (con el cartel amarillo) | https://core-tienda-pruebas.vercel.app | `pruebas` (Vercel) |
+| El servidor | https://core-tienda-api-pruebas.onrender.com | `pruebas` (Render, otro espacio de trabajo) |
+| La base | un proyecto de Supabase aparte | nunca la de producción |
+
+- **Qué tiene:** `main` + cada PR abierto contra `main` (no borrador, de una
+  rama de este repo). Lo arma `.github/workflows/armar-pruebas.yml` cada vez
+  que cambia `main` o un PR; Render y Vercel lo despliegan solos (~5 a 10
+  minutos). Un PR que choca con otro, o que cambia workflows de GitHub, queda
+  afuera y se dice en el resumen de esa corrida (pestaña Actions).
+- **La IA es simulada** (`backend/scripts/servidor_de_pruebas.py`, elección
+  de Ivan): Don Tino, el dictado y la revisión de piezas contestan con reglas,
+  sin gastar. Sirve para ver pantallas, permisos y flujos, no para juzgar lo
+  que diría Claude. Lo que necesita otras claves (Meta, Google) acá no anda.
+- **No manda mails** (no tiene servicio de correo): los avisos quedan en la
+  campanita.
+- **Se duerme:** el servidor es gratis, en un espacio de Render aparte para no
+  gastar las horas gratis de producción. A los 15 minutos sin uso se duerme y
+  la primera vez tarda ~1 minuto en contestar.
+- **Las cuentas:** las tres de arriba se crean solas al arrancar
+  (`ENTORNO_DE_PRUEBAS=true` y las `CLAVE_...` en las variables del servicio);
+  `/health` dice `"entorno": "pruebas"`. Las claves están en las
+  instrucciones de las rutinas, nunca en el repo ni en un mail.
+- **Si una migración de un PR descartado deja la base trabada** (el servidor
+  no arranca: "Can't locate revision"), se avisa a Ivan: la base de pruebas se
+  vacía y se vuelve a crear, no se arregla a mano.
 
 ## Límites
 
@@ -332,7 +366,9 @@ local, quisimos corregir 300 a 30 cenefas y no se podía: el pedido ya estaba
 confirmado, pero la pantalla no lo decía ni a quién pedirle.»
 
 ### 👀 Cómo verlo
-Cuando esté publicado: pantalla → qué tocar → qué vas a ver.
+Ya está en el entorno de pruebas (https://core-tienda-pruebas.vercel.app): pantalla → qué tocar → qué vas a
+ver. Si el cambio necesita datos (una acción, un pedido), decí cuáles
+cargaste ahí para verlo. Con el ok, se publica.
 
 ### ✅ Probado
 Una línea. Ej.: «Todo en verde, también en el celular.» Si algo no se pudo

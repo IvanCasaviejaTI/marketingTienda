@@ -22,6 +22,9 @@ __pycache__/
 *.pyc
 .pytest_cache/
 
-# No hacen falta para correr
-tests/
+# No hacen falta para correr. Menos la IA simulada: la usa el servidor del
+# entorno de pruebas fijo (scripts/servidor_de_pruebas.py, 01/12/2026).
+# Producción no la carga nunca: arranca con el CMD del Dockerfile.
+tests/*
+!tests/ia_simulada.py
 setup_tarea_programada.ps1
