@@ -46,3 +46,4 @@
 - 01/12/2026: salió el mensaje de ánimo a F. Gómez (pedido de Ivan)
 - 01/12/2026: salió la presentación a E. Patka (pedido de Ivan)
 - 01/12/2026: salió el mensaje a C. Rojas (pedido de Ivan)
+- 01/12/2026 · E. Patka (Analista Comercial de Ferretería y Tiempo Libre, Non Food) respondió la presentación: nos va a ir preguntando cosas para que la ayudemos. Clara le contó en qué podemos ayudar y le preguntó qué hace en el día a día.
