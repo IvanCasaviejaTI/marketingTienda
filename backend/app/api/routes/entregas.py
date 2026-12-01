@@ -1024,10 +1024,15 @@ async def _guardar_comentario(
     await db.flush()
     await db.refresh(comentario)
     adjuntos = []
-    for nombre, tipo, contenido in leidos:
+    # Cada uno con su hora, un microsegundo después del anterior: en la misma
+    # transacción now() es la misma para todos, y se leen en el orden en que
+    # se adjuntaron (ver adjuntos.de_los_comentarios).
+    ahora = datetime.now(timezone.utc)
+    for orden_del_archivo, (nombre, tipo, contenido) in enumerate(leidos):
         adjunto = CalendarioAdjunto(
             id=reglas_adjuntos.nuevo_id(), tarea_id=tarea.id, comentario_id=comentario.id, nombre=nombre,
             tipo_mime=tipo, tamano=len(contenido), datos=contenido, subido_por_id=current_user.id,
+            created_at=ahora + timedelta(microseconds=orden_del_archivo),
         )
         db.add(adjunto)
         adjuntos.append({"id": adjunto.id, "nombre": nombre, "tipo": tipo, "tamano": len(contenido)})
