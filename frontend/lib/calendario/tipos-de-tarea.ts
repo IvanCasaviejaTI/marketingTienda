@@ -67,11 +67,26 @@ export function tiposDelMundo<T extends Pick<TipoDeTarea, 'mundos'>>(tipos: T[] 
   return tipos.filter(t => !t.mundos?.length || (!!mundo && t.mundos.includes(mundo)))
 }
 
-/** "Ciberlunes - Banners": como lo arma el servidor (nombre_de_tarjeta). */
-export function nombreDeTarjeta(accion: string, tipo: Pick<TipoDeTarea, 'nombre'> | null | undefined): string {
+/** Lo tildado, corto para ir en un nombre: "Cocardas", "Cocardas y Dobles",
+ *  "Header, Carrito y 3 más". Como resumen_de_opciones en el servidor. */
+export function resumenDeOpciones(opciones: readonly string[] | null | undefined): string {
+  const vistas = (opciones ?? []).map(o => o.split(/\s+/).filter(Boolean).join(' ')).filter(Boolean)
+  if (vistas.length <= 1) return vistas[0] ?? ''
+  if (vistas.length === 2) return `${vistas[0]} y ${vistas[1]}`
+  return `${vistas[0]}, ${vistas[1]} y ${vistas.length - 2} más`
+}
+
+/** "Ciberlunes - Banners" y, con lo tildado, "Ciberlunes - Banners: Cocardas
+ *  y Dobles": como lo arma el servidor (nombre_de_tarjeta). H-131 (01/12/2026):
+ *  dos pedidos de banners de la misma acción salían con el mismo nombre. */
+export function nombreDeTarjeta(
+  accion: string, tipo: Pick<TipoDeTarea, 'nombre'> | null | undefined, opciones?: readonly string[] | null,
+): string {
   const a = accion.split(/\s+/).filter(Boolean).join(' ')
   if (!tipo) return a
-  return a ? `${a} - ${tipo.nombre}` : tipo.nombre
+  const base = a ? `${a} - ${tipo.nombre}` : tipo.nombre
+  const piezas = resumenDeOpciones(opciones)
+  return piezas ? `${base}: ${piezas}` : base
 }
 
 /** Los campos de más que corresponden a lo tildado (los bloques, solo "En bloques"). */

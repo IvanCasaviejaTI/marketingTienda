@@ -142,7 +142,7 @@ export function FormularioDeTarea({
 
   const deAgencia = quien.startsWith('agencia:')
   const nombreAuto = elegidas.length === 1
-    ? nombreDeTarjeta(nombreDeLaAccion, tipos?.find(t => t.clave === elegidas[0].clave))
+    ? nombreDeTarjeta(nombreDeLaAccion, tipos?.find(t => t.clave === elegidas[0].clave), elegidas[0].opciones)
     : ''
   const linkMalo = elegidas.map(p => linkMaloEn(p, tipos)).find(Boolean) ?? null
   const falta = elegidas.length === 0 && !titulo.trim() ? (sinAccion ? 'Escribí el nombre, o elegí qué se pide.' : 'Escribí qué hay que hacer, o elegí qué se pide.')
@@ -165,7 +165,7 @@ export function FormularioDeTarea({
       // Con un tipo, el nombre escrito manda; si no se escribió, el de siempre.
       const propio = !varias && titulo.trim() !== ''
       return {
-        titulo: p ? (propio ? titulo.trim() : nombreDeTarjeta(nombreDeLaAccion, tipo)) : titulo.trim(),
+        titulo: p ? (propio ? titulo.trim() : nombreDeTarjeta(nombreDeLaAccion, tipo, p.opciones)) : titulo.trim(),
         nombrePropio: !!p && propio,
         descripcion: detalle, asignadoA, vence: venceGuardable,
         para, agencia, responsable: deAgencia && responsable ? Number(responsable) : null,
@@ -225,7 +225,7 @@ export function FormularioDeTarea({
         <p className="rounded-xl border border-brand-200 bg-white px-3 py-2 text-sm text-slate-700 dark:border-brand-500/30 dark:bg-slate-900 dark:text-slate-200">
           Se van a crear {elegidas.length} {cosa[1]}:{' '}
           <strong className="font-semibold text-slate-900 dark:text-slate-50">
-            {elegidas.map(p => nombreDeTarjeta(nombreDeLaAccion, tipos?.find(t => t.clave === p.clave))).join(' · ')}
+            {elegidas.map(p => nombreDeTarjeta(nombreDeLaAccion, tipos?.find(t => t.clave === p.clave), p.opciones)).join(' · ')}
           </strong>
         </p>
       )}

@@ -9,7 +9,8 @@ import { toast } from 'sonner'
 import { entregasApi } from '@/lib/api'
 import { imagenParaComparar } from '@/lib/calendario/comparar'
 import {
-  avanzarSinDecirQueFalta, botonGrandeAlRevisar, faltanAlAprobar, fechaYHora, textoDeAprobar, versionConLoPedido,
+  avanzarSinDecirQueFalta, botonGrandeAlRevisar, faltanAlAprobar, fechaYHora, preguntarSinAbrir, textoDeAprobar,
+  versionConLoPedido,
   type DetalleEntregas, type Marca, type TipoDecision, type Version,
 } from '@/lib/calendario/entregas'
 import {
@@ -140,6 +141,12 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
   // Aprobar con piezas del pedido que faltan: primero se pregunta (H-023).
   const [confirmandoAprobar, setConfirmandoAprobar] = useState(false)
   const idPregunta = useId()
+  // H-135 (01/12/2026): una ronda que es solo un link se aprobaba sin que
+  // nadie la abriera. Se anota si se abrió desde acá; si no, se pregunta.
+  const [abrioMateriales, setAbrioMateriales] = useState(false)
+  const [sinAbrirPara, setSinAbrirPara] = useState<TipoDecision | null>(null)
+  const idPreguntaLink = useId()
+  useEffect(() => { setAbrioMateriales(false); setSinAbrirPara(null) }, [version.id])
   // El comentario para la agencia: «Avanzar» con todo entregado lleva acá (H-036).
   const campoComentario = useRef<HTMLTextAreaElement>(null)
   // Lo que encontró la IA. Solo se pide si el servidor dice que esta persona
@@ -397,8 +404,12 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
    *  sin preguntar y la pieza no llegaba nunca); avanzar con todas las
    *  piezas pide decir qué falta (H-036: a la agencia le llegaba «entregá lo
    *  que falta» y no faltaba nada). */
-  function elegir(decision: TipoDecision) {
+  function elegir(decision: TipoDecision, yaPreguntoPorElLink = false) {
     if (enviando) return
+    if (!yaPreguntoPorElLink && preguntarSinAbrir(decision, version.imagenes.length, version.link, abrioMateriales)) {
+      setSinAbrirPara(decision)
+      return
+    }
     if (faltanAlAprobar(decision, version.faltan)) {
       setConfirmandoAprobar(true)
       return
@@ -426,7 +437,7 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
         Esta ronda vino con un link, sin imágenes. Abrilo para revisarla y, si hay que cambiar algo, escribilo abajo.
       </p>
       {version.link && (
-        <a href={version.link} target="_blank" rel="noopener noreferrer"
+        <a href={version.link} target="_blank" rel="noopener noreferrer" onClick={() => setAbrioMateriales(true)}
           className="flex min-h-[44px] items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-bold text-white shadow-sm hover:bg-brand-700">
           <ExternalLink className="h-4 w-4" /> Abrir los materiales
         </a>
@@ -713,7 +724,7 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
           <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 dark:bg-slate-800/50 dark:text-slate-300">
             {version.comentario && <p className="whitespace-pre-line">«{version.comentario}»</p>}
             {version.link && (
-              <a href={version.link} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block break-all font-semibold text-brand-700 underline underline-offset-2 dark:text-brand-200">
+              <a href={version.link} target="_blank" rel="noopener noreferrer" onClick={() => setAbrioMateriales(true)} className="mt-1 inline-block break-all font-semibold text-brand-700 underline underline-offset-2 dark:text-brand-200">
                 Abrir el original
               </a>
             )}
@@ -839,6 +850,42 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
               Salir sin mandar
             </button>
           </div>
+        ) : sinAbrirPara ? (
+          // H-135: la ronda es solo un link y no se abrió desde acá. El foco va a
+          // abrirlo: un Enter de más no la aprueba a ciegas.
+          <div className="flex flex-wrap items-center gap-2 py-1">
+            <p id={idPreguntaLink} className="flex-1 text-sm font-semibold text-slate-800 dark:text-slate-100">
+              {t('calendario.revisar.linkSinAbrir')}
+            </p>
+            <a
+              href={version.link ?? undefined}
+              target="_blank"
+              rel="noopener noreferrer"
+              autoFocus
+              aria-describedby={idPreguntaLink}
+              onClick={() => { setAbrioMateriales(true); setSinAbrirPara(null) }}
+              className="flex min-h-[44px] items-center gap-2 rounded-xl bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700"
+            >
+              <ExternalLink className="h-4 w-4" /> {t('calendario.revisar.abrirMateriales')}
+            </a>
+            <button
+              type="button"
+              aria-describedby={idPreguntaLink}
+              // Como en la pregunta de las piezas: el segundo toque de un
+              // doble clic no cuenta como respuesta.
+              onMouseDown={e => { if (e.detail > 1) e.preventDefault() }}
+              onClick={e => {
+                if (e.detail > 1) return
+                const decision = sinAbrirPara
+                if (!decision) return
+                setSinAbrirPara(null)
+                elegir(decision, true)
+              }}
+              className="min-h-[44px] rounded-xl px-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {t(sinAbrirPara === 'avanzar' ? 'calendario.revisar.avanzarSinVer' : 'calendario.revisar.aprobarSinVer')}
+            </button>
+          </div>
         ) : confirmandoAprobar && faltanSiAprueba && !hayMarcas ? (
           // Faltan piezas del pedido: antes de aprobar, se pregunta (H-023).
           // El foco va a «Seguir revisando»: un Enter de más no aprueba.
@@ -881,8 +928,8 @@ export function Revisor({ detalle, version, anterior, onListo, onCancelar }: {
                 {hayMarcas
                   ? 'Con marcas, la pieza vuelve a la agencia: «Pedir cambios».'
                   : grande === 'avanzar'
-                    ? '«Avanzar»: va bien y sigue con lo que falta. ¿Algo para cambiar? Tocá la imagen.'
-                    : 'Ya están todas las piezas del pedido. ¿Algo para cambiar? Tocá la imagen.'}
+                    ? `«Avanzar»: va bien y sigue con lo que falta. ¿Algo para cambiar? ${sinImagenes ? 'Escribilo en el comentario.' : 'Tocá la imagen.'}`
+                    : `Ya están todas las piezas del pedido. ¿Algo para cambiar? ${sinImagenes ? 'Escribilo en el comentario.' : 'Tocá la imagen.'}`}
               </p>
               <button
                 type="button"

@@ -289,6 +289,26 @@ def test_el_nombre_de_la_tarjeta_se_arma_solo():
     assert tipos.nombre_de_tarjeta("", "cenefas") == "Cenefas"
 
 
+def test_dos_pedidos_de_la_misma_accion_no_se_llaman_igual():
+    # H-131 (01/12/2026): con lo tildado en el nombre, la agencia los distingue.
+    assert tipos.nombre_de_tarjeta("Navidad semana 1", "banners", ["Cocardas", "Dobles"]) == "Navidad semana 1 - Banners: Cocardas y Dobles"
+    assert tipos.nombre_de_tarjeta("Navidad semana 1", "banners", ["Cuenta regresiva"]) == "Navidad semana 1 - Banners: Cuenta regresiva"
+    assert tipos.nombre_de_tarjeta("Navidad", "banners", ["Header", "Carrito", "Checkout", "Cocardas"]) == "Navidad - Banners: Header, Carrito y 2 más"
+    # Sin nada tildado, como siempre.
+    assert tipos.nombre_de_tarjeta("Navidad", "banners", []) == "Navidad - Banners"
+    assert tipos.nombre_de_tarjeta("Navidad", "banners", None) == "Navidad - Banners"
+
+
+def test_al_renombrar_la_accion_el_nombre_automatico_la_sigue():
+    nueva = tipos.nombre_con_la_accion_nueva
+    # Con lo tildado (desde el 01/12/2026).
+    assert nueva("Navidad - Banners: Cocardas", "Navidad", "Navidad 2026", "banners", ["Cocardas"]) == "Navidad 2026 - Banners: Cocardas"
+    # Una tarjeta de antes, sin lo tildado en el nombre.
+    assert nueva("Navidad - Banners", "Navidad", "Navidad 2026", "banners", ["Cocardas"]) == "Navidad 2026 - Banners"
+    # Un nombre escrito a mano se respeta.
+    assert nueva("Banners para la home", "Navidad", "Navidad 2026", "banners", ["Cocardas"]) is None
+
+
 def test_las_opciones_se_limpian_y_quedan_en_el_orden_del_catalogo():
     assert tipos.opciones_validas("banners", ["checkout", "Header", "HEADER", " Slider fila fino "]) == [
         "Header", "Slider fila fino", "Checkout"]

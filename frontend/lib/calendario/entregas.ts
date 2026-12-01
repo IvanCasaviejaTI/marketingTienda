@@ -448,6 +448,21 @@ export function faltanAlAprobar(
 }
 
 /**
+ * Si hay que preguntar antes de dar el OK a una ronda que vino solo con un
+ * link: nadie lo abrió desde la revisión. Con imágenes, o si ya se abrió el
+ * link, no pregunta; al pedir cambios, tampoco. Pura.
+ *
+ * H-135 del Escuadrón (01/12/2026): una entrega que era solo un link de
+ * WeTransfer se aprobaba con «Aprobar y terminar» sin que nada advirtiera que
+ * nadie vio la pieza, y así puede ir a imprenta o a la web sin revisar.
+ */
+export function preguntarSinAbrir(
+  decision: TipoDecision, imagenes: number, link: string | null | undefined, abrio: boolean,
+): boolean {
+  return (decision === 'aprobada' || decision === 'avanzar') && imagenes === 0 && !!link?.trim() && !abrio
+}
+
+/**
  * Si lo que faltaba en una versión ya no es un aviso sino un dato: la
  * versión se aprobó sin esas piezas («Se aprobó sin 1 pieza del pedido», en
  * gris). En las demás (esperando revisión, con el OK para avanzar, con

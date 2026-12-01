@@ -240,12 +240,42 @@ def para_la_pantalla() -> list[dict]:
     ]
 
 
-def nombre_de_tarjeta(accion: str, tipo: str) -> str:
-    """"Ciberlunes - Banners". Sin el nombre de la acción, solo el tipo."""
+def resumen_de_opciones(opciones) -> str:
+    """Lo tildado, corto para ir en un nombre: "Cocardas", "Cocardas y
+    Dobles", "Header, Carrito y 3 más". Vacío si no se tildó nada."""
+    vistas = [" ".join(str(o).split()) for o in (opciones or []) if str(o).strip()]
+    if len(vistas) <= 1:
+        return vistas[0] if vistas else ""
+    if len(vistas) == 2:
+        return f"{vistas[0]} y {vistas[1]}"
+    return f"{vistas[0]}, {vistas[1]} y {len(vistas) - 2} más"
+
+
+def nombre_de_tarjeta(accion: str, tipo: str, opciones=None) -> str:
+    """"Ciberlunes - Banners" y, con lo tildado, "Ciberlunes - Banners:
+    Cocardas y Dobles". Sin el nombre de la acción, solo el tipo.
+
+    H-131 del Escuadrón (01/12/2026): dos pedidos de banners de la misma
+    acción salían con el mismo nombre ("Navidad semana 1 - Banners") y la
+    agencia no sabía en cuál entregar. Con las piezas en el nombre se
+    distinguen en el tablero, en los avisos y en Mis tareas."""
     t = tipo_de(tipo)
     nombre = t["nombre"] if t else (tipo or "").strip()
     accion = " ".join((accion or "").split())
-    return f"{accion} - {nombre}" if accion else nombre
+    base = f"{accion} - {nombre}" if accion else nombre
+    piezas = resumen_de_opciones(opciones)
+    return f"{base}: {piezas}" if piezas else base
+
+
+def nombre_con_la_accion_nueva(titulo, anterior: str, nueva: str, tipo: str, opciones=None):
+    """El nombre automático de una tarjeta con el nombre nuevo de su acción,
+    o None si el nombre se escribió a mano (ese se respeta). Reconoce los dos
+    automáticos: con lo tildado (desde el 01/12/2026) y sin (los de antes)."""
+    if opciones and titulo == nombre_de_tarjeta(anterior, tipo, opciones):
+        return nombre_de_tarjeta(nueva, tipo, opciones)
+    if titulo == nombre_de_tarjeta(anterior, tipo):
+        return nombre_de_tarjeta(nueva, tipo)
+    return None
 
 
 def opciones_validas(clave: str, opciones) -> list[str]:
