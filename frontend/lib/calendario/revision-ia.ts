@@ -74,6 +74,10 @@ export type RevisionIA = {
    *  null si no hay (se controlaron marcas, o nada) y en las revisiones de
    *  antes. */
   puntosPedidos?: PuntosPedidosIA | null
+  /** Todo lo de arriba en UNA lista, en el orden de lectura (26/11/2026). Llega
+   *  de afuera: se lee con leerHallazgos (para-revisar.ts). Un servidor de
+   *  antes no la manda. */
+  hallazgos?: unknown
 }
 
 /** En la primera ronda de una fase, los puntos del pedido inicial
@@ -97,13 +101,12 @@ export type CambioPedidoIA = {
   nota: string
 }
 
-/** Cómo se muestra, al lado de cada marca: discreto (Ivan, 19/11/2026: había
- *  "demasiado inteligencia artificial"). */
-export const VEREDICTO_IA: Record<VeredictoIA, string> = {
-  hecho: 'IA: hecho',
-  falta: 'IA: falta',
-  dudoso: 'IA: dudoso',
-}
+/** Cómo se muestra al lado de cada marca: con las mismas tres palabras que el
+ *  resto de los controles (26/11/2026; ver ESTADO_DEL_VEREDICTO en
+ *  control-previo.ts). Hasta ese día decía «IA: hecho», «IA: falta» e «IA:
+ *  dudoso»: otro vocabulario para lo mismo. Que son sugerencias de la IA lo
+ *  dice una sola vez el pie de la lista. */
+export const VEREDICTO_IA: Record<VeredictoIA, string> = ETIQUETA_DEL_VEREDICTO
 
 export const TIPO_OBSERVACION: Record<TipoObservacionIA, string> = {
   ortografia: 'Ortografía',
@@ -112,18 +115,6 @@ export const TIPO_OBSERVACION: Record<TipoObservacionIA, string> = {
   precio_vigencia: 'Precio o vigencia',
   codigo: 'QR o código',
   otro: 'Otro',
-}
-
-/** "La IA encontró 3 cosas para mirar". Cuenta todas, también las que ya se
- *  descartaron o se hicieron marca: el título no cambia mientras se trabaja.
- *  `conCambiosPedidos`: si además dijo algo de las marcas de la ronda
- *  anterior. Sin observaciones decía «no encontró nada para marcar» mientras
- *  al lado de una marca decía «IA: falta»: ahí dice «nada nuevo» (revisión
- *  del 19/11/2026). */
-export function tituloRevisionIA(observaciones: ObservacionIA[], conCambiosPedidos = false): string {
-  const n = observaciones.length
-  if (n === 0) return conCambiosPedidos ? 'La IA no encontró nada nuevo para marcar' : 'La IA no encontró nada para marcar'
-  return n === 1 ? 'La IA encontró 1 cosa para mirar' : `La IA encontró ${n} cosas para mirar`
 }
 
 /** Las que siguen abiertas primero (las importantes antes), después las que

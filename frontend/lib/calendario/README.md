@@ -126,12 +126,66 @@ Una tarea común ya no lleva entregas propias: ni "Lleva entregas para
 aprobar" al crearla ni el botón "Entregas" (traían otra lista de tipos, más
 corta, y confundía). En todo el bloque hay un solo formulario abierto a la vez.
 
-**Devolver una pieza aprobada (0072).** Con todas sus fases aprobadas, quien
-la aprueba o quien lidera ve **Devolver para corregir**: escribe qué cambiar y
-se abre una fase nueva al final (Entrega 2, Entrega 3… sin tope), que guarda
-ese texto. Quien entrega lo ve arriba de la entrega y le llega a la campanita
-(`POST /calendario/tareas/{id}/devolver`). Antes, con la única fase aprobada,
-la tarjeta quedaba cerrada y no había dónde escribir.
+**Reabrir una pieza aprobada (0072).** Con todas sus fases aprobadas, quien
+la aprueba o quien lidera ve **Reabrir para otro cambio**: escribe qué cambiar
+y por dentro se abre una fase nueva al final, que guarda ese texto (`POST
+/calendario/tareas/{id}/devolver`). Quien la hace lo ve en «Lo que se pidió»,
+con su fecha («Reabierta el 26/11: …»), y le llega a la campanita. Antes, con
+la única fase aprobada, la tarjeta quedaba cerrada y no había dónde escribir.
+Hasta el 26/11/2026 esa fase se llamaba «Entrega 2», «Entrega 3»… y se
+mostraba; las de antes se siguen viendo, por su fecha.
+
+**La tarjeta (26/11/2026).** Ivan: «eliminar entrega 1, entrega 2, entrega
+3…»; «el pedido de lo que nosotros realizamos al principio de todo debería
+ser lo que quede más arriba»; «una visión minimalista que no parezca IA».
+Con la agencia se trabaja por partes (primero un key visual o una placa;
+aprobada, las adaptaciones; después otras piezas), y la tarjeta lo acompaña:
+
+- **La ficha** (`VistaEntregas`), la misma para el equipo y la agencia, como
+  una tarjeta de Trello (Ivan, esa tarde: «no diferencia la sección de
+  comentarios de la sección del pedido, está entreverada»): arriba el nombre
+  en grande y una fila de datos (estado, quién la hace, vence); debajo, dos
+  columnas que no se mezclan. A la izquierda, sobre blanco, cada parte con su
+  ícono y su título: lo que se pidió, siempre a la vista (las piezas con su
+  medida, el detalle y lo que se pidió al reabrir; «Editar» para quien
+  configura), los archivos («Adjuntar» al lado del título), lo que sigue, en
+  una línea, con un solo botón principal («Mandar a aprobar», «Volver a
+  mandar», «Revisar ahora»), y «Lo que mandaron», por fecha, con el último
+  envío abierto (sus imágenes, la nota y lo que se decidió) y los demás
+  cerrados. A la derecha, en su panel gris, «Comentarios y actividad»: el
+  campo arriba y, del más nuevo al más viejo, cada comentario en su recuadro
+  con las iniciales, el nombre y la hora, mezclado con cada envío (con sus
+  imágenes), lo que se decidió y las reaperturas (`actividad.ts`). En el
+  teléfono, apilado, con los comentarios al final. Sin nada de la IA ni
+  «Faltan N piezas del pedido»: eso vive en la revisión.
+- **Sin números.** Cada envío se nombra por su fecha («Envío del 26/11,
+  14:32», `fechaDelEnvio`, en hora de Uruguay). La ronda sigue por dentro (el
+  orden, comparar, las métricas, el reuso del control previo). Las fases que
+  arma la plataforma («Pedido», «Reabierta el 26/11» y las viejas «Entrega
+  N») no se nombran (`esFaseAutomatica`, con el `automatica` del servidor o,
+  si es uno de antes, por el nombre); las armadas a mano (Boceto, Arte final)
+  sí, cuando hay dos o más (`seNombranLasFases`).
+- **La revisión** (`Revisor` y `ParaRevisar`): tres zonas que no se mezclan.
+  A la izquierda, el visor (un gris oscuro neutro, igual en claro y en
+  oscuro) con la pieza y sus miniaturas. Al comparar, cada imagen va de
+  entrada con la anterior de su misma medida (Ivan, «un triple de una
+  categoría se compara con un genérico»), o con el envío anterior si no hay
+  ninguna (`conQueComparar` en `comparar.ts`, con el `ancho`/`alto` que manda
+  el servidor de cada imagen guardada); «Comparar con» (`CompararCon.tsx`)
+  abre la lista de los envíos anteriores (`enviosParaComparar`) con sus
+  imágenes, para elegir otra. A la derecha, el panel gris con su
+  título fijo, «Para revisar»: UNA lista (lo que pidió el equipo, lo del
+  pedido y lo que encontró la IA, con «Marcar» y «Descartar»), lo que no vino
+  en el envío como un dato, tus marcas, un comentario y la nota interna
+  plegada. Abajo, la barra con las acciones. La lista sale de `hallazgos` (el
+  servidor; `para-revisar.ts`), o de las claves de antes si el servidor
+  todavía no la manda. El aro de la IA sobre la imagen es como una marca,
+  pero hueco.
+- **El envío de la agencia** (`FormularioEntrega`): archivos (imágenes, ZIP
+  y link), nota y «Mandar a aprobar». Lo que no va en ese envío se dice abajo
+  de los archivos, sin frenar nada; el control previo de la IA recibe
+  `faltan` (mira lo que llegó) y, si ve algo, lo muestra con los mismos
+  renglones que va a ver quien aprueba.
 
 ### Plantillas de tareas (0065)
 
@@ -626,6 +680,10 @@ viene, el año del nombre, el choque y qué se lleva). No borrarlas al
 reescribirlas con otro runner. Del lado del backend,
 `tests/test_calendario_avisos.py`, `tests/test_calendario_migracion.py`,
 `tests/test_calendario_envios_sueltos.py` y `tests/test_calendario_copiar.py`.
+La tarjeta: `tablero.test.ts` (el próximo paso sin números, las fases que
+no se nombran, la fecha de cada envío, el historial y las reaperturas) y
+`para-revisar.test.ts` (la lista única: cómo se lee la del servidor, cómo se
+completa y cómo se arma con un servidor de antes).
 Mi agenda: `mi-agenda.test.ts` y, en el backend, `tests/test_mi_agenda.py`
 (leer el link y el calendario) y las de `tests/test_tablero_agencia_api.py`
 (conectar, que solo la vea su dueño, releer, desconectar).

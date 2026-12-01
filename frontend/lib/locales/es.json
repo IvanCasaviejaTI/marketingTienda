@@ -421,9 +421,9 @@
       "borrado": "Tipo de cenefa eliminado",
       "vacio": "Todavía no hay ningún tipo de cenefa creado en este mundo.",
       "errorCargar": "No se pudieron cargar los tipos de cenefa",
-      "reintentar": "Reintentar",
       "nombrePlaceholder": "Nombre (ej. Mega Rompe Precios)",
-      "descripcionPlaceholder": "Descripción corta (opcional)"
+      "descripcionPlaceholder": "Descripción corta (opcional)",
+      "reintentar": "Reintentar"
     },
     "rompePrecios": {
       "templateLabel": "Plantilla",
@@ -577,12 +577,6 @@
     "usersTitle": "Usuarios ({{count}})",
     "inactive": "INACTIVO",
     "noRole": "Sin rol",
-    "cuentaAutomatica": "Cuenta automática (no es una persona): no pedir cambio de contraseña",
-    "cuentaAutomaticaBajada": "Ni la primera vez ni cada 60 días. Para un programa que entra solo, sin nadie detrás; nunca para una persona. Usá una contraseña aleatoria y guardala bien.",
-    "cuentaAutomaticaMarca": "Automática",
-    "cuentaAutomaticaMarcaAyuda": "Cuenta automática (no es una persona): no se le pide cambiar la contraseña",
-    "lastLoginWithCount_one": "Último ingreso: {{date}} · {{count}} ingreso",
-    "lastLoginWithCount_other": "Último ingreso: {{date}} · {{count}} ingresos",
     "neverLoggedIn": "Nunca ingresó",
     "viewActivity": "Ver actividad",
     "editUser": "Editar usuario",
@@ -624,10 +618,10 @@
       "newRole": "Nuevo rol",
       "system": "SISTEMA",
       "permCount": "{{count}} permiso",
-      "permCount_other": "{{count}} permisos",
       "more": "+{{count}} más",
       "edit": "Editar rol",
-      "delete": "Eliminar rol"
+      "delete": "Eliminar rol",
+      "permCount_other": "{{count}} permisos"
     },
     "userEditor": {
       "saving": "Guardando…",
@@ -654,13 +648,13 @@
       "descriptionPlaceholder": "Breve descripción del rol…",
       "permissionsLabel": "Permisos",
       "permsSelected": "{{count}} permiso seleccionado",
-      "permsSelected_other": "{{count}} permisos seleccionados",
       "saveChanges": "Guardar cambios",
       "createRole": "Crear rol",
       "nameRequired": "El nombre del rol es obligatorio",
       "updated": "Rol actualizado",
       "created": "Rol \"{{name}}\" creado",
-      "saveError": "Error al guardar rol"
+      "saveError": "Error al guardar rol",
+      "permsSelected_other": "{{count}} permisos seleccionados"
     },
     "permGroups": {
       "platform": "Plataforma",
@@ -680,7 +674,6 @@
     "auditLog": {
       "title": "Auditoría",
       "entryCount": "{{count}} registro",
-      "entryCount_other": "{{count}} registros",
       "loadError": "No se pudo cargar el historial de auditoría.",
       "empty": "Sin actividad registrada todavía.",
       "tableHeaders": {
@@ -690,7 +683,8 @@
         "resource": "Recurso",
         "details": "Detalle"
       },
-      "loadMore": "Cargar más"
+      "loadMore": "Cargar más",
+      "entryCount_other": "{{count}} registros"
     },
     "aiUsage": {
       "loadError": "No se pudo cargar el uso de IA.",
@@ -721,7 +715,13 @@
       "redex": "Sucursales Redex",
       "tienda": "Sucursales Tienda",
       "vacia": "Todavía no hay ninguna en esta lista."
-    }
+    },
+    "cuentaAutomatica": "Cuenta automática (no es una persona): no pedir cambio de contraseña",
+    "cuentaAutomaticaBajada": "Ni la primera vez ni cada 60 días. Para un programa que entra solo, sin nadie detrás; nunca para una persona. Usá una contraseña aleatoria y guardala bien.",
+    "cuentaAutomaticaMarca": "Automática",
+    "cuentaAutomaticaMarcaAyuda": "Cuenta automática (no es una persona): no se le pide cambiar la contraseña",
+    "lastLoginWithCount_one": "Último ingreso: {{date}} · {{count}} ingreso",
+    "lastLoginWithCount_other": "Último ingreso: {{date}} · {{count}} ingresos"
   },
   "redexpres": {
     "anio": "Año",
@@ -754,8 +754,6 @@
     "footerConfirmados": "{{count}} de {{total}} locales confirmados",
     "footerAutosave": "Los cambios se guardan automáticamente al dejar de escribir",
     "limiteMaximo": "Máximo {{max}} por sucursal",
-    "soloEnteros": "Solo números enteros, sin signo ni decimales",
-    "revisaCantidades": "No se guardó: revisá las cantidades",
     "errorGuardarLocal": "Error al guardar {{local}}",
     "pedidoConfirmado": "Pedido confirmado",
     "errorConfirmar": "Error al confirmar",
@@ -817,7 +815,9 @@
       "yaConfirmado": "Ya confirmaste el pedido de {{mes}}. Si tenés que cambiar algo, pedíselo a marketing.",
       "yaConfirmadoGestor": "Este pedido ya está confirmado. Para cambiarlo, desconfirmalo en la Planilla de pedidos.",
       "noAbierto": "Marketing todavía no abrió el pedido de {{mes}}. Cuando lo abra, lo vas a poder cargar acá."
-    }
+    },
+    "soloEnteros": "Solo números enteros, sin signo ni decimales",
+    "revisaCantidades": "No se guardó: revisá las cantidades"
   },
   "materiales": {
     "title": "Materiales",
@@ -925,7 +925,6 @@
     },
     "merge": {
       "bannerTitle": "{{count}} posible producto duplicado detectado — mismo producto con dos SKUs",
-      "bannerTitle_other": "{{count}} posibles productos duplicados detectados — mismo producto con dos SKUs",
       "review": "Revisar",
       "notSameProduct": "No es el mismo producto",
       "modalTitle": "Unificar productos",
@@ -934,7 +933,8 @@
       "cancel": "Cancelar",
       "confirm": "Confirmar unificación",
       "confirming": "Unificando…",
-      "merged": "Productos unificados (SKU {{sku}})"
+      "merged": "Productos unificados (SKU {{sku}})",
+      "bannerTitle_other": "{{count}} posibles productos duplicados detectados — mismo producto con dos SKUs"
     },
     "unificar": {
       "button": "Unificar categorías",
@@ -1234,11 +1234,7 @@
     "armandoExcel": "Armando el Excel…",
     "errorExcel": "No se pudo armar el Excel. Probá de nuevo.",
     "historialVacio": "Hoy no hay validaciones.",
-    "deHoyAviso": "Cada validación se borra sola a las 24 horas. Acá podés volver a abrir una si cerraste la pestaña; si vas a necesitar el Excel, bajalo antes.",
-    "yaNoEsta": "Esa validación ya no está: las validaciones se borran solas a las 24 horas. Si la necesitás, hacela de nuevo.",
     "borrarConfirm": "¿Borrar la validación de \"{{nombre}}\"? No se puede deshacer.",
-    "borrarSoloQuienLaCreo": "Solo quien creó la validación puede borrarla.",
-    "errorBorrar": "No se pudo borrar la validación. Probá de nuevo.",
     "hFecha": "Fecha",
     "hUsuario": "Usuario",
     "hResultado": "Resultado",
@@ -1257,7 +1253,11 @@
     "planillaLeidas": "Leí {{leidas}} filas con producto, desde la fila {{encabezado}}",
     "planillaIgnoradas": "quedaron afuera {{count}}",
     "planillaJuntadas": "junté {{count}} filas del archivo en esos productos",
-    "revisandoAhora": "(está con {{count}} al mismo tiempo)"
+    "revisandoAhora": "(está con {{count}} al mismo tiempo)",
+    "deHoyAviso": "Cada validación se borra sola a las 24 horas. Acá podés volver a abrir una si cerraste la pestaña; si vas a necesitar el Excel, bajalo antes.",
+    "yaNoEsta": "Esa validación ya no está: las validaciones se borran solas a las 24 horas. Si la necesitás, hacela de nuevo.",
+    "borrarSoloQuienLaCreo": "Solo quien creó la validación puede borrarla.",
+    "errorBorrar": "No se pudo borrar la validación. Probá de nuevo."
   },
   "facturacion": {
     "title": "Finanzas",
@@ -1317,7 +1317,6 @@
     "upload": {
       "title": "Subir factura",
       "analyze": "Analizar {{count}} factura con DogTi",
-      "analyze_other": "Analizar {{count}} facturas con DogTi",
       "addFile": "Agregar archivo",
       "removeFile": "Quitar",
       "filesHint": ".pdf · hasta {{max}} archivos",
@@ -1331,7 +1330,6 @@
       "allResolvedTitle": "Listo",
       "allResolvedSub": "Revisaste las {{count}} facturas de esta carga.",
       "processing": "DogTi está leyendo {{count}} factura…",
-      "processing_other": "DogTi está leyendo {{count}} facturas…",
       "extractError": "DogTi no pudo leer este PDF — completá los datos a mano.",
       "reviewTitle": "Revisar antes de confirmar",
       "analysisTitle": "Análisis de DogTi",
@@ -1364,7 +1362,9 @@
       "discardSuccess": "Descartado",
       "error": "Ocurrió un error — probá de nuevo.",
       "pdfPreview": "Vista previa del PDF",
-      "close": "Cerrar"
+      "close": "Cerrar",
+      "analyze_other": "Analizar {{count}} facturas con DogTi",
+      "processing_other": "DogTi está leyendo {{count}} facturas…"
     }
   },
   "diccionario": {
@@ -1428,7 +1428,6 @@
       "otros": "Otros"
     },
     "chainNoData": "cadena sin datos",
-    "chainNoData_other": "cadenas sin datos",
     "noResultsTooltip": "Respondió pero sin resultados",
     "noResponseTooltip": "Sin respuesta — posible bloqueo geográfico o timeout",
     "allBranches": "Todas las sucursales",
@@ -1470,7 +1469,6 @@
       "emptyStart": "Todavía no seguís ningún producto. Andá a",
       "emptyEnd": ", abrí el gráfico comparativo y tocá la estrellita en cualquier producto para empezar a seguirlo.",
       "productCount": "{{count}} producto",
-      "productCount_other": "{{count}} productos",
       "deleteList": "Eliminar lista",
       "emptyList": "Esta lista todavía no tiene productos.",
       "lastCheck": "Último chequeo",
@@ -1512,8 +1510,10 @@
         "addNew": "Agregar usuario",
         "searchPlaceholder": "Buscar por nombre o email...",
         "noUsers": "No hay usuarios disponibles"
-      }
-    }
+      },
+      "productCount_other": "{{count}} productos"
+    },
+    "chainNoData_other": "cadenas sin datos"
   },
   "calendario": {
     "accessDenied": "No tenés acceso al calendario",
@@ -1548,7 +1548,27 @@
     "entrega": {
       "recuperado": "Recuperamos lo que estabas cargando para entregar.",
       "recuperadoSinZip": "Recuperamos lo que estabas cargando. El ZIP «{{zip}}» no queda guardado: volvé a elegirlo.",
-      "descartar": "Descartar"
+      "descartar": "Descartar",
+      "mandarAAprobar": "Mandar a aprobar",
+      "volverAMandar": "Volver a mandar",
+      "bajada": "Subí las imágenes (hasta {{n}}) o el ZIP con las piezas y, si querés, el link al original. Puede ser una parte: primero un key visual, después las adaptaciones.",
+      "reemplaza": "Lo que mandaste el {{fecha}} todavía no lo revisaron: esto lo reemplaza, y aquello queda en el historial.",
+      "alReabrir": "Lo que se pidió al reabrirla",
+      "archivos": "Archivos",
+      "noVa": "No va en este envío:",
+      "vanTodas": "Van todas las piezas del pedido.",
+      "porPartes": "Está bien mandarlo por partes: si querés, contá en la nota qué mandás.",
+      "nota": "Nota para quien lo revisa (opcional)",
+      "notaDeUnaParte": "Ej: es el key visual, para aprobarlo antes de hacer el resto",
+      "iaMirando": "La IA está mirando lo que mandás…",
+      "entranHasta": "Entran hasta {{n}} imágenes por envío: se tomaron las primeras {{m}}.",
+      "listo": "Listo: lo mandaste a aprobar. Quedó en «Esperando feedback»: le avisamos a quien lo revisa.",
+      "listoSinZip": "Lo mandaste a aprobar. {{aviso}}",
+      "antesDeMandar": "Antes de mandar, mirá esto",
+      "antesDeMandarBajada": "Es lo mismo que va a ver quien lo revisa. Corregilo, o mandalo igual.",
+      "enLaImagen": "En la imagen {{n}}",
+      "enLaPieza": "En la pieza en general",
+      "estaEnImagenes": "Está en {{imagenes}}"
     },
     "revisar": {
       "faltanAlAprobar_one": "Falta 1 pieza del pedido: {{piezas}}. ¿Aprobar igual?",
@@ -1556,13 +1576,85 @@
       "faltanAlAprobarYOtras_other": "Faltan {{count}} piezas del pedido: {{piezas}} y {{otras}} más. ¿Aprobar igual?",
       "aprobarIgual": "Aprobar igual",
       "seguirRevisando": "Seguir revisando",
+      "avanzarConTodo": "Ya están todas las piezas del pedido: si falta algo, escribí qué en el comentario, así la agencia sabe qué mandar. Si está todo, aprobala.",
+      "titulo": "Revisar lo que mandó {{quien}}",
+      "envioDel": "Envío del {{fecha}}",
+      "envio": "Envío",
+      "loSubio": "lo subió {{nombre}}",
+      "nota": "Nota",
+      "loAnterior": "lo anterior",
+      "loAnteriorDel": "lo anterior ({{dia}})",
+      "compararCon": "Comparar con {{anterior}}",
+      "antes": "Antes · {{cuando}}",
+      "ahora": "Ahora · {{cuando}}",
+      "sinPareja": "{{anterior}} no tenía imagen {{n}}: se ve la {{m}}.",
+      "elegiOtra": "Elegí otra abajo.",
+      "imagenDe": "{{envio}}, imagen {{n}}",
+      "imagenesDe": "Imágenes: {{envio}}",
+      "soloLink": "Esto vino con un link, sin imágenes. Abrilo para revisarlo y, si hay que cambiar algo, escribilo abajo.",
+      "demasiadasMarcas": "Son demasiadas marcas para un envío (hasta {{n}}).",
+      "yaMarcado": "Ya marcado en este envío",
+      "tusMarcas": "Tus marcas",
+      "notaInterna": "Nota interna (la agencia no la ve)",
+      "quedoAprobada": "Listo: quedó aprobada.",
+      "aprobasteFase": "Aprobaste {{fase}}: ahora le toca a la agencia lo que sigue.",
+      "aprobasteParte": "Aprobaste esta parte: ahora le toca a la agencia lo que sigue.",
+      "paraRevisar": "Para revisar",
+      "loQueLlega": "A la agencia le llega solo lo que marques o escribas en el comentario.",
+      "marcar": "Marcar",
+      "marcarEnCadaUna": "Marcar en cada una",
+      "pasarAlComentario": "Pasar al comentario",
+      "descartar": "Descartar",
+      "traerDeVuelta": "Traerla de vuelta",
+      "descartada": "Descartada.",
+      "descartadaPor": "Descartada por {{nombre}}.",
+      "esTuMarca": "Es tu marca {{n}}: va con tu decisión.",
+      "deshacer": "Deshacer",
+      "enTuComentario": "Está en tu comentario: va con tu decisión.",
+      "yaEsMarca": "Ya es la marca {{n}}.",
+      "yaEsMarcaDe": "Ya es la marca {{n}} (la hizo {{nombre}}).",
+      "tocaParaVer": "Tocá para ver dónde",
+      "marcadoEnLaImagen": "Marcado en la imagen",
+      "sinLugar": "Sin un lugar exacto en la imagen",
+      "imagenN": "imagen {{n}}",
+      "lugarN": "lugar {{n}}",
+      "estaEnImagenes": "Está en {{imagenes}}. Ver dónde:",
+      "estaEnLugares_one": "Está en 1 lugar. Ver dónde:",
+      "estaEnLugares_other": "Está en {{count}} lugares. Ver dónde:",
+      "archivo": "Archivo",
+      "iaMirando": "La IA está mirando lo que mandaron…",
+      "iaNadaParaMarcar": "En las imágenes, la IA no encontró nada para marcar (miró ortografía, mundo, legales, precio y QR).",
+      "iaNoPudoMirar": "La IA no pudo mirar lo que mandaron: revisalo vos en el link.",
+      "tambienMiro": "También miró {{lista}}.",
+      "noMira": "No mira lo que no es imagen ni PDF: {{lista}}.",
+      "noVino": "No vino en este envío:",
+      "vinieronTodas": "Vinieron todas las piezas del pedido.",
+      "verTodas": "Ver todas ({{n}})",
+      "verMenos": "Ver menos",
+      "quienDice": "{{quien}} dice:",
+      "laAgencia": "La agencia",
+      "compararConElegir": "Comparar con",
+      "mismaMedida": "misma medida",
+      "sinMedidaIgual": "Antes no llegó ninguna imagen de esta medida: se ve la del envío anterior.",
+      "tocaParaComparar": "Tocá la imagen con la que querés comparar.",
+      "dejarDeComparar": "Dejar de comparar",
+      "comoQuedo": {
+        "revision": "en revisión",
+        "cambios": "con cambios",
+        "avanzar": "con el OK",
+        "aprobada": "aprobado",
+        "reemplazada": "reemplazado"
+      },
       "linkSinAbrir": "Esta ronda vino solo con un link y no lo abriste desde acá. ¿La das por buena sin ver los materiales?",
       "abrirMateriales": "Abrir los materiales",
       "aprobarSinVer": "Aprobar sin verlos",
-      "avanzarSinVer": "Avanzar sin verlos",
-      "seAproboSin_one": "Se aprobó sin 1 pieza del pedido",
-      "seAproboSin_other": "Se aprobó sin {{count}} piezas del pedido",
-      "avanzarConTodo": "Ya están todas las piezas del pedido: si falta algo, escribí qué en el comentario, así la agencia sabe qué mandar. Si está todo, aprobala."
+      "avanzarSinVer": "Avanzar sin verlos"
+    },
+    "control": {
+      "falta": "Falta",
+      "revisar": "Revisar",
+      "bien": "Bien",
+      "descargo": "Sugerencias automáticas: revisalas"
     }
   },
   "clientesVip": {

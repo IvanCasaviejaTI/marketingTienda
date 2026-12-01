@@ -19,10 +19,10 @@
  * llamar a la IA.
  *
  * Desde la prueba de Ivan del 21/11/2026 quien aprueba ve lo que dijo la IA
- * de cada cosa pedida, con el mismo diseño
- * (components/calendario/entregas/LoQueVioLaIA.tsx), más lo que ve hecho. Si
- * la agencia entregó las imágenes que controló, la revisión sale de este
- * control: es lo mismo que vio ella.
+ * de cada cosa pedida, con el mismo diseño, más lo que ve hecho. Si la
+ * agencia entregó las imágenes que controló, la revisión sale de este
+ * control: es lo mismo que vio ella. Desde el 26/11/2026 los dos lados leen
+ * la misma lista (`hallazgos`, ver lib/calendario/para-revisar.ts).
  *
  * Y desde el 24/11/2026, también lo que la IA encontró en la pieza (las
  * observaciones: ortografía, otra campaña u otro mundo, legales, precio,
@@ -64,12 +64,44 @@ export type ControlPrevio = {
   inicial?: boolean
   /** Lo que encontró en la pieza (24/11/2026). Vacío si no encontró nada. */
   observaciones?: ObservacionDelControl[]
+  /** Todo junto en UNA lista, la misma que ve quien aprueba (26/11/2026). Se
+   *  lee con leerHallazgos (para-revisar.ts); un servidor de antes no la manda. */
+  hallazgos?: unknown
 }
 
-export const ETIQUETA_DEL_VEREDICTO: Record<VeredictoIA, string> = {
-  hecho: 'Hecho',
+/**
+ * Los tres estados de cualquier control, con tres palabras y una sola paleta
+ * (26/11/2026). Hasta ese día el mismo veredicto se decía de tres maneras:
+ * «Hecho / Falta / No se ve claro» antes de mandar, «IA: hecho / IA: falta /
+ * IA: dudoso» al revisar, y «Importante / A revisar» en lo que encontró la
+ * IA, cada uno con sus colores (Ivan, 25-26/11: «un solo estilo, uniforme,
+ * prolijo»). Ahora es lo mismo en todas partes: lo que falta, lo que hay que
+ * mirar y lo que está bien. Cómo se ve: `Etiqueta`, en
+ * components/calendario/entregas/ui.tsx.
+ */
+export type EstadoDeControl = 'falta' | 'revisar' | 'bien'
+
+/** La palabra de cada estado (la pantalla la toma de las traducciones, con
+ *  esta de respaldo). */
+export const PALABRA_DEL_ESTADO: Record<EstadoDeControl, string> = {
   falta: 'Falta',
-  dudoso: 'No se ve claro',
+  revisar: 'Revisar',
+  bien: 'Bien',
+}
+
+/** Lo que dijo la IA de algo pedido, como estado: lo que no se llega a ver
+ *  («dudoso») es para mirar. */
+export const ESTADO_DEL_VEREDICTO: Record<VeredictoIA, EstadoDeControl> = {
+  falta: 'falta',
+  dudoso: 'revisar',
+  hecho: 'bien',
+}
+
+/** La palabra de cada veredicto: la de su estado. */
+export const ETIQUETA_DEL_VEREDICTO: Record<VeredictoIA, string> = {
+  hecho: PALABRA_DEL_ESTADO.bien,
+  falta: PALABRA_DEL_ESTADO.falta,
+  dudoso: PALABRA_DEL_ESTADO.revisar,
 }
 
 /** Si antes de mandar hay que preguntarle a la IA: siempre que haya imágenes
@@ -79,42 +111,11 @@ export function hayQueControlar(imagenes: number): boolean {
   return imagenes > 0
 }
 
-/** Lo que dice la pantalla mientras la IA mira: la pieza (desde el
- *  24/11/2026, siempre) y, en la primera entrega de la fase, lo que se pidió;
- *  en una ronda que volvió, si se hicieron los cambios pedidos. Si ve algo,
- *  el aviso es el mismo en los dos casos desde el 21/11/2026 («Antes de
- *  mandar, revisá esto»): antes cada caso tenía su «Ojo: parece que falta
- *  algo…». Pura. */
-export function textosDelControl(inicial: boolean): { mirando: string } {
-  return inicial
-    ? { mirando: 'La IA está mirando la pieza y lo que se pidió…' }
-    : { mirando: 'La IA está mirando la pieza y si se hicieron los cambios que se pidieron…' }
-}
-
 /** Lo que falta primero, después lo que no se ve claro y al final lo hecho,
  *  cada grupo en el orden de las marcas (o de los puntos). Pura. */
 export function enOrden(cambios: readonly CambioControlado[]): CambioControlado[] {
   const peso = (c: CambioControlado) => (c.veredicto === 'falta' ? 0 : c.veredicto === 'dudoso' ? 1 : 2)
   return [...cambios].sort((a, b) => peso(a) - peso(b) || a.numero - b.numero)
-}
-
-/** Lo que hay que avisarle a quien entrega antes de mandar: lo que falta
- *  primero y después lo que no se ve claro, cada grupo en el orden de las
- *  marcas. Vacío = se manda solo. Pura. */
-export function paraAvisar(control: ControlPrevio | null | undefined): CambioControlado[] {
-  if (!control || control.estado !== 'listo') return []
-  return enOrden(control.cambios).filter(c => c.veredicto === 'falta' || c.veredicto === 'dudoso')
-}
-
-/** Lo que encontró la IA en la pieza, para avisarle a quien entrega antes de
- *  mandar (24/11/2026): las importantes primero, cada grupo en el orden en
- *  que las dio la IA (el mismo que ve quien aprueba). Lo que no tenga texto
- *  no se muestra. Vacío = no hay nada que avisar de la pieza. Pura. */
-export function observacionesParaAvisar(control: ControlPrevio | null | undefined): ObservacionDelControl[] {
-  if (!control || control.estado !== 'listo' || !Array.isArray(control.observaciones)) return []
-  const validas = control.observaciones.filter(o => !!o && typeof o.texto === 'string' && o.texto.trim() !== '')
-  const peso = (o: ObservacionDelControl) => (o.gravedad === 'importante' ? 0 : 1)
-  return validas.map((o, i) => ({ o, i })).sort((a, b) => peso(a.o) - peso(b.o) || a.i - b.i).map(x => x.o)
 }
 
 /** Si la IA dijo dónde está, sobre una de las imágenes que se van a entregar. Pura. */

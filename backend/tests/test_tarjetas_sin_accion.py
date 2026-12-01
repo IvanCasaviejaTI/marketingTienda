@@ -145,7 +145,7 @@ def test_lucia_crea_una_tarjeta_sin_accion_y_la_agencia_la_ve_y_la_entrega():
         # A Lucía (la aprueba quien la pidió) le llega para revisar; al
         # responsable, que quedó a cargo, y la tiene en Mis tareas.
         para_revisar = await _avisos_de(d, d.lucia, tarea_id)
-        assert any("(Sin acción)" in n.mensaje and "Te toca revisarla" in n.mensaje for n in para_revisar)
+        assert any("(Sin acción)" in n.mensaje and "Te toca revisarlo" in n.mensaje for n in para_revisar)
         al_responsable = await _avisos_de(d, d.lider, tarea_id)
         assert any("responsable" in n.mensaje and "(sin acción)" in n.mensaje for n in al_responsable)
         mias = (await Cliente(d.http, d.lider).get("/calendario/mis-tareas")).json()

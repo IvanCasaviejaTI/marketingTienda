@@ -37,7 +37,7 @@ def test_el_tablero_que_ve_cada_uno():
         # Una para Pampa (la entrega Ana: queda para revisar) y otra para Sur.
         pampa, _ = await _pedir_banners(d, d.lider)
         r = await Cliente(d.http, d.lider).put(f"/calendario/tareas/{pampa}/entregas", json={
-            "tipoPieza": "banner", "aprobadores": [d.lider.id], "fases": [{"nombre": "Entrega"}]})
+            "tipoPieza": "banner", "aprobadores": [d.lider.id], "fases": [{"nombre": "Pedido"}]})
         assert r.status_code == 200, r.text
         archivos = [("imagenes", ("a.jpg", JPEG, "image/jpeg")), ("miniaturas", ("m.jpg", JPEG, "image/jpeg"))]
         r = await Cliente(d.http, d.a1).post(f"/calendario/tareas/{pampa}/versiones",
@@ -51,7 +51,10 @@ def test_el_tablero_que_ve_cada_uno():
         por_link = {t["link"]: t for t in todo["tarjetas"]}
         assert {f"/entregas?tarea={pampa}", f"/entregas?tarea={sur}"} <= set(por_link)
         en_revision = por_link[f"/entregas?tarea={pampa}"]
-        assert en_revision["columna"] == "Esperando feedback" and en_revision["le_toca"].startswith("revisar la ronda 1")
+        # Sin números (26/11/2026): ni rondas ni versiones.
+        assert en_revision["columna"] == "Esperando feedback"
+        assert en_revision["le_toca"].startswith("revisar lo que mandó ") and "ronda" not in en_revision
+        assert not any("ronda" in t["le_toca"] for t in todo["tarjetas"])
         assert por_link[f"/entregas?tarea={sur}"]["le_toca"].startswith("entregar")
 
         # "¿Qué me toca revisar?": la de Pampa (él es el aprobador).

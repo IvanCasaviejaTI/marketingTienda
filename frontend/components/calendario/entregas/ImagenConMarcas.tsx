@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Check, ImageOff, Sparkles } from 'lucide-react'
+import { Check, ImageOff } from 'lucide-react'
 import { useImagen, type Tam } from './useImagen'
 import { useProporcionMaxima } from './proporcion'
 
@@ -18,14 +18,18 @@ export type Pin = { clave: string; numero: number; x: number; y: number; tono: T
 // tipo tenía su color (rojo, ámbar, verde) y la imagen parecía un semáforo.
 // Ese color es rojo desde el 24/11/2026 (Ivan: "el color debe ser rojo"):
 // son cambios pedidos; antes, el violeta de la marca.
-// La sugerencia de la IA va de otro tono porque NO es una marca: rojo desde
-// el 24/11/2026, como lo que encontró la IA en el costado (Ivan: "que sea
-// azul da impresión de estar bien"); antes, violeta.
+// La sugerencia de la IA NO es una marca todavía (lo es si quien revisa la
+// marca): se ve igual que una marca, pero hueca (26/11/2026: «el pin de la
+// IA, igual que una marca pero hueco»), con el borde blanco de todas para que
+// se vea sobre cualquier pieza, clara u oscura, y deje ver lo que señala.
+// Hasta ese día fue un pin rojo con chispas que latía (Ivan: «muy
+// inteligencia artificial») y después, por unas horas, un aro oscuro. Va
+// igual en claro y en oscuro: está encima de la pieza, no de la pantalla.
 const TONO: Record<TonoPin, string> = {
   nuevo: 'bg-red-600 text-white ring-white',
   cambio: 'bg-red-600 text-white ring-white',
   corregida: 'bg-red-600 text-white ring-white',
-  ia: 'bg-rose-600 text-white ring-rose-200 dark:ring-rose-300/60',
+  ia: 'border-[3px] border-red-600 bg-white/15 ring-white',
 }
 
 /**
@@ -40,10 +44,13 @@ const TONO: Record<TonoPin, string> = {
  * pasar de una a otra no mueve nada de lo que está abajo (Ivan, 25/11/2026:
  * "esas cosas no deberían de pasar ni acá ni en ningún lado"). Los pins van
  * sobre la imagen, no sobre el lugar: siguen cayendo en el mismo punto.
+ *
+ * `sinFondo` (26/11/2026): el lugar va sin su gris, porque la imagen ya está
+ * sobre el visor de la revisión (ui.tsx, VISOR).
  */
 export function ImagenConMarcas({
   imagenId, pines = [], onTocar, onElegirPin, elegido, tam = 'grande', className = '', claseImagen = 'max-h-[60vh]',
-  etiqueta, ronda,
+  etiqueta, ronda, sinFondo = false,
 }: {
   imagenId: string
   pines?: Pin[]
@@ -58,6 +65,8 @@ export function ImagenConMarcas({
   etiqueta: string
   /** Las imágenes entre las que se cambia: el lugar toma el alto de la más alta. */
   ronda?: string[]
+  /** Sobre el visor: el lugar sin fondo propio. */
+  sinFondo?: boolean
 }) {
   const { url, error, cargando } = useImagen(imagenId, tam)
   const imgRef = useRef<HTMLImageElement>(null)
@@ -65,7 +74,9 @@ export function ImagenConMarcas({
   // El lugar: todo el ancho, con la proporción de la más alta y el mismo tope
   // de alto que la imagen (claseImagen). Mientras no se sabe, como antes.
   const fijo = proporcion != null
-  const lugar = fijo ? `w-full overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800/60 ${claseImagen}` : ''
+  // Sobre el visor, lo que sobresale (una marca en el borde de la pieza) se
+  // ve entero: el lugar no tiene un gris que cortar.
+  const lugar = fijo ? `w-full rounded-sm ${sinFondo ? '' : 'overflow-hidden bg-slate-100 dark:bg-slate-800/60'} ${claseImagen}` : ''
   const estiloLugar = fijo ? { aspectRatio: `${1 / proporcion}` } : undefined
   // La imagen no pasa del alto del lugar (que puede venir de un % de la
   // columna, en el Revisor): se mide, porque un % en la imagen no alcanza.
@@ -90,7 +101,7 @@ export function ImagenConMarcas({
 
   if (!url) {
     return (
-      <div style={estiloLugar} className={`flex w-full items-center justify-center rounded-xl ${fijo ? lugar : 'min-h-[14rem]'} ${error ? 'bg-slate-100 dark:bg-slate-800' : 'skeleton'} ${className}`}>
+      <div style={estiloLugar} className={`flex w-full items-center justify-center rounded-sm ${fijo ? lugar : 'min-h-[14rem]'} ${error ? (sinFondo ? '' : 'bg-slate-100 dark:bg-slate-800') : 'skeleton'} ${className}`}>
         {error ? (
           <p className="flex items-center gap-2 px-4 text-center text-sm text-slate-500 dark:text-slate-400">
             <ImageOff className="h-5 w-5 shrink-0" /> {error}
@@ -113,10 +124,10 @@ export function ImagenConMarcas({
           alt={etiqueta}
           draggable={false}
           style={fijo && altoLugar ? { maxHeight: altoLugar } : undefined}
-          className={`block h-auto w-auto max-w-full rounded-xl bg-white object-contain shadow-sm ring-1 ring-black/5 dark:ring-white/10 ${claseImagen}`}
+          className={`block h-auto w-auto max-w-full rounded-sm bg-white object-contain ring-1 ring-black/10 dark:ring-white/15 ${claseImagen}`}
         />
         {error && (
-          <p className="absolute inset-x-2 bottom-2 rounded-lg bg-black/70 px-2 py-1 text-center text-xs text-white">{error} Se ve la miniatura.</p>
+          <p className="absolute inset-x-2 bottom-2 rounded-sm bg-black/70 px-2 py-1 text-center text-xs text-white">{error} Se ve la miniatura.</p>
         )}
         {pines.map(p => (
           <button
@@ -133,10 +144,10 @@ export function ImagenConMarcas({
               elegido === p.clave ? 'z-10 scale-125 ring-4' : 'hover:scale-110'
             }`}
           >
-            {/* La sugerencia de la IA late, para encontrarla en la pieza. */}
-            {p.tono === 'ia' && <span className="absolute inset-0 animate-ping rounded-full bg-rose-500/40" aria-hidden />}
+            {/* La sugerencia de la IA va hueca y quieta (sin chispas ni
+                latido desde el 26/11/2026): se ve y deja ver lo que señala. */}
             {p.tono === 'corregida' ? <Check className="h-4 w-4" strokeWidth={3} />
-              : p.tono === 'ia' ? <Sparkles className="relative h-4 w-4" /> : p.numero}
+              : p.tono === 'ia' ? null : p.numero}
           </button>
         ))}
       </div>
@@ -150,8 +161,12 @@ export function ImagenConMarcas({
  * por aparecer). En el tablero hay decenas de tarjetas y la mayoría quedan
  * fuera de la vista: así el tablero se pinta enseguida y las imágenes llegan
  * a medida que se ven (16/11/2026: "que se sienta instantáneo"). */
-export function Miniatura({ imagenId, etiqueta, className = 'h-16 w-16', perezosa = false }: {
+export function Miniatura({ imagenId, etiqueta, className = 'h-16 w-16', perezosa = false, entera = false }: {
   imagenId: string | null; etiqueta: string; className?: string; perezosa?: boolean
+  /** Entera, con su forma (26/11/2026, adentro de un comentario): sin
+   *  recortar; `className` pone el tope (max-h, max-w). Mientras carga,
+   *  un lugar de 64 × 112 px. */
+  entera?: boolean
 }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [visible, setVisible] = useState(() => !perezosa || typeof IntersectionObserver === 'undefined')
@@ -166,15 +181,22 @@ export function Miniatura({ imagenId, etiqueta, className = 'h-16 w-16', perezos
   const { url, error } = useImagen(visible ? imagenId : null, 'mini')
   if (!imagenId) return null
   if (url) {
-    // eslint-disable-next-line @next/next/no-img-element -- URL local del navegador (blob:)
-    return <img src={url} alt={etiqueta} draggable={false} className={`shrink-0 rounded-lg bg-white object-cover ring-1 ring-black/5 dark:ring-white/10 ${className}`} />
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- URL local del navegador (blob:)
+      <img
+        src={url}
+        alt={etiqueta}
+        draggable={false}
+        className={`shrink-0 rounded-sm bg-white ring-1 ring-black/10 dark:ring-white/15 ${entera ? 'h-auto w-auto object-contain' : 'object-cover'} ${className}`}
+      />
+    )
   }
   // Ya vencida (se borró) o sin conexión: un hueco con el ícono, no un "cargando" eterno.
   return error ? (
-    <span title={error} className={`flex shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 ${className}`}>
+    <span title={error} className={`flex shrink-0 items-center justify-center rounded-sm bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 ${entera ? 'h-16 w-28' : className}`}>
       <ImageOff className="h-4 w-4" aria-label={error} />
     </span>
   ) : (
-    <span ref={ref} className={`skeleton block shrink-0 rounded-lg ${className}`} aria-hidden />
+    <span ref={ref} className={`skeleton block shrink-0 rounded-sm ${entera ? 'h-16 w-28' : className}`} aria-hidden />
   )
 }

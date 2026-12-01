@@ -385,7 +385,7 @@ class SimuladorDeDonTino:
             ejemplos = [("hecho", "Se ve cumplido lo que se pidió."), ("falta", "No se ve en la pieza."),
                         ("dudoso", "No se llega a ver si está.")]
         else:
-            ejemplos = [("hecho", "Se ve el cambio que se pidió."), ("falta", "Sigue igual que en la ronda anterior."),
+            ejemplos = [("hecho", "Se ve el cambio que se pidió."), ("falta", "Sigue igual que en el envío anterior."),
                         ("dudoso", "No se llega a ver si se cambió.")]
         cambios = []
         renglones = re.findall(r"^- (?:Marca|Punto) (\d+)[^:\n]*: (.*)$", bloque.group(1), re.M)

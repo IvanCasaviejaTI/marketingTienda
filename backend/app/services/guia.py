@@ -250,23 +250,30 @@ SECCIONES: tuple[Seccion, ...] = (
                 "en el calendario.",
             ), permisos=("calendario.tareas", "calendario.pedidos")),
             Parte("Análisis de entregas", (
-                "Abajo del tablero: cuánto tarda cada agencia, cuántas piezas se pasan de fecha y cuántas versiones "
-                "lleva aprobar. Lo ve solo Tienda; las agencias no.",
+                "Abajo del tablero: cuánto tarda cada agencia, cuántas piezas se pasan de fecha y cuántas idas y "
+                "vueltas lleva aprobar. Lo ve solo Tienda; las agencias no.",
             )),
         ),
     ),
     Seccion(
         clave="tarjeta", titulo="La tarjeta de una pieza", icono="SquareStack",
         quienes=frozenset({EQUIPO, AGENCIA}), permisos=("calendario.view",),
-        resumen="Todo de una pieza en un lugar: a quién le toca, la última versión, lo que se pidió y lo que se dijo.",
+        resumen="Todo de una pieza en un lugar: lo que se pidió, a quién le toca, lo último que mandaron y lo que "
+                "se dijo.",
         partes=(
             Parte("Qué tiene", (
-                "Arriba: el tipo, la acción (o **Sin acción**), quién la hace y cuándo vence. Después, a quién le "
-                "toca ahora y la última versión en grande.",
-                "Si la versión trae varias imágenes, la tira de miniaturas las cambia sin que la pantalla salte.",
-                "**Comparar** pone la versión que elijas al lado de la actual, cada una con sus miniaturas.",
-                "**Lo que se pidió**: el detalle y los archivos del pedido para bajar.",
-                "Más abajo: las versiones anteriores con sus marcas, y los comentarios.",
+                "Arriba, el nombre en grande y, abajo, en qué columna está, quién la hace y cuándo vence. A la "
+                "izquierda, primero, **Lo que se pidió**, siempre a la vista: las piezas "
+                "con sus medidas y el detalle (con **Editar**, si podés cambiarlo). Si se reabrió, también lo que se "
+                "pidió al reabrirla, con su fecha. Después, los **Archivos** del pedido para bajar.",
+                "Después, **Lo que sigue**: a quién le toca, con un solo botón: **Mandar a aprobar**, **Volver a "
+                "mandar** o **Revisar ahora**.",
+                "Más abajo, **Lo que mandaron**, por fecha: el último envío abierto, con sus imágenes, la nota y lo "
+                "que se decidió; los demás, cerrados, se abren tocándolos.",
+                "Si trae varias imágenes, la tira de miniaturas las cambia sin que la pantalla salte.",
+                "A la derecha, en su panel gris, **Comentarios y actividad**: arriba se escribe y abajo va todo, "
+                "del más nuevo al más viejo: cada comentario con quién y cuándo, cada envío con sus imágenes "
+                "(tocarlas lo abre en **Lo que mandaron**) y lo que se decidió. En el celular va al final.",
                 "Se pone al día sola cada pocos segundos: no hace falta recargar.",
             )),
             Parte("Los cambios pedidos", (
@@ -281,21 +288,32 @@ SECCIONES: tuple[Seccion, ...] = (
         partes=(
             Parte("Cómo se revisa", (
                 "En la tarjeta aparece **Revisar ahora**.",
-                "A la izquierda, la imagen: queda quieta aunque escribas mucho. A la derecha, lo que hay que mirar: "
-                "las piezas del pedido que faltan, lo que se pidió con lo que vio la IA en cada punto (lo que falta "
-                "en rojo, lo dudoso en ámbar, lo hecho en verde) y lo que encontró la IA en la pieza.",
+                "A la izquierda, la imagen, sobre fondo oscuro, como en un visor: queda quieta aunque escribas "
+                "mucho. A la derecha, en su panel gris, **Para revisar**: una sola lista con lo que pidió el equipo, "
+                "después lo de las piezas que llegaron y al final lo que encontró la IA. Cada cosa dice si hay que "
+                "corregirla, si conviene revisarla o si está bien. Abajo, la barra con los botones para decidir.",
+                "La IA mira lo que llegó en ese envío: si la agencia manda primero un key visual, o los sliders "
+                "después de las adaptaciones, no marca lo que todavía no mandó.",
                 "Para pedir un cambio, tocá la imagen donde está: queda una marca numerada en rojo y escribís qué "
-                "cambiar. Lo que vio la IA lo pasás a marca con **Hacer marca**, o lo sacás con **Descartar**.",
-                "Si la IA vio lo mismo en varias imágenes, va una sola vez («Está en las imágenes 1 y 2»): **Hacer "
-                "una marca en cada una** las marca todas y **Descartar** las descarta juntas.",
+                "cambiar. Cada cosa de la lista la pasás a marca con **Marcar**, o la sacás con **Descartar**.",
+                "Si la IA vio lo mismo en varias imágenes, va una sola vez («Está en las imágenes 1 y 2»): **Marcar "
+                "en cada una** las marca todas y **Descartar** las descarta juntas.",
+                "Abajo de la lista se dice qué piezas del pedido no vinieron en ese envío: es un dato, no un error "
+                "(se puede mandar por partes).",
+                "**Comparar** pone al lado lo que mandaron antes: cada imagen, con la anterior de su misma medida "
+                "(el triple con el triple anterior, aunque en el medio hayan llegado los genéricos). Si antes no "
+                "llegó ninguna de esa medida, se ve la del envío anterior, y lo dice.",
+                "En **Comparar con** elegís otra: están los envíos anteriores con su fecha y sus imágenes, y las de "
+                "la misma medida lo dicen. Tocás la imagen y queda al lado (por ejemplo, el triple con el key visual "
+                "del que sale).",
                 "La IA es una ayuda y se puede equivocar: decidís vos.",
             )),
             Parte("Decidir", (
                 "**Pedir cambios**: la tarjeta vuelve a la agencia con tus marcas y tu comentario.",
                 "**Avanzar**: esa parte está bien y la agencia sigue con lo que falta (por ejemplo, aprobaste el KV "
                 "y ahora hacen el resto). La tarea sigue abierta.",
-                "**Aprobar y terminar**: está todo. Cierra la fase (y la tarea, si era la última). Cuando ya vinieron "
-                "todas las piezas pedidas, es el botón grande.",
+                "**Aprobar y terminar**: está todo y la tarjeta pasa a Finalizado. Cuando ya vinieron todas las "
+                "piezas pedidas, es el botón grande.",
                 "**Comentario para la agencia**: lo general, que no va en un punto de la imagen. **Nota interna**: la "
                 "ve solo Tienda.",
             )),
@@ -326,22 +344,23 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Cuando arrancás una, pasala a **En proceso** (arrastrándola o con **Mover a…**).",
                 "Tocala para ver el pedido: el detalle, la fecha y los archivos para bajar (por ejemplo, el Excel).",
             )),
-            Parte("Entregar", (
-                "En la tarjeta, **Entregar** (o arrastrala a **Esperando feedback**).",
-                "Subí las imágenes (y el ZIP o el link al original, si corresponde).",
-                "Antes de mandar, la IA revisa la pieza y te muestra lo mismo que va a ver Tienda: lo que falta del "
-                "pedido, lo que te pidieron cambiar y lo que encontró (ortografía, precios, fechas, legales). Elegís "
-                "**Corregir** o **Mandar igual**.",
-                "Si no va todo (por ejemplo, mandás primero el KV para que lo aprueben), escribí por qué en "
-                "**¿Por qué no va todo?**.",
-                "Si querés contarle algo a quien revisa, va en **Nota de este envío**.",
+            Parte("Mandar a aprobar", (
+                "En la tarjeta, **Mandar a aprobar** (o arrastrala a **Esperando feedback**).",
+                "Subí las imágenes (y el ZIP o el link al original, si corresponde). Puede ser una parte: primero el "
+                "KV o una placa para probar, después las adaptaciones. Abajo de los archivos se dice qué no va en "
+                "ese envío, sin frenar nada.",
+                "Antes de mandar, la IA revisa lo que mandás y te muestra lo mismo que va a ver Tienda: lo que te "
+                "pidieron cambiar y lo que encontró (ortografía, precios, fechas, legales). Mira solo lo que va en "
+                "ese envío. Elegís **Corregir** o **Mandar igual**.",
+                "Si querés contarle algo a quien revisa (por ejemplo, que es el KV para aprobar antes de hacer el "
+                "resto), va en la **Nota para quien lo revisa**.",
             ), numerada=True),
             Parte("Cuando te contestan", (
                 "**Cambios pedidos**: la tarjeta vuelve a En proceso con números rojos sobre la imagen y el "
-                "comentario. Corregís y mandás una versión nueva.",
-                "Si a la versión que está esperando solo le faltó algo, **Sumar archivos** lo agrega a esa misma "
-                "versión, sin mandar otra, con una nota corta. A quien revisa le llega el aviso.",
-                "**Te dieron el OK: entregá lo que falta**: esa parte está bien; seguí con el resto y entregalo.",
+                "comentario. Corregís y tocás **Volver a mandar**.",
+                "Si a lo que está esperando revisión solo le faltó algo, **Sumar archivos** lo agrega ahí mismo, sin "
+                "mandar todo de nuevo, con una nota corta. A quien revisa le llega el aviso.",
+                "Si te dan el OK para avanzar, esa parte está bien: seguí con el resto y mandalo a aprobar.",
                 "**Aprobada**: pasa a Finalizado. Si después hace falta otro cambio, Tienda la puede **Reabrir para "
                 "otro cambio** y te llega el aviso con lo que hay que cambiar.",
                 "Te enterás por la campanita. Abajo de la tarjeta podés escribirle a Tienda.",
