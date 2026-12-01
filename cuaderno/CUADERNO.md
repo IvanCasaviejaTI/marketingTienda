@@ -26,6 +26,8 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 
 ## Abiertos (de más a menos importante)
 
+> **Pedido de Ivan (01/12, mail al informe del #105, que publicó con su ok), primero en la lista:** «corrijan o anoten para corregir»: H-135 (entrega solo con link se aprueba sin preguntar si se abrió), H-131 (dos pedidos de la misma acción con el mismo nombre), H-133 y H-134 (Tinín y RRSS en el celular) y que «hoy» use el día de Uruguay y no el de la compu (H-132). **Plan de Tomás para la noche del 02/12, en este orden:** 1) «hoy» en Uruguay: que `hoyIso()` y `diaDeHoy()` de `frontend/lib/calendario/fechas.ts` salgan de `diaEnUruguay()` (arregla 21 usos de una vez), con una prueba de la medianoche de Montevideo vista desde otra zona; 2) H-133; 3) H-134. H-131 (chico: `nombreDeTarjeta()` en `lib/calendario/tipos-de-tarea.ts`) y H-135 (pantalla de revisión) siguen frenados por «Tarjetas» hasta que Ivan diga si sigue en marcha (se le preguntó el 01/12; en origin no hay rama ni PR de Tarjetas). Si Ivan la da por dejada: H-131 entra como cuarto ítem y H-135 la noche siguiente. Tomás vio además que la fecha que propone la carga de facturas usa la hora UTC (después de las 21 h sugiere mañana): se le contó a Ivan, no se toca sin que lo pida.
+
 > Ivan (25/11): «esta plataforma la van a usar varias agencias a la vez, así que tiene que adaptarse a su forma de trabajar, no al revés». H-081 (ida y vuelta con versiones) ya está en `main` (#86); H-082 (sugerencias) entra después del flujo de la agencia.
 >
 > Orden del 26/11 (corrida de procesos): 1) que se le pueda pedir trabajo a cualquier agencia (H-018 + H-090) y lo que bloquea (CI en rojo, borrar entregas, cenefas v2); 2) revisar y entregar sin sorpresas; 3) Sugerencias (Ivan); 4) local y Redexpres; 5) Clientes VIP; 6) trabas de herramientas; 7) lo visual y los detalles; 8) lo que falta confirmar.
@@ -809,6 +811,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Evidencia:** ![H-132](recorridos/2026-12-01/H-132.jpg) ![H-132 agencia](recorridos/2026-12-01/H-132-agencia.jpg) (en el código, la fecha solo distingue «vencida»: `textoDeFecha` en `lib/calendario/tablero.ts`)
 - **Ojo:** la tarjeta del tablero puede tocarla «Tarjetas» (En curso): Tomás confirma antes de tomarla; Mis tareas no es de esa zona.
 - **Idea de arreglo:** «Vence hoy» (y «mañana») en ámbar, y que en Mis tareas lo de hoy vaya primero.
+- **Pedido de Ivan (01/12):** «Hoy» usa la fecha de la compu de quien mira; con la compu en otra zona horaria se vería distinto. Falta usar el día de Uruguay». Va primero la noche del 02/12 (plan de Tomás arriba).
 - **Visto:** 01/12 (Sofía) · 01/12 (Martina a ciegas, equipo en la notebook: el calendario no dice qué toca hoy; lo encontró en Mis tareas, «Tenés 1 pieza para revisar»)
 
 ### H-135 · Una entrega que es solo un link se aprueba sin que nada pregunte si la abriste, y «Avanzar» grande compite con «Aprobar y terminar» chico

@@ -25,3 +25,8 @@ Lo que Ivan decidió al contestar los avisos del Equipo nocturno. Una línea por
 
 - **Las 6 mejoras:** «Ok a todos los cambios». Publicadas (PR #102 mergeado el 27/11 con las pruebas en verde).
 - **El texto de Valentina:** «lo del texto de Valentina está bien». Queda como está; no se toca.
+
+## 01/12/2026 · respuesta por mail al informe de la noche (PR #105)
+
+- **Las tres mejoras:** «Ok publiquen los cambios». Publicadas (PR #105 mergeado el 01/12 con las pruebas en verde).
+- **Pedido:** «corrijan o anoten para corregir»: entrega solo con link aprobada sin abrirla (H-135), pedidos con el mismo nombre (H-131), Tinín y RRSS en el celular (H-133, H-134) y «hoy» con el día de Uruguay (H-132). Plan de Tomás: la noche del 02/12 hace «hoy» en Uruguay, H-133 y H-134; H-131 y H-135 esperan a saber si «Tarjetas» sigue (se le preguntó a Ivan).
