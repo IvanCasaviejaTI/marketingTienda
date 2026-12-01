@@ -47,3 +47,4 @@
 - 01/12/2026: salió la presentación a E. Patka (pedido de Ivan)
 - 01/12/2026: salió el mensaje a C. Rojas (pedido de Ivan)
 - 01/12/2026 · E. Patka (Analista Comercial de Ferretería y Tiempo Libre, Non Food) respondió la presentación: nos va a ir preguntando cosas para que la ayudemos. Clara le contó en qué podemos ayudar y le preguntó qué hace en el día a día.
+- 01/12/2026 · A ese mismo mail le contestaron dos sesiones de correo a la vez (20:32 UTC): le llegaron dos respuestas de Clara. Causa: dos rutinas de correo despiertas en la misma hora, las dos esperando y leyendo con su propia copia de procesados.txt. Lección: antes de `responder`, volver a traer el cuaderno y releer procesados.txt; si hay otra sesión despierta, cerrar la espera.
