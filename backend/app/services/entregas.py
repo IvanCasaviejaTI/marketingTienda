@@ -1139,8 +1139,14 @@ def mensaje_de_tarea_aprobada(tarea: str, accion: str) -> str:
 
 def mensaje_de_tarjeta_nueva(quien: str, tarea: str, opciones: list[str] | None, vence: date | None) -> str:
     """A quien la hace, cuando le nace una tarjeta: "Iván te pidió: Ciberlunes
-    - Banners (Header, Slider, Checkout). Es para el 25/11." (16/11/2026)."""
-    detalle = f" ({', '.join(opciones)})" if opciones else ""
+    - Banners (Header, Slider, Checkout). Es para el 25/11." (16/11/2026).
+
+    Desde el 01/12/2026 el nombre automático ya lleva lo tildado («Ciberlunes
+    - Banners: Header y Slider», H-131): si ya dice todas las piezas, no se
+    repiten entre paréntesis. Si el nombre las corta («y 3 más»), van todas."""
+    from app.services.tipos_de_tarea import resumen_de_opciones
+    ya_en_el_nombre = bool(opciones) and len(opciones) <= 2 and tarea.endswith(f": {resumen_de_opciones(opciones)}")
+    detalle = f" ({', '.join(opciones)})" if opciones and not ya_en_el_nombre else ""
     cuando = f" Es para el {vence.strftime('%d/%m')}." if vence else ""
     return _corto(f"{quien or 'El equipo'} te pidió: {tarea}{detalle}.{cuando}")
 

@@ -242,7 +242,7 @@ def test_con_tipo_y_sin_nombre_va_el_del_tipo_y_un_reintento_no_duplica():
     async def prueba(d):
         cuerpo = {**_banners_para_pampa(d), "titulo": ""}
         tarea_id, r = await _crear(d, d.lucia, **cuerpo)
-        assert r.status_code == 201 and r.json()["titulo"] == "Banners"
+        assert r.status_code == 201 and r.json()["titulo"] == "Banners: Header"
         r = await Cliente(d.http, d.lucia).post("/calendario/tarjetas", json={"id": tarea_id, "mundo": MUNDO, **cuerpo})
         assert r.status_code == 201 and r.json().get("yaExistia") is True
         async with d.Sesion() as s:
