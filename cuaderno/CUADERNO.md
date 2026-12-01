@@ -18,7 +18,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 
 - **Tarjetas** (ramas `feat/tarjetas-p1-back` y `feat/tarjetas-p1-front`, parte 1; la parte 2, armar el pedido pieza por pieza, viene después): pedido de Ivan del 26/11 — sin «entrega 1, entrega 2», el pedido armado pieza por pieza, revisar por pieza, la IA mira solo lo que llegó y un solo estilo. Incluye H-094 y H-089.
 
-- **Noche del 01/12** (rama `nocturno/2026-12-01-noche`, 3 mejoras, cada una probada por Ramiro en VERDE; PR al subir). Cuando entre a `main`, la noche siguiente los pasa a Hechos:
+- **Noche del 01/12** (rama `nocturno/2026-12-01-noche`, 3 mejoras, cada una probada por Ramiro en VERDE; PR #105). Cuando entre a `main`, la noche siguiente los pasa a Hechos:
   1. H-002 · los títulos y textos de las tarjetas de Materiales se leen en claro (contraste del título de 1,1:1 a 17,9:1).
   2. H-132 (parte) · Mis tareas dice «Vence hoy» / «Vence mañana» en ámbar y ordena por fecha. Sigue abierto lo de la tarjeta de entrega («Para el 01/12» en el tablero y en Para revisar): es zona «Tarjetas».
   3. H-029 (parte: «1 acción») + plurales que quedaban de H-061 («0/1 tarea», «1 ingreso» en es/en/pt, «1 banner», «1 día»). Siguen abiertos: los dos botones principales del calendario (H-029) y «N filas/corridas/partes» en cenefas y clientes VIP, «de N aprobadas» en colocación.
