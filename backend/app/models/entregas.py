@@ -359,4 +359,16 @@ class CalendarioComentario(Base):
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     texto: Mapped[str] = mapped_column(Text, nullable=False)
+    # Responder y mencionar con @ (0095, Ivan, 01/12/2026: «le falta la opción
+    # de poder responder a los comentarios y eso arrobe a la persona
+    # respondida, y la opción de poder arrobar también debe de estar»).
+    # A qué comentario de la misma tarjeta responde; NULL si no responde a
+    # ninguno (y en los de antes).
+    respuesta_a_id: Mapped[str | None] = mapped_column(
+        ForeignKey("calendario_comentarios.id", ondelete="SET NULL"), nullable=True
+    )
+    # Los ids de las personas mencionadas que el servidor dio por buenas (las
+    # que ven la tarjeta: ver menciones_validas en app/services/entregas.py).
+    # Una lista, como los aprobadores: se lee siempre con el comentario.
+    menciones: Mapped[list | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
