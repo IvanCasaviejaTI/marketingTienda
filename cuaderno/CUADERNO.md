@@ -23,6 +23,12 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
   - **Esta noche:** recorrer la tarjeta, la revisión y «Comparar con» en notebook y celular, y si está bien, pasar H-089 y H-094 a Hechos.
   - **La parte 2** (el pedido armado pieza por pieza) no está pedida: Ivan aclaró el 01/12 que la idea era una tarjeta por tarea, y eso ya está desde el 24/11.
 
+- **Redexpres: hecho de día, en `main` desde el 01/12/2026 por el PR #112** (Ivan eligió «punto 1, punto 3, punto 4» y dio el ok). La noche no los rehace:
+  1. **H-099 (parte: el aviso):** al abrir el mes, a cada login activo de un local de Redexpres le llega un aviso a la campanita y por mail («Ya podés hacer el pedido de materiales de…»), que lleva a Mi pedido. Sigue abierto lo de los meses en el celular (grises, de 28 px, no parecen tocables).
+  2. **H-070 (parte: Mi pedido):** «Confirmar pedido» pregunta dentro de la pantalla («Volver» / «Sí, confirmar»). Siguen con la ventanita gris: abrir un mes (pastilla punteada), reasignar la agencia, borrar una cuenta y sacar un grupo en «Editar planilla».
+  3. **H-044:** buscador arriba de la Planilla, solo para quien la ve entera (superusuarios y `redexpres.manage`; Ivan: «para usuarios como yo o Valentina»). Sin tildes ni mayúsculas.
+  - **Esta noche:** con el local de prueba y un gestor, abrir un mes de prueba y mirar que le llegue el aviso al local (campanita) y que lo lleve a Mi pedido; confirmar un pedido con la pregunta nueva (notebook y celular); buscar «maronas» y «costa» en la Planilla. Si anda, H-044 pasa a Hechos y H-099 y H-070 quedan solo con lo que sigue abierto.
+
 - **Noche del 01/12** (rama `nocturno/2026-12-01-noche`, 3 mejoras, cada una probada por Ramiro en VERDE; PR #105). Cuando entre a `main`, la noche siguiente los pasa a Hechos:
   1. H-002 · los títulos y textos de las tarjetas de Materiales se leen en claro (contraste del título de 1,1:1 a 17,9:1).
   2. H-132 (parte) · Mis tareas dice «Vence hoy» / «Vence mañana» en ámbar y ordena por fecha. Sigue abierto lo de la tarjeta de entrega («Para el 01/12» en el tablero y en Para revisar): es zona «Tarjetas».
@@ -163,7 +169,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Cómo repetirlo:** Redexpres → Planilla → mes con un pedido confirmado → correr la tabla a la derecha → mirar la ✕; con una cuenta con redexpres.manage sin superadmin no aparece.
 - **Evidencia:** ![H-086](procesos-2026-11-26/img/H-086.jpg)
 - **Idea de arreglo:** botón «Volver a abrir» con texto, para quien tenga el permiso de gestión, con confirmación dentro de la pantalla.
-- **Visto:** 26/11 (Sofía) · proceso P41
+- **Visto:** 26/11 (Sofía) · proceso P41 · 01/12 (código, de día: la ✕ ya la ve quien tiene `redexpres.manage`, no solo el superadmin; sigue siendo de 10 px, sin texto y sin preguntar)
 
 ### H-012 · Pasado el bloqueo del login, un solo error vuelve a dejar a la persona 15 minutos afuera
 - **Gravedad:** 🟠 Traba · **Quién:** todos (sobre todo el encargado de local) · **Dónde:** `/login`
@@ -180,6 +186,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Evidencia:** captura 007 de Martina.
 - **Lucía (26/11 noche):** en el celular los 12 meses son palabras grises sin borde, de 28 px de alto, y no marcan el mes en curso: no parecen tocables. ![H-099](recorridos/2026-11-26/H-099-meses.jpg)
 - **Visto:** 26/11 (Martina a ciegas) · proceso P40 · 26/11 noche (Lucía: meses en el celular) · 27/11 (Lucía: sigue) · 01/12 (Lucía: sigue: los 12 meses en el celular del local, grises y de 28 px)
+- **Estado:** el aviso, hecho por el PR #112 en `main` (01/12, de día; ver En curso). Sigue abierto: los meses en el celular.
 
 ### H-044 · En la Planilla de pedidos no hay cómo buscar un local entre 60
 - **Gravedad:** 🟠 Traba · **Quién:** equipo de Redexpres · **Dónde:** `/redexpres/planilla`, notebook
@@ -187,6 +194,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Por qué importa:** cada consulta de un local es bajar mirando o Ctrl+F.
 - **Cómo repetirlo:** Redexpres → Planilla → Diciembre → buscar «Costa Verde».
 - **Evidencia:** ![H-044](auditoria-2026-11-25/img/H-044.jpg)
+- **Estado:** hecho por el PR #112 en `main` (01/12, de día): buscador para quien ve la planilla entera. Confirmar en pantalla la próxima noche.
 - **Procesos 26/11:** sigue sin buscador; además los meses tienen borde punteado (parecen sin terminar) y distinto a Mi pedido, y las columnas se cortan a la derecha sin señal de que se desliza (captura 060 de Lucía) · procesos P39, P41
 - **Visto:** 25/11 · 26/11 (sigue)
 
@@ -198,6 +206,7 @@ Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. S
 - **Evidencia:** la ventanita no sale en las capturas; texto leído en pantalla (Sofía).
 - **Procesos 26/11:** sale también en **«Confirmar pedido» del local** (confirma bien, pero pide el OK en la ventanita gris; la herramienta de Martina la cerraba sola y le pareció que el botón no hacía nada) y al tocar un mes punteado de la Planilla. Al reasignar: «Se la sacás a Publicis…» (Sofía y Ramiro) · procesos P17, P39, P41
 - **Visto:** 25/11 · 26/11 (sigue, más lugares) · 26/11 noche (sigue: reasignar la tarea a otra agencia)
+- **Estado:** «Confirmar pedido» de Mi pedido ya pregunta dentro de la pantalla (PR #112, 01/12). Siguen: abrir un mes, reasignar la agencia, borrar una cuenta, sacar un grupo en «Editar planilla».
 
 ### H-019 · Una foto panorámica de la góndola no se puede mandar, y el error no se entiende
 - **Gravedad:** 🟠 Traba · **Quién:** local · **Dónde:** Fotos para subir `/fotos`, celular claro
