@@ -472,7 +472,7 @@ def test_la_plantilla_con_tipo_nombra_la_tarjeta_como_la_accion():
     ]
     plan = tareas_de_plantilla(tareas, {"a": "ta-a", "b": "ta-b"}, date(2026, 11, 30), date(2026, 12, 2), "Ciberlunes")
     a, b = plan
-    assert a["titulo"] == "Ciberlunes - Banners" and a["para"] == "agencia" and a["vence"] == date(2026, 11, 27)
+    assert a["titulo"] == "Ciberlunes - Banners: Header" and a["para"] == "agencia" and a["vence"] == date(2026, 11, 27)
     assert b["titulo"] == "Retiro" and b["para"] == "tienda" and b["tipo"] is None
 
 
@@ -497,6 +497,12 @@ def test_nace_con_una_fase_que_aprueba_quien_la_pidio():
 
 
 def test_el_aviso_dice_quien_pidio_que():
+    # Con el nombre automático nuevo (H-131), las piezas no se repiten; si el
+    # nombre las corta, van todas entre paréntesis.
+    assert reglas.mensaje_de_tarjeta_nueva("Iván", "Ciberlunes - Banners: Header y Slider", ["Header", "Slider"], None) == \
+        "Iván te pidió: Ciberlunes - Banners: Header y Slider."
+    assert reglas.mensaje_de_tarjeta_nueva("Iván", "Navidad - Banners: Header, Carrito y 1 más", ["Header", "Carrito", "Checkout"], None) == \
+        "Iván te pidió: Navidad - Banners: Header, Carrito y 1 más (Header, Carrito, Checkout)."
     texto = reglas.mensaje_de_tarjeta_nueva("Iván", "Ciberlunes - Banners", ["Header", "Slider fila fino"], date(2026, 11, 25))
     assert texto == "Iván te pidió: Ciberlunes - Banners (Header, Slider fila fino). Es para el 25/11."
     varias = reglas.mensaje_de_tarjetas_nuevas("Lucía", [

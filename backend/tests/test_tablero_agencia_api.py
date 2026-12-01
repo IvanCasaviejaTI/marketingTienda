@@ -371,7 +371,7 @@ def test_lucia_pide_una_tarjeta_para_la_agencia_y_le_llega_a_toda_la_agencia():
         for u in (d.a1, d.a2):
             avisos = await _avisos(d, u, tarea_id)
             assert len(avisos) == 1 and avisos[0].origen_tipo == "calendario_entrega"
-            assert avisos[0].mensaje.startswith(f"Lucia Equipo te pidió: {d.ciber.nombre} - Banners (Header, Checkout).")
+            assert avisos[0].mensaje.startswith(f"Lucia Equipo te pidió: {d.ciber.nombre} - Banners: Header y Checkout.")
         assert await _avisos(d, d.b1, tarea_id) == []
         # La agencia lo ve en su campanita aunque no vea el calendario.
         r = await Cliente(d.http, d.a1).get("/notificaciones")
