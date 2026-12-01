@@ -739,7 +739,7 @@
     "noMeses": "No month is open yet. Whoever manages Redexpres opens it.",
     "sinMesesGestor": "No month is open yet. Tap a month above or «New month» to open it: the sheet is set up for every store.",
     "confirmarSeguro": "Confirm the order for {{mes}}? You won't be able to change it afterwards: to fix something you'll have to ask marketing.",
-    "confirmarCrearMes": "Open the order for {{mes}} {{year}}? The sheet is set up for every store and they can start filling it in. An open month can't be deleted.",
+    "confirmarCrearMes": "Open the order for {{mes}} {{year}}? The sheet is set up for every store and they get a notification that they can start filling it in. An open month can't be deleted.",
     "local": "Store",
     "otrosNotas": "Other / notes",
     "estado": "Status",
@@ -759,7 +759,6 @@
     "errorConfirmar": "Error confirming",
     "pedidoDesconfirmado": "Order unconfirmed",
     "errorDesconfirmar": "Error unconfirming",
-    "mesCreado": "{{month}} {{year}} created",
     "errorCrearMes": "Error creating month",
     "errorCargarMeses": "Error loading months",
     "errorCargarPlanilla": "Error loading the sheet",
@@ -814,10 +813,18 @@
       "noLocalSelected": "Pick a store above to view and fill in its order.",
       "yaConfirmado": "You already confirmed the order for {{mes}}. If you need to change something, ask marketing.",
       "yaConfirmadoGestor": "This order is already confirmed. To change it, unconfirm it in the Order sheet.",
-      "noAbierto": "Marketing hasn't opened the order for {{mes}} yet. Once it's open, you'll be able to fill it in here."
+      "noAbierto": "Marketing hasn't opened the order for {{mes}} yet. When it does, you'll get a notification and can fill it in here."
     },
     "soloEnteros": "Whole numbers only, no signs or decimals",
-    "revisaCantidades": "Not saved: check the quantities"
+    "revisaCantidades": "Not saved: check the quantities",
+    "confirmarSi": "Yes, confirm",
+    "volver": "Go back",
+    "buscarLocal": "Search for a store",
+    "borrarBusqueda": "Clear search",
+    "mostrandoLocales": "{{count}} of {{total}} stores",
+    "ningunLocal": "No store matches “{{busqueda}}”.",
+    "mesAbierto_one": "Order for {{mes}} {{year}} opened. 1 store manager got the notification.",
+    "mesAbierto_other": "Order for {{mes}} {{year}} opened. {{count}} store managers got the notification."
   },
   "materiales": {
     "title": "Materials",

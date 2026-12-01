@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle, Bell, BellOff, CalendarClock, CalendarDays, Camera, Check, CheckCheck, Layers, ListChecks, TrendingDown, TrendingUp,
+  AlertTriangle, Bell, BellOff, CalendarClock, CalendarDays, Camera, Check, CheckCheck, ClipboardList, Layers, ListChecks, TrendingDown, TrendingUp,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { useTranslation } from "react-i18next";
@@ -56,6 +56,9 @@ function notifIcon(tipo: string) {
       return <Chip tono="bg-sky-100 dark:bg-sky-500/20"><Camera size={15} className="text-sky-600 dark:text-sky-300" /></Chip>;
     case "colocacion_devuelta":
       return <Chip tono="bg-amber-100 dark:bg-amber-500/15"><Camera size={15} className="text-amber-600 dark:text-amber-400" /></Chip>;
+    // Al local: ya abrieron el pedido de materiales del mes (H-099).
+    case "redexpres_mes_abierto":
+      return <Chip tono="bg-brand-100 dark:bg-brand-500/20"><ClipboardList size={15} className="text-brand-600 dark:text-brand-300" /></Chip>;
     default:
       return <Chip tono="bg-slate-100 dark:bg-slate-500/15"><Bell size={15} className="text-slate-500 dark:text-slate-400" /></Chip>;
   }
@@ -112,6 +115,9 @@ function resolverDestino(n: Notificacion, user?: CurrentUser | null): string | n
   // Al local: le pidieron una foto o se la devolvieron. Va a su pantalla, no
   // al calendario (que no ve).
   if (n.origen_tipo === "colocacion_pedido" || n.origen_tipo === "colocacion_devuelta") return "/fotos";
+  // Al local: marketing abrió el pedido de materiales del mes (H-099). Mi
+  // pedido arranca en el último mes abierto, que es ese.
+  if (n.origen_tipo === "redexpres_mes_abierto") return "/redexpres/mi-pedido";
   // A promo: mandaron todos. Abre la acción en el tablero de fotos.
   if (n.origen_tipo === "colocacion_completa" && n.origen_ref) {
     return `/calendario?accion=${encodeURIComponent(n.origen_ref.split(":")[0])}&pestana=fotos`;

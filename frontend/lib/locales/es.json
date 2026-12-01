@@ -739,7 +739,7 @@
     "noMeses": "Todavía no hay ningún mes abierto. Lo abre quien administra Redexpres.",
     "sinMesesGestor": "Todavía no hay ningún mes abierto. Tocá un mes de arriba o «Nuevo mes» para abrirlo: se arma la planilla para todos los locales.",
     "confirmarSeguro": "¿Confirmás el pedido de {{mes}}? Después no lo vas a poder cambiar: si hay que corregir algo, se lo tenés que pedir a marketing.",
-    "confirmarCrearMes": "¿Abrir el pedido de {{mes}} {{year}}? Se arma la planilla para todos los locales y ya pueden empezar a cargar. Un mes abierto no se puede borrar.",
+    "confirmarCrearMes": "¿Abrir el pedido de {{mes}} {{year}}? Se arma la planilla para todos los locales y les llega un aviso de que ya pueden cargar. Un mes abierto no se puede borrar.",
     "local": "Local",
     "otrosNotas": "Otros / notas",
     "estado": "Estado",
@@ -759,7 +759,6 @@
     "errorConfirmar": "Error al confirmar",
     "pedidoDesconfirmado": "Pedido desconfirmado",
     "errorDesconfirmar": "Error al desconfirmar",
-    "mesCreado": "Mes {{month}} {{year}} creado",
     "errorCrearMes": "Error al crear mes",
     "errorCargarMeses": "Error al cargar meses",
     "errorCargarPlanilla": "Error al cargar la planilla",
@@ -814,10 +813,18 @@
       "noLocalSelected": "Elegí una sucursal arriba para ver y completar su pedido.",
       "yaConfirmado": "Ya confirmaste el pedido de {{mes}}. Si tenés que cambiar algo, pedíselo a marketing.",
       "yaConfirmadoGestor": "Este pedido ya está confirmado. Para cambiarlo, desconfirmalo en la Planilla de pedidos.",
-      "noAbierto": "Marketing todavía no abrió el pedido de {{mes}}. Cuando lo abra, lo vas a poder cargar acá."
+      "noAbierto": "Marketing todavía no abrió el pedido de {{mes}}. Cuando lo abra te llega un aviso y lo vas a poder cargar acá."
     },
     "soloEnteros": "Solo números enteros, sin signo ni decimales",
-    "revisaCantidades": "No se guardó: revisá las cantidades"
+    "revisaCantidades": "No se guardó: revisá las cantidades",
+    "confirmarSi": "Sí, confirmar",
+    "volver": "Volver",
+    "buscarLocal": "Buscar un local",
+    "borrarBusqueda": "Borrar búsqueda",
+    "mostrandoLocales": "{{count}} de {{total}} locales",
+    "ningunLocal": "Ningún local coincide con «{{busqueda}}».",
+    "mesAbierto_one": "Pedido de {{mes}} {{year}} abierto. Le llegó el aviso a 1 encargado de local.",
+    "mesAbierto_other": "Pedido de {{mes}} {{year}} abierto. Les llegó el aviso a {{count}} encargados de local."
   },
   "materiales": {
     "title": "Materiales",

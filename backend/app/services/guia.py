@@ -379,7 +379,8 @@ SECCIONES: tuple[Seccion, ...] = (
             Parte("Cargar", (
                 "Elegí el mes y completá las cantidades. Se guarda solo al dejar de escribir.",
                 "Cada material tiene un máximo por local: si te pasás, se baja al máximo y te avisa.",
-                "Si marketing todavía no abrió el mes, te lo dice: cuando lo abra, lo vas a poder cargar.",
+                "Si marketing todavía no abrió el mes, te lo dice. Cuando lo abra te llega un aviso a la campanita "
+                "(y por mail) que te trae acá.",
             )),
             Parte("Confirmar", (
                 "Cuando terminaste, **Confirmar pedido** (te pregunta antes).",
@@ -409,8 +410,9 @@ SECCIONES: tuple[Seccion, ...] = (
             Parte("Qué podés hacer", (
                 "En el mundo Redexpres está arriba en el menú.",
                 "Elegir el mes; los punteados todavía no están abiertos.",
-                "Abrir un mes nuevo: te pregunta antes y copia las columnas del mes anterior. Un mes abierto no se "
-                "borra.",
+                "Abrir un mes nuevo: te pregunta antes y copia las columnas del mes anterior. A cada local le llega "
+                "un aviso de que ya puede cargar. Un mes abierto no se borra.",
+                "Buscar un local escribiendo parte del nombre, arriba de la planilla (quien la ve entera).",
                 "Completar o corregir filas, y confirmar o desconfirmar pedidos (quien gestiona la planilla).",
                 "Bajar todo a Excel.",
                 "Un pedido confirmado no se puede cambiar por ningún lado: primero hay que desconfirmarlo acá.",

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useRef, useMemo } from "react";
+import { useEffect, useId, useState, useRef, useMemo } from "react";
 import { redexpresApi, PlanillaRow } from "@/lib/api";
 import { CalendarX, CheckCircle2, Clock, Lock, RefreshCw, Store } from "lucide-react";
 import { toast } from "sonner";
@@ -50,6 +50,11 @@ export default function MiPedidoPage() {
   const [loading, setLoading]       = useState(false);
   const [savingRow, setSavingRow]   = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  // «¿Confirmás el pedido…?» dentro de la pantalla, no en la ventanita gris
+  // del navegador (H-070, Ivan 01/12/2026): parecía un error, y a quien no
+  // la veía le parecía que el botón no hacía nada.
+  const [preguntando, setPreguntando] = useState(false);
+  const idPregunta = useId();
 
   const [edits, setEdits] = useState<Ediciones>({});
   // Lo último escrito, para el guardado que sale 800 ms después: leer `edits`
@@ -90,8 +95,10 @@ export default function MiPedidoPage() {
 
   async function crearMesVacio(m: { year: number; month: number }) {
     try {
-      await redexpresApi.crearMes(m.year, m.month);
+      const { data } = await redexpresApi.crearMes(m.year, m.month);
       setMeses((prev) => [...prev, m].sort((a, b) => a.year - b.year || a.month - b.month));
+      const nombres = t("redexpres.months", { returnObjects: true }) as string[];
+      toast.success(t("redexpres.mesAbierto", { mes: nombres[m.month], year: m.year, count: data?.avisados ?? 0 }));
     } catch (e: any) {
       toast.error(e?.response?.data?.detail || t("redexpres.errorCrearMes"));
       throw e;
@@ -99,6 +106,7 @@ export default function MiPedidoPage() {
   }
 
   useEffect(() => {
+    setPreguntando(false);
     if (selectedMes && activeLocal) loadPlanilla(selectedMes.year, selectedMes.month, activeLocal);
     else setRows([]);
   }, [selectedMes, activeLocal]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -188,10 +196,11 @@ export default function MiPedidoPage() {
     return valorDeColumna(row, colKey);
   }
 
+  // Confirmar no tiene vuelta atrás para el local: se pregunta antes (ver
+  // `preguntando`). Esto corre recién con el «Sí, confirmar».
   async function handleConfirmar(row: PlanillaRow) {
     if (!selectedMes) return;
-    // Confirmar no tiene vuelta atrás para el local: se pregunta antes.
-    if (!window.confirm(t("redexpres.confirmarSeguro", { mes: nombreMes }))) return;
+    setPreguntando(false);
     setConfirming(true);
     try {
       await redexpresApi.confirmar(selectedMes.year, selectedMes.month, row.local_nombre);
@@ -210,6 +219,9 @@ export default function MiPedidoPage() {
   const hasEdits = miRow ? !!edits[miRow.local_nombre] : false;
   const isSaving = miRow ? savingRow === miRow.local_nombre : false;
   const isEditable = !!miRow?.can_edit && !miRow?.confirmado;
+  // Si mientras pregunta vuelve a escribir, la pregunta se va: se confirma
+  // recién cuando lo escrito ya está guardado.
+  useEffect(() => { if (hasEdits) setPreguntando(false); }, [hasEdits]);
   const estado = estadoDelPedido(meses, selectedMes, miRow);
   // "Diciembre 2026": el mes elegido, o el actual si todavía no hay ninguno.
   const nombresMes = t("redexpres.months", { returnObjects: true }) as string[];
@@ -376,6 +388,34 @@ export default function MiPedidoPage() {
                 />
               </div>
 
+              {preguntando && !miRow.confirmado ? (
+                <div
+                  role="group"
+                  aria-labelledby={idPregunta}
+                  onKeyDown={(e) => { if (e.key === "Escape") setPreguntando(false); }}
+                  className="card p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-2 border-brand-300 dark:border-brand-700 animate-fade-in"
+                >
+                  <p id={idPregunta} className="text-sm font-semibold text-slate-800 dark:text-slate-100 max-w-xl">
+                    {t("redexpres.confirmarSeguro", { mes: nombreMes })}
+                  </p>
+                  <div className="flex items-center gap-2 justify-end shrink-0">
+                    {/* El foco va a «Volver»: un Enter de más no confirma. */}
+                    <button autoFocus onClick={() => setPreguntando(false)} className="btn-secondary text-xs py-2 px-4">
+                      {t("redexpres.volver")}
+                    </button>
+                    <button
+                      // «Sí, confirmar» queda donde estaba «Confirmar pedido»: el
+                      // segundo toque de un doble clic no cuenta como respuesta.
+                      onMouseDown={(e) => { if (e.detail > 1) e.preventDefault(); }}
+                      onClick={(e) => { if (e.detail > 1) return; handleConfirmar(miRow); }}
+                      disabled={confirming || hasEdits}
+                      className="btn-primary text-xs py-2 px-4 disabled:opacity-50"
+                    >
+                      {t("redexpres.confirmarSi")}
+                    </button>
+                  </div>
+                </div>
+              ) : (
               <div className="card p-4 flex items-center justify-between flex-wrap gap-2">
                 {/* Confirmado ya no se guarda nada: el texto de autoguardado confundía. */}
                 {miRow.confirmado ? <span /> : (
@@ -390,7 +430,7 @@ export default function MiPedidoPage() {
                   </span>
                 ) : (
                   <button
-                    onClick={() => handleConfirmar(miRow)}
+                    onClick={() => setPreguntando(true)}
                     disabled={confirming || hasEdits}
                     className="btn-primary text-xs py-2 px-4 disabled:opacity-50"
                   >
@@ -404,6 +444,7 @@ export default function MiPedidoPage() {
                   </button>
                 )}
               </div>
+              )}
             </div>
           ) : selectedMes ? (
             <div className="card p-12 flex flex-col items-center text-center gap-3">
