@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { textoSobre } from '@/lib/calendario/colores'
 import { esFinde, isoDe, nombreMes, rangoLargo } from '@/lib/calendario/fechas'
 import {
   ANCHO_ETIQUETA, MINIMO_CON_DOW, MINIMO_CON_NUMERO,
@@ -253,7 +252,16 @@ export function FilaRejilla({
         const detalle = (b.hasta - b.desde + 1) * zoom >= 130 ? detalleDe?.(b) : null
         const semaforo = semaforoDe?.(b) ?? null
         const titulo = tituloDe ? tituloDe(b) : tituloPorDefecto(b, derivada)
-        const fondo = b.color ?? '#e2e8f0'
+        // El color de la acción es una rayita a la izquierda de una barra
+        // blanca (maqueta de Lucía, auditoría de diseño del 25/11/2026: «acciones
+        // como barras blancas con una rayita de color»; Ivan, 01/12/2026: «que el
+        // color se vea como borde en vez de la celda entera»). Con muchas
+        // acciones el mes deja de ser un muro de colores fuertes y el texto se
+        // lee igual en todas, sin depender del color que eligió cada una.
+        const rayita: React.CSSProperties = {
+          borderLeftColor: b.color ?? '#cbd5e1',
+          borderLeftStyle: derivada ? 'dashed' : 'solid',
+        }
         // Si el nombre no entra, al pasar el mouse (o con el foco) aparece
         // encima la barra entera, "como un fantasma" (pedido del 16/11/2026).
         // En el teléfono no: ahí tocar ya abre la ficha con todo.
@@ -283,19 +291,19 @@ export function FilaRejilla({
             title={semaforo ? `${titulo}\n${semaforo.texto}` : titulo}
             onClick={clicable ? () => onBarra!(b) : undefined}
             disabled={!clicable}
-            style={{ backgroundColor: fondo, color: textoSobre(b.color) }}
+            style={rayita}
             className={[
-              'relative flex h-full w-full items-center gap-1 overflow-hidden rounded-lg px-2 text-left text-[13px] font-semibold leading-8',
-              'shadow-sm ring-1 ring-inset ring-black/[.06] transition duration-150 ease-suave',
+              'relative flex h-full w-full items-center gap-1 overflow-hidden rounded-lg border-l-4 px-2 text-left text-[13px] font-semibold leading-8',
+              'bg-white text-slate-900 ring-1 ring-inset ring-slate-300 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-600',
+              'transition duration-150 ease-suave',
               // Una barra que viene del mes anterior o sigue en el próximo
               // llega al borde sin redondear y con una flecha: se ve que no
               // termina acá.
               b.vieneDeAntes ? 'rounded-l-none pl-0.5' : '',
               b.sigueDespues ? 'rounded-r-none pr-0.5' : '',
               clicable
-                ? 'cursor-pointer hover:z-20 hover:-translate-y-px hover:shadow-md hover:ring-black/15 active:translate-y-0 active:shadow-sm focus-visible:z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900'
+                ? 'cursor-pointer hover:z-20 hover:-translate-y-px hover:shadow-md hover:ring-slate-400 dark:hover:ring-slate-500 active:translate-y-0 active:shadow-sm focus-visible:z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900'
                 : 'cursor-default',
-              derivada ? 'border-l-[3px] border-l-slate-900/40' : '',
             ].join(' ')}
           >
             {b.vieneDeAntes && <ChevronLeft className="h-3 w-3 shrink-0 opacity-60" aria-hidden />}
@@ -308,24 +316,25 @@ export function FilaRejilla({
             )}
             <span data-nombre className="min-w-0 flex-1 truncate">{b.nombre}</span>
             {detalle && (
-              <span className="shrink-0 rounded-md bg-black/10 px-1.5 text-[10px] font-bold leading-[18px] tabular-nums">{detalle}</span>
+              <span className="shrink-0 rounded-md bg-slate-100 px-1.5 text-[10px] font-bold leading-[18px] tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-200">{detalle}</span>
             )}
             {b.sigueDespues && <ChevronRight className="h-3 w-3 shrink-0 opacity-60" aria-hidden />}
           </button>
           {fantasma === b.id && (
             <span
               aria-hidden
-              style={{ backgroundColor: fondo, color: textoSobre(b.color) }}
+              style={rayita}
               className={[
                 'pointer-events-none absolute top-0 z-30 flex h-full w-max min-w-full max-w-[min(420px,80vw)] animate-fade-in items-center gap-1.5',
-                'rounded-lg px-2.5 text-[13px] font-semibold leading-8 shadow-lg ring-1 ring-black/20',
+                'rounded-lg border-l-4 bg-white px-2.5 text-[13px] font-semibold leading-8 text-slate-900 shadow-lg ring-1 ring-slate-300',
+                'dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-600',
                 haciaLaIzquierda ? 'right-0' : 'left-0',
               ].join(' ')}
             >
               {semaforo && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/80 ${CLASE_SEMAFORO[semaforo.color]}`} />}
               <span className="truncate">{b.nombre}</span>
               {detalleDe?.(b) && (
-                <span className="shrink-0 rounded-md bg-black/10 px-1.5 text-[10px] font-bold leading-[18px] tabular-nums">{detalleDe(b)}</span>
+                <span className="shrink-0 rounded-md bg-slate-100 px-1.5 text-[10px] font-bold leading-[18px] tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-200">{detalleDe(b)}</span>
               )}
             </span>
           )}
