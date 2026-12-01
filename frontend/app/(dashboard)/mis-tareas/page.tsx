@@ -16,7 +16,7 @@ import { usePermissionGuard } from "@/hooks/usePermissionGuard";
 import { Cocarda } from "@/components/calendario/Cocarda";
 import { nivelDeCategoria } from "@/lib/calendario/categorias";
 import { fechaCorta, hoyIso, sumarDias } from "@/lib/calendario/fechas";
-import { avisosDeFalla, resumenDeEncabezado, vacioQueSeMuestra } from "@/lib/calendario/mis-tareas";
+import { avisosDeFalla, cuandoVence, porVencimiento, resumenDeEncabezado, vacioQueSeMuestra } from "@/lib/calendario/mis-tareas";
 import { PERMISOS_CALENDARIO } from "@/lib/calendario/permisos";
 import { ETIQUETA_ESTADO_TAREA, type EstadoTarea, type Tarea } from "@/lib/calendario/tipos";
 import { mundoEfectivo, mundosDe, useMundoElegido } from "@/lib/mundos";
@@ -174,8 +174,10 @@ export default function MisTareasPage() {
   const hoy = hoyIso();
   const enUnaSemana = sumarDias(hoy, 7);
   const deEsteMundo = tareas.filter(t => !mundo || t.accion.mundo === mundo.clave);
-  const paraRevisar = entregas.paraRevisar.filter(t => !mundo || t.accion.mundo === mundo.clave);
-  const conCambios = entregas.conCambios.filter(t => !mundo || t.accion.mundo === mundo.clave);
+  // Cada lista va por fecha, lo que vence antes arriba (H-132). filter ya da
+  // una copia, así que el sort no toca el estado.
+  const paraRevisar = entregas.paraRevisar.filter(t => !mundo || t.accion.mundo === mundo.clave).sort(porVencimiento);
+  const conCambios = entregas.conCambios.filter(t => !mundo || t.accion.mundo === mundo.clave).sort(porVencimiento);
   // Lo que volvió con cambios ya está arriba, en su sección: no se repite abajo.
   const yaArriba = new Set(conCambios.map(t => t.tareaId));
   const hayEntregasArriba = paraRevisar.length + conCambios.length > 0;
@@ -192,7 +194,7 @@ export default function MisTareasPage() {
     { id: "semana", titulo: "Para esta semana", Icono: CalendarClock, tono: "text-brand-600 dark:text-brand-300", lista: abiertas.filter(t => t.vence && t.vence >= hoy && t.vence <= enUnaSemana) },
     { id: "despues", titulo: "Más adelante", Icono: CalendarDays, tono: "text-slate-500 dark:text-slate-400", lista: abiertas.filter(t => t.vence && t.vence > enUnaSemana) },
     { id: "sinfecha", titulo: "Sin fecha", Icono: CircleDashed, tono: "text-slate-500 dark:text-slate-400", lista: abiertas.filter(t => !t.vence) },
-  ].filter(g => g.lista.length > 0);
+  ].filter(g => g.lista.length > 0).map(g => ({ ...g, lista: [...g.lista].sort(porVencimiento) }));
   const vencidas = pendientes.filter(t => t.vence && t.vence < hoy).length;
   const estaSemana = pendientes.filter(t => t.vence && t.vence >= hoy && t.vence <= enUnaSemana).length;
   // Con una falla no va ningún cartel de vacío: no sabemos si de verdad no hay nada.
@@ -387,7 +389,10 @@ function Fila({ tarea, hoy, orden, usuarioId, saliendo, onTildar, onEstado }: {
   onEstado: (t: MiTarea, estado: EstadoTarea) => void;
 }) {
   const hecha = tarea.estado === "hecha";
-  const vencida = !hecha && !!tarea.vence && tarea.vence < hoy;
+  // Una tarea hecha ya no apura: ni rosa ni ámbar, solo la fecha.
+  const cuando = hecha ? null : cuandoVence(tarea.vence, hoy);
+  const vencida = cuando === "vencida";
+  const pronto = cuando === "hoy" || cuando === "manana";
   const abrirEntregas = useVistaEntregas(s => s.abrir);
   // Una tarea con entregas no se tilda: queda hecha sola cuando se aprueba la
   // última fase. En su lugar va en qué fase está y la puerta a sus entregas.
@@ -482,9 +487,15 @@ function Fila({ tarea, hoy, orden, usuarioId, saliendo, onTildar, onEstado }: {
           )}
           {tarea.vence && (
             <span className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium ${
-              vencida ? "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300" : "text-slate-600 dark:text-slate-400"
+              vencida ? "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"
+                : pronto ? "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200"
+                  : "text-slate-600 dark:text-slate-400"
             }`}>
-              <CalendarClock className="h-4 w-4" /> {vencida ? "Venció el" : "Vence el"} {fechaCorta(tarea.vence)}
+              <CalendarClock className="h-4 w-4" aria-hidden />{" "}
+              {vencida ? `Venció el ${fechaCorta(tarea.vence)}`
+                : cuando === "hoy" ? "Vence hoy"
+                  : cuando === "manana" ? "Vence mañana"
+                    : `Vence el ${fechaCorta(tarea.vence)}`}
             </span>
           )}
           {!entrega && (
