@@ -16,6 +16,12 @@ lado del servidor:
   hay tarea de afuera de la que heredarlos.
 - Adjunta y saca quien gestiona las tareas, y quien creó la tarea si pide
   piezas (ver adjuntos.puede_adjuntar). La agencia no adjunta al pedido.
+
+Desde el 01/12/2026 (0095) en la misma tabla van los archivos de los
+comentarios de la tarjeta (`comentario_id`). Se suben con el comentario
+(app/api/routes/entregas.py, `comentar_con_archivos`) y se bajan por acá, con
+las mismas reglas: quien ve la tarjeta. No son del pedido: no cuentan entre
+sus 5 y no se sacan desde acá (se van con el comentario).
 """
 import logging
 
@@ -25,7 +31,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes.calendario import _puede_gestionar_tareas, puede_pedir_piezas
 from app.api.routes.entregas import _adjunto, _puede_ver, _tarea_y_barra
-from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import require_permission
 from app.core.rate_limit import limiter
@@ -33,18 +38,13 @@ from app.models.adjuntos import CalendarioAdjunto
 from app.models.calendario import CalendarioTarea
 from app.models.user import User
 from app.services import adjuntos as reglas
-from app.services.espacio import MB, entra, hay_lugar
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/calendario", tags=["calendario-adjuntos"])
 
 _YA_NO_ESTA = "Ese archivo ya no está: lo sacaron del pedido."
 _QUIEN_ADJUNTA = "Los archivos del pedido los suben y los sacan quien pidió la tarea y quien gestiona las tareas"
-_LLENO = (
-    "Los archivos adjuntos de todas las tareas ya ocupan el lugar que tienen en la base ({tope} MB). "
-    "Sacá los de tareas que ya pasaron, o avisale a quien administra Core Tienda. El archivo no se guardó."
-)
-_BASE_LLENA = "La base está casi llena: avisale a quien administra Core Tienda. El archivo no se guardó."
+_DEL_COMENTARIO = "Ese archivo es de un comentario: queda con el comentario."
 
 
 def _puede_adjuntar(usuario: User, tarea: CalendarioTarea) -> bool:
@@ -98,8 +98,10 @@ async def adjuntar(
     tarea = await _tarea_visible(db, tarea_id, current_user, bloquear=True)
     if not _puede_adjuntar(current_user, tarea):
         raise HTTPException(status_code=403, detail=_QUIEN_ADJUNTA)
+    # Los del pedido: los de los comentarios (0095) no cuentan.
     ya = (await db.execute(
-        select(func.count()).select_from(CalendarioAdjunto).where(CalendarioAdjunto.tarea_id == tarea.id)
+        select(func.count()).select_from(CalendarioAdjunto)
+        .where(CalendarioAdjunto.tarea_id == tarea.id, CalendarioAdjunto.comentario_id.is_(None))
     )).scalar_one()
     if ya + len(archivos) > reglas.MAX_ADJUNTOS:
         quedan = max(0, reglas.MAX_ADJUNTOS - ya)
@@ -119,17 +121,9 @@ async def adjuntar(
             raise HTTPException(status_code=422, detail=str(exc))
         leidos.append((nombre, tipo, datos))
 
-    nuevos = sum(len(d) for _, _, d in leidos)
-    ocupan = (await db.execute(select(func.coalesce(func.sum(CalendarioAdjunto.tamano), 0)))).scalar_one()
-    if not entra(ocupan, nuevos, settings.ADJUNTOS_TOPE_MB):
-        logger.error(
-            "adjuntos: los archivos del pedido ocupan %.1f MB y su tope es %d MB (ADJUNTOS_TOPE_MB): "
-            "no se guardaron %.0f KB. No se borra nada.",
-            ocupan / MB, settings.ADJUNTOS_TOPE_MB, nuevos / 1024,
-        )
-        raise HTTPException(status_code=507, detail=_LLENO.format(tope=settings.ADJUNTOS_TOPE_MB))
-    if not await hay_lugar(db, nuevos):
-        raise HTTPException(status_code=507, detail=_BASE_LLENA)
+    # El tope de todos los adjuntos (los del pedido y los de los comentarios)
+    # y el de la base: ver reglas.exigir_lugar.
+    await reglas.exigir_lugar(db, sum(len(d) for _, _, d in leidos))
 
     for nombre, tipo, datos in leidos:
         db.add(CalendarioAdjunto(
@@ -186,12 +180,17 @@ async def sacar_adjunto(
     current_user: User = Depends(require_permission("calendario.view")),
     db: AsyncSession = Depends(get_db),
 ):
-    de_la_tarea = (await db.execute(
-        select(CalendarioAdjunto.tarea_id).where(CalendarioAdjunto.id == adjunto_id)
-    )).scalar_one_or_none()
-    if de_la_tarea is None:
+    fila = (await db.execute(
+        select(CalendarioAdjunto.tarea_id, CalendarioAdjunto.comentario_id).where(CalendarioAdjunto.id == adjunto_id)
+    )).first()
+    if fila is None:
         raise HTTPException(status_code=404, detail=_YA_NO_ESTA)
+    de_la_tarea, de_un_comentario = fila
     tarea = await _tarea_visible(db, de_la_tarea, current_user, bloquear=True)
+    # Lo de un comentario (0095) no es del pedido: queda con su comentario,
+    # como el texto, que tampoco se borra.
+    if de_un_comentario is not None:
+        raise HTTPException(status_code=409, detail=_DEL_COMENTARIO)
     if not _puede_adjuntar(current_user, tarea):
         raise HTTPException(status_code=403, detail=_QUIEN_ADJUNTA)
     await db.execute(delete(CalendarioAdjunto).where(CalendarioAdjunto.id == adjunto_id))
