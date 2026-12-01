@@ -10,7 +10,7 @@ de los agentes no puede conectarse a servidores de correo (IMAP/SMTP), pero sí
 a api.resend.com. La clave la pone sola la red del entorno («Secretos de
 red»): acá no hace falta; en una PC, exportá RESEND_API_KEY.
 
-    python correo.py enviar --para a@x.com,b@y.com [--cc c@z.com] --asunto "..." --cuerpo informe.md [--nombre Clara]
+    python correo.py enviar --para a@x.com,b@y.com [--cc c@z.com] --asunto "..." --cuerpo informe.md [--nombre Clara] [--adjunto precios.xlsx]
     python correo.py leer [--procesados procesados.txt] [--dias 14]
     python correo.py responder --a <id del mail recibido> --cuerpo respuesta.md [--nombre Sofía] [--procesados ...]
     python correo.py marcar <id> [<id> ...] [--procesados ...]
@@ -28,6 +28,7 @@ Sin dependencias: solo la biblioteca estándar de Python 3.
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import html
 import json
@@ -278,8 +279,28 @@ def remitente(nombre: str | None = None) -> str:
     return f"{nombre} · {EQUIPO} <{CASILLA}>" if nombre else f"{EQUIPO} <{CASILLA}>"
 
 
+# Adjuntos (01/12/2026): solo para el informe semanal de precios, que lleva su
+# Excel liviano (backend/scripts/scrapeo_liviano.py). Nada que venga en un
+# mail se adjunta. Resend acepta hasta 40 MB por mail con el adjunto ya en
+# base64 (un tercio más): el tope deja aire.
+ADJUNTOS_PERMITIDOS = {".xlsx", ".csv", ".pdf"}
+ADJUNTO_TOPE_MB = 25
+
+
+def adjunto(ruta: Path) -> dict:
+    """El archivo como lo pide Resend: nombre y contenido en base64."""
+    if ruta.suffix.lower() not in ADJUNTOS_PERMITIDOS:
+        raise SystemExit(f"No se adjunta {ruta.name}: solo {', '.join(sorted(ADJUNTOS_PERMITIDOS))}.")
+    if not ruta.is_file():
+        raise SystemExit(f"No existe el adjunto {ruta}.")
+    mb = ruta.stat().st_size / 1e6
+    if mb > ADJUNTO_TOPE_MB:
+        raise SystemExit(f"{ruta.name} pesa {mb:.1f} MB: el tope es {ADJUNTO_TOPE_MB} MB. No se mandó.")
+    return {"filename": ruta.name, "content": base64.b64encode(ruta.read_bytes()).decode()}
+
+
 def enviar(para: list[str], cc: list[str], asunto: str, md: str, cabeceras: dict | None = None,
-           nombre: str | None = None) -> str:
+           nombre: str | None = None, adjuntos: list[Path] | None = None) -> str:
     cuerpo = {
         "from": remitente(nombre),
         "to": para,
@@ -292,6 +313,8 @@ def enviar(para: list[str], cc: list[str], asunto: str, md: str, cabeceras: dict
         cuerpo["cc"] = cc
     if cabeceras:
         cuerpo["headers"] = cabeceras
+    if adjuntos:
+        cuerpo["attachments"] = [adjunto(Path(a)) for a in adjuntos]
     return pedir("POST", "/emails", cuerpo).get("id", "")
 
 
@@ -333,6 +356,7 @@ def main() -> None:
     e.add_argument("--asunto", required=True)
     e.add_argument("--cuerpo", required=True, help="archivo Markdown")
     e.add_argument("--nombre", help="quién firma, p. ej. Clara: sale como «Clara · Escuadrón Lechuza»")
+    e.add_argument("--adjunto", action="append", help="solo el Excel del informe semanal de precios (.xlsx, .csv o .pdf, hasta 25 MB)")
     l = sub.add_parser("leer")
     l.add_argument("--procesados", default="procesados.txt")
     l.add_argument("--dias", type=int, default=14)
@@ -349,7 +373,7 @@ def main() -> None:
 
     if a.cmd == "enviar":
         print(enviar(_lista(a.para), _lista(a.cc), a.asunto, Path(a.cuerpo).read_text(encoding="utf-8"),
-                     nombre=a.nombre))
+                     nombre=a.nombre, adjuntos=a.adjunto))
     elif a.cmd == "leer":
         json.dump(leer(a.procesados, a.dias), sys.stdout, ensure_ascii=False, indent=1)
         print()

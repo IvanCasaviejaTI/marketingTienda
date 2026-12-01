@@ -7,6 +7,8 @@ Cómo se corre:
     python scripts/scrapeo_total.py                  # todo, y arma el Excel
     python scripts/scrapeo_total.py --cadenas GDU    # solo una
     python scripts/scrapeo_total.py --solo-excel     # rearma el Excel con lo ya bajado
+    python scripts/scrapeo_total.py --cadenas LOi --sin-excel   # solo baja (el informe
+                                                     # semanal arma el liviano aparte)
 
 Cada cadena escribe su JSONL en un archivo temporal y recién al terminar BIEN
 reemplaza al anterior (--dir, por defecto ~/scrapeo_total): si una corrida se
@@ -618,6 +620,8 @@ def main() -> int:
     ap.add_argument("--limite-paginas", type=int, help="para probar rápido")
     ap.add_argument("--solo-excel", action="store_true", help="no baja nada: rearma el Excel con lo ya bajado")
     ap.add_argument("--excel", default=None, help="ruta del .xlsx de salida")
+    ap.add_argument("--sin-excel", action="store_true",
+                    help="solo baja: el Excel se arma aparte (precios_de_la_semana.sh, cadena por cadena)")
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
@@ -649,6 +653,8 @@ def main() -> int:
                     _actualizar_resumen(carpeta, cadena, salida)
                     log.info("%s: %s filas en %.0f s -> %s", cadena, f"{salida.n:,}", time.time() - t0, salida.ruta.name)
 
+    if args.sin_excel:
+        return 0
     from scrapeo_excel import armar  # noqa: E402  (vive al lado)
     destino = Path(args.excel) if args.excel else carpeta / f"Precios competencia {datetime.now():%Y-%m-%d}.xlsx"
     armar(carpeta, destino)

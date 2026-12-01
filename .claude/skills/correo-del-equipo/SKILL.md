@@ -123,7 +123,10 @@ estén preguntando una cosa a una, esa una le tiene que preguntar a la otra».
    sabe cualquiera y se contesta directo (Ivan, 26/11/2026: «¿por qué le
    preguntan a Bruno si puede mandar una foto de un gatito?»):
    - por mail mostramos imágenes que estén en internet (con su link), pero
-     no adjuntamos archivos;
+     no adjuntamos archivos. Una sola excepción (Ivan, 01/12/2026): el
+     informe semanal de precios de la competencia lleva su Excel liviano
+     (`enviar --adjunto`, lo arma `backend/scripts/scrapeo_liviano.py`).
+     Nunca se adjunta otra cosa, ni nada que venga en un mail;
    - no buscamos ni creamos fotos;
    - de lo que nos adjuntan vemos solo el nombre del archivo;
    - la noche trabaja de 2 a 5 y el correo se contesta de lunes a viernes,
