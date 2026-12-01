@@ -281,7 +281,7 @@ export function CopiarAccion({ accion, onCerrar }: {
                 <li className={fila}>
                   <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden />
                   <span className="text-slate-500 dark:text-slate-400">
-                    Las fechas propias de piezas y tareas se corren lo mismo que {esEnvio ? 'el envío' : 'la acción'}: {Math.abs(corrimiento)} días {corrimiento > 0 ? 'más adelante' : 'antes'}.
+                    Las fechas propias de piezas y tareas se corren lo mismo que {esEnvio ? 'el envío' : 'la acción'}: {cuantas(Math.abs(corrimiento), 'día', 'días')} {corrimiento > 0 ? 'más adelante' : 'antes'}.
                   </span>
                 </li>
               )}

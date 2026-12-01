@@ -102,7 +102,7 @@ export function HeaderHome() {
                   type="button"
                   onClick={() => { setDiaDelPanel(o.dia); setPanelAbierto(true) }}
                   style={{ gridColumn: o.dia, gridRow: 1 }}
-                  title={`Día ${o.dia}: ${o.cantidad} banners en el header. Tocá para ver cuáles.`}
+                  title={`Día ${o.dia}: ${o.cantidad === 1 ? '1 banner' : `${o.cantidad} banners`} en el header. Tocá para ver cuáles.`}
                   className={[
                     'flex items-center justify-center border-r border-white/60 py-2.5 text-xs font-bold tabular-nums transition hover:brightness-95 focus-visible:z-10 dark:border-slate-900/60',
                     TONO_ESTADO[o.estado],
