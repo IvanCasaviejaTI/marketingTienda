@@ -16,9 +16,12 @@ import {
 import { diaEnUruguay } from './fechas'
 import {
   avanzarSinDecirQueFalta, botonGrandeAlRevisar, conOk, estadoDeFase, etiquetaDecision, faltanAlAprobar, fechaDia,
+  preguntarSinAbrir,
   pasoEnLaVista, proximoPaso, seAproboSinEllas, textoDeAprobar, type ResumenEntrega, type Tarjeta,
 } from './entregas'
-import { descripcionDelPedido, detalleSinPedido, linkValido, pedidoEnLista, type TipoDeTarea } from './tipos-de-tarea'
+import {
+  descripcionDelPedido, detalleSinPedido, linkValido, nombreDeTarjeta, pedidoEnLista, type TipoDeTarea,
+} from './tipos-de-tarea'
 
 let fallos = 0
 function ok(nombre: string, cond: boolean, detalle = '') {
@@ -323,6 +326,23 @@ igual('diciendo qué falta, sí', avanzarSinDecirQueFalta('terminar', 'Falta el 
 igual('si falta algo (o no se sabe), Avanzar anda sin escribir nada', avanzarSinDecirQueFalta('avanzar', ''), false)
 igual('aprobar termina solo si es lo último', [textoDeAprobar(true, 0), textoDeAprobar(false, 0), textoDeAprobar(true, 1)],
   ['Aprobar y terminar', 'Aprobar', 'Aprobar'])
+// H-135 (01/12/2026): una ronda que es solo un link se aprobaba sin que nadie
+// la abriera. Ahora pregunta, salvo que se haya abierto desde la revisión.
+igual('solo un link, sin abrir: aprobar pregunta', preguntarSinAbrir('aprobada', 0, 'https://we.tl/abc', false), true)
+igual('solo un link, sin abrir: avanzar también pregunta', preguntarSinAbrir('avanzar', 0, 'https://we.tl/abc', false), true)
+igual('solo un link, ya abierto: no pregunta', preguntarSinAbrir('aprobada', 0, 'https://we.tl/abc', true), false)
+igual('pedir cambios no pregunta', preguntarSinAbrir('cambios', 0, 'https://we.tl/abc', false), false)
+igual('con imágenes no pregunta (se ven en la pantalla)', preguntarSinAbrir('aprobada', 2, 'https://we.tl/abc', false), false)
+igual('sin link ni imágenes no hay qué abrir', preguntarSinAbrir('aprobada', 0, '  ', false), false)
+
+// H-131 (01/12/2026): dos pedidos de la misma acción salían con el mismo nombre.
+const tipoBanners = { nombre: 'Banners' }
+igual('con lo tildado en el nombre', nombreDeTarjeta('Navidad semana 1', tipoBanners, ['Cocardas', 'Dobles']),
+  'Navidad semana 1 - Banners: Cocardas y Dobles')
+igual('con muchas, las dos primeras y cuántas más', nombreDeTarjeta('Navidad', tipoBanners, ['Header', 'Carrito', 'Checkout']),
+  'Navidad - Banners: Header, Carrito y 1 más')
+igual('sin nada tildado, como siempre', nombreDeTarjeta('Navidad', tipoBanners, []), 'Navidad - Banners')
+
 // H-023 (25/11/2026): «¿Ya está todo? Aprobar y terminar» aprobaba sin
 // preguntar con «Falta 1 pieza del pedido» al lado. Ahora pregunta, y dice cuáles.
 igual('aprobar con una pieza que falta: pregunta', faltanAlAprobar('aprobada', ['Carrito']),

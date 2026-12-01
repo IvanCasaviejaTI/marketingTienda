@@ -1556,6 +1556,10 @@
       "faltanAlAprobarYOtras_other": "Faltan {{count}} piezas del pedido: {{piezas}} y {{otras}} más. ¿Aprobar igual?",
       "aprobarIgual": "Aprobar igual",
       "seguirRevisando": "Seguir revisando",
+      "linkSinAbrir": "Esta ronda vino solo con un link y no lo abriste desde acá. ¿La das por buena sin ver los materiales?",
+      "abrirMateriales": "Abrir los materiales",
+      "aprobarSinVer": "Aprobar sin verlos",
+      "avanzarSinVer": "Avanzar sin verlos",
       "seAproboSin_one": "Se aprobó sin 1 pieza del pedido",
       "seAproboSin_other": "Se aprobó sin {{count}} piezas del pedido",
       "avanzarConTodo": "Ya están todas las piezas del pedido: si falta algo, escribí qué en el comentario, así la agencia sabe qué mandar. Si está todo, aprobala."
