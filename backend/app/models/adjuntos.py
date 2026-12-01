@@ -23,6 +23,11 @@ qué hacer: no se borra nada solo. Se van con su tarea (si alguien la borra,
 o borra la acción).
 
 Los bytes van `deferred`: listar no los trae, solo bajar uno.
+
+Desde la 0095 (01/12/2026) también van acá los archivos de los comentarios
+de la tarjeta (`comentario_id`): los mismos tipos, el mismo peso por archivo
+y el mismo tope para todos; los ve y los baja quien ve la tarjeta, como el
+comentario.
 """
 from datetime import datetime
 
@@ -51,5 +56,12 @@ class CalendarioAdjunto(Base):
     datos: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
     subido_por_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    # Lo adjuntado a un comentario de la tarjeta (0095, Ivan, 01/12/2026: «acá
+    # tendrías que poner adjunto también»): el mismo sistema, con el
+    # comentario al que va. NULL = un archivo del pedido, como siempre. Se va
+    # con el comentario, y el comentario con su tarea.
+    comentario_id: Mapped[str | None] = mapped_column(
+        ForeignKey("calendario_comentarios.id", ondelete="CASCADE"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

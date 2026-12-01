@@ -10,11 +10,15 @@ import { esperaDeEntrega, pesoDelFormulario } from "@/lib/calendario/zip";
 // Al vencer la sesión, el login vuelve a donde se estaba (H-040, 25/11/2026).
 import { loginVolviendoA } from "@/lib/volver";
 import type { Adjunto } from "@/lib/calendario/adjuntos";
+import type { Mencionable } from "@/lib/calendario/menciones";
 import type {
   ClienteVip, LoQueVeValentina, MesDeCliente as MesDeClienteVip, NotaDeMemoria, SegmentoResumen as SegmentoVip, Tablero as TableroVip,
 } from "@/lib/clientes-vip/tipos";
 import type { FilaResumen as FilaResumenVip, TotalDelMes as TotalDelMesVip } from "@/lib/clientes-vip/resumen";
 import type { ParteDetalle } from "@/lib/clientes-vip/detalle";
+
+/** Lo que viaja al comentar en una tarjeta (01/12/2026: responder y mencionar). */
+type DatosDeComentario = { id: string; texto: string; respuestaA?: string | null; menciones?: number[] };
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
 
@@ -2407,10 +2411,27 @@ export const entregasApi = {
   }) =>
     api.post<CalendarioEscrito & { resultado: string; entrega: ResumenEntrega }>(
       `/calendario/versiones/${encodeURIComponent(versionId)}/decision`, datos, ESPERA),
-  /** Un comentario en la tarjeta (17/11/2026), al costado como en Trello. */
-  comentar: (tareaId: string, datos: { id: string; texto: string }) =>
+  /** Un comentario en la tarjeta (17/11/2026), al costado como en Trello.
+   *  Desde el 01/12/2026, respondiendo a otro (`respuestaA`) y con los ids
+   *  de los mencionados con @ (el servidor los vuelve a controlar). */
+  comentar: (tareaId: string, datos: DatosDeComentario) =>
     api.post<{ id: string; comentario: ComentarioDeTarjeta; avisados: number }>(
       `/calendario/tareas/${encodeURIComponent(tareaId)}/comentarios`, datos, ESPERA),
+  /** Lo mismo con archivos (01/12/2026): el sistema de adjuntos del pedido,
+   *  hasta 10 MB cada uno. Se espera según lo que se sube, como una entrega. */
+  comentarConArchivos: (tareaId: string, datos: DatosDeComentario, archivos: File[]) => {
+    const form = new FormData();
+    form.append("datos", JSON.stringify(datos));
+    for (const a of archivos) form.append("archivos", a, a.name);
+    return api.post<{ id: string; comentario: ComentarioDeTarjeta; avisados: number }>(
+      `/calendario/tareas/${encodeURIComponent(tareaId)}/comentarios/con-archivos`, form, {
+        timeout: esperaDeEntrega(pesoDelFormulario(form)),
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+  },
+  /** A quiénes se puede mencionar con @ en la tarjeta: los que la ven (01/12/2026). */
+  mencionables: (tareaId: string) =>
+    api.get<Mencionable[]>(`/calendario/tareas/${encodeURIComponent(tareaId)}/mencionables`, ESPERA),
   /** Devolver una pieza ya aprobada, con lo que hay que cambiar: abre la
    *  Entrega siguiente (Entrega 2, 3...) y le avisa a quien entrega. */
   devolver: (tareaId: string, comentario: string) =>

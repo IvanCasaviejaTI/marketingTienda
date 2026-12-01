@@ -513,11 +513,13 @@ async def _armar_datos(db: AsyncSession, mundo: str, v: alcance.Ventana | None, 
         db, consulta_tareas.with_only_columns(CalendarioTarea.id),
     ) if ids_tareas else {}
     # Cuántos archivos tiene cada pedido, con la misma subconsulta: un número
-    # por tarea, sin los archivos (que se piden al abrir la tarjeta).
+    # por tarea, sin los archivos (que se piden al abrir la tarjeta). Los de
+    # los comentarios de la tarjeta (0095) no son del pedido.
     archivos: dict[str, int] = {
         tarea_id: n for tarea_id, n in (await db.execute(
             select(CalendarioAdjunto.tarea_id, func.count(CalendarioAdjunto.id))
-            .where(CalendarioAdjunto.tarea_id.in_(consulta_tareas.with_only_columns(CalendarioTarea.id)))
+            .where(CalendarioAdjunto.tarea_id.in_(consulta_tareas.with_only_columns(CalendarioTarea.id)),
+                   CalendarioAdjunto.comentario_id.is_(None))
             .group_by(CalendarioAdjunto.tarea_id)
         )).all()
     } if ids_tareas else {}

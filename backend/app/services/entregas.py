@@ -1291,6 +1291,146 @@ def mensaje_de_comentario(quien: str, tarea: str, texto: str) -> str:
     return _corto(f"{quien or 'Alguien'} comentó en «{tarea}»: {corto}")
 
 
+# ---------------------------------------------------------------------------
+# Responder y mencionar con @ (puro)
+# ---------------------------------------------------------------------------
+# Ivan (01/12/2026): «la parte de las tarjetas le falta la opción de poder
+# responder a los comentarios y eso arrobe a la persona respondida, y la
+# opción de poder arrobar también debe de estar». El texto queda como se
+# escribió («@Lucía Pérez ¿lo ves?»); aparte se guardan a quién menciona y a
+# qué responde (0095). La pantalla no decide a quién se avisa: manda los ids
+# y acá se controla cada uno (ver `menciones_validas`).
+
+# Más que esto en un comentario es un error (o alguien llamando a todos).
+MAX_MENCIONES = 20
+# El evento de la referencia del aviso personal (te mencionaron o te
+# respondieron): lleva además la persona, «mencion-12», para que un reintento
+# no lo repita y para que sea el único aviso del tablero que sale por mail
+# (ver avisos_por_mail.va_por_mail).
+EVENTO_MENCION = "mencion"
+
+# Lo que puede ir justo antes de la @ de una mención: el principio, un
+# espacio o una apertura. Así «ivan@tienda.com» no menciona a nadie.
+_ANTES_DE_LA_ARROBA = re.compile(r"[\s(\[{¿¡\"'«]")
+# Lo que no puede seguir al nombre: otra letra o un número («@Ana» no está
+# en «@Anabel»).
+_LETRA = re.compile(r"[0-9A-Za-zÀ-ÖØ-öø-ÿ]")
+
+
+def esta_mencionado(texto: str, nombre: str | None) -> bool:
+    """Si en el texto está «@nombre», como lo inserta la lista de la pantalla
+    (sin mirar mayúsculas): después del principio, de un espacio o de una
+    apertura, y sin que siga otra letra. Pura."""
+    nombre = (nombre or "").strip()
+    if not nombre or not texto:
+        return False
+    buscado = f"@{nombre}".casefold()
+    plano = texto.casefold()
+    # casefold puede cambiar el largo (la ß): si pasa, se compara tal cual.
+    if len(plano) != len(texto) or len(buscado) != len(nombre) + 1:
+        plano, buscado = texto, f"@{nombre}"
+    desde = 0
+    while (i := plano.find(buscado, desde)) != -1:
+        fin = i + len(buscado)
+        antes_ok = i == 0 or bool(_ANTES_DE_LA_ARROBA.match(texto[i - 1]))
+        despues_ok = fin >= len(texto) or not _LETRA.match(texto[fin])
+        if antes_ok and despues_ok:
+            return True
+        desde = i + 1
+    return False
+
+
+def menciones_validas(pedidas, texto: str, mencionables: dict[int, str], autor_id: int | None) -> list[int]:
+    """De los ids que mandó la pantalla, los que de verdad se mencionan: sin
+    repetir y en el orden en que vinieron, hasta MAX_MENCIONES. Cada uno
+    tiene que estar en `mencionables` (id -> nombre: quienes ven la tarjeta y
+    quien escribe puede nombrar, ver `puede_ver_la_tarjeta`) y su «@nombre»
+    tiene que estar en el texto; quien escribe no se menciona a sí mismo. Lo
+    demás se ignora sin error: alguien que perdió el acceso entre que se
+    abrió la lista y se mandó el comentario no traba el comentario. Pura."""
+    out: list[int] = []
+    for uid in pedidas or []:
+        if not isinstance(uid, int) or isinstance(uid, bool) or uid in out or uid == autor_id:
+            continue
+        if uid in mencionables and esta_mencionado(texto, mencionables[uid]):
+            out.append(uid)
+            if len(out) >= MAX_MENCIONES:
+                break
+    return out
+
+
+def avisos_del_comentario(
+    autor_id: int | None, siguen, mencionados: list[int], respondido: int | None,
+) -> tuple[dict[int, str], list[int]]:
+    """A quién le llega qué por un comentario: (personales, comunes).
+
+    - `personales`: id -> 'respuesta' (le respondieron un comentario suyo) o
+      'mencion' (lo mencionaron con @). Uno por persona: a quien le
+      responden y además lo mencionan le llega «te respondió».
+    - `comunes`: los que siguen la tarjeta y no tienen uno personal: el
+      «comentó en» de siempre. Así a nadie le llegan dos por lo mismo.
+
+    Nunca a quien escribió. `respondido` y `mencionados` ya vienen
+    controlados (ven la tarjeta). Pura."""
+    personales: dict[int, str] = {}
+    if respondido is not None and respondido != autor_id:
+        personales[respondido] = "respuesta"
+    for uid in mencionados or []:
+        if uid is not None and uid != autor_id and uid not in personales:
+            personales[uid] = "mencion"
+    comunes = [u for u in dict.fromkeys(siguen or []) if u is not None and u != autor_id and u not in personales]
+    return personales, comunes
+
+
+def mensaje_de_mencion(quien: str | None, tarea: str, texto: str, *, respuesta: bool = False) -> str:
+    """A quien mencionaron o le respondieron: «Lucía te mencionó en
+    «Ciberlunes - Banners: Header»: ¿lo ves?» (01/12/2026)."""
+    texto = " ".join((texto or "").split())
+    corto = texto if len(texto) <= 160 else texto[:159].rstrip() + "…"
+    que = "te respondió" if respuesta else "te mencionó"
+    return _corto(f"{quien or 'Alguien'} {que} en «{tarea}»: {corto}")
+
+
+def evento_de_mencion(user_id: int) -> str:
+    return f"{EVENTO_MENCION}-{user_id}"
+
+
+def es_aviso_de_mencion(ref: str | None) -> bool:
+    """Si la referencia de un aviso del tablero es la de una mención o una
+    respuesta («{barra}:{tarea}:{comentario}:mencion-12»). Pura."""
+    ultimo = (ref or "").rsplit(":", 1)[-1]
+    return bool(re.fullmatch(rf"{EVENTO_MENCION}-\d+", ultimo))
+
+
+def puede_ver_la_tarjeta(usuario, tarea, entrega, mundo: str, desde: date, hasta: date,
+                         ahora: datetime | None = None) -> bool:
+    """Si esta persona puede abrir la tarjeta: la misma regla que las rutas
+    (`require_permission("calendario.view")`, `_tarea_y_barra` y `_puede_ver`
+    en app/api/routes/entregas.py), para una persona cualquiera y no solo
+    para quien pregunta. Es la que decide a quién se puede mencionar o
+    responder (01/12/2026). Pura.
+
+    - Activa, con el calendario (para una cuenta externa, con el freno de
+      `puede_tener`) y que entre al mundo.
+    - Una cuenta externa (Publicis, Another Monday, Diseñadores u otra
+      agencia), solo las tarjetas de su agencia o las que tiene asignadas:
+      nunca las de otra agencia.
+    - Alguien del equipo, si la acción toca su alcance del calendario (0070)
+      o si la tarjeta es suya (`es_tarjeta_propia`)."""
+    from app.core import alcance, externos
+    from app.core.mundos import puede_abrir
+
+    if usuario is None or not getattr(usuario, "is_active", False):
+        return False
+    if not externos.puede_tener(usuario, "calendario.view") or not puede_abrir(usuario, mundo):
+        return False
+    if externos.es_externo(usuario):
+        return externos.es_tarea_propia(usuario, tarea)
+    if alcance.toca(desde, hasta, alcance.ventana_de(usuario, ahora)):
+        return True
+    return entrega is not None and es_tarjeta_propia(usuario, tarea, entrega)
+
+
 def mensaje_de_tarjeta_finalizada(tarea: str, accion: str) -> str:
     """A quien creó la tarjeta, cuando se aprueba la última entrega."""
     return f"«{tarea}» ({accion}) quedó finalizada: se aprobó la entrega."
@@ -1300,9 +1440,14 @@ def mensaje_de_tarjeta_finalizada(tarea: str, accion: str) -> str:
 # Con la base
 # ---------------------------------------------------------------------------
 
-async def avisar(db: AsyncSession, user_id: int | None, mensaje: str, ref: str) -> bool:
+async def avisar(db: AsyncSession, user_id: int | None, mensaje: str, ref: str, *, por_mail: bool = False) -> bool:
     """Un aviso a la campanita, si no salió ya el mismo (misma persona y misma
-    referencia). Usa el índice de la 0061."""
+    referencia). Usa el índice de la 0061.
+
+    `por_mail`: solo el de una mención o una respuesta (01/12/2026): va
+    dirigido a esa persona y son pocos, así que sale también por mail a quien
+    tenga los avisos por mail prendidos (ver avisos_por_mail.va_por_mail). El
+    resto del tablero sigue solo en la campanita."""
     if user_id is None:
         return False
     ya = (await db.execute(
@@ -1316,8 +1461,10 @@ async def avisar(db: AsyncSession, user_id: int | None, mensaje: str, ref: str) 
         return False
     # Solo campanita, nunca mail (Ivan, 19/11/2026: el tope es de 3.000 mails
     # por mes y el tablero se lo comería). Ver avisos_por_mail.SOLO_CAMPANITA.
+    # La excepción es la mención (arriba): `por_mail` con su referencia.
     db.add(Notificacion(
-        user_id=user_id, tipo=ORIGEN, mensaje=mensaje, origen_tipo=ORIGEN, origen_ref=ref, mail_pendiente=False,
+        user_id=user_id, tipo=ORIGEN, mensaje=mensaje, origen_tipo=ORIGEN, origen_ref=ref,
+        mail_pendiente=bool(por_mail and es_aviso_de_mencion(ref)),
     ))
     return True
 
@@ -1542,6 +1689,25 @@ async def destinatarios_de_la_tarjeta(db: AsyncSession, tarea: CalendarioTarea, 
             if u.id not in ids and puede_abrir(u, mundo) and externos.puede_tener(u, "calendario.view"):
                 ids.append(u.id)
     return ids
+
+
+async def quienes_ven_la_tarjeta(db: AsyncSession, tarea: CalendarioTarea, barra: CalendarioBarra,
+                                 entrega: CalendarioEntrega | None, ids=None) -> list:
+    """Las cuentas activas que pueden abrir esta tarjeta (`puede_ver_la_tarjeta`),
+    por nombre. `ids`: solo entre esas (para controlar unas menciones sin
+    recorrer a todos). Es la lista de a quién se puede mencionar (01/12/2026)."""
+    from app.models.user import User
+
+    consulta = select(User).where(User.is_active.is_(True))
+    if ids is not None:
+        ids = [i for i in set(ids) if isinstance(i, int)]
+        if not ids:
+            return []
+        consulta = consulta.where(User.id.in_(ids))
+    return [
+        u for u in (await db.execute(consulta.order_by(User.full_name, User.id))).scalars()
+        if puede_ver_la_tarjeta(u, tarea, entrega, barra.mundo, barra.desde, barra.hasta)
+    ]
 
 
 async def gestores_del_mundo(db: AsyncSession, mundo: str, menos: int | None = None) -> list[int]:

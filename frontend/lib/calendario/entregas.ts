@@ -201,11 +201,24 @@ export type ComentarioDeTarjeta = {
   id: string
   autor: number | null
   autorNombre: string | null
+  /** Puede venir vacío si el comentario es solo archivos (01/12/2026). */
   texto: string
   fecha: string | null
   /** Si lo escribió quien mira. */
   mio: boolean
+  /** A qué comentario de la tarjeta responde (01/12/2026; un servidor de
+   *  antes no lo manda). */
+  respuestaA?: string | null
+  /** Los ids de las personas mencionadas con @ que el servidor dio por
+   *  buenas: sus nombres (en `personas`) son los que se resaltan. */
+  menciones?: number[]
+  /** Lo adjuntado (01/12/2026): se baja por la ruta de los adjuntos del pedido. */
+  adjuntos?: AdjuntoDeComentario[]
 }
+
+/** Un archivo de un comentario, sin los bytes (el sistema de adjuntos del
+ *  pedido, 0089; ver lib/calendario/adjuntos.ts). */
+export type AdjuntoDeComentario = { id: string; nombre: string; tipo: string; tamano: number }
 
 /** Una tarjeta del tablero, de "Mis tareas" o del buscador. Liviana: la
  *  miniatura va por id (se pide cuando la tarjeta se ve) y nada de historia. */

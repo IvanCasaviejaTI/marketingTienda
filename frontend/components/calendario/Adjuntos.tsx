@@ -35,9 +35,26 @@ const ICONO: Record<ClaseDeArchivo, { Icono: typeof FileText; tono: string }> = 
   otro: { Icono: IconoArchivo, tono: 'text-slate-700 dark:text-slate-200' },
 }
 
-function IconoDe({ nombre }: { nombre: string }) {
+/** El ícono de cada tipo de archivo (también en los comentarios de la tarjeta). */
+export function IconoDe({ nombre }: { nombre: string }) {
   const { Icono, tono } = ICONO[claseDeArchivo(nombre)]
   return <Icono className={`h-5 w-5 shrink-0 ${tono}`} aria-hidden />
+}
+
+/** Bajar un adjunto con su nombre: se pide con la sesión y se arma la
+ *  descarga (no hay un link público). Lo usan los archivos del pedido y,
+ *  desde el 01/12/2026, los de los comentarios. Si falla, tira el error. */
+export async function bajarAdjunto(id: string, nombre: string): Promise<void> {
+  const { data } = await adjuntosApi.bajar(id)
+  const url = URL.createObjectURL(data)
+  const enlace = document.createElement('a')
+  enlace.href = url
+  enlace.download = nombre
+  document.body.appendChild(enlace)
+  enlace.click()
+  enlace.remove()
+  // Que el navegador alcance a empezar la descarga antes de soltarlo.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 export const AYUDA = `Excel, CSV, PDF, Word, imágenes o ZIP · hasta ${pesoLegible(MAX_BYTES_ADJUNTO)} cada uno, ${MAX_ADJUNTOS} por tarea`
@@ -186,16 +203,7 @@ export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conA
     if (bajando) return
     setBajando(a.id)
     try {
-      const { data } = await adjuntosApi.bajar(a.id)
-      const url = URL.createObjectURL(data)
-      const enlace = document.createElement('a')
-      enlace.href = url
-      enlace.download = a.nombre
-      document.body.appendChild(enlace)
-      enlace.click()
-      enlace.remove()
-      // Que el navegador alcance a empezar la descarga antes de soltarlo.
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      await bajarAdjunto(a.id, a.nombre)
     } catch {
       toast.error(`No se pudo bajar «${a.nombre}». Probá de nuevo.`)
     } finally {

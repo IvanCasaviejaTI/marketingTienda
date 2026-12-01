@@ -4,7 +4,8 @@
  *     npm run test:adjuntos
  */
 import {
-  ACEPTA_ADJUNTOS, MAX_ADJUNTOS, MAX_BYTES_ADJUNTO, claseDeArchivo, cuantosArchivos, problemaConArchivo, sumarArchivos,
+  ACEPTA_ADJUNTOS, MAX_ADJUNTOS, MAX_ADJUNTOS_POR_COMENTARIO, MAX_BYTES_ADJUNTO, claseDeArchivo, cuantosArchivos, esImagen,
+  nombreComoJpg, problemaConArchivo, seComprime, sumarArchivos,
 } from './adjuntos'
 
 let fallos = 0
@@ -45,6 +46,21 @@ igual('uno afuera', r.avisos, [`Hasta ${MAX_ADJUNTOS} archivos por tarea: uno qu
 igual('mismo nombre con otro peso es otro archivo', sumarArchivos([a('x.csv', 1)], [a('x.csv', 2)]).lista.length, 2)
 igual('1 archivo', cuantosArchivos(1), '1 archivo')
 igual('3 archivos', cuantosArchivos(3), '3 archivos')
+
+// Los comentarios de la tarjeta también llevan archivos (01/12/2026, Ivan:
+// «acá tendrías que poner adjunto también»): el mismo sistema, su propio tope.
+console.log('Archivos en un comentario')
+r = sumarArchivos([], Array.from({ length: 7 }, (_, i) => a(`foto ${i}.jpg`)), 0, { tope: MAX_ADJUNTOS_POR_COMENTARIO, por: 'comentario' })
+igual('hasta el tope por comentario', r.lista.length, MAX_ADJUNTOS_POR_COMENTARIO)
+igual('y el aviso dice «por comentario»', r.avisos, [`Hasta ${MAX_ADJUNTOS_POR_COMENTARIO} archivos por comentario: 2 quedaron afuera.`])
+igual('las fotos se comprimen', ['a.jpg', 'b.JPEG', 'c.png', 'd.webp'].map(seComprime), [true, true, true, true])
+igual('el GIF, el PDF y el Excel no', ['a.gif', 'b.pdf', 'c.xlsx'].map(seComprime), [false, false, false])
+igual('comprimida sale en JPG', nombreComoJpg('Foto del local.PNG'), 'Foto del local.jpg')
+igual('sin extensión, igual', nombreComoJpg('captura'), 'captura.jpg')
+igual('solo extensión', nombreComoJpg('.png'), '.png.jpg')
+igual('es imagen por el tipo', esImagen('image/jpeg', 'x'), true)
+igual('o por la extensión', esImagen(null, 'foto.webp'), true)
+igual('un PDF no', esImagen('application/pdf', 'ref.pdf'), false)
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

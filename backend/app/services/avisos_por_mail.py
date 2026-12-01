@@ -15,7 +15,9 @@ No se mandan:
 - los del tablero (tarjeta nueva, entregas, cambios pedidos, aprobaciones y
   comentarios de las tarjetas): quedan solo en la campanita. Ivan, 19/11/2026:
   hay un tope de 3.000 mails por mes y el tablero solo se lo comería
-  (SOLO_CAMPANITA);
+  (SOLO_CAMPANITA). Menos uno: cuando a alguien lo mencionan con @ o le
+  responden un comentario (01/12/2026), que va dirigido a esa persona y son
+  pocos (ver va_por_mail);
 - a quien apagó los mails, no tiene mail o ya no está activo (queda en la
   campanita igual);
 - los avisos de hace más de MAX_ATRASO: si el servidor estuvo caído un día,
@@ -38,6 +40,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.notificacion import Notificacion
 from app.models.user import User
 from app.services import email_service
+from app.services.entregas import ORIGEN as ENTREGAS, es_aviso_de_mencion
 from app.services.sin_accion import PREFIJO as SIN_ACCION
 
 logger = logging.getLogger(__name__)
@@ -53,11 +56,18 @@ _LARGO_DEL_ASUNTO = 90
 # Los avisos que NUNCA salen por mail, solo en la campanita: los del tablero
 # (app/services/entregas.py, ORIGEN). Ya nacen sin mail pendiente (ver
 # entregas.avisar); esto es el freno por si alguno quedara en la cola.
-SOLO_CAMPANITA = frozenset({"calendario_entrega"})
+SOLO_CAMPANITA = frozenset({ENTREGAS})
 
 
-def va_por_mail(origen_tipo: str | None) -> bool:
-    """Si un aviso de este origen puede salir por mail. Pura."""
+def va_por_mail(origen_tipo: str | None, origen_ref: str | None = None) -> bool:
+    """Si un aviso de este origen puede salir por mail. Pura.
+
+    Del tablero, solo la mención o la respuesta a un comentario (01/12/2026,
+    Ivan: «eso arrobe a la persona respondida»): es para esa persona, como un
+    aviso de una tarea suya, y no uno por cada movimiento de la tarjeta. Se
+    reconoce por la referencia (entregas.es_aviso_de_mencion)."""
+    if origen_tipo == ENTREGAS and es_aviso_de_mencion(origen_ref):
+        return True
     return origen_tipo not in SOLO_CAMPANITA
 
 
@@ -212,7 +222,7 @@ async def mandar_pendientes(db: AsyncSession, ahora: datetime | None = None, env
             continue
         mensaje, creado, origen_tipo, origen_ref, item, intentos, usuario = fila
         viejo = creado is not None and ahora - creado > MAX_ATRASO
-        if not configurado or viejo or not va_por_mail(origen_tipo) or not lo_quiere(usuario):
+        if not configurado or viejo or not va_por_mail(origen_tipo, origen_ref) or not lo_quiere(usuario):
             continue
         n = SimpleNamespace(origen_tipo=origen_tipo, origen_ref=origen_ref, watchlist_item_id=item)
         url = f"{settings.FRONTEND_URL.rstrip('/')}{destino(n)}"

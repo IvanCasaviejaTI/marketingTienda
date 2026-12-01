@@ -5,6 +5,8 @@ tablero de tarjetas estilo Trello (0070).
   DELETE /calendario/tareas/{id}/entregas     — que deje de llevarlas (solo si no se entregó nada)
   GET    /calendario/tareas/{id}/entregas     — todo: fases, rondas, imágenes (los ids), marcas, decisiones
   POST   /calendario/tareas/{id}/avisos-leidos — al abrir la tarjeta: mis avisos de la campanita de ella, leídos
+  POST   /calendario/tareas/{id}/comentarios  — comentar en la tarjeta (respondiendo a otro y mencionando con @)
+  GET    /calendario/tareas/{id}/mencionables — a quiénes se puede mencionar con @: quienes ven la tarjeta
   POST   /calendario/tareas/{id}/control-previo — antes de entregar: ¿se ve hecho lo pedido? (la IA; los cambios
                                                   o, en la primera ronda, el pedido inicial) y lo que
                                                   encontró en la pieza, como lo vería quien aprueba
@@ -75,14 +77,15 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import LargeBinary, String, and_, delete, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.api.routes.calendario import (
     _ID, _exigir_gestion_de_tareas, _nueva_revision, _puede_gestionar_tareas, _puede_ver_el_mundo,
-    _rev_para, _ve_una_parte, ids_de_aprobadores_de, nombre_sin_mail, nombres_para_externo, vence_al_reabrir,
+    _rev_para, _ve_una_parte, ids_de_aprobadores_de, nombre_sin_mail, nombres_para_externo, ve_el_nombre,
+    vence_al_reabrir,
 )
 from app.api.routes.calendario import puede_pedir_piezas
 from app.api.routes.watchlist import no_leidas_de
@@ -574,8 +577,13 @@ async def ver_entregas(
         .order_by(CalendarioComentario.created_at, CalendarioComentario.id)
     )).scalars().all()
 
+    adjuntos_de_comentarios = await reglas_adjuntos.de_los_comentarios(db, tarea_id) if comentarios else {}
+
     personas = [tarea.asignado_a_id, tarea.creado_por_id, *list(entrega.aprobadores or [])]
     personas += [c.autor_id for c in comentarios]
+    # Los mencionados con @ (01/12/2026): su nombre es lo que se resalta en el
+    # comentario. A una cuenta externa le llegan solo los que ve con nombre.
+    personas += [m for c in comentarios for m in (c.menciones or []) if isinstance(m, int)]
     personas += [v.subida_por_id for v in versiones]
     personas += [f.abierta_por_id for f in fases]
     personas += [d.aprobador_id for ds in decisiones.values() for d in ds]
@@ -718,7 +726,9 @@ async def ver_entregas(
             "bytesZip": materiales.MAX_BYTES_ZIP,
         },
         # La conversación de la tarjeta, al costado como en Trello (0073).
-        "comentarios": [_comentario_json(c, current_user, nombres) for c in comentarios],
+        # Con lo que tiene adjuntado cada uno (0095, 01/12/2026).
+        "comentarios": [_comentario_json(c, current_user, nombres, adjuntos_de_comentarios.get(c.id))
+                        for c in comentarios],
         # Los archivos del pedido (0089, 24/11/2026: "deberíamos poder
         # adjuntar archivos, como el Excel"). Se bajan aparte
         # (routes/adjuntos.py).
@@ -773,16 +783,84 @@ async def _huella_de_la_tarjeta(db: AsyncSession, tarea, barra) -> str:
     )
 
 
-def _comentario_json(c: CalendarioComentario, usuario: User, nombres: dict) -> dict:
+def _comentario_json(c: CalendarioComentario, usuario: User, nombres: dict, adjuntos: list | None = None) -> dict:
     return {
         "id": c.id, "autor": c.autor_id, "autorNombre": nombres.get(c.autor_id) if c.autor_id else None,
         "texto": c.texto, "fecha": c.created_at.isoformat() if c.created_at else None,
         "mio": c.autor_id is not None and c.autor_id == usuario.id,
+        # A qué comentario responde y a quiénes menciona (0095, 01/12/2026).
+        "respuestaA": c.respuesta_a_id,
+        "menciones": [m for m in (c.menciones or []) if isinstance(m, int)],
+        # Lo adjuntado (0095): [{id, nombre, tipo, tamano}], sin los bytes. Se
+        # baja por /calendario/adjuntos/{id}, con las reglas de la tarjeta.
+        "adjuntos": list(adjuntos or []),
     }
 
 
-class ComentarioNuevo(BaseModel):
+async def _mencionables(db: AsyncSession, usuario: User, ven: list[User], mundo: str) -> dict[int, str]:
+    """De quienes ven la tarjeta (`reglas.quienes_ven_la_tarjeta`), a quiénes
+    puede nombrar `usuario` con @, con el nombre que ve: id -> nombre.
+
+    Alguien del equipo, a todos (las cuentas de la agencia de la tarjeta
+    incluidas). Una cuenta externa, solo a quienes ya ve con nombre en la
+    tarjeta: los de su empresa y quienes aprueban sus entregas, sin mail
+    (`ve_el_nombre`, como /calendario/personas). Nunca a alguien de otra
+    agencia: esa no ve la tarjeta, y tampoco la vería con nombre."""
+    if not ven:
+        return {}
+    if externos.es_externo(usuario):
+        aprobadores = await ids_de_aprobadores_de(db, usuario, mundo)
+        return {u.id: nombre_sin_mail(u) for u in ven if ve_el_nombre(usuario, u, aprobadores)}
+    return {u.id: (u.full_name or u.email) for u in ven}
+
+
+@router.get("/tareas/{tarea_id}/mencionables")
+async def mencionables(
+    tarea_id: str,
+    current_user: User = Depends(require_permission("calendario.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    """A quiénes se puede mencionar con @ en los comentarios de la tarjeta
+    (Ivan, 01/12/2026: «la opción de poder arrobar también debe de estar»):
+    las personas que pueden abrirla (`reglas.puede_ver_la_tarjeta`) y que
+    quien pregunta puede nombrar (`_mencionables`), menos ella misma. Solo id
+    y nombre; a alguien del equipo, también de qué empresa es una cuenta de
+    la agencia. Mismos controles que `ver_entregas`: de una tarjeta ajena, el
+    mismo 404 que si no existiera.
+
+    La lista ayuda a escribir; lo que vale es lo que controla `comentar` con
+    la misma regla al guardar."""
+    tarea, barra = await _tarea_y_barra(db, tarea_id, current_user)
+    if not _puede_ver(current_user, barra.mundo, tarea):
+        raise HTTPException(status_code=403, detail="No podés ver esta tarea")
+    entrega = await db.get(CalendarioEntrega, tarea.id)
+    if entrega is None:
+        raise HTTPException(status_code=404, detail=_NO_LLEVA)
+    ven = await reglas.quienes_ven_la_tarjeta(db, tarea, barra, entrega)
+    nombres = await _mencionables(db, current_user, ven, barra.mundo)
+    externo = externos.es_externo(current_user)
+    out = []
+    for u in ven:
+        if u.id == current_user.id or u.id not in nombres:
+            continue
+        persona = {"id": u.id, "nombre": nombres[u.id]}
+        if not externo and externos.es_externo(u) and u.empresa:
+            persona["empresa"] = u.empresa
+        out.append(persona)
+    return sorted(out, key=lambda p: (p["nombre"].casefold(), p["id"]))
+
+
+class _Comentario(BaseModel):
     id: str = Field(..., pattern=_ID)
+    texto: str = Field("", max_length=2000)
+    # Responder y mencionar (01/12/2026). `respuestaA`: el comentario de esta
+    # tarjeta al que responde. `menciones`: los ids que eligió en la lista de
+    # @; se controlan uno por uno al guardar (ver `comentar`).
+    respuestaA: str | None = Field(None, pattern=_ID)
+    menciones: list[int] = Field(default_factory=list, max_length=reglas.MAX_MENCIONES)
+
+
+class ComentarioNuevo(_Comentario):
     texto: str = Field(..., max_length=2000)
 
     @field_validator("texto")
@@ -792,6 +870,16 @@ class ComentarioNuevo(BaseModel):
         if not v:
             raise ValueError("Escribí el comentario")
         return v
+
+
+class ComentarioConArchivos(_Comentario):
+    """Lo mismo, con archivos (01/12/2026): el texto puede ir vacío, el
+    comentario puede ser solo la foto o el Excel."""
+
+    @field_validator("texto")
+    @classmethod
+    def _sin_espacios(cls, v: str) -> str:
+        return v.strip()
 
 
 @router.post("/tareas/{tarea_id}/comentarios", status_code=201)
@@ -809,7 +897,63 @@ async def comentar(
     que la siguen: quien la hace (todo el tablero, si es de una agencia),
     quien la pidió, quienes la aprueban y quien la lleva por Tienda (su
     responsable, 0090; antes, quien llevaba la tarea de la que colgaba).
-    Nunca a quien comentó."""
+    Nunca a quien comentó.
+
+    Responder y mencionar (Ivan, 01/12/2026: «responder a los comentarios y
+    eso arrobe a la persona respondida, y la opción de poder arrobar»):
+
+    - `respuestaA` tiene que ser un comentario de esta misma tarjeta (si no,
+      422). A quien escribió ese le llega «te respondió», si todavía puede
+      ver la tarjeta.
+    - De `menciones` quedan solo los que ven la tarjeta, los que quien
+      escribe puede nombrar (una agencia, a los de su empresa y a quienes
+      aprueban sus entregas: nunca a otra agencia) y cuyo «@nombre» está en
+      el texto (`reglas.menciones_validas`). Lo demás se ignora: no se confía
+      en la pantalla.
+    - A cada mencionado le llega «te mencionó», también por mail si los
+      tiene prendidos. Un solo aviso por persona: el mencionado (o a quien le
+      respondieron) no recibe además el «comentó en» de los que la siguen.
+
+    Con archivos, `comentar_con_archivos` (la misma regla, en multipart)."""
+    return await _guardar_comentario(db, tarea_id, current_user, payload, [])
+
+
+@router.post("/tareas/{tarea_id}/comentarios/con-archivos", status_code=201)
+@limiter.limit("20/minute")
+async def comentar_con_archivos(
+    tarea_id: str,
+    request: Request,
+    datos: str = Form(..., max_length=20_000),
+    archivos: list[UploadFile] = File(...),
+    current_user: User = Depends(require_permission("calendario.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Un comentario con archivos adjuntos (Ivan, 01/12/2026, mostrando
+    «Comentarios y actividad»: «acá tendrías que poner adjunto también»).
+    Multipart: `datos` es lo mismo que el JSON de `comentar` (id, texto,
+    respuestaA, menciones) y `archivos`, de uno a
+    MAX_ADJUNTOS_POR_COMENTARIO. El texto puede ir vacío.
+
+    Es el sistema de adjuntos del pedido (0089, app/services/adjuntos.py), no
+    otro: los mismos tipos y el mismo control de lo que tienen adentro, hasta
+    10 MB cada uno y el tope de todos los adjuntos y de la base
+    (`adjuntos.exigir_lugar`). Las imágenes ya llegan comprimidas del
+    navegador. Se guarda todo junto o nada: si un archivo no va, no queda ni
+    el comentario. Lo escribe y lo baja quien ve la tarjeta, como el
+    comentario."""
+    try:
+        payload = ComentarioConArchivos.model_validate_json(datos)
+    except ValidationError as exc:
+        primero = exc.errors()[0] if exc.errors() else {}
+        mensaje = str(primero.get("msg") or "El comentario no se pudo leer").removeprefix("Value error, ")
+        raise HTTPException(status_code=422, detail=mensaje)
+    return await _guardar_comentario(db, tarea_id, current_user, payload, archivos)
+
+
+async def _guardar_comentario(
+    db: AsyncSession, tarea_id: str, current_user: User, payload: _Comentario, archivos: list[UploadFile],
+) -> dict:
+    """Lo de `comentar` y `comentar_con_archivos`: ver sus explicaciones."""
     tarea, barra = await _tarea_y_barra(db, tarea_id, current_user)
     if not _puede_ver(current_user, barra.mundo, tarea):
         raise HTTPException(status_code=403, detail="No podés ver esta tarea")
@@ -820,23 +964,103 @@ async def comentar(
     if ya is not None:
         if ya.tarea_id != tarea.id:
             raise HTTPException(status_code=409, detail="Ese comentario ya existe en otra tarjeta")
-        return {"id": ya.id, "comentario": _comentario_json(ya, current_user, await _nombres(db, [ya.autor_id])), "avisados": 0}
-    comentario = CalendarioComentario(id=payload.id, tarea_id=tarea.id, autor_id=current_user.id, texto=payload.texto)
+        # Un reintento (se cortó la conexión después de guardarlo): lo que
+        # quedó, con sus archivos, sin volver a subirlos ni a avisar.
+        suyos = (await reglas_adjuntos.de_los_comentarios(db, tarea.id)).get(ya.id)
+        return {
+            "id": ya.id, "comentario": _comentario_json(ya, current_user, await _nombres(db, [ya.autor_id]), suyos),
+            "avisados": 0,
+        }
+
+    # Los archivos se controlan todos antes de guardar nada (01/12/2026).
+    if len(archivos) > reglas_adjuntos.MAX_ADJUNTOS_POR_COMENTARIO:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Hasta {reglas_adjuntos.MAX_ADJUNTOS_POR_COMENTARIO} archivos por comentario.",
+        )
+    leidos: list[tuple[str, str, bytes]] = []
+    for archivo in archivos:
+        # Uno más que el máximo: alcanza para saber que se pasó sin leer un
+        # archivo gigante entero.
+        contenido = await archivo.read(reglas_adjuntos.MAX_BYTES_ADJUNTO + 1)
+        try:
+            nombre, tipo = reglas_adjuntos.validar(archivo.filename, contenido, reglas_adjuntos.MAX_BYTES_ADJUNTO)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        leidos.append((nombre, tipo, contenido))
+    if not payload.texto and not leidos:
+        raise HTTPException(status_code=422, detail="Escribí el comentario o adjuntá un archivo")
+    if leidos:
+        await reglas_adjuntos.exigir_lugar(db, sum(len(c) for _, _, c in leidos))
+
+    original = None
+    if payload.respuestaA:
+        original = await db.get(CalendarioComentario, payload.respuestaA)
+        # Uno de otra tarjeta, para esta no existe: el mismo mensaje.
+        if original is None or original.tarea_id != tarea.id:
+            raise HTTPException(
+                status_code=422, detail="El comentario al que respondías ya no está en esta tarjeta",
+            )
+    # Quiénes de los nombrados (y a quién le responde) ven la tarjeta, en una
+    # sola consulta: la lista de la pantalla no alcanza (01/12/2026).
+    pedidos = [m for m in payload.menciones if m != current_user.id]
+    respondido_id = original.autor_id if original is not None else None
+    ven = await reglas.quienes_ven_la_tarjeta(
+        db, tarea, barra, entrega, ids=[*pedidos, *([respondido_id] if respondido_id is not None else [])],
+    )
+    menciones = reglas.menciones_validas(
+        pedidos, payload.texto, await _mencionables(db, current_user, ven, barra.mundo), current_user.id,
+    )
+    # A quien le responden le llega aunque quien escribe no lo vea con nombre
+    # (la agencia que le contesta a «Alguien del equipo»): alcanza con que
+    # pueda ver la tarjeta.
+    respondido = respondido_id if respondido_id in {u.id for u in ven} else None
+
+    comentario = CalendarioComentario(
+        id=payload.id, tarea_id=tarea.id, autor_id=current_user.id, texto=payload.texto,
+        respuesta_a_id=original.id if original is not None else None, menciones=menciones or None,
+    )
     db.add(comentario)
     await db.flush()
     await db.refresh(comentario)
+    adjuntos = []
+    # Cada uno con su hora, un microsegundo después del anterior: en la misma
+    # transacción now() es la misma para todos, y se leen en el orden en que
+    # se adjuntaron (ver adjuntos.de_los_comentarios).
+    ahora = datetime.now(timezone.utc)
+    for orden_del_archivo, (nombre, tipo, contenido) in enumerate(leidos):
+        adjunto = CalendarioAdjunto(
+            id=reglas_adjuntos.nuevo_id(), tarea_id=tarea.id, comentario_id=comentario.id, nombre=nombre,
+            tipo_mime=tipo, tamano=len(contenido), datos=contenido, subido_por_id=current_user.id,
+            created_at=ahora + timedelta(microseconds=orden_del_archivo),
+        )
+        db.add(adjunto)
+        adjuntos.append({"id": adjunto.id, "nombre": nombre, "tipo": tipo, "tamano": len(contenido)})
+    if adjuntos:
+        await db.flush()
 
+    # Lo que dice el aviso: el texto o, si es solo archivos, cuáles.
+    dice = payload.texto or reglas_adjuntos.resumen_de_adjuntos([a["nombre"] for a in adjuntos])
     siguen = list(await reglas.destinatarios_de_la_tarjeta(db, tarea, barra.mundo))
     siguen += [tarea.creado_por_id, tarea.responsable_id, *list(entrega.aprobadores or [])]
-    mensaje = reglas.mensaje_de_comentario(current_user.full_name, tarea.titulo, payload.texto)
-    referencia = reglas.referencia(barra.id, tarea.id, comentario.id, "comentario")
+    personales, comunes = reglas.avisos_del_comentario(current_user.id, siguen, menciones, respondido)
     avisados = 0
-    for uid in dict.fromkeys(u for u in siguen if u is not None and u != current_user.id):
+    for uid, tipo in personales.items():
+        mensaje = reglas.mensaje_de_mencion(current_user.full_name, tarea.titulo, dice, respuesta=tipo == "respuesta")
+        referencia = reglas.referencia(barra.id, tarea.id, comentario.id, reglas.evento_de_mencion(uid))
+        if await reglas.avisar(db, uid, mensaje, referencia, por_mail=True):
+            avisados += 1
+    mensaje = reglas.mensaje_de_comentario(current_user.full_name, tarea.titulo, dice)
+    referencia = reglas.referencia(barra.id, tarea.id, comentario.id, "comentario")
+    for uid in comunes:
         if await reglas.avisar(db, uid, mensaje, referencia):
             avisados += 1
     await db.commit()
     nombres = await _nombres(db, [current_user.id])
-    return {"id": comentario.id, "comentario": _comentario_json(comentario, current_user, nombres), "avisados": avisados}
+    return {
+        "id": comentario.id, "comentario": _comentario_json(comentario, current_user, nombres, adjuntos),
+        "avisados": avisados,
+    }
 
 
 def _exigir_ver_archivos(
