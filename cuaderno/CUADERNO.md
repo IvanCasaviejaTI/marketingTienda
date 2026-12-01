@@ -12,6 +12,8 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 > plataforma (`docs/equipo-nocturno/plataforma/`) y hay que verlos en la
 > pantalla antes de trabajarlos.
 
+> **Pedido de Ivan (01/12, 14:35, por Claude de día), primero en la lista:** mándenle un mensaje corto y cálido a F. Gómez, de Tienda Inglesa, para darle ánimo: hoy fue un día feo. Firmado por el Escuadrón. La casilla es el usuario «fgomez» en el mismo dominio que la casilla de trabajo de Ivan (no va escrita entera: el cuaderno es público). Si sus reglas de correo no les dejan escribirle a alguien nuevo, avísenle a Ivan.
+
 ## En curso
 
 Ivan (26/11/2026) pidió estos juntos y los arregla Claude, fuera de la noche. Siguen descriptos abajo, en Abiertos, hasta que entren a `main`. **La noche no los toma:** elegí de lo que sigue en Abiertos.
