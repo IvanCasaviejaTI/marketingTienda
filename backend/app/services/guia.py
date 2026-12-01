@@ -274,6 +274,10 @@ SECCIONES: tuple[Seccion, ...] = (
                 "A la derecha, en su panel gris, **Comentarios y actividad**: arriba se escribe y abajo va todo, "
                 "del más nuevo al más viejo: cada comentario con quién y cuándo, cada envío con sus imágenes "
                 "(tocarlas lo abre en **Lo que mandaron**) y lo que se decidió. En el celular va al final.",
+                # 01/12/2026: responder, mencionar con @ y adjuntar.
+                "Para contestarle a alguien, **Responder** en su comentario: le llega un aviso. Con **@** y el "
+                "nombre mencionás a quien vea la tarjeta (le llega un aviso, también por mail), y con "
+                "**Adjuntar** sumás un Excel, un PDF o fotos al comentario.",
                 "Se pone al día sola cada pocos segundos: no hace falta recargar.",
             )),
             Parte("Los cambios pedidos", (
