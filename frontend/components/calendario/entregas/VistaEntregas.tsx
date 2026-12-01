@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { usePathname } from 'next/navigation'
 import {
   AlignLeft, ArrowRight, Check, ChevronDown, CircleDot, Download, ExternalLink, FileArchive, Images, Link2,
@@ -12,7 +13,7 @@ import { LO_QUE_HIZO, actividadDeLaTarjeta, type Actividad } from '@/lib/calenda
 import {
   camposDe, enviosPorFecha, etiquetaDecision, fechaDelEnvio, fechaYHora, nombreDeFase, pasoEnLaVista, proximoPaso,
   reaperturas, seNombranLasFases, tipoDePieza, versionAnterior,
-  type DetalleEntregas, type EnvioDeLaTarjeta, type Marca, type Version,
+  type ComentarioDeTarjeta, type DetalleEntregas, type EnvioDeLaTarjeta, type Marca, type Version,
 } from '@/lib/calendario/entregas'
 import { fechaCorta, hoyIso } from '@/lib/calendario/fechas'
 import { avisoZipSinGuardar, pesoLegible } from '@/lib/calendario/zip'
@@ -38,6 +39,9 @@ import { ImagenConMarcas, Miniatura, type Pin } from './ImagenConMarcas'
 import { LineaDeFases } from './LineaDeFases'
 import { SumarArchivos } from './SumarArchivos'
 import { Revisor } from './Revisor'
+import {
+  AdjuntosDelComentario, CampoDeComentario, CitaDeRespuesta, TextoConMenciones, type CampoDeComentarioRef,
+} from './Comentarios'
 import { urlDeImagen } from './useImagen'
 import {
   Aviso, Boton, CAJA, CAMPO, Indicador, Iniciales, LINEA, NumeroDeMarca, PANEL, RECUADRO, Seccion, TEXTO, TEXTO_SUAVE,
@@ -172,6 +176,9 @@ function Contenido({ tareaId }: { tareaId: string }) {
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      // Con la lista de @ abierta, el Esc la cierra a ella y no a la tarjeta
+      // (01/12/2026, ver CampoDeComentario).
+      if ((e.target as HTMLElement | null)?.dataset?.listaDeMenciones === 'abierta') return
       e.stopPropagation()
       if (sePuedeCerrar) cerrar()
     }
@@ -534,6 +541,10 @@ function LoQueSigue({ detalle, usuarioId, onRecargar }: {
  * y cada reapertura (lib/calendario/actividad.ts). Los ve y los escribe
  * cualquiera que ve la tarjeta: el equipo y el tablero al que va; a los demás
  * les llega a la campanita.
+ *
+ * Desde el 01/12/2026 cada comentario se puede responder, en el texto se
+ * menciona con @ y se le adjuntan archivos (ver Comentarios.tsx). La
+ * respuesta va en la misma lista, con a qué responde arriba.
  */
 function ComentariosYActividad({ detalle, onRecargar, onVerEnvio, donde, className = '' }: {
   detalle: DetalleEntregas
@@ -544,28 +555,19 @@ function ComentariosYActividad({ detalle, onRecargar, onVerEnvio, donde, classNa
   donde: 'costado' | 'abajo'
   className?: string
 }) {
+  const { t } = useTranslation()
   const actividad = actividadDeLaTarjeta(detalle.fases, detalle.comentarios ?? [])
-  const [texto, setTexto] = useState('')
-  const [enfocado, setEnfocado] = useState(false)
-  const [mandando, setMandando] = useState(false)
+  const campo = useRef<CampoDeComentarioRef>(null)
   const id = `comentar-${detalle.tarea.id}-${donde}`
-  // Como en Trello: un renglón para escribir, que se abre al tocarlo.
-  const abierto = enfocado || texto.trim() !== ''
   const nombreDe = (quien: number | null) => (quien != null ? detalle.personas[String(quien)] : null) ?? 'Alguien'
-
-  async function comentar() {
-    const t = texto.trim()
-    if (!t || mandando) return
-    setMandando(true)
-    try {
-      await entregasApi.comentar(detalle.tarea.id, { id: `co-${crypto.randomUUID()}`, texto: t })
-      setTexto('')
-      onRecargar()
-    } catch (e) {
-      toast.error(detalleDeError(e) ?? 'No se pudo guardar el comentario. Probá de nuevo.')
-    } finally {
-      setMandando(false)
-    }
+  const comentarios = new Map((detalle.comentarios ?? []).map(c => [c.id, c]))
+  // Cada comentario tiene su lugar en la lista: la cita de una respuesta lo
+  // trae a la vista. Con «donde»: hay dos paneles (uno escondido).
+  const lugarDe = (comentarioId: string) => `${donde}-comentario-${comentarioId}`
+  const irAlComentario = (comentarioId: string) => {
+    const el = document.getElementById(lugarDe(comentarioId))
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    el?.focus({ preventScroll: true })
   }
 
   const lugar = donde === 'costado'
@@ -575,43 +577,31 @@ function ComentariosYActividad({ detalle, onRecargar, onVerEnvio, donde, classNa
     <section aria-labelledby={`${id}-titulo`} className={`${PANEL} ${LINEA} ${lugar} ${className}`}>
       <div className="flex min-h-[32px] items-center gap-3">
         <MessageSquareText aria-hidden className="h-[18px] w-[18px] shrink-0 text-slate-700 dark:text-slate-300" />
-        <h3 id={`${id}-titulo`} className={`text-base font-semibold leading-snug ${TEXTO}`}>Comentarios y actividad</h3>
+        <h3 id={`${id}-titulo`} className={`text-base font-semibold leading-snug ${TEXTO}`}>{t('calendario.comentarios.titulo')}</h3>
       </div>
 
-      <div className="mt-3">
-        <label htmlFor={id} className="sr-only">Escribí un comentario</label>
-        <textarea
-          id={id}
-          value={texto}
-          onChange={e => setTexto(e.target.value)}
-          onFocus={() => setEnfocado(true)}
-          onBlur={() => setEnfocado(false)}
-          onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void comentar() } }}
-          rows={abierto ? 3 : 1}
-          maxLength={2000}
-          placeholder="Escribí un comentario…"
-          className={`${CAMPO} !h-auto min-h-[44px] resize-none py-2.5`}
-        />
-        {abierto && (
-          <Boton
-            variante="primario"
-            // Que tocarlo no le saque el foco al campo (si no, se cierra antes del clic).
-            onMouseDown={e => e.preventDefault()}
-            onClick={() => void comentar()}
-            disabled={!texto.trim()}
-            cargando={mandando}
-            className="mt-2"
-          >
-            Comentar
-          </Boton>
-        )}
-      </div>
+      <CampoDeComentario ref={campo} tareaId={detalle.tarea.id} id={id} onComentado={onRecargar} />
 
       {actividad.length === 0 ? (
         <p className={`mt-4 text-sm ${TEXTO_SUAVE}`}>Todavía no hay comentarios. Usalos para explicar cambios o hacer preguntas.</p>
       ) : (
         <ol className="mt-5 space-y-5">
-          {actividad.map(a => <Suceso key={a.clave} a={a} nombreDe={nombreDe} onVerEnvio={onVerEnvio} />)}
+          {actividad.map(a => (
+            <Suceso
+              key={a.clave}
+              a={a}
+              nombreDe={nombreDe}
+              onVerEnvio={onVerEnvio}
+              lugar={a.tipo === 'comentario' ? lugarDe(a.id) : undefined}
+              original={a.tipo === 'comentario' && a.respuestaA ? comentarios.get(a.respuestaA) ?? null : undefined}
+              onIrAlOriginal={a.tipo === 'comentario' && a.respuestaA && comentarios.has(a.respuestaA)
+                ? () => irAlComentario(a.respuestaA!) : undefined}
+              nombresMencionados={a.tipo === 'comentario'
+                ? a.menciones.map(m => detalle.personas[String(m)]).filter((n): n is string => !!n) : []}
+              onResponder={a.tipo === 'comentario' && !a.mio
+                ? () => { const c = comentarios.get(a.id); if (c) campo.current?.responder(c) } : undefined}
+            />
+          ))}
         </ol>
       )}
     </section>
@@ -620,18 +610,33 @@ function ComentariosYActividad({ detalle, onRecargar, onVerEnvio, donde, classNa
 
 /** Un comentario o algo que pasó, como un comentario de Trello: el círculo
  *  de iniciales, el nombre (con lo que hizo) y la hora, y abajo, en su
- *  recuadro, lo que dijo o lo que mandó. */
-function Suceso({ a, nombreDe, onVerEnvio }: {
+ *  recuadro, lo que dijo o lo que mandó. Un comentario lleva además a qué
+ *  responde, las menciones resaltadas, lo adjuntado y «Responder» (01/12/2026). */
+function Suceso({ a, nombreDe, onVerEnvio, lugar, original, onIrAlOriginal, nombresMencionados = [], onResponder }: {
   a: Actividad
   nombreDe: (quien: number | null) => string
   onVerEnvio: (versionId: string) => void
+  /** El id del renglón (para traer un comentario a la vista). */
+  lugar?: string
+  /** El comentario al que responde: null si ya no está; undefined si no responde a ninguno. */
+  original?: ComentarioDeTarjeta | null
+  onIrAlOriginal?: () => void
+  nombresMencionados?: string[]
+  onResponder?: () => void
 }) {
+  const { t } = useTranslation()
   const nombre = a.tipo === 'comentario' ? (a.nombre ?? (a.mio ? 'Vos' : 'Alguien del equipo')) : nombreDe(a.quien)
   const hizo = a.tipo === 'comentario' ? null : a.tipo === 'decision' ? LO_QUE_HIZO[a.decision] : LO_QUE_HIZO[a.tipo]
   const cuando = fechaDelEnvio(a.fecha)
   let cuerpo: ReactNode = null
   if (a.tipo === 'comentario') {
-    cuerpo = <p className="whitespace-pre-line break-words">{a.texto}</p>
+    cuerpo = (
+      <>
+        {original !== undefined && <CitaDeRespuesta original={original} onIr={onIrAlOriginal} />}
+        {a.texto && <TextoConMenciones texto={a.texto} nombres={nombresMencionados} />}
+        <AdjuntosDelComentario adjuntos={a.adjuntos} />
+      </>
+    )
   } else if (a.tipo === 'reapertura') {
     cuerpo = <p className="whitespace-pre-line break-words">{a.motivo}</p>
   } else if (a.tipo === 'envio') {
@@ -681,7 +686,7 @@ function Suceso({ a, nombreDe, onVerEnvio }: {
     )
   }
   return (
-    <li className="flex gap-3">
+    <li id={lugar} tabIndex={lugar ? -1 : undefined} className="flex gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
       <Iniciales nombre={nombre === 'Vos' ? null : nombre} />
       <div className="min-w-0 flex-1">
         <p className={`text-sm leading-snug ${TEXTO}`}>
@@ -692,6 +697,16 @@ function Suceso({ a, nombreDe, onVerEnvio }: {
           )}
         </p>
         {cuerpo != null && <div className={`mt-1.5 px-3 py-2.5 text-sm leading-relaxed ${TEXTO} ${RECUADRO}`}>{cuerpo}</div>}
+        {onResponder && (
+          <Boton
+            variante="sutil"
+            onClick={onResponder}
+            aria-label={t('calendario.comentarios.responderA', { nombre })}
+            className="-ml-2 mt-0.5"
+          >
+            {t('calendario.comentarios.responder')}
+          </Boton>
+        )}
       </div>
     </li>
   )

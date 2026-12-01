@@ -89,7 +89,9 @@ export default function PerfilPage() {
 
 /** "Recibir los avisos por mail": lo que llega a la campanita llega también
  *  al mail de la cuenta (Ivan, 18/11/2026), menos lo del tablero, que queda
- *  solo en la campanita (19/11/2026: tope de 3.000 mails por mes). */
+ *  solo en la campanita (19/11/2026: tope de 3.000 mails por mes). Desde el
+ *  01/12/2026, del tablero sale por mail solo cuando a la persona la
+ *  mencionan con @ o le responden un comentario (son pocos y son para ella). */
 function AvisosPorMail({ prendidos, email }: { prendidos: boolean; email: string }) {
   const { refetch } = useCurrentUser();
   const [valor, setValor] = useState<boolean | null>(null);
@@ -121,7 +123,7 @@ function AvisosPorMail({ prendidos, email }: { prendidos: boolean; email: string
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Recibir los avisos por mail</p>
           <p className="mt-0.5 text-[13px] leading-snug text-slate-500 dark:text-slate-400">
-            Lo que llega a la campanita te llega también a <span className="font-medium text-slate-700 dark:text-slate-300">{email}</span>, al momento. Lo del tablero (entregas, cambios, aprobaciones y comentarios) queda solo en la campanita.
+            Lo que llega a la campanita te llega también a <span className="font-medium text-slate-700 dark:text-slate-300">{email}</span>, al momento. Lo del tablero (entregas, cambios, aprobaciones y comentarios) queda solo en la campanita, menos cuando te mencionan con @ o te responden un comentario.
           </p>
         </div>
         <button
