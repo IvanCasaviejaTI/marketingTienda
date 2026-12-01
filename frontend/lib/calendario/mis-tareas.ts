@@ -7,6 +7,8 @@
  * Lógica pura, sin React, para poder probarla (mis-tareas.test.ts).
  */
 
+import { sumarDias } from './fechas'
+
 export type FallosDeCarga = {
   /** No se pudo traer la lista de tareas (calendarioApi.misTareas). */
   falloTareas: boolean
@@ -65,4 +67,32 @@ export function avisosDeFalla({ falloTareas, falloEntregas }: FallosDeCarga): st
   if (falloTareas) avisos.push('No se pudieron traer tus tareas.')
   if (falloEntregas) avisos.push('No se pudieron traer las piezas para revisar.')
   return avisos
+}
+
+/**
+ * Qué tan cerca vence una tarea (H-132, 01/12/2026): «Vence hoy» y «Vence
+ * mañana» tienen que saltar a la vista, no confundirse con «Vence el 09/12».
+ * Las fechas son 'aaaa-mm-dd', así que se comparan como texto; mañana sale de
+ * sumarDias para que el 30/11 → 01/12 (o el 31/12 → 01/01) no falle.
+ */
+export type CuandoVence = 'vencida' | 'hoy' | 'manana' | 'despues'
+
+export function cuandoVence(vence: string | null, hoy: string): CuandoVence | null {
+  if (!vence) return null
+  if (vence < hoy) return 'vencida'
+  if (vence === hoy) return 'hoy'
+  if (vence === sumarDias(hoy, 1)) return 'manana'
+  return 'despues'
+}
+
+/**
+ * Para ordenar con .sort(): la fecha más cercana primero y lo sin fecha al
+ * final. Los empates devuelven 0 y Array.prototype.sort es estable (ES2019),
+ * así que quedan en el orden en que llegaron.
+ */
+export function porVencimiento<T extends { vence: string | null }>(a: T, b: T): number {
+  if (a.vence === b.vence) return 0
+  if (!a.vence) return 1
+  if (!b.vence) return -1
+  return a.vence < b.vence ? -1 : 1
 }

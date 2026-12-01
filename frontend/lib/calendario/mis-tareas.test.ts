@@ -4,9 +4,10 @@
  *     npm run test:calendario
  *
  * Que la pantalla no diga «Estás al día» ni «No tenés nada pendiente» cuando
- * no pudo traer todo, y que sin fallas diga lo mismo que antes.
+ * no pudo traer todo, y que sin fallas diga lo mismo que antes. Y (01/12/2026)
+ * qué tan cerca vence cada tarea y que la lista vaya por fecha.
  */
-import { avisosDeFalla, resumenDeEncabezado, vacioQueSeMuestra } from './mis-tareas'
+import { avisosDeFalla, cuandoVence, porVencimiento, resumenDeEncabezado, vacioQueSeMuestra } from './mis-tareas'
 
 let fallos = 0
 function ok(nombre: string, cond: boolean, detalle = '') {
@@ -51,6 +52,28 @@ igual('solo entregas', avisosDeFalla({ falloTareas: false, falloEntregas: true }
 igual('una falla con 3 pendientes de antes: los sigue contando',
   resumenDeEncabezado({ falloTareas: true, falloEntregas: false, pendientes: 3, paraRevisar: 0, nombreMundo: 'Tienda Express' }),
   'Tenés 3 tareas pendientes en Tienda Express.')
+
+console.log('Mis tareas: cuándo vence (H-132, 01/12/2026)')
+igual('ayer: vencida', cuandoVence('2026-12-03', '2026-12-04'), 'vencida')
+igual('hoy', cuandoVence('2026-12-04', '2026-12-04'), 'hoy')
+igual('mañana', cuandoVence('2026-12-05', '2026-12-04'), 'manana')
+igual('en 5 días: después', cuandoVence('2026-12-09', '2026-12-04'), 'despues')
+igual('sin fecha', cuandoVence(null, '2026-12-04'), null)
+igual('cambio de mes: 30/11 → 01/12 es mañana', cuandoVence('2026-12-01', '2026-11-30'), 'manana')
+igual('cambio de mes: 30/11 visto el 01/12 está vencida', cuandoVence('2026-11-30', '2026-12-01'), 'vencida')
+igual('cambio de año: 31/12 → 01/01 es mañana', cuandoVence('2027-01-01', '2026-12-31'), 'manana')
+
+console.log('Mis tareas: orden por vencimiento')
+const lista = [
+  { id: 'a', vence: '2026-12-07' },
+  { id: 'b', vence: null },
+  { id: 'c', vence: '2026-12-04' },
+  { id: 'd', vence: '2026-12-07' },
+  { id: 'e', vence: null },
+]
+const ordenada = [...lista].sort(porVencimiento).map(t => t.id)
+igual('hoy antes que en 3 días, sin fecha al final, empates en el orden de llegada', ordenada, ['c', 'a', 'd', 'b', 'e'])
+igual('no toca la lista original', lista.map(t => t.id), ['a', 'b', 'c', 'd', 'e'])
 
 if (fallos > 0) {
   console.log(`\n${fallos} prueba(s) fallaron`)

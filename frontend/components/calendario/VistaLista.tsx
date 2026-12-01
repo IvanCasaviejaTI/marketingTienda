@@ -161,13 +161,13 @@ function Tarjeta({ barra, personas, hoy, onAbrir, pasada, orden }: {
             {piezas.length > 0 && (
               <span className="flex items-center gap-1.5 tabular-nums text-slate-600 dark:text-slate-400">
                 <CheckCircle2 className={`h-4 w-4 ${publicadas === piezas.length ? 'text-emerald-500' : 'text-slate-500 dark:text-slate-400'}`} />
-                {publicadas}/{piezas.length} piezas
+                {publicadas}/{piezas.length} {piezas.length === 1 ? 'pieza' : 'piezas'}
               </span>
             )}
             {tareas.length > 0 && (
               <span className="flex items-center gap-1.5 tabular-nums text-slate-600 dark:text-slate-400">
                 <ListChecks className={`h-4 w-4 ${hechas === tareas.length ? 'text-emerald-500' : 'text-slate-500 dark:text-slate-400'}`} />
-                {hechas}/{tareas.length} tareas
+                {hechas}/{tareas.length} {tareas.length === 1 ? 'tarea' : 'tareas'}
               </span>
             )}
             {vencidas > 0 && (
