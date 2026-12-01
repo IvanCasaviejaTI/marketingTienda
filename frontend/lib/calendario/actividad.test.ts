@@ -56,6 +56,21 @@ console.log('Comentarios y actividad')
     decision && decision.tipo === 'decision' ? [decision.quien, decision.decision, decision.comentario, decision.marcas] : null,
     [3, 'cambios', 'El precio va más grande', 2])
   igual('la nota interna no va nunca en la actividad', JSON.stringify(a).includes('comercial'), false)
+  // 01/12/2026: un servidor de antes no manda a qué responde, a quién
+  // menciona ni lo adjuntado; la actividad los trae vacíos.
+  const c1 = a.find(x => x.clave === 'comentario-c1')
+  igual('un comentario de antes: sin respuesta, menciones ni archivos',
+    c1 && c1.tipo === 'comentario' ? [c1.id, c1.respuestaA, c1.menciones, c1.adjuntos] : null, ['c1', null, [], []])
+}
+{
+  // Responder, mencionar y adjuntar (01/12/2026): pasan tal cual.
+  const a = actividadDeLaTarjeta([], [{
+    id: 'c2', autor: 7, autorNombre: 'Pedro Publicis', texto: '@Lucía Pérez va con precio', fecha: '2026-12-01T12:00:00Z',
+    mio: false, respuestaA: 'c1', menciones: [3], adjuntos: [{ id: 'ad-1', nombre: 'foto.jpg', tipo: 'image/jpeg', tamano: 1000 }],
+  }])
+  const c = a[0]
+  igual('a qué responde, a quién menciona y lo adjuntado',
+    c.tipo === 'comentario' ? [c.respuestaA, c.menciones, c.adjuntos.map(x => x.nombre)] : null, ['c1', [3], ['foto.jpg']])
 }
 {
   // La misma fecha: la decisión (que pasó después) va arriba del envío.

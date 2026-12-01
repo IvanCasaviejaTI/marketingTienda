@@ -24,6 +24,11 @@ export type Adjunto = {
 
 export const MAX_BYTES_ADJUNTO = 10 * 1024 * 1024
 export const MAX_ADJUNTOS = 5
+/** Los comentarios de la tarjeta también llevan archivos (01/12/2026, Ivan:
+ *  «acá tendrías que poner adjunto también»), con este mismo sistema: los
+ *  mismos tipos y pesos, hasta estos por comentario. No cuentan entre los
+ *  del pedido. */
+export const MAX_ADJUNTOS_POR_COMENTARIO = 5
 
 const EXTENSIONES: Record<string, ClaseDeArchivo> = {
   xlsx: 'excel', xls: 'excel', csv: 'csv', pdf: 'pdf', docx: 'word', doc: 'word',
@@ -62,11 +67,13 @@ type ArchivoElegido = { name: string; size: number }
 /**
  * Los archivos elegidos después de sumar `nuevos` a `actuales`: sin los que
  * no se pueden adjuntar, sin repetir uno que ya estaba (mismo nombre y
- * peso) y hasta completar MAX_ADJUNTOS contando los `yaGuardados` de la
- * tarea. Lo que quedó afuera va en `avisos`, para decírselo a la persona. Pura.
+ * peso) y hasta completar el tope (MAX_ADJUNTOS por tarea, o lo que diga
+ * `tope`, con el `por` del aviso: «por comentario») contando los
+ * `yaGuardados`. Lo que quedó afuera va en `avisos`, para decírselo a la
+ * persona. Pura.
  */
 export function sumarArchivos<T extends ArchivoElegido>(
-  actuales: T[], nuevos: T[], yaGuardados = 0,
+  actuales: T[], nuevos: T[], yaGuardados = 0, { tope = MAX_ADJUNTOS, por = 'tarea' }: { tope?: number; por?: string } = {},
 ): { lista: T[]; avisos: string[] } {
   const lista = [...actuales]
   const avisos: string[] = []
@@ -75,13 +82,35 @@ export function sumarArchivos<T extends ArchivoElegido>(
     const problema = problemaConArchivo(a.name, a.size)
     if (problema) { avisos.push(problema); continue }
     if (lista.some(x => x.name === a.name && x.size === a.size)) continue
-    if (yaGuardados + lista.length >= MAX_ADJUNTOS) { sinLugar++; continue }
+    if (yaGuardados + lista.length >= tope) { sinLugar++; continue }
     lista.push(a)
   }
   if (sinLugar > 0) {
-    avisos.push(`Hasta ${MAX_ADJUNTOS} archivos por tarea: ${sinLugar === 1 ? 'uno quedó afuera' : `${sinLugar} quedaron afuera`}.`)
+    avisos.push(`Hasta ${tope} archivos por ${por}: ${sinLugar === 1 ? 'uno quedó afuera' : `${sinLugar} quedaron afuera`}.`)
   }
   return { lista, avisos }
+}
+
+/** Si es una imagen que se comprime en el navegador antes de subirla, como
+ *  las de las entregas (1600 px, JPEG): una foto del teléfono pesa 3-8 MB y
+ *  queda en unos cientos de KB (la base es de 500 MB para todo). El GIF
+ *  no: se perdería la animación, y suelen ser chicos. Pura. */
+export function seComprime(nombre: string): boolean {
+  return ['jpg', 'jpeg', 'png', 'webp'].includes(extension(nombre))
+}
+
+/** El nombre de la imagen ya comprimida (sale en JPEG): «Foto 1.PNG» →
+ *  «Foto 1.jpg». Pura. */
+export function nombreComoJpg(nombre: string): string {
+  const i = nombre.lastIndexOf('.')
+  const base = (i > 0 ? nombre.slice(0, i) : nombre).trim() || 'imagen'
+  return `${base}.jpg`
+}
+
+/** Si un archivo adjunto se muestra como imagen (miniatura que se abre), por
+ *  su tipo o, si no vino, por la extensión. Pura. */
+export function esImagen(tipo: string | null | undefined, nombre: string): boolean {
+  return (tipo ?? '').startsWith('image/') || claseDeArchivo(nombre) === 'imagen'
 }
 
 /** "1 archivo", "3 archivos". */

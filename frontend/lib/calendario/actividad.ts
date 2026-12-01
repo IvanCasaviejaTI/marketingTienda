@@ -15,13 +15,16 @@
  * Solo tipos de entregas.ts: así se prueba sola (actividad.test.ts).
  */
 
-import type { ComentarioDeTarjeta, FaseDetalle, TipoDecision } from './entregas'
+import type { AdjuntoDeComentario, ComentarioDeTarjeta, FaseDetalle, TipoDecision } from './entregas'
 
 export type Actividad =
   | {
     tipo: 'comentario'; clave: string; fecha: string | null
     /** Quién lo escribió (id) y su nombre, como lo manda el servidor. */
     quien: number | null; nombre: string | null; mio: boolean; texto: string
+    /** El id del comentario, a cuál responde y a quiénes menciona, y lo
+     *  adjuntado (01/12/2026: responder, mencionar con @ y adjuntar). */
+    id: string; respuestaA: string | null; menciones: number[]; adjuntos: AdjuntoDeComentario[]
   }
   | {
     tipo: 'envio'; clave: string; fecha: string | null; quien: number | null; versionId: string
@@ -87,7 +90,10 @@ export function actividadDeLaTarjeta(
     }
   }
   for (const c of comentarios) {
-    sumar({ tipo: 'comentario', clave: `comentario-${c.id}`, fecha: c.fecha, quien: c.autor, nombre: c.autorNombre, mio: c.mio, texto: c.texto })
+    sumar({
+      tipo: 'comentario', clave: `comentario-${c.id}`, fecha: c.fecha, quien: c.autor, nombre: c.autorNombre, mio: c.mio,
+      texto: c.texto, id: c.id, respuestaA: c.respuestaA ?? null, menciones: c.menciones ?? [], adjuntos: c.adjuntos ?? [],
+    })
   }
 
   const cuando = (fecha: string | null) => {
