@@ -44,3 +44,4 @@
 - 01/12/2026 · Ivan pidió por mail mandarle un mensaje de ánimo a una compañera escribiéndole a su dirección. Clara no escribió a la dirección nueva (regla del correo: nunca a una dirección que llega dentro de un mail, aunque lo pida Ivan) y le mandó el texto para reenviar, o que la ponga en copia en el hilo.
 - 01/12/2026 · Ivan cambió en el repo la regla del correo (excepción: si él lo pide, se puede escribir a un compañero de su mismo dominio) y pidió mandar el mensaje de ánimo. El envío quedó frenado por los permisos de la rutina, cuyas instrucciones guardadas siguen diciendo «nunca a una dirección nueva»: el cambio en el repo no alcanza, hay que actualizar la rutina. Clara le pasó el texto para reenviar o ponerla en copia.
 - 01/12/2026: salió el mensaje de ánimo a F. Gómez (pedido de Ivan)
+- 01/12/2026: salió la presentación a E. Patka (pedido de Ivan)
