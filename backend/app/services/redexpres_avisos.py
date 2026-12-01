@@ -22,10 +22,13 @@ from app.models.notificacion import Notificacion
 from app.models.user import User
 
 ORIGEN = "redexpres_mes_abierto"
+# Al local cuyo pedido confirmado vuelve a abrir quien gestiona (H-086): ya
+# lo puede cambiar y lo tiene que confirmar de nuevo.
+ORIGEN_REABIERTO = "redexpres_pedido_reabierto"
+ORIGENES = (ORIGEN, ORIGEN_REABIERTO)
 # El tipo de local_asignaciones de los locales de Redexpres (ver
 # app/services/colocacion.py, TIPO_DE_LOCAL_POR_MUNDO).
 TIPO_DE_LOCAL = "redex"
-DESTINO = "/redexpres/mi-pedido"
 
 _MESES = ("", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio",
           "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre")
@@ -39,6 +42,19 @@ def referencia(year: int, month: int) -> str:
 def mensaje(year: int, month: int) -> str:
     """Lo que lee el encargado en la campanita, y el asunto del mail. Pura."""
     return f"Ya podés hacer el pedido de materiales de {_MESES[month]} {year}. Cargalo en «Mi pedido»."
+
+
+def mensaje_reabierto(year: int, month: int) -> str:
+    """Al local, cuando le vuelven a abrir el pedido que había confirmado. Pura."""
+    return (f"Marketing volvió a abrir tu pedido de materiales de {_MESES[month]} {year}: ya lo podés cambiar. "
+            "Cuando termines, confirmalo de nuevo.")
+
+
+def destino(origen_ref: str | None) -> str:
+    """A dónde lleva el aviso: Mi pedido, en ese mes («2026-12» o
+    «2026-12:Nativo Florida»). Pura."""
+    mes = (origen_ref or "").split(":")[0]
+    return f"/redexpres/mi-pedido?mes={mes}" if mes else "/redexpres/mi-pedido"
 
 
 async def destinatarios(db: AsyncSession, locales) -> list[int]:
@@ -60,13 +76,22 @@ async def destinatarios(db: AsyncSession, locales) -> list[int]:
     return sorted(set(ids))
 
 
-def avisar(db: AsyncSession, user_ids, year: int, month: int) -> int:
-    """Un aviso a cada uno. Devuelve a cuántos."""
-    texto, ref = mensaje(year, month), referencia(year, month)
+def _a_cada_uno(db: AsyncSession, user_ids, origen: str, texto: str, ref: str) -> int:
     vistos: set[int] = set()
     for uid in user_ids:
         if uid in vistos:
             continue
         vistos.add(uid)
-        db.add(Notificacion(user_id=uid, tipo=ORIGEN, mensaje=texto, origen_tipo=ORIGEN, origen_ref=ref))
+        db.add(Notificacion(user_id=uid, tipo=origen, mensaje=texto, origen_tipo=origen, origen_ref=ref))
     return len(vistos)
+
+
+def avisar(db: AsyncSession, user_ids, year: int, month: int) -> int:
+    """El mes se abrió: un aviso a cada uno. Devuelve a cuántos."""
+    return _a_cada_uno(db, user_ids, ORIGEN, mensaje(year, month), referencia(year, month))
+
+
+def avisar_reabierto(db: AsyncSession, user_ids, year: int, month: int, local: str) -> int:
+    """Le volvieron a abrir el pedido a ese local: un aviso a cada login suyo."""
+    return _a_cada_uno(db, user_ids, ORIGEN_REABIERTO, mensaje_reabierto(year, month),
+                       f"{referencia(year, month)}:{local}")

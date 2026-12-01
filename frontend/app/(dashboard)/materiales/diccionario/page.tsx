@@ -7,6 +7,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { convertidorApi, type SkuDescripcionItem, type GrupoUnificadoItem } from "@/lib/api";
+import { preguntar } from "@/store/preguntas";
 
 // Diccionario en dos solapas (decisión de Ivan, 2026-08-28):
 //
@@ -158,7 +159,7 @@ export default function DiccionarioPage() {
   }
 
   async function borrarGrupo(g: GrupoUnificadoItem) {
-    if (!confirm(t("diccionario.deleteGrupoConfirm", { nombre: g.nombre }))) return;
+    if (!(await preguntar({ texto: t("diccionario.deleteGrupoConfirm", { nombre: g.nombre }), si: t("common.delete"), peligro: true }))) return;
     setDeletingGrupo(g.id);
     try {
       await convertidorApi.deleteGrupoUnificado(g.id);

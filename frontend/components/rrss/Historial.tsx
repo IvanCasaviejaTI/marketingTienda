@@ -5,6 +5,7 @@ import { Clock, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { rrssApi, type RrssValidacionResumen } from "@/lib/api";
 import { yaNoEsta } from "@/components/rrss/reintentos";
+import { preguntar } from "@/store/preguntas";
 
 interface Props {
   puedeBorrar: boolean;
@@ -32,7 +33,7 @@ export default function Historial({ puedeBorrar, onAbrir, abriendoId }: Props) {
   const quitar = (id: number) => setFilas((prev) => prev?.filter((x) => x.id !== id) ?? null);
 
   async function borrar(f: RrssValidacionResumen) {
-    if (!window.confirm(t("rrss.borrarConfirm", { nombre: f.nombre_mailing }))) return;
+    if (!(await preguntar({ texto: t("rrss.borrarConfirm", { nombre: f.nombre_mailing }), si: t("common.delete"), peligro: true }))) return;
     try {
       await rrssApi.borrar(f.id);
       quitar(f.id);

@@ -2,6 +2,7 @@
 import { useMemo, useRef } from "react";
 import { clsx } from "clsx";
 import { useTranslation } from "react-i18next";
+import { preguntar } from "@/store/preguntas";
 
 export interface MesSel { year: number; month: number }
 
@@ -11,11 +12,18 @@ export interface MesSel { year: number; month: number }
  * pastilla por cada mes-año que existe ("Enero 2026", "Febrero 2026"...), que
  * crecía sin límite. La planilla es la misma todos los meses.
  *
- * Un mes que todavía no existe para ese año (no hay filas en la base) se ve
- * apagado. Quien puede crear meses (`onCrear`, los superusuarios) lo crea con
- * un clic y queda la hoja en blanco; para las sucursales queda deshabilitado.
- * Abrir un mes no se puede deshacer y les aparece a todos los locales: antes
- * se pregunta (H-009), y si falla no se salta a ese mes.
+ * H-099 (Ivan, 01/12/2026: «los meses también»): en el celular eran palabras
+ * grises de 28 px, sin borde, que no parecían tocables, no marcaban el mes en
+ * curso y, en uno sin abrir, tocar no hacía nada ni explicaba. Ahora:
+ * - una grilla de 4 por fila en el celular, de 44 px de alto (el dedo);
+ * - un mes abierto se ve como botón (borde y letra oscura); el elegido, lleno;
+ * - el mes en curso lleva un punto y «este mes» para el lector de pantalla;
+ * - un mes sin abrir se ve apagado, pero se puede tocar: la pantalla dice que
+ *   todavía no está abierto (al local) o pregunta si abrirlo (a quien gestiona);
+ * - abajo, una línea que explica qué es cada cosa.
+ *
+ * Abrir un mes no se puede deshacer y les llega un aviso a todos los locales:
+ * antes se pregunta (H-009), y si falla no se salta a ese mes.
  */
 export default function SelectorMes({
   meses, seleccionado, onSeleccionar, onCrear,
@@ -28,9 +36,11 @@ export default function SelectorMes({
 }) {
   const { t } = useTranslation();
   const nombres = t("redexpres.months", { returnObjects: true }) as string[];
-  const anioActual = new Date().getFullYear();
+  const hoy = new Date();
+  const anioActual = hoy.getFullYear();
+  const mesActual = hoy.getMonth() + 1;
   const anio = seleccionado?.year ?? anioActual;
-  // Un doble clic en un mes punteado no tiene que preguntar (ni crear) dos veces.
+  // Un doble clic en un mes sin abrir no tiene que preguntar (ni crear) dos veces.
   const creando = useRef(false);
 
   const anios = useMemo(() => {
@@ -41,67 +51,102 @@ export default function SelectorMes({
   }, [meses, anio, anioActual]);
 
   const existe = (y: number, m: number) => meses.some((x) => x.year === y && x.month === m);
+  const hayCerrados = Array.from({ length: 12 }, (_, i) => i + 1).some((m) => !existe(anio, m));
 
   // Al cambiar de año se queda en el mismo mes si existe; si no, en el último que haya.
   function cambiarAnio(y: number) {
-    const mes = seleccionado?.month ?? new Date().getMonth() + 1;
+    const mes = seleccionado?.month ?? mesActual;
     if (existe(y, mes)) return onSeleccionar({ year: y, month: mes });
     const delAnio = meses.filter((x) => x.year === y);
     if (delAnio.length) return onSeleccionar(delAnio[delAnio.length - 1]);
     onSeleccionar({ year: y, month: mes });
   }
 
+  async function tocar(m: number) {
+    const hay = existe(anio, m);
+    if (!hay && onCrear) {
+      if (creando.current) return;
+      creando.current = true;
+      try {
+        const abrir = await preguntar({
+          texto: t("redexpres.abrirMesPregunta", { mes: nombres[m], year: anio }),
+          detalle: t("redexpres.abrirMesDetalle"),
+          si: t("redexpres.abrirMes"),
+        });
+        if (!abrir) return;
+        await onCrear({ year: anio, month: m });
+      } catch {
+        return; // el error ya lo avisó quien crea el mes
+      } finally {
+        creando.current = false;
+      }
+    }
+    // Al local, un mes sin abrir también se elige: la pantalla dice por qué está vacío.
+    onSeleccionar({ year: anio, month: m });
+  }
+
   return (
-    <div className="flex items-center gap-3 flex-wrap">
-      <select
-        value={anio}
-        onChange={(e) => cambiarAnio(Number(e.target.value))}
-        aria-label={t("redexpres.anio")}
-        className="input text-sm w-24"
-      >
-        {anios.map((y) => <option key={y} value={y}>{y}</option>)}
-      </select>
-      <div className="flex gap-1.5 flex-wrap">
-        {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
-          const hay = existe(anio, m);
-          const activo = seleccionado?.year === anio && seleccionado?.month === m;
-          const clickeable = hay || !!onCrear;
-          return (
-            <button
-              key={m}
-              disabled={!clickeable}
-              title={hay ? undefined : onCrear ? t("redexpres.crearMesAqui") : t("redexpres.mesNoHabilitado")}
-              onClick={async () => {
-                if (!hay && onCrear) {
-                  if (creando.current) return;
-                  creando.current = true;
-                  try {
-                    if (!window.confirm(t("redexpres.confirmarCrearMes", { mes: nombres[m], year: anio }))) return;
-                    await onCrear({ year: anio, month: m });
-                  } catch {
-                    return; // el error ya lo avisó quien crea el mes
-                  } finally {
-                    creando.current = false;
-                  }
-                }
-                onSeleccionar({ year: anio, month: m });
-              }}
-              className={clsx(
-                "px-3 py-1.5 rounded-lg text-xs font-semibold transition-all",
-                activo
-                  ? "bg-brand-600 text-white shadow-sm"
-                  : hay
-                    ? "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-                    : clickeable
-                      ? "bg-transparent border border-dashed border-slate-400 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                      : "bg-transparent text-slate-500 dark:text-slate-400 cursor-not-allowed",
-              )}
-            >
-              {nombres[m]}
-            </button>
-          );
-        })}
+    <div className="space-y-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
+        <select
+          value={anio}
+          onChange={(e) => cambiarAnio(Number(e.target.value))}
+          aria-label={t("redexpres.anio")}
+          className="input w-28 text-base sm:w-24 sm:text-sm"
+        >
+          {anios.map((y) => <option key={y} value={y}>{y}</option>)}
+        </select>
+        <div className="grid flex-1 grid-cols-4 gap-1.5 sm:grid-cols-6 xl:grid-cols-12">
+          {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
+            const hay = existe(anio, m);
+            const activo = seleccionado?.year === anio && seleccionado?.month === m;
+            const esteMes = anio === anioActual && m === mesActual;
+            return (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={activo}
+                aria-label={[
+                  nombres[m],
+                  esteMes ? t("redexpres.esteMes") : null,
+                  hay ? null : onCrear ? t("redexpres.crearMesAqui") : t("redexpres.mesNoHabilitado"),
+                ].filter(Boolean).join(", ")}
+                onClick={() => tocar(m)}
+                className={clsx(
+                  "relative flex min-h-11 items-center justify-center rounded-xl border px-2 text-sm font-semibold transition-colors sm:min-h-9 sm:text-xs",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900",
+                  activo
+                    ? "border-brand-600 bg-brand-600 text-white shadow-sm dark:border-brand-500 dark:bg-brand-500"
+                    : hay
+                      ? "border-slate-300 bg-white text-slate-800 hover:border-brand-400 hover:bg-brand-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-brand-500 dark:hover:bg-brand-500/10"
+                      : onCrear
+                        ? "border-dashed border-slate-400 bg-transparent text-slate-500 hover:border-brand-400 hover:text-slate-700 dark:border-slate-600 dark:text-slate-400 dark:hover:text-slate-200"
+                        : "border-transparent bg-slate-100 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400",
+                )}
+              >
+                {nombres[m]}
+                {esteMes && (
+                  <span
+                    aria-hidden
+                    className={clsx(
+                      "absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full",
+                      activo ? "bg-white" : "bg-brand-500",
+                    )}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-brand-500" /> {t("redexpres.esteMes")}
+        </span>
+        {hayCerrados && (
+          <span>{onCrear ? t("redexpres.leyendaSinAbrirGestor") : t("redexpres.leyendaSinAbrir")}</span>
+        )}
+      </p>
     </div>
   );
 }

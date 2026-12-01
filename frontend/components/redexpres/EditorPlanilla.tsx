@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { redexpresApi } from "@/lib/api";
+import { preguntar } from "@/store/preguntas";
 import { CAMPOS_FIJOS, COLORES_GRUPO, type Estructura } from "@/lib/redexpres/estructura";
 
 const NOMBRE_MES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
@@ -88,7 +89,15 @@ export default function EditorPlanilla({
                   <button title="Bajar grupo" onClick={() => setEst((e) => ({ grupos: mover(e.grupos, gi, 1) }))} className="btn-secondary p-1.5"><ArrowDown size={13} /></button>
                   <button
                     title="Sacar grupo"
-                    onClick={() => { if (confirm(`¿Sacar el grupo «${g.label}» con sus ${g.cols.length} columnas de este mes? Lo ya cargado no se borra.`)) setEst((e) => ({ grupos: e.grupos.filter((_, i) => i !== gi) })); }}
+                    onClick={async () => {
+                      if (!(await preguntar({
+                        texto: `¿Sacar el grupo «${g.label}» con sus ${g.cols.length} columnas de este mes?`,
+                        detalle: "Lo ya cargado no se borra.",
+                        si: "Sacar el grupo",
+                        peligro: true,
+                      }))) return;
+                      setEst((e) => ({ grupos: e.grupos.filter((_, i) => i !== gi) }));
+                    }}
                     className="btn-secondary p-1.5 text-red-500"
                   ><Trash2 size={13} /></button>
                 </div>

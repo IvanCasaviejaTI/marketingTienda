@@ -98,8 +98,8 @@ def destino(n) -> str:
         return f"/calendario?accion={partes[0]}&pestana=fotos"
     if tipo == "calendario_entrega":
         return f"/entregas?tarea={partes[1]}" if len(partes) > 1 and partes[1] else "/entregas"
-    if tipo == redexpres_avisos.ORIGEN:
-        return redexpres_avisos.DESTINO
+    if tipo in redexpres_avisos.ORIGENES:
+        return redexpres_avisos.destino(n.origen_ref)
     return "/home"
 
 

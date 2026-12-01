@@ -9,7 +9,7 @@
  *     npm run test:redexpres
  */
 import { conEdicion, sinLoGuardado, type Ediciones } from './ediciones'
-import { estadoDelPedido, mesExiste } from './estado'
+import { esMesPasado, estadoDelPedido, mesExiste, mesParaAbrir } from './estado'
 import { limpiarCantidad, teclaEnCantidad } from './cantidades'
 import { filtrarLocales, normalizarParaBuscar } from './buscar'
 
@@ -89,6 +89,18 @@ igual('fila confirmada: confirmado', estadoDelPedido([dic26], dic26, { confirmad
 igual('fila sin confirmar: abierto', estadoDelPedido([dic26], dic26, { confirmado: false }), 'abierto')
 igual('todavía sin fila: abierto', estadoDelPedido([dic26], dic26, undefined), 'abierto')
 igual('mesExiste distingue el año', [mesExiste([dic26], dic26), mesExiste([dic26], dic27)], [true, false])
+
+console.log('El mes que abre el link de un aviso')
+const nov26 = { year: 2026, month: 11 }
+igual('?mes=2026-11 abre noviembre', mesParaAbrir([nov26, dic26], '2026-11'), nov26)
+igual('sin ?mes, el último abierto', mesParaAbrir([nov26, dic26], null), dic26)
+igual('un mes que no está abierto: el último', mesParaAbrir([nov26, dic26], '2027-01'), dic26)
+igual('algo que no es un mes: el último', mesParaAbrir([nov26, dic26], 'diciembre'), dic26)
+igual('sin meses: ninguno', mesParaAbrir([], '2026-12'), null)
+igual('noviembre ya pasó en diciembre', esMesPasado(nov26, dic26), true)
+igual('el mes en curso no pasó', esMesPasado(dic26, dic26), false)
+igual('enero del año que viene no pasó', esMesPasado({ year: 2027, month: 1 }, dic26), false)
+igual('diciembre del año anterior sí', esMesPasado({ year: 2025, month: 12 }, { year: 2026, month: 1 }), true)
 
 console.log('Buscar un local en la Planilla')
 const filas = ['Nativo Florida', 'Costa Verde (600)', 'MAROÑAS (366)', 'ALTOSUR 4 (545)', 'ALTOSUR 1 (425)', 'Abast. San Ramón (393)']

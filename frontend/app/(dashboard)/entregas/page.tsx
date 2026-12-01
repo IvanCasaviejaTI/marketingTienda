@@ -26,6 +26,7 @@ import { useTableroElegido, useVistaEntregas } from "@/store/entregas";
 import { TarjetaEntrega } from "@/components/calendario/entregas/TarjetaEntrega";
 import { NuevaTarjeta } from "@/components/calendario/entregas/NuevaTarjeta";
 import { hasPermission } from "@/lib/permissions";
+import { preguntar } from "@/store/preguntas";
 
 /** Cada cuánto pregunta el tablero si cambió algo. Era 15 s, como el
  *  calendario; Ivan (24/11/2026): "entregué la entrega 2 y no se me
@@ -259,7 +260,12 @@ export default function TableroPage() {
     // Archivar lo que no se terminó es cancelar la pieza (16/11/2026): la
     // tarea queda cerrada y la agencia no la puede entregar. Se pregunta antes.
     const cancela = a === "archivado" && t.columna !== "finalizado";
-    if (cancela && !window.confirm(`¿Cancelar «${t.titulo}»? Queda en Archivado y no se entrega ni se revisa. Si hace falta, se saca del archivo y vuelve a su columna.`)) {
+    if (cancela && !(await preguntar({
+      texto: `¿Cancelar «${t.titulo}»?`,
+      detalle: "Queda en Archivado y no se entrega ni se revisa. Si hace falta, se saca del archivo y vuelve a su columna.",
+      si: "Cancelar la tarjeta",
+      peligro: true,
+    }))) {
       return false;
     }
     setDatos(d => d && { ...d, tarjetas: d.tarjetas.map(x => (x.tareaId === t.tareaId ? { ...x, columna: a, volvioConCambios: a === "en-proceso" && t.columna === "esperando" && !!t.puedo?.decidir } : x)) });

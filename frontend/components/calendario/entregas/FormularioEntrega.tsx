@@ -5,6 +5,7 @@ import { Camera, FileArchive, ImagePlus, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { entregasApi } from '@/lib/api'
+import { preguntar } from '@/store/preguntas'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { claveDeBorrador } from '@/lib/calendario/borrador'
 import {
@@ -189,13 +190,32 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
     const marcar = () => window.history.pushState({ ...(window.history.state ?? {}), formEntrega: true }, '', window.location.href)
     marcar()
     let saliendo = false
-    const alVolver = () => {
+    let preguntando = false
+    const alVolver = async () => {
       if (saliendo) return
-      if (hayAlgoRef.current && !window.confirm('¿Salir sin mandar? Se pierde lo que cargaste.')) {
-        marcar()
+      // Otro «atrás» mientras pregunta: el paso se vuelve a poner y la
+      // pregunta sigue (no se sale de la pantalla sin contestar).
+      if (preguntando) { marcar(); return }
+      if (!hayAlgoRef.current) {
+        saliendo = true
+        cancelarRef.current()
         return
       }
+      // Se pregunta adentro de la pantalla (ya no con la ventanita del
+      // navegador, que frenaba todo): mientras tanto el paso queda puesto.
+      marcar()
+      preguntando = true
+      const salir = await preguntar({
+        texto: '¿Salir sin mandar?',
+        detalle: 'Se pierde lo que cargaste.',
+        si: 'Salir sin mandar',
+        no: 'Seguir cargando',
+        peligro: true,
+      })
+      preguntando = false
+      if (!salir) return
       saliendo = true
+      window.history.back() // saca el paso que se volvió a poner
       cancelarRef.current()
     }
     window.addEventListener('beforeunload', alSalir)
@@ -207,8 +227,8 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
     }
   }, [])
 
-  function cancelar() {
-    if (hayAlgo && !window.confirm('¿Descartar lo que cargaste?')) return
+  async function cancelar() {
+    if (hayAlgo && !(await preguntar({ texto: '¿Descartar lo que cargaste?', si: 'Descartar', no: 'Seguir cargando', peligro: true }))) return
     olvidarBorrador()
     onCancelar()
   }

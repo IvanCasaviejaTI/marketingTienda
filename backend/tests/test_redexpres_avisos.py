@@ -26,11 +26,21 @@ def test_la_referencia_es_el_mes():
     assert ra.referencia(2027, 3) == "2027-03"
 
 
-def test_el_mail_y_la_campanita_llevan_a_mi_pedido():
+def test_el_mail_y_la_campanita_llevan_a_mi_pedido_en_ese_mes():
     aviso = SimpleNamespace(origen_tipo=ra.ORIGEN, origen_ref="2026-12", watchlist_item_id=None)
-    assert apm.destino(aviso) == "/redexpres/mi-pedido"
-    # Sale por mail, como los demás avisos (no es del tablero).
+    assert apm.destino(aviso) == "/redexpres/mi-pedido?mes=2026-12"
+    reabierto = SimpleNamespace(origen_tipo=ra.ORIGEN_REABIERTO, origen_ref="2026-11:Nativo Florida", watchlist_item_id=None)
+    assert apm.destino(reabierto) == "/redexpres/mi-pedido?mes=2026-11"
+    assert ra.destino(None) == "/redexpres/mi-pedido"
+    # Salen por mail, como los demás avisos (no son del tablero).
     assert apm.va_por_mail(ra.ORIGEN, "2026-12")
+    assert apm.va_por_mail(ra.ORIGEN_REABIERTO, "2026-12:Nativo Florida")
+
+
+def test_el_aviso_de_reabierto_dice_que_lo_confirme_de_nuevo():
+    assert ra.mensaje_reabierto(2026, 12) == (
+        "Marketing volvió a abrir tu pedido de materiales de Diciembre 2026: ya lo podés cambiar. "
+        "Cuando termines, confirmalo de nuevo.")
 
 
 def test_avisar_manda_uno_a_cada_uno_aunque_se_repita():
@@ -121,6 +131,36 @@ def test_abrir_el_mes_le_avisa_a_cada_local_una_vez():
                 select(PlanillaPedido).where(PlanillaPedido.year == 2099, PlanillaPedido.month == 3)
             )).scalars().all()
             assert len(filas) == len(LOCALES)
+    correr(prueba)
+
+
+@con_base
+def test_volver_a_abrir_un_pedido_confirmado_le_avisa_a_ese_local():
+    async def prueba(d):
+        gestora = await _persona(d, "Gestora Redex", permisos=("redexpres.view", "redexpres.manage"))
+        florida = await _local(d, "Encargado Florida", [LOCALES[0]])
+        otro = await _local(d, "Encargado Otro", [LOCALES[1]])
+        g = Cliente(d.http, gestora)
+        assert (await g.post("/redexpres/meses", json={"year": 2099, "month": 5})).status_code == 200
+        local = LOCALES[0]
+        r = await Cliente(d.http, florida).post(f"/redexpres/planilla/2099/5/{local}/confirmar")
+        assert r.status_code == 200, r.text
+
+        r = await g.post(f"/redexpres/planilla/2099/5/{local}/desconfirmar")
+        assert r.status_code == 200, r.text
+        ref = f"2099-05:{local}"
+        async with d.Sesion() as s:
+            def de(u):
+                return select(Notificacion).where(Notificacion.user_id == u.id, Notificacion.origen_tipo == ra.ORIGEN_REABIERTO)
+            avisos = (await s.execute(de(florida))).scalars().all()
+            assert [(a.origen_ref, a.mensaje) for a in avisos] == [(ref, ra.mensaje_reabierto(2099, 5))]
+            # Al de otro local, no.
+            assert (await s.execute(de(otro))).scalars().all() == []
+
+        # Desconfirmar lo que ya está abierto no vuelve a avisar.
+        assert (await g.post(f"/redexpres/planilla/2099/5/{local}/desconfirmar")).status_code == 200
+        async with d.Sesion() as s:
+            assert len((await s.execute(de(florida))).scalars().all()) == 1
     correr(prueba)
 
 

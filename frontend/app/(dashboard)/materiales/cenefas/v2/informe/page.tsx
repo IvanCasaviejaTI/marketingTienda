@@ -5,6 +5,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Download, Loader2, RefreshCw } 
 import { toast } from "sonner";
 import { cenefasV2Api, type CenefaInforme } from "@/lib/api";
 import { useSuperuserGuard } from "@/hooks/useSuperuserGuard";
+import { preguntar } from "@/store/preguntas";
 
 // Informe de produccion de cenefas.
 //
@@ -102,16 +103,17 @@ export default function InformePage() {
 
   // Si el costo en pantalla no es el vigente, lo que se baja es una
   // simulacion: se avisa antes de generar un archivo que alguien puede mandar.
-  function confirmarCostoSimulado(): boolean {
+  async function confirmarCostoSimulado(): Promise<boolean> {
     if (costo === COSTO_VIGENTE) return true;
-    return window.confirm(
-      `Estás por bajar el informe valuado a $${costo} por cenefa, ` +
-      `distinto del vigente ($${COSTO_VIGENTE}). ¿Seguro?`,
-    );
+    return preguntar({
+      texto: `¿Bajar el informe valuado a $${costo} por cenefa?`,
+      detalle: `Es distinto del costo vigente ($${COSTO_VIGENTE}): es una simulación.`,
+      si: "Bajarlo igual",
+    });
   }
 
   async function bajarExcel() {
-    if (!confirmarCostoSimulado()) return;
+    if (!(await confirmarCostoSimulado())) return;
     setBajando(true);
     try {
       const { data: blob } = await cenefasV2Api.downloadInforme(params());
@@ -132,7 +134,7 @@ export default function InformePage() {
   // El PDF es el que se manda como informe semanal: lo real adelante y el
   // respaldo detras. El Excel queda para auditar corrida por corrida.
   async function bajarPdf() {
-    if (!confirmarCostoSimulado()) return;
+    if (!(await confirmarCostoSimulado())) return;
     setBajandoPdf(true);
     try {
       const { data: blob } = await cenefasV2Api.downloadInformePdf(params());

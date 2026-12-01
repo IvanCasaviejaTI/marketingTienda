@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { cenefasV2Api } from "@/lib/api";
 import type { CenefaDestino } from "@/types/cenefas";
+import { preguntar } from "@/store/preguntas";
 
 // Primer paso al entrar a Cenefas: elegir a qué mundo se va.
 //
@@ -90,7 +91,7 @@ export default function DestinoModal({
   }
 
   async function handleBorrar(d: CenefaDestino) {
-    if (!confirm(t("cenefas.destino.borrarConfirm", { nombre: d.nombre }))) return;
+    if (!(await preguntar({ texto: t("cenefas.destino.borrarConfirm", { nombre: d.nombre }), si: t("common.delete"), peligro: true }))) return;
     setBorrando(d.slug);
     try {
       await cenefasV2Api.deleteDestino(d.slug);

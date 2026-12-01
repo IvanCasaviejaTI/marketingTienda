@@ -25,7 +25,8 @@
     "openMenu": "Abrir menu",
     "close": "Fechar",
     "metaFixtureLabel": "DEMO",
-    "metaFixtureTooltip": "Dados de exemplo — a integração com o Meta Ads está pausada, não são números reais"
+    "metaFixtureTooltip": "Dados de exemplo — a integração com o Meta Ads está pausada, não são números reais",
+    "volver": "Voltar"
   },
   "sidebar": {
     "avisos": "Avisos",
@@ -721,7 +722,8 @@
     "cuentaAutomaticaMarca": "Automática",
     "cuentaAutomaticaMarcaAyuda": "Conta automática (não é uma pessoa): nunca se pede para trocar a senha",
     "lastLoginWithCount_one": "Último acesso: {{date}} · {{count}} acesso",
-    "lastLoginWithCount_other": "Último acesso: {{date}} · {{count}} acessos"
+    "lastLoginWithCount_other": "Último acesso: {{date}} · {{count}} acessos",
+    "resetPasswordSi": "Redefinir a senha"
   },
   "redexpres": {
     "anio": "Ano",
@@ -739,7 +741,6 @@
     "noMeses": "Ainda não há nenhum mês aberto. Quem administra a Redexpres é quem abre.",
     "sinMesesGestor": "Ainda não há nenhum mês aberto. Toque em um mês acima ou em «Novo mês» para abrir: a planilha é montada para todas as lojas.",
     "confirmarSeguro": "Confirmar o pedido de {{mes}}? Depois não vai dar para mudar: para corrigir algo, peça ao marketing.",
-    "confirmarCrearMes": "Abrir o pedido de {{mes}} {{year}}? A planilha é montada para todas as lojas e elas recebem um aviso de que já podem preencher. Um mês aberto não pode ser apagado.",
     "local": "Loja",
     "otrosNotas": "Outros / notas",
     "estado": "Status",
@@ -812,8 +813,9 @@
       "selectLocalPlaceholder": "Selecione uma loja para ver o pedido",
       "noLocalSelected": "Escolha uma loja acima para ver e preencher o pedido.",
       "yaConfirmado": "Você já confirmou o pedido de {{mes}}. Se precisar mudar algo, peça ao marketing.",
-      "yaConfirmadoGestor": "Este pedido já está confirmado. Para mudá-lo, desconfirme-o na Planilha de pedidos.",
-      "noAbierto": "O marketing ainda não abriu o pedido de {{mes}}. Quando abrir, você recebe um aviso e vai poder preenchê-lo aqui."
+      "yaConfirmadoGestor": "Este pedido já está confirmado. Para alterá-lo, reabra-o na Planilha de pedidos.",
+      "noAbierto": "O marketing ainda não abriu o pedido de {{mes}}. Quando abrir, você recebe um aviso e vai poder preenchê-lo aqui.",
+      "noHubo": "Não houve pedido de {{mes}}."
     },
     "soloEnteros": "Somente números inteiros, sem sinal nem decimais",
     "revisaCantidades": "Não foi salvo: revise as quantidades",
@@ -824,7 +826,16 @@
     "mostrandoLocales": "{{count}} de {{total}} lojas",
     "ningunLocal": "Nenhuma loja corresponde a “{{busqueda}}”.",
     "mesAbierto_one": "Pedido de {{mes}} {{year}} aberto. 1 responsável de loja recebeu o aviso.",
-    "mesAbierto_other": "Pedido de {{mes}} {{year}} aberto. {{count}} responsáveis de loja receberam o aviso."
+    "mesAbierto_other": "Pedido de {{mes}} {{year}} aberto. {{count}} responsáveis de loja receberam o aviso.",
+    "abrirMes": "Abrir o mês",
+    "abrirMesPregunta": "Abrir o pedido de {{mes}} {{year}}?",
+    "abrirMesDetalle": "A planilha é montada para todas as lojas e elas recebem um aviso de que já podem preencher. Um mês aberto não pode ser apagado.",
+    "esteMes": "este mês",
+    "leyendaSinAbrir": "Em cinza: ainda não abertos.",
+    "leyendaSinAbrirGestor": "Tracejados: ainda não abertos. Toque em um para abri-lo.",
+    "volverAAbrir": "Reabrir",
+    "volverAAbrirPregunta": "Reabrir o pedido de {{mes}} {{year}} de {{local}}?",
+    "volverAAbrirDetalle": "A loja vai poder alterá-lo e recebe um aviso para confirmá-lo de novo."
   },
   "materiales": {
     "title": "Materiais",
