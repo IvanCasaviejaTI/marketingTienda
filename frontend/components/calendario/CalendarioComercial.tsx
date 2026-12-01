@@ -46,7 +46,7 @@ export function CalendarioComercial() {
       icono={<CalendarDays className="h-4 w-4" />}
       titulo="Calendario comercial"
       bajada="Las acciones por categoría. Tocá una acción para ver sus tareas, sus piezas y sus avisos."
-      contador={`${acciones} acciones`}
+      contador={`${acciones} ${acciones === 1 ? 'acción' : 'acciones'}`}
       acciones={vacias > 0 || editable ? (
         <div className="flex w-full items-center gap-2 sm:w-auto">
           {vacias > 0 && (
