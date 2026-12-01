@@ -4,7 +4,7 @@ import * as XLSX from "xlsx";
 import { redexpresApi, PlanillaRow } from "@/lib/api";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
-import { CalendarX, CheckCircle2, Clock, Plus, RefreshCw, Download, Search, X } from "lucide-react";
+import { CalendarX, CheckCircle2, Clock, Plus, RefreshCw, Download, Search, X, Unlock } from "lucide-react";
 import { toast } from "sonner";
 import { clsx } from "clsx";
 import { useTranslation } from "react-i18next";
@@ -14,6 +14,7 @@ import { useEstructura, valorDeColumna, payloadDeEdicion } from "@/lib/redexpres
 import { conEdicion, sinLoGuardado, type Ediciones } from "@/lib/redexpres/ediciones";
 import { limpiarCantidad, teclaEnCantidad } from "@/lib/redexpres/cantidades";
 import { filtrarLocales } from "@/lib/redexpres/buscar";
+import { preguntar } from "@/store/preguntas";
 
 type ColKey = string;
 
@@ -197,8 +198,17 @@ export default function PlanillaPedidosPage() {
     }
   }
 
+  // «Volver a abrir» (H-086, Ivan 01/12/2026: «la x arreglala»): antes era
+  // una ✕ gris de 10 px, sin texto, que desconfirmaba sin preguntar. Ahora
+  // es un botón con texto, pregunta antes y al local le llega un aviso.
   async function handleDesconfirmar(row: PlanillaRow) {
     if (!selectedMes) return;
+    const abrir = await preguntar({
+      texto: t("redexpres.volverAAbrirPregunta", { local: row.local_nombre, mes: MONTH_NAMES[selectedMes.month], year: selectedMes.year }),
+      detalle: t("redexpres.volverAAbrirDetalle"),
+      si: t("redexpres.volverAAbrir"),
+    });
+    if (!abrir) return;
     try {
       await redexpresApi.desconfirmar(selectedMes.year, selectedMes.month, row.local_nombre);
       setRows((prev) =>
@@ -546,16 +556,18 @@ export default function PlanillaPedidosPage() {
                       {/* Estado + confirmar */}
                       <td className="px-2 py-1 text-center">
                         {row.confirmado ? (
-                          <div className="flex items-center justify-center gap-1">
+                          <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
                             <span className="badge badge-green flex items-center gap-1 text-[10px]">
                               <CheckCircle2 size={10} /> {t("redexpres.confirmado")}
                             </span>
                             {isSuperuser && (
                               <button
+                                type="button"
                                 onClick={() => handleDesconfirmar(row)}
-                                className="text-[10px] text-slate-400 dark:text-slate-500 hover:text-red-500 ml-1"
+                                aria-label={`${t("redexpres.volverAAbrir")}: ${row.local_nombre}`}
+                                className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:border-brand-400 hover:text-brand-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-brand-500 dark:hover:text-brand-300"
                               >
-                                ✕
+                                <Unlock size={11} aria-hidden /> {t("redexpres.volverAAbrir")}
                               </button>
                             )}
                           </div>

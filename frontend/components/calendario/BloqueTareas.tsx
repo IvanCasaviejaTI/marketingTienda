@@ -22,6 +22,7 @@ import { FasesCompactas } from './entregas/LineaDeFases'
 import { AdjuntosDeLaTarea } from './Adjuntos'
 import { CampoDetalle, FormularioDeTarea, type PedidoDeTarea } from './FormularioDeTarea'
 import { usePermisosCalendario } from '@/lib/calendario/permisos'
+import { preguntar } from '@/store/preguntas'
 
 /**
  * Las tareas de una acción.
@@ -687,12 +688,16 @@ function MasDeLaTarea({ tarea, personas, usuarioId, gestiona, onRenombrar, onCer
   // ya la tiene sigue apareciendo, para no perder de quién era.
   const asignables = asignablesPara(personas, tarea.para)
 
-  function asignar(valor: string) {
+  async function asignar(valor: string) {
     const id = valor ? Number(valor) : null
     const nueva = id != null ? personas.find(p => p.id === id) : undefined
     const mismaAgencia = !!nueva?.externo && mismaEmpresa(nueva.empresa, tarea.agencia)
-    if (deLaAgencia && id != null && !mismaAgencia
-      && !window.confirm(`Se la sacás a ${deLaAgencia}: deja de estar en su tablero y la hace ${nueva?.nombre ?? 'esa persona'}. ¿Seguís?`)) {
+    // El select es controlado: si dice que no, vuelve solo a quien estaba.
+    if (deLaAgencia && id != null && !mismaAgencia && !(await preguntar({
+      texto: `¿Se la sacás a ${deLaAgencia}?`,
+      detalle: `Deja de estar en su tablero y la hace ${nueva?.nombre ?? 'esa persona'}.`,
+      si: 'Sí, que la haga otra persona',
+    }))) {
       return
     }
     cambiar(tarea.id, { asignadoA: id })

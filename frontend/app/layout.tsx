@@ -4,6 +4,7 @@ import "./globals.css";
 import I18nProvider from "@/components/I18nProvider";
 import ThemeProvider from "@/components/ThemeProvider";
 import ToasterConTema from "@/components/ToasterConTema";
+import Preguntas from "@/components/Preguntas";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -34,6 +35,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <I18nProvider>
             {children}
             <ToasterConTema />
+            {/* Los «¿seguro?» de toda la plataforma (store/preguntas.ts), en vez de la ventanita gris del navegador. */}
+            <Preguntas />
             {/* En el teléfono, arriba de la barra de abajo (NavegacionInferior) para no taparla. */}
             {ES_PRUEBAS && (
               <div

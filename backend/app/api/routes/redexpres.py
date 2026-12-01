@@ -465,6 +465,12 @@ async def desconfirmar_pedido(
     if not row:
         raise HTTPException(status_code=404, detail="Fila no encontrada")
 
+    # Al local le llega que se lo volvieron a abrir (H-086, Ivan 01/12/2026):
+    # si no, seguía viendo «Ya confirmaste» hasta volver a entrar. Solo si
+    # estaba confirmado: desconfirmar dos veces no avisa dos veces.
+    if row.confirmado:
+        redexpres_avisos.avisar_reabierto(
+            db, await redexpres_avisos.destinatarios(db, [local_nombre]), year, month, local_nombre)
     row.confirmado = False
     row.confirmed_at = None
     await db.commit()

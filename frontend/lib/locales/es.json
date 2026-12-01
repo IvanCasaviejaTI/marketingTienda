@@ -25,7 +25,8 @@
     "openMenu": "Abrir menú",
     "close": "Cerrar",
     "metaFixtureLabel": "DEMO",
-    "metaFixtureTooltip": "Datos de ejemplo — la integración con Meta Ads está pausada, no son cifras reales"
+    "metaFixtureTooltip": "Datos de ejemplo — la integración con Meta Ads está pausada, no son cifras reales",
+    "volver": "Volver"
   },
   "sidebar": {
     "avisos": "Avisos",
@@ -721,7 +722,8 @@
     "cuentaAutomaticaMarca": "Automática",
     "cuentaAutomaticaMarcaAyuda": "Cuenta automática (no es una persona): no se le pide cambiar la contraseña",
     "lastLoginWithCount_one": "Último ingreso: {{date}} · {{count}} ingreso",
-    "lastLoginWithCount_other": "Último ingreso: {{date}} · {{count}} ingresos"
+    "lastLoginWithCount_other": "Último ingreso: {{date}} · {{count}} ingresos",
+    "resetPasswordSi": "Resetear la contraseña"
   },
   "redexpres": {
     "anio": "Año",
@@ -739,7 +741,6 @@
     "noMeses": "Todavía no hay ningún mes abierto. Lo abre quien administra Redexpres.",
     "sinMesesGestor": "Todavía no hay ningún mes abierto. Tocá un mes de arriba o «Nuevo mes» para abrirlo: se arma la planilla para todos los locales.",
     "confirmarSeguro": "¿Confirmás el pedido de {{mes}}? Después no lo vas a poder cambiar: si hay que corregir algo, se lo tenés que pedir a marketing.",
-    "confirmarCrearMes": "¿Abrir el pedido de {{mes}} {{year}}? Se arma la planilla para todos los locales y les llega un aviso de que ya pueden cargar. Un mes abierto no se puede borrar.",
     "local": "Local",
     "otrosNotas": "Otros / notas",
     "estado": "Estado",
@@ -812,8 +813,9 @@
       "selectLocalPlaceholder": "Seleccioná una sucursal para ver su pedido",
       "noLocalSelected": "Elegí una sucursal arriba para ver y completar su pedido.",
       "yaConfirmado": "Ya confirmaste el pedido de {{mes}}. Si tenés que cambiar algo, pedíselo a marketing.",
-      "yaConfirmadoGestor": "Este pedido ya está confirmado. Para cambiarlo, desconfirmalo en la Planilla de pedidos.",
-      "noAbierto": "Marketing todavía no abrió el pedido de {{mes}}. Cuando lo abra te llega un aviso y lo vas a poder cargar acá."
+      "yaConfirmadoGestor": "Este pedido ya está confirmado. Para cambiarlo, volvé a abrirlo en la Planilla de pedidos.",
+      "noAbierto": "Marketing todavía no abrió el pedido de {{mes}}. Cuando lo abra te llega un aviso y lo vas a poder cargar acá.",
+      "noHubo": "No hubo pedido de {{mes}}."
     },
     "soloEnteros": "Solo números enteros, sin signo ni decimales",
     "revisaCantidades": "No se guardó: revisá las cantidades",
@@ -824,7 +826,16 @@
     "mostrandoLocales": "{{count}} de {{total}} locales",
     "ningunLocal": "Ningún local coincide con «{{busqueda}}».",
     "mesAbierto_one": "Pedido de {{mes}} {{year}} abierto. Le llegó el aviso a 1 encargado de local.",
-    "mesAbierto_other": "Pedido de {{mes}} {{year}} abierto. Les llegó el aviso a {{count}} encargados de local."
+    "mesAbierto_other": "Pedido de {{mes}} {{year}} abierto. Les llegó el aviso a {{count}} encargados de local.",
+    "abrirMes": "Abrir el mes",
+    "abrirMesPregunta": "¿Abrir el pedido de {{mes}} {{year}}?",
+    "abrirMesDetalle": "Se arma la planilla para todos los locales y les llega un aviso de que ya pueden cargar. Un mes abierto no se puede borrar.",
+    "esteMes": "este mes",
+    "leyendaSinAbrir": "En gris: todavía no abiertos.",
+    "leyendaSinAbrirGestor": "Punteados: sin abrir. Tocá uno para abrirlo.",
+    "volverAAbrir": "Volver a abrir",
+    "volverAAbrirPregunta": "¿Volver a abrir el pedido de {{local}} de {{mes}} {{year}}?",
+    "volverAAbrirDetalle": "El local lo va a poder cambiar y le llega un aviso para que lo confirme de nuevo."
   },
   "materiales": {
     "title": "Materiales",

@@ -13,6 +13,7 @@ import {
 } from "@/lib/api";
 import { varDef } from "@/lib/cenefaVariables";
 import TininMapeo from "./TininMapeo";
+import { preguntar } from "@/store/preguntas";
 
 // Paso previo a convertir: resolver las variables EXTRA, las que el
 // Convertidor no puede deducir solo. Ninguna es obligatoria.
@@ -243,7 +244,7 @@ export default function ConvertidorMapeoStep({
 
   async function borrarPlantilla() {
     const p = plantillas.find((x) => x.id === plantillaId);
-    if (!p || !confirm(t("convertidor.mapeo.borrarConfirm", { nombre: p.nombre }))) return;
+    if (!p || !(await preguntar({ texto: t("convertidor.mapeo.borrarConfirm", { nombre: p.nombre }), si: t("common.delete"), peligro: true }))) return;
     try {
       await convertidorApi.borrarMapeo(p.id);
       setPlantillas((prev) => prev.filter((x) => x.id !== p.id));

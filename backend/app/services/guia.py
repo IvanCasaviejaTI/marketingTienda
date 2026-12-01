@@ -385,8 +385,8 @@ SECCIONES: tuple[Seccion, ...] = (
             Parte("Confirmar", (
                 "Cuando terminaste, **Confirmar pedido** (te pregunta antes).",
                 "Ya confirmado, sale un cartel verde y no se puede cambiar.",
-                "Si tenés que cambiar algo después de confirmar, pedíselo a marketing: lo desconfirman desde la "
-                "Planilla de pedidos.",
+                "Si tenés que cambiar algo después de confirmar, pedíselo a marketing: lo vuelven a abrir desde la "
+                "Planilla de pedidos y te llega un aviso.",
             )),
         ),
     ),
@@ -413,9 +413,10 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Abrir un mes nuevo: te pregunta antes y copia las columnas del mes anterior. A cada local le llega "
                 "un aviso de que ya puede cargar. Un mes abierto no se borra.",
                 "Buscar un local escribiendo parte del nombre, arriba de la planilla (quien la ve entera).",
-                "Completar o corregir filas, y confirmar o desconfirmar pedidos (quien gestiona la planilla).",
+                "Completar o corregir filas, confirmar pedidos y, con «Volver a abrir», devolverle al local uno ya "
+                "confirmado: le llega un aviso (quien gestiona la planilla).",
                 "Bajar todo a Excel.",
-                "Un pedido confirmado no se puede cambiar por ningún lado: primero hay que desconfirmarlo acá.",
+                "Un pedido confirmado no se puede cambiar por ningún lado: primero hay que volver a abrirlo acá.",
             )),
         ),
     ),

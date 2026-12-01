@@ -21,6 +21,7 @@ import { claveAleatoria } from "@/lib/admin/clave";
 import AuditLogTab from "./AuditLogTab";
 import AiUsageTab from "./AiUsageTab";
 import UserActivityModal from "./UserActivityModal";
+import { preguntar } from "@/store/preguntas";
 
 type AdminTab = "usuarios" | "auditoria" | "ia";
 
@@ -867,7 +868,7 @@ export default function AdminPage() {
   }
 
   async function handleResetPassword(userId: number) {
-    if (!confirm(t("admin.resetPasswordConfirm"))) return;
+    if (!(await preguntar({ texto: t("admin.resetPasswordConfirm"), si: t("admin.resetPasswordSi") }))) return;
     try {
       const { data } = await api.post(`/admin/users/${userId}/reset-password`);
       setTempPwd({ userId, pwd: data.temp_password });
@@ -901,11 +902,13 @@ export default function AdminPage() {
   // el nombre y se recuerda que desactivar alcanza si solo no tiene que entrar.
   async function handleDeleteUser(user: AdminUser) {
     const quien = user.full_name || user.email;
-    if (!confirm(
-      `¿Eliminar a ${quien}?\n\n` +
-      "Se borra la cuenta y no se puede deshacer. Lo que hizo (tareas, entregas, comentarios) queda, sin su nombre.\n\n" +
-      "Si solo querés que no entre más, desactivala.",
-    )) return;
+    if (!(await preguntar({
+      texto: `¿Eliminar a ${quien}?`,
+      detalle: "Se borra la cuenta y no se puede deshacer. Lo que hizo (tareas, entregas, comentarios) queda, sin su nombre.\n\n" +
+        "Si solo querés que no entre más, desactivala.",
+      si: "Eliminar la cuenta",
+      peligro: true,
+    }))) return;
     try {
       await api.delete(`/admin/users/${user.id}`);
       setUsers((prev) => prev.filter((u) => u.id !== user.id));
@@ -922,11 +925,13 @@ export default function AdminPage() {
     if (ids.length === 0) return;
     const nombres = usuariosVisibles.filter((u) => ids.includes(u.id)).map((u) => u.full_name || u.email);
     const lista5 = nombres.slice(0, 5).join(", ") + (nombres.length > 5 ? ` y ${nombres.length - 5} más` : "");
-    if (!confirm(
-      `¿Eliminar ${ids.length === 1 ? "1 cuenta" : `${ids.length} cuentas`}? ${lista5}.\n\n` +
-      "Se borran y no se puede deshacer. Lo que hicieron (tareas, entregas, comentarios) queda, sin su nombre.\n\n" +
-      "Si solo querés que no entren más, desactivalas.",
-    )) return;
+    if (!(await preguntar({
+      texto: `¿Eliminar ${ids.length === 1 ? "1 cuenta" : `${ids.length} cuentas`}? ${lista5}.`,
+      detalle: "Se borran y no se puede deshacer. Lo que hicieron (tareas, entregas, comentarios) queda, sin su nombre.\n\n" +
+        "Si solo querés que no entren más, desactivalas.",
+      si: ids.length === 1 ? "Eliminar la cuenta" : `Eliminar ${ids.length} cuentas`,
+      peligro: true,
+    }))) return;
     setEliminando(true);
     try {
       const { data } = await api.post("/admin/users/eliminar", { ids });
@@ -949,7 +954,7 @@ export default function AdminPage() {
   }
 
   async function handleDeleteRole(role: RoleItem) {
-    if (!confirm(t("admin.deleteRoleConfirm", { name: role.name }))) return;
+    if (!(await preguntar({ texto: t("admin.deleteRoleConfirm", { name: role.name }), si: t("common.delete"), peligro: true }))) return;
     try {
       await api.delete(`/admin/roles/${role.id}`);
       toast.success(t("admin.roleDeleted"));

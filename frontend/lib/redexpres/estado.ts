@@ -29,3 +29,24 @@ export function estadoDelPedido(
   if (fila?.confirmado) return 'confirmado'
   return 'abierto'
 }
+
+/**
+ * El mes que pide el link de un aviso («?mes=2026-12»): ese, si está abierto;
+ * si no (o no viene), el último abierto, como siempre (H-099, 01/12/2026).
+ */
+export function mesParaAbrir(meses: MesPedido[], pedido: string | null | undefined): MesPedido | null {
+  const m = /^(\d{4})-(\d{2})$/.exec(pedido ?? '')
+  if (m) {
+    const elegido = { year: Number(m[1]), month: Number(m[2]) }
+    if (mesExiste(meses, elegido)) return elegido
+  }
+  return meses.length ? meses[meses.length - 1] : null
+}
+
+/**
+ * Un mes que ya pasó (antes del mes en curso). Sin abrir, al local no se le
+ * dice «Marketing todavía no abrió…» sino que ese mes no hubo pedido.
+ */
+export function esMesPasado(m: MesPedido, hoy: MesPedido): boolean {
+  return m.year * 12 + m.month < hoy.year * 12 + hoy.month
+}

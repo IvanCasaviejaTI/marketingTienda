@@ -22,6 +22,25 @@ const eslintConfig = [
       "react-hooks/preserve-manual-memoization": "warn",
     },
   },
+  {
+    // Nada de la ventanita gris del navegador (H-070; Ivan, 01/12/2026: «la
+    // ventanita gris también»): parecía un error («localhost dice…») y en el
+    // celular salía la de Safari. Para preguntar «¿seguro?» está
+    // preguntar() de store/preguntas.ts, que se ve como el resto de la
+    // plataforma.
+    rules: {
+      "no-restricted-globals": ["error",
+        { name: "confirm", message: "Usá preguntar() de @/store/preguntas, no la ventanita del navegador." },
+        { name: "alert", message: "Usá toast (sonner) o preguntar() de @/store/preguntas." },
+        { name: "prompt", message: "Pedí el dato adentro de la pantalla, no con la ventanita del navegador." },
+      ],
+      "no-restricted-properties": ["error",
+        { object: "window", property: "confirm", message: "Usá preguntar() de @/store/preguntas." },
+        { object: "window", property: "alert", message: "Usá toast (sonner) o preguntar() de @/store/preguntas." },
+        { object: "window", property: "prompt", message: "Pedí el dato adentro de la pantalla." },
+      ],
+    },
+  },
 ];
 
 export default eslintConfig;

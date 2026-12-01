@@ -12,7 +12,7 @@ import EditorPlanilla from "@/components/redexpres/EditorPlanilla";
 import { useEstructura, valorDeColumna, payloadDeEdicion } from "@/lib/redexpres/estructura";
 import { conEdicion, sinLoGuardado, type Ediciones } from "@/lib/redexpres/ediciones";
 import { limpiarCantidad, teclaEnCantidad } from "@/lib/redexpres/cantidades";
-import { estadoDelPedido } from "@/lib/redexpres/estado";
+import { esMesPasado, estadoDelPedido, mesParaAbrir } from "@/lib/redexpres/estado";
 
 // Misma lógica de datos/guardado que planilla/page.tsx (la de Valentina),
 // pero con una sola fila — la del local asignado al usuario logueado — en
@@ -86,7 +86,10 @@ export default function MiPedidoPage() {
     try {
       const { data } = await redexpresApi.getMeses();
       setMeses(data);
-      if (data.length > 0) setSelected(data[data.length - 1]);
+      // El aviso de la campanita trae el mes (?mes=2026-12): se abre en ese.
+      const pedido = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("mes") : null;
+      const elegido = mesParaAbrir(data, pedido);
+      if (elegido) setSelected(elegido);
       setMesesCargados(true);
     } catch {
       toast.error(t("redexpres.errorCargarMeses"));
@@ -319,7 +322,9 @@ export default function MiPedidoPage() {
               <CalendarX size={22} className="text-slate-500 dark:text-slate-400" aria-hidden />
               <p className="text-sm text-slate-600 dark:text-slate-300 max-w-md">
                 {!isSuperuser
-                  ? t("redexpres.miPedido.noAbierto", { mes: nombreMes })
+                  ? selectedMes && esMesPasado(selectedMes, { year: new Date().getFullYear(), month: new Date().getMonth() + 1 })
+                    ? t("redexpres.miPedido.noHubo", { mes: nombreMes })
+                    : t("redexpres.miPedido.noAbierto", { mes: nombreMes })
                   : estado === "sinMeses"
                     ? t("redexpres.sinMesesGestor")
                     // El gestor llega acá cambiando de año a uno sin ese mes: lo abre tocando la pastilla.
