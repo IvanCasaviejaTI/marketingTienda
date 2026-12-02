@@ -24,9 +24,11 @@ def _items(desde: int, hasta: int) -> list[dict]:
 class SitioFalso:
     """Un Magento que, como FarmaShop, devuelve cada consulta en otro orden."""
 
-    def __init__(self, categorias: dict, hijas: dict, reordena: bool = True, falla_una_vez=()):
+    def __init__(self, categorias: dict, hijas: dict, reordena: bool = True, falla_una_vez=(),
+                 falla_siempre=(), paginas_que_fallan=()):
         self.categorias, self.hijas, self.reordena = categorias, hijas, reordena
         self.falla_una_vez = set(falla_una_vez)
+        self.falla_siempre, self.paginas_que_fallan = set(falla_siempre), set(paginas_que_fallan)
         self.pedidos: list[tuple] = []
 
     def __call__(self, cadena, base, query, variables, intentos=3):
@@ -37,6 +39,8 @@ class SitioFalso:
         self.pedidos.append((cat, n, p))
         if cat in self.falla_una_vez:
             self.falla_una_vez.discard(cat)
+            return None
+        if cat in self.falla_siempre or (cat, p) in self.paginas_que_fallan:
             return None
         todos = list(self.categorias[cat])
         if self.reordena:
@@ -70,6 +74,25 @@ def test_cada_categoria_en_una_sola_consulta_aunque_el_sitio_reordene(tmp_path, 
     # nunca hizo falta una segunda página: nada dependió del orden
     assert all(p == 1 for _, _, p in sitio.pedidos)
     assert filas[0]["url"].startswith("https://farma.test/p-") and filas[0]["moneda"] == "UYU"
+    # Lo que va a resumen.json: B1 falló una vez y salió en el reintento, así que no queda fallido.
+    assert salida.cobertura == {"unidad": "productos", "referencia": "total_count de la raíz (category_id 2)",
+                                "publica": 1900, "vistos": 1900, "con_precio": 1900}
+    assert salida.fallidos == [] and salida.fallidos_total == 0
+
+
+def test_lo_que_no_sale_ni_reintentando_queda_en_los_fallidos(tmp_path, monkeypatch):
+    # C no contesta nunca. B pasa de 1.000 sin hijas: va por páginas, y su página 2
+    # no contesta en ninguna vuelta. El barrido de la raíz encuentra igual sus
+    # productos, pero lo que no salió se dice (antes solo iba al log).
+    sitio = SitioFalso(
+        categorias={"2": _items(0, 1700), "A": _items(0, 500), "B": _items(500, 1600), "C": _items(1600, 1700)},
+        hijas={"2": ["A", "B", "C"]}, reordena=False,
+        falla_siempre={"C"}, paginas_que_fallan={("B", 2)},
+    )
+    filas, salida = _bajar(tmp_path, sitio, monkeypatch)
+    assert salida.fallidos == ["página 2 de la categoría B (por páginas)", "categoría cat C (C)"]
+    assert salida.fallidos_total == 2
+    assert salida.cobertura["publica"] == 1700 and salida.cobertura["vistos"] == len(filas) == 1700
 
 
 def test_lo_que_cuelga_solo_de_la_raiz_sale_barriendo_la_raiz(tmp_path, monkeypatch):

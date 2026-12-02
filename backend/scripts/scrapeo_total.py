@@ -12,9 +12,15 @@ Cómo se corre:
 
 Cada cadena escribe su JSONL en un archivo temporal y recién al terminar BIEN
 reemplaza al anterior (--dir, por defecto ~/scrapeo_total): si una corrida se
-corta, queda la última buena, no un archivo vaciado a medias. Con cada cadena
-terminada se actualiza además resumen.json (cuántos publica la cadena y
-cuántos se bajaron), que es de donde el Excel saca la hoja Cobertura.
+corta, queda la última buena, no un archivo vaciado a medias.
+
+Con cada cadena, termine bien o mal, se actualiza resumen.json: cuántos
+productos dice publicar el sitio (leído en la misma corrida), cuántos se vieron
+con y sin precio, también por sucursal, qué quedó fallando ni reintentando y
+cómo terminó (02/12/2026: antes solo se escribía si terminaba bien, y una
+cadena cortada a la mitad no dejaba rastro). De ahí salen la hoja Cobertura del
+Excel y el veredicto de cada lunes (veredicto_scrapeo.py). Si alguna cadena se
+corta, el script sale con 1.
 
 UNA FILA = un producto (un SKU) en una sucursal, con su precio. Nunca se
 agrupa (Ivan, 02/12/2026): dos sucursales son dos filas aunque tengan el mismo
@@ -44,11 +50,14 @@ buscadores exigen un término): la hoja "Cobertura" del Excel lo dice
 explícitamente para que nadie lea el informe como si fuera todo el mercado.
 """
 import argparse
+import itertools
 import json
 import logging
+import math
 import os
 import sys
 import time
+import unicodedata
 import urllib.parse
 from collections import Counter, defaultdict
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
@@ -72,27 +81,60 @@ COLUMNAS = [
     "precio", "precio_lista", "moneda", "url", "bajado",
 ]
 
+# Debajo de esto, los avisos del log dicen que la cadena (o la sucursal) bajó menos
+# de lo que el sitio dice que publica.
+_UMBRAL = 0.99
+# En resumen.json van hasta 50 de los pedidos que quedaron fallando (todos cuentan
+# en fallidos_total).
+MAX_FALLIDOS = 50
+
+
+def _miles(n: int) -> str:
+    return f"{n:,}".replace(",", ".")
+
 
 # ── Escritura incremental ─────────────────────────────────────────────────
 
 class Salida:
-    """Un JSONL por cadena, escrito a medida que se baja.
+    """Un JSONL por cadena, escrito a medida que se baja, y lo que se midió.
 
     Escribe en un archivo temporal y recién al terminar BIEN reemplaza al
     definitivo: antes arrancaba vaciando el archivo, y si el reintento de una
     cadena fallaba a mitad de camino se perdía también lo de la semana
-    anterior."""
+    anterior.
+
+    Cada bajada además deja dicho, para resumen.json, lo que vio:
+    - medir(): la cadena entera. `publica` es lo que el sitio dice que tiene,
+      leído en la misma corrida; None si no se pudo leer (nunca un 0: con un 0
+      el control del 99 % se salteaba). `vistos` y `con_precio` van en la misma
+      unidad que `publica`.
+    - sucursal(): una sucursal, con sus filas y lo que no salió en ella.
+    - fallido(): lo que no salió ni reintentando, en texto corto («categoría
+      almacen/desayuno», «página 412»). Lo que se baja cortado (un tope de la
+      API) también: faltan datos.
+    - fin: para las que no dicen cuántos tienen: «natural» (la lista terminó),
+      «error» o «limite» (LIMITE_PAGINAS).
+    - extra: lo propio de cada cadena (GDU: de dónde salieron las sucursales y
+      la cotización, las sucursales sin filas y las listas de precios que no
+      son ninguna sucursal conocida)."""
 
     def __init__(self, carpeta: Path, cadena: str):
+        self.cadena = cadena
         self.ruta = carpeta / f"{cadena.replace('/', '_')}.jsonl"
         self._tmp = self.ruta.with_name(self.ruta.name + ".tmp")
         self.ruta.parent.mkdir(parents=True, exist_ok=True)
         self._f = self._tmp.open("w", encoding="utf-8")
         self._lock = Lock()
         self.n = 0
-        # Lo completa cada bajada: cuántos productos DICE publicar la cadena.
-        # Va a resumen.json, de donde el Excel arma la hoja Cobertura.
+        # Cuántos productos DICE publicar la cadena (para las que tienen
+        # sucursales, la que más). Lo usan el Excel y el liviano.
         self.total_reportado: int | None = None
+        self.cobertura: dict | None = None
+        self.sucursales: dict[str, dict] = {}
+        self.fallidos: list[str] = []
+        self.fallidos_total = 0
+        self.fin: str | None = None
+        self.extra: dict = {}
 
     def fila(self, **kw) -> None:
         kw.setdefault("bajado", datetime.now().isoformat(timespec="seconds"))
@@ -103,6 +145,29 @@ class Salida:
             if self.n % 5000 == 0:
                 self._f.flush()
                 log.info("  … %s filas", f"{self.n:,}")
+
+    def medir(self, publica: int | None, vistos: int, con_precio: int, unidad: str, referencia: str,
+              esperadas: list[str] | None = None) -> None:
+        self.cobertura = {"unidad": unidad, "referencia": referencia, "publica": publica,
+                          "vistos": vistos, "con_precio": con_precio}
+        if esperadas is not None:
+            self.cobertura["sucursales_esperadas"] = list(esperadas)
+        self.total_reportado = publica
+
+    def sucursal(self, nombre: str, publica: int | None = None, vistos: int | None = None,
+                 con_precio: int | None = None, filas: int = 0, fallidos=()) -> None:
+        fallidos = list(fallidos)
+        with self._lock:
+            self.sucursales[nombre] = {"publica": publica, "vistos": vistos, "con_precio": con_precio,
+                                       "filas": filas, "fallidos": fallidos[:MAX_FALLIDOS]}
+        for texto in fallidos:
+            self.fallido(f"{texto} ({nombre})")
+
+    def fallido(self, texto: str) -> None:
+        with self._lock:
+            self.fallidos_total += 1
+            if len(self.fallidos) < MAX_FALLIDOS:
+                self.fallidos.append(texto)
 
     def cerrar(self, exito: bool = True) -> None:
         self._f.close()
@@ -123,7 +188,59 @@ def _fila(r) -> dict:
     )
 
 
+def _leer_publica(que: str, leer, pausa: float = 10.0) -> int | None:
+    """Cuántos dice publicar el sitio, con un reintento después de una pausa.
+
+    None si no se pudo leer. Antes quedaba en 0, y con 0 el control del 99 % se
+    salteaba: una sucursal que no se pudo medir pasaba por completa."""
+    for intento in (1, 2):
+        try:
+            valor = leer()
+            if valor is not None:
+                return int(valor)
+        except Exception as exc:
+            log.warning("%s: no se pudo leer cuántos publica, intento %d/2 — %s", que, intento, exc)
+        if intento == 1:
+            time.sleep(pausa)
+    return None
+
+
+def _entero(valor) -> int | None:
+    try:
+        return int(valor)
+    except (TypeError, ValueError):
+        return None
+
+
+def _sin_tildes(texto: str) -> str:
+    return unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
+
+
 # ── GDU (Disco / Devoto / Géant) ──────────────────────────────────────────
+
+# Listas de precios numéricas que la API de precios de GDU publica sin que sean
+# ninguna sucursal: no están en su API de sucursales (107 entradas, todas
+# activas). Vistas el 02/12/2026 en cinco páginas del catálogo (500 productos),
+# siempre estas tres. Una lista con precio que no esté acá, ni en la lista de
+# sucursales, ni en las que gdu_rest ya excluye, sale en
+# extra.sucursales_desconocidas: puede ser una sucursal nueva que no aparece.
+_GDU_LISTAS_SIN_SUCURSAL = {"131", "179", "3115"}
+
+_GDU_CADENA_LEGIBLE = {"Disco": "Disco", "Devoto": "Devoto", "Geant": "Géant"}
+
+
+def _gdu_tiene_precio(rec: dict) -> bool:
+    precio = rec.get("price") or {}
+    return bool(precio.get("normalPrice") or precio.get("currentPrice"))
+
+
+def _gdu_con_cadena(meta: dict) -> str:
+    """«Express Rivera (Devoto)»: el nombre de la sucursal con su cadena, si no la dice."""
+    cadena = _GDU_CADENA_LEGIBLE.get(meta["cadena"], meta["cadena"])
+    if _sin_tildes(meta["nombre"]).lower().startswith(_sin_tildes(cadena).lower()):
+        return meta["nombre"]
+    return f"{meta['nombre']} ({cadena})"
+
 
 def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None) -> None:
     jwt = gdu._get_jwt(cache)
@@ -132,9 +249,11 @@ def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None) ->
         # en vivo: para el informe conviene la lista del día, no la empaquetada
         branch_meta = {s["id"]: {"nombre": s["nombre"], "cadena": s["cadena"]}
                        for s in gdu.descargar_sucursales()}
+        fuente = "en vivo"
     except Exception as exc:
         log.warning("GDU: no pude leer las sucursales en vivo (%s), uso la lista guardada", exc)
         branch_meta = gdu._load_branch_meta()
+        fuente = "guardada"
     porcadena = Counter(m["cadena"] for m in branch_meta.values())
     log.info("GDU: %d sucursales — %s", len(branch_meta), dict(porcadena))
 
@@ -147,11 +266,22 @@ def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None) ->
     total_paginas = primera.get("totalPageCount", 1)
     if limite_paginas:
         total_paginas = min(total_paginas, limite_paginas)
-    salida.total_reportado = primera.get("totalItemCount") or None
+    publica = _entero(primera.get("totalItemCount"))
+    salida.total_reportado = publica or None
     log.info("GDU: %s productos en %d páginas", f"{primera.get('totalItemCount', 0):,}", total_paginas)
 
-    cotizacion = gdu._get_cotizacion_compra(cache)
-    vistos: set[str] = set()
+    # Los productos en dólares se convierten con la cotización del BROU. Si el BROU
+    # no contesta se usa la última guardada o 40,0: el resumen lo dice.
+    cotizacion, fuente_cotizacion = gdu.cotizacion_compra_y_fuente(cache)
+    if fuente_cotizacion not in ("BROU", "cache"):
+        log.warning("GDU: los productos en dólares van con la cotización %s (%s), no con la del BROU de hoy",
+                    fuente_cotizacion, cotizacion)
+    vistos: set[str] = set()       # todos los productos de las páginas, con o sin precio
+    con_precio: set[str] = set()   # los que tienen precio en al menos una sucursal
+    filas_por_sucursal: Counter = Counter()
+    desconocidas: Counter = Counter()
+    conocidas = set(branch_meta) | gdu._BRANCH_IDS_EXCLUIR | gdu._IDS_QUE_NO_SON_TIENDA | _GDU_LISTAS_SIN_SUCURSAL
+    numeros = itertools.count(1)
     lotes_fallidos: list[tuple] = []  # precios que no salieron: se reintentan al final
 
     def procesar(items: list[dict]) -> None:
@@ -175,21 +305,31 @@ def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None) ->
         if not ids:
             return
         for i in range(0, len(ids), gdu._PRICE_BATCH):
-            precios(ids[i:i + gdu._PRICE_BATCH], names, barcodes, cats, dolar)
+            precios(next(numeros), ids[i:i + gdu._PRICE_BATCH], names, barcodes, cats, dolar)
 
-    def precios(lote, names, barcodes, cats, dolar, reintento: bool = False) -> None:
+    def precios(numero, lote, names, barcodes, cats, dolar, reintento: bool = False) -> None:
         try:
             crudos = gdu._get_prices_batch(session, lote)
         except Exception as exc:
-            log.warning("GDU: precios fallaron para %d ids — %s", len(lote), exc)
-            if not reintento:
-                lotes_fallidos.append((lote, names, barcodes, cats, dolar))
+            log.warning("GDU: el lote de precios %d (%d productos) falló — %s", numero, len(lote), exc)
+            if reintento:
+                salida.fallido(f"lote de precios {numero} ({len(lote)} productos)")
+            else:
+                lotes_fallidos.append((numero, lote, names, barcodes, cats, dolar))
             return
+        # Antes de _parse_prices, que descarta en silencio los precios de una lista
+        # que no está en la lista de sucursales: una sucursal nueva no aparecería.
+        for rec in crudos:
+            pl = rec.get("priceListId", "")
+            if isinstance(pl, str) and pl.isdigit() and pl not in conocidas and _gdu_tiene_precio(rec):
+                desconocidas[pl] += 1
         registros: list = []
         gdu._parse_prices(crudos, names, barcodes, cats, branch_meta, registros,
                           precio_dolar_ids=dolar, cotizacion_compra=cotizacion)
         for r in registros:  # una fila por producto Y sucursal
             salida.fila(**_fila(r))
+            filas_por_sucursal[r.sucursal_id] += 1
+            con_precio.add(r.sku)
 
     procesar(primera.get("items") or [])
     fallidas: list[int] = []
@@ -212,10 +352,34 @@ def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None) ->
                 fallidas.remove(p)
             except Exception as exc:
                 log.warning("GDU: página %d falló de nuevo — %s", p, exc)
-        for lote, names, barcodes, cats, dolar in lotes_fallidos:
-            precios(lote, names, barcodes, cats, dolar, reintento=True)
+        for numero, lote, names, barcodes, cats, dolar in lotes_fallidos:
+            precios(numero, lote, names, barcodes, cats, dolar, reintento=True)
+        for p in fallidas:
+            salida.fallido(f"página {p}")
         if fallidas:
             log.warning("GDU: %d páginas no salieron ni reintentando: %s", len(fallidas), fallidas)
+
+    # Por sucursal: la API no dice cuántos productos publica cada una. Está
+    # completa si no quedó ningún lote de precios fallido (cada lote trae todas).
+    sin_filas, nombres = [], set()
+    for bid, meta in sorted(branch_meta.items(), key=lambda kv: (kv[1]["cadena"], kv[1]["nombre"])):
+        nombre = meta["nombre"] if meta["nombre"] not in nombres else f"{meta['nombre']} ({meta['cadena']})"
+        nombres.add(nombre)
+        salida.sucursal(nombre, filas=filas_por_sucursal.get(bid, 0))
+        if not filas_por_sucursal.get(bid):
+            sin_filas.append(_gdu_con_cadena(meta))
+    salida.extra = {
+        "sucursales_fuente": fuente,
+        "cotizacion": fuente_cotizacion,
+        "cotizacion_valor": cotizacion,
+        "sucursales_sin_filas": sin_filas,
+        "sucursales_desconocidas": dict(sorted(desconocidas.items())),
+    }
+    if desconocidas:
+        log.warning("GDU: hay precios de listas que no son ninguna sucursal conocida: %s",
+                    ", ".join(f"{pl} ({n} productos)" for pl, n in sorted(desconocidas.items())))
+    salida.medir(publica, len(vistos), len(con_precio), "productos",
+                 "totalItemCount del catálogo activo (página 1)")
 
 
 # ── Ta-Ta ─────────────────────────────────────────────────────────────────
@@ -232,10 +396,16 @@ def bajar_tata(salida: Salida, limite_paginas: int | None = None) -> None:
     catálogo entero, cada sucursal se quedaba en 2.500 de ~8.500 (corrida del
     02/12/2026). Por categoría (38 de primer nivel; la que declara más de 2.500
     se baja por sus hijas) cada consulta queda debajo del corte. Probado el
-    02/12/2026: Salto 8.933 de 8.933, Montevideo 8.262 de 8.262."""
+    02/12/2026: Salto 8.933 de 8.933, Montevideo 8.262 de 8.262.
+
+    Por sucursal queda en resumen.json cuántos publica la región (totalCount de
+    la búsqueda vacía), cuántos se vieron con y sin precio, y las categorías que
+    no salieron ni reintentando o que pasan de 2.500 sin hijas."""
     arbol = tata.categorias()
-    totales: list[int] = []
     lock = Lock()
+    publicas: list[int] = []
+    todos_cadena: set[str] = set()
+    con_precio_cadena: set[str] = set()
 
     def pedir(cats: list[str], suc: dict, after: int, first: int) -> dict | None:
         url = tata._build_url(cats, first=first, after=str(after), region_id=suc["region_id"])
@@ -247,14 +417,14 @@ def bajar_tata(salida: Salida, limite_paginas: int | None = None) -> None:
     def una_sucursal(suc: dict) -> None:
         vistos: set[str] = set()   # SKUs con precio, ya escritos
         todos: set[str] = set()    # también los sin precio: para la cobertura
-        avisos: list[str] = []
         fallidos: list[dict] = []
+        truncadas: dict[str, int] = {}
 
         def bajar(nodo: dict) -> None:
             cats = nodo["slug"].split("/")
             primera = pedir(cats, suc, 0, _TATA_PAGE)
             if primera is None:
-                avisos.append(f"{nodo['slug']} no contestó")
+                log.warning("Ta-Ta %s: %s no contestó", suc["nombre"], nodo["slug"])
                 fallidos.append(nodo)
                 return
             total = int((primera.get("pageInfo") or {}).get("totalCount") or 0)
@@ -263,7 +433,7 @@ def bajar_tata(salida: Salida, limite_paginas: int | None = None) -> None:
                     bajar(hijo)
                 return
             if total > _TATA_VENTANA:
-                avisos.append(f"{nodo['slug']} declara {total} y no tiene hijas: se bajan 2.500")
+                truncadas[nodo["slug"]] = total
             edges = list(primera.get("edges") or [])
             tope = min(total, _TATA_VENTANA)
             if limite_paginas:
@@ -272,7 +442,7 @@ def bajar_tata(salida: Salida, limite_paginas: int | None = None) -> None:
             while after < tope:
                 pag = pedir(cats, suc, after, min(_TATA_PAGE, _TATA_VENTANA - after))
                 if pag is None:
-                    avisos.append(f"{nodo['slug']} cortó en {after} de {total}")
+                    log.warning("Ta-Ta %s: %s cortó en %d de %d", suc["nombre"], nodo["slug"], after, total)
                     fallidos.append(nodo)
                     break
                 nuevos = pag.get("edges") or []
@@ -306,25 +476,36 @@ def bajar_tata(salida: Salida, limite_paginas: int | None = None) -> None:
             otra_vez, fallidos[:] = list(fallidos), []
             for nodo in otra_vez:
                 bajar(nodo)
-            if fallidos:
-                avisos.append("no salieron ni reintentando: " + ", ".join(n["slug"] for n in fallidos))
-        cabecera = pedir([], suc, 0, 1) or {}
-        publica = int((cabecera.get("pageInfo") or {}).get("totalCount") or 0)
+        no_salieron = [f"categoría {n['slug']}" for n in fallidos]
+        # Lo que se baja cortado en 2.500 también falta: es un pedido que no salió entero.
+        no_salieron += [f"categoría {slug}: declara {_miles(t)} y no tiene hijas, se bajan {_miles(_TATA_VENTANA)}"
+                        for slug, t in truncadas.items()]
+        publica = _leer_publica(f"Ta-Ta {suc['nombre']}",
+                                lambda: ((pedir([], suc, 0, 1) or {}).get("pageInfo") or {}).get("totalCount"))
+        salida.sucursal(suc["nombre"], publica=publica, vistos=len(todos), con_precio=len(vistos),
+                        filas=len(vistos), fallidos=no_salieron)
         with lock:
-            totales.append(publica)
-        log.info("Ta-Ta: %s — %d productos con precio, %d en total (publica %d)",
-                 suc["nombre"], len(vistos), len(todos), publica)
-        if avisos:
-            log.warning("Ta-Ta %s: %s", suc["nombre"], "; ".join(avisos))
-        if publica and not limite_paginas and len(todos) < publica * 0.99:
+            if publica is not None:
+                publicas.append(publica)
+            todos_cadena.update(todos)
+            con_precio_cadena.update(vistos)
+        log.info("Ta-Ta: %s — %d productos con precio, %d en total (publica %s)",
+                 suc["nombre"], len(vistos), len(todos), "?" if publica is None else publica)
+        if no_salieron:
+            log.warning("Ta-Ta %s: no salieron ni reintentando: %s", suc["nombre"], "; ".join(no_salieron))
+        if publica is None:
+            log.warning("Ta-Ta %s: no se pudo leer cuántos productos publica", suc["nombre"])
+        elif not limite_paginas and len(todos) < publica * _UMBRAL:
             log.warning("Ta-Ta %s: bajó %d de %d publicados: ¿una categoría nueva que no está en "
                         "categorias_tata.json?", suc["nombre"], len(todos), publica)
 
     with ThreadPoolExecutor(max_workers=4) as ex:
         list(ex.map(una_sucursal, tata.SUCURSALES))
-    # El catálogo de una sucursal (el mayor): es lo que el resumen compara con
-    # los productos distintos que se bajaron de la cadena.
-    salida.total_reportado = max(totales) if totales else None
+    # A nivel cadena: el catálogo de la sucursal que más publica, contra los
+    # productos distintos que se vieron en toda la cadena.
+    salida.medir(max(publicas) if publicas else None, len(todos_cadena), len(con_precio_cadena),
+                 "productos", "totalCount de la búsqueda vacía de cada región",
+                 esperadas=[s["nombre"] for s in tata.SUCURSALES])
 
 
 # ── El Dorado ─────────────────────────────────────────────────────────────
@@ -337,23 +518,37 @@ def bajar_eldorado(salida: Salida, limite_paginas: int | None = None) -> None:
     departamento pasa de 5.000 (Comestibles, el mayor, ~3.700); si alguno pasa,
     se trocea por sus subcategorías. Si el orden por nombre deja algún producto
     afuera (empates), se repasa ese departamento ordenado por precio. Probado el
-    02/12/2026: Montevideo 9.983 de 9.983."""
+    02/12/2026: Montevideo 9.983 de 9.983.
+
+    Por tienda queda en resumen.json cuántos productos publica (recordsFiltered
+    de la búsqueda vacía), cuántos se vieron con y sin precio (por producto:
+    un producto con dos SKU cuenta una vez) y lo que no salió ni reintentando."""
     try:
         deptos = eldorado.departamentos()
     except Exception as exc:
         log.warning("ElDorado: no pude leer los departamentos en vivo (%s): uso la lista guardada", exc)
         deptos = list(eldorado.DEPARTAMENTOS)
     vistos: dict[str, set] = defaultdict(set)      # sucursal -> SKUs ya escritos
-    productos: dict[str, set] = defaultdict(set)   # sucursal -> productos vistos
-    publica: dict[str, int] = {}
+    productos: dict[str, set] = defaultdict(set)   # sucursal -> productos vistos, con o sin precio
+    con_precio: dict[str, set] = defaultdict(set)  # sucursal -> productos con algún SKU con precio
+    no_salieron: dict[str, dict] = defaultdict(dict)  # sucursal -> lo que no salió (sin repetir)
     lock = Lock()
     pag, tope = eldorado._IS_PAGINA, eldorado._IS_TOPE
 
+    def anotar(suc: dict, texto: str) -> None:
+        with lock:
+            no_salieron[suc["id"]][texto] = None
+
     def escribir(suc: dict, crudos: list[dict]) -> None:
         for p in crudos:
-            with lock:  # todos los productos vistos, con o sin precio: para la cobertura
-                productos[suc["id"]].add(p.get("productId"))
-            for r in eldorado.parse_items(p, suc):
+            pid = p.get("productId")
+            registros = eldorado.parse_items(p, suc)
+            if pid is not None:
+                with lock:  # todos los productos vistos, con o sin precio: para la cobertura
+                    productos[suc["id"]].add(pid)
+                    if registros:
+                        con_precio[suc["id"]].add(pid)
+            for r in registros:
                 with lock:
                     if not r.sku or r.sku in vistos[suc["id"]]:
                         continue
@@ -369,7 +564,10 @@ def bajar_eldorado(salida: Salida, limite_paginas: int | None = None) -> None:
                 for h in hijas:
                     particion(suc, h)
                 return
-            log.warning("ElDorado %s: %s declara %d y no tiene hijas: se bajan %d", suc["nombre"], ruta, total, tope)
+        if total > tope:
+            log.warning("ElDorado %s: %s declara %d y no se puede partir más: se bajan %d",
+                        suc["nombre"], ruta, total, tope)
+            anotar(suc, f"{ruta}: declara {_miles(total)}, se bajan {_miles(tope)}")
         # Siempre páginas completas de 100 (to = from + 99), también la última:
         # el buscador contesta HTTP 400 a una página recortada (from 1000, to 1008).
         crudos = list(primera.get("products") or [])
@@ -401,6 +599,7 @@ def bajar_eldorado(salida: Salida, limite_paginas: int | None = None) -> None:
                     desde += pag
             except Exception as exc:
                 log.warning("ElDorado %s: el repaso de %s falló (%s)", suc["nombre"], ruta, exc)
+                anotar(suc, f"el repaso por precio de {ruta}")
             escribir(suc, extra)
 
     def tarea(par) -> tuple | None:
@@ -420,27 +619,41 @@ def bajar_eldorado(salida: Salida, limite_paginas: int | None = None) -> None:
         log.info("ElDorado: reintento %d departamentos que fallaron", len(fallidas))
         time.sleep(30)
         fallidas = [p for p in map(tarea, fallidas) if p]
+        for s, d in fallidas:
+            anotar(s, f"departamento {d}")
         if fallidas:
             log.warning("ElDorado: no salieron ni reintentando: %s",
                         ", ".join(f"{s['nombre']}/{d}" for s, d in fallidas))
 
+    publicas: list[int] = []
     for suc in eldorado.SUCURSALES:
-        try:
-            publica[suc["id"]] = int(eldorado.buscar("", suc["region_id"], 0, 0).get("recordsFiltered") or 0)
-        except Exception:
-            publica[suc["id"]] = 0
-        n = len(productos[suc["id"]])
-        log.info("ElDorado: %s — %d productos vistos, %d SKUs con precio (publica %d)",
-                 suc["nombre"], n, len(vistos[suc["id"]]), publica[suc["id"]])
-        if publica[suc["id"]] and not limite_paginas and n < publica[suc["id"]] * 0.99:
-            log.warning("ElDorado %s: bajó %d de %d productos publicados", suc["nombre"], n, publica[suc["id"]])
-    salida.total_reportado = max(publica.values()) if publica else None
+        sid = suc["id"]
+        publica = _leer_publica(f"ElDorado {suc['nombre']}",
+                                lambda: eldorado.buscar("", suc["region_id"], 0, 0).get("recordsFiltered"))
+        if publica is not None:
+            publicas.append(publica)
+        n = len(productos[sid])
+        salida.sucursal(suc["nombre"], publica=publica, vistos=n, con_precio=len(con_precio[sid]),
+                        filas=len(vistos[sid]), fallidos=list(no_salieron[sid]))
+        log.info("ElDorado: %s — %d productos vistos, %d SKUs con precio (publica %s)",
+                 suc["nombre"], n, len(vistos[sid]), "?" if publica is None else publica)
+        if publica is None:
+            log.warning("ElDorado %s: no se pudo leer cuántos productos publica", suc["nombre"])
+        elif not limite_paginas and n < publica * _UMBRAL:
+            log.warning("ElDorado %s: bajó %d de %d productos publicados", suc["nombre"], n, publica)
+    salida.medir(max(publicas) if publicas else None,
+                 len(set().union(*productos.values())), len(set().union(*con_precio.values())),
+                 "productos", "recordsFiltered de la búsqueda vacía de cada tienda",
+                 esperadas=[s["nombre"] for s in eldorado.SUCURSALES])
 
 
 # ── LOi (Algolia) ─────────────────────────────────────────────────────────
 # Algolia no deja pasar de 1.000 resultados por consulta ("you can only fetch the
 # 1000 hits for this query"), y el catálogo son 3.091: se trocea por categoría,
 # que es el facet que el propio buscador del sitio ya usa.
+
+_LOI_TOPE = 1000
+
 
 def _loi_consulta(params: str, query: str = "") -> dict:
     # _loi_post trae la key vigente y, si LOi la rotó, la relee del sitio y
@@ -457,10 +670,13 @@ def bajar_loi(salida: Salida) -> None:
     base_filtro = "facetFilters=%5B%22product_enabled%3A1%22%5D"
     cabecera = _loi_consulta(f"hitsPerPage=1&{base_filtro}&facets=%5B%22category%22%5D&maxValuesPerFacet=1000")
     categorias = sorted((cabecera.get("facets") or {}).get("category", {}).keys())
-    salida.total_reportado = cabecera.get("nbHits") or None
+    publica = _entero(cabecera.get("nbHits"))
+    salida.total_reportado = publica or None
     log.info("LOi: %s productos en %d categorías", f"{cabecera.get('nbHits', 0):,}", len(categorias))
 
     vistos: set[str] = set()
+    con_precio: set[str] = set()
+    truncadas: dict[str, int] = {}
 
     def guardar(hits: list[dict]) -> None:
         for h in hits:
@@ -471,6 +687,7 @@ def bajar_loi(salida: Salida) -> None:
             precio = h.get("product_price_int")
             if precio is None:
                 continue
+            con_precio.add(pid)
             lista = h.get("market_price_int")
             salida.fila(
                 cadena="LOi", sku=pid, barcode=None, nombre=h.get("product_name"),
@@ -481,7 +698,8 @@ def bajar_loi(salida: Salida) -> None:
                 url=h.get("product_url") or "https://loi.com.uy",
             )
 
-    for cat in categorias:
+    def bajar_categoria(cat: str) -> bool:
+        """La categoría entera; False si una consulta falló (se reintenta al final)."""
         filtro = urllib.parse.quote(json.dumps([["product_enabled:1"], [f"category:{cat}"]]))
         pagina = 0
         while True:
@@ -489,14 +707,32 @@ def bajar_loi(salida: Salida) -> None:
                 res = _loi_consulta(f"hitsPerPage=1000&page={pagina}&facetFilters={filtro}")
             except Exception as exc:
                 log.warning("LOi: categoría %s pág %d — %s", cat, pagina, exc)
-                break
+                return False
+            if pagina == 0 and (_entero(res.get("nbHits")) or 0) > _LOI_TOPE:
+                truncadas[cat] = int(res["nbHits"])
             hits = res.get("hits") or []
             guardar(hits)
             if pagina + 1 >= (res.get("nbPages") or 1) or not hits:
-                break
+                return True
             pagina += 1
             time.sleep(0.1)
+
+    # Antes, una categoría que fallaba cortaba ahí, sin reintento y sin aviso en
+    # el resumen. Ahora va a una vuelta más, después de una pausa.
+    fallidas = [c for c in categorias if not bajar_categoria(c)]
+    if fallidas:
+        log.info("LOi: reintento %d categorías que fallaron", len(fallidas))
+        time.sleep(20)
+        fallidas = [c for c in fallidas if not bajar_categoria(c)]
+        for cat in fallidas:
+            salida.fallido(f"categoría {cat}")
+        if fallidas:
+            log.warning("LOi: no salieron ni reintentando: %s", ", ".join(fallidas))
+    for cat, n in truncadas.items():
+        salida.fallido(f"categoría {cat}: declara {_miles(n)}, Algolia da {_miles(_LOI_TOPE)}")
+        log.warning("LOi: la categoría %s declara %d y Algolia da %d", cat, n, _LOI_TOPE)
     log.info("LOi: %s productos distintos", f"{len(vistos):,}")
+    salida.medir(publica, len(vistos), len(con_precio), "productos", "nbHits con product_enabled:1")
 
 
 # ── FarmaShop / Botiga / Pigalle (Magento 2) ──────────────────────────────
@@ -563,10 +799,12 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
     Con limite_paginas (para probar rápido) baja solo esa cantidad de
     categorías de primer nivel y no barre la raíz."""
     vistos: set = set()  # todos los SKU vistos, con o sin precio: para la cobertura
+    con_precio = 0
     lock = Lock()
     fallidas: list[tuple[str, str]] = []
 
     def escribir(items) -> int:
+        nonlocal con_precio
         nuevos = 0
         with lock:
             for it in items or []:
@@ -580,6 +818,7 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                 regular = (precios.get("regular_price") or {}).get("value")
                 if not final:
                     continue
+                con_precio += 1
                 salida.fila(
                     cadena=cadena, sku=sku, nombre=it.get("name"), precio=float(final),
                     precio_lista=float(regular) if regular and regular > final else None,
@@ -606,16 +845,30 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
         """Por páginas, varias vueltas, hasta que una no traiga nada nuevo: para
         una categoría sin hijas con más de 1.000, o lo que cuelga directo de la raíz.
         Se recorre por CANTIDAD de páginas, no hasta la primera corta: Pigalle
-        devolvía 99 items en una página del medio."""
+        devolvía 99 items en una página del medio.
+
+        La página que no contestó en ninguna vuelta queda como pedido fallido: el
+        02/12/2026, en FarmaShop, las páginas 17 y 18 de la raíz fallaban los tres
+        intentos y no lo decía nadie."""
+        sin_respuesta: set[int] | None = None
         for vuelta in range(1, vueltas + 1):
             nuevos = 0
+            fallaron: set[int] = set()
             for numero in range(1, -(-total // _MAGENTO_PAGINA) + 1):
                 datos = pagina(cat, _MAGENTO_PAGINA, numero)
-                if datos is not None:
-                    nuevos += escribir(datos.get("items"))
+                if datos is None:
+                    fallaron.add(numero)
+                    continue
+                nuevos += escribir(datos.get("items"))
+            sin_respuesta = fallaron if sin_respuesta is None else sin_respuesta & fallaron
             log.info("%s: categoría %s por páginas, vuelta %d: %d nuevos", cadena, cat, vuelta, nuevos)
             if not nuevos:
-                return
+                break
+        for numero in sorted(sin_respuesta or ()):
+            salida.fallido(f"página {numero} de la categoría {cat} (por páginas)")
+        if sin_respuesta:
+            log.warning("%s: categoría %s, páginas que no contestaron en ninguna vuelta: %s",
+                        cadena, cat, sorted(sin_respuesta))
 
     def categoria(cat: str, nombre: str) -> list[tuple[str, str]]:
         """Baja la categoría en una consulta. Si tiene más de 1.000, devuelve sus hijas."""
@@ -657,7 +910,8 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
     cabecera = pagina(_MAGENTO_RAIZ, 1, 1)
     if cabecera is None:
         raise RuntimeError(f"{cadena}: no contestó")
-    total = cabecera.get("total_count") or 0
+    publica = _entero(cabecera.get("total_count"))
+    total = publica or 0
     salida.total_reportado = total or None
     # Sin la lista de categorías, todo queda para el barrido de la raíz de abajo.
     primeras = hijas(_MAGENTO_RAIZ) or []
@@ -673,6 +927,8 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
         time.sleep(20)
         otra_vez, fallidas[:] = list(fallidas), []
         recorrer(otra_vez)
+        for cat, nombre in fallidas:
+            salida.fallido(f"categoría {nombre} ({cat})")
         if fallidas:
             log.warning("%s: no salieron ni reintentando: %s", cadena, ", ".join(n for _, n in fallidas))
     # Lo que cuelga directo de la raíz y de ninguna categoría (o un sitio sin
@@ -683,8 +939,9 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
         barrer(_MAGENTO_RAIZ, total)
     log.info("%s: %s productos distintos, %s con precio, de %s publicados",
              cadena, f"{len(vistos):,}", f"{salida.n:,}", f"{total:,}")
-    if total and not limite_paginas and len(vistos) < total * 0.99:
+    if total and not limite_paginas and len(vistos) < total * _UMBRAL:
         log.warning("%s: bajó %s de %s publicados", cadena, f"{len(vistos):,}", f"{total:,}")
+    salida.medir(publica, len(vistos), con_precio, "productos", "total_count de la raíz (category_id 2)")
 
 
 # ── WooCommerce (BlackDog, Electrohogar) ──────────────────────────────────
@@ -694,6 +951,11 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
 
 _UA_JSON = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0",
             "Accept": "application/json"}
+# Una página que falla se pide de nuevo después de esta pausa; si sigue fallando,
+# queda como pedido fallido y se sigue con la próxima (antes cortaba la cadena).
+_PAUSA_PAGINA = 10
+# Tantas páginas seguidas que fallan son un sitio que dejó de contestar: se corta.
+_PAGINAS_SEGUIDAS = 3
 
 
 def _woo_precio(valor, minor: int):
@@ -706,31 +968,80 @@ def _woo_precio(valor, minor: int):
 
 
 def bajar_woocommerce(salida: Salida, cadena: str, base: str, limite_paginas: int | None = None) -> None:
-    pagina = 1
+    """El catálogo entero de la Store API, de a 100.
+
+    El total sale de la cabecera X-WP-Total de la primera página (antes no se
+    guardaba). Una página del medio que falla se reintenta una vez después de
+    una pausa y, si no sale, queda como pedido fallido y se sigue con la
+    próxima: antes cortaba todo lo que venía después, en silencio, y la cadena
+    terminaba «bien»."""
+    vistos: set = set()       # productos vistos, con o sin precio
+    con_precio: set = set()
+    escritos: set[str] = set()  # SKU ya escritos: una fila por SKU, como las demás
+    publica: int | None = None
+    paginas: int | None = None
+
+    def pedir(p: int):
+        for intento in (1, 2):
+            try:
+                r = requests.get(f"{base}/wp-json/wc/store/v1/products",
+                                 params={"per_page": 100, "page": p}, headers=_UA_JSON, timeout=25)
+                r.raise_for_status()
+                items = r.json()
+                if not isinstance(items, list):
+                    raise ValueError("la respuesta no es una lista de productos")
+                return r, items
+            except Exception as exc:
+                log.warning("%s: página %d, intento %d/2 — %s", cadena, p, intento, exc)
+                if intento == 1:
+                    time.sleep(_PAUSA_PAGINA)
+        return None
+
+    pagina, seguidas = 1, 0
     while True:
-        try:
-            r = requests.get(f"{base}/wp-json/wc/store/v1/products",
-                             params={"per_page": 100, "page": pagina}, headers=_UA_JSON, timeout=25)
-            r.raise_for_status()
-            items = r.json()
-        except Exception as exc:
-            log.warning("%s: página %d — %s", cadena, pagina, exc)
+        if limite_paginas and pagina > limite_paginas:
+            salida.fin = "limite"
             break
-        if not isinstance(items, list) or not items:
+        if paginas is not None and pagina > paginas:
+            salida.fin = "natural"
             break
+        respuesta = pedir(pagina)
+        if respuesta is None:
+            if pagina == 1:
+                raise RuntimeError(f"{cadena}: no contestó la primera página")
+            salida.fallido(f"página {pagina}")
+            seguidas += 1
+            if paginas is None or seguidas >= _PAGINAS_SEGUIDAS:
+                salida.fin = "error"
+                break
+            pagina += 1
+            continue
+        seguidas = 0
+        r, items = respuesta
         if pagina == 1:
-            log.info("%s: %s productos", cadena, r.headers.get("X-WP-Total", "?"))
+            publica = _entero(r.headers.get("X-WP-Total"))
+            paginas = _entero(r.headers.get("X-WP-TotalPages"))
+            if paginas is None and publica is not None:
+                paginas = max(1, math.ceil(publica / 100))
+            log.info("%s: %s productos", cadena, "?" if publica is None else f"{publica:,}")
         for it in items:
+            pid = it.get("id")
+            vistos.add(pid)
             precios = it.get("prices") or {}
             minor = precios.get("currency_minor_unit", 2)
             precio = _woo_precio(precios.get("price"), minor)
             if precio is None:
                 continue
+            con_precio.add(pid)
+            sku = it.get("sku") or str(pid)
+            if sku in escritos:
+                continue
+            escritos.add(sku)
             regular = _woo_precio(precios.get("regular_price"), minor)
             marcas = [b.get("name") for b in (it.get("brands") or []) if b.get("name")]
             cats = [c.get("name") for c in (it.get("categories") or []) if c.get("name")]
             salida.fila(
-                cadena=cadena, sku=it.get("sku") or str(it.get("id")), barcode=None,
+                cadena=cadena, sku=sku, barcode=None,
                 nombre=it.get("name"), marca=", ".join(marcas) or None,
                 categoria=" > ".join(cats) or None, precio=precio,
                 precio_lista=regular if regular and regular > precio else None,
@@ -738,11 +1049,11 @@ def bajar_woocommerce(salida: Salida, cadena: str, base: str, limite_paginas: in
                 sucursales=1, sucursales_detalle="", url=it.get("permalink") or base,
             )
         if len(items) < 100:
+            salida.fin = "natural"
             break
         pagina += 1
-        if limite_paginas and pagina > limite_paginas:
-            break
         time.sleep(0.1)
+    salida.medir(publica, len(vistos), len(con_precio), "productos", "cabecera X-WP-Total de la página 1")
 
 
 # ── Shopify (CoverCompany) ────────────────────────────────────────────────
@@ -750,25 +1061,61 @@ def bajar_woocommerce(salida: Salida, cadena: str, base: str, limite_paginas: in
 # VARIANTE: cada una tiene su SKU y su precio.
 
 def bajar_shopify(salida: Salida, cadena: str, base: str, limite_paginas: int | None = None) -> None:
-    pagina = 1
+    """Su API no dice cuántos productos tiene: está completa si la lista terminó
+    sola (una página vacía, fin «natural») y sin páginas que fallaran. Una página
+    que falla se reintenta una vez después de una pausa; si no sale, queda como
+    pedido fallido y se sigue (antes cortaba todo lo que venía después)."""
+    productos_vistos: set = set()
+    productos_con_precio: set = set()
+    escritos: set[str] = set()
     total = 0
+
+    def pedir(p: int) -> list | None:
+        for intento in (1, 2):
+            try:
+                r = requests.get(f"{base}/products.json", params={"limit": 250, "page": p},
+                                 headers=_UA_JSON, timeout=25)
+                r.raise_for_status()
+                return (r.json() or {}).get("products") or []
+            except Exception as exc:
+                log.warning("%s: página %d, intento %d/2 — %s", cadena, p, intento, exc)
+                if intento == 1:
+                    time.sleep(_PAUSA_PAGINA)
+        return None
+
+    pagina, seguidas = 1, 0
     while True:
-        try:
-            r = requests.get(f"{base}/products.json", params={"limit": 250, "page": pagina},
-                             headers=_UA_JSON, timeout=25)
-            r.raise_for_status()
-            productos = (r.json() or {}).get("products") or []
-        except Exception as exc:
-            log.warning("%s: página %d — %s", cadena, pagina, exc)
+        if limite_paginas and pagina > limite_paginas:
+            salida.fin = "limite"
             break
+        productos = pedir(pagina)
+        if productos is None:
+            if pagina == 1:
+                raise RuntimeError(f"{cadena}: no contestó la primera página")
+            salida.fallido(f"página {pagina}")
+            seguidas += 1
+            if seguidas >= _PAGINAS_SEGUIDAS:
+                salida.fin = "error"
+                break
+            pagina += 1
+            continue
+        seguidas = 0
         if not productos:
+            salida.fin = "natural"
             break
         for prod in productos:
+            pid = prod.get("id") or prod.get("handle")
+            productos_vistos.add(pid)
             for v in prod.get("variants") or []:
                 try:
                     precio = float(v.get("price"))
                 except (TypeError, ValueError):
                     continue
+                productos_con_precio.add(pid)
+                sku = v.get("sku") or str(v.get("id"))
+                if sku in escritos:
+                    continue
+                escritos.add(sku)
                 try:
                     lista = float(v.get("compare_at_price")) if v.get("compare_at_price") else None
                 except (TypeError, ValueError):
@@ -777,7 +1124,7 @@ def bajar_shopify(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                 if v.get("title") and v["title"].lower() != "default title":
                     titulo = f"{titulo} - {v['title']}"
                 salida.fila(
-                    cadena=cadena, sku=v.get("sku") or str(v.get("id")), barcode=None,
+                    cadena=cadena, sku=sku, barcode=None,
                     nombre=titulo, marca=prod.get("vendor"), categoria=prod.get("product_type"),
                     precio=precio, precio_lista=lista if lista and lista > precio else None,
                     moneda="UYU", sucursales=1, sucursales_detalle="",
@@ -785,18 +1132,21 @@ def bajar_shopify(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                 )
                 total += 1
         pagina += 1
-        if limite_paginas and pagina > limite_paginas:
-            break
         time.sleep(0.1)
     log.info("%s: %s filas", cadena, f"{total:,}")
+    salida.medir(None, len(productos_vistos), len(productos_con_precio), "productos",
+                 "su API no dice cuántos tiene: vale que la lista termine sola")
 
 
 # ── Orquestador ───────────────────────────────────────────────────────────
 
-def _actualizar_resumen(carpeta: Path, cadena: str, salida: Salida) -> None:
-    """resumen.json: por cadena, cuántos productos dice publicar y cuántas
-    filas se bajaron. Es de donde el Excel arma la hoja Cobertura, para que
-    los números salgan de la corrida real y no queden escritos a mano."""
+def _actualizar_resumen(carpeta: Path, cadena: str, salida: Salida, estado: str = "terminó",
+                        error: str | None = None, segundos: float | None = None,
+                        limitada: bool = False) -> None:
+    """resumen.json: por cadena, lo que se midió y cómo terminó. Se escribe
+    SIEMPRE, también si la cadena se cortó: antes solo si terminaba bien, y una
+    cadena que fallaba no dejaba rastro. Lo usan la hoja Cobertura del Excel, el
+    liviano y el veredicto de cada lunes (veredicto_scrapeo.py)."""
     ruta = carpeta / "resumen.json"
     datos: dict = {}
     if ruta.exists():
@@ -808,6 +1158,16 @@ def _actualizar_resumen(carpeta: Path, cadena: str, salida: Salida) -> None:
         "filas": salida.n,
         "total_reportado": salida.total_reportado,
         "bajado": datetime.now().isoformat(timespec="seconds"),
+        "estado": estado,
+        "error": error[:300] if error else None,
+        "segundos": round(segundos) if segundos is not None else None,
+        "limitada": limitada,
+        "cobertura": salida.cobertura,
+        "sucursales": salida.sucursales,
+        "fallidos": salida.fallidos,
+        "fallidos_total": salida.fallidos_total,
+        "fin": salida.fin,
+        "extra": salida.extra,
     }
     ruta.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
 
@@ -827,7 +1187,7 @@ def cadenas_disponibles(cache: Path, limite: int | None) -> dict:
     }
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Scrapeo total del catálogo de la competencia")
     ap.add_argument("--dir", default=str(Path.home() / "scrapeo_total"))
     ap.add_argument("--cadenas", nargs="*", help="por defecto, todas")
@@ -836,7 +1196,7 @@ def main() -> int:
     ap.add_argument("--excel", default=None, help="ruta del .xlsx de salida")
     ap.add_argument("--sin-excel", action="store_true",
                     help="solo baja: el Excel se arma aparte (precios_de_la_semana.sh, cadena por cadena)")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
     carpeta = Path(args.dir)
@@ -847,6 +1207,7 @@ def main() -> int:
     # mismo catálogo que FarmaShop, y con las dos el informe cuenta todo dos veces.
     elegidas = args.cadenas or [c for c in disponibles if c != "Botiga"]
 
+    cortadas = 0
     if not args.solo_excel:
         for cadena in elegidas:
             if cadena not in disponibles:
@@ -855,26 +1216,30 @@ def main() -> int:
             log.info("=== %s ===", cadena)
             t0 = time.time()
             salida = Salida(carpeta, cadena)
-            exito = True
+            exito, error = True, None
             try:
                 disponibles[cadena](salida)
             except Exception as exc:
-                exito = False
+                exito, error = False, f"{type(exc).__name__}: {exc}"
                 log.error("%s: se cortó — %s", cadena, exc, exc_info=True)
             finally:
                 salida.cerrar(exito)
+                _actualizar_resumen(carpeta, cadena, salida, "terminó" if exito else "error", error,
+                                    time.time() - t0, bool(args.limite_paginas))
                 if exito:
-                    _actualizar_resumen(carpeta, cadena, salida)
                     log.info("%s: %s filas en %.0f s -> %s", cadena, f"{salida.n:,}", time.time() - t0, salida.ruta.name)
+            if not exito:
+                cortadas += 1
 
-    if args.sin_excel:
-        return 0
-    # Una fila por producto y sucursal: un Excel por cadena, en partes de menos
-    # de 50 MB (scrapeo_por_sucursal.py). El liviano agrupado: scrapeo_liviano.py.
-    from scrapeo_por_sucursal import armar  # noqa: E402  (vive al lado)
-    destino = Path(args.excel) if args.excel else carpeta / "excel"
-    armar(carpeta, destino)
-    return 0
+    if not args.sin_excel:
+        # Una fila por producto y sucursal: un Excel por cadena, en partes de menos
+        # de 50 MB (scrapeo_por_sucursal.py). El liviano agrupado: scrapeo_liviano.py.
+        from scrapeo_por_sucursal import armar  # noqa: E402  (vive al lado)
+        destino = Path(args.excel) if args.excel else carpeta / "excel"
+        armar(carpeta, destino)
+    # Una cadena que se cortó no puede terminar con 0: precios_de_la_semana.sh lo
+    # anota en cadenas.tsv y el veredicto lo dice.
+    return 1 if cortadas else 0
 
 
 if __name__ == "__main__":
