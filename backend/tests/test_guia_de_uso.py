@@ -35,8 +35,19 @@ def test_el_equipo_ve_el_nucleo_y_sus_herramientas():
               "cenefas", "don-tino"):
         assert c in claves, c
     # Lo que no tiene, no.
-    for c in ("agencia", "mi-pedido", "fotos", "planilla", "finanzas", "admin", "precios"):
+    for c in ("agencia", "mi-pedido", "fotos", "planilla", "finanzas", "admin", "precios", "clara"):
         assert c not in claves, c
+
+
+def test_clara_sale_a_quien_la_tiene():
+    """Clara (02/12/2026): su sección va antes de la de Don Tino, solo con
+    `ai.clara`. Y tenerla no hace a un local "del equipo" (está en todos los
+    mundos, como Don Tino)."""
+    claves = _claves(_usuario(*EQUIPO.permissions, "ai.clara"))
+    assert "clara" in claves and claves.index("clara") == claves.index("don-tino") - 1
+    local_con_clara = _usuario("ai.don_tino", "ai.clara", mundos=("redexpres",))
+    assert _claves(local_con_clara, local=True) == ["primeros-pasos", "mi-pedido", "fotos", "clara", "don-tino"]
+    assert guia.audiencias_de(local_con_clara, True) == frozenset({guia.LOCAL})
 
 
 def test_la_agencia_ve_solo_lo_suyo():
@@ -73,7 +84,7 @@ def test_las_partes_se_recortan_por_permiso_y_mundo():
 
 def test_el_superadmin_ve_todo_lo_del_equipo():
     claves = _claves(_usuario(super_=True))
-    for c in ("planilla", "colocacion", "finanzas", "admin", "precios", "rrss", "medios", "convertidor"):
+    for c in ("planilla", "colocacion", "finanzas", "admin", "precios", "rrss", "medios", "convertidor", "clara"):
         assert c in claves, c
 
 

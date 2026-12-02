@@ -8,6 +8,7 @@ import {
   Sun, Moon, ClipboardList, Star, Activity, Check,
   FileSpreadsheet, BookOpen, Receipt, Landmark, ScanSearch, CalendarDays,
   ListChecks, Wrench, ChevronDown, ArrowLeftRight, MessageCircle, Camera, Layers, PanelLeftClose, PanelLeftOpen, Crown,
+  AudioLines,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { ES, GB, BR } from "country-flag-icons/react/3x2";
@@ -189,6 +190,9 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     { href: "/facturacion/cuentas",     label: t("sidebar.facturacionCuentas"), icon: Landmark, section: t("sidebar.facturacion"),  perm: "facturacion.manage" },
     { href: "/precios",                 label: t("sidebar.buscarPrecios"), icon: Tag,          section: t("sidebar.comercial"),     perm: "precios.search" },
     { href: "/precios/listas",          label: t("sidebar.listasMonitoreo"), icon: Star,       section: t("sidebar.comercial"),     perm: "precios.search" },
+    // Clara, la cara del Escuadrón Lechuza (02/12/2026): en Herramientas, como
+    // Don Tino (arriba van solo el calendario y las tareas). Está en todos los mundos.
+    { href: "/clara",                   label: t("sidebar.clara", "Clara"), icon: AudioLines, section: t("sidebar.escuadron", "ESCUADRÓN LECHUZA"), perm: "ai.clara" },
     { href: "/home",                    label: t("sidebar.asistente", "Don Tino, el asistente"), icon: MessageCircle, section: t("sidebar.guia"), perm: "ai.don_tino" },
     { href: "/ayuda",                   label: t("sidebar.guiaUso"),   icon: HelpCircle,      section: t("sidebar.guia") },
   ];

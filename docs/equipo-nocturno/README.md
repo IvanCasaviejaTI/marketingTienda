@@ -69,6 +69,10 @@ mismo criterio: [CRITERIO.md](CRITERIO.md).
 | Clara | Informe: lo cuenta en criollo, con imágenes | `.claude/agents/clara-informe.md` |
 | Valentina | Economista y estadística de retail, parte del equipo en todo: Clientes VIP (el informe del mes, el día después de la carga, las predicciones y la conversación por mail con quienes tienen acceso, que sigue siendo confidencial), los precios de la competencia de cada lunes (el informe a pricing) y todo lo que tenga números: el equipo la consulta cuando hay datos, métricas o estadística | `.claude/agents/valentina-economista.md` |
 
+Si esto cambia (quiénes son, sus oficios, los horarios o cómo se les habla),
+cambiá también lo que sabe Clara en `backend/app/services/clara.py`: es la
+cara del Escuadrón en la plataforma (`/clara`) y lo cuenta en voz alta.
+
 La sesión de la rutina es la que coordina: lanza a cada uno, les pasa lo que
 hizo el anterior (resumido, con las rutas a capturas y archivos) y sube el
 resultado. Si los agentes no aparecen como tipos de agente, lanzá agentes

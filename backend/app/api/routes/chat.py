@@ -728,7 +728,7 @@ async def _ejecutar_tool(name: str, args: dict, current_user: User, db: AsyncSes
     return json.dumps({"error": f"Herramienta desconocida: {name}"})
 
 
-_DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+_DIAS = calendario_consultas.DIAS
 
 
 def _contexto_del_dia(usuario: User, hoy=None, secciones: list[str] | None = None) -> str:

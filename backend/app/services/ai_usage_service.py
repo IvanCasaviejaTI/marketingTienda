@@ -1,10 +1,41 @@
 import logging
+from datetime import datetime
 from decimal import Decimal
+
+from sqlalchemy import func, select
 
 from app.core.ai_pricing import estimate_cost
 from app.models.ai_usage_log import AIUsageLog
 
 logger = logging.getLogger(__name__)
+
+
+def tokens_de(uso) -> tuple[int, int]:
+    """(entrada, salida) del `usage` de una respuesta de Anthropic.
+
+    Lo leído y lo escrito en la caché se suman a la entrada, como hacen Don
+    Tino y el dictado: el conteo de tokens queda exacto y el costo estimado
+    queda POR ENCIMA del real (la caché se cobra a una décima parte o a 1,25x),
+    que es el lado seguro para equivocarse en un informe de gasto."""
+    entrada = (
+        (getattr(uso, "input_tokens", 0) or 0)
+        + (getattr(uso, "cache_creation_input_tokens", 0) or 0)
+        + (getattr(uso, "cache_read_input_tokens", 0) or 0)
+    )
+    return entrada, getattr(uso, "output_tokens", 0) or 0
+
+
+async def usos_de_hoy(db, user_id: int, feature: str, desde: datetime) -> int:
+    """Cuántas llamadas de esa función de IA hizo esa persona desde `desde`
+    (para un tope por día: ver Clara). Usa el índice por fecha."""
+    total = await db.scalar(
+        select(func.count()).select_from(AIUsageLog).where(
+            AIUsageLog.user_id == user_id,
+            AIUsageLog.feature == feature,
+            AIUsageLog.created_at >= desde,
+        )
+    )
+    return int(total or 0)
 
 
 async def log_ai_usage(

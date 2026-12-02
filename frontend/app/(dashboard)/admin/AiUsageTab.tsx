@@ -34,12 +34,14 @@ const FEATURE_COLORS: Record<string, string> = {
   don_tino_home:             "#f59e0b",
   don_tino_precios:          "#10b981",
   convertidor_descripciones: "#ec4899",
+  clara:                     "#0ea5e9",
 };
 const FEATURE_LABELS: Record<string, string> = {
   debate:                    "La Triada (debate)",
   don_tino_home:             "Don Tino (home)",
   don_tino_precios:          "Doña Tina (precios)",
   convertidor_descripciones: "Tinín (convertidor)",
+  clara:                     "Clara (voz)",
 };
 
 // Los formatters de lib/format.ts están pensados para montos en pesos — acá

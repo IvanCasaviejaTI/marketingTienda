@@ -82,7 +82,13 @@ const nextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          // El micrófono, solo para nuestra propia página (self): lo usan Clara
+          // (/clara) y el dictado del pedido. Con microphone=() Chrome y Edge
+          // se lo negaban a la plataforma misma («Permissions policy
+          // violation: microphone is not allowed in this document»). Va en
+          // todas las páginas porque es una SPA: vale el header de la primera
+          // que se cargó. El navegador igual le pregunta a la persona.
+          { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
           { key: "Content-Security-Policy", value: csp },
         ],
       },

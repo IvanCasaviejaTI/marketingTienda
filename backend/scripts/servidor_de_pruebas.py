@@ -7,8 +7,8 @@ no tenemos una sección de pruebas». Los cambios pasan primero por la rama
 servidor de Render aparte (con su propia base, nunca la de producción) y en una
 web de Vercel con el cartel amarillo; con su A PRODUCCIÓN recién van a `main`.
 
-Eligió la IA SIMULADA: Don Tino, el dictado de briefs y la revisión de piezas
-contestan con reglas (tests/ia_simulada.py), sin la API real y sin gastar.
+Eligió la IA SIMULADA: Don Tino, Clara, el dictado de briefs y la revisión de
+piezas contestan con reglas (tests/ia_simulada.py), sin la API real y sin gastar.
 Sirve para ver pantallas, permisos y flujos; no para juzgar lo que diría
 Claude. Lo demás que usa una clave (Meta, Google, la API real de Anthropic)
 acá no tiene clave: no anda, y no gasta.
@@ -54,7 +54,7 @@ def main() -> None:
     from app.services import ia_cliente
 
     ia_cliente.cliente_anthropic = lambda: ia_simulada.cliente_con(ia_simulada.SimuladorDeDonTino())
-    print("ENTORNO DE PRUEBAS · IA SIMULADA: Don Tino, el dictado y la revisión de piezas contestan con "
+    print("ENTORNO DE PRUEBAS · IA SIMULADA: Don Tino, Clara, el dictado y la revisión de piezas contestan con "
           "reglas, sin la API real.", flush=True)
 
     import uvicorn
