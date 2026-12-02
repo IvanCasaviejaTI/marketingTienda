@@ -17,7 +17,8 @@ Solo biblioteca estándar: corre con el python3 de la nube, sin venv.
 
 Imprime los números en JSON (filas y sucursales por cadena, el total, las partes,
 el vencimiento y las que faltan). Sin links.json lo dice y sale con 3: ese lunes
-el mail va con el Excel liviano adjunto.
+el mail va solo con el Excel liviano adjunto (que va siempre: trae las cadenas
+de precio único que no tienen Excel por sucursal).
 """
 from __future__ import annotations
 
@@ -117,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         links = None
     if not links or not links.get("archivos"):
         print(f"No hay links: falta {ruta} o no trae archivos (la subida no se hizo o falló; mirá subir.log). "
-              "El mail va con el Excel liviano adjunto.")
+              "El mail va solo con el Excel liviano adjunto.")
         return 3
     bloque, numeros = armar(links)
     Path(args.salida).write_text(bloque, encoding="utf-8")

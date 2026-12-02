@@ -194,8 +194,10 @@ COMPLETA, YA CONOCIDO, NO ES DEL CÓDIGO o HAY QUE ARREGLAR, con sus números, y
 por cada una para arreglar el script deja un pedido técnico en el cuaderno
 (`cuaderno/soporte/`, ver *El soporte del scrapeo*). A las 7 le manda a
 pricing el mail con los links (el bloque lo arma
-`backend/scripts/archivos_del_mail.py`; el Excel liviano,
-`backend/scripts/scrapeo_liviano.py`, va adjunto solo si la subida falla), con
+`backend/scripts/archivos_del_mail.py`) y el Excel liviano adjunto
+(`backend/scripts/scrapeo_liviano.py`, una fila por producto y cadena): es lo
+único que trae las cadenas de precio único que no tienen Excel por sucursal
+(LOi, Pigalle, Electrohogar y CoverCompany) y, si la subida falla, va solo. Con
 Ivan en copia. A quién va está en las instrucciones de la rutina, no acá. Si
 Ivan tiene que hacer algo (un dominio para la red del entorno, la clave del
 Storage), va un mail aparte, solo a él. Necesita que la red del entorno deje

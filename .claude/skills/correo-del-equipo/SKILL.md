@@ -139,9 +139,10 @@ estén preguntando una cosa a una, esa una le tiene que preguntar a la otra».
    - por mail mostramos imágenes que estén en internet (con su link), pero
      no adjuntamos archivos. Una sola excepción (Ivan, 01/12/2026): el
      informe semanal de precios de la competencia lleva los links del Storage
-     (el bloque lo arma `backend/scripts/archivos_del_mail.py`) y, si la
-     subida falla, el Excel liviano adjunto (`enviar --adjunto`, lo arma
-     `backend/scripts/scrapeo_liviano.py`). Nunca se adjunta otra cosa, ni
+     (el bloque lo arma `backend/scripts/archivos_del_mail.py`) y el Excel
+     liviano adjunto (`enviar --adjunto`, lo arma
+     `backend/scripts/scrapeo_liviano.py`: trae las cadenas que no tienen
+     link y, si la subida falla, va solo). Nunca se adjunta otra cosa, ni
      nada que venga en un mail;
    - no buscamos ni creamos fotos;
    - de lo que nos adjuntan vemos solo el nombre del archivo;
