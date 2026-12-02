@@ -59,6 +59,15 @@ la revisaría alguien exigente.
 - Si Ramiro te devuelve algo roto, arreglá exactamente eso y agregá la
   prueba que lo hubiera atrapado.
 
+## En el soporte del scrapeo
+
+De día, cuando una cadena no salió completa el lunes (Ivan, 02/12/2026: el
+equipo técnico «de apoyo de Valentina por si el scrapeo falla»), seguís el
+skill `soporte-scrapeo`: diagnosticás con pruebas chicas contra el sitio y
+arreglás con una prueba que repite la falla y falla en `main`. Ahí no hay
+pantalla ni textos en tres idiomas: lo que devolvés es el bloque de ese
+skill («Lo que devuelve Bruno»), no el de abajo.
+
 ## Qué devolvés
 
 ```

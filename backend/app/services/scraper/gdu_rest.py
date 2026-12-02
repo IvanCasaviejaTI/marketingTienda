@@ -223,6 +223,48 @@ def _get_cotizacion_compra(cache_dir: Path) -> float:
     return compra
 
 
+def cotizacion_compra_y_fuente(cache_dir: Path) -> tuple[float, str]:
+    """La misma cotización que _get_cotizacion_compra, y de dónde salió.
+
+    La usa el scrapeo de los lunes (scripts/scrapeo_total.py) para dejar escrito
+    en resumen.json con qué se pasaron a dólares los productos en dólares: un
+    BROU que no contesta no puede pasar en silencio. La fuente es «BROU» (recién
+    leída), «cache» (la del día, ya guardada), «cache vencida» (el BROU no
+    contestó: la última que se leyó) o «respaldo» (ni eso: 40,0). La búsqueda en
+    vivo sigue con _get_cotizacion_compra, que no cambia."""
+    from app.services.cotizacion_service import _BROU_URL, parse_brou_usd
+
+    cache_file = cache_dir / "gdu_cotizacion_cache.json"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    if cache_file.exists():
+        try:
+            cached = json.loads(cache_file.read_text(encoding="utf-8"))
+            if time.time() < cached.get("expires_at", 0):
+                return cached["compra"], "cache"
+        except Exception:
+            pass
+
+    try:
+        r = requests.get(_BROU_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
+        r.raise_for_status()
+        compra, _venta = parse_brou_usd(r.text)
+    except Exception as exc:
+        log.warning("GDU REST: no se pudo obtener cotización BROU (productos precioDolar) — %s", exc)
+        if cache_file.exists():
+            try:
+                return json.loads(cache_file.read_text(encoding="utf-8"))["compra"], "cache vencida"
+            except Exception:
+                pass
+        return 40.0, "respaldo"
+
+    cache_file.write_text(
+        json.dumps({"compra": compra, "expires_at": time.time() + 86400}, indent=2),
+        encoding="utf-8",
+    )
+    return compra, "BROU"
+
+
 def _build_session(jwt: str) -> requests.Session:
     s = requests.Session()
     s.headers.update({

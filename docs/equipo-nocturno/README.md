@@ -64,10 +64,10 @@ mismo criterio: [CRITERIO.md](CRITERIO.md).
 | Martina | Usuaria a ciegas: hace de persona nueva, solo ve capturas y toca por coordenadas | `.claude/agents/martina-usuaria.md` |
 | Lucía | Diseñadora de producto: revisa todas las capturas con ojo de persona y hace la parte visual con antes/después | `.claude/agents/lucia-diseno.md` |
 | Tomás | Líder técnico: decide si sigue, arma el plan y los riesgos | `.claude/agents/tomas-logica.md` |
-| Bruno | Desarrollador: programa con pruebas, textos en 3 idiomas y permisos en el servidor | `.claude/agents/bruno-desarrollo.md` |
-| Ramiro | QA: pruebas con base, punta a punta en el navegador, barrido antes/después, intenta romperla | `.claude/agents/ramiro-tester.md` |
+| Bruno | Desarrollador: programa con pruebas, textos en 3 idiomas y permisos en el servidor. En el soporte del scrapeo, encuentra por qué una cadena no salió completa y la arregla | `.claude/agents/bruno-desarrollo.md` |
+| Ramiro | QA: pruebas con base, punta a punta en el navegador, barrido antes/después, intenta romperla. En el soporte del scrapeo, prueba el arreglo con una corrida real y el veredicto | `.claude/agents/ramiro-tester.md` |
 | Clara | Informe: lo cuenta en criollo, con imágenes | `.claude/agents/clara-informe.md` |
-| Valentina | Economista y estadística de retail, parte del equipo en todo: Clientes VIP (el informe del mes, el día después de la carga, las predicciones y la conversación por mail con quienes tienen acceso, que sigue siendo confidencial), los precios de la competencia de cada lunes (el informe a pricing) y todo lo que tenga números: el equipo la consulta cuando hay datos, métricas o estadística | `.claude/agents/valentina-economista.md` |
+| Valentina | Economista y estadística de retail, parte del equipo en todo: Clientes VIP (el informe del mes, el día después de la carga, las predicciones y la conversación por mail con quienes tienen acceso, que sigue siendo confidencial), los precios de la competencia de cada lunes (el informe a pricing, el veredicto de cada cadena y los pedidos técnicos; en el soporte del scrapeo, valida los números del arreglo) y todo lo que tenga números: el equipo la consulta cuando hay datos, métricas o estadística | `.claude/agents/valentina-economista.md` |
 
 Si esto cambia (quiénes son, sus oficios, los horarios o cómo se les habla),
 cambiá también lo que sabe Clara en `backend/app/services/clara.py`: es la
@@ -189,21 +189,60 @@ estadística.
 **Los lunes, los precios de la competencia** (Ivan, 01/12/2026). Una rutina
 aparte («Escuadrón Lechuza: precios de la semana») corre a las 4 de la mañana
 el scrapeo total, cadena por cadena (`backend/scripts/precios_de_la_semana.sh`,
-en segundo plano: en la nube una tarea larga se corta a los 30 minutos), arma
-el Excel liviano (`backend/scripts/scrapeo_liviano.py`: una fila por producto
-y cadena) y a las 7 se lo manda a pricing con un resumen, con Ivan en copia. A
-quién va está en las instrucciones de la rutina, no acá. Es el único mail del
-equipo que lleva un adjunto. El Excel por sucursal (una fila por producto y
-sucursal, un archivo por cadena) va al Storage en partes de menos de 50 MB, y
-`links.json` trae el link de «Descargar todo»: la página pública
+en segundo plano: en la nube una tarea larga se corta a los 30 minutos). Arma
+un Excel por cadena, con una fila por producto y sucursal
+(`backend/scripts/scrapeo_por_sucursal.py`), en partes de menos de 50 MB, y
+los sube al Storage de la plataforma con un link de 7 días cada uno.
+`links.json` trae además el link de «Descargar todo»: la página pública
 `/descargas/precios`, que junta las partes en el navegador (ver el mapa,
 `plataforma/entrada-admin-diseno.md`). Debajo de ese link, el mail lleva tal
 cual el aviso de `links.json` (`aviso_descargar_todo`): cada «Descargar todo»
 baja unos 160 MB del Storage del proyecto de producción, que en el plan
 gratis tiene un tope de 5 GB de transferencia por mes compartido con la base,
-así que conviene bajarlo una vez y compartir el archivo, no el link. Necesita
-que la red del entorno deje pasar los sitios de las cadenas: si no llega a
-ninguno, no le escribe a pricing y le avisa a Ivan qué sitio no respondió.
+así que conviene bajarlo una vez y compartir el archivo, no el link. Al
+terminar, Valentina corre el
+veredicto (`backend/scripts/veredicto_scrapeo.py`): cada cadena sale
+COMPLETA, YA CONOCIDO, NO ES DEL CÓDIGO o HAY QUE ARREGLAR, con sus números, y
+por cada una para arreglar el script deja un pedido técnico en el cuaderno
+(`cuaderno/soporte/`, ver *El soporte del scrapeo*). A las 7 le manda a
+pricing el mail con los links (el bloque lo arma
+`backend/scripts/archivos_del_mail.py`) y el Excel liviano adjunto
+(`backend/scripts/scrapeo_liviano.py`, una fila por producto y cadena): es lo
+único que trae las cadenas de precio único que no tienen Excel por sucursal
+(LOi, Pigalle, Electrohogar y CoverCompany) y, si la subida falla, va solo. Con
+Ivan en copia. A quién va está en las instrucciones de la rutina, no acá. Si
+Ivan tiene que hacer algo (un dominio para la red del entorno, la clave del
+Storage), va un mail aparte, solo a él. Necesita que la red del entorno deje
+pasar los sitios de las cadenas: si no llega a ninguno, no le escribe a
+pricing y le avisa a Ivan qué dominio falta.
+
+## El soporte del scrapeo
+
+Ivan (02/12/2026): «que pueda ser el equipo técnico de apoyo de Valentina por
+si el scrapeo falla, para que ellos puedan reparar, programar la solución y
+probarla». Una rutina aparte («Escuadrón Lechuza: soporte del scrapeo») corre
+de lunes a viernes a las 7:30 (hora de Montevideo) y atiende un pedido técnico
+por vuelta. El manual es el skill `soporte-scrapeo`.
+
+1. El lunes, el veredicto deja un pedido por cada cadena que hay que arreglar
+   (`cuaderno/soporte/AAAA-MM-DD-<cadena>.md`), uno solo por cadena: si ya
+   tiene uno sin cerrar, le suma la fecha. Lo que quedó parado (Ivan dijo NO,
+   tres vueltas sin éxito, una causa de afuera) no se reabre solo. Sin pedidos
+   para trabajar (o con uno que solo espera el ok de Ivan en su PR), el soporte
+   termina en segundos.
+2. Bruno encuentra la causa con pruebas chicas contra el sitio y la arregla,
+   con una prueba que repite la falla.
+3. Ramiro lo prueba: las pruebas, una corrida real de esa cadena desde la nube
+   y el veredicto de `main` (nunca el de la rama que se prueba), que tiene que
+   dar completa.
+4. Valentina valida los números.
+5. Solo si todo da OK, el PR y el mail de Clara a Ivan. Si no, la rama queda y
+   se sigue al otro día; a la tercera vuelta, Clara le cuenta a Ivan qué lo
+   frena, sin pedirle ningún ok.
+
+La noche no toma los pedidos de `cuaderno/soporte/`: no están en
+`CUADERNO.md`. El mail con el arreglo se responde como cualquier informe, con
+las palabras de siempre: **A PRUEBAS**, **A PRODUCCIÓN** o **NO**.
 
 ## Cómo probar
 

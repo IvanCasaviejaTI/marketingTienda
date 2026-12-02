@@ -14,9 +14,28 @@
 # Al terminar deja LISTO en la carpeta, con el resumen_semana.json, el Excel
 # «Precios competencia AAAA-MM-DD (resumen).xlsx», y en excel/ un Excel por
 # cadena con una fila por producto y sucursal (indice.json) y, si hay clave
-# del Storage, sus links de descarga (links.json).
+# del Storage, sus links de descarga (links.json). Deja también cadenas.tsv
+# (una línea por cadena: cadena, código de salida, inicio y fin en segundos
+# desde 1970; 124 = pasó su tope) y resumen.json, que son lo que lee el
+# veredicto (veredicto_scrapeo.py).
+#
+# Variables:
+#   CADENAS="Ta-Ta ElDorado"  solo esas (separadas por espacio; por defecto, las
+#                             de TODAS). Una corrida con CADENAS NUNCA sube al
+#                             Storage: la subida borra el bucket entero y
+#                             reemplazaría los archivos de toda la semana por
+#                             los de esas cadenas (soporte del scrapeo, 02/12/2026).
+#   SOLO_BAJAR=1              solo baja: no arma los Excel ni sube.
+#   PYTHON                    un Python ya preparado (una PC con su venv, o el
+#                             /tmp/venv del soporte); si no, arma el suyo.
+#   LIMITE_PAGINAS=N          para probar rápido (el veredicto dice LIMITADA).
+#   TOPE_POR_CADENA=30s       pisa los topes de todas (para probar).
 set -u
 DIR="${1:-/tmp/precios}"
+# Las cadenas de los lunes. La misma lista está en veredicto_scrapeo.py
+# (CADENAS) y en el liviano: tests/test_precios_de_la_semana_sh.py lo controla.
+TODAS="GDU Ta-Ta ElDorado LOi FarmaShop Pigalle BlackDog Electrohogar CoverCompany"
+LISTA="${CADENAS:-$TODAS}"
 # Topes (estimado del 01/12/2026: la corrida entera, 1 a 2 horas). GDU baja
 # ~66.000 productos × 72 sucursales (~30 min); FarmaShop tiene páginas de 10
 # a 25 s (30 a 75 min); las demás son chicas. Con todos los topes, el peor
@@ -29,12 +48,32 @@ cd "$(dirname "$0")/.."
 mkdir -p "$DIR"
 rm -f "$DIR/LISTO"
 
+# Lo de una corrida anterior en esta misma carpeta pasa a anterior/ (pisa la de
+# antes). En una PC, una cadena que fallaba dejaba el JSONL de la semana pasada
+# y el Excel lo tomaba como de esta. corrida.log no se toca: es la salida de
+# este mismo script. cache/ (el token de GDU) y venv/ tampoco.
+previos=()
+for f in "$DIR"/*.jsonl "$DIR"/*.jsonl.tmp "$DIR"/resumen.json "$DIR"/resumen_semana.json "$DIR"/cadenas.tsv \
+         "$DIR"/excel "$DIR"/pip.log "$DIR"/liviano.log "$DIR"/por_sucursal.log "$DIR"/boto3.log "$DIR"/subir.log \
+         "$DIR"/veredicto.json "$DIR"/archivos.md "$DIR"/"Precios competencia "*.xlsx; do
+  if [ -e "$f" ]; then previos+=("$f"); fi
+done
+if [ "${#previos[@]}" -gt 0 ]; then
+  rm -rf "$DIR/anterior" && mkdir -p "$DIR/anterior" && mv "${previos[@]}" "$DIR/anterior/"
+  echo "=== Lo de la corrida anterior quedó en $DIR/anterior"
+fi
+: > "$DIR/cadenas.tsv"
+
 # Los módulos de la app piden estas variables al importarse (GDU lee la
 # cotización del dólar con el servicio de la app). Valores de relleno, como en
 # el CI: no se conecta a ninguna base.
 export DATABASE_URL="${DATABASE_URL:-postgresql+asyncpg://relleno:relleno@localhost:5432/relleno}"
 export APP_SECRET_KEY="${APP_SECRET_KEY:-relleno}"
 export ENCRYPTION_KEY="${ENCRYPTION_KEY:-Y2q_vIGd2FgQ4CqY3Fh3du3ZehOWmx4pVHPfpJC44bA=}"
+# El log de cada cadena, línea por línea: con búfer, una cadena que pasa su tope
+# (timeout la mata) se llevaba todo lo que había hecho, y el veredicto y el
+# pedido técnico quedaban sin pistas (prueba del 02/12/2026).
+export PYTHONUNBUFFERED=1
 
 # El Python: 3.11 en un venv propio y con paquetes ya compilados, como la
 # noche (README, «Cómo probar»). Con el python3 de la nube, psycopg2-binary
@@ -52,27 +91,46 @@ fi
 
 # LIMITE_PAGINAS: para probar rápido (una o dos páginas por cadena).
 LIMITE=()
-[ -n "${LIMITE_PAGINAS:-}" ] && LIMITE=(--limite-paginas "$LIMITE_PAGINAS")
+if [ -n "${LIMITE_PAGINAS:-}" ]; then
+  LIMITE=(--limite-paginas "$LIMITE_PAGINAS")
+  echo "=== Con LIMITE_PAGINAS=$LIMITE_PAGINAS: para probar (el veredicto no juzga la cobertura)"
+fi
 
-for cadena in GDU Ta-Ta ElDorado LOi FarmaShop Pigalle BlackDog Electrohogar CoverCompany; do
+for cadena in $LISTA; do
   echo "=== $cadena $(date +%H:%M:%S) (tope $(tope "$cadena"))"
-  timeout "$(tope "$cadena")" "$PY" scripts/scrapeo_total.py --dir "$DIR" --cadenas "$cadena" --sin-excel ${LIMITE[@]+"${LIMITE[@]}"} \
-    || echo "!!! $cadena terminó con error o pasó el tope ($(tope "$cadena"))"
+  inicio="$(date +%s)"
+  timeout "$(tope "$cadena")" "$PY" scripts/scrapeo_total.py --dir "$DIR" --cadenas "$cadena" --sin-excel ${LIMITE[@]+"${LIMITE[@]}"}
+  rc=$?
+  printf '%s\t%s\t%s\t%s\n' "$cadena" "$rc" "$inicio" "$(date +%s)" >> "$DIR/cadenas.tsv"
+  if [ "$rc" -eq 124 ]; then
+    echo "!!! $cadena pasó su tope ($(tope "$cadena"))"
+  elif [ "$rc" -ne 0 ]; then
+    echo "!!! $cadena terminó con error (código $rc)"
+  fi
 done
 
-echo "=== Excel liviano $(date +%H:%M:%S)"
-"$PY" scripts/scrapeo_liviano.py --dir "$DIR" > "$DIR/liviano.log" 2>&1 || echo "!!! no se pudo armar el Excel liviano (ver liviano.log)"
-# Para pricing (Ivan, 02/12/2026): una fila por producto y sucursal, un Excel por
-# cadena (GDU, Ta-Ta, El Dorado, FarmaShop), en partes de menos de 50 MB.
-echo "=== Excel por sucursal $(date +%H:%M:%S)"
-"$PY" scripts/scrapeo_por_sucursal.py --dir "$DIR" > "$DIR/por_sucursal.log" 2>&1 || echo "!!! no se pudo armar el Excel por sucursal (ver por_sucursal.log)"
-# Y se suben al Storage de la plataforma, con un link de 7 días cada uno y el
-# de la página «Descargar todo», que junta las partes en el navegador
-# (excel/links.json, para el mail). Solo si la rutina pasó la clave S3.
-if [ -n "${PRECIOS_S3_KEY_ID:-}" ]; then
-  echo "=== Subida al Storage $(date +%H:%M:%S)"
-  "$PY" -m pip install -q --prefer-binary boto3 > "$DIR/boto3.log" 2>&1 || echo "!!! no se pudo instalar boto3 (ver boto3.log)"
-  "$PY" scripts/subir_precios.py --destino "$DIR/excel" > "$DIR/subir.log" 2>&1 || echo "!!! no se pudieron subir los Excel (ver subir.log)"
+if [ -n "${SOLO_BAJAR:-}" ]; then
+  echo "=== Sin Excel ni subida: SOLO_BAJAR (solo se baja)"
+else
+  echo "=== Excel liviano $(date +%H:%M:%S)"
+  "$PY" scripts/scrapeo_liviano.py --dir "$DIR" > "$DIR/liviano.log" 2>&1 || echo "!!! no se pudo armar el Excel liviano (ver liviano.log)"
+  # Para pricing (Ivan, 02/12/2026): una fila por producto y sucursal, un Excel por
+  # cadena (GDU, Ta-Ta, El Dorado, FarmaShop), en partes de menos de 50 MB.
+  echo "=== Excel por sucursal $(date +%H:%M:%S)"
+  "$PY" scripts/scrapeo_por_sucursal.py --dir "$DIR" > "$DIR/por_sucursal.log" 2>&1 || echo "!!! no se pudo armar el Excel por sucursal (ver por_sucursal.log)"
+  # Y se suben al Storage de la plataforma, con un link de 7 días cada uno y el
+  # de la página «Descargar todo», que junta las partes en el navegador
+  # (excel/links.json, para el mail). Solo con la corrida completa y la clave
+  # S3: subir_precios.py borra el bucket entero antes de subir.
+  if [ -n "${CADENAS:-}" ]; then
+    echo "=== Sin subida: corrida parcial (la subida reemplaza los archivos de toda la semana)"
+  elif [ -z "${PRECIOS_S3_KEY_ID:-}" ]; then
+    echo "=== Sin subida: no hay clave del Storage"
+  else
+    echo "=== Subida al Storage $(date +%H:%M:%S)"
+    "$PY" -m pip install -q --prefer-binary boto3 > "$DIR/boto3.log" 2>&1 || echo "!!! no se pudo instalar boto3 (ver boto3.log)"
+    "$PY" scripts/subir_precios.py --destino "$DIR/excel" > "$DIR/subir.log" 2>&1 || echo "!!! no se pudieron subir los Excel (ver subir.log)"
+  fi
 fi
 date +%H:%M:%S > "$DIR/LISTO"
 echo "=== Listo $(cat "$DIR/LISTO")"
