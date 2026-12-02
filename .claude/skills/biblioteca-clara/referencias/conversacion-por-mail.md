@@ -111,9 +111,10 @@ Las reglas:
   lo tienen que ver solo los locales o también la agencia?» sirve más que
   «¿Cómo lo ves?».
 - **En el hilo de un informe, nunca de sí o no a Ivan.** La rutina de día
-  toma su «ok», «dale» o «publicar» como publicar el PR y su «no» como
-  descartarlo; un «sí» solo no publica y deja la duda. Preguntá «¿verde o
-  azul?», no «¿lo dejamos verde?».
+  toma su «A PRUEBAS» como subir el PR al entorno de pruebas, su «A
+  PRODUCCIÓN» como publicarlo y su «no» como descartarlo; un «sí» o un «ok»
+  no hacen nada y dejan la duda. Preguntá «¿verde o azul?», no «¿lo dejamos
+  verde?».
 - **Una pregunta por línea;** si son varias, numeradas y seguidas, sin nada
   en el medio (así `correo.py` no las renumera).
 - **Con lo que pasa si no contesta,** cuando hay algo razonable por defecto:

@@ -1,16 +1,22 @@
 # Ivan decide desde el mail del informe nocturno (docs/equipo-nocturno).
 #
 # Cuando responde el mail, GitHub lo guarda como un comentario suyo en el
-# issue del informe. Si la primera palabra es:
-#   - "ok" (o "dale", "sí"): mergea el PR de esa noche, solo si todas las
-#     pruebas están en verde. Si no lo están, avisa y no hace nada.
+# issue del informe. Desde el 01/12/2026 hay DOS pasos, cada uno con su palabra
+# clave en la primera línea (Ivan: «yo primero tengo que dar el ok para que lo
+# cargues en pruebas […] te doy el ok final para que lo cargues a producción»):
+#   - "A PRUEBAS": le pone al PR la etiqueta `a-pruebas` y rearma el entorno
+#     de pruebas (armar-pruebas.yml), que solo junta los PR con esa etiqueta.
+#   - "A PRODUCCIÓN": mergea el PR, SOLO si ya pasó por pruebas (tiene la
+#     etiqueta) y todas las pruebas automáticas están en verde.
 #   - "no": cierra el PR (la rama queda: así Sofía sabe que ya se propuso).
+#   - "ok", "dale", "sí": ya no publican; se le recuerdan las dos palabras.
 # Cualquier otra cosa se ignora. Solo cuenta lo que escribe el DUEÑO del repo:
 # el repo es público y cualquiera puede comentar.
 #
-# Ojo: lo que hace este workflow con GITHUB_TOKEN no dispara otros workflows,
-# así que el aviso lo cierra él mismo (el job "cerrar" de informe-nocturno.yml
-# no se entera). Render y Vercel publican igual: escuchan a GitHub, no a Actions.
+# Ojo: lo que hace este workflow con GITHUB_TOKEN no dispara otros workflows
+# (salvo workflow_dispatch): por eso, después de etiquetar, mergear o cerrar,
+# lanza «Armar pruebas» a mano, y el aviso lo cierra él mismo. Render y Vercel
+# publican igual: escuchan a GitHub, no a Actions.
 name: OK por mail al informe nocturno
 
 on:
@@ -23,6 +29,7 @@ permissions:
   issues: write
   checks: read
   statuses: read
+  actions: write
 
 concurrency:
   group: ok-por-mail-${{ github.event.issue.number }}
@@ -38,21 +45,33 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Mergear o cerrar según la respuesta
+      - name: A pruebas, a producción o no, según la respuesta
         uses: actions/github-script@v7
         with:
           script: |
             const { owner, repo } = context.repo;
             const aviso = context.payload.issue;
-            const primeraLinea = (context.payload.comment.body || "").trim().split("\n")[0].trim().toLowerCase();
-            const palabra = primeraLinea.replace(/[^a-záéíóúñ]+.*$/u, "");
-            const esOk = ["ok", "okay", "okey", "dale", "si", "sí"].includes(palabra);
+            // La primera línea, sin tildes, mayúsculas, comillas ni signos.
+            const primeraLinea = (context.payload.comment.body || "").trim().split("\n")[0]
+              .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+              .replace(/[«»"'“”*_.!¡?¿:,;]/g, " ").replace(/\s+/g, " ").trim();
+            const aPruebas = primeraLinea === "a pruebas";
+            const aProduccion = primeraLinea === "a produccion";
+            const palabra = primeraLinea.split(" ")[0];
             const esNo = palabra === "no";
-            if (!esOk && !esNo) return;
+            const esOkViejo = ["ok", "okay", "okey", "dale", "si"].includes(palabra);
+            if (!aPruebas && !aProduccion && !esNo && !esOkViejo) return;
+
+            const decir = (body) => github.rest.issues.createComment({ owner, repo, issue_number: aviso.number, body });
+            if (esOkViejo) {
+              await decir("Desde el 01/12/2026 «ok» no publica nada. Respondé **A PRUEBAS** para subirlo al entorno de pruebas, " +
+                          "y después de verlo **A PRODUCCIÓN** para publicarlo (o **NO** para descartarlo).");
+              return;
+            }
 
             const rama = ((aviso.body || "").match(/<!-- rama-nocturna: (.+?) -->/) || [])[1];
-            const decir = (body) => github.rest.issues.createComment({ owner, repo, issue_number: aviso.number, body });
             const cerrarAviso = () => github.rest.issues.update({ owner, repo, issue_number: aviso.number, state: "closed" });
+            const rearmarPruebas = () => github.rest.actions.createWorkflowDispatch({ owner, repo, workflow_id: "armar-pruebas.yml", ref: "main" });
 
             const { data: prs } = await github.rest.pulls.list({ owner, repo, state: "open", head: `${owner}:${rama}`, per_page: 1 });
             const pr = prs[0];
@@ -60,15 +79,33 @@ jobs:
               await decir(`No encontré un PR abierto de la rama \`${rama}\`: no hice nada.`);
               return;
             }
+            const enPruebas = (pr.labels || []).some((l) => l.name === "a-pruebas");
 
             if (esNo) {
               await github.rest.pulls.update({ owner, repo, pull_number: pr.number, state: "closed" });
-              await decir(`Cerrado sin mergear por tu respuesta (PR #${pr.number}). Sofía no lo vuelve a proponer.`);
+              await rearmarPruebas();
+              await decir(`Cerrado sin mergear por tu respuesta (PR #${pr.number}); sale del entorno de pruebas. Sofía no lo vuelve a proponer.`);
               await cerrarAviso();
               return;
             }
 
-            // Solo con todas las pruebas terminadas y en verde.
+            if (aPruebas) {
+              try {
+                await github.rest.issues.createLabel({ owner, repo, name: "a-pruebas", color: "f9d65c",
+                  description: "Ivan lo mandó al entorno de pruebas (A PRUEBAS)" });
+              } catch (e) { /* ya existe */ }
+              await github.rest.issues.addLabels({ owner, repo, issue_number: pr.number, labels: ["a-pruebas"] });
+              await rearmarPruebas();
+              await decir(`Listo: el PR #${pr.number} entra al entorno de pruebas en unos minutos (https://core-tienda-pruebas.vercel.app). ` +
+                          "Cuando lo veas, respondé **A PRODUCCIÓN** para publicarlo o **NO** para descartarlo.");
+              return;
+            }
+
+            // A PRODUCCIÓN: solo si ya pasó por pruebas, y con todo en verde.
+            if (!enPruebas) {
+              await decir(`Primero tiene que pasar por pruebas: respondé **A PRUEBAS** (PR #${pr.number}). No publiqué nada.`);
+              return;
+            }
             const sha = pr.head.sha;
             const corridas = await github.paginate(github.rest.checks.listForRef, { owner, repo, ref: sha, per_page: 100 });
             const { data: estado } = await github.rest.repos.getCombinedStatusForRef({ owner, repo, ref: sha });
@@ -77,19 +114,20 @@ jobs:
             const rotas = corridas.filter((c) => c.status === "completed" && !["success", "skipped", "neutral"].includes(c.conclusion)).map((c) => c.name)
               .concat(estado.statuses.filter((s) => ["failure", "error"].includes(s.state)).map((s) => s.context));
             if (rotas.length) {
-              await decir(`No lo mergeé: hay pruebas que fallaron (${rotas.join(", ")}). Mirá el PR #${pr.number}.`);
+              await decir(`No lo publiqué: hay pruebas que fallaron (${rotas.join(", ")}). Mirá el PR #${pr.number}.`);
               return;
             }
             if (pendientes.length) {
-              await decir(`Todavía no: las pruebas siguen corriendo (${pendientes.join(", ")}). Respondé **ok** de nuevo en unos minutos.`);
+              await decir(`Todavía no: las pruebas siguen corriendo (${pendientes.join(", ")}). Respondé **A PRODUCCIÓN** de nuevo en unos minutos.`);
               return;
             }
 
             try {
               await github.rest.pulls.merge({ owner, repo, pull_number: pr.number, merge_method: "merge" });
             } catch (e) {
-              await decir(`No lo pude mergear (PR #${pr.number}): ${e.message}`);
+              await decir(`No lo pude publicar (PR #${pr.number}): ${e.message}`);
               return;
             }
-            await decir(`Mergeado por tu OK (PR #${pr.number}). Se publica solo en unos minutos.`);
+            await rearmarPruebas();
+            await decir(`Publicado por tu **A PRODUCCIÓN** (PR #${pr.number}). Sale solo en unos minutos.`);
             await cerrarAviso();

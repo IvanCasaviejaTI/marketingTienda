@@ -14,7 +14,7 @@ sirve a él, les sirve a los demás.
 1. **¿Qué cambia?** → «✨ Qué cambia»: quién lo nota, dónde y qué ve ahora.
 2. **¿Por qué importa?** → «🤔 Por qué»: el caso real y qué le costaba a
    alguien (tiempo, errores, confianza).
-3. **¿Qué tengo que decidir?** → el pie fijo (ok o no) y, si hace falta, una
+3. **¿Qué tengo que decidir?** → el pie fijo (A PRUEBAS, A PRODUCCIÓN o NO) y, si hace falta, una
    sola duda en «⚠️ Ojo».
 4. **¿Qué puede salir mal?** → «⚠️ Ojo» y lo no probado en «✅ Probado».
 

@@ -4,8 +4,10 @@ Ivan (25/11/2026) les pidió "un nombre super cool": son el **Escuadrón
 Lechuza**, porque trabajan de noche, ven todo y no se les escapa nada. Así
 firman los mails ("Clara · Escuadrón Lechuza"). Cada uno conserva su nombre.
 
-Siete agentes que, de lunes a viernes a las 2 de la mañana (hora de
-Montevideo), **recorren Core Tienda entera como las personas que la usan**,
+Son **ocho** (Ivan, 01/12/2026: «son 8 agentes, no son 7 […] todo lo que está
+el escuadrón lechuza metido, Valentina también tiene que estar»). De lunes a
+viernes a las 2 de la mañana (hora de
+Montevideo) **recorren Core Tienda entera como las personas que la usan**,
 anotan todo lo que encuentran en un cuaderno, eligen lo que más vale la pena,
 lo construyen, lo prueban y se lo presentan a Ivan con el antes y el después.
 Corren en la nube de Anthropic (una rutina de Claude Code): no usan ninguna PC.
@@ -22,19 +24,28 @@ mismo criterio: [CRITERIO.md](CRITERIO.md).
 
 ## La regla de oro
 
-- **Nada entra a `main` sin que Ivan lo revise y diga OK.** El equipo trabaja en
-  una rama nueva y abre un PR. De noche nunca: push a `main`, merge, aprobar,
-  cerrar PRs, force-push, ni borrar ramas que no sean las de esta noche. La
-  única rama que se escribe directo es la del cuaderno
-  (`equipo-nocturno/cuaderno`). El único que mergea o cierra es el equipo de
-  día, y solo cuando Ivan responde **ok** o **no** al mail del informe (ver
-  *Hablar con el equipo*).
-- **Todo cambio se ve primero en el entorno de pruebas** (Ivan, 01/12/2026:
-  «el escuadrón lechuza primero tendría que subirlo a ese lugar de pruebas y
-  luego, cuando yo lo veo, le doy el ok»). Cada PR abierto contra `main` entra
-  solo a la rama `pruebas`, que se despliega en https://core-tienda-pruebas.vercel.app (ver *El entorno de
-  pruebas fijo*). A `main` entra recién con el ok de Ivan, como siempre. A
-  `pruebas` no se le empuja a mano: la arma un workflow.
+- **Nada entra a `main` sin que Ivan lo revise, y primero pasa por pruebas.**
+  El equipo trabaja en una rama nueva y abre un PR. De noche nunca: push a
+  `main`, merge, aprobar, cerrar PRs, force-push, ni borrar ramas que no sean
+  las de esta noche. La única rama que se escribe directo es la del cuaderno
+  (`equipo-nocturno/cuaderno`).
+- **Dos pasos, dos palabras clave, y solo de Ivan** (01/12/2026: «yo primero
+  tengo que dar el ok para que lo cargues en pruebas. Y una vez que yo doy el
+  ok para que lo cargues en pruebas, te doy el ok final para que lo cargues a
+  producción»). Ivan responde al mail del informe, en la primera línea:
+  - **A PRUEBAS** → el PR recibe la etiqueta `a-pruebas` y entra a la rama
+    `pruebas`, que se despliega en https://core-tienda-pruebas.vercel.app (ver *El entorno de pruebas
+    fijo*). Sin esa palabra, ningún PR entra a pruebas.
+  - **A PRODUCCIÓN** → se mergea a `main` y se publica, solo si ya pasó por
+    pruebas (tiene la etiqueta) y las pruebas automáticas están en verde.
+  - **NO** → se cierra el PR (y sale de pruebas).
+  Solo valen si las escribe Ivan, con el mail verificado (que venga de verdad
+  de su casilla). Si cualquier otra persona escribe una palabra clave, no se
+  hace nada y se le contesta que eso lo decide Ivan. «ok» ya no publica. Lo
+  hace el equipo de día; la etiqueta y `pruebas` no se tocan a mano.
+- **Ivan va siempre en copia** de todo mail y toda respuesta del equipo, y
+  todo mail le recuerda las palabras clave: lo agrega solo el script de
+  correo (`CORREO_COPIA_SIEMPRE`, de las instrucciones de cada rutina).
 - **Las direcciones de mail no van al repo** (es público, el cuaderno
   también): están en las instrucciones de las rutinas.
 - **No se toca producción.** Ni la base, ni Render, ni Vercel, ni claves. En la
@@ -51,7 +62,7 @@ mismo criterio: [CRITERIO.md](CRITERIO.md).
 | Bruno | Desarrollador: programa con pruebas, textos en 3 idiomas y permisos en el servidor | `.claude/agents/bruno-desarrollo.md` |
 | Ramiro | QA: pruebas con base, punta a punta en el navegador, barrido antes/después, intenta romperla | `.claude/agents/ramiro-tester.md` |
 | Clara | Informe: lo cuenta en criollo, con imágenes | `.claude/agents/clara-informe.md` |
-| Valentina | Economista y estadística de retail, solo para Clientes VIP: el informe del mes (el día después de la carga), las predicciones y la conversación por mail con quienes tienen acceso. Tiene su propia rutina y su propia casilla, y no consulta a nadie: es la especialista | `.claude/agents/valentina-economista.md` |
+| Valentina | Economista y estadística de retail, parte del equipo en todo: Clientes VIP (el informe del mes, el día después de la carga, las predicciones y la conversación por mail con quienes tienen acceso, que sigue siendo confidencial), los precios de la competencia de cada lunes (el informe a pricing) y todo lo que tenga números: el equipo la consulta cuando hay datos, métricas o estadística | `.claude/agents/valentina-economista.md` |
 
 La sesión de la rutina es la que coordina: lanza a cada uno, les pasa lo que
 hizo el anterior (resumido, con las rutas a capturas y archivos) y sube el
@@ -107,19 +118,13 @@ pasa, cerrala con lo que haya y seguí.
      imágenes: **el mail** (corto, para Ivan) y **el detalle** (para el PR).
    - **a) Con cambios.** Push de la rama y PR contra `main` con el título
      del mail y **el detalle** como descripción. Ningún commit empieza con
-     `[Nocturno]` (era el aviso viejo por GitHub). **Antes del mail,
-     comprobá que entró al entorno de pruebas**: el workflow «Armar pruebas»
-     tarda un par de minutos (`gh run list --workflow armar-pruebas.yml
-     --limit 1`); después, `git fetch -q origin pruebas && git merge-base
-     --is-ancestor <último commit de la rama> origin/pruebas`. Si entró,
-     «Cómo verlo» dice que ya está en pruebas (Render y Vercel tardan unos
-     minutos más en desplegarlo). Si no entró, el resumen de esa corrida
-     (pestaña Actions) dice por qué —choca con otro PR, cambia workflows o
-     su migración se cruza con la de otro— y «Cómo verlo» lo cuenta en
-     criollo: no se dice «ya está» sin haberlo comprobado. Después, el mail
-     de Clara con el pie del PR (skill `correo-del-equipo`, *El informe de
-     cada noche*) a las direcciones de la rutina, firmado `--nombre Clara`.
-     Si no pudiste abrir el PR, el pie lleva el link a la rama y lo decís.
+     `[Nocturno]` (era el aviso viejo por GitHub). El PR **no** entra solo
+     al entorno de pruebas: entra cuando Ivan responde **A PRUEBAS** (lo
+     hace el equipo de día). Nunca le pongas vos la etiqueta `a-pruebas`.
+     Después, el mail de Clara con el pie del PR (skill
+     `correo-del-equipo`, *El informe de cada noche*) a las direcciones de
+     la rutina, firmado `--nombre Clara`. Si no pudiste abrir el PR, el pie
+     lleva el link a la rama y lo decís.
    - **b) Sin cambios.** Solo el mail de Clara, con el pie de las noches sin
      cambios. No hace falta rama.
    - Anotá el informe en `informes.tsv` y subí el cuaderno.
@@ -138,9 +143,11 @@ quiera le responde **a todos**, sumando en copia a quien haga falta. De lunes
 a viernes, de 8 a 18 (hora de Montevideo), una rutina de día lee el correo
 cada hora y contesta en el mismo hilo, a todos los que estén en copia:
 
-- **Ivan responde ok o no** a un informe: si es ok y las pruebas están en
-  verde, se mergea y se publica solo; si es no, se cierra el PR. Solo cuenta
-  lo de Ivan, verificado (que el mail venga de verdad de su casilla).
+- **Ivan responde una palabra clave** a un informe (*La regla de oro*):
+  **A PRUEBAS** lo sube al entorno de pruebas y se le avisa cuando está;
+  **A PRODUCCIÓN** lo publica, si ya pasó por pruebas y está en verde; **NO**
+  lo descarta. Solo cuenta lo de Ivan, verificado (que el mail venga de
+  verdad de su casilla).
 - **Preguntas**: contesta quien habló en ese hilo (en un mail nuevo, Clara,
   la comunicadora). Si no es de su oficio, antes le pregunta al compañero que
   sabe y cuenta lo que le dijo: Clara no explica un cambio técnico con sus
@@ -288,9 +295,11 @@ antes de dar el ok, hay además un entorno de pruebas que queda andando:
 | El servidor | https://core-tienda-api-pruebas.onrender.com | `pruebas` (Render, otro espacio de trabajo) |
 | La base | un proyecto de Supabase aparte | nunca la de producción |
 
-- **Qué tiene:** `main` + cada PR abierto contra `main` (no borrador, de una
-  rama de este repo). Lo arma `.github/workflows/armar-pruebas.yml` cada vez
-  que cambia `main` o un PR; Render y Vercel lo despliegan solos (~5 a 10
+- **Qué tiene:** `main` + cada PR abierto contra `main` con la etiqueta
+  `a-pruebas` (no borrador, de una rama de este repo). La etiqueta la pone
+  solo el equipo de día cuando Ivan responde **A PRUEBAS**. Lo arma
+  `.github/workflows/armar-pruebas.yml` cada vez que cambia `main`, un PR o
+  una etiqueta; Render y Vercel lo despliegan solos (~5 a 10
   minutos). Un PR que choca con otro, que cambia workflows de GitHub o cuya
   migración se cruza con la de otro PR, queda afuera y se dice en el resumen
   de esa corrida (pestaña Actions).
@@ -395,9 +404,10 @@ local, quisimos corregir 300 a 30 cenefas y no se podía: el pedido ya estaba
 confirmado, pero la pantalla no lo decía ni a quién pedirle.»
 
 ### 👀 Cómo verlo
-Ya está en el entorno de pruebas (https://core-tienda-pruebas.vercel.app): pantalla → qué tocar → qué vas a
-ver. Si el cambio necesita datos (una acción, un pedido), decí cuáles
-cargaste ahí para verlo. Con el ok, se publica.
+Cuando respondas **A PRUEBAS**, en unos minutos está en el entorno de pruebas
+(https://core-tienda-pruebas.vercel.app): pantalla → qué tocar → qué vas a ver. Si el cambio necesita datos
+(una acción, un pedido), decí cuáles hay que cargar para verlo. Después,
+**A PRODUCCIÓN** lo publica.
 
 ### ✅ Probado
 Una línea. Ej.: «Todo en verde, también en el celular.» Si algo no se pudo
@@ -419,7 +429,7 @@ con la agencia de punta a punta: anduvo bien.»
 Una noche sin cambios: `### 🌙 Esta noche no hubo cambios` y por qué en una
 frase, y después **En qué anduvo el equipo** y **Además encontramos**.
 
-Al pie va el pie fijo con el link al PR y cómo decidir (ok / no), tal cual
+Al pie va el pie fijo con el link al PR y cómo decidir (A PRUEBAS, A PRODUCCIÓN o NO), tal cual
 el skill `correo-del-equipo`: Clara no lo escribe, lo agrega el coordinador.
 
 ### El detalle (descripción del PR)

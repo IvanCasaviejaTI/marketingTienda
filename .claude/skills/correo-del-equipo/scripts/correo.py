@@ -54,6 +54,25 @@ if not AGENTES_RESPONDER_A:
 DOMINIOS = [d.strip().lower() for d in os.environ.get("CORREO_DOMINIOS", "tiendainglesa.com.uy").split(",") if d.strip()]
 PROPIAS = {CASILLA.lower(), "agentes@tenovastudio.com", AGENTES_RESPONDER_A.lower()}
 
+# Ivan va SIEMPRE en copia (01/12/2026: «el escuadrón lechuza debería de
+# copiarme a mí automáticamente con las cosas»): en todo mail y en toda
+# respuesta, de cualquiera de los 8, sin depender de que alguien se acuerde.
+# Su dirección no va en el repo (es público): la pasa la rutina. Sin ella,
+# `enviar` y `responder` no mandan nada.
+COPIA_SIEMPRE = [d.strip() for d in os.environ.get("CORREO_COPIA_SIEMPRE", "").split(",") if d.strip()]
+
+# Lo que va al pie de TODOS los mails (Ivan, 01/12/2026): que lo copiamos
+# siempre, y las palabras clave. Solo cuentan si las escribe Ivan, verificado,
+# en la primera línea de su respuesta (skill, «Publicar o descartar»).
+PIE_SIEMPRE = (
+    "\n\n---\n\n"
+    "📎 El Escuadrón Lechuza copia siempre a Ivan en sus mails y respuestas.\n\n"
+    "🔑 Palabras clave, solo de Ivan (en la primera línea de su respuesta): "
+    "**A PRUEBAS** sube el cambio al entorno de pruebas · "
+    "**A PRODUCCIÓN** lo publica en la plataforma, después de pasar por pruebas · "
+    "**NO** lo descarta."
+)
+
 
 # ---------------------------------------------------------------------------
 # La API de Resend
@@ -299,8 +318,29 @@ def adjunto(ruta: Path) -> dict:
     return {"filename": ruta.name, "content": base64.b64encode(ruta.read_bytes()).decode()}
 
 
+def con_copia_siempre(para: list[str], cc: list[str]) -> list[str]:
+    """El cc con Ivan sumado, sin repetir a nadie que ya va. Pura."""
+    if not COPIA_SIEMPRE:
+        raise SystemExit("Falta CORREO_COPIA_SIEMPRE (está en las instrucciones de la rutina): "
+                         "Ivan va siempre en copia. No se mandó.")
+    ya = {d.lower() for d in para + cc}
+    extra = []
+    for d in COPIA_SIEMPRE:
+        if d.lower() not in ya:
+            ya.add(d.lower())
+            extra.append(d)
+    return cc + extra
+
+
+def con_pie(md: str) -> str:
+    """El mail con el pie de siempre, una sola vez. Pura."""
+    return md if PIE_SIEMPRE.strip() in md else md.rstrip() + PIE_SIEMPRE
+
+
 def enviar(para: list[str], cc: list[str], asunto: str, md: str, cabeceras: dict | None = None,
            nombre: str | None = None, adjuntos: list[Path] | None = None) -> str:
+    cc = con_copia_siempre(para, cc)
+    md = con_pie(md)
     cuerpo = {
         "from": remitente(nombre),
         "to": para,

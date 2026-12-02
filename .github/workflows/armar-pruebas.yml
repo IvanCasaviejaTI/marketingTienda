@@ -1,13 +1,19 @@
-# El entorno de pruebas fijo: la rama `pruebas` = main + los PR abiertos.
+# El entorno de pruebas fijo: la rama `pruebas` = main + los PR que Ivan mandó a pruebas.
 #
-# Ivan (01/12/2026): «el escuadrón lechuza primero tendría que subirlo a ese
-# lugar de pruebas y luego, cuando yo lo veo, le doy el ok […] y ahí sí
-# juntarlo a la rama principal». Cada vez que cambia main o un PR contra main,
-# este workflow rearma `pruebas` desde cero: main y encima cada PR abierto (no
-# borrador) que venga de una rama de ESTE repo. Render (servidor de pruebas, con
-# su propia base) y Vercel (la web con el cartel amarillo) despliegan solos esa
-# rama. Con el ok de Ivan el PR entra a main y sale de la lista; con el no se
-# cierra y también sale.
+# Ivan (01/12/2026): «yo primero tengo que dar el ok para que lo cargues en
+# pruebas. Y una vez que yo doy el ok para que lo cargues en pruebas, te doy el
+# ok final para que lo cargues a producción». Un PR entra a `pruebas` SOLO si
+# tiene la etiqueta `a-pruebas`, y esa etiqueta se pone únicamente cuando Ivan
+# responde «A PRUEBAS» al mail del informe (verificado: que venga de verdad de
+# su casilla; ver el skill correo-del-equipo y ok-por-mail.yml). Con «A
+# PRODUCCIÓN» el PR entra a main (solo si ya tenía la etiqueta) y sale de la
+# lista; con «NO» se cierra y también sale.
+#
+# Cada vez que cambia main, un PR o una etiqueta, este workflow rearma
+# `pruebas` desde cero: main y encima cada PR abierto con `a-pruebas` (no
+# borrador) que venga de una rama de ESTE repo. Render (servidor de pruebas,
+# con su propia base) y Vercel (la web con el cartel amarillo) despliegan solos
+# esa rama.
 #
 # - Nadie empuja a mano a `pruebas`: la arma solo este workflow, y la pisa
 #   (push -f) cada vez. No hay nada que guardar ahí.
@@ -33,7 +39,7 @@ on:
     branches: [main]
   pull_request_target:
     branches: [main]
-    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, closed]
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, closed, labeled, unlabeled]
   workflow_dispatch:
 
 permissions:
@@ -71,7 +77,8 @@ jobs:
           git checkout -q -B pruebas origin/main
 
           # Sin tubería: si la API falla, `set -e` corta acá, antes de tocar pruebas.
-          gh pr list --repo "$GITHUB_REPOSITORY" --base main --state open --limit 100 \
+          # Solo los que Ivan mandó a pruebas (etiqueta a-pruebas).
+          gh pr list --repo "$GITHUB_REPOSITORY" --base main --state open --label a-pruebas --limit 100 \
             --json number,isDraft,isCrossRepository,title > prs.json
           jq -r '.[] | select((.isDraft | not) and (.isCrossRepository | not)) | "\(.number)\t\(.title)"' prs.json \
             | sort -n > prs.tsv
