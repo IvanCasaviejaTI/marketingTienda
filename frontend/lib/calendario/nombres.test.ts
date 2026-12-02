@@ -92,6 +92,19 @@ igual('…con sus dos piezas para «¿Qué pieza es?» (la de 1920×416 tiene un
 igual('…elegida, ya no', revisarEnvio(dosDe640('Slider fila (normal) (mobile)'), mobile, 'Banners', false).sinElegir, [])
 igual('…una elección que no es de esas no cuenta', revisarEnvio(dosDe640('Header (web)'), mobile, 'Banners', false).sinElegir,
   ['640x260'])
+// Dos variantes del header, las dos con «Header (mobile)»: ninguna pasa a ser
+// el Slider, y lo que falta (la pantalla lo cuenta por la pieza de cada
+// nombre, ver loQueFalta en FormularioEntrega.tsx) sigue teniendo el Slider.
+const dosHeaders = revisarEnvio(['a.jpg', 'b.jpg'].map((nombre): ArchivoParaNombrar => ({
+  origen: 'suelta', nombre, medidas: { ancho: 640, alto: 260 }, ext: 'jpg', pieza: 'Header (mobile)',
+})), mobile, 'Banners', false)
+igual('dos eligen Header mobile: las dos son el Header, no hay nada que elegir y el Slider sigue faltando', [
+  dosHeaders.nombrados.map(n => n.pieza), dosHeaders.sinElegir,
+  mobile.filter(p => !dosHeaders.nombrados.some(n => n.pieza === p.nombre)).map(p => p.nombre),
+], [
+  ['Header (mobile)', 'Header (mobile)'], [],
+  ['Header (web)', 'Slider fila (normal) (web)', 'Slider fila (normal) (mobile)'],
+])
 const destacados = revisarEnvio([
   { ...producto, sku: '' }, { ...producto, nombre: 'b.png', sku: '58O735' }, { origen: 'zip', nombre: 'folleto.pdf', sku: '580735' },
   { origen: 'zip', nombre: 'fuentes/Gotham.otf' },

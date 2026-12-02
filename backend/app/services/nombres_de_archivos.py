@@ -210,6 +210,9 @@ def nombres_del_envio(
     `ocupados`: nombres que ya están (los del envío al sumar archivos).
     `cubiertas`: las piezas que ya tiene el envío (al sumar): no entran en el
     reparto, pero una imagen que las cubre igual es de esa pieza (con « (2)»).
+    La pieza elegida manda siempre que la imagen la cubra, aunque la elija
+    otra imagen o ya esté en `cubiertas`: esa imagen no entra en el reparto
+    y lleva « (2)».
 
     Devuelve, por archivo: {nombre, pieza (su nombre o None), coincide (True,
     False si el pedido tiene medidas y no es de ninguna, None si no se puede
@@ -221,9 +224,12 @@ def nombres_del_envio(
     libres = [i for i, p in enumerate(pedido) if p["nombre"] not in ya]
 
     salida: list[dict] = []
-    medidas_reparto: list[tuple[int, int] | None] = []
+    medidas_de: dict[int, tuple[int, int]] = {}  # archivo -> medidas, de las imágenes medidas
+    medidas_reparto: list[tuple[int, int]] = []
     elegidas: dict[int, int] = {}
     en_reparto: list[int] = []  # qué archivo es cada imagen del reparto
+    pieza_de: dict[int, int | None] = {}  # archivo -> su pieza (su lugar en `pedido`)
+    tomadas: set[int] = set()  # las elegidas que ya fueron al reparto
     for a in archivos:
         clase = "imagen" if a.get("origen") == "suelta" else clase_para_nombre(a.get("nombre"))
         sku, sku_malo = None, None
@@ -237,30 +243,38 @@ def nombres_del_envio(
             "falta_sku": bool(pide_sku and clase in CLASES and sku is None and sku_malo is None),
             "sku_malo": sku_malo, "clase": clase,
         })
-        medidas = a.get("medidas")
-        if clase == "imagen" and medidas:
-            j = len(medidas_reparto)
-            medidas_reparto.append((int(medidas[0]), int(medidas[1])))
-            en_reparto.append(len(salida) - 1)
-            elegida = por_nombre.get(a.get("pieza") or "")
-            if elegida is not None and elegida in libres:
-                elegidas[j] = libres.index(elegida)
+        if clase != "imagen" or not a.get("medidas"):
+            continue
+        k = len(salida) - 1
+        medidas = (int(a["medidas"][0]), int(a["medidas"][1]))
+        medidas_de[k] = medidas
+        elegida = por_nombre.get(a.get("pieza") or "")
+        if elegida is not None and reparto.cubre(medidas, pedido[elegida]):
+            if elegida not in libres or elegida in tomadas:
+                # Lo elegido manda aunque esa pieza ya la tenga otra imagen
+                # (dos variantes del header) o el envío (al sumar): la imagen
+                # sale del reparto, así no le saca una pieza libre a nadie, y
+                # lleva « (2)». Si fuera al reparto, le tocaría otra pieza de
+                # la misma medida y el nombre diría lo contrario de lo que
+                # eligió la persona (los nombres cruzados).
+                pieza_de[k] = elegida
+                continue
+            tomadas.add(elegida)
+            elegidas[len(medidas_reparto)] = libres.index(elegida)
+        medidas_reparto.append(medidas)
+        en_reparto.append(k)
 
     asignadas = reparto.asignar_piezas([pedido[i] for i in libres], medidas_reparto, elegidas)
     for j, k in enumerate(en_reparto):
-        a, s = archivos[k], salida[k]
-        medidas = medidas_reparto[j]
-        p = libres[asignadas[j]] if asignadas[j] is not None else None
-        if p is None:
-            # El reparto no le dio ninguna (otra imagen ya es de esa pieza):
-            # la que eligió la persona, si la cubre; si no, la primera que
-            # cubre, primero las exactas. Sale con « (2)».
-            elegida = por_nombre.get(a.get("pieza") or "")
-            if elegida is not None and reparto.cubre(medidas, pedido[elegida]):
-                p = elegida
-            else:
-                cand = reparto.candidatas(medidas, pedido)
-                p = cand[0] if cand else None
+        if asignadas[j] is not None:
+            pieza_de[k] = libres[asignadas[j]]
+        else:
+            # El reparto no le dio ninguna (otra imagen ya es de esa pieza): la
+            # primera que cubre, primero las exactas. Sale con « (2)».
+            cand = reparto.candidatas(medidas_de[k], pedido)
+            pieza_de[k] = cand[0] if cand else None
+    for k, medidas in medidas_de.items():
+        a, s, p = archivos[k], salida[k], pieza_de[k]
         if p is not None:
             s["pieza"], s["coincide"] = pedido[p]["nombre"], True
         elif pedido:
@@ -268,9 +282,8 @@ def nombres_del_envio(
         ext = a.get("ext") or extension_de(a.get("nombre")) or "jpg"
         carpeta = _partir_ruta(a.get("nombre") or "")[0] if a.get("origen") == "zip" else ""
         s["nombre"] = carpeta + nombre_de_archivo(s["pieza"] or base, ext, medidas, s["sku"])
-    medidos = set(en_reparto)
     for k, s in enumerate(salida):
-        if k not in medidos and s["clase"] in CLASES:
+        if k not in medidas_de and s["clase"] in CLASES:
             s["nombre"] = nombre_conservado(s["nombre"], s["sku"])
 
     # Únicos. Lo del ZIP que queda como vino no se toca (y nadie más puede

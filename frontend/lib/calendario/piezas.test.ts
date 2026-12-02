@@ -160,6 +160,10 @@ igual('…solo si la imagen cubre esa pieza (640×260 no es una foto de 1200×90
   asignarPiezas([headerMobile, receta], [im(640, 260)], new Map([[0, 1]])), [0])
 igual('…y si dos eligen la misma, la primera; la otra, al reparto',
   asignarPiezas([receta, producto], [im(1200, 900), im(1200, 900)], new Map([[0, 0], [1, 0]])), [0, 1])
+// Para los nombres eso no alcanza: la segunda saldría como Foto producto
+// aunque eligió Foto receta. nombresDelEnvio (nombres.ts) no la manda al
+// reparto: las dos llevan la elegida y Foto producto sigue faltando (los casos
+// «Dos variantes del Header mobile…» de nombres-casos.json y nombres.test.ts).
 const mobile = [headerWeb, headerMobile, px('Slider fila (normal) (mobile)', 640, 260)]
 igual('dos piezas de 640×260: la imagen es ambigua y se elige', candidatas(im(640, 260), mobile), [1, 2])
 igual('…una @2x de las dos también', candidatas(im(1280, 520), mobile), [1, 2])

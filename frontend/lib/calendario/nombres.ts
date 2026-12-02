@@ -191,8 +191,10 @@ export type ArchivoNombrado = {
  * `ocupados`: nombres que ya están (lo que no se nombra del ZIP, lo que ya
  * tiene el envío al sumar archivos); `cubiertas`: las piezas que ya tiene el
  * envío (al sumar): no entran en el reparto, pero una imagen que las cubre
- * igual es de esa pieza (con « (2)»). Como nombres_del_envio del servidor.
- * Pura.
+ * igual es de esa pieza (con « (2)»). La pieza elegida manda siempre que la
+ * imagen la cubra, aunque la elija otra imagen o ya esté en `cubiertas`: esa
+ * imagen no entra en el reparto y lleva « (2)». Como nombres_del_envio del
+ * servidor. Pura.
  */
 export function nombresDelEnvio(
   archivos: readonly ArchivoParaNombrar[], piezas: readonly Pieza[], base: string, pideSku: boolean,
@@ -203,9 +205,12 @@ export function nombresDelEnvio(
   const libres = piezas.map((_, i) => i).filter(i => !ya.has(piezas[i].nombre))
 
   const salida: ArchivoNombrado[] = []
+  const medidasDe = new Map<number, Medidas>() // archivo -> medidas, de las imágenes medidas
   const medidasReparto: Medidas[] = []
   const elegidas = new Map<number, number>()
-  const enReparto: number[] = []
+  const enReparto: number[] = [] // qué archivo es cada imagen del reparto
+  const piezaDe = new Map<number, number | null>() // archivo -> su pieza (su lugar en `piezas`)
+  const tomadas = new Set<number>() // las elegidas que ya fueron al reparto
   archivos.forEach(a => {
     const clase: ClaseDeArchivo = a.origen === 'suelta' ? 'imagen' : claseParaNombre(a.nombre)
     const nombra = CLASES.includes(clase)
@@ -214,39 +219,46 @@ export function nombresDelEnvio(
       nombre: a.nombre ?? '', pieza: null, coincide: null, sku,
       faltaSku: pideSku && nombra && sku == null && error == null, skuMalo: error, clase,
     })
-    if (clase === 'imagen' && a.medidas) {
-      const j = medidasReparto.length
-      medidasReparto.push(a.medidas)
-      enReparto.push(salida.length - 1)
-      const elegida = porNombre.get(a.pieza ?? '')
-      if (elegida != null && libres.includes(elegida)) elegidas.set(j, libres.indexOf(elegida))
+    if (clase !== 'imagen' || !a.medidas) return
+    const k = salida.length - 1
+    medidasDe.set(k, a.medidas)
+    const elegida = porNombre.get(a.pieza ?? '')
+    if (elegida != null && cubre(a.medidas, piezas[elegida])) {
+      if (!libres.includes(elegida) || tomadas.has(elegida)) {
+        // Lo elegido manda aunque esa pieza ya la tenga otra imagen (dos
+        // variantes del header) o el envío (al sumar): la imagen sale del
+        // reparto, así no le saca una pieza libre a nadie, y lleva « (2)». Si
+        // fuera al reparto, le tocaría otra pieza de la misma medida y el
+        // nombre diría lo contrario de lo que eligió la persona.
+        piezaDe.set(k, elegida)
+        return
+      }
+      tomadas.add(elegida)
+      elegidas.set(medidasReparto.length, libres.indexOf(elegida))
     }
+    medidasReparto.push(a.medidas)
+    enReparto.push(k)
   })
 
   const asignadas = asignarPiezas(libres.map(i => piezas[i]), medidasReparto, elegidas)
   enReparto.forEach((k, j) => {
+    const asignada = asignadas[j]
+    // Si el reparto no le dio ninguna (otra imagen ya es de esa pieza): la
+    // primera que cubre, primero las exactas. Sale con « (2)».
+    piezaDe.set(k, asignada != null ? libres[asignada] : candidatas(medidasReparto[j], piezas)[0] ?? null)
+  })
+  medidasDe.forEach((medidas, k) => {
     const a = archivos[k]
     const s = salida[k]
-    const medidas = medidasReparto[j]
-    const asignada = asignadas[j]
-    let p: number | null = asignada != null ? libres[asignada] : null
-    if (p == null) {
-      // El reparto no le dio ninguna (otra imagen ya es de esa pieza): la que
-      // eligió la persona, si la cubre; si no, la primera que cubre, primero
-      // las exactas. Sale con « (2)».
-      const elegida = porNombre.get(a.pieza ?? '')
-      if (elegida != null && cubre(medidas, piezas[elegida])) p = elegida
-      else p = candidatas(medidas, piezas)[0] ?? null
-    }
+    const p = piezaDe.get(k) ?? null
     if (p != null) { s.pieza = piezas[p].nombre; s.coincide = true }
     else if (piezas.length > 0) s.coincide = false
     const ext = a.ext || extensionDe(a.nombre) || 'jpg'
     const carpeta = a.origen === 'zip' ? partirRuta(a.nombre ?? '')[0] : ''
     s.nombre = carpeta + nombreDeArchivo(s.pieza ?? base, ext, medidas, s.sku)
   })
-  const medidos = new Set(enReparto)
   salida.forEach((s, k) => {
-    if (!medidos.has(k) && CLASES.includes(s.clase)) s.nombre = nombreConservado(s.nombre, s.sku)
+    if (!medidasDe.has(k) && CLASES.includes(s.clase)) s.nombre = nombreConservado(s.nombre, s.sku)
   })
 
   // Únicos. Lo del ZIP que queda como vino no se toca (y nadie más puede
