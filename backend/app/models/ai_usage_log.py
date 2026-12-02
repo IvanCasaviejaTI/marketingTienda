@@ -16,7 +16,7 @@ class AIUsageLog(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    feature: Mapped[str] = mapped_column(String(50), nullable=False)  # "debate" | "don_tino_home" | "don_tino_precios"
+    feature: Mapped[str] = mapped_column(String(50), nullable=False)  # "debate" | "don_tino_home" | "don_tino_precios" | "clara"
     provider: Mapped[str] = mapped_column(String(20), nullable=False)  # "anthropic" | "openai" | "groq"
     model: Mapped[str] = mapped_column(String(100), nullable=False)
     input_tokens: Mapped[int] = mapped_column(Integer, default=0)

@@ -58,6 +58,10 @@ ALL_PERMISSIONS: dict[str, str] = {
     "ai.tinin":                "Usar a Tinín — generar descripciones con IA en el Convertidor de Excel",
     "ai.triada":               "Usar La Triada — debate y análisis automático de campañas",
     "ai.dogti":                "Usar a DogTi — lectura de facturas PDF con IA y chat sobre el presupuesto",
+    # Clara (02/12/2026): la cara del Escuadrón Lechuza, en su página. No es
+    # confidencial (no va en SOLO_A_MANO); de entrada la tienen el superadmin
+    # y a quien se la tilden en Administración.
+    "ai.clara":                "Hablar con Clara, la cara del Escuadrón Lechuza (con la voz o escribiendo)",
 
     # Loyalty → Clientes VIP (0091; en el menú y en permisos se agrupa como
     # «Loyalty», Ivan 26/11/2026) — datos confidenciales: no vienen con ningún rol,

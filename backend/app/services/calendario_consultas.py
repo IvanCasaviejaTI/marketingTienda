@@ -121,6 +121,11 @@ def hoy_en_uruguay(ahora: datetime | None = None) -> date:
     return (ahora or datetime.now(URUGUAY)).astimezone(URUGUAY).date()
 
 
+# Los días de la semana, en el orden de date.weekday(). Los usan Don Tino y
+# Clara para decir qué día es hoy (estaba solo en chat.py).
+DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+
+
 def _primero_de_mes(d: date, meses: int = 0) -> date:
     m = d.month - 1 + meses
     return date(d.year + m // 12, m % 12 + 1, 1)
