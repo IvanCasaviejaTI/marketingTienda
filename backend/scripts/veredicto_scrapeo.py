@@ -538,7 +538,7 @@ def causa_externa(cadena: str, tramo: list[str], motivos: list[dict], filas: int
             return {"tipo": "red", "dominios": bloqueados}
     if filas:
         return None
-    principales = _principales(cadena)
+    principales = _principales(cadena) or ["su sitio"]
     for patron, como in ((_NO_RESUELVE, "no resuelve"), (_RECHAZADA, "rechaza la conexión"),
                          (_TUNEL_5XX, "no se puede llegar")):
         hosts = [h for h in dominios_en(tramo, patron) if h in principales or h == "?"]

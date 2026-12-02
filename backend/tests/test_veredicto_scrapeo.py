@@ -180,6 +180,12 @@ def test_un_403_suelto_de_otra_cadena_hay_que_arreglarlo(tmp_path):
     assert _juzgar(carpeta, "Pigalle")["resultado"] == vs.HAY_QUE_ARREGLAR
 
 
+def test_una_cadena_que_no_esta_en_la_lista_de_dominios_no_rompe_el_veredicto():
+    linea = "2026-12-07 05:00:00,000 WARNING Inventada: Name or service not known"
+    externo = vs.causa_externa("Inventada", [linea], [{"tipo": "corte"}], 0)
+    assert externo == {"tipo": "caído", "dominios": ["su sitio"], "como": "no resuelve"}
+
+
 def test_un_proxy_que_bloquea_farmashop_es_la_red_no_el_bloqueo_por_pais(tmp_path):
     linea = ("2026-12-07 05:00:00,000 WARNING FarmaShop: {'cat': '2'}, intento 3/3 — "
              f"HTTPSConnectionPool(host='tienda.farmashop.com.uy', port=443): Max retries exceeded {_PROXY}")
