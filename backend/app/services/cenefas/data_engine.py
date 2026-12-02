@@ -18,7 +18,12 @@ import re
 
 import openpyxl
 
-from app.services.cenefas.formatters import fmt_price, parse_price_raw
+from app.services.cenefas.formatters import (
+    fmt_price,
+    parse_price_raw,
+    redondear_entero_y_decimal,
+    redondear_precios_en_texto,
+)
 from app.services.cenefas.variables import (
     CANONICAL_VARS,
     DECIMAL_OF,
@@ -185,14 +190,18 @@ def process_row(
         # partiendo bien, sin obligar a llenar las siete columnas de
         # decimales a mano.
         decimal_explicito = normalize_decimal(celda(decimal_var)) if decimal_var in h else ""
-        result[decimal_var] = decimal_explicito or decimal_auto
+        # Sin centavos (Ivan, 02/12/2026): el entero y su decimal se juntan en un
+        # solo precio redondeado (,50 o más sube; ,49 o menos baja).
+        result[var], result[decimal_var] = redondear_entero_y_decimal(entero, decimal_explicito or decimal_auto)
 
     # -- Texto: passthrough ----------------------------------------------
+    # Los precios dentro de un texto («Comprando 2, $69,50 la unidad.»), también
+    # sin centavos.
     for var in CANONICAL_VARS:
         if var in result:
             continue
         valor = celda(var)
-        result[var] = "" if valor is None else str(valor).strip()
+        result[var] = "" if valor is None else redondear_precios_en_texto(str(valor).strip())
 
     # -- El símbolo de moneda nunca puede faltar --------------------------
     # Un cartel con el precio pelado, sin "$" ni "U$S", es un cartel roto. El

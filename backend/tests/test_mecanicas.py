@@ -59,7 +59,7 @@ def test_combo_precio_real_en_precio_oferta_y_total_en_promo():
     assert m["promoOferta"] == 299.0        # el TOTAL del combo
     assert m["tipoOferta"] == "2x"          # SOLO la cantidad: el cartel se lee "2x $299"
     assert m["ofertaUno"] == ""             # ya no se autocompleta (2026-09-04)
-    assert m["mecanica"] == "Comprando 2, $149,50 la unidad."
+    assert m["mecanica"] == "Comprando 2, $150 la unidad."  # sin centavos desde el 02/12/2026 (Ivan): ,50 o más sube, ,49 o menos baja
     assert m["tipoOfertaComprando"] == "Comprando 2"
     assert m["unidad"] == "unidad"
     assert w == []
@@ -94,7 +94,7 @@ def test_mxn_precio_de_la_columna_y_literal_en_promo():
     # encima del precio. Hasta el 16/09/2026 tipoOferta tambien traia "2x1" y
     # el cartel lo decia dos veces (decision de Ivan).
     assert m["tipoOferta"] == ""
-    assert m["mecanica"] == "$49,50 la unidad."
+    assert m["mecanica"] == "$50 la unidad."  # sin centavos desde el 02/12/2026 (Ivan): ,50 o más sube, ,49 o menos baja
     assert w == []
 
 
@@ -158,7 +158,7 @@ def test_sin_columna_ofertadet_el_combo_se_infiere_de_oferta():
 def test_sin_columna_ofertadet_mxn_y_pvp():
     out, _ = construir_variables(
         {"codigo": "1", "ofertaDet": None, "oferta": "2x1", "precio": 49.5}, "X", {})
-    assert out["promoOferta"] == "2x1" and out["precioOferta"] == "49"
+    assert out["promoOferta"] == "2x1" and out["precioOferta"] == "50"  # 49,50 sin centavos (02/12/2026)
     # "PVP" no matchea ninguna forma -> precio fijo, como siempre
     out, _ = construir_variables(
         {"codigo": "2", "ofertaDet": None, "oferta": "PVP", "precio": 1290}, "X", {})
@@ -185,8 +185,8 @@ def test_banco_multiplicador_calcula_precio_y_decimal():
     out, _ = construir_variables(
         _fila("Precio fijo", "PVP", 1290), "Aspiradora", {},
         banco_multiplicador=0.85, banco_nombre="Scotia")
-    assert out["precioBanco"] == "1.096"          # 1290 * 0.85 = 1096.5
-    assert out["decimalPrecioBanco"] == ",50"
+    assert out["precioBanco"] == "1.097"          # 1290 * 0.85 = 1096,5: sin centavos, para arriba
+    assert out["decimalPrecioBanco"] == ""
     assert out["banco"] == "Scotia"
 
 
