@@ -34,10 +34,27 @@ export DATABASE_URL="${DATABASE_URL:-postgresql+asyncpg://relleno:relleno@localh
 export APP_SECRET_KEY="${APP_SECRET_KEY:-relleno}"
 export ENCRYPTION_KEY="${ENCRYPTION_KEY:-Y2q_vIGd2FgQ4CqY3Fh3du3ZehOWmx4pVHPfpJC44bA=}"
 
-PY="${PYTHON:-python3}"
+# El Python: 3.11 en un venv propio y con paquetes ya compilados, como la
+# noche (README, «Cómo probar»). Con el python3 de la nube, psycopg2-binary
+# no compila y pip no instala NADA (pasó en la prueba del 01/12/2026). PYTHON
+# pisa todo esto (una PC con su venv).
+if [ -n "${PYTHON:-}" ]; then
+  PY="$PYTHON"
+else
+  BASE="$(command -v python3.11 || command -v python3)"
+  echo "=== Instalando ($("$BASE" --version 2>&1)) $(date +%H:%M:%S)"
+  "$BASE" -m venv "$DIR/venv" && "$DIR/venv/bin/pip" install -q --prefer-binary -r requirements.txt > "$DIR/pip.log" 2>&1 \
+    || echo "!!! no se pudieron instalar las dependencias (ver $DIR/pip.log)"
+  PY="$DIR/venv/bin/python"
+fi
+
+# LIMITE_PAGINAS: para probar rápido (una o dos páginas por cadena).
+LIMITE=()
+[ -n "${LIMITE_PAGINAS:-}" ] && LIMITE=(--limite-paginas "$LIMITE_PAGINAS")
+
 for cadena in GDU Ta-Ta ElDorado LOi FarmaShop Pigalle BlackDog Electrohogar CoverCompany; do
   echo "=== $cadena $(date +%H:%M:%S) (tope $(tope "$cadena"))"
-  timeout "$(tope "$cadena")" "$PY" scripts/scrapeo_total.py --dir "$DIR" --cadenas "$cadena" --sin-excel \
+  timeout "$(tope "$cadena")" "$PY" scripts/scrapeo_total.py --dir "$DIR" --cadenas "$cadena" --sin-excel ${LIMITE[@]+"${LIMITE[@]}"} \
     || echo "!!! $cadena terminó con error o pasó el tope ($(tope "$cadena"))"
 done
 
