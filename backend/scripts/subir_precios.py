@@ -27,11 +27,19 @@ import json
 import logging
 import os
 import sys
+import unicodedata
 from pathlib import Path
 
 log = logging.getLogger("subir_precios")
 SIETE_DIAS = 7 * 24 * 3600
 TOPE_MB = 50.0
+
+
+def clave_segura(nombre: str) -> str:
+    """El nombre sin tildes. El Storage de Supabase rechaza las letras con tilde en
+    el nombre del archivo («Invalid key» con «Géant», 02/12/2026). El archivo se
+    baja con este nombre: «Precios Geant ….xlsx»."""
+    return unicodedata.normalize("NFKD", nombre).encode("ascii", "ignore").decode("ascii")
 
 
 def _cliente():
@@ -77,15 +85,18 @@ def subir(destino: Path, s3=None, bucket: str | None = None) -> dict:
     viejos = []
     for pagina in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket):
         viejos += [o["Key"] for o in pagina.get("Contents") or []]
-    for i in range(0, len(viejos), 1000):
-        s3.delete_objects(Bucket=bucket, Delete={"Objects": [{"Key": k} for k in viejos[i:i + 1000]]})
+    # De a uno: el borrado en lote (DeleteObjects) con el boto3 de ahora le llega al
+    # Storage de Supabase sin cuerpo («must have required property 'Body'», 02/12/2026).
+    # Son unos 15 archivos por semana.
+    for k in viejos:
+        s3.delete_object(Bucket=bucket, Key=k)
     log.info("Borrados %d archivos de la semana anterior", len(viejos))
 
     # 2 y 3. Se sube lo nuevo y se arma el link de cada uno.
     tipo = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     links = []
     for a in archivos:
-        clave = f"{indice['fecha']}/{a['archivo']}"
+        clave = f"{indice['fecha']}/{clave_segura(a['archivo'])}"
         s3.upload_file(str(destino / a["archivo"]), bucket, clave, ExtraArgs={"ContentType": tipo})
         url = s3.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": clave},
                                         ExpiresIn=SIETE_DIAS)

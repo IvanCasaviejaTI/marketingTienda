@@ -25,10 +25,13 @@ class S3Falso:
                 return [{"Contents": [{"Key": k} for k in list(objetos)]}]
         return P()
 
+    def delete_object(self, Bucket, Key):
+        self.borrados.append(Key)
+        self.objetos.pop(Key, None)
+
     def delete_objects(self, Bucket, Delete):
-        for o in Delete["Objects"]:
-            self.borrados.append(o["Key"])
-            self.objetos.pop(o["Key"], None)
+        # Con el boto3 de ahora, el Storage de Supabase lo rechaza: no se usa.
+        raise AssertionError("borrado en lote: el Storage de Supabase lo rechaza")
 
     def upload_file(self, ruta, Bucket, Key, ExtraArgs=None):
         self.subidos.append(Key)
@@ -59,6 +62,17 @@ def test_borra_lo_viejo_sube_lo_nuevo_y_arma_links_de_7_dias(tmp_path):
     assert set(s3.firmados) == {7 * 24 * 3600}
     assert [a["url"] for a in salida["archivos"]][0].startswith("https://s3.falso/2026-12-07/")
     assert json.loads((tmp_path / "links.json").read_text(encoding="utf-8"))["vence_en_dias"] == 7
+
+
+def test_los_nombres_van_sin_tildes(tmp_path):
+    # El Storage de Supabase contesta «Invalid key» con «Géant» (02/12/2026).
+    _carpeta(tmp_path, ["Precios Géant 2026-12-07.xlsx"])
+    s3 = S3Falso([])
+    salida = sp.subir(tmp_path, s3=s3, bucket="precios-semana")
+    assert s3.subidos == ["2026-12-07/Precios Geant 2026-12-07.xlsx"]
+    assert salida["archivos"][0]["archivo"] == "Precios Géant 2026-12-07.xlsx"  # el mail lo nombra bien
+    assert sp.clave_segura("Fernández Crespo, Piriápolis, Ñandú (parte 1 de 2).xlsx") == \
+        "Fernandez Crespo, Piriapolis, Nandu (parte 1 de 2).xlsx"
 
 
 def test_si_falta_un_archivo_no_borra_nada(tmp_path):
