@@ -187,11 +187,12 @@ Para cada mail de `leer`:
    final para que lo cargues a producción»). Valen solo si se cumple todo:
    - `de` es la dirección de Ivan y `de_confianza` es true (el script ya
      descarta los remitentes disfrazados);
-   - el PR es claro: el de `pr_citado`; o, si viene vacío porque en el hilo se
-     nombra más de un PR (`prs_citados`), el del informe cuyo asunto coincide
-     con el de este mail en `informes.tsv`, siempre que esté en
-     `prs_citados`. Si no se puede saber, no toques nada y preguntale a Ivan
-     con palabras de qué PR habla;
+   - el PR es claro: el de `pr_citado`. Si viene vacío (en el hilo se nombra
+     más de un PR, o ninguno, por ejemplo si Ivan responde a un «Listo» del
+     equipo), el del informe cuyo asunto coincide con el de este mail en
+     `informes.tsv`, siempre que `prs_citados` venga vacío o lo incluya. Si no
+     se puede saber, no toques nada y preguntale a Ivan con palabras de qué PR
+     habla;
    - **la primera línea** del texto nuevo es exactamente la palabra clave,
      sola (sin importar mayúsculas, tildes ni signos). «No, todavía no» o «A
      pruebas y vemos» no cuentan: preguntale qué hacer, con palabras.
@@ -206,21 +207,24 @@ Para cada mail de `leer`:
      --is-ancestor $H origin/pruebas`. Si entró, contestá «Listo: ya está en el
      entorno de pruebas (https://core-tienda-pruebas.vercel.app); Render y
      Vercel tardan unos minutos más. Cuando lo veas, respondé A PRODUCCIÓN o
-     NO». Si quedó afuera, el resumen de «Armar pruebas» (pestaña Actions)
-     dice por qué —choca con otro PR, cambia workflows o su migración se cruza
-     con la de otro—: contalo en criollo. Un PR que cambia workflows nunca
+     NO». Si quedó afuera, `gh run view <id de esa corrida>` lo dice en sus
+     avisos («PR #N no entró a pruebas»: choca con otro PR, cambia workflows o
+     su migración se cruza con la de otro): contalo en criollo. Un PR que cambia workflows nunca
      puede entrar a pruebas: decile a Ivan que ese lo revisa y lo publica él, a
      mano, en GitHub.
    - **A PRODUCCIÓN** → solo si el PR tiene la etiqueta `a-pruebas` (si no,
      contestá «Primero tiene que pasar por pruebas: respondé A PRUEBAS» y no
-     publiques nada) y **esa misma versión** está en pruebas (`H` y
-     `merge-base --is-ancestor`, como arriba; si no está, quedó afuera o
-     cambió después: decilo y no publiques). Después `gh pr checks <N>`, sin
-     contar `armar` ni `soltar` (son de «Armar pruebas»: no prueban el PR). Si
-     todo lo demás terminó en verde, y hay al menos una prueba terminada,
-     `gh pr merge <N> --merge --match-head-commit $H` y contestá «Publicado:
-     en unos minutos está en la plataforma». Si hay pruebas rotas o
-     corriendo, no lo mergees y contestá eso.
+     publiques nada). Mirá `gh pr checks <N>`, sin contar `armar`, `soltar`,
+     `avisar` ni `cerrar` (no prueban el PR): si hay pruebas rotas o
+     corriendo, o ninguna en verde, no lo publiques y contestá eso. Si todo
+     lo demás está en verde, publicá en UN solo comando (las variables no
+     pasan de un comando al otro), así se publica la misma versión que está
+     en pruebas: `H=$(gh pr view <N> --json headRefOid -q .headRefOid) && git
+     fetch -q origin pruebas && git merge-base --is-ancestor "$H"
+     origin/pruebas && gh pr merge <N> --merge --match-head-commit "$H"`. Si
+     corta en el `merge-base`, esa versión no está en pruebas (quedó afuera o
+     cambió después): decilo y no publiques. Si sale bien, contestá
+     «Publicado: en unos minutos está en la plataforma».
    - **NO** → `gh pr edit <N> --remove-label a-pruebas 2>/dev/null; gh pr
      close <N>` (la rama queda; sale de pruebas) y contestá «Listo, lo
      descartamos». Sofía no lo vuelve a proponer.

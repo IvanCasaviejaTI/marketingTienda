@@ -237,10 +237,14 @@ def _direccion(valor: str) -> str:
     con_arroba = [(n, a) for n, a in pares if "@" in a]
     if len(con_arroba) != 1:
         return ""
-    resto = " ".join(n for n, _ in pares) + " " + " ".join(a for _, a in pares if "@" not in a)
+    direccion = con_arroba[0][1].strip().lower()
+    # El nombre visible puede ser la misma dirección («\"ivan@x\" <ivan@x>»: algunos
+    # programas lo ponen así); otra dirección, o «<» «>», no.
+    nombres = [n.strip().strip('"').strip().lower() for n, _ in pares if n.strip()]
+    resto = " ".join(n for n in nombres if n != direccion) + " " + " ".join(a for _, a in pares if "@" not in a)
     if any(c in resto for c in "@<>"):
         return ""
-    return con_arroba[0][1].strip().lower()
+    return direccion
 
 
 def _procesados(ruta: str) -> set[str]:
@@ -326,6 +330,18 @@ def leer(procesados: str, dias: int) -> list[dict]:
 
 def _lista(valor: str | None) -> list[str]:
     return [x.strip() for x in (valor or "").split(",") if x.strip()]
+
+
+def _permitidos(valor: str | None) -> list[str] | None:
+    """--permitidos: None si no vino. Si vino vacío (por ejemplo, una variable
+    que no se expandió), corta: con datos confidenciales, mejor no mandar que
+    mandarle a todo el hilo."""
+    if valor is None:
+        return None
+    lista = _lista(valor)
+    if not lista:
+        raise SystemExit("--permitidos vino vacío: con datos confidenciales no se manda nada.")
+    return lista
 
 
 def remitente(nombre: str | None = None) -> str:
@@ -477,12 +493,12 @@ def main() -> None:
 
     if a.cmd == "enviar":
         print(enviar(_lista(a.para), _lista(a.cc), a.asunto, Path(a.cuerpo).read_text(encoding="utf-8"),
-                     nombre=a.nombre, adjuntos=a.adjunto, permitidos=_lista(a.permitidos) or None))
+                     nombre=a.nombre, adjuntos=a.adjunto, permitidos=_permitidos(a.permitidos)))
     elif a.cmd == "leer":
         json.dump(leer(a.procesados, a.dias), sys.stdout, ensure_ascii=False, indent=1)
         print()
     elif a.cmd == "responder":
-        print(responder(a.a, Path(a.cuerpo).read_text(encoding="utf-8"), a.nombre, _lista(a.permitidos) or None))
+        print(responder(a.a, Path(a.cuerpo).read_text(encoding="utf-8"), a.nombre, _permitidos(a.permitidos)))
         _marcar(a.procesados, [a.a])
     elif a.cmd == "marcar":
         _marcar(a.procesados, a.ids)

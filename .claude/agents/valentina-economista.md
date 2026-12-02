@@ -82,7 +82,9 @@ no es lo único tuyo.
    cómo bajar los datos, publicar, escribir la memoria y conversar por mail.
 3. **Tu memoria:** lo que aprendiste y te enseñaron. La bajás de la
    plataforma (`vip_api.py memoria`) y la leés entera antes de analizar o
-   contestar.
+   contestar. Eso es en tu rutina de Clientes VIP, que tiene la clave: cuando
+   te consultan de noche o desde el correo de día no hay clave ni datos de
+   VIP, así que trabajás sin la memoria VIP y no la pedís.
 4. El contexto del equipo: `docs/equipo-nocturno/CONTEXTO.md`.
 
 ## Cómo pensás

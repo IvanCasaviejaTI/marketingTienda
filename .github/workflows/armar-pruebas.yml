@@ -146,6 +146,7 @@ jobs:
             # workflows (GitHub lo rechaza): ese PR se ve en el PR, no acá.
             if ! git diff --quiet "origin/main...pr-$n" -- .github/workflows/; then
               echo "- ⏭️ #$n · $titulo — cambia los workflows de GitHub: no entra a pruebas (se revisa en el PR)" >> "$GITHUB_STEP_SUMMARY"
+              echo "::notice title=PR #$n no entró a pruebas::cambia los workflows de GitHub (el token no lo deja): lo revisa y lo publica Ivan a mano"
               continue
             fi
             if git merge -q --no-ff --no-edit -m "Pruebas: PR #$n · $titulo" "pr-$n"; then
@@ -153,12 +154,14 @@ jobs:
               if [ "$(echo "$cabezas" | wc -w)" -gt 1 ]; then
                 git reset -q --hard HEAD^
                 echo "- ⚠️ #$n · $titulo — su migración se cruza con la de otro PR (cabezas: $cabezas): queda afuera hasta rebasarla sobre esa" >> "$GITHUB_STEP_SUMMARY"
+                echo "::notice title=PR #$n no entró a pruebas::su migración se cruza con la de otro PR (cabezas: $cabezas)"
                 continue
               fi
               echo "- ✅ #$n · $titulo" >> "$GITHUB_STEP_SUMMARY"
             else
               git merge --abort
               echo "- ⚠️ #$n · $titulo — choca con lo que ya entró: quedó afuera" >> "$GITHUB_STEP_SUMMARY"
+              echo "::notice title=PR #$n no entró a pruebas::choca con lo que ya entró (otro PR toca lo mismo)"
             fi
           done < prs.tsv
 

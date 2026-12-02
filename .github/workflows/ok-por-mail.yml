@@ -155,9 +155,10 @@ jobs:
                           `(quedó afuera, o cambió después de que lo mandaste). Respondé **A PRUEBAS** para mandarlo de nuevo. Detalle: ${resumenPruebas}`);
               return;
             }
-            // Los checks de «Armar pruebas» (armar, soltar) no prueban el PR: no cuentan.
+            // Los checks de «Armar pruebas» (armar, soltar) y los del aviso por GitHub
+            // (avisar, cerrar) no prueban el PR: no cuentan.
             const corridas = (await github.paginate(github.rest.checks.listForRef, { owner, repo, ref: sha, per_page: 100 }))
-              .filter((c) => !["armar", "soltar"].includes(c.name));
+              .filter((c) => !["armar", "soltar", "avisar", "cerrar"].includes(c.name));
             const { data: estado } = await github.rest.repos.getCombinedStatusForRef({ owner, repo, ref: sha });
             const pendientes = corridas.filter((c) => c.status !== "completed").map((c) => c.name)
               .concat(estado.statuses.filter((s) => s.state === "pending").map((s) => s.context));
@@ -171,7 +172,9 @@ jobs:
               await decir(`Todavía no: las pruebas siguen corriendo (${pendientes.join(", ")}). Respondé **A PRODUCCIÓN** de nuevo en unos minutos.`);
               return;
             }
-            if (!corridas.length && !estado.statuses.length) {
+            const enVerde = corridas.filter((c) => c.status === "completed" && c.conclusion === "success").length
+              + estado.statuses.filter((s) => s.state === "success").length;
+            if (!enVerde) {
               await decir(`Todavía no hay pruebas automáticas terminadas en esta versión del PR #${pr.number}. ` +
                           "Respondé **A PRODUCCIÓN** de nuevo en unos minutos.");
               return;

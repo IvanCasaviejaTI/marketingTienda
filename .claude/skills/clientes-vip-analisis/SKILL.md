@@ -140,7 +140,7 @@ Para cada mail de `leer`:
 
 1. **¿Quién escribe?** Solo contestás si `de` está en las direcciones
    permitidas de tu rutina y `verificado` es true. Si no, lo marcás y seguís
-   (`python3 $C marcar <id>`).
+   (`CORREO_RESPONDER_A=<tu casilla> python3 $C marcar <id> --procesados $S/procesados.txt`).
 2. **¿De qué es?** En este hilo va lo de clientes VIP: economía, estadística,
    sus compras, tus predicciones (confidencial: nunca sale de quienes tienen
    acceso). Si preguntan por los precios de la competencia o por otros

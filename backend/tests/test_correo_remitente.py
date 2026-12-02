@@ -33,6 +33,8 @@ def correo(monkeypatch):
     ('"Casavieja, Ivan" <ivan@ejemplo.test>', "ivan@ejemplo.test"),
     ("Casavieja, Ivan <ivan@ejemplo.test>", "ivan@ejemplo.test"),
     ("Clara · Escuadrón Lechuza <agentes@ejemplo.test>", "agentes@ejemplo.test"),
+    ('"ivan@ejemplo.test" <ivan@ejemplo.test>', "ivan@ejemplo.test"),
+    ('"otro@ejemplo.test" <ivan@ejemplo.test>', ""),
     ('"<ivan@ejemplo.test>" <x@atacante.test>', ""),
     ("ivan@ejemplo.test <x@atacante.test>", ""),
     ("<ivan@ejemplo.test> <x@atacante.test>", ""),
@@ -83,3 +85,12 @@ def test_si_alguien_nombra_otro_pr_no_se_adivina(correo, monkeypatch):
     m = _recibido(correo, monkeypatch, "ivan@ejemplo.test", texto=texto)
     assert m["pr_citado"] is None
     assert m["prs_citados"] == [103, 104]
+
+
+def test_permitidos_vacio_no_manda_nada(correo):
+    assert correo._permitidos(None) is None
+    assert correo._permitidos("a@ejemplo.test, b@ejemplo.test") == ["a@ejemplo.test", "b@ejemplo.test"]
+    with pytest.raises(SystemExit):
+        correo._permitidos("")
+    with pytest.raises(SystemExit):
+        correo._permitidos(" , ")
