@@ -16,6 +16,10 @@ Storage (no para la base).
    sucursales. Lo lee la página «Descargar todo» (frontend/app/descargas/precios),
    que junta las partes en el navegador (Ivan, 02/12/2026: «un botón que diga
    descargar todo»). El link a esa página queda en links.json («descargar_todo»).
+5. Deja en links.json, para que el mail lo diga tal cual, cuánto baja cada
+   «Descargar todo» y de qué tope («aviso_descargar_todo»): el Storage es el del
+   proyecto de producción, y el plan gratis de Supabase da 5 GB de transferencia
+   por mes para la base, Auth y Storage juntos (revisión del 02/12/2026).
 
     python scripts/subir_precios.py --destino /tmp/precios/excel
 
@@ -43,6 +47,17 @@ log = logging.getLogger("subir_precios")
 SIETE_DIAS = 7 * 24 * 3600
 TOPE_MB = 50.0
 PAGINA_DESCARGA = "https://core-tienda.vercel.app/descargas/precios"
+# Lo que da el plan gratis de Supabase de transferencia por mes, para la base, Auth y
+# Storage juntos. Pasado el tope, Supabase puede restringir el proyecto entero, base incluida.
+TOPE_TRANSFERENCIA_GB = 5
+
+
+def aviso_de_transferencia(mb: float) -> str:
+    """Lo que dice el mail de los precios debajo del link de «Descargar todo» (revisión del
+    02/12/2026): cada bajada completa sale del Storage del proyecto de producción."""
+    return (f"Cada «Descargar todo» baja unos {max(1, round(mb))} MB del Storage de la plataforma, que en el plan "
+            f"gratis tiene un tope de {TOPE_TRANSFERENCIA_GB} GB de transferencia por mes compartido con su base de "
+            "datos: conviene bajarlo una vez y compartir el archivo, no el link.")
 
 
 def clave_segura(nombre: str) -> str:
@@ -95,11 +110,13 @@ def subir(destino: Path, s3=None, bucket: str | None = None) -> dict:
     archivos = indice.get("archivos") or []
     if not archivos:
         raise SystemExit("indice.json no trae archivos: no hay nada para subir (y no se borra lo anterior).")
+    mb_total = 0.0
     for a in archivos:
         ruta = destino / a["archivo"]
         if not ruta.exists():
             raise SystemExit(f"Falta {a['archivo']}: no se sube nada (y no se borra lo anterior).")
         mb = ruta.stat().st_size / 1_048_576
+        mb_total += mb
         if mb > TOPE_MB:
             raise SystemExit(f"{a['archivo']} pesa {mb:.1f} MB: el Storage acepta hasta {TOPE_MB:.0f}.")
         productos = a.get("productos")
@@ -153,7 +170,9 @@ def subir(destino: Path, s3=None, bucket: str | None = None) -> dict:
     descargar_todo = f"{pagina_descarga}?m={quote(firmar(clave), safe='')}"
     log.info("Subido el manifiesto: «Descargar todo» va a %s", pagina_descarga)
 
+    # 5. Lo que el mail dice debajo de ese link: cuánto baja y de qué tope.
     salida = {"fecha": indice["fecha"], "vence_en_dias": 7, "vence": vence, "descargar_todo": descargar_todo,
+              "aviso_descargar_todo": aviso_de_transferencia(mb_total),
               "archivos": links, "cadenas": indice.get("cadenas"), "faltan": indice.get("faltan")}
     (destino / "links.json").write_text(json.dumps(salida, ensure_ascii=False, indent=1), encoding="utf-8")
     return salida

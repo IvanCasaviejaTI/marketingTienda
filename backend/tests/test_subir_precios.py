@@ -150,3 +150,20 @@ def test_un_indice_sin_productos_por_sucursal_no_borra_nada(tmp_path):
     with pytest.raises(SystemExit, match="productos"):
         sp.subir(tmp_path, s3=s3, bucket="precios-semana")
     assert s3.borrados == [] and s3.subidos == []
+
+
+def test_links_json_trae_para_el_mail_cuanto_baja_descargar_todo_y_de_que_tope(tmp_path):
+    # Revisión del 02/12/2026: cada «Descargar todo» baja todas las partes del Storage del proyecto
+    # de producción, y el plan gratis de Supabase da 5 GB de transferencia por mes para la base, Auth
+    # y Storage juntos. El mail lo dice tal cual, con lo que pesan las partes de esa semana.
+    nombres = ["Precios Disco 2026-12-07 (parte 1 de 2).xlsx", "Precios Disco 2026-12-07 (parte 2 de 2).xlsx"]
+    _carpeta(tmp_path, nombres)
+    for nombre, mb in zip(nombres, (3.4, 1.2)):
+        with (tmp_path / nombre).open("r+b") as f:
+            f.truncate(int(mb * 1_048_576))
+    salida = sp.subir(tmp_path, s3=S3Falso([]), bucket="precios-semana")
+    aviso = salida["aviso_descargar_todo"]
+    assert aviso.startswith("Cada «Descargar todo» baja unos 5 MB del Storage de la plataforma")
+    assert "tope de 5 GB de transferencia por mes compartido con su base de datos" in aviso
+    assert aviso.endswith("conviene bajarlo una vez y compartir el archivo, no el link.")
+    assert json.loads((tmp_path / "links.json").read_text(encoding="utf-8"))["aviso_descargar_todo"] == aviso
