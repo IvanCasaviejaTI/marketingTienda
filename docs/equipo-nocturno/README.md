@@ -107,10 +107,19 @@ pasa, cerrala con lo que haya y seguí.
      imágenes: **el mail** (corto, para Ivan) y **el detalle** (para el PR).
    - **a) Con cambios.** Push de la rama y PR contra `main` con el título
      del mail y **el detalle** como descripción. Ningún commit empieza con
-     `[Nocturno]` (era el aviso viejo por GitHub). Después, el mail de
-     Clara con el pie del PR (skill `correo-del-equipo`, *El informe de cada
-     noche*) a las direcciones de la rutina, firmado `--nombre Clara`. Si no
-     pudiste abrir el PR, el pie lleva el link a la rama y lo decís.
+     `[Nocturno]` (era el aviso viejo por GitHub). **Antes del mail,
+     comprobá que entró al entorno de pruebas**: el workflow «Armar pruebas»
+     tarda un par de minutos (`gh run list --workflow armar-pruebas.yml
+     --limit 1`); después, `git fetch -q origin pruebas && git merge-base
+     --is-ancestor <último commit de la rama> origin/pruebas`. Si entró,
+     «Cómo verlo» dice que ya está en pruebas (Render y Vercel tardan unos
+     minutos más en desplegarlo). Si no entró, el resumen de esa corrida
+     (pestaña Actions) dice por qué —choca con otro PR, cambia workflows o
+     su migración se cruza con la de otro— y «Cómo verlo» lo cuenta en
+     criollo: no se dice «ya está» sin haberlo comprobado. Después, el mail
+     de Clara con el pie del PR (skill `correo-del-equipo`, *El informe de
+     cada noche*) a las direcciones de la rutina, firmado `--nombre Clara`.
+     Si no pudiste abrir el PR, el pie lleva el link a la rama y lo decís.
    - **b) Sin cambios.** Solo el mail de Clara, con el pie de las noches sin
      cambios. No hace falta rama.
    - Anotá el informe en `informes.tsv` y subí el cuaderno.
@@ -282,8 +291,9 @@ antes de dar el ok, hay además un entorno de pruebas que queda andando:
 - **Qué tiene:** `main` + cada PR abierto contra `main` (no borrador, de una
   rama de este repo). Lo arma `.github/workflows/armar-pruebas.yml` cada vez
   que cambia `main` o un PR; Render y Vercel lo despliegan solos (~5 a 10
-  minutos). Un PR que choca con otro, o que cambia workflows de GitHub, queda
-  afuera y se dice en el resumen de esa corrida (pestaña Actions).
+  minutos). Un PR que choca con otro, que cambia workflows de GitHub o cuya
+  migración se cruza con la de otro PR, queda afuera y se dice en el resumen
+  de esa corrida (pestaña Actions).
 - **La IA es simulada** (`backend/scripts/servidor_de_pruebas.py`, elección
   de Ivan): Don Tino, el dictado y la revisión de piezas contestan con reglas,
   sin gastar. Sirve para ver pantallas, permisos y flujos, no para juzgar lo
@@ -292,14 +302,33 @@ antes de dar el ok, hay además un entorno de pruebas que queda andando:
   campanita.
 - **Se duerme:** el servidor es gratis, en un espacio de Render aparte para no
   gastar las horas gratis de producción. A los 15 minutos sin uso se duerme y
-  la primera vez tarda ~1 minuto en contestar.
+  la primera vez tarda ~1 minuto en contestar. Para eso lleva
+  `MANTENER_DESPIERTO_MIN=0`: sin esa variable, el servidor se pide `/health`
+  cada 10 minutos y no se duerme nunca. Supabase pausa un proyecto gratis
+  después de una semana sin uso: si pasa, se reactiva desde Supabase.
 - **Las cuentas:** las tres de arriba se crean solas al arrancar
   (`ENTORNO_DE_PRUEBAS=true` y las `CLAVE_...` en las variables del servicio);
   `/health` dice `"entorno": "pruebas"`. Las claves están en las
   instrucciones de las rutinas, nunca en el repo ni en un mail.
+- **Las variables del servidor de pruebas** (en Render, nunca en el repo):
+  `ENTORNO_DE_PRUEBAS=true` y las tres `CLAVE_...`; `DATABASE_URL` de la base
+  de pruebas; `APP_SECRET_KEY` y `ENCRYPTION_KEY` propias, no las de
+  producción; `APP_ALLOWED_ORIGINS` = la web de pruebas;
+  `MANTENER_DESPIERTO_MIN=0`, `SYNC_INTERVAL_HOURS=0`,
+  `WATCHLIST_CHECK_INTERVAL_HOURS=0`, `CAMPAIGN_ALERTS_CHECK_INTERVAL_HOURS=0`,
+  `COTIZACION_AUTO_UPDATE=false` y `CENEFAS_CURADURIA=false`. **Ninguna clave
+  de producción** (ni de mail, ni de Meta, Google o Anthropic): el servidor
+  corre código de PR que todavía nadie aprobó. Arranca con
+  `python scripts/servidor_de_pruebas.py`.
+- **El orden en que se armó:** el workflow y `servidor_de_pruebas.py`
+  entraron a `main` antes de crear el servicio, porque un PR que cambia
+  workflows no entra a pruebas (el que los trajo no se pudo ver ahí).
 - **Si una migración de un PR descartado deja la base trabada** (el servidor
   no arranca: "Can't locate revision"), se avisa a Ivan: la base de pruebas se
-  vacía y se vuelve a crear, no se arregla a mano.
+  vacía y se vuelve a crear, no se arregla a mano. El resumen de «Armar
+  pruebas» lo avisa cuando se va una migración que ya estaba en pruebas. Dos
+  PR con migraciones colgadas de la misma no llegan a trabarla: el segundo
+  queda afuera hasta rebasarlo sobre el primero.
 
 ## Límites
 
@@ -350,7 +379,7 @@ bien en una pantalla chica. Párrafos de 3 líneas como mucho; nada de tablas
 emojis o colores de gravedad (🔴🟠🟡), nombres de los agentes, palabras del
 proceso (cuaderno, recorrido, zona, capas, «a ciegas», hallazgos), cuántas
 pantallas o capturas se miraron, nombres de archivos, de variables o de
-ramas, y links que no sean las imágenes.
+ramas, y links que no sean las imágenes o el del entorno de pruebas.
 
 ```markdown
 ### ✨ Qué cambia

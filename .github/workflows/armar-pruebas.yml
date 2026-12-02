@@ -13,15 +13,25 @@
 #   (push -f) cada vez. No hay nada que guardar ahí.
 # - Los PR que vienen de un fork NO entran: el repo es público y sería
 #   desplegar código de cualquiera en el servidor de pruebas.
-# - Si un PR choca con lo que ya entró, queda afuera y se dice en el resumen
-#   de la corrida (pestaña Actions); los demás entran igual. Lo mismo uno que
-#   cambia workflows de GitHub: el token de acá no puede subir eso.
+# - Queda afuera, y se dice en el resumen de la corrida (pestaña Actions), el PR
+#   que choca con lo que ya entró, el que cambia workflows de GitHub (el token
+#   de acá no puede subir eso) y el que trae una migración que se cruza con la
+#   de otro PR (dos cabezas de alembic: el servidor no arrancaría).
+#
+# Revisado el 01/12/2026 por revisores con escépticos (8 hallazgos confirmados):
+# - pull_request_target y no pull_request: corre aunque el PR tenga conflictos
+#   (con pull_request GitHub no lo dispara y pruebas quedaba con la versión
+#   vieja) y siempre con ESTE archivo de main, no el del PR. Es seguro porque
+#   acá no se ejecuta nada del PR: solo fetch, merge y push.
+# - Se trae el main del momento: los eventos pueden llegar desordenados.
+# - Si la lista de PR falla, el paso corta ANTES de pisar `pruebas` (antes,
+#   un error de la API dejaba pruebas = main, en verde y sin avisar).
 name: Armar pruebas
 
 on:
   push:
     branches: [main]
-  pull_request:
+  pull_request_target:
     branches: [main]
     types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, closed]
   workflow_dispatch:
@@ -37,13 +47,14 @@ concurrency:
 
 jobs:
   armar:
-    # Un PR desde un fork no tiene permiso de escritura: ni lo intenta.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # Un PR desde un fork no entra a pruebas: ni lo intenta.
+    if: github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
       - name: main + los PR abiertos
@@ -53,11 +64,16 @@ jobs:
           set -u
           git config user.name "Entorno de pruebas"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # El main de ESTE momento, y la rama pruebas de antes (si existe).
+          git fetch -q origin +refs/heads/main:refs/remotes/origin/main
+          git fetch -q origin +refs/heads/pruebas:refs/remotes/origin/pruebas 2>/dev/null || true
           git checkout -q -B pruebas origin/main
 
-          gh pr list --repo "$GITHUB_REPOSITORY" --base main --state open --limit 50 \
-            --json number,isDraft,isCrossRepository,title \
-            --jq '.[] | select((.isDraft | not) and (.isCrossRepository | not)) | "\(.number)\t\(.title)"' \
+          # Sin tubería: si la API falla, `set -e` corta acá, antes de tocar pruebas.
+          gh pr list --repo "$GITHUB_REPOSITORY" --base main --state open --limit 100 \
+            --json number,isDraft,isCrossRepository,title > prs.json
+          jq -r '.[] | select((.isDraft | not) and (.isCrossRepository | not)) | "\(.number)\t\(.title)"' prs.json \
             | sort -n > prs.tsv
 
           {
@@ -72,17 +88,39 @@ jobs:
             git fetch -q origin "refs/pull/$n/head:pr-$n"
             # El token de este workflow no puede subir cambios a otros
             # workflows (GitHub lo rechaza): ese PR se ve en el PR, no acá.
-            if git diff --name-only "origin/main...pr-$n" | grep -q '^\.github/workflows/'; then
+            if ! git diff --quiet "origin/main...pr-$n" -- .github/workflows/; then
               echo "- ⏭️ #$n · $titulo — cambia los workflows de GitHub: no entra a pruebas (se revisa en el PR)" >> "$GITHUB_STEP_SUMMARY"
               continue
             fi
             if git merge -q --no-ff --no-edit -m "Pruebas: PR #$n · $titulo" "pr-$n"; then
+              cabezas=$(python3 backend/scripts/cabezas_de_migraciones.py backend/migrations/versions --lista)
+              if [ "$(echo "$cabezas" | wc -w)" -gt 1 ]; then
+                git reset -q --hard HEAD^
+                echo "- ⚠️ #$n · $titulo — su migración se cruza con la de otro PR (cabezas: $cabezas): queda afuera hasta rebasarla sobre esa" >> "$GITHUB_STEP_SUMMARY"
+                continue
+              fi
               echo "- ✅ #$n · $titulo" >> "$GITHUB_STEP_SUMMARY"
             else
               git merge --abort
               echo "- ⚠️ #$n · $titulo — choca con lo que ya entró: quedó afuera" >> "$GITHUB_STEP_SUMMARY"
             fi
           done < prs.tsv
+
+          # Una migración que estaba en pruebas y ya no está (un PR descartado o
+          # que quedó afuera) deja la base de pruebas trabada: hay que vaciarla.
+          if git rev-parse -q --verify origin/pruebas > /dev/null; then
+            se_van=$(comm -23 \
+              <(git ls-tree --name-only origin/pruebas backend/migrations/versions/ | sort) \
+              <(git ls-tree --name-only HEAD backend/migrations/versions/ | sort))
+            if [ -n "$se_van" ]; then
+              {
+                echo
+                echo "⚠️ **Se van migraciones que ya estaban en pruebas** — la base de pruebas va a quedar trabada (\"Can't locate revision\"): hay que vaciarla."
+                echo "$se_van" | sed 's/^/  - /'
+              } >> "$GITHUB_STEP_SUMMARY"
+              echo "::warning::Se van migraciones que ya estaban en pruebas: hay que vaciar la base de pruebas."
+            fi
+          fi
 
           git push -q -f origin pruebas
           echo >> "$GITHUB_STEP_SUMMARY"
