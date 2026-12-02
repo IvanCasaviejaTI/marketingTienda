@@ -190,6 +190,8 @@ def _app(usuario, monkeypatch, api=None, *, usados=0):
 
     registrados: list = []
     consultas: list = []
+    # Lo que pasó, en orden: el commit de la sesión del pedido y el pedido a la IA.
+    orden: list = []
 
     class SesionFalsa:
         async def scalar(self, consulta, *_a, **_k):
@@ -198,6 +200,9 @@ def _app(usuario, monkeypatch, api=None, *, usados=0):
 
         async def execute(self, *_a, **_k):  # guia.tiene_local: no tiene local
             return SimpleNamespace(first=lambda: None)
+
+        async def commit(self):
+            orden.append("commit")
 
     async def db_falsa():
         yield SesionFalsa()
@@ -209,10 +214,15 @@ def _app(usuario, monkeypatch, api=None, *, usados=0):
         registrados.append((user_id, uso))
 
     api = api or _ApiQueNoSeLlama()
+
+    def cliente_de_la_ia():
+        orden.append("ia")
+        return api.cliente()
+
     monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-ant-simulada")
     monkeypatch.setattr(settings, "CLARA_ACTIVA", True)
     monkeypatch.setattr(settings, "CLARA_POR_DIA_Y_PERSONA", 150)
-    monkeypatch.setattr(ia_cliente, "cliente_anthropic", api.cliente)
+    monkeypatch.setattr(ia_cliente, "cliente_anthropic", cliente_de_la_ia)
     monkeypatch.setattr(clara, "registrar_uso", registrar)
     limiter.reset()
     app = FastAPI()
@@ -221,7 +231,7 @@ def _app(usuario, monkeypatch, api=None, *, usados=0):
     app.include_router(rutas.router)
     app.dependency_overrides[get_db] = db_falsa
     app.dependency_overrides[get_current_user] = usuario_actual
-    return SimpleNamespace(cliente=TestClient(app), registrados=registrados, consultas=consultas, api=api)
+    return SimpleNamespace(cliente=TestClient(app), registrados=registrados, consultas=consultas, api=api, orden=orden)
 
 
 PEDIDO = {"mensaje": "¿Quiénes son?", "historial": [], "por_voz": True}
@@ -378,6 +388,20 @@ def test_el_pedido_y_la_respuesta_de_punta_a_punta(monkeypatch):
     assert [(uid, tokens_de(uso)) for uid, uso in app.registrados] == [(7, (8_900, 60))]
 
 
+def test_la_sesion_del_pedido_se_suelta_antes_de_hablar_con_la_ia(monkeypatch):
+    """FastAPI cierra la sesión de Depends(get_db) recién después de mandar
+    toda la respuesta: sin un commit antes del stream, la conexión quedaba
+    tomada («idle in transaction») mientras Clara habla. El uso se registra
+    después, con una sesión propia."""
+    import ia_simulada as sim
+
+    app = _app(ANA, monkeypatch, sim.ApiGrabada([sim.mensaje([sim.texto("Hola.")])]))
+    r = app.cliente.post("/clara/hablar", json=PEDIDO)
+    assert r.status_code == 200 and _dicho(_eventos(r)) == "Hola."
+    assert app.orden == ["commit", "ia"]
+    assert len(app.registrados) == 1
+
+
 def test_el_superadmin_le_habla_sin_tener_la_lista(monkeypatch):
     import ia_simulada as sim
 
@@ -450,9 +474,10 @@ def test_si_la_ia_no_contesta_el_sdk_reintenta_una_vez_y_avisa(monkeypatch):
     assert app.registrados == []  # no llegó nada: no hay uso
 
 
-def test_si_tarda_de_mas_se_corta_sin_asyncio_timeout(monkeypatch):
-    """El tiempo máximo se revisa entre trozo y trozo (TIEMPO_MAXIMO_S), con
-    un transporte que tarda en mandar cada evento."""
+def test_si_tarda_de_mas_entre_trozos_se_corta(monkeypatch):
+    """El tiempo máximo (TIEMPO_MAXIMO_S) corta aunque falte texto, con un
+    transporte que tarda en mandar cada evento. El plazo va solo en la espera
+    de cada evento, nunca alrededor de un `yield`."""
     import anthropic
     import httpx
     import ia_simulada as sim
@@ -462,8 +487,11 @@ def test_si_tarda_de_mas_se_corta_sin_asyncio_timeout(monkeypatch):
 
     async def manejar(request):
         async def de_a_poco():
-            for p in partes:
-                await asyncio.sleep(0.03)
+            # El message_start (con la entrada) enseguida, como la API; lo
+            # demás, de a uno cada 50 ms: las 10 partes tardarían 450 ms.
+            for i, p in enumerate(partes):
+                if i:
+                    await asyncio.sleep(0.05)
                 yield p.encode("utf-8")
         return httpx.Response(200, content=de_a_poco(), headers={"content-type": "text/event-stream"})
 
@@ -472,13 +500,144 @@ def test_si_tarda_de_mas_se_corta_sin_asyncio_timeout(monkeypatch):
             return anthropic.AsyncAnthropic(api_key="sk-ant-simulada-no-es-una-clave",
                                             http_client=httpx.AsyncClient(transport=httpx.MockTransport(manejar)))
 
+    from app.services.ai_usage_service import tokens_de
+
     app = _app(ANA, monkeypatch, Lenta())
-    monkeypatch.setattr(clara, "TIEMPO_MAXIMO_S", 0.05)
+    monkeypatch.setattr(clara, "TIEMPO_MAXIMO_S", 0.12)
     eventos = _eventos(app.cliente.post("/clara/hablar", json=PEDIDO))
     fin = eventos[-1]
     assert fin["tipo"] == "fin" and fin["cortada"] is True and fin["motivo"] == "tiempo"
     assert _dicho(eventos) != RESPUESTA  # no llegó todo
-    assert app.registrados  # lo que se sabe del uso, igual
+    # Lo que se sabe del uso, igual: la entrada llegó con el message_start.
+    assert [tokens_de(uso)[0] for _uid, uso in app.registrados] == [900]
+
+
+_PING = 'event: ping\ndata: {"type": "ping"}\n\n'
+
+
+def _sse_en_partes(m: dict) -> list[str]:
+    import ia_simulada as sim
+
+    return [p + "\n\n" for p in sim.flujo(m).decode("utf-8").split("\n\n") if p]
+
+
+def _cliente_con_flujo(flujo, respuestas: list | None = None):
+    """Un AsyncAnthropic de verdad cuyo transporte manda lo que `flujo()`
+    (un generador asíncrono de bytes) vaya dando, cuando lo dé."""
+    import anthropic
+    import httpx
+
+    async def manejar(request):
+        r = httpx.Response(200, content=flujo(), headers={"content-type": "text/event-stream"})
+        if respuestas is not None:
+            respuestas.append(r)
+        return r
+
+    return anthropic.AsyncAnthropic(api_key="sk-ant-simulada-no-es-una-clave",
+                                    http_client=httpx.AsyncClient(transport=httpx.MockTransport(manejar)))
+
+
+def test_el_tiempo_maximo_corre_tambien_mientras_razona(monkeypatch):
+    """Mientras el modelo razona no le llega ningún evento al código: el
+    razonamiento viene omitido y los `ping` de la API se los traga el SDK (y
+    no dejan saltar el plazo de lectura). Antes el tiempo máximo se miraba
+    solo al llegar un evento, así que una respuesta podía pasarse de los 40 s;
+    ahora corta igual, sin esperar al texto."""
+    import time
+
+    import ia_simulada as sim
+    from app.services.ai_usage_service import tokens_de
+
+    partes = _sse_en_partes(sim.mensaje([sim.pensamiento(), sim.texto(RESPUESTA)], entrada=900, salida=60,
+                                        cache_leido=8_000))
+    cerrada = []
+
+    async def razonando():
+        try:
+            for p in partes[:2]:  # message_start y el arranque del razonamiento
+                yield p.encode("utf-8")
+            for _ in range(100):  # 5 s de pings, como mientras razona
+                await asyncio.sleep(0.05)
+                yield _PING.encode("utf-8")
+            for p in partes[2:]:
+                yield p.encode("utf-8")
+        finally:
+            cerrada.append(True)
+
+    class Pensativa:
+        def cliente(self):
+            return _cliente_con_flujo(razonando)
+
+    app = _app(ANA, monkeypatch, Pensativa())
+    monkeypatch.setattr(clara, "TIEMPO_MAXIMO_S", 0.3)
+    antes = time.monotonic()
+    eventos = _eventos(app.cliente.post("/clara/hablar", json=PEDIDO))
+    tardo = time.monotonic() - antes
+    # Cortó mientras razonaba: sin texto, y sin esperar los 5 s de pings.
+    assert eventos == [{**eventos[-1], "tipo": "fin", "motivo": "tiempo", "cortada": True}]
+    assert tardo < 2.5, tardo
+    assert cerrada == [True]  # se cerró la conexión con la IA
+    # La entrada (con la caché) ya se sabía: queda registrada.
+    assert [(uid, tokens_de(uso)) for uid, uso in app.registrados] == [(7, (8_900, 1))]
+
+
+@pytest.mark.parametrize("como", ["cancelado", "cerrado"])
+def test_si_la_persona_corta_se_registra_lo_que_se_sabe_y_se_cierra_la_ia(monkeypatch, como):
+    """Si la persona se va o toca «Callar», la página corta el pedido y
+    Starlette cancela el generador mientras espera a la IA (o lo cierra con
+    aclose si quedó en un `yield`). Igual se registra lo que se usó, blindado
+    contra la cancelación (el registro tiene esperas adentro), y se cierra la
+    conexión con la IA, que deja de generar y de cobrar."""
+    import anyio
+
+    import ia_simulada as sim
+    from app.api.routes import clara as rutas
+    from app.services import ia_cliente
+    from app.services.ai_usage_service import tokens_de
+
+    partes = _sse_en_partes(sim.mensaje([sim.texto(RESPUESTA)], entrada=900, salida=60, cache_leido=8_000))
+    cerrada, respuestas, registrados = [], [], []
+
+    async def y_sigue_generando():
+        try:
+            for p in partes[:3]:  # message_start, el arranque del texto y el primer pedazo
+                yield p.encode("utf-8")
+            await asyncio.sleep(3_600)
+            yield b""
+        finally:
+            cerrada.append(True)
+
+    async def registrar(user_id, uso):
+        await anyio.sleep(0)  # sin el blindaje, la cancelación cortaría acá
+        registrados.append((user_id, tokens_de(uso)))
+
+    monkeypatch.setattr(clara, "registrar_uso", registrar)
+    monkeypatch.setattr(ia_cliente, "cliente_anthropic", lambda: _cliente_con_flujo(y_sigue_generando, respuestas))
+    system = clara.system(ANA, AHORA, None, tiene_don_tino=True, por_voz=True)
+    mensajes = clara.mensajes([], "¿Quiénes son?")
+
+    async def escenario():
+        eventos = []
+        if como == "cancelado":
+            async with anyio.create_task_group() as grupo:
+                async def escuchar():
+                    async for e in rutas._respuesta(system, mensajes, 7):
+                        eventos.append(e)
+                        grupo.cancel_scope.cancel()  # la persona cortó
+
+                grupo.start_soon(escuchar)
+        else:
+            generador = rutas._respuesta(system, mensajes, 7)
+            eventos.append(await generador.__anext__())
+            await generador.aclose()
+        return eventos
+
+    eventos = anyio.run(escenario)
+    assert len(eventos) == 1 and '"tipo": "texto"' in eventos[0]
+    assert registrados == [(7, (8_900, 1))]
+    assert respuestas[0].is_closed
+    if como == "cancelado":
+        assert cerrada == [True]
 
 
 # ---------------------------------------------------------------------------

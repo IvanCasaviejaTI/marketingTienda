@@ -2,7 +2,7 @@
 import { create } from "zustand";
 import { claraApi } from "@/lib/api";
 import { DICHOS, dichoDeError } from "@/lib/clara/dichos";
-import { MAX_MENSAJE, historialParaClara, leerEventos, type MensajeClara } from "@/lib/clara/eventos";
+import { MAX_MENSAJE, historialParaClara, leerRespuesta, type MensajeClara } from "@/lib/clara/eventos";
 
 /**
  * La conversación con Clara (02/12/2026): en memoria, sin `persist`. Se va al
@@ -29,7 +29,11 @@ interface EstadoDeLaConversacion {
   decirLocal: (texto: string) => void;
   /** Le manda a Clara lo que dijo o escribió la persona y lee la respuesta a medida que llega. */
   enviar: (texto: string, avisos: AvisosDelPedido) => Promise<void>;
-  /** Corta el pedido en curso (la persona tocó Callar o se fue): queda lo que llegó, marcado. */
+  /**
+   * Corta el pedido en curso (la persona tocó Callar o se fue): queda lo que
+   * llegó, marcado. Lo suelta enseguida (`enviando` pasa a false ya): lo que
+   * le queda por cerrar no frena al pedido siguiente ni le habla a la página.
+   */
   cortar: () => void;
   /** Borra la conversación. */
   borrar: () => void;
@@ -38,9 +42,11 @@ interface EstadoDeLaConversacion {
 /** Un pedido entero no espera más que esto (el servidor corta a los 40 s). */
 const ESPERA_TOTAL_MS = 45_000;
 
+/** Un pedido: cada uno con lo suyo, así uno que se está cerrando no toca al siguiente. */
+type Pedido = { ctrl: AbortController; cortadoPorLaPersona: boolean };
+
 let siguienteId = 1;
-let controlador: AbortController | null = null;
-let cortadoPorLaPersona = false;
+let enCurso: Pedido | null = null;
 
 export const useClara = create<EstadoDeLaConversacion>((set, get) => ({
   mensajes: [],
@@ -80,9 +86,9 @@ export const useClara = create<EstadoDeLaConversacion>((set, get) => ({
         };
       });
 
-    const ctrl = new AbortController();
-    controlador = ctrl;
-    cortadoPorLaPersona = false;
+    const pedido: Pedido = { ctrl: new AbortController(), cortadoPorLaPersona: false };
+    enCurso = pedido;
+    const { ctrl } = pedido;
     const tope = setTimeout(() => ctrl.abort(), ESPERA_TOTAL_MS);
     let yaDijo = false;
     let termino = false;
@@ -96,50 +102,33 @@ export const useClara = create<EstadoDeLaConversacion>((set, get) => ({
         } catch {
           // Sin cuerpo (o no es JSON): alcanza con el código.
         }
+        // Si mientras tanto lo cortaron, no dice nada: lo resuelve el catch.
+        if (ctrl.signal.aborted) throw new Error("Cortado");
         const dicho = dichoDeError(r.status, detalle);
+        termino = true;
         conError(dicho);
         avisos.alError(dicho, { estado: r.status, yaHabiaDicho: false });
         return;
       }
       const lector = r.body?.getReader();
       if (!lector) throw new Error("La respuesta llegó sin cuerpo");
-      const decodificador = new TextDecoder();
-      let resto = "";
-      while (!termino) {
-        const { done, value } = await lector.read();
-        if (value) resto += decodificador.decode(value, { stream: true });
-        // Al terminar, lo que quedó cierra su último evento.
-        if (done) resto += decodificador.decode() + "\n\n";
-        const leido = leerEventos(resto);
-        resto = leido.resto;
-        for (const e of leido.eventos) {
-          if (termino) break;
-          if (e.tipo === "texto") {
-            yaDijo = true;
-            cambiar((m) => ({ ...m, texto: m.texto + e.texto }));
-            avisos.alTexto(e.texto);
-          } else if (e.tipo === "fin") {
-            termino = true;
-            cambiar((m) => ({ ...m, estado: e.cortada ? "cortado" : "listo" }));
-            avisos.alFin({ cortada: e.cortada, motivo: e.motivo });
-          } else {
-            termino = true;
-            conError(DICHOS.seMeCorto);
-            avisos.alError(DICHOS.seMeCorto, { estado: r.status, yaHabiaDicho: yaDijo });
-          }
-        }
-        if (done) break;
-      }
-      if (termino) {
-        lector.cancel().catch(() => {});
+      const final = await leerRespuesta(lector, (pedazo) => {
+        yaDijo = true;
+        cambiar((m) => ({ ...m, texto: m.texto + pedazo }));
+        avisos.alTexto(pedazo);
+      });
+      termino = true;
+      if (final.como === "fin") {
+        cambiar((m) => ({ ...m, estado: final.cortada ? "cortado" : "listo" }));
+        avisos.alFin({ cortada: final.cortada, motivo: final.motivo });
       } else {
-        // Se cerró sin «fin» ni «error»: se cortó en el camino.
+        // Un error del servidor con el stream abierto, o se cerró sin «fin»: se cortó en el camino.
         conError(DICHOS.seMeCorto);
         avisos.alError(DICHOS.seMeCorto, { estado: r.status, yaHabiaDicho: yaDijo });
       }
     } catch {
       if (termino) return;
-      if (cortadoPorLaPersona) {
+      if (pedido.cortadoPorLaPersona) {
         // Queda lo que llegó, marcado «la cortaste»; si no había llegado nada, no queda nada.
         set((s) => ({
           mensajes: s.mensajes.flatMap((m) =>
@@ -153,15 +142,21 @@ export const useClara = create<EstadoDeLaConversacion>((set, get) => ({
       avisos.alError(dicho, { estado: null, yaHabiaDicho: yaDijo });
     } finally {
       clearTimeout(tope);
-      if (controlador === ctrl) controlador = null;
-      set({ enviando: false });
+      // Si la persona lo cortó, ya se soltó en `cortar` (y puede haber otro en curso).
+      if (enCurso === pedido) {
+        enCurso = null;
+        set({ enviando: false });
+      }
     }
   },
 
   cortar: () => {
-    if (!controlador) return;
-    cortadoPorLaPersona = true;
-    controlador.abort();
+    const pedido = enCurso;
+    if (!pedido) return;
+    enCurso = null;
+    pedido.cortadoPorLaPersona = true;
+    pedido.ctrl.abort();
+    set({ enviando: false });
   },
 
   borrar: () => {

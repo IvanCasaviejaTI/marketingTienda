@@ -182,13 +182,19 @@ export default function ClaraPage() {
   // El oído se arma después (necesita alTurno): su «cancelar» se guarda acá.
   const cancelarOidoRef = useRef<() => void>(() => {});
 
-  /** Si solo la nombraron, contesta la pantalla; si no, va al servidor. */
-  const alTurno = useCallback((texto: string) => {
+  /**
+   * Si solo la nombraron, contesta la pantalla; si no, va al servidor.
+   * Devuelve si tomó el turno: si todavía hay un pedido en curso, no, y el
+   * oído sigue escuchando (si no, el micrófono quedaba apagado con la
+   * pantalla diciendo «Te escucho»).
+   */
+  const alTurno = useCallback((texto: string): boolean => {
+    if (useClara.getState().enviando) return false;
     // El micrófono se corta ya: Clara va a hablar.
     cancelarOidoRef.current();
     if (!esSoloMiNombre(texto)) {
       enviarAClara(texto, true);
-      return;
+      return true;
     }
     conversando.current = true;
     mover("OYO_TURNO");
@@ -201,6 +207,7 @@ export default function ClaraPage() {
       decirFrase(DICHOS.siMeNombras);
       alTerminarDeHablar();
     }, 250);
+    return true;
   }, [enviarAClara, mover, decirFrase, alTerminarDeHablar]);
 
   const alPausa = useCallback((motivo: MotivoDePausa) => {
@@ -385,6 +392,22 @@ export default function ClaraPage() {
     sin_oido: t("clara.estadoQuieta", "No te estoy escuchando"),
   }[estado];
 
+  // Lo que no anda del micrófono, con palabras de Clara (las de useDictado son las del brief).
+  const avisoDelMicrofono = oido.problema && {
+    sin_permiso: t("clara.micSinPermiso", "No tengo permiso para usar el micrófono. Habilitalo en el navegador (el candadito de la barra de direcciones) y tocá «Hablar con Clara». Mientras tanto, escribime."),
+    no_deja: t("clara.micNoDeja", "El navegador no me deja escucharte en esta pantalla. Escribime y te contesto."),
+    sin_microfono: t("clara.micNoHay", "No encuentro un micrófono. Escribime y te contesto."),
+    sin_conexion: t("clara.micSinConexion", "Para escucharte, el navegador necesita conexión a internet. Fijate la conexión y tocá «Hablar con Clara», o escribime."),
+    se_corto: t("clara.micSeCorto", "Se cortó el micrófono. Tocá «Hablar con Clara» para seguir, o escribime."),
+  }[oido.problema];
+
+  // La conversación vacía invita a lo que se puede hacer ahora.
+  const conversacionVacia = estado === "descansando"
+    ? t("clara.vaciaDescansando", "Todavía no hablaron.")
+    : oido.disponible === false
+      ? t("clara.vaciaSinOido", "Todavía no hablaron. Escribile y te contesta.")
+      : t("clara.vacia", "Todavía no hablaron. Tocá «Hablar con Clara» o escribile.");
+
   return (
     <div className="mx-auto w-full max-w-6xl">
       <header className="mb-4">
@@ -449,8 +472,8 @@ export default function ClaraPage() {
               {t("clara.sinVoz", "Este navegador no tiene una voz en castellano: te contesto por escrito.")}
             </p>
           )}
-          {oido.error && quieta && (
-            <p className="max-w-md text-center text-sm text-amber-800 dark:text-amber-300">{oido.error}</p>
+          {avisoDelMicrofono && quieta && (
+            <p className="max-w-md text-center text-sm text-amber-800 dark:text-amber-300">{avisoDelMicrofono}</p>
           )}
 
           <ControlesDeClara
@@ -476,6 +499,7 @@ export default function ClaraPage() {
           mensajes={mensajes}
           onEnviar={(texto) => enviarAClara(texto, false)}
           puedeEnviar={!enviando && estado !== "pensando" && estado !== "descansando"}
+          vacia={conversacionVacia}
           nota={ES_PRUEBAS ? t("clara.notaPruebas", "En pruebas, Clara contesta con frases armadas, sin la IA de verdad.") : null}
         />
       </div>

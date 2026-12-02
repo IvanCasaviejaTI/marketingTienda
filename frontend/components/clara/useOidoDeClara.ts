@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDictado } from '@/components/ia/useDictado'
 import { turnoValido } from '@/lib/clara/estado'
+import {
+  CUENTA_NUEVA, alCortarseLaEscucha, problemaDelMicrofono, seguirEscuchando,
+  type CuentaDeReinicios, type ProblemaDelMicrofono,
+} from '@/lib/clara/oido'
 
 /**
  * El oído de Clara: la escucha de una conversación, encima del dictado del
@@ -15,20 +19,16 @@ import { turnoValido } from '@/lib/clara/estado'
  *   cumplirse, si vale como turno (no solo «eh», «mmm»), se manda. Si el
  *   navegador termina solo con algo pendiente (Safari y Chrome de Android lo
  *   hacen después de cada frase), se manda en ese momento.
- * - Reinicio solo: si el reconocimiento termina y todavía hay que escuchar,
- *   vuelve a arrancar a los 250 ms (hasta 5 veces por minuto). Sin permiso o
- *   sin micrófono no reintenta; sin conexión, hasta 3 veces, cada vez más
- *   espaciadas.
+ * - Reinicio solo: si el reconocimiento termina, todavía hay que escuchar y
+ *   no quedó un turno para mandar (nada, una muletilla, o la página no lo
+ *   tomó), vuelve a arrancar (lib/clara/oido.ts decide cuándo y hasta
+ *   cuántas veces). Sin permiso o sin micrófono no reintenta.
  * - 90 s escuchando sin que nadie hable: se pausa.
  */
 
 export const SILENCIO_FIN_DE_TURNO_MS = 1200
 export const INACTIVIDAD_MS = 90_000
 const ESPERA_TRAS_HABLAR_MS = 300
-const REINICIO_MS = 250
-const MAX_REINICIOS_POR_MINUTO = 5
-const MAX_REINTENTOS_DE_RED = 3
-const FATALES = new Set(['not-allowed', 'service-not-allowed', 'audio-capture'])
 
 export type MotivoDePausa = 'inactividad' | 'error' | 'reintentos'
 
@@ -41,8 +41,8 @@ export type OidoDeClara = {
   provisorio: string
   /** Lo confirmado que todavía no se mandó. */
   pendiente: string
-  /** El problema con el micrófono, dicho para la persona (sin permiso, sin micrófono…). */
-  error: string | null
+  /** Lo que no anda del micrófono (sin permiso, sin micrófono…); la página lo dice con sus palabras. */
+  problema: ProblemaDelMicrofono | null
   /** Prende el micrófono ya (en el toque de «Hablar con Clara»: Safari pide un toque). */
   empezar: () => void
   /** Lo corta ya, sin mandar lo pendiente. */
@@ -52,18 +52,21 @@ export type OidoDeClara = {
 export function useOidoDeClara({ escuchar, alTurno, alPausa }: {
   /** Si el estado es «escuchando». */
   escuchar: boolean
-  /** La persona terminó de decir algo que vale. */
-  alTurno: (texto: string) => void
+  /**
+   * La persona terminó de decir algo que vale. Devuelve si la página lo tomó:
+   * si no (por ejemplo, todavía se está cerrando el pedido anterior), el oído
+   * sigue escuchando.
+   */
+  alTurno: (texto: string) => boolean
   /** Hay que dejar de escuchar: nadie habla, un error del micrófono o demasiados reinicios. */
-  alPausa: (motivo: MotivoDePausa, mensaje: string | null) => void
+  alPausa: (motivo: MotivoDePausa) => void
 }): OidoDeClara {
   const [pendiente, setPendiente] = useState('')
   const pendienteRef = useRef('')
   const silencio = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const reinicio = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const inactividad = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const reinicios = useRef<number[]>([])
-  const reintentosDeRed = useRef(0)
+  const cuenta = useRef<CuentaDeReinicios>(CUENTA_NUEVA)
   // Si hay que escuchar (el estado) y si el corte lo pidió la página.
   const quiere = useRef(escuchar)
   const cancelado = useRef(false)
@@ -75,12 +78,12 @@ export function useOidoDeClara({ escuchar, alTurno, alPausa }: {
     setPendiente('')
   }, [])
 
-  /** Manda lo pendiente si vale como turno; si no («eh»), lo descarta. */
-  const entregar = useCallback(() => {
+  /** Manda lo pendiente si vale como turno («eh» no) y devuelve si la página lo tomó. Lo pendiente se suelta igual. */
+  const entregar = useCallback((): boolean => {
     clearTimeout(silencio.current)
     const texto = pendienteRef.current.trim()
     vaciar()
-    if (texto && turnoValido(texto)) avisos.current.alTurno(texto)
+    return turnoValido(texto) && avisos.current.alTurno(texto)
   }, [vaciar])
 
   const dictado = useDictado(tramo => {
@@ -121,8 +124,7 @@ export function useOidoDeClara({ escuchar, alTurno, alPausa }: {
       detener()
       return
     }
-    reinicios.current = []
-    reintentosDeRed.current = 0
+    cuenta.current = CUENTA_NUEVA
     cancelado.current = false
     const t = setTimeout(() => {
       // Lo que quedó de antes no se muestra.
@@ -145,7 +147,7 @@ export function useOidoDeClara({ escuchar, alTurno, alPausa }: {
   useEffect(() => {
     clearTimeout(inactividad.current)
     if (!escuchar) return
-    inactividad.current = setTimeout(() => avisos.current.alPausa('inactividad', null), INACTIVIDAD_MS)
+    inactividad.current = setTimeout(() => avisos.current.alPausa('inactividad'), INACTIVIDAD_MS)
     return () => clearTimeout(inactividad.current)
   }, [escuchar, dictado.provisorio, pendiente])
 
@@ -155,39 +157,27 @@ export function useOidoDeClara({ escuchar, alTurno, alPausa }: {
     const estaba = antes.current
     antes.current = dictado.escuchando
     if (!estaba || dictado.escuchando || !quiere.current || cancelado.current) return
-    if (pendienteRef.current.trim()) {
-      entregar()
-      return
-    }
+    clearTimeout(silencio.current)
     const codigo = dictado.codigoDeError
-    if (codigo && FATALES.has(codigo)) {
-      avisos.current.alPausa('error', dictado.error)
+    const ahora = Date.now()
+    const texto = pendienteRef.current
+    vaciar()
+    let decision = alCortarseLaEscucha(texto, codigo, cuenta.current, ahora)
+    if (decision.que === 'turno') {
+      if (avisos.current.alTurno(decision.texto)) return
+      // La página no lo tomó: hay que seguir escuchando igual.
+      decision = seguirEscuchando(codigo, cuenta.current, ahora)
+    }
+    if (decision.que === 'pausar') {
+      avisos.current.alPausa(decision.motivo)
       return
     }
-    let espera = REINICIO_MS
-    if (codigo === 'network') {
-      reintentosDeRed.current += 1
-      if (reintentosDeRed.current > MAX_REINTENTOS_DE_RED) {
-        avisos.current.alPausa('error', dictado.error)
-        return
-      }
-      espera = 1000 * 2 ** (reintentosDeRed.current - 1)
-    } else if (codigo !== 'no-speech') {
-      // «No se escuchó nada» llega solo después de unos segundos de silencio:
-      // no es un bucle, y la pausa por silencio es la de los 90 s.
-      const ahora = Date.now()
-      reinicios.current = reinicios.current.filter(t => ahora - t < 60_000)
-      if (reinicios.current.length >= MAX_REINICIOS_POR_MINUTO) {
-        avisos.current.alPausa('reintentos', null)
-        return
-      }
-      reinicios.current.push(ahora)
-    }
+    cuenta.current = decision.cuenta
     clearTimeout(reinicio.current)
     reinicio.current = setTimeout(() => {
       if (quiere.current && !cancelado.current) empezarDictado()
-    }, espera)
-  }, [dictado.escuchando, dictado.codigoDeError, dictado.error, entregar, empezarDictado])
+    }, decision.esperaMs)
+  }, [dictado.escuchando, dictado.codigoDeError, vaciar, empezarDictado])
 
   useEffect(() => () => {
     clearTimeout(silencio.current)
@@ -200,8 +190,7 @@ export function useOidoDeClara({ escuchar, alTurno, alPausa }: {
     escuchando: dictado.escuchando,
     provisorio: dictado.provisorio,
     pendiente: escuchar ? pendiente : '',
-    // «No se escuchó nada» no es un problema en una conversación: reinicia callada.
-    error: dictado.codigoDeError === 'no-speech' ? null : dictado.error,
+    problema: problemaDelMicrofono(dictado.codigoDeError),
     empezar,
     cancelar,
   }

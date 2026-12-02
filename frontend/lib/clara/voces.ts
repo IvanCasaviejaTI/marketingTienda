@@ -1,5 +1,6 @@
 /**
- * Qué voz usa Clara: la mejor en castellano que tenga este navegador.
+ * Qué voz usa Clara: la mejor en castellano que tenga este navegador (y qué
+ * hace la cola de frases cuando una termina con un error).
  *
  * Las voces dependen del navegador y de la máquina. En Edge suelen estar las
  * «Natural» de Uruguay y Argentina (rioplatenses de verdad); en Chrome, lo
@@ -83,4 +84,21 @@ export function elegirVoz<V extends VozLike>(voces: readonly V[], preferida?: st
     if (suya) return suya
   }
   return enCastellano[0] ?? null
+}
+
+/**
+ * Qué hace la cola de la voz (components/clara/useVozDeClara.ts) cuando una
+ * frase termina con un error: con «not-allowed» el navegador no la deja
+ * hablar sin un toque, así que queda bloqueada (y guarda la frase para el
+ * toque); con cualquier otro, esa frase terminó y sigue con la próxima (o
+ * cierra la cola y la página vuelve a escuchar).
+ *
+ * También «interrupted» y «canceled»: los cortes de Clara (Callar, el vigía,
+ * irse de la página) sueltan los avisos de la frase antes de cancelar, así que
+ * esos solo llegan por un corte de afuera (en el iPhone, una llamada o Siri).
+ * Si la cola se quedara esperando, la página seguiría en «Hablando» con el
+ * micrófono apagado hasta que alguien tocara Callar.
+ */
+export function trasUnErrorDeVoz(codigo: string): 'seguir' | 'bloquear' {
+  return codigo === 'not-allowed' ? 'bloquear' : 'seguir'
 }

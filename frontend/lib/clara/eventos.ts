@@ -1,6 +1,7 @@
 /**
  * Lo que va y viene con el servidor (POST /clara/hablar): la conversación, el
- * historial que viaja con cada pregunta y los eventos del stream (SSE).
+ * historial que viaja con cada pregunta, los eventos del stream (SSE) y la
+ * lectura de la respuesta a medida que llega.
  *
  * Puro, sin React ni `window` y sin imports de fuera de lib/clara: lo prueba
  * `npm run test:clara`.
@@ -74,6 +75,47 @@ export function leerEventos(pendiente: string): { eventos: EventoClara[]; resto:
     }
   }
   return { eventos, resto }
+}
+
+/** Lo que hace falta del lector de la respuesta (`response.body.getReader()`): así se prueba sin navegador. */
+export type LectorDeBytes = {
+  read(): Promise<{ done: boolean; value?: Uint8Array }>
+  cancel(): Promise<void>
+}
+
+/** Cómo terminó una respuesta: con su `fin`, con un `error` del servidor, o cerrada sin ninguno de los dos. */
+export type FinDeLaRespuesta =
+  | { como: 'fin'; cortada: boolean; motivo: string | null }
+  | { como: 'error' }
+  | { como: 'sin_fin' }
+
+/**
+ * Lee la respuesta de POST /clara/hablar a medida que llega: cada pedazo de
+ * texto va a `alTexto`, en orden, hasta el primer `fin` o `error` (lo que
+ * venga después no se lee: se suelta el lector). Si se cerró sin ninguno de
+ * los dos, se cortó en el camino. Si se aborta el pedido (Callar, o se pasó
+ * del tiempo), `read()` tira y esto también: lo resuelve quien llama.
+ */
+export async function leerRespuesta(lector: LectorDeBytes, alTexto: (texto: string) => void): Promise<FinDeLaRespuesta> {
+  const decodificador = new TextDecoder()
+  let resto = ''
+  for (;;) {
+    const { done, value } = await lector.read()
+    if (value) resto += decodificador.decode(value, { stream: true })
+    // Al terminar, lo que quedó cierra su último evento.
+    if (done) resto += decodificador.decode() + '\n\n'
+    const leido = leerEventos(resto)
+    resto = leido.resto
+    for (const e of leido.eventos) {
+      if (e.tipo === 'texto') {
+        alTexto(e.texto)
+        continue
+      }
+      lector.cancel().catch(() => {})
+      return e.tipo === 'fin' ? { como: 'fin', cortada: e.cortada, motivo: e.motivo } : { como: 'error' }
+    }
+    if (done) return { como: 'sin_fin' }
+  }
 }
 
 /**

@@ -119,6 +119,13 @@ async def hablar(
         tiene_don_tino=externos.puede_tener(current_user, "ai.don_tino"), por_voz=body.por_voz,
     )
     mensajes = clara.mensajes([t.model_dump() for t in body.historial], texto)
+    # La sesión del pedido (Depends(get_db)) vive hasta que se termina de
+    # mandar la respuesta: FastAPI cierra las dependencias con `yield`
+    # después del stream. Sin este commit, la conexión quedaba tomada («idle
+    # in transaction») mientras Clara habla, hasta 40 s por turno. Así vuelve
+    # al pool; `current_user` se sigue pudiendo usar (expire_on_commit=False)
+    # y el uso se registra con una sesión propia (clara.registrar_uso).
+    await db.commit()
     return StreamingResponse(
         _respuesta(system, mensajes, current_user.id),
         media_type="text/event-stream",
@@ -132,6 +139,11 @@ async def _respuesta(system: list[dict], mensajes: list[dict], user_id: int):
     - Reintentos: los hace el SDK (max_retries=1) si el pedido falla antes de
       empezar (conexión, 429, 5xx). A mitad del stream no: se repetiría lo que
       ya se dijo.
+    - El tiempo máximo (clara.TIEMPO_MAXIMO_S) se pone en la espera de cada
+      evento y nunca alrededor de un `yield`: así corre también mientras el
+      modelo razona, cuando no llega nada (el razonamiento viene omitido y el
+      SDK se traga los `ping` de la API, que además evitan que salte el plazo
+      de lectura).
     - Si la persona se va o toca «Callar», la página corta el pedido: se
       cancela este generador, el `async with` cierra la conexión con
       Anthropic (deja de generar y de cobrar) y el `finally` registra lo que se
@@ -155,15 +167,25 @@ async def _respuesta(system: list[dict], mensajes: list[dict], user_id: int):
             messages=mensajes,
             output_config={"effort": clara.ESFUERZO},
         ) as stream:
-            # Los eventos y no solo el texto: así el tiempo máximo se revisa
-            # también mientras razona.
-            async for evento in stream:
+            while True:
+                restante = limite - reloj.time()
+                if restante <= 0:
+                    cortada = True
+                    break
+                try:
+                    # Solo la espera del próximo evento, sin ningún `yield` adentro.
+                    async with asyncio.timeout(restante) as plazo:
+                        evento = await anext(stream)
+                except StopAsyncIteration:
+                    break
+                except TimeoutError:
+                    if not plazo.expired():
+                        raise
+                    cortada = True
+                    break
                 if evento.type == "content_block_delta" and evento.delta.type == "text_delta" and evento.delta.text:
                     dijo_algo = True
                     yield _evento({"tipo": "texto", "texto": evento.delta.text})
-                if reloj.time() > limite:
-                    cortada = True
-                    break
             if not cortada:
                 final = await stream.get_final_message()
 

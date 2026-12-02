@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject } from 'react'
 import type { RelojDeBoca } from './CaraDeClara'
 import { MS_POR_UNIDAD, calibrar, lineaDeVisemas, msDeIndice, unidadesDeFrase } from '@/lib/clara/visemas'
-import { elegirVoz, vocesEnCastellano } from '@/lib/clara/voces'
+import { elegirVoz, trasUnErrorDeVoz, vocesEnCastellano } from '@/lib/clara/voces'
 
 /**
  * La voz de Clara: speechSynthesis del navegador, frase por frase.
@@ -20,6 +20,9 @@ import { elegirVoz, vocesEnCastellano } from '@/lib/clara/voces'
  *   (si no, Chrome a veces la descarta).
  * - Un vigía por frase da por terminada la que no avisó a los (duración
  *   estimada + 3 s).
+ * - Cada corte de Clara (Callar, el vigía, irse de la página) vacía la cola
+ *   y suelta los avisos de la frase ANTES de cancelar: Firefox avisa el corte
+ *   con `end` y, con la cola llena, seguiría con la frase siguiente.
  * - La reproducción automática: si la primera frase no arranca en 1,5 s, o
  *   llega un error «not-allowed», queda `bloqueada` (la página muestra «Tocá
  *   para escucharla» y en el toque `desbloquear()` repite lo que no salió).
@@ -234,14 +237,15 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
       if (actual.current !== u) return
       soltarActual()
       reloj.current.frase = null
-      if (e.error === 'not-allowed') {
+      if (trasUnErrorDeVoz(e.error) === 'bloquear') {
         // No la dejan hablar sin un toque: se guarda la frase para el toque.
         cola.current.unshift(frase)
         bloqueadaRef.current = true
         setBloqueada(true)
         return
       }
-      if (e.error === 'interrupted' || e.error === 'canceled') return
+      // Esta frase terminó (también si la cortó algo de afuera, como una
+      // llamada en el iPhone): sigue con la próxima o cierra la cola.
       siguiente()
     }
 
@@ -280,7 +284,13 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
     alTerminar.current = avisar
   }, [])
 
-  const callar = useCallback(() => {
+  /**
+   * Corta ya, sin tocar el estado de React: vacía la cola, suelta los avisos
+   * de la frase y recién después cancela. En ese orden, ningún aviso del
+   * corte (Firefox lo avisa con `end`; Chrome, con un error «interrupted»)
+   * llega a la cola, así que no dice la frase siguiente.
+   */
+  const cortarYa = useCallback(() => {
     cola.current = []
     alTerminar.current = null
     clearTimeout(demora.current)
@@ -291,11 +301,15 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
       ultimoCancel.current = performance.now()
     }
     reloj.current.frase = null
+  }, [reloj, soltarActual])
+
+  const callar = useCallback(() => {
+    cortarYa()
     bloqueadaRef.current = false
     setBloqueada(false)
     setHablando(false)
     setFraseActual('')
-  }, [reloj, soltarActual])
+  }, [cortarYa])
 
   const desbloquear = useCallback(() => {
     bloqueadaRef.current = false
@@ -315,12 +329,9 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
     }
   }, [])
 
-  // Al irse de la página, que no siga hablando en otra pantalla.
-  useEffect(() => () => {
-    clearTimeout(vigia.current)
-    clearTimeout(demora.current)
-    sintetizador()?.cancel()
-  }, [])
+  // Al irse de la página, que no siga hablando en otra pantalla: lo mismo
+  // que Callar (con cancelar solo, la cola seguía en Firefox).
+  useEffect(() => () => cortarYa(), [cortarYa])
 
   const voces = useMemo(
     () => enCastellano.map(v => ({ uri: v.voiceURI, nombre: v.name, idioma: v.lang })),

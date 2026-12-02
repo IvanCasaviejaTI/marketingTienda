@@ -54,9 +54,11 @@ MAX_RESPUESTA_TOKENS = 1_500
 ESFUERZO = "low"
 
 # El plazo de lectura del SDK (sin un byte en tanto tiempo, se corta) y el
-# tiempo máximo de una respuesta, que se revisa entre trozo y trozo. Nada de
-# asyncio.timeout alrededor de los `yield`: el plazo seguiría corriendo con
-# el generador suspendido y el corte caería en el código de Starlette.
+# tiempo máximo de una respuesta. El máximo se pone en la espera de cada
+# evento del stream (también mientras el modelo razona y no llega nada: los
+# `ping` de la API se los traga el SDK y no dejan saltar el de lectura), y
+# nunca alrededor de un `yield`: el plazo seguiría corriendo con el generador
+# suspendido y el corte caería en el código de Starlette.
 TIEMPO_POR_LECTURA_S = 20.0
 TIEMPO_MAXIMO_S = 40.0
 
@@ -226,8 +228,10 @@ def resumen_de_uso(uso: Any) -> dict:
 
 
 def _abrir_sesion():
-    # Una sesión propia: la del pedido (Depends(get_db)) ya se cerró cuando
-    # el stream se está mandando. Las pruebas la cambian por una de mentira.
+    # Una sesión propia: la del pedido (Depends(get_db)) se suelta con un
+    # commit antes de abrir el stream (ver la ruta), y el uso se registra al
+    # final, aunque la persona haya cortado. Las pruebas la cambian por una de
+    # mentira.
     from app.core.database import AsyncSessionLocal
 
     return AsyncSessionLocal()
