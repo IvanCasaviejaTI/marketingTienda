@@ -100,12 +100,12 @@ from app.core.rate_limit import limiter
 from app.models.calendario import CalendarioBarra, CalendarioRevision, CalendarioRevisionMundo, CalendarioTarea
 from app.models.entregas import (
     CalendarioComentario, CalendarioDecision, CalendarioEntrega, CalendarioFase, CalendarioMarca, CalendarioVersion,
-    CalendarioVersionImagen, CalendarioVersionZip,
+    CalendarioVersionArchivo, CalendarioVersionImagen, CalendarioVersionZip,
 )
 from app.models.revision_ia import CalendarioRevisionIA
 from app.models.user import User
 from app.services import entregas as reglas
-from app.services import materiales, revision_ia, sin_accion, tipos_de_tarea
+from app.services import materiales, nombres_de_archivos, revision_ia, sin_accion, tipos_de_tarea
 from app.services.espacio import MB, entra, exigir_lugar, hay_lugar
 from app.services.entregas import (
     MAX_BYTES_IMAGEN, MAX_BYTES_MINIATURA, MAX_IMAGENES, MAX_MARCAS, NoPuedeDecidir, FaseExistente,
@@ -264,6 +264,9 @@ class EntregaConfig(BaseModel):
     brief: dict | None = None
     aprobadores: list[int] = Field(..., max_length=reglas.MAX_APROBADORES)
     fases: list[FasePedida] = Field(..., max_length=reglas.MAX_FASES)
+    # Cada archivo que se entrega lleva el SKU del producto (0096, 02/12/2026).
+    # None: no cambia (una pantalla de antes no lo manda, y no lo apaga).
+    pideSku: bool | None = None
 
 
 @router.put("/tareas/{tarea_id}/entregas")
@@ -329,13 +332,17 @@ async def configurar_entregas(
     if entrega is None:
         entrega = CalendarioEntrega(
             tarea_id=tarea_id, tipo_pieza=payload.tipoPieza, brief=brief, aprobadores=aprobadores,
-            momento="produccion", ronda=0, creado_por_id=current_user.id,
+            momento="produccion", ronda=0, creado_por_id=current_user.id, pide_sku=bool(payload.pideSku),
         )
         db.add(entrega)
     else:
         entrega.tipo_pieza = payload.tipoPieza
         entrega.brief = brief
         entrega.aprobadores = aprobadores
+        # «Cada archivo lleva el SKU del producto» (02/12/2026). En Destacados
+        # lo pide el tipo siempre, se mande lo que se mande (ver requiere_sku).
+        if payload.pideSku is not None:
+            entrega.pide_sku = payload.pideSku
 
     por_id = {f.id: f for f in existentes}
     quedan = {i for i, _ in plan if i is not None}
@@ -544,6 +551,7 @@ async def ver_entregas(
     decisiones: dict[str, list[CalendarioDecision]] = {}
     marcas: dict[str, list[CalendarioMarca]] = {}
     zips: dict[str, dict] = {}
+    archivos: dict[str, list[CalendarioVersionArchivo]] = {}
     if ids_v:
         for im, cabecera in (await db.execute(
             select(CalendarioVersionImagen,
@@ -555,13 +563,24 @@ async def ver_entregas(
             medidas[im.id] = reglas.medidas_de_imagen(cabecera)
         # El ZIP original de cada ronda (19/11/2026): nombre, peso y si se
         # guardó, sin traer los bytes (eso es al bajarlo, ver `bajar_zip`).
-        for vid, nombre, tamano, fecha, guardado in (await db.execute(
+        # Desde el 02/12/2026, con el nombre con el que lo subió la agencia y
+        # si los archivos de adentro quedaron renombrados (null en los de antes).
+        for vid, nombre, tamano, fecha, guardado, original, renombrado in (await db.execute(
             select(CalendarioVersionZip.version_id, CalendarioVersionZip.nombre, CalendarioVersionZip.tamano,
-                   CalendarioVersionZip.created_at, CalendarioVersionZip.datos.isnot(None))
+                   CalendarioVersionZip.created_at, CalendarioVersionZip.datos.isnot(None),
+                   CalendarioVersionZip.nombre_original, CalendarioVersionZip.renombrado)
             .where(CalendarioVersionZip.version_id.in_(ids_v))
         )).all():
             zips[vid] = {"nombre": nombre, "tamano": tamano, "guardado": bool(guardado),
-                         "fecha": fecha.isoformat() if fecha else None}
+                         "fecha": fecha.isoformat() if fecha else None, "nombreOriginal": original,
+                         "renombrado": renombrado}
+        # Los archivos de cada envío con su nombre (0096, 02/12/2026), en el
+        # orden del envío. Los de antes no tienen: la lista va vacía.
+        for a in (await db.execute(
+            select(CalendarioVersionArchivo).where(CalendarioVersionArchivo.version_id.in_(ids_v))
+            .order_by(CalendarioVersionArchivo.orden)
+        )).scalars():
+            archivos.setdefault(a.version_id, []).append(a)
         for d in (await db.execute(
             select(CalendarioDecision).where(CalendarioDecision.version_id.in_(ids_v))
             .order_by(CalendarioDecision.id)
@@ -608,7 +627,8 @@ async def ver_entregas(
         return out
 
     def imagen_json(im: CalendarioVersionImagen) -> dict:
-        out = {"id": im.id, "orden": im.orden, "purgada": im.purgada_at is not None}
+        # `archivo`: de qué archivo del envío es (02/12/2026; null en las de antes).
+        out = {"id": im.id, "orden": im.orden, "purgada": im.purgada_at is not None, "archivo": im.archivo_id}
         # El tamaño de la imagen guardada (la de 1600 px), si se pudo leer.
         medida = medidas.get(im.id)
         if medida:
@@ -627,9 +647,13 @@ async def ver_entregas(
             # medir (o es de antes): no se sabe (H-035).
             "faltan": list(v.faltan) if v.faltan is not None else None, "porQueFaltan": v.por_que_faltan,
             "imagenes": [imagen_json(im) for im in imagenes.get(v.id, [])],
+            # Cada archivo del envío con el nombre que le puso la plataforma
+            # (02/12/2026): lo ven el equipo y la agencia de la tarjeta, con
+            # las mismas reglas que las imágenes. Vacía en los de antes.
+            "archivos": [_archivo_json(a) for a in archivos.get(v.id, [])],
             # El ZIP que vino con la ronda, si vino: {nombre, tamano, guardado,
-            # fecha}. `guardado` en false: no había lugar (el tope de los ZIP o
-            # la base) y no se guardó.
+            # fecha, nombreOriginal, renombrado}. `guardado` en false: no había
+            # lugar (el tope de los ZIP o la base) y no se guardó.
             "zip": zips.get(v.id),
             "decisiones": [decision_json(d) for d in decisiones.get(v.id, [])],
             "marcas": [
@@ -668,6 +692,9 @@ async def ver_entregas(
             # esto la pantalla dice sola, antes de mandar, si falta alguna
             # (21/11/2026, ver tipos_de_tarea.piezas_del_pedido).
             "piezas": tipos_de_tarea.piezas_del_pedido(tarea.tipo, list(tarea.opciones or [])),
+            # La base del nombre de un archivo que no es de ninguna pieza
+            # («Banners», «Cenefas A4»: 02/12/2026, ver _base_de_los_nombres).
+            "nombreBase": _base_de_los_nombres(tarea, barra),
             "quienLaHace": quien_la_hace(tarea, nombres),
         },
         "accion": {
@@ -678,6 +705,10 @@ async def ver_entregas(
         "tipoPieza": entrega.tipo_pieza,
         "brief": entrega.brief or {},
         "aprobadores": list(entrega.aprobadores or []),
+        # Si cada archivo que se manda lleva el SKU del producto (02/12/2026),
+        # y si lo pide el tipo (Destacados: no se puede apagar desde «Editar»).
+        "pideSku": reglas.requiere_sku(tarea, entrega),
+        "pideSkuFijo": tipos_de_tarea.pide_sku(tarea.tipo),
         "resumen": await _resumen(db, tarea_id),
         "fases": [
             {
@@ -1235,6 +1266,90 @@ async def bajar_zip(
 # Entregar
 # ---------------------------------------------------------------------------
 
+# El nombre de cada archivo que sube la agencia (02/12/2026). Ivan: «los
+# nombres de los archivos deben ser descriptivos realmente de lo que son esos
+# banners: automáticamente tenés que crearle las medidas, asignarlo al tamaño
+# que dé y ponerle el nombre del tipo de banner (…) Hartos de que nos manden
+# con cualquier nombre». Cada imagen, suelta o del ZIP, se mide en su tamaño
+# original, se asigna a una pieza del pedido y se nombra
+# («Header (web) 1920x416.png»); el ZIP se guarda ya renombrado y cada archivo
+# queda anotado (calendario_version_archivos). En las tarjetas que piden el
+# SKU (Destacados), sin un SKU válido en cada archivo no se manda. Lo arma
+# app/services/nombres_de_archivos.py; la pantalla muestra lo mismo mientras
+# se carga, pero manda lo que mide el servidor.
+
+def _base_de_los_nombres(tarea: CalendarioTarea, barra: CalendarioBarra) -> str:
+    """La base del nombre de un archivo que no es de ninguna pieza del pedido
+    (ver tipos_de_tarea.base_generica)."""
+    return tipos_de_tarea.base_generica(
+        tarea.tipo, list(tarea.opciones or []), tarea.titulo, sin_accion.nombre_para_texto(barra),
+    )
+
+
+def _nombre_del_zip(tarea: CalendarioTarea, barra: CalendarioBarra) -> str:
+    """«Ciberlunes - Banners - 02-12-2026.zip»: la acción y el tipo (sin lo
+    tildado; sin tipo, el título) y el día del envío en Montevideo."""
+    base = (tipos_de_tarea.nombre_de_tarjeta(sin_accion.nombre_para_texto(barra) or "", tarea.tipo)
+            if tipos_de_tarea.tipo_de(tarea.tipo) else (tarea.titulo or ""))
+    return nombres_de_archivos.nombre_del_zip(base, alcance.hoy_en_uruguay())
+
+
+def _archivo_json(a: CalendarioVersionArchivo) -> dict:
+    return {
+        "id": a.id, "nombre": a.nombre, "original": a.nombre_original, "origen": a.origen, "clase": a.clase,
+        "ancho": a.ancho, "alto": a.alto, "pieza": a.pieza, "coincide": a.coincide, "sku": a.sku,
+    }
+
+
+async def _leer_cabeceras(cabeceras: list[UploadFile], cuantas: int) -> list[bytes | None]:
+    """El principio del archivo original de cada imagen que viaja, en el
+    orden de `imagenes` (vacía en las que salieron del ZIP, o si el original no
+    es JPG, PNG ni WebP). Una más grande que MAX_BYTES_CABECERA se ignora: se
+    lee uno más que el tope, lo justo para saberlo."""
+    salida: list[bytes | None] = []
+    for i in range(cuantas):
+        datos = await cabeceras[i].read(reglas.MAX_BYTES_CABECERA + 1) if i < len(cabeceras) else None
+        salida.append(datos if datos and len(datos) <= reglas.MAX_BYTES_CABECERA else None)
+    return salida
+
+
+def _nombre_de_suelta(parte: int, fila: dict | None, archivo: UploadFile) -> str:
+    """El nombre con el que llegó una imagen suelta: el que tenía en la compu o
+    el teléfono (lo manda la pantalla en `archivos`); si no vino, el de la
+    subida («imagen-1.jpg»). Sin carpetas."""
+    nombre = (fila or {}).get("nombre") or archivo.filename or f"imagen-{parte + 1}.jpg"
+    return nombre.replace("\\", "/").rsplit("/", 1)[-1] or f"imagen-{parte + 1}.jpg"
+
+
+def _suelta_para_nombrar(parte: int, fila: dict | None, archivo: UploadFile, datos: bytes,
+                         cabecera: bytes | None) -> dict:
+    """Una imagen suelta, lista para nombrar: su tamaño ORIGINAL sale de su
+    cabecera, de la guardada o de lo que midió el navegador
+    (reglas.medidas_de_la_suelta), y la extensión, del tipo del original."""
+    fila = fila or {}
+    medidas = reglas.medidas_de_la_suelta(cabecera, fila.get("medidas"), reglas.medidas_de_imagen(datos))
+    de_la_cabecera = reglas.medidas_del_original(cabecera) if cabecera else None
+    ext = (nombres_de_archivos.extension_por_tipo(reglas.tipo_de_imagen(cabecera))
+           if medidas is not None and medidas == de_la_cabecera else None)
+    return {"origen": "suelta", "parte": parte, "indice": None, "nombre": _nombre_de_suelta(parte, fila, archivo),
+            "medidas": medidas, "ext": ext, "sku": fila.get("sku"), "pieza": fila.get("pieza")}
+
+
+def _fila_de_archivo(version_id: str, tarea_id: str, orden: int, archivo: dict, nombrado: dict) -> CalendarioVersionArchivo:
+    medidas = archivo.get("medidas") if nombrado["clase"] == "imagen" else None
+    return CalendarioVersionArchivo(
+        id=reglas.nuevo_id("ar"), version_id=version_id, tarea_id=tarea_id, orden=orden, origen=archivo["origen"],
+        indice_zip=archivo.get("indice"), clase=nombrado["clase"], nombre=nombrado["nombre"],
+        nombre_original=archivo["nombre"], ancho=medidas[0] if medidas else None, alto=medidas[1] if medidas else None,
+        pieza=nombrado["pieza"], coincide=nombrado["coincide"], sku=nombrado["sku"],
+    )
+
+
+def _nombrados_json(nombrados: list[dict]) -> list[dict]:
+    """Lo que vuelve al que mandó: cómo quedó cada archivo."""
+    return [{"nombre": n["nombre"], "sku": n["sku"], "pieza": n["pieza"], "coincide": n["coincide"]} for n in nombrados]
+
+
 async def _hay_lugar_para_el_zip(db: AsyncSession, peso: int, bytes_imagenes: int) -> bool:
     """Si el ZIP original de una ronda (`peso` bytes) se puede guardar: entra
     en el tope propio de los ZIP (ZIP_TOPE_MB, contando lo que ya ocupan los
@@ -1281,7 +1396,7 @@ _zips_sin_confirmar = 0
 
 @asynccontextmanager
 async def _guardar_el_zip(db: AsyncSession, version_id: str, nombre: str | None, datos: bytes | None,
-                          bytes_imagenes: int):
+                          bytes_imagenes: int, *, nombre_original: str | None = None, renombrado: bool | None = None):
     """El ZIP original de una ronda: se mira si hay lugar y se guarda, juntos
     y de a uno en todo el proceso (_UN_ZIP_POR_VEZ). Antes el control del
     tope iba afuera del candado: dos entregas con un ZIP grande casi a la vez
@@ -1305,6 +1420,7 @@ async def _guardar_el_zip(db: AsyncSession, version_id: str, nombre: str | None,
         guardado = await _hay_lugar_para_el_zip(db, len(datos), bytes_imagenes)
         db.add(CalendarioVersionZip(
             version_id=version_id, nombre=nombre, tamano=len(datos), datos=datos if guardado else None,
+            nombre_original=nombre_original, renombrado=renombrado,
         ))
         await db.flush()
         reservado = len(datos) if guardado else 0
@@ -1416,6 +1532,8 @@ async def entregar(
     zipYaSubidas: str = Form("[]", max_length=2000),
     faltan: str | None = Form(None, max_length=20_000),
     porQueFaltan: str = Form("", max_length=5000),
+    archivos: str | None = Form(None, max_length=reglas.LARGO_ARCHIVOS),
+    cabeceras: list[UploadFile] | None = File(None),
     current_user: User = Depends(require_permission("calendario.view")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1452,7 +1570,18 @@ async def entregar(
     (reglas.faltan_validas): no traban la entrega. Si la pantalla pudo
     medir, `faltan` viene siempre, también vacía (no falta nada); si no
     vino, no se pudo medir y queda NULL: al revisar no se dice que está
-    todo (H-035, 26/11/2026)."""
+    todo (H-035, 26/11/2026).
+
+    Desde el 02/12/2026 cada archivo lleva un nombre que dice qué es (ver
+    «El nombre de cada archivo», arriba): `archivos` (JSON, ver
+    reglas.archivos_validos) trae, por cada imagen que viaja y cada imagen,
+    PDF o video del ZIP, el nombre con el que llegó, lo que midió el
+    navegador, el SKU y la pieza elegida; `cabeceras`, el principio del
+    original de cada imagen que viaja. El servidor mide por su cuenta (el ZIP
+    entero y las cabeceras), nombra, renombra el ZIP antes de guardarlo y
+    anota cada archivo. Si la tarjeta pide el SKU (reglas.requiere_sku), sin
+    `archivos` (una pantalla de antes), con solo un link o con algún archivo
+    sin un SKU válido no se entrega."""
     imagenes, miniaturas = imagenes or [], miniaturas or []
     tarea, barra = await _tarea_y_barra(db, tarea_id, current_user, bloquear=True)
     entrega = await _entrega_bloqueada(db, tarea_id)
@@ -1530,6 +1659,34 @@ async def entregar(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
+    # Los archivos del envío (02/12/2026): lo del ZIP que se nombra (imágenes,
+    # PDF y videos; lo demás queda como vino) y lo que dice la pantalla de
+    # cada uno. Sin la lista (una pantalla de antes) se nombra igual, con lo
+    # que mide el servidor.
+    del_zip_a_nombrar = [e for e in inventario or []
+                         if nombres_de_archivos.clase_para_nombre(e.nombre) in nombres_de_archivos.CLASES]
+    try:
+        filas = reglas.archivos_validos(archivos, len(imagenes), [e.indice for e in del_zip_a_nombrar])
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    por_parte = {f["parte"]: f for f in filas or [] if f["parte"] is not None}
+    por_indice = {f["indice"]: f for f in filas or [] if f["indice"] is not None}
+    # Las sueltas: las imágenes que viajan y no salieron del ZIP.
+    sueltas = [i for i in range(len(imagenes)) if (por_parte.get(i) or {}).get("indice") is None]
+    pide_sku = reglas.requiere_sku(tarea, entrega)
+    if pide_sku:
+        # Antes de leer nada pesado: un envío sin el SKU de cada archivo no sale.
+        if filas is None:
+            raise HTTPException(status_code=422, detail=reglas.SKU_RECARGAR)
+        if not imagenes and zip_datos is None:
+            raise HTTPException(status_code=422, detail=reglas.SKU_SOLO_LINK)
+        sin_sku = reglas.mensaje_de_sku(
+            [(_nombre_de_suelta(i, por_parte.get(i), imagenes[i]), (por_parte.get(i) or {}).get("sku")) for i in sueltas]
+            + [(e.nombre, (por_indice.get(e.indice) or {}).get("sku")) for e in del_zip_a_nombrar]
+        )
+        if sin_sku:
+            raise HTTPException(status_code=422, detail=sin_sku)
+
     leidas = []
     for i, (grande, mini) in enumerate(zip(imagenes, miniaturas), 1):
         cual = f"La imagen {i}" if len(imagenes) > 1 else "La imagen"
@@ -1537,10 +1694,57 @@ async def entregar(
         datos_mini, tipo_mini = await _leer(mini, MAX_BYTES_MINIATURA, f"La miniatura de {cual.lower()}")
         leidas.append((datos, tipo, datos_mini, tipo_mini))
 
+    # Cuánto mide de verdad cada archivo y cómo se llama (02/12/2026): las
+    # sueltas, por su cabecera y la guardada; las del ZIP, todas, leyendo el
+    # principio de cada una (en un hilo). Manda lo que mide el servidor.
+    del_cabeceras = await _leer_cabeceras(cabeceras or [], len(imagenes))
+    envio = [_suelta_para_nombrar(i, por_parte.get(i), imagenes[i], leidas[i][0], del_cabeceras[i]) for i in sueltas]
+    medidas_zip: dict[int, tuple[int, int] | None] = {}
+    tipos_zip: dict[int, str] = {}
+    if zip_datos is not None and del_zip_a_nombrar:
+        try:
+            medidas_zip = await asyncio.to_thread(materiales.medidas_del_zip, zip_datos, del_zip_a_nombrar,
+                                                  tipos=tipos_zip)
+        except Exception as exc:  # el ZIP ya se miró arriba: esto no debería pasar
+            logger.warning("entregas: no se pudo medir lo del ZIP «%s» — %s: %s", zip_nombre, type(exc).__name__, exc)
+    envio += [
+        {"origen": "zip", "parte": None, "indice": e.indice, "nombre": e.nombre, "medidas": medidas_zip.get(e.indice),
+         "ext": nombres_de_archivos.extension_por_tipo(tipos_zip.get(e.indice)),
+         "sku": (por_indice.get(e.indice) or {}).get("sku"), "pieza": (por_indice.get(e.indice) or {}).get("pieza")}
+        for e in del_zip_a_nombrar
+    ]
+    nombrados = nombres_de_archivos.nombres_del_envio(
+        envio, tipos_de_tarea.piezas_del_pedido(tarea.tipo, list(tarea.opciones or [])),
+        _base_de_los_nombres(tarea, barra), pide_sku,
+        # Lo del ZIP que no se nombra (las fuentes, un .psd) queda como vino:
+        # nadie más puede llevar su nombre.
+        ocupados=[e.nombre for e in inventario or [] if e.indice not in {x.indice for x in del_zip_a_nombrar}],
+    )
+    # El ZIP, con los nombres nuevos adentro antes de guardarlo: lo que baja
+    # «Bajar el ZIP» y lo que mira la IA. Los lugares en el índice no cambian.
+    # Si tiene contraseña o un formato raro, se guarda como vino (y la tarjeta
+    # lo dice): los nombres igual quedan anotados.
+    zip_renombrado: bool | None = None
+    nombre_del_zip = _nombre_del_zip(tarea, barra) if zip_datos is not None else None
+    nuevo_de_indice: dict[int, str] = {}
+    if zip_datos is not None:
+        cambios = {a["indice"]: n["nombre"] for a, n in zip(envio, nombrados)
+                   if a["origen"] == "zip" and n["nombre"] != a["nombre"]}
+        zip_renombrado = True
+        if cambios:
+            renombrado = await asyncio.to_thread(materiales.renombrar_zip, zip_datos, cambios)
+            if renombrado is None:
+                zip_renombrado = False
+                logger.warning("entregas: el ZIP «%s» no se pudo renombrar (contraseña o formato raro): se guarda como vino",
+                               zip_nombre)
+            else:
+                zip_datos, nuevo_de_indice = renombrado, cambios
+
     # Lo del ZIP que el navegador no pudo mostrar, a los lugares de imagen que
     # quedan (19/11/2026: un ZIP con solo el PDF del folleto se rechazaba, y
     # Ivan no entendía por qué; no tenía que pasar). Pesado (descomprimir,
-    # dibujar páginas): en un hilo, de a una cosa.
+    # dibujar páginas): en un hilo, de a una cosa. Sobre el ZIP ya
+    # renombrado: los lugares en el índice son los mismos.
     del_zip = materiales.SacadoDelZip()
     if zip_datos is not None and len(leidas) < MAX_IMAGENES:
         try:
@@ -1589,12 +1793,36 @@ async def entregar(
     ))
     # La versión tiene que existir antes que sus imágenes (FK): se manda ya.
     await db.flush()
+    # Los archivos del envío con su nombre (02/12/2026), antes que las
+    # imágenes que apuntan a ellos: las sueltas en el orden de las partes,
+    # después el ZIP por su lugar en el índice.
+    archivo_de_parte: dict[int, str] = {}
+    archivo_de_indice: dict[int, str] = {}
+    for orden, (a, n) in enumerate(zip(envio, nombrados)):
+        fila = _fila_de_archivo(versionId, tarea_id, orden, a, n)
+        db.add(fila)
+        if a["origen"] == "suelta":
+            archivo_de_parte[a["parte"]] = fila.id
+        else:
+            archivo_de_indice[a["indice"]] = fila.id
+    if envio:
+        await db.flush()
+
+    def archivo_de_imagen(orden: int) -> str | None:
+        """De qué archivo es la imagen `orden` de la ronda: las que viajaron,
+        por su parte (la del ZIP, por su lugar en el índice); las que sacó el
+        servidor del ZIP, por la entrada de la que salieron."""
+        if orden >= len(imagenes):
+            return archivo_de_indice.get(del_zip.imagenes[orden - len(imagenes)].indice)
+        indice = (por_parte.get(orden) or {}).get("indice")
+        return archivo_de_indice.get(indice) if indice is not None else archivo_de_parte.get(orden)
+
     ids_de_imagenes: list[str] = []
     for orden, (datos, tipo, datos_mini, tipo_mini) in enumerate(leidas):
         ids_de_imagenes.append(reglas.nuevo_id("im"))
         db.add(CalendarioVersionImagen(
             id=ids_de_imagenes[-1], version_id=versionId, orden=orden, tipo_mime=tipo, datos=datos,
-            tipo_mime_miniatura=tipo_mini, miniatura=datos_mini, tamano=len(datos),
+            tipo_mime_miniatura=tipo_mini, miniatura=datos_mini, tamano=len(datos), archivo_id=archivo_de_imagen(orden),
         ))
     for m in marcas:
         m.corregida = True
@@ -1635,7 +1863,8 @@ async def entregar(
     # El ZIP original, al final y antes de la revisión del calendario (su
     # fila es una sola para todos: no se la tiene tomada mientras se espera
     # el turno del ZIP). Lo que guarda cuenta para el tope hasta el commit.
-    async with _guardar_el_zip(db, versionId, zip_nombre, zip_datos, bytes_imagenes) as zip_guardado:
+    async with _guardar_el_zip(db, versionId, nombre_del_zip, zip_datos, bytes_imagenes, nombre_original=zip_nombre,
+                               renombrado=zip_renombrado) as zip_guardado:
         rev = await _nueva_revision(db, barra.mundo)
         await db.commit()
     # La IA la revisa en segundo plano: arranca después de contestar (y ya
@@ -1651,24 +1880,39 @@ async def entregar(
         e.clase != "otro" and e.indice not in saltar_ia for e in inventario
     )
     if revision_ia.activa() and not del_control and (leidas or queda_para_la_ia or link_ok):
+        # La IA ve el ZIP con los nombres nuevos: sus observaciones nombran
+        # «Header (web) 1920x416.png» y no «Artboard 3 copy.png».
         background_tasks.add_task(
             revision_ia.revisar_version, versionId,
-            zip_datos=zip_datos if queda_para_la_ia else None, zip_nombre=zip_nombre if queda_para_la_ia else None,
+            zip_datos=zip_datos if queda_para_la_ia else None,
+            zip_nombre=nombre_del_zip if queda_para_la_ia else None,
             zip_saltar=saltar_ia, zip_paginas=dict(del_zip.paginas),
         )
+
+    def en_el_zip(e: materiales.Entrada) -> str:
+        """El nombre con el que quedó adentro del ZIP guardado."""
+        return nuevo_de_indice.get(e.indice, e.nombre)
+
     return {
         "id": versionId, "rev": _rev_para(current_user, rev), "ronda": ronda, "entrega": resumen, "avisados": avisados,
         # La que reemplazó, si esperaba revisión (25/11/2026): su número.
         "reemplazo": reemplaza.ronda if reemplaza is not None else None,
+        # Cómo quedó cada archivo (02/12/2026): el nombre, el SKU, la pieza y
+        # si es de alguna medida del pedido.
+        "archivos": _nombrados_json(nombrados),
         # El ZIP: si se guardó (si no, la pantalla avisa), cuántas imágenes de
         # la ronda salieron de él en el servidor, qué más se le va a mirar y
         # qué no es imagen ni PDF, para que quien entrega lo vea en el acto.
+        # Desde el 02/12/2026, con el nombre que le puso la plataforma, el que
+        # traía y si los de adentro quedaron renombrados.
         "zip": None if inventario is None else {
-            "nombre": zip_nombre,
+            "nombre": nombre_del_zip,
+            "nombreOriginal": zip_nombre,
+            "renombrado": zip_renombrado,
             "tamano": len(zip_datos),
             "guardado": zip_guardado,
             "sumadas": len(del_zip.imagenes),
-            "archivos": [e.nombre for e in inventario if e.clase != "otro" and e.indice not in saltar_ia],
+            "archivos": [en_el_zip(e) for e in inventario if e.clase != "otro" and e.indice not in saltar_ia],
             "ignorados": [e.nombre for e in inventario if e.clase == "otro"],
         },
     }
@@ -1684,12 +1928,18 @@ async def sumar_archivos(
     faltan: str | None = Form(None, max_length=20_000),
     imagenes: list[UploadFile] | None = File(None),
     miniaturas: list[UploadFile] | None = File(None),
+    archivos: str | None = Form(None, max_length=reglas.LARGO_ARCHIVOS),
+    cabeceras: list[UploadFile] | None = File(None),
     current_user: User = Depends(require_permission("calendario.view")),
     db: AsyncSession = Depends(get_db),
 ):
     """Sumar archivos a la versión que está esperando revisión, sin mandar
     una nueva (25/11/2026, Ivan: "si solo les faltó algo, pueden sumarlo a
     la versión actual sin generar una nueva").
+
+    Desde el 02/12/2026 lo que se suma también se nombra (`archivos`, solo
+    con `parte`, y `cabeceras`, como al entregar), sin repetir los nombres
+    que ya tiene el envío; y si la tarjeta pide el SKU, cada imagen lo lleva.
 
     Solo quien la hace (`puede_entregar`), solo a la última versión de la
     fase en curso, mientras nadie la decidió (si ya la empezaron a aprobar,
@@ -1730,10 +1980,22 @@ async def sumar_archivos(
         raise HTTPException(status_code=422, detail="Elegí al menos una imagen para sumar")
     try:
         quedan = reglas.faltan_validas(faltan)
+        filas = reglas.archivos_validos(archivos, len(imagenes))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if len(miniaturas) != len(imagenes):
         raise HTTPException(status_code=422, detail="Falta la miniatura de alguna imagen: volvé a elegirlas")
+    por_parte = {f["parte"]: f for f in filas or []}
+    pide_sku = reglas.requiere_sku(tarea, entrega)
+    if pide_sku:
+        if filas is None:
+            raise HTTPException(status_code=422, detail=reglas.SKU_RECARGAR)
+        sin_sku = reglas.mensaje_de_sku(
+            [(_nombre_de_suelta(i, por_parte.get(i), im), (por_parte.get(i) or {}).get("sku"))
+             for i, im in enumerate(imagenes)]
+        )
+        if sin_sku:
+            raise HTTPException(status_code=422, detail=sin_sku)
     ya = (await db.execute(
         select(func.count(), func.max(CalendarioVersionImagen.orden))
         .where(CalendarioVersionImagen.version_id == version.id)
@@ -1759,11 +2021,30 @@ async def sumar_archivos(
         version.faltan = [p for p in version.faltan if p in quedan]
         if not version.faltan:
             version.por_que_faltan = None
+    # Cómo se llama lo que se suma (02/12/2026): sin repetir los nombres que
+    # ya tiene el envío, y sin quitarle a ninguno de antes su pieza.
+    ya_estan = (await db.execute(
+        select(CalendarioVersionArchivo).where(CalendarioVersionArchivo.version_id == version.id)
+        .order_by(CalendarioVersionArchivo.orden)
+    )).scalars().all()
+    del_cabeceras = await _leer_cabeceras(cabeceras or [], len(imagenes))
+    envio = [_suelta_para_nombrar(i, por_parte.get(i), imagenes[i], leidas[i][0], del_cabeceras[i])
+             for i in range(len(imagenes))]
+    nombrados = nombres_de_archivos.nombres_del_envio(
+        envio, tipos_de_tarea.piezas_del_pedido(tarea.tipo, list(tarea.opciones or [])),
+        _base_de_los_nombres(tarea, barra), pide_sku,
+        ocupados=[a.nombre for a in ya_estan], cubiertas=[a.pieza for a in ya_estan if a.pieza],
+    )
+    primer_archivo = (ya_estan[-1].orden + 1) if ya_estan else 0
+    nuevos_archivos = [_fila_de_archivo(version.id, tarea.id, primer_archivo + i, a, n)
+                       for i, (a, n) in enumerate(zip(envio, nombrados))]
+    db.add_all(nuevos_archivos)
+    await db.flush()
     orden = (ultimo_orden if ultimo_orden is not None else -1) + 1
-    for datos, tipo, datos_mini, tipo_mini in leidas:
+    for (datos, tipo, datos_mini, tipo_mini), archivo in zip(leidas, nuevos_archivos):
         db.add(CalendarioVersionImagen(
             id=reglas.nuevo_id("im"), version_id=version.id, orden=orden, tipo_mime=tipo, datos=datos,
-            tipo_mime_miniatura=tipo_mini, miniatura=datos_mini, tamano=len(datos),
+            tipo_mime_miniatura=tipo_mini, miniatura=datos_mini, tamano=len(datos), archivo_id=archivo.id,
         ))
         orden += 1
     # Queda en la conversación de la tarjeta: lo ven el equipo y la agencia, y
@@ -1802,6 +2083,8 @@ async def sumar_archivos(
         # null, que no se pudo medir (H-035). Con `or []` una versión sin
         # medir volvía como si estuviera todo.
         "faltan": list(version.faltan) if version.faltan is not None else None,
+        # Cómo quedó cada archivo sumado (02/12/2026).
+        "archivos": _nombrados_json(nombrados),
     }
 
 

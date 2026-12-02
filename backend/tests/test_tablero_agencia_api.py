@@ -16,7 +16,9 @@ import json
 import os
 import re
 import uuid
+import zipfile
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 
 import pytest
 
@@ -25,7 +27,7 @@ pytestmark = pytest.mark.skipif(not URL, reason="Sin TEST_DATABASE_URL: estas pr
 
 if URL:
     import httpx
-    from sqlalchemy import func, select, update
+    from sqlalchemy import delete, func, select, update
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
     from sqlalchemy.pool import NullPool
 
@@ -39,8 +41,8 @@ if URL:
         CalendarioAviso, CalendarioBarra, CalendarioPieza, CalendarioPlantilla, CalendarioTarea,
     )
     from app.models.entregas import (
-        CalendarioDecision, CalendarioEntrega, CalendarioFase, CalendarioVersion, CalendarioVersionImagen,
-        CalendarioVersionZip,
+        CalendarioDecision, CalendarioEntrega, CalendarioFase, CalendarioVersion, CalendarioVersionArchivo,
+        CalendarioVersionImagen, CalendarioVersionZip,
     )
     from app.models.notificacion import Notificacion
     from app.models.revision_ia import CalendarioRevisionIA
@@ -1656,12 +1658,17 @@ def test_la_entrega_acepta_un_zip_que_la_ia_revisa_en_segundo_plano(monkeypatch)
         assert llamadas == []  # nada de eso se entregó
 
         # Con una imagen y el ZIP: queda la versión, y la IA recibe el ZIP.
+        # Desde el 02/12/2026 el ZIP se llama como la tarjeta y el día; de
+        # adentro no cambia nada (la «cenefa» no se puede medir y el PDF no
+        # lleva SKU en esta tarjeta), así que va tal cual.
+        del_zip = f"{d.ciber.nombre} - Banners - {d.hoy:%d-%m-%Y}.zip"
         r = await a1.post(f"/calendario/tareas/{tarea_id}/versiones", data={"versionId": f"ve-z1-{d.sufijo}"},
                           files=imagen + [("zip", ("piezas.zip", zip_bueno, "application/zip"))])
         assert r.status_code == 201, r.text
-        assert r.json()["zip"] == {"nombre": "piezas.zip", "tamano": len(zip_bueno), "guardado": True, "sumadas": 0,
+        assert r.json()["zip"] == {"nombre": del_zip, "nombreOriginal": "piezas.zip", "renombrado": True,
+                                   "tamano": len(zip_bueno), "guardado": True, "sumadas": 0,
                                    "archivos": ["Cenefas/cenefa 1.jpg", "folleto.pdf"], "ignorados": ["notas.txt"]}
-        assert llamadas == [(f"ve-z1-{d.sufijo}", {"zip_datos": zip_bueno, "zip_nombre": "piezas.zip",
+        assert llamadas == [(f"ve-z1-{d.sufijo}", {"zip_datos": zip_bueno, "zip_nombre": del_zip,
                                                     "zip_saltar": frozenset(), "zip_paginas": {}})]
         det = await _detalle(lider, tarea_id)
         assert det["resumen"]["momento"] == "revision" and len(det["fases"][0]["versiones"][0]["imagenes"]) == 1
@@ -1715,7 +1722,7 @@ def test_la_entrega_acepta_un_zip_que_la_ia_revisa_en_segundo_plano(monkeypatch)
                           files=imagen + [("zip", ("piezas.zip", zip_bueno, "application/zip"))])
         assert r.status_code == 201, r.text
         assert r.json()["zip"]["archivos"] == ["folleto.pdf"]
-        assert llamadas[-1] == (f"ve-z3-{d.sufijo}", {"zip_datos": zip_bueno, "zip_nombre": "piezas.zip",
+        assert llamadas[-1] == (f"ve-z3-{d.sufijo}", {"zip_datos": zip_bueno, "zip_nombre": del_zip,
                                                     "zip_saltar": frozenset({0}), "zip_paginas": {}})
     correr(prueba)
 
@@ -1732,6 +1739,14 @@ def _jpeg_de_verdad(ancho=400, alto=300, color="white") -> bytes:
     buf = io.BytesIO()
     Image.new("RGB", (ancho, alto), color).save(buf, "JPEG", quality=75)
     return buf.getvalue()
+
+
+# Desde el 02/12/2026 el ZIP se guarda con los archivos renombrados («Banners
+# 400x300.jpg»: la medida y la base de la tarjeta, ver
+# test_la_entrega_les_pone_nombre_a_los_archivos). Las pruebas que miden lo que
+# pesa lo guardado le ponen a la imagen ese mismo nombre: así no hay nada que
+# renombrar y el ZIP guardado es, byte por byte, el que se subió.
+_YA_NOMBRADA = "Banners 400x300.jpg"
 
 
 def _pdf_de_prueba(paginas: int) -> bytes:
@@ -1791,28 +1806,34 @@ def test_el_zip_se_guarda_tal_cual_y_lo_bajan_el_equipo_y_su_agencia(monkeypatch
         tarea_id, _ = await _pedir_banners(d, d.lider)
         # Sin comprimir, lo que el ZIP suma alrededor de los archivos no
         # cambia con lo que pesan: se ajusta la fuente para que mida 3 MB justos.
+        # La imagen ya trae el nombre que le pone la plataforma (02/12/2026):
+        # no hay nada que renombrar y se guarda byte por byte como vino.
         header = _jpeg_de_verdad()
-        alrededor = len(_zip_de_prueba({"Banners/header.jpg": header, "fuentes/Gotham.otf": b""}))
-        zip_ = _zip_de_prueba({"Banners/header.jpg": header,
+        alrededor = len(_zip_de_prueba({f"Banners/{_YA_NOMBRADA}": header, "fuentes/Gotham.otf": b""}))
+        zip_ = _zip_de_prueba({f"Banners/{_YA_NOMBRADA}": header,
                                "fuentes/Gotham.otf": os.urandom(3 * 1024 * 1024 - alrededor)})
         assert len(zip_) == 3 * rutas_de_entregas._PARTE_DEL_ZIP
         version = f"ve-zo-{d.sufijo}"
         r = await _entregar(a1, tarea_id, version, imagenes=1, zip_=("piezas niño.zip", zip_), ya_subidas="[0]")
         assert r.status_code == 201, r.text
         assert r.json()["zip"]["guardado"] is True and r.json()["zip"]["sumadas"] == 0
+        # Desde el 02/12/2026 se llama como la tarjeta y el día; el que traía queda anotado.
+        del_zip = f"{d.ciber.nombre} - Banners - {d.hoy:%d-%m-%Y}.zip"
 
         # Queda en su lugar, tal cual, con su nombre, su peso y la fecha.
         async with d.Sesion() as s:
             fila = (await s.execute(select(
                 CalendarioVersionZip.nombre, CalendarioVersionZip.tamano, CalendarioVersionZip.datos,
-                CalendarioVersionZip.created_at,
+                CalendarioVersionZip.created_at, CalendarioVersionZip.nombre_original,
             ).where(CalendarioVersionZip.version_id == version))).one()
-            assert tuple(fila[:3]) == ("piezas niño.zip", len(zip_), zip_) and fila[3] is not None
+            assert tuple(fila[:3]) == (del_zip, len(zip_), zip_) and fila[3] is not None
+            assert fila[4] == "piezas niño.zip"
         # El detalle de la versión lo dice (sin los bytes), al equipo y a la agencia.
         for c in (lider, a1):
             v = (await _detalle(c, tarea_id))["fases"][0]["versiones"][0]
-            assert {k: v["zip"][k] for k in ("nombre", "tamano", "guardado")} == {
-                "nombre": "piezas niño.zip", "tamano": len(zip_), "guardado": True}
+            assert {k: v["zip"][k] for k in ("nombre", "nombreOriginal", "renombrado", "tamano", "guardado")} == {
+                "nombre": del_zip, "nombreOriginal": "piezas niño.zip", "renombrado": True, "tamano": len(zip_),
+                "guardado": True}
             assert v["zip"]["fecha"]
 
         # Lo bajan el equipo y las cuentas de la agencia de la tarjeta: tal
@@ -1823,7 +1844,10 @@ def test_el_zip_se_guarda_tal_cual_y_lo_bajan_el_equipo_y_su_agencia(monkeypatch
             assert r.content == zip_ and r.headers["content-type"] == "application/zip"
             assert r.headers["content-length"] == str(len(zip_))
             assert r.headers["content-disposition"] == (
-                "attachment; filename=\"piezas ni_o.zip\"; filename*=UTF-8''piezas%20ni%C3%B1o.zip")
+                f"attachment; filename=\"{del_zip}\"; filename*=UTF-8''{quote(del_zip, safe='')}")
+        # Un nombre con tildes y ñ (los ZIP de antes, que se bajan con el que traían).
+        assert rutas_de_entregas._adjunto("piezas niño.zip") == (
+            "attachment; filename=\"piezas ni_o.zip\"; filename*=UTF-8''piezas%20ni%C3%B1o.zip")
         # Con partes que no lo dividen justo, también; y midiendo justo partes
         # enteras termina sin otra vuelta a la base (no avisa nada).
         for parte in (len(zip_) - 1, 100_000):
@@ -1889,7 +1913,7 @@ def test_el_zip_va_a_la_base_de_a_uno_en_todo_el_proceso(monkeypatch):
 
     async def prueba(d):
         tarea_id, _ = await _pedir_banners(d, d.lider)
-        zip_ = _zip_de_prueba({"pieza.jpg": _jpeg_de_verdad()})
+        zip_ = _zip_de_prueba({_YA_NOMBRADA: _jpeg_de_verdad()})
         r = await _entregar(Cliente(d.http, d.a1), tarea_id, f"ve-uno-{d.sufijo}", imagenes=1,
                             zip_=("pieza.zip", zip_), ya_subidas="[0]")
         assert r.status_code == 201 and r.json()["zip"]["guardado"] is True, r.text
@@ -1950,12 +1974,20 @@ def test_un_zip_con_solo_un_pdf_alcanza_y_sus_paginas_se_ven_y_se_marcan(monkeyp
         # y la IA mira las páginas que siguen (desde la 4).
         zip_ = _zip_de_prueba({"header.jpg": _jpeg_de_verdad(), "catalogo.pdf": _pdf_de_prueba(6)})
         v2 = f"ve-pdf2-{d.sufijo}"
-        r = await _entregar(a1, tarea_id, v2, imagenes=1, zip_=("catalogo.zip", zip_), ya_subidas="[0]")
+        # Como la manda la pantalla desde el 02/12/2026: la imagen subida es la
+        # del ZIP (parte 0 = índice 0), así no se anota dos veces.
+        r = await _mandar_archivos(a1, tarea_id, v2, sueltas=[(_jpeg_de_verdad(), None)], zip_=("catalogo.zip", zip_),
+                                   ya_subidas="[0]", archivos=[{"parte": 0, "indice": 0}, {"indice": 1}])
         assert r.status_code == 201, r.text
         assert r.json()["zip"]["sumadas"] == 3 and r.json()["zip"]["archivos"] == ["catalogo.pdf"]
         assert len((await _detalle(lider, tarea_id))["fases"][0]["versiones"][1]["imagenes"]) == 4
-        assert llamadas[-1] == (v2, {"zip_datos": zip_, "zip_nombre": "catalogo.zip", "zip_saltar": frozenset({0}),
-                                     "zip_paginas": {1: 3}})
+        # La IA recibe el ZIP ya renombrado (02/12/2026): el header, con su
+        # medida («Banners 400x300.jpg»), y el catálogo como vino.
+        version, kw = llamadas[-1]
+        assert version == v2 and kw["zip_nombre"] == f"{d.ciber.nombre} - Banners - {d.hoy:%d-%m-%Y}.zip"
+        assert (kw["zip_saltar"], kw["zip_paginas"]) == (frozenset({0}), {1: 3})
+        with zipfile.ZipFile(io.BytesIO(kw["zip_datos"])) as zf:
+            assert [i.filename for i in zf.infolist()] == ["Banners 400x300.jpg", "catalogo.pdf"]
         assert (await _decidir(lider, v2, "cambios", "Otra vuelta")).status_code == 200
 
         # Una imagen que la persona sacó de la ronda a propósito (va en
@@ -2016,7 +2048,7 @@ def test_con_el_tope_de_los_zip_lleno_no_se_guarda_la_entrega_sigue_y_no_se_borr
             tamano = (await s.execute(text("SELECT pg_database_size(current_database())"))).scalar_one()
         # La base, con lugar de sobra: lo que frena acá es el tope de los ZIP.
         monkeypatch.setattr(settings, "BASE_TOPE_MB", -(-tamano // mb) + 200)
-        primero = _zip_de_prueba({"pieza.jpg": _jpeg_de_verdad()})
+        primero = _zip_de_prueba({_YA_NOMBRADA: _jpeg_de_verdad()})
         v1, v2, v3 = (f"ve-zt{i}-{d.sufijo}" for i in (1, 2, 3))
         r = await _entregar(a1, tarea_id, v1, imagenes=1, zip_=("r1.zip", primero), ya_subidas="[0]")
         assert r.status_code == 201 and r.json()["zip"]["guardado"] is True, r.text
@@ -2026,7 +2058,7 @@ def test_con_el_tope_de_los_zip_lleno_no_se_guarda_la_entrega_sigue_y_no_se_borr
         ocupado = await _zips_guardados(d)
         assert ocupado >= len(primero)
         monkeypatch.setattr(settings, "ZIP_TOPE_MB", -(-ocupado // mb) + 1)
-        segundo = _zip_de_prueba({"pieza.jpg": _jpeg_de_verdad(), "fuente.otf": os.urandom(3 * mb)})
+        segundo = _zip_de_prueba({_YA_NOMBRADA: _jpeg_de_verdad(), "fuente.otf": os.urandom(3 * mb)})
         caplog.clear()
         r = await _entregar(a1, tarea_id, v2, imagenes=1, zip_=("r2.zip", segundo), ya_subidas="[0]")
         assert r.status_code == 201, r.text
@@ -2118,7 +2150,7 @@ def test_dos_entregas_con_zip_a_la_vez_no_pasan_el_tope_de_los_zip(monkeypatch):
                     tamano = (await s.execute(text("SELECT pg_database_size(current_database())"))).scalar_one()
                 # La base, con lugar de sobra: lo que frena es el tope de los ZIP.
                 monkeypatch.setattr(settings, "BASE_TOPE_MB", -(-tamano // mb) + 200)
-                zip_ = _zip_de_prueba({"pieza.jpg": _jpeg_de_verdad(), "fuente.otf": os.urandom(3 * mb)})
+                zip_ = _zip_de_prueba({_YA_NOMBRADA: _jpeg_de_verdad(), "fuente.otf": os.urandom(3 * mb)})
                 ocupado = await _zips_guardados(d)
                 # Lugar para uno solo.
                 monkeypatch.setattr(settings, "ZIP_TOPE_MB", -(-(ocupado + len(zip_)) // mb))
@@ -2201,7 +2233,7 @@ def test_con_la_base_llena_el_zip_no_se_guarda_la_entrega_sigue_y_no_se_borra_na
     async def prueba(d):
         lider, a1 = Cliente(d.http, d.lider), Cliente(d.http, d.a1)
         tarea_id, _ = await _pedir_banners(d, d.lider)
-        primero = _zip_de_prueba({"pieza.jpg": _jpeg_de_verdad()})
+        primero = _zip_de_prueba({_YA_NOMBRADA: _jpeg_de_verdad()})
         v1, v2 = f"ve-ll1-{d.sufijo}", f"ve-ll2-{d.sufijo}"
         assert (await _entregar(a1, tarea_id, v1, imagenes=1, zip_=("r1.zip", primero), ya_subidas="[0]")).status_code == 201
         assert (await _decidir(lider, v1, "cambios", "Otra vuelta")).status_code == 200
@@ -2216,7 +2248,7 @@ def test_con_la_base_llena_el_zip_no_se_guarda_la_entrega_sigue_y_no_se_borra_na
         mb = 1024 * 1024
         monkeypatch.setattr(settings, "BASE_TOPE_MB", -(-tamano // mb) + 1)
         monkeypatch.setattr(settings, "ZIP_TOPE_MB", 1000)
-        segundo = _zip_de_prueba({"pieza.jpg": _jpeg_de_verdad(), "fuente.otf": os.urandom(3 * mb)})
+        segundo = _zip_de_prueba({_YA_NOMBRADA: _jpeg_de_verdad(), "fuente.otf": os.urandom(3 * mb)})
         caplog.clear()
         r = await _entregar(a1, tarea_id, v2, imagenes=1, zip_=("r2.zip", segundo), ya_subidas="[0]")
         assert r.status_code == 201, r.text
@@ -4628,4 +4660,343 @@ def test_el_detalle_dice_cuanto_mide_cada_imagen_guardada():
         # La agencia ve lo mismo de lo suyo.
         imagenes = (await _detalle(a1, tarea_id))["fases"][0]["versiones"][0]["imagenes"]
         assert [im.get("ancho") for im in imagenes] == [390, 1200, None]
+    correr(prueba)
+
+
+# ---------------------------------------------------------------------------
+# Los nombres de lo que sube la agencia y el SKU (02/12/2026)
+# ---------------------------------------------------------------------------
+# Ivan: «los nombres de los archivos deben ser descriptivos realmente de lo que
+# son esos banners: automáticamente tenés que crearle las medidas, asignarlo al
+# tamaño que dé y ponerle el nombre del tipo de banner. Además, si son una
+# tarea de destacados, OBLIGADAMENTE DEBEN PONER EL SKU del producto: si no
+# ponen el SKU no pueden avanzar ni hacer el envío». Lo puro (los nombres, el
+# reparto, el renombrado del ZIP) está en test_nombres_de_archivos.py y
+# test_materiales.py; acá, de punta a punta con la API.
+
+def _png_de_verdad(ancho, alto) -> bytes:
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (ancho, alto), "navy").save(buf, "PNG")
+    return buf.getvalue()
+
+
+async def _mandar_archivos(cliente, tarea_id, version_id, *, sueltas=(), zip_=None, archivos=None, ya_subidas=None,
+                           link=None):
+    """Un envío como lo arma la pantalla desde el 02/12/2026: cada suelta con
+    la imagen achicada, su miniatura y la cabecera del original (vacía si no
+    hay), más la lista `archivos` (si se pasa: una pantalla de antes no la
+    manda)."""
+    data = {"versionId": version_id}
+    if archivos is not None:
+        data["archivos"] = json.dumps(archivos)
+    if ya_subidas is not None:
+        data["zipYaSubidas"] = ya_subidas
+    if link:
+        data["link"] = link
+    files = []
+    for i, (grande, cabecera) in enumerate(sueltas):
+        files += [("imagenes", (f"imagen-{i + 1}.jpg", grande, "image/jpeg")),
+                  ("miniaturas", (f"miniatura-{i + 1}.jpg", _jpeg_de_verdad(64, 48), "image/jpeg")),
+                  ("cabeceras", (f"cabecera-{i + 1}", cabecera or b"", "application/octet-stream"))]
+    if zip_ is not None:
+        files.append(("zip", (zip_[0], zip_[1], "application/zip")))
+    return await cliente.post(f"/calendario/tareas/{tarea_id}/versiones", data=data, files=files or None)
+
+
+async def _sumar_archivos(cliente, version_id, sueltas, archivos=None):
+    data = {"nota": ""}
+    if archivos is not None:
+        data["archivos"] = json.dumps(archivos)
+    files = []
+    for i, (grande, cabecera) in enumerate(sueltas):
+        files += [("imagenes", (f"sumada-{i + 1}.jpg", grande, "image/jpeg")),
+                  ("miniaturas", (f"miniatura-{i + 1}.jpg", _jpeg_de_verdad(64, 48), "image/jpeg")),
+                  ("cabeceras", (f"cabecera-{i + 1}", cabecera or b"", "application/octet-stream"))]
+    return await cliente.post(f"/calendario/versiones/{version_id}/archivos", data=data, files=files)
+
+
+async def _pedir_destacados(d):
+    return await _pedir_banners(d, d.lider, tipo="destacados", opciones=[], detalles={})
+
+
+async def _configurar(cliente, d, tarea_id, **cambios):
+    """«Editar» la tarjeta con lo que ya tiene, más `cambios` (pideSku)."""
+    det = await _detalle(Cliente(d.http, d.lider), tarea_id)
+    cuerpo = {"tipoPieza": det["tipoPieza"], "brief": det["brief"], "aprobadores": det["aprobadores"] or [d.lider.id],
+              "fases": [{"id": f["id"], "nombre": f["nombre"]} for f in det["fases"]], **cambios}
+    return await cliente.put(f"/calendario/tareas/{tarea_id}/entregas", json=cuerpo)
+
+
+def _del_zip(d) -> str:
+    return f"{d.ciber.nombre} - Banners - {d.hoy:%d-%m-%Y}.zip"
+
+
+def test_la_entrega_les_pone_nombre_a_los_archivos(monkeypatch):
+    """Un pedido de Header y Checkout; un ZIP con nombres de Photoshop y una
+    fuente, y una suelta con la cabecera de su original. El ZIP se guarda
+    renombrado (con sus carpetas) y con el nombre de la tarjeta; el detalle
+    trae, al equipo y a la agencia, cada archivo con su nombre, el original,
+    la medida y la pieza, y cada imagen dice de qué archivo es."""
+    _espiar_la_ia(monkeypatch)
+
+    async def prueba(d):
+        lider, a1 = Cliente(d.http, d.lider), Cliente(d.http, d.a1)
+        tarea_id, _ = await _pedir_banners(d, d.lider)
+        zip_ = _zip_de_prueba({"Banners/Artboard 1.png": _png_de_verdad(1920, 416), "otro.jpg": _jpeg_de_verdad(640, 260),
+                               "fuentes/Gotham.otf": b"una fuente"})
+        # La suelta: el checkout de 412x157 (no se achica), y la cabecera de su original, un PNG.
+        version = f"ve-nom-{d.sufijo}"
+        r = await _mandar_archivos(
+            a1, tarea_id, version, sueltas=[(_jpeg_de_verdad(412, 157), _png_de_verdad(412, 157)[:4096])],
+            zip_=("Archivo final (3).zip", zip_), ya_subidas="[]",
+            archivos=[{"parte": 0, "nombre": "check FINAL.png", "ancho": 412, "alto": 157}],
+        )
+        assert r.status_code == 201, r.text
+        assert r.json()["archivos"] == [
+            {"nombre": "Checkout 412x157.png", "sku": None, "pieza": "Checkout", "coincide": True},
+            {"nombre": "Banners/Header (web) 1920x416.png", "sku": None, "pieza": "Header (web)", "coincide": True},
+            {"nombre": "Header (mobile) 640x260.jpg", "sku": None, "pieza": "Header (mobile)", "coincide": True},
+        ]
+        assert {k: r.json()["zip"][k] for k in ("nombre", "nombreOriginal", "renombrado", "sumadas")} == {
+            "nombre": _del_zip(d), "nombreOriginal": "Archivo final (3).zip", "renombrado": True, "sumadas": 2}
+
+        # El ZIP guardado (lo que baja «Bajar el ZIP») ya tiene los nombres
+        # nuevos, con sus carpetas; la fuente, como vino; el contenido, igual.
+        r = await lider.get(f"/calendario/versiones/{version}/zip")
+        assert r.status_code == 200 and quote(_del_zip(d), safe="") in r.headers["content-disposition"]
+        with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
+            assert [i.filename for i in zf.infolist()] == [
+                "Banners/Header (web) 1920x416.png", "Header (mobile) 640x260.jpg", "fuentes/Gotham.otf"]
+            assert zf.testzip() is None
+            assert zf.read("Header (mobile) 640x260.jpg") == _jpeg_de_verdad(640, 260)
+            assert zf.read("fuentes/Gotham.otf") == b"una fuente"
+
+        # El detalle, al equipo y a la agencia (con las mismas reglas que las imágenes).
+        for c in (lider, a1):
+            det = await _detalle(c, tarea_id)
+            v = det["fases"][0]["versiones"][0]
+            assert [(a["nombre"], a["original"], a["origen"], a["clase"], a["ancho"], a["alto"], a["pieza"],
+                     a["coincide"], a["sku"]) for a in v["archivos"]] == [
+                ("Checkout 412x157.png", "check FINAL.png", "suelta", "imagen", 412, 157, "Checkout", True, None),
+                ("Banners/Header (web) 1920x416.png", "Banners/Artboard 1.png", "zip", "imagen", 1920, 416,
+                 "Header (web)", True, None),
+                ("Header (mobile) 640x260.jpg", "otro.jpg", "zip", "imagen", 640, 260, "Header (mobile)", True, None),
+            ]
+            # La suelta y las dos que sacó el servidor del ZIP, cada una con su archivo.
+            assert [im["archivo"] for im in v["imagenes"]] == [a["id"] for a in v["archivos"]]
+            assert (v["zip"]["nombre"], v["zip"]["nombreOriginal"], v["zip"]["renombrado"]) == (
+                _del_zip(d), "Archivo final (3).zip", True)
+            assert det["pideSku"] is False and det["pideSkuFijo"] is False
+            assert det["tarea"]["nombreBase"] == "Banners"
+        # Otra agencia no ve nada de esto (ni la tarjeta).
+        assert (await Cliente(d.http, d.b1).get(f"/calendario/tareas/{tarea_id}/entregas")).status_code == 404
+
+        # Los envíos de antes (sin archivos anotados): la lista vacía y las imágenes sin archivo.
+        async with d.Sesion() as s:
+            await s.execute(delete(CalendarioVersionArchivo).where(CalendarioVersionArchivo.version_id == version))
+            await s.commit()
+        v = (await _detalle(lider, tarea_id))["fases"][0]["versiones"][0]
+        assert v["archivos"] == [] and [im["archivo"] for im in v["imagenes"]] == [None, None, None]
+    correr(prueba)
+
+
+def test_en_destacados_sin_sku_no_se_manda(monkeypatch):
+    """En Destacados cada archivo lleva el SKU del producto: sin él (o mal
+    escrito, o con solo un link, o desde una pantalla de antes) no sale. Con
+    el SKU, va en el nombre y lo ven el equipo y la agencia. Lo mismo en una
+    tarjeta de Banners que el equipo marcó «pide SKU»."""
+    _espiar_la_ia(monkeypatch)
+
+    async def prueba(d):
+        lider, a1 = Cliente(d.http, d.lider), Cliente(d.http, d.a1)
+        tarea_id, _ = await _pedir_destacados(d)
+        det = await _detalle(a1, tarea_id)
+        assert det["pideSku"] is True and det["pideSkuFijo"] is True and det["tarea"]["nombreBase"] == "Destacados"
+        suelta = [(_jpeg_de_verdad(600, 600), _png_de_verdad(600, 600)[:4096])]
+        fila = {"parte": 0, "nombre": "producto.png", "ancho": 600, "alto": 600}
+        version = f"ve-dst-{d.sufijo}"
+
+        r = await _mandar_archivos(a1, tarea_id, version, sueltas=suelta, archivos=[fila])
+        assert r.status_code == 422 and r.json()["detail"] == (
+            "Falta el SKU de «producto.png»: en esta tarjeta cada archivo lleva el SKU del producto."), r.text
+        r = await _mandar_archivos(a1, tarea_id, version, sueltas=suelta, archivos=[{**fila, "sku": "58O735"}])
+        assert r.status_code == 422 and r.json()["detail"] == "«58O735» no es un SKU: son solo números (de 4 a 8)"
+        r = await _mandar_archivos(a1, tarea_id, version, link="https://we.tl/t-AbCdEf12", archivos=[])
+        assert r.status_code == 422 and r.json()["detail"] == reglas.SKU_SOLO_LINK
+        r = await _mandar_archivos(a1, tarea_id, version, sueltas=suelta)
+        assert r.status_code == 422 and r.json()["detail"] == reglas.SKU_RECARGAR
+        # Del ZIP, todas sus imágenes, PDF y videos (también lo que no pasa a la ronda).
+        zip_ = _zip_de_prueba({"a.png": _png_de_verdad(300, 300), "folleto.pdf": _pdf_de_prueba(1),
+                               "spot.mov": b"un video", "fuente.otf": b"x"})
+        con_sku = [{**fila, "sku": "580735"}, {"indice": 0, "sku": "580736"}]
+        r = await _mandar_archivos(a1, tarea_id, version, sueltas=suelta, zip_=("destacados.zip", zip_),
+                                   archivos=con_sku)
+        assert r.status_code == 422 and r.json()["detail"] == (
+            "Falta el SKU de «folleto.pdf» y «spot.mov»: en esta tarjeta cada archivo lleva el SKU del producto.")
+        assert (await _detalle(lider, tarea_id))["fases"][0]["versiones"] == []
+        con_sku += [{"indice": 1, "sku": "580737"}, {"indice": 2, "sku": " 17780 "}]
+        r = await _mandar_archivos(a1, tarea_id, version, sueltas=suelta, zip_=("destacados.zip", zip_),
+                                   archivos=con_sku)
+        assert r.status_code == 201, r.text
+        esperado = [("Destacados 600x600 SKU 580735.png", "580735"), ("Destacados 300x300 SKU 580736.png", "580736"),
+                    ("folleto SKU 580737.pdf", "580737"), ("spot SKU 17780.mov", "17780")]
+        assert [(a["nombre"], a["sku"]) for a in r.json()["archivos"]] == esperado
+        for c in (lider, a1):
+            v = (await _detalle(c, tarea_id))["fases"][0]["versiones"][0]
+            assert [(a["nombre"], a["sku"]) for a in v["archivos"]] == esperado
+        r = await lider.get(f"/calendario/versiones/{version}/zip")
+        with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
+            assert [i.filename for i in zf.infolist()] == [
+                "Destacados 300x300 SKU 580736.png", "folleto SKU 580737.pdf", "spot SKU 17780.mov", "fuente.otf"]
+
+        # Una de Banners que el equipo marcó «pide SKU»: lo mismo.
+        banners, _ = await _pedir_banners(d, d.lider)
+        assert (await _configurar(lider, d, banners, pideSku=True)).status_code == 200
+        otra = f"ve-dst2-{d.sufijo}"
+        r = await _mandar_archivos(a1, banners, otra, sueltas=suelta, archivos=[fila])
+        assert r.status_code == 422 and "Falta el SKU de «producto.png»" in r.json()["detail"]
+        r = await _mandar_archivos(a1, banners, otra, sueltas=suelta, archivos=[{**fila, "sku": "063009"}])
+        assert r.status_code == 201, r.text
+        assert r.json()["archivos"][0]["nombre"] == "Banners 600x600 SKU 063009.png"
+    correr(prueba)
+
+
+def test_sumar_archivos_tambien_pide_el_sku_y_no_repite_nombres(monkeypatch):
+    _espiar_la_ia(monkeypatch)
+
+    async def prueba(d):
+        lider, a1 = Cliente(d.http, d.lider), Cliente(d.http, d.a1)
+        tarea_id, _ = await _pedir_destacados(d)
+        suelta = [(_jpeg_de_verdad(600, 600), _png_de_verdad(600, 600)[:4096])]
+        fila = {"parte": 0, "nombre": "producto.png", "ancho": 600, "alto": 600, "sku": "580735"}
+        version = f"ve-sum-{d.sufijo}"
+        assert (await _mandar_archivos(a1, tarea_id, version, sueltas=suelta, archivos=[fila])).status_code == 201
+
+        r = await _sumar_archivos(a1, version, suelta)
+        assert r.status_code == 422 and r.json()["detail"] == reglas.SKU_RECARGAR
+        r = await _sumar_archivos(a1, version, suelta, [{**fila, "sku": ""}])
+        assert r.status_code == 422 and "Falta el SKU de «producto.png»" in r.json()["detail"]
+        r = await _sumar_archivos(a1, version, suelta, [{"indice": 0, "sku": "580735"}])
+        assert r.status_code == 422 and r.json()["detail"] == reglas.ARCHIVOS_MAL
+        # El mismo producto otra vez: no repite el nombre que ya tiene el envío.
+        r = await _sumar_archivos(a1, version, suelta, [fila])
+        assert r.status_code == 201, r.text
+        assert r.json()["archivos"] == [
+            {"nombre": "Destacados 600x600 SKU 580735 (2).png", "sku": "580735", "pieza": None, "coincide": None}]
+        v = (await _detalle(lider, tarea_id))["fases"][0]["versiones"][0]
+        assert [a["nombre"] for a in v["archivos"]] == [
+            "Destacados 600x600 SKU 580735.png", "Destacados 600x600 SKU 580735 (2).png"]
+        assert [im["archivo"] for im in v["imagenes"]] == [a["id"] for a in v["archivos"]]
+    correr(prueba)
+
+
+def test_pide_sku_lo_marca_el_equipo():
+    """«Editar» lo prende y lo apaga en una de Banners; en Destacados no se
+    apaga (lo pide el tipo); una cuenta externa no llega (el 403 de siempre);
+    una pantalla de antes, sin `pideSku`, no lo cambia."""
+    async def prueba(d):
+        lider = Cliente(d.http, d.lider)
+        banners, _ = await _pedir_banners(d, d.lider)
+        assert (await _detalle(lider, banners))["pideSku"] is False
+        assert (await _configurar(lider, d, banners, pideSku=True)).status_code == 200
+        assert (await _detalle(lider, banners))["pideSku"] is True
+        assert (await _configurar(lider, d, banners)).status_code == 200      # sin pideSku: no cambia
+        assert (await _detalle(lider, banners))["pideSku"] is True
+        assert (await _configurar(lider, d, banners, pideSku=False)).status_code == 200
+        det = await _detalle(lider, banners)
+        assert det["pideSku"] is False and det["pideSkuFijo"] is False
+        # La agencia no lo toca.
+        r = await _configurar(Cliente(d.http, d.a1), d, banners, pideSku=True)
+        assert r.status_code == 403
+        assert (await _detalle(lider, banners))["pideSku"] is False
+
+        destacados, _ = await _pedir_destacados(d)
+        assert (await _configurar(lider, d, destacados, pideSku=False)).status_code == 200
+        det = await _detalle(lider, destacados)
+        assert det["pideSku"] is True and det["pideSkuFijo"] is True
+    correr(prueba)
+
+
+def test_una_imagen_que_no_es_de_ninguna_medida_avisa_y_no_frena(monkeypatch):
+    _espiar_la_ia(monkeypatch)
+
+    async def prueba(d):
+        tarea_id, _ = await _pedir_banners(d, d.lider)
+        r = await _mandar_archivos(
+            Cliente(d.http, d.a1), tarea_id, f"ve-728-{d.sufijo}",
+            sueltas=[(_jpeg_de_verdad(728, 90), _jpeg_de_verdad(728, 90)[:4096])],
+            archivos=[{"parte": 0, "nombre": "banner home.jpg", "ancho": 728, "alto": 90}],
+        )
+        assert r.status_code == 201, r.text
+        assert r.json()["archivos"] == [{"nombre": "Banners 728x90.jpg", "sku": None, "pieza": None, "coincide": False}]
+        v = (await _detalle(Cliente(d.http, d.lider), tarea_id))["fases"][0]["versiones"][0]
+        assert v["archivos"][0]["coincide"] is False
+    correr(prueba)
+
+
+def test_la_medida_de_una_suelta_sale_del_original(monkeypatch):
+    """El servidor no tiene el original de una suelta (se sube achicada): lo
+    mide por su cabecera, controlada contra la guardada. Una cabecera que no
+    es de esa imagen se ignora y vale lo que midió el navegador, si cierra."""
+    _espiar_la_ia(monkeypatch)
+
+    async def prueba(d):
+        tarea_id, _ = await _pedir_banners(d, d.lider)
+        achicada = _jpeg_de_verdad(1600, 347)
+        r = await _mandar_archivos(
+            Cliente(d.http, d.a1), tarea_id, f"ve-org-{d.sufijo}",
+            sueltas=[(achicada, _png_de_verdad(1920, 416)[:4096]), (achicada, _png_de_verdad(1080, 1080)[:4096]),
+                     (achicada, None)],
+            archivos=[{"parte": 0, "nombre": "header.png", "ancho": 1920, "alto": 416},
+                      {"parte": 1, "nombre": "header 2.jpg", "ancho": 1920, "alto": 416},
+                      {"parte": 2, "nombre": "header 3.jpg", "ancho": 1080, "alto": 1080}],
+        )
+        assert r.status_code == 201, r.text
+        assert [(a["nombre"], a["pieza"], a["coincide"]) for a in r.json()["archivos"]] == [
+            ("Header (web) 1920x416.png", "Header (web)", True),
+            ("Header (web) 1920x416.jpg", "Header (web)", True),
+            # Ni cabecera, ni chica, ni lo declarado cierra: sin medir, conserva su nombre.
+            ("header 3.jpg", None, None),
+        ]
+    correr(prueba)
+
+
+def _cifrar(datos: bytes, nombre: str) -> bytes:
+    """Prende el bit de cifrado de `nombre` (como test_materiales.py)."""
+    import struct
+
+    b = bytearray(datos)
+    n = nombre.encode("ascii")
+    for firma, flags_en, largo_en, nombre_en in ((b"PK\x03\x04", 6, 26, 30), (b"PK\x01\x02", 8, 28, 46)):
+        i = b.find(firma)
+        while i != -1:
+            largo = struct.unpack_from("<H", b, i + largo_en)[0]
+            if b[i + nombre_en:i + nombre_en + largo] == n:
+                struct.pack_into("<H", b, i + flags_en, struct.unpack_from("<H", b, i + flags_en)[0] | 0x1)
+            i = b.find(firma, i + 4)
+    return bytes(b)
+
+
+def test_un_zip_con_contrasena_se_guarda_como_vino(monkeypatch):
+    """Si algo del ZIP tiene contraseña no se puede renombrar sin romperlo: se
+    guarda como vino, la entrega sale y la tarjeta lo dice (los nombres
+    nuevos igual quedan anotados)."""
+    _espiar_la_ia(monkeypatch)
+
+    async def prueba(d):
+        lider, a1 = Cliente(d.http, d.lider), Cliente(d.http, d.a1)
+        tarea_id, _ = await _pedir_banners(d, d.lider)
+        zip_ = _cifrar(_zip_de_prueba({"header.png": _png_de_verdad(1920, 416), "secreto.jpg": _jpeg_de_verdad()}),
+                       "secreto.jpg")
+        version = f"ve-cif-{d.sufijo}"
+        r = await _mandar_archivos(a1, tarea_id, version, zip_=("cerrado.zip", zip_), archivos=[])
+        assert r.status_code == 201, r.text
+        assert r.json()["zip"]["renombrado"] is False and r.json()["zip"]["sumadas"] == 1
+        assert (await lider.get(f"/calendario/versiones/{version}/zip")).content == zip_
+        v = (await _detalle(lider, tarea_id))["fases"][0]["versiones"][0]
+        assert v["zip"]["renombrado"] is False
+        assert [(a["nombre"], a["original"]) for a in v["archivos"]] == [
+            ("Header (web) 1920x416.png", "header.png"), ("secreto.jpg", "secreto.jpg")]
     correr(prueba)
