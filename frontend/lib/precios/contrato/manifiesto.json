@@ -1,0 +1,72 @@
+{
+ "version": 1,
+ "fecha": "2026-12-07",
+ "vence": "2026-12-14T07:12:00Z",
+ "cadenas": [
+  {
+   "cadena": "Devoto",
+   "archivo": "Precios Devoto 2026-12-07.xlsx",
+   "filas": 5,
+   "mb": 0.0,
+   "partes": [
+    {
+     "parte": 1,
+     "url": "https://hjxdfsvlgybridctpiyu.supabase.co/storage/v1/s3/precios-semana/2026-12-07/Precios%20Devoto%202026-12-07%20%28parte%201%20de%202%29.xlsx?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=prueba&X-Amz-Date=20261207T071200Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=prueba",
+     "archivo": "Precios Devoto 2026-12-07 (parte 1 de 2).xlsx",
+     "filas": 3,
+     "mb": 0,
+     "sucursales": [
+      {
+       "nombre": "Devoto Carrasco",
+       "productos": 2
+      },
+      {
+       "nombre": "Devoto Pocitos",
+       "productos": 1
+      }
+     ]
+    },
+    {
+     "parte": 2,
+     "url": "https://hjxdfsvlgybridctpiyu.supabase.co/storage/v1/s3/precios-semana/2026-12-07/Precios%20Devoto%202026-12-07%20%28parte%202%20de%202%29.xlsx?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=prueba&X-Amz-Date=20261207T071200Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=prueba",
+     "archivo": "Precios Devoto 2026-12-07 (parte 2 de 2).xlsx",
+     "filas": 2,
+     "mb": 0,
+     "sucursales": [
+      {
+       "nombre": "Devoto Punta del Este",
+       "productos": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "cadena": "Géant",
+   "archivo": "Precios Géant 2026-12-07.xlsx",
+   "filas": 1,
+   "mb": 0.0,
+   "partes": [
+    {
+     "parte": 1,
+     "url": "https://hjxdfsvlgybridctpiyu.supabase.co/storage/v1/s3/precios-semana/2026-12-07/Precios%20Geant%202026-12-07.xlsx?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=prueba&X-Amz-Date=20261207T071200Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=prueba",
+     "archivo": "Precios Géant 2026-12-07.xlsx",
+     "filas": 1,
+     "mb": 0,
+     "sucursales": [
+      {
+       "nombre": "Géant Nuevocentro",
+       "productos": 1
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "faltan": [
+  "Disco",
+  "Ta-Ta",
+  "El Dorado",
+  "FarmaShop"
+ ]
+}

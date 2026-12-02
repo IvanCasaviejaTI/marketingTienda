@@ -864,12 +864,15 @@ _LOI_ALGOLIA_URL     = f"https://{_LOI_ALGOLIA_APP_ID}-dsn.algolia.net/1/indexes
 # La última key que funcionó en este proceso (la leída del sitio, si hizo falta).
 _loi_key_viva: str | None = None
 _LOI_KEY_RE = re.compile(r'id="algolia_key"[^>]*value="([A-Za-z0-9]{16,64})"')
+# Desde que el sitio pasó a Next.js (visto el 01/12/2026), la key viene en el
+# payload del buscador con las comillas escapadas: \"searchKey\":\"…\".
+_LOI_KEY_RE_NEXT = re.compile(r'\\?"searchKey\\?"\s*:\s*\\?"([A-Za-z0-9]{16,64})')
 
 
 def _extraer_algolia_key(html_del_sitio: str) -> str | None:
     """La search key que loi.com.uy le entrega a cualquier visitante, tal como
     viene en su HTML (input oculto `algolia_key`)."""
-    m = _LOI_KEY_RE.search(html_del_sitio or "")
+    m = _LOI_KEY_RE.search(html_del_sitio or "") or _LOI_KEY_RE_NEXT.search(html_del_sitio or "")
     return m.group(1) if m else None
 
 

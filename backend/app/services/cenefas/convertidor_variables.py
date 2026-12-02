@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 
 from app.services.cenefas.data_engine import split_price
-from app.services.cenefas.formatters import fmt_price, parse_price_raw
+from app.services.cenefas.formatters import fmt_precio_redondo, parse_price_raw, redondear_entero_y_decimal
 from app.services.cenefas.variables import CANONICAL_VARS, DECIMAL_OF, PRICE_VARS
 
 # ---------------------------------------------------------------------------
@@ -243,7 +243,8 @@ def resolver_mecanica(
             # Ivan, 2026-09-04). El diseno que lo dibuje lo hace SUPERPUESTO
             # al cuadro del precio, igual que ya hace M x N.
             "promoOferta":  total,
-            "mecanica":     f"Comprando {cantidad}, {prefijo}{fmt_price(unitario)} la unidad.",
+            # Sin centavos (Ivan, 02/12/2026): 99÷2 = 49,50 sale «$50».
+            "mecanica":     f"Comprando {cantidad}, {prefijo}{fmt_precio_redondo(unitario)} la unidad.",
             # Los dos pedazos sueltos, para el diseno que los dibuja separados
             # arriba y abajo del precio en vez de en un renglon (Rompe del
             # Finde). Se calculan SIEMPRE: una plantilla que no los tenga
@@ -282,7 +283,7 @@ def resolver_mecanica(
             # cambiar esto.
             "precioOferta": precio,
             "promoOferta":  literal,
-            "mecanica":     f"{prefijo}{fmt_price(precio)} la unidad.",
+            "mecanica":     f"{prefijo}{fmt_precio_redondo(precio)} la unidad.",
             "tipoOfertaComprando": f"Comprando {cantidad}",
             "unidad":              "unidad",
         }, warnings
@@ -462,6 +463,10 @@ def construir_variables(
         out[dec_var] = (str(dec_mapeado).strip()
                         if dec_mapeado is not None and str(dec_mapeado).strip()
                         else decimal)
+        # Sin centavos (Ivan, 02/12/2026): ,50 o más sube; ,49 o menos baja.
+        if out[dec_var] and not out[dec_var].startswith(","):
+            out[dec_var] = "," + out[dec_var]
+        out[var], out[dec_var] = redondear_entero_y_decimal(out[var], out[dec_var])
 
     # Textos mapeados. `mecanica`, `unidadMoneda`, `unidad` y
     # `tipoOfertaComprando` entraron el 08/09/2026: no se pueden elegir en la

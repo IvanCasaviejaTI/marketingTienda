@@ -148,6 +148,18 @@ class Settings(BaseSettings):
     # IA_REVISION_ACTIVA=false la apaga sin tocar código: no se llama a la IA
     # y la pantalla no muestra nada (ni lo que ya se había revisado).
     IA_REVISION_ACTIVA: bool = True
+
+    # Clara, la cara del Escuadrón Lechuza (/clara, 02/12/2026): se le habla
+    # con la voz y contesta en voz alta. Usa MODELO_IA, como Don Tino.
+    #
+    # CLARA_ACTIVA=false la apaga en Render sin desplegar: la pantalla dice
+    # que está descansando y no se llama a la IA.
+    CLARA_ACTIVA: bool = True
+    # Cuántas veces por día (hora de Uruguay) le puede hablar cada persona.
+    # Es el freno si algo se dispara (una charla de al lado que el micrófono
+    # toma como pregunta, por ejemplo): con claude-sonnet-5, el peor caso son
+    # menos de US$1 por persona por día. 0 = sin tope.
+    CLARA_POR_DIA_Y_PERSONA: int = 150
     # Un modelo propio y no MODELO_IA: acá todo depende de LEER la imagen
     # (letra chica de legales, una tilde, un precio), y la guía de Anthropic
     # recomienda Opus 5.5 para visión: lee imágenes con más precisión que

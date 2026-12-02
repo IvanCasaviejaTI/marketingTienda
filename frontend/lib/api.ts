@@ -84,6 +84,35 @@ function authHeader(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+/**
+ * Un fetch() crudo a la API con la sesión: para lo que llega con streaming
+ * (axios no lo lee de a pedazos). Lleva el token y, si vuelve 401, renueva la
+ * sesión (la misma renovación que el resto, una sola a la vez) y reintenta. Si
+ * la renovación dice que no (401/403), se cierra la sesión y se va al login,
+ * que vuelve acá. Es lo que hacía buscarVivoStream de precios.
+ */
+export async function fetchConSesion(ruta: string, init: RequestInit = {}): Promise<Response> {
+  const hacer = () => fetch(`${BASE_URL}${ruta}`, {
+    ...init,
+    headers: { ...((init.headers as Record<string, string> | undefined) ?? {}), ...authHeader() },
+    credentials: "include",
+  });
+  let respuesta = await hacer();
+  if (respuesta.status === 401) {
+    try {
+      await renovarSesion();
+      respuesta = await hacer();
+    } catch (errorAlRenovar) {
+      const estado = (errorAlRenovar as { response?: { status?: number } })?.response?.status;
+      if (estado === 401 || estado === 403) {
+        clearAccessToken();
+        if (typeof window !== "undefined") window.location.href = loginVolviendoA(window.location.pathname + window.location.search);
+      }
+    }
+  }
+  return respuesta;
+}
+
 // ── Axios instance ────────────────────────────────────────────────────────────
 export const api: AxiosInstance = axios.create({
   baseURL: BASE_URL,
@@ -2530,6 +2559,36 @@ export const adjuntosApi = {
 /** La guía de uso (/ayuda): las secciones que la persona puede usar (25/11/2026). */
 export const guiaApi = {
   ver: () => api.get<{ secciones: import("./guia").SeccionDeGuia[] }>("/guia", ESPERA),
+};
+
+/** Si se le puede hablar a Clara: prendida, el tope del día y cuántas van. */
+export interface EstadoDeClara {
+  activa: boolean;
+  tope_por_dia: number;
+  usados_hoy: number;
+}
+
+/** Lo que viaja con cada cosa que se le dice a Clara. */
+export interface PedidoAClara {
+  mensaje: string;
+  historial: { rol: "user" | "assistant"; texto: string }[];
+  por_voz: boolean;
+}
+
+/**
+ * Clara, la cara del Escuadrón Lechuza (02/12/2026). La respuesta llega con
+ * streaming (SSE): `hablar` devuelve la Response para leerla de a pedazos
+ * (lib/clara/eventos.ts).
+ */
+export const claraApi = {
+  estado: () => api.get<EstadoDeClara>("/clara/estado", ESPERA),
+  hablar: (cuerpo: PedidoAClara, signal?: AbortSignal) =>
+    fetchConSesion("/clara/hablar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cuerpo),
+      signal,
+    }),
 };
 
 /** Clientes VIP (25/11/2026): el tablero y la carga del resumen mensual. */
