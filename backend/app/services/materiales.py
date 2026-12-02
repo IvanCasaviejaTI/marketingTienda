@@ -87,7 +87,8 @@ import httpcore
 import httpx
 
 from app.services.entregas import (
-    CALIDAD_JPEG, LADO_MAYOR, LADO_MINIATURA, MAX_BYTES_IMAGEN, MAX_BYTES_MINIATURA, tipo_de_imagen,
+    CALIDAD_JPEG, FALTAN_BYTES, LADO_MAYOR, LADO_MINIATURA, MAX_BYTES_CABECERA, MAX_BYTES_IMAGEN, MAX_BYTES_MINIATURA,
+    medidas_del_original, tipo_de_imagen,
 )
 from app.services.de_a_uno import DE_A_UNO
 from app.services.revision_ia import LADO_MAXIMO, MAX_PIXELES, ImagenParaIA, preparar_imagen
@@ -369,6 +370,183 @@ def extraer_del_zip(
                 logger.warning("materiales: no se pudo abrir «%s» del ZIP — %s: %s", e.nombre, type(exc).__name__, exc)
                 juntado.no_se_pudo_abrir.append(f"«{e.nombre}»: no se pudo abrir")
     return agregadas
+
+
+# ---------------------------------------------------------------------------
+# Las medidas y los nombres de lo que viene en el ZIP (02/12/2026, puro)
+# ---------------------------------------------------------------------------
+# Ivan: «los nombres de los archivos deben ser descriptivos realmente de lo que
+# son esos banners». Cada imagen del ZIP se mide en su tamaño original (acá, sin
+# abrirla entera) y se nombra con la pieza y la medida
+# (app/services/nombres_de_archivos.py); el ZIP se guarda ya con esos nombres
+# (`renombrar_zip`), así «Bajar el ZIP» trae «Header (web) 1920x416.png» y no
+# «Artboard 3 copy.png».
+
+# Lo que se lee del principio de una imagen para saber cuánto mide: casi
+# siempre alcanza con la primera parte; los JPG de Photoshop traen antes el
+# perfil de color y una miniatura (unos cientos de KB).
+_PARTES_PARA_MEDIR = (64 * 1024, 256 * 1024, 1024 * 1024, MAX_BYTES_CABECERA)
+
+
+def _medir_entrada(zf: zipfile.ZipFile, e: Entrada) -> tuple[tuple[int, int] | None, str | None]:
+    """El tamaño original de una imagen del ZIP, descomprimiendo solo su
+    principio, de a partes, hasta que aparece, y su tipo real (por los
+    primeros bytes). Sin tamaño si tiene contraseña, está dañada, no es una
+    imagen que se entienda o el tamaño no aparece en los primeros
+    MAX_BYTES_CABECERA."""
+    try:
+        with zf.open(e.info) as f:
+            leido = b""
+            for tope in _PARTES_PARA_MEDIR:
+                parte = f.read(tope - len(leido))
+                leido += parte
+                medidas = medidas_del_original(leido)
+                if medidas != FALTAN_BYTES:
+                    return (medidas if isinstance(medidas, tuple) else None), tipo_de_imagen(leido)
+                if len(leido) < tope:
+                    break  # se terminó el archivo sin decir el tamaño
+    except (RuntimeError, NotImplementedError, zipfile.BadZipFile, OSError, EOFError, zlib.error, ValueError):
+        # Con contraseña (RuntimeError), un método que zipfile no conoce
+        # (el 99 de AES), o dañada.
+        pass
+    return None, None
+
+
+def medidas_del_zip(
+    datos: bytes, entradas: list[Entrada], *, tipos: dict[int, str] | None = None,
+) -> dict[int, tuple[int, int] | None]:
+    """El tamaño ORIGINAL de cada imagen del ZIP (todas, también las que no
+    pasan a la ronda), por su lugar en el índice: lo que la pantalla lee con
+    `medidasDeEntrada`, pero medido acá, que es lo que manda. No decodifica
+    ninguna imagen: lee de cada una su principio. Las que no se pueden medir
+    (con contraseña, dañadas) quedan en None. En `tipos`, si se pasa, el tipo
+    real de cada una ('image/png'…): el nombre lleva esa extensión aunque el
+    archivo diga otra. Sincrónica: va en un hilo."""
+    salida: dict[int, tuple[int, int] | None] = {}
+    with zipfile.ZipFile(io.BytesIO(datos)) as zf:
+        for e in entradas:
+            if e.clase == "imagen":
+                salida[e.indice], tipo = _medir_entrada(zf, e)
+                if tipos is not None and tipo:
+                    tipos[e.indice] = tipo
+    return salida
+
+
+_LOCAL = struct.Struct("<4s2B4HL2L2H")
+_CENTRAL = struct.Struct("<4s4B4HL2L5H2L")
+_FIN = struct.Struct("<4s4H2LH")
+_DESCRIPTOR = 0x0008   # bit 3: los tamaños van en un descriptor, después de los datos
+_UTF8 = 0x0800         # bit 11: el nombre está en UTF-8
+_CIFRADO = 0x0001 | 0x0040
+_METODO_AES = 99
+
+
+def _tiene_extra(extra: bytes, cual: int) -> bool:
+    """Si el campo extra trae el bloque `cual` (0x0001 es ZIP64)."""
+    i = 0
+    while i + 4 <= len(extra):
+        tipo, largo = struct.unpack_from("<HH", extra, i)
+        if tipo == cual:
+            return True
+        i += 4 + largo
+    return False
+
+
+def _fecha_dos(fecha_y_hora: tuple) -> tuple[int, int]:
+    """La hora y la fecha como las guarda el ZIP (la vuelta exacta de lo que
+    lee zipfile)."""
+    anio, mes, dia, hora, minuto, segundo = fecha_y_hora
+    return hora << 11 | minuto << 5 | segundo // 2, (anio - 1980) << 9 | mes << 5 | dia
+
+
+def renombrar_zip(datos: bytes, nombres: Mapping[int, str]) -> bytes | None:
+    """El mismo ZIP con otros nombres: `nombres` es {lugar en el índice:
+    nombre nuevo, con su carpeta}. Mismo orden, mismas entradas (carpetas y
+    basura incluidas) y los mismos bytes comprimidos de cada archivo: es una
+    copia cruda, sin descomprimir nada, así los índices (`zipYaSubidas`, lo
+    que salió para la ronda, lo que se saltea la IA) siguen valiendo.
+
+    De cada entrada: los bytes comprimidos van de `header_offset + 30 + n + m`
+    (el largo del nombre y del extra del encabezado LOCAL) por
+    `compress_size`. El encabezado local se rearma con el CRC y los tamaños
+    del índice (el descriptor de datos no se copia: se apaga el bit 3), y el
+    método, la fecha y la versión de antes. Las renombradas van con el
+    nombre en UTF-8 (bit 11) y sin campos extra (el 0x7075 de WinRAR pisaría
+    el nombre nuevo); las demás, con su nombre y su extra como estaban.
+    Después, el índice nuevo con los lugares nuevos y el fin del índice.
+
+    Si no hay nada que cambiar, devuelve `datos` tal cual. None (y el ZIP se
+    guarda como vino) si alguna entrada tiene contraseña (el control de la
+    contraseña depende del encabezado), si trae ZIP64 o si algo no cierra.
+    Memoria: el de entrada más el de salida, por un momento. Sincrónica: va
+    en un hilo."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(datos)) as zf:
+            infos = zf.infolist()
+            comentario = zf.comment
+    except (zipfile.BadZipFile, OSError, ValueError, UnicodeDecodeError):
+        return None
+    cambios = {
+        i: nuevo for i, nuevo in nombres.items()
+        if 0 <= i < len(infos) and nuevo and nuevo != nombre_real(infos[i]).replace("\\", "/")
+    }
+    if not cambios:
+        return datos
+    if len(infos) >= 0xFFFF:
+        return None
+    vista = memoryview(datos)
+    partes: list = []
+    centrales: list[bytes] = []
+    lugar = 0
+    esperados: list[str] = []
+    for i, info in enumerate(infos):
+        if (info.flag_bits & _CIFRADO or info.compress_type == _METODO_AES or _tiene_extra(info.extra, 0x0001)
+                or max(info.file_size, info.compress_size, info.header_offset) >= 0xFFFFFFFF):
+            return None
+        h = info.header_offset
+        if h + _LOCAL.size > len(datos):
+            return None
+        (firma, version, reservado, flags, metodo, hora, fecha, _, _, _, n, m) = _LOCAL.unpack_from(datos, h)
+        inicio = h + _LOCAL.size + n + m
+        if (firma != b"PK\x03\x04" or inicio + info.compress_size > len(datos) or flags & _CIFRADO
+                or _tiene_extra(bytes(vista[h + _LOCAL.size + n:inicio]), 0x0001)):
+            return None
+        if i in cambios:
+            nombre = cambios[i].encode("utf-8")
+            extra_local, extra_central = b"", b""
+            flags_local = (flags & ~_DESCRIPTOR) | _UTF8
+            flags_central = (info.flag_bits & ~_DESCRIPTOR) | _UTF8
+            esperados.append(cambios[i])
+        else:
+            nombre = bytes(vista[h + _LOCAL.size:h + _LOCAL.size + n])
+            extra_local, extra_central = bytes(vista[h + _LOCAL.size + n:inicio]), info.extra
+            flags_local, flags_central = flags & ~_DESCRIPTOR, info.flag_bits & ~_DESCRIPTOR
+            esperados.append(nombre_real(info).replace("\\", "/"))
+        encabezado = _LOCAL.pack(
+            b"PK\x03\x04", version, reservado, flags_local, metodo, hora, fecha, info.CRC, info.compress_size,
+            info.file_size, len(nombre), len(extra_local),
+        )
+        partes += [encabezado, nombre, extra_local, vista[inicio:inicio + info.compress_size]]
+        hora_c, fecha_c = _fecha_dos(info.date_time)
+        centrales.append(_CENTRAL.pack(
+            b"PK\x01\x02", info.create_version, info.create_system, info.extract_version, info.reserved,
+            flags_central, info.compress_type, hora_c, fecha_c, info.CRC, info.compress_size, info.file_size,
+            len(nombre), len(extra_central), len(info.comment), 0, info.internal_attr, info.external_attr, lugar,
+        ) + nombre + extra_central + info.comment)
+        lugar += len(encabezado) + len(nombre) + len(extra_local) + info.compress_size
+    indice = b"".join(centrales)
+    if lugar >= 0xFFFFFFFF:
+        return None
+    partes += [indice, _FIN.pack(b"PK\x05\x06", 0, 0, len(infos), len(infos), len(indice), lugar, len(comentario)),
+               comentario]
+    salida = b"".join(partes)
+    # Que zipfile lo lea y tenga lo esperado (si no, se guarda el de antes).
+    try:
+        with zipfile.ZipFile(io.BytesIO(salida)) as zf:
+            leidos = [nombre_real(x).replace("\\", "/") for x in zf.infolist()]
+    except (zipfile.BadZipFile, OSError, ValueError, UnicodeDecodeError):
+        return None
+    return salida if leidos == esperados else None
 
 
 # ---------------------------------------------------------------------------

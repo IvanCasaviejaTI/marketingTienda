@@ -35,6 +35,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import re
 import secrets
 from dataclasses import dataclass
@@ -51,6 +52,7 @@ from app.models.entregas import (
     CalendarioVersionZip,
 )
 from app.models.notificacion import Notificacion
+from app.services import nombres_de_archivos, tipos_de_tarea
 
 logger = logging.getLogger(__name__)
 
@@ -432,6 +434,281 @@ def _medidas_de_jpeg(b: bytes) -> tuple[int, int] | None:
             return _medidas_validas(int.from_bytes(b[i + 7:i + 9], "big"), int.from_bytes(b[i + 5:i + 7], "big"))
         i += 2 + largo
     return None
+
+
+# ---------------------------------------------------------------------------
+# El tamaño ORIGINAL de lo que se entrega (02/12/2026)
+# ---------------------------------------------------------------------------
+# Para nombrar cada archivo con su medida (app/services/nombres_de_archivos.py)
+# hace falta el tamaño de antes de achicarla. Del ZIP lo lee el servidor
+# (materiales.medidas_del_zip). De una imagen suelta el servidor no tiene el
+# original (se sube achicada: la base es de 500 MB para todo): recibe el
+# principio del archivo (la «cabecera», hasta MAX_BYTES_CABECERA) y lo que
+# midió el navegador, y lo controla contra la imagen guardada
+# (`medidas_de_la_suelta`).
+
+MAX_BYTES_CABECERA = 4 * 1024 * 1024
+# Lo que se corta antes de llegar al tamaño: hay que leer más.
+FALTAN_BYTES = "faltan-bytes"
+_FIRMA_PNG = b"\x89PNG\r\n\x1a\n"
+
+
+def _empieza_con(b: bytes, firma: bytes) -> bool:
+    """Si los primeros bytes son los de `firma` (lo que hay alcanza para comparar)."""
+    return all(i >= len(b) or b[i] == x for i, x in enumerate(firma))
+
+
+def medidas_del_original(cabecera: bytes | None) -> tuple[int, int] | str | None:
+    """El ancho y el alto de una imagen JPG, PNG o WebP, leyendo solo su
+    principio: como `medidas_de_imagen`, pero con la orientación del EXIF (de
+    5 a 8 va de costado: ancho y alto se dan vuelta, como la muestra el
+    navegador) y diciendo FALTAN_BYTES si lo que hay se corta antes del tamaño
+    (para leer de a partes). None si no es una imagen que se entienda. Es la
+    misma lectura que `medidasDeImagen` de frontend/lib/calendario/piezas.ts.
+    Pura."""
+    b = cabecera or b""
+    if len(b) < 2:
+        return FALTAN_BYTES
+    if b[0] == 0xFF and b[1] == 0xD8:
+        return _medidas_de_jpeg_original(b)
+    if _empieza_con(b, _FIRMA_PNG):
+        if len(b) < 24:
+            return FALTAN_BYTES
+        if b[12:16] != b"IHDR":
+            return None
+        return _medidas_validas(int.from_bytes(b[16:20], "big"), int.from_bytes(b[20:24], "big"))
+    if _empieza_con(b, b"RIFF"):
+        if len(b) < 30:
+            return FALTAN_BYTES
+        if b[8:12] != b"WEBP":
+            return None
+        return medidas_de_imagen(b)
+    return None
+
+
+def _medidas_de_jpeg_original(b: bytes) -> tuple[int, int] | str | None:
+    """Las marcas del JPG hasta el SOF, mirando en el camino si el EXIF dice
+    que la foto va de costado."""
+    girada = False
+    i = 2
+    while True:
+        if i + 4 > len(b):
+            return FALTAN_BYTES
+        if b[i] != 0xFF:
+            return None
+        marca = b[i + 1]
+        if marca == 0xFF:
+            i += 1
+            continue
+        if 0xD0 <= marca <= 0xD7 or marca == 0x01:
+            i += 2
+            continue
+        if marca in (0xD9, 0xDA):
+            return None
+        largo = int.from_bytes(b[i + 2:i + 4], "big")
+        if largo < 2:
+            return None
+        if 0xC0 <= marca <= 0xCF and marca not in (0xC4, 0xC8, 0xCC):
+            if i + 9 > len(b):
+                return FALTAN_BYTES
+            alto, ancho = int.from_bytes(b[i + 5:i + 7], "big"), int.from_bytes(b[i + 7:i + 9], "big")
+            return _medidas_validas(alto, ancho) if girada else _medidas_validas(ancho, alto)
+        if marca == 0xE1:
+            if i + 2 + largo > len(b):
+                return FALTAN_BYTES
+            girada = _va_de_costado(b[i + 4:i + 2 + largo]) or girada
+        i += 2 + largo
+
+
+def _va_de_costado(app1: bytes) -> bool:
+    """Si el EXIF de un JPG dice que la foto va de costado (orientación 5 a 8:
+    el navegador la muestra con el ancho y el alto dados vuelta)."""
+    if len(app1) < 14 or app1[:6] != b"Exif\x00\x00":
+        return False
+    t = app1[6:]
+    if t[:2] not in (b"II", b"MM"):
+        return False
+    orden = "little" if t[:2] == b"II" else "big"
+
+    def u16(i: int) -> int:
+        return int.from_bytes(t[i:i + 2], orden)
+
+    if u16(2) != 42:
+        return False
+    ifd = int.from_bytes(t[4:8], orden)
+    if ifd + 2 > len(t):
+        return False
+    for k in range(u16(ifd)):
+        e = ifd + 2 + k * 12
+        if e + 12 > len(t):
+            return False
+        # 0x0112: la orientación (un SHORT, en los primeros dos bytes del valor).
+        if u16(e) == 0x0112:
+            return 5 <= u16(e + 8) <= 8
+    return False
+
+
+def achicada(ancho: int, alto: int) -> tuple[int, int]:
+    """Cuánto mide una imagen después de achicarla como el navegador (`aJpeg`
+    en frontend/lib/calendario/entregas.ts): lado mayor LADO_MAYOR, nunca se
+    agranda, y el redondeo de `Math.round` (piso de x + 0,5; no el `round` de
+    Python, que redondea al par). 1920×416 → 1600×347. Pura."""
+    escala = min(1.0, LADO_MAYOR / max(ancho, alto, 1))
+    return max(1, math.floor(ancho * escala + 0.5)), max(1, math.floor(alto * escala + 0.5))
+
+
+def _coherente(original: tuple[int, int], guardada: tuple[int, int]) -> bool:
+    """Si achicando `original` como el navegador da la guardada (±1 px)."""
+    ancho, alto = achicada(*original)
+    return abs(ancho - guardada[0]) <= 1 and abs(alto - guardada[1]) <= 1
+
+
+def medidas_de_la_suelta(
+    cabecera: bytes | None, declaradas: tuple[int, int] | None, guardada: tuple[int, int] | None,
+) -> tuple[int, int] | None:
+    """El tamaño ORIGINAL de una imagen suelta (la que se sube achicada), en
+    este orden:
+
+    1. lo que dice su cabecera (el principio del archivo original), si es
+       coherente con la imagen guardada;
+    2. la guardada, si su lado mayor es menor que LADO_MAYOR: no se achicó,
+       es el original;
+    3. lo que midió el navegador (`declaradas`), si es coherente;
+    4. nada: se nombra como una que no se pudo medir.
+
+    Una cabecera que no es de esa imagen se ignora (con un aviso en el log):
+    no frena. Pura (salvo el log)."""
+    if guardada is None:
+        return None
+    if cabecera:
+        leidas = medidas_del_original(cabecera)
+        if isinstance(leidas, tuple):
+            if _coherente(leidas, guardada):
+                return leidas
+            logger.warning(
+                "entregas: la cabecera de una imagen dice %dx%d y la guardada mide %dx%d: no es la suya, se ignora",
+                leidas[0], leidas[1], guardada[0], guardada[1],
+            )
+    if max(guardada) < LADO_MAYOR:
+        return guardada
+    if declaradas and _coherente(declaradas, guardada):
+        return declaradas
+    return None
+
+
+# ---------------------------------------------------------------------------
+# El SKU de cada archivo y la lista de archivos de un envío (02/12/2026)
+# ---------------------------------------------------------------------------
+
+SKU_RECARGAR = "Esta tarjeta pide el SKU de cada archivo: recargá la página para que aparezcan los campos."
+SKU_SOLO_LINK = (
+    "En esta tarjeta cada archivo lleva el SKU del producto: subí las imágenes o el ZIP (el link puede ir además)."
+)
+ARCHIVOS_MAL = "La lista de archivos no tiene la forma esperada: recargá la página."
+# Los topes de cada renglón de `archivos` (ver archivos_validos).
+LARGO_ARCHIVOS = 50_000
+MAX_FILAS_DE_ARCHIVOS = 100
+LARGO_NOMBRE_DE_ARCHIVO = 255
+LARGO_SKU_CRUDO = 32
+MAX_LADO = 100_000
+
+
+def requiere_sku(tarea, entrega) -> bool:
+    """Si cada archivo que se entrega en esta tarjeta lleva el SKU del
+    producto: siempre en las de Destacados (lo dice el tipo), y en cualquier
+    otra que el equipo marcó desde «Editar» (`pide_sku`). La regla, en un
+    solo lugar: la usan `entregar`, `sumar_archivos` y el detalle. Pura."""
+    return tipos_de_tarea.pide_sku(getattr(tarea, "tipo", None)) or bool(getattr(entrega, "pide_sku", False))
+
+
+def _lista_corta(nombres: list[str]) -> str:
+    """«A», «B» y «C»; con más, «A», «B» y 3 más."""
+    entre = [f"«{n}»" for n in nombres]
+    if len(entre) <= 1:
+        return "".join(entre)
+    if len(entre) <= 3:
+        return f"{', '.join(entre[:-1])} y {entre[-1]}"
+    return f"{entre[0]}, {entre[1]} y {len(entre) - 2} más"
+
+
+def falta_el_sku(nombres: list[str]) -> str:
+    """«Falta el SKU de «A», «B» y 3 más: en esta tarjeta cada archivo lleva
+    el SKU del producto.» Pura."""
+    return f"Falta el SKU de {_lista_corta(nombres)}: en esta tarjeta cada archivo lleva el SKU del producto."
+
+
+def mensaje_de_sku(archivos: Iterable[tuple[str, str | None]]) -> str | None:
+    """Lo que frena un envío de una tarjeta que pide el SKU: el primero mal
+    escrito («58O735» no es un SKU…) o los que no lo tienen (por el nombre
+    con el que llegaron, sin la carpeta). None si están todos. `archivos`:
+    (nombre, SKU tal cual se escribió) de cada imagen, PDF o video. Pura."""
+    faltan: list[str] = []
+    for nombre, sku in archivos:
+        try:
+            if nombres_de_archivos.sku_valido(sku) is None:
+                faltan.append((nombre or "").replace("\\", "/").rsplit("/", 1)[-1] or "un archivo")
+        except ValueError as exc:
+            return str(exc)
+    return falta_el_sku(faltan) if faltan else None
+
+
+def archivos_validos(texto: str | None, partes: int, indices: Iterable[int] = ()) -> list[dict] | None:
+    """La lista `archivos` del formulario de envío (JSON), controlada: un
+    renglón por cada imagen que viaja (`parte`: su lugar en `imagenes`) y por
+    cada imagen, PDF o video del ZIP que vio el navegador (`indice`: su lugar
+    en el índice del ZIP), con lo que midió (`ancho` y `alto`, de las
+    sueltas), el nombre con el que llegó, el SKU tal cual se escribió y la
+    pieza elegida en «¿Qué pieza es?».
+
+    `partes`: cuántas imágenes viajan. `indices`: los lugares del ZIP que son
+    imagen, PDF o video. None si no vino (una pantalla de antes). ValueError
+    (ARCHIVOS_MAL) si no tiene la forma esperada. Pura."""
+    if texto is None or not texto.strip():
+        return None
+    try:
+        lista = json.loads(texto)
+    except ValueError:
+        lista = None
+    if not isinstance(lista, list) or len(lista) > MAX_FILAS_DE_ARCHIVOS:
+        raise ValueError(ARCHIVOS_MAL)
+    validos = set(indices)
+    vistas_partes: set[int] = set()
+    vistos_indices: set[int] = set()
+
+    def entero(v, minimo: int, maximo: int) -> bool:
+        return type(v) is int and minimo <= v <= maximo
+
+    def texto_hasta(v, largo: int) -> bool:
+        return v is None or (isinstance(v, str) and len(v) <= largo)
+
+    salida: list[dict] = []
+    for fila in lista:
+        if not isinstance(fila, dict):
+            raise ValueError(ARCHIVOS_MAL)
+        parte, indice = fila.get("parte"), fila.get("indice")
+        ancho, alto = fila.get("ancho"), fila.get("alto")
+        if parte is None and indice is None:
+            raise ValueError(ARCHIVOS_MAL)
+        if parte is not None and (not entero(parte, 0, partes - 1) or parte in vistas_partes):
+            raise ValueError(ARCHIVOS_MAL)
+        if indice is not None and (type(indice) is not int or indice not in validos or indice in vistos_indices):
+            raise ValueError(ARCHIVOS_MAL)
+        if (ancho is None) != (alto is None) or (ancho is not None and not (
+                entero(ancho, 1, MAX_LADO) and entero(alto, 1, MAX_LADO))):
+            raise ValueError(ARCHIVOS_MAL)
+        if not (texto_hasta(fila.get("nombre"), LARGO_NOMBRE_DE_ARCHIVO) and texto_hasta(fila.get("sku"), LARGO_SKU_CRUDO)
+                and texto_hasta(fila.get("pieza"), LARGO_PIEZA)):
+            raise ValueError(ARCHIVOS_MAL)
+        if parte is not None:
+            vistas_partes.add(parte)
+        if indice is not None:
+            vistos_indices.add(indice)
+        salida.append({
+            "parte": parte, "indice": indice, "nombre": fila.get("nombre"),
+            "medidas": (ancho, alto) if ancho is not None else None,
+            "sku": fila.get("sku"), "pieza": fila.get("pieza"),
+        })
+    return salida
 
 
 def _peso(n: int) -> str:
