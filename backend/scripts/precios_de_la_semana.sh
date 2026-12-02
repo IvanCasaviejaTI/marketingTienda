@@ -70,6 +70,10 @@ fi
 export DATABASE_URL="${DATABASE_URL:-postgresql+asyncpg://relleno:relleno@localhost:5432/relleno}"
 export APP_SECRET_KEY="${APP_SECRET_KEY:-relleno}"
 export ENCRYPTION_KEY="${ENCRYPTION_KEY:-Y2q_vIGd2FgQ4CqY3Fh3du3ZehOWmx4pVHPfpJC44bA=}"
+# El log de cada cadena, línea por línea: con búfer, una cadena que pasa su tope
+# (timeout la mata) se llevaba todo lo que había hecho, y el veredicto y el
+# pedido técnico quedaban sin pistas (prueba del 02/12/2026).
+export PYTHONUNBUFFERED=1
 
 # El Python: 3.11 en un venv propio y con paquetes ya compilados, como la
 # noche (README, «Cómo probar»). Con el python3 de la nube, psycopg2-binary

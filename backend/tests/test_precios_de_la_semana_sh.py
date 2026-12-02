@@ -42,7 +42,7 @@ necesita_bash = pytest.mark.skipif(_bash() is None, reason="sin bash")
 PYTHON_FALSO = """#!/usr/bin/env bash
 # Un Python de mentira: anota cómo lo llamaron y sale con 0, salvo que la prueba
 # pida que una cadena falle (FALLA) o se cuelgue (CUELGA).
-echo "$*" >> "$REGISTRO"
+echo "$* [sin búfer: ${PYTHONUNBUFFERED:-no}]" >> "$REGISTRO"
 cadena=""; previo=""
 for a in "$@"; do
   if [ "$previo" = "--cadenas" ]; then cadena="$a"; fi
@@ -118,13 +118,15 @@ def test_sin_clave_lo_dice_y_solo_bajar_no_arma_ni_sube(tmp_path):
 
 @necesita_bash
 def test_cadenas_tsv_anota_como_termino_cada_una(tmp_path):
-    r, datos, _ = _correr(tmp_path, CADENAS="Ta-Ta LOi ElDorado", SOLO_BAJAR="1",
+    r, datos, llamadas = _correr(tmp_path, CADENAS="Ta-Ta LOi ElDorado", SOLO_BAJAR="1",
                           FALLA="LOi", CUELGA="ElDorado", TOPE_POR_CADENA="2s")
     assert _tsv(datos) == {"Ta-Ta": "0", "LOi": "3", "ElDorado": "124"}
     linea = (datos / "cadenas.tsv").read_text(encoding="utf-8").splitlines()[0].split("\t")
     assert len(linea) == 4 and int(linea[2]) <= int(linea[3])   # inicio y fin, en segundos
     assert "!!! LOi terminó con error (código 3)" in r.stdout
     assert "!!! ElDorado pasó su tope (2s)" in r.stdout
+    # Sin búfer: si una cadena pasa su tope, el log tiene lo que hizo hasta ahí.
+    assert all(x.endswith("[sin búfer: 1]") for x in llamadas)
 
 
 @necesita_bash
