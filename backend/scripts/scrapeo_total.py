@@ -32,9 +32,10 @@ Hasta dónde llega cada cadena (medido el 28/09/2026):
                             departamento, de a 100 (02/12/2026)
   LOi                       catálogo completo, ~3.100 (troceado por categoría:
                             Algolia no deja pasar de 1.000 por consulta)
-  FarmaShop                 catálogo completo, ~18.700 — sus páginas tardan
-                            hasta 25 s, por eso se baja con reintentos
-  Pigalle                   catálogo completo, ~7.200
+  FarmaShop                 catálogo completo, ~18.000, por categoría y cada
+                            una en una sola consulta (02/12/2026: paginando
+                            el catálogo se reordenaba y perdía productos)
+  Pigalle                   catálogo completo, ~7.200, igual que FarmaShop
   BlackDog / Electrohogar / CoverCompany   catálogo completo, precio único
 Botiga queda AFUERA por defecto: su Magento devuelve exactamente el mismo
 catálogo que FarmaShop y sumarla contaría todo dos veces. DIMM, Stienda, Fama,
@@ -50,7 +51,7 @@ import sys
 import time
 import urllib.parse
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from datetime import datetime
 from pathlib import Path
 from threading import Lock
@@ -498,14 +499,26 @@ def bajar_loi(salida: Salida) -> None:
     log.info("LOi: %s productos distintos", f"{len(vistos):,}")
 
 
-# ── FarmaShop / Botiga (Magento 2) ────────────────────────────────────────
+# ── FarmaShop / Botiga / Pigalle (Magento 2) ──────────────────────────────
 
 # products(search:"") devuelve 0 en este Magento: la busqueda vacia no lista nada.
 # Filtrando por la categoria raiz (category_id=2, "Base") sí sale el catalogo
 # entero -- 18.424 productos, medido el 21/09/2026.
+#
+# Pero PAGINAR ese catálogo pierde productos: el orden tiene empates y cada
+# consulta puede caer en otra réplica del buscador, así que entre una página y
+# la siguiente el catálogo se reordena. El 02/12/2026 salieron 3.970 productos
+# distintos de los 18.134 de FarmaShop (la página 40, pedida de nuevo, traía
+# 100 que no habían salido), y ordenar no se puede: solo acepta position,
+# relevance y special_pickup, con los mismos empates. Por eso se baja POR
+# CATEGORÍA, cada una en UNA sola consulta de hasta 1.000 productos (contesta
+# 1.000 en ~5 s; con 5.000 su servidor corta a los 30 s): lo que viene en una
+# sola respuesta no depende del orden. La que tiene más de 1.000 va por sus hijas.
+_MAGENTO_RAIZ = "2"
+_MAGENTO_PAGINA = 1000
 _MAGENTO_CATALOGO = """
-query Catalogo($pageSize: Int!, $currentPage: Int!) {
-  products(filter: {category_id: {eq: "2"}}, pageSize: $pageSize, currentPage: $currentPage) {
+query Catalogo($cat: String!, $pageSize: Int!, $currentPage: Int!) {
+  products(filter: {category_id: {eq: $cat}}, pageSize: $pageSize, currentPage: $currentPage) {
     total_count
     items {
       name
@@ -516,88 +529,162 @@ query Catalogo($pageSize: Int!, $currentPage: Int!) {
   }
 }
 """
-_MAGENTO_PAGINA = 100
+_MAGENTO_HIJAS = """
+query Hijas($id: String!) { categoryList(filters: {ids: {eq: $id}}) { children { id name } } }
+"""
 
 
-def _magento_pagina(cadena: str, base: str, pagina: int, intentos: int = 3) -> dict | None:
-    """Una página del catálogo, con reintentos.
+def _magento(cadena: str, base: str, query: str, variables: dict, intentos: int = 3) -> dict | None:
+    """Una consulta al GraphQL de Magento, con reintentos.
 
-    FarmaShop tarda entre 10 y 25 segundos por página: con el timeout de 20 s
-    de antes, una página lenta cortaba la cadena entera a la mitad (pasó el
-    21/09 y el 28/09, siempre alrededor de la página 131, dejando 13.000 de
-    18.700). Timeout largo, tres intentos con espera, y si ni así sale se
-    devuelve None para que la página se saltee sin frenar el resto."""
-    payload = {"query": _MAGENTO_CATALOGO,
-               "variables": {"pageSize": _MAGENTO_PAGINA, "currentPage": pagina}}
+    FarmaShop tarda hasta 25 segundos por consulta: con el timeout de 20 s de
+    antes, una consulta lenta cortaba la cadena entera a la mitad (pasó el
+    21/09 y el 28/09). Timeout largo, tres intentos con espera, y si ni así
+    sale se devuelve None, para reintentarla al final sin frenar el resto."""
     for intento in range(1, intentos + 1):
         try:
-            r = requests.post(f"{base}/graphql", json=payload, headers=ls._MAGENTO_HEADERS, timeout=45)
+            r = requests.post(f"{base}/graphql", json={"query": query, "variables": variables},
+                              headers=ls._MAGENTO_HEADERS, timeout=60)
             r.raise_for_status()
-            return (r.json().get("data") or {}).get("products") or {}
+            cuerpo = r.json()
+            if cuerpo.get("data") is None:
+                raise RuntimeError(str(cuerpo.get("errors"))[:300])
+            return cuerpo["data"]
         except Exception as exc:
-            log.warning("%s: página %d, intento %d/%d — %s", cadena, pagina, intento, intentos, exc)
+            log.warning("%s: %s, intento %d/%d — %s", cadena, variables, intento, intentos, exc)
             if intento < intentos:
                 time.sleep(3 * intento)
     return None
 
 
 def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | None = None) -> None:
-    primera = _magento_pagina(cadena, base, 1)
-    if primera is None:
-        raise RuntimeError(f"{cadena}: no contestó ni la primera página")
-    total = primera.get("total_count") or 0
-    salida.total_reportado = total or None
-    # Se recorre por CANTIDAD de páginas, no hasta la primera página corta:
-    # Pigalle devuelve 99 items en una página del medio (la 22), y el corte de
-    # antes ("menos de 100 = se terminó") dejaba 2.200 de 7.200 productos.
-    paginas = max(1, -(-total // _MAGENTO_PAGINA)) if total else 1
-    if limite_paginas:
-        paginas = min(paginas, limite_paginas)
-    log.info("%s: %s productos en %d páginas", cadena, f"{total:,}", paginas)
+    """El catálogo entero, por categoría (ver arriba por qué no se pagina).
 
-    vistos: set = set()
-    fallidas: list[int] = []
+    Con limite_paginas (para probar rápido) baja solo esa cantidad de
+    categorías de primer nivel y no barre la raíz."""
+    vistos: set = set()  # todos los SKU vistos, con o sin precio: para la cobertura
+    lock = Lock()
+    fallidas: list[tuple[str, str]] = []
 
-    def procesar(data: dict) -> None:
-        for it in data.get("items") or []:
-            sku = it.get("sku")
-            if sku in vistos:
-                # El catálogo se reordena mientras se pagina y algún producto
-                # se repite entre páginas (580 repetidos el 28/09): una vez.
-                continue
-            vistos.add(sku)
-            precios = ((it.get("price_range") or {}).get("minimum_price") or {})
-            final = (precios.get("final_price") or {}).get("value")
-            regular = (precios.get("regular_price") or {}).get("value")
-            if not final:
-                continue
-            salida.fila(
-                cadena=cadena, sku=sku, barcode=None, nombre=it.get("name"),
-                marca=None, categoria=None, precio=float(final),
-                precio_lista=float(regular) if regular and regular > final else None,
-                moneda="UYU", sucursales=1, sucursales_detalle="",
-                url=f"{base}/{it.get('url_key')}.html" if it.get("url_key") else base,
-            )
+    def escribir(items) -> int:
+        nuevos = 0
+        with lock:
+            for it in items or []:
+                sku = it.get("sku")
+                if not sku or sku in vistos:
+                    continue  # el mismo producto está en varias categorías: una fila
+                vistos.add(sku)
+                nuevos += 1
+                precios = ((it.get("price_range") or {}).get("minimum_price") or {})
+                final = (precios.get("final_price") or {}).get("value")
+                regular = (precios.get("regular_price") or {}).get("value")
+                if not final:
+                    continue
+                salida.fila(
+                    cadena=cadena, sku=sku, nombre=it.get("name"), precio=float(final),
+                    precio_lista=float(regular) if regular and regular > final else None,
+                    moneda="UYU",
+                    url=f"{base}/{it.get('url_key')}.html" if it.get("url_key") else base,
+                )
+        return nuevos
 
-    procesar(primera)
-    for pagina in range(2, paginas + 1):
-        data = _magento_pagina(cadena, base, pagina)
+    def pagina(cat: str, cuantos: int, numero: int) -> dict | None:
+        data = _magento(cadena, base, _MAGENTO_CATALOGO,
+                        {"cat": cat, "pageSize": cuantos, "currentPage": numero})
+        return None if data is None else (data.get("products") or {})
+
+    def hijas(cat: str) -> list[tuple[str, str]] | None:
+        """Las hijas de una categoría; None si la consulta no salió (no es lo mismo que no tener)."""
+        data = _magento(cadena, base, _MAGENTO_HIJAS, {"id": cat})
         if data is None:
-            fallidas.append(pagina)
-            continue
-        procesar(data)
-        time.sleep(0.05)
+            return None
+        lista = data.get("categoryList") or []
+        return [(str(h["id"]), h.get("name") or str(h["id"]))
+                for h in ((lista[0].get("children") if lista else None) or [])]
+
+    def barrer(cat: str, total: int, vueltas: int = 3) -> None:
+        """Por páginas, varias vueltas, hasta que una no traiga nada nuevo: para
+        una categoría sin hijas con más de 1.000, o lo que cuelga directo de la raíz.
+        Se recorre por CANTIDAD de páginas, no hasta la primera corta: Pigalle
+        devolvía 99 items en una página del medio."""
+        for vuelta in range(1, vueltas + 1):
+            nuevos = 0
+            for numero in range(1, -(-total // _MAGENTO_PAGINA) + 1):
+                datos = pagina(cat, _MAGENTO_PAGINA, numero)
+                if datos is not None:
+                    nuevos += escribir(datos.get("items"))
+            log.info("%s: categoría %s por páginas, vuelta %d: %d nuevos", cadena, cat, vuelta, nuevos)
+            if not nuevos:
+                return
+
+    def categoria(cat: str, nombre: str) -> list[tuple[str, str]]:
+        """Baja la categoría en una consulta. Si tiene más de 1.000, devuelve sus hijas."""
+        try:
+            datos = pagina(cat, _MAGENTO_PAGINA, 1)
+            if datos is None:
+                raise RuntimeError("no contestó")
+            escribir(datos.get("items"))
+            total = datos.get("total_count") or 0
+            if total <= _MAGENTO_PAGINA:
+                return []  # vino entera en una sola consulta
+            sub = hijas(cat)
+            if sub is None:
+                raise RuntimeError("no contestó la lista de sus hijas")
+            if not sub:
+                barrer(cat, total)
+            return sub
+        except Exception as exc:
+            log.warning("%s: categoría %s (%s) — %s", cadena, nombre, cat, exc)
+            with lock:
+                fallidas.append((cat, nombre))
+            return []
+
+    def recorrer(cats: list[tuple[str, str]]) -> None:
+        """Cuatro consultas a la vez. Las hijas de una categoría grande entran a la
+        misma cola: Promociones, en FarmaShop, tiene unas 300."""
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            pendientes = {ex.submit(categoria, c, n) for c, n in cats}
+            while pendientes:
+                hechos, pendientes = wait(pendientes, return_when=FIRST_COMPLETED)
+                for f in hechos:
+                    for c, n in f.result():
+                        with lock:
+                            if c in exploradas:
+                                continue
+                            exploradas.add(c)
+                        pendientes.add(ex.submit(categoria, c, n))
+
+    cabecera = pagina(_MAGENTO_RAIZ, 1, 1)
+    if cabecera is None:
+        raise RuntimeError(f"{cadena}: no contestó")
+    total = cabecera.get("total_count") or 0
+    salida.total_reportado = total or None
+    # Sin la lista de categorías, todo queda para el barrido de la raíz de abajo.
+    primeras = hijas(_MAGENTO_RAIZ) or []
+    if limite_paginas:
+        primeras = primeras[:limite_paginas]
+    exploradas: set[str] = {_MAGENTO_RAIZ} | {c for c, _ in primeras}
+    log.info("%s: %s productos publicados, %d categorías de primer nivel",
+             cadena, f"{total:,}", len(primeras))
+    recorrer(primeras)
 
     # Una vuelta más por lo que falló: suele ser el sitio lento, no roto.
-    for pagina in list(fallidas):
-        data = _magento_pagina(cadena, base, pagina)
-        if data is not None:
-            procesar(data)
-            fallidas.remove(pagina)
     if fallidas:
-        log.warning("%s: %d páginas no salieron ni reintentando: %s",
-                    cadena, len(fallidas), fallidas[:10])
-    log.info("%s: %s con precio, de %s publicados", cadena, f"{salida.n:,}", f"{total:,}")
+        time.sleep(20)
+        otra_vez, fallidas[:] = list(fallidas), []
+        recorrer(otra_vez)
+        if fallidas:
+            log.warning("%s: no salieron ni reintentando: %s", cadena, ", ".join(n for _, n in fallidas))
+    # Lo que cuelga directo de la raíz y de ninguna categoría (o un sitio sin
+    # categorías): por páginas, varias vueltas.
+    if not limite_paginas and len(vistos) < total:
+        log.info("%s: por categoría salieron %s de %s; barro la raíz",
+                 cadena, f"{len(vistos):,}", f"{total:,}")
+        barrer(_MAGENTO_RAIZ, total)
+    log.info("%s: %s productos distintos, %s con precio, de %s publicados",
+             cadena, f"{len(vistos):,}", f"{salida.n:,}", f"{total:,}")
+    if total and not limite_paginas and len(vistos) < total * 0.99:
+        log.warning("%s: bajó %s de %s publicados", cadena, f"{len(vistos):,}", f"{total:,}")
 
 
 # ── WooCommerce (BlackDog, Electrohogar) ──────────────────────────────────
