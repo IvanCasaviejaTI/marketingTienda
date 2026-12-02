@@ -70,6 +70,11 @@ que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra
   - Ante un 429 espera 30 s. `_fetch` devuelve `None` cuando falla (no levanta) y no dice por qué: la
     primera vez que algo falla en la corrida, `bajar_tata` repite esa consulta y deja el motivo en el log
     («Ta-Ta: repetí una consulta que falló para ver por qué …»).
+  - **Una sucursal nueva no se detecta.** Las 15 de `SUCURSALES` son las que se recorren y también las
+    que el veredicto espera (`sucursales_esperadas`): si Ta-Ta abre una, la cadena sale COMPLETA igual, y
+    «falta X» no salta nunca (si una sucursal levanta una excepción, se corta la cadena entera). El
+    código no consulta ninguna lista de regiones del sitio: si aparece una sucursal (en la web, o porque
+    lo dice pricing), se suma a mano a `SUCURSALES`, con su `regionId`.
 - **Cómo se mide:** por sucursal, los SKU vistos (con o sin precio) contra `totalCount` de la búsqueda
   vacía de esa región. Los que no tienen precio en una sucursal no son filas, pero cuentan como vistos.
 - **Prueba chica (2 consultas):** `totalCount` de una región con `first=1`, y el de una categoría.
@@ -89,7 +94,10 @@ que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra
   si uno pasa de 5.000, por sus subcategorías.
 - **Trampas:** el orden por nombre no es estable con nombres repetidos: se repasa ordenado por precio (si
   el repaso falla, queda como fallido). Un registro por SKU, pero se cuenta por producto (`productId`).
-  Si una tienda cambia su `regionId`, esa sucursal se va a cero o trae otro catálogo.
+  Si una tienda cambia su `regionId`, esa sucursal se va a cero o trae otro catálogo. **Una tienda nueva
+  no se detecta:** las 17 de `SUCURSALES` son las que se recorren y las que el veredicto espera, así que
+  la cadena sale COMPLETA igual. Los `regionId` se sacaron de a un código postal, no de una lista del
+  sitio: si aparece una tienda, se suma a mano.
 - **Cómo se mide:** por tienda, los productos vistos contra `recordsFiltered` de la búsqueda vacía.
 - **Prueba chica (2 consultas):** `recordsFiltered` de una tienda (`from=0&to=0`) y el de un
   departamento.
@@ -104,8 +112,10 @@ que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra
 - **Trampas:** LOi rota la key. Ante un 403 se relee del HTML de `loi.com.uy` (el input oculto
   `algolia_key` o, desde que el sitio pasó a Next.js, `\"searchKey\":\"…\"`): si cambió la página, la
   falla está ahí (`tests/test_loi_key.py`). El feed público de LOi (`/api/v1/products.json`) es un
-  subconjunto incompleto: no sirve. La nube necesita el dominio de Algolia habilitado. Una categoría que
-  falla se reintenta al final, después de una pausa (antes cortaba en silencio).
+  subconjunto incompleto: no sirve. La nube necesita el dominio de Algolia habilitado, y también
+  `loi.com.uy` para releer la key: si Algolia contesta 403 y la red no deja pasar `loi.com.uy`, el
+  veredicto dice NO ES DEL CÓDIGO (`SECUNDARIOS_CON_403`). Una categoría que falla se reintenta al final,
+  después de una pausa (antes cortaba en silencio).
 - **Cómo se mide:** productos vistos contra `nbHits`.
 - **Prueba chica (1 consulta):** `hitsPerPage=1` con la faceta `category`.
 

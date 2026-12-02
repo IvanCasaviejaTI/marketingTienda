@@ -60,7 +60,8 @@ CONTEXTO.md.
 no salió completa el lunes) no hay pantalla: las capas son las seis del skill
 `soporte-scrapeo` («Cómo se prueba»), no estas cinco, y lo que devolvés es su
 bloque. La corrida real de la cadena desde la nube y su veredicto en 0 son
-obligatorios: sin eso no es VERDE.
+obligatorios: sin eso no es VERDE. Ese veredicto es el de `main`, nunca el de la
+rama que probás (una rama que baja el umbral daría 0 sin bajar un producto más).
 
 ## Cómo se cuenta algo roto
 

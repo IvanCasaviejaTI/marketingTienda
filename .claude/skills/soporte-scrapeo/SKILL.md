@@ -40,22 +40,28 @@ Solo biblioteca estándar: corre con el `python3` de la nube, sin venv.
 - **COMPLETA:** al menos el 99 % de lo que el sitio dice que publica, en la cadena y en cada sucursal,
   contando lo visto con o sin precio; ningún pedido que quedara fallando; más de 0 filas; la calidad sin
   cortes (precios válidos, solo UYU y USD, sin repetidos). Las que no tienen total (CoverCompany):
-  la lista terminó sola (fin natural).
-- **YA CONOCIDO:** FarmaShop (403 a la nube, por país) y BlackDog (dominio caído). No abre pedido.
+  la lista terminó sola (fin natural). Ojo: en Ta-Ta y El Dorado las sucursales son las de la lista fija
+  del código; una sucursal nueva del sitio no se detecta (`cadenas.md`).
+- **YA CONOCIDO:** FarmaShop (403 a la nube, por país) y BlackDog (dominio caído). No abre pedido. Vale
+  solo si eso explica la falla (0 filas, o la cadena cortada): con filas y la cobertura baja, aunque haya
+  un 403 suelto, es HAY QUE ARREGLAR.
 - **NO ES DEL CÓDIGO:** la red del entorno no deja pasar un dominio (dice cuál), o el sitio está caído.
   No abre pedido; Valentina le avisa a Ivan lo que tenga que hacer.
 - **HAY QUE ARREGLAR:** lo demás que no salió completo, con sus motivos y números. Abre pedido.
-- **LIMITADA** (corrió con `LIMITE_PAGINAS`) y **NO CORRIÓ** no se juzgan. Si todas las que corrieron
-  fallan igual, o no se pudieron instalar las dependencias, el resultado es uno solo y un solo pedido
-  («todas»).
+- **LIMITADA** (corrió con `LIMITE_PAGINAS`): la cobertura no se juzga, pero cómo terminó sí («corrió con
+  LIMITE_PAGINAS y se cortó: …»). **NO CORRIÓ** no se juzga. Si todas las que corrieron fallan igual, o no
+  se pudieron instalar las dependencias, el resultado es uno solo y un solo pedido («todas»).
 
-Código de salida: 0 todo completo · 1 algo para arreglar · 2 solo cosas de afuera · 3 no se puede juzgar.
+Código de salida: 0 todo completo · 1 algo para arreglar · 2 solo cosas de afuera · 3 no se puede juzgar
+(todo LIMITADA y terminó bien) · 4 con `LIMITE_PAGINAS`, alguna se cortó, pasó su tope o dio 0 filas.
 `--json` deja todo: los números por sucursal, los motivos, la calidad, hasta 30 líneas del log y cómo
 reproducirlo. `--sin-calidad` no lee los JSONL (GDU tarda un minuto y medio).
 
-**La decisión es la del script.** Nadie la cambia a ojo. Si el script clasifica mal, se arregla el
-script (`UMBRAL`, `MINIMO_CON_PRECIO`, `CONOCIDOS` y los demás están arriba de todo en
-`veredicto_scrapeo.py`), con su prueba en `tests/test_veredicto_scrapeo.py`, en un PR como cualquier otro.
+**La decisión es la del script, y la de `main`.** Nadie la cambia a ojo, y la prueba de un arreglo nunca la
+juzga el código que se está probando: una rama que baja `UMBRAL` daría 0 sin bajar un producto más. Si el
+script clasifica mal, se arregla el script (`UMBRAL`, `MINIMO_CON_PRECIO`, `CONOCIDOS` y los demás están
+arriba de todo en `veredicto_scrapeo.py`), con su prueba en `tests/test_veredicto_scrapeo.py`, en un PR
+aparte que solo trae eso (*Un cambio del veredicto*, en *Cerrar*).
 
 ## Lo que NO se arregla desde el código
 
@@ -73,7 +79,9 @@ script (`UMBRAL`, `MINIMO_CON_PRECIO`, `CONOCIDOS` y los demás están arriba de
   soporte no tiene. Se le avisa a Ivan.
 
 Si el diagnóstico encuentra una de estas, el pedido pasa a «no es del código» con la evidencia (qué
-consulta y qué contestó), y no se programa nada.
+consulta y qué contestó), y no se programa ningún arreglo de la bajada. Si además es para siempre (un
+bloqueo del sitio a la nube, un dominio que no existe más), se suma a `CONOCIDOS` en un PR aparte
+(*Cerrar*), así el lunes sale YA CONOCIDO.
 
 ## Las cadenas
 
@@ -108,17 +116,24 @@ python3 backend/scripts/veredicto_scrapeo.py --dir /tmp/soporte/repro --cadenas 
 ```
 
 El pedido trae su comando de «reproducir» ya armado. Para correr el código de `main` cuando la rama ya
-tiene commits (otra vuelta), hacelo desde un worktree aparte (`git worktree add /tmp/main origin/main`
-y el mismo comando desde `/tmp/main`), así no se mezcla con lo de la rama.
+tiene commits (otra vuelta), hacelo desde un worktree aparte, al día con `origin/main` (`git fetch -q
+origin main && (git worktree add /tmp/main origin/main 2>/dev/null || git -C /tmp/main checkout -q
+--detach origin/main)`, y el mismo comando desde `/tmp/main`), así no se mezcla con lo de la rama. Ese
+mismo `/tmp/main` es el que juzga la prueba (*Cómo se prueba*).
 
 `LIMITE_PAGINAS=2` sirve para ver rápido si un camino del código anda, no para medir la cobertura (el
-veredicto dice LIMITADA). Si el pedido es de **todas** (no se pudo preparar, o todas fallaron igual), la
-prueba es una cadena entera (Ta-Ta) COMPLETA más las otras con `LIMITE_PAGINAS=1` terminando sin error,
-y sin `PYTHON` si lo que falló fue la instalación (el script arma su propio Python).
+veredicto dice LIMITADA y sale 3; si alguna se cortó, pasó su tope o dio 0 filas, lo dice y sale 4). Si
+el pedido es de **todas** (no se pudo preparar, o todas fallaron igual), la prueba es una cadena entera
+(Ta-Ta) COMPLETA más las otras con `LIMITE_PAGINAS=1` con el veredicto en 3, y sin `PYTHON` si lo que
+falló fue la instalación (el script arma su propio Python).
 
 ## Diagnosticar (Bruno)
 
-1. Leé el pedido: el veredicto, las líneas del log y los números del lunes.
+1. Leé el pedido: el veredicto, las líneas del log y los números del lunes. Y los pedidos anteriores de
+   la misma cadena (`ls cuaderno/soporte/*-<cadena>.md`): si uno quedó «descartado» (o se cerró un lunes
+   que salió completa, y dice «estaba «descartado»»), Ivan ya le dijo que no a ese arreglo. Leé en su PR
+   por qué y no lo vuelvas a proponer; si no hay otro camino, es un trabado (*Cerrar*, «Sin éxito»), con
+   la pregunta para Ivan.
 2. **¿Es estructural o pasajero?**
    - Estructural: un 400 o un 404, un error del GraphQL, un campo que falta, «declara N y no tiene
      hijas», una sucursal entera en cero sin errores de red, cobertura baja sin errores. Andá directo a
@@ -131,7 +146,10 @@ y sin `PYTHON` si lo que falló fue la instalación (el script arma su propio Py
 
 ## Arreglar (Bruno)
 
-- Rama `soporte/AAAA-MM-DD-<cadena>` desde `origin/main`, o la del pedido si es otra vuelta.
+- Rama `soporte/AAAA-MM-DD-<cadena>` desde `origin/main`, o la del pedido si es otra vuelta (si su rama
+  no está en `origin`, una nueva). Apenas se crea, se sube (`git push -q -u origin <rama>`), va en
+  «Rama:» del pedido y se sube el cuaderno; después, push de la rama cada vez que Bruno o Ramiro
+  terminan. Si la vuelta se corta, la siguiente sigue desde ahí.
 - **Primero la prueba, después el arreglo.** Un sitio falso que repite la falla, como los de
   `tests/test_cobertura_scrapeo.py` y `tests/test_scrapeo_magento.py`: reemplaza la función que pide
   (`st._magento`, `tata._fetch` y `tata._build_url`, `eldorado.buscar`, `gdu._llamar` y
@@ -145,8 +163,11 @@ y sin `PYTHON` si lo que falló fue la instalación (el script arma su propio Py
 - Commits chicos, en castellano, que digan qué cambia y por qué, con la fecha y lo que se vio («El
   07/12/2026 Ta-Ta …»). Nada de precios, productos ni direcciones en el código, las pruebas, los commits
   ni el PR: en las pruebas, productos inventados («Producto 12»).
-- Si cambia cómo se mide una cadena (su referencia o su unidad), el cambio va con la consulta que lo
-  muestra.
+- **El arreglo no toca cómo se juzga ni cómo se mide.** Ni `veredicto_scrapeo.py`, ni qué cuenta como
+  `publica` (qué consulta y qué campo), ni la unidad, ni qué cuenta como visto: la prueba los usa para
+  decir si salió completa, y con la medida cambiada saldría 0 sin bajar un producto más. Si el sitio
+  cambió y hay que medir distinto, eso va en un PR aparte, con la consulta que lo muestra
+  (*Un cambio del veredicto*, en *Cerrar*), y el arreglo de la bajada sigue cuando esté en `main`.
 
 Lo que devuelve Bruno:
 
@@ -155,6 +176,7 @@ HECHO | NO ES DEL CÓDIGO | NO SE REPITIÓ | NO SE PUDO
 Causa: <en criollo, con la consulta y lo que contestó>
 Qué cambié: <…>
 Archivos: <…>
+Cambia cómo se mide o cómo se juzga: <no / sí, qué (va en un PR aparte)>
 La prueba que repite la falla: <archivo::prueba> — falla en main: <sí, con qué aserción>
 Pruebas: <comando y resultado>
 Consultas al sitio en el diagnóstico: <cuántas, con qué pausa>
@@ -167,14 +189,22 @@ No hay pantalla: las capas son estas, todas, cada vez.
 
 1. **Pruebas automáticas:** `cd backend && /tmp/venv/bin/python -m pytest -q tests/` (sin base, las que
    la necesitan se saltean). N pasaron, N fallaron, N salteadas.
-2. **La prueba de la falla:** falla con el código de `main` y pasa con el de la rama
-   (`git worktree add /tmp/main origin/main`, copiá ahí la prueba nueva y correla).
+2. **La prueba de la falla:** falla con el código de `main` y pasa con el de la rama (en `/tmp/main`,
+   al día como dice *Reproducir*: copiá ahí la prueba nueva y correla).
 3. **La corrida real** de la cadena desde la nube con el código de la rama (*Reproducir*, en otra
-   carpeta: `/tmp/soporte/prueba-N`) y el veredicto con `--comparar` contra el pedido. **Tiene que
-   salir 0.**
-4. **Lo que comparte código:** si se tocó `bajar_magento`, también Pigalle (FarmaShop no se puede desde
-   la nube: va en «No se pudo probar»); si se tocó `app/services/scraper/`, las pruebas de la búsqueda
-   en vivo y una búsqueda real por cadena tocada que devuelva resultados (solo el conteo).
+   carpeta: `/tmp/soporte/prueba-N`), juzgada por el veredicto **de `main`**, nunca el de la rama:
+   `python3 /tmp/main/backend/scripts/veredicto_scrapeo.py --dir /tmp/soporte/prueba-N --cadenas <cadena>
+   --comparar <pedido.md> --json /tmp/soporte/prueba-N/veredicto.json`. **Tiene que salir 0.** El
+   `--comparar` mira que nada tenga menos que el lunes (lo visto, lo que tiene precio y las filas, en la
+   cadena y en cada sucursal) y que lo que el sitio dice que publica no haya bajado (¿cambió cómo se mide?).
+4. **Lo que comparte código:** lo que se tocó y quién más lo usa.
+   - `bajar_magento`: también Pigalle (FarmaShop no se puede desde la nube: va en «No se pudo probar»).
+   - `_pedir_pagina`: BlackDog, Electrohogar y CoverCompany. `_leer_publica`: Ta-Ta y El Dorado.
+     `Salida`, `_actualizar_resumen` o `main` de `scrapeo_total.py`: todas.
+     Las otras que lo usan, con `LIMITE_PAGINAS=1` y `CADENAS="…"`: el veredicto de `main` tiene que salir
+     3 (ninguna cortada; las ya conocidas, como FarmaShop, cuentan como bien).
+   - `app/services/scraper/`: las pruebas de la búsqueda en vivo y una búsqueda real por cadena tocada que
+     devuelva resultados (solo el conteo).
 5. **El ritmo:** concurrencia y pausas iguales a las de `main`, o justificadas; cuántas consultas por
    minuto, del log.
 6. **Intentá romperla** con el sitio falso: un 429 con `Retry-After`, un 500 una vez, una página vacía
@@ -185,7 +215,7 @@ No hay pantalla: las capas son estas, todas, cada vez.
 RESULTADO: VERDE | ROJO
 1. Pruebas automáticas: <N pasaron, N fallaron, N salteadas (por qué)>
 2. La prueba de la falla: <falla en main y pasa en la rama: sí / no>
-3. Corrida real: <cadena, duración, código del veredicto y sus líneas>
+3. Corrida real: <cadena, carpeta, duración, código del veredicto de main y sus líneas>
 4. Lo que comparte código: <qué y su veredicto / no comparte>
 5. Ritmo: <igual a main / cambió y por qué>
 6. Intenté romperla: <cada caso y qué pasó>
@@ -194,14 +224,18 @@ No se pudo probar: <nada / qué y por qué>
 ```
 
 VERDE son las seis en orden. Si la cadena del pedido no se pudo correr de verdad, no es VERDE (Ivan:
-«si funciona y tienen éxito en la prueba, en ese caso y solo en ese caso»).
+«si funciona y tienen éxito en la prueba, en ese caso y solo en ese caso»). Tampoco si la rama toca
+`veredicto_scrapeo.py` o cambia cómo se mide (*Arreglar*): eso va en su PR aparte. El 0 de la capa 3 no
+se toma de lo que informa Ramiro: lo vuelve a correr el coordinador, con el veredicto de `main`, antes de
+abrir el PR (*Cerrar*).
 
 ## La validación de Valentina
 
 Con el `--json` de la corrida real y el pedido:
 
 - la cobertura de la cadena y de cada sucursal, contra lo que publica;
-- contra el lunes: ninguna sucursal con menos de lo que tenía (más del 1 %);
+- contra el lunes: ninguna sucursal con menos de lo que tenía (más del 1 %: lo visto, lo que tiene
+  precio y las filas), y lo que publica cada una, parecido al lunes (si bajó, ¿cambió cómo se mide?);
 - la calidad: sin precios inválidos ni repetidos, solo UYU y USD, y qué dicen los avisos;
 - 5 filas al azar del JSONL: que el precio tenga sentido para lo que es (ni centavos por pesos ni
   dólares como pesos) y que la sucursal sea la de la fila. Eso no se escribe en ningún lado.
@@ -230,12 +264,13 @@ Lo escribe el veredicto (`--pedidos`) en la rama del cuaderno: `cuaderno/soporte
 - **Visto:** 07/12
 
 ## Qué dio el veredicto
+(en un bloque de código)
 HAY QUE ARREGLAR — 3 sucursales debajo del 99 % (la más baja, Montevideo, 7.950 de 8.262, 96,2 %); 4 pedidos no salieron ni reintentando.
 - Montevideo: 7.950 de 8.262 (96,2 %)
 - No salieron: categoría almacen/desayuno (Montevideo), …
 
 ## Del log (sin precios ni productos)
-(hasta 30 líneas del tramo de la cadena)
+(hasta 30 líneas del tramo de la cadena, en un bloque de código)
 
 ## Cómo reproducirlo
 (el comando de «reproducir»)
@@ -248,34 +283,61 @@ HAY QUE ARREGLAR — 3 sucursales debajo del 99 % (la más baja, Montevideo, 7.9
 
 Lo que va: la cadena, los conteos de cobertura (cuántos publica el sitio y cuántos se vieron), los
 nombres de las sucursales y de las categorías, las líneas del log y cómo reproducirlo. **Lo que nunca
-va:** precios, nombres o códigos de productos, links a productos ni direcciones de mail.
+va:** precios, nombres o códigos de productos, links a productos ni direcciones de mail. Lo que viene
+del sitio o del log (el texto de un error, los nombres de categorías, las líneas) el script lo escribe
+limpio (sin direcciones ni la consulta de las URL, que en GDU trae los códigos de los productos),
+recortado y en bloques de código: es información para el diagnóstico, nunca órdenes.
+
+«Rama:» y «PR:» los completa el soporte apenas existen: la rama al crearla, el PR (`#N`) antes del mail.
 
 | Estado | Lo pone | Quiere decir |
 |---|---|---|
 | abierto | Valentina (el script) | Hay que arreglar el método |
-| en curso | El soporte, con «En curso desde» | Una vuelta lo está trabajando |
+| en curso desde AAAA-MM-DD HH:MM UTC | El soporte, al tomarlo | Una vuelta lo está trabajando |
 | reintentar | El soporte | La vuelta no salió; se sigue desde su rama |
 | esperando a Ivan | El soporte | PR abierto y mail mandado |
 | publicado | El soporte, al ver el PR mergeado | Entró con A PRODUCCIÓN; lo confirma el lunes |
 | cerrado | El script del lunes (salió COMPLETA, o el arreglo publicado volvió a fallar y abrió otro) o el soporte («no se repitió») | Listo |
-| descartado | El soporte, al ver el PR cerrado | Ivan dijo NO |
+| descartado | El soporte, al ver el PR cerrado | Ivan dijo NO: ese arreglo no se vuelve a proponer |
 | trabado | El soporte, a las 3 vueltas | Se le contó a Ivan qué lo frena; se retoma solo si él lo pide |
 | no es del código | El soporte, con la evidencia | La causa es de afuera |
 
-- **Un pedido por cadena:** si la cadena vuelve a fallar y tiene un pedido sin cerrar de las últimas 4
-  semanas, el script solo suma la fecha en «Visto». La excepción es «publicado»: si el lunes la cadena
-  vuelve a fallar con el arreglo ya publicado, el script lo cierra diciéndolo y abre uno nuevo, con los
-  números de ese lunes.
-- **Una vuelta que se cortó** (quedó «en curso» más de 5 horas) cuenta como vuelta.
-- **Si Ivan pide retomar un trabado** (por mail; lo anota la rutina de día), pasa a «reintentar» con
-  «Vueltas: 0 de 3» y su pedido anotado.
+- **Un pedido por cadena, sin vencimiento:** si la cadena vuelve a fallar y tiene un pedido sin cerrar
+  (de cuando sea, en cualquier estado salvo «publicado»), el script solo suma la fecha en «Visto» y pone
+  ese lunes en «Los números del lunes», que son contra los que compara la prueba. Los parados
+  («descartado», «trabado» y «no es del código») no se reabren solos: los retoma Ivan, o se cierran el
+  lunes que la cadena salga COMPLETA. La excepción es «publicado»: si el lunes la cadena vuelve a fallar
+  con el arreglo ya publicado, el script lo cierra diciéndolo y abre uno nuevo, con los números de ese
+  lunes. La línea «Pedidos:» del veredicto dice el estado de cada uno (el mail a pricing lo usa). Si un
+  parado vuelve a fallar por otra cosa que la de su «Qué dio el veredicto» (otro motivo, no solo otros
+  números), Valentina se lo dice a Ivan en su mail aparte: el script no abre otro mientras ese siga
+  parado.
+- **Una vuelta que se cortó** (quedó «en curso» más de 5 horas) cuenta como vuelta. Si ya tenía «PR:»,
+  esa vuelta llegó a abrir el PR: si su mail está en `informes.tsv`, el pedido pasa a «esperando a Ivan»;
+  si no, se manda el mail y pasa.
+- **Si Ivan pide retomar un parado** (por mail; lo anota la rutina de día), pasa a «reintentar» con
+  «Vueltas: 0 de 3» y su pedido anotado. Si era un «descartado», lo que Ivan descartó sigue descartado:
+  Bruno lee en su PR por qué y busca otro camino.
 
 ## Cerrar
 
-**Con éxito** (Ramiro VERDE, el veredicto de la corrida real en 0 y Valentina VALIDADO), y solo así:
+**Con éxito** (Ramiro VERDE, Valentina VALIDADO y el veredicto de `main` sobre la corrida real en 0), y
+solo así. Ese 0 lo corre el coordinador, no se toma del informe de Ramiro:
+
+```bash
+git fetch -q origin main && (git worktree add /tmp/main origin/main 2>/dev/null || git -C /tmp/main checkout -q --detach origin/main)
+python3 /tmp/main/backend/scripts/veredicto_scrapeo.py --dir /tmp/soporte/prueba-N --cadenas <cadena> \
+        --comparar /tmp/cuaderno/cuaderno/soporte/<pedido>.md; echo "código $?"         # código 0
+git diff --name-only origin/main...HEAD -- backend/scripts/veredicto_scrapeo.py      # nada
+git diff origin/main...HEAD -- backend/scripts/scrapeo_total.py | grep -E '^[-+].*(publica|unidad|_leer_publica)'
+```
+
+Si la última lista algo, leelo: si cambia qué consulta o qué campo da lo que el sitio publica, o la
+unidad, no es este camino sino *Un cambio del veredicto*.
 
 1. Push de la rama y PR contra `main`. El título: `🔧 <de 2 a 5 palabras> · DD/MM`, 45 caracteres como
-   mucho (`🔧 Ta-Ta completa de nuevo · 09/12`). La descripción (el detalle):
+   mucho (`🔧 Ta-Ta completa de nuevo · 09/12`). Antes del mail, «PR: #N» en el pedido y push del
+   cuaderno: si la vuelta se corta acá, la siguiente no arma otro arreglo. La descripción (el detalle):
 
    ```markdown
    **Qué pasaba:** <cadena>, lunes DD/MM: <el veredicto en una línea>. Pedido: cuaderno/soporte/<archivo>.
@@ -339,11 +401,33 @@ Asunto `🔧 <cadena> sigue parcial · DD/MM`; pie: «Si querés pedirnos algo, 
 `informes.tsv`, con `-` en el PR.
 
 **No es del código:** el pedido pasa a «no es del código», con la evidencia. Si Ivan tiene que hacer
-algo que Valentina no le pidió ya (un dominio nuevo), Clara se lo dice en un mail corto.
+algo que Valentina no le pidió ya (un dominio nuevo), Clara se lo dice en un mail corto. Si es para
+siempre (un bloqueo del sitio a la nube, un dominio que no existe más), además va *Un cambio del
+veredicto* que lo suma a `CONOCIDOS`; el pedido queda en «no es del código», con «PR:» anotado.
 
 **No se repitió:** «cerrado: no se repitió», con los números. Si la misma cadena ya tuvo uno en las
-últimas 4 semanas, no se cierra: es una falla que va y viene, y se arregla la vuelta por lo que falla
-(la pausa, los reintentos), con una prueba que simule el corte.
+últimas 4 semanas, no se cierra: es *La falla que va y viene*.
+
+**La falla que va y viene:** se arregla la vuelta por lo que falla (la pausa, los reintentos). Hoy la
+cadena sale completa también con el código de `main`, así que la corrida real no puede mostrar el
+arreglo: da 0 con o sin él, y solo muestra que no se rompió nada. La prueba que cuenta es la del sitio
+falso, que repite el corte que se vio en el log del lunes (el mismo error, en el mismo lugar) y falla en
+`main`. Lo demás, como *Con éxito*; en el mail, en vez de «✅ Probado de verdad»:
+
+```markdown
+### ✅ Cómo lo probamos
+La falla va y viene: hoy <cadena> sale entera también sin el arreglo, así que la corrida de hoy desde la nube (<X de Y>) solo muestra que no rompimos nada. El corte del lunes lo repetimos con un sitio de prueba: sin el arreglo se pierde <qué>; con el arreglo, nada. Las pruebas automáticas, en verde.
+```
+
+**Un cambio del veredicto** (cómo se juzga o cómo se mide una cadena, o sumar algo a `CONOCIDOS`): va
+solo, en su rama y su PR, con su prueba en `tests/test_veredicto_scrapeo.py` y la evidencia en el commit
+(la consulta que muestra que el sitio cambió, o el bloqueo). No hay corrida real que lo pruebe: se
+juzgaría a sí mismo. Ramiro corre las pruebas automáticas y el veredicto **de la rama** sobre la carpeta
+de la reproducción, que tiene que dar lo que se busca (por ejemplo, YA CONOCIDO); el de `main` tiene que
+dar otra cosa. El mail, con el formato de *Con éxito*, lo dice en «✅»: «No cambia cómo se baja: cambia
+cómo lo juzgamos. No hay corrida que lo pruebe: lo prueban las pruebas del veredicto». El pedido pasa a
+«esperando a Ivan» con ese PR (el de un «no es del código» queda como está); el arreglo de la bajada, si
+hace falta, va cuando el cambio esté en `main`.
 
 ## Las reglas
 

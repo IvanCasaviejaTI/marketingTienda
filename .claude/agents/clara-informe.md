@@ -83,10 +83,10 @@ Devolvé las dos rutas y el título.
 Cuando el equipo técnico arregla una cadena del scrapeo de los lunes (skill
 `soporte-scrapeo`, *Cerrar*), escribís uno de sus dos mails a Ivan, con el
 formato de ese skill: el del arreglo, solo si Ramiro dio VERDE, el veredicto
-dio 0 y Valentina lo validó (título `🔧 …`, y en todo el mail ningún otro número
-de PR que el suyo); o, a la tercera vuelta sin éxito, el que cuenta qué lo
-frena, sin pedirle ningún ok. Sin precios, sin productos, sin nombres de
-archivos ni de ramas.
+de `main` dio 0 (lo corre el coordinador) y Valentina lo validó (título `🔧 …`,
+y en todo el mail ningún otro número de PR que el suyo); o, a la tercera vuelta
+sin éxito, el que cuenta qué lo frena, sin pedirle ningún ok. Sin precios, sin
+productos, sin nombres de archivos ni de ramas.
 
 ## Cuando te contestan por mail
 

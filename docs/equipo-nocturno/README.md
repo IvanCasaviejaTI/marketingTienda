@@ -211,12 +211,16 @@ de lunes a viernes a las 7:30 (hora de Montevideo) y atiende un pedido técnico
 por vuelta. El manual es el skill `soporte-scrapeo`.
 
 1. El lunes, el veredicto deja un pedido por cada cadena que hay que arreglar
-   (`cuaderno/soporte/AAAA-MM-DD-<cadena>.md`). Sin pedidos, el soporte termina
-   en segundos.
+   (`cuaderno/soporte/AAAA-MM-DD-<cadena>.md`), uno solo por cadena: si ya
+   tiene uno sin cerrar, le suma la fecha. Lo que quedó parado (Ivan dijo NO,
+   tres vueltas sin éxito, una causa de afuera) no se reabre solo. Sin pedidos
+   para trabajar (o con uno que solo espera el ok de Ivan en su PR), el soporte
+   termina en segundos.
 2. Bruno encuentra la causa con pruebas chicas contra el sitio y la arregla,
    con una prueba que repite la falla.
 3. Ramiro lo prueba: las pruebas, una corrida real de esa cadena desde la nube
-   y el veredicto, que tiene que dar completa.
+   y el veredicto de `main` (nunca el de la rama que se prueba), que tiene que
+   dar completa.
 4. Valentina valida los números.
 5. Solo si todo da OK, el PR y el mail de Clara a Ivan. Si no, la rama queda y
    se sigue al otro día; a la tercera vuelta, Clara le cuenta a Ivan qué lo
