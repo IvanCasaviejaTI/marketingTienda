@@ -107,8 +107,12 @@ function palabras(texto: string): string[] {
     .filter(Boolean)
 }
 
-/** Las muletillas que no son una pregunta («eh», «mmm», «este»…). */
-const MULETILLA = /^(e+h*|e+m+|m+|h+m+|a+h+|o+h+|este|bueno|o|sea|pues)$/
+/**
+ * Las muletillas que no son una pregunta («eh», «mmm», «este», «o sea»).
+ * «Bueno» no: solo es una de las formas más comunes de decir que sí (Clara
+ * suele ofrecer seguir: «¿Querés que te cuente más?»).
+ */
+const MULETILLA = /^(e+h*|e+m+|m+|h+m+|a+h+|o+h+|este|o|sea)$/
 
 /** Si lo que se escuchó vale como turno: al menos 2 caracteres y no solo muletillas. */
 export function turnoValido(texto: string): boolean {

@@ -13,12 +13,15 @@ import { MAX_MENSAJE, type MensajeClara } from '@/lib/clara/eventos'
  * un mensaje entero (el que está llegando va con aria-busy hasta el final).
  *
  * En el celular la lista se pliega («Ver la conversación (N)») y queda a la
- * vista solo el campo.
+ * vista solo el campo. Plegada se oculta solo a la vista (sr-only), no con
+ * display:none: así sigue en el árbol de accesibilidad y el lector de
+ * pantalla anuncia cada respuesta también en el celular.
  */
 export default function ConversacionDeClara({
   mensajes,
   onEnviar,
   puedeEnviar,
+  vacia,
   nota,
   campoRef,
 }: {
@@ -26,6 +29,8 @@ export default function ConversacionDeClara({
   onEnviar: (texto: string) => void
   /** Si se puede mandar algo ahora (no mientras piensa, ni si está descansando). */
   puedeEnviar: boolean
+  /** Lo que dice la conversación vacía (depende de lo que se puede hacer ahora). */
+  vacia: string
   /** Una nota fija arriba (el entorno de pruebas). */
   nota?: string | null
   campoRef?: RefObject<HTMLInputElement>
@@ -36,8 +41,10 @@ export default function ConversacionDeClara({
   const finRef = useRef<HTMLLIElement>(null)
 
   useEffect(() => {
+    // Plegada en el celular no se ve: no se mueve la página para mostrarla.
+    if (!abierta && !window.matchMedia('(min-width: 768px)').matches) return
     finRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-  }, [mensajes])
+  }, [mensajes, abierta])
 
   function mandar() {
     const limpio = texto.trim()
@@ -77,12 +84,10 @@ export default function ConversacionDeClara({
         role="log"
         aria-live="polite"
         aria-label={t('clara.conversacion', 'La conversación')}
-        className={`${abierta ? 'flex' : 'hidden'} min-h-[8rem] flex-1 flex-col gap-3 overflow-y-auto bg-slate-50/60 px-4 py-4 dark:bg-slate-900/40 md:flex`}
+        className={`${abierta ? '' : 'max-md:sr-only max-md:min-h-0'} flex min-h-[8rem] flex-1 flex-col gap-3 overflow-y-auto bg-slate-50/60 px-4 py-4 dark:bg-slate-900/40`}
       >
         {mensajes.length === 0 && (
-          <li className="text-sm text-slate-600 dark:text-slate-400">
-            {t('clara.vacia', 'Todavía no hablaron. Tocá «Hablar con Clara» o escribile.')}
-          </li>
+          <li className="text-sm text-slate-600 dark:text-slate-400">{vacia}</li>
         )}
         {mensajes.map(m => {
           const deClara = m.rol === 'clara'
@@ -109,11 +114,15 @@ export default function ConversacionDeClara({
                 >
                   {deClara ? sinMarkdown(m.texto) : m.texto}
                   {llegando && !m.texto && (
-                    <span className="inline-flex gap-1" aria-label={t('clara.escribiendo', 'Clara está contestando')}>
-                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 motion-reduce:animate-none" />
-                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:150ms] motion-reduce:animate-none" />
-                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:300ms] motion-reduce:animate-none" />
-                    </span>
+                    <>
+                      {/* Un aria-label en un span sin rol no lo lee nadie: va como texto. */}
+                      <span className="sr-only">{t('clara.escribiendo', 'Clara está contestando')}</span>
+                      <span aria-hidden className="inline-flex gap-1">
+                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 motion-reduce:animate-none" />
+                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:150ms] motion-reduce:animate-none" />
+                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:300ms] motion-reduce:animate-none" />
+                      </span>
+                    </>
                   )}
                   {m.estado === 'cortado' && (
                     <span className="ml-1 text-xs italic text-slate-500 dark:text-slate-400">

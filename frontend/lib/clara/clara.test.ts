@@ -1,6 +1,7 @@
 /**
  * Clara, lo que se puede probar sin navegador (lib/clara): las frases, la
- * boca, la voz, el stream, los estados y lo que dice sin la IA.
+ * boca, la voz (y su cola), el stream (y su lectura), los estados, el oído y
+ * lo que dice sin la IA.
  *
  *     npm run test:clara
  */
@@ -9,12 +10,16 @@ import {
   BOCAS, acercar, bocaPath, calibrar, lineaDeVisemas, medidas, msDeIndice, unidadesDeFrase, visemaDeLetra, visemaEn,
   type Boca, type Visema,
 } from './visemas'
-import { elegirVoz, normalizarIdioma, vocesEnCastellano, type VozLike } from './voces'
-import { historialParaClara, leerEventos, type MensajeClara } from './eventos'
+import { elegirVoz, normalizarIdioma, trasUnErrorDeVoz, vocesEnCastellano, type VozLike } from './voces'
+import { historialParaClara, leerEventos, leerRespuesta, type LectorDeBytes, type MensajeClara } from './eventos'
 import {
   EXPRESIONES, caraDe, esSoloMiNombre, puedeArrancarSola, siguiente, turnoValido,
   type CondicionesParaArrancar, type EstadoClara,
 } from './estado'
+import {
+  CUENTA_NUEVA, MAX_REINICIOS_POR_MINUTO, REINICIO_MS, alCortarseLaEscucha, problemaDelMicrofono, seguirEscuchando,
+  type CuentaDeReinicios,
+} from './oido'
 import { DICHOS, dichoDeError, nombreDePila, primerSaludo, saludoDeNuevo } from './dichos'
 
 let fallos = 0
@@ -190,6 +195,15 @@ igual('las de castellano, de la mejor a la peor', vocesEnCastellano([inglesa, to
 igual('«Google español» es de mujer', elegirVoz([voz('Google español', 'es-ES'), voz('Microsoft Pablo - Spanish (Spain)', 'es-ES')])?.name,
   'Google español')
 
+console.log('La cola de la voz')
+igual('«not-allowed»: queda bloqueada hasta un toque', trasUnErrorDeVoz('not-allowed'), 'bloquear')
+// Los cortes de Clara sueltan los avisos antes de cancelar: estos llegan solo
+// por un corte de afuera (una llamada, Siri). Si la cola se quedara esperando,
+// la página seguiría en «Hablando» con el micrófono apagado.
+igual('«interrupted» y «canceled»: esa frase terminó, sigue la cola',
+  [trasUnErrorDeVoz('interrupted'), trasUnErrorDeVoz('canceled')], ['seguir', 'seguir'])
+igual('cualquier otro error, también sigue', [trasUnErrorDeVoz('synthesis-failed'), trasUnErrorDeVoz('')], ['seguir', 'seguir'])
+
 // ---------------------------------------------------------------------------
 console.log('El stream')
 const ev = (o: object) => `data: ${JSON.stringify(o)}\n\n`
@@ -265,6 +279,10 @@ igual('«eh», «mmm» y un espacio no son un turno', [turnoValido('eh'), turnoV
   [false, false, false, false])
 igual('«hola» sí', turnoValido('hola'), true)
 igual('«este… quiero saber» sí', turnoValido('este… quiero saber'), true)
+// Clara suele ofrecer seguir («¿Querés que te cuente más?»): «Bueno» solo es un sí.
+igual('«Bueno» solo sí es un turno', [turnoValido('Bueno'), turnoValido('bueno.'), turnoValido('Bueno, dale')], [true, true, true])
+igual('«o sea», «eh, este» y «mmm… eh» no', [turnoValido('o sea'), turnoValido('eh, este'), turnoValido('mmm… eh')], [false, false, false])
+igual('un solo carácter no', [turnoValido('a'), turnoValido('¿')], [false, false])
 igual('si solo la nombran', [esSoloMiNombre('Clara'), esSoloMiNombre('¿Clara?'), esSoloMiNombre('che, Clara'), esSoloMiNombre('Clara, ¿quiénes son?')],
   [true, true, true, false])
 
@@ -274,6 +292,58 @@ igual('con un error, preocupada', caraDe('hablando', true), 'error')
 ok('escuchando, la cabeza inclinada y las cejas arriba', EXPRESIONES.escuchando.cabeza < 0 && EXPRESIONES.escuchando.cejaIzq.y < 0)
 ok('pensando mira arriba a la derecha', EXPRESIONES.pensando.mirada.x > 0 && EXPRESIONES.pensando.mirada.y < 0)
 ok('pensando, una ceja más arriba que la otra', EXPRESIONES.pensando.cejaIzq.y !== EXPRESIONES.pensando.cejaDer.y)
+
+// ---------------------------------------------------------------------------
+console.log('El oído: cuando el navegador corta la escucha')
+const T0 = 1_000_000
+igual('con una pregunta pendiente, es el fin del turno', alCortarseLaEscucha('  ¿Quiénes son?  ', null, CUENTA_NUEVA, T0),
+  { que: 'turno', texto: '¿Quiénes son?' })
+igual('«Bueno» pendiente también es un turno', alCortarseLaEscucha('Bueno', null, CUENTA_NUEVA, T0), { que: 'turno', texto: 'Bueno' })
+// Safari y Chrome de Android cortan después de cada frase: con solo «eh»
+// pendiente, el micrófono no puede quedar apagado diciendo «Te escucho».
+for (const pendiente of ['', 'eh…', 'mmm', 'este', 'o sea', 'a']) {
+  igual(`con «${pendiente}» pendiente, vuelve a escuchar a los ${REINICIO_MS} ms`,
+    alCortarseLaEscucha(pendiente, null, CUENTA_NUEVA, T0),
+    { que: 'reiniciar', esperaMs: REINICIO_MS, cuenta: { reinicios: [T0], reintentosDeRed: 0 } })
+}
+igual('…aunque haya venido con «no se escuchó nada» (no se cuenta)', alCortarseLaEscucha('eh', 'no-speech', CUENTA_NUEVA, T0),
+  { que: 'reiniciar', esperaMs: REINICIO_MS, cuenta: CUENTA_NUEVA })
+for (const codigo of ['not-allowed', 'service-not-allowed', 'audio-capture']) {
+  igual(`«${codigo}»: se pausa sin reintentar`, seguirEscuchando(codigo, CUENTA_NUEVA, T0), { que: 'pausar', motivo: 'error' })
+}
+igual('…aunque haya una pregunta pendiente, primero se manda', alCortarseLaEscucha('¿Quiénes son?', 'not-allowed', CUENTA_NUEVA, T0).que, 'turno')
+
+/** Corta `veces` veces seguidas, cada `cada` ms, y devuelve lo último que decidió. */
+function cortesSeguidos(codigo: string | null, veces: number, cada: number) {
+  let cuenta: CuentaDeReinicios = CUENTA_NUEVA
+  const decisiones: ReturnType<typeof alCortarseLaEscucha>[] = []
+  for (let i = 0; i < veces; i++) {
+    const d = alCortarseLaEscucha('eh', codigo, cuenta, T0 + i * cada)
+    decisiones.push(d)
+    if (d.que === 'reiniciar') cuenta = d.cuenta
+  }
+  return decisiones
+}
+const sinRed = cortesSeguidos('network', 4, 1000)
+igual('sin conexión: 3 reintentos, a 1, 2 y 4 s', sinRed.slice(0, 3).map(d => d.que === 'reiniciar' && d.esperaMs), [1000, 2000, 4000])
+igual('…y el cuarto se pausa', sinRed[3], { que: 'pausar', motivo: 'error' })
+const enBucle = cortesSeguidos(null, MAX_REINICIOS_POR_MINUTO + 1, 1000)
+ok(`${MAX_REINICIOS_POR_MINUTO} reinicios en un minuto, sí`, enBucle.slice(0, MAX_REINICIOS_POR_MINUTO).every(d => d.que === 'reiniciar'))
+igual('…el siguiente es un bucle: se pausa', enBucle[MAX_REINICIOS_POR_MINUTO], { que: 'pausar', motivo: 'reintentos' })
+igual('separados por más de un minuto, no es un bucle', cortesSeguidos(null, 12, 13_000).every(d => d.que === 'reiniciar'), true)
+igual('«no se escuchó nada» no cuenta para el tope', cortesSeguidos('no-speech', 20, 100).every(d => d.que === 'reiniciar'), true)
+igual('no toca la cuenta que recibe', (() => {
+  const cuenta: CuentaDeReinicios = { reinicios: [T0 - 1000], reintentosDeRed: 1 }
+  seguirEscuchando(null, cuenta, T0)
+  seguirEscuchando('network', cuenta, T0)
+  return cuenta
+})(), { reinicios: [T0 - 1000], reintentosDeRed: 1 })
+
+igual('los problemas del micrófono, con palabras de Clara',
+  ['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'bad-grammar'].map(problemaDelMicrofono),
+  ['sin_permiso', 'no_deja', 'sin_microfono', 'sin_conexion', 'se_corto'])
+igual('«no se escuchó nada», un corte de la página o nada no son un problema',
+  [problemaDelMicrofono('no-speech'), problemaDelMicrofono('aborted'), problemaDelMicrofono(null)], [null, null, null])
 
 // ---------------------------------------------------------------------------
 console.log('Lo que dice sin la IA')
@@ -288,5 +358,97 @@ igual('el tope del día dice la frase del servidor', dichoDeError(429, 'Por hoy 
 igual('el de por minuto no trae frase', dichoDeError(429, null), DICHOS.muyRapido)
 ok('nada de mails', !/[\w.+-]+@[\w-]+\.[\w.]+/.test(JSON.stringify(DICHOS) + primerSaludo('Ana') + saludoDeNuevo('Ana')))
 
-if (fallos) { console.log(`\n${fallos} prueba(s) fallaron`); process.exit(1) }
-console.log('\nclara: todo bien')
+// ---------------------------------------------------------------------------
+/** Un lector de mentira: da los bytes en los pedazos que digan los cortes, o tira en el pedazo `tiraEn` (como un pedido abortado). */
+function lectorDe(texto: string, cortes: number[] = [], tiraEn = -1) {
+  const bytes = new TextEncoder().encode(texto)
+  const limites = [0, ...cortes.filter(c => c > 0 && c < bytes.length).sort((a, b) => a - b), bytes.length]
+  let i = 0
+  const lector: LectorDeBytes & { cancelado: boolean } = {
+    cancelado: false,
+    async read() {
+      if (i === tiraEn) throw new Error('AbortError')
+      if (i >= limites.length - 1) return { done: true }
+      const value = bytes.slice(limites[i], limites[i + 1])
+      i++
+      return { done: false, value }
+    },
+    async cancel() { lector.cancelado = true },
+  }
+  return lector
+}
+
+async function laLecturaDeLaRespuesta() {
+  console.log('La lectura de la respuesta')
+  const fin = ev({ tipo: 'fin', motivo: 'end_turn', cortada: false, uso: { input_tokens: 9 } })
+  const textos = ['¿Qué tal? ', 'Somos ocho: ', 'Sofía, Martina… ', 'y yo, Clara. ', '¿Querés más? 🎉']
+  const entero = textos.map(t => ev({ tipo: 'texto', texto: t })).join('') + fin
+
+  let dicho: string[] = []
+  const lector = lectorDe(entero)
+  igual('de un trozo: el fin, con lo suyo', await leerRespuesta(lector, t => dicho.push(t)), { como: 'fin', cortada: false, motivo: 'end_turn' })
+  igual('…cada pedazo de texto, en orden', dicho, textos)
+  ok('…y suelta el lector', lector.cancelado)
+
+  // Cortado en cualquier byte (también a mitad de una «í» o del emoji): lo mismo.
+  const largo = new TextEncoder().encode(entero).length
+  let sem = 11
+  const alAzar = () => { sem = (sem * 48271) % 2147483647; return sem / 2147483647 }
+  let igualSiempre = true
+  for (let vuelta = 0; vuelta < 40 && igualSiempre; vuelta++) {
+    const cortes = Array.from({ length: 1 + Math.floor(alAzar() * 30) }, () => Math.floor(alAzar() * largo))
+    dicho = []
+    const final = await leerRespuesta(lectorDe(entero, cortes), t => dicho.push(t))
+    if (JSON.stringify([final, dicho.join('')]) !== JSON.stringify([{ como: 'fin', cortada: false, motivo: 'end_turn' }, textos.join('')])) {
+      igualSiempre = false
+      igual(`cortada en ${JSON.stringify(cortes)}`, [final, dicho.join('')], [{ como: 'fin', cortada: false, motivo: 'end_turn' }, textos.join('')])
+    }
+  }
+  if (igualSiempre) ok('cortada en 40 lugares al azar (a mitad de una letra también) da lo mismo', true)
+  igual('byte por byte, también', await (async () => {
+    dicho = []
+    const final = await leerRespuesta(lectorDe(entero, Array.from({ length: largo }, (_, k) => k)), t => dicho.push(t))
+    return [final.como, dicho.join('')]
+  })(), ['fin', textos.join('')])
+
+  dicho = []
+  const cortada = lectorDe(ev({ tipo: 'texto', texto: 'Te cuento que' }) + ev({ tipo: 'fin', motivo: 'max_tokens', cortada: true }))
+  igual('el fin de una cortada (sin tokens o sin tiempo)', await leerRespuesta(cortada, t => dicho.push(t)),
+    { como: 'fin', cortada: true, motivo: 'max_tokens' })
+
+  dicho = []
+  const despues = lectorDe(ev({ tipo: 'texto', texto: 'Hola.' }) + fin + ev({ tipo: 'texto', texto: 'esto no' }), [5, 40])
+  await leerRespuesta(despues, t => dicho.push(t))
+  igual('lo que llega después del fin no se dice', dicho, ['Hola.'])
+
+  dicho = []
+  const conError = lectorDe(ev({ tipo: 'texto', texto: 'Hola.' }) + ev({ tipo: 'error', detalle: 'Se cortó' }) + ev({ tipo: 'texto', texto: 'no' }))
+  igual('un error del servidor con el stream abierto', await leerRespuesta(conError, t => dicho.push(t)), { como: 'error' })
+  igual('…lo de antes sí se dijo, lo de después no', dicho, ['Hola.'])
+  ok('…y suelta el lector', conError.cancelado)
+
+  dicho = []
+  igual('se cerró sin fin ni error: se cortó en el camino', await leerRespuesta(lectorDe(ev({ tipo: 'texto', texto: 'Hola' })), t => dicho.push(t)),
+    { como: 'sin_fin' })
+  igual('…lo que llegó, se dijo', dicho, ['Hola'])
+  igual('el último evento sin su renglón en blanco igual cuenta',
+    await leerRespuesta(lectorDe('data: {"tipo":"fin","motivo":"end_turn","cortada":false}'), () => {}),
+    { como: 'fin', cortada: false, motivo: 'end_turn' })
+  igual('vacía: sin fin', await leerRespuesta(lectorDe(''), () => {}), { como: 'sin_fin' })
+
+  dicho = []
+  let tiro = false
+  try {
+    await leerRespuesta(lectorDe(ev({ tipo: 'texto', texto: 'Hola.' }) + fin, [10], 1), t => dicho.push(t))
+  } catch {
+    tiro = true
+  }
+  igual('si se aborta el pedido, tira (lo resuelve quien llama) y no dijo nada a medias', [tiro, dicho], [true, []])
+}
+
+laLecturaDeLaRespuesta()
+  .catch(e => { fallos++; console.log(`  FALLA la lectura de la respuesta tiró: ${e}`) })
+  .then(() => {
+    if (fallos) { console.log(`\n${fallos} prueba(s) fallaron`); process.exit(1) }
+    console.log('\nclara: todo bien')
+  })

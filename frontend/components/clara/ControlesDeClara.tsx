@@ -11,6 +11,12 @@ import type { VozDisponible } from './useVozDeClara'
  * cancelar, callar), la voz sí o no, los ajustes y qué pasa con lo que se
  * dice. Botones de 44 px o más, con su nombre y el estado del micrófono dicho
  * con palabras (no solo con el color).
+ *
+ * El botón grande no es de alternancia (sin aria-pressed): su nombre dice lo
+ * que hace ahora («Hablar con Clara», «Dejar de escuchar»…). Si cambiaran el
+ * nombre y el estado a la vez, el lector de pantalla diría «Dejar de
+ * escuchar, presionado», que se contradice. Si está escuchando lo dice el
+ * estado de la página (role="status").
  */
 export default function ControlesDeClara({
   estado,
@@ -56,13 +62,13 @@ export default function ControlesDeClara({
   const boton = (() => {
     switch (estado) {
       case 'escuchando':
-        return { texto: t('clara.dejarDeEscuchar', 'Dejar de escuchar'), Icono: MicOff, presionado: true }
+        return { texto: t('clara.dejarDeEscuchar', 'Dejar de escuchar'), Icono: MicOff }
       case 'pensando':
-        return { texto: t('clara.cancelar', 'Cancelar'), Icono: X, presionado: undefined }
+        return { texto: t('clara.cancelar', 'Cancelar'), Icono: X }
       case 'hablando':
-        return { texto: t('clara.callar', 'Callar'), Icono: Square, presionado: undefined }
+        return { texto: t('clara.callar', 'Callar'), Icono: Square }
       default:
-        return { texto: t('clara.hablar', 'Hablar con Clara'), Icono: Mic, presionado: false }
+        return { texto: t('clara.hablar', 'Hablar con Clara'), Icono: Mic }
     }
   })()
   const sinBoton = estado === 'sin_oido'
@@ -83,7 +89,6 @@ export default function ControlesDeClara({
             type="button"
             onClick={onBotonGrande}
             disabled={descansando}
-            aria-pressed={boton.presionado}
             aria-label={boton.texto}
             className={`relative flex h-16 w-16 items-center justify-center rounded-full text-white shadow-card transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/40 ${
               escuchando ? 'bg-red-600 hover:bg-red-700' : 'bg-brand-600 hover:bg-brand-700'
