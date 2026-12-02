@@ -17,6 +17,7 @@ import {
 } from '@/lib/calendario/entregas'
 import { fechaCorta, hoyIso } from '@/lib/calendario/fechas'
 import { avisoZipSinGuardar, pesoLegible } from '@/lib/calendario/zip'
+import { nombreDeVistaPrevia } from '@/lib/calendario/nombres'
 import { useCalendario } from '@/lib/calendario/store'
 import type { Persona } from '@/lib/calendario/tipos'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
@@ -857,12 +858,15 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
   const laHizoQuienMira = esExterno(user) || (user?.id != null && user.id === version.subidaPor)
   // El ZIP de la ronda, si vino; `guardado` en false si no había lugar.
   const zip = version.zip ?? null
+  // Cada archivo del envío con su nombre (02/12/2026; vacía en los de antes).
+  const archivos = version.archivos ?? []
   // Lo que va bajando el ZIP (0 a 1), o null si no se está bajando.
   const [bajandoZip, setBajandoZip] = useState<number | null>(null)
 
   /** Bajar el ZIP original del envío (19/11/2026, Ivan: "cuando lo subís
-   *  deberías de subir la carpeta comprimida"): el que mandó la agencia, tal
-   *  cual y con su nombre. Viaja con la sesión, como las imágenes. */
+   *  deberías de subir la carpeta comprimida"): el que mandó la agencia, con
+   *  los archivos de adentro ya nombrados por la plataforma (02/12/2026) y
+   *  su nombre. Viaja con la sesión, como las imágenes. */
   async function bajarZip() {
     if (!zip || bajandoZip !== null) return
     setBajandoZip(0)
@@ -898,7 +902,14 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
         const url = await urlDeImagen(im.id, 'grande')
         const a = document.createElement('a')
         a.href = url
-        a.download = vivas.length > 1 ? `${base} - ${i + 1}.jpg` : `${base}.jpg`
+        // Desde el 02/12/2026, con el nombre de su archivo: «Header (web)
+        // 1920x416 - vista previa.jpg» (las páginas de un PDF, «- pagina 2»).
+        // Los envíos de antes, como siempre.
+        const archivo = archivos.find(x => x.id === im.archivo)
+        const paginas = archivo ? vivas.filter(x => x.archivo === archivo.id) : []
+        a.download = archivo
+          ? nombreDeVistaPrevia(archivo.nombre, archivo.clase === 'pdf' ? paginas.indexOf(im) + 1 : null)
+          : vivas.length > 1 ? `${base} - ${i + 1}.jpg` : `${base}.jpg`
         document.body.appendChild(a)
         a.click()
         a.remove()
@@ -958,7 +969,9 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
               onClick={() => void bajarZip()}
               cargando={bajandoZip !== null}
               icono={<FileArchive className="h-4 w-4" aria-hidden />}
-              title={`El original de este envío, tal cual lo mandaron: ${zip.nombre}`}
+              title={zip.renombrado
+                ? `El original de este envío, con cada archivo nombrado por su pieza y su medida: ${zip.nombre}`
+                : `El original de este envío: ${zip.nombre}`}
             >
               {bajandoZip !== null && bajandoZip > 0
                 ? `Bajando el ZIP… ${Math.round(bajandoZip * 100)}%`
@@ -994,12 +1007,54 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
             <span className="px-2 font-medium text-amber-800 dark:text-amber-300">
               {avisoZipSinGuardar(!!version.link, laHizoQuienMira)}
             </span>
+          ) : zip && zip.renombrado === false ? (
+            // Hacía falta renombrar lo de adentro y no se pudo (02/12/2026): se
+            // guardó como vino; los nombres nuevos igual están abajo.
+            <span className="px-2 font-medium text-amber-800 dark:text-amber-300">
+              El ZIP quedó con los nombres que traía (tiene contraseña o un formato raro).
+            </span>
           ) : !zip && !version.link && vivas.length > 0 && (
             <span className="px-2">
               {laHizoQuienMira ? 'Sin link al original: lo que se baja es la vista previa.' : 'Sin link al original: pedíselo a quien la hace.'}
             </span>
           )}
         </div>
+      )}
+
+      {/* Los archivos del envío con el nombre que les puso la plataforma
+          (02/12/2026, Ivan: «los nombres de los archivos deben ser
+          descriptivos realmente de lo que son esos banners»): la pieza, la
+          medida y, en Destacados, el SKU; con qué nombre llegó cada uno y si
+          alguno no es de ninguna medida del pedido. Tocar uno que tiene
+          imagen la muestra arriba. Los envíos de antes no tienen. */}
+      {archivos.length > 0 && (
+        <ul className="space-y-1.5 pt-1" aria-label="Archivos de este envío">
+          {archivos.map(a => {
+            const imagen = version.imagenes.find(im => im.archivo === a.id && !im.purgada)
+            return (
+              <li key={a.id} className="min-w-0 text-sm leading-snug">
+                {imagen ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiva(imagen.id)}
+                    aria-pressed={imagen.id === activa}
+                    className={`break-words text-left font-semibold underline-offset-2 hover:underline ${imagen.id === activa ? 'text-brand-700 dark:text-brand-300' : TEXTO}`}
+                  >
+                    {a.nombre}
+                  </button>
+                ) : (
+                  <span className={`break-words font-semibold ${TEXTO}`}>{a.nombre}</span>
+                )}
+                {a.original !== a.nombre && (
+                  <span className={`block break-words text-xs ${TEXTO_SUAVE}`}>Llegó como «{a.original}»</span>
+                )}
+                {a.coincide === false && (
+                  <span className="block text-xs font-medium text-amber-800 dark:text-amber-300">No es de ninguna medida del pedido</span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
       )}
     </div>
   )
@@ -1093,7 +1148,7 @@ function Pedido({ detalle, onEditar }: { detalle: DetalleEntregas; onEditar?: ()
   const reabiertas = reaperturas(detalle.fases, detalle.resumen.momento === 'aprobada' ? null : detalle.resumen.faseActual)
   const nombreDe = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'alguien'
   const lineas = (pedido ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean)
-  const vacio = !lista && lineas.length === 0 && campos.length === 0 && reabiertas.length === 0
+  const vacio = !lista && lineas.length === 0 && campos.length === 0 && reabiertas.length === 0 && !detalle.pideSku
   const vineta = <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-[1px] bg-slate-500 dark:bg-slate-400" aria-hidden />
 
   return (
@@ -1174,6 +1229,13 @@ function Pedido({ detalle, onEditar }: { detalle: DetalleEntregas; onEditar?: ()
               )
             })}
           </dl>
+        )}
+
+        {/* Destacados (02/12/2026): la agencia lo sabe desde que la recibe. */}
+        {detalle.pideSku && (
+          <p className="flex gap-2 font-semibold leading-snug">
+            {vineta}<span className="min-w-0">Cada archivo que mandes lleva el SKU del producto.</span>
+          </p>
         )}
 
         {/* Lo que se pidió al reabrirla, con su fecha: es otro pedido. */}
@@ -1340,6 +1402,9 @@ function EditarConfiguracion({ detalle, onListo, onCancelar }: {
     brief: Object.fromEntries(Object.entries(detalle.brief).map(([k, v]) => [k, String(v)])),
     fases: detalle.fases.map(f => ({ id: f.id, nombre: f.nombre, bloqueada: f.versiones.length > 0 || f.estado === 'aprobada' })),
     aprobadores: detalle.aprobadores,
+    // «Cada archivo lleva el SKU del producto» (02/12/2026): solo si el
+    // servidor ya lo sabe (uno de antes no lo manda, y no se muestra).
+    ...(detalle.pideSku !== undefined ? { pideSku: detalle.pideSku } : {}),
   }))
 
   useEffect(() => {
@@ -1380,6 +1445,7 @@ function EditarConfiguracion({ detalle, onListo, onCancelar }: {
             personas={personas}
             responsableId={responsableId}
             usuarioId={user?.id ?? null}
+            skuFijo={!!detalle.pideSkuFijo}
           />
         </div>
       </div>

@@ -68,6 +68,54 @@ export function esExacta(imagen: Medidas, pieza: Pieza): boolean {
 type Arista = { a: number; lugar: number; costo: number; vuelta: number }
 
 /**
+ * Qué pieza le toca a cada imagen en el reparto (su lugar en `piezas`, o
+ * null): el mismo con el que se dice qué falta (ver `piezasQueFaltan`, abajo,
+ * que explica el orden de preferencias). Paso por paso igual que su espejo del
+ * servidor (asignar_piezas en backend/app/services/piezas.py): desde el
+ * 02/12/2026 con esto se le pone nombre a cada archivo que sube la agencia
+ * (nombres.ts), y la pantalla y el servidor tienen que dar lo mismo.
+ *
+ * `elegidas` (imagen -> pieza) es lo que eligió la persona en «¿Qué pieza
+ * es?»: se fija primero, solo si la imagen cubre esa pieza y nadie la tomó
+ * antes (en el orden de las imágenes); el resto se reparte como siempre. Una
+ * imagen sin medir (null) no cubre nada. Pura.
+ */
+export function asignarPiezas(
+  piezas: readonly Pieza[], imagenes: readonly (Medidas | null)[], elegidas?: ReadonlyMap<number, number>,
+): (number | null)[] {
+  const asignadas: (number | null)[] = imagenes.map(() => null)
+  const tomadas = new Set<number>()
+  for (const [i, p] of [...(elegidas ?? new Map<number, number>())].sort((a, b) => a[0] - b[0])) {
+    const imagen = imagenes[i]
+    if (i >= 0 && i < imagenes.length && p >= 0 && p < piezas.length && !tomadas.has(p) && imagen && cubre(imagen, piezas[p])) {
+      asignadas[i] = p
+      tomadas.add(p)
+    }
+  }
+  const libres = piezas.map((_, p) => p).filter(p => !tomadas.has(p))
+  const sueltas = imagenes.map((_, i) => i).filter(i => asignadas[i] == null)
+  const reparto = repartir(libres.map(p => piezas[p]), sueltas.map(i => imagenes[i]))
+  sueltas.forEach((i, j) => { const r = reparto[j]; if (r != null) asignadas[i] = libres[r] })
+  return asignadas
+}
+
+/**
+ * Las piezas que puede ser una imagen (su lugar en `piezas`), en el orden del
+ * pedido: si mide exacto alguna (±2 px), solo esas; si no, todas las que
+ * cubre. Con dos o más, la imagen es ambigua y la persona elige («¿Qué pieza
+ * es?», 02/12/2026): pasa seguido, porque Header, Slider y Bases y condiciones
+ * miden los tres 640×260 en mobile, y Foto receta y Foto producto, 1200×900.
+ * Una de 412×157 no lo es: cubre el Carrito, pero mide exacto el Checkout.
+ * Como candidatas en backend/app/services/piezas.py. Pura.
+ */
+export function candidatas(imagen: Medidas | null, piezas: readonly Pieza[]): number[] {
+  if (!imagen) return []
+  const cubiertas = piezas.map((_, p) => p).filter(p => cubre(imagen, piezas[p]))
+  const exactas = cubiertas.filter(p => esExacta(imagen, piezas[p]))
+  return exactas.length > 0 ? exactas : cubiertas
+}
+
+/**
  * Las piezas del pedido que no cubre ninguna imagen, en el orden del pedido.
  * Cada imagen cubre una sola pieza: dos piezas iguales (Foto receta y Foto
  * producto, las dos de 1200×900) piden dos imágenes. De todos los repartos
@@ -89,9 +137,17 @@ type Arista = { a: number; lugar: number; costo: number; vuelta: number }
  * juntas; y la de más arriba, un poco más. Son pocas (una tarjeta pide unas
  * decenas de medidas como mucho, y un ZIP trae unas decenas de imágenes):
  * cada camino se busca con Bellman-Ford, que acepta los costos negativos.
- * Pura.
+ * Desde el 02/12/2026 el reparto está en `asignarPiezas` (dice además qué
+ * pieza es cada imagen): falta la pieza que no le tocó a ninguna. Pura.
  */
 export function piezasQueFaltan(piezas: readonly Pieza[], imagenes: readonly Medidas[]): Pieza[] {
+  const usadas = new Set(asignarPiezas(piezas, imagenes).filter((p): p is number => p != null))
+  return piezas.filter((_, p) => !usadas.has(p))
+}
+
+/** El reparto de costo mínimo (ver `piezasQueFaltan`): la pieza que le toca a
+ *  cada imagen, o null. */
+function repartir(piezas: readonly Pieza[], imagenes: readonly (Medidas | null)[]): (number | null)[] {
   const n = piezas.length
   // Los nodos: 0 es la fuente; de 1 a n, las piezas; de n+1 a n+m, las
   // imágenes; el último, el sumidero.
@@ -107,7 +163,7 @@ export function piezasQueFaltan(piezas: readonly Pieza[], imagenes: readonly Med
   piezas.forEach((pieza, p) => {
     unir(fuente, 1 + p, 0)
     imagenes.forEach((imagen, i) => {
-      if (cubre(imagen, pieza)) unir(1 + p, 1 + n + i, -((esExacta(imagen, pieza) ? exacta : 0) + (n - p)))
+      if (imagen && cubre(imagen, pieza)) unir(1 + p, 1 + n + i, -((esExacta(imagen, pieza) ? exacta : 0) + (n - p)))
     })
   })
   imagenes.forEach((_, i) => unir(1 + n + i, sumidero, 0))
@@ -140,9 +196,14 @@ export function piezasQueFaltan(piezas: readonly Pieza[], imagenes: readonly Med
       v = u
     }
   }
-  // Falta la pieza cuya arista desde la fuente no se usó (la fuente tiene
-  // una por pieza, en el orden del pedido).
-  return piezas.filter((_, p) => red[fuente][p].lugar > 0)
+  // De cada pieza, la arista a una imagen que se usó (quedó sin lugar).
+  const asignadas: (number | null)[] = imagenes.map(() => null)
+  for (let p = 0; p < n; p++) {
+    for (const e of red[1 + p]) {
+      if (e.a > n && e.a <= n + imagenes.length && e.lugar === 0) asignadas[e.a - 1 - n] = p
+    }
+  }
+  return asignadas
 }
 
 /**

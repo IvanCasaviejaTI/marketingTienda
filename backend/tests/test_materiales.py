@@ -300,6 +300,235 @@ def test_un_zip_cifrado_se_anota():
 
 
 # ---------------------------------------------------------------------------
+# Las medidas y los nombres de lo que viene en el ZIP (02/12/2026)
+# ---------------------------------------------------------------------------
+# Ivan: «los nombres de los archivos deben ser descriptivos realmente de lo que
+# son esos banners». El ZIP se mide sin abrir las imágenes enteras y se guarda
+# con los nombres nuevos: una copia cruda, sin descomprimir nada.
+
+def _contenidos(datos: bytes) -> list[tuple[str, bytes]]:
+    with zipfile.ZipFile(io.BytesIO(datos)) as zf:
+        return [(m.nombre_real(i), zf.read(i)) for i in zf.infolist()]
+
+
+def _crudos(datos: bytes) -> list[bytes]:
+    """Los bytes COMPRIMIDOS de cada entrada, tal cual están en el ZIP."""
+    with zipfile.ZipFile(io.BytesIO(datos)) as zf:
+        salida = []
+        for i in zf.infolist():
+            n, x = struct.unpack_from("<HH", datos, i.header_offset + 26)
+            inicio = i.header_offset + 30 + n + x
+            salida.append(datos[inicio:inicio + i.compress_size])
+        return salida
+
+
+def _zip_de_la_agencia() -> bytes:
+    """Un ZIP como los que manda la agencia: carpetas, basura de macOS, una
+    fuente, imágenes con nombres de Photoshop y un PDF."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("Banners/", b"")
+        zf.writestr("Banners/Artboard 1.png", _png(400, 300))
+        zf.writestr("__MACOSX/Banners/._Artboard 1.png", b"basura")
+        zf.writestr("otro.jpg", _jpeg(640, 260))
+        zf.writestr("fuentes/Gotham.otf", b"una fuente")
+        zf.writestr("folleto.pdf", _pdf(1))
+        zf.comment = b"lo armo Photoshop"
+    return buf.getvalue()
+
+
+def test_renombrar_el_zip_cambia_solo_los_nombres():
+    datos = _zip_de_la_agencia()
+    antes = _contenidos(datos)
+    nuevo = m.renombrar_zip(datos, {1: "Banners/Banners 400x300.png", 3: "Header (mobile) 640x260.jpg",
+                                     5: "folleto SKU 580735.pdf"})
+    assert nuevo is not None and nuevo != datos
+    despues = _contenidos(nuevo)
+    # Los nombres nuevos, en el mismo orden y con las carpetas, la basura y la fuente como estaban.
+    assert [x[0] for x in despues] == [
+        "Banners/", "Banners/Banners 400x300.png", "__MACOSX/Banners/._Artboard 1.png", "Header (mobile) 640x260.jpg",
+        "fuentes/Gotham.otf", "folleto SKU 580735.pdf",
+    ]
+    # Lo de adentro, igual (descomprimido y comprimido): no se tocó nada.
+    assert [x[1] for x in despues] == [x[1] for x in antes]
+    assert _crudos(nuevo) == _crudos(datos)
+    with zipfile.ZipFile(io.BytesIO(nuevo)) as zf:
+        assert zf.testzip() is None
+        assert zf.comment == b"lo armo Photoshop"
+    # Lo lee la entrega como cualquier ZIP, con los mismos lugares en el índice.
+    assert [(e.nombre, e.indice) for e in m.inspeccionar_zip(nuevo)] == [
+        ("Banners/Banners 400x300.png", 1), ("Header (mobile) 640x260.jpg", 3), ("fuentes/Gotham.otf", 4),
+        ("folleto SKU 580735.pdf", 5),
+    ]
+    # Y lo que pasa a la ronda sale con el nombre nuevo.
+    assert [i.nombre for i in m.imagenes_para_la_ronda(nuevo, lugar=4).imagenes] == [
+        "Banners/Banners 400x300.png", "Header (mobile) 640x260.jpg", "folleto SKU 580735.pdf"]
+
+
+def test_renombrar_sin_cambios_devuelve_el_mismo_zip():
+    datos = _zip_de_la_agencia()
+    assert m.renombrar_zip(datos, {}) is datos
+    assert m.renombrar_zip(datos, {1: "Banners/Artboard 1.png", 99: "no existe.png"}) is datos
+
+
+def test_renombrar_un_zip_con_descriptor_de_datos_y_nombres_con_enie():
+    """Un ZIP armado sin poder volver atrás (como el de algunos programas que
+    lo escriben de corrido) lleva los tamaños en un descriptor después de los
+    datos: el renombrado los pone en el encabezado y no copia el descriptor."""
+    class _SinVolver(io.RawIOBase):
+        def __init__(self):
+            self.buf = bytearray()
+
+        def writable(self):
+            return True
+
+        def write(self, b):
+            self.buf += b
+            return len(b)
+
+    salida = _SinVolver()
+    with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("a.jpg", _jpeg(300, 300))
+        zf.writestr("b.txt", b"hola " * 100)
+    datos = bytes(salida.buf)
+    with zipfile.ZipFile(io.BytesIO(datos)) as zf:
+        assert all(i.flag_bits & 0x08 for i in zf.infolist())  # con descriptor
+    nuevo = m.renombrar_zip(datos, {0: "Diseño/ñandú 300x300.jpg"})
+    assert [x[0] for x in _contenidos(nuevo)] == ["Diseño/ñandú 300x300.jpg", "b.txt"]
+    assert [x[1] for x in _contenidos(nuevo)] == [x[1] for x in _contenidos(datos)]
+    with zipfile.ZipFile(io.BytesIO(nuevo)) as zf:
+        assert zf.testzip() is None
+        assert not any(i.flag_bits & 0x08 for i in zf.infolist())
+        assert zf.infolist()[0].flag_bits & 0x800  # el nombre nuevo, en UTF-8
+
+
+def test_un_nombre_de_windows_que_no_se_renombra_queda_como_estaba():
+    # cp850 sin la marca de UTF-8 (el Explorador de Windows): se copian sus bytes.
+    datos = _con_nombre_crudo(_zip({"cenefa_n.jpg": _jpeg(), "x.jpg": _jpeg(100, 100)}), "cenefa_n.jpg",
+                              "cenefa_ñ.jpg".encode("cp850"))
+    nuevo = m.renombrar_zip(datos, {1: "Banners 100x100.jpg"})
+    assert [e.nombre for e in m.inspeccionar_zip(nuevo)] == ["cenefa_ñ.jpg", "Banners 100x100.jpg"]
+
+
+def test_un_zip_con_contrasena_o_zip64_no_se_renombra():
+    cifrado = _con_bit_de_cifrado(_zip({"secreto.jpg": _jpeg(50, 50), "ok.jpg": _jpeg(50, 50)}), "secreto.jpg")
+    assert m.renombrar_zip(cifrado, {1: "Banners 50x50.jpg"}) is None
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        with zf.open("a.jpg", "w", force_zip64=True) as f:
+            f.write(_jpeg(50, 50))
+    assert m.renombrar_zip(buf.getvalue(), {0: "Banners 50x50.jpg"}) is None
+    assert m.renombrar_zip(b"no es un zip", {0: "x.jpg"}) is None
+
+
+def _zip_solapado(repetidas: int, *, corrido: int = 0) -> bytes:
+    """Un ZIP armado a mano: una imagen de verdad y `repetidas` entradas del
+    índice que apuntan TODAS al mismo bloque (con `file_size` 0, así no suman
+    al tope de lo descomprimido ni a la relación). Con `corrido`, la segunda
+    entrada apunta `corrido` bytes adentro de los datos de la primera en vez
+    de al mismo encabezado."""
+    import os
+    png = _png(1920, 416)
+    bloque = os.urandom(64 * 1024)
+
+    def local(nombre: bytes, datos: bytes, crc: int, tam: int) -> bytes:
+        return struct.pack("<4s2B4HL2L2H", b"PK\x03\x04", 20, 0, 0, 0, 0, 0x21, crc, len(datos), tam,
+                           len(nombre), 0) + nombre + datos
+
+    def central(nombre: bytes, crc: int, comp: int, tam: int, lugar: int) -> bytes:
+        return struct.pack("<4s4B4HL2L5H2L", b"PK\x01\x02", 20, 0, 20, 0, 0, 0, 0, 0x21, crc, comp, tam,
+                           len(nombre), 0, 0, 0, 0, 0, lugar) + nombre
+
+    cuerpo = local(b"Artboard 1.png", png, zlib.crc32(png), len(png))
+    indice = central(b"Artboard 1.png", zlib.crc32(png), len(png), len(png), 0)
+    lugar_del_bloque = len(cuerpo)
+    cuerpo += local(b"g.bin", bloque, 0, 0)
+    for i in range(repetidas):
+        lugar = lugar_del_bloque + (corrido if i == 1 else 0)
+        indice += central(b"g.bin", 0, len(bloque), 0, lugar)
+    total = 1 + repetidas
+    return cuerpo + indice + struct.pack("<4s4H2LH", b"PK\x05\x06", 0, 0, total, total, len(indice), len(cuerpo), 0)
+
+
+def test_un_zip_con_entradas_que_se_pisan_no_se_abre_ni_se_renombra():
+    """Revisión del 02/12/2026: renombrar_zip copiaba los datos una vez por
+    entrada del índice, y un ZIP de 39 MB con 59 entradas sobre el mismo bloque
+    (debajo del tope de 40 MB) eran 2,3 GB en memoria: la API se reiniciaba
+    para todos. Ahora el ZIP no se acepta y, si llegara igual, no se rearma."""
+    for datos in (_zip_solapado(59), _zip_solapado(2, corrido=100)):
+        with pytest.raises(ValueError, match="se pisan"):
+            m.inspeccionar_zip(datos)
+        assert m.renombrar_zip(datos, {0: "Header (web) 1920x416.png"}) is None
+    # Con una sola entrada sobre el bloque es un ZIP como cualquiera: se abre y se renombra.
+    sano = _zip_solapado(1)
+    assert [e.nombre for e in m.inspeccionar_zip(sano)] == ["Artboard 1.png", "g.bin"]
+    nuevo = m.renombrar_zip(sano, {0: "Header (web) 1920x416.png"})
+    assert nuevo is not None and len(nuevo) < len(sano) + 1024
+    assert [e.nombre for e in m.inspeccionar_zip(nuevo)] == ["Header (web) 1920x416.png", "g.bin"]
+
+
+def test_los_datos_de_la_ultima_entrada_no_se_meten_en_el_indice():
+    # La última entrada dice que sus datos siguen más allá de donde empieza el
+    # índice central: tampoco es un ZIP sano.
+    datos = bytearray(_zip({"a.jpg": _jpeg(50, 50), "b.jpg": _jpeg(60, 60)}, comprimir=False))
+    with zipfile.ZipFile(io.BytesIO(bytes(datos))) as zf:
+        ultima = zf.infolist()[-1]
+    central = datos.rfind(b"PK\x01\x02")  # el registro del índice de la última
+    struct.pack_into("<L", datos, central + 20, ultima.compress_size + 200)
+    with pytest.raises(ValueError, match="se pisan"):
+        m.inspeccionar_zip(bytes(datos))
+    assert m.renombrar_zip(bytes(datos), {0: "Banners 50x50.jpg"}) is None
+
+
+def _jpeg_de_costado(ancho: int, alto: int) -> bytes:
+    """Una foto de teléfono: guardada de `ancho`×`alto` con el EXIF que dice
+    que va de costado (6): el navegador la muestra de `alto`×`ancho`."""
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    buf = io.BytesIO()
+    Image.new("RGB", (ancho, alto), "white").save(buf, "JPEG", exif=exif.tobytes())
+    return buf.getvalue()
+
+
+def test_las_medidas_de_las_imagenes_del_zip():
+    webp = io.BytesIO()
+    Image.new("RGB", (412, 157), "red").save(webp, "WEBP", lossless=True)
+    datos = _zip({
+        "foto.jpg": _jpeg_de_costado(1350, 1080), "header.png": _png(1920, 416), "checkout.webp": webp.getvalue(),
+        "trucha.jpg": b"no soy una imagen", "folleto.pdf": _pdf(1), "secreto.jpg": _jpeg(50, 50),
+    })
+    datos = _con_bit_de_cifrado(datos, "secreto.jpg")
+    tipos: dict[int, str] = {}
+    medidas = m.medidas_del_zip(datos, m.inspeccionar_zip(datos), tipos=tipos)
+    # Las imágenes, por su lugar en el índice (el PDF no se mide).
+    assert medidas == {0: (1080, 1350), 1: (1920, 416), 2: (412, 157), 3: None, 5: None}
+    assert tipos == {0: "image/jpeg", 1: "image/png", 2: "image/webp"}
+
+
+def test_medir_lee_solo_el_principio_de_cada_imagen(monkeypatch):
+    """Un JPG con 325 KB de perfil de color antes del tamaño y 2 MB de datos
+    después: se lee de a partes (64 KB, 256 KB, 1 MB) hasta que aparece el
+    tamaño, sin abrir la imagen entera."""
+    import os
+
+    base = _jpeg(800, 600)
+    perfil = (b"\xff\xe2" + struct.pack(">H", 65002) + b"\x5a" * 65000) * 5
+    grande = base[:2] + perfil + base[2:] + os.urandom(2 * 1024 * 1024)
+    datos = _zip({"con perfil.jpg": grande}, comprimir=False)
+    leidos = []
+    leer = zipfile.ZipExtFile.read
+
+    def espiar(self, n=-1):
+        parte = leer(self, n)
+        leidos.append(len(parte))
+        return parte
+
+    monkeypatch.setattr(zipfile.ZipExtFile, "read", espiar)
+    assert m.medidas_del_zip(datos, m.inspeccionar_zip(datos)) == {0: (800, 600)}
+    assert sum(leidos) == 1024 * 1024 < len(grande)
+
+
+# ---------------------------------------------------------------------------
 # El link (red simulada)
 # ---------------------------------------------------------------------------
 

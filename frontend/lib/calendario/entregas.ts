@@ -17,7 +17,8 @@
 // pedido según el tipo de pieza y la compresión de las imágenes.
 // ---------------------------------------------------------------------------
 
-import { primeras, type Pieza } from './piezas'
+import { medidasDeImagen, primeras, type Pieza } from './piezas'
+import { extensionDe, extensionPorBytes } from './nombres'
 import type { Adjunto } from './adjuntos'
 
 export type TipoPieza = 'cenefa' | 'mailing' | 'banner' | 'redes' | 'otro'
@@ -94,12 +95,42 @@ export type Decision = {
  *  guardada (la de 1600 px), para comparar cada pieza con la anterior de su
  *  misma medida (lib/calendario/comparar.ts). Un servidor de antes no los
  *  manda, y tampoco van si no se pudo leer el tamaño. */
-export type ImagenDeVersion = { id: string; orden: number; purgada: boolean; ancho?: number | null; alto?: number | null }
+export type ImagenDeVersion = {
+  id: string; orden: number; purgada: boolean; ancho?: number | null; alto?: number | null
+  /** De qué archivo del envío es (02/12/2026; null en las de antes). */
+  archivo?: string | null
+}
+
+/** Un archivo de un envío con el nombre que le puso la plataforma (02/12/2026,
+ *  Ivan: «los nombres de los archivos deben ser descriptivos realmente de lo
+ *  que son esos banners»): «Header (web) 1920x416.png», con el nombre con el
+ *  que llegó, su tamaño ORIGINAL, la pieza del pedido que es, si coincide con
+ *  alguna medida del pedido (null: no se puede saber) y el SKU del producto. */
+export type ArchivoDeVersion = {
+  id: string
+  nombre: string
+  original: string
+  origen: 'suelta' | 'zip'
+  clase: 'imagen' | 'pdf' | 'video'
+  ancho: number | null
+  alto: number | null
+  pieza: string | null
+  coincide: boolean | null
+  sku: string | null
+}
 
 /** El ZIP que vino con la ronda, tal cual lo mandó la agencia (19/11/2026):
  *  el original, que se baja desde la ficha. `guardado` en false: la base
- *  estaba llena y no se guardó (la entrega quedó igual). */
-export type ZipDeVersion = { nombre: string; tamano: number; guardado: boolean; fecha: string | null }
+ *  estaba llena y no se guardó (la entrega quedó igual). Desde el 02/12/2026
+ *  se guarda con los archivos de adentro renombrados y se llama «<Acción> -
+ *  <Tipo> - dd-mm-aaaa.zip»: `nombreOriginal` es el que traía; `renombrado`
+ *  en true, que se cambió algún nombre de adentro; en false, que no se pudo
+ *  renombrar (con contraseña o un formato raro); null, que no había nada que
+ *  cambiar (o es de antes). */
+export type ZipDeVersion = {
+  nombre: string; tamano: number; guardado: boolean; fecha: string | null
+  nombreOriginal?: string | null; renombrado?: boolean | null
+}
 
 export type Version = {
   id: string
@@ -113,6 +144,8 @@ export type Version = {
   link: string | null
   corregidas: string[]
   imagenes: ImagenDeVersion[]
+  /** Cada archivo del envío con su nombre (02/12/2026): vacía en los de antes. */
+  archivos?: ArchivoDeVersion[]
   /** Si la ronda vino con un ZIP (un servidor de antes no lo manda). */
   zip?: ZipDeVersion | null
   /** Las piezas del pedido que no venían en la ronda (21/11/2026): sus
@@ -165,12 +198,21 @@ export type DetalleEntregas = {
     /** Lo pedido, una pieza por medida (21/11/2026): con esto el formulario
      *  de entrega ve solo si falta alguna (lib/calendario/piezas.ts). */
     piezas?: Pieza[]
+    /** La base del nombre de un archivo que no es de ninguna pieza
+     *  («Banners», «Cenefas A4»; 02/12/2026, ver nombres.ts). Un servidor de
+     *  antes no lo manda: entonces no se muestran los nombres. */
+    nombreBase?: string
     quienLaHace?: QuienLaHace
   }
   accion: AccionDeTarjeta & { seccion: string }
   tipoPieza: TipoPieza
   brief: Record<string, string | number>
   aprobadores: number[]
+  /** Si cada archivo que se manda lleva el SKU del producto (02/12/2026: las
+   *  de Destacados, y las que el equipo marcó en «Editar»), y si lo pide el
+   *  tipo (en Destacados no se puede apagar). */
+  pideSku?: boolean
+  pideSkuFijo?: boolean
   resumen: ResumenEntrega
   fases: FaseDetalle[]
   /** id (como texto) -> nombre */
@@ -818,8 +860,43 @@ function aJpeg(img: HTMLImageElement, lado: number, calidad: number): Promise<Bl
 }
 
 /** `ancho` y `alto`: el tamaño ORIGINAL, de antes de achicarla (21/11/2026:
- *  con eso se ve si falta alguna pieza del pedido, ver piezas.ts). */
-export type ImagenLista = { grande: Blob; mini: Blob; vista: string; nombre: string; ancho: number; alto: number }
+ *  con eso se ve si falta alguna pieza del pedido, ver piezas.ts). Desde el
+ *  02/12/2026, para el nombre de cada archivo (nombres.ts): `cabecera`, el
+ *  principio del archivo original (el servidor no recibe el original y mide
+ *  con esto; null si no es JPG, PNG ni WebP) y `ext`, su extensión. */
+export type ImagenLista = {
+  grande: Blob; mini: Blob; vista: string; nombre: string; ancho: number; alto: number
+  cabecera?: Blob | null; ext?: string
+}
+
+/** Lo que se prueba leer del principio del original para saber su tamaño:
+ *  casi siempre alcanza con lo primero (un JPG de Photoshop trae antes el
+ *  perfil de color y una miniatura). El último es MAX_BYTES_CABECERA del
+ *  servidor. */
+const PARTES_DE_CABECERA = [64 * 1024, 256 * 1024, 1024 * 1024, 4 * 1024 * 1024]
+
+/** El principio del archivo original que alcanza para leer su tamaño, y su
+ *  tipo real; null si no es JPG, PNG ni WebP o el tamaño no aparece. */
+async function cabeceraDe(archivo: Blob): Promise<{ cabecera: Blob; ext: string | null } | null> {
+  for (const tope of PARTES_DE_CABECERA) {
+    const parte = archivo.slice(0, tope)
+    const bytes = new Uint8Array(await parte.arrayBuffer())
+    const medidas = medidasDeImagen(bytes)
+    if (medidas === null) return null
+    if (medidas !== 'faltan-bytes') return { cabecera: parte, ext: extensionPorBytes(bytes) }
+    if (bytes.byteLength < tope) return null
+  }
+  return null
+}
+
+/** La extensión del original: la de su tipo real (por los primeros bytes);
+ *  si no, la de su tipo; si no, la de su nombre. */
+function extensionDelOriginal(archivo: File, real: string | null): string {
+  if (real) return real
+  const delTipo = /^image\/([a-z0-9.+-]+)$/i.exec(archivo.type)?.[1]?.toLowerCase().split('+')[0]
+  if (delTipo) return delTipo === 'jpeg' ? 'jpg' : delTipo
+  return extensionDe(archivo.name) || 'jpg'
+}
 
 /** La imagen lista para subir: la grande y la miniatura, en JPEG. */
 export async function prepararImagen(archivo: File): Promise<ImagenLista> {
@@ -827,8 +904,10 @@ export async function prepararImagen(archivo: File): Promise<ImagenLista> {
   const img = await cargar(archivo)
   const [grande, mini] = await Promise.all([aJpeg(img, LADO_MAYOR, CALIDAD), aJpeg(img, LADO_MINIATURA, 0.75)])
   if (grande.size > MAX_BYTES_IMAGEN) throw new Error(`«${archivo.name}» sigue pesando demasiado después de achicarla`)
+  const leida = await cabeceraDe(archivo).catch(() => null)
   // El tamaño como lo muestra el navegador (ya derecha, según su EXIF).
   return {
     grande, mini, vista: URL.createObjectURL(mini), nombre: archivo.name, ancho: img.naturalWidth, alto: img.naturalHeight,
+    cabecera: leida?.cabecera ?? null, ext: extensionDelOriginal(archivo, leida?.ext ?? null),
   }
 }

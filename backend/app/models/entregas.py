@@ -21,6 +21,10 @@ Cómo se arma:
   archivos de cenefas, ver cenefa_job.py), con su miniatura.
 - `calendario_version_zips` (0081): el ZIP que vino con la ronda, tal cual lo
   mandó la agencia. Es el original de esa ronda (ver CalendarioVersionZip).
+  Desde el 02/12/2026 (0096), con los archivos de adentro renombrados.
+- `calendario_version_archivos` (0096): cada imagen, PDF o video de la ronda
+  con el nombre que le puso la plataforma («Header (web) 1920x416.png»), el
+  nombre con el que llegó, su medida, la pieza del pedido que es y su SKU.
 - `calendario_marcas`: un pin numerado sobre un punto de una imagen, con su
   texto. Es un ítem que la agencia tilda cuando lo corrigió.
 - `calendario_decisiones`: lo que decidió cada aprobador sobre una versión.
@@ -129,6 +133,12 @@ class CalendarioEntrega(Base):
     #   una decisión). Finalizado a mano no va acá: es darla por aprobada.
     columna_manual: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
+    # Si cada archivo que se entrega lleva el SKU del producto (0096, Ivan,
+    # 02/12/2026: «si son una tarea de destacados, OBLIGADAMENTE DEBEN PONER EL
+    # SKU»). Las de Destacados lo piden siempre (lo dice el tipo); esto es para
+    # marcar a mano cualquier otra desde «Editar». Ver reglas.requiere_sku.
+    pide_sku: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), onupdate=func.now(), nullable=True
@@ -227,6 +237,65 @@ class CalendarioVersionImagen(Base):
     tamano: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     purgada_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # El archivo del envío del que es esta imagen (0096): una suelta, una
+    # imagen del ZIP o una página de un PDF (varias páginas, el mismo
+    # archivo). NULL en las de antes del 02/12/2026.
+    archivo_id: Mapped[str | None] = mapped_column(
+        ForeignKey("calendario_version_archivos.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+
+
+class CalendarioVersionArchivo(Base):
+    """Cada archivo de un envío, con el nombre que le puso la plataforma (0096).
+
+    Pedido de Ivan (02/12/2026): «al momento en el que Publicis sube los
+    archivos, los nombres de los archivos deben ser descriptivos realmente de
+    lo que son esos banners: automáticamente tenés que crearle las medidas,
+    asignarlo al tamaño que dé y ponerle el nombre del tipo de banner»; y en
+    las tarjetas de Destacados, el SKU de cada producto, obligatorio.
+
+    Una fila por imagen, PDF o video del envío, suelta o adentro del ZIP (lo
+    demás del ZIP, como las fuentes, no se nombra), en el orden del envío:
+    primero las sueltas, después las del ZIP por su lugar en el índice. Una
+    tabla y no columnas en las imágenes: un archivo del ZIP puede no tener
+    imagen en la ronda (pasan hasta 4) o tener varias (las páginas de un PDF),
+    y la tarjeta los lista todos. Los envíos de antes no tienen filas: la
+    tarjeta los muestra como antes. El nombre lo arma
+    app/services/nombres_de_archivos.py con las medidas que tomó el servidor."""
+
+    __tablename__ = "calendario_version_archivos"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version_id: Mapped[str] = mapped_column(
+        ForeignKey("calendario_versiones.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # Repetido de la versión, como en las marcas: una tarjeta borrada se los lleva.
+    tarea_id: Mapped[str] = mapped_column(
+        ForeignKey("calendario_tareas.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    orden: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # 'suelta' | 'zip'
+    origen: Mapped[str] = mapped_column(String(10), nullable=False)
+    # Su lugar en el índice del ZIP (el mismo de `zipYaSubidas`); NULL si es suelta.
+    indice_zip: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 'imagen' | 'pdf' | 'video'
+    clase: Mapped[str] = mapped_column(String(10), nullable=False)
+    # El nombre nuevo («Header (web) 1920x416.png»; en el ZIP, con su carpeta)
+    # y el nombre con el que llegó («Artboard 3 copy.png»).
+    nombre: Mapped[str] = mapped_column(Text, nullable=False)
+    nombre_original: Mapped[str] = mapped_column(Text, nullable=False)
+    # El tamaño ORIGINAL, en px; NULL si no se pudo medir (un PDF, un video,
+    # una imagen con contraseña).
+    ancho: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    alto: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # La pieza del pedido que es («Header (web)»); NULL si no es de ninguna.
+    pieza: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Si es de alguna medida del pedido: False avisa a quien revisa; NULL si
+    # el pedido no tiene piezas con medida (no se puede saber).
+    coincide: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # El SKU del producto (Destacados), solo números, con los ceros de adelante.
+    sku: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class CalendarioVersionZip(Base):
@@ -258,13 +327,26 @@ class CalendarioVersionZip(Base):
     version_id: Mapped[str] = mapped_column(
         ForeignKey("calendario_versiones.id", ondelete="CASCADE"), primary_key=True
     )
-    # El nombre con el que lo subió la agencia ("piezas navidad.zip"), sin la carpeta.
+    # El nombre con el que se baja. Desde el 02/12/2026 (0096) lo pone la
+    # plataforma: «<Acción> - <Tipo> - dd-mm-aaaa.zip» («Ciberlunes - Banners -
+    # 02-12-2026.zip»); antes era el que le puso la agencia («piezas
+    # navidad.zip»), sin la carpeta.
     nombre: Mapped[str] = mapped_column(String(255), nullable=False)
     # Lo que pesa, en bytes (aunque no se haya guardado: es lo que se mandó).
     tamano: Mapped[int] = mapped_column(Integer, nullable=False)
-    # El ZIP entero. NULL si no se guardó porque no había lugar.
+    # El ZIP entero. NULL si no se guardó porque no había lugar. Desde el
+    # 02/12/2026, con los archivos de adentro ya renombrados (ver
+    # materiales.renombrar_zip y CalendarioVersionArchivo).
     datos: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # El nombre con el que lo subió la agencia (0096); NULL en los de antes.
+    nombre_original: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Si los archivos de adentro quedaron con los nombres de la plataforma
+    # (0096): True si se cambió alguno; False si hacía falta renombrar y no se
+    # pudo (con contraseña, o un formato raro): se guardó como vino y la
+    # tarjeta lo dice. NULL si no había nada que cambiar (solo PDF sin SKU,
+    # nada que se pudiera medir) y en los de antes.
+    renombrado: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
 
 class CalendarioMarca(Base):

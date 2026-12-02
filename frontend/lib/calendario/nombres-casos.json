@@ -1,0 +1,271 @@
+{
+  "_": "Los nombres de lo que sube la agencia (02/12/2026). Los mismos casos los leen lib/calendario/nombres.test.ts y backend/tests/test_nombres_de_archivos.py: si una de las dos implementaciones (nombres.ts y nombres_de_archivos.py) cambia, falla la prueba de la otra. Las medidas van como [ancho, alto] del ORIGINAL.",
+  "piezas": {
+    "banners": [
+      { "nombre": "Header (web)", "ancho": 1920, "alto": 416, "proporcion": false },
+      { "nombre": "Header (mobile)", "ancho": 640, "alto": 260, "proporcion": false },
+      { "nombre": "Checkout", "ancho": 412, "alto": 157, "proporcion": false },
+      { "nombre": "Búsqueda/Categoría", "ancho": 1390, "alto": 207, "proporcion": false },
+      { "nombre": "Menú principal", "ancho": 625, "alto": 450, "proporcion": false }
+    ],
+    "mobile": [
+      { "nombre": "Header (web)", "ancho": 1920, "alto": 416, "proporcion": false },
+      { "nombre": "Header (mobile)", "ancho": 640, "alto": 260, "proporcion": false },
+      { "nombre": "Slider fila (normal) (web)", "ancho": 1200, "alto": 179, "proporcion": false },
+      { "nombre": "Slider fila (normal) (mobile)", "ancho": 640, "alto": 260, "proporcion": false }
+    ],
+    "fotos": [
+      { "nombre": "Foto receta", "ancho": 1200, "alto": 900, "proporcion": false },
+      { "nombre": "Foto producto", "ancho": 1200, "alto": 900, "proporcion": false }
+    ],
+    "redes": [
+      { "nombre": "Redes 1:1", "ancho": 1, "alto": 1, "proporcion": true },
+      { "nombre": "Redes 4:5", "ancho": 4, "alto": 5, "proporcion": true }
+    ],
+    "whatsapp": [
+      { "nombre": "Envío WhatsApp", "ancho": 1080, "alto": 1350, "proporcion": false }
+    ],
+    "ninguna": []
+  },
+  "caracteres": [
+    { "texto": "Búsqueda/Categoría", "largo": 100, "esperado": "Busqueda-Categoria" },
+    { "texto": "Redes 4:5", "largo": 100, "esperado": "Redes 4-5" },
+    { "texto": "Envío WhatsApp", "largo": 100, "esperado": "Envio WhatsApp" },
+    { "texto": "Cartelería Stopper", "largo": 100, "esperado": "Carteleria Stopper" },
+    { "texto": "Menú principal", "largo": 100, "esperado": "Menu principal" },
+    { "texto": "Slider fila (normal) (mobile)", "largo": 100, "esperado": "Slider fila (normal) (mobile)" },
+    { "texto": "Email marketing (EMM)", "largo": 100, "esperado": "Email marketing (EMM)" },
+    { "texto": "  Ñandú  --  Pingüino  ", "largo": 100, "esperado": "Nandu - Pinguino" },
+    { "texto": "a:b*c?d<e>f|g\"h\\i/j", "largo": 100, "esperado": "a-b-c-d-e-f-g-h-i-j" },
+    { "texto": "...---Header---...", "largo": 100, "esperado": "Header" },
+    { "texto": "Café & Té 100%", "largo": 100, "esperado": "Cafe & Te 100%" },
+    { "texto": "José's", "largo": 100, "esperado": "Jose-s" },
+    { "texto": "Promo 🎄 Navidad", "largo": 100, "esperado": "Promo - Navidad" },
+    { "texto": "Línea 1\nLínea 2", "largo": 100, "esperado": "Linea 1-Linea 2" },
+    { "texto": "½ precio", "largo": 100, "esperado": "1-2 precio" },
+    { "texto": "", "largo": 100, "esperado": "Pieza" },
+    { "texto": "???", "largo": 100, "esperado": "Pieza" },
+    { "texto": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "largo": 100, "esperado": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+    { "texto": "abcdefgh -ijk", "largo": 10, "esperado": "abcdefgh" },
+    { "texto": "Ciberlunes - Banners - 02-12-2026", "largo": 120, "esperado": "Ciberlunes - Banners - 02-12-2026" }
+  ],
+  "sku": [
+    { "texto": "580735", "sku": "580735" },
+    { "texto": " 580 735 ", "sku": "580735" },
+    { "texto": "017780", "sku": "017780" },
+    { "texto": "1234", "sku": "1234" },
+    { "texto": "12345678", "sku": "12345678" },
+    { "texto": "", "sku": null },
+    { "texto": "   ", "sku": null },
+    { "texto": null, "sku": null },
+    { "texto": "58O735", "error": "«58O735» no es un SKU: son solo números (de 4 a 8)" },
+    { "texto": "123", "error": "«123» no es un SKU: son solo números (de 4 a 8)" },
+    { "texto": "123456789", "error": "«123456789» no es un SKU: son solo números (de 4 a 8)" },
+    { "texto": "12345-A", "error": "«12345-A» no es un SKU: son solo números (de 4 a 8)" },
+    { "texto": "５８０７３５", "error": "«５８０７３５» no es un SKU: son solo números (de 4 a 8)" }
+  ],
+  "extensiones": [
+    { "nombre": "Artboard 1.png", "ext": "png", "clase": "imagen" },
+    { "nombre": "header_mob FINAL.JPEG", "ext": "jpg", "clase": "imagen" },
+    { "nombre": "Banners/foto.webp", "ext": "webp", "clase": "imagen" },
+    { "nombre": "folleto.PDF", "ext": "pdf", "clase": "pdf" },
+    { "nombre": "clip.MOV", "ext": "mov", "clase": "video" },
+    { "nombre": "spot.mp4", "ext": "mp4", "clase": "video" },
+    { "nombre": "spot.m4v", "ext": "m4v", "clase": "video" },
+    { "nombre": "spot.webm", "ext": "webm", "clase": "video" },
+    { "nombre": "fuentes/Gotham.otf", "ext": "otf", "clase": "otro" },
+    { "nombre": "anim.gif", "ext": "gif", "clase": "otro" },
+    { "nombre": "pieza.psd", "ext": "psd", "clase": "otro" },
+    { "nombre": ".DS_Store", "ext": "", "clase": "otro" },
+    { "nombre": "carpeta.con.puntos/archivo", "ext": "", "clase": "otro" },
+    { "nombre": "a.tar.gz", "ext": "gz", "clase": "otro" }
+  ],
+  "repetidos": [
+    { "nombres": ["a.png", "A.png", "a.PNG"], "ocupados": [], "esperado": ["a.png", "A (2).png", "a (3).PNG"] },
+    { "nombres": ["header (web) 1920x416.png"], "ocupados": ["Header (web) 1920x416.png"], "esperado": ["header (web) 1920x416 (2).png"] },
+    { "nombres": ["x/a.png", "y/a.png", "x/a.png"], "ocupados": [], "esperado": ["x/a.png", "y/a.png", "x/a (2).png"] },
+    { "nombres": ["Gotham", "Gotham"], "ocupados": [], "esperado": ["Gotham", "Gotham (2)"] },
+    { "nombres": ["b.jpg", "b.jpg"], "ocupados": ["b (2).jpg"], "esperado": ["b.jpg", "b (3).jpg"] }
+  ],
+  "zips": [
+    { "base": "Ciberlunes - Banners", "fecha": "2026-12-02", "esperado": "Ciberlunes - Banners - 02-12-2026.zip" },
+    { "base": "Día del Niño - Cartelería", "fecha": "2026-08-09", "esperado": "Dia del Nino - Carteleria - 09-08-2026.zip" },
+    { "base": "Navidad: semana 1/2 - Destacados", "fecha": "2026-12-20", "esperado": "Navidad- semana 1-2 - Destacados - 20-12-2026.zip" },
+    { "base": "", "fecha": "2026-12-02", "esperado": "Pieza - 02-12-2026.zip" },
+    { "base": "Una acción con un nombre larguísimo que no termina nunca porque alguien lo escribió entero sin pensar en el ZIP - Banners", "fecha": "2026-12-02", "esperado": "Una accion con un nombre larguisimo que no termina nunca porque alguien lo escribio entero sin pensar e - 02-12-2026.zip" }
+  ],
+  "envios": [
+    {
+      "caso": "Banners: las sueltas y el ZIP, con sus carpetas, repetidos y una que no es de ninguna medida",
+      "piezas": "banners", "base": "Banners", "pideSku": false, "ocupados": ["fuentes/Gotham.otf"],
+      "archivos": [
+        { "origen": "suelta", "nombre": "Artboard 1.png", "medidas": [1920, 416], "ext": "png" },
+        { "origen": "zip", "nombre": "Banners/header_mob FINAL.jpeg", "medidas": [640, 260], "ext": "jpg" },
+        { "origen": "zip", "nombre": "busqueda.jpg", "medidas": [1390, 207], "ext": "jpg" },
+        { "origen": "zip", "nombre": "menu.jpg", "medidas": [625, 450], "ext": "jpg" },
+        { "origen": "zip", "nombre": "header@2x.png", "medidas": [3840, 832], "ext": "png" },
+        { "origen": "zip", "nombre": "otro header.png", "medidas": [1920, 416], "ext": "png" },
+        { "origen": "zip", "nombre": "checkout.jpg", "medidas": [728, 90], "ext": "jpg" },
+        { "origen": "zip", "nombre": "es un png.jpg", "medidas": [412, 157], "ext": "png" }
+      ],
+      "esperado": [
+        { "nombre": "Header (web) 1920x416.png", "pieza": "Header (web)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "Banners/Header (mobile) 640x260.jpg", "pieza": "Header (mobile)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "Busqueda-Categoria 1390x207.jpg", "pieza": "Búsqueda/Categoría", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "Menu principal 625x450.jpg", "pieza": "Menú principal", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "Header (web) 3840x832.png", "pieza": "Header (web)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "Header (web) 1920x416 (2).png", "pieza": "Header (web)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "Banners 728x90.jpg", "pieza": null, "coincide": false, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "Checkout 412x157.png", "pieza": "Checkout", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null }
+      ]
+    },
+    {
+      "caso": "Redes: una 4:5 de cualquier tamaño",
+      "piezas": "redes", "base": "Redes sociales", "pideSku": false,
+      "archivos": [{ "origen": "suelta", "nombre": "post.jpg", "medidas": [1080, 1350], "ext": "jpg" }],
+      "esperado": [{ "nombre": "Redes 4-5 1080x1350.jpg", "pieza": "Redes 4:5", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null }]
+    },
+    {
+      "caso": "Envío WhatsApp: en WebP",
+      "piezas": "whatsapp", "base": "Envío WhatsApp", "pideSku": false,
+      "archivos": [{ "origen": "zip", "nombre": "wsp final.webp", "medidas": [1080, 1350], "ext": "webp" }],
+      "esperado": [{ "nombre": "Envio WhatsApp 1080x1350.webp", "pieza": "Envío WhatsApp", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null }]
+    },
+    {
+      "caso": "Destacados: el SKU en cada archivo, el que falta, el mal escrito, el PDF, el video y el que ya lo traía",
+      "piezas": "ninguna", "base": "Destacados", "pideSku": true,
+      "archivos": [
+        { "origen": "suelta", "nombre": "producto.png", "medidas": [600, 600], "ext": "png", "sku": "580735" },
+        { "origen": "suelta", "nombre": "producto chico.png", "medidas": [300, 300], "ext": "png", "sku": " 580 735 " },
+        { "origen": "zip", "nombre": "folleto.pdf", "sku": "580735" },
+        { "origen": "zip", "nombre": "otro.png", "medidas": [600, 600], "ext": "png", "sku": "" },
+        { "origen": "zip", "nombre": "malo.png", "medidas": [600, 600], "ext": "png", "sku": "58O735" },
+        { "origen": "zip", "nombre": "Videos/spot FINAL.MOV", "sku": "504891" },
+        { "origen": "zip", "nombre": "Destacados 600x600 SKU 17780.pdf", "sku": "17780" },
+        { "origen": "zip", "nombre": "roto.jpg", "medidas": null, "sku": "063009" }
+      ],
+      "esperado": [
+        { "nombre": "Destacados 600x600 SKU 580735.png", "pieza": null, "coincide": null, "sku": "580735", "faltaSku": false, "skuMalo": null },
+        { "nombre": "Destacados 300x300 SKU 580735.png", "pieza": null, "coincide": null, "sku": "580735", "faltaSku": false, "skuMalo": null },
+        { "nombre": "folleto SKU 580735.pdf", "pieza": null, "coincide": null, "sku": "580735", "faltaSku": false, "skuMalo": null },
+        { "nombre": "Destacados 600x600.png", "pieza": null, "coincide": null, "sku": null, "faltaSku": true, "skuMalo": null },
+        { "nombre": "Destacados 600x600 (2).png", "pieza": null, "coincide": null, "sku": null, "faltaSku": false, "skuMalo": "«58O735» no es un SKU: son solo números (de 4 a 8)" },
+        { "nombre": "Videos/spot FINAL SKU 504891.mov", "pieza": null, "coincide": null, "sku": "504891", "faltaSku": false, "skuMalo": null },
+        { "nombre": "Destacados 600x600 SKU 17780.pdf", "pieza": null, "coincide": null, "sku": "17780", "faltaSku": false, "skuMalo": null },
+        { "nombre": "roto SKU 063009.jpg", "pieza": null, "coincide": null, "sku": "063009", "faltaSku": false, "skuMalo": null }
+      ]
+    },
+    {
+      "caso": "Cartelería: una sola opción sin medida",
+      "piezas": "ninguna", "base": "Cartelería Stopper", "pideSku": false,
+      "archivos": [{ "origen": "suelta", "nombre": "IMG_2041.jpg", "medidas": [1080, 1920], "ext": "jpg" }],
+      "esperado": [{ "nombre": "Carteleria Stopper 1080x1920.jpg", "pieza": null, "coincide": null, "sku": null, "faltaSku": false, "skuMalo": null }]
+    },
+    {
+      "caso": "Cenefas en un ZIP: el PDF y las fuentes no se tocan",
+      "piezas": "ninguna", "base": "Cenefas A4", "pideSku": false, "ocupados": ["fuentes/Gotham.otf"],
+      "archivos": [{ "origen": "zip", "nombre": "cenefas carnes.pdf" }],
+      "esperado": [{ "nombre": "cenefas carnes.pdf", "pieza": null, "coincide": null, "sku": null, "faltaSku": false, "skuMalo": null }]
+    },
+    {
+      "caso": "Dos piezas de la misma medida: la elegida manda; la otra va a la que queda",
+      "piezas": "fotos", "base": "Banners", "pideSku": false,
+      "archivos": [
+        { "origen": "suelta", "nombre": "a.jpg", "medidas": [1200, 900], "ext": "jpg", "pieza": "Foto producto" },
+        { "origen": "suelta", "nombre": "b.jpg", "medidas": [1200, 900], "ext": "jpg" },
+        { "origen": "suelta", "nombre": "c.jpg", "medidas": [640, 260], "ext": "jpg", "pieza": "Foto receta" }
+      ],
+      "esperado": [
+        { "nombre": "Foto producto 1200x900.jpg", "pieza": "Foto producto", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "Foto receta 1200x900.jpg", "pieza": "Foto receta", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "Banners 640x260.jpg", "pieza": null, "coincide": false, "sku": null, "faltaSku": false, "skuMalo": null }
+      ]
+    },
+    {
+      "caso": "Header y Slider en mobile miden lo mismo: lo elegido manda",
+      "piezas": "mobile", "base": "Banners", "pideSku": false,
+      "archivos": [
+        { "origen": "suelta", "nombre": "slider mob.jpg", "medidas": [640, 260], "ext": "jpg", "pieza": "Slider fila (normal) (mobile)" },
+        { "origen": "suelta", "nombre": "header mob.jpg", "medidas": [640, 260], "ext": "jpg", "pieza": "Header (mobile)" }
+      ],
+      "esperado": [
+        { "nombre": "Slider fila (normal) (mobile) 640x260.jpg", "pieza": "Slider fila (normal) (mobile)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "Header (mobile) 640x260.jpg", "pieza": "Header (mobile)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null }
+      ]
+    },
+    {
+      "caso": "Dos variantes del Header mobile eligen Header: las dos lo son y no le sacan el Slider a la que no eligió",
+      "piezas": "mobile", "base": "Banners", "pideSku": false,
+      "archivos": [
+        { "origen": "suelta", "nombre": "header A.jpg", "medidas": [640, 260], "ext": "jpg", "pieza": "Header (mobile)" },
+        { "origen": "suelta", "nombre": "header B.jpg", "medidas": [640, 260], "ext": "jpg", "pieza": "Header (mobile)" },
+        { "origen": "zip", "nombre": "slider.jpg", "medidas": [640, 260], "ext": "jpg" }
+      ],
+      "esperado": [
+        { "nombre": "Header (mobile) 640x260.jpg", "pieza": "Header (mobile)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "Header (mobile) 640x260 (2).jpg", "pieza": "Header (mobile)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "Slider fila (normal) (mobile) 640x260.jpg", "pieza": "Slider fila (normal) (mobile)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null }
+      ]
+    },
+    {
+      "caso": "Dos eligen Header mobile y ninguna el Slider: el Slider sigue faltando",
+      "piezas": "mobile", "base": "Banners", "pideSku": false,
+      "archivos": [
+        { "origen": "suelta", "nombre": "header A.jpg", "medidas": [640, 260], "ext": "jpg", "pieza": "Header (mobile)" },
+        { "origen": "suelta", "nombre": "header B.jpg", "medidas": [640, 260], "ext": "jpg", "pieza": "Header (mobile)" }
+      ],
+      "esperado": [
+        { "nombre": "Header (mobile) 640x260.jpg", "pieza": "Header (mobile)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "Header (mobile) 640x260 (2).jpg", "pieza": "Header (mobile)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null }
+      ]
+    },
+    {
+      "caso": "Sumar archivos: la pieza elegida ya la tiene el envío y la imagen igual es de esa pieza",
+      "piezas": "mobile", "base": "Banners", "pideSku": false,
+      "ocupados": ["Header (mobile) 640x260.jpg"], "cubiertas": ["Header (mobile)"],
+      "archivos": [
+        { "origen": "suelta", "nombre": "header B.jpg", "medidas": [640, 260], "ext": "jpg", "pieza": "Header (mobile)" }
+      ],
+      "esperado": [
+        { "nombre": "Header (mobile) 640x260 (2).jpg", "pieza": "Header (mobile)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null }
+      ]
+    },
+    {
+      "caso": "Sumar archivos: la pieza que ya tiene el envío no entra en el reparto y el nombre no repite",
+      "piezas": "banners", "base": "Banners", "pideSku": false,
+      "ocupados": ["Header (web) 1920x416.png"], "cubiertas": ["Header (web)"],
+      "archivos": [
+        { "origen": "suelta", "nombre": "de nuevo.png", "medidas": [1920, 416], "ext": "png" },
+        { "origen": "suelta", "nombre": "mob.png", "medidas": [640, 260], "ext": "png" }
+      ],
+      "esperado": [
+        { "nombre": "Header (web) 1920x416 (2).png", "pieza": "Header (web)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "Header (mobile) 640x260.png", "pieza": "Header (mobile)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null }
+      ]
+    },
+    {
+      "caso": "Una achicada no es la pieza (1600x347 no cubre el Header web) y una que no se midió conserva su nombre",
+      "piezas": "banners", "base": "Banners", "pideSku": false,
+      "archivos": [
+        { "origen": "suelta", "nombre": "achicada.jpg", "medidas": [1600, 347], "ext": "jpg" },
+        { "origen": "suelta", "nombre": "IMG_0042.HEIC", "medidas": null }
+      ],
+      "esperado": [
+        { "nombre": "Banners 1600x347.jpg", "pieza": null, "coincide": false, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "IMG_0042.HEIC", "pieza": null, "coincide": null, "sku": null, "faltaSku": false, "skuMalo": null }
+      ]
+    },
+    {
+      "caso": "Lo que queda como vino en el ZIP no se renombra y nadie más lleva su nombre",
+      "piezas": "banners", "base": "Banners", "pideSku": false,
+      "archivos": [
+        { "origen": "zip", "nombre": "nuevo.png", "medidas": [1920, 416], "ext": "png" },
+        { "origen": "zip", "nombre": "Header (web) 1920x416.png", "medidas": [1920, 416], "ext": "png" }
+      ],
+      "esperado": [
+        { "nombre": "Header (web) 1920x416 (2).png", "pieza": "Header (web)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null },
+        { "nombre": "Header (web) 1920x416.png", "pieza": "Header (web)", "coincide": true, "sku": null, "faltaSku": false, "skuMalo": null }
+      ]
+    }
+  ]
+}

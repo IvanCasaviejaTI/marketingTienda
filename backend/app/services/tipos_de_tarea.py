@@ -32,6 +32,9 @@ Cada tipo:
   `proporcion` (de redes): la medida en números, para saber sola, sin la
   IA, si en una entrega falta alguna pieza (21/11/2026, ver
   `piezas_del_pedido`). No viajan a la pantalla con el catálogo.
+- `sku` (02/12/2026): cada archivo que se entrega lleva el SKU del producto,
+  y sin él no se manda (ver `pide_sku` y `requiere_sku` en
+  app/services/entregas.py). Hoy, Destacados.
 """
 from __future__ import annotations
 
@@ -87,6 +90,14 @@ TIPOS_DE_TAREA: list[dict] = [
         "campos": [
             {"clave": "cta", "nombre": "CTA", "opciones": ["Ver ofertas", "Ver más", "Ver mailing", "Ver mis cupones", "Participar"]},
         ],
+    },
+    {
+        # Ivan (02/12/2026): «si son una tarea de destacados, OBLIGADAMENTE DEBEN
+        # PONER EL SKU del producto: si no ponen el SKU no pueden avanzar ni hacer
+        # el envío». Cada archivo es un producto y lleva su SKU (ver pide_sku).
+        "clave": "destacados", "nombre": "Destacados", "pieza": "banner", "otras": True, "sku": True,
+        "bajada": "Cada archivo es un producto: la agencia pone el SKU de cada uno.",
+        "opciones": [],  # las medidas, cuando Ivan las pase: una línea cada una, como en Banners
     },
     {
         # La hoja "Medidas EMM" de Ivan: el email marketing (lo que llega por mail).
@@ -235,9 +246,48 @@ def para_la_pantalla() -> list[dict]:
             "pieza": t.get("pieza"),
             # Solo en esos mundos (los de Redexpres); sin esto, en todos.
             "mundos": t.get("mundos"),
+            # Si cada archivo lleva el SKU del producto (02/12/2026: Destacados).
+            "sku": pide_sku(t["clave"]),
         }
         for t in TIPOS_DE_TAREA
     ]
+
+
+def pide_sku(clave: str | None) -> bool:
+    """Si en ese tipo de tarea cada archivo que se entrega lleva el SKU del
+    producto (Destacados). Cualquier otra tarjeta se puede marcar a mano desde
+    «Editar» (`calendario_entregas.pide_sku`): la regla entera está en
+    `requiere_sku` (app/services/entregas.py). Pura."""
+    t = tipo_de(clave)
+    return bool(t and t.get("sku"))
+
+
+# Hasta cuántas letras el título de una tarjeta sin tipo como base de un nombre.
+LARGO_TITULO_BASE = 60
+
+
+def base_generica(clave: str | None, opciones: list[str] | None, titulo: str | None, accion: str | None) -> str:
+    """La base del nombre de un archivo que no es de ninguna pieza del pedido
+    (o de un pedido sin piezas con medida): «el nombre del tipo de banner»
+    (Ivan, 02/12/2026). La limpieza (sin tildes ni caracteres raros) la hace
+    nombres_de_archivos al armar el nombre.
+
+    - Con tipo y UNA sola opción tildada, sin medida: «<Tipo> <opción>»
+      («Cartelería Stopper», «Cenefas A4», «Pantallas Vertical»).
+    - Con tipo: el nombre del tipo («Banners», «Destacados»).
+    - Sin tipo («Otra cosa»): el título sin «<acción> - » adelante, hasta 60
+      letras; si queda vacío, «Pieza». Pura."""
+    t = tipo_de(clave)
+    if t is not None:
+        elegidas = [" ".join(str(o).split()) for o in (opciones or []) if str(o).strip()]
+        if len(elegidas) == 1 and not piezas_del_pedido(clave, elegidas):
+            return f"{t['nombre']} {elegidas[0]}"
+        return t["nombre"]
+    titulo = " ".join((titulo or "").split())
+    accion = " ".join((accion or "").split())
+    if accion and titulo.startswith(f"{accion} -"):
+        titulo = titulo[len(accion) + 2:].strip()
+    return titulo[:LARGO_TITULO_BASE].strip() or "Pieza"
 
 
 def resumen_de_opciones(opciones) -> str:

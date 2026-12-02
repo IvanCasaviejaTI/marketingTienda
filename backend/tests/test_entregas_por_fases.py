@@ -23,9 +23,10 @@ from pydantic import ValidationError
 from app.api.routes.entregas import DecisionNueva, EntregaConfig, MarcaNueva
 from app.api.routes.watchlist import _notif_visible
 from app.services.entregas import (
-    BYTES_PARA_MEDIR, CAMPOS_DEL_BRIEF, DECISION_VIEJA, DECISIONES, FASES_POR_DEFECTO, MAX_BYTES_IMAGEN,
+    BYTES_PARA_MEDIR, CAMPOS_DEL_BRIEF, DECISION_VIEJA, DECISIONES, FALTAN_BYTES, FASES_POR_DEFECTO, MAX_BYTES_IMAGEN,
     MAX_BYTES_MINIATURA, MAX_IMAGENES, ORIGEN, TIPOS_DE_PIEZA,
-    FaseExistente, NoPuedeDecidir, a_quien_le_toca, aprobadores_validos, estado_de_tarea,
+    FaseExistente, NoPuedeDecidir, a_quien_le_toca, achicada, aprobadores_validos, estado_de_tarea,
+    medidas_de_la_suelta, medidas_del_original,
     estados_de_fases, limpiar_brief, link_valido, lugar_para_decidir, medidas_de_imagen, mensaje_de_aprobacion,
     mensaje_de_cambios, mensaje_para_revisar, metricas_de_retrabajo, momento_de, nombres_de_fases, plan_de_fases,
     referencia, resultado_de_version, tipo_de_imagen, validar_decision, validar_imagen,
@@ -400,6 +401,92 @@ def test_lo_que_no_es_una_imagen_o_no_dice_su_tamano_no_tiene_medida():
     assert medidas_de_imagen(WEBP) is None
 
 
+# --- El tamaño ORIGINAL, para nombrar los archivos (02/12/2026) -------------
+
+def _jpeg_armado(ancho: int, alto: int, *, orientacion: int | None = None, orden: str = "II",
+                 relleno: int = 0) -> bytes:
+    """Un JPG armado a mano como `jpegArmado` de la pantalla
+    (frontend/lib/calendario/imagenes-de-prueba.ts): SOI, el EXIF si va, el
+    relleno (como el perfil de color de Photoshop), el SOF y el principio de
+    los datos. Alcanza para el tamaño: no se puede dibujar."""
+    import struct
+
+    b = bytearray(b"\xff\xd8")
+    if orientacion:
+        e = "<" if orden == "II" else ">"
+        tiff = orden.encode() + struct.pack(f"{e}HIH", 42, 8, 1) + struct.pack(f"{e}HHIH", 0x0112, 3, 1, orientacion)
+        tiff += b"\x00\x00" + struct.pack(f"{e}I", 0)
+        app1 = b"Exif\x00\x00" + tiff
+        b += b"\xff\xe1" + struct.pack(">H", len(app1) + 2) + app1
+    while relleno > 0:
+        n = min(relleno, 65000)
+        b += b"\xff\xe2" + struct.pack(">H", n + 2) + b"\x5a" * n
+        relleno -= n
+    b += b"\xff\xc0" + struct.pack(">HBHH", 17, 8, alto, ancho) + bytes([3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1])
+    b += b"\xff\xda" + struct.pack(">H", 12) + bytes([3, 1, 0, 2, 0x11, 3, 0x11, 0, 0x3F, 0, 0x12, 0x34]) + b"\xff\xd9"
+    return bytes(b)
+
+
+def test_el_tamano_del_original_con_la_orientacion_del_exif():
+    """El navegador muestra derecha una foto del teléfono que va de costado
+    (EXIF 5 a 8): el tamaño original es el que se ve, como en piezas.ts."""
+    assert medidas_del_original(_jpeg_armado(1350, 1080, orientacion=6)) == (1080, 1350)
+    assert medidas_del_original(_jpeg_armado(1350, 1080, orientacion=8, orden="MM")) == (1080, 1350)
+    assert medidas_del_original(_jpeg_armado(1350, 1080, orientacion=1)) == (1350, 1080)
+    assert medidas_del_original(_jpeg_armado(1350, 1080, orientacion=3, orden="MM")) == (1350, 1080)
+    assert medidas_del_original(_jpeg_armado(1920, 416)) == (1920, 416)
+    # PNG y WebP, como medidas_de_imagen.
+    assert medidas_del_original(_imagen_de("PNG", (1080, 1350))) == (1080, 1350)
+    assert medidas_del_original(_imagen_de("WEBP", (412, 157), lossless=True)) == (412, 157)
+
+
+def test_faltan_bytes_no_es_lo_mismo_que_no_es_una_imagen():
+    """Para leer de a partes: si lo que hay se corta antes del tamaño, hay
+    que leer más; si no es una imagen, no se sigue."""
+    con_perfil = _jpeg_armado(1200, 900, relleno=200_000)
+    assert medidas_del_original(con_perfil[:100_000]) == FALTAN_BYTES
+    assert medidas_del_original(con_perfil) == (1200, 900)
+    assert medidas_del_original(b"\xff") == FALTAN_BYTES
+    assert medidas_del_original(_imagen_de("PNG", (10, 10))[:20]) == FALTAN_BYTES
+    assert medidas_del_original(b"RIFF\x00\x00\x00\x00WEBP") == FALTAN_BYTES
+    assert medidas_del_original(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj") is None
+    assert medidas_del_original(b"RIFF" + b"\x00" * 4 + b"WAVEfmt " + b"\x00" * 20) is None
+    assert medidas_del_original(bytes([0xFF, 0xD8, 0xFF, 0xDA, 0, 4, 0, 0, 0xFF, 0xD9])) is None
+
+
+def test_se_achica_como_el_navegador():
+    """El redondeo de Math.round (piso de x + 0,5), no el de Python."""
+    assert achicada(1920, 416) == (1600, 347)
+    assert achicada(640, 260) == (640, 260)          # más chica: no se agranda
+    assert achicada(1080, 1920) == (900, 1600)
+    assert achicada(3840, 832) == (1600, 347)
+    # 2,5 sube (el round de Python daría 2): 1600 × 5/3200 = 2,5.
+    assert achicada(3200, 5) == (1600, 3)
+    assert achicada(100_000, 1) == (1600, 1)          # nunca menos de 1 px
+
+
+def test_el_tamano_de_una_imagen_suelta_en_sus_cuatro_caminos(caplog):
+    guardada = (1600, 347)
+    # 1. La cabecera, coherente con la guardada.
+    assert medidas_de_la_suelta(_jpeg_armado(1920, 416), None, guardada) == (1920, 416)
+    assert medidas_de_la_suelta(_jpeg_armado(3840, 832), (1, 1), guardada) == (3840, 832)
+    # 2. Sin cabecera, una guardada de menos de 1600: no se achicó, es el original.
+    assert medidas_de_la_suelta(None, None, (640, 260)) == (640, 260)
+    # 3. Lo que midió el navegador, si es coherente (un HEIC: sin cabecera).
+    assert medidas_de_la_suelta(None, (1920, 416), guardada) == (1920, 416)
+    assert medidas_de_la_suelta(None, (1921, 417), guardada) == (1921, 417)   # ±1 px
+    # 4. Nada: ni cabecera, ni chica, ni declarada coherente.
+    assert medidas_de_la_suelta(None, None, guardada) is None
+    assert medidas_de_la_suelta(None, (1080, 1080), guardada) is None
+    assert medidas_de_la_suelta(_jpeg_armado(10, 10), None, None) is None
+    # Una cabecera de otra imagen se ignora (con un aviso en el log) y vale lo declarado.
+    with caplog.at_level("WARNING"):
+        assert medidas_de_la_suelta(_jpeg_armado(1080, 1080), (1920, 416), guardada) == (1920, 416)
+    assert "no es la suya" in caplog.text
+    # Una cabecera que no se entiende tampoco frena.
+    assert medidas_de_la_suelta(b"no es una imagen", None, (500, 500)) == (500, 500)
+
+
 def test_una_imagen_que_no_es_imagen_no_entra_aunque_diga_jpg():
     with pytest.raises(ValueError, match="JPG, PNG ni WebP"):
         validar_imagen(b"<html><script>alert(1)</script></html>")
@@ -499,6 +586,13 @@ def test_la_configuracion_pide_un_tipo_conocido():
     EntregaConfig(tipoPieza="cenefa", aprobadores=[1], fases=[{"nombre": "Boceto"}])
     with pytest.raises(ValidationError):
         EntregaConfig(tipoPieza="afiche", aprobadores=[1], fases=[{"nombre": "Boceto"}])
+
+
+def test_pide_sku_en_la_configuracion_es_opcional():
+    """Una pantalla de antes no lo manda: queda en None y no cambia nada (no
+    apaga el SKU de una tarjeta que lo pide)."""
+    assert EntregaConfig(tipoPieza="banner", aprobadores=[1], fases=[{"nombre": "Boceto"}]).pideSku is None
+    assert EntregaConfig(tipoPieza="banner", aprobadores=[1], fases=[{"nombre": "B"}], pideSku=True).pideSku is True
 
 
 # --- Retrabajo -------------------------------------------------------------

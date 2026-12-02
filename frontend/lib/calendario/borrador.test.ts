@@ -37,6 +37,17 @@ igual('las imágenes sueltas sí; las que salieron del ZIP no (el ZIP se vuelve 
   conTodo?.imagenes.map(im => im.nombre), ['header.jpg'])
 igual('sin la vista (es de esta página: al volver se arma otra)', conTodo?.imagenes.some(im => 'vista' in im), false)
 igual('el nombre del ZIP, para pedir que lo vuelva a elegir', conTodo?.zip, 'piezas.zip')
+// 02/12/2026: lo que hace falta para el nombre de cada archivo vuelve con él:
+// el SKU escrito, la pieza elegida, la cabecera del original y su extensión.
+const cabecera = new Blob(['cabecera'])
+const conSku = armarBorrador({
+  ...vacio, imagenes: [{ ...imagen('producto.png'), sku: '580735', pieza: 'Header (web)', cabecera, ext: 'png' }],
+}, entrega, AHORA)
+igual('el SKU y la pieza elegida vuelven', conSku && [conSku.imagenes[0].sku, conSku.imagenes[0].pieza], ['580735', 'Header (web)'])
+igual('…y la cabecera y la extensión del original', conSku && [conSku.imagenes[0].cabecera === cabecera, conSku.imagenes[0].ext],
+  [true, 'png'])
+igual('una sin SKU ni pieza: sin nada de eso', conTodo && [conTodo.imagenes[0].sku, conTodo.imagenes[0].pieza, conTodo.imagenes[0].cabecera],
+  [undefined, null, null])
 igual('de qué entrega es, con qué versión y cuándo', conTodo && [conTodo.fase, conTodo.ronda, conTodo.versionId, conTodo.guardado],
   ['fa-1', 0, 've-1', AHORA])
 

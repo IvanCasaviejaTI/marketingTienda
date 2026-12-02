@@ -661,6 +661,14 @@ Acá se escriben sin el prefijo.
     (1600 px)», quién decidió qué ("Lucía pidió cambios 26/11 15:02 «…»", la nota interna solo para el
     equipo) y la lista de marcas numeradas. Los demás, cerrados, se abren tocándolos. Las tarjetas de
     antes (con «Entrega 2», versiones y decisiones viejas) se ven igual, por fecha.
+    Desde el 02/12/2026 (0096), debajo de cada envío, **los archivos con el nombre que les puso la
+    plataforma** ("Header (web) 1920x416.png", "Destacados 600x600 SKU 580735.png"), "Llegó como
+    «Artboard 3 copy.png»" en gris y, en ámbar, "No es de ninguna medida del pedido" si no coincide;
+    tocar uno con imagen la muestra arriba. El ZIP se llama "<Acción> - <Tipo> - dd-mm-aaaa.zip" y se baja
+    con los archivos renombrados; si no se pudo renombrar (contraseña, formato raro): "El ZIP quedó con
+    los nombres que traía (tiene contraseña o un formato raro)." «Vista previa» baja "<nombre> - vista
+    previa.jpg" (las páginas de un PDF, "- pagina 2"). En «Lo que se pidió», si la tarjeta pide el SKU:
+    "Cada archivo que mandes lleva el SKU del producto." Los envíos de antes, sin lista.
   - **No hay nada de la IA ni "Faltan N piezas del pedido"** (Ivan, 26/11: eso es de la revisión).
   - A la derecha, **«Comentarios y actividad»** (globo con renglones), en su panel gris con borde (al
     costado en ≥1024 px; al final en pantallas chicas, gris de punta a punta): arriba "Escribí un
@@ -710,6 +718,23 @@ Acá se escriben sin el prefijo.
   que no va en ese envío** como un dato ("No va en este envío: Header (web), Checkout…" o "Van todas las
   piezas del pedido.") con "Está bien mandarlo por partes: si querés, contá en la nota qué mandás.".
   Después, «Nota para quien lo revisa (opcional)».
+- **Los nombres (02/12/2026, Ivan: «Hartos de que nos manden con cualquier nombre»):** abajo de cada
+  miniatura, el nombre que va a llevar, y debajo de los archivos **«Cómo se van a llamar»**: cada imagen
+  (suelta o del ZIP) con la pieza y la medida ORIGINAL ("Header (web) 1920x416.png"; si no es de ninguna
+  pieza, la base de la tarjeta: "Banners 728x90.jpg" con "No es de ninguna medida del pedido" en
+  ámbar, que no frena), "Llegó como «…»" en gris; los PDF y videos conservan su nombre. Si una imagen mide
+  lo que miden varias piezas (Header y Slider en mobile, 640×260), **«¿Qué pieza es?»** y el botón queda
+  apagado con "Elegí qué pieza es cada imagen de 640x260." Con más de 7, las primeras 6 y "Ver los otros
+  N". El servidor vuelve a medir (el ZIP entero y la cabecera de cada suelta) y manda él: lo que vuelve
+  es lo que queda.
+- **El SKU (Destacados, o una tarjeta marcada en «Editar»):** arriba "En esta tarjeta cada archivo lleva
+  el SKU del producto. Sin el SKU no se puede mandar."; un campo «SKU» por imagen, PDF o video (Ej:
+  580735; el nombre cambia mientras se escribe: "Destacados 600x600 SKU 580735.png"; mal escrito: "«58O735»
+  no es un SKU: son solo números (de 4 a 8)"). El botón queda apagado con "Falta el SKU de 2 archivos.",
+  "Corregí el SKU de 1 archivo.", "Este ZIP no se puede abrir acá para pedirte los SKU…" (ZIP64 o con
+  contraseña) o, con solo un link, "…subí las imágenes o el ZIP (el link puede ir además)." El servidor
+  lo vuelve a controlar: sin `archivos` (pantalla vieja) "…recargá la página para que aparezcan los
+  campos.", y "Falta el SKU de «A», «B» y 3 más…".
 - **Al tocar «Mandar a aprobar»:** si hay imágenes, primero el **control previo de la IA** (`POST
   /calendario/tareas/{id}/control-previo`, con `faltan`: lo que no va, así la IA mira lo que llegó; hasta
   un minuto, con «Mandar sin esperar»). Si la IA ve algo para mirar, aparece "Antes de mandar, mirá
@@ -730,11 +755,17 @@ Acá se escriben sin el prefijo.
   que estabas cargando» y «Descartar». Se borra al mandar, al descartar y al cerrar sesión (H-039).
 - **Sumar archivos** (esperando revisión): "Sumar archivos al envío del 26/11, 14:32", "No vino en ese
   envío: …", «Elegir imágenes» (`data-testid="sumar-imagenes"`), nota; toast "Sumaste 1 archivo al envío
-  del 26/11, 14:32: le avisamos a quien lo revisa."
-- **Código:** `entregas/FormularioEntrega.tsx`, `ParaRevisar.tsx` (PiezasQueNoVinieron), `SumarArchivos.tsx`,
-  `borradores.ts`, `lib/calendario/zip.ts`, `piezas.ts`, `control-previo.ts`, `para-revisar.ts`
+  del 26/11, 14:32: le avisamos a quien lo revisa." Desde el 02/12/2026, con «Cómo se van a llamar» y
+  el SKU como al mandar; los nombres no repiten los del envío ("… (2).png").
+- **Código:** `entregas/FormularioEntrega.tsx`, `ComoSeVanALlamar.tsx`, `ParaRevisar.tsx`
+  (PiezasQueNoVinieron), `SumarArchivos.tsx`, `borradores.ts`, `lib/calendario/zip.ts`, `piezas.ts`
+  (`asignarPiezas`, `candidatas`), `nombres.ts`, `control-previo.ts`, `para-revisar.ts`
   (`listaParaQuienManda`, `piezasDelEnvio`), `borrador.ts`; servidor `entregas.py` (`entregar`,
-  `control_previo`), `services/revision_ia.py` (`hallazgos`), `services/espacio.py`.
+  `control_previo`), `services/nombres_de_archivos.py`, `services/piezas.py`, `services/materiales.py`
+  (`medidas_del_zip`, `renombrar_zip`), `services/revision_ia.py` (`hallazgos`), `services/espacio.py`.
+- **Puntos a mirar:** una pantalla de antes (sin `archivos`) con imágenes sacadas del ZIP: el servidor no
+  sabe cuáles salieron de ahí y las anota dos veces (como sueltas y del ZIP), y la del ZIP sale con
+  " (2)". Se va sola al recargar la página.
 
 #### Revisar (modo «revisar»: aprobar o pedir cambios)
 - **Quién:** el aprobador de turno, o quien tiene `calendario.tareas` como respaldo. Nunca una cuenta
@@ -787,7 +818,10 @@ Acá se escriben sin el prefijo.
 #### Configurar (modo «configurar»)
 - **Qué hay:** formulario para cambiar el tipo de pieza, el pedido (brief), las **fases** (Boceto, Final…
   hasta 100) y **quiénes aprueban** (hasta 6, en orden: la cadena). Toast "Listo: se guardaron los
-  cambios."; "No se pudo traer la lista de personas." si falla.
+  cambios."; "No se pudo traer la lista de personas." si falla. Desde el 02/12/2026, el casillero **«Cada
+  archivo lleva el SKU del producto»** ("La agencia no puede mandar sin el SKU de cada archivo"): en las
+  de Destacados va tildado y gris ("Siempre en Destacados."). Lo ve solo quien gestiona tareas; una
+  pantalla de antes no lo manda y no lo cambia (`pideSku`).
 - **Endpoint:** `PUT /calendario/tareas/{id}/entregas`.
 - **Código:** `entregas/FormularioEntregas.tsx`, `VistaEntregas.tsx` (`EditarConfiguracion`).
 

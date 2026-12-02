@@ -111,12 +111,15 @@ export type Vista = 'tiempo' | 'lista' | 'equipo'
 /** Que parte del calendario se ve. 'todo' = las cuatro, una abajo de la otra. */
 export type Filtro = 'todo' | 'comercial' | 'envios' | 'retail' | 'header'
 
-/** Lo que se carga para que una tarea lleve entregas por fases. */
+/** Lo que se carga para que una tarea lleve entregas por fases. `pideSku`
+ *  (02/12/2026): cada archivo que se entrega lleva el SKU del producto; sin
+ *  mandarlo, el servidor no lo cambia. */
 export type DatosEntregas = {
   tipoPieza: TipoPieza
   brief: Record<string, string | number>
   aprobadores: number[]
   fases: { id?: string | null; nombre: string }[]
+  pideSku?: boolean
 }
 
 /** Lo que se carga de una tarea nueva: un pedido, en el primer nivel (0090:

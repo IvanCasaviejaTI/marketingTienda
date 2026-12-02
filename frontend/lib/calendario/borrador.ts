@@ -18,8 +18,14 @@
 export const VIDA_DEL_BORRADOR_MS = 24 * 60 * 60 * 1000
 
 /** Una imagen suelta, ya achicada. Su vista (la URL de la miniatura) es de la
- *  página que la armó: al volver se arma otra. */
-export type ImagenGuardada = { grande: Blob; mini: Blob; nombre: string; ancho: number; alto: number }
+ *  página que la armó: al volver se arma otra. Desde el 02/12/2026 también lo
+ *  que hace falta para su nombre: el principio del original (`cabecera`), su
+ *  extensión, el SKU escrito y la pieza elegida en «¿Qué pieza es?» (los
+ *  borradores de antes no los traen). */
+export type ImagenGuardada = {
+  grande: Blob; mini: Blob; nombre: string; ancho: number; alto: number
+  cabecera?: Blob | null; ext?: string; sku?: string; pieza?: string | null
+}
 
 export type BorradorDeEntrega = {
   /** La fase y su última ronda al guardarlo: se estaba entregando la siguiente. */
@@ -56,7 +62,9 @@ export function armarBorrador(
 ): BorradorDeEntrega | null {
   const imagenes = cargado.imagenes
     .filter(im => im.deZip == null)
-    .map(({ grande, mini, nombre, ancho, alto }) => ({ grande, mini, nombre, ancho, alto }))
+    .map(({ grande, mini, nombre, ancho, alto, cabecera, ext, sku, pieza }) => ({
+      grande, mini, nombre, ancho, alto, cabecera: cabecera ?? null, ext, sku, pieza: pieza ?? null,
+    }))
   const hayTexto = [cargado.comentario, cargado.link, cargado.porQue].some(t => t.trim() !== '')
   if (!hayTexto && imagenes.length === 0) return null
   return {
