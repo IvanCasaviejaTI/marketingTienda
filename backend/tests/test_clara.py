@@ -321,6 +321,167 @@ def test_lo_que_no_se_escucho_bien_lo_dice_en_castellano(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
+# De punta a punta, con la API simulada y streaming
+# ---------------------------------------------------------------------------
+
+def _eventos(r) -> list[dict]:
+    import json
+
+    return [json.loads(linea[6:]) for linea in r.text.split("\n") if linea.startswith("data: ")]
+
+
+def _dicho(eventos: list[dict]) -> str:
+    return "".join(e["texto"] for e in eventos if e["tipo"] == "texto")
+
+
+RESPUESTA = "¡Hola, Ana! Somos ocho en el Escuadrón Lechuza. Te cuento lo que quieras."
+
+
+def test_el_pedido_y_la_respuesta_de_punta_a_punta(monkeypatch):
+    import ia_simulada as sim
+    from app.core.config import settings
+    from app.services.ai_usage_service import tokens_de
+
+    api = sim.ApiGrabada([sim.mensaje([sim.pensamiento(), sim.texto(RESPUESTA)],
+                                      entrada=900, salida=60, cache_leido=8_000, cache_escrito=0)])
+    app = _app(ANA, monkeypatch, api)
+    historial = [{"rol": "assistant", "texto": "¡Hola, Ana!"}, {"rol": "user", "texto": "hola"},
+                 {"rol": "assistant", "texto": "¿Qué querés saber?"}]
+    r = app.cliente.post("/clara/hablar", json={"mensaje": "¿Quiénes son?", "historial": historial, "por_voz": True})
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"].startswith("text/event-stream")
+    assert r.headers["x-accel-buffering"] == "no"
+    eventos = _eventos(r)
+    assert [e["tipo"] for e in eventos].count("texto") > 1
+    assert _dicho(eventos) == RESPUESTA
+    fin = eventos[-1]
+    assert fin["tipo"] == "fin" and fin["motivo"] == "end_turn" and fin["cortada"] is False
+    assert fin["uso"]["input_tokens"] == 8_900 and fin["uso"]["output_tokens"] == 60
+
+    (pedido,) = api.pedidos
+    assert pedido["model"] == settings.MODELO_IA
+    assert pedido["stream"] is True
+    assert pedido["max_tokens"] == 1_500
+    assert pedido["output_config"] == {"effort": "low"}
+    for nada in ("tools", "thinking", "temperature", "top_p"):
+        assert nada not in pedido, nada
+    assert pedido["system"][0]["text"] == clara.SYSTEM_PROMPT
+    assert pedido["system"][0]["cache_control"] == {"type": "ephemeral"}
+    assert "Te habla Ana Tienda." in pedido["system"][1]["text"]
+    assert "llega dictado por voz" in pedido["system"][1]["text"]
+    assert pedido["messages"] == [
+        {"role": "user", "content": "hola"},
+        {"role": "assistant", "content": "¿Qué querés saber?"},
+        {"role": "user", "content": "¿Quiénes son?"},
+    ]
+    # Una fila de uso, con la caché sumada como entrada.
+    assert [(uid, tokens_de(uso)) for uid, uso in app.registrados] == [(7, (8_900, 60))]
+
+
+def test_el_superadmin_le_habla_sin_tener_la_lista(monkeypatch):
+    import ia_simulada as sim
+
+    app = _app(JEFA, monkeypatch, sim.ApiGrabada([sim.mensaje([sim.texto("Hola, Jefa.")])]))
+    r = app.cliente.post("/clara/hablar", json=PEDIDO)
+    assert r.status_code == 200 and _dicho(_eventos(r)) == "Hola, Jefa."
+
+
+def test_con_el_tope_en_cero_habla_sin_contar(monkeypatch):
+    import ia_simulada as sim
+    from app.core.config import settings
+
+    app = _app(ANA, monkeypatch, sim.ApiGrabada([sim.mensaje([sim.texto("Dale.")])]), usados=10_000)
+    monkeypatch.setattr(settings, "CLARA_POR_DIA_Y_PERSONA", 0)
+    r = app.cliente.post("/clara/hablar", json=PEDIDO)
+    assert r.status_code == 200 and _dicho(_eventos(r)) == "Dale."
+    assert app.consultas == []
+
+
+def test_si_se_niega_sin_decir_nada_dice_la_frase_fija(monkeypatch):
+    import ia_simulada as sim
+
+    app = _app(ANA, monkeypatch, sim.ApiGrabada([sim.mensaje([sim.pensamiento()], "refusal", salida=5)]))
+    eventos = _eventos(app.cliente.post("/clara/hablar", json=PEDIDO))
+    assert _dicho(eventos) == clara.SI_SE_NIEGA
+    assert eventos[-1]["tipo"] == "fin" and eventos[-1]["motivo"] == "refusal"
+
+
+def test_si_se_queda_sin_tokens_avisa_que_se_corto(monkeypatch):
+    import ia_simulada as sim
+
+    app = _app(ANA, monkeypatch, sim.ApiGrabada([sim.mensaje([sim.texto("Te cuento que el equipo")], "max_tokens")]))
+    eventos = _eventos(app.cliente.post("/clara/hablar", json=PEDIDO))
+    assert eventos[-1] == {**eventos[-1], "tipo": "fin", "motivo": "max_tokens", "cortada": True}
+
+
+def test_un_error_a_mitad_deja_lo_dicho_avisa_y_registra_lo_que_se_sabe(monkeypatch):
+    import ia_simulada as sim
+    from app.services.ai_usage_service import tokens_de
+
+    m = sim.mensaje([sim.texto(RESPUESTA)], entrada=900, salida=60, cache_leido=8_000)
+    app = _app(ANA, monkeypatch, sim.ApiGrabada([{**m, "_cortar_despues_de": 2}]))
+    r = app.cliente.post("/clara/hablar", json=PEDIDO)
+    assert r.status_code == 200
+    eventos = _eventos(r)
+    assert [e["tipo"] for e in eventos] == ["texto", "texto", "error"]
+    assert eventos[-1]["detalle"] == "Se cortó la comunicación con la IA."
+    # La entrada llegó con el primer evento: queda registrada.
+    assert [(uid, tokens_de(uso)[0]) for uid, uso in app.registrados] == [(7, 8_900)]
+
+
+def test_si_la_ia_no_contesta_el_sdk_reintenta_una_vez_y_avisa(monkeypatch):
+    import ia_simulada as sim
+
+    class Caida:
+        pedidos = 0
+
+        def __call__(self, cuerpo):
+            Caida.pedidos += 1
+            raise ConnectionError("IA simulada caída a propósito")
+
+        def cliente(self):
+            return sim.cliente_con(self)
+
+    app = _app(ANA, monkeypatch, Caida())
+    r = app.cliente.post("/clara/hablar", json=PEDIDO)
+    assert r.status_code == 200
+    assert _eventos(r) == [{"tipo": "error", "detalle": "Se cortó la comunicación con la IA."}]
+    assert Caida.pedidos == 2
+    assert app.registrados == []  # no llegó nada: no hay uso
+
+
+def test_si_tarda_de_mas_se_corta_sin_asyncio_timeout(monkeypatch):
+    """El tiempo máximo se revisa entre trozo y trozo (TIEMPO_MAXIMO_S), con
+    un transporte que tarda en mandar cada evento."""
+    import anthropic
+    import httpx
+    import ia_simulada as sim
+
+    m = sim.mensaje([sim.texto(RESPUESTA)], entrada=900, salida=60)
+    partes = [p + "\n\n" for p in sim.flujo(m).decode("utf-8").split("\n\n") if p]
+
+    async def manejar(request):
+        async def de_a_poco():
+            for p in partes:
+                await asyncio.sleep(0.03)
+                yield p.encode("utf-8")
+        return httpx.Response(200, content=de_a_poco(), headers={"content-type": "text/event-stream"})
+
+    class Lenta:
+        def cliente(self):
+            return anthropic.AsyncAnthropic(api_key="sk-ant-simulada-no-es-una-clave",
+                                            http_client=httpx.AsyncClient(transport=httpx.MockTransport(manejar)))
+
+    app = _app(ANA, monkeypatch, Lenta())
+    monkeypatch.setattr(clara, "TIEMPO_MAXIMO_S", 0.05)
+    eventos = _eventos(app.cliente.post("/clara/hablar", json=PEDIDO))
+    fin = eventos[-1]
+    assert fin["tipo"] == "fin" and fin["cortada"] is True and fin["motivo"] == "tiempo"
+    assert _dicho(eventos) != RESPUESTA  # no llegó todo
+    assert app.registrados  # lo que se sabe del uso, igual
+
+
+# ---------------------------------------------------------------------------
 # Lo que quedó registrado en la app
 # ---------------------------------------------------------------------------
 
