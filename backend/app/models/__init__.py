@@ -37,7 +37,7 @@ from app.models.calendario import (
 from app.models.colocacion import ColocacionFoto, ColocacionLocal, ColocacionPedido
 from app.models.entregas import (
     CalendarioComentario, CalendarioDecision, CalendarioEntrega, CalendarioFase, CalendarioMarca, CalendarioVersion,
-    CalendarioVersionImagen, CalendarioVersionZip,
+    CalendarioVersionArchivo, CalendarioVersionImagen, CalendarioVersionZip,
 )
 from app.models.revision_ia import CalendarioRevisionIA
 from app.models.adjuntos import CalendarioAdjunto
@@ -64,6 +64,7 @@ __all__ = [
     "CalendarioTarea",
     "ColocacionPedido", "ColocacionLocal", "ColocacionFoto",
     "CalendarioEntrega", "CalendarioFase", "CalendarioVersion", "CalendarioVersionImagen", "CalendarioVersionZip", "CalendarioMarca",
+    "CalendarioVersionArchivo",
     "CalendarioDecision", "CalendarioRevisionIA", "CalendarioComentario", "CalendarioAdjunto",
     "AgendaExterna",
     "VipCarga", "VipCliente", "VipClienteMes", "VipInforme", "VipMesDimension", "AgenteMemoria", "VipDetalle", "VipClienteValentina",
