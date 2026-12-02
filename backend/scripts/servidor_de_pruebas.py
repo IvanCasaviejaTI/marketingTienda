@@ -3,9 +3,9 @@
 Ivan (01/12/2026): «todos los cambios que van a empezar a venir de la gente que
 va a empezar a pedir cambios al Escuadrón Lechuza, yo no los voy a poder ver si
 no tenemos una sección de pruebas». Los cambios pasan primero por la rama
-`pruebas`, que se despliega sola en un servidor de Render aparte (con su propia
-base, nunca la de producción) y en una web de Vercel con el cartel amarillo; con
-el ok de Ivan recién van a `main`.
+`pruebas` (solo los que Ivan manda con A PRUEBAS), que se despliega sola en un
+servidor de Render aparte (con su propia base, nunca la de producción) y en una
+web de Vercel con el cartel amarillo; con su A PRODUCCIÓN recién van a `main`.
 
 Eligió la IA SIMULADA: Don Tino, el dictado de briefs y la revisión de piezas
 contestan con reglas (tests/ia_simulada.py), sin la API real y sin gastar.

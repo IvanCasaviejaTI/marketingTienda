@@ -1,13 +1,23 @@
-# El entorno de pruebas fijo: la rama `pruebas` = main + los PR abiertos.
+# El entorno de pruebas fijo: la rama `pruebas` = main + los PR que Ivan mandó a pruebas.
 #
-# Ivan (01/12/2026): «el escuadrón lechuza primero tendría que subirlo a ese
-# lugar de pruebas y luego, cuando yo lo veo, le doy el ok […] y ahí sí
-# juntarlo a la rama principal». Cada vez que cambia main o un PR contra main,
-# este workflow rearma `pruebas` desde cero: main y encima cada PR abierto (no
-# borrador) que venga de una rama de ESTE repo. Render (servidor de pruebas, con
-# su propia base) y Vercel (la web con el cartel amarillo) despliegan solos esa
-# rama. Con el ok de Ivan el PR entra a main y sale de la lista; con el no se
-# cierra y también sale.
+# Ivan (01/12/2026): «yo primero tengo que dar el ok para que lo cargues en
+# pruebas. Y una vez que yo doy el ok para que lo cargues en pruebas, te doy el
+# ok final para que lo cargues a producción». Un PR entra a `pruebas` SOLO si
+# tiene la etiqueta `a-pruebas`, y esa etiqueta se pone únicamente cuando Ivan
+# responde «A PRUEBAS» al mail del informe (verificado: que venga de verdad de
+# su casilla; ver el skill correo-del-equipo y ok-por-mail.yml). Con «A
+# PRODUCCIÓN» el PR entra a main (solo si ya tenía la etiqueta) y sale de la
+# lista; con «NO» se cierra y también sale.
+#
+# Cada vez que cambia main, un PR o una etiqueta, este workflow rearma
+# `pruebas` desde cero: main y encima cada PR abierto con `a-pruebas` (no
+# borrador) que venga de una rama de ESTE repo. Render (servidor de pruebas,
+# con su propia base) y Vercel (la web con el cartel amarillo) despliegan solos
+# esa rama.
+#
+# Si un PR con `a-pruebas` cambia (commits nuevos) o se reabre, pierde la etiqueta y sale
+# de pruebas (job `soltar`): lo nuevo Ivan no lo vio. Vuelve a entrar cuando
+# Ivan responde A PRUEBAS otra vez.
 #
 # - Nadie empuja a mano a `pruebas`: la arma solo este workflow, y la pisa
 #   (push -f) cada vez. No hay nada que guardar ahí.
@@ -22,10 +32,22 @@
 # - pull_request_target y no pull_request: corre aunque el PR tenga conflictos
 #   (con pull_request GitHub no lo dispara y pruebas quedaba con la versión
 #   vieja) y siempre con ESTE archivo de main, no el del PR. Es seguro porque
-#   acá no se ejecuta nada del PR: solo fetch, merge y push.
+#   acá no se ejecuta nada del PR: solo fetch, merge y push. El contador de
+#   cabezas de migraciones se corre desde una copia de main, aislado y sin
+#   token (revisión del 02/12: antes se corría el del árbol ya mergeado, o
+#   sea el del PR, con permiso de escritura).
 # - Se trae el main del momento: los eventos pueden llegar desordenados.
 # - Si la lista de PR falla, el paso corta ANTES de pisar `pruebas` (antes,
 #   un error de la API dejaba pruebas = main, en verde y sin avisar).
+#
+# Revisado el 02/12/2026 (palabras clave, PR #117):
+# - La lista sale directo de la API, con las etiquetas, y se filtra con jq:
+#   con `gh pr list --label`, gh usa la búsqueda de GitHub, que tarda en ver
+#   una etiqueta recién puesta (el PR quedaba afuera sin avisar).
+# - La concurrencia es del job `armar`, y las corridas de forks van a un grupo
+#   propio: antes, un PR de afuera cancelaba la corrida buena.
+# - Los checks `armar` y `soltar` no prueban el PR: A PRODUCCIÓN no los mira
+#   (si una corrida se cancela por otra, no es una prueba rota).
 name: Armar pruebas
 
 on:
@@ -33,22 +55,47 @@ on:
     branches: [main]
   pull_request_target:
     branches: [main]
-    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, closed]
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, closed, labeled, unlabeled]
   workflow_dispatch:
 
 permissions:
   contents: write
   pull-requests: read
 
-# La última corrida gana: siempre se arma con lo que haya en ese momento.
-concurrency:
-  group: armar-pruebas
-  cancel-in-progress: true
-
 jobs:
+  # Un PR que cambió después del «A PRUEBAS» de Ivan sale de pruebas: lo nuevo
+  # no lo vio. Va fuera de todo grupo de concurrencia, para que ninguna otra
+  # corrida lo cancele.
+  soltar:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      (github.event.action == 'synchronize' || github.event.action == 'reopened') &&
+      contains(github.event.pull_request.labels.*.name, 'a-pruebas')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Sacarle la etiqueta a-pruebas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr edit "$N" --repo "$GITHUB_REPOSITORY" --remove-label a-pruebas
+          gh pr comment "$N" --repo "$GITHUB_REPOSITORY" --body "Este PR cambió (o se reabrió) después de que Ivan lo mandó a pruebas: sale del entorno de pruebas hasta que Ivan vuelva a responder **A PRUEBAS**, así lo nuevo también lo ve él antes de publicarlo."
+
   armar:
-    # Un PR desde un fork no entra a pruebas: ni lo intenta.
-    if: github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: soltar
+    # Un PR desde un fork no entra a pruebas: ni lo intenta. Y si no se pudo
+    # sacar la etiqueta a un PR que cambió, no se arma: mejor la versión que vio
+    # Ivan que una que no vio.
+    if: ${{ !cancelled() && needs.soltar.result != 'failure' && (github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    # La última corrida gana: siempre se arma con lo que haya en ese momento.
+    # Las de forks van a un grupo propio: si no, cancelaban la corrida buena.
+    concurrency:
+      group: ${{ (github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository) && format('armar-pruebas-fork-{0}', github.run_id) || 'armar-pruebas' }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -56,8 +103,11 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          # Sin el token guardado en .git/config: el repo es público (fetch
+          # anda sin token) y el token se usa solo en el push final.
+          persist-credentials: false
 
-      - name: main + los PR abiertos
+      - name: main + los PR que Ivan mandó a pruebas
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -69,11 +119,17 @@ jobs:
           git fetch -q origin +refs/heads/main:refs/remotes/origin/main
           git fetch -q origin +refs/heads/pruebas:refs/remotes/origin/pruebas 2>/dev/null || true
           git checkout -q -B pruebas origin/main
+          # El contador de cabezas, desde una copia de main: un PR podría cambiarlo
+          # (o poner un `ast.py` al lado) y se ejecutaría con permiso de escritura.
+          cp backend/scripts/cabezas_de_migraciones.py "$RUNNER_TEMP/cabezas_de_migraciones.py"
 
           # Sin tubería: si la API falla, `set -e` corta acá, antes de tocar pruebas.
+          # Solo los que Ivan mandó a pruebas (etiqueta a-pruebas). La etiqueta se
+          # filtra con jq y no con `--label`: con `--label`, gh usa la búsqueda de
+          # GitHub, que tarda en ver una etiqueta recién puesta o sacada.
           gh pr list --repo "$GITHUB_REPOSITORY" --base main --state open --limit 100 \
-            --json number,isDraft,isCrossRepository,title > prs.json
-          jq -r '.[] | select((.isDraft | not) and (.isCrossRepository | not)) | "\(.number)\t\(.title)"' prs.json \
+            --json number,isDraft,isCrossRepository,title,labels > prs.json
+          jq -r '.[] | select((.isDraft | not) and (.isCrossRepository | not) and any(.labels[]; .name == "a-pruebas")) | "\(.number)\t\(.title)"' prs.json \
             | sort -n > prs.tsv
 
           {
@@ -90,19 +146,22 @@ jobs:
             # workflows (GitHub lo rechaza): ese PR se ve en el PR, no acá.
             if ! git diff --quiet "origin/main...pr-$n" -- .github/workflows/; then
               echo "- ⏭️ #$n · $titulo — cambia los workflows de GitHub: no entra a pruebas (se revisa en el PR)" >> "$GITHUB_STEP_SUMMARY"
+              echo "::notice title=PR #$n no entró a pruebas::cambia los workflows de GitHub (el token no lo deja): lo revisa y lo publica Ivan a mano"
               continue
             fi
             if git merge -q --no-ff --no-edit -m "Pruebas: PR #$n · $titulo" "pr-$n"; then
-              cabezas=$(python3 backend/scripts/cabezas_de_migraciones.py backend/migrations/versions --lista)
+              cabezas=$(env -u GH_TOKEN python3 -I "$RUNNER_TEMP/cabezas_de_migraciones.py" backend/migrations/versions --lista)
               if [ "$(echo "$cabezas" | wc -w)" -gt 1 ]; then
                 git reset -q --hard HEAD^
                 echo "- ⚠️ #$n · $titulo — su migración se cruza con la de otro PR (cabezas: $cabezas): queda afuera hasta rebasarla sobre esa" >> "$GITHUB_STEP_SUMMARY"
+                echo "::notice title=PR #$n no entró a pruebas::su migración se cruza con la de otro PR (cabezas: $cabezas)"
                 continue
               fi
               echo "- ✅ #$n · $titulo" >> "$GITHUB_STEP_SUMMARY"
             else
               git merge --abort
               echo "- ⚠️ #$n · $titulo — choca con lo que ya entró: quedó afuera" >> "$GITHUB_STEP_SUMMARY"
+              echo "::notice title=PR #$n no entró a pruebas::choca con lo que ya entró (otro PR toca lo mismo)"
             fi
           done < prs.tsv
 
@@ -122,6 +181,6 @@ jobs:
             fi
           fi
 
-          git push -q -f origin pruebas
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" pruebas
           echo >> "$GITHUB_STEP_SUMMARY"
           echo "Subido a \`pruebas\` ($(git rev-parse --short HEAD)). Render y Vercel lo despliegan solos." >> "$GITHUB_STEP_SUMMARY"

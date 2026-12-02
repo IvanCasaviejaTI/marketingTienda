@@ -74,7 +74,7 @@ jobs:
             const pie = sinCambios
               ? "Esta noche no hay nada para revisar. La rama del informe se borra sola."
               : pr
-                ? `**Para revisar:** PR #${pr.number} → ${pr.html_url}\n\n**Para decidir, respondé este mail con una sola palabra:**\n- **ok** → se mergea (si las pruebas están en verde) y se publica solo.\n- **no** → se cierra y Sofía no lo vuelve a proponer.`
+                ? `**Para revisar:** PR #${pr.number} → ${pr.html_url}\n\n**Para decidir, respondé este mail con la palabra clave sola en la primera línea (solo valen si las escribe Ivan):**\n- **A PRUEBAS** → entra al entorno de pruebas para verlo.\n- **A PRODUCCIÓN** → se publica (solo si ya pasó por pruebas y está todo en verde).\n- **NO** → se cierra y Sofía no lo vuelve a proponer.`
                 : `El equipo no pudo abrir el PR. Para verlo y abrirlo: ${comparar}`;
 
             await github.rest.issues.create({

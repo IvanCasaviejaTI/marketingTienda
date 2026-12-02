@@ -14,7 +14,7 @@ sirve a él, les sirve a los demás.
 1. **¿Qué cambia?** → «✨ Qué cambia»: quién lo nota, dónde y qué ve ahora.
 2. **¿Por qué importa?** → «🤔 Por qué»: el caso real y qué le costaba a
    alguien (tiempo, errores, confianza).
-3. **¿Qué tengo que decidir?** → el pie fijo (ok o no) y, si hace falta, una
+3. **¿Qué tengo que decidir?** → el pie fijo (A PRUEBAS, A PRODUCCIÓN o NO) y, si hace falta, una
    sola duda en «⚠️ Ojo».
 4. **¿Qué puede salir mal?** → «⚠️ Ojo» y lo no probado en «✅ Probado».
 
@@ -93,8 +93,9 @@ ve el local está pensado para el equipo ("desconfirmalo en la Planilla").»
 
 ## Que la decisión cueste una palabra
 
-- **La decisión principal la pide el pie fijo** («Respondé **ok** para
-  publicarlo o **no** para descartarlo»). No la repitas ni la cambies.
+- **La decisión principal la pide el pie fijo** («Respondé **A PRUEBAS**
+  para verlo primero en el entorno de pruebas, y después **A PRODUCCIÓN**
+  para publicarlo (**NO** lo descarta)»). No la repitas ni la cambies.
 - **Si Lucía o Tomás dejaron dudas para Ivan,** elegí la que importa y
   escribila en «⚠️ Ojo» como pregunta cerrada, con lo que queda si no
   contesta: «¿El cartel va en verde o en azul? Así como está, queda verde.»

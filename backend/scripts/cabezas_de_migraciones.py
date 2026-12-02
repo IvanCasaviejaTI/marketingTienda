@@ -1,7 +1,7 @@
 """Cuántas «cabezas» tienen las migraciones de alembic, sin importar nada de la app.
 
 Lo usa .github/workflows/armar-pruebas.yml (01/12/2026): la rama `pruebas` junta
-main con todos los PR abiertos, y si dos PR traen cada uno su migración colgada
+main con los PR que Ivan mandó a pruebas, y si dos PR traen cada uno su migración colgada
 de la misma (0096 y 0097, las dos de 0095), en git no chocan pero alembic tiene
 dos cabezas y `upgrade head` no arranca: el servidor de pruebas queda caído en
 cada deploy, y vaciar la base no lo arregla. El workflow mergea un PR, cuenta
