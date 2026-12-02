@@ -251,9 +251,14 @@ export default function CaraDeClara({
         .cara-de-clara .cabeza { transform-origin: 180px 300px; }
         .cara-de-clara .asentir { transform-origin: 180px 300px; transition: transform 180ms ease-out; }
         .cara-de-clara .cejas { transition: transform 200ms ease-out; }
-        .cara-de-clara .ojo { transform-box: fill-box; transform-origin: center; transition: transform 70ms ease-out; }
-        .cara-de-clara.parpadea .ojo { transform: scaleY(0.1); }
         .cara-de-clara .parpado { transform-box: fill-box; transform-origin: top; }
+        /* El parpadeo baja el párpado y da vuelta la línea de las pestañas: el ojo no se mueve.
+           Antes se achicaba el ojo entero contra el centro de su grupo, que incluye las pestañas
+           de arriba, y el ojo «se subía» en vez de cerrarse (Ivan, 02/12/2026). */
+        .cara-de-clara .ojo .parpado.anima { transition-duration: 90ms; }
+        .cara-de-clara.parpadea .parpado { transform: scaleY(1) !important; }
+        .cara-de-clara .pestanas { transform-box: view-box; transition: transform 90ms ease-out; }
+        .cara-de-clara.parpadea .pestanas { transform: scaleY(-0.4); }
         .cara-de-clara .cuerpo { animation: clara-respira 4.5s ease-in-out infinite; }
         @keyframes clara-respira { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
         @media (prefers-reduced-motion: reduce) {
@@ -334,8 +339,11 @@ export default function CaraDeClara({
                 />
               </g>
               <path
+                className="pestanas"
                 d={`M${o.cx - 15} ${o.cy + 1} Q${o.cx} ${o.cy - 21} ${o.cx + 15} ${o.cy + 1}`}
                 stroke={PELO} strokeWidth="2.4" strokeLinecap="round" fill="none"
+                vectorEffect="non-scaling-stroke"
+                style={{ transformOrigin: `${o.cx}px ${o.cy + 4}px` }}
               />
             </g>
           ))}
