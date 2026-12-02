@@ -51,3 +51,4 @@
 - 02/12/2026: precios de la semana (Valentina) — enviado (8 cadenas, 26 min) (con presentación a pricing). Corrida especial (no lunes). No se bajaron LOi (red del entorno no habilita su buscador en algolia.net), FarmaShop (403 a la nube) y BlackDog (sitio caído).
 - 02/12/2026 · presentación del Escuadrón a M. Castillo (pedido de Ivan) — enviada
 - 02/12/2026: precios por sucursal para pricing (Valentina) — enviado
+- 02/12/2026: precios con Descargar todo para pricing (Valentina) — enviado
