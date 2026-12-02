@@ -270,6 +270,12 @@ SECCIONES: tuple[Seccion, ...] = (
                 "mandar** o **Revisar ahora**.",
                 "Más abajo, **Lo que mandaron**, por fecha: el último envío abierto, con sus imágenes, la nota y lo "
                 "que se decidió; los demás, cerrados, se abren tocándolos.",
+                # 02/12/2026: cada archivo con el nombre que le puso la plataforma.
+                "Cada archivo de un envío va con el nombre que le puso la plataforma: la pieza y la medida "
+                "(«Header (web) 1920x416.png») y, si lleva, el SKU; abajo, con qué nombre llegó. Si alguno no es de "
+                "ninguna medida del pedido, lo dice. El ZIP se baja con esos nombres.",
+                "En **Editar**, **Cada archivo lleva el SKU del producto** hace que la agencia no pueda mandar sin el "
+                "SKU de cada archivo. En las de **Destacados** va siempre.",
                 "Si trae varias imágenes, la tira de miniaturas las cambia sin que la pantalla salte.",
                 "A la derecha, en su panel gris, **Comentarios y actividad**: arriba se escribe y abajo va todo, "
                 "del más nuevo al más viejo: cada comentario con quién y cuándo, cada envío con sus imágenes "
@@ -353,6 +359,10 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Subí las imágenes (y el ZIP o el link al original, si corresponde). Puede ser una parte: primero el "
                 "KV o una placa para probar, después las adaptaciones. Abajo de los archivos se dice qué no va en "
                 "ese envío, sin frenar nada.",
+                # 02/12/2026: los nombres de los archivos y el SKU en Destacados.
+                "La plataforma les pone nombre a los archivos: la pieza y la medida («Header (web) 1920x416.png»). "
+                "Si hay varias piezas de la misma medida, elegís cuál es cada una. En las tarjetas de **Destacados**, "
+                "cada archivo lleva el **SKU** del producto: sin el SKU no se puede mandar.",
                 "Antes de mandar, la IA revisa lo que mandás y te muestra lo mismo que va a ver Tienda: lo que te "
                 "pidieron cambiar y lo que encontró (ortografía, precios, fechas, legales). Mira solo lo que va en "
                 "ese envío. Elegís **Corregir** o **Mandar igual**.",

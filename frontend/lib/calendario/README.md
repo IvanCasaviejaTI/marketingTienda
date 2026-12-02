@@ -653,6 +653,13 @@ lib/mundos.ts                 los mundos: nombre, color, qué partes tiene cada 
 lib/calendario/seed.ts        el muestreo de los Excel (hoy solo se usan los nombres de las bandas)
 lib/calendario/colores.ts     paleta y contraste
 lib/calendario/fechas.ts      meses, días de la semana, findes, y las cuentas con fechas reales
+lib/calendario/piezas.ts      las piezas del pedido: el reparto que dice qué falta y, desde el 02/12/2026,
+                              qué pieza es cada imagen (asignarPiezas, con lo elegido) y cuáles puede ser
+                              (candidatas); piezasQueFaltan va sobre el reparto y da lo mismo que antes
+lib/calendario/nombres.ts     el nombre de cada archivo que sube la agencia (02/12/2026): «Header (web)
+                              1920x416.png», el SKU en Destacados y lo que no deja mandar (revisarEnvio).
+                              Espejo de backend/app/services/nombres_de_archivos.py; los casos de las dos
+                              pruebas están en nombres-casos.json
 components/calendario/        las pantallas (VistaLista, BloqueTareas y Cocarda son del 12/11/2026)
 app/(dashboard)/calendario/   la página
 app/(dashboard)/mundos/       el selector de mundos
@@ -684,6 +691,12 @@ La tarjeta: `tablero.test.ts` (el próximo paso sin números, las fases que
 no se nombran, la fecha de cada envío, el historial y las reaperturas) y
 `para-revisar.test.ts` (la lista única: cómo se lee la del servidor, cómo se
 completa y cómo se arma con un servidor de antes).
+Los nombres de los archivos (02/12/2026): `nombres.test.ts` lee
+`nombres-casos.json` (desde `frontend/`, que es donde corre `npm run`), los
+mismos casos que `backend/tests/test_nombres_de_archivos.py`: si una de las
+dos implementaciones cambia, falla la prueba de la otra. `piezas.test.ts`
+prueba además `asignarPiezas` y `candidatas`, y `borrador.test.ts` que el SKU
+y la pieza vuelven con lo recuperado.
 Mi agenda: `mi-agenda.test.ts` y, en el backend, `tests/test_mi_agenda.py`
 (leer el link y el calendario) y las de `tests/test_tablero_agencia_api.py`
 (conectar, que solo la vea su dueño, releer, desconectar).
