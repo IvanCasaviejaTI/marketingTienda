@@ -179,8 +179,13 @@ export default function ClaraPage() {
     });
   }, [mover, callarVoz, decirFrase, decirConVoz, alTerminarDeHablar]);
 
+  // El oído se arma después (necesita alTurno): su «cancelar» se guarda acá.
+  const cancelarOidoRef = useRef<() => void>(() => {});
+
   /** Si solo la nombraron, contesta la pantalla; si no, va al servidor. */
   const alTurno = useCallback((texto: string) => {
+    // El micrófono se corta ya: Clara va a hablar.
+    cancelarOidoRef.current();
     if (!esSoloMiNombre(texto)) {
       enviarAClara(texto, true);
       return;
@@ -189,8 +194,13 @@ export default function ClaraPage() {
     mover("OYO_TURNO");
     frasesDichas.current = 0;
     useClara.getState().decirLocal(DICHOS.siMeNombras);
-    decirFrase(DICHOS.siMeNombras);
-    alTerminarDeHablar();
+    // Un respiro entre cortar el micrófono y hablar (en el iPhone, si no, sale bajito).
+    setTimeout(() => {
+      // Si mientras tanto se fue o la cortó, no habla.
+      if (estadoRef.current !== "pensando") return;
+      decirFrase(DICHOS.siMeNombras);
+      alTerminarDeHablar();
+    }, 250);
   }, [enviarAClara, mover, decirFrase, alTerminarDeHablar]);
 
   const alPausa = useCallback((motivo: MotivoDePausa) => {
@@ -202,6 +212,7 @@ export default function ClaraPage() {
 
   const oido = useOidoDeClara({ escuchar: estado === "escuchando", alTurno, alPausa });
   const { empezar: empezarOido, cancelar: cancelarOido } = oido;
+  useEffect(() => { cancelarOidoRef.current = cancelarOido; }, [cancelarOido]);
 
   /** Callar o cancelar: corta el pedido y la voz. */
   const callar = useCallback((evento: "CALLAR" | "CANCELAR") => {
