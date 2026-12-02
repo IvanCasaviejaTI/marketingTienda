@@ -6,6 +6,10 @@ httpx. El SDK de verdad arma el pedido, lo "manda" y parsea la respuesta, así
 que se prueba todo el camino menos el modelo mismo: lo que contesta acá está
 grabado o armado con reglas simples, no es lo que diría Claude.
 
+Si el pedido viene con `stream: true` (Clara, 02/12/2026), la misma respuesta
+llega como la manda la API en ese caso: eventos SSE, con el texto de a pedazos
+(ver `flujo`).
+
 Dos usos:
 
 - `ApiGrabada`: las pruebas le cargan las respuestas en orden y después miran
@@ -16,7 +20,8 @@ Dos usos:
   devolvieron de la base de verdad. Sirve para probar permisos, links y
   pantallas; NO dice nada de la calidad de las respuestas del modelo real.
   También contesta la revisión de piezas de las entregas, con observaciones
-  DE EJEMPLO armadas con el pedido (no mira la imagen: ver `_revision`).
+  DE EJEMPLO armadas con el pedido (no mira la imagen: ver `_revision`), y
+  hace de Clara con frases armadas (ver `_clara`).
 
 No es un test (no empieza con test_): pytest no lo junta solo.
 """
@@ -72,12 +77,78 @@ def mensaje(contenido: list[dict], stop_reason: str = "end_turn", *, entrada: in
     }
 
 
+def _sse(tipo: str, datos: dict) -> str:
+    return f"event: {tipo}\ndata: {json.dumps(datos, ensure_ascii=False)}\n\n"
+
+
+def _de_a_tres_palabras(t: str) -> list[str]:
+    """El texto en trozos de tres palabras (con sus espacios), para que se vea
+    llegar de a poco, como con la API de verdad."""
+    palabras = re.findall(r"\s*\S+\s*", t)
+    return ["".join(palabras[i:i + 3]) for i in range(0, len(palabras), 3)] or [t]
+
+
+def flujo(m: dict) -> bytes:
+    """Un Message de `mensaje(...)` como lo manda la API con `stream: true`:
+    message_start (con la entrada y la caché), cada bloque con sus deltas,
+    message_delta (con el stop_reason y la salida) y message_stop.
+
+    Si el dict trae "_cortar_despues_de": n, después de n deltas de texto
+    llega un evento `error` (overloaded_error), como cuando la API se cae a
+    mitad de una respuesta."""
+    uso = m["usage"]
+    cortar = m.get("_cortar_despues_de")
+    inicio = {k: v for k, v in m.items() if not k.startswith("_")}
+    inicio.update(content=[], stop_reason=None, stop_sequence=None, usage={**uso, "output_tokens": 1})
+    partes = [_sse("message_start", {"type": "message_start", "message": inicio})]
+    deltas_de_texto = 0
+    for i, b in enumerate(m["content"]):
+        if b["type"] == "thinking":
+            partes.append(_sse("content_block_start", {"type": "content_block_start", "index": i,
+                                                       "content_block": {"type": "thinking", "thinking": "", "signature": ""}}))
+            if b.get("thinking"):
+                partes.append(_sse("content_block_delta", {"type": "content_block_delta", "index": i,
+                                                           "delta": {"type": "thinking_delta", "thinking": b["thinking"]}}))
+            partes.append(_sse("content_block_delta", {"type": "content_block_delta", "index": i,
+                                                       "delta": {"type": "signature_delta", "signature": b["signature"]}}))
+        elif b["type"] == "text":
+            partes.append(_sse("content_block_start", {"type": "content_block_start", "index": i,
+                                                       "content_block": {"type": "text", "text": ""}}))
+            for trozo in _de_a_tres_palabras(b["text"]):
+                if cortar is not None and deltas_de_texto >= cortar:
+                    partes.append(_sse("error", {"type": "error",
+                                                 "error": {"type": "overloaded_error", "message": "Overloaded"}}))
+                    return "".join(partes).encode("utf-8")
+                partes.append(_sse("content_block_delta", {"type": "content_block_delta", "index": i,
+                                                           "delta": {"type": "text_delta", "text": trozo}}))
+                deltas_de_texto += 1
+        elif b["type"] == "tool_use":
+            partes.append(_sse("content_block_start", {"type": "content_block_start", "index": i,
+                                                       "content_block": {"type": "tool_use", "id": b["id"],
+                                                                         "name": b["name"], "input": {}}}))
+            partes.append(_sse("content_block_delta", {"type": "content_block_delta", "index": i,
+                                                       "delta": {"type": "input_json_delta",
+                                                                 "partial_json": json.dumps(b["input"], ensure_ascii=False)}}))
+        partes.append(_sse("content_block_stop", {"type": "content_block_stop", "index": i}))
+    partes.append(_sse("message_delta", {"type": "message_delta",
+                                         "delta": {"stop_reason": m["stop_reason"], "stop_sequence": None},
+                                         "usage": {"output_tokens": uso["output_tokens"]}}))
+    partes.append(_sse("message_stop", {"type": "message_stop"}))
+    return "".join(partes).encode("utf-8")
+
+
 def cliente_con(responder: Callable[[dict], dict]) -> anthropic.AsyncAnthropic:
-    """Un AsyncAnthropic de verdad cuyo transporte contesta `responder(body)`."""
+    """Un AsyncAnthropic de verdad cuyo transporte contesta `responder(body)`:
+    en JSON, o en SSE si el pedido vino con `stream: true`."""
     def manejar(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/v1/messages", request.url.path
         cuerpo = json.loads(request.content)
-        return httpx.Response(200, json=responder(cuerpo), headers={"request-id": "req_simulado"})
+        respuesta = responder(cuerpo)
+        if cuerpo.get("stream"):
+            return httpx.Response(200, content=flujo(respuesta),
+                                  headers={"content-type": "text/event-stream", "request-id": "req_simulado"})
+        respuesta = {k: v for k, v in respuesta.items() if not k.startswith("_")}
+        return httpx.Response(200, json=respuesta, headers={"request-id": "req_simulado"})
 
     return anthropic.AsyncAnthropic(
         api_key="sk-ant-simulada-no-es-una-clave",
@@ -121,10 +192,62 @@ def _norm(s: str) -> str:
     return "".join(c for c in s if not unicodedata.combining(c))
 
 
+# Cómo se reconoce un pedido de Clara: el prompt arranca con esto. Es
+# app.services.clara.PRIMERA_FRASE (una prueba controla que coincidan); acá
+# va copiado para no importar la app desde la IA simulada.
+_MARCA_DE_CLARA = "Sos Clara, la comunicadora del Escuadrón Lechuza"
+
+# Lo que dice Clara en el entorno de pruebas: frases armadas, no el modelo.
+# Cada regla es (palabras que se buscan, sin tildes; respuesta). Gana la
+# primera que aparece; el saludo va después, así «hola, ¿quiénes son?»
+# contesta lo que se preguntó.
+SALUDO_DE_CLARA = ("{hola} Soy Clara, del Escuadrón Lechuza. Estoy en modo de prueba: te contesto con frases armadas, "
+                   "no con la IA de verdad. Preguntame quiénes somos, cuándo trabajamos o cómo pedirnos un cambio.")
+REGLAS_DE_CLARA: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("quienes", "equipo", "escuadron", "integrantes"),
+     "Somos ocho: Sofía, Martina, Lucía, Tomás, Bruno, Ramiro, Valentina y yo, Clara. Cada uno tiene su oficio."),
+    (("cuando", "horario", "horarios", "noche", "hora", "horas"),
+     "Trabajamos de lunes a viernes, de dos a cinco de la mañana. El correo lo contestamos de ocho a dieciocho, "
+     "cada hora."),
+    (("pedir", "pido", "pedido", "pedidos", "cambio", "cambios", "mejora", "mejoras"),
+     "Contalo respondiendo a un mail del equipo: lo anotamos y te decimos cuándo lo hacemos. Ivan va en copia y "
+     "decide qué se publica."),
+    (("prueba", "pruebas", "produccion", "publicar", "publica", "publican"),
+     "Solo Ivan decide: con A PRUEBAS lo vemos en el entorno de pruebas, con A PRODUCCIÓN se publica y con NO se "
+     "descarta."),
+    (("vip", "cliente", "clientes"),
+     "Lo de Clientes VIP es solo de Valentina: respondele a un mail de ella."),
+    (("persona", "humana", "humano", "real", "robot"),
+     "Soy una asistente virtual: la cara del Escuadrón Lechuza."),
+    (("hola", "buen dia", "buenos dias", "buenas"), SALUDO_DE_CLARA),
+)
+ECO_DE_CLARA = ('Te escuché decir: "{texto}". En el entorno de pruebas contesto con frases armadas: probá '
+                'preguntarme quiénes somos o cómo pedirnos un cambio.')
+
+
+def _dice(p: str, palabras: tuple[str, ...]) -> bool:
+    return re.search(r"\b(" + "|".join(re.escape(x) for x in palabras) + r")\b", p) is not None
+
+
+def _texto_del_sistema(cuerpo: dict, i: int) -> str:
+    system = cuerpo.get("system")
+    if isinstance(system, str):
+        return system if i == 0 else ""
+    if isinstance(system, list) and len(system) > i:
+        return system[i].get("text", "")
+    return ""
+
+
+def es_de_clara(cuerpo: dict) -> bool:
+    return _texto_del_sistema(cuerpo, 0).startswith(_MARCA_DE_CLARA)
+
+
 class SimuladorDeDonTino:
     """Reglas simples en lugar del modelo. Ver el docstring del módulo."""
 
     def __call__(self, cuerpo: dict) -> dict:
+        if es_de_clara(cuerpo):
+            return self._clara(cuerpo)
         formato = (cuerpo.get("output_config") or {}).get("format")
         if formato and "observaciones" in (formato.get("schema") or {}).get("properties", {}):
             return self._revision(cuerpo)
@@ -256,6 +379,37 @@ class SimuladorDeDonTino:
                 f"- **{r['persona']}**: {r['vencen_en_el_periodo']} vencen en el período, {r['vencidas']} vencidas, "
                 f"{r['abiertas']} abiertas en total" for r in personas])
         return json.dumps(datos, ensure_ascii=False)[:500]
+
+    # --- Clara -----------------------------------------------------------------
+
+    def _clara(self, cuerpo: dict) -> dict:
+        """Frases armadas según lo que dijo la persona (REGLAS_DE_CLARA), con
+        su nombre de pila sacado del bloque de la conversación. Para probar
+        la pantalla con sus estados, tres pedidos especiales:
+        - «falla la ia»: la API simulada se cae (como en la revisión);
+        - «cortate»: el saludo se corta a mitad, con un error de la API;
+        - «no contestes»: el modelo se niega sin decir nada (refusal)."""
+        contenido = cuerpo["messages"][-1]["content"]
+        if isinstance(contenido, list):
+            contenido = " ".join(b.get("text", "") for b in contenido if b.get("type") == "text")
+        p = _norm(contenido)
+        quien = re.search(r"Te habla (.+?)\.", _texto_del_sistema(cuerpo, 1))
+        hola = f"¡Hola, {quien.group(1).split()[0]}!" if quien else "¡Hola!"
+        if "falla la ia" in p:
+            raise ConnectionError("IA simulada caída a propósito")
+        if "no contestes" in p:
+            return mensaje([pensamiento()], "refusal", entrada=900, salida=8, cache_leido=8_000)
+        if "cortate" in p:
+            return {**mensaje([pensamiento(), texto(SALUDO_DE_CLARA.replace("{hola}", hola))],
+                              entrada=900, salida=60, cache_leido=8_000),
+                    "_cortar_despues_de": 2}
+        regla = next((r for palabras, r in REGLAS_DE_CLARA if _dice(p, palabras)), None)
+        if regla is not None:
+            respuesta = regla.replace("{hola}", hola)
+        else:
+            dicho = " ".join(contenido.split())
+            respuesta = ECO_DE_CLARA.replace("{texto}", dicho if len(dicho) <= 120 else dicho[:119] + "…")
+        return mensaje([pensamiento(), texto(respuesta)], entrada=900, salida=60, cache_leido=8_000)
 
     # --- Brief -----------------------------------------------------------------
 

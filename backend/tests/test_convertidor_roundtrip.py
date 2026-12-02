@@ -51,8 +51,10 @@ def test_el_decimal_viene_de_su_columna_cuando_esta():
     # "321" + ",75" en columnas separadas. Derivando el decimal de "321" da
     # vacío: los centavos se perdían en cada ida y vuelta.
     v = _construir({"precioOferta": "321", "decimalPrecioOferta": ",75"})
-    assert v["precioOferta"] == "321"
-    assert v["decimalPrecioOferta"] == ",75"
+    # El ,75 de su columna se lee (por eso redondea para arriba): las cenefas van
+    # sin centavos desde el 02/12/2026 (Ivan: ,50 o más sube, ,49 o menos baja).
+    assert v["precioOferta"] == "322"
+    assert v["decimalPrecioOferta"] == ""
 
 
 def test_todos_los_decimales_entran_por_su_columna():
@@ -62,23 +64,25 @@ def test_todos_los_decimales_entran_por_su_columna():
         "precioBanco":   "273", "decimalPrecioBanco":   ",49",
         "ofertaUno":     "25",  "decimalPrecioUno":     ",30",
     })
+    # Cada decimal se lee de su columna y redondea su precio (sin centavos desde el 02/12/2026).
+    assert (v["precioRegular"], v["precioOferta"], v["precioBanco"], v["ofertaUno"]) == ("429", "322", "273", "25")
     assert (v["decimalPrecioRegular"], v["decimalPrecioOferta"],
-            v["decimalPrecioBanco"], v["decimalPrecioUno"]) == (",10", ",75", ",49", ",30")
+            v["decimalPrecioBanco"], v["decimalPrecioUno"]) == ("", "", "", "")
 
 
 def test_sin_columna_de_decimal_se_sigue_derivando_del_precio():
     # El comportamiento de siempre, intacto: un export crudo no trae la
     # columna del decimal y el centavo sale de partir el precio.
     v = _construir({"precioOferta": "321,75"})
-    assert v["precioOferta"] == "321"
-    assert v["decimalPrecioOferta"] == ",75"
+    assert v["precioOferta"] == "322"  # sin centavos desde el 02/12/2026 (Ivan): ,50 o más sube, ,49 o menos baja
+    assert v["decimalPrecioOferta"] == ""
 
 
 def test_una_columna_de_decimal_vacia_no_pisa_al_derivado():
     # El archivo trae la columna pero esa fila no tiene centavos: vale lo que
     # se derive del precio, no un vacío impuesto.
     v = _construir({"precioOferta": "321,75", "decimalPrecioOferta": ""})
-    assert v["decimalPrecioOferta"] == ",75"
+    assert (v["precioOferta"], v["decimalPrecioOferta"]) == ("322", "")  # sin centavos desde el 02/12/2026 (Ivan): ,50 o más sube, ,49 o menos baja
 
 
 # ---------------------------------------------------------------------------

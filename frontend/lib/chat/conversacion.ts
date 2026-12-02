@@ -34,8 +34,18 @@ export function muestraBurbuja(pathname: string, user: QuienMira | null | undefi
   if (!user || user.es_externo) return false
   if (!user.is_superuser && !(user.permissions ?? []).includes('ai.don_tino')) return false
   if (PANTALLAS_CON_AYUDANTE.includes(pathname)) return false
+  if (PANTALLAS_SIN_BURBUJA.some(p => pathname === p || pathname.startsWith(p + '/'))) return false
   return pathname !== '/home'
 }
+
+/**
+ * Las pantallas sin la burbuja de Don Tino y sin botón flotante: Clara
+ * (02/12/2026) ya es una asistente, y dos en la misma pantalla es lo que Ivan
+ * marcó el 25/11/2026 («una sola por pantalla»). No va en
+ * PANTALLAS_CON_AYUDANTE: esa lista además agranda el lugar de abajo para un
+ * botón flotante que acá no hay.
+ */
+export const PANTALLAS_SIN_BURBUJA = ['/clara']
 
 /**
  * Las pantallas que tienen su propio ayudante (Tinín en Materiales, Doña Tina

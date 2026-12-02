@@ -118,7 +118,8 @@ else
   # cadena (GDU, Ta-Ta, El Dorado, FarmaShop), en partes de menos de 50 MB.
   echo "=== Excel por sucursal $(date +%H:%M:%S)"
   "$PY" scripts/scrapeo_por_sucursal.py --dir "$DIR" > "$DIR/por_sucursal.log" 2>&1 || echo "!!! no se pudo armar el Excel por sucursal (ver por_sucursal.log)"
-  # Y se suben al Storage de la plataforma, con un link de 7 días cada uno
+  # Y se suben al Storage de la plataforma, con un link de 7 días cada uno y el
+  # de la página «Descargar todo», que junta las partes en el navegador
   # (excel/links.json, para el mail). Solo con la corrida completa y la clave
   # S3: subir_precios.py borra el bucket entero antes de subir.
   if [ -n "${CADENAS:-}" ]; then

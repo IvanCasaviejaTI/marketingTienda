@@ -69,6 +69,10 @@ mismo criterio: [CRITERIO.md](CRITERIO.md).
 | Clara | Informe: lo cuenta en criollo, con imágenes | `.claude/agents/clara-informe.md` |
 | Valentina | Economista y estadística de retail, parte del equipo en todo: Clientes VIP (el informe del mes, el día después de la carga, las predicciones y la conversación por mail con quienes tienen acceso, que sigue siendo confidencial), los precios de la competencia de cada lunes (el informe a pricing, el veredicto de cada cadena y los pedidos técnicos; en el soporte del scrapeo, valida los números del arreglo) y todo lo que tenga números: el equipo la consulta cuando hay datos, métricas o estadística | `.claude/agents/valentina-economista.md` |
 
+Si esto cambia (quiénes son, sus oficios, los horarios o cómo se les habla),
+cambiá también lo que sabe Clara en `backend/app/services/clara.py`: es la
+cara del Escuadrón en la plataforma (`/clara`) y lo cuenta en voz alta.
+
 La sesión de la rutina es la que coordina: lanza a cada uno, les pasa lo que
 hizo el anterior (resumido, con las rutas a capturas y archivos) y sube el
 resultado. Si los agentes no aparecen como tipos de agente, lanzá agentes
@@ -187,8 +191,16 @@ aparte («Escuadrón Lechuza: precios de la semana») corre a las 4 de la mañan
 el scrapeo total, cadena por cadena (`backend/scripts/precios_de_la_semana.sh`,
 en segundo plano: en la nube una tarea larga se corta a los 30 minutos). Arma
 un Excel por cadena, con una fila por producto y sucursal
-(`backend/scripts/scrapeo_por_sucursal.py`), y los sube al Storage de la
-plataforma con un link de 7 días cada uno. Al terminar, Valentina corre el
+(`backend/scripts/scrapeo_por_sucursal.py`), en partes de menos de 50 MB, y
+los sube al Storage de la plataforma con un link de 7 días cada uno.
+`links.json` trae además el link de «Descargar todo»: la página pública
+`/descargas/precios`, que junta las partes en el navegador (ver el mapa,
+`plataforma/entrada-admin-diseno.md`). Debajo de ese link, el mail lleva tal
+cual el aviso de `links.json` (`aviso_descargar_todo`): cada «Descargar todo»
+baja unos 160 MB del Storage del proyecto de producción, que en el plan
+gratis tiene un tope de 5 GB de transferencia por mes compartido con la base,
+así que conviene bajarlo una vez y compartir el archivo, no el link. Al
+terminar, Valentina corre el
 veredicto (`backend/scripts/veredicto_scrapeo.py`): cada cadena sale
 COMPLETA, YA CONOCIDO, NO ES DEL CÓDIGO o HAY QUE ARREGLAR, con sus números, y
 por cada una para arreglar el script deja un pedido técnico en el cuaderno

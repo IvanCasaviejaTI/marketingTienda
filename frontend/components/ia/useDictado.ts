@@ -66,8 +66,15 @@ export type Dictado = {
   /** Lo que va entendiendo y todavía puede cambiar (en gris en la pantalla). */
   provisorio: string
   error: string | null
+  /** El código crudo del último error del navegador («no-speech», «network», «not-allowed»…). */
+  codigoDeError: string | null
   empezar: () => void
   parar: () => void
+  /**
+   * Corta ya y descarta lo que no llegó a confirmarse (abort). Lo usa Clara
+   * antes de hablar (si no, se escucharía a sí misma) y al irse de la página.
+   */
+  cancelar: () => void
 }
 
 /**
@@ -86,6 +93,7 @@ export function useDictado(alConfirmar: (tramo: string) => void): Dictado {
   const [escuchando, setEscuchando] = useState(false)
   const [provisorio, setProvisorio] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [codigoDeError, setCodigoDeError] = useState<string | null>(null)
   const reconocedor = useRef<Reconocedor | null>(null)
   // El idioma que anduvo la última vez: no se vuelve a probar uno que no.
   const idioma = useRef(0)
@@ -126,6 +134,7 @@ export function useDictado(alConfirmar: (tramo: string) => void): Dictado {
           return
         }
         if (e.error === 'aborted') return
+        setCodigoDeError(e.error)
         setError(MENSAJES[e.error] ?? 'El dictado se cortó. Probá de nuevo o escribí el pedido abajo.')
       }
       rec.onend = () => {
@@ -145,6 +154,7 @@ export function useDictado(alConfirmar: (tramo: string) => void): Dictado {
     }
 
     setError(null)
+    setCodigoDeError(null)
     setProvisorio('')
     iniciar(idioma.current)
   }, [])
@@ -154,5 +164,23 @@ export function useDictado(alConfirmar: (tramo: string) => void): Dictado {
     reconocedor.current?.stop()
   }, [])
 
-  return { disponible, escuchando, provisorio, error, empezar, parar }
+  const cancelar = useCallback(() => {
+    const rec = reconocedor.current
+    if (!rec) return
+    // Se suelta ya (sin esperar su onend), así se puede volver a empezar
+    // enseguida; y sin sus avisos, nada de lo que quedaba llega.
+    reconocedor.current = null
+    rec.onresult = null
+    rec.onerror = null
+    rec.onend = null
+    try {
+      rec.abort()
+    } catch {
+      // Ya estaba parado.
+    }
+    setEscuchando(false)
+    setProvisorio('')
+  }, [])
+
+  return { disponible, escuchando, provisorio, error, codigoDeError, empezar, parar, cancelar }
 }

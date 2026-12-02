@@ -86,6 +86,18 @@ Cómo leerlo:
 - **Código:** `frontend/app/(auth)/reset-password/page.tsx`, `auth.py` (`reset_password`).
 - **Puntos a mirar:** sin modo oscuro, igual que la anterior. "Token inválido o expirado" es jerga ("token"): para una persona es "el link venció o ya se usó".
 
+### Descargar los precios de la semana — `/descargas/precios?m=...`
+- **Para qué sirve:** bajar los precios de la competencia de la semana (una fila por producto y sucursal) en un Excel por cadena. El Storage gratis no acepta archivos de más de 50 MB, así que Disco y Devoto se suben en partes; esta página las vuelve a juntar en el navegador (Ivan, 02/12/2026: «un botón que diga descargar todo»).
+- **Quién la ve:** cualquiera con el link, **sin sesión, a propósito**: quien recibe los precios en pricing puede no tener usuario. Está fuera de `(dashboard)` (que es donde se pide entrar). Lo que la cuida es el link: `m` es el link firmado del manifiesto de la semana (lo arma `backend/scripts/subir_precios.py`, dura 7 días) y la página solo acepta links `https` del Storage del proyecto de Supabase de la plataforma, igual que cada parte del manifiesto.
+- **Qué hay:** "Precios de la competencia", el día de los precios, las cadenas y las filas; el botón grande "Descargar todo" (un .zip con un Excel por cadena); el aviso de que es pesado (~160 MB), de que todo pasa en el navegador sin guardarse y de que conviene bajarlo una vez y compartir el archivo, no el link (ver "Transferencia"); hasta cuándo andan los links; y un botón por cadena ("Descargar Devoto"…).
+- **Qué se puede hacer:** bajar todo o una cadena. Se ve el avance ("Uniendo Devoto: parte 2 de 4…", con barra y MB) y se puede cancelar. Las cadenas en partes salen en un Excel con una hoja «Precios N» por parte (Excel no admite más de 1.048.576 filas por hoja) y una hoja «Sucursales» que dice en cuál está cada una, que es la que abre. El archivo vive en memoria: se entrega como descarga y, al recargar, no queda nada. Mientras la pestaña esté abierta, lo bajado y lo armado quedan (`frontend/lib/precios/descarga.ts`): "guardalo desde acá", una cadena después de "Descargar todo" y el reintento después de un corte o de Cancelar no vuelven a bajar lo que ya está.
+- **Estados:** sin `m`, con un link de otro lado o con uno que el Storage no acepta antes de vencer (400 o 403: cortado o tocado) → "Este link no sirve". La fecha del link ya pasó → "Estos links ya vencieron" y que le pida los nuevos a Valentina respondiendo su mail. Los archivos ya no están (404 antes de vencer: el lunes la corrida nueva borra la semana anterior) → "Estos precios ya no están". A mitad de camino, lo mismo en rojo ("vencieron" solo si la fecha ya pasó); si ya había cadenas armadas, que las baje con su botón. Sin conexión → "Se cortó la conexión mientras bajaba. Probá de nuevo." y que al probar de nuevo se baja solo lo que falta. Sin memoria → que cierre pestañas o baje de a una cadena. Listo → tilde verde y "guardalo desde acá" por si la descarga no arrancó sola (sirve mientras la pestaña esté abierta).
+- **Transferencia:** cada "Descargar todo" baja ~160 MB del Storage del proyecto de producción. El plan gratis de Supabase da 5 GB de transferencia por mes para la base, Auth y Storage juntos (unas 30 bajadas completas) y, pasado el tope, Supabase puede restringir el proyecto entero, base incluida. Por eso lo bajado no se vuelve a bajar en la misma pestaña, y la página y el mail de los precios (`aviso_descargar_todo` en `links.json`) piden bajarlo una vez y compartir el archivo, no el link. Si con eso no alcanza, hay que sacar las partes de este Storage.
+- **Celular:** una columna; los botones de cada cadena bajan abajo de su nombre.
+- **Datos para probarla:** el entorno de pruebas no tiene precios en su Storage. Se puede probar sin `m`, con un link de otro lado y con uno vencido. La lógica tiene sus pruebas: `npm run test:precios` (leer y escribir ZIP, unir, el manifiesto y, en `descarga.test.ts`, qué respuesta del Storage es "vencieron", "no sirve" o "ya no están", lo que queda en la pestaña y Cancelar). Las partes y el manifiesto con que se prueba (`frontend/lib/precios/contrato/`) los arman los scripts de Python de verdad: si dejan de ser así, falla `backend/tests/test_contrato_descargar_todo.py`, que dice cómo regenerarlos.
+- **Código:** `frontend/app/descargas/precios/page.tsx`, `frontend/lib/precios/descarga.ts` (bajar, lo que queda en la pestaña y los mensajes), `frontend/lib/precios/unir.ts`, `backend/scripts/subir_precios.py` (el manifiesto) y `backend/scripts/scrapeo_por_sucursal.py` (las partes).
+- **Puntos a mirar:** no pide sesión y es así a propósito: no lo marques como hallazgo de seguridad. Lo que sí sería un hallazgo: que acepte links de otro host, o que algo de lo bajado se mande a algún servidor.
+
 ### Tenés que actualizar tu contraseña (pantalla obligatoria, sin dirección propia)
 - **Para qué sirve:** obliga a elegir una contraseña propia antes de usar la plataforma.
 - **Quién la ve:** quien tiene una contraseña que le puso otra persona (cuenta recién creada o reseteada desde el panel) o quien no la cambia hace **más de 60 días** (`_PASSWORD_MAX_AGE_DAYS` en `backend/app/core/deps.py`). **Los locales nunca**: comparten la contraseña a propósito.
@@ -136,7 +148,17 @@ Cómo leerlo:
   - Las del calendario respetan los mundos y el alcance de cada persona. Sus propias tareas le llegan siempre, aunque la acción quede fuera de lo que ve.
   - Hasta 4 vueltas de herramientas por pregunta.
 - **Dictado:** Don Tino **no tiene micrófono**. El dictado de la plataforma es otra cosa: "Dictar el pedido" en una tarea o en el formulario de entregas (`frontend/components/ia/DictarBrief.tsx`, reconocimiento de voz del navegador). La IA lo ordena en campos (`POST /ia/brief/ordenar`, pide `calendario.tareas`, `calendario.edit` o `calendario.pedidos`). Lo mapea la zona del calendario.
-- **Puntos a mirar (lo que sabe Don Tino):** el texto fijo está desactualizado. Se presenta como "MKTG Platform"; dice que hay "19 permisos" (son 32) y lista solo algunos; dice que Administración es "solo Superadmin" (entra cualquiera con `platform.admin`); usa "mundos" en el sentido viejo de cenefas ("Redexpres, Rompe Precios, Parrilla y Vinos... un mundo solo agrupa las plantillas"), que choca con los mundos de hoy. Además pide "tono formal, sin coloquialismos" mientras el personaje es "cálido, rioplatense". Y la cantidad de cadenas de precios no coincide entre lugares: 17 (Don Tino), 14 y 13 (Guía de uso), "más de 10" (login).
+- **Puntos a mirar (lo que sabe Don Tino):** el texto fijo está desactualizado. Se presenta como "MKTG Platform"; dice que hay "19 permisos" (son 35) y lista solo algunos; dice que Administración es "solo Superadmin" (entra cualquiera con `platform.admin`); usa "mundos" en el sentido viejo de cenefas ("Redexpres, Rompe Precios, Parrilla y Vinos... un mundo solo agrupa las plantillas"), que choca con los mundos de hoy. Además pide "tono formal, sin coloquialismos" mientras el personaje es "cálido, rioplatense". Y la cantidad de cadenas de precios no coincide entre lugares: 17 (Don Tino), 14 y 13 (Guía de uso), "más de 10" (login).
+
+### Clara, la cara del Escuadrón — `/clara`
+- **Para qué sirve:** hablar con Clara, la comunicadora del Escuadrón Lechuza, con la voz o escribiéndole (pedido de Ivan, 02/12/2026). Contesta en voz alta y por escrito: quiénes son, cuándo trabajan, cómo pedirles un cambio, cómo se publica (A PRUEBAS, A PRODUCCIÓN, NO) y cómo se usa la plataforma (lleva la guía de uso). No consulta datos ni cambia nada: eso es de Don Tino.
+- **Quién la ve:** con `ai.clara` (o superadmin). Menú: Herramientas → ESCUADRÓN LECHUZA → "Clara", en todos los mundos. Sin el permiso, "No tenés acceso a Clara". Una cuenta externa no llega (la manda a su tablero, y el servidor contesta 403). Ningún rol lo trae en las bases que ya existen; el rol Admin de una base nueva, sí. A los demás se les tilda a mano.
+- **Qué hay:** la cara dibujada en un círculo (respira, parpadea, cambia de cara al escuchar, pensar y hablar, y mueve la boca con la voz), el estado ("Te escucho" con un punto rojo, "Pensando…", "Hablando"), el subtítulo de lo que dice (o de lo que va entendiendo, en cursiva), el botón grande ("Hablar con Clara", "Dejar de escuchar", "Cancelar", "Callar"), "Voz prendida/apagada", "Ajustes" (empezar a escuchar al entrar, la voz y "Probar la voz", "Borrar la conversación") y "¿Qué pasa con lo que digo?". Al lado, la conversación escrita y el campo "Escribile a Clara…" (en el celular, abajo y plegada: "Ver la conversación (N)"). Sin la burbuja de Don Tino.
+- **Qué se puede hacer:** `POST /clara/hablar` (con streaming; 15 por minuto, 150 por persona por día con `CLARA_POR_DIA_Y_PERSONA`, hasta 2.000 caracteres, manda los últimos 10 mensajes) y `GET /clara/estado`. Escape la calla. `CLARA_ACTIVA=false` la apaga sin desplegar.
+- **Estados:** al entrar arranca sola (saluda y escucha) solo si el micrófono ya está permitido, se llegó tocando el menú y el ajuste está prendido; si no, el primer toque pide el micrófono, saluda y escucha. Pensando más de 8 s: "Estoy tardando más de lo normal…". Se pausa a los 90 s sin voz y al ocultar la pestaña (no vuelve sola). En Firefox (sin reconocimiento de voz) se le escribe y contesta en voz alta. Apagada o sin IA: "Clara está descansando".
+- **Datos para probarla:** con el superadmin. La IA está simulada: contesta con frases armadas a "hola", "¿quiénes son?", "¿cuándo trabajan?", "¿cómo les pido un cambio?", "¿cómo se publica?", "clientes VIP" y "¿sos una persona?"; "falla la ia", "cortate" y "no contestes" muestran los errores. El Chromium del recorrido no tiene voces ni reconocimiento: tiene que quedar prolijo en modo texto, sin bucles ni errores rojos. Con el local de prueba: "No tenés acceso a Clara".
+- **Código:** `frontend/app/(dashboard)/clara/page.tsx`, `frontend/components/clara/`, `frontend/lib/clara/`, `frontend/store/clara.ts`, `backend/app/api/routes/clara.py`, `backend/app/services/clara.py`.
+- **Puntos a mirar:** la voz depende del navegador y de la máquina (en Edge suele haber voces "Natural" de Uruguay y Argentina; en Chrome suena neutra). Donde el navegador no avisa cada palabra (Chrome con las voces de Google), la boca sigue una estimación. En Safari la primera vez hace falta un toque. Lo que sabe del Escuadrón está copiado en `backend/app/services/clara.py`.
 
 ### Dashboard de medios — `/dashboard`
 - **Para qué sirve:** resumen de la pauta digital: inversión, clics, conversiones y ROAS por plataforma.
@@ -393,6 +415,7 @@ De arriba abajo:
 | COMERCIAL | Buscar precios | `precios.search` | Tienda Inglesa |
 | COMERCIAL | Listas de monitoreo | `precios.search` | Tienda Inglesa |
 | CONFIGURACIÓN | Administrador | `platform.admin` | todos |
+| ESCUADRÓN LECHUZA | Clara (`/clara`) | `ai.clara` | todos |
 | GUÍA | Don Tino, el asistente (`/home`) | `ai.don_tino` | todos |
 | GUÍA | Guía de uso | ninguno | todos |
 
@@ -457,7 +480,7 @@ Sospecha: quien no tiene barra **no tiene cómo ver sus avisos en el celular** (
 - **Local (login de sucursal):** un usuario con un local asignado (`LocalAsignacion`). Su llave es el local, no un permiso: "Mi pedido" y "Fotos para subir". No cambia su contraseña ni vence a los 60 días.
 - En la pantalla, `hasPermission` (`frontend/lib/permissions.ts`) deja pasar al superadmin igual que el servidor. Lo que de verdad cuida es el servidor (`require_permission` en `backend/app/core/deps.py`).
 
-### 3.2 Los 32 permisos
+### 3.2 Los 35 permisos
 
 Catálogo: `ALL_PERMISSIONS` en `backend/app/models/role.py`. Columnas de roles = con qué arranca cada rol en una base nueva (A = Admin, U = Usuario, V = Viewer, que puede tenerlo tildado).
 
@@ -495,6 +518,9 @@ Catálogo: `ALL_PERMISSIONS` en `backend/app/models/role.py`. Columnas de roles 
 | `ai.tinin` | Tinín: descripciones con IA en el Convertidor. | sí | sí | |
 | `ai.triada` | La Triada / Análisis IA (`/analytics`) y el resumen de debates de Don Tino. | sí | sí | |
 | `ai.dogti` | DogTi: lectura de facturas y chat del presupuesto en Finanzas. | sí | | |
+| `ai.clara` | Clara (`/clara`): hablarle con la voz o escribiéndole. No es confidencial; como Don Tino, está en todos los mundos (a un local no lo vuelve "del equipo"). | sí | | |
+| `clientes_vip.view` | Clientes VIP: el tablero y su informe por mail. Confidencial: ningún rol lo trae, se tilda a mano. | | | puede |
+| `clientes_vip.cargar` | Cargar los archivos mensuales de Clientes VIP. Confidencial: se tilda a mano. | | | |
 
 Notas:
 - El rol **Usuario** trae 18 permisos y **no** trae `calendario.tareas`, `calendario.retail_media`, Redexpres, Finanzas, RRSS ni DogTi.
@@ -505,8 +531,8 @@ Notas:
 
 | Rol | Arranca con | Notas |
 |---|---|---|
-| Superadmin | los 32 | De sistema. "No asignable desde el panel". El que de verdad manda es la marca `is_superuser`. |
-| Admin | los 32 | De sistema. Se pueden destildar por persona. No puede modificar a otro Admin ni al superadmin, ni sus propios permisos. |
+| Superadmin | los 35 | De sistema. "No asignable desde el panel". El que de verdad manda es la marca `is_superuser`. |
+| Admin | 33: todos menos los dos de Clientes VIP (se dan a mano) | De sistema. Se pueden destildar por persona. No puede modificar a otro Admin ni al superadmin, ni sus propios permisos. |
 | Usuario | 18 (cenefas, medios, precios, calendario view, edit y pedidos, IA menos DogTi) | De sistema. |
 | Viewer | ninguno | De sistema. Solo puede tener permisos `.view`. |
 | Roles nuevos | lo que se elija | Los crea quien tiene `platform.users.manage`, con permisos que él mismo tenga. |

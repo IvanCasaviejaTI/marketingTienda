@@ -11,6 +11,15 @@ Storage (no para la base).
 2. Sube los .xlsx de la carpeta (los que lista indice.json).
 3. Arma un link de descarga por archivo, que dura 7 días (el máximo de S3:
    justo hasta el lunes siguiente), y los deja en links.json para el mail.
+4. Sube el manifiesto de la semana (manifiesto.json), con su link de 7 días: por
+   cadena, el nombre del Excel unido y sus partes, cada una con su link y sus
+   sucursales. Lo lee la página «Descargar todo» (frontend/app/descargas/precios),
+   que junta las partes en el navegador (Ivan, 02/12/2026: «un botón que diga
+   descargar todo»). El link a esa página queda en links.json («descargar_todo»).
+5. Deja en links.json, para que el mail lo diga tal cual, cuánto baja cada
+   «Descargar todo» y de qué tope («aviso_descargar_todo»): el Storage es el del
+   proyecto de producción, y el plan gratis de Supabase da 5 GB de transferencia
+   por mes para la base, Auth y Storage juntos (revisión del 02/12/2026).
 
     python scripts/subir_precios.py --destino /tmp/precios/excel
 
@@ -19,6 +28,8 @@ Necesita, en variables de entorno (las pasa la rutina; no van al repo):
     PRECIOS_S3_REGION     la región del proyecto (por ejemplo, us-east-1)
     PRECIOS_S3_KEY_ID     y PRECIOS_S3_SECRET: la clave S3 del Storage
     PRECIOS_S3_BUCKET     por defecto, precios-semana
+    PRECIOS_PAGINA_DESCARGA  la página «Descargar todo»; por defecto, la de
+                          producción (PAGINA_DESCARGA, abajo)
 """
 from __future__ import annotations
 
@@ -28,11 +39,25 @@ import logging
 import os
 import sys
 import unicodedata
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 log = logging.getLogger("subir_precios")
 SIETE_DIAS = 7 * 24 * 3600
 TOPE_MB = 50.0
+PAGINA_DESCARGA = "https://core-tienda.vercel.app/descargas/precios"
+# Lo que da el plan gratis de Supabase de transferencia por mes, para la base, Auth y
+# Storage juntos. Pasado el tope, Supabase puede restringir el proyecto entero, base incluida.
+TOPE_TRANSFERENCIA_GB = 5
+
+
+def aviso_de_transferencia(mb: float) -> str:
+    """Lo que dice el mail de los precios debajo del link de «Descargar todo» (revisión del
+    02/12/2026): cada bajada completa sale del Storage del proyecto de producción."""
+    return (f"Cada «Descargar todo» baja unos {max(1, round(mb))} MB del Storage de la plataforma, que en el plan "
+            f"gratis tiene un tope de {TOPE_TRANSFERENCIA_GB} GB de transferencia por mes compartido con su base de "
+            "datos: conviene bajarlo una vez y compartir el archivo, no el link.")
 
 
 def clave_segura(nombre: str) -> str:
@@ -60,19 +85,45 @@ def _cliente():
     )
 
 
+def armar_manifiesto(indice: dict, links: list[dict], vence: str) -> dict:
+    """Lo que lee la página «Descargar todo»: por cadena, el nombre del Excel unido
+    (con tilde: es el nombre que ve pricing), sus filas y sus partes en orden, cada
+    una con su link, sus filas y sus sucursales con cuántos productos trae cada una."""
+    cadenas: dict[str, dict] = {}
+    for a in links:  # en el orden de indice.json: las cadenas, en el orden de siempre
+        c = cadenas.setdefault(a["cadena"], {"cadena": a["cadena"], "archivo": f"Precios {a['cadena']} {indice['fecha']}.xlsx",
+                                             "filas": 0, "mb": 0.0, "partes": []})
+        c["partes"].append({"parte": a.get("parte") or 1, "url": a["url"], "archivo": a["archivo"],
+                            "filas": a["filas"], "mb": a.get("mb") or 0,
+                            "sucursales": [{"nombre": s, "productos": a["productos"][s]} for s in a["sucursales"]]})
+        c["filas"] += a["filas"]
+        c["mb"] = round(c["mb"] + (a.get("mb") or 0), 1)
+    for c in cadenas.values():
+        c["partes"].sort(key=lambda p: p["parte"])
+    return {"version": 1, "fecha": indice["fecha"], "vence": vence, "cadenas": list(cadenas.values()),
+            "faltan": indice.get("faltan") or []}
+
+
 def subir(destino: Path, s3=None, bucket: str | None = None) -> dict:
     bucket = bucket or os.environ.get("PRECIOS_S3_BUCKET", "precios-semana")
     indice = json.loads((destino / "indice.json").read_text(encoding="utf-8"))
     archivos = indice.get("archivos") or []
     if not archivos:
         raise SystemExit("indice.json no trae archivos: no hay nada para subir (y no se borra lo anterior).")
+    mb_total = 0.0
     for a in archivos:
         ruta = destino / a["archivo"]
         if not ruta.exists():
             raise SystemExit(f"Falta {a['archivo']}: no se sube nada (y no se borra lo anterior).")
         mb = ruta.stat().st_size / 1_048_576
+        mb_total += mb
         if mb > TOPE_MB:
             raise SystemExit(f"{a['archivo']} pesa {mb:.1f} MB: el Storage acepta hasta {TOPE_MB:.0f}.")
+        productos = a.get("productos")
+        if not isinstance(productos, dict) or any(s not in productos for s in a.get("sucursales") or []):
+            raise SystemExit(f"indice.json no dice cuántos productos trae cada sucursal de {a['archivo']} (es de "
+                             "antes de «Descargar todo»): hay que volver a armar los Excel con scrapeo_por_sucursal.py. "
+                             "No se sube nada (y no se borra lo anterior).")
     s3 = s3 or _cliente()
     # El bucket se crea la primera vez (privado: por S3, Supabase los crea privados).
     try:
@@ -92,18 +143,37 @@ def subir(destino: Path, s3=None, bucket: str | None = None) -> dict:
         s3.delete_object(Bucket=bucket, Key=k)
     log.info("Borrados %d archivos de la semana anterior", len(viejos))
 
-    # 2 y 3. Se sube lo nuevo y se arma el link de cada uno.
+    # 2. Se sube lo nuevo.
     tipo = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    links = []
+    claves = []
     for a in archivos:
         clave = f"{indice['fecha']}/{clave_segura(a['archivo'])}"
         s3.upload_file(str(destino / a["archivo"]), bucket, clave, ExtraArgs={"ContentType": tipo})
-        url = s3.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": clave},
-                                        ExpiresIn=SIETE_DIAS)
-        links.append({**a, "url": url})
+        claves.append(clave)
         log.info("Subido %s (%.1f MB)", a["archivo"], a.get("mb") or 0)
-    salida = {"fecha": indice["fecha"], "vence_en_dias": 7, "archivos": links,
-              "cadenas": indice.get("cadenas"), "faltan": indice.get("faltan")}
+
+    # 3. El link de cada uno, todos juntos al final. «vence» se toma antes de
+    # firmar el primero: ningún link deja de andar antes de esa hora.
+    def firmar(clave: str) -> str:
+        return s3.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": clave}, ExpiresIn=SIETE_DIAS)
+
+    vence = (datetime.now(timezone.utc) + timedelta(seconds=SIETE_DIAS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    links = [{**a, "url": firmar(clave)} for a, clave in zip(archivos, claves)]
+
+    # 4. El manifiesto, para la página «Descargar todo», y el link a esa página.
+    manifiesto = armar_manifiesto(indice, links, vence)
+    (destino / "manifiesto.json").write_text(json.dumps(manifiesto, ensure_ascii=False, indent=1), encoding="utf-8")
+    clave = f"{indice['fecha']}/manifiesto.json"
+    s3.upload_file(str(destino / "manifiesto.json"), bucket, clave,
+                   ExtraArgs={"ContentType": "application/json; charset=utf-8"})
+    pagina_descarga = os.environ.get("PRECIOS_PAGINA_DESCARGA") or PAGINA_DESCARGA
+    descargar_todo = f"{pagina_descarga}?m={quote(firmar(clave), safe='')}"
+    log.info("Subido el manifiesto: «Descargar todo» va a %s", pagina_descarga)
+
+    # 5. Lo que el mail dice debajo de ese link: cuánto baja y de qué tope.
+    salida = {"fecha": indice["fecha"], "vence_en_dias": 7, "vence": vence, "descargar_todo": descargar_todo,
+              "aviso_descargar_todo": aviso_de_transferencia(mb_total),
+              "archivos": links, "cadenas": indice.get("cadenas"), "faltan": indice.get("faltan")}
     (destino / "links.json").write_text(json.dumps(salida, ensure_ascii=False, indent=1), encoding="utf-8")
     return salida
 
@@ -114,7 +184,7 @@ def main() -> int:
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
     salida = subir(Path(args.destino))
-    log.info("Listo: %d links, vencen en 7 días (links.json)", len(salida["archivos"]))
+    log.info("Listo: %d links y el de «Descargar todo», vencen el %s (links.json)", len(salida["archivos"]), salida["vence"])
     return 0
 
 

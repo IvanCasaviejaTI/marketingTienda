@@ -26,3 +26,5 @@ Hola Ivan. Como pediste, te presentamos al equipo: somos 8 y cada uno tiene su o
 - En el informe de cada noche, dos pasos y solo de Ivan (desde el 01/12/2026): **A PRUEBAS** lo sube al entorno de pruebas para verlo; después, **A PRODUCCIÓN** lo publica; **NO** lo descarta. «ok» ya no publica.
 
 Sofía
+
+<!-- Si esto cambia, cambiá también lo que sabe Clara en backend/app/services/clara.py (la cara del Escuadrón en /clara). -->
