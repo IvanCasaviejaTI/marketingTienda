@@ -46,6 +46,16 @@ ok('Mi pedido: sin local, no', !puedeEntrar('/redexpres/mi-pedido', ana))
 ok('lo que no pide nada, todos', puedeEntrar('/ayuda', ana))
 ok('sin usuario (falló la red) no se le dice que no', puedeEntrar('/facturacion', null))
 
+console.log('Clara (02/12/2026): con su permiso, en todos los mundos')
+ok('/clara pide ai.clara', requisitoDe('/clara')?.permisos.join() === 'ai.clara')
+ok('se dice «a Clara»', aLaHerramienta(requisitoDe('/clara')?.nombre ?? '') === 'a Clara')
+ok('sin el permiso no entra', !puedeEntrar('/clara', usuario({ permissions: ['calendario.view', 'ai.don_tino'] })))
+ok('con el permiso, sí', puedeEntrar('/clara', usuario({ permissions: ['ai.clara'] })))
+ok('el superadmin, sí', puedeEntrar('/clara', usuario({ is_superuser: true, permissions: [] })))
+for (const mundo of ['tienda_inglesa', 'tienda_express', 'redexpres', 'tienda_viajes', 'tienda_farma']) {
+  ok(`/clara está en ${mundo}`, rutaEnMundo('/clara', mundo))
+}
+
 console.log('Medios y finanzas en todos los mundos; la planilla, solo en Redexpres (20/11/2026)')
 for (const ruta of ['/dashboard', '/canales', '/campaigns', '/analytics', '/settings', '/facturacion', '/facturacion/cuentas']) {
   ok(`${ruta} está en Redexpres`, rutaEnMundo(ruta, 'redexpres'))

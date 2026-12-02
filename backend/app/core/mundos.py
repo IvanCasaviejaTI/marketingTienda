@@ -28,11 +28,13 @@ from fastapi import HTTPException, status
 
 MUNDO_POR_DEFECTO = "tienda_inglesa"
 
-# Permisos de algo que está en todos los mundos (el chat de Don Tino): no dicen
-# de qué negocio es la persona. Los 60 logins de sucursal de Redexpres tienen
-# solo este (visto en una copia de producción el 15/11/2026): sin esto la
-# 0060 los dejaba también en Tienda Inglesa.
-PERMISOS_DE_TODOS_LOS_MUNDOS = frozenset({"ai.don_tino"})
+# Permisos de algo que está en todos los mundos (el chat de Don Tino y, desde
+# el 02/12/2026, Clara): no dicen de qué negocio es la persona. Los 60 logins
+# de sucursal de Redexpres tienen solo el de Don Tino (visto en una copia de
+# producción el 15/11/2026): sin esto la 0060 los dejaba también en Tienda
+# Inglesa. Y a un local al que le tilden Clara no lo vuelve "del equipo".
+# La 0060 tiene su propia copia, congelada: no se toca.
+PERMISOS_DE_TODOS_LOS_MUNDOS = frozenset({"ai.don_tino", "ai.clara"})
 
 
 def es_del_equipo_de_tienda_inglesa(permisos) -> bool:

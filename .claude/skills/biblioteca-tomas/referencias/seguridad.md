@@ -28,7 +28,7 @@ algunas: en un informe, nombrá la categoría y no el número.
 | Configuración insegura | Documentación abierta, CORS amplio, modo debug | No se tocan sin motivo |
 | Componentes vulnerables o viejos | Dependencia nueva; actualización que cambia comportamiento (FastAPI 0.139 apagó el límite) | Sin dependencias nuevas salvo necesidad; actualizar con las pruebas de los controles |
 | Identificación y autenticación | Mensajes que dicen si la cuenta existe; fuerza bruta | Mensaje único y bloqueo (ya están), más el límite de pedidos |
-| Integridad de software y datos | Ejecutar una orden sin verificar de dónde viene | Verificar el origen (el «ok» por mail vale solo si viene de verdad de la casilla de Ivan) |
+| Integridad de software y datos | Ejecutar una orden sin verificar de dónde viene | Verificar el origen (las palabras clave por mail, A PRUEBAS y A PRODUCCIÓN, valen solo si vienen de verdad de la casilla de Ivan) |
 | Registro y monitoreo | Acciones de administración sin rastro | `AuditLog` con quién, qué y desde dónde |
 | SSRF | El servidor pide una URL que escribió alguien | Lista de dominios permitidos, nada de IP internas, timeouts |
 

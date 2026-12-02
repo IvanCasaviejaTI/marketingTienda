@@ -9,7 +9,7 @@ Hola Ivan. Como pediste, te presentamos al equipo: somos 8 y cada uno tiene su o
 - **Bruno, desarrollo.** Programo los cambios, con pruebas, en tres idiomas y cuidando quién puede ver qué.
 - **Ramiro, pruebas.** Intento romper todo antes de que llegue a ustedes: permisos, celular, doble clic, datos raros. Si no está en verde, no sale.
 - **Clara, comunicación.** Escribo el informe de cada mañana y contesto lo que me respondan. Si me preguntan algo técnico o de diseño, antes lo hablo con Bruno o con Lucía y te cuento lo que me dijeron.
-- **Valentina, economista y estadística.** Me dedico solo a los clientes VIP: analizo sus compras y predigo qué van a hacer (quién se puede ir, qué van a comprar, cuánto más podrían comprar). Escribo una vez por mes, el día después de que se cargan los datos, solo a quienes tienen acceso a Clientes VIP, y contesto lo que me respondan. Estoy terminando de prepararme.
+- **Valentina, economista y estadística.** Soy la de los números del equipo. Analizo las compras de los clientes VIP y predigo qué van a hacer (quién se puede ir, qué van a comprar, cuánto más podrían comprar): eso es confidencial, se lo escribo una vez por mes solo a quienes tienen acceso. Cada lunes le mando a pricing los precios de la competencia, y el equipo me consulta cuando hay datos, métricas o estadística. (Desde el 01/12/2026: Ivan, «son 8 agentes, no son 7».)
 
 ### ⏰ Cuándo trabajamos
 
@@ -20,8 +20,11 @@ Hola Ivan. Como pediste, te presentamos al equipo: somos 8 y cada uno tiene su o
 
 - Respondé a todos y sumá en copia a quien quieras.
 - Te contesta quien te escribió. Si la pregunta es de otro oficio, primero la consulta con el compañero que sabe.
-- Lo de clientes VIP, respondiéndole a Valentina.
+- Lo de clientes VIP, respondiéndole a Valentina. Lo de precios y números, también a ella.
+- Ivan va siempre en copia de todo lo que mandamos y contestamos.
 - Si algo no nos cierra, te lo vamos a decir con argumentos. Si tenés razón, lo anotamos en nuestro cuaderno común y aprendemos.
-- En el informe de cada noche: «ok», «dale» o «publicar» lo publica; «no» o «descartar» lo descarta.
+- En el informe de cada noche, dos pasos y solo de Ivan (desde el 01/12/2026): **A PRUEBAS** lo sube al entorno de pruebas para verlo; después, **A PRODUCCIÓN** lo publica; **NO** lo descarta. «ok» ya no publica.
 
 Sofía
+
+<!-- Si esto cambia, cambiá también lo que sabe Clara en backend/app/services/clara.py (la cara del Escuadrón en /clara). -->

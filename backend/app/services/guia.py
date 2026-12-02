@@ -1,17 +1,19 @@
-"""La guía de uso de Core Tienda: UNA sola fuente para la pantalla y para Don Tino.
+"""La guía de uso de Core Tienda: UNA sola fuente para la pantalla, Don Tino y Clara.
 
 Pedido de Ivan (25/11/2026): "hay que actualizar la guía de uso y fijarse que
 Don Tino pueda manejar toda la app". La guía de /ayuda estaba en los archivos
 de idioma y se había quedado en septiembre (cenefas, medios, la planilla), sin
 el calendario, las tareas ni el tablero; y Don Tino tenía su propio texto,
-aparte, que también se iba quedando viejo. Ahora las dos cosas salen de acá:
+aparte, que también se iba quedando viejo. Ahora todo sale de acá:
 
 - la pantalla pide GET /guia y muestra las secciones que la persona puede usar
   (ver `secciones_para`);
 - Don Tino lleva la guía entera en su prompt (`como_texto`) y, en el bloque de
-  cada conversación, qué secciones puede usar quien le pregunta.
+  cada conversación, qué secciones puede usar quien le pregunta;
+- Clara (02/12/2026, app/services/clara.py) la lleva igual, para explicar en
+  voz alta cómo se hace algo.
 
-Si cambia cómo se usa algo, se cambia ACÁ y queda al día en los dos lados.
+Si cambia cómo se usa algo, se cambia ACÁ y queda al día en todos lados.
 
 Quién ve cada sección (`quienes`):
 - "equipo": la gente de Tienda (cualquier cuenta que no sea externa y tenga
@@ -555,6 +557,31 @@ SECCIONES: tuple[Seccion, ...] = (
             ), numerada=True, permisos=("clientes_vip.cargar",)),
         ),
     ),
+    # Clara (02/12/2026): la cara del Escuadrón Lechuza, con su página. Va
+    # antes de Don Tino; como él, está en todos los mundos (un local al que se
+    # la tilden también ve cómo se usa).
+    Seccion(
+        clave="clara", titulo="Clara, la cara del Escuadrón Lechuza", icono="AudioLines", ruta="/clara",
+        quienes=frozenset({EQUIPO, LOCAL}), permisos=("ai.clara",),
+        resumen="Hablale con la voz: te cuenta quiénes somos, cómo trabajamos y cómo pedirnos un cambio.",
+        partes=(
+            Parte("Cómo se usa", (
+                "En **Herramientas → Escuadrón Lechuza → Clara**. Tocá **Hablar con Clara** y contale lo que "
+                "quieras: te contesta en voz alta y por escrito.",
+                "Si el micrófono ya está permitido, al entrar te saluda y empieza a escucharte sola. Para "
+                "cortarla mientras habla, **Callar**.",
+                "También le podés escribir: es lo mismo.",
+            )),
+            Parte("Tu micrófono", (
+                "Escucha solo con esa pantalla abierta, y se ve: el punto rojo y «Te escucho».",
+                "Lo que decís lo pasa a texto tu navegador; a Core Tienda llega solo el texto. No se guarda "
+                "ni el audio ni la conversación.",
+            )),
+            Parte("Qué no hace", (
+                "No consulta tus tareas ni el calendario (eso, Don Tino) y no cambia nada de la plataforma.",
+            )),
+        ),
+    ),
     Seccion(
         clave="don-tino", titulo="Don Tino, el asistente", icono="MessageCircle",
         quienes=frozenset({EQUIPO, LOCAL}), permisos=("ai.don_tino",),
@@ -600,12 +627,14 @@ SECCIONES: tuple[Seccion, ...] = (
 def audiencias_de(usuario, tiene_local: bool) -> frozenset[str]:
     """Qué tipo de cuenta es: la agencia, un local, el equipo (o local y
     equipo a la vez, como quien carga la planilla y tiene un local). Pura."""
-    from app.core import externos
+    from app.core import externos, mundos
 
     if externos.es_externo(usuario):
         return frozenset({AGENCIA})
     permisos = set(getattr(usuario, "permissions", None) or [])
-    del_equipo = bool(getattr(usuario, "is_superuser", False)) or bool(permisos - {"ai.don_tino"})
+    # Don Tino y Clara están en todos los mundos: tenerlos no hace a nadie
+    # "del equipo" (un local con Clara sigue siendo un local).
+    del_equipo = bool(getattr(usuario, "is_superuser", False)) or bool(permisos - mundos.PERMISOS_DE_TODOS_LOS_MUNDOS)
     out = set()
     if del_equipo:
         out.add(EQUIPO)
