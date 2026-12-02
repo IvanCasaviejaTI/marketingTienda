@@ -1,0 +1,159 @@
+# Las cadenas: API, topes y trampas
+
+Lo que se sabe de cada una, del código de `backend/scripts/scrapeo_total.py` y
+`backend/app/services/scraper/`. Cuando aprendas algo nuevo de una cadena, sumalo acá con la fecha, en el
+mismo PR del arreglo.
+
+Los topes de tiempo están en `precios_de_la_semana.sh`: GDU 60 min, FarmaShop 90, El Dorado 45, Ta-Ta 30
+y el resto 20.
+
+Lo que cada bajada deja en `resumen.json` (lo que lee el veredicto): `cobertura` (`publica`, lo que el
+sitio dice que tiene, `null` si no se pudo leer; `vistos` y `con_precio`, en la misma unidad),
+`sucursales` (lo mismo por sucursal, con sus `filas` y `fallidos`), `fallidos` y `fallidos_total` (lo
+que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra` (lo propio de GDU),
+`estado`, `error`, `segundos` y `limitada`. Las pruebas de cada bajada, con sitios falsos, están en
+`tests/test_cobertura_scrapeo.py` y `tests/test_scrapeo_magento.py`.
+
+## GDU: Disco, Devoto y Géant
+
+- **Código:** `bajar_gdu`; `app/services/scraper/gdu_rest.py` (también lo usa la búsqueda de Precios).
+- **API:** los microservicios de GDU, con un token público.
+  - Token: `oauth.disco.com.uy/connect/token` (`client_credentials`, `gdu-blazor`). Dura unos 15 días y
+    se guarda en `<carpeta>/cache/`.
+  - Catálogo: `gdu-products.azurewebsites.net/api/accounts/gdu/products` (`Page`, `ItemsPerPage`,
+    `IsActive=true`).
+  - Precios: `gdu-productsprices.azurewebsites.net/api/accounts/gdu/products-prices/active`
+    (`ProductsIds`, repetido).
+  - Sucursales: `gdu-branchoffices.azurewebsites.net/api/accounts/gdu/branch-offices` (sin token).
+- **Topes:** 100 por página (si pedís más, te da 100). 100 ids por consulta de precios (más, y corta sin
+  avisar).
+- **Trampas:**
+  - Solo valen las listas de precios con id numérico: `_YA` es la de la tarjeta, `_NORMAL` la de lista y
+    `discouy*` la de la web.
+  - La cadena de cada sucursal sale del rango del id (Disco 100-199, Devoto 3000-3999, Géant 1501 y
+    5201) y, si no, del nombre. Hay ids que no son tiendas (`CDPerimetral`, `Marketplace`, `SUC-01`,
+    `string`, `{{branchId}}`, `2606`).
+  - La API de precios publica tres listas numéricas que no son ninguna sucursal: 131, 179 y 3115 (no
+    están en la API de sucursales, que tiene 107 entradas, todas activas; visto el 02/12/2026 en cinco
+    páginas del catálogo). Están en `_GDU_LISTAS_SIN_SUCURSAL`, en `scrapeo_total.py`.
+  - Si la lista de sucursales en vivo no contesta, se usa `sucursales_gdu.json`. Una vez quedó vieja y
+    costó 27 sucursales: `scripts/actualizar_sucursales_gdu.py` la regenera. Una lista con precio que no
+    está en la de sucursales (ni en las de arriba) sale en `extra.sucursales_desconocidas`: puede ser una
+    sucursal nueva.
+  - Los productos en dólares (`FRONT_BACKEND|precioDolar`) vienen en pesos y se pasan a dólares con la
+    cotización compra del BROU (`www.brou.com.uy`). Sin BROU, la del día anterior o 40,0:
+    `extra.cotizacion` lo dice (`BROU`, `cache`, `cache vencida` o `respaldo`) y el veredicto lo marca.
+  - `normalPrice` es el de mostrador; `currentPrice`, el de la promoción o la tarjeta.
+  - Hay sucursales que no publican precios en la web: no es una falla (van en
+    `extra.sucursales_sin_filas`; el 02/12/2026 eran 9). Los productos inactivos quedan afuera a
+    propósito.
+- **Cómo se mide:** productos vistos en el catálogo contra `totalItemCount`. Por sucursal la API no dice
+  cuántos publica: está completa si no quedó ningún lote de precios fallido (cada lote trae todas).
+  Contra el lunes se comparan sus `filas`.
+- **Prueba chica (2 consultas):** la página 1 con `ItemsPerPage=1` (lee `totalItemCount`) y un lote de
+  precios de pocos ids.
+
+## Ta-Ta
+
+- **Código:** `bajar_tata`; `app/services/scraper/tata_graphql.py`.
+- **API:** el GraphQL de `www.tata.com.uy` (`/api/graphql?operationName=ProductsQuery`, GET), sobre VTEX
+  Intelligent Search. La sucursal va en la faceta `channel` (`regionId` = base64 de «SW#» + el
+  vendedor); 15 regiones fijas en `SUCURSALES`.
+- **Topes:** `first` hasta 100 (101 da HTTP 500). `after + first` hasta 2.500 por consulta: más allá no
+  devuelve nada. Por eso va por categoría, y la que declara más de 2.500, por sus hijas. La que declara
+  más de 2.500 y no tiene hijas queda como fallida («se bajan 2.500»).
+- **Trampas:**
+  - El árbol de categorías está guardado (`categorias_tata.json`, niveles 1 y 2). Sale de
+    `tatauy.vtexcommercestable.com.br/api/catalog_system/pub/category/tree/2`: `www.tata.com.uy` no lo
+    publica y la nube puede no llegar a ese dominio. Una categoría nueva se ve como cobertura debajo del
+    99 % sin errores: hay que actualizar el JSON.
+  - Ante un 429 espera 30 s. `_fetch` devuelve `None` cuando falla (no levanta) y no dice por qué: la
+    primera vez que algo falla en la corrida, `bajar_tata` repite esa consulta y deja el motivo en el log
+    («Ta-Ta: repetí una consulta que falló para ver por qué …»).
+- **Cómo se mide:** por sucursal, los SKU vistos (con o sin precio) contra `totalCount` de la búsqueda
+  vacía de esa región. Los que no tienen precio en una sucursal no son filas, pero cuentan como vistos.
+- **Prueba chica (2 consultas):** `totalCount` de una región con `first=1`, y el de una categoría.
+
+## El Dorado
+
+- **Código:** `bajar_eldorado`; `app/services/scraper/eldorado_rest.py`.
+- **API:** VTEX IO Intelligent Search de `www.eldorado.com.uy`:
+  - `/_v/api/intelligent-search/product_search/<ruta>` (`from`, `to`, `count`, `regionId`, `sort`,
+    `hideUnavailableItems=false`);
+  - las facetas, en `/_v/api/intelligent-search/facets/<ruta>`;
+  - los departamentos, en `/api/catalog_system/pub/category/tree/1` (si no contesta, la lista
+    `DEPARTAMENTOS`).
+  17 tiendas con su `regionId` fijo (salen de `/api/checkout/pub/regions` con el código postal).
+- **Topes:** 100 por página; 50 páginas por consulta (5.000; más allá, HTTP 400). Una página recortada
+  (de 1000 a 1008) también da HTTP 400: siempre páginas enteras de 100. Por eso va por departamento y,
+  si uno pasa de 5.000, por sus subcategorías.
+- **Trampas:** el orden por nombre no es estable con nombres repetidos: se repasa ordenado por precio (si
+  el repaso falla, queda como fallido). Un registro por SKU, pero se cuenta por producto (`productId`).
+  Si una tienda cambia su `regionId`, esa sucursal se va a cero o trae otro catálogo.
+- **Cómo se mide:** por tienda, los productos vistos contra `recordsFiltered` de la búsqueda vacía.
+- **Prueba chica (2 consultas):** `recordsFiltered` de una tienda (`from=0&to=0`) y el de un
+  departamento.
+
+## LOi
+
+- **Código:** `bajar_loi`; `live_search._loi_post` y `_extraer_algolia_key`.
+- **API:** Algolia (`90i0mrelm2-dsn.algolia.net`, índice `uy_products`), con la key de búsqueda que el
+  sitio le da a cualquier visitante; filtro `product_enabled:1`.
+- **Topes:** 1.000 resultados por consulta: va por la faceta `category`. Una categoría de más de 1.000
+  queda como fallida (Algolia no da más).
+- **Trampas:** LOi rota la key. Ante un 403 se relee del HTML de `loi.com.uy` (el input oculto
+  `algolia_key` o, desde que el sitio pasó a Next.js, `\"searchKey\":\"…\"`): si cambió la página, la
+  falla está ahí (`tests/test_loi_key.py`). El feed público de LOi (`/api/v1/products.json`) es un
+  subconjunto incompleto: no sirve. La nube necesita el dominio de Algolia habilitado. Una categoría que
+  falla se reintenta al final, después de una pausa (antes cortaba en silencio).
+- **Cómo se mide:** productos vistos contra `nbHits`.
+- **Prueba chica (1 consulta):** `hitsPerPage=1` con la faceta `category`.
+
+## FarmaShop y Pigalle (Magento 2)
+
+- **Código:** `bajar_magento`.
+- **API:** el GraphQL (`POST <base>/graphql`): `products(filter: {category_id: {eq}})`, y `categoryList`
+  para las hijas. Bases: `tienda.farmashop.com.uy` y `www.pigalle.com.uy`. Botiga
+  (`botiga.farmashop.com.uy`) devuelve el mismo catálogo que FarmaShop: queda afuera.
+- **Topes:** la búsqueda vacía da 0: se parte de la raíz (`category_id` 2). Hasta 1.000 por consulta
+  (con 5.000 el servidor corta a los 30 s). FarmaShop tarda hasta 25 s por consulta: timeout de 60 s y
+  3 intentos.
+- **Trampas:**
+  - Paginando, el catálogo se reordena entre una página y otra (empates, réplicas): el 02/12/2026
+    salieron 3.970 de 18.134. Ordenar no sirve: solo acepta `position`, `relevance` y `special_pickup`
+    (se vio con la introspección del GraphQL). Por eso cada categoría va en UNA consulta; la de más de
+    1.000, por sus hijas; lo que cuelga solo de la raíz, barriendo por páginas hasta que una vuelta no
+    trae nada nuevo.
+  - Pigalle devolvió 99 en una página del medio: el barrido va por cantidad de páginas, no hasta la
+    primera corta.
+  - En el barrido, una página que no contesta en ninguna vuelta queda como fallida. El 02/12/2026 las
+    páginas 15, 17 y 18 de la raíz de FarmaShop fallaron los tres intentos en una vuelta y contestaron en
+    la siguiente: esas no cuentan.
+  - **FarmaShop le contesta 403 a la nube** (por país; desde una PC en Uruguay anda): desde el soporte no
+    se puede probar. El código de Magento se prueba de verdad con Pigalle.
+- **Cómo se mide:** SKU vistos contra `total_count` de la raíz.
+- **Prueba chica (2 consultas):** `total_count` de la raíz con `pageSize: 1`, y la lista de sus hijas.
+
+## BlackDog y Electrohogar (WooCommerce)
+
+- **Código:** `bajar_woocommerce`.
+- **API:** la Store API (`<base>/wp-json/wc/store/v1/products?per_page=100&page=N`), sin login. El total
+  viene en las cabeceras `X-WP-Total` y `X-WP-TotalPages` de la primera página. Los precios, en la
+  unidad mínima (`currency_minor_unit`); BlackDog publica en dólares. El GET va sin `Content-Type`
+  (algunos firewalls de WordPress contestan 403).
+- **Topes:** 100 por página.
+- **Trampas:** `www.bde.com.uy` (BlackDog) no existe desde el 01/12/2026: YA CONOCIDO. Una página que
+  falla se reintenta una vez después de una pausa y, si no sale, queda como fallida y se sigue con la
+  próxima (antes cortaba todo lo que venía después); tres seguidas que fallan cortan con `fin: error`.
+  Si la primera no contesta, la cadena se corta.
+- **Cómo se mide:** productos vistos contra `X-WP-Total`.
+- **Prueba chica (1 consulta):** la página 1 con `per_page=1`, para leer la cabecera.
+
+## CoverCompany (Shopify)
+
+- **Código:** `bajar_shopify`.
+- **API:** `<base>/products.json?limit=250&page=N`; una fila por variante.
+- **Cómo se mide:** su API no dice cuántos tiene. Está completa si terminó por fin natural (una página
+  vacía) y sin pedidos fallidos. Se cuentan productos (los vistos, y los que tienen al menos una variante
+  con precio). Una página que falla se reintenta y, si no sale, queda como fallida; tres seguidas cortan
+  con `fin: error`.
