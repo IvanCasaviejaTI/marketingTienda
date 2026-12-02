@@ -49,8 +49,8 @@ NOTAS = {
     "Disco": "Parte de GDU. 31 sucursales.",
     "Devoto": "Parte de GDU. 39 sucursales.",
     "Geant": "Parte de GDU. 2 sucursales.",
-    "Ta-Ta": "Su API deja de devolver resultados pasadas unas páginas por sucursal. 15 sucursales.",
-    "ElDorado": "Su API corta en la posición 2.499 de cada tienda; se juntan las 17.",
+    "Ta-Ta": "Catálogo completo por sucursal: 15 regiones (una por departamento), bajado por categoría.",
+    "ElDorado": "Catálogo completo por tienda: 17 sucursales, bajado por departamento.",
     "LOi": "Sin sucursales: precio único.",
     "FarmaShop": "Sin sucursales. Sus páginas tardan hasta 25 segundos: se baja con reintentos.",
     "Pigalle": "Sin sucursales.",
@@ -64,7 +64,7 @@ _CADENA_FUENTE = {"Disco": "GDU", "Devoto": "GDU", "Geant": "GDU"}
 
 # Cadenas cuyo tope lo pone SU sistema: aunque los números digan menos que el
 # total, no es un corte nuestro. Se explican en NOTAS.
-_PARCIALES_POR_SU_API = {"Ta-Ta", "ElDorado"}
+_PARCIALES_POR_SU_API: set[str] = set()  # Ta-Ta y El Dorado salen completas desde el 02/12/2026
 
 
 def _miles(n: int) -> str:

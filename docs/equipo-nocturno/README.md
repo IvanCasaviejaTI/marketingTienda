@@ -193,9 +193,17 @@ en segundo plano: en la nube una tarea larga se corta a los 30 minutos), arma
 el Excel liviano (`backend/scripts/scrapeo_liviano.py`: una fila por producto
 y cadena) y a las 7 se lo manda a pricing con un resumen, con Ivan en copia. A
 quién va está en las instrucciones de la rutina, no acá. Es el único mail del
-equipo que lleva un adjunto. Necesita que la red del entorno deje pasar los
-sitios de las cadenas: si no llega a ninguno, no le escribe a pricing y le
-avisa a Ivan qué sitio no respondió.
+equipo que lleva un adjunto. El Excel por sucursal (una fila por producto y
+sucursal, un archivo por cadena) va al Storage en partes de menos de 50 MB, y
+`links.json` trae el link de «Descargar todo»: la página pública
+`/descargas/precios`, que junta las partes en el navegador (ver el mapa,
+`plataforma/entrada-admin-diseno.md`). Debajo de ese link, el mail lleva tal
+cual el aviso de `links.json` (`aviso_descargar_todo`): cada «Descargar todo»
+baja unos 160 MB del Storage del proyecto de producción, que en el plan
+gratis tiene un tope de 5 GB de transferencia por mes compartido con la base,
+así que conviene bajarlo una vez y compartir el archivo, no el link. Necesita
+que la red del entorno deje pasar los sitios de las cadenas: si no llega a
+ninguno, no le escribe a pricing y le avisa a Ivan qué sitio no respondió.
 
 ## Cómo probar
 

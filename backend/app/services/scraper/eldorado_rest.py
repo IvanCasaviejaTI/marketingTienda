@@ -10,9 +10,12 @@ APIs:
                                                 hardcodeados en SUCURSALES abajo)
   /_v/api/intelligent-search/product_search  → precios + catálogo con regionId
 
-Limitación conocida: la IS API de ElDorado no soporta filtrado por categoría
-ni ordenamiento (fq= y sort= devuelven HTTP 400).  El máximo accesible es
-posición 0–2499 (2500 productos).  Se itera toda esa ventana por sucursal.
+El buscador deja pedir hasta 50 páginas de hasta 100 productos por consulta
+(5.000; más allá contesta HTTP 400). Con páginas de 50, como antes, el corte
+quedaba en 2.500 y faltaba el 75% del catálogo. El catálogo completo se baja
+por departamento (`category-1/<slug>` en la ruta), ordenado por nombre, y si un
+departamento pasa de 5.000 se trocea por sus subcategorías (las facetas del
+buscador). Probado el 02/12/2026: Montevideo 9.983 de 9.983.
 """
 
 import logging
@@ -29,7 +32,14 @@ _UA      = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0"
 _BASE    = "https://www.eldorado.com.uy"
 _IS_URL  = f"{_BASE}/_v/api/intelligent-search/product_search"
 _IS_PAGE = 50
-_IS_MAX  = 2499   # to= máximo antes de HTTP 400 (límite de la IS de ElDorado)
+_IS_MAX  = 2499   # la búsqueda en vivo sigue con páginas de 50 (no necesita más)
+_IS_PAGINA = 100  # el máximo por página
+_IS_TOPE = 5000   # el máximo por consulta: 50 páginas de 100
+
+# Los departamentos (category-1) por si el árbol en vivo no contesta.
+DEPARTAMENTOS = ["bebidas", "comestibles", "cuidado-personal", "ferreteria", "hogar",
+                 "electro-audio-y-tv", "limpieza", "mascotas", "temporada-y-festivos",
+                 "kiosko", "frescos", "tienda"]
 
 _HEADERS = {
     "User-Agent": _UA,
@@ -118,6 +128,67 @@ def _iter_store_is(region_id: str) -> Iterator[dict]:
 
         from_idx = to_idx + 1
         time.sleep(0.05)
+
+
+# ── Catálogo completo (scrapeo total) ─────────────────────────────────────────
+
+def departamentos() -> list[str]:
+    """Los departamentos de El Dorado, de su árbol de categorías en vivo."""
+    r = _get(f"{_BASE}/api/catalog_system/pub/category/tree/1", {}, timeout=15)
+    return [n["url"].rstrip("/").rsplit("/", 1)[-1] for n in r.json() if n.get("url")]
+
+
+def buscar(ruta: str, region_id: str, desde: int, hasta: int, orden: str = "name:asc") -> dict:
+    """Una página del buscador para una ruta de categorías (\"\" = todo)."""
+    url = f"{_IS_URL}/{ruta}" if ruta else _IS_URL
+    r = _get(url, {
+        "query": "", "count": hasta - desde + 1, "locale": "es-UY",
+        "from": desde, "to": hasta, "regionId": region_id,
+        "hideUnavailableItems": "false", "sort": orden,
+    }, timeout=30)
+    return r.json() or {}
+
+
+def subcategorias(ruta: str, region_id: str) -> list[str]:
+    """Las rutas de las hijas de una ruta (category-N+1), de las facetas."""
+    nivel = ruta.count("category-") + 1
+    r = _get(f"{_BASE}/_v/api/intelligent-search/facets/{ruta}",
+             {"query": "", "locale": "es-UY", "regionId": region_id}, timeout=30)
+    for f in (r.json() or {}).get("facets") or []:
+        if f.get("key") == f"category-{nivel}":
+            return [f"{ruta}/category-{nivel}/{v['value']}" for v in f.get("values") or [] if v.get("value")]
+    return []
+
+
+def parse_items(raw: dict, sucursal: dict) -> list[ProductRecord]:
+    """Un registro por SKU (ítem) con precio: dos SKU del mismo producto son dos
+    filas (Ivan, 02/12/2026). `_parse_product_is` (uno por producto) queda para la
+    búsqueda en vivo."""
+    link_text = raw.get("linkText", "")
+    items = raw.get("items") or []
+    if not link_text or not items:
+        return []
+    cats = raw.get("categories") or []
+    cat = cats[0].strip("/").replace("/", " > ") if cats else None
+    nombre = raw.get("productName") or raw.get("productTitle")
+    out = []
+    for it in items:
+        offer = (it.get("sellers") or [{}])[0].get("commertialOffer", {})
+        precio = offer.get("Price")
+        if not precio:
+            continue
+        lista = offer.get("ListPrice")
+        ref_ids = it.get("referenceId") or []
+        sku = (ref_ids[0].get("Value") if ref_ids else None) or it.get("itemId")
+        out.append(ProductRecord(
+            tienda="ElDorado", url=f"{_BASE}/{link_text}/p",
+            nombre=(it.get("nameComplete") or nombre) if len(items) > 1 else nombre,
+            precio=float(precio), precio_lista=float(lista) if lista and lista != precio else None,
+            sku=str(sku) if sku else None, barcode=str(it["ean"]) if it.get("ean") else None,
+            marca=raw.get("brand") or None, categoria=cat,
+            sucursal_id=sucursal["id"], sucursal_nombre=sucursal["nombre"],
+        ))
+    return out
 
 
 # ── Parser de productos ───────────────────────────────────────────────────────

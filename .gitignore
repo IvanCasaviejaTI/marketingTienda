@@ -8,6 +8,9 @@ gdu_sucursales/
 # de la validación por planilla pasaban en la máquina donde se escribieron y
 # daban 34 errores en cualquier clon limpio (22/09/2026).
 !backend/tests/data/*.xlsx
+# Y las partes de verdad del contrato de «Descargar todo», que leen las pruebas
+# del frontend (las regenera backend/tests/test_contrato_descargar_todo.py).
+!frontend/lib/precios/contrato/*.xlsx
 *.db
 frontend/.env.local.dev
 backend/.env

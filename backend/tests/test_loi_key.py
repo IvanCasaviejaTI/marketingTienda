@@ -29,3 +29,14 @@ def test_no_confunde_el_id_de_la_app_con_la_key():
 def test_la_key_de_arranque_es_la_del_sitio_del_28_09():
     # Si alguien la vuelve a cambiar a mano, que se note en un test.
     assert _LOI_ALGOLIA_API_KEY == "d85010fc1b48ca21fcbb3bb8d5771014"
+
+
+# Desde que loi.com.uy pasó a Next.js (visto el 01/12/2026) ya no hay input
+# oculto: la key viene en el payload del buscador, con las comillas escapadas.
+def test_formato_next_con_comillas_escapadas():
+    html = r'self.__next_f.push([1,"{\"suggest\":{\"appId\":\"90I0MRELM2\",\"searchKey\":\"d85010fc1b48ca21fcbb3bb8d5771014\"}}"])'
+    assert _extraer_algolia_key(html) == "d85010fc1b48ca21fcbb3bb8d5771014"
+
+
+def test_json_sin_escapar():
+    assert _extraer_algolia_key('{"searchKey":"d85010fc1b48ca21fcbb3bb8d5771014"}') == "d85010fc1b48ca21fcbb3bb8d5771014"

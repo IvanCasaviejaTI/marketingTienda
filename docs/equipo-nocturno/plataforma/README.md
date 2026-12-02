@@ -17,6 +17,7 @@ parte acá en el mismo PR.
 | Pantalla | Ruta | Quién | Zona |
 |---|---|---|---|
 | Iniciar sesión, olvidé mi contraseña, nueva contraseña | `/login`, `/forgot-password`, `/reset-password` | Todos | Entrada |
+| Descargar los precios de la semana (pricing) | `/descargas/precios?m=…` | Quien tenga el link del mail de los lunes, sin sesión | Entrada |
 | Elegir mundo | `/mundos` | Quien entra a más de un mundo | Hilo |
 | Don Tino (inicio de muchos) | `/home` | Con `ai.don_tino` (también los locales) | Entrada |
 | Clara | `/clara` | Con `ai.clara` | Entrada |
