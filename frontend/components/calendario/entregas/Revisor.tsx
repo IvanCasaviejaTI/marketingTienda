@@ -12,6 +12,7 @@ import {
   type DetalleEntregas, type Marca, type TipoDecision, type Version,
 } from '@/lib/calendario/entregas'
 import { listaParaElRevisor, piezasDelEnvio, type Hallazgo } from '@/lib/calendario/para-revisar'
+import { rotuloDeArchivo } from '@/lib/calendario/nombres'
 import {
   marcaDesdeObservacion, textoConArchivo, tieneLugar, type ObservacionIA, type RevisionIA,
 } from '@/lib/calendario/revision-ia'
@@ -278,6 +279,10 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
   }
 
   const ordenActiva = actual?.orden ?? 0
+  // De qué archivo es la imagen que se mira (02/12/2026): su nombre y su SKU,
+  // «Header (mobile) 640x260 · SKU 580735». Los envíos de antes no tienen.
+  const archivoActivo = actual?.archivo ? (version.archivos ?? []).find(a => a.id === actual.archivo) ?? null : null
+  const rotulo = archivoActivo ? rotuloDeArchivo(archivoActivo.nombre, archivoActivo.sku) : null
   const numeroActiva = version.imagenes.findIndex(i => i.id === activa) + 1
   // Las imágenes entre las que se cambia: el lugar de la imagen toma el alto
   // de la más alta (25/11/2026). Comparando, las de los dos envíos, así las
@@ -521,7 +526,7 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
       // le deja su columna (ver EnSuLugar).
       claseImagen={comparar ? COMPARANDO
         : version.imagenes.length > 1 ? 'max-h-[34vh] lg:max-h-[calc(100%_-_7.5rem)]' : 'max-h-[34vh] lg:max-h-[calc(100%_-_3rem)]'}
-      etiqueta={t('calendario.revisar.imagenDe', { envio: esteEnvio, n: ordenActiva + 1 })}
+      etiqueta={`${t('calendario.revisar.imagenDe', { envio: esteEnvio, n: ordenActiva + 1 })}${rotulo ? `: ${rotulo}` : ''}`}
       ronda={ronda}
       sinFondo
     />
@@ -612,6 +617,10 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
             <p className={`text-sm ${TEXTO_SUAVE}`}>
               {esteEnvio} · {t('calendario.revisar.loSubio', { nombre: nombre(version.subidaPor) })}
             </p>
+            {/* La imagen que se mira, por su nombre (02/12/2026). */}
+            {rotulo && (
+              <p className={`break-words text-sm font-semibold ${TEXTO}`} title={archivoActivo?.original}>{rotulo}</p>
+            )}
             {(version.comentario || version.link) && (
               <p className="mt-1 whitespace-pre-line break-words text-sm text-slate-300">
                 {version.comentario && (

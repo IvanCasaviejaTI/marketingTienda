@@ -26,6 +26,9 @@ export type ConfigEntregas = {
   brief: Record<string, string>
   fases: { id?: string | null; nombre: string; bloqueada?: boolean }[]
   aprobadores: number[]
+  /** Cada archivo que se entrega lleva el SKU del producto (02/12/2026). Sin
+   *  esto (al crear la tarea), no se muestra el casillero ni se manda. */
+  pideSku?: boolean
 }
 
 export function configInicial(tipo: TipoPieza = 'cenefa'): ConfigEntregas {
@@ -59,6 +62,7 @@ export function configParaEnviar(c: ConfigEntregas): DatosEntregas {
     brief,
     aprobadores: c.aprobadores,
     fases: c.fases.map(f => ({ id: f.id ?? null, nombre: f.nombre.trim() })),
+    ...(c.pideSku !== undefined ? { pideSku: c.pideSku } : {}),
   }
 }
 
@@ -73,7 +77,7 @@ function mover<T>(lista: T[], i: number, paso: number): T[] {
 const BOTON_CHICO =
   'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 active:scale-95 disabled:pointer-events-none disabled:opacity-30 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
 
-export function FormularioEntregas({ valor, onCambiar, personas, responsableId, usuarioId, ocultarTipo = false }: {
+export function FormularioEntregas({ valor, onCambiar, personas, responsableId, usuarioId, ocultarTipo = false, skuFijo = false }: {
   valor: ConfigEntregas
   onCambiar: (c: ConfigEntregas) => void
   personas: Persona[]
@@ -83,6 +87,9 @@ export function FormularioEntregas({ valor, onCambiar, personas, responsableId, 
    *  elegido en "¿Qué es?" (un segundo catálogo de 5, con el Mailing en
    *  "Otro" al lado de "Email marketing", invitaba a confundirlos). */
   ocultarTipo?: boolean
+  /** El SKU lo pide el tipo de tarea (Destacados): el casillero va tildado y
+   *  no se puede destildar. */
+  skuFijo?: boolean
 }) {
   const set = (cambios: Partial<ConfigEntregas>) => onCambiar({ ...valor, ...cambios })
   // Dictar el pedido desde el celular: la IA lo ordena y lo que encaja cae en
@@ -162,6 +169,29 @@ export function FormularioEntregas({ valor, onCambiar, personas, responsableId, 
           ))}
         </div>
       </fieldset>
+
+      {/* El SKU de cada archivo (02/12/2026, Ivan: «si son una tarea de
+          destacados, OBLIGADAMENTE DEBEN PONER EL SKU del producto»). En
+          Destacados lo pide el tipo: tildado y gris. */}
+      {valor.pideSku !== undefined && (
+        <label className={`flex items-start gap-2.5 ${skuFijo ? 'cursor-default' : 'cursor-pointer'}`}>
+          <input
+            type="checkbox"
+            checked={skuFijo || valor.pideSku}
+            disabled={skuFijo}
+            onChange={e => set({ pideSku: e.target.checked })}
+            className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600 disabled:opacity-60"
+          />
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Cada archivo lleva el SKU del producto
+            </span>
+            <span className="block text-xs text-slate-500 dark:text-slate-400">
+              {skuFijo ? 'Siempre en Destacados.' : 'La agencia no puede mandar sin el SKU de cada archivo.'}
+            </span>
+          </span>
+        </label>
+      )}
 
       <fieldset>
         <legend className="mb-1 text-sm font-bold text-slate-900 dark:text-slate-100">Fases</legend>

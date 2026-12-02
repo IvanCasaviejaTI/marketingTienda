@@ -16,12 +16,14 @@ import {
   fechaDelEnvio, nombreDeFase, nuevoIdDeVersion, prepararImagen, type DetalleEntregas, type ImagenLista,
 } from '@/lib/calendario/entregas'
 import { faltanEnLaEntrega, type Medidas, type Pieza } from '@/lib/calendario/piezas'
+import { CLASES, claseParaNombre, revisarEnvio, type ArchivoParaNombrar } from '@/lib/calendario/nombres'
 import { estadoDeHallazgo, listaParaQuienManda, piezasDelEnvio, type Hallazgo } from '@/lib/calendario/para-revisar'
 import {
-  abrirEntrada, avisoZipSinGuardar, detalleDelZip, leerIndiceZip, medidasDeEntrada, nombreCorto, tipoDeImagen,
+  abrirEntrada, avisoZipSinGuardar, detalleDelZip, leerEntrada, leerIndiceZip, nombreCorto, tipoDeImagen,
   zipSumaImagenes, zipYaResueltas, ZipRaro, type EntradaZip, type EstadoDelZip,
 } from '@/lib/calendario/zip'
 import { useBorradorDeEntrega } from './borradores'
+import { ComoSeVanALlamar, type FilaDeNombre } from './ComoSeVanALlamar'
 import { PiezasQueNoVinieron } from './ParaRevisar'
 import {
   Aviso, Boton, CAJA, CAMPO, Descargo, LINEA, ListaDeControl, NumeroDeMarca, RenglonDeControl, Seccion, TEXTO, TEXTO_SUAVE,
@@ -34,15 +36,23 @@ function detalleDeError(e: unknown): string | null {
 
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
 
-/** Una imagen del envío; `deZip`: su lugar en el índice del ZIP, si salió de ahí. */
-type Imagen = ImagenLista & { deZip?: number }
+/** Una imagen del envío; `deZip`: su lugar en el índice del ZIP, si salió de
+ *  ahí. De una suelta, además, el SKU escrito y la pieza elegida en «¿Qué
+ *  pieza es?» (02/12/2026; las del ZIP los guardan por su lugar en el índice). */
+type Imagen = ImagenLista & { deZip?: number; sku?: string; pieza?: string | null }
 
 /** El ZIP elegido: su índice (null si no se pudo leer acá), las imágenes de
  *  adentro que la persona sacó del envío (el servidor no las vuelve a poner)
- *  y el tamaño original de todas sus imágenes (null en una que no se pudo
- *  medir; null entero si no se leyó el índice), para ver qué piezas del
- *  pedido van. */
-type ZipElegido = { archivo: File; entradas: EntradaZip[] | null; sacadas: number[]; medidas: (Medidas | null)[] | null }
+ *  y el tamaño original de cada imagen por su lugar en el índice (null en una
+ *  que no se pudo medir; null entero si no se leyó el índice), para ver qué
+ *  piezas del pedido van y cómo se llama cada una; `tipos`: su tipo real. */
+type ZipElegido = {
+  archivo: File; entradas: EntradaZip[] | null; sacadas: number[]
+  medidas: Map<number, Medidas | null> | null; tipos: Map<number, string>
+}
+
+/** Lo escrito para un archivo del ZIP: el SKU y la pieza elegida. */
+type DatosDeArchivo = { sku?: string; pieza?: string | null }
 
 /** Lo que se avisa antes de mandar: los renglones que piden que los mire (lo
  *  mismo que va a ver quien aprueba) y lo que encontró la IA, para la
@@ -117,6 +127,8 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   const [link, setLink] = useState('')
   const [subiendo, setSubiendo] = useState<number | null>(null)
   const [zip, setZip] = useState<ZipElegido | null>(null)
+  // El SKU y la pieza elegida de cada archivo del ZIP, por su lugar en el índice.
+  const [delZip, setDelZip] = useState<Record<number, DatosDeArchivo>>({})
   const [leyendoZip, setLeyendoZip] = useState(false)
   // El control de la IA antes de mandar: mientras mira, y lo que encontró.
   const [controlando, setControlando] = useState<AbortController | null>(null)
@@ -165,6 +177,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
       return []
     })
     setZip(null)
+    setDelZip({})
     setComentario('')
     setLink('')
   }
@@ -251,16 +264,84 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   // Un ZIP solo, si de adentro sale alguna imagen para ver.
   const hayMateriales = imagenes.length > 0 || (link.trim() !== '' && !linkMalo) || zipDaImagenes
 
+  // Cómo se va a llamar cada archivo y lo que no deja mandar (02/12/2026, Ivan:
+  // «los nombres de los archivos deben ser descriptivos realmente de lo que son
+  // esos banners»; ver ComoSeVanALlamar). Primero las sueltas, en su orden;
+  // después lo del ZIP que se nombra (imágenes, PDF y videos), por su lugar en
+  // el índice. Un servidor de antes no manda la base: no se nombra nada.
+  const pideSku = !!detalle.pideSku
+  const nombreBase = detalle.tarea.nombreBase
+  const delZipANombrar = zip?.entradas?.filter(e => CLASES.includes(claseParaNombre(e.nombre))) ?? []
+  const paraNombrar: (ArchivoParaNombrar & { clave: string })[] = [
+    ...imagenes.filter(im => im.deZip == null).map(im => ({
+      clave: im.vista, origen: 'suelta' as const, nombre: im.nombre,
+      medidas: im.ancho > 0 && im.alto > 0 ? { ancho: im.ancho, alto: im.alto } : null,
+      ext: im.ext ?? null, sku: im.sku ?? '', pieza: im.pieza ?? null,
+    })),
+    ...delZipANombrar.map(e => ({
+      clave: `z${e.indice}`, origen: 'zip' as const, nombre: e.nombre, medidas: zip?.medidas?.get(e.indice) ?? null,
+      ext: zip?.tipos.get(e.indice) ?? null, sku: delZip[e.indice]?.sku ?? '', pieza: delZip[e.indice]?.pieza ?? null,
+    })),
+  ]
+  const revision = nombreBase != null
+    ? revisarEnvio(paraNombrar, detalle.tarea.piezas ?? [], nombreBase, pideSku,
+      // Lo del ZIP que no se nombra (las fuentes, un .psd) queda como vino.
+      zip?.entradas?.filter(e => !CLASES.includes(claseParaNombre(e.nombre))).map(e => e.nombre) ?? [])
+    : null
+  const filasDeNombres: FilaDeNombre[] = revision
+    ? paraNombrar.map((a, k) => ({
+      clave: a.clave, original: a.nombre, nombrado: revision.nombrados[k], sku: a.sku ?? '', pieza: a.pieza ?? null,
+      candidatas: revision.candidatas[k],
+    }))
+    : []
+  const nombreDe = new Map(filasDeNombres.map(f => [f.clave, f.nombrado.nombre]))
+  // Un ZIP que acá no se lee (ZIP64) o con contraseña: no se le pueden pedir los SKU.
+  const zipSinSku = !!zip && (zip.entradas == null || zip.entradas.some(e => e.cifrado))
+  // Por qué no se puede mandar todavía (con el botón apagado, a la vista).
+  // Antes que la IA: no se gasta en un envío que no sale.
+  const motivo: string | null =
+    pideSku && imagenes.length === 0 && !zip && link.trim() !== '' ? t('calendario.entrega.skuSoloLink')
+      : pideSku && zipSinSku ? t('calendario.entrega.zipSinSku')
+        : revision && revision.skuMalos > 0
+          ? (revision.skuMalos === 1 ? t('calendario.entrega.skuMaloUno') : t('calendario.entrega.skuMaloVarios', { n: revision.skuMalos }))
+          : revision && revision.faltanSku > 0
+            ? (revision.faltanSku === 1 ? t('calendario.entrega.faltaSkuUno') : t('calendario.entrega.faltaSkuVarios', { n: revision.faltanSku }))
+            : revision && revision.sinElegir.length > 0 ? t('calendario.entrega.elegiPieza', { medidas: revision.sinElegir.join(', ') })
+              : null
+
+  function ponerSku(clave: string, sku: string) {
+    if (clave.startsWith('z')) {
+      const indice = Number(clave.slice(1))
+      setDelZip(prev => ({ ...prev, [indice]: { ...prev[indice], sku } }))
+    } else {
+      setImagenes(prev => prev.map(im => (im.vista === clave ? { ...im, sku } : im)))
+    }
+  }
+
+  function ponerPieza(clave: string, pieza: string | null) {
+    if (clave.startsWith('z')) {
+      const indice = Number(clave.slice(1))
+      setDelZip(prev => ({ ...prev, [indice]: { ...prev[indice], pieza } }))
+    } else {
+      setImagenes(prev => prev.map(im => (im.vista === clave ? { ...im, pieza } : im)))
+    }
+  }
+
   /** Las piezas del pedido que no van en lo que se manda: las imágenes
    *  sueltas y todas las del ZIP, con su tamaño original. Null si no se
-   *  puede saber (solo un link, algo del ZIP sin medir). */
+   *  puede saber (solo un link, algo del ZIP sin medir). Desde el 02/12/2026,
+   *  con lo elegido en «¿Qué pieza es?»: la que no le tocó a ninguna imagen,
+   *  igual que en los nombres. */
   function loQueFalta(): Pieza[] | null {
     const sueltas = imagenes
       .filter(im => im.deZip == null)
       .map(im => (im.ancho > 0 && im.alto > 0 ? { ancho: im.ancho, alto: im.alto } : null))
     // Las que salieron del ZIP ya están en sus medidas: no se cuentan dos veces.
-    const todas = zip ? (zip.medidas ? [...sueltas, ...zip.medidas] : null) : sueltas
-    return faltanEnLaEntrega(detalle.tarea.piezas, todas)
+    const todas = zip ? (zip.medidas ? [...sueltas, ...zip.medidas.values()] : null) : sueltas
+    const faltan = faltanEnLaEntrega(detalle.tarea.piezas, todas)
+    if (!faltan || !revision) return faltan
+    const cubiertas = new Set(revision.nombrados.map(n => n.pieza))
+    return (detalle.tarea.piezas ?? []).filter(p => !cubiertas.has(p.nombre))
   }
   // Lo que no va en este envío, mientras se arma: un dato, no un error.
   const faltanAhora = hayMateriales && preparando === 0 && !leyendoZip ? loQueFalta() : null
@@ -307,6 +388,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
       return prev.filter(im => im.deZip == null)
     })
     setZip(null)
+    setDelZip({})
   }
 
   async function elegirZip(lista: FileList | null) {
@@ -334,16 +416,23 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
       }
       // El tamaño original de todas las imágenes de adentro, también las que
       // no entran en el envío, leído del principio de cada una: para ver qué
-      // piezas del pedido van (21/11/2026).
-      let medidas: (Medidas | null)[] | null = null
+      // piezas del pedido van (21/11/2026) y cómo se llama cada una
+      // (02/12/2026, con su tipo real), por su lugar en el índice.
+      let medidas: Map<number, Medidas | null> | null = null
+      const tipos = new Map<number, string>()
       if (entradas) {
-        medidas = []
-        for (const e of entradas) if (e.clase === 'imagen') medidas.push(await medidasDeEntrada(buf, e))
+        medidas = new Map()
+        for (const e of entradas) {
+          if (e.clase !== 'imagen') continue
+          const leida = await leerEntrada(buf, e)
+          medidas.set(e.indice, leida.medidas)
+          if (leida.ext) tipos.set(e.indice, leida.ext)
+        }
       }
       // Un ZIP nuevo reemplaza al anterior, con sus imágenes.
       const propias = imagenes.filter(im => im.deZip == null).length
       sacarZip()
-      setZip({ archivo, entradas, sacadas: [], medidas })
+      setZip({ archivo, entradas, sacadas: [], medidas, tipos })
       const tomar = (paraRevisar ?? [])
         .filter(e => e.clase === 'imagen' && !e.cifrado)
         .slice(0, Math.max(0, limites.imagenes - propias - preparando))
@@ -372,7 +461,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
    *  este envío (`faltan`, 26/11/2026: así mira lo que llegó). Si ve algo
    *  para mirar, se avisa; si no, se manda. Mandar una parte no frena nada. */
   async function mandarAAprobar() {
-    if (!hayMateriales || linkMalo || ocupado) return
+    if (!hayMateriales || linkMalo || ocupado || motivo) return
     const grandes = imagenes.map(im => im.grande)
     if (!hayQueControlar(grandes.length)
       || (yaControladas.current && mismasImagenes(yaControladas.current, grandes))) {
@@ -415,7 +504,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   }
 
   async function enviar() {
-    if (!hayMateriales || linkMalo || subiendo !== null) return
+    if (!hayMateriales || linkMalo || subiendo !== null || motivo) return
     const form = new FormData()
     form.append('versionId', versionId)
     form.append('comentario', comentario.trim())
@@ -432,7 +521,25 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
     imagenes.forEach((im, i) => {
       form.append('imagenes', im.grande, `imagen-${i + 1}.jpg`)
       form.append('miniaturas', im.mini, `miniatura-${i + 1}.jpg`)
+      // El principio del original de cada suelta (02/12/2026): el servidor mide
+      // con esto (no recibe el original). Vacía en las que salieron del ZIP:
+      // esas las mide él del ZIP.
+      const cabecera = im.deZip == null ? im.cabecera : null
+      form.append('cabeceras', cabecera ?? new Blob([]), cabecera ? `cabecera-${i + 1}` : `sin-cabecera-${i + 1}`)
     })
+    // Lo que sabe la pantalla de cada archivo (02/12/2026): cómo se llamaba,
+    // cuánto mide, el SKU y la pieza elegida. Uno por cada imagen que viaja
+    // (`parte`) y por cada imagen, PDF o video del ZIP (`indice`).
+    const datosDe = (indice: number) => ({ sku: delZip[indice]?.sku || undefined, pieza: delZip[indice]?.pieza || undefined })
+    form.append('archivos', JSON.stringify([
+      ...imagenes.map((im, i) => (im.deZip != null
+        ? { parte: i, indice: im.deZip, ...datosDe(im.deZip) }
+        : {
+          parte: i, nombre: im.nombre.slice(0, 255), ...(im.ancho > 0 && im.alto > 0 ? { ancho: im.ancho, alto: im.alto } : {}),
+          sku: im.sku || undefined, pieza: im.pieza || undefined,
+        })),
+      ...delZipANombrar.filter(e => !imagenes.some(im => im.deZip === e.indice)).map(e => ({ indice: e.indice, ...datosDe(e.indice) })),
+    ]))
     if (zip && estadoZip) {
       // Siempre: el servidor lo guarda tal cual, como el original.
       form.append('zip', zip.archivo, zip.archivo.name)
@@ -513,23 +620,32 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
 
         {/* Una sola zona de archivos: las imágenes, el ZIP y el link al original. */}
         <Seccion id="los-archivos" nivel={4} titulo={t('calendario.entrega.archivos')} cuenta={`${imagenes.length} de ${limites.imagenes}`}>
+          {/* Destacados (02/12/2026): cada archivo lleva el SKU del producto. */}
+          {pideSku && <Aviso tono="atencion" className="mb-3">{t('calendario.entrega.conSku')}</Aviso>}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {imagenes.map((im, i) => (
-              <div key={im.vista} className={`relative aspect-square overflow-hidden bg-slate-50 dark:bg-slate-800 ${CAJA}`}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob:) */}
-                <img src={im.vista} alt={`Imagen ${i + 1}: ${im.nombre}`} className="h-full w-full object-contain" />
-                <span className="absolute left-1.5 top-1.5 rounded-sm bg-black/70 px-1.5 text-xs font-semibold tabular-nums text-white">{i + 1}</span>
-                <button
-                  type="button"
-                  onClick={() => sacar(i)}
-                  disabled={ocupado}
-                  aria-label={`Sacar la imagen ${i + 1}`}
-                  className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-sm bg-black/70 text-white transition-colors hover:bg-black/90"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
+            {imagenes.map((im, i) => {
+              // El nombre que va a llevar (02/12/2026), abajo de la miniatura.
+              const nombre = nombreDe.get(im.deZip != null ? `z${im.deZip}` : im.vista)
+              return (
+                <div key={im.vista} className="min-w-0">
+                  <div className={`relative aspect-square overflow-hidden bg-slate-50 dark:bg-slate-800 ${CAJA}`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob:) */}
+                    <img src={im.vista} alt={`Imagen ${i + 1}: ${nombre ?? im.nombre}`} className="h-full w-full object-contain" />
+                    <span className="absolute left-1.5 top-1.5 rounded-sm bg-black/70 px-1.5 text-xs font-semibold tabular-nums text-white">{i + 1}</span>
+                    <button
+                      type="button"
+                      onClick={() => sacar(i)}
+                      disabled={ocupado}
+                      aria-label={`Sacar la imagen ${i + 1}`}
+                      className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-sm bg-black/70 text-white transition-colors hover:bg-black/90"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  {nombre && <p className={`mt-1 truncate text-xs ${TEXTO_SUAVE}`} title={nombre}>{nombre}</p>}
+                </div>
+              )
+            })}
             {Array.from({ length: preparando }).map((_, i) => (
               <div key={`p${i}`} className="skeleton flex aspect-square items-center justify-center rounded-sm">
                 <Loader2 className="h-5 w-5 animate-spin text-slate-500" />
@@ -638,6 +754,10 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
             </p>
           )}
 
+          {/* Cómo se va a llamar cada archivo (02/12/2026): con el SKU, si la
+              tarjeta lo pide, y «¿Qué pieza es?» si mide lo que miden varias. */}
+          <ComoSeVanALlamar filas={filasDeNombres} pideSku={pideSku} ocupado={ocupado} onSku={ponerSku} onPieza={ponerPieza} />
+
           {/* Lo que no va en este envío, mientras se arma: un dato, no un
               error (mandar por partes es lo normal). */}
           {piezasDeEsteEnvio && (
@@ -688,17 +808,23 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
           </Boton>
         </div>
       ) : (
-      <div className="mx-auto flex w-full max-w-3xl items-center gap-2">
-        <Boton onClick={cancelar} disabled={ocupado}>Cancelar</Boton>
-        <Boton
-          variante="primario"
-          onClick={() => void mandarAAprobar()}
-          disabled={!hayMateriales || preparando > 0 || leyendoZip || linkMalo || ocupado}
-          cargando={subiendo !== null}
-          className="ml-auto flex-1 sm:flex-none"
-        >
-          {subiendo !== null ? `Subiendo… ${Math.round(subiendo * 100)}%` : t('calendario.entrega.mandarAAprobar')}
-        </Boton>
+      <div className="mx-auto w-full max-w-3xl">
+        {/* Por qué no se puede mandar todavía (el SKU, la pieza de una imagen). */}
+        {motivo && hayMateriales && preparando === 0 && !leyendoZip && (
+          <p role="status" className="mb-2 text-sm font-medium text-amber-800 dark:text-amber-300">{motivo}</p>
+        )}
+        <div className="flex items-center gap-2">
+          <Boton onClick={cancelar} disabled={ocupado}>Cancelar</Boton>
+          <Boton
+            variante="primario"
+            onClick={() => void mandarAAprobar()}
+            disabled={!hayMateriales || preparando > 0 || leyendoZip || linkMalo || ocupado || !!motivo}
+            cargando={subiendo !== null}
+            className="ml-auto flex-1 sm:flex-none"
+          >
+            {subiendo !== null ? `Subiendo… ${Math.round(subiendo * 100)}%` : t('calendario.entrega.mandarAAprobar')}
+          </Boton>
+        </div>
       </div>
       )}
       </div>

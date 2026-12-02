@@ -1499,7 +1499,22 @@
       "antesDeMandarBajada": "É o mesmo que quem revisa vai ver. Corrija, ou envie assim mesmo.",
       "enLaImagen": "Na imagem {{n}}",
       "enLaPieza": "Na peça em geral",
-      "estaEnImagenes": "Está em {{imagenes}}"
+      "estaEnImagenes": "Está em {{imagenes}}",
+      "conSku": "Neste cartão cada arquivo leva o SKU do produto. Sem o SKU não dá para enviar.",
+      "comoSeLlaman": "Como vão se chamar",
+      "llegoComo": "Chegou como «{{nombre}}»",
+      "skuDe": "SKU de «{{nombre}}»",
+      "skuEjemplo": "Ex.: 580735",
+      "quePiezaEs": "Qual peça é?",
+      "noCoincide": "Não é de nenhuma medida do pedido",
+      "verLosOtros": "Ver os outros {{n}}",
+      "faltaSkuUno": "Falta o SKU de 1 arquivo.",
+      "faltaSkuVarios": "Falta o SKU de {{n}} arquivos.",
+      "skuMaloUno": "Corrija o SKU de 1 arquivo.",
+      "skuMaloVarios": "Corrija o SKU de {{n}} arquivos.",
+      "elegiPieza": "Escolha qual peça é cada imagem de {{medidas}}.",
+      "zipSinSku": "Este ZIP não pode ser aberto aqui para pedir os SKUs. Monte-o de novo como ZIP comum ou envie as imagens soltas.",
+      "skuSoloLink": "Neste cartão cada arquivo leva o SKU do produto: envie as imagens ou o ZIP (o link pode ir junto)."
     },
     "revisar": {
       "faltanAlAprobar_one": "Falta 1 peça do pedido: {{piezas}}. Aprovar mesmo assim?",

@@ -3,10 +3,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { ImagePlus, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { useTranslation } from 'react-i18next'
 import { entregasApi } from '@/lib/api'
 import { fechaDelEnvio, prepararImagen, type DetalleEntregas, type ImagenLista, type Version } from '@/lib/calendario/entregas'
+import { revisarEnvio } from '@/lib/calendario/nombres'
 import { piezasQueFaltan } from '@/lib/calendario/piezas'
-import { Boton, CAJA, CAMPO, TEXTO, TEXTO_SUAVE } from './ui'
+import { ComoSeVanALlamar, type FilaDeNombre } from './ComoSeVanALlamar'
+import { Aviso, Boton, CAJA, CAMPO, TEXTO, TEXTO_SUAVE } from './ui'
+
+/** Lo que se suma, con el SKU escrito y la pieza elegida (02/12/2026). */
+type ParaSumar = ImagenLista & { sku?: string; pieza?: string | null }
 
 function detalleDeError(e: unknown): string | null {
   const detail = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
@@ -24,6 +30,10 @@ function detalleDeError(e: unknown): string | null {
  * Desde el 26/11/2026, con las piezas de ui.tsx: una caja de borde fino (es
  * un formulario adentro de la ficha), los botones de siempre y sin el clip en
  * el título. Y sin números: el envío se nombra por su fecha.
+ *
+ * Desde el 02/12/2026 lo que se suma también se nombra («Header (web)
+ * 1920x416.png»), sin repetir los nombres que ya tiene el envío, y si la
+ * tarjeta pide el SKU (Destacados), cada imagen lo lleva: sin él no se suma.
  */
 export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
   detalle: DetalleEntregas
@@ -31,7 +41,8 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
   onListo: () => void
   onCancelar: () => void
 }) {
-  const [imagenes, setImagenes] = useState<ImagenLista[]>([])
+  const { t } = useTranslation()
+  const [imagenes, setImagenes] = useState<ParaSumar[]>([])
   const [preparando, setPreparando] = useState(0)
   const [nota, setNota] = useState('')
   const [subiendo, setSubiendo] = useState<number | null>(null)
@@ -46,6 +57,38 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
   // Las vistas previas (blob:) se sueltan al salir.
   const vistas = useRef<string[]>([])
   useEffect(() => () => { vistas.current.forEach(v => URL.revokeObjectURL(v)) }, [])
+
+  // Cómo se va a llamar lo que se suma (02/12/2026): sin repetir los nombres
+  // del envío ni quitarle a lo de antes su pieza. Un servidor de antes no
+  // manda la base: no se nombra.
+  const pideSku = !!detalle.pideSku
+  const nombreBase = detalle.tarea.nombreBase
+  const yaEstan = version.archivos ?? []
+  const paraNombrar = imagenes.map(im => ({
+    clave: im.vista, origen: 'suelta' as const, nombre: im.nombre,
+    medidas: im.ancho > 0 && im.alto > 0 ? { ancho: im.ancho, alto: im.alto } : null,
+    ext: im.ext ?? null, sku: im.sku ?? '', pieza: im.pieza ?? null,
+  }))
+  const revision = nombreBase != null
+    ? revisarEnvio(paraNombrar, detalle.tarea.piezas ?? [], nombreBase, pideSku, yaEstan.map(a => a.nombre),
+      yaEstan.flatMap(a => (a.pieza ? [a.pieza] : [])))
+    : null
+  const filasDeNombres: FilaDeNombre[] = revision
+    ? paraNombrar.map((a, k) => ({
+      clave: a.clave, original: a.nombre, nombrado: revision.nombrados[k], sku: a.sku, pieza: a.pieza,
+      candidatas: revision.candidatas[k],
+    }))
+    : []
+  const nombreDe = new Map(filasDeNombres.map(f => [f.clave, f.nombrado.nombre]))
+  const motivo: string | null =
+    revision && revision.skuMalos > 0
+      ? (revision.skuMalos === 1 ? t('calendario.entrega.skuMaloUno') : t('calendario.entrega.skuMaloVarios', { n: revision.skuMalos }))
+      : revision && revision.faltanSku > 0
+        ? (revision.faltanSku === 1 ? t('calendario.entrega.faltaSkuUno') : t('calendario.entrega.faltaSkuVarios', { n: revision.faltanSku }))
+        : revision && revision.sinElegir.length > 0 ? t('calendario.entrega.elegiPieza', { medidas: revision.sinElegir.join(', ') })
+          : null
+  const cambiar = (clave: string, cambios: Partial<ParaSumar>) =>
+    setImagenes(prev => prev.map(im => (im.vista === clave ? { ...im, ...cambios } : im)))
 
   async function agregar(archivos: FileList | null) {
     if (!archivos || archivos.length === 0) return
@@ -74,9 +117,14 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
   const fecha = fechaDelEnvio(version.fecha)
 
   async function sumar() {
-    if (imagenes.length === 0 || subiendo !== null) return
+    if (imagenes.length === 0 || subiendo !== null || motivo) return
     const form = new FormData()
     form.append('nota', nota.trim())
+    // Lo que sabe la pantalla de cada imagen (02/12/2026): como al mandar a aprobar.
+    form.append('archivos', JSON.stringify(imagenes.map((im, i) => ({
+      parte: i, nombre: im.nombre.slice(0, 255), ...(im.ancho > 0 && im.alto > 0 ? { ancho: im.ancho, alto: im.alto } : {}),
+      sku: im.sku || undefined, pieza: im.pieza || undefined,
+    }))))
     if (piezasQueFaltaban.length > 0) {
       // Las que siguen faltando con lo que se suma (las que ya no están en
       // el pedido quedan como estaban: no se pueden medir).
@@ -87,6 +135,7 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
     imagenes.forEach((im, i) => {
       form.append('imagenes', im.grande, `sumada-${i + 1}.jpg`)
       form.append('miniaturas', im.mini, `miniatura-${i + 1}.jpg`)
+      form.append('cabeceras', im.cabecera ?? new Blob([]), im.cabecera ? `cabecera-${i + 1}` : `sin-cabecera-${i + 1}`)
     })
     setSubiendo(0)
     try {
@@ -114,23 +163,30 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
           </p>
         )}
       </div>
+      {pideSku && <Aviso tono="atencion">{t('calendario.entrega.conSku')}</Aviso>}
       {imagenes.length + preparando > 0 && (
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-          {imagenes.map((im, i) => (
-            <div key={im.vista} className={`relative aspect-square overflow-hidden bg-slate-50 dark:bg-slate-800 ${CAJA}`}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob:) */}
-              <img src={im.vista} alt={`Para sumar ${i + 1}: ${im.nombre}`} className="h-full w-full object-contain" />
-              <button
-                type="button"
-                onClick={() => setImagenes(prev => prev.filter((_, j) => j !== i))}
-                disabled={subiendo !== null}
-                aria-label={`Sacar ${im.nombre}`}
-                className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-sm bg-black/70 text-white transition-colors hover:bg-black/90"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          ))}
+          {imagenes.map((im, i) => {
+            const nombre = nombreDe.get(im.vista)
+            return (
+              <div key={im.vista} className="min-w-0">
+                <div className={`relative aspect-square overflow-hidden bg-slate-50 dark:bg-slate-800 ${CAJA}`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob:) */}
+                  <img src={im.vista} alt={`Para sumar ${i + 1}: ${nombre ?? im.nombre}`} className="h-full w-full object-contain" />
+                  <button
+                    type="button"
+                    onClick={() => setImagenes(prev => prev.filter((_, j) => j !== i))}
+                    disabled={subiendo !== null}
+                    aria-label={`Sacar ${im.nombre}`}
+                    className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-sm bg-black/70 text-white transition-colors hover:bg-black/90"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                {nombre && <p className={`mt-1 truncate text-xs ${TEXTO_SUAVE}`} title={nombre}>{nombre}</p>}
+              </div>
+            )
+          })}
           {Array.from({ length: preparando }).map((_, i) => (
             <div key={`p${i}`} className="skeleton flex aspect-square items-center justify-center rounded-sm">
               <Loader2 className="h-5 w-5 animate-spin text-slate-500" />
@@ -154,6 +210,10 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
       ) : imagenes.length === 0 && (
         <p className="text-sm text-slate-700 dark:text-slate-300">Ese envío ya tiene todas las imágenes que entran: mandá otro.</p>
       )}
+      <ComoSeVanALlamar
+        filas={filasDeNombres} pideSku={pideSku} ocupado={subiendo !== null}
+        onSku={(clave, sku) => cambiar(clave, { sku })} onPieza={(clave, pieza) => cambiar(clave, { pieza })}
+      />
       <label className="block">
         <span className="etiqueta-campo">Nota (opcional)</span>
         <input
@@ -164,12 +224,15 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
           className={CAMPO}
         />
       </label>
+      {motivo && imagenes.length > 0 && preparando === 0 && (
+        <p role="status" className="text-sm font-medium text-amber-800 dark:text-amber-300">{motivo}</p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Boton onClick={onCancelar} disabled={subiendo !== null}>Cancelar</Boton>
         <Boton
           variante="primario"
           onClick={() => void sumar()}
-          disabled={imagenes.length === 0 || preparando > 0}
+          disabled={imagenes.length === 0 || preparando > 0 || !!motivo}
           cargando={subiendo !== null}
           className="ml-auto"
         >

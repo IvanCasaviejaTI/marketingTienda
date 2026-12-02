@@ -1499,7 +1499,22 @@
       "antesDeMandarBajada": "It's the same thing the reviewer will see. Fix it, or send it anyway.",
       "enLaImagen": "In image {{n}}",
       "enLaPieza": "In the piece as a whole",
-      "estaEnImagenes": "It's in {{imagenes}}"
+      "estaEnImagenes": "It's in {{imagenes}}",
+      "conSku": "In this card every file carries the product SKU. It can’t be sent without it.",
+      "comoSeLlaman": "How they’ll be named",
+      "llegoComo": "Arrived as “{{nombre}}”",
+      "skuDe": "SKU of “{{nombre}}”",
+      "skuEjemplo": "E.g. 580735",
+      "quePiezaEs": "Which piece is it?",
+      "noCoincide": "It doesn’t match any size in the request",
+      "verLosOtros": "See the other {{n}}",
+      "faltaSkuUno": "1 file is missing its SKU.",
+      "faltaSkuVarios": "{{n}} files are missing their SKU.",
+      "skuMaloUno": "Fix the SKU of 1 file.",
+      "skuMaloVarios": "Fix the SKU of {{n}} files.",
+      "elegiPieza": "Choose which piece each {{medidas}} image is.",
+      "zipSinSku": "This ZIP can’t be opened here to ask you for the SKUs. Make it again as a regular ZIP or upload the images separately.",
+      "skuSoloLink": "In this card every file carries the product SKU: upload the images or the ZIP (the link can go too)."
     },
     "revisar": {
       "faltanAlAprobar_one": "1 piece of the order is missing: {{piezas}}. Approve anyway?",
