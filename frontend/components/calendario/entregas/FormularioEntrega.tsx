@@ -96,6 +96,17 @@ type Avisos = { filas: Hallazgo[]; observaciones: ObservacionDelControl[] }
  * renglones que va a ver quien aprueba, con «Corregir» o «Mandar igual»; si
  * no, manda solo. Si la IA no está o falla, manda igual: nunca traba
  * (lib/calendario/control-previo.ts).
+ *
+ * Los nombres (02/12/2026, Ivan: «los nombres de los archivos deben ser
+ * descriptivos realmente de lo que son esos banners (…) Hartos de que nos
+ * manden con cualquier nombre»): debajo de los archivos, «Cómo se van a
+ * llamar» (ComoSeVanALlamar): la pieza y la medida de cada imagen, suelta o
+ * del ZIP, y «¿Qué pieza es?» si mide lo que miden varias. En las tarjetas
+ * que piden el SKU (Destacados), un campo por archivo: sin el SKU de cada uno
+ * el botón queda apagado con el motivo, antes de gastar la IA. Viajan
+ * `archivos` (lo que sabe la pantalla de cada uno) y `cabeceras` (el principio
+ * del original de cada suelta): el servidor vuelve a medir y manda él
+ * (lib/calendario/nombres.ts).
  */
 export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   detalle: DetalleEntregas

@@ -1913,7 +1913,7 @@ async def entregar(
             "guardado": zip_guardado,
             "sumadas": len(del_zip.imagenes),
             "archivos": [en_el_zip(e) for e in inventario if e.clase != "otro" and e.indice not in saltar_ia],
-            "ignorados": [e.nombre for e in inventario if e.clase == "otro"],
+            "ignorados": [en_el_zip(e) for e in inventario if e.clase == "otro"],
         },
     }
 

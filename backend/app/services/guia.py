@@ -216,6 +216,8 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Si marcás dos tipos (Banners y Mailing), se crean dos tareas, cada una con su tarjeta, con el mismo "
                 "detalle y los mismos archivos.",
                 "Si la hace una agencia, nace su tarjeta en el tablero de esa agencia y le llega el aviso.",
+                # 02/12/2026: el tipo Destacados pide el SKU de cada archivo.
+                "En **Destacados** cada archivo es un producto: la agencia no puede mandar sin el SKU de cada uno.",
                 "Ya no hay subtareas ni «pedir una pieza»: cada pedido es su propia tarea.",
                 "**Usar plantilla** crea de una las tareas que lleva siempre un tipo de acción, con fechas relativas "
                 "al inicio o al fin de la acción; si la acción se mueve, se mueven con ella.",
