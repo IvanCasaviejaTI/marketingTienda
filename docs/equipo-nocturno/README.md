@@ -10,6 +10,9 @@ viernes a las 2 de la mañana (hora de
 Montevideo) **recorren Core Tienda entera como las personas que la usan**,
 anotan todo lo que encuentran en un cuaderno, eligen lo que más vale la pena,
 lo construyen, lo prueban y se lo presentan a Ivan con el antes y el después.
+Valentina, la economista, entra en la noche cuando la mejora tiene números
+(paso 4), y de día tiene lo suyo: Clientes VIP y los precios de la
+competencia de los lunes.
 Corren en la nube de Anthropic (una rutina de Claude Code): no usan ninguna PC.
 
 Lo que tienen que saber de la plataforma: [CONTEXTO.md](CONTEXTO.md) (visión,
@@ -37,7 +40,9 @@ mismo criterio: [CRITERIO.md](CRITERIO.md).
     `pruebas`, que se despliega en https://core-tienda-pruebas.vercel.app (ver *El entorno de pruebas
     fijo*). Sin esa palabra, ningún PR entra a pruebas.
   - **A PRODUCCIÓN** → se mergea a `main` y se publica, solo si ya pasó por
-    pruebas (tiene la etiqueta) y las pruebas automáticas están en verde.
+    pruebas (tiene la etiqueta y esa misma versión está en `pruebas`) y las
+    pruebas automáticas están en verde. Si el PR cambió después del A
+    PRUEBAS, perdió la etiqueta solo: hace falta otro A PRUEBAS.
   - **NO** → se cierra el PR (y sale de pruebas).
   Solo valen si las escribe Ivan, con el mail verificado (que venga de verdad
   de su casilla). Si cualquier otra persona escribe una palabra clave, no se
@@ -96,6 +101,10 @@ pasa, cerrala con lo que haya y seguí.
    cuaderno ya** (aunque después no haya código).
 4. **Tomás** lo revisa. Si la frena, pasale la reserva. Máximo 3 propuestas;
    si ninguna pasa, es una noche sin cambios (paso 8b), pero con recorrido.
+   Si la mejora muestra o calcula números (métricas, totales, precios,
+   porcentajes), **Valentina** revisa con Tomás cómo se calcula y, después de
+   Bruno, que el número diga lo que dice. Clientes VIP es confidencial: nunca
+   entra al informe, al cuaderno ni al repo.
 5. **Rama nueva** desde `origin/main`: `nocturno/AAAA-MM-DD-tema-corto`. Si el
    entorno solo te deja subir ramas con otro nombre, usá el que te deje.
 6. **Construir** (45 min). Si hay pantalla, primero **Lucía saca las capturas
@@ -121,6 +130,9 @@ pasa, cerrala con lo que haya y seguí.
      `[Nocturno]` (era el aviso viejo por GitHub). El PR **no** entra solo
      al entorno de pruebas: entra cuando Ivan responde **A PRUEBAS** (lo
      hace el equipo de día). Nunca le pongas vos la etiqueta `a-pruebas`.
+     Si el PR cambia `.github/workflows/`, decilo en «Cómo verlo»: ese no
+     puede entrar a pruebas (el token de GitHub no lo deja) y lo tiene que
+     revisar y publicar Ivan, a mano.
      Después, el mail de Clara con el pie del PR (skill
      `correo-del-equipo`, *El informe de cada noche*) a las direcciones de
      la rutina, firmado `--nombre Clara`. Si no pudiste abrir el PR, el pie
@@ -160,10 +172,15 @@ Descartados. Lo que el equipo hace, por qué y lo que aprende queda en el
 cerebro común (`cuaderno/CEREBRO.md`): es lo que leen todos antes de
 contestar. Cómo se lee y se contesta: skill `correo-del-equipo`.
 
-Lo de clientes VIP es solo de **Valentina**, con su rutina y su casilla: el
-día después de que se cargan los datos del mes manda el informe a quienes
-tienen acceso, y cada hora de trabajo mira si le respondieron. No consulta a
-nadie (es la especialista) y no contesta otra cosa: eso es de Clara.
+**Valentina** es parte del equipo en todo (Ivan, 01/12/2026: «son 8 agentes,
+no son 7»). Lo de clientes VIP es confidencial y solo suyo, con su rutina y
+su casilla: el día después de que se cargan los datos del mes manda el
+informe a quienes tienen acceso, y dos veces por día (9 y 15) mira si le
+respondieron; en Clientes VIP no consulta a nadie (es la especialista). Los
+precios de la competencia y los números también son suyos: las respuestas
+al mail de precios llegan a la casilla del Escuadrón y las contesta ella
+(`--nombre Valentina`), y el equipo la consulta cuando hay datos, métricas o
+estadística.
 
 **Los lunes, los precios de la competencia** (Ivan, 01/12/2026). Una rutina
 aparte («Escuadrón Lechuza: precios de la semana») corre a las 4 de la mañana
@@ -302,7 +319,9 @@ antes de dar el ok, hay además un entorno de pruebas que queda andando:
   una etiqueta; Render y Vercel lo despliegan solos (~5 a 10
   minutos). Un PR que choca con otro, que cambia workflows de GitHub o cuya
   migración se cruza con la de otro PR, queda afuera y se dice en el resumen
-  de esa corrida (pestaña Actions).
+  de esa corrida (pestaña Actions). Si un PR con la etiqueta cambia (commits
+  nuevos) o se reabre, la pierde solo y sale de pruebas hasta otro A PRUEBAS
+  de Ivan (lo nuevo no lo vio).
 - **La IA es simulada** (`backend/scripts/servidor_de_pruebas.py`, elección
   de Ivan): Don Tino, el dictado y la revisión de piezas contestan con reglas,
   sin gastar. Sirve para ver pantallas, permisos y flujos, no para juzgar lo
@@ -407,7 +426,8 @@ confirmado, pero la pantalla no lo decía ni a quién pedirle.»
 Cuando respondas **A PRUEBAS**, en unos minutos está en el entorno de pruebas
 (https://core-tienda-pruebas.vercel.app): pantalla → qué tocar → qué vas a ver. Si el cambio necesita datos
 (una acción, un pedido), decí cuáles hay que cargar para verlo. Después,
-**A PRODUCCIÓN** lo publica.
+**A PRODUCCIÓN** lo publica. Si no va a poder entrar a pruebas (cambia
+workflows de GitHub), decilo acá en una línea.
 
 ### ✅ Probado
 Una línea. Ej.: «Todo en verde, también en el celular.» Si algo no se pudo

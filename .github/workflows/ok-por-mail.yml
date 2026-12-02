@@ -10,8 +10,18 @@
 #     etiqueta) y todas las pruebas automáticas están en verde.
 #   - "no": cierra el PR (la rama queda: así Sofía sabe que ya se propuso).
 #   - "ok", "dale", "sí": ya no publican; se le recuerdan las dos palabras.
+# Cada palabra clave tiene que ser TODA la primera línea: «No, todavía no» o
+# «A pruebas y vemos» no hacen nada (se le pide que la escriba sola).
 # Cualquier otra cosa se ignora. Solo cuenta lo que escribe el DUEÑO del repo:
 # el repo es público y cualquiera puede comentar.
+#
+# A PRUEBAS espera a que el PR entre de verdad a `pruebas` antes de decir
+# «listo». A PRODUCCIÓN publica solo si ESA MISMA versión del PR está en
+# `pruebas` (si quedó afuera o cambió después, no) y mergea exactamente ese
+# commit; los checks de «Armar pruebas» (armar, soltar) no cuentan, y tiene
+# que haber al menos una prueba terminada. NO también le saca la etiqueta.
+# Solo cuentan los avisos que abrió el bot (informe-nocturno.yml): el repo es
+# público y cualquiera podría abrir un issue que imite un aviso.
 #
 # Ojo: lo que hace este workflow con GITHUB_TOKEN no dispara otros workflows
 # (salvo workflow_dispatch): por eso, después de etiquetar, mergear o cerrar,
@@ -40,10 +50,11 @@ jobs:
     if: >-
       github.event.issue.pull_request == null &&
       github.event.issue.state == 'open' &&
+      github.event.issue.user.login == 'github-actions[bot]' &&
       github.event.comment.user.login == github.repository_owner &&
       contains(github.event.issue.body, '<!-- rama-nocturna:')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - name: A pruebas, a producción o no, según la respuesta
         uses: actions/github-script@v7
@@ -55,17 +66,24 @@ jobs:
             const primeraLinea = (context.payload.comment.body || "").trim().split("\n")[0]
               .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
               .replace(/[«»"'“”*_.!¡?¿:,;]/g, " ").replace(/\s+/g, " ").trim();
+            // Cada palabra clave es TODA la primera línea: «No, todavía no» no descarta.
             const aPruebas = primeraLinea === "a pruebas";
             const aProduccion = primeraLinea === "a produccion";
+            const esNo = primeraLinea === "no";
             const palabra = primeraLinea.split(" ")[0];
-            const esNo = palabra === "no";
             const esOkViejo = ["ok", "okay", "okey", "dale", "si"].includes(palabra);
-            if (!aPruebas && !aProduccion && !esNo && !esOkViejo) return;
+            const casiClave = /^(a pruebas|a produccion|no)\b/.test(primeraLinea);
+            if (!aPruebas && !aProduccion && !esNo && !esOkViejo && !casiClave) return;
 
             const decir = (body) => github.rest.issues.createComment({ owner, repo, issue_number: aviso.number, body });
             if (esOkViejo) {
               await decir("Desde el 01/12/2026 «ok» no publica nada. Respondé **A PRUEBAS** para subirlo al entorno de pruebas, " +
                           "y después de verlo **A PRODUCCIÓN** para publicarlo (o **NO** para descartarlo).");
+              return;
+            }
+            if (!aPruebas && !aProduccion && !esNo) {
+              await decir("No hice nada: para que cuente, la primera línea tiene que ser solo la palabra clave " +
+                          "(**A PRUEBAS**, **A PRODUCCIÓN** o **NO**), y lo demás va abajo.");
               return;
             }
 
@@ -79,9 +97,23 @@ jobs:
               await decir(`No encontré un PR abierto de la rama \`${rama}\`: no hice nada.`);
               return;
             }
-            const enPruebas = (pr.labels || []).some((l) => l.name === "a-pruebas");
+            const tieneEtiqueta = (pr.labels || []).some((l) => l.name === "a-pruebas");
+            // ¿Ese commit del PR está adentro de la rama pruebas? «ahead» o
+            // «identical» = pruebas lo contiene.
+            const estaEnPruebas = async (sha) => {
+              try {
+                const { data: c } = await github.rest.repos.compareCommits({ owner, repo, base: sha, head: "pruebas" });
+                return ["ahead", "identical"].includes(c.status);
+              } catch (e) {
+                return false;
+              }
+            };
+            const resumenPruebas = `${context.serverUrl}/${owner}/${repo}/actions/workflows/armar-pruebas.yml`;
 
             if (esNo) {
+              try {
+                await github.rest.issues.removeLabel({ owner, repo, issue_number: pr.number, name: "a-pruebas" });
+              } catch (e) { /* no la tenía */ }
               await github.rest.pulls.update({ owner, repo, pull_number: pr.number, state: "closed" });
               await rearmarPruebas();
               await decir(`Cerrado sin mergear por tu respuesta (PR #${pr.number}); sale del entorno de pruebas. Sofía no lo vuelve a proponer.`);
@@ -96,18 +128,36 @@ jobs:
               } catch (e) { /* ya existe */ }
               await github.rest.issues.addLabels({ owner, repo, issue_number: pr.number, labels: ["a-pruebas"] });
               await rearmarPruebas();
-              await decir(`Listo: el PR #${pr.number} entra al entorno de pruebas en unos minutos (https://core-tienda-pruebas.vercel.app). ` +
-                          "Cuando lo veas, respondé **A PRODUCCIÓN** para publicarlo o **NO** para descartarlo.");
+              // No decir «listo» sin comprobarlo: esperar a que entre (hasta 3 minutos y medio).
+              let entro = false;
+              for (let i = 0; i < 14 && !entro; i++) {
+                await new Promise((r) => setTimeout(r, 15000));
+                entro = await estaEnPruebas(pr.head.sha);
+              }
+              if (entro) {
+                await decir(`Listo: el PR #${pr.number} ya está en el entorno de pruebas (https://core-tienda-pruebas.vercel.app); ` +
+                            "Render y Vercel tardan unos minutos más en mostrarlo. Cuando lo veas, respondé **A PRODUCCIÓN** para publicarlo o **NO** para descartarlo.");
+              } else {
+                await decir(`Lo mandé a pruebas, pero el PR #${pr.number} todavía no entró. El resumen de «Armar pruebas» dice por qué ` +
+                            `(choca con otro PR, cambia workflows o su migración se cruza con la de otro): ${resumenPruebas}`);
+              }
               return;
             }
 
-            // A PRODUCCIÓN: solo si ya pasó por pruebas, y con todo en verde.
-            if (!enPruebas) {
+            // A PRODUCCIÓN: solo si ya pasó por pruebas (esta misma versión), y con todo en verde.
+            if (!tieneEtiqueta) {
               await decir(`Primero tiene que pasar por pruebas: respondé **A PRUEBAS** (PR #${pr.number}). No publiqué nada.`);
               return;
             }
             const sha = pr.head.sha;
-            const corridas = await github.paginate(github.rest.checks.listForRef, { owner, repo, ref: sha, per_page: 100 });
+            if (!(await estaEnPruebas(sha))) {
+              await decir(`No lo publiqué: esta versión del PR #${pr.number} no está en el entorno de pruebas ` +
+                          `(quedó afuera, o cambió después de que lo mandaste). Respondé **A PRUEBAS** para mandarlo de nuevo. Detalle: ${resumenPruebas}`);
+              return;
+            }
+            // Los checks de «Armar pruebas» (armar, soltar) no prueban el PR: no cuentan.
+            const corridas = (await github.paginate(github.rest.checks.listForRef, { owner, repo, ref: sha, per_page: 100 }))
+              .filter((c) => !["armar", "soltar"].includes(c.name));
             const { data: estado } = await github.rest.repos.getCombinedStatusForRef({ owner, repo, ref: sha });
             const pendientes = corridas.filter((c) => c.status !== "completed").map((c) => c.name)
               .concat(estado.statuses.filter((s) => s.state === "pending").map((s) => s.context));
@@ -121,9 +171,15 @@ jobs:
               await decir(`Todavía no: las pruebas siguen corriendo (${pendientes.join(", ")}). Respondé **A PRODUCCIÓN** de nuevo en unos minutos.`);
               return;
             }
+            if (!corridas.length && !estado.statuses.length) {
+              await decir(`Todavía no hay pruebas automáticas terminadas en esta versión del PR #${pr.number}. ` +
+                          "Respondé **A PRODUCCIÓN** de nuevo en unos minutos.");
+              return;
+            }
 
             try {
-              await github.rest.pulls.merge({ owner, repo, pull_number: pr.number, merge_method: "merge" });
+              // Exactamente el commit que se vio en pruebas: si cambió, GitHub no lo mergea.
+              await github.rest.pulls.merge({ owner, repo, pull_number: pr.number, merge_method: "merge", sha });
             } catch (e) {
               await decir(`No lo pude publicar (PR #${pr.number}): ${e.message}`);
               return;

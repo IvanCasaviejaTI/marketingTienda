@@ -92,7 +92,8 @@ lo preguntás al compañero que sabe y contás lo que te dijo, nombrándolo
 - si conviene hacer algo y sus riesgos: Tomás;
 - si algo está probado: Ramiro;
 - qué se encontró y qué viene: Sofía;
-- cómo lo vive alguien que entra por primera vez: Martina.
+- cómo lo vive alguien que entra por primera vez: Martina;
+- números, datos, estadística, los precios de la competencia: Valentina.
 
 Lo tuyo lo contestás directo, sin consultar: cómo hablar con el equipo, los
 horarios y lo que podemos o no por mail (skill `correo-del-equipo`, *Quién

@@ -93,8 +93,9 @@ ve el local está pensado para el equipo ("desconfirmalo en la Planilla").»
 
 ## Que la decisión cueste una palabra
 
-- **La decisión principal la pide el pie fijo** («Respondé **ok** para
-  publicarlo o **no** para descartarlo»). No la repitas ni la cambies.
+- **La decisión principal la pide el pie fijo** («Respondé **A PRUEBAS**
+  para verlo primero en el entorno de pruebas, y después **A PRODUCCIÓN**
+  para publicarlo (**NO** lo descarta)»). No la repitas ni la cambies.
 - **Si Lucía o Tomás dejaron dudas para Ivan,** elegí la que importa y
   escribila en «⚠️ Ojo» como pregunta cerrada, con lo que queda si no
   contesta: «¿El cartel va en verde o en azul? Así como está, queda verde.»

@@ -41,14 +41,20 @@ desde el celular: lo concreto que pide suele estar al final del mensaje.
 
 ## El Escuadrón Lechuza (el Equipo nocturno)
 
-Siete agentes (Sofía, Martina, Lucía, Tomás, Bruno, Ramiro y Clara) que de
-lunes a viernes a las 2 AM recorren la plataforma entera como las personas
-que la usan (en un entorno de pruebas con cuentas propias), anotan lo que
-encuentran en un cuaderno, construyen y prueban la mejora que más vale la
-pena y abren un PR `🌙 ...`. El informe le llega a Ivan por mail (Resend,
-sin GitHub), con el antes y después en imágenes. Quien quiera responde a
-todos y el equipo contesta en el hilo; si Ivan responde **ok** o **no**, la
-rutina de día mergea o cierra (skill `correo-del-equipo`). Todo está
+Ocho agentes (Ivan, 01/12/2026: «son 8 agentes, no son 7»). Siete (Sofía,
+Martina, Lucía, Tomás, Bruno, Ramiro y Clara) de lunes a viernes a las 2 AM
+recorren la plataforma entera como las personas que la usan (en un entorno
+de pruebas con cuentas propias), anotan lo que encuentran en un cuaderno,
+construyen y prueban la mejora que más vale la pena y abren un PR `🌙 ...`;
+la octava, Valentina (economista), entra cuando hay números y tiene lo suyo
+de día: Clientes VIP (confidencial) y los precios de la competencia de los
+lunes. El informe le llega a Ivan por mail (Resend, sin GitHub), con el
+antes y después en imágenes, e Ivan va en copia de todo mail del equipo.
+Quien quiera responde a todos y el equipo contesta en el hilo. Nada se
+publica sin dos palabras de Ivan (solo de él, con el mail verificado): **A
+PRUEBAS** sube el PR al entorno de pruebas (etiqueta `a-pruebas`) y,
+después de verlo, **A PRODUCCIÓN** lo mergea; **NO** lo cierra. «ok» ya no
+publica nada (skill `correo-del-equipo`). Todo está
 explicado en `docs/equipo-nocturno/README.md`; el mapa de la plataforma en
 `docs/equipo-nocturno/plataforma/`; cómo recorren y anotan en
 `.claude/skills/`.

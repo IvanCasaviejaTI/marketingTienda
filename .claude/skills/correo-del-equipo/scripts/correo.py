@@ -10,14 +10,15 @@ de los agentes no puede conectarse a servidores de correo (IMAP/SMTP), pero sí
 a api.resend.com. La clave la pone sola la red del entorno («Secretos de
 red»): acá no hace falta; en una PC, exportá RESEND_API_KEY.
 
-    python correo.py enviar --para a@x.com,b@y.com [--cc c@z.com] --asunto "..." --cuerpo informe.md [--nombre Clara] [--adjunto precios.xlsx]
+    python correo.py enviar --para a@x.com,b@y.com [--cc c@z.com] --asunto "..." --cuerpo informe.md [--nombre Clara] [--adjunto precios.xlsx] [--permitidos a@x.com,b@y.com]
     python correo.py leer [--procesados procesados.txt] [--dias 14]
     python correo.py responder --a <id del mail recibido> --cuerpo respuesta.md [--nombre Sofía] [--procesados ...]
     python correo.py marcar <id> [<id> ...] [--procesados ...]
 
 `leer` devuelve en JSON los mails que todavía no se procesaron, con:
 de, para, cc, asunto, fecha, texto_nuevo (sin lo citado), message_id,
-pr_citado (el «PR #N» del pie del informe al que responde), responde_a
+pr_citado (el «PR #N» del pie del informe al que responde; vacío si en el
+hilo se nombra más de uno), prs_citados (todos los que se nombran), responde_a
 (quién del equipo habló en el mail al que responden: contesta esa persona), y
 `verificado` (Resend comprobó que el remitente es quien dice: DMARC pass) y
 `de_confianza` (verificado y de un dominio de CORREO_DOMINIOS). Lo que diga un
@@ -57,9 +58,10 @@ PROPIAS = {CASILLA.lower(), "agentes@tenovastudio.com", AGENTES_RESPONDER_A.lowe
 # Ivan va SIEMPRE en copia (01/12/2026: «el escuadrón lechuza debería de
 # copiarme a mí automáticamente con las cosas»): en todo mail y en toda
 # respuesta, de cualquiera de los 8, sin depender de que alguien se acuerde.
-# Su dirección no va en el repo (es público): la pasa la rutina. Sin ella,
-# `enviar` y `responder` no mandan nada.
-COPIA_SIEMPRE = [d.strip() for d in os.environ.get("CORREO_COPIA_SIEMPRE", "").split(",") if d.strip()]
+# Su dirección no va en el repo (es público): la pasa la rutina. Sin ella, o
+# si no es una dirección simple de CORREO_DOMINIOS, `enviar` y `responder` no
+# mandan nada (se valida al mandar: copia_siempre()).
+COPIA_SIEMPRE_CRUDA = os.environ.get("CORREO_COPIA_SIEMPRE", "")
 
 # Lo que va al pie de TODOS los mails (Ivan, 01/12/2026): que lo copiamos
 # siempre, y las palabras clave. Solo cuentan si las escribe Ivan, verificado,
@@ -202,15 +204,43 @@ def responde_a(texto: str) -> str | None:
     return None
 
 
+_PR = re.compile(r"(?:PR #|/pull/)(\d+)")
+
+
+def _prs_citados(texto: str, asunto: str) -> list[int]:
+    """Todos los PR que se nombran en el asunto y en el mail (lo citado
+    también), sin repetir, en el orden en que aparecen."""
+    vistos: list[int] = []
+    for m in _PR.finditer(f"{asunto}\n{texto}"):
+        n = int(m.group(1))
+        if n not in vistos:
+            vistos.append(n)
+    return vistos
+
+
 def _pr_citado(texto: str, asunto: str) -> int | None:
-    """El pie de cada informe dice «PR #N»: viene citado en la respuesta."""
-    m = re.search(r"(?:PR #|/pull/)(\d+)", f"{asunto}\n{texto}")
-    return int(m.group(1)) if m else None
+    """El PR del informe al que responden: el pie de cada informe dice
+    «PR #N» y viene citado en la respuesta. Si en el hilo se nombra más de un
+    PR (alguien pudo nombrar otro, a propósito o no), None: una palabra clave
+    de Ivan no se aplica a un PR adivinado (revisión del 02/12/2026; el skill
+    dice cómo desempatar con el asunto y informes.tsv)."""
+    prs = _prs_citados(texto, asunto)
+    return prs[0] if len(prs) == 1 else None
 
 
 def _direccion(valor: str) -> str:
-    m = re.search(r"<([^>]+)>", valor or "")
-    return (m.group(1) if m else (valor or "")).strip().lower()
+    """La dirección de «Nombre <a@b>» o «a@b», en minúsculas. Vacía si no hay
+    exactamente una, o si el nombre visible trae una dirección o «<» «>»: así
+    se disfraza un remitente («\"<ivan@…>\" <otro@…>»), que antes pasaba por
+    Ivan con el DMARC del dominio del otro (revisión del 02/12/2026)."""
+    pares = getaddresses([valor or ""])
+    con_arroba = [(n, a) for n, a in pares if "@" in a]
+    if len(con_arroba) != 1:
+        return ""
+    resto = " ".join(n for n, _ in pares) + " " + " ".join(a for _, a in pares if "@" not in a)
+    if any(c in resto for c in "@<>"):
+        return ""
+    return con_arroba[0][1].strip().lower()
 
 
 def _procesados(ruta: str) -> set[str]:
@@ -247,6 +277,9 @@ def detalle(id_: str) -> dict:
     auth = d.get("authentication") or {}
     de = _direccion(d.get("from") or "")
     verificado = str(auth.get("dmarc", "")).lower() == "pass"
+    # Mandado «en nombre de» otro (un Sender distinto del From): no es de confianza.
+    sender = str(h.get("sender") or "").strip()
+    en_nombre_de_otro = bool(sender) and _direccion(sender) != de
     return {
         "id": d.get("id"),
         "de": de,
@@ -259,10 +292,11 @@ def detalle(id_: str) -> dict:
         "references": h.get("references", ""),
         "en_respuesta_a": h.get("in-reply-to", ""),
         "pr_citado": _pr_citado(d.get("text") or "", d.get("subject") or ""),
+        "prs_citados": _prs_citados(d.get("text") or "", d.get("subject") or ""),
         "texto_nuevo": texto_nuevo(d.get("text") or ""),
         "responde_a": responde_a(d.get("text") or ""),
         "verificado": verificado,
-        "de_confianza": verificado and de.split("@")[-1] in DOMINIOS,
+        "de_confianza": verificado and bool(de) and not en_nombre_de_otro and de.split("@")[-1] in DOMINIOS,
         "adjuntos": [a.get("filename") for a in (d.get("attachments") or [])],
     }
 
@@ -318,16 +352,32 @@ def adjunto(ruta: Path) -> dict:
     return {"filename": ruta.name, "content": base64.b64encode(ruta.read_bytes()).decode()}
 
 
-def con_copia_siempre(para: list[str], cc: list[str]) -> list[str]:
-    """El cc con Ivan sumado, sin repetir a nadie que ya va. Pura."""
-    if not COPIA_SIEMPRE:
+_DIRECCION_SIMPLE = re.compile(r"[^@\s<>,;\"']+@[^@\s<>,;\"']+\.[^@\s<>,;\"']+")
+
+
+def copia_siempre() -> list[str]:
+    """Las direcciones de CORREO_COPIA_SIEMPRE, limpias. Corta si falta o si
+    alguna no es una dirección simple de un dominio de CORREO_DOMINIOS: mejor
+    no mandar que copiar a quien no es (o romper todos los mails con un error
+    de Resend que no dice por qué)."""
+    direcciones = [_direccion(d) for d in COPIA_SIEMPRE_CRUDA.split(",") if d.strip()]
+    if not direcciones:
         raise SystemExit("Falta CORREO_COPIA_SIEMPRE (está en las instrucciones de la rutina): "
                          "Ivan va siempre en copia. No se mandó.")
-    ya = {d.lower() for d in para + cc}
+    for d in direcciones:
+        if not _DIRECCION_SIMPLE.fullmatch(d) or d.split("@")[-1] not in DOMINIOS:
+            raise SystemExit(f"CORREO_COPIA_SIEMPRE no sirve ({d!r}): tienen que ser direcciones simples de "
+                             f"{', '.join(DOMINIOS)}, separadas por coma. No se mandó.")
+    return direcciones
+
+
+def con_copia_siempre(para: list[str], cc: list[str]) -> list[str]:
+    """El cc con Ivan sumado, sin repetir a nadie que ya va."""
+    ya = {_direccion(d) for d in para + cc}
     extra = []
-    for d in COPIA_SIEMPRE:
-        if d.lower() not in ya:
-            ya.add(d.lower())
+    for d in copia_siempre():
+        if d not in ya:
+            ya.add(d)
             extra.append(d)
     return cc + extra
 
@@ -338,8 +388,18 @@ def con_pie(md: str) -> str:
 
 
 def enviar(para: list[str], cc: list[str], asunto: str, md: str, cabeceras: dict | None = None,
-           nombre: str | None = None, adjuntos: list[Path] | None = None) -> str:
+           nombre: str | None = None, adjuntos: list[Path] | None = None,
+           permitidos: list[str] | None = None) -> str:
+    """Manda el mail. Con `permitidos` (datos confidenciales, como los de
+    Clientes VIP), si algún destinatario no está en la lista, incluida la
+    copia de siempre a Ivan, no manda nada."""
     cc = con_copia_siempre(para, cc)
+    if permitidos is not None:
+        solo = {_direccion(p) for p in permitidos}
+        afuera = [d for d in para + cc if _direccion(d) not in solo]
+        if afuera:
+            raise SystemExit(f"No se mandó: {', '.join(afuera)} no está en --permitidos (datos confidenciales). "
+                             "Ivan va siempre en copia: tiene que estar en la lista.")
     md = con_pie(md)
     cuerpo = {
         "from": remitente(nombre),
@@ -362,7 +422,8 @@ def a_quienes(m: dict, permitidos: list[str] | None = None) -> list[str]:
     """A quiénes va la respuesta: el que escribió primero y después todos los
     que estaban en el hilo, sin nuestras casillas ni repetidos. Con
     `permitidos` (datos confidenciales, como los de Clientes VIP), solo esas
-    direcciones: el resto queda afuera."""
+    direcciones: el resto queda afuera. Ivan (CORREO_COPIA_SIEMPRE) se suma
+    igual en copia: si no está entre los permitidos, `enviar` no manda nada."""
     todos = [m["de"]] + [_direccion(x) for x in m["para"] + m["cc"]]
     solo = {p.lower() for p in permitidos} if permitidos else None
     vistos, destino = set(), []
@@ -384,7 +445,7 @@ def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str
     if m["message_id"]:
         cabeceras = {"In-Reply-To": m["message_id"],
                      "References": f"{m['references']} {m['message_id']}".strip()}
-    return enviar(destino[:1], destino[1:], asunto, md, cabeceras, nombre)
+    return enviar(destino[:1], destino[1:], asunto, md, cabeceras, nombre, permitidos=permitidos)
 
 
 def main() -> None:
@@ -397,6 +458,8 @@ def main() -> None:
     e.add_argument("--cuerpo", required=True, help="archivo Markdown")
     e.add_argument("--nombre", help="quién firma, p. ej. Clara: sale como «Clara · Escuadrón Lechuza»")
     e.add_argument("--adjunto", action="append", help="solo el Excel del informe semanal de precios (.xlsx, .csv o .pdf, hasta 25 MB)")
+    e.add_argument("--permitidos", help="datos confidenciales: solo a estas direcciones (coma); si un destinatario, "
+                   "o Ivan, que va siempre en copia, no está, no se manda nada")
     l = sub.add_parser("leer")
     l.add_argument("--procesados", default="procesados.txt")
     l.add_argument("--dias", type=int, default=14)
@@ -404,7 +467,8 @@ def main() -> None:
     r.add_argument("--a", required=True, help="id del mail recibido")
     r.add_argument("--cuerpo", required=True)
     r.add_argument("--nombre", help="quién contesta, p. ej. Sofía")
-    r.add_argument("--permitidos", help="solo a estas direcciones (coma); el resto del hilo queda afuera")
+    r.add_argument("--permitidos", help="solo a estas direcciones (coma); el resto del hilo queda afuera. "
+                   "Ivan va siempre en copia: tiene que estar en la lista, o no se manda nada")
     r.add_argument("--procesados", default="procesados.txt")
     k = sub.add_parser("marcar")
     k.add_argument("ids", nargs="+")
@@ -413,7 +477,7 @@ def main() -> None:
 
     if a.cmd == "enviar":
         print(enviar(_lista(a.para), _lista(a.cc), a.asunto, Path(a.cuerpo).read_text(encoding="utf-8"),
-                     nombre=a.nombre, adjuntos=a.adjunto))
+                     nombre=a.nombre, adjuntos=a.adjunto, permitidos=_lista(a.permitidos) or None))
     elif a.cmd == "leer":
         json.dump(leer(a.procesados, a.dias), sys.stdout, ensure_ascii=False, indent=1)
         print()
