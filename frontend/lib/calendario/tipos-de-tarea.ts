@@ -58,6 +58,9 @@ export type TipoDeTarea = {
   pieza?: string | null
   /** Solo en esos mundos (Imprenta, Video monitores… son de Redexpres). Sin esto, en todos. */
   mundos?: string[] | null
+  /** Si cada archivo que se entrega lleva el SKU del producto (02/12/2026:
+   *  Destacados). Un servidor de antes no lo manda. */
+  sku?: boolean
 }
 
 /** Los tipos que se ofrecen en una acción de ese mundo (18/11/2026: las

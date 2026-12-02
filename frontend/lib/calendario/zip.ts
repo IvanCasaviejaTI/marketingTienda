@@ -23,6 +23,7 @@
 // para avisar antes de subir 40 MB que después se rechazan.
 // ---------------------------------------------------------------------------
 
+import { extensionPorBytes } from './nombres'
 import { medidasDeImagen, type Medidas } from './piezas'
 
 export const MAX_ARCHIVOS_ZIP = 60
@@ -182,32 +183,47 @@ export const MAX_BYTES_ENCABEZADO = 4 * 1024 * 1024
  * o acá no se puede abrir: la pantalla no dice que falta nada.
  */
 export async function medidasDeEntrada(buf: ArrayBuffer, e: EntradaZip): Promise<Medidas | null> {
-  if (e.clase !== 'imagen' || e.cifrado) return null
+  return (await leerEntrada(buf, e)).medidas
+}
+
+/** Lo que se lee del principio de una imagen del ZIP: su tamaño original y
+ *  su tipo real ('jpg', 'png' o 'webp', por los primeros bytes: el nombre de
+ *  cada archivo lleva esa extensión aunque diga otra, 02/12/2026). */
+export type LeidoDeEntrada = { medidas: Medidas | null; ext: string | null }
+
+/** Como `medidasDeEntrada`, con el tipo real de la imagen. */
+export async function leerEntrada(buf: ArrayBuffer, e: EntradaZip): Promise<LeidoDeEntrada> {
+  const nada: LeidoDeEntrada = { medidas: null, ext: null }
+  if (e.clase !== 'imagen' || e.cifrado) return nada
   let datos: Uint8Array<ArrayBuffer>
-  try { datos = comprimidoDe(buf, e) } catch { return null }
-  const cerrado = (r: Medidas | 'faltan-bytes' | null) => (r === 'faltan-bytes' ? null : r)
-  if (e.metodo === 0) return cerrado(medidasDeImagen(datos.subarray(0, MAX_BYTES_ENCABEZADO)))
-  if (e.metodo !== 8 || typeof DecompressionStream === 'undefined') return null
+  try { datos = comprimidoDe(buf, e) } catch { return nada }
+  const leido = (b: Uint8Array, r: Medidas | 'faltan-bytes' | null): LeidoDeEntrada =>
+    ({ medidas: r === 'faltan-bytes' ? null : r, ext: r && r !== 'faltan-bytes' ? extensionPorBytes(b) : null })
+  if (e.metodo === 0) {
+    const sinComprimir = datos.subarray(0, MAX_BYTES_ENCABEZADO)
+    return leido(sinComprimir, medidasDeImagen(sinComprimir))
+  }
+  if (e.metodo !== 8 || typeof DecompressionStream === 'undefined') return nada
   // Para sacar los primeros N bytes alcanza con poco más de N comprimidos
   // (deflate no agranda casi nada): no se copia la imagen entera.
   const principio = datos.subarray(0, MAX_BYTES_ENCABEZADO + 64 * 1024)
   const lector = new Blob([principio]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader()
-  let leido = new Uint8Array(0)
+  let hasta = new Uint8Array(0)
   try {
     for (;;) {
       const { done, value } = await lector.read()
-      if (done) return cerrado(medidasDeImagen(leido))
-      const junto = new Uint8Array(leido.byteLength + value.byteLength)
-      junto.set(leido)
-      junto.set(value, leido.byteLength)
-      leido = junto
-      const r = medidasDeImagen(leido)
-      if (r !== 'faltan-bytes') return r
-      if (leido.byteLength >= MAX_BYTES_ENCABEZADO) return null
+      if (done) return leido(hasta, medidasDeImagen(hasta))
+      const junto = new Uint8Array(hasta.byteLength + value.byteLength)
+      junto.set(hasta)
+      junto.set(value, hasta.byteLength)
+      hasta = junto
+      const r = medidasDeImagen(hasta)
+      if (r !== 'faltan-bytes') return leido(hasta, r)
+      if (hasta.byteLength >= MAX_BYTES_ENCABEZADO) return nada
     }
   } catch {
     // Lo cortado a propósito termina con error al final: si no apareció el tamaño, no se sabe.
-    return null
+    return nada
   } finally {
     lector.cancel().catch(() => {})
   }

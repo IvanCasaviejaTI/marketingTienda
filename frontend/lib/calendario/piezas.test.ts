@@ -4,7 +4,7 @@
  *     npm run test:calendario
  */
 import {
-  PIEZAS_A_LA_VISTA, TOLERANCIA_EXACTA, cubre, esExacta, faltanEnLaEntrega, medidasDeImagen,
+  PIEZAS_A_LA_VISTA, TOLERANCIA_EXACTA, asignarPiezas, candidatas, cubre, esExacta, faltanEnLaEntrega, medidasDeImagen,
   piezasQueFaltan, primeras, textoDePieza, type Medidas, type Pieza,
 } from './piezas'
 import { jpegArmado, pngArmado, webpArmado } from './imagenes-de-prueba'
@@ -140,6 +140,32 @@ igual('la entrega de la prueba: faltan diez, el Carrito y no el Checkout',
 const conElCarrito = nombres(piezasQueFaltan(pedidoDeLaPrueba, [im(1920, 416), im(412, 157), im(368, 140)]))
 igual('...y si viene también el carrito, faltan nueve (ni el Carrito ni el Checkout)',
   [conElCarrito.length, conElCarrito.filter(n => /Carrito|Checkout/.test(n))], [9, []])
+
+console.log('\nQué pieza es cada imagen (02/12/2026: para el nombre de cada archivo)')
+// El mismo reparto que dice qué falta, pero con la pieza de cada imagen
+// (null: ninguna). Lo de arriba (piezasQueFaltan) ya va sobre esto y da lo
+// mismo que antes.
+igual('cada imagen, su pieza', asignarPiezas(banners, [im(412, 157), im(1920, 416), im(640, 260)]), [2, 0, 1])
+igual('la que mide exacto se queda con la pieza (el Checkout, no el Carrito)', asignarPiezas([carrito, checkout], [im(412, 157)]), [1])
+igual('Foto receta y Foto producto: una para cada una',
+  asignarPiezas([receta, producto], [im(1200, 900), im(2400, 1800)]), [0, 1])
+igual('@2x sí; achicada no; sin medir, nada', [
+  asignarPiezas([headerWeb], [im(3840, 832)]), asignarPiezas([headerWeb], [im(1600, 347)]),
+  asignarPiezas([headerWeb], [null, im(1920, 416)]),
+], [[0], [null], [null, 0]])
+igual('la grande se deja para la que la chica no alcanza', asignarPiezas([octuples, quintuples], [im(300, 300), im(140, 140)]), [1, 0])
+igual('lo elegido en «¿Qué pieza es?» manda',
+  asignarPiezas([receta, producto], [im(1200, 900), im(1200, 900)], new Map([[0, 1]])), [1, 0])
+igual('…solo si la imagen cubre esa pieza (640×260 no es una foto de 1200×900)',
+  asignarPiezas([headerMobile, receta], [im(640, 260)], new Map([[0, 1]])), [0])
+igual('…y si dos eligen la misma, la primera; la otra, al reparto',
+  asignarPiezas([receta, producto], [im(1200, 900), im(1200, 900)], new Map([[0, 0], [1, 0]])), [0, 1])
+const mobile = [headerWeb, headerMobile, px('Slider fila (normal) (mobile)', 640, 260)]
+igual('dos piezas de 640×260: la imagen es ambigua y se elige', candidatas(im(640, 260), mobile), [1, 2])
+igual('…una @2x de las dos también', candidatas(im(1280, 520), mobile), [1, 2])
+igual('la que mide exacto una sola no lo es (412×157: el Carrito también la cubre)', candidatas(im(412, 157), [carrito, checkout]), [1])
+igual('@2x de las dos (824×314): las dos', candidatas(im(824, 314), [carrito, checkout]), [0, 1])
+igual('sin medir o de ninguna: ninguna', [candidatas(null, mobile), candidatas(im(728, 90), mobile)], [[], []])
 
 console.log('\nLa entrega: las sueltas y las del ZIP')
 // Las sueltas, con su tamaño de antes de achicar; las del ZIP, todas (también

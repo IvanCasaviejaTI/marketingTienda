@@ -2337,6 +2337,10 @@ export const colocacionApi = {
     api.get<Blob>(`/colocacion/fotos/${fotoId}`, { params: { tamano }, responseType: "blob" }),
 };
 
+/** Cómo quedó un archivo al mandarlo (02/12/2026): el nombre que le puso la
+ *  plataforma, el SKU, la pieza del pedido y si coincide con alguna medida. */
+export type ArchivoEnviado = { nombre: string; sku: string | null; pieza: string | null; coincide: boolean | null };
+
 // ---------------------------------------------------------------------------
 // Entregas por fases (ver backend/app/api/routes/entregas.py)
 // ---------------------------------------------------------------------------
@@ -2349,6 +2353,8 @@ export const entregasApi = {
   configurar: (tareaId: string, datos: {
     tipoPieza: TipoPieza; brief: Record<string, string | number>; aprobadores: number[];
     fases: { id?: string | null; nombre: string }[];
+    /** Cada archivo lleva el SKU del producto (02/12/2026); sin mandarlo, no cambia. */
+    pideSku?: boolean;
   }) =>
     api.put<CalendarioEscrito & { entrega: ResumenEntrega; avisados?: number }>(
       `/calendario/tareas/${encodeURIComponent(tareaId)}/entregas`, datos, ESPERA),
@@ -2378,7 +2384,13 @@ export const entregasApi = {
       ronda: number; entrega: ResumenEntrega;
       /** La versión que esta reemplazó, si esperaba revisión (25/11/2026, ir y venir). */
       reemplazo?: number | null;
-      zip?: { nombre: string; tamano: number; guardado: boolean; sumadas: number; archivos: string[]; ignorados: string[] } | null;
+      /** Cómo quedó cada archivo (02/12/2026; un servidor de antes no lo manda). */
+      archivos?: ArchivoEnviado[];
+      zip?: {
+        nombre: string; tamano: number; guardado: boolean; sumadas: number; archivos: string[]; ignorados: string[];
+        /** El nombre con el que se subió y si los de adentro quedaron renombrados (02/12/2026). */
+        nombreOriginal?: string | null; renombrado?: boolean | null;
+      } | null;
     }>(
       `/calendario/tareas/${encodeURIComponent(tareaId)}/versiones`, form, {
         timeout: esperaDeEntrega(pesoDelFormulario(form)),
@@ -2390,7 +2402,10 @@ export const entregasApi = {
    *  los 100 s y contesta "no-disponible"); `signal` es "Mandar sin esperar". */
   /** Sumar imágenes a la versión que espera revisión, sin mandar otra (25/11/2026). */
   sumarArchivos: (versionId: string, form: FormData, onProgreso?: (fraccion: number) => void) =>
-    api.post<CalendarioEscrito & { ronda: number; sumadas: number; entrega: ResumenEntrega; avisados: number; faltan: string[] | null }>(
+    api.post<CalendarioEscrito & {
+      ronda: number; sumadas: number; entrega: ResumenEntrega; avisados: number; faltan: string[] | null;
+      archivos?: ArchivoEnviado[];
+    }>(
       `/calendario/versiones/${encodeURIComponent(versionId)}/archivos`, form, {
         timeout: esperaDeEntrega(pesoDelFormulario(form)),
         headers: { "Content-Type": "multipart/form-data" },
