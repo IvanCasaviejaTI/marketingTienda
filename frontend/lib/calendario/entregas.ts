@@ -123,8 +123,10 @@ export type ArchivoDeVersion = {
  *  el original, que se baja desde la ficha. `guardado` en false: la base
  *  estaba llena y no se guardó (la entrega quedó igual). Desde el 02/12/2026
  *  se guarda con los archivos de adentro renombrados y se llama «<Acción> -
- *  <Tipo> - dd-mm-aaaa.zip»: `nombreOriginal` es el que traía y `renombrado`
- *  en false, que no se pudo renombrar (con contraseña o un formato raro). */
+ *  <Tipo> - dd-mm-aaaa.zip»: `nombreOriginal` es el que traía; `renombrado`
+ *  en true, que se cambió algún nombre de adentro; en false, que no se pudo
+ *  renombrar (con contraseña o un formato raro); null, que no había nada que
+ *  cambiar (o es de antes). */
 export type ZipDeVersion = {
   nombre: string; tamano: number; guardado: boolean; fecha: string | null
   nombreOriginal?: string | null; renombrado?: boolean | null

@@ -241,7 +241,7 @@ class CalendarioVersionImagen(Base):
     # imagen del ZIP o una página de un PDF (varias páginas, el mismo
     # archivo). NULL en las de antes del 02/12/2026.
     archivo_id: Mapped[str | None] = mapped_column(
-        ForeignKey("calendario_version_archivos.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("calendario_version_archivos.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
 
@@ -342,9 +342,10 @@ class CalendarioVersionZip(Base):
     # El nombre con el que lo subió la agencia (0096); NULL en los de antes.
     nombre_original: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Si los archivos de adentro quedaron con los nombres de la plataforma
-    # (0096): False si hacía falta renombrar y no se pudo (con contraseña, o
-    # un formato raro): se guardó como vino y la tarjeta lo dice. NULL en los
-    # de antes.
+    # (0096): True si se cambió alguno; False si hacía falta renombrar y no se
+    # pudo (con contraseña, o un formato raro): se guardó como vino y la
+    # tarjeta lo dice. NULL si no había nada que cambiar (solo PDF sin SKU,
+    # nada que se pudiera medir) y en los de antes.
     renombrado: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
 

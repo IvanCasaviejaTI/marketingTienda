@@ -1660,12 +1660,13 @@ def test_la_entrega_acepta_un_zip_que_la_ia_revisa_en_segundo_plano(monkeypatch)
         # Con una imagen y el ZIP: queda la versión, y la IA recibe el ZIP.
         # Desde el 02/12/2026 el ZIP se llama como la tarjeta y el día; de
         # adentro no cambia nada (la «cenefa» no se puede medir y el PDF no
-        # lleva SKU en esta tarjeta), así que va tal cual.
+        # lleva SKU en esta tarjeta), así que va tal cual (y `renombrado` en null:
+        # no había nada que cambiar).
         del_zip = f"{d.ciber.nombre} - Banners - {d.hoy:%d-%m-%Y}.zip"
         r = await a1.post(f"/calendario/tareas/{tarea_id}/versiones", data={"versionId": f"ve-z1-{d.sufijo}"},
                           files=imagen + [("zip", ("piezas.zip", zip_bueno, "application/zip"))])
         assert r.status_code == 201, r.text
-        assert r.json()["zip"] == {"nombre": del_zip, "nombreOriginal": "piezas.zip", "renombrado": True,
+        assert r.json()["zip"] == {"nombre": del_zip, "nombreOriginal": "piezas.zip", "renombrado": None,
                                    "tamano": len(zip_bueno), "guardado": True, "sumadas": 0,
                                    "archivos": ["Cenefas/cenefa 1.jpg", "folleto.pdf"], "ignorados": ["notas.txt"]}
         assert llamadas == [(f"ve-z1-{d.sufijo}", {"zip_datos": zip_bueno, "zip_nombre": del_zip,
@@ -1807,7 +1808,8 @@ def test_el_zip_se_guarda_tal_cual_y_lo_bajan_el_equipo_y_su_agencia(monkeypatch
         # Sin comprimir, lo que el ZIP suma alrededor de los archivos no
         # cambia con lo que pesan: se ajusta la fuente para que mida 3 MB justos.
         # La imagen ya trae el nombre que le pone la plataforma (02/12/2026):
-        # no hay nada que renombrar y se guarda byte por byte como vino.
+        # no hay nada que renombrar y se guarda byte por byte como vino
+        # (`renombrado` en null).
         header = _jpeg_de_verdad()
         alrededor = len(_zip_de_prueba({f"Banners/{_YA_NOMBRADA}": header, "fuentes/Gotham.otf": b""}))
         zip_ = _zip_de_prueba({f"Banners/{_YA_NOMBRADA}": header,
@@ -1832,7 +1834,7 @@ def test_el_zip_se_guarda_tal_cual_y_lo_bajan_el_equipo_y_su_agencia(monkeypatch
         for c in (lider, a1):
             v = (await _detalle(c, tarea_id))["fases"][0]["versiones"][0]
             assert {k: v["zip"][k] for k in ("nombre", "nombreOriginal", "renombrado", "tamano", "guardado")} == {
-                "nombre": del_zip, "nombreOriginal": "piezas niño.zip", "renombrado": True, "tamano": len(zip_),
+                "nombre": del_zip, "nombreOriginal": "piezas niño.zip", "renombrado": None, "tamano": len(zip_),
                 "guardado": True}
             assert v["zip"]["fecha"]
 

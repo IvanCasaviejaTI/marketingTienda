@@ -38,6 +38,7 @@ import logging
 import math
 import re
 import secrets
+import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Iterable, NamedTuple
@@ -613,6 +614,18 @@ LARGO_SKU_CRUDO = 32
 MAX_LADO = 100_000
 
 
+def sin_caracteres_de_control(texto: str) -> str:
+    """El texto sin caracteres de control (Unicode Cc: el NUL, que Postgres
+    no acepta en un `text` y el envío daba 500 en vez de 422, los saltos de
+    línea…), de formato (Cf: los que dan vuelta la dirección del texto, como
+    U+202E, que en un nombre esconden la extensión a quien revisa) ni
+    sustitutos sueltos (Cs: un «\\ud800» del JSON no se puede guardar en
+    UTF-8). Se sacan en vez de rechazar el envío: una pantalla de verdad casi
+    nunca los manda, y un nombre con un emoji compuesto (lleva U+200D) tiene
+    que poder llegar. Pura."""
+    return "".join(c for c in texto if unicodedata.category(c) not in ("Cc", "Cf", "Cs"))
+
+
 def requiere_sku(tarea, entrega) -> bool:
     """Si cada archivo que se entrega en esta tarjeta lleva el SKU del
     producto: siempre en las de Destacados (lo dice el tipo), y en cualquier
@@ -658,7 +671,9 @@ def archivos_validos(texto: str | None, partes: int, indices: Iterable[int] = ()
     cada imagen, PDF o video del ZIP que vio el navegador (`indice`: su lugar
     en el índice del ZIP), con lo que midió (`ancho` y `alto`, de las
     sueltas), el nombre con el que llegó, el SKU tal cual se escribió y la
-    pieza elegida en «¿Qué pieza es?».
+    pieza elegida en «¿Qué pieza es?». Al nombre y a la pieza se les sacan
+    los caracteres de control (`sin_caracteres_de_control`); si no queda
+    nada, van en None.
 
     `partes`: cuántas imágenes viajan. `indices`: los lugares del ZIP que son
     imagen, PDF o video. None si no vino (una pantalla de antes). ValueError
@@ -680,6 +695,9 @@ def archivos_validos(texto: str | None, partes: int, indices: Iterable[int] = ()
 
     def texto_hasta(v, largo: int) -> bool:
         return v is None or (isinstance(v, str) and len(v) <= largo)
+
+    def limpio(v: str | None) -> str | None:
+        return (sin_caracteres_de_control(v) or None) if v is not None else None
 
     salida: list[dict] = []
     for fila in lista:
@@ -704,9 +722,9 @@ def archivos_validos(texto: str | None, partes: int, indices: Iterable[int] = ()
         if indice is not None:
             vistos_indices.add(indice)
         salida.append({
-            "parte": parte, "indice": indice, "nombre": fila.get("nombre"),
+            "parte": parte, "indice": indice, "nombre": limpio(fila.get("nombre")),
             "medidas": (ancho, alto) if ancho is not None else None,
-            "sku": fila.get("sku"), "pieza": fila.get("pieza"),
+            "sku": fila.get("sku"), "pieza": limpio(fila.get("pieza")),
         })
     return salida
 

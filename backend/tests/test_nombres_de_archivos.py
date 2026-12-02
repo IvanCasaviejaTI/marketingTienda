@@ -305,6 +305,25 @@ def test_la_lista_de_archivos_que_manda_la_pantalla():
     assert reglas.archivos_validos("[]", 0) == []
 
 
+def test_el_nombre_y_la_pieza_llegan_sin_caracteres_de_control():
+    """Revisión del 02/12/2026: un NUL en el nombre de una suelta (un pedido
+    armado a mano) reventaba al guardar (Postgres no acepta 0x00 en un text)
+    y daba 500; un U+202E le daba vuelta el nombre a quien revisa. Se sacan:
+    el envío sigue, con el nombre limpio."""
+    filas = reglas.archivos_validos(_lista(
+        {"parte": 0, "nombre": "a\u0000b\u202egpj.png", "pieza": "Header\u200b (web)\n"},
+        {"parte": 1, "nombre": "\u0000\u0007", "pieza": "\ud800"},
+        {"indice": 3, "nombre": "familia \U0001F468\u200d\U0001F469.jpg"},
+    ), 2, [3])
+    assert [(f["nombre"], f["pieza"]) for f in filas] == [
+        ("abgpj.png", "Header (web)"),
+        (None, None),  # no quedó nada: como si no hubiera venido
+        ("familia \U0001F468\U0001F469.jpg", None),
+    ]
+    assert reglas.sin_caracteres_de_control("Header (web) 1920x416.png") == "Header (web) 1920x416.png"
+    assert reglas.sin_caracteres_de_control("Búsqueda/Categoría ñ") == "Búsqueda/Categoría ñ"
+
+
 @pytest.mark.parametrize("malo", [
     "no es json", "{}", '"x"', "[1]", "[[]]",
     _lista({"sku": "1"}),                                   # ni parte ni índice

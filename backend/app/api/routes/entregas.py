@@ -1316,9 +1316,11 @@ async def _leer_cabeceras(cabeceras: list[UploadFile], cuantas: int) -> list[byt
 def _nombre_de_suelta(parte: int, fila: dict | None, archivo: UploadFile) -> str:
     """El nombre con el que llegó una imagen suelta: el que tenía en la compu o
     el teléfono (lo manda la pantalla en `archivos`); si no vino, el de la
-    subida («imagen-1.jpg»). Sin carpetas."""
+    subida («imagen-1.jpg»). Sin carpetas ni caracteres de control (el de la
+    subida tampoco lo controla nadie más)."""
     nombre = (fila or {}).get("nombre") or archivo.filename or f"imagen-{parte + 1}.jpg"
-    return nombre.replace("\\", "/").rsplit("/", 1)[-1] or f"imagen-{parte + 1}.jpg"
+    nombre = reglas.sin_caracteres_de_control(nombre.replace("\\", "/").rsplit("/", 1)[-1])
+    return nombre or f"imagen-{parte + 1}.jpg"
 
 
 def _suelta_para_nombrar(parte: int, fila: dict | None, archivo: UploadFile, datos: bytes,
@@ -1624,7 +1626,8 @@ async def entregar(
     if archivo_zip is not None and archivo_zip.filename:
         # Uno más que el máximo: alcanza para saber que se pasó.
         zip_datos = await archivo_zip.read(materiales.MAX_BYTES_ZIP + 1)
-        zip_nombre = archivo_zip.filename.replace("\\", "/").rsplit("/", 1)[-1][:120] or "archivo.zip"
+        zip_nombre = reglas.sin_caracteres_de_control(
+            archivo_zip.filename.replace("\\", "/").rsplit("/", 1)[-1])[:120] or "archivo.zip"
         if not zip_datos:
             zip_datos = None
         else:
@@ -1723,18 +1726,20 @@ async def entregar(
     # El ZIP, con los nombres nuevos adentro antes de guardarlo: lo que baja
     # «Bajar el ZIP» y lo que mira la IA. Los lugares en el índice no cambian.
     # Si tiene contraseña o un formato raro, se guarda como vino (y la tarjeta
-    # lo dice): los nombres igual quedan anotados.
+    # lo dice): los nombres igual quedan anotados. `zip_renombrado`: True si
+    # se cambió algún nombre, False si hacía falta y no se pudo, None si no
+    # había nada que cambiar (solo PDF sin SKU, nada que se pudiera medir):
+    # la tarjeta no dice que vienen nombrados por pieza si no es así.
     zip_renombrado: bool | None = None
     nombre_del_zip = _nombre_del_zip(tarea, barra) if zip_datos is not None else None
     nuevo_de_indice: dict[int, str] = {}
     if zip_datos is not None:
         cambios = {a["indice"]: n["nombre"] for a, n in zip(envio, nombrados)
                    if a["origen"] == "zip" and n["nombre"] != a["nombre"]}
-        zip_renombrado = True
         if cambios:
             renombrado = await asyncio.to_thread(materiales.renombrar_zip, zip_datos, cambios)
+            zip_renombrado = renombrado is not None
             if renombrado is None:
-                zip_renombrado = False
                 logger.warning("entregas: el ZIP «%s» no se pudo renombrar (contraseña o formato raro): se guarda como vino",
                                zip_nombre)
             else:

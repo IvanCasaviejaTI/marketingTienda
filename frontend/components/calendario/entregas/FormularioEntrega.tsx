@@ -306,8 +306,11 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
     }))
     : []
   const nombreDe = new Map(filasDeNombres.map(f => [f.clave, f.nombrado.nombre]))
-  // Un ZIP que acá no se lee (ZIP64) o con contraseña: no se le pueden pedir los SKU.
-  const zipSinSku = !!zip && (zip.entradas == null || zip.entradas.some(e => e.cifrado))
+  // Un ZIP que acá no se lee (ZIP64) o con contraseña en algo que lleva SKU
+  // (una imagen, un PDF, un video): no se le pueden pedir los SKU. Una fuente
+  // o un .psd con contraseña no lleva SKU (el servidor tampoco se lo pide).
+  const zipSinSku = !!zip && (zip.entradas == null
+    || zip.entradas.some(e => e.cifrado && CLASES.includes(claseParaNombre(e.nombre))))
   // Por qué no se puede mandar todavía (con el botón apagado, a la vista).
   // Antes que la IA: no se gasta en un envío que no sale.
   const motivo: string | null =
