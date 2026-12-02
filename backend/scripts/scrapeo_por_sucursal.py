@@ -12,13 +12,18 @@ filtro de Excel, y eso solo anda si cada fila es una sola sucursal.
 - Excel aguanta 1.048.576 filas por hoja y el Storage de la plataforma, 50 MB
   por archivo: la cadena que no entra se parte en «partes», cada sucursal entera
   en una (nunca partida), y el índice dice qué sucursal está en qué parte.
+- Las partes se vuelven a juntar en el navegador (Ivan, 02/12/2026: «un botón
+  que diga descargar todo»): la página frontend/app/descargas/precios arma UN
+  Excel por cadena con una hoja «Precios N» por parte, copiando cada hoja tal
+  cual. Por eso cada parte es lo más grande que entra en una hoja.
 - Dentro de cada parte, ordenado por producto y después por sucursal: un
   producto queda con todas sus sucursales juntas (y el archivo comprime mejor).
 
     python scripts/scrapeo_por_sucursal.py --dir /tmp/precios [--destino /tmp/precios/excel]
 
 Lee los JSONL de scrapeo_total.py (GDU, Ta-Ta, ElDorado, FarmaShop) y deja en
-el destino los .xlsx e indice.json (cadena, archivo, sucursales, filas, MB).
+el destino los .xlsx e indice.json (cadena, archivo, sucursales, productos de
+cada sucursal, filas, MB).
 """
 from __future__ import annotations
 
@@ -48,7 +53,10 @@ CADENAS = [
     ("FarmaShop", "FarmaShop.jsonl", "FarmaShop"),
 ]
 SIN_SUCURSAL = "Web (precio único)"
-FILAS_POR_PARTE = 600_000  # ~35 a 45 MB con estas columnas (medido el 02/12/2026)
+# Lo más que entra en una hoja de Excel (1.048.576 filas, con el encabezado):
+# cada parte es una hoja del Excel unido de la página de descarga, y así son las
+# menos hojas posibles. Pesa ~31 MB con estas columnas (medido el 02/12/2026).
+FILAS_POR_PARTE = 1_048_575
 TOPE_MB = 48.0             # el Storage de la plataforma acepta hasta 50 MB por archivo
 COLUMNAS = [("Sucursal", 28), ("SKU", 12), ("Código de barras", 16), ("Producto", 52), ("Marca", 18),
             ("Categoría", 32), ("Moneda", 8), ("Precio", 11), ("Precio sin descuento", 12), ("Link", 48)]
@@ -167,6 +175,11 @@ def escribir(ruta: Path, cadena: str, sucursales: list[str], tmp: Path, conteo: 
     hoja.write_string(len(sucursales) + 2, 0,
                       f"{cadena} · precios del {fecha} · una fila por producto y sucursal, sin agrupar. "
                       "Para ver una sucursal: hoja Precios, filtro de la columna Sucursal.")
+    # El Excel abre en «Sucursales», no en «Precios». La página de descarga junta
+    # las «Precios» de todas las partes en un libro, y si cada una viniera
+    # seleccionada (tabSelected), Excel las abriría agrupadas: lo que se escribe
+    # en una se escribe en todas.
+    hoja.activate()
     wb.close()
     return len(filas)
 
@@ -195,8 +208,11 @@ def armar_cadena(cadena: str, conteo: Counter, tmp: Path, destino: Path, fecha: 
         final = destino / f"Precios {cadena} {fecha}{sufijo}.xlsx"
         final.unlink(missing_ok=True)
         ruta.rename(final)
+        # «productos»: cuántos trae cada sucursal de la parte. Con eso la página de
+        # descarga arma la hoja «Sucursales» del Excel unido (y en qué hoja está cada una).
         salida.append({"cadena": cadena, "archivo": final.name, "parte": k, "partes": len(hechas),
-                       "sucursales": grupo, "filas": n, "mb": round(mb, 1)})
+                       "sucursales": grupo, "productos": {s: conteo[s] for s in grupo},
+                       "filas": n, "mb": round(mb, 1)})
         log.info("%s: %s — %d sucursales, %s filas, %.1f MB", cadena, final.name, len(grupo), f"{n:,}", mb)
     return salida
 

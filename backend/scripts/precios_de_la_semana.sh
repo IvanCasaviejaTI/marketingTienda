@@ -66,7 +66,8 @@ echo "=== Excel liviano $(date +%H:%M:%S)"
 # cadena (GDU, Ta-Ta, El Dorado, FarmaShop), en partes de menos de 50 MB.
 echo "=== Excel por sucursal $(date +%H:%M:%S)"
 "$PY" scripts/scrapeo_por_sucursal.py --dir "$DIR" > "$DIR/por_sucursal.log" 2>&1 || echo "!!! no se pudo armar el Excel por sucursal (ver por_sucursal.log)"
-# Y se suben al Storage de la plataforma, con un link de 7 días cada uno
+# Y se suben al Storage de la plataforma, con un link de 7 días cada uno y el
+# de la página «Descargar todo», que junta las partes en el navegador
 # (excel/links.json, para el mail). Solo si la rutina pasó la clave S3.
 if [ -n "${PRECIOS_S3_KEY_ID:-}" ]; then
   echo "=== Subida al Storage $(date +%H:%M:%S)"
