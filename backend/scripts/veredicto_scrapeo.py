@@ -19,9 +19,12 @@ entrega (liviano.log, por_sucursal.log, excel/indice.json, excel/links.json,
 subir.log).
 
 El resultado de cada cadena (vale el primero que aplica):
-  LIMITADA          corrió con LIMITE_PAGINAS: no se juzga.
+  LIMITADA          corrió con LIMITE_PAGINAS: la cobertura no se juzga, pero sí
+                    cómo terminó («LIMITADA y se cortó: …»).
   NO CORRIÓ         no está en cadenas.tsv (la corrida se cortó antes).
-  YA CONOCIDO       no salió completa por algo que ya sabemos (CONOCIDOS).
+  YA CONOCIDO       no salió completa por algo que ya sabemos (CONOCIDOS), y eso
+                    explica la falla: 0 filas, o la cadena cortada. Un 403 suelto no
+                    tapa una cobertura baja.
   NO ES DEL CÓDIGO  la red del entorno no deja pasar un dominio, o el sitio está caído.
   HAY QUE ARREGLAR  todo lo demás que no salió completo, con sus motivos.
   COMPLETA          al menos el 99 % de lo que el sitio dice que publica, en la
@@ -32,11 +35,15 @@ dependencias, el resultado es uno solo (PREPARACIÓN) y un solo pedido («todas�
 
 Código de salida: 0 todas COMPLETAS · 1 alguna HAY QUE ARREGLAR · 2 ninguna para
 arreglar pero alguna YA CONOCIDO, NO ES DEL CÓDIGO o NO CORRIÓ · 3 no se puede
-juzgar (falta cadenas.tsv, o todo es LIMITADA).
+juzgar (falta cadenas.tsv, o todo es LIMITADA y terminó bien) · 4 corrió con
+LIMITE_PAGINAS y alguna no terminó bien (se cortó, pasó su tope o 0 filas).
 
-La decisión es la del script: si clasifica mal, se arregla el script, con su
-prueba (tests/test_veredicto_scrapeo.py). Nunca escribe precios, productos ni
-direcciones: solo conteos, nombres de sucursales y de categorías, y líneas del log.
+La decisión es la del script, y la de main: la prueba de un arreglo la juzga el
+veredicto de main, nunca el de la rama que se prueba. Si clasifica mal, se arregla
+el script, con su prueba (tests/test_veredicto_scrapeo.py), en un PR aparte. Nunca
+escribe precios, productos ni direcciones: solo conteos, nombres de sucursales y de
+categorías, y líneas del log sin la consulta de las URL (la de GDU trae los códigos
+de los productos).
 """
 from __future__ import annotations
 
@@ -59,17 +66,17 @@ UMBRAL = 0.99
 # 99 % (Ta-Ta en Tacuarembó, 8.505 de 8.603; FarmaShop, 18.099 de 18.140): el 80 %
 # solo salta con una rotura de verdad («¿cambió el campo del precio?»).
 MINIMO_CON_PRECIO = 0.80
-# Una sucursal con menos que el lunes, por más de esto, en la prueba de un arreglo.
+# En la prueba de un arreglo (--comparar), la cadena o una sucursal con menos que el
+# lunes, por más de esto: lo visto, lo que tiene precio, las filas y lo que el sitio
+# dice que publica (si eso baja, ¿cambió cómo se mide?).
 TOLERANCIA_CONTRA_EL_LUNES = 0.01
 # Las cadenas de los lunes: la misma lista que precios_de_la_semana.sh (TODAS) y
 # que el liviano (lo controla tests/test_precios_de_la_semana_sh.py).
 CADENAS = ["GDU", "Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Pigalle", "BlackDog", "Electrohogar", "CoverCompany"]
-# Un pedido sin cerrar de una cadena vale por estas semanas: si la cadena vuelve a
-# fallar, se le suma la fecha en vez de abrir otro.
-SEMANAS_DE_UN_PEDIDO = 4
 
 # Lo que ya sabemos que desde la nube no se puede. Sumar uno es un cambio de
-# código, con su prueba.
+# código, con su prueba. Vale solo si explica la falla (0 filas, o la cadena
+# cortada): con filas y una cobertura baja, hay que arreglar igual.
 CONOCIDOS = [
     {"cadena": "FarmaShop", "dominio": "tienda.farmashop.com.uy", "tipo": "403",
      "texto": "403 desde la nube (bloqueo por país)",
@@ -99,6 +106,12 @@ SECUNDARIOS = {
     "www.brou.com.uy": {"cotizacion"},
     "gdu-branchoffices.azurewebsites.net": {"desconocidas"},
     "loi.com.uy": set(),  # la key de Algolia: si Algolia contesta, no explica nada
+}
+# …salvo que el sitio principal haya contestado 403: LOi rota la key de Algolia, y
+# ante un 403 se relee del HTML de loi.com.uy. Si la red no deja pasar loi.com.uy,
+# la key nueva no llega y todo lo que se cortó o faltó después es por eso.
+SECUNDARIOS_CON_403 = {
+    "loi.com.uy": ("90i0mrelm2-dsn.algolia.net", {"corte", "sin_filas", "fallidos", "cobertura"}),
 }
 # Las que no dicen cuántos productos tienen: completas si la lista terminó sola.
 SIN_REFERENCIA = {"CoverCompany"}
@@ -133,6 +146,13 @@ _URL = re.compile(r"https?://([A-Za-z0-9.-]+)")
 _IMPORTANTE = re.compile(r"\b(WARNING|ERROR|CRITICAL)\b|^!!!")
 _FECHA_HORA = re.compile(r"^\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d),\d+ ")
 _MAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# La consulta de una URL (https://sitio/ruta?… o /ruta?…, como la dejan requests y
+# urllib3 en sus errores): la de los precios de GDU trae los códigos de los
+# productos (ProductsIds=…), que no van al cuaderno.
+_CONSULTA = re.compile(r"((?:https?://[^\s/?#'\"<>]+)?/[^\s?#'\"<>]*)\?[^\s#'\"<>]+")
+# Lo que escribió un sitio (el texto de un error, el nombre de una categoría) entra al
+# pedido técnico recortado a esto: el pedido es público y Bruno lo lee como diagnóstico.
+_TOPE_DEL_SITIO = 120
 
 
 # ── Números ──────────────────────────────────────────────────────────────
@@ -267,16 +287,31 @@ def dominios_en(lineas: list[str], patron: re.Pattern) -> list[str]:
     return encontrados
 
 
+def _limpiar(texto: str) -> str:
+    """Lo que va al pedido técnico: sin direcciones de mail, sin la consulta de las URL
+    (los códigos de productos de GDU) y sin cercos de código (```), que lo cortarían."""
+    return _MAIL.sub("<dirección>", _CONSULTA.sub(r"\1?…", texto)).replace("```", "'''")
+
+
+def _del_sitio(texto, tope: int = _TOPE_DEL_SITIO) -> str:
+    """Un texto que escribió un sitio o una excepción (el error de una cadena, el nombre
+    de una categoría): limpio, en una sola línea y recortado."""
+    if not texto:
+        return ""
+    t = _limpiar(" ".join(str(texto).split()))
+    return t if len(t) <= tope else t[:tope - 1].rstrip() + "…"
+
+
 def lineas_del_log(tramo: list[str], cuantas: int = 30) -> list[str]:
     """Hasta 30 líneas del tramo: los WARNING, ERROR y !!!, sin repetidas, de hasta
     300 caracteres. Si son más, las 10 primeras (la causa) y las 20 últimas (cómo
-    terminó). Sin direcciones de mail."""
+    terminó). Sin direcciones de mail ni la consulta de las URL."""
     vistas: set[str] = set()
     salida: list[str] = []
     for linea in tramo:
         if not _IMPORTANTE.search(linea):
             continue
-        texto = _MAIL.sub("<dirección>", _FECHA_HORA.sub(r"\1 ", linea.strip()))[:300]
+        texto = _limpiar(_FECHA_HORA.sub(r"\1 ", linea.strip()))[:300]
         clave = _FECHA_HORA.sub("", linea.strip())[:300]
         if clave in vistas:
             continue
@@ -288,11 +323,12 @@ def lineas_del_log(tramo: list[str], cuantas: int = 30) -> list[str]:
 
 
 def _ultima_de_error(lineas: list[str]) -> str | None:
+    """La última línea de error del tramo, limpia (va al motivo y al pedido)."""
     for linea in reversed(lineas):
         if linea.startswith("!!!"):
             continue
         if re.search(r"\bERROR\b|Error\b|Exception|No module named|Traceback", linea):
-            return linea.strip()
+            return _limpiar(linea.strip())
     return None
 
 
@@ -393,6 +429,11 @@ def motivos_de_cobertura(cadena: str, entrada: dict) -> list[dict]:
 
     if con_referencia and publica is None and not medidas:
         motivos.append(_motivo("sin_medir", "no se pudo medir lo que publica"))
+    elif con_referencia and publica == 0 and not medidas:
+        # Como una sucursal en cero: con 0 el control del 99 % no se hace, y si se
+        # bajaron productos, la referencia es la que se rompió.
+        motivos.append(_motivo("publica_cero", "el sitio dice que publica 0"
+                               + (f" y se vieron {miles(vistos)} {unidad}" if vistos else "")))
     elif con_referencia and publica and _proporcion(vistos, publica) < UMBRAL and not medidas:
         motivos.append(_motivo("cobertura", f"{miles(vistos)} de {miles(publica)} {unidad} ({porcentaje(vistos, publica)})"))
 
@@ -432,7 +473,8 @@ def motivos_de_cobertura(cadena: str, entrada: dict) -> list[dict]:
         lista = entrada.get("fallidos") or []
         texto = ("1 pedido no salió ni reintentando" if total_fallidos == 1 else
                  f"{miles(total_fallidos)} pedidos no salieron ni reintentando")
-        detalle = f"No salieron: {_sobran(lista, 10)}"
+        # Traen nombres de categorías que da el propio sitio: limpios y recortados.
+        detalle = f"No salieron: {_sobran([_del_sitio(f) for f in lista], 10)}"
         if total_fallidos > len(lista):
             detalle += f" (en total, {miles(total_fallidos)})"
         motivos.append(_motivo("fallidos", texto, [detalle]))
@@ -477,28 +519,45 @@ def motivos_de_gdu(entrada: dict) -> list[dict]:
     return motivos
 
 
+# Lo que se compara contra el lunes, con su nombre en el motivo.
+_CONTRA_EL_LUNES = (("vistos", "vistos"), ("con_precio", "con precio"), ("filas", "filas"))
+
+
+def _contra_el_lunes(quien: str, hoy: dict, antes: dict) -> list[str]:
+    """Lo que hoy tiene menos que el lunes, por más de la tolerancia. Lo que el sitio dice
+    que publica tampoco puede bajar: una referencia más chica daría completa sin bajar
+    un producto más (¿cambió cómo se mide?). Si sube, no: así es más difícil llegar."""
+    salida = []
+    menos = [f"{miles(hoy.get(campo) or 0)} {nombre} contra {miles(antes[campo])}"
+             for campo, nombre in _CONTRA_EL_LUNES
+             if antes.get(campo) and (hoy.get(campo) or 0) < antes[campo] * (1 - TOLERANCIA_CONTRA_EL_LUNES)]
+    if menos:
+        salida.append(f"{quien} tiene menos que el lunes: {', '.join(menos)}")
+    a, h = antes.get("publica"), hoy.get("publica")
+    if a and h is not None and h < a * (1 - TOLERANCIA_CONTRA_EL_LUNES):
+        salida.append(f"{quien}: el sitio dice que publica {miles(h)}, el lunes {miles(a)} (¿cambió cómo se mide?)")
+    return salida
+
+
 def motivos_contra_el_lunes(cadena: str, entrada: dict, lunes: dict) -> list[dict]:
-    """La prueba de un arreglo no puede traer menos que el lunes (por más de 1 %)."""
-    campo = "filas" if cadena == "GDU" else "vistos"
-    detalle = []
+    """La prueba de un arreglo no puede traer menos que el lunes (por más de 1 %), ni en
+    la cadena ni en ninguna sucursal: ni lo visto, ni lo que tiene precio, ni las filas,
+    ni lo que el sitio dice que publica."""
+    cob = entrada.get("cobertura") or {}
+    hoy = {"publica": cob.get("publica"), "vistos": cob.get("vistos"), "con_precio": cob.get("con_precio"),
+           "filas": entrada.get("filas")}
+    detalle = _contra_el_lunes("La cadena", hoy, lunes)
     hoy_suc = entrada.get("sucursales") or {}
     for nombre, antes in (lunes.get("sucursales") or {}).items():
-        a = antes.get(campo)
-        if not a:
+        if nombre not in hoy_suc:
+            tenia = [f"{miles(antes[c])} {n}" for c, n in _CONTRA_EL_LUNES if antes.get(c)]
+            if tenia:
+                detalle.append(f"{nombre}: no está hoy (el lunes, {', '.join(tenia)})")
             continue
-        h = (hoy_suc.get(nombre) or {}).get(campo)
-        if h is None:
-            detalle.append(f"{nombre}: no está hoy (el lunes, {miles(a)})")
-        elif h < a * (1 - TOLERANCIA_CONTRA_EL_LUNES):
-            detalle.append(f"{nombre}: {miles(h)} contra {miles(a)} el lunes")
-    if not lunes.get("sucursales"):
-        a, h = lunes.get("vistos"), (entrada.get("cobertura") or {}).get("vistos")
-        if a and (h is None or h < a * (1 - TOLERANCIA_CONTRA_EL_LUNES)):
-            detalle.append(f"{miles(h or 0)} vistos contra {miles(a)} el lunes")
+        detalle += _contra_el_lunes(nombre, hoy_suc[nombre], antes)
     if not detalle:
         return []
-    texto = (detalle[0] if len(detalle) == 1 else
-             f"{len(detalle)} sucursales con menos que el lunes ({detalle[0]})")
+    texto = detalle[0] + (f" (y {len(detalle) - 1} más)" if len(detalle) > 1 else "")
     return [_motivo("contra_el_lunes", texto, detalle)]
 
 
@@ -534,6 +593,12 @@ def causa_externa(cadena: str, tramo: list[str], motivos: list[dict], filas: int
         if any(d not in SECUNDARIOS for d in bloqueados):
             return {"tipo": "red", "dominios": bloqueados}
         explicados = set().union(*(SECUNDARIOS[d] for d in bloqueados))
+        for d in bloqueados:
+            if d in SECUNDARIOS_CON_403:
+                principal, mas = SECUNDARIOS_CON_403[d]
+                if any(principal in linea.lower() and re.search(r"\b403\b", linea) and not _RED.search(linea)
+                       for linea in tramo):
+                    explicados |= mas
         if all(m["tipo"] in explicados for m in motivos):
             return {"tipo": "red", "dominios": bloqueados}
     if filas:
@@ -577,9 +642,11 @@ def reproducir(cadena: str, pedido: str = "<pedido.md>") -> str:
                 "mkdir -p /tmp/soporte/repro && CADENAS=\"Ta-Ta\" SOLO_BAJAR=1 nohup bash "
                 "backend/scripts/precios_de_la_semana.sh /tmp/soporte/repro > /tmp/soporte/repro/corrida.log 2>&1 &\n"
                 "python3 backend/scripts/veredicto_scrapeo.py --dir /tmp/soporte/repro --cadenas Ta-Ta\n"
-                "# Y las demás con LIMITE_PAGINAS=1, que terminen sin error (el veredicto dice LIMITADA)\n"
+                "# Y las demás con LIMITE_PAGINAS=1, que terminen sin error: el veredicto sale 3 (todas LIMITADA y\n"
+                "# bien, o explicadas por algo conocido o de afuera); 4 si alguna se cortó, pasó su tope o dio 0 filas\n"
                 "mkdir -p /tmp/soporte/repro-todas && LIMITE_PAGINAS=1 SOLO_BAJAR=1 nohup bash "
-                "backend/scripts/precios_de_la_semana.sh /tmp/soporte/repro-todas > /tmp/soporte/repro-todas/corrida.log 2>&1 &")
+                "backend/scripts/precios_de_la_semana.sh /tmp/soporte/repro-todas > /tmp/soporte/repro-todas/corrida.log 2>&1 &\n"
+                "python3 backend/scripts/veredicto_scrapeo.py --dir /tmp/soporte/repro-todas")
     nota = ("# FarmaShop no le contesta a la nube (403 por país): el código de Magento se prueba con Pigalle\n"
             if cadena == "FarmaShop" else "")
     return (f"{nota}mkdir -p /tmp/soporte/repro && CADENAS=\"{cadena}\" SOLO_BAJAR=1 PYTHON=/tmp/venv/bin/python "
@@ -635,29 +702,16 @@ def juzgar(cadena: str, corrida: Corrida, lunes: dict | None = None, con_calidad
         "fin": (entrada or {}).get("fin"), "extra": (entrada or {}).get("extra") or {},
         "calidad": None, "log": lineas_del_log(tramo), "reproducir": reproducir(cadena),
     }
+    filas = (entrada or {}).get("filas") or 0
     if (entrada or {}).get("limitada") or (corrida.limitada and fila is not None):
-        r["resultado"] = LIMITADA
-        r["linea"] = f"corrió con LIMITE_PAGINAS: no se juzga ({miles(r['filas'] or 0)} filas)"
-        return r
+        cortes = _motivos_de_corte(cadena, corrida, fila, entrada, tramo) if fila is not None else []
+        return _juzgar_limitada(r, cadena, tramo, cortes, filas, fila is not None)
     if fila is None:
         r["resultado"] = NO_CORRIO
         r["linea"] = "no está en cadenas.tsv (la corrida se cortó antes)"
         return r
 
-    motivos: list[dict] = []
-    rc = fila.get("rc")
-    if rc == 124:
-        motivos.append(_motivo("tope", f"pasó su tope ({_tope_legible(corrida.topes.get(cadena)) or 'el tope'})"))
-    elif entrada is not None and entrada.get("estado") == "error":
-        motivos.append(_motivo("corte", f"se cortó: {entrada.get('error') or 'sin el texto del error'}"))
-    elif rc is None:
-        motivos.append(_motivo("corte", "no se sabe cómo terminó (cadenas.tsv no tiene su código)"))
-    elif rc != 0:
-        ultima = _ultima_de_error(tramo)
-        motivos.append(_motivo("corte", f"terminó con código {rc}" + (f": {ultima[:200]}" if ultima else "")))
-    elif entrada is None:
-        motivos.append(_motivo("sin_resumen", "terminó sin resumen"))
-
+    motivos: list[dict] = _motivos_de_corte(cadena, corrida, fila, entrada, tramo)
     if entrada is not None and entrada.get("estado") != "error":
         if not entrada.get("filas"):
             motivos.append(_motivo("sin_filas", "0 filas"))
@@ -679,18 +733,72 @@ def juzgar(cadena: str, corrida: Corrida, lunes: dict | None = None, con_calidad
         r["resultado"] = COMPLETA
         r["linea"] = _linea_completa(cadena, entrada or {})
         return r
-    conocido = buscar_conocido(cadena, tramo)
+    conocido, externo = _explicacion(cadena, tramo, motivos, filas)
     if conocido:
         r["resultado"], r["conocido"] = YA_CONOCIDO, conocido
         r["linea"] = conocido["texto"]
         return r
-    externo = causa_externa(cadena, tramo, motivos, (entrada or {}).get("filas") or 0)
     if externo:
         r["resultado"], r["externo"] = NO_ES_DEL_CODIGO, externo
         r["linea"] = _texto_externo(externo)
         return r
     r["resultado"] = HAY_QUE_ARREGLAR
     r["linea"] = "; ".join(m["texto"] for m in motivos)
+    return r
+
+
+# Los motivos que dicen que la cadena no terminó (se cortó, pasó su tope o no dejó resumen).
+_CORTES = {"corte", "tope", "sin_resumen"}
+
+
+def _motivos_de_corte(cadena: str, corrida: Corrida, fila: dict, entrada: dict | None, tramo: list[str]) -> list[dict]:
+    """Cómo terminó la cadena, si no terminó bien."""
+    rc = fila.get("rc")
+    if rc == 124:
+        return [_motivo("tope", f"pasó su tope ({_tope_legible(corrida.topes.get(cadena)) or 'el tope'})")]
+    if entrada is not None and entrada.get("estado") == "error":
+        return [_motivo("corte", f"se cortó: {_del_sitio(entrada.get('error')) or 'sin el texto del error'}")]
+    if rc is None:
+        return [_motivo("corte", "no se sabe cómo terminó (cadenas.tsv no tiene su código)")]
+    if rc != 0:
+        ultima = _ultima_de_error(tramo)
+        return [_motivo("corte", f"terminó con código {rc}" + (f": {_del_sitio(ultima, 200)}" if ultima else ""))]
+    if entrada is None:
+        return [_motivo("sin_resumen", "terminó sin resumen")]
+    return []
+
+
+def _explicacion(cadena: str, tramo: list[str], motivos: list[dict], filas: int) -> tuple[dict | None, dict | None]:
+    """(conocido, externo): lo que explica que no saliera completa. Lo ya conocido vale
+    solo si explica la falla: sin filas, o la cadena cortada. Un 403 suelto de FarmaShop
+    en una categoría no tapa una cobertura del 60 %."""
+    if not filas or all(m["tipo"] in _CORTES for m in motivos):
+        conocido = buscar_conocido(cadena, tramo)
+        if conocido:
+            return conocido, None
+    return None, causa_externa(cadena, tramo, motivos, filas)
+
+
+def _juzgar_limitada(r: dict, cadena: str, tramo: list[str], cortes: list[dict], filas: int,
+                     en_el_tsv: bool) -> dict:
+    """Con LIMITE_PAGINAS la cobertura no se juzga, pero cómo terminó sí: es la prueba de
+    que un camino del código anda («las otras con LIMITE_PAGINAS=1, sin error»)."""
+    r["resultado"] = LIMITADA
+    motivos = cortes or ([_motivo("sin_filas", "terminó con 0 filas")] if en_el_tsv and not filas else [])
+    if not motivos:
+        r["linea"] = f"corrió con LIMITE_PAGINAS: no se juzga ({miles(filas)} filas)"
+        return r
+    r["motivos"] = motivos
+    conocido, externo = _explicacion(cadena, tramo, motivos, filas)
+    if conocido:
+        r["conocido"] = conocido
+        r["linea"] = f"corrió con LIMITE_PAGINAS; {YA_CONOCIDO}: {conocido['texto']}"
+    elif externo:
+        r["externo"] = externo
+        r["linea"] = f"corrió con LIMITE_PAGINAS; {NO_ES_DEL_CODIGO}: {_texto_externo(externo)}"
+    else:
+        r["con_errores"] = True
+        r["linea"] = "corrió con LIMITE_PAGINAS y " + "; ".join(m["texto"] for m in motivos)
     return r
 
 
@@ -732,7 +840,8 @@ def preparacion(corrida: Corrida, pedidas: list[str]) -> dict | None:
             texto = "no se pudieron instalar las dependencias: " + _texto_externo(externo)
         else:
             ultima = next((x for x in reversed(corrida.pip) if x.startswith("ERROR:")), None)
-            texto = "no se pudieron instalar las dependencias" + (f": {ultima[:200]}" if ultima else " (ver pip.log)")
+            texto = "no se pudieron instalar las dependencias" + (f": {_del_sitio(ultima, 200)}" if ultima else
+                                                                   " (ver pip.log)")
     else:
         bloqueados: list[str] = []
         for c in comparables:
@@ -744,7 +853,7 @@ def preparacion(corrida: Corrida, pedidas: list[str]) -> dict | None:
             corrida.resumen.get(comparables[0]), dict) else None
         ejemplo = ejemplo or _ultima_de_error(corrida.tramos.get(comparables[0], [])) or firmas[comparables[0]]
         texto = (_texto_externo(externo) if externo else
-                 f"las {len(comparables)} cadenas fallaron con el mismo error: {ejemplo[:200]}")
+                 f"las {len(comparables)} cadenas fallaron con el mismo error: {_del_sitio(ejemplo, 200)}")
     log = lineas_del_log(corrida.antes + [x for x in corrida.pip if x.startswith(("ERROR", "WARNING"))]
                          + ([] if pip_mal else corrida.tramos.get(comparables[0], [])))
     return {"resultado": NO_ES_DEL_CODIGO if externo else HAY_QUE_ARREGLAR, "linea": texto, "externo": externo,
@@ -757,8 +866,8 @@ def _ultima_linea(ruta: Path, patron: str = r"Error|ERROR|Traceback|Exception|Sy
     lineas = [x for x in _leer_lineas(ruta) if x.strip()]
     for linea in reversed(lineas):
         if re.search(patron, linea):
-            return _MAIL.sub("<dirección>", linea.strip())[:300]
-    return _MAIL.sub("<dirección>", lineas[-1].strip())[:300] if lineas else None
+            return _limpiar(linea.strip())[:300]
+    return _limpiar(lineas[-1].strip())[:300] if lineas else None
 
 
 def entrega(corrida: Corrida) -> dict:
@@ -830,12 +939,25 @@ def slug(cadena: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", _sin_tildes(cadena).lower()).strip("-")
 
 
-_CERRADOS = ("cerrado", "descartado", "no es del código")
+# Los estados de un pedido (skill soporte-scrapeo, «El pedido técnico»). Solo
+# «cerrado» lo termina. Los PARADOS esperan algo que no depende del soporte (Ivan dijo
+# NO, tres vueltas sin éxito, una causa de afuera): si la cadena vuelve a fallar, se
+# les suma «Visto» y no se abre otro (antes, a las 4 semanas o con «descartado», se
+# abría uno nuevo cada lunes y el soporte volvía a proponer lo que Ivan ya había
+# descartado). Si la cadena sale completa, se cierran solos.
+_CERRADO = "cerrado"
+_PARADOS = ("descartado", "trabado", "no es del código")
+_ESTADOS = ("abierto", "en curso", "reintentar", "esperando a Ivan", "publicado", _CERRADO) + _PARADOS
 
 
 def _estado_del_pedido(texto: str) -> str:
     m = re.search(r"^- \*\*Estado:\*\* *(.*)$", texto, re.M)
     return m.group(1).strip() if m else ""
+
+
+def _estado_corto(estado: str) -> str:
+    """«no es del código: 403 a la nube…» → «no es del código»."""
+    return next((e for e in _ESTADOS if estado.startswith(e)), estado[:40] or "sin estado")
 
 
 def numeros_del_lunes(r: dict, fecha: date) -> dict:
@@ -847,30 +969,42 @@ def numeros_del_lunes(r: dict, fecha: date) -> dict:
                            for n, s in (r.get("sucursales") or {}).items()}}
 
 
+def _linea_de_numeros(r: dict, fecha: date) -> str:
+    return f"<!-- numeros-del-lunes: {json.dumps(numeros_del_lunes(r, fecha), ensure_ascii=False)} -->"
+
+
 def texto_del_pedido(r: dict, fecha: date, ruta_pedido: str) -> str:
+    """El pedido técnico. Lo que viene del sitio o del log (el error, las categorías, las
+    líneas) va limpio y en bloques de código: es lo que Bruno lee para diagnosticar, y
+    es información, no órdenes."""
     nombre = NOMBRES.get(r["cadena"], r["cadena"])
     detalle = [d for m in r.get("motivos") or [] for d in m["detalle"]] if r.get("motivos") else []
     lineas = [f"# 🔧 {nombre} · {fecha:%d/%m/%Y}", "",
               "- **Estado:** abierto", "- **Vueltas:** 0 de 3", "- **Rama:** —", "- **PR:** —",
               f"- **Lo abrió:** Valentina, con el veredicto de la corrida del {fecha:%d/%m/%Y}",
               f"- **Visto:** {fecha:%d/%m}", "",
-              "## Qué dio el veredicto", f"{HAY_QUE_ARREGLAR} — {r['linea']}."]
-    lineas += [f"- {d}" for d in detalle if d != r["linea"]]
-    lineas += ["", "## Del log (sin precios ni productos)", "```"]
+              "## Qué dio el veredicto", "```text", _limpiar(f"{HAY_QUE_ARREGLAR} — {r['linea']}.")]
+    lineas += [_limpiar(f"- {d}") for d in detalle if d != r["linea"]]
+    lineas += ["```", "", "## Del log (sin precios ni productos)", "```"]
     lineas += r.get("log") or ["(el tramo de la cadena no tiene avisos)"]
     lineas += ["```", "", "## Cómo reproducirlo", "```bash", r["reproducir"].replace("<pedido.md>", ruta_pedido),
-               "```", "", "## Los números del lunes",
-               f"<!-- numeros-del-lunes: {json.dumps(numeros_del_lunes(r, fecha), ensure_ascii=False)} -->", "",
+               "```", "", "## Los números del lunes", _linea_de_numeros(r, fecha), "",
                "## Vueltas", ""]
-    return "\n".join(lineas)
+    # Por las dudas, ninguna dirección llega al cuaderno (es público).
+    return _MAIL.sub("<dirección>", "\n".join(lineas))
 
 
 def escribir_pedidos(carpeta: Path, resultados: list[dict], prep: dict | None, fecha: date) -> list[str]:
-    """Un pedido por cadena HAY QUE ARREGLAR (o uno solo, «todas»), sin duplicar: si
-    la cadena ya tiene uno sin cerrar de las últimas 4 semanas, se le suma la fecha
-    en «Visto». Un pedido «publicado» cuya cadena salió COMPLETA pasa a «cerrado»; si
-    volvió a fallar, se cierra diciéndolo y se abre uno nuevo (el arreglo no alcanzó).
-    Devuelve qué tocó."""
+    """Un pedido por cadena HAY QUE ARREGLAR (o uno solo, «todas»), sin duplicar: si la
+    cadena ya tiene uno sin cerrar, de cuando sea, se le suma la fecha en «Visto» y sus
+    números del lunes pasan a ser los de hoy (contra esos compara la prueba de un
+    arreglo). Vale también para los parados («descartado», «trabado», «no es del
+    código») y para «esperando a Ivan»: no se abre otro, ni se vuelve a proponer lo que
+    Ivan descartó; un trabado lo retoma Ivan. Un «publicado» cuya cadena volvió a fallar
+    se cierra diciéndolo y se abre uno nuevo (el arreglo no alcanzó). Si la cadena sale
+    COMPLETA, se cierran sus «publicado» y sus parados. Devuelve qué hizo con cada uno,
+    con su estado (el mail a pricing lo usa: no es lo mismo «el equipo técnico ya la
+    está mirando» que «no es del código»)."""
     carpeta.mkdir(parents=True, exist_ok=True)
     tocados: list[str] = []
     existentes: dict[str, list[tuple[date, Path]]] = defaultdict(list)
@@ -881,11 +1015,10 @@ def escribir_pedidos(carpeta: Path, resultados: list[dict], prep: dict | None, f
                 existentes[m.group(2)].append((date.fromisoformat(m.group(1)), ruta))
             except ValueError:
                 continue
-    desde = fecha - timedelta(weeks=SEMANAS_DE_UN_PEDIDO)
 
     def cambiar_estado(ruta: Path, nuevo: str) -> None:
         texto = ruta.read_text(encoding="utf-8")
-        texto = re.sub(r"^- \*\*Estado:\*\* *.*$", f"- **Estado:** {nuevo}", texto, count=1, flags=re.M)
+        texto = re.sub(r"^- \*\*Estado:\*\* *.*$", lambda _: f"- **Estado:** {nuevo}", texto, count=1, flags=re.M)
         ruta.write_text(texto, encoding="utf-8")
         tocados.append(f"{ruta.name}: {nuevo}")
 
@@ -896,19 +1029,23 @@ def escribir_pedidos(carpeta: Path, resultados: list[dict], prep: dict | None, f
     for r in a_arreglar:
         s = slug(r["cadena"])
         abierto = None
-        for f, ruta in sorted(existentes.get(s, []), reverse=True):
+        for _, ruta in sorted(existentes.get(s, []), reverse=True):
             estado = _estado_del_pedido(ruta.read_text(encoding="utf-8"))
-            if f >= desde and not estado.startswith(_CERRADOS):
+            if not estado.startswith(_CERRADO):
                 abierto = (ruta, estado)
                 break
         if abierto and not abierto[1].startswith("publicado"):
-            ruta = abierto[0]
+            ruta, estado = abierto
             texto = ruta.read_text(encoding="utf-8")
             m = re.search(r"^(- \*\*Visto:\*\* *)(.*)$", texto, re.M)
             if m and fecha.strftime("%d/%m") not in m.group(2):
                 texto = texto[:m.end()] + f", {fecha:%d/%m}" + texto[m.end():]
+                texto = re.sub(r"^<!-- numeros-del-lunes: .* -->$", lambda _: _linea_de_numeros(r, fecha), texto,
+                               count=1, flags=re.M)
                 ruta.write_text(texto, encoding="utf-8")
-                tocados.append(f"{ruta.name}: Visto {fecha:%d/%m}")
+                tocados.append(f"{ruta.name}: Visto {fecha:%d/%m} ({_estado_corto(estado)})")
+            else:
+                tocados.append(f"{ruta.name}: ya tenía el {fecha:%d/%m} ({_estado_corto(estado)})")
             continue
         nuevo = carpeta / f"{fecha.isoformat()}-{s}.md"
         if abierto:  # «publicado» y volvió a fallar: el arreglo no alcanzó
@@ -916,10 +1053,15 @@ def escribir_pedidos(carpeta: Path, resultados: list[dict], prep: dict | None, f
         nuevo.write_text(texto_del_pedido(r, fecha, f"{carpeta.as_posix()}/{nuevo.name}"), encoding="utf-8")
         tocados.append(f"{nuevo.name}: nuevo")
     completas = {slug(r["cadena"]) for r in resultados if r["resultado"] == COMPLETA}
+    if completas and not prep:
+        completas.add("todas")  # hoy no fallaron todas: lo de «todas» ya no pasa
     for s in completas:
         for _, ruta in existentes.get(s, []):
-            if _estado_del_pedido(ruta.read_text(encoding="utf-8")).startswith("publicado"):
+            estado = _estado_del_pedido(ruta.read_text(encoding="utf-8"))
+            if estado.startswith("publicado"):
                 cambiar_estado(ruta, f"cerrado (salió completa el {fecha:%d/%m/%Y})")
+            elif estado.startswith(_PARADOS):
+                cambiar_estado(ruta, f"cerrado (salió completa el {fecha:%d/%m/%Y}; estaba «{_estado_corto(estado)}»)")
     return tocados
 
 
@@ -936,11 +1078,13 @@ def leer_numeros(ruta: Path) -> dict:
 def codigo_de_salida(resultados: list[dict], prep: dict | None) -> int:
     if prep:
         return 1 if prep["resultado"] == HAY_QUE_ARREGLAR else 2
+    if any(r["resultado"] == HAY_QUE_ARREGLAR for r in resultados):
+        return 1
+    if any(r["resultado"] == LIMITADA and r.get("con_errores") for r in resultados):
+        return 4  # con LIMITE_PAGINAS, alguna no terminó bien
     juzgadas = [r for r in resultados if r["resultado"] != LIMITADA]
     if not juzgadas:
         return 3
-    if any(r["resultado"] == HAY_QUE_ARREGLAR for r in juzgadas):
-        return 1
     if all(r["resultado"] == COMPLETA for r in juzgadas):
         return 0
     return 2
@@ -985,14 +1129,15 @@ def main(argv: list[str] | None = None) -> int:
     for linea in lineas:
         print(linea)
 
-    if args.json:
-        Path(args.json).write_text(json.dumps({
-            "dir": str(carpeta), "fecha": fecha.isoformat(), "codigo": codigo, "lineas": lineas,
-            "preparacion": prep, "cadenas": resultados, "entrega": ent,
-        }, ensure_ascii=False, indent=1), encoding="utf-8")
+    tocados = None
     if args.pedidos:
         tocados = escribir_pedidos(Path(args.pedidos), resultados, prep, fecha)
         print("Pedidos: " + ("; ".join(tocados) if tocados else "ninguno que tocar"))
+    if args.json:
+        Path(args.json).write_text(json.dumps({
+            "dir": str(carpeta), "fecha": fecha.isoformat(), "codigo": codigo, "lineas": lineas,
+            "preparacion": prep, "cadenas": resultados, "entrega": ent, "pedidos": tocados,
+        }, ensure_ascii=False, indent=1), encoding="utf-8")
     return codigo
 
 

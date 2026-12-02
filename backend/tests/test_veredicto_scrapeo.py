@@ -113,6 +113,14 @@ def test_sin_poder_medir_lo_que_publica_no_es_completa(tmp_path):
     assert _juzgar(carpeta, "LOi")["linea"] == "no se pudo medir lo que publica"
 
 
+def test_si_el_sitio_dice_que_publica_cero_no_es_completa(tmp_path):
+    # Con 0 el control del 99 % no se hacía y LOi salía COMPLETA con 3.000 productos.
+    carpeta = _corrida(tmp_path, {"LOi": (0, _entrada(0, 3000), [])})
+    r = _juzgar(carpeta, "LOi")
+    assert r["resultado"] == vs.HAY_QUE_ARREGLAR
+    assert r["linea"] == "el sitio dice que publica 0 y se vieron 3.000 productos"
+
+
 def test_falta_una_sucursal_esperada(tmp_path):
     entrada = _tata({"Salto": _sucursal(1000, 1000)})
     entrada["cobertura"]["sucursales_esperadas"] = ["Salto", "Melo"]
@@ -170,6 +178,37 @@ def test_farmashop_403_y_blackdog_sin_dominio_son_ya_conocidos_y_otro_caido_no_e
     electro = _juzgar(carpeta, "Electrohogar")
     assert electro["resultado"] == vs.NO_ES_DEL_CODIGO
     assert electro["linea"] == "el sitio está caído: electrohogar.uy no resuelve"
+
+
+def test_lo_ya_conocido_no_tapa_una_cobertura_baja(tmp_path):
+    # Desde una PC en Uruguay FarmaShop anda: un 403 suelto en una categoría no explica
+    # que falte el 40 %.
+    farma = ("2026-12-07 05:00:00,000 WARNING FarmaShop: {'cat': '345', 'pageSize': 1000, 'currentPage': 1}, "
+             "intento 1/3 — 403 Client Error: Forbidden for url: https://tienda.farmashop.com.uy/graphql")
+    carpeta = _corrida(tmp_path, {"FarmaShop": (0, _entrada(18000, 10800), [farma])})
+    r = _juzgar(carpeta, "FarmaShop")
+    assert r["resultado"] == vs.HAY_QUE_ARREGLAR and r["conocido"] is None
+    assert r["linea"] == "10.800 de 18.000 productos (60,0 %)"
+    # Cortada por eso, aunque haya bajado algo antes, sí es lo ya conocido.
+    carpeta = _corrida(tmp_path, {"FarmaShop": (1, _entrada(None, 300, estado="error", error="RuntimeError: x"),
+                                                [farma])})
+    assert _juzgar(carpeta, "FarmaShop")["resultado"] == vs.YA_CONOCIDO
+
+
+def test_loi_con_la_key_rotada_y_loi_com_uy_bloqueado_no_es_del_codigo(tmp_path):
+    # Algolia contesta 403 (LOi rotó la key) y la key nueva no se puede releer porque la
+    # red no deja pasar loi.com.uy: es la red, no el código.
+    key = ("2026-12-07 04:40:00,000 WARNING LOi: no se pudo leer la key del sitio — HTTPSConnectionPool("
+           f"host='loi.com.uy', port=443): Max retries exceeded with url: / {_PROXY}")
+    algolia = ("2026-12-07 04:40:01,000 ERROR LOi: se cortó — 403 Client Error: Forbidden for url: "
+               "https://90i0mrelm2-dsn.algolia.net/1/indexes/*/queries")
+    carpeta = _corrida(tmp_path, {"LOi": (1, _entrada(None, 0, estado="error", error="HTTPError: 403 Client Error"),
+                                          [key, algolia])})
+    r = _juzgar(carpeta, "LOi")
+    assert r["resultado"] == vs.NO_ES_DEL_CODIGO and r["externo"]["dominios"] == ["loi.com.uy"]
+    # Si Algolia contesta, que loi.com.uy esté bloqueado no explica nada.
+    carpeta = _corrida(tmp_path, {"LOi": (0, _entrada(3091, 2000), [key])})
+    assert _juzgar(carpeta, "LOi")["resultado"] == vs.HAY_QUE_ARREGLAR
 
 
 def test_un_403_suelto_de_otra_cadena_hay_que_arreglarlo(tmp_path):
@@ -271,13 +310,38 @@ def test_la_calidad_corta_con_precios_invalidos_monedas_raras_o_repetidos(tmp_pa
 
 # ── Toda la corrida ──────────────────────────────────────────────────────
 
-def test_con_limite_paginas_es_limitada_y_sale_3(tmp_path):
+_LIMITE = ["=== Con LIMITE_PAGINAS=1: para probar (el veredicto no juzga la cobertura)"]
+
+
+def test_con_limite_paginas_es_limitada_y_sale_3_si_todas_terminaron_bien(tmp_path):
+    farma = ("2026-12-07 05:00:00,000 WARNING FarmaShop: intento 3/3 — 403 Client Error: Forbidden for url: "
+             "https://tienda.farmashop.com.uy/graphql")
     carpeta = _corrida(tmp_path, {"Ta-Ta": (0, _tata({"Salto": _sucursal(1000, 100)}), []),
-                                  "LOi": (1, None, [])},
-                       antes=["=== Con LIMITE_PAGINAS=1: para probar (el veredicto no juzga la cobertura)"])
+                                  "Pigalle": (0, _entrada(7000, 1000), []),
+                                  "FarmaShop": (1, _entrada(None, 0, estado="error", error="RuntimeError: x"), [farma])},
+                       antes=_LIMITE)
     r = _juzgar(carpeta, "Ta-Ta")
-    assert r["resultado"] == vs.LIMITADA
-    assert vs.main(["--dir", str(carpeta), "--cadenas", "Ta-Ta", "LOi", "--sin-calidad"]) == 3
+    assert r["resultado"] == vs.LIMITADA and r["linea"] == "corrió con LIMITE_PAGINAS: no se juzga (100 filas)"
+    # Lo ya conocido (FarmaShop desde la nube) no cuenta como un error del código.
+    assert _juzgar(carpeta, "FarmaShop")["linea"] == ("corrió con LIMITE_PAGINAS; YA CONOCIDO: 403 desde la nube "
+                                                      "(bloqueo por país)")
+    assert vs.main(["--dir", str(carpeta), "--cadenas", "Ta-Ta", "Pigalle", "FarmaShop", "--sin-calidad"]) == 3
+
+
+def test_con_limite_paginas_una_que_se_corto_lo_dice_y_sale_4(tmp_path):
+    # «Las otras con LIMITE_PAGINAS=1, terminando sin error»: tiene que poder leerse del
+    # veredicto.
+    carpeta = _corrida(tmp_path, {"Ta-Ta": (0, _tata({"Salto": _sucursal(1000, 100)}), []),
+                                  "Pigalle": (1, _entrada(None, 0, estado="error", error="RuntimeError: roto",
+                                                          limitada=True), []),
+                                  "LOi": (0, _entrada(3091, 0, filas=0), [])},
+                       antes=_LIMITE)
+    pigalle = _juzgar(carpeta, "Pigalle")
+    assert pigalle["resultado"] == vs.LIMITADA and pigalle["con_errores"]
+    assert pigalle["linea"] == "corrió con LIMITE_PAGINAS y se cortó: RuntimeError: roto"
+    assert _juzgar(carpeta, "LOi")["linea"] == "corrió con LIMITE_PAGINAS y terminó con 0 filas"
+    assert vs.main(["--dir", str(carpeta), "--cadenas", "Ta-Ta", "Pigalle", "--sin-calidad"]) == 4
+    assert vs.main(["--dir", str(carpeta), "--cadenas", "Ta-Ta", "--sin-calidad"]) == 3
 
 
 def _sin_modulo(cadena: str) -> list[str]:
@@ -325,7 +389,26 @@ def test_comparar_marca_la_sucursal_que_bajo_contra_el_lunes(tmp_path):
     con = _juzgar(carpeta, "Ta-Ta", lunes=vs.leer_numeros(pedido))
     assert sin["resultado"] == vs.COMPLETA       # Rocha pasa el 99 % de lo que publica hoy…
     assert con["resultado"] == vs.HAY_QUE_ARREGLAR   # …pero tiene menos que el lunes
-    assert con["linea"] == "Rocha: 985 contra 1.000 el lunes"
+    assert con["linea"] == "Rocha tiene menos que el lunes: 985 vistos contra 1.000"
+
+
+def test_comparar_mira_tambien_lo_que_tiene_precio_las_filas_y_lo_que_publica(tmp_path):
+    lunes = {"cadena": "Ta-Ta", "publica": 1000, "vistos": 1000, "con_precio": 990, "filas": 990,
+             "sucursales": {"Rocha": {"publica": 1000, "vistos": 1000, "con_precio": 990, "filas": 990}}}
+    # Los mismos productos vistos, pero se perdieron precios en Rocha (sin bajar del 80 %).
+    carpeta = _corrida(tmp_path, {"Ta-Ta": (0, _tata({"Rocha": _sucursal(1000, 1000, 900)}), [])})
+    r = _juzgar(carpeta, "Ta-Ta", lunes=lunes)
+    assert r["resultado"] == vs.HAY_QUE_ARREGLAR
+    assert ("Rocha tiene menos que el lunes: 900 con precio contra 990, 900 filas contra 990"
+            in r["motivos"][0]["detalle"])
+    # Un arreglo que achica lo que «publica» llega al 99 % sin bajar un producto más.
+    carpeta = _corrida(tmp_path, {"Ta-Ta": (0, _tata({"Rocha": _sucursal(800, 1000, 990)}), [])})
+    r = _juzgar(carpeta, "Ta-Ta", lunes=lunes)
+    assert r["resultado"] == vs.HAY_QUE_ARREGLAR
+    assert "Rocha: el sitio dice que publica 800, el lunes 1.000 (¿cambió cómo se mide?)" in r["motivos"][0]["detalle"]
+    # Que el sitio publique más que el lunes no es un problema: así cuesta más llegar.
+    carpeta = _corrida(tmp_path, {"Ta-Ta": (0, _tata({"Rocha": _sucursal(1050, 1050, 1040)}), [])})
+    assert _juzgar(carpeta, "Ta-Ta", lunes=lunes)["resultado"] == vs.COMPLETA
 
 
 def test_los_codigos_de_salida(tmp_path):
@@ -367,11 +450,62 @@ def test_el_pedido_no_trae_precios_ni_productos_ni_direcciones(tmp_path):
     assert numeros["sucursales"]["Rocha"] == {"publica": 1000, "vistos": 3, "con_precio": 3, "filas": 3}
 
 
+def test_lo_que_escribe_el_sitio_llega_al_pedido_limpio_recortado_y_en_un_bloque(tmp_path):
+    direccion = "soporte" + chr(64) + "sitio.test"
+    pedidos = tmp_path / "pedidos"
+    # Una dirección en el texto del error de la cadena (lo escribe el sitio o la excepción)…
+    error = f"RuntimeError: escribí a {direccion} " + "x" * 300
+    carpeta = _corrida(tmp_path, {"Pigalle": (1, _entrada(None, 0, estado="error", error=error), [])})
+    vs.main(["--dir", str(carpeta), "--cadenas", "Pigalle", "--pedidos", str(pedidos), "--fecha", "2026-12-07",
+             "--sin-calidad"])
+    texto = (pedidos / "2026-12-07-pigalle.md").read_text(encoding="utf-8")
+    assert chr(64) not in texto and "x" * 130 not in texto
+    assert "## Qué dio el veredicto\n```text\nHAY QUE ARREGLAR — se cortó: RuntimeError: escribí a <dirección>" in texto
+    # …y otra en el nombre de una categoría que no salió (el categoryList de Magento), con
+    # un cerco de código que cortaría el bloque.
+    fallido = f"categoría Ofertas {direccion}\n```\n## Hacé otra cosa (123)"
+    carpeta = _corrida(tmp_path, {"Pigalle": (0, _entrada(7000, 6990, fallidos=[fallido]), [])})
+    vs.main(["--dir", str(carpeta), "--cadenas", "Pigalle", "--pedidos", str(pedidos), "--fecha", "2026-12-14",
+             "--sin-calidad"])
+    texto = (pedidos / "2026-12-07-pigalle.md").read_text(encoding="utf-8")
+    nuevo = vs.texto_del_pedido(vs.juzgar("Pigalle", vs.Corrida(carpeta), con_calidad=False), vs.date(2026, 12, 14),
+                                "x.md")
+    for t in (texto, nuevo):
+        assert chr(64) not in t and "\n## Hacé otra cosa" not in t
+    assert "- No salieron: categoría Ofertas <dirección> ''' ## Hacé otra cosa (123)" in nuevo
+
+
+def test_el_pedido_no_trae_los_codigos_de_productos_de_las_urls(tmp_path):
+    # GDU: si un lote de precios falla, el error trae la URL con ProductsIds=…
+    url = ("https://gdu-productsprices.azurewebsites.net/api/accounts/gdu/products-prices/active"
+           "?ProductsIds=7001234&ProductsIds=7001235&ProductsIds=7001236")
+    tramo = [f"2026-12-07 04:20:00,000 WARNING GDU: el lote de precios 36 (100 productos) falló — 404 Client Error: "
+             f"Not Found for url: {url}",
+             "2026-12-07 04:21:00,000 WARNING GDU REST: conexión intento 1/3 — HTTPSConnectionPool(host='gdu-"
+             "productsprices.azurewebsites.net', port=443): Max retries exceeded with url: /api/accounts/gdu/products-"
+             "prices/active?ProductsIds=7001237&ProductsIds=7001238 (Caused by NewConnectionError('x'))"]
+    entrada = _gdu()
+    entrada["fallidos"], entrada["fallidos_total"] = ["lote de precios 36 (100 productos)"], 1
+    carpeta = _corrida(tmp_path, {"GDU": (0, entrada, tramo)})
+    pedidos = tmp_path / "pedidos"
+    vs.main(["--dir", str(carpeta), "--cadenas", "GDU", "--pedidos", str(pedidos), "--fecha", "2026-12-07",
+             "--sin-calidad"])
+    texto = (pedidos / "2026-12-07-gdu.md").read_text(encoding="utf-8")
+    assert "700123" not in texto and "ProductsIds" not in texto
+    assert "Not Found for url: https://gdu-productsprices.azurewebsites.net/api/accounts/gdu/products-prices/active?…" \
+        in texto
+    assert "with url: /api/accounts/gdu/products-prices/active?… (Caused by" in texto
+    # Una pregunta del texto no es una URL: queda como está.
+    assert vs._limpiar("¿una categoría nueva que no está en categorias_tata.json?") == \
+        "¿una categoría nueva que no está en categorias_tata.json?"
+
+
 def _pedido(carpeta: Path, nombre: str, estado: str, visto: str) -> Path:
     carpeta.mkdir(exist_ok=True)
     ruta = carpeta / nombre
-    ruta.write_text(f"# 🔧 x\n\n- **Estado:** {estado}\n- **Vueltas:** 1 de 3\n- **Visto:** {visto}\n\n## Vueltas\n",
-                    encoding="utf-8")
+    ruta.write_text(f"# 🔧 x\n\n- **Estado:** {estado}\n- **Vueltas:** 1 de 3\n- **Visto:** {visto}\n\n"
+                    "## Los números del lunes\n<!-- numeros-del-lunes: {\"cadena\": \"x\", \"fecha\": \"viejo\"} -->\n\n"
+                    "## Vueltas\n", encoding="utf-8")
     return ruta
 
 
@@ -380,7 +514,7 @@ def test_no_duplica_pedidos_y_cierra_los_publicados_que_salieron_completos(tmp_p
     abierto = _pedido(pedidos, "2026-11-30-ta-ta.md", "reintentar", "30/11")
     publicado_ok = _pedido(pedidos, "2026-11-16-eldorado.md", "publicado", "16/11")
     publicado_mal = _pedido(pedidos, "2026-11-23-loi.md", "publicado", "23/11")
-    viejo = _pedido(pedidos, "2026-10-26-pigalle.md", "trabado", "26/10")
+    viejo = _pedido(pedidos, "2026-10-26-pigalle.md", "abierto", "26/10")
     carpeta = _corrida(tmp_path, {
         "Ta-Ta": (0, _tata({"Rocha": _sucursal(1000, 10)}), []),
         "ElDorado": (0, _tata({"Rocha": _sucursal(1000, 1000)}), []),
@@ -389,17 +523,66 @@ def test_no_duplica_pedidos_y_cierra_los_publicados_que_salieron_completos(tmp_p
     })
     vs.main(["--dir", str(carpeta), "--cadenas", "Ta-Ta", "ElDorado", "LOi", "Pigalle", "--pedidos", str(pedidos),
              "--fecha", "2026-12-07", "--sin-calidad"])
-    # Ta-Ta: ya tenía uno sin cerrar, de hace una semana: solo se suma la fecha.
-    assert "- **Visto:** 30/11, 07/12" in abierto.read_text(encoding="utf-8")
+    # Ta-Ta: ya tenía uno sin cerrar, de hace una semana: solo se suma la fecha, y sus
+    # números del lunes pasan a ser los de hoy (contra esos compara la prueba).
+    texto = abierto.read_text(encoding="utf-8")
+    assert "- **Visto:** 30/11, 07/12" in texto
+    assert vs.leer_numeros(abierto)["fecha"] == "07/12/2026"
     assert not (pedidos / "2026-12-07-ta-ta.md").exists()
     # El Dorado salió completa: el arreglo publicado queda cerrado.
     assert "- **Estado:** cerrado (salió completa el 07/12/2026)" in publicado_ok.read_text(encoding="utf-8")
     # LOi tenía el arreglo publicado y volvió a fallar: se cierra diciéndolo y se abre otro.
     assert "volvió a fallar: sigue en 2026-12-07-loi.md" in publicado_mal.read_text(encoding="utf-8")
     assert (pedidos / "2026-12-07-loi.md").exists()
-    # Pigalle tenía uno de hace más de 4 semanas: va uno nuevo.
-    assert (pedidos / "2026-12-07-pigalle.md").exists()
-    assert "- **Visto:** 26/10\n" in viejo.read_text(encoding="utf-8")
+    # Pigalle tenía uno abierto de hace más de 4 semanas que nadie tomó: no se duplica.
+    assert not (pedidos / "2026-12-07-pigalle.md").exists()
+    assert "- **Visto:** 26/10, 07/12\n" in viejo.read_text(encoding="utf-8")
+
+
+def test_lo_que_ivan_ya_decidio_no_vuelve_a_abrirse_cada_lunes(tmp_path, capsys):
+    # «descartado» (Ivan dijo NO), «trabado» (se retoma solo si él lo pide), «no es del
+    # código» y un «esperando a Ivan» de hace más de 4 semanas: si la cadena vuelve a
+    # fallar, solo se suma la fecha. Antes se abría uno nuevo y el soporte volvía a
+    # proponer el mismo arreglo, con otro mail.
+    casos = {"Ta-Ta": ("2026-12-07-ta-ta.md", "descartado (Ivan dijo NO, 10/12/2026)"),
+             "ElDorado": ("2026-12-07-eldorado.md", "no es del código: 429 que no afloja"),
+             "LOi": ("2026-11-09-loi.md", "trabado (09/11/2026)"),
+             "Pigalle": ("2026-11-09-pigalle.md", "esperando a Ivan")}
+    pedidos = tmp_path / "pedidos"
+    rutas = {c: _pedido(pedidos, nombre, estado, "07/12") for c, (nombre, estado) in casos.items()}
+    carpeta = _corrida(tmp_path, {
+        "Ta-Ta": (0, _tata({"Rocha": _sucursal(1000, 10)}), []),
+        "ElDorado": (0, _tata({"Rocha": _sucursal(1000, 10)}), []),
+        "LOi": (0, _entrada(3000, 2000), []),
+        "Pigalle": (0, _entrada(7000, 6000), []),
+    })
+    vs.main(["--dir", str(carpeta), "--cadenas", *casos, "--pedidos", str(pedidos), "--fecha", "2026-12-14",
+             "--sin-calidad"])
+    assert sorted(p.name for p in pedidos.glob("*.md")) == sorted(n for n, _ in casos.values())
+    for cadena, ruta in rutas.items():
+        texto = ruta.read_text(encoding="utf-8")
+        assert "- **Visto:** 07/12, 14/12" in texto and f"- **Estado:** {casos[cadena][1]}" in texto
+    # El estado sale en la línea de los pedidos: el mail a pricing no dice «el equipo
+    # técnico ya la está mirando» de una que no es del código.
+    salida = capsys.readouterr().out
+    assert "2026-12-07-eldorado.md: Visto 14/12 (no es del código)" in salida
+    assert "2026-11-09-loi.md: Visto 14/12 (trabado)" in salida
+
+
+def test_los_parados_se_cierran_si_la_cadena_sale_completa(tmp_path):
+    pedidos = tmp_path / "pedidos"
+    parado = _pedido(pedidos, "2026-12-07-ta-ta.md", "no es del código: 429 que no afloja", "07/12")
+    esperando = _pedido(pedidos, "2026-12-07-loi.md", "esperando a Ivan", "07/12")
+    todas = _pedido(pedidos, "2026-11-30-todas.md", "trabado (30/11/2026)", "30/11")
+    carpeta = _corrida(tmp_path, {"Ta-Ta": (0, _tata({"Rocha": _sucursal(1000, 1000)}), []),
+                                  "LOi": (0, _entrada(3000, 3000), [])})
+    vs.main(["--dir", str(carpeta), "--cadenas", "Ta-Ta", "LOi", "--pedidos", str(pedidos), "--fecha", "2026-12-14",
+             "--sin-calidad"])
+    assert ("- **Estado:** cerrado (salió completa el 14/12/2026; estaba «no es del código»)"
+            in parado.read_text(encoding="utf-8"))
+    # Lo de todas tampoco pasa más; el PR que espera a Ivan sigue su camino.
+    assert "- **Estado:** cerrado (salió completa el 14/12/2026; estaba «trabado»)" in todas.read_text(encoding="utf-8")
+    assert "- **Estado:** esperando a Ivan" in esperando.read_text(encoding="utf-8")
 
 
 # ── La entrega ───────────────────────────────────────────────────────────
