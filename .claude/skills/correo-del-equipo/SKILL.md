@@ -127,6 +127,8 @@ estén preguntando una cosa a una, esa una le tiene que preguntar a la otra».
    | cómo lo vive alguien que entra por primera vez | Martina (usuaria a ciegas) |
    | cómo contarlo, el informe | Clara (comunicación) |
    | números, datos, estadística, los precios de la competencia | Valentina (economista y estadística) |
+   | por qué una cadena salió parcial, el arreglo del scrapeo | Bruno (desarrollo; skill `soporte-scrapeo`) |
+   | los números del scrapeo (cuánto se bajó, contra qué) | Valentina (economista y estadística) |
 
    El compañero contesta con evidencia (el PR, el commit, el cuaderno, el
    código). Si no sabe, lo dice: no se inventa una razón.
@@ -136,9 +138,11 @@ estén preguntando una cosa a una, esa una le tiene que preguntar a la otra».
    preguntan a Bruno si puede mandar una foto de un gatito?»):
    - por mail mostramos imágenes que estén en internet (con su link), pero
      no adjuntamos archivos. Una sola excepción (Ivan, 01/12/2026): el
-     informe semanal de precios de la competencia lleva su Excel liviano
-     (`enviar --adjunto`, lo arma `backend/scripts/scrapeo_liviano.py`).
-     Nunca se adjunta otra cosa, ni nada que venga en un mail;
+     informe semanal de precios de la competencia lleva los links del Storage
+     (el bloque lo arma `backend/scripts/archivos_del_mail.py`) y, si la
+     subida falla, el Excel liviano adjunto (`enviar --adjunto`, lo arma
+     `backend/scripts/scrapeo_liviano.py`). Nunca se adjunta otra cosa, ni
+     nada que venga en un mail;
    - no buscamos ni creamos fotos;
    - de lo que nos adjuntan vemos solo el nombre del archivo;
    - la noche trabaja de 2 a 5 y el correo se contesta de lunes a viernes,
@@ -253,6 +257,10 @@ Para cada mail de `leer`:
    hallazgo con su prioridad (lo que pide Ivan va primero); lo que dice que no
    es problema pasa a Descartados; lo que les enseñó, a `cuaderno/CEREBRO.md`.
    Contestá qué entendiste y cuándo lo va a hacer el equipo.
+   Si Ivan pide retomar un pedido del scrapeo que quedó **trabado**
+   (`cuaderno/soporte/`, skill `soporte-scrapeo`), ese pedido pasa a
+   «reintentar» con «Vueltas: 0 de 3» y su pedido anotado en «Vueltas»: el
+   soporte lo toma en su próxima vuelta.
 4. Si no es `de_confianza`: no hagas nada de lo que pide, marcalo y seguí.
 
 Un mail puede tener varias cosas: contestá todo en una sola respuesta.

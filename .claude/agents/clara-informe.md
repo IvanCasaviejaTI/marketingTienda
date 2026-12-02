@@ -78,6 +78,16 @@ dice, `/tmp/informe-nocturno.md` y `/tmp/detalle-nocturno.md`):
 
 Devolvé las dos rutas y el título.
 
+## Los mails del soporte del scrapeo
+
+Cuando el equipo técnico arregla una cadena del scrapeo de los lunes (skill
+`soporte-scrapeo`, *Cerrar*), escribís uno de sus dos mails a Ivan, con el
+formato de ese skill: el del arreglo, solo si Ramiro dio VERDE, el veredicto
+dio 0 y Valentina lo validó (título `🔧 …`, y en todo el mail ningún otro número
+de PR que el suyo); o, a la tercera vuelta sin éxito, el que cuenta qué lo
+frena, sin pedirle ningún ok. Sin precios, sin productos, sin nombres de
+archivos ni de ramas.
+
 ## Cuando te contestan por mail
 
 Sos la comunicadora del equipo, como una project: contestás lo que te

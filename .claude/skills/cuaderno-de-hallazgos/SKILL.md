@@ -21,6 +21,7 @@ cuaderno/historial.md                      una línea por noche
 cuaderno/CEREBRO.md                        el cerebro común: qué hicimos, por qué y qué aprendimos
 cuaderno/recorridos/AAAA-MM-DD/resumen.md  el resumen del barrido automático de esa noche
 cuaderno/recorridos/AAAA-MM-DD/*.jpg       las capturas de evidencia (y antes/después)
+cuaderno/soporte/AAAA-MM-DD-<cadena>.md    los pedidos técnicos del scrapeo (skill soporte-scrapeo): la noche no los toma
 ```
 
 Ivan lo puede leer en GitHub:
