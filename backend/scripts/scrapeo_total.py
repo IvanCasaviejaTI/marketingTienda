@@ -66,6 +66,7 @@ from pathlib import Path
 from threading import Lock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import requests  # noqa: E402
 
@@ -73,6 +74,9 @@ from app.services.scraper import eldorado_rest as eldorado  # noqa: E402
 from app.services.scraper import gdu_rest as gdu  # noqa: E402
 from app.services.scraper import live_search as ls  # noqa: E402
 from app.services.scraper import tata_graphql as tata  # noqa: E402
+# Debajo de UMBRAL, los avisos del log dicen que la cadena (o la sucursal) bajó
+# menos de lo que el sitio dice que publica: el mismo número que usa el veredicto.
+from veredicto_scrapeo import UMBRAL as _UMBRAL  # noqa: E402  (vive al lado; solo biblioteca estándar)
 
 log = logging.getLogger("scrapeo")
 
@@ -81,9 +85,6 @@ COLUMNAS = [
     "precio", "precio_lista", "moneda", "url", "bajado",
 ]
 
-# Debajo de esto, los avisos del log dicen que la cadena (o la sucursal) bajó menos
-# de lo que el sitio dice que publica.
-_UMBRAL = 0.99
 # En resumen.json van hasta 50 de los pedidos que quedaron fallando (todos cuentan
 # en fallidos_total).
 MAX_FALLIDOS = 50
@@ -406,13 +407,31 @@ def bajar_tata(salida: Salida, limite_paginas: int | None = None) -> None:
     publicas: list[int] = []
     todos_cadena: set[str] = set()
     con_precio_cadena: set[str] = set()
+    diagnosticada: list[bool] = []
 
     def pedir(cats: list[str], suc: dict, after: int, first: int) -> dict | None:
         url = tata._build_url(cats, first=first, after=str(after), region_id=suc["region_id"])
         data = tata._fetch(url, timeout=30)
         if data is None:
+            diagnosticar(url)
             return None
         return ((data.get("data") or {}).get("search") or {}).get("products") or {}
+
+    def diagnosticar(url) -> None:
+        """tata._fetch devuelve None sin decir por qué. La primera vez que algo falla
+        en la corrida, esa consulta se repite una vez para dejar el motivo en el log:
+        el veredicto lo necesita para distinguir la red del entorno (o el sitio caído)
+        de un cambio del sitio."""
+        with lock:
+            if diagnosticada:
+                return
+            diagnosticada.append(True)
+        try:
+            r = tata._SESSION.get(url, timeout=30)
+            log.warning("Ta-Ta: repetí una consulta que falló para ver por qué: HTTP %d de %s",
+                        r.status_code, urllib.parse.urlsplit(str(url)).hostname)
+        except Exception as exc:
+            log.warning("Ta-Ta: repetí una consulta que falló para ver por qué — %s", exc)
 
     def una_sucursal(suc: dict) -> None:
         vistos: set[str] = set()   # SKUs con precio, ya escritos

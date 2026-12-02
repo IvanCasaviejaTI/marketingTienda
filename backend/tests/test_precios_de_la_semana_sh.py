@@ -5,17 +5,29 @@ con lo que pida la prueba). Lo que cuida (soporte del scrapeo, 02/12/2026):
 - una corrida de una sola cadena nunca sube al Storage: subir_precios.py borra
   el bucket entero y dejaría a pricing con los archivos de esa sola cadena;
 - cadenas.tsv dice cómo terminó cada cadena (124 = pasó su tope);
-- lo de una corrida anterior en la misma carpeta pasa a anterior/.
-Se saltea si no hay bash (el de WSL no sirve: no entiende las rutas de Windows).
+- lo de una corrida anterior en la misma carpeta pasa a anterior/;
+- la lista de cadenas es la misma que la del veredicto y la del liviano.
+Lo que corre el script se saltea si no hay bash (el de WSL no sirve: no entiende
+las rutas de Windows).
 """
 import os
+import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "precios_de_la_semana.sh"
+sys.path.insert(0, str(SCRIPT.parent))
+import scrapeo_liviano  # noqa: E402
+import veredicto_scrapeo  # noqa: E402
+
+
+def test_la_lista_de_cadenas_es_la_misma_que_la_del_veredicto_y_la_del_liviano():
+    todas = re.search(r'^TODAS="([^"]+)"', SCRIPT.read_text(encoding="utf-8"), re.M).group(1).split()
+    assert todas == veredicto_scrapeo.CADENAS == scrapeo_liviano.ESPERADAS
 
 
 def _bash() -> str | None:
@@ -25,7 +37,7 @@ def _bash() -> str | None:
     return bash
 
 
-pytestmark = pytest.mark.skipif(_bash() is None, reason="sin bash")
+necesita_bash = pytest.mark.skipif(_bash() is None, reason="sin bash")
 
 PYTHON_FALSO = """#!/usr/bin/env bash
 # Un Python de mentira: anota cómo lo llamaron y sale con 0, salvo que la prueba
@@ -69,6 +81,7 @@ def _tsv(datos: Path) -> dict[str, str]:
             for linea in (datos / "cadenas.tsv").read_text(encoding="utf-8").splitlines()}
 
 
+@necesita_bash
 def test_con_cadenas_nunca_sube_aunque_haya_clave(tmp_path):
     r, datos, llamadas = _correr(tmp_path, CADENAS="Ta-Ta LOi", PRECIOS_S3_KEY_ID="de-mentira")
     assert r.returncode == 0, r.stderr
@@ -81,6 +94,7 @@ def test_con_cadenas_nunca_sube_aunque_haya_clave(tmp_path):
     assert (datos / "LISTO").exists()
 
 
+@necesita_bash
 def test_la_corrida_completa_con_clave_si_sube(tmp_path):
     """La otra mitad: sin CADENAS y con la clave, sube (con el Python falso no sube nada de verdad)."""
     r, _, llamadas = _correr(tmp_path, PRECIOS_S3_KEY_ID="de-mentira", TOPE_POR_CADENA="20s")
@@ -90,6 +104,7 @@ def test_la_corrida_completa_con_clave_si_sube(tmp_path):
     assert "=== Subida al Storage" in r.stdout
 
 
+@necesita_bash
 def test_sin_clave_lo_dice_y_solo_bajar_no_arma_ni_sube(tmp_path):
     r, _, llamadas = _correr(tmp_path, CADENAS="Pigalle")
     assert "=== Sin subida: corrida parcial" in r.stdout
@@ -101,6 +116,7 @@ def test_sin_clave_lo_dice_y_solo_bajar_no_arma_ni_sube(tmp_path):
     assert [x for x in llamadas if "scrapeo_total.py" not in x] == []
 
 
+@necesita_bash
 def test_cadenas_tsv_anota_como_termino_cada_una(tmp_path):
     r, datos, _ = _correr(tmp_path, CADENAS="Ta-Ta LOi ElDorado", SOLO_BAJAR="1",
                           FALLA="LOi", CUELGA="ElDorado", TOPE_POR_CADENA="2s")
@@ -111,6 +127,7 @@ def test_cadenas_tsv_anota_como_termino_cada_una(tmp_path):
     assert "!!! ElDorado pasó su tope (2s)" in r.stdout
 
 
+@necesita_bash
 def test_lo_de_la_corrida_anterior_pasa_a_anterior(tmp_path):
     datos = tmp_path / "datos"
     (datos / "excel").mkdir(parents=True)

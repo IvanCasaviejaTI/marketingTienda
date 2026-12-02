@@ -77,12 +77,26 @@ class TataFalso:
         return {"data": {"search": {"products": {"pageInfo": {"totalCount": total}, "edges": edges}}}}
 
 
-def _tata(monkeypatch, sitio: TataFalso, sucursales: list[str]):
+class SesionCaida:
+    """La sesión con la que se repite una consulta que falló, para ver por qué."""
+
+    def __init__(self):
+        self.pedidos = 0
+
+    def get(self, url, timeout=None):
+        self.pedidos += 1
+        raise requests.ConnectionError("HTTPSConnectionPool(host='www.tata.com.uy', port=443): Read timed out.")
+
+
+def _tata(monkeypatch, sitio: TataFalso, sucursales: list[str]) -> SesionCaida:
     arbol = sorted({slug for r in sitio.regiones.values() for slug in r})
+    sesion = SesionCaida()
     monkeypatch.setattr(st.tata, "categorias", lambda: [{"slug": s, "hijos": []} for s in arbol])
     monkeypatch.setattr(st.tata, "SUCURSALES", [{"seller_id": s, "nombre": s, "region_id": s} for s in sucursales])
     monkeypatch.setattr(st.tata, "_build_url", sitio.url)
     monkeypatch.setattr(st.tata, "_fetch", sitio.fetch)
+    monkeypatch.setattr(st.tata, "_SESSION", sesion)
+    return sesion
 
 
 def test_tata_lo_que_no_salio_queda_en_su_sucursal_y_la_otra_sale_completa(tmp_path, monkeypatch):
@@ -91,8 +105,9 @@ def test_tata_lo_que_no_salio_queda_en_su_sucursal_y_la_otra_sale_completa(tmp_p
                   "Rocha": {"almacen": 150, "bebidas": 50, "limpieza": 120}},
         no_contesta={("Salto", "bebidas")},
     )
-    _tata(monkeypatch, sitio, ["Salto", "Rocha"])
+    sesion = _tata(monkeypatch, sitio, ["Salto", "Rocha"])
     r = _resumen(tmp_path, "Ta-Ta", st.bajar_tata)
+    assert sesion.pedidos == 1   # lo que falló se repite una sola vez, para dejar el motivo en el log
 
     salto, rocha = r["sucursales"]["Salto"], r["sucursales"]["Rocha"]
     assert salto["publica"] == 2800

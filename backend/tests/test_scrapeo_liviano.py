@@ -45,6 +45,29 @@ def test_sin_precio_no_cuenta():
     assert sl.agrupar([_reg("LOi", "9", None), _reg("LOi", "8", "no")]) == {}
 
 
+def _tata_con_cobertura(vistos: int, fallidos: int = 0) -> dict:
+    salto = {"publica": 1000, "vistos": vistos, "con_precio": 940, "filas": 940, "fallidos": []}
+    return {"Ta-Ta": {"filas": 940, "total_reportado": 1000,
+                      "cobertura": {"unidad": "productos", "referencia": "totalCount", "publica": 1000,
+                                    "vistos": vistos, "con_precio": 940, "sucursales_esperadas": ["Salto"]},
+                      "sucursales": {"Salto": salto}, "fallidos": ["categoría x (Salto)"] * fallidos,
+                      "fallidos_total": fallidos, "fin": None, "extra": {}}}
+
+
+def test_alcance_con_cobertura_cuenta_tambien_lo_que_no_tiene_precio():
+    """Ta-Ta tiene productos sin precio en cada sucursal. Contando solo lo que tiene
+    precio (94 %), la hoja Cobertura decía PARCIAL con la cadena completa. Con la
+    cobertura de resumen.json dice lo mismo que el veredicto."""
+    productos = {"Ta-Ta": {str(i) for i in range(940)}}
+    assert sl._alcance("Ta-Ta", productos, _tata_con_cobertura(995)) == \
+        "Catálogo completo: 1 sucursal; la más baja, Salto, 995 de 1.000 (99,5 %)"
+    # Con un resumen.json viejo, sin cobertura, sigue como antes (solo lo que tiene precio).
+    assert sl._alcance("Ta-Ta", productos, {"Ta-Ta": {"filas": 940, "total_reportado": 1000}}).startswith("PARCIAL")
+    # Debajo del 99 %, o con un pedido que quedó fallando, PARCIAL, como en el veredicto.
+    assert sl._alcance("Ta-Ta", productos, _tata_con_cobertura(980)).startswith("PARCIAL")
+    assert sl._alcance("Ta-Ta", productos, _tata_con_cobertura(995, fallidos=1)).startswith("PARCIAL")
+
+
 def test_armar_deja_el_excel_y_dice_que_cadenas_fallaron(tmp_path: Path):
     filas = {
         "GDU": [_reg("Disco", "1", 100, sucursales=2), _reg("Devoto", "2", 80)],

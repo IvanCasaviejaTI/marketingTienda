@@ -35,13 +35,15 @@ from openpyxl.utils import get_column_letter  # noqa: E402
 from scrapeo_excel import (  # noqa: E402  (vive al lado)
     AZUL, GRIS, NOTA_ACTIVOS, NOTAS, _alcance, _hoja_cobertura, _leer, _limpiar,
 )
+from veredicto_scrapeo import CADENAS  # noqa: E402  (vive al lado)
 
 log = logging.getLogger("scrapeo.liviano")
 
-# Las cadenas que tiene que traer una corrida completa (el JSONL de cada una).
-# GDU trae Disco, Devoto y Géant en un solo archivo. Botiga queda afuera a
-# propósito (ver scrapeo_total.py).
-ESPERADAS = ["GDU", "Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Pigalle", "BlackDog", "Electrohogar", "CoverCompany"]
+# Las cadenas que tiene que traer una corrida completa (el JSONL de cada una):
+# las del veredicto, que son las de precios_de_la_semana.sh. GDU trae Disco,
+# Devoto y Géant en un solo archivo. Botiga queda afuera a propósito (ver
+# scrapeo_total.py).
+ESPERADAS = list(CADENAS)
 
 COLUMNAS = [
     ("Cadena", 12), ("SKU", 14), ("Código de barras", 17), ("Producto", 60), ("Marca", 18),

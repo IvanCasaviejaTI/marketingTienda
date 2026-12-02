@@ -24,6 +24,9 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from veredicto_scrapeo import _n_sucursales, cobertura_completa, porcentaje  # noqa: E402  (vive al lado)
 
 log = logging.getLogger("scrapeo.excel")
 
@@ -72,10 +75,36 @@ def _miles(n: int) -> str:
 
 
 def _alcance(cadena: str, productos: dict, resumen: dict) -> str:
-    """El texto de la columna Alcance, calculado con lo que se bajó."""
+    """El texto de la columna Alcance, calculado con lo que se bajó.
+
+    Con la cobertura que deja scrapeo_total en resumen.json (desde el 02/12/2026),
+    «Catálogo completo» o «PARCIAL» lo decide lo mismo que el veredicto
+    (veredicto_scrapeo.cobertura_completa): lo visto, con o sin precio, contra lo
+    que el sitio dice que publica, en la cadena y en cada sucursal, sin pedidos que
+    quedaran fallando. Antes contaba solo lo que tenía precio y daba completo desde
+    el 97 %: Ta-Ta, con productos sin precio en cada sucursal, podía salir PARCIAL
+    estando completa. Con un resumen.json viejo, sin cobertura, sigue como antes."""
     n = len(productos.get(cadena) or ())
     fuente = _CADENA_FUENTE.get(cadena, cadena)
-    total = (resumen.get(fuente) or {}).get("total_reportado")
+    entrada = resumen.get(fuente) or {}
+    cob = entrada.get("cobertura")
+    if cob:
+        estado = "Catálogo completo" if cobertura_completa(fuente, entrada) else "PARCIAL"
+        publica, vistos = cob.get("publica"), cob.get("vistos") or 0
+        if fuente == "GDU":
+            base = f"{_miles(n)} productos con precio"
+            return f"{estado} — {base} (GDU publica {_miles(publica)})" if publica else f"{estado} — {base}"
+        medidas = {k: s for k, s in (entrada.get("sucursales") or {}).items() if s.get("publica")}
+        if medidas:
+            nombre, s = min(medidas.items(), key=lambda kv: (kv[1].get("vistos") or 0) / kv[1]["publica"])
+            v = s.get("vistos") or 0
+            return (f"{estado}: {_n_sucursales(len(entrada.get('sucursales') or {}))}; la más baja, {nombre}, "
+                    f"{_miles(v)} de {_miles(s['publica'])} ({porcentaje(v, s['publica'])})")
+        if publica:
+            con_precio = f" ({_miles(n)} con precio)" if n != vistos else ""
+            return f"{estado}: {_miles(vistos)} de {_miles(publica)} publicados{con_precio}"
+        return f"{estado}: {_miles(n)} productos con precio (su API no dice cuántos tiene)"
+    total = entrada.get("total_reportado")
     if fuente == "GDU":
         base = f"{_miles(n)} productos con precio"
         return f"Catálogo completo — {base} (GDU publica {_miles(total)})" if total else base
