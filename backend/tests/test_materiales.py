@@ -421,6 +421,65 @@ def test_un_zip_con_contrasena_o_zip64_no_se_renombra():
     assert m.renombrar_zip(b"no es un zip", {0: "x.jpg"}) is None
 
 
+def _zip_solapado(repetidas: int, *, corrido: int = 0) -> bytes:
+    """Un ZIP armado a mano: una imagen de verdad y `repetidas` entradas del
+    índice que apuntan TODAS al mismo bloque (con `file_size` 0, así no suman
+    al tope de lo descomprimido ni a la relación). Con `corrido`, la segunda
+    entrada apunta `corrido` bytes adentro de los datos de la primera en vez
+    de al mismo encabezado."""
+    import os
+    png = _png(1920, 416)
+    bloque = os.urandom(64 * 1024)
+
+    def local(nombre: bytes, datos: bytes, crc: int, tam: int) -> bytes:
+        return struct.pack("<4s2B4HL2L2H", b"PK\x03\x04", 20, 0, 0, 0, 0, 0x21, crc, len(datos), tam,
+                           len(nombre), 0) + nombre + datos
+
+    def central(nombre: bytes, crc: int, comp: int, tam: int, lugar: int) -> bytes:
+        return struct.pack("<4s4B4HL2L5H2L", b"PK\x01\x02", 20, 0, 20, 0, 0, 0, 0, 0x21, crc, comp, tam,
+                           len(nombre), 0, 0, 0, 0, 0, lugar) + nombre
+
+    cuerpo = local(b"Artboard 1.png", png, zlib.crc32(png), len(png))
+    indice = central(b"Artboard 1.png", zlib.crc32(png), len(png), len(png), 0)
+    lugar_del_bloque = len(cuerpo)
+    cuerpo += local(b"g.bin", bloque, 0, 0)
+    for i in range(repetidas):
+        lugar = lugar_del_bloque + (corrido if i == 1 else 0)
+        indice += central(b"g.bin", 0, len(bloque), 0, lugar)
+    total = 1 + repetidas
+    return cuerpo + indice + struct.pack("<4s4H2LH", b"PK\x05\x06", 0, 0, total, total, len(indice), len(cuerpo), 0)
+
+
+def test_un_zip_con_entradas_que_se_pisan_no_se_abre_ni_se_renombra():
+    """Revisión del 02/12/2026: renombrar_zip copiaba los datos una vez por
+    entrada del índice, y un ZIP de 39 MB con 59 entradas sobre el mismo bloque
+    (debajo del tope de 40 MB) eran 2,3 GB en memoria: la API se reiniciaba
+    para todos. Ahora el ZIP no se acepta y, si llegara igual, no se rearma."""
+    for datos in (_zip_solapado(59), _zip_solapado(2, corrido=100)):
+        with pytest.raises(ValueError, match="se pisan"):
+            m.inspeccionar_zip(datos)
+        assert m.renombrar_zip(datos, {0: "Header (web) 1920x416.png"}) is None
+    # Con una sola entrada sobre el bloque es un ZIP como cualquiera: se abre y se renombra.
+    sano = _zip_solapado(1)
+    assert [e.nombre for e in m.inspeccionar_zip(sano)] == ["Artboard 1.png", "g.bin"]
+    nuevo = m.renombrar_zip(sano, {0: "Header (web) 1920x416.png"})
+    assert nuevo is not None and len(nuevo) < len(sano) + 1024
+    assert [e.nombre for e in m.inspeccionar_zip(nuevo)] == ["Header (web) 1920x416.png", "g.bin"]
+
+
+def test_los_datos_de_la_ultima_entrada_no_se_meten_en_el_indice():
+    # La última entrada dice que sus datos siguen más allá de donde empieza el
+    # índice central: tampoco es un ZIP sano.
+    datos = bytearray(_zip({"a.jpg": _jpeg(50, 50), "b.jpg": _jpeg(60, 60)}, comprimir=False))
+    with zipfile.ZipFile(io.BytesIO(bytes(datos))) as zf:
+        ultima = zf.infolist()[-1]
+    central = datos.rfind(b"PK\x01\x02")  # el registro del índice de la última
+    struct.pack_into("<L", datos, central + 20, ultima.compress_size + 200)
+    with pytest.raises(ValueError, match="se pisan"):
+        m.inspeccionar_zip(bytes(datos))
+    assert m.renombrar_zip(bytes(datos), {0: "Banners 50x50.jpg"}) is None
+
+
 def _jpeg_de_costado(ancho: int, alto: int) -> bytes:
     """Una foto de teléfono: guardada de `ancho`×`alto` con el EXIF que dice
     que va de costado (6): el navegador la muestra de `alto`×`ancho`."""

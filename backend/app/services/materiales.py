@@ -259,12 +259,39 @@ def _clase(nombre: str) -> str:
     return "otro"
 
 
+_LARGO_LOCAL = 30  # el encabezado local de cada entrada, sin el nombre ni el extra
+
+
+def _se_pisan(datos: bytes, infos: list[zipfile.ZipInfo], comienzo_del_indice: int) -> bool:
+    """Si dos entradas del índice comparten bytes del ZIP, o los datos de una
+    se meten en el índice central. En un ZIP de verdad cada entrada tiene su
+    encabezado local y después sus datos, una detrás de otra; uno armado con
+    muchas entradas que apuntan al mismo bloque pesa poco y se multiplica al
+    leerlo o al rearmarlo (`renombrar_zip`): 39 MB con 59 entradas sobre el
+    mismo bloque eran 2,3 GB en memoria. Lo que mide cada entrada lo dice su
+    encabezado local (el largo del nombre y del extra) más el `compress_size`
+    del índice; si el encabezado no está o no tiene la firma, la entrada no
+    se puede leer (zipfile no la abre) y cuenta solo el encabezado."""
+    orden = sorted(infos, key=lambda i: i.header_offset)
+    for actual, siguiente in zip(orden, orden[1:] + [None]):
+        tope = siguiente.header_offset if siguiente is not None else comienzo_del_indice
+        h = actual.header_offset
+        fin = h + _LARGO_LOCAL
+        if fin <= len(datos) and datos[h:h + 4] == b"PK\x03\x04":
+            n, m = struct.unpack_from("<HH", datos, h + 26)
+            fin += n + m + actual.compress_size
+        if h < 0 or fin > tope:
+            return True
+    return False
+
+
 def inspeccionar_zip(datos: bytes) -> list[Entrada]:
     """Qué hay adentro, sin descomprimir nada (solo el índice), o ValueError
     con el mensaje para la persona si el ZIP no sirve: no es un ZIP, pesa
-    demasiado, tiene demasiados archivos, se infla demasiado o trae rutas que
-    no van. Las entradas vienen en el orden del ZIP, con los directorios y la
-    basura del sistema ya filtrados."""
+    demasiado, tiene demasiados archivos, se infla demasiado, trae entradas
+    que se pisan (ver `_se_pisan`) o rutas que no van. Las entradas vienen en
+    el orden del ZIP, con los directorios y la basura del sistema ya
+    filtrados."""
     if not datos:
         raise ValueError("El ZIP llegó vacío")
     if len(datos) > MAX_BYTES_ZIP:
@@ -276,6 +303,8 @@ def inspeccionar_zip(datos: bytes) -> list[Entrada]:
     entradas: list[Entrada] = []
     total = 0
     with zf:
+        if _se_pisan(datos, zf.infolist(), getattr(zf, "start_dir", len(datos))):
+            raise ValueError("El ZIP no parece sano: tiene archivos que se pisan entre sí")
         for indice, info in enumerate(zf.infolist()):
             if info.is_dir():
                 continue
@@ -439,6 +468,9 @@ _DESCRIPTOR = 0x0008   # bit 3: los tamaños van en un descriptor, después de l
 _UTF8 = 0x0800         # bit 11: el nombre está en UTF-8
 _CIFRADO = 0x0001 | 0x0040
 _METODO_AES = 99
+# Lo que el ZIP renombrado puede pesar de más que el original, además de los
+# nombres nuevos: si se pasa, algo no cierra y se guarda el de antes.
+_MARGEN_RENOMBRADO = 64 * 1024
 
 
 def _tiene_extra(extra: bytes, cual: int) -> bool:
@@ -477,13 +509,16 @@ def renombrar_zip(datos: bytes, nombres: Mapping[int, str]) -> bytes | None:
 
     Si no hay nada que cambiar, devuelve `datos` tal cual. None (y el ZIP se
     guarda como vino) si alguna entrada tiene contraseña (el control de la
-    contraseña depende del encabezado), si trae ZIP64 o si algo no cierra.
-    Memoria: el de entrada más el de salida, por un momento. Sincrónica: va
-    en un hilo."""
+    contraseña depende del encabezado), si trae ZIP64, si hay entradas que
+    se pisan (`_se_pisan`: cada una se copiaría entera y el ZIP se
+    multiplicaría) o si algo no cierra. Memoria: el de entrada más el de
+    salida, que nunca pasa del de entrada más los nombres nuevos y un margen
+    (`_MARGEN_RENOMBRADO`). Sincrónica: va en un hilo."""
     try:
         with zipfile.ZipFile(io.BytesIO(datos)) as zf:
             infos = zf.infolist()
             comentario = zf.comment
+            comienzo_del_indice = getattr(zf, "start_dir", len(datos))
     except (zipfile.BadZipFile, OSError, ValueError, UnicodeDecodeError):
         return None
     cambios = {
@@ -492,8 +527,11 @@ def renombrar_zip(datos: bytes, nombres: Mapping[int, str]) -> bytes | None:
     }
     if not cambios:
         return datos
-    if len(infos) >= 0xFFFF:
+    if len(infos) >= 0xFFFF or _se_pisan(datos, infos, comienzo_del_indice):
         return None
+    # Lo de adelante (sin datos que se pisen) nunca pasa de esto: los datos
+    # se copian una vez y solo crecen los nombres que cambian.
+    tope = len(datos) + _MARGEN_RENOMBRADO + sum(len(nuevo.encode("utf-8")) for nuevo in cambios.values())
     vista = memoryview(datos)
     partes: list = []
     centrales: list[bytes] = []
@@ -534,6 +572,8 @@ def renombrar_zip(datos: bytes, nombres: Mapping[int, str]) -> bytes | None:
             len(nombre), len(extra_central), len(info.comment), 0, info.internal_attr, info.external_attr, lugar,
         ) + nombre + extra_central + info.comment)
         lugar += len(encabezado) + len(nombre) + len(extra_local) + info.compress_size
+        if lugar > tope:
+            return None
     indice = b"".join(centrales)
     if lugar >= 0xFFFFFFFF:
         return None
