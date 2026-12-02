@@ -86,6 +86,17 @@ Cómo leerlo:
 - **Código:** `frontend/app/(auth)/reset-password/page.tsx`, `auth.py` (`reset_password`).
 - **Puntos a mirar:** sin modo oscuro, igual que la anterior. "Token inválido o expirado" es jerga ("token"): para una persona es "el link venció o ya se usó".
 
+### Descargar los precios de la semana — `/descargas/precios?m=...`
+- **Para qué sirve:** bajar los precios de la competencia de la semana (una fila por producto y sucursal) en un Excel por cadena. El Storage gratis no acepta archivos de más de 50 MB, así que Disco y Devoto se suben en partes; esta página las vuelve a juntar en el navegador (Ivan, 02/12/2026: «un botón que diga descargar todo»).
+- **Quién la ve:** cualquiera con el link, **sin sesión, a propósito**: quien recibe los precios en pricing puede no tener usuario. Está fuera de `(dashboard)` (que es donde se pide entrar). Lo que la cuida es el link: `m` es el link firmado del manifiesto de la semana (lo arma `backend/scripts/subir_precios.py`, dura 7 días) y la página solo acepta links `https` del Storage del proyecto de Supabase de la plataforma, igual que cada parte del manifiesto.
+- **Qué hay:** "Precios de la competencia", el día de los precios, las cadenas y las filas; el botón grande "Descargar todo" (un .zip con un Excel por cadena); el aviso de que es pesado (~160 MB) y de que todo pasa en el navegador sin guardarse; hasta cuándo andan los links; y un botón por cadena ("Descargar Devoto"…).
+- **Qué se puede hacer:** bajar todo o una cadena. Se ve el avance ("Uniendo Devoto: parte 2 de 4…", con barra y MB) y se puede cancelar. Las cadenas en partes salen en un Excel con una hoja «Precios N» por parte (Excel no admite más de 1.048.576 filas por hoja) y una hoja «Sucursales» que dice en cuál está cada una, que es la que abre. El archivo vive en memoria: se entrega como descarga y, al recargar, no queda nada.
+- **Estados:** sin `m` o con un link de otro lado → "Este link no sirve". Link vencido → "Estos links ya vencieron" y que le pida los nuevos a Valentina respondiendo su mail. Vencen a mitad de camino (el Storage contesta 403) → lo mismo, en rojo. Sin conexión → "Se cortó la conexión mientras bajaba. Probá de nuevo." Sin memoria → que cierre pestañas o baje de a una cadena. Listo → tilde verde y "guardalo desde acá" por si la descarga no arrancó sola (dos minutos; después se suelta de la memoria).
+- **Celular:** una columna; los botones de cada cadena bajan abajo de su nombre.
+- **Datos para probarla:** el entorno de pruebas no tiene precios en su Storage. Se puede probar sin `m`, con un link de otro lado y con uno vencido. La lógica (leer y escribir ZIP, unir, el manifiesto) tiene sus pruebas: `npm run test:precios`.
+- **Código:** `frontend/app/descargas/precios/page.tsx`, `frontend/lib/precios/unir.ts`, `backend/scripts/subir_precios.py` (el manifiesto) y `backend/scripts/scrapeo_por_sucursal.py` (las partes).
+- **Puntos a mirar:** no pide sesión y es así a propósito: no lo marques como hallazgo de seguridad. Lo que sí sería un hallazgo: que acepte links de otro host, o que algo de lo bajado se mande a algún servidor.
+
 ### Tenés que actualizar tu contraseña (pantalla obligatoria, sin dirección propia)
 - **Para qué sirve:** obliga a elegir una contraseña propia antes de usar la plataforma.
 - **Quién la ve:** quien tiene una contraseña que le puso otra persona (cuenta recién creada o reseteada desde el panel) o quien no la cambia hace **más de 60 días** (`_PASSWORD_MAX_AGE_DAYS` en `backend/app/core/deps.py`). **Los locales nunca**: comparten la contraseña a propósito.
