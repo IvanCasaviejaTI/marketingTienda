@@ -11,6 +11,7 @@ regionId calculable como base64("SW#" + sellerId) sin consultar API.
 import json
 import time
 import urllib.parse
+from pathlib import Path
 
 import requests
 
@@ -35,6 +36,19 @@ SUCURSALES = [
     {"seller_id": "tatauyartigas",      "nombre": "Artigas",        "region_id": "U1cjdGF0YXV5YXJ0aWdhcw=="},
     {"seller_id": "tatauytrinidad",     "nombre": "Trinidad",       "region_id": "U1cjdGF0YXV5dHJpbmlkYWQ="},
 ]
+
+
+# ── Categorías ──────────────────────────────────────────────────────────────
+# Niveles 1 y 2 del árbol de Ta-Ta, con la ruta de cada una («almacen/desayuno»).
+# Sale de https://tatauy.vtexcommercestable.com.br/api/catalog_system/pub/category/tree/2
+# (www.tata.com.uy no lo publica, y la nube puede no llegar a ese host): por eso
+# va guardado. Si aparece una categoría nueva, el control de cobertura del
+# scrapeo total avisa que falta algo.
+_CATEGORIAS = Path(__file__).with_name("categorias_tata.json")
+
+
+def categorias() -> list[dict]:
+    return json.loads(_CATEGORIAS.read_text(encoding="utf-8"))
 
 
 # ── HTTP ──────────────────────────────────────────────────────────────────────

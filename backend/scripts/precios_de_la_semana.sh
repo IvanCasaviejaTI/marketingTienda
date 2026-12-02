@@ -11,8 +11,10 @@
 #
 #     bash backend/scripts/precios_de_la_semana.sh /tmp/precios
 #
-# Al terminar deja LISTO en la carpeta, con el resumen_semana.json y el Excel
-# «Precios competencia AAAA-MM-DD (resumen).xlsx».
+# Al terminar deja LISTO en la carpeta, con el resumen_semana.json, el Excel
+# «Precios competencia AAAA-MM-DD (resumen).xlsx», y en excel/ un Excel por
+# cadena con una fila por producto y sucursal (indice.json) y, si hay clave
+# del Storage, sus links de descarga (links.json).
 set -u
 DIR="${1:-/tmp/precios}"
 # Topes (estimado del 01/12/2026: la corrida entera, 1 a 2 horas). GDU baja
@@ -21,7 +23,7 @@ DIR="${1:-/tmp/precios}"
 # caso es ~4 h 30. TOPE_POR_CADENA pisa todos (para probar).
 tope() {
   if [ -n "${TOPE_POR_CADENA:-}" ]; then echo "$TOPE_POR_CADENA"; return; fi
-  case "$1" in GDU) echo 60m ;; FarmaShop) echo 90m ;; *) echo 20m ;; esac
+  case "$1" in GDU) echo 60m ;; FarmaShop) echo 90m ;; ElDorado) echo 45m ;; Ta-Ta) echo 30m ;; *) echo 20m ;; esac
 }
 cd "$(dirname "$0")/.."
 mkdir -p "$DIR"
@@ -60,5 +62,16 @@ done
 
 echo "=== Excel liviano $(date +%H:%M:%S)"
 "$PY" scripts/scrapeo_liviano.py --dir "$DIR" > "$DIR/liviano.log" 2>&1 || echo "!!! no se pudo armar el Excel liviano (ver liviano.log)"
+# Para pricing (Ivan, 02/12/2026): una fila por producto y sucursal, un Excel por
+# cadena (GDU, Ta-Ta, El Dorado, FarmaShop), en partes de menos de 50 MB.
+echo "=== Excel por sucursal $(date +%H:%M:%S)"
+"$PY" scripts/scrapeo_por_sucursal.py --dir "$DIR" > "$DIR/por_sucursal.log" 2>&1 || echo "!!! no se pudo armar el Excel por sucursal (ver por_sucursal.log)"
+# Y se suben al Storage de la plataforma, con un link de 7 días cada uno
+# (excel/links.json, para el mail). Solo si la rutina pasó la clave S3.
+if [ -n "${PRECIOS_S3_KEY_ID:-}" ]; then
+  echo "=== Subida al Storage $(date +%H:%M:%S)"
+  "$PY" -m pip install -q --prefer-binary boto3 > "$DIR/boto3.log" 2>&1 || echo "!!! no se pudo instalar boto3 (ver boto3.log)"
+  "$PY" scripts/subir_precios.py --destino "$DIR/excel" > "$DIR/subir.log" 2>&1 || echo "!!! no se pudieron subir los Excel (ver subir.log)"
+fi
 date +%H:%M:%S > "$DIR/LISTO"
 echo "=== Listo $(cat "$DIR/LISTO")"

@@ -45,6 +45,7 @@ groq>=0.9.0
 # Data processing
 pandas==2.2.3
 openpyxl>=3.1.0
+XlsxWriter==3.3.4  # el Excel por sucursal para pricing (millones de filas, en modo constant_memory)
 python-pptx>=1.0.0
 reportlab>=4.2,<5.0
 pymupdf>=1.24.3  # render del PDF del mailing (Validación de RRSS)

@@ -1,0 +1,245 @@
+"""El Excel para pricing: UNA FILA POR PRODUCTO Y SUCURSAL, un archivo por cadena.
+
+Ivan (02/12/2026): «todo separado por sucursales… si hay arroz de 5 kilos en una
+sucursal de Devoto y hay arroz de 5 kilos en otra sucursal de Devoto… tiene que
+haber 2 filas… Y si en la misma sucursal hay dos SKUs… que se llaman igual, pero
+son dos productos… se dividen por fila». Pricing filtra por sucursal con el
+filtro de Excel, y eso solo anda si cada fila es una sola sucursal.
+
+- Un archivo por cadena: Disco, Devoto, Géant, Ta-Ta, El Dorado y FarmaShop.
+- Una hoja «Precios» con filtro en todas las columnas y la primera fila fija, y
+  una hoja «Sucursales» con las que trae ese archivo.
+- Excel aguanta 1.048.576 filas por hoja y el Storage de la plataforma, 50 MB
+  por archivo: la cadena que no entra se parte en «partes», cada sucursal entera
+  en una (nunca partida), y el índice dice qué sucursal está en qué parte.
+- Dentro de cada parte, ordenado por producto y después por sucursal: un
+  producto queda con todas sus sucursales juntas (y el archivo comprime mejor).
+
+    python scripts/scrapeo_por_sucursal.py --dir /tmp/precios [--destino /tmp/precios/excel]
+
+Lee los JSONL de scrapeo_total.py (GDU, Ta-Ta, ElDorado, FarmaShop) y deja en
+el destino los .xlsx e indice.json (cadena, archivo, sucursales, filas, MB).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import re
+import shutil
+import sys
+import tempfile
+import unicodedata
+from collections import Counter, defaultdict
+from datetime import datetime
+from pathlib import Path
+
+import xlsxwriter
+
+log = logging.getLogger("por_sucursal")
+
+# (nombre en el Excel, JSONL de scrapeo_total, valor de «cadena» en sus filas)
+CADENAS = [
+    ("Disco", "GDU.jsonl", "Disco"),
+    ("Devoto", "GDU.jsonl", "Devoto"),
+    ("Géant", "GDU.jsonl", "Geant"),
+    ("Ta-Ta", "Ta-Ta.jsonl", "Ta-Ta"),
+    ("El Dorado", "ElDorado.jsonl", "ElDorado"),
+    ("FarmaShop", "FarmaShop.jsonl", "FarmaShop"),
+]
+SIN_SUCURSAL = "Web (precio único)"
+FILAS_POR_PARTE = 600_000  # ~35 a 45 MB con estas columnas (medido el 02/12/2026)
+TOPE_MB = 48.0             # el Storage de la plataforma acepta hasta 50 MB por archivo
+COLUMNAS = [("Sucursal", 28), ("SKU", 12), ("Código de barras", 16), ("Producto", 52), ("Marca", 18),
+            ("Categoría", 32), ("Moneda", 8), ("Precio", 11), ("Precio sin descuento", 12), ("Link", 48)]
+
+
+def _slug(texto: str) -> str:
+    t = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
+    return re.sub(r"[^A-Za-z0-9]+", "_", t).strip("_") or "x"
+
+
+def _fila(reg: dict) -> list:
+    """Lo que va al Excel de una fila del JSONL. El link va sin ?sc= (la
+    sucursal ya está en su columna): así es el mismo texto en todas."""
+    return [reg.get("sucursal") or SIN_SUCURSAL, reg.get("sku"), reg.get("barcode"), reg.get("nombre"),
+            reg.get("marca"), reg.get("categoria"), reg.get("moneda") or "UYU",
+            reg.get("precio"), reg.get("precio_lista"), (reg.get("url") or "").split("?")[0]]
+
+
+def repartir(carpeta: Path, tmp: Path) -> dict[str, Counter]:
+    """Una pasada por cada JSONL: deja un archivo por (cadena, sucursal) en tmp.
+    Devuelve {cadena: {sucursal: filas}}. Nunca junta filas: solo saca el MISMO
+    SKU repetido en la MISMA sucursal (un producto que vino dos veces al paginar)."""
+    por_archivo: dict[str, dict[str, str]] = defaultdict(dict)
+    for nombre, archivo, valor in CADENAS:
+        por_archivo[archivo][valor] = nombre
+    conteo: dict[str, Counter] = defaultdict(Counter)
+    vistos: dict[tuple, set] = defaultdict(set)
+    repetidos = Counter()
+    abiertos: dict[tuple, object] = {}
+    try:
+        for archivo, valores in por_archivo.items():
+            ruta = carpeta / archivo
+            if not ruta.exists():
+                log.warning("%s: no está (esa cadena no se bajó)", archivo)
+                continue
+            with ruta.open(encoding="utf-8") as f:
+                for linea in f:
+                    try:
+                        reg = json.loads(linea)
+                    except ValueError:
+                        continue
+                    nombre = valores.get(reg.get("cadena"))
+                    if not nombre or reg.get("precio") in (None, ""):
+                        continue
+                    suc = reg.get("sucursal") or SIN_SUCURSAL
+                    clave = (nombre, suc)
+                    sku = str(reg.get("sku") or "")
+                    if sku and sku in vistos[clave]:
+                        repetidos[nombre] += 1
+                        continue
+                    vistos[clave].add(sku)
+                    if clave not in abiertos:
+                        d = tmp / _slug(nombre)
+                        d.mkdir(parents=True, exist_ok=True)
+                        abiertos[clave] = (d / f"{_slug(suc)}.jsonl").open("w", encoding="utf-8")
+                    abiertos[clave].write(json.dumps(_fila(reg), ensure_ascii=False) + "\n")
+                    conteo[nombre][suc] += 1
+    finally:
+        for f in abiertos.values():
+            f.close()
+    for nombre, n in repetidos.items():
+        log.info("%s: %d filas repetidas (mismo SKU en la misma sucursal) se contaron una vez", nombre, n)
+    return conteo
+
+
+def partes(conteo: Counter, filas_por_parte: int = FILAS_POR_PARTE) -> list[list[str]]:
+    """Sucursales enteras, en orden alfabético, en grupos de hasta filas_por_parte."""
+    grupos, actual, n = [], [], 0
+    for suc in sorted(conteo, key=lambda s: _slug(s).lower()):
+        if actual and n + conteo[suc] > filas_por_parte:
+            grupos.append(actual)
+            actual, n = [], 0
+        actual.append(suc)
+        n += conteo[suc]
+    if actual:
+        grupos.append(actual)
+    return grupos
+
+
+def escribir(ruta: Path, cadena: str, sucursales: list[str], tmp: Path, conteo: Counter, fecha: str) -> int:
+    filas = []
+    for suc in sucursales:
+        with (tmp / _slug(cadena) / f"{_slug(suc)}.jsonl").open(encoding="utf-8") as f:
+            filas.extend(json.loads(linea) for linea in f)
+    # Por producto y después por sucursal (un producto con todas sus sucursales juntas).
+    filas.sort(key=lambda r: ((r[3] or "").casefold(), str(r[1] or ""), r[0] or ""))
+
+    wb = xlsxwriter.Workbook(str(ruta), {"constant_memory": True, "strings_to_urls": False,
+                                         "strings_to_numbers": False, "strings_to_formulas": False})
+    cab = wb.add_format({"bold": True, "font_color": "#FFFFFF", "bg_color": "#1B3A6B",
+                         "border": 1, "text_wrap": True, "valign": "top"})
+    plata = wb.add_format({"num_format": "#,##0.00"})
+    ws = wb.add_worksheet("Precios")
+    for c, (nombre, ancho) in enumerate(COLUMNAS):
+        ws.set_column(c, c, ancho)
+    ws.write_row(0, 0, [c for c, _ in COLUMNAS], cab)
+    for i, (suc, sku, ean, nom, marca, cat, moneda, precio, lista, url) in enumerate(filas, start=1):
+        ws.write_string(i, 0, suc)
+        for col, valor in ((1, sku), (2, ean), (3, nom), (4, marca), (5, cat), (6, moneda), (9, url)):
+            if valor not in (None, ""):
+                ws.write_string(i, col, str(valor))
+        if precio not in (None, ""):
+            ws.write_number(i, 7, float(precio), plata)
+        if lista not in (None, ""):
+            ws.write_number(i, 8, float(lista), plata)
+    ws.autofilter(0, 0, max(len(filas), 1), len(COLUMNAS) - 1)
+    ws.freeze_panes(1, 0)
+
+    hoja = wb.add_worksheet("Sucursales")
+    hoja.set_column(0, 0, 40)
+    hoja.set_column(1, 1, 12)
+    hoja.write_row(0, 0, ["Sucursal", "Productos"], cab)
+    for i, suc in enumerate(sucursales, start=1):
+        hoja.write_string(i, 0, suc)
+        hoja.write_number(i, 1, conteo[suc])
+    hoja.write_string(len(sucursales) + 2, 0,
+                      f"{cadena} · precios del {fecha} · una fila por producto y sucursal, sin agrupar. "
+                      "Para ver una sucursal: hoja Precios, filtro de la columna Sucursal.")
+    wb.close()
+    return len(filas)
+
+
+def armar_cadena(cadena: str, conteo: Counter, tmp: Path, destino: Path, fecha: str,
+                 filas_por_parte: int = FILAS_POR_PARTE, tope_mb: float = TOPE_MB) -> list[dict]:
+    pendientes = partes(conteo, filas_por_parte)
+    hechas: list[tuple[list[str], Path, int, float]] = []
+    while pendientes:
+        grupo = pendientes.pop(0)
+        ruta = destino / f".{_slug(cadena)}_{len(hechas)}_{len(pendientes)}.xlsx"
+        n = escribir(ruta, cadena, grupo, tmp, conteo, fecha)
+        mb = ruta.stat().st_size / 1_048_576
+        if mb > tope_mb and len(grupo) > 1:
+            ruta.unlink()
+            mitad = len(grupo) // 2
+            pendientes[0:0] = [grupo[:mitad], grupo[mitad:]]
+            log.info("%s: %.1f MB con %d sucursales, pasa el tope: se parte en dos", cadena, mb, len(grupo))
+            continue
+        if mb > tope_mb:
+            log.warning("%s: la sucursal %s sola pesa %.1f MB (pasa el tope de %.0f)", cadena, grupo[0], mb, tope_mb)
+        hechas.append((grupo, ruta, n, mb))
+    salida = []
+    for k, (grupo, ruta, n, mb) in enumerate(hechas, start=1):
+        sufijo = f" (parte {k} de {len(hechas)})" if len(hechas) > 1 else ""
+        final = destino / f"Precios {cadena} {fecha}{sufijo}.xlsx"
+        final.unlink(missing_ok=True)
+        ruta.rename(final)
+        salida.append({"cadena": cadena, "archivo": final.name, "parte": k, "partes": len(hechas),
+                       "sucursales": grupo, "filas": n, "mb": round(mb, 1)})
+        log.info("%s: %s — %d sucursales, %s filas, %.1f MB", cadena, final.name, len(grupo), f"{n:,}", mb)
+    return salida
+
+
+def armar(carpeta: Path, destino: Path, fecha: str | None = None,
+          filas_por_parte: int = FILAS_POR_PARTE, tope_mb: float = TOPE_MB) -> dict:
+    fecha = fecha or datetime.now().strftime("%Y-%m-%d")
+    destino.mkdir(parents=True, exist_ok=True)
+    for viejo in destino.glob("Precios *.xlsx"):
+        viejo.unlink()  # que no se mezclen archivos de otra semana
+    tmp = Path(tempfile.mkdtemp(prefix="por_sucursal_", dir=destino))
+    try:
+        conteo = repartir(carpeta, tmp)
+        archivos = []
+        for nombre, _, _ in CADENAS:
+            if conteo.get(nombre):
+                archivos += armar_cadena(nombre, conteo[nombre], tmp, destino, fecha, filas_por_parte, tope_mb)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    indice = {
+        "fecha": fecha,
+        "archivos": archivos,
+        "cadenas": {n: {"sucursales": len(c), "filas": sum(c.values())} for n, c in conteo.items()},
+        "faltan": [n for n, _, _ in CADENAS if not conteo.get(n)],
+        "mb_total": round(sum(a["mb"] for a in archivos), 1),
+    }
+    (destino / "indice.json").write_text(json.dumps(indice, ensure_ascii=False, indent=1), encoding="utf-8")
+    return indice
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Excel por sucursal para pricing (un archivo por cadena)")
+    ap.add_argument("--dir", default=str(Path.home() / "scrapeo_total"), help="donde están los JSONL")
+    ap.add_argument("--destino", default=None, help="por defecto, <dir>/excel")
+    ap.add_argument("--fecha", default=None, help="AAAA-MM-DD (por defecto, hoy)")
+    args = ap.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
+    carpeta = Path(args.dir)
+    indice = armar(carpeta, Path(args.destino) if args.destino else carpeta / "excel", args.fecha)
+    log.info("Listo: %d archivos, %.1f MB en total; faltan: %s", len(indice["archivos"]), indice["mb_total"],
+             ", ".join(indice["faltan"]) or "ninguna")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
