@@ -4,9 +4,15 @@
  *
  *     npm run test:precios
  *
- * Las partes de prueba se arman acá con zlib de Node, como las deja XlsxWriter
- * (scrapeo_por_sucursal.py), sin pasar por el código que se prueba.
+ * Las partes de prueba se arman acá con zlib de Node, parecidas a las que deja
+ * XlsxWriter (scrapeo_por_sucursal.py) pero a mano, para poder romperlas, sin
+ * pasar por el código que se prueba. Y al final
+ * se unen las de verdad (contrato/): las arman los scripts de Python con
+ * XlsxWriter, y backend/tests/test_contrato_descargar_todo.py falla si dejan
+ * de ser como esas.
  */
+import * as fs from 'fs'
+import * as path from 'path'
 import * as zlib from 'zlib'
 import {
   FILAS_POR_HOJA, HOST_DEL_STORAGE, ManifiestoInvalido, ZipRoto, abrirEntrada, armarExcel, bytesDe, copiado, crc32,
@@ -365,12 +371,93 @@ async function pruebasManifiesto() {
   await falla('rechaza null', () => leerManifiesto(null), 'no es un manifiesto', ManifiestoInvalido)
 }
 
+/**
+ * Las partes y el manifiesto de verdad, en contrato/: Devoto en dos partes y
+ * Géant en una, como quedan en el Storage (cada archivo, con el nombre de su
+ * clave). Las arma backend/tests/test_contrato_descargar_todo.py con
+ * scrapeo_por_sucursal.py (XlsxWriter) y subir_precios.py. Si un lado cambia
+ * un campo del manifiesto, o XlsxWriter cambia cómo escribe un libro, falla
+ * esta prueba o la de Python.
+ */
+const CONTRATO = path.join(__dirname, '..', '..', 'lib', 'precios', 'contrato')
+/** Lo que devolvería el Storage para un link: el archivo de contrato/ con el nombre de su clave. */
+const delStorage = (url: string) =>
+  new Uint8Array(fs.readFileSync(path.join(CONTRATO, decodeURIComponent(new URL(url).pathname.split('/').pop() ?? ''))))
+
+async function pruebasContrato() {
+  console.log('las partes y el manifiesto de verdad (contrato/, de los scripts de Python)')
+  const m = leerManifiesto(JSON.parse(fs.readFileSync(path.join(CONTRATO, 'manifiesto.json'), 'utf8')))
+  igual('la semana, hasta cuándo y las que faltan', [m.fecha, m.vence.toISOString(), m.faltan],
+    ['2026-12-07', '2026-12-14T07:12:00.000Z', ['Disco', 'Ta-Ta', 'El Dorado', 'FarmaShop']])
+  igual('cada cadena: su Excel unido, sus filas y sus partes', m.cadenas.map(c => [c.cadena, c.archivo, c.filas, c.partes.length]),
+    [['Devoto', 'Precios Devoto 2026-12-07.xlsx', 5, 2], ['Géant', 'Precios Géant 2026-12-07.xlsx', 1, 1]])
+  igual('las sucursales de cada parte, con cuántos productos trae cada una', m.cadenas[0].partes.map(p => p.sucursales), [
+    [{ nombre: 'Devoto Carrasco', productos: 2 }, { nombre: 'Devoto Pocitos', productos: 1 }],
+    [{ nombre: 'Devoto Punta del Este', productos: 2 }],
+  ])
+  ok('cada link es del Storage y vence cuando dice el manifiesto',
+    m.cadenas.every(c => c.partes.every(p => venceElLink(new URL(p.url))?.getTime() === m.vence.getTime())))
+
+  const [devoto, geant] = m.cadenas
+  const partes = devoto.partes.map(p => ({ datos: delStorage(p.url), filas: p.filas, sucursales: p.sucursales }))
+  const libro = juntar(await armarExcel(devoto.cadena, m.fecha, partes))
+  const entradas = leerZip(libro)
+  igual('Devoto unido: los archivos del libro', [...entradas.keys()], [
+    '[Content_Types].xml', '_rels/.rels', 'docProps/core.xml', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels',
+    'xl/styles.xml', 'xl/theme/theme1.xml', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml',
+  ])
+  ok('todos con su CRC bien', [...entradas.keys()].every(n => crcLento(contenido(libro, n)) === entradas.get(n)!.crc))
+  ok('la hoja «Precios» de cada parte, copiada byte por byte', partes.every((p, k) => Buffer.from(bytesDe(libro,
+    entradas.get(`xl/worksheets/sheet${k + 1}.xml`)!)).equals(Buffer.from(bytesDe(p.datos, leerZip(p.datos).get('xl/worksheets/sheet1.xml')!)))))
+  const wb = contenido(libro, 'xl/workbook.xml').toString('utf8')
+  igual('las hojas: una por parte y «Sucursales» al final', Array.from(wb.matchAll(/<sheet name="([^"]+)"/g), x => x[1]),
+    ['Precios 1', 'Precios 2', 'Sucursales'])
+  ok('abre en «Sucursales»', wb.includes('<workbookView activeTab="2"/>'))
+  ok('el filtro de cada hoja, del largo de su parte (el que dejó XlsxWriter)',
+    wb.includes(`localSheetId="0" hidden="1">'Precios 1'!$A$1:$J$4<`) && wb.includes(`localSheetId="1" hidden="1">'Precios 2'!$A$1:$J$3<`))
+  const hojas = [1, 2, 3].map(k => contenido(libro, `xl/worksheets/sheet${k}.xml`).toString('utf8'))
+  igual('solo «Sucursales» está seleccionada: XlsxWriter deja «Precios» sin seleccionar', hojas.map(h => h.includes('tabSelected="1"')),
+    [false, false, true])
+  ok('los textos van en la hoja (XlsxWriter en constant_memory)', hojas[0].includes('t="inlineStr"') && !entradas.has('xl/sharedStrings.xml'))
+
+  // El encabezado de «Sucursales» usa el estilo 1: en las partes es el del encabezado (negrita, blanco sobre azul).
+  const estilos = contenido(libro, 'xl/styles.xml').toString('utf8')
+  const xfs = Array.from(/<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/.exec(estilos)?.[1].matchAll(/<xf\b[^>]*>/g) ?? [], x => x[0])
+  const fuentes = Array.from(estilos.matchAll(/<font>([\s\S]*?)<\/font>/g), x => x[1])
+  const rellenos = Array.from(estilos.matchAll(/<fill>([\s\S]*?)<\/fill>/g), x => x[1])
+  const fuente = fuentes[Number(/fontId="(\d+)"/.exec(xfs[1] ?? '')?.[1])] ?? ''
+  const relleno = rellenos[Number(/fillId="(\d+)"/.exec(xfs[1] ?? '')?.[1])] ?? ''
+  ok('el estilo 1 de XlsxWriter es el del encabezado (negrita, blanco sobre azul)',
+    fuente.includes('<b/>') && fuente.includes('FFFFFFFF') && relleno.includes('FF1B3A6B'))
+  ok('y lo usan el encabezado de «Precios» y el de «Sucursales»',
+    hojas[0].includes('<c r="A1" s="1" t="inlineStr">') && hojas[2].includes('<c r="A1" s="1" t="inlineStr">'))
+  const celdas = Array.from(hojas[2].matchAll(/<c r="([A-C]\d+)"[^>]*>(?:<is><t[^>]*>([^<]*)<\/t><\/is>|<v>([^<]*)<\/v>)<\/c>/g),
+    x => [x[1], x[2] ?? x[3]])
+  igual('«Sucursales»: cada una, sus productos y su hoja', celdas.slice(0, 12), [
+    ['A1', 'Sucursal'], ['B1', 'Productos'], ['C1', 'Está en la hoja'],
+    ['A2', 'Devoto Carrasco'], ['B2', '2'], ['C2', 'Precios 1'],
+    ['A3', 'Devoto Pocitos'], ['B3', '1'], ['C3', 'Precios 1'],
+    ['A4', 'Devoto Punta del Este'], ['B4', '2'], ['C4', 'Precios 2'],
+  ])
+  const vinculos = contenido(libro, 'xl/_rels/workbook.xml.rels').toString('utf8')
+  ok('los vínculos: las tres hojas, el formato y el tema de XlsxWriter', ['worksheets/sheet1.xml', 'worksheets/sheet2.xml',
+    'worksheets/sheet3.xml', 'Target="styles.xml"', 'Target="theme/theme1.xml"'].every(x => vinculos.includes(x)))
+  const tipos = contenido(libro, '[Content_Types].xml').toString('utf8')
+  ok('los tipos de cada parte del libro, y no los de lo que no se copia (docProps/app.xml)', ['/xl/worksheets/sheet3.xml',
+    '/xl/workbook.xml', '/xl/styles.xml', '/xl/theme/theme1.xml', '/docProps/core.xml'].every(x => tipos.includes(`PartName="${x}"`))
+    && !tipos.includes('app.xml'))
+
+  const unica = await armarExcel(geant.cadena, m.fecha, geant.partes.map(p => ({ datos: delStorage(p.url), filas: p.filas, sucursales: p.sucursales })))
+  ok('Géant, de una parte, va tal cual', unica.length === 1 && Buffer.from(unica[0]).equals(fs.readFileSync(path.join(CONTRATO, 'Precios Geant 2026-12-07.xlsx'))))
+}
+
 async function main() {
   await pruebasCrc()
   await pruebasZip()
   await pruebasExcel()
   await pruebasZipDeTodo()
   await pruebasManifiesto()
+  await pruebasContrato()
   if (fallos) {
     console.log(`\n${fallos} prueba(s) fallaron`)
     process.exit(1)
