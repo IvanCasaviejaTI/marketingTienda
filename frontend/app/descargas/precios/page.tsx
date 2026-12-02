@@ -15,18 +15,21 @@
 // Todo pasa en este navegador: las partes se bajan directo del Storage, se
 // unen en memoria (lib/precios/unir.ts) y el Excel se entrega como Blob. No
 // se guarda nada en ningún lado y, al recargar, no queda nada.
+//
+// Lo bajado y lo armado quedan mientras la pestaña esté abierta
+// (lib/precios/descarga.ts): cada «Descargar todo» baja ~160 MB del Storage
+// del proyecto de producción, que en el plan gratis tiene un tope de 5 GB de
+// transferencia por mes compartido con la base. Así, «guardalo desde acá», una
+// cadena después de «todo» y el reintento después de un corte o de Cancelar
+// no vuelven a bajar lo que ya está.
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AlertTriangle, BarChart3, CheckCircle2, Clock, Download, FileSpreadsheet, Link2Off, Loader2, X } from "lucide-react";
-import {
-  ManifiestoInvalido, TIPO_XLSX, armarExcel, crc32DePiezas, leerManifiesto, linkDelStorage, medida, venceElLink, zipDeTodo,
-  type CadenaDeLaSemana, type ExcelListo, type Manifiesto, type ParteBajada,
-} from "@/lib/precios/unir";
+import { Descargas, PEDILE_LOS_NUEVOS, explicar, leerLaSemana, type Listo, type Semana } from "@/lib/precios/descarga";
+import type { CadenaDeLaSemana } from "@/lib/precios/unir";
 
 const ZONA = "America/Montevideo";
 const MB = 1024 * 1024;
-/** Después de entregar el archivo, cuánto queda en memoria por si la descarga no arrancó sola. */
-const GUARDAR_HASTA_MS = 2 * 60 * 1000;
 
 /** «2026-12-07» → «lunes 7 de diciembre». */
 function diaLargo(fecha: string): string {
@@ -48,200 +51,79 @@ const miles = (n: number) => n.toLocaleString("es-UY");
 const megas = (bytes: number) => Math.max(1, Math.round(bytes / MB));
 
 // ---------------------------------------------------------------------------
-// Bajar del Storage
+// Lo que muestra la página (lo que pasa por abajo está en lib/precios/descarga.ts)
 // ---------------------------------------------------------------------------
-
-/** El Storage dijo que no: el link venció (o lo tocaron). */
-class LinkVencido extends Error {}
-/** El archivo ya no está: el lunes siguiente se borra la semana anterior. */
-class YaNoEsta extends Error {}
-class SinConexion extends Error {}
-
-/** Un archivo del Storage, entero en memoria, avisando lo que va llegando. */
-async function bajar(url: string, senal: AbortSignal, alAvanzar: (bytes: number) => void): Promise<Uint8Array<ArrayBuffer>> {
-  let r: Response;
-  try {
-    // no-store: que no quede ni en la caché del navegador.
-    r = await fetch(url, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: senal });
-  } catch (e) {
-    if (senal.aborted) throw e;
-    throw new SinConexion();
-  }
-  if (r.status === 400 || r.status === 401 || r.status === 403) throw new LinkVencido();
-  if (r.status === 404) throw new YaNoEsta();
-  if (!r.ok || !r.body) throw new Error(`El Storage contestó ${r.status}`);
-  const largo = Number(r.headers.get("content-length")) || 0;
-  let datos = new Uint8Array(largo);
-  let n = 0;
-  const lector = r.body.getReader();
-  try {
-    for (;;) {
-      const { done, value } = await lector.read();
-      if (done) break;
-      if (n + value.byteLength > datos.byteLength) {
-        // Sin el largo (o llegó más de lo dicho): se agranda.
-        const mayor = new Uint8Array(Math.max(datos.byteLength * 2, n + value.byteLength, MB));
-        mayor.set(datos.subarray(0, n));
-        datos = mayor;
-      }
-      datos.set(value, n);
-      n += value.byteLength;
-      alAvanzar(value.byteLength);
-    }
-  } catch (e) {
-    if (senal.aborted) throw e;
-    throw new SinConexion();
-  }
-  return n === datos.byteLength ? datos : datos.slice(0, n);
-}
-
-// ---------------------------------------------------------------------------
-// Lo que muestra la página
-// ---------------------------------------------------------------------------
-
-type Semana =
-  | { tipo: "leyendo" }
-  | { tipo: "sin-link" }
-  | { tipo: "vencida"; vence: Date | null }
-  | { tipo: "error"; mensaje: string }
-  | { tipo: "lista"; manifiesto: Manifiesto };
 
 type Trabajo =
   | { tipo: "nada" }
   | { tipo: "trabajando"; texto: string; hechos: number; total: number }
-  | { tipo: "hecho"; nombre: string; bytes: number; url: string | null }
+  | { tipo: "hecho"; nombre: string; bytes: number; url: string }
   | { tipo: "error"; mensaje: string };
-
-const PEDILE_LOS_NUEVOS = "Pedile los nuevos a Valentina respondiendo su mail.";
-
-/** El manifiesto de la semana, desde «m». Nunca falla: devuelve qué mostrar. */
-async function leerLaSemana(m: string | null, senal: AbortSignal): Promise<Semana> {
-  const link = linkDelStorage(m);
-  if (!link) return { tipo: "sin-link" };
-  const venceElManifiesto = venceElLink(link);
-  if (venceElManifiesto && venceElManifiesto.getTime() < Date.now()) return { tipo: "vencida", vence: venceElManifiesto };
-  try {
-    const datos = await bajar(link.href, senal, () => {});
-    const manifiesto = leerManifiesto(JSON.parse(new TextDecoder().decode(datos)));
-    if (manifiesto.vence.getTime() < Date.now()) return { tipo: "vencida", vence: manifiesto.vence };
-    return { tipo: "lista", manifiesto };
-  } catch (e) {
-    if (e instanceof LinkVencido || e instanceof YaNoEsta) return { tipo: "vencida", vence: venceElManifiesto };
-    if (e instanceof SinConexion) {
-      return { tipo: "error", mensaje: "No se pudo traer la lista de esta semana. Revisá la conexión y recargá la página." };
-    }
-    const motivo = e instanceof ManifiestoInvalido ? ` (${e.message})` : "";
-    return { tipo: "error", mensaje: `El link no trae la lista de esta semana como se espera${motivo}. ${PEDILE_LOS_NUEVOS}` };
-  }
-}
-
-/** Qué decirle a la persona cuando algo falló a mitad de camino. */
-function explicar(e: unknown, vence: Date): string {
-  if (e instanceof LinkVencido || vence.getTime() < Date.now()) {
-    return `Los links de esta semana ya no andan (duran 7 días). ${PEDILE_LOS_NUEVOS}`;
-  }
-  if (e instanceof YaNoEsta) {
-    return `Estos archivos ya no están: cada lunes se cambian por los de la semana nueva. ${PEDILE_LOS_NUEVOS}`;
-  }
-  if (e instanceof SinConexion) return "Se cortó la conexión mientras bajaba. Probá de nuevo.";
-  if (e instanceof RangeError || (e instanceof Error && /memory|allocation/i.test(e.message))) {
-    return "Tu navegador se quedó sin memoria para armar el archivo. Cerrá otras pestañas y probá de nuevo, o bajá las cadenas de a una.";
-  }
-  const detalle = e instanceof Error ? e.message : String(e);
-  return `No se pudo armar: ${detalle.charAt(0).toLowerCase()}${detalle.slice(1)}. Probá de nuevo; si vuelve a pasar, avisale a Valentina respondiendo su mail.`;
-}
 
 function DescargarPrecios() {
   const m = useSearchParams().get("m");
   const [semana, setSemana] = useState<Semana>({ tipo: "leyendo" });
   const [trabajo, setTrabajo] = useState<Trabajo>({ tipo: "nada" });
   const control = useRef<AbortController | null>(null);
-  const entregado = useRef<{ url: string; reloj: ReturnType<typeof setTimeout> } | null>(null);
+  /** Lo bajado y lo armado de esta semana: queda mientras la pestaña esté abierta. */
+  const descargas = useRef<Descargas | null>(null);
+  /** El link (blob:) del último archivo entregado: queda hasta el próximo, o hasta salir de la página. */
+  const entregado = useRef<string | null>(null);
 
   useEffect(() => {
     const c = new AbortController();
-    leerLaSemana(m, c.signal).then((s) => { if (!c.signal.aborted) setSemana(s); });
+    descargas.current = null;
+    leerLaSemana(m, c.signal).then((s) => {
+      if (c.signal.aborted) return;
+      descargas.current = s.tipo === "lista" ? new Descargas(s.manifiesto) : null;
+      setSemana(s);
+    });
     return () => c.abort();
   }, [m]);
 
-  /** El Excel (o el .zip) entregado se suelta de la memoria. */
+  /** El link del archivo entregado se suelta (lo armado sigue en la pestaña). */
   const soltar = useCallback(() => {
-    if (!entregado.current) return;
-    clearTimeout(entregado.current.reloj);
-    URL.revokeObjectURL(entregado.current.url);
+    if (entregado.current) URL.revokeObjectURL(entregado.current);
     entregado.current = null;
   }, []);
 
   // Al salir de la página no queda nada: se corta lo que esté bajando y se suelta lo entregado.
   useEffect(() => () => { control.current?.abort(); soltar(); }, [soltar]);
 
-  const entregar = useCallback((blob: Blob, nombre: string) => {
+  const entregar = useCallback(({ blob, nombre }: Listo) => {
     soltar();
     const url = URL.createObjectURL(blob);
+    entregado.current = url;
     const a = document.createElement("a");
     a.href = url;
     a.download = nombre;
     document.body.appendChild(a);
     a.click();
     a.remove();
-    // Un rato después se suelta: la descarga ya tiene su copia.
-    const reloj = setTimeout(() => {
-      soltar();
-      setTrabajo((t) => (t.tipo === "hecho" ? { ...t, url: null } : t));
-    }, GUARDAR_HASTA_MS);
-    entregado.current = { url, reloj };
+    // El link no vence: si la descarga no arrancó sola, «guardalo desde acá» sirve mientras la pestaña esté abierta.
     setTrabajo({ tipo: "hecho", nombre, bytes: blob.size, url });
   }, [soltar]);
 
-  const descargar = useCallback(async (manifiesto: Manifiesto, cuales: CadenaDeLaSemana[], todo: boolean) => {
+  const descargar = useCallback(async (cuales: CadenaDeLaSemana[], todo: boolean) => {
+    const d = descargas.current;
+    if (!d) return;
     soltar();
     control.current?.abort();
     const c = new AbortController();
     control.current = c;
-    const total = cuales.reduce((n, x) => n + x.partes.reduce((s, p) => s + p.mb * MB, 0), 0);
-    let hechos = 0;
     let ultimo = { texto: "", cuando: 0 };
-    // Se redibuja cuando cambia el texto o cada décima de segundo, no con cada pedacito que llega.
-    const avisar = (texto: string, bytes: number) => {
-      hechos += bytes;
-      const ahora = performance.now();
-      if (texto === ultimo.texto && ahora - ultimo.cuando < 100) return;
-      ultimo = { texto, cuando: ahora };
-      setTrabajo({ tipo: "trabajando", texto, hechos, total });
-    };
-    const armar = async (cadena: CadenaDeLaSemana) => {
-      const partes: ParteBajada[] = [];
-      for (const [k, p] of cadena.partes.entries()) {
-        const texto = cadena.partes.length > 1
-          ? `Uniendo ${cadena.cadena}: parte ${k + 1} de ${cadena.partes.length}…`
-          : `Bajando ${cadena.cadena}…`;
-        avisar(texto, 0);
-        partes.push({ datos: await bajar(p.url, c.signal, (b) => avisar(texto, b)), filas: p.filas, sucursales: p.sucursales });
-      }
-      return armarExcel(cadena.cadena, manifiesto.fecha, partes);
-    };
     try {
-      let listo: Blob;
-      let nombre: string;
-      if (todo) {
-        const excels: ExcelListo<Blob>[] = [];
-        for (const cadena of cuales) {
-          const piezas = await armar(cadena);
-          const crc = await crc32DePiezas(piezas);
-          // En un Blob, y las partes bajadas se sueltan antes de la cadena que sigue.
-          excels.push({ nombre: cadena.archivo, tamano: medida(piezas), crc, contenido: new Blob(piezas, { type: TIPO_XLSX }) });
-        }
-        avisar("Armando el .zip…", 0);
-        listo = new Blob(zipDeTodo(excels), { type: "application/zip" });
-        nombre = `Precios competencia ${manifiesto.fecha}.zip`;
-      } else {
-        listo = new Blob(await armar(cuales[0]), { type: TIPO_XLSX });
-        nombre = cuales[0].archivo;
-      }
-      if (!c.signal.aborted) entregar(listo, nombre); // si canceló justo al final, no se entrega
+      const listo = await d.descargar(cuales, todo, c.signal, (a) => {
+        // Se redibuja cuando cambia el texto o cada décima de segundo, no con cada pedacito que llega.
+        const ahora = performance.now();
+        if (c.signal.aborted || (a.texto === ultimo.texto && ahora - ultimo.cuando < 100)) return;
+        ultimo = { texto: a.texto, cuando: ahora };
+        setTrabajo({ tipo: "trabajando", ...a });
+      });
+      if (!c.signal.aborted) entregar(listo); // si canceló justo al final, no se entrega
     } catch (e) {
       if (c.signal.aborted) return;
-      setTrabajo({ tipo: "error", mensaje: explicar(e, manifiesto.vence) });
+      setTrabajo({ tipo: "error", mensaje: explicar(e, d.manifiesto.vence, d.queda()) });
     } finally {
       if (control.current === c) control.current = null;
     }
@@ -261,14 +143,18 @@ function DescargarPrecios() {
     );
   }
   if (semana.tipo !== "lista") {
+    // «Vencieron», solo si la fecha ya pasó (lo decide leerLaSemana).
     const aviso =
-      semana.tipo === "sin-link"
+      semana.tipo === "no-sirve"
         ? { Icono: Link2Off, titulo: "Este link no sirve",
           texto: "Abrí el link del mail de Valentina tal cual, sin cortarlo. Si sigue sin andar, pedile uno nuevo respondiendo su mail." }
         : semana.tipo === "vencida"
           ? { Icono: Clock, titulo: "Estos links ya vencieron",
-            texto: `${semana.vence ? `Funcionaban hasta el ${momentoLargo(semana.vence)}: duran 7 días. ` : "Duran 7 días. "}${PEDILE_LOS_NUEVOS}` }
-          : { Icono: AlertTriangle, titulo: "No se pudo abrir", texto: semana.mensaje };
+            texto: `Funcionaban hasta el ${momentoLargo(semana.vence)}: duran 7 días. ${PEDILE_LOS_NUEVOS}` }
+          : semana.tipo === "ya-no-esta"
+            ? { Icono: Clock, titulo: "Estos precios ya no están",
+              texto: `Cada lunes se cambian por los de la semana nueva. ${PEDILE_LOS_NUEVOS}` }
+            : { Icono: AlertTriangle, titulo: "No se pudo abrir", texto: semana.mensaje };
     return (
       <div className="card p-6">
         <aviso.Icono size={22} className="text-slate-400" />
@@ -292,7 +178,7 @@ function DescargarPrecios() {
       </p>
 
       <section className="card mt-6 p-5 sm:p-6">
-        <button type="button" onClick={() => descargar(manifiesto, manifiesto.cadenas, true)} disabled={ocupado}
+        <button type="button" onClick={() => descargar(manifiesto.cadenas, true)} disabled={ocupado}
           className="btn-primary w-full py-3.5 text-base">
           <Download size={18} /> Descargar todo
         </button>
@@ -315,7 +201,8 @@ function DescargarPrecios() {
               <div className="h-full rounded-full bg-brand-500 transition-[width] duration-200" style={{ width: `${porciento}%` }} />
             </div>
             <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-              {megas(trabajo.hechos)} de ~{megas(trabajo.total)} MB. No cierres esta pestaña hasta que termine.
+              {/* Sin nada que bajar (ya estaba en la pestaña), no hay MB que contar. */}
+              {trabajo.total > 0 && `${megas(trabajo.hechos)} de ~${megas(trabajo.total)} MB. `}No cierres esta pestaña hasta que termine.
             </p>
           </div>
         )}
@@ -325,10 +212,8 @@ function DescargarPrecios() {
             <div>
               <p className="font-semibold">Listo: «{trabajo.nombre}» ({megas(trabajo.bytes)} MB)</p>
               <p className="mt-0.5">
-                Se está guardando en tus descargas.{" "}
-                {trabajo.url
-                  ? <>Si no arrancó, <a href={trabajo.url} download={trabajo.nombre} className="font-semibold underline">guardalo desde acá</a>.</>
-                  : "Si no se guardó, volvé a tocar el botón."}
+                Se está guardando en tus descargas. Si no arrancó,{" "}
+                <a href={trabajo.url} download={trabajo.nombre} className="font-semibold underline">guardalo desde acá</a>.
               </p>
             </div>
           </div>
@@ -345,7 +230,9 @@ function DescargarPrecios() {
         <AlertTriangle size={18} className="mt-0.5 shrink-0" />
         <p>
           <strong>Es pesado: ~{megas(pesoTotal)} MB.</strong> Conviene una computadora con buena conexión. Todo se arma
-          acá, en tu navegador: no se guarda nada en ningún lado y, si recargás la página, se borra.
+          acá, en tu navegador: no se guarda nada en ningún lado y, si recargás la página, se borra. Bajalo una vez y
+          compartí el archivo, no el link: cada descarga completa gasta esos ~{megas(pesoTotal)} MB de un tope de 5 GB
+          por mes que la plataforma comparte con su base.
         </p>
       </div>
       <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
@@ -365,7 +252,7 @@ function DescargarPrecios() {
                   {c.partes.length > 1 && ` · ${c.partes.length} hojas de precios`}
                 </p>
               </div>
-              <button type="button" onClick={() => descargar(manifiesto, [c], false)} disabled={ocupado} className="btn-secondary">
+              <button type="button" onClick={() => descargar([c], false)} disabled={ocupado} className="btn-secondary">
                 <FileSpreadsheet size={16} /> Descargar {c.cadena}
               </button>
             </li>
