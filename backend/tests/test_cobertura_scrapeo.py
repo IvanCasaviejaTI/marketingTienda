@@ -346,6 +346,41 @@ def test_shopify_que_se_corta_termina_en_error(tmp_path, monkeypatch):
     assert r["fallidos"] == ["página 2", "página 3", "página 4"]
 
 
+def test_un_429_espera_lo_que_pide_el_sitio(tmp_path, monkeypatch):
+    """El 02/12/2026 CoverCompany contestó 429 con «retry-after: 60» a la primera
+    página: se espera lo que pide (hasta 2 minutos), no 10 segundos."""
+    esperas, pedidos = [], []
+    monkeypatch.setattr(st.time, "sleep", esperas.append)
+
+    def get(url, params=None, headers=None, timeout=None):
+        pedidos.append(params["page"])
+        if len(pedidos) == 1:
+            return Respuesta(None, headers={"Retry-After": "60"}, status=429)
+        return Respuesta({"products": _productos_shopify(0, 10) if params["page"] == 1 else []})
+
+    monkeypatch.setattr(st.requests, "get", get)
+    r = _resumen(tmp_path, "CoverCompany", lambda s: st.bajar_shopify(s, "CoverCompany", "https://shop.test"))
+    assert esperas[0] == 60 and pedidos[:2] == [1, 1]
+    assert r["fin"] == "natural" and r["fallidos"] == [] and r["cobertura"]["vistos"] == 10
+
+    # Si sigue con 429: dos esperas (con tope de 2 minutos), un reintento más y se corta.
+    esperas.clear()
+    pedidos.clear()
+
+    def siempre_429(url, params=None, headers=None, timeout=None):
+        pedidos.append(params["page"])
+        return Respuesta(None, headers={"Retry-After": "600"}, status=429)
+
+    monkeypatch.setattr(st.requests, "get", siempre_429)
+    salida = st.Salida(tmp_path, "Otra")
+    try:
+        with pytest.raises(RuntimeError, match="no contestó la primera página"):
+            st.bajar_shopify(salida, "Otra", "https://shop.test")
+    finally:
+        salida.cerrar(False)
+    assert esperas == [120, 120, st._PAUSA_PAGINA] and len(pedidos) == 4
+
+
 # ── main ─────────────────────────────────────────────────────────────────
 
 def test_una_cadena_que_se_corta_queda_en_el_resumen_y_el_script_sale_con_1(tmp_path, monkeypatch):

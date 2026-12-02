@@ -975,6 +975,43 @@ _UA_JSON = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.
 _PAUSA_PAGINA = 10
 # Tantas páginas seguidas que fallan son un sitio que dejó de contestar: se corta.
 _PAGINAS_SEGUIDAS = 3
+# Un 429 dice cuánto esperar (Retry-After): se respeta, hasta 2 minutos y dos
+# veces por página. El 02/12/2026 CoverCompany contestó 429 con «retry-after: 60»
+# a la primera página: reintentar a los 10 s era insistir más rápido de lo que
+# pedía el sitio.
+_ESPERA_429_TOPE = 120
+_ESPERAS_429 = 2
+
+
+def _segundos(valor, si_no: int = 30) -> int:
+    try:
+        return max(1, math.ceil(float(valor)))
+    except (TypeError, ValueError):
+        return si_no
+
+
+def _pedir_pagina(cadena: str, pagina: int, url: str, params: dict, leer):
+    """Una página de WooCommerce o Shopify, con un reintento después de una pausa.
+    Ante un 429 se espera lo que pide el sitio. Devuelve lo que devuelve
+    leer(respuesta) (que levanta si la respuesta no sirve), o None si no salió."""
+    fallas = esperas = 0
+    while True:
+        try:
+            r = requests.get(url, params=params, headers=_UA_JSON, timeout=25)
+            if r.status_code == 429 and esperas < _ESPERAS_429:
+                espera = min(_segundos(r.headers.get("Retry-After")), _ESPERA_429_TOPE)
+                esperas += 1
+                log.warning("%s: página %d: el sitio pide esperar %d s (429)", cadena, pagina, espera)
+                time.sleep(espera)
+                continue
+            r.raise_for_status()
+            return leer(r)
+        except Exception as exc:
+            fallas += 1
+            log.warning("%s: página %d, intento %d/2 — %s", cadena, pagina, fallas, exc)
+            if fallas >= 2:
+                return None
+            time.sleep(_PAUSA_PAGINA)
 
 
 def _woo_precio(valor, minor: int):
@@ -1000,21 +1037,14 @@ def bajar_woocommerce(salida: Salida, cadena: str, base: str, limite_paginas: in
     publica: int | None = None
     paginas: int | None = None
 
+    def leer(r):
+        items = r.json()
+        if not isinstance(items, list):
+            raise ValueError("la respuesta no es una lista de productos")
+        return r, items
+
     def pedir(p: int):
-        for intento in (1, 2):
-            try:
-                r = requests.get(f"{base}/wp-json/wc/store/v1/products",
-                                 params={"per_page": 100, "page": p}, headers=_UA_JSON, timeout=25)
-                r.raise_for_status()
-                items = r.json()
-                if not isinstance(items, list):
-                    raise ValueError("la respuesta no es una lista de productos")
-                return r, items
-            except Exception as exc:
-                log.warning("%s: página %d, intento %d/2 — %s", cadena, p, intento, exc)
-                if intento == 1:
-                    time.sleep(_PAUSA_PAGINA)
-        return None
+        return _pedir_pagina(cadena, p, f"{base}/wp-json/wc/store/v1/products", {"per_page": 100, "page": p}, leer)
 
     pagina, seguidas = 1, 0
     while True:
@@ -1090,17 +1120,8 @@ def bajar_shopify(salida: Salida, cadena: str, base: str, limite_paginas: int | 
     total = 0
 
     def pedir(p: int) -> list | None:
-        for intento in (1, 2):
-            try:
-                r = requests.get(f"{base}/products.json", params={"limit": 250, "page": p},
-                                 headers=_UA_JSON, timeout=25)
-                r.raise_for_status()
-                return (r.json() or {}).get("products") or []
-            except Exception as exc:
-                log.warning("%s: página %d, intento %d/2 — %s", cadena, p, intento, exc)
-                if intento == 1:
-                    time.sleep(_PAUSA_PAGINA)
-        return None
+        return _pedir_pagina(cadena, p, f"{base}/products.json", {"limit": 250, "page": p},
+                             lambda r: (r.json() or {}).get("products") or [])
 
     pagina, seguidas = 1, 0
     while True:

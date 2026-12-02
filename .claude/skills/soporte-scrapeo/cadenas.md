@@ -157,3 +157,8 @@ que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra
   vacía) y sin pedidos fallidos. Se cuentan productos (los vistos, y los que tienen al menos una variante
   con precio). Una página que falla se reintenta y, si no sale, queda como fallida; tres seguidas cortan
   con `fin: error`.
+- **Trampas:** está detrás de Cloudflare. El 02/12/2026, desde una PC, contestó 429 con
+  `retry-after: 60` a la primera página, también a una consulta sola: se espera lo que pide (hasta 2
+  minutos, dos veces por página, en WooCommerce y en Shopify) y, si sigue, la cadena se corta. Si pasa
+  desde la nube, el diagnóstico tiene que ver si es un límite por IP (se respeta y se espera) o algo que
+  cambió.
