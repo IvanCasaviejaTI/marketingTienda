@@ -76,3 +76,28 @@ def test_sin_links_lo_dice_y_sale_con_3(tmp_path, capsys):
     assert am.main(["--dir", str(tmp_path), "--salida", str(tmp_path / "archivos.md")]) == 3
     assert "No hay links" in capsys.readouterr().out
     assert not (tmp_path / "archivos.md").exists()
+
+
+def test_descargar_todo_va_primero_con_su_aviso(tmp_path, capsys):
+    # Lo de main (PR #118): links.json trae el link a /descargas/precios y el aviso del tope de
+    # transferencia. Santiago tiene que ver primero ese link, no las partes sueltas.
+    carpeta = _carpeta(tmp_path)
+    ruta = carpeta / "excel" / "links.json"
+    links = json.loads(ruta.read_text(encoding="utf-8"))
+    todo = "https://plataforma.example/descargas/precios?m=" + "a%2Fb" * 80
+    links["descargar_todo"] = todo
+    links["aviso_descargar_todo"] = "Cada «Descargar todo» baja unos 160 MB del Storage de la plataforma."
+    ruta.write_text(json.dumps(links, ensure_ascii=False), encoding="utf-8")
+    assert am.main(["--dir", str(carpeta), "--salida", str(tmp_path / "archivos.md")]) == 0
+    texto = (tmp_path / "archivos.md").read_text(encoding="utf-8")
+    assert texto.count(todo) == 1
+    assert f"**[⬇️ Descargar todo]({todo})**" in texto
+    assert "_Cada «Descargar todo» baja unos 160 MB del Storage de la plataforma._" in texto
+    assert texto.index("Descargar todo") < texto.index("[Parte 1 de 2]") < texto.index("**Las demás**")
+    assert json.loads(capsys.readouterr().out)["descargar_todo"] is True
+
+
+def test_sin_descargar_todo_quedan_solo_las_partes(tmp_path):
+    texto, numeros = am.armar(json.loads((_carpeta(tmp_path) / "excel" / "links.json").read_text(encoding="utf-8")))
+    assert "Descargar todo" not in texto and "Si preferís" not in texto
+    assert numeros["descargar_todo"] is False

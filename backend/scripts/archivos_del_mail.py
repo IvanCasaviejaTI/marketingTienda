@@ -11,6 +11,10 @@ Solo biblioteca estándar: corre con el python3 de la nube, sin venv.
 
 - Hasta cuándo funcionan los links: la firma más vieja (X-Amz-Date + X-Amz-Expires),
   en hora de Montevideo.
+- Primero, el link de «Descargar todo» (la página que junta las partes en un Excel
+  por cadena, en el navegador) y debajo, tal cual, su aviso de transferencia
+  (links.json: «descargar_todo» y «aviso_descargar_todo»). Las partes van después,
+  por si alguien prefiere bajar una sola.
 - Por cadena, sus sucursales y filas. Las de varias partes, con «Parte k de n: de
   <primera sucursal> a <última>»; las de un archivo, en «Las demás».
 - Cada link entero, una sola vez, tal como viene en links.json.
@@ -79,6 +83,13 @@ def armar(links: dict) -> tuple[str, dict]:
     bloques = ["### 📥 Los archivos"]
     bloques.append(f"Los links funcionan hasta el {vence:%d/%m} a las {vence:%H:%M}." if vence else
                    "Los links funcionan una semana.")
+    numeros["descargar_todo"] = bool(links.get("descargar_todo"))
+    if links.get("descargar_todo"):
+        bloques.append(f"**[⬇️ Descargar todo]({links['descargar_todo']})**: un Excel por cadena, con todas sus "
+                       "partes juntas. Se arma en tu navegador; no hace falta unir nada a mano.")
+        if links.get("aviso_descargar_todo"):
+            bloques.append(f"_{links['aviso_descargar_todo']}_")
+        bloques.append("Si preferís bajar una parte sola:")
     sueltas = []
     for cadena, partes in por_cadena.items():
         partes = sorted(partes, key=lambda a: a.get("parte") or 1)
