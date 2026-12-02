@@ -228,6 +228,9 @@ const voz_ = { conversando: true }
 const escrito = { conversando: false }
 igual('inicio + EMPEZAR → escuchando', siguiente('inicio', 'EMPEZAR', voz_), 'escuchando')
 igual('en pausa + EMPEZAR → escuchando', siguiente('en_pausa', 'EMPEZAR', voz_), 'escuchando')
+igual('el primer toque saluda: inicio + SALUDAR → hablando', siguiente('inicio', 'SALUDAR', voz_), 'hablando')
+igual('…y al terminar el saludo escucha', siguiente(siguiente('inicio', 'SALUDAR', voz_), 'TERMINO_DE_HABLAR', voz_), 'escuchando')
+igual('escuchando no vuelve a saludar', siguiente('escuchando', 'SALUDAR', voz_), 'escuchando')
 igual('escuchando + OYO_TURNO → pensando', siguiente('escuchando', 'OYO_TURNO', voz_), 'pensando')
 for (const e of ['PAUSAR', 'INACTIVIDAD', 'OCULTA'] as const) igual(`escuchando + ${e} → en pausa`, siguiente('escuchando', e, voz_), 'en_pausa')
 igual('pensando + PRIMERA_FRASE → hablando', siguiente('pensando', 'PRIMERA_FRASE', voz_), 'hablando')

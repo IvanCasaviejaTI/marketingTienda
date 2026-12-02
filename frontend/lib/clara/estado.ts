@@ -18,6 +18,7 @@ export type EstadoClara =
 
 export type EventoDeClara =
   | 'EMPEZAR' // tocó «Hablar con Clara» (o arrancó sola)
+  | 'SALUDAR' // la primera vez en la visita: antes de escuchar, saluda
   | 'OYO_TURNO' // la persona terminó de decir algo que vale
   | 'ESCRIBIO' // la persona mandó algo escrito
   | 'PAUSAR' // tocó «Dejar de escuchar»
@@ -52,6 +53,9 @@ export function siguiente(estado: EstadoClara, evento: EventoDeClara, ctx: Conte
       return quieto
     case 'EMPEZAR':
       return (estado === 'inicio' || estado === 'en_pausa') && !ctx.sinOido ? 'escuchando' : estado
+    case 'SALUDAR':
+      // Dice el saludo y, al terminar, escucha (o queda quieta si no hay oído).
+      return estado === 'inicio' || estado === 'en_pausa' || estado === 'sin_oido' ? 'hablando' : estado
     case 'OYO_TURNO':
       return estado === 'escuchando' ? 'pensando' : estado
     case 'ESCRIBIO':
