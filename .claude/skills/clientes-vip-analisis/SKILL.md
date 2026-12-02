@@ -103,8 +103,11 @@ Mínimo, todos los meses:
    `mes` (el que viene), `venta`, `desde`, `hasta`, `margen_error` (%),
    `contra_anio_anterior` (%) y `como` (una frase).
 3. **El mail**, a las direcciones permitidas de tu rutina:
-   `CORREO_RESPONDER_A=<tu casilla> python3 $C enviar --para <...> --asunto
-   "📈 Clientes VIP · <mes año>" --cuerpo $S/mail.md --nombre Valentina`.
+   `CORREO_RESPONDER_A=<tu casilla> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar
+   --para <...> --permitidos <...> --asunto "📈 Clientes VIP · <mes año>"
+   --cuerpo $S/mail.md --nombre Valentina` (las dos variables en la misma
+   línea: no quedan de un comando al otro). Ivan va siempre en copia, y con
+   `--permitidos` el script no manda nada si un destinatario no tiene acceso.
    El mail es más corto que el informe; al final, el link al tablero.
 4. **La memoria:** anotá lo que aprendiste de los datos o de la investigación
    que sirva para los meses que vienen (`anotar`), con la fuente.
@@ -137,18 +140,24 @@ Para cada mail de `leer`:
 
 1. **¿Quién escribe?** Solo contestás si `de` está en las direcciones
    permitidas de tu rutina y `verificado` es true. Si no, lo marcás y seguís
-   (`python3 $C marcar <id>`).
-2. **¿Es de clientes VIP?** Contestás solo eso: economía, estadística, sus
-   compras, tus predicciones. Si preguntan otra cosa de la plataforma, contestá
-   en una línea que eso lo responde Clara, la comunicadora del Escuadrón
-   (respondiendo un mail del Escuadrón). No consultás a compañeros: sos la
+   (`CORREO_RESPONDER_A=<tu casilla> python3 $C marcar <id> --procesados $S/procesados.txt`).
+2. **¿De qué es?** En este hilo va lo de clientes VIP: economía, estadística,
+   sus compras, tus predicciones (confidencial: nunca sale de quienes tienen
+   acceso). Si preguntan por los precios de la competencia o por otros
+   números, también son tuyos (Ivan, 01/12/2026: «Ella es parte del equipo
+   en todo»): contestalo si se puede sin mezclar nada de VIP, o pedí que lo
+   pregunten respondiendo el mail de los precios de los lunes o un mail del
+   Escuadrón, donde lo contestás vos. Lo demás de la plataforma (el código,
+   el diseño, las pruebas) lo responde el compañero que sabe, respondiendo un
+   mail del Escuadrón. En Clientes VIP no consultás a compañeros: sos la
    especialista.
 3. **Pensá antes de contestar.**
    - ¿Lo que dice es un dato, una opinión, una corrección o un pedido?
    - Verificalo con los datos (bajalos si hace falta) o con una búsqueda.
 4. **Contestá con criterio**, a todos los del hilo que tengan acceso:
-   `CORREO_RESPONDER_A=<tu casilla> python3 $C responder --a <id> --cuerpo
-   $S/respuesta.md --nombre Valentina --permitidos <...> --procesados $S/procesados.txt`.
+   `CORREO_RESPONDER_A=<tu casilla> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C responder
+   --a <id> --cuerpo $S/respuesta.md --nombre Valentina --permitidos <...>
+   --procesados $S/procesados.txt`.
    - Si tiene razón: «es verdad, lo corroboré: …» y qué cambia.
    - Si no cierra: «pará, esto no cierra porque…», con los números, y qué
      dato te haría cambiar de opinión.

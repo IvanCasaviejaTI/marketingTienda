@@ -1,6 +1,6 @@
 """Las cabezas de las migraciones (scripts/cabezas_de_migraciones.py).
 
-El workflow que arma la rama `pruebas` (main + los PR abiertos) lo usa para no
+El workflow que arma la rama `pruebas` (main + los PR con la etiqueta a-pruebas) lo usa para no
 dejar dos cabezas de alembic: con dos, el servidor de pruebas no arranca.
 """
 import sys

@@ -116,6 +116,6 @@ otro caso), se suma la fecha en «Visto», y reabrir lo decide él.
 Philip Tetlock y Dan Gardner (*Superforecasting*, 2015) muestran que quien
 anota sus predicciones y las compara con lo que pasó mejora su juicio. Cada
 propuesta es una predicción («Cómo se va a notar»): en las noches siguientes
-mirá si Ivan dijo ok, si el hallazgo dejó de aparecer y si Martina ahora lo
+mirá si Ivan lo publicó (A PRODUCCIÓN), si el hallazgo dejó de aparecer y si Martina ahora lo
 logra, y anotalo al pasarlo a Hechos. Si varias propuestas seguidas reciben
 un «no», revisá qué criterio de Ivan estás leyendo mal (§3).
