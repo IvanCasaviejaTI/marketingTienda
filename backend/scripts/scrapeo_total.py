@@ -151,6 +151,7 @@ def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None) ->
 
     cotizacion = gdu._get_cotizacion_compra(cache)
     vistos: set[str] = set()
+    lotes_fallidos: list[tuple] = []  # precios que no salieron: se reintentan al final
 
     def procesar(items: list[dict]) -> None:
         names, barcodes, cats, dolar, ids = {}, {}, {}, set(), []
@@ -173,26 +174,47 @@ def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None) ->
         if not ids:
             return
         for i in range(0, len(ids), gdu._PRICE_BATCH):
-            lote = ids[i:i + gdu._PRICE_BATCH]
-            try:
-                crudos = gdu._get_prices_batch(session, lote)
-            except Exception as exc:
-                log.warning("GDU: precios fallaron para %d ids — %s", len(lote), exc)
-                continue
-            registros: list = []
-            gdu._parse_prices(crudos, names, barcodes, cats, branch_meta, registros,
-                              precio_dolar_ids=dolar, cotizacion_compra=cotizacion)
-            for r in registros:  # una fila por producto Y sucursal
-                salida.fila(**_fila(r))
+            precios(ids[i:i + gdu._PRICE_BATCH], names, barcodes, cats, dolar)
+
+    def precios(lote, names, barcodes, cats, dolar, reintento: bool = False) -> None:
+        try:
+            crudos = gdu._get_prices_batch(session, lote)
+        except Exception as exc:
+            log.warning("GDU: precios fallaron para %d ids — %s", len(lote), exc)
+            if not reintento:
+                lotes_fallidos.append((lote, names, barcodes, cats, dolar))
+            return
+        registros: list = []
+        gdu._parse_prices(crudos, names, barcodes, cats, branch_meta, registros,
+                          precio_dolar_ids=dolar, cotizacion_compra=cotizacion)
+        for r in registros:  # una fila por producto Y sucursal
+            salida.fila(**_fila(r))
 
     procesar(primera.get("items") or [])
+    fallidas: list[int] = []
     for p in range(2, total_paginas + 1):
         try:
             procesar(pagina(p).get("items") or [])
         except Exception as exc:
+            fallidas.append(p)
             log.warning("GDU: página %d falló — %s", p, exc)
         if p % 50 == 0:
             log.info("GDU: página %d/%d, %s filas", p, total_paginas, f"{salida.n:,}")
+    # Una vuelta más por lo que falló: un corte de red pasajero no tiene que
+    # costar productos (el 02/12/2026, 4 minutos sin red se llevaron 7 páginas).
+    if fallidas or lotes_fallidos:
+        log.info("GDU: reintento %d páginas y %d lotes de precios", len(fallidas), len(lotes_fallidos))
+        time.sleep(30)
+        for p in list(fallidas):
+            try:
+                procesar(pagina(p).get("items") or [])
+                fallidas.remove(p)
+            except Exception as exc:
+                log.warning("GDU: página %d falló de nuevo — %s", p, exc)
+        for lote, names, barcodes, cats, dolar in lotes_fallidos:
+            precios(lote, names, barcodes, cats, dolar, reintento=True)
+        if fallidas:
+            log.warning("GDU: %d páginas no salieron ni reintentando: %s", len(fallidas), fallidas)
 
 
 # ── Ta-Ta ─────────────────────────────────────────────────────────────────
@@ -222,14 +244,17 @@ def bajar_tata(salida: Salida, limite_paginas: int | None = None) -> None:
         return ((data.get("data") or {}).get("search") or {}).get("products") or {}
 
     def una_sucursal(suc: dict) -> None:
-        vistos: set[str] = set()
+        vistos: set[str] = set()   # SKUs con precio, ya escritos
+        todos: set[str] = set()    # también los sin precio: para la cobertura
         avisos: list[str] = []
+        fallidos: list[dict] = []
 
         def bajar(nodo: dict) -> None:
             cats = nodo["slug"].split("/")
             primera = pedir(cats, suc, 0, _TATA_PAGE)
             if primera is None:
                 avisos.append(f"{nodo['slug']} no contestó")
+                fallidos.append(nodo)
                 return
             total = int((primera.get("pageInfo") or {}).get("totalCount") or 0)
             if total > _TATA_VENTANA and nodo.get("hijos"):
@@ -247,6 +272,7 @@ def bajar_tata(salida: Salida, limite_paginas: int | None = None) -> None:
                 pag = pedir(cats, suc, after, min(_TATA_PAGE, _TATA_VENTANA - after))
                 if pag is None:
                     avisos.append(f"{nodo['slug']} cortó en {after} de {total}")
+                    fallidos.append(nodo)
                     break
                 nuevos = pag.get("edges") or []
                 if not nuevos:
@@ -257,6 +283,8 @@ def bajar_tata(salida: Salida, limite_paginas: int | None = None) -> None:
             for e in edges:
                 d = tata._parse_node(e["node"], suc)
                 sku = str(d.get("sku") or "")
+                if sku:
+                    todos.add(sku)
                 if not d.get("precio") or not sku or sku in vistos:
                     continue
                 vistos.add(sku)
@@ -271,16 +299,25 @@ def bajar_tata(salida: Salida, limite_paginas: int | None = None) -> None:
 
         for nodo in arbol:
             bajar(nodo)
+        # Una vuelta más por lo que falló (los SKU ya escritos no se repiten).
+        if fallidos:
+            time.sleep(20)
+            otra_vez, fallidos[:] = list(fallidos), []
+            for nodo in otra_vez:
+                bajar(nodo)
+            if fallidos:
+                avisos.append("no salieron ni reintentando: " + ", ".join(n["slug"] for n in fallidos))
         cabecera = pedir([], suc, 0, 1) or {}
         publica = int((cabecera.get("pageInfo") or {}).get("totalCount") or 0)
         with lock:
             totales.append(publica)
-        log.info("Ta-Ta: %s — %d productos con precio (publica %d)", suc["nombre"], len(vistos), publica)
+        log.info("Ta-Ta: %s — %d productos con precio, %d en total (publica %d)",
+                 suc["nombre"], len(vistos), len(todos), publica)
         if avisos:
             log.warning("Ta-Ta %s: %s", suc["nombre"], "; ".join(avisos))
-        if publica and not limite_paginas and len(vistos) < publica * 0.97:
+        if publica and not limite_paginas and len(todos) < publica * 0.99:
             log.warning("Ta-Ta %s: bajó %d de %d publicados: ¿una categoría nueva que no está en "
-                        "categorias_tata.json?", suc["nombre"], len(vistos), publica)
+                        "categorias_tata.json?", suc["nombre"], len(todos), publica)
 
     with ThreadPoolExecutor(max_workers=4) as ex:
         list(ex.map(una_sucursal, tata.SUCURSALES))
@@ -313,9 +350,10 @@ def bajar_eldorado(salida: Salida, limite_paginas: int | None = None) -> None:
 
     def escribir(suc: dict, crudos: list[dict]) -> None:
         for p in crudos:
+            with lock:  # todos los productos vistos, con o sin precio: para la cobertura
+                productos[suc["id"]].add(p.get("productId"))
             for r in eldorado.parse_items(p, suc):
                 with lock:
-                    productos[suc["id"]].add(p.get("productId"))
                     if not r.sku or r.sku in vistos[suc["id"]]:
                         continue
                     vistos[suc["id"]].add(r.sku)
@@ -364,15 +402,26 @@ def bajar_eldorado(salida: Salida, limite_paginas: int | None = None) -> None:
                 log.warning("ElDorado %s: el repaso de %s falló (%s)", suc["nombre"], ruta, exc)
             escribir(suc, extra)
 
-    def tarea(par) -> None:
+    def tarea(par) -> tuple | None:
         suc, depto = par
         try:
             particion(suc, f"category-1/{depto}")
+            return None
         except Exception as exc:
             log.warning("ElDorado %s / %s: %s", suc["nombre"], depto, exc)
+            return par
 
     with ThreadPoolExecutor(max_workers=8) as ex:
-        list(ex.map(tarea, [(s, d) for s in eldorado.SUCURSALES for d in deptos]))
+        fallidas = [p for p in ex.map(tarea, [(s, d) for s in eldorado.SUCURSALES for d in deptos]) if p]
+    # Una vuelta más por lo que falló, de a una (los SKU ya escritos no se repiten):
+    # el 02/12/2026 un corte de red de 4 minutos dejó sucursales enteras en cero.
+    if fallidas:
+        log.info("ElDorado: reintento %d departamentos que fallaron", len(fallidas))
+        time.sleep(30)
+        fallidas = [p for p in map(tarea, fallidas) if p]
+        if fallidas:
+            log.warning("ElDorado: no salieron ni reintentando: %s",
+                        ", ".join(f"{s['nombre']}/{d}" for s, d in fallidas))
 
     for suc in eldorado.SUCURSALES:
         try:
@@ -380,9 +429,9 @@ def bajar_eldorado(salida: Salida, limite_paginas: int | None = None) -> None:
         except Exception:
             publica[suc["id"]] = 0
         n = len(productos[suc["id"]])
-        log.info("ElDorado: %s — %d productos, %d SKUs con precio (publica %d)",
+        log.info("ElDorado: %s — %d productos vistos, %d SKUs con precio (publica %d)",
                  suc["nombre"], n, len(vistos[suc["id"]]), publica[suc["id"]])
-        if publica[suc["id"]] and not limite_paginas and n < publica[suc["id"]] * 0.97:
+        if publica[suc["id"]] and not limite_paginas and n < publica[suc["id"]] * 0.99:
             log.warning("ElDorado %s: bajó %d de %d productos publicados", suc["nombre"], n, publica[suc["id"]])
     salida.total_reportado = max(publica.values()) if publica else None
 
