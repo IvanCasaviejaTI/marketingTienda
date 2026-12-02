@@ -49,3 +49,4 @@
 - 01/12/2026 · E. Patka (Analista Comercial de Ferretería y Tiempo Libre, Non Food) respondió la presentación: nos va a ir preguntando cosas para que la ayudemos. Clara le contó en qué podemos ayudar y le preguntó qué hace en el día a día.
 - 01/12/2026 · A ese mismo mail le contestaron dos sesiones de correo a la vez (20:32 UTC): le llegaron dos respuestas de Clara. Causa: dos rutinas de correo despiertas en la misma hora, las dos esperando y leyendo con su propia copia de procesados.txt. Lección: antes de `responder`, volver a traer el cuaderno y releer procesados.txt; si hay otra sesión despierta, cerrar la espera.
 - 02/12/2026: precios de la semana (Valentina) — enviado (8 cadenas, 26 min) (con presentación a pricing). Corrida especial (no lunes). No se bajaron LOi (red del entorno no habilita su buscador en algolia.net), FarmaShop (403 a la nube) y BlackDog (sitio caído).
+- 02/12/2026 · presentación del Escuadrón a M. Castillo (pedido de Ivan) — enviada
