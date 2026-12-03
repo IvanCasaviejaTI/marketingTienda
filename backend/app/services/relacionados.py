@@ -427,10 +427,26 @@ _TOPE_CACHE_FOTOS = 3000
 _VIGENCIA_FOTO_SEG = 24 * 3600
 
 
+# Las fotos de una misma cadena se piden de a dos: de a muchas juntas, el CDN
+# de FarmaShop contesta 429 («demasiados pedidos») y se quedaban sin foto.
+POR_SERVIDOR = 2
+_semaforos: dict[tuple[int, str], asyncio.Semaphore] = {}
+
+
+def _turno(url: str) -> asyncio.Semaphore:
+    clave = (id(asyncio.get_running_loop()), urlsplit(url).netloc)
+    if clave not in _semaforos:
+        if len(_semaforos) > 200:
+            _semaforos.clear()
+        _semaforos[clave] = asyncio.Semaphore(POR_SERVIDOR)
+    return _semaforos[clave]
+
+
 async def _bajar(url: str, tope: int, agente: str | None = None, json_cuerpo: dict | None = None) -> bytes | None:
     """Baja algo de internet con los cuidados de los links de las entregas
     (materiales.py: solo servidores públicos, redirecciones controladas,
-    tope de tamaño). Con `json_cuerpo`, es un POST. None si no se pudo. Se
+    tope de tamaño). Con `json_cuerpo`, es un POST. None si no se pudo. Si
+    el servidor contesta 429, espera un poco y prueba una vez más. Se
     reemplaza en las pruebas."""
     from app.services import materiales
 
@@ -438,11 +454,16 @@ async def _bajar(url: str, tope: int, agente: str | None = None, json_cuerpo: di
     if json_cuerpo is not None:
         cabeceras["Content-Type"] = "application/json"
     try:
-        async with materiales.cliente_http() as cliente:
-            r = await materiales._pedir(
-                cliente, "POST" if json_cuerpo is not None else "GET", url, tope=tope,
-                json_cuerpo=json_cuerpo, cabeceras=cabeceras or None,
-            )
+        for intento in range(2):
+            async with _turno(url):
+                async with materiales.cliente_http() as cliente:
+                    r = await materiales._pedir(
+                        cliente, "POST" if json_cuerpo is not None else "GET", url, tope=tope,
+                        json_cuerpo=json_cuerpo, cabeceras=cabeceras or None,
+                    )
+            if r.estado != 429 or intento:
+                break
+            await asyncio.sleep(2)
         if r.estado != 200:
             log.info("relacionados: %s contestó %s", url[:120], r.estado)
             return None
