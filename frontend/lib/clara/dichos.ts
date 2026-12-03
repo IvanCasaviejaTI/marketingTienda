@@ -21,9 +21,18 @@ export function primerSaludo(nombre: string): string {
   return `${hola} Soy Clara, la del Escuadrón Lechuza. Preguntame lo que quieras del equipo o de la plataforma.`
 }
 
-/** Las otras veces. */
-export function saludoDeNuevo(nombre: string): string {
-  return nombre ? `¡Hola de nuevo, ${nombre}! Te escucho.` : '¡Hola de nuevo! Te escucho.'
+/** Las otras veces. Sin «Te escucho» si todavía no puede escuchar (primero baja el oído local). */
+export function saludoDeNuevo(nombre: string, teEscucho = true): string {
+  const hola = nombre ? `¡Hola de nuevo, ${nombre}!` : '¡Hola de nuevo!'
+  return teEscucho ? `${hola} Te escucho.` : hola
+}
+
+/**
+ * Lo que agrega al saludo cuando, para escuchar en este navegador, primero
+ * tiene que bajar el oído local (Firefox, 03/12/2026).
+ */
+export function avisoDeDescarga(megas: number): string {
+  return `Para escucharte en este navegador bajo una sola vez unos ${megas} MB: tu voz se pasa a texto acá, en tu computadora, y no sale de ella. Dame un ratito.`
 }
 
 export const DICHOS = {

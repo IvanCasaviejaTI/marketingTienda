@@ -6,7 +6,9 @@
  * La página graba el micrófono y mide el volumen cada ~50 ms; esto decide,
  * con esas medidas, cuándo empezó a hablar la persona y cuándo terminó su
  * turno (un silencio de 1,2 s después de hablar, como el oído del
- * navegador). Ese pedazo de audio va al servidor (POST /clara/escuchar).
+ * navegador). Ese pedazo de audio va al servidor (POST /clara/escuchar) o,
+ * si el servidor no tiene el servicio de voz, se pasa a texto en el mismo
+ * navegador (el oído local, lib/clara/oido-local.ts).
  *
  * También: qué oído se usa en cada navegador.
  *
@@ -134,19 +136,29 @@ export type CondicionesDelOido = {
   puedeGrabar: boolean
   /** El reconocimiento del navegador falló sin arreglo en esta visita (el servicio no está o no deja). */
   navegadorNoAnda: boolean
+  /** El navegador puede correr el oído local (Worker, WebAssembly y OfflineAudioContext). */
+  puedeLocal: boolean
+  /** El oído local no pudo prepararse en esta visita (no se bajó o el equipo no puede). */
+  localNoAnda: boolean
 }
+
+export type OidoElegido = 'navegador' | 'servidor' | 'local' | 'ninguno'
 
 /**
  * El oído de la visita: el del navegador donde anda (Chrome, Edge, Safari:
- * gratis y muestra lo que va entendiendo); el del servidor en Firefox y
- * donde el del navegador no existe o no anda; «ninguno» si tampoco se puede
- * (Clara lo dice y pide que le escriban). null mientras no se sabe.
+ * gratis y muestra lo que va entendiendo); en Firefox y donde el del
+ * navegador no existe o no anda, el del servidor si tiene el servicio de voz
+ * y, si no, el local (Whisper, en el navegador: 03/12/2026); «ninguno» si
+ * tampoco se puede (Clara lo dice y pide que le escriban). null mientras no
+ * se sabe.
  */
-export function elegirOido(c: CondicionesDelOido): 'navegador' | 'servidor' | 'ninguno' | null {
+export function elegirOido(c: CondicionesDelOido): OidoElegido | null {
   const navegadorSirve = c.hayReconocimiento && !c.esFirefox && !c.navegadorNoAnda
   if (navegadorSirve) return 'navegador'
   if (c.servidor === null) return null
-  return c.servidor && c.puedeGrabar ? 'servidor' : 'ninguno'
+  if (!c.puedeGrabar) return 'ninguno'
+  if (c.servidor) return 'servidor'
+  return c.puedeLocal && !c.localNoAnda ? 'local' : 'ninguno'
 }
 
 /**

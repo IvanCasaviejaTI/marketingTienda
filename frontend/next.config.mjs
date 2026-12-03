@@ -26,6 +26,18 @@ const storagePrecios = "https://hjxdfsvlgybridctpiyu.supabase.co";
 // fetch() (connect-src blob:; en Safari viejo, con <img>: img-src blob:). Su
 // voz del servidor suena con un <audio> con el MP3 como blob: (media-src).
 // Todos esos blob: los arma la página con lo que ya bajó: nada de afuera.
+//
+// El oído local de Clara (03/12/2026: en Firefox, Whisper pasa la voz a texto
+// en el navegador) baja una sola vez el modelo de Hugging Face, en una
+// revisión fija: los .json salen de huggingface.co (que redirige a su propia
+// /api/resolve-cache) y los .onnx, de su CDN, comprobado siguiendo las
+// redirecciones. Hoy el CDN es us.aws.cdn.hf.co, pero Hugging Face lo cambia
+// (antes eran cdn-lfs.hf.co y cas-bridge.xethub.hf.co, que siguen vivos): va
+// todo *.hf.co, su dominio de archivos, para que un cambio de redirección no
+// deje a Firefox sin oído. Solo para leer datos (connect-src): ningún script
+// sale de ahí. El motor (ONNX Runtime, .wasm y .mjs) y el worker los sirve la
+// plataforma misma ('self').
+const modeloDelOido = "https://huggingface.co https://*.hf.co";
 const csp = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
@@ -39,7 +51,7 @@ const csp = [
   "img-src 'self' data: blob: https://prod-resize.tiendainglesa.com.uy",
   "media-src 'self' blob:",
   "font-src 'self' data: https://fonts.gstatic.com",
-  `connect-src 'self' blob: ${apiOrigin} ${storagePrecios}`,
+  `connect-src 'self' blob: ${apiOrigin} ${storagePrecios} ${modeloDelOido}`,
   // 'self' NO cubre blob: -- sin esto, el <iframe> de preview de PDF en
   // FacturaUploadModal (blob URL armado en el cliente a partir de la
   // respuesta del backend) queda bloqueado en silencio por el navegador,
