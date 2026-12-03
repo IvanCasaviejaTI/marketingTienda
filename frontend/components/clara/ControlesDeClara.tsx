@@ -29,6 +29,8 @@ export default function ControlesDeClara({
   escucharAlEntrar,
   onEscucharAlEntrar,
   voces,
+  vozDelServidor = false,
+  servicioDeVoz = false,
   vozElegida,
   onElegirVoz,
   onProbarVoz,
@@ -46,6 +48,10 @@ export default function ControlesDeClara({
   escucharAlEntrar: boolean
   onEscucharAlEntrar: (si: boolean) => void
   voces: VozDisponible[]
+  /** Habla con la voz realista del servidor (no se elige: es la de Clara). */
+  vozDelServidor?: boolean
+  /** Si el servidor tiene la voz y el oído de Azure (lo dice «¿Qué pasa con lo que digo?»). */
+  servicioDeVoz?: boolean
   vozElegida: VozDisponible | null
   onElegirVoz: (uri: string | null) => void
   onProbarVoz: () => void
@@ -147,7 +153,17 @@ export default function ControlesDeClara({
             />
             <span className="text-slate-800 dark:text-slate-200">{t('clara.escucharAlEntrar', 'Empezar a escuchar al entrar')}</span>
           </label>
-          {voces.length > 0 && (
+          {vozDelServidor && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-slate-700 dark:text-slate-300">
+                {t('clara.vozDelServidor', 'Voz: la de Clara, realista, de Uruguay.')}
+              </p>
+              <button type="button" onClick={onProbarVoz} disabled={!puedeProbarVoz} className="btn-secondary min-h-[44px] shrink-0">
+                <Volume2 size={16} aria-hidden /> {t('clara.probarVoz', 'Probar la voz')}
+              </button>
+            </div>
+          )}
+          {!vozDelServidor && voces.length > 0 && (
             <div>
               <label htmlFor={idVoz} className="etiqueta-campo">{t('clara.voz', 'Voz')}</label>
               <div className="flex gap-2">
@@ -175,7 +191,12 @@ export default function ControlesDeClara({
 
       {verPrivacidad && (
         <p id={idPrivacidad} className="card w-full p-4 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+          {t('clara.privacidadIa', 'Soy una inteligencia artificial: no una persona.')}{' '}
           {t('clara.privacidad', 'Te escucho solo con esta pantalla abierta y cuando ves el punto rojo. Lo que decís lo pasa a texto tu navegador (en Chrome lo procesa Google; en Edge, Microsoft; en Safari, Apple), y a Core Tienda llega solo el texto, que usa la misma IA que Don Tino para contestarte. No guardamos el audio ni la conversación: se borra al cerrar la pestaña.')}
+          {servicioDeVoz && (
+            <>{' '}{t('clara.privacidadServidor', 'Mi voz la arma el servicio de voz de Microsoft (Azure) con el texto de mi respuesta, y en Firefox, que no pasa la voz a texto, Core Tienda le manda a ese servicio el audio de lo que decís. Tampoco se guarda.')}</>
+          )}
+          {' '}{t('clara.privacidadBusqueda', 'Si hace falta un dato de hoy, lo busco en internet y te digo de dónde lo saqué.')}
         </p>
       )}
     </div>

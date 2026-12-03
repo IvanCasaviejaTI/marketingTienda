@@ -76,8 +76,12 @@ export function alCortarseLaEscucha(
   return seguirEscuchando(codigo, cuenta, ahora)
 }
 
-/** Lo que no anda del micrófono, para decírselo a la persona con palabras de Clara. */
-export type ProblemaDelMicrofono = 'sin_permiso' | 'no_deja' | 'sin_microfono' | 'sin_conexion' | 'se_corto'
+/**
+ * Lo que no anda del micrófono, para decírselo a la persona con palabras de
+ * Clara. «tope_del_dia»: el oído del servidor (Firefox) ya escuchó lo que
+ * podía por hoy.
+ */
+export type ProblemaDelMicrofono = 'sin_permiso' | 'no_deja' | 'sin_microfono' | 'sin_conexion' | 'se_corto' | 'tope_del_dia'
 
 /**
  * El problema del micrófono según el código del navegador; null si no hay
