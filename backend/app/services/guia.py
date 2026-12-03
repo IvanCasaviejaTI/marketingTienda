@@ -575,7 +575,8 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion(
         clave="clara", titulo="Clara, la cara del Escuadrón Lechuza", icono="AudioLines", ruta="/clara",
         quienes=frozenset({EQUIPO, LOCAL}), permisos=("ai.clara",),
-        resumen="Hablale con la voz: te cuenta quiénes somos, cómo trabajamos y cómo pedirnos un cambio.",
+        resumen="Hablale con la voz: te cuenta quiénes somos y cómo trabajamos, y te ayuda con textos, ideas, "
+                "fórmulas, cuentas y traducciones.",
         partes=(
             Parte("Cómo se usa", (
                 "En **Herramientas → Escuadrón Lechuza → Clara**. Tocá **Hablar con Clara** y contale lo que "
@@ -584,10 +585,17 @@ SECCIONES: tuple[Seccion, ...] = (
                 "cortarla mientras habla, **Callar**.",
                 "También le podés escribir: es lo mismo.",
             )),
+            Parte("Qué hace", (
+                "Es una asistente virtual hecha con inteligencia artificial, con una cara animada en 3D.",
+                "Además del Escuadrón y la plataforma, te ayuda con el trabajo: un texto, ideas, una fórmula de "
+                "Excel, una cuenta, una traducción. Lo que es para copiar te lo deja aparte, con **Copiar**.",
+                "Si hace falta un dato de hoy, lo busca en internet y te muestra de dónde lo sacó.",
+            )),
             Parte("Tu micrófono", (
                 "Escucha solo con esa pantalla abierta, y se ve: el punto rojo y «Te escucho».",
-                "Lo que decís lo pasa a texto tu navegador; a Core Tienda llega solo el texto. No se guarda "
-                "ni el audio ni la conversación.",
+                "Lo que decís lo pasa a texto tu navegador; en Firefox, el servicio de voz de Microsoft, al que "
+                "Core Tienda le manda el audio. Su voz la arma ese mismo servicio. No se guarda ni el audio ni la "
+                "conversación.",
             )),
             Parte("Qué no hace", (
                 "No consulta tus tareas ni el calendario (eso, Don Tino) y no cambia nada de la plataforma.",
