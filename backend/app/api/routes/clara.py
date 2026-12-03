@@ -38,7 +38,7 @@ import anthropic
 import anyio
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import externos
@@ -92,6 +92,14 @@ class PedidoClara(BaseModel):
 class PedidoDeVoz(BaseModel):
     # Una frase: la página corta la respuesta en frases y pide de a una.
     texto: str = Field(..., min_length=1, max_length=clara_voz.MAX_TEXTO)
+
+    @field_validator("texto", mode="before")
+    @classmethod
+    def _solo_lo_que_se_puede_decir(cls, valor):
+        # Antes de validarlo: una mitad suelta de un emoji ("\ud83d", JSON
+        # válido) Pydantic no la acepta como texto, y el 422 reventaba con un
+        # 500 al devolverla en el error (revisión del 03/12/2026). Se saca acá.
+        return clara_voz.texto_para_decir(valor) if isinstance(valor, str) else valor
 
 
 def _evento(datos: dict) -> str:

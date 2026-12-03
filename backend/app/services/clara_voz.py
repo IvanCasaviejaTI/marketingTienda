@@ -124,11 +124,20 @@ def _clave() -> str:
 # La voz
 # ---------------------------------------------------------------------------
 
+def _vale_en_xml(c: str) -> bool:
+    """Si el carácter puede ir en el XML del SSML (XML 1.0): ni caracteres de
+    control, ni mitades sueltas de un emoji («surrogates», que no se pueden
+    pasar a UTF-8), ni U+FFFE ni U+FFFF."""
+    o = ord(c)
+    return o in (0x09, 0x0A, 0x0D) or 0x20 <= o <= 0xD7FF or 0xE000 <= o <= 0xFFFD or o >= 0x10000
+
+
 def texto_para_decir(texto: str) -> str:
-    """El texto de una frase, sin espacios de más ni caracteres de control
-    (no van en el XML del SSML)."""
-    sin_control = "".join(c if c >= " " or c in "\t\n" else " " for c in texto or "")
-    return " ".join(sin_control.split())
+    """El texto de una frase, sin espacios de más ni lo que no va en el XML
+    del SSML. Una mitad suelta de un emoji (JSON válido: "\\ud83d") llegaba
+    hasta el encode a UTF-8 y daba un 500 (revisión del 03/12/2026)."""
+    limpio = "".join(c if _vale_en_xml(c) else " " for c in texto or "")
+    return " ".join(limpio.split())
 
 
 def idioma_de(nombre_de_voz: str) -> str:

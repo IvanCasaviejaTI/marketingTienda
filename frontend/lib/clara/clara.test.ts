@@ -80,6 +80,16 @@ const enDos = partirEnFrases(larga, true).frases
 ok('una frase de 250 caracteres sale en dos', enDos.length === 2 && enDos.every(f => f.length <= MAX_FRASE),
   JSON.stringify(enDos.map(f => f.length)))
 igual('…y no se pierde nada', enDos.join(' '), larga)
+// Revisión del 03/12/2026: sin ningún espacio se cortaba a los 180 justo, y
+// un emoji en ese lugar quedaba partido (una mitad suelta en cada frase: el
+// servidor de la voz la rechazaba).
+const mitadSuelta = (s: string) => /[\ud800-\udbff]$/.test(s) || /^[\udc00-\udfff]/.test(s)
+const sinEspacios = 'x'.repeat(MAX_FRASE - 1) + '😀' + 'y'.repeat(30)
+const partidaSinEspacios = partirEnFrases(sinEspacios, true).frases
+ok('sin espacios, no parte un emoji en dos', partidaSinEspacios.length === 2 && !partidaSinEspacios.some(mitadSuelta),
+  JSON.stringify(partidaSinEspacios.map(f => f.length)))
+igual('…y no se pierde nada', partidaSinEspacios.join(''), sinEspacios)
+igual('…sin emoji en el corte, a los 180 como siempre', partirEnFrases('z'.repeat(200), true).frases.map(f => f.length), [MAX_FRASE, 20])
 const conComa = 'a'.repeat(30) + ', ' + 'b'.repeat(40) + ', después sigue la primera frase. Y otra.'
 igual('la primera frase se corta en la primera coma después de 60', partirEnFrases(conComa, true, true).frases,
   ['a'.repeat(30) + ', ' + 'b'.repeat(40) + ',', 'después sigue la primera frase.', 'Y otra.'])

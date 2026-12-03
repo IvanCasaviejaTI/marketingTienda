@@ -84,7 +84,11 @@ function buscarCorte(t: string, primera: boolean): number | null {
   const coma = tramo.lastIndexOf(', ')
   if (coma > 0) return coma + 1
   const espacio = tramo.lastIndexOf(' ')
-  return espacio > 0 ? espacio : MAX_FRASE
+  if (espacio > 0) return espacio
+  // Sin ningún espacio: a los 180, pero sin partir un emoji (sus dos mitades
+  // van juntas; una suelta no se puede decir y el servidor la rechazaba).
+  const antes = t.charCodeAt(MAX_FRASE - 1)
+  return antes >= 0xd800 && antes <= 0xdbff ? MAX_FRASE - 1 : MAX_FRASE
 }
 
 /**

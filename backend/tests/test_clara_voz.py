@@ -336,6 +336,26 @@ def test_la_voz_con_solo_caracteres_de_control_no_va_a_azure(monkeypatch):
     assert app.azure.pedidos == []
 
 
+def test_la_mitad_suelta_de_un_emoji_no_rompe_la_voz(monkeypatch):
+    """Revisión del 03/12/2026: un texto con un «surrogate» suelto (JSON
+    válido, sale de partir un emoji) daba un 500 con UnicodeEncodeError:
+    Pydantic no lo acepta como texto y el 422 reventaba al repetirlo en el
+    error (y, si pasaba, al armar el SSML). Ahora esa mitad se saca antes y
+    la frase se dice igual."""
+    assert clara_voz.texto_para_decir("Listo \ud83d") == "Listo"
+    assert clara_voz.texto_para_decir("\ude00 y sigo ￾￿") == "y sigo"
+    assert clara_voz.texto_para_decir("Bien 😀") == "Bien 😀"  # el emoji entero, sí
+    app = _app(ANA, monkeypatch)
+    cuerpo = '{"texto": "Te mando un saludo \\ud83d"}'
+    r = app.cliente.post("/clara/voz", content=cuerpo, headers={"content-type": "application/json"})
+    assert r.status_code == 200, r.text
+    assert "<voice name=\"es-UY-ValentinaNeural\">Te mando un saludo</voice>" in app.azure.pedidos[0].content.decode("utf-8")
+    assert app.registrados == [(7, "clara_voz", "tts-neural", len("Te mando un saludo"))]
+    # Si no queda nada: 422, como con los caracteres de control.
+    r = app.cliente.post("/clara/voz", content='{"texto": "\\udc00"}', headers={"content-type": "application/json"})
+    assert r.status_code == 422
+
+
 def test_la_voz_tiene_tope_de_caracteres_por_dia(monkeypatch):
     app = _app(ANA, monkeypatch, usado=19_990)
     r = app.cliente.post("/clara/voz", json={"texto": "Una frase de más de diez."})
