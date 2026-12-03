@@ -134,7 +134,7 @@ export default function ConocimientoPage() {
             className={`flex min-h-[44px] sm:min-h-0 items-center justify-center px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
               pestana === p.estado
                 ? "bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-100 shadow-sm"
-                : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                : "text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100"
             }`}
           >
             {p.label}
