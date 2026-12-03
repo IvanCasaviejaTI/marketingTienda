@@ -109,9 +109,11 @@ def test_clasificar():
     assert cm.clasificar([])[0] == "nada"
     estado, cands = cm.clasificar([_c(60), _c(88, codigo=True)])
     assert (estado, cands[0]["total"]) == ("seguro", 88)
-    assert cm.clasificar([_c(95)])[0] == "seguro"
-    # 95 sin código pero sin saber el tamaño: lo mira Doña Tina.
-    assert cm.clasificar([_c(95, tamano=None)])[0] == "dudoso"
+    # Sin el mismo código, ni con 100: lo mira Doña Tina.
+    assert cm.clasificar([_c(100)])[0] == "dudoso"
+    # El del código gana aunque otro tenga más puntaje.
+    estado, cands = cm.clasificar([_c(95), _c(72, codigo=True)])
+    assert (estado, cands[0]["total"]) == ("seguro", 72)
     estado, cands = cm.clasificar([_c(75), _c(61), _c(80)])
     assert estado == "dudoso" and [c["total"] for c in cands] == [80, 75]
     # Mismo código pero otro tamaño (topeado en 45): que lo mire.

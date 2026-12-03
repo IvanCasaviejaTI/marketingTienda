@@ -32,8 +32,12 @@ from app.services.productos_ti import normalizar
 
 # Con el mismo código de barras (no genérico), desde acá se relaciona solo.
 SEGURO_CON_CODIGO = 70
-# Sin código, solo si además coinciden marca y tamaño y no le falta nada.
-SEGURO_SIN_CODIGO = 92
+# Sin el mismo código no hay «seguro»: todo lo demás lo mira Doña Tina. En
+# el piloto, de 68 relaciones de 92 o más sin código, unas 7 eran otro
+# producto (Sauvignon Blanc por Pinot Noir, vinagre de manzana por el de
+# vino, Poett Bebé por Poett Lavanda, el termo verde por el lila): el
+# sabor, la fragancia o el color no le bajan el puntaje si la palabra es
+# común en el catálogo.
 # Desde acá (y debajo de lo seguro) le pregunta a Doña Tina. En el piloto,
 # de 60 a 69 casi todo era otro producto (otra variedad de la misma marca).
 DUDOSO_DESDE = 70
@@ -181,13 +185,9 @@ def clasificar(puntuados: list[dict]) -> tuple[str, list[dict]]:
     if not puntuados:
         return "nada", []
     orden = sorted(puntuados, key=lambda c: -c["total"])
-    mejor = orden[0]
-    d = mejor["detalle"]
-    if d.get("codigo") is True and mejor["total"] >= SEGURO_CON_CODIGO:
-        return "seguro", [mejor]
-    if (mejor["total"] >= SEGURO_SIN_CODIGO and d.get("tamano") is True and d.get("marca") is True
-            and d.get("variante") and not d.get("faltan")):
-        return "seguro", [mejor]
+    con_codigo = [c for c in orden if c["detalle"].get("codigo") is True and c["total"] >= SEGURO_CON_CODIGO]
+    if con_codigo:
+        return "seguro", con_codigo[:1]
     dudosos = [c for c in orden
                if (c["total"] >= DUDOSO_DESDE and (c["detalle"].get("nombre") or 0) >= NOMBRE_MINIMO)
                or (c["detalle"].get("codigo") is True and c["total"] >= DUDOSO_CON_CODIGO_DESDE)]

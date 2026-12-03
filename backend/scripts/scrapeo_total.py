@@ -770,6 +770,10 @@ def bajar_loi(salida: Salida) -> None:
 # 1.000 en ~5 s; con 5.000 su servidor corta a los 30 s): lo que viene en una
 # sola respuesta no depende del orden. La que tiene más de 1.000 va por sus hijas.
 _MAGENTO_RAIZ = "2"
+# FarmaShop y Botiga publican cada producto en «<url_key>.html»; Pigalle, sin
+# el «.html» (con él da 404: lo vio la corrida de productos relacionados del
+# 03/12/2026, «veet-banda-depilatoria-piel-sensible-12-uni»).
+_MAGENTO_SUFIJO = {"Pigalle": ""}
 _MAGENTO_PAGINA = 1000
 _MAGENTO_CATALOGO = """
 query Catalogo($cat: String!, $pageSize: Int!, $currentPage: Int!) {
@@ -819,6 +823,7 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
     categorías de primer nivel y no barre la raíz."""
     vistos: set = set()  # todos los SKU vistos, con o sin precio: para la cobertura
     con_precio = 0
+    sufijo = _MAGENTO_SUFIJO.get(cadena, ".html")
     lock = Lock()
     fallidas: list[tuple[str, str]] = []
 
@@ -842,7 +847,7 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                     cadena=cadena, sku=sku, nombre=it.get("name"), precio=float(final),
                     precio_lista=float(regular) if regular and regular > final else None,
                     moneda="UYU",
-                    url=f"{base}/{it.get('url_key')}.html" if it.get("url_key") else base,
+                    url=f"{base}/{it.get('url_key')}{sufijo}" if it.get("url_key") else base,
                 )
         return nuevos
 
@@ -957,7 +962,7 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                  cadena, f"{len(vistos):,}", f"{total:,}")
         barrer(_MAGENTO_RAIZ, total)
     log.info("%s: %s productos distintos, %s con precio, de %s publicados",
-             cadena, f"{len(vistos):,}", f"{salida.n:,}", f"{total:,}")
+             cadena, f"{len(vistos):,}", f"{con_precio:,}", f"{total:,}")
     if total and not limite_paginas and len(vistos) < total * _UMBRAL:
         log.warning("%s: bajó %s de %s publicados", cadena, f"{len(vistos):,}", f"{total:,}")
     salida.medir(publica, len(vistos), con_precio, "productos", "total_count de la raíz (category_id 2)")

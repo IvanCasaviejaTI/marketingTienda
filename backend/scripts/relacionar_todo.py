@@ -257,13 +257,19 @@ def cruzar(carpeta: Path, muestra: int | None, todos: bool) -> int:
 
 # ── 3. Mirar (Doña Tina, solo los dudosos) ───────────────────────────────────
 
-async def _mirar_uno(fila: dict, cat_por_sku: dict) -> dict:
+def _dudosos(fila: dict, vistos: set) -> list[dict]:
+    """Los candidatos dudosos de un producto que Doña Tina todavía no miró."""
+    return [c for cadena in fila["cadenas"].values() if cadena["estado"] == "dudoso"
+            for c in cadena["candidatos"] if (fila["sku"], c["tienda"], c["clave"]) not in vistos]
+
+
+async def _mirar_uno(fila: dict, cat_por_sku: dict, vistos: set) -> dict:
     from app.services import relacionados as rel
     from app.services.productos_ti import url_de_foto
 
     p = cat_por_sku[fila["sku"]]
     ti = rel.ti_como_dict(p)
-    dudosos = [c for cadena in fila["cadenas"].values() if cadena["estado"] == "dudoso" for c in cadena["candidatos"]]
+    dudosos = _dudosos(fila, vistos)
     links = await asyncio.gather(*(rel.foto_de_publicacion(c["url"], c.get("sku"), c["nombre"]) for c in dudosos))
     fotos = await asyncio.gather(
         rel.miniatura_de(url_de_foto(p.foto, rel.FOTO_TI_PARA_IA), rel._UA_TIENDA) if p.foto else asyncio.sleep(0),
@@ -288,18 +294,21 @@ async def _mirar(carpeta: Path, tope_usd: float, paralelo: int) -> int:
     cat, _ = leer_tienda(carpeta)
     cat_por_sku = {p.sku: p for p in cat.productos}
     filas = [json.loads(l) for l in (carpeta / "cruce.jsonl").open(encoding="utf-8")]
-    hechos = set()
+    # Se retoma por candidato: si el cruce cambió (otra regla), solo se mira
+    # lo que no se miró. Lo que falló se vuelve a mirar.
+    vistos: set = set()
+    gastado = 0.0
     ruta_ia = carpeta / "ia.jsonl"
     if ruta_ia.exists():
-        hechos = {json.loads(l)["sku"] for l in ruta_ia.open(encoding="utf-8")}
-    pendientes = [f for f in filas if f["sku"] not in hechos
-                  and any(c["estado"] == "dudoso" for c in f["cadenas"].values())]
-    log.info("Doña Tina: %d productos con dudosos (%d ya mirados)", len(pendientes), len(hechos))
-    gastado = 0.0
-    if ruta_ia.exists():
         for l in ruta_ia.open(encoding="utf-8"):
-            for u in json.loads(l)["usage"]:
+            r = json.loads(l)
+            for u in r["usage"]:
                 gastado += float(estimate_cost(u["provider"], u["model"], u["input_tokens"], u["output_tokens"]))
+            if not r["fallo"]:
+                vistos |= {(r["sku"], v["tienda"], v["clave"]) for v in r["veredictos"]}
+    pendientes = [f for f in filas if _dudosos(f, vistos)]
+    log.info("Doña Tina: %d productos con dudosos sin mirar (%d candidatos ya mirados, US$ %.3f)",
+             len(pendientes), len(vistos), gastado)
     t0 = time.time()
     with ruta_ia.open("a", encoding="utf-8") as f:
         for i in range(0, len(pendientes), paralelo):
@@ -307,7 +316,8 @@ async def _mirar(carpeta: Path, tope_usd: float, paralelo: int) -> int:
                 log.warning("tope de US$ %.2f alcanzado: quedan %d sin mirar", tope_usd, len(pendientes) - i)
                 break
             tanda = pendientes[i:i + paralelo]
-            resultados = await asyncio.gather(*(_mirar_uno(x, cat_por_sku) for x in tanda), return_exceptions=True)
+            resultados = await asyncio.gather(*(_mirar_uno(x, cat_por_sku, vistos) for x in tanda),
+                                              return_exceptions=True)
             for x, r in zip(tanda, resultados):
                 if isinstance(r, Exception):
                     log.warning("%s: no se pudo mirar — %s", x["sku"], r)
@@ -326,12 +336,13 @@ def propuestas(carpeta: Path) -> int:
     """Junta el cruce y lo que dijo Doña Tina en las relaciones propuestas."""
     import cruce_masivo as cm
 
-    ia = {}
+    ia: dict[str, dict] = {}
     ruta_ia = carpeta / "ia.jsonl"
     if ruta_ia.exists():
         for l in ruta_ia.open(encoding="utf-8"):
             r = json.loads(l)
-            ia[r["sku"]] = r
+            if not r["fallo"]:  # un producto puede tener varias tandas
+                ia.setdefault(r["sku"], {"sku": r["sku"], "fallo": False, "veredictos": []})["veredictos"] += r["veredictos"]
     n = 0
     with (carpeta / "propuestas.jsonl").open("w", encoding="utf-8") as f:
         for l in (carpeta / "cruce.jsonl").open(encoding="utf-8"):

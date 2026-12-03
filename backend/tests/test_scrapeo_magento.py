@@ -80,6 +80,17 @@ def test_cada_categoria_en_una_sola_consulta_aunque_el_sitio_reordene(tmp_path, 
     assert salida.fallidos == [] and salida.fallidos_total == 0
 
 
+def test_pigalle_sin_html_en_el_link(tmp_path, monkeypatch):
+    """Pigalle publica sus productos sin «.html»: con él, el link da 404."""
+    sitio = SitioFalso(categorias={"2": _items(0, 3)}, hijas={})
+    monkeypatch.setattr(st, "_magento", sitio)
+    salida = st.Salida(tmp_path, "Pigalle")
+    st.bajar_magento(salida, "Pigalle", "https://www.pigalle.test")
+    salida.cerrar()
+    filas = [json.loads(linea) for linea in salida.ruta.read_text(encoding="utf-8").splitlines()]
+    assert sorted(f["url"] for f in filas) == [f"https://www.pigalle.test/p-{i}" for i in range(3)]
+
+
 def test_lo_que_no_sale_ni_reintentando_queda_en_los_fallidos(tmp_path, monkeypatch):
     # C no contesta nunca. B pasa de 1.000 sin hijas: va por páginas, y su página 2
     # no contesta en ninguna vuelta. El barrido de la raíz encuentra igual sus
