@@ -47,7 +47,9 @@ export function siguiente(estado: EstadoClara, evento: EventoDeClara, ctx: Conte
     case 'DESCANSAR':
       return 'descansando'
     case 'SIN_OIDO':
-      return estado === 'inicio' || estado === 'en_pausa' ? 'sin_oido' : estado
+      // También escuchando: el oído local puede fallar mientras se prepara
+      // (no se bajó, el equipo no puede), y nunca «Te escucho» sin escuchar.
+      return estado === 'inicio' || estado === 'en_pausa' || estado === 'escuchando' ? 'sin_oido' : estado
     case 'OCULTA':
       // De cualquier estado: se corta el micrófono, la voz y el pedido. No vuelve sola.
       return quieto

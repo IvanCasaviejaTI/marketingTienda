@@ -6,18 +6,20 @@ import CaraDeClara3D, { useCaraAlEntrar } from "@/components/clara/CaraDeClara3D
 import ConversacionDeClara from "@/components/clara/ConversacionDeClara";
 import ControlesDeClara from "@/components/clara/ControlesDeClara";
 import { useOidoDeClara, type MotivoDePausa } from "@/components/clara/useOidoDeClara";
-import { useOidoDelServidor } from "@/components/clara/useOidoDelServidor";
+import { useOidoLocal } from "@/components/clara/useOidoLocal";
+import { useOidoQueGraba } from "@/components/clara/useOidoQueGraba";
 import { useVozCompleta } from "@/components/clara/useVozDelServidor";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { claraApi, type EstadoDeClara } from "@/lib/api";
-import { DICHOS, nombreDePila, primerSaludo, saludoDeNuevo } from "@/lib/clara/dichos";
+import { DICHOS, avisoDeDescarga, nombreDePila, primerSaludo, saludoDeNuevo } from "@/lib/clara/dichos";
 import type { MotivoDeRespaldo } from "@/lib/clara/escena3d";
 import {
   esSoloMiNombre, puedeArrancarSola, siguiente,
   type CondicionesParaArrancar, type EstadoClara, type EventoDeClara,
 } from "@/lib/clara/estado";
 import { fueraDelCodigo, limpiarParaHablar, partirEnFrases, sinMarkdown } from "@/lib/clara/frases";
-import { elNavegadorNoAnda, elegirOido, esFirefox } from "@/lib/clara/turno";
+import { avance, megas } from "@/lib/clara/oido-local";
+import { elNavegadorNoAnda, elegirOido, esFirefox, type CondicionesDelOido } from "@/lib/clara/turno";
 import { useClara } from "@/store/clara";
 
 /**
@@ -28,8 +30,10 @@ import { useClara } from "@/store/clara";
  *
  * Esta página orquesta:
  * - el oído: el reconocimiento de voz del navegador donde anda (Chrome, Edge,
- *   Safari) y, en Firefox o donde no anda, el del servidor (graba y manda
- *   cada turno a POST /clara/escuchar);
+ *   Safari) y, en Firefox o donde no anda, el que graba cada turno: lo pasa a
+ *   texto el servidor (POST /clara/escuchar) si tiene el servicio de voz y,
+ *   si no, el mismo navegador con Whisper (el oído local, 03/12/2026: la
+ *   primera vez baja el modelo, recién cuando se toca el micrófono);
  * - la voz: la del servidor (POST /clara/voz, frase por frase) si está; si
  *   no, o si se cae, speechSynthesis del navegador;
  * - la cara: la 3D (components/clara/CaraDeClara3D.tsx) y, si no hay WebGL,
@@ -49,13 +53,20 @@ function sinSuscripcion() {
   return () => {};
 }
 
-/** Lo que sabe el navegador de sí mismo: si es Firefox, si tiene reconocimiento de voz y si puede grabar. */
+/**
+ * Lo que sabe el navegador de sí mismo: si es Firefox, si tiene reconocimiento
+ * de voz, si puede grabar y si puede correr el oído local (un worker con
+ * WebAssembly y el remuestreo del audio).
+ */
 function delNavegador() {
-  const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
+  const w = window as unknown as {
+    SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown; OfflineAudioContext?: unknown; webkitOfflineAudioContext?: unknown;
+  };
   return {
     firefox: esFirefox(navigator.userAgent),
     reconocimiento: !!(w.SpeechRecognition ?? w.webkitSpeechRecognition),
     grabar: typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia,
+    local: typeof Worker !== "undefined" && typeof WebAssembly === "object" && !!(w.OfflineAudioContext ?? w.webkitOfflineAudioContext),
   };
 }
 let navegador: ReturnType<typeof delNavegador> | null = null;
@@ -124,6 +135,8 @@ export default function ClaraPage() {
   const respuestaTerminada = useRef(true);
   // Si la frase que llega está adentro de un bloque para copiar (no se lee en voz alta).
   const enCodigo = useRef(false);
+  // Lo que agrega al saludo si para escuchar primero tiene que bajar el oído local.
+  const avisoAlSaludar = useRef("");
 
   useEffect(() => { estadoRef.current = estado; }, [estado]);
   useEffect(() => { vozActiva.current = !vozApagada && voz.disponible === true; }, [vozApagada, voz.disponible]);
@@ -168,7 +181,10 @@ export default function ClaraPage() {
     conversando.current = !sinOido.current;
     const nosConocemos = leer("clara-ya-nos-conocemos") === "1";
     guardar("clara-ya-nos-conocemos", "1");
-    const saludo = nosConocemos ? saludoDeNuevo(nombre) : primerSaludo(nombre);
+    // Si primero baja el oído local, lo dice (y no dice «Te escucho» todavía).
+    const aviso = avisoAlSaludar.current;
+    const hola = nosConocemos ? saludoDeNuevo(nombre, !aviso) : primerSaludo(nombre);
+    const saludo = aviso ? `${hola} ${aviso}` : hola;
     setConError(false);
     mover("SALUDAR");
     frasesDichas.current = 1;
@@ -259,30 +275,52 @@ export default function ClaraPage() {
   }, [mover]);
 
   // Qué oído: el del navegador donde anda; en Firefox (o si el del navegador
-  // no anda), el del servidor; si tampoco se puede, ninguno (se le escribe).
+  // no anda), el que graba: lo pasa a texto el servidor si tiene el servicio
+  // de voz y, si no, el navegador (el oído local); si tampoco se puede,
+  // ninguno (se le escribe).
   const nav = useSyncExternalStore(sinSuscripcion, leerNavegador, () => null);
   const [navegadorNoAnda, setNavegadorNoAnda] = useState(false);
-  const modoOido = nav === null ? null : elegirOido({
+  const condicionesDelOido: CondicionesDelOido | null = nav === null ? null : {
     hayReconocimiento: nav.reconocimiento,
     esFirefox: nav.firefox,
     servidor: servidor ? !!servidor.oido_del_servidor : null,
     puedeGrabar: nav.grabar,
     navegadorNoAnda,
-  });
+    puedeLocal: nav.local,
+    localNoAnda: false,
+  };
+  // El oído local solo mira la caché mientras sea el de la visita; recién
+  // baja algo al tocar el micrófono.
+  const oidoLocal = useOidoLocal(condicionesDelOido !== null && elegirOido(condicionesDelOido) === "local");
+  const localNoAnda = oidoLocal.fase.fase === "no_pudo";
+  const modoOido = condicionesDelOido === null ? null : elegirOido({ ...condicionesDelOido, localNoAnda });
+  const graba = modoOido === "servidor" || modoOido === "local";
   const oidoDelNavegador = useOidoDeClara({ escuchar: estado === "escuchando" && modoOido === "navegador", alTurno, alPausa });
-  const oidoDelServidor = useOidoDelServidor({ escuchar: estado === "escuchando" && modoOido === "servidor", alTurno, alPausa });
-  const oido = modoOido === "servidor" ? oidoDelServidor : oidoDelNavegador;
+  const oidoQueGraba = useOidoQueGraba({
+    escuchar: estado === "escuchando" && graba,
+    quien: modoOido === "local" ? "local" : "servidor",
+    local: oidoLocal,
+    alTurno,
+    alPausa,
+  });
+  const oido = graba ? oidoQueGraba : oidoDelNavegador;
   // Si el reconocimiento del navegador dice que no va a andar (el servicio no
-  // está o no deja), el resto de la visita escucha el servidor, si puede.
+  // está o no deja), el resto de la visita escucha el que graba, si puede.
   if (!navegadorNoAnda && elNavegadorNoAnda(oidoDelNavegador.codigo ?? null)) setNavegadorNoAnda(true);
   const { empezar: empezarOido } = oido;
   const { cancelar: cancelarOidoDelNavegador } = oidoDelNavegador;
-  const { cancelar: cancelarOidoDelServidor } = oidoDelServidor;
+  const { cancelar: cancelarOidoQueGraba } = oidoQueGraba;
   const cancelarOido = useCallback(() => {
     cancelarOidoDelNavegador();
-    cancelarOidoDelServidor();
-  }, [cancelarOidoDelNavegador, cancelarOidoDelServidor]);
+    cancelarOidoQueGraba();
+  }, [cancelarOidoDelNavegador, cancelarOidoQueGraba]);
   useEffect(() => { cancelarOidoRef.current = cancelarOido; }, [cancelarOido]);
+
+  // Lo que agrega al saludo: si el oído es el local y todavía falta bajarlo.
+  const faltaBajar = modoOido === "local" && oidoLocal.fase.fase !== "listo" ? oidoLocal.faltan ?? 0 : 0;
+  useEffect(() => {
+    avisoAlSaludar.current = faltaBajar > 0 ? avisoDeDescarga(megas(faltaBajar)) : "";
+  }, [faltaBajar]);
 
   /** Callar o cancelar: corta el pedido y la voz. */
   const callar = useCallback((evento: "CALLAR" | "CANCELAR") => {
@@ -294,25 +332,36 @@ export default function ClaraPage() {
     mover(evento);
   }, [callarVoz, mover]);
 
-  /** Pide el micrófono en el toque, si todavía no se sabe (así el navegador pregunta una vez). */
-  const pedirMicrofono = useCallback(() => {
-    if (microfono === "granted" || microfono === "denied" || !navigator.mediaDevices?.getUserMedia) return;
-    navigator.mediaDevices.getUserMedia({ audio: true })
+  /**
+   * Pide el micrófono en el toque, si todavía no se sabe (así el navegador
+   * pregunta una vez). Dice si hay micrófono con permiso.
+   */
+  const pedirMicrofono = useCallback((): Promise<boolean> => {
+    if (microfono === "granted") return Promise.resolve(true);
+    if (microfono === "denied" || !navigator.mediaDevices?.getUserMedia) return Promise.resolve(false);
+    return navigator.mediaDevices.getUserMedia({ audio: true })
       .then((s) => {
         s.getTracks().forEach((pista) => pista.stop());
         setMicrofono("granted");
+        return true;
       })
-      .catch(() => setMicrofono("denied"));
+      .catch(() => {
+        setMicrofono("denied");
+        return false;
+      });
   }, [microfono]);
 
   const { prepararEnElToque } = voz;
+  const { preparar: prepararOidoLocal } = oidoLocal;
   const alBotonGrande = useCallback(() => {
     // En el toque: el audio de la voz del servidor queda habilitado (iPhone).
     prepararEnElToque();
     switch (estadoRef.current) {
       case "inicio":
       case "en_pausa":
-        pedirMicrofono();
+        // El oído local se empieza a bajar ya, mientras saluda (nunca al
+        // entrar), si hay micrófono con permiso: sin eso no sirve.
+        void pedirMicrofono().then((hay) => { if (hay && modoOido === "local") void prepararOidoLocal(); });
         if (!yaSaludo.current) {
           saludarYEscuchar();
         } else {
@@ -333,7 +382,7 @@ export default function ClaraPage() {
         callar("CALLAR");
         return;
     }
-  }, [prepararEnElToque, pedirMicrofono, saludarYEscuchar, empezarOido, mover, callar]);
+  }, [prepararEnElToque, pedirMicrofono, modoOido, prepararOidoLocal, saludarYEscuchar, empezarOido, mover, callar]);
 
   // Al entrar: si está prendida, el permiso del micrófono y, si se puede, arranca sola.
   useEffect(() => {
@@ -352,37 +401,44 @@ export default function ClaraPage() {
     return () => { vigente = false; };
   }, [mover]);
 
-  // Sin ningún oído (Firefox sin el del servidor): Clara dice que en este
-  // navegador no puede escuchar; se le escribe y contesta en voz alta. Nunca
-  // «Te escucho» sin escuchar.
+  // Sin ningún oído (Firefox sin el del servidor ni el local, o el local no
+  // pudo prepararse): Clara dice que en este navegador no puede escuchar; se
+  // le escribe y contesta en voz alta. Nunca «Te escucho» sin escuchar: si
+  // estaba hablando, al terminar queda quieta.
   useEffect(() => {
     if (modoOido !== "ninguno" || sinOido.current) return;
     sinOido.current = true;
+    conversando.current = false;
     mover("SIN_OIDO");
   }, [modoOido, mover]);
 
-  // Si el oído del navegador no anduvo y el del servidor sí puede, sigue con ese.
+  // Si el oído del navegador no anduvo y el que graba sí puede, sigue con ese
+  // (el local, solo si ya está guardado: no baja nada sin un toque).
   useEffect(() => {
-    if (!navegadorNoAnda || modoOido !== "servidor" || estadoRef.current !== "en_pausa") return;
+    if (!navegadorNoAnda || !graba || estadoRef.current !== "en_pausa") return;
+    if (modoOido === "local" && oidoLocal.faltan !== 0) return;
     conversando.current = true;
     mover("EMPEZAR");
-  }, [navegadorNoAnda, modoOido, mover]);
+  }, [navegadorNoAnda, graba, modoOido, oidoLocal.faltan, mover]);
 
-  // Arranca sola una sola vez, si se cumplen las cinco condiciones.
+  // Arranca sola una sola vez, si se cumplen las cinco condiciones. Con el
+  // oído local, solo si ya está guardado: el modelo no se baja al entrar.
   const intentoArrancar = useRef(false);
+  const localGuardado = oidoLocal.faltan === null ? null : oidoLocal.faltan === 0;
   useEffect(() => {
     if (intentoArrancar.current || !servidor || microfono === null || modoOido === null) return;
     if (voz.disponible === null) return;
+    if (modoOido === "local" && localGuardado === null) return;
     intentoArrancar.current = true;
     const condiciones: CondicionesParaArrancar = {
-      hayOido: modoOido !== "ninguno",
+      hayOido: modoOido !== "ninguno" && (modoOido !== "local" || localGuardado === true),
       microfono,
       tocoAntes: !!(navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive,
       escucharAlEntrar,
       activa: servidor.activa,
     };
     if (!yaSaludo.current && estadoRef.current === "inicio" && puedeArrancarSola(condiciones)) saludarYEscuchar();
-  }, [servidor, microfono, modoOido, voz.disponible, escucharAlEntrar, saludarYEscuchar]);
+  }, [servidor, microfono, modoOido, localGuardado, voz.disponible, escucharAlEntrar, saludarYEscuchar]);
 
   // A los 8 s pensando, lo dice (en pruebas, el servidor se estaba durmiendo).
   useEffect(() => {
@@ -453,26 +509,48 @@ export default function ClaraPage() {
 
   const quieta = estado === "inicio" || estado === "en_pausa" || estado === "sin_oido" || estado === "descansando";
   const conVoz = !vozApagada && voz.disponible === true;
-  // Escuchando: lo que va entendiendo el navegador o, con el oído del
-  // servidor (que entiende recién al final del turno), qué está haciendo.
-  const loQueEscucha = modoOido === "servidor"
-    ? oido.etapa === "oyendo"
-      ? t("clara.teOigo", "Te estoy oyendo…")
-      : oido.etapa === "transcribiendo" ? t("clara.pasandoATexto", "Pasando a texto lo que dijiste…") : ""
+  // El oído que graba, mientras se prepara (baja el modelo) o pasa a texto lo
+  // que oyó, no está escuchando: ni punto rojo ni «Te escucho», y la cara
+  // (con su chip) es la de pensar.
+  const preparandoOido = estado === "escuchando" && graba
+    && (oido.etapa === "preparando" || (modoOido === "local" && oidoLocal.fase.fase !== "listo"));
+  const entendiendo = estado === "escuchando" && graba && oido.etapa === "transcribiendo";
+  const estadoDeLaCara: EstadoClara = preparandoOido || entendiendo ? "pensando" : estado;
+  // Escuchando: lo que va entendiendo el navegador o, con el oído que graba
+  // (que entiende recién al final del turno), si está oyendo voz.
+  const loQueEscucha = graba
+    ? oido.etapa === "oyendo" ? t("clara.teOigo", "Te estoy oyendo…") : ""
     : [oido.pendiente, oido.provisorio].filter(Boolean).join(" ");
   const subtitulo = estado === "escuchando"
     ? loQueEscucha
     : estado === "hablando" ? (conVoz ? voz.fraseActual || ultimaFrase : ultimaFrase) : "";
 
-  const estadoDicho = {
-    escuchando: t("clara.estadoEscuchando", "Clara te está escuchando"),
-    pensando: t("clara.estadoPensando", "Clara está pensando"),
-    hablando: t("clara.estadoHablando", "Clara está hablando"),
-    descansando: t("clara.estadoDescansando", "Clara está descansando. Probá más tarde."),
-    inicio: t("clara.estadoQuieta", "No te estoy escuchando"),
-    en_pausa: t("clara.estadoQuieta", "No te estoy escuchando"),
-    sin_oido: t("clara.estadoQuieta", "No te estoy escuchando"),
-  }[estado];
+  const estadoDicho = preparandoOido
+    ? t("clara.estadoPreparandoOido", "Clara está preparando el oído")
+    : entendiendo
+      ? t("clara.estadoEntendiendo", "Clara está entendiendo lo que dijiste")
+      : {
+        escuchando: t("clara.estadoEscuchando", "Clara te está escuchando"),
+        pensando: t("clara.estadoPensando", "Clara está pensando"),
+        hablando: t("clara.estadoHablando", "Clara está hablando"),
+        descansando: t("clara.estadoDescansando", "Clara está descansando. Probá más tarde."),
+        inicio: t("clara.estadoQuieta", "No te estoy escuchando"),
+        en_pausa: t("clara.estadoQuieta", "No te estoy escuchando"),
+        sin_oido: t("clara.estadoQuieta", "No te estoy escuchando"),
+      }[estado];
+
+  // El oído local bajándose (la primera vez) o armándose: con palabras de Clara y el avance.
+  const faseLocal = oidoLocal.fase;
+  const avanceLocal = faseLocal.fase === "bajando" ? avance(faseLocal.descarga) : null;
+  // (Si ya estaba guardado, alcanza con «Preparando el oído…» arriba: sale de la caché en un momento.)
+  const preparacionLocal = modoOido === "local" && (oidoLocal.faltan ?? 0) > 0
+    && (faseLocal.fase === "bajando" || faseLocal.fase === "cargando");
+  // Si el oído local no pudo: por qué, para pedir que le escriban.
+  const sinOidoLocal = faseLocal.fase === "no_pudo"
+    ? faseLocal.motivo === "descarga"
+      ? t("clara.sinOidoLocalDescarga", "No pude bajar lo que necesito para escucharte en este navegador. Escribime y te contesto en voz alta (si recargás la página, lo intento de nuevo).")
+      : t("clara.sinOidoLocalEquipo", "En esta computadora no puedo pasar tu voz a texto dentro del navegador. Escribime y te contesto en voz alta.")
+    : null;
 
   // Lo que no anda del micrófono, con palabras de Clara (las de useDictado son las del brief).
   const avisoDelMicrofono = oido.problema && {
@@ -505,7 +583,7 @@ export default function ClaraPage() {
           {con3d ? (
             // Clara en 3D, en su marco de realidad aumentada. Si falla, la dibujada.
             <CaraDeClara3D
-              estado={estado}
+              estado={estadoDeLaCara}
               conError={conError}
               hablando={voz.hablando}
               reloj={reloj}
@@ -519,7 +597,7 @@ export default function ClaraPage() {
           ) : (
             <div className="relative flex h-64 w-64 items-end justify-center overflow-hidden rounded-full bg-brand-50 dark:bg-slate-800 md:h-[min(52vh,22rem)] md:w-[min(52vh,22rem)]">
               <CaraDeClara
-                estado={estado}
+                estado={estadoDeLaCara}
                 conError={conError}
                 hablando={voz.hablando}
                 reloj={reloj}
@@ -533,16 +611,20 @@ export default function ClaraPage() {
               el punto rojo mientras escucha (no solo el color: también la palabra). */}
           <p role="status" className="sr-only">{estadoDicho}</p>
           <p aria-hidden="true" className="flex min-h-[1.75rem] items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
-            {estado === "escuchando" && (
+            {estado === "escuchando" && !preparandoOido && !entendiendo && (
               <span className="h-2.5 w-2.5 rounded-full bg-red-600 motion-safe:animate-pulse" />
             )}
-            {estado === "escuchando"
-              ? t("clara.teEscucho", "Te escucho")
-              : estado === "pensando"
-                ? t("clara.pensando", "Pensando…")
-                : estado === "hablando"
-                  ? t("clara.hablando", "Hablando")
-                  : estadoDicho}
+            {preparandoOido
+              ? t("clara.preparandoOido", "Preparando el oído…")
+              : entendiendo
+                ? t("clara.teEstoyEntendiendo", "Te estoy entendiendo…")
+                : estado === "escuchando"
+                  ? t("clara.teEscucho", "Te escucho")
+                  : estado === "pensando"
+                    ? t("clara.pensando", "Pensando…")
+                    : estado === "hablando"
+                      ? t("clara.hablando", "Hablando")
+                      : estadoDicho}
           </p>
 
           {/* El subtítulo: lo que está diciendo, o lo que va entendiendo de la persona (en cursiva). */}
@@ -563,9 +645,31 @@ export default function ClaraPage() {
                 : t("clara.tardando", "Estoy tardando más de lo normal…")}
             </p>
           )}
+          {preparacionLocal && (
+            // La primera vez en este navegador: lo que baja, con sus palabras y el avance.
+            <div className="w-full max-w-md text-center" aria-live="polite">
+              <p className="text-sm text-slate-700 dark:text-slate-300">
+                {faseLocal.fase === "cargando" || (avanceLocal && avanceLocal.porcentaje >= 100)
+                  ? t("clara.oidoLocalYaCasi", "Ya casi: estoy armando el oído…")
+                  : t("clara.oidoLocalBajando", "Para escucharte en este navegador bajo una sola vez unos {{mb}} MB. Después queda guardado, y tu voz se pasa a texto acá, en tu computadora: no sale de ella.", { mb: megas(oidoLocal.faltan ?? 0) })}
+              </p>
+              {avanceLocal && (
+                <>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+                    role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={avanceLocal.porcentaje}
+                    aria-label={t("clara.oidoLocalAvance", "Lo que bajó del oído")}>
+                    <div className="h-full rounded-full bg-brand-500 transition-[width] duration-200" style={{ width: `${avanceLocal.porcentaje}%` }} />
+                  </div>
+                  <p aria-hidden="true" className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                    {t("clara.oidoLocalMegas", "{{bajados}} de {{total}} MB", { bajados: avanceLocal.megasBajados, total: avanceLocal.megasTotales })}
+                  </p>
+                </>
+              )}
+            </div>
+          )}
           {estado === "sin_oido" && (
             <p className="max-w-md text-center text-sm text-slate-700 dark:text-slate-300">
-              {t("clara.sinOido", "Este navegador no me deja escucharte (pasa en Firefox). Escribime y te contesto en voz alta.")}
+              {sinOidoLocal ?? t("clara.sinOido", "Este navegador no me deja escucharte (pasa en Firefox). Escribime y te contesto en voz alta.")}
             </p>
           )}
           {voz.disponible === false && (
@@ -579,6 +683,7 @@ export default function ClaraPage() {
 
           <ControlesDeClara
             estado={estado}
+            preparandoOido={preparandoOido}
             vozApagada={vozApagada}
             vozDisponible={voz.disponible}
             onAlternarVoz={alternarVoz}
@@ -590,7 +695,7 @@ export default function ClaraPage() {
             voces={voz.voces}
             vozDelServidor={voz.origen === "servidor"}
             servicioDeVoz={!!servidor?.voz_del_servidor}
-            oidoDelServidor={modoOido === "servidor"}
+            quienEscucha={modoOido === "servidor" || modoOido === "local" ? modoOido : "navegador"}
             busquedaWeb={!!servidor?.busqueda_web}
             vozElegida={voz.elegida}
             onElegirVoz={voz.elegir}

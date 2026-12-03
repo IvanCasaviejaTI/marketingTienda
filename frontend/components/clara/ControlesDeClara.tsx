@@ -20,6 +20,7 @@ import type { VozDisponible } from './useVozDeClara'
  */
 export default function ControlesDeClara({
   estado,
+  preparandoOido = false,
   vozApagada,
   vozDisponible,
   onAlternarVoz,
@@ -31,7 +32,7 @@ export default function ControlesDeClara({
   voces,
   vozDelServidor = false,
   servicioDeVoz = false,
-  oidoDelServidor = false,
+  quienEscucha = 'navegador',
   busquedaWeb = false,
   vozElegida,
   onElegirVoz,
@@ -40,6 +41,8 @@ export default function ControlesDeClara({
   onBorrar,
 }: {
   estado: EstadoClara
+  /** Escuchando, pero el oído local todavía se prepara (baja el modelo): el micrófono no está prendido. */
+  preparandoOido?: boolean
   vozApagada: boolean
   /** false si el navegador no tiene voces en castellano. */
   vozDisponible: boolean | null
@@ -54,8 +57,12 @@ export default function ControlesDeClara({
   vozDelServidor?: boolean
   /** Si el servidor tiene la voz de Azure (lo dice «¿Qué pasa con lo que digo?»). */
   servicioDeVoz?: boolean
-  /** Si lo que se dice lo pasa a texto el servidor (Firefox, o donde el navegador no anda) y no el navegador. */
-  oidoDelServidor?: boolean
+  /**
+   * Quién pasa a texto lo que se dice: el navegador (Chrome, Edge, Safari); en
+   * Firefox o donde el del navegador no anda, el servidor (Azure) si lo tiene
+   * y, si no, la misma computadora con Whisper (el oído local).
+   */
+  quienEscucha?: 'navegador' | 'servidor' | 'local'
   /** Si puede buscar en internet (lo dice el servidor). */
   busquedaWeb?: boolean
   vozElegida: VozDisponible | null
@@ -85,7 +92,8 @@ export default function ControlesDeClara({
   })()
   const sinBoton = estado === 'sin_oido'
   const descansando = estado === 'descansando'
-  const escuchando = estado === 'escuchando'
+  // El rojo y el anillo que late, solo con el micrófono prendido (no mientras se prepara el oído).
+  const escuchando = estado === 'escuchando' && !preparandoOido
 
   return (
     <div className="flex w-full max-w-md flex-col items-center gap-3">
@@ -198,10 +206,12 @@ export default function ControlesDeClara({
       {verPrivacidad && (
         <p id={idPrivacidad} className="card w-full p-4 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
           {t('clara.privacidadIa', 'Soy una inteligencia artificial: no una persona.')}{' '}
-          {/* Quién pasa a texto lo que se dice: el servidor (y Azure) o el navegador. */}
-          {oidoDelServidor
+          {/* Quién pasa a texto lo que se dice: el servidor (y Azure), la computadora (el oído local) o el navegador. */}
+          {quienEscucha === 'servidor'
             ? t('clara.privacidadOidoServidor', 'Te escucho solo con esta pantalla abierta y cuando ves el punto rojo. El audio de lo que decís va a Core Tienda, que se lo pasa al servicio de voz de Microsoft (Azure) para pasarlo a texto, y con ese texto te contesto con la misma IA que Don Tino. No guardamos el audio ni la conversación: se borra al cerrar la pestaña.')
-            : t('clara.privacidad', 'Te escucho solo con esta pantalla abierta y cuando ves el punto rojo. Lo que decís lo pasa a texto tu navegador (en Chrome lo procesa Google; en Edge, Microsoft; en Safari, Apple), y a Core Tienda llega solo el texto, que usa la misma IA que Don Tino para contestarte. No guardamos el audio ni la conversación: se borra al cerrar la pestaña.')}
+            : quienEscucha === 'local'
+              ? t('clara.privacidadOidoLocal', 'Te escucho solo con esta pantalla abierta y cuando ves el punto rojo. En este navegador tu voz se pasa a texto en tu propia computadora (con Whisper, un modelo abierto que bajé una sola vez) y el audio no sale de ella. A Core Tienda llega solo el texto, que usa la misma IA que Don Tino para contestarte. No guardamos la conversación: se borra al cerrar la pestaña.')
+              : t('clara.privacidad', 'Te escucho solo con esta pantalla abierta y cuando ves el punto rojo. Lo que decís lo pasa a texto tu navegador (en Chrome lo procesa Google; en Edge, Microsoft; en Safari, Apple), y a Core Tienda llega solo el texto, que usa la misma IA que Don Tino para contestarte. No guardamos el audio ni la conversación: se borra al cerrar la pestaña.')}
           {servicioDeVoz && (
             <>{' '}{t('clara.privacidadServidor', 'Mi voz la arma el servicio de voz de Microsoft (Azure) con el texto de mi respuesta. Tampoco se guarda.')}</>
           )}

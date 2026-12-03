@@ -5,6 +5,7 @@
  *
  *     npm run test:clara
  */
+import { statSync } from 'fs'
 import { MAX_FRASE, limpiarParaHablar, partirEnFrases, sinMarkdown } from './frases'
 import {
   BOCAS, acercar, bocaPath, calibrar, lineaDeVisemas, medidas, msDeIndice, unidadesDeFrase, visemaDeLetra, visemaEn,
@@ -21,7 +22,7 @@ import {
   seguirEscuchando,
   type CuentaDeReinicios,
 } from './oido'
-import { DICHOS, dichoDeError, nombreDePila, primerSaludo, saludoDeNuevo } from './dichos'
+import { DICHOS, avisoDeDescarga, dichoDeError, nombreDePila, primerSaludo, saludoDeNuevo } from './dichos'
 import { bloquesDeTexto, fueraDelCodigo } from './frases'
 import { fuentesValidas } from './eventos'
 import {
@@ -41,6 +42,11 @@ import {
   SILENCIO_FIN_DE_TURNO_MS, SILENCIO_PARA_REEMPEZAR_MS, TURNO_MAXIMO_MS, UMBRAL_MINIMO, elNavegadorNoAnda, elegirOido, esFirefox,
   esVoz, nuevoDetector, paso, reempezar, type CondicionesDelOido, type EventoDelTurno,
 } from './turno'
+import {
+  ARCHIVOS_DEL_MODELO, BYTES_TOTALES, MODELO_DEL_OIDO, MOTOR_DEL_OIDO, SIN_EMPEZAR, aMono, alAvisoDelOido, avance, avanzar, bajoTodo,
+  descargaNueva, faltaBajar, fijarRevision, limpiarLoQueEntendio, megas, motivoDelError, muestrasA16k, urlDelArchivo,
+  type FaseDelOido, type MensajeDelOido,
+} from './oido-local'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -292,6 +298,10 @@ for (const e of ['inicio', 'escuchando', 'pensando', 'hablando', 'en_pausa'] as 
 igual('sin oído, lo quieto es «sin oído»', siguiente('hablando', 'TERMINO_DE_HABLAR', { conversando: false, sinOido: true }), 'sin_oido')
 igual('sin oído, EMPEZAR no hace nada', siguiente('sin_oido', 'EMPEZAR', { conversando: false, sinOido: true }), 'sin_oido')
 igual('escribir desde sin oído → pensando', siguiente('sin_oido', 'ESCRIBIO', escrito), 'pensando')
+// El oído local puede no poder prepararse mientras «escucha» (bajando el modelo): nunca «Te escucho» sin escuchar.
+igual('escuchando + SIN_OIDO → sin oído', siguiente('escuchando', 'SIN_OIDO', voz_), 'sin_oido')
+igual('…hablando sigue hablando (al terminar, queda quieta)', siguiente('hablando', 'SIN_OIDO', voz_), 'hablando')
+igual('…pensando sigue pensando', siguiente('pensando', 'SIN_OIDO', voz_), 'pensando')
 igual('descansando no se mueve', siguiente('descansando', 'EMPEZAR', voz_), 'descansando')
 igual('lo que no aplica deja todo igual', siguiente('inicio', 'TERMINO_DE_HABLAR', voz_), 'inicio')
 
@@ -390,6 +400,9 @@ igual('el nombre de pila', [nombreDePila('Ivan Casavieja'), nombreDePila('  '), 
 ok('el primer saludo, con el nombre', primerSaludo('Ivan').startsWith('¡Hola, Ivan! Soy Clara'))
 ok('sin nombre, igual', primerSaludo('').startsWith('¡Hola! Soy Clara'))
 igual('de nuevo', saludoDeNuevo('Ivan'), '¡Hola de nuevo, Ivan! Te escucho.')
+igual('de nuevo, si primero baja el oído: sin «Te escucho»', saludoDeNuevo('Ivan', false), '¡Hola de nuevo, Ivan!')
+ok('el aviso de la descarga dice los MB y que la voz no sale de la computadora',
+  avisoDeDescarga(94).includes('unos 94 MB') && avisoDeDescarga(94).includes('no sale de ella'))
 igual('los errores', [dichoDeError(503), dichoDeError(422), dichoDeError(403), dichoDeError(null), dichoDeError(500)],
   [DICHOS.descansando, DICHOS.noTeEscuche, DICHOS.sinPermiso, DICHOS.sinConexion, DICHOS.algoSalioMal])
 igual('el tope del día dice la frase del servidor', dichoDeError(429, 'Por hoy ya hablamos un montón. Mañana seguimos.'),
@@ -574,7 +587,7 @@ ok('al volver a grabar, conserva el ruido aprendido', deNuevo.ruido === zumbido.
 
 console.log('El oído: cuál en cada navegador')
 const c = (o: Partial<CondicionesDelOido>): CondicionesDelOido =>
-  ({ hayReconocimiento: true, esFirefox: false, servidor: false, puedeGrabar: true, navegadorNoAnda: false, ...o })
+  ({ hayReconocimiento: true, esFirefox: false, servidor: false, puedeGrabar: true, navegadorNoAnda: false, puedeLocal: false, localNoAnda: false, ...o })
 igual('Chrome, Edge, Safari: el del navegador', elegirOido(c({})), 'navegador')
 igual('Firefox con el oído del servidor: el del servidor (aunque diga que tiene reconocimiento)',
   elegirOido(c({ esFirefox: true, servidor: true })), 'servidor')
@@ -592,6 +605,106 @@ igual('quién es Firefox', [
   esFirefox('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0'),
   esFirefox('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'),
 ], [true, false, false])
+
+console.log('El oído local (Whisper en el navegador, 03/12/2026): cuándo se usa')
+igual('Firefox sin el servicio de voz en el servidor y con lo que hace falta: el local',
+  elegirOido(c({ esFirefox: true, servidor: false, puedeLocal: true })), 'local')
+igual('…si el servidor tiene el servicio de voz, el del servidor (aunque pueda el local)',
+  elegirOido(c({ esFirefox: true, servidor: true, puedeLocal: true })), 'servidor')
+igual('…mientras no se sabe del servidor, todavía nada (no se elige el local antes de tiempo)',
+  elegirOido(c({ esFirefox: true, servidor: null, puedeLocal: true })), null)
+igual('…si el local no pudo prepararse en esta visita, ninguno (se le escribe)',
+  elegirOido(c({ esFirefox: true, servidor: false, puedeLocal: true, localNoAnda: true })), 'ninguno')
+igual('…si no puede grabar, ninguno', elegirOido(c({ esFirefox: true, servidor: false, puedeLocal: true, puedeGrabar: false })), 'ninguno')
+igual('Chrome o Edge con su reconocimiento: el del navegador, nunca el local',
+  elegirOido(c({ servidor: false, puedeLocal: true })), 'navegador')
+igual('…pero si el del navegador no anda y no hay servidor, el local',
+  elegirOido(c({ navegadorNoAnda: true, servidor: false, puedeLocal: true })), 'local')
+
+console.log('El oído local: el modelo, la descarga y lo que entendió')
+igual('Whisper base, en una revisión fija (un commit, no «main»)',
+  [MODELO_DEL_OIDO.id, /^[0-9a-f]{40}$/.test(MODELO_DEL_OIDO.revision)], ['onnx-community/whisper-base', true])
+igual('baja unos 94 MB (el modelo, 80, y el motor, 14)',
+  [megas(BYTES_TOTALES), megas(ARCHIVOS_DEL_MODELO.reduce((s, a) => s + a.bytes, 0)), megas(MOTOR_DEL_OIDO.wasm.bytes)], [94, 80, 14])
+// Lo que se dice que pesa el motor es lo que pesa el que trae transformers.js (si se actualiza, avisa acá).
+igual('el peso del motor es el del instalado', [MOTOR_DEL_OIDO.wasm, MOTOR_DEL_OIDO.mjs].map(m => {
+  try { return statSync(`node_modules/onnxruntime-web/dist/${m.archivo}`).size } catch { return 'no está' }
+}), [MOTOR_DEL_OIDO.wasm.bytes, MOTOR_DEL_OIDO.mjs.bytes])
+igual('la dirección de un archivo (su clave en la caché del navegador)', urlDelArchivo('onnx/encoder_model_quantized.onnx'),
+  `https://huggingface.co/onnx-community/whisper-base/resolve/${MODELO_DEL_OIDO.revision}/onnx/encoder_model_quantized.onnx`)
+// transformers.js mira si existe tokenizer_config.json en «main»: también va a la revisión fija (en la caché y en la red).
+igual('lo pedido en «main» va a la revisión fija',
+  fijarRevision('https://huggingface.co/onnx-community/whisper-base/resolve/main/tokenizer_config.json'), urlDelArchivo('tokenizer_config.json'))
+igual('…lo demás queda igual', [urlDelArchivo('config.json'), 'https://huggingface.co/otro/modelo/resolve/main/config.json'].map(fijarRevision),
+  [urlDelArchivo('config.json'), 'https://huggingface.co/otro/modelo/resolve/main/config.json'])
+const MOTOR_URL = 'https://core.example/_next/static/media/ort-wasm-simd-threaded.0abc.wasm'
+const todoGuardado = [...ARCHIVOS_DEL_MODELO.map(a => urlDelArchivo(a.archivo)), MOTOR_URL]
+igual('sin nada guardado, falta todo', faltaBajar([], MOTOR_URL), BYTES_TOTALES)
+igual('con todo guardado, no falta nada (no se avisa la descarga y puede arrancar sola)', faltaBajar(todoGuardado, MOTOR_URL), 0)
+igual('con el modelo guardado pero otro motor (se actualizó), falta el motor',
+  faltaBajar(todoGuardado.slice(0, -1).concat('https://core.example/viejo.wasm'), MOTOR_URL), MOTOR_DEL_OIDO.wasm.bytes)
+igual('lo de otra revisión del modelo no cuenta como guardado',
+  faltaBajar(todoGuardado.map(u => u.replace(MODELO_DEL_OIDO.revision, 'main')), MOTOR_URL), BYTES_TOTALES - MOTOR_DEL_OIDO.wasm.bytes)
+
+const ENC = 'onnx/encoder_model_quantized.onnx'
+let d = descargaNueva()
+d = avanzar(d, ENC, 10_000_000)
+d = avanzar(d, ENC, 5_000_000)
+igual('un aviso atrasado no resta', d.bajado[ENC], 10_000_000)
+d = avanzar(d, ENC, 99_000_000)
+igual('un archivo no cuenta más que su peso', d.bajado[ENC], 23201314)
+igual('un archivo que no está en la lista no cuenta', avanzar(d, 'otra-cosa.json', 5), d)
+igual('el avance, en MB y porcentaje', avance(d), { megasBajados: 23, megasTotales: 94, porcentaje: 24 })
+let todo = descargaNueva()
+for (const a of ARCHIVOS_DEL_MODELO) todo = avanzar(todo, a.archivo, a.bytes)
+ok('sin el motor, todavía no bajó todo', !bajoTodo(todo))
+todo = avanzar(todo, MOTOR_DEL_OIDO.wasm.archivo, MOTOR_DEL_OIDO.wasm.bytes)
+ok('con el motor, bajó todo', bajoTodo(todo))
+igual('…y el avance llega a 100 sin pasarse', avance(todo).porcentaje, 100)
+
+const avisos = (ms: MensajeDelOido[], desde: FaseDelOido = SIN_EMPEZAR) => ms.reduce(alAvisoDelOido, desde).fase
+igual('el primer aviso de avance: bajando', avisos([{ tipo: 'progreso', archivo: ENC, cargado: 1000 }]), 'bajando')
+igual('bajó todo: «ya casi» (arma el modelo)', avisos([{ tipo: 'progreso', archivo: ENC, cargado: 1000 }, { tipo: 'cargando' }]), 'cargando')
+igual('un avance atrasado no vuelve a mostrar la barra',
+  avisos([{ tipo: 'cargando' }, { tipo: 'progreso', archivo: ENC, cargado: 2000 }]), 'cargando')
+igual('listo', avisos([{ tipo: 'cargando' }, { tipo: 'listo' }]), 'listo')
+igual('después de listo, nada lo cambia', avisos([{ tipo: 'listo' }, { tipo: 'progreso', archivo: ENC, cargado: 5 }, { tipo: 'no_pudo', motivo: 'equipo', detalle: '' }]), 'listo')
+igual('no pudo: queda así (y dice por qué)', [{ tipo: 'no_pudo', motivo: 'descarga', detalle: 'x' } as MensajeDelOido, { tipo: 'listo' } as MensajeDelOido].reduce(alAvisoDelOido, SIN_EMPEZAR),
+  { fase: 'no_pudo', motivo: 'descarga' })
+igual('lo que pasa a texto no cambia la fase', avisos([{ tipo: 'listo' }, { tipo: 'texto', id: 1, texto: 'hola', ms: 3 }]), 'listo')
+
+igual('por qué no pudo: lo de la red es la descarga', [
+  'TypeError: NetworkError when attempting to fetch resource.',
+  'TypeError: Failed to fetch',
+  'Could not locate file: "https://huggingface.co/onnx-community/whisper-base/resolve/x/onnx/encoder_model_quantized.onnx".',
+  'Error (502) occurred while trying to load file: "https://huggingface.co/x".',
+  'No se pudo bajar el motor del oído (HTTP 404)',
+  'no available backend found. ERR: [wasm] TypeError: Failed to fetch dynamically imported module',
+].map(motivoDelError), ['descarga', 'descarga', 'descarga', 'descarga', 'descarga', 'descarga'])
+igual('…y lo demás, que el equipo no puede', [
+  'RuntimeError: Aborted(OOM)',
+  'RangeError: WebAssembly.Memory(): could not allocate memory',
+  'no available backend found. ERR: [wasm] RuntimeError: Aborted(CompileError: wasm validation error)',
+].map(motivoDelError), ['equipo', 'equipo', 'equipo'])
+
+igual('a 16 kHz: 1,5 s son 24.000 muestras', muestrasA16k(1.5), 24_000)
+igual('…y nunca más de 30 s (lo que escucha Whisper de una vez)', muestrasA16k(45), 480_000)
+igual('…sin audio, nada', [muestrasA16k(0), muestrasA16k(NaN)], [0, 0])
+igual('dos canales a uno: el promedio', Array.from(aMono([[1, 0.5, 0], [0, 0.5, 1]])), [0.5, 0.5, 0.5])
+igual('…de largos distintos, el más corto', aMono([[1, 1, 1], [0, 0]]).length, 2)
+igual('…sin canales, nada', aMono([]).length, 0)
+
+igual('lo que entendió, sin espacios de más', limpiarLoQueEntendio('  ¿Qué tareas tengo para hoy?  '), '¿Qué tareas tengo para hoy?')
+igual('sin las marcas de sonido', limpiarLoQueEntendio('(risas) Armame un texto [Música] para el banner ♪'), 'Armame un texto para el banner')
+igual('los inventos de Whisper sin voz clara no son un turno', [
+  'Subtítulos realizados por la comunidad de Amara.org',
+  '¡Gracias por ver el video!',
+  '[Música]',
+  '♪♪',
+  '¡Suscríbete al canal!',
+].map(limpiarLoQueEntendio), ['', '', '', '', ''])
+igual('«Gracias» o «Chau» solos sí: se los pueden decir a Clara', [limpiarLoQueEntendio('Gracias.'), limpiarLoQueEntendio('Chau, Clara.')],
+  ['Gracias.', 'Chau, Clara.'])
 
 console.log('Lo que se copia no se lee')
 igual('los bloques de un mensaje', bloquesDeTexto('Te paso la fórmula:\n```excel\n=SUMA(A1:A3)\n```\nPegala en B1.'), [

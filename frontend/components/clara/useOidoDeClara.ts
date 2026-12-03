@@ -45,8 +45,12 @@ export type OidoDeClara = {
   problema: ProblemaDelMicrofono | null
   /** El código crudo del último error del reconocimiento (para saber si el del navegador no anda). */
   codigo?: string | null
-  /** El oído del servidor: si está oyendo voz o pasándola a texto (para el subtítulo). */
-  etapa?: 'esperando' | 'oyendo' | 'transcribiendo'
+  /**
+   * El oído que graba (el del servidor o el local): si está oyendo voz o
+   * pasándola a texto; el local, además, si se está preparando (la primera
+   * vez baja el modelo) y todavía no prendió el micrófono.
+   */
+  etapa?: 'preparando' | 'esperando' | 'oyendo' | 'transcribiendo'
   /** Prende el micrófono ya (en el toque de «Hablar con Clara»: Safari pide un toque). */
   empezar: () => void
   /** Lo corta ya, sin mandar lo pendiente. */
