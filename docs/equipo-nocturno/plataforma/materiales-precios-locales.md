@@ -627,6 +627,34 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   `routes/watchlist.py`, `services/watchlist_service.py`.
 - **Puntos a mirar:** "Eliminar lista" borra sin pedir confirmación.
 
+### Productos Tienda Inglesa — `/precios/tienda-inglesa`
+
+- **Para qué sirve:** el catálogo del e-commerce de Tienda Inglesa (~53.000
+  productos) con precio regular, precio de oferta y foto; sobre todo para que
+  pricing saque las fotos (Ivan, 03/12/2026).
+- **Quién la ve:** `precios.search` (menú "COMERCIAL → Productos Tienda
+  Inglesa"). Solo Tienda Inglesa.
+- **Qué hay en la pantalla:** un buscador (nombre, SKU o una columna de SKUs
+  pegada de un Excel), tarjetas de a 15 con foto chica, SKU, nombre y precio
+  (la oferta en verde con el regular tachado), "Ver 15 más", "Bajar fotos" (ZIP
+  con la foto grande de cada uno, hasta 200, llamadas por SKU) y, al tocar una
+  tarjeta, la foto grande con "Bajar foto". Los SKUs pegados que no existen se
+  listan en un aviso ámbar.
+- **Qué se puede hacer:** `POST /productos-ti/buscar` (de a 15),
+  `POST /productos-ti/fotos` (ZIP), `GET /productos-ti/foto/{sku}`.
+- **Cómo funciona por abajo:** nada en la base. El servidor baja el feed
+  (`https://rr.imasdev.com/fb/seofb.csv`) la primera vez que alguien busca, lo
+  tiene en memoria y lo renueva en segundo plano si pasaron 6 horas. Las fotos se
+  ven directo de `prod-resize.tiendainglesa.com.uy` (permitido en `img-src`).
+- **Estados:** pantalla vacía con ejemplos antes de buscar; la primera búsqueda
+  tarda unos segundos (se trae el catálogo); "No hay productos con «…»"; una
+  letra sola da 400 ("Escribí al menos 2 letras…"); si el feed no responde, 503.
+- **Datos para probarla:** necesita internet (el feed y las fotos son de
+  afuera). Buscar "leche" (más de 600), "370 851 950" o pegar una columna.
+- **Código:** `frontend/app/(dashboard)/precios/tienda-inglesa/page.tsx`,
+  `lib/precios/productosTi.ts`, `routes/productos_ti.py`,
+  `services/productos_ti.py`.
+
 ### Mi pedido — `/redexpres/mi-pedido`
 
 - **Para qué sirve:** que cada local cargue cuánto material necesita este mes

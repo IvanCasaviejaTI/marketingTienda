@@ -1901,6 +1901,42 @@ export const preciosApi = {
 
 };
 
+// ── Productos de Tienda Inglesa (03/12/2026) ─────────────────────────────────
+// El catálogo del e-commerce con precio y foto, de a 15. Las fotos se ven
+// directo del servidor de fotos de Tienda Inglesa (img-src en next.config.mjs).
+// Ver backend/app/services/productos_ti.py.
+
+export interface ProductoTi {
+  sku: string;
+  nombre: string;
+  moneda: string;
+  precio: number | null;
+  oferta: number | null;
+  foto_chica: string | null;
+  foto_grande: string | null;
+}
+
+export interface BusquedaProductosTi {
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  items: ProductoTi[];
+  no_encontrados: string[];
+  cantidad_no_encontrados: number;
+  actualizado: string;
+  total_catalogo: number;
+}
+
+export const productosTiApi = {
+  buscar: (q: string, pagina = 1) =>
+    api.post<BusquedaProductosTi>("/productos-ti/buscar", { q, pagina }, { timeout: 90_000 }),
+  // El ZIP con las fotos grandes de lo buscado (hasta 200), cada una con su SKU.
+  fotos: (q: string) =>
+    api.post<Blob>("/productos-ti/fotos", { q }, { responseType: "blob", timeout: 180_000 }),
+  foto: (sku: string) =>
+    api.get<Blob>(`/productos-ti/foto/${encodeURIComponent(sku)}`, { responseType: "blob", timeout: 60_000 }),
+};
+
 export interface CotizacionDolar {
   fecha:   string;
   compra:  number;

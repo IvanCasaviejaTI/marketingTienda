@@ -414,6 +414,7 @@ De arriba abajo:
 | FINANZAS | Cuentas | `facturacion.manage` | todos |
 | COMERCIAL | Buscar precios | `precios.search` | Tienda Inglesa |
 | COMERCIAL | Listas de monitoreo | `precios.search` | Tienda Inglesa |
+| COMERCIAL | Productos Tienda Inglesa | `precios.search` | Tienda Inglesa |
 | CONFIGURACIÓN | Administrador | `platform.admin` | todos |
 | ESCUADRÓN LECHUZA | Clara (`/clara`) | `ai.clara` | todos |
 | GUÍA | Don Tino, el asistente (`/home`) | `ai.don_tino` | todos |
@@ -500,7 +501,7 @@ Catálogo: `ALL_PERMISSIONS` en `backend/app/models/role.py`. Columnas de roles 
 | `analytics.export` | **Nada:** no se controla en ningún lado (el CSV lo baja cualquiera con `analytics.view`). | sí | sí | |
 | `connections.view` | Ver Conexiones. | sí | sí | puede |
 | `connections.manage` | Agregar y borrar conexiones (con la contraseña). | sí | | |
-| `precios.search` | Buscar precios, Listas de monitoreo, avisos de precio y la búsqueda de precios de Don Tino. | sí | sí | |
+| `precios.search` | Buscar precios, Listas de monitoreo, Productos Tienda Inglesa, avisos de precio y la búsqueda de precios de Don Tino. | sí | sí | |
 | `redexpres.view` | Ver y completar la Planilla de pedidos de Redexpres. | sí | | puede |
 | `redexpres.manage` | Administrar Redexpres: abrir meses, asignar locales, desconfirmar pedidos; también abre "Mi pedido". | sí | | |
 | `facturacion.view` | Finanzas (presupuesto y canjes). | sí | | puede |
