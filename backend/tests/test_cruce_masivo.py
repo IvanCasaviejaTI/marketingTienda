@@ -3,6 +3,7 @@ todo el cruce. Doña Tina solo con los dudosos»): lo puro del cruce, sin red
 ni base. Los códigos que no sirven, los candidatos, cómo se clasifica cada
 cadena (seguro, dudoso o nada) y qué se propone relacionar."""
 import io
+import json
 import sys
 from collections import Counter
 from datetime import datetime, timezone
@@ -100,7 +101,7 @@ def test_candidatos_por_codigo_y_por_palabras_raras():
 # ── Clasificar ───────────────────────────────────────────────────────────────
 
 def _c(total, **detalle):
-    base = {"codigo": None, "tamano": True, "marca": True, "variante": True, "faltan": []}
+    base = {"nombre": 80, "codigo": None, "tamano": True, "marca": True, "variante": True, "faltan": []}
     return {"total": total, "detalle": {**base, **detalle}}
 
 
@@ -116,6 +117,8 @@ def test_clasificar():
     # Mismo código pero otro tamaño (topeado en 45): que lo mire.
     assert cm.clasificar([_c(45, codigo=True, tamano=False)])[0] == "dudoso"
     assert cm.clasificar([_c(50), _c(30)])[0] == "nada"
+    # Marca y precio iguales pero el nombre no tiene nada que ver: nada.
+    assert cm.clasificar([_c(70, nombre=49, faltan=["asa"])])[0] == "nada"
 
 
 # ── Un producto contra todo ──────────────────────────────────────────────────
@@ -164,3 +167,24 @@ def test_relaciones_con_dona_tina():
     assert [(x["cadena"], x["id_cadena"], x["como"]) for x in rels] == [("ElDorado", "1", "ia")]
     assert cm.relaciones_de(fila, None) == []
     assert cm.relaciones_de(fila, {"fallo": "sin saldo", "veredictos": ia["veredictos"]}) == []
+
+
+# ── La bajada: una fila por producto ─────────────────────────────────────────
+
+def test_bajada_de_referencia_una_fila_por_producto(tmp_path):
+    """GDU da cada producto en todas sus sucursales: queda una fila por
+    producto y cadena, con el precio más repetido. Y `n` cuenta productos
+    desde el principio: el aviso de Pigalle decía «0 con precio» con los
+    7.037 con precio, porque contaba recién al cerrar."""
+    import relacionar_todo as rt
+
+    salida = rt._salida_de_referencia()(tmp_path, "GDU")
+    for suc, precio in (("12", 135), ("3", 139), ("7", 135)):
+        salida.fila(cadena="Disco", sku="100", nombre="Galleta Bridge 140gr", precio=precio, sucursal_id=suc)
+    salida.fila(cadena="Géant", sku="100", nombre="Galleta Bridge 140gr", precio=129, sucursal_id="40")
+    assert salida.n == 2
+    salida.cerrar()
+    filas = [json.loads(linea) for linea in (tmp_path / "GDU.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert salida.n == 2
+    assert [(f["cadena"], f["precio"], f["sucursal_id"], f["sucursales"]) for f in filas] == [
+        ("Disco", 135, "12", 3), ("Geant", 129, "40", 1)]

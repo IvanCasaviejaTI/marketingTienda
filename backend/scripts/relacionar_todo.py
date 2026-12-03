@@ -88,6 +88,9 @@ def _salida_de_referencia():
                 g = self._grupos.get(clave)
                 if g is None:
                     g = self._grupos[clave] = {"precios": Counter(), "filas": {}, "sucursales": set()}
+                    # Los scrapers usan `n` en sus avisos («N con precio»):
+                    # acá cuenta productos desde el principio, no al cerrar.
+                    self.n = len(self._grupos)
                 precio = kw.get("precio")
                 g["precios"][precio] += 1
                 suc = str(kw.get("sucursal_id") or "")
@@ -99,6 +102,7 @@ def _salida_de_referencia():
                     log.info("  … %s filas, %s productos", f"{self._filas:,}", f"{len(self._grupos):,}")
 
         def cerrar(self, exito: bool = True) -> None:
+            self.n = 0
             for (tienda, _), g in self._grupos.items():
                 precio = g["precios"].most_common(1)[0][0]
                 fila = dict(g["filas"][precio])

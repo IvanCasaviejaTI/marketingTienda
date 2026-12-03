@@ -40,6 +40,10 @@ DUDOSO_DESDE = 70
 # Con el mismo código pero tamaño o marca distintos (el puntaje queda topeado
 # en 45 o 55): también lo mira Doña Tina, porque el código dice que puede ser.
 DUDOSO_CON_CODIGO_DESDE = 45
+# Sin el mismo código, el nombre tiene que parecerse al menos esto: con la
+# marca y el precio iguales se llega a 70 con un nombre que no tiene nada
+# que ver («Vestido … Celeste» y la botella de la marca Celeste).
+NOMBRE_MINIMO = 60
 CANDIDATOS = 40          # publicaciones por cadena que se puntúan
 DUDOSOS_POR_CADENA = 2   # las que ve Doña Tina de cada cadena
 LISTA_LARGA = 3000       # una palabra en más publicaciones que esto no sirve para encontrar
@@ -184,7 +188,8 @@ def clasificar(puntuados: list[dict]) -> tuple[str, list[dict]]:
     if (mejor["total"] >= SEGURO_SIN_CODIGO and d.get("tamano") is True and d.get("marca") is True
             and d.get("variante") and not d.get("faltan")):
         return "seguro", [mejor]
-    dudosos = [c for c in orden if c["total"] >= DUDOSO_DESDE
+    dudosos = [c for c in orden
+               if (c["total"] >= DUDOSO_DESDE and (c["detalle"].get("nombre") or 0) >= NOMBRE_MINIMO)
                or (c["detalle"].get("codigo") is True and c["total"] >= DUDOSO_CON_CODIGO_DESDE)]
     if dudosos:
         return "dudoso", dudosos[:DUDOSOS_POR_CADENA]
@@ -219,7 +224,7 @@ def cruzar_uno(indice: Indice, p, marca_feed: str | None = None) -> dict:
             if r["total"] >= DUDOSO_CON_CODIGO_DESDE:
                 puntuados.append({**_publicacion(pub, i), "total": r["total"], "detalle": r["detalle"]})
         estado, cands = clasificar(puntuados)
-        if estado != "nada":
+        if cands:  # de «nada» queda el mejor descartado, para revisar lo que se pierde
             cadenas[g] = {"estado": estado, "candidatos": cands}
     return {
         "sku": p.sku, "nombre": p.nombre, "marca": ti["marca"], "gtin": p.gtin, "gtin_cruzable": codigo_ti,
