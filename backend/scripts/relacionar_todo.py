@@ -6,12 +6,17 @@ directamente con los 53.000 productos que tenemos de tienda inglesa… y ya
 formar de una buena vez por todas las listas de monitoreo relacionadas». Y
 sobre cómo: «hace todo el cruce. Doña Tina solo con los dudosos».
 
-Tres pasos, cada uno con lo del anterior en disco (así una prueba no rebaja
+Cuatro pasos, cada uno con lo del anterior en disco (así una prueba no rebaja
 nada):
 
     python scripts/relacionar_todo.py bajar  --dir D [--cadenas GDU Ta-Ta ...]
     python scripts/relacionar_todo.py cruzar --dir D [--muestra 500] [--todos]
-    python scripts/relacionar_todo.py mirar  --dir D [--tope-usd 3]
+    python scripts/relacionar_todo.py mirar  --dir D [--tope-usd 3] [--paralelo 6]
+    python scripts/relacionar_todo.py propuestas --dir D
+
+El piloto (03/12/2026, 500 productos con stock al azar): 48 % con al menos
+una cadena, 2 errores en 60 relaciones revisadas a mano, US$ 2,26 de Doña
+Tina. Cruzar los 53.058 tarda 24 min; bajar las cadenas, ~22 min.
 
 1. **bajar**: el catálogo de cada cadena con los mismos scrapers del scrapeo
    total de los lunes (scrapeo_total.py), pero UNA fila por producto: para
@@ -28,9 +33,10 @@ nada):
    «nada» (cruce_masivo.clasificar). Deja D/cruce.jsonl.
 3. **mirar**: Doña Tina SOLO con los dudosos, con las fotos lado a lado
    (relacionados.mirar_con_dona_tina), hasta un tope de gasto. Deja
-   D/ia.jsonl y D/propuestas.jsonl: las relaciones propuestas (SKU de
-   Tienda, cadena, id del producto en la cadena, link, nombre, precio,
-   puntaje y cómo: código / puntaje / Doña Tina).
+   D/ia.jsonl; si se corta o cambia el cruce, retoma por candidato.
+4. **propuestas**: junta las dos cosas en D/propuestas.jsonl: las relaciones
+   propuestas (SKU de Tienda, cadena, id del producto en la cadena, link,
+   nombre, precio, puntaje y cómo: código / Doña Tina).
 
 Nada de esto escribe en la base de producción: la carga es otro paso.
 """
@@ -170,7 +176,9 @@ def leer_tienda(carpeta: Path):
     encabezado = [c.strip().lower() for c in next(lector)]
     i_id = encabezado.index("id")
     i_stock = encabezado.index("availability") if "availability" in encabezado else None
-    i_tipo = encabezado.index("product_type") if "product_type" in encabezado else None
+    # La sección: el feed deja vacío product_type y la pone en
+    # google_product_category («Bebidas > Bebidas con alcohol > Vinos»).
+    i_tipo = next((encabezado.index(c) for c in ("google_product_category", "product_type") if c in encabezado), None)
     i_marca = encabezado.index("brand") if "brand" in encabezado else None
     extra: dict[str, dict] = {}
     for fila in lector:
