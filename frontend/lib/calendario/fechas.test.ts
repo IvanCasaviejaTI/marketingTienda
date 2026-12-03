@@ -1,0 +1,46 @@
+/**
+ * "Hoy" es el día de Uruguay, no el de la computadora (lib/calendario/fechas.ts,
+ * 03/12/2026, pedido de Ivan). Se corre con distintas zonas para comprobar que
+ * da lo mismo en cualquier lado:
+ *
+ *     TZ=Asia/Tokyo npm run test:calendario
+ *     TZ=America/Los_Angeles npm run test:calendario
+ */
+import { diaDeHoy, diaEnUruguay, hoyIso } from './fechas'
+
+let fallos = 0
+function igual<T>(nombre: string, obtenido: T, esperado: T) {
+  const ok = JSON.stringify(obtenido) === JSON.stringify(esperado)
+  if (ok) console.log(`  ok    ${nombre}`)
+  else { fallos++; console.log(`  FALLA ${nombre} — obtenido ${JSON.stringify(obtenido)}, esperado ${JSON.stringify(esperado)}`) }
+}
+
+console.log(`fechas.test: zona de esta computadora ${Intl.DateTimeFormat().resolvedOptions().timeZone} (TZ=${process.env.TZ ?? 'sin definir'})`)
+
+// 23:59:59 del 3 de diciembre en Uruguay (UTC−3).
+const casiMedianoche = new Date('2026-12-04T02:59:59Z')
+igual('a las 23:59 de Uruguay sigue siendo el 3', hoyIso(casiMedianoche), '2026-12-03')
+igual('diaDeHoy de diciembre es 3', diaDeHoy('2026-12', casiMedianoche), 3)
+
+// Medianoche en Uruguay: ya es el 4.
+const medianoche = new Date('2026-12-04T03:00:00Z')
+igual('a la medianoche de Uruguay ya es el 4', hoyIso(medianoche), '2026-12-04')
+igual('diaDeHoy de diciembre es 4', diaDeHoy('2026-12', medianoche), 4)
+
+// Fin de año: en UTC ya es 2027, en Uruguay todavía 31/12/2026.
+const finDeAnio = new Date('2027-01-01T02:30:00Z')
+igual('fin de año: sigue siendo el 31', hoyIso(finDeAnio), '2026-12-31')
+igual('diaDeHoy de diciembre es 31', diaDeHoy('2026-12', finDeAnio), 31)
+igual('enero todavía no tiene hoy', diaDeHoy('2027-01', finDeAnio), null)
+
+// hoyIso y diaEnUruguay son el mismo día (el tablero compara uno con el otro).
+igual('hoyIso() y diaEnUruguay() coinciden', hoyIso(medianoche), diaEnUruguay(medianoche))
+
+// Sin argumento usa el momento actual y devuelve una fecha bien formada.
+igual('sin argumento da AAAA-MM-DD', /^\d{4}-\d{2}-\d{2}$/.test(hoyIso()), true)
+
+if (fallos) {
+  console.log(`\n${fallos} prueba(s) fallaron`)
+  process.exit(1)
+}
+console.log('\nTodo bien')
