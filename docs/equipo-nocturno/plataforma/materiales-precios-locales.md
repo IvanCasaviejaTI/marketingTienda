@@ -578,6 +578,12 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
     código de barras · N confirmados por Doña Tina · N encontrados buscando de
     nuevo"), "No está en: …", y los botones "Comparar con Tienda Inglesa" y
     "Volver a todos" (vuelve a la lista de antes sin buscar de nuevo).
+  - Botón "Buscar gemelos" en cada resultado (con `precios.listas`; desde el
+    03/12/2026, productos relacionados): "¿Cuál es el producto de Tienda
+    Inglesa?" con hasta 6 opciones ("Doña Tina dice que es este", "Mismo
+    código de barras, tamaño y marca" o "El más parecido") y un buscador por
+    nombre o SKU; después, lo mismo que desde Productos Tienda Inglesa (ver
+    Listas de monitoreo → Relacionadas).
   - "Comparar con Tienda Inglesa": tarjeta con foto, nombre, SKU, precio
     regular y oferta, y cómo se encontró ("Mismo código de barras",
     "Confirmado por Doña Tina", "Mismo modelo"); en cada fila, "+8 % vs TI"
@@ -612,6 +618,8 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   `GET /precios/ia/conversaciones/{id}` (solo las propias), `POST /precios/ia/reporte`,
   `POST /precios/mismo-producto` (Solo este producto; 10 por minuto),
   `POST /precios/equivalente-ti` (Comparar con Tienda Inglesa; 15 por minuto),
+  `POST /relacionados/ti-para` y `GET /relacionados/ti-buscar` (el de Tienda
+  para uno de otra cadena), `POST /relacionados/gemelos`,
   listas:
   `GET|POST /watchlist`, `POST /watchlist/{id}/items`. El Excel se arma en el
   navegador. Un término de solo números se toma como código de barras.
@@ -667,17 +675,60 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   03/12/2026). Sin ella, en Buscar precios no aparece la estrellita de «Seguir».
   Solo Tienda Inglesa.
 - **Qué hay en la pantalla:** subtítulo; pestañas Mis listas / Compartidas
-  conmigo / Finalizadas con contador; por lista: nombre, N productos,
+  conmigo / Relacionadas / Finalizadas con contador; por lista: nombre, N productos,
   "Compartida por…", "Finalizada", duración ("Sin límite" / "Hasta…",
   editable), botones compartir, finalizar ahora, exportar historial, eliminar o
   "Dejar de ver esta lista"; por producto: tienda, nombre, "Último chequeo",
   precio actual, "Ver en tienda", "Dejar de seguir". Modal "Compartir lista"
   (buscar por nombre o email, quitar acceso).
+  - Productos relacionados (desde el 03/12/2026, pedido de Santiago por
+    Ivan): en cada producto de una lista, "Buscar gemelos"; en una lista
+    propia y activa, "Relacionar con Tienda" (Doña Tina busca el de Tienda
+    Inglesa de cada producto, hasta 60, de a 8 por pedido). Una lista con
+    relaciones pasa a la pestaña **Relacionadas**: buscador "Buscar por código
+    (R-000123), SKU o nombre" (también por `?tab=relacionadas&codigo=`); por
+    relación, a la izquierda el de Tienda (foto, código R-…, SKU, precio y
+    oferta) con "Actualizar ahora" (como mucho una vez cada 5 minutos, hasta 20
+    productos), "Revisar fotos" (Doña Tina; solo el dueño), "Buscar gemelos"
+    (sumar cadenas) y "Borrar relación" (pregunta antes; saca también sus
+    productos de otras cadenas de la lista); a la derecha, uno por renglón:
+    foto, cadena, nombre con link, porcentaje de coincidencia ("por código",
+    "Doña Tina", "por parecido", "a mano"), "Otra foto", sucursal, último
+    chequeo, "Antes: … (cambió el …)", precio, "Oferta" y "+8 % vs TI". Los
+    que quedaron sin producto de Tienda van abajo, en "Sin producto de Tienda
+    Inglesa", cada uno con su "Buscar gemelos".
+  - El modal "Buscar gemelos": "Doña Tina está buscando «…» en las otras
+    cadenas y mirando las fotos…" (20 a 45 s); después, por cadena, hasta 3
+    candidatos con foto, porcentaje, "Doña Tina: es el mismo / no es", "Otra
+    foto", sucursales y precio; viene tildado el sugerido de cada cadena (uno
+    por cadena). "No está en: …", "No contestaron (probá de nuevo en un rato):
+    …", "Doña Tina gastó US$ …". Abajo, "Guardar en" (sus listas activas o
+    "Nueva lista…") y "Guardar N productos" → toast "Listo: R-000123 guardada
+    en «…»" con "Verla".
 - **Qué se puede hacer:** `GET /watchlist`, `PATCH /watchlist/{id}` (duración,
   finalizar), `DELETE /watchlist/{id}`, `DELETE /watchlist/items/{id}`,
   `GET /watchlist/{id}/historial` (Excel en el navegador),
   `GET /watchlist/usuarios-compartibles`, `GET /watchlist/{id}/compartidos`,
   `POST /watchlist/{id}/compartir`, `DELETE /watchlist/{id}/compartir/{userId}`.
+  Relacionadas: `POST /relacionados` (guardar; con `nueva_lista` crea la
+  lista), `POST /relacionados/lista/{id}` (Relacionar con Tienda; 3 por
+  minuto), `POST /relacionados/{id}/actualizar` (10 por minuto),
+  `POST /relacionados/{id}/fotos` (necesita `ai.dona_tina`),
+  `DELETE /relacionados/{id}` y `GET /relacionados/foto?url=` (la foto de otra
+  cadena, achicada a 384 px y sin guardar: el `img-src` solo deja la de
+  Tienda).
+- **Cómo funciona por abajo (relacionadas):** tabla `relaciones` (0099; el
+  código R-000123 es su id) con el SKU de Tienda y su precio del último
+  chequeo; los productos de otras cadenas son ítems de la lista con
+  `relacion_id`, `coincidencia`, `como`, `imagen` (link) y `foto_distinta`.
+  Ninguna foto se guarda. El puntaje lo arma `services/relacionados.py`
+  (nombre 35, marca 15, tamaño 25, código de barras 15, precio 10, con topes
+  si el tamaño, la marca o la variante —Zero, Light, retornable…— no
+  coinciden); un código de barras que trae más de un producto en una cadena no
+  cuenta. Doña Tina (Claude, `ai.dona_tina`) mira las fotos: ~US$ 0,01 por
+  producto; relacionar una lista: ~US$ 0,01 por cada 8 productos. Sin el
+  permiso, solo el porcentaje. El chequeo diario de las listas también pone al
+  día el precio de Tienda de cada relación (del feed).
 - **Estados:** spinner; vacíos con texto propio por pestaña ("Todavía no seguís
   ningún producto. Andá a Buscar precios…"); errores en toast.
 - **Celular:** sin clases responsive.
@@ -686,7 +737,10 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   En pruebas el chequeo diario está apagado: siempre "todavía sin chequear".
 - **Código:** `frontend/app/(dashboard)/precios/listas/page.tsx`,
   `components/precios/{SeguirButton,CompartirListaModal,WatchlistsContext}.tsx`,
-  `routes/watchlist.py`, `services/watchlist_service.py`.
+  `routes/watchlist.py`, `services/watchlist_service.py`. Relacionadas:
+  `components/precios/{BuscarGemelos,GemelosModal,Relacionadas,FotoCadena}.tsx`,
+  `lib/precios/relacionados.ts`, `routes/relacionados.py`,
+  `services/relacionados.py`, `models/relacion.py`.
 - **Puntos a mirar:** "Eliminar lista" borra sin pedir confirmación.
 
 ### Productos Tienda Inglesa — `/precios/tienda-inglesa`
@@ -700,8 +754,9 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   pegada de un Excel), tarjetas de a 15 con foto chica, SKU, nombre y precio
   (la oferta en verde con el regular tachado), "Ver 15 más", "Bajar fotos" (ZIP
   con la foto grande de cada uno, hasta 200, llamadas por SKU) y, al tocar una
-  tarjeta, la foto grande con "Bajar foto". Los SKUs pegados que no existen se
-  listan en un aviso ámbar.
+  tarjeta, la foto grande con "Bajar foto" y "Buscar gemelos" (con
+  `precios.listas`; ver Listas de monitoreo → Relacionadas). Los SKUs pegados
+  que no existen se listan en un aviso ámbar.
 - **Qué se puede hacer:** `POST /productos-ti/buscar` (de a 15),
   `POST /productos-ti/fotos` (ZIP), `GET /productos-ti/foto/{sku}`.
 - **Cómo funciona por abajo:** nada en la base. El servidor baja el feed
@@ -1102,6 +1157,11 @@ Quién: `precios.search` (Doña Tina: `ai.dona_tina`).
    otro usuario, exporta el historial, la finaliza.
 6. Repercute: el otro usuario la ve en "Compartidas conmigo"; el chequeo
    diario actualiza precios y manda aviso a la campanita si cambian (apagado en pruebas).
+7. Productos relacionados (`precios.listas`): en "Productos Tienda Inglesa"
+   busca "34888", toca el producto → "Buscar gemelos" → tilda los de cada
+   cadena → "Guardar" → "Verla": en "Listas de monitoreo", pestaña
+   "Relacionadas", ve R-… con los precios al costado; "Actualizar ahora" y
+   "Revisar fotos".
 
 ### H. Validar las placas de una campaña
 

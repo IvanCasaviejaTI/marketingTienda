@@ -1,0 +1,147 @@
+// Productos relacionados (Ivan, 03/12/2026, pedido de Santiago de pricing):
+// lo que no es pantalla. Quién es el mismo producto lo decide el backend
+// (backend/app/services/relacionados.py); acá se elige, se filtra y se arma
+// lo que se muestra.
+
+export interface CandidatoGemelo {
+  tienda: string
+  cadena: string
+  nombre: string
+  precio: number
+  precio_lista: number | null
+  moneda: string
+  sku: string | null
+  barcode: string | null
+  marca: string | null
+  url: string
+  sucursal_id: string | null
+  sucursal_nombre: string | null
+  sucursales: number
+  termino: string
+  coincidencia: number
+  detalle: DetalleCoincidencia
+  ia: boolean | null
+  foto: 'igual' | 'distinta' | 'sin_foto' | null
+  por_que: string | null
+  imagen: string | null
+  sugerido: boolean
+  como: 'codigo' | 'ia' | 'parecido' | 'a_mano'
+}
+
+export interface DetalleCoincidencia {
+  nombre: number
+  marca: boolean | null
+  variante: boolean
+  faltan: string[]
+  tamano: boolean | null
+  codigo: boolean | null
+  precio: number | null
+}
+
+/** Una publicación, de una cadena y sucursal. */
+export function claveCandidato(c: { tienda: string; sku: string | null; nombre: string; sucursal_id: string | null }): string {
+  return `${c.tienda}::${c.sku ?? c.nombre}::${c.sucursal_id ?? ''}`
+}
+
+/** Los que vienen tildados: los que sugiere el backend (uno por tienda). */
+export function elegidosIniciales(candidatos: CandidatoGemelo[]): Set<string> {
+  return new Set(candidatos.filter((c) => c.sugerido).map(claveCandidato))
+}
+
+/** Tildar uno deja uno solo por tienda: la misma tienda no vende dos veces
+ *  el mismo producto. Destildar lo saca. */
+export function alternar(elegidos: Set<string>, candidatos: CandidatoGemelo[], clave: string): Set<string> {
+  const nuevo = new Set(elegidos)
+  if (nuevo.has(clave)) {
+    nuevo.delete(clave)
+    return nuevo
+  }
+  const c = candidatos.find((x) => claveCandidato(x) === clave)
+  if (!c) return nuevo
+  for (const otro of candidatos) {
+    if (otro.tienda === c.tienda) nuevo.delete(claveCandidato(otro))
+  }
+  nuevo.add(clave)
+  return nuevo
+}
+
+/** Los candidatos de cada tienda, las tiendas en el orden en que llegan
+ *  (primero las que tienen sugerido). */
+export function porTienda(candidatos: CandidatoGemelo[]): { tienda: string; candidatos: CandidatoGemelo[] }[] {
+  const grupos = new Map<string, CandidatoGemelo[]>()
+  for (const c of candidatos) {
+    const lista = grupos.get(c.tienda) ?? []
+    lista.push(c)
+    grupos.set(c.tienda, lista)
+  }
+  return Array.from(grupos, ([tienda, lista]) => ({ tienda, candidatos: lista }))
+}
+
+/** Por qué coincide, en palabras, para el cartelito del porcentaje. */
+export function motivos(d: DetalleCoincidencia): string[] {
+  const salida: string[] = [`Nombre ${d.nombre} %`]
+  if (d.marca !== null) salida.push(d.marca ? 'Misma marca' : 'Otra marca')
+  if (!d.variante) salida.push('Otra variante')
+  if (d.tamano !== null) salida.push(d.tamano ? 'Mismo tamaño' : 'Otro tamaño')
+  if (d.faltan.length) salida.push(`Le falta: ${d.faltan.join(', ')}`)
+  if (d.codigo !== null) salida.push(d.codigo ? 'Mismo código de barras' : 'Otro código de barras')
+  if (d.precio !== null) salida.push(d.precio >= 75 ? 'Precio parecido' : 'Precio muy distinto')
+  return salida
+}
+
+/** El color del porcentaje: verde desde 85, ámbar desde 60, gris abajo. */
+export function tonoCoincidencia(pct: number | null): 'alto' | 'medio' | 'bajo' {
+  if (pct === null) return 'bajo'
+  if (pct >= 85) return 'alto'
+  if (pct >= 60) return 'medio'
+  return 'bajo'
+}
+
+/** Sin tildes ni mayúsculas, para buscar. */
+export function normalizar(texto: string): string {
+  return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+}
+
+/** «R-000123», «r123», «123» o «R-123» → 123; null si no es un código. */
+export function numeroDeCodigo(q: string): number | null {
+  const m = /^\s*(?:r\s*-?\s*)?(\d{1,9})\s*$/i.exec(q)
+  return m ? Number(m[1]) : null
+}
+
+export interface RelacionParaFiltrar {
+  id: number
+  codigo: string
+  ti_sku: string
+  ti_nombre: string
+}
+
+export interface ItemParaFiltrar {
+  relacion_id?: number | null
+  nombre: string
+  tienda: string
+}
+
+/** Si la relación sale en la búsqueda de la pestaña: por su código
+ *  (R-000123, con o sin ceros), por el SKU de Tienda, o por el nombre de
+ *  Tienda o de alguno de sus productos de las otras cadenas. */
+export function coincideBusqueda(q: string, rel: RelacionParaFiltrar, items: ItemParaFiltrar[]): boolean {
+  const texto = normalizar(q)
+  if (!texto) return true
+  const numero = numeroDeCodigo(q)
+  if (numero !== null && (numero === rel.id || String(numero) === rel.ti_sku.replace(/^0+/, ''))) return true
+  if (/^\s*r\s*-?\s*\d+\s*$/i.test(q)) return false // pidió un código y no es este
+  const palabras = texto.split(/\s+/)
+  const enTexto = (t: string) => palabras.every((p) => normalizar(t).includes(p))
+  return enTexto(rel.ti_nombre) || items.some((it) => it.relacion_id === rel.id && enTexto(`${it.nombre} ${it.tienda}`))
+}
+
+/** Si un producto de otra cadena está de oferta: su precio de lista es más alto. */
+export function estaDeOferta(it: { precio_actual: number; precio_lista: number | null }): boolean {
+  return it.precio_lista !== null && it.precio_lista > it.precio_actual
+}
+
+/** De cuánto a cuánto cambió (si se sabe): «▼ 165 → 155». */
+export function cambio(it: { precio_actual: number; antes: { precio: number } | null }): 'sube' | 'baja' | null {
+  if (!it.antes || it.antes.precio === it.precio_actual) return null
+  return it.precio_actual > it.antes.precio ? 'sube' : 'baja'
+}

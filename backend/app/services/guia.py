@@ -558,6 +558,20 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Seguís productos de la competencia: se chequean solos una vez por día y avisan si cambia el precio. "
                 "Se pueden compartir.",
             ), mundos=("tienda_inglesa",), permisos=("precios.listas",)),
+            # Desde el 03/12/2026, pedido de Santiago (pricing) por Ivan.
+            Parte("Productos relacionados", (
+                "**Buscar gemelos** busca el mismo producto de Tienda Inglesa en las otras cadenas: cada uno con "
+                "cuánto coincide (nombre, marca, tamaño, código de barras y precio) y lo que vio Doña Tina en las "
+                "fotos. Tildás los que son y **Guardar**.",
+                "Está en Productos Tienda Inglesa (al tocar un producto), en Buscar precios (en cada resultado: "
+                "primero elegís cuál es el de Tienda) y en cada producto de una lista. **Relacionar con Tienda** "
+                "hace lo mismo con una lista entera.",
+                "En Listas de monitoreo, la pestaña **Relacionadas**: cada producto de Tienda con los de las otras "
+                "cadenas al costado (precio, oferta, cuánto cambió y «Otra foto» si la foto no es la nuestra). Cada "
+                "relación tiene su código (R-000123) para buscarla.",
+                "Se chequean solas una vez por día, como las listas. **Actualizar ahora** las vuelve a buscar en el "
+                "momento y **Revisar fotos** le pide a Doña Tina que compare las fotos.",
+            ), mundos=("tienda_inglesa",), permisos=("precios.listas",)),
         ),
     ),
     Seccion(

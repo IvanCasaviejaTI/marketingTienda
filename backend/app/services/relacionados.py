@@ -1,0 +1,1313 @@
+"""Productos relacionados: un producto de Tienda Inglesa con sus «gemelos» en
+las otras cadenas.
+
+Ivan (03/12/2026), por lo que quiere Santiago de pricing: relacionar la
+Coca-Cola de 2 L de Tienda Inglesa con la de Ta-Ta, El Dorado, GDU y
+FarmaShop, y tenerlas juntas en una lista para ver los cambios sin buscar
+cada vez. Se puede empezar desde Productos Tienda Inglesa (un SKU), desde
+Buscar precios (un producto de la competencia) o desde Listas de monitoreo
+(un producto, o la lista entera).
+
+Cómo se decide que es el mismo producto, con dos controles a la vez:
+
+1. **El puntaje** (`puntaje`), como el Python de Santiago: nombre, marca,
+   tamaño (gramos, litros, unidades, packs), código de barras y precio, cada
+   uno con su peso (PESOS), en un porcentaje. El código de barras pesa, pero
+   nunca alcanza solo: hay códigos genéricos (El Dorado manda «7771», un
+   código de balanza, para la Coca-Cola retornable) y propios de la cadena
+   (Ta-Ta), así que un tamaño o una marca distintos bajan el puntaje aunque
+   el código coincida (TOPE_SI_TAMANO_DISTINTO, TOPE_SI_MARCA_DISTINTA).
+2. **Doña Tina** (`mirar_con_dona_tina`), el «par de ojos»: ve la foto de
+   Tienda y la de cada candidato, con sus datos, y dice si es el mismo y si
+   la foto es otra (para reclamarle al proveedor). Solo con el permiso
+   ai.dona_tina; sin él (o si falla) queda el puntaje solo (SUGERIDO_SIN_IA).
+
+La persona siempre confirma antes de guardar: lo sugerido viene tildado.
+
+Los códigos internos de las cadenas (investigados el 03/12/2026): GDU usa el
+número de producto que está en el link (disco.com.uy/product/p/744131, el
+mismo en Disco, Devoto y Géant), Ta-Ta su RefId y su skuId (también en el
+link), El Dorado su RefId, FarmaShop su SKU de Magento. Son públicos y
+estables, pero cada uno sirve solo en su cadena: no hay un código que una
+dos cadenas salvo el de barras. Acá se usan para volver a encontrar la misma
+publicación en el chequeo diario (en GDU se la busca directo por su número,
+`termino_para_seguir`). El código que une todo es el de Core Tienda: R-000123.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import io
+import json
+import logging
+import re
+import time
+from collections import Counter, OrderedDict
+from typing import Awaitable, Callable
+from urllib.parse import urlsplit
+
+from rapidfuzz import fuzz
+
+from app.core.config import settings
+from app.services import dona_tina_precios as dt
+from app.services.codigos_de_barras import codigo_util, es_gtin
+from app.services.mismo_producto import (
+    CADENAS_QUE_BUSCAN_POR_CODIGO, MIEMBROS_DE_GDU, TIENDAS_CON_CODIGO_PROPIO, cadena_de, modelos_de, parecido,
+)
+from app.services.productos_ti import FOTO_CHICA, Catalogo, Producto, normalizar, url_de_foto
+from app.services.tino_personas import DONA_TINA_BASE
+
+log = logging.getLogger(__name__)
+
+TIENDA_INGLESA = "Tienda Inglesa"
+
+# Cuánto pesa cada parte en el porcentaje. Las que no se pueden comparar (la
+# cadena no manda la marca, el nombre no dice el tamaño) no cuentan.
+PESOS = {"nombre": 35, "marca": 15, "tamano": 25, "codigo": 15, "precio": 10}
+TOPE_SI_TAMANO_DISTINTO = 45  # 2 L no es 2,25 L, ni un pack de 6 es una unidad
+TOPE_SI_MARCA_DISTINTA = 55
+TOPE_SI_VARIANTE_DISTINTA = 55  # «Zero» no es «Original», ni «retornable» es la de plástico
+TOPE_SI_FALTA_PALABRA = 70      # «Obleas Salvaje» no es «Obleas Bridge», aunque marca y tamaño coincidan
+RARA_HASTA = 60                 # una palabra en menos productos de Tienda que esto distingue al producto
+MINIMO_PARA_MOSTRAR = 45      # menos que esto no se muestra como candidato
+SUGERIDO_SIN_IA = 85          # sin Doña Tina, desde acá se sugiere (si el tamaño no es distinto)
+POR_TIENDA = 3                # candidatos por tienda que se muestran
+TOPE_FOTOS_IA = 16            # fotos de candidatos que mira Doña Tina en un pedido
+LADO_MINIATURA = 384          # px: cada foto le cuesta a la IA unos 130 tokens; a 256 los octógonos
+                              # del rotulado casi no se veían y la foto distinta se le escapaba
+FOTO_TI_PARA_IA = "medium"    # la de Tienda, 600×400 (la chica, 300×200, quedaba más chica que las otras)
+TOPE_SEGUNDOS = 40            # por cadena; la que no contesta queda en «sin_tiempo»
+TOPE_ITEMS_LISTA = 60         # productos de una lista que se relacionan de una vez
+TANDA_LISTA = 8               # productos por pregunta a Doña Tina al relacionar una lista
+OPCIONES_TI = 6               # productos de Tienda que se ofrecen para elegir
+TOKENS_PARA_PENSAR = 2000     # lo que puede pensar Doña Tina antes de contestar (se paga solo lo que usa)
+
+COMO_VALIDOS = {"codigo", "ia", "parecido", "a_mano"}
+
+
+# ── El tamaño ────────────────────────────────────────────────────────────────
+
+_UNIDADES = {
+    "ml": ("ml", 1), "cc": ("ml", 1), "cl": ("ml", 10),
+    "l": ("ml", 1000), "lt": ("ml", 1000), "lts": ("ml", 1000), "litro": ("ml", 1000), "litros": ("ml", 1000),
+    "g": ("g", 1), "gr": ("g", 1), "grs": ("g", 1), "gramo": ("g", 1), "gramos": ("g", 1),
+    "kg": ("g", 1000), "kgs": ("g", 1000), "kilo": ("g", 1000), "kilos": ("g", 1000), "mg": ("g", 0.001),
+    "un": ("un", 1), "u": ("un", 1), "uni": ("un", 1), "unid": ("un", 1), "unidades": ("un", 1),
+    "ud": ("un", 1), "uds": ("un", 1),
+}
+_MEDIDA = re.compile(
+    r"(\d+(?:[.,]\d+)?)\s*(" + "|".join(sorted(_UNIDADES, key=len, reverse=True)) + r")\b\.?", re.IGNORECASE,
+)
+# «Pack X6», «x 6», «6 x 330 ml», «pack de 3».
+_PACK = re.compile(
+    r"(?:\bpack\s*(?:x|de)?\s*(\d{1,3})\b)|(?:\b(\d{1,3})\s*x\s*\d)|(?:(?<![\d.,])x\s*(\d{1,3})\b(?!\s*(?:ml|cc|cl|l|lt|lts|g|gr|grs|kg|mg)\b))",
+    re.IGNORECASE,
+)
+
+
+def tamanos(nombre: str) -> dict[str, float]:
+    """Lo que dice el nombre del tamaño, en mililitros, gramos o unidades, y
+    cuántos vienen («pack»): «Coca Cola 2.25 l» → {"ml": 2250}; «Galleta
+    Bridge Oblea Pack X6» → {"pack": 6}."""
+    texto = (nombre or "").lower()
+    medidas: dict[str, float] = {}
+    for numero, unidad in _MEDIDA.findall(texto):
+        dim, factor = _UNIDADES[unidad.lower()]
+        medidas.setdefault(dim, round(float(numero.replace(",", ".")) * factor, 3))
+    for m in _PACK.finditer(texto):
+        cuantos = next(g for g in m.groups() if g)
+        if 1 < int(cuantos) <= 200:
+            medidas.setdefault("pack", float(cuantos))
+            break
+    return medidas
+
+
+def mismo_tamano(a: str, b: str) -> bool | None:
+    """True si los dos nombres dicen el mismo tamaño, False si dicen otro y
+    None si no se puede saber (uno no lo dice)."""
+    ta, tb = tamanos(a), tamanos(b)
+    if ta.get("pack", 1) != tb.get("pack", 1):
+        return False
+    comunes = [d for d in ("ml", "g", "un") if d in ta and d in tb]
+    if not comunes:
+        return None
+    return all(abs(ta[d] - tb[d]) <= 0.03 * max(ta[d], tb[d]) for d in comunes)
+
+
+# ── La marca ─────────────────────────────────────────────────────────────────
+
+def misma_marca(marca_a: str | None, nombre_a: str, marca_b: str | None, nombre_b: str) -> bool | None:
+    """Si la marca coincide: por las marcas, o por la marca de uno escrita en
+    el nombre del otro («El Trigal» en «Obleas chocolate bridge EL TRIGAL»).
+    None si ninguno dice la marca."""
+    ma, mb = normalizar(marca_a or ""), normalizar(marca_b or "")
+    na, nb = f" {normalizar(nombre_a)} ", f" {normalizar(nombre_b)} "
+    if ma and mb:
+        if ma == mb or fuzz.ratio(ma, mb) >= 85 or f" {ma} " in f" {mb} " or f" {mb} " in f" {ma} ":
+            return True
+        return f" {ma} " in nb or f" {mb} " in na
+    if ma:
+        return True if f" {ma} " in nb else None
+    if mb:
+        return True if f" {mb} " in na else None
+    return None
+
+
+# ── La variante ──────────────────────────────────────────────────────────────
+
+# Lo que hace que dos productos de la misma marca y tamaño sean otros. Cada
+# grupo junta las formas de decir lo mismo («zero» y «sin azúcar»).
+_VARIANTES = {
+    "zero": ("zero", "sin azucar"),
+    "light": ("light", "lite", "diet"),
+    "retornable": ("retornable",),
+    "descafeinado": ("descafeinado", "descafeinada"),
+    "sin lactosa": ("deslactosada", "deslactosado", "sin lactosa"),
+    "integral": ("integral",),
+    "sin sal": ("sin sal",),
+    "sin gluten": ("sin gluten", "sin tacc"),
+}
+
+
+def variantes(nombre: str) -> set[str]:
+    # «No retornable» es la común (la de plástico), no la retornable.
+    n = f" {normalizar(nombre)} ".replace(" no retornable ", " ")
+    return {grupo for grupo, formas in _VARIANTES.items() if any(f" {f} " in n for f in formas)}
+
+
+# ── Las palabras que lo distinguen ───────────────────────────────────────────
+
+def distintivas(nombre: str, marca: str | None, frec: Counter | None) -> list[str]:
+    """Las palabras del nombre que casi no aparecen en el catálogo de Tienda
+    (en menos de RARA_HASTA productos), sin la marca: «bridge» y «obleas» en
+    «Galletas Obleas Bridge Rellenas de Chocolate EL TRIGAL 140 g»,
+    «retornable» en «COCA-COLA Original Retornable 2 L». Si al otro le falta
+    una, casi seguro es otro producto de la misma marca. Las que Tienda no
+    usa nunca (0) no cuentan: son de cómo escribe la otra cadena."""
+    if not frec:
+        return []
+    de_la_marca = set(normalizar(marca or "").split())
+    return [w for w in dict.fromkeys(_palabras(nombre)) if w not in de_la_marca and 0 < frec.get(w, 0) < RARA_HASTA]
+
+
+def faltan_en(palabras: list[str], nombre: str) -> list[str]:
+    """Las `palabras` que no están en `nombre` (con un poco de tolerancia:
+    «oblea» cuenta por «obleas»)."""
+    del_nombre = normalizar(nombre).split()
+    return [w for w in palabras if not any(x == w or (len(w) > 3 and fuzz.ratio(w, x) >= 85) for x in del_nombre)]
+
+
+# ── El porcentaje ────────────────────────────────────────────────────────────
+
+def _codigo_comparable(p: dict) -> str | None:
+    """El código de barras que sirve para comparar entre cadenas: un GTIN de
+    verdad y que no sea un número propio de la cadena (Ta-Ta)."""
+    if p.get("tienda") in TIENDAS_CON_CODIGO_PROPIO:
+        return None
+    codigo = codigo_util(p.get("barcode"))
+    return codigo if codigo and es_gtin(codigo) else None
+
+
+def _puntaje_precio(a: float | None, b: float | None) -> int | None:
+    if not a or not b or a <= 0 or b <= 0:
+        return None
+    r = max(a, b) / min(a, b)
+    if r <= 1.15:
+        return 100
+    if r <= 1.35:
+        return 75
+    if r <= 1.7:
+        return 40
+    return 0
+
+
+def precio_vigente(p: dict) -> float | None:
+    """Lo que se cobra hoy: la oferta si hay; si no, el precio."""
+    return p.get("oferta") or p.get("precio")
+
+
+def puntaje(ti: dict, otro: dict) -> dict:
+    """Cuánto coincide `otro` (de una cadena) con `ti` (de Tienda Inglesa), de
+    0 a 100, y el detalle de cada parte. `ti`: nombre, marca, barcode
+    (gtin), precio, oferta, moneda. `otro`: nombre, marca, barcode, precio,
+    moneda y, si se lo encontró buscando el código, `por_codigo`."""
+    partes: dict[str, int] = {}
+    detalle: dict = {}
+    partes["nombre"] = round(parecido(ti["nombre"], otro["nombre"]))
+    detalle["nombre"] = partes["nombre"]
+
+    marca = misma_marca(ti.get("marca"), ti["nombre"], otro.get("marca"), otro["nombre"])
+    detalle["marca"] = marca
+    if marca is not None:
+        partes["marca"] = 100 if marca else 0
+
+    variante = variantes(ti["nombre"]) == variantes(otro["nombre"])
+    detalle["variante"] = variante
+    faltan = faltan_en(ti.get("distintivas") or [], otro["nombre"]) + faltan_en(otro.get("distintivas") or [], ti["nombre"])
+    detalle["faltan"] = faltan
+
+    tamano = mismo_tamano(ti["nombre"], otro["nombre"])
+    detalle["tamano"] = tamano
+    if tamano is not None:
+        partes["tamano"] = 100 if tamano else 0
+
+    codigo_ti, codigo_otro = _codigo_comparable(ti), _codigo_comparable(otro)
+    if otro.get("por_codigo") or (codigo_ti and codigo_ti == codigo_otro):
+        partes["codigo"], detalle["codigo"] = 100, True
+    elif codigo_ti and codigo_otro:
+        # Dos códigos distintos pueden ser el mismo producto (otro envase,
+        # otra partida): baja, pero no descarta.
+        partes["codigo"], detalle["codigo"] = 25, False
+    else:
+        detalle["codigo"] = None
+
+    precio = None
+    if (ti.get("moneda") or "UYU") == (otro.get("moneda") or "UYU"):
+        precio = _puntaje_precio(precio_vigente(ti), otro.get("precio"))
+    detalle["precio"] = precio
+    if precio is not None:
+        partes["precio"] = precio
+
+    total = sum(PESOS[k] * v for k, v in partes.items()) / sum(PESOS[k] for k in partes)
+    if tamano is False:
+        total = min(total, TOPE_SI_TAMANO_DISTINTO)
+    if marca is False:
+        total = min(total, TOPE_SI_MARCA_DISTINTA)
+    if not variante:
+        total = min(total, TOPE_SI_VARIANTE_DISTINTA)
+    if faltan:
+        total = min(total, TOPE_SI_FALTA_PALABRA)
+    return {"total": round(total), "detalle": detalle}
+
+
+# ── Qué buscar en las cadenas ────────────────────────────────────────────────
+
+_VACIAS = {
+    "de", "del", "la", "las", "los", "el", "en", "con", "sin", "para", "por", "y", "a", "al", "x", "un", "una",
+    "pack", "tipo", "sabor", "original", "nuevo", "nueva",
+}
+_frecuencias: tuple[int, float, Counter] | None = None
+
+
+def frecuencias(cat: Catalogo) -> Counter:
+    """En cuántos productos de Tienda aparece cada palabra: las raras
+    («bridge») son las que encuentran al producto; las comunes («galletas»),
+    no. Se arma una vez por catálogo."""
+    global _frecuencias
+    if _frecuencias and _frecuencias[0] == id(cat) and _frecuencias[1] == cat.cargado_en:
+        return _frecuencias[2]
+    cuenta: Counter = Counter()
+    for p in cat.productos:
+        cuenta.update(set(p.clave.split()))
+    _frecuencias = (id(cat), cat.cargado_en, cuenta)
+    return cuenta
+
+
+def _palabras(nombre: str) -> list[str]:
+    return [
+        w for w in normalizar(nombre).split()
+        if len(w) > 1 and w not in _VACIAS and not any(c.isdigit() for c in w)
+    ]
+
+
+def consultas_para(nombre: str, marca: str | None, frec: Counter | None = None) -> list[str]:
+    """Con qué buscar el producto en las cadenas. Un electrodoméstico, por su
+    modelo («50UT7300»). Lo demás, por la marca y cada una de las dos palabras
+    más raras del nombre en el catálogo de Tienda («el trigal obleas», «el
+    trigal bridge», «coca cola retornable») y, si el nombre no empieza por la
+    marca, por el tipo de producto y la más rara («galletas obleas»)."""
+    modelos = sorted(modelos_de(nombre), key=len, reverse=True)
+    if modelos:
+        original = next(
+            (p.strip("()[],;:\"'") for p in nombre.split() if re.sub(r"[^a-z0-9]", "", p.lower()) == modelos[0]),
+            modelos[0],
+        )
+        return [original] + ([f"{marca} {original}"] if marca else [])
+    palabras = _palabras(nombre)
+    if not palabras:
+        return [normalizar(nombre)] if normalizar(nombre) else []
+    de_la_marca = set(normalizar(marca or "").split())
+    sin_marca = [w for w in palabras if w not in de_la_marca]
+    frec = frec or Counter()
+    raras = sorted(sin_marca, key=lambda w: (frec.get(w, 0), sin_marca.index(w)))
+    rara = raras[0] if raras else None
+    consultas: list[str] = []
+    marca_n = normalizar(marca or "")
+    if marca_n:
+        # La palabra más rara del catálogo no siempre es la que usa la otra
+        # cadena («obleas» en Tienda, «oblea» en El Dorado): van las dos más raras.
+        consultas += [" ".join(x for x in (marca_n, w) if x) for w in (raras[:2] or [None])]
+    if sin_marca and (not marca_n or palabras[0] not in de_la_marca):
+        tipo = sin_marca[0]
+        consultas.append(" ".join(dict.fromkeys(x for x in (tipo, rara) if x)))
+    if not consultas:
+        consultas.append(" ".join(palabras[:3]))
+    return list(dict.fromkeys(c for c in consultas if c))
+
+
+# ── Buscar en las cadenas ────────────────────────────────────────────────────
+
+Buscador = Callable[[str, str], Awaitable[list[dict]]]
+
+
+def _a_dict(r) -> dict:
+    return {
+        "tienda": r.tienda, "nombre": r.nombre, "precio": r.precio, "precio_lista": r.precio_lista,
+        "sku": r.sku, "barcode": r.barcode, "marca": r.marca, "url": r.url,
+        "sucursal_id": r.sucursal_id, "sucursal_nombre": r.sucursal_nombre,
+        "moneda": r.moneda or "UYU", "tienda_real": r.tienda_real,
+    }
+
+
+async def buscar_en_una(termino: str, cadena: str) -> list[dict]:
+    """Lo que trae una cadena para `termino` (con el caché corto de la
+    búsqueda en vivo, el mismo de Buscar precios). Si la cadena no contestó,
+    levanta su FallaDeCadena: no es lo mismo que «no lo tiene»."""
+    from app.services.scraper.live_search import _DATA_DIR, buscar_todas_cached_con_fallas
+
+    resultado, fallas = await asyncio.to_thread(buscar_todas_cached_con_fallas, termino, _DATA_DIR, [cadena])
+    if cadena in fallas:
+        raise fallas[cadena]
+    return [_a_dict(r) for recs in resultado.values() for r in recs if r.nombre and r.precio]
+
+
+def termino_para_seguir(p: dict, termino: str) -> str:
+    """Con qué la vuelve a buscar el chequeo diario: en GDU, su número de
+    producto (la API lo trae directo, sin buscar por nombre); en el resto,
+    lo que la encontró."""
+    if p.get("tienda") in MIEMBROS_DE_GDU and (p.get("sku") or "").isdigit():
+        return p["sku"]
+    return termino
+
+
+def _url_sin_query(url: str | None) -> str:
+    return (url or "").split("?")[0].rstrip("/")
+
+
+def agrupar(items: list[tuple[str, dict]]) -> dict[tuple[str, str], dict]:
+    """Uno por publicación (tienda + SKU o nombre), con cuántas sucursales lo
+    tienen. De las sucursales se sigue la del precio más repetido (si
+    empatan, la de número más bajo): así el chequeo diario siempre mira la
+    misma."""
+    grupos: dict[tuple[str, str], list[tuple[str, dict]]] = {}
+    for termino, it in items:
+        if not (it.get("tienda") and it.get("nombre")):
+            continue
+        clave = (it["tienda"], it.get("sku") or normalizar(it["nombre"]))
+        grupos.setdefault(clave, []).append((termino, it))
+    salida: dict[tuple[str, str], dict] = {}
+    for clave, filas in grupos.items():
+        precios = Counter(f[1].get("precio") for f in filas)
+        mas_comun = precios.most_common(1)[0][0]
+        con_ese = sorted(
+            (f for f in filas if f[1].get("precio") == mas_comun),
+            key=lambda f: (str(f[1].get("sucursal_id") or ""),),
+        )
+        termino, elegido = con_ese[0]
+        sucursales = {f[1].get("sucursal_id") for f in filas if f[1].get("sucursal_id")}
+        salida[clave] = {
+            **elegido,
+            "termino": termino_para_seguir(elegido, termino),
+            "sucursales": len(sucursales) or 1,
+            "por_codigo": any(f[1].get("por_codigo") for f in filas),
+        }
+    return salida
+
+
+# ── Las fotos ────────────────────────────────────────────────────────────────
+
+_OG_IMAGE = re.compile(
+    r"<meta[^>]+(?:property|name)=[\"']og:image[\"'][^>]*content=[\"']([^\"']+)"
+    r"|<meta[^>]+content=[\"']([^\"']+)[\"'][^>]*(?:property|name)=[\"']og:image[\"']",
+    re.IGNORECASE,
+)
+_UA_TIENDA = "CoreTienda/1.0"  # Cloudflare, delante de las fotos de Tienda, rechaza al de python
+_AGENTE_WEB = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+_cache_fotos: OrderedDict[str, tuple[float, str | None]] = OrderedDict()
+_TOPE_CACHE_FOTOS = 3000
+_VIGENCIA_FOTO_SEG = 24 * 3600
+
+
+# Las fotos de una misma cadena se piden de a dos: de a muchas juntas, el CDN
+# de FarmaShop contesta 429 («demasiados pedidos») y se quedaban sin foto. Si
+# igual contesta 429, se espera y se prueba una vez más.
+POR_SERVIDOR = 2
+_semaforos: dict[tuple[int, str], asyncio.Semaphore] = {}
+
+
+def _turno(url: str) -> asyncio.Semaphore:
+    clave = (id(asyncio.get_running_loop()), urlsplit(url).netloc)
+    if clave not in _semaforos:
+        if len(_semaforos) > 200:
+            _semaforos.clear()
+        _semaforos[clave] = asyncio.Semaphore(POR_SERVIDOR)
+    return _semaforos[clave]
+
+
+def _espera_429(retry_after: str | None) -> float:
+    """Cuánto esperar después de un 429: lo que pide el servidor, entre 1 y 8
+    segundos; si no dice, 5 (Cloudflare, el de FarmaShop, corta por ráfaga y
+    a los 2 segundos todavía seguía cortando)."""
+    try:
+        return min(8.0, max(1.0, float(retry_after)))
+    except (TypeError, ValueError):
+        return 5.0
+
+
+async def _bajar(url: str, tope: int, agente: str | None = None, json_cuerpo: dict | None = None) -> bytes | None:
+    """Baja algo de internet con los cuidados de los links de las entregas
+    (materiales.py: solo servidores públicos, redirecciones controladas,
+    tope de tamaño). Con `json_cuerpo`, es un POST. None si no se pudo. Si
+    el servidor contesta 429, espera un poco y prueba una vez más. Se
+    reemplaza en las pruebas."""
+    from app.services import materiales
+
+    cabeceras = {"User-Agent": agente} if agente else {}
+    if json_cuerpo is not None:
+        cabeceras["Content-Type"] = "application/json"
+    try:
+        for intento in range(2):
+            async with _turno(url):
+                async with materiales.cliente_http() as cliente:
+                    r = await materiales._pedir(
+                        cliente, "POST" if json_cuerpo is not None else "GET", url, tope=tope,
+                        json_cuerpo=json_cuerpo, cabeceras=cabeceras or None,
+                    )
+            # Con «cf-mitigated» es el desafío anti-robots de Cloudflare, no
+            # un «esperá un poco»: insistir no sirve.
+            if r.estado != 429 or intento or r.cabeceras.get("cf-mitigated"):
+                break
+            await asyncio.sleep(_espera_429(r.cabeceras.get("retry-after")))
+        if r.estado != 200:
+            log.info("relacionados: %s contestó %s", url[:120], r.estado)
+            return None
+        return r.cuerpo
+    except Exception as exc:
+        log.info("relacionados: no se pudo bajar %s — %s", url[:120], exc)
+        return None
+
+
+def _es_link_web(url: str | None) -> bool:
+    return bool(url) and url.lower().startswith(("http://", "https://"))
+
+
+async def _foto_de_vtex_viejo(url: str) -> str | None:
+    """El Dorado (VTEX de antes) no pone la foto en la página: la da su API
+    de catálogo con el mismo final del link («…/galleta-…-140gr/p»)."""
+    partes = urlsplit(url)
+    datos = await _bajar(f"{partes.scheme}://{partes.netloc}/api/catalog_system/pub/products/search{partes.path}", 600_000)
+    if not datos:
+        return None
+    try:
+        producto = json.loads(datos)[0]
+        return producto["items"][0]["images"][0]["imageUrl"]
+    except Exception:
+        return None
+
+
+_HOSTS_MAGENTO = {"tienda.farmashop.com.uy", "botiga.farmashop.com.uy"}
+_FOTO_MAGENTO = "query F($s: String!) { products(search: $s, pageSize: 10) { items { sku small_image { url } } } }"
+
+
+async def _foto_de_magento(url: str, sku: str | None, nombre: str | None) -> str | None:
+    """FarmaShop y Botiga: algunos links que da su búsqueda no abren (404),
+    así que la foto se pide a su API (la misma de Buscar precios) por el
+    nombre, y se elige la del mismo SKU."""
+    if not (sku and nombre):
+        return None
+    partes = urlsplit(url)
+    datos = await _bajar(f"{partes.scheme}://{partes.netloc}/graphql", 300_000, _AGENTE_WEB,
+                         json_cuerpo={"query": _FOTO_MAGENTO, "variables": {"s": nombre}})
+    if not datos:
+        return None
+    try:
+        for item in json.loads(datos)["data"]["products"]["items"]:
+            if str(item.get("sku")) == str(sku):
+                return (item.get("small_image") or {}).get("url")
+    except Exception:
+        return None
+    return None
+
+
+async def foto_de_publicacion(url: str, sku: str | None = None, nombre: str | None = None) -> str | None:
+    """La foto de una publicación de otra cadena: la que la página declara
+    para compartirla (og:image), o la de su API en El Dorado, FarmaShop y
+    Botiga. Se recuerda un día."""
+    if not _es_link_web(url):
+        return None
+    ahora = time.monotonic()
+    guardada = _cache_fotos.get(url)
+    if guardada and ahora - guardada[0] < _VIGENCIA_FOTO_SEG:
+        return guardada[1]
+    foto: str | None = None
+    host = urlsplit(url).netloc or ""
+    if "eldorado.com.uy" in host and urlsplit(url).path.endswith("/p"):
+        foto = await _foto_de_vtex_viejo(url)
+    elif host in _HOSTS_MAGENTO:
+        foto = await _foto_de_magento(url, sku, nombre)
+    else:
+        pagina = await _bajar(url, 2_500_000)
+        if pagina:
+            m = _OG_IMAGE.search(pagina[:2_500_000].decode("utf-8", errors="replace"))
+            if m:
+                foto = (m.group(1) or m.group(2)).replace("&amp;", "&").strip()
+    if foto and foto.startswith("//"):
+        foto = "https:" + foto
+    if not _es_link_web(foto) or len(foto) > 500:
+        foto = None
+    _cache_fotos[url] = (ahora, foto)
+    _cache_fotos.move_to_end(url)
+    while len(_cache_fotos) > _TOPE_CACHE_FOTOS:
+        _cache_fotos.popitem(last=False)
+    return foto
+
+
+def _miniatura(datos: bytes) -> bytes | None:
+    """La foto achicada a LADO_MINIATURA, en JPEG: así cada una le cuesta a la
+    IA unos 130 tokens. None si no es una imagen."""
+    from PIL import Image
+
+    try:
+        img = Image.open(io.BytesIO(datos))
+        img.seek(0)
+        img = img.convert("RGB")
+        img.thumbnail((LADO_MINIATURA, LADO_MINIATURA))
+        salida = io.BytesIO()
+        img.save(salida, format="JPEG", quality=80)
+        return salida.getvalue()
+    except Exception:
+        return None
+
+
+async def miniatura_de(url: str | None, agente: str | None = None) -> bytes | None:
+    if not _es_link_web(url):
+        return None
+    datos = await _bajar(url, 4_000_000, agente)
+    return await asyncio.to_thread(_miniatura, datos) if datos else None
+
+
+_cache_miniaturas: OrderedDict[str, tuple[float, bytes | None]] = OrderedDict()
+_TOPE_CACHE_MINIATURAS = 400  # ~3 MB: cada una pesa unos 8 KB
+
+
+async def miniatura_para_ver(url: str | None) -> bytes | None:
+    """La foto de una publicación de otra cadena, achicada, para verla en la
+    pantalla: el navegador no puede pedírsela directo a cada cadena (la
+    política de seguridad de la página solo deja ver las fotos de Tienda
+    Inglesa). Siempre sale una JPEG hecha de nuevo, así que por acá no pasa
+    nada que no sea una imagen. Se recuerda un día; las que no se pudieron
+    bajar, cinco minutos (el CDN de FarmaShop a veces corta un rato con 429
+    justo después de buscar en su sitio). Doña Tina usa las mismas: así la
+    pantalla no las vuelve a pedir."""
+    if not _es_link_web(url):
+        return None
+    ahora = time.monotonic()
+    guardada = _cache_miniaturas.get(url)
+    if guardada and ahora - guardada[0] < (_VIGENCIA_FOTO_SEG if guardada[1] else 300):
+        return guardada[1]
+    jpeg = await miniatura_de(url)
+    _cache_miniaturas[url] = (ahora, jpeg)
+    _cache_miniaturas.move_to_end(url)
+    while len(_cache_miniaturas) > _TOPE_CACHE_MINIATURAS:
+        _cache_miniaturas.popitem(last=False)
+    return jpeg
+
+
+# ── Doña Tina mira ───────────────────────────────────────────────────────────
+
+async def _preguntar_a_dona_tina(bloques: list[dict], max_tokens: int) -> tuple[str, int, int]:
+    """Una pregunta con texto y fotos. Devuelve (texto, tokens de entrada, de
+    salida). Se reemplaza en las pruebas.
+
+    Con esfuerzo «low»: el modelo piensa antes de contestar y lo que piensa
+    sale del mismo `max_tokens` (ver debate_service._ask_claude). Sin el
+    freno, con 13 fotos gastó el techo entero pensando y no contestó nada
+    (probado el 03/12/2026)."""
+    import anthropic
+
+    from app.core.llm_retry import llm_call_with_retry
+
+    if not settings.ANTHROPIC_API_KEY:
+        raise RuntimeError("ANTHROPIC_API_KEY no configurado")
+    cliente = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
+    r = await llm_call_with_retry(lambda: cliente.messages.create(
+        model=settings.MODELO_IA, max_tokens=max_tokens, system=DONA_TINA_BASE,
+        output_config={"effort": "low"},
+        messages=[{"role": "user", "content": bloques}],
+    ), label="relacionados")
+    texto = "".join(b.text for b in r.content if getattr(b, "type", "") == "text")
+    if not texto and r.stop_reason == "max_tokens":
+        raise RuntimeError(f"gastó los {max_tokens} tokens pensando y no llegó a contestar")
+    return texto, r.usage.input_tokens, r.usage.output_tokens
+
+
+def _lado_a_lado(izquierda: bytes, derecha: bytes) -> bytes | None:
+    """Las dos fotos en una, la de Tienda a la izquierda: con cada una por
+    separado, Doña Tina a veces le adjudicaba a una cadena lo que veía en la
+    foto de otra (probado el 03/12/2026 con Bridge en GDU y El Dorado)."""
+    from PIL import Image
+
+    try:
+        a = Image.open(io.BytesIO(izquierda)).convert("RGB")
+        b = Image.open(io.BytesIO(derecha)).convert("RGB")
+    except Exception:
+        return None
+    alto = max(a.height, b.height)
+    lienzo = Image.new("RGB", (a.width + 8 + b.width, alto), "white")
+    lienzo.paste(a, (0, (alto - a.height) // 2))
+    lienzo.paste((170, 170, 170), (a.width + 3, 0, a.width + 5, alto))
+    lienzo.paste(b, (a.width + 8, (alto - b.height) // 2))
+    salida = io.BytesIO()
+    lienzo.save(salida, format="JPEG", quality=80)
+    return salida.getvalue()
+
+
+def _bloque_foto(jpeg: bytes) -> dict:
+    return {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                         "data": base64.b64encode(jpeg).decode("ascii")}}
+
+
+def _describir(p: dict) -> str:
+    partes = [f"[{p.get('tienda')}] {p.get('nombre')}"]
+    if p.get("marca"):
+        partes.append(f"marca: {p['marca']}")
+    precio = precio_vigente(p) if p.get("tienda") == TIENDA_INGLESA else p.get("precio")
+    if precio:
+        partes.append(f"precio: {p.get('moneda') or 'UYU'} {precio:g}")
+    codigo = codigo_util(p.get("barcode"))
+    if codigo:
+        partes.append(f"código: {codigo}" + (" (propio de la cadena)" if p.get("tienda") in TIENDAS_CON_CODIGO_PROPIO else ""))
+    return " · ".join(partes)
+
+
+_REGLAS = (
+    "Es el MISMO producto solo si coinciden la marca, la variante (sabor, versión, «light», «zero», "
+    "«retornable»/«descartable») y el tamaño o la cantidad (2 L no es 2,25 L; 100 g no es 140 g; un pack de 6 "
+    "no es una unidad). El código de barras ayuda, pero a veces es genérico: si el nombre o el tamaño dicen otra "
+    "cosa, no es el mismo. El precio puede ser distinto en cada cadena. Cada cadena lo escribe distinto: fijate "
+    "en lo que es. Si dudás, decí que no."
+)
+
+
+async def _usar(db, user_id, entrada: int, salida: int, usage: list[dict]) -> None:
+    usage.append({"provider": "anthropic", "model": settings.MODELO_IA, "input_tokens": entrada, "output_tokens": salida})
+    await dt._log_uso(db, user_id, ("anthropic", settings.MODELO_IA), entrada, salida)
+
+
+async def mirar_con_dona_tina(
+    ti: dict, foto_ti: bytes | None, candidatos: list[dict], fotos: list[bytes | None], *, db=None, user_id=None,
+) -> tuple[dict[int, dict] | None, list[dict]]:
+    """Doña Tina mira el de Tienda y cada candidato (datos y foto) y dice, de
+    cada uno, si es el mismo producto y si la foto es otra. Devuelve
+    ({índice: {"mismo", "foto", "por_que"}}, usage), o (None, usage) si no
+    pudo contestar."""
+    juntas = [_lado_a_lado(foto_ti, f) if foto_ti and f else None for f in fotos]
+    bloques: list[dict] = [{"type": "text", "text": (
+        "Tenés que decir cuáles de estos productos de otras cadenas son EXACTAMENTE el mismo producto que "
+        "vende Tienda Inglesa. Mirá los datos y las fotos: en la foto de cada número, a la IZQUIERDA está la "
+        "de Tienda Inglesa y a la DERECHA la de esa cadena.\n\n"
+        f"Tienda Inglesa: {_describir({**ti, 'tienda': TIENDA_INGLESA})}" + ("" if foto_ti else " (sin foto)")
+    )}]
+    if foto_ti and not all(juntas):
+        bloques.append(_bloque_foto(foto_ti))  # para los que no tienen foto propia
+    for n, (c, foto, junta) in enumerate(zip(candidatos, fotos, juntas), start=1):
+        bloques.append({"type": "text", "text": f"{n}. {_describir(c)}" + ("" if foto else " (sin foto)")})
+        if junta or foto:
+            bloques.append(_bloque_foto(junta or foto))
+    bloques.append({"type": "text", "text": (
+        f"{_REGLAS}\n\nDe la foto, comparada con la de Tienda Inglesa: «igual» si es el mismo envase, aunque "
+        "esté de otro ángulo; «distinta» si el envase cambió: mirá los detalles (los octógonos negros del "
+        "rotulado, el gramaje impreso, los colores, los textos y dónde está el logo); si uno tiene algo que el "
+        "otro no, es «distinta» (una de las dos es una foto vieja). «sin_foto» si falta alguna de las dos.\n"
+        "Contá también los octógonos negros de advertencia («EXCESO EN…») que se ven en el envase de Tienda "
+        "Inglesa y en el de cada cadena, el de la DERECHA (0 si no tiene o no se ven; null si no hay foto).\n\n"
+        'Devolvé SOLO un JSON: {"octogonos_tienda": 0, "resultados": [{"n": 1, "mismo": true, "foto": "igual", '
+        '"octogonos": 0, "por_que": "..."}]} con uno por cada número. «por_que»: cinco a diez palabras, solo si '
+        "no es el mismo o la foto es distinta."
+    )})
+    usage: list[dict] = []
+    try:
+        texto, entrada, salida = await _preguntar_a_dona_tina(bloques, max_tokens=TOKENS_PARA_PENSAR + 60 * len(candidatos))
+        await _usar(db, user_id, entrada, salida, usage)
+        respuesta = json.loads(dt._strip_json_fence(texto))
+        resultados = respuesta.get("resultados") or []
+    except Exception as exc:
+        log.warning("relacionados: Doña Tina no pudo mirar — %s", exc)
+        return None, usage
+    octogonos_ti = _cuantos(respuesta.get("octogonos_tienda")) if foto_ti else None
+    salida_por_n: dict[int, dict] = {}
+    for r in resultados:
+        n = r.get("n") if isinstance(r, dict) else None
+        if isinstance(n, int) and 1 <= n <= len(candidatos):
+            foto = r.get("foto") if r.get("foto") in ("igual", "distinta", "sin_foto") else None
+            por_que = str(r.get("por_que") or "")[:140] or None
+            octogonos = _cuantos(r.get("octogonos")) if fotos[n - 1] else None
+            if foto == "igual" and octogonos_ti is not None and octogonos is not None and octogonos != octogonos_ti:
+                # Si una tiene el rotulado y la otra no, una de las dos es vieja.
+                foto = "distinta"
+                por_que = por_que or f"Tiene {octogonos} octógonos y la de Tienda Inglesa {octogonos_ti}"
+            salida_por_n[n - 1] = {"mismo": bool(r.get("mismo")), "foto": foto, "por_que": por_que}
+    return salida_por_n, usage
+
+
+def _cuantos(valor) -> int | None:
+    """Los octógonos que contó Doña Tina, si es un número creíble (0 a 5)."""
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+        return None
+    return int(valor) if 0 <= valor <= 5 else None
+
+
+# ── Los gemelos de un producto de Tienda ─────────────────────────────────────
+
+def ti_como_dict(p: Producto) -> dict:
+    return {
+        "tienda": TIENDA_INGLESA, "sku": p.sku, "nombre": p.nombre, "marca": p.marca, "barcode": p.gtin,
+        "precio": p.precio, "oferta": p.oferta, "moneda": p.moneda or "UYU", "foto": p.foto,
+    }
+
+
+def _clave_publicacion(c: dict) -> str:
+    """La misma publicación aunque la traigan dos tiendas: GDU es un solo
+    catálogo para Disco, Devoto y Géant, y Botiga comparte el de FarmaShop."""
+    if c.get("tienda") in MIEMBROS_DE_GDU and c.get("sku"):
+        return f"gdu:{c['sku']}"
+    if c.get("tienda") in ("FarmaShop", "Botiga") and c.get("sku"):
+        return f"magento:{c['sku']}"
+    return _url_sin_query(c.get("url")) or f"{c.get('tienda')}:{c.get('nombre')}"
+
+
+async def buscar_gemelos(
+    ti_producto: Producto,
+    cadenas: list[str],
+    *,
+    usar_ia: bool,
+    cat: Catalogo | None = None,
+    incluir: dict | None = None,
+    buscar: Buscador | None = None,
+    db=None,
+    user_id=None,
+    tope_segundos: float = TOPE_SEGUNDOS,
+) -> dict:
+    """Busca el producto de Tienda en las `cadenas` (las de Buscar precios) y
+    devuelve los candidatos de cada tienda con su porcentaje y, si se pudo,
+    lo que dijo Doña Tina. `incluir`: un producto de una cadena que ya se
+    sabe que hay que mirar (el que se eligió en Buscar precios o en una
+    lista), aunque la búsqueda no lo traiga."""
+    ti = ti_como_dict(ti_producto)
+    gtin = codigo_util(ti_producto.gtin)
+    frec = frecuencias(cat) if cat else None
+    ti["distintivas"] = distintivas(ti_producto.nombre, ti_producto.marca, frec)
+    consultas = consultas_para(ti_producto.nombre, ti_producto.marca, frec)
+    pedidos: list[tuple[str, str]] = []
+    if gtin and es_gtin(gtin):
+        pedidos += [(gtin, c) for c in cadenas if c in CADENAS_QUE_BUSCAN_POR_CODIGO]
+    pedidos += [(q, c) for q in consultas for c in cadenas]
+
+    sin_tiempo: set[str] = set()
+    respondieron: set[str] = set()
+
+    async def uno(termino: str, cadena: str) -> list[tuple[str, dict]]:
+        try:
+            items = await asyncio.wait_for((buscar or buscar_en_una)(termino, cadena), timeout=tope_segundos)
+        except asyncio.TimeoutError:
+            sin_tiempo.add(cadena)
+            return []
+        except Exception as exc:
+            # No contestó (caída, bloqueo, error): va con las que no
+            # contestaron, no con las que «no lo tienen».
+            log.warning("relacionados: falló «%s» en %s — %s", termino, cadena, exc)
+            sin_tiempo.add(cadena)
+            return []
+        respondieron.add(cadena)
+        if termino == gtin:
+            # Si una cadena que busca por código trae un solo producto para el
+            # EAN, es ese (como en «Solo este producto»); si trae varios, el
+            # código es genérico ahí y no se le cree.
+            nombres = {(it.get("tienda"), normalizar(it.get("nombre") or "")) for it in items}
+            por_tienda = Counter(t for t, _ in nombres)
+            items = [{**it, "por_codigo": por_tienda[it.get("tienda")] == 1} for it in items]
+        return [(termino, it) for it in items]
+
+    tandas = await asyncio.gather(*(uno(t, c) for t, c in pedidos))
+    encontrados = [x for tanda in tandas for x in tanda]
+    if incluir:
+        encontrados.append((incluir.get("termino") or incluir.get("nombre") or "", {**incluir}))
+    publicaciones = agrupar(encontrados)
+
+    # El puntaje de cada una y las mejores de cada tienda.
+    candidatos: list[dict] = []
+    for c in publicaciones.values():
+        p = puntaje(ti, c)
+        c.update(coincidencia=p["total"], detalle=p["detalle"])
+        if c["coincidencia"] >= MINIMO_PARA_MOSTRAR or (incluir and _clave_publicacion(c) == _clave_publicacion(incluir)):
+            candidatos.append(c)
+    candidatos.sort(key=lambda c: (c["tienda"], -c["coincidencia"]))
+    por_tienda: dict[str, list[dict]] = {}
+    for c in candidatos:
+        por_tienda.setdefault(c["tienda"], [])
+        if len(por_tienda[c["tienda"]]) < POR_TIENDA:
+            por_tienda[c["tienda"]].append(c)
+    candidatos = [c for lista in por_tienda.values() for c in lista]
+
+    # Las fotos: la de Tienda y la de cada publicación distinta (GDU, una
+    # sola para Disco, Devoto y Géant), las de mayor puntaje primero.
+    unicas: dict[str, list[dict]] = {}
+    for c in sorted(candidatos, key=lambda c: -c["coincidencia"]):
+        unicas.setdefault(_clave_publicacion(c), []).append(c)
+    claves = list(unicas)[:TOPE_FOTOS_IA]
+    links = await asyncio.gather(*(
+        foto_de_publicacion(unicas[k][0]["url"], unicas[k][0].get("sku"), unicas[k][0].get("nombre")) for k in claves
+    ))
+    for k, link in zip(claves, links):
+        for c in unicas[k]:
+            c["imagen"] = link
+
+    usage: list[dict] = []
+    ia = "sin_permiso"
+    if usar_ia and candidatos:
+        foto_ti_url = url_de_foto(ti_producto.foto, FOTO_TI_PARA_IA)
+        fotos = await asyncio.gather(
+            miniatura_de(foto_ti_url, _UA_TIENDA),
+            *(miniatura_para_ver(unicas[k][0].get("imagen")) for k in claves),
+        )
+        representantes = [unicas[k][0] for k in claves]
+        veredictos, usage = await mirar_con_dona_tina(
+            ti, fotos[0], representantes, list(fotos[1:]), db=db, user_id=user_id,
+        )
+        if veredictos is None:
+            ia = "fallo"
+        else:
+            ia = "usada"
+            for i, k in enumerate(claves):
+                v = veredictos.get(i)
+                for c in unicas[k]:
+                    c["ia"] = v["mismo"] if v else None
+                    c["foto"] = v["foto"] if v else None
+                    c["por_que"] = v["por_que"] if v else None
+    elif usar_ia:
+        ia = "no_hizo_falta"
+
+    # Lo sugerido: uno por tienda, el que Doña Tina confirmó con más puntaje
+    # (o, sin ella, el de más puntaje si pasa SUGERIDO_SIN_IA).
+    for lista in por_tienda.values():
+        for c in lista:
+            c.setdefault("ia", None)
+            c.setdefault("foto", None)
+            c.setdefault("por_que", None)
+            c.setdefault("imagen", None)
+            c["sugerido"] = False
+            c["como"] = "codigo" if c["detalle"].get("codigo") else "parecido"
+            if c["ia"]:
+                c["como"] = "ia" if not c["detalle"].get("codigo") else "codigo"
+        if ia == "usada":
+            elegibles = [c for c in lista if c["ia"]]
+        else:
+            elegibles = [c for c in lista if c["coincidencia"] >= SUGERIDO_SIN_IA and c["detalle"].get("tamano") is not False]
+        if elegibles:
+            max(elegibles, key=lambda c: c["coincidencia"])["sugerido"] = True
+
+    encontradas = {cadena_de(c["tienda"]) for c in candidatos}
+    for c in candidatos:
+        c.pop("por_codigo", None)
+        c["cadena"] = cadena_de(c["tienda"])
+    candidatos.sort(key=lambda c: (not c["sugerido"], c["cadena"], c["tienda"], -c["coincidencia"]))
+    return {
+        "candidatos": candidatos,
+        "consultas": consultas,
+        "sin_encontrar": [c for c in cadenas if c not in encontradas and c not in sin_tiempo],
+        "sin_tiempo": sorted(c for c in sin_tiempo if c not in encontradas),
+        "ia": ia,
+        "usage_items": usage,
+    }
+
+
+# ── El producto de Tienda para uno de la competencia ─────────────────────────
+
+def opciones_ti(cat: Catalogo, producto: dict, tope: int = OPCIONES_TI) -> list[tuple[Producto, dict]]:
+    """Los productos de Tienda que pueden ser `producto` (de otra cadena), con
+    su puntaje: primero el del mismo código de barras, después los más
+    parecidos (de mismo_producto.candidatos_ti)."""
+    from app.services.mismo_producto import candidatos_ti
+
+    vistos: dict[str, Producto] = {}
+    codigo = _codigo_comparable(producto)
+    if codigo and codigo in cat.por_gtin:
+        vistos[cat.por_gtin[codigo].sku] = cat.por_gtin[codigo]
+    for p in candidatos_ti(cat, producto["nombre"], producto.get("marca"), tope=15):
+        vistos.setdefault(p.sku, p)
+    # Acá no se usan las palabras que distinguen: las raras del nombre de otra
+    # cadena suelen ser de cómo escribe ella («Incluye Envase»), no del producto.
+    puntuados = [(p, puntaje(ti_como_dict(p), producto)) for p in vistos.values()]
+    puntuados.sort(key=lambda pp: -pp[1]["total"])
+    return [(p, pt) for p, pt in puntuados if pt["total"] >= MINIMO_PARA_MOSTRAR][:tope]
+
+
+async def elegir_ti_con_dona_tina(
+    productos: list[dict], opciones: list[list[Producto]], *, db=None, user_id=None,
+) -> tuple[list[str | None] | None, list[dict]]:
+    """Para cada producto de otra cadena, cuál de sus opciones de Tienda es el
+    mismo (o ninguno). Una sola pregunta para varios (las listas enteras van
+    de a TANDA_LISTA). Devuelve ([sku o None por producto], usage) o (None,
+    usage) si no pudo."""
+    texto = [
+        "Para cada producto de otra cadena, decí cuál de los productos de Tienda Inglesa que se le parecen es "
+        "EXACTAMENTE el mismo, o ninguno.\n"
+    ]
+    for i, (p, ops) in enumerate(zip(productos, opciones), start=1):
+        texto.append(f"\nProducto {i}: {_describir(p)}")
+        for j, o in enumerate(ops, start=1):
+            texto.append(f"  {i}.{j} {_describir({**ti_como_dict(o), 'tienda': TIENDA_INGLESA})}")
+    texto.append(
+        f"\n{_REGLAS}\n\nDevolvé SOLO un JSON: {{\"elegidos\": {{\"1\": 2, \"2\": null}}}} con, para cada número "
+        "de producto, el número de la opción de Tienda Inglesa que es el mismo (2 = la opción 1.2) o null."
+    )
+    usage: list[dict] = []
+    try:
+        respuesta, entrada, salida = await _preguntar_a_dona_tina(
+            [{"type": "text", "text": "\n".join(texto)}], max_tokens=TOKENS_PARA_PENSAR + 20 * len(productos),
+        )
+        await _usar(db, user_id, entrada, salida, usage)
+        elegidos = json.loads(dt._strip_json_fence(respuesta)).get("elegidos") or {}
+    except Exception as exc:
+        log.warning("relacionados: Doña Tina no pudo elegir el de Tienda — %s", exc)
+        return None, usage
+    salida_skus: list[str | None] = []
+    for i, ops in enumerate(opciones, start=1):
+        j = elegidos.get(str(i))
+        salida_skus.append(ops[j - 1].sku if isinstance(j, int) and 1 <= j <= len(ops) else None)
+    return salida_skus, usage
+
+
+def elegir_ti_sin_ia(opciones: list[tuple[Producto, dict]]) -> Producto | None:
+    """Sin Doña Tina: el primero si pasa SUGERIDO_SIN_IA, no tiene un tamaño
+    distinto y le saca ventaja al segundo (si no, no se elige ninguno)."""
+    if not opciones:
+        return None
+    p, pt = opciones[0]
+    if pt["total"] < SUGERIDO_SIN_IA or pt["detalle"].get("tamano") is False:
+        return None
+    if len(opciones) > 1 and opciones[1][1]["total"] > pt["total"] - 8:
+        return None
+    return p
+
+
+# ── Guardar ──────────────────────────────────────────────────────────────────
+
+def _corto(texto: str | None, largo: int) -> str | None:
+    texto = (texto or "").strip()
+    return texto[:largo] or None
+
+
+def _ti_a_relacion(rel, p: Producto) -> None:
+    rel.ti_nombre = p.nombre[:300]
+    rel.ti_marca = _corto(p.marca, 120)
+    rel.ti_moneda = p.moneda or "UYU"
+    rel.ti_precio = p.precio
+    rel.ti_oferta = p.oferta
+    rel.ti_foto = p.foto if p.foto and len(p.foto) <= 200 else None
+    rel.ti_gtin = _corto(p.gtin, 20)
+
+
+def item_como_dict(it) -> dict:
+    return {
+        "tienda": it.tienda, "nombre": it.nombre, "precio": it.precio_actual, "moneda": it.moneda,
+        "sku": it.sku, "barcode": it.barcode, "url": it.url, "sucursal_id": it.sucursal_id,
+        "termino": it.termino_busqueda,
+    }
+
+
+def _mismo_item(it, p: dict) -> bool:
+    if it.tienda != p.get("tienda"):
+        return False
+    if p.get("sku") and it.sku:
+        return it.sku == p["sku"] and (it.sucursal_id or None) == (p.get("sucursal_id") or None)
+    return (_url_sin_query(it.url) == _url_sin_query(p.get("url"))
+            and normalizar(it.nombre) == normalizar(p.get("nombre") or ""))
+
+
+def _foto_distinta(valor) -> bool | None:
+    return {"distinta": True, "igual": False}.get(valor) if isinstance(valor, str) else None
+
+
+async def guardar_relacion(
+    db, lista, ti_producto: Producto, *, productos: list[dict] = (), item_ids: list[int] = (),
+    como_por_item: dict[int, str] | None = None, user_id: int | None = None,
+):
+    """Guarda (o completa) la relación del producto de Tienda en la `lista`:
+    los `productos` de las otras cadenas entran como ítems de la lista (si ya
+    estaban, se les pone la relación) y los `item_ids` de la lista se suman
+    tal cual. La lista pasa a ser «relacionada». Devuelve la relación."""
+    from sqlalchemy import select
+
+    from app.models.relacion import Relacion
+    from app.models.watchlist_item import WatchlistItem
+    from app.models.watchlist_precio_historial import WatchlistPrecioHistorial
+
+    rel = (await db.execute(
+        select(Relacion).where(Relacion.watchlist_id == lista.id, Relacion.ti_sku == ti_producto.sku)
+    )).scalar_one_or_none()
+    if rel is None:
+        rel = Relacion(watchlist_id=lista.id, ti_sku=ti_producto.sku, ti_nombre=ti_producto.nombre[:300],
+                       creado_por_id=user_id)
+        db.add(rel)
+    _ti_a_relacion(rel, ti_producto)
+    await db.flush()
+
+    ti = ti_como_dict(ti_producto)
+    existentes = list((await db.execute(
+        select(WatchlistItem).where(WatchlistItem.watchlist_id == lista.id)
+    )).scalars().all())
+    pedidos = set(item_ids)
+    for it in existentes:
+        if it.id in pedidos:
+            it.relacion_id = rel.id
+            it.coincidencia = puntaje(ti, item_como_dict(it))["total"]
+            it.como = (como_por_item or {}).get(it.id) or it.como or "a_mano"
+
+    nuevos = []
+    for p in productos:
+        como = p.get("como") if p.get("como") in COMO_VALIDOS else "a_mano"
+        coincidencia = puntaje(ti, {**p, "por_codigo": como == "codigo"})["total"]
+        imagen = p.get("imagen") if _es_link_web(p.get("imagen")) and len(p["imagen"]) <= 500 else None
+        foto = _foto_distinta(p.get("foto"))
+        ya = next((it for it in existentes if _mismo_item(it, p)), None)
+        if ya:
+            ya.relacion_id, ya.coincidencia, ya.como = rel.id, coincidencia, como
+            ya.imagen = imagen or ya.imagen
+            ya.foto_distinta = foto if foto is not None else ya.foto_distinta
+            continue
+        it = WatchlistItem(
+            watchlist_id=lista.id, tienda=p["tienda"][:50], sku=_corto(p.get("sku"), 120), nombre=p["nombre"][:300],
+            termino_busqueda=(p.get("termino") or p["nombre"])[:200], url=p["url"][:500],
+            precio_actual=p["precio"], moneda=(p.get("moneda") or "UYU")[:10],
+            sucursal_id=_corto(p.get("sucursal_id"), 50), sucursal_nombre=_corto(p.get("sucursal_nombre"), 200),
+            precio_lista=p.get("precio_lista") if (p.get("precio_lista") or 0) > (p.get("precio") or 0) else None,
+            barcode=_corto(p.get("barcode"), 40), relacion_id=rel.id, coincidencia=coincidencia, como=como,
+            imagen=imagen, foto_distinta=foto,
+        )
+        db.add(it)
+        existentes.append(it)
+        nuevos.append(it)
+    await db.flush()
+    # El precio del día en que se relacionó: así, desde el primer cambio, se
+    # ve de cuánto a cuánto pasó.
+    for it in nuevos:
+        db.add(WatchlistPrecioHistorial(watchlist_item_id=it.id, precio=it.precio_actual, moneda=it.moneda))
+    lista.tipo = "relacionada"
+    return rel
+
+
+# ── Una lista entera ─────────────────────────────────────────────────────────
+
+def _seguro_sin_ia(opciones: list[tuple[Producto, dict]]) -> bool:
+    """El primero es el mismo sin preguntar: mismo código de barras, mismo
+    tamaño y misma marca (o no se sabe) y pasa SUGERIDO_SIN_IA."""
+    if not opciones:
+        return False
+    detalle, total = opciones[0][1]["detalle"], opciones[0][1]["total"]
+    return (detalle.get("codigo") is True and detalle.get("tamano") is not False
+            and detalle.get("marca") is not False and total >= SUGERIDO_SIN_IA)
+
+
+async def relacionar_lista(db, lista, cat: Catalogo, *, usar_ia: bool, user_id: int | None = None) -> dict:
+    """«Doña Tina, relacioná esta lista con los productos de Tienda»: para
+    cada producto de la lista que todavía no tiene par (hasta
+    TOPE_ITEMS_LISTA), el mismo de Tienda Inglesa. Primero por el código de
+    barras (si todo lo demás coincide); el resto se lo pregunta a Doña Tina
+    de a TANDA_LISTA, con los productos de Tienda más parecidos de cada uno.
+    Los que caen en el mismo producto de Tienda quedan en la misma relación."""
+    from sqlalchemy import select
+
+    from app.models.watchlist_item import WatchlistItem
+
+    sueltos = list((await db.execute(
+        select(WatchlistItem).where(WatchlistItem.watchlist_id == lista.id, WatchlistItem.relacion_id.is_(None))
+        .order_by(WatchlistItem.id)
+    )).scalars().all())
+    tanda_total, quedan = sueltos[:TOPE_ITEMS_LISTA], max(0, len(sueltos) - TOPE_ITEMS_LISTA)
+    productos = [item_como_dict(it) for it in tanda_total]
+    opciones = await asyncio.to_thread(lambda: [opciones_ti(cat, p) for p in productos])
+
+    elegidos: dict[int, tuple[str, str]] = {}  # índice → (sku de Tienda, cómo)
+    preguntar: list[int] = []
+    for i, ops in enumerate(opciones):
+        if _seguro_sin_ia(ops):
+            elegidos[i] = (ops[0][0].sku, "codigo")
+        elif ops:
+            preguntar.append(i)
+
+    usage: list[dict] = []
+    ia = "sin_permiso" if not usar_ia else ("usada" if preguntar else "no_hizo_falta")
+    for desde in range(0, len(preguntar), TANDA_LISTA):
+        tanda = preguntar[desde:desde + TANDA_LISTA]
+        respuesta = None
+        if usar_ia:
+            respuesta, u = await elegir_ti_con_dona_tina(
+                [productos[i] for i in tanda], [[p for p, _ in opciones[i]] for i in tanda], db=db, user_id=user_id,
+            )
+            usage += u
+            if respuesta is None:
+                ia = "fallo"
+        for n, i in enumerate(tanda):
+            if respuesta is not None:
+                if respuesta[n]:
+                    elegidos[i] = (respuesta[n], "ia")
+            else:
+                p = elegir_ti_sin_ia(opciones[i])
+                if p:
+                    elegidos[i] = (p.sku, "parecido")
+
+    por_sku: dict[str, list[int]] = {}
+    for i, (sku, _) in elegidos.items():
+        por_sku.setdefault(sku, []).append(i)
+    codigos = []
+    for sku, indices in por_sku.items():
+        if sku not in cat.por_sku:
+            continue
+        rel = await guardar_relacion(
+            db, lista, cat.por_sku[sku], item_ids=[tanda_total[i].id for i in indices],
+            como_por_item={tanda_total[i].id: elegidos[i][1] for i in indices}, user_id=user_id,
+        )
+        codigos.append(rel.codigo)
+    sin_par = [tanda_total[i].nombre for i in range(len(tanda_total)) if i not in elegidos]
+    return {
+        "relacionados": len(elegidos), "relaciones": codigos, "sin_par": sin_par[:30],
+        "cantidad_sin_par": len(sin_par), "quedan": quedan, "ia": ia, "usage_items": usage,
+    }
+
+
+# ── Las fotos de una relación ────────────────────────────────────────────────
+
+async def revisar_fotos(db, rel, items: list, *, user_id: int | None = None) -> tuple[list[dict], str, list[dict]]:
+    """Doña Tina compara la foto de Tienda con la de cada producto de la
+    relación (las que falten se buscan): marca las que son otra foto (para
+    reclamarle al proveedor) y avisa si alguno no le parece el mismo.
+    Devuelve ([{id, mismo, foto, por_que}], estado de la IA, usage)."""
+    items = items[:TOPE_FOTOS_IA]
+    faltan = [it for it in items if not it.imagen]
+    links = await asyncio.gather(*(foto_de_publicacion(it.url, it.sku, it.nombre) for it in faltan))
+    for it, link in zip(faltan, links):
+        it.imagen = link
+    fotos = await asyncio.gather(
+        miniatura_de(url_de_foto(rel.ti_foto, FOTO_TI_PARA_IA), _UA_TIENDA),
+        *(miniatura_para_ver(it.imagen) for it in items),
+    )
+    ti = {"nombre": rel.ti_nombre, "marca": rel.ti_marca, "barcode": rel.ti_gtin, "precio": rel.ti_precio,
+          "oferta": rel.ti_oferta, "moneda": rel.ti_moneda}
+    # La misma publicación con la misma foto (Disco, Devoto y Géant comparten
+    # la de GDU) va una sola vez: menos fotos, menos costo y menos confusión.
+    unicos: dict[tuple, int] = {}
+    for i, it in enumerate(items):
+        unicos.setdefault((_clave_publicacion(item_como_dict(it)), it.imagen), i)
+    orden = list(unicos.values())
+    veredictos, usage = await mirar_con_dona_tina(
+        ti, fotos[0], [item_como_dict(items[i]) for i in orden], [fotos[1 + i] for i in orden],
+        db=db, user_id=user_id,
+    )
+    if veredictos is None:
+        return [], "fallo", usage
+    de_cada = {i: veredictos.get(k) for k, i in enumerate(orden)}
+    salida = []
+    for i, it in enumerate(items):
+        v = de_cada.get(unicos[(_clave_publicacion(item_como_dict(it)), it.imagen)])
+        if not v:
+            continue
+        it.foto_distinta = _foto_distinta(v["foto"])
+        salida.append({"id": it.id, **v})
+    return salida, "usada", usage
+
+
+# ── Lo que lee la pantalla ───────────────────────────────────────────────────
+
+def relacion_como_json(rel, cat: Catalogo | None = None) -> dict:
+    """La relación para la pantalla: lo guardado de Tienda Inglesa o, si el
+    catálogo ya está en memoria, el precio de hoy."""
+    p = cat.por_sku.get(rel.ti_sku) if cat else None
+    return {
+        "id": rel.id, "codigo": rel.codigo, "watchlist_id": rel.watchlist_id, "ti_sku": rel.ti_sku,
+        "ti_nombre": p.nombre if p else rel.ti_nombre,
+        "ti_marca": p.marca if p else rel.ti_marca,
+        "ti_moneda": (p.moneda if p else rel.ti_moneda) or "UYU",
+        "ti_precio": p.precio if p else rel.ti_precio,
+        "ti_oferta": p.oferta if p else rel.ti_oferta,
+        "ti_foto": url_de_foto(p.foto if p else rel.ti_foto, FOTO_CHICA),
+        "ti_gtin": p.gtin if p else rel.ti_gtin,
+        "created_at": rel.created_at.isoformat() if rel.created_at else None,
+        "ultimo_chequeo": rel.ultimo_chequeo.isoformat() if rel.ultimo_chequeo else None,
+    }
+
+
+async def relaciones_de(db, watchlist_ids: list[int]) -> dict[int, list[dict]]:
+    from sqlalchemy import select
+
+    from app.models.relacion import Relacion
+    from app.services.productos_ti import catalogo_si_esta
+
+    if not watchlist_ids:
+        return {}
+    cat = catalogo_si_esta()
+    filas = (await db.execute(
+        select(Relacion).where(Relacion.watchlist_id.in_(watchlist_ids)).order_by(Relacion.id)
+    )).scalars().all()
+    salida: dict[int, list[dict]] = {}
+    for rel in filas:
+        salida.setdefault(rel.watchlist_id, []).append(relacion_como_json(rel, cat))
+    return salida
+
+
+async def precios_anteriores(db, item_ids: list[int]) -> dict[int, dict]:
+    """El precio de antes del último cambio de cada ítem (de su historial),
+    para ver «de cuánto a cuánto»."""
+    from sqlalchemy import func, select
+
+    from app.models.watchlist_precio_historial import WatchlistPrecioHistorial as H
+
+    if not item_ids:
+        return {}
+    orden = func.row_number().over(partition_by=H.watchlist_item_id, order_by=(H.checked_at.desc(), H.id.desc()))
+    sub = select(H.watchlist_item_id, H.precio, H.moneda, H.checked_at, orden.label("n")).where(
+        H.watchlist_item_id.in_(item_ids)
+    ).subquery()
+    filas = (await db.execute(select(sub).where(sub.c.n <= 2))).all()
+    por_item: dict[int, list] = {}
+    for f in filas:
+        por_item.setdefault(f.watchlist_item_id, []).append(f)
+    salida = {}
+    for item_id, fs in por_item.items():
+        if len(fs) == 2:
+            nuevo, viejo = sorted(fs, key=lambda f: f.n)
+            salida[item_id] = {"precio": viejo.precio, "moneda": viejo.moneda,
+                               "desde": nuevo.checked_at.isoformat() if nuevo.checked_at else None}
+    return salida
+
+
+# ── El chequeo diario ────────────────────────────────────────────────────────
+
+async def poner_al_dia_ti(db) -> int:
+    """Pone al día los datos de Tienda Inglesa de las relaciones de listas
+    activas (precio, oferta, nombre, foto) con el catálogo del feed. Lo
+    llama el chequeo diario de las listas, después de chequear las otras
+    cadenas. Devuelve cuántas relaciones miró."""
+    from datetime import datetime, timezone
+
+    from sqlalchemy import select
+
+    from app.models.relacion import Relacion
+    from app.models.watchlist import Watchlist
+    from app.services import productos_ti
+
+    relaciones = list((await db.execute(
+        select(Relacion).join(Watchlist, Watchlist.id == Relacion.watchlist_id).where(Watchlist.estado == "activa")
+    )).scalars().all())
+    if not relaciones:
+        return 0
+    cat = await productos_ti.catalogo()
+    ahora = datetime.now(timezone.utc)
+    for rel in relaciones:
+        p = cat.por_sku.get(rel.ti_sku)
+        if p:
+            _ti_a_relacion(rel, p)
+        rel.ultimo_chequeo = ahora
+    await db.commit()
+    return len(relaciones)
