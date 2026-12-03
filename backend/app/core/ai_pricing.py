@@ -22,6 +22,15 @@ _PRICING: dict[tuple[str, str], dict[str, Decimal]] = {
     ("openai", "gpt-4o-search-preview"): {"input": Decimal("2.50"), "output": Decimal("10.00")},
     ("openai", "gpt-5.4"): {"input": Decimal("2.00"), "output": Decimal("10.00")},
     ("groq", "llama-3.3-70b-versatile"): {"input": Decimal("0.59"), "output": Decimal("0.79")},
+    # Clara (03/12/2026). No son tokens: cada fila guarda en la entrada lo
+    # que se cobra, y el precio va por millón de esas unidades.
+    # - La búsqueda web de la API de Claude: US$10 cada mil búsquedas.
+    ("anthropic", "web_search"): {"input": Decimal("10000.00"), "output": Decimal("0")},
+    # - La voz de Azure Speech: por caracteres (US$15 el millón la neuronal,
+    #   US$22 la HD), y su oído (audio corto): por segundos (US$1 la hora).
+    ("azure", "tts-neural"): {"input": Decimal("15.00"), "output": Decimal("0")},
+    ("azure", "tts-neural-hd"): {"input": Decimal("22.00"), "output": Decimal("0")},
+    ("azure", "stt-corto"): {"input": Decimal("277.78"), "output": Decimal("0")},
 }
 
 
