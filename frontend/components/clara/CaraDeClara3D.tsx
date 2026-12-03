@@ -39,10 +39,12 @@ function sinSuscripcion() {
   return () => {}
 }
 
-/** Si el navegador tiene WebGL 2 (three.js no anda sin él). */
+/** Si el navegador tiene WebGL 2 (three.js no anda sin él). El contexto de la prueba se suelta enseguida. */
 export function hayWebGL2(): boolean {
   try {
-    return !!document.createElement('canvas').getContext('webgl2')
+    const gl = document.createElement('canvas').getContext('webgl2')
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    return !!gl
   } catch {
     return false
   }
@@ -115,7 +117,6 @@ export default function CaraDeClara3D({
 }) {
   const { t } = useTranslation()
   const reducido = useMovimientoReducido()
-  const lienzoRef = useRef<HTMLCanvasElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const escenaRef = useRef<EscenaDeClara | null>(null)
   const [cargando, setCargando] = useState(true)
@@ -132,9 +133,8 @@ export default function CaraDeClara3D({
   useEffect(() => { avisos.current = { onFallo, onLista } })
 
   useEffect(() => {
-    const lienzo = lienzoRef.current
     const panel = panelRef.current
-    if (!lienzo || !panel) return
+    if (!panel) return
     let vivo = true
     let escena: EscenaDeClara | null = null
     let observador: ResizeObserver | null = null
@@ -149,6 +149,14 @@ export default function CaraDeClara3D({
       fallar('sin_webgl')
       return
     }
+    // Un lienzo nuevo en cada intento: el navegador da el mismo contexto WebGL
+    // para un mismo lienzo, y el destruir() de la escena anterior (React
+    // StrictMode en desarrollo, o al cambiar «reducir movimiento» con la
+    // página abierta) mataba el de la nueva (revisión del 03/12/2026).
+    const lienzo = document.createElement('canvas')
+    lienzo.className = 'clara3d-lienzo'
+    lienzo.setAttribute('aria-hidden', 'true')
+    panel.appendChild(lienzo)
     const tope = setTimeout(() => { if (!escena) fallar('no_cargo') }, ESPERA_DE_CARGA_MS)
     const boca = () => {
       const f = reloj.current.frase
@@ -222,6 +230,7 @@ export default function CaraDeClara3D({
       observador?.disconnect()
       escena?.destruir()
       escenaRef.current = null
+      lienzo.remove()
     }
     // La escena se arma una vez (y de nuevo si cambia el movimiento reducido).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -266,7 +275,7 @@ export default function CaraDeClara3D({
           </g>
         </svg>
       </div>
-      <canvas ref={lienzoRef} className="clara3d-lienzo" aria-hidden />
+      {/* El lienzo de la escena lo agrega el efecto (uno nuevo en cada intento). */}
       <div className="clara3d-hud" aria-hidden>
         <div className="lineas" />
         <div className="barrido" />
