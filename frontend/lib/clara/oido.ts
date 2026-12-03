@@ -76,8 +76,31 @@ export function alCortarseLaEscucha(
   return seguirEscuchando(codigo, cuenta, ahora)
 }
 
-/** Lo que no anda del micrófono, para decírselo a la persona con palabras de Clara. */
-export type ProblemaDelMicrofono = 'sin_permiso' | 'no_deja' | 'sin_microfono' | 'sin_conexion' | 'se_corto'
+/**
+ * Lo que no anda del micrófono, para decírselo a la persona con palabras de
+ * Clara. Del oído del servidor (Firefox): «tope_del_dia», ya escuchó lo que
+ * podía por hoy; «muy_seguido», muchos audios en un minuto; «sin_servicio»,
+ * el servicio de voz no anda (Azure caído, la cuota agotada, la clave mal
+ * cargada): no es la conexión de quien habla.
+ */
+export type ProblemaDelMicrofono =
+  | 'sin_permiso' | 'no_deja' | 'sin_microfono' | 'sin_conexion' | 'se_corto'
+  | 'tope_del_dia' | 'muy_seguido' | 'sin_servicio'
+
+/**
+ * El problema del oído del servidor según lo que contestó POST
+ * /clara/escuchar (que no fue un 200). null si no hay nada que decir: un
+ * audio muy largo o que no se entiende es como no haber oído, y sigue
+ * escuchando. Revisión del 03/12/2026: un 502 (Azure caído) decía «el
+ * navegador necesita conexión a internet» y el límite por minuto se tomaba
+ * como el tope del día.
+ */
+export function problemaDelOidoDelServidor(estado: number, topeDelDia: boolean): ProblemaDelMicrofono | null {
+  if (estado === 413 || estado === 415 || estado === 422) return null
+  if (estado === 429) return topeDelDia ? 'tope_del_dia' : 'muy_seguido'
+  if (estado === 401 || estado === 403) return 'no_deja'
+  return 'sin_servicio'
+}
 
 /**
  * El problema del micrófono según el código del navegador; null si no hay

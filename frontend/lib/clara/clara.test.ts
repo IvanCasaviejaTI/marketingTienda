@@ -17,10 +17,30 @@ import {
   type CondicionesParaArrancar, type EstadoClara,
 } from './estado'
 import {
-  CUENTA_NUEVA, MAX_REINICIOS_POR_MINUTO, REINICIO_MS, alCortarseLaEscucha, problemaDelMicrofono, seguirEscuchando,
+  CUENTA_NUEVA, MAX_REINICIOS_POR_MINUTO, REINICIO_MS, alCortarseLaEscucha, problemaDelMicrofono, problemaDelOidoDelServidor,
+  seguirEscuchando,
   type CuentaDeReinicios,
 } from './oido'
 import { DICHOS, dichoDeError, nombreDePila, primerSaludo, saludoDeNuevo } from './dichos'
+import { bloquesDeTexto, fueraDelCodigo } from './frases'
+import { fuentesValidas } from './eventos'
+import {
+  COLOR_DE_ESTADO, CUADROS_MINIMOS, GESTOS, MEDIR_DESDE_MS, PARPADO, RECORDAR_LENTA_MS, VISEMA_OCULUS, azarFijo, caraAlEntrar,
+  cuadrosPorSegundo, factorDeVolumen, parpadeo, pesosDeBoca, poseEn, sacada, suave, tramoEn, trasMedir, visemaOculus,
+} from './escena3d'
+import {
+  aPedir, bordesDeLaVoz, envolvente, esElTopeDelDia, estirarLinea, formatoDeGrabacion, lineaParaElAudio, marcar, msDeLaFrase,
+  nivelDeLaFrase,
+  nivelEn, queHacerConLaPrimera, remuestrear, trasUnFalloDelServidor, wavPcm16, type FraseEnCola,
+} from './audio'
+import {
+  MotorDeVoz, type AudioDeLaVoz, type Caida, type PuertosDeLaVoz, type RespuestaDeVoz, type VistaDeLaVoz,
+} from './motor-de-voz'
+import type { FraseQueSuena } from './audio'
+import {
+  SILENCIO_FIN_DE_TURNO_MS, SILENCIO_PARA_REEMPEZAR_MS, TURNO_MAXIMO_MS, UMBRAL_MINIMO, elNavegadorNoAnda, elegirOido, esFirefox,
+  esVoz, nuevoDetector, paso, reempezar, type CondicionesDelOido, type EventoDelTurno,
+} from './turno'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -66,6 +86,16 @@ const enDos = partirEnFrases(larga, true).frases
 ok('una frase de 250 caracteres sale en dos', enDos.length === 2 && enDos.every(f => f.length <= MAX_FRASE),
   JSON.stringify(enDos.map(f => f.length)))
 igual('…y no se pierde nada', enDos.join(' '), larga)
+// Revisión del 03/12/2026: sin ningún espacio se cortaba a los 180 justo, y
+// un emoji en ese lugar quedaba partido (una mitad suelta en cada frase: el
+// servidor de la voz la rechazaba).
+const mitadSuelta = (s: string) => /[\ud800-\udbff]$/.test(s) || /^[\udc00-\udfff]/.test(s)
+const sinEspacios = 'x'.repeat(MAX_FRASE - 1) + '😀' + 'y'.repeat(30)
+const partidaSinEspacios = partirEnFrases(sinEspacios, true).frases
+ok('sin espacios, no parte un emoji en dos', partidaSinEspacios.length === 2 && !partidaSinEspacios.some(mitadSuelta),
+  JSON.stringify(partidaSinEspacios.map(f => f.length)))
+igual('…y no se pierde nada', partidaSinEspacios.join(''), sinEspacios)
+igual('…sin emoji en el corte, a los 180 como siempre', partirEnFrases('z'.repeat(200), true).frases.map(f => f.length), [MAX_FRASE, 20])
 const conComa = 'a'.repeat(30) + ', ' + 'b'.repeat(40) + ', después sigue la primera frase. Y otra.'
 igual('la primera frase se corta en la primera coma después de 60', partirEnFrases(conComa, true, true).frases,
   ['a'.repeat(30) + ', ' + 'b'.repeat(40) + ',', 'después sigue la primera frase.', 'Y otra.'])
@@ -344,6 +374,15 @@ igual('los problemas del micrófono, con palabras de Clara',
   ['sin_permiso', 'no_deja', 'sin_microfono', 'sin_conexion', 'se_corto'])
 igual('«no se escuchó nada», un corte de la página o nada no son un problema',
   [problemaDelMicrofono('no-speech'), problemaDelMicrofono('aborted'), problemaDelMicrofono(null)], [null, null, null])
+// El oído del servidor (revisión del 03/12/2026): un 502 decía «el navegador
+// necesita conexión a internet» y el límite por minuto, que era el tope del día.
+igual('oído del servidor: muy largo o un audio raro no es un problema (sigue escuchando)',
+  [413, 415, 422].map(e => problemaDelOidoDelServidor(e, false)), [null, null, null])
+igual('oído del servidor: Azure caído o el servicio apagado es el servicio, no la conexión',
+  [500, 502, 503, 504].map(e => problemaDelOidoDelServidor(e, false)), ['sin_servicio', 'sin_servicio', 'sin_servicio', 'sin_servicio'])
+igual('oído del servidor: el tope del día y el límite por minuto, cada uno con lo suyo',
+  [problemaDelOidoDelServidor(429, true), problemaDelOidoDelServidor(429, false)], ['tope_del_dia', 'muy_seguido'])
+igual('oído del servidor: sin permiso', [401, 403].map(e => problemaDelOidoDelServidor(e, false)), ['no_deja', 'no_deja'])
 
 // ---------------------------------------------------------------------------
 console.log('Lo que dice sin la IA')
@@ -357,6 +396,242 @@ igual('el tope del día dice la frase del servidor', dichoDeError(429, 'Por hoy 
   'Por hoy ya hablamos un montón. Mañana seguimos.')
 igual('el de por minuto no trae frase', dichoDeError(429, null), DICHOS.muyRapido)
 ok('nada de mails', !/[\w.+-]+@[\w-]+\.[\w.]+/.test(JSON.stringify(DICHOS) + primerSaludo('Ana') + saludoDeNuevo('Ana')))
+
+// ---------------------------------------------------------------------------
+// Clara en 3D, la voz del servidor y el oído de Firefox (03/12/2026)
+// ---------------------------------------------------------------------------
+console.log('La cara 3D: cuándo sí y cuándo la dibujada')
+const AHORA = 1_800_000_000_000
+igual('con WebGL 2 y sin antecedentes, la 3D', caraAlEntrar({ webgl2: true, lentaEn: null, ahora: AHORA }), '3d')
+igual('sin WebGL 2, la dibujada', caraAlEntrar({ webgl2: false, lentaEn: null, ahora: AHORA }), 'svg')
+igual('si fue lenta hace un día, la dibujada', caraAlEntrar({ webgl2: true, lentaEn: AHORA - 24 * 3600_000, ahora: AHORA }), 'svg')
+igual('si fue lenta hace más de tres días, se vuelve a probar', caraAlEntrar({ webgl2: true, lentaEn: AHORA - RECORDAR_LENTA_MS - 1, ahora: AHORA }), '3d')
+igual('una fecha del futuro (otro reloj) no cuenta', caraAlEntrar({ webgl2: true, lentaEn: AHORA + 1000, ahora: AHORA }), '3d')
+const cuadros = (ms: number, n = 60) => Array.from({ length: n }, () => ms)
+igual('los cuadros por segundo, por la mediana', Math.round(cuadrosPorSegundo([...cuadros(16.7, 50), 400, 900])), 60)
+igual('sin cuadros, cero', cuadrosPorSegundo([]), 0)
+igual('a 30 por segundo, sigue', trasMedir(cuadros(33), 'alta'), 'seguir')
+igual(`por debajo de ${CUADROS_MINIMOS}, primero baja la calidad`, trasMedir(cuadros(60), 'alta'), 'bajar')
+igual('…y si con la calidad baja sigue lento, la dibujada', trasMedir(cuadros(60), 'baja'), 'svg')
+igual('con muy pocos cuadros (pestaña oculta), mide de nuevo', trasMedir(cuadros(200, 5), 'alta'), 'medir_de_nuevo')
+ok('se empieza a medir después de compilar', MEDIR_DESDE_MS > 0)
+
+console.log('La cara 3D: gestos, parpadeo y cabeza')
+for (const cara of Object.keys(GESTOS) as Array<keyof typeof GESTOS>) {
+  ok(`gestos chicos en «${cara}» (nada pasa de 0,5)`, Object.values(GESTOS[cara]).every(v => v >= 0 && v <= 0.5))
+  ok(`párpado de «${cara}» entre 0 y 0,5`, PARPADO[cara] >= 0 && PARPADO[cara] <= 0.5)
+}
+let parpados = 0
+let enRango = true
+for (let t = 0; t < 30; t += 0.01) {
+  const p = parpadeo(t)
+  if (p < 0 || p > 1) enRango = false
+  if (p >= 0.99 && parpadeo(t - 0.01) < 0.99) parpados++
+}
+ok('el parpadeo va de 0 a 1', enRango)
+ok(`parpadea entre 5 y 15 veces en 30 s (${parpados})`, parpados >= 5 && parpados <= 15)
+igual('el mismo instante, el mismo parpadeo (las capturas se pueden repetir)', parpadeo(12.345), parpadeo(12.345))
+const [sx, sy] = sacada(7.3)
+ok('las miradas chicas son chicas', Math.abs(sx) <= 0.03 && Math.abs(sy) <= 0.0175)
+const pensando = poseEn(3, 'pensando', 0, false)
+ok('pensando mira arriba al costado', pensando.ojoX > 0.15 && pensando.ojoY < -0.1 && pensando.mirarFijo)
+ok('escuchando inclina la cabeza', poseEn(3, 'escuchando', 0, false).inclinacion < -0.04)
+const quieta = poseEn(3, 'inicio', 0, true)
+igual('con movimiento reducido, quieta', [quieta.giro, quieta.cabeceo, quieta.respiracion, quieta.ojoX], [0, 0, 0, 0])
+igual('…y quieta en cualquier instante', poseEn(9.7, 'inicio', 0, true), quieta)
+
+console.log('La cara 3D: la boca')
+const FRASE3D = 'Hola, soy Clara.'
+const linea3d = lineaDeVisemas(FRASE3D)
+const tramoA = linea3d.find(tr => tr.visema === 'a' && FRASE3D.slice(0, tr.indice).includes('Cl'))!
+const enLaA = pesosDeBoca(linea3d, (tramoA.desde + tramoA.hasta) / 2, FRASE3D)
+ok('en la «a» abre con viseme_aa y baja la mandíbula', (enLaA.pesos.viseme_aa ?? 0) > 0.4 && enLaA.mandibula > 0.03)
+igual('antes de empezar y después de terminar, nada', [pesosDeBoca(linea3d, -10, FRASE3D), pesosDeBoca(linea3d, 99_999, FRASE3D)],
+  [{ pesos: {}, mandibula: 0 }, { pesos: {}, mandibula: 0 }])
+const tramoS = linea3d.find(tr => FRASE3D[tr.indice] === 's')!
+igual('la consonante se afina con la letra (s → SS)', visemaOculus(tramoS, FRASE3D), 'viseme_SS')
+igual('sin la frase, una consonante cualquiera', visemaOculus(tramoS), 'viseme_DD')
+const tramoM = linea3d.find(tr => tr.visema === 'cerrada')
+ok('la m o la b cierran los labios', !tramoM || visemaOculus(tramoM, FRASE3D) === 'viseme_PP')
+const enSilencio = pesosDeBoca(linea3d, (tramoA.desde + tramoA.hasta) / 2, FRASE3D, 0)
+ok('con el audio en silencio, la boca casi cerrada', (enSilencio.pesos.viseme_aa ?? 0) < 0.05)
+const fuerte = pesosDeBoca(linea3d, (tramoA.desde + tramoA.hasta) / 2, FRASE3D, 1)
+ok('con el audio fuerte, abre igual o más', (fuerte.pesos.viseme_aa ?? 0) >= (enLaA.pesos.viseme_aa ?? 0))
+igual('sin audio (la voz del navegador), el volumen no cambia nada', [factorDeVolumen(null), factorDeVolumen(undefined), factorDeVolumen(NaN)], [1, 1, 1])
+ok('el factor del volumen crece con el volumen', factorDeVolumen(0) < factorDeVolumen(0.3) && factorDeVolumen(0.3) < factorDeVolumen(0.9))
+igual('el tramo en un ms', [tramoEn(linea3d, -1), tramoEn(linea3d, 0), tramoEn(linea3d, linea3d[linea3d.length - 1].hasta)], [-1, 0, -1])
+for (const v of Object.values(VISEMA_OCULUS)) ok(`${v} es un visema del avatar`, /^viseme_(sil|PP|FF|TH|DD|kk|CH|SS|nn|RR|aa|E|I|O|U)$/.test(v))
+igual('los colores del marco por estado', [COLOR_DE_ESTADO.escuchando, COLOR_DE_ESTADO.pensando, COLOR_DE_ESTADO.hablando],
+  ['#22d3ee', '#a78bfa', '#5eead4'])
+igual('una curva suave', [suave(0, 1, -1), suave(0, 1, 0.5), suave(0, 1, 2), suave(1, 1, 0), suave(1, 1, 2)], [0, 0.5, 1, 0, 1])
+ok('el azar fijo está entre 0 y 1 y se repite', azarFijo(3) >= 0 && azarFijo(3) < 1 && azarFijo(3) === azarFijo(3))
+
+console.log('El audio: el volumen y la boca con audio de verdad')
+// 1 s de audio a 1000 muestras por segundo: 200 ms de silencio, 600 de voz y 200 de silencio.
+const muestras = Array.from({ length: 1000 }, (_, i) => (i >= 200 && i < 800 ? Math.sin(i) * 0.5 : 0.0005))
+const env = envolvente(muestras, 1000, 20)
+igual('un paso cada 20 ms', env.niveles.length, 50)
+ok('el volumen va de 0 a 1', env.niveles.every(n => n >= 0 && n <= 1) && Math.max(...env.niveles) === 1)
+ok('el silencio, casi cero', env.niveles[2] < 0.05 && env.niveles[45] < 0.05)
+igual('dónde está la voz', bordesDeLaVoz(env), { desde: 200, hasta: 800 })
+igual('todo silencio: no hay voz', bordesDeLaVoz(envolvente(new Array(500).fill(0), 1000)), null)
+igual('el volumen interpolado y fuera de la frase', [nivelEn(env, 10), nivelEn(env, 500) > 0.5, nivelEn(env, 5000), nivelEn(null, 10)],
+  [env.niveles[0] + (env.niveles[1] - env.niveles[0]) * 0.5, true, 0, 0])
+const corta = lineaDeVisemas('Hola.')
+const estirada = estirarLinea(corta, 200, 800)
+igual('la línea estirada a la voz: empieza y termina donde la voz', [estirada[0].desde, Math.round(estirada[estirada.length - 1].hasta)], [200, 800])
+ok('…conserva el orden y las letras', estirada.every((t, i) => t.indice === corta[i].indice && t.visema === corta[i].visema))
+igual('sin dónde estirar, una copia', estirarLinea(corta, 300, 300), corta)
+igual('para el audio: a la voz si se sabe', lineaParaElAudio(corta, env, 1000)[0].desde, 200)
+igual('…y si no, a todo el audio', Math.round(lineaParaElAudio(corta, null, 1000).slice(-1)[0].hasta), 1000)
+igual('el ms de la frase: el reloj del audio si lo hay', msDeLaFrase({ inicio: 0, linea: corta, desfase: 0, reloj: () => 321 }, 99_999), 321)
+igual('…si no, desde que empezó, con el desfase', msDeLaFrase({ inicio: 1000, linea: corta, desfase: 50 }, 1500), 450)
+igual('el volumen de la frase: null sin audio', nivelDeLaFrase({ inicio: 0, linea: corta, desfase: 0 }, 100), null)
+
+console.log('El audio: la cola con la voz del servidor')
+const frase = (id: number, estado: FraseEnCola['estado'] = 'esperando'): FraseEnCola => ({ id, hablar: `Frase ${id}.`, mostrar: `Frase ${id}.`, estado })
+igual('pide de a dos, las primeras', aPedir([frase(1), frase(2), frase(3)]), [1, 2])
+igual('con una en vuelo, una más', aPedir([frase(1, 'pidiendo'), frase(2), frase(3)]), [2])
+igual('con dos en vuelo, ninguna', aPedir([frase(1, 'lista'), frase(2, 'pidiendo'), frase(3, 'pidiendo'), frase(4)]), [])
+igual('la primera lista suena', queHacerConLaPrimera([frase(1, 'lista'), frase(2, 'lista')]), { que: 'sonar', frase: frase(1, 'lista') })
+igual('aunque la segunda llegue antes, se espera a la primera (siempre en orden)',
+  queHacerConLaPrimera([frase(1, 'pidiendo'), frase(2, 'lista')]), { que: 'esperar' })
+igual('si la primera falló, al navegador', queHacerConLaPrimera([frase(1, 'fallo'), frase(2, 'lista')]).que, 'navegador')
+igual('vacía', queHacerConLaPrimera([]), { que: 'vacia' })
+igual('marcar no resucita una que ya no está (se calló)', marcar([frase(2)], 1, 'lista'), [frase(2)])
+igual('marcar cambia solo esa', marcar([frase(1), frase(2)], 2, 'lista').map(f => f.estado), ['esperando', 'lista'])
+igual('sin configurar, sin permiso o el tope del día: el navegador por toda la visita',
+  [trasUnFalloDelServidor(503), trasUnFalloDelServidor(401), trasUnFalloDelServidor(403), trasUnFalloDelServidor(429, true)],
+  ['por_la_visita', 'por_la_visita', 'por_la_visita', 'por_la_visita'])
+// Revisión del 03/12/2026: el 429 del límite por minuto apagaba la voz realista por toda la visita.
+igual('el límite por minuto (un 429 sin el tope del día): solo esta respuesta', trasUnFalloDelServidor(429), 'por_esta_respuesta')
+igual('el tope del día se reconoce por su cuerpo',
+  [esElTopeDelDia({ detail: 'Por hoy…', tope: 'del_dia' }), esElTopeDelDia({ error: 'Rate limit exceeded: 60 per 1 minute' }),
+    esElTopeDelDia(null), esElTopeDelDia('del_dia')],
+  [true, false, false, false])
+igual('la red o Azure caído: se vuelve a probar en la próxima respuesta',
+  [trasUnFalloDelServidor(null), trasUnFalloDelServidor(502), trasUnFalloDelServidor(500)],
+  ['por_esta_respuesta', 'por_esta_respuesta', 'por_esta_respuesta'])
+
+console.log('El audio que se manda a escuchar')
+const wav = wavPcm16([0, 1, -1, 0.5], 16000)
+const dv = new DataView(wav.buffer)
+igual('el WAV: RIFF, WAVE, PCM, mono, 16 kHz, 16 bits',
+  [String.fromCharCode(...wav.slice(0, 4)), String.fromCharCode(...wav.slice(8, 12)), dv.getUint16(20, true), dv.getUint16(22, true),
+    dv.getUint32(24, true), dv.getUint16(34, true), dv.getUint32(40, true), wav.length],
+  ['RIFF', 'WAVE', 1, 1, 16000, 16, 8, 52])
+igual('las muestras', [dv.getInt16(44, true), dv.getInt16(46, true), dv.getInt16(48, true)], [0, 32767, -32768])
+igual('de 48 kHz a 16 kHz: un tercio de las muestras', remuestrear(new Array(4800).fill(0.25), 48000, 16000).length, 1600)
+igual('…sin cambiar el valor', remuestrear([0.25, 0.25, 0.25], 48000, 16000)[0], 0.25)
+igual('misma frecuencia: igual', Array.from(remuestrear([0.5, -0.5], 16000, 16000)), [0.5, -0.5])
+igual('Firefox graba OGG/Opus: va directo', formatoDeGrabacion(t => t === 'audio/ogg;codecs=opus'), { tipo: 'audio/ogg;codecs=opus', aWav: false })
+igual('Chrome graba WebM: se pasa a WAV', formatoDeGrabacion(t => t.startsWith('audio/webm')), { tipo: 'audio/webm;codecs=opus', aWav: true })
+igual('Safari graba MP4: se pasa a WAV', formatoDeGrabacion(t => t === 'audio/mp4'), { tipo: 'audio/mp4', aWav: true })
+igual('sin grabar nada', formatoDeGrabacion(() => false), null)
+
+console.log('El oído del servidor: el fin del turno por silencio')
+/** Pasa una serie de volúmenes (uno cada 50 ms desde `desde`) y devuelve los eventos que no son «nada», con su ms. */
+function oir(niveles: number[], d = nuevoDetector(0), desde = 0) {
+  const eventos: Array<[number, EventoDelTurno]> = []
+  let det = d
+  niveles.forEach((n, i) => {
+    const r = paso(det, n, desde + (i + 1) * 50)
+    det = r.detector
+    if (r.evento !== 'nada') eventos.push([desde + (i + 1) * 50, r.evento])
+  })
+  return { eventos, detector: det }
+}
+const callado = (ms: number) => new Array(Math.round(ms / 50)).fill(0.003)
+/** Una voz con sus sílabas: cada 250 ms, un respiro de 50 ms casi en silencio (como entre palabras). */
+const conVoz = (ms: number, nivel = 0.08) => Array.from({ length: Math.round(ms / 50) }, (_, i) => (i % 5 === 4 ? 0.004 : nivel))
+const turno = oir([...callado(500), ...conVoz(1000), ...callado(1500)])
+igual('empieza a hablar a los ~160 ms de voz y termina después de 1,2 s de silencio',
+  turno.eventos.map(([, e]) => e), ['empezo', 'fin'])
+igual('…el fin llega 1,2 s después de la última voz (la última sílaba, a los 1450 ms)', turno.eventos[1][0], 1450 + SILENCIO_FIN_DE_TURNO_MS)
+igual('una pausa corta (0,8 s) no corta el turno', oir([...conVoz(800), ...callado(800), ...conVoz(800), ...callado(1400)]).eventos.map(([, e]) => e),
+  ['empezo', 'fin'])
+igual('un golpe (100 ms de ruido) no es voz', oir([...callado(300), ...conVoz(100, 0.2), ...callado(3000)]).eventos, [])
+igual('un ruido cortito que pasa el umbral se descarta: vuelve a grabar', oir([...conVoz(250), ...callado(1300)]).eventos.map(([, e]) => e),
+  ['empezo', 'reempezar'])
+const largo = oir(conVoz(TURNO_MAXIMO_MS + 500))
+igual('un turno muy largo se manda igual', largo.eventos.map(([, e]) => e).slice(0, 2), ['empezo', 'muy_largo'])
+const nadie = oir(callado(SILENCIO_PARA_REEMPEZAR_MS + 200))
+igual('mucho silencio sin que nadie hable: vuelve a grabar (no junta silencio)', nadie.eventos[0][1], 'reempezar')
+igual('después del fin no avisa más (hasta volver a grabar)', oir([...conVoz(600), ...callado(4000)]).eventos.map(([, e]) => e), ['empezo', 'fin'])
+// Un zumbido parejo (un aire acondicionado): la primera grabación lo puede tomar por voz, pero el ruido se aprende.
+let zumbido = nuevoDetector(0)
+for (let vuelta = 0; vuelta < 3; vuelta++) {
+  zumbido = reempezar(oir(new Array(120).fill(0.02), zumbido, vuelta * 6000).detector, (vuelta + 1) * 6000)
+}
+ok('con un zumbido parejo, el ruido de fondo se aprende', !esVoz(0.02, zumbido.ruido))
+ok('…y la voz sigue contando', esVoz(0.12, zumbido.ruido))
+igual('…y ya no dispara turnos', oir(new Array(60).fill(0.02), zumbido, 20_000).eventos, [])
+const hablaDeCorrido = oir([...conVoz(6000, 0.1), ...callado(1400)])
+igual('una voz que habla 6 s de corrido no se toma por ruido', hablaDeCorrido.eventos.map(([, e]) => e), ['empezo', 'fin'])
+ok('el umbral nunca baja del mínimo', !esVoz(UMBRAL_MINIMO * 0.9, 0))
+const deNuevo = reempezar(zumbido, 30_000)
+ok('al volver a grabar, conserva el ruido aprendido', deNuevo.ruido === zumbido.ruido && deNuevo.inicio === 30_000 && !deNuevo.hablando && !deNuevo.cerrado)
+
+console.log('El oído: cuál en cada navegador')
+const c = (o: Partial<CondicionesDelOido>): CondicionesDelOido =>
+  ({ hayReconocimiento: true, esFirefox: false, servidor: false, puedeGrabar: true, navegadorNoAnda: false, ...o })
+igual('Chrome, Edge, Safari: el del navegador', elegirOido(c({})), 'navegador')
+igual('Firefox con el oído del servidor: el del servidor (aunque diga que tiene reconocimiento)',
+  elegirOido(c({ esFirefox: true, servidor: true })), 'servidor')
+igual('Firefox sin la clave en el servidor: ninguno (Clara pide que le escriban, no dice «Te escucho»)',
+  elegirOido(c({ esFirefox: true, servidor: false })), 'ninguno')
+igual('Firefox mientras no se sabe del servidor: todavía nada', elegirOido(c({ esFirefox: true, servidor: null })), null)
+igual('sin reconocimiento y con el servidor: el del servidor', elegirOido(c({ hayReconocimiento: false, servidor: true })), 'servidor')
+igual('…pero si no puede grabar, ninguno', elegirOido(c({ hayReconocimiento: false, servidor: true, puedeGrabar: false })), 'ninguno')
+igual('si el del navegador no anda, el del servidor', elegirOido(c({ navegadorNoAnda: true, servidor: true })), 'servidor')
+igual('qué errores dicen que el del navegador no anda',
+  ['service-not-allowed', 'language-not-supported', 'not-allowed', 'network', 'no-speech', null].map(x => elNavegadorNoAnda(x)),
+  [true, true, false, false, false, false])
+igual('quién es Firefox', [
+  esFirefox('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0'),
+  esFirefox('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0'),
+  esFirefox('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'),
+], [true, false, false])
+
+console.log('Lo que se copia no se lee')
+igual('los bloques de un mensaje', bloquesDeTexto('Te paso la fórmula:\n```excel\n=SUMA(A1:A3)\n```\nPegala en B1.'), [
+  { tipo: 'texto', texto: 'Te paso la fórmula:' },
+  { tipo: 'codigo', texto: '=SUMA(A1:A3)' },
+  { tipo: 'texto', texto: 'Pegala en B1.' },
+])
+igual('un bloque sin cerrar (todavía llega) es para copiar', bloquesDeTexto('Mirá:\n```\nHola Ana,\nte escribo'), [
+  { tipo: 'texto', texto: 'Mirá:' }, { tipo: 'codigo', texto: 'Hola Ana,\nte escribo' }])
+igual('sin bloques, todo texto', bloquesDeTexto('Hola.'), [{ tipo: 'texto', texto: 'Hola.' }])
+igual('la frase del cerco no se dice y abre el bloque', fueraDelCodigo('```excel', false), { hablar: '', enCodigo: true })
+igual('adentro, nada se dice', fueraDelCodigo('=SI(A1>10;"sí";"no")', true), { hablar: '', enCodigo: true })
+igual('el cerco de cierre cierra', fueraDelCodigo('```', true), { hablar: '', enCodigo: false })
+igual('en la misma frase: se dice lo de afuera', fueraDelCodigo('Usá ```=SUMA(A1:A3)``` en la celda.', false),
+  { hablar: 'Usá en la celda.', enCodigo: false })
+igual('las frases de un mensaje con un bloque, una por una', (() => {
+  let adentro = false
+  const dicho: string[] = []
+  for (const f of partirEnFrases('Te paso la fórmula.\n```\n=SUMA(A1:A3)\n```\nPegala en B1.', true).frases) {
+    const r = fueraDelCodigo(f, adentro)
+    adentro = r.enCodigo
+    if (r.hablar) dicho.push(r.hablar)
+  }
+  return dicho
+})(), ['Te paso la fórmula.', 'Pegala en B1.'])
+
+console.log('Las fuentes de la búsqueda web')
+igual('el fin trae las fuentes', leerEventos(ev({ tipo: 'fin', motivo: 'end_turn', cortada: false, fuentes: [
+  { titulo: 'El pronóstico', url: 'https://www.meteorologia.com.uy/pronostico' }] })).eventos,
+[{ tipo: 'fin', motivo: 'end_turn', cortada: false, fuentes: [{ titulo: 'El pronóstico', url: 'https://www.meteorologia.com.uy/pronostico' }] }])
+igual('solo links http(s), con título, como mucho 4', fuentesValidas([
+  { titulo: 'a', url: 'javascript:alert(1)' }, { url: 'https://x.example/1' }, null, 'https://y.example',
+  { titulo: 'b', url: 'https://x.example/2' }, { titulo: 'c', url: 'http://x.example/3' }, { titulo: 'd', url: 'https://x.example/4' },
+  { titulo: 'e', url: 'https://x.example/5' },
+]), [
+  { titulo: 'https://x.example/1', url: 'https://x.example/1' }, { titulo: 'b', url: 'https://x.example/2' },
+  { titulo: 'c', url: 'http://x.example/3' }, { titulo: 'd', url: 'https://x.example/4' },
+])
+igual('sin fuentes, el fin queda como antes', leerEventos(ev({ tipo: 'fin', motivo: 'end_turn', cortada: false, fuentes: [] })).eventos,
+  [{ tipo: 'fin', motivo: 'end_turn', cortada: false }])
 
 // ---------------------------------------------------------------------------
 /** Un lector de mentira: da los bytes en los pedazos que digan los cortes, o tira en el pedazo `tiraEn` (como un pedido abortado). */
@@ -446,8 +721,196 @@ async function laLecturaDeLaRespuesta() {
   igual('si se aborta el pedido, tira (lo resuelve quien llama) y no dijo nada a medias', [tiro, dicho], [true, []])
 }
 
+// ---------------------------------------------------------------------------
+// La cola de la voz del servidor (MotorDeVoz), con dobles del <audio> y del
+// pedido. Revisión del 03/12/2026: no tenía ninguna prueba automática (el
+// orden, la caída al navegador a mitad de respuesta, callar, salir).
+
+/** Un <audio> de mentira: anota lo que suena; `terminar()` es el fin de la frase. */
+class AudioFalso implements AudioDeLaVoz {
+  src = ''
+  currentTime = 0
+  duration = NaN
+  onended: ((ev: Event) => unknown) | null = null
+  onerror: ((ev: Event | string) => unknown) | null = null
+  sonados: string[] = []
+  pausas = 0
+  bloqueado = false
+  play() {
+    if (this.bloqueado) return Promise.reject(Object.assign(new Error('bloqueado'), { name: 'NotAllowedError' }))
+    this.sonados.push(this.src)
+    return Promise.resolve()
+  }
+  pause() { this.pausas++ }
+  removeAttribute(nombre: string) { if (nombre === 'src') this.src = '' }
+  terminar() { this.onended?.(new Event('ended')) }
+  romper() { this.onerror?.(new Event('error')) }
+}
+
+type PedidoFalso = { texto: string; signal: AbortSignal; responder: (r: RespuestaDeVoz) => void }
+
+function armarMotor() {
+  const audio = new AudioFalso()
+  const pedidos: PedidoFalso[] = []
+  const textoDeLaUrl = new Map<string, string>()
+  const soltadas: string[] = []
+  const vistas: VistaDeLaVoz[] = []
+  const caidas: Caida[] = []
+  const reloj = { current: { frase: null as FraseQueSuena | null, frases: 0 } }
+  let n = 0
+  const puertos: PuertosDeLaVoz = {
+    pedirVoz: (texto, signal) => new Promise(responder => pedidos.push({ texto, signal, responder })),
+    medirAudio: async () => ({ envolvente: { niveles: [0, 1, 1, 0], msPorPaso: 20 }, duracionMs: 80 }),
+    crearAudio: () => audio,
+    urlDe: datos => {
+      const url = `blob:${++n}`
+      textoDeLaUrl.set(url, new TextDecoder().decode(datos as ArrayBuffer))
+      return url
+    },
+    soltarUrl: url => { soltadas.push(url) },
+    ahora: () => 0,
+  }
+  const motor = new MotorDeVoz(reloj, v => vistas.push(v), c => caidas.push(c), puertos)
+  const texto = (url: string) => textoDeLaUrl.get(url) ?? ''
+  return { motor, audio, pedidos, soltadas, vistas, caidas, reloj, texto }
+}
+const audioDe = (texto: string): RespuestaDeVoz => ({
+  ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode(texto).buffer as ArrayBuffer, json: async () => null,
+})
+const errorDe = (status: number, cuerpo: unknown = null): RespuestaDeVoz => ({
+  ok: false, status, arrayBuffer: async () => new ArrayBuffer(0), json: async () => cuerpo,
+})
+const tic = () => new Promise(r => setTimeout(r, 0))
+
+async function laColaDeLaVozDelServidor() {
+  console.log('La cola de la voz del servidor (MotorDeVoz)')
+
+  // A, B y C: B llega antes que A, pero suenan en orden.
+  const a = armarMotor()
+  a.motor.decir('Frase A.')
+  a.motor.decir('Frase B.')
+  a.motor.decir('Frase C.')
+  igual('pide dos a la vez', a.pedidos.map(p => p.texto), ['Frase A.', 'Frase B.'])
+  ok('…y ya dice que habla', a.vistas[a.vistas.length - 1].hablando)
+  a.pedidos[1].responder(audioDe('Frase B.'))
+  await tic()
+  igual('si B llega antes que A, no suena nada todavía', a.audio.sonados.length, 0)
+  igual('…y pide C (sigue habiendo dos en vuelo)', a.pedidos.map(p => p.texto), ['Frase A.', 'Frase B.', 'Frase C.'])
+  a.pedidos[0].responder(audioDe('Frase A.'))
+  await tic()
+  igual('llega A: suena A', a.texto(a.audio.src), 'Frase A.')
+  ok('…la boca sigue la frase A, con el reloj del audio', a.reloj.current.frase?.texto === 'Frase A.' && !!a.reloj.current.frase?.reloj)
+  igual('…y se ve la frase A', a.vistas[a.vistas.length - 1].fraseActual, 'Frase A.')
+  a.pedidos[2].responder(audioDe('Frase C.'))
+  await tic()
+  let termino = 0
+  a.motor.terminar(() => termino++)
+  a.audio.terminar()
+  await tic()
+  igual('termina A: suena B', a.texto(a.audio.src), 'Frase B.')
+  a.audio.terminar()
+  await tic()
+  igual('termina B: suena C', a.texto(a.audio.src), 'Frase C.')
+  igual('…y todavía no avisó que terminó', termino, 0)
+  a.audio.terminar()
+  await tic()
+  igual('A, B y C, en orden', a.audio.sonados.map(a.texto), ['Frase A.', 'Frase B.', 'Frase C.'])
+  igual('al final avisa una sola vez', termino, 1)
+  ok('…deja de hablar y suelta la boca', !a.vistas[a.vistas.length - 1].hablando && a.reloj.current.frase === null)
+  igual('…y suelta las tres URL', a.soltadas.length, 3)
+  igual('…sin pasarle nada al navegador', a.caidas.length, 0)
+  a.motor.destruir()
+
+  // B no llega (Azure caído): B y C, al navegador, después de A.
+  const b = armarMotor()
+  b.motor.decir('Frase A.')
+  b.motor.decir('Frase B.')
+  b.motor.decir('Frase C.')
+  b.pedidos[0].responder(audioDe('Frase A.'))
+  await tic()
+  b.pedidos[1].responder(errorDe(502))
+  await tic()
+  igual('si B falla, A sigue sonando', b.texto(b.audio.src), 'Frase A.')
+  igual('…y no se cae a mitad de A', b.caidas.length, 0)
+  let fin = 0
+  b.motor.terminar(() => fin++)
+  b.audio.terminar()
+  await tic()
+  igual('termina A: B y C las dice el navegador', b.caidas.map(c => c.pendientes.map(p => p.hablar)), [['Frase B.', 'Frase C.']])
+  igual('…solo por esta respuesta', b.caidas[0]?.hasta, 'por_esta_respuesta')
+  ok('…con el aviso de que terminó (lo da el navegador)', !!b.caidas[0]?.alTerminar && fin === 0)
+  ok('…y el pedido de C, cortado', b.pedidos[2]?.signal.aborted === true)
+  igual('…sin volver a sonar nada', b.audio.sonados.length, 1)
+  b.motor.destruir()
+
+  // El 429: el tope del día deja la voz del servidor por la visita; el límite por minuto, no.
+  for (const [nombre, cuerpo, hasta] of [
+    ['el tope del día', { detail: 'Por hoy…', tope: 'del_dia' }, 'por_la_visita'],
+    ['el límite por minuto', { error: 'Rate limit exceeded: 60 per 1 minute' }, 'por_esta_respuesta'],
+  ] as const) {
+    const c = armarMotor()
+    c.motor.decir('Frase A.')
+    c.pedidos[0].responder(errorDe(429, cuerpo))
+    await tic()
+    igual(`un 429 por ${nombre}: ${hasta}`, c.caidas.map(x => [x.hasta, x.pendientes.length]), [[hasta, 1]])
+    c.motor.destruir()
+  }
+
+  // Callar: corta el audio y lo que faltaba pedir, sin avisos.
+  const d = armarMotor()
+  d.motor.decir('Frase A.')
+  d.motor.decir('Frase B.')
+  d.pedidos[0].responder(audioDe('Frase A.'))
+  await tic()
+  let avisado = 0
+  d.motor.terminar(() => avisado++)
+  d.motor.callar()
+  ok('callar pausa el audio', d.audio.pausas === 1)
+  ok('…corta el pedido de B', d.pedidos[1].signal.aborted)
+  ok('…deja de hablar y suelta la boca', !d.vistas[d.vistas.length - 1].hablando && d.reloj.current.frase === null)
+  d.pedidos[1].responder(audioDe('Frase B.'))
+  d.audio.terminar()
+  await tic()
+  igual('…y después no suena ni avisa nada', [d.audio.sonados.length, avisado, d.caidas.length], [1, 0, 0])
+
+  // Salir de la página: lo mismo, y el <audio> sin fuente.
+  const e = armarMotor()
+  e.motor.decir('Frase A.')
+  e.pedidos[0].responder(audioDe('Frase A.'))
+  await tic()
+  e.motor.destruir()
+  ok('al salir, pausa el audio y le saca la fuente', e.audio.pausas === 1 && e.audio.src === '')
+
+  // El navegador no la deja sonar sin un toque: «Tocá para escucharla».
+  const f = armarMotor()
+  f.audio.bloqueado = true
+  f.motor.decir('Frase A.')
+  f.pedidos[0].responder(audioDe('Frase A.'))
+  await tic()
+  ok('bloqueada: lo dice', f.vistas[f.vistas.length - 1].bloqueada)
+  f.audio.bloqueado = false
+  f.motor.desbloquear()
+  await tic()
+  igual('…en el toque, suena lo que faltaba', f.audio.sonados.map(f.texto), ['Frase A.'])
+  ok('…y ya no está bloqueada', !f.vistas[f.vistas.length - 1].bloqueada)
+  f.motor.destruir()
+
+  // El audio no se puede reproducir: esa frase y las que siguen, al navegador.
+  const g = armarMotor()
+  g.motor.decir('Frase A.')
+  g.motor.decir('Frase B.')
+  g.pedidos[0].responder(audioDe('Frase A.'))
+  g.pedidos[1].responder(audioDe('Frase B.'))
+  await tic()
+  g.audio.romper()
+  await tic()
+  igual('si el audio se rompe, A y B al navegador', g.caidas.map(c => c.pendientes.map(p => p.hablar)), [['Frase A.', 'Frase B.']])
+  g.motor.destruir()
+}
+
 laLecturaDeLaRespuesta()
-  .catch(e => { fallos++; console.log(`  FALLA la lectura de la respuesta tiró: ${e}`) })
+  .then(laColaDeLaVozDelServidor)
+  .catch(e => { fallos++; console.log(`  FALLA una prueba asíncrona tiró: ${e}`) })
   .then(() => {
     if (fallos) { console.log(`\n${fallos} prueba(s) fallaron`); process.exit(1) }
     console.log('\nclara: todo bien')

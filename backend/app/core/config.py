@@ -157,9 +157,36 @@ class Settings(BaseSettings):
     CLARA_ACTIVA: bool = True
     # Cuántas veces por día (hora de Uruguay) le puede hablar cada persona.
     # Es el freno si algo se dispara (una charla de al lado que el micrófono
-    # toma como pregunta, por ejemplo): con claude-sonnet-5, el peor caso son
-    # menos de US$1 por persona por día. 0 = sin tope.
+    # toma como pregunta, por ejemplo): con claude-sonnet-5, el peor caso de
+    # las respuestas son menos de US$1 por persona por día. Las búsquedas en
+    # internet se pagan aparte y tienen su propio tope (abajo). 0 = sin tope.
     CLARA_POR_DIA_Y_PERSONA: int = 150
+    # Si Clara puede buscar en internet (la herramienta web_search de la API
+    # de Claude, 03/12/2026): como mucho 2 búsquedas por respuesta, a US$10
+    # cada mil. false la apaga sin desplegar.
+    CLARA_BUSQUEDA_WEB: bool = True
+    # Cuántas búsquedas por persona y por día (hora de Uruguay); después
+    # contesta sin buscar. Sin este tope, las 150 respuestas con 2 búsquedas
+    # cada una eran US$3 por persona por día solo en búsquedas, más los
+    # tokens de los resultados (entran como entrada: si cada búsqueda trae
+    # unos 10.000, otros US$0,02 por búsqueda con claude-sonnet-5). 20 son
+    # US$0,20 más esos tokens: menos de US$1. 0 = sin tope.
+    CLARA_BUSQUEDAS_POR_DIA: int = 20
+
+    # La voz y el oído de Clara en el servidor (Azure Speech, 03/12/2026):
+    # la voz neuronal (es-UY-ValentinaNeural por defecto) y, donde el
+    # navegador no transcribe (Firefox), el audio pasado a texto. La clave la
+    # carga Ivan en Render; sin ella, POST /clara/voz y /clara/escuchar
+    # contestan 503 y la página sigue con la voz y el oído del navegador.
+    # Ver app/services/clara_voz.py.
+    AZURE_SPEECH_KEY: str = ""
+    AZURE_SPEECH_REGION: str = "eastus"
+    CLARA_VOZ: str = "es-UY-ValentinaNeural"
+    # Topes por persona y por día (hora de Uruguay); 0 = sin tope. 20.000
+    # caracteres son unas 200 respuestas (US$0,30 con la voz neuronal) y
+    # 20 minutos de audio, unas 200 preguntas dichas (US$0,33).
+    CLARA_VOZ_CARACTERES_POR_DIA: int = 20_000
+    CLARA_OIDO_SEGUNDOS_POR_DIA: int = 1_200
     # Un modelo propio y no MODELO_IA: acá todo depende de LEER la imagen
     # (letra chica de legales, una tilde, un precio), y la guía de Anthropic
     # recomienda Opus 5.5 para visión: lee imágenes con más precisión que

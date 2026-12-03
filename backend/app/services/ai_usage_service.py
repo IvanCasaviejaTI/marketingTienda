@@ -38,6 +38,20 @@ async def usos_de_hoy(db, user_id: int, feature: str, desde: datetime) -> int:
     return int(total or 0)
 
 
+async def suma_de_hoy(db, user_id: int, feature: str, desde: datetime) -> int:
+    """Cuánto de esa función usó esa persona desde `desde`: la suma de la
+    entrada (para la voz de Clara son caracteres; para su oído, segundos de
+    audio). Para los topes por día que no cuentan llamadas."""
+    total = await db.scalar(
+        select(func.coalesce(func.sum(AIUsageLog.input_tokens), 0)).where(
+            AIUsageLog.user_id == user_id,
+            AIUsageLog.feature == feature,
+            AIUsageLog.created_at >= desde,
+        )
+    )
+    return int(total or 0)
+
+
 async def log_ai_usage(
     db,
     user_id: int | None,

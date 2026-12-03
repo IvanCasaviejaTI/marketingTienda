@@ -2650,6 +2650,12 @@ export interface EstadoDeClara {
   activa: boolean;
   tope_por_dia: number;
   usados_hoy: number;
+  /** Si el servidor tiene la voz realista (Azure, 03/12/2026). Sin la clave, false: la voz del navegador. */
+  voz_del_servidor?: boolean;
+  /** Si el servidor puede pasar a texto lo que se dice (para Firefox). */
+  oido_del_servidor?: boolean;
+  /** Si Clara puede buscar en internet (CLARA_BUSQUEDA_WEB). */
+  busqueda_web?: boolean;
 }
 
 /** Lo que viaja con cada cosa que se le dice a Clara. */
@@ -2671,6 +2677,22 @@ export const claraApi = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(cuerpo),
+      signal,
+    }),
+  /** El audio (MP3) de una frase con la voz del servidor. No se guarda. */
+  voz: (texto: string, signal?: AbortSignal) =>
+    fetchConSesion("/clara/voz", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ texto }),
+      signal,
+    }),
+  /** Lo que dijo la persona (audio OGG/Opus o WAV de 16 kHz), pasado a texto por el servidor. No se guarda. */
+  escuchar: (audio: Blob, tipo: "audio/ogg" | "audio/wav", signal?: AbortSignal) =>
+    fetchConSesion("/clara/escuchar", {
+      method: "POST",
+      headers: { "Content-Type": tipo },
+      body: audio,
       signal,
     }),
 };
