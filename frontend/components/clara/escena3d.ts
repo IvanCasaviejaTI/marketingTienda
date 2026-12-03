@@ -238,9 +238,29 @@ const _qp = new THREE.Quaternion()
 const _e = new THREE.Euler()
 const _m = new THREE.Matrix4()
 
-/** Carga el modelo y arma la escena en el lienzo. Tira si no hay WebGL 2 o si el modelo no carga. */
+/**
+ * Carga el modelo y arma la escena en el lienzo. Tira si no hay WebGL 2 o si
+ * el modelo no carga. Si falla después de crear el renderer (el modelo no
+ * baja, faltan huesos, la CSP no deja el decodificador), suelta lo que armó
+ * y el contexto WebGL antes de tirar: si no, cada intento dejaba un contexto
+ * tomado (revisión del 03/12/2026).
+ */
 export async function crearEscena(lienzo: HTMLCanvasElement, op: OpcionesDeEscena): Promise<EscenaDeClara> {
   const renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true, alpha: true, powerPreference: 'high-performance' })
+  const aSoltar: { dispose(): void }[] = []
+  try {
+    return await armarEscena(renderer, op, aSoltar)
+  } catch (err) {
+    for (const r of aSoltar.reverse()) r.dispose()
+    renderer.dispose()
+    renderer.forceContextLoss()
+    throw err
+  }
+}
+
+async function armarEscena(
+  renderer: THREE.WebGLRenderer, op: OpcionesDeEscena, aSoltar: { dispose(): void }[],
+): Promise<EscenaDeClara> {
   const maxPixeles = op.movil ? 1.5 : 2
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixeles))
   renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -251,7 +271,9 @@ export async function crearEscena(lienzo: HTMLCanvasElement, op: OpcionesDeEscen
 
   const scene = new THREE.Scene()
   const pmrem = new THREE.PMREMGenerator(renderer)
+  aSoltar.push(pmrem)
   const ambiente = pmrem.fromScene(new RoomEnvironment(), 0.04)
+  aSoltar.push(ambiente)
   scene.environment = ambiente.texture
   scene.environmentIntensity = 0.45
 
@@ -291,6 +313,7 @@ export async function crearEscena(lienzo: HTMLCanvasElement, op: OpcionesDeEscen
 
   const polvo = polvoDeLuz(renderer.getPixelRatio())
   scene.add(polvo)
+  aSoltar.push(polvo.geometry, polvo.material as THREE.Material)
 
   const U: Uniformes = {
     uRimColor: { value: new THREE.Color(COLOR_DE_ESTADO.inicio) },
