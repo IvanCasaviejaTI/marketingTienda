@@ -537,6 +537,14 @@ SECCIONES: tuple[Seccion, ...] = (
                 "farmacias y electrodomésticos).",
                 "Filtrás por cadena, ordenás por precio y **Ver gráfico** compara con tu precio.",
             ), permisos=("precios.search",)),
+            # Desde el 03/12/2026, pedido de Ivan.
+            Parte("Un solo producto", (
+                "En un resultado, **Solo este producto**: Doña Tina lo busca en todas las cadenas elegidas (por "
+                "código de barras y, si no hay, por marca y modelo) y deja solo ese. **Volver a todos** trae la "
+                "lista de antes.",
+                "**Comparar con Tienda Inglesa** muestra el nuestro (foto, SKU y precio) y en cada cadena cuánto "
+                "más cara o más barata está. **Ver gráfico** ya trae nuestro precio.",
+            ), permisos=("precios.search",)),
             Parte("Listas de monitoreo", (
                 "Seguís productos de la competencia: se chequean solos una vez por día y avisan si cambia el precio. "
                 "Se pueden compartir.",
