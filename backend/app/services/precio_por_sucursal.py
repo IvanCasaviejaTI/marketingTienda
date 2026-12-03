@@ -16,6 +16,11 @@ cuando la persona las elige, con un caché corto en memoria:
 
 El resto de las cadenas tiene un solo precio para todo el país: no hay
 selector.
+
+La sucursal de referencia (Ivan, 03/12/2026): cada cadena tiene una fija de
+Montevideo por defecto (REFERENCIA_POR_DEFECTO), que cada lista relacionada
+puede cambiar (watchlists.sucursales_referencia). Si el producto no está
+cargado en ella, queda sin precio: «No está cargado en esta sucursal».
 """
 from __future__ import annotations
 
@@ -28,6 +33,17 @@ log = logging.getLogger(__name__)
 
 MIEMBROS_DE_GDU = ("Disco", "Devoto", "Geant")
 CADENAS_CON_SUCURSAL = frozenset({*MIEMBROS_DE_GDU, "Ta-Ta", "ElDorado"})
+# La de cada cadena mientras la lista no elija otra: de Montevideo, la que más
+# productos tiene (Disco, Devoto y Géant son empresas distintas, cada una con
+# la suya). La usan la carga de la corrida masiva y «Buscar gemelos».
+REFERENCIA_POR_DEFECTO = {
+    "Disco": "101",                 # Disco Fresh Market Scoseria
+    "Devoto": "3001",               # Devoto Fresh Market Malvín
+    "Geant": "1501",                # Géant Nuevocentro
+    "Ta-Ta": "tatauymontevideo",    # región Montevideo
+    "ElDorado": "eldoradouy2099",   # Montevideo
+}
+_PARALELO_REGIONES = 8
 VIGENCIA_SEG = 10 * 60        # un precio pedido vale 10 minutos
 _TOPE_CACHE = 5000            # entradas (cada una, unos pocos números)
 
@@ -55,6 +71,33 @@ def sucursales_de(tienda: str) -> list[dict]:
     else:
         return []
     return sorted(sucursales, key=lambda s: s["nombre"].lower())
+
+
+def referencia_de(tienda: str, referencias: dict | None = None) -> str | None:
+    """La sucursal de referencia de una cadena en una lista: la que eligió la
+    lista o, si no eligió, la de Montevideo por defecto. None si la cadena
+    tiene un solo precio para todo el país."""
+    if tienda not in CADENAS_CON_SUCURSAL:
+        return None
+    return str((referencias or {}).get(tienda) or REFERENCIA_POR_DEFECTO[tienda])
+
+
+def referencias_de(referencias: dict | None = None) -> dict[str, str]:
+    """La de cada cadena con sucursales, para una lista."""
+    return {t: referencia_de(t, referencias) for t in REFERENCIA_POR_DEFECTO}
+
+
+def url_en_sucursal(url: str | None, sucursal_id: str) -> str | None:
+    """El link de GDU lleva la sucursal (?sc=101): el de la otra, en esta."""
+    import re
+
+    if not url:
+        return url
+    return re.sub(r"([?&]sc=)[^&]*", lambda m: m.group(1) + sucursal_id, url)
+
+
+def nombre_de_sucursal(tienda: str, sucursal_id: str | None) -> str | None:
+    return next((s["nombre"] for s in sucursales_de(tienda) if s["id"] == sucursal_id), sucursal_id)
 
 
 def _guardar(clave: tuple, valor: dict | None) -> None:
@@ -147,6 +190,34 @@ def precio_en_sucursal(*, tienda: str, sku: str, nombre: str, termino: str, sucu
     valor = (_tata if tienda == "Ta-Ta" else _eldorado)(sku, termino, sucursal)
     _guardar(clave, valor)
     return valor
+
+
+def disponibles(*, tienda: str, sku: str, nombre: str, termino: str, moneda: str = "UYU") -> list[dict]:
+    """Las sucursales donde ese producto está cargado, con su precio, para
+    el selector de la tarjeta: [{"id", "nombre", "precio", "precio_lista",
+    "moneda"}] por nombre. GDU: un solo pedido trae todas. Ta-Ta y El Dorado:
+    sus regiones en paralelo (son 15 y 17), cada una con el caché de 10
+    minutos. Bloqueante (va en un hilo)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    sucursales = sucursales_de(tienda)
+    if not sucursales:
+        raise ValueError(f"{tienda} tiene un solo precio para todo el país")
+
+    def una(s: dict) -> dict | None:
+        try:
+            return precio_en_sucursal(tienda=tienda, sku=sku, nombre=nombre, termino=termino,
+                                      sucursal_id=s["id"], moneda=moneda)
+        except ValueError:
+            return None
+
+    if tienda in MIEMBROS_DE_GDU:
+        precios = [una(s) for s in sucursales]  # el primero llena el caché de todas
+    else:
+        with ThreadPoolExecutor(max_workers=_PARALELO_REGIONES) as pool:
+            precios = list(pool.map(una, sucursales))
+    return [{"id": s["id"], "nombre": s["nombre"], "precio": v["precio"], "precio_lista": v.get("precio_lista"),
+             "moneda": v.get("moneda") or moneda} for s, v in zip(sucursales, precios) if v and v.get("precio")]
 
 
 def _sucursales_completas(tienda: str) -> list[dict]:

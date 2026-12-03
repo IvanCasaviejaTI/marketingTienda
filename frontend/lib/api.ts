@@ -2061,7 +2061,8 @@ export interface WatchlistItem {
   nombre: string;
   termino_busqueda: string;
   url: string;
-  precio_actual: number;
+  /** null: no está cargado en su sucursal de referencia («No está cargado en esta sucursal»). */
+  precio_actual: number | null;
   moneda: string;
   sucursal_id: string | null;
   sucursal_nombre: string | null;
@@ -2075,7 +2076,8 @@ export interface WatchlistItem {
   relacion_id?: number | null;
   /** 0-100: cuánto coincide con el de Tienda. */
   coincidencia?: number | null;
-  como?: "codigo" | "ia" | "parecido" | "a_mano" | null;
+  /** «revisar»: Doña Tina dijo que es el mismo sin ver las dos fotos; lo tiene que mirar una persona. */
+  como?: "codigo" | "ia" | "parecido" | "a_mano" | "revisar" | null;
   imagen?: string | null;
   /** Doña Tina vio que la foto es otra (para reclamarle al proveedor); null: no la miró. */
   foto_distinta?: boolean | null;
@@ -2115,6 +2117,8 @@ export interface WatchlistConItems {
   /** «monitoreo» o «relacionada» (productos de Tienda con sus pares de las otras cadenas). */
   tipo?: "monitoreo" | "relacionada";
   relaciones?: Relacion[];
+  /** La sucursal de referencia de cada cadena con sucursales (solo las relacionadas). */
+  sucursales_referencia?: Record<string, string> | null;
   items: WatchlistItem[];
 }
 
@@ -2181,7 +2185,8 @@ export const watchlistApi = {
 export interface PublicacionGemelo {
   tienda: string;
   nombre: string;
-  precio: number;
+  /** null: no está cargado en la sucursal de referencia. */
+  precio: number | null;
   precio_lista?: number | null;
   moneda: string;
   sku: string | null;
@@ -2241,6 +2246,36 @@ export interface PrecioEnSucursal {
   moneda?: string;
 }
 
+export interface SucursalConPrecio {
+  id: string;
+  nombre: string;
+  precio: number;
+  precio_lista: number | null;
+  moneda: string;
+}
+
+export interface CambioDeSucursal {
+  watchlist_id: number;
+  tienda: string;
+  sucursal_id: string;
+  sucursal_nombre: string;
+  productos: number;
+  movidos: number;
+  sin_cargar: number;
+  sucursales_referencia: Record<string, string>;
+}
+
+export interface CargaDeArchivo {
+  watchlist_id: number;
+  lista_nombre: string;
+  relaciones: number;
+  productos: number;
+  para_revisar: number;
+  invalidas: number;
+  no_estan: string[];
+  cantidad_no_estan: number;
+}
+
 export const relacionadosApi = {
   // Busca en las cadenas y Doña Tina mira las fotos: puede tardar ~45 s.
   gemelos: (ti_sku: string, incluir?: PublicacionGemelo | null, cadenas: string[] = []) =>
@@ -2263,12 +2298,32 @@ export const relacionadosApi = {
     api.post<RelacionConItems & { ia: EstadoIA; usage: AiTaskUsage; resultados: { id: number; mismo: boolean; foto: string | null; por_que: string | null }[] }>(
       `/relacionados/${id}/fotos`, {}, { timeout: 120_000 }),
   borrar: (id: number) => api.delete(`/relacionados/${id}`),
+  // «Cargar relaciones (archivo)», solo administradores: el propuestas.jsonl
+  // de la corrida masiva (backend/scripts/relacionar_todo.py) a una lista.
+  cargarArchivo: (archivo: File, lista: string) => {
+    const datos = new FormData();
+    datos.append("archivo", archivo);
+    datos.append("lista", lista);
+    return api.post<CargaDeArchivo>("/relacionados/cargar-archivo", datos, {
+      headers: { "Content-Type": "multipart/form-data" }, timeout: 300_000,
+    });
+  },
   // El selector de sucursal de cada producto relacionado: las sucursales de la
   // cadena y el precio en la elegida, pedido en vivo (no se guarda).
   sucursales: (tienda: string) =>
     api.get<{ tienda: string; sucursales: { id: string; nombre: string }[] }>("/relacionados/sucursales", { params: { tienda } }),
   precioEnSucursal: (itemId: number, sucursalId: string) =>
     api.get<PrecioEnSucursal>(`/relacionados/items/${itemId}/sucursal/${encodeURIComponent(sucursalId)}`, { timeout: 40_000 }),
+  // Las sucursales donde está cargado ese producto, con su precio (GDU: un
+  // solo pedido; Ta-Ta y El Dorado: sus regiones en paralelo).
+  sucursalesDelItem: (itemId: number) =>
+    api.get<{ item_id: number; referencia: string | null; sucursales: SucursalConPrecio[] }>(
+      `/relacionados/items/${itemId}/sucursales`, { timeout: 60_000 }),
+  // La sucursal de referencia de una cadena en la lista: mueve todos sus
+  // productos a la nueva, con su precio (sin aviso ni «antes»).
+  cambiarSucursalReferencia: (watchlistId: number, tienda: string, sucursalId: string) =>
+    api.put<CambioDeSucursal>(`/relacionados/lista/${watchlistId}/sucursal-referencia`,
+      { tienda, sucursal_id: sucursalId }, { timeout: 180_000 }),
   // La foto de una publicación de otra cadena, achicada por el servidor: la
   // página solo deja ver directo las fotos de Tienda Inglesa (img-src).
   foto: (url: string) =>

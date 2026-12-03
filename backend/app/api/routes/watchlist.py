@@ -121,6 +121,12 @@ def _item_to_dict(item: WatchlistItem, antes: dict | None = None) -> dict:
     }
 
 
+def _referencias(l: Watchlist) -> dict | None:
+    from app.services import precio_por_sucursal as pps
+
+    return pps.referencias_de(l.sucursales_referencia) if l.tipo == "relacionada" else None
+
+
 def _watchlist_to_dict(
     l: Watchlist, *, es_propia: bool, compartida_por: str | None, items: list[WatchlistItem],
     relaciones: list[dict] | None = None, antes: dict[int, dict] | None = None,
@@ -138,6 +144,9 @@ def _watchlist_to_dict(
         "es_propia": es_propia,
         "compartida_por": compartida_por,
         "tipo": l.tipo or "monitoreo",
+        # La sucursal de referencia de cada cadena con sucursales (la que
+        # eligió la lista o la de Montevideo por defecto).
+        "sucursales_referencia": _referencias(l),
         "relaciones": relaciones or [],
         "items": [_item_to_dict(it, antes.get(it.id)) for it in items],
     }

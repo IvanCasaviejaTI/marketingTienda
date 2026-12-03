@@ -18,14 +18,16 @@ mira solo si la persona tiene ai.dona_tina; si no, queda el porcentaje.
   DELETE /relacionados/{id}               — borrar la relación y sus productos de las otras cadenas
   GET    /relacionados/sucursales?tienda= — las sucursales de una cadena (para el selector)
   GET    /relacionados/items/{id}/sucursal/{suc} — el precio en esa sucursal, en vivo (con caché)
+  POST   /relacionados/cargar-archivo     — «Cargar relaciones (archivo)»: las propuestas de la
+                                            corrida masiva a una lista (solo platform.admin)
 """
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field, field_validator
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,6 +36,7 @@ from app.core.deps import client_ip as _client_ip, require_permission
 from app.core.externos import puede_tener
 from app.core.rate_limit import limiter
 from app.models.audit_log import AuditLog
+from app.models.notificacion import Notificacion
 from app.models.relacion import Relacion
 from app.models.user import User
 from app.models.watchlist import Watchlist
@@ -50,6 +53,9 @@ PERMISO = "precios.listas"
 TOPE_PRODUCTOS = 40           # productos de otras cadenas por relación que se guardan de una vez
 TOPE_ACTUALIZAR = 20          # productos que se vuelven a buscar con «Actualizar ahora»
 ESPERA_ACTUALIZAR = timedelta(minutes=5)  # si se chequearon hace menos, no se vuelve a buscar
+LISTA_DEL_ARCHIVO = "Piloto relacionados"
+TOPE_ARCHIVO_BYTES = 15 * 1024 * 1024    # el piloto de 500 productos pesa ~0,5 MB
+TOPE_ARCHIVO_RELACIONES = 20_000         # productos de Tienda por archivo
 
 
 def _solo_web(v: Optional[str]) -> Optional[str]:
@@ -60,10 +66,11 @@ def _solo_web(v: Optional[str]) -> Optional[str]:
 
 
 class Publicacion(BaseModel):
-    """Un producto de otra cadena, como lo trae Buscar precios."""
+    """Un producto de otra cadena, como lo trae Buscar precios. Sin precio
+    si no está cargado en la sucursal de referencia (Ivan, 03/12/2026)."""
     tienda: str = Field(min_length=1, max_length=50)
     nombre: str = Field(min_length=1, max_length=300)
-    precio: float = Field(gt=0)
+    precio: Optional[float] = Field(None, gt=0)
     precio_lista: Optional[float] = None
     moneda: str = Field("UYU", max_length=10)
     sku: Optional[str] = Field(None, max_length=120)
@@ -91,6 +98,11 @@ class Elegido(Publicacion):
     @classmethod
     def _imagen_web(cls, v: Optional[str]) -> Optional[str]:
         return _solo_web(v)
+
+
+class SucursalReferenciaRequest(BaseModel):
+    tienda: str = Field(min_length=1, max_length=50)
+    sucursal_id: str = Field(min_length=1, max_length=50)
 
 
 class GemelosRequest(BaseModel):
@@ -294,15 +306,107 @@ async def guardar(
         lista = Watchlist(user_id=current_user.id, nombre=nombre, fecha_inicio=datetime.now().date(), tipo="relacionada")
         db.add(lista)
         await db.flush()
+    try:
+        productos = await rel_svc.ajustar_a_referencia([e.model_dump() for e in payload.productos],
+                                                       lista.sucursales_referencia)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        logger.warning("relacionados: precio en la sucursal de la lista %s — %s", lista.id, exc)
+        raise HTTPException(status_code=502, detail="La cadena no contestó. Probá de nuevo en un rato.")
     rel = await rel_svc.guardar_relacion(
-        db, lista, p, productos=[e.model_dump() for e in payload.productos], item_ids=payload.item_ids,
-        user_id=current_user.id,
+        db, lista, p, productos=productos, item_ids=payload.item_ids, user_id=current_user.id,
     )
     _auditar(db, request, current_user, {"relacion": rel.codigo, "ti_sku": p.sku, "lista": lista.id,
                                           "productos": len(payload.productos) + len(payload.item_ids)})
     await db.commit()
     await db.refresh(rel)
     return {"watchlist_id": lista.id, "lista_nombre": lista.nombre, **(await _respuesta(db, rel))}
+
+
+@router.post("/cargar-archivo", status_code=201)
+@limiter.limit("5/minute")
+async def cargar_archivo(
+    request: Request,
+    archivo: UploadFile = File(...),
+    lista: str = Form(LISTA_DEL_ARCHIVO, max_length=120),
+    current_user: User = Depends(require_permission("platform.admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    """«Cargar relaciones (archivo)»: las relaciones que propuso la corrida
+    masiva (scripts/relacionar_todo.py, propuestas.jsonl) entran a una lista
+    del administrador con la misma función que guarda el botón, así que
+    cargar dos veces el mismo archivo no duplica nada. Las «para revisar»
+    (Doña Tina dijo que sí sin ver las dos fotos) quedan marcadas así."""
+    datos = await archivo.read(TOPE_ARCHIVO_BYTES + 1)
+    if len(datos) > TOPE_ARCHIVO_BYTES:
+        raise HTTPException(status_code=413, detail="El archivo es demasiado grande (máximo 15 MB).")
+    try:
+        texto = datos.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="El archivo no es de texto (tiene que ser el propuestas.jsonl).")
+    por_sku, invalidas = rel_svc.propuestas_por_producto(texto)
+    validos: dict[str, list[dict]] = {}
+    for sku, filas in por_sku.items():
+        for fila in filas:
+            try:
+                validos.setdefault(sku, []).append(Elegido(**fila).model_dump())
+            except ValidationError:
+                invalidas += 1
+    if not validos:
+        raise HTTPException(status_code=400, detail="El archivo no trae relaciones que se puedan cargar.")
+    if len(validos) > TOPE_ARCHIVO_RELACIONES:
+        raise HTTPException(status_code=400, detail=f"Son más de {TOPE_ARCHIVO_RELACIONES:,} productos: partilo en varios archivos.")
+    nombre = lista.strip() or LISTA_DEL_ARCHIVO
+    lista_db = (await db.execute(
+        select(Watchlist).where(Watchlist.user_id == current_user.id, Watchlist.nombre == nombre)
+        .order_by(Watchlist.id.desc()).limit(1)
+    )).scalar_one_or_none()
+    if lista_db is not None and lista_db.estado != "activa":
+        raise HTTPException(status_code=400, detail=f"La lista «{nombre}» está finalizada.")
+    cat = await _catalogo()
+    if lista_db is None:
+        lista_db = Watchlist(user_id=current_user.id, nombre=nombre, fecha_inicio=datetime.now().date(), tipo="relacionada")
+        db.add(lista_db)
+        await db.flush()
+    if lista_db.sucursales_referencia:
+        # La lista eligió otras sucursales: los productos nuevos van a esas.
+        try:
+            for sku in list(validos):
+                validos[sku] = await rel_svc.ajustar_a_referencia(validos[sku], lista_db.sucursales_referencia)
+        except Exception as exc:
+            logger.warning("relacionados: carga en la sucursal de la lista %s — %s", lista_db.id, exc)
+            raise HTTPException(status_code=502, detail="Una cadena no contestó. Probá de nuevo en un rato.")
+    relaciones = productos = para_revisar = 0
+    no_estan: list[str] = []
+    for sku, elegidos in validos.items():
+        p = cat.por_sku.get(productos_ti.normalizar_sku(sku))
+        if not p:
+            no_estan.append(sku)
+            continue
+        elegidos = elegidos[:TOPE_PRODUCTOS]
+        await rel_svc.guardar_relacion(db, lista_db, p, productos=elegidos, user_id=current_user.id)
+        relaciones += 1
+        productos += len(elegidos)
+        para_revisar += sum(1 for e in elegidos if e.get("como") == "revisar")
+    if para_revisar:
+        # A quien cargó, en la campanita: cuántas y en qué lista.
+        db.add(Notificacion(
+            user_id=current_user.id, tipo=rel_svc.ORIGEN_PARA_REVISAR, origen_tipo=rel_svc.ORIGEN_PARA_REVISAR,
+            origen_ref=str(lista_db.id),
+            mensaje=(f"«{lista_db.nombre}»: {para_revisar} "
+                     + ("relación quedó" if para_revisar == 1 else "relaciones quedaron")
+                     + " para revisar: Doña Tina no pudo ver las dos fotos. Están marcadas «para revisar» "
+                       "en Listas de monitoreo › Relacionadas."),
+        ))
+    _auditar(db, request, current_user, {"cargar_archivo": lista_db.id, "relaciones": relaciones,
+                                          "productos": productos, "no_estan": len(no_estan), "invalidas": invalidas})
+    await db.commit()
+    return {
+        "watchlist_id": lista_db.id, "lista_nombre": lista_db.nombre, "relaciones": relaciones,
+        "productos": productos, "para_revisar": para_revisar, "invalidas": invalidas,
+        "no_estan": no_estan[:50], "cantidad_no_estan": len(no_estan),
+    }
 
 
 @router.post("/lista/{watchlist_id}")
@@ -414,6 +518,68 @@ async def sucursales(
     from app.services import precio_por_sucursal as pps
 
     return {"tienda": tienda, "sucursales": await asyncio.to_thread(pps.sucursales_de, tienda)}
+
+
+@router.put("/lista/{watchlist_id}/sucursal-referencia")
+@limiter.limit("6/minute")
+async def cambiar_sucursal_referencia(
+    request: Request,
+    watchlist_id: int,
+    payload: SucursalReferenciaRequest,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """La sucursal de referencia de una cadena en esta lista (Ivan,
+    03/12/2026: la fija de Montevideo se puede cambiar). Todos los productos
+    de esa cadena pasan a la nueva con su precio, sin aviso ni «antes»; el
+    que no está cargado ahí queda sin precio. Solo quien es dueño de la lista."""
+    from app.services import precio_por_sucursal as pps
+
+    lista = await _lista_propia(db, watchlist_id, current_user.id)
+    if lista.estado != "activa":
+        raise HTTPException(status_code=400, detail="La lista está finalizada.")
+    if payload.sucursal_id not in {s["id"] for s in pps.sucursales_de(payload.tienda)}:
+        raise HTTPException(status_code=400, detail=f"{payload.sucursal_id} no es una sucursal de {payload.tienda}.")
+    lista_id = lista.id  # después del rollback, la lista ya no se puede leer
+    try:
+        cambio = await rel_svc.cambiar_sucursal_referencia(db, lista, payload.tienda, payload.sucursal_id)
+    except Exception as exc:
+        await db.rollback()
+        logger.warning("relacionados: cambiar la sucursal de %s en la lista %s — %s", payload.tienda, lista_id, exc)
+        raise HTTPException(status_code=502, detail="La cadena no contestó y no cambié nada. Probá de nuevo en un rato.")
+    _auditar(db, request, current_user, {"sucursal_referencia": lista.id, "tienda": payload.tienda,
+                                          "sucursal": payload.sucursal_id, "movidos": cambio["movidos"]})
+    await db.commit()
+    return {**cambio, "watchlist_id": lista.id, "sucursales_referencia": pps.referencias_de(lista.sucursales_referencia)}
+
+
+@router.get("/items/{item_id}/sucursales")
+@limiter.limit("20/minute")
+async def sucursales_del_producto(
+    request: Request,
+    item_id: int,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """Las sucursales donde está cargado ese producto relacionado, con su
+    precio, para el selector de la tarjeta (mirar, sin guardar)."""
+    from app.services import precio_por_sucursal as pps
+
+    it = await db.get(WatchlistItem, item_id)
+    if it is None or it.relacion_id is None:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    await _relacion(db, it.relacion_id, current_user.id, solo_dueno=False)
+    try:
+        sucursales = await asyncio.wait_for(asyncio.to_thread(
+            pps.disponibles, tienda=it.tienda, sku=str(it.sku or ""), nombre=it.nombre,
+            termino=it.termino_busqueda or it.nombre, moneda=it.moneda or "UYU",
+        ), timeout=40)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        logger.warning("relacionados: sucursales de %s — %s", it.id, exc)
+        raise HTTPException(status_code=502, detail="La cadena no contestó. Probá de nuevo en un rato.")
+    return {"item_id": it.id, "referencia": it.sucursal_id, "sucursales": sucursales}
 
 
 @router.get("/items/{item_id}/sucursal/{sucursal_id}")

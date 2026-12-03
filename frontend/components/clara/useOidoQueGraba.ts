@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { INACTIVIDAD_MS, type MotivoDePausa, type OidoDeClara } from './useOidoDeClara'
+import type { OidoLocal } from './useOidoLocal'
 import { claraApi } from '@/lib/api'
 import { turnoValido } from '@/lib/clara/estado'
 import { MUESTRAS_POR_SEGUNDO_WAV, esElTopeDelDia, formatoDeGrabacion, remuestrear, wavPcm16 } from '@/lib/clara/audio'
+import { MUESTRAS_POR_SEGUNDO_DEL_OIDO, aMono, muestrasA16k } from '@/lib/clara/oido-local'
 import { problemaDelOidoDelServidor, type ProblemaDelMicrofono } from '@/lib/clara/oido'
 import { nuevoDetector, paso, reempezar, type Detector } from '@/lib/clara/turno'
 
@@ -17,13 +19,25 @@ import { nuevoDetector, paso, reempezar, type Detector } from '@/lib/clara/turno
  *   volumen cada 50 ms; lib/clara/turno.ts decide cuándo empezó a hablar la
  *   persona y cuándo terminó su turno (1,2 s de silencio, como el oído del
  *   navegador).
- * - Ese pedazo de audio va a POST /clara/escuchar (Azure lo pasa a texto) y
- *   el texto vuelve a la página como un turno, igual que con el oído del
- *   navegador. Lo que no es OGG/Opus se pasa antes a WAV de 16 kHz.
+ * - Ese pedazo de audio lo pasa a texto quien diga `quien`:
+ *   - «servidor»: va a POST /clara/escuchar (Azure). Lo que no es OGG/Opus
+ *     se pasa antes a WAV de 16 kHz.
+ *   - «local» (sin el servicio de voz en el servidor, 03/12/2026): se pasa a
+ *     16 kHz mono (OfflineAudioContext) y lo transcribe Whisper en el mismo
+ *     navegador (useOidoLocal). El audio no sale de la computadora. La
+ *     primera vez, antes de prender el micrófono, baja el modelo (etapa
+ *     «preparando»); si no puede, se pausa y la página pide que le escriban.
+ *   El texto vuelve a la página como un turno, igual que con el oído del
+ *   navegador.
  * - El audio no se guarda: ni acá ni en el servidor.
  * - Sin nadie que hable, la grabación vuelve a empezar cada tanto (no se
  *   junta silencio) y a los 90 s se pausa. Mientras Clara habla no escucha
  *   (el estado no es «escuchando»).
+ * - Cada vez que empieza a escuchar es una «vuelta»; pausar, ocultar la
+ *   pestaña o irse la cierran. Lo que una vuelta cerrada estaba esperando (el
+ *   micrófono, el oído local que se baja, el texto de un turno) se descarta
+ *   al llegar: si no, al pausar y volver mientras bajaba el modelo quedaban
+ *   dos micrófonos prendidos, uno sin punto rojo (revisión del 03/12/2026).
  */
 
 const MEDIR_CADA_MS = 50
@@ -60,21 +74,54 @@ async function paraElServidor(grabado: Blob, aWav: boolean, ctx: AudioContext): 
   return { audio: new Blob([wavPcm16(muestras, MUESTRAS_POR_SEGUNDO_WAV)], { type: 'audio/wav' }), tipo: 'audio/wav' }
 }
 
-export function useOidoDelServidor({ escuchar, alTurno, alPausa }: {
+/**
+ * El audio grabado como lo escucha Whisper: 16 kHz, mono, hasta 30 s. Lo
+ * remuestrea el navegador (OfflineAudioContext, que además junta los
+ * canales); si no puede, la interpolación de lib/clara/audio.ts.
+ */
+async function paraElOidoLocal(grabado: Blob, ctx: AudioContext): Promise<Float32Array> {
+  const decodificado = await ctx.decodeAudioData(await grabado.arrayBuffer())
+  const cuadros = muestrasA16k(decodificado.duration)
+  if (!cuadros) return new Float32Array(0)
+  try {
+    const Offline = window.OfflineAudioContext
+      ?? (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext
+    const offline = new Offline(1, cuadros, MUESTRAS_POR_SEGUNDO_DEL_OIDO)
+    const fuente = offline.createBufferSource()
+    fuente.buffer = decodificado
+    fuente.connect(offline.destination)
+    fuente.start()
+    const remuestreado = await offline.startRendering()
+    return remuestreado.getChannelData(0).slice()
+  } catch {
+    const canales = Array.from({ length: decodificado.numberOfChannels }, (_, i) => decodificado.getChannelData(i))
+    return remuestrear(aMono(canales), decodificado.sampleRate, MUESTRAS_POR_SEGUNDO_DEL_OIDO).slice(0, cuadros)
+  }
+}
+
+export function useOidoQueGraba({ escuchar, quien, local, alTurno, alPausa }: {
   escuchar: boolean
+  /** Quién pasa a texto lo grabado: el servidor (Azure) o el mismo navegador (el oído local). */
+  quien: 'servidor' | 'local'
+  /** El oído local (useOidoLocal): lo usa si `quien` es «local». */
+  local: OidoLocal
   alTurno: (texto: string) => boolean
   alPausa: (motivo: MotivoDePausa) => void
 }): OidoDeClara {
   const disponible = useSyncExternalStore(sinSuscripcion, () => formato() !== null, () => null)
   const [escuchando, setEscuchando] = useState(false)
-  const [etapa, setEtapa] = useState<'esperando' | 'oyendo' | 'transcribiendo'>('esperando')
+  const [etapa, setEtapa] = useState<NonNullable<OidoDeClara['etapa']>>('esperando')
   const [problema, setProblema] = useState<ProblemaDelMicrofono | null>(null)
 
   const avisos = useRef({ alTurno, alPausa })
   useEffect(() => { avisos.current = { alTurno, alPausa } })
+  const quienYLocal = useRef({ quien, local })
+  useEffect(() => { quienYLocal.current = { quien, local } })
   // Si la página quiere que escuche y si este oído está prendido.
   const quiere = useRef(escuchar)
   const activo = useRef(false)
+  // La vuelta de escucha en curso: soltar() la cierra (ver arriba).
+  const vuelta = useRef(0)
   const flujo = useRef<MediaStream | null>(null)
   const ctx = useRef<AudioContext | null>(null)
   const analizador = useRef<AnalyserNode | null>(null)
@@ -92,6 +139,7 @@ export function useOidoDelServidor({ escuchar, alTurno, alPausa }: {
    */
   const soltar = useCallback(() => {
     activo.current = false
+    vuelta.current++
     clearInterval(medidor.current)
     clearTimeout(inactividad.current)
     const g = grabador.current
@@ -142,11 +190,35 @@ export function useOidoDelServidor({ escuchar, alTurno, alPausa }: {
     detector.current = detector.current ? reempezar(detector.current, ahora) : nuevoDetector(ahora)
   }, [])
 
-  /** Pasa a texto lo grabado. null si hubo un problema (y ya se pausó). */
-  const transcribir = useCallback(async (grabado: Blob): Promise<string | null> => {
+  /**
+   * Lo pasa a texto el oído local. null si no anda (la página ya lo sabe:
+   * deja de usarlo y pide que le escriban); '' si el audio no se pudo leer
+   * (como no haber oído: sigue escuchando).
+   */
+  const transcribirAca = useCallback(async (grabado: Blob, contexto: AudioContext): Promise<string | null> => {
+    let muestras: Float32Array
+    try {
+      muestras = await paraElOidoLocal(grabado, contexto)
+    } catch {
+      return ''
+    }
+    if (!muestras.length) return ''
+    try {
+      return await quienYLocal.current.local.transcribir(muestras)
+    } catch {
+      return null
+    }
+  }, [])
+
+  /**
+   * Pasa a texto lo grabado en la vuelta `mia`. null si hubo un problema (y ya
+   * se pausó) o si esa vuelta ya se cerró (no dice nada).
+   */
+  const transcribir = useCallback(async (grabado: Blob, mia: number): Promise<string | null> => {
     const f = formato()
     const contexto = ctx.current
     if (!f || !contexto) return ''
+    if (quienYLocal.current.quien === 'local') return transcribirAca(grabado, contexto)
     const ctrl = new AbortController()
     pedido.current = ctrl
     const tope = setTimeout(() => ctrl.abort(), ESPERA_DE_TEXTO_MS)
@@ -162,11 +234,12 @@ export function useOidoDelServidor({ escuchar, alTurno, alPausa }: {
       const cuerpo = r.status === 429 ? await r.json().catch(() => null) : null
       const problema = problemaDelOidoDelServidor(r.status, esElTopeDelDia(cuerpo))
       if (problema === null) return ''
+      if (mia !== vuelta.current) return null
       setProblema(problema)
       pausar('error')
       return null
     } catch {
-      if (!activo.current) return null
+      if (mia !== vuelta.current || !activo.current) return null
       setProblema('sin_conexion')
       pausar('error')
       return null
@@ -174,23 +247,26 @@ export function useOidoDelServidor({ escuchar, alTurno, alPausa }: {
       clearTimeout(tope)
       if (pedido.current === ctrl) pedido.current = null
     }
-  }, [pausar])
+  }, [pausar, transcribirAca])
 
-  /** Terminó el turno: se para la grabación y el audio va al servidor. */
+  /** Terminó el turno: se para la grabación y el audio se pasa a texto. */
   const cerrarTurno = useCallback(() => {
     const g = grabador.current
     if (!g) return
     grabador.current = null
     setEtapa('transcribiendo')
+    const mia = vuelta.current
+    // Si mientras lo pasa a texto pausaron (y quizás volvieron), se descarta.
+    const sigue = () => mia === vuelta.current && activo.current
     g.onstop = async () => {
       const f = formato()
       const grabado = new Blob(trozos.current, { type: f?.tipo ?? 'audio/ogg' })
       trozos.current = []
-      const texto = await transcribir(grabado)
-      if (!activo.current || texto === null) return
+      const texto = await transcribir(grabado, mia)
+      if (!sigue() || texto === null) return
       // Si vale como turno y la página lo toma, Clara piensa (y este oído se corta).
       if (turnoValido(texto) && avisos.current.alTurno(texto.trim())) return
-      if (!activo.current) return
+      if (!sigue()) return
       setEtapa('esperando')
       grabarDeNuevo()
     }
@@ -203,6 +279,14 @@ export function useOidoDelServidor({ escuchar, alTurno, alPausa }: {
     const Clase = claseDeAudioContext()
     if (!f || !Clase) return
     activo.current = true
+    const mia = ++vuelta.current
+    /** Si esta vuelta sigue en pie (nadie pausó ni empezó otra mientras se esperaba). */
+    const sigue = () => mia === vuelta.current && quiere.current
+    /** Se cortó mientras se esperaba: suelta lo que consiguió y, si nadie empezó otra vuelta, queda apagado. */
+    const abandonar = (stream?: MediaStream) => {
+      stream?.getTracks().forEach(p => p.stop())
+      if (mia === vuelta.current) activo.current = false
+    }
     setProblema(null)
     setEscuchando(false)
     // El contexto de audio se arma (o se despierta) en el toque, antes de
@@ -216,23 +300,60 @@ export function useOidoDelServidor({ escuchar, alTurno, alPausa }: {
       avisos.current.alPausa('error')
       return
     }
-    let stream: MediaStream
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
-      })
-    } catch (e) {
-      const nombre = (e as { name?: string })?.name
-      activo.current = false
-      setProblema(nombre === 'NotAllowedError' || nombre === 'SecurityError' ? 'sin_permiso'
-        : nombre === 'NotFoundError' || nombre === 'OverconstrainedError' ? 'sin_microfono' : 'se_corto')
-      avisos.current.alPausa('error')
-      return
+    /** El micrófono, o null si no se pudo (y ya se dijo por qué y se pausó). */
+    const abrirMicrofono = async (): Promise<MediaStream | null> => {
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+        })
+      } catch (e) {
+        // Si ya la cortaron, no hay nada que decir (y no se toca la vuelta nueva).
+        if (!sigue()) {
+          abandonar()
+          return null
+        }
+        const nombre = (e as { name?: string })?.name
+        activo.current = false
+        setEtapa('esperando')
+        setProblema(nombre === 'NotAllowedError' || nombre === 'SecurityError' ? 'sin_permiso'
+          : nombre === 'NotFoundError' || nombre === 'OverconstrainedError' ? 'sin_microfono' : 'se_corto')
+        avisos.current.alPausa('error')
+        return null
+      }
     }
-    if (!activo.current || !quiere.current) {
+    // El oído local, si todavía no está listo, antes de escuchar: primero se
+    // fija que haya micrófono y permiso (sin eso no tiene sentido bajar nada)
+    // y lo suelta; después baja el modelo la primera vez (la página muestra el
+    // avance) o lo saca de la caché.
+    const { quien, local } = quienYLocal.current
+    if (quien === 'local' && local.fase.fase !== 'listo') {
+      setEtapa('preparando')
+      const prueba = await abrirMicrofono()
+      if (!prueba) return
+      prueba.getTracks().forEach(p => p.stop())
+      if (!sigue()) {
+        abandonar()
+        return
+      }
+      const listo = await local.preparar()
+      if (!sigue()) {
+        // Lo cortaron mientras se preparaba (lo bajado queda para la próxima).
+        abandonar()
+        return
+      }
+      if (!listo) {
+        // No pudo: la página deja de usarlo y pide que le escriban.
+        activo.current = false
+        setEtapa('esperando')
+        avisos.current.alPausa('error')
+        return
+      }
+    }
+    const stream = await abrirMicrofono()
+    if (!stream) return
+    if (!sigue()) {
       // Lo cortaron mientras se pedía el micrófono.
-      stream.getTracks().forEach(p => p.stop())
-      activo.current = false
+      abandonar(stream)
       return
     }
     flujo.current = stream
