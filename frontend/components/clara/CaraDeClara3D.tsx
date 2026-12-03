@@ -6,7 +6,8 @@ import { useMovimientoReducido, type RelojDeBoca } from './CaraDeClara'
 import type { EscenaDeClara } from './escena3d'
 import { caraDe, type EstadoClara } from '@/lib/clara/estado'
 import {
-  COLOR_DE_ESTADO, MEDIR_DESDE_MS, MEDIR_DURANTE_MS, MEDIR_SIEMPRE_MS, TANDAS_MALAS_PARA_ACTUAR, caraAlEntrar, trasMedir,
+  COLOR_DE_ESTADO, CUADRO_TRABADO_MS, MEDIR_DESDE_MS, MEDIR_DURANTE_MS, MEDIR_SIEMPRE_MS, TANDAS_MALAS_PARA_ACTUAR, caraAlEntrar,
+  trasMedir,
   type MotivoDeRespaldo,
 } from '@/lib/clara/escena3d'
 
@@ -28,6 +29,9 @@ import {
  * o si el equipo es lento (se miden los cuadros por segundo los primeros
  * segundos; primero se baja la calidad), avisa con `onFallo` y la página
  * vuelve a la cara dibujada. Con movimiento reducido, quieta.
+ *
+ * Con /clara?diagnostico=1 muestra arriba los cuadros por segundo, los cortes
+ * y la placa de video (para medir en cualquier compu, 03/12/2026).
  */
 
 const MODELO = '/clara/clara.glb'
@@ -75,6 +79,55 @@ export function useCaraAlEntrar(): '3d' | 'svg' | null {
     () => (decidida ??= caraAlEntrar({ webgl2: hayWebGL2(), lentaEn: leerLenta(), ahora: Date.now() })),
     () => null,
   )
+}
+
+/**
+ * El modo diagnóstico (/clara?diagnostico=1): arriba a la izquierda, los
+ * cuadros por segundo, el peor cuadro de cada 100 (p99), los cortes (cuadros
+ * de más de 50 ms), los cuadros largos que ve el navegador (LoAF), la placa
+ * de video y la calidad. Para leer los números en cualquier compu en vez de
+ * discutir si es la máquina o la animación. Se actualiza dos veces por
+ * segundo escribiendo el texto (sin React).
+ */
+function diagnosticoEnPantalla(panel: HTMLElement, escena: EscenaDeClara) {
+  const caja = document.createElement('div')
+  caja.className = 'clara3d-diagnostico'
+  caja.setAttribute('aria-hidden', 'true')
+  panel.appendChild(caja)
+  const duraciones = new Float32Array(300)
+  let n = 0
+  let cortes = 0
+  let largos = 0
+  let observador: PerformanceObserver | null = null
+  try {
+    observador = new PerformanceObserver(l => { largos += l.getEntries().length })
+    observador.observe({ type: 'long-animation-frame' })
+  } catch {
+    observador = null
+  }
+  const reloj = setInterval(() => {
+    const m = Math.min(n, duraciones.length)
+    if (!m) return
+    const v = Array.from(duraciones.subarray(0, m)).sort((a, b) => a - b)
+    const media = v.reduce((s, x) => s + x, 0) / m
+    const { placa, pixeles, calidad } = escena.info()
+    const linea1 = `${(1000 / media).toFixed(0)} cuadros/s · p99 ${v[Math.floor(m * 0.99)].toFixed(1)} ms · cortes ${cortes}`
+    caja.textContent = [linea1 + (observador ? ` · LoAF ${largos}` : ''), placa, `${pixeles}x · calidad ${calidad}`].join('\n')
+  }, 500)
+  // Los primeros cuadros no cuentan (se están compilando los shaders), igual que en el medidor.
+  const desde = performance.now() + MEDIR_DESDE_MS
+  return {
+    cuadro(ms: number) {
+      if (performance.now() < desde) return
+      duraciones[n++ % duraciones.length] = ms
+      if (ms > CUADRO_TRABADO_MS) cortes++
+    },
+    soltar() {
+      clearInterval(reloj)
+      observador?.disconnect()
+      caja.remove()
+    },
+  }
 }
 
 function esMovil(): boolean {
@@ -138,6 +191,7 @@ export default function CaraDeClara3D({
     let vivo = true
     let escena: EscenaDeClara | null = null
     let observador: ResizeObserver | null = null
+    let diagnostico: ReturnType<typeof diagnosticoEnPantalla> | null = null
     const fallar = (motivo: MotivoDeRespaldo) => {
       if (!vivo) return
       vivo = false
@@ -181,7 +235,12 @@ export default function CaraDeClara3D({
         observador.observe(panel)
         e.fijar(estadoRef.current)
         if (instante !== undefined) e.congelarEn(instante)
-        else e.arrancar(medirRendimiento ? medidor(e) : undefined)
+        else {
+          const medir = medirRendimiento ? medidor(e) : undefined
+          if (new URLSearchParams(window.location.search).has('diagnostico')) diagnostico = diagnosticoEnPantalla(panel, e)
+          const d = diagnostico
+          e.arrancar(d ? ms => { medir?.(ms); d.cuadro(ms) } : medir)
+        }
         setCargando(false)
         avisos.current.onLista?.()
       })
@@ -238,6 +297,7 @@ export default function CaraDeClara3D({
       vivo = false
       clearTimeout(tope)
       observador?.disconnect()
+      diagnostico?.soltar()
       escena?.destruir()
       escenaRef.current = null
       lienzo.remove()
@@ -338,10 +398,14 @@ const ESTILOS = `
   transition: opacity .6s ease; }
 .clara3d[data-cargando="true"] .clara3d-lienzo { opacity: 0; }
 .clara3d-hud { position: absolute; inset: 0; z-index: 2; pointer-events: none; color: var(--acento); }
-.clara3d-hud .lineas { position: absolute; inset: 0; opacity: .5; mix-blend-mode: screen;
-  background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); }
-.clara3d-hud .barrido { position: absolute; left: 0; right: 0; height: 22%; top: -22%; opacity: .55; mix-blend-mode: screen;
-  background: linear-gradient(180deg, transparent, var(--acento-suave) 70%, rgba(255,255,255,.10) 98%, transparent);
+/* El marco anima solo transform y opacity (los corre el compositor). Antes el barrido animaba «top»,
+   las ondas «height» y había mezclas (mix-blend-mode, backdrop-filter) encima del lienzo: la página se
+   recalculaba entera en cada cuadro y duplicaba el trabajo de la placa de video (medido el 03/12/2026). */
+.clara3d-hud .lineas { position: absolute; inset: 0; opacity: .5;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.03) 0 1px, transparent 1px 3px); }
+.clara3d-hud .barrido { position: absolute; left: 0; right: 0; height: 22%; top: 0; opacity: .45; will-change: transform;
+  transform: translateY(-100%);
+  background: linear-gradient(180deg, transparent, var(--acento-suave) 70%, rgba(255,255,255,.08) 98%, transparent);
   animation: clara3d-barrer 7s cubic-bezier(.45,0,.55,1) infinite; }
 .clara3d-hud .esquinas { position: absolute; inset: 14px; transition: color .6s ease; }
 .clara3d-hud .esquinas svg { width: 100%; height: 100%; overflow: visible; }
@@ -355,15 +419,15 @@ const ESTILOS = `
   font: 600 12px/1.3 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .14em; text-transform: uppercase;
   color: rgba(226, 232, 240, .8); white-space: nowrap; animation: clara3d-latir 1.6s ease-in-out infinite; }
 .clara3d-hud .chip { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
-  padding: 8px 14px 8px 12px; border-radius: 999px; background: rgba(2, 6, 23, .6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  padding: 8px 14px 8px 12px; border-radius: 999px; background: rgba(2, 6, 23, .78);
   border: 1px solid color-mix(in srgb, var(--acento) 45%, transparent); color: #e2e8f0; white-space: nowrap;
   font: 600 11px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; }
 .clara3d-hud .ondas { display: flex; align-items: center; gap: 2px; height: 14px; }
-.clara3d-hud .ondas i { display: block; width: 3px; border-radius: 2px; background: var(--acento); height: 30%;
-  animation: clara3d-onda 1.1s ease-in-out infinite; }
+.clara3d-hud .ondas i { display: block; width: 3px; border-radius: 2px; background: var(--acento); height: 100%;
+  transform: scaleY(.3); animation: clara3d-onda 1.1s ease-in-out infinite; }
 .clara3d-hud .ondas i:nth-child(2) { animation-delay: -.2s } .clara3d-hud .ondas i:nth-child(3) { animation-delay: -.45s }
 .clara3d-hud .ondas i:nth-child(4) { animation-delay: -.7s } .clara3d-hud .ondas i:nth-child(5) { animation-delay: -.9s }
-.clara3d[data-estado="pensando"] .clara3d-hud .ondas i { animation-duration: 1.8s; height: 25%; }
+.clara3d[data-estado="pensando"] .clara3d-hud .ondas i { animation-duration: 1.8s; }
 .clara3d:is([data-estado="inicio"], [data-estado="en_pausa"], [data-estado="sin_oido"], [data-estado="descansando"]) .clara3d-hud .ondas i { animation: none; }
 /* «Asistente virtual hecha con IA», siempre en su renglón, debajo del chip, centrada y con fondo (se
    lee sobre la ropa). Al costado del chip se pisaban: en la página el panel mide como mucho 480 px
@@ -372,16 +436,21 @@ const ESTILOS = `
 .clara3d-hud .ia { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); white-space: nowrap;
   font: 600 9px/1.25 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .12em; color: rgba(148, 163, 184, .9);
   text-align: center; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; background: rgba(2, 6, 23, .6); }
+/* El modo diagnóstico (?diagnostico=1). */
+.clara3d-diagnostico { position: absolute; left: 14px; top: 52px; z-index: 3; pointer-events: none; white-space: pre-wrap;
+  font: 600 10px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; color: #a7f3d0;
+  background: rgba(2, 6, 23, .8); padding: 6px 9px; border-radius: 8px; max-width: calc(100% - 28px); overflow: hidden; }
 /* Con el panel angosto (por su ancho, no el de la ventana), los rótulos de arriba más cerca del borde. */
 @container (max-width: 460px) {
   .clara3d-hud .arriba-izq { left: 24px; top: 24px; } .clara3d-hud .arriba-der { right: 24px; top: 24px; }
 }
 @keyframes clara3d-girar { to { transform: rotate(360deg); } }
-@keyframes clara3d-barrer { 0% { top: -22%; } 60%, 100% { top: 100%; } }
+/* De arriba (-100% de su alto, fuera del panel) hasta abajo: el panel mide 100/22 veces el barrido. */
+@keyframes clara3d-barrer { 0% { transform: translateY(-100%); } 60%, 100% { transform: translateY(454.5%); } }
 @keyframes clara3d-latir { 50% { opacity: .35; } }
-@keyframes clara3d-onda { 50% { height: 100%; } }
+@keyframes clara3d-onda { 50% { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) {
   .clara3d * { animation: none !important; transition: none !important; }
-  .clara3d-hud .barrido { top: 70%; opacity: .3; }
+  .clara3d-hud .barrido { transform: translateY(318%); opacity: .3; }
 }
 `
