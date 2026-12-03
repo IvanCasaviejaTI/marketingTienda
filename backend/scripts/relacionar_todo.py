@@ -14,9 +14,14 @@ nada):
     python scripts/relacionar_todo.py mirar  --dir D [--tope-usd 3] [--paralelo 6] [--tandas 1 2] [--estimar]
     python scripts/relacionar_todo.py propuestas --dir D
 
-El piloto (03/12/2026, 500 productos con stock al azar): 48 % con al menos
-una cadena, 2 errores en 60 relaciones revisadas a mano, US$ 2,26 de Doña
-Tina. Cruzar los 53.058 tarda 24 min; bajar las cadenas, ~22 min.
+El re-piloto (03/12/2026, 500 de food y groceries con stock, todo con
+Doña Tina y las fotos, sucursal de referencia de Montevideo): 71 % con al
+menos una cadena (280 con las dos fotos, 77 solo «para revisar»), 1 error y
+2 dudosos en 60 revisadas a mano, US$ 3,18 de Doña Tina (el modelo de costo
+dio 1 % de diferencia con lo real). Proyección de la corrida grande, con
+stock: food US$ 85, non-food estandarizado US$ 29, el resto US$ 10, marca
+propia US$ 2 (US$ 127, ~12 h); los 53.058, US$ 222 (~22 h). Cruzar los
+53.058 tarda ~30 min; bajar GDU, ~17 min.
 
 1. **bajar**: el catálogo de cada cadena con los mismos scrapers del scrapeo
    total de los lunes (scrapeo_total.py), pero UNA fila por producto, con
