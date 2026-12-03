@@ -175,18 +175,57 @@ def test_consultas():
     assert r.consultas_para("Televisor LG Smart 50UT7300PSA UHD", "LG") == ["50UT7300PSA", "LG 50UT7300PSA"]
 
 
-def test_agrupar_sigue_la_sucursal_del_precio_mas_comun_y_gdu_por_su_numero():
+def test_agrupar_sigue_la_sucursal_de_referencia_y_gdu_por_su_numero():
+    """Ivan, 03/12/2026: UNA sucursal de referencia fija de Montevideo por
+    cadena (la lista la puede cambiar). Si no está cargado ahí, sin precio,
+    nunca el de otra sucursal. Las cadenas sin sucursales, como siempre."""
+    def disco(precio, suc):
+        return ("bridge", {"tienda": "Disco", "nombre": "Obleas bridge", "sku": "744131", "precio": precio,
+                           "sucursal_id": suc, "url": f"https://www.disco.com.uy/product/p/744131?sc={suc}"})
+
     filas = [
-        ("bridge", {"tienda": "Disco", "nombre": "Obleas bridge", "sku": "744131", "precio": 150, "sucursal_id": "1"}),
-        ("bridge", {"tienda": "Disco", "nombre": "Obleas bridge", "sku": "744131", "precio": 143, "sucursal_id": "7"}),
-        ("bridge", {"tienda": "Disco", "nombre": "Obleas bridge", "sku": "744131", "precio": 143, "sucursal_id": "3"}),
-        ("bridge", {"tienda": "Ta-Ta", "nombre": "Galletas Bridge", "sku": "751", "precio": 115, "sucursal_id": "2"}),
+        disco(150, "109"), disco(143, "107"), disco(143, "102"), disco(145, "101"),
+        ("bridge", {"tienda": "Devoto", "nombre": "Obleas bridge", "sku": "744131", "precio": 149,
+                    "sucursal_id": "3009", "url": "https://www.devoto.com.uy/product/p/744131?sc=3009"}),
+        ("bridge", {"tienda": "Ta-Ta", "nombre": "Galletas Bridge", "sku": "751", "precio": 115,
+                    "sucursal_id": "tatauymontevideo"}),
+        ("bridge", {"tienda": "FarmaShop", "nombre": "Bridge", "sku": "9", "precio": 120}),
     ]
     grupos = r.agrupar(filas)
-    disco = grupos[("Disco", "744131")]
-    assert disco["precio"] == 143 and disco["sucursal_id"] == "3" and disco["sucursales"] == 3
-    assert disco["termino"] == "744131"  # el chequeo diario lo pide directo por su número
-    assert grupos[("Ta-Ta", "751")]["termino"] == "bridge"
+    d = grupos[("Disco", "744131")]
+    assert d["precio"] == 145 and d["sucursal_id"] == "101" and d["sucursales"] == 4
+    assert d["termino"] == "744131"  # el chequeo diario lo pide directo por su número
+    devoto = grupos[("Devoto", "744131")]
+    assert devoto["precio"] is None and devoto["sucursal_id"] == "3001"
+    assert devoto["sucursal_nombre"] == "Devoto Fresh Market Malvín" and devoto["url"].endswith("?sc=3001")
+    assert grupos[("Ta-Ta", "751")]["termino"] == "bridge" and grupos[("Ta-Ta", "751")]["precio"] == 115
+    assert grupos[("FarmaShop", "9")]["precio"] == 120
+    # La lista eligió otra sucursal para Disco: esa.
+    otra = r.agrupar(filas, {"Disco": "107"})[("Disco", "744131")]
+    assert (otra["precio"], otra["sucursal_id"]) == (143, "107")
+
+
+def test_el_selector_de_gdu_muestra_solo_donde_esta_cargado(monkeypatch):
+    """El select de la tarjeta (mirar otra sucursal, sin guardar): solo las
+    sucursales donde está cargado, con su precio; en GDU, un solo pedido."""
+    from app.services import precio_por_sucursal as pps
+
+    pps._cache.clear()
+    pedidos = []
+
+    def gdu(tienda, sku, nombre, en_dolares):
+        pedidos.append(sku)
+        for suc in pps.sucursales_de(tienda):
+            esta = suc["id"] in ("101", "109")
+            pps._guardar((tienda, sku, suc["id"]), {"precio": 139.0, "precio_lista": None, "moneda": "UYU",
+                                                   "sucursal_id": suc["id"], "sucursal_nombre": suc["nombre"]}
+                         if esta else None)
+
+    monkeypatch.setattr(pps, "_gdu", gdu)
+    lista = pps.disponibles(tienda="Disco", sku="744131", nombre="Obleas bridge", termino="744131")
+    assert sorted(x["id"] for x in lista) == ["101", "109"] and pedidos == ["744131"]
+    assert {x["precio"] for x in lista} == {139.0} and lista[0]["nombre"]
+    pps._cache.clear()
 
 
 # ── Buscar gemelos (cadenas e IA de mentira) ─────────────────────────────────
@@ -194,13 +233,13 @@ def test_agrupar_sigue_la_sucursal_del_precio_mas_comun_y_gdu_por_su_numero():
 TATA_COCA = {"tienda": "Ta-Ta", "nombre": "Coca Cola Retornable 2 L - Incluye Envase", "precio": 165,
              "precio_lista": None, "sku": "6087", "barcode": "1000049915", "marca": "Coca-Cola", "moneda": "UYU",
              "url": "https://www.tata.com.uy/coca-cola-retornable-2-l-incluye-envase-1000049915-6087/p",
-             "sucursal_id": "1", "sucursal_nombre": "Centro", "tienda_real": None}
+             "sucursal_id": "tatauymontevideo", "sucursal_nombre": "Montevideo", "tienda_real": None}
 TATA_ZERO = {**TATA_COCA, "nombre": "Coca Cola Zero Azúcar Retornable 2 L - Incluye Envase", "sku": "6086",
              "url": "https://www.tata.com.uy/coca-cola-zero-6086/p"}
 DORADO_COCA = {"tienda": "ElDorado", "nombre": "Refresco Coca Cola Retornable 2Lt .", "precio": 165,
                "precio_lista": 170, "sku": "27540", "barcode": "7771", "marca": "COCA COLA", "moneda": "UYU",
-               "url": "https://www.eldorado.com.uy/refresco-coca-cola-retornable-2lt/p", "sucursal_id": "5",
-               "sucursal_nombre": "Punta", "tienda_real": None}
+               "url": "https://www.eldorado.com.uy/refresco-coca-cola-retornable-2lt/p",
+               "sucursal_id": "eldoradouy2099", "sucursal_nombre": "Montevideo", "tienda_real": None}
 
 
 def _buscador(por_termino: dict, lento: set = frozenset(), llamadas: list | None = None):
@@ -401,6 +440,9 @@ class Cliente:
     async def delete(self, ruta, **kw):
         return await self.http.delete(API + ruta, headers=self.headers, **kw)
 
+    async def put(self, ruta, **kw):
+        return await self.http.put(API + ruta, headers=self.headers, **kw)
+
 
 async def _sembrar(s) -> Datos:
     d = Datos()
@@ -418,6 +460,7 @@ async def _sembrar(s) -> Datos:
     d.santi = persona("santiago", ["precios.listas", "precios.search", "ai.dona_tina"])
     d.sin_ia = persona("sinia", ["precios.listas"])
     d.sin_listas = persona("sinlistas", ["precios.search", "ai.dona_tina"])
+    d.admin = persona("admin", ["platform.admin", "precios.listas"])
     await s.flush()
     # Una lista de monitoreo de Santiago con productos de otras cadenas.
     d.monitoreo = Watchlist(user_id=d.santi.id, nombre="Gaseosas", fecha_inicio=ahora.date())
@@ -557,6 +600,213 @@ def test_permisos_y_links(cadenas_de_mentira):
         # La lista de otro no se toca.
         res = await Cliente(d.http, d.sin_ia).post("/relacionados", json={
             "ti_sku": "306915", "watchlist_id": d.monitoreo.id, "productos": [TATA_COCA]})
+        assert res.status_code == 404
+    correr(prueba)
+
+
+def test_propuestas_por_producto():
+    """El archivo de la corrida masiva (propuestas.jsonl), como los productos
+    que guarda el botón: las líneas que no se pueden leer se cuentan."""
+    texto = "\n".join([
+        json.dumps({"ti_sku": "306915", "cadena": "Ta-Ta", "id_cadena": 6087, "nombre": "Coca", "precio": 165,
+                    "url": "https://x/p", "sucursal_id": "1", "como": "revisar", "foto": "sin_foto"}),
+        json.dumps({"ti_sku": "306915", "cadena": "Disco", "id_cadena": "1", "nombre": "Coca", "precio": 160,
+                    "url": "https://y/p"}),
+        "no es json", json.dumps({"cadena": "Disco"}), json.dumps(["lista"]), "",
+    ])
+    por_sku, malas = r.propuestas_por_producto(texto)
+    assert malas == 3
+    assert [(x["tienda"], x["sku"], x["como"], x["moneda"]) for x in por_sku["306915"]] == [
+        ("Ta-Ta", "6087", "revisar", "UYU"), ("Disco", "1", None, "UYU")]
+
+
+@con_base
+def test_cargar_relaciones_desde_archivo(sin_internet):
+    """«Cargar relaciones (archivo)»: las propuestas de la corrida masiva a
+    la lista «Piloto relacionados», con la función del botón. Solo admin."""
+    def linea(**kw):
+        base = {"ti_sku": "306915", "ti_nombre": "COCA-COLA Original Retornable 2 L", "grupo": "Ta-Ta",
+                "cadena": "Ta-Ta", "id_cadena": TATA_COCA["sku"], "url": TATA_COCA["url"],
+                "nombre": TATA_COCA["nombre"], "marca": TATA_COCA["marca"], "barcode": None, "precio": 150,
+                "precio_lista": None, "moneda": "UYU", "sucursal_id": "tatauymontevideo",
+                "sucursal_nombre": "Montevideo", "coincidencia": 92, "mismo_codigo": False, "como": "ia",
+                "foto": "igual", "imagen": "https://tatauy.vtexassets.com/arquivos/ids/1/coca.jpg", "por_que": None}
+        return json.dumps({**base, **kw}, ensure_ascii=False)
+
+    archivo = "\n".join([
+        linea(),
+        linea(cadena="ElDorado", grupo="ElDorado", id_cadena="27540", url=DORADO_COCA["url"],
+              nombre=DORADO_COCA["nombre"], precio=165, como="revisar", foto="sin_foto", imagen=None),
+        linea(ti_sku="34888", ti_nombre="Galletas Obleas Bridge", cadena="Disco", grupo="GDU", id_cadena="100",
+              url="https://www.disco.com.uy/product/p/100?sc=101", marca="EL TRIGAL", precio=None,
+              sucursal_id="101", sucursal_nombre="Disco Fresh Market Scoseria",
+              nombre="Galleta El Trigal Bridge Chocolate Oblea 140gr"),
+        linea(ti_sku="no-existe"),
+        linea(cadena="Pigalle", url="javascript:alert(1)"),
+        "esto no es json",
+    ]) + "\n"
+    archivos = {"archivo": ("propuestas.jsonl", archivo.encode("utf-8"), "application/json")}
+
+    async def prueba(d):
+        res = await Cliente(d.http, d.santi).post("/relacionados/cargar-archivo", files=archivos)
+        assert res.status_code == 403
+        admin = Cliente(d.http, d.admin)
+        res = await admin.post("/relacionados/cargar-archivo", files=archivos)
+        assert res.status_code == 201, res.text
+        cargado = res.json()
+        assert cargado["lista_nombre"] == "Piloto relacionados"
+        assert (cargado["relaciones"], cargado["productos"], cargado["para_revisar"]) == (2, 3, 1)
+        assert cargado["no_estan"] == ["no-existe"] and cargado["invalidas"] == 2
+        # Cargarlo de nuevo no duplica nada.
+        res = await admin.post("/relacionados/cargar-archivo", files=archivos)
+        assert res.status_code == 201 and res.json()["watchlist_id"] == cargado["watchlist_id"]
+        async with d.Sesion() as s:
+            items = (await s.execute(
+                select(WatchlistItem).where(WatchlistItem.watchlist_id == cargado["watchlist_id"]))).scalars().all()
+            relaciones = (await s.execute(
+                select(Relacion).where(Relacion.watchlist_id == cargado["watchlist_id"]))).scalars().all()
+            lista = await s.get(Watchlist, cargado["watchlist_id"])
+        assert len(relaciones) == 2 and lista.tipo == "relacionada"
+        assert sorted((it.tienda, it.como) for it in items) == [("Disco", "ia"), ("ElDorado", "revisar"), ("Ta-Ta", "ia")]
+        assert all(it.relacion_id for it in items)
+        # No está cargado en la sucursal de referencia de Disco: la relación
+        # queda, sin precio y sin historial todavía.
+        disco = next(it for it in items if it.tienda == "Disco")
+        assert disco.precio_actual is None and disco.sucursal_nombre == "Disco Fresh Market Scoseria"
+        async with d.Sesion() as s:
+            historial = (await s.execute(select(WatchlistPrecioHistorial.watchlist_item_id).where(
+                WatchlistPrecioHistorial.watchlist_item_id.in_([it.id for it in items])))).scalars().all()
+        assert disco.id not in historial and len(set(historial)) == 2
+        # A quien cargó le llega a la campanita cuántas quedaron para revisar y en qué lista.
+        async with d.Sesion() as s:
+            avisos = (await s.execute(select(Notificacion).where(
+                Notificacion.user_id == d.admin.id, Notificacion.origen_tipo == r.ORIGEN_PARA_REVISAR))).scalars().all()
+        assert len(avisos) == 2 and avisos[0].origen_ref == str(cargado["watchlist_id"])
+        assert "«Piloto relacionados»: 1 relación quedó para revisar" in avisos[0].mensaje
+        res = await admin.post("/relacionados/cargar-archivo", files={"archivo": ("x.jsonl", b"hola\n", "text/plain")})
+        assert res.status_code == 400
+    correr(prueba)
+
+
+def test_el_chequeo_marca_lo_que_no_esta_cargado_en_su_sucursal(monkeypatch):
+    """Ivan, 03/12/2026: si un día el producto no aparece en su sucursal de
+    referencia pero sigue en la cadena, queda sin precio («No está cargado en
+    esta sucursal»): no es un error, no se borra, no se avisa y nunca se cae
+    a otra sucursal. Cuando vuelve, vuelve su precio, sin aviso."""
+    from types import SimpleNamespace
+
+    from app.models.watchlist_precio_historial import WatchlistPrecioHistorial as Historial
+    from app.services import watchlist_service as ws
+    from app.services.scraper.adapters import ProductRecord
+
+    def fila(sucursal, precio, sku="9"):
+        return ProductRecord(tienda="Disco", url="https://www.disco.com.uy/q/p", nombre="Queso Old Amsterdam",
+                             precio=precio, sku=sku, sucursal_id=sucursal)
+
+    filas = [fila("102", 500), fila("3001", 510)]
+    monkeypatch.setitem(ws._BUSCAR_POR_CADENA, "Disco", lambda termino: filas)
+    item = SimpleNamespace(id=7, watchlist_id=1, tienda="Disco", termino_busqueda="queso old amsterdam",
+                           sucursal_id="101", sku="9", nombre="Queso Old Amsterdam", precio_actual=480.0,
+                           precio_lista=470.0, moneda="UYU", ultimo_chequeo=None)
+    assert asyncio.run(ws.chequear_item(item)) == ws.NO_CARGADO
+    # Si no aparece en ninguna sucursal, es «no se encontró»: se deja el último precio.
+    assert asyncio.run(ws.chequear_item(SimpleNamespace(**{**vars(item), "sku": "10"}))) is None
+
+    agregados = []
+    db = SimpleNamespace(add=agregados.append)
+    asyncio.run(ws.aplicar_chequeo(db, item, ws.NO_CARGADO))
+    assert item.precio_actual is None and item.precio_lista is None and item.ultimo_chequeo
+    assert agregados == []  # ni historial ni aviso
+
+    filas.append(fila("101", 490))
+    vuelve = asyncio.run(ws.chequear_item(item))
+    assert vuelve.sucursal_id == "101" and vuelve.precio == 490
+    asyncio.run(ws.aplicar_chequeo(db, item, vuelve))
+    assert item.precio_actual == 490
+    assert [type(a) for a in agregados] == [Historial] and agregados[0].precio == 490
+
+
+@con_base
+def test_cambiar_la_sucursal_de_referencia_de_una_lista(cadenas_de_mentira, sin_internet, monkeypatch):
+    """Ivan, 03/12/2026: la sucursal fija de Montevideo se puede cambiar por
+    lista. Todos los productos de esa cadena pasan a la nueva con su precio;
+    no es un cambio de precio (sin aviso, sin «antes»); el que no está
+    cargado ahí queda sin precio; los nuevos toman la de la lista."""
+    from app.services import precio_por_sucursal as pps
+
+    cargados = {("6087", "tatauycanelones"): 158, ("6087", "tatauymontevideo"): 160,
+                ("6090", "tatauycanelones"): 199}
+    pedidos = []
+
+    def precio_en(*, tienda, sku, nombre, termino, sucursal_id, moneda="UYU"):
+        pedidos.append((tienda, sku, sucursal_id))
+        if tienda == "ElDorado":
+            raise RuntimeError("El Dorado no contesta")
+        precio = cargados.get((sku, sucursal_id))
+        return {"precio": precio, "precio_lista": 170, "moneda": "UYU"} if precio else None
+
+    monkeypatch.setattr(pps, "precio_en_sucursal", precio_en)
+
+    async def prueba(d):
+        santi = Cliente(d.http, d.santi)
+        coca = (await santi.post("/relacionados", json={
+            "ti_sku": "306915", "nueva_lista": "Relacionados", "productos": [TATA_COCA, DORADO_COCA]})).json()
+        lid = coca["watchlist_id"]
+        zero = await santi.post("/relacionados", json={"ti_sku": "453094", "watchlist_id": lid, "productos": [TATA_ZERO]})
+        assert zero.status_code == 201 and pedidos == []  # ya estaban en la de Montevideo
+
+        res = await santi.put(f"/relacionados/lista/{lid}/sucursal-referencia",
+                              json={"tienda": "Ta-Ta", "sucursal_id": "tatauycanelones"})
+        assert res.status_code == 200, res.text
+        cambio = res.json()
+        assert (cambio["movidos"], cambio["sin_cargar"], cambio["sucursal_nombre"]) == (2, 1, "Canelones")
+        assert cambio["sucursales_referencia"]["Ta-Ta"] == "tatauycanelones"
+        assert cambio["sucursales_referencia"]["Disco"] == "101"
+
+        listas = (await santi.get("/watchlist")).json()
+        lista = next(x for x in listas if x["id"] == lid)
+        assert lista["sucursales_referencia"]["Ta-Ta"] == "tatauycanelones"
+        items = {it["sku"]: it for it in lista["items"]}
+        assert (items["6087"]["sucursal_id"], items["6087"]["precio_actual"]) == ("tatauycanelones", 158)
+        assert items["6087"]["antes"] is None  # 165 era de otra sucursal: no es una baja
+        assert items["6086"]["precio_actual"] is None  # «No está cargado en esta sucursal»
+        assert items["27540"]["sucursal_id"] == "eldoradouy2099"  # las otras cadenas, igual
+        async with d.Sesion() as s:
+            avisos = (await s.execute(select(func.count()).select_from(Notificacion)
+                                      .where(Notificacion.user_id == d.santi.id))).scalar()
+            historial = (await s.execute(select(WatchlistPrecioHistorial.precio, WatchlistPrecioHistorial.sucursal_id)
+                                         .where(WatchlistPrecioHistorial.watchlist_item_id == items["6087"]["id"])
+                                         .order_by(WatchlistPrecioHistorial.id))).all()
+        assert avisos == 0
+        assert [tuple(h) for h in historial] == [(165, "tatauymontevideo"), (158, "tatauycanelones")]
+
+        # Un producto nuevo de esa lista toma la sucursal de la lista.
+        nuevo = {**TATA_COCA, "nombre": "Coca Cola 2.25 L", "sku": "6090", "url": "https://www.tata.com.uy/coca-6090/p"}
+        res = await santi.post("/relacionados", json={"ti_sku": "110364", "watchlist_id": lid, "productos": [nuevo]})
+        assert res.status_code == 201, res.text
+        it = res.json()["items"][0]
+        assert (it["sucursal_id"], it["sucursal_nombre"], it["precio_actual"]) == ("tatauycanelones", "Canelones", 199)
+
+        # El select de la tarjeta: solo donde está cargado, con su precio.
+        res = await santi.get(f"/relacionados/items/{items['6087']['id']}/sucursales")
+        assert res.status_code == 200, res.text
+        assert sorted((x["id"], x["precio"]) for x in res.json()["sucursales"]) == [
+            ("tatauycanelones", 158), ("tatauymontevideo", 160)]
+
+        # Si la cadena no contesta, no cambia nada.
+        res = await santi.put(f"/relacionados/lista/{lid}/sucursal-referencia",
+                              json={"tienda": "ElDorado", "sucursal_id": "eldoradouy770"})
+        assert res.status_code == 502
+        async with d.Sesion() as s:
+            dorado = await s.get(WatchlistItem, items["27540"]["id"])
+            l = await s.get(Watchlist, lid)
+        assert dorado.sucursal_id == "eldoradouy2099" and "ElDorado" not in (l.sucursales_referencia or {})
+        # Una sucursal que no es de la cadena, o una lista ajena: no.
+        res = await santi.put(f"/relacionados/lista/{lid}/sucursal-referencia",
+                              json={"tienda": "Ta-Ta", "sucursal_id": "101"})
+        assert res.status_code == 400
+        res = await Cliente(d.http, d.sin_ia).put(f"/relacionados/lista/{lid}/sucursal-referencia",
+                                                  json={"tienda": "Ta-Ta", "sucursal_id": "tatauymontevideo"})
         assert res.status_code == 404
     correr(prueba)
 

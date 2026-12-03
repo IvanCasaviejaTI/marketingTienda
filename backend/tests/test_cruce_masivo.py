@@ -147,7 +147,8 @@ def test_cruzar_uno_y_las_relaciones():
     assert bridge["cadenas"]["Ta-Ta"]["estado"] == "dudoso"
     # Sin Doña Tina, ni con el mismo código se relaciona.
     assert cm.relaciones_de(bridge, None) == []
-    ia = {"veredictos": [{"tienda": "Disco", "clave": gdu["candidatos"][0]["clave"], "mismo": True, "foto": "igual"}]}
+    assert gdu["candidatos"][0]["ref"] == "GDU:100"  # el mismo aunque se vuelvan a bajar las cadenas
+    ia = {"veredictos": [{"tienda": "Disco", "ref": "GDU:100", "mismo": True, "foto": "igual"}]}
     rels = cm.relaciones_de(bridge, ia)
     assert [(x["cadena"], x["precio"], x["como"], x["mismo_codigo"]) for x in rels] == [
         ("Disco", 135, "ia", True), ("Devoto", 139, "ia", True)]
@@ -161,53 +162,121 @@ def test_cruzar_uno_y_las_relaciones():
 def test_relaciones_con_dona_tina():
     fila = {"sku": "306915", "nombre": "COCA-COLA Original Retornable 2 L", "cadenas": {
         "ElDorado": {"estado": "dudoso", "candidatos": [
-            {**_pub("ElDorado", "1", "Refresco Coca Cola Retornable 2L"), "clave": 4, "total": 80, "detalle": {}},
-            {**_pub("ElDorado", "5", "Coca Cola 2.25 L"), "clave": 9, "total": 70, "detalle": {}},
+            {**_pub("ElDorado", "1", "Refresco Coca Cola Retornable 2L"), "ref": "ElDorado:1", "total": 80, "detalle": {}},
+            {**_pub("ElDorado", "5", "Coca Cola 2.25 L"), "ref": "ElDorado:5", "total": 70, "detalle": {}},
         ]},
         "Pigalle": {"estado": "dudoso", "candidatos": [
-            {**_pub("Pigalle", "3", "Coca Cola"), "clave": 2, "total": 65, "detalle": {}},
+            {**_pub("Pigalle", "3", "Coca Cola"), "ref": "Pigalle:3", "total": 65, "detalle": {}},
         ]},
     }}
     ia = {"veredictos": [
-        {"tienda": "ElDorado", "clave": 4, "mismo": True, "foto": "igual", "imagen": "x.jpg"},
-        {"tienda": "ElDorado", "clave": 9, "mismo": False, "foto": "igual"},
-        {"tienda": "Pigalle", "clave": 2, "mismo": False, "foto": "igual"},
+        {"tienda": "ElDorado", "ref": "ElDorado:1", "mismo": True, "foto": "igual", "imagen": "x.jpg"},
+        {"tienda": "ElDorado", "ref": "ElDorado:5", "mismo": False, "foto": "igual"},
+        {"tienda": "Pigalle", "ref": "Pigalle:3", "mismo": False, "foto": "igual"},
     ]}
     rels = cm.relaciones_de(fila, ia)
     assert [(x["cadena"], x["id_cadena"], x["como"]) for x in rels] == [("ElDorado", "1", "ia")]
     # Sin la foto de alguno de los dos, el «sí» queda para que lo revise una persona.
     sin_foto = {"veredictos": [
-        {"tienda": "ElDorado", "clave": 4, "mismo": True, "foto": "sin_foto"},
-        {"tienda": "Pigalle", "clave": 2, "mismo": True, "foto": "igual", "foto_cadena": False},
+        {"tienda": "ElDorado", "ref": "ElDorado:1", "mismo": True, "foto": "sin_foto"},
+        {"tienda": "Pigalle", "ref": "Pigalle:3", "mismo": True, "foto": "igual", "foto_cadena": False},
     ]}
     assert [(x["cadena"], x["como"]) for x in cm.relaciones_de(fila, sin_foto)] == [
         ("ElDorado", "revisar"), ("Pigalle", "revisar")]
     # Si dijo que sí a dos, gana el que vio con las dos fotos.
     dos = {"veredictos": [
-        {"tienda": "ElDorado", "clave": 4, "mismo": True, "foto": "sin_foto"},
-        {"tienda": "ElDorado", "clave": 9, "mismo": True, "foto": "distinta"},
+        {"tienda": "ElDorado", "ref": "ElDorado:1", "mismo": True, "foto": "sin_foto"},
+        {"tienda": "ElDorado", "ref": "ElDorado:5", "mismo": True, "foto": "distinta"},
     ]}
     assert [(x["id_cadena"], x["como"]) for x in cm.relaciones_de(fila, dos)] == [("5", "ia")]
+    # Sin fotos, tampoco el «no» es definitivo: si el puntaje da para dudar,
+    # queda para revisar (el queso Old Amsterdam sin foto en Disco).
+    fila["cadenas"]["ElDorado"]["candidatos"][0]["detalle"] = {"nombre": 80}
+    no_sin_foto = {"veredictos": [{"tienda": "ElDorado", "ref": "ElDorado:1", "mismo": False, "foto": "sin_foto"}]}
+    assert [(x["id_cadena"], x["como"]) for x in cm.relaciones_de(fila, no_sin_foto)] == [("1", "revisar")]
+    # Con las fotos, un «no» es no.
+    no_con_foto = {"veredictos": [{"tienda": "ElDorado", "ref": "ElDorado:1", "mismo": False, "foto": "distinta"}]}
+    assert cm.relaciones_de(fila, no_con_foto) == []
     assert cm.relaciones_de(fila, None) == []
     assert cm.relaciones_de(fila, {"fallo": "sin saldo", "veredictos": ia["veredictos"]}) == []
+
+
+def test_las_tandas_de_la_corrida_grande():
+    """Ivan (03/12/2026): no queda nada afuera. Primero food y groceries,
+    después el non-food estandarizado (no una lista cerrada: lo de fábrica,
+    con marca y código de fabricante), después el resto y la marca propia al
+    final, porque puede ser de un fabricante que vende lo mismo con otro
+    nombre en otras cadenas."""
+    import relacionar_todo as rt
+
+    assert rt.tanda("Almacén", "Coca-Cola", "7730197001377") == 1
+    assert rt.tanda("Perfumería", None, None) == 1
+    assert rt.tanda("Electro y Tecnología", "LG", None) == 2
+    assert rt.tanda("Hogar y Tiempo Libre", "STANLEY", "7898400000002") == 2
+    assert rt.tanda("Ferretería", "Panasonic", "7898400000002") == 2
+    # Sin marca de verdad o sin código de fabricante (los de balanza empiezan con 2): el resto.
+    assert rt.tanda("Hogar y Tiempo Libre", "Otras", "7898400000002") == 3
+    assert rt.tanda("Textiles", "Kanguro", "2000000000008") == 3
+    assert rt.tanda("Textiles", None, None) == 3
+    # La marca propia, al final, sea de la sección que sea.
+    for marca in ("TIENDA CASA", "Tienda Inglesa", "Tienda Inglesa Premium", "Selected Tienda Inglesa"):
+        assert rt.tanda("Almacén", marca, "7730197001377") == 4, marca
+    assert rt.tanda("Hogar y Tiempo Libre", "Casapueblo", "7898400000002") == 2
+
+
+def test_cuanto_cuesta_cada_tanda():
+    import relacionar_todo as rt
+
+    def fila(sku, tanda, dudosos):
+        return {"sku": sku, "tanda": tanda, "cadenas": {"GDU": {"estado": "dudoso" if dudosos else "nada",
+                "candidatos": [{"ref": f"GDU:{sku}-{i}"} for i in range(dudosos or 1)]}}}
+
+    filas = [fila("1", 1, 2), fila("2", 1, 0), fila("3", 4, 1), fila("4", 2, 1)]
+    est = rt.estimar_tandas(filas)
+    assert (est[1]["productos"], est[1]["con_dudosos"], est[1]["candidatos"]) == (2, 1, 2)
+    assert est[1]["usd"] == pytest.approx(rt.COSTO_POR_CONSULTA + 2 * rt.COSTO_POR_CANDIDATO)
+    assert est[3] == {"productos": 0, "con_dudosos": 0, "candidatos": 0, "usd": 0.0}
+    # Lo que Doña Tina ya miró no se vuelve a contar.
+    assert rt.estimar_tandas(filas, {("1", "GDU:1-0"), ("1", "GDU:1-1")})[1]["usd"] == 0
 
 
 # ── La bajada: una fila por producto ─────────────────────────────────────────
 
 def test_bajada_de_referencia_una_fila_por_producto(tmp_path):
-    """GDU da cada producto en todas sus sucursales: queda una fila por
-    producto y cadena, con el precio más repetido. Y `n` cuenta productos
-    desde el principio: el aviso de Pigalle decía «0 con precio» con los
-    7.037 con precio, porque contaba recién al cerrar."""
+    """Una fila por producto y cadena, con el precio de UNA sucursal de
+    referencia fija de Montevideo (Ivan, 03/12/2026): nunca el de otra. Si no
+    está cargado ahí, el producto igual queda (existe en la cadena), sin
+    precio y con la sucursal de referencia. Disco, Devoto y Géant van cada
+    una con su fila. Y `n` cuenta productos desde el principio: el aviso de
+    Pigalle decía «0 con precio» con los 7.037 con precio."""
     import relacionar_todo as rt
 
     salida = rt._salida_de_referencia()(tmp_path, "GDU")
-    for suc, precio in (("12", 135), ("3", 139), ("7", 135)):
-        salida.fila(cadena="Disco", sku="100", nombre="Galleta Bridge 140gr", precio=precio, sucursal_id=suc)
-    salida.fila(cadena="Géant", sku="100", nombre="Galleta Bridge 140gr", precio=129, sucursal_id="40")
-    assert salida.n == 2
+    for suc, precio in (("109", 135), ("101", 139), ("107", 135)):
+        salida.fila(cadena="Disco", sku="100", nombre="Galleta Bridge 140gr", precio=precio, sucursal_id=suc,
+                    sucursal=f"Disco {suc}", url=f"https://www.disco.com.uy/product/p/100?sc={suc}")
+    # En Devoto solo está en Punta del Este: sin precio, con la de Malvín.
+    salida.fila(cadena="Devoto", sku="100", nombre="Galleta Bridge 140gr", precio=141, sucursal_id="3009",
+                sucursal="Devoto Fresh Market Punta del Este", url="https://www.devoto.com.uy/product/p/100?sc=3009")
+    salida.fila(cadena="Géant", sku="100", nombre="Galleta Bridge 140gr", precio=129, sucursal_id="1501")
+    salida.fila(cadena="Ta-Ta", sku="7", nombre="Galletas Bridge 140 g", precio=140, sucursal_id="tatauymontevideo")
+    assert salida.n == 4
     salida.cerrar()
     filas = [json.loads(linea) for linea in (tmp_path / "GDU.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert salida.n == 2
+    assert salida.n == 4
     assert [(f["cadena"], f["precio"], f["sucursal_id"], f["sucursales"]) for f in filas] == [
-        ("Disco", 135, "12", 3), ("Geant", 129, "40", 1)]
+        ("Disco", 139, "101", 3), ("Devoto", None, "3001", 1), ("Geant", 129, "1501", 1),
+        ("Ta-Ta", 140, "tatauymontevideo", 1)]
+    devoto = filas[1]
+    assert devoto["sucursal"] == "Devoto Fresh Market Malvín" and devoto["precio_lista"] is None
+    assert devoto["url"] == "https://www.devoto.com.uy/product/p/100?sc=3001"
+    # Y entra al cruce: el producto existe en la cadena aunque no tenga precio ahí.
+    publicaciones = rt.leer_cadenas(_con_cadenas(tmp_path))
+    assert ("Devoto", None) in {(x["tienda"], x["precio"]) for x in publicaciones}
+
+
+def _con_cadenas(tmp_path):
+    destino = tmp_path / "corrida" / "cadenas"
+    destino.mkdir(parents=True)
+    (destino / "GDU.jsonl").write_text((tmp_path / "GDU.jsonl").read_text(encoding="utf-8"), encoding="utf-8")
+    return tmp_path / "corrida"

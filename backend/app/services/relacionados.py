@@ -83,7 +83,13 @@ TANDA_LISTA = 8               # productos por pregunta a Doña Tina al relaciona
 OPCIONES_TI = 6               # productos de Tienda que se ofrecen para elegir
 TOKENS_PARA_PENSAR = 2000     # lo que puede pensar Doña Tina antes de contestar (se paga solo lo que usa)
 
-COMO_VALIDOS = {"codigo", "ia", "parecido", "a_mano"}
+# «revisar»: Doña Tina dijo que es el mismo sin ver alguna de las dos fotos;
+# lo tiene que mirar una persona (corrida masiva, Ivan 03/12/2026).
+COMO_VALIDOS = {"codigo", "ia", "parecido", "a_mano", "revisar"}
+# El aviso de la campanita a quien cargó un archivo con relaciones «para
+# revisar» (avisos_por_mail.destino y Campanita.tsx saben a dónde lleva).
+ORIGEN_PARA_REVISAR = "relaciones_para_revisar"
+DESTINO_PARA_REVISAR = "/precios/listas?tab=relacionadas"
 
 
 # ── El tamaño ────────────────────────────────────────────────────────────────
@@ -426,11 +432,16 @@ def _url_sin_query(url: str | None) -> str:
     return (url or "").split("?")[0].rstrip("/")
 
 
-def agrupar(items: list[tuple[str, dict]]) -> dict[tuple[str, str], dict]:
+def agrupar(items: list[tuple[str, dict]], referencias: dict | None = None) -> dict[tuple[str, str], dict]:
     """Uno por publicación (tienda + SKU o nombre), con cuántas sucursales lo
-    tienen. De las sucursales se sigue la del precio más repetido (si
+    tienen. En las cadenas con sucursales se sigue la de referencia
+    (`referencias` de la lista o, si no eligió, la de Montevideo por defecto;
+    Ivan, 03/12/2026): si el producto no está cargado ahí, va sin precio,
+    nunca con el de otra. En las demás, la del precio más repetido (si
     empatan, la de número más bajo): así el chequeo diario siempre mira la
     misma."""
+    from app.services import precio_por_sucursal as pps
+
     grupos: dict[tuple[str, str], list[tuple[str, dict]]] = {}
     for termino, it in items:
         if not (it.get("tienda") and it.get("nombre")):
@@ -446,6 +457,15 @@ def agrupar(items: list[tuple[str, dict]]) -> dict[tuple[str, str], dict]:
             key=lambda f: (str(f[1].get("sucursal_id") or ""),),
         )
         termino, elegido = con_ese[0]
+        ref = pps.referencia_de(clave[0], referencias)
+        if ref is not None:
+            en_ref = [f for f in filas if str(f[1].get("sucursal_id") or "") == ref]
+            if en_ref:
+                termino, elegido = en_ref[0]
+            else:
+                elegido = {**elegido, "precio": None, "precio_lista": None, "sucursal_id": ref,
+                           "sucursal_nombre": pps.nombre_de_sucursal(clave[0], ref),
+                           "url": pps.url_en_sucursal(elegido.get("url"), ref)}
         sucursales = {f[1].get("sucursal_id") for f in filas if f[1].get("sucursal_id")}
         salida[clave] = {
             **elegido,
@@ -1071,6 +1091,36 @@ def _foto_distinta(valor) -> bool | None:
     return {"distinta": True, "igual": False}.get(valor) if isinstance(valor, str) else None
 
 
+def propuestas_por_producto(texto: str) -> tuple[dict[str, list[dict]], int]:
+    """Las líneas del archivo de propuestas de la corrida masiva
+    (scripts/relacionar_todo.py, propuestas.jsonl), por SKU de Tienda y como
+    los productos que recibe guardar_relacion. Devuelve también cuántas
+    líneas no se pudieron leer."""
+    por_sku: dict[str, list[dict]] = {}
+    malas = 0
+    for linea in texto.splitlines():
+        if not linea.strip():
+            continue
+        try:
+            f = json.loads(linea)
+        except ValueError:
+            malas += 1
+            continue
+        if not isinstance(f, dict) or not str(f.get("ti_sku") or "").strip() or not f.get("cadena"):
+            malas += 1
+            continue
+        por_sku.setdefault(str(f["ti_sku"]).strip(), []).append({
+            "tienda": f["cadena"], "nombre": f.get("nombre"), "precio": f.get("precio"),
+            "precio_lista": f.get("precio_lista"), "moneda": f.get("moneda") or "UYU",
+            "sku": None if f.get("id_cadena") is None else str(f["id_cadena"]),
+            "barcode": f.get("barcode"), "marca": f.get("marca"), "url": f.get("url"),
+            "sucursal_id": None if f.get("sucursal_id") is None else str(f["sucursal_id"]),
+            "sucursal_nombre": f.get("sucursal_nombre"), "como": f.get("como"),
+            "imagen": f.get("imagen"), "foto": f.get("foto"),
+        })
+    return por_sku, malas
+
+
 async def guardar_relacion(
     db, lista, ti_producto: Producto, *, productos: list[dict] = (), item_ids: list[int] = (),
     como_por_item: dict[int, str] | None = None, user_id: int | None = None,
@@ -1121,7 +1171,7 @@ async def guardar_relacion(
         it = WatchlistItem(
             watchlist_id=lista.id, tienda=p["tienda"][:50], sku=_corto(p.get("sku"), 120), nombre=p["nombre"][:300],
             termino_busqueda=(p.get("termino") or p["nombre"])[:200], url=p["url"][:500],
-            precio_actual=p["precio"], moneda=(p.get("moneda") or "UYU")[:10],
+            precio_actual=p.get("precio"), moneda=(p.get("moneda") or "UYU")[:10],
             sucursal_id=_corto(p.get("sucursal_id"), 50), sucursal_nombre=_corto(p.get("sucursal_nombre"), 200),
             precio_lista=p.get("precio_lista") if (p.get("precio_lista") or 0) > (p.get("precio") or 0) else None,
             barcode=_corto(p.get("barcode"), 40), relacion_id=rel.id, coincidencia=coincidencia, como=como,
@@ -1133,10 +1183,111 @@ async def guardar_relacion(
     await db.flush()
     # El precio del día en que se relacionó: así, desde el primer cambio, se
     # ve de cuánto a cuánto pasó.
+    # Sin precio («No está cargado en esta sucursal»), todavía no hay historial.
     for it in nuevos:
-        db.add(WatchlistPrecioHistorial(watchlist_item_id=it.id, precio=it.precio_actual, moneda=it.moneda))
+        if it.precio_actual is not None:
+            db.add(WatchlistPrecioHistorial(watchlist_item_id=it.id, precio=it.precio_actual, moneda=it.moneda,
+                                            sucursal_id=it.sucursal_id))
     lista.tipo = "relacionada"
     return rel
+
+
+# ── La sucursal de referencia de una lista ──────────────────────────────────
+
+PARALELO_SUCURSAL = 8   # pedidos a la vez al pasar una lista a otra sucursal
+
+
+async def _precio_en(tienda: str, sku, nombre: str, termino: str | None, sucursal_id: str, moneda: str | None):
+    from app.services import precio_por_sucursal as pps
+
+    return await asyncio.wait_for(asyncio.to_thread(
+        pps.precio_en_sucursal, tienda=tienda, sku=str(sku or ""), nombre=nombre, termino=termino or nombre,
+        sucursal_id=sucursal_id, moneda=moneda or "UYU",
+    ), timeout=25)
+
+
+async def _con_reintento(funcion, *args):
+    """Una vez más si la cadena no contestó; si tampoco, la excepción."""
+    try:
+        return await funcion(*args)
+    except ValueError:
+        raise
+    except Exception:
+        return await funcion(*args)
+
+
+async def ajustar_a_referencia(productos: list[dict], referencias: dict | None) -> list[dict]:
+    """Los productos que entran a una lista (carga del archivo, gemelos,
+    «Relacionar con Tienda»), en la sucursal de referencia de la lista: los
+    que vienen de otra se piden en la de la lista. Sin precio si no está
+    cargado ahí. Levanta la excepción de la cadena si no contestó."""
+    from app.services import precio_por_sucursal as pps
+
+    sem = asyncio.Semaphore(PARALELO_SUCURSAL)
+
+    async def uno(p: dict) -> dict:
+        ref = pps.referencia_de(p.get("tienda") or "", referencias)
+        if ref is None or str(p.get("sucursal_id") or "") == ref:
+            return p
+        async with sem:
+            valor = await _con_reintento(_precio_en, p["tienda"], p.get("sku"), p["nombre"], p.get("termino"),
+                                         ref, p.get("moneda"))
+        return {**p, "sucursal_id": ref, "sucursal_nombre": pps.nombre_de_sucursal(p["tienda"], ref),
+                "url": pps.url_en_sucursal(p.get("url"), ref),
+                "precio": valor["precio"] if valor else None,
+                "precio_lista": valor.get("precio_lista") if valor else None}
+
+    return list(await asyncio.gather(*(uno(p) for p in productos)))
+
+
+async def cambiar_sucursal_referencia(db, lista, tienda: str, sucursal_id: str) -> dict:
+    """Pasa todos los productos de `tienda` de la lista a otra sucursal de
+    referencia (Ivan, 03/12/2026), con el precio de ahí. No es un cambio de
+    precio: sin aviso y sin «antes» (el historial guarda de qué sucursal es
+    cada precio). El que no está cargado en la nueva queda sin precio. Si la
+    cadena no contesta, no cambia nada (levanta la excepción). El chequeo
+    diario sigue item.sucursal_id: desde ya, la nueva."""
+    from datetime import datetime, timezone
+
+    from sqlalchemy import select
+
+    from app.models.watchlist_item import WatchlistItem
+    from app.models.watchlist_precio_historial import WatchlistPrecioHistorial
+    from app.services import precio_por_sucursal as pps
+
+    items = list((await db.execute(
+        select(WatchlistItem).where(WatchlistItem.watchlist_id == lista.id, WatchlistItem.tienda == tienda)
+        .order_by(WatchlistItem.id)
+    )).scalars().all())
+    a_mover = [it for it in items if str(it.sucursal_id or "") != sucursal_id]
+    sem = asyncio.Semaphore(PARALELO_SUCURSAL)
+
+    async def precio(it):
+        async with sem:
+            return await _con_reintento(_precio_en, tienda, it.sku, it.nombre, it.termino_busqueda, sucursal_id,
+                                        it.moneda)
+
+    valores = await asyncio.gather(*(precio(it) for it in a_mover))
+    nombre = pps.nombre_de_sucursal(tienda, sucursal_id)
+    ahora = datetime.now(timezone.utc)
+    sin_cargar = 0
+    for it, valor in zip(a_mover, valores):
+        it.sucursal_id, it.sucursal_nombre = sucursal_id, (nombre or "")[:200]
+        it.url = (pps.url_en_sucursal(it.url, sucursal_id) or it.url)[:500]
+        it.ultimo_chequeo = ahora
+        if valor and valor.get("precio"):
+            it.precio_actual = valor["precio"]
+            lista_ = valor.get("precio_lista")
+            it.precio_lista = lista_ if lista_ and lista_ > valor["precio"] else None
+            it.moneda = (valor.get("moneda") or it.moneda)[:10]
+            db.add(WatchlistPrecioHistorial(watchlist_item_id=it.id, precio=it.precio_actual, moneda=it.moneda,
+                                            sucursal_id=sucursal_id))
+        else:
+            it.precio_actual, it.precio_lista = None, None
+            sin_cargar += 1
+    lista.sucursales_referencia = {**(lista.sucursales_referencia or {}), tienda: sucursal_id}
+    return {"tienda": tienda, "sucursal_id": sucursal_id, "sucursal_nombre": nombre,
+            "productos": len(items), "movidos": len(a_mover), "sin_cargar": sin_cargar}
 
 
 # ── Una lista entera ─────────────────────────────────────────────────────────
@@ -1306,9 +1457,15 @@ async def precios_anteriores(db, item_ids: list[int]) -> dict[int, dict]:
 
     if not item_ids:
         return {}
+    from app.models.watchlist_item import WatchlistItem
+
+    # Solo los precios de la sucursal que sigue hoy el ítem: si la lista
+    # cambió de sucursal de referencia, el de la otra no es un «antes».
     orden = func.row_number().over(partition_by=H.watchlist_item_id, order_by=(H.checked_at.desc(), H.id.desc()))
-    sub = select(H.watchlist_item_id, H.precio, H.moneda, H.checked_at, orden.label("n")).where(
-        H.watchlist_item_id.in_(item_ids)
+    sub = select(H.watchlist_item_id, H.precio, H.moneda, H.checked_at, orden.label("n")).join(
+        WatchlistItem, WatchlistItem.id == H.watchlist_item_id
+    ).where(
+        H.watchlist_item_id.in_(item_ids), H.sucursal_id.is_not_distinct_from(WatchlistItem.sucursal_id)
     ).subquery()
     filas = (await db.execute(select(sub).where(sub.c.n <= 2))).all()
     por_item: dict[int, list] = {}

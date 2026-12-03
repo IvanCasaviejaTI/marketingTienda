@@ -23,6 +23,7 @@ def test_el_boton_lleva_a_donde_lleva_la_campanita():
     assert apm.destino(aviso(origen_tipo="colocacion_completa", origen_ref="br-1:5")) == "/calendario?accion=br-1&pestana=fotos"
     assert apm.destino(aviso(origen_tipo="campaign_alert")) == "/campaigns"
     assert apm.destino(aviso(watchlist_item_id=3)) == "/precios/listas"
+    assert apm.destino(aviso(origen_tipo="relaciones_para_revisar", origen_ref="12")) == "/precios/listas?tab=relacionadas"
     assert apm.destino(aviso(origen_tipo="algo_nuevo")) == "/home"
 
 

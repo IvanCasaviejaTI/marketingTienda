@@ -228,9 +228,15 @@ def cruzar_uno(indice: Indice, p, marca_feed: str | None = None) -> dict:
     }
 
 
+def ref_de(pub: dict) -> str:
+    """Cómo se reconoce una publicación entre una bajada y otra: su grupo
+    (GDU junta Disco, Devoto y Géant) y su número de producto en la cadena."""
+    return f"{pub['grupo']}:{pub.get('sku') or pub['nombre']}"
+
+
 def _publicacion(pub: dict, i: int) -> dict:
     return {
-        "clave": i, "grupo": pub["grupo"], "tienda": pub["tienda"], "sku": pub.get("sku"),
+        "clave": i, "ref": ref_de(pub), "grupo": pub["grupo"], "tienda": pub["tienda"], "sku": pub.get("sku"),
         "nombre": pub["nombre"], "marca": pub.get("marca"), "barcode": pub.get("barcode"),
         "precio": pub.get("precio"), "precio_lista": pub.get("precio_lista"), "moneda": pub.get("moneda"),
         "url": pub.get("url"), "sucursal_id": pub.get("sucursal_id"), "sucursal_nombre": pub.get("sucursal_nombre"),
@@ -246,25 +252,35 @@ def _con_las_dos_fotos(v: dict) -> bool:
 
 
 def relaciones_de(fila: dict, ia: dict | None) -> list[dict]:
-    """Las relaciones propuestas de un producto: por cadena, la que Doña Tina
-    dijo que es el mismo producto (la de más puntaje). Con las dos fotos,
-    «ia»; si le faltó alguna, «revisar»: la tiene que mirar una persona. Una
-    por cada cadena de GDU que vende el producto."""
+    """Las relaciones propuestas de un producto, una por cadena (y una por
+    cada cadena de GDU que lo vende):
+
+    - «ia»: Doña Tina dijo que es el mismo viendo las dos fotos (si dijo que
+      sí a dos, la de más puntaje).
+    - «revisar»: sin las dos fotos su respuesta no es definitiva, diga que sí
+      o que no: el mejor candidato de esa cadena queda para que lo mire una
+      persona, si el puntaje da para dudar (el queso Old Amsterdam sin foto
+      en Disco). Con las fotos y un «no», no se propone."""
     veredictos = {}
     if ia and not ia.get("fallo"):
-        veredictos = {(v["tienda"], v["clave"]): v for v in ia.get("veredictos") or []}
+        veredictos = {v["ref"]: v for v in ia.get("veredictos") or [] if v.get("ref")}
     salida = []
     for g, cadena in fila["cadenas"].items():
         if cadena["estado"] != "dudoso":
             continue
-        confirmados = [c for c in cadena["candidatos"]
-                       if (veredictos.get((c["tienda"], c["clave"])) or {}).get("mismo")]
-        if not confirmados:
+        mirados = [(c, veredictos[c["ref"]]) for c in cadena["candidatos"] if c["ref"] in veredictos]
+        con_fotos = [(c, v) for c, v in mirados if v.get("mismo") and _con_las_dos_fotos(v)]
+        sin_fotos = [(c, v) for c, v in mirados if not _con_las_dos_fotos(v)
+                     and (v.get("mismo") or (c["total"] >= DUDOSO_DESDE
+                                             and (c["detalle"].get("nombre") or 0) >= NOMBRE_MINIMO))]
+        if con_fotos:
+            elegido, v = max(con_fotos, key=lambda cv: cv[0]["total"])
+            como = "ia"
+        elif sin_fotos:
+            elegido, v = max(sin_fotos, key=lambda cv: (bool(cv[1].get("mismo")), cv[0]["total"]))
+            como = "revisar"
+        else:
             continue
-        # Primero los que vio con las dos fotos; entre ellos, el de más puntaje.
-        elegido = max(confirmados, key=lambda c: (_con_las_dos_fotos(veredictos[(c["tienda"], c["clave"])]), c["total"]))
-        v = veredictos[(elegido["tienda"], elegido["clave"])]
-        como = "ia" if _con_las_dos_fotos(v) else "revisar"
         for m in elegido.get("miembros") or [elegido]:
             salida.append({
                 "ti_sku": fila["sku"], "ti_nombre": fila["nombre"], "grupo": g, "cadena": m["tienda"],

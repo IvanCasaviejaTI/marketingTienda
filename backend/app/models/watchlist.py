@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import String, DateTime, Date, ForeignKey, func
+from sqlalchemy import JSON, String, DateTime, Date, ForeignKey, func
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
@@ -22,3 +22,7 @@ class Watchlist(Base):
     # productos de Tienda Inglesa con sus pares de las otras cadenas (ver
     # app/models/relacion.py). Las dos se chequean y avisan igual.
     tipo: Mapped[str] = mapped_column(String(20), nullable=False, server_default="monitoreo")
+    # La sucursal de referencia que eligió la lista para cada cadena con
+    # sucursales, {"Disco": "103", ...} (Ivan, 03/12/2026). La que no está, va
+    # con la de Montevideo por defecto (precio_por_sucursal.REFERENCIA_POR_DEFECTO).
+    sucursales_referencia: Mapped[dict | None] = mapped_column(JSON, nullable=True)

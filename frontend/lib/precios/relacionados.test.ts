@@ -70,6 +70,11 @@ igual('cambio', [
   cambio({ precio_actual: 170, antes: { precio: 165 } }),
   cambio({ precio_actual: 165, antes: null }),
 ], ['baja', 'sube', null])
+// «No está cargado en esta sucursal» (Ivan, 03/12/2026): sin precio no hay oferta ni flecha.
+igual('sin precio en la sucursal', [
+  estaDeOferta({ precio_actual: null, precio_lista: 165 }),
+  cambio({ precio_actual: null, antes: { precio: 165 } }),
+], [false, null])
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

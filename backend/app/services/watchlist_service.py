@@ -58,7 +58,14 @@ def _interval_hours() -> int:
     return settings.WATCHLIST_CHECK_INTERVAL_HOURS or 24
 
 
-async def chequear_item(item: WatchlistItem) -> ProductRecord | None:
+# Lo que devuelve chequear_item cuando el producto sigue en la cadena (aparece
+# en otras sucursales) pero no en la que sigue el ítem (Ivan, 03/12/2026: falta
+# de stock, no lo venden ahí o no llegó). No es un error ni se borra: el ítem
+# queda sin precio y la pantalla dice «No está cargado en esta sucursal».
+NO_CARGADO = "no_cargado_en_la_sucursal"
+
+
+async def chequear_item(item: WatchlistItem) -> ProductRecord | str | None:
     """Re-busca el producto de un item guardado invocando el adapter de su
     propia cadena con el término de búsqueda original. Match por sku si el
     item lo tiene; si no (DIMM, Stienda, Zona Tecno y AMV comparten el mismo
@@ -71,9 +78,9 @@ async def chequear_item(item: WatchlistItem) -> ProductRecord | None:
     sucursal_id guardado (chains multi-sucursal), se filtra primero por esa
     sucursal exacta antes de matchear por sku/nombre — de lo contrario el
     chequeo terminaría comparando sucursales distintas entre corridas y
-    generando falsos "cambios de precio". Si la sucursal seguida ya no
-    aparece en absoluto, se trata igual que "producto no encontrado" (no se
-    cae a otra sucursal)."""
+    generando falsos "cambios de precio". Nunca se cae a otra sucursal: si
+    el producto aparece en otras pero no en la seguida, devuelve NO_CARGADO;
+    si no aparece en ninguna, None, como "producto no encontrado"."""
     buscar_fn = _BUSCAR_POR_CADENA.get(item.tienda)
     if not buscar_fn:
         logger.warning("watchlist: cadena desconocida '%s' para item %s", item.tienda, item.id)
@@ -87,14 +94,14 @@ async def chequear_item(item: WatchlistItem) -> ProductRecord | None:
 
     candidatos = resultados
     if item.sucursal_id:
-        candidatos = [r for r in candidatos if r.sucursal_id == item.sucursal_id]
-        if not candidatos:
-            return None
+        candidatos = [r for r in resultados if r.sucursal_id == item.sucursal_id]
 
     if item.sku:
         for r in candidatos:
             if r.sku == item.sku:
                 return r
+        if item.sucursal_id and any(r.sku == item.sku for r in resultados):
+            return NO_CARGADO
         return None
 
     nombre_lower = item.nombre.strip().lower()
@@ -109,13 +116,18 @@ async def _procesar_item(db, item: WatchlistItem) -> None:
     await aplicar_chequeo(db, item, encontrado)
 
 
-async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | None) -> None:
+async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | str | None) -> None:
     """Lo que encontró `chequear_item`: el precio nuevo, su historial y el
     aviso a la campanita si cambió. Separado de la búsqueda para que
     «Actualizar ahora» de una relación (routes/relacionados.py) busque todo
     junto y guarde de a uno."""
     item.ultimo_chequeo = datetime.now(timezone.utc)
 
+    if encontrado == NO_CARGADO:
+        # Sigue en la cadena, pero no en su sucursal: sin precio y sin aviso.
+        item.precio_actual = None
+        item.precio_lista = None
+        return
     if encontrado is None or encontrado.precio is None:
         return  # no se encontró más — no se notifica, se deja el último precio conocido
 
@@ -130,6 +142,15 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | N
     if encontrado.precio == precio_anterior and encontrado.moneda == moneda_anterior:
         return  # sin cambios
 
+    if precio_anterior is None:
+        # Volvió a estar cargado en su sucursal: el precio y su historial, sin
+        # aviso (no hay con qué compararlo).
+        item.precio_actual = encontrado.precio
+        item.moneda = encontrado.moneda
+        db.add(WatchlistPrecioHistorial(watchlist_item_id=item.id, precio=encontrado.precio, moneda=encontrado.moneda,
+                                        sucursal_id=item.sucursal_id))
+        return
+
     if encontrado.moneda == moneda_anterior:
         tipo = "precio_sube" if encontrado.precio > precio_anterior else "precio_baja"
     else:
@@ -139,6 +160,7 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | N
         watchlist_item_id=item.id,
         precio=encontrado.precio,
         moneda=encontrado.moneda,
+        sucursal_id=item.sucursal_id,
     ))
 
     item.precio_actual = encontrado.precio

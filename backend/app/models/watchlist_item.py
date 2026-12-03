@@ -27,7 +27,9 @@ class WatchlistItem(Base):
     # adapter de la cadena y volver a encontrar este producto en el chequeo diario.
     termino_busqueda: Mapped[str] = mapped_column(String(200), nullable=False)
     url: Mapped[str] = mapped_column(String(500), nullable=False)
-    precio_actual: Mapped[float] = mapped_column(Float, nullable=False)
+    # None: el producto no está cargado en su sucursal de referencia (Ivan,
+    # 03/12/2026): la pantalla dice «No está cargado en esta sucursal».
+    precio_actual: Mapped[float | None] = mapped_column(Float, nullable=True)
     moneda: Mapped[str] = mapped_column(String(10), nullable=False)
     ultimo_chequeo: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # El precio de lista (sin oferta), si la cadena lo manda distinto del que
