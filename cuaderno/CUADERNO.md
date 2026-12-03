@@ -369,7 +369,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Cómo repetirlo:** equipo en el celular → Tablero.
 - **Evidencia:** ![H-052](auditoria-2026-11-25/img/H-052.jpg)
 - **Procesos 26/11:** captura 169 de Sofía; 043 de Lucía · proceso P27
-- **Visto:** 25/11 (Sofía y Lucía) · 26/11 (sigue) · 26/11 noche (Lucía: sigue) · 27/11 (mejoró: el título entra en una línea, pero la explicación ocupa 6 renglones y ninguna tarjeta se ve sin bajar) · 01/12 (barrido celular: sigue igual que el 27/11)
+- **Visto:** 25/11 (Sofía y Lucía) · 26/11 (sigue) · 26/11 noche (Lucía: sigue) · 27/11 (mejoró: el título entra en una línea, pero la explicación ocupa 6 renglones y ninguna tarjeta se ve sin bajar) · 01/12 (barrido celular: sigue igual que el 27/11) · 03/12 (Lucía, celular: sigue igual: ícono, título y 6 renglones antes del buscador; ninguna tarjeta a la vista)
 
 ### H-051 · Calendario en el celular: una semana a la vista y filtros que se cortan
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/calendario` y `/campaigns`, celular
@@ -377,7 +377,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Por qué importa:** «mirar el mes entre dos reuniones» no se puede.
 - **Cómo repetirlo:** equipo en el celular → Calendario; → Campañas.
 - **Evidencia:** barrido `equipo/celular-claro/calendario.jpg` y `campaigns.jpg`; ver INFORME.
-- **Visto:** 25/11 (Sofía y Lucía) · 26/11 (sigue)
+- **Visto:** 25/11 (Sofía y Lucía) · 26/11 (sigue) · 03/12 (Lucía, celular: sigue: Campañas con la tabla cortada en «INVERSIÓN», el selector «Inv…» cortado y una flecha «→» suelta entre las fechas)
 
 ### H-056 · En el celular, en Mis tareas tocar la tarea no la abre y no hay «Hoy»
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/mis-tareas`, celular
@@ -394,7 +394,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Por qué importa:** el mundo es lo primero que hay que saber (qué estoy mirando) y está cortado; dos botones para lo mismo confunden.
 - **Cómo repetirlo:** equipo → Tienda Inglesa → `/calendario` en 1366×768.
 - **Evidencia:** ![H-004](recorridos/2026-11-24/H-004.jpg)
-- **Visto:** 24/11 · 25/11 (Lucía: «Tienda In…» cortado en todas las pantallas del equipo, también en oscuro) · 25/11 (auditoría) · 26/11 (sigue) · 26/11 noche (Lucía: sigue) · 27/11 (Lucía: sigue)
+- **Visto:** 24/11 · 25/11 (Lucía: «Tienda In…» cortado en todas las pantallas del equipo, también en oscuro) · 25/11 (auditoría) · 26/11 (sigue) · 26/11 noche (Lucía: sigue) · 27/11 (Lucía: sigue) · 03/12 (Lucía: sigue «Tienda In…» en todas las pantallas del equipo, notebook y celular)
 
 ### H-003 · Tres carteles distintos para decir «esto no es para vos»
 - **Gravedad:** 🟡 Desprolijo · **Quién:** local, agencia, equipo con permisos limitados · **Dónde:** pantallas sin acceso (por ejemplo `/admin`, `/calendario`, `/entregas`, `/precios` con la cuenta del local)
@@ -405,7 +405,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Idea de arreglo:** un solo cartel (el del candado, con botón) para todas.
 - **Auditoría 25/11:** sigue; además el local en /entregas deja un error en la consola (pide el tablero y recibe «no») y una dirección que no existe muestra otro cartel más, en inglés (H-058).
 - **Procesos 26/11:** Clientes VIP suma un cuarto estilo («Clientes VIP no es de Redexpres»); con un usuario sin permiso de calendario, «No tenés acceso al calendario» sigue sin salida (Sofía, Lucía, Ramiro) · procesos P49, P52, P55
-- **Visto:** 24/11 · 25/11 (sigue: en el local, /calendario, /mis-tareas y /entregas con escudo rojo sin botón; /mis-tareas dice «No tenés acceso al calendario.») (Lucía: en el local, Convertidor y /materiales dicen «No tenés acceso a las cenefas»; Diccionario «El diccionario no es de Redexpres» con otro dibujo y sin botón; hojas local-celular-claro-3 y local-notebook-oscuro-3) · 25/11 (auditoría) · 26/11 (sigue) · 26/11 noche (barrido: sigue igual en el local) · 26/11 noche (Lucía: además, el Convertidor le dice al local «No tenés acceso a las cenefas») · 27/11 (sigue: en el local, candado gris, escudo rojo sin botón y «no es de Redexpres» con punto rojo, en el mismo barrido) · 27/11 (Lucía: además, títulos con la palabra equivocada: /mis-tareas «No tenés acceso al calendario», /materiales y /materiales/convertidor «No tenés acceso a las cenefas», /canales «No tenés acceso a Analytics». Modelo a seguir: el de /redexpres/mi-pedido, «X no es de Y» + «Pasar a …») ![H-003](recorridos/2026-11-27/H-003-mis-tareas.jpg) · 01/12 (barrido del local, celular: siguen los tres estilos: candado con «Volver al inicio», escudo rojo sin botón en /calendario y /entregas, y «no es de Redexpres» con punto rojo) · 01/12 (Lucía: barrido del local en notebook: los mismos tres estilos; /entregas dice «No tenés acceso al tablero.» con escudo rojo y sin botón; /materiales/convertidor sigue diciendo «las cenefas») · 03/12 (barrido, local en el celular: sigue el candado con «Volver al inicio», el escudo rojo de «No tenés acceso al calendario / al tablero» y el «no es de Redexpres» con el globo)
+- **Visto:** 24/11 · 25/11 (sigue: en el local, /calendario, /mis-tareas y /entregas con escudo rojo sin botón; /mis-tareas dice «No tenés acceso al calendario.») (Lucía: en el local, Convertidor y /materiales dicen «No tenés acceso a las cenefas»; Diccionario «El diccionario no es de Redexpres» con otro dibujo y sin botón; hojas local-celular-claro-3 y local-notebook-oscuro-3) · 25/11 (auditoría) · 26/11 (sigue) · 26/11 noche (barrido: sigue igual en el local) · 26/11 noche (Lucía: además, el Convertidor le dice al local «No tenés acceso a las cenefas») · 27/11 (sigue: en el local, candado gris, escudo rojo sin botón y «no es de Redexpres» con punto rojo, en el mismo barrido) · 27/11 (Lucía: además, títulos con la palabra equivocada: /mis-tareas «No tenés acceso al calendario», /materiales y /materiales/convertidor «No tenés acceso a las cenefas», /canales «No tenés acceso a Analytics». Modelo a seguir: el de /redexpres/mi-pedido, «X no es de Y» + «Pasar a …») ![H-003](recorridos/2026-11-27/H-003-mis-tareas.jpg) · 01/12 (barrido del local, celular: siguen los tres estilos: candado con «Volver al inicio», escudo rojo sin botón en /calendario y /entregas, y «no es de Redexpres» con punto rojo) · 01/12 (Lucía: barrido del local en notebook: los mismos tres estilos; /entregas dice «No tenés acceso al tablero.» con escudo rojo y sin botón; /materiales/convertidor sigue diciendo «las cenefas») · 03/12 (barrido, local en el celular: sigue el candado con «Volver al inicio», el escudo rojo de «No tenés acceso al calendario / al tablero» y el «no es de Redexpres» con el globo) · 03/12 (Lucía: sigue en el local, en las hojas local-notebook-claro-1 a 4 y local-celular-claro-1 a 4: cuatro estilos a la vez; escudo rojo sin botón en /calendario, /mis-tareas y /entregas; «no es de Redexpres» con punto rojo y link en Clientes VIP, Diccionario, Precios y Validación; /materiales/convertidor y /materiales/cenefas/v2/jobs siguen diciendo «No tenés acceso a las cenefas»; el cartel de /mis-tareas dice «al calendario»)
 
 ### H-058 · Una dirección que no existe muestra el 404 de fábrica, en inglés y sin salida
 - **Gravedad:** 🟡 Desprolijo · **Quién:** todos · **Dónde:** cualquier ruta inventada, notebook
@@ -421,7 +421,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Por qué importa:** una pantalla vacía tiene que explicar qué va ahí; así parecen rotas.
 - **Cómo repetirlo:** equipo → /campaigns, /settings, /facturacion, /colocacion.
 - **Evidencia:** hoja equipo-notebook-claro-2 del barrido; contraste 1,5:1 medido
-- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (Lucía: sigue)
+- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (Lucía: sigue) · 03/12 (Lucía: sigue: Campañas, Analytics GA4, Conexiones, Cuentas y Cenefas vacías con cinco maneras de decir «no hay nada»; la de Colocación sigue siendo la buena)
 
 ### H-116 · Dos estilos de botón «apagado»: lila lavado en unas pantallas, gris en otras, sin decir por qué
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** Diccionario («Descargar Excel»), Finanzas → Cuentas («+ Crear»), Convertidor («Continuar»), Precios («Buscar»); notebook y celular
@@ -437,7 +437,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Por qué importa:** hay que acercarse para leer; no se distingue «apagado» de «no se lee».
 - **Cómo repetirlo:** abrir esas pantallas en claro.
 - **Evidencia:** barrido `equipo/notebook-claro/materiales__cenefas__v2__generar.jpg`, `analytics.jpg`, `facturacion__cuentas.jpg`; medida aprox. 2,5–2,6:1.
-- **Visto:** 25/11 (Lucía) · 26/11 (Lucía: sigue) · 26/11 noche (Lucía: sigue) · 27/11 (Lucía: el mail en Mi perfil, gris claro ~3,3–3,5:1 en claro) · 01/12 (Lucía: sigue: 10 px en «CLÁSICO/EDITOR», «TIPO DE PLANTILLA», «SUPER ADMIN»; gris 2,6:1 en los vacíos de Campañas, Cuentas, Cenefas y Jobs)
+- **Visto:** 25/11 (Lucía) · 26/11 (Lucía: sigue) · 26/11 noche (Lucía: sigue) · 27/11 (Lucía: el mail en Mi perfil, gris claro ~3,3–3,5:1 en claro) · 01/12 (Lucía: sigue: 10 px en «CLÁSICO/EDITOR», «TIPO DE PLANTILLA», «SUPER ADMIN»; gris 2,6:1 en los vacíos de Campañas, Cuentas, Cenefas y Jobs) · 03/12 (Lucía, barrido: sigue; confirmado en captura gris ~2,6:1 en «Todavía no hay ningún tipo de cenefa creado» y en el vacío de Campañas)
 
 ### H-068 · El calendario de Redexpres encandila: amarillo flúo y títulos en mayúscula cortados
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/calendario` en Redexpres, notebook
@@ -592,7 +592,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Por qué importa:** se ve armado de apuro; no es el vocabulario de la gente.
 - **Cómo repetirlo:** equipo → /dashboard.
 - **Evidencia:** hoja equipo-notebook-claro-1 del barrido (Lucía: V5-dashboard-en-ingles)
-- **Visto:** 25/11 (Lucía) · 25/11 (auditoría)
+- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 03/12 (Lucía: sigue: «Jueves 3 De Diciembre», «Auto-sync activo», «Sync datos»)
 
 ### H-060 · Análisis IA dice que tiene los datos de tus campañas sin ninguna conexión
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/analytics` (La Triada), notebook
@@ -667,7 +667,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Por qué importa:** promete algo que no tienen.
 - **Cómo repetirlo:** entrar con la agencia o el local.
 - **Evidencia:** hojas agencia-notebook-claro-1, local-notebook-claro-2
-- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (sigue) · 27/11 (Lucía también; sigue: la agencia en notebook, claro y oscuro) · 01/12 (sigue: la agencia en notebook ve «Calendario y tareas» bajo el logo)
+- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (sigue) · 27/11 (Lucía también; sigue: la agencia en notebook, claro y oscuro) · 01/12 (sigue: la agencia en notebook ve «Calendario y tareas» bajo el logo) · 03/12 (Lucía: sigue: el mail de la agencia en Mi perfil del celular termina en «agencia-de-prueba@example.…»)
 
 ### H-079 · Buscador de la agencia en el celular: dos cruces y «Arrastrá» donde se usa «Mover»
 - **Gravedad:** ⚪ Detalle · **Quién:** agencia · **Dónde:** Mi tablero, celular
@@ -850,6 +850,34 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** ![H-134](recorridos/2026-12-01/H-134.jpg)
 - **Idea de arreglo:** en pantallas táctiles, «Tocá para elegir las placas» con el mismo botón principal dentro de la caja; texto en gris oscuro.
 - **Visto:** 01/12 (Lucía) · 03/12 (Sofía, celular claro: sigue, «Arrastrá acá las placas o una carpeta entera» en gris claro y «entera» bajo la burbuja; arriba también dice «Arrastrá una carpeta o elegí las imágenes») ![H-134](recorridos/2026-12-03/H-134.jpg)
+
+### H-138 · Historial de generaciones en el celular: «Descargar», lo único que se hace ahí, queda fuera de la pantalla
+- **Gravedad:** 🟠 Traba · **Quién:** equipo (quien genera cenefas) · **Dónde:** `/materiales/cenefas/v2/jobs`, celular claro
+- **Qué ve una persona:** una tabla con FECHA, FORMATO, ESTADO y FILAS; la quinta columna se corta contra el borde (se alcanza a ver el comienzo de «ISSUES» y un círculo) y la sexta, «Descargar», no se ve. Nada avisa que la tabla se desliza. En la notebook la misma fila sí muestra «Descargar».
+- **Por qué importa:** el aviso de arriba dice que el archivo se borra a las 24 horas, y en el celular la persona ve la fila «Listo» sin saber cómo bajarlo. «ISSUES» además es inglés suelto (ver H-064).
+- **Cómo repetirlo:** equipo en el celular → Materiales → Cenefas → «Historial» (`/materiales/cenefas/v2/jobs`) con una corrida hecha.
+- **Evidencia:** ![H-138](recorridos/2026-12-03/H-138.jpg); hoja `equipo-celular-claro-3`
+- **Idea de arreglo:** en el celular, cada corrida como una tarjeta con «Descargar» grande (44 px) y «Problemas» en castellano en vez de «ISSUES», en lugar de tabla.
+- **Visto:** 03/12 (Lucía)
+
+### H-139 · La Triada en el celular abre ya bajada: no se ve el título ni dónde elegir plataformas y fechas
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (jefatura) · **Dónde:** `/analytics`, celular claro
+- **Qué ve una persona:** al entrar, la pantalla arranca en «Comparar períodos» y «Nueva conversación»; «La Triada», las plataformas y el período quedaron arriba, fuera de la vista. Se ve el chat con el saludo y la burbuja de Don Tino al lado del mensaje.
+- **Por qué importa:** la persona no sabe en qué pantalla está (punto 1) y no ve que primero tiene que tildar plataformas; tiene que subir con el dedo para entender.
+- **Cómo repetirlo:** equipo en el celular → `/analytics`, sin tocar nada.
+- **Evidencia:** ![H-139](recorridos/2026-12-03/H-139.jpg); hoja `equipo-celular-claro-1`. Causa probable (código): el chat baja solo al último mensaje apenas aparece el saludo (`AnalyticsClient.tsx`, `scrollIntoView`).
+- **Idea de arreglo:** que no baje solo con el saludo inicial, solo cuando llega un mensaje nuevo.
+- **Visto:** 03/12 (Lucía)
+
+### H-140 · El menú marca «estás acá» de dos maneras: bloque violeta lleno o lila clarito con flecha
+- **Gravedad:** 🟡 Desprolijo · **Quién:** todos · **Dónde:** menú lateral, notebook claro (local, agencia y equipo)
+- **Qué ve una persona:** en el local, «Fotos para subir» activo es un bloque violeta con letra blanca y «Mi pedido» activo es lila clarito con una flecha; en el equipo pasa igual entre Calendario, Mis tareas y Tablero (llenos) y Cenefas, Convertidor o Administración (lila clarito); en la agencia, «Mi tablero» es lleno y «Guía de uso» lila clarito. El local usa «Mi pedido» todos los meses, pero cuando está ahí casi no se nota dónde está.
+- **Por qué importa:** la misma señal dice dos cosas distintas y la más importante (la herramienta del día) puede ser la más tenue; con luz de oficina el lila clarito casi no se distingue del fondo.
+- **Cómo repetirlo:** local → «Fotos para subir», y después «Mi pedido»; equipo → Calendario, y después Herramientas → Cenefas.
+- **Evidencia:** ![H-140](recorridos/2026-12-03/H-140.jpg) (izquierda: local en Fotos; derecha: equipo en Cenefas)
+- **Idea de arreglo:** un solo estilo de ítem activo para todo el menú (el lleno ocupa mucho: probar lila con borde de color a la izquierda, como «Redexpres» arriba).
+- **Duda para Ivan:** la gente ya aprendió el violeta lleno del calendario; unificar hacia el lila cambiaría eso.
+- **Visto:** 03/12 (Lucía)
 
 ### H-117 · Para confirmar: en English y en Português faltan 75 textos
 - **Gravedad:** 🟡 Desprolijo · **Quién:** quien usa la plataforma en inglés o portugués · **Dónde:** sobre todo el Convertidor (`convertidor.dividir.*`) y otras pantallas
@@ -1080,7 +1108,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Idea de arreglo:** subir el botón flotante por encima de la barra de abajo en el celular. Ivan (25/11): los asistentes conservan nombre e identidad aunque se vaya el dibujo de robot.
 - **Auditoría 25/11:** en la notebook tapa el botón de enviar del chat de La Triada (`/analytics`). ![H-025](auditoria-2026-11-25/img/H-025.jpg)
 - **Procesos 26/11:** **ya no tapa «Más»** de la barra del celular (arreglado por #87, una sola burbuja). **Sigue tapando:** «Confirmar pedido» y el sello «Confirmado» de **Mi pedido** del local (notebook: se lee «Confirm…»; celular igual), «Sacar foto» en Fotos (celular), «Validar placas (2)» en **Validación de RRSS** (notebook), «Enviar» en La Triada, el último «Confirmar pedido» visible en la **Planilla**, el final de «Pinchos Bombas», la columna «L» del calendario, el contador de columna del tablero, el texto del informe de Clientes VIP y chips de la Guía y Precios (celular). Al local le sugiere Google Ads / ROAS. ![H-025](procesos-2026-11-26/img/H-025.jpg) · procesos P31, P40, P41, P43, P44, P45, P57
-- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (sigue: «Más» arreglado, tapa en lugares nuevos) · 26/11 noche (Lucía: sigue) · 01/12 (Lucía: sigue: la burbuja tapa texto en Validación de RRSS, Mi perfil del local y Conexiones)
+- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (sigue: «Más» arreglado, tapa en lugares nuevos) · 26/11 noche (Lucía: sigue) · 01/12 (Lucía: sigue: la burbuja tapa texto en Validación de RRSS, Mi perfil del local y Conexiones) · 03/12 (Lucía, local en el celular: sigue la burbuja encima del final de «Mi pedido» y de la Guía, y en Mi perfil)
 - **Estado:** hecho: en `main` desde el 26/11/2026 por el PR #99 (arreglos de los hallazgos del Escuadrón, rama `fix/hallazgos-del-escuadron`; cada grupo revisado en verde).
 
 ### H-035 · Al revisar dice «Ya están todas las piezas del pedido» cuando falta el carrito
