@@ -33,6 +33,11 @@ import { nuevoDetector, paso, reempezar, type Detector } from '@/lib/clara/turno
  * - Sin nadie que hable, la grabación vuelve a empezar cada tanto (no se
  *   junta silencio) y a los 90 s se pausa. Mientras Clara habla no escucha
  *   (el estado no es «escuchando»).
+ * - Cada vez que empieza a escuchar es una «vuelta»; pausar, ocultar la
+ *   pestaña o irse la cierran. Lo que una vuelta cerrada estaba esperando (el
+ *   micrófono, el oído local que se baja, el texto de un turno) se descarta
+ *   al llegar: si no, al pausar y volver mientras bajaba el modelo quedaban
+ *   dos micrófonos prendidos, uno sin punto rojo (revisión del 03/12/2026).
  */
 
 const MEDIR_CADA_MS = 50
@@ -115,6 +120,8 @@ export function useOidoQueGraba({ escuchar, quien, local, alTurno, alPausa }: {
   // Si la página quiere que escuche y si este oído está prendido.
   const quiere = useRef(escuchar)
   const activo = useRef(false)
+  // La vuelta de escucha en curso: soltar() la cierra (ver arriba).
+  const vuelta = useRef(0)
   const flujo = useRef<MediaStream | null>(null)
   const ctx = useRef<AudioContext | null>(null)
   const analizador = useRef<AnalyserNode | null>(null)
@@ -132,6 +139,7 @@ export function useOidoQueGraba({ escuchar, quien, local, alTurno, alPausa }: {
    */
   const soltar = useCallback(() => {
     activo.current = false
+    vuelta.current++
     clearInterval(medidor.current)
     clearTimeout(inactividad.current)
     const g = grabador.current
@@ -202,8 +210,11 @@ export function useOidoQueGraba({ escuchar, quien, local, alTurno, alPausa }: {
     }
   }, [])
 
-  /** Pasa a texto lo grabado. null si hubo un problema (y ya se pausó). */
-  const transcribir = useCallback(async (grabado: Blob): Promise<string | null> => {
+  /**
+   * Pasa a texto lo grabado en la vuelta `mia`. null si hubo un problema (y ya
+   * se pausó) o si esa vuelta ya se cerró (no dice nada).
+   */
+  const transcribir = useCallback(async (grabado: Blob, mia: number): Promise<string | null> => {
     const f = formato()
     const contexto = ctx.current
     if (!f || !contexto) return ''
@@ -223,11 +234,12 @@ export function useOidoQueGraba({ escuchar, quien, local, alTurno, alPausa }: {
       const cuerpo = r.status === 429 ? await r.json().catch(() => null) : null
       const problema = problemaDelOidoDelServidor(r.status, esElTopeDelDia(cuerpo))
       if (problema === null) return ''
+      if (mia !== vuelta.current) return null
       setProblema(problema)
       pausar('error')
       return null
     } catch {
-      if (!activo.current) return null
+      if (mia !== vuelta.current || !activo.current) return null
       setProblema('sin_conexion')
       pausar('error')
       return null
@@ -243,15 +255,18 @@ export function useOidoQueGraba({ escuchar, quien, local, alTurno, alPausa }: {
     if (!g) return
     grabador.current = null
     setEtapa('transcribiendo')
+    const mia = vuelta.current
+    // Si mientras lo pasa a texto pausaron (y quizás volvieron), se descarta.
+    const sigue = () => mia === vuelta.current && activo.current
     g.onstop = async () => {
       const f = formato()
       const grabado = new Blob(trozos.current, { type: f?.tipo ?? 'audio/ogg' })
       trozos.current = []
-      const texto = await transcribir(grabado)
-      if (!activo.current || texto === null) return
+      const texto = await transcribir(grabado, mia)
+      if (!sigue() || texto === null) return
       // Si vale como turno y la página lo toma, Clara piensa (y este oído se corta).
       if (turnoValido(texto) && avisos.current.alTurno(texto.trim())) return
-      if (!activo.current) return
+      if (!sigue()) return
       setEtapa('esperando')
       grabarDeNuevo()
     }
@@ -264,6 +279,14 @@ export function useOidoQueGraba({ escuchar, quien, local, alTurno, alPausa }: {
     const Clase = claseDeAudioContext()
     if (!f || !Clase) return
     activo.current = true
+    const mia = ++vuelta.current
+    /** Si esta vuelta sigue en pie (nadie pausó ni empezó otra mientras se esperaba). */
+    const sigue = () => mia === vuelta.current && quiere.current
+    /** Se cortó mientras se esperaba: suelta lo que consiguió y, si nadie empezó otra vuelta, queda apagado. */
+    const abandonar = (stream?: MediaStream) => {
+      stream?.getTracks().forEach(p => p.stop())
+      if (mia === vuelta.current) activo.current = false
+    }
     setProblema(null)
     setEscuchando(false)
     // El contexto de audio se arma (o se despierta) en el toque, antes de
@@ -284,6 +307,11 @@ export function useOidoQueGraba({ escuchar, quien, local, alTurno, alPausa }: {
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
         })
       } catch (e) {
+        // Si ya la cortaron, no hay nada que decir (y no se toca la vuelta nueva).
+        if (!sigue()) {
+          abandonar()
+          return null
+        }
         const nombre = (e as { name?: string })?.name
         activo.current = false
         setEtapa('esperando')
@@ -303,14 +331,14 @@ export function useOidoQueGraba({ escuchar, quien, local, alTurno, alPausa }: {
       const prueba = await abrirMicrofono()
       if (!prueba) return
       prueba.getTracks().forEach(p => p.stop())
-      if (!activo.current || !quiere.current) {
-        activo.current = false
+      if (!sigue()) {
+        abandonar()
         return
       }
       const listo = await local.preparar()
-      if (!activo.current || !quiere.current) {
+      if (!sigue()) {
         // Lo cortaron mientras se preparaba (lo bajado queda para la próxima).
-        activo.current = false
+        abandonar()
         return
       }
       if (!listo) {
@@ -323,10 +351,9 @@ export function useOidoQueGraba({ escuchar, quien, local, alTurno, alPausa }: {
     }
     const stream = await abrirMicrofono()
     if (!stream) return
-    if (!activo.current || !quiere.current) {
+    if (!sigue()) {
       // Lo cortaron mientras se pedía el micrófono.
-      stream.getTracks().forEach(p => p.stop())
-      activo.current = false
+      abandonar(stream)
       return
     }
     flujo.current = stream
