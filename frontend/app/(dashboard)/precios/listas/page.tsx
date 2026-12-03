@@ -222,7 +222,10 @@ export default function ListasMonitoreoPage() {
   ];
 
   return (
-    <div className={`${tab === "relacionadas" ? "max-w-5xl" : "max-w-3xl"} mx-auto space-y-6 animate-fade-in`}>
+    // Un solo ancho para las cuatro pestañas (Ivan, 03/12/2026): antes
+    // «Relacionadas» abría a max-w-5xl y las otras a max-w-3xl, y la caja se
+    // agrandaba y achicaba al cambiar de pestaña.
+    <div className="max-w-5xl mx-auto space-y-6 animate-fade-in">
       <div>
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{t("sidebar.listasMonitoreo")}</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
@@ -230,13 +233,22 @@ export default function ListasMonitoreoPage() {
         </p>
       </div>
 
-      <div ref={barraDeTabs} className="relative flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 overflow-x-auto">
+      {/* Sin barra de desplazamiento propia (Ivan, 03/12/2026): las pestañas
+          bajaban un píxel (-mb-px) para tapar el borde y eso, con
+          overflow-x-auto, ponía un scroll al costado. Ahora la línea gris es
+          una sombra de adentro, la pestaña elegida la tapa sin desbordar, y el
+          contorno del teclado va por dentro para que no se corte. En el
+          celular se sigue corriendo de costado con el dedo, sin barra. */}
+      <div
+        ref={barraDeTabs}
+        className="relative flex items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shadow-[inset_0_-1px_0_theme(colors.slate.200)] dark:shadow-[inset_0_-1px_0_theme(colors.slate.800)]"
+      >
         {tabs.map((tb) => (
           <button
             key={tb.id}
             onClick={() => setTab(tb.id)}
             data-activa={tab === tb.id}
-            className={`px-3.5 py-2 text-sm font-medium border-b-2 -mb-px transition-colors flex items-center gap-1.5 shrink-0 ${
+            className={`px-3.5 py-2 text-sm font-medium border-b-2 transition-colors flex items-center gap-1.5 shrink-0 focus-visible:outline-offset-[-2px] ${
               tab === tb.id
                 ? "border-brand-600 text-brand-600 dark:text-brand-400"
                 : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
