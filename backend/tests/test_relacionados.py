@@ -82,6 +82,26 @@ def test_variantes():
     assert r.variantes("COCA-COLA sin Azúcar 2.25 L") == {"zero"}
 
 
+def test_el_color_es_variante():
+    """El mate Stanley «Rosa» de Tienda y el «Limestone» de Disco tienen el
+    mismo código de barras y son otro producto (piloto del 03/12/2026)."""
+    assert r.mismo_color("Mate STANLEY Rosa 236 ml", "Mate acero inoxidable Limestone STANLEY") is False
+    assert r.mismo_color("Termo STANLEY Classic Color Verde 940 ml", "Termo Stanley Classic con Asa Green 940 ml") is True
+    assert r.mismo_color("Termo STANLEY Classic Verde 940 ml", "Termo STANLEY Classic 940 ml") is None  # lo decide la foto
+    # La marca no es un color.
+    assert r.mismo_color("Grappamiel con Café ROSA NEGRA 750 ml", "Licor café 750 cc Blanco",
+                         ("Rosa Negra", None)) is None
+    assert r.mismo_color("Plancha BLACK+DECKER Blanca", "Plancha Black and Decker",
+                         ("Black+Decker", None)) is None
+
+    ti = {"nombre": "Mate STANLEY Rosa 236 ml", "marca": "Stanley", "barcode": "7898400000002", "precio": 1690}
+    disco = {"tienda": "Disco", "nombre": "Mate acero inoxidable Limestone STANLEY 236 ml", "marca": "Stanley",
+             "barcode": "7898400000002", "precio": 1690}
+    p = r.puntaje(ti, disco)
+    assert p["detalle"]["codigo"] is True and p["detalle"]["color"] is False
+    assert p["total"] <= r.TOPE_SI_VARIANTE_DISTINTA
+
+
 def test_distintivas_y_faltan():
     cat = _catalogo()
     frec = r.frecuencias(cat)

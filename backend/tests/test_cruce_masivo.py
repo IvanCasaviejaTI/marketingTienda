@@ -65,10 +65,13 @@ def test_codigo_generico_si_lo_comparten_productos_distintos():
         _pub("ElDorado", "4", "Galletas Obleas Bridge El Trigal 140 g", "7730116460131"),
         _pub("ElDorado", "5", "Galletas Bridge El Trigal Pack X6", "7730116460148"),
         _pub("ElDorado", "6", "Galletas Bridge El Trigal 140 g", "7730116460148"),
+        _pub("ElDorado", "7", "Mate Stanley Acero Inoxidable Rosa 236 ml", "7898400000002"),
+        _pub("ElDorado", "8", "Mate Stanley Acero Inoxidable Negro 236 ml", "7898400000002"),
     ]
     # Zero y común con el mismo código: genérico. La misma galleta escrita de
     # dos formas: no. Un paquete y la unidad con el mismo código: genérico.
-    assert cm.codigos_genericos(pubs) == {"7730197001377", "7730116460148"}
+    # Dos colores con el mismo código: genérico.
+    assert cm.codigos_genericos(pubs) == {"7730197001377", "7730116460148", "7898400000002"}
 
 
 # ── Las publicaciones y los candidatos ───────────────────────────────────────
@@ -105,15 +108,16 @@ def _c(total, **detalle):
     return {"total": total, "detalle": {**base, **detalle}}
 
 
-def test_clasificar():
+def test_clasificar_nada_se_relaciona_solo():
+    """Ivan (03/12/2026): «el código de barras NUNCA decide solo». Con el
+    mismo código y 100 de puntaje, igual lo mira Doña Tina."""
     assert cm.clasificar([])[0] == "nada"
-    estado, cands = cm.clasificar([_c(60), _c(88, codigo=True)])
-    assert (estado, cands[0]["total"]) == ("seguro", 88)
-    # Sin el mismo código, ni con 100: lo mira Doña Tina.
+    estado, cands = cm.clasificar([_c(60), _c(100, codigo=True)])
+    assert (estado, [c["total"] for c in cands]) == ("dudoso", [100])
     assert cm.clasificar([_c(100)])[0] == "dudoso"
-    # El del código gana aunque otro tenga más puntaje.
+    # El del código va primero aunque otro tenga más puntaje, y los dos los mira.
     estado, cands = cm.clasificar([_c(95), _c(72, codigo=True)])
-    assert (estado, cands[0]["total"]) == ("seguro", 72)
+    assert (estado, [c["total"] for c in cands]) == ("dudoso", [72, 95])
     estado, cands = cm.clasificar([_c(75), _c(61), _c(80)])
     assert estado == "dudoso" and [c["total"] for c in cands] == [80, 75]
     # Mismo código pero otro tamaño (topeado en 45): que lo mire.
@@ -137,12 +141,16 @@ def test_cruzar_uno_y_las_relaciones():
         _pub("Ta-Ta", "7", "Galletas Obleas Bridge El Trigal Chocolate 140 g", "1000049010", 140, "El Trigal"),
     ], cat)
     bridge = cm.cruzar_uno(idx, cat.por_sku["34888"])
-    assert bridge["cadenas"]["GDU"]["estado"] == "seguro"
-    assert bridge["cadenas"]["GDU"]["candidatos"][0]["sku"] == "100"
-    assert bridge["cadenas"]["Ta-Ta"]["estado"] in ("seguro", "dudoso")
-    rels = cm.relaciones_de(bridge, None)
-    gdu = [x for x in rels if x["grupo"] == "GDU"]
-    assert [(x["cadena"], x["precio"], x["como"]) for x in gdu] == [("Disco", 135, "codigo"), ("Devoto", 139, "codigo")]
+    gdu = bridge["cadenas"]["GDU"]
+    assert gdu["estado"] == "dudoso" and gdu["candidatos"][0]["sku"] == "100"
+    assert gdu["candidatos"][0]["detalle"]["codigo"] is True
+    assert bridge["cadenas"]["Ta-Ta"]["estado"] == "dudoso"
+    # Sin Doña Tina, ni con el mismo código se relaciona.
+    assert cm.relaciones_de(bridge, None) == []
+    ia = {"veredictos": [{"tienda": "Disco", "clave": gdu["candidatos"][0]["clave"], "mismo": True, "foto": "igual"}]}
+    rels = cm.relaciones_de(bridge, ia)
+    assert [(x["cadena"], x["precio"], x["como"], x["mismo_codigo"]) for x in rels] == [
+        ("Disco", 135, "ia", True), ("Devoto", 139, "ia", True)]
 
     coca = cm.cruzar_uno(idx, cat.por_sku["306915"])
     ed = coca["cadenas"]["ElDorado"]
@@ -161,12 +169,25 @@ def test_relaciones_con_dona_tina():
         ]},
     }}
     ia = {"veredictos": [
-        {"tienda": "ElDorado", "clave": 4, "mismo": True, "foto": True, "imagen": "x.jpg"},
-        {"tienda": "ElDorado", "clave": 9, "mismo": False},
-        {"tienda": "Pigalle", "clave": 2, "mismo": False},
+        {"tienda": "ElDorado", "clave": 4, "mismo": True, "foto": "igual", "imagen": "x.jpg"},
+        {"tienda": "ElDorado", "clave": 9, "mismo": False, "foto": "igual"},
+        {"tienda": "Pigalle", "clave": 2, "mismo": False, "foto": "igual"},
     ]}
     rels = cm.relaciones_de(fila, ia)
     assert [(x["cadena"], x["id_cadena"], x["como"]) for x in rels] == [("ElDorado", "1", "ia")]
+    # Sin la foto de alguno de los dos, el «sí» queda para que lo revise una persona.
+    sin_foto = {"veredictos": [
+        {"tienda": "ElDorado", "clave": 4, "mismo": True, "foto": "sin_foto"},
+        {"tienda": "Pigalle", "clave": 2, "mismo": True, "foto": "igual", "foto_cadena": False},
+    ]}
+    assert [(x["cadena"], x["como"]) for x in cm.relaciones_de(fila, sin_foto)] == [
+        ("ElDorado", "revisar"), ("Pigalle", "revisar")]
+    # Si dijo que sí a dos, gana el que vio con las dos fotos.
+    dos = {"veredictos": [
+        {"tienda": "ElDorado", "clave": 4, "mismo": True, "foto": "sin_foto"},
+        {"tienda": "ElDorado", "clave": 9, "mismo": True, "foto": "distinta"},
+    ]}
+    assert [(x["id_cadena"], x["como"]) for x in cm.relaciones_de(fila, dos)] == [("5", "ia")]
     assert cm.relaciones_de(fila, None) == []
     assert cm.relaciones_de(fila, {"fallo": "sin saldo", "veredictos": ia["veredictos"]}) == []
 

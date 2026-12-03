@@ -67,7 +67,7 @@ TIENDA_INGLESA = "Tienda Inglesa"
 PESOS = {"nombre": 35, "marca": 15, "tamano": 25, "codigo": 15, "precio": 10}
 TOPE_SI_TAMANO_DISTINTO = 45  # 2 L no es 2,25 L, ni un pack de 6 es una unidad
 TOPE_SI_MARCA_DISTINTA = 55
-TOPE_SI_VARIANTE_DISTINTA = 55  # «Zero» no es «Original», ni «retornable» es la de plástico
+TOPE_SI_VARIANTE_DISTINTA = 55  # «Zero» no es «Original», ni «retornable» la de plástico, ni rosa el gris
 TOPE_SI_FALTA_PALABRA = 70      # «Obleas Salvaje» no es «Obleas Bridge», aunque marca y tamaño coincidan
 RARA_HASTA = 60                 # una palabra en menos productos de Tienda que esto distingue al producto
 MINIMO_PARA_MOSTRAR = 45      # menos que esto no se muestra como candidato
@@ -176,6 +176,45 @@ def variantes(nombre: str) -> set[str]:
     return {grupo for grupo, formas in _VARIANTES.items() if any(f" {f} " in n for f in formas)}
 
 
+# El color también es la variante (Ivan, 03/12/2026: «variante: color, sabor
+# o aroma»). El mate Stanley «Rosa» de Tienda y el «Limestone» de Disco tienen
+# el mismo código de barras y son otro producto. En castellano y como lo
+# escriben las marcas en inglés.
+_COLORES = {
+    "negro": ("negro", "negra", "negros", "negras", "black", "charcoal"),
+    "blanco": ("blanco", "blanca", "blancos", "blancas", "white"),
+    "gris": ("gris", "grises", "grey", "gray", "limestone", "plomo"),
+    "rojo": ("rojo", "roja", "rojos", "rojas", "bordo", "bordeaux", "burgundy"),
+    "rosa": ("rosa", "rosado", "rosada", "pink", "rose", "fucsia"),
+    "azul": ("azul", "azules", "blue", "navy"),
+    "celeste": ("celeste", "celestes", "turquesa"),
+    "verde": ("verde", "verdes", "green"),
+    "amarillo": ("amarillo", "amarilla", "yellow"),
+    "naranja": ("naranja", "anaranjado", "orange"),
+    "violeta": ("violeta", "lila", "purpura", "purple"),
+    "marron": ("marron", "brown"),
+    "dorado": ("dorado", "dorada", "gold"),
+    "plateado": ("plateado", "plateada", "silver"),
+}
+
+
+def colores(nombre: str, marcas=()) -> set[str]:
+    """Los colores que dice el nombre, sin contar las palabras de la marca
+    («Rosa Negra», «Black+Decker», la marca «Celeste»)."""
+    de_marcas = {w for m in marcas if m for w in normalizar(m).split()}
+    n = " " + " ".join(w for w in normalizar(nombre).split() if w not in de_marcas) + " "
+    return {color for color, formas in _COLORES.items() if any(f" {f} " in n for f in formas)}
+
+
+def mismo_color(a: str, b: str, marcas=()) -> bool | None:
+    """True si los dos dicen el mismo color, False si dicen otro y None si
+    uno no lo dice (entonces lo decide la foto)."""
+    ca, cb = colores(a, marcas), colores(b, marcas)
+    if not ca or not cb:
+        return None
+    return ca == cb
+
+
 # ── Las palabras que lo distinguen ───────────────────────────────────────────
 
 def distintivas(nombre: str, marca: str | None, frec: Counter | None) -> list[str]:
@@ -244,6 +283,8 @@ def puntaje(ti: dict, otro: dict) -> dict:
 
     variante = variantes(ti["nombre"]) == variantes(otro["nombre"])
     detalle["variante"] = variante
+    color = mismo_color(ti["nombre"], otro["nombre"], (ti.get("marca"), otro.get("marca")))
+    detalle["color"] = color
     faltan = faltan_en(ti.get("distintivas") or [], otro["nombre"]) + faltan_en(otro.get("distintivas") or [], ti["nombre"])
     detalle["faltan"] = faltan
 
@@ -274,7 +315,7 @@ def puntaje(ti: dict, otro: dict) -> dict:
         total = min(total, TOPE_SI_TAMANO_DISTINTO)
     if marca is False:
         total = min(total, TOPE_SI_MARCA_DISTINTA)
-    if not variante:
+    if not variante or color is False:
         total = min(total, TOPE_SI_VARIANTE_DISTINTA)
     if faltan:
         total = min(total, TOPE_SI_FALTA_PALABRA)

@@ -13,9 +13,13 @@ Un producto de Tienda contra el catálogo entero de cada cadena:
    comparten las palabras más raras del nombre (o la marca), para no
    comparar 53.000 contra 67.000.
 3. **El puntaje** de la pestaña Relacionadas (relacionados.puntaje): nombre,
-   marca, tamaño, variante, código y precio, con sus topes.
-4. **Clasificar** (`clasificar`), por cadena: «seguro» se relaciona solo;
-   «dudoso» va a Doña Tina con sus mejores candidatos; «nada», nada.
+   marca, tamaño, variante (también el color), código y precio, con sus topes.
+4. **Clasificar** (`clasificar`), por cadena: «dudoso» va a Doña Tina con sus
+   mejores candidatos; «nada», nada. Nada se relaciona solo: Ivan
+   (03/12/2026), «el código de barras NUNCA decide solo», porque muchas
+   veces es genérico o está mal. El código sirve para encontrar al candidato
+   y suma al puntaje; quien confirma es Doña Tina mirando las fotos, y sin
+   las dos fotos su «sí» queda «para revisar» por una persona.
 
 GDU (Disco, Devoto, Géant) es un solo catálogo: se cruza una vez por su
 número de producto y la relación sale para cada cadena que lo vende.
@@ -30,16 +34,10 @@ from app.services.codigos_de_barras import codigo_util, es_gtin
 from app.services.mismo_producto import MIEMBROS_DE_GDU, TIENDAS_CON_CODIGO_PROPIO, parecido
 from app.services.productos_ti import normalizar
 
-# Con el mismo código de barras (no genérico), desde acá se relaciona solo.
-SEGURO_CON_CODIGO = 70
-# Sin el mismo código no hay «seguro»: todo lo demás lo mira Doña Tina. En
-# el piloto, de 68 relaciones de 92 o más sin código, unas 7 eran otro
-# producto (Sauvignon Blanc por Pinot Noir, vinagre de manzana por el de
-# vino, Poett Bebé por Poett Lavanda, el termo verde por el lila): el
-# sabor, la fragancia o el color no le bajan el puntaje si la palabra es
-# común en el catálogo.
-# Desde acá (y debajo de lo seguro) le pregunta a Doña Tina. En el piloto,
-# de 60 a 69 casi todo era otro producto (otra variedad de la misma marca).
+# Desde acá le pregunta a Doña Tina. En el piloto, de 60 a 69 casi todo era
+# otro producto (otra variedad de la misma marca). Y ni con 92 o más se
+# relaciona solo: de 68 así, unas 7 eran otro sabor, fragancia o color
+# (Sauvignon Blanc por Pinot Noir, Poett Bebé por Poett Lavanda).
 DUDOSO_DESDE = 70
 # Con el mismo código pero tamaño o marca distintos (el puntaje queda topeado
 # en 45 o 55): también lo mira Doña Tina, porque el código dice que puede ser.
@@ -76,7 +74,7 @@ def codigo_cruzable(codigo, tienda: str | None = None) -> str | None:
 def _distintos(a: str, b: str) -> bool:
     """Si dos nombres son productos distintos (otro tamaño u otro producto),
     no la misma cosa escrita de otra forma."""
-    if rel.mismo_tamano(a, b) is False or rel.variantes(a) != rel.variantes(b):
+    if rel.mismo_tamano(a, b) is False or rel.variantes(a) != rel.variantes(b) or rel.mismo_color(a, b) is False:
         return True
     return parecido(a, b) < 70
 
@@ -179,21 +177,19 @@ class Indice:
 # ── Clasificar ───────────────────────────────────────────────────────────────
 
 def clasificar(puntuados: list[dict]) -> tuple[str, list[dict]]:
-    """«seguro», «dudoso» o «nada», con los candidatos que cuentan: el
-    seguro solo, o los mejores dudosos para Doña Tina. `puntuados`: cada uno
-    con «total» y «detalle» (relacionados.puntaje)."""
+    """«dudoso» (los mejores candidatos, para Doña Tina) o «nada» (con el
+    mejor descartado, para revisar lo que se pierde). El del mismo código va
+    primero: es el que más chances tiene, pero también lo mira Doña Tina.
+    `puntuados`: cada uno con «total» y «detalle» (relacionados.puntaje)."""
     if not puntuados:
         return "nada", []
-    orden = sorted(puntuados, key=lambda c: -c["total"])
-    con_codigo = [c for c in orden if c["detalle"].get("codigo") is True and c["total"] >= SEGURO_CON_CODIGO]
-    if con_codigo:
-        return "seguro", con_codigo[:1]
+    orden = sorted(puntuados, key=lambda c: (c["detalle"].get("codigo") is not True, -c["total"]))
     dudosos = [c for c in orden
                if (c["total"] >= DUDOSO_DESDE and (c["detalle"].get("nombre") or 0) >= NOMBRE_MINIMO)
                or (c["detalle"].get("codigo") is True and c["total"] >= DUDOSO_CON_CODIGO_DESDE)]
     if dudosos:
         return "dudoso", dudosos[:DUDOSOS_POR_CADENA]
-    return "nada", orden[:1]
+    return "nada", sorted(orden, key=lambda c: -c["total"])[:1]
 
 
 def _como_ti(p, marca_feed: str | None, frec) -> dict:
@@ -244,28 +240,31 @@ def _publicacion(pub: dict, i: int) -> dict:
 
 # ── Lo que se propone relacionar ─────────────────────────────────────────────
 
+def _con_las_dos_fotos(v: dict) -> bool:
+    """Si Doña Tina vio la foto de Tienda y la de la cadena."""
+    return v.get("foto") in ("igual", "distinta") and v.get("foto_ti", True) and v.get("foto_cadena", True)
+
+
 def relaciones_de(fila: dict, ia: dict | None) -> list[dict]:
-    """Las relaciones propuestas de un producto: por cadena, la segura, o la
-    que Doña Tina dijo que es el mismo (la de más puntaje). Una por cada
-    cadena de GDU que vende el producto."""
+    """Las relaciones propuestas de un producto: por cadena, la que Doña Tina
+    dijo que es el mismo producto (la de más puntaje). Con las dos fotos,
+    «ia»; si le faltó alguna, «revisar»: la tiene que mirar una persona. Una
+    por cada cadena de GDU que vende el producto."""
     veredictos = {}
     if ia and not ia.get("fallo"):
         veredictos = {(v["tienda"], v["clave"]): v for v in ia.get("veredictos") or []}
     salida = []
     for g, cadena in fila["cadenas"].items():
-        elegido, como, foto, imagen = None, None, None, None
-        if cadena["estado"] == "seguro":
-            elegido = cadena["candidatos"][0]
-            como = "codigo" if elegido["detalle"].get("codigo") is True else "puntaje"
-        else:
-            confirmados = [c for c in cadena["candidatos"]
-                           if (veredictos.get((c["tienda"], c["clave"])) or {}).get("mismo")]
-            if confirmados:
-                elegido = max(confirmados, key=lambda c: c["total"])
-                v = veredictos[(elegido["tienda"], elegido["clave"])]
-                como, foto, imagen = "ia", v.get("foto"), v.get("imagen")
-        if not elegido:
+        if cadena["estado"] != "dudoso":
             continue
+        confirmados = [c for c in cadena["candidatos"]
+                       if (veredictos.get((c["tienda"], c["clave"])) or {}).get("mismo")]
+        if not confirmados:
+            continue
+        # Primero los que vio con las dos fotos; entre ellos, el de más puntaje.
+        elegido = max(confirmados, key=lambda c: (_con_las_dos_fotos(veredictos[(c["tienda"], c["clave"])]), c["total"]))
+        v = veredictos[(elegido["tienda"], elegido["clave"])]
+        como = "ia" if _con_las_dos_fotos(v) else "revisar"
         for m in elegido.get("miembros") or [elegido]:
             salida.append({
                 "ti_sku": fila["sku"], "ti_nombre": fila["nombre"], "grupo": g, "cadena": m["tienda"],
@@ -273,6 +272,7 @@ def relaciones_de(fila: dict, ia: dict | None) -> list[dict]:
                 "marca": elegido.get("marca"), "barcode": elegido.get("barcode"), "precio": m.get("precio"),
                 "precio_lista": m.get("precio_lista"), "moneda": m.get("moneda"),
                 "sucursal_id": m.get("sucursal_id"), "sucursal_nombre": m.get("sucursal_nombre"),
-                "coincidencia": elegido["total"], "como": como, "foto": foto, "imagen": imagen,
+                "coincidencia": elegido["total"], "mismo_codigo": elegido["detalle"].get("codigo") is True,
+                "como": como, "foto": v.get("foto"), "imagen": v.get("imagen"), "por_que": v.get("por_que"),
             })
     return salida

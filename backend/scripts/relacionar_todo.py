@@ -10,7 +10,7 @@ Cuatro pasos, cada uno con lo del anterior en disco (así una prueba no rebaja
 nada):
 
     python scripts/relacionar_todo.py bajar  --dir D [--cadenas GDU Ta-Ta ...]
-    python scripts/relacionar_todo.py cruzar --dir D [--muestra 500] [--todos]
+    python scripts/relacionar_todo.py cruzar --dir D [--muestra 500 | --skus F | --todos]
     python scripts/relacionar_todo.py mirar  --dir D [--tope-usd 3] [--paralelo 6]
     python scripts/relacionar_todo.py propuestas --dir D
 
@@ -36,7 +36,10 @@ Tina. Cruzar los 53.058 tarda 24 min; bajar las cadenas, ~22 min.
    D/ia.jsonl; si se corta o cambia el cruce, retoma por candidato.
 4. **propuestas**: junta las dos cosas en D/propuestas.jsonl: las relaciones
    propuestas (SKU de Tienda, cadena, id del producto en la cadena, link,
-   nombre, precio, puntaje y cómo: código / Doña Tina).
+   nombre, precio, puntaje y cómo: «ia» si Doña Tina dijo que sí con las dos
+   fotos, «revisar» si le faltó una). El código de barras nunca relaciona
+   solo (Ivan, 03/12/2026). El archivo se carga en una lista desde la
+   pestaña Relacionadas, «Cargar relaciones (archivo)».
 
 Nada de esto escribe en la base de producción: la carga es otro paso.
 """
@@ -232,7 +235,7 @@ def elegir_muestra(cat, extra: dict, n: int, semilla: int = 3) -> list:
     return elegidos[:n]
 
 
-def cruzar(carpeta: Path, muestra: int | None, todos: bool) -> int:
+def cruzar(carpeta: Path, muestra: int | None, todos: bool, skus: Path | None = None) -> int:
     import cruce_masivo as cm
 
     t0 = time.time()
@@ -243,6 +246,10 @@ def cruzar(carpeta: Path, muestra: int | None, todos: bool) -> int:
              f"{len(otros):,}", dict(Counter(o["tienda"] for o in otros)))
     if todos:
         elegidos = list(cat.productos)
+    elif skus:  # los mismos de una corrida anterior (un SKU por línea)
+        pedidos = [l.strip() for l in skus.read_text(encoding="utf-8").splitlines() if l.strip()]
+        elegidos = [cat.por_sku[s] for s in pedidos if s in cat.por_sku]
+        log.info("SKUs pedidos: %d, en el catálogo: %d", len(pedidos), len(elegidos))
     else:
         elegidos = elegir_muestra(cat, extra, muestra or 500)
     indice = cm.Indice(otros, cat)
@@ -287,7 +294,8 @@ async def _mirar_uno(fila: dict, cat_por_sku: dict, vistos: set) -> dict:
     return {
         "sku": fila["sku"],
         "veredictos": [
-            {"tienda": c["tienda"], "clave": c["clave"], "imagen": link, **((veredictos or {}).get(i) or {})}
+            {"tienda": c["tienda"], "clave": c["clave"], "imagen": link, "foto_ti": bool(fotos[0]),
+             "foto_cadena": bool(fotos[i + 1]), **((veredictos or {}).get(i) or {})}
             for i, (c, link) in enumerate(zip(dudosos, links))
         ],
         "fallo": veredictos is None,
@@ -369,6 +377,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--cadenas", nargs="*", default=CADENAS)
     ap.add_argument("--muestra", type=int, default=500)
     ap.add_argument("--todos", action="store_true", help="los ~53.000, no la muestra")
+    ap.add_argument("--skus", type=Path, help="cruzar estos SKUs (uno por línea), no una muestra nueva")
     ap.add_argument("--tope-usd", type=float, default=3.0)
     ap.add_argument("--paralelo", type=int, default=4)
     args = ap.parse_args(argv)
@@ -380,7 +389,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.paso == "bajar":
         return bajar(carpeta, args.cadenas)
     if args.paso == "cruzar":
-        return cruzar(carpeta, args.muestra, args.todos)
+        return cruzar(carpeta, args.muestra, args.todos, args.skus)
     if args.paso == "mirar":
         return asyncio.run(_mirar(carpeta, args.tope_usd, args.paralelo))
     return propuestas(carpeta)
