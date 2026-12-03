@@ -132,6 +132,22 @@ def test_la_tarjeta_no_numera_versiones_ni_entregas():
     assert "**Entregar**" not in texto and "¿Por qué no va todo?" not in texto
 
 
+def test_mis_tareas_la_tarjeta_y_para_revisar_como_se_ven():
+    """Ivan (02/12/2026): Mis tareas, una lista agrupada por a quién le toca;
+    la ficha, cada parte en su recuadro; «Para revisar», agrupada por estado.
+    La guía (y con ella Don Tino) cuenta lo que se ve, no lo de antes."""
+    def texto_de(clave):
+        return " ".join(p for s in guia.SECCIONES if s.clave == clave for parte in s.partes for p in parte.puntos)
+
+    mis_tareas = texto_de("mis-tareas")
+    assert "**Te toca**" in mis_tareas and "**Esperando a otros**" in mis_tareas and "**Hechas**" in mis_tareas
+    assert "lo que espera tu decisión (para revisar)" not in mis_tareas
+    assert "en su recuadro" in texto_de("tarjeta")
+    revisar = texto_de("revisar")
+    assert revisar.index("**Falta**") < revisar.index("**Revisar**") < revisar.index("**Bien**")
+    assert "una sola lista" not in revisar
+
+
 def test_don_tino_lleva_la_misma_guia():
     from app.api.routes import chat
 
