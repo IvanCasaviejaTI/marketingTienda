@@ -7,7 +7,8 @@ import type { EscenaDeClara } from './escena3d'
 import { caraDe, type EstadoClara } from '@/lib/clara/estado'
 import { msDeLaFrase, nivelDeLaFrase } from '@/lib/clara/audio'
 import {
-  COLOR_DE_ESTADO, MEDIR_DESDE_MS, MEDIR_DURANTE_MS, caraAlEntrar, trasMedir, type MotivoDeRespaldo,
+  COLOR_DE_ESTADO, MEDIR_DESDE_MS, MEDIR_DURANTE_MS, MEDIR_SIEMPRE_MS, TANDAS_MALAS_PARA_ACTUAR, caraAlEntrar, trasMedir,
+  type MotivoDeRespaldo,
 } from '@/lib/clara/escena3d'
 
 /**
@@ -194,29 +195,43 @@ export default function CaraDeClara3D({
         fallar('no_cargo')
       })
 
-    // Los primeros segundos se miden los cuadros: si es lento, primero menos
-    // calidad y, si sigue, la cara dibujada (y se recuerda unos días).
+    // Se miden los cuadros toda la visita: si es lenta o se traba, primero
+    // menos calidad y, si sigue, la cara dibujada (y se recuerda unos días).
+    // Al principio decide con la primera tanda; después, con tandas más
+    // largas y solo si salen mal dos seguidas (un corte suelto no alcanza).
+    // Ivan (03/12/2026): «los movimientos están trancados»: antes se medía
+    // solo los primeros 3 segundos y por la mediana, que no ve los cortes.
     function medidor(e: EscenaDeClara) {
       let desde = performance.now()
       let calidad: 'alta' | 'baja' = 'alta'
-      let tandas = 0
+      let primera = true
+      let malas = 0
       let duraciones: number[] = []
       let listo = false
       return (ms: number) => {
         if (listo || !vivo) return
         const transcurrido = performance.now() - desde
-        if (transcurrido < MEDIR_DESDE_MS) return
+        if (primera && transcurrido < MEDIR_DESDE_MS) return
         if (ms < 1000) duraciones.push(ms)
-        if (transcurrido < MEDIR_DESDE_MS + MEDIR_DURANTE_MS) return
+        const dura = primera ? MEDIR_DESDE_MS + MEDIR_DURANTE_MS : MEDIR_SIEMPRE_MS
+        if (transcurrido < dura) return
         const que = trasMedir(duraciones, calidad)
         duraciones = []
         desde = performance.now()
-        tandas++
-        if (que === 'seguir' || tandas > 4) listo = true
-        else if (que === 'bajar') {
+        if (que === 'medir_de_nuevo') return
+        if (que === 'seguir') {
+          primera = false
+          malas = 0
+          return
+        }
+        malas++
+        if (!primera && malas < TANDAS_MALAS_PARA_ACTUAR) return
+        primera = false
+        malas = 0
+        if (que === 'bajar') {
           calidad = 'baja'
           e.bajarCalidad()
-        } else if (que === 'svg') {
+        } else {
           listo = true
           guardarLenta()
           fallar('lenta')

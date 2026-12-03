@@ -283,17 +283,40 @@ export function cuadrosPorSegundo(duraciones: number[]): number {
   return 1000 / mediana
 }
 
+/** Un cuadro que tarda más que esto se ve como un corte. */
+export const CUADRO_TRABADO_MS = 50
+/** Si más de esta parte del tiempo se va en cuadros trabados, la animación se traba. */
+export const TRABA_MAXIMA = 0.2
+
 /**
- * Qué hacer después de medir: seguir; con calidad alta y lento, bajar la
- * calidad (sin sombras, menos píxeles) y volver a medir; con calidad baja y
- * lento, la cara dibujada. Con muy pocos cuadros (la pestaña estuvo oculta),
- * se vuelve a medir.
+ * Si la animación se traba aunque la mayoría de los cuadros salgan bien: la
+ * mediana no ve los cortes sueltos de 100 o 300 ms, que son lo que se nota
+ * («los movimientos están trancados», Ivan, 03/12/2026).
+ */
+export function seTraba(duraciones: number[]): boolean {
+  const validas = duraciones.filter(d => Number.isFinite(d) && d > 0)
+  const total = validas.reduce((s, d) => s + d, 0)
+  if (total <= 0) return false
+  const trabado = validas.filter(d => d > CUADRO_TRABADO_MS).reduce((s, d) => s + d, 0)
+  return trabado / total > TRABA_MAXIMA
+}
+
+/**
+ * Qué hacer después de medir: seguir; con calidad alta y lenta o trabada,
+ * bajar la calidad (sin sombras, menos píxeles) y volver a medir; con calidad
+ * baja y lenta o trabada, la cara dibujada. Con muy pocos cuadros (la pestaña
+ * estuvo oculta), se vuelve a medir.
  */
 export function trasMedir(duraciones: number[], calidad: 'alta' | 'baja'): 'seguir' | 'bajar' | 'svg' | 'medir_de_nuevo' {
   if (duraciones.length < 10) return 'medir_de_nuevo'
-  if (cuadrosPorSegundo(duraciones) >= CUADROS_MINIMOS) return 'seguir'
+  if (cuadrosPorSegundo(duraciones) >= CUADROS_MINIMOS && !seTraba(duraciones)) return 'seguir'
   return calidad === 'alta' ? 'bajar' : 'svg'
 }
+
+/** Después de la primera medición se sigue midiendo toda la visita, en tandas de esto. */
+export const MEDIR_SIEMPRE_MS = 5000
+/** Cuántas tandas malas seguidas hacen falta para bajar la calidad o pasar a la cara dibujada. */
+export const TANDAS_MALAS_PARA_ACTUAR = 2
 
 /** Por qué se dejó la cara 3D (para el log de la consola y las pruebas). */
 export type MotivoDeRespaldo = 'sin_webgl' | 'no_cargo' | 'lenta' | 'error'

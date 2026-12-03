@@ -636,11 +636,12 @@ SECCIONES: tuple[Seccion, ...] = (
             )),
             Parte("Tu micrófono", (
                 "Escucha solo con esa pantalla abierta, y se ve: el punto rojo y «Te escucho».",
-                "Lo que decís lo pasa a texto tu navegador. En Firefox (o si el del navegador no anda), tu propia "
+                "En Chrome, Edge y Safari, lo que decís lo pasa a texto tu navegador. En los demás (Firefox, Opera, "
+                "Brave, Vivaldi…) o si el del navegador no anda, tu propia "
                 "computadora, con un modelo abierto de reconocimiento de voz (Whisper): la primera vez que tocás el "
                 "micrófono baja unos 94 MB, que quedan guardados, y el audio no sale de tu computadora. Tarda unos "
                 "segundos en entenderte.",
-                "Si Core Tienda tiene el servicio de voz de Microsoft, en Firefox lo usa a él (le manda el audio) y "
+                "Si Core Tienda tiene el servicio de voz de Microsoft, en esos navegadores lo usa a él (le manda el audio) y "
                 "con él arma su voz. No se guarda ni el audio ni la conversación.",
             )),
             Parte("Qué no hace", (
