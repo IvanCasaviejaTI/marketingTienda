@@ -236,7 +236,7 @@ export default function UploadStep({ placas, onPlacas, mailing, onMailing, confi
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
         {/* ── Izquierda: las placas ─────────────────────────────────────── */}
         <section
-          className={clsx("card p-5 space-y-4 transition-colors", arrastrando === "placas" && "ring-2 ring-brand-500/50")}
+          className={clsx("card p-5 space-y-4 min-w-0 transition-colors", arrastrando === "placas" && "ring-2 ring-brand-500/50")}
           onDragOver={(e) => { e.preventDefault(); setArrastrando("placas"); }}
           onDragLeave={() => setArrastrando(null)}
           onDrop={async (e) => {
@@ -284,10 +284,13 @@ export default function UploadStep({ placas, onPlacas, mailing, onMailing, confi
           {placas.length === 0 ? (
             <button
               onClick={() => inputImagenes.current?.click()}
-              className="w-full h-72 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center gap-2 text-slate-400 hover:border-brand-400 hover:text-brand-500 transition-colors"
+              className="w-full h-48 sm:h-72 px-6 text-center rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center gap-2 text-slate-600 dark:text-slate-300 hover:border-brand-400 hover:text-brand-500 transition-colors"
             >
               <UploadCloud size={30} />
-              <span className="text-sm">{t("rrss.arrastraPlacas")}</span>
+              {/* Con dedo no hay nada que arrastrar: se ofrece tocar. Se elige
+                  solo con CSS (pointer:coarse), sin JS ni parpadeo al cargar. */}
+              <span className="text-sm [@media(pointer:coarse)]:hidden">{t("rrss.arrastraPlacas")}</span>
+              <span className="text-sm hidden [@media(pointer:coarse)]:inline">{t("rrss.tocaPlacas")}</span>
             </button>
           ) : (
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 max-h-[68vh] overflow-y-auto pr-1">
@@ -304,7 +307,7 @@ export default function UploadStep({ placas, onPlacas, mailing, onMailing, confi
 
         {/* ── Derecha: el mailing original ──────────────────────────────── */}
         <section
-          className={clsx("card p-5 space-y-4 transition-colors", arrastrando === "mailing" && "ring-2 ring-brand-500/50")}
+          className={clsx("card p-5 space-y-4 min-w-0 transition-colors", arrastrando === "mailing" && "ring-2 ring-brand-500/50")}
           onDragOver={(e) => { e.preventDefault(); setArrastrando("mailing"); }}
           onDragLeave={() => setArrastrando(null)}
           onDrop={(e) => {
@@ -314,9 +317,12 @@ export default function UploadStep({ placas, onPlacas, mailing, onMailing, confi
           }}
         >
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div>
+            {/* min-w-0 en la tarjeta y acá: sin eso el ancho mínimo del texto
+                empujaba la tarjeta fuera de la pantalla del celular. Solo se
+                corta el nombre del archivo; la ayuda se lee entera. */}
+            <div className="min-w-0 max-w-full">
               <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{t("rrss.fuente")}</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate max-w-[26rem]" title={mailing?.name}>
+              <p className={clsx("text-xs text-slate-500 dark:text-slate-400 mt-0.5", mailing && "truncate max-w-[26rem]")} title={mailing?.name}>
                 {mailing ? mailing.name : t("rrss.fuenteHint", {
                   mailing: tipos.fuentes.mailing.etiqueta, planilla: tipos.fuentes.planilla.etiqueta,
                 })}
@@ -345,10 +351,11 @@ export default function UploadStep({ placas, onPlacas, mailing, onMailing, confi
           {!mailing ? (
             <button
               onClick={() => inputMailing.current?.click()}
-              className="w-full h-72 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center gap-2 text-slate-400 hover:border-brand-400 hover:text-brand-500 transition-colors"
+              className="w-full h-48 sm:h-72 px-6 text-center rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center gap-2 text-slate-600 dark:text-slate-300 hover:border-brand-400 hover:text-brand-500 transition-colors"
             >
               <UploadCloud size={30} />
-              <span className="text-sm">{t("rrss.arrastraFuente")}</span>
+              <span className="text-sm [@media(pointer:coarse)]:hidden">{t("rrss.arrastraFuente")}</span>
+              <span className="text-sm hidden [@media(pointer:coarse)]:inline">{t("rrss.tocaFuente")}</span>
             </button>
           ) : planilla ? (
             // Una planilla no se mira, se lee: no hay vista previa que mostrar
