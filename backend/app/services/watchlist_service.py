@@ -5,9 +5,10 @@ un servicio de cron separado en Render: un solo proceso, un loop en background.
 """
 import asyncio
 import logging
+from dataclasses import replace
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, inspect, select, update
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
@@ -102,6 +103,48 @@ async def chequear_item(item: WatchlistItem) -> ProductRecord | None:
         if (r.nombre or "").strip().lower() == nombre_lower:
             return r
     return None
+
+
+async def chequear_por_lotes(items: list[WatchlistItem]) -> dict[int, ProductRecord | None]:
+    """Los precios de muchos ítems juntos, por cadena y con el código que ya
+    tiene guardado cada uno (scraper/por_codigo.py): GDU de a 100, Ta-Ta y El
+    Dorado de a 100 por sucursal, FarmaShop y Botiga de a 10. Las cadenas van
+    en paralelo; cada una, lote por lote.
+
+    Devuelve {item.id: lo encontrado}, con None si el lote salió bien y el
+    producto no volvió: no está cargado en esa sucursal, lo mismo que cuando
+    `chequear_item` no lo encuentra. Los que no están en el dict van uno por
+    uno: cadena sin consulta en lote, ítem sin código, o un lote que falló."""
+    from app.services.scraper import por_codigo
+    from app.services.scraper.live_search import _DATA_DIR
+
+    por_sitio: dict[str, list[tuple[str, str | None]]] = {}
+    sitio_de: dict[int, str] = {}
+    for it in items:
+        sitio = por_codigo.sitio_para(it.tienda, it.sku, it.sucursal_id)
+        if sitio:
+            sitio_de[it.id] = sitio
+            por_sitio.setdefault(sitio, []).append((it.sku, it.sucursal_id))
+
+    respuestas = await asyncio.gather(
+        *(asyncio.to_thread(por_codigo.consultar, sitio, pares, _DATA_DIR) for sitio, pares in por_sitio.items()),
+        return_exceptions=True,
+    )
+    juntas: dict[tuple, ProductRecord | None] = {}
+    for sitio, respuesta in zip(por_sitio, respuestas):
+        if isinstance(respuesta, BaseException):
+            logger.warning("watchlist: la consulta en lote de %s falló entera, va uno por uno — %s", sitio, respuesta)
+            continue
+        juntas.update({(sitio, *par): rec for par, rec in respuesta.items()})
+
+    salida: dict[int, ProductRecord | None] = {}
+    for it in items:
+        clave = (sitio_de.get(it.id), it.sku, it.sucursal_id)
+        if clave in juntas:
+            rec = juntas[clave]
+            # Ta-Ta y El Dorado no mandan nombre ni link en el lote: los del ítem.
+            salida[it.id] = rec and replace(rec, nombre=rec.nombre or it.nombre, url=rec.url or it.url)
+    return salida
 
 
 async def _procesar_item(db, item: WatchlistItem) -> None:
@@ -256,11 +299,29 @@ async def _execute_check() -> None:
             )
             items = result.scalars().all()
 
+            # Primero, todo lo que se puede pedir junto por código; el resto
+            # (y lo de un lote que falló), uno por uno como siempre. Los dos
+            # caminos terminan en la misma aplicar_chequeo.
+            try:
+                por_lote = await chequear_por_lotes(items)
+            except Exception as exc:
+                por_lote = {}
+                logger.warning("watchlist_check: la consulta en lote falló, todo va uno por uno — %s", exc)
+
             chequeados = cambios = errores = 0
-            for item in items:
+            ids = [item.id for item in items]
+            for item_id, item in zip(ids, items):
                 try:
+                    # Un error anterior deshizo la transacción y dejó vencidos
+                    # todos los ítems: leerlos sin pedirlos de nuevo cortaba el
+                    # chequeo entero (MissingGreenlet) y el resto quedaba sin ver.
+                    if inspect(item).expired:
+                        await db.refresh(item)
                     antes = item.precio_actual
-                    await _procesar_item(db, item)
+                    if item_id in por_lote:
+                        await aplicar_chequeo(db, item, por_lote[item_id])
+                    else:
+                        await _procesar_item(db, item)
                     await db.commit()
                     chequeados += 1
                     if item.precio_actual != antes:
@@ -268,11 +329,11 @@ async def _execute_check() -> None:
                 except Exception as exc:
                     errores += 1
                     await db.rollback()
-                    logger.warning("watchlist_check: error procesando item %s — %s", item.id, exc)
+                    logger.warning("watchlist_check: error procesando item %s — %s", item_id, exc)
 
             logger.info(
-                "watchlist_check completado — chequeados=%d cambios=%d errores=%d",
-                chequeados, cambios, errores,
+                "watchlist_check completado — chequeados=%d (por lote=%d, uno por uno=%d) cambios=%d errores=%d",
+                chequeados, len(por_lote), len(items) - len(por_lote), cambios, errores,
             )
 
             # Productos relacionados: el precio de Tienda Inglesa del día, del

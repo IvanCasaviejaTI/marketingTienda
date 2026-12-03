@@ -729,6 +729,21 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   producto; relacionar una lista: ~US$ 0,01 por cada 8 productos. Sin el
   permiso, solo el porcentaje. El chequeo diario de las listas también pone al
   día el precio de Tienda de cada relación (del feed).
+- **Cómo funciona por abajo (el chequeo diario):** un loop en el servidor, una
+  vez por día (`WATCHLIST_CHECK_INTERVAL_HOURS`), recorre los ítems de las
+  listas activas. Desde el 03/12/2026 pide primero, por lotes y con el código
+  que ya guarda cada ítem, en la sucursal de ese ítem
+  (`services/scraper/por_codigo.py`): GDU de a 100 productos (su número; un
+  pedido trae todas las sucursales), Ta-Ta y El Dorado de a 100 por sucursal
+  (la simulación del carrito de VTEX con el vendedor de la sucursal; El Dorado
+  pasa su RefId a skuId con el catálogo) y FarmaShop y Botiga de a 10 (búsqueda
+  por SKU, su tope). Las cadenas van en paralelo, con 0,2 s entre lotes y
+  espera ante un 429. Lo que un lote bueno no trae no está cargado en esa
+  sucursal: queda igual que cuando la búsqueda de a uno no lo encuentra (se
+  marca el chequeo y sigue el último precio). El resto (las demás cadenas,
+  ítems sin código o sin sucursal, un lote que falló) se busca de a uno con su
+  término, como antes. Los dos caminos terminan en `aplicar_chequeo` (precio,
+  historial y aviso). Medido el 03/12/2026 desde Uruguay: ver el PR.
 - **Estados:** spinner; vacíos con texto propio por pestaña ("Todavía no seguís
   ningún producto. Andá a Buscar precios…"); errores en toast.
 - **Celular:** sin clases responsive.
@@ -737,7 +752,8 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   En pruebas el chequeo diario está apagado: siempre "todavía sin chequear".
 - **Código:** `frontend/app/(dashboard)/precios/listas/page.tsx`,
   `components/precios/{SeguirButton,CompartirListaModal,WatchlistsContext}.tsx`,
-  `routes/watchlist.py`, `services/watchlist_service.py`. Relacionadas:
+  `routes/watchlist.py`, `services/watchlist_service.py`,
+  `services/scraper/por_codigo.py`. Relacionadas:
   `components/precios/{BuscarGemelos,GemelosModal,Relacionadas,FotoCadena}.tsx`,
   `lib/precios/relacionados.ts`, `routes/relacionados.py`,
   `services/relacionados.py`, `models/relacion.py`.
