@@ -106,10 +106,23 @@ async def chequear_item(item: WatchlistItem) -> ProductRecord | None:
 
 async def _procesar_item(db, item: WatchlistItem) -> None:
     encontrado = await chequear_item(item)
+    await aplicar_chequeo(db, item, encontrado)
+
+
+async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | None) -> None:
+    """Lo que encontró `chequear_item`: el precio nuevo, su historial y el
+    aviso a la campanita si cambió. Separado de la búsqueda para que
+    «Actualizar ahora» de una relación (routes/relacionados.py) busque todo
+    junto y guarde de a uno."""
     item.ultimo_chequeo = datetime.now(timezone.utc)
 
     if encontrado is None or encontrado.precio is None:
         return  # no se encontró más — no se notifica, se deja el último precio conocido
+
+    # El precio sin oferta, para ver si está de oferta (productos relacionados).
+    item.precio_lista = (
+        encontrado.precio_lista if encontrado.precio_lista and encontrado.precio_lista > encontrado.precio else None
+    )
 
     precio_anterior = item.precio_actual
     moneda_anterior = item.moneda
@@ -261,6 +274,17 @@ async def _execute_check() -> None:
                 "watchlist_check completado — chequeados=%d cambios=%d errores=%d",
                 chequeados, cambios, errores,
             )
+
+            # Productos relacionados: el precio de Tienda Inglesa del día, del
+            # catálogo del feed (no se scrapea nada).
+            try:
+                from app.services.relacionados import poner_al_dia_ti
+                relaciones = await poner_al_dia_ti(db)
+                if relaciones:
+                    logger.info("watchlist_check: %d relación(es) con el precio de Tienda al día", relaciones)
+            except Exception as exc:
+                await db.rollback()
+                logger.warning("watchlist_check: no se pudo poner al día Tienda Inglesa — %s", exc)
 
         if redis_ok:
             try:

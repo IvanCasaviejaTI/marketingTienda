@@ -1,0 +1,449 @@
+"""
+relacionados.py — productos relacionados (Ivan, 03/12/2026, pedido de
+Santiago de pricing): un producto de Tienda Inglesa con el mismo producto en
+las otras cadenas, guardado en una lista de monitoreo «relacionada» (ver
+app/services/relacionados.py y app/models/relacion.py).
+
+Todo es parte de Listas de monitoreo (permiso precios.listas). Doña Tina
+mira solo si la persona tiene ai.dona_tina; si no, queda el porcentaje.
+
+  POST   /relacionados/gemelos            — «Buscar gemelos»: el de Tienda en las otras cadenas
+  POST   /relacionados/ti-para            — el de Tienda para un producto de otra cadena
+  GET    /relacionados/ti-buscar?q=       — buscar a mano en el catálogo de Tienda
+  GET    /relacionados/foto?url=          — la foto de una publicación de otra cadena, achicada
+  POST   /relacionados                    — guardar la relación en una lista (o en una nueva)
+  POST   /relacionados/lista/{id}         — «Relacionar la lista con Tienda» (Doña Tina, la lista entera)
+  POST   /relacionados/{id}/actualizar    — «Actualizar ahora» (con tope)
+  POST   /relacionados/{id}/fotos         — «Revisar fotos» (Doña Tina)
+  DELETE /relacionados/{id}               — borrar la relación y sus productos de las otras cadenas
+  GET    /relacionados/sucursales?tienda= — las sucursales de una cadena (para el selector)
+  GET    /relacionados/items/{id}/sucursal/{suc} — el precio en esa sucursal, en vivo (con caché)
+"""
+import asyncio
+import logging
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import exists, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.core.deps import client_ip as _client_ip, require_permission
+from app.core.externos import puede_tener
+from app.core.rate_limit import limiter
+from app.models.audit_log import AuditLog
+from app.models.relacion import Relacion
+from app.models.user import User
+from app.models.watchlist import Watchlist
+from app.models.watchlist_item import WatchlistItem
+from app.models.watchlist_share import WatchlistShare
+from app.services import productos_ti
+from app.services import relacionados as rel_svc
+from app.services.ai_usage_service import resumir_usage
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/relacionados", tags=["relacionados"])
+
+PERMISO = "precios.listas"
+TOPE_PRODUCTOS = 40           # productos de otras cadenas por relación que se guardan de una vez
+TOPE_ACTUALIZAR = 20          # productos que se vuelven a buscar con «Actualizar ahora»
+ESPERA_ACTUALIZAR = timedelta(minutes=5)  # si se chequearon hace menos, no se vuelve a buscar
+
+
+def _solo_web(v: Optional[str]) -> Optional[str]:
+    v = (v or "").strip()
+    if v and not v.lower().startswith(("http://", "https://")):
+        raise ValueError("El link tiene que empezar con http:// o https://")
+    return v or None
+
+
+class Publicacion(BaseModel):
+    """Un producto de otra cadena, como lo trae Buscar precios."""
+    tienda: str = Field(min_length=1, max_length=50)
+    nombre: str = Field(min_length=1, max_length=300)
+    precio: float = Field(gt=0)
+    precio_lista: Optional[float] = None
+    moneda: str = Field("UYU", max_length=10)
+    sku: Optional[str] = Field(None, max_length=120)
+    barcode: Optional[str] = Field(None, max_length=40)
+    marca: Optional[str] = Field(None, max_length=120)
+    url: str = Field(min_length=1, max_length=500)
+    sucursal_id: Optional[str] = Field(None, max_length=50)
+    sucursal_nombre: Optional[str] = Field(None, max_length=200)
+    termino: Optional[str] = Field(None, max_length=200)
+
+    # Solo links web: un «javascript:» en una lista compartida se ejecutaría al tocarlo.
+    @field_validator("url")
+    @classmethod
+    def _url_web(cls, v: str) -> str:
+        return _solo_web(v) or ""
+
+
+class Elegido(Publicacion):
+    """Uno de los gemelos que la persona tildó para guardar."""
+    como: Optional[str] = Field(None, max_length=20)
+    imagen: Optional[str] = Field(None, max_length=500)
+    foto: Optional[str] = Field(None, max_length=20)
+
+    @field_validator("imagen")
+    @classmethod
+    def _imagen_web(cls, v: Optional[str]) -> Optional[str]:
+        return _solo_web(v)
+
+
+class GemelosRequest(BaseModel):
+    ti_sku: str = Field(min_length=1, max_length=40)
+    incluir: Optional[Publicacion] = None
+    cadenas: list[str] = Field(default_factory=list, max_length=30)
+
+
+class TiParaRequest(BaseModel):
+    producto: Publicacion
+
+
+class GuardarRequest(BaseModel):
+    ti_sku: str = Field(min_length=1, max_length=40)
+    watchlist_id: Optional[int] = None
+    nueva_lista: Optional[str] = Field(None, max_length=120)
+    productos: list[Elegido] = Field(default_factory=list, max_length=TOPE_PRODUCTOS)
+    item_ids: list[int] = Field(default_factory=list, max_length=TOPE_PRODUCTOS)
+
+
+async def _catalogo() -> productos_ti.Catalogo:
+    try:
+        return await productos_ti.catalogo()
+    except productos_ti.ErrorDeCatalogo:
+        raise HTTPException(status_code=503, detail="No se pudo traer el catálogo de Tienda Inglesa. Probá de nuevo en unos minutos.")
+
+
+def _producto_ti(cat: productos_ti.Catalogo, sku: str) -> productos_ti.Producto:
+    p = cat.por_sku.get(productos_ti.normalizar_sku(sku))
+    if not p:
+        raise HTTPException(status_code=404, detail=f"El SKU {sku} no está en el catálogo de Tienda Inglesa.")
+    return p
+
+
+async def _lista_propia(db: AsyncSession, watchlist_id: int, user_id: int) -> Watchlist:
+    lista = (await db.execute(
+        select(Watchlist).where(Watchlist.id == watchlist_id, Watchlist.user_id == user_id)
+    )).scalar_one_or_none()
+    if not lista:
+        raise HTTPException(status_code=404, detail="Lista no encontrada")
+    return lista
+
+
+async def _relacion(db: AsyncSession, relacion_id: int, user_id: int, *, solo_dueno: bool) -> tuple[Relacion, Watchlist]:
+    """La relación y su lista, si es del usuario (o, para mirar y actualizar,
+    si la lista está compartida con él)."""
+    acceso = Watchlist.user_id == user_id
+    if not solo_dueno:
+        acceso = acceso | exists().where(WatchlistShare.watchlist_id == Watchlist.id, WatchlistShare.user_id == user_id)
+    fila = (await db.execute(
+        select(Relacion, Watchlist).join(Watchlist, Watchlist.id == Relacion.watchlist_id)
+        .where(Relacion.id == relacion_id, acceso)
+    )).first()
+    if not fila:
+        raise HTTPException(status_code=404, detail="Relación no encontrada")
+    return fila[0], fila[1]
+
+
+async def _items_de(db: AsyncSession, relacion_id: int) -> list[WatchlistItem]:
+    return list((await db.execute(
+        select(WatchlistItem).where(WatchlistItem.relacion_id == relacion_id).order_by(WatchlistItem.id)
+    )).scalars().all())
+
+
+async def _respuesta(db: AsyncSession, rel: Relacion) -> dict:
+    """La relación con sus productos, como la muestra la pestaña."""
+    from app.api.routes.watchlist import _item_to_dict
+
+    items = await _items_de(db, rel.id)
+    antes = await rel_svc.precios_anteriores(db, [it.id for it in items])
+    return {
+        "relacion": rel_svc.relacion_como_json(rel, productos_ti.catalogo_si_esta()),
+        "items": [_item_to_dict(it, antes.get(it.id)) for it in items],
+    }
+
+
+def _auditar(db: AsyncSession, request: Request, user: User, detalles: dict) -> None:
+    db.add(AuditLog(user_id=user.id, action="precios.relacionados", details=detalles, ip_address=_client_ip(request)))
+
+
+# ── Buscar ───────────────────────────────────────────────────────────────────
+
+@router.post("/gemelos")
+@limiter.limit("6/minute")
+async def buscar_gemelos(
+    request: Request,
+    payload: GemelosRequest,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.services.scraper.live_search import _CADENAS_DEFAULT, _CADENAS_TODAS
+
+    cat = await _catalogo()
+    p = _producto_ti(cat, payload.ti_sku)
+    pedidas = set(payload.cadenas)
+    cadenas = [c for c in _CADENAS_TODAS if c in pedidas] or list(_CADENAS_DEFAULT)
+    _auditar(db, request, current_user, {"gemelos": p.sku, "cadenas": cadenas})
+    try:
+        resultado = await rel_svc.buscar_gemelos(
+            p, cadenas, usar_ia=puede_tener(current_user, "ai.dona_tina"), cat=cat,
+            incluir=payload.incluir.model_dump() if payload.incluir else None,
+            db=db, user_id=current_user.id,
+        )
+    except Exception as exc:
+        logger.error("relacionados: error buscando gemelos de %s — %s", p.sku, exc, exc_info=True)
+        raise HTTPException(status_code=502, detail="No pude buscarlo en las cadenas en este momento.")
+    await db.commit()  # el registro y lo que gastó la IA
+    resultado["usage"] = resumir_usage(resultado.pop("usage_items"))
+    resultado["ti"] = productos_ti.como_json(p)
+    return resultado
+
+
+@router.post("/ti-para")
+@limiter.limit("15/minute")
+async def ti_para(
+    request: Request,
+    payload: TiParaRequest,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """El producto de Tienda Inglesa que es `producto` (de otra cadena): el
+    del mismo código si todo coincide; si no, el que elige Doña Tina entre
+    los más parecidos (o, sin ella, el primero si está claro). Siempre con
+    las opciones, para elegir otro."""
+    cat = await _catalogo()
+    producto = payload.producto.model_dump()
+    opciones = await asyncio.to_thread(rel_svc.opciones_ti, cat, producto)
+    usar_ia = puede_tener(current_user, "ai.dona_tina")
+    elegido, como, ia, usage = None, None, "sin_permiso" if not usar_ia else "no_hizo_falta", []
+    if rel_svc._seguro_sin_ia(opciones):
+        elegido, como = opciones[0][0], "codigo"
+    elif opciones and usar_ia:
+        skus, usage = await rel_svc.elegir_ti_con_dona_tina(
+            [producto], [[p for p, _ in opciones]], db=db, user_id=current_user.id,
+        )
+        ia = "fallo" if skus is None else "usada"
+        if skus and skus[0]:
+            elegido, como = cat.por_sku[skus[0]], "ia"
+    if elegido is None and ia != "usada":
+        elegido = rel_svc.elegir_ti_sin_ia(opciones)
+        como = "parecido" if elegido else None
+    await db.commit()  # lo que gastó la IA, si se usó
+    return {
+        "elegido": productos_ti.como_json(elegido) if elegido else None,
+        "como": como,
+        "opciones": [{**productos_ti.como_json(p), "coincidencia": pt["total"], "detalle": pt["detalle"]}
+                     for p, pt in opciones],
+        "ia": ia,
+        "usage": resumir_usage(usage),
+    }
+
+
+@router.get("/ti-buscar")
+async def ti_buscar(
+    q: str = Query(min_length=1, max_length=200),
+    current_user: User = Depends(require_permission(PERMISO)),
+):
+    """Para elegir a mano el producto de Tienda (por nombre o SKU)."""
+    cat = await _catalogo()
+    return {"items": productos_ti.buscar(cat, q, 1)["items"]}
+
+
+@router.get("/foto")
+@limiter.limit("120/minute")
+async def foto(
+    request: Request,
+    url: str = Query(min_length=8, max_length=500),
+    current_user: User = Depends(require_permission(PERMISO)),
+):
+    """La foto de una publicación de otra cadena para verla al lado de la de
+    Tienda (ver relacionados.miniatura_para_ver)."""
+    if not url.lower().startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="El link tiene que empezar con http:// o https://")
+    jpeg = await rel_svc.miniatura_para_ver(url)
+    if not jpeg:
+        raise HTTPException(status_code=404, detail="No se pudo traer esa foto.")
+    return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ── Guardar ──────────────────────────────────────────────────────────────────
+
+@router.post("", status_code=201)
+async def guardar(
+    request: Request,
+    payload: GuardarRequest,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    if not payload.productos and not payload.item_ids:
+        raise HTTPException(status_code=400, detail="Elegí al menos un producto de otra cadena.")
+    cat = await _catalogo()
+    p = _producto_ti(cat, payload.ti_sku)
+    if payload.watchlist_id is not None:
+        lista = await _lista_propia(db, payload.watchlist_id, current_user.id)
+        if lista.estado != "activa":
+            raise HTTPException(status_code=400, detail="La lista está finalizada.")
+    else:
+        nombre = (payload.nueva_lista or "").strip()
+        if not nombre:
+            raise HTTPException(status_code=400, detail="Elegí una lista o poné el nombre de una nueva.")
+        lista = Watchlist(user_id=current_user.id, nombre=nombre, fecha_inicio=datetime.now().date(), tipo="relacionada")
+        db.add(lista)
+        await db.flush()
+    rel = await rel_svc.guardar_relacion(
+        db, lista, p, productos=[e.model_dump() for e in payload.productos], item_ids=payload.item_ids,
+        user_id=current_user.id,
+    )
+    _auditar(db, request, current_user, {"relacion": rel.codigo, "ti_sku": p.sku, "lista": lista.id,
+                                          "productos": len(payload.productos) + len(payload.item_ids)})
+    await db.commit()
+    await db.refresh(rel)
+    return {"watchlist_id": lista.id, "lista_nombre": lista.nombre, **(await _respuesta(db, rel))}
+
+
+@router.post("/lista/{watchlist_id}")
+@limiter.limit("3/minute")
+async def relacionar_lista(
+    request: Request,
+    watchlist_id: int,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    lista = await _lista_propia(db, watchlist_id, current_user.id)
+    if lista.estado != "activa":
+        raise HTTPException(status_code=400, detail="La lista está finalizada.")
+    cat = await _catalogo()
+    try:
+        resultado = await rel_svc.relacionar_lista(
+            db, lista, cat, usar_ia=puede_tener(current_user, "ai.dona_tina"), user_id=current_user.id,
+        )
+    except Exception as exc:
+        logger.error("relacionados: error relacionando la lista %s — %s", lista.id, exc, exc_info=True)
+        await db.rollback()
+        raise HTTPException(status_code=502, detail="No pude relacionar la lista en este momento.")
+    _auditar(db, request, current_user, {"relacionar_lista": lista.id, "relaciones": len(resultado["relaciones"])})
+    await db.commit()
+    resultado["usage"] = resumir_usage(resultado.pop("usage_items"))
+    return resultado
+
+
+# ── Una relación ─────────────────────────────────────────────────────────────
+
+@router.post("/{relacion_id}/actualizar")
+@limiter.limit("10/minute")
+async def actualizar(
+    request: Request,
+    relacion_id: int,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """«Actualizar ahora»: vuelve a buscar ya los productos de la relación en
+    sus cadenas (como el chequeo diario, con sus avisos) y pone al día el de
+    Tienda. Con tope: hasta TOPE_ACTUALIZAR productos, y si se buscaron hace
+    menos de ESPERA_ACTUALIZAR, no se vuelve a buscar."""
+    from app.services.watchlist_service import aplicar_chequeo, chequear_item
+
+    rel, lista = await _relacion(db, relacion_id, current_user.id, solo_dueno=False)
+    items = (await _items_de(db, rel.id))[:TOPE_ACTUALIZAR]
+    ahora = datetime.now(timezone.utc)
+    recientes = [it for it in items if it.ultimo_chequeo and ahora - it.ultimo_chequeo < ESPERA_ACTUALIZAR]
+    al_dia = bool(items) and len(recientes) == len(items)
+    if not al_dia and lista.estado == "activa":
+        encontrados = await asyncio.gather(*(chequear_item(it) for it in items))
+        for it, encontrado in zip(items, encontrados):
+            await aplicar_chequeo(db, it, encontrado)
+    cat = productos_ti.catalogo_si_esta() or await _catalogo()
+    p = cat.por_sku.get(rel.ti_sku)
+    if p:
+        rel_svc._ti_a_relacion(rel, p)
+    rel.ultimo_chequeo = ahora
+    await db.commit()
+    return {"al_dia": al_dia, **(await _respuesta(db, rel))}
+
+
+@router.post("/{relacion_id}/fotos")
+@limiter.limit("10/minute")
+async def revisar_fotos(
+    request: Request,
+    relacion_id: int,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    if not puede_tener(current_user, "ai.dona_tina"):
+        raise HTTPException(status_code=403, detail="Revisar las fotos lo hace Doña Tina: pedí el permiso de Doña Tina.")
+    rel, _ = await _relacion(db, relacion_id, current_user.id, solo_dueno=True)
+    items = await _items_de(db, rel.id)
+    if not items:
+        raise HTTPException(status_code=400, detail="La relación no tiene productos de otras cadenas.")
+    resultados, ia, usage = await rel_svc.revisar_fotos(db, rel, items, user_id=current_user.id)
+    await db.commit()
+    return {"resultados": resultados, "ia": ia, "usage": resumir_usage(usage), **(await _respuesta(db, rel))}
+
+
+@router.delete("/{relacion_id}", status_code=204)
+async def borrar(
+    request: Request,
+    relacion_id: int,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """Borra la relación y sus productos de las otras cadenas (con su
+    historial)."""
+    rel, lista = await _relacion(db, relacion_id, current_user.id, solo_dueno=True)
+    for it in await _items_de(db, rel.id):
+        await db.delete(it)
+    codigo = rel.codigo
+    await db.delete(rel)
+    _auditar(db, request, current_user, {"borrar_relacion": codigo, "lista": lista.id})
+    await db.commit()
+
+
+# ── El precio en otra sucursal (en vivo) ─────────────────────────────────────
+
+@router.get("/sucursales")
+async def sucursales(
+    tienda: str = Query(min_length=1, max_length=50),
+    current_user: User = Depends(require_permission(PERMISO)),
+):
+    """Las sucursales de una cadena para el selector (vacío si la cadena
+    tiene un solo precio para todo el país)."""
+    from app.services import precio_por_sucursal as pps
+
+    return {"tienda": tienda, "sucursales": await asyncio.to_thread(pps.sucursales_de, tienda)}
+
+
+@router.get("/items/{item_id}/sucursal/{sucursal_id}")
+@limiter.limit("30/minute")
+async def precio_en_sucursal(
+    request: Request,
+    item_id: int,
+    sucursal_id: str,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """El precio de un producto relacionado en la sucursal elegida, pedido
+    en vivo a la cadena (con 10 minutos de caché; no se guarda en la base).
+    `esta: false` si en esa sucursal no lo venden."""
+    from app.services import precio_por_sucursal as pps
+
+    it = await db.get(WatchlistItem, item_id)
+    if it is None or it.relacion_id is None:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    await _relacion(db, it.relacion_id, current_user.id, solo_dueno=False)
+    try:
+        valor = await asyncio.wait_for(asyncio.to_thread(
+            pps.precio_en_sucursal, tienda=it.tienda, sku=str(it.sku or ""), nombre=it.nombre,
+            termino=it.termino_busqueda or it.nombre, sucursal_id=sucursal_id[:50], moneda=it.moneda or "UYU",
+        ), timeout=25)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        logger.warning("relacionados: precio de %s en %s — %s", it.id, sucursal_id, exc)
+        raise HTTPException(status_code=502, detail="La cadena no contestó. Probá de nuevo en un rato.")
+    nombre = next((s["nombre"] for s in pps.sucursales_de(it.tienda) if s["id"] == sucursal_id), sucursal_id)
+    return {"item_id": it.id, "sucursal_id": sucursal_id, "sucursal_nombre": nombre, "esta": valor is not None,
+            **({k: valor[k] for k in ("precio", "precio_lista", "moneda")} if valor else {})}

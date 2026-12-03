@@ -2017,6 +2017,8 @@ export interface ProductoTi {
   foto_grande: string | null;
   /** El código de barras, sin ceros adelante (03/12/2026, para «Comparar con Tienda Inglesa»). */
   gtin?: string | null;
+  /** La marca del feed (03/12/2026, para «Buscar gemelos»). */
+  marca?: string | null;
 }
 
 export interface BusquedaProductosTi {
@@ -2065,9 +2067,41 @@ export interface WatchlistItem {
   sucursal_nombre: string | null;
   ultimo_chequeo: string | null;
   created_at: string | null;
+  // Productos relacionados (03/12/2026): ver backend/app/services/relacionados.py.
+  /** El precio sin oferta, si la cadena lo manda más alto que el que cobra. */
+  precio_lista?: number | null;
+  barcode?: string | null;
+  /** A qué producto de Tienda Inglesa corresponde (la relación R-000123). */
+  relacion_id?: number | null;
+  /** 0-100: cuánto coincide con el de Tienda. */
+  coincidencia?: number | null;
+  como?: "codigo" | "ia" | "parecido" | "a_mano" | null;
+  imagen?: string | null;
+  /** Doña Tina vio que la foto es otra (para reclamarle al proveedor); null: no la miró. */
+  foto_distinta?: boolean | null;
+  /** El precio de antes del último cambio. */
+  antes?: { precio: number; moneda: string; desde: string | null } | null;
 }
 
 export type WatchlistEstado = "activa" | "finalizada";
+
+/** El producto de Tienda Inglesa de una relación, con su código interno. */
+export interface Relacion {
+  id: number;
+  /** «R-000123»: el código de Core Tienda de la relación. */
+  codigo: string;
+  watchlist_id: number;
+  ti_sku: string;
+  ti_nombre: string;
+  ti_marca: string | null;
+  ti_moneda: string;
+  ti_precio: number | null;
+  ti_oferta: number | null;
+  ti_foto: string | null;
+  ti_gtin: string | null;
+  created_at: string | null;
+  ultimo_chequeo: string | null;
+}
 
 export interface WatchlistConItems {
   id: number;
@@ -2078,6 +2112,9 @@ export interface WatchlistConItems {
   estado: WatchlistEstado;
   es_propia: boolean;
   compartida_por: string | null;
+  /** «monitoreo» o «relacionada» (productos de Tienda con sus pares de las otras cadenas). */
+  tipo?: "monitoreo" | "relacionada";
+  relaciones?: Relacion[];
   items: WatchlistItem[];
 }
 
@@ -2118,6 +2155,7 @@ export const watchlistApi = {
     item: {
       tienda: string; sku: string | null; nombre: string; termino_busqueda: string; url: string;
       precio: number; moneda: string; sucursal_id?: string | null; sucursal_nombre?: string | null;
+      precio_lista?: number | null; barcode?: string | null;
     },
   ) => api.post<WatchlistItem>(`/watchlist/${watchlistId}/items`, item),
   eliminarItem: (itemId: number) => api.delete(`/watchlist/items/${itemId}`),
@@ -2131,6 +2169,110 @@ export const watchlistApi = {
   notificacionesNoLeidasCount: () => api.get<{ count: number }>("/notificaciones/no-leidas/count"),
   marcarLeida: (id: number) => api.post(`/notificaciones/${id}/marcar-leida`),
   marcarTodasLeidas: () => api.post("/notificaciones/marcar-todas-leidas"),
+};
+
+// ---------------------------------------------------------------------------
+// Productos relacionados (Ivan, 03/12/2026, pedido de Santiago de pricing):
+// un producto de Tienda Inglesa con el mismo producto en las otras cadenas.
+// Ver backend/app/api/routes/relacionados.py.
+// ---------------------------------------------------------------------------
+
+/** Un producto de otra cadena, como lo trae Buscar precios o una lista. */
+export interface PublicacionGemelo {
+  tienda: string;
+  nombre: string;
+  precio: number;
+  precio_lista?: number | null;
+  moneda: string;
+  sku: string | null;
+  barcode?: string | null;
+  marca?: string | null;
+  url: string;
+  sucursal_id?: string | null;
+  sucursal_nombre?: string | null;
+  termino?: string | null;
+}
+
+export interface GemelosResponse {
+  ti: ProductoTi;
+  candidatos: import("./precios/relacionados").CandidatoGemelo[];
+  consultas: string[];
+  sin_encontrar: string[];
+  sin_tiempo: string[];
+  ia: EstadoIA;
+  usage: AiTaskUsage;
+}
+
+export interface OpcionTi extends ProductoTi {
+  coincidencia: number;
+  detalle: import("./precios/relacionados").DetalleCoincidencia;
+}
+
+export interface TiParaResponse {
+  elegido: ProductoTi | null;
+  como: "codigo" | "ia" | "parecido" | null;
+  opciones: OpcionTi[];
+  ia: EstadoIA;
+  usage: AiTaskUsage;
+}
+
+export interface RelacionConItems {
+  relacion: Relacion;
+  items: WatchlistItem[];
+}
+
+export interface RelacionarListaResponse {
+  relacionados: number;
+  relaciones: string[];
+  sin_par: string[];
+  cantidad_sin_par: number;
+  quedan: number;
+  ia: EstadoIA;
+  usage: AiTaskUsage;
+}
+
+export interface PrecioEnSucursal {
+  item_id: number;
+  sucursal_id: string;
+  sucursal_nombre: string;
+  esta: boolean;
+  precio?: number;
+  precio_lista?: number | null;
+  moneda?: string;
+}
+
+export const relacionadosApi = {
+  // Busca en las cadenas y Doña Tina mira las fotos: puede tardar ~45 s.
+  gemelos: (ti_sku: string, incluir?: PublicacionGemelo | null, cadenas: string[] = []) =>
+    api.post<GemelosResponse>("/relacionados/gemelos", { ti_sku, incluir: incluir ?? null, cadenas }, { timeout: 120_000 }),
+  tiPara: (producto: PublicacionGemelo) =>
+    api.post<TiParaResponse>("/relacionados/ti-para", { producto }, { timeout: 90_000 }),
+  tiBuscar: (q: string) => api.get<{ items: ProductoTi[] }>("/relacionados/ti-buscar", { params: { q }, timeout: 90_000 }),
+  guardar: (payload: {
+    ti_sku: string;
+    watchlist_id?: number | null;
+    nueva_lista?: string | null;
+    productos: (PublicacionGemelo & { como?: string | null; imagen?: string | null; foto?: string | null })[];
+    item_ids?: number[];
+  }) => api.post<RelacionConItems & { watchlist_id: number; lista_nombre: string }>("/relacionados", payload),
+  relacionarLista: (watchlistId: number) =>
+    api.post<RelacionarListaResponse>(`/relacionados/lista/${watchlistId}`, {}, { timeout: 180_000 }),
+  actualizar: (id: number) =>
+    api.post<RelacionConItems & { al_dia: boolean }>(`/relacionados/${id}/actualizar`, {}, { timeout: 120_000 }),
+  revisarFotos: (id: number) =>
+    api.post<RelacionConItems & { ia: EstadoIA; usage: AiTaskUsage; resultados: { id: number; mismo: boolean; foto: string | null; por_que: string | null }[] }>(
+      `/relacionados/${id}/fotos`, {}, { timeout: 120_000 }),
+  borrar: (id: number) => api.delete(`/relacionados/${id}`),
+  // El selector de sucursal de cada producto relacionado: las sucursales de la
+  // cadena y el precio en la elegida, pedido en vivo (no se guarda).
+  sucursales: (tienda: string) =>
+    api.get<{ tienda: string; sucursales: { id: string; nombre: string }[] }>("/relacionados/sucursales", { params: { tienda } }),
+  precioEnSucursal: (itemId: number, sucursalId: string) =>
+    api.get<PrecioEnSucursal>(`/relacionados/items/${itemId}/sucursal/${encodeURIComponent(sucursalId)}`, { timeout: 40_000 }),
+  // La foto de una publicación de otra cadena, achicada por el servidor: la
+  // página solo deja ver directo las fotos de Tienda Inglesa (img-src).
+  foto: (url: string) =>
+    api.get<Blob>("/relacionados/foto", { params: { url }, responseType: "blob", timeout: 30_000 }),
 };
 
 // ---------------------------------------------------------------------------

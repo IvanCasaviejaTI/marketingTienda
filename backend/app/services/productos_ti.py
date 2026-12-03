@@ -15,9 +15,10 @@ Cómo está hecho, por pedido de Ivan:
   POR_PAGINA productos y cada foto se pide recién cuando se ve.
 
 Lo que se toma del feed: id (el SKU interno, el mismo número de la foto:
-370 → P000370-1.jpg), title, price, sale_price, image_link y gtin (el código
+370 → P000370-1.jpg), title, price, sale_price, image_link, gtin (el código
 de barras: con él «Comparar con Tienda Inglesa», en Buscar precios, encuentra
-el mismo producto que tiene la competencia; ver mismo_producto.py). El resto
+el mismo producto que tiene la competencia; ver mismo_producto.py) y brand
+(la marca, para Productos relacionados: relacionados.py). El resto
 (descripción, stock, proveedor…) no se guarda.
 """
 
@@ -61,7 +62,7 @@ TOPE_NO_ENCONTRADOS = 200
 
 _COLUMNAS = {"sku": "id", "nombre": "title", "precio": "price", "oferta": "sale_price", "foto": "image_link"}
 # Las que pueden faltar sin que el feed se considere roto.
-_COLUMNAS_OPCIONALES = {"gtin": "gtin"}
+_COLUMNAS_OPCIONALES = {"gtin": "gtin", "marca": "brand"}
 _PRECIO = re.compile(r"^([A-Za-z]{3})(?:\s+([\d.,]+))?$")
 # image_link trae «https://…/images/large/P000370-1.jpg?20230503164232,Nombre-Del-Producto-».
 # Se guarda solo el archivo (P000370-1.jpg?20230503164232) y la URL se arma
@@ -93,6 +94,9 @@ class Producto:
     # «07730197003661» → «7730197003661». None si el feed no lo trae o trae
     # algo que no es un código (el feed pone «1» cuando no lo tiene).
     gtin: str | None = None
+    # La marca («El Trigal»): con ella, Productos relacionados (relacionados.py)
+    # compara la marca de la competencia con la nuestra.
+    marca: str | None = None
 
 
 @dataclass
@@ -176,6 +180,10 @@ def leer_catalogo(lineas: Iterable[str], ahora: datetime | None = None) -> Catal
         moneda_oferta, oferta = leer_precio(fila[i["oferta"]])
         columna_gtin = opcionales.get("gtin")
         gtin = codigo_util(fila[columna_gtin]) if columna_gtin is not None and columna_gtin < len(fila) else None
+        columna_marca = opcionales.get("marca")
+        marca = None
+        if columna_marca is not None and columna_marca < len(fila):
+            marca = " ".join(fila[columna_marca].split())[:120] or None
         p = Producto(
             sku=sku,
             nombre=nombre,
@@ -185,6 +193,7 @@ def leer_catalogo(lineas: Iterable[str], ahora: datetime | None = None) -> Catal
             foto=archivo_de_foto(fila[i["foto"]]),
             clave=normalizar(nombre),
             gtin=gtin,
+            marca=marca,
         )
         productos.append(p)
         por_sku[sku] = p
@@ -278,6 +287,12 @@ async def catalogo() -> Catalogo:
     return actual
 
 
+def catalogo_si_esta() -> Catalogo | None:
+    """El catálogo si ya está en memoria, sin bajarlo: para mostrar el precio
+    de hoy donde se pueda sin hacer esperar a nadie (las listas relacionadas)."""
+    return _catalogo
+
+
 def _olvidar() -> None:
     """Para las pruebas: vuelve al estado de recién arrancado."""
     global _catalogo, _renovando, _ultimo_fallo
@@ -337,6 +352,7 @@ def como_json(p: Producto) -> dict:
         "foto_chica": url_de_foto(p.foto, FOTO_CHICA),
         "foto_grande": url_de_foto(p.foto, FOTO_GRANDE),
         "gtin": p.gtin,
+        "marca": p.marca,
     }
 
 
