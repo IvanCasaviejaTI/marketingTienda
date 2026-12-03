@@ -5,7 +5,8 @@ cadena le da al producto, para el chequeo diario de las listas de monitoreo.
 Ivan (03/12/2026): las listas van a tener miles de productos de otras cadenas
 relacionados con los de Tienda Inglesa, y buscarlos de a uno (live_search, con
 el término que los encontró) no entra en un día. Acá se piden de a muchos, con
-el código que ya está guardado en el ítem y en la sucursal que sigue:
+el código que ya está guardado en el ítem y en la sucursal de ese ítem (la de
+referencia de su lista; nunca una fija):
 
 - GDU (Disco, Devoto, Géant): el número de producto (el del link). Es lo mismo
   que hace buscar_gdu con un número: el catálogo (filtro `Ids`) da el nombre y
@@ -13,22 +14,21 @@ el código que ya está guardado en el ítem y en la sucursal que sigue:
   tres cadenas. Las dos aceptan 100 productos por pedido.
 - Ta-Ta y El Dorado (VTEX): la simulación del carrito
   (/api/checkout/pub/orderForms/simulation) con el vendedor de la sucursal (el
-  sucursal_id del ítem: «tatauyrivera», «eldoradouy470»…). Devuelve el mismo
-  precio y precio de lista que su buscador en esa región (comprobado el
-  03/12/2026; `price`, no `sellingPrice`, que a veces suma promociones de
-  carrito). Acepta hasta 300 ítems; se piden de a 100. Ta-Ta guarda el skuId;
-  El Dorado guarda el RefId, que se pasa a skuId con el buscador del catálogo
-  (50 por pedido; el par no cambia y queda en memoria).
+  sucursal_id del ítem: «tatauyrivera», «eldoradouy470»…). Acepta hasta 300
+  ítems; se piden de a 100. Ta-Ta guarda el skuId; El Dorado guarda el RefId,
+  que se pasa a skuId con el buscador del catálogo (50 por pedido; el par no
+  cambia y queda en memoria). Cómo se saca de ahí el mismo precio que muestra
+  el buscador de cada una está en _precio_tata y _precio_eldorado.
 - FarmaShop y Botiga (Magento, el mismo servidor): el filtro por SKU de su
   GraphQL no devuelve nada, pero la búsqueda por SKU sí, y se pueden mandar 10
   búsquedas en un pedido (su tope de alias).
 
-Regla de Ivan para lo que no vuelve: si el lote de una sucursal salió bien y
-un producto no está, es que no está cargado en esa sucursal (no hay stock, no
-lo venden ahí, no llegó). No es un error: se devuelve None, lo mismo que la
-búsqueda uno por uno cuando no lo encuentra. Si el lote falla (la cadena no
-contestó después de los reintentos) o vuelve vacío entero, ese grupo no se
-devuelve y el chequeo lo busca uno por uno, como siempre.
+Cada par vuelve como lo devolvería chequear_item (watchlist_service.py): el
+ProductRecord si está en la sucursal del ítem; EN_OTRA_SUCURSAL si la cadena
+lo tiene en otras sucursales pero no en esa («No está cargado en esta
+sucursal», Ivan); None si no está en ninguna. Si el lote falla (la cadena no
+contestó después de los reintentos) o vuelve vacío entero, sus pares no
+vuelven y el chequeo los busca uno por uno, como siempre.
 """
 
 import html
@@ -48,16 +48,18 @@ from .adapters import ProductRecord
 
 log = logging.getLogger(__name__)
 
+# La cadena lo tiene, pero no en la sucursal del ítem (watchlist_service.NO_CARGADO).
+EN_OTRA_SUCURSAL = "en_otra_sucursal"
+# Adentro: no estaba en la sucursal del ítem; falta ver si está en otra.
+_FALTA = "falta_ver_en_otra"
+
 Par = tuple[str, str | None]            # (código de la cadena, sucursal_id)
-Respuesta = dict[Par, ProductRecord | None]
+Respuesta = dict[Par, "ProductRecord | str | None"]
 
 PAUSA_ENTRE_LOTES = 0.2   # segundos, entre dos pedidos seguidos al mismo sitio
 _ESPERA_429_TOPE = 60     # lo más que se espera si el sitio pide esperar
 _INTENTOS = 3
 
-_TATA_VTEX = "https://tatauy.vtexcommercestable.com.br"  # www.tata.com.uy no publica /api/checkout
-_TATA_CANAL = "4"
-_ELDORADO_CANAL = "1"
 _LOTE_VTEX = 100          # la simulación acepta 300 («el carrito alcanzó el límite»)
 _LOTE_REFID = 50          # el buscador del catálogo devuelve 50 productos por página
 _LOTE_MAGENTO = 10        # «Max Aliases in query should be 10»
@@ -66,9 +68,22 @@ _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like
 _JSON = {"User-Agent": _UA, "Accept": "application/json", "Content-Type": "application/json"}
 
 _MIEMBROS_DE_GDU = ("Disco", "Devoto", "Geant")
-_SELLERS_TATA = {s["seller_id"]: s for s in tata.SUCURSALES}
-_SUCURSALES_ELDORADO = {s["id"]: s for s in eldorado.SUCURSALES}
 _MAGENTO = {"FarmaShop": "https://tienda.farmashop.com.uy", "Botiga": "https://botiga.farmashop.com.uy"}
+
+
+@dataclass(frozen=True)
+class _Vtex:
+    base: str
+    canal: str
+    sucursales: dict[str, str]   # sellerId → nombre de la sucursal
+
+
+_VTEX = {
+    # www.tata.com.uy no publica /api/checkout; su cuenta VTEX sí.
+    "Ta-Ta": _Vtex("https://tatauy.vtexcommercestable.com.br", "4",
+                   {s["seller_id"]: s["nombre"] for s in tata.SUCURSALES}),
+    "ElDorado": _Vtex(eldorado._BASE, "1", {s["id"]: s["nombre"] for s in eldorado.SUCURSALES}),
+}
 
 # El RefId de El Dorado → su skuId. No cambia: se guarda lo que se va sabiendo
 # (acotado por el catálogo, unos 10.000 productos).
@@ -82,10 +97,8 @@ def sitio_para(tienda: str, codigo: str | None, sucursal_id: str | None) -> str 
         return None
     if tienda in _MIEMBROS_DE_GDU:
         return "GDU" if codigo.isdigit() and sucursal_id else None
-    if tienda == "Ta-Ta":
-        return "Ta-Ta" if sucursal_id in _SELLERS_TATA else None
-    if tienda == "ElDorado":
-        return "ElDorado" if sucursal_id in _SUCURSALES_ELDORADO else None
+    if tienda in _VTEX:
+        return tienda if sucursal_id in _VTEX[tienda].sucursales else None
     if tienda in _MAGENTO:
         return tienda
     return None
@@ -166,43 +179,84 @@ def lote_gdu(pares: list[Par], sesion: requests.Session, cache_dir: Path) -> Res
     # Como buscar_gdu: el link sin ?sc= y relevancia 100 (se buscó por número).
     por_par = {(rec.sku, rec.sucursal_id): replace(rec, url=rec.url.split("?")[0], relevancia=100.0)
                for rec in salida}
-    return {par: por_par.get(par) for par in pares}
+    con_precio = {rec.sku for rec in salida}   # en alguna sucursal de las tres cadenas
+    return {par: por_par.get(par) or (EN_OTRA_SUCURSAL if par[0] in con_precio else None) for par in pares}
 
 
 # ── Ta-Ta y El Dorado (VTEX) ──────────────────────────────────────────────────
 
-def _simular(sesion: requests.Session, base: str, canal: str, seller: str, skus: list[str]) -> dict:
-    """{skuId: ítem de la simulación} de los que ese vendedor tiene para vender."""
-    r = _post(sesion, f"{base}/api/checkout/pub/orderForms/simulation", params={"sc": canal},
+def _precio_tata(it: dict) -> tuple[float, float | None]:
+    """Lo que muestra el buscador de Ta-Ta (tata._parse_node), sacado de la
+    simulación (comparado con 414 productos reales el 03/12/2026): su `price`,
+    no `sellingPrice`, que suma promociones de carrito que el buscador no
+    muestra; salvo lo que se vende por pieza de menos de un kilo
+    (unitMultiplier < 1), que muestra el precio de la pieza (truncado, como la
+    simulación). El de lista, tal cual (por kilo)."""
+    precio = it["price"]
+    if (it.get("unitMultiplier") or 1) < 1:
+        precio = int(precio * it["unitMultiplier"])
+    return precio / 100, (it.get("listPrice") or 0) / 100 or None
+
+
+def _precio_eldorado(it: dict) -> tuple[float, float | None]:
+    """Lo que muestra el buscador de El Dorado (_parse_product_is), sacado de
+    la simulación (comparado con 404 productos reales el 03/12/2026): el
+    precio con sus descuentos (`sellingPrice`, salvo los que da el carrito por
+    juntar productos: _sin_promos_de_carrito), por kilo en lo que se pesa
+    (dividido por unitMultiplier); sin precio de lista si es el mismo."""
+    precio = round(it["sellingPrice"] / (it.get("unitMultiplier") or 1) / 100, 2)
+    lista = (it.get("listPrice") or 0) / 100
+    return precio, lista if lista and lista != precio else None
+
+
+_PRECIO = {"Ta-Ta": _precio_tata, "ElDorado": _precio_eldorado}
+
+
+def _disponible(it: dict) -> bool:
+    return it.get("availability") == "available" and bool(it.get("price"))
+
+
+def _simular(sesion: requests.Session, v: _Vtex, seller: str, skus: list[str]) -> dict[str, dict]:
+    """{skuId: ítem de la simulación} de los que ese vendedor tiene cargados
+    (con o sin stock). Un SKU que no tiene no vuelve («no encontrado o no
+    disponible»)."""
+    r = _post(sesion, f"{v.base}/api/checkout/pub/orderForms/simulation", params={"sc": v.canal},
               json={"items": [{"id": s, "quantity": 1, "seller": seller} for s in skus], "country": "URY"})
-    return {str(it.get("id")): it for it in r.json().get("items") or []
-            if it.get("seller") == seller and it.get("availability") == "available" and it.get("price")}
+    return {str(it.get("id")): it for it in r.json().get("items") or [] if it.get("seller") == seller}
 
 
-def lote_tata(pares: list[Par], sesion: requests.Session, cache_dir: Path) -> Respuesta:
-    """Hasta 100 SKU de Ta-Ta, todos de la misma sucursal."""
-    suc = _SELLERS_TATA[pares[0][1]]
-    vendidos = _simular(sesion, _TATA_VTEX, _TATA_CANAL, suc["seller_id"], [c for c, _ in pares])
-    salida: Respuesta = {}
-    for codigo, sucursal_id in pares:
-        it = vendidos.get(codigo)
-        if it is None:
-            salida[(codigo, sucursal_id)] = None
-            continue
-        # Como tata._parse_node: el precio de lista tal cual lo manda. La
-        # simulación no trae nombre ni link: los completa quien llama.
-        salida[(codigo, sucursal_id)] = ProductRecord(
-            tienda="Ta-Ta", url="", precio=it["price"] / 100,
-            precio_lista=(it.get("listPrice") or 0) / 100 or None, sku=codigo,
-            sucursal_id=suc["seller_id"], sucursal_nombre=suc["nombre"], relevancia=100.0,
-        )
-    return salida
+def _promos(it: dict) -> set[str]:
+    """Las promociones que le bajan el precio a un ítem de la simulación
+    (priceTags «discount@price-<promoción>#…»)."""
+    return {t["name"].split("@price-", 1)[1].split("#", 1)[0]
+            for t in it.get("priceTags") or [] if "@price-" in (t.get("name") or "")}
+
+
+def _sin_promos_de_carrito(sesion: requests.Session, v: _Vtex, seller: str, tiene: dict[str, dict]) -> set[str]:
+    """Los SKU del lote cuyo precio no depende de con qué otros productos se
+    pidió. El lote es un carrito con hasta 100 productos y ahí entran
+    promociones que no se dan con un producto solo («2x$129», lleva 3 y paga
+    2, por monto del carrito) y que el buscador no muestra. De cada promoción
+    que aparece se pide una vez por chequeo un producto solo: si ahí no está,
+    los que la tienen van uno por uno."""
+    sola: dict[str, bool] | None = getattr(sesion, "promo_sola", None)
+    if sola is None:
+        sola = sesion.promo_sola = {}
+    for sku, it in tiene.items():
+        nuevas = _promos(it) - sola.keys()
+        if nuevas and _disponible(it):
+            time.sleep(PAUSA_ENTRE_LOTES)
+            aparte = _promos(_simular(sesion, v, seller, [sku]).get(sku) or {})
+            sola.update({promo: promo in aparte for promo in nuevas})
+    return {sku for sku, it in tiene.items() if all(sola.get(promo, False) for promo in _promos(it))}
 
 
 def _skus_de_eldorado(sesion: requests.Session, refids: list[str]) -> None:
     """Completa _SKU_DE_REFID con los RefId que faltan, de a 50."""
     faltan = [r for r in dict.fromkeys(refids) if r not in _SKU_DE_REFID]
     for i in range(0, len(faltan), _LOTE_REFID):
+        if i:
+            time.sleep(PAUSA_ENTRE_LOTES)
         tanda = faltan[i:i + _LOTE_REFID]
         r = eldorado._get(f"{eldorado._BASE}/api/catalog_system/pub/products/search",
                           [("fq", f"alternateIds_RefId:{x}") for x in tanda] + [("_from", 0), ("_to", _LOTE_REFID - 1)],
@@ -213,33 +267,79 @@ def _skus_de_eldorado(sesion: requests.Session, refids: list[str]) -> None:
                 for ref in it.get("referenceId") or []:
                     if ref.get("Value") in buscados:
                         _SKU_DE_REFID[ref["Value"]] = str(it["itemId"])
-        if i + _LOTE_REFID < len(faltan):
-            time.sleep(PAUSA_ENTRE_LOTES)
 
 
-def lote_eldorado(pares: list[Par], sesion: requests.Session, cache_dir: Path) -> Respuesta:
-    """Hasta 100 productos de El Dorado (por su RefId), todos de la misma
-    sucursal. Un RefId que el catálogo no conoce no se pudo preguntar: no
-    vuelve, y ese ítem va uno por uno."""
-    suc = _SUCURSALES_ELDORADO[pares[0][1]]
-    _skus_de_eldorado(sesion, [c for c, _ in pares])
-    con_sku = [(c, s) for c, s in pares if c in _SKU_DE_REFID]
-    if not con_sku:
+def _sku_vtex(cadena: str, codigo: str) -> str | None:
+    """El skuId con el que se pide a la simulación: Ta-Ta guarda el skuId; El
+    Dorado, el RefId (None si el catálogo no lo conoce)."""
+    return _SKU_DE_REFID.get(codigo) if cadena == "ElDorado" else codigo
+
+
+def _lote_vtex(cadena: str, pares: list[Par], sesion: requests.Session, cache_dir: Path) -> Respuesta:
+    """Hasta 100 productos de Ta-Ta o El Dorado, todos de la misma sucursal.
+
+    - Disponible en su sucursal: su precio.
+    - La sucursal no lo tiene: _FALTA; después, todos juntos, se ve si está
+      en otra (_en_otra_vtex).
+    - La sucursal lo tiene sin stock: no vuelve y va uno por uno. Ahí los
+      buscadores no son parejos (el de El Dorado muestra un precio viejo; el
+      de Ta-Ta, a veces nada) y la simulación no puede dar lo mismo.
+    - El Dorado, con una promoción que solo se da por juntarlo con otros en
+      el carrito: no vuelve (uno por uno; ver _sin_promos_de_carrito).
+    - El Dorado: un RefId que el catálogo no conoce no vuelve (uno por uno)."""
+    v = _VTEX[cadena]
+    seller = pares[0][1]
+    if cadena == "ElDorado":
+        _skus_de_eldorado(sesion, [c for c, _ in pares])
+    codigo_de = {sku: c for c, _ in pares if (sku := _sku_vtex(cadena, c))}
+    if not codigo_de:
         return {}
-    vendidos = _simular(sesion, eldorado._BASE, _ELDORADO_CANAL, suc["id"], [_SKU_DE_REFID[c] for c, _ in con_sku])
+    tiene = _simular(sesion, v, seller, list(codigo_de))
+    # El precio de El Dorado sale del carrito, con sus promociones.
+    sin_promos_de_carrito = _sin_promos_de_carrito(sesion, v, seller, tiene) if cadena == "ElDorado" else set(tiene)
     salida: Respuesta = {}
-    for codigo, sucursal_id in con_sku:
-        it = vendidos.get(_SKU_DE_REFID[codigo])
+    for sku, codigo in codigo_de.items():
+        it = tiene.get(sku)
         if it is None:
-            salida[(codigo, sucursal_id)] = None
-            continue
-        precio, lista = it["price"] / 100, (it.get("listPrice") or 0) / 100
-        salida[(codigo, sucursal_id)] = ProductRecord(
-            # Como eldorado._parse_product_is: sin precio de lista si es el mismo.
-            tienda="ElDorado", url="", precio=precio,
-            precio_lista=lista if lista and lista != precio else None, sku=codigo,
-            sucursal_id=suc["id"], sucursal_nombre=suc["nombre"], relevancia=100.0,
-        )
+            salida[(codigo, seller)] = _FALTA
+        elif _disponible(it) and sku in sin_promos_de_carrito:
+            precio, lista = _PRECIO[cadena](it)
+            # La simulación no trae nombre ni link: los completa quien llama.
+            salida[(codigo, seller)] = ProductRecord(
+                tienda=cadena, url="", precio=precio, precio_lista=lista, sku=codigo,
+                sucursal_id=seller, sucursal_nombre=v.sucursales[seller], relevancia=100.0,
+            )
+    return salida
+
+
+def _en_otra_vtex(cadena: str, faltan: list[Par], sesion: requests.Session) -> Respuesta:
+    """Los que su sucursal no tiene: ¿la cadena los tiene disponibles en otra
+    (EN_OTRA_SUCURSAL) o en ninguna (None)? Como chequear_item, que mira las
+    demás sucursales de la búsqueda. Todos juntos, sucursal por sucursal y de a
+    100, hasta encontrarlos: así cuesta unos pocos pedidos por cadena y no por
+    lote. El que solo aparece sin stock en otra no vuelve (uno por uno, por lo
+    mismo que en _lote_vtex). Levanta si una sucursal no contesta."""
+    v = _VTEX[cadena]
+    pendientes = list(dict.fromkeys(faltan))
+    sin_stock: set[Par] = set()
+    salida: Respuesta = {}
+    for seller in v.sucursales:
+        if not pendientes:
+            break
+        preguntar = [par for par in pendientes if par[1] != seller]
+        skus = list(dict.fromkeys(_sku_vtex(cadena, c) for c, _ in preguntar))
+        tiene: dict[str, dict] = {}
+        for i in range(0, len(skus), _LOTE_VTEX):
+            time.sleep(PAUSA_ENTRE_LOTES)
+            tiene.update(_simular(sesion, v, seller, skus[i:i + _LOTE_VTEX]))
+        for par in preguntar:
+            it = tiene.get(_sku_vtex(cadena, par[0]))
+            if it is not None and _disponible(it):
+                salida[par] = EN_OTRA_SUCURSAL
+            elif it is not None:
+                sin_stock.add(par)
+        pendientes = [par for par in pendientes if par not in salida]
+    salida.update({par: None for par in pendientes if par not in sin_stock})
     return salida
 
 
@@ -251,7 +351,8 @@ _MAGENTO_CAMPOS = ("items { name sku url_key price_range { minimum_price { "
 
 def _lote_magento(tienda: str, pares: list[Par], sesion: requests.Session, cache_dir: Path) -> Respuesta:
     """Hasta 10 SKU de FarmaShop o Botiga: una búsqueda por SKU, todas en un
-    pedido (con alias)."""
+    pedido (con alias). Un solo precio para todo el país: el que no vuelve no
+    está (None)."""
     base = _MAGENTO[tienda]
     consulta = "query {" + " ".join(
         f"p{i}: products(search: {json.dumps(c)}, pageSize: 5) {{ {_MAGENTO_CAMPOS} }}"
@@ -291,12 +392,16 @@ class _Sitio:
     # ítem toma la suya) o nada (FarmaShop y Botiga: un precio para todo el país).
     agrupar: str
     pedir: Callable[[list[Par], requests.Session, Path], Respuesta]
+    # Para los _FALTA de todos los lotes: ¿en otra sucursal o en ninguna?
+    en_otra: Callable[[list[Par], requests.Session], Respuesta] | None = None
 
 
 SITIOS: dict[str, _Sitio] = {
     "GDU": _Sitio(gdu._PRICE_BATCH, "producto", lote_gdu),
-    "Ta-Ta": _Sitio(_LOTE_VTEX, "sucursal", lote_tata),
-    "ElDorado": _Sitio(_LOTE_VTEX, "sucursal", lote_eldorado),
+    "Ta-Ta": _Sitio(_LOTE_VTEX, "sucursal", lambda p, s, d: _lote_vtex("Ta-Ta", p, s, d),
+                    lambda f, s: _en_otra_vtex("Ta-Ta", f, s)),
+    "ElDorado": _Sitio(_LOTE_VTEX, "sucursal", lambda p, s, d: _lote_vtex("ElDorado", p, s, d),
+                       lambda f, s: _en_otra_vtex("ElDorado", f, s)),
     "FarmaShop": _Sitio(_LOTE_MAGENTO, "", lambda p, s, d: _lote_magento("FarmaShop", p, s, d)),
     "Botiga": _Sitio(_LOTE_MAGENTO, "", lambda p, s, d: _lote_magento("Botiga", p, s, d)),
 }
@@ -325,13 +430,13 @@ def lotes_de(sitio: str, pares: list[Par]) -> list[list[Par]]:
 
 def consultar(sitio: str, pares: list[Par], cache_dir: Path) -> Respuesta:
     """Los precios de `pares` en un sitio, lote por lote, con una pausa corta
-    entre pedidos. Bloqueante (va en un hilo). Lo que devuelve: los pares que
-    se pudieron preguntar, con su ProductRecord o None (no está cargado en esa
-    sucursal). Los de un lote que falló o volvió vacío entero no están: van
-    uno por uno."""
+    entre pedidos. Bloqueante (va en un hilo). Devuelve los pares que se
+    pudieron preguntar (ver el principio del módulo); los de un lote que falló
+    o volvió vacío entero no están: van uno por uno."""
     s = SITIOS[sitio]
     sesion = gdu._build_session(gdu._get_jwt(cache_dir)) if sitio == "GDU" else _sesion()
     salida: Respuesta = {}
+    faltan: list[Par] = []
     lotes = lotes_de(sitio, pares)
     for n, lote in enumerate(lotes):
         if n:
@@ -342,9 +447,19 @@ def consultar(sitio: str, pares: list[Par], cache_dir: Path) -> Respuesta:
             log.warning("por_codigo: lote %d/%d de %s falló, %d productos van uno por uno — %s",
                         n + 1, len(lotes), sitio, len(lote), exc)
             continue
-        if not any(respuesta.values()):
+        if not any(isinstance(v, ProductRecord) or v == EN_OTRA_SUCURSAL for v in respuesta.values()):
             log.warning("por_codigo: lote %d/%d de %s volvió vacío, %d productos van uno por uno",
                         n + 1, len(lotes), sitio, len(lote))
             continue
-        salida.update(respuesta)
+        for par, valor in respuesta.items():
+            if valor == _FALTA:
+                faltan.append(par)
+            else:
+                salida[par] = valor
+    if faltan and s.en_otra:
+        try:
+            salida.update(s.en_otra(faltan, sesion))
+        except Exception as exc:
+            log.warning("por_codigo: %s no pudo ver si %d productos están en otra sucursal, van uno por uno — %s",
+                        sitio, len(faltan), exc)
     return salida

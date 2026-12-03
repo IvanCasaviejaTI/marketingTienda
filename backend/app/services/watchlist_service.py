@@ -112,16 +112,17 @@ async def chequear_item(item: WatchlistItem) -> ProductRecord | str | None:
     return None
 
 
-async def chequear_por_lotes(items: list[WatchlistItem]) -> dict[int, ProductRecord | None]:
-    """Los precios de muchos ítems juntos, por cadena y con el código que ya
-    tiene guardado cada uno (scraper/por_codigo.py): GDU de a 100, Ta-Ta y El
-    Dorado de a 100 por sucursal, FarmaShop y Botiga de a 10. Las cadenas van
-    en paralelo; cada una, lote por lote.
+async def chequear_por_lotes(items: list[WatchlistItem]) -> dict[int, ProductRecord | str | None]:
+    """Lo mismo que `chequear_item`, para muchos ítems juntos: por cadena y
+    con el código que ya tiene guardado cada uno, en la sucursal de cada uno
+    (scraper/por_codigo.py): GDU de a 100, Ta-Ta y El Dorado de a 100 por
+    sucursal, FarmaShop y Botiga de a 10. Las cadenas van en paralelo; cada
+    una, lote por lote.
 
-    Devuelve {item.id: lo encontrado}, con None si el lote salió bien y el
-    producto no volvió: no está cargado en esa sucursal, lo mismo que cuando
-    `chequear_item` no lo encuentra. Los que no están en el dict van uno por
-    uno: cadena sin consulta en lote, ítem sin código, o un lote que falló."""
+    Devuelve {item.id: lo que habría devuelto chequear_item}: el ProductRecord,
+    NO_CARGADO (la cadena lo tiene, pero no en la sucursal del ítem) o None
+    (no está en ninguna). Los que no están en el dict van uno por uno: cadena
+    sin consulta en lote, ítem sin código o sin sucursal, o un lote que falló."""
     from app.services.scraper import por_codigo
     from app.services.scraper.live_search import _DATA_DIR
 
@@ -137,20 +138,26 @@ async def chequear_por_lotes(items: list[WatchlistItem]) -> dict[int, ProductRec
         *(asyncio.to_thread(por_codigo.consultar, sitio, pares, _DATA_DIR) for sitio, pares in por_sitio.items()),
         return_exceptions=True,
     )
-    juntas: dict[tuple, ProductRecord | None] = {}
+    juntas: dict[tuple, ProductRecord | str | None] = {}
     for sitio, respuesta in zip(por_sitio, respuestas):
         if isinstance(respuesta, BaseException):
             logger.warning("watchlist: la consulta en lote de %s falló entera, va uno por uno — %s", sitio, respuesta)
             continue
         juntas.update({(sitio, *par): rec for par, rec in respuesta.items()})
 
-    salida: dict[int, ProductRecord | None] = {}
+    salida: dict[int, ProductRecord | str | None] = {}
     for it in items:
         clave = (sitio_de.get(it.id), it.sku, it.sucursal_id)
-        if clave in juntas:
-            rec = juntas[clave]
+        if clave not in juntas:
+            continue
+        rec = juntas[clave]
+        if rec == por_codigo.EN_OTRA_SUCURSAL:
+            salida[it.id] = NO_CARGADO
+        elif isinstance(rec, ProductRecord):
             # Ta-Ta y El Dorado no mandan nombre ni link en el lote: los del ítem.
-            salida[it.id] = rec and replace(rec, nombre=rec.nombre or it.nombre, url=rec.url or it.url)
+            salida[it.id] = replace(rec, nombre=rec.nombre or it.nombre, url=rec.url or it.url)
+        else:
+            salida[it.id] = None
     return salida
 
 
