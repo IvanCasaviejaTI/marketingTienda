@@ -30,3 +30,7 @@ Lo que Ivan decidió al contestar los avisos del Equipo nocturno. Una línea por
 
 - **Las tres mejoras:** «Ok publiquen los cambios». Publicadas (PR #105 mergeado el 01/12 con las pruebas en verde).
 - **Pedido:** «corrijan o anoten para corregir»: entrega solo con link aprobada sin abrirla (H-135), pedidos con el mismo nombre (H-131), Tinín y RRSS en el celular (H-133, H-134) y «hoy» con el día de Uruguay (H-132). Plan de Tomás: la noche del 02/12 hace «hoy» en Uruguay, H-133 y H-134; H-131 y H-135 esperan a saber si «Tarjetas» sigue (se le preguntó a Ivan).
+
+## 03/12/2026 · respuesta por mail al informe de la noche (PR #125)
+
+- **Publicar sin pasar por pruebas:** «si yo decido que vaya a produccion de una se va de una, no se quien escribio que debe pasar obligado por pruebas». Cambia la regla de dos pasos del 01/12: A PRODUCCIÓN también tiene que poder publicar directo. Se cambia por PR al skill `correo-del-equipo` (lo prepara la noche); hasta que entre, sigue la regla vigente.

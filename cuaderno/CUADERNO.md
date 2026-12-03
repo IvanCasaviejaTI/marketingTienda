@@ -12,6 +12,8 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 > plataforma (`docs/equipo-nocturno/plataforma/`) y hay que verlos en la
 > pantalla antes de trabajarlos.
 
+> **Pedido de Ivan (03/12, 13:49, mail al informe del PR #125), primero en la lista:** «si yo decido que vaya a produccion de una se va de una, no se quien escribio que debe pasar obligado por pruebas». La regla de dos pasos salió de su mail del 01/12; ahora quiere que A PRODUCCIÓN también publique sin pasar por pruebas. Esta noche Bruno prepara el PR que cambia el skill `correo-del-equipo` (punto 1 de «Cuando alguien responde»: A PRODUCCIÓN sin etiqueta `a-pruebas`, con las pruebas en verde y `--match-head-commit`) y lo que lo repita en `docs/equipo-nocturno/README.md` y `CLAUDE.md`. La instrucción guardada de la rutina de correo la actualiza Ivan (se le dijo). Hasta que entre a `main`, sigue la regla de dos pasos. El PR #125 sigue sin etiqueta (se le recomendó A PRUEBAS).
+
 > **Pedido de Ivan (01/12, 14:35, por Claude de día), primero en la lista:** mándenle un mensaje corto y cálido a F. Gómez, de Tienda Inglesa, para darle ánimo: hoy fue un día feo. Firmado por el Escuadrón. La casilla es el usuario «fgomez» en el mismo dominio que la casilla de trabajo de Ivan (no va escrita entera: el cuaderno es público). Si sus reglas de correo no les dejan escribirle a alguien nuevo, avísenle a Ivan.
 
 ## En curso
