@@ -313,6 +313,66 @@ export function Seccion({ titulo, cuenta, bajada, nivel = 3, linea = false, acci
   )
 }
 
+/** La cabecera gris de un `Bloque`: el mismo gris del panel de comentarios,
+ *  así las dos zonas de la tarjeta se leen del mismo sistema. En oscuro, un
+ *  poco más claro que la superficie (el panel, en cambio, va más hundido). */
+export const CABECERA = 'bg-slate-100 dark:bg-slate-800/60'
+
+/**
+ * Una parte de la ficha encerrada en su recuadro, con una cabecera gris
+ * (02/12/2026). Ivan, mirando la ficha: «acá aún no hay divisiones, está todo
+ * como en el mismo bloque (…) ya separaste los comentarios, pero el resto no
+ * tiene contraste». Hasta ese día «Lo que se pidió», «Archivos», «Lo que
+ * sigue» y «Lo que mandaron» eran cuatro títulos (`Seccion`) sobre el mismo
+ * blanco, separados solo por aire. Es el patrón de los comentarios (cada
+ * cosa en su recuadro con borde): el contraste lo da la superficie y la
+ * línea, no el color.
+ *
+ * - Cabecera: 44 px de mínimo, su ícono de línea de 18 px, el título de 16 px,
+ *   la cantidad en gris y, a la derecha, `accion` («Editar», «Adjuntar»).
+ * - Cuerpo: con relleno, o `sinRelleno` para listas que van de borde a borde.
+ * - `destacado`: la raya azul a la izquierda. Solo para «Lo que sigue» cuando
+ *   le toca a quien mira: es el único color que se gana en la ficha.
+ *
+ * Nunca un Bloque adentro de otro. `Seccion` sigue para lo demás (la usa el
+ * formulario de entrega).
+ */
+export function Bloque({ titulo, cuenta, accion, icono, id, sinRelleno = false, destacado = false, className = '', children, ...resto }:
+  Omit<HTMLAttributes<HTMLElement>, 'title'> & {
+    titulo: ReactNode
+    cuenta?: ReactNode
+    accion?: ReactNode
+    /** Un ícono de lucide, sin tamaño (lo pone el bloque). */
+    icono?: ReactNode
+    sinRelleno?: boolean
+    destacado?: boolean
+    children?: ReactNode
+  }) {
+  const propio = useId()
+  const idTitulo = id ?? `bloque${propio}`
+  const raya = destacado ? 'border-l-[3px] border-l-brand-600 dark:border-l-brand-400' : ''
+  return (
+    <section aria-labelledby={idTitulo} className={`${RECUADRO} ${raya} ${className}`} {...resto}>
+      {/* rounded-t: sin overflow-hidden, el gris taparía las esquinas. */}
+      <div className={`flex min-h-[44px] items-center gap-3 rounded-t-[3px] border-b px-4 py-1.5 ${LINEA} ${CABECERA}`}>
+        {icono != null && (
+          <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center text-slate-700 dark:text-slate-300 [&>svg]:h-[18px] [&>svg]:w-[18px]">
+            {icono}
+          </span>
+        )}
+        <h3 id={idTitulo} className={`min-w-0 flex-1 text-base font-semibold leading-snug ${TEXTO}`}>
+          {titulo}
+          {cuenta != null && (
+            <>{' '}<span className="ml-1 font-normal tabular-nums text-slate-600 dark:text-slate-400">{cuenta}</span></>
+          )}
+        </h3>
+        {accion}
+      </div>
+      {children != null && children !== false && <div className={sinRelleno ? '' : 'px-4 py-4'}>{children}</div>}
+    </section>
+  )
+}
+
 /**
  * El círculo con las iniciales de quien habla (como en Trello), en un gris
  * parejo para todos: identifica sin sumar colores. `nombre` «Pedro Publicis»

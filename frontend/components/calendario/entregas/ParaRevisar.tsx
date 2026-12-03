@@ -1,17 +1,20 @@
 'use client'
 
-import { Fragment, useState } from 'react'
+import { Fragment, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2 } from 'lucide-react'
+import { ChevronDown, Loader2 } from 'lucide-react'
+import type { EstadoDeControl } from '@/lib/calendario/control-previo'
 import { primeras } from '@/lib/calendario/piezas'
 import {
-  estadoDeHallazgo, pideAtencion, type Hallazgo, type PiezasDelEnvio,
+  pideAtencion, porEstado, type Hallazgo, type PiezasDelEnvio,
 } from '@/lib/calendario/para-revisar'
 import {
   TIPO_OBSERVACION, agruparIguales, archivoDe, textoDeImagenes, textoRevisados, tieneLugar,
   type ObservacionIA, type RevisionIA,
 } from '@/lib/calendario/revision-ia'
-import { Boton, Descargo, LINEA, ListaDeControl, NumeroDeMarca, RenglonDeControl, Seccion, TEXTO, TEXTO_SUAVE } from './ui'
+import {
+  Boton, Descargo, Etiqueta, LINEA, ListaDeControl, NumeroDeMarca, RECUADRO, RenglonDeControl, Seccion, TEXTO, TEXTO_SUAVE,
+} from './ui'
 
 /** Un renglón de la lista con la observación de la IA de la que salió (si es
  *  de la IA): de ahí salen qué es («Ortografía»), quién la resolvió y dónde. */
@@ -26,12 +29,21 @@ export type FilaParaRevisar = { h: Hallazgo; o: ObservacionIA | null }
  * su título y su paleta (lo que falta, lo que se pidió, lo que se pidió en la
  * versión anterior y lo que encontró la IA) dentro de una caja con borde rojo.
  *
- * En el orden en que conviene leerla (para-revisar.ts): lo que se pidió
- * cambiar en el envío anterior (con el número rojo de la marca), lo del
- * pedido, lo que no se pudo abrir y al final lo que encontró la IA (con qué
- * es adelante: «Ortografía · …»). Cada renglón es el mismo de siempre
- * (RenglonDeControl) con su estado en tres palabras («Falta», «Revisar»,
- * «Bien») y dos salidas: «Marcar» (una marca tuya, que podés corregir antes
+ * Agrupada por estado (02/12/2026, Ivan: «no podés tener las fallas todas
+ * intercaladas con las cosas que están bien (…) juntá lo bueno con lo bueno y
+ * lo malo con lo malo»): primero lo que **Falta**, después lo que hay que
+ * **Revisar** y al final lo que está **Bien**, cada grupo en su recuadro
+ * blanco sobre el gris del panel (como cada comentario de la tarjeta), con el
+ * estado y cuántas cosas tiene arriba (`GrupoDeEstado`). El estado ya no se
+ * repite en cada renglón. «Bien» va plegado si hay algo que falta o que
+ * revisar, y abierto si es lo único. Adentro de cada grupo, el orden en que
+ * conviene leerla (para-revisar.ts): lo que se pidió cambiar en el envío
+ * anterior (con el número rojo de la marca), lo del pedido, lo que no se pudo
+ * abrir y al final lo que encontró la IA (con qué es adelante: «Ortografía ·
+ * …»). Lo resuelto se queda en su grupo, apagado y con su resultado.
+ *
+ * Cada renglón es el mismo de siempre (RenglonDeControl) con dos salidas:
+ * «Marcar» (una marca tuya, que podés corregir antes
  * de mandar; en un envío sin imágenes, al comentario) y «Descartar». Lo de la
  * IA descartado queda guardado (el siguiente de la cadena lo ve descartado);
  * lo demás, solo mientras revisás. Tocar lo de la IA muestra dónde lo vio: un
@@ -71,6 +83,8 @@ export function ParaRevisar({
 }) {
   const { t } = useTranslation()
   const [ocupada, setOcupada] = useState<string | null>(null)
+  // «Bien» abierto o cerrado, si la persona lo tocó (se respeta mientras revisa).
+  const [bienElegido, setBienElegido] = useState<boolean | null>(null)
   const estado = revision?.estado ?? null
   const mirando = verIA && estado === 'pendiente'
   const sinImagenes = imagenes.length === 0
@@ -94,91 +108,113 @@ export function ParaRevisar({
   const grupos = agrupar(filas, resuelta)
   // Cuántas cosas hay para mirar: un grupo (lo mismo en varias imágenes) cuenta una vez.
   const abiertas = grupos.filter(g => g.some(f => pideAtencion(f.h) && !resuelta(f)))
+  // Falta, Revisar y Bien, cada uno con lo suyo (la lista ya viene en el
+  // orden de lectura: adentro de cada grupo no se reordena).
+  const porGrupo = porEstado(filas, f => f.h)
+  const hayParaMirar = porGrupo.some(g => g.estado !== 'bien')
+  const bienAbierto = bienElegido ?? !hayParaMirar
 
   if (filas.length === 0 && !mirando && estado !== 'lista') return null
 
   const marcar = (varias: boolean, f?: FilaParaRevisar) =>
     sinImagenes || f?.h.de === 'archivo' ? t('calendario.revisar.pasarAlComentario')
       : varias ? t('calendario.revisar.marcarEnCadaUna') : t('calendario.revisar.marcar')
+  // Cada renglón con el mismo margen que el encabezado de su grupo: la raya
+  // del elegido queda contra el borde del recuadro.
+  const margen = 'pl-3 pr-3'
 
   const contenido = (
     <>
-      {filas.length > 0 && (
-        <ListaDeControl className="-mt-1">
-          {grupos.map(g => {
-            const f = g[0]
-            const { h, o } = f
-            if (g.length > 1) {
-              const ids = g.map(x => x.h.id)
-              const numeros = g.map(x => numeroDeImagen(x.h.imagenId)).filter((n): n is number => n != null)
-              return (
-                <RenglonDeControl
-                  key={ids.join('+')}
-                  etiqueta="revisar"
-                  prefijo={o ? TIPO_OBSERVACION[o.tipo] ?? 'Otro' : null}
-                  texto={h.texto}
-                  elegible
-                  elegido={g.some(x => x.o?.id === elegida)}
-                  nota={(
-                    <>
-                      {numeros.length > 0
-                        ? t('calendario.revisar.estaEnImagenes', { imagenes: textoDeImagenes(numeros) })
-                        : t('calendario.revisar.estaEnLugares', { count: g.length })}
-                      {g.map((x, i) => (
-                        <button
-                          key={x.h.id}
-                          type="button"
-                          onClick={() => onElegir(x)}
-                          aria-pressed={elegida === x.o?.id}
-                          className={`ml-1 inline-flex min-h-[32px] items-center px-1 font-semibold underline-offset-2 hover:underline ${
-                            elegida === x.o?.id ? 'text-slate-900 underline dark:text-slate-100' : 'text-brand-700 dark:text-brand-300'
-                          }`}
-                        >
-                          {numeroDeImagen(x.h.imagenId) != null
-                            ? t('calendario.revisar.imagenN', { n: numeroDeImagen(x.h.imagenId) })
-                            : t('calendario.revisar.lugarN', { n: i + 1 })}
-                        </button>
-                      ))}
-                    </>
-                  )}
-                  acciones={(
-                    <>
-                      <Boton variante="link" onClick={() => g.forEach(x => onMarcar(x))} disabled={deshabilitado}>
-                        {marcar(true)}
-                      </Boton>
-                      <Boton
-                        variante="sutil"
-                        onClick={() => void (async () => { for (const x of g) await descartar(x, true) })()}
-                        disabled={deshabilitado}
-                        cargando={ocupada != null && ids.includes(ocupada)}
-                      >
-                        {t('calendario.revisar.descartar')}
-                      </Boton>
-                    </>
-                  )}
-                />
-              )
-            }
+      {porGrupo.length > 0 && (
+        <div className="space-y-3">
+          {porGrupo.map(grupoDeEstado => {
+            const juntos = agrupar(grupoDeEstado.filas, resuelta)
             return (
-              <Renglon
-                key={h.id}
-                fila={f}
-                imagenes={imagenes}
-                elegida={elegida}
-                marca={hechas[h.id] ?? null}
-                pasada={pasadas.includes(h.id)}
-                descartadaAca={descartadas.includes(h.id)}
-                ocupada={ocupada === h.id}
-                deshabilitado={deshabilitado}
-                textoDeMarcar={marcar(false, f)}
-                onElegir={onElegir}
-                onMarcar={onMarcar}
-                onDeshacer={onDeshacer}
-                onDescartar={descartar}
-              />
+              <GrupoDeEstado
+                key={grupoDeEstado.estado}
+                estado={grupoDeEstado.estado}
+                cuenta={juntos.length}
+                plegado={grupoDeEstado.estado === 'bien' && hayParaMirar ? { abierto: bienAbierto, onCambiar: setBienElegido } : undefined}
+              >
+                {juntos.map(g => {
+                  const f = g[0]
+                  const { h, o } = f
+                  if (g.length > 1) {
+                    const ids = g.map(x => x.h.id)
+                    const numeros = g.map(x => numeroDeImagen(x.h.imagenId)).filter((n): n is number => n != null)
+                    return (
+                      <RenglonDeControl
+                        key={ids.join('+')}
+                        etiqueta={null}
+                        className={margen}
+                        prefijo={o ? TIPO_OBSERVACION[o.tipo] ?? 'Otro' : null}
+                        texto={h.texto}
+                        elegible
+                        elegido={g.some(x => x.o?.id === elegida)}
+                        nota={(
+                          <>
+                            {numeros.length > 0
+                              ? t('calendario.revisar.estaEnImagenes', { imagenes: textoDeImagenes(numeros) })
+                              : t('calendario.revisar.estaEnLugares', { count: g.length })}
+                            {g.map((x, i) => (
+                              <button
+                                key={x.h.id}
+                                type="button"
+                                onClick={() => onElegir(x)}
+                                aria-pressed={elegida === x.o?.id}
+                                className={`ml-1 inline-flex min-h-[32px] items-center px-1 font-semibold underline-offset-2 hover:underline ${
+                                  elegida === x.o?.id ? 'text-slate-900 underline dark:text-slate-100' : 'text-brand-700 dark:text-brand-300'
+                                }`}
+                              >
+                                {numeroDeImagen(x.h.imagenId) != null
+                                  ? t('calendario.revisar.imagenN', { n: numeroDeImagen(x.h.imagenId) })
+                                  : t('calendario.revisar.lugarN', { n: i + 1 })}
+                              </button>
+                            ))}
+                          </>
+                        )}
+                        acciones={(
+                          <>
+                            <Boton variante="link" onClick={() => g.forEach(x => onMarcar(x))} disabled={deshabilitado}>
+                              {marcar(true)}
+                            </Boton>
+                            <Boton
+                              variante="sutil"
+                              onClick={() => void (async () => { for (const x of g) await descartar(x, true) })()}
+                              disabled={deshabilitado}
+                              cargando={ocupada != null && ids.includes(ocupada)}
+                            >
+                              {t('calendario.revisar.descartar')}
+                            </Boton>
+                          </>
+                        )}
+                      />
+                    )
+                  }
+                  return (
+                    <Renglon
+                      key={h.id}
+                      fila={f}
+                      imagenes={imagenes}
+                      elegida={elegida}
+                      marca={hechas[h.id] ?? null}
+                      pasada={pasadas.includes(h.id)}
+                      descartadaAca={descartadas.includes(h.id)}
+                      ocupada={ocupada === h.id}
+                      deshabilitado={deshabilitado}
+                      textoDeMarcar={marcar(false, f)}
+                      className={margen}
+                      onElegir={onElegir}
+                      onMarcar={onMarcar}
+                      onDeshacer={onDeshacer}
+                      onDescartar={descartar}
+                    />
+                  )
+                })}
+              </GrupoDeEstado>
             )
           })}
-        </ListaDeControl>
+        </div>
       )}
 
       {/* Lo que dice la IA mientras mira, o si no hubo nada. */}
@@ -251,9 +287,51 @@ export function cuantasParaRevisar(
   return agrupar(filas, resuelta).filter(g => g.some(f => pideAtencion(f.h) && !resuelta(f))).length
 }
 
-/** Un renglón solo (lo que no se juntó con otros iguales). */
+/**
+ * Un grupo de «Para revisar» (02/12/2026): un recuadro blanco sobre el gris
+ * del panel, como cada comentario de la tarjeta, con el estado («■ Falta»,
+ * «□ Revisar», «■ Bien») y cuántas cosas tiene arriba, separado de lo suyo
+ * por una línea. `plegado`: «Bien», que se abre y se cierra con «Ver».
+ */
+function GrupoDeEstado({ estado, cuenta, plegado, children }: {
+  estado: EstadoDeControl
+  cuenta: number
+  plegado?: { abierto: boolean; onCambiar: (abierto: boolean) => void }
+  children: ReactNode
+}) {
+  const { t } = useTranslation()
+  const id = useId()
+  const abierto = plegado ? plegado.abierto : true
+  return (
+    <section aria-labelledby={id} className={RECUADRO}>
+      <div className={`flex min-h-[44px] items-center gap-2 pl-3 pr-1 ${abierto ? `border-b ${LINEA}` : ''}`}>
+        <h4 id={id} className="flex min-w-0 flex-1 items-baseline gap-2">
+          {/* 14 px (la etiqueta es de 12): es el título del grupo. */}
+          <Etiqueta estado={estado} className="!text-sm" />
+          <span className={`text-sm tabular-nums ${TEXTO_SUAVE}`}>{cuenta}</span>
+        </h4>
+        {plegado && (
+          <Boton
+            variante="sutil"
+            onClick={() => plegado.onCambiar(!abierto)}
+            aria-expanded={abierto}
+            aria-label={abierto ? t('calendario.revisar.ocultarBien') : t('calendario.revisar.verBien')}
+            className="shrink-0"
+          >
+            {abierto ? t('calendario.revisar.ocultar') : t('calendario.revisar.ver')}
+            <ChevronDown className={`h-4 w-4 transition-transform duration-150 ${abierto ? 'rotate-180' : ''}`} aria-hidden />
+          </Boton>
+        )}
+      </div>
+      {abierto && <ListaDeControl>{children}</ListaDeControl>}
+    </section>
+  )
+}
+
+/** Un renglón solo (lo que no se juntó con otros iguales). Sin la etiqueta
+ *  del estado: la dice el encabezado de su grupo. */
 function Renglon({
-  fila, imagenes, elegida, marca, pasada, descartadaAca, ocupada, deshabilitado, textoDeMarcar,
+  fila, imagenes, elegida, marca, pasada, descartadaAca, ocupada, deshabilitado, textoDeMarcar, className = '',
   onElegir, onMarcar, onDeshacer, onDescartar,
 }: {
   fila: FilaParaRevisar
@@ -265,6 +343,7 @@ function Renglon({
   ocupada: boolean
   deshabilitado: boolean
   textoDeMarcar: string
+  className?: string
   onElegir: (f: FilaParaRevisar) => void
   onMarcar: (f: FilaParaRevisar) => void
   onDeshacer: (f: FilaParaRevisar) => void
@@ -288,7 +367,8 @@ function Renglon({
   return (
     <RenglonDeControl
       antes={h.de === 'cambio' && h.numero != null && !h.id.startsWith('comentario-') ? <NumeroDeMarca numero={h.numero} /> : undefined}
-      etiqueta={cerrada ? null : estadoDeHallazgo(h)}
+      etiqueta={null}
+      className={className}
       prefijo={esIA ? TIPO_OBSERVACION[o.tipo] ?? 'Otro' : h.de === 'archivo' ? t('calendario.revisar.archivo') : null}
       texto={h.texto}
       nota={nota}
