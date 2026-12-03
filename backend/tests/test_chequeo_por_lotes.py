@@ -140,6 +140,19 @@ def test_un_lote_que_falla_o_vuelve_vacio_va_uno_por_uno(monkeypatch):
     assert ("2770", "tatauysalto") not in salida and ("2770", "tatauyrocha") not in salida
 
 
+def test_si_el_sitio_no_contesta_no_se_prueban_todos_los_lotes(monkeypatch):
+    pedidos = []
+
+    def pedir(lote, sesion, cache_dir):
+        pedidos.append(lote)
+        raise RuntimeError("no contestó")
+
+    monkeypatch.setitem(pc.SITIOS, "FarmaShop", pc._Sitio(1, "", pedir))
+    pares = [(str(i), None) for i in range(10)]
+    assert pc.consultar("FarmaShop", pares, DIR) == {}   # los 10, uno por uno
+    assert len(pedidos) == pc._FALLAS_SEGUIDAS
+
+
 def test_si_el_catalogo_de_gdu_no_filtra_el_lote_falla(monkeypatch):
     def llamar(session, method, url, **kw):
         return _Resp({"items": [], "totalItemCount": 87610})

@@ -59,6 +59,7 @@ Respuesta = dict[Par, "ProductRecord | str | None"]
 PAUSA_ENTRE_LOTES = 0.2   # segundos, entre dos pedidos seguidos al mismo sitio
 _ESPERA_429_TOPE = 60     # lo más que se espera si el sitio pide esperar
 _INTENTOS = 3
+_FALLAS_SEGUIDAS = 3      # lotes fallados al hilo: el sitio no anda, el resto va uno por uno
 
 _LOTE_VTEX = 100          # la simulación acepta 300 («el carrito alcanzó el límite»)
 _LOTE_REFID = 50          # el buscador del catálogo devuelve 50 productos por página
@@ -438,15 +439,22 @@ def consultar(sitio: str, pares: list[Par], cache_dir: Path) -> Respuesta:
     salida: Respuesta = {}
     faltan: list[Par] = []
     lotes = lotes_de(sitio, pares)
+    fallas = 0
     for n, lote in enumerate(lotes):
+        if fallas >= _FALLAS_SEGUIDAS:
+            # Cada lote fallado espera sus reintentos: no se gasta eso en todos.
+            log.warning("por_codigo: %s no contesta, los %d lotes que faltan van uno por uno", sitio, len(lotes) - n)
+            break
         if n:
             time.sleep(PAUSA_ENTRE_LOTES)
         try:
             respuesta = s.pedir(lote, sesion, cache_dir)
         except Exception as exc:
+            fallas += 1
             log.warning("por_codigo: lote %d/%d de %s falló, %d productos van uno por uno — %s",
                         n + 1, len(lotes), sitio, len(lote), exc)
             continue
+        fallas = 0
         if not any(isinstance(v, ProductRecord) or v == EN_OTRA_SUCURSAL for v in respuesta.values()):
             log.warning("por_codigo: lote %d/%d de %s volvió vacío, %d productos van uno por uno",
                         n + 1, len(lotes), sitio, len(lote))

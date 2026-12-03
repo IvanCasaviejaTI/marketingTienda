@@ -738,12 +738,20 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   (la simulación del carrito de VTEX con el vendedor de la sucursal; El Dorado
   pasa su RefId a skuId con el catálogo) y FarmaShop y Botiga de a 10 (búsqueda
   por SKU, su tope). Las cadenas van en paralelo, con 0,2 s entre lotes y
-  espera ante un 429. Lo que un lote bueno no trae no está cargado en esa
-  sucursal: queda igual que cuando la búsqueda de a uno no lo encuentra (se
-  marca el chequeo y sigue el último precio). El resto (las demás cadenas,
-  ítems sin código o sin sucursal, un lote que falló) se busca de a uno con su
-  término, como antes. Los dos caminos terminan en `aplicar_chequeo` (precio,
-  historial y aviso). Medido el 03/12/2026 desde Uruguay: ver el PR.
+  espera ante un 429. Cada ítem vuelve como si se hubiera buscado de a uno
+  (`chequear_item`): su precio si su sucursal lo tiene (en Ta-Ta y El Dorado,
+  calculado como lo muestra cada buscador: lo que se pesa, por pieza o por
+  kilo); «No está cargado en esta sucursal» si la cadena lo tiene en otra
+  (los que su sucursal no tiene se preguntan todos juntos a las demás); el
+  último precio si no está en ninguna. Va de a uno lo que el carrito no puede
+  dar igual: en VTEX, lo que la sucursal tiene sin stock; en El Dorado, lo que
+  tiene una promoción que solo da el carrito al juntar productos («2x$129»).
+  También va de a uno, con su término como antes, el resto: las demás
+  cadenas, los ítems sin código o sin sucursal y un lote que falló. Los dos
+  caminos terminan en `aplicar_chequeo` (precio, historial y aviso). Medido
+  el 03/12/2026 desde Uruguay con 1.002 productos (334 de GDU, de Ta-Ta y de
+  El Dorado): 40 s por lotes contra 21 min de a uno, con el mismo resultado
+  en los 1.002. A 40.000, cerca de media hora contra unas 14 horas.
 - **Estados:** spinner; vacíos con texto propio por pestaña ("Todavía no seguís
   ningún producto. Andá a Buscar precios…"); errores en toast.
 - **Celular:** sin clases responsive.
