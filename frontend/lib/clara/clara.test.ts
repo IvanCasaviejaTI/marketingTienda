@@ -43,8 +43,8 @@ import {
   esVoz, nuevoDetector, paso, reempezar, type CondicionesDelOido, type EventoDelTurno,
 } from './turno'
 import {
-  ARCHIVOS_DEL_MODELO, BYTES_TOTALES, MODELO_DEL_OIDO, MOTOR_DEL_OIDO, SIN_EMPEZAR, aMono, alAvisoDelOido, avance, avanzar, bajoTodo,
-  descargaNueva, faltaBajar, fijarRevision, limpiarLoQueEntendio, megas, motivoDelError, muestrasA16k, urlDelArchivo,
+  ARCHIVOS_DEL_MODELO, BYTES_TOTALES, DESCARGA_COLGADA_MS, MODELO_DEL_OIDO, MOTOR_DEL_OIDO, SIN_EMPEZAR, aMono, alAvisoDelOido, avance,
+  avanzar, bajoTodo, descargaNueva, faltaBajar, fijarRevision, limpiarLoQueEntendio, megas, motivoDelError, muestrasA16k, urlDelArchivo,
   type FaseDelOido, type MensajeDelOido,
 } from './oido-local'
 
@@ -686,6 +686,8 @@ igual('…y lo demás, que el equipo no puede', [
   'RangeError: WebAssembly.Memory(): could not allocate memory',
   'no available backend found. ERR: [wasm] RuntimeError: Aborted(CompileError: wasm validation error)',
 ].map(motivoDelError), ['equipo', 'equipo', 'equipo'])
+
+igual('una descarga colgada se da por perdida a los 30 s sin avanzar', DESCARGA_COLGADA_MS, 30_000)
 
 igual('a 16 kHz: 1,5 s son 24.000 muestras', muestrasA16k(1.5), 24_000)
 igual('…y nunca más de 30 s (lo que escucha Whisper de una vez)', muestrasA16k(45), 480_000)

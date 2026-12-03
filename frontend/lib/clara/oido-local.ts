@@ -101,6 +101,15 @@ export function faltaBajar(guardadas: readonly string[], urlDelMotor: string): n
 // La descarga
 // ---------------------------------------------------------------------------
 
+/**
+ * Si la descarga pasa este tiempo sin avanzar (la red se cayó sin cortar la
+ * conexión, o el worker no cargó), no pudo bajarse: Firefox espera más de
+ * 90 s sin avisar nada y quedaba «Preparando el oído…» con la barra quieta
+ * (revisión del 03/12/2026). Recargando, lo intenta de nuevo. No corre
+ * mientras arma el modelo («ya casi»): eso es del equipo, no de la red.
+ */
+export const DESCARGA_COLGADA_MS = 30_000
+
 /** Lo que se lleva bajado de cada archivo (bytes); el total es el que se sabe de antemano. */
 export type Descarga = { bajado: Record<string, number>; total: number }
 

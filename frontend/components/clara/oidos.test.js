@@ -10,7 +10,7 @@
  * Lo que se cuida: que no baje nada sin un toque, que primero mire el
  * micrófono, que al pausar o al irse no quede ningún micrófono prendido ni
  * el worker vivo (también si se pausa y se vuelve mientras se prepara el
- * oído o mientras pasa a texto).
+ * oído o mientras pasa a texto) y que una descarga colgada no quede colgada.
  *
  * Los .ts se cargan tal cual, pasados a CommonJS al vuelo con TypeScript;
  * `react` es el de prueba y `@/lib/api`, uno que no manda nada.
@@ -439,6 +439,51 @@ prueba('listo: avisa true y pasa a texto', async () => {
   const pedido = w.pedidos.find(x => x.tipo === 'transcribir')
   w.avisar({ tipo: 'texto', id: pedido.id, texto: 'hola', ms: 5 })
   ok('lo que entendió vuelve', (await comoVa(texto)) === 'hola')
+  l.comp.desmontar()
+})
+
+prueba('la descarga colgada: a los 30 s sin avanzar, no pudo (la descarga) y cierra el worker', async () => {
+  const l = montarElLocal()
+  l.dibujar()
+  const p = l.oido().preparar()
+  const w = nav.workers[0]
+  w.avisar({ tipo: 'progreso', archivo: ENC, cargado: 1_000_000 })
+  await pasar(29_000)
+  ok('a los 29 s sigue esperando', (await comoVa(p)) === 'esperando')
+  await pasar(1_500)
+  ok('a los 30 s: no pudo', (await comoVa(p)) === false)
+  const fase = l.dibujar().fase
+  ok('…por la descarga (pide recargar)', fase.fase === 'no_pudo' && fase.motivo === 'descarga', JSON.stringify(fase))
+  ok('…y el worker, cerrado', w.cerrado)
+  l.comp.desmontar()
+})
+
+prueba('el worker que nunca avisa nada (no cargó): también corta', async () => {
+  const l = montarElLocal()
+  l.dibujar()
+  const p = l.oido().preparar()
+  await pasar(31_000)
+  ok('no pudo', (await comoVa(p)) === false)
+  l.comp.desmontar()
+})
+
+prueba('mientras avanza no corta, y armando el modelo («ya casi») tampoco', async () => {
+  const l = montarElLocal()
+  l.dibujar()
+  const p = l.oido().preparar()
+  const w = nav.workers[0]
+  for (let s = 1; s <= 5; s++) {
+    await pasar(20_000)
+    w.avisar({ tipo: 'progreso', archivo: ENC, cargado: s * 1_000_000 })
+  }
+  ok('a los 100 s, bajando de a poco, sigue', (await comoVa(p)) === 'esperando')
+  w.avisar({ tipo: 'cargando' })
+  // Un avance atrasado que llega después de «ya casi» no vuelve a vigilar.
+  w.avisar({ tipo: 'progreso', archivo: ENC, cargado: 6_000_000 })
+  await pasar(120_000)
+  ok('armando el modelo 2 minutos, sigue', (await comoVa(p)) === 'esperando')
+  w.avisar({ tipo: 'listo' })
+  ok('y queda listo', (await comoVa(p)) === true)
   l.comp.desmontar()
 })
 
