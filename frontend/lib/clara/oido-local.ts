@@ -27,7 +27,8 @@ import type { OidoElegido } from './turno'
  * Hugging Face. Medido el 03/12/2026 con 8 frases de Clara dichas por 4
  * voces en castellano (Edge: Valentina de Uruguay, Elena y Tomás de
  * Argentina; Windows: Helena), en Firefox 161: entiende mal 17 de cada 100
- * palabras (tiny, 29) y tarda unos 3,6 s por frase en esta PC (tiny, 1,8 s).
+ * palabras (tiny, 29) y tarda unos 3,6 s por frase en una notebook con un
+ * Ryzen 5 7430U (tiny, 1,8 s); en una PC más vieja, más.
  * Tiny pesa la mitad (44 MB), pero no entiende «armame un texto para el
  * banner» ni «¿qué tareas tengo?».
  */
