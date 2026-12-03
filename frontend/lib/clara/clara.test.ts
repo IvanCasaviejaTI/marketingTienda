@@ -30,7 +30,10 @@ import {
   cuadrosPorSegundo, seTraba, factorDeVolumen, parpadeo, pesosDeBoca, poseEn, sacada, suave, tramoEn, trasMedir, visemaOculus,
 } from './escena3d'
 import { silabear } from './silabas'
-import { bocaEn, canalDeBoca, planDeBoca, relojSuave, salidaDeBoca, seguirReloj } from './boca3d'
+import { bocaEn, canalDeBoca, planDeBoca, relojSuave, salidaDeBoca, seguirReloj, type PlanDeBoca } from './boca3d'
+import { Vida, campana, curvaDeParpadeo, fbm, resorte, ruido, senalesNuevas } from './vida'
+import { AMPLITUD, Captura } from './captura'
+import type { Cara } from './estado'
 import {
   aPedir, bordesDeLaVoz, envolvente, esElTopeDelDia, estirarLinea, formatoDeGrabacion, lineaParaElAudio, marcar, msDeLaFrase,
   nivelDeLaFrase,
@@ -594,6 +597,82 @@ let quieto = 100
 for (let i = 0; i < 60; i++) quieto = seguirReloj(r3dC, 1, 100, 16.7)
 ok(`con la voz en pausa, la boca no se escapa (${Math.round(quieto - 100)} ms de más)`, quieto - 100 <= 61)
 igual('otra frase: arranca de cero', seguirReloj(r3dC, 2, 10, 16), 10)
+
+console.log('La cara 3D: resortes y ruido')
+const xr = [0], vr = [0]
+let sePaso = false
+for (let i = 0; i < 120; i++) { resorte(xr, vr, 0, 1, 0.05, 1 / 60); if (xr[0] > 1 + 1e-6) sePaso = true }
+ok('el resorte llega sin pasarse', !sePaso && Math.abs(xr[0] - 1) < 1e-3)
+const xa = [0], va = [0], xb = [0], vb = [0]
+for (let i = 0; i < 60; i++) resorte(xa, va, 0, 1, 0.1, 1 / 60)
+for (let i = 0; i < 144; i++) resorte(xb, vb, 0, 1, 0.1, 1 / 144)
+ok('el resorte da lo mismo a 60 y a 144 cuadros por segundo', Math.abs(xa[0] - xb[0]) < 0.02)
+const xm = [0], vm = [0]
+resorte(xm, vm, 0, 1, 0.1, 0.1)
+ok('en una semivida recorre cerca de la mitad del camino', xm[0] > 0.35 && xm[0] < 0.65)
+let rmin = 0, rmax = 0
+for (let t = 0; t < 200; t += 0.013) { const n = fbm(t, 3); rmin = Math.min(rmin, n); rmax = Math.max(rmax, n) }
+ok(`el ruido de la cabeza queda entre -1 y 1 (${rmin.toFixed(2)} a ${rmax.toFixed(2)})`, rmin >= -1 && rmax <= 1 && rmax - rmin > 0.8)
+igual('el ruido se repite con la misma semilla', ruido(3.7, 2), ruido(3.7, 2))
+igual('el parpadeo: abierto, cerrado y abierto', [curvaDeParpadeo(0), curvaDeParpadeo(0.09), curvaDeParpadeo(0.3)], [0, 1, 0])
+igual('una campana: sube, se sostiene y baja', [campana(0, 0.1, 1, 0.2), campana(0.5, 0.1, 1, 0.2), campana(1.2, 0.1, 1, 0.2)], [0, 1, 0])
+
+console.log('La cara 3D: la vida (parpadeo, mirada y cabeza)')
+const simular = (cara: Cara, hablando: boolean, segundos: number, plan: PlanDeBoca | null = null, semilla = 1, reducido = false) => {
+  const vida = new Vida(semilla)
+  const s = senalesNuevas()
+  const filas: { t: number; parpadeo: number; cabeceo: number; giro: number; inclinacion: number; cejas: number; ojoX: number }[] = []
+  for (let t = 0; t < segundos; t += 1 / 60) {
+    const ms = plan ? ((t * 1000) % (plan.duracion + 800)) - 400 : null
+    vida.paso(t, 1 / 60, { cara, hablando, plan: plan && ms !== null && ms >= 0 && ms <= plan.duracion ? plan : null, msBoca: ms !== null && ms >= 0 ? ms : null, reducido }, s)
+    filas.push({ t, parpadeo: s.parpadeo, cabeceo: s.cabeceo, giro: s.giro, inclinacion: s.inclinacion, cejas: s.cejas, ojoX: s.ojoX })
+  }
+  return filas
+}
+const cerrados = (f: { parpadeo: number }[]) => f.filter((x, i) => x.parpadeo >= 0.99 && (i === 0 || f[i - 1].parpadeo < 0.99)).length
+const quieta60 = simular('inicio', false, 60)
+const hablando60 = simular('hablando', true, 60, plan3d)
+const pm = cerrados(quieta60), ph = cerrados(hablando60)
+ok(`parpadea como una persona: ${pm} por minuto en espera, ${ph} hablando (más hablando, entre 12 y 32)`, pm >= 10 && pm <= 26 && ph > pm && ph <= 34)
+ok('el parpadeo va de 0 a 1', hablando60.every(x => x.parpadeo >= 0 && x.parpadeo <= 1))
+const rango = (f: { cabeceo: number }[], k: 'cabeceo' | 'giro' | 'inclinacion') => {
+  const v = f.map(x => (x as Record<string, number>)[k] * 180 / Math.PI)
+  return Math.max(...v) - Math.min(...v)
+}
+const rc = rango(hablando60, 'cabeceo')
+ok(`hablando, la cabeza asiente en los énfasis (recorrido del cabeceo ${rc.toFixed(1)}°, entre 2 y 8)`, rc >= 2 && rc <= 8)
+ok('hablando, las cejas suben (énfasis y preguntas)', Math.max(...hablando60.map(x => x.cejas)) >= 0.3)
+const pensando3d = simular('pensando', false, 5)
+ok('pensando mira arriba al costado', pensando3d[200].ojoX > 0.15)
+ok('escuchando ladea la cabeza', simular('escuchando', false, 3)[100].inclinacion < -0.04)
+const reducida = simular('inicio', false, 10, null, 1, true)
+ok('con movimiento reducido, quieta (sin parpadeo ni ruido)', reducida.every(x => x.parpadeo === 0 && x.cabeceo === reducida[0].cabeceo && x.giro === 0))
+igual('la misma semilla, la misma animación (las capturas se repiten)', simular('hablando', true, 4, plan3d, 5).map(x => x.cabeceo), simular('hablando', true, 4, plan3d, 5).map(x => x.cabeceo))
+
+console.log('La cara 3D: la captura de movimiento (las tomas de Rocketbox)')
+const clipsDePrueba = [{ nombre: 'hablar', duracion: 27 }, { nombre: 'hablar2', duracion: 27 }, { nombre: 'escuchar', duracion: 21 }]
+const cap = new Captura(clipsDePrueba, 3)
+cap.paso(1 / 60, 'hablando')
+const activas = () => cap.tomas.filter(x => x.activa)
+ok('al empezar suena una toma de hablar, de lleno', activas().length === 1 && cap.tomas.some(x => x.activa && x.peso === 1 && clipsDePrueba[x.clip].nombre.startsWith('hablar')))
+for (let i = 0; i < 30; i++) cap.paso(1 / 60, 'escuchando')
+ok('al pasar a escuchar, se funden las dos (sin saltos)', activas().length === 2 && activas().every(x => x.peso > 0 && x.peso < 1))
+for (let i = 0; i < 60; i++) cap.paso(1 / 60, 'escuchando')
+ok('…y después queda solo la de escuchar', activas().length === 1 && clipsDePrueba[activas()[0].clip].nombre === 'escuchar' && activas()[0].peso === 1)
+let llegoAlFinal = false
+let sumaMala = false
+for (let i = 0; i < 60 * 90; i++) {
+  cap.paso(1 / 60, 'escuchando')
+  for (const x of cap.tomas) if (x.activa && x.meta === 1 && x.t >= clipsDePrueba[x.clip].duracion) llegoAlFinal = true
+  const total = cap.tomas.reduce((s, x) => s + (x.activa ? x.peso : 0), 0)
+  if (Math.abs(total - 1) > 0.02) sumaMala = true
+}
+ok('en 90 s ninguna toma llega al final: antes se funde con otra', !llegoAlFinal)
+ok('los pesos suman siempre 1 (nunca vuelve de golpe a la pose quieta)', !sumaMala)
+ok('cada cara se marca distinto: hablando más que en espera, descansando apenas', AMPLITUD.hablando > AMPLITUD.inicio && AMPLITUD.inicio > AMPLITUD.descansando)
+const sinClips = new Captura([], 1)
+sinClips.paso(1 / 60, 'hablando')
+ok('sin tomas en el modelo, no hace nada', !sinClips.hayTomas && sinClips.tomas.every(x => !x.activa))
 
 }
 
