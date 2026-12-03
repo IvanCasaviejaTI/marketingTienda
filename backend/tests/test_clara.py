@@ -883,6 +883,37 @@ def test_si_la_api_rechaza_la_herramienta_repite_sin_ella_y_no_la_ofrece_por_un_
     assert len(app.registrados) == 1
 
 
+@pytest.mark.parametrize("estado, mensaje", [
+    (400, "messages.1.content: text must be non-empty"),
+    (404, "model: claude-sonet-5"),
+    (403, "This API key does not have permission"),
+])
+def test_un_rechazo_que_no_es_por_la_busqueda_no_la_apaga(monkeypatch, estado, mensaje):
+    """Revisión del 03/12/2026: cualquier 400, 403 o 404 al abrir el pedido
+    apagaba la búsqueda por una hora para todos, aunque fuera otra cosa (un
+    historial que la API no acepta, MODELO_IA mal escrito, una clave sin
+    permiso). Si sin la herramienta también falla, era otra cosa: la
+    búsqueda sigue y la persona ve el aviso de siempre."""
+    import httpx
+
+    pedidos = []
+
+    async def manejar(request):
+        pedidos.append(json.loads(request.content))
+        return httpx.Response(estado, json={"type": "error", "error": {"type": "invalid_request_error", "message": mensaje}})
+
+    class Rechaza:
+        def cliente(self):
+            return _cliente_con_manejador(manejar)
+
+    app = _app(ANA, monkeypatch, Rechaza())
+    eventos = _eventos(app.cliente.post("/clara/hablar", json=PEDIDO))
+    assert eventos == [{"tipo": "error", "detalle": "Se cortó la comunicación con la IA."}]
+    assert ["tools" in p for p in pedidos] == [True, False]
+    # La próxima respuesta la sigue ofreciendo.
+    assert clara.herramientas() == [clara.BUSQUEDA_WEB]
+
+
 def test_si_la_api_pausa_el_turno_sigue_donde_quedo(monkeypatch):
     """Con una herramienta de servidor, la API puede pausar un turno largo
     (pause_turn): se le devuelve lo que llegó y sigue; el uso se suma."""

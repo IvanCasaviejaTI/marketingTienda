@@ -69,7 +69,10 @@ AUDIO_MUY_LARGO = "Fue muy largo para escucharlo de una: decímelo en partes."
 AUDIO_RARO = "Ese audio no lo entiendo."
 
 # Errores de la API al abrir el pedido que pueden ser por la búsqueda web (la
-# organización no la tiene habilitada): se repite sin la herramienta.
+# organización no la tiene habilitada): se repite sin la herramienta. Solo si
+# así anda era la búsqueda y se la apaga; si no, el problema es otro (un
+# historial que la API no acepta, MODELO_IA mal escrito, una clave sin
+# permiso) y la búsqueda queda como estaba.
 _RECHAZOS_DE_LA_HERRAMIENTA = (anthropic.BadRequestError, anthropic.PermissionDeniedError, anthropic.NotFoundError)
 
 
@@ -188,7 +191,8 @@ async def _respuesta(system: list[dict], mensajes: list[dict], user_id: int, her
       empezar (conexión, 429, 5xx). A mitad del stream no: se repetiría lo que
       ya se dijo.
     - La búsqueda web: si la API rechaza el pedido al abrirlo y llevaba la
-      herramienta, se repite una vez sin ella (y por una hora no se ofrece).
+      herramienta, se repite una vez sin ella; si así anda, por una hora no
+      se ofrece (si tampoco anda, era otra cosa y la búsqueda sigue).
       Si la API pausa el turno (pause_turn, una búsqueda larga), se le
       devuelve lo que llegó para que siga, hasta clara.MAX_VUELTAS.
     - El tiempo máximo (clara.TIEMPO_MAXIMO_S) se pone en la espera de cada
@@ -232,11 +236,14 @@ async def _respuesta(system: list[dict], mensajes: list[dict], user_id: int, her
                 except _RECHAZOS_DE_LA_HERRAMIENTA as exc:
                     if "tools" not in pedido or dijo_algo:
                         raise
-                    logger.warning("clara: la API rechazó la búsqueda web (%s); sigo sin ella", type(exc).__name__)
-                    clara.apagar_busqueda()
+                    logger.warning("clara: la API rechazó el pedido con la búsqueda web (%s); pruebo sin ella",
+                                   type(exc).__name__)
                     pedido = {k: v for k, v in pedido.items() if k != "tools"}
                     pedido["system"] = _sin_la_busqueda(pedido["system"])
+                    # Si sin la herramienta también falla, el problema es otro:
+                    # el error sigue de largo y la búsqueda no se toca.
                     stream = await pila.enter_async_context(cliente.messages.stream(**pedido))
+                    clara.apagar_busqueda()
                 while True:
                     restante = limite - reloj.time()
                     if restante <= 0:
