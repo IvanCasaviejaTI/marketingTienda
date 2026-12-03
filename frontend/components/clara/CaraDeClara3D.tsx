@@ -297,6 +297,7 @@ export default function CaraDeClara3D({
 // nada se mueve.
 const ESTILOS = `
 .clara3d { position: relative; aspect-ratio: 9 / 10; border-radius: 1.5rem; overflow: hidden; isolation: isolate;
+  container-type: inline-size;
   background: radial-gradient(120% 80% at 50% 30%, #1e1b4b 0%, #0f172a 55%, #020617 100%);
   box-shadow: 0 24px 60px -24px rgba(30, 27, 75, .55), 0 0 0 1px rgba(99, 102, 241, .25);
   --acento-suave: color-mix(in srgb, var(--acento) 18%, transparent); }
@@ -334,7 +335,7 @@ const ESTILOS = `
 .clara3d-hud .cargando { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
   font: 600 12px/1.3 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .14em; text-transform: uppercase;
   color: rgba(226, 232, 240, .8); white-space: nowrap; animation: clara3d-latir 1.6s ease-in-out infinite; }
-.clara3d-hud .chip { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+.clara3d-hud .chip { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
   padding: 8px 14px 8px 12px; border-radius: 999px; background: rgba(2, 6, 23, .6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   border: 1px solid color-mix(in srgb, var(--acento) 45%, transparent); color: #e2e8f0; white-space: nowrap;
   font: 600 11px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; }
@@ -345,13 +346,15 @@ const ESTILOS = `
 .clara3d-hud .ondas i:nth-child(4) { animation-delay: -.7s } .clara3d-hud .ondas i:nth-child(5) { animation-delay: -.9s }
 .clara3d[data-estado="pensando"] .clara3d-hud .ondas i { animation-duration: 1.8s; height: 25%; }
 .clara3d:is([data-estado="inicio"], [data-estado="en_pausa"], [data-estado="sin_oido"], [data-estado="descansando"]) .clara3d-hud .ondas i { animation: none; }
-.clara3d-hud .ia { position: absolute; right: 30px; bottom: 32px; font: 600 9.5px/1.25 ui-monospace, "Cascadia Mono", Consolas, monospace;
-  letter-spacing: .12em; color: rgba(148, 163, 184, .85); text-align: right; text-transform: uppercase; max-width: 9rem; }
-@media (max-width: 480px) {
-  /* En el celular no entra al lado del chip: va abajo, centrada y con fondo (se lee sobre la ropa). */
-  .clara3d-hud .chip { bottom: 34px; }
-  .clara3d-hud .ia { right: auto; left: 50%; bottom: 8px; transform: translateX(-50%); max-width: none; white-space: nowrap;
-    text-align: center; font-size: 8.5px; padding: 3px 9px; border-radius: 999px; background: rgba(2, 6, 23, .6); }
+/* «Asistente virtual hecha con IA», siempre en su renglón, debajo del chip, centrada y con fondo (se
+   lee sobre la ropa). Al costado del chip se pisaban: en la página el panel mide como mucho 480 px
+   (30rem) y en una notebook unos 360 (62vh), y con «Descansando» o «Standing by» ya no entraba
+   (revisión del 03/12/2026). */
+.clara3d-hud .ia { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); white-space: nowrap;
+  font: 600 9px/1.25 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .12em; color: rgba(148, 163, 184, .9);
+  text-align: center; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; background: rgba(2, 6, 23, .6); }
+/* Con el panel angosto (por su ancho, no el de la ventana), los rótulos de arriba más cerca del borde. */
+@container (max-width: 460px) {
   .clara3d-hud .arriba-izq { left: 24px; top: 24px; } .clara3d-hud .arriba-der { right: 24px; top: 24px; }
 }
 @keyframes clara3d-girar { to { transform: rotate(360deg); } }
