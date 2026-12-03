@@ -5,7 +5,7 @@ plataforma con las cuentas del equipo, la agencia y un local. Lo mantiene el
 Equipo nocturno cada noche (ver `.claude/skills/cuaderno-de-hallazgos/SKILL.md`
 en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detalle.
 
-**Resumen:** 99 abiertos · 0 en curso (planeado para el 03/12: «hoy» en Uruguay, H-133, H-134) · 37 hechos · 1 descartado. Última noche: 03/12/2026 (jueves): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular: «Fiesta de fin de año», Banners Header + Carrito con adjunto y vence hoy, entrega sin el Carrito, pedido de cambios con marca, corrección y aprobación; segunda tarea entregada solo con link; zona «Materiales, precios, cenefas»: portada de Materiales, cenefas de Redexpres de punta a punta con plantilla nueva, Tinín y RRSS en el celular, Buscar precios; barrido con datos en notebook y celular claro). 2 nuevos: H-136 ⚪, H-137 🟡. Pasan a Hechos H-002, H-131, H-135 (confirmados en pantalla), H-094 y H-098 (ya no pasan). Siguen H-132 (solo la tarjeta), H-133, H-134, H-112, H-050, H-115, H-075, H-047, H-079, H-064, H-003. Antes: 01/12, 5 nuevos (H-131…H-135).
+**Resumen:** 103 abiertos · 3 en curso (rama `nocturno/2026-12-03`: «hoy» en Uruguay, H-133, H-134) · 38 hechos · 1 descartado. Última noche: 03/12/2026 (jueves): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular; zona «Materiales, precios, cenefas»; barrido con datos en notebook y celular claro), Lucía (revisión visual) y Martina a ciegas (pedir un video a la agencia: lograda con dificultad; cenefas de Redexpres: no terminada). 6 nuevos: H-141 🟠 (contraseña en la dirección si el login no terminó de cargar), H-138 🟠, H-137 🟡, H-139 🟡, H-140 🟡, H-136 ⚪. Pasan a Hechos H-002, H-131, H-135 (confirmados en pantalla), H-094 y H-098 (ya no pasan). Antes: 01/12, 5 nuevos (H-131…H-135).
 
 > Arranque (24/11/2026): los confirmados salen del primer recorrido de prueba
 > del entorno y de leer el código; los «para confirmar» salen del mapa de la
@@ -16,7 +16,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 
 ## En curso
 
-**Planeado para la noche del 03/12** (pedido de Ivan del 01/12; la del 02/12 no se trabajó): 1) que «hoy» use el día de Uruguay (`hoyIso()`/`diaDeHoy()` de `frontend/lib/calendario/fechas.ts` desde `diaEnUruguay()`, con prueba de la medianoche); 2) H-133 (pestañas de Tinín cortadas en el celular); 3) H-134 («Arrastrá» en el celular en Validación de RRSS). Sofía confirmó en pantalla el 03/12 que H-133 y H-134 siguen pasando. La rama la pone la segunda vuelta.
+**Noche del 03/12** (rama `nocturno/2026-12-03`; pedido de Ivan del 01/12; elegidas, construidas por Bruno y en prueba con Ramiro): 1) que «hoy» use el día de Uruguay (`hoyIso()`/`diaDeHoy()` de `frontend/lib/calendario/fechas.ts` desde `diaEnUruguay()`, con prueba de la medianoche); 2) H-133 (pestañas de Tinín cortadas en el celular); 3) H-134 («Arrastrá» en el celular en Validación de RRSS). Sofía confirmó en pantalla el 03/12 que H-133 y H-134 seguían pasando. Siguen descriptos en Abiertos hasta que entren a `main`.
 
 **Puesta al día (03/12, verificado con `git log origin/main`):** ya están en `main` los PR #105 (noche del 01/12), #106 (link y nombres de pedidos), #108 (tarjetas, parte 1), #112 y #113 (Redexpres: aviso al local, confirmar dentro de la pantalla, buscador en la Planilla, «Volver a abrir» y meses tocables) y #124 (los archivos de la agencia se nombran solos: pieza + medida). Lo que se vio en pantalla el 03/12:
 - **Pasan a Hechos:** H-002 (#105), H-131 y H-135 (#106), H-094 (ya no pasa con las tarjetas del #108) y H-098 (cuatro noches sin repetirse).
@@ -45,6 +45,17 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 > **Orden del 27/11 noche** (varias mejoras por noche, en una sola rama; fuera de lo que toca «Tarjetas»: ficha, revisión y entrega, H-089, H-094, H-097, H-113, H-114, H-123, H-127, H-128): 1) Administración a la vista en el menú (H-126); 2) arrastrar a Finalizado no aprueba sin mirar + la Guía dice la verdad (H-005, H-124); 3) Mi pedido no acepta negativos sin avisar (H-085); 4) el local no llena «Cambiar contraseña» para nada (H-084); 5) «Reintentar las que fallaron» en RRSS (H-122); 6) carteles «sin acceso» con la palabra justa y un solo estilo (H-003); 7) Administración en palabras (H-061, H-125).
 
 > **Orden del 01/12 noche** (hasta tres mejoras en una rama; fuera de «Tarjetas»: ficha, revisión y entrega, H-089, H-094, H-097, H-113, H-114, H-123, H-127, H-128, H-135; H-005 espera a «Tarjetas»): 1) Materiales se lee (H-002); 2) pedidos con nombre propio (H-131); 3) «vence hoy» en Mis tareas (H-132); 4) «1 acción» y plurales que quedaron (H-029, parte de H-061); 5) letra gris y botones apagados en Diccionario, Convertidor y Cuentas (H-069, H-116); 6) Tinín y RRSS en el celular (H-133, H-134).
+
+> **Orden del 03/12 noche** (fuera de lo En curso): 1) la contraseña no queda en la dirección (H-141, 🟠 seguridad, chico: `method="post"` en los tres formularios de entrada); 2) Historial de generaciones usable en el celular (H-138); 3) pedir «Otra cosa» sin que la agencia lea «sin detalles» (H-137, con lo de Martina en H-047); 4) cenefas sin dudas al cargar (H-115 + H-112 + H-050, paquete); 5) la tarjeta dice «vence hoy» (resto de H-132, zona «Tarjetas» libre); 6) menú y celular (H-140, H-139, H-026); 7) el resto, como estaba.
+
+### H-141 · Si la página de entrada todavía no terminó de cargar, al tocar «Ingresar» el mail y la contraseña quedan escritos en la barra de direcciones
+- **Gravedad:** 🟠 Traba (seguridad) · **Quién:** todos (equipo, agencias, locales) · **Dónde:** `/login`, notebook y celular, con conexión lenta o mientras la web se actualiza
+- **Qué ve una persona:** abre Core Tienda, escribe el mail y la contraseña y toca «Ingresar» antes de que la página termine de cargar (se ve sin estilos o tarda). No entra, y arriba la dirección pasa a ser `…/login?email=…&password=…` con la contraseña a la vista.
+- **Por qué importa:** la contraseña queda en el historial del navegador (en una compu compartida del local, cualquiera la ve), se puede copiar sin querer al pasar un link y viaja en la dirección. Pasa justo cuando la conexión es mala, como en un local.
+- **Cómo repetirlo:** entrar a `/login` con JavaScript apagado (o mientras la web se está rearmando) → escribir mail y clave → Enter. Lo vio Martina a ciegas (el login cargó sin estilos) y lo repitió Sofía el 03/12 con datos inventados (`persona@ejemplo.com`), y otra vez sin querer con la cuenta de pruebas mientras la web se rearmaba.
+- **Evidencia:** ![H-141](recorridos/2026-12-03/H-141.jpg) · en el código, `frontend/app/(auth)/login/page.tsx:146`: `<form onSubmit={handleLogin}>` sin `method="post"`, y los campos tienen `name="email"` y `name="password"`: sin JavaScript el navegador manda el formulario por GET.
+- **Idea de arreglo:** `method="post"` en el formulario (y lo mismo en Olvidé mi contraseña y Nueva contraseña, que tampoco lo tienen); que el botón esté apagado hasta que la página termine de cargar.
+- **Visto:** 03/12 (Martina a ciegas; Sofía lo repitió)
 
 ### H-089 · «Comparar con la versión 1» pone lado a lado dos piezas distintas
 - **Gravedad:** 🟠 Traba · **Quién:** equipo (quien revisa) · **Dónde:** ficha de la tarjeta → Revisar ahora → «Comparar con la versión 1», notebook
@@ -209,7 +220,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** ![H-115](recorridos/2026-11-26/H-115.jpg)
 - **Idea de arreglo:** ~~no dejar seguir sin vigencia~~ → **Ivan (26/11, mail): «La vigencia no debería ser obligatoria, bajemos la importancia ya que muchas cenefas lo traen implícito en su diseño».** Sacar el asterisco, ejemplo en el campo («Ej.: Válido del 27/11 al 29/11») y aclarar que «Guardar» es solo para recordarlo. Baja de 🟠 a 🟡. Va en paquete con H-112.
 - **Ojo (26/11, PR #101):** Tienda Inglesa ya no tiene tipos de cenefa (Rompe Precios, Pruebas y los demás se borraron a pedido de Ivan; Redexpres quedó igual). Para repetirlo, creá un tipo nuevo en Tienda Inglesa o usá Redexpres; si ya no aplica, cerralo.
-- **Visto:** 26/11 noche (Martina a ciegas) · 03/12 (Sofía, en Redexpres: sigue «Vigencia *» vacía sin ejemplo y deja generar igual)
+- **Visto:** 26/11 noche (Martina a ciegas) · 03/12 (Sofía, en Redexpres: sigue «Vigencia *» vacía sin ejemplo y deja generar igual) · 03/12 (Martina a ciegas, cenefas de Redexpres con vigencia del 4 al 7/12, facilidad 2/7: el campo es angosto, no dice el formato y el «Guardar» de la lista la confundió; además «Generar y descargar PPTX» no dice que es para imprimir, y «cocarda» y «PPTX» no se entienden; no terminó porque el selector de archivos no anda en su herramienta)
 
 ### H-043 · Una plantilla armada en el editor no aparece al hacer cenefas
 - **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dónde:** Editor `/materiales/cenefas/v2` y Cenefas → Pruebas, notebook
@@ -325,7 +336,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Por qué importa:** hace dudar en el primer paso de pedir algo.
 - **Cómo repetirlo:** equipo → acción → Crear tarea.
 - **Evidencia:** ![H-047](auditoria-2026-11-25/img/H-047.jpg)
-- **Visto:** 25/11 (Sofía, Martina y Lucía) · 26/11 (sigue) · 26/11 noche (sigue) · 27/11 (sigue) · 03/12 (sigue)
+- **Visto:** 25/11 (Sofía, Martina y Lucía) · 26/11 (sigue) · 26/11 noche (sigue) · 27/11 (sigue) · 03/12 (sigue) · 03/12 (Martina a ciegas: tocar «Otra cosa» le sacó «Pantallas», que había elegido, sin avisar)
 
 ### H-022 · En la tarea, quién la hace y el responsable se ven cortados
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** ficha de la acción, tarea desplegada, `/calendario`, notebook 1366×768
@@ -822,7 +833,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Cómo repetirlo:** equipo → acción → Crear tarea → «Otra cosa» → escribir en «Qué hay que hacer» → Quién la hace: Agencia de prueba → Crear tarea (sin tocar «Detalle») → agencia → abrir la tarjeta.
 - **Evidencia:** ![H-137](recorridos/2026-12-03/H-137.jpg) (lo que ve la agencia; del lado del equipo, captura 007 de Sofía: «Otra cosa» con el campo «Qué hay que hacer»)
 - **Idea de arreglo:** que «Qué hay que hacer» se llame «Nombre del pedido» o que, sin detalle, la tarjeta muestre ese texto en «Lo que se pidió» en lugar de «no tiene detalles».
-- **Visto:** 03/12 (Sofía)
+- **Visto:** 03/12 (Sofía) · 03/12 (Martina a ciegas, equipo en la notebook, «pedile un video a la agencia»: lograda con dificultad, ~14 pasos, facilidad 4/7; puso el pedido en el nombre hasta descubrir «Detalle (opcional)»; dudó porque la acción ya tenía un «Video para pantallas» aprobado con el mismo nombre; Horizontal/Vertical sin ayuda; «Le toca a Agencia: mandar a aprobar» antes de que la agencia haga nada le sonó raro; capturas `martina/002`–`014`)
 
 ### H-136 · La corrección de la agencia llega con el mismo aviso que el primer envío
 - **Gravedad:** ⚪ Detalle · **Quién:** equipo (quien revisa) · **Dónde:** campanita «Notificaciones», notebook
