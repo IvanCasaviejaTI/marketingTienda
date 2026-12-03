@@ -538,8 +538,9 @@ Acá se escriben sin el prefijo.
   pedir cuando se entrega o decide algo).
 - **Estados:** cargando: esqueleto con la forma de la lista ("Cargando tus tareas…"); sin permiso: "No
   tenés acceso al calendario."; vacío, una frase adentro del recuadro: "Todavía no te asignaron ninguna
-  tarea. Cuando alguien te asigne una, te llega un aviso y aparece acá." o "No te queda nada pendiente
-  en X." (no se muestran si algo falló); si «Te toca» queda vacío y hay esperando, "Nada por ahora.";
+  tarea. Cuando alguien te asigne una, te llega un aviso y aparece acá." o, al día, "Nada por ahora." (el
+  renglón de arriba ya dice "No tenés nada pendiente en X."; ninguna si algo falló); si «Te toca» queda
+  vacío y hay esperando, también "Nada por ahora.";
   falla: aviso fijo arriba con «Probar de nuevo»; error al guardar: toast "No se pudo guardar el
   cambio." y recarga.
 - **Celular:** en la barra de abajo; cada fila apilada: el control, el título y la fecha arriba, y

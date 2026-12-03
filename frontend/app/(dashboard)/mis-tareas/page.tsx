@@ -241,9 +241,11 @@ export default function MisTareasPage() {
         onAbrir={id => abrir(id, "ver")}
         vacio={vacio && (
           <p className={`px-4 py-6 text-sm ${TEXTO_SUAVE}`}>
+            {/* Al día, el renglón de arriba ya dice «No tenés nada pendiente en X.»:
+                acá no se repite. */}
             {vacio === "sinAsignar"
               ? "Todavía no te asignaron ninguna tarea. Cuando alguien te asigne una, te llega un aviso y aparece acá."
-              : `No te queda nada pendiente${mundo ? ` en ${mundo.nombre}` : ""}.`}
+              : "Nada por ahora."}
           </p>
         )}
       />}

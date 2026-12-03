@@ -34,13 +34,18 @@ export function Lista({ grupos, hoy, nombreDeTipo, verHechas, onVerHechas, onTil
   const filas = (lista: FilaDeMisTareas[]) => lista.map(f => (
     <Fila key={f.id} fila={f} hoy={hoy} nombreDeTipo={nombreDeTipo(f.tipo)} onTildar={onTildar} onEstado={onEstado} onAbrir={onAbrir} />
   ))
-  // La primera banda redondea arriba si no hay títulos de columna (celular)
-  // y la última abajo, cerrada: sin overflow-hidden, el gris taparía la esquina.
+  // Los títulos de columna, solo si hay filas a la vista: con todo hecho y
+  // plegado no hay columnas que nombrar.
+  const conTitulos = abiertas > 0 || (hechas.length > 0 && verHechas)
+  // La primera banda redondea arriba si no tiene los títulos de columna
+  // encima, y la última abajo, cerrada: sin overflow-hidden, el gris taparía
+  // la esquina.
   const primera: 'teToca' | 'esperando' | 'hechas' = abiertas > 0 ? 'teToca' : 'hechas'
+  const redondeo = conTitulos ? 'celular' : 'siempre'
 
   return (
     <div className={RECUADRO}>
-      {(abiertas > 0 || hechas.length > 0) && (
+      {conTitulos && (
         <div aria-hidden className={`hidden gap-x-3 border-b px-4 py-2 text-xs font-semibold ${LINEA} ${TEXTO_SUAVE} xl:grid ${COLUMNAS_DE_MIS_TAREAS}`}>
           <span />
           <span>Tarea</span>
@@ -54,7 +59,7 @@ export function Lista({ grupos, hoy, nombreDeTipo, verHechas, onVerHechas, onTil
       {vacio}
 
       {abiertas > 0 && (
-        <Grupo titulo="Te toca" cuenta={teToca.length} primera={primera === 'teToca'}>
+        <Grupo titulo="Te toca" cuenta={teToca.length} primera={primera === 'teToca' && !vacio ? redondeo : undefined}>
           {teToca.length > 0
             ? filas(teToca)
             // Para que se entienda que no se perdió: hoy no le toca nada.
@@ -68,7 +73,7 @@ export function Lista({ grupos, hoy, nombreDeTipo, verHechas, onVerHechas, onTil
         <Grupo
           titulo={<>Hechas <span className={`font-normal ${TEXTO_SUAVE}`}>· últimos 30 días</span></>}
           cuenta={hechas.length}
-          primera={primera === 'hechas' && !vacio}
+          primera={primera === 'hechas' && !vacio ? redondeo : undefined}
           plegable={{ abierto: verHechas, onCambiar: onVerHechas }}
         >
           {filas(hechas)}
@@ -79,10 +84,12 @@ export function Lista({ grupos, hoy, nombreDeTipo, verHechas, onVerHechas, onTil
 }
 
 /** Un grupo: su banda gris (fija arriba al desplazarse) y sus filas. */
-function Grupo({ titulo, cuenta, primera = false, plegable, children }: {
+function Grupo({ titulo, cuenta, primera, plegable, children }: {
   titulo: ReactNode
   cuenta: number
-  primera?: boolean
+  /** Es lo primero del recuadro: redondea arriba. 'celular': solo hasta 1280,
+   *  donde arriba van los títulos de columna. */
+  primera?: 'siempre' | 'celular'
   /** «Hechas»: la banda es un botón que abre y cierra. */
   plegable?: { abierto: boolean; onCambiar: (abierto: boolean) => void }
   children: ReactNode
@@ -91,7 +98,8 @@ function Grupo({ titulo, cuenta, primera = false, plegable, children }: {
   const abierto = plegable ? plegable.abierto : true
   // -mt-px: la línea de arriba se apoya sobre la de lo anterior (una sola línea).
   const banda = `sticky top-0 z-10 -mt-px flex min-h-[40px] items-center border-y bg-slate-100 text-sm font-semibold dark:bg-slate-800 ${LINEA} ${TEXTO} `
-    + `${primera ? 'rounded-t-[3px] xl:rounded-t-none' : ''} ${plegable && !abierto ? 'rounded-b-[3px] border-b-0' : ''}`
+    + `${primera === 'siempre' ? 'rounded-t-[3px]' : primera === 'celular' ? 'rounded-t-[3px] xl:rounded-t-none' : ''} `
+    + `${plegable && !abierto ? 'rounded-b-[3px] border-b-0' : ''}`
   const cantidad = <span className={`ml-2 font-normal tabular-nums ${TEXTO_SUAVE}`}>{cuenta}</span>
   return (
     <section aria-labelledby={id}>
