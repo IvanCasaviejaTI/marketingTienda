@@ -24,7 +24,7 @@ from datetime import date, datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, update, exists
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -77,6 +77,10 @@ class AgregarItemRequest(BaseModel):
     # chequeo diario no puede saber cuál sucursal seguir (ver watchlist_service.py).
     sucursal_id: Optional[str] = None
     sucursal_nombre: Optional[str] = None
+    # El precio sin oferta y el código de barras que mandó la cadena (para
+    # ver si está de oferta y para relacionarlo con Tienda Inglesa).
+    precio_lista: Optional[float] = None
+    barcode: Optional[str] = Field(None, max_length=40)
 
     # Solo links web: un "javascript:..." en una lista compartida se
     # ejecutaba al tocarlo y podía robar la sesión (auditoría 15/11/2026).
@@ -89,7 +93,8 @@ class AgregarItemRequest(BaseModel):
         return v
 
 
-def _item_to_dict(item: WatchlistItem) -> dict:
+def _item_to_dict(item: WatchlistItem, antes: dict | None = None) -> dict:
+    """`antes`: el precio de antes del último cambio (de su historial), si se sabe."""
     return {
         "id": item.id,
         "watchlist_id": item.watchlist_id,
@@ -104,10 +109,25 @@ def _item_to_dict(item: WatchlistItem) -> dict:
         "sucursal_nombre": item.sucursal_nombre,
         "ultimo_chequeo": item.ultimo_chequeo.isoformat() if item.ultimo_chequeo else None,
         "created_at": item.created_at.isoformat() if item.created_at else None,
+        # Productos relacionados (ver app/services/relacionados.py).
+        "precio_lista": item.precio_lista,
+        "barcode": item.barcode,
+        "relacion_id": item.relacion_id,
+        "coincidencia": item.coincidencia,
+        "como": item.como,
+        "imagen": item.imagen,
+        "foto_distinta": item.foto_distinta,
+        "antes": antes,
     }
 
 
-def _watchlist_to_dict(l: Watchlist, *, es_propia: bool, compartida_por: str | None, items: list[WatchlistItem]) -> dict:
+def _watchlist_to_dict(
+    l: Watchlist, *, es_propia: bool, compartida_por: str | None, items: list[WatchlistItem],
+    relaciones: list[dict] | None = None, antes: dict[int, dict] | None = None,
+) -> dict:
+    """`relaciones`: las de una lista «relacionada» (cada producto de Tienda
+    Inglesa con su código R-000123); `antes`: el precio anterior de cada ítem."""
+    antes = antes or {}
     return {
         "id": l.id,
         "nombre": l.nombre,
@@ -117,8 +137,23 @@ def _watchlist_to_dict(l: Watchlist, *, es_propia: bool, compartida_por: str | N
         "estado": l.estado,
         "es_propia": es_propia,
         "compartida_por": compartida_por,
-        "items": [_item_to_dict(it) for it in items],
+        "tipo": l.tipo or "monitoreo",
+        "relaciones": relaciones or [],
+        "items": [_item_to_dict(it, antes.get(it.id)) for it in items],
     }
+
+
+async def _de_las_relacionadas(db: AsyncSession, listas: list[Watchlist], items: list[WatchlistItem]):
+    """Las relaciones y los precios anteriores de las listas relacionadas
+    (las de monitoreo no los usan: no se consultan)."""
+    from app.services import relacionados
+
+    ids = [l.id for l in listas if l.tipo == "relacionada"]
+    if not ids:
+        return {}, {}
+    relaciones = await relacionados.relaciones_de(db, ids)
+    antes = await relacionados.precios_anteriores(db, [it.id for it in items if it.watchlist_id in ids])
+    return relaciones, antes
 
 
 def _shared_with_me(user_id: int):
@@ -156,10 +191,14 @@ async def listar_watchlists(
     listas = [(l, dueño_nombre) for l, dueño_nombre in filas]
     ids = [l.id for l, _ in listas]
 
-    items_result = await db.execute(select(WatchlistItem).where(WatchlistItem.watchlist_id.in_(ids)))
+    items_result = await db.execute(
+        select(WatchlistItem).where(WatchlistItem.watchlist_id.in_(ids)).order_by(WatchlistItem.id)
+    )
+    todos = list(items_result.scalars().all())
     items_por_lista: dict[int, list[WatchlistItem]] = {}
-    for item in items_result.scalars().all():
+    for item in todos:
         items_por_lista.setdefault(item.watchlist_id, []).append(item)
+    relaciones, antes = await _de_las_relacionadas(db, [l for l, _ in listas], todos)
 
     return [
         _watchlist_to_dict(
@@ -167,6 +206,8 @@ async def listar_watchlists(
             es_propia=(l.user_id == current_user.id),
             compartida_por=None if l.user_id == current_user.id else dueño_nombre,
             items=items_por_lista.get(l.id, []),
+            relaciones=relaciones.get(l.id),
+            antes=antes,
         )
         for l, dueño_nombre in listas
     ]
@@ -224,14 +265,19 @@ async def obtener_watchlist(
     dueño_result = await db.execute(select(User.full_name).where(User.id == lista.user_id))
     dueño_nombre = dueño_result.scalar_one_or_none()
 
-    items_result = await db.execute(select(WatchlistItem).where(WatchlistItem.watchlist_id == lista.id))
-    items = items_result.scalars().all()
+    items_result = await db.execute(
+        select(WatchlistItem).where(WatchlistItem.watchlist_id == lista.id).order_by(WatchlistItem.id)
+    )
+    items = list(items_result.scalars().all())
+    relaciones, antes = await _de_las_relacionadas(db, [lista], items)
 
     return _watchlist_to_dict(
         lista,
         es_propia=(lista.user_id == current_user.id),
         compartida_por=None if lista.user_id == current_user.id else dueño_nombre,
         items=items,
+        relaciones=relaciones.get(lista.id),
+        antes=antes,
     )
 
 
@@ -259,9 +305,14 @@ async def actualizar_watchlist(
     await db.commit()
     await db.refresh(lista)
 
-    items_result = await db.execute(select(WatchlistItem).where(WatchlistItem.watchlist_id == lista.id))
-    items = items_result.scalars().all()
-    return _watchlist_to_dict(lista, es_propia=True, compartida_por=None, items=items)
+    items_result = await db.execute(
+        select(WatchlistItem).where(WatchlistItem.watchlist_id == lista.id).order_by(WatchlistItem.id)
+    )
+    items = list(items_result.scalars().all())
+    relaciones, antes = await _de_las_relacionadas(db, [lista], items)
+    return _watchlist_to_dict(
+        lista, es_propia=True, compartida_por=None, items=items, relaciones=relaciones.get(lista.id), antes=antes,
+    )
 
 
 @router.delete("/watchlist/{watchlist_id}", status_code=204)
@@ -306,6 +357,8 @@ async def agregar_item(
         moneda=payload.moneda,
         sucursal_id=payload.sucursal_id,
         sucursal_nombre=payload.sucursal_nombre,
+        precio_lista=payload.precio_lista if payload.precio_lista and payload.precio_lista > payload.precio else None,
+        barcode=(payload.barcode or "").strip() or None,
     )
     db.add(item)
     await db.commit()

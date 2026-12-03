@@ -18,3 +18,7 @@ class Watchlist(Base):
     fecha_inicio: Mapped[date | None] = mapped_column(Date, nullable=True)
     fecha_fin: Mapped[date | None] = mapped_column(Date, nullable=True)
     estado: Mapped[str] = mapped_column(String(20), nullable=False, server_default="activa")
+    # «monitoreo» (la de siempre) o «relacionada» (03/12/2026): una lista de
+    # productos de Tienda Inglesa con sus pares de las otras cadenas (ver
+    # app/models/relacion.py). Las dos se chequean y avisan igual.
+    tipo: Mapped[str] = mapped_column(String(20), nullable=False, server_default="monitoreo")

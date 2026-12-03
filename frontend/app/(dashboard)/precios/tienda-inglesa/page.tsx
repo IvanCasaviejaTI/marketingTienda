@@ -16,6 +16,7 @@ import { productosTiApi, type BusquedaProductosTi, type ProductoTi } from "@/lib
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import { horaDeActualizado, pegar, textoBajarFotos } from "@/lib/precios/productosTi";
+import BuscarGemelos from "@/components/precios/BuscarGemelos";
 
 // Con responseType "blob", el error del servidor también llega como Blob.
 async function detalleDelError(e: unknown, porDefecto: string): Promise<string> {
@@ -146,12 +147,16 @@ function Detalle({ p, cerrar }: { p: ProductoTi; cerrar: () => void }) {
             <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{p.nombre}</p>
             <Precio p={p} grande />
           </div>
-          {p.foto_grande && (
-            <button type="button" onClick={bajar} disabled={bajando} className="btn-primary flex items-center gap-2">
-              {bajando ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-              Bajar foto
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Productos relacionados: el mismo producto en las otras cadenas (solo con Listas de monitoreo). */}
+            <BuscarGemelos origen={{ tipo: "ti", ti: p }} estilo="boton" />
+            {p.foto_grande && (
+              <button type="button" onClick={bajar} disabled={bajando} className="btn-primary flex items-center gap-2">
+                {bajando ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+                Bajar foto
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>,
@@ -179,7 +184,7 @@ export default function ProductosTiendaInglesaPage() {
       <div className="card mx-auto mt-10 max-w-lg p-8 text-center">
         <Lock className="mx-auto text-slate-400" size={22} />
         <p className="mt-3 text-sm text-slate-700 dark:text-slate-200">No tenés permiso para ver los productos de Tienda Inglesa.</p>
-        <p className="mt-1 text-xs text-slate-500">Es el mismo permiso de Buscar precios: pedíselo a quien administra Core Tienda.</p>
+        <p className="mt-1 text-xs text-slate-500">Es el permiso «Productos Tienda Inglesa»: pedíselo a quien administra Core Tienda.</p>
       </div>
     );
   }

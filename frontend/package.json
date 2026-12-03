@@ -21,7 +21,7 @@
     "test:acceso": "tsc lib/acceso.test.ts --outDir .test-build/acceso --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck && node .test-build/acceso/lib/acceso.test.js",
     "test:colocacion": "tsc lib/colocacion/colocacion.test.ts --outDir .test-build --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck && node .test-build/colocacion/colocacion.test.js",
     "test:clara": "tsc lib/clara/clara.test.ts --outDir .test-build/clara --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck && node .test-build/clara/clara.test.js",
-    "test:precios": "tsc lib/precios/unir.test.ts lib/precios/descarga.test.ts lib/precios/productosTi.test.ts lib/precios/soloEste.test.ts --outDir .test-build/precios --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck && node .test-build/precios/unir.test.js && node .test-build/precios/descarga.test.js && node .test-build/precios/productosTi.test.js && node .test-build/precios/soloEste.test.js"
+    "test:precios": "tsc lib/precios/unir.test.ts lib/precios/descarga.test.ts lib/precios/productosTi.test.ts lib/precios/soloEste.test.ts lib/precios/relacionados.test.ts --outDir .test-build/precios --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck && node .test-build/precios/unir.test.js && node .test-build/precios/descarga.test.js && node .test-build/precios/productosTi.test.js && node .test-build/precios/soloEste.test.js && node .test-build/precios/relacionados.test.js"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.0",

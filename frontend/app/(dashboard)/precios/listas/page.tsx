@@ -1,19 +1,25 @@
 "use client";
 import { useEffect, useState } from "react";
 import * as XLSX from "xlsx";
-import { watchlistApi, type WatchlistConItems } from "@/lib/api";
+import { relacionadosApi, watchlistApi, type WatchlistConItems } from "@/lib/api";
+import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
+import { hasPermission } from "@/lib/permissions";
 import { CadenaBadge } from "@/components/precios/cadenaConfig";
 import CompartirListaModal from "@/components/precios/CompartirListaModal";
+import BuscarGemelos from "@/components/precios/BuscarGemelos";
+import Relacionadas from "@/components/precios/Relacionadas";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   Loader2, Star, Trash2, ExternalLink, ClipboardList, Share2, CalendarClock,
-  CheckCircle2, LogOut, Download, Pencil, X, Check,
+  CheckCircle2, LogOut, Download, Pencil, X, Check, Link2, Search, Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 
-type Tab = "mias" | "compartidas" | "finalizadas";
+// «relacionadas» (03/12/2026): las listas de productos de Tienda Inglesa con
+// sus pares de las otras cadenas (ver components/precios/Relacionadas.tsx).
+type Tab = "mias" | "compartidas" | "relacionadas" | "finalizadas";
 
 function formatFecha(iso: string | null, locale: string, sinChequear: string): string {
   if (!iso) return sinChequear;
@@ -35,9 +41,16 @@ export default function ListasMonitoreoPage() {
   const [finalizando, setFinalizando] = useState<number | null>(null);
   const [saliendoDe, setSaliendoDe] = useState<number | null>(null);
   const [exportando, setExportando] = useState<number | null>(null);
+  const [filtro, setFiltro] = useState("");
+  const [relacionando, setRelacionando] = useState<number | null>(null);
+  const puedeIA = hasPermission(currentUser, "ai.dona_tina");
 
   useEffect(() => {
     cargar();
+    // Desde el aviso de «Buscar gemelos»: /precios/listas?tab=relacionadas&codigo=R-000123
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === "relacionadas") setTab("relacionadas");
+    if (params.get("codigo")) setFiltro(params.get("codigo") ?? "");
   }, []);
 
   async function cargar() {
@@ -47,6 +60,32 @@ export default function ListasMonitoreoPage() {
     } catch {
       toast.error(t("precios.listas.loadError"));
       setListas([]);
+    }
+  }
+
+  function cambiarLista(nueva: WatchlistConItems) {
+    setListas((prev) => prev?.map((l) => (l.id === nueva.id ? nueva : l)) ?? null);
+  }
+
+  // «Doña Tina, relacioná esta lista con los productos de Tienda» (Ivan, 03/12/2026).
+  async function relacionarLista(lista: WatchlistConItems) {
+    setRelacionando(lista.id);
+    try {
+      const { data } = await relacionadosApi.relacionarLista(lista.id);
+      await cargar();
+      if (data.relacionados > 0) {
+        toast.success(t("precios.relacionados.listaRelacionada", { count: data.relacionados, relaciones: data.relaciones.length }));
+        setTab("relacionadas");
+      } else {
+        toast.info(t("precios.relacionados.listaSinPares"));
+      }
+      if (data.cantidad_sin_par > 0 && data.relacionados > 0) {
+        toast.info(t("precios.relacionados.quedaronSinPar", { count: data.cantidad_sin_par }));
+      }
+    } catch (e) {
+      toast.error(extractErrorDetail(e, t("precios.relacionados.errorLista")));
+    } finally {
+      setRelacionando(null);
     }
   }
 
@@ -153,22 +192,25 @@ export default function ListasMonitoreoPage() {
     );
   }
 
-  const mias = listas.filter((l) => l.es_propia && l.estado === "activa");
-  const compartidas = listas.filter((l) => !l.es_propia && l.estado === "activa");
+  const esRelacionada = (l: WatchlistConItems) => l.tipo === "relacionada";
+  const mias = listas.filter((l) => l.es_propia && l.estado === "activa" && !esRelacionada(l));
+  const compartidas = listas.filter((l) => !l.es_propia && l.estado === "activa" && !esRelacionada(l));
+  const relacionadas = listas.filter((l) => l.estado === "activa" && esRelacionada(l));
   const finalizadas = listas
     .filter((l) => l.estado === "finalizada")
     .sort((a, b) => (b.fecha_fin ?? b.created_at ?? "").localeCompare(a.fecha_fin ?? a.created_at ?? ""));
 
-  const visibles = tab === "mias" ? mias : tab === "compartidas" ? compartidas : finalizadas;
+  const visibles = tab === "mias" ? mias : tab === "compartidas" ? compartidas : tab === "relacionadas" ? relacionadas : finalizadas;
 
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: "mias", label: t("precios.listas.tabMine"), count: mias.length },
     { id: "compartidas", label: t("precios.listas.tabShared"), count: compartidas.length },
+    { id: "relacionadas", label: t("precios.relacionados.tab"), count: relacionadas.length },
     { id: "finalizadas", label: t("precios.listas.tabFinished"), count: finalizadas.length },
   ];
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 animate-fade-in">
+    <div className={`${tab === "relacionadas" ? "max-w-5xl" : "max-w-3xl"} mx-auto space-y-6 animate-fade-in`}>
       <div>
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{t("sidebar.listasMonitoreo")}</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
@@ -176,12 +218,12 @@ export default function ListasMonitoreoPage() {
         </p>
       </div>
 
-      <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 overflow-x-auto">
         {tabs.map((tb) => (
           <button
             key={tb.id}
             onClick={() => setTab(tb.id)}
-            className={`px-3.5 py-2 text-sm font-medium border-b-2 -mb-px transition-colors flex items-center gap-1.5 ${
+            className={`px-3.5 py-2 text-sm font-medium border-b-2 -mb-px transition-colors flex items-center gap-1.5 shrink-0 ${
               tab === tb.id
                 ? "border-brand-600 text-brand-600 dark:text-brand-400"
                 : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
@@ -223,6 +265,25 @@ export default function ListasMonitoreoPage() {
           <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm">{t("precios.listas.emptyShared")}</p>
         </div>
       )}
+      {tab === "relacionadas" && relacionadas.length > 0 && (
+        <div className="relative">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            value={filtro}
+            onChange={(e) => setFiltro(e.target.value)}
+            placeholder={t("precios.relacionados.filtro")}
+            className="input text-sm w-full pl-9"
+          />
+        </div>
+      )}
+      {visibles.length === 0 && tab === "relacionadas" && (
+        <div className="card p-10 flex flex-col items-center text-center gap-3">
+          <div className="w-12 h-12 rounded-2xl bg-brand-600/10 flex items-center justify-center">
+            <Link2 size={20} className="text-brand-600" />
+          </div>
+          <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md">{t("precios.relacionados.vacio")}</p>
+        </div>
+      )}
       {visibles.length === 0 && tab === "finalizadas" && (
         <div className="card p-10 flex flex-col items-center text-center gap-3">
           <div className="w-12 h-12 rounded-2xl bg-brand-600/10 flex items-center justify-center">
@@ -235,7 +296,7 @@ export default function ListasMonitoreoPage() {
       {visibles.map((lista) => (
         <div key={lista.id} className="card overflow-hidden">
           <div className="flex items-center gap-2.5 px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex-wrap">
-            <ClipboardList size={15} className="text-brand-500 shrink-0" />
+            {esRelacionada(lista) ? <Link2 size={15} className="text-brand-500 shrink-0" /> : <ClipboardList size={15} className="text-brand-500 shrink-0" />}
             <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{lista.nombre}</p>
             <span className="text-xs text-slate-400 shrink-0">{t("precios.listas.productCount", { count: lista.items.length })}</span>
 
@@ -301,6 +362,18 @@ export default function ListasMonitoreoPage() {
               </button>
             )}
 
+            {lista.es_propia && lista.estado === "activa" && lista.items.some((it) => !it.relacion_id) && (
+              <button
+                onClick={() => relacionarLista(lista)}
+                disabled={relacionando === lista.id}
+                className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-brand-600/10 text-brand-700 dark:text-brand-300 hover:bg-brand-600/20 transition-colors shrink-0 disabled:opacity-50"
+                title={t("precios.relacionados.relacionarListaAyuda")}
+              >
+                {relacionando === lista.id ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                {relacionando === lista.id ? t("precios.relacionados.relacionando") : t("precios.relacionados.relacionarLista")}
+              </button>
+            )}
+
             {lista.es_propia && lista.estado === "activa" && (
               <>
                 <button
@@ -344,7 +417,9 @@ export default function ListasMonitoreoPage() {
             )}
           </div>
 
-          {lista.items.length === 0 ? (
+          {esRelacionada(lista) ? (
+            <Relacionadas lista={lista} filtro={filtro} puedeIA={puedeIA} onCambio={cambiarLista} onRecargar={cargar} />
+          ) : lista.items.length === 0 ? (
             <p className="text-xs text-slate-400 text-center py-6">{t("precios.listas.emptyList")}</p>
           ) : (
             <div className="divide-y divide-slate-50 dark:divide-slate-800">
@@ -362,6 +437,14 @@ export default function ListasMonitoreoPage() {
                       </span>
                     </div>
                   </div>
+                  {lista.es_propia && lista.estado === "activa" && (
+                    <BuscarGemelos
+                      origen={{ tipo: "item", item }}
+                      destino={{ watchlistId: lista.id, nombre: lista.nombre }}
+                      onGuardado={() => { cargar(); setTab("relacionadas"); }}
+                      compacto
+                    />
+                  )}
                   <span className="text-sm font-bold text-slate-900 dark:text-slate-100 shrink-0">
                     {fMoneyByCurrency(item.precio_actual, item.moneda)}
                   </span>

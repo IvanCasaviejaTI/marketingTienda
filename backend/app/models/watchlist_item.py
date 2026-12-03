@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import String, Float, DateTime, ForeignKey, func
+from sqlalchemy import Boolean, String, Float, DateTime, ForeignKey, Integer, func
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
@@ -30,4 +30,22 @@ class WatchlistItem(Base):
     precio_actual: Mapped[float] = mapped_column(Float, nullable=False)
     moneda: Mapped[str] = mapped_column(String(10), nullable=False)
     ultimo_chequeo: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # El precio de lista (sin oferta), si la cadena lo manda distinto del que
+    # se cobra: así se ve si está de oferta. Lo pone al día el chequeo diario.
+    precio_lista: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # El código de barras que mandó la cadena (puede ser genérico o propio de
+    # la cadena: nunca alcanza solo para decir que es el mismo producto).
+    barcode: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # Productos relacionados (03/12/2026): a qué producto de Tienda Inglesa
+    # corresponde (relaciones.id), cuánto coincide (0-100), cómo se encontró
+    # («codigo», «ia», «parecido», «a_mano») y la foto de la cadena, para
+    # verla al lado de la nuestra. `foto_distinta` la dice Doña Tina al mirar
+    # las dos fotos (None: no las miró): si es otra, se le reclama al proveedor.
+    relacion_id: Mapped[int | None] = mapped_column(
+        ForeignKey("relaciones.id", ondelete="SET NULL"), nullable=True, index=True,
+    )
+    coincidencia: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    como: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    imagen: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    foto_distinta: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

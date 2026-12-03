@@ -14,6 +14,7 @@ import { CADENA_CONFIG, CADENA_CATEGORIA, CadenaBadge } from "@/components/preci
 import DonaTinaFloating from "@/components/DonaTinaFloating";
 import { DonaTinaTrabajando } from "@/components/DonaTinaTrabajando";
 import SeguirButton from "@/components/precios/SeguirButton";
+import BuscarGemelos from "@/components/precios/BuscarGemelos";
 import { WatchlistsProvider } from "@/components/precios/WatchlistsContext";
 import { useTranslation } from "react-i18next";
 
@@ -1138,6 +1139,16 @@ export default function PreciosPage() {
                                 <span className="hidden sm:inline">{t("precios.solo.boton")}</span>
                                 <span className="sm:hidden">{t("precios.solo.botonCorto")}</span>
                               </button>
+                            )}
+                            {!solo && p.nombre && p.precio !== null && (
+                              <BuscarGemelos
+                                compacto
+                                origen={{ tipo: "competencia", producto: {
+                                  tienda: p.tienda, nombre: p.nombre, precio: p.precio, precio_lista: p.precio_lista,
+                                  moneda: p.moneda ?? "UYU", sku: p.sku, barcode: p.barcode, marca: p.marca, url: p.url,
+                                  sucursal_id: p.sucursal_id, sucursal_nombre: p.sucursal_nombre, termino: lastQuery,
+                                } }}
+                              />
                             )}
                           </div>
                         </div>
