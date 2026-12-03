@@ -715,7 +715,7 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   minuto), `POST /relacionados/{id}/actualizar` (10 por minuto),
   `POST /relacionados/{id}/fotos` (necesita `ai.dona_tina`),
   `DELETE /relacionados/{id}` y `GET /relacionados/foto?url=` (la foto de otra
-  cadena, achicada a 256 px y sin guardar: el `img-src` solo deja la de
+  cadena, achicada a 384 px y sin guardar: el `img-src` solo deja la de
   Tienda).
 - **Cómo funciona por abajo (relacionadas):** tabla `relaciones` (0099; el
   código R-000123 es su id) con el SKU de Tienda y su precio del último

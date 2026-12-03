@@ -74,7 +74,9 @@ MINIMO_PARA_MOSTRAR = 45      # menos que esto no se muestra como candidato
 SUGERIDO_SIN_IA = 85          # sin Doña Tina, desde acá se sugiere (si el tamaño no es distinto)
 POR_TIENDA = 3                # candidatos por tienda que se muestran
 TOPE_FOTOS_IA = 16            # fotos de candidatos que mira Doña Tina en un pedido
-LADO_MINIATURA = 256          # px: cada foto le cuesta a la IA unos 90 tokens
+LADO_MINIATURA = 384          # px: cada foto le cuesta a la IA unos 130 tokens; a 256 los octógonos
+                              # del rotulado casi no se veían y la foto distinta se le escapaba
+FOTO_TI_PARA_IA = "medium"    # la de Tienda, 600×400 (la chica, 300×200, quedaba más chica que las otras)
 TOPE_SEGUNDOS = 40            # por cadena; la que no contesta queda en «sin_tiempo»
 TOPE_ITEMS_LISTA = 60         # productos de una lista que se relacionan de una vez
 TANDA_LISTA = 8               # productos por pregunta a Doña Tina al relacionar una lista
@@ -428,7 +430,8 @@ _VIGENCIA_FOTO_SEG = 24 * 3600
 
 
 # Las fotos de una misma cadena se piden de a dos: de a muchas juntas, el CDN
-# de FarmaShop contesta 429 («demasiados pedidos») y se quedaban sin foto.
+# de FarmaShop contesta 429 («demasiados pedidos») y se quedaban sin foto. Si
+# igual contesta 429, se espera y se prueba una vez más.
 POR_SERVIDOR = 2
 _semaforos: dict[tuple[int, str], asyncio.Semaphore] = {}
 
@@ -440,6 +443,16 @@ def _turno(url: str) -> asyncio.Semaphore:
             _semaforos.clear()
         _semaforos[clave] = asyncio.Semaphore(POR_SERVIDOR)
     return _semaforos[clave]
+
+
+def _espera_429(retry_after: str | None) -> float:
+    """Cuánto esperar después de un 429: lo que pide el servidor, entre 1 y 8
+    segundos; si no dice, 5 (Cloudflare, el de FarmaShop, corta por ráfaga y
+    a los 2 segundos todavía seguía cortando)."""
+    try:
+        return min(8.0, max(1.0, float(retry_after)))
+    except (TypeError, ValueError):
+        return 5.0
 
 
 async def _bajar(url: str, tope: int, agente: str | None = None, json_cuerpo: dict | None = None) -> bytes | None:
@@ -463,7 +476,7 @@ async def _bajar(url: str, tope: int, agente: str | None = None, json_cuerpo: di
                     )
             if r.estado != 429 or intento:
                 break
-            await asyncio.sleep(2)
+            await asyncio.sleep(_espera_429(r.cabeceras.get("retry-after")))
         if r.estado != 200:
             log.info("relacionados: %s contestó %s", url[:120], r.estado)
             return None
@@ -550,7 +563,7 @@ async def foto_de_publicacion(url: str, sku: str | None = None, nombre: str | No
 
 def _miniatura(datos: bytes) -> bytes | None:
     """La foto achicada a LADO_MINIATURA, en JPEG: así cada una le cuesta a la
-    IA unos 90 tokens. None si no es una imagen."""
+    IA unos 130 tokens. None si no es una imagen."""
     from PIL import Image
 
     try:
@@ -623,6 +636,27 @@ async def _preguntar_a_dona_tina(bloques: list[dict], max_tokens: int) -> tuple[
     return texto, r.usage.input_tokens, r.usage.output_tokens
 
 
+def _lado_a_lado(izquierda: bytes, derecha: bytes) -> bytes | None:
+    """Las dos fotos en una, la de Tienda a la izquierda: con cada una por
+    separado, Doña Tina a veces le adjudicaba a una cadena lo que veía en la
+    foto de otra (probado el 03/12/2026 con Bridge en GDU y El Dorado)."""
+    from PIL import Image
+
+    try:
+        a = Image.open(io.BytesIO(izquierda)).convert("RGB")
+        b = Image.open(io.BytesIO(derecha)).convert("RGB")
+    except Exception:
+        return None
+    alto = max(a.height, b.height)
+    lienzo = Image.new("RGB", (a.width + 8 + b.width, alto), "white")
+    lienzo.paste(a, (0, (alto - a.height) // 2))
+    lienzo.paste((170, 170, 170), (a.width + 3, 0, a.width + 5, alto))
+    lienzo.paste(b, (a.width + 8, (alto - b.height) // 2))
+    salida = io.BytesIO()
+    lienzo.save(salida, format="JPEG", quality=80)
+    return salida.getvalue()
+
+
 def _bloque_foto(jpeg: bytes) -> dict:
     return {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                          "data": base64.b64encode(jpeg).decode("ascii")}}
@@ -662,41 +696,60 @@ async def mirar_con_dona_tina(
     cada uno, si es el mismo producto y si la foto es otra. Devuelve
     ({índice: {"mismo", "foto", "por_que"}}, usage), o (None, usage) si no
     pudo contestar."""
+    juntas = [_lado_a_lado(foto_ti, f) if foto_ti and f else None for f in fotos]
     bloques: list[dict] = [{"type": "text", "text": (
         "Tenés que decir cuáles de estos productos de otras cadenas son EXACTAMENTE el mismo producto que "
-        "vende Tienda Inglesa. Mirá los datos y las fotos.\n\n"
+        "vende Tienda Inglesa. Mirá los datos y las fotos: en la foto de cada número, a la IZQUIERDA está la "
+        "de Tienda Inglesa y a la DERECHA la de esa cadena.\n\n"
         f"Tienda Inglesa: {_describir({**ti, 'tienda': TIENDA_INGLESA})}" + ("" if foto_ti else " (sin foto)")
     )}]
-    if foto_ti:
-        bloques.append(_bloque_foto(foto_ti))
-    for n, (c, foto) in enumerate(zip(candidatos, fotos), start=1):
+    if foto_ti and not all(juntas):
+        bloques.append(_bloque_foto(foto_ti))  # para los que no tienen foto propia
+    for n, (c, foto, junta) in enumerate(zip(candidatos, fotos, juntas), start=1):
         bloques.append({"type": "text", "text": f"{n}. {_describir(c)}" + ("" if foto else " (sin foto)")})
-        if foto:
-            bloques.append(_bloque_foto(foto))
+        if junta or foto:
+            bloques.append(_bloque_foto(junta or foto))
     bloques.append({"type": "text", "text": (
-        f"{_REGLAS}\n\nDe la foto: «igual» si es la misma foto o el mismo envase de frente; «distinta» si el "
-        "envase o la foto son otros (otro diseño, otra presentación, una foto vieja); «sin_foto» si falta "
-        "alguna de las dos.\n\n"
-        'Devolvé SOLO un JSON: {"resultados": [{"n": 1, "mismo": true, "foto": "igual", "por_que": "..."}]} '
-        "con uno por cada número. «por_que»: cinco a diez palabras, solo si no es el mismo o la foto es distinta."
+        f"{_REGLAS}\n\nDe la foto, comparada con la de Tienda Inglesa: «igual» si es el mismo envase, aunque "
+        "esté de otro ángulo; «distinta» si el envase cambió: mirá los detalles (los octógonos negros del "
+        "rotulado, el gramaje impreso, los colores, los textos y dónde está el logo); si uno tiene algo que el "
+        "otro no, es «distinta» (una de las dos es una foto vieja). «sin_foto» si falta alguna de las dos.\n"
+        "Contá también los octógonos negros de advertencia («EXCESO EN…») que se ven en el envase de Tienda "
+        "Inglesa y en el de cada cadena, el de la DERECHA (0 si no tiene o no se ven; null si no hay foto).\n\n"
+        'Devolvé SOLO un JSON: {"octogonos_tienda": 0, "resultados": [{"n": 1, "mismo": true, "foto": "igual", '
+        '"octogonos": 0, "por_que": "..."}]} con uno por cada número. «por_que»: cinco a diez palabras, solo si '
+        "no es el mismo o la foto es distinta."
     )})
     usage: list[dict] = []
     try:
         texto, entrada, salida = await _preguntar_a_dona_tina(bloques, max_tokens=TOKENS_PARA_PENSAR + 60 * len(candidatos))
         await _usar(db, user_id, entrada, salida, usage)
-        resultados = json.loads(dt._strip_json_fence(texto)).get("resultados") or []
+        respuesta = json.loads(dt._strip_json_fence(texto))
+        resultados = respuesta.get("resultados") or []
     except Exception as exc:
         log.warning("relacionados: Doña Tina no pudo mirar — %s", exc)
         return None, usage
+    octogonos_ti = _cuantos(respuesta.get("octogonos_tienda")) if foto_ti else None
     salida_por_n: dict[int, dict] = {}
     for r in resultados:
         n = r.get("n") if isinstance(r, dict) else None
         if isinstance(n, int) and 1 <= n <= len(candidatos):
             foto = r.get("foto") if r.get("foto") in ("igual", "distinta", "sin_foto") else None
-            salida_por_n[n - 1] = {
-                "mismo": bool(r.get("mismo")), "foto": foto, "por_que": str(r.get("por_que") or "")[:140] or None,
-            }
+            por_que = str(r.get("por_que") or "")[:140] or None
+            octogonos = _cuantos(r.get("octogonos")) if fotos[n - 1] else None
+            if foto == "igual" and octogonos_ti is not None and octogonos is not None and octogonos != octogonos_ti:
+                # Si una tiene el rotulado y la otra no, una de las dos es vieja.
+                foto = "distinta"
+                por_que = por_que or f"Tiene {octogonos} octógonos y la de Tienda Inglesa {octogonos_ti}"
+            salida_por_n[n - 1] = {"mismo": bool(r.get("mismo")), "foto": foto, "por_que": por_que}
     return salida_por_n, usage
+
+
+def _cuantos(valor) -> int | None:
+    """Los octógonos que contó Doña Tina, si es un número creíble (0 a 5)."""
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+        return None
+    return int(valor) if 0 <= valor <= 5 else None
 
 
 # ── Los gemelos de un producto de Tienda ─────────────────────────────────────
@@ -807,7 +860,7 @@ async def buscar_gemelos(
     usage: list[dict] = []
     ia = "sin_permiso"
     if usar_ia and candidatos:
-        foto_ti_url = url_de_foto(ti_producto.foto, FOTO_CHICA)
+        foto_ti_url = url_de_foto(ti_producto.foto, FOTO_TI_PARA_IA)
         fotos = await asyncio.gather(
             miniatura_de(foto_ti_url, _UA_TIENDA),
             *(miniatura_de(unicas[k][0].get("imagen")) for k in claves),
@@ -1131,19 +1184,27 @@ async def revisar_fotos(db, rel, items: list, *, user_id: int | None = None) -> 
     for it, link in zip(faltan, links):
         it.imagen = link
     fotos = await asyncio.gather(
-        miniatura_de(url_de_foto(rel.ti_foto, FOTO_CHICA), _UA_TIENDA),
+        miniatura_de(url_de_foto(rel.ti_foto, FOTO_TI_PARA_IA), _UA_TIENDA),
         *(miniatura_de(it.imagen) for it in items),
     )
     ti = {"nombre": rel.ti_nombre, "marca": rel.ti_marca, "barcode": rel.ti_gtin, "precio": rel.ti_precio,
           "oferta": rel.ti_oferta, "moneda": rel.ti_moneda}
+    # La misma publicación con la misma foto (Disco, Devoto y Géant comparten
+    # la de GDU) va una sola vez: menos fotos, menos costo y menos confusión.
+    unicos: dict[tuple, int] = {}
+    for i, it in enumerate(items):
+        unicos.setdefault((_clave_publicacion(item_como_dict(it)), it.imagen), i)
+    orden = list(unicos.values())
     veredictos, usage = await mirar_con_dona_tina(
-        ti, fotos[0], [item_como_dict(it) for it in items], list(fotos[1:]), db=db, user_id=user_id,
+        ti, fotos[0], [item_como_dict(items[i]) for i in orden], [fotos[1 + i] for i in orden],
+        db=db, user_id=user_id,
     )
     if veredictos is None:
         return [], "fallo", usage
+    de_cada = {i: veredictos.get(k) for k, i in enumerate(orden)}
     salida = []
     for i, it in enumerate(items):
-        v = veredictos.get(i)
+        v = de_cada.get(unicos[(_clave_publicacion(item_como_dict(it)), it.imagen)])
         if not v:
             continue
         it.foto_distinta = _foto_distinta(v["foto"])

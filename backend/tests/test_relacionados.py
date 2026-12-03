@@ -687,3 +687,43 @@ def test_el_chequeo_diario_pone_al_dia_el_precio_de_tienda(cadenas_de_mentira):
             rel = await s.get(Relacion, guardado["relacion"]["id"])
             assert (rel.ti_precio, rel.ti_oferta) == (150, 129) and rel.ultimo_chequeo is not None
     correr(prueba)
+
+
+def test_cuanto_esperar_despues_de_un_429():
+    assert r._espera_429("3") == 3
+    assert r._espera_429("120") == 8
+    assert r._espera_429("0") == 1
+    assert r._espera_429(None) == 5
+    assert r._espera_429("Wed, 21 Oct 2026 07:28:00 GMT") == 5
+
+
+def test_si_cambian_los_octogonos_la_foto_es_otra(monkeypatch, sin_internet):
+    """Doña Tina dice «igual» pero cuenta octógonos distintos: una de las dos
+    fotos es vieja (la de Tienda, sin el rotulado)."""
+    respuesta = json.dumps({"octogonos_tienda": 0, "resultados": [
+        {"n": 1, "mismo": True, "foto": "igual", "octogonos": 2},
+        {"n": 2, "mismo": True, "foto": "igual", "octogonos": 0},
+        {"n": 3, "mismo": True, "foto": "igual", "octogonos": 3},
+    ]})
+    _doña_tina(monkeypatch, sin_internet, respuesta)
+    ti = {"nombre": "Bridge 140 g", "marca": "El Trigal", "precio": 138}
+    candidatos = [{"tienda": t, "nombre": "Bridge 140 g", "precio": 143} for t in ("Disco", "ElDorado", "Ta-Ta")]
+    veredictos, _ = asyncio.run(r.mirar_con_dona_tina(ti, b"ti", candidatos, [b"gdu", b"ed", None]))
+    assert veredictos[0]["foto"] == "distinta" and "octógonos" in veredictos[0]["por_que"]
+    assert veredictos[1]["foto"] == "igual"
+    assert veredictos[2]["foto"] == "igual"  # sin foto, lo que contó no vale
+
+
+def test_las_dos_fotos_van_en_una():
+    from PIL import Image
+
+    def jpeg(ancho, alto, color):
+        salida = io.BytesIO()
+        Image.new("RGB", (ancho, alto), color).save(salida, format="JPEG")
+        return salida.getvalue()
+
+    junta = r._lado_a_lado(jpeg(384, 256, "red"), jpeg(200, 384, "blue"))
+    img = Image.open(io.BytesIO(junta))
+    assert img.size == (384 + 8 + 200, 384)
+    assert img.getpixel((10, 192))[0] > 200 and img.getpixel((500, 192))[2] > 200
+    assert r._lado_a_lado(b"no es foto", jpeg(10, 10, "red")) is None
