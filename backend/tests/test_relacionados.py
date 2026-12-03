@@ -948,6 +948,73 @@ def test_miniatura_de_verdad():
     assert r._miniatura(b"<html>no soy una foto</html>") is None
 
 
+@con_base
+def test_la_foto_queda_guardada_para_siempre(sin_internet, monkeypatch):
+    """Ivan, 03/12/2026: «guardalas, que queden ahí siempre, no las borres».
+    La primera vez se baja y se guarda; después sale de la base aunque el
+    servidor se haya reiniciado (memoria vacía), sin volver a bajarla."""
+    from app.models.foto_de_cadena import FotoDeCadena
+
+    bajadas = []
+
+    async def miniatura(url, agente=None):
+        bajadas.append(url)
+        return b"jpeg"
+
+    monkeypatch.setattr(r, "miniatura_de", miniatura)
+    url = "https://fotos.prueba/guardada.jpg"
+
+    async def prueba(d):
+        santi = Cliente(d.http, d.santi)
+        assert (await santi.get("/relacionados/foto", params={"url": url})).content == b"chica:jpeg"
+        async with d.Sesion() as s:
+            fila = await s.get(FotoDeCadena, r.clave_de_foto(url))
+            assert (fila.url, fila.jpeg, fila.tamano) == (url, b"chica:jpeg", len(b"chica:jpeg"))
+        r._cache_pantalla.clear()
+        r._cache_miniaturas.clear()
+        assert (await santi.get("/relacionados/foto", params={"url": url})).content == b"chica:jpeg"
+        assert bajadas == [url]
+    correr(prueba)
+
+
+@con_base
+def test_si_la_base_esta_llena_la_foto_se_ve_igual_y_no_se_guarda(sin_internet, monkeypatch):
+    from app.models.foto_de_cadena import FotoDeCadena
+    from app.services import espacio
+
+    async def sin_lugar(db, bytes_nuevos):
+        return False
+
+    monkeypatch.setattr(espacio, "hay_lugar", sin_lugar)
+    url = "https://fotos.prueba/sin-lugar.jpg"
+
+    async def prueba(d):
+        santi = Cliente(d.http, d.santi)
+        assert (await santi.get("/relacionados/foto", params={"url": url})).content == b"chica:jpeg"
+        async with d.Sesion() as s:
+            assert await s.get(FotoDeCadena, r.clave_de_foto(url)) is None
+    correr(prueba)
+
+
+def test_la_foto_de_gdu_sale_de_los_datos_del_producto():
+    """GDU deja el og:image vacío y pone la foto en el JSON-LD, con el «+»
+    escrito «&#x2B;» (página real de Disco, 03/12/2026, recortada)."""
+    pagina = (
+        '<meta property="og:image" /><div>...</div>'
+        '<script type="application/ld&#x2B;json">{"@context":"https://schema.org","@type":"Product",'
+        '"name":"Protector diario KOTEX protecci\u00F3n 60 un.","image":'
+        '"https://gdu-multimedia.azurewebsites.net/api/gdu/multimedia/87e2430f/content?type=foto.jpg",'
+        '"sku":"621523","gtin":"07794626011412","brand":"KOTEX"}</script>'
+    )
+    assert r._OG_IMAGE.search(pagina) is None
+    assert r._foto_de_jsonld(pagina, "621523") == "https://gdu-multimedia.azurewebsites.net/api/gdu/multimedia/87e2430f/content?type=foto.jpg"
+    assert r._foto_de_jsonld(pagina) is not None
+    assert r._foto_de_jsonld(pagina, "999999") is None  # otro producto: no sirve
+    con_lista = '<script type="application/ld+json">[{"@type":"Product","image":["https://x.prueba/a.jpg"]}]</script>'
+    assert r._foto_de_jsonld(con_lista) == "https://x.prueba/a.jpg"
+    assert r._foto_de_jsonld('<script type="application/ld+json">{roto</script>') is None
+
+
 def test_la_foto_de_la_pantalla_pesa_poco():
     """Ivan, 03/12/2026: «que las fotos no pesen nada». De la de 384 px (la de
     Doña Tina) sale una de 128 px que pesa unos pocos KB."""
