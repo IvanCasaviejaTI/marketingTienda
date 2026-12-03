@@ -79,11 +79,15 @@ const ChartTooltip = ({ active, payload }: any) => {
 };
 
 export default function ComparisonModal({
-  items, onClose, termino,
+  items, onClose, termino, nuestroPrecio,
 }: {
   items: ProductoVivo[];
   onClose: () => void;
   termino?: string;
+  // Ivan (03/12/2026): con «Comparar con Tienda Inglesa» en Buscar precios,
+  // «Nuestro precio» viene puesto con el de Tienda Inglesa (la oferta si hay).
+  // Se puede cambiar a mano igual.
+  nuestroPrecio?: { precio: number; moneda: string; sku?: string } | null;
 }) {
   const withIds: ItemConId[] = useMemo(
     () => items.map((it, idx) => ({ ...it, _id: `${it.tienda}-${it.sucursal_id ?? "x"}-${it.sku ?? "x"}-${idx}` })),
@@ -93,9 +97,10 @@ export default function ComparisonModal({
   const [selected, setSelected] = useState<Set<string>>(
     () => new Set(withIds.slice(0, PRESELECCION_INICIAL).map((it) => it._id))
   );
-  const [ourPrice, setOurPrice] = useState("");
-  const [ourCurrency, setOurCurrency] = useState<"UYU" | "USD">("UYU");
-  const [monedaVista, setMonedaVista] = useState<"UYU" | "USD">("UYU");
+  const monedaTi: "UYU" | "USD" = nuestroPrecio?.moneda === "USD" ? "USD" : "UYU";
+  const [ourPrice, setOurPrice] = useState(() => (nuestroPrecio ? String(nuestroPrecio.precio) : ""));
+  const [ourCurrency, setOurCurrency] = useState<"UYU" | "USD">(monedaTi);
+  const [monedaVista, setMonedaVista] = useState<"UYU" | "USD">(monedaTi);
   const [cotizacion, setCotizacion] = useState<CotizacionDolar | null>(null);
   const [cotizacionError, setCotizacionError] = useState(false);
   const [sucursalesModal, setSucursalesModal] = useState<ChartBarData | null>(null);
@@ -252,6 +257,11 @@ export default function ComparisonModal({
                   placeholder="0.00"
                   className="input text-sm w-36"
                 />
+                {nuestroPrecio && ourPrice === String(nuestroPrecio.precio) && ourCurrency === monedaTi && (
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
+                    De Tienda Inglesa{nuestroPrecio.sku ? ` (SKU ${nuestroPrecio.sku})` : ""}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Moneda</label>

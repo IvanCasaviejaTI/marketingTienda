@@ -252,6 +252,13 @@ def buscar_gdu(term: str, cache_dir: Path = _DATA_DIR) -> list[ProductRecord]:
             _registrar_item(r.json())
         except Exception:
             pass
+        # Ivan (03/12/2026), «Solo este producto»: Doña Tina busca el EAN en
+        # cada cadena, y como ID de GDU no aparece nunca. La API filtra por
+        # código de barras con «Barcodes» (comprobado: 7730197003661 → «Refresco
+        # COCA COLA Light 2 L Retornable»; «Barcode», en singular, lo ignora y
+        # devuelve el catálogo entero).
+        if not product_ids:
+            _buscar_param("Barcodes", term_clean)
         if not product_ids:
             _buscar_param("Name", term_clean)
     else:
