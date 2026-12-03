@@ -141,6 +141,8 @@ export default function CaraDeClara3D({
     const fallar = (motivo: MotivoDeRespaldo) => {
       if (!vivo) return
       vivo = false
+      // En esta visita no se vuelve a intentar (la plataforma no recarga al cambiar de pantalla).
+      decidida = 'svg'
       avisos.current.onFallo(motivo)
     }
     if (!hayWebGL2()) {
@@ -346,7 +348,10 @@ const ESTILOS = `
 .clara3d-hud .ia { position: absolute; right: 30px; bottom: 32px; font: 600 9.5px/1.25 ui-monospace, "Cascadia Mono", Consolas, monospace;
   letter-spacing: .12em; color: rgba(148, 163, 184, .85); text-align: right; text-transform: uppercase; max-width: 9rem; }
 @media (max-width: 480px) {
-  .clara3d-hud .ia { right: 22px; bottom: 70px; font-size: 8.5px; }
+  /* En el celular no entra al lado del chip: va abajo, centrada y con fondo (se lee sobre la ropa). */
+  .clara3d-hud .chip { bottom: 34px; }
+  .clara3d-hud .ia { right: auto; left: 50%; bottom: 8px; transform: translateX(-50%); max-width: none; white-space: nowrap;
+    text-align: center; font-size: 8.5px; padding: 3px 9px; border-radius: 999px; background: rgba(2, 6, 23, .6); }
   .clara3d-hud .arriba-izq { left: 24px; top: 24px; } .clara3d-hud .arriba-der { right: 24px; top: 24px; }
 }
 @keyframes clara3d-girar { to { transform: rotate(360deg); } }

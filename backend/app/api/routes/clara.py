@@ -36,7 +36,7 @@ from typing import Literal
 
 import anthropic
 import anyio
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -312,11 +312,13 @@ def _del_servidor_o_503(no_configurado: str) -> None:
 async def voz(
     request: Request,
     body: PedidoDeVoz,
+    despues: BackgroundTasks,
     current_user: User = Depends(require_permission("ai.clara")),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """El audio (MP3) de una frase, con la voz neuronal de Clara. No se
-    guarda: va directo a la página."""
+    guarda: va directo a la página. El uso se registra después de mandarlo
+    (la frase sale antes)."""
     _del_servidor_o_503(VOZ_NO_CONFIGURADA)
     texto = clara_voz.texto_para_decir(body.texto)
     if not texto:
@@ -332,7 +334,7 @@ async def voz(
     except clara_voz.ErrorDeAzure as exc:
         logger.warning("clara: la voz de Azure falló para el usuario %s (%s)", current_user.id, exc)
         raise HTTPException(status_code=502, detail=LA_VOZ_NO_ANDUVO) from None
-    await clara_voz.registrar_uso(current_user.id, clara_voz.FEATURE_VOZ, clara_voz.modelo_de_voz(nombre), len(texto))
+    despues.add_task(clara_voz.registrar_uso, current_user.id, clara_voz.FEATURE_VOZ, clara_voz.modelo_de_voz(nombre), len(texto))
     return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
