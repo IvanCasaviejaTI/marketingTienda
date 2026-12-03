@@ -1,0 +1,86 @@
+/**
+ * Pruebas de los permisos en Administración (lib/admin/permisos.ts): cada
+ * permiso del servidor tiene su lugar, una sola vez, y en el orden del menú.
+ *
+ *     npm run test:permisos
+ */
+import * as fs from 'fs'
+import * as path from 'path'
+import { SECCIONES, armarSecciones, clavesConLugar } from './permisos'
+
+let fallos = 0
+function ok(nombre: string, cond: boolean, detalle = '') {
+  if (cond) console.log(`  ok    ${nombre}`)
+  else { fallos++; console.log(`  FALLA ${nombre}${detalle ? ' — ' + detalle : ''}`) }
+}
+
+// Los permisos del servidor, leídos de ALL_PERMISSIONS en role.py.
+function permisosDelServidor(): string[] {
+  const candidatos = [
+    path.resolve(process.cwd(), '../backend/app/models/role.py'),
+    path.resolve(process.cwd(), 'backend/app/models/role.py'),
+  ]
+  const archivo = candidatos.find(c => fs.existsSync(c))
+  if (!archivo) throw new Error('No encontré backend/app/models/role.py')
+  const texto = fs.readFileSync(archivo, 'utf8')
+  const desde = texto.indexOf('ALL_PERMISSIONS')
+  const hasta = texto.indexOf('\n}', desde)
+  const bloque = texto.slice(desde, hasta)
+  return Array.from(bloque.matchAll(/^\s+"([a-z0-9_.]+)":/gm)).map(m => m[1])
+}
+
+const delServidor = permisosDelServidor()
+const conLugar = clavesConLugar()
+
+console.log('Cada permiso del servidor tiene su lugar')
+ok('se leyeron los permisos del servidor', delServidor.length > 30, String(delServidor.length))
+const sinLugar = delServidor.filter(p => !conLugar.includes(p))
+ok('ninguno sin lugar en el panel', sinLugar.length === 0, sinLugar.join(', '))
+const deMas = conLugar.filter(p => !delServidor.includes(p))
+ok('ninguno en el panel que el servidor no tenga', deMas.length === 0, deMas.join(', '))
+const repetidos = conLugar.filter((p, i) => conLugar.indexOf(p) !== i)
+ok('ninguno dos veces', repetidos.length === 0, repetidos.join(', '))
+
+console.log('Una casilla por pantalla (Ivan, 03/12/2026)')
+const entrar = SECCIONES.flatMap(s => s.pantallas.map(p => p.permisos[0]))
+const entrarRepetidos = entrar.filter((p, i) => entrar.indexOf(p) !== i)
+ok('ninguna pantalla comparte la casilla de entrar con otra', entrarRepetidos.length === 0, entrarRepetidos.join(', '))
+const pantalla = (nombre: string) => SECCIONES.flatMap(s => s.pantallas).find(p => p.nombre === nombre)
+for (const [nombre, permiso] of [
+  ['Calendario', 'calendario.view'], ['Mis tareas', 'tareas.view'], ['Tablero', 'tablero.view'],
+  ['Colocación', 'colocacion.view'], ['Cenefas', 'cenefas.view'], ['Convertidor', 'cenefas.convertidor.view'],
+  ['Diccionario', 'cenefas.diccionario'], ['Validación de RRSS', 'rrss.view'], ['Dashboard', 'analytics.view'],
+  ['Analytics GA4', 'analytics.ga4.view'], ['Campañas', 'analytics.campanas.view'],
+  ['Análisis IA (La Triada)', 'ai.triada'], ['Conexiones', 'connections.view'], ['Clientes VIP', 'clientes_vip.view'],
+  ['Planilla de pedidos', 'redexpres.view'], ['Dashboard de Finanzas', 'facturacion.view'], ['Cuentas', 'facturacion.manage'],
+  ['Buscar precios', 'precios.search'], ['Listas de monitoreo', 'precios.listas'],
+  ['Productos Tienda Inglesa', 'precios.productos_ti'], ['Clara', 'ai.clara'], ['Don Tino, el asistente', 'ai.don_tino'],
+] as const) {
+  ok(`${nombre}: se entra con ${permiso}`, pantalla(nombre)?.permisos[0] === permiso, pantalla(nombre)?.permisos[0])
+}
+
+console.log('En el orden del menú')
+const titulos = SECCIONES.map(s => s.titulo)
+ok('las secciones van como en el menú', titulos.join(' > ') ===
+  'Calendario y tareas > Materiales > Redes sociales > Medios > Loyalty > Redexpres > Finanzas > Comercial > Escuadrón Lechuza > Guía > Administración',
+  titulos.join(' > '))
+
+console.log('Cómo se arma')
+const defs = delServidor.map(key => ({ key, description: key }))
+const todo = armarSecciones(defs)
+ok('con todos, ninguna sección «Otros»', !todo.some(s => s.titulo === 'Otros'))
+const soloVer = armarSecciones(defs.filter(d => d.key.endsWith('.view')))
+ok('solo lectura: no aparece Buscar precios (no tiene nada .view)',
+  !soloVer.flatMap(s => s.pantallas).some(p => p.nombre === 'Buscar precios'))
+ok('solo lectura: Mis tareas sí', soloVer.flatMap(s => s.pantallas).some(p => p.nombre === 'Mis tareas'))
+ok('solo lectura: del Calendario, solo entrar',
+  soloVer.flatMap(s => s.pantallas).find(p => p.nombre === 'Calendario')?.permisos.map(d => d.key).join() === 'calendario.view')
+const conUnoNuevo = armarSecciones([...defs, { key: 'algo.nuevo', description: 'Algo nuevo' }])
+ok('uno sin lugar sale al final, en «Otros»', conUnoNuevo[conUnoNuevo.length - 1].titulo === 'Otros' &&
+  conUnoNuevo[conUnoNuevo.length - 1].pantallas[0].permisos[0].key === 'algo.nuevo')
+
+if (fallos) {
+  console.log(`\n${fallos} prueba(s) fallaron`)
+  process.exit(1)
+}
+console.log('\nTodo bien')

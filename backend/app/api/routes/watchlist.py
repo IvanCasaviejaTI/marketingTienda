@@ -43,6 +43,7 @@ from app.models.watchlist_item import WatchlistItem
 from app.models.watchlist_precio_historial import WatchlistPrecioHistorial
 from app.models.watchlist_share import WatchlistShare
 from app.models.notificacion import Notificacion
+from app.models.role import PERMISOS_DEL_NUCLEO
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["watchlist"])
@@ -139,7 +140,7 @@ async def _get_watchlist_accesible(db: AsyncSession, watchlist_id: int, user_id:
 
 @router.get("/watchlist")
 async def listar_watchlists(
-    current_user: User = Depends(require_permission("precios.search")),
+    current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
@@ -174,7 +175,7 @@ async def listar_watchlists(
 @router.post("/watchlist", status_code=201)
 async def crear_watchlist(
     payload: CrearWatchlistRequest,
-    current_user: User = Depends(require_permission("precios.search")),
+    current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
     nombre = payload.nombre.strip()
@@ -195,7 +196,7 @@ async def crear_watchlist(
 
 @router.get("/watchlist/usuarios-compartibles")
 async def usuarios_compartibles(
-    current_user: User = Depends(require_permission("precios.search")),
+    current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
     """Usuarios activos disponibles para compartir una lista — proyección
@@ -213,7 +214,7 @@ async def usuarios_compartibles(
 @router.get("/watchlist/{watchlist_id}")
 async def obtener_watchlist(
     watchlist_id: int,
-    current_user: User = Depends(require_permission("precios.search")),
+    current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
     lista = await _get_watchlist_accesible(db, watchlist_id, current_user.id)
@@ -238,7 +239,7 @@ async def obtener_watchlist(
 async def actualizar_watchlist(
     watchlist_id: int,
     payload: ActualizarWatchlistRequest,
-    current_user: User = Depends(require_permission("precios.search")),
+    current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
@@ -266,7 +267,7 @@ async def actualizar_watchlist(
 @router.delete("/watchlist/{watchlist_id}", status_code=204)
 async def eliminar_watchlist(
     watchlist_id: int,
-    current_user: User = Depends(require_permission("precios.search")),
+    current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
@@ -284,7 +285,7 @@ async def eliminar_watchlist(
 async def agregar_item(
     watchlist_id: int,
     payload: AgregarItemRequest,
-    current_user: User = Depends(require_permission("precios.search")),
+    current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
@@ -315,7 +316,7 @@ async def agregar_item(
 @router.delete("/watchlist/items/{item_id}", status_code=204)
 async def eliminar_item(
     item_id: int,
-    current_user: User = Depends(require_permission("precios.search")),
+    current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
@@ -334,7 +335,7 @@ async def eliminar_item(
 @router.get("/watchlist/{watchlist_id}/historial")
 async def historial_watchlist(
     watchlist_id: int,
-    current_user: User = Depends(require_permission("precios.search")),
+    current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
     """Historial de precios acumulado de todos los productos de la lista —
@@ -364,7 +365,7 @@ async def historial_watchlist(
 @router.get("/watchlist/{watchlist_id}/compartidos")
 async def listar_compartidos(
     watchlist_id: int,
-    current_user: User = Depends(require_permission("precios.search")),
+    current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
     lista_result = await db.execute(
@@ -386,7 +387,7 @@ async def listar_compartidos(
 async def compartir_watchlist(
     watchlist_id: int,
     payload: CompartirRequest,
-    current_user: User = Depends(require_permission("precios.search")),
+    current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
     lista_result = await db.execute(
@@ -419,7 +420,7 @@ async def compartir_watchlist(
 async def dejar_de_compartir(
     watchlist_id: int,
     user_id: int,
-    current_user: User = Depends(require_permission("precios.search")),
+    current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
     """El dueño puede revocarle el acceso a cualquiera; un colaborador solo
@@ -452,20 +453,24 @@ def _notif_visible(user: User, n: Notificacion, es_sucursal: bool = False) -> bo
     campañas (campaign_alerts_service.py), esas notificaciones viejas no
     deberían seguir apareciendo solo porque ya existen en la tabla. Las de
     listas de monitoreo (watchlist_service.py, sin origen_tipo) están
-    gateadas por precios.search en su lugar."""
+    gateadas por precios.listas en su lugar (era precios.search hasta la
+    0097, cuando las Listas tuvieron su casilla)."""
     if user.is_superuser:
         return True
     perms = user.permissions or []
     if n.origen_tipo == "campaign_alert":
-        return "analytics.view" in perms
+        return "analytics.view" in perms or "analytics.campanas.view" in perms
     # Todo lo del calendario, incluidos los recordatorios configurados a mano
     # (calendario_aviso, desde el 28/09/2026). Sin "calendario_aviso" acá caían
     # en la regla de abajo y solo los veía quien además tenía precios.search.
     # Lo mismo las tareas asignadas (calendario_tarea, desde el 12/11/2026) y
-    # las entregas por fases (calendario_entrega, desde el 15/11/2026).
-    if n.origen_tipo in (
-        "calendario_accion", "calendario_header", "calendario_aviso", "calendario_tarea", "calendario_entrega",
-    ):
+    # las entregas por fases (calendario_entrega, desde el 15/11/2026). Desde
+    # la 0097 lo de las tarjetas (tareas y entregas) llega con una de las tres
+    # pantallas que las abren: a quien le dieron solo Mis tareas le tiene que
+    # llegar lo que le asignan. Lo de las acciones, con el calendario.
+    if n.origen_tipo in ("calendario_tarea", "calendario_entrega"):
+        return any(p in perms for p in PERMISOS_DEL_NUCLEO)
+    if n.origen_tipo in ("calendario_accion", "calendario_header", "calendario_aviso"):
         return "calendario.view" in perms
     # La foto de colocación (15/11/2026). Al local le llega por tener un local
     # asignado: un login de sucursal no tiene ningún permiso que mirar (solo
@@ -476,7 +481,7 @@ def _notif_visible(user: User, n: Notificacion, es_sucursal: bool = False) -> bo
     # A quien pidió las fotos: el tablero pide poder editar el calendario.
     if n.origen_tipo == ORIGEN_COMPLETA:
         return "calendario.edit" in perms
-    return "precios.search" in perms
+    return "precios.listas" in perms
 
 
 # Lo único que le llega a la campanita de una cuenta externa (la agencia): las
@@ -520,7 +525,7 @@ async def _recortar_al_alcance(db: AsyncSession, user: User, notifs, *, externo:
     el nombre de la acción. Con una excepción: "te pidieron una tarjeta" sí,
     que es su trabajo."""
     if externo:
-        if not externos.puede_tener(user, "calendario.view"):
+        if not externos.puede_alguno(user, PERMISOS_DEL_NUCLEO):
             return []
         notifs = [n for n in notifs if n.origen_tipo in ORIGENES_PARA_EXTERNOS]
     v = alcance.ventana_de(user)

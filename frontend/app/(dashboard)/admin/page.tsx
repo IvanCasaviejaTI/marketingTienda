@@ -19,6 +19,7 @@ import {
 } from "@/lib/admin/usuarios";
 import { claveAleatoria } from "@/lib/admin/clave";
 import AuditLogTab from "./AuditLogTab";
+import ListaDePermisos from "./ListaDePermisos";
 import AiUsageTab from "./AiUsageTab";
 import UserActivityModal from "./UserActivityModal";
 import { preguntar } from "@/store/preguntas";
@@ -152,16 +153,6 @@ interface PermissionDef {
   description: string;
 }
 
-function groupPermissions(perms: PermissionDef[]) {
-  const groups: Record<string, PermissionDef[]> = {};
-  for (const p of perms) {
-    const ns = p.key.split(".")[0];
-    if (!groups[ns]) groups[ns] = [];
-    groups[ns].push(p);
-  }
-  return groups;
-}
-
 // ---------------------------------------------------------------------------
 // User editor modal
 // ---------------------------------------------------------------------------
@@ -231,18 +222,7 @@ function UserEditorModal({
   // (nombre y permisos incluidos): para las sucursales el campo no viaja.
   const esSucursal = user.sucursal_tipo != null || user.sucursales.length > 0;
   const visiblePerms = viewOnly ? allPerms.filter((p) => p.key.endsWith(".view")) : allPerms;
-  const grouped  = groupPermissions(visiblePerms);
 
-  const PERM_GROUPS: Record<string, string> = {
-    "platform":    t("admin.permGroups.platform"),
-    "cenefas":     t("admin.permGroups.cenefas"),
-    "analytics":   t("admin.permGroups.analytics"),
-    "connections": t("admin.permGroups.connections"),
-    "facturacion": t("admin.permGroups.facturacion"),
-    "rrss":        t("admin.permGroups.rrss"),
-    "ai":          t("admin.permGroups.ai"),
-    "clientes_vip": t("admin.permGroups.clientes_vip", "Loyalty"),
-  };
 
   function toggle(key: string) {
     setSelected((prev) => {
@@ -505,7 +485,7 @@ function UserEditorModal({
           {/* Permisos individuales — se prenden/apagan por usuario, no por rol */}
           {externo ? (
             <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600 dark:bg-slate-800/50 dark:text-slate-300">
-              Una cuenta externa tiene un solo permiso, fijo: calendario.view (su tablero y, si se lo habilitás, el calendario).
+              Una cuenta externa tiene tres permisos fijos: su tablero (tablero.view), sus tareas (tareas.view) y el calendario (calendario.view), que ve solo si se lo habilitás.
             </p>
           ) : (
           <div>
@@ -513,34 +493,7 @@ function UserEditorModal({
             {viewOnly && (
               <p className="text-[11px] text-amber-600 dark:text-amber-400 mb-2">{t("admin.userEditor.viewOnlyNotice")}</p>
             )}
-            <div className="space-y-4">
-              {Object.entries(grouped).map(([ns, perms]) => (
-                <div key={ns}>
-                  <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">
-                    {PERM_GROUPS[ns] ?? ns}
-                  </p>
-                  <div className="space-y-1.5">
-                    {perms.map((p) => (
-                      <label key={p.key} className="flex items-start gap-3 cursor-pointer group">
-                        <div className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-all ${
-                          selected.has(p.key)
-                            ? "bg-brand-600 border-brand-600"
-                            : "border-slate-300 group-hover:border-brand-400"
-                        }`}
-                          onClick={() => toggle(p.key)}
-                        >
-                          {selected.has(p.key) && <CheckCircle2 size={11} className="text-white" />}
-                        </div>
-                        <div onClick={() => toggle(p.key)}>
-                          <p className="text-xs font-medium text-slate-700 dark:text-slate-300 font-mono">{p.key}</p>
-                          <p className="text-[11px] text-slate-400 dark:text-slate-500 leading-snug">{p.description}</p>
-                        </div>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <ListaDePermisos permisos={visiblePerms} elegidos={selected} alternar={toggle} />
           </div>
           )}
         </div>
@@ -597,17 +550,6 @@ function RoleEditorModal({
   const [selected,    setSelected]    = useState<Set<string>>(new Set(role?.permissions ?? []));
   const [saving,      setSaving]      = useState(false);
 
-  const PERM_GROUPS: Record<string, string> = {
-    "platform":    t("admin.permGroups.platform"),
-    "cenefas":     t("admin.permGroups.cenefas"),
-    "analytics":   t("admin.permGroups.analytics"),
-    "connections": t("admin.permGroups.connections"),
-    "facturacion": t("admin.permGroups.facturacion"),
-    "rrss":        t("admin.permGroups.rrss"),
-    "ai":          t("admin.permGroups.ai"),
-    "clientes_vip": t("admin.permGroups.clientes_vip", "Loyalty"),
-  };
-  const grouped = groupPermissions(allPerms);
 
   function toggle(key: string) {
     setSelected((prev) => {
@@ -681,34 +623,7 @@ function RoleEditorModal({
           {/* Permissions */}
           <div>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">{t("admin.roleEditor.permissionsLabel")}</p>
-            <div className="space-y-4">
-              {Object.entries(grouped).map(([ns, perms]) => (
-                <div key={ns}>
-                  <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">
-                    {PERM_GROUPS[ns] ?? ns}
-                  </p>
-                  <div className="space-y-1.5">
-                    {perms.map((p) => (
-                      <label key={p.key} className="flex items-start gap-3 cursor-pointer group">
-                        <div className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-all ${
-                          selected.has(p.key)
-                            ? "bg-brand-600 border-brand-600"
-                            : "border-slate-300 group-hover:border-brand-400"
-                        }`}
-                          onClick={() => toggle(p.key)}
-                        >
-                          {selected.has(p.key) && <CheckCircle2 size={11} className="text-white" />}
-                        </div>
-                        <div onClick={() => toggle(p.key)}>
-                          <p className="text-xs font-medium text-slate-700 dark:text-slate-300 font-mono">{p.key}</p>
-                          <p className="text-[11px] text-slate-400 dark:text-slate-500 leading-snug">{p.description}</p>
-                        </div>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <ListaDePermisos permisos={allPerms} elegidos={selected} alternar={toggle} />
           </div>
         </div>
 

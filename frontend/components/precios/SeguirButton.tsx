@@ -20,7 +20,7 @@ interface ProductoParaSeguir {
 }
 
 export default function SeguirButton({ producto }: { producto: ProductoParaSeguir }) {
-  const { listas, refrescar, listasConProducto } = useWatchlists();
+  const { puede, listas, refrescar, listasConProducto } = useWatchlists();
   const [open, setOpen] = useState(false);
   const [nuevoNombre, setNuevoNombre] = useState("");
   const [creandoNueva, setCreandoNueva] = useState(false);
@@ -76,6 +76,9 @@ export default function SeguirButton({ producto }: { producto: ProductoParaSegui
       setCreandoNueva(false);
     }
   }
+
+  // Sin la casilla de Listas de monitoreo no hay a dónde agregarlo.
+  if (!puede) return null;
 
   return (
     <div className="relative">

@@ -11,7 +11,8 @@ nombre de su empresa (`users.empresa`). Entra igual que todos: hoy con mail y
 contraseña, y el día que se entre con Microsoft (Azure) va a ser lo mismo, con
 el flag. Lo que cambia, todo del lado del servidor:
 
-1. **Permisos.** Como mucho los de PERMISOS_DE_EXTERNOS (ver el calendario).
+1. **Permisos.** Como mucho los de PERMISOS_DE_EXTERNOS (su tablero, sus
+   tareas y ver el calendario).
    Nadie se los puede ampliar: el panel de usuarios lo rechaza, la base tiene
    una regla que lo impide (migración 0069) y `require_permission` igual se
    lo niega si algún día apareciera uno de más.
@@ -44,11 +45,15 @@ from sqlalchemy import and_, func, or_
 from app.core.config import settings
 
 # Lo único que puede tener una cuenta externa. Si se agrega algo, va también
-# en la regla de la base (`ck_users_externo_solo_calendario`, migración 0069).
+# en la regla de la base (`ck_users_externo_solo_calendario`, migraciones 0069
+# y 0097). Desde la 0097 (03/12/2026, una casilla por pantalla) su tablero es
+# tablero.view y Mis tareas, tareas.view (no está en su menú, pero la
+# campanita la lleva ahí si su alcance está recortado); el calendario lo ve
+# solo si su alcance lo deja (alcance.py).
 # Don Tino queda afuera a propósito: su conocimiento es el de la plataforma
 # interna y cada pregunta cuesta; sus herramientas del calendario igual
 # respetan la ventana (ver calendario_consultas.py), por si se habilita.
-PERMISOS_DE_EXTERNOS = frozenset({"calendario.view"})
+PERMISOS_DE_EXTERNOS = frozenset({"calendario.view", "tareas.view", "tablero.view"})
 
 # Las rutas de la API (sin el /api/v1) a las que llega una cuenta externa. Su
 # sesión, el calendario (que se filtra adentro de cada ruta), la campanita y
@@ -79,6 +84,11 @@ def puede_tener(usuario, permiso: str) -> bool:
     if getattr(usuario, "is_superuser", False):
         return True
     return permiso in (getattr(usuario, "permissions", None) or [])
+
+
+def puede_alguno(usuario, permisos) -> bool:
+    """Si tiene UNO de los permisos (con el mismo freno que `puede_tener`)."""
+    return any(puede_tener(usuario, p) for p in permisos)
 
 
 def ruta_permitida(path: str, prefijo_api: str | None = None) -> bool:

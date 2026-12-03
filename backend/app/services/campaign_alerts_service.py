@@ -70,10 +70,11 @@ async def _aggregate(db, date_from: date, date_to: date) -> dict[tuple[str, str]
 
 
 async def _usuarios_con_acceso_medios(db) -> list[User]:
-    """dashboard/canales/campaigns comparten el permiso analytics.view en el
-    sidebar (ver Sidebar.tsx) — mismo criterio acá para decidir destinatarios."""
+    """Las alertas hablan de campañas: le llegan a quien entra al Dashboard de
+    medios (analytics.view) o a Campañas (analytics.campanas.view, su casilla
+    desde la 0097)."""
     result = await db.execute(select(User).where(User.is_active == True))  # noqa: E712
-    return [u for u in result.scalars().all() if u.is_superuser or "analytics.view" in (u.permissions or [])]
+    return [u for u in result.scalars().all() if u.is_superuser or {"analytics.view", "analytics.campanas.view"} & set(u.permissions or [])]
 
 
 async def _ya_notificado_recientemente(db, origen_ref: str, desde: datetime) -> bool:

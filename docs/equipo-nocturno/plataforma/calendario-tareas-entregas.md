@@ -10,7 +10,7 @@ Acá se escriben sin el prefijo.
   - `equipo-nocturno@example.com`: superadmin, todos los permisos, **los cinco mundos**
     (pasa por `/mundos` al entrar), alcance del calendario "Todo".
   - `agencia-de-prueba@example.com`: cuenta externa, empresa **«Agencia de prueba»**, solo
-    `calendario.view`, solo Tienda Inglesa, alcance **"No lo ve"** (entra directo a su tablero).
+    `calendario.view` y `tablero.view`, solo Tienda Inglesa, alcance **"No lo ve"** (entra directo a su tablero).
   - `local-de-prueba@example.com`: local de Redexpres, sin `calendario.view` (no aparece en esta zona).
 - **La base no está del todo vacía:** la migración 0076 carga las acciones 2026 de Redexpres (unas
   140, del Excel "PAC 2026"). Tienda Inglesa sí arranca vacía. Los otros tres mundos, vacíos.
@@ -511,7 +511,7 @@ Acá se escriben sin el prefijo.
 - **Para qué sirve:** lo que la persona tiene asignado (y lo que lleva como responsable de Tienda) en el
   mundo actual, ordenado por vencimiento, más las entregas que esperan su decisión y las que le
   volvieron con cambios.
-- **Quién la ve:** `calendario.view`. Internos **siempre**, aunque su alcance sea "No lo ve" (sus tareas
+- **Quién la ve:** `tareas.view` (su casilla desde el 03/12/2026; antes `calendario.view`). Internos **siempre**, aunque su alcance sea "No lo ve" (sus tareas
   le llegan igual). Externos: solo si su alcance no es "No lo ve" y no está en su menú. Se llega por el
   menú «Mis tareas» (lateral y barra de abajo), y la campanita lleva acá los avisos de tareas de quien
   tiene el calendario recortado.
@@ -549,7 +549,7 @@ Acá se escriben sin el prefijo.
   Tienda): columnas **Ingresado** ("Nueva: todavía no se arrancó"), **En proceso** ("La están
   trabajando"), **Esperando feedback** ("Entregada: le toca al equipo"), **Finalizado** ("Aprobada") y
   **Archivado** ("Las finalizadas llegan solas a los 10 días").
-- **Quién la ve:** `calendario.view`, **sin importar el alcance** (es el trabajo de cada uno). Interno:
+- **Quién la ve:** `tablero.view` (su casilla desde el 03/12/2026; antes `calendario.view`), **sin importar el alcance** (es el trabajo de cada uno). Interno:
   título «Tableros», ve todas las tarjetas del mundo dentro de su alcance más las suyas. Externo: título
   «Tablero de <empresa>» (o «Mi tablero»), solo las tarjetas de su empresa o asignadas a él. Se llega por
   el menú («Tablero» / «Mi tablero»), es el inicio de los externos y de quien tiene "No lo ve", y la
@@ -611,7 +611,7 @@ Acá se escriben sin el prefijo.
   (`tablero`, `mover`, `buscar`, `metricas`), `services/entregas.py` (`columna_de`, `movimiento`,
   `archivar_finalizadas`).
 - **Puntos a mirar:**
-  - **Cualquier interno con `calendario.view` puede arrastrar una tarjeta de Esperando feedback a
+  - **Cualquier interno con `tablero.view` puede arrastrar una tarjeta de Esperando feedback a
     Finalizado** y queda aprobada (tarea hecha) sin estar en la cadena y **sin avisarle a nadie**, ni a la
     agencia (`_mover_a_mano`, `libre=not externo`). Igual con Esperando → En proceso: vuelve sin comentario
     y la agencia no se entera de qué cambiar (sospecha fuerte: la regla de aprobación se saltea por
@@ -867,7 +867,7 @@ Acá se escriben sin el prefijo.
 ---
 
 ### Cómo lo ve una cuenta EXTERNA (Publicis, Another Monday, «Diseñadores», Agencia de prueba)
-- **Quién es:** `users.es_externo = true` + `users.empresa`. Como mucho `calendario.view` (la base y el
+- **Quién es:** `users.es_externo = true` + `users.empresa`. Como mucho `calendario.view`, `tareas.view` y `tablero.view` (la base y el
   servidor lo impiden). Las tres agencias son iguales: «Diseñadores» es una agencia externa.
 - **Menú:** «Mi tablero» (`/entregas`) y, solo si su alcance no es "No lo ve", «Calendario». Nada más (sin
   Mis tareas en el menú, sin herramientas). Abajo del menú, el nombre de su empresa en lugar de «Mi

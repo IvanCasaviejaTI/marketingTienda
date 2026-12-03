@@ -49,6 +49,7 @@ if URL:
     from app.models.role import ALL_PERMISSIONS
     from app.models.user import User
     from app.services import calendario_consultas as cc
+    from permisos_de_hoy import como_hoy
     from app.services import entregas as reglas
 
 API = "/api/v1"
@@ -77,7 +78,7 @@ async def _sembrar(s) -> "Datos":
     def persona(nombre, *, permisos=("calendario.view",), externo=False, empresa=None, alc=None, superusuario=False):
         u = User(
             email=f"{nombre.lower().replace(' ', '.')}.{sufijo}@prueba-tablero.test", full_name=nombre,
-            hashed_password=_clave(), permissions=list(permisos), mundos=[MUNDO], is_active=True,
+            hashed_password=_clave(), permissions=como_hoy(permisos, externo), mundos=[MUNDO], is_active=True,
             is_superuser=superusuario, es_externo=externo, empresa=empresa,
             calendario_alcance=alc or alcance.por_defecto(externo),
             must_change_password=False, password_changed_at=ahora,
@@ -196,7 +197,7 @@ async def _persona(d, nombre, *, permisos=("calendario.view",), alc=None, extern
     async with d.Sesion() as s:
         u = User(
             email=f"{nombre.lower().replace(' ', '.')}.{d.sufijo}@prueba-tablero.test", full_name=nombre,
-            hashed_password=_clave(), permissions=list(permisos), mundos=[MUNDO], is_active=True,
+            hashed_password=_clave(), permissions=como_hoy(permisos, externo), mundos=[MUNDO], is_active=True,
             is_superuser=False, es_externo=externo, empresa=empresa,
             calendario_alcance=alc or alcance.por_defecto(externo),
             must_change_password=False, password_changed_at=datetime.now(timezone.utc),
@@ -3828,7 +3829,7 @@ def test_redexpres_nace_con_lanzar_y_le_avisa_a_todo_el_equipo():
             def persona(nombre, permisos, mundos=("redexpres",)):
                 u = User(
                     email=f"{nombre.lower().replace(' ', '.')}.{d.sufijo}@prueba-redex.test", full_name=nombre,
-                    hashed_password=_clave(), permissions=list(permisos), mundos=list(mundos), is_active=True,
+                    hashed_password=_clave(), permissions=como_hoy(permisos), mundos=list(mundos), is_active=True,
                     is_superuser=False, es_externo=False, empresa=None, calendario_alcance=alcance.por_defecto(False),
                     must_change_password=False, password_changed_at=datetime.now(timezone.utc),
                 )
@@ -3946,7 +3947,7 @@ def test_un_super_fds_no_lleva_controles():
         async with d.Sesion() as s:
             valen = User(
                 email=f"valen.fds.{d.sufijo}@prueba-redex.test", full_name="Valen FDS", hashed_password=_clave(),
-                permissions=["calendario.view", "calendario.edit", "calendario.pedidos"], mundos=["redexpres"],
+                permissions=como_hoy(["calendario.view", "calendario.edit", "calendario.pedidos"]), mundos=["redexpres"],
                 is_active=True, is_superuser=False, es_externo=False, empresa=None,
                 calendario_alcance=alcance.por_defecto(False), must_change_password=False,
                 password_changed_at=datetime.now(timezone.utc),

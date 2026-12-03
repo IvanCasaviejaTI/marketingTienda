@@ -184,3 +184,11 @@ def require_any_permission(*permissions: str):
             )
         return user
     return _check
+
+
+def require_nucleo():
+    """Una de las tres pantallas desde las que se abre una tarjeta: el
+    Calendario, Mis tareas o el Tablero (`PERMISOS_DEL_NUCLEO`). Lo de adentro
+    de una tarjeta pide esto; lo propio de cada pantalla, su permiso."""
+    from app.models.role import PERMISOS_DEL_NUCLEO
+    return require_any_permission(*PERMISOS_DEL_NUCLEO)

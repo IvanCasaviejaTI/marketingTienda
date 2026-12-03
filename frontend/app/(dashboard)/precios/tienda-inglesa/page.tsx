@@ -161,7 +161,7 @@ function Detalle({ p, cerrar }: { p: ProductoTi; cerrar: () => void }) {
 
 export default function ProductosTiendaInglesaPage() {
   const { user } = useCurrentUser();
-  const puede = hasPermission(user, "precios.search");
+  const puede = hasPermission(user, "precios.productos_ti");
   const [q, setQ] = useState("");
   const [busqueda, setBusqueda] = useState<BusquedaProductosTi | null>(null);
   const [buscado, setBuscado] = useState("");

@@ -24,7 +24,7 @@ from app.services import productos_ti as ti
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/productos-ti", tags=["productos-ti"])
 
-_PERMISO = "precios.search"
+_PERMISO = "precios.productos_ti"
 _SIN_CATALOGO = ("No se pudo traer el catálogo de Tienda Inglesa (el link del e-commerce "
                  "no respondió). Probá de nuevo en unos minutos.")
 

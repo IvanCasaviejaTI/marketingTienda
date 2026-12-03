@@ -10,11 +10,14 @@ import asyncio
 from types import SimpleNamespace
 
 from app.services import guia
+from permisos_de_hoy import como_hoy
 
 
 def _usuario(*permisos, externo=False, super_=False, mundos=("tienda_inglesa",), alc="todo", uid=1):
+    # Con los permisos de después de la 0097: quien ve el calendario tiene
+    # también Mis tareas y el Tablero (la agencia, solo su tablero).
     return SimpleNamespace(
-        id=uid, is_superuser=super_, es_externo=externo, permissions=list(permisos), mundos=list(mundos),
+        id=uid, is_superuser=super_, es_externo=externo, permissions=como_hoy(permisos, externo), mundos=list(mundos),
         calendario_alcance=alc, empresa="Publicis" if externo else None,
     )
 
@@ -222,3 +225,19 @@ def test_al_local_no_le_dice_que_la_contrasena_vence():
     assert "¿Olvidaste tu contraseña?" in entrar(LOCAL, True)
     assert "60 días" in entrar(EQUIPO, False)
     assert "60 días" in entrar(AGENCIA, False)
+
+
+def test_cada_pantalla_con_su_casilla_en_la_guia():
+    """Desde el 03/12/2026 Mis tareas, el Tablero, Colocación, el Convertidor,
+    GA4, Campañas y las Listas tienen su permiso: la guía muestra cada sección
+    a quien tiene el de esa pantalla."""
+    claves = lambda u: [x.clave for x in guia.secciones_para(u, False)]  # noqa: E731
+    solo_tareas = SimpleNamespace(id=1, is_superuser=False, es_externo=False, permissions=["tareas.view"],
+                                  mundos=["tienda_inglesa"], calendario_alcance="todo", empresa=None)
+    assert "mis-tareas" in claves(solo_tareas)
+    assert "tarjeta" in claves(solo_tareas)
+    assert "tablero" not in claves(solo_tareas) and "calendario" not in claves(solo_tareas)
+    solo_listas = SimpleNamespace(id=1, is_superuser=False, es_externo=False, permissions=["precios.listas"],
+                                  mundos=["tienda_inglesa"], calendario_alcance="todo", empresa=None)
+    assert "precios" in claves(solo_listas)
+
