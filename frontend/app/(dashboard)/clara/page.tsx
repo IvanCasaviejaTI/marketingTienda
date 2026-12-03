@@ -482,6 +482,8 @@ export default function ClaraPage() {
     sin_conexion: t("clara.micSinConexion", "Para escucharte, el navegador necesita conexión a internet. Fijate la conexión y tocá «Hablar con Clara», o escribime."),
     se_corto: t("clara.micSeCorto", "Se cortó el micrófono. Tocá «Hablar con Clara» para seguir, o escribime."),
     tope_del_dia: t("clara.micTope", "Por hoy ya te escuché un montón: escribime y te contesto."),
+    muy_seguido: t("clara.micMuySeguido", "Me llegaron muchos audios seguidos. Esperá un minuto y tocá «Hablar con Clara», o escribime."),
+    sin_servicio: t("clara.micSinServicio", "El servicio que pasa tu voz a texto no anda en este momento. Escribime y te contesto, o probá de nuevo en un rato."),
   }[oido.problema];
 
   // La conversación vacía invita a lo que se puede hacer ahora.

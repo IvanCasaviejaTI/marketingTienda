@@ -360,7 +360,7 @@ def test_la_voz_tiene_tope_de_caracteres_por_dia(monkeypatch):
     app = _app(ANA, monkeypatch, usado=19_990)
     r = app.cliente.post("/clara/voz", json={"texto": "Una frase de más de diez."})
     assert r.status_code == 429
-    assert r.json()["detail"] == "Por hoy ya hablé un montón con esta voz: sigo con la del navegador."
+    assert r.json() == {"detail": "Por hoy ya hablé un montón con esta voz: sigo con la del navegador.", "tope": "del_dia"}
     assert app.azure.pedidos == []
     # Lo que entra justo, entra.
     app = _app(ANA, monkeypatch, usado=19_990)
@@ -452,8 +452,20 @@ def test_el_audio_cortito_no_va_a_azure(monkeypatch):
 def test_el_oido_tiene_tope_de_segundos_por_dia(monkeypatch):
     app = _app(ANA, monkeypatch, usado=1_199)
     r = _escuchar(app, _ogg(2.5))
-    assert r.status_code == 429 and r.json()["detail"] == "Por hoy ya te escuché un montón: escribime y te contesto."
+    assert r.status_code == 429
+    assert r.json() == {"detail": "Por hoy ya te escuché un montón: escribime y te contesto.", "tope": "del_dia"}
     assert app.azure.pedidos == []
+
+
+def test_el_limite_por_minuto_no_se_confunde_con_el_tope_del_dia(monkeypatch):
+    """Revisión del 03/12/2026: la página tomaba cualquier 429 como el tope
+    del día (en la voz, la apagaba por toda la visita). El del límite por
+    minuto (slowapi) no trae `tope`; el del día, sí."""
+    app = _app(ANA, monkeypatch)
+    for _ in range(30):
+        assert _escuchar(app, b"hola").status_code == 415
+    r = _escuchar(app, b"hola")
+    assert r.status_code == 429 and "tope" not in r.json()
 
 
 def test_un_ogg_que_miente_su_duracion_no_pasa_el_tope_ni_va_a_azure(monkeypatch):

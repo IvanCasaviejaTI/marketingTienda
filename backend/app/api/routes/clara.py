@@ -37,7 +37,7 @@ from typing import Literal
 import anthropic
 import anyio
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -320,6 +320,14 @@ async def _respuesta(system: list[dict], mensajes: list[dict], user_id: int, her
 # La voz y el oído del servidor (Azure Speech)
 # ---------------------------------------------------------------------------
 
+def _tope_del_dia(detalle: str) -> JSONResponse:
+    """El 429 del tope del día de la voz o del oído. Dice que es el del día
+    (`tope`): el límite por minuto también es un 429 (el de slowapi, sin ese
+    campo), y la página no tiene que tomar un apuro como el tope del día
+    (apagaba la voz realista por toda la visita; revisión del 03/12/2026)."""
+    return JSONResponse(status_code=429, content={"detail": detalle, "tope": "del_dia"})
+
+
 def _del_servidor_o_503(no_configurado: str) -> None:
     if not settings.CLARA_ACTIVA:
         raise HTTPException(status_code=503, detail=APAGADA)
@@ -347,7 +355,7 @@ async def voz(
         raise HTTPException(status_code=422, detail=NO_TE_ESCUCHE)
     tope = settings.CLARA_VOZ_CARACTERES_POR_DIA
     if tope > 0 and await clara_voz.usado_hoy(db, current_user.id, clara_voz.FEATURE_VOZ) + len(texto) > tope:
-        raise HTTPException(status_code=429, detail=TOPE_DE_VOZ)
+        return _tope_del_dia(TOPE_DE_VOZ)
     # Como en /hablar: la conexión a la base vuelve al pool antes de esperar a Azure.
     await db.commit()
     nombre = clara_voz.voz()
@@ -400,7 +408,7 @@ async def escuchar(
     cobrados = max(1, math.ceil(segundos))
     tope = settings.CLARA_OIDO_SEGUNDOS_POR_DIA
     if tope > 0 and await clara_voz.usado_hoy(db, current_user.id, clara_voz.FEATURE_OIDO) + cobrados > tope:
-        raise HTTPException(status_code=429, detail=TOPE_DE_OIDO)
+        return _tope_del_dia(TOPE_DE_OIDO)
     await db.commit()
     try:
         texto = await clara_voz.transcribir(audio, tipo)

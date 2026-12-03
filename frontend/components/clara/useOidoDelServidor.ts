@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { INACTIVIDAD_MS, type MotivoDePausa, type OidoDeClara } from './useOidoDeClara'
 import { claraApi } from '@/lib/api'
 import { turnoValido } from '@/lib/clara/estado'
-import { MUESTRAS_POR_SEGUNDO_WAV, formatoDeGrabacion, remuestrear, wavPcm16 } from '@/lib/clara/audio'
-import type { ProblemaDelMicrofono } from '@/lib/clara/oido'
+import { MUESTRAS_POR_SEGUNDO_WAV, esElTopeDelDia, formatoDeGrabacion, remuestrear, wavPcm16 } from '@/lib/clara/audio'
+import { problemaDelOidoDelServidor, type ProblemaDelMicrofono } from '@/lib/clara/oido'
 import { nuevoDetector, paso, reempezar, type Detector } from '@/lib/clara/turno'
 
 /**
@@ -157,9 +157,12 @@ export function useOidoDelServidor({ escuchar, alTurno, alPausa }: {
         const cuerpo = await r.json().catch(() => null)
         return typeof cuerpo?.texto === 'string' ? cuerpo.texto : ''
       }
-      // Muy largo o un audio raro: no se entendió, sigue escuchando.
-      if (r.status === 413 || r.status === 415 || r.status === 422) return ''
-      setProblema(r.status === 429 ? 'tope_del_dia' : [401, 403, 503].includes(r.status) ? 'no_deja' : 'sin_conexion')
+      // Muy largo o un audio raro: no se entendió, sigue escuchando. Lo
+      // demás se dice con lo que es (el servicio, el tope del día, el apuro).
+      const cuerpo = r.status === 429 ? await r.json().catch(() => null) : null
+      const problema = problemaDelOidoDelServidor(r.status, esElTopeDelDia(cuerpo))
+      if (problema === null) return ''
+      setProblema(problema)
       pausar('error')
       return null
     } catch {

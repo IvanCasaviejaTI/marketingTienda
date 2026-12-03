@@ -144,13 +144,23 @@ export function marcar(cola: readonly FraseEnCola[], id: number, estado: EstadoD
 }
 
 /**
- * Después de un error de la voz del servidor: con 503 (sin configurar o
- * apagada), 401/403 (sin permiso) o 429 (el tope del día) no tiene sentido
- * insistir en esta visita; con lo demás (la red, Azure caído), se vuelve a
- * probar con la respuesta siguiente.
+ * Si el cuerpo de un 429 de la voz o del oído del servidor es el del tope del
+ * día: lo dice con `tope: 'del_dia'`. El del límite por minuto (muchos
+ * pedidos seguidos) no lo trae.
  */
-export function trasUnFalloDelServidor(estado: number | null): 'por_la_visita' | 'por_esta_respuesta' {
-  return estado !== null && [401, 403, 429, 503].includes(estado) ? 'por_la_visita' : 'por_esta_respuesta'
+export function esElTopeDelDia(cuerpo: unknown): boolean {
+  return typeof cuerpo === 'object' && cuerpo !== null && (cuerpo as { tope?: unknown }).tope === 'del_dia'
+}
+
+/**
+ * Después de un error de la voz del servidor: con 503 (sin configurar o
+ * apagada), 401/403 (sin permiso) o el tope del día no tiene sentido
+ * insistir en esta visita; con lo demás (la red, Azure caído, el límite por
+ * minuto), se vuelve a probar con la respuesta siguiente.
+ */
+export function trasUnFalloDelServidor(estado: number | null, topeDelDia = false): 'por_la_visita' | 'por_esta_respuesta' {
+  if (estado === 429) return topeDelDia ? 'por_la_visita' : 'por_esta_respuesta'
+  return estado !== null && [401, 403, 503].includes(estado) ? 'por_la_visita' : 'por_esta_respuesta'
 }
 
 // ---------------------------------------------------------------------------

@@ -17,7 +17,8 @@ import {
   type CondicionesParaArrancar, type EstadoClara,
 } from './estado'
 import {
-  CUENTA_NUEVA, MAX_REINICIOS_POR_MINUTO, REINICIO_MS, alCortarseLaEscucha, problemaDelMicrofono, seguirEscuchando,
+  CUENTA_NUEVA, MAX_REINICIOS_POR_MINUTO, REINICIO_MS, alCortarseLaEscucha, problemaDelMicrofono, problemaDelOidoDelServidor,
+  seguirEscuchando,
   type CuentaDeReinicios,
 } from './oido'
 import { DICHOS, dichoDeError, nombreDePila, primerSaludo, saludoDeNuevo } from './dichos'
@@ -28,7 +29,8 @@ import {
   cuadrosPorSegundo, factorDeVolumen, parpadeo, pesosDeBoca, poseEn, sacada, suave, tramoEn, trasMedir, visemaOculus,
 } from './escena3d'
 import {
-  aPedir, bordesDeLaVoz, envolvente, estirarLinea, formatoDeGrabacion, lineaParaElAudio, marcar, msDeLaFrase, nivelDeLaFrase,
+  aPedir, bordesDeLaVoz, envolvente, esElTopeDelDia, estirarLinea, formatoDeGrabacion, lineaParaElAudio, marcar, msDeLaFrase,
+  nivelDeLaFrase,
   nivelEn, queHacerConLaPrimera, remuestrear, trasUnFalloDelServidor, wavPcm16, type FraseEnCola,
 } from './audio'
 import {
@@ -368,6 +370,15 @@ igual('los problemas del micrófono, con palabras de Clara',
   ['sin_permiso', 'no_deja', 'sin_microfono', 'sin_conexion', 'se_corto'])
 igual('«no se escuchó nada», un corte de la página o nada no son un problema',
   [problemaDelMicrofono('no-speech'), problemaDelMicrofono('aborted'), problemaDelMicrofono(null)], [null, null, null])
+// El oído del servidor (revisión del 03/12/2026): un 502 decía «el navegador
+// necesita conexión a internet» y el límite por minuto, que era el tope del día.
+igual('oído del servidor: muy largo o un audio raro no es un problema (sigue escuchando)',
+  [413, 415, 422].map(e => problemaDelOidoDelServidor(e, false)), [null, null, null])
+igual('oído del servidor: Azure caído o el servicio apagado es el servicio, no la conexión',
+  [500, 502, 503, 504].map(e => problemaDelOidoDelServidor(e, false)), ['sin_servicio', 'sin_servicio', 'sin_servicio', 'sin_servicio'])
+igual('oído del servidor: el tope del día y el límite por minuto, cada uno con lo suyo',
+  [problemaDelOidoDelServidor(429, true), problemaDelOidoDelServidor(429, false)], ['tope_del_dia', 'muy_seguido'])
+igual('oído del servidor: sin permiso', [401, 403].map(e => problemaDelOidoDelServidor(e, false)), ['no_deja', 'no_deja'])
 
 // ---------------------------------------------------------------------------
 console.log('Lo que dice sin la IA')
@@ -485,8 +496,15 @@ igual('si la primera falló, al navegador', queHacerConLaPrimera([frase(1, 'fall
 igual('vacía', queHacerConLaPrimera([]), { que: 'vacia' })
 igual('marcar no resucita una que ya no está (se calló)', marcar([frase(2)], 1, 'lista'), [frase(2)])
 igual('marcar cambia solo esa', marcar([frase(1), frase(2)], 2, 'lista').map(f => f.estado), ['esperando', 'lista'])
-igual('sin configurar, sin permiso o el tope: el navegador por toda la visita',
-  [503, 401, 403, 429].map(e => trasUnFalloDelServidor(e)), ['por_la_visita', 'por_la_visita', 'por_la_visita', 'por_la_visita'])
+igual('sin configurar, sin permiso o el tope del día: el navegador por toda la visita',
+  [trasUnFalloDelServidor(503), trasUnFalloDelServidor(401), trasUnFalloDelServidor(403), trasUnFalloDelServidor(429, true)],
+  ['por_la_visita', 'por_la_visita', 'por_la_visita', 'por_la_visita'])
+// Revisión del 03/12/2026: el 429 del límite por minuto apagaba la voz realista por toda la visita.
+igual('el límite por minuto (un 429 sin el tope del día): solo esta respuesta', trasUnFalloDelServidor(429), 'por_esta_respuesta')
+igual('el tope del día se reconoce por su cuerpo',
+  [esElTopeDelDia({ detail: 'Por hoy…', tope: 'del_dia' }), esElTopeDelDia({ error: 'Rate limit exceeded: 60 per 1 minute' }),
+    esElTopeDelDia(null), esElTopeDelDia('del_dia')],
+  [true, false, false, false])
 igual('la red o Azure caído: se vuelve a probar en la próxima respuesta',
   [trasUnFalloDelServidor(null), trasUnFalloDelServidor(502), trasUnFalloDelServidor(500)],
   ['por_esta_respuesta', 'por_esta_respuesta', 'por_esta_respuesta'])

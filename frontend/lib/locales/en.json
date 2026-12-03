@@ -1716,6 +1716,8 @@
     "teOigo": "I can hear you…",
     "pasandoATexto": "Turning what you said into text…",
     "micTope": "I've listened a lot today: write to me and I'll answer.",
+    "micMuySeguido": "I got a lot of audio in a row. Wait a minute and tap «Talk to Clara», or write to me.",
+    "micSinServicio": "The service that turns your voice into text isn't working right now. Write to me and I'll answer, or try again in a while.",
     "vozDelServidor": "Voice: Clara's own, realistic, from Uruguay.",
     "privacidadIa": "I'm an artificial intelligence, not a person.",
     "privacidadServidor": "My voice is made by Microsoft's speech service (Azure) from the text of my answer, and in Firefox, which can't turn speech into text, Core Tienda sends that service the audio of what you say. It isn't stored either.",

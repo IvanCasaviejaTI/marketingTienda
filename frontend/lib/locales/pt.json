@@ -1716,6 +1716,8 @@
     "teOigo": "Estou te ouvindo…",
     "pasandoATexto": "Passando para texto o que você disse…",
     "micTope": "Por hoje já te ouvi bastante: me escreva que eu respondo.",
+    "micMuySeguido": "Recebi muitos áudios seguidos. Espere um minuto e toque em «Falar com a Clara», ou escreva para mim.",
+    "micSinServicio": "O serviço que passa a sua voz para texto não está funcionando agora. Escreva para mim que eu respondo, ou tente de novo daqui a pouco.",
     "vozDelServidor": "Voz: a da Clara, realista, do Uruguai.",
     "privacidadIa": "Sou uma inteligência artificial, não uma pessoa.",
     "privacidadServidor": "Minha voz é feita pelo serviço de voz da Microsoft (Azure) com o texto da minha resposta, e no Firefox, que não passa a voz para texto, o Core Tienda envia a esse serviço o áudio do que você diz. Também não é guardado.",

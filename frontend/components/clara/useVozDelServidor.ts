@@ -5,7 +5,7 @@ import type { RelojDeBoca } from './CaraDeClara'
 import { useVozDeClara, type VozDeClara } from './useVozDeClara'
 import { claraApi } from '@/lib/api'
 import {
-  aPedir, envolvente, lineaParaElAudio, marcar, queHacerConLaPrimera, trasUnFalloDelServidor,
+  aPedir, envolvente, esElTopeDelDia, lineaParaElAudio, marcar, queHacerConLaPrimera, trasUnFalloDelServidor,
   type Envolvente, type FraseEnCola,
 } from '@/lib/clara/audio'
 import { lineaDeVisemas } from '@/lib/clara/visemas'
@@ -163,7 +163,11 @@ class MotorDeVoz {
     const sigue = () => !ctrl.signal.aborted && this.cola.some(f => f.id === id)
     claraApi.voz(frase.hablar, ctrl.signal)
       .then(async r => {
-        if (!r.ok) throw Object.assign(new Error('voz'), { estado: r.status })
+        if (!r.ok) {
+          // Un 429 puede ser el tope del día o solo el límite por minuto.
+          const delDia = r.status === 429 && esElTopeDelDia(await r.json().catch(() => null))
+          throw Object.assign(new Error('voz'), { estado: r.status, delDia })
+        }
         const datos = await r.arrayBuffer()
         const medido = await medirAudio(datos.slice(0))
         if (!sigue()) return
@@ -173,10 +177,10 @@ class MotorDeVoz {
         this.cola = marcar(this.cola, id, 'lista')
         this.bombear()
       })
-      .catch((e: { estado?: number; name?: string }) => {
+      .catch((e: { estado?: number; delDia?: boolean; name?: string }) => {
         if (!sigue() || e?.name === 'AbortError') return
         this.pedidos.delete(id)
-        this.fallo = trasUnFalloDelServidor(typeof e?.estado === 'number' ? e.estado : null)
+        this.fallo = trasUnFalloDelServidor(typeof e?.estado === 'number' ? e.estado : null, e?.delDia === true)
         this.cola = marcar(this.cola, id, 'fallo')
         this.bombear()
       })
