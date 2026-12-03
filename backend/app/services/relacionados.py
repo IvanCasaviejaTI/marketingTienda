@@ -474,7 +474,9 @@ async def _bajar(url: str, tope: int, agente: str | None = None, json_cuerpo: di
                         cliente, "POST" if json_cuerpo is not None else "GET", url, tope=tope,
                         json_cuerpo=json_cuerpo, cabeceras=cabeceras or None,
                     )
-            if r.estado != 429 or intento:
+            # Con «cf-mitigated» es el desafío anti-robots de Cloudflare, no
+            # un «esperá un poco»: insistir no sirve.
+            if r.estado != 429 or intento or r.cabeceras.get("cf-mitigated"):
                 break
             await asyncio.sleep(_espera_429(r.cabeceras.get("retry-after")))
         if r.estado != 200:

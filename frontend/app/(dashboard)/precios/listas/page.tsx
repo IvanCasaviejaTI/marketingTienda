@@ -55,7 +55,7 @@ export default function ListasMonitoreoPage() {
     if (activa.offsetLeft + activa.offsetWidth > barra.scrollLeft + barra.clientWidth || activa.offsetLeft < barra.scrollLeft) {
       barra.scrollLeft = activa.offsetLeft - 8;
     }
-  }, [tab]);
+  }, [tab, listas]); // mientras carga, la barra no está
 
   useEffect(() => {
     cargar();
