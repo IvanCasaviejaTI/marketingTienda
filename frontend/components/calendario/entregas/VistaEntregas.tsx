@@ -26,7 +26,7 @@ import { esExterno } from '@/lib/externos'
 import { useVistaEntregas } from '@/store/entregas'
 import { useAvisos } from '@/store/avisos'
 import { useCatalogoDeTipos } from '@/store/tiposDeTarea'
-import { detalleSinPedido, pedidoEnLista } from '@/lib/calendario/tipos-de-tarea'
+import { detalleSinPedido, pedidoDesdeTexto, pedidoEnLista } from '@/lib/calendario/tipos-de-tarea'
 import { defColumna, quienLaHaceTexto } from '@/lib/calendario/tablero'
 import { useDialogo } from '../useDialogo'
 import { AYUDA, BotonAdjuntar, ListaDeAdjuntos, useAdjuntar } from '../Adjuntos'
@@ -1150,16 +1150,17 @@ function Pedido({ detalle, onEditar }: { detalle: DetalleEntregas; onEditar?: ()
   const { tipos } = useCatalogoDeTipos()
   const pedido = detalle.tarea.pedido ?? null
   const tipo = tipos?.find(t => t.clave === detalle.tarea.tipo) ?? null
-  const lista = pedidoEnLista(tipo, detalle.tarea.opciones ?? [], detalle.tarea.detalles ?? {})
+  const opciones = detalle.tarea.opciones ?? []
+  // Las piezas con su medida y los datos del tipo. Sin el catálogo de tipos
+  // (todavía cargando, falló o es un tipo viejo), lo mismo leído del texto
+  // del servidor: las piezas aparte y «CTA: Ver ofertas» en los datos.
+  const lista = pedidoEnLista(tipo, opciones, detalle.tarea.detalles ?? {}) ?? pedidoDesdeTexto(pedido, opciones)
   const valorDe = (clave: string) => (clave === 'detalle' ? detalleSinPedido(String(detalle.brief.detalle ?? ''), pedido) : detalle.brief[clave])
   const campos = camposDe(detalle.tipoPieza).filter(c => { const v = valorDe(c.clave); return v != null && v !== '' })
   const reabiertas = reaperturas(detalle.fases, detalle.resumen.momento === 'aprobada' ? null : detalle.resumen.faseActual)
   const nombreDe = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'alguien'
-  const lineas = (pedido ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean)
-  const vacio = !lista && lineas.length === 0 && campos.length === 0 && reabiertas.length === 0 && !detalle.pideSku
-  // Las piezas con su medida; sin el catálogo de tipos (todavía cargando, o
-  // un tipo viejo), los renglones del texto del servidor, con el mismo formato.
-  const piezas = lista ? lista.items : lineas.map(l => ({ nombre: l, medida: null }))
+  const vacio = !lista && campos.length === 0 && reabiertas.length === 0 && !detalle.pideSku
+  const piezas = lista?.items ?? []
   const escrito = campos.find(c => c.clave === 'detalle') ?? null
   // Los datos: los del tipo (el CTA), los campos del brief que no son lo
   // escrito (fechas, links) y si cada archivo lleva el SKU.
@@ -1175,7 +1176,8 @@ function Pedido({ detalle, onEditar }: { detalle: DetalleEntregas; onEditar?: ()
       }
     }),
     // Destacados (02/12/2026): la agencia lo sabe desde que la recibe.
-    ...(detalle.pideSku ? [{ nombre: 'SKU', valor: 'Cada archivo que mandes lleva el SKU del producto.' }] : []),
+    // En negrita, como antes de pasar a «Datos»: es una instrucción.
+    ...(detalle.pideSku ? [{ nombre: 'SKU', valor: <span className="font-semibold">Cada archivo que mandes lleva el SKU del producto.</span> }] : []),
   ]
 
   return (
@@ -1203,7 +1205,7 @@ function Pedido({ detalle, onEditar }: { detalle: DetalleEntregas; onEditar?: ()
         // detalle ya no quedan sueltos abajo de las piezas.
         <div className="divide-y divide-slate-300 text-sm dark:divide-slate-700">
           {piezas.length > 0 && (
-            <ParteDelPedido titulo={lista ? `Piezas · ${lista.tipo}` : 'Piezas'} cuenta={lista ? piezas.length : null}>
+            <ParteDelPedido titulo={lista?.tipo ? `Piezas · ${lista.tipo}` : 'Piezas'} cuenta={piezas.length}>
               <ListaDePiezas piezas={piezas} />
             </ParteDelPedido>
           )}

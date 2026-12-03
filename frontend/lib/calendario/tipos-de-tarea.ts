@@ -143,6 +143,65 @@ export function pedidoEnLista(
   return { tipo: tipo.nombre, items, datos }
 }
 
+/**
+ * Lo mismo que pedidoEnLista, leído del texto del servidor, para cuando no
+ * está el catálogo de tipos (cargando, falló o es un tipo viejo). Hasta el
+ * 03/12/2026 se mostraba cada renglón como una pieza: las seis piezas en un
+ * párrafo en negrita y «CTA: Ver ofertas» como si fuera otra.
+ *
+ * El texto es el de descripcion_del_pedido: con opciones tildadas, el primer
+ * renglón es «Banners: Header (web 1920×416 · mobile 640×260), Carrito»; los
+ * que siguen, «CTA: Ver ofertas». Las piezas se leen en el orden de
+ * `opciones` (una opción puede tener comas o paréntesis en el nombre). Si el
+ * primer renglón no es así, no se adivina: todo va a los datos. `tipo` queda
+ * '' si no se sabe. Pura.
+ */
+export function pedidoDesdeTexto(pedido: string | null | undefined, opciones: readonly string[]): PedidoEnLista | null {
+  const lineas = (pedido ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+  const enDatos = (l: string) => {
+    const i = l.indexOf(': ')
+    return i > 0 ? { nombre: l.slice(0, i), valor: l.slice(i + 2).trim() } : { nombre: '', valor: l }
+  }
+  if (opciones.length && lineas.length) {
+    const i = lineas[0].indexOf(': ')
+    const items = i > 0 ? piezasDelRenglon(lineas[0].slice(i + 2), opciones) : null
+    if (items) return { tipo: lineas[0].slice(0, i), items, datos: lineas.slice(1).map(enDatos) }
+  }
+  if (!lineas.length) return null
+  return { tipo: '', items: [], datos: lineas.map(enDatos) }
+}
+
+/** «Header (web 1920×416), Carrito» con las opciones ['Header', 'Carrito'] →
+ *  cada una con su medida (lo de entre paréntesis después del nombre). null
+ *  si el renglón no es exactamente eso. */
+function piezasDelRenglon(texto: string, opciones: readonly string[]): PedidoEnLista['items'] | null {
+  const items: PedidoEnLista['items'] = []
+  let i = 0
+  for (const [n, nombre] of opciones.entries()) {
+    if (n > 0) {
+      if (!texto.startsWith(', ', i)) return null
+      i += 2
+    }
+    if (!nombre || !texto.startsWith(nombre, i)) return null
+    i += nombre.length
+    let medida: string | null = null
+    if (texto.startsWith(' (', i)) {
+      // Hasta el paréntesis que cierra este (la medida puede traer otros).
+      let abiertos = 0
+      let j = i + 1
+      for (; j < texto.length; j++) {
+        if (texto[j] === '(') abiertos++
+        else if (texto[j] === ')' && --abiertos === 0) break
+      }
+      if (j >= texto.length) return null
+      medida = texto.slice(i + 2, j)
+      i = j + 1
+    }
+    items.push({ nombre, medida })
+  }
+  return i === texto.length ? items : null
+}
+
 /** El detalle escrito sin el pedido que el servidor le pone adelante al
  *  crear la tarjeta (config_por_defecto: pedido + "\n" + lo escrito): así no
  *  se lee dos veces lo mismo. Si no empieza con el pedido, entero. */
