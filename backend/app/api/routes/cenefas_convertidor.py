@@ -92,7 +92,7 @@ async def preview(
     campos_json: str = Form(default="{}", description='JSON {nombre_de_columna: campo} que pisa el campo de entrada de esa columna SOLO en esta corrida ("" para ignorarla)'),
     banco_calculado_json: str = Form(default="null", description='JSON {nombre, multiplicador} o null -- precioBanco/banco calculados como precioOferta × multiplicador en vez de mapear una columna (ver ConvertidorBancoPreset)'),
     hoja: int | None = Form(default=None, description="Índice de la hoja a convertir (0-based). Sin esto, la primera."),
-    current_user: User = Depends(require_permission("cenefas.view")),
+    current_user: User = Depends(require_permission("cenefas.convertidor.view")),
     db: AsyncSession = Depends(get_db),
 ):
     excel_bytes = await read_limited(excel, "El Excel")
@@ -175,7 +175,7 @@ async def listar_descripciones(
     q: str | None = Query(None, description="Busca por SKU o descripción"),
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
-    current_user: User = Depends(require_any_permission("cenefas.view", "cenefas.diccionario")),
+    current_user: User = Depends(require_any_permission("cenefas.convertidor.view", "cenefas.diccionario")),
     db: AsyncSession = Depends(get_db),
 ):
     """Diccionario — vista de consulta/búsqueda sobre el catálogo compartido
@@ -217,7 +217,7 @@ class DescripcionUpdate(BaseModel):
 async def update_descripcion(
     sku: str,
     payload: DescripcionUpdate,
-    current_user: User = Depends(require_any_permission("cenefas.view", "cenefas.diccionario")),
+    current_user: User = Depends(require_any_permission("cenefas.convertidor.view", "cenefas.diccionario")),
     db: AsyncSession = Depends(get_db),
 ):
     try:
@@ -329,7 +329,7 @@ class ExportRequest(BaseModel):
 @router.post("/export")
 async def export(
     payload: ExportRequest,
-    _: User = Depends(require_permission("cenefas.view")),
+    _: User = Depends(require_permission("cenefas.convertidor.view")),
 ):
     """Arma el Excel final exclusivamente a partir de lo que mandó el
     browser (no vuelve a leer la base) — lo que se ve en el grid es
@@ -381,7 +381,7 @@ async def export_dividido(
     # cliente, y sin el parámetro el @limiter.limit de arriba revienta.
     request: Request,
     payload: ExportDivididoRequest,
-    _: User = Depends(require_permission("cenefas.view")),
+    _: User = Depends(require_permission("cenefas.convertidor.view")),
 ):
     """Baja un ZIP con la misma tanda partida en varios Excel: una carpeta por
     sucursal y/o un archivo por categoría de producto (pedido de Ivan, 15/09/2026).
@@ -668,7 +668,7 @@ async def tinin_consultar(
 async def columnas(
     request: Request,
     excel: UploadFile = File(...),
-    _: User = Depends(require_permission("cenefas.view")),
+    _: User = Depends(require_permission("cenefas.convertidor.view")),
     db: AsyncSession = Depends(get_db),
 ):
     """Columnas del archivo subido, para armar la pantalla de mapeo.
@@ -1150,7 +1150,7 @@ async def crear_grupo_unificado(
 @router.post("/grupos-unificados/buscar")
 async def buscar_grupos_unificados(
     payload: dict,
-    _: User = Depends(require_permission("cenefas.view")),
+    _: User = Depends(require_permission("cenefas.convertidor.view")),
     db: AsyncSession = Depends(get_db),
 ):
     """Grupos guardados que tocan los SKU de la grilla actual.
@@ -1172,7 +1172,7 @@ async def buscar_grupos_unificados(
 @router.get("/grupos-unificados/export")
 async def export_grupos_unificados(
     request: Request,
-    current_user: User = Depends(require_any_permission("cenefas.view", "cenefas.diccionario")),
+    current_user: User = Depends(require_any_permission("cenefas.convertidor.view", "cenefas.diccionario")),
     db: AsyncSession = Depends(get_db),
 ):
     """Excel con TODOS los grupos unificados — la solapa Plurales del
@@ -1211,7 +1211,7 @@ async def listar_grupos_unificados(
     q: str | None = Query(None, description="Busca por nombre, descripción o SKU"),
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
-    _: User = Depends(require_any_permission("cenefas.view", "cenefas.diccionario")),
+    _: User = Depends(require_any_permission("cenefas.convertidor.view", "cenefas.diccionario")),
     db: AsyncSession = Depends(get_db),
 ):
     """La solapa Plurales del Diccionario: los grupos de varios SKU que
@@ -1323,7 +1323,7 @@ def _diccionario_xlsx(titulo: str, headers: list[str], filas: list[tuple], ancho
 @router.get("/descripciones/export")
 async def export_descripciones(
     request: Request,
-    current_user: User = Depends(require_any_permission("cenefas.view", "cenefas.diccionario")),
+    current_user: User = Depends(require_any_permission("cenefas.convertidor.view", "cenefas.diccionario")),
     db: AsyncSession = Depends(get_db),
 ):
     """Excel con TODO el catálogo singular — un SKU, una descripción de ESE
@@ -1532,7 +1532,7 @@ class MapeoUpsert(BaseModel):
 @router.get("/mapeos")
 async def listar_mapeos(
     destino: str | None = Query(None, description="Filtra por mundo; los sin destino salen siempre"),
-    _: User = Depends(require_permission("cenefas.view")),
+    _: User = Depends(require_permission("cenefas.convertidor.view")),
     db: AsyncSession = Depends(get_db),
 ):
     stmt = select(ConvertidorMapeo).order_by(ConvertidorMapeo.nombre)
@@ -1558,7 +1558,7 @@ async def listar_mapeos(
 async def crear_mapeo(
     payload: MapeoUpsert,
     request: Request,
-    current_user: User = Depends(require_permission("cenefas.view")),
+    current_user: User = Depends(require_permission("cenefas.convertidor.view")),
     db: AsyncSession = Depends(get_db),
 ):
     nombre = payload.nombre.strip()
@@ -1608,7 +1608,7 @@ async def crear_mapeo(
 async def borrar_mapeo(
     mapeo_id: uuid.UUID,
     request: Request,
-    current_user: User = Depends(require_permission("cenefas.view")),
+    current_user: User = Depends(require_permission("cenefas.convertidor.view")),
     db: AsyncSession = Depends(get_db),
 ):
     m = await db.get(ConvertidorMapeo, mapeo_id)
@@ -1633,7 +1633,7 @@ class BancoPresetUpsert(BaseModel):
 
 @router.get("/bancos")
 async def listar_bancos(
-    _: User = Depends(require_permission("cenefas.view")),
+    _: User = Depends(require_permission("cenefas.convertidor.view")),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(select(ConvertidorBancoPreset).order_by(ConvertidorBancoPreset.nombre))
@@ -1647,7 +1647,7 @@ async def listar_bancos(
 async def crear_banco(
     payload: BancoPresetUpsert,
     request: Request,
-    current_user: User = Depends(require_permission("cenefas.view")),
+    current_user: User = Depends(require_permission("cenefas.convertidor.view")),
     db: AsyncSession = Depends(get_db),
 ):
     nombre = payload.nombre.strip()
@@ -1683,7 +1683,7 @@ async def crear_banco(
 async def borrar_banco(
     banco_id: uuid.UUID,
     request: Request,
-    current_user: User = Depends(require_permission("cenefas.view")),
+    current_user: User = Depends(require_permission("cenefas.convertidor.view")),
     db: AsyncSession = Depends(get_db),
 ):
     b = await db.get(ConvertidorBancoPreset, banco_id)

@@ -591,7 +591,7 @@ _PERMISO_POR_TOOL = {
     # cada herramienta (calendario_consultas.mundos_a_mirar).
     **{t["name"]: "calendario.view" for t in _TOOLS_CALENDARIO},
     # El tablero, con lo que pide la pantalla (sin mirar el alcance: es el trabajo de cada uno).
-    "tablero_tarjetas": "calendario.view",
+    "tablero_tarjetas": "tablero.view",
 }
 
 _SIN_PERMISO = {
@@ -604,7 +604,7 @@ _SIN_PERMISO = {
                    "no le cuentes nada del calendario."
         for t in _TOOLS_CALENDARIO
     },
-    "tablero_tarjetas": "Esta persona no tiene permiso para ver el tablero (calendario.view).",
+    "tablero_tarjetas": "Esta persona no tiene permiso para ver el tablero (tablero.view).",
     "redexpres_pedidos": "Esta persona no tiene la Planilla de pedidos ni es de Redexpres: no le cuentes "
                          "nada de los pedidos.",
 }

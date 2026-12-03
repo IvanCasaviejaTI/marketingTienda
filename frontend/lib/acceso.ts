@@ -12,8 +12,13 @@
 // (require_permission): si se cambia uno, se cambia en los dos lados. El
 // servidor sigue siendo el que de verdad cuida: esto es solo la pantalla.
 //
-// Lo que no está acá (el calendario, Mis tareas, el tablero, el perfil, la
-// ayuda, el inicio) lo resuelve cada pantalla o el layout.
+// Desde el 03/12/2026 cada pantalla del menú tiene su casilla (Ivan: «todo
+// tendría que tener sus permisos»): el Convertidor, Analytics GA4, Campañas,
+// las Listas, Productos Tienda Inglesa, Colocación, Mis tareas y el Tablero
+// ya no cuelgan del permiso de otra pantalla.
+//
+// Lo que no está acá (el calendario, el perfil, la ayuda, el inicio) lo
+// resuelve cada pantalla o el layout.
 // ---------------------------------------------------------------------------
 
 import type { CurrentUser } from '../types'
@@ -30,11 +35,12 @@ export type Requisito = {
 export const REQUISITOS: Requisito[] = [
   // Gana el primero que coincide: lo más específico va antes.
   { prefijo: '/materiales/diccionario', nombre: 'El diccionario', permisos: ['cenefas.diccionario'] },
+  { prefijo: '/materiales/convertidor', nombre: 'El convertidor de Excel', permisos: ['cenefas.convertidor.view'] },
   { prefijo: '/materiales', nombre: 'Las cenefas', permisos: ['cenefas.view', 'cenefas.edit'] },
   { prefijo: '/redes-sociales', nombre: 'La validación de redes sociales', permisos: ['rrss.view', 'rrss.validate'] },
   { prefijo: '/dashboard', nombre: 'El dashboard de medios', permisos: ['analytics.view'] },
-  { prefijo: '/canales', nombre: 'Analytics', permisos: ['analytics.view'] },
-  { prefijo: '/campaigns', nombre: 'Las campañas de medios', permisos: ['analytics.view'] },
+  { prefijo: '/canales', nombre: 'Analytics', permisos: ['analytics.ga4.view'] },
+  { prefijo: '/campaigns', nombre: 'Las campañas de medios', permisos: ['analytics.campanas.view'] },
   { prefijo: '/analytics', nombre: 'El análisis con IA', permisos: ['ai.triada'] },
   { prefijo: '/settings', nombre: 'Las conexiones de medios', permisos: ['connections.view'] },
   { prefijo: '/redexpres/planilla', nombre: 'La planilla de pedidos', permisos: ['redexpres.view', 'redexpres.manage'] },
@@ -44,8 +50,12 @@ export const REQUISITOS: Requisito[] = [
   },
   { prefijo: '/facturacion/cuentas', nombre: 'Las cuentas de Finanzas', permisos: ['facturacion.manage'] },
   { prefijo: '/facturacion', nombre: 'Finanzas', permisos: ['facturacion.view', 'facturacion.manage'] },
+  { prefijo: '/precios/listas', nombre: 'Las listas de monitoreo', permisos: ['precios.listas'] },
+  { prefijo: '/precios/tienda-inglesa', nombre: 'Los productos de Tienda Inglesa', permisos: ['precios.productos_ti'] },
   { prefijo: '/precios', nombre: 'Los precios', permisos: ['precios.search'] },
-  { prefijo: '/colocacion', nombre: 'La colocación', permisos: ['calendario.edit'] },
+  { prefijo: '/colocacion', nombre: 'La colocación', permisos: ['colocacion.view'] },
+  { prefijo: '/mis-tareas', nombre: 'Mis tareas', permisos: ['tareas.view'] },
+  { prefijo: '/entregas', nombre: 'El tablero', permisos: ['tablero.view'] },
   { prefijo: '/clientes-vip', nombre: 'Clientes VIP', permisos: ['clientes_vip.view'] },
   { prefijo: '/clara', nombre: 'Clara', permisos: ['ai.clara'] },
   { prefijo: '/admin', nombre: 'El panel de administración', permisos: ['platform.admin'] },

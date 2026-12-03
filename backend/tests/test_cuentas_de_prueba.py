@@ -113,7 +113,7 @@ def test_crea_las_tres_cuentas_como_la_gente_de_verdad():
 
         agencia = await _cuenta(s, "agencia-de-prueba@example.com")
         assert agencia.es_externo and agencia.empresa == cp.AGENCIA_DE_PRUEBA
-        assert agencia.permissions == ["calendario.view"] and not agencia.is_superuser
+        assert agencia.permissions == ["calendario.view", "tablero.view", "tareas.view"] and not agencia.is_superuser
         assert agencia.role_id is None and agencia.mundos == ["tienda_inglesa"]
 
         local = await _cuenta(s, "local-de-prueba@example.com")

@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.routes.calendario import _puede_gestionar_tareas, puede_pedir_piezas
 from app.api.routes.entregas import _adjunto, _puede_ver, _tarea_y_barra
 from app.core.database import get_db
-from app.core.deps import require_permission
+from app.core.deps import require_nucleo
 from app.core.rate_limit import limiter
 from app.models.adjuntos import CalendarioAdjunto
 from app.models.calendario import CalendarioTarea
@@ -72,7 +72,7 @@ async def _tarea_visible(db: AsyncSession, tarea_id: str, usuario: User, *, bloq
 @router.get("/tareas/{tarea_id}/adjuntos")
 async def ver_adjuntos(
     tarea_id: str,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     tarea = await _tarea_visible(db, tarea_id, current_user)
@@ -88,7 +88,7 @@ async def adjuntar(
     request: Request,
     tarea_id: str,
     archivos: list[UploadFile] = File(...),
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Adjuntar uno o varios archivos al pedido. Se guardan todos o ninguno:
@@ -141,7 +141,7 @@ async def adjuntar(
 async def bajar_adjunto(
     request: Request,
     adjunto_id: str,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """El archivo, con su nombre. Viaja con la sesión (la pantalla lo pide y
@@ -177,7 +177,7 @@ async def bajar_adjunto(
 @router.delete("/adjuntos/{adjunto_id}")
 async def sacar_adjunto(
     adjunto_id: str,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     fila = (await db.execute(

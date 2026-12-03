@@ -68,7 +68,7 @@ function Esqueleto() {
 }
 
 export default function MisTareasPage() {
-  const { allowed, checked, user } = usePermissionGuard({ permission: PERMISOS_CALENDARIO.ver });
+  const { allowed, checked, user } = usePermissionGuard({ permission: PERMISOS_CALENDARIO.verMisTareas });
   const [tareas, setTareas] = useState<TareaDeMisTareas[] | null>(null);
   const [verHechas, setVerHechas] = useState(false);
   // Las recién tildadas se quedan un instante en su lugar, con el tilde, antes de irse a "Hechas".

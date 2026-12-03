@@ -278,13 +278,13 @@ def _cliente(app, permisos):
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://prueba/api/v1")
 
 
-def test_la_api_busca_de_a_15_y_pide_el_permiso_de_buscar_precios(reloj, monkeypatch):
+def test_la_api_busca_de_a_15_y_pide_el_permiso_de_productos_ti(reloj, monkeypatch):
     from app.core.deps import get_current_user
     from app.main import app
 
     async def probar():
         try:
-            async with _cliente(app, ["precios.search"]) as c:
+            async with _cliente(app, ["precios.productos_ti"]) as c:
                 r = await c.post("/productos-ti/buscar", json={"q": "leche"})
                 assert r.status_code == 200, r.text
                 assert [i["sku"] for i in r.json()["items"]] == ["370", "161", "777"]
@@ -296,9 +296,11 @@ def test_la_api_busca_de_a_15_y_pide_el_permiso_de_buscar_precios(reloj, monkeyp
                 r = await c.get("/productos-ti/foto/370")
                 assert r.status_code == 200 and 'filename="370.jpg"' in r.headers["content-disposition"]
                 assert (await c.get("/productos-ti/foto/4015")).status_code == 404
-            async with _cliente(app, ["calendario.view"]) as c:
-                assert (await c.post("/productos-ti/buscar", json={"q": "leche"})).status_code == 403
-                assert (await c.post("/productos-ti/fotos", json={"q": "370"})).status_code == 403
+            # Con Buscar precios solo ya no alcanza (03/12/2026: cada pantalla con su casilla).
+            for otros in (["calendario.view"], ["precios.search"]):
+                async with _cliente(app, otros) as c:
+                    assert (await c.post("/productos-ti/buscar", json={"q": "leche"})).status_code == 403
+                    assert (await c.post("/productos-ti/fotos", json={"q": "370"})).status_code == 403
         finally:
             app.dependency_overrides.pop(get_current_user, None)
 
@@ -314,7 +316,7 @@ def test_si_el_feed_no_responde_la_api_lo_dice(reloj):
 
     async def probar():
         try:
-            async with _cliente(app, ["precios.search"]) as c:
+            async with _cliente(app, ["precios.productos_ti"]) as c:
                 r = await c.post("/productos-ti/buscar", json={"q": "leche"})
                 assert r.status_code == 503 and "Probá de nuevo" in r.json()["detail"]
         finally:

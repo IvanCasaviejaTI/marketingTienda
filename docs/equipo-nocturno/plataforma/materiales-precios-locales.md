@@ -421,7 +421,8 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
 - **Para qué sirve:** convertir el Excel crudo de gestión en uno limpio con las
   descripciones correctas (buscadas por SKU en el Diccionario), revisar y
   corregir, y bajarlo o mandarlo directo a Cenefas.
-- **Quién la ve:** `cenefas.view` (menú "MATERIALES → Convertidor de Excel").
+- **Quién la ve:** `cenefas.convertidor.view` (menú "MATERIALES → Convertidor de Excel"; su casilla
+  desde el 03/12/2026, antes colgaba de `cenefas.view`).
   Mundos Tienda Inglesa y Redexpres. La IA exige `ai.tinin`; confirmar alias
   de columnas/mecánicas y guardar grupos, `cenefas.edit`.
 - **Qué hay en la pantalla:**
@@ -630,7 +631,8 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
 
 - **Para qué sirve:** los productos de la competencia que se siguen; se
   chequean solos una vez por día y avisan si cambia el precio.
-- **Quién la ve:** `precios.search` (menú "COMERCIAL → Listas de monitoreo").
+- **Quién la ve:** `precios.listas` (menú "COMERCIAL → Listas de monitoreo"; su casilla desde el
+  03/12/2026). Sin ella, en Buscar precios no aparece la estrellita de «Seguir».
   Solo Tienda Inglesa.
 - **Qué hay en la pantalla:** subtítulo; pestañas Mis listas / Compartidas
   conmigo / Finalizadas con contador; por lista: nombre, N productos,
@@ -660,8 +662,8 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
 - **Para qué sirve:** el catálogo del e-commerce de Tienda Inglesa (~53.000
   productos) con precio regular, precio de oferta y foto; sobre todo para que
   pricing saque las fotos (Ivan, 03/12/2026).
-- **Quién la ve:** `precios.search` (menú "COMERCIAL → Productos Tienda
-  Inglesa"). Solo Tienda Inglesa.
+- **Quién la ve:** `precios.productos_ti` (menú "COMERCIAL → Productos Tienda
+  Inglesa"; su casilla desde el 03/12/2026). Solo Tienda Inglesa.
 - **Qué hay en la pantalla:** un buscador (nombre, SKU o una columna de SKUs
   pegada de un Excel), tarjetas de a 15 con foto chica, SKU, nombre y precio
   (la oferta en verde con el regular tachado), "Ver 15 más", "Bajar fotos" (ZIP
@@ -783,8 +785,10 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
 - **Para qué sirve:** vista general de las fotos de colocación que mandan los
   locales: qué acciones tienen pedidos abiertos, cuánto se cumplió y qué
   locales están atrasados.
-- **Quién la ve:** `calendario.edit` y que el mundo tenga locales con usuario
-  (menú, arriba, "Colocación", si además ve el calendario). La ruta no está
+- **Quién la ve:** `colocacion.view` (su casilla desde el 03/12/2026; antes
+  `calendario.edit`) y que el mundo tenga locales con usuario (menú, arriba,
+  "Colocación", si además ve el calendario). Pedir, aprobar y devolver fotos
+  sigue pidiendo `calendario.edit`. La ruta no está
   limitada por mundo.
 - **Qué hay en la pantalla:** "Colocación" + "Las fotos que mandan los locales
   de cómo quedó la cartelería de cada acción de <mundo>", botón actualizar; una

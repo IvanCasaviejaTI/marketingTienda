@@ -47,9 +47,10 @@ def test_las_del_calendario_piden_calendario_view():
     assert nombres == [
         "calendario_acciones", "calendario_accion", "calendario_piezas",
         "calendario_tareas", "calendario_carga", "calendario_avisos",
-        # El tablero (25/11/2026), con lo mismo que la pantalla.
-        "tablero_tarjetas",
     ]
+    # El tablero (25/11/2026), con lo mismo que la pantalla: desde el
+    # 03/12/2026, su casilla.
+    assert [t["name"] for t in _tools_para(_usuario("ai.don_tino", "tablero.view"))] == ["tablero_tarjetas"]
     assert not any(n.startswith("calendario_") for n in [t["name"] for t in _tools_para(_usuario("ai.don_tino"))])
 
 

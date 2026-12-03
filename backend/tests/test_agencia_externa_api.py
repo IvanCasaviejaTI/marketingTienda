@@ -56,6 +56,7 @@ if URL:
     from app.models.notificacion import Notificacion
     from app.models.role import ALL_PERMISSIONS
     from app.models.user import User
+    from permisos_de_hoy import como_hoy
     from app.services import calendario_consultas as cc
     from app.services.calendario_avisos import revisar_avisos
 
@@ -99,7 +100,7 @@ async def _sembrar(s) -> Datos:
     def persona(nombre, *, externo=False, empresa=None, superusuario=False, permisos=("calendario.view",)):
         u = User(
             email=f"{nombre.lower().replace(' ', '.')}.{sufijo}@prueba-externos.test", full_name=nombre,
-            hashed_password=_clave(), permissions=list(permisos), mundos=[MUNDO],
+            hashed_password=_clave(), permissions=como_hoy(permisos, externo), mundos=[MUNDO],
             is_active=True, is_superuser=superusuario, es_externo=externo, empresa=empresa,
             calendario_alcance="1m" if externo else "todo",
             must_change_password=False, password_changed_at=ahora,
@@ -364,6 +365,22 @@ def test_mis_tareas_solo_las_suyas_de_la_ventana():
     correr(prueba)
 
 
+def test_sin_mis_tareas_la_agencia_igual_tiene_su_tablero():
+    """Desde el 03/12/2026 Mis tareas y el tablero tienen cada uno su casilla:
+    sin la de Mis tareas, esa lista le contesta 403 y su tablero sigue."""
+    async def prueba(d):
+        async with d.Sesion() as s:
+            (await s.get(User, d.a2.id)).permissions = ["calendario.view", "tablero.view"]
+            await s.commit()
+        a2 = Cliente(d.http, d.a2)
+        for ruta in ("/calendario/mis-tareas", "/calendario/mis-entregas"):
+            r = await a2.get(ruta)
+            assert r.status_code == 403, (ruta, r.text)
+        r = await a2.get("/calendario/entregas", params={"mundo": MUNDO})
+        assert r.status_code == 200, r.text
+    correr(prueba)
+
+
 def test_ubicar_una_accion_fuera_de_la_ventana_es_404():
     async def prueba(d):
         a1 = Cliente(d.http, d.a1)
@@ -623,7 +640,7 @@ def test_lo_interno_contesta_403_aunque_sepa_la_ruta():
         me = (await a1.get("/auth/me")).json()
         assert me["es_externo"] is True and me["empresa"] == f"Agencia Pampa {d.sufijo}"
         assert me["ventana"] == {"desde": d.v[0].isoformat(), "hasta": d.v[1].isoformat()}
-        assert me["permissions"] == ["calendario.view"]
+        assert me["permissions"] == ["calendario.view", "tareas.view", "tablero.view"]
     correr(prueba)
 
 
@@ -641,7 +658,8 @@ def test_el_admin_crea_una_cuenta_externa_y_no_le_puede_dar_mas():
         nuevo = r.json()["id"]
         lista = {u["id"]: u for u in (await promo.get("/admin/users")).json()}
         assert lista[nuevo]["es_externo"] is True and lista[nuevo]["empresa"] == "Agencia Nueva"
-        assert lista[nuevo]["permissions"] == ["calendario.view"]
+        # Su tablero, Mis tareas y el calendario (03/12/2026: cada pantalla con su casilla).
+        assert lista[nuevo]["permissions"] == ["calendario.view", "tablero.view", "tareas.view"]
         # Sin mundos propios (25/11/2026): los que mande el panel no se miran;
         # su trabajo le llega de cualquier mundo.
         assert lista[nuevo]["mundos"] == []
@@ -652,7 +670,8 @@ def test_el_admin_crea_una_cuenta_externa_y_no_le_puede_dar_mas():
         # Ni el superadmin le puede dar gestión, admin ni un rol.
         for permisos in (["calendario.view", "calendario.tareas"], ["calendario.view", "calendario.edit"],
                          ["calendario.view", "calendario.pedidos"],
-                         ["platform.admin"], ["calendario.view", "calendario.retail_media"]):
+                         ["platform.admin"], ["calendario.view", "calendario.retail_media"],
+                         ["tablero.view", "colocacion.view"], ["tareas.view", "precios.listas"]):
             r = await promo.patch(f"/admin/users/{nuevo}/permissions", json={"permissions": permisos})
             assert r.status_code == 422, (permisos, r.text)
         roles = (await promo.get("/admin/roles")).json()
@@ -671,7 +690,7 @@ def test_el_admin_crea_una_cuenta_externa_y_no_le_puede_dar_mas():
         # Pasar a alguien del equipo a externo le saca lo que no corresponde.
         r = await promo.patch(f"/admin/users/{d.otro.id}/externo", json={"es_externo": True, "empresa": "Estudio Sur"})
         assert r.status_code == 200, r.text
-        assert r.json()["permissions"] == ["calendario.view"]
+        assert r.json()["permissions"] == ["calendario.view", "tareas.view", "tablero.view"]
     correr(prueba)
 
 

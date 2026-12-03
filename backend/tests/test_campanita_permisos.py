@@ -57,9 +57,21 @@ def test_las_alertas_de_campanas_piden_medios():
     assert not _notif_visible(_usuario("calendario.view"), _aviso("campaign_alert"))
 
 
-def test_los_cambios_de_precio_piden_el_buscador():
-    assert _notif_visible(_usuario("precios.search"), _aviso(None))
+def test_los_cambios_de_precio_piden_las_listas():
+    """Los avisos de las listas de monitoreo, con la casilla de las Listas
+    (03/12/2026; antes, la de Buscar precios)."""
+    assert _notif_visible(_usuario("precios.listas"), _aviso(None))
+    assert not _notif_visible(_usuario("precios.search"), _aviso(None))
     assert not _notif_visible(_usuario("calendario.view"), _aviso(None))
+
+
+def test_lo_de_las_tarjetas_llega_con_cualquiera_de_las_tres_pantallas():
+    for permiso in ("calendario.view", "tareas.view", "tablero.view"):
+        assert _notif_visible(_usuario(permiso), _aviso("calendario_tarea")), permiso
+        assert _notif_visible(_usuario(permiso), _aviso("calendario_entrega")), permiso
+    # Lo de las acciones, solo con el calendario.
+    assert _notif_visible(_usuario("calendario.view"), _aviso("calendario_aviso"))
+    assert not _notif_visible(_usuario("tareas.view", "tablero.view"), _aviso("calendario_aviso"))
 
 
 def test_el_superadmin_ve_todo():

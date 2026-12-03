@@ -228,7 +228,7 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="tablero", titulo="Tableros: las piezas con las agencias", icono="Layers", ruta="/entregas",
-        permisos=("calendario.view",),
+        permisos=("tablero.view",),
         resumen="Cada pieza pedida es una tarjeta, como en Trello, y va pasando de columna hasta aprobarse.",
         partes=(
             Parte("Las columnas", (
@@ -261,7 +261,7 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="tarjeta", titulo="La tarjeta de una pieza", icono="SquareStack",
-        quienes=frozenset({EQUIPO, AGENCIA}), permisos=("calendario.view",),
+        quienes=frozenset({EQUIPO, AGENCIA}), permisos=("calendario.view", "tareas.view", "tablero.view"),
         resumen="Todo de una pieza en un lugar: lo que se pidió, a quién le toca, lo último que mandaron y lo que "
                 "se dijo.",
         partes=(
@@ -299,7 +299,7 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="revisar", titulo="Revisar una entrega", icono="ClipboardCheck",
-        permisos=("calendario.view",),
+        permisos=("calendario.view", "tareas.view", "tablero.view"),
         resumen="Cuando la agencia entrega y te toca a vos, decidís: pedir cambios, avanzar o aprobar y terminar.",
         partes=(
             Parte("Cómo se revisa", (
@@ -339,7 +339,7 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="mis-tareas", titulo="Mis tareas", icono="ListChecks", ruta="/mis-tareas",
-        permisos=("calendario.view",),
+        permisos=("tareas.view",),
         resumen="Lo tuyo, de todas las acciones, en una lista: primero lo que te toca, cada grupo por vencimiento.",
         partes=(
             # 02/12/2026: una lista a todo el ancho, una fila por tarea, agrupada por a quién le toca.
@@ -360,7 +360,7 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="agencia", titulo="Tu tablero (agencias)", icono="Layers", ruta="/entregas",
-        quienes=frozenset({AGENCIA}), permisos=("calendario.view",),
+        quienes=frozenset({AGENCIA}), permisos=("tablero.view",),
         resumen="Lo que te pidió Tienda Inglesa, en tarjetas: lo trabajás, lo entregás y ves qué te contestan.",
         partes=(
             Parte("Qué ves", (
@@ -447,7 +447,7 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="colocacion", titulo="Colocación (fotos de los locales)", icono="Camera", ruta="/colocacion",
-        permisos=("calendario.edit",), ve_calendario=True, mundos=("redexpres",),
+        permisos=("colocacion.view",), ve_calendario=True, mundos=("redexpres",),
         resumen="Cómo vienen las fotos de colocación que mandan los locales.",
         partes=(
             Parte("Qué ves", (
@@ -479,7 +479,8 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="convertidor", titulo="Convertidor de Excel y Diccionario", icono="FileSpreadsheet",
-        ruta="/materiales/convertidor", permisos=("cenefas.view",), mundos=("tienda_inglesa", "redexpres"),
+        ruta="/materiales/convertidor", permisos=("cenefas.convertidor.view", "cenefas.diccionario"),
+        mundos=("tienda_inglesa", "redexpres"),
         resumen="Del listado de gestión a un Excel limpio, listo para las cenefas.",
         partes=(
             Parte("Convertir", (
@@ -487,7 +488,7 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Revisá la grilla: lo marcado es para mirar (precios por 100 g, moneda en dólares, alcohol, "
                 "descripciones que faltan). La IA (Tinín) propone descripciones.",
                 "Bajalo, o **Convertir a cenefa** para seguir directo en Cenefas.",
-            ), numerada=True),
+            ), numerada=True, permisos=("cenefas.convertidor.view",)),
             Parte("El Diccionario", (
                 "En **Herramientas → Diccionario**: las descripciones guardadas por código y los grupos de varios "
                 "códigos con un mismo cartel. Lo que corregís ahí lo usa el Convertidor.",
@@ -509,7 +510,7 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="medios", titulo="Medios", icono="BarChart2", ruta="/dashboard",
-        permisos=("analytics.view", "ai.triada", "connections.view"),
+        permisos=("analytics.view", "analytics.ga4.view", "analytics.campanas.view", "ai.triada", "connections.view"),
         resumen="Las campañas pagas: números, análisis y conexiones.",
         partes=(
             Parte("Dashboard y campañas", (
@@ -517,7 +518,7 @@ SECCIONES: tuple[Seccion, ...] = (
                 "período anterior, con alertas si algo cae mucho.",
                 "**Campañas**: la tabla con filtros y exportación a CSV. **Analytics GA4**: por canal.",
                 "Meta Ads está pausado: lo que se ve de Meta es de ejemplo (dice DEMO).",
-            ), permisos=("analytics.view",)),
+            ), permisos=("analytics.view", "analytics.ga4.view", "analytics.campanas.view")),
             Parte("Análisis IA (La Triada)", (
                 "Tres IAs debaten sobre los datos y cierran con una síntesis.",
             ), permisos=("ai.triada",)),
@@ -528,14 +529,14 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="precios", titulo="Buscar precios y listas de monitoreo", icono="Tag", ruta="/precios",
-        permisos=("precios.search",),
+        permisos=("precios.search", "precios.listas"),
         resumen="Los precios de la competencia, en vivo.",
         partes=(
             Parte("Buscar", (
                 "Escribís el producto o pegás el código de barras: busca en vivo en 17 cadenas (supermercados, "
                 "farmacias y electrodomésticos).",
                 "Filtrás por cadena, ordenás por precio y **Ver gráfico** compara con tu precio.",
-            )),
+            ), permisos=("precios.search",)),
             # Desde el 03/12/2026, pedido de Ivan.
             Parte("Un solo producto", (
                 "En un resultado, **Solo este producto**: Doña Tina lo busca en todas las cadenas elegidas (por "
@@ -543,11 +544,11 @@ SECCIONES: tuple[Seccion, ...] = (
                 "lista de antes.",
                 "**Comparar con Tienda Inglesa** muestra el nuestro (foto, SKU y precio) y en cada cadena cuánto "
                 "más cara o más barata está. **Ver gráfico** ya trae nuestro precio.",
-            )),
+            ), permisos=("precios.search",)),
             Parte("Listas de monitoreo", (
                 "Seguís productos de la competencia: se chequean solos una vez por día y avisan si cambia el precio. "
                 "Se pueden compartir.",
-            ), mundos=("tienda_inglesa",)),
+            ), mundos=("tienda_inglesa",), permisos=("precios.listas",)),
         ),
     ),
     Seccion(

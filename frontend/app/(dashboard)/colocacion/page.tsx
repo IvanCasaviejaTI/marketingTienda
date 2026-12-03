@@ -25,7 +25,7 @@ export default function ColocacionPage() {
   const { user, loading } = useCurrentUser();
   const elegido = useMundoElegido((s) => s.elegido);
   const mundo = mundoEfectivo(user, elegido);
-  const puede = hasPermission(user, "calendario.edit");
+  const puede = hasPermission(user, "colocacion.view");
   const [datos, setDatos] = useState<Resumen | null>(null);
   const [fallo, setFallo] = useState(false);
   const [vuelta, setVuelta] = useState(0);

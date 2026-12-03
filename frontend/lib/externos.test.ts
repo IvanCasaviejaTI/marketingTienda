@@ -38,7 +38,7 @@ const agenciaConCalendario = usuario({
   es_externo: true, empresa: 'Agencia Pampa', calendario_alcance: '2m', ventana: { desde: '2026-10-25', hasta: '2026-12-31' },
 })
 const delEquipoUsuario = usuario({})
-const delEquipoSinCalendario = usuario({ calendario_alcance: 'nada' })
+const delEquipoSinCalendario = usuario({ calendario_alcance: 'nada', permissions: ['calendario.view', 'tareas.view', 'tablero.view'] })
 
 ok('una cuenta externa se reconoce', esExterno(agencia))
 ok('una del equipo no', !esExterno(delEquipoUsuario) && !esExterno(null))
@@ -57,6 +57,8 @@ const localEnDosMundos = local({ mundos: ['tienda_inglesa', 'redexpres'] })
 igual('parado en Redexpres, a su pedido', inicioDe(localEnDosMundos, 'redexpres'), '/redexpres/mi-pedido')
 igual('parado en Tienda Inglesa, a sus fotos', inicioDe(localEnDosMundos, 'tienda_inglesa'), '/fotos')
 igual('con un local asignado pero con el calendario, al calendario', inicioDe(usuario({ assigned_locales: ['Local de prueba'] })), '/calendario')
+igual('con solo el tablero (03/12/2026), al tablero', inicioDe(usuario({ permissions: ['tablero.view', 'tareas.view'] })), INICIO_DE_EXTERNOS)
+igual('con solo Mis tareas, a sus tareas', inicioDe(usuario({ permissions: ['tareas.view'] })), '/mis-tareas')
 igual('sin calendario ni local, a Don Tino como siempre', inicioDe(usuario({ permissions: ['ai.don_tino', 'analytics.view'] })), '/home')
 
 igual('la agencia arranca sin calendario', alcanceDe(agencia), 'nada')
