@@ -1846,7 +1846,7 @@
     "estadoDescansando": "Clara is resting. Try again later.",
     "tardando": "This is taking longer than usual…",
     "tardandoPruebas": "The test server was asleep: the first time it can take up to a minute.",
-    "sinOido": "This browser does not let me hear you (it happens in Firefox). Write to me and I will answer out loud.",
+    "sinOido": "I cannot hear you in this browser. Write to me and I will answer out loud.",
     "sinOidoLocalDescarga": "I could not download what I need to hear you in this browser. Write to me and I will answer out loud (if you reload the page, I will try again).",
     "sinOidoLocalEquipo": "On this computer I cannot turn your voice into text inside the browser. Write to me and I will answer out loud.",
     "sinVoz": "This browser has no Spanish voice: I will answer in writing.",

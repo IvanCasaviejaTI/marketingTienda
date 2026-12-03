@@ -19,7 +19,7 @@ import {
 } from "@/lib/clara/estado";
 import { fueraDelCodigo, limpiarParaHablar, partirEnFrases, sinMarkdown } from "@/lib/clara/frases";
 import { avance, bajaAlSaludar, hayEntradaDeAudio, megas } from "@/lib/clara/oido-local";
-import { elNavegadorNoAnda, elegirOido, esFirefox, type CondicionesDelOido } from "@/lib/clara/turno";
+import { elNavegadorNoAnda, elegirOido, reconocimientoConfiable, type CondicionesDelOido } from "@/lib/clara/turno";
 import { useClara } from "@/store/clara";
 
 /**
@@ -54,16 +54,18 @@ function sinSuscripcion() {
 }
 
 /**
- * Lo que sabe el navegador de sí mismo: si es Firefox, si tiene reconocimiento
- * de voz, si puede grabar y si puede correr el oído local (un worker con
- * WebAssembly y el remuestreo del audio).
+ * Lo que sabe el navegador de sí mismo: si su reconocimiento de voz es de los
+ * que andan (Chrome, Edge, Safari), si lo tiene, si puede grabar y si puede
+ * correr el oído local (un worker con WebAssembly y el remuestreo del audio).
  */
 function delNavegador() {
   const w = window as unknown as {
     SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown; OfflineAudioContext?: unknown; webkitOfflineAudioContext?: unknown;
   };
+  const n = navigator as Navigator & { userAgentData?: { brands?: { brand: string }[] }; brave?: unknown };
+  const marcas = n.userAgentData?.brands?.map((b) => b.brand) ?? null;
   return {
-    firefox: esFirefox(navigator.userAgent),
+    confiable: reconocimientoConfiable(navigator.userAgent, marcas, !!n.brave),
     reconocimiento: !!(w.SpeechRecognition ?? w.webkitSpeechRecognition),
     grabar: typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia,
     local: typeof Worker !== "undefined" && typeof WebAssembly === "object" && !!(w.OfflineAudioContext ?? w.webkitOfflineAudioContext),
@@ -258,8 +260,12 @@ export default function ClaraPage() {
    * oído sigue escuchando (si no, el micrófono quedaba apagado con la
    * pantalla diciendo «Te escucho»).
    */
+  // Si en esta visita ya entendió algo de voz: un «network» después de eso es
+  // un corte de la red, no un navegador sin el servicio (ver elNavegadorNoAnda).
+  const [yaEntendio, setYaEntendio] = useState(false);
   const alTurno = useCallback((texto: string): boolean => {
     if (useClara.getState().enviando) return false;
+    setYaEntendio(true);
     // El micrófono se corta ya: Clara va a hablar.
     cancelarOidoRef.current();
     if (!esSoloMiNombre(texto)) {
@@ -295,7 +301,7 @@ export default function ClaraPage() {
   const [navegadorNoAnda, setNavegadorNoAnda] = useState(false);
   const condicionesDelOido: CondicionesDelOido | null = nav === null ? null : {
     hayReconocimiento: nav.reconocimiento,
-    esFirefox: nav.firefox,
+    reconocimientoConfiable: nav.confiable,
     servidor: servidor ? !!servidor.oido_del_servidor : null,
     puedeGrabar: nav.grabar,
     navegadorNoAnda,
@@ -319,7 +325,7 @@ export default function ClaraPage() {
   const oido = graba ? oidoQueGraba : oidoDelNavegador;
   // Si el reconocimiento del navegador dice que no va a andar (el servicio no
   // está o no deja), el resto de la visita escucha el que graba, si puede.
-  if (!navegadorNoAnda && elNavegadorNoAnda(oidoDelNavegador.codigo ?? null)) setNavegadorNoAnda(true);
+  if (!navegadorNoAnda && elNavegadorNoAnda(oidoDelNavegador.codigo ?? null, yaEntendio)) setNavegadorNoAnda(true);
   const { empezar: empezarOido } = oido;
   const { cancelar: cancelarOidoDelNavegador } = oidoDelNavegador;
   const { cancelar: cancelarOidoQueGraba } = oidoQueGraba;
@@ -684,7 +690,7 @@ export default function ClaraPage() {
           )}
           {estado === "sin_oido" && (
             <p className="max-w-md text-center text-sm text-slate-700 dark:text-slate-300">
-              {sinOidoLocal ?? t("clara.sinOido", "Este navegador no me deja escucharte (pasa en Firefox). Escribime y te contesto en voz alta.")}
+              {sinOidoLocal ?? t("clara.sinOido", "En este navegador no puedo escucharte. Escribime y te contesto en voz alta.")}
             </p>
           )}
           {voz.disponible === false && (

@@ -1846,7 +1846,7 @@
     "estadoDescansando": "A Clara está descansando. Tente mais tarde.",
     "tardando": "Estou demorando mais que o normal…",
     "tardandoPruebas": "O servidor de testes estava dormindo: na primeira vez pode levar até um minuto.",
-    "sinOido": "Este navegador não me deixa ouvir você (acontece no Firefox). Escreva e eu respondo em voz alta.",
+    "sinOido": "Neste navegador não consigo ouvir você. Escreva e eu respondo em voz alta.",
     "sinOidoLocalDescarga": "Não consegui baixar o que preciso para ouvir você neste navegador. Escreva e eu respondo em voz alta (se você recarregar a página, tento de novo).",
     "sinOidoLocalEquipo": "Neste computador não consigo passar sua voz para texto dentro do navegador. Escreva e eu respondo em voz alta.",
     "sinVoz": "Este navegador não tem uma voz em espanhol: respondo por escrito.",
