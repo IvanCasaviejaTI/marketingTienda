@@ -17,23 +17,39 @@
  * - Luces: la principal cálida con sombra suave, la de relleno fría y dos de
  *   contorno (cian y violeta), más un borde de Fresnel del color del estado:
  *   el brillo de «holograma» que dice que es una IA.
- * - Animación: respira, parpadea, mueve un poco la cabeza y la mirada, pone
- *   cara de escuchar, de pensar y de hablar, y la boca sigue los visemas de
- *   la voz (lib/clara/escena3d.ts decide todo eso; acá solo se aplica).
+ * - Animación (rehecha el 03/12/2026, Ivan: «se está trancando el avatar…
+ *   no se ve que mueva la cara»), en capas:
+ *   1. El cuerpo y la cabeza con captura de movimiento real de Rocketbox
+ *      (MIT, el mismo esqueleto), con fundidos entre hablar y escuchar
+ *      (lib/clara/captura.ts decide qué toma suena).
+ *   2. La vida: asentir en los énfasis, cejas en las preguntas, parpadeo
+ *      después de las comas, miradas, respiración y microgestos
+ *      (lib/clara/vida.ts).
+ *   3. La boca por sílaba: la mandíbula abre en cada vocal y cierra entre
+ *      sílabas, los labios toman la forma de la vocal y la p, la b y la m
+ *      cierran de verdad (lib/clara/boca3d.ts), unos ms antes que la voz.
+ *   Todo se suaviza con resortes críticamente amortiguados (aceleran y
+ *   frenan sin saltos), los ojos compensan el giro de la cabeza para seguir
+ *   mirando a quien habla, y en cada cuadro no se crea ningún objeto.
+ * - Fluidez: dibuja a la frecuencia de la pantalla (el tope de 30 cuadros
+ *   queda solo para el celular sin hablar) y las sombras se recalculan un
+ *   cuadro sí y uno no (la cabeza se mueve lento: no se nota).
  * - Con movimiento reducido, quieta: se dibuja solo cuando cambia algo.
  */
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { BOCA_QUIETA_3D, COLOR_DE_ESTADO, GESTOS, PARPADO, factorDeVolumen } from '@/lib/clara/escena3d'
 import {
-  BOCA_QUIETA_3D, COLOR_DE_ESTADO, GESTOS, PARPADO, parpadeo, pesosDeBoca, poseEn, type Gestos,
-} from '@/lib/clara/escena3d'
+  ADELANTO_MS, CANALES_BOCA, CANALES_DE_CIERRE, ESPERA_EN_REPOSO_MS, bocaEn, msParaLaBoca, planDeBoca, relojSuave, salidaDeBoca,
+  seguirReloj, type PlanDeBoca,
+} from '@/lib/clara/boca3d'
+import { MICROGESTOS, Vida, resorte, senalesNuevas, type EntradaDeVida } from '@/lib/clara/vida'
+import { Captura } from '@/lib/clara/captura'
+import { msDeLaFrase, nivelDeLaFrase, topeDeLaFrase, type FraseQueSuena } from '@/lib/clara/audio'
 import type { Cara, EstadoClara } from '@/lib/clara/estado'
 import type { Tramo } from '@/lib/clara/visemas'
-
-/** Lo que dice la boca ahora: la línea de la frase, en qué ms va y el volumen del audio (si hay). */
-export type BocaAhora = { linea: Tramo[]; ms: number; texto?: string; nivel?: number | null } | null
 
 export type OpcionesDeEscena = {
   /** Dónde está el modelo (public/clara/clara.glb). */
@@ -42,9 +58,15 @@ export type OpcionesDeEscena = {
   reducido: boolean
   /** En el celular: menos píxeles y sombras más chicas. */
   movil: boolean
-  /** La boca en este momento (la pide cada cuadro). */
-  boca: () => BocaAhora
+  /** La frase que está sonando (la pide cada cuadro; null si no suena ninguna). */
+  boca: () => FraseQueSuena | null
 }
+
+/** La semilla del azar de la animación (la misma semilla, la misma animación: las capturas se repiten). */
+const SEMILLA = 20261203
+
+/** Cuánto tardan en recorrer la mitad del camino (s): la boca rápido, los gestos más lento. */
+const SEMIVIDA = { boca: 0.028, cierre: 0.016, gesto: 0.15, micro: 0.4, cabeza: 0.11, ojos: 0.022 }
 
 export type EscenaDeClara = {
   /** Dónde cae la cabeza en el lienzo (0 a 1), para ubicar el anillo de atrás. */
@@ -61,12 +83,14 @@ export type EscenaDeClara = {
   congelarEn(t: number): void
   /** Dibuja una vez (con movimiento reducido, cuando cambia algo). */
   dibujar(): void
+  /** Para el modo diagnóstico (?diagnostico=1): la placa de video, los píxeles por píxel y la calidad. */
+  info(): { placa: string; pixeles: number; calidad: 'alta' | 'baja' }
   destruir(): void
 }
 
 // Los huesos de Rocketbox que se mueven.
 const HUESOS = {
-  columna1: 'Bip01_Spine1', columna2: 'Bip01_Spine2', cuello: 'Bip01_Neck', cabeza: 'Bip01_Head',
+  columna0: 'Bip01_Spine', columna1: 'Bip01_Spine1', columna2: 'Bip01_Spine2', cuello: 'Bip01_Neck', cabeza: 'Bip01_Head',
   ojoI: 'Bip01_LEye', ojoD: 'Bip01_REye', clavI: 'Bip01_L_Clavicle', clavD: 'Bip01_R_Clavicle',
   brazoI: 'Bip01_L_UpperArm', brazoD: 'Bip01_R_UpperArm', anteI: 'Bip01_L_Forearm', anteD: 'Bip01_R_Forearm',
   manoI: 'Bip01_L_Hand', manoD: 'Bip01_R_Hand',
@@ -261,13 +285,18 @@ export async function crearEscena(lienzo: HTMLCanvasElement, op: OpcionesDeEscen
 async function armarEscena(
   renderer: THREE.WebGLRenderer, op: OpcionesDeEscena, aSoltar: { dispose(): void }[],
 ): Promise<EscenaDeClara> {
-  const maxPixeles = op.movil ? 1.5 : 2
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixeles))
+  // En la compu, al menos 1,5 píxeles por píxel de pantalla: en un monitor común (1x) el flequillo y
+  // los bordes de la cara se veían serruchados, y la placa de video sobra (la escena tarda ~2 ms).
+  const pixeles = op.movil ? Math.min(window.devicePixelRatio || 1, 1.5) : Math.min(2, Math.max(1.5, window.devicePixelRatio || 1))
+  renderer.setPixelRatio(pixeles)
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.NeutralToneMapping
   renderer.toneMappingExposure = 0.95
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
+  // Las sombras se recalculan cuando lo pide el bucle (un cuadro sí y uno no), no en cada cuadro.
+  renderer.shadowMap.autoUpdate = false
+  renderer.shadowMap.needsUpdate = true
 
   const scene = new THREE.Scene()
   const pmrem = new THREE.PMREMGenerator(renderer)
@@ -278,8 +307,10 @@ async function armarEscena(
   scene.environmentIntensity = 0.45
 
   // Un plano medio corto: la cara grande y, abajo, el cuello del saco.
-  const camara = new THREE.PerspectiveCamera(20, 1, 0.05, 20)
-  const MIRA = new THREE.Vector3(0, 1.552, 0)
+  // (03/12/2026: más cerrado que antes, 17° en vez de 20°: la cara ocupa casi la mitad del alto y la
+  // boca se ve más grande; con la cabeza moviéndose queda lugar a los costados.)
+  const camara = new THREE.PerspectiveCamera(17, 1, 0.05, 20)
+  const MIRA = new THREE.Vector3(0, 1.562, 0)
   camara.position.set(0, 1.605, 1.4)
   camara.lookAt(MIRA)
 
@@ -387,12 +418,15 @@ async function armarEscena(
     girarHacia(brazo, ante, new THREE.Vector3(0.2 * signo, -1, -0.04))
     if (mano) girarHacia(ante, mano, new THREE.Vector3(0.1 * signo, -1, 0.35))
   }
+  // La pose de reposo de los huesos que se animan (con los brazos ya abajo). Cada cuadro arranca de acá.
   const reposo: Partial<Record<Hueso, THREE.Quaternion>> = {}
-  for (const k of ['columna1', 'columna2', 'cuello', 'cabeza', 'ojoI', 'ojoD', 'clavI', 'clavD'] as Hueso[]) {
+  for (const k of ['columna0', 'columna1', 'columna2', 'cuello', 'cabeza', 'ojoI', 'ojoD', 'clavI', 'clavD'] as Hueso[]) {
     if (huesos[k]) reposo[k] = huesos[k]!.quaternion.clone()
   }
+  const enReposo = (Object.keys(reposo) as Hueso[]).map(k => ({ hueso: huesos[k]!, q: reposo[k]! }))
   modelo.updateMatrixWorld(true)
   const torsoEnReposo = huesos.columna2.matrixWorld.clone()
+  const cabezaEnReposo = huesos.cabeza.getWorldQuaternion(new THREE.Quaternion()).invert()
 
   // Las córneas: una esfera apenas más grande que cada ojo, que solo suma el brillo húmedo.
   const corneas: THREE.Mesh[] = []
@@ -411,12 +445,66 @@ async function armarEscena(
     corneas.push(esfera)
   }
 
-  // Los gestos de la cara: el mapa de nombre → índice de cada malla.
-  const conGestos = mallas
-    .filter(m => m.morphTargetDictionary && m.morphTargetInfluences)
-    .map(m => ({ malla: m, mapa: m.morphTargetDictionary! }))
-  const todos = new Set<string>()
-  for (const { mapa } of conGestos) for (const k of Object.keys(mapa)) todos.add(k)
+  // -------------------------------------------------------------------------
+  // Los gestos de la cara: cada nombre de ARKit u Oculus con un número fijo
+  // (canal), y cada malla con su tabla de canal por gesto. En cada cuadro se
+  // trabaja sobre arreglos, sin crear objetos.
+  // -------------------------------------------------------------------------
+  const conGestos = mallas.filter(m => m.morphTargetDictionary && m.morphTargetInfluences)
+  const nombres: string[] = []
+  const canal = new Map<string, number>()
+  for (const m of conGestos) {
+    for (const k of Object.keys(m.morphTargetDictionary!)) if (!canal.has(k)) { canal.set(k, nombres.length); nombres.push(k) }
+  }
+  const NC = nombres.length
+  const c = (nombre: string) => canal.get(nombre) ?? -1
+  const tablas = conGestos.map(m => {
+    const tabla = new Int16Array(m.morphTargetInfluences!.length).fill(-1)
+    for (const [k, i] of Object.entries(m.morphTargetDictionary!)) tabla[i] = c(k)
+    return { influencias: m.morphTargetInfluences!, tabla }
+  })
+  const plantillaDe = (g: Record<string, number>) => {
+    const p = new Float32Array(NC)
+    for (const [k, v] of Object.entries(g)) if (c(k) >= 0) p[c(k)] = v
+    return p
+  }
+  const plantillas = Object.fromEntries((Object.keys(GESTOS) as Cara[]).map(k => [k, plantillaDe(GESTOS[k])])) as Record<Cara, Float32Array>
+  const bocaQuieta = plantillaDe(BOCA_QUIETA_3D)
+  const deLaBoca = Int16Array.from(CANALES_BOCA, n => c(n))
+  const deCierre = new Uint8Array(CANALES_BOCA.length)
+  for (const i of CANALES_DE_CIERRE) deCierre[i] = 1
+  const deMicro = Int16Array.from(MICROGESTOS, n => c(n))
+  const semivida = new Float32Array(NC).fill(SEMIVIDA.gesto)
+  for (let i = 0; i < CANALES_BOCA.length; i++) if (deLaBoca[i] >= 0) semivida[deLaBoca[i]] = deCierre[i] ? SEMIVIDA.cierre : SEMIVIDA.boca
+  for (const i of deMicro) if (i >= 0) semivida[i] = SEMIVIDA.micro
+  const C = {
+    jaw: c('jawOpen'), parpadoI: c('eyeBlinkLeft'), parpadoD: c('eyeBlinkRight'),
+    arribaI: c('eyeLookUpLeft'), arribaD: c('eyeLookUpRight'), abajoI: c('eyeLookDownLeft'), abajoD: c('eyeLookDownRight'),
+    cejaAdentro: c('browInnerUp'), cejaI: c('browOuterUpLeft'), cejaD: c('browOuterUpRight'),
+    sonrisaI: c('mouthSmileLeft'), sonrisaD: c('mouthSmileRight'),
+  }
+  // Los canales que no pasan por el resorte (se escriben directo).
+  const directos = new Uint8Array(NC)
+  for (const i of [C.parpadoI, C.parpadoD, C.arribaI, C.arribaD, C.abajoI, C.abajoD]) if (i >= 0) directos[i] = 1
+
+  // -------------------------------------------------------------------------
+  // La captura de movimiento: las tomas de clara.glb (si el modelo las trae)
+  // -------------------------------------------------------------------------
+  const huesosDeCaptura: THREE.Bone[] = []
+  const reposoDeCaptura: THREE.Quaternion[] = []
+  const pistas = gltf.animations.map(clip => clip.tracks.flatMap(pista => {
+    if (!pista.name.endsWith('.quaternion')) return []
+    const hueso = porNombre[pista.name.slice(0, -'.quaternion'.length)]
+    if (!hueso) return []
+    let i = huesosDeCaptura.indexOf(hueso)
+    if (i < 0) {
+      i = huesosDeCaptura.push(hueso) - 1
+      reposoDeCaptura.push(hueso.quaternion.clone())
+    }
+    return [{ hueso: i, leer: new THREE.QuaternionLinearInterpolant(pista.times, pista.values, 4, new Float32Array(4)) }]
+  }))
+  const clips = gltf.animations.map(a => ({ nombre: a.name, duracion: a.duration }))
+  const suma = new Float32Array(huesosDeCaptura.length * 4)
 
   // -------------------------------------------------------------------------
   // La animación
@@ -425,94 +513,211 @@ async function armarEscena(
   let estado: EstadoClara = 'inicio'
   let hablando = false
   let calidadBaja = false
-  const actual: Gestos = {}
-  const pose = { cabeceo: 0, giro: 0, inclinacion: 0, ojoX: 0, ojoY: 0 }
-  const colorObjetivo = new THREE.Color(COLOR_DE_ESTADO.inicio)
+  const actual = new Float32Array(NC)
+  const velocidad = new Float32Array(NC)
+  const meta = new Float32Array(NC)
+  const boca = salidaDeBoca()
+  let vida = new Vida(SEMILLA)
+  let captura = new Captura(clips, SEMILLA + 1)
+  const senales = senalesNuevas()
+  const entrada: EntradaDeVida = { cara, hablando: false, plan: null, msBoca: null, reducido: op.reducido }
+  let reloj = relojSuave()
+  let plan: PlanDeBoca | null = null
+  let lineaDelPlan: Tramo[] | null = null
+  // La cabeza (cabeceo, giro, inclinación) y los ojos (x, y), con sus velocidades.
+  const pose = new Float32Array(5)
+  const velPose = new Float32Array(5)
+  const colores = Object.fromEntries(Object.entries(COLOR_DE_ESTADO).map(([k, v]) => [k, new THREE.Color(v)])) as Record<EstadoClara, THREE.Color>
 
-  const girar = (k: Hueso, x: number, y: number, z: number) => {
-    const h = huesos[k]
-    const r = reposo[k]
-    if (!h || !r || !h.parent) return
+  /** Gira un hueso en ejes del mundo (x: adelante/atrás, y: a los costados, z: ladeado), encima de su pose de ahora. */
+  const girar = (h: THREE.Bone | undefined, x: number, y: number, z: number) => {
+    if (!h || !h.parent || (x === 0 && y === 0 && z === 0)) return
     h.parent.getWorldQuaternion(_qp)
     _qd.setFromEuler(_e.set(x, y, z, 'YXZ'))
-    h.quaternion.copy(_qp).invert().multiply(_qd).multiply(_qp).multiply(r)
+    _q1.copy(_qp).invert().multiply(_qd).multiply(_qp)
+    h.quaternion.premultiply(_q1)
   }
 
-  const objetivos = (): { obj: Gestos; apertura: number } => {
-    const obj: Gestos = { ...GESTOS[cara] }
-    let apertura = 0
-    const boca = hablando ? op.boca() : null
-    if (boca) {
-      if (op.reducido) Object.assign(obj, BOCA_QUIETA_3D)
-      else {
-        const { pesos, mandibula } = pesosDeBoca(boca.linea, boca.ms, boca.texto, boca.nivel)
-        for (const k in pesos) obj[k] = Math.max(obj[k] ?? 0, pesos[k])
-        obj.jawOpen = mandibula
-        apertura = mandibula
+  /** La captura de movimiento: la suma de las tomas que suenan (con sus pesos), encima del reposo. */
+  const aplicarCaptura = () => {
+    suma.fill(0)
+    let total = 0
+    for (const toma of captura.tomas) {
+      if (!toma.activa || toma.peso <= 0) continue
+      total += toma.peso
+      for (const p of pistas[toma.clip]) {
+        const q = p.leer.evaluate(toma.t)
+        const s = q[3] < 0 ? -toma.peso : toma.peso
+        const o = p.hueso * 4
+        suma[o] += q[0] * s
+        suma[o + 1] += q[1] * s
+        suma[o + 2] += q[2] * s
+        suma[o + 3] += q[3] * s
       }
     }
-    return { obj, apertura }
+    if (total <= 0) return
+    const amp = captura.amplitud
+    for (let i = 0; i < huesosDeCaptura.length; i++) {
+      const o = i * 4
+      // Lo que no suma 1 (al empezar un fundido) queda en reposo; la amplitud acerca todo al reposo.
+      const w = suma[o + 3] + Math.max(0, 1 - total)
+      _q2.set(suma[o] * amp, suma[o + 1] * amp, suma[o + 2] * amp, w * amp + (1 - amp)).normalize()
+      huesosDeCaptura[i].quaternion.multiply(_q2)
+    }
   }
 
-  const actualizar = (t: number, dt: number) => {
-    const { obj, apertura } = objetivos()
-    for (const k of todos) {
-      const rapido = k.startsWith('viseme_') || k === 'jawOpen'
-      const a = op.reducido ? 1 : 1 - Math.exp(-dt * (rapido ? 28 : 5))
-      actual[k] = (actual[k] ?? 0) + ((obj[k] ?? 0) - (actual[k] ?? 0)) * a
+  /**
+   * Un cuadro de la animación: `t` en segundos desde que arrancó, `dt` desde
+   * el anterior, `ahora` el reloj de la página (ms, para la voz). `exacto`:
+   * la boca sigue el reloj de la voz tal cual (para las capturas).
+   */
+  const actualizar = (t: number, dt: number, ahora: number, exacto = false) => {
+    // 1) La boca: la frase que suena, en qué ms va (sin saltos) y su forma.
+    const f = hablando ? op.boca() : null
+    let msBoca: number | null = null
+    if (f && !op.reducido) {
+      if (f.linea !== lineaDelPlan) {
+        lineaDelPlan = f.linea
+        plan = planDeBoca(f.linea, f.texto)
+      }
+      const crudo = msDeLaFrase(f, ahora)
+      msBoca = exacto ? crudo : seguirReloj(reloj, f.inicio, crudo, dt * 1000)
+      // Adelantada a la voz, salvo que esté esperando que la voz empiece la palabra siguiente: ahí, en reposo.
+      const tope = topeDeLaFrase(f, ahora)
+      bocaEn(plan!, exacto ? Math.min(msBoca + ADELANTO_MS, tope - ESPERA_EN_REPOSO_MS) : msParaLaBoca(reloj, msBoca, tope, dt * 1000), boca)
+      // Con el audio del servidor, el volumen de verdad: en silencio no abre (pero la p y la m sí cierran).
+      const volumen = factorDeVolumen(nivelDeLaFrase(f, msBoca))
+      if (volumen !== 1) for (let i = 0; i < boca.length; i++) if (!deCierre[i]) boca[i] *= volumen
+    } else {
+      boca.fill(0)
     }
-    const p = op.reducido ? 0 : parpadeo(t)
-    const caido = PARPADO[cara]
-    actual.eyeBlinkLeft = actual.eyeBlinkRight = caido + p * (1 - caido)
 
-    const meta = poseEn(t, cara, apertura, op.reducido)
-    const a = op.reducido ? 1 : 1 - Math.exp(-dt * 3.2)
-    pose.cabeceo += (meta.cabeceo - pose.cabeceo) * a
-    pose.giro += (meta.giro - pose.giro) * a
-    pose.inclinacion += (meta.inclinacion - pose.inclinacion) * a
-    // Los ojos compensan parte del giro de la cabeza (siguen mirando a quien habla).
-    const metaX = meta.mirarFijo ? meta.ojoX : meta.ojoX - pose.giro * 0.8
-    const metaY = meta.mirarFijo ? meta.ojoY : meta.ojoY - pose.cabeceo * 0.6
-    const b = op.reducido ? 1 : 1 - Math.exp(-dt * 18)
-    pose.ojoX += (metaX - pose.ojoX) * b
-    pose.ojoY += (metaY - pose.ojoY) * b
-    const r = meta.respiracion
-    girar('columna1', r * 0.006, 0, 0)
-    girar('columna2', r * 0.008, 0, 0)
-    girar('clavI', 0, 0, -r * 0.01)
-    girar('clavD', 0, 0, r * 0.01)
-    girar('cuello', pose.cabeceo * 0.4, pose.giro * 0.4, pose.inclinacion * 0.4)
-    girar('cabeza', pose.cabeceo * 0.6, pose.giro * 0.6, pose.inclinacion * 0.6)
-    girar('ojoI', pose.ojoY, pose.ojoX, 0)
-    girar('ojoD', pose.ojoY, pose.ojoX, 0)
-    // Los párpados acompañan la mirada vertical.
-    const arriba = Math.min(1, Math.max(0, -pose.ojoY) * 2.2)
-    const abajo = Math.min(1, Math.max(0, pose.ojoY) * 2.2)
-    actual.eyeLookUpLeft = actual.eyeLookUpRight = arriba
-    actual.eyeLookDownLeft = actual.eyeLookDownRight = abajo
-    for (const { malla, mapa } of conGestos) {
-      const influencias = malla.morphTargetInfluences!
-      for (const k in mapa) influencias[mapa[k]] = actual[k] ?? 0
+    // 2) La vida de la cara.
+    entrada.cara = cara
+    entrada.hablando = hablando
+    entrada.plan = msBoca === null ? null : plan
+    entrada.msBoca = msBoca
+    vida.paso(t, dt, entrada, senales)
+
+    // 3) Los gestos: la cara del estado, la vida y la boca.
+    meta.set(plantillas[cara])
+    if (C.cejaAdentro >= 0) meta[C.cejaAdentro] += senales.cejas
+    if (C.cejaI >= 0) meta[C.cejaI] += senales.cejas * 0.8
+    if (C.cejaD >= 0) meta[C.cejaD] += senales.cejas * 0.8
+    if (C.sonrisaI >= 0) meta[C.sonrisaI] += senales.sonrisa
+    if (C.sonrisaD >= 0) meta[C.sonrisaD] += senales.sonrisa
+    for (let i = 0; i < deMicro.length; i++) if (deMicro[i] >= 0) meta[deMicro[i]] = Math.max(meta[deMicro[i]], senales.micro[i])
+    if (hablando && f && op.reducido) {
+      for (let i = 0; i < NC; i++) meta[i] = Math.max(meta[i], bocaQuieta[i])
+    } else {
+      for (let i = 0; i < boca.length; i++) {
+        const k = deLaBoca[i]
+        if (k >= 0) meta[k] = Math.max(meta[k], boca[i])
+      }
+      // Con la boca abierta, la sonrisa afloja un poco (abierta y sonriendo a la vez se ve forzado).
+      const jaw = C.jaw >= 0 ? meta[C.jaw] : 0
+      if (C.sonrisaI >= 0) meta[C.sonrisaI] *= 1 - jaw
+      if (C.sonrisaD >= 0) meta[C.sonrisaD] *= 1 - jaw
     }
-    // La ropa sigue al torso: de dónde está ahora a la pose de reposo.
-    modelo.updateMatrixWorld(true)
+    for (let i = 0; i < NC; i++) {
+      if (directos[i]) continue
+      if (op.reducido || dt >= 0.5) {
+        actual[i] = meta[i]
+        velocidad[i] = 0
+      } else resorte(actual, velocidad, i, meta[i], semivida[i], dt)
+    }
+    const caido = PARPADO[cara]
+    const parpado = Math.min(1, caido + senales.parpadeo * (1 - caido))
+    if (C.parpadoI >= 0) actual[C.parpadoI] = parpado
+    if (C.parpadoD >= 0) actual[C.parpadoD] = parpado
+
+    // 4) El cuerpo: el reposo, la captura de movimiento y, encima, la respiración y la cabeza de la vida.
+    for (let i = 0; i < enReposo.length; i++) enReposo[i].hueso.quaternion.copy(enReposo[i].q)
+    for (let i = 0; i < huesosDeCaptura.length; i++) huesosDeCaptura[i].quaternion.copy(reposoDeCaptura[i])
+    if (!op.reducido && captura.hayTomas) {
+      captura.paso(dt, cara)
+      aplicarCaptura()
+    }
+    const r = senales.respiracion
+    girar(huesos.columna1, r * 0.006, 0, 0)
+    girar(huesos.columna2, r * 0.008, 0, 0)
+    girar(huesos.clavI, 0, 0, -r * 0.01)
+    girar(huesos.clavD, 0, 0, r * 0.01)
+    const suelta = op.reducido || dt >= 0.5
+    if (suelta) {
+      pose[0] = senales.cabeceo
+      pose[1] = senales.giro
+      pose[2] = senales.inclinacion
+    } else {
+      resorte(pose, velPose, 0, senales.cabeceo, SEMIVIDA.cabeza, dt)
+      resorte(pose, velPose, 1, senales.giro, SEMIVIDA.cabeza, dt)
+      resorte(pose, velPose, 2, senales.inclinacion, SEMIVIDA.cabeza, dt)
+    }
+    girar(huesos.cuello, pose[0] * 0.4, pose[1] * 0.4, pose[2] * 0.4)
+    girar(huesos.cabeza, pose[0] * 0.6, pose[1] * 0.6, pose[2] * 0.6)
+
+    // 5) Los ojos: siguen mirando a quien habla aunque la cabeza gire (compensan casi todo el giro).
+    huesos.cabeza!.getWorldQuaternion(_q1).multiply(cabezaEnReposo)
+    _e.setFromQuaternion(_q1, 'YXZ')
+    const metaX = Math.max(-0.35, Math.min(0.35, senales.mirarFijo ? senales.ojoX : senales.ojoX - _e.y * 0.85))
+    const metaY = Math.max(-0.35, Math.min(0.35, senales.mirarFijo ? senales.ojoY : senales.ojoY - _e.x * 0.75))
+    if (suelta) {
+      pose[3] = metaX
+      pose[4] = metaY
+    } else {
+      resorte(pose, velPose, 3, metaX, SEMIVIDA.ojos, dt)
+      resorte(pose, velPose, 4, metaY, SEMIVIDA.ojos, dt)
+    }
+    girar(huesos.ojoI, pose[4], pose[3], 0)
+    girar(huesos.ojoD, pose[4], pose[3], 0)
+    // Los párpados acompañan la mirada vertical.
+    const arriba = Math.min(1, Math.max(0, -pose[4]) * 2.2)
+    const abajo = Math.min(1, Math.max(0, pose[4]) * 2.2)
+    if (C.arribaI >= 0) actual[C.arribaI] = arriba
+    if (C.arribaD >= 0) actual[C.arribaD] = arriba
+    if (C.abajoI >= 0) actual[C.abajoI] = abajo
+    if (C.abajoD >= 0) actual[C.abajoD] = abajo
+    for (const { influencias, tabla } of tablas) {
+      for (let m = 0; m < tabla.length; m++) influencias[m] = tabla[m] >= 0 ? actual[tabla[m]] : 0
+    }
+
+    // 6) La ropa sigue al torso: de dónde está ahora a la pose de reposo (solo se recalcula esa cadena de huesos).
+    huesos.columna2!.updateWorldMatrix(true, false)
     U.uMarcoTorso.value.copy(torsoEnReposo).multiply(_m.copy(huesos.columna2!.matrixWorld).invert())
 
-    // La realidad aumentada: el color del estado en el borde y en el polvo.
-    colorObjetivo.set(COLOR_DE_ESTADO[estado])
-    U.uRimColor.value.lerp(colorObjetivo, a)
+    // 7) La realidad aumentada: el color del estado en el borde y en el polvo.
+    const a = op.reducido ? 1 : 1 - Math.exp(-dt * 3.2)
+    U.uRimColor.value.lerp(colores[estado], a)
     const polvoMat = polvo.material as THREE.ShaderMaterial
-    polvoMat.uniforms.uColor.value.lerp(colorObjetivo, a)
+    polvoMat.uniforms.uColor.value.lerp(colores[estado], a)
     polvoMat.uniforms.uT.value = op.reducido ? 0 : t
-    U.uRimFuerza.value = 0.2 + (cara === 'hablando' ? apertura * 0.3 : 0)
+    U.uRimFuerza.value = 0.2 + (cara === 'hablando' && C.jaw >= 0 ? actual[C.jaw] * 0.08 : 0)
+  }
+
+  /** Vuelve la animación al principio (para las capturas: la misma semilla, la misma animación). */
+  const reiniciar = () => {
+    vida = new Vida(SEMILLA)
+    captura = new Captura(clips, SEMILLA + 1)
+    reloj = relojSuave()
+    actual.fill(0)
+    velocidad.fill(0)
+    pose.fill(0)
+    velPose.fill(0)
   }
 
   let ancho = 1
   let alto = 1
   let bucle = false
   let inicio = performance.now()
-  let antes = inicio
+  let antes = 0
   let ultimoDibujo = 0
+  let cuadro = 0
+  let placa = ''
+
+  const dibujarYa = (sombras: boolean) => {
+    if (sombras) renderer.shadowMap.needsUpdate = true
+    renderer.render(scene, camara)
+  }
 
   const escena: EscenaDeClara = {
     cabezaEnPantalla() {
@@ -553,16 +758,18 @@ async function armarEscena(
       }
       bucle = true
       inicio = performance.now()
-      antes = inicio
-      renderer.setAnimationLoop(() => {
-        const ahora = performance.now()
+      antes = 0
+      renderer.setAnimationLoop((tiempo: number) => {
+        // El tiempo del cuadro que da el navegador (el mismo para todo lo que se dibuja en este cuadro).
+        const ahora = tiempo > 0 ? tiempo : performance.now()
+        if (!antes) antes = ahora
         const dtMs = ahora - antes
-        // Sin hablar, alcanza con 30 cuadros por segundo (menos batería en el celular).
-        if (!hablando && ahora - ultimoDibujo < 30) return
+        // En el celular, sin hablar, alcanza con 30 cuadros por segundo (menos batería). En la compu, siempre todos.
+        if (op.movil && !hablando && ahora - ultimoDibujo < 30) return
         antes = ahora
         ultimoDibujo = ahora
-        actualizar((ahora - inicio) / 1000, Math.min(0.1, dtMs / 1000))
-        renderer.render(scene, camara)
+        actualizar((ahora - inicio) / 1000, Math.min(0.1, dtMs / 1000), ahora)
+        dibujarYa(cuadro++ % (op.movil ? 3 : 2) === 0)
         alCuadro?.(dtMs)
       })
     },
@@ -572,13 +779,24 @@ async function armarEscena(
     },
     congelarEn(t) {
       escena.detener()
-      for (let x = 0; x <= t; x += 1 / 60) actualizar(x, 1 / 60)
-      actualizar(t, 1 / 60)
-      renderer.render(scene, camara)
+      reiniciar()
+      const ahora = performance.now()
+      for (let x = 0; x <= t; x += 1 / 60) actualizar(x, 1 / 60, ahora, true)
+      actualizar(t, 1 / 60, ahora, true)
+      dibujarYa(true)
     },
     dibujar() {
-      actualizar((performance.now() - inicio) / 1000, 1)
-      renderer.render(scene, camara)
+      const ahora = performance.now()
+      actualizar((ahora - inicio) / 1000, 1, ahora)
+      dibujarYa(true)
+    },
+    info() {
+      if (!placa) {
+        const gl = renderer.getContext()
+        const ext = gl.getExtension('WEBGL_debug_renderer_info')
+        placa = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER))
+      }
+      return { placa, pixeles: renderer.getPixelRatio(), calidad: calidadBaja ? 'baja' : 'alta' }
     },
     destruir() {
       escena.detener()
@@ -601,5 +819,8 @@ async function armarEscena(
       renderer.forceContextLoss()
     },
   }
+  // Los shaders se compilan antes de mostrarla y, donde el navegador puede, sin frenar la página
+  // (KHR_parallel_shader_compile): antes el primer cuadro trababa todo 1,7 s.
+  await renderer.compileAsync(scene, camara)
   return escena
 }

@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import { useMovimientoReducido, type RelojDeBoca } from './CaraDeClara'
 import type { EscenaDeClara } from './escena3d'
 import { caraDe, type EstadoClara } from '@/lib/clara/estado'
-import { msDeLaFrase, nivelDeLaFrase } from '@/lib/clara/audio'
 import {
   COLOR_DE_ESTADO, MEDIR_DESDE_MS, MEDIR_DURANTE_MS, MEDIR_SIEMPRE_MS, TANDAS_MALAS_PARA_ACTUAR, caraAlEntrar, trasMedir,
   type MotivoDeRespaldo,
@@ -159,12 +158,8 @@ export default function CaraDeClara3D({
     lienzo.setAttribute('aria-hidden', 'true')
     panel.appendChild(lienzo)
     const tope = setTimeout(() => { if (!escena) fallar('no_cargo') }, ESPERA_DE_CARGA_MS)
-    const boca = () => {
-      const f = reloj.current.frase
-      if (!f) return null
-      const ms = msDeLaFrase(f, performance.now())
-      return { linea: f.linea, ms, texto: f.texto, nivel: nivelDeLaFrase(f, ms) }
-    }
+    // La escena lee la frase en cada cuadro (sin crear nada: calcula ella en qué ms va).
+    const boca = () => reloj.current.frase
 
     import('./escena3d')
       .then(({ crearEscena }) => crearEscena(lienzo, { url: MODELO, reducido, movil: esMovil(), boca }))

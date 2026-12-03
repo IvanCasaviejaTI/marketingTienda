@@ -8,7 +8,8 @@
 import { statSync } from 'fs'
 import { MAX_FRASE, limpiarParaHablar, partirEnFrases, sinMarkdown } from './frases'
 import {
-  BOCAS, acercar, bocaPath, calibrar, lineaDeVisemas, medidas, msDeIndice, unidadesDeFrase, visemaDeLetra, visemaEn,
+  BOCAS, acercar, bocaPath, calibrar, guardarRitmo, lineaDeVisemas, medidas, msDeIndice, ritmoGuardado, unidadesDeFrase,
+  visemaDeLetra, visemaEn,
   type Boca, type Visema,
 } from './visemas'
 import { elegirVoz, normalizarIdioma, trasUnErrorDeVoz, vocesEnCastellano, type VozLike } from './voces'
@@ -26,19 +27,17 @@ import { DICHOS, avisoDeDescarga, dichoDeError, nombreDePila, primerSaludo, salu
 import { bloquesDeTexto, fueraDelCodigo } from './frases'
 import { fuentesValidas } from './eventos'
 import {
-  COLOR_DE_ESTADO, CUADROS_MINIMOS, GESTOS, MEDIR_DESDE_MS, PARPADO, RECORDAR_LENTA_MS, VISEMA_OCULUS, azarFijo, caraAlEntrar,
-  cuadrosPorSegundo, seTraba, factorDeVolumen, parpadeo, pesosDeBoca, poseEn, sacada, suave, tramoEn, trasMedir, visemaOculus,
+  COLOR_DE_ESTADO, CUADROS_MINIMOS, GESTOS, MEDIR_DESDE_MS, PARPADO, RECORDAR_LENTA_MS, azarFijo, caraAlEntrar,
+  cuadrosPorSegundo, seTraba, factorDeVolumen, suave, trasMedir,
 } from './escena3d'
 import { silabear } from './silabas'
 import { bocaEn, canalDeBoca, planDeBoca, relojSuave, salidaDeBoca, seguirReloj, type PlanDeBoca } from './boca3d'
 import { Vida, campana, curvaDeParpadeo, fbm, resorte, ruido, senalesNuevas } from './vida'
 import { AMPLITUD, Captura } from './captura'
 import type { Cara } from './estado'
-import { fraseQueEmpieza, palabraSiguiente, sinAvisos, topeDeLaFrase, trasAvisoDePalabra } from './audio'
-import { guardarRitmo, ritmoGuardado } from './visemas'
 import {
-  aPedir, bordesDeLaVoz, envolvente, esElTopeDelDia, estirarLinea, formatoDeGrabacion, lineaParaElAudio, marcar, msDeLaFrase,
-  nivelDeLaFrase,
+  aPedir, bordesDeLaVoz, envolvente, esElTopeDelDia, estirarLinea, formatoDeGrabacion, fraseQueEmpieza, lineaParaElAudio, marcar,
+  msDeLaFrase, nivelDeLaFrase, palabraSiguiente, sinAvisos, topeDeLaFrase, trasAvisoDePalabra,
   nivelEn, queHacerConLaPrimera, remuestrear, trasUnFalloDelServidor, wavPcm16, type FraseEnCola,
 } from './audio'
 import {
@@ -445,57 +444,18 @@ igual('un corte suelto no es trabarse', seTraba([...cuadros(16.7, 200), 120]), f
 igual('sin cuadros no se traba', seTraba([]), false)
 ok('se empieza a medir después de compilar', MEDIR_DESDE_MS > 0)
 
-console.log('La cara 3D: gestos, parpadeo y cabeza')
+console.log('La cara 3D: gestos')
 for (const cara of Object.keys(GESTOS) as Array<keyof typeof GESTOS>) {
   ok(`gestos chicos en «${cara}» (nada pasa de 0,5)`, Object.values(GESTOS[cara]).every(v => v >= 0 && v <= 0.5))
   ok(`párpado de «${cara}» entre 0 y 0,5`, PARPADO[cara] >= 0 && PARPADO[cara] <= 0.5)
 }
-let parpados = 0
-let enRango = true
-for (let t = 0; t < 30; t += 0.01) {
-  const p = parpadeo(t)
-  if (p < 0 || p > 1) enRango = false
-  if (p >= 0.99 && parpadeo(t - 0.01) < 0.99) parpados++
-}
-ok('el parpadeo va de 0 a 1', enRango)
-ok(`parpadea entre 5 y 15 veces en 30 s (${parpados})`, parpados >= 5 && parpados <= 15)
-igual('el mismo instante, el mismo parpadeo (las capturas se pueden repetir)', parpadeo(12.345), parpadeo(12.345))
-const [sx, sy] = sacada(7.3)
-ok('las miradas chicas son chicas', Math.abs(sx) <= 0.03 && Math.abs(sy) <= 0.0175)
-const pensando = poseEn(3, 'pensando', 0, false)
-ok('pensando mira arriba al costado', pensando.ojoX > 0.15 && pensando.ojoY < -0.1 && pensando.mirarFijo)
-ok('escuchando inclina la cabeza', poseEn(3, 'escuchando', 0, false).inclinacion < -0.04)
-const quieta = poseEn(3, 'inicio', 0, true)
-igual('con movimiento reducido, quieta', [quieta.giro, quieta.cabeceo, quieta.respiracion, quieta.ojoX], [0, 0, 0, 0])
-igual('…y quieta en cualquier instante', poseEn(9.7, 'inicio', 0, true), quieta)
-
-console.log('La cara 3D: la boca')
-const FRASE3D = 'Hola, soy Clara.'
-const linea3d = lineaDeVisemas(FRASE3D)
-const tramoA = linea3d.find(tr => tr.visema === 'a' && FRASE3D.slice(0, tr.indice).includes('Cl'))!
-const enLaA = pesosDeBoca(linea3d, (tramoA.desde + tramoA.hasta) / 2, FRASE3D)
-ok('en la «a» abre con viseme_aa y baja la mandíbula', (enLaA.pesos.viseme_aa ?? 0) > 0.4 && enLaA.mandibula > 0.03)
-igual('antes de empezar y después de terminar, nada', [pesosDeBoca(linea3d, -10, FRASE3D), pesosDeBoca(linea3d, 99_999, FRASE3D)],
-  [{ pesos: {}, mandibula: 0 }, { pesos: {}, mandibula: 0 }])
-const tramoS = linea3d.find(tr => FRASE3D[tr.indice] === 's')!
-igual('la consonante se afina con la letra (s → SS)', visemaOculus(tramoS, FRASE3D), 'viseme_SS')
-igual('sin la frase, una consonante cualquiera', visemaOculus(tramoS), 'viseme_DD')
-const tramoM = linea3d.find(tr => tr.visema === 'cerrada')
-ok('la m o la b cierran los labios', !tramoM || visemaOculus(tramoM, FRASE3D) === 'viseme_PP')
-const enSilencio = pesosDeBoca(linea3d, (tramoA.desde + tramoA.hasta) / 2, FRASE3D, 0)
-ok('con el audio en silencio, la boca casi cerrada', (enSilencio.pesos.viseme_aa ?? 0) < 0.05)
-const fuerte = pesosDeBoca(linea3d, (tramoA.desde + tramoA.hasta) / 2, FRASE3D, 1)
-ok('con el audio fuerte, abre igual o más', (fuerte.pesos.viseme_aa ?? 0) >= (enLaA.pesos.viseme_aa ?? 0))
-igual('sin audio (la voz del navegador), el volumen no cambia nada', [factorDeVolumen(null), factorDeVolumen(undefined), factorDeVolumen(NaN)], [1, 1, 1])
-ok('el factor del volumen crece con el volumen', factorDeVolumen(0) < factorDeVolumen(0.3) && factorDeVolumen(0.3) < factorDeVolumen(0.9))
-igual('el tramo en un ms', [tramoEn(linea3d, -1), tramoEn(linea3d, 0), tramoEn(linea3d, linea3d[linea3d.length - 1].hasta)], [-1, 0, -1])
-for (const v of Object.values(VISEMA_OCULUS)) ok(`${v} es un visema del avatar`, /^viseme_(sil|PP|FF|TH|DD|kk|CH|SS|nn|RR|aa|E|I|O|U)$/.test(v))
 igual('los colores del marco por estado', [COLOR_DE_ESTADO.escuchando, COLOR_DE_ESTADO.pensando, COLOR_DE_ESTADO.hablando],
   ['#22d3ee', '#a78bfa', '#5eead4'])
 igual('una curva suave', [suave(0, 1, -1), suave(0, 1, 0.5), suave(0, 1, 2), suave(1, 1, 0), suave(1, 1, 2)], [0, 0.5, 1, 0, 1])
 ok('el azar fijo está entre 0 y 1 y se repite', azarFijo(3) >= 0 && azarFijo(3) < 1 && azarFijo(3) === azarFijo(3))
+igual('sin audio (la voz del navegador), el volumen no cambia nada', [factorDeVolumen(null), factorDeVolumen(undefined), factorDeVolumen(NaN)], [1, 1, 1])
+ok('el factor del volumen crece con el volumen', factorDeVolumen(0) < factorDeVolumen(0.3) && factorDeVolumen(0.3) < factorDeVolumen(0.9))
 
-{
 console.log('La cara 3D: las sílabas (la boca abre una vez por sílaba, no por letra)')
 const cuantas = (t: string) => silabear(t).silabas.length
 const FRASE3D = 'Hola, soy Clara. ¿En qué te ayudo hoy?'
@@ -720,8 +680,6 @@ ok('cada cara se marca distinto: hablando más que en espera, descansando apenas
 const sinClips = new Captura([], 1)
 sinClips.paso(1 / 60, 'hablando')
 ok('sin tomas en el modelo, no hace nada', !sinClips.hayTomas && sinClips.tomas.every(x => !x.activa))
-
-}
 
 console.log('El audio: el volumen y la boca con audio de verdad')
 // 1 s de audio a 1000 muestras por segundo: 200 ms de silencio, 600 de voz y 200 de silencio.

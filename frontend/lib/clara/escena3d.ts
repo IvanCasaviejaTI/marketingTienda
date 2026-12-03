@@ -5,20 +5,18 @@
  * realidad aumentada».
  *
  * - Qué gestos pone en cada estado (los 52 de ARKit que trae el avatar).
- * - La boca: la misma línea de visemas que mueve la cara dibujada
- *   (lib/clara/visemas.ts), pasada a los 15 visemas de Oculus del avatar,
- *   con un fundido entre uno y otro y, si hay audio del servidor, abriendo
- *   más o menos según el volumen de verdad.
- * - El parpadeo, las miradas chicas y los movimientos de la cabeza: todo sale
- *   del tiempo, así una captura puede congelar un instante exacto.
+ * - Si hay audio del servidor, cuánto abre la boca según el volumen de verdad.
  * - Cuándo se usa la cara 3D y cuándo la dibujada (sin WebGL, si no carga o
  *   si el equipo es lento).
+ *
+ * La boca por sílaba está en lib/clara/boca3d.ts (y las sílabas en
+ * silabas.ts); el parpadeo, la mirada y los gestos de la cabeza, en vida.ts;
+ * la captura de movimiento del cuerpo, en captura.ts.
  *
  * Puro, sin React ni `window` y sin imports de fuera de lib/clara: lo prueba
  * `npm run test:clara`. La escena (three.js) está en components/clara/escena3d.ts.
  */
 import type { Cara, EstadoClara } from './estado'
-import type { Tramo, Visema } from './visemas'
 
 /** Una curva suave de 0 a 1 entre `a` y `b`. */
 export function suave(a: number, b: number, x: number): number {
@@ -77,51 +75,6 @@ export const PARPADO: Record<Cara, number> = {
 // La boca
 // ---------------------------------------------------------------------------
 
-/** Nuestro visema → el de Oculus (los que trae el avatar). Las consonantes se afinan con la letra. */
-export const VISEMA_OCULUS: Record<Visema, string> = {
-  reposo: 'viseme_sil', pausa: 'viseme_sil', cerrada: 'viseme_PP', f: 'viseme_FF',
-  a: 'viseme_aa', e: 'viseme_E', i: 'viseme_I', o: 'viseme_O', u: 'viseme_U', consonante: 'viseme_DD',
-}
-
-const POR_CONSONANTE: Record<string, string> = {
-  s: 'viseme_SS', z: 'viseme_SS', c: 'viseme_SS', x: 'viseme_SS',
-  n: 'viseme_nn', ñ: 'viseme_nn', l: 'viseme_nn',
-  r: 'viseme_RR', t: 'viseme_DD', d: 'viseme_DD',
-  k: 'viseme_kk', g: 'viseme_kk', j: 'viseme_kk', q: 'viseme_kk',
-  y: 'viseme_CH', ll: 'viseme_CH',
-}
-
-/** Cuánto se marca cada visema (con 1 el avatar exagera). */
-export const FUERZA_VISEMA: Record<string, number> = {
-  viseme_aa: 0.62, viseme_O: 0.6, viseme_E: 0.55, viseme_I: 0.5, viseme_U: 0.58, viseme_PP: 0.9, viseme_FF: 0.7,
-}
-const FUERZA_POR_DEFECTO = 0.45
-/** Cuánto baja la mandíbula con las vocales abiertas. */
-export const MANDIBULA: Record<string, number> = { viseme_aa: 0.1, viseme_O: 0.08, viseme_E: 0.05, viseme_U: 0.03 }
-
-/** El visema de Oculus de un tramo; `texto` es la frase (para saber la letra de una consonante). */
-export function visemaOculus(tramo: Tramo, texto?: string): string {
-  if (tramo.visema !== 'consonante') return VISEMA_OCULUS[tramo.visema]
-  const letra = (texto?.[tramo.indice] ?? '').toLowerCase()
-  return POR_CONSONANTE[letra] ?? 'viseme_DD'
-}
-
-/** Cuánto dura el fundido entre un visema y el siguiente (coarticulación), en ms. */
-export const FUNDIDO_MS = 70
-
-/** El tramo en el milisegundo `ms`, o -1 antes de empezar y después de terminar. */
-export function tramoEn(linea: Tramo[], ms: number): number {
-  if (!linea.length || ms < 0 || ms >= linea[linea.length - 1].hasta) return -1
-  let lo = 0
-  let hi = linea.length - 1
-  while (lo < hi) {
-    const medio = (lo + hi) >> 1
-    if (linea[medio].hasta <= ms) lo = medio + 1
-    else hi = medio
-  }
-  return lo
-}
-
 /**
  * Cuánto abre la boca según el volumen del audio (0 a 1): en silencio se
  * cierra aunque la línea diga otra cosa, y con la voz fuerte marca más. Sin
@@ -133,108 +86,8 @@ export function factorDeVolumen(nivel: number | null | undefined): number {
   return n < 0.06 ? n / 0.06 * 0.25 : Math.min(1.15, 0.25 + n * 1.1)
 }
 
-/**
- * Los visemas de Oculus en el ms `ms` de la frase, con el fundido con el
- * anterior y el siguiente, y la mandíbula. `nivel`: el volumen del audio en
- * ese momento (0 a 1), si se sabe.
- */
-export function pesosDeBoca(linea: Tramo[], ms: number, texto?: string, nivel?: number | null): { pesos: Gestos; mandibula: number } {
-  const pesos: Gestos = {}
-  let mandibula = 0
-  const i = tramoEn(linea, ms)
-  if (i < 0) return { pesos, mandibula }
-  const volumen = factorDeVolumen(nivel)
-  for (const j of [i - 1, i, i + 1]) {
-    const tramo = linea[j]
-    if (!tramo) continue
-    const v = visemaOculus(tramo, texto)
-    if (v === 'viseme_sil') continue
-    const entra = suave(tramo.desde - FUNDIDO_MS, tramo.desde + 25, ms)
-    const sale = 1 - suave(tramo.hasta - 25, tramo.hasta + FUNDIDO_MS, ms)
-    const w = Math.min(entra, sale) * (FUERZA_VISEMA[v] ?? FUERZA_POR_DEFECTO) * volumen
-    if (w <= 0) continue
-    pesos[v] = Math.max(pesos[v] ?? 0, w)
-    mandibula = Math.max(mandibula, w * (MANDIBULA[v] ?? 0))
-  }
-  return { pesos, mandibula }
-}
-
 /** Con movimiento reducido, mientras habla, la boca queda entreabierta y quieta. */
 export const BOCA_QUIETA_3D: Gestos = { viseme_E: 0.3 }
-
-// ---------------------------------------------------------------------------
-// El parpadeo, la mirada y la cabeza
-// ---------------------------------------------------------------------------
-
-/** El parpadeo en el segundo `t`: 0 abierto, 1 cerrado. Cada 2,5 a 6 s, a veces doble. */
-export function parpadeo(t: number): number {
-  let inicio = 0.8
-  let k = 0
-  while (inicio + 0.35 < t) {
-    inicio += 2.5 + azarFijo(k) * 3.5
-    k++
-  }
-  const ver = (t0: number) => {
-    const x = t - t0
-    if (x < 0 || x > 0.24) return 0
-    return x < 0.07 ? x / 0.07 : x < 0.1 ? 1 : 1 - (x - 0.1) / 0.14
-  }
-  const anterior = k > 0 ? inicio - (2.5 + azarFijo(k - 1) * 3.5) : -9
-  return Math.max(ver(inicio), ver(anterior), azarFijo(k + 50) > 0.8 ? ver(inicio + 0.32) : 0)
-}
-
-/** Las miradas chicas (sacadas): cada 0,7 a 2,4 s la mirada salta un poquito. Radianes [x, y]. */
-export function sacada(t: number): [number, number] {
-  let inicio = 0
-  let k = 0
-  for (;;) {
-    const dura = 0.7 + azarFijo(k + 200) * 1.7
-    if (inicio + dura > t) break
-    inicio += dura
-    k++
-  }
-  return [(azarFijo(k + 400) - 0.5) * 0.06, (azarFijo(k + 600) - 0.5) * 0.035]
-}
-
-/** Hacia dónde va la cabeza y los ojos (radianes) y cuánto respira (-1 a 1). */
-export type Pose = { cabeceo: number; giro: number; inclinacion: number; ojoX: number; ojoY: number; respiracion: number; mirarFijo: boolean }
-
-/**
- * La pose en el segundo `t`: movimientos chicos de cabeza, la respiración y
- * las miradas; escuchando inclina la cabeza, pensando mira arriba al costado,
- * hablando acompaña con la cabeza. Con movimiento reducido, quieta (solo la
- * inclinación de cada estado).
- */
-export function poseEn(t: number, cara: Cara, apertura: number, reducido: boolean): Pose {
-  const m = reducido ? 0 : 1
-  const respiracion = reducido ? 0 : Math.sin(t * Math.PI * 2 / 4.6)
-  let giro = m * (0.035 * Math.sin(t * 0.31) + 0.018 * Math.sin(t * 0.73 + 1.3))
-  let cabeceo = m * (0.018 * Math.sin(t * 0.41 + 0.5) + 0.01 * Math.sin(t * 1.1)) - 0.015 * respiracion * m
-  let inclinacion = m * 0.014 * Math.sin(t * 0.27 + 2)
-  let [ojoX, ojoY] = reducido ? [0, 0] : sacada(t)
-  let mirarFijo = false
-  if (cara === 'escuchando') {
-    inclinacion += -0.07
-    cabeceo += -0.02 + m * 0.015 * Math.max(0, Math.sin(t * 1.6))
-  } else if (cara === 'pensando') {
-    giro += 0.07
-    cabeceo += -0.05
-    inclinacion += 0.045
-    ojoX = 0.24 + ojoX * 0.3
-    ojoY = -0.2 + ojoY * 0.3
-    mirarFijo = true
-  } else if (cara === 'hablando') {
-    cabeceo += m * apertura * 0.12
-    giro += m * 0.02 * Math.sin(t * 0.9)
-  } else if (cara === 'error') {
-    cabeceo += 0.03
-    inclinacion += 0.02
-  } else if (cara === 'descansando') {
-    cabeceo += 0.06
-    inclinacion += 0.03
-  }
-  return { cabeceo, giro, inclinacion, ojoX, ojoY, respiracion, mirarFijo }
-}
 
 // ---------------------------------------------------------------------------
 // La realidad aumentada
