@@ -8,7 +8,7 @@ import {
   Sun, Moon, ClipboardList, Star, Activity, Check,
   FileSpreadsheet, BookOpen, Receipt, Landmark, ScanSearch, CalendarDays,
   ListChecks, Wrench, ChevronDown, ArrowLeftRight, MessageCircle, Camera, Layers, PanelLeftClose, PanelLeftOpen, Crown,
-  AudioLines,
+  AudioLines, PackageSearch,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { ES, GB, BR } from "country-flag-icons/react/3x2";
@@ -135,42 +135,42 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   // para no estar dos veces (H-021). En los otros mundos queda donde estaba.
   const planillaArriba = !externo && mundo?.clave === "redexpres" && hasPerm("redexpres.view");
   const nucleo: { href: string; label: string; icon: typeof CalendarDays; perm?: string; numero?: number }[] = externo ? [
-    { href: "/entregas", label: t("sidebar.miTablero", "Mi tablero"), icon: Layers, perm: "calendario.view" },
+    { href: "/entregas", label: t("sidebar.miTablero", "Mi tablero"), icon: Layers, perm: "tablero.view" },
     ...(conCalendario ? [{ href: "/calendario", label: t("sidebar.calendario"), icon: CalendarDays, perm: "calendario.view" }] : []),
     // La guía de uso, con lo suyo (25/11/2026: la manda el servidor recortada).
-    { href: "/ayuda", label: t("sidebar.guiaUso"), icon: HelpCircle, perm: "calendario.view" },
-  ].filter((item) => hasPerm(item.perm)) : [
+    { href: "/ayuda", label: t("sidebar.guiaUso"), icon: HelpCircle },
+  ].filter((item) => !item.perm || hasPerm(item.perm)) : [
     ...(esLocal ? [{ href: "/fotos", label: t("sidebar.fotosParaSubir", "Fotos para subir"), icon: Camera, numero: fotosPendientes }] : []),
     // Quien no ve el calendario (su alcance es "No lo ve") no lo tiene en el
     // menú. Sus tareas sí, siempre: lo que le asignan le tiene que llegar.
     ...(conCalendario ? [{ href: "/calendario", label: t("sidebar.calendario"), icon: CalendarDays, perm: "calendario.view" }] : []),
-    { href: "/mis-tareas", label: t("sidebar.misTareas", "Mis tareas"), icon: ListChecks, perm: "calendario.view" },
+    { href: "/mis-tareas", label: t("sidebar.misTareas", "Mis tareas"), icon: ListChecks, perm: "tareas.view" },
     // Las piezas con la agencia, como un tablero de Trello (16/11/2026).
-    { href: "/entregas", label: t("sidebar.tablero", "Tablero"), icon: Layers, perm: "calendario.view" },
+    { href: "/entregas", label: t("sidebar.tablero", "Tablero"), icon: Layers, perm: "tablero.view" },
     // Colocación muestra el nombre y las fechas de las acciones: es calendario.
     ...(conCalendario && (localesDelMundo?.length ?? 0) > 0
-      ? [{ href: "/colocacion", label: t("sidebar.colocacion", "Colocación"), icon: Camera, perm: "calendario.edit" }]
+      ? [{ href: "/colocacion", label: t("sidebar.colocacion", "Colocación"), icon: Camera, perm: "colocacion.view" }]
       : []),
     ...(planillaArriba
       ? [{ href: "/redexpres/planilla", label: t("sidebar.planillaPedidos"), icon: ClipboardList, perm: "redexpres.view" }]
       : []),
   ].filter((item) => !item.perm || hasPerm(item.perm));
-  // Las herramientas se pliegan solo para quien tiene el núcleo del
-  // calendario. Un local (con "Fotos para subir" arriba) las sigue viendo
-  // abiertas, como siempre: ahí está "Mi pedido".
-  const plegable = hasPerm("calendario.view");
+  // Las herramientas se pliegan solo para quien tiene algo del núcleo (el
+  // calendario, Mis tareas o el tablero). Un local (con "Fotos para subir"
+  // arriba) las sigue viendo abiertas, como siempre: ahí está "Mi pedido".
+  const plegable = hasPerm("calendario.view") || hasPerm("tareas.view") || hasPerm("tablero.view");
 
   // El orden de esta lista ES el orden de las herramientas (cada sección sale
   // donde aparece su primer link). Lo fijó Ivan el 23/09/2026: cenefas,
   // validación de RRSS, medios, redexpres, facturación y después el resto.
   const herramientasAll = [
     { href: "/materiales/cenefas",      label: t("sidebar.cenefas"),   icon: Presentation,    section: t("sidebar.materiales"),     perm: "cenefas.view" },
-    { href: "/materiales/convertidor",  label: t("sidebar.convertidor"), icon: FileSpreadsheet, section: t("sidebar.materiales"),   perm: "cenefas.view" },
+    { href: "/materiales/convertidor",  label: t("sidebar.convertidor"), icon: FileSpreadsheet, section: t("sidebar.materiales"),   perm: "cenefas.convertidor.view" },
     { href: "/materiales/diccionario",  label: t("sidebar.diccionario"), icon: BookOpen,      section: t("sidebar.materiales"),     perm: "cenefas.diccionario" },
     { href: "/redes-sociales/validacion", label: t("sidebar.validacionRrss"), icon: ScanSearch, section: t("sidebar.redesSociales"), perm: "rrss.view" },
     { href: "/dashboard",               label: t("common.dashboard"),  icon: LayoutDashboard, section: t("sidebar.medios"),         perm: "analytics.view" },
-    { href: "/canales",                 label: t("sidebar.analyticsGa4"), icon: Activity,     section: t("sidebar.medios"),         perm: "analytics.view" },
-    { href: "/campaigns",               label: t("common.campaigns"),  icon: Megaphone,       section: t("sidebar.medios"),         perm: "analytics.view" },
+    { href: "/canales",                 label: t("sidebar.analyticsGa4"), icon: Activity,     section: t("sidebar.medios"),         perm: "analytics.ga4.view" },
+    { href: "/campaigns",               label: t("common.campaigns"),  icon: Megaphone,       section: t("sidebar.medios"),         perm: "analytics.campanas.view" },
     { href: "/analytics",               label: t("common.aiAnalysis"), icon: Brain,           section: t("sidebar.medios"),         perm: "ai.triada" },
     { href: "/settings",                label: t("common.connections"),icon: Settings,        section: t("sidebar.medios"),         perm: "connections.view" },
     // Loyalty (Ivan, 26/11/2026: «una subherramienta, así como lo es materiales
@@ -189,7 +189,9 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     { href: "/facturacion",             label: t("sidebar.facturacionDashboard"), icon: Receipt, section: t("sidebar.facturacion"), perm: "facturacion.view" },
     { href: "/facturacion/cuentas",     label: t("sidebar.facturacionCuentas"), icon: Landmark, section: t("sidebar.facturacion"),  perm: "facturacion.manage" },
     { href: "/precios",                 label: t("sidebar.buscarPrecios"), icon: Tag,          section: t("sidebar.comercial"),     perm: "precios.search" },
-    { href: "/precios/listas",          label: t("sidebar.listasMonitoreo"), icon: Star,       section: t("sidebar.comercial"),     perm: "precios.search" },
+    { href: "/precios/listas",          label: t("sidebar.listasMonitoreo"), icon: Star,       section: t("sidebar.comercial"),     perm: "precios.listas" },
+    // Ivan (03/12/2026): el catálogo del e-commerce con precio y foto, para pricing.
+    { href: "/precios/tienda-inglesa",  label: t("sidebar.productosTi", "Productos Tienda Inglesa"), icon: PackageSearch, section: t("sidebar.comercial"), perm: "precios.productos_ti" },
     // Clara, la cara del Escuadrón Lechuza (02/12/2026): en Herramientas, como
     // Don Tino (arriba van solo el calendario y las tareas). Está en todos los mundos.
     { href: "/clara",                   label: t("sidebar.clara", "Clara"), icon: AudioLines, section: t("sidebar.escuadron", "ESCUADRÓN LECHUZA"), perm: "ai.clara" },

@@ -421,7 +421,8 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
 - **Para qué sirve:** convertir el Excel crudo de gestión en uno limpio con las
   descripciones correctas (buscadas por SKU en el Diccionario), revisar y
   corregir, y bajarlo o mandarlo directo a Cenefas.
-- **Quién la ve:** `cenefas.view` (menú "MATERIALES → Convertidor de Excel").
+- **Quién la ve:** `cenefas.convertidor.view` (menú "MATERIALES → Convertidor de Excel"; su casilla
+  desde el 03/12/2026, antes colgaba de `cenefas.view`).
   Mundos Tienda Inglesa y Redexpres. La IA exige `ai.tinin`; confirmar alias
   de columnas/mecánicas y guardar grupos, `cenefas.edit`.
 - **Qué hay en la pantalla:**
@@ -570,26 +571,54 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
     buscador y casillas); "Descargar Excel"; "Ver gráfico"; "Más barato: X en
     Y"; lista con "mejor precio", "×N sucursales" (modal de sucursales),
     "en realidad es de…", "Ver" (abre la tienda) y estrellita para seguir.
+  - Botón "Solo este producto" en cada resultado (en el celular, "Solo este";
+    desde el 03/12/2026): "Doña Tina está buscando «…»" y después solo ese
+    producto, con el aviso "Solo: <nombre>", el resumen ("En N cadenas · N por
+    código de barras · N confirmados por Doña Tina · N encontrados buscando de
+    nuevo"), "No está en: …", y los botones "Comparar con Tienda Inglesa" y
+    "Volver a todos" (vuelve a la lista de antes sin buscar de nuevo).
+  - "Comparar con Tienda Inglesa": tarjeta con foto, nombre, SKU, precio
+    regular y oferta, y cómo se encontró ("Mismo código de barras",
+    "Confirmado por Doña Tina", "Mismo modelo"); en cada fila, "+8 % vs TI"
+    (verde: la cadena está más cara; rosa: más barata). Con otra moneda
+    convierte con la cotización; sin cotización, "— vs TI". El gráfico trae
+    "Nuestro precio" cargado ("De Tienda Inglesa (SKU …)"), editable.
   - Modal "Comparar precios": nuestro precio y moneda, moneda del gráfico,
     cotización compra/venta, gráfico de barras con línea punteada de nuestro
     precio, casillas, estrellita, Doña Tina con reporte.
   - Burbuja de Doña Tina (chat; puede filtrar la lista y abrir el gráfico).
 - **Qué se puede hacer:** `GET /precios/buscar-vivo-stream?q=&cadenas=` (fetch
   con lectura por partes), `GET /precios/cotizacion-dolar`,
-  `POST /precios/ia/consultar`, `POST /precios/ia/reporte`, listas:
+  `POST /precios/ia/consultar`, `POST /precios/ia/reporte`,
+  `POST /precios/mismo-producto` (Solo este producto; 10 por minuto),
+  `POST /precios/equivalente-ti` (Comparar con Tienda Inglesa; 15 por minuto),
+  listas:
   `GET|POST /watchlist`, `POST /watchlist/{id}/items`. El Excel se arma en el
   navegador. Un término de solo números se toma como código de barras.
 - **Estados:** menos de 2 letras no busca; error: toast "Error al buscar";
   "Sin resultados para '…'" + consejo; "Ningún resultado de X para este término"
-  con filtros; sin cotización: aviso en el gráfico.
-- **Celular:** sin clases responsive en la página.
+  con filtros; sin cotización: aviso en el gráfico. Solo este producto: sin
+  `ai.dona_tina` compara solo por código y modelo y lo dice ("Sin el permiso
+  de Doña Tina…"); si la IA falla, "Doña Tina no respondió…"; las cadenas que
+  tardan más de 45 s salen en "No contestaron a tiempo"; error: toast "Doña
+  Tina no pudo buscar ese producto". Comparar: "No encontré este producto en
+  el catálogo de Tienda Inglesa" o "No se pudo traer el catálogo…" + "Probar de nuevo".
+- **Celular:** casi sin clases responsive; lo de "Solo este producto" sí se
+  acomoda (botón corto, la fila se parte en dos renglones, la lista con alto
+  mínimo para que no quede en cero).
 - **Datos para probarla:** no necesita nada de la base; necesita internet.
   Doña Tina falla en pruebas → el servidor manda todo sin filtrar y el modal
-  dice que no pudo agrupar. Sin cotización (apagada).
+  dice que no pudo agrupar. Sin cotización (apagada). Para "Solo este
+  producto" sirve "coca cola 2 l" (casi todo se junta por código de barras,
+  sin IA) y "televisor lg 50" (sin código: en pruebas sale "Doña Tina no
+  respondió" y junta por modelo). "Comparar con Tienda Inglesa" baja el
+  catálogo del e-commerce (necesita internet).
 - **Código:** `frontend/app/(dashboard)/precios/page.tsx` (1.131 líneas),
   `components/precios/*`, `components/DonaTinaFloating.tsx`,
   `backend/app/api/routes/precios.py`, `services/scraper/live_search.py`,
-  `services/dona_tina_precios.py`.
+  `services/dona_tina_precios.py`, `services/mismo_producto.py` (Solo este
+  producto y el equivalente de Tienda Inglesa), `services/codigos_de_barras.py`,
+  `services/productos_ti.py`, `frontend/lib/precios/soloEste.ts`.
 - **Puntos a mirar:**
   - Sospecha: si la conexión se corta sin el mensaje final ("done"), la
     pantalla queda en "Doña Tina está trabajando" para siempre (solo se libera
@@ -602,7 +631,8 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
 
 - **Para qué sirve:** los productos de la competencia que se siguen; se
   chequean solos una vez por día y avisan si cambia el precio.
-- **Quién la ve:** `precios.search` (menú "COMERCIAL → Listas de monitoreo").
+- **Quién la ve:** `precios.listas` (menú "COMERCIAL → Listas de monitoreo"; su casilla desde el
+  03/12/2026). Sin ella, en Buscar precios no aparece la estrellita de «Seguir».
   Solo Tienda Inglesa.
 - **Qué hay en la pantalla:** subtítulo; pestañas Mis listas / Compartidas
   conmigo / Finalizadas con contador; por lista: nombre, N productos,
@@ -626,6 +656,34 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   `components/precios/{SeguirButton,CompartirListaModal,WatchlistsContext}.tsx`,
   `routes/watchlist.py`, `services/watchlist_service.py`.
 - **Puntos a mirar:** "Eliminar lista" borra sin pedir confirmación.
+
+### Productos Tienda Inglesa — `/precios/tienda-inglesa`
+
+- **Para qué sirve:** el catálogo del e-commerce de Tienda Inglesa (~53.000
+  productos) con precio regular, precio de oferta y foto; sobre todo para que
+  pricing saque las fotos (Ivan, 03/12/2026).
+- **Quién la ve:** `precios.productos_ti` (menú "COMERCIAL → Productos Tienda
+  Inglesa"; su casilla desde el 03/12/2026). Solo Tienda Inglesa.
+- **Qué hay en la pantalla:** un buscador (nombre, SKU o una columna de SKUs
+  pegada de un Excel), tarjetas de a 15 con foto chica, SKU, nombre y precio
+  (la oferta en verde con el regular tachado), "Ver 15 más", "Bajar fotos" (ZIP
+  con la foto grande de cada uno, hasta 200, llamadas por SKU) y, al tocar una
+  tarjeta, la foto grande con "Bajar foto". Los SKUs pegados que no existen se
+  listan en un aviso ámbar.
+- **Qué se puede hacer:** `POST /productos-ti/buscar` (de a 15),
+  `POST /productos-ti/fotos` (ZIP), `GET /productos-ti/foto/{sku}`.
+- **Cómo funciona por abajo:** nada en la base. El servidor baja el feed
+  (`https://rr.imasdev.com/fb/seofb.csv`) la primera vez que alguien busca, lo
+  tiene en memoria y lo renueva en segundo plano si pasaron 6 horas. Las fotos se
+  ven directo de `prod-resize.tiendainglesa.com.uy` (permitido en `img-src`).
+- **Estados:** pantalla vacía con ejemplos antes de buscar; la primera búsqueda
+  tarda unos segundos (se trae el catálogo); "No hay productos con «…»"; una
+  letra sola da 400 ("Escribí al menos 2 letras…"); si el feed no responde, 503.
+- **Datos para probarla:** necesita internet (el feed y las fotos son de
+  afuera). Buscar "leche" (más de 600), "370 851 950" o pegar una columna.
+- **Código:** `frontend/app/(dashboard)/precios/tienda-inglesa/page.tsx`,
+  `lib/precios/productosTi.ts`, `routes/productos_ti.py`,
+  `services/productos_ti.py`.
 
 ### Mi pedido — `/redexpres/mi-pedido`
 
@@ -727,8 +785,10 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
 - **Para qué sirve:** vista general de las fotos de colocación que mandan los
   locales: qué acciones tienen pedidos abiertos, cuánto se cumplió y qué
   locales están atrasados.
-- **Quién la ve:** `calendario.edit` y que el mundo tenga locales con usuario
-  (menú, arriba, "Colocación", si además ve el calendario). La ruta no está
+- **Quién la ve:** `colocacion.view` (su casilla desde el 03/12/2026; antes
+  `calendario.edit`) y que el mundo tenga locales con usuario (menú, arriba,
+  "Colocación", si además ve el calendario). Pedir, aprobar y devolver fotos
+  sigue pidiendo `calendario.edit`. La ruta no está
   limitada por mundo.
 - **Qué hay en la pantalla:** "Colocación" + "Las fotos que mandan los locales
   de cómo quedó la cartelería de cada acción de <mundo>", botón actualizar; una
@@ -1001,6 +1061,9 @@ Quién: `precios.search` (Doña Tina: `ai.dona_tina`).
    modal por marcas → "Continuar".
 3. Filtra por cadena, sucursal o producto; ordena; "Ver gráfico", carga
    "Nuestro precio" y compara; pide el reporte a Doña Tina.
+   En un producto, "Solo este producto" → ve ese producto en todas las
+   cadenas elegidas → "Comparar con Tienda Inglesa" → ve el nuestro y "+N % vs
+   TI" en cada fila → "Volver a todos".
 4. Toca la estrellita en un producto → elige lista o crea una nueva →
    "Agregado a la lista de monitoreo".
 5. "Listas de monitoreo": ve la lista, le pone fecha de fin, la comparte con

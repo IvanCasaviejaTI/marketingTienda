@@ -8,7 +8,7 @@ from datetime import date
 from typing import List, Optional
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.deps import require_permission
+from app.core.deps import require_any_permission, require_permission
 from app.models.user import User
 from app.models.campaign_metric import CampaignMetric
 from app.models.platform_connection import Platform
@@ -36,7 +36,7 @@ class SyncResponse(BaseModel):
 @router.post("/sync", response_model=SyncResponse)
 async def sync_metrics(
     payload: SyncRequest,
-    current_user: User = Depends(require_permission("analytics.view")),
+    current_user: User = Depends(require_any_permission("analytics.view", "analytics.campanas.view")),
     db: AsyncSession = Depends(get_db),
 ):
     if settings.DEMO_MODE:
@@ -61,7 +61,7 @@ async def get_campaign_metrics(
     date_from: date,
     date_to: date,
     platforms: Optional[str] = None,
-    current_user: User = Depends(require_permission("analytics.view")),
+    current_user: User = Depends(require_permission("analytics.campanas.view")),
     db: AsyncSession = Depends(get_db),
 ):
     try:
@@ -122,7 +122,7 @@ async def get_summary(
 async def get_ga4_funnel_route(
     date_from: date,
     date_to: date,
-    current_user: User = Depends(require_permission("analytics.view")),
+    current_user: User = Depends(require_permission("analytics.ga4.view")),
     db: AsyncSession = Depends(get_db),
 ):
     """Embudo ecommerce de GA4 (sessions -> page_views -> view_item -> add_to_cart ->

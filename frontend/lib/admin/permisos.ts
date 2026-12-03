@@ -1,0 +1,139 @@
+// ---------------------------------------------------------------------------
+// Los permisos en Administración, ordenados como el menú.
+//
+// Ivan (03/12/2026): «finanzas tendría que tener sus permisos, loyalty…,
+// comercial…, medios…, redes sociales…, materiales…, todo tendría que tener
+// sus permisos, calendario, mis tareas, tablero». Cada pantalla del menú tiene
+// su casilla («Entrar a…», la primera) y, abajo, lo que se puede hacer
+// adentro. Las secciones van en el orden del menú (components/layout/Sidebar.tsx).
+//
+// Un permiso que no esté acá sale igual, al final, en «Otros»: nunca queda
+// una casilla escondida. La prueba (permisos.test.ts) controla que cada
+// permiso del servidor (backend/app/models/role.py) tenga su lugar.
+// ---------------------------------------------------------------------------
+
+export type Pantalla = {
+  nombre: string
+  /** El primero es el de entrar a la pantalla; los demás, lo de adentro. */
+  permisos: string[]
+}
+
+export type Seccion = {
+  titulo: string
+  pantallas: Pantalla[]
+}
+
+export const SECCIONES: Seccion[] = [
+  {
+    titulo: 'Calendario y tareas',
+    pantallas: [
+      { nombre: 'Calendario', permisos: ['calendario.view', 'calendario.edit', 'calendario.pedidos', 'calendario.tareas', 'calendario.retail_media'] },
+      { nombre: 'Mis tareas', permisos: ['tareas.view'] },
+      { nombre: 'Tablero', permisos: ['tablero.view'] },
+      { nombre: 'Colocación', permisos: ['colocacion.view'] },
+    ],
+  },
+  {
+    titulo: 'Materiales',
+    pantallas: [
+      { nombre: 'Cenefas', permisos: ['cenefas.view', 'cenefas.generate', 'cenefas.edit', 'cenefas.import', 'cenefas.delete'] },
+      { nombre: 'Convertidor', permisos: ['cenefas.convertidor.view', 'ai.tinin'] },
+      { nombre: 'Diccionario', permisos: ['cenefas.diccionario'] },
+    ],
+  },
+  {
+    titulo: 'Redes sociales',
+    pantallas: [
+      { nombre: 'Validación de RRSS', permisos: ['rrss.view', 'rrss.validate'] },
+    ],
+  },
+  {
+    titulo: 'Medios',
+    pantallas: [
+      { nombre: 'Dashboard', permisos: ['analytics.view', 'analytics.export'] },
+      { nombre: 'Analytics GA4', permisos: ['analytics.ga4.view'] },
+      { nombre: 'Campañas', permisos: ['analytics.campanas.view'] },
+      { nombre: 'Análisis IA (La Triada)', permisos: ['ai.triada'] },
+      { nombre: 'Conexiones', permisos: ['connections.view', 'connections.manage'] },
+    ],
+  },
+  {
+    titulo: 'Loyalty',
+    pantallas: [
+      { nombre: 'Clientes VIP', permisos: ['clientes_vip.view', 'clientes_vip.cargar'] },
+    ],
+  },
+  {
+    titulo: 'Redexpres',
+    pantallas: [
+      { nombre: 'Planilla de pedidos', permisos: ['redexpres.view', 'redexpres.manage'] },
+    ],
+  },
+  {
+    titulo: 'Finanzas',
+    pantallas: [
+      { nombre: 'Dashboard de Finanzas', permisos: ['facturacion.view', 'facturacion.upload', 'ai.dogti'] },
+      { nombre: 'Cuentas', permisos: ['facturacion.manage'] },
+    ],
+  },
+  {
+    titulo: 'Comercial',
+    pantallas: [
+      { nombre: 'Buscar precios', permisos: ['precios.search', 'ai.dona_tina'] },
+      { nombre: 'Listas de monitoreo', permisos: ['precios.listas'] },
+      { nombre: 'Productos Tienda Inglesa', permisos: ['precios.productos_ti'] },
+    ],
+  },
+  {
+    titulo: 'Escuadrón Lechuza',
+    pantallas: [
+      { nombre: 'Clara', permisos: ['ai.clara'] },
+    ],
+  },
+  {
+    titulo: 'Guía',
+    pantallas: [
+      { nombre: 'Don Tino, el asistente', permisos: ['ai.don_tino'] },
+    ],
+  },
+  {
+    titulo: 'Administración',
+    pantallas: [
+      { nombre: 'Usuarios y permisos', permisos: ['platform.admin', 'platform.users.view', 'platform.users.manage', 'platform.super'] },
+    ],
+  },
+]
+
+export type PermisoDef = { key: string; description: string }
+
+export type PantallaArmada = { nombre: string; permisos: PermisoDef[] }
+export type SeccionArmada = { titulo: string; pantallas: PantallaArmada[] }
+
+/**
+ * Los permisos que se pueden tildar, en secciones y pantallas como el menú.
+ * Se saltean las pantallas sin ningún permiso para tildar (a un usuario de
+ * solo lectura le quedan solo los «.view»), y lo que no tiene lugar va al
+ * final, en «Otros». Pura.
+ */
+export function armarSecciones(permisos: PermisoDef[]): SeccionArmada[] {
+  const porClave = new Map(permisos.map(p => [p.key, p]))
+  const usados = new Set<string>()
+  const secciones: SeccionArmada[] = []
+  for (const s of SECCIONES) {
+    const pantallas: PantallaArmada[] = []
+    for (const p of s.pantallas) {
+      const defs = p.permisos.map(k => porClave.get(k)).filter((d): d is PermisoDef => !!d)
+      defs.forEach(d => usados.add(d.key))
+      if (defs.length) pantallas.push({ nombre: p.nombre, permisos: defs })
+    }
+    if (pantallas.length) secciones.push({ titulo: s.titulo, pantallas })
+  }
+  const otros = permisos.filter(p => !usados.has(p.key))
+  if (otros.length) secciones.push({ titulo: 'Otros', pantallas: [{ nombre: 'Otros permisos', permisos: otros }] })
+  return secciones
+}
+
+/** Todas las claves que tienen lugar en el panel, en orden. Pura. */
+export function clavesConLugar(): string[] {
+  return SECCIONES.flatMap(s => s.pantallas.flatMap(p => p.permisos))
+}

@@ -180,8 +180,11 @@ export function useAdjuntar(desde: string, propios: number, onCambio: (lista?: A
  * Los archivos del pedido, para bajar (y, quien puede, adjuntar más o sacar
  * alguno). `desde`: la tarea de la que son. `conBoton` en false: el botón
  * para adjuntar va en otro lado (en la tarjeta, al lado del título).
+ * `conBordes` en false (02/12/2026): sin las líneas de arriba y de abajo y con
+ * los renglones de borde a borde, para ir adentro de un recuadro de la ficha
+ * (la cabecera ya tiene su línea; si no, quedaban dos).
  */
-export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conAyuda = true, conBoton = true }: {
+export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conAyuda = true, conBoton = true, conBordes = true }: {
   desde: string
   adjuntos: Adjunto[]
   puedeAdjuntar: boolean
@@ -192,6 +195,7 @@ export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conA
   conAyuda?: boolean
   /** Con su botón «Adjuntar archivo» abajo. */
   conBoton?: boolean
+  conBordes?: boolean
 }) {
   const [bajando, setBajando] = useState<string | null>(null)
   const [sacando, setSacando] = useState<string | null>(null)
@@ -233,9 +237,9 @@ export function ListaDeAdjuntos({ desde, adjuntos, puedeAdjuntar, onCambio, conA
           cajas redondeadas; ahora el pedido va arriba de todo en la tarjeta,
           con las piezas comunes de entregas/ui.tsx). */}
       {adjuntos.length > 0 && (
-        <ul className={`divide-y border-y ${LINEA} divide-slate-300 dark:divide-slate-700`} aria-label="Archivos del pedido">
+        <ul className={`divide-y ${conBordes ? `border-y ${LINEA}` : ''} divide-slate-300 dark:divide-slate-700`} aria-label="Archivos del pedido">
           {adjuntos.map(a => (
-            <li key={a.id} className="flex min-h-[48px] items-center gap-2.5 py-1">
+            <li key={a.id} className={`flex min-h-[48px] items-center gap-2.5 py-1 ${conBordes ? '' : 'pl-4 pr-2'}`}>
               <IconoDe nombre={a.nombre} />
               <span className="min-w-0 flex-1 text-sm">
                 <span className={`block truncate font-semibold ${TEXTO}`} title={a.nombre}>{a.nombre}</span>

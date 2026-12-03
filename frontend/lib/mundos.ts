@@ -177,17 +177,20 @@ export function rutaEnMundo(pathname: string, mundo: string): boolean {
 const MI_PEDIDO = '/redexpres/mi-pedido'
 
 /** A dónde va la persona al entrar: una cuenta externa (la agencia), a su
- *  trabajo (lib/externos.ts); al calendario si lo puede ver; un local (login
- *  de sucursal), a lo suyo; si no, a Don Tino.
+ *  trabajo (lib/externos.ts); al calendario si lo puede ver; si no, a su
+ *  tablero o a sus tareas (cada una con su casilla desde el 03/12/2026); un
+ *  local (login de sucursal), a lo suyo; si no, a Don Tino.
  *
  *  `mundo` es el mundo donde está parada, cuando ya se sabe (el que acaba de
  *  elegir, el del menú): el inicio de un local depende de lo que hay en él. */
 export function inicioDe(user: CurrentUser | null | undefined, mundo?: string | null): string {
   if (user?.es_externo) return INICIO_DE_EXTERNOS
-  const ve = !!user && (user.is_superuser || (user.permissions ?? []).includes('calendario.view'))
-  // Quien tiene el calendario pero su alcance es "No lo ve" (0070) entra a su tablero.
-  if (ve && !veCalendario(user)) return INICIO_DE_EXTERNOS
-  if (ve) return '/calendario'
+  const tiene = (permiso: string) => !!user && (user.is_superuser || (user.permissions ?? []).includes(permiso))
+  if (tiene('calendario.view') && veCalendario(user)) return '/calendario'
+  // Quien no ve el calendario (sin la casilla, o con el alcance "No lo ve",
+  // 0070) entra a su tablero; si tampoco lo tiene, a sus tareas.
+  if (tiene('tablero.view')) return INICIO_DE_EXTERNOS
+  if (tiene('tareas.view')) return '/mis-tareas'
   // El local entraba al chat de Don Tino (H-010): el encargado viene con poco
   // tiempo a hacer una cosa, y lo primero que veía era un chat. Ahora entra a
   // «Mi pedido» si su mundo lo tiene (Redexpres); si no, a las fotos que le

@@ -18,8 +18,8 @@ Cómo leerlo:
 
 | Cuenta | Usuario | Cómo queda | Dónde cae al entrar |
 |---|---|---|---|
-| Equipo nocturno | `equipo-nocturno@example.com` | Superadmin (`is_superuser`), los 32 permisos, los 5 mundos, calendario "Todo" | `/mundos` (tiene 5 mundos, siempre elige) y después `/calendario` |
-| Agencia de prueba | `agencia-de-prueba@example.com` | Externa, empresa "Agencia de prueba", solo `calendario.view`, mundo Tienda Inglesa, calendario "No lo ve" | `/entregas` (su tablero) |
+| Equipo nocturno | `equipo-nocturno@example.com` | Superadmin (`is_superuser`), todos los permisos, los 5 mundos, calendario "Todo" | `/mundos` (tiene 5 mundos, siempre elige) y después `/calendario` |
+| Agencia de prueba | `agencia-de-prueba@example.com` | Externa, empresa "Agencia de prueba", solo `calendario.view`, `tareas.view` y `tablero.view`, mundo Tienda Inglesa, calendario "No lo ve" | `/entregas` (su tablero) |
 | Local de prueba | `local-de-prueba@example.com` | Login de sucursal: solo `ai.don_tino`, mundo Redexpres, un local asignado | `/home` (el chat de Don Tino, no "Mi pedido") |
 
 - Las tres se resetean en cada arranque (contraseña, bloqueo, activa, sin cambio de contraseña pendiente).
@@ -148,7 +148,7 @@ Cómo leerlo:
   - Las del calendario respetan los mundos y el alcance de cada persona. Sus propias tareas le llegan siempre, aunque la acción quede fuera de lo que ve.
   - Hasta 4 vueltas de herramientas por pregunta.
 - **Dictado:** Don Tino **no tiene micrófono**. El dictado de la plataforma es otra cosa: "Dictar el pedido" en una tarea o en el formulario de entregas (`frontend/components/ia/DictarBrief.tsx`, reconocimiento de voz del navegador). La IA lo ordena en campos (`POST /ia/brief/ordenar`, pide `calendario.tareas`, `calendario.edit` o `calendario.pedidos`). Lo mapea la zona del calendario.
-- **Puntos a mirar (lo que sabe Don Tino):** el texto fijo está desactualizado. Se presenta como "MKTG Platform"; dice que hay "19 permisos" (son 35) y lista solo algunos; dice que Administración es "solo Superadmin" (entra cualquiera con `platform.admin`); usa "mundos" en el sentido viejo de cenefas ("Redexpres, Rompe Precios, Parrilla y Vinos... un mundo solo agrupa las plantillas"), que choca con los mundos de hoy. Además pide "tono formal, sin coloquialismos" mientras el personaje es "cálido, rioplatense". Y la cantidad de cadenas de precios no coincide entre lugares: 17 (Don Tino), 14 y 13 (Guía de uso), "más de 10" (login).
+- **Puntos a mirar (lo que sabe Don Tino):** el texto fijo está desactualizado. Se presenta como "MKTG Platform"; dice que hay "19 permisos" (son 43) y lista solo algunos; dice que Administración es "solo Superadmin" (entra cualquiera con `platform.admin`); usa "mundos" en el sentido viejo de cenefas ("Redexpres, Rompe Precios, Parrilla y Vinos... un mundo solo agrupa las plantillas"), que choca con los mundos de hoy. Además pide "tono formal, sin coloquialismos" mientras el personaje es "cálido, rioplatense". Y la cantidad de cadenas de precios no coincide entre lugares: 17 (Don Tino), 14 y 13 (Guía de uso), "más de 10" (login).
 
 ### Clara, la cara del Escuadrón — `/clara`
 - **Para qué sirve:** hablar con Clara, la comunicadora del Escuadrón Lechuza, con la voz o escribiéndole (pedido de Ivan, 02/12/2026; en 3D, con la voz realista y más habilidades desde el 03/12/2026). Contesta en voz alta y por escrito: quiénes son, cuándo trabajan, cómo pedirles un cambio, cómo se publica (A PRUEBAS, A PRODUCCIÓN, NO) y cómo se usa la plataforma (lleva la guía de uso); además charla de cualquier tema y ayuda con el trabajo en general (textos, ideas, fórmulas de Excel, cuentas, traducciones), siempre diciendo que es una IA. Lo que es para copiar va en un bloque aparte, con "Copiar", que no lee en voz alta. Si hace falta un dato de hoy, busca en internet (la herramienta `web_search` de la API de Claude, hasta 2 búsquedas por respuesta) y muestra "De dónde lo saqué" con los links. No consulta datos de la plataforma ni cambia nada: eso es de Don Tino.
@@ -172,7 +172,7 @@ Cómo leerlo:
 - **Datos para probarla:** vacía en la base de pruebas. Con `backend/scripts/load_fake_campaign_data.py` apuntando a la base de pruebas se cargan los datos de ejemplo de Meta, GA4 y TikTok. "Sync datos" sin conexiones va a dar errores (no hay cuentas conectadas).
 - **Código:** `frontend/app/(dashboard)/dashboard/page.tsx`, `frontend/components/ui/KPICard.tsx`, `backend/app/api/routes/metrics.py`, `backend/app/services/metrics_service.py`.
 - **Puntos a mirar:**
-  - Sospecha: **sincronizar pide solo `analytics.view`**, un permiso "de ver": un Viewer puede disparar sincronizaciones.
+  - Sospecha: **sincronizar pide solo `analytics.view` o `analytics.campanas.view`**, permisos "de ver": un Viewer puede disparar sincronizaciones.
   - Jerga en inglés: Dashboard, Sync, ROAS, CTR, Auto-sync, 7D/30D/90D.
   - El menú tiene dos "Dashboard" (este y el de Finanzas), solo distintos por el título de la sección.
 
@@ -234,8 +234,8 @@ Cómo leerlo:
     - Cartel ámbar con la contraseña temporal cuando se resetea una.
     - Tarjeta "Roles y permisos": los roles con cuántos permisos tienen, los primeros 6 permisos en letra de código, editar y borrar (los del sistema, marcados "SISTEMA", no se borran) y "Nuevo rol".
     - Tarjeta "Usuarios (N)" con cuatro listas: Usuarios, Externas, Sucursales Redex, Sucursales Tienda (cada una con su cantidad). "Seleccionar todo", "Eliminar (N)" y, en Usuarios, filtro por rol (Todos, Super Admin, Admin, Usuario, Viewer). Cada fila: inicial, nombre, cocarda del rol, marca de externa con la empresa, "Calendario: 1 mes" si se sale de lo normal, "INACTIVO", mail, último ingreso y cantidad de ingresos. Botones: ver actividad, desplegable de rol, editar, resetear contraseña, activar/desactivar y eliminar.
-  - **Editar usuario** (ventana): nombre; mail (o "Usuario del local", fijo, para las sucursales); Mundos (chips; los que vos no tenés salen apagados); "Cuenta externa" con su agencia (no para el superadmin ni para las sucursales); "Calendario" con 5 opciones (No lo ve, 1 mes, 2 meses, 12 meses, Todo); Permisos agrupados con tilde, la clave y la descripción (para una externa, un texto fijo). Si es la única cuenta de una agencia y se la pasa a otra, antes de guardar pregunta si se lleva las tarjetas y plantillas.
-  - **Editar rol** (ventana): nombre (los del sistema no se renombran), descripción y permisos.
+  - **Editar usuario** (ventana): nombre; mail (o "Usuario del local", fijo, para las sucursales); Mundos (chips; los que vos no tenés salen apagados); "Cuenta externa" con su agencia (no para el superadmin ni para las sucursales); "Calendario" con 5 opciones (No lo ve, 1 mes, 2 meses, 12 meses, Todo); Permisos ordenados como el menú (desde el 03/12/2026): cada sección con sus pantallas y, en cada pantalla, primero la casilla de entrar y abajo lo de adentro, con la descripción y la clave (para una externa, un texto fijo). Lo que no tiene lugar sale al final, en «Otros» (lib/admin/permisos.ts). Si es la única cuenta de una agencia y se la pasa a otra, antes de guardar pregunta si se lleva las tarjetas y plantillas.
+  - **Editar rol** (ventana): nombre (los del sistema no se renombran), descripción y permisos (igual que en el usuario).
   - **Auditoría:** tabla con fecha, usuario, acción, recurso y detalle, con "Cargar más".
   - **Uso de IA:** 7D, 30D, 90D; costo total en dólares, tokens de entrada y salida, costo diario, por proveedor, por función y los 10 usuarios que más gastan (tocar uno abre su actividad).
   - **Actividad de {nombre}** (ventana): ingresos, último ingreso, cenefas generadas, costo de IA de 30 días e historial.
@@ -288,18 +288,18 @@ Cómo leerlo:
 
 ### Campañas — `/campaigns`
 - **Para qué sirve:** tabla de métricas por campaña de todas las plataformas.
-- **Quién la ve:** `analytics.view`. Menú: Herramientas → MEDIOS → "Campañas". Todos los mundos.
+- **Quién la ve:** `analytics.campanas.view` (su casilla desde el 03/12/2026; antes `analytics.view`). Menú: Herramientas → MEDIOS → "Campañas". Todos los mundos.
 - **Qué hay:** "Campañas / Métricas por campaña · todas las plataformas", botones para sincronizar cada plataforma (Google Ads, TikTok, DV360), "CSV", buscador "Buscar campaña...", filtros por plataforma y fechas, "Comparar" (período anterior o año anterior), totales, tabla ordenable (plataforma, campaña, fecha, inversión, clics, CTR, conversiones, ROAS) y elegir campañas para compararlas.
 - **Qué se puede hacer:** `GET /metrics/` (dos veces si compara), `POST /metrics/sync` por plataforma. El CSV se arma en el navegador.
 - **Estados:** cargando → 8 filas grises. Vacío → "Sin datos para este rango / Sincronizá una plataforma o ajustá las fechas". Búsqueda sin resultados → "Sin campañas para "{texto}"". Error → "Error cargando métricas".
 - **Celular:** la tabla se corre de costado (mínimo 640 px) con alto limitado.
 - **Datos para probarla:** igual que el Dashboard (`load_fake_campaign_data.py`).
 - **Código:** `frontend/app/(dashboard)/campaigns/page.tsx`, `metrics.py`.
-- **Puntos a mirar:** el CSV lo baja cualquiera con `analytics.view`: **el permiso `analytics.export` no se controla en ningún lado.**
+- **Puntos a mirar:** el CSV lo baja cualquiera con `analytics.campanas.view`: **el permiso `analytics.export` no se controla en ningún lado.**
 
 ### Analytics GA4 — `/canales`
 - **Para qué sirve:** sesiones, embudo de compra y canales de adquisición de la web (Google Analytics).
-- **Quién la ve:** `analytics.view`. Menú: Herramientas → MEDIOS → "Analytics GA4". Todos los mundos.
+- **Quién la ve:** `analytics.ga4.view` (su casilla desde el 03/12/2026; antes `analytics.view`). Menú: Herramientas → MEDIOS → "Analytics GA4". Todos los mundos.
 - **Qué hay:** tarjetas (Sesiones, Usuarios, Tasa de conversión, Revenue), embudo (Sesiones → Page views → Vio producto → Agregó al carrito → Inició checkout → Compró), "Canales de adquisición" ordenado por revenue, "Tendencia de sesiones" con métrica a elegir, período personalizado y comparar.
 - **Qué se puede hacer:** `GET /metrics/ga4-funnel` (dos veces si compara).
 - **Estados:** cargando → 4 tarjetas grises. Vacío → "Sin datos de Analytics para este período". Error → "No se pudo cargar la data de Analytics". Sin permiso → "No tenés acceso a Analytics".
@@ -334,7 +334,7 @@ Cómo leerlo:
 
 | Pantalla | ¿En el menú? | Para quién | ¿Parece vieja? |
 |---|---|---|---|
-| `/dashboard`, `/canales`, `/campaigns` | Sí, MEDIOS | `analytics.view` (Admin y Usuario la traen) | Heredada de cuando la plataforma era "MKTG Platform" de medios. Meta pausado desde el 06/07/2026 con datos de ejemplo; GA4 y TikTok con datos de ejemplo. Ivan decidió el 20/11/2026 "medios para todos" (`frontend/lib/mundos.ts`): siguen a propósito, en todos los mundos. |
+| `/dashboard`, `/canales`, `/campaigns` | Sí, MEDIOS | `analytics.view`, `analytics.ga4.view` y `analytics.campanas.view`, una por pantalla (Admin y Usuario las traen) | Heredada de cuando la plataforma era "MKTG Platform" de medios. Meta pausado desde el 06/07/2026 con datos de ejemplo; GA4 y TikTok con datos de ejemplo. Ivan decidió el 20/11/2026 "medios para todos" (`frontend/lib/mundos.ts`): siguen a propósito, en todos los mundos. |
 | `/analytics` | Sí, MEDIOS | `ai.triada` (Admin y Usuario) | Igual que medios. Depende de que haya datos de campañas. |
 | `/settings` | Sí, MEDIOS ("Conexiones") | `connections.view` (Admin y Usuario) | Igual que medios. |
 | `/facturacion` y `/cuentas` | Sí, FINANZAS | `facturacion.*` (solo Admin y Superadmin por defecto) | Más nueva (DogTi). "Finanzas para todos" (20/11/2026). |
@@ -354,8 +354,9 @@ No se puede saber por el código si alguien las usa: la auditoría registra ingr
 | Tiene más de un mundo (el superadmin siempre, tiene los 5) | `/mundos` a elegir y después lo de abajo |
 | Externa (agencia) | `/entregas` (su tablero) |
 | Del equipo con `calendario.view` y alcance distinto de "No lo ve" | `/calendario` |
-| Del equipo con `calendario.view` pero alcance "No lo ve" | `/entregas` |
-| Del equipo sin `calendario.view` (por ejemplo, alguien solo de medios) | `/home` |
+| Del equipo con `tablero.view` que no ve el calendario (sin `calendario.view` o alcance "No lo ve") | `/entregas` |
+| Del equipo con solo `tareas.view` de esas tres | `/mis-tareas` |
+| Del equipo sin ninguna de las tres (por ejemplo, alguien solo de medios) | `/home` |
 | Local de Redexpres (solo `ai.don_tino` y su local) | `/home` |
 | Si `/auth/me` falla justo después del login | `/home` (y el layout decide) |
 
@@ -414,6 +415,7 @@ De arriba abajo:
 | FINANZAS | Cuentas | `facturacion.manage` | todos |
 | COMERCIAL | Buscar precios | `precios.search` | Tienda Inglesa |
 | COMERCIAL | Listas de monitoreo | `precios.search` | Tienda Inglesa |
+| COMERCIAL | Productos Tienda Inglesa | `precios.search` | Tienda Inglesa |
 | CONFIGURACIÓN | Administrador | `platform.admin` | todos |
 | ESCUADRÓN LECHUZA | Clara (`/clara`) | `ai.clara` | todos |
 | GUÍA | Don Tino, el asistente (`/home`) | `ai.don_tino` | todos |
@@ -500,7 +502,7 @@ Catálogo: `ALL_PERMISSIONS` en `backend/app/models/role.py`. Columnas de roles 
 | `analytics.export` | **Nada:** no se controla en ningún lado (el CSV lo baja cualquiera con `analytics.view`). | sí | sí | |
 | `connections.view` | Ver Conexiones. | sí | sí | puede |
 | `connections.manage` | Agregar y borrar conexiones (con la contraseña). | sí | | |
-| `precios.search` | Buscar precios, Listas de monitoreo, avisos de precio y la búsqueda de precios de Don Tino. | sí | sí | |
+| `precios.search` | Buscar precios, Listas de monitoreo, Productos Tienda Inglesa, avisos de precio y la búsqueda de precios de Don Tino. | sí | sí | |
 | `redexpres.view` | Ver y completar la Planilla de pedidos de Redexpres. | sí | | puede |
 | `redexpres.manage` | Administrar Redexpres: abrir meses, asignar locales, desconfirmar pedidos; también abre "Mi pedido". | sí | | |
 | `facturacion.view` | Finanzas (presupuesto y canjes). | sí | | puede |

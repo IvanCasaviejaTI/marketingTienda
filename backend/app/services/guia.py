@@ -228,7 +228,7 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="tablero", titulo="Tableros: las piezas con las agencias", icono="Layers", ruta="/entregas",
-        permisos=("calendario.view",),
+        permisos=("tablero.view",),
         resumen="Cada pieza pedida es una tarjeta, como en Trello, y va pasando de columna hasta aprobarse.",
         partes=(
             Parte("Las columnas", (
@@ -261,17 +261,19 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="tarjeta", titulo="La tarjeta de una pieza", icono="SquareStack",
-        quienes=frozenset({EQUIPO, AGENCIA}), permisos=("calendario.view",),
+        quienes=frozenset({EQUIPO, AGENCIA}), permisos=("calendario.view", "tareas.view", "tablero.view"),
         resumen="Todo de una pieza en un lugar: lo que se pidió, a quién le toca, lo último que mandaron y lo que "
                 "se dijo.",
         partes=(
             Parte("Qué tiene", (
+                # 02/12/2026: cada parte en su recuadro y el pedido dividido.
                 "Arriba, el nombre en grande y, abajo, en qué columna está, quién la hace y cuándo vence. A la "
-                "izquierda, primero, **Lo que se pidió**, siempre a la vista: las piezas "
-                "con sus medidas y el detalle (con **Editar**, si podés cambiarlo). Si se reabrió, también lo que se "
-                "pidió al reabrirla, con su fecha. Después, los **Archivos** del pedido para bajar.",
+                "izquierda, cada parte en su recuadro, con su título en una franja gris arriba. Primero, "
+                "**Lo que se pidió**, siempre a la vista y dividido en partes: las piezas con sus medidas, los datos "
+                "(el CTA, las fechas) y el detalle (con **Editar**, si podés cambiarlo). Si se reabrió, también lo "
+                "que se pidió al reabrirla, con su fecha. Después, los **Archivos** del pedido para bajar.",
                 "Después, **Lo que sigue**: a quién le toca, con un solo botón: **Mandar a aprobar**, **Volver a "
-                "mandar** o **Revisar ahora**.",
+                "mandar** o **Revisar ahora**. Si te toca a vos, lleva una raya azul a la izquierda.",
                 "Más abajo, **Lo que mandaron**, por fecha: el último envío abierto, con sus imágenes, la nota y lo "
                 "que se decidió; los demás, cerrados, se abren tocándolos.",
                 # 02/12/2026: cada archivo con el nombre que le puso la plataforma.
@@ -297,15 +299,17 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="revisar", titulo="Revisar una entrega", icono="ClipboardCheck",
-        permisos=("calendario.view",),
+        permisos=("calendario.view", "tareas.view", "tablero.view"),
         resumen="Cuando la agencia entrega y te toca a vos, decidís: pedir cambios, avanzar o aprobar y terminar.",
         partes=(
             Parte("Cómo se revisa", (
                 "En la tarjeta aparece **Revisar ahora**.",
                 "A la izquierda, la imagen, sobre fondo oscuro, como en un visor: queda quieta aunque escribas "
-                "mucho. A la derecha, en su panel gris, **Para revisar**: una sola lista con lo que pidió el equipo, "
-                "después lo de las piezas que llegaron y al final lo que encontró la IA. Cada cosa dice si hay que "
-                "corregirla, si conviene revisarla o si está bien. Abajo, la barra con los botones para decidir.",
+                # 02/12/2026: agrupada por estado («juntá lo bueno con lo bueno y lo malo con lo malo»).
+                "mucho. A la derecha, en su panel gris, **Para revisar**, agrupada: primero lo que **Falta**, "
+                "después lo que hay que **Revisar** (ahí va lo que encontró la IA) y al final lo que está **Bien** "
+                "(plegado: se abre con **Ver**). Cada grupo dice cuántas cosas tiene. Abajo, la barra con los "
+                "botones para decidir.",
                 "La IA mira lo que llegó en ese envío: si la agencia manda primero un key visual, o los sliders "
                 "después de las adaptaciones, no marca lo que todavía no mandó.",
                 "Para pedir un cambio, tocá la imagen donde está: queda una marca numerada en rojo y escribís qué "
@@ -335,12 +339,19 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="mis-tareas", titulo="Mis tareas", icono="ListChecks", ruta="/mis-tareas",
-        permisos=("calendario.view",),
-        resumen="Lo tuyo, de todas las acciones, ordenado por vencimiento.",
+        permisos=("tareas.view",),
+        resumen="Lo tuyo, de todas las acciones, en una lista: primero lo que te toca, cada grupo por vencimiento.",
         partes=(
+            # 02/12/2026: una lista a todo el ancho, una fila por tarea, agrupada por a quién le toca.
             Parte("Qué ves", (
-                "Lo que tenés asignado y lo que llevás como responsable de Tienda (aunque lo haga una agencia).",
-                "Arriba, lo que espera tu decisión (para revisar) y lo que te devolvieron con cambios.",
+                "Lo que tenés asignado y lo que llevás como responsable de Tienda (aunque lo haga una agencia), "
+                "una fila por tarea.",
+                "Arriba, **Te toca**: lo que espera algo de vos (revisar lo que mandaron, corregir lo que te "
+                "devolvieron con cambios, mandar a aprobar, hacerla o, si llevás algo que no hace nadie, asignarla). "
+                "Después, **Esperando a otros**: lo que seguís pero hoy hace otro (la agencia u otra persona que "
+                "aprueba). Al final, **Hechas**, plegadas.",
+                "Lo vencido va en rojo y lo que vence hoy o mañana, en ámbar. Si la fecha se mueve con la acción, "
+                "abajo dice por qué («3 días antes del inicio»). Tocar el nombre de una pieza abre su tarjeta.",
                 "Tildás para darla por hecha, con **Deshacer** por si te equivocaste.",
                 "Si tenés pendientes en otro mundo, te avisa y te lleva.",
                 "Aunque no veas el calendario, tus tareas te llegan igual.",
@@ -349,7 +360,7 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="agencia", titulo="Tu tablero (agencias)", icono="Layers", ruta="/entregas",
-        quienes=frozenset({AGENCIA}), permisos=("calendario.view",),
+        quienes=frozenset({AGENCIA}), permisos=("tablero.view",),
         resumen="Lo que te pidió Tienda Inglesa, en tarjetas: lo trabajás, lo entregás y ves qué te contestan.",
         partes=(
             Parte("Qué ves", (
@@ -436,7 +447,7 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="colocacion", titulo="Colocación (fotos de los locales)", icono="Camera", ruta="/colocacion",
-        permisos=("calendario.edit",), ve_calendario=True, mundos=("redexpres",),
+        permisos=("colocacion.view",), ve_calendario=True, mundos=("redexpres",),
         resumen="Cómo vienen las fotos de colocación que mandan los locales.",
         partes=(
             Parte("Qué ves", (
@@ -468,7 +479,8 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="convertidor", titulo="Convertidor de Excel y Diccionario", icono="FileSpreadsheet",
-        ruta="/materiales/convertidor", permisos=("cenefas.view",), mundos=("tienda_inglesa", "redexpres"),
+        ruta="/materiales/convertidor", permisos=("cenefas.convertidor.view", "cenefas.diccionario"),
+        mundos=("tienda_inglesa", "redexpres"),
         resumen="Del listado de gestión a un Excel limpio, listo para las cenefas.",
         partes=(
             Parte("Convertir", (
@@ -476,7 +488,7 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Revisá la grilla: lo marcado es para mirar (precios por 100 g, moneda en dólares, alcohol, "
                 "descripciones que faltan). La IA (Tinín) propone descripciones.",
                 "Bajalo, o **Convertir a cenefa** para seguir directo en Cenefas.",
-            ), numerada=True),
+            ), numerada=True, permisos=("cenefas.convertidor.view",)),
             Parte("El Diccionario", (
                 "En **Herramientas → Diccionario**: las descripciones guardadas por código y los grupos de varios "
                 "códigos con un mismo cartel. Lo que corregís ahí lo usa el Convertidor.",
@@ -498,7 +510,7 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="medios", titulo="Medios", icono="BarChart2", ruta="/dashboard",
-        permisos=("analytics.view", "ai.triada", "connections.view"),
+        permisos=("analytics.view", "analytics.ga4.view", "analytics.campanas.view", "ai.triada", "connections.view"),
         resumen="Las campañas pagas: números, análisis y conexiones.",
         partes=(
             Parte("Dashboard y campañas", (
@@ -506,7 +518,7 @@ SECCIONES: tuple[Seccion, ...] = (
                 "período anterior, con alertas si algo cae mucho.",
                 "**Campañas**: la tabla con filtros y exportación a CSV. **Analytics GA4**: por canal.",
                 "Meta Ads está pausado: lo que se ve de Meta es de ejemplo (dice DEMO).",
-            ), permisos=("analytics.view",)),
+            ), permisos=("analytics.view", "analytics.ga4.view", "analytics.campanas.view")),
             Parte("Análisis IA (La Triada)", (
                 "Tres IAs debaten sobre los datos y cierran con una síntesis.",
             ), permisos=("ai.triada",)),
@@ -517,18 +529,26 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     Seccion(
         clave="precios", titulo="Buscar precios y listas de monitoreo", icono="Tag", ruta="/precios",
-        permisos=("precios.search",),
+        permisos=("precios.search", "precios.listas"),
         resumen="Los precios de la competencia, en vivo.",
         partes=(
             Parte("Buscar", (
                 "Escribís el producto o pegás el código de barras: busca en vivo en 17 cadenas (supermercados, "
                 "farmacias y electrodomésticos).",
                 "Filtrás por cadena, ordenás por precio y **Ver gráfico** compara con tu precio.",
-            )),
+            ), permisos=("precios.search",)),
+            # Desde el 03/12/2026, pedido de Ivan.
+            Parte("Un solo producto", (
+                "En un resultado, **Solo este producto**: Doña Tina lo busca en todas las cadenas elegidas (por "
+                "código de barras y, si no hay, por marca y modelo) y deja solo ese. **Volver a todos** trae la "
+                "lista de antes.",
+                "**Comparar con Tienda Inglesa** muestra el nuestro (foto, SKU y precio) y en cada cadena cuánto "
+                "más cara o más barata está. **Ver gráfico** ya trae nuestro precio.",
+            ), permisos=("precios.search",)),
             Parte("Listas de monitoreo", (
                 "Seguís productos de la competencia: se chequean solos una vez por día y avisan si cambia el precio. "
                 "Se pueden compartir.",
-            ), mundos=("tienda_inglesa",)),
+            ), mundos=("tienda_inglesa",), permisos=("precios.listas",)),
         ),
     ),
     Seccion(

@@ -34,7 +34,9 @@ const csp = [
   // RRSS: son URL.createObjectURL(file) de archivos que la propia persona eligió
   // (no hay nada remoto), y armar 30 data: URL de imágenes de 2 MB c/u en memoria
   // no es razonable.
-  "img-src 'self' data: blob:",
+  // Las fotos de los productos (Productos Tienda Inglesa, 03/12/2026) se ven
+  // directo del servidor de fotos del e-commerce: no se guardan en ningún lado.
+  "img-src 'self' data: blob: https://prod-resize.tiendainglesa.com.uy",
   "media-src 'self' blob:",
   "font-src 'self' data: https://fonts.gstatic.com",
   `connect-src 'self' blob: ${apiOrigin} ${storagePrecios}`,

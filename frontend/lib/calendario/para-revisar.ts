@@ -161,6 +161,29 @@ export function ordenDeLectura(filas: readonly Hallazgo[]): Hallazgo[] {
     .map(x => x.h)
 }
 
+const ORDEN_DE_LOS_ESTADOS: readonly EstadoDeControl[] = ['falta', 'revisar', 'bien']
+
+/**
+ * Lo que falta, lo que hay que revisar y lo que está bien, en ese orden y sin
+ * mezclar (Ivan, 02/12/2026, mirando el panel: «no podés tener las fallas
+ * todas intercaladas con las cosas que están bien (…) juntá lo bueno con lo
+ * bueno y lo malo con lo malo»). Hasta ese día la lista iba solo por de dónde
+ * sale cada cosa (`ordenDeLectura`), y quedaban «Falta», «Bien», «Revisar».
+ *
+ * Adentro de cada grupo, el orden que ya traía la lista (no se reordena). El
+ * estado es el de `estadoDeHallazgo` (lo de la IA y lo que no se pudo abrir,
+ * siempre «revisar»); sin veredicto (una marca de antes mientras la IA mira,
+ * o si quien revisa no la ve) también va a «revisar»: igual hay que mirarla.
+ * Los grupos vacíos no van. No toca la lista que recibe. Pura.
+ */
+export function porEstado<T>(
+  filas: readonly T[], hallazgo: (f: T) => Pick<Hallazgo, 'nivel' | 'de'>,
+): { estado: EstadoDeControl; filas: T[] }[] {
+  const grupos: Record<EstadoDeControl, T[]> = { falta: [], revisar: [], bien: [] }
+  for (const f of filas) grupos[estadoDeHallazgo(hallazgo(f)) ?? 'revisar'].push(f)
+  return ORDEN_DE_LOS_ESTADOS.filter(e => grupos[e].length > 0).map(e => ({ estado: e, filas: grupos[e] }))
+}
+
 /** La lista con las claves de antes del 26/11/2026, para un servidor que
  *  todavía no manda `hallazgos`: lo mismo que arma revision_ia.hallazgos. */
 function hallazgosDeAntes(revision: RevisionIA, marcasAntes: readonly Marca[]): Hallazgo[] {

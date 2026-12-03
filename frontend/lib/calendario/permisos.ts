@@ -14,6 +14,10 @@ import type { CurrentUser } from "@/types";
 export const PERMISOS_CALENDARIO = {
   /** Entrar al calendario. Es el que filtra el link del menú. */
   ver: "calendario.view",
+  /** Entrar a Mis tareas (su casilla desde el 03/12/2026; antes era `ver`). */
+  verMisTareas: "tareas.view",
+  /** Entrar al Tablero (ídem). */
+  verTablero: "tablero.view",
   /** Crear, editar y borrar barras, y mover el estado de las piezas. */
   editar: "calendario.edit",
   /** Mover las posiciones que Retail Media tiene reservadas en el header. */

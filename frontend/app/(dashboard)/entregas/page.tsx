@@ -139,7 +139,7 @@ function detalleDeError(e: unknown): string | null {
 }
 
 export default function TableroPage() {
-  const { allowed, checked, user } = usePermissionGuard({ permission: PERMISOS_CALENDARIO.ver });
+  const { allowed, checked, user } = usePermissionGuard({ permission: PERMISOS_CALENDARIO.verTablero });
   const elegido = useMundoElegido(s => s.elegido);
   const mundo = mundoEfectivo(user, elegido);
   const cambios = useVistaEntregas(s => s.cambios);

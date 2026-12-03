@@ -16,7 +16,8 @@ import { mundoEfectivo, rutaEnMundo, useMundoElegido } from "@/lib/mundos";
 /**
  * La barra de abajo del teléfono: el calendario, mis tareas, las entregas y
  * el resto del menú, donde llega el pulgar. Son los mismos links del núcleo del menú
- * lateral, con el mismo permiso; quien no ve el calendario no tiene barra.
+ * lateral, con el mismo permiso (desde el 03/12/2026 cada uno el suyo); quien
+ * no tiene ninguno de los tres no tiene barra.
  * Los avisos van con su número, como en la campanita: antes solo se veían
  * abriendo el menú.
  *
@@ -32,24 +33,28 @@ export default function NavegacionInferior({ onMenu, onAvisos }: { onMenu: () =>
   const fotos = usePendientesDeFotos((s) => s.pendientes) ?? 0;
   const elegido = useMundoElegido((s) => s.elegido);
   const mundo = mundoEfectivo(user, elegido);
-  const puedeVer = hasPermission(user, "calendario.view");
+  // Una casilla por pantalla (Ivan, 03/12/2026): el calendario, Mis tareas y
+  // el tablero se dan por separado.
+  const conCalendario = hasPermission(user, "calendario.view") && veCalendario(user);
+  const conTareas = hasPermission(user, "tareas.view");
+  const conTablero = hasPermission(user, "tablero.view");
+  const puedeVer = conCalendario || conTareas || conTablero;
   const esLocal = (user?.assigned_locales?.length ?? 0) > 0;
   if (!puedeVer && !esLocal) return null;
 
   // Lo mismo que el menú (16/11/2026): la agencia, su tablero y, si se lo
-  // habilitaron, el calendario; quien no ve el calendario, solo el tablero.
-  const conCalendario = veCalendario(user);
+  // habilitaron, el calendario.
   const items: { href: string; label: string; Icono: typeof CalendarDays; numero?: number }[] = puedeVer && esExterno(user)
     ? [
-      { href: "/entregas", label: t("sidebar.miTablero", "Mi tablero"), Icono: Layers },
+      ...(conTablero ? [{ href: "/entregas", label: t("sidebar.miTablero", "Mi tablero"), Icono: Layers }] : []),
       ...(conCalendario ? [{ href: "/calendario", label: t("sidebar.calendario"), Icono: CalendarDays }] : []),
     ]
     : puedeVer
     ? [
       ...(conCalendario ? [{ href: "/calendario", label: t("sidebar.calendario"), Icono: CalendarDays }] : []),
-      // Sus tareas, siempre: aunque no vea el calendario, lo que le asignan le llega.
-      { href: "/mis-tareas", label: t("sidebar.misTareas", "Mis tareas"), Icono: ListChecks },
-      { href: "/entregas", label: t("sidebar.tablero", "Tablero"), Icono: Layers },
+      // Sus tareas: aunque no vea el calendario, lo que le asignan le llega.
+      ...(conTareas ? [{ href: "/mis-tareas", label: t("sidebar.misTareas", "Mis tareas"), Icono: ListChecks }] : []),
+      ...(conTablero ? [{ href: "/entregas", label: t("sidebar.tablero", "Tablero"), Icono: Layers }] : []),
     ]
     : [
       { href: "/fotos", label: t("sidebar.fotos", "Fotos"), Icono: Camera, numero: fotos },

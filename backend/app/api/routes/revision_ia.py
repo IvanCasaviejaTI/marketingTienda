@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes.entregas import _nombres, _puede_ver, _tarea_y_barra, puede_ver_revision
 from app.core.database import get_db
-from app.core.deps import require_permission
+from app.core.deps import require_nucleo
 from app.models.calendario import CalendarioTarea
 from app.models.entregas import CalendarioEntrega, CalendarioVersion, CalendarioVersionImagen
 from app.models.revision_ia import CalendarioRevisionIA
@@ -59,7 +59,7 @@ async def _json(db: AsyncSession, observaciones: list[dict]) -> list[dict]:
 @router.get("/versiones/{version_id}/revision-ia")
 async def ver_revision(
     version_id: str,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """'pendiente' (la IA la está mirando: el front vuelve a preguntar en unos
@@ -125,7 +125,7 @@ async def descartar_observacion(
     version_id: str,
     observacion_id: str,
     payload: ObservacionCambio,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Descartar una observación de la IA (o traerla de vuelta). Queda anotado

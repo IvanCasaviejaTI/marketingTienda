@@ -6,6 +6,8 @@ precios.py — búsqueda EN VIVO de precios de supermercados uruguayos.
   POST /precios/ia/consultar       — Doña Tina responde preguntas o filtra resultados por lenguaje natural
   POST /precios/ia/reporte         — Doña Tina genera un reporte escrito del gráfico
   GET  /precios/cotizacion-dolar   — cotización BROU del día, para convertir el gráfico entre UYU/USD
+  POST /precios/mismo-producto     — «Solo este producto»: el elegido en todas las cadenas elegidas
+  POST /precios/equivalente-ti     — «Comparar con Tienda Inglesa»: el mismo producto en nuestro catálogo
 """
 
 import logging
@@ -13,11 +15,12 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_permission, client_ip as _client_ip
+from app.core.externos import puede_tener
 from app.core.rate_limit import limiter
 from app.models.audit_log import AuditLog
 from app.models.user import User
@@ -75,6 +78,25 @@ async def buscar_vivo(
             })
 
     return {"query": q, "total": len(items), "items": items}
+
+
+def _record_a_dict(r) -> dict:
+    """Un ProductRecord de la búsqueda en vivo, como lo recibe el frontend."""
+    return {
+        "tienda":          r.tienda,
+        "nombre":          r.nombre,
+        "precio":          r.precio,
+        "precio_lista":    r.precio_lista,
+        "sku":             r.sku,
+        "barcode":         r.barcode,
+        "marca":           r.marca,
+        "url":             r.url,
+        "sucursal_id":     r.sucursal_id,
+        "sucursal_nombre": r.sucursal_nombre,
+        "relevancia":      r.relevancia,
+        "moneda":          r.moneda,
+        "tienda_real":     r.tienda_real,
+    }
 
 
 def _resolver_barcode(barcode: str) -> str | None:
@@ -178,23 +200,6 @@ async def buscar_vivo_stream(
         if cadena == "GDU":
             return not any(it["tienda"] in _GDU_MIEMBROS for it in items_totales)
         return not any(it["tienda"] == cadena for it in items_totales)
-
-    def _record_a_dict(r) -> dict:
-        return {
-            "tienda":          r.tienda,
-            "nombre":          r.nombre,
-            "precio":          r.precio,
-            "precio_lista":    r.precio_lista,
-            "sku":             r.sku,
-            "barcode":         r.barcode,
-            "marca":           r.marca,
-            "url":             r.url,
-            "sucursal_id":     r.sucursal_id,
-            "sucursal_nombre": r.sucursal_nombre,
-            "relevancia":      r.relevancia,
-            "moneda":          r.moneda,
-            "tienda_real":     r.tienda_real,
-        }
 
     loop = asyncio.get_event_loop()
     queue: asyncio.Queue = asyncio.Queue()
@@ -411,4 +416,110 @@ async def cotizacion_dolar(
         "compra": registro.compra,
         "venta": registro.venta,
         "fuente": registro.fuente,
+    }
+
+
+# ---------------------------------------------------------------------------
+# «Solo este producto» y «Comparar con Tienda Inglesa» (Ivan, 03/12/2026).
+# Ver app/services/mismo_producto.py. Alcanza con poder buscar precios; Doña
+# Tina (la IA) se usa solo si la persona además tiene ai.dona_tina. Sin ese
+# permiso igual anda, por código de barras y por código de modelo.
+# ---------------------------------------------------------------------------
+
+class _Publicacion(BaseModel):
+    tienda: str = Field(min_length=1, max_length=60)
+    nombre: str = Field(min_length=1, max_length=400)
+    marca: Optional[str] = Field(None, max_length=120)
+    barcode: Optional[str] = Field(None, max_length=40)
+
+
+class MismoProductoRequest(BaseModel):
+    producto: _Publicacion
+    # Lo que trajo la búsqueda, uno por tienda y nombre (no hace falta cada sucursal).
+    candidatos: list[_Publicacion] = Field(default_factory=list, max_length=3000)
+    # Las cadenas elegidas en «Fuentes» en ese momento; vacío = las de siempre.
+    cadenas: list[str] = Field(default_factory=list, max_length=30)
+
+
+class EquivalenteTiRequest(BaseModel):
+    nombre: str = Field(min_length=1, max_length=400)
+    marca: Optional[str] = Field(None, max_length=120)
+    # Los códigos de barras de las publicaciones que son el mismo producto.
+    codigos: list[str] = Field(default_factory=list, max_length=50)
+
+
+async def _buscar_en_cadenas(termino: str, cadenas: list[str]) -> list[dict]:
+    import asyncio
+    from app.services.scraper.live_search import buscar_todas_cached, _DATA_DIR
+
+    resultado = await asyncio.to_thread(buscar_todas_cached, termino, _DATA_DIR, cadenas)
+    return [_record_a_dict(r) for records in resultado.values() for r in records if r.nombre and r.precio]
+
+
+@router.post("/mismo-producto")
+@limiter.limit("10/minute")
+async def mismo_producto(
+    request: Request,
+    payload: MismoProductoRequest,
+    current_user: User = Depends(require_permission("precios.search")),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.services.mismo_producto import buscar_mismo_producto
+    from app.services.scraper.live_search import _CADENAS_DEFAULT, _CADENAS_TODAS
+
+    pedidas = set(payload.cadenas)
+    cadenas = [c for c in _CADENAS_TODAS if c in pedidas] or list(_CADENAS_DEFAULT)
+    db.add(AuditLog(
+        user_id=current_user.id, action="precios.search",
+        details={"solo_este_producto": payload.producto.nombre, "tienda": payload.producto.tienda, "cadenas": cadenas},
+        ip_address=_client_ip(request),
+    ))
+    try:
+        resultado = await buscar_mismo_producto(
+            payload.producto.model_dump(),
+            [c.model_dump() for c in payload.candidatos],
+            cadenas,
+            usar_ia=puede_tener(current_user, "ai.dona_tina"),
+            buscar=_buscar_en_cadenas,
+            db=db, user_id=current_user.id,
+        )
+    except Exception as exc:
+        logger.error("mismo_producto: error con '%s' — %s", payload.producto.nombre, exc, exc_info=True)
+        raise HTTPException(status_code=502, detail="No pude buscar ese producto en este momento.")
+    await db.commit()  # el registro de la búsqueda y lo que gastó la IA
+    resultado["usage"] = resumir_usage(resultado.pop("usage_items"))
+    return resultado
+
+
+@router.post("/equivalente-ti")
+@limiter.limit("15/minute")
+async def equivalente_ti(
+    request: Request,
+    payload: EquivalenteTiRequest,
+    current_user: User = Depends(require_permission("precios.search")),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.services import productos_ti
+    from app.services.mismo_producto import equivalente_ti as buscar_equivalente
+
+    try:
+        cat = await productos_ti.catalogo()
+    except productos_ti.ErrorDeCatalogo:
+        raise HTTPException(status_code=503, detail="No se pudo traer el catálogo de Tienda Inglesa. Probá de nuevo en unos minutos.")
+    try:
+        resultado = await buscar_equivalente(
+            cat, payload.nombre, payload.marca, payload.codigos,
+            usar_ia=puede_tener(current_user, "ai.dona_tina"),
+            db=db, user_id=current_user.id,
+        )
+    except Exception as exc:
+        logger.error("equivalente_ti: error con '%s' — %s", payload.nombre, exc, exc_info=True)
+        raise HTTPException(status_code=502, detail="No pude compararlo con Tienda Inglesa en este momento.")
+    await db.commit()  # lo que gastó la IA, si se usó
+    producto = resultado["producto"]
+    return {
+        "producto": productos_ti.como_json(producto) if producto else None,
+        "como": resultado["como"],
+        "ia": resultado["ia"],
+        "usage": resumir_usage(resultado["usage_items"]),
     }

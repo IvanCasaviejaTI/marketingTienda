@@ -53,6 +53,7 @@ from app.models.entregas import (
     CalendarioVersionZip,
 )
 from app.models.notificacion import Notificacion
+from app.models.role import PERMISOS_DEL_NUCLEO
 from app.services import nombres_de_archivos, tipos_de_tarea
 
 logger = logging.getLogger(__name__)
@@ -1700,12 +1701,13 @@ def es_aviso_de_mencion(ref: str | None) -> bool:
 def puede_ver_la_tarjeta(usuario, tarea, entrega, mundo: str, desde: date, hasta: date,
                          ahora: datetime | None = None) -> bool:
     """Si esta persona puede abrir la tarjeta: la misma regla que las rutas
-    (`require_permission("calendario.view")`, `_tarea_y_barra` y `_puede_ver`
+    (`require_nucleo()`, `_tarea_y_barra` y `_puede_ver`
     en app/api/routes/entregas.py), para una persona cualquiera y no solo
     para quien pregunta. Es la que decide a quién se puede mencionar o
     responder (01/12/2026). Pura.
 
-    - Activa, con el calendario (para una cuenta externa, con el freno de
+    - Activa, con una de las pantallas que abren tarjetas (el Calendario,
+      Mis tareas o el Tablero; para una cuenta externa, con el freno de
       `puede_tener`) y que entre al mundo.
     - Una cuenta externa (Publicis, Another Monday, Diseñadores u otra
       agencia), solo las tarjetas de su agencia o las que tiene asignadas:
@@ -1717,7 +1719,7 @@ def puede_ver_la_tarjeta(usuario, tarea, entrega, mundo: str, desde: date, hasta
 
     if usuario is None or not getattr(usuario, "is_active", False):
         return False
-    if not externos.puede_tener(usuario, "calendario.view") or not puede_abrir(usuario, mundo):
+    if not externos.puede_alguno(usuario, PERMISOS_DEL_NUCLEO) or not puede_abrir(usuario, mundo):
         return False
     if externos.es_externo(usuario):
         return externos.es_tarea_propia(usuario, tarea)
@@ -1981,7 +1983,7 @@ async def destinatarios_de_la_tarjeta(db: AsyncSession, tarea: CalendarioTarea, 
                 externos.empresa_en_sql(User.empresa) == clave,
             ).order_by(User.id)
         )).scalars():
-            if u.id not in ids and puede_abrir(u, mundo) and externos.puede_tener(u, "calendario.view"):
+            if u.id not in ids and puede_abrir(u, mundo) and externos.puede_alguno(u, PERMISOS_DEL_NUCLEO):
                 ids.append(u.id)
     return ids
 

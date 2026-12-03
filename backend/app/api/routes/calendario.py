@@ -77,7 +77,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import client_ip as _client_ip, require_permission
+from app.core.deps import client_ip as _client_ip, require_nucleo, require_permission
 from app.core import alcance, externos
 from app.core.tableros import tablero_de
 from app.core.mundos import MUNDO_POR_DEFECTO, MUNDOS, exigir_mundo, mundos_de, puede_abrir
@@ -91,8 +91,9 @@ from app.models.calendario import (
 )
 from app.models.colocacion import ColocacionLocal, ColocacionPedido
 from app.models.notificacion import Notificacion
+from app.models.role import PERMISOS_DEL_NUCLEO
 from app.models.user import User
-from app.services.calendario_avisos import SIN_CATEGORIA, puede_ver_el_calendario, revisar_avisos
+from app.services.calendario_avisos import SIN_CATEGORIA, revisar_avisos
 from app.services.calendario_copia import (
     copiar_avisos, copiar_la_accion, copiar_piezas, copiar_tareas, fechas_corridas, ids_de_personas,
     nombre_para_la_copia, tareas_por_responsable,
@@ -250,10 +251,18 @@ async def _exigir_mundo_de(db: AsyncSession, barra_id: str | None, usuario: User
 
 
 def _puede_ver_el_mundo(usuario: User, mundo: str) -> bool:
-    """Si la persona tiene el calendario de ese mundo (el permiso y el mundo).
+    """Si la persona puede abrir tarjetas de ese mundo (el permiso y el mundo).
     Es lo que hace falta para asignarle una tarea o ponerla a aprobar: aunque
-    su alcance sea "No lo ve", su tablero de tarjetas lo sigue viendo."""
-    return puede_ver_el_calendario(usuario) and puede_abrir(usuario, mundo)
+    su alcance sea "No lo ve", su tablero de tarjetas lo sigue viendo. Desde
+    la 0097 alcanza con una de las tres pantallas que abren tarjetas (el
+    Calendario, Mis tareas o el Tablero): a quien le dieron solo Mis tareas
+    se le puede asignar."""
+    permisos = usuario.permissions or []
+    return (
+        bool(usuario.is_active)
+        and (bool(usuario.is_superuser) or any(p in permisos for p in PERMISOS_DEL_NUCLEO))
+        and puede_abrir(usuario, mundo)
+    )
 
 
 def _exigir_en_su_alcance(usuario: User, desde: date, hasta: date) -> None:
@@ -655,7 +664,7 @@ def _persona_json(u: User) -> dict:
 @router.get("/personas")
 async def listar_personas(
     mundo: str = MUNDO_POR_DEFECTO,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Quiénes pueden recibir un aviso o una tarea: los que pueden abrir el
@@ -1654,7 +1663,7 @@ class OrdenDeTareas(BaseModel):
 
 @router.get("/tipos-de-tarea")
 async def listar_tipos_de_tarea(
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
 ):
     """El catálogo de tipos de tarea con sus opciones. Está en UN solo lugar
     (app/services/tipos_de_tarea.py): la pantalla lo pide acá y no guarda una
@@ -1665,7 +1674,7 @@ async def listar_tipos_de_tarea(
 @router.get("/tableros")
 async def listar_tableros(
     mundo: str = MUNDO_POR_DEFECTO,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Las agencias a las que se les puede pedir trabajo en este mundo, cada
@@ -1722,7 +1731,7 @@ class TarjetaNueva(TareaNueva):
 @router.post("/tarjetas", status_code=201)
 async def crear_tarjeta(
     payload: TarjetaNueva,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Una tarjeta sin acción, desde Tableros (Ivan, 24/11/2026: "deberíamos
@@ -1931,7 +1940,7 @@ async def _para_quien(
 async def cambiar_tarea(
     tarea_id: str,
     payload: TareaCambios,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     tarea = (await db.execute(
@@ -2087,7 +2096,7 @@ async def cambiar_tarea(
 @router.delete("/tareas/{tarea_id}")
 async def borrar_tarea(
     tarea_id: str,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Borra la tarea y todo lo que cuelga de ella, salvo que ya tenga algo
@@ -2110,7 +2119,7 @@ DIAS_DE_HECHAS_EN_MIS_TAREAS = 30
 
 @router.get("/mis-tareas")
 async def mis_tareas(
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_permission("tareas.view")),
     db: AsyncSession = Depends(get_db),
 ):
     """Lo que la persona tiene asignado, en todos los mundos que puede abrir,

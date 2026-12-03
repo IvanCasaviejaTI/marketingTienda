@@ -70,6 +70,10 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/colocacion", tags=["colocacion"])
 
 PERMISO = "calendario.edit"
+# La pantalla Colocación (el resumen de todas las acciones) tiene su casilla
+# desde la 0097 (03/12/2026). Pedir, aprobar y devolver fotos sigue siendo
+# de quien edita el calendario.
+PERMISO_DE_LA_PANTALLA = "colocacion.view"
 
 # Los avisos de la campanita (los orígenes están en services/colocacion.py).
 # Los del local llevan "{acción}:{local}" en la referencia y los de promo
@@ -638,7 +642,7 @@ async def devolver(
 @router.get("/resumen")
 async def resumen_del_mundo(
     mundo: str,
-    current_user: User = Depends(require_permission(PERMISO)),
+    current_user: User = Depends(require_permission(PERMISO_DE_LA_PANTALLA)),
     db: AsyncSession = Depends(get_db),
 ):
     """La vista general: cada acción con pedido abierto, su porcentaje y los

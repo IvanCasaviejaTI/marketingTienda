@@ -1,6 +1,8 @@
 "use client";
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
 import { watchlistApi, type WatchlistConItems } from "@/lib/api";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { hasPermission } from "@/lib/permissions";
 
 interface ProductoParaMatch {
   tienda: string;
@@ -10,6 +12,8 @@ interface ProductoParaMatch {
 }
 
 interface WatchlistsContextValue {
+  /** Si tiene la casilla de Listas de monitoreo (03/12/2026): sin ella no hay estrellita. */
+  puede: boolean;
   listas: WatchlistConItems[];
   loading: boolean;
   refrescar: () => Promise<void>;
@@ -40,8 +44,15 @@ function coincide(
 export function WatchlistsProvider({ children }: { children: ReactNode }) {
   const [listas, setListas] = useState<WatchlistConItems[]>([]);
   const [loading, setLoading] = useState(true);
+  const { user } = useCurrentUser();
+  const puede = hasPermission(user, "precios.listas");
 
   const refrescar = useCallback(async () => {
+    if (!puede) {
+      setListas([]);
+      setLoading(false);
+      return;
+    }
     try {
       const { data } = await watchlistApi.listar();
       // La estrellita solo debe ofrecer agregar a listas propias y activas —
@@ -53,7 +64,7 @@ export function WatchlistsProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [puede]);
 
   useEffect(() => {
     refrescar();
@@ -68,7 +79,7 @@ export function WatchlistsProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <WatchlistsContext.Provider value={{ listas, loading, refrescar, listasConProducto }}>
+    <WatchlistsContext.Provider value={{ puede, listas, loading, refrescar, listasConProducto }}>
       {children}
     </WatchlistsContext.Provider>
   );

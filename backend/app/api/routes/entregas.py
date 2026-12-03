@@ -94,7 +94,7 @@ from app.services import adjuntos as reglas_adjuntos
 from app.core.config import settings
 from app.core import alcance, externos
 from app.core.database import AsyncSessionLocal, get_db
-from app.core.deps import require_permission
+from app.core.deps import require_nucleo, require_permission
 from app.core.mundos import MUNDOS, exigir_mundo, mundos_de
 from app.core.rate_limit import limiter
 from app.models.calendario import CalendarioBarra, CalendarioRevision, CalendarioRevisionMundo, CalendarioTarea
@@ -273,7 +273,7 @@ class EntregaConfig(BaseModel):
 async def configurar_entregas(
     tarea_id: str,
     payload: EntregaConfig,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Que la tarea lleve entregas, o cambiarle el brief, las fases o los
@@ -405,7 +405,7 @@ async def configurar_entregas(
 @router.delete("/tareas/{tarea_id}/entregas")
 async def quitar_entregas(
     tarea_id: str,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Que la tarea vuelva a ser una tarea común. Solo si no se entregó nada:
@@ -487,7 +487,7 @@ def _puede_decidir(usuario: User, tarea: CalendarioTarea, entrega: CalendarioEnt
 @router.post("/tareas/{tarea_id}/avisos-leidos")
 async def avisos_leidos(
     tarea_id: str,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """La persona abrió la tarjeta: SUS avisos de la campanita de esta tarjeta
@@ -511,7 +511,7 @@ async def avisos_leidos(
 async def ver_entregas(
     tarea_id: str,
     huella: str | None = None,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Todo lo de las entregas de una tarea. Las imágenes van por id: se piden
@@ -848,7 +848,7 @@ async def _mencionables(db: AsyncSession, usuario: User, ven: list[User], mundo:
 @router.get("/tareas/{tarea_id}/mencionables")
 async def mencionables(
     tarea_id: str,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """A quiénes se puede mencionar con @ en los comentarios de la tarjeta
@@ -919,7 +919,7 @@ async def comentar(
     tarea_id: str,
     payload: ComentarioNuevo,
     request: Request,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Un comentario en la tarjeta (17/11/2026: "como tiene Trello en un
@@ -956,7 +956,7 @@ async def comentar_con_archivos(
     request: Request,
     datos: str = Form(..., max_length=20_000),
     archivos: list[UploadFile] = File(...),
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Un comentario con archivos adjuntos (Ivan, 01/12/2026, mostrando
@@ -1132,7 +1132,7 @@ def _de_la_version(columnas: tuple, tabla, *, por, valor):
 async def ver_imagen(
     imagen_id: str,
     tam: Literal["mini", "grande"] = "grande",
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Una imagen de una versión. Viaja con la sesión (el front la pide por
@@ -1215,7 +1215,7 @@ async def _partes_del_zip(version_id: str, largo: int):
 async def bajar_zip(
     request: Request,
     version_id: str,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """El ZIP original de una ronda, tal cual lo mandó la agencia (19/11/2026,
@@ -1451,7 +1451,7 @@ async def control_previo(
     comentario: str = Form("", max_length=5000),
     faltan: str | None = Form(None, max_length=20_000),
     imagenes: list[UploadFile] | None = File(None),
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Antes de entregar, la IA mira si se hicieron los cambios pedidos (Ivan,
@@ -1536,7 +1536,7 @@ async def entregar(
     porQueFaltan: str = Form("", max_length=5000),
     archivos: str | None = Form(None, max_length=reglas.LARGO_ARCHIVOS),
     cabeceras: list[UploadFile] | None = File(None),
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Entrega una ronda de la fase en curso: la manda a "Esperando feedback".
@@ -1935,7 +1935,7 @@ async def sumar_archivos(
     miniaturas: list[UploadFile] | None = File(None),
     archivos: str | None = Form(None, max_length=reglas.LARGO_ARCHIVOS),
     cabeceras: list[UploadFile] | None = File(None),
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Sumar archivos a la versión que está esperando revisión, sin mandar
@@ -2133,7 +2133,7 @@ class DecisionNueva(BaseModel):
 async def decidir(
     version_id: str,
     payload: DecisionNueva,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     try:
@@ -2198,7 +2198,7 @@ class Devolucion(BaseModel):
 async def devolver_aprobada(
     tarea_id: str,
     payload: Devolucion,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
     """Devolver una pieza que ya estaba aprobada, con lo que hay que cambiar.
@@ -2430,7 +2430,7 @@ class Movimiento(BaseModel):
 async def mover(
     tarea_id: str,
     payload: Movimiento,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_permission("tablero.view")),
     db: AsyncSession = Depends(get_db),
 ):
     """Arrastrar una tarjeta a otra columna del tablero (o "Mover a…"). Las
@@ -2822,7 +2822,7 @@ async def _datos_del_tablero(db: AsyncSession, usuario: User, mundo: str | None)
 async def tablero(
     mundo: str | None = None,
     rev: int | None = None,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_permission("tablero.view")),
     db: AsyncSession = Depends(get_db),
 ):
     """El tablero de un mundo: las tarjetas que la persona ve, con su columna
@@ -2863,7 +2863,7 @@ async def tablero(
 async def mas_archivadas(
     mundo: str | None = None,
     desde: int = 0,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_permission("tablero.view")),
     db: AsyncSession = Depends(get_db),
 ):
     """"Ver más" de Archivado: la página siguiente (las de los últimos
@@ -2898,7 +2898,7 @@ def _normalizado(columna):
 async def buscar(
     q: str,
     mundo: str | None = None,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_permission("tablero.view")),
     db: AsyncSession = Depends(get_db),
 ):
     """El buscador del tablero, por el nombre de la tarjeta y el de su acción:
@@ -3064,7 +3064,7 @@ async def _tiempos(db: AsyncSession, usuario: User, mundo: str, desde: datetime)
 async def metricas(
     mundo: str,
     dias: int = 90,
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_permission("tablero.view")),
     db: AsyncSession = Depends(get_db),
 ):
     """El análisis de entregas (ex «Retrabajo»): cuántas rondas llevó aprobar
@@ -3086,7 +3086,7 @@ async def metricas(
 
 @router.get("/mis-entregas")
 async def mis_entregas(
-    current_user: User = Depends(require_permission("calendario.view")),
+    current_user: User = Depends(require_permission("tareas.view")),
     db: AsyncSession = Depends(get_db),
 ):
     """Para "Mis tareas", en todos los mundos de la persona: lo que espera MI

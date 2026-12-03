@@ -10,7 +10,7 @@ Acá se escriben sin el prefijo.
   - `equipo-nocturno@example.com`: superadmin, todos los permisos, **los cinco mundos**
     (pasa por `/mundos` al entrar), alcance del calendario "Todo".
   - `agencia-de-prueba@example.com`: cuenta externa, empresa **«Agencia de prueba»**, solo
-    `calendario.view`, solo Tienda Inglesa, alcance **"No lo ve"** (entra directo a su tablero).
+    `calendario.view` y `tablero.view`, solo Tienda Inglesa, alcance **"No lo ve"** (entra directo a su tablero).
   - `local-de-prueba@example.com`: local de Redexpres, sin `calendario.view` (no aparece en esta zona).
 - **La base no está del todo vacía:** la migración 0076 carga las acciones 2026 de Redexpres (unas
   140, del Excel "PAC 2026"). Tienda Inglesa sí arranca vacía. Los otros tres mundos, vacíos.
@@ -509,37 +509,65 @@ Acá se escriben sin el prefijo.
 
 ### Mis tareas — `/mis-tareas`
 - **Para qué sirve:** lo que la persona tiene asignado (y lo que lleva como responsable de Tienda) en el
-  mundo actual, ordenado por vencimiento, más las entregas que esperan su decisión y las que le
-  volvieron con cambios.
-- **Quién la ve:** `calendario.view`. Internos **siempre**, aunque su alcance sea "No lo ve" (sus tareas
+  mundo actual, más las entregas que esperan su decisión y las que le volvieron con cambios, en UNA
+  lista: una fila por tarea, agrupada por a quién le toca y por vencimiento adentro de cada grupo
+  (02/12/2026; antes, una tarea que llevaba por Tienda y le tocaba revisar salía dos veces).
+- **Quién la ve:** `tareas.view` (su casilla desde el 03/12/2026; antes `calendario.view`). Internos **siempre**, aunque su alcance sea "No lo ve" (sus tareas
   le llegan igual). Externos: solo si su alcance no es "No lo ve" y no está en su menú. Se llega por el
   menú «Mis tareas» (lateral y barra de abajo), y la campanita lleva acá los avisos de tareas de quien
   tiene el calendario recortado.
-- **Qué hay en la pantalla:** título «Mis tareas» con resumen (vencidas, esta semana); avisos fijos si
-  algo no cargó con «Probar de nuevo»; "También tenés pendientes en: <mundo>" con botones para pasar;
-  sección de entregas: «Para revisar · esperan tu decisión» y «Volvieron con cambios» (tarjetas del
-  tablero); grupos «Vencidas», «Para esta semana», «Más adelante», «Sin fecha». Cada tarea: tilde (o, si
-  lleva entregas, un ícono de capas "Queda hecha sola cuando se aprueba la última fase"), título, acción
-  con link «Abrir la acción en el calendario» (sin link si queda fuera de su alcance), cocarda si es
-  destacada, vencimiento, selector de estado (si no lleva entregas), y en las piezas la fase, el próximo
-  paso y el botón a la tarjeta. Al final «Hechas · últimos 30 días» desplegable.
+- **Qué hay en la pantalla (02/12/2026, Ivan: «no aprovecha el tamaño total de la pantalla y además el
+  diseño está super IA»):** a todo el ancho, título «Mis tareas» y un renglón: "Tienda Inglesa · 1
+  vencida · 2 vencen esta semana" («1 vencida» en rojo), "Nada vencido" o "No tenés nada pendiente en
+  X."; a la derecha, "También tenés pendientes en ■ Redexpres (2)" con links para pasar; si algo no
+  cargó, un aviso con raya ámbar y «Probar de nuevo» (con una falla y nada vencido, el renglón dice
+  "Tienda Express · 2 pendientes", nunca el mundo solo). Abajo, un recuadro con títulos de columna
+  (Tarea, Acción, Qué sigue, La hace, Vence; desde 1280 px, y «Acción» desde 1536) y bandas grises por
+  grupo. Al desplazar, las bandas quedan pegadas al borde de arriba del área de trabajo (corridas lo
+  mismo que el relleno del `<main>`: sin franja por donde se vean pasar las filas) y, desde 1280, los
+  títulos de columna también, con la banda abajo. Los grupos: **Te toca** (lo de `paraRevisar`, lo de
+  `conCambios`, las piezas cuyo paso es de quien mira, las tareas comunes sin hacer y lo que lleva por
+  Tienda sin nadie que lo haga: una común sin asignado o una pieza con "Falta asignar quién la hace:
+  …"), **Esperando a otros** (lo que hace la agencia, otra persona u otro aprobador) y **Hechas ·
+  últimos 30 días**, plegada. Cada fila: tilde de 20 px (o, en una pieza, la miniatura de lo último
+  que mandaron), título (en una pieza abre la tarjeta y cubre la fila; el lector de pantalla dice "X:
+  abrir la tarjeta") y abajo el tipo y las piezas o la descripción, «· Mega evento» si es destacada
+  (desde 768 px, la bajada queda por encima de la fila y su title muestra todas las piezas); la acción
+  con su puntito y link al calendario (sin link si queda fuera de su alcance); qué sigue (en Te toca,
+  en azul y sin «Te toca:»: "Revisar lo que mandó Publicis"; con «■ Volvió con cambios» en rojo; en
+  una común, el selector de estado); quién la hace, solo si no es quien mira ("Publicis", "—" si no se
+  sabe; vacía si la hacés vos) con "la llevás vos" abajo; y la fecha ("Venció 26/11" en rojo, "Vence
+  hoy"/"Vence mañana" en ámbar) con, si se mueve con la acción, el porqué abajo en 12 px gris ("3 días
+  antes del inicio", "El día del inicio"). Sin pastillas, sombras, íconos de color ni bordes de color.
+  Una tarea que viene en más de una lista sale una vez (gana `paraRevisar`, después `conCambios`).
+  Las bandas se leen "Te toca 6" (con espacio) y cada celda tiene su rótulo para lectores ("La hace:",
+  "Qué sigue:", "Vence:").
 - **Qué se puede hacer:** tildar (toast "Hecha: X" con «Deshacer») o cambiar estado → `PATCH
   /calendario/tareas/{id}`; abrir la tarjeta (ficha de entregas encima); abrir la acción; cambiar de
   mundo. Endpoints de carga: `GET /calendario/mis-tareas` y `GET /calendario/mis-entregas` (se vuelven a
   pedir cuando se entrega o decide algo).
-- **Estados:** cargando: esqueleto ("Cargando tus tareas…"); sin permiso: "No tenés acceso al
-  calendario."; vacío: "Todavía no te asignaron ninguna tarea" o "Estás al día" (no se muestran si algo
-  falló); falla: aviso fijo arriba con «Probar de nuevo»; error al guardar: toast "No se pudo guardar el
+- **Estados:** cargando: esqueleto con la forma de la lista ("Cargando tus tareas…"); sin permiso: "No
+  tenés acceso al calendario."; vacío, una frase adentro del recuadro: "Todavía no te asignaron ninguna
+  tarea. Cuando alguien te asigne una, te llega un aviso y aparece acá." o, al día, "Nada por ahora." (el
+  renglón de arriba ya dice "No tenés nada pendiente en X."; ninguna si algo falló); si «Te toca» queda
+  vacío y hay esperando, también "Nada por ahora.";
+  falla: aviso fijo arriba con «Probar de nuevo»; error al guardar: toast "No se pudo guardar el
   cambio." y recarga.
-- **Celular:** en la barra de abajo; nombres de acción cortados con el nombre entero al pasar.
+- **Celular:** en la barra de abajo; cada fila apilada: el control, el título y la fecha (con el
+  porqué abajo, en dos renglones) arriba, y abajo la acción, qué sigue y "La hace Publicis · la llevás
+  vos" (sin renglón si la hacés vos); tilde, selector (en 16 px, para que el iPhone no agrande la
+  página) y link de la acción de 44 px.
 - **Datos para probarla:** tareas asignadas a `equipo-nocturno` con vencimientos variados (una vencida,
   una esta semana, una sin fecha), una pieza de agencia con él como responsable, y una entrega en
   revisión donde él sea el aprobador de turno; tareas en otro mundo (Redexpres) para ver el aviso.
-- **Código:** `frontend/app/(dashboard)/mis-tareas/page.tsx`, `lib/calendario/mis-tareas.ts`; servidor
-  `calendario.py` (`mis_tareas`), `entregas.py` (`mis_entregas`).
+- **Código:** `frontend/app/(dashboard)/mis-tareas/page.tsx`, `components/calendario/mis-tareas/Lista.tsx`
+  y `Fila.tsx`, `lib/calendario/mis-tareas.ts` (`armarMisTareas`); servidor `calendario.py`
+  (`mis_tareas`), `entregas.py` (`mis_entregas`).
 - **Puntos a mirar:**
-  - «Para revisar» solo muestra lo que espera al aprobador **de turno**: quien puede decidir como
-    respaldo (`calendario.tareas`) no ve ahí lo que está trabado.
+  - «Te toca» solo trae como "para revisar" lo que espera al aprobador **de turno**: quien puede decidir
+    como respaldo (`calendario.tareas`) no ve ahí lo que está trabado.
+  - Una pieza de Tienda que hace otra persona y él lleva: `misTareas` no trae nombres, así que «La
+    hace» queda vacío ("—").
   - No se actualiza sola cada tanto (solo al entrar y cuando cambia algo desde la ficha de entregas).
 
 ---
@@ -549,7 +577,7 @@ Acá se escriben sin el prefijo.
   Tienda): columnas **Ingresado** ("Nueva: todavía no se arrancó"), **En proceso** ("La están
   trabajando"), **Esperando feedback** ("Entregada: le toca al equipo"), **Finalizado** ("Aprobada") y
   **Archivado** ("Las finalizadas llegan solas a los 10 días").
-- **Quién la ve:** `calendario.view`, **sin importar el alcance** (es el trabajo de cada uno). Interno:
+- **Quién la ve:** `tablero.view` (su casilla desde el 03/12/2026; antes `calendario.view`), **sin importar el alcance** (es el trabajo de cada uno). Interno:
   título «Tableros», ve todas las tarjetas del mundo dentro de su alcance más las suyas. Externo: título
   «Tablero de <empresa>» (o «Mi tablero»), solo las tarjetas de su empresa o asignadas a él. Se llega por
   el menú («Tablero» / «Mi tablero»), es el inicio de los externos y de quien tiene "No lo ve", y la
@@ -611,7 +639,7 @@ Acá se escriben sin el prefijo.
   (`tablero`, `mover`, `buscar`, `metricas`), `services/entregas.py` (`columna_de`, `movimiento`,
   `archivar_finalizadas`).
 - **Puntos a mirar:**
-  - **Cualquier interno con `calendario.view` puede arrastrar una tarjeta de Esperando feedback a
+  - **Cualquier interno con `tablero.view` puede arrastrar una tarjeta de Esperando feedback a
     Finalizado** y queda aprobada (tarea hecha) sin estar en la cadena y **sin avisarle a nadie**, ni a la
     agencia (`_mover_a_mano`, `libre=not externo`). Igual con Esperando → En proceso: vuelve sin comentario
     y la agencia no se entera de qué cambiar (sospecha fuerte: la regla de aprobación se saltea por
@@ -634,14 +662,19 @@ Acá se escriben sin el prefijo.
   - Encabezado: tipo y acción en chico, el **nombre en grande** y una fila de datos con su rótulo:
     "Estado" (la columna con su cuadradito), "La hace" (agencia o persona), "Vence" / "Venció" (rojo); X.
   - Debajo, **dos columnas que no se mezclan** (Ivan, 26/11 a la tarde: «no diferencia la sección de
-    comentarios de la sección del pedido, está entreverada»). A la izquierda, sobre blanco, cada parte
-    con su ícono de línea y su título, y lo de adentro corrido hasta el título (en el teléfono, sin
-    correr):
+    comentarios de la sección del pedido, está entreverada»). A la izquierda, sobre blanco, **cada parte
+    en su recuadro** (`Bloque`, 02/12/2026; Ivan: «acá aún no hay divisiones, está todo como en el mismo
+    bloque (…) el resto no tiene contraste»): borde de 1 px y una cabecera gris (el gris del panel de
+    comentarios) con su ícono de línea, su título, la cantidad y la acción a la derecha:
   - 1) **«Lo que se pidió»** (ícono de renglones), siempre abierto y arriba de todo, con **«Editar»** a
-    la derecha si se puede configurar (abre «Cambiar el pedido, las fases o quiénes aprueban»): las
-    piezas con su medida (dos columnas desde la notebook), los datos (el CTA), el **Detalle** y, si se
-    reabrió, "Reabierta el 26/11: <motivo>" con "Lo pidió X" (la que está en curso con raya roja; las de
-    antes, en gris).
+    la derecha si se puede configurar (abre «Cambiar el pedido, las fases o quiénes aprueban»), dividido
+    en partes con una línea entre cada una y su rótulo gris: **"Piezas · Banners"** con la cantidad (cada
+    pieza en negrita y su medida abajo, sin viñetas, dos columnas desde 640 px), **"Datos"** (rótulo y
+    valor: el CTA, las fechas, los links y "SKU · **Cada archivo que mandes lleva el SKU del producto.**",
+    en negrita), **"Detalle"** y, si se reabrió, "Reabierta el 26/11: <motivo>" con "Lo pidió X" (la que
+    está en curso con raya roja; las de antes, en gris). Sin el catálogo de tipos (cargando, si falla
+    `GET /calendario/tipos-de-tarea` o con un tipo viejo) se ve igual: las piezas y los datos salen del
+    texto del servidor (`pedidoDesdeTexto`), no un párrafo con todo y el CTA como si fuera una pieza.
   - 2) **«Archivos»** (clip), con la cantidad y **«Adjuntar»** a la derecha para quien puede: cada
     archivo con «Bajar» y, quien puede, el tacho. Vacío: "Todavía no hay archivos (Excel, CSV…)". A la
     agencia, sin archivos, no le aparece.
@@ -650,7 +683,8 @@ Acá se escriben sin el prefijo.
     el OK: mandá lo que falta", "Te toca: revisar lo que mandó Publicis", "Le toca a Lucía: revisar lo que
     mandaste"…), la cadena si hay varios ("Marta ✓ → Carlos") y **un solo botón principal**: «Mandar a
     aprobar» / «Volver a mandar» (quien la hace) o «Revisar ahora» / «Revisar como respaldo» (quien
-    decide). Esperando revisión, quien la hace ve además «Sumar archivos» y «Mandar otro envío». Con
+    decide); si le toca a quien mira, el recuadro lleva una raya azul a la izquierda. Esperando
+    revisión, quien la hace ve además «Sumar archivos» y «Mandar otro envío». Con
     todo aprobado: «Reabrir para otro cambio». La línea de fases, solo con dos o más fases armadas a mano
     (Boceto, Arte final): las que arma la plataforma («Pedido», «Reabierta el 26/11», las viejas «Entrega
     2») no se nombran.
@@ -667,8 +701,8 @@ Acá se escriben sin el prefijo.
     tocar uno con imagen la muestra arriba. El ZIP se llama "<Acción> - <Tipo> - dd-mm-aaaa.zip" y se baja
     con los archivos renombrados; si no se pudo renombrar (contraseña, formato raro): "El ZIP quedó con
     los nombres que traía (tiene contraseña o un formato raro)." «Vista previa» baja "<nombre> - vista
-    previa.jpg" (las páginas de un PDF, "- pagina 2"). En «Lo que se pidió», si la tarjeta pide el SKU:
-    "Cada archivo que mandes lleva el SKU del producto." Los envíos de antes, sin lista.
+    previa.jpg" (las páginas de un PDF, "- pagina 2"). En «Lo que se pidió», en "Datos", si la tarjeta
+    pide el SKU: "SKU · Cada archivo que mandes lleva el SKU del producto." Los envíos de antes, sin lista.
   - **No hay nada de la IA ni "Faltan N piezas del pedido"** (Ivan, 26/11: eso es de la revisión).
   - A la derecha, **«Comentarios y actividad»** (globo con renglones), en su panel gris con borde (al
     costado en ≥1024 px; al final en pantallas chicas, gris de punta a punta): arriba "Escribí un
@@ -788,9 +822,14 @@ Acá se escriben sin el prefijo.
   numerada), con su propio desplazamiento; en el teléfono, fija arriba. A la derecha (abajo en el
   teléfono), **el panel gris «Para revisar N»** (ícono de lista), con su borde y su título fijo arriba
   ("A la agencia le llega solo lo que marques o escribas en el comentario."):
-  - UNA lista, en este orden: lo que se pidió cambiar en el envío anterior (con el
-    número rojo de cada marca y lo que vio la IA: «Falta», «Revisar», «Bien»), lo del pedido, lo que no
-    se pudo abrir del ZIP o el link y lo que encontró la IA ("Revisar · Ortografía · …"). Cada renglón con
+  - Agrupada por estado (02/12/2026, Ivan: «juntá lo bueno con lo bueno y lo malo con lo malo»):
+    **Falta**, **Revisar** y **Bien**, siempre en ese orden, cada grupo en su recuadro blanco con el
+    estado y la cantidad arriba (el estado ya no va en cada renglón). «Bien» va plegado ("Ver") si hay
+    algo en Falta o Revisar, abierto si es lo único. Lo de la IA y lo que no se pudo abrir van siempre a
+    Revisar; lo sin veredicto (una marca de antes mientras la IA mira), también. Adentro de cada grupo,
+    el orden de siempre: lo que se pidió cambiar en el envío anterior (con el número rojo de cada
+    marca), lo del pedido, lo que no se pudo abrir del ZIP o el link y lo que encontró la IA
+    ("Ortografía · …"). Lo resuelto se queda en su grupo, apagado. Cada renglón con
     **«Marcar»** (una marca tuya; lo de la IA va donde lo vio, lo del envío anterior en el mismo lugar;
     sin imágenes, «Pasar al comentario») y **«Descartar»** (lo de la IA queda guardado; lo demás, solo
     mientras se revisa). Tocar lo de la IA muestra dónde lo vio: un aro rojo hueco, como una marca. Lo
@@ -867,7 +906,7 @@ Acá se escriben sin el prefijo.
 ---
 
 ### Cómo lo ve una cuenta EXTERNA (Publicis, Another Monday, «Diseñadores», Agencia de prueba)
-- **Quién es:** `users.es_externo = true` + `users.empresa`. Como mucho `calendario.view` (la base y el
+- **Quién es:** `users.es_externo = true` + `users.empresa`. Como mucho `calendario.view`, `tareas.view` y `tablero.view` (la base y el
   servidor lo impiden). Las tres agencias son iguales: «Diseñadores» es una agencia externa.
 - **Menú:** «Mi tablero» (`/entregas`) y, solo si su alcance no es "No lo ve", «Calendario». Nada más (sin
   Mis tareas en el menú, sin herramientas). Abajo del menú, el nombre de su empresa en lugar de «Mi
@@ -934,7 +973,7 @@ Acá se escriben sin el prefijo.
    "Antes de mandar, mirá esto"; toca «Mandar igual».
    - Repercute: la tarjeta pasa a **Esperando feedback**; aviso "Agencia de prueba mandó a aprobar «…»
      (…). Te toca revisarlo." al aprobador (quien creó la tarea); en Mis tareas del aprobador aparece en
-     «Para revisar»; la IA revisa el envío en segundo plano.
+     «Te toca» ("Revisar lo que mandó …"); la IA revisa el envío en segundo plano.
 8. **Equipo** abre el aviso → `/entregas?tarea=…` → ficha de la tarjeta → **«Revisar ahora»**. Ve la
    imagen y, a la derecha, «Para revisar» (lo del pedido y lo que vio la IA) y "No vino en este envío:
    …"; toca «Marcar» en uno (o la imagen) y escribe "Precio más grande"; agrega un comentario para la
@@ -960,8 +999,8 @@ Acá se escriben sin el prefijo.
 **Quién:** quien lidera (`calendario.tareas`) o analista (`calendario.pedidos`), y la persona asignada.
 1. En la ficha, «Crear tarea» → «Otra cosa» → "Brief a la agencia" → «¿Quién la hace?» una persona de
    Tienda → vence → «Crear tarea». Toast "Tarea creada. Le llegó el aviso a quien la tiene asignada."
-2. La persona recibe aviso (campanita + mail) "… te asignó …"; la ve en **Mis tareas** («Para esta
-   semana») y en la vista **Equipo** de quien reparte.
+2. La persona recibe aviso (campanita + mail) "… te asignó …"; la ve en **Mis tareas** («Te toca», con
+   su fecha) y en la vista **Equipo** de quien reparte.
 3. La persona la tilda en Mis tareas (toast con «Deshacer») o en la ficha.
 4. Quien la creó recibe "… terminó …" en la campanita (y mail). El "2/5" de la barra y el semáforo cambian.
 - Variante: con un tipo (ej. Cenefas) para alguien de Tienda, es una pieza con tarjeta (en «Otras»), y la
@@ -1024,7 +1063,7 @@ Acá se escriben sin el prefijo.
 ### 10. Aviso de otro mundo
 1. Asignar una tarea en Redexpres a una persona que está mirando Tienda Inglesa.
 2. Esa persona toca el aviso → la pantalla pasa sola a Redexpres y abre la ficha.
-3. En Mis tareas, desde Tienda Inglesa, ve "También tenés pendientes en: Redexpres" con el botón.
+3. En Mis tareas, desde Tienda Inglesa, ve "También tenés pendientes en ■ Redexpres (1)" con el link.
 
 ### 11. Sin conexión en el calendario
 1. Con el calendario abierto, cortar la red (o apagar el backend) y cambiar el nombre de una acción.

@@ -14,7 +14,8 @@ ALL_PERMISSIONS: dict[str, str] = {
     "platform.users.manage":   "Crear, editar, activar/desactivar y cambiar el rol de usuarios",
 
     # Cenefas
-    "cenefas.view":            "Ver templates de cenefas guardados y usar el Convertidor de Excel",
+    "cenefas.view":            "Entrar a Cenefas: ver los templates guardados",
+    "cenefas.convertidor.view": "Entrar al Convertidor de Excel",
     "cenefas.diccionario":     "Ver y corregir el Diccionario: el catálogo compartido de descripciones y los grupos unificados",
     "cenefas.generate":        "Generar cenefas desde un archivo Excel y exportar a PPTX",
     "cenefas.edit":            "Crear y editar templates en el editor visual",
@@ -22,7 +23,9 @@ ALL_PERMISSIONS: dict[str, str] = {
     "cenefas.delete":          "Eliminar templates (propios y de otros usuarios)",
 
     # Analytics
-    "analytics.view":          "Ver el dashboard de métricas y campañas",
+    "analytics.view":          "Entrar al Dashboard de medios",
+    "analytics.ga4.view":      "Entrar a Analytics GA4 (el embudo de cada canal)",
+    "analytics.campanas.view": "Entrar a Campañas (las métricas de cada campaña)",
     "analytics.export":        "Exportar datos de analytics a CSV/Excel",
 
     # Conexiones de plataformas
@@ -30,7 +33,9 @@ ALL_PERMISSIONS: dict[str, str] = {
     "connections.manage":      "Agregar, configurar y eliminar conexiones de plataformas",
 
     # Precios
-    "precios.search":          "Buscar y comparar precios en vivo en supermercados",
+    "precios.search":          "Entrar a Buscar precios: buscar y comparar precios en vivo en las cadenas",
+    "precios.listas":          "Entrar a Listas de monitoreo: armar listas de productos y seguir sus precios",
+    "precios.productos_ti":    "Entrar a Productos Tienda Inglesa: el catálogo del e-commerce con precio y foto",
 
     # Redexpres
     "redexpres.view":          "Ver y completar la planilla de pedidos Redexpres",
@@ -46,11 +51,19 @@ ALL_PERMISSIONS: dict[str, str] = {
     "rrss.validate":           "Validar placas de redes sociales contra el mailing con CatTi y borrar las validaciones propias",
 
     # Calendario
-    "calendario.view":         "Ver el calendario comercial, el de Retail Media y los headers de la home",
+    "calendario.view":         "Entrar al Calendario: el comercial, el de Retail Media y los headers de la home",
     "calendario.edit":         "Crear, editar y borrar acciones, campañas y banners del calendario, mover el estado de las piezas y configurar los avisos de cada acción",
     "calendario.pedidos":      "Crear tareas en las acciones del calendario y pedir sus piezas y materiales (Banners, Mailing, Cenefas…): a cada pieza le nace su tarjeta en el tablero y le llega el aviso a quien la hace",
     "calendario.retail_media": "Mover las posiciones del header que Retail Media tiene reservadas (avisa a quien lleva Retail Media)",
     "calendario.tareas":       "Crear, asignar y borrar las tareas de cada acción del calendario (a quien se le asigna una le llega un aviso)",
+
+    # Las otras pantallas de arriba del menú (Ivan, 03/12/2026: «calendario,
+    # mis tareas, tablero… todo tendría que tener sus permisos»). Hasta la
+    # 0097 colgaban de calendario.view (Mis tareas y Tablero) y de
+    # calendario.edit (Colocación); la 0097 se los dio a quien los tenía.
+    "tareas.view":             "Entrar a Mis tareas: las tareas y las piezas que tiene asignadas",
+    "tablero.view":            "Entrar al Tablero: las tarjetas de las piezas, como en Trello",
+    "colocacion.view":         "Entrar a Colocación: cómo van las fotos que mandan los locales",
 
     # IA — un permiso por agente de la familia "Tino" + La Triada
     "ai.don_tino":             "Usar el chat de Don Tino, la guía general de la plataforma",
@@ -73,6 +86,24 @@ ALL_PERMISSIONS: dict[str, str] = {
 
 # Los permisos que ningún rol trae de fábrica (ni Admin): se dan uno por uno.
 SOLO_A_MANO = frozenset({"clientes_vip.view", "clientes_vip.cargar"})
+
+# Las tres pantallas desde las que se abre una tarjeta: el Calendario, Mis
+# tareas y el Tablero. Lo de adentro de una tarjeta (sus entregas, sus
+# comentarios, sus adjuntos) pide UNO de estos; lo propio de cada pantalla (la
+# grilla del calendario, la lista de Mis tareas, las columnas del tablero),
+# el suyo.
+PERMISOS_DEL_NUCLEO = ("calendario.view", "tareas.view", "tablero.view")
+
+# De dónde sale cada permiso de pantalla nuevo de la 0097 (03/12/2026): quien
+# tenía el de la izquierda recibió los de la derecha, para que nadie ganara ni
+# perdiera nada el día del cambio.
+PERMISOS_QUE_SE_SEPARARON: dict[str, tuple[str, ...]] = {
+    "calendario.view": ("tareas.view", "tablero.view"),
+    "calendario.edit": ("colocacion.view",),
+    "cenefas.view":    ("cenefas.convertidor.view",),
+    "analytics.view":  ("analytics.ga4.view", "analytics.campanas.view"),
+    "precios.search":  ("precios.listas", "precios.productos_ti"),
+}
 
 # Sufijo que marca un permiso como "de solo lectura" — usado para restringir
 # qué puede tildarse en un usuario con rol view_only (Viewer).
@@ -108,11 +139,12 @@ DEFAULT_ROLES: list[dict] = [
         "permissions": [
             "platform.users.view",
             "cenefas.view", "cenefas.generate", "cenefas.edit", "cenefas.import", "cenefas.delete",
-            "cenefas.diccionario",
-            "analytics.view", "analytics.export",
+            "cenefas.diccionario", "cenefas.convertidor.view",
+            "analytics.view", "analytics.export", "analytics.ga4.view", "analytics.campanas.view",
             "connections.view",
-            "precios.search",
+            "precios.search", "precios.listas", "precios.productos_ti",
             "calendario.view", "calendario.edit", "calendario.pedidos",
+            "tareas.view", "tablero.view", "colocacion.view",
             "ai.don_tino", "ai.dona_tina", "ai.tinin", "ai.triada",
         ],
         "is_system":   True,
