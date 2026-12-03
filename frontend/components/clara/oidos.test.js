@@ -10,7 +10,8 @@
  * Lo que se cuida: que no baje nada sin un toque, que primero mire el
  * micrófono, que al pausar o al irse no quede ningún micrófono prendido ni
  * el worker vivo (también si se pausa y se vuelve mientras se prepara el
- * oído o mientras pasa a texto) y que una descarga colgada no quede colgada.
+ * oído o mientras pasa a texto), que una descarga colgada no quede colgada y
+ * que la CSP deje bajar el modelo de donde lo manda Hugging Face.
  *
  * Los .ts se cargan tal cual, pasados a CommonJS al vuelo con TypeScript;
  * `react` es el de prueba y `@/lib/api`, uno que no manda nada.
@@ -18,6 +19,7 @@
 const path = require('path')
 const fs = require('fs')
 const Module = require('module')
+const { pathToFileURL } = require('url')
 const ts = require('typescript')
 
 const FRONT = path.resolve(__dirname, '..', '..')
@@ -465,6 +467,36 @@ prueba('el worker que nunca avisa nada (no cargó): también corta', async () =>
   await pasar(31_000)
   ok('no pudo', (await comoVa(p)) === false)
   l.comp.desmontar()
+})
+
+// --- La CSP ---
+
+/** Si una dirección entra en el connect-src (solo lo que usa la plataforma: 'self', esquemas y hosts, con o sin «*.»). */
+function dejaConectar(csp, url) {
+  const directiva = csp.split(';').map(d => d.trim().split(/\s+/)).find(([nombre]) => nombre === 'connect-src') ?? []
+  const { protocol, host } = new URL(url)
+  return directiva.slice(1).some(fuente => {
+    if (fuente.startsWith("'") || !fuente.includes('://')) return false
+    const comodin = fuente.includes('://*.')
+    const permitida = new URL(fuente.replace('://*.', '://comodin.'))
+    if (permitida.protocol !== protocol) return false
+    return comodin ? host.endsWith(permitida.host.slice('comodin'.length)) : host === permitida.host
+  })
+}
+
+prueba('la CSP deja bajar el modelo de Hugging Face (de su CDN de hoy y de los de antes)', async () => {
+  const config = (await import(pathToFileURL(path.join(FRONT, 'next.config.mjs')).href)).default
+  const reglas = await config.headers()
+  const csp = reglas.find(r => r.source === '/(.*)').headers.find(h => h.key === 'Content-Security-Policy').value
+  ok('los .json, de huggingface.co', dejaConectar(csp, 'https://huggingface.co/onnx-community/whisper-base/resolve/x/config.json'))
+  // Seguido con curl -L el 03/12/2026: los .onnx redirigen a us.aws.cdn.hf.co; antes, a los otros dos (siguen vivos).
+  for (const cdn of ['https://us.aws.cdn.hf.co/xet-bridge-us/abc', 'https://cas-bridge.xethub.hf.co/xet-bridge-us/abc', 'https://cdn-lfs.hf.co/repos/abc']) {
+    ok(`los .onnx, de ${new URL(cdn).host}`, dejaConectar(csp, cdn))
+  }
+  ok('…y no de cualquier lado', !dejaConectar(csp, 'https://hf.co.otro.example/x') && !dejaConectar(csp, 'https://otro.example/x'))
+  ok('…ni sin https', !dejaConectar(csp, 'http://us.aws.cdn.hf.co/x'))
+  const scripts = csp.split(';').find(d => d.trim().startsWith('script-src')) ?? ''
+  ok('ningún script de ahí', !/hf\.co|huggingface/.test(scripts))
 })
 
 prueba('mientras avanza no corta, y armando el modelo («ya casi») tampoco', async () => {

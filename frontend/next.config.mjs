@@ -30,11 +30,14 @@ const storagePrecios = "https://hjxdfsvlgybridctpiyu.supabase.co";
 // El oído local de Clara (03/12/2026: en Firefox, Whisper pasa la voz a texto
 // en el navegador) baja una sola vez el modelo de Hugging Face, en una
 // revisión fija: los .json salen de huggingface.co (que redirige a su propia
-// /api/resolve-cache) y los .onnx, de su CDN (us.aws.cdn.hf.co), comprobado
-// siguiendo las redirecciones. Solo para leer datos (connect-src): ningún
-// script sale de ahí. El motor (ONNX Runtime, .wasm y .mjs) y el worker los
-// sirve la plataforma misma ('self').
-const modeloDelOido = "https://huggingface.co https://us.aws.cdn.hf.co";
+// /api/resolve-cache) y los .onnx, de su CDN, comprobado siguiendo las
+// redirecciones. Hoy el CDN es us.aws.cdn.hf.co, pero Hugging Face lo cambia
+// (antes eran cdn-lfs.hf.co y cas-bridge.xethub.hf.co, que siguen vivos): va
+// todo *.hf.co, su dominio de archivos, para que un cambio de redirección no
+// deje a Firefox sin oído. Solo para leer datos (connect-src): ningún script
+// sale de ahí. El motor (ONNX Runtime, .wasm y .mjs) y el worker los sirve la
+// plataforma misma ('self').
+const modeloDelOido = "https://huggingface.co https://*.hf.co";
 const csp = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
