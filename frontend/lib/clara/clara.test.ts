@@ -29,6 +29,8 @@ import {
   COLOR_DE_ESTADO, CUADROS_MINIMOS, GESTOS, MEDIR_DESDE_MS, PARPADO, RECORDAR_LENTA_MS, VISEMA_OCULUS, azarFijo, caraAlEntrar,
   cuadrosPorSegundo, seTraba, factorDeVolumen, parpadeo, pesosDeBoca, poseEn, sacada, suave, tramoEn, trasMedir, visemaOculus,
 } from './escena3d'
+import { silabear } from './silabas'
+import { bocaEn, canalDeBoca, planDeBoca, relojSuave, salidaDeBoca, seguirReloj } from './boca3d'
 import {
   aPedir, bordesDeLaVoz, envolvente, esElTopeDelDia, estirarLinea, formatoDeGrabacion, lineaParaElAudio, marcar, msDeLaFrase,
   nivelDeLaFrase,
@@ -487,6 +489,113 @@ igual('los colores del marco por estado', [COLOR_DE_ESTADO.escuchando, COLOR_DE_
   ['#22d3ee', '#a78bfa', '#5eead4'])
 igual('una curva suave', [suave(0, 1, -1), suave(0, 1, 0.5), suave(0, 1, 2), suave(1, 1, 0), suave(1, 1, 2)], [0, 0.5, 1, 0, 1])
 ok('el azar fijo está entre 0 y 1 y se repite', azarFijo(3) >= 0 && azarFijo(3) < 1 && azarFijo(3) === azarFijo(3))
+
+{
+console.log('La cara 3D: las sílabas (la boca abre una vez por sílaba, no por letra)')
+const cuantas = (t: string) => silabear(t).silabas.length
+const FRASE3D = 'Hola, soy Clara. ¿En qué te ayudo hoy?'
+igual('«Hola, soy Clara. ¿En qué te ayudo hoy?» tiene 12 sílabas', cuantas(FRASE3D), 12)
+igual('diptongos: cie-lo, au-to, cui-da-do, hoy, muy', ['cielo', 'auto', 'cuidado', 'hoy', 'muy'].map(cuantas), [2, 2, 3, 1, 1])
+igual('hiatos: te-a-tro, dí-a, pa-ís, a-é-re-o, le-er', ['teatro', 'día', 'país', 'aéreo', 'leer'].map(cuantas), [3, 2, 2, 4, 2])
+igual('la u de que, qui, gue y gui no suena; la ü sí', ['queso', 'quiso', 'guerra', 'guiso', 'pingüino'].map(cuantas), [2, 2, 2, 2, 3])
+igual('la y: vocal al final, consonante antes de vocal (a-yu-do, yo)', ['ayudo', 'yo', 'rey', 'y'].map(cuantas), [3, 1, 1, 1])
+igual('cada dígito, una sílaba (la voz dice el número)', cuantas('Son 1500'), 5)
+const tonicaDe = (p: string) => { const s = silabear(p).silabas; return s.findIndex(x => x.tonica) }
+igual('la tónica: con tilde, llana (vocal, n, s) o aguda', ['canción', 'mesa', 'examen', 'reloj', 'lápiz', 'Uruguay'].map(tonicaDe), [1, 0, 1, 1, 0, 2])
+igual('los monosílabos átonos no tienen tónica; con tilde sí', ['de', 'te', 'qué', 'sol'].map(tonicaDe), [-1, -1, 0, 0])
+const { palabras: pal3d } = silabear(FRASE3D)
+igual('palabras con peso (las que se marcan con la cabeza)', pal3d.filter(p => p.conPeso).map(p => FRASE3D.slice(p.desde, p.hasta)), ['Hola', 'Clara', 'qué', 'ayudo', 'hoy'])
+igual('la pregunta va de ¿ a ?', pal3d.filter(p => p.pregunta).map(p => FRASE3D.slice(p.desde, p.hasta)), ['En', 'qué', 'te', 'ayudo', 'hoy'])
+const diptongo = silabear('soy').silabas[0]
+igual('en un diptongo manda la fuerte y se sabe la que se desliza', [diptongo.vocal, diptongo.despues], ['o', 'i'])
+
+console.log('La cara 3D: la boca por sílaba')
+const linea3d = lineaDeVisemas(FRASE3D)
+const plan3d = planDeBoca(linea3d, FRASE3D)
+const salida3d = salidaDeBoca()
+const JAW = canalDeBoca('jawOpen')
+const PP = canalDeBoca('viseme_PP')
+const AA = canalDeBoca('viseme_aa')
+const serieDe = (plan: typeof plan3d, campo: number, paso = 1000 / 60) => {
+  const v: number[] = []
+  for (let ms = -100; ms < plan.duracion + 200; ms += paso) { bocaEn(plan, ms, salida3d); v.push(salida3d[campo]) }
+  return v
+}
+const picosDe = (v: number[], umbral: number) => {
+  let n = 0
+  for (let i = 1; i < v.length - 1; i++) if (v[i] > umbral && v[i] >= v[i - 1] && v[i] > v[i + 1]) n++
+  return n
+}
+const jaw3d = serieDe(plan3d, JAW)
+const aperturas = picosDe(jaw3d, 0.08)
+const porSegundo = aperturas / (plan3d.duracion / 1000)
+ok(`la mandíbula abre una vez por sílaba: ${aperturas} aperturas en ${(plan3d.duracion / 1000).toFixed(1)} s = ${porSegundo.toFixed(1)}/s (entre 3 y 6, no 12 como por letra)`,
+  aperturas >= 10 && aperturas <= 12 && porSegundo >= 3 && porSegundo <= 6)
+ok(`la mandíbula de verdad: llega a ${Math.max(...jaw3d).toFixed(2)} (antes 0,06)`, Math.max(...jaw3d) >= 0.3 && Math.max(...jaw3d) <= 0.6)
+// Entre sílabas vuelve a cerrar: entre cada par de picos hay un valle que baja a menos de la mitad del pico más chico.
+const idx: number[] = []
+for (let i = 1; i < jaw3d.length - 1; i++) if (jaw3d[i] > 0.08 && jaw3d[i] >= jaw3d[i - 1] && jaw3d[i] > jaw3d[i + 1]) idx.push(i)
+let valles = 0
+for (let i = 1; i < idx.length; i++) {
+  const valle = Math.min(...jaw3d.slice(idx[i - 1], idx[i] + 1))
+  if (valle < 0.6 * Math.min(jaw3d[idx[i - 1]], jaw3d[idx[i]])) valles++
+}
+ok(`entre sílaba y sílaba la mandíbula vuelve a subir (${valles} de ${idx.length - 1} valles marcados)`, valles >= idx.length - 3)
+ok('todo entre 0 y 1, sin NaN', [JAW, AA, PP].every(cc => serieDe(plan3d, cc).every(x => x >= 0 && x <= 1 && Number.isFinite(x))))
+bocaEn(plan3d, plan3d.tiempos[0] - 1, salida3d)
+const antes3d = Array.from(salida3d)
+bocaEn(plan3d, plan3d.duracion + 500, salida3d)
+ok('antes de empezar y después de terminar, la boca en reposo', antes3d.every(x => x === 0) && Array.from(salida3d).every(x => x === 0))
+// En la coma de «Hola,» y en el punto de «Clara.» la boca descansa.
+const coma3d = plan3d.cortes[0]
+const tramoComa = linea3d.find(tr => FRASE3D[tr.indice] === ',')!
+bocaEn(plan3d, (tramoComa.desde + tramoComa.hasta) / 2 + 20, salida3d)
+ok(`en la coma la boca descansa (mandíbula ${salida3d[JAW].toFixed(3)})`, salida3d[JAW] < 0.03 && coma3d.fin === false)
+igual('las pausas: la coma no cierra la oración; el punto y el signo de pregunta sí', plan3d.cortes.map(x => x.fin), [false, true, true])
+ok('la última tónica de la pregunta levanta las cejas', plan3d.preguntas.length === 1 && plan3d.preguntas[0] > plan3d.cortes[1].ms)
+ok('los énfasis son las tónicas de las palabras con peso (5)', plan3d.enfasis.length === 5)
+// La p, la b y la m cierran los labios de verdad.
+const MAMA = 'Mamá me mima, Pablo vino.'
+const planM = planDeBoca(lineaDeVisemas(MAMA), MAMA)
+const pp = serieDe(planM, PP, 5)
+ok(`la m, la p y la b cierran del todo (viseme_PP llega a ${Math.max(...pp).toFixed(2)}, ${picosDe(pp, 0.9)} cierres)`, Math.max(...pp) >= 0.95 && picosDe(pp, 0.9) >= 5)
+const FE = 'Feliz café.'
+const planF = planDeBoca(lineaDeVisemas(FE), FE)
+ok('la f apoya el labio en los dientes', Math.max(...serieDe(planF, canalDeBoca('viseme_FF'))) >= 0.8)
+// La a abre más que la i.
+const planA = planDeBoca(lineaDeVisemas('papa'), 'papa')
+const planI = planDeBoca(lineaDeVisemas('pipi'), 'pipi')
+ok('la a abre más la mandíbula que la i', Math.max(...serieDe(planA, JAW)) > 2 * Math.max(...serieDe(planI, JAW)))
+// Sin el texto (no debería pasar), igual se arma algo parecido con la línea.
+const sinTexto = planDeBoca(linea3d)
+ok(`sin el texto, la boca igual va por sílaba (${sinTexto.silabas} sílabas)`, sinTexto.silabas >= 10 && sinTexto.silabas <= 14)
+igual('una frase vacía: un plan vacío', planDeBoca([], '').tiempos.length, 0)
+
+console.log('La cara 3D: el reloj de la boca (sin saltos y nunca para atrás)')
+const r3d = relojSuave()
+igual('una frase nueva arranca donde dice la voz', seguirReloj(r3d, 1, 500, 16), 500)
+let anterior3d = 500
+let paraAtras = false
+let ms3d = 500
+for (let i = 0; i < 120; i++) {
+  // La voz salta 250 ms para atrás a los 30 cuadros (un aviso de palabra de antes).
+  const crudo = 500 + (i + 1) * 16.7 - (i >= 30 ? 250 : 0)
+  ms3d = seguirReloj(r3d, 1, crudo, 16.7)
+  if (ms3d < anterior3d) paraAtras = true
+  anterior3d = ms3d
+}
+ok('si la voz salta para atrás, la boca no vuelve: espera y se re-engancha', !paraAtras && Math.abs(ms3d - (500 + 120 * 16.7 - 250)) < 30)
+const r3dB = relojSuave()
+seguirReloj(r3dB, 1, 0, 16)
+ok('si la voz salta mucho para adelante (arrancó antes de avisar), salta', seguirReloj(r3dB, 1, 900, 16) === 900)
+const r3dC = relojSuave()
+seguirReloj(r3dC, 1, 100, 16)
+let quieto = 100
+for (let i = 0; i < 60; i++) quieto = seguirReloj(r3dC, 1, 100, 16.7)
+ok(`con la voz en pausa, la boca no se escapa (${Math.round(quieto - 100)} ms de más)`, quieto - 100 <= 61)
+igual('otra frase: arranca de cero', seguirReloj(r3dC, 2, 10, 16), 10)
+
+}
 
 console.log('El audio: el volumen y la boca con audio de verdad')
 // 1 s de audio a 1000 muestras por segundo: 200 ms de silencio, 600 de voz y 200 de silencio.
