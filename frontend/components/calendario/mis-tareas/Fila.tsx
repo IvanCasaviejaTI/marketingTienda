@@ -7,9 +7,8 @@ import { Miniatura } from '@/components/calendario/entregas/ImagenConMarcas'
 import { Indicador, LINEA, TEXTO, TEXTO_SUAVE } from '@/components/calendario/entregas/ui'
 import { nivelDeCategoria } from '@/lib/calendario/categorias'
 import { fechaCorta } from '@/lib/calendario/fechas'
-import { cuandoVence, type FilaDeMisTareas, type TareaDeMisTareas } from '@/lib/calendario/mis-tareas'
+import { cuandoVence, porQueDeLaFecha, type FilaDeMisTareas, type TareaDeMisTareas } from '@/lib/calendario/mis-tareas'
 import { primeras } from '@/lib/calendario/piezas'
-import { textoDeFecha } from '@/lib/calendario/tablero'
 import { ETIQUETA_ESTADO_TAREA, type EstadoTarea } from '@/lib/calendario/tipos'
 
 /**
@@ -46,8 +45,14 @@ function categoriaDestacada(banda: string | null): string | null {
  *
  * En una pieza el título abre la tarjeta (Ivan, 19/11/2026: «vos lo que
  * tendrías que abrirme es la tarjeta») y cubre la fila entera; el tilde, la
- * acción y el estado quedan por encima para seguir tocándose. Una pieza no se
- * tilda: queda hecha sola al aprobarse la última fase.
+ * acción y el estado quedan por encima para seguir tocándose, y también (desde
+ * 768) la bajada y «La hace», para que se lea su title cuando no entran. Lo
+ * que no puede quedar en un title (en el celular no se lee) va escrito: el
+ * porqué de la fecha, abajo de la fecha. Una pieza no se tilda: queda hecha
+ * sola al aprobarse la última fase.
+ *
+ * «La hace» solo cuando no sos vos (03/12/2026): en Mis tareas lo normal es
+ * que la hagas vos, y «Vos» en cada fila era relleno.
  */
 export function Fila({ fila, hoy, nombreDeTipo, onTildar, onEstado, onAbrir }: {
   fila: FilaDeMisTareas
@@ -71,6 +76,8 @@ export function Fila({ fila, hoy, nombreDeTipo, onTildar, onEstado, onAbrir }: {
       {fila.titulo}
     </span>
   )
+  // Quién la hace, si no es quien mira (una agencia, otra persona).
+  const laHaceOtro = fila.quienLaHace && fila.quienLaHace !== 'Vos' ? fila.quienLaHace : null
 
   return (
     <li className={`relative grid min-h-[56px] items-start gap-x-3 border-b px-4 py-3 last:border-b-0 hover:bg-slate-50 dark:hover:bg-slate-800/50 ${LINEA} ${COLUMNAS_DE_MIS_TAREAS}`}>
@@ -83,6 +90,7 @@ export function Fila({ fila, hoy, nombreDeTipo, onTildar, onEstado, onAbrir }: {
             type="button"
             onClick={() => onAbrir(fila.id)}
             title={fila.titulo}
+            aria-label={`${fila.titulo}: abrir la tarjeta`}
             className="block w-full text-left outline-none after:absolute after:inset-0 after:content-[''] hover:underline hover:decoration-slate-400 hover:underline-offset-2 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-brand-500"
           >
             {titulo}
@@ -91,7 +99,8 @@ export function Fila({ fila, hoy, nombreDeTipo, onTildar, onEstado, onAbrir }: {
           <p title={fila.titulo}>{titulo}</p>
         )}
         {(bajada || categoria) && (
-          <p className={`mt-0.5 truncate text-xs leading-4 ${TEXTO_SUAVE}`} title={[bajadaEntera, categoria].filter(Boolean).join(' · ')}>
+          // w-fit: lo que queda por encima de la fila es el texto, no el renglón entero.
+          <p className={`mt-0.5 w-fit max-w-full truncate text-xs leading-4 md:relative md:z-[1] ${TEXTO_SUAVE}`} title={[bajadaEntera, categoria].filter(Boolean).join(' · ')}>
             {bajada}
             {bajada && categoria && ' · '}
             {categoria}
@@ -105,10 +114,10 @@ export function Fila({ fila, hoy, nombreDeTipo, onTildar, onEstado, onAbrir }: {
             <QueSigue fila={fila} onEstado={onEstado} />
             {/* Quién la hace, en su renglón: con «· Publicis» al lado del paso,
                 el punto quedaba solo al principio cuando el paso no entraba. */}
-            {fila.quienLaHace && (
+            {(laHaceOtro || fila.laLlevoYo) && (
               <p className={`text-xs leading-4 ${TEXTO_SUAVE}`}>
-                {fila.quienLaHace === 'Vos' ? 'La hacés vos' : `La hace ${fila.quienLaHace}`}
-                {fila.laLlevoYo && ' · la llevás vos'}
+                {laHaceOtro && `La hace ${laHaceOtro}`}
+                {fila.laLlevoYo && (laHaceOtro ? ' · la llevás vos' : 'La llevás vos')}
               </p>
             )}
           </div>
@@ -117,8 +126,13 @@ export function Fila({ fila, hoy, nombreDeTipo, onTildar, onEstado, onAbrir }: {
 
       <div className="hidden min-w-0 pt-px 2xl:block"><Accion fila={fila} /></div>
       <div className="hidden min-w-0 xl:block"><QueSigue fila={fila} onEstado={onEstado} /></div>
+      {/* Vacía si la hacés vos; «—» si no se sabe quién. */}
       <div className="hidden min-w-0 text-sm xl:block">
-        <p className={`truncate leading-5 ${TEXTO}`} title={fila.quienLaHace ?? undefined}>{fila.quienLaHace ?? '—'}</p>
+        {fila.quienLaHace !== 'Vos' && (
+          <p className={`relative z-[1] w-fit max-w-full truncate leading-5 ${TEXTO}`} title={laHaceOtro ?? undefined}>
+            <span className="sr-only">La hace: </span>{laHaceOtro ?? '—'}
+          </p>
+        )}
         {fila.laLlevoYo && <p className={`text-xs leading-4 ${TEXTO_SUAVE}`}>la llevás vos</p>}
       </div>
       <Vence fila={fila} hoy={hoy} />
@@ -183,7 +197,8 @@ function Accion({ fila }: { fila: FilaDeMisTareas }) {
     <Link
       href={`/calendario?accion=${encodeURIComponent(a.id)}`}
       title={`${a.nombre} · Abrir la acción en el calendario`}
-      className="relative z-[1] flex w-fit min-w-0 max-w-full items-center gap-2 rounded-sm text-sm leading-5 text-slate-700 underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-slate-300"
+      // 44 px de alto en el celular, como «También tenés pendientes en».
+      className="relative z-[1] flex min-h-[44px] w-fit min-w-0 max-w-full items-center gap-2 rounded-sm text-sm leading-5 text-slate-700 underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-slate-300 md:min-h-0"
     >
       {puntito}<span className="truncate">{a.nombre}</span>
     </Link>
@@ -201,7 +216,8 @@ function QueSigue({ fila, onEstado }: { fila: FilaDeMisTareas; onEstado: (t: Tar
         value={tarea.estado}
         onChange={e => onEstado(tarea, e.target.value as EstadoTarea)}
         aria-label={`Estado de ${fila.titulo}`}
-        className="relative z-[1] -my-1 h-11 cursor-pointer rounded border border-slate-500 bg-white px-2 text-sm text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-slate-400 dark:bg-slate-900 dark:text-slate-100 md:h-9"
+        // 16 px en el celular: con menos, el iPhone agranda la página (como .campo).
+        className="relative z-[1] -my-1 h-11 cursor-pointer rounded border border-slate-500 bg-white px-2 text-base text-slate-900 sm:text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-slate-400 dark:bg-slate-900 dark:text-slate-100 md:h-9"
       >
         {ESTADOS.map(e => <option key={e} value={e}>{ETIQUETA_ESTADO_TAREA[e]}</option>)}
       </select>
@@ -214,16 +230,17 @@ function QueSigue({ fila, onEstado }: { fila: FilaDeMisTareas; onEstado: (t: Tar
     <div className="min-w-0 text-sm leading-5">
       {fila.volvioConCambios && !fila.hecha && <p><Indicador tono="rojo">Volvió con cambios</Indicador></p>}
       <p className={teToca ? 'font-semibold text-brand-700 dark:text-brand-300' : TEXTO_SUAVE}>
-        {fase && <>{fase} · </>}{fila.paso}
+        <span className="sr-only">Qué sigue: </span>{fase && <>{fase} · </>}{fila.paso}
       </p>
     </div>
   )
 }
 
-/** La fecha: vencida en rojo, hoy y mañana en ámbar, lo demás en gris. En
- *  una pieza con la fecha atada a la acción, el porqué va en el title. */
+/** La fecha: vencida en rojo, hoy y mañana en ámbar, lo demás en gris. Si
+ *  está atada a la acción, el porqué abajo, escrito en 12 px gris («3 días
+ *  antes del inicio»), como lo decía la tarjeta: en un title no se leía. */
 function Vence({ fila, hoy }: { fila: FilaDeMisTareas; hoy: string }) {
-  if (!fila.vence) return <p className={`whitespace-nowrap text-right text-sm leading-5 ${TEXTO_SUAVE}`}>Sin fecha</p>
+  if (!fila.vence) return <p className={`whitespace-nowrap text-right text-sm leading-5 ${TEXTO_SUAVE}`}><span className="sr-only">Vence: </span>Sin fecha</p>
   const cuando = fila.hecha ? null : cuandoVence(fila.vence, hoy)
   const texto = cuando === 'vencida' ? `Venció ${fechaCorta(fila.vence)}`
     : cuando === 'hoy' ? 'Vence hoy'
@@ -232,12 +249,16 @@ function Vence({ fila, hoy }: { fila: FilaDeMisTareas; hoy: string }) {
   const tono = cuando === 'vencida' ? 'font-semibold text-red-700 dark:text-red-400'
     : cuando === 'hoy' || cuando === 'manana' ? 'font-semibold text-amber-700 dark:text-amber-400'
       : TEXTO_SUAVE
-  const porQue = fila.ancla && fila.anclaDias != null
-    ? textoDeFecha({ vence: fila.vence, ancla: fila.ancla, anclaDias: fila.anclaDias, columna: fila.hecha ? 'finalizado' : 'en-proceso', accion: fila.accion }, hoy)?.texto
-    : undefined
+  // Lo hecho ya no necesita el porqué.
+  const porQue = fila.hecha ? null : porQueDeLaFecha(fila.ancla, fila.anclaDias)
   return (
-    <p className={`whitespace-nowrap text-right text-sm tabular-nums leading-5 ${tono}`} title={porQue}>
-      {texto}
-    </p>
+    <div className="min-w-0 text-right">
+      <p className={`whitespace-nowrap text-sm tabular-nums leading-5 ${tono}`}>
+        {/* «Venció 26/11» y «Vence hoy» ya lo dicen; «26/11» solo, no. */}
+        {cuando === 'despues' || cuando == null ? <span className="sr-only">Vence: </span> : null}{texto}
+      </p>
+      {/* En el celular la columna es tan ancha como lo que tiene: angosto y en dos renglones parejos. */}
+      {porQue && <p className={`ml-auto mt-0.5 max-w-[5.5rem] text-balance text-xs leading-4 md:max-w-none ${TEXTO_SUAVE}`}>{porQue}</p>}
+    </div>
   )
 }
