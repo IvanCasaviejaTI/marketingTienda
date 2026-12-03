@@ -290,16 +290,14 @@ export type VacioDeMisTareas = 'sinAsignar' | 'alDia'
  * falla no va ninguna: no sabemos si de verdad no hay nada.
  */
 export function vacioQueSeMuestra({
-  falloTareas, falloEntregas, cantidadDelMundo, cantidadAbiertas, hayEntregasArriba = false,
+  falloTareas, falloEntregas, cantidadDelMundo, cantidadAbiertas,
 }: FallosDeCarga & {
-  /** Filas de este mundo, hechas o no. */
+  /** Filas de este mundo, hechas o no (ya no hay «entregas arriba»: todo es una lista). */
   cantidadDelMundo: number
   /** Filas de este mundo en «Te toca» y «Esperando a otros». */
   cantidadAbiertas: number
-  hayEntregasArriba?: boolean
 }): VacioDeMisTareas | null {
   if (falloTareas || falloEntregas) return null
-  if (hayEntregasArriba) return null
   if (cantidadDelMundo === 0) return 'sinAsignar'
   if (cantidadAbiertas === 0) return 'alDia'
   return null
@@ -336,22 +334,6 @@ export function resumenEnPartes({
   if (vencidas === 0 && estaSemana === 0 && !falla) partes.push({ texto: 'Nada vencido' })
   if (partes.length === 0) partes.push({ texto: pendientes === 1 ? '1 pendiente' : `${pendientes} pendientes` })
   return partes
-}
-
-/** La línea de abajo del título de antes (la usa la página hasta pasar a resumenEnPartes). */
-export function resumenDeEncabezado({
-  falloTareas, falloEntregas, pendientes, paraRevisar, nombreMundo,
-}: FallosDeCarga & { pendientes: number; paraRevisar: number; nombreMundo?: string | null }): string {
-  const enMundo = nombreMundo ? ` en ${nombreMundo}` : ''
-  if (pendientes === 0 && paraRevisar === 0) {
-    if (falloTareas || falloEntregas) return `No se pudo traer todo lo que tenés${enMundo}.`
-    return `No tenés nada pendiente${enMundo}.`
-  }
-  const partes = [
-    pendientes > 0 ? (pendientes === 1 ? '1 tarea pendiente' : `${pendientes} tareas pendientes`) : '',
-    paraRevisar > 0 ? (paraRevisar === 1 ? '1 pieza para revisar' : `${paraRevisar} piezas para revisar`) : '',
-  ].filter(Boolean)
-  return `Tenés ${partes.join(' y ')}${enMundo}.`
 }
 
 /** Un renglón por cada cosa que no se pudo traer, en el orden de la pantalla. */
