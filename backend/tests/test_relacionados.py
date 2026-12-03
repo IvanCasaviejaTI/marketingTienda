@@ -266,6 +266,8 @@ def sin_internet(monkeypatch):
     monkeypatch.setattr(r, "foto_de_publicacion", foto)
     monkeypatch.setattr(r, "miniatura_de", miniatura)
     monkeypatch.setattr(r, "_cache_miniaturas", r.OrderedDict())
+    monkeypatch.setattr(r, "_cache_pantalla", r.OrderedDict())
+    monkeypatch.setattr(r, "_achicar_para_pantalla", lambda jpeg: b"chica:" + jpeg)
     return preguntas
 
 
@@ -924,7 +926,9 @@ def test_la_foto_de_otra_cadena_pasa_achicada(sin_internet):
     async def prueba(d):
         santi = Cliente(d.http, d.santi)
         res = await santi.get("/relacionados/foto", params={"url": "https://fotos.prueba/1.jpg"})
-        assert res.status_code == 200 and res.headers["content-type"] == "image/jpeg" and res.content == b"jpeg"
+        # La de la pantalla: la chiquita, y el navegador la guarda una semana.
+        assert res.status_code == 200 and res.headers["content-type"] == "image/jpeg" and res.content == b"chica:jpeg"
+        assert res.headers["cache-control"] == "private, max-age=604800"
         assert (await santi.get("/relacionados/foto", params={"url": "javascript:alert(1)//x"})).status_code == 400
         assert (await Cliente(d.http, d.sin_listas).get(
             "/relacionados/foto", params={"url": "https://fotos.prueba/1.jpg"})).status_code == 403
@@ -942,6 +946,21 @@ def test_miniatura_de_verdad():
     assert jpeg[:3] == b"\xff\xd8\xff"
     assert Image.open(io.BytesIO(jpeg)).size == (r.LADO_MINIATURA, r.LADO_MINIATURA // 2)
     assert r._miniatura(b"<html>no soy una foto</html>") is None
+
+
+def test_la_foto_de_la_pantalla_pesa_poco():
+    """Ivan, 03/12/2026: «que las fotos no pesen nada». De la de 384 px (la de
+    Doña Tina) sale una de 128 px que pesa unos pocos KB."""
+    from PIL import Image
+
+    original = io.BytesIO()
+    Image.effect_noise((1200, 600), 60).convert("RGB").save(original, format="PNG")
+    grande = r._miniatura(original.getvalue())
+    chica = r._achicar_para_pantalla(grande)
+    assert chica[:3] == b"\xff\xd8\xff"
+    assert Image.open(io.BytesIO(chica)).size == (r.LADO_PANTALLA, r.LADO_PANTALLA // 2)
+    assert len(chica) < len(grande) / 3 and len(chica) < 8_000
+    assert r._achicar_para_pantalla(b"no soy una foto") is None
 
 
 @con_base

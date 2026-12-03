@@ -1613,7 +1613,11 @@
       "referenciaSinCargar_other": "{{count}} não estão cadastrados nessa filial: ficam sem preço",
       "errorReferencia": "Não foi possível trocar a filial",
       "archivoParaRevisar_one": "1 ficou para revisar: avisamos no sino",
-      "archivoParaRevisar_other": "{{count}} ficaram para revisar: avisamos no sino"
+      "archivoParaRevisar_other": "{{count}} ficaram para revisar: avisamos no sino",
+      "mostrando": "{{desde}}–{{hasta}} de {{total}}",
+      "paginas": "Páginas",
+      "anterior": "Página anterior",
+      "siguiente": "Próxima página"
     }
   },
   "calendario": {

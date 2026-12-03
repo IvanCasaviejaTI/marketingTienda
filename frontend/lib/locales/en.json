@@ -1613,7 +1613,11 @@
       "referenciaSinCargar_other": "{{count}} are not loaded at that branch: they have no price",
       "errorReferencia": "The branch could not be changed",
       "archivoParaRevisar_one": "1 needs review: we let you know in the bell",
-      "archivoParaRevisar_other": "{{count}} need review: we let you know in the bell"
+      "archivoParaRevisar_other": "{{count}} need review: we let you know in the bell",
+      "mostrando": "{{desde}}–{{hasta}} of {{total}}",
+      "paginas": "Pages",
+      "anterior": "Previous page",
+      "siguiente": "Next page"
     }
   },
   "calendario": {

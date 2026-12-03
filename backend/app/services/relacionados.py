@@ -675,6 +675,48 @@ async def miniatura_para_ver(url: str | None) -> bytes | None:
     return jpeg
 
 
+# La foto que se MUESTRA en la pantalla, aparte de la que mira Doña Tina
+# (Ivan, 03/12/2026: «que las fotos no pesen nada»; en la oficina hay
+# conexiones de 200 KB/s). En la pantalla ningún recuadro pasa de 96 px de
+# alto, así que alcanza con 128 px de lado y calidad 55: unos 3 KB en vez de
+# los ~20 KB de la de 384 px que necesita la IA. Se hace a partir de esa (que
+# ya queda guardada) y se recuerda aparte: 3.000 fotos son unos 10 MB.
+LADO_PANTALLA = 128
+CALIDAD_PANTALLA = 55
+_cache_pantalla: OrderedDict[str, tuple[float, bytes | None]] = OrderedDict()
+_TOPE_CACHE_PANTALLA = 3000
+
+
+def _achicar_para_pantalla(jpeg: bytes) -> bytes | None:
+    from PIL import Image
+
+    try:
+        img = Image.open(io.BytesIO(jpeg)).convert("RGB")
+        img.thumbnail((LADO_PANTALLA, LADO_PANTALLA))
+        salida = io.BytesIO()
+        img.save(salida, format="JPEG", quality=CALIDAD_PANTALLA, optimize=True, progressive=True)
+        return salida.getvalue()
+    except Exception:
+        return None
+
+
+async def foto_para_pantalla(url: str | None) -> bytes | None:
+    """La foto de otra cadena, chiquita, para la pantalla (GET /relacionados/foto)."""
+    if not _es_link_web(url):
+        return None
+    ahora = time.monotonic()
+    guardada = _cache_pantalla.get(url)
+    if guardada and ahora - guardada[0] < (_VIGENCIA_FOTO_SEG if guardada[1] else 300):
+        return guardada[1]
+    grande = await miniatura_para_ver(url)
+    chica = await asyncio.to_thread(_achicar_para_pantalla, grande) if grande else None
+    _cache_pantalla[url] = (ahora, chica)
+    _cache_pantalla.move_to_end(url)
+    while len(_cache_pantalla) > _TOPE_CACHE_PANTALLA:
+        _cache_pantalla.popitem(last=False)
+    return chica
+
+
 # ── Doña Tina mira ───────────────────────────────────────────────────────────
 
 async def _preguntar_a_dona_tina(bloques: list[dict], max_tokens: int) -> tuple[str, int, int]:

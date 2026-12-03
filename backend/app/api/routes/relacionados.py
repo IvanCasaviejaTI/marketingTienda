@@ -273,13 +273,15 @@ async def foto(
     current_user: User = Depends(require_permission(PERMISO)),
 ):
     """La foto de una publicación de otra cadena para verla al lado de la de
-    Tienda (ver relacionados.miniatura_para_ver)."""
+    Tienda, chiquita (ver relacionados.foto_para_pantalla). El navegador la
+    guarda una semana: la foto de un producto casi nunca cambia, y así la
+    segunda vez no se baja de nuevo."""
     if not url.lower().startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="El link tiene que empezar con http:// o https://")
-    jpeg = await rel_svc.miniatura_para_ver(url)
+    jpeg = await rel_svc.foto_para_pantalla(url)
     if not jpeg:
         raise HTTPException(status_code=404, detail="No se pudo traer esa foto.")
-    return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+    return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=604800"})
 
 
 # ── Guardar ──────────────────────────────────────────────────────────────────

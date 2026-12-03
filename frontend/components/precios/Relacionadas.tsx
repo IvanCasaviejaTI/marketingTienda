@@ -15,9 +15,9 @@
 // cadena pasan a la nueva. Si el producto no está cargado ahí: «No está
 // cargado en esta sucursal». El selector de cada tarjeta es para MIRAR otra
 // sucursal, sin guardar: muestra solo las sucursales donde está cargado.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowUp, Camera, ExternalLink, Loader2, RefreshCw, Trash2,
+  ArrowDown, ArrowUp, Camera, ChevronDown, ExternalLink, Loader2, RefreshCw, Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -59,6 +59,50 @@ function Diferencia({ precio, moneda, rel }: { precio: number; moneda: string; r
     >
       {textoDiferencia(dif)} <span className="font-medium opacity-70">{t("precios.solo.ti.vsTi")}</span>
     </span>
+  );
+}
+
+// Cuántos productos de Tienda por página (Ivan, 03/12/2026: «mostrame de a
+// 10 y si son más, paginación»; nada de una lista infinita para abajo).
+const POR_PAGINA = 10;
+
+/** Los números de página a mostrar: la primera, la última y las de al lado
+ *  de la actual, con «…» en los saltos (1 … 4 5 6 … 42). */
+function numerosDePagina(actual: number, total: number): (number | "…")[] {
+  const set = new Set([1, total, actual - 1, actual, actual + 1].filter((n) => n >= 1 && n <= total));
+  const orden = Array.from(set).sort((a, b) => a - b);
+  const salida: (number | "…")[] = [];
+  orden.forEach((n, i) => {
+    if (i > 0 && n - orden[i - 1] > 1) salida.push("…");
+    salida.push(n);
+  });
+  return salida;
+}
+
+function Paginas({ actual, total, cantidad, onIr }: { actual: number; total: number; cantidad: number; onIr: (n: number) => void }) {
+  const { t } = useTranslation();
+  if (total <= 1) return null;
+  const desde = (actual - 1) * POR_PAGINA + 1;
+  const hasta = Math.min(actual * POR_PAGINA, cantidad);
+  const boton = "min-w-[2rem] h-8 px-2 rounded-lg text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-default";
+  return (
+    <nav className="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 flex-wrap" aria-label={t("precios.relacionados.paginas")}>
+      <span className="text-[11px] text-slate-400 tabular-nums">{t("precios.relacionados.mostrando", { desde, hasta, total: cantidad })}</span>
+      <div className="flex items-center gap-1">
+        <button type="button" onClick={() => onIr(actual - 1)} disabled={actual === 1} aria-label={t("precios.relacionados.anterior")}
+          className={`${boton} text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800`}>‹</button>
+        {numerosDePagina(actual, total).map((n, i) => n === "…" ? (
+          <span key={`s${i}`} className="px-1 text-xs text-slate-400">…</span>
+        ) : (
+          <button key={n} type="button" onClick={() => onIr(n)} aria-current={n === actual ? "page" : undefined}
+            className={`${boton} tabular-nums ${n === actual ? "bg-brand-600 text-white" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"}`}>
+            {n}
+          </button>
+        ))}
+        <button type="button" onClick={() => onIr(actual + 1)} disabled={actual === total} aria-label={t("precios.relacionados.siguiente")}
+          className={`${boton} text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800`}>›</button>
+      </div>
+    </nav>
   );
 }
 
@@ -152,23 +196,42 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar }: { it: WatchlistItem; rel
   const conSucursal = CON_SUCURSAL.has(it.tienda) && !!it.sucursal_id;
   const [elegida, setElegida] = useState(it.sucursal_id ?? "");
   const [enVivo, setEnVivo] = useState<PrecioEnSucursal | null>(null);
-  // Las sucursales donde está cargado, con su precio: se piden al acercarse
-  // al selector (en GDU, un solo pedido; en Ta-Ta y El Dorado, sus regiones).
+  // Las sucursales donde está cargado, con su precio: se piden en vivo a la
+  // cadena SOLO cuando la persona toca el botón de la sucursal (en GDU, un
+  // pedido; en Ta-Ta y El Dorado, sus regiones). Antes se pedían al pasar el
+  // mouse por arriba: recorrer una lista de 400 productos disparaba decenas
+  // de pedidos en vivo, y mientras tanto el precio guardado se cambiaba por
+  // una ruedita (Ivan, 03/12/2026: «paso el mouse y el precio se vuelve a
+  // cargar»). El precio guardado no se toca mientras se buscan.
   const [disponibles, setDisponibles] = useState<SucursalConPrecio[] | null>(null);
-  const [cargando, setCargando] = useState(false);
+  const [buscando, setBuscando] = useState(false);
+  const selector = useRef<HTMLSelectElement>(null);
 
-  async function cargarDisponibles() {
-    if (disponibles !== null || cargando) return;
-    setCargando(true);
+  async function verSucursales() {
+    if (buscando) return;
+    setBuscando(true);
     try {
       const { data } = await relacionadosApi.sucursalesDelItem(it.id);
       setDisponibles(data.sucursales);
     } catch (e) {
-      toast.error(extractErrorDetail(e, t("precios.relacionados.errorSucursal")));
+      // Un solo aviso aunque fallen varias tarjetas seguidas.
+      toast.error(extractErrorDetail(e, t("precios.relacionados.errorSucursal")), { id: "sucursales-del-producto" });
     } finally {
-      setCargando(false);
+      setBuscando(false);
     }
   }
+
+  // Cuando llegan, el selector se abre solo (si el navegador lo deja).
+  useEffect(() => {
+    const s = selector.current;
+    if (disponibles === null || !s) return;
+    s.focus();
+    try {
+      (s as HTMLSelectElement & { showPicker?: () => void }).showPicker?.();
+    } catch {
+      // Sin permiso para abrirlo solo: queda enfocado, a un clic.
+    }
+  }, [disponibles]);
 
   function elegir(id: string) {
     setElegida(id);
@@ -230,9 +293,7 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar }: { it: WatchlistItem; rel
         )}
       </div>
       <div className="flex items-center gap-1 flex-wrap mt-auto">
-        {cargando ? (
-          <Loader2 size={15} className="animate-spin text-slate-400" />
-        ) : precio === null ? (
+        {precio === null ? (
           <span className="text-xs text-slate-400">{t("precios.relacionados.noEnSucursal")}</span>
         ) : (
           <>
@@ -255,12 +316,26 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar }: { it: WatchlistItem; rel
           </>
         )}
       </div>
-      {conSucursal ? (
+      {conSucursal && disponibles === null ? (
+        <button
+          type="button"
+          onClick={verSucursales}
+          disabled={buscando}
+          className="w-full flex items-center justify-between gap-1 text-left text-[11px] rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1.5 py-1 hover:border-slate-300 dark:hover:border-slate-600 disabled:opacity-80"
+          title={t("precios.relacionados.sucursalAyuda")}
+        >
+          <span className="truncate">
+            {buscando
+              ? t("precios.relacionados.buscandoSucursales")
+              : `${it.sucursal_nombre || it.sucursal_id} · ${t("precios.relacionados.deReferencia")}`}
+          </span>
+          {buscando ? <Loader2 size={11} className="animate-spin shrink-0" /> : <ChevronDown size={11} className="shrink-0" />}
+        </button>
+      ) : conSucursal ? (
         <select
+          ref={selector}
           value={elegida}
           onChange={(e) => elegir(e.target.value)}
-          onFocus={cargarDisponibles}
-          onMouseEnter={cargarDisponibles}
           className="w-full text-[11px] rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1.5 py-1"
           title={t("precios.relacionados.sucursalAyuda")}
         >
@@ -270,8 +345,7 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar }: { it: WatchlistItem; rel
           {otras.map((s) => (
             <option key={s.id} value={s.id}>{s.nombre} · {fMoneyByCurrency(s.precio, s.moneda)}</option>
           ))}
-          {disponibles === null && <option disabled value="">{t("precios.relacionados.buscandoSucursales")}</option>}
-          {disponibles !== null && otras.length === 0 && (
+          {otras.length === 0 && (
             <option disabled value="">{t("precios.relacionados.enNingunaOtra")}</option>
           )}
         </select>
@@ -303,8 +377,32 @@ export default function Relacionadas({
   const relaciones = lista.relaciones ?? [];
   const activa = lista.estado === "activa";
   const propia = lista.es_propia;
-  const visibles = relaciones.filter((r) => coincideBusqueda(filtro, r, lista.items));
+  // Los productos de cada relación, agrupados una sola vez (antes cada
+  // relación recorría todos los ítems de la lista: con el piloto, 416 × 1.432
+  // en cada dibujo y en cada letra del buscador).
+  const porRelacion = useMemo(() => {
+    const m = new Map<number, WatchlistItem[]>();
+    for (const it of lista.items) {
+      if (!it.relacion_id) continue;
+      const pares = m.get(it.relacion_id);
+      if (pares) pares.push(it);
+      else m.set(it.relacion_id, [it]);
+    }
+    return m;
+  }, [lista.items]);
+  const visibles = relaciones.filter((r) => coincideBusqueda(filtro, r, porRelacion.get(r.id) ?? []));
   const sueltos = lista.items.filter((it) => !it.relacion_id);
+  // De a POR_PAGINA productos (Ivan, 03/12/2026: la pestaña con el piloto de
+  // 416 productos dibujaba las 1.432 tarjetas y pedía todas sus fotos juntas).
+  // Al buscar se vuelve a la primera página.
+  const [pag, setPag] = useState({ filtro, n: 1 });
+  const paginas = Math.max(1, Math.ceil(visibles.length / POR_PAGINA));
+  const pagina = Math.min(pag.filtro === filtro ? pag.n : 1, paginas);
+  const arriba = useRef<HTMLDivElement>(null);
+  function irA(n: number) {
+    setPag({ filtro, n: Math.min(Math.max(1, n), paginas) });
+    arriba.current?.scrollIntoView({ block: "start" });
+  }
 
   function conRelacion(relacion: Relacion, items: WatchlistItem[]) {
     onCambio({
@@ -383,13 +481,14 @@ export default function Relacionadas({
   }
 
   return (
-    <div className="divide-y divide-slate-100 dark:divide-slate-800">
+    <div ref={arriba} className="divide-y divide-slate-100 dark:divide-slate-800 scroll-mt-4">
       <BarraDeReferencia lista={lista} onRecargar={onRecargar} />
+      <Paginas actual={pagina} total={paginas} cantidad={visibles.length} onIr={irA} />
       {filtro.trim() && visibles.length === 0 && (
         <p className="text-xs text-slate-400 text-center py-5">{t("precios.relacionados.sinResultados")}</p>
       )}
-      {visibles.map((rel) => {
-        const pares = lista.items.filter((it) => it.relacion_id === rel.id);
+      {visibles.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA).map((rel) => {
+        const pares = porRelacion.get(rel.id) ?? [];
         const ocupadaAca = ocupada?.id === rel.id ? ocupada.que : null;
         const ti = { sku: rel.ti_sku, nombre: rel.ti_nombre, moneda: rel.ti_moneda, precio: rel.ti_precio, oferta: rel.ti_oferta,
                      foto_chica: rel.ti_foto, foto_grande: null, gtin: rel.ti_gtin, marca: rel.ti_marca };
@@ -470,6 +569,7 @@ export default function Relacionadas({
           </div>
         );
       })}
+      <Paginas actual={pagina} total={paginas} cantidad={visibles.length} onIr={irA} />
 
       {sueltos.length > 0 && !filtro.trim() && (
         <div className="px-4 sm:px-5 py-4 space-y-1">
