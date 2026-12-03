@@ -589,7 +589,9 @@ export default function ClaraPage() {
             onEscucharAlEntrar={cambiarEscucharAlEntrar}
             voces={voz.voces}
             vozDelServidor={voz.origen === "servidor"}
-            servicioDeVoz={!!servidor?.voz_del_servidor || !!servidor?.oido_del_servidor}
+            servicioDeVoz={!!servidor?.voz_del_servidor}
+            oidoDelServidor={modoOido === "servidor"}
+            busquedaWeb={!!servidor?.busqueda_web}
             vozElegida={voz.elegida}
             onElegirVoz={voz.elegir}
             onProbarVoz={probarVoz}

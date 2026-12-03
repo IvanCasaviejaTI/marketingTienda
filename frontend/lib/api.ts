@@ -2570,6 +2570,8 @@ export interface EstadoDeClara {
   voz_del_servidor?: boolean;
   /** Si el servidor puede pasar a texto lo que se dice (para Firefox). */
   oido_del_servidor?: boolean;
+  /** Si Clara puede buscar en internet (CLARA_BUSQUEDA_WEB). */
+  busqueda_web?: boolean;
 }
 
 /** Lo que viaja con cada cosa que se le dice a Clara. */

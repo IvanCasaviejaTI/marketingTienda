@@ -31,6 +31,8 @@ export default function ControlesDeClara({
   voces,
   vozDelServidor = false,
   servicioDeVoz = false,
+  oidoDelServidor = false,
+  busquedaWeb = false,
   vozElegida,
   onElegirVoz,
   onProbarVoz,
@@ -50,8 +52,12 @@ export default function ControlesDeClara({
   voces: VozDisponible[]
   /** Habla con la voz realista del servidor (no se elige: es la de Clara). */
   vozDelServidor?: boolean
-  /** Si el servidor tiene la voz y el oído de Azure (lo dice «¿Qué pasa con lo que digo?»). */
+  /** Si el servidor tiene la voz de Azure (lo dice «¿Qué pasa con lo que digo?»). */
   servicioDeVoz?: boolean
+  /** Si lo que se dice lo pasa a texto el servidor (Firefox, o donde el navegador no anda) y no el navegador. */
+  oidoDelServidor?: boolean
+  /** Si puede buscar en internet (lo dice el servidor). */
+  busquedaWeb?: boolean
   vozElegida: VozDisponible | null
   onElegirVoz: (uri: string | null) => void
   onProbarVoz: () => void
@@ -192,11 +198,16 @@ export default function ControlesDeClara({
       {verPrivacidad && (
         <p id={idPrivacidad} className="card w-full p-4 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
           {t('clara.privacidadIa', 'Soy una inteligencia artificial: no una persona.')}{' '}
-          {t('clara.privacidad', 'Te escucho solo con esta pantalla abierta y cuando ves el punto rojo. Lo que decís lo pasa a texto tu navegador (en Chrome lo procesa Google; en Edge, Microsoft; en Safari, Apple), y a Core Tienda llega solo el texto, que usa la misma IA que Don Tino para contestarte. No guardamos el audio ni la conversación: se borra al cerrar la pestaña.')}
+          {/* Quién pasa a texto lo que se dice: el servidor (y Azure) o el navegador. */}
+          {oidoDelServidor
+            ? t('clara.privacidadOidoServidor', 'Te escucho solo con esta pantalla abierta y cuando ves el punto rojo. El audio de lo que decís va a Core Tienda, que se lo pasa al servicio de voz de Microsoft (Azure) para pasarlo a texto, y con ese texto te contesto con la misma IA que Don Tino. No guardamos el audio ni la conversación: se borra al cerrar la pestaña.')
+            : t('clara.privacidad', 'Te escucho solo con esta pantalla abierta y cuando ves el punto rojo. Lo que decís lo pasa a texto tu navegador (en Chrome lo procesa Google; en Edge, Microsoft; en Safari, Apple), y a Core Tienda llega solo el texto, que usa la misma IA que Don Tino para contestarte. No guardamos el audio ni la conversación: se borra al cerrar la pestaña.')}
           {servicioDeVoz && (
-            <>{' '}{t('clara.privacidadServidor', 'Mi voz la arma el servicio de voz de Microsoft (Azure) con el texto de mi respuesta, y en Firefox, que no pasa la voz a texto, Core Tienda le manda a ese servicio el audio de lo que decís. Tampoco se guarda.')}</>
+            <>{' '}{t('clara.privacidadServidor', 'Mi voz la arma el servicio de voz de Microsoft (Azure) con el texto de mi respuesta. Tampoco se guarda.')}</>
           )}
-          {' '}{t('clara.privacidadBusqueda', 'Si hace falta un dato de hoy, lo busco en internet y te digo de dónde lo saqué.')}
+          {busquedaWeb && (
+            <>{' '}{t('clara.privacidadBusqueda', 'Si hace falta un dato de hoy, lo busco en internet y te digo de dónde lo saqué.')}</>
+          )}
         </p>
       )}
     </div>
