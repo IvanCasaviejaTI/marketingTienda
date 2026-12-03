@@ -44,7 +44,8 @@ import {
 } from './turno'
 import {
   ARCHIVOS_DEL_MODELO, BYTES_TOTALES, DESCARGA_COLGADA_MS, MODELO_DEL_OIDO, MOTOR_DEL_OIDO, SIN_EMPEZAR, aMono, alAvisoDelOido, avance,
-  avanzar, bajoTodo, descargaNueva, faltaBajar, fijarRevision, limpiarLoQueEntendio, megas, motivoDelError, muestrasA16k, urlDelArchivo,
+  avanzar, bajaAlSaludar, bajoTodo, descargaNueva, faltaBajar, fijarRevision, hayEntradaDeAudio, limpiarLoQueEntendio, megas,
+  motivoDelError, muestrasA16k, urlDelArchivo,
   type FaseDelOido, type MensajeDelOido,
 } from './oido-local'
 
@@ -701,6 +702,20 @@ igual('…y si el error no lo dice: bajando, la descarga; armando el modelo, el 
   [motivoDelError('Unexpected end of data', false), motivoDelError('Unexpected end of data', true)], ['descarga', 'equipo'])
 
 igual('una descarga colgada se da por perdida a los 30 s sin avanzar', DESCARGA_COLGADA_MS, 30_000)
+
+// Antes de bajar: que haya micrófono y que el saludo no avise lo que no va a pasar.
+ok('con un micrófono conectado, hay entrada de audio',
+  hayEntradaDeAudio([{ kind: 'videoinput' }, { kind: 'audiooutput' }, { kind: 'audioinput' }]))
+ok('…con solo parlantes o cámara (o nada), no: no se baja nada',
+  !hayEntradaDeAudio([{ kind: 'audiooutput' }, { kind: 'videoinput' }]) && !hayEntradaDeAudio([]))
+const alSaludar = (o: Partial<Parameters<typeof bajaAlSaludar>[0]>) =>
+  bajaAlSaludar({ oido: 'local', fase: 'sin_empezar', faltan: BYTES_TOTALES, microfono: 'desconocido', ...o })
+igual('el saludo avisa lo que falta bajar (Firefox, sin saber del permiso)', alSaludar({}), BYTES_TOTALES)
+igual('…también si el permiso todavía no se pidió', alSaludar({ microfono: 'prompt' }), BYTES_TOTALES)
+igual('…con el micrófono bloqueado no avisa nada (no va a bajar)', alSaludar({ microfono: 'denied' }), 0)
+igual('…ni si ya está guardado, ni si ya está listo, ni con otro oído',
+  [alSaludar({ faltan: 0 }), alSaludar({ fase: 'listo' }), alSaludar({ oido: 'navegador' }), alSaludar({ oido: 'ninguno' })], [0, 0, 0, 0])
+igual('…mientras no se sabe cuánto falta, nada', alSaludar({ faltan: null }), 0)
 
 igual('a 16 kHz: 1,5 s son 24.000 muestras', muestrasA16k(1.5), 24_000)
 igual('…y nunca más de 30 s (lo que escucha Whisper de una vez)', muestrasA16k(45), 480_000)

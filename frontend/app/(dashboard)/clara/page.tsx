@@ -18,7 +18,7 @@ import {
   type CondicionesParaArrancar, type EstadoClara, type EventoDeClara,
 } from "@/lib/clara/estado";
 import { fueraDelCodigo, limpiarParaHablar, partirEnFrases, sinMarkdown } from "@/lib/clara/frases";
-import { avance, megas } from "@/lib/clara/oido-local";
+import { avance, bajaAlSaludar, hayEntradaDeAudio, megas } from "@/lib/clara/oido-local";
 import { elNavegadorNoAnda, elegirOido, esFirefox, type CondicionesDelOido } from "@/lib/clara/turno";
 import { useClara } from "@/store/clara";
 
@@ -97,6 +97,19 @@ async function permisoDelMicrofono(): Promise<Microfono> {
   } catch {
     // Firefox no deja preguntar por el micrófono.
     return "desconocido";
+  }
+}
+
+/**
+ * Si hay un micrófono conectado, con el permiso ya dado (el navegador no
+ * pregunta nada). Si no sabe decirlo, sí: lo dice después el oído.
+ */
+async function hayMicrofonoConectado(): Promise<boolean> {
+  try {
+    const dispositivos = await navigator.mediaDevices?.enumerateDevices?.();
+    return dispositivos ? hayEntradaDeAudio(dispositivos) : true;
+  } catch {
+    return true;
   }
 }
 
@@ -316,8 +329,9 @@ export default function ClaraPage() {
   }, [cancelarOidoDelNavegador, cancelarOidoQueGraba]);
   useEffect(() => { cancelarOidoRef.current = cancelarOido; }, [cancelarOido]);
 
-  // Lo que agrega al saludo: si el oído es el local y todavía falta bajarlo.
-  const faltaBajar = modoOido === "local" && oidoLocal.fase.fase !== "listo" ? oidoLocal.faltan ?? 0 : 0;
+  // Lo que agrega al saludo: si el oído es el local y todavía falta bajarlo
+  // (con el micrófono bloqueado no: no va a bajar nada).
+  const faltaBajar = bajaAlSaludar({ oido: modoOido, fase: oidoLocal.fase.fase, faltan: oidoLocal.faltan, microfono });
   useEffect(() => {
     avisoAlSaludar.current = faltaBajar > 0 ? avisoDeDescarga(megas(faltaBajar)) : "";
   }, [faltaBajar]);
@@ -334,10 +348,11 @@ export default function ClaraPage() {
 
   /**
    * Pide el micrófono en el toque, si todavía no se sabe (así el navegador
-   * pregunta una vez). Dice si hay micrófono con permiso.
+   * pregunta una vez). Dice si hay micrófono con permiso: con el permiso ya
+   * dado, si hay uno conectado (si no, el oído local bajaba los 94 MB igual).
    */
   const pedirMicrofono = useCallback((): Promise<boolean> => {
-    if (microfono === "granted") return Promise.resolve(true);
+    if (microfono === "granted") return hayMicrofonoConectado();
     if (microfono === "denied" || !navigator.mediaDevices?.getUserMedia) return Promise.resolve(false);
     return navigator.mediaDevices.getUserMedia({ audio: true })
       .then((s) => {

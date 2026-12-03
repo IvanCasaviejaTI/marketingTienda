@@ -15,6 +15,8 @@
  * Puro, sin React ni `window` y sin imports de fuera de lib/clara: lo prueba
  * `npm run test:clara`.
  */
+import type { CondicionesParaArrancar } from './estado'
+import type { OidoElegido } from './turno'
 
 // ---------------------------------------------------------------------------
 // El modelo
@@ -225,6 +227,36 @@ export function motivoDelError(detalle: string, yaBajoTodo: boolean): MotivoSinO
   if (DE_LA_RED.test(detalle)) return 'descarga'
   if (DEL_EQUIPO.test(detalle)) return 'equipo'
   return yaBajoTodo ? 'equipo' : 'descarga'
+}
+
+// ---------------------------------------------------------------------------
+// Antes de bajar
+// ---------------------------------------------------------------------------
+
+/**
+ * Si entre los dispositivos del navegador (enumerateDevices) hay una entrada
+ * de audio. Con el permiso del micrófono ya dado el navegador no pregunta
+ * nada, y sin esto bajaba igual los 94 MB sin un micrófono conectado
+ * (revisión del 03/12/2026).
+ */
+export function hayEntradaDeAudio(dispositivos: ReadonlyArray<{ kind: string }>): boolean {
+  return dispositivos.some(d => d.kind === 'audioinput')
+}
+
+/**
+ * Lo que el saludo avisa que va a bajar (bytes; 0: no avisa nada): solo si
+ * el oído es el local, todavía no está listo y falta algo, y si el micrófono
+ * no está bloqueado (sin permiso no baja nada: avisaría una descarga que no
+ * va a pasar).
+ */
+export function bajaAlSaludar(c: {
+  oido: OidoElegido | null
+  fase: FaseDelOido['fase']
+  faltan: number | null
+  microfono: CondicionesParaArrancar['microfono'] | null
+}): number {
+  if (c.oido !== 'local' || c.fase === 'listo' || c.microfono === 'denied') return 0
+  return c.faltan ?? 0
 }
 
 // ---------------------------------------------------------------------------
