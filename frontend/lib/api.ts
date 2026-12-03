@@ -1899,7 +1899,53 @@ export const preciosApi = {
 
   cotizacionDolar: () => api.get<CotizacionDolar>("/precios/cotizacion-dolar"),
 
+  // «Solo este producto» (Ivan, 03/12/2026): Doña Tina busca el elegido en
+  // las cadenas elegidas. Puede tener que buscar de nuevo en las que no lo
+  // trajeron: el servidor corta a los 45 s.
+  mismoProducto: (
+    producto: PublicacionPrecio,
+    candidatos: PublicacionPrecio[],
+    cadenas: string[],
+    signal?: AbortSignal,
+  ) =>
+    api.post<MismoProductoResponse>("/precios/mismo-producto", { producto, candidatos, cadenas }, { timeout: 90_000, signal }),
+
+  // «Comparar con Tienda Inglesa»: el mismo producto en nuestro catálogo.
+  equivalenteTi: (nombre: string, marca: string | null, codigos: string[], signal?: AbortSignal) =>
+    api.post<EquivalenteTiResponse>("/precios/equivalente-ti", { nombre, marca, codigos }, { timeout: 90_000, signal }),
+
 };
+
+export interface PublicacionPrecio {
+  tienda: string;
+  nombre: string;
+  marca: string | null;
+  barcode: string | null;
+}
+
+/** Cómo se supo que es el mismo producto. */
+export type ComoCoincide = "elegido" | "codigo" | "ia" | "modelo";
+
+/** Si se usó a Doña Tina: no hizo falta (alcanzó el código), la persona no
+ *  tiene el permiso, la usó, o falló (y se siguió por código de modelo). */
+export type EstadoIA = "no_hizo_falta" | "sin_permiso" | "usada" | "fallo";
+
+export interface MismoProductoResponse {
+  codigo: string | null;
+  coincidencias: { tienda: string; nombre: string; como: ComoCoincide }[];
+  nuevos: (ProductoVivo & { como: ComoCoincide })[];
+  sin_encontrar: string[];
+  sin_tiempo: string[];
+  ia: EstadoIA;
+  usage: AiTaskUsage;
+}
+
+export interface EquivalenteTiResponse {
+  producto: ProductoTi | null;
+  como: "codigo" | "ia" | "modelo" | null;
+  ia: EstadoIA;
+  usage: AiTaskUsage;
+}
 
 // ── Productos de Tienda Inglesa (03/12/2026) ─────────────────────────────────
 // El catálogo del e-commerce con precio y foto, de a 15. Las fotos se ven
@@ -1914,6 +1960,8 @@ export interface ProductoTi {
   oferta: number | null;
   foto_chica: string | null;
   foto_grande: string | null;
+  /** El código de barras, sin ceros adelante (03/12/2026, para «Comparar con Tienda Inglesa»). */
+  gtin?: string | null;
 }
 
 export interface BusquedaProductosTi {

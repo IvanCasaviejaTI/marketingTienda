@@ -1,9 +1,12 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as XLSX from "xlsx";
-import { preciosApi, type ProductoVivo } from "@/lib/api";
+import { preciosApi, type CotizacionDolar, type EquivalenteTiResponse, type MismoProductoResponse, type ProductoVivo } from "@/lib/api";
 import { fMoneyByCurrency } from "@/lib/format";
-import { Search, ExternalLink, Loader2, TrendingDown, Store, AlertTriangle, BarChart3, ArrowRight, ChevronDown, ChevronUp, SlidersHorizontal, Check, Download, X, Filter } from "lucide-react";
+import {
+  candidatosDe, codigosDe, diferenciaConTi, hayOtraMoneda, listaCorta, precioActualTi, resumenSolo, soloLasCoincidencias, textoDiferencia,
+} from "@/lib/precios/soloEste";
+import { Search, ExternalLink, Loader2, TrendingDown, Store, AlertTriangle, BarChart3, ArrowRight, ChevronDown, ChevronUp, SlidersHorizontal, Check, Download, X, Filter, Crosshair, Undo2, Scale, ImageOff } from "lucide-react";
 import { toast } from "sonner";
 import ComparisonModal from "@/components/precios/ComparisonModal";
 import TotalesPorMarcaModal from "@/components/precios/TotalesPorMarcaModal";
@@ -33,6 +36,49 @@ const CADENAS_TODAS    = [...CADENAS_DEFAULT, "LOi"];
 // en ComparisonModal.tsx, aplicado acá a la lista en sí (no a un gráfico).
 interface GroupedProducto extends ProductoVivo {
   _sucursales: ProductoVivo[];
+}
+
+// «Solo este producto» (Ivan, 03/12/2026): Doña Tina busca el producto
+// elegido en todas las cadenas elegidas y la lista queda solo con ese.
+// `anterior` es la lista de antes, para «Volver a todos» sin buscar de nuevo.
+interface SoloEste {
+  elegido: ProductoVivo;
+  // Para cortar el pedido si se busca otra cosa o se vuelve a la lista.
+  ctrl: AbortController;
+  buscando: boolean;
+  respuesta: MismoProductoResponse | null;
+  anterior: {
+    results: ProductoVivo[];
+    filterCadenas: Set<string>;
+    filterSucursal: string | null;
+    filterNombres: Set<string>;
+    sortMode: "relevancia" | "precio-asc" | "precio-desc";
+  };
+}
+
+// «Comparar con Tienda Inglesa»: el mismo producto en nuestro catálogo.
+interface ComparacionTi {
+  ctrl: AbortController;
+  estado: "buscando" | "listo" | "error";
+  respuesta: EquivalenteTiResponse | null;
+}
+
+// La foto de Tienda Inglesa viene directo de su servidor de fotos (como en
+// «Productos Tienda Inglesa»); si no carga, un ícono en su lugar.
+function FotoTi({ src, alt }: { src: string | null; alt: string }) {
+  const [rota, setRota] = useState(false);
+  if (!src || rota) {
+    return (
+      <div className="w-16 h-12 sm:w-20 sm:h-14 shrink-0 rounded-lg bg-white dark:bg-slate-800 flex items-center justify-center text-slate-300 dark:text-slate-600">
+        <ImageOff size={18} aria-label="Sin foto" />
+      </div>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- la foto viene directo del servidor de fotos de Tienda Inglesa
+    <img src={src} alt={alt} loading="lazy" decoding="async" onError={() => setRota(true)}
+      className="w-16 h-12 sm:w-20 sm:h-14 shrink-0 rounded-lg bg-white object-contain" />
+  );
 }
 
 // ── Skeleton ──────────────────────────────────────────────────────────────────
@@ -102,6 +148,10 @@ export default function PreciosPage() {
   const [queriedCadenas, setQueriedCadenas] = useState<string[]>(CADENAS_DEFAULT);
   const [showFuentes, setShowFuentes] = useState(false);
 
+  const [solo, setSolo] = useState<SoloEste | null>(null);
+  const [comparacionTi, setComparacionTi] = useState<ComparacionTi | null>(null);
+  const [cotizacion, setCotizacion] = useState<CotizacionDolar | null>(null);
+
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const fuentesRef = useRef<HTMLDivElement>(null);
@@ -113,6 +163,11 @@ export default function PreciosPage() {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    // Una búsqueda nueva deja de lado «Solo este producto».
+    solo?.ctrl.abort();
+    comparacionTi?.ctrl.abort();
+    setSolo(null);
+    setComparacionTi(null);
 
     setLoading(true);
     setStreaming(false);
@@ -192,7 +247,7 @@ export default function PreciosPage() {
       setLoading(false);
       setStreaming(false);
     }
-  }, [sourceCadenas]);
+  }, [sourceCadenas, solo, comparacionTi]);
 
   useEffect(() => { inputRef.current?.focus(); }, []);
 
@@ -238,6 +293,91 @@ export default function PreciosPage() {
       return next;
     });
   }
+
+  // ── «Solo este producto» (Ivan, 03/12/2026) ──────────────────────────────
+  // Doña Tina busca el producto de esa fila en las cadenas elegidas en
+  // «Fuentes» (primero por código de barras, sin IA; si no alcanza, comparando
+  // marca, modelo y tamaño) y la lista queda solo con ese producto.
+  // useCallback: se pasa a cada fila de la lista.
+  const soloEsteProducto = useCallback(async (p: GroupedProducto) => {
+    if (!results || !p.nombre || solo?.buscando) return;
+    comparacionTi?.ctrl.abort();
+    const ctrl = new AbortController();
+    const anterior = { results, filterCadenas, filterSucursal, filterNombres, sortMode };
+    // El código puede venir en otra sucursal de la misma fila.
+    const elegido: ProductoVivo = { ...p, barcode: p._sucursales.find((s) => s.barcode)?.barcode ?? p.barcode };
+    setComparacionTi(null);
+    setSolo({ elegido, ctrl, buscando: true, respuesta: null, anterior });
+    try {
+      const { data } = await preciosApi.mismoProducto(
+        { tienda: elegido.tienda, nombre: p.nombre, marca: elegido.marca, barcode: elegido.barcode },
+        candidatosDe(results),
+        Array.from(sourceCadenas),
+        ctrl.signal,
+      );
+      if (ctrl.signal.aborted) return;
+      const nuevos: ProductoVivo[] = data.nuevos;
+      setResults(soloLasCoincidencias(results, data.coincidencias, nuevos));
+      setFilterCadenas(new Set());
+      setFilterSucursal(null);
+      setFilterNombres(new Set());
+      setSortMode("precio-asc");
+      setSolo({ elegido, ctrl, buscando: false, respuesta: data, anterior });
+    } catch {
+      if (ctrl.signal.aborted) return;
+      toast.error(t("precios.solo.error"));
+      setSolo(null);
+    }
+  }, [results, solo, comparacionTi, filterCadenas, filterSucursal, filterNombres, sortMode, sourceCadenas, t]);
+
+  // «Volver a todos»: la lista de antes, tal cual, sin buscar de nuevo.
+  function volverATodos() {
+    solo?.ctrl.abort();
+    comparacionTi?.ctrl.abort();
+    if (solo) {
+      setResults(solo.anterior.results);
+      setFilterCadenas(solo.anterior.filterCadenas);
+      setFilterSucursal(solo.anterior.filterSucursal);
+      setFilterNombres(solo.anterior.filterNombres);
+      setSortMode(solo.anterior.sortMode);
+    }
+    setSolo(null);
+    setComparacionTi(null);
+  }
+
+  // «Comparar con Tienda Inglesa»: el mismo producto en nuestro catálogo, por
+  // los códigos de barras de lo encontrado o, si no, confirmado por Doña Tina.
+  async function compararConTi() {
+    if (!solo || solo.buscando || !results) return;
+    comparacionTi?.ctrl.abort();
+    const ctrl = new AbortController();
+    setComparacionTi({ ctrl, estado: "buscando", respuesta: null });
+    try {
+      const marca = solo.elegido.marca ?? results.find((r) => r.marca)?.marca ?? null;
+      const { data } = await preciosApi.equivalenteTi(solo.elegido.nombre ?? "", marca, codigosDe(results), ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      setComparacionTi({ ctrl, estado: "listo", respuesta: data });
+      // Para comparar precios en otra moneda hace falta la cotización del BROU.
+      if (data.producto && !cotizacion && hayOtraMoneda(results, data.producto.moneda)) {
+        preciosApi.cotizacionDolar()
+          .then(({ data: c }) => setCotizacion(c))
+          .catch(() => { /* sin cotización esas filas no muestran la diferencia */ });
+      }
+    } catch {
+      if (ctrl.signal.aborted) return;
+      setComparacionTi({ ctrl, estado: "error", respuesta: null });
+    }
+  }
+
+  const productoTi = comparacionTi?.respuesta?.producto ?? null;
+  const precioTi = productoTi ? precioActualTi(productoTi) : null;
+  const resumen = solo?.respuesta ? resumenSolo(solo.respuesta) : null;
+  const etiquetas = (lista: string[]) => lista.map((c) => CADENA_CONFIG[c]?.label ?? c);
+  // «FarmaShop, Botiga, Pigalle, Black Dog y 8 más»: con 15 cadenas la lista entera no entra.
+  const nombresDeCadenas = (lista: string[]) => {
+    const { visibles, resto } = listaCorta(etiquetas(lista));
+    return visibles.join(", ") + (resto > 0 ? ` ${t("precios.solo.yMas", { count: resto })}` : "");
+  };
 
   // Conteo por cadena una sola vez — se reusa para ordenar los chips (más
   // resultados primero, mucho más útil que orden alfabético con 13 cadenas) y
@@ -583,6 +723,122 @@ export default function PreciosPage() {
       {isActive && filtroListo && (
         <div className="flex-1 min-h-0 flex flex-col gap-2">
 
+          {/* «Solo este producto»: qué producto es, cómo se encontró y la
+              vuelta a la lista completa. */}
+          {solo && (
+            <div className="shrink-0 rounded-xl border border-brand-200 dark:border-brand-800 bg-brand-50/70 dark:bg-brand-950/30 px-3.5 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2" aria-live="polite">
+              {solo.buscando
+                ? <Loader2 size={15} className="animate-spin text-brand-600 dark:text-brand-400 shrink-0" />
+                : <Crosshair size={15} className="text-brand-600 dark:text-brand-400 shrink-0" />}
+              <div className="min-w-0 flex-1 basis-56">
+                <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 break-words">
+                  {solo.buscando
+                    ? t("precios.solo.buscando", { nombre: solo.elegido.nombre })
+                    : t("precios.solo.titulo", { nombre: solo.elegido.nombre })}
+                </p>
+                {solo.respuesta && resumen && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    {[
+                      t("precios.solo.enCadenas", { count: cadenas.length }),
+                      resumen.codigo > 0 && t("precios.solo.porCodigo", { count: resumen.codigo }),
+                      resumen.ia > 0 && t("precios.solo.porIa", { count: resumen.ia }),
+                      resumen.modelo > 0 && t("precios.solo.porModelo", { count: resumen.modelo }),
+                      resumen.nuevos > 0 && t("precios.solo.nuevos", { count: resumen.nuevos }),
+                    ].filter(Boolean).join(" · ")}
+                  </p>
+                )}
+                {solo.respuesta && solo.respuesta.sin_encontrar.length > 0 && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400" title={etiquetas(solo.respuesta.sin_encontrar).join(", ")}>
+                    {t("precios.solo.noEsta", { cadenas: nombresDeCadenas(solo.respuesta.sin_encontrar) })}
+                  </p>
+                )}
+                {solo.respuesta && solo.respuesta.sin_tiempo.length > 0 && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400" title={etiquetas(solo.respuesta.sin_tiempo).join(", ")}>
+                    {t("precios.solo.sinTiempo", { cadenas: nombresDeCadenas(solo.respuesta.sin_tiempo) })}
+                  </p>
+                )}
+                {solo.respuesta?.ia === "sin_permiso" && (
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500">{t("precios.solo.sinIa")}</p>
+                )}
+                {solo.respuesta?.ia === "fallo" && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400">{t("precios.solo.iaFallo")}</p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                {!solo.buscando && !comparacionTi && (
+                  <button
+                    onClick={compararConTi}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-brand-600 text-white hover:bg-brand-700 transition-colors"
+                  >
+                    <Scale size={13} />
+                    {t("precios.solo.comparar")}
+                  </button>
+                )}
+                <button
+                  onClick={volverATodos}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
+                >
+                  <Undo2 size={13} />
+                  {t("precios.solo.volver")}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* «Comparar con Tienda Inglesa»: nuestro producto, arriba de la lista. */}
+          {solo && comparacionTi && (
+            <div className="shrink-0 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 shadow-sm" aria-live="polite">
+              {comparacionTi.estado === "buscando" && (
+                <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <Loader2 size={13} className="animate-spin shrink-0" />
+                  {t("precios.solo.ti.buscando")}
+                </p>
+              )}
+              {comparacionTi.estado === "error" && (
+                <p className="flex flex-wrap items-center gap-2 text-xs text-amber-600 dark:text-amber-400">
+                  <AlertTriangle size={13} className="shrink-0" />
+                  {t("precios.solo.ti.error")}
+                  <button onClick={compararConTi} className="font-semibold underline">{t("precios.solo.ti.reintentar")}</button>
+                </p>
+              )}
+              {comparacionTi.estado === "listo" && !productoTi && (
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="font-medium text-slate-700 dark:text-slate-200">{t("precios.solo.ti.noEsta")}</p>
+                  {comparacionTi.respuesta?.ia === "sin_permiso" && <p className="mt-0.5">{t("precios.solo.ti.noEstaSinIa")}</p>}
+                </div>
+              )}
+              {productoTi && (
+                <div className="flex items-center gap-3">
+                  <FotoTi src={productoTi.foto_chica} alt={productoTi.nombre} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400">
+                      Tienda Inglesa · {t("precios.solo.ti.sku", { sku: productoTi.sku })}
+                    </p>
+                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 leading-snug line-clamp-2">{productoTi.nombre}</p>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                      {comparacionTi.respuesta?.como === "codigo" && t("precios.solo.ti.porCodigo")}
+                      {comparacionTi.respuesta?.como === "ia" && t("precios.solo.ti.porIa")}
+                      {comparacionTi.respuesta?.como === "modelo" && t("precios.solo.ti.porModelo")}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    {productoTi.oferta !== null && (
+                      <span className="text-[10px] font-bold bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400 px-1.5 py-0.5 rounded-full">
+                        {t("precios.solo.ti.oferta")}
+                      </span>
+                    )}
+                    <p className="text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                      {precioTi !== null ? fMoneyByCurrency(precioTi, productoTi.moneda) : "—"}
+                    </p>
+                    {productoTi.oferta !== null && productoTi.precio !== null && (
+                      <p className="text-[11px] text-slate-400 line-through tabular-nums">{fMoneyByCurrency(productoTi.precio, productoTi.moneda)}</p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Barra de control — chips en su propia fila (necesitan todo el
               ancho para no amontonarse) y los controles debajo, separados. */}
           <div className="shrink-0 flex flex-col gap-2.5">
@@ -753,7 +1009,18 @@ export default function PreciosPage() {
           )}
 
           {/* Contenedor scrolleable */}
-          <div className="flex-1 min-h-0 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden flex flex-col shadow-sm">
+          <div
+            // Otra clave = otra lista: al entrar o salir de «Solo este
+            // producto» arranca de arriba y no donde había quedado.
+            key={solo?.respuesta ? "solo" : "todos"}
+            aria-busy={!!solo?.buscando}
+            // En el celular lo de arriba (filtros, el aviso de «Solo este
+            // producto», la tarjeta de Tienda Inglesa) ya ocupa la pantalla:
+            // sin un alto mínimo la lista quedaba en cero y no se veía nada.
+            className={`flex-1 min-h-[65vh] sm:min-h-0 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden flex flex-col shadow-sm transition-opacity ${
+              solo?.buscando ? "opacity-50 pointer-events-none" : ""
+            }`}
+          >
 
             {/* Skeleton */}
             {loading && (!results || results.length === 0) && (
@@ -812,6 +1079,11 @@ export default function PreciosPage() {
                     const isCheap = !!cheapest && filterCadenas.size === 0 && p._sucursales.includes(cheapest);
                     const borderCfg = CADENA_CONFIG[p.tienda];
                     const agrupada = p._sucursales.length > 1;
+                    // Contra el precio actual de Tienda Inglesa, si se comparó.
+                    const dif = productoTi && precioTi !== null
+                      ? diferenciaConTi(p.precio, p.moneda, precioTi, productoTi.moneda, cotizacion)
+                      : null;
+                    const difRedonda = dif !== null ? Math.round(dif) : 0;
 
                     return (
                       <div
@@ -832,7 +1104,7 @@ export default function PreciosPage() {
                               </span>
                             )}
                           </div>
-                          <div className="flex items-center gap-1.5 mt-0.5">
+                          <div className="flex items-center flex-wrap gap-x-1.5 gap-y-1 mt-0.5">
                             <CadenaBadge tienda={p.tienda} />
                             {agrupada ? (
                               <button
@@ -856,6 +1128,17 @@ export default function PreciosPage() {
                                 {t("precios.actuallyFrom")} {CADENA_CONFIG[p.tienda_real]?.label ?? p.tienda_real}
                               </span>
                             )}
+                            {!solo && p.nombre && (
+                              <button
+                                onClick={() => soloEsteProducto(p)}
+                                title={t("precios.solo.ayuda")}
+                                className="sm:ml-1 inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full text-slate-500 dark:text-slate-400 hover:bg-brand-50 dark:hover:bg-brand-950/40 hover:text-brand-600 dark:hover:text-brand-400 transition-colors shrink-0"
+                              >
+                                <Crosshair size={11} />
+                                <span className="hidden sm:inline">{t("precios.solo.boton")}</span>
+                                <span className="sm:hidden">{t("precios.solo.botonCorto")}</span>
+                              </button>
+                            )}
                           </div>
                         </div>
 
@@ -873,6 +1156,30 @@ export default function PreciosPage() {
                           </div>
                           {hasDesc && (
                             <span className="text-[11px] text-slate-400 line-through">{fMoneyByCurrency(p.precio_lista!, p.moneda)}</span>
+                          )}
+                          {productoTi && precioTi !== null && p.precio !== null && (
+                            dif !== null ? (
+                              <span
+                                title={difRedonda > 0
+                                  ? t("precios.solo.ti.masCara", { pct: difRedonda })
+                                  : difRedonda < 0
+                                    ? t("precios.solo.ti.masBarata", { pct: Math.abs(difRedonda) })
+                                    : t("precios.solo.ti.igual")}
+                                className={`block w-fit ml-auto mt-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums ${
+                                  difRedonda > 0
+                                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400"
+                                    : difRedonda < 0
+                                      ? "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400"
+                                      : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                }`}
+                              >
+                                {textoDiferencia(dif)} <span className="font-medium opacity-70">{t("precios.solo.ti.vsTi")}</span>
+                              </span>
+                            ) : (
+                              <span title={t("precios.solo.ti.sinCotizacion")} className="block mt-0.5 text-[10px] text-slate-400">
+                                — {t("precios.solo.ti.vsTi")}
+                              </span>
+                            )
                           )}
                         </div>
 
@@ -1101,7 +1408,13 @@ export default function PreciosPage() {
       )}
 
       {showChart && (
-        <ComparisonModal items={visible} onClose={() => setShowChart(false)} termino={lastQuery} />
+        <ComparisonModal
+          items={visible}
+          onClose={() => setShowChart(false)}
+          termino={lastQuery}
+          // Con «Comparar con Tienda Inglesa», «Nuestro precio» ya viene puesto.
+          nuestroPrecio={productoTi && precioTi !== null ? { precio: precioTi, moneda: productoTi.moneda, sku: productoTi.sku } : null}
+        />
       )}
 
       {/* Con el gráfico abierto, ComparisonModal ya monta su propia mascota

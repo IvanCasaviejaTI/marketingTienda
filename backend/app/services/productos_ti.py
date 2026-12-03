@@ -15,7 +15,9 @@ Cómo está hecho, por pedido de Ivan:
   POR_PAGINA productos y cada foto se pide recién cuando se ve.
 
 Lo que se toma del feed: id (el SKU interno, el mismo número de la foto:
-370 → P000370-1.jpg), title, price, sale_price e image_link. El resto
+370 → P000370-1.jpg), title, price, sale_price, image_link y gtin (el código
+de barras: con él «Comparar con Tienda Inglesa», en Buscar precios, encuentra
+el mismo producto que tiene la competencia; ver mismo_producto.py). El resto
 (descripción, stock, proveedor…) no se guarda.
 """
 
@@ -37,6 +39,8 @@ from typing import Callable, Iterable
 
 import requests
 
+from app.services.codigos_de_barras import codigo_util
+
 log = logging.getLogger(__name__)
 
 FEED_URL = "https://rr.imasdev.com/fb/seofb.csv"
@@ -56,6 +60,8 @@ TOPE_FOTO_BYTES = 8 * 1024 * 1024
 TOPE_NO_ENCONTRADOS = 200
 
 _COLUMNAS = {"sku": "id", "nombre": "title", "precio": "price", "oferta": "sale_price", "foto": "image_link"}
+# Las que pueden faltar sin que el feed se considere roto.
+_COLUMNAS_OPCIONALES = {"gtin": "gtin"}
 _PRECIO = re.compile(r"^([A-Za-z]{3})(?:\s+([\d.,]+))?$")
 # image_link trae «https://…/images/large/P000370-1.jpg?20230503164232,Nombre-Del-Producto-».
 # Se guarda solo el archivo (P000370-1.jpg?20230503164232) y la URL se arma
@@ -83,6 +89,10 @@ class Producto:
     oferta: float | None
     foto: str | None   # solo el archivo: «P000370-1.jpg?20230503164232»
     clave: str         # el nombre normalizado, para buscar
+    # El código de barras normalizado (codigos_de_barras.normalizar_codigo):
+    # «07730197003661» → «7730197003661». None si el feed no lo trae o trae
+    # algo que no es un código (el feed pone «1» cuando no lo tiene).
+    gtin: str | None = None
 
 
 @dataclass
@@ -92,6 +102,9 @@ class Catalogo:
     actualizado: datetime
     cargado_en: float  # time.monotonic() del momento en que se cargó
     _busquedas: OrderedDict = field(default_factory=OrderedDict, repr=False)
+    # Ivan (03/12/2026), «Comparar con Tienda Inglesa»: el producto por su
+    # código de barras. Si dos SKUs comparten código (combos), queda el primero.
+    por_gtin: dict[str, Producto] = field(default_factory=dict)
 
 
 # ── Lectura del feed ──────────────────────────────────────────────────────────
@@ -147,9 +160,11 @@ def leer_catalogo(lineas: Iterable[str], ahora: datetime | None = None) -> Catal
         faltan = [col for col in _COLUMNAS.values() if col not in encabezado]
         raise ErrorDeCatalogo(f"El feed ya no trae las columnas: {', '.join(faltan)}.")
     ultima = max(i.values())
+    opcionales = {clave: encabezado.index(col) for clave, col in _COLUMNAS_OPCIONALES.items() if col in encabezado}
 
     productos: list[Producto] = []
     por_sku: dict[str, Producto] = {}
+    por_gtin: dict[str, Producto] = {}
     for fila in lector:
         if len(fila) <= ultima:
             continue
@@ -159,6 +174,8 @@ def leer_catalogo(lineas: Iterable[str], ahora: datetime | None = None) -> Catal
         nombre = " ".join(fila[i["nombre"]].split())
         moneda, precio = leer_precio(fila[i["precio"]])
         moneda_oferta, oferta = leer_precio(fila[i["oferta"]])
+        columna_gtin = opcionales.get("gtin")
+        gtin = codigo_util(fila[columna_gtin]) if columna_gtin is not None and columna_gtin < len(fila) else None
         p = Producto(
             sku=sku,
             nombre=nombre,
@@ -167,15 +184,19 @@ def leer_catalogo(lineas: Iterable[str], ahora: datetime | None = None) -> Catal
             oferta=oferta,
             foto=archivo_de_foto(fila[i["foto"]]),
             clave=normalizar(nombre),
+            gtin=gtin,
         )
         productos.append(p)
         por_sku[sku] = p
+        if gtin:
+            por_gtin.setdefault(gtin, p)
 
     return Catalogo(
         productos=productos,
         por_sku=por_sku,
         actualizado=ahora or datetime.now(timezone.utc),
         cargado_en=time.monotonic(),
+        por_gtin=por_gtin,
     )
 
 
@@ -315,6 +336,7 @@ def como_json(p: Producto) -> dict:
         "oferta": p.oferta,
         "foto_chica": url_de_foto(p.foto, FOTO_CHICA),
         "foto_grande": url_de_foto(p.foto, FOTO_GRANDE),
+        "gtin": p.gtin,
     }
 
 
