@@ -12,6 +12,10 @@ Lo que se cambió del original (diciembre de 2026, equipo de Core Tienda):
 - Se dejaron solo los 67 gestos de la cara que se usan: los 15 visemas y los 52
   de ARKit.
 - La piel, un poco más bronceada, y la remera, de otro color.
+- En la costura entre el pecho y la remera, las normales de los dos lados
+  quedan iguales y suavizadas (dos anillos de vértices de cada lado): el borde
+  del escote de la remera doblaba 40° a 100° y se veía como un arco claro
+  sobre el saco. La forma no cambia.
 - En la plataforma, la ropa se ve como un saco con una blusa (se pinta al
   dibujarla: `frontend/components/clara/escena3d.ts`).
 
