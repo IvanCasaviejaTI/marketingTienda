@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, EmailStr, Field
 from app.schemas.auth import _validate_password_strength
-from sqlalchemy import delete, select, desc, func, text, update
+from sqlalchemy import case, delete, or_, select, desc, func, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -1264,6 +1264,12 @@ async def list_audit_log(
 # Uso/costo de IA
 # ---------------------------------------------------------------------------
 
+# Las filas que no guardan tokens en la entrada: la voz y el oído de Clara
+# (Azure: caracteres y segundos de audio) y sus búsquedas web (cuántas). Su
+# costo sí suma; en «Tokens de entrada» no van (revisión del 03/12/2026: hasta
+# 20.000 caracteres de voz por persona por día contaban como tokens).
+_NO_SON_TOKENS = or_(AIUsageLog.provider == "azure", AIUsageLog.model == "web_search")
+
 @router.get("/ai-usage/summary")
 async def ai_usage_summary(
     date_from: date | None = None,
@@ -1286,8 +1292,8 @@ async def ai_usage_summary(
     total_cost, total_input, total_output = (await db.execute(
         select(
             func.coalesce(func.sum(AIUsageLog.estimated_cost_usd), 0),
-            func.coalesce(func.sum(AIUsageLog.input_tokens), 0),
-            func.coalesce(func.sum(AIUsageLog.output_tokens), 0),
+            func.coalesce(func.sum(case((_NO_SON_TOKENS, 0), else_=AIUsageLog.input_tokens)), 0),
+            func.coalesce(func.sum(case((_NO_SON_TOKENS, 0), else_=AIUsageLog.output_tokens)), 0),
         ).where(*filters)
     )).one()
 

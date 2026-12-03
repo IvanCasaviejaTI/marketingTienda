@@ -542,3 +542,46 @@ def test_lo_del_entorno_de_pruebas_sigue_sin_clave_de_azure():
     assert Settings.model_fields["AZURE_SPEECH_REGION"].default == "eastus"
     assert Settings.model_fields["CLARA_VOZ"].default == "es-UY-ValentinaNeural"
     assert json.dumps(clara_voz.FORMATO_DE_SALIDA) == '"audio-24khz-48kbitrate-mono-mp3"'
+
+
+def test_uso_de_ia_no_cuenta_caracteres_segundos_ni_busquedas_como_tokens():
+    """Revisión del 03/12/2026: las filas de la voz (caracteres), el oído
+    (segundos) y las búsquedas (cuántas) guardan eso en input_tokens, y el
+    resumen de Administración → Uso de IA lo sumaba como «Tokens de
+    entrada». El costo sí suma; los tokens, solo los de verdad. Con una base
+    SQLite en memoria y la consulta de la ruta, tal cual."""
+    from datetime import date, datetime, timezone
+    from decimal import Decimal
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    import app.models.user  # noqa: F401  (la tabla de la clave foránea)
+    from app.api.routes import admin
+    from app.models.ai_usage_log import AIUsageLog
+
+    motor = create_engine("sqlite://")
+    AIUsageLog.__table__.create(motor)
+    dia = datetime(2026, 12, 3, 15, tzinfo=timezone.utc)
+    with Session(motor) as s:
+        s.add_all([
+            AIUsageLog(feature="clara", provider="anthropic", model="claude-sonnet-5", input_tokens=1_000,
+                       output_tokens=200, estimated_cost_usd=Decimal("0.004"), created_at=dia),
+            AIUsageLog(feature="clara_voz", provider="azure", model="tts-neural", input_tokens=20_000,
+                       output_tokens=0, estimated_cost_usd=Decimal("0.3"), created_at=dia),
+            AIUsageLog(feature="clara_oido", provider="azure", model="stt-corto", input_tokens=1_200,
+                       output_tokens=0, estimated_cost_usd=Decimal("0.333"), created_at=dia),
+            AIUsageLog(feature="clara_busqueda", provider="anthropic", model="web_search", input_tokens=2,
+                       output_tokens=0, estimated_cost_usd=Decimal("0.02"), created_at=dia),
+        ])
+        s.commit()
+
+        class SesionAsincrona:
+            async def execute(self, consulta):
+                return s.execute(consulta)
+
+        resumen = asyncio.run(admin.ai_usage_summary(
+            date_from=date(2026, 12, 1), date_to=date(2026, 12, 31), user_id=None, _=None, db=SesionAsincrona()))
+    assert (resumen["total_input_tokens"], resumen["total_output_tokens"]) == (1_000, 200)
+    assert resumen["total_cost_usd"] == pytest.approx(0.657)
+    assert {f["feature"] for f in resumen["by_feature"]} == {"clara", "clara_voz", "clara_oido", "clara_busqueda"}
