@@ -122,6 +122,8 @@ async def estado(
     return {
         "activa": clara.disponible(), "tope_por_dia": tope, "usados_hoy": usados,
         "voz_del_servidor": del_servidor, "oido_del_servidor": del_servidor,
+        # Si puede buscar en internet (lo dice «¿Qué pasa con lo que digo?»).
+        "busqueda_web": clara.disponible() and clara.con_busqueda(),
     }
 
 
@@ -154,7 +156,12 @@ async def hablar(
         secciones = [s.titulo for s in guia.secciones_para(current_user, await guia.tiene_local(db, current_user))]
     except Exception:
         secciones = None
-    herramientas = clara.herramientas()
+    # La búsqueda web, con lo que le queda hoy a esta persona (CLARA_BUSQUEDAS_POR_DIA).
+    restantes = None
+    tope_de_busquedas = settings.CLARA_BUSQUEDAS_POR_DIA
+    if tope_de_busquedas > 0 and clara.con_busqueda():
+        restantes = tope_de_busquedas - await clara.busquedas_de_hoy(db, current_user.id)
+    herramientas = clara.herramientas(restantes)
     system = clara.system(
         current_user, datetime.now(URUGUAY), secciones,
         tiene_don_tino=externos.puede_tener(current_user, "ai.don_tino"), por_voz=body.por_voz,

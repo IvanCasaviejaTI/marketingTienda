@@ -190,9 +190,16 @@ def con_busqueda() -> bool:
     return bool(settings.CLARA_BUSQUEDA_WEB) and time.monotonic() >= _busqueda_apagada_hasta
 
 
-def herramientas() -> list[dict]:
-    """Las herramientas de la respuesta: la búsqueda web, o ninguna."""
-    return [BUSQUEDA_WEB] if con_busqueda() else []
+def herramientas(restantes: int | None = None) -> list[dict]:
+    """Las herramientas de la respuesta: la búsqueda web, o ninguna.
+    `restantes`: las búsquedas que le quedan hoy a quien habla (None, sin
+    tope); con menos de BUSQUEDAS_POR_TURNO, la respuesta puede hacer solo
+    esas, y con ninguna, contesta sin buscar."""
+    if not con_busqueda() or (restantes is not None and restantes <= 0):
+        return []
+    if restantes is None or restantes >= BUSQUEDAS_POR_TURNO:
+        return [BUSQUEDA_WEB]
+    return [{**BUSQUEDA_WEB, "max_uses": restantes}]
 
 
 def apagar_busqueda() -> None:
@@ -381,3 +388,9 @@ async def registrar_busquedas(user_id: int | None, cuantas: int) -> None:
 async def usos_de_hoy(db, user_id: int) -> int:
     """Cuántas veces le habló hoy (desde las 0 h de Uruguay) esa persona."""
     return await ai_usage_service.usos_de_hoy(db, user_id, FEATURE, inicio_del_dia())
+
+
+async def busquedas_de_hoy(db, user_id: int) -> int:
+    """Cuántas búsquedas web hizo hoy (desde las 0 h de Uruguay) para esa
+    persona: la suma de las filas de clara_busqueda."""
+    return await ai_usage_service.suma_de_hoy(db, user_id, FEATURE_BUSQUEDA, inicio_del_dia())

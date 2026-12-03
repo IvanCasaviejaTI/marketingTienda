@@ -139,6 +139,12 @@ def test_las_herramientas_y_la_busqueda_apagada(monkeypatch):
     monkeypatch.setattr(settings, "CLARA_BUSQUEDA_WEB", True)
     clara.apagar_busqueda()  # la API la rechazó: por una hora, no
     assert clara.herramientas() == []
+    monkeypatch.setattr(clara, "_busqueda_apagada_hasta", 0.0)
+    # Con las búsquedas que le quedan hoy a quien habla.
+    assert clara.herramientas(5) == [clara.BUSQUEDA_WEB]
+    assert clara.herramientas(1) == [{**clara.BUSQUEDA_WEB, "max_uses": 1}]
+    assert clara.herramientas(0) == [] and clara.herramientas(-3) == []
+    assert clara.BUSQUEDA_WEB["max_uses"] == clara.BUSQUEDAS_POR_TURNO  # no se tocó el de siempre
 
 
 def test_las_fuentes_salen_de_las_citas_sin_repetir_y_solo_http():
@@ -259,7 +265,7 @@ class _ApiQueNoSeLlama:
         raise AssertionError("No tenía que llamar a la IA")
 
 
-def _app(usuario, monkeypatch, api=None, *, usados=0):
+def _app(usuario, monkeypatch, api=None, *, usados=0, busquedas=0):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from slowapi import _rate_limit_exceeded_handler
@@ -280,7 +286,8 @@ def _app(usuario, monkeypatch, api=None, *, usados=0):
     class SesionFalsa:
         async def scalar(self, consulta, *_a, **_k):
             consultas.append(consulta)
-            return usados
+            # Las búsquedas de hoy (clara_busqueda) o las veces que le habló (clara).
+            return busquedas if "clara_busqueda" in consulta.compile().params.values() else usados
 
         async def execute(self, *_a, **_k):  # guia.tiene_local: no tiene local
             return SimpleNamespace(first=lambda: None)
@@ -307,6 +314,7 @@ def _app(usuario, monkeypatch, api=None, *, usados=0):
     monkeypatch.setattr(settings, "CLARA_ACTIVA", True)
     monkeypatch.setattr(settings, "CLARA_POR_DIA_Y_PERSONA", 150)
     monkeypatch.setattr(settings, "CLARA_BUSQUEDA_WEB", True)
+    monkeypatch.setattr(settings, "CLARA_BUSQUEDAS_POR_DIA", 20)
     monkeypatch.setattr(settings, "AZURE_SPEECH_KEY", "")
     monkeypatch.setattr(clara, "_busqueda_apagada_hasta", 0.0)
     monkeypatch.setattr(ia_cliente, "cliente_anthropic", cliente_de_la_ia)
@@ -337,7 +345,7 @@ def test_quien_tiene_el_permiso_y_el_superadmin_ven_el_estado(monkeypatch):
         r = app.cliente.get("/clara/estado")
         assert r.status_code == 200, r.text
         assert r.json() == {"activa": True, "tope_por_dia": 150, "usados_hoy": 0,
-                            "voz_del_servidor": False, "oido_del_servidor": False}
+                            "voz_del_servidor": False, "oido_del_servidor": False, "busqueda_web": True}
 
 
 def test_una_cuenta_externa_no_le_habla_aunque_tenga_el_permiso_en_la_lista(monkeypatch):
@@ -508,6 +516,7 @@ def test_con_el_tope_en_cero_habla_sin_contar(monkeypatch):
 
     app = _app(ANA, monkeypatch, sim.ApiGrabada([sim.mensaje([sim.texto("Dale.")])]), usados=10_000)
     monkeypatch.setattr(settings, "CLARA_POR_DIA_Y_PERSONA", 0)
+    monkeypatch.setattr(settings, "CLARA_BUSQUEDAS_POR_DIA", 0)
     r = app.cliente.post("/clara/hablar", json=PEDIDO)
     assert r.status_code == 200 and _dicho(_eventos(r)) == "Dale."
     assert app.consultas == []
@@ -838,6 +847,41 @@ def test_sin_la_busqueda_prendida_no_ofrece_la_herramienta(monkeypatch):
     (pedido,) = api.pedidos
     assert "tools" not in pedido
     assert "Ahora no podés buscar en internet" in pedido["system"][1]["text"]
+
+
+def test_las_busquedas_tienen_tope_por_persona_y_por_dia(monkeypatch):
+    """Revisión del 03/12/2026: las búsquedas no tenían tope propio; con las
+    150 respuestas del día y 2 búsquedas cada una eran US$3 por persona solo
+    en búsquedas. Con CLARA_BUSQUEDAS_POR_DIA (20) agotado contesta sin
+    buscar; con una sola libre, la respuesta puede hacer una."""
+    import ia_simulada as sim
+    from app.core.config import settings
+
+    def pedido_con(busquedas: int, tope: int = 20) -> dict:
+        api = sim.ApiGrabada([sim.mensaje([sim.texto("Dale.")])])
+        app = _app(ANA, monkeypatch, api, busquedas=busquedas)
+        monkeypatch.setattr(settings, "CLARA_BUSQUEDAS_POR_DIA", tope)
+        r = app.cliente.post("/clara/hablar", json=PEDIDO)
+        assert r.status_code == 200 and _dicho(_eventos(r)) == "Dale."
+        (pedido,) = api.pedidos
+        return pedido
+
+    agotadas = pedido_con(20)
+    assert "tools" not in agotadas
+    assert "Ahora no podés buscar en internet" in agotadas["system"][1]["text"]
+    assert [h["max_uses"] for h in pedido_con(19)["tools"]] == [1]
+    assert pedido_con(0)["tools"] == [clara.BUSQUEDA_WEB]
+    # Sin tope, no se cuenta.
+    assert pedido_con(1_000, tope=0)["tools"] == [clara.BUSQUEDA_WEB]
+
+
+def test_el_estado_dice_si_puede_buscar(monkeypatch):
+    from app.core.config import settings
+
+    app = _app(ANA, monkeypatch)
+    assert app.cliente.get("/clara/estado").json()["busqueda_web"] is True
+    monkeypatch.setattr(settings, "CLARA_BUSQUEDA_WEB", False)
+    assert app.cliente.get("/clara/estado").json()["busqueda_web"] is False
 
 
 def _cliente_con_manejador(manejar):
