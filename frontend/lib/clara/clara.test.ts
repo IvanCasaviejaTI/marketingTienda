@@ -34,6 +34,10 @@ import {
   nivelEn, queHacerConLaPrimera, remuestrear, trasUnFalloDelServidor, wavPcm16, type FraseEnCola,
 } from './audio'
 import {
+  MotorDeVoz, type AudioDeLaVoz, type Caida, type PuertosDeLaVoz, type RespuestaDeVoz, type VistaDeLaVoz,
+} from './motor-de-voz'
+import type { FraseQueSuena } from './audio'
+import {
   SILENCIO_FIN_DE_TURNO_MS, SILENCIO_PARA_REEMPEZAR_MS, TURNO_MAXIMO_MS, UMBRAL_MINIMO, elNavegadorNoAnda, elegirOido, esFirefox,
   esVoz, nuevoDetector, paso, reempezar, type CondicionesDelOido, type EventoDelTurno,
 } from './turno'
@@ -717,8 +721,196 @@ async function laLecturaDeLaRespuesta() {
   igual('si se aborta el pedido, tira (lo resuelve quien llama) y no dijo nada a medias', [tiro, dicho], [true, []])
 }
 
+// ---------------------------------------------------------------------------
+// La cola de la voz del servidor (MotorDeVoz), con dobles del <audio> y del
+// pedido. Revisión del 03/12/2026: no tenía ninguna prueba automática (el
+// orden, la caída al navegador a mitad de respuesta, callar, salir).
+
+/** Un <audio> de mentira: anota lo que suena; `terminar()` es el fin de la frase. */
+class AudioFalso implements AudioDeLaVoz {
+  src = ''
+  currentTime = 0
+  duration = NaN
+  onended: ((ev: Event) => unknown) | null = null
+  onerror: ((ev: Event | string) => unknown) | null = null
+  sonados: string[] = []
+  pausas = 0
+  bloqueado = false
+  play() {
+    if (this.bloqueado) return Promise.reject(Object.assign(new Error('bloqueado'), { name: 'NotAllowedError' }))
+    this.sonados.push(this.src)
+    return Promise.resolve()
+  }
+  pause() { this.pausas++ }
+  removeAttribute(nombre: string) { if (nombre === 'src') this.src = '' }
+  terminar() { this.onended?.(new Event('ended')) }
+  romper() { this.onerror?.(new Event('error')) }
+}
+
+type PedidoFalso = { texto: string; signal: AbortSignal; responder: (r: RespuestaDeVoz) => void }
+
+function armarMotor() {
+  const audio = new AudioFalso()
+  const pedidos: PedidoFalso[] = []
+  const textoDeLaUrl = new Map<string, string>()
+  const soltadas: string[] = []
+  const vistas: VistaDeLaVoz[] = []
+  const caidas: Caida[] = []
+  const reloj = { current: { frase: null as FraseQueSuena | null, frases: 0 } }
+  let n = 0
+  const puertos: PuertosDeLaVoz = {
+    pedirVoz: (texto, signal) => new Promise(responder => pedidos.push({ texto, signal, responder })),
+    medirAudio: async () => ({ envolvente: { niveles: [0, 1, 1, 0], msPorPaso: 20 }, duracionMs: 80 }),
+    crearAudio: () => audio,
+    urlDe: datos => {
+      const url = `blob:${++n}`
+      textoDeLaUrl.set(url, new TextDecoder().decode(datos as ArrayBuffer))
+      return url
+    },
+    soltarUrl: url => { soltadas.push(url) },
+    ahora: () => 0,
+  }
+  const motor = new MotorDeVoz(reloj, v => vistas.push(v), c => caidas.push(c), puertos)
+  const texto = (url: string) => textoDeLaUrl.get(url) ?? ''
+  return { motor, audio, pedidos, soltadas, vistas, caidas, reloj, texto }
+}
+const audioDe = (texto: string): RespuestaDeVoz => ({
+  ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode(texto).buffer as ArrayBuffer, json: async () => null,
+})
+const errorDe = (status: number, cuerpo: unknown = null): RespuestaDeVoz => ({
+  ok: false, status, arrayBuffer: async () => new ArrayBuffer(0), json: async () => cuerpo,
+})
+const tic = () => new Promise(r => setTimeout(r, 0))
+
+async function laColaDeLaVozDelServidor() {
+  console.log('La cola de la voz del servidor (MotorDeVoz)')
+
+  // A, B y C: B llega antes que A, pero suenan en orden.
+  const a = armarMotor()
+  a.motor.decir('Frase A.')
+  a.motor.decir('Frase B.')
+  a.motor.decir('Frase C.')
+  igual('pide dos a la vez', a.pedidos.map(p => p.texto), ['Frase A.', 'Frase B.'])
+  ok('…y ya dice que habla', a.vistas[a.vistas.length - 1].hablando)
+  a.pedidos[1].responder(audioDe('Frase B.'))
+  await tic()
+  igual('si B llega antes que A, no suena nada todavía', a.audio.sonados.length, 0)
+  igual('…y pide C (sigue habiendo dos en vuelo)', a.pedidos.map(p => p.texto), ['Frase A.', 'Frase B.', 'Frase C.'])
+  a.pedidos[0].responder(audioDe('Frase A.'))
+  await tic()
+  igual('llega A: suena A', a.texto(a.audio.src), 'Frase A.')
+  ok('…la boca sigue la frase A, con el reloj del audio', a.reloj.current.frase?.texto === 'Frase A.' && !!a.reloj.current.frase?.reloj)
+  igual('…y se ve la frase A', a.vistas[a.vistas.length - 1].fraseActual, 'Frase A.')
+  a.pedidos[2].responder(audioDe('Frase C.'))
+  await tic()
+  let termino = 0
+  a.motor.terminar(() => termino++)
+  a.audio.terminar()
+  await tic()
+  igual('termina A: suena B', a.texto(a.audio.src), 'Frase B.')
+  a.audio.terminar()
+  await tic()
+  igual('termina B: suena C', a.texto(a.audio.src), 'Frase C.')
+  igual('…y todavía no avisó que terminó', termino, 0)
+  a.audio.terminar()
+  await tic()
+  igual('A, B y C, en orden', a.audio.sonados.map(a.texto), ['Frase A.', 'Frase B.', 'Frase C.'])
+  igual('al final avisa una sola vez', termino, 1)
+  ok('…deja de hablar y suelta la boca', !a.vistas[a.vistas.length - 1].hablando && a.reloj.current.frase === null)
+  igual('…y suelta las tres URL', a.soltadas.length, 3)
+  igual('…sin pasarle nada al navegador', a.caidas.length, 0)
+  a.motor.destruir()
+
+  // B no llega (Azure caído): B y C, al navegador, después de A.
+  const b = armarMotor()
+  b.motor.decir('Frase A.')
+  b.motor.decir('Frase B.')
+  b.motor.decir('Frase C.')
+  b.pedidos[0].responder(audioDe('Frase A.'))
+  await tic()
+  b.pedidos[1].responder(errorDe(502))
+  await tic()
+  igual('si B falla, A sigue sonando', b.texto(b.audio.src), 'Frase A.')
+  igual('…y no se cae a mitad de A', b.caidas.length, 0)
+  let fin = 0
+  b.motor.terminar(() => fin++)
+  b.audio.terminar()
+  await tic()
+  igual('termina A: B y C las dice el navegador', b.caidas.map(c => c.pendientes.map(p => p.hablar)), [['Frase B.', 'Frase C.']])
+  igual('…solo por esta respuesta', b.caidas[0]?.hasta, 'por_esta_respuesta')
+  ok('…con el aviso de que terminó (lo da el navegador)', !!b.caidas[0]?.alTerminar && fin === 0)
+  ok('…y el pedido de C, cortado', b.pedidos[2]?.signal.aborted === true)
+  igual('…sin volver a sonar nada', b.audio.sonados.length, 1)
+  b.motor.destruir()
+
+  // El 429: el tope del día deja la voz del servidor por la visita; el límite por minuto, no.
+  for (const [nombre, cuerpo, hasta] of [
+    ['el tope del día', { detail: 'Por hoy…', tope: 'del_dia' }, 'por_la_visita'],
+    ['el límite por minuto', { error: 'Rate limit exceeded: 60 per 1 minute' }, 'por_esta_respuesta'],
+  ] as const) {
+    const c = armarMotor()
+    c.motor.decir('Frase A.')
+    c.pedidos[0].responder(errorDe(429, cuerpo))
+    await tic()
+    igual(`un 429 por ${nombre}: ${hasta}`, c.caidas.map(x => [x.hasta, x.pendientes.length]), [[hasta, 1]])
+    c.motor.destruir()
+  }
+
+  // Callar: corta el audio y lo que faltaba pedir, sin avisos.
+  const d = armarMotor()
+  d.motor.decir('Frase A.')
+  d.motor.decir('Frase B.')
+  d.pedidos[0].responder(audioDe('Frase A.'))
+  await tic()
+  let avisado = 0
+  d.motor.terminar(() => avisado++)
+  d.motor.callar()
+  ok('callar pausa el audio', d.audio.pausas === 1)
+  ok('…corta el pedido de B', d.pedidos[1].signal.aborted)
+  ok('…deja de hablar y suelta la boca', !d.vistas[d.vistas.length - 1].hablando && d.reloj.current.frase === null)
+  d.pedidos[1].responder(audioDe('Frase B.'))
+  d.audio.terminar()
+  await tic()
+  igual('…y después no suena ni avisa nada', [d.audio.sonados.length, avisado, d.caidas.length], [1, 0, 0])
+
+  // Salir de la página: lo mismo, y el <audio> sin fuente.
+  const e = armarMotor()
+  e.motor.decir('Frase A.')
+  e.pedidos[0].responder(audioDe('Frase A.'))
+  await tic()
+  e.motor.destruir()
+  ok('al salir, pausa el audio y le saca la fuente', e.audio.pausas === 1 && e.audio.src === '')
+
+  // El navegador no la deja sonar sin un toque: «Tocá para escucharla».
+  const f = armarMotor()
+  f.audio.bloqueado = true
+  f.motor.decir('Frase A.')
+  f.pedidos[0].responder(audioDe('Frase A.'))
+  await tic()
+  ok('bloqueada: lo dice', f.vistas[f.vistas.length - 1].bloqueada)
+  f.audio.bloqueado = false
+  f.motor.desbloquear()
+  await tic()
+  igual('…en el toque, suena lo que faltaba', f.audio.sonados.map(f.texto), ['Frase A.'])
+  ok('…y ya no está bloqueada', !f.vistas[f.vistas.length - 1].bloqueada)
+  f.motor.destruir()
+
+  // El audio no se puede reproducir: esa frase y las que siguen, al navegador.
+  const g = armarMotor()
+  g.motor.decir('Frase A.')
+  g.motor.decir('Frase B.')
+  g.pedidos[0].responder(audioDe('Frase A.'))
+  g.pedidos[1].responder(audioDe('Frase B.'))
+  await tic()
+  g.audio.romper()
+  await tic()
+  igual('si el audio se rompe, A y B al navegador', g.caidas.map(c => c.pendientes.map(p => p.hablar)), [['Frase A.', 'Frase B.']])
+  g.motor.destruir()
+}
+
 laLecturaDeLaRespuesta()
-  .catch(e => { fallos++; console.log(`  FALLA la lectura de la respuesta tiró: ${e}`) })
+  .then(laColaDeLaVozDelServidor)
+  .catch(e => { fallos++; console.log(`  FALLA una prueba asíncrona tiró: ${e}`) })
   .then(() => {
     if (fallos) { console.log(`\n${fallos} prueba(s) fallaron`); process.exit(1) }
     console.log('\nclara: todo bien')
