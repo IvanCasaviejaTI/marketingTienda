@@ -16,7 +16,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 
 ## En curso
 
-**Noche del 03/12** (rama `nocturno/2026-12-03`; pedido de Ivan del 01/12; elegidas, construidas por Bruno y en prueba con Ramiro): 1) que «hoy» use el día de Uruguay (`hoyIso()`/`diaDeHoy()` de `frontend/lib/calendario/fechas.ts` desde `diaEnUruguay()`, con prueba de la medianoche); 2) H-133 (pestañas de Tinín cortadas en el celular); 3) H-134 («Arrastrá» en el celular en Validación de RRSS). Sofía confirmó en pantalla el 03/12 que H-133 y H-134 seguían pasando. Siguen descriptos en Abiertos hasta que entren a `main`.
+**Noche del 03/12** (rama `nocturno/2026-12-03`; pedido de Ivan del 01/12; las tres en VERDE, PR #125, informe enviado): 1) que «hoy» use el día de Uruguay (`hoyIso()`/`diaDeHoy()` de `frontend/lib/calendario/fechas.ts` desde `diaEnUruguay()`, con prueba de la medianoche); 2) H-133 (pestañas de Tinín cortadas en el celular); 3) H-134 («Arrastrá» en el celular en Validación de RRSS). Sofía confirmó en pantalla el 03/12 que H-133 y H-134 seguían pasando. Siguen descriptos en Abiertos hasta que entren a `main`.
 
 **Puesta al día (03/12, verificado con `git log origin/main`):** ya están en `main` los PR #105 (noche del 01/12), #106 (link y nombres de pedidos), #108 (tarjetas, parte 1), #112 y #113 (Redexpres: aviso al local, confirmar dentro de la pantalla, buscador en la Planilla, «Volver a abrir» y meses tocables) y #124 (los archivos de la agencia se nombran solos: pieza + medida). Lo que se vio en pantalla el 03/12:
 - **Pasan a Hechos:** H-002 (#105), H-131 y H-135 (#106), H-094 (ya no pasa con las tarjetas del #108) y H-098 (cuatro noches sin repetirse).
