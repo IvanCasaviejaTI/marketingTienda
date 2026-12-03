@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject } from 'react'
 import type { RelojDeBoca } from './CaraDeClara'
-import { MS_POR_UNIDAD, calibrar, lineaDeVisemas, msDeIndice, unidadesDeFrase } from '@/lib/clara/visemas'
+import {
+  CLAVE_RITMO_DE_VOCES, MS_POR_UNIDAD, calibrar, guardarRitmo, lineaDeVisemas, ritmoGuardado, unidadesDeFrase,
+} from '@/lib/clara/visemas'
+import { fraseQueEmpieza, sinAvisos, trasAvisoDePalabra } from '@/lib/clara/audio'
 import { elegirVoz, trasUnErrorDeVoz, vocesEnCastellano } from '@/lib/clara/voces'
 
 /**
@@ -27,9 +30,13 @@ import { elegirVoz, trasUnErrorDeVoz, vocesEnCastellano } from '@/lib/clara/voce
  *   llega un error «not-allowed», queda `bloqueada` (la página muestra «Tocá
  *   para escucharla» y en el toque `desbloquear()` repite lo que no salió).
  *
- * Para la boca, cada frase deja en el `reloj` cuándo empezó y su línea de
- * visemas; con el aviso de cada palabra (`boundary`, donde lo hay) se vuelve a
- * enganchar, y al terminar se calibra cuánto dura una unidad con esta voz.
+ * Para la boca, cada frase deja en el `reloj` cuándo empezó, su texto y su
+ * línea de visemas; con el aviso de cada palabra (`boundary`, donde lo hay)
+ * se vuelve a enganchar sin saltos (la boca nunca va para atrás y espera al
+ * principio de la palabra siguiente si va adelantada: lib/clara/audio.ts), y
+ * al terminar se calibra cuánto dura una unidad con esta voz. Lo calibrado
+ * se guarda por voz para la próxima visita (03/12/2026: antes cada visita
+ * arrancaba con 62 ms por unidad y las voces de Windows van a ~82).
  */
 
 /** Una voz para elegir en Ajustes. */
@@ -109,6 +116,22 @@ function leerPreferida(): string | null {
   }
 }
 
+function leerRitmos(): string | null {
+  try {
+    return localStorage.getItem(CLAVE_RITMO_DE_VOCES)
+  } catch {
+    return null
+  }
+}
+
+function guardarRitmos(valor: string) {
+  try {
+    localStorage.setItem(CLAVE_RITMO_DE_VOCES, valor)
+  } catch {
+    // Sin almacenamiento, se vuelve a calibrar en la próxima visita.
+  }
+}
+
 export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara {
   const todas = useSyncExternalStore(suscribirVoces, vocesDelNavegador, () => SIN_VOCES)
   const hayVozDelNavegador = useSyncExternalStore(sinSuscripcion, hayVozEnElNavegador, noEnElServidor)
@@ -137,7 +160,15 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
   const enCastellano = useMemo(() => vocesEnCastellano(todas), [todas])
   const vozElegida = useMemo(() => elegirVoz(todas, preferida), [todas, preferida])
   const vozRef = useRef<SpeechSynthesisVoice | null>(null)
-  useEffect(() => { vozRef.current = vozElegida }, [vozElegida])
+  // Si la voz avisa cada palabra (lo aprendido en otras visitas): así la boca la espera desde la primera frase.
+  // null: todavía no se sabe (la primera vez con esta voz).
+  const avisaPalabras = useRef<boolean | null>(null)
+  useEffect(() => {
+    vozRef.current = vozElegida
+    const ritmo = vozElegida ? ritmoGuardado(leerRitmos(), vozElegida.voiceURI) : null
+    msPorUnidad.current = ritmo?.ms ?? MS_POR_UNIDAD
+    avisaPalabras.current = ritmo ? ritmo.avisos : null
+  }, [vozElegida])
 
   const disponible: boolean | null = !hayVozDelNavegador
     ? false
@@ -201,7 +232,7 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
       if (actual.current !== u) return
       yaSono.current = true
       inicio = performance.now()
-      reloj.current.frase = { inicio, linea, desfase: 0 }
+      reloj.current.frase = fraseQueEmpieza(inicio, linea, frase.hablar, avisaPalabras.current)
       reloj.current.frases += 1
       setFraseActual(frase.mostrar)
       clearTimeout(vigia.current)
@@ -219,16 +250,24 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
       if (actual.current !== u || !inicio) return
       if (e.name && e.name !== 'word') return
       const ahora = performance.now()
-      // Sin un aviso en los primeros 300 ms, esta frase va solo con el reloj.
-      if (conAvisos === null) conAvisos = ahora - inicio <= BOUNDARY_A_TIEMPO_MS
       const f = reloj.current.frase
+      // Sin un aviso en los primeros 300 ms, esta frase va solo con el reloj (y sin esperar palabras).
+      if (conAvisos === null) {
+        conAvisos = ahora - inicio <= BOUNDARY_A_TIEMPO_MS
+        if (!conAvisos && f) reloj.current.frase = sinAvisos(f, ahora)
+      }
       if (!conAvisos || !f) return
-      reloj.current.frase = { ...f, desfase: (ahora - inicio) - msDeIndice(linea, e.charIndex) }
+      // Se re-engancha con la palabra sin saltar (antes la boca volvía para atrás y repetía letras).
+      reloj.current.frase = trasAvisoDePalabra(f, e.charIndex, ahora)
     }
     u.onend = () => {
       if (actual.current !== u) return
       const dura = performance.now() - inicio
-      if (inicio && dura > 200) msPorUnidad.current = calibrar(msPorUnidad.current, dura, unidadesDeFrase(frase.hablar))
+      if (inicio && dura > 200) {
+        msPorUnidad.current = calibrar(msPorUnidad.current, dura, unidadesDeFrase(frase.hablar))
+        avisaPalabras.current = conAvisos === true
+        guardarRitmos(guardarRitmo(leerRitmos(), voz.voiceURI, { ms: msPorUnidad.current, avisos: avisaPalabras.current }))
+      }
       soltarActual()
       reloj.current.frase = null
       siguiente()

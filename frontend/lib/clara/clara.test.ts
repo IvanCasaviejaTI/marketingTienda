@@ -34,6 +34,8 @@ import { bocaEn, canalDeBoca, planDeBoca, relojSuave, salidaDeBoca, seguirReloj,
 import { Vida, campana, curvaDeParpadeo, fbm, resorte, ruido, senalesNuevas } from './vida'
 import { AMPLITUD, Captura } from './captura'
 import type { Cara } from './estado'
+import { fraseQueEmpieza, palabraSiguiente, sinAvisos, topeDeLaFrase, trasAvisoDePalabra } from './audio'
+import { guardarRitmo, ritmoGuardado } from './visemas'
 import {
   aPedir, bordesDeLaVoz, envolvente, esElTopeDelDia, estirarLinea, formatoDeGrabacion, lineaParaElAudio, marcar, msDeLaFrase,
   nivelDeLaFrase,
@@ -597,6 +599,51 @@ let quieto = 100
 for (let i = 0; i < 60; i++) quieto = seguirReloj(r3dC, 1, 100, 16.7)
 ok(`con la voz en pausa, la boca no se escapa (${Math.round(quieto - 100)} ms de más)`, quieto - 100 <= 61)
 igual('otra frase: arranca de cero', seguirReloj(r3dC, 2, 10, 16), 10)
+
+console.log('La voz del navegador: el reloj que se re-engancha con cada palabra')
+const lineaV = lineaDeVisemas(FRASE3D)
+const conTope = fraseQueEmpieza(1000, lineaV, FRASE3D, true)
+igual('la palabra siguiente: de «Hola» a «soy», de «Clara.» a «En» (sin el ¿), y después de la última, ninguna',
+  [palabraSiguiente(FRASE3D, 0), palabraSiguiente(FRASE3D, 10), palabraSiguiente(FRASE3D, 34)], [6, 18, -1])
+ok('si la voz avisa palabras, la boca espera en reposo a que se oiga la primera (el start llega antes)',
+  !!conTope.tope && conTope.tope.ms === 0 && msDeLaFrase(conTope, 1150) === 0 && topeDeLaFrase(conTope, 1150) === 0)
+ok('…salvo que pase el tiempo de espera: sigue a velocidad normal desde ahí',
+  msDeLaFrase(conTope, conTope.tope!.hasta + 100) === 100)
+const conSoy = trasAvisoDePalabra(conTope, 0, 1156)
+ok('con el aviso de la primera palabra, arranca y espera al principio de «soy»',
+  msDeLaFrase(conSoy, 1156) === 0 && conSoy.tope!.ms === msDeIndice(lineaV, 6) && msDeLaFrase(conSoy, 1156 + 650) === msDeIndice(lineaV, 6))
+ok('una voz que no avisa: sin espera', !fraseQueEmpieza(0, lineaV, FRASE3D, false).tope && topeDeLaFrase(fraseQueEmpieza(0, lineaV, FRASE3D, false), 9) === Infinity)
+ok('una voz que no se sabe si avisa: espera poco (200 ms)', fraseQueEmpieza(0, lineaV, FRASE3D, null).tope!.hasta === 200)
+// Avisos medidos en Edge con «Microsoft Helena» (los de Opera en Windows): la línea estimada va más rápido que la voz.
+const HELENA: [number, number][] = [[0, 156], [6, 856], [10, 1106], [18, 2306], [21, 2456], [25, 2606], [28, 2706], [34, 3007]]
+let fv = fraseQueEmpieza(0, lineaV, FRASE3D, true)
+let ultimo = -Infinity
+let atras = 0
+let saltos = 0
+let k3 = 0
+for (let t = 0; t <= 3900; t += 5) {
+  while (k3 < HELENA.length && HELENA[k3][1] <= t) { fv = trasAvisoDePalabra(fv, HELENA[k3][0], t); k3++ }
+  const m = msDeLaFrase(fv, t)
+  if (m < ultimo - 1e-6) atras++
+  if (m - ultimo > 60) saltos++
+  ultimo = m
+}
+ok(`con los avisos de Helena, la boca nunca va para atrás (${atras} veces) ni salta (${saltos})`, atras === 0 && saltos <= 1)
+// Con el aviso de «Hola», la boca espera al principio de «soy» hasta que la voz llega ahí.
+const enHola = trasAvisoDePalabra(fraseQueEmpieza(0, lineaV, FRASE3D, null), 0, 156)
+const enSoy = trasAvisoDePalabra(enHola, 6, 856)
+ok(`con el aviso de «Hola», la boca espera a la voz en «soy» y sigue juntas (${Math.round(msDeLaFrase(enSoy, 1056) - msDeIndice(lineaV, 6) - 200)} ms de diferencia)`,
+  msDeLaFrase(enHola, 840) <= msDeIndice(lineaV, 6) + 1 && Math.abs(msDeLaFrase(enSoy, 1056) - (msDeIndice(lineaV, 6) + 200)) < 60)
+const tarde = trasAvisoDePalabra(fraseQueEmpieza(0, lineaV, FRASE3D, false), 10, 50)
+igual('si la voz arrancó antes de avisar (los avisos llegan juntos), salta a la palabra', msDeLaFrase(tarde, 50), msDeIndice(lineaV, 10))
+const sinAv = sinAvisos(conTope, 1300)
+ok('una frase sin avisos: sin tope y desde donde iba', !sinAv.tope && msDeLaFrase(sinAv, 1300) === msDeLaFrase(conTope, 1300))
+igual('el ritmo de cada voz se guarda y se lee', ritmoGuardado(guardarRitmo(null, 'voz-a', { ms: 81.96, avisos: true }), 'voz-a'), { ms: 82, avisos: true })
+igual('lo guardado roto o de otra voz: nada', [ritmoGuardado('{roto', 'voz-a'), ritmoGuardado('{"voz-b":{"ms":"x"}}', 'voz-b'), ritmoGuardado(null, 'voz-a')], [null, null, null])
+igual('…entre 35 y 110', ritmoGuardado('{"v":{"ms":500,"avisos":false}}', 'v'), { ms: 110, avisos: false })
+let muchas: string | null = null
+for (let i = 0; i < 20; i++) muchas = guardarRitmo(muchas, `voz-${i}`, { ms: 70, avisos: false })
+igual('se recuerdan las últimas 12 voces', [Object.keys(JSON.parse(muchas!)).length, ritmoGuardado(muchas, 'voz-0'), !!ritmoGuardado(muchas, 'voz-19')], [12, null, true])
 
 console.log('La cara 3D: resortes y ruido')
 const xr = [0], vr = [0]

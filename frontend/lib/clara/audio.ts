@@ -65,17 +65,128 @@ export type FraseQueSuena = {
   inicio: number
   linea: Tramo[]
   desfase: number
-  /** La frase (para afinar las consonantes en la cara 3D). */
+  /** La frase (las sílabas de la boca 3D salen de acá). */
   texto?: string
   /** Con audio del servidor: en qué ms de la frase va el audio. */
   reloj?: () => number
   /** Con audio del servidor: su volumen. */
   envolvente?: Envolvente
+  /**
+   * Con la voz del navegador, después de re-engancharse con una palabra: en
+   * `t` (performance.now) la boca iba por el ms `ms` de la línea. Desde ahí
+   * se acerca a la voz de a poco, sin saltar y sin ir para atrás.
+   */
+  ancla?: { t: number; ms: number }
+  /**
+   * La boca no pasa del principio de la palabra siguiente (`ms` de la línea)
+   * hasta que la voz avisa que la empezó, o hasta `hasta` (performance.now):
+   * si va adelantada, espera con la boca en reposo en vez de decir de más.
+   */
+  tope?: { ms: number; hasta: number }
 }
 
-/** En qué ms de la frase se está: el reloj del audio si lo hay; si no, desde que empezó, con el desfase de la voz. */
+/** Yendo adelantada, la boca avanza a esta velocidad hasta que la voz la alcanza. */
+export const RITMO_ADELANTADA = 0.5
+/** Yendo atrasada, recupera el atraso en unos ms como estos (hasta 3 veces más rápido). */
+export const RECUPERAR_MS = 250
+/** Atrasada en más que esto, salta (pasa al empezar la frase: la voz arrancó antes de avisar). */
+export const SALTO_DEL_RELOJ_MS = 350
+/** Cuánto espera la boca al principio de la palabra siguiente si la voz no la avisa. */
+export const ESPERA_DE_PALABRA_MS = 350
+
+/**
+ * En qué ms de la frase se está: el reloj del audio si lo hay; si no, desde
+ * que empezó, con el desfase de la voz. Con la voz del navegador nunca va
+ * para atrás: cada aviso de palabra deja un `ancla` y desde ahí se acerca a
+ * la voz de a poco (antes se re-enganchaba de golpe y la boca repetía letras,
+ * medido el 03/12/2026: saltos de -126 a -296 ms con las voces de Windows).
+ */
 export function msDeLaFrase(f: FraseQueSuena, ahora: number): number {
-  return f.reloj ? f.reloj() : ahora - f.inicio - f.desfase
+  if (f.reloj) return f.reloj()
+  const voz = ahora - f.inicio - f.desfase
+  let ms = voz
+  if (f.ancla) {
+    const dt = Math.max(0, ahora - f.ancla.t)
+    const error = f.ancla.ms - (f.ancla.t - f.inicio - f.desfase)
+    if (error > 0) ms = Math.max(voz, f.ancla.ms + dt * RITMO_ADELANTADA)
+    else if (error < 0) ms = Math.min(voz, f.ancla.ms + dt * (1 + Math.min(2, -error / RECUPERAR_MS)))
+  }
+  return Math.min(ms, topeDeLaFrase(f, ahora))
+}
+
+/** Dónde empieza la palabra que sigue a la del índice `indice` (o -1 si es la última). */
+export function palabraSiguiente(texto: string, indice: number): number {
+  const letra = (c: string | undefined) => !!c && /[\p{L}\p{N}]/u.test(c)
+  let i = Math.max(0, indice)
+  while (i < texto.length && !letra(texto[i])) i++
+  while (i < texto.length && letra(texto[i])) i++
+  while (i < texto.length && !letra(texto[i])) i++
+  return i < texto.length ? i : -1
+}
+
+/** El ms de la línea donde empieza la letra `indice` (la primera que suena desde ahí). */
+function msDeLetra(linea: Tramo[], indice: number): number {
+  for (const t of linea) if (t.indice >= indice) return t.desde
+  return linea.length ? linea[linea.length - 1].hasta : 0
+}
+
+/** El tope de la palabra que sigue a `indice`: hasta cuándo la boca espera ahí si la voz no avisa. */
+function topeDespuesDe(f: FraseQueSuena, indice: number, ahora: number, msDeLaPalabra: number): FraseQueSuena['tope'] {
+  if (!f.texto) return undefined
+  const sig = palabraSiguiente(f.texto, indice)
+  if (sig < 0) return undefined
+  const ms = msDeLetra(f.linea, sig)
+  return { ms, hasta: ahora + Math.max(0, ms - msDeLaPalabra) + ESPERA_DE_PALABRA_MS }
+}
+
+/**
+ * Cuánto espera la boca la primera palabra de una voz que todavía no se sabe
+ * si avisa. Las voces de Windows avisan `start` unos 150 ms antes de que se
+ * oiga algo (medido con Helena: la primera palabra llega a los 156 ms).
+ */
+export const ESPERA_PRIMERA_PALABRA_MS = 200
+
+/**
+ * La frase al empezar a sonar. `avisos`: si esta voz avisa cada palabra
+ * (true), si no (false) o si no se sabe todavía (null). Si avisa (o puede
+ * avisar), la boca espera a la primera palabra con los labios en reposo: el
+ * `start` llega antes de que se oiga la voz.
+ */
+export function fraseQueEmpieza(inicio: number, linea: Tramo[], texto: string, avisos: boolean | null): FraseQueSuena {
+  const f: FraseQueSuena = { inicio, linea, desfase: 0, texto }
+  if (avisos === false || !linea.length) return f
+  const primera = /[\p{L}\p{N}]/u.test(texto[0] ?? '') ? 0 : palabraSiguiente(texto, 0)
+  f.tope = { ms: msDeLetra(linea, Math.max(0, primera)), hasta: inicio + (avisos ? ESPERA_DE_PALABRA_MS : ESPERA_PRIMERA_PALABRA_MS) }
+  return f
+}
+
+/** Hasta qué ms de la línea puede ir la boca ahora (Infinity si no espera ninguna palabra). */
+export function topeDeLaFrase(f: FraseQueSuena, ahora: number): number {
+  if (!f.tope || f.reloj) return Infinity
+  return f.tope.ms + Math.max(0, ahora - f.tope.hasta)
+}
+
+/**
+ * La frase después de que la voz avisó que empieza la palabra de la letra
+ * `indice`: el reloj apunta a esa palabra pero arranca de donde iba la boca
+ * (sin saltos), y la boca espera al principio de la palabra siguiente.
+ */
+export function trasAvisoDePalabra(f: FraseQueSuena, indice: number, ahora: number): FraseQueSuena {
+  const seVe = msDeLaFrase(f, ahora)
+  const msPalabra = msDeLetra(f.linea, indice)
+  const desfase = (ahora - f.inicio) - msPalabra
+  const atraso = msPalabra - seVe
+  const nueva: FraseQueSuena = { ...f, desfase, ancla: atraso > SALTO_DEL_RELOJ_MS ? undefined : { t: ahora, ms: seVe } }
+  nueva.tope = topeDespuesDe(nueva, indice, ahora, msPalabra)
+  // Si la boca ya pasó el principio de la palabra siguiente, espera donde está (nunca para atrás).
+  if (nueva.tope && nueva.tope.ms < seVe) nueva.tope.ms = seVe
+  return nueva
+}
+
+/** Sin avisos de palabra en esta frase: el reloj sigue solo (sin tope), desde donde iba. */
+export function sinAvisos(f: FraseQueSuena, ahora: number): FraseQueSuena {
+  if (!f.tope) return f
+  return { ...f, tope: undefined, ancla: { t: ahora, ms: msDeLaFrase(f, ahora) } }
 }
 
 /** El volumen de la frase en el ms `ms`, o null si no hay audio (la voz del navegador). */

@@ -123,7 +123,48 @@ export function msDeIndice(linea: Tramo[], indice: number): number {
 export function calibrar(msPorUnidad: number, duracionMs: number, unidades: number): number {
   if (!(unidades > 0) || !(duracionMs > 0)) return msPorUnidad
   const medido = Math.min(110, Math.max(35, duracionMs / unidades))
-  return Math.min(110, Math.max(35, 0.7 * msPorUnidad + 0.3 * medido))
+  // Mitad y mitad: con lo guardado por voz (useVozDeClara) llega al ritmo de la voz en dos o tres frases.
+  return Math.min(110, Math.max(35, 0.5 * msPorUnidad + 0.5 * medido))
+}
+
+/**
+ * Lo que se aprendió de cada voz del navegador, para la próxima visita: los
+ * ms por unidad (cuánto tarda en decir una letra) y si avisa cada palabra.
+ * Así la primera frase ya arranca con el ritmo de esa voz (las de Windows
+ * van a unos 82 ms por unidad y el valor de arranque es 62).
+ */
+export type RitmoDeVoz = { ms: number; avisos: boolean }
+
+export const CLAVE_RITMO_DE_VOCES = 'clara-ritmo-de-voces'
+/** Cuántas voces se recuerdan (las últimas usadas). */
+const VOCES_RECORDADAS = 12
+
+/** Lo guardado para la voz `uri`, o null (lo guardado puede venir roto: se valida). */
+export function ritmoGuardado(guardado: string | null, uri: string): RitmoDeVoz | null {
+  try {
+    const todo = JSON.parse(guardado ?? '{}') as Record<string, unknown>
+    const r = todo?.[uri] as Partial<RitmoDeVoz> | undefined
+    if (!r || typeof r.ms !== 'number' || !Number.isFinite(r.ms)) return null
+    return { ms: Math.min(110, Math.max(35, r.ms)), avisos: r.avisos === true }
+  } catch {
+    return null
+  }
+}
+
+/** Lo guardado con el ritmo de `uri` puesto al día (la última usada queda al final; se recuerdan 12). */
+export function guardarRitmo(guardado: string | null, uri: string, ritmo: RitmoDeVoz): string {
+  let todo: Record<string, RitmoDeVoz> = {}
+  try {
+    const previo = JSON.parse(guardado ?? '{}')
+    if (previo && typeof previo === 'object' && !Array.isArray(previo)) todo = previo
+  } catch {
+    todo = {}
+  }
+  delete todo[uri]
+  todo[uri] = { ms: Math.round(ritmo.ms * 10) / 10, avisos: ritmo.avisos }
+  const claves = Object.keys(todo)
+  for (const k of claves.slice(0, Math.max(0, claves.length - VOCES_RECORDADAS))) delete todo[k]
+  return JSON.stringify(todo)
 }
 
 /** Un número con un decimal, sin «-0.0» (así los strings son estables). */
