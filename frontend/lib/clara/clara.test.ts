@@ -27,7 +27,7 @@ import { bloquesDeTexto, fueraDelCodigo } from './frases'
 import { fuentesValidas } from './eventos'
 import {
   COLOR_DE_ESTADO, CUADROS_MINIMOS, GESTOS, MEDIR_DESDE_MS, PARPADO, RECORDAR_LENTA_MS, VISEMA_OCULUS, azarFijo, caraAlEntrar,
-  cuadrosPorSegundo, factorDeVolumen, parpadeo, pesosDeBoca, poseEn, sacada, suave, tramoEn, trasMedir, visemaOculus,
+  cuadrosPorSegundo, seTraba, factorDeVolumen, parpadeo, pesosDeBoca, poseEn, sacada, suave, tramoEn, trasMedir, visemaOculus,
 } from './escena3d'
 import {
   aPedir, bordesDeLaVoz, envolvente, esElTopeDelDia, estirarLinea, formatoDeGrabacion, lineaParaElAudio, marcar, msDeLaFrase,
@@ -39,7 +39,7 @@ import {
 } from './motor-de-voz'
 import type { FraseQueSuena } from './audio'
 import {
-  SILENCIO_FIN_DE_TURNO_MS, SILENCIO_PARA_REEMPEZAR_MS, TURNO_MAXIMO_MS, UMBRAL_MINIMO, elNavegadorNoAnda, elegirOido, esFirefox,
+  SILENCIO_FIN_DE_TURNO_MS, SILENCIO_PARA_REEMPEZAR_MS, TURNO_MAXIMO_MS, UMBRAL_MINIMO, elNavegadorNoAnda, elegirOido, esFirefox, reconocimientoConfiable,
   esVoz, nuevoDetector, paso, reempezar, type CondicionesDelOido, type EventoDelTurno,
 } from './turno'
 import {
@@ -428,6 +428,14 @@ igual('a 30 por segundo, sigue', trasMedir(cuadros(33), 'alta'), 'seguir')
 igual(`por debajo de ${CUADROS_MINIMOS}, primero baja la calidad`, trasMedir(cuadros(60), 'alta'), 'bajar')
 igual('…y si con la calidad baja sigue lento, la dibujada', trasMedir(cuadros(60), 'baja'), 'svg')
 igual('con muy pocos cuadros (pestaña oculta), mide de nuevo', trasMedir(cuadros(200, 5), 'alta'), 'medir_de_nuevo')
+// Ivan (03/12/2026): «los movimientos están trancados». La mediana daba 60 por segundo con cortes de 300 ms.
+const conCortes = [...cuadros(16.7, 120), 300, 300, 300, 300, 300, 300]
+igual('a 60 por segundo pero con cortes de 300 ms: la mediana no lo ve…', Math.round(cuadrosPorSegundo(conCortes)), 60)
+igual('…pero se traba', seTraba(conCortes), true)
+igual('…y entonces baja la calidad', trasMedir(conCortes, 'alta'), 'bajar')
+igual('…y si con la calidad baja se sigue trabando, la dibujada', trasMedir(conCortes, 'baja'), 'svg')
+igual('un corte suelto no es trabarse', seTraba([...cuadros(16.7, 200), 120]), false)
+igual('sin cuadros no se traba', seTraba([]), false)
 ok('se empieza a medir después de compilar', MEDIR_DESDE_MS > 0)
 
 console.log('La cara 3D: gestos, parpadeo y cabeza')
@@ -588,19 +596,43 @@ ok('al volver a grabar, conserva el ruido aprendido', deNuevo.ruido === zumbido.
 
 console.log('El oído: cuál en cada navegador')
 const c = (o: Partial<CondicionesDelOido>): CondicionesDelOido =>
-  ({ hayReconocimiento: true, esFirefox: false, servidor: false, puedeGrabar: true, navegadorNoAnda: false, puedeLocal: false, localNoAnda: false, ...o })
+  ({ hayReconocimiento: true, reconocimientoConfiable: true, servidor: false, puedeGrabar: true, navegadorNoAnda: false, puedeLocal: false, localNoAnda: false, ...o })
 igual('Chrome, Edge, Safari: el del navegador', elegirOido(c({})), 'navegador')
 igual('Firefox con el oído del servidor: el del servidor (aunque diga que tiene reconocimiento)',
-  elegirOido(c({ esFirefox: true, servidor: true })), 'servidor')
+  elegirOido(c({ reconocimientoConfiable: false, servidor: true })), 'servidor')
 igual('Firefox sin la clave en el servidor: ninguno (Clara pide que le escriban, no dice «Te escucho»)',
-  elegirOido(c({ esFirefox: true, servidor: false })), 'ninguno')
-igual('Firefox mientras no se sabe del servidor: todavía nada', elegirOido(c({ esFirefox: true, servidor: null })), null)
+  elegirOido(c({ reconocimientoConfiable: false, servidor: false })), 'ninguno')
+igual('Firefox mientras no se sabe del servidor: todavía nada', elegirOido(c({ reconocimientoConfiable: false, servidor: null })), null)
 igual('sin reconocimiento y con el servidor: el del servidor', elegirOido(c({ hayReconocimiento: false, servidor: true })), 'servidor')
 igual('…pero si no puede grabar, ninguno', elegirOido(c({ hayReconocimiento: false, servidor: true, puedeGrabar: false })), 'ninguno')
 igual('si el del navegador no anda, el del servidor', elegirOido(c({ navegadorNoAnda: true, servidor: true })), 'servidor')
-igual('qué errores dicen que el del navegador no anda',
+igual('qué errores dicen que el del navegador no anda (sin haber entendido nada todavía)',
   ['service-not-allowed', 'language-not-supported', 'not-allowed', 'network', 'no-speech', null].map(x => elNavegadorNoAnda(x)),
-  [true, true, false, false, false, false])
+  [true, true, false, true, false, false])
+igual('…«network» después de haber entendido algo es un corte de la red: se sigue con el del navegador',
+  ['service-not-allowed', 'network'].map(x => elNavegadorNoAnda(x, true)), [true, false])
+
+console.log('El oído: en qué navegadores anda el reconocimiento del navegador (Ivan, 03/12/2026: «tienen que funcionar en todos»)')
+const UA_CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
+igual('Chrome por sus marcas', reconocimientoConfiable(UA_CHROME, ['Chromium', 'Google Chrome', 'Not_A Brand'], false), true)
+igual('Edge por sus marcas', reconocimientoConfiable(UA_CHROME + ' Edg/142.0.0.0', ['Chromium', 'Microsoft Edge', 'Not_A Brand'], false), true)
+igual('Opera por sus marcas: no (tiene SpeechRecognition pero nunca devuelve nada)',
+  reconocimientoConfiable(UA_CHROME + ' OPR/127.0.0.0', ['Chromium', 'Opera', 'Not_A Brand'], false), false)
+igual('Opera sin marcas, por el agente: no', reconocimientoConfiable(UA_CHROME + ' OPR/127.0.0.0', null, false), false)
+igual('Opera GX y Opera en el celular: no', [
+  reconocimientoConfiable(UA_CHROME + ' OPR/127.0.0.0 (Edition GX-CN)', null, false),
+  reconocimientoConfiable('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0 Mobile Safari/537.36 OPR/90.1', null, false),
+], [false, false])
+igual('Brave (copia el agente y las marcas de Chromium): no, por navigator.brave', reconocimientoConfiable(UA_CHROME, ['Chromium', 'Brave', 'Not_A Brand'], true), false)
+igual('Vivaldi (sus marcas no dicen Google Chrome): no', reconocimientoConfiable(UA_CHROME, ['Chromium', 'Not_A Brand'], false), false)
+igual('Samsung Internet: no', reconocimientoConfiable('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0 Mobile Safari/537.36', null, false), false)
+igual('Firefox: no', reconocimientoConfiable('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0', null, false), false)
+igual('Safari en la Mac y en el iPhone: sí', [
+  reconocimientoConfiable('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15', null, false),
+  reconocimientoConfiable('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', null, false),
+], [true, true])
+igual('Opera (o cualquiera que no sea Chrome, Edge o Safari) sin servidor: el oído local, no el del navegador',
+  elegirOido(c({ reconocimientoConfiable: false, servidor: false, puedeLocal: true })), 'local')
 igual('quién es Firefox', [
   esFirefox('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0'),
   esFirefox('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0'),
@@ -609,14 +641,14 @@ igual('quién es Firefox', [
 
 console.log('El oído local (Whisper en el navegador, 03/12/2026): cuándo se usa')
 igual('Firefox sin el servicio de voz en el servidor y con lo que hace falta: el local',
-  elegirOido(c({ esFirefox: true, servidor: false, puedeLocal: true })), 'local')
+  elegirOido(c({ reconocimientoConfiable: false, servidor: false, puedeLocal: true })), 'local')
 igual('…si el servidor tiene el servicio de voz, el del servidor (aunque pueda el local)',
-  elegirOido(c({ esFirefox: true, servidor: true, puedeLocal: true })), 'servidor')
+  elegirOido(c({ reconocimientoConfiable: false, servidor: true, puedeLocal: true })), 'servidor')
 igual('…mientras no se sabe del servidor, todavía nada (no se elige el local antes de tiempo)',
-  elegirOido(c({ esFirefox: true, servidor: null, puedeLocal: true })), null)
+  elegirOido(c({ reconocimientoConfiable: false, servidor: null, puedeLocal: true })), null)
 igual('…si el local no pudo prepararse en esta visita, ninguno (se le escribe)',
-  elegirOido(c({ esFirefox: true, servidor: false, puedeLocal: true, localNoAnda: true })), 'ninguno')
-igual('…si no puede grabar, ninguno', elegirOido(c({ esFirefox: true, servidor: false, puedeLocal: true, puedeGrabar: false })), 'ninguno')
+  elegirOido(c({ reconocimientoConfiable: false, servidor: false, puedeLocal: true, localNoAnda: true })), 'ninguno')
+igual('…si no puede grabar, ninguno', elegirOido(c({ reconocimientoConfiable: false, servidor: false, puedeLocal: true, puedeGrabar: false })), 'ninguno')
 igual('Chrome o Edge con su reconocimiento: el del navegador, nunca el local',
   elegirOido(c({ servidor: false, puedeLocal: true })), 'navegador')
 igual('…pero si el del navegador no anda y no hay servidor, el local',
