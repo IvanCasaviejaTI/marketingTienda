@@ -217,18 +217,91 @@ def duracion_wav(audio: bytes) -> float | None:
     return None
 
 
+# Lo que dura un cuadro de Opus según su configuración (los 5 bits altos del
+# primer byte del paquete, el «TOC»; RFC 6716, §3.1), en muestras a 48 kHz:
+# SILK (0 a 11) de 10, 20, 40 y 60 ms; híbrido (12 a 15) de 10 y 20 ms; CELT
+# (16 a 31) de 2,5, 5, 10 y 20 ms.
+_MUESTRAS_POR_CUADRO = (480, 960, 1920, 2880) * 3 + (480, 960) * 2 + (120, 240, 480, 960) * 4
+# Un paquete de Opus dura como mucho 120 ms.
+_MAX_MUESTRAS_POR_PAQUETE = 5_760
+_ENCABEZADO_OGG = 27
+
+
+def _paquetes_ogg(audio: bytes) -> list[bytes] | None:
+    """Los paquetes de un OGG de un solo flujo, recorriendo las páginas desde
+    el principio: cada una empieza donde termina la anterior y la última
+    llega justo al final del archivo. None si sobran o faltan bytes, si algo
+    no es una página o si hay más de un flujo."""
+    paquetes: list[bytes] = []
+    actual = bytearray()  # un paquete que sigue en la página siguiente
+    serie = None
+    i = 0
+    while i < len(audio):
+        if i + _ENCABEZADO_OGG > len(audio) or audio[i:i + 4] != b"OggS" or audio[i + 4] != 0:
+            return None
+        if serie is None:
+            serie = audio[i + 14:i + 18]
+        elif audio[i + 14:i + 18] != serie:
+            return None
+        cuantos = audio[i + 26]
+        tabla = audio[i + _ENCABEZADO_OGG:i + _ENCABEZADO_OGG + cuantos]
+        desde = i + _ENCABEZADO_OGG + cuantos
+        hasta = desde + sum(tabla)
+        if len(tabla) < cuantos or hasta > len(audio):
+            return None
+        # Un segmento de 255 bytes dice que el paquete sigue; uno más corto, que termina.
+        for largo in tabla:
+            actual += audio[desde:desde + largo]
+            desde += largo
+            if largo < 255:
+                paquetes.append(bytes(actual))
+                actual = bytearray()
+        i = hasta
+    if actual:
+        paquetes.append(bytes(actual))
+    return paquetes
+
+
+def _muestras_del_paquete(paquete: bytes) -> int | None:
+    """Lo que dura un paquete de Opus (muestras a 48 kHz), por su TOC: la
+    duración del cuadro por cuántos cuadros trae (RFC 6716, §3.2). None si
+    no es un paquete válido."""
+    if not paquete:
+        return None
+    toc = paquete[0]
+    codigo = toc & 0x03
+    if codigo == 0:
+        cuadros = 1
+    elif codigo in (1, 2):
+        cuadros = 2
+    else:
+        if len(paquete) < 2:
+            return None
+        cuadros = paquete[1] & 0x3F
+    muestras = _MUESTRAS_POR_CUADRO[toc >> 3] * cuadros
+    return muestras if 0 < muestras <= _MAX_MUESTRAS_POR_PAQUETE else None
+
+
 def duracion_ogg(audio: bytes) -> float | None:
-    """Los segundos de un OGG/Opus: la posición de la última página (en
-    muestras a 48 kHz) menos el «pre-skip» del encabezado de Opus."""
-    ultima = audio.rfind(b"OggS")
-    cabeza = audio.find(b"OpusHead")
-    if ultima < 0 or cabeza < 0 or ultima + 14 > len(audio) or cabeza + 12 > len(audio):
+    """Los segundos de un OGG/Opus como los decodifica Azure: la suma de lo
+    que dura cada paquete de audio (por su TOC), con el «pre-skip» del
+    principio incluido (también se decodifica). No se usa la posición de la
+    última página: la escribe quien manda el audio, y unos bytes de más al
+    final con una posición chica hacían medir casi nada lo que Azure recibía
+    entero (revisión del 03/12/2026). None (el pedido da 415) si el archivo
+    no es un OGG de punta a punta o algún paquete no es de Opus."""
+    paquetes = _paquetes_ogg(audio)
+    if not paquetes or len(paquetes) < 2:
         return None
-    posicion = int.from_bytes(audio[ultima + 6:ultima + 14], "little", signed=True)
-    pre_skip = int.from_bytes(audio[cabeza + 10:cabeza + 12], "little")
-    if posicion < 0:
+    if not paquetes[0].startswith(b"OpusHead") or not paquetes[1].startswith(b"OpusTags"):
         return None
-    return max(0, posicion - pre_skip) / 48_000
+    total = 0
+    for paquete in paquetes[2:]:
+        muestras = _muestras_del_paquete(paquete)
+        if muestras is None:
+            return None
+        total += muestras
+    return total / 48_000
 
 
 def duracion(audio: bytes, tipo: str) -> float | None:

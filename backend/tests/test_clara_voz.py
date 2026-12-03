@@ -15,6 +15,7 @@ httpx.MockTransport) y sin base:
 import asyncio
 import io
 import json
+import math
 import wave
 from types import SimpleNamespace
 
@@ -47,16 +48,31 @@ def _wav(segundos: float, frecuencia: int = 16_000, canales: int = 1) -> bytes:
     return b.getvalue()
 
 
-def _pagina_ogg(posicion: int, datos: bytes) -> bytes:
-    # «OggS», versión, tipo, posición (8), serie (4), secuencia (4), CRC (4), segmentos.
-    return (b"OggS" + b"\x00\x02" + posicion.to_bytes(8, "little", signed=True) + b"\x01\x00\x00\x00"
-            + b"\x00\x00\x00\x00" + b"\x00\x00\x00\x00" + bytes([1, len(datos)]) + datos)
+def _pagina_ogg(paquetes: list[bytes], posicion: int, tipo: int = 0, serie: int = 1) -> bytes:
+    # «OggS», versión, tipo, posición (8), serie (4), secuencia (4), CRC (4),
+    # cuántos segmentos y sus largos (uno de 255 dice que el paquete sigue).
+    tabla = b"".join(bytes([255] * (len(p) // 255) + [len(p) % 255]) for p in paquetes)
+    return (b"OggS" + bytes([0, tipo]) + posicion.to_bytes(8, "little", signed=True) + serie.to_bytes(4, "little")
+            + b"\x00\x00\x00\x00" + b"\x00\x00\x00\x00" + bytes([len(tabla)]) + tabla + b"".join(paquetes))
 
 
-def _ogg(segundos: float, pre_skip: int = 312) -> bytes:
+# Un paquete de Opus de 20 ms: TOC 0xfc (CELT de banda completa, cuadros de 20 ms, uno solo).
+PAQUETE_20_MS = b"\xfc" + b"\x07" * 39
+
+
+def _ogg(segundos: float, pre_skip: int = 312, *, posicion_final: int | None = None) -> bytes:
+    """Un OGG/Opus como el que graba Firefox: el encabezado, los comentarios y
+    páginas de 50 paquetes de 20 ms (un segundo cada una). `posicion_final`
+    cambia lo que dice la última página (para mentir)."""
     cabeza = b"OpusHead" + b"\x01\x01" + pre_skip.to_bytes(2, "little") + (48_000).to_bytes(4, "little") + b"\x00\x00\x00"
-    return (_pagina_ogg(0, cabeza) + _pagina_ogg(0, b"OpusTags" + b"\x00" * 8)
-            + _pagina_ogg(int(segundos * 48_000) + pre_skip, b"\xfc" * 40))
+    paginas = [_pagina_ogg([cabeza], 0, 2), _pagina_ogg([b"OpusTags" + b"\x00" * 8], 0)]
+    cuantos = math.ceil(round(segundos * 50, 6))
+    for desde in range(0, cuantos, 50):
+        n = min(50, cuantos - desde)
+        ultima = desde + n == cuantos
+        posicion = posicion_final if ultima and posicion_final is not None else (desde + n) * 960
+        paginas.append(_pagina_ogg([PAQUETE_20_MS] * n, posicion, 4 if ultima else 0))
+    return b"".join(paginas)
 
 
 # ---------------------------------------------------------------------------
@@ -100,8 +116,8 @@ def test_la_voz_la_region_y_el_modelo(monkeypatch):
 def test_reconoce_y_mide_el_audio():
     assert clara_voz.tipo_de_audio(_wav(1.5)) == "wav"
     assert clara_voz.duracion(_wav(1.5), "wav") == pytest.approx(1.5)
-    assert clara_voz.tipo_de_audio(_ogg(2.25)) == "ogg"
-    assert clara_voz.duracion(_ogg(2.25), "ogg") == pytest.approx(2.25)
+    assert clara_voz.tipo_de_audio(_ogg(2.24)) == "ogg"
+    assert clara_voz.duracion(_ogg(2.24), "ogg") == pytest.approx(2.24)
     # Lo que la API de audio corto de Azure no acepta.
     assert clara_voz.tipo_de_audio(_wav(1, frecuencia=44_100)) is None
     assert clara_voz.tipo_de_audio(_wav(1, canales=2)) is None
@@ -109,6 +125,61 @@ def test_reconoce_y_mide_el_audio():
     assert clara_voz.tipo_de_audio(b"OggS" + b"\x00" * 60 + b"vorbis") is None  # OGG sin Opus
     assert clara_voz.tipo_de_audio(b"") is None
     assert clara_voz.duracion_ogg(b"OggS") is None
+
+
+def test_el_ogg_se_mide_por_lo_que_dura_cada_paquete_y_no_por_la_ultima_pagina():
+    """La posición de la última página la escribe quien manda el audio: si
+    dice medio segundo y adentro hay 58, son 58 (lo que decodifica Azure)."""
+    assert clara_voz.duracion_ogg(_ogg(58, posicion_final=24_000)) == pytest.approx(58.0)
+    assert clara_voz.duracion_ogg(_ogg(2, posicion_final=-1)) == pytest.approx(2.0)
+
+
+def test_un_ogg_con_bytes_de_mas_o_de_menos_no_se_mide():
+    """Revisión del 03/12/2026: 27 bytes de basura al final que empiezan con
+    «OggS» y una posición chica hacían medir 0,5 s un audio de 58."""
+    falsa = b"OggS" + bytes([0, 4]) + (24_000).to_bytes(8, "little") + b"\x01\x00\x00\x00" + b"\x00" * 9
+    assert len(falsa) == 27
+    # Es una página vacía: se recorre y no cambia nada; los 58 s siguen siendo 58.
+    assert clara_voz.duracion_ogg(_ogg(58) + falsa) == pytest.approx(58.0)
+    # Si dice que trae segmentos que no están, no es una página: no se mide.
+    assert clara_voz.duracion_ogg(_ogg(58) + falsa[:26] + b"\x05") is None
+    assert clara_voz.duracion_ogg(_ogg(2) + b"\x00") is None
+    assert clara_voz.duracion_ogg(_ogg(2) + b"OggS") is None
+    assert clara_voz.duracion_ogg(_ogg(2)[:-5]) is None  # la última página, cortada
+    # Dos flujos (otra serie a mitad del archivo): no es lo que graba un navegador.
+    otra = _pagina_ogg([PAQUETE_20_MS] * 10, 9_600, serie=2)
+    assert clara_voz.duracion_ogg(_ogg(2) + otra) is None
+
+
+@pytest.mark.parametrize("paquete, muestras", [
+    (b"\xfc\x00", 960),          # CELT de 20 ms, un cuadro
+    (b"\x08\x00", 960),          # SILK de 20 ms
+    (b"\x19\x00\x00", 5_760),    # SILK de 60 ms, dos cuadros: 120 ms, lo máximo
+    (b"\xe3\x05", 600),          # CELT de 2,5 ms, código 3 con cinco cuadros
+    (b"\x1b\x02\x00", 5_760),    # SILK de 60 ms, código 3 con dos cuadros
+    (b"\x1b\x03\x00", None),     # tres de 60 ms: más de 120 ms, no es Opus
+    (b"\xfb\x00", None),         # código 3 sin cuadros
+    (b"\xfb", None),             # código 3 sin el byte de la cuenta
+    (b"", None),                 # vacío
+])
+def test_lo_que_dura_un_paquete_de_opus(paquete, muestras):
+    assert clara_voz._muestras_del_paquete(paquete) == muestras
+
+
+def test_un_paquete_que_sigue_en_la_pagina_siguiente_cuenta_una_vez():
+    cabeza = b"OpusHead" + b"\x01\x01" + (312).to_bytes(2, "little") + (48_000).to_bytes(4, "little") + b"\x00\x00\x00"
+    grande = b"\xfc" + b"\x01" * 299  # 300 bytes: un segmento de 255 y otro de 45
+    entero = _pagina_ogg([grande], 960)
+    # El mismo paquete, partido en dos páginas: la primera termina en el segmento de 255.
+    primera = (b"OggS" + bytes([0, 0]) + (-1).to_bytes(8, "little", signed=True) + b"\x01\x00\x00\x00" + b"\x00" * 8
+               + bytes([1, 255]) + grande[:255])
+    segunda = (b"OggS" + bytes([0, 1]) + (960).to_bytes(8, "little") + b"\x01\x00\x00\x00" + b"\x00" * 8
+               + bytes([1, 45]) + grande[255:])
+    comienzo = _pagina_ogg([cabeza], 0, 2) + _pagina_ogg([b"OpusTags"], 0)
+    assert clara_voz.duracion_ogg(comienzo + entero) == pytest.approx(0.02)
+    assert clara_voz.duracion_ogg(comienzo + primera + segunda) == pytest.approx(0.02)
+    # Sin los comentarios de Opus no es un OGG/Opus.
+    assert clara_voz.duracion_ogg(_pagina_ogg([cabeza], 0, 2) + entero) is None
 
 
 # ---------------------------------------------------------------------------
@@ -363,6 +434,24 @@ def test_el_oido_tiene_tope_de_segundos_por_dia(monkeypatch):
     r = _escuchar(app, _ogg(2.5))
     assert r.status_code == 429 and r.json()["detail"] == "Por hoy ya te escuché un montón: escribime y te contesto."
     assert app.azure.pedidos == []
+
+
+def test_un_ogg_que_miente_su_duracion_no_pasa_el_tope_ni_va_a_azure(monkeypatch):
+    """Con 1 s libre en el día, 58 s de audio con la última página diciendo
+    0,5 s, o con 27 bytes falsos al final: antes pasaba, se registraba 1 s y
+    Azure recibía el audio entero."""
+    falsa = b"OggS" + bytes([0, 4]) + (24_000).to_bytes(8, "little") + b"\x01\x00\x00\x00" + b"\x00" * 9
+    app = _app(ANA, monkeypatch, usado=1_199)
+    r = _escuchar(app, _ogg(58) + falsa)
+    assert r.status_code == 413 and r.json()["detail"] == "Fue muy largo para escucharlo de una: decímelo en partes."
+    r = _escuchar(app, _ogg(58, posicion_final=24_000))
+    assert r.status_code == 413
+    r = _escuchar(app, _ogg(30, posicion_final=24_000))
+    assert r.status_code == 429
+    # Bytes que no son una página: no se mide ni se manda.
+    r = _escuchar(app, _ogg(30) + falsa[:26] + b"\x05")
+    assert r.status_code == 415 and r.json()["detail"] == "Ese audio no lo entiendo."
+    assert app.azure.pedidos == [] and app.registrados == []
 
 
 def test_las_rutas_estan_registradas_y_con_su_limite():
