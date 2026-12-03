@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore, type MutableRefObject, type RefObject } from 'react'
-import { BOCAS, BOCA_QUIETA, acercar, bocaPath, igualesBocas, visemaEn, type Boca, type Tramo } from '@/lib/clara/visemas'
+import { BOCAS, BOCA_QUIETA, acercar, bocaPath, igualesBocas, visemaEn, type Boca } from '@/lib/clara/visemas'
 import { EXPRESIONES, caraDe, type EstadoClara } from '@/lib/clara/estado'
+import { msDeLaFrase, nivelDeLaFrase, type FraseQueSuena } from '@/lib/clara/audio'
+import { factorDeVolumen } from '@/lib/clara/escena3d'
 
 /**
  * Clara, dibujada (02/12/2026). Ivan eligió una cara ilustrada y nuestra: un
@@ -28,10 +30,14 @@ import { EXPRESIONES, caraDe, type EstadoClara } from '@/lib/clara/estado'
  * hablando, la boca queda entreabierta y quieta. Nada titila ni destella.
  */
 
-/** Lo que la voz le cuenta a la boca: qué frase está diciendo y desde cuándo. */
+/**
+ * Lo que la voz le cuenta a la boca (de esta cara y de la 3D): qué frase está
+ * diciendo y desde cuándo. Con la voz del servidor, también el reloj y el
+ * volumen del audio de verdad (lib/clara/audio.ts).
+ */
 export type RelojDeBoca = {
   /** La frase que suena: cuándo empezó (performance.now), su línea de visemas y el desfase medido con la voz. */
-  frase: { inicio: number; linea: Tramo[]; desfase: number } | null
+  frase: FraseQueSuena | null
   /** Cuántas frases empezaron (las cejas suben con cada una). */
   frases: number
 }
@@ -165,8 +171,12 @@ export default function CaraDeClara({
       const f = hablando ? reloj.current.frase : null
       let objetivo = quieta
       if (f) {
-        const visema = visemaEn(f.linea, ahora - f.inicio - f.desfase)
-        objetivo = reducido ? BOCA_QUIETA : BOCAS[visema]
+        const ms = msDeLaFrase(f, ahora)
+        const visema = visemaEn(f.linea, ms)
+        // Con el audio del servidor, la boca abre según el volumen de verdad.
+        const nivel = nivelDeLaFrase(f, ms)
+        const forma = nivel === null ? BOCAS[visema] : { ...BOCAS[visema], apertura: BOCAS[visema].apertura * Math.min(1, factorDeVolumen(nivel)) }
+        objetivo = reducido ? BOCA_QUIETA : forma
         if (!reducido) {
           // La cabeza acompaña cada palabra (±1°), al terminar cada una.
           if (visema === 'pausa' && ultimoVisema !== 'pausa' && asentirRef.current) {

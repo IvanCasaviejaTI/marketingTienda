@@ -18,17 +18,26 @@ const apiOrigin = new URL(apiUrl).origin;
 // precios de la semana y las une en el navegador. Es el único host que acepta
 // esa página (HOST_DEL_STORAGE en lib/precios/unir.ts).
 const storagePrecios = "https://hjxdfsvlgybridctpiyu.supabase.co";
+// Clara en 3D (/clara, 03/12/2026): el modelo (public/clara/clara.glb) viene
+// con la geometría comprimida (meshopt) y three.js la descomprime con un
+// módulo de WebAssembly que trae adentro: eso pide 'wasm-unsafe-eval' (solo
+// deja compilar WebAssembly; no habilita eval de JavaScript). Las texturas
+// del modelo salen del mismo archivo como blob: y three.js las lee con
+// fetch() (connect-src blob:; en Safari viejo, con <img>: img-src blob:). Su
+// voz del servidor suena con un <audio> con el MP3 como blob: (media-src).
+// Todos esos blob: los arma la página con lo que ya bajó: nada de afuera.
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", // Tailwind/Radix usan style="" inline en JSX
   // blob: para las miniaturas de las placas que se van a subir en Validación de
   // RRSS: son URL.createObjectURL(file) de archivos que la propia persona eligió
   // (no hay nada remoto), y armar 30 data: URL de imágenes de 2 MB c/u en memoria
   // no es razonable.
   "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
   "font-src 'self' data: https://fonts.gstatic.com",
-  `connect-src 'self' ${apiOrigin} ${storagePrecios}`,
+  `connect-src 'self' blob: ${apiOrigin} ${storagePrecios}`,
   // 'self' NO cubre blob: -- sin esto, el <iframe> de preview de PDF en
   // FacturaUploadModal (blob URL armado en el cliente a partir de la
   // respuesta del backend) queda bloqueado en silencio por el navegador,
