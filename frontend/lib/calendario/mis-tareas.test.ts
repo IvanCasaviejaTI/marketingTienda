@@ -9,8 +9,8 @@
  * o «Hechas»: la tarea de la captura de Ivan salía dos veces.
  */
 import {
-  armarMisTareas, avisosDeFalla, contarPendientes, cuandoVence, pasoSinTeToca, pendientesPorMundo, porVencimiento,
-  resumenEnPartes, vacioQueSeMuestra, type TareaDeMisTareas,
+  armarMisTareas, avisosDeFalla, contarPendientes, cuandoVence, pasoSinTeToca, pendientesPorMundo, porQueDeLaFecha,
+  porVencimiento, resumenEnPartes, vacioQueSeMuestra, type TareaDeMisTareas,
 } from './mis-tareas'
 import type { ResumenEntrega, Tarjeta } from './entregas'
 
@@ -152,6 +152,20 @@ igual('cuenta vencidas y de esta semana, de los dos grupos abiertos', contarPend
 igual('cambio de año: 31/12 → la semana llega al 07/01', contarPendientes(armar({ tareas: [tarea('x', { vence: '2027-01-07' }), tarea('y', { vence: '2027-01-08' })] }), '2026-12-31'),
   { pendientes: 2, vencidas: 0, estaSemana: 1 })
 
+// 10b. Lo que llevo y no hace nadie no espera a nadie (03/12/2026): me toca
+// hacerlo o asignarlo. Una tarea común sin asignado y una pieza de Tienda sin
+// quién la haga («Falta asignar quién la hace»).
+const g10b = armar({
+  tareas: [
+    tarea('comun-sin-nadie', { asignadoA: null, responsable: YO }),
+    tarea('pieza-sin-nadie', { asignadoA: null, responsable: YO, para: 'tienda', entrega: resumen('produccion') }),
+    tarea('pieza-de-otro', { asignadoA: 20, responsable: YO, para: 'tienda', entrega: resumen('produccion') }),
+  ],
+})
+igual('lo que llevo sin nadie que lo haga va a «Te toca»; lo que hace otro, espera', ids(g10b),
+  { teToca: ['comun-sin-nadie', 'pieza-sin-nadie'], esperando: ['pieza-de-otro'], hechas: [] })
+igual('la pieza sin nadie dice qué falta', g10b.teToca[1].paso, 'Falta asignar quién la hace: mandar a aprobar')
+
 // 11. El paso sin «Te toca:».
 igual('pasoSinTeToca', [
   pasoSinTeToca('Te toca: revisar lo que mandó Publicis'), pasoSinTeToca('Te dieron el OK: mandá lo que falta'),
@@ -172,6 +186,10 @@ const conFalla = resumenEnPartes({ falloTareas: true, falloEntregas: false, pend
 igual('con una falla y nada: no dice «No tenés nada pendiente»', conFalla, [{ texto: 'No se pudo traer todo lo que tenés en Tienda Inglesa.' }])
 const conFallaYAlgo = resumenEnPartes({ falloTareas: false, falloEntregas: true, pendientes: 2, vencidas: 0, estaSemana: 0, nombreMundo: 'Tienda Express' })
 ok('con una falla tampoco dice «Nada vencido»', !conFallaYAlgo.some(p => p.texto === 'Nada vencido'), JSON.stringify(conFallaYAlgo))
+igual('con una falla y nada urgente, el mundo y cuántas hay (no el mundo solo)', conFallaYAlgo,
+  [{ texto: 'Tienda Express' }, { texto: '2 pendientes' }])
+igual('lo mismo sin mundo', resumenEnPartes({ falloTareas: true, falloEntregas: false, pendientes: 1, vencidas: 0, estaSemana: 0, nombreMundo: null }),
+  [{ texto: '1 pendiente' }])
 igual('con una falla, cuenta lo que hay', resumenEnPartes({ falloTareas: true, falloEntregas: false, pendientes: 3, vencidas: 1, estaSemana: 0, nombreMundo: null }),
   [{ texto: '1 vencida', vencida: true }])
 
@@ -197,6 +215,12 @@ igual('sin fecha', cuandoVence(null, '2026-12-04'), null)
 igual('cambio de mes: 30/11 → 01/12 es mañana', cuandoVence('2026-12-01', '2026-11-30'), 'manana')
 igual('cambio de mes: 30/11 visto el 01/12 está vencida', cuandoVence('2026-11-30', '2026-12-01'), 'vencida')
 igual('cambio de año: 31/12 → 01/01 es mañana', cuandoVence('2027-01-01', '2026-12-31'), 'manana')
+
+console.log('Mis tareas: el porqué de la fecha, abajo de la fecha (03/12/2026)')
+igual('antes, después, el mismo día y sin ancla', [
+  porQueDeLaFecha('inicio', -3), porQueDeLaFecha('fin', 1), porQueDeLaFecha('inicio', 0), porQueDeLaFecha('fin', -1),
+  porQueDeLaFecha(null, -3), porQueDeLaFecha('inicio', null),
+], ['3 días antes del inicio', '1 día después del fin', 'El día del inicio', '1 día antes del fin', null, null])
 
 console.log('Mis tareas: orden por vencimiento')
 const lista = [

@@ -157,12 +157,15 @@ function filaDeTarea(t: TareaDeMisTareas, usuarioId: number | null, saliendo: bo
     // toca a la agencia. Mis tareas no trae nombres: el de la agencia, o «otra
     // persona».
     const p = proximoPaso(entrega, t.asignadoA, usuarioId, () => 'otra persona', false, { hace })
-    meToca = p.aQuien === 'vos'
+    // Sin nadie que la haga («Falta asignar quién la hace: …»), asignarla le
+    // toca a quien la lleva: no espera a nadie (03/12/2026).
+    meToca = p.aQuien === 'vos' || (p.aQuien === 'nadie' && laLlevoYo)
     // En revisión de otro aprobador (si fuera mía, vendría en «para revisar»).
     paso = meToca ? pasoSinTeToca(p.texto) : entrega.momento === 'revision' ? 'Esperando que lo revisen' : p.texto
   } else {
-    // Una tarea común es de quien la tiene, salvo que solo la lleve por Tienda.
-    meToca = !laLlevoYo
+    // Una tarea común es de quien la tiene, salvo que solo la lleve por Tienda
+    // y la haga otro. La que llevo y no tiene a nadie me toca: hacerla o asignarla.
+    meToca = !laLlevoYo || t.asignadoA == null
   }
   const quien = hace ? quienLaHaceTexto(hace) : usuarioId != null && t.asignadoA === usuarioId ? 'Vos' : null
   return {
@@ -328,12 +331,12 @@ export function resumenEnPartes({
     return [{ texto: falla ? `No se pudo traer todo lo que tenés${enMundo}.` : `No tenés nada pendiente${enMundo}.` }]
   }
   const partes: ParteDelResumen[] = []
-  if (nombreMundo) partes.push({ texto: nombreMundo })
   if (vencidas > 0) partes.push({ texto: vencidas === 1 ? '1 vencida' : `${vencidas} vencidas`, vencida: true })
   if (estaSemana > 0) partes.push({ texto: estaSemana === 1 ? '1 vence esta semana' : `${estaSemana} vencen esta semana` })
   if (vencidas === 0 && estaSemana === 0 && !falla) partes.push({ texto: 'Nada vencido' })
+  // Con una falla y nada urgente, lo que hay: el nombre del mundo solo no dice nada.
   if (partes.length === 0) partes.push({ texto: pendientes === 1 ? '1 pendiente' : `${pendientes} pendientes` })
-  return partes
+  return nombreMundo ? [{ texto: nombreMundo }, ...partes] : partes
 }
 
 /** Un renglón por cada cosa que no se pudo traer, en el orden de la pantalla. */
@@ -362,6 +365,21 @@ export function cuandoVence(vence: string | null, hoy: string): CuandoVence | nu
   if (vence === hoy) return 'hoy'
   if (vence === sumarDias(hoy, 1)) return 'manana'
   return 'despues'
+}
+
+/**
+ * El porqué de la fecha, corto, para escribirlo abajo de la fecha en la fila
+ * (03/12/2026; en el title no se leía: la fila entera abre la tarjeta y lo
+ * tapaba): «3 días antes del inicio», «1 día después del fin», «El día del
+ * inicio». Sin el nombre de la acción, que está en la misma fila. Sin ancla
+ * (la fecha la puso alguien a mano), null. Pura.
+ */
+export function porQueDeLaFecha(ancla: 'inicio' | 'fin' | null | undefined, anclaDias: number | null | undefined): string | null {
+  if (!ancla || anclaDias == null) return null
+  const cual = ancla === 'inicio' ? 'del inicio' : 'del fin'
+  if (anclaDias === 0) return `El día ${cual}`
+  const n = Math.abs(anclaDias)
+  return `${n} ${n === 1 ? 'día' : 'días'} ${anclaDias < 0 ? 'antes' : 'después'} ${cual}`
 }
 
 /**
