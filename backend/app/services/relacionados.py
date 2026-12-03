@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import io
 import json
 import logging
@@ -483,6 +484,41 @@ _OG_IMAGE = re.compile(
     r"|<meta[^>]+content=[\"']([^\"']+)[\"'][^>]*(?:property|name)=[\"']og:image[\"']",
     re.IGNORECASE,
 )
+# Los datos del producto para los buscadores (schema.org, JSON-LD). GDU
+# (Disco, Devoto, Géant) deja el og:image VACÍO y pone la foto acá, con el
+# «+» escrito «&#x2B;» (Ivan, 03/12/2026: 144 productos del piloto quedaron
+# sin foto en las tres aunque la foto está en la página).
+_JSONLD = re.compile(
+    r"<script[^>]+type=[\"']application/ld(?:\+|&#x2B;|&#43;)json[\"'][^>]*>(.*?)</script>",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _foto_de_jsonld(html: str, sku: str | None = None) -> str | None:
+    """La foto del producto según su JSON-LD (schema.org Product). Si el
+    bloque dice su SKU y no es el que se busca, no sirve. Pura."""
+    for bloque in _JSONLD.findall(html):
+        try:
+            datos = json.loads(bloque.strip())
+        except ValueError:
+            continue
+        if isinstance(datos, dict):
+            cosas = datos.get("@graph") if isinstance(datos.get("@graph"), list) else [datos]
+        else:
+            cosas = datos if isinstance(datos, list) else []
+        for cosa in cosas:
+            if not isinstance(cosa, dict) or "Product" not in str(cosa.get("@type", "")):
+                continue
+            if sku and cosa.get("sku") and str(cosa["sku"]).lstrip("0") != str(sku).lstrip("0"):
+                continue
+            foto = cosa.get("image")
+            if isinstance(foto, list):
+                foto = foto[0] if foto else None
+            if isinstance(foto, dict):
+                foto = foto.get("url") or foto.get("contentUrl")
+            if isinstance(foto, str) and foto.strip():
+                return foto.strip()
+    return None
 _UA_TIENDA = "CoreTienda/1.0"  # Cloudflare, delante de las fotos de Tienda, rechaza al de python
 _AGENTE_WEB = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 _cache_fotos: OrderedDict[str, tuple[float, str | None]] = OrderedDict()
@@ -593,7 +629,8 @@ async def _foto_de_magento(url: str, sku: str | None, nombre: str | None) -> str
 
 async def foto_de_publicacion(url: str, sku: str | None = None, nombre: str | None = None) -> str | None:
     """La foto de una publicación de otra cadena: la que la página declara
-    para compartirla (og:image), o la de su API en El Dorado, FarmaShop y
+    para compartirla (og:image) o, si está vacía, la de los datos del
+    producto (JSON-LD, como en GDU); o la de su API en El Dorado, FarmaShop y
     Botiga. Se recuerda un día."""
     if not _es_link_web(url):
         return None
@@ -610,9 +647,12 @@ async def foto_de_publicacion(url: str, sku: str | None = None, nombre: str | No
     else:
         pagina = await _bajar(url, 2_500_000)
         if pagina:
-            m = _OG_IMAGE.search(pagina[:2_500_000].decode("utf-8", errors="replace"))
+            texto = pagina[:2_500_000].decode("utf-8", errors="replace")
+            m = _OG_IMAGE.search(texto)
             if m:
                 foto = (m.group(1) or m.group(2)).replace("&amp;", "&").strip()
+            if not foto:
+                foto = _foto_de_jsonld(texto, sku)
     if foto and foto.startswith("//"):
         foto = "https:" + foto
     if not _es_link_web(foto) or len(foto) > 500:
@@ -673,6 +713,91 @@ async def miniatura_para_ver(url: str | None) -> bytes | None:
     while len(_cache_miniaturas) > _TOPE_CACHE_MINIATURAS:
         _cache_miniaturas.popitem(last=False)
     return jpeg
+
+
+# La foto que se MUESTRA en la pantalla, aparte de la que mira Doña Tina
+# (Ivan, 03/12/2026: «que las fotos no pesen nada»; en la oficina hay
+# conexiones de 200 KB/s). En la pantalla ningún recuadro pasa de 96 px de
+# alto, así que alcanza con 128 px de lado y calidad 55: unos 3 KB en vez de
+# los ~20 KB de la de 384 px que necesita la IA. Se hace a partir de esa.
+#
+# Y se GUARDA PARA SIEMPRE en la base (fotos_de_cadenas, Ivan: «guardalas,
+# que queden ahí siempre, no las borres»): la foto de un producto casi nunca
+# cambia y volver a bajarla es trabajo repetido. Las 547 del piloto son menos
+# de 2 MB. Solo si entra (espacio.hay_lugar, BASE_TOPE_MB); si no, se muestra
+# igual y no se borra nada. En memoria quedan las últimas 3.000 (~10 MB).
+LADO_PANTALLA = 128
+CALIDAD_PANTALLA = 55
+_cache_pantalla: OrderedDict[str, tuple[float, bytes | None]] = OrderedDict()
+_TOPE_CACHE_PANTALLA = 3000
+
+
+def _achicar_para_pantalla(jpeg: bytes) -> bytes | None:
+    from PIL import Image
+
+    try:
+        img = Image.open(io.BytesIO(jpeg)).convert("RGB")
+        img.thumbnail((LADO_PANTALLA, LADO_PANTALLA))
+        salida = io.BytesIO()
+        img.save(salida, format="JPEG", quality=CALIDAD_PANTALLA, optimize=True, progressive=True)
+        return salida.getvalue()
+    except Exception:
+        return None
+
+
+def clave_de_foto(url: str) -> str:
+    return hashlib.sha256(url.encode("utf-8")).hexdigest()
+
+
+def _recordar_en_pantalla(url: str, jpeg: bytes | None) -> None:
+    _cache_pantalla[url] = (time.monotonic(), jpeg)
+    _cache_pantalla.move_to_end(url)
+    while len(_cache_pantalla) > _TOPE_CACHE_PANTALLA:
+        _cache_pantalla.popitem(last=False)
+
+
+async def guardar_foto(db, url: str, jpeg: bytes) -> bool:
+    """La deja guardada para siempre, si entra en la base. True si quedó."""
+    from sqlalchemy.dialects.postgresql import insert
+
+    from app.models.foto_de_cadena import FotoDeCadena
+    from app.services.espacio import hay_lugar
+
+    if len(url) > 500 or not await hay_lugar(db, len(jpeg)):
+        return False
+    await db.execute(insert(FotoDeCadena).values(
+        url_hash=clave_de_foto(url), url=url, jpeg=jpeg, tamano=len(jpeg),
+    ).on_conflict_do_nothing(index_elements=["url_hash"]))
+    await db.commit()
+    return True
+
+
+async def foto_para_pantalla(url: str | None, db=None) -> bytes | None:
+    """La foto de otra cadena, chiquita, para la pantalla (GET
+    /relacionados/foto): de la memoria, si no de la base y, si no, se baja,
+    se achica y se guarda."""
+    if not _es_link_web(url):
+        return None
+    guardada = _cache_pantalla.get(url)
+    if guardada and (guardada[1] is not None or time.monotonic() - guardada[0] < 300):
+        return guardada[1]
+    if db is not None:
+        from app.models.foto_de_cadena import FotoDeCadena
+
+        fila = await db.get(FotoDeCadena, clave_de_foto(url))
+        if fila is not None:
+            _recordar_en_pantalla(url, fila.jpeg)
+            return fila.jpeg
+    grande = await miniatura_para_ver(url)
+    chica = await asyncio.to_thread(_achicar_para_pantalla, grande) if grande else None
+    _recordar_en_pantalla(url, chica)
+    if chica and db is not None:
+        try:
+            await guardar_foto(db, url, chica)
+        except Exception as exc:  # que no guardarla no deje sin foto a la pantalla
+            log.warning("relacionados: no se guardó la foto %s — %s", url[:120], exc)
+            await db.rollback()
+    return chica
 
 
 # ── Doña Tina mira ───────────────────────────────────────────────────────────

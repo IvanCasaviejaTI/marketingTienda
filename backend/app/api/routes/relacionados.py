@@ -271,15 +271,18 @@ async def foto(
     request: Request,
     url: str = Query(min_length=8, max_length=500),
     current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
 ):
     """La foto de una publicación de otra cadena para verla al lado de la de
-    Tienda (ver relacionados.miniatura_para_ver)."""
+    Tienda, chiquita (ver relacionados.foto_para_pantalla). Queda guardada
+    para siempre en la base y el navegador la guarda una semana: la foto de un
+    producto casi nunca cambia, y así no se baja de nuevo."""
     if not url.lower().startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="El link tiene que empezar con http:// o https://")
-    jpeg = await rel_svc.miniatura_para_ver(url)
+    jpeg = await rel_svc.foto_para_pantalla(url, db)
     if not jpeg:
         raise HTTPException(status_code=404, detail="No se pudo traer esa foto.")
-    return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+    return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=604800"})
 
 
 # ── Guardar ──────────────────────────────────────────────────────────────────

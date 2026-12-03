@@ -1700,7 +1700,11 @@
       "referenciaSinCargar_other": "{{count}} no están cargados en esa sucursal: quedan sin precio",
       "errorReferencia": "No se pudo cambiar la sucursal",
       "archivoParaRevisar_one": "1 quedó para revisar: te avisamos en la campanita",
-      "archivoParaRevisar_other": "{{count}} quedaron para revisar: te avisamos en la campanita"
+      "archivoParaRevisar_other": "{{count}} quedaron para revisar: te avisamos en la campanita",
+      "mostrando": "{{desde}}–{{hasta}} de {{total}}",
+      "paginas": "Páginas",
+      "anterior": "Página anterior",
+      "siguiente": "Página siguiente"
     }
   },
   "calendario": {
