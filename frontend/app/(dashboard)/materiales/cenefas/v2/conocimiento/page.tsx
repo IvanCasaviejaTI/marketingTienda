@@ -116,15 +116,25 @@ export default function ConocimientoPage() {
         </div>
       </div>
 
-      <div className="flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/60 w-fit">
+      {/* En el celular las cuatro pestañas en fila no entran (se cortaba
+          «Descartado» y «Archivado»): van en dos filas de dos, con alto de
+          dedo. Desde sm vuelven a ser una sola fila compacta. */}
+      <div
+        role="tablist"
+        aria-label="Estado de lo aprendido"
+        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/60 sm:flex sm:w-fit"
+      >
         {PESTANAS.map((p) => (
           <button
             key={p.estado}
+            type="button"
+            role="tab"
+            aria-selected={pestana === p.estado}
             onClick={() => setPestana(p.estado)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+            className={`flex min-h-[44px] sm:min-h-0 items-center justify-center px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
               pestana === p.estado
                 ? "bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-100 shadow-sm"
-                : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+                : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
             }`}
           >
             {p.label}
@@ -154,7 +164,7 @@ export default function ConocimientoPage() {
           </p>
           {pestana === "propuesto" && (
             <p className="text-[11px] text-slate-400">
-              Aprende de los mapeos de columnas que guardás y de las revisiones de los Excel.
+              Tinín aprende de los mapeos de columnas que guardás y de las revisiones de los Excel.
             </p>
           )}
         </div>
