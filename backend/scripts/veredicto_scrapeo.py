@@ -77,10 +77,10 @@ CADENAS = ["GDU", "Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Pigalle", "BlackDog"
 # Lo que ya sabemos que desde la nube no se puede. Sumar uno es un cambio de
 # código, con su prueba. Vale solo si explica la falla (0 filas, o la cadena
 # cortada): con filas y una cobertura baja, hay que arreglar igual.
+# FarmaShop (403 desde la nube) salió de acá el 03/12/2026, por decisión de
+# Ivan: es algo para arreglar, no «ya conocido». Abre pedido como cualquier
+# otra, y no se vuelve a sumar sin que él lo pida (skill soporte-scrapeo).
 CONOCIDOS = [
-    {"cadena": "FarmaShop", "dominio": "tienda.farmashop.com.uy", "tipo": "403",
-     "texto": "403 desde la nube (bloqueo por país)",
-     "nota": "bloquea la nube por país; desde una PC en Uruguay anda (01/12/2026)"},
     {"cadena": "BlackDog", "dominio": "www.bde.com.uy", "tipo": "no resuelve",
      "texto": "su dominio no existe (caído para todo el mundo)",
      "nota": "el dominio está caído para todo el mundo desde el 01/12/2026"},
@@ -647,7 +647,7 @@ def reproducir(cadena: str, pedido: str = "<pedido.md>") -> str:
                 "mkdir -p /tmp/soporte/repro-todas && LIMITE_PAGINAS=1 SOLO_BAJAR=1 nohup bash "
                 "backend/scripts/precios_de_la_semana.sh /tmp/soporte/repro-todas > /tmp/soporte/repro-todas/corrida.log 2>&1 &\n"
                 "python3 backend/scripts/veredicto_scrapeo.py --dir /tmp/soporte/repro-todas")
-    nota = ("# FarmaShop no le contesta a la nube (403 por país): el código de Magento se prueba con Pigalle\n"
+    nota = ("# FarmaShop le contestó 403 a la nube (01/12/2026): diagnosticá si sigue; Magento se prueba con Pigalle\n"
             if cadena == "FarmaShop" else "")
     return (f"{nota}mkdir -p /tmp/soporte/repro && CADENAS=\"{cadena}\" SOLO_BAJAR=1 PYTHON=/tmp/venv/bin/python "
             "nohup bash backend/scripts/precios_de_la_semana.sh /tmp/soporte/repro > /tmp/soporte/repro/corrida.log 2>&1 &\n"

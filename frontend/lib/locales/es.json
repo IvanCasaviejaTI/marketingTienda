@@ -1422,6 +1422,13 @@
     "totalCount_other": "{{count}} entradas"
   },
   "precios": {
+    "soporte": {
+      "noRespondio": "{{cadena}} no respondió: {{motivo}}.",
+      "anotado_one": "Ya quedó anotado para el equipo técnico. Cuando {{cadenas}} vuelva a andar, te aviso en la campanita y Doña Tina completa esta búsqueda.",
+      "anotado_other": "Ya quedó anotado para el equipo técnico. Cuando {{cadenas}} vuelvan a andar, te aviso en la campanita y Doña Tina completa esta búsqueda.",
+      "deAfuera": "{{cadena}} no está: {{motivo}}. No se arregla de nuestro lado; si vuelve, te aviso.",
+      "conversacionNoEsta": "No encontré esa conversación de Doña Tina."
+    },
     "solo": {
       "boton": "Solo este producto",
       "botonCorto": "Solo este",
@@ -1442,6 +1449,7 @@
       "yMas_one": "y {{count}} más",
       "yMas_other": "y {{count}} más",
       "sinTiempo": "No contestaron a tiempo: {{cadenas}}",
+      "noRespondieron": "No respondieron: {{cadenas}}. Quedó anotado para el equipo técnico; te aviso cuando anden.",
       "sinIa": "Sin el permiso de Doña Tina: solo se compara por código de barras y modelo.",
       "iaFallo": "Doña Tina no respondió: se comparó por código de barras y modelo.",
       "error": "Doña Tina no pudo buscar ese producto. Probá de nuevo.",

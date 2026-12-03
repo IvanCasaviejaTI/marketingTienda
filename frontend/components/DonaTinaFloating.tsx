@@ -1,9 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
-import { preciosApi, type AiTaskUsage } from "@/lib/api";
+import { useRouter } from "next/navigation";
+import { preciosApi, type AiTaskUsage, type ConversacionTina, type ProductoVivo } from "@/lib/api";
 import { RobotMascot } from "@/components/RobotMascot";
 import { LUGAR_DEL_AYUDANTE } from "@/lib/chat/conversacion";
-import { X, Send, BarChart3, Sparkles } from "lucide-react";
+import { comoMensajeDelChat } from "@/lib/precios/soporte";
+import { CADENA_CONFIG } from "@/components/precios/cadenaConfig";
+import { X, Send, BarChart3, Sparkles, History, ArrowLeft } from "lucide-react";
 
 // ── Doña Tina flotante — misma cara en todos lados, pero lo que contesta viene
 // de Claude/ChatGPT por detrás (ver backend/app/services/dona_tina_precios.py).
@@ -21,6 +24,13 @@ interface ItemConPrecio {
   moneda: string;
 }
 
+/** Lo que la pantalla de Buscar precios le manda al chat (Doña Tina como
+ *  soporte, 03/12/2026). `n` cambia en cada evento nuevo. */
+export type EventoDelChat =
+  | { n: number; tipo: "reiniciar" }                       // una búsqueda nueva: conversación nueva
+  | { n: number; tipo: "tina"; texto: string }             // lo que dice Doña Tina al terminar la búsqueda
+  | { n: number; tipo: "cargar"; conversacion: ConversacionTina }; // se volvió a una conversación guardada
+
 interface DonaTinaFloatingProps {
   context: Contexto;
   termino?: string;
@@ -32,6 +42,13 @@ interface DonaTinaFloatingProps {
   onApplySeleccion?: (ids: string[]) => void;
   // context="precios": shortcut para abrir el gráfico
   onOpenChart?: () => void;
+  // context="precios": la conversación guardada (el historial) y lo que Doña
+  // Tina completa de las cadenas que no habían contestado.
+  conversacionId?: number | null;
+  cadenas?: string[];
+  evento?: EventoDelChat | null;
+  onConversacion?: (id: number) => void;
+  onItemsNuevos?: (items: ProductoVivo[], completadas: string[]) => void;
 }
 
 function TypingDots() {
@@ -44,15 +61,29 @@ function TypingDots() {
   );
 }
 
+function cuando(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("es-UY", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
 export default function DonaTinaFloating({
   context, termino, items, chartItems, ourPrice, ourCurrency, onApplySeleccion, onOpenChart,
+  conversacionId, cadenas, evento, onConversacion, onItemsNuevos,
 }: DonaTinaFloatingProps) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mensaje, setMensaje] = useState("");
   const [messages, setMessages] = useState<Msg[]>([]);
   const [loading, setLoading] = useState(false);
+  // El historial (solo en Buscar precios): null = cerrado.
+  const [historial, setHistorial] = useState<ConversacionTina[] | "cargando" | "error" | null>(null);
 
   const hayItems = !!items && items.length > 0;
+  const enPrecios = context === "precios";
+  // Con una conversación que quedó con cadenas pendientes se puede hablar aunque
+  // no haya productos (si no contestó ninguna).
+  const puedeEscribir = hayItems || (enPrecios && !!conversacionId);
   const reporteItems = context === "comparison" ? chartItems : items;
   const hayParaReporte = !!reporteItems && reporteItems.length > 0;
 
@@ -70,24 +101,48 @@ export default function DonaTinaFloating({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [context, hayItems]);
 
+  // Lo que manda la pantalla: una búsqueda nueva (conversación nueva), lo que
+  // Doña Tina dice al terminar (se abre sola para que se vea) o una
+  // conversación guardada a la que se volvió.
+  // Se aplica al dibujar, una vez por evento (el patrón de React para
+  // ajustar el estado cuando cambia una prop, sin un efecto).
+  const [eventoVisto, setEventoVisto] = useState<number | null>(null);
+  if (evento && evento.n !== eventoVisto) {
+    setEventoVisto(evento.n);
+    setHistorial(null);
+    if (evento.tipo === "reiniciar") {
+      setMessages([]);
+    } else if (evento.tipo === "tina") {
+      setMessages((prev) => [...prev, { role: "bot", text: evento.texto }]);
+      setOpen(true);
+    } else {
+      setMessages((evento.conversacion.mensajes ?? []).map(comoMensajeDelChat));
+      setOpen(true);
+    }
+  }
+
   async function enviar() {
     const texto = mensaje.trim();
-    if (!texto || !items || !termino) return;
+    if (!texto || !termino || !puedeEscribir) return;
+    const lista = items ?? [];
     setMensaje("");
     setMessages((prev) => [...prev, { role: "user", text: texto }]);
     setLoading(true);
     try {
       const { data } = await preciosApi.consultarIA(
         termino,
-        items.map((it) => ({ tienda: it.tienda, nombre: it.nombre, precio: it.precio, moneda: it.moneda })),
+        lista.map((it) => ({ tienda: it.tienda, nombre: it.nombre, precio: it.precio, moneda: it.moneda })),
         texto,
+        enPrecios ? { conversacion_id: conversacionId ?? null, cadenas: cadenas ?? [] } : undefined,
       );
+      if (enPrecios && data.conversacion_id && data.conversacion_id !== conversacionId) onConversacion?.(data.conversacion_id);
+      if (data.items_nuevos && data.items_nuevos.length > 0) onItemsNuevos?.(data.items_nuevos, data.completadas ?? []);
       // data.mantener=[] (sin matches) NO debe vaciar la selección actual — un
       // array vacío es "truthy" en JS, así que sin este chequeo explícito de
       // longitud se aplicaría igual y borraría todo lo que el usuario ya tenía
       // tildado por una consulta que no encontró nada.
       if (data.tipo === "seleccion" && data.mantener && data.mantener.length > 0 && onApplySeleccion) {
-        const idsAplicados = data.mantener.map((n) => items[n - 1]?.id).filter((id): id is string => !!id);
+        const idsAplicados = data.mantener.map((n) => lista[n - 1]?.id).filter((id): id is string => !!id);
         onApplySeleccion(idsAplicados);
       }
       setMessages((prev) => [...prev, { role: "bot", text: data.respuesta, usage: data.usage }]);
@@ -120,6 +175,28 @@ export default function DonaTinaFloating({
     }
   }
 
+  async function verHistorial() {
+    if (historial !== null) {
+      setHistorial(null);
+      return;
+    }
+    setHistorial("cargando");
+    try {
+      const { data } = await preciosApi.conversaciones();
+      setHistorial(data.conversaciones);
+    } catch {
+      setHistorial("error");
+    }
+  }
+
+  // Volver a una conversación: la pantalla la carga y repite esa búsqueda
+  // (lo que había quedado pendiente se completa ahí). Lo mismo que el aviso
+  // de la campanita.
+  function abrirConversacion(id: number) {
+    setHistorial(null);
+    router.push(`/precios?conversacion=${id}`);
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     enviar();
@@ -145,15 +222,63 @@ export default function DonaTinaFloating({
             <div className="flex-1 min-w-0">
               <p className="text-white text-xs font-bold leading-none">Doña Tina</p>
               <p className="text-brand-100 text-[10px] mt-0.5">
-                {context === "comparison" ? "Analizando este gráfico" : "Tu asistente"}
+                {context === "comparison" ? "Analizando este gráfico" : historial !== null ? "Tus conversaciones" : "Tu asistente"}
               </p>
             </div>
-            <button onClick={() => setOpen(false)} className="text-white/70 hover:text-white shrink-0">
+            {enPrecios && (
+              <button
+                onClick={verHistorial}
+                className="text-white/70 hover:text-white shrink-0"
+                title={historial !== null ? "Volver al chat" : "Conversaciones anteriores"}
+                aria-label={historial !== null ? "Volver al chat" : "Conversaciones anteriores"}
+              >
+                {historial !== null ? <ArrowLeft size={15} /> : <History size={15} />}
+              </button>
+            )}
+            <button onClick={() => setOpen(false)} className="text-white/70 hover:text-white shrink-0" aria-label="Cerrar">
               <X size={15} />
             </button>
           </div>
 
+          {/* Historial de conversaciones (Buscar precios) */}
+          {historial !== null && (
+            <div className="flex-1 overflow-y-auto px-2 py-2 bg-slate-50/50 dark:bg-slate-950/40">
+              {historial === "cargando" && (
+                <div className="flex justify-center py-6"><TypingDots /></div>
+              )}
+              {historial === "error" && (
+                <p className="text-xs text-amber-600 dark:text-amber-400 text-center py-4">No pude traer tus conversaciones. Probá de nuevo.</p>
+              )}
+              {Array.isArray(historial) && historial.length === 0 && (
+                <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-4">Todavía no tenés conversaciones guardadas.</p>
+              )}
+              {Array.isArray(historial) && historial.map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => abrirConversacion(c.id)}
+                  className={`w-full text-left rounded-xl px-3 py-2 mb-1.5 border transition-colors ${
+                    c.id === conversacionId
+                      ? "border-brand-300 dark:border-brand-700 bg-brand-50 dark:bg-brand-950/30"
+                      : "border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-brand-300 dark:hover:border-brand-700"
+                  }`}
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">«{c.termino}»</span>
+                    <span className="text-[10px] text-slate-400 shrink-0">{cuando(c.actualizada)}</span>
+                  </span>
+                  {c.ultimo && <span className="block text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5">{c.ultimo}</span>}
+                  {c.pendientes.length > 0 && (
+                    <span className="block text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">
+                      Pendiente: {c.pendientes.map((x) => CADENA_CONFIG[x]?.label ?? x).join(", ")}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Body */}
+          {historial === null && (
           <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5 bg-slate-50/50 dark:bg-slate-950/40">
             {messages.length === 0 && (
               <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-4">{placeholderInicial}</p>
@@ -185,9 +310,10 @@ export default function DonaTinaFloating({
               </div>
             )}
           </div>
+          )}
 
           {/* Footer / acciones */}
-          {context !== "analytics" && (
+          {context !== "analytics" && historial === null && (
             <div className="border-t border-slate-100 dark:border-slate-800 shrink-0">
               <div className="px-3.5 pt-2.5 flex gap-2">
                 <button
@@ -212,13 +338,13 @@ export default function DonaTinaFloating({
                 <input
                   value={mensaje}
                   onChange={(e) => setMensaje(e.target.value)}
-                  placeholder={hayItems ? "Preguntame algo o pedime un filtro..." : "Buscá algo primero..."}
-                  disabled={loading || !hayItems}
+                  placeholder={puedeEscribir ? "Preguntame algo o pedime un filtro..." : "Buscá algo primero..."}
+                  disabled={loading || !puedeEscribir}
                   className="flex-1 text-xs bg-slate-100 dark:bg-slate-800 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/30 transition-all disabled:opacity-50"
                 />
                 <button
                   type="submit"
-                  disabled={!mensaje.trim() || loading || !hayItems}
+                  disabled={!mensaje.trim() || loading || !puedeEscribir}
                   className="w-8 h-8 rounded-lg bg-brand-600 flex items-center justify-center text-white disabled:opacity-40 hover:bg-brand-700 transition-colors shrink-0"
                 >
                   <Send size={13} />

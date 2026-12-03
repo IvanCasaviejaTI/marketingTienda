@@ -1,0 +1,55 @@
+/**
+ * Pruebas de lib/precios/soporte.ts (Doña Tina como soporte, 03/12/2026).
+ *
+ *     npm run test:precios
+ */
+import {
+  comoMensajeDelChat, conversacionDeLaDireccion, destinoDeCadenaArreglada, listaConY, separarNoRespondieron, sumarSinRepetir,
+} from './soporte'
+
+let fallos = 0
+function igual<T>(nombre: string, obtenido: T, esperado: T) {
+  if (JSON.stringify(obtenido) === JSON.stringify(esperado)) console.log(`  ok    ${nombre}`)
+  else {
+    fallos++
+    console.log(`  FALLA ${nombre} — obtenido ${JSON.stringify(obtenido)}, esperado ${JSON.stringify(esperado)}`)
+  }
+}
+
+// Las que arregla el equipo técnico, aparte de las de afuera.
+const farma = { cadena: 'FarmaShop', nombre: 'FarmaShop', motivo: 'no nos dejó entrar', de_afuera: false }
+const black = { cadena: 'BlackDog', nombre: 'Black Dog', motivo: 'su página no existe', de_afuera: true }
+igual('separa las del código de las de afuera', separarNoRespondieron([farma, black]), { delCodigo: [farma], deAfuera: [black] })
+igual('sin lista, nada', separarNoRespondieron(undefined), { delCodigo: [], deAfuera: [] })
+
+igual('una sola', listaConY(['Ta-Ta']), 'Ta-Ta')
+igual('dos, con «y»', listaConY(['Ta-Ta', 'El Dorado']), 'Ta-Ta y El Dorado')
+igual('tres, con coma y «y»', listaConY(['Ta-Ta', 'El Dorado', 'Disco']), 'Ta-Ta, El Dorado y Disco')
+
+// El aviso de la campanita lleva a la conversación (como destino_del_aviso del backend).
+igual('con conversación', destinoDeCadenaArreglada('42:FarmaShop'), '/precios?conversacion=42')
+igual('sin conversación (Don Tino, Solo este producto)', destinoDeCadenaArreglada(':FarmaShop'), '/precios')
+igual('sin referencia', destinoDeCadenaArreglada(null), '/precios')
+igual('una referencia rara no arma una dirección', destinoDeCadenaArreglada('x/../1:FarmaShop'), '/precios')
+
+igual('el número de la dirección', conversacionDeLaDireccion('17'), 17)
+igual('cero no es una conversación', conversacionDeLaDireccion('0'), null)
+igual('texto no es una conversación', conversacionDeLaDireccion('17abc'), null)
+igual('sin valor', conversacionDeLaDireccion(null), null)
+
+igual('lo de la persona, a la derecha', comoMensajeDelChat({ rol: 'persona', texto: 'hola' }), { role: 'user', text: 'hola' })
+igual('lo de Doña Tina, a la izquierda', comoMensajeDelChat({ rol: 'tina', texto: 'Te traje lo de Ta-Ta.' }), { role: 'bot', text: 'Te traje lo de Ta-Ta.' })
+
+// Lo completado se suma sin repetir lo que ya estaba.
+const fila = (tienda: string, nombre: string, sucursal_id: string | null = null, precio = 100) => ({ tienda, nombre, sucursal_id, precio })
+const actuales = [fila('Ta-Ta', 'Producto 1', 'mvd'), fila('Ta-Ta', 'Producto 1', 'salto')]
+const nuevos = [fila('FarmaShop', 'Producto 2'), fila('Ta-Ta', 'Producto 1', 'mvd'), fila('FarmaShop', 'Producto 2')]
+igual('suma lo nuevo una sola vez', sumarSinRepetir(actuales, nuevos).map((r) => `${r.tienda}/${r.sucursal_id}`),
+  ['Ta-Ta/mvd', 'Ta-Ta/salto', 'FarmaShop/null'])
+igual('otro precio en la misma sucursal es otra fila', sumarSinRepetir(actuales, [fila('Ta-Ta', 'Producto 1', 'mvd', 90)]).length, 3)
+
+if (fallos) {
+  console.log(`\n${fallos} prueba(s) fallaron`)
+  process.exit(1)
+}
+console.log('\nsoporte: todo bien')

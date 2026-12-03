@@ -566,7 +566,8 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   - Al terminar: modal "Búsqueda lista — Encontramos N producto(s) relevantes,
     agrupados por marca" → "Continuar".
   - Resultados: chips "Todas (N)" y por cadena; "N cadenas sin datos"
-    desplegable (sin resultados / sin respuesta tachada); selector de sucursal;
+    desplegable (sin resultados "· 0" / sin respuesta tachada / no respondió,
+    en ámbar, con el porqué al pasar el mouse); selector de sucursal;
     orden (relevancia, precio ↑, precio ↓); "Filtrar por producto" (modal con
     buscador y casillas); "Descargar Excel"; "Ver gráfico"; "Más barato: X en
     Y"; lista con "mejor precio", "×N sucursales" (modal de sucursales),
@@ -587,9 +588,28 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
     cotización compra/venta, gráfico de barras con línea punteada de nuestro
     precio, casillas, estrellita, Doña Tina con reporte.
   - Burbuja de Doña Tina (chat; puede filtrar la lista y abrir el gráfico).
-- **Qué se puede hacer:** `GET /precios/buscar-vivo-stream?q=&cadenas=` (fetch
-  con lectura por partes), `GET /precios/cotizacion-dolar`,
-  `POST /precios/ia/consultar`, `POST /precios/ia/reporte`,
+  - Si una cadena no respondió (desde el 03/12/2026, Doña Tina como soporte):
+    aviso ámbar arriba de la lista, "FarmaShop no respondió: no nos dejó
+    entrar." + "Ya quedó anotado para el equipo técnico. Cuando FarmaShop
+    vuelva a andar, te aviso en la campanita y Doña Tina completa esta
+    búsqueda."; lo de afuera (Black Dog, el dominio no existe): "Black Dog no
+    está: … No se arregla de nuestro lado; si vuelve, te aviso.". El chat de
+    Doña Tina se abre solo con lo mismo ("Te traje lo de Ta-Ta, … FarmaShop no
+    respondió: … Ya quedó anotado…").
+  - En el chat, el reloj de arriba: "Tus conversaciones" (las últimas 30 de
+    quien entra, con "Pendiente: …" si quedó alguna cadena sin completar).
+    Tocar una, o el aviso de la campanita "Se arregló FarmaShop: volvé a tu
+    consulta «…» y Doña Tina la completa.", lleva a `/precios?conversacion=N`:
+    carga lo hablado, repite esa búsqueda con esas fuentes y Doña Tina dice
+    "¡FarmaShop ya anda! Sumé N productos a la lista." (o "sigue sin
+    responder desde…"). Escribirle con la cadena ya andando también la completa
+    ahí (los productos se suman a la lista).
+- **Qué se puede hacer:** `GET /precios/buscar-vivo-stream?q=&cadenas=&conversacion=` (fetch
+  con lectura por partes; cada cadena manda `falla` si no respondió y el final
+  trae `no_respondieron`, `conversacion_id` y `mensaje_tina`), `GET /precios/cotizacion-dolar`,
+  `POST /precios/ia/consultar` (con `conversacion_id`; devuelve `items_nuevos`
+  si completó una cadena), `GET /precios/ia/conversaciones` y
+  `GET /precios/ia/conversaciones/{id}` (solo las propias), `POST /precios/ia/reporte`,
   `POST /precios/mismo-producto` (Solo este producto; 10 por minuto),
   `POST /precios/equivalente-ti` (Comparar con Tienda Inglesa; 15 por minuto),
   listas:
@@ -600,8 +620,11 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   con filtros; sin cotización: aviso en el gráfico. Solo este producto: sin
   `ai.dona_tina` compara solo por código y modelo y lo dice ("Sin el permiso
   de Doña Tina…"); si la IA falla, "Doña Tina no respondió…"; las cadenas que
-  tardan más de 45 s salen en "No contestaron a tiempo"; error: toast "Doña
-  Tina no pudo buscar ese producto". Comparar: "No encontré este producto en
+  tardan más de 45 s salen en "No contestaron a tiempo" y las que no
+  respondieron, en "No respondieron: … Quedó anotado para el equipo técnico"
+  (no en "No está en"); error: toast "Doña Tina no pudo buscar ese producto".
+  Volver a una conversación que no es tuya o no existe: toast "No encontré esa
+  conversación de Doña Tina". Comparar: "No encontré este producto en
   el catálogo de Tienda Inglesa" o "No se pudo traer el catálogo…" + "Probar de nuevo".
 - **Celular:** casi sin clases responsive; lo de "Solo este producto" sí se
   acomoda (botón corto, la fila se parte en dos renglones, la lista con alto
@@ -612,13 +635,22 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   producto" sirve "coca cola 2 l" (casi todo se junta por código de barras,
   sin IA) y "televisor lg 50" (sin código: en pruebas sale "Doña Tina no
   respondió" y junta por modelo). "Comparar con Tienda Inglesa" baja el
-  catálogo del e-commerce (necesita internet).
+  catálogo del e-commerce (necesita internet). Black Dog (dominio caído desde
+  el 01/12/2026) sale siempre como "no está": sirve para ver el aviso de lo de
+  afuera. Una cadena del código que falla de verdad abre un pedido al
+  Escuadrón a la media hora (`cuaderno/soporte/*-en-vivo.md`, skill
+  `soporte-scrapeo`): en pruebas no lo abre (el workflow lee producción).
 - **Código:** `frontend/app/(dashboard)/precios/page.tsx` (1.131 líneas),
   `components/precios/*`, `components/DonaTinaFloating.tsx`,
   `backend/app/api/routes/precios.py`, `services/scraper/live_search.py`,
   `services/dona_tina_precios.py`, `services/mismo_producto.py` (Solo este
   producto y el equivalente de Tienda Inglesa), `services/codigos_de_barras.py`,
-  `services/productos_ti.py`, `frontend/lib/precios/soloEste.ts`.
+  `services/productos_ti.py`, `frontend/lib/precios/soloEste.ts`. Doña Tina
+  como soporte: `services/soporte_cadenas.py` (las fallas, el aviso, el chat
+  guardado), `models/soporte.py` (0098), `api/routes/soporte.py` (el estado
+  público para el Escuadrón), `frontend/lib/precios/soporte.ts`,
+  `scripts/probar_cadena_en_vivo.py`, `scripts/pedidos_de_la_plataforma.py` y
+  `.github/workflows/pedidos-de-la-plataforma.yml`.
 - **Puntos a mirar:**
   - Sospecha: si la conexión se corta sin el mensaje final ("done"), la
     pantalla queda en "Doña Tina está trabajando" para siempre (solo se libera

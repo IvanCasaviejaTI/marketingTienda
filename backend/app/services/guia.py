@@ -545,6 +545,15 @@ SECCIONES: tuple[Seccion, ...] = (
                 "**Comparar con Tienda Inglesa** muestra el nuestro (foto, SKU y precio) y en cada cadena cuánto "
                 "más cara o más barata está. **Ver gráfico** ya trae nuestro precio.",
             ), permisos=("precios.search",)),
+            # Desde el 03/12/2026: Doña Tina como soporte (pedido de Ivan).
+            Parte("Si una cadena no responde", (
+                "Arriba de la lista se avisa qué cadena **no respondió** y por qué (no es lo mismo que «no lo "
+                "tiene»), y Doña Tina lo dice en su chat: qué trajo y qué no.",
+                "No hace falta avisar: queda anotado solo para el equipo técnico. Cuando vuelve a andar llega un "
+                "aviso a la campanita («Se arregló…»); tocándolo volvés a esa consulta y Doña Tina la completa.",
+                "Tus conversaciones con Doña Tina quedan guardadas: el reloj, arriba en su chat, las muestra para "
+                "volver a cualquiera.",
+            ), permisos=("precios.search",)),
             Parte("Listas de monitoreo", (
                 "Seguís productos de la competencia: se chequean solos una vez por día y avisan si cambia el precio. "
                 "Se pueden compartir.",

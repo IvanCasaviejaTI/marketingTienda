@@ -1,4 +1,3 @@
-import asyncio
 import json
 import logging
 import uuid
@@ -22,7 +21,7 @@ from app.models.user import User
 from app.services import calendario_consultas, don_tino_consultas, guia, ia_cliente
 from app.services import entregas as reglas_entregas
 from app.services.ai_usage_service import log_ai_usage, resumir_usage
-from app.services.tino_personas import DON_TINO_BASE
+from app.services.tino_personas import DON_TINO_BASE, REGLA_DE_SOPORTE
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -41,6 +40,7 @@ REGLAS DE COMPORTAMIENTO
 - LINKS: Cuando expliques dónde ir, siempre incluí el link en formato markdown: [Sección](URL).
 - HONESTIDAD: Si algo no lo sabés con certeza, decilo. No inventes funciones que no existen. Si una función tiene una limitación conocida (ver más abajo el caso del rol "Admin"), avisá esa limitación en vez de describir el comportamiento ideal.
 - LONGITUD: Respuestas concisas; si el procedimiento tiene pasos, usá lista numerada.
+- {REGLA_DE_SOPORTE}
 - LA PLATAFORMA NO TIENE EQUIPOS NI ORGANIZACIONES SEPARADAS: es un único pool de usuarios con roles y permisos globales. Nunca menciones "equipos", "invitar a tu equipo" ni "códigos de invitación" — no existen.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -626,36 +626,13 @@ def _tools_para(user: User) -> list[dict]:
     return [t for t in _TOOLS if _puede_usar_tool(user, t["name"])]
 
 
-async def _tool_buscar_precio(termino: str) -> str:
-    termino = (termino or "").strip()
-    if len(termino) < 2:
-        return json.dumps({"error": "El término de búsqueda es muy corto"})
+async def _tool_buscar_precio(termino: str, current_user: User, db: AsyncSession) -> str:
+    """La misma búsqueda que usa Doña Tina en su chat: dice qué cadenas no
+    respondieron y por qué, y las deja anotadas para el Escuadrón (el aviso
+    llega a la campanita cuando vuelven a andar)."""
+    from app.services.dona_tina_precios import buscar_precios_para_chat
 
-    from app.services.scraper.live_search import buscar_todas
-
-    try:
-        resultados = await asyncio.wait_for(asyncio.to_thread(buscar_todas, termino), timeout=60.0)
-    except Exception as exc:
-        logger.warning("chat tool buscar_precio: error buscando '%s' — %s", termino, exc)
-        return json.dumps({"error": "Error al buscar precios en este momento"})
-
-    items = []
-    for records in resultados.values():
-        for r in records:
-            if r.nombre and r.precio is not None:
-                items.append({
-                    "tienda": r.tienda,
-                    "nombre": r.nombre,
-                    "precio": r.precio,
-                    "moneda": r.moneda,
-                    "sucursal": r.sucursal_nombre,
-                    "relevancia": r.relevancia,
-                })
-    items.sort(key=lambda x: x["relevancia"], reverse=True)
-    top = items[:12]
-    if not top:
-        return json.dumps({"resultados": [], "mensaje": f"No se encontraron resultados para '{termino}'"})
-    return json.dumps({"resultados": top}, ensure_ascii=False)
+    return await buscar_precios_para_chat(termino, db, current_user.id, tope=60.0)
 
 
 async def _tool_estado_cenefa(job_id: str, current_user: User, db: AsyncSession) -> str:
@@ -716,7 +693,7 @@ async def _ejecutar_tool(name: str, args: dict, current_user: User, db: AsyncSes
             "error": _SIN_PERMISO.get(name, f"Herramienta desconocida: {name}"),
         }, ensure_ascii=False)
     if name == "buscar_precio":
-        return await _tool_buscar_precio(args.get("termino", ""))
+        return await _tool_buscar_precio(args.get("termino", ""), current_user, db)
     if name == "consultar_estado_cenefa":
         return await _tool_estado_cenefa(args.get("job_id", ""), current_user, db)
     if name == "resumen_ultimo_debate":

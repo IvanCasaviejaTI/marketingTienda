@@ -1833,6 +1833,39 @@ export interface BuscarVivoResponse {
   query: string;
   total: number;
   items: ProductoVivo[];
+  no_respondieron?: NoRespondio[];
+}
+
+/** Una cadena que no contestó (no es lo mismo que «no lo tiene»): el porqué
+ *  en palabras simples y si es algo de afuera, que no arregla el equipo
+ *  técnico (backend/app/services/scraper/live_search.py, FallaDeCadena). */
+export interface NoRespondio {
+  cadena: string;
+  nombre: string;
+  tipo: string;
+  motivo: string;
+  de_afuera: boolean;
+  detalle?: string;
+}
+
+/** Un mensaje guardado del chat de Doña Tina (solo texto). */
+export interface MensajeTina {
+  rol: "tina" | "persona";
+  texto: string;
+  en: string;
+}
+
+/** Una conversación de Doña Tina (Ivan, 03/12/2026: el chat queda guardado
+ *  por persona para volver a él). `pendientes`: las cadenas que no
+ *  contestaron y todavía no se completaron. */
+export interface ConversacionTina {
+  id: number;
+  termino: string;
+  cadenas: string[];
+  pendientes: string[];
+  actualizada: string | null;
+  mensajes?: MensajeTina[];
+  ultimo?: string;
 }
 
 export interface ConsultarIAResponse {
@@ -1840,6 +1873,11 @@ export interface ConsultarIAResponse {
   mantener: number[] | null;
   respuesta: string;
   usage?: AiTaskUsage;
+  // En Buscar precios: la conversación donde quedó guardado y lo que Doña
+  // Tina completó de las cadenas que no habían contestado.
+  conversacion_id?: number;
+  items_nuevos?: ProductoVivo[];
+  completadas?: string[];
 }
 
 export interface ReporteIAResponse {
@@ -1851,11 +1889,14 @@ export const preciosApi = {
   buscarVivo: (q: string) =>
     api.get<BuscarVivoResponse>("/precios/buscar-vivo", { params: { q } }),
 
-  buscarVivoStream: async (q: string, signal?: AbortSignal, cadenas?: string[]): Promise<Response> => {
+  // `conversacion`: al volver a una conversación de Doña Tina (el aviso de
+  // la campanita), lo que estaba pendiente se completa ahí.
+  buscarVivoStream: async (q: string, signal?: AbortSignal, cadenas?: string[], conversacion?: number | null): Promise<Response> => {
     const doFetch = () => {
       const token = getAccessToken();
       const params = new URLSearchParams({ q });
       if (cadenas && cadenas.length > 0) params.set("cadenas", cadenas.join(","));
+      if (conversacion) params.set("conversacion", String(conversacion));
       return fetch(
         `${BASE_URL}/precios/buscar-vivo-stream?${params.toString()}`,
         {
@@ -1887,8 +1928,20 @@ export const preciosApi = {
     termino: string,
     items: { tienda: string; nombre: string; precio: number; moneda: string }[],
     mensaje: string,
+    conversacion?: { conversacion_id?: number | null; cadenas?: string[] },
   ) =>
-    api.post<ConsultarIAResponse>("/precios/ia/consultar", { termino, items, mensaje }),
+    api.post<ConsultarIAResponse>(
+      "/precios/ia/consultar",
+      { termino, items, mensaje, ...(conversacion ?? {}) },
+      // Si hay que completar una cadena que volvió a andar, busca de nuevo.
+      { timeout: 90_000 },
+    ),
+
+  // El historial de Doña Tina de quien entra, y una conversación entera.
+  conversaciones: () =>
+    api.get<{ conversaciones: ConversacionTina[] }>("/precios/ia/conversaciones"),
+  conversacion: (id: number) =>
+    api.get<ConversacionTina>(`/precios/ia/conversaciones/${id}`),
 
   generarReporteIA: (
     items: { tienda: string; nombre: string; precio: number; moneda: string }[],
@@ -1936,6 +1989,8 @@ export interface MismoProductoResponse {
   nuevos: (ProductoVivo & { como: ComoCoincide })[];
   sin_encontrar: string[];
   sin_tiempo: string[];
+  // Las que no contestaron (no es «no está»): con el porqué.
+  no_respondieron?: NoRespondio[];
   ia: EstadoIA;
   usage: AiTaskUsage;
 }

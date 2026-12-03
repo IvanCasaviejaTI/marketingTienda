@@ -12,6 +12,7 @@ import { watchlistApi, type Notificacion } from "@/lib/api";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { alcanceDe } from "@/lib/alcance";
 import { destinoDeAvisoSinAccion } from "@/lib/calendario/sin-accion";
+import { destinoDeCadenaArreglada } from "@/lib/precios/soporte";
 import type { CurrentUser } from "@/types";
 import { useAvisos } from "@/store/avisos";
 
@@ -134,6 +135,9 @@ function resolverDestino(n: Notificacion, user?: CurrentUser | null): string | n
     const tarea = n.origen_ref.split(":")[1];
     return tarea ? `/entregas?tarea=${encodeURIComponent(tarea)}` : "/entregas";
   }
+  // «Se arregló FarmaShop: volvé a tu consulta» (Doña Tina como soporte,
+  // 03/12/2026): a la conversación, donde Doña Tina completa lo que faltaba.
+  if (n.origen_tipo === "cadena_arreglada") return destinoDeCadenaArreglada(n.origen_ref);
   return null;
 }
 

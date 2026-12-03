@@ -17,7 +17,7 @@ import anthropic
 from app.core.config import settings
 from app.services.ai_usage_service import log_ai_usage
 from app.services.facturacion import documentos as documentos_service
-from app.services.tino_personas import DOGTI_BASE
+from app.services.tino_personas import DOGTI_BASE, REGLA_DE_SOPORTE
 
 _MODEL = settings.MODELO_IA  # el de toda la familia -- ver MODELO_IA en config.py
 _META = ("anthropic", _MODEL)
@@ -39,7 +39,7 @@ una cuenta distinta a la que ya tenés, el detalle de los canjes -- usá las
 tools disponibles en vez de inventar un número o decir que no sabés.
 """.strip()
 
-_SYSTEM_PROMPT = f"{DOGTI_BASE}\n\n{_CONOCIMIENTO}"
+_SYSTEM_PROMPT = f"{DOGTI_BASE}\n\n{_CONOCIMIENTO}\n\n{REGLA_DE_SOPORTE}"
 
 _TOOLS = [
     {
