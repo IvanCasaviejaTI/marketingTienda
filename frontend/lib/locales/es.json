@@ -1933,7 +1933,7 @@
     "estadoDescansando": "Clara está descansando. Probá más tarde.",
     "tardando": "Estoy tardando más de lo normal…",
     "tardandoPruebas": "El servidor de pruebas se estaba durmiendo: la primera vez tarda hasta un minuto.",
-    "sinOido": "Este navegador no me deja escucharte (pasa en Firefox). Escribime y te contesto en voz alta.",
+    "sinOido": "En este navegador no puedo escucharte. Escribime y te contesto en voz alta.",
     "sinOidoLocalDescarga": "No pude bajar lo que necesito para escucharte en este navegador. Escribime y te contesto en voz alta (si recargás la página, lo intento de nuevo).",
     "sinOidoLocalEquipo": "En esta computadora no puedo pasar tu voz a texto dentro del navegador. Escribime y te contesto en voz alta.",
     "sinVoz": "Este navegador no tiene una voz en castellano: te contesto por escrito.",

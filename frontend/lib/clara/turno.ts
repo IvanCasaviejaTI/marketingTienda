@@ -128,8 +128,13 @@ export function reempezar(d: Detector, ahora: number): Detector {
 export type CondicionesDelOido = {
   /** El navegador tiene SpeechRecognition (aunque no ande). */
   hayReconocimiento: boolean
-  /** Firefox: el reconocimiento de voz del navegador no transcribe. */
-  esFirefox: boolean
+  /**
+   * El reconocimiento del navegador es de los que andan: Chrome, Edge y
+   * Safari (ver reconocimientoConfiable). Opera, Brave, Vivaldi y otros
+   * basados en Chromium lo tienen pero sin el servicio de Google detrás, y
+   * Firefox no transcribe.
+   */
+  reconocimientoConfiable: boolean
   /** El servidor puede transcribir (GET /clara/estado). null: todavía no se sabe. */
   servidor: boolean | null
   /** El navegador puede grabar audio (MediaRecorder y getUserMedia). */
@@ -146,14 +151,18 @@ export type OidoElegido = 'navegador' | 'servidor' | 'local' | 'ninguno'
 
 /**
  * El oído de la visita: el del navegador donde anda (Chrome, Edge, Safari:
- * gratis y muestra lo que va entendiendo); en Firefox y donde el del
- * navegador no existe o no anda, el del servidor si tiene el servicio de voz
- * y, si no, el local (Whisper, en el navegador: 03/12/2026); «ninguno» si
- * tampoco se puede (Clara lo dice y pide que le escriban). null mientras no
- * se sabe.
+ * gratis y muestra lo que va entendiendo); en todos los demás (Firefox,
+ * Opera, Brave, Vivaldi…) y donde el del navegador no anda, el del servidor
+ * si tiene el servicio de voz y, si no, el local (Whisper, en el navegador:
+ * 03/12/2026); «ninguno» si tampoco se puede (Clara lo dice y pide que le
+ * escriban). null mientras no se sabe.
+ *
+ * Ivan (03/12/2026), desde Opera: «no tenemos que hacer las cosas por
+ * navegador, tienen que funcionar en todos». Opera tiene SpeechRecognition
+ * pero nunca devuelve nada: Clara decía «te escucho» y quedaba trancada.
  */
 export function elegirOido(c: CondicionesDelOido): OidoElegido | null {
-  const navegadorSirve = c.hayReconocimiento && !c.esFirefox && !c.navegadorNoAnda
+  const navegadorSirve = c.hayReconocimiento && c.reconocimientoConfiable && !c.navegadorNoAnda
   if (navegadorSirve) return 'navegador'
   if (c.servidor === null) return null
   if (!c.puedeGrabar) return 'ninguno'
@@ -163,11 +172,31 @@ export function elegirOido(c: CondicionesDelOido): OidoElegido | null {
 
 /**
  * Los errores del reconocimiento del navegador que dicen que no va a andar en
- * esta visita: el servicio no está o no deja (no el micrófono ni la red, que
- * tampoco los arreglaría el servidor).
+ * esta visita: el servicio no está o no deja. «network» también, mientras no
+ * haya entendido nada en la visita: es lo que dan los navegadores que tienen
+ * SpeechRecognition sin el servicio detrás (Opera, Brave). Si ya entendió
+ * algo, «network» es un corte de la red y se sigue con el del navegador.
  */
-export function elNavegadorNoAnda(codigo: string | null): boolean {
-  return codigo === 'service-not-allowed' || codigo === 'language-not-supported'
+export function elNavegadorNoAnda(codigo: string | null, yaEntendio = false): boolean {
+  if (codigo === 'service-not-allowed' || codigo === 'language-not-supported') return true
+  return codigo === 'network' && !yaEntendio
+}
+
+/**
+ * Si el reconocimiento de voz del navegador es de los que andan: Chrome, Edge
+ * y Safari. Con las marcas del navegador (navigator.userAgentData.brands, en
+ * los basados en Chromium) se sabe sin adivinar: Chrome dice «Google Chrome»
+ * y Edge «Microsoft Edge»; Opera, Brave, Vivaldi o Samsung dicen otra cosa.
+ * Sin marcas, por el agente. Brave copia el agente de Chrome: se lo reconoce
+ * por navigator.brave.
+ */
+export function reconocimientoConfiable(agente: string, marcas: readonly string[] | null, esBrave: boolean): boolean {
+  if (esBrave) return false
+  if (marcas && marcas.length) return marcas.some(m => m === 'Google Chrome' || m === 'Microsoft Edge')
+  if (/\b(OPR|OPT|OPX|Opera|Vivaldi|YaBrowser|SamsungBrowser|UCBrowser|DuckDuckGo|Brave|Whale|Firefox|FxiOS|SeaMonkey)\b/i.test(agente)) return false
+  if (/\bEdg(e|A|iOS)?\//.test(agente)) return true
+  if (/\b(Chrome|CriOS)\//.test(agente)) return true
+  return /\bVersion\/[\d.]+.*\bSafari\//.test(agente)
 }
 
 /** Si es Firefox (por el agente del navegador). */
