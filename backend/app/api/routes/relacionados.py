@@ -16,6 +16,8 @@ mira solo si la persona tiene ai.dona_tina; si no, queda el porcentaje.
   POST   /relacionados/{id}/actualizar    — «Actualizar ahora» (con tope)
   POST   /relacionados/{id}/fotos         — «Revisar fotos» (Doña Tina)
   DELETE /relacionados/{id}               — borrar la relación y sus productos de las otras cadenas
+  GET    /relacionados/sucursales?tienda= — las sucursales de una cadena (para el selector)
+  GET    /relacionados/items/{id}/sucursal/{suc} — el precio en esa sucursal, en vivo (con caché)
 """
 import asyncio
 import logging
@@ -398,3 +400,50 @@ async def borrar(
     await db.delete(rel)
     _auditar(db, request, current_user, {"borrar_relacion": codigo, "lista": lista.id})
     await db.commit()
+
+
+# ── El precio en otra sucursal (en vivo) ─────────────────────────────────────
+
+@router.get("/sucursales")
+async def sucursales(
+    tienda: str = Query(min_length=1, max_length=50),
+    current_user: User = Depends(require_permission(PERMISO)),
+):
+    """Las sucursales de una cadena para el selector (vacío si la cadena
+    tiene un solo precio para todo el país)."""
+    from app.services import precio_por_sucursal as pps
+
+    return {"tienda": tienda, "sucursales": await asyncio.to_thread(pps.sucursales_de, tienda)}
+
+
+@router.get("/items/{item_id}/sucursal/{sucursal_id}")
+@limiter.limit("30/minute")
+async def precio_en_sucursal(
+    request: Request,
+    item_id: int,
+    sucursal_id: str,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """El precio de un producto relacionado en la sucursal elegida, pedido
+    en vivo a la cadena (con 10 minutos de caché; no se guarda en la base).
+    `esta: false` si en esa sucursal no lo venden."""
+    from app.services import precio_por_sucursal as pps
+
+    it = await db.get(WatchlistItem, item_id)
+    if it is None or it.relacion_id is None:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    await _relacion(db, it.relacion_id, current_user.id, solo_dueno=False)
+    try:
+        valor = await asyncio.wait_for(asyncio.to_thread(
+            pps.precio_en_sucursal, tienda=it.tienda, sku=str(it.sku or ""), nombre=it.nombre,
+            termino=it.termino_busqueda or it.nombre, sucursal_id=sucursal_id[:50], moneda=it.moneda or "UYU",
+        ), timeout=25)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        logger.warning("relacionados: precio de %s en %s — %s", it.id, sucursal_id, exc)
+        raise HTTPException(status_code=502, detail="La cadena no contestó. Probá de nuevo en un rato.")
+    nombre = next((s["nombre"] for s in pps.sucursales_de(it.tienda) if s["id"] == sucursal_id), sucursal_id)
+    return {"item_id": it.id, "sucursal_id": sucursal_id, "sucursal_nombre": nombre, "esta": valor is not None,
+            **({k: valor[k] for k in ("precio", "precio_lista", "moneda")} if valor else {})}

@@ -2231,6 +2231,16 @@ export interface RelacionarListaResponse {
   usage: AiTaskUsage;
 }
 
+export interface PrecioEnSucursal {
+  item_id: number;
+  sucursal_id: string;
+  sucursal_nombre: string;
+  esta: boolean;
+  precio?: number;
+  precio_lista?: number | null;
+  moneda?: string;
+}
+
 export const relacionadosApi = {
   // Busca en las cadenas y Doña Tina mira las fotos: puede tardar ~45 s.
   gemelos: (ti_sku: string, incluir?: PublicacionGemelo | null, cadenas: string[] = []) =>
@@ -2253,6 +2263,12 @@ export const relacionadosApi = {
     api.post<RelacionConItems & { ia: EstadoIA; usage: AiTaskUsage; resultados: { id: number; mismo: boolean; foto: string | null; por_que: string | null }[] }>(
       `/relacionados/${id}/fotos`, {}, { timeout: 120_000 }),
   borrar: (id: number) => api.delete(`/relacionados/${id}`),
+  // El selector de sucursal de cada producto relacionado: las sucursales de la
+  // cadena y el precio en la elegida, pedido en vivo (no se guarda).
+  sucursales: (tienda: string) =>
+    api.get<{ tienda: string; sucursales: { id: string; nombre: string }[] }>("/relacionados/sucursales", { params: { tienda } }),
+  precioEnSucursal: (itemId: number, sucursalId: string) =>
+    api.get<PrecioEnSucursal>(`/relacionados/items/${itemId}/sucursal/${encodeURIComponent(sucursalId)}`, { timeout: 40_000 }),
   // La foto de una publicación de otra cadena, achicada por el servidor: la
   // página solo deja ver directo las fotos de Tienda Inglesa (img-src).
   foto: (url: string) =>
