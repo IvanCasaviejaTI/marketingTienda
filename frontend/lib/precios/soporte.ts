@@ -1,0 +1,72 @@
+// Doña Tina como soporte en Buscar precios (Ivan, 03/12/2026): lo que no es
+// pantalla. Cada cadena dice cómo le fue (trajo productos, no lo tiene, o no
+// respondió y por qué); las que no respondieron quedan anotadas para el
+// equipo técnico y, cuando vuelven a andar, la campanita lleva de vuelta a la
+// conversación. Ver backend/app/services/soporte_cadenas.py.
+
+/** Lo mínimo de una cadena que no contestó (NoRespondio en lib/api.ts). */
+export interface CadenaSinRespuesta {
+  cadena: string
+  nombre: string
+  motivo: string
+  de_afuera: boolean
+}
+
+/** Las que no contestaron, separadas: las que arregla el equipo técnico y
+ *  las de afuera (un sitio que no existe más), que se explican y nada más. */
+export function separarNoRespondieron<T extends CadenaSinRespuesta>(lista: T[] | null | undefined): {
+  delCodigo: T[]
+  deAfuera: T[]
+} {
+  const todas = lista ?? []
+  return {
+    delCodigo: todas.filter((c) => !c.de_afuera),
+    deAfuera: todas.filter((c) => c.de_afuera),
+  }
+}
+
+/** «Ta-Ta», «Ta-Ta y El Dorado», «Ta-Ta, El Dorado y Disco». */
+export function listaConY(nombres: string[]): string {
+  if (nombres.length <= 1) return nombres.join('')
+  return `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
+}
+
+/** A dónde lleva el aviso «Se arregló…» de la campanita: la conversación, si
+ *  la hay (lo mismo que destino_del_aviso en el backend). La referencia es
+ *  «<conversación o vacío>:<cadena>». */
+export function destinoDeCadenaArreglada(origenRef: string | null | undefined): string {
+  const conversacion = (origenRef ?? '').split(':')[0]
+  return /^\d+$/.test(conversacion) ? `/precios?conversacion=${conversacion}` : '/precios'
+}
+
+/** El número de `?conversacion=` en la dirección, o null si no es uno. */
+export function conversacionDeLaDireccion(valor: string | null | undefined): number | null {
+  if (!valor || !/^\d+$/.test(valor)) return null
+  const n = Number(valor)
+  return n > 0 ? n : null
+}
+
+/** Un mensaje guardado, como lo muestra el chat flotante. */
+export function comoMensajeDelChat(m: { rol: string; texto: string }): { role: 'bot' | 'user'; text: string } {
+  return { role: m.rol === 'persona' ? 'user' : 'bot', text: m.texto }
+}
+
+/** Lo que Doña Tina trajo al completar una cadena que volvió a andar, sumado
+ *  a la lista sin repetir lo que ya estaba (misma tienda, nombre, sucursal y
+ *  precio). */
+export function sumarSinRepetir<T extends { tienda: string; nombre: string | null; sucursal_id: string | null; precio: number | null }>(
+  actuales: T[],
+  nuevos: T[],
+): T[] {
+  const clave = (r: T) => `${r.tienda}|${r.nombre ?? ''}|${r.sucursal_id ?? ''}|${r.precio ?? ''}`
+  const vistas = new Set(actuales.map(clave))
+  const suma = [...actuales]
+  for (const r of nuevos) {
+    const k = clave(r)
+    if (!vistas.has(k)) {
+      vistas.add(k)
+      suma.push(r)
+    }
+  }
+  return suma
+}

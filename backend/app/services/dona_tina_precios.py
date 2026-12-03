@@ -31,7 +31,7 @@ import anthropic
 from app.core.config import settings
 from app.services.debate_service import _ask_claude, _ask_gpt, _ASK_CLAUDE_META, _ASK_GPT_META
 from app.services.ai_usage_service import log_ai_usage
-from app.services.tino_personas import DONA_TINA_BASE
+from app.services.tino_personas import DONA_TINA_BASE, REGLA_DE_SOPORTE
 
 log = logging.getLogger(__name__)
 
@@ -382,17 +382,42 @@ _TOOLS_CONSULTA = [{
 }]
 
 
-async def _tool_buscar_precios(termino: str) -> str:
-    from app.services.scraper.live_search import buscar_todas_cached
+async def buscar_precios_para_chat(termino: str, db=None, user_id=None, conversacion_id=None,
+                                   tope: float = 45.0) -> str:
+    """La búsqueda en vivo de los chats (Doña Tina y Don Tino). Además de los
+    productos, dice qué cadenas no respondieron y por qué (no es lo mismo que
+    «no lo tiene») y, con `db`, las anota para el Escuadrón (soporte_cadenas).
+    No hace commit: lo hace la ruta."""
+    from app.services import soporte_cadenas
+    from app.services.scraper.live_search import buscar_todas_cached_con_fallas
 
     termino = (termino or "").strip()
     if len(termino) < 2:
         return json.dumps({"error": "El término de búsqueda es muy corto"})
     try:
-        resultados = await asyncio.wait_for(asyncio.to_thread(buscar_todas_cached, termino), timeout=45.0)
+        resultados, fallas = await asyncio.wait_for(
+            asyncio.to_thread(buscar_todas_cached_con_fallas, termino), timeout=tope)
     except Exception as exc:
-        log.warning("dona_tina_precios._tool_buscar_precios: error buscando '%s' — %s", termino, exc)
-        return json.dumps({"error": "Error al buscar precios en este momento"})
+        log.warning("dona_tina_precios.buscar_precios_para_chat: error buscando '%s' — %s", termino, exc)
+        return json.dumps({"error": "La búsqueda no terminó a tiempo: no sé qué cadenas contestaron. "
+                                    "Decile que lo vuelva a intentar en un rato o que lo busque en la pantalla."},
+                          ensure_ascii=False)
+
+    anotado = False
+    if db is not None:
+        try:
+            await soporte_cadenas.registrar_las_que_andan(db, list(resultados))
+            await soporte_cadenas.registrar_fallas(db, fallas, user_id=user_id, termino=termino,
+                                                   conversacion_id=conversacion_id)
+            await db.flush()
+            anotado = bool(fallas)
+        except Exception as exc:
+            log.error("dona_tina_precios.buscar_precios_para_chat: no se pudieron anotar las fallas — %s", exc)
+    no_respondieron = [
+        {"cadena": soporte_cadenas.nombre_de(c), "motivo": f.motivo,
+         "de_afuera": f.de_afuera, "anotada_para_el_equipo_tecnico": anotado and not f.de_afuera}
+        for c, f in fallas.items()
+    ]
 
     items = []
     for records in resultados.values():
@@ -404,12 +429,19 @@ async def _tool_buscar_precios(termino: str) -> str:
                 })
     items.sort(key=lambda x: x["relevancia"], reverse=True)
     top = items[:12]
+    sin_nada = [soporte_cadenas.nombre_de(c) for c, records in resultados.items() if not records]
+    respuesta: dict = {"resultados": top}
     if not top:
-        return json.dumps({"resultados": [], "mensaje": f"No se encontraron resultados para '{termino}'"})
-    return json.dumps({"resultados": top}, ensure_ascii=False)
+        respuesta["mensaje"] = f"No se encontraron resultados para '{termino}' en las cadenas que contestaron"
+    if sin_nada:
+        respuesta["contestaron_sin_productos"] = sin_nada
+    if no_respondieron:
+        respuesta["no_respondieron"] = no_respondieron
+    return json.dumps(respuesta, ensure_ascii=False)
 
 
-async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=None, user_id=None) -> dict:
+async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=None, user_id=None,
+                             contexto: str = "", conversacion_id: int | None = None) -> dict:
     """Un único punto de entrada para todo lo que el usuario le escribe a Doña
     Tina sobre estos resultados: puede ser una instrucción de filtro ("quiero
     solo los que sean Galaxy A17") o una pregunta general ("¿cuál es el más
@@ -435,12 +467,17 @@ async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=N
     Devuelve {"tipo": "seleccion"|"respuesta", "mantener": [1,4,7] | None,
     "respuesta": "...", "usage_items": [...]}. Si el parseo del primer paso
     falla, se devuelve tipo="respuesta" con un mensaje de error — nunca se
-    aplica un filtro por un fallo de parseo."""
+    aplica un filtro por un fallo de parseo.
+
+    `contexto` (soporte_cadenas.contexto_para_tina): qué cadenas no
+    contestaron en esta conversación y cómo están ahora; `conversacion_id`,
+    para que lo que no conteste en la tool quede anotado con esa conversación."""
     muestra = _muestra_nombres(items)
     prompt = (
         f'El usuario buscó "{termino}" en el comparador de precios de la competencia y ahora te escribió: '
         f'"{mensaje}"\n\n'
-        f"Ejemplos reales de productos encontrados (hay {len(items)} en total, esto es solo una muestra):\n{muestra}\n\n"
+        + (f"{contexto}\n\n" if contexto else "")
+        + f"Ejemplos reales de productos encontrados (hay {len(items)} en total, esto es solo una muestra):\n{muestra}\n\n"
         'Primero decidí qué tipo de pedido es:\n'
         '- "seleccion" si te pide filtrar/quedarse solo con ciertos productos, aunque lo pida de forma '
         'informal o indirecta (ej. "quiero solo los Galaxy A17", "sacá los accesorios", "te animás a '
@@ -478,7 +515,7 @@ async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=N
 
     for _ in range(_MAX_TOOL_ITERATIONS):
         response = await client.messages.create(
-            model=settings.MODELO_IA, max_tokens=500, system=DONA_TINA_BASE,
+            model=settings.MODELO_IA, max_tokens=500, system=f"{DONA_TINA_BASE}\n\n{REGLA_DE_SOPORTE}",
             tools=_TOOLS_CONSULTA, messages=messages,
         )
         usage_items.append({
@@ -497,7 +534,7 @@ async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=N
         for block in response.content:
             if block.type != "tool_use":
                 continue
-            resultado = await _tool_buscar_precios(block.input.get("termino", ""))
+            resultado = await buscar_precios_para_chat(block.input.get("termino", ""), db, user_id, conversacion_id)
             tool_results.append({"type": "tool_result", "tool_use_id": block.id, "content": resultado})
         messages.append({"role": "user", "content": tool_results})
 

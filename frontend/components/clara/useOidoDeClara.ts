@@ -43,6 +43,10 @@ export type OidoDeClara = {
   pendiente: string
   /** Lo que no anda del micrófono (sin permiso, sin micrófono…); la página lo dice con sus palabras. */
   problema: ProblemaDelMicrofono | null
+  /** El código crudo del último error del reconocimiento (para saber si el del navegador no anda). */
+  codigo?: string | null
+  /** El oído del servidor: si está oyendo voz o pasándola a texto (para el subtítulo). */
+  etapa?: 'esperando' | 'oyendo' | 'transcribiendo'
   /** Prende el micrófono ya (en el toque de «Hablar con Clara»: Safari pide un toque). */
   empezar: () => void
   /** Lo corta ya, sin mandar lo pendiente. */
@@ -191,6 +195,7 @@ export function useOidoDeClara({ escuchar, alTurno, alPausa }: {
     provisorio: dictado.provisorio,
     pendiente: escuchar ? pendiente : '',
     problema: problemaDelMicrofono(dictado.codigoDeError),
+    codigo: dictado.codigoDeError,
     empezar,
     cancelar,
   }

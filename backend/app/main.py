@@ -157,6 +157,13 @@ async def lifespan(app: FastAPI):
         from app.services.entregas import run_pasada_diaria_entregas
         tareas_post_migracion.append(asyncio.create_task(run_pasada_diaria_entregas()))
         logger.info("tablero: pasada diaria iniciada (archivar finalizadas; las imágenes no se borran)")
+        # Doña Tina como soporte (0098): vuelve a probar las cadenas que no
+        # contestaron y, cuando andan, avisa en la campanita. La primera vuelta
+        # a los 2 minutos de arrancar: después de publicar un arreglo, se nota
+        # enseguida. Solo prueba las que están caídas (si no hay, no hace nada).
+        from app.services.soporte_cadenas import run_revision_de_cadenas_loop
+        tareas_post_migracion.append(asyncio.create_task(run_revision_de_cadenas_loop()))
+        logger.info("soporte_cadenas: loop iniciado (las cadenas caídas, cada %d min)", 15)
 
     # Lo que _run_migrations arranca al terminar, para poder cancelarlo al apagar.
     tareas_post_migracion: list[asyncio.Task] = []

@@ -346,7 +346,7 @@ export default function GemelosModal({
 
               <div className="text-[11px] text-slate-400 space-y-0.5">
                 {res.sin_encontrar.length > 0 && <p>{t("precios.relacionados.noEsta", { cadenas: res.sin_encontrar.join(", ") })}</p>}
-                {res.sin_tiempo.length > 0 && <p>{t("precios.solo.sinTiempo", { cadenas: res.sin_tiempo.join(", ") })}</p>}
+                {res.sin_tiempo.length > 0 && <p>{t("precios.relacionados.noContestaron", { cadenas: res.sin_tiempo.join(", ") })}</p>}
                 {res.ia === "sin_permiso" && <p>{t("precios.relacionados.sinIa")}</p>}
                 {res.ia === "fallo" && <p>{t("precios.relacionados.iaFallo")}</p>}
                 {res.usage?.cost_usd > 0 && <p>{t("precios.relacionados.costo", { usd: res.usage.cost_usd.toFixed(3) })}</p>}

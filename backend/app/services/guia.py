@@ -545,6 +545,15 @@ SECCIONES: tuple[Seccion, ...] = (
                 "**Comparar con Tienda Inglesa** muestra el nuestro (foto, SKU y precio) y en cada cadena cuánto "
                 "más cara o más barata está. **Ver gráfico** ya trae nuestro precio.",
             ), permisos=("precios.search",)),
+            # Desde el 03/12/2026: Doña Tina como soporte (pedido de Ivan).
+            Parte("Si una cadena no responde", (
+                "Arriba de la lista se avisa qué cadena **no respondió** y por qué (no es lo mismo que «no lo "
+                "tiene»), y Doña Tina lo dice en su chat: qué trajo y qué no.",
+                "No hace falta avisar: queda anotado solo para el equipo técnico. Cuando vuelve a andar llega un "
+                "aviso a la campanita («Se arregló…»); tocándolo volvés a esa consulta y Doña Tina la completa.",
+                "Tus conversaciones con Doña Tina quedan guardadas: el reloj, arriba en su chat, las muestra para "
+                "volver a cualquiera.",
+            ), permisos=("precios.search",)),
             Parte("Listas de monitoreo", (
                 "Seguís productos de la competencia: se chequean solos una vez por día y avisan si cambia el precio. "
                 "Se pueden compartir.",
@@ -595,7 +604,8 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion(
         clave="clara", titulo="Clara, la cara del Escuadrón Lechuza", icono="AudioLines", ruta="/clara",
         quienes=frozenset({EQUIPO, LOCAL}), permisos=("ai.clara",),
-        resumen="Hablale con la voz: te cuenta quiénes somos, cómo trabajamos y cómo pedirnos un cambio.",
+        resumen="Hablale con la voz: te cuenta quiénes somos y cómo trabajamos, y te ayuda con textos, ideas, "
+                "fórmulas, cuentas y traducciones.",
         partes=(
             Parte("Cómo se usa", (
                 "En **Herramientas → Escuadrón Lechuza → Clara**. Tocá **Hablar con Clara** y contale lo que "
@@ -604,10 +614,17 @@ SECCIONES: tuple[Seccion, ...] = (
                 "cortarla mientras habla, **Callar**.",
                 "También le podés escribir: es lo mismo.",
             )),
+            Parte("Qué hace", (
+                "Es una asistente virtual hecha con inteligencia artificial, con una cara animada en 3D.",
+                "Además del Escuadrón y la plataforma, te ayuda con el trabajo: un texto, ideas, una fórmula de "
+                "Excel, una cuenta, una traducción. Lo que es para copiar te lo deja aparte, con **Copiar**.",
+                "Si hace falta un dato de hoy, lo busca en internet y te muestra de dónde lo sacó.",
+            )),
             Parte("Tu micrófono", (
                 "Escucha solo con esa pantalla abierta, y se ve: el punto rojo y «Te escucho».",
-                "Lo que decís lo pasa a texto tu navegador; a Core Tienda llega solo el texto. No se guarda "
-                "ni el audio ni la conversación.",
+                "Lo que decís lo pasa a texto tu navegador; en Firefox (o si el del navegador no anda), el servicio "
+                "de voz de Microsoft, al que Core Tienda le manda el audio. Su voz la arma ese mismo servicio. No se "
+                "guarda ni el audio ni la conversación.",
             )),
             Parte("Qué no hace", (
                 "No consulta tus tareas ni el calendario (eso, Don Tino) y no cambia nada de la plataforma.",

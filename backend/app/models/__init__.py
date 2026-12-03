@@ -17,6 +17,7 @@ from app.models.watchlist_precio_historial import WatchlistPrecioHistorial
 from app.models.watchlist_share import WatchlistShare
 from app.models.relacion import Relacion
 from app.models.notificacion import Notificacion
+from app.models.soporte import CadenaConFalla, CadenaConFallaPersona, DonaTinaConversacion
 from app.models.cotizacion_dolar import CotizacionDolar
 from app.models.ai_usage_log import AIUsageLog
 from app.models.sku_descripcion import SkuDescripcion
@@ -61,6 +62,7 @@ __all__ = [
     "FacturacionProveedorCuenta",
     "RrssValidacion", "RrssValidacionPagina", "RrssValidacionImagen",
     "CalendarioMes",
+    "CadenaConFalla", "CadenaConFallaPersona", "DonaTinaConversacion",
     "CalendarioBarra", "CalendarioPieza", "CalendarioAviso", "CalendarioPosicionesRM", "CalendarioRevision", "CalendarioRevisionMundo",
     "CalendarioTarea",
     "ColocacionPedido", "ColocacionLocal", "ColocacionFoto",

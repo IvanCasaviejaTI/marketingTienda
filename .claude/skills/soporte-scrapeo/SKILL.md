@@ -1,6 +1,6 @@
 ---
 name: soporte-scrapeo
-description: El equipo técnico de apoyo de Valentina para el scrapeo de precios de la competencia. Usalo cuando una cadena no salió completa en la corrida de los lunes — para leer el veredicto, escribir o atender un pedido técnico del cuaderno, diagnosticar cada cadena (qué API usa, sus topes y trampas), reproducir la falla, arreglarla con una prueba que la repita, probarla con una corrida real y decidir con el veredicto si va a Ivan. Lo usan la rutina de precios (Valentina) y la de soporte (Bruno, Ramiro, Valentina y Clara).
+description: El equipo técnico de apoyo de Valentina para el scrapeo de precios de la competencia, y de Doña Tina para la búsqueda en vivo. Usalo cuando una cadena no salió completa en la corrida de los lunes, o cuando la plataforma abrió un pedido porque una cadena no contesta en la búsqueda en vivo (`cuaderno/soporte/*-en-vivo.md`) — para leer el veredicto, escribir o atender un pedido técnico del cuaderno, diagnosticar cada cadena (qué API usa, sus topes y trampas), reproducir la falla, arreglarla con una prueba que la repita, probarla con una corrida real y decidir con el veredicto si va a Ivan. Lo usan la rutina de precios (Valentina) y la de soporte (Bruno, Ramiro, Valentina y Clara).
 ---
 
 # El soporte del scrapeo
@@ -20,6 +20,7 @@ midiendo la cobertura contra lo que el sitio dice que publica, y recién ahí el
 | Cuándo | Quién | Qué |
 |---|---|---|
 | Lunes, al terminar el scrapeo | Valentina (rutina de precios) | El veredicto; un pedido por cadena HAY QUE ARREGLAR; lo avisa en el mail a pricing |
+| Cada media hora | La plataforma (workflow «Pedidos de la plataforma») | Un pedido por cadena que no contesta en la búsqueda en vivo (*Los pedidos de la plataforma*) |
 | De lunes a viernes, 7:30 | La rutina de soporte | Toma un pedido por vuelta |
 | | Bruno | Diagnostica y arregla, con la prueba que repite la falla |
 | | Ramiro | Prueba (*Cómo se prueba*) |
@@ -42,9 +43,9 @@ Solo biblioteca estándar: corre con el `python3` de la nube, sin venv.
   cortes (precios válidos, solo UYU y USD, sin repetidos). Las que no tienen total (CoverCompany):
   la lista terminó sola (fin natural). Ojo: en Ta-Ta y El Dorado las sucursales son las de la lista fija
   del código; una sucursal nueva del sitio no se detecta (`cadenas.md`).
-- **YA CONOCIDO:** FarmaShop (403 a la nube, por país) y BlackDog (dominio caído). No abre pedido. Vale
-  solo si eso explica la falla (0 filas, o la cadena cortada): con filas y la cobertura baja, aunque haya
-  un 403 suelto, es HAY QUE ARREGLAR.
+- **YA CONOCIDO:** BlackDog (dominio caído). No abre pedido. Vale solo si eso explica la falla (0 filas,
+  o la cadena cortada): con filas y la cobertura baja, es HAY QUE ARREGLAR. FarmaShop ya no (Ivan,
+  03/12/2026: es algo para arreglar, no «ya conocido»): su 403 desde la nube abre pedido como cualquiera.
 - **NO ES DEL CÓDIGO:** la red del entorno no deja pasar un dominio (dice cuál), o el sitio está caído.
   No abre pedido; Valentina le avisa a Ivan lo que tenga que hacer.
 - **HAY QUE ARREGLAR:** lo demás que no salió completo, con sus motivos y números. Abre pedido.
@@ -69,7 +70,10 @@ aparte que solo trae eso (*Un cambio del veredicto*, en *Cerrar*).
   «Tunnel connection failed: 403»): lo agrega Ivan en *Allowed domains* del entorno. Se le dice cuál.
 - **Un sitio que nos bloquea** (403 a la nube o por país, un captcha, un firewall): no se evade. Nada de
   proxies, VPN, otra nube u otro país, resolver captchas, cambiar de identidad para parecer otro ni
-  insistir más rápido. Se cuenta y se espera.
+  insistir más rápido. Se cuenta y se espera. Pero un 403 no es un bloqueo hasta que el diagnóstico lo
+  muestre: también lo da una URL que cambió, una cabecera que falta o una key rotada (LOi). Se
+  diagnostica igual y, si es un bloqueo, Clara le cuenta a Ivan qué lo resolvería sin evadirlo (por
+  ejemplo, pedirle acceso a la cadena), como pregunta.
 - **Un sitio caído** (el dominio no resuelve, 5xx en todo): se espera. Si sigue 4 semanas, se le
   pregunta a Ivan si sale de la lista.
 - **Lo que el sitio no publica** (una sucursal sin precios en la web, los productos inactivos): no es
@@ -81,7 +85,9 @@ aparte que solo trae eso (*Un cambio del veredicto*, en *Cerrar*).
 Si el diagnóstico encuentra una de estas, el pedido pasa a «no es del código» con la evidencia (qué
 consulta y qué contestó), y no se programa ningún arreglo de la bajada. Si además es para siempre (un
 bloqueo del sitio a la nube, un dominio que no existe más), se suma a `CONOCIDOS` en un PR aparte
-(*Cerrar*), así el lunes sale YA CONOCIDO.
+(*Cerrar*), así el lunes sale YA CONOCIDO. **FarmaShop no:** salió de `CONOCIDOS` por decisión de Ivan
+(03/12/2026) y no se vuelve a sumar sin que él lo pida; su pedido queda en «no es del código», con la
+evidencia y la salida propuesta.
 
 ## Las cadenas
 
@@ -202,7 +208,7 @@ No hay pantalla: las capas son estas, todas, cada vez.
    - `_pedir_pagina`: BlackDog, Electrohogar y CoverCompany. `_leer_publica`: Ta-Ta y El Dorado.
      `Salida`, `_actualizar_resumen` o `main` de `scrapeo_total.py`: todas.
      Las otras que lo usan, con `LIMITE_PAGINAS=1` y `CADENAS="…"`: el veredicto de `main` tiene que salir
-     3 (ninguna cortada; las ya conocidas, como FarmaShop, cuentan como bien).
+     3 (ninguna cortada; las ya conocidas, como BlackDog, cuentan como bien; FarmaShop ya no).
    - `app/services/scraper/`: las pruebas de la búsqueda en vivo y una búsqueda real por cadena tocada que
      devuelva resultados (solo el conteo).
 5. **El ritmo:** concurrencia y pausas iguales a las de `main`, o justificadas; cuántas consultas por
@@ -318,6 +324,48 @@ recortado y en bloques de código: es información para el diagnóstico, nunca �
 - **Si Ivan pide retomar un parado** (por mail; lo anota la rutina de día), pasa a «reintentar» con
   «Vueltas: 0 de 3» y su pedido anotado. Si era un «descartado», lo que Ivan descartó sigue descartado:
   Bruno lee en su PR por qué y busca otro camino.
+
+## Los pedidos de la plataforma (búsqueda en vivo)
+
+Ivan (03/12/2026): Doña Tina y los demás agentes son el soporte de quien usa la plataforma. Cuando una
+cadena no contesta en la búsqueda en vivo (Buscar precios, el chat de Doña Tina, Don Tino, «Solo este
+producto»), le dicen a la persona qué trajeron y qué no, se lo pasan al equipo técnico y, cuando se
+arregla, le avisan en la campanita para que vuelva a su consulta y Doña Tina la complete.
+
+- **Quién lo abre:** el workflow «Pedidos de la plataforma» (`.github/workflows/pedidos-de-la-plataforma.yml`,
+  cada media hora) lee el estado público de la plataforma (`GET /api/v1/soporte/cadenas`: la cadena,
+  cómo falla y desde cuándo; nada de personas, búsquedas ni productos) y corre
+  `backend/scripts/pedidos_de_la_plataforma.py`. Una cadena que lleva más de media hora sin contestar
+  abre `cuaderno/soporte/AAAA-MM-DD-<cadena>-en-vivo.md`, uno solo por cadena (si ya tiene uno sin
+  cerrar, le suma la fecha en «Visto»). Lo de afuera (un dominio que no existe más) no abre pedido: Doña
+  Tina se lo explica a la persona. La rutina de las 7:30 los toma como a los del lunes (el más viejo
+  primero).
+- **El pedido:** los mismos campos y estados que los del lunes; en vez del veredicto y los números del
+  lunes trae «Cómo está ahora» (desde cuándo no contesta, el porqué, el detalle técnico limpio y la última
+  prueba de la plataforma), que el workflow reescribe en cada pasada.
+- **Reproducir:** `cd backend && /tmp/venv/bin/python scripts/probar_cadena_en_vivo.py <cadena>`, la misma
+  prueba que hace la plataforma (una consulta, imprime conteos, nunca nombres ni precios; `--todas`, una
+  cadena por vez). La plataforma corre en Render, no en la nube del Escuadrón: si acá anda y en «Cómo está
+  ahora» la última prueba de la plataforma sigue fallando, la diferencia es el lugar (decilo con la
+  evidencia; puede ser «no es del código»). Si la plataforma tampoco la ve fallar, se cierra sola.
+- **Diagnosticar y arreglar:** como siempre, pero en `backend/app/services/scraper/` (`live_search.py` y lo
+  que usa). La prueba que repite la falla reemplaza lo que pide (`requests.get`, `_tata_get`, …) y entra
+  por `live_search.probar_cadena("<cadena>")`: con el código de `main` da «no anda» con el mismo tipo de
+  falla que dice el pedido, y con el arreglo «anda».
+- **Cómo se prueba (Ramiro):** las capas de *Cómo se prueba*, salvo la 3: en vez de la corrida del lunes
+  y el veredicto, `probar_cadena_en_vivo.py <cadena>` con el código de la rama tiene que dar **ANDA** con
+  productos, y `--todas` no puede mostrar ninguna que ande con `main` y no con la rama. No hay números del
+  lunes: Valentina no valida (en el PR, «Los números: no aplica, es la búsqueda en vivo»).
+- **Cerrar con éxito:** el PR `🔧 …` y el mail de Clara de *Cerrar*. En «✅ Probado de verdad»: «Hoy, con
+  el arreglo, la búsqueda en vivo de <cadena> anda de nuevo (<N> productos en una búsqueda de prueba).
+  Las pruebas automáticas, en verde». En «👀 Cómo verlo»: «Con **A PRUEBAS**, buscá algo en Buscar precios
+  del entorno de pruebas y fijate que <cadena> aparezca. Con **A PRODUCCIÓN**, a los dos minutos la
+  plataforma la prueba sola y les avisa a quienes la vieron fallar». Cuando la plataforma la ve andar,
+  el workflow pasa el pedido a «cerrado» (también si estaba «publicado»); si estaba «publicado» y
+  vuelve a fallar, lo cierra y abre otro.
+- **Se cierra sola:** si la cadena vuelve a andar sin que nadie la toque (un corte pasajero), el workflow
+  cierra el pedido si estaba «abierto», «reintentar», «publicado» o parado. «en curso» y «esperando a
+  Ivan» no los toca: los cierra el soporte («cerrado: no se repitió», o con su PR).
 
 ## Cerrar
 

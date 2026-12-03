@@ -10,11 +10,28 @@
 /** Uso de la IA en una respuesta (lo que manda el servidor en `fin`). */
 export type UsoClara = { input_tokens: number; output_tokens: number; total_tokens: number; cost_usd: number }
 
+/** Una página que Clara citó al contestar (si buscó en internet). */
+export type FuenteClara = { titulo: string; url: string }
+
 /** Un evento del stream. */
 export type EventoClara =
   | { tipo: 'texto'; texto: string }
-  | { tipo: 'fin'; motivo: string | null; cortada: boolean; uso?: UsoClara }
+  | { tipo: 'fin'; motivo: string | null; cortada: boolean; uso?: UsoClara; fuentes?: FuenteClara[] }
   | { tipo: 'error'; detalle: string }
+
+/** Las fuentes que vinieron en el `fin`: solo links http(s), con título, como mucho 4. */
+export function fuentesValidas(x: unknown): FuenteClara[] {
+  if (!Array.isArray(x)) return []
+  const fuentes: FuenteClara[] = []
+  for (const f of x) {
+    if (!f || typeof f !== 'object') continue
+    const { titulo, url } = f as Record<string, unknown>
+    if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) continue
+    fuentes.push({ titulo: typeof titulo === 'string' && titulo.trim() ? titulo.trim() : url, url })
+    if (fuentes.length >= 4) break
+  }
+  return fuentes
+}
 
 /** Un mensaje de la conversación, como se ve en la pantalla. */
 export type MensajeClara = {
@@ -27,6 +44,8 @@ export type MensajeClara = {
   estado?: 'llegando' | 'listo' | 'cortado'
   /** Si la persona lo dijo con la voz. */
   porVoz?: boolean
+  /** Las páginas que Clara citó (si buscó en internet). */
+  fuentes?: FuenteClara[]
 }
 
 /** Un turno del historial, como lo pide el servidor. */
@@ -67,7 +86,10 @@ export function leerEventos(pendiente: string): { eventos: EventoClara[]; resto:
     try {
       const e = JSON.parse(datos)
       if (!esEvento(e)) continue
-      if (e.tipo === 'fin') eventos.push({ tipo: 'fin', motivo: e.motivo ?? null, cortada: !!e.cortada, uso: e.uso })
+      if (e.tipo === 'fin') {
+        const fuentes = fuentesValidas(e.fuentes)
+        eventos.push({ tipo: 'fin', motivo: e.motivo ?? null, cortada: !!e.cortada, uso: e.uso, ...(fuentes.length ? { fuentes } : {}) })
+      }
       else if (e.tipo === 'error') eventos.push({ tipo: 'error', detalle: String(e.detalle ?? '') })
       else eventos.push(e)
     } catch {
@@ -85,7 +107,7 @@ export type LectorDeBytes = {
 
 /** Cómo terminó una respuesta: con su `fin`, con un `error` del servidor, o cerrada sin ninguno de los dos. */
 export type FinDeLaRespuesta =
-  | { como: 'fin'; cortada: boolean; motivo: string | null }
+  | { como: 'fin'; cortada: boolean; motivo: string | null; fuentes?: FuenteClara[] }
   | { como: 'error' }
   | { como: 'sin_fin' }
 
@@ -112,7 +134,8 @@ export async function leerRespuesta(lector: LectorDeBytes, alTexto: (texto: stri
         continue
       }
       lector.cancel().catch(() => {})
-      return e.tipo === 'fin' ? { como: 'fin', cortada: e.cortada, motivo: e.motivo } : { como: 'error' }
+      if (e.tipo === 'error') return { como: 'error' }
+      return { como: 'fin', cortada: e.cortada, motivo: e.motivo, ...(e.fuentes?.length ? { fuentes: e.fuentes } : {}) }
     }
     if (done) return { como: 'sin_fin' }
   }

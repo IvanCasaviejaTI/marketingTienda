@@ -360,10 +360,13 @@ def _a_dict(r) -> dict:
 
 async def buscar_en_una(termino: str, cadena: str) -> list[dict]:
     """Lo que trae una cadena para `termino` (con el caché corto de la
-    búsqueda en vivo, el mismo de Buscar precios)."""
-    from app.services.scraper.live_search import _DATA_DIR, buscar_todas_cached
+    búsqueda en vivo, el mismo de Buscar precios). Si la cadena no contestó,
+    levanta su FallaDeCadena: no es lo mismo que «no lo tiene»."""
+    from app.services.scraper.live_search import _DATA_DIR, buscar_todas_cached_con_fallas
 
-    resultado = await asyncio.to_thread(buscar_todas_cached, termino, _DATA_DIR, [cadena])
+    resultado, fallas = await asyncio.to_thread(buscar_todas_cached_con_fallas, termino, _DATA_DIR, [cadena])
+    if cadena in fallas:
+        raise fallas[cadena]
     return [_a_dict(r) for recs in resultado.values() for r in recs if r.nombre and r.precio]
 
 
@@ -731,7 +734,10 @@ async def buscar_gemelos(
             sin_tiempo.add(cadena)
             return []
         except Exception as exc:
+            # No contestó (caída, bloqueo, error): va con las que no
+            # contestaron, no con las que «no lo tienen».
             log.warning("relacionados: falló «%s» en %s — %s", termino, cadena, exc)
+            sin_tiempo.add(cadena)
             return []
         respondieron.add(cadena)
         if termino == gtin:

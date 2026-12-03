@@ -534,6 +534,11 @@ def _notif_visible(user: User, n: Notificacion, es_sucursal: bool = False) -> bo
     # A quien pidió las fotos: el tablero pide poder editar el calendario.
     if n.origen_tipo == ORIGEN_COMPLETA:
         return "calendario.edit" in perms
+    # «Se arregló FarmaShop: volvé a tu consulta» (app/services/soporte_cadenas.py):
+    # lleva a Buscar precios, así que llega con esa pantalla (sin la regla caía
+    # en la de las Listas, que es otra casilla).
+    if n.origen_tipo == "cadena_arreglada":
+        return "precios.search" in perms
     return "precios.listas" in perms
 
 

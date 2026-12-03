@@ -1,7 +1,8 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import * as XLSX from "xlsx";
-import { preciosApi, type CotizacionDolar, type EquivalenteTiResponse, type MismoProductoResponse, type ProductoVivo } from "@/lib/api";
+import { preciosApi, type CotizacionDolar, type EquivalenteTiResponse, type ConversacionTina, type MismoProductoResponse, type NoRespondio, type ProductoVivo } from "@/lib/api";
 import { fMoneyByCurrency } from "@/lib/format";
 import {
   candidatosDe, codigosDe, diferenciaConTi, hayOtraMoneda, listaCorta, precioActualTi, resumenSolo, soloLasCoincidencias, textoDiferencia,
@@ -11,7 +12,8 @@ import { toast } from "sonner";
 import ComparisonModal from "@/components/precios/ComparisonModal";
 import TotalesPorMarcaModal from "@/components/precios/TotalesPorMarcaModal";
 import { CADENA_CONFIG, CADENA_CATEGORIA, CadenaBadge } from "@/components/precios/cadenaConfig";
-import DonaTinaFloating from "@/components/DonaTinaFloating";
+import DonaTinaFloating, { type EventoDelChat } from "@/components/DonaTinaFloating";
+import { conversacionDeLaDireccion, listaConY, separarNoRespondieron, sumarSinRepetir } from "@/lib/precios/soporte";
 import { DonaTinaTrabajando } from "@/components/DonaTinaTrabajando";
 import SeguirButton from "@/components/precios/SeguirButton";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
@@ -80,6 +82,21 @@ function FotoTi({ src, alt }: { src: string | null; alt: string }) {
     <img src={src} alt={alt} loading="lazy" decoding="async" onError={() => setRota(true)}
       className="w-16 h-12 sm:w-20 sm:h-14 shrink-0 rounded-lg bg-white object-contain" />
   );
+}
+
+// ── Volver a una conversación de Doña Tina ───────────────────────────────────
+// La campanita («Se arregló FarmaShop: volvé a tu consulta») y el historial
+// del chat llevan a /precios?conversacion=ID. Aparte y en un Suspense, como
+// TarjetaEnLaDireccion en entregas: useSearchParams lo pide.
+function ConversacionEnLaDireccion({ alVolver }: { alVolver: (id: number) => void }) {
+  const id = conversacionDeLaDireccion(useSearchParams().get("conversacion"));
+  useEffect(() => {
+    if (id === null) return;
+    // Se saca de la dirección: recargar después no repite la búsqueda vieja.
+    window.history.replaceState(null, "", "/precios");
+    alVolver(id);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps -- una vez por conversación de la dirección
+  return null;
 }
 
 // ── Skeleton ──────────────────────────────────────────────────────────────────
@@ -151,13 +168,28 @@ export default function PreciosPage() {
 
   const [solo, setSolo] = useState<SoloEste | null>(null);
   const [comparacionTi, setComparacionTi] = useState<ComparacionTi | null>(null);
+
+  // Doña Tina como soporte (Ivan, 03/12/2026): las cadenas que no
+  // respondieron en esta búsqueda (con el porqué), la conversación donde
+  // quedó anotado y lo que se le manda al chat.
+  const [noRespondieron, setNoRespondieron] = useState<NoRespondio[]>([]);
+  const [conversacionId, setConversacionId] = useState<number | null>(null);
+  const [eventoChat, setEventoChat] = useState<EventoDelChat | null>(null);
+  const nEvento = useRef(0);
+  const alChat = useCallback((e: { tipo: "reiniciar" } | { tipo: "tina"; texto: string } | { tipo: "cargar"; conversacion: ConversacionTina }) => {
+    nEvento.current += 1;
+    setEventoChat({ ...e, n: nEvento.current } as EventoDelChat);
+  }, []);
   const [cotizacion, setCotizacion] = useState<CotizacionDolar | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const fuentesRef = useRef<HTMLDivElement>(null);
 
-  const buscar = useCallback(async (term: string) => {
+  // `opciones.conversacion`: se repite la búsqueda de una conversación de Doña
+  // Tina (al volver por la campanita o el historial): lo pendiente se completa
+  // ahí. Sin ella, es una búsqueda nueva y el chat empieza de cero.
+  const buscar = useCallback(async (term: string, opciones?: { cadenas?: string[]; conversacion?: number }) => {
     const termino = term.trim();
     if (termino.length < 2) return;
 
@@ -184,12 +216,16 @@ export default function PreciosPage() {
     setFiltroListo(false);
     setConteoPorMarca(null);
     setFiltroFalloParcial(false);
+    setNoRespondieron([]);
+    const conversacion = opciones?.conversacion ?? null;
+    setConversacionId(conversacion);
+    if (conversacion === null) alChat({ tipo: "reiniciar" });
 
-    const activas = Array.from(sourceCadenas);
+    const activas = opciones?.cadenas && opciones.cadenas.length > 0 ? opciones.cadenas : Array.from(sourceCadenas);
     setQueriedCadenas(activas);
 
     try {
-      const response = await preciosApi.buscarVivoStream(termino, ctrl.signal, activas);
+      const response = await preciosApi.buscarVivoStream(termino, ctrl.signal, activas, conversacion);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       const reader  = response.body!.getReader();
@@ -227,13 +263,19 @@ export default function PreciosPage() {
               } else {
                 setFiltroListo(true);
               }
+              // Las que no respondieron (no es lo mismo que «no lo tiene») y lo
+              // que dice Doña Tina: qué trajo, qué falló y que quedó anotado.
+              setNoRespondieron((data.no_respondieron ?? []) as NoRespondio[]);
+              if (data.conversacion_id) setConversacionId(data.conversacion_id as number);
+              if (data.mensaje_tina) alChat({ tipo: "tina", texto: data.mensaje_tina as string });
             } else if (data.cadena !== undefined) {
               setStreaming(true);
               setLoading(false);
               setCadenasDone((prev) => [...prev, data.cadena]);
               setResults((prev) => [...(prev ?? []), ...(data.items as ProductoVivo[])]);
               if (data.error) {
-                setCadenaErrors((prev) => ({ ...prev, [data.cadena]: data.error }));
+                // El porqué en palabras simples («no nos dejó entrar»), no el error técnico.
+                setCadenaErrors((prev) => ({ ...prev, [data.cadena]: data.falla?.motivo ?? data.error }));
               }
             }
           } catch { /* línea incompleta */ }
@@ -248,9 +290,32 @@ export default function PreciosPage() {
       setLoading(false);
       setStreaming(false);
     }
-  }, [sourceCadenas, solo, comparacionTi]);
+  }, [sourceCadenas, solo, comparacionTi, alChat]);
 
   useEffect(() => { inputRef.current?.focus(); }, []);
+
+  // Volver a una conversación (campanita o historial): se carga lo que se
+  // habló, se ponen la búsqueda y las fuentes de entonces y se repite, para
+  // que Doña Tina complete lo que había quedado pendiente.
+  const volverAConversacion = useCallback(async (id: number) => {
+    try {
+      const { data } = await preciosApi.conversacion(id);
+      setQ(data.termino);
+      if (data.cadenas.length > 0) setSourceCadenas(new Set(data.cadenas));
+      alChat({ tipo: "cargar", conversacion: data });
+      buscar(data.termino, { cadenas: data.cadenas, conversacion: data.id });
+    } catch {
+      toast.error(t("precios.soporte.conversacionNoEsta"));
+    }
+  }, [buscar, alChat, t]);
+
+  // Lo que Doña Tina completó desde el chat (una cadena que volvió a andar).
+  const sumarLoCompletado = useCallback((nuevos: ProductoVivo[], completadas: string[]) => {
+    setResults((prev) => sumarSinRepetir(prev ?? [], nuevos));
+    setNoRespondieron((prev) => prev.filter((c) => !completadas.includes(c.cadena)));
+    setCadenaErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([c]) => !completadas.includes(c))));
+    setCadenasDone((prev) => Array.from(new Set([...prev, ...completadas])));
+  }, []);
 
   // Cerrar el panel de fuentes al hacer clic afuera.
   useEffect(() => {
@@ -753,6 +818,11 @@ export default function PreciosPage() {
                     {t("precios.solo.noEsta", { cadenas: nombresDeCadenas(solo.respuesta.sin_encontrar) })}
                   </p>
                 )}
+                {solo.respuesta && (solo.respuesta.no_respondieron ?? []).length > 0 && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400" title={(solo.respuesta.no_respondieron ?? []).map((c) => `${c.nombre}: ${c.motivo}`).join(" · ")}>
+                    {t("precios.solo.noRespondieron", { cadenas: listaConY((solo.respuesta.no_respondieron ?? []).map((c) => c.nombre)) })}
+                  </p>
+                )}
                 {solo.respuesta && solo.respuesta.sin_tiempo.length > 0 && (
                   <p className="text-[11px] text-amber-600 dark:text-amber-400" title={etiquetas(solo.respuesta.sin_tiempo).join(", ")}>
                     {t("precios.solo.sinTiempo", { cadenas: nombresDeCadenas(solo.respuesta.sin_tiempo) })}
@@ -785,6 +855,35 @@ export default function PreciosPage() {
               </div>
             </div>
           )}
+
+          {/* Las cadenas que no respondieron (Doña Tina como soporte, 03/12/2026):
+              no es lo mismo que «no lo tiene». Qué pasó, que quedó anotado para
+              el equipo técnico y que avisa en la campanita cuando ande. */}
+          {!solo && !streaming && noRespondieron.length > 0 && (() => {
+            const { delCodigo, deAfuera } = separarNoRespondieron(noRespondieron);
+            return (
+              <div className="shrink-0 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2.5 flex items-start gap-2.5" role="status" aria-live="polite">
+                <AlertTriangle size={15} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="min-w-0 space-y-0.5">
+                  {delCodigo.map((c) => (
+                    <p key={c.cadena} className="text-xs text-slate-700 dark:text-slate-200">
+                      {t("precios.soporte.noRespondio", { cadena: c.nombre, motivo: c.motivo })}
+                    </p>
+                  ))}
+                  {delCodigo.length > 0 && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {t("precios.soporte.anotado", { count: delCodigo.length, cadenas: listaConY(delCodigo.map((c) => c.nombre)) })}
+                    </p>
+                  )}
+                  {deAfuera.map((c) => (
+                    <p key={c.cadena} className="text-xs text-slate-600 dark:text-slate-300">
+                      {t("precios.soporte.deAfuera", { cadena: c.nombre, motivo: c.motivo })}
+                    </p>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* «Comparar con Tienda Inglesa»: nuestro producto, arriba de la lista. */}
           {solo && comparacionTi && (
@@ -1447,8 +1546,14 @@ export default function PreciosPage() {
           // que "mantener" se traduce directo a qué nombres dejar filtrados.
           onApplySeleccion={(ids) => setFilterNombres(new Set(ids.filter(Boolean)))}
           onOpenChart={() => setShowChart(true)}
+          conversacionId={conversacionId}
+          cadenas={queriedCadenas}
+          evento={eventoChat}
+          onConversacion={setConversacionId}
+          onItemsNuevos={sumarLoCompletado}
         />
       )}
+      <Suspense fallback={null}><ConversacionEnLaDireccion alVolver={volverAConversacion} /></Suspense>
     </div>
     </WatchlistsProvider>
   );

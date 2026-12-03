@@ -1,30 +1,41 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import CaraDeClara, { nuevoReloj, type RelojDeBoca } from "@/components/clara/CaraDeClara";
+import CaraDeClara3D, { useCaraAlEntrar } from "@/components/clara/CaraDeClara3D";
 import ConversacionDeClara from "@/components/clara/ConversacionDeClara";
 import ControlesDeClara from "@/components/clara/ControlesDeClara";
 import { useOidoDeClara, type MotivoDePausa } from "@/components/clara/useOidoDeClara";
-import { useVozDeClara } from "@/components/clara/useVozDeClara";
+import { useOidoDelServidor } from "@/components/clara/useOidoDelServidor";
+import { useVozCompleta } from "@/components/clara/useVozDelServidor";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { claraApi, type EstadoDeClara } from "@/lib/api";
 import { DICHOS, nombreDePila, primerSaludo, saludoDeNuevo } from "@/lib/clara/dichos";
+import type { MotivoDeRespaldo } from "@/lib/clara/escena3d";
 import {
   esSoloMiNombre, puedeArrancarSola, siguiente,
   type CondicionesParaArrancar, type EstadoClara, type EventoDeClara,
 } from "@/lib/clara/estado";
-import { limpiarParaHablar, partirEnFrases, sinMarkdown } from "@/lib/clara/frases";
+import { fueraDelCodigo, limpiarParaHablar, partirEnFrases, sinMarkdown } from "@/lib/clara/frases";
+import { elNavegadorNoAnda, elegirOido, esFirefox } from "@/lib/clara/turno";
 import { useClara } from "@/store/clara";
 
 /**
  * Clara, la cara del Escuadrón Lechuza (02/12/2026). Ivan: «quiero que sea una
- * humana que al entrar a la pantalla pueda oírnos». Eligió una cara ilustrada
- * y nuestra, en una página propia.
+ * humana que al entrar a la pantalla pueda oírnos». Desde el 03/12/2026, en
+ * 3D y con la voz realista: «un humano tipo juego, que se note que es IA pero
+ * que tenga forma realista… la voz debe ser lo más real».
  *
- * Esta página orquesta: el oído (el reconocimiento de voz del navegador), la
- * voz (speechSynthesis, frase por frase), la cara (que sigue a la voz) y la
- * conversación con el servidor (POST /clara/hablar, con streaming). En qué
- * está Clara lo dice una máquina de estados pura (lib/clara/estado.ts).
+ * Esta página orquesta:
+ * - el oído: el reconocimiento de voz del navegador donde anda (Chrome, Edge,
+ *   Safari) y, en Firefox o donde no anda, el del servidor (graba y manda
+ *   cada turno a POST /clara/escuchar);
+ * - la voz: la del servidor (POST /clara/voz, frase por frase) si está; si
+ *   no, o si se cae, speechSynthesis del navegador;
+ * - la cara: la 3D (components/clara/CaraDeClara3D.tsx) y, si no hay WebGL,
+ *   no carga o el equipo es lento, la dibujada; las dos siguen a la voz;
+ * - la conversación con el servidor (POST /clara/hablar, con streaming).
+ * En qué está Clara lo dice una máquina de estados pura (lib/clara/estado.ts).
  *
  * Mientras Clara habla, el micrófono queda cortado (si no, se escucharía a sí
  * misma). Para interrumpirla, «Callar» (o Escape). Al ocultar la pestaña se
@@ -33,6 +44,22 @@ import { useClara } from "@/store/clara";
 
 const ES_PRUEBAS = process.env.NEXT_PUBLIC_ENTORNO === "pruebas";
 const TARDANDO_MS = 8000;
+
+function sinSuscripcion() {
+  return () => {};
+}
+
+/** Lo que sabe el navegador de sí mismo: si es Firefox, si tiene reconocimiento de voz y si puede grabar. */
+function delNavegador() {
+  const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
+  return {
+    firefox: esFirefox(navigator.userAgent),
+    reconocimiento: !!(w.SpeechRecognition ?? w.webkitSpeechRecognition),
+    grabar: typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia,
+  };
+}
+let navegador: ReturnType<typeof delNavegador> | null = null;
+const leerNavegador = () => (navegador ??= delNavegador());
 
 function leer(clave: string): string | null {
   try {
@@ -68,13 +95,17 @@ export default function ClaraPage() {
   const nombre = nombreDePila(user?.full_name);
 
   const reloj = useRef<RelojDeBoca>(nuevoReloj());
-  const voz = useVozDeClara(reloj);
+  const [servidor, setServidor] = useState<EstadoDeClara | null>(null);
+  const voz = useVozCompleta(reloj, !!servidor?.voz_del_servidor);
   const mensajes = useClara((s) => s.mensajes);
   const enviando = useClara((s) => s.enviando);
+  // La cara: la 3D si se puede; si falla en la visita, la dibujada.
+  const caraAlEntrar = useCaraAlEntrar();
+  const [falloDe3d, setFalloDe3d] = useState<MotivoDeRespaldo | null>(null);
+  const con3d = caraAlEntrar === "3d" && falloDe3d === null;
 
   const [estado, setEstado] = useState<EstadoClara>("inicio");
   const [conError, setConError] = useState(false);
-  const [servidor, setServidor] = useState<EstadoDeClara | null>(null);
   const [microfono, setMicrofono] = useState<Microfono | null>(null);
   const [vozApagada, setVozApagada] = useState(() => leer("clara-voz-apagada") === "1");
   const [escucharAlEntrar, setEscucharAlEntrar] = useState(() => leer("clara-escuchar-al-entrar") !== "0");
@@ -91,6 +122,8 @@ export default function ClaraPage() {
   const acumulado = useRef("");
   const frasesDichas = useRef(0);
   const respuestaTerminada = useRef(true);
+  // Si la frase que llega está adentro de un bloque para copiar (no se lee en voz alta).
+  const enCodigo = useRef(false);
 
   useEffect(() => { estadoRef.current = estado; }, [estado]);
   useEffect(() => { vozActiva.current = !vozApagada && voz.disponible === true; }, [vozApagada, voz.disponible]);
@@ -101,13 +134,20 @@ export default function ClaraPage() {
 
   const { decir: decirConVoz, terminar: terminarVoz, callar: callarVoz } = voz;
 
-  /** Dice una frase de la respuesta: la primera pasa a «hablando»; con la voz apagada, solo se muestra. */
+  /**
+   * Dice una frase de la respuesta: la primera pasa a «hablando»; con la voz
+   * apagada, solo se muestra. Lo que va en un bloque para copiar (una
+   * fórmula, un mail armado) se ve en la conversación pero no se lee.
+   */
   const decirFrase = useCallback((frase: string) => {
-    const mostrar = sinMarkdown(frase).trim();
+    const fuera = fueraDelCodigo(frase, enCodigo.current);
+    enCodigo.current = fuera.enCodigo;
     if (frasesDichas.current === 0) mover("PRIMERA_FRASE");
     frasesDichas.current += 1;
+    if (!fuera.hablar) return;
+    const mostrar = sinMarkdown(fuera.hablar).trim();
     setUltimaFrase(mostrar);
-    const hablar = limpiarParaHablar(frase);
+    const hablar = limpiarParaHablar(fuera.hablar);
     if (vozActiva.current && hablar) decirConVoz(hablar, mostrar);
   }, [mover, decirConVoz]);
 
@@ -148,6 +188,7 @@ export default function ClaraPage() {
     setUltimaFrase("");
     acumulado.current = "";
     frasesDichas.current = 0;
+    enCodigo.current = false;
     respuestaTerminada.current = false;
     mover(porVoz ? "OYO_TURNO" : "ESCRIBIO");
     void useClara.getState().enviar(texto, {
@@ -217,8 +258,30 @@ export default function ClaraPage() {
     if (motivo === "inactividad") useClara.getState().decirLocal(DICHOS.inactividad);
   }, [mover]);
 
-  const oido = useOidoDeClara({ escuchar: estado === "escuchando", alTurno, alPausa });
-  const { empezar: empezarOido, cancelar: cancelarOido } = oido;
+  // Qué oído: el del navegador donde anda; en Firefox (o si el del navegador
+  // no anda), el del servidor; si tampoco se puede, ninguno (se le escribe).
+  const nav = useSyncExternalStore(sinSuscripcion, leerNavegador, () => null);
+  const [navegadorNoAnda, setNavegadorNoAnda] = useState(false);
+  const modoOido = nav === null ? null : elegirOido({
+    hayReconocimiento: nav.reconocimiento,
+    esFirefox: nav.firefox,
+    servidor: servidor ? !!servidor.oido_del_servidor : null,
+    puedeGrabar: nav.grabar,
+    navegadorNoAnda,
+  });
+  const oidoDelNavegador = useOidoDeClara({ escuchar: estado === "escuchando" && modoOido === "navegador", alTurno, alPausa });
+  const oidoDelServidor = useOidoDelServidor({ escuchar: estado === "escuchando" && modoOido === "servidor", alTurno, alPausa });
+  const oido = modoOido === "servidor" ? oidoDelServidor : oidoDelNavegador;
+  // Si el reconocimiento del navegador dice que no va a andar (el servicio no
+  // está o no deja), el resto de la visita escucha el servidor, si puede.
+  if (!navegadorNoAnda && elNavegadorNoAnda(oidoDelNavegador.codigo ?? null)) setNavegadorNoAnda(true);
+  const { empezar: empezarOido } = oido;
+  const { cancelar: cancelarOidoDelNavegador } = oidoDelNavegador;
+  const { cancelar: cancelarOidoDelServidor } = oidoDelServidor;
+  const cancelarOido = useCallback(() => {
+    cancelarOidoDelNavegador();
+    cancelarOidoDelServidor();
+  }, [cancelarOidoDelNavegador, cancelarOidoDelServidor]);
   useEffect(() => { cancelarOidoRef.current = cancelarOido; }, [cancelarOido]);
 
   /** Callar o cancelar: corta el pedido y la voz. */
@@ -242,7 +305,10 @@ export default function ClaraPage() {
       .catch(() => setMicrofono("denied"));
   }, [microfono]);
 
+  const { prepararEnElToque } = voz;
   const alBotonGrande = useCallback(() => {
+    // En el toque: el audio de la voz del servidor queda habilitado (iPhone).
+    prepararEnElToque();
     switch (estadoRef.current) {
       case "inicio":
       case "en_pausa":
@@ -267,7 +333,7 @@ export default function ClaraPage() {
         callar("CALLAR");
         return;
     }
-  }, [pedirMicrofono, saludarYEscuchar, empezarOido, mover, callar]);
+  }, [prepararEnElToque, pedirMicrofono, saludarYEscuchar, empezarOido, mover, callar]);
 
   // Al entrar: si está prendida, el permiso del micrófono y, si se puede, arranca sola.
   useEffect(() => {
@@ -286,28 +352,37 @@ export default function ClaraPage() {
     return () => { vigente = false; };
   }, [mover]);
 
-  // Sin reconocimiento de voz (Firefox): se le escribe y contesta en voz alta.
+  // Sin ningún oído (Firefox sin el del servidor): Clara dice que en este
+  // navegador no puede escuchar; se le escribe y contesta en voz alta. Nunca
+  // «Te escucho» sin escuchar.
   useEffect(() => {
-    if (oido.disponible !== false || sinOido.current) return;
+    if (modoOido !== "ninguno" || sinOido.current) return;
     sinOido.current = true;
     mover("SIN_OIDO");
-  }, [oido.disponible, mover]);
+  }, [modoOido, mover]);
+
+  // Si el oído del navegador no anduvo y el del servidor sí puede, sigue con ese.
+  useEffect(() => {
+    if (!navegadorNoAnda || modoOido !== "servidor" || estadoRef.current !== "en_pausa") return;
+    conversando.current = true;
+    mover("EMPEZAR");
+  }, [navegadorNoAnda, modoOido, mover]);
 
   // Arranca sola una sola vez, si se cumplen las cinco condiciones.
   const intentoArrancar = useRef(false);
   useEffect(() => {
-    if (intentoArrancar.current || !servidor || microfono === null || oido.disponible === null) return;
+    if (intentoArrancar.current || !servidor || microfono === null || modoOido === null) return;
     if (voz.disponible === null) return;
     intentoArrancar.current = true;
     const condiciones: CondicionesParaArrancar = {
-      hayOido: oido.disponible,
+      hayOido: modoOido !== "ninguno",
       microfono,
       tocoAntes: !!(navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive,
       escucharAlEntrar,
       activa: servidor.activa,
     };
     if (!yaSaludo.current && estadoRef.current === "inicio" && puedeArrancarSola(condiciones)) saludarYEscuchar();
-  }, [servidor, microfono, oido.disponible, voz.disponible, escucharAlEntrar, saludarYEscuchar]);
+  }, [servidor, microfono, modoOido, voz.disponible, escucharAlEntrar, saludarYEscuchar]);
 
   // A los 8 s pensando, lo dice (en pruebas, el servidor se estaba durmiendo).
   useEffect(() => {
@@ -378,8 +453,15 @@ export default function ClaraPage() {
 
   const quieta = estado === "inicio" || estado === "en_pausa" || estado === "sin_oido" || estado === "descansando";
   const conVoz = !vozApagada && voz.disponible === true;
+  // Escuchando: lo que va entendiendo el navegador o, con el oído del
+  // servidor (que entiende recién al final del turno), qué está haciendo.
+  const loQueEscucha = modoOido === "servidor"
+    ? oido.etapa === "oyendo"
+      ? t("clara.teOigo", "Te estoy oyendo…")
+      : oido.etapa === "transcribiendo" ? t("clara.pasandoATexto", "Pasando a texto lo que dijiste…") : ""
+    : [oido.pendiente, oido.provisorio].filter(Boolean).join(" ");
   const subtitulo = estado === "escuchando"
-    ? [oido.pendiente, oido.provisorio].filter(Boolean).join(" ")
+    ? loQueEscucha
     : estado === "hablando" ? (conVoz ? voz.fraseActual || ultimaFrase : ultimaFrase) : "";
 
   const estadoDicho = {
@@ -399,12 +481,15 @@ export default function ClaraPage() {
     sin_microfono: t("clara.micNoHay", "No encuentro un micrófono. Escribime y te contesto."),
     sin_conexion: t("clara.micSinConexion", "Para escucharte, el navegador necesita conexión a internet. Fijate la conexión y tocá «Hablar con Clara», o escribime."),
     se_corto: t("clara.micSeCorto", "Se cortó el micrófono. Tocá «Hablar con Clara» para seguir, o escribime."),
+    tope_del_dia: t("clara.micTope", "Por hoy ya te escuché un montón: escribime y te contesto."),
+    muy_seguido: t("clara.micMuySeguido", "Me llegaron muchos audios seguidos. Esperá un minuto y tocá «Hablar con Clara», o escribime."),
+    sin_servicio: t("clara.micSinServicio", "El servicio que pasa tu voz a texto no anda en este momento. Escribime y te contesto, o probá de nuevo en un rato."),
   }[oido.problema];
 
   // La conversación vacía invita a lo que se puede hacer ahora.
   const conversacionVacia = estado === "descansando"
     ? t("clara.vaciaDescansando", "Todavía no hablaron.")
-    : oido.disponible === false
+    : modoOido === "ninguno"
       ? t("clara.vaciaSinOido", "Todavía no hablaron. Escribile y te contesta.")
       : t("clara.vacia", "Todavía no hablaron. Tocá «Hablar con Clara» o escribile.");
 
@@ -417,16 +502,32 @@ export default function ClaraPage() {
 
       <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <section aria-label={t("clara.titulo", "Clara")} className="flex flex-col items-center gap-3">
-          <div className="relative flex h-64 w-64 items-end justify-center overflow-hidden rounded-full bg-brand-50 dark:bg-slate-800 md:h-[min(52vh,22rem)] md:w-[min(52vh,22rem)]">
-            <CaraDeClara
+          {con3d ? (
+            // Clara en 3D, en su marco de realidad aumentada. Si falla, la dibujada.
+            <CaraDeClara3D
               estado={estado}
               conError={conError}
               hablando={voz.hablando}
               reloj={reloj}
               descripcion={estadoDicho}
-              className="h-[92%] w-auto"
+              onFallo={setFalloDe3d}
+              className="w-[min(100%,30rem,calc(62vh*0.9))]"
             />
-          </div>
+          ) : caraAlEntrar === null ? (
+            // Mientras se sabe qué cara va (en el servidor no se sabe), el lugar.
+            <div aria-hidden className="aspect-[9/10] w-[min(100%,30rem,calc(62vh*0.9))]" />
+          ) : (
+            <div className="relative flex h-64 w-64 items-end justify-center overflow-hidden rounded-full bg-brand-50 dark:bg-slate-800 md:h-[min(52vh,22rem)] md:w-[min(52vh,22rem)]">
+              <CaraDeClara
+                estado={estado}
+                conError={conError}
+                hablando={voz.hablando}
+                reloj={reloj}
+                descripcion={estadoDicho}
+                className="h-[92%] w-auto"
+              />
+            </div>
+          )}
 
           {/* El estado: para el lector de pantalla, la frase entera; a la vista, corto y con
               el punto rojo mientras escucha (no solo el color: también la palabra). */}
@@ -487,6 +588,10 @@ export default function ClaraPage() {
             escucharAlEntrar={escucharAlEntrar}
             onEscucharAlEntrar={cambiarEscucharAlEntrar}
             voces={voz.voces}
+            vozDelServidor={voz.origen === "servidor"}
+            servicioDeVoz={!!servidor?.voz_del_servidor}
+            oidoDelServidor={modoOido === "servidor"}
+            busquedaWeb={!!servidor?.busqueda_web}
             vozElegida={voz.elegida}
             onElegirVoz={voz.elegir}
             onProbarVoz={probarVoz}
@@ -497,7 +602,11 @@ export default function ClaraPage() {
 
         <ConversacionDeClara
           mensajes={mensajes}
-          onEnviar={(texto) => enviarAClara(texto, false)}
+          onEnviar={(texto) => {
+            // El envío es un toque: el audio de la voz del servidor queda habilitado (iPhone).
+            prepararEnElToque();
+            enviarAClara(texto, false);
+          }}
           puedeEnviar={!enviando && estado !== "pensando" && estado !== "descansando"}
           vacia={conversacionVacia}
           nota={ES_PRUEBAS ? t("clara.notaPruebas", "En pruebas, Clara contesta con frases armadas, sin la IA de verdad.") : null}

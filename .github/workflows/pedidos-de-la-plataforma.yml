@@ -1,0 +1,101 @@
+# Pedidos de la plataforma: Doña Tina le pasa al Escuadrón lo que no anda.
+#
+# Ivan (03/12/2026): cuando una cadena no contesta en la búsqueda en vivo,
+# Doña Tina se lo dice a la persona y «se comunica con el equipo del
+# Escuadrón Lechuza». La plataforma (Render) no tiene ninguna clave de GitHub
+# ni hace falta darle una: este workflow lee su estado público
+# (GET /api/v1/soporte/cadenas: la cadena, cómo falla y desde cuándo; nada de
+# personas, búsquedas ni productos) y deja el pedido técnico en el cuaderno
+# (cuaderno/soporte/AAAA-MM-DD-<cadena>-en-vivo.md), donde lo toma la rutina
+# de soporte de las 7:30 (skill soporte-scrapeo, «Los pedidos de la
+# plataforma»). Cuando la cadena vuelve a andar, cierra el pedido.
+#
+# Ver backend/scripts/pedidos_de_la_plataforma.py y
+# backend/app/services/soporte_cadenas.py.
+name: Pedidos de la plataforma
+
+on:
+  schedule:
+    # Cinco minutos después del monitor (17 y 47): la API ya está despierta.
+    # No en el 0 ni en el 30 (ver monitor.yml).
+    - cron: "22,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pedidos-de-la-plataforma
+  cancel-in-progress: false
+
+env:
+  URL_ESTADO: https://marketingtienda.onrender.com/api/v1/soporte/cadenas
+  RAMA_CUADERNO: equipo-nocturno/cuaderno
+
+jobs:
+  pedidos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: backend/scripts/pedidos_de_la_plataforma.py
+          sparse-checkout-cone-mode: false
+
+      - name: Leer el estado de la plataforma (hasta 3 veces, esperando que despierte)
+        id: estado
+        run: |
+          for intento in 1 2 3; do
+            codigo=$(curl -s -o "$RUNNER_TEMP/estado.json" -w '%{http_code}' --max-time 100 "$URL_ESTADO" || echo 000)
+            echo "intento $intento: HTTP $codigo"
+            if [ "$codigo" = "200" ]; then
+              echo "ok=1" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 30
+          done
+          # Si la API no contesta, avisa el monitor de producción: acá no se hace nada.
+          echo "La API no contestó: esta vez no se tocan los pedidos."
+
+      - name: Traer la rama del cuaderno
+        if: steps.estado.outputs.ok == '1'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RAMA_CUADERNO }}
+          path: cuaderno-rama
+
+      - name: Abrir, actualizar o cerrar los pedidos
+        if: steps.estado.outputs.ok == '1'
+        run: |
+          python3 backend/scripts/pedidos_de_la_plataforma.py \
+            --estado "$RUNNER_TEMP/estado.json" --carpeta cuaderno-rama/cuaderno/soporte
+
+      - name: Guardar en el cuaderno (reintentando si alguien empujó antes)
+        if: steps.estado.outputs.ok == '1'
+        working-directory: cuaderno-rama
+        run: |
+          git add -A cuaderno/soporte
+          if git diff --cached --quiet; then
+            echo "Nada que guardar."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "soporte: pedidos de la plataforma (búsqueda en vivo)"
+          for intento in 1 2 3 4 5; do
+            if git push -q origin "HEAD:$RAMA_CUADERNO"; then
+              echo "Guardado."
+              exit 0
+            fi
+            echo "El push no entró (intento $intento): traigo lo nuevo y reintento."
+            sleep $((intento * 5))
+            if ! git pull -q --rebase origin "$RAMA_CUADERNO"; then
+              # El soporte tocó el mismo pedido a la vez: gana lo suyo, y la
+              # próxima pasada (en media hora) lo rehace sobre eso.
+              git rebase --abort || true
+              echo "Choca con un cambio del soporte en el mismo pedido: queda para la próxima pasada."
+              exit 0
+            fi
+          done
+          echo "No pude guardar los pedidos en el cuaderno." >&2
+          exit 1

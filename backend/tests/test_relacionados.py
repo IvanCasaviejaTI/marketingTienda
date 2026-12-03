@@ -262,6 +262,25 @@ def test_gemelos_sin_dona_tina_y_una_cadena_que_no_contesta(monkeypatch, sin_int
     assert [c["sku"] for c in sugeridos] == ["6087"]  # el de más puntaje, y la Zero no
 
 
+
+def test_una_cadena_caida_no_es_que_no_lo_tenga(monkeypatch, sin_internet):
+    """Si la cadena da error (caída, bloqueo), va con las que no contestaron,
+    no con las que «no lo tienen»."""
+    from app.services.scraper.live_search import FallaDeCadena
+
+    cat = _catalogo()
+    coca = cat.por_sku["306915"]
+
+    async def buscar(termino, cadena):
+        if cadena == "GDU":
+            raise FallaDeCadena("bloqueo", "403")
+        return [TATA_COCA] if cadena == "Ta-Ta" else []
+
+    _doña_tina(monkeypatch, sin_internet, "no se llama")
+    res = asyncio.run(r.buscar_gemelos(coca, ["Ta-Ta", "GDU", "ElDorado"], usar_ia=False, cat=cat, buscar=buscar))
+    assert res["sin_tiempo"] == ["GDU"]
+    assert res["sin_encontrar"] == ["ElDorado"]
+
 def test_un_codigo_generico_no_se_cree(monkeypatch, sin_internet):
     """Si buscando el código de barras una cadena trae dos productos
     distintos, el código ahí es genérico: ninguno queda «por código»."""

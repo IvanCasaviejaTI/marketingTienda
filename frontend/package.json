@@ -21,7 +21,7 @@
     "test:acceso": "tsc lib/acceso.test.ts --outDir .test-build/acceso --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck && node .test-build/acceso/lib/acceso.test.js",
     "test:colocacion": "tsc lib/colocacion/colocacion.test.ts --outDir .test-build --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck && node .test-build/colocacion/colocacion.test.js",
     "test:clara": "tsc lib/clara/clara.test.ts --outDir .test-build/clara --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck && node .test-build/clara/clara.test.js",
-    "test:precios": "tsc lib/precios/unir.test.ts lib/precios/descarga.test.ts lib/precios/productosTi.test.ts lib/precios/soloEste.test.ts lib/precios/relacionados.test.ts --outDir .test-build/precios --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck && node .test-build/precios/unir.test.js && node .test-build/precios/descarga.test.js && node .test-build/precios/productosTi.test.js && node .test-build/precios/soloEste.test.js && node .test-build/precios/relacionados.test.js"
+    "test:precios": "tsc lib/precios/unir.test.ts lib/precios/descarga.test.ts lib/precios/productosTi.test.ts lib/precios/soloEste.test.ts lib/precios/soporte.test.ts lib/precios/relacionados.test.ts --outDir .test-build/precios --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck && node .test-build/precios/unir.test.js && node .test-build/precios/descarga.test.js && node .test-build/precios/productosTi.test.js && node .test-build/precios/soloEste.test.js && node .test-build/precios/soporte.test.js && node .test-build/precios/relacionados.test.js"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.0",
@@ -48,6 +48,7 @@
     "remark-gfm": "^4.0.0",
     "sonner": "^1.5.0",
     "tailwind-merge": "^2.5.2",
+    "three": "0.187.0",
     "xlsx": "^0.18.5",
     "zustand": "^5.0.14"
   },
@@ -55,6 +56,7 @@
     "@types/node": "^20.16.5",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
+    "@types/three": "0.187.0",
     "autoprefixer": "^10.4.20",
     "eslint": "^9.15.0",
     "eslint-config-next": "^16.2.10",

@@ -119,7 +119,8 @@ export const useClara = create<EstadoDeLaConversacion>((set, get) => ({
       });
       termino = true;
       if (final.como === "fin") {
-        cambiar((m) => ({ ...m, estado: final.cortada ? "cortado" : "listo" }));
+        // Si buscó en internet, las páginas que citó quedan con su respuesta.
+        cambiar((m) => ({ ...m, estado: final.cortada ? "cortado" : "listo", ...(final.fuentes ? { fuentes: final.fuentes } : {}) }));
         avisos.alFin({ cortada: final.cortada, motivo: final.motivo });
       } else {
         // Un error del servidor con el stream abierto, o se cerró sin «fin»: se cortó en el camino.

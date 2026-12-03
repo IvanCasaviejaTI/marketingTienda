@@ -1,10 +1,60 @@
 'use client'
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { ChevronDown, Mic, Send } from 'lucide-react'
+import { Check, ChevronDown, Copy, ExternalLink, Mic, Send } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { sinMarkdown } from '@/lib/clara/frases'
-import { MAX_MENSAJE, type MensajeClara } from '@/lib/clara/eventos'
+import { bloquesDeTexto, sinMarkdown } from '@/lib/clara/frases'
+import { MAX_MENSAJE, type FuenteClara, type MensajeClara } from '@/lib/clara/eventos'
+
+/** Un bloque para copiar (una fórmula, un mail, una traducción): aparte, en letra fija y con «Copiar». */
+function BloqueParaCopiar({ texto }: { texto: string }) {
+  const { t } = useTranslation()
+  const [copiado, setCopiado] = useState(false)
+  const copiar = () => {
+    navigator.clipboard?.writeText(texto)
+      .then(() => {
+        setCopiado(true)
+        setTimeout(() => setCopiado(false), 2000)
+      })
+      .catch(() => {})
+  }
+  return (
+    <div className="my-2 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950">
+      <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[13px] text-slate-800 dark:text-slate-200">{texto}</pre>
+      <div className="flex justify-end border-t border-slate-200 px-1 py-1 dark:border-slate-700">
+        <button type="button" onClick={copiar} className="btn-ghost min-h-[36px] text-xs">
+          {copiado ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+          {copiado ? t('clara.copiado', 'Copiado') : t('clara.copiar', 'Copiar')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Las páginas que citó Clara cuando buscó en internet. */
+function Fuentes({ fuentes }: { fuentes: FuenteClara[] }) {
+  const { t } = useTranslation()
+  return (
+    <div className="mt-2 border-t border-slate-200 pt-2 text-xs dark:border-slate-700">
+      <p className="font-semibold text-slate-600 dark:text-slate-400">{t('clara.fuentes', 'De dónde lo saqué')}</p>
+      <ul className="mt-1 space-y-1">
+        {fuentes.map(f => (
+          <li key={f.url}>
+            <a
+              href={f.url}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="inline-flex items-start gap-1 text-brand-700 underline underline-offset-2 hover:text-brand-800 dark:text-brand-300"
+            >
+              <ExternalLink size={12} className="mt-0.5 shrink-0" aria-hidden />
+              <span className="break-words">{f.titulo}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 
 /**
  * La conversación con Clara, escrita, y el campo para escribirle. Todo lo que
@@ -112,7 +162,11 @@ export default function ConversacionDeClara({
                       : 'rounded-tr-sm bg-brand-600 text-white'
                   }`}
                 >
-                  {deClara ? sinMarkdown(m.texto) : m.texto}
+                  {deClara
+                    ? bloquesDeTexto(m.texto).map((b, i) => (b.tipo === 'codigo'
+                      ? <BloqueParaCopiar key={i} texto={b.texto} />
+                      : <span key={i}>{sinMarkdown(b.texto)}</span>))
+                    : m.texto}
                   {llegando && !m.texto && (
                     <>
                       {/* Un aria-label en un span sin rol no lo lee nadie: va como texto. */}
@@ -129,6 +183,7 @@ export default function ConversacionDeClara({
                       {t('clara.cortada', '(se cortó acá)')}
                     </span>
                   )}
+                  {deClara && m.fuentes && m.fuentes.length > 0 && <Fuentes fuentes={m.fuentes} />}
                 </div>
               </div>
             </li>

@@ -19,7 +19,7 @@ from app.core.config import settings
 from app.services.ai_usage_service import log_ai_usage
 from app.services.cenefas.convertidor import upsert_sku_descripcion
 from app.services.cenefas.validation_engine import DESCRIPTION_MAX_CHARS, DESCRIPTION_WARN_CHARS
-from app.services.tino_personas import TININ_BASE
+from app.services.tino_personas import REGLA_DE_SOPORTE, TININ_BASE
 
 logger = logging.getLogger(__name__)
 
@@ -121,7 +121,7 @@ Esto SIEMPRE requiere un Excel real subido por el usuario — vos (Tinín) no po
 Si la descripción de un producto viene mal escrita del sistema de gestión, recomendá primero el Convertidor — matchea por SKU contra el catálogo compartido y deja lo que falta en rojo para completar a mano o con IA.
 """
 
-_SYSTEM_PROMPT = f"{TININ_BASE}\n\n{_CONOCIMIENTO}"
+_SYSTEM_PROMPT = f"{TININ_BASE}\n\n{_CONOCIMIENTO}\n\n{REGLA_DE_SOPORTE}"
 
 _TOOLS = [
     {

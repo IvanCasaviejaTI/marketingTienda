@@ -240,6 +240,16 @@ por vuelta. El manual es el skill `soporte-scrapeo`.
    se sigue al otro día; a la tercera vuelta, Clara le cuenta a Ivan qué lo
    frena, sin pedirle ningún ok.
 
+Desde el 03/12/2026 también los abre la plataforma: si una cadena no contesta
+en la búsqueda en vivo (Buscar precios, Doña Tina, Don Tino) durante más de
+media hora, el workflow «Pedidos de la plataforma» deja
+`cuaderno/soporte/AAAA-MM-DD-<cadena>-en-vivo.md` y lo cierra solo cuando
+vuelve a andar (Ivan: los agentes son el soporte de quien usa la plataforma;
+Doña Tina le dice a la persona qué trajo y qué no, y la campanita le avisa
+cuando se arregla). Se atienden igual, con la prueba en vivo en lugar de la
+corrida del lunes (skill `soporte-scrapeo`, *Los pedidos de la plataforma*).
+FarmaShop dejó de ser «ya conocido»: su 403 desde la nube abre pedido.
+
 La noche no toma los pedidos de `cuaderno/soporte/`: no están en
 `CUADERNO.md`. El mail con el arreglo se responde como cualquier informe, con
 las palabras de siempre: **A PRUEBAS**, **A PRODUCCIÓN** o **NO**.

@@ -84,7 +84,11 @@ function buscarCorte(t: string, primera: boolean): number | null {
   const coma = tramo.lastIndexOf(', ')
   if (coma > 0) return coma + 1
   const espacio = tramo.lastIndexOf(' ')
-  return espacio > 0 ? espacio : MAX_FRASE
+  if (espacio > 0) return espacio
+  // Sin ningún espacio: a los 180, pero sin partir un emoji (sus dos mitades
+  // van juntas; una suelta no se puede decir y el servidor la rechazaba).
+  const antes = t.charCodeAt(MAX_FRASE - 1)
+  return antes >= 0xd800 && antes <= 0xdbff ? MAX_FRASE - 1 : MAX_FRASE
 }
 
 /**
@@ -121,6 +125,52 @@ export function partirEnFrases(acumulado: string, final = false, esLaPrimera = f
     resto = ''
   }
   return { frases, resto }
+}
+
+// ---------------------------------------------------------------------------
+// Lo que se copia (03/12/2026): una fórmula, un mail armado, una traducción
+// larga. Clara lo pone en un bloque entre tres comillas invertidas (```): la
+// pantalla lo muestra aparte, con «Copiar», y no lo lee en voz alta.
+// ---------------------------------------------------------------------------
+
+const CERCO = '```'
+
+export type BloqueDeTexto = { tipo: 'texto' | 'codigo'; texto: string }
+
+/**
+ * Las partes de un mensaje: texto y bloques para copiar. Un bloque sin
+ * cerrar (todavía está llegando) es para copiar hasta el final. Del bloque
+ * se saca la primera palabra si va sola en el renglón del cerco («```excel»).
+ */
+export function bloquesDeTexto(texto: string): BloqueDeTexto[] {
+  const partes = (texto ?? '').split(CERCO)
+  const bloques: BloqueDeTexto[] = []
+  partes.forEach((parte, i) => {
+    if (i % 2 === 0) {
+      if (parte.trim()) bloques.push({ tipo: 'texto', texto: parte.replace(/^\s*\n|\n\s*$/g, '') })
+      return
+    }
+    const sinLenguaje = parte.replace(/^[\w+-]*[ \t]*\n/, '')
+    const codigo = sinLenguaje.replace(/^\n+|\s+$/g, '')
+    if (codigo) bloques.push({ tipo: 'codigo', texto: codigo })
+  })
+  return bloques
+}
+
+/**
+ * Lo que se dice de una frase que puede traer bloques para copiar: solo lo
+ * de afuera. `enCodigo`: si la frase empieza adentro de un bloque (lo dice
+ * la frase anterior); devuelve cómo termina.
+ */
+export function fueraDelCodigo(frase: string, enCodigo: boolean): { hablar: string; enCodigo: boolean } {
+  const partes = (frase ?? '').split(CERCO)
+  let adentro = enCodigo
+  const afuera: string[] = []
+  partes.forEach((parte, i) => {
+    if (i > 0) adentro = !adentro
+    if (!adentro) afuera.push(parte)
+  })
+  return { hablar: afuera.join(' ').replace(/\s+/g, ' ').trim(), enCodigo: adentro }
 }
 
 /**
