@@ -70,8 +70,9 @@ más subtareas ni piezas adentro de otra tarea (el servidor lo rechaza).
   que lleva por Tienda (su responsable) aunque lo haga una agencia. Desde el
   02/12/2026 es una lista a todo el ancho, una fila por tarea, agrupada por a
   quién le toca (`armarMisTareas` en mis-tareas.ts): **Te toca** (lo que espera
-  su decisión, lo que le volvió con cambios, las piezas que le toca mandar y
-  sus tareas sin hacer), **Esperando a otros** y **Hechas** (plegadas); cada
+  su decisión, lo que le volvió con cambios, las piezas que le toca mandar,
+  sus tareas sin hacer y, desde el 03/12, lo que lleva sin nadie que lo haga:
+  asignarlo le toca a él), **Esperando a otros** y **Hechas** (plegadas); cada
   grupo, por vencimiento. Una tarea que viene en más de una lista sale una vez.
 - `calendario.tareas` lo recibieron Superadmin y Admin en la 0060. A quien
   lidere el equipo sin ser Admin hay que tildárselo a mano.

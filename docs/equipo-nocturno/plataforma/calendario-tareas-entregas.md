@@ -520,18 +520,28 @@ Acá se escriben sin el prefijo.
   diseño está super IA»):** a todo el ancho, título «Mis tareas» y un renglón: "Tienda Inglesa · 1
   vencida · 2 vencen esta semana" («1 vencida» en rojo), "Nada vencido" o "No tenés nada pendiente en
   X."; a la derecha, "También tenés pendientes en ■ Redexpres (2)" con links para pasar; si algo no
-  cargó, un aviso con raya ámbar y «Probar de nuevo». Abajo, un recuadro con títulos de columna (Tarea,
-  Acción, Qué sigue, La hace, Vence; desde 1280 px, y «Acción» desde 1536) y bandas grises fijas por
-  grupo: **Te toca** (lo de `paraRevisar`, lo de `conCambios`, las piezas cuyo paso es de quien mira y
-  las tareas comunes sin hacer), **Esperando a otros** (lo que hace la agencia u otro aprobador, lo
-  que lleva por Tienda) y **Hechas · últimos 30 días**, plegada. Cada fila: tilde de 20 px (o, en una
-  pieza, la miniatura de lo último que mandaron), título (en una pieza abre la tarjeta y cubre la
-  fila) y abajo el tipo y las piezas o la descripción, «· Mega evento» si es destacada; la acción con
-  su puntito y link al calendario (sin link si queda fuera de su alcance); qué sigue (en Te toca, en
-  azul y sin «Te toca:»: "Revisar lo que mandó Publicis"; con «■ Volvió con cambios» en rojo; en una
-  común, el selector de estado); quién la hace ("la llevás vos"); y la fecha ("Venció 26/11" en rojo,
-  "Vence hoy"/"Vence mañana" en ámbar). Sin pastillas, sombras, íconos de color ni bordes de color.
+  cargó, un aviso con raya ámbar y «Probar de nuevo» (con una falla y nada vencido, el renglón dice
+  "Tienda Express · 2 pendientes", nunca el mundo solo). Abajo, un recuadro con títulos de columna
+  (Tarea, Acción, Qué sigue, La hace, Vence; desde 1280 px, y «Acción» desde 1536) y bandas grises por
+  grupo. Al desplazar, las bandas quedan pegadas al borde de arriba del área de trabajo (corridas lo
+  mismo que el relleno del `<main>`: sin franja por donde se vean pasar las filas) y, desde 1280, los
+  títulos de columna también, con la banda abajo. Los grupos: **Te toca** (lo de `paraRevisar`, lo de
+  `conCambios`, las piezas cuyo paso es de quien mira, las tareas comunes sin hacer y lo que lleva por
+  Tienda sin nadie que lo haga: una común sin asignado o una pieza con "Falta asignar quién la hace:
+  …"), **Esperando a otros** (lo que hace la agencia, otra persona u otro aprobador) y **Hechas ·
+  últimos 30 días**, plegada. Cada fila: tilde de 20 px (o, en una pieza, la miniatura de lo último
+  que mandaron), título (en una pieza abre la tarjeta y cubre la fila; el lector de pantalla dice "X:
+  abrir la tarjeta") y abajo el tipo y las piezas o la descripción, «· Mega evento» si es destacada
+  (desde 768 px, la bajada queda por encima de la fila y su title muestra todas las piezas); la acción
+  con su puntito y link al calendario (sin link si queda fuera de su alcance); qué sigue (en Te toca,
+  en azul y sin «Te toca:»: "Revisar lo que mandó Publicis"; con «■ Volvió con cambios» en rojo; en
+  una común, el selector de estado); quién la hace, solo si no es quien mira ("Publicis", "—" si no se
+  sabe; vacía si la hacés vos) con "la llevás vos" abajo; y la fecha ("Venció 26/11" en rojo, "Vence
+  hoy"/"Vence mañana" en ámbar) con, si se mueve con la acción, el porqué abajo en 12 px gris ("3 días
+  antes del inicio", "El día del inicio"). Sin pastillas, sombras, íconos de color ni bordes de color.
   Una tarea que viene en más de una lista sale una vez (gana `paraRevisar`, después `conCambios`).
+  Las bandas se leen "Te toca 6" (con espacio) y cada celda tiene su rótulo para lectores ("La hace:",
+  "Qué sigue:", "Vence:").
 - **Qué se puede hacer:** tildar (toast "Hecha: X" con «Deshacer») o cambiar estado → `PATCH
   /calendario/tareas/{id}`; abrir la tarjeta (ficha de entregas encima); abrir la acción; cambiar de
   mundo. Endpoints de carga: `GET /calendario/mis-tareas` y `GET /calendario/mis-entregas` (se vuelven a
@@ -543,8 +553,10 @@ Acá se escriben sin el prefijo.
   vacío y hay esperando, también "Nada por ahora.";
   falla: aviso fijo arriba con «Probar de nuevo»; error al guardar: toast "No se pudo guardar el
   cambio." y recarga.
-- **Celular:** en la barra de abajo; cada fila apilada: el control, el título y la fecha arriba, y
-  abajo la acción, qué sigue y "La hace …"; tilde y selector de 44 px.
+- **Celular:** en la barra de abajo; cada fila apilada: el control, el título y la fecha (con el
+  porqué abajo, en dos renglones) arriba, y abajo la acción, qué sigue y "La hace Publicis · la llevás
+  vos" (sin renglón si la hacés vos); tilde, selector (en 16 px, para que el iPhone no agrande la
+  página) y link de la acción de 44 px.
 - **Datos para probarla:** tareas asignadas a `equipo-nocturno` con vencimientos variados (una vencida,
   una esta semana, una sin fecha), una pieza de agencia con él como responsable, y una entrega en
   revisión donde él sea el aprobador de turno; tareas en otro mundo (Redexpres) para ver el aviso.
@@ -658,9 +670,11 @@ Acá se escriben sin el prefijo.
     la derecha si se puede configurar (abre «Cambiar el pedido, las fases o quiénes aprueban»), dividido
     en partes con una línea entre cada una y su rótulo gris: **"Piezas · Banners"** con la cantidad (cada
     pieza en negrita y su medida abajo, sin viñetas, dos columnas desde 640 px), **"Datos"** (rótulo y
-    valor: el CTA, las fechas, los links y "SKU · Cada archivo que mandes lleva el SKU del producto."),
-    **"Detalle"** y, si se reabrió, "Reabierta el 26/11: <motivo>" con "Lo pidió X" (la que está en curso
-    con raya roja; las de antes, en gris).
+    valor: el CTA, las fechas, los links y "SKU · **Cada archivo que mandes lleva el SKU del producto.**",
+    en negrita), **"Detalle"** y, si se reabrió, "Reabierta el 26/11: <motivo>" con "Lo pidió X" (la que
+    está en curso con raya roja; las de antes, en gris). Sin el catálogo de tipos (cargando, si falla
+    `GET /calendario/tipos-de-tarea` o con un tipo viejo) se ve igual: las piezas y los datos salen del
+    texto del servidor (`pedidoDesdeTexto`), no un párrafo con todo y el CTA como si fuera una pieza.
   - 2) **«Archivos»** (clip), con la cantidad y **«Adjuntar»** a la derecha para quien puede: cada
     archivo con «Bajar» y, quien puede, el tacho. Vacío: "Todavía no hay archivos (Excel, CSV…)". A la
     agencia, sin archivos, no le aparece.

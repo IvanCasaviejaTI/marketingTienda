@@ -268,10 +268,10 @@ SECCIONES: tuple[Seccion, ...] = (
             Parte("Qué tiene", (
                 # 02/12/2026: cada parte en su recuadro y el pedido dividido.
                 "Arriba, el nombre en grande y, abajo, en qué columna está, quién la hace y cuándo vence. A la "
-                "izquierda, cada parte en su recuadro, con el título en gris arriba. Primero, **Lo que se pidió**, "
-                "siempre a la vista y dividido en partes: las piezas con sus medidas, los datos (el CTA, las fechas) "
-                "y el detalle (con **Editar**, si podés cambiarlo). Si se reabrió, también lo que se pidió al "
-                "reabrirla, con su fecha. Después, los **Archivos** del pedido para bajar.",
+                "izquierda, cada parte en su recuadro, con su título en una franja gris arriba. Primero, "
+                "**Lo que se pidió**, siempre a la vista y dividido en partes: las piezas con sus medidas, los datos "
+                "(el CTA, las fechas) y el detalle (con **Editar**, si podés cambiarlo). Si se reabrió, también lo "
+                "que se pidió al reabrirla, con su fecha. Después, los **Archivos** del pedido para bajar.",
                 "Después, **Lo que sigue**: a quién le toca, con un solo botón: **Mandar a aprobar**, **Volver a "
                 "mandar** o **Revisar ahora**. Si te toca a vos, lleva una raya azul a la izquierda.",
                 "Más abajo, **Lo que mandaron**, por fecha: el último envío abierto, con sus imágenes, la nota y lo "
@@ -347,10 +347,11 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Lo que tenés asignado y lo que llevás como responsable de Tienda (aunque lo haga una agencia), "
                 "una fila por tarea.",
                 "Arriba, **Te toca**: lo que espera algo de vos (revisar lo que mandaron, corregir lo que te "
-                "devolvieron con cambios, mandar a aprobar o hacerla). Después, **Esperando a otros**: lo que seguís "
-                "pero hoy hace otro (la agencia u otra persona que aprueba). Al final, **Hechas**, plegadas.",
-                "Lo vencido va en rojo y lo que vence hoy o mañana, en ámbar. Tocar el nombre de una pieza abre su "
-                "tarjeta.",
+                "devolvieron con cambios, mandar a aprobar, hacerla o, si llevás algo que no hace nadie, asignarla). "
+                "Después, **Esperando a otros**: lo que seguís pero hoy hace otro (la agencia u otra persona que "
+                "aprueba). Al final, **Hechas**, plegadas.",
+                "Lo vencido va en rojo y lo que vence hoy o mañana, en ámbar. Si la fecha se mueve con la acción, "
+                "abajo dice por qué («3 días antes del inicio»). Tocar el nombre de una pieza abre su tarjeta.",
                 "Tildás para darla por hecha, con **Deshacer** por si te equivocaste.",
                 "Si tenés pendientes en otro mundo, te avisa y te lleva.",
                 "Aunque no veas el calendario, tus tareas te llegan igual.",

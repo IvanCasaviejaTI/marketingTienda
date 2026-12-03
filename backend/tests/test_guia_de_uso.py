@@ -143,6 +143,8 @@ def test_mis_tareas_la_tarjeta_y_para_revisar_como_se_ven():
     assert "**Te toca**" in mis_tareas and "**Esperando a otros**" in mis_tareas and "**Hechas**" in mis_tareas
     assert "lo que espera tu decisión (para revisar)" not in mis_tareas
     assert "en su recuadro" in texto_de("tarjeta")
+    # (03/12/2026) El título de cada parte es negro: lo gris es la franja.
+    assert "con el título en gris" not in texto_de("tarjeta")
     revisar = texto_de("revisar")
     assert revisar.index("**Falta**") < revisar.index("**Revisar**") < revisar.index("**Bien**")
     assert "una sola lista" not in revisar
