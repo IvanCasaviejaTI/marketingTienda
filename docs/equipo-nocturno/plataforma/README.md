@@ -26,7 +26,7 @@ parte acá en el mismo PR.
 | Tablero de entregas / Mi tablero | `/entregas` | Equipo y agencias | Hilo |
 | Cenefas, plantillas, generar, historial, informe, conocimiento | `/materiales/cenefas…` | Equipo (algunas solo superadmin) | Materiales |
 | Convertidor, Diccionario | `/materiales/convertidor`, `/materiales/diccionario` | Equipo | Materiales |
-| Precios y listas | `/precios`, `/precios/listas` | Equipo | Materiales |
+| Precios, listas y productos de Tienda Inglesa | `/precios`, `/precios/listas`, `/precios/tienda-inglesa` | Equipo | Materiales |
 | Mi pedido (local) / Planilla (gestión) | `/redexpres/mi-pedido`, `/redexpres/planilla` | Locales / equipo de Redexpres | Materiales |
 | Colocación, Fotos para subir | `/colocacion`, `/fotos` | Equipo / locales | Materiales |
 | Validación de redes | `/redes-sociales/validacion` | Equipo | Materiales |
