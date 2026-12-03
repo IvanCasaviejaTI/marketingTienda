@@ -673,19 +673,32 @@ igual('no pudo: queda así (y dice por qué)', [{ tipo: 'no_pudo', motivo: 'desc
   { fase: 'no_pudo', motivo: 'descarga' })
 igual('lo que pasa a texto no cambia la fase', avisos([{ tipo: 'listo' }, { tipo: 'texto', id: 1, texto: 'hola', ms: 3 }]), 'listo')
 
-igual('por qué no pudo: lo de la red es la descarga', [
+const DE_LA_RED = [
   'TypeError: NetworkError when attempting to fetch resource.',
   'TypeError: Failed to fetch',
   'Could not locate file: "https://huggingface.co/onnx-community/whisper-base/resolve/x/onnx/encoder_model_quantized.onnx".',
   'Error (502) occurred while trying to load file: "https://huggingface.co/x".',
   'No se pudo bajar el motor del oído (HTTP 404)',
   'no available backend found. ERR: [wasm] TypeError: Failed to fetch dynamically imported module',
-].map(motivoDelError), ['descarga', 'descarga', 'descarga', 'descarga', 'descarga', 'descarga'])
-igual('…y lo demás, que el equipo no puede', [
+  // Firefox 161, si la descarga se corta a la mitad (medido en la revisión del 03/12/2026).
+  'TypeError: Error in input stream',
+  'Error in input stream',
+  'AbortError: The operation was aborted. ',
+  'TypeError: network error',
+]
+const DEL_EQUIPO = [
   'RuntimeError: Aborted(OOM)',
   'RangeError: WebAssembly.Memory(): could not allocate memory',
   'no available backend found. ERR: [wasm] RuntimeError: Aborted(CompileError: wasm validation error)',
-].map(motivoDelError), ['equipo', 'equipo', 'equipo'])
+]
+igual('por qué no pudo: lo de la red es la descarga, también armando el modelo',
+  [false, true].map(yaBajoTodo => DE_LA_RED.map(d => motivoDelError(d, yaBajoTodo))),
+  [DE_LA_RED.map(() => 'descarga'), DE_LA_RED.map(() => 'descarga')])
+igual('…lo del equipo es del equipo, aunque falte bajar',
+  [false, true].map(yaBajoTodo => DEL_EQUIPO.map(d => motivoDelError(d, yaBajoTodo))),
+  [DEL_EQUIPO.map(() => 'equipo'), DEL_EQUIPO.map(() => 'equipo')])
+igual('…y si el error no lo dice: bajando, la descarga; armando el modelo, el equipo',
+  [motivoDelError('Unexpected end of data', false), motivoDelError('Unexpected end of data', true)], ['descarga', 'equipo'])
 
 igual('una descarga colgada se da por perdida a los 30 s sin avanzar', DESCARGA_COLGADA_MS, 30_000)
 

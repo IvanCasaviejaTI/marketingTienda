@@ -203,16 +203,28 @@ export function bajoTodo(d: Descarga): boolean {
 }
 
 /**
- * Por qué no pudo, según el error: lo de la red (no llegó un archivo, se
- * cortó, la CSP lo bloqueó: Firefox dice «NetworkError…», Chrome «Failed to
- * fetch», transformers.js «Could not locate file…» o «Error (502) occurred
- * while trying to load file…») es «descarga»; lo demás (no compila el
- * WebAssembly, falta memoria: «Aborted(OOM)») es que el equipo no puede.
+ * Lo que dice el navegador cuando falla la red: no llegó un archivo, se
+ * cortó a la mitad o la CSP lo bloqueó. Firefox: «NetworkError…» y, si se
+ * corta mientras baja, «Error in input stream» (transformers.js no lo
+ * envuelve); Chrome: «Failed to fetch», «network error»; Safari: «Load
+ * failed»; transformers.js: «Could not locate file…» o «Error (502) occurred
+ * while trying to load file…»; un pedido cortado: «The operation was
+ * aborted».
  */
-export function motivoDelError(detalle: string): MotivoSinOido {
-  return /networkerror|network error|failed to fetch|load failed|could not locate file|unauthorized access|occurred while trying to load file|internal server error|no se pudo bajar|timed? ?out|offline/i.test(detalle)
-    ? 'descarga'
-    : 'equipo'
+const DE_LA_RED = /networkerror|network error|failed to fetch|load failed|could not locate file|unauthorized access|occurred while trying to load file|internal server error|no se pudo bajar|timed? ?out|offline|input stream|body ?stream|operation was aborted|signal is aborted|aborterror/i
+/** Lo que dice cuando el equipo no puede: no compila el WebAssembly o falta memoria («Aborted(OOM)»). */
+const DEL_EQUIPO = /oom|memory|compileerror|wasm validation|webassembly|runtimeerror|rangeerror/i
+
+/**
+ * Por qué no pudo: lo que es de la red, «descarga» (recargando lo intenta de
+ * nuevo); lo que es del equipo, «equipo». Si el error no lo dice, según la
+ * etapa (revisión del 03/12/2026): si todavía no había bajado todo
+ * (`yaBajoTodo`, el «ya casi»), «descarga»; armando el modelo, «equipo».
+ */
+export function motivoDelError(detalle: string, yaBajoTodo: boolean): MotivoSinOido {
+  if (DE_LA_RED.test(detalle)) return 'descarga'
+  if (DEL_EQUIPO.test(detalle)) return 'equipo'
+  return yaBajoTodo ? 'equipo' : 'descarga'
 }
 
 // ---------------------------------------------------------------------------

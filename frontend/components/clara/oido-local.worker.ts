@@ -146,7 +146,11 @@ yo.onmessage = async ({ data }: MessageEvent<PedidoAlOido>) => {
     reconocedor = preparar(data.motor)
     reconocedor.then(
       () => avisar({ tipo: 'listo' }),
-      e => avisar({ tipo: 'no_pudo', motivo: motivoDelError(String(e?.message ?? e)), detalle: String(e?.message ?? e) }),
+      e => {
+        const detalle = String(e?.message ?? e)
+        // Si falló antes de bajar todo, es de la descarga (salvo que el error diga que es del equipo).
+        avisar({ tipo: 'no_pudo', motivo: motivoDelError(detalle, avisoCargando), detalle })
+      },
     )
     return
   }
