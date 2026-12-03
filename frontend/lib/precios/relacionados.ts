@@ -116,7 +116,7 @@ export interface RelacionParaFiltrar {
 }
 
 export interface ItemParaFiltrar {
-  relacion_id: number | null
+  relacion_id?: number | null
   nombre: string
   tienda: string
 }
