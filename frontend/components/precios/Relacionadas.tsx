@@ -8,9 +8,13 @@
 // producto de Tienda queda abajo, para relacionarlo.
 //
 // Cada producto es una tarjeta con su foto, una al lado de la otra (Ivan,
-// 03/12/2026), y en Disco, Devoto, Géant, Ta-Ta y El Dorado un selector de
-// sucursal: el precio guardado es el de una sucursal de referencia (la que
-// sigue el chequeo diario); al elegir otra se pide en vivo, sin guardarlo.
+// 03/12/2026). En Disco, Devoto, Géant, Ta-Ta y El Dorado el precio guardado
+// es el de UNA sucursal de referencia por cadena (la que sigue el chequeo
+// diario): por defecto una de Montevideo, y la lista la puede cambiar en la
+// barra de arriba («Sucursal de referencia»): todos los productos de esa
+// cadena pasan a la nueva. Si el producto no está cargado ahí: «No está
+// cargado en esta sucursal». El selector de cada tarjeta es para MIRAR otra
+// sucursal, sin guardar: muestra solo las sucursales donde está cargado.
 import { useEffect, useState } from "react";
 import {
   ArrowDown, ArrowUp, Camera, ExternalLink, Loader2, RefreshCw, Trash2,
@@ -18,14 +22,15 @@ import {
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import {
-  relacionadosApi, watchlistApi, type PrecioEnSucursal, type Relacion, type WatchlistConItems, type WatchlistItem,
+  relacionadosApi, watchlistApi, type PrecioEnSucursal, type Relacion, type SucursalConPrecio, type WatchlistConItems,
+  type WatchlistItem,
 } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import { cambio, coincideBusqueda, estaDeOferta } from "@/lib/precios/relacionados";
 import { diferenciaConTi, textoDiferencia } from "@/lib/precios/soloEste";
 import { preguntar } from "@/store/preguntas";
-import { CadenaBadge } from "@/components/precios/cadenaConfig";
+import { CADENA_CONFIG, CadenaBadge } from "@/components/precios/cadenaConfig";
 import FotoCadena from "@/components/precios/FotoCadena";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
 import { PildoraCoincidencia } from "@/components/precios/GemelosModal";
@@ -71,38 +76,110 @@ function sucursalesDe(tienda: string) {
   return sucursalesPorCadena.get(tienda)!;
 }
 
+/** Arriba de la lista: la sucursal de referencia de cada cadena con
+ *  sucursales (Ivan, 03/12/2026). Al cambiarla, todos los productos de esa
+ *  cadena pasan a la nueva con su precio, sin aviso ni «antes». Solo quien es
+ *  dueño de la lista la cambia; los demás la ven. */
+function BarraDeReferencia({ lista, onRecargar }: { lista: WatchlistConItems; onRecargar: () => void }) {
+  const { t } = useTranslation();
+  const cadenas = Array.from(new Set(lista.items.map((it) => it.tienda))).filter((c) => CON_SUCURSAL.has(c)).sort();
+  const clave = cadenas.join("|");
+  const [opciones, setOpciones] = useState<Record<string, { id: string; nombre: string }[]>>({});
+  const [cambiando, setCambiando] = useState<string | null>(null);
+  const puede = lista.es_propia && lista.estado === "activa";
+
+  useEffect(() => {
+    let vivo = true;
+    Promise.all(clave.split("|").filter(Boolean).map((c) => sucursalesDe(c).then((s) => [c, s] as const)))
+      .then((pares) => { if (vivo) setOpciones(Object.fromEntries(pares)); });
+    return () => { vivo = false; };
+  }, [clave]);
+
+  if (cadenas.length === 0) return null;
+
+  async function cambiar(tienda: string, id: string) {
+    const sucursal = opciones[tienda]?.find((s) => s.id === id)?.nombre ?? id;
+    const cadena = CADENA_CONFIG[tienda]?.label ?? tienda;
+    if (!(await preguntar({
+      texto: t("precios.relacionados.referenciaPregunta", { cadena, sucursal }),
+      detalle: t("precios.relacionados.referenciaDetalle", { count: lista.items.filter((it) => it.tienda === tienda).length }),
+      si: t("precios.relacionados.referenciaCambiar"),
+    }))) return;
+    setCambiando(tienda);
+    try {
+      const { data } = await relacionadosApi.cambiarSucursalReferencia(lista.id, tienda, id);
+      toast.success(t("precios.relacionados.referenciaCambiada", { count: data.movidos, cadena, sucursal: data.sucursal_nombre }));
+      if (data.sin_cargar) toast.warning(t("precios.relacionados.referenciaSinCargar", { count: data.sin_cargar }));
+      onRecargar();
+    } catch (e) {
+      toast.error(extractErrorDetail(e, t("precios.relacionados.errorReferencia")));
+    } finally {
+      setCambiando(null);
+    }
+  }
+
+  return (
+    <div className="px-4 sm:px-5 py-3 flex items-center gap-x-4 gap-y-2 flex-wrap bg-slate-50/70 dark:bg-slate-900/40">
+      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400" title={t("precios.relacionados.referenciaAyuda")}>
+        {t("precios.relacionados.referencia")}
+      </span>
+      {cadenas.map((c) => {
+        const actual = lista.sucursales_referencia?.[c] ?? "";
+        const lasDeC = opciones[c] ?? [];
+        return (
+          <label key={c} className="inline-flex items-center gap-1.5">
+            <CadenaBadge tienda={c} />
+            <select
+              value={actual}
+              onChange={(e) => cambiar(c, e.target.value)}
+              disabled={!puede || cambiando !== null}
+              aria-label={t("precios.relacionados.referenciaDe", { cadena: CADENA_CONFIG[c]?.label ?? c })}
+              className="text-[11px] max-w-[13rem] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-1.5 py-1 disabled:opacity-70"
+            >
+              {!lasDeC.some((s) => s.id === actual) && <option value={actual}>{actual}</option>}
+              {lasDeC.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+            </select>
+            {cambiando === c && <Loader2 size={13} className="animate-spin text-slate-400" />}
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
 function TarjetaPar({ it, rel, puedeBorrar, onBorrar }: { it: WatchlistItem; rel: Relacion; puedeBorrar: boolean; onBorrar: () => void }) {
   const { t, i18n } = useTranslation();
   const conSucursal = CON_SUCURSAL.has(it.tienda) && !!it.sucursal_id;
-  const [sucursales, setSucursales] = useState<{ id: string; nombre: string }[]>([]);
   const [elegida, setElegida] = useState(it.sucursal_id ?? "");
   const [enVivo, setEnVivo] = useState<PrecioEnSucursal | null>(null);
+  // Las sucursales donde está cargado, con su precio: se piden al acercarse
+  // al selector (en GDU, un solo pedido; en Ta-Ta y El Dorado, sus regiones).
+  const [disponibles, setDisponibles] = useState<SucursalConPrecio[] | null>(null);
   const [cargando, setCargando] = useState(false);
 
-  useEffect(() => {
-    if (!conSucursal) return;
-    let vivo = true;
-    sucursalesDe(it.tienda).then((s) => { if (vivo) setSucursales(s); });
-    return () => { vivo = false; };
-  }, [conSucursal, it.tienda]);
-
-  async function elegir(id: string) {
-    setElegida(id);
-    if (id === it.sucursal_id) {
-      setEnVivo(null);
-      return;
-    }
+  async function cargarDisponibles() {
+    if (disponibles !== null || cargando) return;
     setCargando(true);
     try {
-      const { data } = await relacionadosApi.precioEnSucursal(it.id, id);
-      setEnVivo(data);
+      const { data } = await relacionadosApi.sucursalesDelItem(it.id);
+      setDisponibles(data.sucursales);
     } catch (e) {
       toast.error(extractErrorDetail(e, t("precios.relacionados.errorSucursal")));
-      setElegida(it.sucursal_id ?? "");
-      setEnVivo(null);
     } finally {
       setCargando(false);
     }
+  }
+
+  function elegir(id: string) {
+    setElegida(id);
+    const s = disponibles?.find((x) => x.id === id);
+    if (id === it.sucursal_id || !s) {
+      setElegida(it.sucursal_id ?? "");
+      setEnVivo(null);
+      return;
+    }
+    setEnVivo({ item_id: it.id, sucursal_id: s.id, sucursal_nombre: s.nombre, esta: true, precio: s.precio,
+                precio_lista: s.precio_lista, moneda: s.moneda });
   }
 
   // Lo que se muestra: el de la sucursal de referencia o el que se pidió.
@@ -112,9 +189,7 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar }: { it: WatchlistItem; rel
   const oferta = precio !== null && estaDeOferta({ precio_actual: precio, precio_lista: precioLista });
   const movio = enVivo ? null : cambio({ precio_actual: it.precio_actual, antes: it.antes ?? null });
   const como = it.como ? t(`precios.relacionados.como.${it.como}`) : null;
-  const opciones = sucursales.some((s) => s.id === it.sucursal_id)
-    ? sucursales
-    : [{ id: it.sucursal_id ?? "", nombre: it.sucursal_nombre ?? "" }, ...sucursales];
+  const otras = (disponibles ?? []).filter((s) => s.id !== it.sucursal_id);
 
   return (
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 flex flex-col gap-1.5 min-w-0">
@@ -142,7 +217,12 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar }: { it: WatchlistItem; rel
       </a>
       <div className="flex items-center gap-1 flex-wrap">
         <PildoraCoincidencia pct={it.coincidencia} titulo={como ? t("precios.relacionados.coincideAyuda", { como }) : undefined} />
-        {como && <span className="text-[10.5px] text-slate-400">{como}</span>}
+        {como && it.como !== "revisar" && <span className="text-[10.5px] text-slate-400">{como}</span>}
+        {it.como === "revisar" && (
+          <span className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400" title={t("precios.relacionados.paraRevisarAyuda")}>
+            {como}
+          </span>
+        )}
         {it.foto_distinta === true && (
           <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400" title={t("precios.relacionados.otraFotoAyuda")}>
             <Camera size={10} /> {t("precios.relacionados.otraFoto")}
@@ -179,15 +259,21 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar }: { it: WatchlistItem; rel
         <select
           value={elegida}
           onChange={(e) => elegir(e.target.value)}
-          disabled={cargando}
+          onFocus={cargarDisponibles}
+          onMouseEnter={cargarDisponibles}
           className="w-full text-[11px] rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1.5 py-1"
           title={t("precios.relacionados.sucursalAyuda")}
         >
-          {opciones.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.nombre}{s.id === it.sucursal_id ? ` · ${t("precios.relacionados.deReferencia")}` : ""}
-            </option>
+          <option value={it.sucursal_id ?? ""}>
+            {it.sucursal_nombre || it.sucursal_id} · {t("precios.relacionados.deReferencia")}
+          </option>
+          {otras.map((s) => (
+            <option key={s.id} value={s.id}>{s.nombre} · {fMoneyByCurrency(s.precio, s.moneda)}</option>
           ))}
+          {disponibles === null && <option disabled value="">{t("precios.relacionados.buscandoSucursales")}</option>}
+          {disponibles !== null && otras.length === 0 && (
+            <option disabled value="">{t("precios.relacionados.enNingunaOtra")}</option>
+          )}
         </select>
       ) : (
         it.sucursal_nombre && <span className="text-[10.5px] text-slate-400 truncate">{it.sucursal_nombre}</span>
@@ -298,6 +384,7 @@ export default function Relacionadas({
 
   return (
     <div className="divide-y divide-slate-100 dark:divide-slate-800">
+      <BarraDeReferencia lista={lista} onRecargar={onRecargar} />
       {filtro.trim() && visibles.length === 0 && (
         <p className="text-xs text-slate-400 text-center py-5">{t("precios.relacionados.sinResultados")}</p>
       )}
@@ -375,7 +462,8 @@ export default function Relacionadas({
                 )}
               </div>
               {pares.map((it) => (
-                <TarjetaPar key={it.id} it={it} rel={rel} puedeBorrar={propia} onBorrar={() => sacarItem(it.id)} />
+                // Con la sucursal en la key: si la lista la cambia, la tarjeta arranca de nuevo en la nueva.
+                <TarjetaPar key={`${it.id}-${it.sucursal_id ?? ""}`} it={it} rel={rel} puedeBorrar={propia} onBorrar={() => sacarItem(it.id)} />
               ))}
             </div>
             {pares.length === 0 && <p className="text-xs text-slate-400">{t("precios.relacionados.sinPares")}</p>}
@@ -390,7 +478,9 @@ export default function Relacionadas({
             <div key={it.id} className="flex items-center gap-2.5 py-1.5">
               <CadenaBadge tienda={it.tienda} />
               <span className="text-xs text-slate-700 dark:text-slate-200 truncate flex-1 min-w-0">{it.nombre}</span>
-              <span className="text-xs font-bold text-slate-900 dark:text-slate-100 shrink-0">{fMoneyByCurrency(it.precio_actual, it.moneda)}</span>
+              <span className="text-xs font-bold text-slate-900 dark:text-slate-100 shrink-0">
+                {it.precio_actual === null ? t("precios.relacionados.noEnSucursal") : fMoneyByCurrency(it.precio_actual, it.moneda)}
+              </span>
               {propia && activa && (
                 <BuscarGemelos origen={{ tipo: "item", item: it }} destino={{ watchlistId: lista.id, nombre: lista.nombre }} onGuardado={onRecargar} />
               )}

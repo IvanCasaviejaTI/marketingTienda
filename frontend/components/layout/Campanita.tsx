@@ -138,6 +138,8 @@ function resolverDestino(n: Notificacion, user?: CurrentUser | null): string | n
   // «Se arregló FarmaShop: volvé a tu consulta» (Doña Tina como soporte,
   // 03/12/2026): a la conversación, donde Doña Tina completa lo que faltaba.
   if (n.origen_tipo === "cadena_arreglada") return destinoDeCadenaArreglada(n.origen_ref);
+  // La carga de un archivo de relaciones trajo algunas «para revisar».
+  if (n.origen_tipo === "relaciones_para_revisar") return "/precios/listas?tab=relacionadas";
   return null;
 }
 

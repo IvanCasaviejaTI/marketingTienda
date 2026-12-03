@@ -7,7 +7,8 @@ export interface CandidatoGemelo {
   tienda: string
   cadena: string
   nombre: string
-  precio: number
+  /** null: no está cargado en la sucursal de referencia. */
+  precio: number | null
   precio_lista: number | null
   moneda: string
   sku: string | null
@@ -136,12 +137,12 @@ export function coincideBusqueda(q: string, rel: RelacionParaFiltrar, items: Ite
 }
 
 /** Si un producto de otra cadena está de oferta: su precio de lista es más alto. */
-export function estaDeOferta(it: { precio_actual: number; precio_lista: number | null }): boolean {
-  return it.precio_lista !== null && it.precio_lista > it.precio_actual
+export function estaDeOferta(it: { precio_actual: number | null; precio_lista: number | null }): boolean {
+  return it.precio_actual !== null && it.precio_lista !== null && it.precio_lista > it.precio_actual
 }
 
 /** De cuánto a cuánto cambió (si se sabe): «▼ 165 → 155». */
-export function cambio(it: { precio_actual: number; antes: { precio: number } | null }): 'sube' | 'baja' | null {
-  if (!it.antes || it.antes.precio === it.precio_actual) return null
+export function cambio(it: { precio_actual: number | null; antes: { precio: number } | null }): 'sube' | 'baja' | null {
+  if (!it.antes || it.precio_actual === null || it.antes.precio === it.precio_actual) return null
   return it.precio_actual > it.antes.precio ? 'sube' : 'baja'
 }

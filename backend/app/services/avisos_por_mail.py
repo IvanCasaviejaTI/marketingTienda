@@ -104,6 +104,8 @@ def destino(n) -> str:
         return redexpres_avisos.destino(n.origen_ref)
     if tipo == soporte_cadenas.ORIGEN:
         return soporte_cadenas.destino_del_aviso(n.origen_ref)
+    if tipo == "relaciones_para_revisar":  # relacionados.ORIGEN_PARA_REVISAR
+        return "/precios/listas?tab=relacionadas"
     return "/home"
 
 

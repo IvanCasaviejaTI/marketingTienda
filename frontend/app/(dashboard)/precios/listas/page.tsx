@@ -12,7 +12,7 @@ import Relacionadas from "@/components/precios/Relacionadas";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   Loader2, Star, Trash2, ExternalLink, ClipboardList, Share2, CalendarClock,
-  CheckCircle2, LogOut, Download, Pencil, X, Check, Link2, Search, Sparkles,
+  CheckCircle2, LogOut, Download, Pencil, X, Check, Link2, Search, Sparkles, Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -44,6 +44,12 @@ export default function ListasMonitoreoPage() {
   const [filtro, setFiltro] = useState("");
   const [relacionando, setRelacionando] = useState<number | null>(null);
   const puedeIA = hasPermission(currentUser, "ai.dona_tina");
+  // «Cargar relaciones (archivo)», solo administradores: las propuestas de la
+  // corrida masiva (backend/scripts/relacionar_todo.py) entran a una lista.
+  const esAdmin = hasPermission(currentUser, "platform.admin");
+  const [listaDelArchivo, setListaDelArchivo] = useState("Piloto relacionados");
+  const [cargandoArchivo, setCargandoArchivo] = useState(false);
+  const archivoRef = useRef<HTMLInputElement>(null);
   const barraDeTabs = useRef<HTMLDivElement>(null);
 
   // En el celular no entran las cuatro pestañas: la elegida se corre a la
@@ -72,6 +78,24 @@ export default function ListasMonitoreoPage() {
     } catch {
       toast.error(t("precios.listas.loadError"));
       setListas([]);
+    }
+  }
+
+  async function cargarArchivo(archivo: File) {
+    setCargandoArchivo(true);
+    try {
+      const { data } = await relacionadosApi.cargarArchivo(archivo, listaDelArchivo.trim() || "Piloto relacionados");
+      toast.success(t("precios.relacionados.archivoCargado", { relaciones: data.relaciones, lista: data.lista_nombre }));
+      if (data.para_revisar) toast.warning(t("precios.relacionados.archivoParaRevisar", { count: data.para_revisar }));
+      if (data.cantidad_no_estan || data.invalidas) {
+        toast.info(t("precios.relacionados.archivoSaltados", { no_estan: data.cantidad_no_estan, invalidas: data.invalidas }));
+      }
+      await cargar();
+    } catch (e) {
+      toast.error(extractErrorDetail(e, t("precios.relacionados.errorArchivo")));
+    } finally {
+      setCargandoArchivo(false);
+      if (archivoRef.current) archivoRef.current.value = "";
     }
   }
 
@@ -290,6 +314,36 @@ export default function ListasMonitoreoPage() {
           <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm">{t("precios.listas.emptyShared")}</p>
         </div>
       )}
+      {tab === "relacionadas" && esAdmin && (
+        <div className="card p-3 flex items-center gap-2 flex-wrap">
+          <label htmlFor="lista-del-archivo" className="text-xs text-slate-500 dark:text-slate-400">
+            {t("precios.relacionados.cargarArchivoLista")}
+          </label>
+          <input
+            id="lista-del-archivo"
+            value={listaDelArchivo}
+            onChange={(e) => setListaDelArchivo(e.target.value)}
+            maxLength={200}
+            className="input text-sm py-1.5 flex-1 min-w-[10rem] max-w-xs"
+          />
+          <input
+            ref={archivoRef}
+            type="file"
+            accept=".jsonl,.json,application/json,text/plain"
+            className="hidden"
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) cargarArchivo(f); }}
+          />
+          <button
+            onClick={() => archivoRef.current?.click()}
+            disabled={cargandoArchivo}
+            className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-brand-600/10 text-brand-700 dark:text-brand-300 hover:bg-brand-600/20 transition-colors shrink-0 disabled:opacity-40"
+          >
+            {cargandoArchivo ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+            {cargandoArchivo ? t("precios.relacionados.cargandoArchivo") : t("precios.relacionados.cargarArchivo")}
+          </button>
+          <p className="w-full text-[11px] text-slate-400">{t("precios.relacionados.cargarArchivoAyuda")}</p>
+        </div>
+      )}
       {tab === "relacionadas" && relacionadas.length > 0 && (
         <div className="relative">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -471,7 +525,9 @@ export default function ListasMonitoreoPage() {
                     />
                   )}
                   <span className="text-sm font-bold text-slate-900 dark:text-slate-100 shrink-0">
-                    {fMoneyByCurrency(item.precio_actual, item.moneda)}
+                    {item.precio_actual === null
+                      ? <span className="text-xs font-normal text-slate-400">{t("precios.relacionados.noEnSucursal")}</span>
+                      : fMoneyByCurrency(item.precio_actual, item.moneda)}
                   </span>
                   <a
                     // Solo links web: un "javascript:" guardado en una lista compartida se ejecutaría al tocarlo.

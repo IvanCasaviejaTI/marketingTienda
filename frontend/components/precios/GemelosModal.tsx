@@ -260,7 +260,7 @@ export default function GemelosModal({
                 <div className="flex items-center gap-2 flex-wrap text-xs text-slate-500 dark:text-slate-400">
                   <CadenaBadge tienda={incluir.tienda} />
                   <span className="font-medium text-slate-700 dark:text-slate-200">{incluir.nombre}</span>
-                  <span>{fMoneyByCurrency(incluir.precio, incluir.moneda)}</span>
+                  <span>{incluir.precio === null ? t("precios.relacionados.noEnSucursal") : fMoneyByCurrency(incluir.precio, incluir.moneda)}</span>
                 </div>
               )}
               <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{t("precios.relacionados.cualEsDeTienda")}</p>
@@ -448,7 +448,7 @@ function OpcionTi({
 
 function FilaCandidato({ c, tildado, onTildar }: { c: CandidatoGemelo; tildado: boolean; onTildar: () => void }) {
   const { t } = useTranslation();
-  const oferta = c.precio_lista !== null && c.precio_lista > c.precio;
+  const oferta = c.precio !== null && c.precio_lista !== null && c.precio_lista > c.precio;
   return (
     <label
       className={`flex items-center gap-3 rounded-xl border px-3 py-2 cursor-pointer transition-colors ${
@@ -479,7 +479,9 @@ function FilaCandidato({ c, tildado, onTildar }: { c: CandidatoGemelo; tildado: 
         </div>
       </div>
       <div className="text-right shrink-0">
-        <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{fMoneyByCurrency(c.precio, c.moneda)}</p>
+        {c.precio === null
+          ? <p className="text-xs text-slate-400">{t("precios.relacionados.noEnSucursal")}</p>
+          : <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{fMoneyByCurrency(c.precio, c.moneda)}</p>}
         {oferta && <p className="text-[11px] text-slate-400 line-through">{fMoneyByCurrency(c.precio_lista!, c.moneda)}</p>}
       </div>
       <a
