@@ -31,11 +31,13 @@ export function mesSiguiente(clave: string, paso: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
-/** Hoy, o null si hoy no cae dentro del mes que se esta mirando. */
-export function diaDeHoy(clave: string): number | null {
-  const hoy = new Date()
-  const c = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`
-  return c === clave ? hoy.getDate() : null
+/**
+ * El dia de hoy en Uruguay, o null si hoy no cae dentro del mes que se esta
+ * mirando. `cuando` es solo para las pruebas.
+ */
+export function diaDeHoy(clave: string, cuando: Date = new Date()): number | null {
+  const h = diaEnUruguay(cuando)
+  return claveDe(h) === clave ? diaDe(h) : null
 }
 
 // ---------------------------------------------------------------------------
@@ -114,24 +116,47 @@ export function rangoLargo(desde: string, hasta: string): string {
   return `del ${fechaLarga(desde, mismoAnio ? hasta : undefined)} al ${fechaLarga(hasta)}`
 }
 
-/** Hoy, en la hora de la computadora. */
-export function hoyIso(): string {
-  const h = new Date()
-  return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`
+/**
+ * Hoy, 'AAAA-MM-DD', en Uruguay (03/12/2026, pedido de Ivan). Antes era la
+ * hora de la computadora: alguien de viaje, o una computadora con la zona
+ * mal puesta, veia otro "hoy" que el equipo (vencidas, semaforo, la columna
+ * de hoy) y que el servidor. Ahora todos ven el mismo dia. `cuando` es solo
+ * para las pruebas.
+ */
+export function hoyIso(cuando: Date = new Date()): string {
+  return diaEnUruguay(cuando)
+}
+
+// Se arma una sola vez: hoyIso() se llama en cada tarjeta de cada render.
+// 'en-US' con formatToParts no depende de como escribe la fecha cada idioma.
+// Si el navegador no sabe de zonas, queda null y se usa la de la computadora.
+const FORMATO_URUGUAY: Intl.DateTimeFormat | null = (() => {
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: 'America/Montevideo', year: 'numeric', month: '2-digit', day: '2-digit' })
+  } catch {
+    return null
+  }
+})()
+
+function isoLocal(cuando: Date): string {
+  return `${cuando.getFullYear()}-${String(cuando.getMonth() + 1).padStart(2, '0')}-${String(cuando.getDate()).padStart(2, '0')}`
 }
 
 /**
  * El día en Uruguay, como lo cuenta el servidor (alcance.hoy_en_uruguay). Para
- * comparar con el `hoy` que manda el tablero: con hoyIso(), una computadora
- * con otra zona horaria (alguien de viaje) veía "cambió el día" en cada
+ * comparar con el `hoy` que manda el tablero: con la hora de la computadora,
+ * una con otra zona horaria (alguien de viaje) veía "cambió el día" en cada
  * pregunta y se bajaba el tablero entero cada 15 s. Si el navegador no sabe
  * de zonas, la de la computadora.
  */
 export function diaEnUruguay(cuando: Date = new Date()): string {
+  if (!FORMATO_URUGUAY) return isoLocal(cuando)
   try {
-    // 'en-CA' escribe la fecha como AAAA-MM-DD.
-    return cuando.toLocaleDateString('en-CA', { timeZone: 'America/Montevideo', year: 'numeric', month: '2-digit', day: '2-digit' })
+    const partes = FORMATO_URUGUAY.formatToParts(cuando)
+    const parte = (tipo: string) => partes.find(p => p.type === tipo)?.value ?? ''
+    const iso = `${parte('year')}-${parte('month')}-${parte('day')}`
+    return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : isoLocal(cuando)
   } catch {
-    return `${cuando.getFullYear()}-${String(cuando.getMonth() + 1).padStart(2, '0')}-${String(cuando.getDate()).padStart(2, '0')}`
+    return isoLocal(cuando)
   }
 }
