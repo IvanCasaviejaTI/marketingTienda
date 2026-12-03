@@ -10,7 +10,7 @@
  */
 import {
   estadoDeHallazgo, leerHallazgos, listaParaElRevisor, listaParaQuienManda, ordenDeLectura, pideAtencion, piezasDelEnvio,
-  type Hallazgo,
+  porEstado, type Hallazgo,
 } from './para-revisar'
 import type { Marca } from './entregas'
 import type { ObservacionIA, RevisionIA } from './revision-ia'
@@ -154,6 +154,48 @@ igual('lo que no vino, sin repetir, con lo que dijo quien lo mandó',
 igual('se midió y vino todo', piezasDelEnvio([], null, 4), { todas: true })
 igual('no se sabe (sin medir, de antes, o sin piezas en el pedido): nada',
   [piezasDelEnvio(null, null, 4), piezasDelEnvio(undefined, 'x', 4), piezasDelEnvio([], null, 0)], [null, null, null])
+
+// ---------------------------------------------------------------------------
+// Agrupar por estado (02/12/2026, Ivan: «juntá lo bueno con lo bueno y lo
+// malo con lo malo»).
+console.log('para-revisar: por estado')
+const resumirGrupos = (g: ReturnType<typeof porEstado<Hallazgo>>) => g.map(x => [x.estado, x.filas.map(f => f.id)])
+
+// 1. El caso de la captura: pedido «corregir», pedido «bien», IA «revisar»,
+// en ese orden de entrada (así salían intercalados).
+igual('la captura: Falta, Revisar y Bien, un renglón cada uno', resumirGrupos(porEstado(
+  ordenDeLectura([h('pedido-1', 'pedido', 'corregir'), h('pedido-2', 'pedido', 'bien'), h('o-legal', 'ia', 'revisar')]), f => f,
+)), [['falta', ['pedido-1']], ['revisar', ['o-legal']], ['bien', ['pedido-2']]])
+
+// 2. Adentro de cada grupo, el orden de entrada.
+igual('adentro de cada grupo, el orden en que vino', resumirGrupos(porEstado([
+  h('b', 'pedido', 'corregir'), h('x', 'pedido', 'bien'), h('a', 'pedido', 'corregir'), h('y', 'pedido', 'bien'), h('c', 'cambio', 'corregir'),
+], f => f)), [['falta', ['b', 'a', 'c']], ['bien', ['x', 'y']]])
+
+// 3. Sin veredicto (una marca de antes mientras la IA mira) → Revisar.
+igual('sin veredicto: a Revisar', resumirGrupos(porEstado([h('m-1', 'cambio', null), h('p', 'pedido', 'bien')], f => f)),
+  [['revisar', ['m-1']], ['bien', ['p']]])
+
+// 4. Lo de la IA, aunque sea importante, y lo que no se pudo abrir → Revisar.
+igual('la IA importante y lo que no se abrió: a Revisar (regla del 26/11)',
+  resumirGrupos(porEstado([h('o-1', 'ia', 'corregir'), h('archivo-1', 'archivo', 'revisar'), h('o-2', 'ia', 'revisar')], f => f)),
+  [['revisar', ['o-1', 'archivo-1', 'o-2']]])
+
+// 5. Una marca de antes que la IA vio corregida → Bien; una que no → Falta.
+igual('marca de antes corregida a Bien, sin corregir a Falta',
+  resumirGrupos(porEstado([h('m-1', 'cambio', 'bien'), h('m-2', 'cambio', 'corregir')], f => f)),
+  [['falta', ['m-2']], ['bien', ['m-1']]])
+
+// 6. Los grupos vacíos no aparecen; sin filas, lista vacía.
+igual('sin filas, nada', porEstado([], (f: Hallazgo) => f), [])
+igual('solo lo que está bien: un grupo', resumirGrupos(porEstado([h('p', 'pedido', 'bien')], f => f)), [['bien', ['p']]])
+
+// 7. Con filas que no son hallazgos (las del Revisor: { h, o }), y sin tocar la lista.
+const filasDelRevisor = [{ h: h('p-1', 'pedido', 'bien'), o: null }, { h: h('p-2', 'pedido', 'corregir'), o: null }]
+const agrupadas = porEstado(filasDelRevisor, f => f.h)
+igual('con las filas del Revisor', agrupadas.map(g => [g.estado, g.filas.map(f => f.h.id)]), [['falta', ['p-2']], ['bien', ['p-1']]])
+igual('no toca la lista que recibe', filasDelRevisor.map(f => f.h.id), ['p-1', 'p-2'])
+ok('devuelve las mismas filas (no copias)', agrupadas[0].filas[0] === filasDelRevisor[1])
 
 if (fallos) { console.log(`\n${fallos} prueba(s) fallaron`); process.exit(1) }
 console.log('\npara-revisar: todo bien')
