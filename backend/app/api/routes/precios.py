@@ -8,9 +8,18 @@ precios.py — búsqueda EN VIVO de precios de supermercados uruguayos.
   GET  /precios/cotizacion-dolar   — cotización BROU del día, para convertir el gráfico entre UYU/USD
   POST /precios/mismo-producto     — «Solo este producto»: el elegido en todas las cadenas elegidas
   POST /precios/equivalente-ti     — «Comparar con Tienda Inglesa»: el mismo producto en nuestro catálogo
+  GET  /precios/ia/conversaciones  — el historial del chat de Doña Tina de quien entra
+  GET  /precios/ia/conversaciones/{id} — una conversación, para volver a ella
+
+Doña Tina como soporte (Ivan, 03/12/2026): cada cadena dice cómo le fue
+(trajo productos, no lo tiene, o no respondió y por qué); las que no
+respondieron se anotan para el Escuadrón y, cuando vuelven a andar, la
+campanita lleva a la persona de vuelta a su conversación, donde Doña Tina
+completa lo que faltaba (app/services/soporte_cadenas.py).
 """
 
 import logging
+from contextvars import ContextVar
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -47,9 +56,9 @@ async def buscar_vivo(
     import asyncio
     loop = asyncio.get_running_loop()
     try:
-        from app.services.scraper.live_search import buscar_todas_cached
-        resultados = await asyncio.wait_for(
-            loop.run_in_executor(None, buscar_todas_cached, q),
+        from app.services.scraper.live_search import buscar_todas_cached_con_fallas
+        resultados, fallas = await asyncio.wait_for(
+            loop.run_in_executor(None, buscar_todas_cached_con_fallas, q),
             timeout=90.0,
         )
     except asyncio.TimeoutError:
@@ -77,7 +86,33 @@ async def buscar_vivo(
                 "tienda_real":     r.tienda_real,
             })
 
-    return {"query": q, "total": len(items), "items": items}
+    await _anotar_fallas(db, fallas, list(resultados), user_id=current_user.id, termino=q)
+    return {"query": q, "total": len(items), "items": items, "no_respondieron": _no_respondieron(fallas)}
+
+
+def _no_respondieron(fallas: dict) -> list[dict]:
+    """Las cadenas que no contestaron, como las ve el frontend: el porqué en
+    palabras simples y si es algo de afuera (no lo arregla el equipo técnico)."""
+    from app.services.soporte_cadenas import nombre_de
+
+    return [{**f.como_dict(), "cadena": c, "nombre": nombre_de(c)} for c, f in fallas.items()]
+
+
+async def _anotar_fallas(db, fallas: dict, contestaron: list[str], *, user_id: int, termino: str) -> None:
+    """Las que no contestaron quedan anotadas para el Escuadrón (y para
+    avisarle a la persona cuando anden); las que contestaron cierran las suyas.
+    Nunca rompe la búsqueda: si algo de esto falla, se sigue."""
+    from app.services import soporte_cadenas
+
+    if not fallas and not contestaron:
+        return
+    try:
+        await soporte_cadenas.registrar_las_que_andan(db, contestaron)
+        await soporte_cadenas.registrar_fallas(db, fallas, user_id=user_id, termino=termino)
+        await db.commit()
+    except Exception as exc:
+        await db.rollback()
+        logger.error("precios: no se pudieron anotar las cadenas que no contestaron — %s", exc, exc_info=True)
 
 
 def _record_a_dict(r) -> dict:
@@ -132,6 +167,10 @@ async def buscar_vivo_stream(
         None,
         description="Cadenas a consultar, separadas por coma. Si se omite, se usan las cadenas por defecto (LOi queda afuera salvo que se la seleccione a propósito).",
     ),
+    conversacion: Optional[int] = Query(
+        None,
+        description="La conversación de Doña Tina desde la que se repite la búsqueda (al volver por el aviso de la campanita): lo que estaba pendiente se completa ahí.",
+    ),
     current_user: User = Depends(require_permission("precios.search")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -152,7 +191,12 @@ async def buscar_vivo_stream(
          relevancia real: que "Refrigerador JAMES" no pase para una búsqueda de
          lavarropas, aunque la marca coincida.
     Ambas fail-open: si Claude falla en cualquiera de las dos, se sigue con lo que
-    ya se tenía en vez de romper la búsqueda entera."""
+    ya se tenía en vez de romper la búsqueda entera.
+
+    Cada cadena dice cómo le fue: con productos, sin productos (no lo tiene) o
+    con `falla` (no respondió, y por qué). El evento final trae las que no
+    respondieron, la conversación de Doña Tina donde quedó anotado y lo que
+    ella dice (ver soporte_cadenas.al_terminar_la_busqueda)."""
     # Se loguea la intención de búsqueda ACA, antes de cualquier ramificación
     # (barcode/stream normal/corte de conexión) -- viaja en el commit
     # implícito de get_db() o en el explícito que ya tiene esta función más
@@ -204,14 +248,19 @@ async def buscar_vivo_stream(
     loop = asyncio.get_event_loop()
     queue: asyncio.Queue = asyncio.Queue()
 
+    from app.services.soporte_cadenas import nombre_de
+
     def _run_search():
         try:
-            for cadena, records, error in buscar_todas_streaming_cached(search_term, _DATA_DIR, cadenas_seleccionadas):
+            for cadena, records, falla in buscar_todas_streaming_cached(search_term, _DATA_DIR, cadenas_seleccionadas):
                 try:
                     items = [_record_a_dict(r) for r in records if r.nombre and r.precio]
                     payload: dict = {"cadena": cadena, "items": items}
-                    if error:
-                        payload["error"] = error
+                    if falla is not None:
+                        # «FarmaShop no respondió: no nos dejó entrar» en vez de «0».
+                        payload["falla"] = falla.como_dict()
+                        payload["error"] = f"{nombre_de(cadena)} no respondió: {falla.motivo}"
+                        payload["_falla"] = falla  # para generate(); no viaja
                     # Se manda el dict crudo (no pre-serializado) -- generate() necesita
                     # los items en Python para acumularlos y correr el filtro final de
                     # Doña Tina antes de mandar el evento "done".
@@ -219,7 +268,12 @@ async def buscar_vivo_stream(
                     logger.info("buscar_vivo_stream: %s OK — %d items para '%s'", cadena, len(items), q)
                 except Exception as chain_exc:
                     logger.error("buscar_vivo_stream: error serializando %s — %s", cadena, chain_exc, exc_info=True)
-                    fallback = {"cadena": cadena, "items": [], "error": f"Error interno: {chain_exc}"}
+                    from app.services.scraper.live_search import falla_de
+
+                    falla_interna = falla_de(chain_exc)
+                    fallback = {"cadena": cadena, "items": [], "falla": falla_interna.como_dict(),
+                                "error": f"{nombre_de(cadena)} no respondió: {falla_interna.motivo}",
+                                "_falla": falla_interna}
                     loop.call_soon_threadsafe(queue.put_nowait, fallback)
         except Exception as exc:
             logger.error("buscar_vivo_stream: error iterando cadenas para '%s' — %s", q, exc, exc_info=True)
@@ -233,6 +287,10 @@ async def buscar_vivo_stream(
         # during the 20-30s gap while El Dorado / Ta-Ta are resolving timeouts.
         deadline = loop.time() + 120.0
         items_totales: list[dict] = []
+        # Cómo le fue a cada cadena (para Doña Tina y el Escuadrón).
+        fallas: dict = {}
+        contestaron: list[str] = []
+        items_por_cadena: dict[str, int] = {}
         while True:
             remaining = deadline - loop.time()
             if remaining <= 0:
@@ -253,7 +311,9 @@ async def buscar_vivo_stream(
                 # cadenas puntuales, nunca las 15 de nuevo -- no tiene sentido
                 # repetir una búsqueda que ya encontró algo con el término tal cual.
                 cadenas_pedidas = cadenas_seleccionadas or _CADENAS_DEFAULT
-                cadenas_pobres = [c for c in cadenas_pedidas if _cadena_sin_resultados(c, items_totales)]
+                # Las que no respondieron no se ensanchan: volverían a fallar.
+                cadenas_pobres = [c for c in cadenas_pedidas
+                                  if c not in fallas and _cadena_sin_resultados(c, items_totales)]
                 if cadenas_pobres:
                     try:
                         sinonimos = await generar_sinonimos_busqueda(search_term, db, current_user.id)
@@ -303,13 +363,39 @@ async def buscar_vivo_stream(
                     items_filtrados = items_totales
                     conteo_por_marca = {}
                     fallo_parcial = True
+                # Doña Tina como soporte: anota las que no respondieron, cierra las
+                # que volvieron a andar y, si hace falta, lo dice en su chat.
+                # Nunca rompe la búsqueda.
+                soporte = {"conversacion_id": conversacion, "mensaje": None}
+                try:
+                    from app.services.soporte_cadenas import al_terminar_la_busqueda
+
+                    soporte = await al_terminar_la_busqueda(
+                        db, user_id=current_user.id, termino=search_term, cadenas=cadenas_seleccionadas,
+                        encontradas=[c for c, n in items_por_cadena.items() if n],
+                        contestaron=contestaron, fallas=fallas, conversacion_id=conversacion,
+                        items_por_cadena=items_por_cadena,
+                    )
+                except Exception as exc:
+                    await db.rollback()
+                    logger.error("buscar_vivo_stream: no se pudo anotar cómo le fue a cada cadena — %s", exc,
+                                 exc_info=True)
                 yield "data: " + json.dumps({
                     "done": True,
                     "items_filtrados": items_filtrados,
                     "conteo_por_marca": conteo_por_marca,
                     "fallo_parcial": fallo_parcial,
+                    "no_respondieron": _no_respondieron(fallas),
+                    "conversacion_id": soporte.get("conversacion_id"),
+                    "mensaje_tina": soporte.get("mensaje"),
                 }) + "\n\n"
                 break
+            falla = msg.pop("_falla", None)
+            if falla is not None:
+                fallas[msg["cadena"]] = falla
+            else:
+                contestaron.append(msg["cadena"])
+            items_por_cadena[msg["cadena"]] = len(msg.get("items") or [])
             items_totales.extend(msg.get("items") or [])
             yield f"data: {json.dumps(msg)}\n\n"
 
@@ -337,6 +423,10 @@ class ConsultarRequest(BaseModel):
     termino: str
     items: list[_ItemConPrecio]
     mensaje: str
+    # La conversación en la que se sigue (queda guardada, solo texto). Sin
+    # ella se abre una nueva. Las cadenas, para repetir la búsqueda al volver.
+    conversacion_id: Optional[int] = None
+    cadenas: list[str] = Field(default_factory=list, max_length=30)
 
 
 class ReporteRequest(BaseModel):
@@ -353,25 +443,125 @@ async def ia_consultar(
     current_user: User = Depends(require_permission("ai.dona_tina")),
     db: AsyncSession = Depends(get_db),
 ):
-    if not payload.items:
-        return {"tipo": "respuesta", "mantener": None, "respuesta": "No hay productos para analizar todavía."}
-
+    """Lo que la persona le escribe a Doña Tina. Queda guardado en su
+    conversación (la que venía o una nueva). Si en esa conversación quedaron
+    cadenas sin responder y ya andan, Doña Tina las vuelve a buscar ahí mismo y
+    devuelve lo que encontró (`items_nuevos`) antes de contestar."""
+    from app.services import soporte_cadenas
     from app.services.dona_tina_precios import responder_consulta
 
+    conv = await soporte_cadenas.conversacion_de(db, current_user.id, payload.conversacion_id)
+    if conv is None:
+        conv = await soporte_cadenas.nueva_conversacion(db, current_user.id, payload.termino, payload.cadenas)
+    soporte_cadenas.sumar_mensaje(conv, "persona", payload.mensaje)
+
+    completado, items_nuevos, completadas = await _completar_lo_pendiente(db, conv, current_user.id)
+
+    if not payload.items and not items_nuevos:
+        respuesta = completado or "No hay productos para analizar todavía."
+        soporte_cadenas.sumar_mensaje(conv, "tina", respuesta)
+        await db.commit()
+        return {"tipo": "respuesta", "mantener": None, "respuesta": respuesta,
+                "conversacion_id": conv.id, "items_nuevos": [], "completadas": completadas,
+                "usage": resumir_usage([])}
+
+    items = [it.model_dump() for it in payload.items] + [
+        {"tienda": it["tienda"], "nombre": it["nombre"], "precio": it["precio"], "moneda": it["moneda"]}
+        for it in items_nuevos
+    ]
     try:
         resultado = await responder_consulta(
-            payload.termino,
-            [it.model_dump() for it in payload.items],
-            payload.mensaje,
-            db, current_user.id,
+            payload.termino, items, payload.mensaje, db, current_user.id,
+            contexto=await soporte_cadenas.contexto_para_tina(db, conv), conversacion_id=conv.id,
         )
     except Exception as exc:
         logger.error("ia_consultar: error para '%s' — %s", payload.termino, exc, exc_info=True)
+        await db.commit()  # lo que escribió la persona (y lo completado) no se pierde
         raise HTTPException(status_code=502, detail="No pude procesar el pedido en este momento")
 
+    if completado:
+        resultado["respuesta"] = f"{completado}\n\n{resultado['respuesta']}"
+    soporte_cadenas.sumar_mensaje(conv, "tina", resultado["respuesta"])
+    await db.commit()
     usage_items = resultado.pop("usage_items", [])
     resultado["usage"] = resumir_usage(usage_items)
+    resultado["conversacion_id"] = conv.id
+    resultado["items_nuevos"] = items_nuevos
+    resultado["completadas"] = completadas
     return resultado
+
+
+async def _completar_lo_pendiente(db, conv, user_id: int) -> tuple[str, list[dict], list[str]]:
+    """Si la conversación tiene cadenas pendientes que ya no están caídas, las
+    vuelve a buscar con lo que se buscaba y devuelve (lo que dice Doña Tina,
+    los productos nuevos, las cadenas que se completaron). Lo que siga sin
+    andar queda pendiente."""
+    import asyncio
+    from app.services import soporte_cadenas
+    from app.services.scraper.live_search import buscar_todas_con_fallas, _DATA_DIR
+
+    pendientes = list(conv.pendientes or [])
+    if not pendientes:
+        return "", [], []
+    caidas = await soporte_cadenas.abiertas(db, pendientes)
+    listas = [c for c in pendientes if c not in caidas]
+    if not listas:
+        return "", [], []
+    try:
+        resultados, fallas = await asyncio.wait_for(
+            asyncio.to_thread(buscar_todas_con_fallas, conv.termino, _DATA_DIR, listas), timeout=60.0)
+    except Exception as exc:
+        logger.warning("ia_consultar: no se pudo completar %s — %s", listas, exc)
+        return "", [], []
+    items = {c: [_record_a_dict(r) for r in records if r.nombre and r.precio] for c, records in resultados.items()}
+    await soporte_cadenas.registrar_fallas(db, fallas, user_id=user_id, termino=conv.termino,
+                                           conversacion_id=conv.id)
+    siguen = await soporte_cadenas.abiertas(db, list(fallas))
+    conv.pendientes = [c for c in pendientes if c not in resultados]
+    # El mismo filtro de relevancia que el resto de la lista (fail-open).
+    try:
+        from app.services.dona_tina_precios import filtrar_relevancia_automatica
+
+        todos = [(c, it) for c, v in items.items() for it in v]
+        if todos:
+            filtro = await filtrar_relevancia_automatica(conv.termino, [it for _, it in todos], db, user_id)
+            quedan = set(filtro["indices_mantener"])
+            items = {c: [] for c in items}
+            for i, (c, it) in enumerate(todos):
+                if i in quedan:
+                    items[c].append(it)
+    except Exception as exc:
+        logger.warning("ia_consultar: falló el filtro de lo completado — %s", exc)
+    texto = soporte_cadenas.frase_de_lo_completado(
+        {c: len(v) for c, v in items.items()}, {c: siguen.get(c) for c in fallas})
+    return texto, [it for v in items.values() for it in v], list(items)
+
+
+@router.get("/ia/conversaciones")
+async def ia_conversaciones(
+    current_user: User = Depends(require_permission("precios.search")),
+    db: AsyncSession = Depends(get_db),
+):
+    """El historial de Doña Tina de quien entra (solo lo suyo), lo más nuevo primero."""
+    from app.services import soporte_cadenas
+
+    return {"conversaciones": [soporte_cadenas.como_json(c, completa=False)
+                               for c in await soporte_cadenas.conversaciones_de(db, current_user.id)]}
+
+
+@router.get("/ia/conversaciones/{conversacion_id}")
+async def ia_conversacion(
+    conversacion_id: int,
+    current_user: User = Depends(require_permission("precios.search")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Una conversación de Doña Tina, para volver a ella (la de otra persona da 404)."""
+    from app.services import soporte_cadenas
+
+    conv = await soporte_cadenas.conversacion_de(db, current_user.id, conversacion_id)
+    if conv is None:
+        raise HTTPException(status_code=404, detail="No encontré esa conversación.")
+    return soporte_cadenas.como_json(conv, completa=True)
 
 
 @router.post("/ia/reporte")
@@ -448,11 +638,24 @@ class EquivalenteTiRequest(BaseModel):
     codigos: list[str] = Field(default_factory=list, max_length=50)
 
 
-async def _buscar_en_cadenas(termino: str, cadenas: list[str]) -> list[dict]:
-    import asyncio
-    from app.services.scraper.live_search import buscar_todas_cached, _DATA_DIR
+# Cómo le fue a cada cadena en las búsquedas de un pedido de «Solo este
+# producto»: (fallas, contestaron). Lo pone la ruta; _buscar_en_cadenas lo llena.
+_COMO_LE_FUE: ContextVar[Optional[tuple[dict, set]]] = ContextVar("precios_como_le_fue", default=None)
 
-    resultado = await asyncio.to_thread(buscar_todas_cached, termino, _DATA_DIR, cadenas)
+
+async def _buscar_en_cadenas(termino: str, cadenas: list[str]) -> list[dict]:
+    """El buscador de «Solo este producto». Además de los productos, anota qué
+    cadenas no respondieron (y cuáles sí, en alguna de las búsquedas) en el
+    pedido en curso (_COMO_LE_FUE)."""
+    import asyncio
+    from app.services.scraper.live_search import buscar_todas_cached_con_fallas, _DATA_DIR
+
+    resultado, nuevas = await asyncio.to_thread(buscar_todas_cached_con_fallas, termino, _DATA_DIR, cadenas)
+    como_le_fue = _COMO_LE_FUE.get()
+    if como_le_fue is not None:
+        fallas, contestaron = como_le_fue
+        contestaron.update(resultado)
+        fallas.update(nuevas)
     return [_record_a_dict(r) for records in resultado.values() for r in records if r.nombre and r.precio]
 
 
@@ -474,6 +677,9 @@ async def mismo_producto(
         details={"solo_este_producto": payload.producto.nombre, "tienda": payload.producto.tienda, "cadenas": cadenas},
         ip_address=_client_ip(request),
     ))
+    fallas: dict = {}
+    contestaron: set[str] = set()
+    marca = _COMO_LE_FUE.set((fallas, contestaron))
     try:
         resultado = await buscar_mismo_producto(
             payload.producto.model_dump(),
@@ -486,7 +692,16 @@ async def mismo_producto(
     except Exception as exc:
         logger.error("mismo_producto: error con '%s' — %s", payload.producto.nombre, exc, exc_info=True)
         raise HTTPException(status_code=502, detail="No pude buscar ese producto en este momento.")
+    finally:
+        _COMO_LE_FUE.reset(marca)
     await db.commit()  # el registro de la búsqueda y lo que gastó la IA
+    # Una cadena que no respondió no es «no está»: va aparte, con el porqué.
+    no_respondieron = {c: f for c, f in fallas.items() if c not in contestaron}
+    resultado["sin_encontrar"] = [c for c in resultado["sin_encontrar"] if c not in no_respondieron]
+    resultado["sin_tiempo"] = [c for c in resultado["sin_tiempo"] if c not in no_respondieron]
+    resultado["no_respondieron"] = _no_respondieron(no_respondieron)
+    await _anotar_fallas(db, no_respondieron, sorted(contestaron), user_id=current_user.id,
+                         termino=payload.producto.nombre)
     resultado["usage"] = resumir_usage(resultado.pop("usage_items"))
     return resultado
 

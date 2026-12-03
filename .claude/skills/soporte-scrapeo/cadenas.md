@@ -139,8 +139,9 @@ que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra
   - En el barrido, una página que no contesta en ninguna vuelta queda como fallida. El 02/12/2026 las
     páginas 15, 17 y 18 de la raíz de FarmaShop fallaron los tres intentos en una vuelta y contestaron en
     la siguiente: esas no cuentan.
-  - **FarmaShop le contesta 403 a la nube** (por país; desde una PC en Uruguay anda): desde el soporte no
-    se puede probar. El código de Magento se prueba de verdad con Pigalle.
+  - **FarmaShop le contestó 403 a la nube** el 01/12/2026 (desde una PC en Uruguay andaba). Desde el
+    03/12/2026 es algo para arreglar, no «ya conocido» (Ivan): diagnosticá si sigue y por qué antes de
+    darlo por bloqueo. Mientras la nube no llegue, el código de Magento se prueba de verdad con Pigalle.
 - **Cómo se mide:** SKU vistos contra `total_count` de la raíz.
 - **Prueba chica (2 consultas):** `total_count` de la raíz con `pageSize: 1`, y la lista de sus hijas.
 

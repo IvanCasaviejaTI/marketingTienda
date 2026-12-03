@@ -16,6 +16,14 @@ Cadenas con búsqueda por keyword real:
                 sucursales por producto, no hace falta iterar una por una).
   - FarmaShop:  Magento 2 GraphQL — precio único, sin sucursales.
   - Botiga:     Magento 2 GraphQL (mismo servidor que FarmaShop, store_view 22).
+
+«No lo tiene» no es lo mismo que «falló» (Ivan, 03/12/2026: Doña Tina tiene
+que darse cuenta de que tuvo un error y decirlo). Desde ese día, una cadena
+que no contestó levanta FallaDeCadena (con el porqué) en vez de devolver una
+lista vacía: una lista vacía quiere decir que el sitio contestó y no tiene el
+producto. Una sucursal suelta que falla no tumba la cadena; si fallan todas,
+sí. Quien junta las cadenas (buscar_todas_con_fallas, el stream) las devuelve
+aparte, y app/services/soporte_cadenas.py las anota para el Escuadrón Lechuza.
 """
 
 import html
@@ -41,6 +49,97 @@ from .adapters import ProductRecord
 log = logging.getLogger(__name__)
 
 _DATA_DIR = Path(os.environ.get("SCRAPER_DATA_DIR", "/tmp/scraper"))
+
+# ── Cuando una cadena no contesta ─────────────────────────────────────────────
+
+# El porqué, en palabras de la pantalla (lo dicen Doña Tina, Don Tino y la
+# lista de Buscar precios: «FarmaShop no respondió: no contestó a tiempo»).
+MOTIVOS = {
+    "no_existe": "su página no existe (el sitio está caído para todos)",
+    "tiempo":    "no contestó a tiempo",
+    "bloqueo":   "no nos dejó entrar",
+    "caido":     "su sitio está dando error",
+    "cambio":    "cambió cómo muestra los productos",
+    "conexion":  "no se pudo conectar",
+    "error":     "dio un error",
+}
+# Lo que no se arregla desde el código: un dominio que no existe más (BlackDog
+# desde el 01/12/2026). No abre pedido al Escuadrón; Doña Tina lo explica.
+DE_AFUERA = frozenset({"no_existe"})
+
+_SIN_RESOLVER = ("nameresolution", "name or service not known", "getaddrinfo failed",
+                 "nodename nor servname", "failed to resolve", "no address associated",
+                 "temporary failure in name resolution")
+
+
+class FallaDeCadena(Exception):
+    """La cadena no contestó (no es «no tiene el producto»). `tipo` es una
+    clave de MOTIVOS; `detalle`, lo técnico, corto y sin la consulta de la URL
+    (en GDU trae códigos de productos)."""
+
+    def __init__(self, tipo: str, detalle: str = ""):
+        self.tipo = tipo if tipo in MOTIVOS else "error"
+        self.detalle = _limpiar_detalle(detalle)
+        super().__init__(f"{self.tipo}: {self.detalle}" if self.detalle else self.tipo)
+
+    @property
+    def motivo(self) -> str:
+        return MOTIVOS[self.tipo]
+
+    @property
+    def de_afuera(self) -> bool:
+        return self.tipo in DE_AFUERA
+
+    def como_dict(self, cadena: str | None = None) -> dict:
+        d = {"tipo": self.tipo, "motivo": self.motivo, "de_afuera": self.de_afuera, "detalle": self.detalle}
+        if cadena:
+            d["cadena"] = cadena
+        return d
+
+
+def _limpiar_detalle(texto) -> str:
+    # Sin la consulta de las URL (lo que se buscó, códigos de productos).
+    texto = re.sub(r"\?[^\s'\"()]*", "", str(texto or ""))
+    return " ".join(texto.split())[:200]
+
+
+def falla_de(exc: BaseException) -> FallaDeCadena:
+    """Qué tipo de falla es una excepción de requests (o de lo que sea)."""
+    if isinstance(exc, FallaDeCadena):
+        return exc
+    texto = str(exc)
+    bajo = texto.lower()
+    if isinstance(exc, _requests.exceptions.HTTPError) and exc.response is not None:
+        codigo = exc.response.status_code
+        if codigo in (401, 403, 429, 451):
+            return FallaDeCadena("bloqueo", f"HTTP {codigo}")
+        if codigo >= 500:
+            return FallaDeCadena("caido", f"HTTP {codigo}")
+        return FallaDeCadena("cambio", f"HTTP {codigo}")
+    if isinstance(exc, _requests.exceptions.Timeout) or "timed out" in bajo or "timeout" in bajo:
+        return FallaDeCadena("tiempo", texto)
+    if any(s in bajo for s in _SIN_RESOLVER):
+        return FallaDeCadena("no_existe", texto)
+    if isinstance(exc, _requests.exceptions.ConnectionError) or "connection" in bajo:
+        return FallaDeCadena("conexion", texto)
+    if "rate limit" in bajo:
+        return FallaDeCadena("bloqueo", texto)
+    if isinstance(exc, (ValueError, KeyError, TypeError, AttributeError, IndexError)):
+        # JSON que no se puede leer o un campo que no está: el sitio cambió.
+        return FallaDeCadena("cambio", f"{type(exc).__name__}: {texto}")
+    return FallaDeCadena("error", f"{type(exc).__name__}: {texto}")
+
+
+def _falla_de_todas(errores: list, total: int) -> "FallaDeCadena | None":
+    """Si fallaron TODOS los pedidos de una cadena de varias sucursales, la
+    falla (la más repetida); si contestó alguna, None: la cadena anduvo."""
+    if not errores or len(errores) < total:
+        return None
+    fallas = [falla_de(e) for e in errores]
+    tipos = [f.tipo for f in fallas]
+    tipo = max(sorted(set(tipos)), key=tipos.count)
+    return next(f for f in fallas if f.tipo == tipo)
+
 
 _GDU_MAX_PAGES = 20  # tope de seguridad: 20 páginas x 100 = 2000 productos por término
 _MIN_SCORE     = 55.0  # threshold mínimo de relevancia (0-100)
@@ -101,14 +200,26 @@ def _tata_search_url(term: str, region_id: str, first: int = 20) -> str:
     return f"https://www.tata.com.uy/api/graphql?operationName=ProductsQuery&variables={qs}"
 
 
+def _tata_get(url: str) -> dict:
+    """Un intento, como tata._fetch(retries=1, fast_fail=True), pero que dice
+    por qué falló (tata._fetch devuelve None y se pierde el motivo)."""
+    r = tata._SESSION.get(url, timeout=5)
+    r.raise_for_status()
+    return r.json()
+
+
 def buscar_tata(term: str) -> list[ProductRecord]:
     records: list[ProductRecord] = []
+    errores: list[BaseException] = []
     lock = threading.Lock()
 
     def _una(sucursal: dict):
         url = _tata_search_url(term, sucursal["region_id"])
-        data = tata._fetch(url, retries=1, timeout=5, fast_fail=True)
-        if data is None:
+        try:
+            data = _tata_get(url)
+        except Exception as exc:
+            with lock:
+                errores.append(exc)
             return
         search = (data.get("data") or {}).get("search") or {}
         edges = (search.get("products") or {}).get("edges") or []
@@ -138,6 +249,9 @@ def buscar_tata(term: str) -> list[ProductRecord]:
     with ThreadPoolExecutor(max_workers=len(tata.SUCURSALES)) as ex:
         list(ex.map(_una, tata.SUCURSALES))
 
+    falla = _falla_de_todas(errores, len(tata.SUCURSALES))
+    if falla:
+        raise falla
     return records
 
 
@@ -145,6 +259,7 @@ def buscar_tata(term: str) -> list[ProductRecord]:
 
 def buscar_eldorado(term: str) -> list[ProductRecord]:
     records: list[ProductRecord] = []
+    errores: list[BaseException] = []
     lock = threading.Lock()
 
     def _una(sucursal: dict):
@@ -161,6 +276,8 @@ def buscar_eldorado(term: str) -> list[ProductRecord]:
             data = r.json()
         except Exception as exc:
             log.warning("ElDorado live: %s falló — %s", sucursal["nombre"], exc)
+            with lock:
+                errores.append(exc)
             return
         parsed = []
         for raw in data.get("products") or []:
@@ -177,6 +294,9 @@ def buscar_eldorado(term: str) -> list[ProductRecord]:
     with ThreadPoolExecutor(max_workers=len(eldorado.SUCURSALES)) as ex:
         list(ex.map(_una, eldorado.SUCURSALES))
 
+    falla = _falla_de_todas(errores, len(eldorado.SUCURSALES))
+    if falla:
+        raise falla
     return records
 
 
@@ -196,6 +316,9 @@ def buscar_gdu(term: str, cache_dir: Path = _DATA_DIR) -> list[ProductRecord]:
     # ="true" — la API de precios los devuelve igual en pesos crudos, sin
     # avisar; hay que reconvertirlos en gdu._parse_prices (ver ahí el porqué).
     precio_dolar_ids: set[str]              = set()
+    # Las consultas al catálogo: si fallan todas, GDU no contestó (no es
+    # «no lo tiene»).
+    consultas = {"ok": 0, "errores": []}
 
     def _registrar_item(item: dict) -> None:
         pid = item["id"]
@@ -230,7 +353,9 @@ def buscar_gdu(term: str, cache_dir: Path = _DATA_DIR) -> list[ProductRecord]:
                 data = r.json()
             except Exception as exc:
                 log.warning("GDU live: error buscando %s='%s' pág %d — %s", param_name, param_value, page, exc)
+                consultas["errores"].append(exc)
                 break
+            consultas["ok"] += 1
             if total_pages is None:
                 total_pages = min(data.get("totalPageCount", 1), _GDU_MAX_PAGES)
             for item in data.get("items", []):
@@ -266,6 +391,9 @@ def buscar_gdu(term: str, cache_dir: Path = _DATA_DIR) -> list[ProductRecord]:
         palabras = [w for w in term_clean.split() if w.isalpha() and len(w) >= 3] or [term_clean]
         for palabra in palabras:
             _buscar_param("Name", palabra)
+
+    if consultas["ok"] == 0 and consultas["errores"]:
+        raise falla_de(consultas["errores"][-1])
 
     # Filtrar por relevancia ANTES del batch de precios — cada llamada de precios
     # cuesta una request a la API de GDU; descartar irrelevantes aquí ahorra tiempo.
@@ -408,6 +536,8 @@ def _buscar_magento(
             data = r.json()
         except Exception as exc:
             log.warning("magento %s: error en página %d — %s", tienda_nombre, current_page, exc)
+            if current_page == 1:
+                raise falla_de(exc) from exc
             break
 
         products = (data.get("data") or {}).get("products") or {}
@@ -514,7 +644,7 @@ def buscar_pigalle(term: str) -> list[ProductRecord]:
         items = r.json()
     except Exception as exc:
         log.warning("Pigalle: error buscando '%s' — %s", term, exc)
-        return records
+        raise falla_de(exc) from exc
 
     for item in items or []:
         if item.get("type") != "product":
@@ -579,7 +709,7 @@ def _buscar_woocommerce(term: str, base_url: str, tienda_nombre: str) -> list[Pr
         items = r.json()
     except Exception as exc:
         log.warning("woocommerce %s: error buscando '%s' — %s", tienda_nombre, term, exc)
-        return records
+        raise falla_de(exc) from exc
 
     for item in items or []:
         nombre_item = html.unescape(item.get("name") or "")
@@ -639,7 +769,7 @@ def buscar_covercompany(term: str) -> list[ProductRecord]:
         data = r.json()
     except Exception as exc:
         log.warning("CoverCompany: error buscando '%s' — %s", term, exc)
-        return records
+        raise falla_de(exc) from exc
 
     products = ((data.get("resources") or {}).get("results") or {}).get("products") or []
     for item in products:
@@ -698,7 +828,7 @@ def _buscar_dimm_stienda(term: str, base_url: str, tienda_nombre: str) -> list[P
         data = r.json()
     except Exception as exc:
         log.warning("%s: error buscando '%s' — %s", tienda_nombre, term, exc)
-        return records
+        raise falla_de(exc) from exc
 
     for item in data.get("datos") or []:
         if item.get("t") != "a":  # "c" = categoría, "all" = resumen — solo interesan productos
@@ -781,7 +911,7 @@ def _buscar_buscador_dinamico_php(term: str, base_url: str, tienda_nombre: str) 
         items = r.json()
     except Exception as exc:
         log.warning("%s: error buscando '%s' — %s", tienda_nombre, term, exc)
-        return records
+        raise falla_de(exc) from exc
 
     for item in items or []:
         if not item.get("tiene_precio"):
@@ -933,7 +1063,7 @@ def buscar_loi(term: str) -> list[ProductRecord]:
         hits = r.json()["results"][0].get("hits") or []
     except Exception as exc:
         log.warning("LOi: error buscando '%s' — %s", term, exc)
-        return records
+        raise falla_de(exc) from exc
 
     for hit in hits:
         nombre_item = hit.get("product_name") or ""
@@ -1006,19 +1136,20 @@ def _tareas_disponibles(term: str, cache_dir: Path) -> dict[str, tuple]:
     }
 
 
-def buscar_todas(
+def buscar_todas_con_fallas(
     term: str,
     cache_dir: Path = _DATA_DIR,
     cadenas: list[str] | None = None,
-) -> dict[str, list[ProductRecord]]:
+) -> tuple[dict[str, list[ProductRecord]], dict[str, FallaDeCadena]]:
     """Busca `term` en las cadenas seleccionadas en paralelo (todas las de
-    _CADENAS_DEFAULT si `cadenas` es None — ver _CADENAS_OPT_IN).
-    Devuelve {cadena: [ProductRecord, ...]}. Si una cadena falla, devuelve lista
-    vacía para esa cadena y continúa con las demás (nunca lanza excepción)."""
+    _CADENAS_DEFAULT si `cadenas` es None — ver _CADENAS_OPT_IN). Devuelve
+    ({cadena: [ProductRecord, ...]}, {cadena: FallaDeCadena}): las que
+    contestaron (aunque sea sin nada) y, aparte, las que no. Nunca lanza."""
     seleccion = set(cadenas) if cadenas is not None else set(_CADENAS_DEFAULT)
     activas = {c: t for c, t in _tareas_disponibles(term, cache_dir).items() if c in seleccion}
 
     resultados: dict[str, list[ProductRecord]] = {}
+    fallas: dict[str, FallaDeCadena] = {}
     with ThreadPoolExecutor(max_workers=max(len(activas), 1)) as ex:
         futs = {cadena: ex.submit(fn, *args) for cadena, (fn, args) in activas.items()}
         for cadena, fut in futs.items():
@@ -1026,15 +1157,27 @@ def buscar_todas(
                 resultados[cadena] = fut.result()
                 log.info("live_search: %s — %d registros para '%s'", cadena, len(resultados[cadena]), term)
             except Exception as exc:
-                log.error("live_search: %s falló — %s", cadena, exc, exc_info=True)
-                resultados[cadena] = []
+                fallas[cadena] = falla_de(exc)
+                log.warning("live_search: %s no respondió — %s", cadena, fallas[cadena])
 
-    return resultados
+    return resultados, fallas
+
+
+def buscar_todas(
+    term: str,
+    cache_dir: Path = _DATA_DIR,
+    cadenas: list[str] | None = None,
+) -> dict[str, list[ProductRecord]]:
+    """Como buscar_todas_con_fallas, sin las fallas: una cadena que no
+    contestó vuelve con la lista vacía. Lo nuevo usa la otra (03/12/2026)."""
+    resultados, fallas = buscar_todas_con_fallas(term, cache_dir, cadenas)
+    return {**resultados, **{c: [] for c in fallas}}
 
 
 def buscar_todas_streaming(term: str, cache_dir: Path = _DATA_DIR, cadenas: list[str] | None = None):
-    """Generador síncrono que hace yield de (cadena, records, error) en orden de
-    llegada. La cadena más rápida aparece primero — ideal para streaming SSE.
+    """Generador síncrono que hace yield de (cadena, records, falla) en orden
+    de llegada. La cadena más rápida aparece primero — ideal para streaming
+    SSE. `falla` es None si la cadena contestó, o la FallaDeCadena si no.
     `cadenas` selecciona qué cadenas consultar (_CADENAS_DEFAULT si es None)."""
     seleccion = set(cadenas) if cadenas is not None else set(_CADENAS_DEFAULT)
     activas = {c: t for c, t in _tareas_disponibles(term, cache_dir).items() if c in seleccion}
@@ -1048,8 +1191,34 @@ def buscar_todas_streaming(term: str, cache_dir: Path = _DATA_DIR, cadenas: list
                 log.info("live_search streaming: %s — %d registros para '%s'", cadena, len(records), term)
                 yield cadena, records, None
             except Exception as exc:
-                log.error("live_search streaming: %s falló — %s", cadena, exc, exc_info=True)
-                yield cadena, [], str(exc)
+                falla = falla_de(exc)
+                log.warning("live_search streaming: %s no respondió — %s", cadena, falla)
+                yield cadena, [], falla
+
+
+# Para probar si una cadena anda (soporte_cadenas.py la vuelve a probar sola,
+# y el Escuadrón lo usa para reproducir: backend/scripts/probar_cadena_en_vivo.py).
+# Algo que esas cadenas siempre tienen; si contesta, anda (aunque no traiga nada).
+TERMINO_DE_PRUEBA = {
+    "Ta-Ta": "leche", "ElDorado": "leche", "GDU": "leche",
+    "FarmaShop": "shampoo", "Botiga": "shampoo", "Pigalle": "shampoo",
+    "CoverCompany": "funda",
+}
+TERMINO_DE_PRUEBA_POR_DEFECTO = "televisor"
+
+
+def probar_cadena(cadena: str, termino: str | None = None, cache_dir: Path = _DATA_DIR) -> dict:
+    """Busca en una sola cadena y dice cómo le fue, sin productos: {"cadena",
+    "anda", "productos" (cuántos), y si no anda "tipo", "motivo", "detalle"}."""
+    tareas = _tareas_disponibles(termino or TERMINO_DE_PRUEBA.get(cadena, TERMINO_DE_PRUEBA_POR_DEFECTO), cache_dir)
+    if cadena not in tareas:
+        raise ValueError(f"No conozco la cadena {cadena!r}")
+    fn, args = tareas[cadena]
+    try:
+        records = fn(*args)
+    except Exception as exc:
+        return {"cadena": cadena, "anda": False, "productos": 0, **falla_de(exc).como_dict()}
+    return {"cadena": cadena, "anda": True, "productos": len(records)}
 
 
 # ── Caché corto de resultados ──────────────────────────────────────────────────
@@ -1091,21 +1260,35 @@ def _cache_put(key: tuple, value: dict) -> None:
             del _cache[k]
 
 
+def buscar_todas_cached_con_fallas(
+    term: str,
+    cache_dir: Path = _DATA_DIR,
+    cadenas: list[str] | None = None,
+) -> tuple[dict[str, list[ProductRecord]], dict[str, FallaDeCadena]]:
+    """Como buscar_todas_con_fallas, pero sirve del caché de 60s si el mismo
+    término (+ misma selección de cadenas) ya se buscó recientemente. Una
+    búsqueda con alguna cadena que no contestó no se guarda: la próxima la
+    vuelve a probar en vez de repetir la falla durante un minuto."""
+    seleccion = cadenas if cadenas is not None else _CADENAS_DEFAULT
+    key = _cache_key(term, seleccion)
+    cached = _cache_get(key)
+    if cached is not None:
+        return cached, {}
+    resultado, fallas = buscar_todas_con_fallas(term, cache_dir, cadenas)
+    if not fallas:
+        _cache_put(key, resultado)
+    return resultado, fallas
+
+
 def buscar_todas_cached(
     term: str,
     cache_dir: Path = _DATA_DIR,
     cadenas: list[str] | None = None,
 ) -> dict[str, list[ProductRecord]]:
-    """Como buscar_todas, pero sirve del caché de 60s si el mismo término (+
-    misma selección de cadenas) ya se buscó recientemente."""
-    seleccion = cadenas if cadenas is not None else _CADENAS_DEFAULT
-    key = _cache_key(term, seleccion)
-    cached = _cache_get(key)
-    if cached is not None:
-        return cached
-    resultado = buscar_todas(term, cache_dir, cadenas)
-    _cache_put(key, resultado)
-    return resultado
+    """Como buscar_todas_cached_con_fallas, sin las fallas (las que no
+    contestaron vuelven con la lista vacía)."""
+    resultado, fallas = buscar_todas_cached_con_fallas(term, cache_dir, cadenas)
+    return {**resultado, **{c: [] for c in fallas}}
 
 
 def buscar_todas_streaming_cached(term: str, cache_dir: Path = _DATA_DIR, cadenas: list[str] | None = None):
@@ -1121,8 +1304,13 @@ def buscar_todas_streaming_cached(term: str, cache_dir: Path = _DATA_DIR, cadena
         return
 
     acumulado: dict[str, list[ProductRecord]] = {}
-    for cadena, records, error in buscar_todas_streaming(term, cache_dir, cadenas):
-        if error is None:
+    alguna_fallo = False
+    for cadena, records, falla in buscar_todas_streaming(term, cache_dir, cadenas):
+        if falla is None:
             acumulado[cadena] = records
-        yield cadena, records, error
-    _cache_put(key, acumulado)
+        else:
+            alguna_fallo = True
+        yield cadena, records, falla
+    # Con alguna que no contestó no se guarda (ver buscar_todas_cached_con_fallas).
+    if not alguna_fallo:
+        _cache_put(key, acumulado)

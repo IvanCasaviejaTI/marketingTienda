@@ -1335,6 +1335,13 @@
     "totalCount_other": "{{count}} entries"
   },
   "precios": {
+    "soporte": {
+      "noRespondio": "{{cadena}} did not respond: {{motivo}}.",
+      "anotado_one": "The tech team has been notified. When {{cadenas}} works again, I'll let you know in the bell and Doña Tina will complete this search.",
+      "anotado_other": "The tech team has been notified. When {{cadenas}} work again, I'll let you know in the bell and Doña Tina will complete this search.",
+      "deAfuera": "{{cadena}} is not available: {{motivo}}. It can't be fixed on our side; if it comes back, I'll let you know.",
+      "conversacionNoEsta": "I couldn't find that Doña Tina conversation."
+    },
     "solo": {
       "boton": "Only this product",
       "botonCorto": "Only this",
@@ -1355,6 +1362,7 @@
       "yMas_one": "and {{count}} more",
       "yMas_other": "and {{count}} more",
       "sinTiempo": "Did not answer in time: {{cadenas}}",
+      "noRespondieron": "Did not respond: {{cadenas}}. The tech team has been notified; I'll let you know when they work.",
       "sinIa": "Without Doña Tina's permission: compared only by barcode and model.",
       "iaFallo": "Doña Tina did not answer: compared by barcode and model.",
       "error": "Doña Tina could not search for that product. Try again.",

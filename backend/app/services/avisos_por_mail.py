@@ -41,7 +41,7 @@ from app.models.notificacion import Notificacion
 from app.models.user import User
 from app.services import email_service
 from app.services.entregas import ORIGEN as ENTREGAS, es_aviso_de_mencion
-from app.services import redexpres_avisos
+from app.services import redexpres_avisos, soporte_cadenas
 from app.services.sin_accion import PREFIJO as SIN_ACCION
 
 logger = logging.getLogger(__name__)
@@ -55,9 +55,11 @@ _PAUSA_ENTRE_MAILS = 0.6
 _LARGO_DEL_ASUNTO = 90
 
 # Los avisos que NUNCA salen por mail, solo en la campanita: los del tablero
-# (app/services/entregas.py, ORIGEN). Ya nacen sin mail pendiente (ver
-# entregas.avisar); esto es el freno por si alguno quedara en la cola.
-SOLO_CAMPANITA = frozenset({ENTREGAS})
+# (app/services/entregas.py, ORIGEN) y «se arregló tal cadena» (Doña Tina
+# como soporte, app/services/soporte_cadenas.py: es para volver a una consulta
+# en la pantalla). Ya nacen sin mail pendiente (ver entregas.avisar y
+# soporte_cadenas.marcar_arreglada); esto es el freno por si alguno quedara.
+SOLO_CAMPANITA = frozenset({ENTREGAS, soporte_cadenas.ORIGEN})
 
 
 def va_por_mail(origen_tipo: str | None, origen_ref: str | None = None) -> bool:
@@ -100,6 +102,8 @@ def destino(n) -> str:
         return f"/entregas?tarea={partes[1]}" if len(partes) > 1 and partes[1] else "/entregas"
     if tipo in redexpres_avisos.ORIGENES:
         return redexpres_avisos.destino(n.origen_ref)
+    if tipo == soporte_cadenas.ORIGEN:
+        return soporte_cadenas.destino_del_aviso(n.origen_ref)
     return "/home"
 
 
