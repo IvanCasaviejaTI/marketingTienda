@@ -469,8 +469,9 @@ function FilaCandidato({ c, tildado, onTildar }: { c: CandidatoGemelo; tildado: 
               {t("precios.relacionados.noEsElMismo")}{c.por_que ? `: ${c.por_que}` : ""}
             </span>
           )}
-          {c.foto === "distinta" && (
-            <span className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400" title={t("precios.relacionados.otraFotoAyuda")}>
+          {/* «Otra foto» solo importa si es el mismo producto. */}
+          {c.foto === "distinta" && c.ia !== false && (
+            <span className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400" title={[t("precios.relacionados.otraFotoAyuda"), c.por_que].filter(Boolean).join(": ")}>
               {t("precios.relacionados.otraFoto")}
             </span>
           )}

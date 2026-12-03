@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { relacionadosApi, watchlistApi, type WatchlistConItems } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
@@ -44,6 +44,18 @@ export default function ListasMonitoreoPage() {
   const [filtro, setFiltro] = useState("");
   const [relacionando, setRelacionando] = useState<number | null>(null);
   const puedeIA = hasPermission(currentUser, "ai.dona_tina");
+  const barraDeTabs = useRef<HTMLDivElement>(null);
+
+  // En el celular no entran las cuatro pestañas: la elegida se corre a la
+  // vista (solo de costado, sin mover la página).
+  useEffect(() => {
+    const barra = barraDeTabs.current;
+    const activa = barra?.querySelector<HTMLElement>('[data-activa="true"]');
+    if (!barra || !activa) return;
+    if (activa.offsetLeft + activa.offsetWidth > barra.scrollLeft + barra.clientWidth || activa.offsetLeft < barra.scrollLeft) {
+      barra.scrollLeft = activa.offsetLeft - 8;
+    }
+  }, [tab]);
 
   useEffect(() => {
     cargar();
@@ -218,11 +230,12 @@ export default function ListasMonitoreoPage() {
         </p>
       </div>
 
-      <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 overflow-x-auto">
+      <div ref={barraDeTabs} className="relative flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 overflow-x-auto">
         {tabs.map((tb) => (
           <button
             key={tb.id}
             onClick={() => setTab(tb.id)}
+            data-activa={tab === tb.id}
             className={`px-3.5 py-2 text-sm font-medium border-b-2 -mb-px transition-colors flex items-center gap-1.5 shrink-0 ${
               tab === tb.id
                 ? "border-brand-600 text-brand-600 dark:text-brand-400"

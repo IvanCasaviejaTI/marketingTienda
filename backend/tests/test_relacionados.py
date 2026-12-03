@@ -206,6 +206,7 @@ def sin_internet(monkeypatch):
 
     monkeypatch.setattr(r, "foto_de_publicacion", foto)
     monkeypatch.setattr(r, "miniatura_de", miniatura)
+    monkeypatch.setattr(r, "_cache_miniaturas", r.OrderedDict())
     return preguntas
 
 

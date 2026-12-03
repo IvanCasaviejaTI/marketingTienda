@@ -589,16 +589,20 @@ _cache_miniaturas: OrderedDict[str, tuple[float, bytes | None]] = OrderedDict()
 _TOPE_CACHE_MINIATURAS = 400  # ~3 MB: cada una pesa unos 8 KB
 
 
-async def miniatura_para_ver(url: str) -> bytes | None:
+async def miniatura_para_ver(url: str | None) -> bytes | None:
     """La foto de una publicación de otra cadena, achicada, para verla en la
     pantalla: el navegador no puede pedírsela directo a cada cadena (la
     política de seguridad de la página solo deja ver las fotos de Tienda
     Inglesa). Siempre sale una JPEG hecha de nuevo, así que por acá no pasa
-    nada que no sea una imagen. Se recuerda un día (las que no se pudieron
-    bajar, una hora)."""
+    nada que no sea una imagen. Se recuerda un día; las que no se pudieron
+    bajar, cinco minutos (el CDN de FarmaShop a veces corta un rato con 429
+    justo después de buscar en su sitio). Doña Tina usa las mismas: así la
+    pantalla no las vuelve a pedir."""
+    if not _es_link_web(url):
+        return None
     ahora = time.monotonic()
     guardada = _cache_miniaturas.get(url)
-    if guardada and ahora - guardada[0] < (_VIGENCIA_FOTO_SEG if guardada[1] else 3600):
+    if guardada and ahora - guardada[0] < (_VIGENCIA_FOTO_SEG if guardada[1] else 300):
         return guardada[1]
     jpeg = await miniatura_de(url)
     _cache_miniaturas[url] = (ahora, jpeg)
@@ -863,7 +867,7 @@ async def buscar_gemelos(
         foto_ti_url = url_de_foto(ti_producto.foto, FOTO_TI_PARA_IA)
         fotos = await asyncio.gather(
             miniatura_de(foto_ti_url, _UA_TIENDA),
-            *(miniatura_de(unicas[k][0].get("imagen")) for k in claves),
+            *(miniatura_para_ver(unicas[k][0].get("imagen")) for k in claves),
         )
         representantes = [unicas[k][0] for k in claves]
         veredictos, usage = await mirar_con_dona_tina(
@@ -1185,7 +1189,7 @@ async def revisar_fotos(db, rel, items: list, *, user_id: int | None = None) -> 
         it.imagen = link
     fotos = await asyncio.gather(
         miniatura_de(url_de_foto(rel.ti_foto, FOTO_TI_PARA_IA), _UA_TIENDA),
-        *(miniatura_de(it.imagen) for it in items),
+        *(miniatura_para_ver(it.imagen) for it in items),
     )
     ti = {"nombre": rel.ti_nombre, "marca": rel.ti_marca, "barcode": rel.ti_gtin, "precio": rel.ti_precio,
           "oferta": rel.ti_oferta, "moneda": rel.ti_moneda}
