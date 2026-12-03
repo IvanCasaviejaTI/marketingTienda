@@ -266,12 +266,14 @@ SECCIONES: tuple[Seccion, ...] = (
                 "se dijo.",
         partes=(
             Parte("Qué tiene", (
+                # 02/12/2026: cada parte en su recuadro y el pedido dividido.
                 "Arriba, el nombre en grande y, abajo, en qué columna está, quién la hace y cuándo vence. A la "
-                "izquierda, primero, **Lo que se pidió**, siempre a la vista: las piezas "
-                "con sus medidas y el detalle (con **Editar**, si podés cambiarlo). Si se reabrió, también lo que se "
-                "pidió al reabrirla, con su fecha. Después, los **Archivos** del pedido para bajar.",
+                "izquierda, cada parte en su recuadro, con su título en una franja gris arriba. Primero, "
+                "**Lo que se pidió**, siempre a la vista y dividido en partes: las piezas con sus medidas, los datos "
+                "(el CTA, las fechas) y el detalle (con **Editar**, si podés cambiarlo). Si se reabrió, también lo "
+                "que se pidió al reabrirla, con su fecha. Después, los **Archivos** del pedido para bajar.",
                 "Después, **Lo que sigue**: a quién le toca, con un solo botón: **Mandar a aprobar**, **Volver a "
-                "mandar** o **Revisar ahora**.",
+                "mandar** o **Revisar ahora**. Si te toca a vos, lleva una raya azul a la izquierda.",
                 "Más abajo, **Lo que mandaron**, por fecha: el último envío abierto, con sus imágenes, la nota y lo "
                 "que se decidió; los demás, cerrados, se abren tocándolos.",
                 # 02/12/2026: cada archivo con el nombre que le puso la plataforma.
@@ -303,9 +305,11 @@ SECCIONES: tuple[Seccion, ...] = (
             Parte("Cómo se revisa", (
                 "En la tarjeta aparece **Revisar ahora**.",
                 "A la izquierda, la imagen, sobre fondo oscuro, como en un visor: queda quieta aunque escribas "
-                "mucho. A la derecha, en su panel gris, **Para revisar**: una sola lista con lo que pidió el equipo, "
-                "después lo de las piezas que llegaron y al final lo que encontró la IA. Cada cosa dice si hay que "
-                "corregirla, si conviene revisarla o si está bien. Abajo, la barra con los botones para decidir.",
+                # 02/12/2026: agrupada por estado («juntá lo bueno con lo bueno y lo malo con lo malo»).
+                "mucho. A la derecha, en su panel gris, **Para revisar**, agrupada: primero lo que **Falta**, "
+                "después lo que hay que **Revisar** (ahí va lo que encontró la IA) y al final lo que está **Bien** "
+                "(plegado: se abre con **Ver**). Cada grupo dice cuántas cosas tiene. Abajo, la barra con los "
+                "botones para decidir.",
                 "La IA mira lo que llegó en ese envío: si la agencia manda primero un key visual, o los sliders "
                 "después de las adaptaciones, no marca lo que todavía no mandó.",
                 "Para pedir un cambio, tocá la imagen donde está: queda una marca numerada en rojo y escribís qué "
@@ -336,11 +340,18 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion(
         clave="mis-tareas", titulo="Mis tareas", icono="ListChecks", ruta="/mis-tareas",
         permisos=("tareas.view",),
-        resumen="Lo tuyo, de todas las acciones, ordenado por vencimiento.",
+        resumen="Lo tuyo, de todas las acciones, en una lista: primero lo que te toca, cada grupo por vencimiento.",
         partes=(
+            # 02/12/2026: una lista a todo el ancho, una fila por tarea, agrupada por a quién le toca.
             Parte("Qué ves", (
-                "Lo que tenés asignado y lo que llevás como responsable de Tienda (aunque lo haga una agencia).",
-                "Arriba, lo que espera tu decisión (para revisar) y lo que te devolvieron con cambios.",
+                "Lo que tenés asignado y lo que llevás como responsable de Tienda (aunque lo haga una agencia), "
+                "una fila por tarea.",
+                "Arriba, **Te toca**: lo que espera algo de vos (revisar lo que mandaron, corregir lo que te "
+                "devolvieron con cambios, mandar a aprobar, hacerla o, si llevás algo que no hace nadie, asignarla). "
+                "Después, **Esperando a otros**: lo que seguís pero hoy hace otro (la agencia u otra persona que "
+                "aprueba). Al final, **Hechas**, plegadas.",
+                "Lo vencido va en rojo y lo que vence hoy o mañana, en ámbar. Si la fecha se mueve con la acción, "
+                "abajo dice por qué («3 días antes del inicio»). Tocar el nombre de una pieza abre su tarjeta.",
                 "Tildás para darla por hecha, con **Deshacer** por si te equivocaste.",
                 "Si tenés pendientes en otro mundo, te avisa y te lleva.",
                 "Aunque no veas el calendario, tus tareas te llegan igual.",

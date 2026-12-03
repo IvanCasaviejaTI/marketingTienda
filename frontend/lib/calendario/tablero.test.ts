@@ -20,7 +20,7 @@ import {
   preguntarSinAbrir, seNombranLasFases, textoDeAprobar, type FaseDetalle, type ResumenEntrega, type Tarjeta, type Version,
 } from './entregas'
 import {
-  descripcionDelPedido, detalleSinPedido, linkValido, nombreDeTarjeta, pedidoEnLista, type TipoDeTarea,
+  descripcionDelPedido, detalleSinPedido, linkValido, nombreDeTarjeta, pedidoDesdeTexto, pedidoEnLista, type TipoDeTarea,
 } from './tipos-de-tarea'
 
 let fallos = 0
@@ -292,6 +292,28 @@ igual('el detalle sin el pedido repetido', detalleSinPedido(`${pedidoBanners}\nA
 igual('si es solo el pedido, nada', detalleSinPedido(pedidoBanners, pedidoBanners), '')
 igual('si no empieza con el pedido, entero', detalleSinPedido('Otra cosa', pedidoBanners), 'Otra cosa')
 igual('sin pedido, entero', detalleSinPedido(' Algo ', null), 'Algo')
+
+// Sin el catálogo (03/12/2026): lo pedido leído del texto del servidor, con
+// las piezas aparte y «CTA: Ver ofertas» en los datos, no como otra pieza.
+const opcionesBanners = ['Header', 'Carrito', 'A mano']
+igual('del texto sale lo mismo que con el catálogo',
+  pedidoDesdeTexto(descripcionDelPedido(banners, opcionesBanners, { cta: 'Ver más' }), opcionesBanners),
+  pedidoEnLista(banners, opcionesBanners, { cta: 'Ver más' }))
+igual('una opción con paréntesis en el nombre y la medida después',
+  pedidoDesdeTexto('Banners: Slider fila (normal) (web 1920×200 · mobile 640×200), Triples (web 600×300)\nCTA: Ver ofertas',
+    ['Slider fila (normal)', 'Triples']),
+  { tipo: 'Banners', items: [{ nombre: 'Slider fila (normal)', medida: 'web 1920×200 · mobile 640×200' }, { nombre: 'Triples', medida: 'web 600×300' }],
+    datos: [{ nombre: 'CTA', valor: 'Ver ofertas' }] })
+igual('una opción con coma en el nombre',
+  pedidoDesdeTexto('Cartelería: Cocardas, dobles (10×10 cm), Cenefas', ['Cocardas, dobles', 'Cenefas'])?.items,
+  [{ nombre: 'Cocardas, dobles', medida: '10×10 cm' }, { nombre: 'Cenefas', medida: null }])
+igual('sin opciones tildadas (la push), todo son datos',
+  pedidoDesdeTexto('Título de la push: Hola\nLink de destino: https://x.uy', []),
+  { tipo: '', items: [], datos: [{ nombre: 'Título de la push', valor: 'Hola' }, { nombre: 'Link de destino', valor: 'https://x.uy' }] })
+igual('si el primer renglón no son las opciones, no se adivina',
+  pedidoDesdeTexto('Banners: Otra cosa\nCTA: Ver más', ['Header']),
+  { tipo: '', items: [], datos: [{ nombre: 'Banners', valor: 'Otra cosa' }, { nombre: 'CTA', valor: 'Ver más' }] })
+igual('sin texto, nada', [pedidoDesdeTexto(null, ['Header']), pedidoDesdeTexto('  \n ', [])], [null, null])
 
 // Las decisiones, para leer (19/11/2026: se sacó «Aprobado con cambios»; una
 // ronda vieja que la trae se lee como aprobada, que es lo que fue).

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePathname } from 'next/navigation'
 import {
@@ -26,7 +26,7 @@ import { esExterno } from '@/lib/externos'
 import { useVistaEntregas } from '@/store/entregas'
 import { useAvisos } from '@/store/avisos'
 import { useCatalogoDeTipos } from '@/store/tiposDeTarea'
-import { detalleSinPedido, pedidoEnLista } from '@/lib/calendario/tipos-de-tarea'
+import { detalleSinPedido, pedidoDesdeTexto, pedidoEnLista } from '@/lib/calendario/tipos-de-tarea'
 import { defColumna, quienLaHaceTexto } from '@/lib/calendario/tablero'
 import { useDialogo } from '../useDialogo'
 import { AYUDA, BotonAdjuntar, ListaDeAdjuntos, useAdjuntar } from '../Adjuntos'
@@ -45,7 +45,7 @@ import {
 } from './Comentarios'
 import { urlDeImagen } from './useImagen'
 import {
-  Aviso, Boton, CAJA, CAMPO, Indicador, Iniciales, LINEA, NumeroDeMarca, PANEL, RECUADRO, Seccion, TEXTO, TEXTO_SUAVE,
+  Aviso, Bloque, Boton, CAJA, CAMPO, Indicador, Iniciales, LINEA, NumeroDeMarca, PANEL, RECUADRO, TEXTO, TEXTO_SUAVE,
   claseDeBoton, type TonoDeIndicador,
 } from './ui'
 
@@ -386,9 +386,12 @@ function Dato({ rotulo, children }: { rotulo: string; children: ReactNode }) {
  * trasmano para la agencia». Y esa misma tarde, con una tarjeta de Trello al
  * lado: «no diferencia la sección de comentarios de la sección del pedido,
  * está entreverada». Como en Trello, dos columnas que no se mezclan: a la
- * izquierda, sobre blanco, las partes de la tarjeta, cada una con su ícono y
- * su título; a la derecha, en su panel gris, los comentarios y la actividad
- * (ver ComentariosYActividad). De arriba para abajo, a la izquierda:
+ * izquierda, sobre blanco, las partes de la tarjeta; a la derecha, en su
+ * panel gris, los comentarios y la actividad (ver ComentariosYActividad).
+ * Desde el 02/12/2026 cada parte va en su recuadro con una cabecera gris
+ * (`Bloque`, en ui.tsx): Ivan, «acá aún no hay divisiones, está todo como en
+ * el mismo bloque (…) el resto no tiene contraste». De arriba para abajo, a
+ * la izquierda:
  *
  *  1. Lo que se pidió, siempre a la vista, con «Editar» si se puede (ver Pedido).
  *  2. Los archivos del pedido (ver Archivos).
@@ -426,7 +429,9 @@ function Resumen({ detalle, usuarioId, puedeConfigurar, onRecargar, enviosTocado
   const envios = enviosPorFecha(detalle.fases)
   return (
     <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain">
-      <div className="space-y-8 px-4 py-5 sm:px-6 sm:py-6">
+      {/* Cada parte en su recuadro (Bloque, 02/12/2026): ya se separan por
+          el borde, no hace falta tanto aire entre una y otra. */}
+      <div className="space-y-4 px-4 py-5 sm:px-6 sm:py-6 lg:space-y-6">
         <Pedido detalle={detalle} onEditar={puedeConfigurar ? () => setModo('configurar') : undefined} />
         <Archivos detalle={detalle} onRecargar={onRecargar} />
         <LoQueSigue detalle={detalle} usuarioId={usuarioId} onRecargar={onRecargar} />
@@ -480,7 +485,8 @@ function LoQueSigue({ detalle, usuarioId, onRecargar }: {
   const [sumando, setSumando] = useState(false)
 
   return (
-    <Seccion id={`sigue-${tarea.id}`} icono={<CircleDot />} titulo="Lo que sigue">
+    // La raya azul, solo si le toca a quien mira: es lo que tiene que hacer.
+    <Bloque id={`sigue-${tarea.id}`} icono={<CircleDot />} titulo="Lo que sigue" destacado={paso.aQuien === 'vos'}>
       <div className="space-y-4">
         {seNombranLasFases(resumen.fases) && <LineaDeFases resumen={resumen} />}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
@@ -525,7 +531,7 @@ function LoQueSigue({ detalle, usuarioId, onRecargar }: {
           />
         )}
       </div>
-    </Seccion>
+    </Bloque>
   )
 }
 
@@ -1122,9 +1128,11 @@ function Decisiones({ detalle, version }: { detalle: DetalleEntregas; version: V
  * Lo que se pidió, arriba de todo y siempre a la vista (Ivan, 26/11/2026:
  * «el pedido de lo que nosotros realizamos al principio de todo debería ser
  * lo que quede más arriba»; hasta ese día iba abajo de la imagen y cerrado).
- * La lista con viñetas (cada pieza con su medida, en dos columnas desde la
- * notebook; 18/11/2026: "deberíamos tener las cosas estilo bullet list"), los
- * datos (el CTA), el detalle escrito, los archivos del pedido para bajar y,
+ * Dividido en partes, cada una con su rótulo y una línea entre una y otra
+ * (02/12/2026, Ivan: «la descripción debería estar más dividida»): las
+ * piezas, cada una con su medida (en dos columnas desde 640 px; 18/11/2026:
+ * "deberíamos tener las cosas estilo bullet list"), los datos (el CTA, las
+ * fechas, el SKU), el detalle escrito y,
  * si se reabrió después de aprobada, lo que se pidió al reabrir con su fecha
  * («Reabierta el 26/11: …»): lo que está en curso con la raya roja de lo que
  * hay que cambiar; lo de antes, en gris. Las tarjetas viejas (las «Entrega
@@ -1142,20 +1150,42 @@ function Pedido({ detalle, onEditar }: { detalle: DetalleEntregas; onEditar?: ()
   const { tipos } = useCatalogoDeTipos()
   const pedido = detalle.tarea.pedido ?? null
   const tipo = tipos?.find(t => t.clave === detalle.tarea.tipo) ?? null
-  const lista = pedidoEnLista(tipo, detalle.tarea.opciones ?? [], detalle.tarea.detalles ?? {})
+  const opciones = detalle.tarea.opciones ?? []
+  // Las piezas con su medida y los datos del tipo. Sin el catálogo de tipos
+  // (todavía cargando, falló o es un tipo viejo), lo mismo leído del texto
+  // del servidor: las piezas aparte y «CTA: Ver ofertas» en los datos.
+  const lista = pedidoEnLista(tipo, opciones, detalle.tarea.detalles ?? {}) ?? pedidoDesdeTexto(pedido, opciones)
   const valorDe = (clave: string) => (clave === 'detalle' ? detalleSinPedido(String(detalle.brief.detalle ?? ''), pedido) : detalle.brief[clave])
   const campos = camposDe(detalle.tipoPieza).filter(c => { const v = valorDe(c.clave); return v != null && v !== '' })
   const reabiertas = reaperturas(detalle.fases, detalle.resumen.momento === 'aprobada' ? null : detalle.resumen.faseActual)
   const nombreDe = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'alguien'
-  const lineas = (pedido ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean)
-  const vacio = !lista && lineas.length === 0 && campos.length === 0 && reabiertas.length === 0 && !detalle.pideSku
-  const vineta = <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-[1px] bg-slate-500 dark:bg-slate-400" aria-hidden />
+  const vacio = !lista && campos.length === 0 && reabiertas.length === 0 && !detalle.pideSku
+  const piezas = lista?.items ?? []
+  const escrito = campos.find(c => c.clave === 'detalle') ?? null
+  // Los datos: los del tipo (el CTA), los campos del brief que no son lo
+  // escrito (fechas, links) y si cada archivo lleva el SKU.
+  const datos: { nombre: string; valor: ReactNode }[] = [
+    ...(lista?.datos ?? []),
+    ...campos.filter(c => c.clave !== 'detalle').map(c => {
+      const v = String(valorDe(c.clave))
+      return {
+        nombre: c.etiqueta,
+        valor: c.tipo === 'fecha' ? fechaCorta(v) : c.tipo === 'url' && /^https?:\/\//i.test(v)
+          ? <a href={v} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline dark:text-brand-300">{v}</a>
+          : v,
+      }
+    }),
+    // Destacados (02/12/2026): la agencia lo sabe desde que la recibe.
+    // En negrita, como antes de pasar a «Datos»: es una instrucción.
+    ...(detalle.pideSku ? [{ nombre: 'SKU', valor: <span className="font-semibold">Cada archivo que mandes lleva el SKU del producto.</span> }] : []),
+  ]
 
   return (
-    <Seccion
+    <Bloque
       id={`pedido-${detalle.tarea.id}`}
       icono={<AlignLeft />}
       titulo="Lo que se pidió"
+      sinRelleno
       accion={onEditar && (
         <Boton
           onClick={onEditar}
@@ -1168,89 +1198,100 @@ function Pedido({ detalle, onEditar }: { detalle: DetalleEntregas; onEditar?: ()
         </Boton>
       )}
     >
-      <div className="space-y-4 text-sm text-slate-800 dark:text-slate-100">
-        {lista ? (
-          <div>
-            {lista.items.length > 0 && (
-              <>
-                <p className={`text-xs font-semibold ${TEXTO_SUAVE}`}>{lista.tipo}</p>
-                {/* En dos columnas desde la notebook (un pedido de diez piezas no
-                    empuja todo para abajo), que se leen de arriba para abajo. */}
-                <ul className="mt-1.5 gap-x-8 sm:columns-2">
-                  {lista.items.map(i => (
-                    <li key={i.nombre} className="mb-1 flex break-inside-avoid gap-2 leading-snug">
-                      {vineta}
-                      <span className="min-w-0">
-                        <span className="font-semibold">{i.nombre}</span>
-                        {i.medida && <span className="text-slate-600 dark:text-slate-400"> · {i.medida}</span>}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {lista.datos.length > 0 && (
-              <ul className={`space-y-1 ${lista.items.length > 0 ? 'mt-2' : ''}`}>
-                {lista.datos.map(d => (
-                  <li key={d.nombre} className="flex gap-2 leading-snug">
-                    {vineta}
-                    <span className="min-w-0 break-words"><span className="font-semibold">{d.nombre}:</span> {d.valor}</span>
-                  </li>
+      {vacio ? (
+        <p className={`px-4 py-4 text-sm ${TEXTO_SUAVE}`}>El pedido no tiene detalles cargados.</p>
+      ) : (
+        // Cada parte con su rótulo y una línea entre una y otra: el CTA y el
+        // detalle ya no quedan sueltos abajo de las piezas.
+        <div className="divide-y divide-slate-300 text-sm dark:divide-slate-700">
+          {piezas.length > 0 && (
+            <ParteDelPedido titulo={lista?.tipo ? `Piezas · ${lista.tipo}` : 'Piezas'} cuenta={piezas.length}>
+              <ListaDePiezas piezas={piezas} />
+            </ParteDelPedido>
+          )}
+          {datos.length > 0 && (
+            <ParteDelPedido titulo="Datos">
+              <dl className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-4 gap-y-1.5 leading-snug sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">
+                {datos.map((d, i) => (
+                  <Fragment key={`${i}-${d.nombre}`}>
+                    <dt className={TEXTO_SUAVE}>{d.nombre}</dt>
+                    <dd className={`min-w-0 whitespace-pre-line break-words ${TEXTO}`}>{d.valor}</dd>
+                  </Fragment>
                 ))}
-              </ul>
-            )}
-          </div>
-        ) : lineas.length > 0 && (
-          // Sin el catálogo de tipos (todavía cargando, o un tipo viejo): el
-          // texto del servidor, un renglón por punto.
-          <ul className="space-y-1">
-            {lineas.map(l => (
-              <li key={l} className="flex gap-2 leading-snug">{vineta}<span className="min-w-0 break-words">{l}</span></li>
-            ))}
-          </ul>
-        )}
+              </dl>
+            </ParteDelPedido>
+          )}
+          {escrito && (
+            // Con el pedido arriba, lo escrito a mano es «el detalle».
+            <ParteDelPedido titulo={pedido || lista ? 'Detalle' : escrito.etiqueta}>
+              <p className={`max-w-prose whitespace-pre-line break-words leading-[1.6] ${TEXTO}`}>{String(valorDe('detalle'))}</p>
+            </ParteDelPedido>
+          )}
+          {/* Lo que se pidió al reabrirla, con su fecha: es otro pedido. */}
+          {reabiertas.length > 0 && (
+            <ParteDelPedido titulo={reabiertas.length === 1 ? 'Reapertura' : 'Reaperturas'}>
+              <div className="space-y-3">
+                {reabiertas.map(r => (
+                  <Aviso key={r.faseId} tono={r.actual ? 'peligro' : 'neutro'}>
+                    <p className="whitespace-pre-line">
+                      <span className={`font-semibold ${TEXTO}`}>{r.dia ? `Reabierta el ${r.dia}` : 'Reabierta'}:</span> {r.motivo}
+                    </p>
+                    {r.abiertaPor != null && <p className={`mt-0.5 text-xs ${TEXTO_SUAVE}`}>Lo pidió {nombreDe(r.abiertaPor)}</p>}
+                  </Aviso>
+                ))}
+              </div>
+            </ParteDelPedido>
+          )}
+        </div>
+      )}
+    </Bloque>
+  )
+}
 
-        {campos.length > 0 && (
-          <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-            {campos.map(c => {
-              const v = String(valorDe(c.clave))
-              return (
-                <div key={c.clave} className={c.entero ? 'sm:col-span-2' : ''}>
-                  <dt className={`text-xs font-semibold ${TEXTO_SUAVE}`}>
-                    {/* Con el pedido arriba, lo escrito a mano es "el detalle". */}
-                    {c.clave === 'detalle' && (pedido || lista) ? 'Detalle' : c.etiqueta}
-                  </dt>
-                  <dd className="mt-0.5 whitespace-pre-line break-words leading-relaxed text-slate-800 dark:text-slate-200">
-                    {c.tipo === 'fecha' ? fechaCorta(v) : c.tipo === 'url' && /^https?:\/\//i.test(v)
-                      ? <a href={v} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline dark:text-brand-300">{v}</a>
-                      : v}
-                  </dd>
-                </div>
-              )
-            })}
-          </dl>
-        )}
+/** Una parte de «Lo que se pidió» (02/12/2026): su rótulo de 12 px en gris
+ *  (y, si hay, la cantidad a la derecha) y lo suyo abajo. Van separadas por
+ *  una línea, adentro del recuadro del pedido. */
+function ParteDelPedido({ titulo, cuenta, children }: { titulo: string; cuenta?: number | null; children: ReactNode }) {
+  return (
+    <div className="px-4 py-3.5">
+      <h4 className={`flex items-baseline justify-between gap-3 text-xs font-semibold leading-4 ${TEXTO_SUAVE}`}>
+        <span>{titulo}</span>
+        {cuenta != null && <span className="font-normal tabular-nums">{cuenta}</span>}
+      </h4>
+      <div className="mt-2">{children}</div>
+    </div>
+  )
+}
 
-        {/* Destacados (02/12/2026): la agencia lo sabe desde que la recibe. */}
-        {detalle.pideSku && (
-          <p className="flex gap-2 font-semibold leading-snug">
-            {vineta}<span className="min-w-0">Cada archivo que mandes lleva el SKU del producto.</span>
-          </p>
-        )}
-
-        {/* Lo que se pidió al reabrirla, con su fecha: es otro pedido. */}
-        {reabiertas.map(r => (
-          <Aviso key={r.faseId} tono={r.actual ? 'peligro' : 'neutro'}>
-            <p className="whitespace-pre-line">
-              <span className={`font-semibold ${TEXTO}`}>{r.dia ? `Reabierta el ${r.dia}` : 'Reabierta'}:</span> {r.motivo}
-            </p>
-            {r.abiertaPor != null && <p className={`mt-0.5 text-xs ${TEXTO_SUAVE}`}>Lo pidió {nombreDe(r.abiertaPor)}</p>}
-          </Aviso>
-        ))}
-
-        {vacio && <p className={TEXTO_SUAVE}>El pedido no tiene detalles cargados.</p>}
-      </div>
-    </Seccion>
+/**
+ * Las piezas del pedido, una por renglón: el nombre en negrita y abajo su
+ * medida en gris, con una línea fina entre renglón y renglón y sin viñetas
+ * (hasta el 02/12/2026 el CTA y el detalle llevaban la misma viñeta y se
+ * leían como una pieza más). Desde 640 px, en dos columnas que se leen de
+ * arriba para abajo (la mitad en cada una): un pedido de diez piezas no
+ * empuja todo para abajo. La medida va siempre abajo: al lado del nombre no
+ * entraba en las dos columnas («Búsqueda/Categoría» la mandaba abajo y
+ * «Header» no), y los renglones quedaban desparejos.
+ */
+function ListaDePiezas({ piezas }: { piezas: { nombre: string; medida: string | null }[] }) {
+  const mitad = Math.ceil(piezas.length / 2)
+  const columnas = piezas.length > 1 ? [piezas.slice(0, mitad), piezas.slice(mitad)] : [piezas]
+  return (
+    <div className="grid gap-x-8 sm:grid-cols-2">
+      {columnas.map((columna, c) => (
+        <ul
+          key={c}
+          className={`divide-y divide-slate-200 dark:divide-slate-800 ${c > 0 ? 'border-t border-slate-200 dark:border-slate-800 sm:border-t-0' : ''}`}
+        >
+          {columna.map((p, i) => (
+            <li key={`${i}-${p.nombre}`} className="py-2 leading-snug">
+              <span className={`block break-words font-semibold ${TEXTO}`}>{p.nombre}</span>
+              {p.medida && <span className={`block tabular-nums ${TEXTO_SUAVE}`}>{p.medida}</span>}
+            </li>
+          ))}
+        </ul>
+      ))}
+    </div>
   )
 }
 
@@ -1265,11 +1306,12 @@ function Archivos({ detalle, onRecargar }: { detalle: DetalleEntregas; onRecarga
   if (adjuntos.length === 0 && !detalle.puedoAdjuntar) return null
   const puedeSumar = !!detalle.puedoAdjuntar && adjuntos.length < MAX_ADJUNTOS
   return (
-    <Seccion
+    <Bloque
       id={`archivos-${detalle.tarea.id}`}
       icono={<Paperclip />}
       titulo="Archivos"
       cuenta={adjuntos.length > 0 ? adjuntos.length : null}
+      sinRelleno
       accion={puedeSumar && (
         <BotonAdjuntar
           onElegidos={archivos => void subir(archivos)}
@@ -1286,12 +1328,17 @@ function Archivos({ detalle, onRecargar }: { detalle: DetalleEntregas; onRecarga
           puedeAdjuntar={!!detalle.puedoAdjuntar}
           onCambio={onRecargar}
           conBoton={false}
+          conBordes={false}
         />
       ) : (
-        <p className={`text-sm ${TEXTO_SUAVE}`}>Todavía no hay archivos ({AYUDA}).</p>
+        <p className={`px-4 py-4 text-sm ${TEXTO_SUAVE}`}>Todavía no hay archivos ({AYUDA}).</p>
       )}
-      {avisos.map(a => <Aviso key={a} tono="atencion" role="alert" className="mt-2">{a}</Aviso>)}
-    </Seccion>
+      {avisos.length > 0 && (
+        <div className={`space-y-2 border-t px-4 py-3 ${LINEA}`}>
+          {avisos.map(a => <Aviso key={a} tono="atencion" role="alert">{a}</Aviso>)}
+        </div>
+      )}
+    </Bloque>
   )
 }
 
@@ -1318,8 +1365,8 @@ function LoQueMandaron({ detalle, envios, tocados, onAbrir }: {
 }) {
   const ultimo = envios[0]?.version.id ?? null
   return (
-    <Seccion id="lo-que-mandaron" icono={<Images />} titulo="Lo que mandaron" cuenta={envios.length > 1 ? envios.length : null}>
-      <ol className={`divide-y border-y ${LINEA} divide-slate-300 dark:divide-slate-700`}>
+    <Bloque id="lo-que-mandaron" icono={<Images />} titulo="Lo que mandaron" cuenta={envios.length > 1 ? envios.length : null} sinRelleno>
+      <ol className="divide-y divide-slate-300 dark:divide-slate-700">
         {envios.map(({ version }) => (
           <Envio
             key={version.id}
@@ -1330,7 +1377,7 @@ function LoQueMandaron({ detalle, envios, tocados, onAbrir }: {
           />
         ))}
       </ol>
-    </Seccion>
+    </Bloque>
   )
 }
 
@@ -1356,7 +1403,7 @@ function Envio({ detalle, version, abierto, onAbrir }: {
         onClick={() => onAbrir(!abierto)}
         aria-expanded={abierto}
         title={abierto ? 'Cerrar' : 'Ver este envío'}
-        className={`flex min-h-[48px] w-full items-center gap-2 px-2 text-left text-sm transition-colors sm:min-h-[44px] ${
+        className={`flex min-h-[48px] w-full items-center gap-2 px-4 text-left text-sm transition-colors sm:min-h-[44px] ${
           abierto ? '' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
         }`}
       >
@@ -1368,7 +1415,7 @@ function Envio({ detalle, version, abierto, onAbrir }: {
         <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 dark:text-slate-400 ${abierto ? 'rotate-180' : ''}`} aria-hidden />
       </button>
       {abierto && (
-        <div className="space-y-3 px-2 pb-5 pt-1">
+        <div className="space-y-3 px-4 pb-5 pt-1">
           {/* Lo que dijo quien lo mandó, antes de lo que vino. */}
           {version.comentario && (
             <p className="whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">
