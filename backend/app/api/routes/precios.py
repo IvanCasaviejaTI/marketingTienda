@@ -19,6 +19,7 @@ completa lo que faltaba (app/services/soporte_cadenas.py).
 """
 
 import logging
+from contextvars import ContextVar
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -103,6 +104,8 @@ async def _anotar_fallas(db, fallas: dict, contestaron: list[str], *, user_id: i
     Nunca rompe la búsqueda: si algo de esto falla, se sigue."""
     from app.services import soporte_cadenas
 
+    if not fallas and not contestaron:
+        return
     try:
         await soporte_cadenas.registrar_las_que_andan(db, contestaron)
         await soporte_cadenas.registrar_fallas(db, fallas, user_id=user_id, termino=termino)
@@ -635,18 +638,25 @@ class EquivalenteTiRequest(BaseModel):
     codigos: list[str] = Field(default_factory=list, max_length=50)
 
 
-def _buscador_que_anota(fallas: dict, contestaron: set):
-    """El buscador de «Solo este producto»: además de los productos, anota qué
-    cadenas no respondieron (y cuáles sí, en alguna de las búsquedas)."""
-    async def buscar(termino: str, cadenas: list[str]) -> list[dict]:
-        import asyncio
-        from app.services.scraper.live_search import buscar_todas_cached_con_fallas, _DATA_DIR
+# Cómo le fue a cada cadena en las búsquedas de un pedido de «Solo este
+# producto»: (fallas, contestaron). Lo pone la ruta; _buscar_en_cadenas lo llena.
+_COMO_LE_FUE: ContextVar[Optional[tuple[dict, set]]] = ContextVar("precios_como_le_fue", default=None)
 
-        resultado, nuevas = await asyncio.to_thread(buscar_todas_cached_con_fallas, termino, _DATA_DIR, cadenas)
+
+async def _buscar_en_cadenas(termino: str, cadenas: list[str]) -> list[dict]:
+    """El buscador de «Solo este producto». Además de los productos, anota qué
+    cadenas no respondieron (y cuáles sí, en alguna de las búsquedas) en el
+    pedido en curso (_COMO_LE_FUE)."""
+    import asyncio
+    from app.services.scraper.live_search import buscar_todas_cached_con_fallas, _DATA_DIR
+
+    resultado, nuevas = await asyncio.to_thread(buscar_todas_cached_con_fallas, termino, _DATA_DIR, cadenas)
+    como_le_fue = _COMO_LE_FUE.get()
+    if como_le_fue is not None:
+        fallas, contestaron = como_le_fue
         contestaron.update(resultado)
         fallas.update(nuevas)
-        return [_record_a_dict(r) for records in resultado.values() for r in records if r.nombre and r.precio]
-    return buscar
+    return [_record_a_dict(r) for records in resultado.values() for r in records if r.nombre and r.precio]
 
 
 @router.post("/mismo-producto")
@@ -669,18 +679,21 @@ async def mismo_producto(
     ))
     fallas: dict = {}
     contestaron: set[str] = set()
+    marca = _COMO_LE_FUE.set((fallas, contestaron))
     try:
         resultado = await buscar_mismo_producto(
             payload.producto.model_dump(),
             [c.model_dump() for c in payload.candidatos],
             cadenas,
             usar_ia=puede_tener(current_user, "ai.dona_tina"),
-            buscar=_buscador_que_anota(fallas, contestaron),
+            buscar=_buscar_en_cadenas,
             db=db, user_id=current_user.id,
         )
     except Exception as exc:
         logger.error("mismo_producto: error con '%s' — %s", payload.producto.nombre, exc, exc_info=True)
         raise HTTPException(status_code=502, detail="No pude buscar ese producto en este momento.")
+    finally:
+        _COMO_LE_FUE.reset(marca)
     await db.commit()  # el registro de la búsqueda y lo que gastó la IA
     # Una cadena que no respondió no es «no está»: va aparte, con el porqué.
     no_respondieron = {c: f for c, f in fallas.items() if c not in contestaron}
