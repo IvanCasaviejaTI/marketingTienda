@@ -608,7 +608,15 @@
     },
     "tempPassword": {
       "title": "Contraseña temporal generada",
-      "subtitle": "Compartila de forma segura. El usuario deberá cambiarla."
+      "subtitle": "Compartila de forma segura. El usuario deberá cambiarla.",
+      "altaTitle": "Listo: {{name}} ya tiene cuenta",
+      "altaSubtitle": "Esta es su contraseña. Copiala o anotala para pasársela: no se vuelve a mostrar. La primera vez que entre le vamos a pedir que la cambie.",
+      "altaSubtitleFija": "Esta es su contraseña. Copiala y guardala bien: no se vuelve a mostrar. Entra siempre con esta, sin cambiarla.",
+      "altaSubtitleExterna": "Esta es su contraseña. Copiala o anotala para pasársela: no se vuelve a mostrar. La primera vez que entre le vamos a pedir que la cambie; después entra directo a su tablero.",
+      "copiar": "Copiar",
+      "copiada": "Contraseña copiada",
+      "noSeCopio": "No se pudo copiar: seleccionala y copiala a mano",
+      "cerrar": "Cerrar"
     },
     "templates": {
       "title": "Plantillas predeterminadas",
@@ -720,13 +728,17 @@
       "tienda": "Sucursales Tienda",
       "vacia": "Todavía no hay ninguna en esta lista."
     },
-    "cuentaAutomatica": "Cuenta automática (no es una persona): no pedir cambio de contraseña",
-    "cuentaAutomaticaBajada": "Ni la primera vez ni cada 60 días. Para un programa que entra solo, sin nadie detrás; nunca para una persona. Usá una contraseña aleatoria y guardala bien.",
+    "cuentaAutomatica": "Cuenta automática (no es una persona)",
+    "cuentaAutomaticaBajada": "No se le pide cambiar la contraseña, ni la primera vez ni cada 60 días. Para un programa que entra solo, sin nadie detrás; nunca para una persona. Usá una contraseña aleatoria y guardala bien.",
     "cuentaAutomaticaMarca": "Automática",
     "cuentaAutomaticaMarcaAyuda": "Cuenta automática (no es una persona): no se le pide cambiar la contraseña",
     "lastLoginWithCount_one": "Último ingreso: {{date}} · {{count}} ingreso",
     "lastLoginWithCount_other": "Último ingreso: {{date}} · {{count}} ingresos",
-    "resetPasswordSi": "Resetear la contraseña"
+    "resetPasswordSi": "Resetear la contraseña",
+    "opcionesAvanzadas": "Opciones avanzadas",
+    "cuentaAutomaticaAviso": "Nunca le vamos a pedir que cambie la contraseña. Si es una persona, destildala.",
+    "cuentaAutomaticaQuitarConfirm": "{{name}} deja de ser automática: la próxima vez que entre le vamos a pedir una contraseña nueva. Si es un programa que entra solo, va a quedar trabado.",
+    "cuentaAutomaticaQuitarSi": "Sí, es una persona"
   },
   "redexpres": {
     "anio": "Año",
