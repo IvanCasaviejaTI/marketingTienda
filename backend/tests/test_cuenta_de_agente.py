@@ -93,3 +93,130 @@ def test_solo_el_superadmin_y_nunca_una_externa():
                                                    "es_externo": True, "empresa": "Agencia Y"})
         assert r.status_code == 422
     correr(prueba)
+
+
+# ---------------------------------------------------------------------------
+# Ponerla y sacarla después de creada (H-147, 04/12/2026)
+# ---------------------------------------------------------------------------
+# Martina a ciegas dio de alta a «Sofía Gómez» y un toque de más la dejó
+# automática: nunca se le iba a pedir cambiar la contraseña y el panel no
+# tenía cómo sacarlo. PATCH /admin/users/{id}/clave-fija: solo el superadmin.
+
+
+@_con_base
+def test_el_superadmin_saca_y_pone_la_cuenta_automatica():
+    async def prueba(d):
+        from sqlalchemy import select
+
+        from app.models.audit_log import AuditLog
+        promo = Cliente(d.http, d.promo)
+        email, clave = f"sofia.{d.sufijo}@ti.uy", "Clave-de-Sofia-1"
+        r = await promo.post("/admin/users", json={"email": email, "full_name": "Sofía Gómez", "password": clave,
+                                                   "clave_fija": True})
+        assert r.status_code == 201, r.text
+        sofia = r.json()["id"]
+        r = await d.http.post(API + "/auth/login", json={"email": email, "password": clave})
+        token = {"Authorization": f"Bearer {r.json()['access_token']}"}
+        assert (await d.http.get(API + "/guia", headers=token)).status_code == 200
+
+        # Se la saca: es una persona, la próxima vez se le pide una contraseña propia.
+        r = await promo.patch(f"/admin/users/{sofia}/clave-fija", json={"clave_fija": False})
+        assert r.status_code == 200, r.text
+        assert r.json() == {"id": sofia, "clave_fija": False}
+        async with d.Sesion() as s:
+            u = await s.get(User, sofia)
+            assert u.clave_fija is False and u.must_change_password is True
+        r = await d.http.get(API + "/guia", headers=token)
+        assert r.status_code == 403 and "PASSWORD_CHANGE_REQUIRED" in r.text
+        lista = {x["id"]: x for x in (await promo.get("/admin/users")).json()}
+        assert lista[sofia]["clave_fija"] is False
+
+        # Y se la vuelve a poner: entra sin el cambio forzado.
+        r = await promo.patch(f"/admin/users/{sofia}/clave-fija", json={"clave_fija": True})
+        assert r.status_code == 200 and r.json()["clave_fija"] is True
+        async with d.Sesion() as s:
+            u = await s.get(User, sofia)
+            assert u.clave_fija is True and u.must_change_password is False
+        assert (await d.http.get(API + "/guia", headers=token)).status_code == 200
+
+        # Queda anotado quién lo cambió y cómo estaba.
+        async with d.Sesion() as s:
+            filas = (await s.execute(
+                select(AuditLog).where(AuditLog.action == "admin.user.clave_fija", AuditLog.resource_id == str(sofia))
+                .order_by(AuditLog.id)
+            )).scalars().all()
+        assert [(f.user_id, f.details["antes"], f.details["despues"]) for f in filas] == [
+            (d.promo.id, True, False), (d.promo.id, False, True)]
+    correr(prueba)
+
+
+@_con_base
+def test_cambiar_si_es_automatica_solo_el_superadmin_y_no_a_cualquiera():
+    async def prueba(d):
+        from app.models.local_asignacion import LocalAsignacion
+        promo = Cliente(d.http, d.promo)
+        persona = await _persona(d, "Persona Comun")
+        # Quien gestiona usuarios pero no es superadmin: no (ni al crear puede).
+        gestor = Cliente(d.http, await _persona(d, "Gestor Agentes", permisos=("platform.users.manage", "calendario.view")))
+        r = await gestor.patch(f"/admin/users/{persona.id}/clave-fija", json={"clave_fija": True})
+        assert r.status_code == 403 and "superadmin" in r.json()["detail"]
+        # Una cuenta externa, un login de sucursal o un superadmin, nunca.
+        r = await promo.patch(f"/admin/users/{d.a1.id}/clave-fija", json={"clave_fija": True})
+        assert r.status_code == 422
+        local = await _persona(d, "Local Centro")
+        async with d.Sesion() as s:
+            s.add(LocalAsignacion(user_id=local.id, local_nombre=f"Centro {d.sufijo}"))
+            await s.commit()
+        r = await promo.patch(f"/admin/users/{local.id}/clave-fija", json={"clave_fija": True})
+        assert r.status_code == 422
+        # El superadmin a sí mismo tampoco: es una persona.
+        r = await promo.patch(f"/admin/users/{d.promo.id}/clave-fija", json={"clave_fija": True})
+        assert r.status_code == 422
+        r = await promo.patch("/admin/users/999999999/clave-fija", json={"clave_fija": True})
+        assert r.status_code == 404
+        # Nada de eso tocó a nadie.
+        async with d.Sesion() as s:
+            for uid in (persona.id, d.a1.id, local.id, d.promo.id):
+                assert not (await s.get(User, uid)).clave_fija
+    correr(prueba)
+
+
+# ---------------------------------------------------------------------------
+# «Arranca sin permisos» al lado de un rol que trae 20 (H-147 / H-061)
+# ---------------------------------------------------------------------------
+
+@_con_base
+def test_la_descripcion_vieja_del_rol_usuario_se_corrige_sola_y_la_propia_no():
+    async def prueba():
+        from sqlalchemy import text
+        from sqlalchemy.ext.asyncio import create_async_engine
+        from sqlalchemy.pool import NullPool
+
+        from app.core.tenant_migration import _DESCRIPCION_VIEJA_DE_USUARIO, corregir_descripciones_viejas
+        from app.models.role import DEFAULT_ROLES
+        hoy = next(r["description"] for r in DEFAULT_ROLES if r["name"] == "Usuario")
+        engine = create_async_engine(URL, poolclass=NullPool, connect_args={"statement_cache_size": 0})
+        try:
+            async with engine.connect() as conn:
+                trans = await conn.begin()
+                try:
+                    await conn.execute(text("""
+                        INSERT INTO roles (name, description, permissions, is_system, view_only)
+                        VALUES ('Usuario', :d, '[]', TRUE, FALSE)
+                        ON CONFLICT (name) DO UPDATE SET description = :d
+                    """), {"d": _DESCRIPCION_VIEJA_DE_USUARIO})
+                    desc = lambda: conn.scalar(text("SELECT description FROM roles WHERE name = 'Usuario'"))  # noqa: E731
+                    await corregir_descripciones_viejas(conn)
+                    assert await desc() == hoy
+                    # Correrla de nuevo no cambia nada.
+                    await corregir_descripciones_viejas(conn)
+                    assert await desc() == hoy
+                    # Si alguien la escribió a mano, se respeta.
+                    await conn.execute(text("UPDATE roles SET description = 'La de la casa' WHERE name = 'Usuario'"))
+                    await corregir_descripciones_viejas(conn)
+                    assert await desc() == "La de la casa"
+                finally:
+                    await trans.rollback()
+        finally:
+            await engine.dispose()
+    asyncio.run(prueba())
