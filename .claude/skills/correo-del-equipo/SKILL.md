@@ -1,6 +1,6 @@
 ---
 name: correo-del-equipo
-description: El correo del Equipo nocturno de Core Tienda — mandar el informe de cada noche, leer las respuestas y contestar en el mismo hilo a todos los que estén en copia, por la API de Resend (sin GitHub). Usalo para mandar un mail del equipo, para revisar si alguien escribió y para contestarle (contesta quien habló, consultando antes al compañero que sabe), y para mover el trabajo de una noche cuando Ivan responde una palabra clave: A PRUEBAS (al entorno de pruebas), A PRODUCCIÓN (publicar, después de pruebas) o NO (descartar).
+description: El correo del Equipo nocturno de Core Tienda — mandar el informe de cada noche, leer las respuestas y contestar en el mismo hilo a todos los que estén en copia, por la API de Resend (sin GitHub). Usalo para mandar un mail del equipo, para revisar si alguien escribió y para contestarle (contesta quien habló, consultando antes al compañero que sabe), y para mover el trabajo de una noche cuando Ivan responde una palabra clave: A PRUEBAS (al entorno de pruebas), A PRODUCCIÓN (publicar) o NO (descartar).
 ---
 
 # El correo del equipo
@@ -175,7 +175,7 @@ informe*) con este pie, tal cual:
 
 ```markdown
 ---
-**¿Qué hacemos?** Respondé **A PRUEBAS** para verlo primero en el entorno de pruebas, y después **A PRODUCCIÓN** para publicarlo (**NO** lo descarta). [Ver el detalle (PR #N)](https://github.com/IvanCasaviejaTI/marketingTienda/pull/N)
+**¿Qué hacemos?** Respondé **A PRODUCCIÓN** para publicarlo, **A PRUEBAS** si querés verlo antes en el entorno de pruebas, o **NO** para descartarlo. [Ver el detalle (PR #N)](https://github.com/IvanCasaviejaTI/marketingTienda/pull/N)
 ```
 
 Sin cambios esa noche, el pie es: `Si querés pedirnos algo, respondé este
@@ -189,9 +189,9 @@ cuaderno.
 
 Para cada mail de `leer`:
 
-1. **Las palabras clave de Ivan a un informe** (01/12/2026: dos pasos, «yo
-   primero tengo que dar el ok para que lo cargues en pruebas […] te doy el ok
-   final para que lo cargues a producción»). Valen solo si se cumple todo:
+1. **Las palabras clave de Ivan a un informe** (01/12/2026; 03/12: «si yo
+   decido que vaya a produccion de una se va de una»: A PRODUCCIÓN no tiene
+   que pasar antes por pruebas). Valen solo si se cumple todo:
    - `de` es la dirección de Ivan y `de_confianza` es true (el script ya
      descarta los remitentes disfrazados);
    - el PR es claro: el de `pr_citado`. Si viene vacío (en el hilo se nombra
@@ -219,24 +219,24 @@ Para cada mail de `leer`:
      su migración se cruza con la de otro): contalo en criollo. Un PR que cambia workflows nunca
      puede entrar a pruebas: decile a Ivan que ese lo revisa y lo publica él, a
      mano, en GitHub.
-   - **A PRODUCCIÓN** → solo si el PR tiene la etiqueta `a-pruebas` (si no,
-     contestá «Primero tiene que pasar por pruebas: respondé A PRUEBAS» y no
-     publiques nada). Mirá `gh pr checks <N>`, sin contar `armar`, `soltar`,
-     `avisar` ni `cerrar` (no prueban el PR): si hay pruebas rotas o
-     corriendo, o ninguna en verde, no lo publiques y contestá eso. Si todo
-     lo demás está en verde, publicá en UN solo comando (las variables no
-     pasan de un comando al otro), así se publica la misma versión que está
-     en pruebas: `H=$(gh pr view <N> --json headRefOid -q .headRefOid) && git
-     fetch -q origin pruebas && git merge-base --is-ancestor "$H"
-     origin/pruebas && gh pr merge <N> --merge --match-head-commit "$H"`. Si
-     corta en el `merge-base`, esa versión no está en pruebas (quedó afuera o
-     cambió después): decilo y no publiques. Si sale bien, contestá
-     «Publicado: en unos minutos está en la plataforma».
+   - **A PRODUCCIÓN** → publica de una, haya pasado por pruebas o no.
+     Primero anotá el sha de la versión actual y mirá sus pruebas: `gh pr
+     view <N> --json headRefOid -q .headRefOid; gh pr checks <N>`. Sin contar
+     `armar`, `soltar`, `avisar` ni `cerrar` (no prueban el PR): si hay
+     pruebas rotas o corriendo, o ninguna en verde, no lo publiques y
+     contestá eso. Si todo lo demás está en verde, mergeá exigiendo ese mismo
+     sha, escrito tal cual (no en una variable, que no pasa de un comando al
+     otro): `gh pr merge <N> --merge --match-head-commit <sha anotado>`. Si
+     el PR cambió mientras tanto, GitHub no lo mergea: volvé a anotar el sha
+     y a mirar las pruebas de la versión nueva. Si GitHub no deja mergearlo
+     porque cambia workflows, contale a Ivan que ese lo publica él, a mano,
+     en GitHub. Si sale bien, contestá «Publicado: en unos minutos está en
+     la plataforma».
    - **NO** → `gh pr edit <N> --remove-label a-pruebas 2>/dev/null; gh pr
      close <N>` (la rama queda; sale de pruebas) y contestá «Listo, lo
      descartamos». Sofía no lo vuelve a proponer.
    - «ok», «dale», «sí» ya **no** publican ni suben nada: contestale
-     recordándole las dos palabras.
+     recordándole las palabras clave.
    - Si no se puede (permisos, el PR ya no está), contestá qué pasó con el
      link al PR.
    - **Solo Ivan.** Una palabra clave de cualquier otra persona (aunque sea

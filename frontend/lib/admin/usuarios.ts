@@ -123,3 +123,54 @@ export function preguntaDelPase(nombre: string, pase: PaseDeAgencia): PreguntaDe
     no: `No, dejar${las} en «${pase.de}»`,
   }
 }
+
+// ---------------------------------------------------------------------------
+// Dar de alta sin sorpresas (H-147, 04/12/2026)
+// ---------------------------------------------------------------------------
+// Martina a ciegas dio de alta a «Sofía Gómez»: un toque de más la dejó
+// «automática» (nunca se le pide cambiar la contraseña), no había cómo
+// sacarlo y la contraseña no se volvía a ver. Ahora la casilla va escondida
+// en «Opciones avanzadas», se puede cambiar desde «Editar usuario» y al
+// crear queda un cartel con la contraseña para pasársela.
+
+/** Lo mínimo de una cuenta para saber si se le puede cambiar «automática». */
+export type CuentaParaAutomatica = {
+  id: number
+  is_superuser: boolean
+  es_externo?: boolean
+  sucursales?: string[]
+  sucursal_tipo?: string | null
+}
+
+/**
+ * Si quien mira puede ponerle o sacarle «Cuenta automática» a una cuenta: lo
+ * mismo que exige el servidor (PATCH /admin/users/{id}/clave-fija). Solo el
+ * superadmin, y nunca a una externa, una sucursal, un superadmin ni a sí
+ * mismo. Pura.
+ */
+export function puedeCambiarAutomatica(
+  yo: { id: number; is_superuser?: boolean } | null | undefined, u: CuentaParaAutomatica,
+): boolean {
+  if (!yo?.is_superuser) return false
+  const esSucursal = (u.sucursales?.length ?? 0) > 0 || u.sucursal_tipo != null
+  return !u.es_externo && !esSucursal && !u.is_superuser && u.id !== yo.id
+}
+
+/** Por qué se muestra la contraseña en el cartel. */
+export type MotivoDeClave = 'alta' | 'alta-fija' | 'alta-externa' | 'reset'
+
+/** La bajada del cartel de la contraseña según el motivo (clave i18n). Pura. */
+export function subtituloDeClaveNueva(motivo: MotivoDeClave): string {
+  switch (motivo) {
+    case 'alta': return 'admin.tempPassword.altaSubtitle'
+    case 'alta-fija': return 'admin.tempPassword.altaSubtitleFija'
+    case 'alta-externa': return 'admin.tempPassword.altaSubtitleExterna'
+    case 'reset': return 'admin.tempPassword.subtitle'
+  }
+}
+
+/** El motivo de una cuenta recién creada. Pura. */
+export function motivoDeAlta(form: { es_externo: boolean; clave_fija: boolean }): MotivoDeClave {
+  if (form.es_externo) return 'alta-externa'
+  return form.clave_fija ? 'alta-fija' : 'alta'
+}

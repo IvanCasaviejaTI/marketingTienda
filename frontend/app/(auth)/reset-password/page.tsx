@@ -7,6 +7,7 @@ import { extractErrorDetail } from "@/lib/errors";
 import { toast } from "sonner";
 import { BarChart3, Loader2, Eye, EyeOff, CheckCircle2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { usePaginaLista } from "@/hooks/usePaginaLista";
 
 function ResetForm() {
   const router = useRouter();
@@ -20,6 +21,11 @@ function ResetForm() {
   const [loading, setLoading]   = useState(false);
   const [done, setDone]         = useState(false);
   const [error, setError]       = useState("");
+  // Hasta que la página no terminó de cargar, el botón espera: si se envía
+  // antes, el navegador manda el formulario solo, deja la clave en la barra
+  // de direcciones y pierde el ?token= del link (H-141, 04/12/2026). Por las
+  // dudas, el form va por POST.
+  const listo = usePaginaLista();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -70,7 +76,7 @@ function ResetForm() {
       <h2 className="text-2xl font-bold text-slate-900 mb-1">{t("resetPassword.title")}</h2>
       <p className="text-slate-500 text-sm mb-8">{t("resetPassword.subtitle")}</p>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form method="post" onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1.5">
             {t("resetPassword.newPassword")}
@@ -112,7 +118,7 @@ function ResetForm() {
 
         {error && <p className="text-xs text-red-500">{error}</p>}
 
-        <button type="submit" disabled={loading} className="btn-primary w-full mt-2">
+        <button type="submit" disabled={loading || !listo} className="btn-primary w-full mt-2">
           {loading
             ? <><Loader2 size={16} className="animate-spin" /> {t("resetPassword.saving")}</>
             : t("resetPassword.save")}

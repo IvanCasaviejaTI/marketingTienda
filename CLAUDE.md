@@ -51,14 +51,15 @@ de día: Clientes VIP (confidencial) y los precios de la competencia de los
 lunes. El informe le llega a Ivan por mail (Resend, sin GitHub), con el
 antes y después en imágenes, e Ivan va en copia de todo mail del equipo.
 Quien quiera responde a todos y el equipo contesta en el hilo. Nada se
-publica sin dos palabras de Ivan (solo de él, con el mail verificado): **A
-PRUEBAS** sube el PR al entorno de pruebas (etiqueta `a-pruebas`) y,
-después de verlo, **A PRODUCCIÓN** lo mergea; **NO** lo cierra. «ok» ya no
+publica sin una palabra de Ivan (solo de él, con el mail verificado): **A
+PRODUCCIÓN** lo mergea y publica de una; **A PRUEBAS**, si quiere verlo
+antes, lo sube al entorno de pruebas (etiqueta `a-pruebas`); **NO** lo
+cierra. «ok» ya no
 publica nada (skill `correo-del-equipo`). Si el scrapeo de los lunes no sale
 completo, el veredicto deja un pedido técnico en el cuaderno
 (`cuaderno/soporte/`) y una rutina de soporte (Bruno, Ramiro, Valentina y
 Clara) lo arregla y lo prueba de verdad; solo si sale bien, abre un PR `🔧 ...`
-que va a Ivan con las mismas dos palabras (skill `soporte-scrapeo`). Todo está
+que va a Ivan con las mismas palabras clave (skill `soporte-scrapeo`). Todo está
 explicado en `docs/equipo-nocturno/README.md`; el mapa de la plataforma en
 `docs/equipo-nocturno/plataforma/`; cómo recorren y anotan en
 `.claude/skills/`.
