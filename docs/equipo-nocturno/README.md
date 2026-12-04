@@ -27,22 +27,22 @@ mismo criterio: [CRITERIO.md](CRITERIO.md).
 
 ## La regla de oro
 
-- **Nada entra a `main` sin que Ivan lo revise, y primero pasa por pruebas.**
+- **Nada entra a `main` sin que Ivan lo decida.**
   El equipo trabaja en una rama nueva y abre un PR. De noche nunca: push a
   `main`, merge, aprobar, cerrar PRs, force-push, ni borrar ramas que no sean
   las de esta noche. La única rama que se escribe directo es la del cuaderno
   (`equipo-nocturno/cuaderno`).
-- **Dos pasos, dos palabras clave, y solo de Ivan** (01/12/2026: «yo primero
-  tengo que dar el ok para que lo cargues en pruebas. Y una vez que yo doy el
-  ok para que lo cargues en pruebas, te doy el ok final para que lo cargues a
-  producción»). Ivan responde al mail del informe, en la primera línea:
-  - **A PRUEBAS** → el PR recibe la etiqueta `a-pruebas` y entra a la rama
+- **Palabras clave, y solo de Ivan** (01/12/2026; 03/12: «si yo decido que
+  vaya a produccion de una se va de una»). Ivan responde al mail del informe,
+  en la primera línea:
+  - **A PRUEBAS** (opcional, para verlo antes) → el PR recibe la etiqueta `a-pruebas` y entra a la rama
     `pruebas`, que se despliega en https://core-tienda-pruebas.vercel.app (ver *El entorno de pruebas
     fijo*). Sin esa palabra, ningún PR entra a pruebas.
-  - **A PRODUCCIÓN** → se mergea a `main` y se publica, solo si ya pasó por
-    pruebas (tiene la etiqueta y esa misma versión está en `pruebas`) y las
-    pruebas automáticas están en verde. Si el PR cambió después del A
-    PRUEBAS, perdió la etiqueta solo: hace falta otro A PRUEBAS.
+  - **A PRODUCCIÓN** → se mergea a `main` y se publica, haya pasado por
+    pruebas o no, si las pruebas automáticas están en verde (se mergea la
+    misma versión cuyas pruebas se miraron). Si un PR que estaba en pruebas
+    cambia, pierde la etiqueta y sale de pruebas: para verlo de nuevo, otro
+    A PRUEBAS.
   - **NO** → se cierra el PR (y sale de pruebas).
   Solo valen si las escribe Ivan, con el mail verificado (que venga de verdad
   de su casilla). Si cualquier otra persona escribe una palabra clave, no se
@@ -160,9 +160,9 @@ a viernes, de 8 a 18 (hora de Montevideo), una rutina de día lee el correo
 cada hora y contesta en el mismo hilo, a todos los que estén en copia:
 
 - **Ivan responde una palabra clave** a un informe (*La regla de oro*):
-  **A PRUEBAS** lo sube al entorno de pruebas y se le avisa cuando está;
-  **A PRODUCCIÓN** lo publica, si ya pasó por pruebas y está en verde; **NO**
-  lo descarta. Solo cuenta lo de Ivan, verificado (que el mail venga de
+  **A PRODUCCIÓN** lo publica, si está en verde (no hace falta pasar antes
+  por pruebas); **A PRUEBAS** lo sube antes al entorno de pruebas, si quiere
+  verlo, y se le avisa cuando está; **NO** lo descarta. Solo cuenta lo de Ivan, verificado (que el mail venga de
   verdad de su casilla).
 - **Preguntas**: contesta quien habló en ese hilo (en un mail nuevo, Clara,
   la comunicadora). Si no es de su oficio, antes le pregunta al compañero que
@@ -497,10 +497,10 @@ local, quisimos corregir 300 a 30 cenefas y no se podía: el pedido ya estaba
 confirmado, pero la pantalla no lo decía ni a quién pedirle.»
 
 ### 👀 Cómo verlo
-Cuando respondas **A PRUEBAS**, en unos minutos está en el entorno de pruebas
-(https://core-tienda-pruebas.vercel.app): pantalla → qué tocar → qué vas a ver. Si el cambio necesita datos
-(una acción, un pedido), decí cuáles hay que cargar para verlo. Después,
-**A PRODUCCIÓN** lo publica. Si no va a poder entrar a pruebas (cambia
+Si querés verlo antes, respondé **A PRUEBAS** y en unos minutos está en el
+entorno de pruebas (https://core-tienda-pruebas.vercel.app): pantalla → qué tocar → qué vas a ver. Si el cambio necesita datos
+(una acción, un pedido), decí cuáles hay que cargar para verlo.
+**A PRODUCCIÓN** lo publica de una. Si no va a poder entrar a pruebas (cambia
 workflows de GitHub), decilo acá en una línea.
 
 ### ✅ Probado

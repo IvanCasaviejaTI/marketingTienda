@@ -71,7 +71,7 @@ PIE_SIEMPRE = (
     "📎 El Escuadrón Lechuza copia siempre a Ivan en sus mails y respuestas.\n\n"
     "🔑 Palabras clave, solo de Ivan (en la primera línea de su respuesta): "
     "**A PRUEBAS** sube el cambio al entorno de pruebas · "
-    "**A PRODUCCIÓN** lo publica en la plataforma, después de pasar por pruebas · "
+    "**A PRODUCCIÓN** lo publica en la plataforma · "
     "**NO** lo descarta."
 )
 
