@@ -46,7 +46,7 @@ import {
   seguirReloj, type PlanDeBoca,
 } from '@/lib/clara/boca3d'
 import { MICROGESTOS, Vida, resorte, senalesNuevas, type EntradaDeVida } from '@/lib/clara/vida'
-import { Captura } from '@/lib/clara/captura'
+import { Captura, LIMITE_DE_HUESO, LIMITE_POR_DEFECTO, limitarGiro } from '@/lib/clara/captura'
 import { msDeLaFrase, nivelDeLaFrase, topeDeLaFrase, type FraseQueSuena } from '@/lib/clara/audio'
 import type { Cara, EstadoClara } from '@/lib/clara/estado'
 import type { Tramo } from '@/lib/clara/visemas'
@@ -505,6 +505,9 @@ async function armarEscena(
   }))
   const clips = gltf.animations.map(a => ({ nombre: a.name, duracion: a.duration }))
   const suma = new Float32Array(huesosDeCaptura.length * 4)
+  // Hasta cuánto gira cada hueso con la captura (ninguna toma se pasa: lib/clara/captura.ts).
+  const limites = Float32Array.from(huesosDeCaptura, h => LIMITE_DE_HUESO[h.name] ?? LIMITE_POR_DEFECTO)
+  const delta = new Float32Array(4)
 
   // -------------------------------------------------------------------------
   // La animación
@@ -538,7 +541,10 @@ async function armarEscena(
     h.quaternion.premultiply(_q1)
   }
 
-  /** La captura de movimiento: la suma de las tomas que suenan (con sus pesos), encima del reposo. */
+  /**
+   * La captura de movimiento: la suma de las tomas que suenan (con sus pesos), encima del reposo, y cada
+   * hueso con su límite suave (un gesto grande de la actriz no se ve exagerado).
+   */
   const aplicarCaptura = () => {
     suma.fill(0)
     let total = 0
@@ -561,8 +567,9 @@ async function armarEscena(
       const o = i * 4
       // Lo que no suma 1 (al empezar un fundido) queda en reposo; la amplitud acerca todo al reposo.
       const w = suma[o + 3] + Math.max(0, 1 - total)
-      _q2.set(suma[o] * amp, suma[o + 1] * amp, suma[o + 2] * amp, w * amp + (1 - amp)).normalize()
-      huesosDeCaptura[i].quaternion.multiply(_q2)
+      _q2.set(suma[o] * amp, suma[o + 1] * amp, suma[o + 2] * amp, w * amp + (1 - amp)).normalize().toArray(delta)
+      limitarGiro(delta, limites[i])
+      huesosDeCaptura[i].quaternion.multiply(_q2.fromArray(delta))
     }
   }
 

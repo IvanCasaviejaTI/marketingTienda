@@ -5,10 +5,13 @@
  *
  * Las tomas son de Microsoft Rocketbox (licencia MIT, el mismo esqueleto que
  * el avatar): una actriz hablando (dos tomas, neutral y relajada) y
- * escuchando, de unos 20 a 27 s cada una. Van dentro de clara.glb como la
+ * escuchando, de unos 21 a 27 s cada una. Van dentro de clara.glb como la
  * diferencia con su pose promedio, solo en la columna, el cuello, la cabeza
- * y las clavículas (+58 KB). Así la cabeza se mueve como la de una persona
- * que habla (5 a 9°, 6 a 9° por segundo) en vez de los 2° de antes.
+ * y las clavículas (+52 KB). Así la cabeza se mueve como la de una persona
+ * que habla en vez de los 2° de antes: medido en pantalla en 63 s hablando
+ * (las tomas enteras, revisión del 03/12/2026), recorre 9 a 14° (del 5 al 95 %
+ * del tiempo), nunca se va más de 12° del centro, va a 11°/s (como mucho 57)
+ * y los ojos siguen a quien habla sin llegar a su tope.
  *
  * - Cada cara tiene sus tomas y cuánto se marcan: hablando, de lleno;
  *   escuchando, casi; en espera, la de escuchar a la mitad; descansando,
@@ -38,6 +41,56 @@ export const TOMAS_DE: Record<Cara, readonly string[]> = {
 /** Cuánto se marca la captura en cada cara (1: como la actriz). */
 export const AMPLITUD: Record<Cara, number> = {
   hablando: 0.9, escuchando: 0.85, inicio: 0.55, pensando: 0.4, error: 0.5, descansando: 0.3,
+}
+
+/**
+ * Hasta cuánto gira cada hueso con la captura, en grados sobre su pose de
+ * reposo (revisión del 03/12/2026). La toma «hablar2» traía un gesto de 0,6 s
+ * (la actriz sacudía la cabeza y encogía los hombros): en pantalla, la cabeza
+ * giraba 26° y se ladeaba 15°, y los ojos quedaban mirando de reojo. La toma
+ * se recortó, y además ningún hueso se pasa de esto: el cuello y la cabeza
+ * juntos, menos de 12°; cada clavícula, menos de 5°. Con límite suave (ver
+ * `anguloLimitado`): lo chico queda igual y lo grande se frena de a poco.
+ */
+export const LIMITE_DE_HUESO: Readonly<Record<string, number>> = {
+  Bip01_Spine: 2.5, Bip01_Spine1: 2.5, Bip01_Spine2: 3.5,
+  Bip01_Neck: 5.5, Bip01_Head: 6.5,
+  Bip01_L_Clavicle: 5, Bip01_R_Clavicle: 5,
+}
+/** Para un hueso que no está en la tabla. */
+export const LIMITE_POR_DEFECTO = 3
+
+/**
+ * Un ángulo con límite suave: igual hasta la mitad del límite y, de ahí,
+ * se acerca al límite sin pasarlo nunca (con tanh, sin quiebres: la
+ * velocidad no salta al cruzar la mitad).
+ */
+export function anguloLimitado(angulo: number, limite: number): number {
+  if (!(limite > 0)) return 0
+  const rodilla = limite / 2
+  if (angulo <= rodilla) return angulo
+  const resto = limite - rodilla
+  return rodilla + resto * Math.tanh((angulo - rodilla) / resto)
+}
+
+/**
+ * Limita el giro del cuaternión `q` ([x, y, z, w], de largo 1; se cambia en
+ * el lugar) a `limiteGrados`, con `anguloLimitado`: mismo eje, menos ángulo.
+ * Sin crear nada (corre en cada cuadro, para cada hueso).
+ */
+export function limitarGiro(q: { [i: number]: number }, limiteGrados: number): void {
+  let x = q[0], y = q[1], z = q[2], w = q[3]
+  if (w < 0) { x = -x; y = -y; z = -z; w = -w }
+  const s = Math.sqrt(x * x + y * y + z * z)
+  if (s < 1e-9) return
+  const angulo = 2 * Math.atan2(s, w)
+  const nuevo = anguloLimitado(angulo, limiteGrados * Math.PI / 180)
+  if (nuevo >= angulo) return
+  const k = Math.sin(nuevo / 2) / s
+  q[0] = x * k
+  q[1] = y * k
+  q[2] = z * k
+  q[3] = Math.cos(nuevo / 2)
 }
 
 /** El fundido entre tomas (s). */

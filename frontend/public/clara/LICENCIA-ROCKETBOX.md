@@ -20,11 +20,12 @@ Lo que se cambió del original (diciembre de 2026, equipo de Core Tienda):
   dibujarla: `frontend/components/clara/escena3d.ts`).
 - Lleva adentro tres tomas de captura de movimiento de **Microsoft Rocketbox**
   (misma licencia MIT, de `Assets/Animations/all_animations_max_motextr_static`):
-  `f_gestic_talk_neutral_01` y `f_gestic_talk_relaxed_01` (hablar) y
-  `f_gestic_listen_neutral_01` (escuchar). Solo la columna, el cuello, la
-  cabeza y las clavículas, guardadas como la diferencia con la pose promedio
-  de cada toma, suavizadas (sin el temblor de la captura) y en 16 bits:
-  +55 KB. La geometría y las texturas no cambian.
+  `f_gestic_talk_neutral_01` y `f_gestic_talk_relaxed_01` (hablar; la
+  segunda, solo de 0 a 23,8 s: después la actriz sacude la cabeza y encoge
+  los hombros) y `f_gestic_listen_neutral_01` (escuchar). Solo la columna, el
+  cuello, la cabeza y las clavículas, guardadas como la diferencia con la pose
+  promedio de cada toma, suavizadas (sin el temblor de la captura) y en 16
+  bits: +52 KB. La geometría y las texturas no cambian.
 
 Clara no se parece a ninguna persona real: es una asistente virtual hecha con
 inteligencia artificial, y lo dice en pantalla.

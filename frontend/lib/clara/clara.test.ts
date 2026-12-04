@@ -33,7 +33,7 @@ import {
 import { silabear } from './silabas'
 import { bocaEn, canalDeBoca, planDeBoca, relojSuave, salidaDeBoca, seguirReloj, type PlanDeBoca } from './boca3d'
 import { Vida, campana, curvaDeParpadeo, fbm, resorte, ruido, senalesNuevas } from './vida'
-import { AMPLITUD, Captura } from './captura'
+import { AMPLITUD, Captura, LIMITE_DE_HUESO, anguloLimitado, limitarGiro } from './captura'
 import type { Cara } from './estado'
 import {
   aPedir, bordesDeLaVoz, envolvente, esElTopeDelDia, estirarLinea, formatoDeGrabacion, fraseQueEmpieza, lineaParaElAudio, marcar,
@@ -680,6 +680,41 @@ ok('cada cara se marca distinto: hablando más que en espera, descansando apenas
 const sinClips = new Captura([], 1)
 sinClips.paso(1 / 60, 'hablando')
 ok('sin tomas en el modelo, no hace nada', !sinClips.hayTomas && sinClips.tomas.every(x => !x.activa))
+// Revisión del 03/12/2026: un gesto de la toma «hablar2» giraba la cabeza 26° (las pistas reales de
+// clara.glb las prueba lib/clara/tomas.test.js).
+const giroDe = (grados: number, eje: [number, number, number]) => {
+  const a = grados * Math.PI / 360
+  const l = Math.hypot(...eje)
+  return [eje[0] / l * Math.sin(a), eje[1] / l * Math.sin(a), eje[2] / l * Math.sin(a), Math.cos(a)]
+}
+const gradosDe = (q: number[]) => 2 * Math.atan2(Math.hypot(q[0], q[1], q[2]), Math.abs(q[3])) * 180 / Math.PI
+const chico = giroDe(2, [0, 1, 0])
+limitarGiro(chico, 6)
+ok('el límite suave: un giro chico queda igual', Math.abs(gradosDe(chico) - 2) < 1e-6)
+const grande = giroDe(26, [0.3, 1, 0.2])
+limitarGiro(grande, 6)
+const ejeGrande = Math.hypot(grande[0], grande[1], grande[2])
+const mediano = giroDe(5, [0, 1, 0])
+limitarGiro(mediano, 6)
+ok(`…uno grande se frena sin pasarse del límite y con el mismo eje (con límite 6: 5° queda en ${gradosDe(mediano).toFixed(2)}° y 26° en ${gradosDe(grande).toFixed(4)}°)`,
+  gradosDe(grande) < 6 && gradosDe(grande) > 5.5 && gradosDe(mediano) < 5 && gradosDe(mediano) > 4.5
+  && Math.abs(grande[1] / ejeGrande - 1 / Math.hypot(0.3, 1, 0.2)) < 1e-6)
+const alReves = giroDe(26, [0.3, 1, 0.2]).map(x => -x)
+limitarGiro(alReves, 6)
+ok('…igual con el cuaternión al revés (el mismo giro)', Math.abs(gradosDe(alReves) - gradosDe(grande)) < 1e-6)
+let pareja = true
+let previo = 0
+let pendiente = 1
+for (let x = 0.05; x <= 25; x += 0.05) {
+  const y = anguloLimitado(x, 6)
+  const p = (y - previo) / 0.05
+  if (y <= previo || y >= 6 || p > pendiente + 1e-3 || Math.abs(p - pendiente) > 0.05) pareja = false
+  previo = y
+  pendiente = p
+}
+ok('…sube siempre, nunca llega al límite y sin quiebres (la velocidad no salta)', pareja)
+ok('el cuello y la cabeza juntos no pasan de 12°, y cada clavícula de 5°',
+  LIMITE_DE_HUESO.Bip01_Neck + LIMITE_DE_HUESO.Bip01_Head <= 12 && LIMITE_DE_HUESO.Bip01_L_Clavicle <= 5 && LIMITE_DE_HUESO.Bip01_R_Clavicle <= 5)
 
 console.log('El audio: el volumen y la boca con audio de verdad')
 // 1 s de audio a 1000 muestras por segundo: 200 ms de silencio, 600 de voz y 200 de silencio.
