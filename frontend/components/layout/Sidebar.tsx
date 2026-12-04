@@ -192,6 +192,8 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     { href: "/precios/listas",          label: t("sidebar.listasMonitoreo"), icon: Star,       section: t("sidebar.comercial"),     perm: "precios.listas" },
     // Ivan (03/12/2026): el catálogo del e-commerce con precio y foto, para pricing.
     { href: "/precios/tienda-inglesa",  label: t("sidebar.productosTi", "Productos Tienda Inglesa"), icon: PackageSearch, section: t("sidebar.comercial"), perm: "precios.productos_ti" },
+    { href: "/packaging/form",        label: "Formulario", icon: PackageSearch, section: "Packaging", perm: "packaging.create" },
+    { href: "/packaging/board",       label: "Tablero", icon: Layers, section: "Packaging", perm: "packaging.view" },
     // Clara, la cara del Escuadrón Lechuza (02/12/2026): en Herramientas, como
     // Don Tino (arriba van solo el calendario y las tareas). Está en todos los mundos.
     { href: "/clara",                   label: t("sidebar.clara", "Clara"), icon: AudioLines, section: t("sidebar.escuadron", "ESCUADRÓN LECHUZA"), perm: "ai.clara" },
