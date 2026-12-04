@@ -5,12 +5,17 @@ import { authApi } from "@/lib/api";
 import { toast } from "sonner";
 import { BarChart3, Loader2, Mail, ArrowLeft, CheckCircle2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { usePaginaLista } from "@/hooks/usePaginaLista";
 
 export default function ForgotPasswordPage() {
   const { t } = useTranslation();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  // Hasta que la página no terminó de cargar, el botón espera: si se envía
+  // antes, el navegador manda el formulario solo y deja los datos en la barra
+  // de direcciones (H-141, 04/12/2026). Por las dudas, el form va por POST.
+  const listo = usePaginaLista();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -60,7 +65,7 @@ export default function ForgotPasswordPage() {
             <h2 className="text-2xl font-bold text-slate-900 mb-1">{t("forgotPassword.title")}</h2>
             <p className="text-slate-500 text-sm mb-8">{t("forgotPassword.subtitle")}</p>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form method="post" onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
                   {t("login.email")}
@@ -79,7 +84,7 @@ export default function ForgotPasswordPage() {
                 </div>
               </div>
 
-              <button type="submit" disabled={loading} className="btn-primary w-full mt-2">
+              <button type="submit" disabled={loading || !listo} className="btn-primary w-full mt-2">
                 {loading
                   ? <><Loader2 size={16} className="animate-spin" /> {t("forgotPassword.sending")}</>
                   : t("forgotPassword.send")}

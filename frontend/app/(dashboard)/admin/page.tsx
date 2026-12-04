@@ -964,7 +964,7 @@ export default function AdminPage() {
       <>
       {/* Create user form */}
       {showForm && (
-        <form onSubmit={handleCreate} className="card p-5 space-y-4 border-brand-200 border">
+        <form method="post" onSubmit={handleCreate} className="card p-5 space-y-4 border-brand-200 border">
           <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
             <UserPlus size={15} className="text-brand-500" /> {t("admin.createForm.title")}
           </p>

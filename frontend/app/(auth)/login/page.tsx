@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import Link from "next/link";
 import { Eye, EyeOff, Loader2, BarChart3, Brain, Tag, Presentation } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { usePaginaLista } from "@/hooks/usePaginaLista";
 import { RobotMascot, RobotMini } from "@/components/RobotMascot";
 import { inicioDe } from "@/lib/mundos";
 import { volverDeLaBusqueda } from "@/lib/volver";
@@ -20,6 +21,10 @@ export default function LoginPage() {
   // El servidor gratis se duerme: el primer pedido tarda hasta un minuto en
   // contestar. Si tarda más de unos segundos, se dice por qué (21/11/2026).
   const [despertando, setDespertando] = useState(false);
+  // Hasta que la página no terminó de cargar, el botón espera: si se envía
+  // antes, el navegador manda el formulario solo y deja los datos en la barra
+  // de direcciones (H-141, 04/12/2026). Por las dudas, el form va por POST.
+  const listo = usePaginaLista();
 
   const features = [
     { icon: BarChart3,   label: t("login.features.realtime"), desc: t("login.features.realtimeDesc") },
@@ -143,7 +148,7 @@ export default function LoginPage() {
           <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-1">{t("login.welcome")}</h2>
           <p className="text-slate-500 dark:text-slate-400 text-sm mb-8">{t("login.subtitle")}</p>
 
-          <form onSubmit={handleLogin} className="space-y-4">
+          <form method="post" onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 {t("login.email")}
@@ -185,7 +190,7 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <button type="submit" disabled={loading} className="btn-primary w-full mt-2">
+            <button type="submit" disabled={loading || !listo} className="btn-primary w-full mt-2">
               {loading
                 ? <><Loader2 size={16} className="animate-spin" /> {t("login.signingIn")}</>
                 : t("login.signIn")}
