@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject } from 'react'
 import type { RelojDeBoca } from './CaraDeClara'
 import {
-  CLAVE_RITMO_DE_VOCES, MS_POR_UNIDAD, calibrar, guardarRitmo, lineaDeVisemas, ritmoGuardado, unidadesDeFrase,
+  CLAVE_RITMO_DE_VOCES, MS_POR_UNIDAD, calibrar, guardarRitmo, lineaDeVisemas, loQueHablo, ritmoGuardado,
+  type AvisoDePalabra,
 } from '@/lib/clara/visemas'
 import { fraseQueEmpieza, sinAvisos, trasAvisoDePalabra } from '@/lib/clara/audio'
 import { elegirVoz, trasUnErrorDeVoz, vocesEnCastellano } from '@/lib/clara/voces'
@@ -22,7 +23,7 @@ import { elegirVoz, trasUnErrorDeVoz, vocesEnCastellano } from '@/lib/clara/voce
  * - Después de un `cancel()` se esperan ~50 ms antes del próximo `speak()`
  *   (si no, Chrome a veces la descarta).
  * - Un vigía por frase da por terminada la que no avisó a los (duración
- *   estimada + 3 s).
+ *   estimada + el silencio de las puntas + 3 s).
  * - Cada corte de Clara (Callar, el vigía, irse de la página) vacía la cola
  *   y suelta los avisos de la frase ANTES de cancelar: Firefox avisa el corte
  *   con `end` y, con la cola llena, seguiría con la frase siguiente.
@@ -34,9 +35,11 @@ import { elegirVoz, trasUnErrorDeVoz, vocesEnCastellano } from '@/lib/clara/voce
  * línea de visemas; con el aviso de cada palabra (`boundary`, donde lo hay)
  * se vuelve a enganchar sin saltos (la boca nunca va para atrás y espera al
  * principio de la palabra siguiente si va adelantada: lib/clara/audio.ts), y
- * al terminar se calibra cuánto dura una unidad con esta voz. Lo calibrado
- * se guarda por voz para la próxima visita (03/12/2026: antes cada visita
- * arrancaba con 62 ms por unidad y las voces de Windows van a ~82).
+ * al terminar se calibra cuánto dura una unidad con esta voz: del primer
+ * aviso de palabra al último, sin el silencio de las puntas (loQueHablo, en
+ * lib/clara/visemas.ts). Lo calibrado se guarda por voz para la próxima
+ * visita (03/12/2026: antes cada visita arrancaba con 62 ms por unidad;
+ * Helena, la de Windows, habla a ~71).
  */
 
 /** Una voz para elegir en Ajustes. */
@@ -70,6 +73,12 @@ const CLAVE_VOZ = 'clara-voz'
 const ESPERA_VOCES_MS = 1500
 const ESPERA_PRIMERA_MS = 1500
 const MARGEN_FRASE_MS = 3000
+/**
+ * Lo que puede callar la voz entre el `start` y el `end` además de lo que
+ * habla (Helena: 150 ms antes de que se oiga y 750 después): el vigía cuenta
+ * con eso, porque los ms por unidad son ahora los de lo que habla.
+ */
+const SILENCIO_DE_LA_FRASE_MS = 1000
 const PAUSA_TRAS_CANCELAR_MS = 50
 const BOUNDARY_A_TIEMPO_MS = 300
 
@@ -227,6 +236,8 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
     let inicio = 0
     // Si llegó a tiempo el primer aviso de palabra (null: todavía ninguno).
     let conAvisos: boolean | null = null
+    // Los avisos de palabra de esta frase (para calibrar el ritmo con lo que habla de verdad).
+    const avisos: AvisoDePalabra[] = []
 
     u.onstart = () => {
       if (actual.current !== u) return
@@ -236,7 +247,7 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
       reloj.current.frases += 1
       setFraseActual(frase.mostrar)
       clearTimeout(vigia.current)
-      // Si nunca avisa que terminó, se la da por terminada.
+      // Si nunca avisa que terminó, se la da por terminada (con el silencio de las puntas: no se corta).
       vigia.current = setTimeout(() => {
         if (actual.current !== u) return
         soltarActual()
@@ -244,7 +255,7 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
         ultimoCancel.current = performance.now()
         reloj.current.frase = null
         siguiente()
-      }, estimado + MARGEN_FRASE_MS)
+      }, estimado + SILENCIO_DE_LA_FRASE_MS + MARGEN_FRASE_MS)
     }
     u.onboundary = e => {
       if (actual.current !== u || !inicio) return
@@ -256,6 +267,7 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
         conAvisos = ahora - inicio <= BOUNDARY_A_TIEMPO_MS
         if (!conAvisos && f) reloj.current.frase = sinAvisos(f, ahora)
       }
+      avisos.push({ ms: ahora - inicio, indice: e.charIndex })
       if (!conAvisos || !f) return
       // Se re-engancha con la palabra sin saltar (antes la boca volvía para atrás y repetía letras).
       reloj.current.frase = trasAvisoDePalabra(f, e.charIndex, ahora)
@@ -264,7 +276,9 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
       if (actual.current !== u) return
       const dura = performance.now() - inicio
       if (inicio && dura > 200) {
-        msPorUnidad.current = calibrar(msPorUnidad.current, dura, unidadesDeFrase(frase.hablar))
+        // Con lo que habló de verdad (sin el silencio del principio y del final).
+        const hablo = loQueHablo(frase.hablar, dura, conAvisos === true ? avisos : null)
+        if (hablo) msPorUnidad.current = calibrar(msPorUnidad.current, hablo.duracionMs, hablo.unidades)
         avisaPalabras.current = conAvisos === true
         guardarRitmos(guardarRitmo(leerRitmos(), voz.voiceURI, { ms: msPorUnidad.current, avisos: avisaPalabras.current }))
       }

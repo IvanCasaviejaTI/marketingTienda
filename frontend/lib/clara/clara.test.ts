@@ -8,8 +8,8 @@
 import { statSync } from 'fs'
 import { MAX_FRASE, limpiarParaHablar, partirEnFrases, sinMarkdown } from './frases'
 import {
-  BOCAS, acercar, bocaPath, calibrar, guardarRitmo, lineaDeVisemas, medidas, msDeIndice, ritmoGuardado, unidadesDeFrase,
-  visemaDeLetra, visemaEn,
+  BOCAS, SILENCIO_DE_LAS_PUNTAS_MS, acercar, bocaPath, calibrar, guardarRitmo, lineaDeVisemas, loQueHablo, medidas, msDeIndice,
+  ritmoGuardado, unidadesDeFrase, visemaDeLetra, visemaEn,
   type Boca, type Visema,
 } from './visemas'
 import { elegirVoz, normalizarIdioma, trasUnErrorDeVoz, vocesEnCastellano, type VozLike } from './voces'
@@ -604,6 +604,23 @@ igual('…entre 35 y 110', ritmoGuardado('{"v":{"ms":500,"avisos":false}}', 'v')
 let muchas: string | null = null
 for (let i = 0; i < 20; i++) muchas = guardarRitmo(muchas, `voz-${i}`, { ms: 70, avisos: false })
 igual('se recuerdan las últimas 12 voces', [Object.keys(JSON.parse(muchas!)).length, ritmoGuardado(muchas, 'voz-0'), !!ritmoGuardado(muchas, 'voz-19')], [12, null, true])
+
+console.log('La voz del navegador: el ritmo, sin el silencio de las puntas')
+// Revisión del 03/12/2026: de start a end Helena suena de 120 a 3110 ms y el end llega a los 3897 (750 ms de
+// silencio al final): calibrando con eso daba 82 ms por unidad y la boca iba un 17 % más lenta que la voz.
+const avisosHelena = HELENA.map(([indice, ms]) => ({ ms, indice }))
+const habloHelena = loQueHablo(FRASE3D, 3897, avisosHelena)!
+const ritmoHelena = habloHelena.duracionMs / habloHelena.unidades
+ok(`con los avisos, Helena habla a unos 70 ms por unidad (${ritmoHelena.toFixed(1)}; de start a end daba ${(3897 / unidadesDeFrase(FRASE3D)).toFixed(1)})`,
+  ritmoHelena > 66 && ritmoHelena < 75)
+let calibradoHelena = 62
+for (let i = 0; i < 8; i++) calibradoHelena = calibrar(calibradoHelena, habloHelena.duracionMs, habloHelena.unidades)
+ok(`…y frase tras frase se calibra ahí, no en 82 (${calibradoHelena.toFixed(1)})`, Math.abs(calibradoHelena - ritmoHelena) < 1)
+igual('con avisos, una frase de una o dos palabras no alcanza para medir: no calibra',
+  [loQueHablo('Hola.', 900, [{ ms: 150, indice: 0 }]), loQueHablo('Hola, vos.', 1300, [{ ms: 150, indice: 0 }, { ms: 700, indice: 6 }])], [null, null])
+igual('una voz que no avisa: de start a end, menos el silencio estimado de las puntas',
+  loQueHablo(FRASE3D, 3897, null), { duracionMs: 3897 - SILENCIO_DE_LAS_PUNTAS_MS, unidades: unidadesDeFrase(FRASE3D) })
+igual('…pero nunca menos del 60 %, y con menos de 200 ms nada', [loQueHablo('Sí.', 500, null)!.duracionMs, loQueHablo('Sí.', 150, null)], [300, null])
 
 console.log('La cara 3D: resortes y ruido')
 const xr = [0], vr = [0]

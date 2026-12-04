@@ -127,11 +127,52 @@ export function calibrar(msPorUnidad: number, duracionMs: number, unidades: numb
   return Math.min(110, Math.max(35, 0.5 * msPorUnidad + 0.5 * medido))
 }
 
+/** Un aviso de palabra de la voz (`boundary`): a cuántos ms del `start` llegó y en qué letra empieza la palabra. */
+export type AvisoDePalabra = { ms: number; indice: number }
+
+/**
+ * Cuánto se estima que calla una voz que no avisa palabras, sumando antes de
+ * que se oiga (el `start` llega antes) y después de la última sílaba (el
+ * `end` llega después). Con Microsoft Helena son 150 y 750 ms, pero Helena
+ * avisa; las que no avisan (las de Google en Chrome) cortan antes.
+ */
+export const SILENCIO_DE_LAS_PUNTAS_MS = 400
+/** Con menos unidades que esto entre el primer aviso y el último, la frase es muy corta para medir el ritmo. */
+export const UNIDADES_PARA_MEDIR = 8
+
+/**
+ * Cuánto habló de verdad la voz en una frase, para calibrar los ms por
+ * unidad: sin el silencio de las puntas. Con la duración de `start` a `end`
+ * (como antes) Helena daba 82 ms por unidad y habla a unos 70, así que la boca
+ * iba un 17 % más lenta que la voz (revisión del 03/12/2026).
+ * - Si la voz avisa palabras (`avisos`, en el orden en que llegaron): del
+ *   primer aviso al último. Si no alcanza (una frase de una o dos palabras),
+ *   null: esa frase no calibra.
+ * - Si no avisa (`avisos` null): de `start` a `end`, menos el silencio
+ *   estimado (y nunca menos del 60 %).
+ */
+export function loQueHablo(
+  texto: string, duracionMs: number, avisos: readonly AvisoDePalabra[] | null,
+): { duracionMs: number; unidades: number } | null {
+  if (avisos) {
+    if (avisos.length < 2) return null
+    const linea = lineaDeVisemas(texto, 1)
+    const primero = avisos[0]
+    const ultimo = avisos[avisos.length - 1]
+    const unidades = msDeIndice(linea, ultimo.indice) - msDeIndice(linea, primero.indice)
+    const dura = ultimo.ms - primero.ms
+    return unidades >= UNIDADES_PARA_MEDIR && dura > 0 ? { duracionMs: dura, unidades } : null
+  }
+  const unidades = unidadesDeFrase(texto)
+  if (!(unidades > 0) || !(duracionMs > 200)) return null
+  return { duracionMs: Math.max(duracionMs * 0.6, duracionMs - SILENCIO_DE_LAS_PUNTAS_MS), unidades }
+}
+
 /**
  * Lo que se aprendió de cada voz del navegador, para la próxima visita: los
  * ms por unidad (cuánto tarda en decir una letra) y si avisa cada palabra.
- * Así la primera frase ya arranca con el ritmo de esa voz (las de Windows
- * van a unos 82 ms por unidad y el valor de arranque es 62).
+ * Así la primera frase ya arranca con el ritmo de esa voz (Helena, la de
+ * Windows, habla a unos 70 ms por unidad y el valor de arranque es 62).
  */
 export type RitmoDeVoz = { ms: number; avisos: boolean }
 
