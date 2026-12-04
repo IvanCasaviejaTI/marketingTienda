@@ -5,6 +5,25 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 
+# Lo que decía el rol Usuario cuando arrancaba vacío (migración 0014). Ya no
+# es así: hoy trae los permisos operativos de DEFAULT_ROLES, pero en las
+# bases viejas la descripción quedó, y el alta mostraba «Arranca sin
+# permisos» al lado de un rol con 20 (H-147 / H-061, 04/12/2026).
+_DESCRIPCION_VIEJA_DE_USUARIO = "Arranca sin permisos — se le arman a medida desde su perfil"
+
+
+async def corregir_descripciones_viejas(conn: AsyncConnection) -> None:
+    """Pone la descripción de hoy al rol Usuario solo si sigue con la vieja
+    de fábrica: si alguien la escribió a mano, no se toca. Idempotente."""
+    from app.models.role import DEFAULT_ROLES
+
+    actual = next(r["description"] for r in DEFAULT_ROLES if r["name"] == "Usuario")
+    await conn.execute(
+        text("UPDATE roles SET description = :nueva WHERE name = 'Usuario' AND description = :vieja"),
+        {"nueva": actual, "vieja": _DESCRIPCION_VIEJA_DE_USUARIO},
+    )
+
+
 async def migrate_roles(conn: AsyncConnection) -> None:
     """Create roles table and seed default roles if they don't exist."""
     from app.models.role import DEFAULT_ROLES
@@ -61,6 +80,7 @@ async def migrate_roles(conn: AsyncConnection) -> None:
         WHERE role_id = (SELECT id FROM roles WHERE name = 'Editor')
     """))
     await conn.execute(text("DELETE FROM roles WHERE name = 'Editor'"))
+    await corregir_descripciones_viejas(conn)
 
     # --- Backfill: users.permissions ahora es la fuente de verdad -----------
     # Solo toca usuarios cuyo permissions sigue en el default '[]' — si ya
