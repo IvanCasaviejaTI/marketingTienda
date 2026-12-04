@@ -166,6 +166,21 @@ export function topeDeLaFrase(f: FraseQueSuena, ahora: number): number {
   return f.tope.ms + Math.max(0, ahora - f.tope.hasta)
 }
 
+/** Esperando la palabra siguiente, la boca queda este tanto antes de su principio (con los labios en reposo). */
+export const ESPERA_EN_REPOSO_MS = 50
+
+/**
+ * En qué ms de la línea va la boca de la cara dibujada (el respaldo sin
+ * WebGL): el de la voz, pero esperando que la voz empiece la palabra
+ * siguiente se queda ESPERA_EN_REPOSO_MS antes de su principio, como la 3D.
+ * En el tope mismo ya está la primera letra de la palabra que viene: la boca
+ * quedaba abierta en silencio, en la coma o en el punto (revisión del
+ * 03/12/2026, con los avisos de Microsoft Helena).
+ */
+export function msDeLaBocaDibujada(f: FraseQueSuena, ahora: number): number {
+  return Math.min(msDeLaFrase(f, ahora), topeDeLaFrase(f, ahora) - ESPERA_EN_REPOSO_MS)
+}
+
 /**
  * La frase después de que la voz avisó que empieza la palabra de la letra
  * `indice`: el reloj apunta a esa palabra pero arranca de donde iba la boca

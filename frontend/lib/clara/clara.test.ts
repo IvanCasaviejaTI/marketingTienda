@@ -37,7 +37,7 @@ import { AMPLITUD, Captura, LIMITE_DE_HUESO, anguloLimitado, limitarGiro } from 
 import type { Cara } from './estado'
 import {
   aPedir, bordesDeLaVoz, envolvente, esElTopeDelDia, estirarLinea, formatoDeGrabacion, fraseQueEmpieza, lineaParaElAudio, marcar,
-  msDeLaFrase, nivelDeLaFrase, palabraSiguiente, sinAvisos, topeDeLaFrase, trasAvisoDePalabra,
+  msDeLaBocaDibujada, msDeLaFrase, nivelDeLaFrase, palabraSiguiente, sinAvisos, topeDeLaFrase, trasAvisoDePalabra,
   nivelEn, queHacerConLaPrimera, remuestrear, trasUnFalloDelServidor, wavPcm16, type FraseEnCola,
 } from './audio'
 import {
@@ -621,6 +621,40 @@ igual('con avisos, una frase de una o dos palabras no alcanza para medir: no cal
 igual('una voz que no avisa: de start a end, menos el silencio estimado de las puntas',
   loQueHablo(FRASE3D, 3897, null), { duracionMs: 3897 - SILENCIO_DE_LAS_PUNTAS_MS, unidades: unidadesDeFrase(FRASE3D) })
 igual('…pero nunca menos del 60 %, y con menos de 200 ms nada', [loQueHablo('Sí.', 500, null)!.duracionMs, loQueHablo('Sí.', 150, null)], [300, null])
+
+console.log('La cara dibujada (el respaldo sin WebGL) esperando la palabra siguiente')
+// Dónde calla Helena en esa frase (el WAV de SAPI, corrido 40 ms al reloj del navegador): antes de «Hola», la
+// coma, el punto y después de «hoy». Antes la boca dibujada se quedaba abierta ahí: en la «o» de «Hola» antes
+// de que sonara, en la «s» de «soy» durante la coma y en la «e» de «En» durante el punto (revisión del 03/12/2026).
+const SILENCIOS_HELENA: [number, number][] = [[0, 155], [415, 850], [1415, 2320], [3145, 3897]]
+const enSilencio = (a: number, b: number) => SILENCIOS_HELENA.reduce((s, [x, y]) => s + Math.max(0, Math.min(b, y) - Math.max(a, x)), 0)
+const bocaDibujadaQuieta = (msPorUnidad: number, avisos: boolean | null): string[] => {
+  const linea = lineaDeVisemas(FRASE3D, msPorUnidad)
+  let f = fraseQueEmpieza(0, linea, FRASE3D, avisos)
+  let conAv: boolean | null = null
+  let k = 0
+  const malas: string[] = []
+  let corrida: { desde: number; visema: Visema } | null = null
+  const cerrar = (hasta: number) => {
+    if (corrida && hasta - corrida.desde >= 100 && BOCAS[corrida.visema].apertura > 0.1 && enSilencio(corrida.desde, hasta) >= 100)
+      malas.push(`«${corrida.visema}» de ${Math.round(corrida.desde)} a ${Math.round(hasta)} ms`)
+  }
+  for (let t = 0; t <= 3897; t += 1000 / 60) {
+    while (k < HELENA.length && HELENA[k][1] <= t) {
+      const [indice, ms] = HELENA[k++]
+      if (conAv === null) { conAv = ms <= 300; if (!conAv) f = sinAvisos(f, ms) }
+      if (conAv) f = trasAvisoDePalabra(f, indice, ms)
+    }
+    const visema = visemaEn(linea, msDeLaBocaDibujada(f, t))
+    if (!corrida || corrida.visema !== visema) { cerrar(t); corrida = { desde: t, visema } }
+  }
+  cerrar(3897)
+  return malas
+}
+for (const [ms, avisos, cuando] of [[62, null, 'la primera visita'], [62, true, 'sabiendo que avisa'], [71, true, 'con el ritmo calibrado']] as const) {
+  const malas = bocaDibujadaQuieta(ms, avisos)
+  ok(`con los avisos de Helena (${cuando}): nunca queda abierta y quieta en un silencio${malas.length ? ' (' + malas.join(', ') + ')' : ''}`, malas.length === 0)
+}
 
 console.log('La cara 3D: resortes y ruido')
 const xr = [0], vr = [0]

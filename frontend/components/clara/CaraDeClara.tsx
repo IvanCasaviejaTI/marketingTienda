@@ -3,7 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore, type MutableRefObject, type RefObject } from 'react'
 import { BOCAS, BOCA_QUIETA, acercar, bocaPath, igualesBocas, visemaEn, type Boca } from '@/lib/clara/visemas'
 import { EXPRESIONES, caraDe, type EstadoClara } from '@/lib/clara/estado'
-import { msDeLaFrase, nivelDeLaFrase, type FraseQueSuena } from '@/lib/clara/audio'
+import { msDeLaBocaDibujada, nivelDeLaFrase, type FraseQueSuena } from '@/lib/clara/audio'
 import { factorDeVolumen } from '@/lib/clara/escena3d'
 
 /**
@@ -171,7 +171,8 @@ export default function CaraDeClara({
       const f = hablando ? reloj.current.frase : null
       let objetivo = quieta
       if (f) {
-        const ms = msDeLaFrase(f, ahora)
+        // Esperando que la voz empiece la palabra siguiente, la boca queda en la pausa de antes (no abierta en silencio).
+        const ms = msDeLaBocaDibujada(f, ahora)
         const visema = visemaEn(f.linea, ms)
         // Con el audio del servidor, la boca abre según el volumen de verdad.
         const nivel = nivelDeLaFrase(f, ms)

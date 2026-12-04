@@ -33,6 +33,7 @@
  */
 import { silabear, type Silaba, type Vocal } from './silabas'
 import type { Tramo } from './visemas'
+import { ESPERA_EN_REPOSO_MS } from './audio'
 
 /** Los canales que mueve la boca (gestos del avatar), en este orden. */
 export const CANALES_BOCA = [
@@ -389,8 +390,8 @@ export function canalDeBoca(nombre: CanalDeBoca): number {
  */
 export const ADELANTO_MS = 85
 
-/** Esperando la palabra siguiente, la boca queda este tanto antes de su principio (con los labios en reposo). */
-export const ESPERA_EN_REPOSO_MS = 50
+/** Esperando la palabra siguiente, la boca queda este tanto antes de su principio (la misma espera que la cara dibujada). */
+export { ESPERA_EN_REPOSO_MS }
 
 /** El reloj suave de una escena: en qué ms de qué frase va la boca que se ve, y cuánto se adelanta ahora. */
 export type RelojSuave = { ms: number; frase: number; listo: boolean; adelanto: number }
