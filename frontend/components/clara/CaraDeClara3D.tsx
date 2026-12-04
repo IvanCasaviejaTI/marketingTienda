@@ -6,7 +6,7 @@ import { useMovimientoReducido, type RelojDeBoca } from './CaraDeClara'
 import type { EscenaDeClara } from './escena3d'
 import { caraDe, type EstadoClara } from '@/lib/clara/estado'
 import {
-  COLOR_DE_ESTADO, CUADRO_TRABADO_MS, MEDIR_DESDE_MS, MEDIR_DURANTE_MS, MEDIR_SIEMPRE_MS, TANDAS_MALAS_PARA_ACTUAR, caraAlEntrar,
+  COLOR_DE_ESTADO, CuadrosDelDiagnostico, MEDIR_DESDE_MS, MEDIR_DURANTE_MS, MEDIR_SIEMPRE_MS, TANDAS_MALAS_PARA_ACTUAR, caraAlEntrar,
   trasMedir,
   type MotivoDeRespaldo,
 } from '@/lib/clara/escena3d'
@@ -86,45 +86,44 @@ export function useCaraAlEntrar(): '3d' | 'svg' | null {
  * cuadros por segundo, el peor cuadro de cada 100 (p99), los cortes (cuadros
  * de más de 50 ms), los cuadros largos que ve el navegador (LoAF), la placa
  * de video y la calidad. Para leer los números en cualquier compu en vez de
- * discutir si es la máquina o la animación. Se actualiza dos veces por
- * segundo escribiendo el texto (sin React).
+ * discutir si es la máquina o la animación. Cuenta solo la animación: ni la
+ * carga ni el hueco de cambiar de pestaña o de ventana (al volver empieza de
+ * cero: CuadrosDelDiagnostico, en lib/clara/escena3d.ts). Se actualiza dos
+ * veces por segundo escribiendo el texto (sin React).
  */
 function diagnosticoEnPantalla(panel: HTMLElement, escena: EscenaDeClara) {
   const caja = document.createElement('div')
   caja.className = 'clara3d-diagnostico'
   caja.setAttribute('aria-hidden', 'true')
   panel.appendChild(caja)
-  const duraciones = new Float32Array(300)
-  let n = 0
-  let cortes = 0
-  let largos = 0
+  // Los primeros cuadros no cuentan (se están compilando los shaders), igual que en el medidor.
+  const medidas = new CuadrosDelDiagnostico(performance.now())
   let observador: PerformanceObserver | null = null
   try {
-    observador = new PerformanceObserver(l => { largos += l.getEntries().length })
+    observador = new PerformanceObserver(l => { for (const e of l.getEntries()) medidas.cuadroLargo(e.startTime) })
     observador.observe({ type: 'long-animation-frame' })
   } catch {
     observador = null
   }
+  // Al ocultarse la pestaña o volver a verse, de cero: lo de mientras no se veía no es de la animación.
+  const alCambiar = () => medidas.volver(performance.now())
+  document.addEventListener('visibilitychange', alCambiar)
   const reloj = setInterval(() => {
-    const m = Math.min(n, duraciones.length)
-    if (!m) return
-    const v = Array.from(duraciones.subarray(0, m)).sort((a, b) => a - b)
-    const media = v.reduce((s, x) => s + x, 0) / m
+    const r = medidas.resumen()
     const { placa, pixeles, calidad } = escena.info()
-    const linea1 = `${(1000 / media).toFixed(0)} cuadros/s · p99 ${v[Math.floor(m * 0.99)].toFixed(1)} ms · cortes ${cortes}`
-    caja.textContent = [linea1 + (observador ? ` · LoAF ${largos}` : ''), placa, `${pixeles}x · calidad ${calidad}`].join('\n')
+    const linea1 = r
+      ? `${r.cuadrosPorSegundo.toFixed(0)} cuadros/s · p99 ${r.p99.toFixed(1)} ms · cortes ${r.cortes}` + (observador ? ` · LoAF ${r.largos}` : '')
+      : 'midiendo…'
+    caja.textContent = [linea1, placa, `${pixeles}x · calidad ${calidad}`].join('\n')
   }, 500)
-  // Los primeros cuadros no cuentan (se están compilando los shaders), igual que en el medidor.
-  const desde = performance.now() + MEDIR_DESDE_MS
   return {
     cuadro(ms: number) {
-      if (performance.now() < desde) return
-      duraciones[n++ % duraciones.length] = ms
-      if (ms > CUADRO_TRABADO_MS) cortes++
+      medidas.cuadro(ms, performance.now(), document.visibilityState === 'visible')
     },
     soltar() {
       clearInterval(reloj)
       observador?.disconnect()
+      document.removeEventListener('visibilitychange', alCambiar)
       caja.remove()
     },
   }

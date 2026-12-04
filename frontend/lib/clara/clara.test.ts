@@ -27,7 +27,7 @@ import { DICHOS, avisoDeDescarga, dichoDeError, nombreDePila, primerSaludo, salu
 import { bloquesDeTexto, fueraDelCodigo } from './frases'
 import { fuentesValidas } from './eventos'
 import {
-  COLOR_DE_ESTADO, CUADROS_MINIMOS, GESTOS, MEDIR_DESDE_MS, PARPADO, RECORDAR_LENTA_MS, azarFijo, caraAlEntrar,
+  COLOR_DE_ESTADO, CUADROS_MINIMOS, CuadrosDelDiagnostico, GESTOS, MEDIR_DESDE_MS, PARPADO, RECORDAR_LENTA_MS, azarFijo, caraAlEntrar,
   cuadrosPorSegundo, seTraba, factorDeVolumen, suave, trasMedir,
 } from './escena3d'
 import { silabear } from './silabas'
@@ -443,6 +443,34 @@ igual('…y si con la calidad baja se sigue trabando, la dibujada', trasMedir(co
 igual('un corte suelto no es trabarse', seTraba([...cuadros(16.7, 200), 120]), false)
 igual('sin cuadros no se traba', seTraba([]), false)
 ok('se empieza a medir después de compilar', MEDIR_DESDE_MS > 0)
+
+console.log('La cara 3D: el modo diagnóstico (?diagnostico=1) cuenta solo la animación')
+// Revisión del 03/12/2026: tras 4 s en otra pestaña mostraba «30 cuadros/s · cortes 1» con la animación perfecta.
+const dg = new CuadrosDelDiagnostico(0)
+let tdg = 0
+const correrDg = (n: number, ms: number, visible = true) => { for (let i = 0; i < n; i++) { tdg += ms; dg.cuadro(ms, tdg, visible) } }
+dg.cuadroLargo(-300) // el cuadro largo de la carga
+correrDg(240, 1000 / 60)
+const dg1 = dg.resumen()!
+ok(`a 60 por segundo: 60 cuadros/s, sin cortes y sin el LoAF de la carga (${dg1.cuadrosPorSegundo.toFixed(1)}, ${dg1.cortes}, ${dg1.largos})`,
+  Math.round(dg1.cuadrosPorSegundo) === 60 && dg1.cortes === 0 && dg1.largos === 0)
+// Otra pestaña 4 s: al ocultarse y al volver empieza de cero; el primer cuadro trae el hueco.
+dg.volver(tdg)
+tdg += 4000
+dg.volver(tdg)
+correrDg(1, 4000 + 1000 / 60)
+correrDg(90, 1000 / 60)
+const dg2 = dg.resumen()!
+ok(`al volver de otra pestaña: 60 cuadros/s y ningún corte (${dg2.cuadrosPorSegundo.toFixed(1)}, ${dg2.cortes})`, Math.round(dg2.cuadrosPorSegundo) === 60 && dg2.cortes === 0)
+correrDg(1, 4000)
+correrDg(30, 1000 / 60, false)
+ok('un cuadro de un segundo o más (la compu dormida) y los de la pestaña oculta no cuentan', dg.resumen()!.cortes === 0 && Math.round(dg.resumen()!.cuadrosPorSegundo) === 60)
+correrDg(1, 120)
+dg.cuadroLargo(tdg - 120)
+const dg3 = dg.resumen()!
+ok(`un corte de verdad sí cuenta, y su cuadro largo también (${dg3.cortes}, ${dg3.largos}, ${dg3.cuadrosPorSegundo.toFixed(1)} cuadros/s)`,
+  dg3.cortes === 1 && dg3.largos === 1 && dg3.cuadrosPorSegundo < 60 && dg3.p99 >= 16)
+igual('sin cuadros todavía: nada que mostrar', new CuadrosDelDiagnostico(0).resumen(), null)
 
 console.log('La cara 3D: gestos')
 for (const cara of Object.keys(GESTOS) as Array<keyof typeof GESTOS>) {

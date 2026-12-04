@@ -171,5 +171,68 @@ export const MEDIR_SIEMPRE_MS = 5000
 /** Cuántas tandas malas seguidas hacen falta para bajar la calidad o pasar a la cara dibujada. */
 export const TANDAS_MALAS_PARA_ACTUAR = 2
 
+// ---------------------------------------------------------------------------
+// El modo diagnóstico (/clara?diagnostico=1)
+// ---------------------------------------------------------------------------
+
+/** Cuántos cuadros recuerda el diagnóstico (los últimos ~5 s a 60 por segundo). */
+export const CUADROS_DEL_DIAGNOSTICO = 300
+/** Un cuadro de esto o más no es de la animación: la pestaña estuvo oculta o la compu, dormida. */
+export const CUADRO_FUERA_MS = 1000
+
+export type ResumenDelDiagnostico = { cuadrosPorSegundo: number; p99: number; cortes: number; largos: number }
+
+/**
+ * Lo que cuenta el modo diagnóstico: los cuadros por segundo, el peor de cada
+ * 100 (p99), los cortes (cuadros de más de 50 ms) y los cuadros largos que ve
+ * el navegador (LoAF). Sirve para decidir con Ivan si el problema es la
+ * máquina o la animación, así que cuenta solo lo que es de la animación
+ * (revisión del 03/12/2026): ni la carga, ni el hueco de cambiar de pestaña o
+ * de ventana (al volver empieza de cero), ni un cuadro de un segundo o más.
+ * Los cuadros por segundo son los cuadros contados sobre el tiempo que
+ * tardaron (antes, un solo hueco de 4 s hundía el promedio a 30).
+ */
+export class CuadrosDelDiagnostico {
+  private duraciones = new Float32Array(CUADROS_DEL_DIAGNOSTICO)
+  private n = 0
+  private cortes = 0
+  private largos = 0
+  /** Desde cuándo se cuenta (el reloj de la página, ms). */
+  private desde: number
+
+  constructor(ahora: number, esperaMs = MEDIR_DESDE_MS) {
+    this.desde = ahora + esperaMs
+  }
+
+  /** Un cuadro que tardó `ms` y terminó en `ahora`; `visible`: si la página se ve. */
+  cuadro(ms: number, ahora: number, visible: boolean): void {
+    if (!visible || ahora < this.desde || !(ms > 0) || ms >= CUADRO_FUERA_MS) return
+    this.duraciones[this.n++ % this.duraciones.length] = ms
+    if (ms > CUADRO_TRABADO_MS) this.cortes++
+  }
+
+  /** Un cuadro largo que vio el navegador (LoAF), que empezó en `inicio`: cuenta si es de la animación. */
+  cuadroLargo(inicio: number): void {
+    if (inicio >= this.desde) this.largos++
+  }
+
+  /** La página se ocultó o volvió a verse: se empieza de cero (y se esperan unos cuadros). */
+  volver(ahora: number, esperaMs = MEDIR_DESDE_MS): void {
+    this.n = 0
+    this.cortes = 0
+    this.largos = 0
+    this.desde = ahora + esperaMs
+  }
+
+  /** Lo que se muestra, o null si todavía no hay cuadros contados. */
+  resumen(): ResumenDelDiagnostico | null {
+    const m = Math.min(this.n, this.duraciones.length)
+    if (!m) return null
+    const v = Array.from(this.duraciones.subarray(0, m)).sort((a, b) => a - b)
+    const total = v.reduce((s, x) => s + x, 0)
+    return { cuadrosPorSegundo: (m * 1000) / total, p99: v[Math.min(m - 1, Math.floor(m * 0.99))], cortes: this.cortes, largos: this.largos }
+  }
+}
+
 /** Por qué se dejó la cara 3D (para el log de la consola y las pruebas). */
 export type MotivoDeRespaldo = 'sin_webgl' | 'no_cargo' | 'lenta' | 'error'
