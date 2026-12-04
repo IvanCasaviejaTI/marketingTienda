@@ -664,6 +664,10 @@ async def foto_de_publicacion(url: str, sku: str | None = None, nombre: str | No
     return foto
 
 
+# La foto de un producto en una cadena anda en 1 o 2 megapíxeles; 20 es de sobra.
+MAX_PIXELES_FOTO = 20_000_000
+
+
 def _miniatura(datos: bytes) -> bytes | None:
     """La foto achicada a LADO_MINIATURA, en JPEG: así cada una le cuesta a la
     IA unos 130 tokens. None si no es una imagen."""
@@ -672,6 +676,11 @@ def _miniatura(datos: bytes) -> bytes | None:
     try:
         img = Image.open(io.BytesIO(datos))
         img.seek(0)
+        # Antes de abrirla en memoria (revisión de seguridad, 03/12/2026): un
+        # PNG de 200 KB puede declarar 13.000 × 13.000 píxeles, y convertirlo
+        # pedía unos 700 MB y tiraba el servidor.
+        if img.width * img.height > MAX_PIXELES_FOTO:
+            return None
         img = img.convert("RGB")
         img.thumbnail((LADO_MINIATURA, LADO_MINIATURA))
         salida = io.BytesIO()
@@ -757,13 +766,26 @@ def _recordar_en_pantalla(url: str, jpeg: bytes | None) -> None:
 
 
 async def guardar_foto(db, url: str, jpeg: bytes) -> bool:
-    """La deja guardada para siempre, si entra en la base. True si quedó."""
+    """La deja guardada para siempre, si entra en la base. True si quedó.
+
+    Solo la foto de un producto que está en alguna lista (WatchlistItem.imagen):
+    el link lo puede mandar cualquiera con acceso a las listas, y antes cada
+    link nuevo quedaba guardado para siempre, así que alguien podía llenar la
+    base con fotos inventadas y frenar las cargas de toda la plataforma
+    (revisión de seguridad, 03/12/2026). Las demás se muestran igual, desde la
+    memoria."""
+    from sqlalchemy import select
     from sqlalchemy.dialects.postgresql import insert
 
     from app.models.foto_de_cadena import FotoDeCadena
+    from app.models.watchlist_item import WatchlistItem
     from app.services.espacio import hay_lugar
 
-    if len(url) > 500 or not await hay_lugar(db, len(jpeg)):
+    if len(url) > 500:
+        return False
+    if (await db.execute(select(WatchlistItem.id).where(WatchlistItem.imagen == url).limit(1))).first() is None:
+        return False
+    if not await hay_lugar(db, len(jpeg)):
         return False
     await db.execute(insert(FotoDeCadena).values(
         url_hash=clave_de_foto(url), url=url, jpeg=jpeg, tamano=len(jpeg),

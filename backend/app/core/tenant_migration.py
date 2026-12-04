@@ -83,15 +83,15 @@ async def migrate_roles(conn: AsyncConnection) -> None:
     # Si no, promover el primer usuario creado en caso de que no haya ningún superusuario.
     first_su_email = os.environ.get("FIRST_SUPERUSER_EMAIL", "").strip().lower()
     if first_su_email:
+        # Solo la cuenta MÁS VIEJA con ese mail (revisión de seguridad,
+        # 03/12/2026): los mails se guardan respetando mayúsculas, así que un
+        # admin podía crear «IVAN@…» y en el próximo arranque quedaba de
+        # superadmin, con una contraseña elegida por él.
         await conn.execute(text("""
             UPDATE users
             SET is_superuser = TRUE,
                 role_id = (SELECT id FROM roles WHERE name = 'Superadmin' LIMIT 1)
-            WHERE LOWER(email) = :email
-              AND (
-                NOT EXISTS (SELECT 1 FROM users WHERE is_superuser = TRUE)
-                OR LOWER(email) = :email
-              )
+            WHERE id = (SELECT id FROM users WHERE LOWER(email) = :email ORDER BY id LIMIT 1)
         """), {"email": first_su_email})
     else:
         await conn.execute(text("""

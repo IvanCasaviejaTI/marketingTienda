@@ -549,6 +549,11 @@ def _celda(v) -> str:
     if isinstance(v, date):
         return v.strftime("%Y-%m") if v.day == 1 else v.isoformat()
     t = str(v)
+    # Un texto que empieza con = + - @ Excel lo toma como fórmula al abrir el
+    # CSV: se le antepone un apóstrofo (revisión de seguridad, 03/12/2026).
+    # Solo a textos: los números negativos quedan como están.
+    if isinstance(v, str) and t[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        t = "'" + t
     return '"' + t.replace('"', '""') + '"' if any(c in t for c in (";", '"', "\n")) else t
 
 

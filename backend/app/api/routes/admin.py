@@ -29,7 +29,7 @@ from app.models.audit_log import AuditLog
 from app.models.cenefa_job import CenefaJob
 from app.models.calendario import CalendarioTarea
 from app.models.local_asignacion import LocalAsignacion
-from app.models.role import Role, ALL_PERMISSIONS, is_view_permission
+from app.models.role import Role, ALL_PERMISSIONS, SOLO_A_MANO, is_view_permission
 from app.core import alcance, externos
 from app.core.mundos import MUNDOS, mundos_de, mundos_iniciales, mundos_que_no_puede_dar
 from app.core.tableros import tablero_de
@@ -72,6 +72,12 @@ async def _check_not_protected_admin(current_user: User, target_user: User, db: 
         raise HTTPException(status_code=403, detail="Solo el Super Admin puede modificar esta cuenta")
     if _ADMIN_TIER_PERMISSIONS & set(target_user.permissions or []):
         raise HTTPException(status_code=403, detail="No podés modificar a otro administrador")
+    # Quien ve Clientes VIP, y las cuentas de agente (clave fija, como la de
+    # Valentina), solo las toca el Super Admin (revisión de seguridad,
+    # 03/12/2026): un admin que les cambiara la contraseña o el mail se
+    # quedaba con su acceso a los datos confidenciales.
+    if SOLO_A_MANO & set(target_user.permissions or []) or getattr(target_user, "clave_fija", False):
+        raise HTTPException(status_code=403, detail="Solo el Super Admin puede modificar esta cuenta")
     if target_user.role_id is not None:
         role = await db.get(Role, target_user.role_id)
         if role and role.name == "Admin":
