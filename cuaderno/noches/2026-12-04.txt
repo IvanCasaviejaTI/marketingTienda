@@ -1,3 +1,4 @@
 empezo=2026-12-04T05:00Z
-latido=2026-12-04T05:54Z
-trabajado_min=54
+latido=2026-12-04T06:10Z
+trabajado_min=70
+termino=2026-12-04T06:10Z
