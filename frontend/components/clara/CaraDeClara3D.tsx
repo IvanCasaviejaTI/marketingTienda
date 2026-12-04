@@ -347,7 +347,7 @@ export default function CaraDeClara3D({
       {/* El lienzo de la escena lo agrega el efecto (uno nuevo en cada intento). */}
       <div className="clara3d-hud" aria-hidden>
         <div className="lineas" />
-        <div className="barrido" />
+        <div className="barrido-marco"><div className="barrido" /></div>
         <div className="esquinas">
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" stroke="currentColor" strokeWidth="1.6">
             <path d="M0 9 V0 H9" vectorEffect="non-scaling-stroke" />
@@ -399,9 +399,15 @@ const ESTILOS = `
 .clara3d-hud { position: absolute; inset: 0; z-index: 2; pointer-events: none; color: var(--acento); }
 /* El marco anima solo transform y opacity (los corre el compositor). Antes el barrido animaba «top»,
    las ondas «height» y había mezclas (mix-blend-mode, backdrop-filter) encima del lienzo: la página se
-   recalculaba entera en cada cuadro y duplicaba el trabajo de la placa de video (medido el 03/12/2026). */
+   recalculaba entera en cada cuadro (medido el 03/12/2026). La mezcla «screen» del barrido, además, nunca
+   llegó a la cara: el HUD (z-index) es un grupo aparte y se mezclaba con nada. Al pasar, el barrido teñía
+   la cara con una franja de borde recto; ahora una máscara quieta deja la cara afuera (el hueco sigue a la
+   cabeza, --cabeza-y) y la franja se ve solo alrededor, sobre el fondo (revisión del 03/12/2026). */
 .clara3d-hud .lineas { position: absolute; inset: 0; opacity: .5;
   background: repeating-linear-gradient(0deg, rgba(255,255,255,.03) 0 1px, transparent 1px 3px); }
+.clara3d-hud .barrido-marco { position: absolute; inset: 0; overflow: hidden;
+  -webkit-mask-image: radial-gradient(closest-side at 50% calc(var(--cabeza-y) + 8%), transparent 62%, #000 100%);
+  mask-image: radial-gradient(closest-side at 50% calc(var(--cabeza-y) + 8%), transparent 62%, #000 100%); }
 .clara3d-hud .barrido { position: absolute; left: 0; right: 0; height: 22%; top: 0; opacity: .45; will-change: transform;
   transform: translateY(-100%);
   background: linear-gradient(180deg, transparent, var(--acento-suave) 70%, rgba(255,255,255,.08) 98%, transparent);
