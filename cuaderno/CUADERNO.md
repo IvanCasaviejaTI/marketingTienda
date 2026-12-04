@@ -5,7 +5,7 @@ plataforma con las cuentas del equipo, la agencia y un local. Lo mantiene el
 Equipo nocturno cada noche (ver `.claude/skills/cuaderno-de-hallazgos/SKILL.md`
 en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detalle.
 
-**Resumen:** 102 abiertos · 3 en curso (rama `nocturno/2026-12-03`, PR #125: «hoy» en Uruguay, H-133, H-134) · 40 hechos · 1 descartado. Última noche: 04/12/2026 (viernes): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular y una pieza que vence ese día; zona «Administración, perfil, ayuda, Don Tino»: alta de una persona y sus permisos por pantalla, «¿Olvidaste tu contraseña?» en el celular, Don Tino; barrido con datos en notebook y celular claro, 210 capturas, 75 alertas: las 2 🔴 son falsas, «/descargas/precios» es la página pública del link firmado de Valentina y solo dice «Este link no sirve»). 1 nuevo: H-142 🟡. Pasan a Hechos H-055 y H-089 (ya no pasan con lo de día: #108/#127). Noche anterior: 03/12/2026 (jueves): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular; zona «Materiales, precios, cenefas»; barrido con datos en notebook y celular claro), Lucía (revisión visual) y Martina a ciegas (pedir un video a la agencia: lograda con dificultad; cenefas de Redexpres: no terminada). 6 nuevos: H-141 🟠 (contraseña en la dirección si el login no terminó de cargar), H-138 🟠, H-137 🟡, H-139 🟡, H-140 🟡, H-136 ⚪. Pasan a Hechos H-002, H-131, H-135 (confirmados en pantalla), H-094 y H-098 (ya no pasan). Antes: 01/12, 5 nuevos (H-131…H-135).
+**Resumen:** 107 abiertos · 5 en curso (PR #125 `nocturno/2026-12-03`: «hoy» en Uruguay, H-133, H-134; `nocturno/2026-12-04`: pedido de Ivan y H-141) · 40 hechos · 1 descartado. Última noche: 04/12/2026 (viernes): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular y una pieza que vence ese día; zona «Administración, perfil, ayuda, Don Tino»: alta de una persona y sus permisos por pantalla, «¿Olvidaste tu contraseña?» en el celular, Don Tino; barrido con datos en notebook y celular claro, 210 capturas, 75 alertas: las 2 🔴 son falsas, «/descargas/precios» es la página pública del link firmado de Valentina y solo dice «Este link no sirve»). 6 nuevos: H-147 🟠 (Martina a ciegas: alta que queda «automática» sin querer), H-143 🟠 (Lucía), H-142 🟡, H-144 🟡, H-145 🟡, H-146 🟡. Martina: alta de una persona lograda con dificultad (~23 pasos, 4/7); la agencia en el celular revisó qué le corrigieron (7 pasos, 6/7). Pasan a Hechos H-055 y H-089 (ya no pasan con lo de día: #108/#127). Noche anterior: 03/12/2026 (jueves): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular; zona «Materiales, precios, cenefas»; barrido con datos en notebook y celular claro), Lucía (revisión visual) y Martina a ciegas (pedir un video a la agencia: lograda con dificultad; cenefas de Redexpres: no terminada). 6 nuevos: H-141 🟠 (contraseña en la dirección si el login no terminó de cargar), H-138 🟠, H-137 🟡, H-139 🟡, H-140 🟡, H-136 ⚪. Pasan a Hechos H-002, H-131, H-135 (confirmados en pantalla), H-094 y H-098 (ya no pasan). Antes: 01/12, 5 nuevos (H-131…H-135).
 
 > Arranque (24/11/2026): los confirmados salen del primer recorrido de prueba
 > del entorno y de leer el código; los «para confirmar» salen del mapa de la
@@ -17,6 +17,8 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 > **Pedido de Ivan (01/12, 14:35, por Claude de día), primero en la lista:** mándenle un mensaje corto y cálido a F. Gómez, de Tienda Inglesa, para darle ánimo: hoy fue un día feo. Firmado por el Escuadrón. La casilla es el usuario «fgomez» en el mismo dominio que la casilla de trabajo de Ivan (no va escrita entera: el cuaderno es público). Si sus reglas de correo no les dejan escribirle a alguien nuevo, avísenle a Ivan.
 
 ## En curso
+
+**Noche del 04/12** (rama `nocturno/2026-12-04`): 1) pedido de Ivan del 03/12: A PRODUCCIÓN publica de una (skill `correo-del-equipo`, README y CLAUDE.md; VERDE); 2) H-141 (la contraseña no queda en la dirección: `method="post"` en los formularios de entrada; Bruno programando). Lugar para una tercera (ver «Orden del 04/12 noche» en Abiertos). H-141 sigue descripto en Abiertos hasta que entre a `main`.
 
 **Noche del 03/12** (rama `nocturno/2026-12-03`; pedido de Ivan del 01/12; las tres en VERDE, PR #125, informe enviado): 1) que «hoy» use el día de Uruguay (`hoyIso()`/`diaDeHoy()` de `frontend/lib/calendario/fechas.ts` desde `diaEnUruguay()`, con prueba de la medianoche); 2) H-133 (pestañas de Tinín cortadas en el celular); 3) H-134 («Arrastrá» en el celular en Validación de RRSS). Sofía confirmó en pantalla el 03/12 que H-133 y H-134 seguían pasando. Siguen descriptos en Abiertos hasta que entren a `main`.
 
@@ -55,6 +57,8 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 
 > **Orden del 01/12 noche** (hasta tres mejoras en una rama; fuera de «Tarjetas»: ficha, revisión y entrega, H-089, H-094, H-097, H-113, H-114, H-123, H-127, H-128, H-135; H-005 espera a «Tarjetas»): 1) Materiales se lee (H-002); 2) pedidos con nombre propio (H-131); 3) «vence hoy» en Mis tareas (H-132); 4) «1 acción» y plurales que quedaron (H-029, parte de H-061); 5) letra gris y botones apagados en Diccionario, Convertidor y Cuentas (H-069, H-116); 6) Tinín y RRSS en el celular (H-133, H-134).
 
+> **Orden del 04/12 noche** (fuera de lo En curso, de la zona revisión/tarjetas si Tomás la frena y de Clara mientras esté abierto el PR #140): 1) dar de alta sin sorpresas (H-147 + la parte de alta de H-061: clave a la vista, «automática» que se ve y se saca, «Arranca sin permisos · 20 permisos»); 2) Clara: que se vea cómo empezar (H-143; el botón vive en `app/(dashboard)/clara/page.tsx`, que el #140 no toca, pero toca `CaraDeClara*.tsx`: Tomás confirma); 3) Historial de generaciones usable en el celular (H-138); después: H-142 y resto de H-132 (zona tarjetas), H-137, cenefas (H-115 + H-112 + H-050), menú y celular (H-140, H-139, H-026, H-145, H-146), H-144.
+
 > **Orden del 03/12 noche** (fuera de lo En curso): 1) la contraseña no queda en la dirección (H-141, 🟠 seguridad, chico: `method="post"` en los tres formularios de entrada); 2) Historial de generaciones usable en el celular (H-138); 3) pedir «Otra cosa» sin que la agencia lea «sin detalles» (H-137, con lo de Martina en H-047); 4) cenefas sin dudas al cargar (H-115 + H-112 + H-050, paquete); 5) la tarjeta dice «vence hoy» (resto de H-132, zona «Tarjetas» libre); 6) menú y celular (H-140, H-139, H-026); 7) el resto, como estaba.
 
 ### H-141 · Si la página de entrada todavía no terminó de cargar, al tocar «Ingresar» el mail y la contraseña quedan escritos en la barra de direcciones
@@ -83,6 +87,15 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** capturas m-agencia2 y 033 de Lucía; 062 de Martina.
 - **Visto:** 26/11 (Lucía, Martina y Ramiro) · procesos P19, P25, P29 · 26/11 noche (sigue: «Revisar la versión 1 de Entrega», «¡Aprobada! Era la última fase», avisos «versión 2 de Entrega») · 27/11 (sigue: aviso «entregó la versión 1 de Entrega en…», «Revisar la versión 1 de Entrega», «¡Aprobada! Era la última fase») · 01/12 (sigue: «Revisar la versión 1 de Entrega», aviso «entregó la versión 1 de Entrega en…», «Era la última fase: la tarea quedó hecha»; y al pedir cambios solo con un comentario, sin marcas, el aviso verde dice «volvió a la agencia con tus marcas»)
 
+### H-147 · Al dar de alta a alguien, la cuenta puede quedar «automática» sin querer, no hay cómo sacarlo y la clave generada no se vuelve a ver
+- **Gravedad:** 🟠 Traba · **Quién:** equipo (quien administra) y la persona nueva · **Dónde:** `/admin` → Nuevo usuario y Editar usuario, notebook
+- **Qué ve una persona:** la jefa da de alta a «Sofía Gómez»; su toque en el rol no lo cambió y cayó en la casilla «Cuenta automática (no es una persona)», que tiene todo el texto tocable y está justo abajo. La fila queda «Sofía Gómez · AUTOMÁTICA · Sin rol». En «Editar usuario» no aparece la opción automática: no hay cómo sacarla. La contraseña que se generó no se vuelve a mostrar ni el aviso dice «anotala para pasársela» («¿cómo le aviso su clave?»). Al terminar no sabe si Sofía quedó «lista».
+- **Por qué importa:** una persona de verdad queda como cuenta de programa (nunca le pide cambiar la clave, ni a los 60 días) y sin rol, y quien la dio de alta no se entera ni lo puede corregir; además no tiene la clave para pasársela. Dar de alta es la tarea básica de quien administra (E10).
+- **Cómo repetirlo:** equipo → Administración → Nuevo usuario → nombre, email, Generar, tildar sin querer «Cuenta automática» → Crear → lápiz de la fila: no está la opción.
+- **Evidencia:** ![H-147](recorridos/2026-12-04/H-147.jpg) (Martina a ciegas, capturas 015 y 008; el toque que cayó en la casilla puede ser en parte del navegador sin mouse, pero lo que sigue —no poder sacarlo y la clave perdida— es de la pantalla)
+- **Idea de arreglo:** la casilla automática con su propio clic (no todo el texto) o detrás de «Opciones avanzadas»; mostrarla y poder cambiarla en «Editar usuario»; al crear, un cartel con la clave y «Copiar» («pasásela, se la pedimos cambiar al entrar»); y un resumen de qué va a poder hacer («entra al Calendario y Mis tareas de Tienda Inglesa»).
+- **Visto:** 04/12 (Martina a ciegas; Sofía: la clave generada tampoco se le mostró al crear «Lucía Pruebas»)
+
 ### H-142 · Al aprobar la corrección dice «Falta 1 pieza: Header (mobile)», aunque la agencia ya la había mandado y nadie le pidió cambiarla
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (quien aprueba) · **Dónde:** ficha → Revisar ahora → «Aprobar y terminar», segunda entrega, notebook
 - **Qué ve una persona:** la agencia mandó Header web + Header mobile; se le marcó solo el web («El logo va arriba a la izquierda»); reenvió el web corregido + el Carrito que faltaba. Al aprobar, abajo dice «Falta 1 pieza del pedido: Header (mobile). ¿Aprobar igual?», y a la derecha «No vino en este envío: Header (mobile)». La pieza está, en el envío anterior, y no tenía nada para cambiar.
@@ -104,6 +117,42 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** ![H-005](recorridos/2026-11-27/H-005.jpg) ![H-005 campanita](recorridos/2026-11-27/H-005-campanita.jpg)
 - **Idea de arreglo:** al soltar en «Finalizado» abrir la revisión (o pedir «¿Aprobar sin revisar?»), y que aprobar por arrastre limpie los avisos como H-111.
 - **Visto:** 26/11 (Ramiro: confirmado del lado del servidor) · 27/11 (Sofía: confirmado en pantalla) · 01/12 (Sofía: sigue: arrastrar «Navidad semana 1 - Banners» con la v2 sin abrir de «Esperando feedback» a «Finalizado» la aprueba sin preguntar, «Aprobada: quedó en Finalizado. Le avisamos a quien la hizo.». **La parte de la campanita ya no pasa** (#102): después de arrastrar, Notificaciones queda sin número) ![H-005](recorridos/2026-12-01/H-005.jpg)
+
+### H-143 · Clara: el botón para hablarle queda debajo de la pantalla y la persona no sabe cómo empezar
+- **Gravedad:** 🟠 Traba · **Quién:** equipo (quien usa Clara) · **Dónde:** `/clara`, notebook 1366×768 y celular, claro
+- **Qué ve una persona:** la cara ocupa casi toda la pantalla, abajo dice «No te estoy escuchando» y, en la notebook, una nota («Este navegador no tiene una voz en castellano…») que se corta contra el cartel amarillo. No se ve ningún botón. En el celular tampoco se ve la conversación ni dónde escribir: hay que bajar sin que nada avise que hay más.
+- **Por qué importa:** es una pantalla nueva que Ivan va a mostrar; si lo único que se ve es una cara quieta que dice «no te estoy escuchando», nadie sabe que hay que tocar «Hablar con Clara» (que está más abajo, después de la cara y de las notas).
+- **Cómo repetirlo:** equipo → Clara, notebook 1366×768 y celular.
+- **Evidencia:** ![H-143](recorridos/2026-12-04/H-143.jpg) · en el código, `frontend/app/(dashboard)/clara/page.tsx`: el botón grande (`ControlesDeClara`) va después de la cara, el estado y las notas; la cara mide hasta el 62 % del alto.
+- **Idea de arreglo:** achicar la cara para que el botón entre en la primera pantalla (o fijarlo abajo en el celular) y bajar las notas debajo del botón.
+- **Visto:** 04/12 (Lucía)
+
+### H-144 · Mis tareas vacía: un rectángulo de punta cuadrada que cruza toda la notebook con una sola línea adentro
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/mis-tareas`, notebook y celular, claro
+- **Qué ve una persona:** con el ancho nuevo (#127), el vacío es una caja de esquinas rectas, de borde a borde (más de 1000 px), con «Todavía no te asignaron ninguna tarea…» pegado a la izquierda y mucho blanco alrededor. Las demás pantallas vacías (Colocación, Listas de monitoreo) usan una tarjeta con esquinas redondeadas, un ícono y, si corresponde, un botón. Además arriba ya dijo «No tenés nada pendiente en Tienda Inglesa.» y abajo lo repite.
+- **Por qué importa:** era una de las pantallas «prolijas» (H-017); hoy es la que menos parece de la misma familia, y la que más se mira todos los días.
+- **Cómo repetirlo:** equipo sin tareas asignadas → Mis tareas.
+- **Evidencia:** ![H-144](recorridos/2026-12-04/H-144.jpg) · barrido `equipo/notebook-claro/mis-tareas.jpg` y `equipo/celular-claro/mis-tareas.jpg`
+- **Idea de arreglo:** la tarjeta vacía de Colocación (ícono, una frase, esquinas redondas) y un solo mensaje, no dos.
+- **Visto:** 04/12 (Lucía; el con-datos, «Te toca» y «Qué sigue», no se pudo ver: el barrido no tenía tareas)
+
+### H-145 · Filtros de fecha y de plataforma en el celular: 28 px de alto y letra gris, para el dedo
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/canales`, `/dashboard` y `/campaigns`, celular claro
+- **Qué ve una persona:** «7D · 30D · 90D · Personalizado · Comparar» son botones de 28 px de alto (36 y 44 px de ancho) pegados entre sí; el que no está elegido queda en gris claro (4,3:1). En Campañas son diez chips más (plataformas y fechas) del mismo tamaño. «7D», «30D» no es una palabra de la gente (en el Dashboard además dice «últimos 30D días»).
+- **Por qué importa:** en el celular se toca el vecino sin querer, y el filtro que se eligió no queda clarísimo.
+- **Cómo repetirlo:** equipo en el celular → Analytics GA4 / Dashboard / Campañas.
+- **Evidencia:** ![H-145](recorridos/2026-12-04/H-145.jpg) · alerta del barrido: 28x28 / 36x28 / 44x28 y contraste 4,3:1
+- **Idea de arreglo:** 44 px de alto en el celular y «7 días · 30 días · 90 días».
+- **Visto:** 04/12 (Lucía)
+
+### H-146 · La barra de abajo del celular usa letra de 11 px en todas las pantallas
+- **Gravedad:** 🟡 Desprolijo · **Quién:** todos (equipo, agencia, local) · **Dónde:** barra de abajo («Calendario», «Mis tareas», «Mi tablero», «Avisos», «Más», «Fotos», «Mi pedido»), celular
+- **Qué ve una persona:** los nombres de los botones de la barra son más chicos que cualquier otro texto de la pantalla (11 px; el mínimo del equipo es 12). Es lo único que dice dónde estás parado en el celular.
+- **Por qué importa:** el local lo mira en el mismo celular, de pie, con poca luz; es la alerta que más se repite del barrido (las tres cuentas, todas las pantallas).
+- **Cómo repetirlo:** cualquier cuenta en el celular; miralo en cualquier hoja `*-celular-claro-*`.
+- **Evidencia:** barrido: «11px «Mi tablero»; 11px «Avisos»» (agencia), «11px «Fotos»; 11px «Mi pedido»» (local), «11px «Calendario»; 11px «Mis tareas»» (equipo); confirmado en las hojas.
+- **Idea de arreglo:** 12 px en la barra (con 44 px de alto de toque ya está).
+- **Visto:** 04/12 (Lucía)
 
 ### H-123 · Al pedir cambios con una marca y un comentario, la agencia lee «Lo que hay que corregir (1)» y la marca queda abajo de la imagen
 - **Gravedad:** 🟡 Desprolijo · **Quién:** agencia · **Dónde:** ficha de la tarjeta (Volvió con cambios), celular
@@ -281,7 +330,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Cómo repetirlo:** equipo en el celular → /materiales/cenefas/v2.
 - **Evidencia:** ![H-027](recorridos/2026-11-25/H-027.jpg)
 - **Procesos 26/11:** captura 033 de Sofía · proceso P34
-- **Visto:** 25/11 (Lucía) · 26/11 (sigue) · 26/11 noche (Lucía: sigue)
+- **Visto:** 25/11 (Lucía) · 26/11 (sigue) · 26/11 noche (Lucía: sigue) · 04/12 (Lucía, celular: sigue: la barra del editor «Nuevo template · Guía de variables · Cargar» se corta y se pisa con el cartel «Elegir base»)
 
 ### H-091 · Usar una plantilla en una acción que ya arrancó crea tareas ya vencidas, sin avisar
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** ficha de la acción → Tareas → Usar plantilla, notebook
@@ -373,7 +422,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Confirmado (Lucía, 25/11):** cuatro estilos de encabezado (con ícono de color variable / sin ícono / centrado / con flecha atrás) y botón en degradé en Conexiones. Las nuevas (calendario, mis tareas, tablero, colocación, fotos, mi pedido) son una familia prolija; medios, finanzas y cenefas v2 parecen otra aplicación. Hojas equipo-notebook-claro-1 a 4.
 - **Auditoría 25/11:** ver la dirección de diseño y el pantalla por pantalla en `auditoria-2026-11-25/INFORME.md` (sección 3).
 - **Ivan (25/11):** «Hoy se ve muy "hecho con IA". Hay que trabajarlo para que tenga una identidad más propia.» Sigue la dirección del informe, con un cambio: Don Tino y el resto de los asistentes **mantienen su nombre y su identidad** aunque dejen de verse como robots (no se fusionan en «un solo asistente»). Pendiente que conteste: color de las acciones del calendario y azul de una vez.
-- **Visto:** 24/11 (código) · 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (Lucía: sigue) · 27/11 (Lucía: sigue)
+- **Visto:** 24/11 (código) · 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (Lucía: sigue) · 27/11 (Lucía: sigue) · 04/12 (Lucía: sigue: Mis tareas, antes de la familia prolija, hoy es la más distinta —H-144—; en la notebook hay columnas anchas pegadas a la izquierda (Mis tareas, Campañas, Canales, Dashboard, Conexiones, Clientes VIP, Administración) y angostas centradas (Perfil, Fotos, Materiales, Cenefas, Convertidor, Diccionario, Precios); títulos con ícono de color, ícono chico, sin ícono)
 
 ### H-029 · En el calendario compiten dos botones principales iguales
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/calendario`, notebook
@@ -398,7 +447,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Por qué importa:** «mirar el mes entre dos reuniones» no se puede.
 - **Cómo repetirlo:** equipo en el celular → Calendario; → Campañas.
 - **Evidencia:** barrido `equipo/celular-claro/calendario.jpg` y `campaigns.jpg`; ver INFORME.
-- **Visto:** 25/11 (Sofía y Lucía) · 26/11 (sigue) · 03/12 (Lucía, celular: sigue: Campañas con la tabla cortada en «INVERSIÓN», el selector «Inv…» cortado y una flecha «→» suelta entre las fechas)
+- **Visto:** 25/11 (Sofía y Lucía) · 26/11 (sigue) · 03/12 (Lucía, celular: sigue: Campañas con la tabla cortada en «INVERSIÓN», el selector «Inv…» cortado y una flecha «→» suelta entre las fechas) · 04/12 (Lucía, celular: sigue: «Hoy» en gris y «Retail Med…» cortado en Calendario; la grilla corta la última columna; Campañas con diez chips de 28 px y la tabla cortada; ver H-145)
 
 ### H-056 · En el celular, en Mis tareas tocar la tarea no la abre y no hay «Hoy»
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/mis-tareas`, celular
@@ -426,7 +475,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Idea de arreglo:** un solo cartel (el del candado, con botón) para todas.
 - **Auditoría 25/11:** sigue; además el local en /entregas deja un error en la consola (pide el tablero y recibe «no») y una dirección que no existe muestra otro cartel más, en inglés (H-058).
 - **Procesos 26/11:** Clientes VIP suma un cuarto estilo («Clientes VIP no es de Redexpres»); con un usuario sin permiso de calendario, «No tenés acceso al calendario» sigue sin salida (Sofía, Lucía, Ramiro) · procesos P49, P52, P55
-- **Visto:** 24/11 · 25/11 (sigue: en el local, /calendario, /mis-tareas y /entregas con escudo rojo sin botón; /mis-tareas dice «No tenés acceso al calendario.») (Lucía: en el local, Convertidor y /materiales dicen «No tenés acceso a las cenefas»; Diccionario «El diccionario no es de Redexpres» con otro dibujo y sin botón; hojas local-celular-claro-3 y local-notebook-oscuro-3) · 25/11 (auditoría) · 26/11 (sigue) · 26/11 noche (barrido: sigue igual en el local) · 26/11 noche (Lucía: además, el Convertidor le dice al local «No tenés acceso a las cenefas») · 27/11 (sigue: en el local, candado gris, escudo rojo sin botón y «no es de Redexpres» con punto rojo, en el mismo barrido) · 27/11 (Lucía: además, títulos con la palabra equivocada: /mis-tareas «No tenés acceso al calendario», /materiales y /materiales/convertidor «No tenés acceso a las cenefas», /canales «No tenés acceso a Analytics». Modelo a seguir: el de /redexpres/mi-pedido, «X no es de Y» + «Pasar a …») ![H-003](recorridos/2026-11-27/H-003-mis-tareas.jpg) · 01/12 (barrido del local, celular: siguen los tres estilos: candado con «Volver al inicio», escudo rojo sin botón en /calendario y /entregas, y «no es de Redexpres» con punto rojo) · 01/12 (Lucía: barrido del local en notebook: los mismos tres estilos; /entregas dice «No tenés acceso al tablero.» con escudo rojo y sin botón; /materiales/convertidor sigue diciendo «las cenefas») · 03/12 (barrido, local en el celular: sigue el candado con «Volver al inicio», el escudo rojo de «No tenés acceso al calendario / al tablero» y el «no es de Redexpres» con el globo) · 03/12 (Lucía: sigue en el local, en las hojas local-notebook-claro-1 a 4 y local-celular-claro-1 a 4: cuatro estilos a la vez; escudo rojo sin botón en /calendario, /mis-tareas y /entregas; «no es de Redexpres» con punto rojo y link en Clientes VIP, Diccionario, Precios y Validación; /materiales/convertidor y /materiales/cenefas/v2/jobs siguen diciendo «No tenés acceso a las cenefas»; el cartel de /mis-tareas dice «al calendario»)
+- **Visto:** 24/11 · 25/11 (sigue: en el local, /calendario, /mis-tareas y /entregas con escudo rojo sin botón; /mis-tareas dice «No tenés acceso al calendario.») (Lucía: en el local, Convertidor y /materiales dicen «No tenés acceso a las cenefas»; Diccionario «El diccionario no es de Redexpres» con otro dibujo y sin botón; hojas local-celular-claro-3 y local-notebook-oscuro-3) · 25/11 (auditoría) · 26/11 (sigue) · 26/11 noche (barrido: sigue igual en el local) · 26/11 noche (Lucía: además, el Convertidor le dice al local «No tenés acceso a las cenefas») · 27/11 (sigue: en el local, candado gris, escudo rojo sin botón y «no es de Redexpres» con punto rojo, en el mismo barrido) · 27/11 (Lucía: además, títulos con la palabra equivocada: /mis-tareas «No tenés acceso al calendario», /materiales y /materiales/convertidor «No tenés acceso a las cenefas», /canales «No tenés acceso a Analytics». Modelo a seguir: el de /redexpres/mi-pedido, «X no es de Y» + «Pasar a …») ![H-003](recorridos/2026-11-27/H-003-mis-tareas.jpg) · 01/12 (barrido del local, celular: siguen los tres estilos: candado con «Volver al inicio», escudo rojo sin botón en /calendario y /entregas, y «no es de Redexpres» con punto rojo) · 01/12 (Lucía: barrido del local en notebook: los mismos tres estilos; /entregas dice «No tenés acceso al tablero.» con escudo rojo y sin botón; /materiales/convertidor sigue diciendo «las cenefas») · 03/12 (barrido, local en el celular: sigue el candado con «Volver al inicio», el escudo rojo de «No tenés acceso al calendario / al tablero» y el «no es de Redexpres» con el globo) · 03/12 (Lucía: sigue en el local, en las hojas local-notebook-claro-1 a 4 y local-celular-claro-1 a 4: cuatro estilos a la vez; escudo rojo sin botón en /calendario, /mis-tareas y /entregas; «no es de Redexpres» con punto rojo y link en Clientes VIP, Diccionario, Precios y Validación; /materiales/convertidor y /materiales/cenefas/v2/jobs siguen diciendo «No tenés acceso a las cenefas»; el cartel de /mis-tareas dice «al calendario») · 04/12 (Lucía, local celular y notebook: mejoró: /mis-tareas ahora dice «No tenés acceso a Mis tareas», /entregas «al tablero» y /materiales/convertidor «al convertidor de Excel», los tres con candado y «Volver al inicio»; sigue el escudo rojo, una línea y sin botón, solo en /calendario; y los «no es de Redexpres» con punto rojo en Clientes VIP, Diccionario, Precios (3) y Validación, con un link gris en vez del botón. Equipo: «Los pedidos de Redexpres no son de Tienda Inglesa» con «Pasar a Redexpres» sigue siendo el modelo)
 
 ### H-058 · Una dirección que no existe muestra el 404 de fábrica, en inglés y sin salida
 - **Gravedad:** 🟡 Desprolijo · **Quién:** todos · **Dónde:** cualquier ruta inventada, notebook
@@ -442,7 +491,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Por qué importa:** una pantalla vacía tiene que explicar qué va ahí; así parecen rotas.
 - **Cómo repetirlo:** equipo → /campaigns, /settings, /facturacion, /colocacion.
 - **Evidencia:** hoja equipo-notebook-claro-2 del barrido; contraste 1,5:1 medido
-- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (Lucía: sigue) · 03/12 (Lucía: sigue: Campañas, Analytics GA4, Conexiones, Cuentas y Cenefas vacías con cinco maneras de decir «no hay nada»; la de Colocación sigue siendo la buena)
+- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (Lucía: sigue) · 03/12 (Lucía: sigue: Campañas, Analytics GA4, Conexiones, Cuentas y Cenefas vacías con cinco maneras de decir «no hay nada»; la de Colocación sigue siendo la buena) · 04/12 (Lucía: sigue: Campañas con «Sincronizá una plataforma o ajustá las fechas» casi invisible (≈1,5:1, confirmado en la captura), Cuentas, Conexiones, Cenefas y Jobs en gris; Mis tareas ahora suma un sexto estilo, H-144)
 
 ### H-116 · Dos estilos de botón «apagado»: lila lavado en unas pantallas, gris en otras, sin decir por qué
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** Diccionario («Descargar Excel»), Finanzas → Cuentas («+ Crear»), Convertidor («Continuar»), Precios («Buscar»); notebook y celular
@@ -458,7 +507,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Por qué importa:** hay que acercarse para leer; no se distingue «apagado» de «no se lee».
 - **Cómo repetirlo:** abrir esas pantallas en claro.
 - **Evidencia:** barrido `equipo/notebook-claro/materiales__cenefas__v2__generar.jpg`, `analytics.jpg`, `facturacion__cuentas.jpg`; medida aprox. 2,5–2,6:1.
-- **Visto:** 25/11 (Lucía) · 26/11 (Lucía: sigue) · 26/11 noche (Lucía: sigue) · 27/11 (Lucía: el mail en Mi perfil, gris claro ~3,3–3,5:1 en claro) · 01/12 (Lucía: sigue: 10 px en «CLÁSICO/EDITOR», «TIPO DE PLANTILLA», «SUPER ADMIN»; gris 2,6:1 en los vacíos de Campañas, Cuentas, Cenefas y Jobs) · 03/12 (Lucía, barrido: sigue; confirmado en captura gris ~2,6:1 en «Todavía no hay ningún tipo de cenefa creado» y en el vacío de Campañas)
+- **Visto:** 25/11 (Lucía) · 26/11 (Lucía: sigue) · 26/11 noche (Lucía: sigue) · 27/11 (Lucía: el mail en Mi perfil, gris claro ~3,3–3,5:1 en claro) · 01/12 (Lucía: sigue: 10 px en «CLÁSICO/EDITOR», «TIPO DE PLANTILLA», «SUPER ADMIN»; gris 2,6:1 en los vacíos de Campañas, Cuentas, Cenefas y Jobs) · 03/12 (Lucía, barrido: sigue; confirmado en captura gris ~2,6:1 en «Todavía no hay ningún tipo de cenefa creado» y en el vacío de Campañas) · 04/12 (Lucía: sigue, confirmado en captura: «Aprobado/Descartado/Archivado» en «Lo que aprendió Tinín» 2,3:1, «Todavía no hay cuentas creadas» y «Sin conexión» 2,6:1, «DESDE/HASTA» en Informe 11 px, «CLARA · IA» 10,5 px, «SUPER ADMIN» y «SISTEMA» 10 px; «Viernes 4 De Diciembre» y «Auto-sync activo» 2,5:1)
 
 ### H-068 · El calendario de Redexpres encandila: amarillo flúo y títulos en mayúscula cortados
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/calendario` en Redexpres, notebook
@@ -554,7 +603,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Cómo repetirlo:** /admin; /admin → Auditoría.
 - **Evidencia:** ![admin](auditoria-2026-11-25/img/dis-admin.jpg)
 - **Procesos 26/11:** el rol «Usuario» dice «Arranca sin permisos» y trae 15; la ficha de un usuario dice «Calendario: Todo» aunque no tenga el permiso de verlo (Sofía, Ramiro) · procesos P50, P52
-- **Visto:** 25/11 · 26/11 (sigue) · 27/11 (sigue: «15 permiso» en notebook, `calendario.view` y demás códigos en la ficha) · 01/12 (la parte de plurales entró con el #102 y «15 permisos» ya se lee bien, pero **el calendario sigue diciendo «1 acciones»** y el aviso del #102 no lo cubrió: ver H-029) · **Estado parcial:** plurales hechos en el #102 (27/11); siguen los códigos de permisos y la Auditoría · 04/12 (con #129 cada permiso de «Editar usuario» se explica en castellano, con el código chiquito abajo; siguen los códigos en las pastillas de «Roles y permisos», «Usuario · 20 permisos · Arranca sin permisos», el filtro cuenta a Equipo nocturno en «Super Admin 1» con la marca ADMIN, y «Calendario: Todo» elegido con «Entrar al Calendario» sin tildar)
+- **Visto:** 25/11 · 26/11 (sigue) · 27/11 (sigue: «15 permiso» en notebook, `calendario.view` y demás códigos en la ficha) · 01/12 (la parte de plurales entró con el #102 y «15 permisos» ya se lee bien, pero **el calendario sigue diciendo «1 acciones»** y el aviso del #102 no lo cubrió: ver H-029) · **Estado parcial:** plurales hechos en el #102 (27/11); siguen los códigos de permisos y la Auditoría · 04/12 (con #129 cada permiso de «Editar usuario» se explica en castellano, con el código chiquito abajo; siguen los códigos en las pastillas de «Roles y permisos», «Usuario · 20 permisos · Arranca sin permisos», el filtro cuenta a Equipo nocturno en «Super Admin 1» con la marca ADMIN, y «Calendario: Todo» elegido con «Entrar al Calendario» sin tildar) · 04/12 (Lucía: sigue en /admin, notebook y celular: `platform.users.view`, `cenefas.diccionario` en chips de 11 px, 5 íconos sin texto por fila, «Usuario · 20 permisos» con «Arranca sin permisos»; en el celular «Nuevo usuario» baja en dos renglones y queda del alto del título. Los permisos por pantalla de «Editar usuario» no se vieron: el barrido no abre ese cuadro) · 04/12 (Martina a ciegas, alta de «Sofía Gómez»: la lista larga de permisos con `calendario.view` en gris la hizo dudar; «Mis tareas» y «Crear, asignar y borrar tareas» le parecieron lo mismo; «Calendario: Todo» viene elegido sin tener el permiso de entrar; el ícono de llave solo se explica pasando el mouse)
 
 ### H-065 · Un link de nueva contraseña vencido dice «Token inválido o expirado» y no da salida
 - **Gravedad:** 🟡 Desprolijo · **Quién:** todos · **Dónde:** `/reset-password?token=…`
@@ -654,7 +703,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Por qué importa:** pantalla nueva y para la jefatura: se ve sin terminar. Familia de H-069 y H-031.
 - **Cómo repetirlo:** /clientes-vip vacío y con datos.
 - **Evidencia:** capturas 003 y 075 de Lucía; 089 de Sofía.
-- **Visto:** 26/11 (Lucía y Sofía) · procesos P47, P48, P57 · 01/12 (Lucía: sigue: dos «Cargar archivo» violetas en el vacío)
+- **Visto:** 26/11 (Lucía y Sofía) · procesos P47, P48, P57 · 01/12 (Lucía: sigue: dos «Cargar archivo» violetas en el vacío) · 04/12 (Lucía, celular: sigue: dos «Cargar archivo» violetas iguales, uno arriba y otro en la caja vacía)
 
 ### H-105 · Cenefas de prueba: arriba dice que no suman al informe y al verificar dice que suman
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/materiales/cenefas?destino=pruebas`
@@ -852,7 +901,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Cómo repetirlo:** equipo en el celular → /materiales/cenefas/v2/conocimiento.
 - **Evidencia:** ![H-133](recorridos/2026-12-01/H-133.jpg)
 - **Idea de arreglo:** que las pestañas pasen a dos filas o se achiquen a «Esperando · Aprobado · Descartado · Archivado» en 12 px con alto de 44 px, como las pestañas de Mi tablero.
-- **Visto:** 01/12 (Lucía) · 03/12 (Sofía, celular claro: sigue, «Archivado» cortada contra el borde) ![H-133](recorridos/2026-12-03/H-133.jpg)
+- **Visto:** 01/12 (Lucía) · 03/12 (Sofía, celular claro: sigue, «Archivado» cortada contra el borde) ![H-133](recorridos/2026-12-03/H-133.jpg) · 04/12 (Lucía, celular: sigue: «Archivado» cortada contra el borde)
 
 ### H-134 · Validación de RRSS en el celular dice «Arrastrá acá las placas» y la burbuja de Don Tino la corta
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/redes-sociales/validacion`, celular, claro
@@ -1140,7 +1189,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Idea de arreglo:** subir el botón flotante por encima de la barra de abajo en el celular. Ivan (25/11): los asistentes conservan nombre e identidad aunque se vaya el dibujo de robot.
 - **Auditoría 25/11:** en la notebook tapa el botón de enviar del chat de La Triada (`/analytics`). ![H-025](auditoria-2026-11-25/img/H-025.jpg)
 - **Procesos 26/11:** **ya no tapa «Más»** de la barra del celular (arreglado por #87, una sola burbuja). **Sigue tapando:** «Confirmar pedido» y el sello «Confirmado» de **Mi pedido** del local (notebook: se lee «Confirm…»; celular igual), «Sacar foto» en Fotos (celular), «Validar placas (2)» en **Validación de RRSS** (notebook), «Enviar» en La Triada, el último «Confirmar pedido» visible en la **Planilla**, el final de «Pinchos Bombas», la columna «L» del calendario, el contador de columna del tablero, el texto del informe de Clientes VIP y chips de la Guía y Precios (celular). Al local le sugiere Google Ads / ROAS. ![H-025](procesos-2026-11-26/img/H-025.jpg) · procesos P31, P40, P41, P43, P44, P45, P57
-- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (sigue: «Más» arreglado, tapa en lugares nuevos) · 26/11 noche (Lucía: sigue) · 01/12 (Lucía: sigue: la burbuja tapa texto en Validación de RRSS, Mi perfil del local y Conexiones) · 03/12 (Lucía, local en el celular: sigue la burbuja encima del final de «Mi pedido» y de la Guía, y en Mi perfil)
+- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (sigue: «Más» arreglado, tapa en lugares nuevos) · 26/11 noche (Lucía: sigue) · 01/12 (Lucía: sigue: la burbuja tapa texto en Validación de RRSS, Mi perfil del local y Conexiones) · 03/12 (Lucía, local en el celular: sigue la burbuja encima del final de «Mi pedido» y de la Guía, y en Mi perfil) · 04/12 (Lucía, celular: sigue: el botón de Don Tino tapa lo de abajo a la derecha en Campañas, Informe, Convertidor y Diccionario; en el local tapa la tabla de «Mi pedido»)
 - **Estado:** hecho: en `main` desde el 26/11/2026 por el PR #99 (arreglos de los hallazgos del Escuadrón, rama `fix/hallazgos-del-escuadron`; cada grupo revisado en verde).
 
 ### H-035 · Al revisar dice «Ya están todas las piezas del pedido» cuando falta el carrito
