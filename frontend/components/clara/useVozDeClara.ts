@@ -81,6 +81,8 @@ const MARGEN_FRASE_MS = 3000
 const SILENCIO_DE_LA_FRASE_MS = 1000
 const PAUSA_TRAS_CANCELAR_MS = 50
 const BOUNDARY_A_TIEMPO_MS = 300
+/** Si el navegador no avisó `start` en este tiempo pero ya está hablando, la boca arranca igual. */
+const ARRANQUE_SIN_AVISO_MS = 350
 
 type Frase = { hablar: string; mostrar: string }
 
@@ -160,6 +162,8 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
   const bloqueadaRef = useRef(false)
   const vigia = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const demora = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // Si el navegador no avisa `start` pero la voz ya suena, la boca arranca igual (ver ARRANQUE_SIN_AVISO_MS).
+  const sinInicio = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => {
     const t = setTimeout(() => setEsperando(false), ESPERA_VOCES_MS)
@@ -193,6 +197,7 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
     }
     actual.current = null
     clearTimeout(vigia.current)
+    clearTimeout(sinInicio.current)
   }, [])
 
   const terminoLaCola = useCallback(() => {
@@ -240,7 +245,9 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
     const avisos: AvisoDePalabra[] = []
 
     u.onstart = () => {
-      if (actual.current !== u) return
+      // `inicio`: ya arrancó (por el aviso del navegador o por ARRANQUE_SIN_AVISO_MS).
+      if (actual.current !== u || inicio) return
+      clearTimeout(sinInicio.current)
       yaSono.current = true
       inicio = performance.now()
       reloj.current.frase = fraseQueEmpieza(inicio, linea, frase.hablar, avisaPalabras.current)
@@ -305,6 +312,14 @@ export function useVozDeClara(reloj: MutableRefObject<RelojDeBoca>): VozDeClara 
     setHablando(true)
     if (s.paused) s.resume()
     s.speak(u)
+    // Ivan (03/12/2026), en Opera: «la mía ni se movía». Si el navegador no
+    // avisa `start` pero la voz ya está sonando, la boca arranca igual: no
+    // depende de ese aviso.
+    clearTimeout(sinInicio.current)
+    sinInicio.current = setTimeout(() => {
+      if (actual.current !== u || inicio) return
+      if (s.speaking && !s.paused) u.onstart?.call(u, new Event('start') as unknown as SpeechSynthesisEvent)
+    }, ARRANQUE_SIN_AVISO_MS)
     if (!yaSono.current) {
       // La primera: si no arranca en 1,5 s, el navegador no la deja sin un toque.
       clearTimeout(vigia.current)
