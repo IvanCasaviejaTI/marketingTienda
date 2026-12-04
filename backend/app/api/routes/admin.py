@@ -300,6 +300,10 @@ class UpdateAlcanceRequest(BaseModel):
     calendario_alcance: str
 
 
+class UpdateClaveFijaRequest(BaseModel):
+    clave_fija: bool
+
+
 class UpdateExternoRequest(BaseModel):
     es_externo: bool
     empresa: str | None = Field(None, max_length=120)
@@ -955,6 +959,50 @@ async def update_alcance(
         details={"antes": antes, "despues": user.calendario_alcance}, ip_address=_client_ip(request),
     ))
     return {"calendario_alcance": user.calendario_alcance}
+
+
+@router.patch("/users/{user_id}/clave-fija")
+@limiter.limit("20/minute")
+async def update_clave_fija(
+    user_id: int,
+    payload: UpdateClaveFijaRequest,
+    request: Request,
+    current_user: User = Depends(_require_user_management),
+    db: AsyncSession = Depends(get_db),
+):
+    """Poner o sacar «Cuenta automática» (0092) a una cuenta ya creada (H-147).
+
+    Una persona dada de alta como automática por un toque de más quedaba así
+    para siempre: nunca se le pedía cambiar la contraseña, ni a los 60 días, y
+    el panel no tenía cómo sacarlo. Como al crearla: solo el superadmin, y
+    nunca para una externa, un login de sucursal ni un superadmin. Al sacarla,
+    la próxima vez que entre se le pide una contraseña propia."""
+    if not current_user.is_superuser:
+        raise HTTPException(status_code=403, detail="Solo el superadmin puede cambiar si una cuenta es automática")
+    _ensure_not_self(current_user, user_id)
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    # El superadmin es siempre una persona (y así queda afuera uno mismo).
+    if user.is_superuser:
+        raise HTTPException(status_code=422, detail="El superadmin no puede ser una cuenta automática")
+    if user.es_externo:
+        raise HTTPException(status_code=422, detail="Una cuenta externa no puede ser automática")
+    # La sucursal ya entra sin cambiar la contraseña (ver reset_password).
+    es_sucursal = (await db.execute(
+        select(LocalAsignacion.id).where(LocalAsignacion.user_id == user.id).limit(1)
+    )).scalar_one_or_none()
+    if es_sucursal is not None:
+        raise HTTPException(status_code=422, detail="Un login de sucursal no puede ser una cuenta automática")
+    antes = bool(user.clave_fija)
+    user.clave_fija = payload.clave_fija
+    user.must_change_password = not payload.clave_fija
+    db.add(user)
+    db.add(AuditLog(
+        user_id=current_user.id, action="admin.user.clave_fija", resource="user", resource_id=str(user.id),
+        details={"antes": antes, "despues": user.clave_fija}, ip_address=_client_ip(request),
+    ))
+    return {"id": user.id, "clave_fija": user.clave_fija}
 
 
 @router.patch("/users/{user_id}/mundos")
