@@ -37,7 +37,7 @@
  * - Con movimiento reducido, quieta: se dibuja solo cuando cambia algo.
  */
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { BOCA_QUIETA_3D, COLOR_DE_ESTADO, GESTOS, PARPADO, factorDeVolumen } from '@/lib/clara/escena3d'
@@ -263,6 +263,16 @@ const _e = new THREE.Euler()
 const _m = new THREE.Matrix4()
 
 /**
+ * Suelta el hilo un momento entre los pasos pesados de la carga (crear el
+ * contexto WebGL y preparar el entorno): la página responde entre uno y otro
+ * en vez de quedar trabada de un saque (revisión del 03/12/2026: era una
+ * tarea de 1,5 s y ahora son dos de 0,8 y 0,5).
+ */
+function cederElHilo(): Promise<void> {
+  return new Promise(listo => setTimeout(listo, 0))
+}
+
+/**
  * Carga el modelo y arma la escena en el lienzo. Tira si no hay WebGL 2 o si
  * el modelo no carga. Si falla después de crear el renderer (el modelo no
  * baja, faltan huesos, la CSP no deja el decodificador), suelta lo que armó
@@ -270,10 +280,14 @@ const _m = new THREE.Matrix4()
  * tomado (revisión del 03/12/2026).
  */
 export async function crearEscena(lienzo: HTMLCanvasElement, op: OpcionesDeEscena): Promise<EscenaDeClara> {
+  // El modelo se empieza a bajar antes que nada: crear el contexto WebGL y preparar el entorno tardan.
+  const cargando = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(op.url)
+  cargando.catch(() => {}) // si falla antes de esperarlo, el error sale al esperarlo (en armarEscena)
   const renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true, alpha: true, powerPreference: 'high-performance' })
   const aSoltar: { dispose(): void }[] = []
   try {
-    return await armarEscena(renderer, op, aSoltar)
+    await cederElHilo()
+    return await armarEscena(renderer, op, cargando, aSoltar)
   } catch (err) {
     for (const r of aSoltar.reverse()) r.dispose()
     renderer.dispose()
@@ -283,7 +297,7 @@ export async function crearEscena(lienzo: HTMLCanvasElement, op: OpcionesDeEscen
 }
 
 async function armarEscena(
-  renderer: THREE.WebGLRenderer, op: OpcionesDeEscena, aSoltar: { dispose(): void }[],
+  renderer: THREE.WebGLRenderer, op: OpcionesDeEscena, cargando: Promise<GLTF>, aSoltar: { dispose(): void }[],
 ): Promise<EscenaDeClara> {
   // En la compu, al menos 1,5 píxeles por píxel de pantalla: en un monitor común (1x) el flequillo y
   // los bordes de la cara se veían serruchados, y la placa de video sobra (la escena tarda ~2 ms).
@@ -305,6 +319,7 @@ async function armarEscena(
   aSoltar.push(ambiente)
   scene.environment = ambiente.texture
   scene.environmentIntensity = 0.45
+  await cederElHilo()
 
   // Un plano medio corto: la cara grande y, abajo, el cuello del saco.
   // (03/12/2026: más cerrado que antes, 17° en vez de 20°: la cara ocupa casi la mitad del alto y la
@@ -359,8 +374,7 @@ async function armarEscena(
   }
 
   // El modelo.
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  const gltf = await loader.loadAsync(op.url)
+  const gltf = await cargando
   const modelo = gltf.scene
   const porNombre: Record<string, THREE.Bone> = {}
   const mallas: THREE.Mesh[] = []
@@ -829,8 +843,9 @@ async function armarEscena(
       renderer.forceContextLoss()
     },
   }
-  // Los shaders se compilan antes de mostrarla y, donde el navegador puede, sin frenar la página
-  // (KHR_parallel_shader_compile): antes el primer cuadro trababa todo 1,7 s.
+  // Los shaders se compilan antes de mostrarla (antes el primer cuadro trababa todo 1,7 s), todos juntos:
+  // el navegador los compila en paralelo (KHR_parallel_shader_compile). De a uno no servía: con ANGLE sobre
+  // Direct3D 11 un solo shader ya frena 1,2 s, y la carga tardaba 1 a 2 s más (medido el 03/12/2026).
   await renderer.compileAsync(scene, camara)
   return escena
 }
