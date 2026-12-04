@@ -2,7 +2,7 @@
 
 - **Estado:** en curso desde 2026-12-04 10:34 UTC
 - **Vueltas:** 0 de 3
-- **Rama:** —
+- **Rama:** soporte/2026-12-04-electrohogar-en-vivo
 - **PR:** —
 - **Lo abrió:** la plataforma (Doña Tina), porque la cadena no contesta en la búsqueda en vivo
 - **Visto:** 04/12
