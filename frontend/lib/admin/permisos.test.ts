@@ -55,6 +55,7 @@ for (const [nombre, permiso] of [
   ['Planilla de pedidos', 'redexpres.view'], ['Dashboard de Finanzas', 'facturacion.view'], ['Cuentas', 'facturacion.manage'],
   ['Buscar precios', 'precios.search'], ['Listas de monitoreo', 'precios.listas'],
   ['Productos Tienda Inglesa', 'precios.productos_ti'], ['Clara', 'ai.clara'], ['Don Tino, el asistente', 'ai.don_tino'],
+  ['Packaging', 'packaging.view'],
 ] as const) {
   ok(`${nombre}: se entra con ${permiso}`, pantalla(nombre)?.permisos[0] === permiso, pantalla(nombre)?.permisos[0])
 }

@@ -49,6 +49,7 @@ from app.models.clientes_vip import (
     VipCarga, VipCliente, VipClienteMes, VipClienteValentina, VipDetalle, VipInforme, VipMesDimension,
 )
 from app.models.agente_memoria import AgenteMemoria
+from app.models.packaging import PackagingSolicitud
 
 __all__ = [
     "User", "Role", "PlatformConnection", "Platform",
@@ -72,4 +73,5 @@ __all__ = [
     "CalendarioDecision", "CalendarioRevisionIA", "CalendarioComentario", "CalendarioAdjunto",
     "AgendaExterna",
     "VipCarga", "VipCliente", "VipClienteMes", "VipInforme", "VipMesDimension", "AgenteMemoria", "VipDetalle", "VipClienteValentina",
+    "PackagingSolicitud",
 ]

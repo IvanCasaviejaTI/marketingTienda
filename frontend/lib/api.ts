@@ -16,6 +16,7 @@ import type {
 } from "@/lib/clientes-vip/tipos";
 import type { FilaResumen as FilaResumenVip, TotalDelMes as TotalDelMesVip } from "@/lib/clientes-vip/resumen";
 import type { ParteDetalle } from "@/lib/clientes-vip/detalle";
+import type { SolicitudPackaging, SolicitudPackagingInput, UsuarioAsignablePackaging } from "@/lib/packaging";
 
 /** Lo que viaja al comentar en una tarjeta (01/12/2026: responder y mencionar). */
 type DatosDeComentario = { id: string; texto: string; respuestaA?: string | null; menciones?: number[] };
@@ -2976,4 +2977,15 @@ export const clientesVipApi = {
   terminar: (cargaId: number, body: { dimensiones: TotalDelMesVip[]; clientes: number; venta: number }) =>
     api.post<{ id: number; clientes: number; filas: number; segmentos: SegmentoVip[] }>(
       `/clientes-vip/cargas/${cargaId}/terminar`, body, { timeout: 180_000 }),
+};
+
+export const packagingApi = {
+  solicitudes: () => api.get<SolicitudPackaging[]>("/packaging/solicitudes"),
+  usuarios: () => api.get<UsuarioAsignablePackaging[]>("/packaging/usuarios"),
+  crear: (body: SolicitudPackagingInput) => api.post<SolicitudPackaging>("/packaging/solicitudes", body),
+  actualizar: (id: number, body: Partial<SolicitudPackagingInput> & {
+    estado?: SolicitudPackaging["estado"];
+    asignado_a_id?: number | null;
+  }) =>
+    api.patch<SolicitudPackaging>(`/packaging/solicitudes/${id}`, body),
 };
