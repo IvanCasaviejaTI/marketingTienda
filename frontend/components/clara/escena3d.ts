@@ -591,9 +591,12 @@ async function armarEscena(
       msBoca = exacto ? crudo : seguirReloj(reloj, f.inicio, crudo, dt * 1000)
       // Adelantada a la voz, salvo que esté esperando que la voz empiece la palabra siguiente: ahí, en reposo.
       const tope = topeDeLaFrase(f, ahora)
-      bocaEn(plan!, exacto ? Math.min(msBoca + ADELANTO_MS, tope - ESPERA_EN_REPOSO_MS) : msParaLaBoca(reloj, msBoca, tope, dt * 1000), boca)
+      const msForma = exacto ? Math.min(msBoca + ADELANTO_MS, tope - ESPERA_EN_REPOSO_MS) : msParaLaBoca(reloj, msBoca, tope, dt * 1000)
+      bocaEn(plan!, msForma, boca)
       // Con el audio del servidor, el volumen de verdad: en silencio no abre (pero la p y la m sí cierran).
-      const volumen = factorDeVolumen(nivelDeLaFrase(f, msBoca))
+      // Se lee en el mismo ms que la forma (adelantado): leído en msBoca, el silencio de antes de cada
+      // sílaba aplastaba la apertura y se perdía el adelanto (revisión del 03/12/2026).
+      const volumen = factorDeVolumen(nivelDeLaFrase(f, msForma))
       if (volumen !== 1) for (let i = 0; i < boca.length; i++) if (!deCierre[i]) boca[i] *= volumen
     } else {
       boca.fill(0)
