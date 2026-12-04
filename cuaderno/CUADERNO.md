@@ -5,7 +5,7 @@ plataforma con las cuentas del equipo, la agencia y un local. Lo mantiene el
 Equipo nocturno cada noche (ver `.claude/skills/cuaderno-de-hallazgos/SKILL.md`
 en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detalle.
 
-**Resumen:** 103 abiertos · 3 en curso (rama `nocturno/2026-12-03`: «hoy» en Uruguay, H-133, H-134) · 38 hechos · 1 descartado. Última noche: 03/12/2026 (jueves): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular; zona «Materiales, precios, cenefas»; barrido con datos en notebook y celular claro), Lucía (revisión visual) y Martina a ciegas (pedir un video a la agencia: lograda con dificultad; cenefas de Redexpres: no terminada). 6 nuevos: H-141 🟠 (contraseña en la dirección si el login no terminó de cargar), H-138 🟠, H-137 🟡, H-139 🟡, H-140 🟡, H-136 ⚪. Pasan a Hechos H-002, H-131, H-135 (confirmados en pantalla), H-094 y H-098 (ya no pasan). Antes: 01/12, 5 nuevos (H-131…H-135).
+**Resumen:** 102 abiertos · 3 en curso (rama `nocturno/2026-12-03`, PR #125: «hoy» en Uruguay, H-133, H-134) · 40 hechos · 1 descartado. Última noche: 04/12/2026 (viernes): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular y una pieza que vence ese día; zona «Administración, perfil, ayuda, Don Tino»: alta de una persona y sus permisos por pantalla, «¿Olvidaste tu contraseña?» en el celular, Don Tino; barrido con datos en notebook y celular claro, 210 capturas, 75 alertas: las 2 🔴 son falsas, «/descargas/precios» es la página pública del link firmado de Valentina y solo dice «Este link no sirve»). 1 nuevo: H-142 🟡. Pasan a Hechos H-055 y H-089 (ya no pasan con lo de día: #108/#127). Noche anterior: 03/12/2026 (jueves): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular; zona «Materiales, precios, cenefas»; barrido con datos en notebook y celular claro), Lucía (revisión visual) y Martina a ciegas (pedir un video a la agencia: lograda con dificultad; cenefas de Redexpres: no terminada). 6 nuevos: H-141 🟠 (contraseña en la dirección si el login no terminó de cargar), H-138 🟠, H-137 🟡, H-139 🟡, H-140 🟡, H-136 ⚪. Pasan a Hechos H-002, H-131, H-135 (confirmados en pantalla), H-094 y H-098 (ya no pasan). Antes: 01/12, 5 nuevos (H-131…H-135).
 
 > Arranque (24/11/2026): los confirmados salen del primer recorrido de prueba
 > del entorno y de leer el código; los «para confirmar» salen del mapa de la
@@ -27,6 +27,13 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **#124:** al entregar, la agencia ve «Cómo se van a llamar: Header (web) 1920×416.png · Llegó como «IMG_4471.png»», y quien revisa ve los nombres nuevos ![#124](recorridos/2026-12-03/PR124-nombres.jpg).
 - **Sin mirar en pantalla todavía** (el jueves no toca Locales): lo del #112/#113 en H-099, H-070 y H-044. Siguen en Abiertos hasta que el recorrido del miércoles (Locales y Redexpres) los confirme.
 - **H-089** («Comparar con lo anterior»): el botón está en la revisión de la segunda entrega; no se abrió el 03/12.
+
+**Puesta al día (04/12, Sofía, con `main` en 7fe5191e: #127-#138):** visto en pantalla el viernes 04/12:
+- **Pasan a Hechos:** H-055 (los comentarios de la agencia y el pedido de cambios ya salen en «Comentarios y actividad») y H-089 («Comparar con lo anterior» empareja la misma pieza).
+- **H-132:** Mis tareas ya marca «Vence hoy» también en la tarjeta para revisar; sigue «Para el 04/12» en los tableros (agencia y equipo) y en la ficha.
+- **H-022:** la ficha nueva muestra entero quién la hace; sigue cortado en la tarjeta del tablero.
+- **H-061:** con #129 los permisos de «Editar usuario» se explican en castellano; siguen los códigos en «Roles y permisos» y lo de «Arranca sin permisos · 20 permisos».
+- **#127 en pantalla:** Mis tareas a todo el ancho, con grupo «Te toca» y la columna «Qué sigue» como link; la ficha por bloques («Lo que se pidió», «Lo que sigue», «Lo que mandaron»), en notebook y celular.
 
 ## Abiertos (de más a menos importante)
 
@@ -59,15 +66,6 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Idea de arreglo:** `method="post"` en el formulario (y lo mismo en Olvidé mi contraseña y Nueva contraseña, que tampoco lo tienen); que el botón esté apagado hasta que la página termine de cargar.
 - **Visto:** 03/12 (Martina a ciegas; Sofía lo repitió)
 
-### H-089 · «Comparar con la versión 1» pone lado a lado dos piezas distintas
-- **Gravedad:** 🟠 Traba · **Quién:** equipo (quien revisa) · **Dónde:** ficha de la tarjeta → Revisar ahora → «Comparar con la versión 1», notebook
-- **Qué ve una persona:** «ANTES · VERSIÓN 1» muestra el cuadrado 1080×1080 y «AHORA · VERSIÓN 2» el header 1920×400. No hay forma de elegir qué pieza comparar. Además «Dejar de comparar» queda violeta lleno al lado del «Avanzar» verde (dos botones principales).
-- **Por qué importa:** comparar sirve para ver qué cambió en LA MISMA pieza; con pedidos de varias medidas (lo normal en banners) la comparación no sirve y hay que ir y volver entre versiones.
-- **Cómo repetirlo:** tarjeta con v1 (1080×1080) y v2 (1080×1080 + 1920×400) → Revisar ahora → Comparar con la versión 1. Con una sola pieza por versión anda bien (Sofía).
-- **Evidencia:** ![H-089](procesos-2026-11-26/img/H-089.jpg)
-- **Idea de arreglo:** comparar pieza por pieza, emparejando por medida (o dejar elegir cuál).
-- **Visto:** 26/11 (Lucía) · proceso P23
-
 ### H-095 · Si la agencia manda una versión mientras revisás, «recargá» te borra la marca que ya escribiste
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (quien revisa) · **Dónde:** ficha → Revisar ahora
 - **Qué ve una persona:** marca la v1 con un texto; la agencia manda la v2; al tocar «Pedir cambios»: «La agencia mandó una versión nueva mientras revisabas: recargá para ver la última». Al recargar, la marca y su texto se pierden.
@@ -84,6 +82,16 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Cómo repetirlo:** reabrir una tarjeta aprobada y mirar la tarjeta y el aviso de la agencia.
 - **Evidencia:** capturas m-agencia2 y 033 de Lucía; 062 de Martina.
 - **Visto:** 26/11 (Lucía, Martina y Ramiro) · procesos P19, P25, P29 · 26/11 noche (sigue: «Revisar la versión 1 de Entrega», «¡Aprobada! Era la última fase», avisos «versión 2 de Entrega») · 27/11 (sigue: aviso «entregó la versión 1 de Entrega en…», «Revisar la versión 1 de Entrega», «¡Aprobada! Era la última fase») · 01/12 (sigue: «Revisar la versión 1 de Entrega», aviso «entregó la versión 1 de Entrega en…», «Era la última fase: la tarea quedó hecha»; y al pedir cambios solo con un comentario, sin marcas, el aviso verde dice «volvió a la agencia con tus marcas»)
+
+### H-142 · Al aprobar la corrección dice «Falta 1 pieza: Header (mobile)», aunque la agencia ya la había mandado y nadie le pidió cambiarla
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (quien aprueba) · **Dónde:** ficha → Revisar ahora → «Aprobar y terminar», segunda entrega, notebook
+- **Qué ve una persona:** la agencia mandó Header web + Header mobile; se le marcó solo el web («El logo va arriba a la izquierda»); reenvió el web corregido + el Carrito que faltaba. Al aprobar, abajo dice «Falta 1 pieza del pedido: Header (mobile). ¿Aprobar igual?», y a la derecha «No vino en este envío: Header (mobile)». La pieza está, en el envío anterior, y no tenía nada para cambiar.
+- **Por qué importa:** quien aprueba duda si falta algo y tiene que ir a mirar envíos viejos, o le pide a la agencia que mande de nuevo algo que ya estaba bien. Con la ida y vuelta por partes (lo que pidió Ivan para las agencias) va a pasar seguido.
+- **Cómo repetirlo:** equipo pide Banners Header + Carrito a Agencia de prueba → la agencia manda Header web y mobile → equipo marca solo el web y pide cambios → la agencia reenvía Header web + Carrito → equipo «Revisar ahora» → «Aprobar y terminar».
+- **Evidencia:** ![H-142](recorridos/2026-12-04/H-142.jpg)
+- **Idea de arreglo:** contar como entregada la pieza que vino en un envío anterior sin marcas, y decir «Header (mobile): la del envío del 4/12, 02:11».
+- **Ojo:** zona de la revisión y las tarjetas (de día): Tomás confirma antes de tomarla.
+- **Visto:** 04/12 (Sofía)
 
 ### H-005 · Arrastrar una tarjeta a «Finalizado» la aprueba sin preguntar ni mirar la entrega (y la Guía dice que no aprueba)
 - **Gravedad:** 🟠 · **Quién:** equipo, agencia · **Dónde:** tablero `/entregas`
@@ -348,7 +356,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** ![H-022](recorridos/2026-11-25/H-022.jpg)
 - **Auditoría 25/11:** también en las tarjetas del tablero, pestaña «Otras»: «Agencia de prue…», «Imprenta Gráfic…» (C/100).
 - **Procesos 26/11:** «Agencia de prueba (Ager» al reasignar (captura 024 de Sofía) · proceso P17
-- **Visto:** 25/11 · 25/11 (auditoría) · 26/11 (sigue)
+- **Visto:** 25/11 · 25/11 (auditoría) · 26/11 (sigue) · 04/12 (sigue en la tarjeta del tablero del equipo, Finalizado: «Agencia de prue…»; en la ficha nueva ya se lee entero «La hace: Agencia de prueba») ![H-022](recorridos/2026-12-04/H-022.jpg)
 
 ### H-059 · El logo de Tienda (la margarita) no aparece: hay tres íconos distintos
 - **Gravedad:** 🟡 Desprolijo · **Quién:** todos · **Dónde:** login, Mundos, menú, celular
@@ -468,16 +476,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Cómo repetirlo:** /ayuda; /login; /home → abrir Don Tino → preguntar.
 - **Evidencia:** ![guía](auditoria-2026-11-25/img/dis-ayuda.jpg) ![login](auditoria-2026-11-25/img/mail-login.jpg)
 - **Procesos 26/11:** **la Guía ya habla de calendario, tareas, tableros y agencias** (esa parte ya no pasa). Siguen «1.380 tokens» y «Powered by Claude Sonnet 5» en Don Tino, y al local le sugiere Google Ads/ROAS (Sofía, Lucía, Martina) · procesos P31, P32
-- **Visto:** 24/11 (código) · 25/11 (auditoría: confirmado en pantalla) · 26/11 (sigue en parte) · 27/11 (Lucía también; sigue: Don Tino sugiere «¿Cómo sincronizo Google Ads?» y «¿Qué es el ROAS?», «1.380 tokens», «Powered by Claude Sonnet 5»)
-
-### H-055 · El comentario de la agencia está en la ficha, pero el panel «Comentarios» dice que no hay
-- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo y agencia · **Dónde:** ficha de la tarjeta, notebook
-- **Qué ve una persona:** «Va header web y carrito…» debajo de la imagen y, a la derecha, «Todavía no hay comentarios».
-- **Por qué importa:** dos lugares para comentar y uno dice que no hay nada.
-- **Cómo repetirlo:** la agencia entrega con comentario → el equipo abre la tarjeta.
-- **Evidencia:** captura C/080 de la noche (Sofía).
-- **Procesos 26/11:** después de pedir cambios con comentario, el panel sigue mostrando solo «Sumé 1 archivo…» (captura 062 de Sofía) · proceso P22
-- **Visto:** 25/11 · 26/11 (sigue) · 26/11 noche (sigue: con una marca y la nota de la agencia, «Comentarios» dice «Todavía no hay comentarios») · 27/11 (sigue: con el pedido de cambios escrito, el panel «Comentarios» dice «Todavía no hay comentarios»)
+- **Visto:** 24/11 (código) · 25/11 (auditoría: confirmado en pantalla) · 26/11 (sigue en parte) · 27/11 (Lucía también; sigue: Don Tino sugiere «¿Cómo sincronizo Google Ads?» y «¿Qué es el ROAS?», «1.380 tokens», «Powered by Claude Sonnet 5») · 04/12 (sigue: «1.380 tokens» bajo la respuesta y sugerencias «¿Cómo sincronizo Google Ads?», «¿Qué es el ROAS?» al equipo en el calendario)
 
 ### H-054 · «Cambiar el pedido» abre otro formulario, con otras palabras y las medidas vacías
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** ficha de la tarjeta → «Cambiar el pedido, las fases o quiénes aprueban», notebook
@@ -555,7 +554,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Cómo repetirlo:** /admin; /admin → Auditoría.
 - **Evidencia:** ![admin](auditoria-2026-11-25/img/dis-admin.jpg)
 - **Procesos 26/11:** el rol «Usuario» dice «Arranca sin permisos» y trae 15; la ficha de un usuario dice «Calendario: Todo» aunque no tenga el permiso de verlo (Sofía, Ramiro) · procesos P50, P52
-- **Visto:** 25/11 · 26/11 (sigue) · 27/11 (sigue: «15 permiso» en notebook, `calendario.view` y demás códigos en la ficha) · 01/12 (la parte de plurales entró con el #102 y «15 permisos» ya se lee bien, pero **el calendario sigue diciendo «1 acciones»** y el aviso del #102 no lo cubrió: ver H-029) · **Estado parcial:** plurales hechos en el #102 (27/11); siguen los códigos de permisos y la Auditoría
+- **Visto:** 25/11 · 26/11 (sigue) · 27/11 (sigue: «15 permiso» en notebook, `calendario.view` y demás códigos en la ficha) · 01/12 (la parte de plurales entró con el #102 y «15 permisos» ya se lee bien, pero **el calendario sigue diciendo «1 acciones»** y el aviso del #102 no lo cubrió: ver H-029) · **Estado parcial:** plurales hechos en el #102 (27/11); siguen los códigos de permisos y la Auditoría · 04/12 (con #129 cada permiso de «Editar usuario» se explica en castellano, con el código chiquito abajo; siguen los códigos en las pastillas de «Roles y permisos», «Usuario · 20 permisos · Arranca sin permisos», el filtro cuenta a Equipo nocturno en «Super Admin 1» con la marca ADMIN, y «Calendario: Todo» elegido con «Entrar al Calendario» sin tildar)
 
 ### H-065 · Un link de nueva contraseña vencido dice «Token inválido o expirado» y no da salida
 - **Gravedad:** 🟡 Desprolijo · **Quién:** todos · **Dónde:** `/reset-password?token=…`
@@ -597,7 +596,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Por qué importa:** parece un error de pantalla.
 - **Cómo repetirlo:** /facturacion → Subir factura.
 - **Evidencia:** ![H-046](auditoria-2026-11-25/img/H-046.jpg) (franja arriba)
-- **Visto:** 25/11 · 26/11 (sigue) · 27/11 (sigue en «Editar usuario»)
+- **Visto:** 25/11 · 26/11 (sigue) · 27/11 (sigue en «Editar usuario») · 04/12 (sigue en «Editar usuario»)
 
 ### H-028 · El Dashboard de medios mezcla inglés y textos con errores
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/dashboard`, notebook y celular
@@ -806,7 +805,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Ojo:** la tarjeta del tablero puede tocarla «Tarjetas» (En curso): Tomás confirma antes de tomarla; Mis tareas no es de esa zona.
 - **Idea de arreglo:** «Vence hoy» (y «mañana») en ámbar, y que en Mis tareas lo de hoy vaya primero.
 - **Pedido de Ivan (01/12):** «Hoy» usa la fecha de la compu de quien mira; con la compu en otra zona horaria se vería distinto. Falta usar el día de Uruguay». Va primero la noche del 02/12 (plan de Tomás arriba).
-- **Visto:** 01/12 (Sofía) · 01/12 (Martina a ciegas, equipo en la notebook: el calendario no dice qué toca hoy; lo encontró en Mis tareas, «Tenés 1 pieza para revisar») · 03/12 (Sofía, jueves 03/12 a las 2 AM de Montevideo: **Mis tareas ya dice «Vence hoy» en ámbar** en una tarea propia que vence ese día (PR #105) ![vence hoy](recorridos/2026-12-03/H-132-vence-hoy.jpg); **sigue** lo de la tarjeta: en «Para revisar» de Mis tareas y en el tablero de la agencia (celular) la tarjeta que vence hoy dice «Para el 03/12», igual que cualquier otra, y en la ficha de la acción «vence 03/12» ![H-132](recorridos/2026-12-03/H-132.jpg). El navegador estaba en hora de Uruguay: lo del «hoy» de la compu no se pudo ver acá)
+- **Visto:** 01/12 (Sofía) · 01/12 (Martina a ciegas, equipo en la notebook: el calendario no dice qué toca hoy; lo encontró en Mis tareas, «Tenés 1 pieza para revisar») · 03/12 (Sofía, jueves 03/12 a las 2 AM de Montevideo: **Mis tareas ya dice «Vence hoy» en ámbar** en una tarea propia que vence ese día (PR #105) ![vence hoy](recorridos/2026-12-03/H-132-vence-hoy.jpg); **sigue** lo de la tarjeta: en «Para revisar» de Mis tareas y en el tablero de la agencia (celular) la tarjeta que vence hoy dice «Para el 03/12», igual que cualquier otra, y en la ficha de la acción «vence 03/12» ![H-132](recorridos/2026-12-03/H-132.jpg). El navegador estaba en hora de Uruguay: lo del «hoy» de la compu no se pudo ver acá) · 04/12 (Sofía, viernes 04/12, pieza que vence ese día: **Mis tareas ya dice «Vence hoy» en ámbar también en la tarjeta para revisar** (grupo «Te toca», #127) ![mis tareas](recorridos/2026-12-04/H-132-mis-tareas.jpg); **sigue** en el tablero de la agencia en el celular («Para el 04/12») ![agencia](recorridos/2026-12-04/H-132-agencia.jpg), en el tablero del equipo y en la ficha («Vence 04/12»))
 
 ### H-071 · Para confirmar: las miniaturas de la entrega recortan la pieza
 - **Gravedad:** ⚪ Detalle · **Quién:** agencia y equipo · **Dónde:** formulario de entrega y ficha
@@ -924,6 +923,26 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Fuente:** al escribir las bibliotecas (25/11); confirmado en el código el 26/11.
 
 ## Hechos
+
+### H-055 · El comentario de la agencia está en la ficha, pero el panel «Comentarios» dice que no hay
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo y agencia · **Dónde:** ficha de la tarjeta, notebook
+- **Qué ve una persona:** «Va header web y carrito…» debajo de la imagen y, a la derecha, «Todavía no hay comentarios».
+- **Por qué importa:** dos lugares para comentar y uno dice que no hay nada.
+- **Cómo repetirlo:** la agencia entrega con comentario → el equipo abre la tarjeta.
+- **Evidencia:** captura C/080 de la noche (Sofía).
+- **Procesos 26/11:** después de pedir cambios con comentario, el panel sigue mostrando solo «Sumé 1 archivo…» (captura 062 de Sofía) · proceso P22
+- **Visto:** 25/11 · 26/11 (sigue) · 26/11 noche (sigue: con una marca y la nota de la agencia, «Comentarios» dice «Todavía no hay comentarios») · 27/11 (sigue: con el pedido de cambios escrito, el panel «Comentarios» dice «Todavía no hay comentarios»)
+- **Estado:** ya no pasa (04/12, Sofía): la nota de la agencia («Va el header; el carrito lo mando mañana.») y el pedido de cambios aparecen en «Comentarios y actividad», con las imágenes ![H-055 hecho](recorridos/2026-12-04/H-055-hecho.jpg). Entró con la ficha por bloques (#127).
+
+### H-089 · «Comparar con la versión 1» pone lado a lado dos piezas distintas
+- **Gravedad:** 🟠 Traba · **Quién:** equipo (quien revisa) · **Dónde:** ficha de la tarjeta → Revisar ahora → «Comparar con la versión 1», notebook
+- **Qué ve una persona:** «ANTES · VERSIÓN 1» muestra el cuadrado 1080×1080 y «AHORA · VERSIÓN 2» el header 1920×400. No hay forma de elegir qué pieza comparar. Además «Dejar de comparar» queda violeta lleno al lado del «Avanzar» verde (dos botones principales).
+- **Por qué importa:** comparar sirve para ver qué cambió en LA MISMA pieza; con pedidos de varias medidas (lo normal en banners) la comparación no sirve y hay que ir y volver entre versiones.
+- **Cómo repetirlo:** tarjeta con v1 (1080×1080) y v2 (1080×1080 + 1920×400) → Revisar ahora → Comparar con la versión 1. Con una sola pieza por versión anda bien (Sofía).
+- **Evidencia:** ![H-089](procesos-2026-11-26/img/H-089.jpg)
+- **Idea de arreglo:** comparar pieza por pieza, emparejando por medida (o dejar elegir cuál).
+- **Visto:** 26/11 (Lucía) · proceso P23
+- **Estado:** ya no pasa (04/12, Sofía): en la segunda entrega «Comparar con lo anterior» pone lado a lado la misma pieza («Antes · imagen 1 · misma medida» / «Ahora · imagen 1»), con un selector de envío ![H-089 hecho](recorridos/2026-12-04/H-089-hecho.jpg). Entró con las tarjetas de día (#108/#127).
 
 ### H-098 · La pestaña abierta de la agencia no se pone al día sola
 - **Gravedad:** 🟡 Desprolijo · **Quién:** agencia · **Dónde:** Mi tablero `/entregas`, notebook
