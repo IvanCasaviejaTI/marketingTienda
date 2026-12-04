@@ -966,6 +966,10 @@ def test_la_foto_queda_guardada_para_siempre(sin_internet, monkeypatch):
 
     async def prueba(d):
         santi = Cliente(d.http, d.santi)
+        async with d.Sesion() as s:  # es la foto de un producto de la lista
+            item = (await s.execute(select(WatchlistItem).where(WatchlistItem.watchlist_id == d.monitoreo.id))).scalars().first()
+            item.imagen = url
+            await s.commit()
         assert (await santi.get("/relacionados/foto", params={"url": url})).content == b"chica:jpeg"
         async with d.Sesion() as s:
             fila = await s.get(FotoDeCadena, r.clave_de_foto(url))
@@ -975,6 +979,40 @@ def test_la_foto_queda_guardada_para_siempre(sin_internet, monkeypatch):
         assert (await santi.get("/relacionados/foto", params={"url": url})).content == b"chica:jpeg"
         assert bajadas == [url]
     correr(prueba)
+
+
+@con_base
+def test_la_foto_de_un_link_que_no_esta_en_ninguna_lista_se_ve_pero_no_se_guarda(sin_internet, monkeypatch):
+    """Revisión de seguridad, 03/12/2026: si no, cualquiera con acceso a las
+    listas podía llenar la base mandando links inventados."""
+    from app.models.foto_de_cadena import FotoDeCadena
+
+    async def miniatura(url, agente=None):
+        return b"jpeg"
+
+    monkeypatch.setattr(r, "miniatura_de", miniatura)
+    url = "https://fotos.prueba/inventada-" + uuid.uuid4().hex + ".jpg"
+
+    async def prueba(d):
+        santi = Cliente(d.http, d.santi)
+        assert (await santi.get("/relacionados/foto", params={"url": url})).content == b"chica:jpeg"
+        async with d.Sesion() as s:
+            assert await s.get(FotoDeCadena, r.clave_de_foto(url)) is None
+    correr(prueba)
+
+
+def test_una_foto_gigante_no_se_abre():
+    """Un PNG chico que declara 13.000 × 13.000 píxeles tiraba el servidor al
+    convertirlo (revisión de seguridad, 03/12/2026)."""
+    from PIL import Image
+
+    salida = io.BytesIO()
+    Image.new("1", (5_000, 5_000)).save(salida, format="PNG")  # 25 Mpx, pocos KB
+    assert len(salida.getvalue()) < 200_000
+    assert r._miniatura(salida.getvalue()) is None
+    normal = io.BytesIO()
+    Image.new("RGB", (800, 800), "red").save(normal, format="PNG")
+    assert r._miniatura(normal.getvalue()) is not None
 
 
 @con_base

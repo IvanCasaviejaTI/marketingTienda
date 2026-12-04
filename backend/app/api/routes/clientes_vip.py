@@ -36,11 +36,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.alcance import hoy_en_uruguay
 from app.core.database import get_db
-from app.core.deps import require_permission
+from app.core.deps import client_ip, require_permission
 from app.core.externos import puede_tener
 from app.models.clientes_vip import (
     VipCarga, VipCliente, VipClienteMes, VipClienteValentina, VipDetalle, VipInforme, VipMesDimension,
 )
+from app.models.audit_log import AuditLog
 from app.models.user import User
 from app.services import clientes_vip as vip
 from app.services.espacio import compactar_en_segundo_plano, hay_lugar, transaccion_actual
@@ -69,6 +70,15 @@ async def puede_cargar(user: User = Depends(require_permission(vip.PERMISO_CARGA
 # ---------------------------------------------------------------------------
 # Ver
 # ---------------------------------------------------------------------------
+
+async def _anotar_acceso(db: AsyncSession, usuario: User, request: Request, accion: str, que: str) -> None:
+    """Queda anotado quién miró o bajó datos de Clientes VIP, cuándo y desde
+    dónde (revisión de seguridad, 03/12/2026: antes una descarga entera no
+    dejaba rastro). Se guarda ya, porque las descargas siguen en streaming."""
+    db.add(AuditLog(user_id=usuario.id, action=accion, resource="clientes_vip", resource_id=que,
+                    ip_address=client_ip(request)))
+    await db.commit()
+
 
 @router.get("/tablero")
 async def tablero(db: AsyncSession = Depends(get_db), _: User = Depends(require_permission(vip.PERMISO_VER))):
@@ -124,8 +134,9 @@ def _fila_valentina(v: VipClienteValentina) -> dict:
 
 
 @router.get("/clientes/{id_cliente}")
-async def cliente(id_cliente: int, db: AsyncSession = Depends(get_db),
-                  _: User = Depends(require_permission(vip.PERMISO_VER))):
+async def cliente(id_cliente: int, request: Request, db: AsyncSession = Depends(get_db),
+                  usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    await _anotar_acceso(db, usuario, request, "clientes_vip.cliente.ver", str(id_cliente))
     c = await db.get(VipCliente, id_cliente)
     meses = (await db.execute(
         select(VipClienteMes).where(VipClienteMes.id_cliente == id_cliente).order_by(VipClienteMes.mes)
@@ -183,10 +194,11 @@ async def numeros(db: AsyncSession = Depends(get_db), _: User = Depends(require_
 
 
 @router.get("/datos")
-async def datos(tabla: str = Query("clientes_mes"), db: AsyncSession = Depends(get_db),
-                _: User = Depends(require_permission(vip.PERMISO_VER))):
+async def datos(request: Request, tabla: str = Query("clientes_mes"), db: AsyncSession = Depends(get_db),
+                usuario: User = Depends(require_permission(vip.PERMISO_VER))):
     if tabla not in vip.TABLAS_CSV:
         raise HTTPException(400, f"Tabla desconocida. Hay: {', '.join(vip.TABLAS_CSV)}")
+    await _anotar_acceso(db, usuario, request, "clientes_vip.datos.bajar", tabla)
     return StreamingResponse(vip.csv_de(db, tabla), media_type="text/csv; charset=utf-8",
                              headers={"Content-Disposition": f'attachment; filename="vip_{tabla}.csv"',
                                       "Cache-Control": "no-store"})
@@ -267,8 +279,8 @@ async def indice_detalle(db: AsyncSession = Depends(get_db), _: User = Depends(r
 
 
 @router.get("/detalle/{carga_id}/{nombre}")
-async def bajar_detalle(carga_id: int, nombre: str, db: AsyncSession = Depends(get_db),
-                        _: User = Depends(require_permission(vip.PERMISO_VER))):
+async def bajar_detalle(carga_id: int, nombre: str, request: Request, db: AsyncSession = Depends(get_db),
+                        usuario: User = Depends(require_permission(vip.PERMISO_VER))):
     """La tabla entera: las partes pegadas en orden (un gzip de varios miembros: se lee normal)."""
     ids = (await db.execute(
         select(VipDetalle.id).where(VipDetalle.carga_id == carga_id, VipDetalle.nombre == nombre)
@@ -276,6 +288,7 @@ async def bajar_detalle(carga_id: int, nombre: str, db: AsyncSession = Depends(g
     )).scalars().all()
     if not ids:
         raise HTTPException(404, "No hay ese detalle para esa carga")
+    await _anotar_acceso(db, usuario, request, "clientes_vip.detalle.bajar", f"{carga_id}/{nombre}")
 
     async def partes():
         for i in ids:

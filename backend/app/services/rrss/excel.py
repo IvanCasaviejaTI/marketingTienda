@@ -69,6 +69,15 @@ class NadaParaCorregir(ValueError):
     """Todas las placas están bien: no hay Excel que armar."""
 
 
+
+def _poner_texto(cel, valor) -> None:
+    """El valor en la celda, sin que un texto que empieza con «=» (un nombre
+    de archivo o un dato de la planilla subida) quede como fórmula de Excel
+    (revisión de seguridad, 03/12/2026)."""
+    cel.value = valor
+    if isinstance(valor, str) and valor.startswith("="):
+        cel.data_type = "s"
+
 def _fill(color: str) -> PatternFill:
     return PatternFill("solid", fgColor=color)
 
@@ -687,7 +696,7 @@ def _hoja_todas(wb, validacion: dict, etiquetas: dict[str, str]) -> None:
         ]
         for letra, v in zip("ABCDE", valores):
             cel = ws[f"{letra}{fila}"]
-            cel.value = v
+            _poner_texto(cel, v)
             cel.fill = _fill(color_estado.get(im["estado"], "FFFFFF"))
             cel.border = _caja
             cel.font = Font(size=11, bold=(letra == "D"), color=GRIS_TXT)
@@ -815,7 +824,8 @@ def _hoja_planilla(wb, validacion: dict) -> None:
         celdas += [valores.get(k, "") for k in columnas]
         celdas += [len(estados) or "", _ETIQUETA_ESTADO.get(peor or "", "Sin placa")]
         for k, valor in enumerate(celdas, start=1):
-            cel = ws.cell(row=r, column=k, value=valor)
+            cel = ws.cell(row=r, column=k)
+            _poner_texto(cel, valor)
             cel.fill = _fill(color)
             cel.border = _caja
             cel.font = Font(size=11, color=GRIS_TXT, bold=(k == len(celdas)))

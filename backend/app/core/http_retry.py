@@ -31,6 +31,9 @@ async def request_with_retry(
     `retries` veces ante timeout/error de red o 5xx, con backoff exponencial
     + jitter. Un 4xx se devuelve tal cual en el primer intento."""
     last_exc: Exception | None = None
+    # En el log va el link sin lo que sigue al «?»: ahí viajan claves, como el
+    # access_token de Meta en sus páginas siguientes (revisión de seguridad, 03/12/2026).
+    sin_consulta = str(url).split("?", 1)[0]
     for attempt in range(1, retries + 1):
         try:
             resp = await client.request(method, url, **kwargs)
@@ -41,7 +44,7 @@ async def request_with_retry(
             delay = base_delay * (2 ** (attempt - 1)) + random.uniform(0, 0.5)
             logger.warning(
                 "request_with_retry: %s %s falló (%s) — intento %d/%d, reintenta en %.1fs",
-                method, url, exc, attempt, retries, delay,
+                method, sin_consulta, exc, attempt, retries, delay,
             )
             await asyncio.sleep(delay)
             continue
@@ -50,7 +53,7 @@ async def request_with_retry(
             delay = base_delay * (2 ** (attempt - 1)) + random.uniform(0, 0.5)
             logger.warning(
                 "request_with_retry: %s %s devolvió %d — intento %d/%d, reintenta en %.1fs",
-                method, url, resp.status_code, attempt, retries, delay,
+                method, sin_consulta, resp.status_code, attempt, retries, delay,
             )
             await asyncio.sleep(delay)
             continue

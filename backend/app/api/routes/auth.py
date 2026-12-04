@@ -6,15 +6,15 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, delete, func
+from sqlalchemy import case, select, delete, func, or_, update
 from sqlalchemy.orm import selectinload
 from app.core.database import get_db
 
 from app.core.config import settings
 from app.core.rate_limit import limiter
 from app.core.security import (
-    create_access_token, create_refresh_token, decode_token, hash_password_async, necesita_actualizar,
-    verify_password_async,
+    create_access_token, create_refresh_token, decode_token, hash_password, hash_password_async,
+    necesita_actualizar, verify_password_async,
 )
 from app.core.deps import get_current_user, _needs_password_change, client_ip as _client_ip
 from app.models.user import User
@@ -102,6 +102,8 @@ def _user_response(
 
 _LOGIN_FAIL_LIMIT = 5
 _LOGIN_LOCKOUT_MINUTES = 15
+# Contra esta se compara cuando el mail no existe, para tardar lo mismo.
+_HASH_DE_RELLENO = hash_password(secrets.token_urlsafe(16))
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -118,25 +120,46 @@ async def login(payload: UserLogin, request: Request, response: Response, db: As
 
     now = datetime.now(timezone.utc)
 
-    if user and user.locked_until and user.locked_until > now:
-        # Mismo mensaje que una contraseña equivocada: decir "cuenta bloqueada"
-        # confirmaba que el email existe (auditoría 15/11/2026). El mensaje
-        # genérico ya avisa del bloqueo.
+    if not user:
+        # Sin cuenta, igual se compara contra una clave de relleno: si no, la
+        # respuesta salía más rápido y delataba qué mails existen (revisión de
+        # seguridad, 03/12/2026).
+        await verify_password_async(payload.password, _HASH_DE_RELLENO)
         raise HTTPException(status_code=401, detail=_CREDENCIALES_INVALIDAS)
 
-    if not user or not await verify_password_async(payload.password, user.hashed_password):
-        if user:
-            user.failed_login_attempts += 1
-            if user.failed_login_attempts >= _LOGIN_FAIL_LIMIT:
-                user.locked_until = now + timedelta(minutes=_LOGIN_LOCKOUT_MINUTES)
-            db.add(user)
-            # get_db() solo hace commit si el endpoint termina sin excepción —
-            # como acá siempre levantamos una en el camino de fallo, sin este
-            # commit explícito el conteo de intentos se revertía siempre y el
-            # bloqueo nunca se activaba (comprobado en vivo: sin esto, una
-            # cuenta "bloqueada" seguía aceptando la contraseña correcta).
+    # El intento se cuenta ANTES de mirar la contraseña, en un solo UPDATE en
+    # la base: antes se leía, se sumaba en Python y se guardaba, y 50 intentos
+    # en paralelo sumaban 1 (revisión de seguridad, 03/12/2026). Así cada
+    # intento recibe su número y pasado el tope ni se prueba la contraseña.
+    # Una cuenta bloqueada no devuelve fila. Mismo mensaje que una contraseña
+    # equivocada: decir "cuenta bloqueada" confirmaba que el email existe
+    # (auditoría 15/11/2026).
+    intento = (await db.execute(
+        update(User)
+        .where(User.id == user.id, or_(User.locked_until.is_(None), User.locked_until <= now))
+        # Si venía de un bloqueo ya vencido, la cuenta empieza de nuevo.
+        .values(
+            failed_login_attempts=case((User.locked_until.is_not(None), 1), else_=User.failed_login_attempts + 1),
+            locked_until=None,
+        )
+        .returning(User.failed_login_attempts)
+        .execution_options(synchronize_session=False)
+    )).scalar_one_or_none()
+    # get_db() solo hace commit si el endpoint termina sin excepción: el
+    # conteo se guarda ya, para que lo vean los intentos que corren a la par.
+    await db.commit()
+    if intento is None:
+        raise HTTPException(status_code=401, detail=_CREDENCIALES_INVALIDAS)
+    if intento > _LOGIN_FAIL_LIMIT or not await verify_password_async(payload.password, user.hashed_password):
+        if intento >= _LOGIN_FAIL_LIMIT:
+            await db.execute(
+                update(User).where(User.id == user.id)
+                .values(locked_until=now + timedelta(minutes=_LOGIN_LOCKOUT_MINUTES))
+                .execution_options(synchronize_session=False)
+            )
             await db.commit()
         raise HTTPException(status_code=401, detail=_CREDENCIALES_INVALIDAS)
+    await db.refresh(user)
 
     user.failed_login_attempts = 0
     user.locked_until = None
@@ -187,15 +210,56 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
         if not issued_at or issued_at < user.tokens_invalidated_at - timedelta(seconds=2):
             raise HTTPException(status_code=401, detail="Token invalidado — volvé a iniciar sesión")
 
+    # La sesión dura como mucho JWT_REFRESH_TOKEN_EXPIRE_DAYS desde que la
+    # persona entró con su contraseña (`ini`); renovar no la estira. Los pases
+    # de antes de este cambio no traen `ini`: cuenta el día en que se dieron.
+    inicio = datetime.fromtimestamp(data.get("ini") or data.get("iat") or 0, tz=timezone.utc)
+    if datetime.now(timezone.utc) - inicio > timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS):
+        raise HTTPException(status_code=401, detail="La sesión venció — volvé a iniciar sesión")
+
     access_token  = create_access_token(user.id)
-    refresh_token = create_refresh_token(user.id)
+    refresh_token = create_refresh_token(user.id, inicio)
     _set_auth_cookies(response, access_token, refresh_token)
     return TokenResponse(access_token=access_token, refresh_token=refresh_token)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(response: Response):
+async def logout(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    """Cierra la sesión de verdad, en todos los dispositivos de la persona.
+
+    Antes solo borraba las cookies: el pase que quedaba en el navegador (o el
+    que se hubiera llevado alguien) seguía sirviendo hasta 7 días y se podía
+    renovar para siempre (revisión de seguridad, 03/12/2026). Ahora marca la
+    cuenta: todo pase emitido hasta este momento deja de valer. Contesta 204
+    igual aunque no venga ningún pase, como antes."""
     _clear_auth_cookies(response)
+    candidatos: list[tuple[str, str]] = []
+    auth = request.headers.get("Authorization") or ""
+    if auth[:7].lower() == "bearer ":
+        candidatos.append((auth[7:].strip(), "access"))
+    for nombre, tipo in (("access_token", "access"), ("refresh_token", "refresh")):
+        if request.cookies.get(nombre):
+            candidatos.append((request.cookies[nombre], tipo))
+    if request.headers.get("content-type", "").startswith("application/json"):
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        if isinstance(body, dict) and isinstance(body.get("refresh_token"), str):
+            candidatos.append((body["refresh_token"], "refresh"))
+    for token, tipo in candidatos:
+        data = decode_token(token)
+        if not data or data.get("type") != tipo:
+            continue
+        try:
+            user = await db.get(User, int(data["sub"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if user:
+            user.tokens_invalidated_at = datetime.now(timezone.utc)
+            db.add(user)
+            db.add(AuditLog(user_id=user.id, action="user.logout", ip_address=_client_ip(request)))
+            break
 
 
 @router.get("/me", response_model=UserResponse)
@@ -326,7 +390,9 @@ async def reset_password(
     user.must_change_password = False  # la eligió el propio dueño de la cuenta
     user.failed_login_attempts = 0
     user.locked_until = None
-    await db.delete(reset_token)  # token de un solo uso
+    # Un solo uso, y con la contraseña nueva mueren también los otros links
+    # que la persona haya pedido (revisión de seguridad, 03/12/2026).
+    await db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == user.id))
     db.add(AuditLog(user_id=user.id, action="user.password_reset"))
 
     return {"message": "Contraseña actualizada correctamente."}
@@ -371,6 +437,9 @@ async def change_password(
     current_user.must_change_password = False
     db.add(current_user)
     db.add(AuditLog(user_id=current_user.id, action="user.password_change"))
+    # Los links de recuperación pedidos antes ya no sirven para nada bueno.
+    from app.models.password_reset_token import PasswordResetToken
+    await db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == current_user.id))
 
     # tokens_invalidated_at recién puesto mata cualquier token viejo — incluido
     # el que se está usando en este mismo request. Sin emitir uno nuevo acá, la

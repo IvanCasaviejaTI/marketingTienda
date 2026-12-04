@@ -120,7 +120,12 @@ async def upload_documentos(
         if not filename.lower().endswith(".pdf"):
             raise HTTPException(status_code=400, detail=f"'{filename}' no es un PDF")
         file_bytes = await read_limited(file, "El PDF")
-        archivos.append((filename, file.content_type or "application/pdf", file_bytes))
+        # Se mira el contenido y no lo que dice el navegador: un «PDF» que en
+        # realidad es una página web se abría como tal desde la API
+        # (revisión de seguridad, 03/12/2026).
+        if not file_bytes.startswith(b"%PDF"):
+            raise HTTPException(status_code=400, detail=f"'{filename}' no es un PDF")
+        archivos.append((filename, "application/pdf", file_bytes))
 
     documentos = await documentos_service.crear_documentos_y_extraer(db, archivos, current_user.id)
     await db.commit()
@@ -146,7 +151,7 @@ async def get_documento_pdf(
     db: AsyncSession = Depends(get_db),
 ):
     documento = await _get_documento_or_404(db, documento_id)
-    return Response(content=documento.file_bytes, media_type=documento.content_type or "application/pdf")
+    return Response(content=documento.file_bytes, media_type="application/pdf")
 
 
 class ConfirmarDocumentoRequest(BaseModel):
