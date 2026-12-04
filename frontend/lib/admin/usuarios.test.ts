@@ -4,8 +4,8 @@
  *     npm run test:usuarios
  */
 import {
-  alfabetico, alternarTodas, filtrarPorRol, hayQueMirarElPase, preguntaDelPase, rolDe, seleccionable,
-  type UsuarioDeLaLista,
+  alfabetico, alternarTodas, filtrarPorRol, hayQueMirarElPase, motivoDeAlta, preguntaDelPase, puedeCambiarAutomatica,
+  rolDe, seleccionable, subtituloDeClaveNueva, type UsuarioDeLaLista,
 } from './usuarios'
 
 let fallos = 0
@@ -75,6 +75,28 @@ igual('solo plantillas',
   'Fer es la única cuenta de «Estudio Sur», que tiene 2 plantillas. ¿Pasarlas también a «Publicis»?')
 igual('sin nada que pasar (o un tablero), no se pregunta',
   preguntaDelPase('Fer', { de: 'Diseñadores', a: 'Publicis', tarjetas: 0, plantillas: 0 }), null)
+
+console.log('Cuenta automática (H-147)')
+const superadmin = { id: 1, is_superuser: true }
+const gestor = { id: 2, is_superuser: false }
+const sofia = { id: 9, is_superuser: false, es_externo: false, sucursales: [], sucursal_tipo: null }
+igual('el superadmin se la cambia a una persona del equipo', puedeCambiarAutomatica(superadmin, sofia), true)
+igual('quien gestiona sin ser superadmin, no', puedeCambiarAutomatica(gestor, sofia), false)
+igual('sin saber quién soy, no', puedeCambiarAutomatica(null, sofia), false)
+igual('a una externa, no', puedeCambiarAutomatica(superadmin, { ...sofia, es_externo: true }), false)
+igual('a una sucursal, no', puedeCambiarAutomatica(superadmin, { ...sofia, sucursales: ['Centro'] }), false)
+igual('a una sucursal sin locales cargados, tampoco', puedeCambiarAutomatica(superadmin, { ...sofia, sucursal_tipo: 'redex' }), false)
+igual('a otro superadmin, no', puedeCambiarAutomatica(superadmin, { ...sofia, is_superuser: true }), false)
+igual('a sí mismo, no', puedeCambiarAutomatica(superadmin, { ...sofia, id: 1 }), false)
+
+console.log('El cartel de la contraseña')
+igual('alta común: se la pedimos cambiar', subtituloDeClaveNueva(motivoDeAlta({ es_externo: false, clave_fija: false })),
+  'admin.tempPassword.altaSubtitle')
+igual('alta automática: entra siempre con esta', subtituloDeClaveNueva(motivoDeAlta({ es_externo: false, clave_fija: true })),
+  'admin.tempPassword.altaSubtitleFija')
+igual('alta de una externa', subtituloDeClaveNueva(motivoDeAlta({ es_externo: true, clave_fija: false })),
+  'admin.tempPassword.altaSubtitleExterna')
+igual('reseteo: el texto de siempre', subtituloDeClaveNueva('reset'), 'admin.tempPassword.subtitle')
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)
