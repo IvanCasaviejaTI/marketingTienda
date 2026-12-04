@@ -36,8 +36,10 @@ export default function ChangePasswordForm({ onSuccess }: { onSuccess?: () => vo
     }
   }
 
+  // Por POST: si se llegara a enviar sin JS, la clave nunca va a la barra de
+  // direcciones (H-141, 04/12/2026).
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
+    <form method="post" onSubmit={handleSubmit} className="space-y-3">
       <div>
         <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">{t("changePassword.currentPassword")}</label>
         <div className="relative">

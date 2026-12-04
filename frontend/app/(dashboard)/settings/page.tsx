@@ -132,7 +132,7 @@ export default function SettingsPage() {
       {showForm && (
         <div className="card p-6 animate-slide-up">
           <h2 className="section-title mb-4">{t("settings.addConnection")}</h2>
-          <form onSubmit={handleCreate} className="space-y-4">
+          <form method="post" onSubmit={handleCreate} className="space-y-4">
             {/* Platform selector */}
             <div>
               <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2 block">{t("settings.platform")}</label>
