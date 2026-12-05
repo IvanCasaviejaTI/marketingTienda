@@ -15,9 +15,9 @@ Electrohogar no contesta en la búsqueda en vivo de la plataforma (Buscar precio
 No contesta desde: 03/12/2026 15:31 (hora de Montevideo)
 Por qué: cambio — cambió cómo muestra los productos
 Detalle: JSONDecodeError: Expecting value: line 1 column 1 (char 0)
-Búsquedas de personas que la vieron fallar: 5
-Última vez que falló: 04/12/2026 12:14
-Última prueba de la plataforma: 04/12/2026 15:12
+Búsquedas de personas que la vieron fallar: 6
+Última vez que falló: 04/12/2026 15:38
+Última prueba de la plataforma: 04/12/2026 22:12
 ```
 
 ## Cómo reproducirlo
