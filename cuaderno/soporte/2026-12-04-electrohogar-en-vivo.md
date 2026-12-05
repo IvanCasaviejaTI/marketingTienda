@@ -1,6 +1,6 @@
 # 🔧 Electrohogar · búsqueda en vivo · 04/12/2026
 
-- **Estado:** no es del código: desde la nube anda, solo la plataforma (Render) recibe una respuesta que no es JSON
+- **Estado:** cerrado (volvió a andar en la plataforma el 05/12/2026 07:13; estaba «no es del código: desde la nube anda, solo la plataforma»)
 - **Vueltas:** 1 de 3
 - **Rama:** soporte/2026-12-04-electrohogar-en-vivo
 - **PR:** —
