@@ -5,7 +5,7 @@
 - **Rama:** soporte/2026-12-04-electrohogar-en-vivo
 - **PR:** —
 - **Lo abrió:** la plataforma (Doña Tina), porque la cadena no contesta en la búsqueda en vivo
-- **Visto:** 04/12
+- **Visto:** 04/12, 05/12
 
 ## Qué pasa
 Electrohogar no contesta en la búsqueda en vivo de la plataforma (Buscar precios, el chat de Doña Tina, Don Tino y «Solo este producto»). A las personas les dice qué cadenas trajo y que esta quedó anotada para el equipo técnico; cuando vuelva a andar, les llega un aviso en la campanita que las lleva de vuelta a su consulta.
@@ -17,7 +17,7 @@ Por qué: cambio — cambió cómo muestra los productos
 Detalle: JSONDecodeError: Expecting value: line 1 column 1 (char 0)
 Búsquedas de personas que la vieron fallar: 6
 Última vez que falló: 04/12/2026 15:38
-Última prueba de la plataforma: 04/12/2026 22:12
+Última prueba de la plataforma: 05/12/2026 06:43
 ```
 
 ## Cómo reproducirlo
