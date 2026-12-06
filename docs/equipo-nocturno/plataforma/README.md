@@ -34,6 +34,7 @@ parte acá en el mismo PR.
 | Perfil, conexiones, ayuda | `/perfil`, `/settings`, `/ayuda` | Todos | Entrada |
 | Medios y finanzas | `/dashboard`, `/analytics`, `/campaigns`, `/canales`, `/facturacion…` | Equipo con esos permisos | Entrada |
 | Clientes VIP | `/clientes-vip` | Solo con `clientes_vip.view` (ningún rol lo trae); cargar, con `clientes_vip.cargar`. Solo Tienda Inglesa | — |
+| Packaging: Pedido y Tablero | `/packaging/pedido`, `/packaging/tablero` | Equipo con sus permisos de Packaging | Materiales |
 
 Clientes VIP (25/11/2026) son datos confidenciales de clientes: en el entorno
 de pruebas está vacía y así tiene que quedar. Nunca cargues datos de verdad

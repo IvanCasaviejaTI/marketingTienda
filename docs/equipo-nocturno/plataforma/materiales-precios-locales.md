@@ -146,6 +146,25 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
 
 ## Pantallas
 
+### Packaging: Pedido y Tablero — `/packaging/pedido`, `/packaging/tablero`
+
+- **Para qué sirve:** iniciar pedidos de packaging y seguirlos por las etapas
+  del trabajo, en un tablero de columnas independiente del tablero de entregas.
+- **Quién la ve:** cada pantalla tiene su permiso (`packaging.pedido.view`,
+  `packaging.tablero.view`). Crear pedidos (`packaging.pedido.create`) y
+  gestionar etapas, asignaciones y datos (`packaging.tablero.manage`) se
+  controlan aparte en Administración.
+- **Pedido:** producto o marca, tipo de trabajo, troquel, información legal,
+  octógonos, código EAN, referencias y manual de marca. Los pedidos empiezan
+  en Diseño.
+- **Tablero:** Diseño, Legales, Mia, Pendiente de validación, A proveedor,
+  Ings y Finalizados. Se puede abrir la ficha de un pedido; con permiso de
+  gestión se puede editar, asignar y mover entre etapas. En teléfono se elige
+  una etapa por vez; en notebook se ven todas las columnas.
+- **Persistencia:** `packaging_solicitudes` (migración 0103); API en
+  `backend/app/api/routes/packaging.py`.
+- **Código:** `frontend/app/(dashboard)/packaging/` y `frontend/lib/packaging.ts`.
+
 ### Materiales (portada) — `/materiales`
 
 - **Para qué sirve:** portada con cuatro tarjetas: Generar cenefas, Editor de

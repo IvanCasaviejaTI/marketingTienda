@@ -35,6 +35,8 @@ ok('el Dashboard de medios sigue con el suyo', requisitoDe('/dashboard')?.permis
 ok('Colocación tiene el suyo', requisitoDe('/colocacion')?.permisos.join() === 'colocacion.view')
 ok('Mis tareas tiene el suyo', requisitoDe('/mis-tareas')?.permisos.join() === 'tareas.view')
 ok('el Tablero tiene el suyo', requisitoDe('/entregas')?.permisos.join() === 'tablero.view')
+ok('Pedido de Packaging tiene su permiso de entrada', requisitoDe('/packaging/pedido')?.permisos.join() === 'packaging.pedido.view')
+ok('Tablero de Packaging tiene su permiso de entrada', requisitoDe('/packaging/tablero')?.permisos.join() === 'packaging.tablero.view')
 ok('el calendario no pasa por acá', requisitoDe('/calendario') === null)
 ok('ni el perfil', requisitoDe('/perfil') === null)
 ok('una ruta que empieza igual no se confunde', requisitoDe('/preciosos') === null)

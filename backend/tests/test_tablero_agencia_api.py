@@ -4187,6 +4187,64 @@ def test_cambios_de_precio_se_envian_en_un_unico_resumen(monkeypatch):
     correr(prueba)
 
 
+def test_packaging_separa_permisos_del_pedido_y_del_tablero():
+    async def prueba(d):
+        from app.api.routes.packaging import (
+            PERMISO_CREAR, PERMISO_GESTIONAR, PERMISO_VER_PEDIDO, PERMISO_VER_TABLERO,
+        )
+
+        payload = {
+            "producto": "Galletitas de prueba",
+            "tipo_trabajo": "otros",
+            "detalle_trabajo": "Nuevo diseño de envase",
+            "tiene_octogonos": True,
+            "cantidad_octogonos": 2,
+            "codigo_ean": "1234567890123",
+            "manual": "premium",
+        }
+        sin_acceso = Cliente(d.http, d.lucia)
+        assert (await sin_acceso.get("/packaging/solicitudes")).status_code == 403
+        assert (await sin_acceso.post("/packaging/solicitudes", json=payload)).status_code == 403
+
+        comercial = await _persona(
+            d, "Comercial Packaging", permisos=(PERMISO_VER_PEDIDO, PERMISO_CREAR),
+        )
+        c_comercial = Cliente(d.http, comercial)
+        creado = await c_comercial.post("/packaging/solicitudes", json=payload)
+        assert creado.status_code == 201, creado.text
+        pedido = creado.json()
+        assert pedido["producto"] == payload["producto"]
+        assert pedido["estado"] == "diseno" and pedido["creado_por_id"] == comercial.id
+        assert pedido["tiene_octogonos"] is True and pedido["cantidad_octogonos"] == 2
+        assert (await c_comercial.get("/packaging/solicitudes")).status_code == 403
+
+        lector = await _persona(d, "Lector Packaging", permisos=(PERMISO_VER_TABLERO,))
+        c_lector = Cliente(d.http, lector)
+        tablero = await c_lector.get("/packaging/solicitudes")
+        assert tablero.status_code == 200 and [p["id"] for p in tablero.json()] == [pedido["id"]]
+        assert (await c_lector.get("/packaging/usuarios")).status_code == 403
+        assert (await c_lector.patch(f"/packaging/solicitudes/{pedido['id']}", json={"estado": "legales"})).status_code == 403
+
+        gestor = await _persona(
+            d, "Gestor Packaging", permisos=(PERMISO_VER_TABLERO, PERMISO_GESTIONAR),
+        )
+        c_gestor = Cliente(d.http, gestor)
+        usuarios = await c_gestor.get("/packaging/usuarios")
+        assert usuarios.status_code == 200 and all(u["id"] != d.a1.id for u in usuarios.json())
+        actualizado = await c_gestor.patch(f"/packaging/solicitudes/{pedido['id']}", json={
+            "estado": "legales", "asignado_a_id": d.aprob2.id,
+        })
+        assert actualizado.status_code == 200, actualizado.text
+        assert actualizado.json()["estado"] == "legales"
+        assert actualizado.json()["asignado_a_id"] == d.aprob2.id
+        externa = await c_gestor.patch(f"/packaging/solicitudes/{pedido['id']}", json={"asignado_a_id": d.a1.id})
+        assert externa.status_code == 400
+        invalidado = await c_gestor.patch(f"/packaging/solicitudes/{pedido['id']}", json={"estado": "inventado"})
+        assert invalidado.status_code == 422
+
+    correr(prueba)
+
+
 
 def test_lo_que_falta_del_pedido_viaja_con_la_entrega_y_lo_ven_quien_aprueba_y_la_agencia():
     """Ivan, 21/11/2026: "si yo pido 4 banners y me pasan uno (...) tiene que

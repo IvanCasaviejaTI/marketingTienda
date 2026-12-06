@@ -85,6 +85,13 @@ export const SECCIONES: Seccion[] = [
     ],
   },
   {
+    titulo: 'Packaging',
+    pantallas: [
+      { nombre: 'Pedido', permisos: ['packaging.pedido.view', 'packaging.pedido.create'] },
+      { nombre: 'Tablero', permisos: ['packaging.tablero.view', 'packaging.tablero.manage'] },
+    ],
+  },
+  {
     titulo: 'Escuadrón Lechuza',
     pantallas: [
       { nombre: 'Clara', permisos: ['ai.clara'] },
