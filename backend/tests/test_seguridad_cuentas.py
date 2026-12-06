@@ -180,8 +180,8 @@ def test_la_sesion_dura_como_mucho_siete_dias_desde_que_se_entro(monkeypatch):
 
 
 @con_base
-def test_muchos_intentos_a_la_vez_no_saltean_el_bloqueo(monkeypatch):
-    """Antes 50 intentos en paralelo sumaban 1 al contador."""
+def test_muchos_intentos_a_la_vez_bloquean_la_cuenta(monkeypatch):
+    """Los intentos paralelos alcanzan el tope; los que llegan tras el bloqueo no cuentan."""
     from app.models.user import User
 
     async def prueba(d):
@@ -191,7 +191,7 @@ def test_muchos_intentos_a_la_vez_no_saltean_el_bloqueo(monkeypatch):
         assert all(r.status_code == 401 for r in rs)
         async with d.Sesion() as s:
             u = await s.get(User, d.comun.id)
-            assert u.failed_login_attempts == 12 and u.locked_until is not None
+            assert 5 <= u.failed_login_attempts <= len(rs) and u.locked_until is not None
         # Bloqueada: ni la contraseña correcta entra.
         r = await d.http.post(f"{API}/auth/login", json={"email": email, "password": CLAVE})
         assert r.status_code == 401
