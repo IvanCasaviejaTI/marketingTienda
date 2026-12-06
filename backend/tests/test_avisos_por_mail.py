@@ -48,6 +48,17 @@ def test_el_mail_no_deja_meter_html():
     assert "<b>Ana" not in html
 
 
+def test_el_resumen_de_precios_incluye_todo_y_escapa_el_contenido():
+    cambios = [("precio_baja", f"Producto {i} <promo>") for i in range(200)]
+    html, texto = apm.armar_resumen_precios(cambios, "Valentina Pérez", "https://ct.test/precios/listas")
+    assert apm.asunto_resumen_precios(200) == "Resumen de precios: 200 cambios"
+    assert "Se detectaron 200 cambios" in html
+    assert "Producto 0 &lt;promo&gt;" in html and "Producto 199 &lt;promo&gt;" in html
+    assert "Producto 0 <promo>" not in html
+    assert "Producto 199 <promo>" in texto
+    assert "Hola, Valentina" in html and "/perfil" in html
+
+
 def test_a_quien_le_sale():
     persona = dict(is_active=True, email="a@b.com", avisos_por_mail=True)
     assert apm.lo_quiere(SimpleNamespace(**persona))

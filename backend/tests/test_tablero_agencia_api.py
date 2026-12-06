@@ -4134,6 +4134,59 @@ def test_los_avisos_salen_por_mail_a_quien_los_quiere(monkeypatch):
     correr(prueba)
 
 
+def test_cambios_de_precio_se_envian_en_un_unico_resumen(monkeypatch):
+    from app.services import avisos_por_mail as apm
+    from app.services import email_service
+
+    monkeypatch.setattr(apm, "_PAUSA_ENTRE_MAILS", 0)
+    monkeypatch.setattr(email_service, "email_configurado", lambda: True)
+    enviados: list[tuple[str, str, str]] = []
+
+    async def enviar(to, subject, html, plain):
+        enviados.append((to, subject, plain))
+
+    async def prueba(d):
+        ahora = datetime.now(timezone.utc)
+        async with d.Sesion() as s:
+            s.add_all([
+                Notificacion(
+                    user_id=d.lucia.id,
+                    tipo="precio_sube" if i % 2 else "precio_baja",
+                    mensaje=f"Producto {i} cambió de precio.",
+                    created_at=ahora - timedelta(minutes=10),
+                    mail_pendiente=True,
+                )
+                for i in range(200)
+            ])
+            await s.commit()
+
+        # Todavía se están acumulando cambios: no manda un correo por fila.
+        async with d.Sesion() as s:
+            assert await apm.mandar_pendientes(s, ahora=ahora, enviar=enviar) == 0
+        assert enviados == []
+
+        # Pasado el período de quietud, los 200 productos salen en un solo mail.
+        async with d.Sesion() as s:
+            assert await apm.mandar_pendientes(s, ahora=ahora + timedelta(minutes=21), enviar=enviar) == 1
+        assert len(enviados) == 1
+        destinatario, asunto, cuerpo = enviados[0]
+        assert destinatario == d.lucia.email
+        assert asunto == "Resumen de precios: 200 cambios"
+        assert "Producto 0 cambió de precio." in cuerpo
+        assert "Producto 199 cambió de precio." in cuerpo
+
+        async with d.Sesion() as s:
+            pendientes = (await s.execute(select(func.count()).select_from(Notificacion).where(
+                Notificacion.tipo.in_(apm.TIPOS_PRECIOS), Notificacion.mail_pendiente.is_(True),
+            ))).scalar_one()
+            enviadas = (await s.execute(select(func.count()).select_from(Notificacion).where(
+                Notificacion.tipo.in_(apm.TIPOS_PRECIOS), Notificacion.mail_enviado_at.is_not(None),
+            ))).scalar_one()
+            assert pendientes == 0 and enviadas == 200
+
+    correr(prueba)
+
+
 
 def test_lo_que_falta_del_pedido_viaja_con_la_entrega_y_lo_ven_quien_aprueba_y_la_agencia():
     """Ivan, 21/11/2026: "si yo pido 4 banners y me pasan uno (...) tiene que
