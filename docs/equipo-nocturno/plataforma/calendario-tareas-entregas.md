@@ -883,8 +883,9 @@ Acá se escriben sin el prefijo.
   - `colocacion_completa` → `/calendario?accion=…&pestana=fotos`.
   - Endpoints: `GET /notificaciones`, `GET /notificaciones/no-leidas/count`, `POST
     /notificaciones/{id}/marcar-leida`, `POST /notificaciones/marcar-todas-leidas`.
-- **Mails que salen de este flujo** (`backend/app/services/avisos_por_mail.py`, cada minuto, un mail por
-  aviso, se apaga en «Mi perfil»; no salen avisos de hace más de un día):
+- **Mails que salen de este flujo** (`backend/app/services/avisos_por_mail.py`, cada minuto, cambios de
+  precio agrupados en un resumen por usuario; los otros avisos permitidos salen uno por uno. Se apagan en
+  «Mi perfil»; no salen avisos de hace más de un día):
   - **Sí por mail:** `calendario_tarea`, `calendario_aviso`, `calendario_header`. El botón del mail lleva
     al mismo lugar que la campanita.
   - **Nunca por mail (solo campanita):** todo lo del tablero, `calendario_entrega` (decisión de Ivan,

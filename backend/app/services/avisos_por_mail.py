@@ -1,8 +1,9 @@
 """Los avisos de la campanita, también por mail.
 
 Pedido de Ivan (18/11/2026): "es muy bueno que los avisos lleguen por mail".
-Eligió: todos los avisos, al momento (un mail por aviso) y que cada persona
-los pueda apagar en "Mi perfil" (prendidos por defecto).
+Cada persona puede apagar los mails en "Mi perfil" (prendidos por defecto).
+Los cambios de precio se agrupan en un resumen por usuario; los otros avisos
+permitidos siguen saliendo uno por uno.
 
 Cómo anda: cada aviso nuevo nace con `mail_pendiente` (lo pone el modelo, ver
 app/models/notificacion.py), así no hay que tocar ninguno de los lugares que
@@ -32,7 +33,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -50,6 +51,10 @@ SEGUNDOS_ENTRE_VUELTAS = 60
 POR_VUELTA = 50
 MAX_INTENTOS = 5
 MAX_ATRASO = timedelta(hours=24)
+# El chequeo diario guarda cada producto por separado. Esperamos a que la
+# cola de precios quede quieta antes de mandar un solo resumen por persona.
+ESPERA_RESUMEN_PRECIOS = timedelta(minutes=30)
+TIPOS_PRECIOS = frozenset({"precio_sube", "precio_baja", "precio_cambio"})
 # Resend deja 2 pedidos por segundo en el plan gratis.
 _PAUSA_ENTRE_MAILS = 0.6
 _LARGO_DEL_ASUNTO = 90
@@ -197,20 +202,137 @@ def lo_quiere(usuario: User | None) -> bool:
     )
 
 
+def asunto_resumen_precios(cantidad: int) -> str:
+    etiqueta = "cambio" if cantidad == 1 else "cambios"
+    return f"Resumen de precios: {cantidad} {etiqueta}"
+
+
+def armar_resumen_precios(cambios: list[tuple[str, str]], nombre: str | None, url: str) -> tuple[str, str]:
+    """(html, texto) del único mail con los cambios de precio pendientes."""
+    quien = (nombre or "").strip().split(" ")[0]
+    saludo = f"Hola, {quien}" if quien else "Hola"
+    u = _html.escape(url, quote=True)
+    perfil = _html.escape(f"{settings.FRONTEND_URL.rstrip('/')}/perfil", quote=True)
+    etiquetas = {"precio_sube": "Subió", "precio_baja": "Bajó", "precio_cambio": "Cambió"}
+    renglones_html = "".join(
+        "<li style=\"margin:0 0 12px;color:#334155;line-height:1.5;\">"
+        f"<strong>{_html.escape(etiquetas.get(tipo, 'Cambió'))}:</strong> "
+        f"{_html.escape(' '.join((mensaje or '').split()))}</li>"
+        for tipo, mensaje in cambios
+    )
+    renglones_texto = "\n".join(
+        f"• {etiquetas.get(tipo, 'Cambió')}: {' '.join((mensaje or '').split())}"
+        for tipo, mensaje in cambios
+    )
+    cantidad = len(cambios)
+    html = f"""<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;"><tr><td align="center" style="padding:32px 16px;">
+    <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background:#fff;border-radius:20px;overflow:hidden;">
+      <tr><td style="background:#4f46e5;padding:22px 32px;color:#fff;font-size:17px;font-weight:700;">Core Tienda · Resumen de precios</td></tr>
+      <tr><td style="padding:30px 32px 20px;color:#0f172a;"><p>{_html.escape(saludo)}:</p>
+        <p>Se detectaron {cantidad} cambios en los productos que seguís:</p>
+        <ul style="padding-left:22px;">{renglones_html}</ul>
+        <p style="margin:26px 0;"><a href="{u}" style="display:inline-block;padding:13px 26px;background:#4f46e5;color:#fff;text-decoration:none;border-radius:12px;">Abrir listas de precios</a></p>
+      </td></tr>
+      <tr><td style="padding:16px 32px 20px;border-top:1px solid #f1f5f9;color:#94a3b8;text-align:center;font-size:12px;">
+        Los cambios también están en la campanita. ¿No querés estos mails? Apagalos en <a href="{perfil}" style="color:#4f46e5;">Mi perfil</a>.
+      </td></tr>
+    </table>
+  </td></tr></table>
+</body></html>"""
+    texto = (
+        f"{saludo}:\n\nSe detectaron {cantidad} cambios en los productos que seguís:\n\n"
+        f"{renglones_texto}\n\nAbrir listas de precios: {url}\n\n"
+        f"Los cambios también están en la campanita. Podés apagar estos mails en Mi perfil: "
+        f"{settings.FRONTEND_URL.rstrip('/')}/perfil\n"
+    )
+    return html, texto
+
+
+async def mandar_resumenes_de_precios(db: AsyncSession, ahora: datetime, configurado: bool, enviar) -> int:
+    """Reclama y envía un resumen por usuario cuando sus cambios quedaron quietos."""
+    limite = ahora - ESPERA_RESUMEN_PRECIOS
+    usuarios = (await db.execute(
+        select(Notificacion.user_id)
+        .where(Notificacion.mail_pendiente.is_(True), Notificacion.tipo.in_(TIPOS_PRECIOS))
+        .group_by(Notificacion.user_id)
+        .having(func.max(Notificacion.created_at) <= limite)
+        .order_by(Notificacion.user_id)
+    )).scalars().all()
+    await db.commit()
+    salieron = 0
+
+    for user_id in usuarios:
+        ids = list((await db.execute(
+            update(Notificacion)
+            .where(
+                Notificacion.user_id == user_id,
+                Notificacion.mail_pendiente.is_(True),
+                Notificacion.tipo.in_(TIPOS_PRECIOS),
+                Notificacion.created_at <= limite,
+            )
+            .values(mail_pendiente=False)
+            .returning(Notificacion.id)
+        )).scalars())
+        await db.commit()
+        if not ids:
+            continue
+
+        filas = (await db.execute(
+            select(Notificacion.id, Notificacion.tipo, Notificacion.mensaje, Notificacion.created_at, User)
+            .join(User, User.id == Notificacion.user_id)
+            .where(Notificacion.id.in_(ids))
+            .order_by(Notificacion.created_at, Notificacion.id)
+        )).all()
+        if not filas:
+            continue
+        usuario = filas[0][4]
+        recientes = [fila for fila in filas if fila[3] is None or ahora - fila[3] <= MAX_ATRASO]
+        if not recientes or not configurado or not lo_quiere(usuario):
+            continue
+
+        cambios = [(fila[1], fila[2]) for fila in recientes]
+        html, texto = armar_resumen_precios(
+            cambios, usuario.full_name, f"{settings.FRONTEND_URL.rstrip('/')}/precios/listas",
+        )
+        ids_recientes = [fila[0] for fila in recientes]
+        try:
+            await enviar(usuario.email, asunto_resumen_precios(len(cambios)), html, texto)
+        except Exception as exc:
+            intentos = Notificacion.mail_intentos + 1
+            await db.execute(update(Notificacion).where(Notificacion.id.in_(ids_recientes)).values(
+                mail_intentos=intentos,
+                mail_pendiente=intentos < MAX_INTENTOS,
+            ))
+            await db.commit()
+            logger.warning("avisos_por_mail: no salió el resumen de precios para %s (%d avisos): %s", user_id, len(ids_recientes), exc)
+            continue
+
+        await db.execute(update(Notificacion).where(Notificacion.id.in_(ids_recientes)).values(mail_enviado_at=ahora))
+        await db.commit()
+        salieron += 1
+        if _PAUSA_ENTRE_MAILS:
+            await asyncio.sleep(_PAUSA_ENTRE_MAILS)
+    return salieron
+
+
 async def mandar_pendientes(db: AsyncSession, ahora: datetime | None = None, enviar=None) -> int:
     """Una vuelta: manda los avisos pendientes por mail. Devuelve cuántos
     salieron. `enviar` es para las pruebas (por defecto, el servicio de mail)."""
     enviar = enviar or email_service.send_email
     ahora = ahora or datetime.now(timezone.utc)
+    configurado = email_service.email_configurado()
+    salieron = await mandar_resumenes_de_precios(db, ahora, configurado, enviar)
     ids = list((await db.execute(
         select(Notificacion.id).where(Notificacion.mail_pendiente.is_(True))
+        .where(Notificacion.tipo.not_in(TIPOS_PRECIOS))
         .order_by(Notificacion.id).limit(POR_VUELTA)
     )).scalars())
     await db.commit()
     if not ids:
-        return 0
-    configurado = email_service.email_configurado()
-    salieron = 0
+        return salieron
     for nid in ids:
         # Se reclama antes de mandar, en una transacción cortita: dos vueltas
         # (o dos servidores) no mandan el mismo aviso, y no queda nada
