@@ -1,13 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MutableRefObject } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type MutableRefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMovimientoReducido, type RelojDeBoca } from './CaraDeClara'
 import type { EscenaDeClara } from './escena3d'
 import { caraDe, type EstadoClara } from '@/lib/clara/estado'
 import { msDeLaFrase, nivelDeLaFrase } from '@/lib/clara/audio'
 import {
-  COLOR_DE_ESTADO, MEDIR_DESDE_MS, MEDIR_DURANTE_MS, MEDIR_SIEMPRE_MS, TANDAS_MALAS_PARA_ACTUAR, caraAlEntrar, trasMedir,
+  MEDIR_DESDE_MS, MEDIR_DURANTE_MS, MEDIR_SIEMPRE_MS, TANDAS_MALAS_PARA_ACTUAR, caraAlEntrar, trasMedir,
   type MotivoDeRespaldo,
 } from '@/lib/clara/escena3d'
 
@@ -18,17 +18,16 @@ import {
  * bronceada, brillos, sombras». Linda y con presencia, pero profesional: ropa
  * de trabajo, nada sexualizado (la usa todo el equipo y la agencia).
  *
- * Un panel oscuro, como una pantalla de realidad aumentada: la rejilla y el
- * resplandor del color del estado, el anillo detrás de la cabeza, las
- * esquinas del marco, las líneas de escaneo, el chip del estado y, siempre a
- * la vista, «Asistente virtual hecha con IA». La cara la dibuja three.js
- * (components/clara/escena3d.ts, con un import dinámico: solo se baja acá).
+ * Una presentación simple, integrada con el resto de Core Tienda. La cara la
+ * dibuja three.js (components/clara/escena3d.ts, con un import dinámico: solo
+ * se baja acá).
  *
  * Usa los mismos estados que la cara dibujada y el mismo reloj de la boca
  * (la línea de visemas de la voz). Si no hay WebGL 2, si el modelo no carga
  * o si el equipo es lento (se miden los cuadros por segundo los primeros
  * segundos; primero se baja la calidad), avisa con `onFallo` y la página
- * vuelve a la cara dibujada. Con movimiento reducido, quieta.
+ * vuelve a la cara dibujada. Con movimiento reducido, conserva la boca
+ * sincronizada con la voz y omite los movimientos decorativos.
  */
 
 const MODELO = '/clara/clara.glb'
@@ -121,7 +120,6 @@ export default function CaraDeClara3D({
   const panelRef = useRef<HTMLDivElement>(null)
   const escenaRef = useRef<EscenaDeClara | null>(null)
   const [cargando, setCargando] = useState(true)
-  const [cabezaY, setCabezaY] = useState<number | null>(null)
   const cara = caraDe(estado, conError)
 
   // Lo último que dijo la página, para la escena (que vive fuera de React).
@@ -150,10 +148,8 @@ export default function CaraDeClara3D({
       fallar('sin_webgl')
       return
     }
-    // Un lienzo nuevo en cada intento: el navegador da el mismo contexto WebGL
-    // para un mismo lienzo, y el destruir() de la escena anterior (React
-    // StrictMode en desarrollo, o al cambiar «reducir movimiento» con la
-    // página abierta) mataba el de la nueva (revisión del 03/12/2026).
+    // Un lienzo nuevo en cada intento evita reutilizar un contexto WebGL que
+    // React StrictMode o un cambio de preferencia ya hubiera liberado.
     const lienzo = document.createElement('canvas')
     lienzo.className = 'clara3d-lienzo'
     lienzo.setAttribute('aria-hidden', 'true')
@@ -179,7 +175,6 @@ export default function CaraDeClara3D({
         const ajustar = () => {
           const r = panel.getBoundingClientRect()
           e.ajustar(r.width, r.height)
-          setCabezaY(e.cabezaEnPantalla()?.y ?? null)
         }
         ajustar()
         observador = new ResizeObserver(ajustar)
@@ -251,142 +246,31 @@ export default function CaraDeClara3D({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reducido])
 
-  const chip = {
-    escuchando: t('clara.chipEscuchando', 'Escuchando'),
-    pensando: t('clara.chipPensando', 'Pensando'),
-    hablando: t('clara.chipHablando', 'Hablando'),
-    descansando: t('clara.chipDescansando', 'Descansando'),
-    inicio: t('clara.chipEnEspera', 'En espera'),
-    en_pausa: t('clara.chipEnEspera', 'En espera'),
-    sin_oido: t('clara.chipEnEspera', 'En espera'),
-  }[estado]
-
-  const estilo = {
-    '--acento': COLOR_DE_ESTADO[estado],
-    '--cabeza-y': cabezaY === null ? '34%' : `${(cabezaY * 100).toFixed(1)}%`,
-  } as CSSProperties
-
   return (
     <div
       ref={panelRef}
       role="img"
-      aria-label={`${t('clara.descripcion3d', 'Clara, la asistente virtual del Escuadrón Lechuza, hecha con IA y animada en 3D.')} ${descripcion ?? ''}`.trim()}
+      aria-label={`${t('clara.descripcion3d', 'Clara, asistente del equipo.')} ${descripcion ?? ''}`.trim()}
       className={`clara3d ${className ?? ''}`}
       data-estado={estado}
       data-cargando={cargando ? 'true' : 'false'}
-      style={estilo}
     >
       <style>{ESTILOS}</style>
-      <div className="clara3d-rejilla" aria-hidden />
-      <div className="clara3d-anillo" aria-hidden>
-        <svg viewBox="0 0 200 200">
-          <g className="gira" fill="none" stroke="currentColor">
-            <circle cx="100" cy="100" r="96" strokeWidth=".6" strokeDasharray="1 5" />
-            <circle cx="100" cy="100" r="88" strokeWidth=".4" opacity=".5" />
-            <path d="M100 4 v7 M196 100 h-7 M100 196 v-7 M4 100 h7" strokeWidth="1.2" />
-          </g>
-          <g className="arco" fill="none" stroke="currentColor">
-            <path d="M100 12 A88 88 0 0 1 176 56" strokeWidth="2" strokeLinecap="round" />
-          </g>
-        </svg>
-      </div>
       {/* El lienzo de la escena lo agrega el efecto (uno nuevo en cada intento). */}
-      <div className="clara3d-hud" aria-hidden>
-        <div className="lineas" />
-        <div className="barrido" />
-        <div className="esquinas">
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" stroke="currentColor" strokeWidth="1.6">
-            <path d="M0 9 V0 H9" vectorEffect="non-scaling-stroke" />
-            <path d="M91 0 H100 V9" vectorEffect="non-scaling-stroke" />
-            <path d="M100 91 V100 H91" vectorEffect="non-scaling-stroke" />
-            <path d="M9 100 H0 V91" vectorEffect="non-scaling-stroke" />
-            <path d="M0 46 V54 M100 46 V54" strokeWidth=".8" opacity=".6" vectorEffect="non-scaling-stroke" />
-          </svg>
-        </div>
-        <div className="rotulo arriba-izq"><span className="punto" />{t('clara.rotuloIa', 'Clara · IA')}</div>
-        <div className="rotulo arriba-der">{t('clara.rotuloEscuadron', 'Escuadrón Lechuza')}</div>
-        {cargando && <div className="cargando">{t('clara.cargando3d', 'Conectando con Clara…')}</div>}
-        <div className="chip">
-          <span className="ondas"><i /><i /><i /><i /><i /></span>
-          <span>{chip}</span>
-        </div>
-        <div className="ia">{t('clara.hechaConIa', 'Asistente virtual hecha con IA')}</div>
-      </div>
+      {cargando && <div className="clara3d-cargando">{t('clara.cargando3d', 'Conectando con Clara…')}</div>}
     </div>
   )
 }
 
-// El marco de realidad aumentada. Oscuro en el tema claro y en el oscuro: es
-// una pantalla. Nada pasa por delante de la cara; con movimiento reducido,
-// nada se mueve.
+// Un fondo neutro y liviano para que la cara siga el lenguaje visual de Core Tienda.
 const ESTILOS = `
-.clara3d { position: relative; aspect-ratio: 9 / 10; border-radius: 1.5rem; overflow: hidden; isolation: isolate;
-  container-type: inline-size;
-  background: radial-gradient(120% 80% at 50% 30%, #1e1b4b 0%, #0f172a 55%, #020617 100%);
-  box-shadow: 0 24px 60px -24px rgba(30, 27, 75, .55), 0 0 0 1px rgba(99, 102, 241, .25);
-  --acento-suave: color-mix(in srgb, var(--acento) 18%, transparent); }
-.clara3d-rejilla { position: absolute; inset: 0; z-index: 0; pointer-events: none;
-  background:
-    radial-gradient(60% 45% at 50% 38%, var(--acento-suave), transparent 70%),
-    linear-gradient(rgba(148, 163, 184, .07) 1px, transparent 1px) 0 0 / 28px 28px,
-    linear-gradient(90deg, rgba(148, 163, 184, .07) 1px, transparent 1px) 0 0 / 28px 28px;
-  -webkit-mask-image: radial-gradient(85% 75% at 50% 40%, #000 35%, transparent 100%);
-  mask-image: radial-gradient(85% 75% at 50% 40%, #000 35%, transparent 100%); }
-.clara3d-anillo { position: absolute; z-index: 0; width: 62%; aspect-ratio: 1; left: 50%; top: var(--cabeza-y);
-  transform: translate(-50%, -50%); pointer-events: none; color: var(--acento); opacity: .55; transition: color .6s ease; }
-.clara3d-anillo svg { width: 100%; height: 100%; overflow: visible; }
-.clara3d-anillo .gira { transform-origin: 50% 50%; animation: clara3d-girar 40s linear infinite; }
-.clara3d[data-estado="pensando"] .clara3d-anillo .gira { animation-duration: 6s; }
-.clara3d-anillo .arco { opacity: 0; transition: opacity .4s; transform-origin: 50% 50%; animation: clara3d-girar 1.6s linear infinite; }
-.clara3d[data-estado="pensando"] .clara3d-anillo .arco { opacity: 1; }
-.clara3d-lienzo { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; display: block;
-  transition: opacity .6s ease; }
+.clara3d { position: relative; aspect-ratio: 9 / 10; overflow: hidden; isolation: isolate;
+  border: 1px solid #e2e8f0; border-radius: 1rem; background: #f8fafc;
+  box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .35); }
+.dark .clara3d { border-color: #334155; background: #1e293b; }
+.clara3d-lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .clara3d[data-cargando="true"] .clara3d-lienzo { opacity: 0; }
-.clara3d-hud { position: absolute; inset: 0; z-index: 2; pointer-events: none; color: var(--acento); }
-.clara3d-hud .lineas { position: absolute; inset: 0; opacity: .5; mix-blend-mode: screen;
-  background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); }
-.clara3d-hud .barrido { position: absolute; left: 0; right: 0; height: 22%; top: -22%; opacity: .55; mix-blend-mode: screen;
-  background: linear-gradient(180deg, transparent, var(--acento-suave) 70%, rgba(255,255,255,.10) 98%, transparent);
-  animation: clara3d-barrer 7s cubic-bezier(.45,0,.55,1) infinite; }
-.clara3d-hud .esquinas { position: absolute; inset: 14px; transition: color .6s ease; }
-.clara3d-hud .esquinas svg { width: 100%; height: 100%; overflow: visible; }
-.clara3d-hud .rotulo { position: absolute; font: 600 10.5px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .14em;
-  text-transform: uppercase; color: rgba(226, 232, 240, .85); display: flex; align-items: center; gap: 7px; }
-.clara3d-hud .arriba-izq { top: 28px; left: 32px; }
-.clara3d-hud .arriba-der { top: 28px; right: 32px; color: rgba(165, 180, 252, .85); }
-.clara3d-hud .punto { width: 7px; height: 7px; border-radius: 50%; background: var(--acento); box-shadow: 0 0 10px var(--acento);
-  animation: clara3d-latir 2.4s ease-in-out infinite; }
-.clara3d-hud .cargando { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
-  font: 600 12px/1.3 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .14em; text-transform: uppercase;
-  color: rgba(226, 232, 240, .8); white-space: nowrap; animation: clara3d-latir 1.6s ease-in-out infinite; }
-.clara3d-hud .chip { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
-  padding: 8px 14px 8px 12px; border-radius: 999px; background: rgba(2, 6, 23, .6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
-  border: 1px solid color-mix(in srgb, var(--acento) 45%, transparent); color: #e2e8f0; white-space: nowrap;
-  font: 600 11px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; }
-.clara3d-hud .ondas { display: flex; align-items: center; gap: 2px; height: 14px; }
-.clara3d-hud .ondas i { display: block; width: 3px; border-radius: 2px; background: var(--acento); height: 30%;
-  animation: clara3d-onda 1.1s ease-in-out infinite; }
-.clara3d-hud .ondas i:nth-child(2) { animation-delay: -.2s } .clara3d-hud .ondas i:nth-child(3) { animation-delay: -.45s }
-.clara3d-hud .ondas i:nth-child(4) { animation-delay: -.7s } .clara3d-hud .ondas i:nth-child(5) { animation-delay: -.9s }
-.clara3d[data-estado="pensando"] .clara3d-hud .ondas i { animation-duration: 1.8s; height: 25%; }
-.clara3d:is([data-estado="inicio"], [data-estado="en_pausa"], [data-estado="sin_oido"], [data-estado="descansando"]) .clara3d-hud .ondas i { animation: none; }
-/* «Asistente virtual hecha con IA», siempre en su renglón, debajo del chip, centrada y con fondo (se
-   lee sobre la ropa). Al costado del chip se pisaban: en la página el panel mide como mucho 480 px
-   (30rem) y en una notebook unos 360 (62vh), y con «Descansando» o «Standing by» ya no entraba
-   (revisión del 03/12/2026). */
-.clara3d-hud .ia { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); white-space: nowrap;
-  font: 600 9px/1.25 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .12em; color: rgba(148, 163, 184, .9);
-  text-align: center; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; background: rgba(2, 6, 23, .6); }
-/* Con el panel angosto (por su ancho, no el de la ventana), los rótulos de arriba más cerca del borde. */
-@container (max-width: 460px) {
-  .clara3d-hud .arriba-izq { left: 24px; top: 24px; } .clara3d-hud .arriba-der { right: 24px; top: 24px; }
-}
-@keyframes clara3d-girar { to { transform: rotate(360deg); } }
-@keyframes clara3d-barrer { 0% { top: -22%; } 60%, 100% { top: 100%; } }
-@keyframes clara3d-latir { 50% { opacity: .35; } }
-@keyframes clara3d-onda { 50% { height: 100%; } }
-@media (prefers-reduced-motion: reduce) {
-  .clara3d * { animation: none !important; transition: none !important; }
-  .clara3d-hud .barrido { top: 70%; opacity: .3; }
-}
+.clara3d-cargando { position: absolute; inset: 0; display: grid; place-items: center; color: #64748b;
+  background: rgba(248, 250, 252, .88); font: 500 13px/1.4 system-ui, sans-serif; }
+.dark .clara3d-cargando { color: #cbd5e1; background: rgba(30, 41, 59, .88); }
 `

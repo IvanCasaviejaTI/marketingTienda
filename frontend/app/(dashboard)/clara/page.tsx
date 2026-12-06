@@ -593,16 +593,16 @@ export default function ClaraPage() {
       : t("clara.vacia", "Todavía no hablaron. Tocá «Hablar con Clara» o escribile.");
 
   return (
-    <div className="mx-auto w-full max-w-6xl">
-      <header className="mb-4">
+    <div className="mx-auto w-full max-w-6xl space-y-4">
+      <header>
         <h1 className="page-header">{t("clara.titulo", "Clara")}</h1>
-        <p className="page-sub">{t("clara.bajada", "La cara del Escuadrón Lechuza")}</p>
+        <p className="page-sub">{t("clara.bajada", "Tu asistente del equipo")}</p>
       </header>
 
-      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-        <section aria-label={t("clara.titulo", "Clara")} className="flex flex-col items-center gap-3">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(25rem,1.1fr)]">
+        <section aria-label={t("clara.titulo", "Clara")} className="flex flex-col items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-navy-900">
           {con3d ? (
-            // Clara en 3D, en su marco de realidad aumentada. Si falla, la dibujada.
+            // Clara en 3D; si no está disponible, se muestra la versión dibujada.
             <CaraDeClara3D
               estado={estadoDeLaCara}
               conError={conError}
@@ -610,20 +610,19 @@ export default function ClaraPage() {
               reloj={reloj}
               descripcion={estadoDicho}
               onFallo={setFalloDe3d}
-              className="w-[min(100%,30rem,calc(62vh*0.9))]"
+              className="w-full max-w-sm"
             />
           ) : caraAlEntrar === null ? (
-            // Mientras se sabe qué cara va (en el servidor no se sabe), el lugar.
-            <div aria-hidden className="aspect-[9/10] w-[min(100%,30rem,calc(62vh*0.9))]" />
+            <div aria-hidden className="aspect-[9/10] w-full max-w-sm rounded-2xl bg-slate-50 dark:bg-slate-800" />
           ) : (
-            <div className="relative flex h-64 w-64 items-end justify-center overflow-hidden rounded-full bg-brand-50 dark:bg-slate-800 md:h-[min(52vh,22rem)] md:w-[min(52vh,22rem)]">
+            <div className="flex aspect-[9/10] w-full max-w-sm items-end justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-slate-800">
               <CaraDeClara
                 estado={estadoDeLaCara}
                 conError={conError}
                 hablando={voz.hablando}
                 reloj={reloj}
                 descripcion={estadoDicho}
-                className="h-[92%] w-auto"
+                className="h-[94%] w-auto max-w-full"
               />
             </div>
           )}
@@ -631,7 +630,7 @@ export default function ClaraPage() {
           {/* El estado: para el lector de pantalla, la frase entera; a la vista, corto y con
               el punto rojo mientras escucha (no solo el color: también la palabra). */}
           <p role="status" className="sr-only">{estadoDicho}</p>
-          <p aria-hidden="true" className="flex min-h-[1.75rem] items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+          <p aria-hidden="true" className="flex min-h-8 items-center gap-2 rounded-full bg-slate-100 px-3 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">
             {estado === "escuchando" && !preparandoOido && !entendiendo && (
               <span className="h-2.5 w-2.5 rounded-full bg-red-600 motion-safe:animate-pulse" />
             )}
@@ -652,7 +651,7 @@ export default function ClaraPage() {
           <p
             aria-hidden="true"
             lang="es"
-            className={`min-h-[3.5rem] max-w-xl text-center text-lg leading-snug ${
+            className={`min-h-12 max-w-xl px-2 text-center text-sm leading-relaxed ${
               estado === "escuchando" ? "italic text-slate-600 dark:text-slate-400" : "text-slate-900 dark:text-slate-100"
             }`}
           >

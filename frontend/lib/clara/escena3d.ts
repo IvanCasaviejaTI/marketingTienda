@@ -159,9 +159,6 @@ export function pesosDeBoca(linea: Tramo[], ms: number, texto?: string, nivel?: 
   return { pesos, mandibula }
 }
 
-/** Con movimiento reducido, mientras habla, la boca queda entreabierta y quieta. */
-export const BOCA_QUIETA_3D: Gestos = { viseme_E: 0.3 }
-
 // ---------------------------------------------------------------------------
 // El parpadeo, la mirada y la cabeza
 // ---------------------------------------------------------------------------
@@ -240,7 +237,7 @@ export function poseEn(t: number, cara: Cara, apertura: number, reducido: boolea
 // La realidad aumentada
 // ---------------------------------------------------------------------------
 
-/** El color de cada estado: el borde de la piel, el polvo de luz y el marco. */
+/** El color de cada estado para los indicadores de interfaz. */
 export const COLOR_DE_ESTADO: Record<EstadoClara, string> = {
   inicio: '#94a3b8',
   en_pausa: '#94a3b8',
@@ -260,7 +257,8 @@ export const RECORDAR_LENTA_MS = 3 * 24 * 60 * 60 * 1000
 
 /**
  * Qué cara se intenta al entrar: la 3D si hay WebGL 2 y el equipo no fue
- * lento hace poco. (Con movimiento reducido también la 3D, pero quieta.)
+ * lento hace poco. La preferencia de movimiento reducido no impide usar 3D ni
+ * seguir la voz.
  */
 export function caraAlEntrar(c: { webgl2: boolean; lentaEn: number | null; ahora: number }): '3d' | 'svg' {
   if (!c.webgl2) return 'svg'

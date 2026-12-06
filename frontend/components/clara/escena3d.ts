@@ -14,20 +14,19 @@
  * - Ropa de trabajo: sobre la remera del modelo, un saco índigo con solapas
  *   y una blusa clara de cuello redondo, pintados en el shader con la
  *   posición del torso (así siguen la respiración). Nada de escote.
- * - Luces: la principal cálida con sombra suave, la de relleno fría y dos de
- *   contorno (cian y violeta), más un borde de Fresnel del color del estado:
- *   el brillo de «holograma» que dice que es una IA.
+ * - Luces cálidas y parejas, sin sombras en tiempo real ni efectos de color.
  * - Animación: respira, parpadea, mueve un poco la cabeza y la mirada, pone
  *   cara de escuchar, de pensar y de hablar, y la boca sigue los visemas de
  *   la voz (lib/clara/escena3d.ts decide todo eso; acá solo se aplica).
- * - Con movimiento reducido, quieta: se dibuja solo cuando cambia algo.
+ * - Con movimiento reducido, la cara queda quieta mientras no habla; la boca
+ *   sigue la voz y se dibuja mientras dura el habla.
  */
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import {
-  BOCA_QUIETA_3D, COLOR_DE_ESTADO, GESTOS, PARPADO, parpadeo, pesosDeBoca, poseEn, type Gestos,
+  GESTOS, PARPADO, parpadeo, pesosDeBoca, poseEn, type Gestos,
 } from '@/lib/clara/escena3d'
 import type { Cara, EstadoClara } from '@/lib/clara/estado'
 import type { Tramo } from '@/lib/clara/visemas'
@@ -38,21 +37,19 @@ export type BocaAhora = { linea: Tramo[]; ms: number; texto?: string; nivel?: nu
 export type OpcionesDeEscena = {
   /** Dónde está el modelo (public/clara/clara.glb). */
   url: string
-  /** Con movimiento reducido: quieta, sin bucle. */
+  /** Con movimiento reducido se omiten los gestos decorativos, no el habla. */
   reducido: boolean
-  /** En el celular: menos píxeles y sombras más chicas. */
+  /** En el celular: menos píxeles para aliviar el render. */
   movil: boolean
   /** La boca en este momento (la pide cada cuadro). */
   boca: () => BocaAhora
 }
 
 export type EscenaDeClara = {
-  /** Dónde cae la cabeza en el lienzo (0 a 1), para ubicar el anillo de atrás. */
-  cabezaEnPantalla(): { x: number; y: number } | null
   /** El estado de la página: la cara, el color y si habla. */
   fijar(e: { cara: Cara; estado: EstadoClara; hablando: boolean }): void
   ajustar(ancho: number, alto: number): void
-  /** Sin sombras, sin polvo y con menos píxeles (el equipo es lento). */
+  /** Baja la resolución si el navegador necesita menos trabajo. */
   bajarCalidad(): void
   /** Arranca el bucle; `alCuadro` recibe lo que tardó cada cuadro (ms). */
   arrancar(alCuadro?: (ms: number) => void): void
@@ -192,43 +189,6 @@ function parchear(mat: THREE.MeshPhysicalMaterial, U: Uniformes, { sss = false, 
   return mat
 }
 
-/** El polvo de luz: detrás y a los costados, nunca delante de la cara. */
-function polvoDeLuz(escala: number) {
-  const N = 220
-  const pos = new Float32Array(N * 3)
-  const fase = new Float32Array(N)
-  let s = 7
-  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
-  for (let i = 0; i < N; i++) {
-    const ang = rnd() * Math.PI * 2
-    const rad = 0.28 + rnd() * 0.55
-    pos[i * 3] = Math.cos(ang) * rad
-    pos[i * 3 + 1] = 1.05 + rnd() * 0.9
-    pos[i * 3 + 2] = -0.25 - rnd() * 0.7
-    fase[i] = rnd() * 100
-  }
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-  g.setAttribute('fase', new THREE.BufferAttribute(fase, 1))
-  const m = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uT: { value: 0 }, uColor: { value: new THREE.Color(0x67e8f9) }, uEscala: { value: escala } },
-    vertexShader: `attribute float fase; uniform float uT; uniform float uEscala; varying float vA;
-      void main(){ vec3 p = position; float t = uT*0.05 + fase;
-        p.y = 1.05 + mod(p.y - 1.05 + uT*0.018 + fase*0.01, 0.9);
-        p.x += sin(t*2.1)*0.015; p.z += cos(t*1.7)*0.015;
-        vA = smoothstep(0.0,0.12,p.y-1.05) * (1.0 - smoothstep(0.7,0.9,p.y-1.05)) * (0.35 + 0.65*abs(sin(t*3.0)));
-        vec4 mv = modelViewMatrix * vec4(p,1.0); gl_Position = projectionMatrix * mv;
-        gl_PointSize = (1.6 + 2.2*fract(fase*7.13)) * uEscala * (1.4 / -mv.z); }`,
-    fragmentShader: `uniform vec3 uColor; varying float vA;
-      void main(){ float d = length(gl_PointCoord-0.5); if (d>0.5) discard; float a = smoothstep(0.5,0.0,d);
-        gl_FragColor = vec4(uColor * a * vA * 0.9, 1.0); }`,
-  })
-  const puntos = new THREE.Points(g, m)
-  puntos.frustumCulled = false
-  return puntos
-}
-
 const _v1 = new THREE.Vector3()
 const _v2 = new THREE.Vector3()
 const _q1 = new THREE.Quaternion()
@@ -261,13 +221,12 @@ export async function crearEscena(lienzo: HTMLCanvasElement, op: OpcionesDeEscen
 async function armarEscena(
   renderer: THREE.WebGLRenderer, op: OpcionesDeEscena, aSoltar: { dispose(): void }[],
 ): Promise<EscenaDeClara> {
-  const maxPixeles = op.movil ? 1.5 : 2
+  const maxPixeles = op.movil ? 1.25 : 1.5
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixeles))
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.NeutralToneMapping
   renderer.toneMappingExposure = 0.95
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.shadowMap.enabled = false
 
   const scene = new THREE.Scene()
   const pmrem = new THREE.PMREMGenerator(renderer)
@@ -283,41 +242,18 @@ async function armarEscena(
   camara.position.set(0, 1.605, 1.4)
   camara.lookAt(MIRA)
 
-  // Luces: la principal cálida con sombra suave, el relleno frío y dos de contorno (cian y violeta).
-  const principal = new THREE.DirectionalLight(0xfff0e2, 2.5)
+  // Luz cálida y pareja, sin sombras dinámicas ni brillos de color que traben navegadores modestos.
+  const principal = new THREE.DirectionalLight(0xfff3e8, 2.2)
   principal.position.set(1.25, 2.15, 1.25)
   principal.target.position.set(0, 1.5, 0)
-  principal.castShadow = true
-  principal.shadow.mapSize.set(op.movil ? 1024 : 2048, op.movil ? 1024 : 2048)
-  Object.assign(principal.shadow.camera, { left: -0.35, right: 0.35, top: 0.35, bottom: -0.35, near: 0.5, far: 4 })
-  principal.shadow.bias = -0.0004
-  principal.shadow.normalBias = 0.012
-  principal.shadow.radius = 5
-  const relleno = new THREE.DirectionalLight(0xdbe4ff, 0.5)
+  const relleno = new THREE.DirectionalLight(0xffffff, 0.65)
   relleno.position.set(-1.4, 1.7, 1.2)
-  const contornoCian = new THREE.SpotLight(0x22d3ee, 3.2, 6, 0.6, 0.6)
-  contornoCian.position.set(-1.0, 1.62, -1.0)
-  contornoCian.target.position.set(0, 1.5, 0)
-  const contornoVioleta = new THREE.SpotLight(0x8b5cf6, 3, 6, 0.6, 0.6)
-  contornoVioleta.position.set(1.05, 1.55, -0.95)
-  contornoVioleta.target.position.set(0, 1.45, 0)
-  for (const l of [contornoCian, contornoVioleta]) {
-    l.castShadow = !op.movil
-    l.shadow.mapSize.set(1024, 1024)
-    l.shadow.bias = -0.0005
-    l.shadow.normalBias = 0.01
-    l.shadow.radius = 3
-  }
-  const cielo = new THREE.HemisphereLight(0xdbeafe, 0x1e1b4b, 0.35)
-  scene.add(principal, principal.target, relleno, contornoCian, contornoCian.target, contornoVioleta, contornoVioleta.target, cielo)
-
-  const polvo = polvoDeLuz(renderer.getPixelRatio())
-  scene.add(polvo)
-  aSoltar.push(polvo.geometry, polvo.material as THREE.Material)
+  const cielo = new THREE.HemisphereLight(0xfff8f0, 0x705f55, 0.7)
+  scene.add(principal, principal.target, relleno, cielo)
 
   const U: Uniformes = {
-    uRimColor: { value: new THREE.Color(COLOR_DE_ESTADO.inicio) },
-    uRimFuerza: { value: 0.2 },
+    uRimColor: { value: new THREE.Color(0xf3e5d8) },
+    uRimFuerza: { value: 0.08 },
     uMarcoTorso: { value: new THREE.Matrix4() },
     uCuello: { value: ROPA.cuello.clone() },
     uBajada: { value: ROPA.bajadaAdelante },
@@ -346,10 +282,8 @@ async function armarEscena(
   // glTF guarda el color del brillo de terciopelo (sheen) pero no su intensidad: se repone.
   // La tela, con un brillo apagado: es un saco de trabajo, no una remera de lycra.
   const SHEEN: Record<string, number> = { piel: 0.1, tela: 0.28, pelo: 0.18 }
-  const materiales = new Set<THREE.Material>()
   for (const m of mallas) {
     const mat = m.material as THREE.MeshPhysicalMaterial
-    materiales.add(mat)
     mat.vertexColors = false
     if (mat.name in SHEEN) mat.sheen = SHEEN[mat.name]
     if (mat.name === 'tela') mat.sheenColor.set('#5b5f9e')
@@ -362,8 +296,8 @@ async function armarEscena(
       mat.side = THREE.DoubleSide
       parchear(mat, U, { borde: 0.8 })
     }
-    m.castShadow = true
-    m.receiveShadow = true
+    m.castShadow = false
+    m.receiveShadow = false
     m.frustumCulled = false
   }
 
@@ -422,12 +356,10 @@ async function armarEscena(
   // La animación
   // -------------------------------------------------------------------------
   let cara: Cara = 'inicio'
-  let estado: EstadoClara = 'inicio'
   let hablando = false
   let calidadBaja = false
   const actual: Gestos = {}
   const pose = { cabeceo: 0, giro: 0, inclinacion: 0, ojoX: 0, ojoY: 0 }
-  const colorObjetivo = new THREE.Color(COLOR_DE_ESTADO.inicio)
 
   const girar = (k: Hueso, x: number, y: number, z: number) => {
     const h = huesos[k]
@@ -443,13 +375,10 @@ async function armarEscena(
     let apertura = 0
     const boca = hablando ? op.boca() : null
     if (boca) {
-      if (op.reducido) Object.assign(obj, BOCA_QUIETA_3D)
-      else {
-        const { pesos, mandibula } = pesosDeBoca(boca.linea, boca.ms, boca.texto, boca.nivel)
-        for (const k in pesos) obj[k] = Math.max(obj[k] ?? 0, pesos[k])
-        obj.jawOpen = mandibula
-        apertura = mandibula
-      }
+      const { pesos, mandibula } = pesosDeBoca(boca.linea, boca.ms, boca.texto, boca.nivel)
+      for (const k in pesos) obj[k] = Math.max(obj[k] ?? 0, pesos[k])
+      obj.jawOpen = mandibula
+      apertura = mandibula
     }
     return { obj, apertura }
   }
@@ -498,13 +427,7 @@ async function armarEscena(
     modelo.updateMatrixWorld(true)
     U.uMarcoTorso.value.copy(torsoEnReposo).multiply(_m.copy(huesos.columna2!.matrixWorld).invert())
 
-    // La realidad aumentada: el color del estado en el borde y en el polvo.
-    colorObjetivo.set(COLOR_DE_ESTADO[estado])
-    U.uRimColor.value.lerp(colorObjetivo, a)
-    const polvoMat = polvo.material as THREE.ShaderMaterial
-    polvoMat.uniforms.uColor.value.lerp(colorObjetivo, a)
-    polvoMat.uniforms.uT.value = op.reducido ? 0 : t
-    U.uRimFuerza.value = 0.2 + (cara === 'hablando' ? apertura * 0.3 : 0)
+    U.uRimFuerza.value = 0.08 + (cara === 'hablando' ? apertura * 0.08 : 0)
   }
 
   let ancho = 1
@@ -515,17 +438,10 @@ async function armarEscena(
   let ultimoDibujo = 0
 
   const escena: EscenaDeClara = {
-    cabezaEnPantalla() {
-      const p = huesos.cabeza!.getWorldPosition(new THREE.Vector3())
-      p.y += 0.09
-      p.project(camara)
-      return { x: (p.x + 1) / 2, y: (1 - p.y) / 2 }
-    },
     fijar(e) {
       cara = e.cara
-      estado = e.estado
       hablando = e.hablando
-      if (!bucle) escena.dibujar()
+      if (!bucle || op.reducido) escena.dibujar()
     },
     ajustar(w, h) {
       ancho = Math.max(1, Math.round(w))
@@ -533,32 +449,23 @@ async function armarEscena(
       renderer.setSize(ancho, alto, false)
       camara.aspect = ancho / alto
       camara.updateProjectionMatrix()
-      ;(polvo.material as THREE.ShaderMaterial).uniforms.uEscala.value = renderer.getPixelRatio() * (alto / 600)
-      if (!bucle) escena.dibujar()
+      if (!bucle || op.reducido) escena.dibujar()
     },
     bajarCalidad() {
       if (calidadBaja) return
       calidadBaja = true
       renderer.setPixelRatio(1)
       renderer.setSize(ancho, alto, false)
-      renderer.shadowMap.enabled = false
-      for (const l of [principal, contornoCian, contornoVioleta]) l.castShadow = false
-      for (const mat of materiales) mat.needsUpdate = true
-      polvo.visible = false
     },
     arrancar(alCuadro) {
-      if (op.reducido) {
-        escena.dibujar()
-        return
-      }
       bucle = true
       inicio = performance.now()
       antes = inicio
       renderer.setAnimationLoop(() => {
         const ahora = performance.now()
         const dtMs = ahora - antes
-        // Sin hablar, alcanza con 30 cuadros por segundo (menos batería en el celular).
-        if (!hablando && ahora - ultimoDibujo < 30) return
+        // Sin hablar alcanza con 30 cuadros por segundo; al hablar se conserva la sincronización labial.
+        if (!hablando && (op.reducido || ahora - ultimoDibujo < 30)) return
         antes = ahora
         ultimoDibujo = ahora
         actualizar((ahora - inicio) / 1000, Math.min(0.1, dtMs / 1000))
@@ -593,8 +500,6 @@ async function armarEscena(
         }
       })
       for (const c of corneas) c.geometry.dispose()
-      polvo.geometry.dispose()
-      ;(polvo.material as THREE.Material).dispose()
       ambiente.dispose()
       pmrem.dispose()
       renderer.dispose()

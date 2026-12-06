@@ -31,9 +31,6 @@ export const BOCAS: Record<Visema, Boca> = {
   pausa:      { ancho: 1.00, apertura: 0.05, redondez: 0.0, sonrisa: 0.20 }, // espacios y signos
 }
 
-/** Con movimiento reducido, mientras habla la boca queda entreabierta y quieta. */
-export const BOCA_QUIETA: Boca = { ancho: 1, apertura: 0.25, redondez: 0, sonrisa: 0.2 }
-
 const VOCALES: Record<string, Visema> = {
   a: 'a', á: 'a', à: 'a',
   e: 'e', é: 'e', è: 'e',

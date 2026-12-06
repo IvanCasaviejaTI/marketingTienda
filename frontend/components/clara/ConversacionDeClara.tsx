@@ -106,10 +106,10 @@ export default function ConversacionDeClara({
   return (
     <section
       aria-label={t('clara.conversacion', 'La conversación')}
-      className="card flex min-h-0 flex-col overflow-hidden md:max-h-[min(78vh,44rem)]"
+      className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-navy-900 md:max-h-[min(78vh,44rem)]"
     >
       <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
-        <h2 className="section-title">{t('clara.conversacion', 'La conversación')}</h2>
+        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t('clara.conversacion', 'La conversación')}</h2>
         {/* En el celular, la lista se abre y se cierra. */}
         <button
           type="button"
@@ -134,7 +134,7 @@ export default function ConversacionDeClara({
         role="log"
         aria-live="polite"
         aria-label={t('clara.conversacion', 'La conversación')}
-        className={`${abierta ? '' : 'max-md:sr-only max-md:min-h-0'} flex min-h-[8rem] flex-1 flex-col gap-3 overflow-y-auto bg-slate-50/60 px-4 py-4 dark:bg-slate-900/40`}
+        className={`${abierta ? '' : 'max-md:sr-only max-md:min-h-0'} flex min-h-[8rem] flex-1 flex-col gap-3 overflow-y-auto bg-white px-4 py-4 dark:bg-navy-900`}
       >
         {mensajes.length === 0 && (
           <li className="text-sm text-slate-600 dark:text-slate-400">{vacia}</li>
@@ -158,8 +158,8 @@ export default function ConversacionDeClara({
                   aria-busy={llegando || undefined}
                   className={`max-w-full whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                     deClara
-                      ? 'rounded-tl-sm border border-slate-200 bg-white text-slate-800 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
-                      : 'rounded-tr-sm bg-brand-600 text-white'
+                      ? 'rounded-xl rounded-tl-sm border border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                      : 'rounded-xl rounded-tr-sm bg-brand-600 text-white'
                   }`}
                 >
                   {deClara

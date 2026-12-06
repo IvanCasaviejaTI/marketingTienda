@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ClipboardList, Loader2, PackagePlus } from "lucide-react";
+import { ClipboardList, Loader2, PackagePlus } from "lucide-react";
 import { toast } from "sonner";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
@@ -18,7 +18,7 @@ const TIPO_TRABAJO: { value: TipoTrabajoPackaging; label: string }[] = [
   { value: "otros", label: "Otros" },
 ];
 
-const CAMPO = "mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 dark:border-white/10 dark:bg-navy-900 dark:text-slate-100";
+const CAMPO = "mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 dark:border-white/10 dark:bg-navy-900 dark:text-slate-100";
 const ETIQUETA = "block text-sm font-medium text-slate-700 dark:text-slate-200";
 
 export default function FormularioPackagingPage() {
@@ -83,20 +83,15 @@ export default function FormularioPackagingPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5 animate-fade-in">
+    <div className="mx-auto w-full max-w-3xl space-y-5 animate-fade-in">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
-            <PackagePlus size={20} />
-          </span>
-          <div>
-            <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Pedido de Packaging</h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">Comercial inicia el pedido para empezar el trabajo de diseño.</p>
-          </div>
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Nuevo pedido</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Completá los datos iniciales. El equipo puede agregar el resto después.</p>
         </div>
         {puedeVerTablero && (
           <Link href="/packaging/tablero" className="btn-secondary flex min-h-10 items-center gap-2 text-sm">
-            <ClipboardList size={16} /> Ver tablero
+            <ClipboardList size={16} /> Tablero
           </Link>
         )}
       </div>
@@ -107,9 +102,14 @@ export default function FormularioPackagingPage() {
         </p>
       )}
 
-      <form onSubmit={enviar} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-white/10 dark:bg-navy-900 sm:p-6">
+      <form onSubmit={enviar} className="space-y-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-navy-900 sm:p-6">
         <fieldset disabled={!puedeCrear} className="contents">
-          <div className="grid gap-5 sm:grid-cols-2">
+          <section className="space-y-4">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Datos del pedido</h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Producto, tipo de trabajo y manual de marca.</p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
             <label className={ETIQUETA}>
               Producto / marca <span className="text-red-500">*</span>
               <input className={CAMPO} value={producto} onChange={(e) => setProducto(e.target.value)} maxLength={180} required />
@@ -121,16 +121,33 @@ export default function FormularioPackagingPage() {
                 {TIPO_TRABAJO.map((tipo) => <option key={tipo.value} value={tipo.value}>{tipo.label}</option>)}
               </select>
             </label>
-          </div>
+            </div>
 
-          {tipoTrabajo === "otros" && (
-            <label className={ETIQUETA}>
-              ¿Qué trabajo necesitás?
-              <textarea className={CAMPO} value={detalleTrabajo} onChange={(e) => setDetalleTrabajo(e.target.value)} rows={3} maxLength={3000} required />
-            </label>
-          )}
+            {tipoTrabajo === "otros" && (
+              <label className={ETIQUETA}>
+                ¿Qué trabajo necesitás?
+                <textarea className={CAMPO} value={detalleTrabajo} onChange={(e) => setDetalleTrabajo(e.target.value)} rows={3} maxLength={3000} required />
+              </label>
+            )}
+            <fieldset className="border-t border-slate-200 pt-4 dark:border-white/10">
+              <legend className="text-sm font-semibold text-slate-900 dark:text-slate-100">Manual de marca</legend>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {(["basico", "premium"] as const).map((opcion) => (
+                  <label key={opcion} className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm ${manual === opcion ? "border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200" : "border-slate-200 text-slate-700 dark:border-white/10 dark:text-slate-300"}`}>
+                    <input type="radio" name="manual" value={opcion} checked={manual === opcion} onChange={() => setManual(opcion)} required />
+                    Manual {opcion}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </section>
 
-          <div className="grid gap-5 sm:grid-cols-2">
+          <section className="space-y-4 border-t border-slate-200 pt-5 dark:border-white/10">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Información del producto</h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Los campos pueden completarse más adelante.</p>
+            </div>
+          <div className="grid gap-4 sm:grid-cols-2">
             <label className={ETIQUETA}>
               Troquel (molde) o enlace al archivo
               <textarea className={CAMPO} value={troquel} onChange={(e) => setTroquel(e.target.value)} rows={3} maxLength={3000} placeholder="Podés agregar el enlace o una referencia; se puede completar después." />
@@ -141,7 +158,7 @@ export default function FormularioPackagingPage() {
             </label>
           </div>
 
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="flex min-h-10 items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
                 <input
@@ -170,24 +187,13 @@ export default function FormularioPackagingPage() {
             <textarea className={CAMPO} value={referencias} onChange={(e) => setReferencias(e.target.value)} rows={4} maxLength={5000} placeholder="Contanos qué referencias o pautas debería tener en cuenta el equipo." />
           </label>
 
-          <fieldset>
-            <legend className={ETIQUETA}>Manual de marca</legend>
-            <div className="mt-2 flex flex-wrap gap-3">
-              {(["basico", "premium"] as const).map((opcion) => (
-                <label key={opcion} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-4 text-sm ${manual === opcion ? "border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200" : "border-slate-200 text-slate-700 dark:border-white/10 dark:text-slate-300"}`}>
-                  <input type="radio" name="manual" value={opcion} checked={manual === opcion} onChange={() => setManual(opcion)} required />
-                  Manual {opcion}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          </section>
 
           {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">{error}</p>}
           {mensaje && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">{mensaje}</p>}
         </fieldset>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-white/10">
-          <p className="text-xs text-slate-500 dark:text-slate-400">El pedido se crea en la columna Diseño. Los legales, el troquel y el EAN se pueden completar después.</p>
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-4 dark:border-white/10">
           <button type="submit" disabled={enviando || !puedeCrear} className="btn-primary flex min-h-11 items-center gap-2">
             {enviando ? <Loader2 size={16} className="animate-spin" /> : <PackagePlus size={16} />}
             {enviando ? "Creando pedido…" : "Crear pedido"}
@@ -195,11 +201,6 @@ export default function FormularioPackagingPage() {
         </div>
       </form>
 
-      {puedeVerTablero && (
-        <Link href="/packaging/tablero" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-brand-700 dark:text-slate-400 dark:hover:text-brand-300">
-          <ArrowLeft size={14} /> Volver al tablero
-        </Link>
-      )}
     </div>
   );
 }

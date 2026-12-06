@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore, type MutableRefObject, type RefObject } from 'react'
-import { BOCAS, BOCA_QUIETA, acercar, bocaPath, igualesBocas, visemaEn, type Boca } from '@/lib/clara/visemas'
+import { BOCAS, acercar, bocaPath, igualesBocas, visemaEn, type Boca } from '@/lib/clara/visemas'
 import { EXPRESIONES, caraDe, type EstadoClara } from '@/lib/clara/estado'
 import { msDeLaFrase, nivelDeLaFrase, type FraseQueSuena } from '@/lib/clara/audio'
 import { factorDeVolumen } from '@/lib/clara/escena3d'
@@ -26,8 +26,8 @@ import { factorDeVolumen } from '@/lib/clara/escena3d'
  *   requestAnimationFrame y escribiendo el `d` de los trazos, sin setState
  *   (React no re-renderiza 60 veces por segundo); la cabeza acompaña cada
  *   palabra y las cejas suben al empezar cada frase.
- * Con movimiento reducido nada de eso: cambia la cara sin transición y,
- * hablando, la boca queda entreabierta y quieta. Nada titila ni destella.
+ * Con movimiento reducido se quitan los gestos decorativos y las transiciones.
+ * La boca sigue la voz porque es parte de lo que Clara está comunicando.
  */
 
 /**
@@ -176,7 +176,7 @@ export default function CaraDeClara({
         // Con el audio del servidor, la boca abre según el volumen de verdad.
         const nivel = nivelDeLaFrase(f, ms)
         const forma = nivel === null ? BOCAS[visema] : { ...BOCAS[visema], apertura: BOCAS[visema].apertura * Math.min(1, factorDeVolumen(nivel)) }
-        objetivo = reducido ? BOCA_QUIETA : forma
+        objetivo = forma
         if (!reducido) {
           // La cabeza acompaña cada palabra (±1°), al terminar cada una.
           if (visema === 'pausa' && ultimoVisema !== 'pausa' && asentirRef.current) {
