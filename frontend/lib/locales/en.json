@@ -608,7 +608,15 @@
     },
     "tempPassword": {
       "title": "Temporary password generated",
-      "subtitle": "Share it securely. The user will need to change it."
+      "subtitle": "Share it securely. The user will need to change it.",
+      "altaTitle": "Done: {{name}} has an account",
+      "altaSubtitle": "This is their password. Copy it or write it down to pass it on: it won't be shown again. The first time they sign in we'll ask them to change it.",
+      "altaSubtitleFija": "This is their password. Copy it and keep it safe: it won't be shown again. They always sign in with this one, without changing it.",
+      "altaSubtitleExterna": "This is their password. Copy it or write it down to pass it on: it won't be shown again. The first time they sign in we'll ask them to change it; then they go straight to their board.",
+      "copiar": "Copy",
+      "copiada": "Password copied",
+      "noSeCopio": "Couldn't copy: select it and copy it by hand",
+      "cerrar": "Close"
     },
     "templates": {
       "title": "Default templates",
@@ -720,13 +728,17 @@
       "tienda": "Tienda branches",
       "vacia": "Nothing in this list yet."
     },
-    "cuentaAutomatica": "Automated account (not a person): don't ask to change the password",
-    "cuentaAutomaticaBajada": "Not the first time, not every 60 days. For a program that signs in on its own, with no one behind it; never for a person. Use a random password and keep it safe.",
+    "cuentaAutomatica": "Automated account (not a person)",
+    "cuentaAutomaticaBajada": "They're never asked to change the password, not the first time, not every 60 days. For a program that signs in on its own, with no one behind it; never for a person. Use a random password and keep it safe.",
     "cuentaAutomaticaMarca": "Automated",
     "cuentaAutomaticaMarcaAyuda": "Automated account (not a person): it is never asked to change the password",
     "lastLoginWithCount_one": "Last login: {{date}} · {{count}} login",
     "lastLoginWithCount_other": "Last login: {{date}} · {{count}} logins",
-    "resetPasswordSi": "Reset password"
+    "resetPasswordSi": "Reset password",
+    "opcionesAvanzadas": "Advanced options",
+    "cuentaAutomaticaAviso": "We'll never ask them to change the password. If it's a person, untick it.",
+    "cuentaAutomaticaQuitarConfirm": "{{name}} will no longer be automated: next time they sign in we'll ask for a new password. If it's a program that signs in on its own, it will get stuck.",
+    "cuentaAutomaticaQuitarSi": "Yes, it's a person"
   },
   "redexpres": {
     "anio": "Year",

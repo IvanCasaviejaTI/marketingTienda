@@ -608,7 +608,15 @@
     },
     "tempPassword": {
       "title": "Senha temporária gerada",
-      "subtitle": "Compartilhe com segurança. O usuário deverá alterá-la."
+      "subtitle": "Compartilhe com segurança. O usuário deverá alterá-la.",
+      "altaTitle": "Pronto: {{name}} já tem conta",
+      "altaSubtitle": "Esta é a senha. Copie ou anote para passar: não volta a ser mostrada. Na primeira vez que entrar vamos pedir que a troque.",
+      "altaSubtitleFija": "Esta é a senha. Copie e guarde bem: não volta a ser mostrada. Entra sempre com esta, sem trocar.",
+      "altaSubtitleExterna": "Esta é a senha. Copie ou anote para passar: não volta a ser mostrada. Na primeira vez que entrar vamos pedir que a troque; depois entra direto no seu quadro.",
+      "copiar": "Copiar",
+      "copiada": "Senha copiada",
+      "noSeCopio": "Não foi possível copiar: selecione e copie à mão",
+      "cerrar": "Fechar"
     },
     "templates": {
       "title": "Modelos padrão",
@@ -720,13 +728,17 @@
       "tienda": "Filiais Tienda",
       "vacia": "Ainda não há nada nesta lista."
     },
-    "cuentaAutomatica": "Conta automática (não é uma pessoa): não pedir troca de senha",
-    "cuentaAutomaticaBajada": "Nem na primeira vez nem a cada 60 dias. Para um programa que entra sozinho, sem ninguém por trás; nunca para uma pessoa. Use uma senha aleatória e guarde-a bem.",
+    "cuentaAutomatica": "Conta automática (não é uma pessoa)",
+    "cuentaAutomaticaBajada": "Nunca se pede para trocar a senha, nem na primeira vez nem a cada 60 dias. Para um programa que entra sozinho, sem ninguém por trás; nunca para uma pessoa. Use uma senha aleatória e guarde-a bem.",
     "cuentaAutomaticaMarca": "Automática",
     "cuentaAutomaticaMarcaAyuda": "Conta automática (não é uma pessoa): nunca se pede para trocar a senha",
     "lastLoginWithCount_one": "Último acesso: {{date}} · {{count}} acesso",
     "lastLoginWithCount_other": "Último acesso: {{date}} · {{count}} acessos",
-    "resetPasswordSi": "Redefinir a senha"
+    "resetPasswordSi": "Redefinir a senha",
+    "opcionesAvanzadas": "Opções avançadas",
+    "cuentaAutomaticaAviso": "Nunca vamos pedir que troque a senha. Se for uma pessoa, desmarque.",
+    "cuentaAutomaticaQuitarConfirm": "{{name}} deixa de ser automática: na próxima vez que entrar vamos pedir uma senha nova. Se for um programa que entra sozinho, vai ficar travado.",
+    "cuentaAutomaticaQuitarSi": "Sim, é uma pessoa"
   },
   "redexpres": {
     "anio": "Ano",

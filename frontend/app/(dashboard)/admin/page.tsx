@@ -1,6 +1,6 @@
 "use client";
 import { MUNDOS } from "@/lib/mundos";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { usePermissionGuard } from "@/hooks/usePermissionGuard";
 import { useCurrentUserStore } from "@/store/currentUser";
@@ -14,8 +14,9 @@ import { useTranslation } from "react-i18next";
 import { ALCANCES, alcanceDe, nombreDeAlcance, type Alcance } from "@/lib/alcance";
 import { agenciaElegida } from "@/lib/calendario/tipos";
 import {
-  FILTROS_DE_ROL, alfabetico, alternarTodas, filtrarPorRol, hayQueMirarElPase, preguntaDelPase, seleccionable,
-  type FiltroDeRol, type PaseDeAgencia, type PreguntaDelPase,
+  FILTROS_DE_ROL, alfabetico, alternarTodas, filtrarPorRol, hayQueMirarElPase, motivoDeAlta, preguntaDelPase,
+  puedeCambiarAutomatica, seleccionable, subtituloDeClaveNueva,
+  type FiltroDeRol, type MotivoDeClave, type PaseDeAgencia, type PreguntaDelPase,
 } from "@/lib/admin/usuarios";
 import { claveAleatoria } from "@/lib/admin/clave";
 import AuditLogTab from "./AuditLogTab";
@@ -154,6 +155,49 @@ interface PermissionDef {
 }
 
 // ---------------------------------------------------------------------------
+// «Cuenta automática» (0092), en el alta y al editar (H-147, 04/12/2026)
+// ---------------------------------------------------------------------------
+// Antes era un label con todo el texto tocable justo abajo del rol: un toque
+// de más dejaba a una persona como cuenta de programa. Ahora va dentro de
+// «Opciones avanzadas» (cerrado salvo que ya sea automática), solo el
+// cuadradito y su nombre corto la tildan, y tildada avisa en ámbar.
+function CasillaAutomatica({
+  marcada, onCambiar, abierta = false,
+}: {
+  marcada: boolean;
+  onCambiar: (v: boolean) => void;
+  abierta?: boolean;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  return (
+    <details open={abierta} className="rounded-xl border border-slate-200 text-sm dark:border-slate-700">
+      <summary className="cursor-pointer select-none rounded-xl px-3 py-2.5 font-medium text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 dark:text-slate-200">
+        {t("admin.opcionesAvanzadas")}
+      </summary>
+      <div className="space-y-1.5 border-t border-slate-100 px-3 py-2.5 dark:border-slate-800">
+        <div className="flex items-center gap-2.5">
+          <input id={`${id}-casilla`} type="checkbox" className="h-4 w-4 shrink-0 accent-brand-600"
+            checked={marcada} aria-describedby={`${id}-bajada`}
+            onChange={(e) => onCambiar(e.target.checked)} />
+          <label htmlFor={`${id}-casilla`} className="cursor-pointer font-medium text-slate-800 dark:text-slate-200">
+            {t("admin.cuentaAutomatica")}
+          </label>
+        </div>
+        <p id={`${id}-bajada`} className="pl-[26px] text-xs leading-snug text-slate-600 dark:text-slate-400">
+          {t("admin.cuentaAutomaticaBajada")}
+        </p>
+        {marcada && (
+          <p className="ml-[26px] flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+            <Bot size={13} className="mt-px shrink-0" aria-hidden /> {t("admin.cuentaAutomaticaAviso")}
+          </p>
+        )}
+      </div>
+    </details>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // User editor modal
 // ---------------------------------------------------------------------------
 function UserEditorModal({
@@ -174,6 +218,8 @@ function UserEditorModal({
   // mes. El servidor le saca todo lo demás al marcarla (y no deja dárselo).
   const [externo,  setExterno]  = useState<boolean>(!!user.es_externo);
   const [empresa,  setEmpresa]  = useState<string>(user.empresa ?? "");
+  // «Cuenta automática» (H-147): antes no había cómo sacarla desde acá.
+  const [automatica, setAutomatica] = useState<boolean>(!!user.clave_fija);
   // Las agencias que ya existen SIN contar esta cuenta (?menos=<id>), que es
   // como la guarda el servidor: si es la única de su agencia, se le puede
   // corregir cómo se escribe, y el panel no tiene que decir «Ya existe: se
@@ -194,6 +240,7 @@ function UserEditorModal({
   const [alcance, setAlcance] = useState<Alcance>(alcanceInicial);
   // Los mundos que quien edita puede dar: los suyos (un Super Admin, todos).
   const yo = useCurrentUserStore((s) => s.user);
+  const puedoAutomatica = puedeCambiarAutomatica(yo, user);
   const puedoDar = new Set(yo?.is_superuser ? MUNDOS.map((m) => m.clave) : (yo?.mundos ?? []));
   const [saving,   setSaving]   = useState(false);
   // «¿Pasarlas también a «Publicis»?» (21/11/2026): mientras está, no se
@@ -232,10 +279,24 @@ function UserEditorModal({
     });
   }
 
+  // Una externa nunca es automática: si se la pasa a externa, deja de serlo.
+  const automaticaFinal = !externo && automatica;
+  const cambiaAutomatica = puedoAutomatica && automaticaFinal !== !!user.clave_fija;
+
   async function save() {
     if (!fullName.trim()) { toast.error(t("admin.userEditor.nameRequired")); return; }
     if (!esSucursal && !email.trim()) { toast.error(t("admin.userEditor.emailRequired")); return; }
     if (externo && !empresa.trim()) { toast.error("Elegí de qué agencia es la cuenta externa."); return; }
+    // Sacarle «automática» a una cuenta que ya entró: si es un programa, va
+    // a quedar trabado pidiendo una contraseña nueva. Se pregunta antes de
+    // guardar nada; si dicen que no, no se toca nada.
+    if (user.clave_fija && !automaticaFinal && user.last_login_at) {
+      const seguro = await preguntar({
+        texto: t("admin.cuentaAutomaticaQuitarConfirm", { name: fullName.trim() || user.full_name }),
+        si: t("admin.cuentaAutomaticaQuitarSi"),
+      });
+      if (!seguro) return;
+    }
     // Antes de guardar nada (21/11/2026): si es la única cuenta de una agencia
     // que tiene tarjetas o plantillas y se le cambia la agencia, se pregunta
     // si se las lleva. Antes pasaban solas y el panel avisaba después: con
@@ -266,6 +327,11 @@ function UserEditorModal({
     setSaving(true);
     try {
       await api.patch(`/admin/users/${user.id}`, esSucursal ? { full_name: fullName } : { full_name: fullName, email });
+      // Sacarla va antes de pasarla a externa (a una externa el servidor ya
+      // no la deja tocar); ponerla, después de que deja de serlo.
+      if (cambiaAutomatica && !automaticaFinal) {
+        await api.patch(`/admin/users/${user.id}/clave-fija`, { clave_fija: false });
+      }
       // Externa o del equipo, antes que los permisos: al pasarla a externa el
       // servidor le saca lo que no le corresponde.
       if (externo !== !!user.es_externo || (externo && empresa.trim() !== (user.empresa ?? ""))) {
@@ -281,6 +347,9 @@ function UserEditorModal({
         ].filter(Boolean);
         const una = (data.tarjetas_pasadas ?? 0) + (data.plantillas_pasadas ?? 0) === 1;
         if (pasadas.length) toast.info(`${pasadas.join(" y ")} de «${user.empresa}» ${una ? "pasó" : "pasaron"} a «${data.empresa}».`);
+      }
+      if (cambiaAutomatica && automaticaFinal) {
+        await api.patch(`/admin/users/${user.id}/clave-fija`, { clave_fija: true });
       }
       // Después de lo de externa: al pasarla a externa el servidor la deja en
       // "No lo ve", y si acá se eligió otra cosa, manda esto.
@@ -450,6 +519,11 @@ function UserEditorModal({
                 </div>
               )}
             </div>
+          )}
+
+          {/* «Cuenta automática» (H-147): abierta si ya lo es, para que se vea y se pueda sacar. */}
+          {puedoAutomatica && !externo && (
+            <CasillaAutomatica marcada={automatica} onCambiar={setAutomatica} abierta={!!user.clave_fija} />
           )}
 
           {/* Hasta dónde ve el calendario: para todos, del equipo o de afuera. */}
@@ -657,7 +731,14 @@ export default function AdminPage() {
   const [showForm,    setShowForm]    = useState(false);
   const [editingRole, setEditingRole] = useState<RoleItem | null | "new">(undefined as any);
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
-  const [tempPwd,     setTempPwd]     = useState<{ userId: number; pwd: string } | null>(null);
+  // El cartel con la contraseña (al resetearla y, desde H-147, al crear la
+  // cuenta: antes no se volvía a ver y no había cómo pasársela). Queda hasta
+  // que lo cierran.
+  const [tempPwd,     setTempPwd]     = useState<{ userId: number; pwd: string; nombre?: string; motivo: MotivoDeClave } | null>(null);
+  const cartelClave = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (tempPwd) cartelClave.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [tempPwd]);
   const [activeTab,   setActiveTab]   = useState<AdminTab>("usuarios");
   const [lista,       setLista]       = useState<ListaDeUsuarios>("personas");
   const [activityUser, setActivityUser] = useState<AdminUser | null>(null);
@@ -756,7 +837,7 @@ export default function AdminPage() {
     if (creando) return;
     setCreando(true);
     try {
-      await api.post("/admin/users", form.es_externo
+      const { data } = await api.post<{ id: number }>("/admin/users", form.es_externo
         ? {
           email: form.email, full_name: form.full_name, password: form.password,
           es_externo: true, empresa: form.empresa.trim(),
@@ -766,11 +847,9 @@ export default function AdminPage() {
           role_id: form.role_id === "" ? null : Number(form.role_id),
           clave_fija: form.clave_fija,
         });
-      toast.success(form.es_externo
-        ? `Listo: ${form.full_name} ya puede entrar a su tablero. La primera vez elige su contraseña.`
-        : form.clave_fija
-          ? `Listo: ${form.full_name} entra con la contraseña que le pusiste, sin cambiarla.`
-          : t("admin.createForm.created"));
+      // Antes de limpiar el formulario: la contraseña sale de ahí.
+      setTempPwd({ userId: data.id, pwd: form.password, nombre: form.full_name.trim(), motivo: motivoDeAlta(form) });
+      toast.success(t("admin.createForm.created"));
       setShowForm(false);
       if (form.es_externo) setLista("externas");
       setForm({ email: "", full_name: "", password: "", role_id: "", es_externo: false, empresa: "", clave_fija: false });
@@ -786,9 +865,19 @@ export default function AdminPage() {
     if (!(await preguntar({ texto: t("admin.resetPasswordConfirm"), si: t("admin.resetPasswordSi") }))) return;
     try {
       const { data } = await api.post(`/admin/users/${userId}/reset-password`);
-      setTempPwd({ userId, pwd: data.temp_password });
+      setTempPwd({ userId, pwd: data.temp_password, motivo: "reset" });
     } catch (err: any) {
       toast.error(err?.response?.data?.detail ?? t("admin.resetPasswordError"));
+    }
+  }
+
+  async function copiarClave(pwd: string) {
+    try {
+      if (!navigator.clipboard) throw new Error("sin portapapeles");
+      await navigator.clipboard.writeText(pwd);
+      toast.success(t("admin.tempPassword.copiada"));
+    } catch {
+      toast.error(t("admin.tempPassword.noSeCopio"));
     }
   }
 
@@ -964,7 +1053,7 @@ export default function AdminPage() {
       <>
       {/* Create user form */}
       {showForm && (
-        <form onSubmit={handleCreate} className="card p-5 space-y-4 border-brand-200 border">
+        <form method="post" onSubmit={handleCreate} className="card p-5 space-y-4 border-brand-200 border">
           <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
             <UserPlus size={15} className="text-brand-500" /> {t("admin.createForm.title")}
           </p>
@@ -1005,7 +1094,7 @@ export default function AdminPage() {
               </button>
               {form.password && (
                 <button type="button" title="Copiar la contraseña" aria-label="Copiar la contraseña"
-                  onClick={() => navigator.clipboard?.writeText(form.password).then(() => toast.success("Contraseña copiada"))}
+                  onClick={() => copiarClave(form.password)}
                   className="btn-secondary text-sm px-2.5 flex items-center shrink-0">
                   <Copy size={14} aria-hidden />
                 </button>
@@ -1026,14 +1115,8 @@ export default function AdminPage() {
             )}
           </div>
           {yo?.is_superuser && !form.es_externo && (
-            <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 px-3 py-2.5 text-sm dark:border-slate-700">
-              <input type="checkbox" className="mt-0.5" checked={form.clave_fija}
-                onChange={(e) => setForm((f) => ({ ...f, clave_fija: e.target.checked }))} />
-              <span>
-                <span className="font-medium text-slate-800 dark:text-slate-200">{t("admin.cuentaAutomatica")}</span>
-                <span className="block text-xs text-slate-500 dark:text-slate-400">{t("admin.cuentaAutomaticaBajada")}</span>
-              </span>
-            </label>
+            <CasillaAutomatica marcada={form.clave_fija}
+              onCambiar={(v) => setForm((f) => ({ ...f, clave_fija: v }))} />
           )}
           <div className="flex gap-2">
             <button type="submit" disabled={creando} aria-busy={creando}
@@ -1048,16 +1131,31 @@ export default function AdminPage() {
 
       {/* Temp password banner */}
       {tempPwd && (
-        <div className="card p-4 border-amber-300 border bg-amber-50 flex items-start gap-3">
-          <KeyRound size={18} className="text-amber-600 shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <p className="text-sm font-semibold text-amber-800">{t("admin.tempPassword.title")}</p>
-            <p className="text-xs text-amber-700 mt-0.5">{t("admin.tempPassword.subtitle")}</p>
-            <code className="mt-2 block bg-white border border-amber-200 rounded-lg px-3 py-2 text-sm font-mono text-amber-900 select-all">
-              {tempPwd.pwd}
-            </code>
+        <div ref={cartelClave} role="status"
+          className="card p-4 border-amber-300 border bg-amber-50 flex items-start gap-3 dark:border-amber-500/40 dark:bg-amber-500/10">
+          <KeyRound size={18} className="text-amber-600 shrink-0 mt-0.5 dark:text-amber-300" aria-hidden />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">
+              {tempPwd.motivo === "reset" || !tempPwd.nombre
+                ? t("admin.tempPassword.title")
+                : t("admin.tempPassword.altaTitle", { name: tempPwd.nombre })}
+            </p>
+            <p className="text-xs leading-snug text-amber-800 mt-0.5 dark:text-amber-200">{t(subtituloDeClaveNueva(tempPwd.motivo))}</p>
+            <div className="mt-2 flex flex-wrap items-stretch gap-2">
+              <code className="min-w-0 flex-1 basis-48 break-all bg-white border border-amber-200 rounded-lg px-3 py-2 text-sm font-mono text-amber-950 select-all dark:bg-slate-900 dark:border-amber-500/40 dark:text-amber-100">
+                {tempPwd.pwd}
+              </code>
+              <button type="button" onClick={() => copiarClave(tempPwd.pwd)}
+                className="btn-secondary text-sm px-3 py-2 flex items-center gap-1.5 shrink-0">
+                <Copy size={14} aria-hidden /> {t("admin.tempPassword.copiar")}
+              </button>
+            </div>
           </div>
-          <button onClick={() => setTempPwd(null)} className="text-amber-600 hover:text-amber-800"><XCircle size={16} /></button>
+          <button type="button" onClick={() => setTempPwd(null)} aria-label={t("admin.tempPassword.cerrar")}
+            title={t("admin.tempPassword.cerrar")}
+            className="-m-2 rounded-lg p-2.5 text-amber-700 hover:text-amber-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 dark:text-amber-300">
+            <XCircle size={18} aria-hidden />
+          </button>
         </div>
       )}
 
