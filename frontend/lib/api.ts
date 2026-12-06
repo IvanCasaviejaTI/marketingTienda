@@ -228,8 +228,11 @@ export const authApi = {
     api.post("/auth/register", { email, full_name, password }),
   me: () => api.get("/auth/me"),
   logout: async () => {
+    // El pase de renovar va en el cuerpo: con él la API sabe de quién es la
+    // sesión aunque el pase corto ya haya vencido, y la cierra en el servidor.
+    const guardado = typeof window !== "undefined" ? localStorage.getItem(REFRESH_KEY) : null;
     clearAccessToken();
-    return api.post("/auth/logout");
+    return api.post("/auth/logout", guardado ? { refresh_token: guardado } : {});
   },
   forgotPassword: (email: string) => api.post("/auth/forgot-password", { email }),
   /** Lo que cada uno elige para sí: hoy, si quiere los avisos por mail. */

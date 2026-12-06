@@ -109,7 +109,13 @@ export default function CampaignsPage() {
       m.platform, m.campaign_name, m.date,
       m.spend.toFixed(2), m.clicks, m.ctr.toFixed(2), m.conversions, m.roas.toFixed(2),
     ]);
-    const csv = [headers, ...rows].map((r) => r.map((v) => `"${v}"`).join(",")).join("\n");
+    // Un texto que empieza con = + - @ Excel lo toma como fórmula: va con un
+    // apóstrofo adelante (revisión de seguridad, 03/12/2026). Los números no.
+    const celda = (v: string | number) => {
+      const t = typeof v === "string" && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v);
+      return `"${t.replace(/"/g, '""')}"`;
+    };
+    const csv = [headers, ...rows].map((r) => r.map(celda).join(",")).join("\n");
     const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

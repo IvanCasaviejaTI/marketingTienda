@@ -54,11 +54,17 @@ def create_access_token(subject: Any, expires_delta: timedelta | None = None) ->
     )
 
 
-def create_refresh_token(subject: Any) -> str:
+def create_refresh_token(subject: Any, inicio: datetime | None = None) -> str:
+    """El pase para pedir pases nuevos. `ini` es cuándo entró la persona con
+    su contraseña, y viaja igual en cada pase que se renueva: la sesión dura
+    como mucho JWT_REFRESH_TOKEN_EXPIRE_DAYS desde ahí y después hay que
+    volver a entrar (revisión de seguridad, 03/12/2026: antes cada renovación
+    daba 7 días más, así que un pase robado no vencía nunca)."""
     now = datetime.now(timezone.utc)
-    expire = now + timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS)
+    inicio = inicio or now
+    expire = inicio + timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS)
     return jwt.encode(
-        {"sub": str(subject), "iat": now, "exp": expire, "type": "refresh"},
+        {"sub": str(subject), "iat": now, "exp": expire, "type": "refresh", "ini": int(inicio.timestamp())},
         _JWT_SECRET,
         algorithm=settings.JWT_ALGORITHM,
     )
