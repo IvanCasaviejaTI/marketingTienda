@@ -2986,6 +2986,5 @@ export const packagingApi = {
   actualizar: (id: number, body: Partial<SolicitudPackagingInput> & {
     estado?: SolicitudPackaging["estado"];
     asignado_a_id?: number | null;
-  }) =>
-    api.patch<SolicitudPackaging>(`/packaging/solicitudes/${id}`, body),
+  }) => api.patch<SolicitudPackaging>(`/packaging/solicitudes/${id}`, body),
 };

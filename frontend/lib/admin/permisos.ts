@@ -79,10 +79,16 @@ export const SECCIONES: Seccion[] = [
   {
     titulo: 'Comercial',
     pantallas: [
-      { nombre: 'Packaging', permisos: ['packaging.view', 'packaging.create', 'packaging.manage'] },
       { nombre: 'Buscar precios', permisos: ['precios.search', 'ai.dona_tina'] },
       { nombre: 'Listas de monitoreo', permisos: ['precios.listas'] },
       { nombre: 'Productos Tienda Inglesa', permisos: ['precios.productos_ti'] },
+    ],
+  },
+  {
+    titulo: 'Packaging',
+    pantallas: [
+      { nombre: 'Pedido', permisos: ['packaging.pedido.view', 'packaging.pedido.create'] },
+      { nombre: 'Tablero', permisos: ['packaging.tablero.view', 'packaging.tablero.manage'] },
     ],
   },
   {

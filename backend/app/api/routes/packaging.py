@@ -13,9 +13,9 @@ from app.models.user import User
 
 router = APIRouter(prefix="/packaging", tags=["packaging"])
 
-PERMISO_VER = "packaging.view"
-PERMISO_CREAR = "packaging.create"
-PERMISO_GESTIONAR = "packaging.manage"
+PERMISO_VER_TABLERO = "packaging.tablero.view"
+PERMISO_CREAR = "packaging.pedido.create"
+PERMISO_GESTIONAR = "packaging.tablero.manage"
 
 PackagingEstado = Literal[
     "diseno", "legales", "mia", "pendiente_validacion", "a_proveedor", "ings", "finalizados"
@@ -118,7 +118,7 @@ async def _con_nombres(db: AsyncSession, solicitud: PackagingSolicitud) -> dict:
 @router.get("/solicitudes")
 async def solicitudes(
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_permission(PERMISO_VER)),
+    _: User = Depends(require_permission(PERMISO_VER_TABLERO)),
 ):
     Creador = aliased(User)
     Asignado = aliased(User)

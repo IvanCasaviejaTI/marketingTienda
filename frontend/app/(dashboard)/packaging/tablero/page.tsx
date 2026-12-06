@@ -38,9 +38,10 @@ function CampoDetalle({ titulo, valor }: { titulo: string; valor: string | null 
 
 export default function TableroPackagingPage() {
   const { user } = useCurrentUser();
-  const puedeVer = hasPermission(user, "packaging.view");
-  const puedeCrear = hasPermission(user, "packaging.create");
-  const puedeGestionar = hasPermission(user, "packaging.manage");
+  const puedeVer = hasPermission(user, "packaging.tablero.view");
+  const puedeVerPedido = hasPermission(user, "packaging.pedido.view");
+  const puedeCrear = hasPermission(user, "packaging.pedido.create");
+  const puedeGestionar = hasPermission(user, "packaging.tablero.manage");
   const [solicitudes, setSolicitudes] = useState<SolicitudPackaging[]>([]);
   const [usuarios, setUsuarios] = useState<UsuarioAsignablePackaging[]>([]);
   const [seleccionada, setSeleccionada] = useState<SolicitudPackaging | null>(null);
@@ -50,6 +51,7 @@ export default function TableroPackagingPage() {
   const [error, setError] = useState<string | null>(null);
   const [actualizando, setActualizando] = useState<number | null>(null);
   const [arrastrada, setArrastrada] = useState<number | null>(null);
+  const [etapaMovil, setEtapaMovil] = useState<PackagingEstado>("diseno");
 
   const traer = useCallback(async () => {
     try {
@@ -170,8 +172,8 @@ export default function TableroPackagingPage() {
           <button type="button" onClick={() => void traer()} className="btn-secondary flex min-h-10 items-center gap-2 text-sm" aria-label="Actualizar tablero">
             <RefreshCw size={15} /> Actualizar
           </button>
-          {puedeCrear && (
-            <Link href="/packaging/form" className="btn-primary flex min-h-10 items-center gap-2 text-sm">
+          {puedeCrear && puedeVerPedido && (
+            <Link href="/packaging/pedido" className="btn-primary flex min-h-10 items-center gap-2 text-sm">
               <PackagePlus size={15} /> Nuevo pedido
             </Link>
           )}
@@ -192,13 +194,36 @@ export default function TableroPackagingPage() {
       )}
 
       {!cargando && !error && (
-        <div className="overflow-x-auto pb-3">
-          <div className="grid min-w-[1640px] grid-cols-7 gap-3">
+        <>
+        <div className="mb-3 grid grid-cols-2 gap-2 md:hidden" role="tablist" aria-label="Etapas del tablero de Packaging">
+          {COLUMNAS_PACKAGING.map((columna) => {
+            const activa = etapaMovil === columna.estado;
+            const cantidad = porEstado[columna.estado].length;
+            return (
+              <button
+                key={columna.estado}
+                type="button"
+                role="tab"
+                aria-selected={activa}
+                onClick={() => setEtapaMovil(columna.estado)}
+                className={`flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 text-left text-xs font-semibold transition ${activa ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"}`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${activa ? "bg-white" : columna.color}`} aria-hidden />
+                  <span className="truncate">{columna.titulo}</span>
+                </span>
+                <span className={`tabular-nums ${activa ? "text-white/80" : "text-slate-500 dark:text-slate-400"}`}>{cantidad}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="pb-3 md:overflow-x-auto">
+          <div className="grid grid-cols-1 gap-3 md:min-w-[1640px] md:grid-cols-7 md:gap-3">
             {GRUPOS.map((grupo, indice) => (
               <div
                 key={`${grupo.nombre}-${indice}`}
                 style={{ gridColumn: `span ${grupo.cantidad} / span ${grupo.cantidad}` }}
-                className="rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                className="hidden rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 md:block"
               >
                 {grupo.nombre}
               </div>
@@ -217,7 +242,7 @@ export default function TableroPackagingPage() {
                     setArrastrada(null);
                     if (solicitud && solicitud.estado !== columna.estado) void actualizar(solicitud, { estado: columna.estado });
                   }}
-                  className={`min-h-[65vh] rounded-2xl border border-slate-200 border-t-4 ${columna.fondo} ${columna.borde} dark:border-white/10`}
+                  className={`${etapaMovil === columna.estado ? "" : "hidden md:block"} min-h-[65vh] min-w-0 rounded-2xl border border-slate-200 border-t-4 ${columna.fondo} ${columna.borde} dark:border-white/10 md:min-w-[13rem]`}
                 >
                   <header className="sticky top-0 z-10 rounded-t-xl border-b border-slate-200 bg-white/90 p-3 backdrop-blur dark:border-white/10 dark:bg-navy-900/90">
                     <div className="flex items-center justify-between gap-2">
@@ -241,7 +266,18 @@ export default function TableroPackagingPage() {
                         }}
                         onDragEnd={() => setArrastrada(null)}
                         onClick={() => { setSeleccionada(solicitud); setEdicion(null); }}
-                        className={`cursor-pointer rounded-xl border border-slate-200 bg-white p-3 shadow-card transition hover:-translate-y-0.5 hover:shadow-card-hover dark:border-white/10 dark:bg-navy-900 ${arrastrada === solicitud.id ? "opacity-50" : ""}`}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Abrir el pedido de ${solicitud.producto}`}
+                        onKeyDown={(event) => {
+                          if (event.target !== event.currentTarget) return;
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            setSeleccionada(solicitud);
+                            setEdicion(null);
+                          }
+                        }}
+                        className={`cursor-pointer rounded-xl border border-slate-200 bg-white p-3 shadow-card transition hover:-translate-y-0.5 hover:shadow-card-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 dark:border-white/10 dark:bg-navy-900 ${arrastrada === solicitud.id ? "opacity-50" : ""}`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <h3 className="min-w-0 break-words text-sm font-semibold text-slate-900 dark:text-slate-100">{solicitud.producto}</h3>
@@ -262,7 +298,7 @@ export default function TableroPackagingPage() {
                               value={solicitud.estado}
                               disabled={actualizando === solicitud.id}
                               onChange={(event) => void actualizar(solicitud, { estado: event.target.value as PackagingEstado })}
-                              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 dark:border-white/10 dark:bg-navy-900 dark:text-slate-200"
+                              className="min-h-11 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 dark:border-white/10 dark:bg-navy-900 dark:text-slate-200"
                             >
                               {COLUMNAS_PACKAGING.map((item) => <option key={item.estado} value={item.estado}>{item.titulo}</option>)}
                             </select>
@@ -271,7 +307,7 @@ export default function TableroPackagingPage() {
                               value={solicitud.asignado_a_id ?? ""}
                               disabled={actualizando === solicitud.id}
                               onChange={(event) => void actualizar(solicitud, { asignado_a_id: event.target.value ? Number(event.target.value) : null })}
-                              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 dark:border-white/10 dark:bg-navy-900 dark:text-slate-200"
+                              className="min-h-11 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 dark:border-white/10 dark:bg-navy-900 dark:text-slate-200"
                             >
                               <option value="">Sin asignar</option>
                               {usuarios.map((persona) => <option key={persona.id} value={persona.id}>{persona.nombre}</option>)}
@@ -287,12 +323,13 @@ export default function TableroPackagingPage() {
             })}
           </div>
         </div>
+        </>
       )}
 
       {!cargando && !error && solicitudes.length === 0 && (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-white/15 dark:bg-navy-900">
           <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Todavía no hay pedidos de Packaging.</p>
-          {puedeCrear && <Link href="/packaging/form" className="btn-primary mt-4 inline-flex min-h-10 items-center gap-2 text-sm"><PackagePlus size={15} /> Crear el primero</Link>}
+          {puedeCrear && puedeVerPedido && <Link href="/packaging/pedido" className="btn-primary mt-4 inline-flex min-h-10 items-center gap-2 text-sm"><PackagePlus size={15} /> Crear el primero</Link>}
         </div>
       )}
 

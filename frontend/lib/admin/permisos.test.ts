@@ -46,6 +46,8 @@ const entrar = SECCIONES.flatMap(s => s.pantallas.map(p => p.permisos[0]))
 const entrarRepetidos = entrar.filter((p, i) => entrar.indexOf(p) !== i)
 ok('ninguna pantalla comparte la casilla de entrar con otra', entrarRepetidos.length === 0, entrarRepetidos.join(', '))
 const pantalla = (nombre: string) => SECCIONES.flatMap(s => s.pantallas).find(p => p.nombre === nombre)
+const pantallaDe = (seccion: string, nombre: string) =>
+  SECCIONES.find(s => s.titulo === seccion)?.pantallas.find(p => p.nombre === nombre)
 for (const [nombre, permiso] of [
   ['Calendario', 'calendario.view'], ['Mis tareas', 'tareas.view'], ['Tablero', 'tablero.view'],
   ['Colocación', 'colocacion.view'], ['Cenefas', 'cenefas.view'], ['Convertidor', 'cenefas.convertidor.view'],
@@ -55,15 +57,20 @@ for (const [nombre, permiso] of [
   ['Planilla de pedidos', 'redexpres.view'], ['Dashboard de Finanzas', 'facturacion.view'], ['Cuentas', 'facturacion.manage'],
   ['Buscar precios', 'precios.search'], ['Listas de monitoreo', 'precios.listas'],
   ['Productos Tienda Inglesa', 'precios.productos_ti'], ['Clara', 'ai.clara'], ['Don Tino, el asistente', 'ai.don_tino'],
-  ['Packaging', 'packaging.view'],
 ] as const) {
   ok(`${nombre}: se entra con ${permiso}`, pantalla(nombre)?.permisos[0] === permiso, pantalla(nombre)?.permisos[0])
 }
+ok('Packaging / Pedido: se entra con su permiso',
+  pantallaDe('Packaging', 'Pedido')?.permisos[0] === 'packaging.pedido.view',
+  pantallaDe('Packaging', 'Pedido')?.permisos[0])
+ok('Packaging / Tablero: se entra con su permiso',
+  pantallaDe('Packaging', 'Tablero')?.permisos[0] === 'packaging.tablero.view',
+  pantallaDe('Packaging', 'Tablero')?.permisos[0])
 
 console.log('En el orden del menú')
 const titulos = SECCIONES.map(s => s.titulo)
 ok('las secciones van como en el menú', titulos.join(' > ') ===
-  'Calendario y tareas > Materiales > Redes sociales > Medios > Loyalty > Redexpres > Finanzas > Comercial > Escuadrón Lechuza > Guía > Administración',
+  'Calendario y tareas > Materiales > Redes sociales > Medios > Loyalty > Redexpres > Finanzas > Comercial > Packaging > Escuadrón Lechuza > Guía > Administración',
   titulos.join(' > '))
 
 console.log('Cómo se arma')
