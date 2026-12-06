@@ -153,11 +153,10 @@ aprobada, las adaptaciones; después otras piezas), y la tarjeta lo acompaña:
   columnas que no se mezclan. A la izquierda, sobre blanco, cada parte con su
   ícono y su título: lo que se pidió, siempre a la vista (las piezas con su
   medida, el detalle y lo que se pidió al reabrir; «Editar» para quien
-  configura), los archivos («Adjuntar» al lado del título), lo que sigue, en
-  una línea, con un solo botón principal («Mandar a aprobar», «Volver a
-  mandar», «Revisar ahora»), y «Lo que mandaron», por fecha, con el último
-  envío abierto (sus imágenes, la nota y lo que se decidió) y los demás
-  cerrados. A la derecha, en su panel gris, «Comentarios y actividad»: el
+  configura), los archivos («Adjuntar» al lado del título) y el «Historial»
+  de envíos, todos cerrados hasta que la persona abre uno. En la esquina de
+  arriba se indica a quién le toca y queda la acción principal («Entregar» o
+  «Revisar»). A la derecha, en su panel gris, «Comentarios y actividad»: el
   campo arriba y, del más nuevo al más viejo, cada comentario en su recuadro
   con las iniciales, el nombre y la hora, mezclado con cada envío (con sus
   imágenes), lo que se decidió y las reaperturas (`actividad.ts`). En el

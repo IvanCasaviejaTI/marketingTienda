@@ -1,6 +1,5 @@
 'use client'
 
-import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { esFinde, isoDe, nombreMes, rangoLargo } from '@/lib/calendario/fechas'
 import {
@@ -10,6 +9,7 @@ import {
 import { useCalendario } from '@/lib/calendario/store'
 import type { Barra, Mes } from '@/lib/calendario/tipos'
 import { CLASE_SEMAFORO, type Semaforo } from '@/lib/calendario/semaforo'
+import { textoSobre } from '@/lib/calendario/colores'
 
 export { ANCHO_ETIQUETA }
 
@@ -174,8 +174,7 @@ type FilaProps = {
   onDiaVacio?: (dia: number) => void
   /** Barras que no se editan acá (derivadas de otra sección). */
   esDerivada?: (b: Barra) => boolean
-  /** Tooltip propio. Sin esto se arma uno con el nombre y el rango de días,
-   *  que en una barra de un solo día (un envío) no dice nada. */
+  /** Texto accesible de la acción, además de su nombre visible. */
   tituloDe?: (b: Barra) => string
   /** Un dato corto pegado a la derecha de la barra: "2/5" tareas hechas. */
   detalleDe?: (b: Barra) => string | null
@@ -210,9 +209,6 @@ export function FilaRejilla({
 }: FilaProps) {
   const franja = useFranja(mes.dias)
   const zoom = useCalendario(s => s.zoom)
-  // La barra de esta fila cuyo nombre no entra y que tiene el mouse (o el
-  // foco) encima: se le muestra el fantasma con el nombre completo.
-  const [fantasma, setFantasma] = useState<string | null>(null)
   const ocupado = new Set<number>()
   fila.forEach(b => { for (let d = b.desde; d <= b.hasta; d++) ocupado.add(d) })
 
@@ -252,49 +248,32 @@ export function FilaRejilla({
         const detalle = (b.hasta - b.desde + 1) * zoom >= 130 ? detalleDe?.(b) : null
         const semaforo = semaforoDe?.(b) ?? null
         const titulo = tituloDe ? tituloDe(b) : tituloPorDefecto(b, derivada)
-        // El color de la acción es una rayita a la izquierda de una barra
-        // blanca (maqueta de Lucía, auditoría de diseño del 25/11/2026: «acciones
-        // como barras blancas con una rayita de color»; Ivan, 01/12/2026: «que el
-        // color se vea como borde en vez de la celda entera»). Con muchas
-        // acciones el mes deja de ser un muro de colores fuertes y el texto se
-        // lee igual en todas, sin depender del color que eligió cada una.
+        // Toda la acción lleva su color para distinguirla a lo largo de los días
+        // que ocupa. La rayita conserva el borde punteado de las derivadas.
         const rayita: React.CSSProperties = {
           borderLeftColor: b.color ?? '#cbd5e1',
           borderLeftStyle: derivada ? 'dashed' : 'solid',
         }
-        // Si el nombre no entra, al pasar el mouse (o con el foco) aparece
-        // encima la barra entera, "como un fantasma" (pedido del 16/11/2026).
-        // En el teléfono no: ahí tocar ya abre la ficha con todo.
-        const mirarSiNoEntra = (caja: HTMLElement) => {
-          const nombre = caja.querySelector<HTMLElement>('[data-nombre]')
-          if (nombre && nombre.scrollWidth > nombre.clientWidth + 1) setFantasma(b.id)
-        }
-        // Cerca del fin de mes se abre hacia la izquierda: no se sale del calendario.
-        const haciaLaIzquierda = b.desde > mes.dias - 7
         return (
           <div
             key={b.id}
             style={{ gridColumn: `${b.desde} / ${b.hasta + 1}`, gridRow: 1 }}
             className={[
               'relative my-[3px] min-w-0',
-              fantasma === b.id ? 'z-40' : 'z-10',
+              'z-10',
               b.vieneDeAntes ? 'ml-0' : 'ml-[2px]',
               b.sigueDespues ? 'mr-0' : 'mr-[2px]',
             ].join(' ')}
-            onPointerEnter={e => { if (e.pointerType === 'mouse') mirarSiNoEntra(e.currentTarget) }}
-            onPointerLeave={() => setFantasma(f => (f === b.id ? null : f))}
-            onFocus={e => mirarSiNoEntra(e.currentTarget)}
-            onBlur={() => setFantasma(f => (f === b.id ? null : f))}
           >
           <button
             type="button"
-            title={semaforo ? `${titulo}\n${semaforo.texto}` : titulo}
+            aria-label={semaforo ? `${titulo}. ${semaforo.texto}` : titulo}
             onClick={clicable ? () => onBarra!(b) : undefined}
             disabled={!clicable}
-            style={rayita}
+            style={{ ...rayita, backgroundColor: b.color ?? '#cbd5e1', color: textoSobre(b.color ?? null) }}
             className={[
               'relative flex h-full w-full items-center gap-1 overflow-hidden rounded-lg border-l-4 px-2 text-left text-[13px] font-semibold leading-8',
-              'bg-white text-slate-900 ring-1 ring-inset ring-slate-300 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-600',
+              'ring-1 ring-inset ring-black/10',
               'transition duration-150 ease-suave',
               // Una barra que viene del mes anterior o sigue en el próximo
               // llega al borde sin redondear y con una flecha: se ve que no
@@ -314,30 +293,12 @@ export function FilaRejilla({
                 aria-label={semaforo.texto}
               />
             )}
-            <span data-nombre className="min-w-0 flex-1 truncate">{b.nombre}</span>
+            <span className="min-w-0 flex-1 truncate">{b.nombre}</span>
             {detalle && (
               <span className="shrink-0 rounded-md bg-slate-100 px-1.5 text-[10px] font-bold leading-[18px] tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-200">{detalle}</span>
             )}
             {b.sigueDespues && <ChevronRight className="h-3 w-3 shrink-0 opacity-60" aria-hidden />}
           </button>
-          {fantasma === b.id && (
-            <span
-              aria-hidden
-              style={rayita}
-              className={[
-                'pointer-events-none absolute top-0 z-30 flex h-full w-max min-w-full max-w-[min(420px,80vw)] animate-fade-in items-center gap-1.5',
-                'rounded-lg border-l-4 bg-white px-2.5 text-[13px] font-semibold leading-8 text-slate-900 shadow-lg ring-1 ring-slate-300',
-                'dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-600',
-                haciaLaIzquierda ? 'right-0' : 'left-0',
-              ].join(' ')}
-            >
-              {semaforo && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/80 ${CLASE_SEMAFORO[semaforo.color]}`} />}
-              <span className="truncate">{b.nombre}</span>
-              {detalleDe?.(b) && (
-                <span className="shrink-0 rounded-md bg-slate-100 px-1.5 text-[10px] font-bold leading-[18px] tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-200">{detalleDe(b)}</span>
-              )}
-            </span>
-          )}
           </div>
         )
       })}

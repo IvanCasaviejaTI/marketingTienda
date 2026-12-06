@@ -10,7 +10,7 @@
  * lo que mandó (con sus imágenes), lo que se decidió (pedir cambios, el OK,
  * aprobar) y cada vez que se reabrió. Todo junto, del más nuevo al más viejo.
  * La nota interna del equipo no va nunca: es solo para el equipo y vive en
- * «Lo que mandaron» (a la agencia el servidor ni se la manda).
+ * «Historial» (a la agencia el servidor ni se la manda).
  *
  * Solo tipos de entregas.ts: así se prueba sola (actividad.test.ts).
  */

@@ -15,7 +15,7 @@ import {
 } from "@/lib/calendario/tablero";
 import { diaEnUruguay, hoyIso } from "@/lib/calendario/fechas";
 import { PERMISOS_CALENDARIO } from "@/lib/calendario/permisos";
-import { mundoEfectivo, useMundoElegido } from "@/lib/mundos";
+import { mundoEfectivo, mundosDe, useMundoElegido } from "@/lib/mundos";
 
 /** El tablero de la agencia: el de todos los mundos (25/11/2026). */
 const TODOS_LOS_MUNDOS = "todos";
@@ -167,6 +167,9 @@ export default function TableroPage() {
   const movioAlguna = useRef(false);
   const claveMundo = mundo?.clave;
   const externo = esExterno(user);
+  const puedeVerAnalisis = !externo
+    && claveMundo === "tienda_inglesa"
+    && mundosDe(user).some(item => item.clave === "tienda_inglesa");
   // De qué es el tablero que se mira: el mundo elegido o, para la agencia,
   // todos (25/11/2026: no elige mundos; ve lo que le piden de cualquiera). Lo
   // que se le pide al servidor: el mundo, o nada (todos).
@@ -738,7 +741,7 @@ export default function TableroPage() {
 
           {/* Solo para Tienda Inglesa (Ivan, 24/11/2026: "cada agencia no
               debería de ver su análisis de entrega"); el servidor también se lo niega. */}
-          {!externo && (
+          {puedeVerAnalisis && (
           <section className="mt-6">
             <button
               type="button"

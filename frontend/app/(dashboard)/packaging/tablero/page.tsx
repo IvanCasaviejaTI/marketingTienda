@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ClipboardList, Loader2, Lock, PackagePlus, RefreshCw, X } from "lucide-react";
+import { ArrowRightLeft, ChevronDown, ClipboardList, Loader2, Lock, PackagePlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
@@ -20,6 +20,7 @@ const GRUPOS = [
   { nombre: "Ings", cantidad: 1 },
   { nombre: "Finalizados", cantidad: 1 },
 ];
+const SEGUNDOS_ENTRE_CAMBIOS = 6;
 const CAMPO = "mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 dark:border-white/10 dark:bg-navy-900 dark:text-slate-100";
 
 function nombreManual(manual: SolicitudPackaging["manual"]) {
@@ -52,15 +53,24 @@ export default function TableroPackagingPage() {
   const [actualizando, setActualizando] = useState<number | null>(null);
   const [arrastrada, setArrastrada] = useState<number | null>(null);
   const [etapaMovil, setEtapaMovil] = useState<PackagingEstado>("diseno");
+  const leyendo = useRef(false);
+  const generacionLocal = useRef(0);
+  const mutacionesPendientes = useRef(0);
 
   const traer = useCallback(async () => {
+    if (leyendo.current || mutacionesPendientes.current > 0) return;
+    leyendo.current = true;
+    const generacion = generacionLocal.current;
     try {
       const { data } = await packagingApi.solicitudes();
+      if (generacion !== generacionLocal.current || mutacionesPendientes.current > 0) return;
       setSolicitudes(data);
+      setSeleccionada((actual) => actual ? data.find((item) => item.id === actual.id) ?? actual : actual);
       setError(null);
     } catch (e) {
       setError(extractErrorDetail(e, "No se pudo cargar el tablero de Packaging."));
     } finally {
+      leyendo.current = false;
       setCargando(false);
     }
   }, []);
@@ -68,19 +78,28 @@ export default function TableroPackagingPage() {
   useEffect(() => {
     if (!puedeVer) return;
     let vivo = true;
-    packagingApi.solicitudes()
-      .then(({ data }) => {
-        if (vivo) {
-          setSolicitudes(data);
-          setError(null);
-        }
-      })
-      .catch((e) => {
-        if (vivo) setError(extractErrorDetail(e, "No se pudo cargar el tablero de Packaging."));
-      })
-      .finally(() => {
-        if (vivo) setCargando(false);
-      });
+    const cargaInicial = window.setTimeout(() => { if (vivo) void traer(); }, 0);
+    let ultima = 0;
+    const revisar = () => {
+      if (!vivo || document.visibilityState !== "visible" || Date.now() - ultima < 1000) return;
+      ultima = Date.now();
+      void traer();
+    };
+    const intervalo = window.setInterval(revisar, SEGUNDOS_ENTRE_CAMBIOS * 1000);
+    document.addEventListener("visibilitychange", revisar);
+    window.addEventListener("focus", revisar);
+    return () => {
+      vivo = false;
+      window.clearTimeout(cargaInicial);
+      window.clearInterval(intervalo);
+      document.removeEventListener("visibilitychange", revisar);
+      window.removeEventListener("focus", revisar);
+    };
+  }, [puedeVer, traer]);
+
+  useEffect(() => {
+    if (!puedeVer || !puedeGestionar) return;
+    let vivo = true;
     if (puedeGestionar) {
       packagingApi.usuarios()
         .then(({ data }) => { if (vivo) setUsuarios(data); })
@@ -102,6 +121,8 @@ export default function TableroPackagingPage() {
     cambio: { estado?: PackagingEstado; asignado_a_id?: number | null },
   ) => {
     if (!puedeGestionar || actualizando === solicitud.id) return;
+    generacionLocal.current += 1;
+    mutacionesPendientes.current += 1;
     setActualizando(solicitud.id);
     try {
       const { data } = await packagingApi.actualizar(solicitud.id, cambio);
@@ -116,6 +137,7 @@ export default function TableroPackagingPage() {
     } catch (e) {
       toast.error(extractErrorDetail(e, "No se pudo actualizar el pedido."));
     } finally {
+      mutacionesPendientes.current = Math.max(0, mutacionesPendientes.current - 1);
       setActualizando(null);
     }
   }, [actualizando, puedeGestionar]);
@@ -123,6 +145,8 @@ export default function TableroPackagingPage() {
   async function guardarEdicion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!seleccionada || !edicion || !puedeGestionar) return;
+    generacionLocal.current += 1;
+    mutacionesPendientes.current += 1;
     setActualizando(seleccionada.id);
     setErrorEdicion(null);
     try {
@@ -142,6 +166,7 @@ export default function TableroPackagingPage() {
     } catch (e) {
       setErrorEdicion(extractErrorDetail(e, "No se pudieron guardar los datos del pedido."));
     } finally {
+      mutacionesPendientes.current = Math.max(0, mutacionesPendientes.current - 1);
       setActualizando(null);
     }
   }
@@ -169,9 +194,6 @@ export default function TableroPackagingPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button type="button" onClick={() => void traer()} className="btn-secondary flex min-h-10 items-center gap-2 text-sm" aria-label="Actualizar tablero">
-            <RefreshCw size={15} /> Actualizar
-          </button>
           {puedeCrear && puedeVerPedido && (
             <Link href="/packaging/pedido" className="btn-primary flex min-h-10 items-center gap-2 text-sm">
               <PackagePlus size={15} /> Nuevo pedido
@@ -188,12 +210,11 @@ export default function TableroPackagingPage() {
       )}
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
-          <p>{error}</p>
-          <button type="button" onClick={() => void traer()} className="mt-2 font-semibold underline">Reintentar</button>
+          <p>{error} El tablero va a volver a intentarlo automáticamente.</p>
         </div>
       )}
 
-      {!cargando && !error && (
+      {!cargando && (!error || solicitudes.length > 0) && (
         <>
         <div className="mb-2 flex gap-2 overflow-x-auto pb-2 md:hidden" role="tablist" aria-label="Etapas del tablero de Packaging">
           {COLUMNAS_PACKAGING.map((columna) => {
@@ -242,7 +263,7 @@ export default function TableroPackagingPage() {
                     setArrastrada(null);
                     if (solicitud && solicitud.estado !== columna.estado) void actualizar(solicitud, { estado: columna.estado });
                   }}
-                  className={`${etapaMovil === columna.estado ? "" : "hidden md:block"} min-h-[22rem] min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 dark:border-white/10 dark:bg-slate-900/50 md:min-h-[62vh] md:min-w-[13rem]`}
+                  className={`${etapaMovil === columna.estado ? "" : "hidden md:block"} min-h-[22rem] min-w-0 rounded border border-slate-200 border-t-4 ${columna.borde} ${columna.fondo} md:min-h-[62vh] md:min-w-[13rem]`}
                 >
                   <header className="border-b border-slate-200 px-3 py-3 dark:border-white/10">
                     <div className="flex items-center justify-between gap-2">
@@ -259,39 +280,51 @@ export default function TableroPackagingPage() {
                         key={solicitud.id}
                         draggable={puedeGestionar}
                         onDragStart={(event) => {
-                          if (!puedeGestionar) return;
+                          if (!puedeGestionar || (event.target as HTMLElement).closest("[data-no-drag]")) {
+                            event.preventDefault();
+                            return;
+                          }
                           setArrastrada(solicitud.id);
                           event.dataTransfer.setData("text/plain", String(solicitud.id));
                           event.dataTransfer.effectAllowed = "move";
                         }}
                         onDragEnd={() => setArrastrada(null)}
-                        onClick={() => { setSeleccionada(solicitud); setEdicion(null); }}
-                        role="button"
-                        tabIndex={0}
-                        aria-label={`Abrir el pedido de ${solicitud.producto}`}
-                        onKeyDown={(event) => {
-                          if (event.target !== event.currentTarget) return;
-                          if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            setSeleccionada(solicitud);
-                            setEdicion(null);
-                          }
-                        }}
-                        className={`cursor-grab rounded-lg border border-slate-200 bg-white p-3 shadow-sm transition-colors hover:border-brand-300 hover:shadow-card-hover active:cursor-grabbing focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 dark:border-white/10 dark:bg-navy-900 ${arrastrada === solicitud.id ? "opacity-50" : ""}`}
+                        className={`relative rounded border border-slate-300 bg-white transition-[border-color,opacity] hover:border-slate-500 dark:border-slate-700 dark:bg-slate-950 dark:hover:border-slate-500 ${arrastrada === solicitud.id ? "opacity-50" : ""}`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="min-w-0 break-words text-sm font-semibold text-slate-900 dark:text-slate-100">{solicitud.producto}</h3>
-                          {solicitud.tiene_octogonos && (
-                            <span className="shrink-0 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
-                              {solicitud.cantidad_octogonos} oct.
-                            </span>
+                        <span aria-hidden className={`absolute inset-y-2 left-0 w-1 rounded-r ${columna.color}`} />
+                        <button
+                          type="button"
+                          draggable={false}
+                          onClick={() => { setSeleccionada(solicitud); setEdicion(null); }}
+                          className="flex w-full cursor-grab flex-col gap-2 rounded py-3 pl-4 pr-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-500 active:cursor-grabbing"
+                          aria-label={`Abrir el pedido de ${solicitud.producto}`}
+                        >
+                          <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+                            <span className={`h-2.5 w-2.5 shrink-0 rounded-[1px] ${columna.color}`} aria-hidden />
+                            <span className="truncate">{TIPO_TRABAJO_LABEL[solicitud.tipo_trabajo]}</span>
+                          </span>
+                          <span className="flex items-start gap-2.5">
+                            <span className="min-w-0 flex-1 break-words text-[15px] font-semibold leading-snug text-slate-900 dark:text-slate-50">{solicitud.producto}</span>
+                            {solicitud.tiene_octogonos && (
+                              <span className="shrink-0 rounded-sm border border-amber-300 px-1.5 py-1 text-[10px] font-semibold leading-none text-amber-800 dark:border-amber-700 dark:text-amber-300">
+                                {solicitud.cantidad_octogonos} oct.
+                              </span>
+                            )}
+                          </span>
+                          <span className="text-xs text-slate-600 dark:text-slate-300">{nombreManual(solicitud.manual)}</span>
+                        </button>
+                        <div className="flex min-h-9 items-center gap-2 border-t border-slate-200 py-1 pl-4 pr-1.5 dark:border-slate-700">
+                          <span className="min-w-0 flex-1 truncate text-xs text-slate-600 dark:text-slate-300">
+                            {solicitud.asignado_a ? `Asignado a ${solicitud.asignado_a}` : "Sin asignar"}
+                          </span>
+                          {puedeGestionar && (
+                            <MoverPedido
+                              solicitud={solicitud}
+                              deshabilitado={actualizando === solicitud.id}
+                              onMover={(estado) => void actualizar(solicitud, { estado })}
+                            />
                           )}
                         </div>
-                        <p className="mt-2 border-t border-slate-100 pt-2 text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
-                          {solicitud.asignado_a ? `Asignado a ${solicitud.asignado_a}` : "Sin asignar"}
-                          <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-                          {TIPO_TRABAJO_LABEL[solicitud.tipo_trabajo]}
-                        </p>
                       </article>
                     ))}
                     {tarjetas.length === 0 && <p className="px-2 py-6 text-center text-xs text-slate-400">No hay pedidos en esta etapa.</p>}
@@ -479,6 +512,68 @@ export default function TableroPackagingPage() {
               <button type="button" onClick={() => { setSeleccionada(null); setEdicion(null); }} className="btn-secondary min-h-10 px-4 text-sm">Cerrar</button>
             </div>
           </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MoverPedido({
+  solicitud,
+  deshabilitado,
+  onMover,
+}: {
+  solicitud: SolicitudPackaging;
+  deshabilitado: boolean;
+  onMover: (estado: PackagingEstado) => void;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const caja = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!abierto) return;
+    const fuera = (event: PointerEvent) => {
+      if (!caja.current?.contains(event.target as Node)) setAbierto(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setAbierto(false);
+    };
+    document.addEventListener("pointerdown", fuera);
+    window.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", fuera);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [abierto]);
+
+  return (
+    <div ref={caja} data-no-drag onPointerDown={(event) => event.stopPropagation()} className="relative ml-auto">
+      <button
+        type="button"
+        disabled={deshabilitado}
+        aria-haspopup="menu"
+        aria-expanded={abierto}
+        aria-label={`Mover ${solicitud.producto} a otra etapa`}
+        onClick={() => setAbierto((actual) => !actual)}
+        className="flex min-h-8 items-center gap-1 rounded px-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-800"
+      >
+        <ArrowRightLeft size={14} aria-hidden />
+        <span>Mover</span>
+        <ChevronDown size={13} aria-hidden />
+      </button>
+      {abierto && (
+        <div role="menu" aria-label={`Mover ${solicitud.producto}`} className="absolute bottom-full right-0 z-30 mb-1 w-52 overflow-hidden rounded border border-slate-300 bg-white py-1 shadow-panel dark:border-slate-700 dark:bg-slate-900">
+          {COLUMNAS_PACKAGING.filter((columna) => columna.estado !== solicitud.estado).map((columna) => (
+            <button
+              key={columna.estado}
+              type="button"
+              role="menuitem"
+              onClick={() => { setAbierto(false); onMover(columna.estado); }}
+              className="flex min-h-10 w-full items-center gap-2.5 px-3 text-left text-sm text-slate-800 transition-colors hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
+            >
+              <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-[1px] ${columna.color}`} />
+              {columna.titulo}
+            </button>
+          ))}
         </div>
       )}
     </div>

@@ -123,10 +123,11 @@ export function BarraSuperior() {
     // de verdad, la que pone la variable CSS.
     const etiqueta = seccion.querySelector<HTMLElement>('[data-etiqueta]')?.offsetWidth || ANCHO_ETIQUETA
     const zoomJusto = zoomParaAncho(seccion.clientWidth, dias, etiqueta)
-    // En una pantalla angosta el mes no entra a un tamaño legible: una semana
-    // cómoda, y el resto con el dedo (ver ZOOM_TELEFONO).
+    // Deja las acciones con más ancho para leerlas en una rejilla que se mueve
+    // dentro de cada calendario. En móvil conserva el tamaño táctil habitual.
     const angosta = seccion.clientWidth < 640
-    setZoom(angosta && !elegido ? Math.max(zoomJusto, ZOOM_TELEFONO) : zoomJusto, elegido)
+    const zoomAutomatico = Math.max(zoomJusto, angosta ? ZOOM_TELEFONO : 48)
+    setZoom(elegido ? zoomJusto : zoomAutomatico, elegido)
   }
 
   /**

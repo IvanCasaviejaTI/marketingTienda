@@ -313,10 +313,14 @@ export function Seccion({ titulo, cuenta, bajada, nivel = 3, linea = false, acci
   )
 }
 
-/** La cabecera gris de un `Bloque`: el mismo gris del panel de comentarios,
- *  así las dos zonas de la tarjeta se leen del mismo sistema. En oscuro, un
- *  poco más claro que la superficie (el panel, en cambio, va más hundido). */
+/** Fondo neutral para los encabezados de bloque que no necesitan tono propio. */
 export const CABECERA = 'bg-slate-100 dark:bg-slate-800/60'
+
+const CABECERA_POR_TONO = {
+  pedido: 'border-blue-200 bg-blue-50 dark:border-blue-900/70 dark:bg-blue-950/30',
+  archivos: 'border-teal-200 bg-teal-50 dark:border-teal-900/70 dark:bg-teal-950/30',
+  historial: 'border-violet-200 bg-violet-50 dark:border-violet-900/70 dark:bg-violet-950/30',
+} as const
 
 /**
  * Una parte de la ficha encerrada en su recuadro, con una cabecera gris
@@ -331,19 +335,20 @@ export const CABECERA = 'bg-slate-100 dark:bg-slate-800/60'
  * - Cabecera: 44 px de mínimo, su ícono de línea de 18 px, el título de 16 px,
  *   la cantidad en gris y, a la derecha, `accion` («Editar», «Adjuntar»).
  * - Cuerpo: con relleno, o `sinRelleno` para listas que van de borde a borde.
- * - `destacado`: la raya azul a la izquierda. Solo para «Lo que sigue» cuando
- *   le toca a quien mira: es el único color que se gana en la ficha.
+ * - `tono`: una franja suave distinta para separar el pedido, los archivos y
+ *   el historial sin llenar el contenido de colores.
  *
  * Nunca un Bloque adentro de otro. `Seccion` sigue para lo demás (la usa el
  * formulario de entrega).
  */
-export function Bloque({ titulo, cuenta, accion, icono, id, sinRelleno = false, destacado = false, className = '', children, ...resto }:
+export function Bloque({ titulo, cuenta, accion, icono, id, tono, sinRelleno = false, destacado = false, className = '', children, ...resto }:
   Omit<HTMLAttributes<HTMLElement>, 'title'> & {
     titulo: ReactNode
     cuenta?: ReactNode
     accion?: ReactNode
     /** Un ícono de lucide, sin tamaño (lo pone el bloque). */
     icono?: ReactNode
+    tono?: keyof typeof CABECERA_POR_TONO
     sinRelleno?: boolean
     destacado?: boolean
     children?: ReactNode
@@ -354,7 +359,7 @@ export function Bloque({ titulo, cuenta, accion, icono, id, sinRelleno = false, 
   return (
     <section aria-labelledby={idTitulo} className={`${RECUADRO} ${raya} ${className}`} {...resto}>
       {/* rounded-t: sin overflow-hidden, el gris taparía las esquinas. */}
-      <div className={`flex min-h-[44px] items-center gap-3 rounded-t-[3px] border-b px-4 py-1.5 ${LINEA} ${CABECERA}`}>
+      <div className={`flex min-h-[44px] items-center gap-3 rounded-t-[3px] border-b px-4 py-1.5 ${tono ? CABECERA_POR_TONO[tono] : `${LINEA} ${CABECERA}`}`}>
         {icono != null && (
           <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center text-slate-700 dark:text-slate-300 [&>svg]:h-[18px] [&>svg]:w-[18px]">
             {icono}

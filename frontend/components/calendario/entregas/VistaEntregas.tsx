@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { useTranslation } from 'react-i18next'
 import { usePathname } from 'next/navigation'
 import {
-  AlignLeft, ArrowRight, Check, ChevronDown, CircleDot, Download, ExternalLink, FileArchive, Images, Link2,
+  AlignLeft, ChevronDown, Download, ExternalLink, FileArchive, Images, Link2,
   MessageSquareText, Paperclip, Pencil, X,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -23,7 +23,7 @@ import type { Persona } from '@/lib/calendario/tipos'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { veCalendario } from '@/lib/alcance'
 import { esExterno } from '@/lib/externos'
-import { useVistaEntregas } from '@/store/entregas'
+import { useVistaEntregas, type ModoEntregas } from '@/store/entregas'
 import { useAvisos } from '@/store/avisos'
 import { useCatalogoDeTipos } from '@/store/tiposDeTarea'
 import { detalleSinPedido, pedidoDesdeTexto, pedidoEnLista } from '@/lib/calendario/tipos-de-tarea'
@@ -86,12 +86,12 @@ function Contenido({ tareaId }: { tareaId: string }) {
   const [detalle, setDetalle] = useState<DetalleEntregas | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [recarga, setRecarga] = useState(0)
+  const [sumandoArchivos, setSumandoArchivos] = useState(false)
   const cajaRef = useRef<HTMLDivElement>(null)
   const cerrarRef = useRef<HTMLButtonElement>(null)
   useDialogo(true, cajaRef, cerrarRef)
-  // Los envíos de «Lo que mandaron» que abrió o cerró quien mira (los demás:
-  // el último abierto). Acá arriba porque también los abre el costado: tocar
-  // las imágenes de un envío en «Comentarios y actividad» lo abre y lo trae.
+  // Los envíos del historial que abrió o cerró quien mira. Acá arriba porque
+  // también los abre el costado: tocar una imagen en la actividad lo trae.
   const [enviosTocados, setEnviosTocados] = useState<Record<string, boolean>>({})
   const verEnvio = useCallback((versionId: string) => {
     setEnviosTocados(t => ({ ...t, [versionId]: true }))
@@ -190,6 +190,7 @@ function Contenido({ tareaId }: { tareaId: string }) {
   /** Después de entregar, decidir o configurar: se trae todo de nuevo y se
    *  avisa al resto de la pantalla (el calendario, el tablero, Mis tareas). */
   function listo() {
+    setSumandoArchivos(false)
     if (soloEsto) cerrar()
     else setModo('ver')
     setRecarga(n => n + 1)
@@ -225,7 +226,15 @@ function Contenido({ tareaId }: { tareaId: string }) {
         // Esquinas casi rectas y sin sombra (26/11/2026): el velo ya la separa.
         className={`relative flex h-[100dvh] w-full animate-sheet-up flex-col overflow-hidden bg-white outline-none dark:bg-slate-900 dark:ring-1 dark:ring-slate-700 sm:animate-scale-in sm:rounded ${ancho}`}
       >
-        <Encabezado detalle={detalle} sePuedeCerrar={sePuedeCerrar} onCerrar={cerrar} cerrarRef={cerrarRef} />
+        <Encabezado
+          detalle={detalle}
+          usuarioId={user?.id ?? null}
+          modo={modo}
+          onSumar={() => setSumandoArchivos(true)}
+          sePuedeCerrar={sePuedeCerrar}
+          onCerrar={cerrar}
+          cerrarRef={cerrarRef}
+        />
 
         {error && !detalle && (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
@@ -263,13 +272,15 @@ function Contenido({ tareaId }: { tareaId: string }) {
           <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
             <Resumen
               detalle={detalle}
-              usuarioId={user?.id ?? null}
               // Cambiar la configuración necesita la lista de personas, que es
               // del calendario: con "No lo ve" el servidor no la da y el
               // formulario quedaba sin nombres. A esa persona no se le ofrece.
               puedeConfigurar={detalle.puedo.configurar && veCalendario(user)}
               onRecargar={() => setRecarga(n => n + 1)}
               enviosTocados={enviosTocados}
+              sumandoArchivos={sumandoArchivos}
+              onCancelarSumar={() => setSumandoArchivos(false)}
+              onListoSumar={() => { setSumandoArchivos(false); setRecarga(n => n + 1); huboCambios() }}
               onAbrirEnvio={(id, abierto) => setEnviosTocados(t => ({ ...t, [id]: abierto }))}
               onVerEnvio={verEnvio}
             />
@@ -296,8 +307,11 @@ function versionEnCurso(d: DetalleEntregas): Version | null {
   return ultima && ultima.estado === 'revision' ? ultima : null
 }
 
-function Encabezado({ detalle, sePuedeCerrar, onCerrar, cerrarRef }: {
+function Encabezado({ detalle, usuarioId, modo, onSumar, sePuedeCerrar, onCerrar, cerrarRef }: {
   detalle: DetalleEntregas | null
+  usuarioId: number | null
+  modo: ModoEntregas
+  onSumar: () => void
   sePuedeCerrar: boolean
   onCerrar: () => void
   cerrarRef: React.Ref<HTMLButtonElement>
@@ -319,7 +333,7 @@ function Encabezado({ detalle, sePuedeCerrar, onCerrar, cerrarRef }: {
     // Como la tarjeta de Trello (26/11/2026): el título grande y abajo una
     // fila de datos, cada uno con su rótulo (en qué columna está, quién la
     // hace y cuándo vence). Lo que se hace con ellos va más abajo.
-    <header className="flex shrink-0 items-start gap-3 border-b border-slate-300 px-4 pb-4 pt-4 dark:border-slate-700 sm:px-6 sm:pt-5">
+    <header className="flex shrink-0 flex-wrap items-start gap-3 border-b border-slate-300 px-4 pb-4 pt-4 dark:border-slate-700 sm:flex-nowrap sm:px-6 sm:pt-5">
       <div className="min-w-0 flex-1">
         {detalle ? (
           <>
@@ -354,11 +368,14 @@ function Encabezado({ detalle, sePuedeCerrar, onCerrar, cerrarRef }: {
           <h2 id="entregas-titulo" className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Entregas</h2>
         )}
       </div>
-      {sePuedeCerrar && (
-        <button ref={cerrarRef} type="button" onClick={onCerrar} className="boton-icono -mr-2 -mt-1 rounded" aria-label="Cerrar las entregas" title="Cerrar (Esc)">
-          <X className="h-5 w-5" />
-        </button>
-      )}
+      <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto sm:flex-nowrap">
+        {detalle && modo === 'ver' && <EstadoCompacto detalle={detalle} usuarioId={usuarioId} onSumar={onSumar} />}
+        {sePuedeCerrar && (
+          <button ref={cerrarRef} type="button" onClick={onCerrar} className="boton-icono -mr-2 -mt-1 rounded" aria-label="Cerrar las entregas" title="Cerrar (Esc)">
+            <X className="h-5 w-5" />
+          </button>
+        )}
+      </div>
     </header>
   )
 }
@@ -395,9 +412,7 @@ function Dato({ rotulo, children }: { rotulo: string; children: ReactNode }) {
  *
  *  1. Lo que se pidió, siempre a la vista, con «Editar» si se puede (ver Pedido).
  *  2. Los archivos del pedido (ver Archivos).
- *  3. Lo que sigue, con un solo botón principal (ver LoQueSigue).
- *  4. Lo que mandaron, por fecha: el último envío abierto y los demás
- *     cerrados (ver LoQueMandaron).
+ *  3. Historial, cerrado hasta que la persona elija un envío.
  *
  * En el teléfono, lo mismo apilado: primero todo eso y al final los
  * comentarios y la actividad, con su gris de punta a punta.
@@ -407,7 +422,7 @@ function Dato({ rotulo, children }: { rotulo: string; children: ReactNode }) {
  * pero no deberían ser arreglos que aparezcan en la tarjeta»): eso vive en la
  * revisión. Sin números (25-26/11: «eliminar entrega 1, entrega 2, entrega
  * 3…»): cada envío se nombra por su fecha. Si volvió con cambios, lo dice el
- * último envío, abierto: las marcas sobre la imagen y lo que escribió el
+ * envío correspondiente, dentro del historial: las marcas sobre la imagen y lo que escribió el
  * equipo, sin alarmas.
  *
  * Es lo que se abre al tocar una tarjeta, siempre (Ivan, 19/11/2026: "si yo
@@ -415,18 +430,21 @@ function Dato({ rotulo, children }: { rotulo: string; children: ReactNode }) {
  * corrección y no me abre la tarjeta en sí"): mandar y revisar salen del
  * botón de la línea del estado.
  */
-function Resumen({ detalle, usuarioId, puedeConfigurar, onRecargar, enviosTocados, onAbrirEnvio, onVerEnvio }: {
+function Resumen({ detalle, puedeConfigurar, onRecargar, enviosTocados, sumandoArchivos, onCancelarSumar, onListoSumar, onAbrirEnvio, onVerEnvio }: {
   detalle: DetalleEntregas
-  usuarioId: number | null
   puedeConfigurar: boolean
   onRecargar: () => void
-  /** Los envíos que abrió o cerró quien mira (los demás: el último abierto). */
+  /** Los envíos que abrió o cerró quien mira; los demás empiezan cerrados. */
   enviosTocados: Record<string, boolean>
+  sumandoArchivos: boolean
+  onCancelarSumar: () => void
+  onListoSumar: () => void
   onAbrirEnvio: (versionId: string, abierto: boolean) => void
   onVerEnvio: (versionId: string) => void
 }) {
   const setModo = useVistaEntregas(s => s.setModo)
   const envios = enviosPorFecha(detalle.fases)
+  const versionActual = versionEnCurso(detalle)
   return (
     <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain">
       {/* Cada parte en su recuadro (Bloque, 02/12/2026): ya se separan por
@@ -434,8 +452,12 @@ function Resumen({ detalle, usuarioId, puedeConfigurar, onRecargar, enviosTocado
       <div className="space-y-4 px-4 py-5 sm:px-6 sm:py-6 lg:space-y-6">
         <Pedido detalle={detalle} onEditar={puedeConfigurar ? () => setModo('configurar') : undefined} />
         <Archivos detalle={detalle} onRecargar={onRecargar} />
-        <LoQueSigue detalle={detalle} usuarioId={usuarioId} onRecargar={onRecargar} />
-        {envios.length > 0 && <LoQueMandaron detalle={detalle} envios={envios} tocados={enviosTocados} onAbrir={onAbrirEnvio} />}
+        {sumandoArchivos && versionActual && detalle.puedo.sumar && (
+          <Bloque tono="archivos" icono={<Paperclip />} titulo="Sumar archivos">
+            <SumarArchivos detalle={detalle} version={versionActual} onListo={onListoSumar} onCancelar={onCancelarSumar} />
+          </Bloque>
+        )}
+        {envios.length > 0 && <Historial detalle={detalle} envios={envios} tocados={enviosTocados} onAbrir={onAbrirEnvio} onRecargar={onRecargar} />}
 
         {/* Una tarjeta sin acción (24/11/2026) no tiene ficha en el calendario:
             su nombre, su fecha y su responsable se cambian acá. */}
@@ -449,27 +471,13 @@ function Resumen({ detalle, usuarioId, puedeConfigurar, onRecargar, enviosTocado
   )
 }
 
-/**
- * Lo que sigue: en qué está la tarjeta, en una línea, con un solo botón
- * principal: lo que le toca hacer a quien mira («Mandar a aprobar», «Volver
- * a mandar», «Revisar ahora»). La columna del tablero va arriba, en los
- * datos del encabezado; acá, el paso. Si volvió con cambios, se dice arriba,
- * en una palabra en rojo (qué pidieron está en el último envío, abajo). Con
- * una cadena de varios que aprueban, quién ya aprobó. Con fases armadas a
- * mano (Boceto, Arte final), la línea de fases; las que arma la plataforma
- * («Pedido», «Reabierta el 26/11», las viejas «Entrega 2») no se nombran.
- *
- * Esperando que lo revisen, quien la hace igual puede mandar otro envío (que
- * reemplaza al que espera) o sumarle archivos (25/11/2026, «ir y venir»):
- * esos van en blanco, porque no son lo que sigue.
- */
-function LoQueSigue({ detalle, usuarioId, onRecargar }: {
+/** El turno y las acciones principales, compactos en la esquina del encabezado. */
+function EstadoCompacto({ detalle, usuarioId, onSumar }: {
   detalle: DetalleEntregas
   usuarioId: number | null
-  onRecargar: () => void
+  onSumar: () => void
 }) {
   const setModo = useVistaEntregas(s => s.setModo)
-  const huboCambios = useVistaEntregas(s => s.huboCambios)
   const { resumen, tarea, puedo } = detalle
   const nombreDe = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'alguien'
   const enCurso = versionEnCurso(detalle)
@@ -482,56 +490,37 @@ function LoQueSigue({ detalle, usuarioId, onRecargar }: {
   const mandar = paso.accion === 'entregar' && puedo.entregar
   const mandaOtro = puedo.entregar && resumen.momento === 'revision'
   const revisar = puedo.decidir && resumen.momento === 'revision'
-  const [sumando, setSumando] = useState(false)
+  const estado = paso.aQuien === 'vos' ? 'Te toca a ti'
+    : paso.aQuien === 'otro' ? 'En espera'
+      : resumen.momento === 'aprobada' ? 'Finalizada' : 'Sin asignar'
 
   return (
-    // La raya azul, solo si le toca a quien mira: es lo que tiene que hacer.
-    <Bloque id={`sigue-${tarea.id}`} icono={<CircleDot />} titulo="Lo que sigue" destacado={paso.aQuien === 'vos'}>
-      <div className="space-y-4">
-        {seNombranLasFases(resumen.fases) && <LineaDeFases resumen={resumen} />}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-          <div className="min-w-0">
-            {resumen.momento === 'cambios' && (
-              <p className="mb-1"><Indicador tono="rojo">Volvió con cambios</Indicador></p>
-            )}
-            <p className={`text-base leading-snug ${TEXTO}`}>{paso.texto}</p>
-            {/* Con una cadena de varios, quién ya aprobó y a quién le toca. */}
-            {resumen.momento === 'revision' && enCurso && detalle.aprobadores.length > 1 && (
-              <CadenaDeAprobacion detalle={detalle} version={enCurso} />
-            )}
-          </div>
-          {(mandar || mandaOtro || revisar) && (
-            <div className="flex shrink-0 flex-wrap gap-2">
-              {mandar && (
-                <Boton variante="primario" onClick={() => setModo('entregar')} className="flex-1 sm:flex-none">
-                  {resumen.momento === 'cambios' ? 'Volver a mandar' : 'Mandar a aprobar'}
-                </Boton>
-              )}
-              {mandaOtro && puedo.sumar && !sumando && (
-                <Boton onClick={() => setSumando(true)} className="flex-1 sm:flex-none">Sumar archivos</Boton>
-              )}
-              {mandaOtro && (
-                <Boton onClick={() => setModo('entregar')} className="flex-1 sm:flex-none">Mandar otro envío</Boton>
-              )}
-              {revisar && (
-                <Boton variante={puedo.comoRespaldo ? 'secundario' : 'primario'} onClick={() => setModo('revisar')} className="flex-1 sm:flex-none">
-                  {puedo.comoRespaldo ? 'Revisar como respaldo' : 'Revisar ahora'}
-                </Boton>
-              )}
-            </div>
-          )}
-        </div>
-        {resumen.momento === 'aprobada' && puedo.devolver && <DevolverAprobada tareaId={tarea.id} onListo={onRecargar} />}
-        {mandaOtro && sumando && enCurso && (
-          <SumarArchivos
-            detalle={detalle}
-            version={enCurso}
-            onListo={() => { setSumando(false); onRecargar(); huboCambios() }}
-            onCancelar={() => setSumando(false)}
-          />
-        )}
-      </div>
-    </Bloque>
+    <div className="flex max-w-full flex-wrap items-center justify-end gap-1.5">
+      <span className={`flex min-h-9 items-center gap-2 rounded border px-2.5 text-xs font-semibold ${
+        paso.aQuien === 'vos'
+          ? 'border-brand-300 bg-brand-50 text-brand-800 dark:border-brand-700 dark:bg-brand-950/40 dark:text-brand-200'
+          : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+      }`}>
+        <span aria-hidden className={`h-2 w-2 rounded-full ${paso.aQuien === 'vos' ? 'bg-brand-600' : 'bg-slate-400'}`} />
+        {estado}
+      </span>
+      {mandar && (
+        <Boton variante="primario" onClick={() => setModo('entregar')} className="min-h-9 px-2.5 text-xs">
+          {resumen.momento === 'cambios' ? 'Volver a mandar' : 'Entregar'}
+        </Boton>
+      )}
+      {mandaOtro && (
+        <Boton variante="primario" onClick={() => setModo('entregar')} className="min-h-9 px-2.5 text-xs">Mandar otro</Boton>
+      )}
+      {mandaOtro && puedo.sumar && (
+        <Boton onClick={onSumar} className="min-h-9 px-2.5 text-xs">Sumar archivos</Boton>
+      )}
+      {revisar && (
+        <Boton variante={puedo.comoRespaldo ? 'secundario' : 'primario'} onClick={() => setModo('revisar')} className="min-h-9 px-2.5 text-xs">
+          Revisar
+        </Boton>
+      )}
+    </div>
   )
 }
 
@@ -544,7 +533,7 @@ function LoQueSigue({ detalle, usuarioId, onRecargar }: {
  * y su título; el campo para escribir arriba y, abajo, del más nuevo al más
  * viejo, cada comentario en su recuadro blanco con el círculo de iniciales,
  * el nombre y la hora. La actividad va mezclada por fecha: cada envío con sus
- * imágenes adentro (tocarlas lo abre en «Lo que mandaron»), lo que se decidió
+ * imágenes adentro (tocarlas lo abre en «Historial»), lo que se decidió
  * y cada reapertura (lib/calendario/actividad.ts). Los ve y los escribe
  * cualquiera que ve la tarjeta: el equipo y el tablero al que va; a los demás
  * les llega a la campanita.
@@ -654,8 +643,8 @@ function Suceso({ a, nombreDe, onVerEnvio, lugar, original, onIrAlOriginal, nomb
           <button
             type="button"
             onClick={() => onVerEnvio(a.versionId)}
-            title="Ver este envío en «Lo que mandaron»"
-            aria-label={`Ver este envío en «Lo que mandaron» (${a.imagenes.length === 1 ? '1 imagen' : `${a.imagenes.length} imágenes`})`}
+            title="Ver este envío en el historial"
+            aria-label={`Ver este envío en el historial (${a.imagenes.length === 1 ? '1 imagen' : `${a.imagenes.length} imágenes`})`}
             className="flex max-w-full flex-wrap items-start gap-2 rounded-sm text-left"
           >
             {a.imagenes.map((im, i) => (
@@ -790,31 +779,6 @@ function DevolverAprobada({ tareaId, onListo }: { tareaId: string; onListo: () =
   )
 }
 
-/** "Marta ✓ → Carlos (le toca) → …": quién ya aprobó esta versión y a quién le toca. */
-function CadenaDeAprobacion({ detalle, version }: { detalle: DetalleEntregas; version: Version }) {
-  const nombreDe = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'alguien'
-  const turno = detalle.resumen.aprobadorDeTurno
-  return (
-    <ol className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
-      {detalle.aprobadores.map((id, i) => {
-        const d = version.decisiones.find(x => x.aprobador === id)
-        const toca = id === turno
-        return (
-          <li key={id} className="flex items-center gap-1.5">
-            {i > 0 && <ArrowRight className="h-3.5 w-3.5 text-slate-400" aria-hidden />}
-            <span className={`flex items-center gap-1 ${
-              d ? 'text-green-700 dark:text-green-400' : toca ? 'font-semibold text-slate-900 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400'
-            }`}>
-              {d && <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />}
-              {nombreDe(id)}
-            </span>
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
-
 /** Cómo quedó cada envío, en una palabra con su cuadradito (Indicador, en
  *  ui.tsx). El rojo es solo para el que volvió con cambios (Ivan,
  *  19/11/2026: "está bueno que aparezca en rojo para resaltar que son
@@ -842,7 +806,7 @@ function nombreDelEnvio(detalle: DetalleEntregas, version: Version): string {
 /**
  * Lo que vino en un envío, grande: la imagen con sus marcas, las otras
  * imágenes como miniaturas y, abajo, de dónde bajar el original y la vista
- * previa. La usa cada envío de «Lo que mandaron» al abrirse. El original es
+ * previa. La usa cada envío del «Historial» al abrirse. El original es
  * el ZIP que mandó la agencia, si vino (19/11/2026: se guarda tal cual), o
  * el link.
  */
@@ -1183,6 +1147,7 @@ function Pedido({ detalle, onEditar }: { detalle: DetalleEntregas; onEditar?: ()
   return (
     <Bloque
       id={`pedido-${detalle.tarea.id}`}
+      tono="pedido"
       icono={<AlignLeft />}
       titulo="Lo que se pidió"
       sinRelleno
@@ -1308,6 +1273,7 @@ function Archivos({ detalle, onRecargar }: { detalle: DetalleEntregas; onRecarga
   return (
     <Bloque
       id={`archivos-${detalle.tarea.id}`}
+      tono="archivos"
       icono={<Paperclip />}
       titulo="Archivos"
       cuenta={adjuntos.length > 0 ? adjuntos.length : null}
@@ -1343,36 +1309,45 @@ function Archivos({ detalle, onRecargar }: { detalle: DetalleEntregas; onRecarga
 }
 
 /**
- * Lo que mandaron, por fecha (26/11/2026; hasta ese día, «Versiones»: «v2 ·
+ * Historial de entregas, por fecha (26/11/2026; hasta ese día, «Versiones»: «v2 ·
  * fecha · estado», y la versión en curso aparte, grande, arriba del pedido).
  * Cada envío en un renglón: «Envío del 26/11, 14:32», cómo quedó y quién lo
- * mandó. El último va abierto: lo que vino, la nota y lo que se decidió (si
- * volvió con cambios, ahí están las marcas y lo que escribió el equipo); los
- * demás, cerrados, se abren tocándolos (Ivan, 19/11/2026: "mostralas en
+ * mandó. Todos empiezan cerrados; se abren tocando cada envío para ver lo que
+ * vino, la nota y lo que se decidió (si volvió con cambios, ahí están las
+ * marcas y lo que escribió el equipo). Así no ocupa la tarjeta al abrirla:
+ * "mostralas en
  * versión minimalista, cerraditas, y si la persona quiere expandir (…) que lo
  * pueda hacer"). Las tarjetas de antes (con «Entrega 2», versiones y
  * decisiones viejas) se ven igual, por fecha. Con fases armadas a mano, cada
  * envío dice de cuál es («Arte final · Envío del…»).
  */
-function LoQueMandaron({ detalle, envios, tocados, onAbrir }: {
+function Historial({ detalle, envios, tocados, onAbrir, onRecargar }: {
   detalle: DetalleEntregas
   envios: EnvioDeLaTarjeta[]
-  /** Lo que abrió o cerró quien mira (acá o desde la actividad del costado).
-   *  Lo demás: el último abierto, también cuando llega uno nuevo mientras se
-   *  la mira (la tarjeta se pone al día sola). */
+  /** Lo que abrió quien mira acá o desde la actividad del costado. */
   tocados: Record<string, boolean>
   onAbrir: (versionId: string, abierto: boolean) => void
+  onRecargar: () => void
 }) {
-  const ultimo = envios[0]?.version.id ?? null
   return (
-    <Bloque id="lo-que-mandaron" icono={<Images />} titulo="Lo que mandaron" cuenta={envios.length > 1 ? envios.length : null} sinRelleno>
+    <Bloque id="historial" tono="historial" icono={<Images />} titulo="Historial" cuenta={envios.length} sinRelleno>
+      {seNombranLasFases(detalle.resumen.fases) && (
+        <div className={`border-b px-4 py-3 ${LINEA}`}>
+          <LineaDeFases resumen={detalle.resumen} />
+        </div>
+      )}
+      {detalle.resumen.momento === 'aprobada' && detalle.puedo.devolver && (
+        <div className={`border-b px-4 py-3 ${LINEA}`}>
+          <DevolverAprobada tareaId={detalle.tarea.id} onListo={onRecargar} />
+        </div>
+      )}
       <ol className="divide-y divide-slate-300 dark:divide-slate-700">
         {envios.map(({ version }) => (
           <Envio
             key={version.id}
             detalle={detalle}
             version={version}
-            abierto={tocados[version.id] ?? version.id === ultimo}
+            abierto={tocados[version.id] ?? false}
             onAbrir={v => onAbrir(version.id, v)}
           />
         ))}

@@ -3,15 +3,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 /**
- * El marco con scroll horizontal de cada sección.
- *
- * Las tres secciones muestran el mismo mes, así que se mueven juntas: correr
- * una corre las otras. Antes cada una scrolleaba por su cuenta y al acercar
- * quedabas mirando el día 3 arriba y el 20 abajo.
- */
-const marcos = new Set<HTMLDivElement>()
-
-/**
  * Si el mes no entra a lo ancho (en el teléfono, o con zoom), arranca con hoy
  * a la vista, un día después del borde: abrir el calendario el 20 y ver del 1
  * al 7 obligaba a correrlo cada vez. Devuelve dónde lo dejó, o null.
@@ -59,17 +50,6 @@ export function MarcoScroll({ ancho, children }: { ancho: number | string; child
   /** Dónde lo dejó el acomodo automático, para no confundirlo con un scroll a mano. */
   const puesto = useRef<number | null>(null)
 
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    marcos.add(el)
-    // Al cambiar el zoom, el que ya estaba scrolleado arrastra a los demás
-    for (const otro of marcos) {
-      if (otro !== el && otro.scrollLeft > 0) { el.scrollLeft = otro.scrollLeft; solo.current = false; break }
-    }
-    return () => { marcos.delete(el) }
-  }, [])
-
   // Cada vez que cambia el ancho (el zoom del teléfono se pone recién al
   // montar, o se pasa de mes) se vuelve a acomodar en hoy, si nadie lo tocó.
   useEffect(() => {
@@ -91,15 +71,8 @@ export function MarcoScroll({ ancho, children }: { ancho: number | string; child
 
   function sincronizar(e: React.UIEvent<HTMLDivElement>) {
     const origen = e.currentTarget
-    // Un scroll que no es el que puso el acomodo automático es de la persona
-    // (o de otro marco que ella corrió): desde ahí se respeta.
+    // Un scroll que no es el que puso el acomodo automático es de la persona.
     if (puesto.current == null || Math.abs(origen.scrollLeft - puesto.current) > 1) solo.current = false
-    for (const otro of marcos) {
-      // La comparación corta la cadena: al igualarse, el scroll del otro no rebota
-      if (otro !== origen && otro.scrollLeft !== origen.scrollLeft) {
-        otro.scrollLeft = origen.scrollLeft
-      }
-    }
   }
 
   return (

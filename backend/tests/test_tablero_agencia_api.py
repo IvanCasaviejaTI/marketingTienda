@@ -1596,6 +1596,19 @@ def test_el_analisis_de_entregas_dice_cuanto_tarda_cada_agencia_y_cuantas_se_pas
         r = await a1.get("/calendario/entregas/metricas", params={"mundo": MUNDO})
         assert r.status_code == 403, r.text
         assert "Estudio Sur" not in r.text
+
+        # Una persona interna con ambos mundos tampoco debe consultar las
+        # métricas desde Redexpres: el análisis pertenece solo a Tienda Inglesa.
+        multi = await _persona(d, "Interna de ambos mundos", permisos=("calendario.view", "redexpres.view", "tablero.view"))
+        async with d.Sesion() as s:
+            guardada = await s.get(User, multi.id)
+            guardada.mundos = ["tienda_inglesa", "redexpres"]
+            await s.commit()
+        cliente_multi = Cliente(d.http, multi)
+        r = await cliente_multi.get("/calendario/entregas/metricas", params={"mundo": "redexpres"})
+        assert r.status_code == 403, r.text
+        r = await cliente_multi.get("/calendario/entregas/metricas", params={"mundo": MUNDO})
+        assert r.status_code == 200, r.text
     correr(prueba)
 
 

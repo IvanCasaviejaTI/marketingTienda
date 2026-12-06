@@ -272,10 +272,9 @@ SECCIONES: tuple[Seccion, ...] = (
                 "**Lo que se pidió**, siempre a la vista y dividido en partes: las piezas con sus medidas, los datos "
                 "(el CTA, las fechas) y el detalle (con **Editar**, si podés cambiarlo). Si se reabrió, también lo "
                 "que se pidió al reabrirla, con su fecha. Después, los **Archivos** del pedido para bajar.",
-                "Después, **Lo que sigue**: a quién le toca, con un solo botón: **Mandar a aprobar**, **Volver a "
-                "mandar** o **Revisar ahora**. Si te toca a vos, lleva una raya azul a la izquierda.",
-                "Más abajo, **Lo que mandaron**, por fecha: el último envío abierto, con sus imágenes, la nota y lo "
-                "que se decidió; los demás, cerrados, se abren tocándolos.",
+                "En la esquina de arriba ves el turno: **Te toca a ti** cuando la acción es tuya, junto al botón para "
+                "entregar o revisar. Abajo, el **Historial** lista los envíos por fecha: todos empiezan cerrados y "
+                "se abren al tocarlos.",
                 # 02/12/2026: cada archivo con el nombre que le puso la plataforma.
                 "Cada archivo de un envío va con el nombre que le puso la plataforma: la pieza y la medida "
                 "(«Header (web) 1920x416.png») y, si lleva, el SKU; abajo, con qué nombre llegó. Si alguno no es de "
@@ -285,7 +284,7 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Si trae varias imágenes, la tira de miniaturas las cambia sin que la pantalla salte.",
                 "A la derecha, en su panel gris, **Comentarios y actividad**: arriba se escribe y abajo va todo, "
                 "del más nuevo al más viejo: cada comentario con quién y cuándo, cada envío con sus imágenes "
-                "(tocarlas lo abre en **Lo que mandaron**) y lo que se decidió. En el celular va al final.",
+                "(tocarlas lo abre en **Historial**) y lo que se decidió. En el celular va al final.",
                 # 01/12/2026: responder, mencionar con @ y adjuntar.
                 "Para contestarle a alguien, **Responder** en su comentario: le llega un aviso. Con **@** y el "
                 "nombre mencionás a quien vea la tarjeta (le llega un aviso, también por mail), y con "

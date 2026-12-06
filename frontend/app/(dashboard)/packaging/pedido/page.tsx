@@ -83,15 +83,15 @@ export default function FormularioPackagingPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-5 animate-fade-in">
+    <div className="mx-auto w-full max-w-4xl space-y-5 animate-fade-in">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Nuevo pedido</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Completá los datos iniciales. El equipo puede agregar el resto después.</p>
         </div>
         {puedeVerTablero && (
-          <Link href="/packaging/tablero" className="btn-secondary flex min-h-10 items-center gap-2 text-sm">
-            <ClipboardList size={16} /> Tablero
+          <Link href="/packaging/tablero" className="btn-secondary flex min-h-10 items-center gap-2 px-4 text-sm">
+            <ClipboardList size={16} /> Ver tablero
           </Link>
         )}
       </div>
@@ -102,25 +102,25 @@ export default function FormularioPackagingPage() {
         </p>
       )}
 
-      <form onSubmit={enviar} className="space-y-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-navy-900 sm:p-6">
+      <form onSubmit={enviar} className="space-y-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-navy-900 sm:p-6">
         <fieldset disabled={!puedeCrear} className="contents">
-          <section className="space-y-4">
-            <div>
+          <section className="space-y-4 rounded-lg border border-slate-200 p-4 dark:border-white/10 sm:p-5">
+            <div className="border-b border-slate-200 pb-3 dark:border-white/10">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Datos del pedido</h2>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Producto, tipo de trabajo y manual de marca.</p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-            <label className={ETIQUETA}>
-              Producto / marca <span className="text-red-500">*</span>
-              <input className={CAMPO} value={producto} onChange={(e) => setProducto(e.target.value)} maxLength={180} required />
-            </label>
-            <label className={ETIQUETA}>
-              Tipo de trabajo <span className="text-red-500">*</span>
-              <select className={CAMPO} value={tipoTrabajo} onChange={(e) => setTipoTrabajo(e.target.value as TipoTrabajoPackaging | "")} required>
-                <option value="" disabled>Elegí una opción</option>
-                {TIPO_TRABAJO.map((tipo) => <option key={tipo.value} value={tipo.value}>{tipo.label}</option>)}
-              </select>
-            </label>
+              <label className={ETIQUETA}>
+                Producto / marca <span className="text-red-500">*</span>
+                <input className={CAMPO} value={producto} onChange={(e) => setProducto(e.target.value)} maxLength={180} required />
+              </label>
+              <label className={ETIQUETA}>
+                Tipo de trabajo <span className="text-red-500">*</span>
+                <select className={CAMPO} value={tipoTrabajo} onChange={(e) => setTipoTrabajo(e.target.value as TipoTrabajoPackaging | "")} required>
+                  <option value="" disabled>Elegí una opción</option>
+                  {TIPO_TRABAJO.map((tipo) => <option key={tipo.value} value={tipo.value}>{tipo.label}</option>)}
+                </select>
+              </label>
             </div>
 
             {tipoTrabajo === "otros" && (
@@ -131,61 +131,61 @@ export default function FormularioPackagingPage() {
             )}
             <fieldset className="border-t border-slate-200 pt-4 dark:border-white/10">
               <legend className="text-sm font-semibold text-slate-900 dark:text-slate-100">Manual de marca</legend>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {(["basico", "premium"] as const).map((opcion) => (
-                  <label key={opcion} className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm ${manual === opcion ? "border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200" : "border-slate-200 text-slate-700 dark:border-white/10 dark:text-slate-300"}`}>
+                  <label key={opcion} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm transition-colors ${manual === opcion ? "border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200" : "border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"}`}>
                     <input type="radio" name="manual" value={opcion} checked={manual === opcion} onChange={() => setManual(opcion)} required />
-                    Manual {opcion}
+                    Manual {opcion === "basico" ? "básico" : "premium"}
                   </label>
                 ))}
               </div>
             </fieldset>
           </section>
 
-          <section className="space-y-4 border-t border-slate-200 pt-5 dark:border-white/10">
-            <div>
+          <section className="space-y-4 rounded-lg border border-slate-200 p-4 dark:border-white/10 sm:p-5">
+            <div className="border-b border-slate-200 pb-3 dark:border-white/10">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Información del producto</h2>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Los campos pueden completarse más adelante.</p>
             </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className={ETIQUETA}>
-              Troquel (molde) o enlace al archivo
-              <textarea className={CAMPO} value={troquel} onChange={(e) => setTroquel(e.target.value)} rows={3} maxLength={3000} placeholder="Podés agregar el enlace o una referencia; se puede completar después." />
-            </label>
-            <label className={ETIQUETA}>
-              Información legal
-              <textarea className={CAMPO} value={legales} onChange={(e) => setLegales(e.target.value)} rows={3} maxLength={5000} placeholder="Opcional para iniciar: se puede agregar más adelante." />
-            </label>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="flex min-h-10 items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
-                <input
-                  type="checkbox"
-                  checked={tieneOctogonos}
-                  onChange={(e) => { setTieneOctogonos(e.target.checked); if (!e.target.checked) setCantidadOctogonos(""); }}
-                  className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
-                />
-                El producto tiene octógonos
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className={ETIQUETA}>
+                Troquel (molde) o enlace al archivo
+                <textarea className={CAMPO} value={troquel} onChange={(e) => setTroquel(e.target.value)} rows={3} maxLength={3000} placeholder="Podés agregar el enlace o una referencia; se puede completar después." />
               </label>
-              {tieneOctogonos && (
-                <label className={`${ETIQUETA} mt-2`}>
-                  Cantidad de octógonos <span className="text-red-500">*</span>
-                  <input className={CAMPO} type="number" min={1} step={1} required value={cantidadOctogonos} onChange={(e) => setCantidadOctogonos(e.target.value)} />
-                </label>
-              )}
+              <label className={ETIQUETA}>
+                Información legal
+                <textarea className={CAMPO} value={legales} onChange={(e) => setLegales(e.target.value)} rows={3} maxLength={5000} placeholder="Opcional para iniciar: se puede agregar más adelante." />
+              </label>
             </div>
-            <label className={ETIQUETA}>
-              Código EAN
-              <input className={CAMPO} value={codigoEan} onChange={(e) => setCodigoEan(e.target.value)} maxLength={32} placeholder="Opcional; puede agregarse más adelante." />
-            </label>
-          </div>
 
-          <label className={ETIQUETA}>
-            Referencias, competencia y lineamientos de diseño
-            <textarea className={CAMPO} value={referencias} onChange={(e) => setReferencias(e.target.value)} rows={4} maxLength={5000} placeholder="Contanos qué referencias o pautas debería tener en cuenta el equipo." />
-          </label>
+            <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+              <div>
+                <label className="flex min-h-[4.25rem] cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 dark:border-white/10 dark:text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={tieneOctogonos}
+                    onChange={(e) => { setTieneOctogonos(e.target.checked); if (!e.target.checked) setCantidadOctogonos(""); }}
+                    className="h-4 w-4 shrink-0 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                  />
+                  El producto tiene octógonos
+                </label>
+                {tieneOctogonos && (
+                  <label className={`${ETIQUETA} mt-2`}>
+                    Cantidad de octógonos <span className="text-red-500">*</span>
+                    <input className={CAMPO} type="number" min={1} step={1} required value={cantidadOctogonos} onChange={(e) => setCantidadOctogonos(e.target.value)} />
+                  </label>
+                )}
+              </div>
+              <label className={ETIQUETA}>
+                Código EAN
+                <input className={CAMPO} value={codigoEan} onChange={(e) => setCodigoEan(e.target.value)} maxLength={32} placeholder="Opcional; puede agregarse más adelante." />
+              </label>
+            </div>
+
+            <label className={ETIQUETA}>
+              Referencias, competencia y lineamientos de diseño
+              <textarea className={CAMPO} value={referencias} onChange={(e) => setReferencias(e.target.value)} rows={4} maxLength={5000} placeholder="Contanos qué referencias o pautas debería tener en cuenta el equipo." />
+            </label>
 
           </section>
 
