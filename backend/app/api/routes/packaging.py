@@ -13,6 +13,7 @@ from app.models.user import User
 
 router = APIRouter(prefix="/packaging", tags=["packaging"])
 
+PERMISO_VER_PEDIDO = "packaging.pedido.view"
 PERMISO_VER_TABLERO = "packaging.tablero.view"
 PERMISO_CREAR = "packaging.pedido.create"
 PERMISO_GESTIONAR = "packaging.tablero.manage"

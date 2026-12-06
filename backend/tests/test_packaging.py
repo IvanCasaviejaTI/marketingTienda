@@ -3,7 +3,9 @@ from pydantic import ValidationError
 
 from app.api.routes.packaging import SolicitudNueva
 from app.models.role import ALL_PERMISSIONS, DEFAULT_ROLES, SOLO_A_MANO
-from app.api.routes.packaging import PERMISO_CREAR, PERMISO_GESTIONAR, PERMISO_VER_TABLERO
+from app.api.routes.packaging import (
+    PERMISO_CREAR, PERMISO_GESTIONAR, PERMISO_VER_PEDIDO, PERMISO_VER_TABLERO,
+)
 
 
 def _solicitud(**cambios):
@@ -44,7 +46,7 @@ def test_cantidad_de_octogonos_es_obligatoria_solo_si_tiene_octogonos():
 
 
 def test_permisos_de_packaging_son_asignables_a_mano():
-    permisos = {PERMISO_VER_TABLERO, PERMISO_CREAR, PERMISO_GESTIONAR}
+    permisos = {PERMISO_VER_PEDIDO, PERMISO_CREAR, PERMISO_VER_TABLERO, PERMISO_GESTIONAR}
     assert permisos <= set(ALL_PERMISSIONS)
     assert permisos <= SOLO_A_MANO
     for rol in DEFAULT_ROLES:

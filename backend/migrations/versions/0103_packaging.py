@@ -24,7 +24,9 @@ _PERMISOS_PACKAGING = (
 
 
 def _actualizar_permisos(conn, agregar: bool) -> None:
-    filas = conn.execute(text("SELECT id, permissions FROM roles WHERE name IN ('Admin', 'Superadmin')"))
+    # Los permisos de Packaging son opt-in por persona; el Superadmin sigue
+    # teniendo acceso completo desde el rol reservado.
+    filas = conn.execute(text("SELECT id, permissions FROM roles WHERE name = 'Superadmin'"))
     for role_id, permisos in filas.fetchall():
         permisos = json.loads(permisos) if isinstance(permisos, str) else list(permisos or [])
         nuevos = list(permisos)
@@ -40,16 +42,10 @@ def _actualizar_permisos(conn, agregar: bool) -> None:
             )
 
     filas = conn.execute(text(
-        "SELECT u.id, u.permissions, u.is_superuser, u.role_id, r.name "
-        "FROM users u LEFT JOIN roles r ON r.id = u.role_id"
+        "SELECT id, permissions FROM users WHERE is_superuser IS TRUE"
     ))
-    for user_id, permisos, superuser, _role_id, role_name in filas.fetchall():
+    for user_id, permisos in filas.fetchall():
         permisos = json.loads(permisos) if isinstance(permisos, str) else list(permisos or [])
-        administrador = superuser or role_name in {"Admin", "Superadmin"} or any(
-            permiso in permisos for permiso in ("platform.admin", "platform.users.manage")
-        )
-        if not administrador:
-            continue
         nuevos = list(permisos)
         for permiso in _PERMISOS_PACKAGING:
             if agregar and permiso not in nuevos:

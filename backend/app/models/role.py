@@ -83,8 +83,8 @@ ALL_PERMISSIONS: dict[str, str] = {
     "clientes_vip.view":       "Ver el tablero de Clientes VIP: compras, segmentos, riesgo y predicción, y recibir su informe por mail",
     "clientes_vip.cargar":     "Cargar los archivos mensuales de compras de los clientes VIP",
 
-    # Packaging: acceso separado al formulario y al tablero; las acciones de
-    # crear y gestionar se pueden afinar por persona desde Administración.
+# Packaging: permisos separados por subsección y acción; se habilitan por
+# persona desde Administración, como Clientes VIP.
     "packaging.pedido.view":   "Entrar a Pedido de Packaging",
     "packaging.pedido.create": "Crear pedidos de Packaging",
     "packaging.tablero.view": "Entrar al Tablero de Packaging",
@@ -92,7 +92,11 @@ ALL_PERMISSIONS: dict[str, str] = {
 }
 
 # Los permisos que ningún rol trae de fábrica (ni Admin): se dan uno por uno.
-SOLO_A_MANO = frozenset({"clientes_vip.view", "clientes_vip.cargar"})
+SOLO_A_MANO = frozenset({
+    "clientes_vip.view", "clientes_vip.cargar",
+    "packaging.pedido.view", "packaging.pedido.create",
+    "packaging.tablero.view", "packaging.tablero.manage",
+})
 
 # Las tres pantallas desde las que se abre una tarjeta: el Calendario, Mis
 # tareas y el Tablero. Lo de adentro de una tarjeta (sus entregas, sus
