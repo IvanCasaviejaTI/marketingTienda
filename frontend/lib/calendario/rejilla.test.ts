@@ -8,7 +8,7 @@
  */
 import {
   ANCHO_ETIQUETA, ZOOMS, ZOOM_MAX, ZOOM_MIN, ZOOM_POR_DEFECTO,
-  anchoDias, anchoTotal, columnasDe, diaMarcadoEn, limitarZoom, porcentajeZoom,
+  abarcaDia, anchoDias, anchoTotal, columnasDe, diaMarcadoEn, limitarZoom, porcentajeZoom,
   renglonesVisibles, sePuedeAcercar, sePuedeAlejar, siguienteZoom, zoomParaAncho,
 } from './rejilla'
 
@@ -97,6 +97,12 @@ igual('de otro mes, nada', diaMarcadoEn('2026-12', '2026-11-14'), null)
 igual('del mismo mes de otro año, nada', diaMarcadoEn('2027-11', '2026-11-14'), null)
 igual('sin marca, nada', diaMarcadoEn('2026-11', null), null)
 igual('una fecha rota, nada', diaMarcadoEn('2026-11', '2026-11-xx'), null)
+
+console.log('\nsolo se resalta la acción que incluye hoy')
+ok('una acción que cruza hoy', abarcaDia(4, 8, 6))
+ok('una acción que termina antes de hoy', !abarcaDia(1, 5, 6))
+ok('una acción que empieza después de hoy', !abarcaDia(7, 9, 6))
+ok('sin hoy en el mes, no se resalta ninguna', !abarcaDia(1, 31, null))
 
 console.log('\nlímites y porcentaje')
 igual('recorta por abajo', limitarZoom(5), ZOOM_MIN)

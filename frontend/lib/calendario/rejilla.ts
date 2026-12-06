@@ -108,3 +108,8 @@ export function diaMarcadoEn(clave: string, marcado: string | null): number | nu
   const dia = Number(marcado.slice(8, 10))
   return Number.isInteger(dia) && dia >= 1 ? dia : null
 }
+
+/** Si una acción cruza el día señalado, como para resaltarla en el calendario. */
+export function abarcaDia(desde: number, hasta: number, dia: number | null): boolean {
+  return dia != null && desde <= dia && dia <= hasta
+}

@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { esFinde, isoDe, nombreMes, rangoLargo } from '@/lib/calendario/fechas'
 import {
   ANCHO_ETIQUETA, MINIMO_CON_DOW, MINIMO_CON_NUMERO,
-  anchoDias, columnasDe, diaMarcadoEn,
+  abarcaDia, anchoDias, columnasDe, diaMarcadoEn,
 } from '@/lib/calendario/rejilla'
 import { useCalendario } from '@/lib/calendario/store'
 import type { Barra, Mes } from '@/lib/calendario/tipos'
@@ -243,11 +243,12 @@ export function FilaRejilla({
         // Una barra derivada no se edita acá, pero sigue siendo clicable: lleva
         // a donde sí se edita (el calendario de retail o la ficha de la acción).
         const clicable = !!onBarra && (editable || derivada)
-        // El dato extra solo entra en una barra con lugar: en una angosta le
-        // comía el nombre ("Ci… 0/1").
-        const detalle = (b.hasta - b.desde + 1) * zoom >= 130 ? detalleDe?.(b) : null
+        // El contador es secundario: en las acciones cortas dejamos el ancho
+        // para el nombre completo.
+        const detalle = (b.hasta - b.desde + 1) * zoom >= 240 ? detalleDe?.(b) : null
         const semaforo = semaforoDe?.(b) ?? null
         const titulo = tituloDe ? tituloDe(b) : tituloPorDefecto(b, derivada)
+        const ocupaHoy = abarcaDia(b.desde, b.hasta, hoy)
         // Toda la acción lleva su color para distinguirla a lo largo de los días
         // que ocupa. La rayita conserva el borde punteado de las derivadas.
         const rayita: React.CSSProperties = {
@@ -270,9 +271,13 @@ export function FilaRejilla({
             aria-label={semaforo ? `${titulo}. ${semaforo.texto}` : titulo}
             onClick={clicable ? () => onBarra!(b) : undefined}
             disabled={!clicable}
-            style={{ ...rayita, backgroundColor: b.color ?? '#cbd5e1', color: textoSobre(b.color ?? null) }}
+            style={{
+              ...rayita,
+              ...(ocupaHoy ? { backgroundColor: b.color ?? '#cbd5e1', color: textoSobre(b.color ?? null) } : {}),
+            }}
             className={[
-              'relative flex h-full w-full items-center gap-1 overflow-hidden rounded-lg border-l-4 px-2 text-left text-[13px] font-semibold leading-8',
+              'relative flex min-h-8 w-full items-center gap-1 overflow-hidden rounded-lg border-l-4 px-2 py-1 text-left text-[13px] font-semibold leading-tight',
+              'bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100',
               'ring-1 ring-inset ring-black/10',
               'transition duration-150 ease-suave',
               // Una barra que viene del mes anterior o sigue en el próximo
@@ -293,7 +298,7 @@ export function FilaRejilla({
                 aria-label={semaforo.texto}
               />
             )}
-            <span className="min-w-0 flex-1 truncate">{b.nombre}</span>
+            <span className="min-w-0 flex-1 whitespace-normal break-words">{b.nombre}</span>
             {detalle && (
               <span className="shrink-0 rounded-md bg-slate-100 px-1.5 text-[10px] font-bold leading-[18px] tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-200">{detalle}</span>
             )}
