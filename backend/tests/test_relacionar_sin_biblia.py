@@ -49,6 +49,24 @@ def test_si_choca_no_es_la_misma_variante():
     assert cm._distintos("Crema de Leche COLONIAL 500 g", "Dulce De Leche Colonial 500 G")
 
 
+def test_retornable_y_sin_lactosa_como_lo_dice_ta_ta():
+    assert r.variantes("Cerveza Corona 330 Ml - Incluye Envase") == r.variantes("Cerveza CORONA Botella Retornable 330 ml")
+    assert r.variantes("Leche Conaprole UHT Descremada 0% Lactosa 1 L") == r.variantes(
+        "Leche Descremada CONAPROLE Deslactosada 1 L")
+
+
+def test_el_tamano_ayuda_a_encontrar_candidatos():
+    """El bidón Salus de GDU solo compartía «agua» y «salus» con el de
+    Tienda: sin el tamaño quedaba atrás de las otras Salus."""
+    otras = [{"tienda": "Disco", "sku": str(i), "nombre": f"Agua Mineral Natural SALUS sin Gas {t}",
+              "barcode": None, "precio": 50} for i, t in enumerate(["500 ml", "600 ml", "1 L", "1.5 L", "2.25 L"] * 10)]
+    bidon = {"tienda": "Disco", "sku": "590674", "nombre": "Agua SALUS bidón 6.25 L", "barcode": None, "precio": 149}
+    idx = cm.Indice(otras + [bidon])
+    elegidos = idx.candidatos("GDU", "Agua Mineral Natural SALUS sin Gas 6.25 L", "Salus", None, tope=5)
+    assert "590674" in {idx.pubs[i]["sku"] for i in elegidos}
+    assert cm.tokens_de_tamano("Agua SALUS bidón 6.25 L") == ["#ml6250"]
+
+
 def test_con_el_mismo_puntaje_gana_el_nombre_mas_parecido():
     def c(total, nombre):
         return {"total": total, "detalle": {"nombre": nombre, "codigo": None, "tamano": True, "faltan": []}}

@@ -173,9 +173,11 @@ def misma_marca(marca_a: str | None, nombre_a: str, marca_b: str | None, nombre_
 _VARIANTES = {
     "zero": ("zero", "sin azucar"),
     "light": ("light", "lite", "diet"),
-    "retornable": ("retornable",),
+    # Ta-Ta dice «Incluye Envase» en las retornables (la Corona de 330 ml).
+    "retornable": ("retornable", "incluye envase"),
     "descafeinado": ("descafeinado", "descafeinada"),
-    "sin lactosa": ("deslactosada", "deslactosado", "sin lactosa"),
+    # «0 % Lactosa» (Ta-Ta, la leche descremada deslactosada de Conaprole).
+    "sin lactosa": ("deslactosada", "deslactosado", "sin lactosa", "0 lactosa", "cero lactosa"),
     "integral": ("integral",),
     "sin sal": ("sin sal",),
     "sin gluten": ("sin gluten", "sin tacc"),

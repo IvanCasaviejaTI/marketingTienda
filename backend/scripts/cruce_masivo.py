@@ -51,6 +51,14 @@ DUDOSOS_POR_CADENA = 2   # las que ve Doña Tina de cada cadena
 LISTA_LARGA = 3000       # una palabra en más publicaciones que esto no sirve para encontrar
 
 
+def tokens_de_tamano(nombre: str) -> list[str]:
+    """El tamaño como una palabra más para buscar candidatos («#ml6250»): el
+    bidón Salus de 6,25 L de GDU («Agua SALUS bidón 6.25 L») no compartía
+    con el de Tienda («Agua Mineral Natural SALUS sin Gas 6.25 L») más que
+    «agua» y «salus», y quedaba atrás de las otras Salus (07/12/2026)."""
+    return [f"#{unidad}{valor:g}" for unidad, valor in rel.tamanos(nombre).items()]
+
+
 def grupo_de(tienda: str) -> str:
     return "GDU" if tienda in MIEMBROS_DE_GDU else tienda
 
@@ -153,7 +161,7 @@ class Indice:
                 c = codigo_de(p)
                 if c and c not in self.genericos[g]:
                     codigos[c].append(i)
-                for w in set(rel._palabras(p["nombre"]) + rel._palabras(p.get("marca") or "")):
+                for w in set(rel._palabras(p["nombre"]) + rel._palabras(p.get("marca") or "") + tokens_de_tamano(p["nombre"])):
                     palabras[w].append(i)
             self.por_codigo[g] = codigos
             self.por_palabra[g] = palabras
@@ -176,7 +184,7 @@ class Indice:
         total = max(1, self.n_por_grupo.get(grupo, 1))
         puntos: Counter = Counter()
         de_la_marca = set(rel._palabras(marca or ""))
-        for w in set(rel._palabras(nombre)) | de_la_marca:
+        for w in set(rel._palabras(nombre) + tokens_de_tamano(nombre)) | de_la_marca:
             lista = palabras.get(w)
             if not lista or len(lista) > LISTA_LARGA:
                 continue

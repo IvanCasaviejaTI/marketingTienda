@@ -600,13 +600,18 @@ async def _huellas(carpeta: Path, paralelo: int) -> int:
 
     filas = [json.loads(l) for l in (carpeta / "cruce.jsonl").open(encoding="utf-8")]
     vistos, resueltos, _ = lo_ya_mirado(carpeta)
-    pendientes = [f for f in filas if any(cm.se_confirma_con_huella(c) for c in _dudosos(f, vistos, resueltos))]
-    log.info("huellas: %s productos con candidatos del mismo código, tamaño y variante", f"{len(pendientes):,}")
+    # Los que ya se miraron (con o sin confirmación): si se corta, retoma.
+    ruta_hechos = carpeta / "huellas_hechas.txt"
+    hechos = set(ruta_hechos.read_text(encoding="utf-8").split()) if ruta_hechos.exists() else set()
+    pendientes = [f for f in filas if f["sku"] not in hechos
+                  and any(cm.se_confirma_con_huella(c) for c in _dudosos(f, vistos, resueltos))]
+    log.info("huellas: %s productos con candidatos del mismo código, tamaño y variante (%s ya mirados)",
+             f"{len(pendientes):,}", f"{len(hechos):,}")
     cat, _ = leer_tienda(carpeta)
     cat_por_sku = {p.sku: p for p in cat.productos}
     confirmados = 0
     t0 = time.time()
-    with (carpeta / "ia.jsonl").open("a", encoding="utf-8") as f:
+    with (carpeta / "ia.jsonl").open("a", encoding="utf-8") as f, ruta_hechos.open("a", encoding="utf-8") as h:
         for i in range(0, len(pendientes), paralelo):
             lote = pendientes[i:i + paralelo]
             resultados = await asyncio.gather(*(_huella_uno(x, cat_por_sku, vistos, resueltos) for x in lote),
@@ -618,6 +623,8 @@ async def _huellas(carpeta: Path, paralelo: int) -> int:
                     confirmados += len(r["veredictos"])
                     f.write(json.dumps(r, ensure_ascii=False) + "\n")
             f.flush()
+            h.write("".join(x["sku"] + "\n" for x, r in zip(lote, resultados) if not isinstance(r, Exception)))
+            h.flush()
             if (i // paralelo) % 50 == 0:
                 log.info("  … %s de %s, %s confirmados con la huella (%.0f s)", f"{min(i + paralelo, len(pendientes)):,}",
                          f"{len(pendientes):,}", f"{confirmados:,}", time.time() - t0)
