@@ -1,3 +1,3 @@
 empezo=2026-12-07T09:01Z
-latido=2026-12-07T09:36Z
-trabajado_min=35
+latido=2026-12-07T09:40Z
+trabajado_min=39

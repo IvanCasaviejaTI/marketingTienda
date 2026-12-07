@@ -862,6 +862,24 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Idea de arreglo:** sumar el año cuando la fecha no es del año en curso («06/12/2027»).
 - **Visto:** 07/12 (Sofía)
 
+### H-151 · En el menú hay dos «Tablero»: el de las agencias, arriba, y el de Packaging, abajo
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo con Packaging · **Dónde:** menú lateral (notebook; en el celular, «Más»)
+- **Qué ve una persona:** arriba, junto a Calendario y Mis tareas, hay «Tablero» (las piezas de las agencias). Más abajo, en Herramientas, la sección PACKAGING trae «Pedido» y otro «Tablero» que lleva a «Tablero de Packaging». Mismo nombre, dos cosas distintas, y el ícono de capas es el mismo.
+- **Por qué importa:** quien dice «mirá el tablero» no sabe cuál; al buscar una pieza de la agencia se puede abrir el de Packaging y ver todo en cero.
+- **Cómo repetirlo:** equipo → Tienda Inglesa → menú → Herramientas (bajar hasta PACKAGING).
+- **Evidencia:** ![H-151](recorridos/2026-12-07/H-151.jpg) · el «Tablero» de arriba se ve en cualquier captura del menú (`equipo/notebook-claro/packaging__tablero.jpg`).
+- **Idea de arreglo:** que digan «Tablero de Packaging» y «Pedido de Packaging» (o «Packaging: pedido / tablero») en los tres idiomas, con otro ícono. Si Ivan ya se acostumbró a «Tablero», es duda para él.
+- **Visto:** 07/12 (Lucía, barrido de Sofía)
+
+### H-152 · Tablero de Packaging: las etapas se cortan por el costado y nada dice que se deslizan; y el vacío se repite en cada etapa
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo con Packaging · **Dónde:** `/packaging/tablero`, notebook y celular
+- **Qué ve una persona:** en la notebook la cuarta columna («Pendiente de validación») y la quinta («A proveedor») quedan a medias en el borde, sin barra ni flecha. En el celular los botones de etapa terminan en «Pen…» cortado. Con el tablero vacío cada columna dice «No hay pedidos en esta etapa» y abajo otro cartel punteado repite «Todavía no hay pedidos de Packaging» (con el botón detrás del aviso amarillo del entorno de pruebas).
+- **Por qué importa:** es el mismo problema de H-133 (la pestaña «Archivado» de Tinín), ya arreglado ahí; quien no sabe que se desliza cree que hay cuatro etapas. Y un mensaje de vacío por columna más otro general es ruido (H-031).
+- **Cómo repetirlo:** equipo → Herramientas → PACKAGING → Tablero (notebook 1366 y celular 390).
+- **Evidencia:** ![H-152](recorridos/2026-12-07/H-152.jpg) · `equipo/notebook-claro/packaging__tablero.jpg`.
+- **Idea de arreglo:** el mismo arreglo de H-133 (sombra o flecha al borde que avisa que sigue); dejar el mensaje de vacío solo abajo cuando no hay ningún pedido.
+- **Visto:** 07/12 (Lucía, barrido de Sofía)
+
 ### H-132 · Una pieza que vence hoy se ve igual que una que vence en una semana
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo y agencia · **Dónde:** Mis tareas (notebook y celular) y tablero `/entregas` (agencia, notebook)
 - **Qué ve una persona:** el martes 01/12, la tarjeta que vence ese día dice «Para el 01/12», con la misma letra y color que la que vence el 04/12. No hay «hoy», ni color, ni orden que la ponga primero. Recién al día siguiente se pinta en rojo (vencida).
