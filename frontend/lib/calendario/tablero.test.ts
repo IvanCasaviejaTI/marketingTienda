@@ -11,7 +11,7 @@
 import {
   COLUMNAS_DEL_TABLERO, OTRAS, avisoDeAgenciasSinCuentas, cambioDeQuien, conservarArchivadas, deQuien, enLaPestana,
   filtroVigente, grupoDeQuien, modoAlTocar, opcionesDeQuien, ordenar, pestanasDeTableros, queHaceMover,
-  quienDeLaTarjeta, quienLaHaceTexto, rotuloDePieza, seMovioElDedo, sePuedeSoltar, tableroDeTarjeta, textoDeFecha,
+  quienDeLaTarjeta, quienLaHaceTexto, rotuloDePieza, seMovioElDedo, sePuedeSoltar, tableroDeTarjeta, temaDelTablero, textoDeFecha,
 } from './tablero'
 import { diaEnUruguay } from './fechas'
 import {
@@ -489,6 +489,15 @@ igual('las reaperturas, en orden, con su día (de antes: sin día)', reaperturas
 igual('un servidor de antes no manda el día: sale del nombre', reaperturas([
   fase('fa-9', 4, 'Reabierta el 3/1', [], { motivo: 'Algo' }),
 ], null).map(r => [r.dia, r.actual]), [['03/01', false]])
+
+console.log('\nel color de cada tablero (06/12/2026)')
+igual('Publicis tiene su color, se escriba como se escriba', temaDelTablero('Publicis').fondo, temaDelTablero('  publicis ').fondo)
+ok('las tres de siempre tienen colores distintos', new Set(['Publicis', 'Another Monday', 'Diseñadores'].map(n => temaDelTablero(n).fondo)).size === 3)
+ok('Diseñadores con o sin tilde es el mismo tablero', temaDelTablero('Diseñadores').fondo === temaDelTablero('Disenadores').fondo)
+ok('otra agencia no repite el color de las tres', !['Publicis', 'Another Monday', 'Diseñadores'].map(n => temaDelTablero(n).fondo).includes(temaDelTablero('Agencia de prueba').fondo))
+igual('la misma agencia, siempre el mismo color', temaDelTablero('Agencia de prueba').fondo, temaDelTablero('agencia  de prueba').fondo)
+ok('«Otras» va en gris', temaDelTablero(OTRAS).fondo.includes('slate'))
+ok('sin nombre también', temaDelTablero(null).fondo.includes('slate'))
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

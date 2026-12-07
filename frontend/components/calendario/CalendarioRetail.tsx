@@ -1,7 +1,7 @@
 'use client'
 
 import { ShoppingBag } from 'lucide-react'
-import { CabeceraDias, EtiquetaBanda, FilaRejilla, Renglones, useAnchoTotal, ESTILO_ETIQUETA } from './Rejilla'
+import { CabeceraDias, EtiquetaBanda, FilaRejilla, Renglones, useAnchoTotal, useZoomParaNombres, ESTILO_ETIQUETA } from './Rejilla'
 import { MarcoScroll } from './MarcoScroll'
 import { Seccion } from './Seccion'
 import { diaDeHoy, isoDe } from '@/lib/calendario/fechas'
@@ -13,7 +13,9 @@ import { usePermisosCalendario } from '@/lib/calendario/permisos'
 export function CalendarioRetail() {
   const mes = useMesActivo()
   const abrirEditor = useCalendario(s => s.abrirEditor)
-  const ancho = useAnchoTotal(mes.dias)
+  // Los días miden lo que pide el nombre más apretado (ver useZoomParaNombres).
+  const zoom = useZoomParaNombres(mes.retail.flatMap(b => b.filas.flat()))
+  const ancho = useAnchoTotal(mes.dias, zoom)
   const hoy = diaDeHoy(mes.clave)
   const { editable } = usePermisosCalendario()
 
@@ -34,7 +36,7 @@ export function CalendarioRetail() {
       bajada="Los espacios digitales vendidos a marcas. Lo que se venda como HOME SLIDER baja solo al calendario de headers."
       contador={`${campanas} campañas`}
     >
-      <MarcoScroll ancho={ancho}>
+      <MarcoScroll ancho={ancho} zoom={zoom}>
           <CabeceraDias mes={mes} hoy={hoy} titulo="Formato" />
 
           {grupos.map(grupo => (

@@ -1,7 +1,7 @@
 'use client'
 
 import { AlertTriangle, Mail, MessageCircle, Send, Smartphone } from 'lucide-react'
-import { CabeceraDias, EtiquetaBanda, FilaRejilla, Renglones, useAnchoTotal } from './Rejilla'
+import { CabeceraDias, EtiquetaBanda, FilaRejilla, Renglones, useAnchoTotal, useZoomParaNombres } from './Rejilla'
 import { MarcoScroll } from './MarcoScroll'
 import { Seccion } from './Seccion'
 import { diaDeHoy, isoDe } from '@/lib/calendario/fechas'
@@ -30,11 +30,14 @@ export function CalendarioEnvios() {
   const mes = useMesActivo()
   const abrirAccion = useCalendario(s => s.abrirAccion)
   const abrirEditor = useCalendario(s => s.abrirEditor)
-  const ancho = useAnchoTotal(mes.dias)
   const hoy = diaDeHoy(mes.clave)
   const { editable } = usePermisosCalendario()
 
   const canales = enviosDelMes(mes)
+  const filasPorCanal = new Map(canales.map(c => [c.area, filasDeEnvios(c.envios, mes.clave)]))
+  // Los días miden lo que pide el nombre más apretado (ver useZoomParaNombres).
+  const zoom = useZoomParaNombres([...filasPorCanal.values()].flatMap(filas => filas.flat()))
+  const ancho = useAnchoTotal(mes.dias, zoom)
   const total = canales.reduce((n, c) => n + c.envios.length, 0)
   const sinFecha = canales.flatMap(c => c.envios.filter(e => e.heredaLaFecha))
 
@@ -79,11 +82,11 @@ export function CalendarioEnvios() {
         </div>
       )}
 
-      <MarcoScroll ancho={ancho}>
+      <MarcoScroll ancho={ancho} zoom={zoom}>
         <CabeceraDias mes={mes} hoy={hoy} titulo="Canal" />
 
         {canales.map(canal => {
-          const filas = filasDeEnvios(canal.envios, mes.clave)
+          const filas = filasPorCanal.get(canal.area) ?? []
           const clave = `envio:${canal.area}`
           return (
             <div key={canal.area} className="flex">

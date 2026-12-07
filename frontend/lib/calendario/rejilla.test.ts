@@ -7,9 +7,9 @@
  * idéntica porque el `1fr` repartía igual todo el ancho disponible.
  */
 import {
-  ANCHO_ETIQUETA, ZOOMS, ZOOM_MAX, ZOOM_MIN, ZOOM_POR_DEFECTO,
+  ANCHO_DIA_MAXIMO, ANCHO_ETIQUETA, ZOOMS, ZOOM_MAX, ZOOM_MIN, ZOOM_POR_DEFECTO,
   abarcaDia, anchoDias, anchoTotal, columnasDe, diaMarcadoEn, limitarZoom, porcentajeZoom,
-  renglonesVisibles, sePuedeAcercar, sePuedeAlejar, siguienteZoom, zoomParaAncho,
+  renglonesVisibles, sePuedeAcercar, sePuedeAlejar, siguienteZoom, zoomParaAncho, zoomParaNombres,
 } from './rejilla'
 
 let fallos = 0
@@ -103,6 +103,16 @@ ok('una acción que cruza hoy', abarcaDia(4, 8, 6))
 ok('una acción que termina antes de hoy', !abarcaDia(1, 5, 6))
 ok('una acción que empieza después de hoy', !abarcaDia(7, 9, 6))
 ok('sin hoy en el mes, no se resalta ninguna', !abarcaDia(1, 31, null))
+
+console.log('\nel nombre entero de cada acción (06/12/2026)')
+igual('sin acciones queda el zoom de la persona', zoomParaNombres([], 38), 38)
+igual('nombres que ya entran no cambian el zoom', zoomParaNombres([{ ancho: 60, palabra: 40, dias: 3 }], 38), 38)
+igual('una acción de un día ensancha los días hasta que su nombre entra', zoomParaNombres([{ ancho: 100, palabra: 60, dias: 1 }], 38), 100)
+igual('una de varios días reparte su nombre entre sus días', zoomParaNombres([{ ancho: 150, palabra: 60, dias: 3 }], 38), 50)
+igual('manda la más apretada', zoomParaNombres([{ ancho: 150, palabra: 60, dias: 3 }, { ancho: 90, palabra: 50, dias: 1 }, { ancho: 400, palabra: 70, dias: 10 }], 38), 90)
+igual('pasado el tope, el nombre va en dos renglones', zoomParaNombres([{ ancho: 300, palabra: 80, dias: 1 }], 38), ANCHO_DIA_MAXIMO)
+igual('pero la palabra más larga entra entera', zoomParaNombres([{ ancho: 300, palabra: 150, dias: 1 }], 38), 150)
+igual('el zoom de la persona, si es más grande, gana', zoomParaNombres([{ ancho: 90, palabra: 50, dias: 1 }], 120), 120)
 
 console.log('\nlímites y porcentaje')
 igual('recorta por abajo', limitarZoom(5), ZOOM_MIN)

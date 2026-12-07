@@ -82,6 +82,46 @@ export function zoomParaAncho(anchoDisponible: number, dias: number, anchoEtique
   return limitarZoom(Math.floor((anchoDisponible - anchoEtiqueta) / dias))
 }
 
+/**
+ * Lo que ocupa una barra además de su nombre: la rayita de color (4), el aire
+ * de los costados (8 + 8), la separación con la de al lado (2 + 2) y un poco
+ * de holgura para que la última letra no quede pegada al borde.
+ */
+export const RELLENO_DE_LA_BARRA = 28
+
+/**
+ * Hasta dónde se ensancha un día para que un nombre entre en un renglón
+ * (Ivan, 06/12/2026: «cada calendario debería tener su propio scroll X
+ * interno para que se lea completo el nombre de la acción»). Es el zoom más
+ * grande: en una notebook se sigue viendo una semana. Un nombre que ni así
+ * entra sigue en el renglón de abajo, palabra por palabra: nunca se corta.
+ */
+export const ANCHO_DIA_MAXIMO = ZOOM_MAX
+
+/**
+ * El ancho de un día en un calendario para que cada acción muestre su nombre
+ * entero: el que pide la acción más apretada, nunca menos que `base` (el zoom
+ * de la persona). Cada acción pide lo que mide su nombre repartido entre sus
+ * días, para que entre en un renglón, pero no más que `tope`: pasado eso, el
+ * nombre va en dos renglones. Lo que sí pide siempre es que su palabra más
+ * larga entre entera (`palabra`), para no partirla a la mitad. Cada calendario
+ * tiene el suyo y scrollea de costado por su cuenta (ver MarcoScroll).
+ */
+export function zoomParaNombres(
+  barras: { ancho: number; palabra: number; dias: number }[],
+  base: number,
+  tope = ANCHO_DIA_MAXIMO,
+): number {
+  let pedido = 0
+  for (const b of barras) {
+    const dias = Math.max(1, b.dias)
+    const enUnRenglon = Math.ceil(b.ancho / dias)
+    const sinPartirPalabras = Math.ceil(b.palabra / dias)
+    pedido = Math.max(pedido, Math.min(enUnRenglon, Math.max(tope, sinPartirPalabras)))
+  }
+  return Math.max(base, pedido)
+}
+
 /** El porcentaje que muestra el control, relativo al tamaño natural. */
 export function porcentajeZoom(zoom: number): number {
   return Math.round((zoom / ZOOM_POR_DEFECTO) * 100)
