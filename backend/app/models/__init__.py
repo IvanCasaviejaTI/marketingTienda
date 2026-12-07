@@ -45,6 +45,7 @@ from app.models.entregas import (
 from app.models.revision_ia import CalendarioRevisionIA
 from app.models.adjuntos import CalendarioAdjunto
 from app.models.agenda import AgendaExterna
+from app.models.ficha_cadena import FichaCadena
 from app.models.clientes_vip import (
     VipCarga, VipCliente, VipClienteMes, VipClienteValentina, VipDetalle, VipInforme, VipMesDimension,
 )
@@ -74,4 +75,5 @@ __all__ = [
     "AgendaExterna",
     "VipCarga", "VipCliente", "VipClienteMes", "VipInforme", "VipMesDimension", "AgenteMemoria", "VipDetalle", "VipClienteValentina",
     "PackagingSolicitud",
+    "FichaCadena",
 ]

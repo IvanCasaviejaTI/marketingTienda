@@ -36,3 +36,28 @@ export function horaDeActualizado(iso: string): string {
   const de = (tipo: string) => partes.find(p => p.type === tipo)?.value ?? ''
   return `${de('day')}/${de('month')} ${de('hour')}:${de('minute')}`
 }
+
+// ── La ficha (07/12/2026) ────────────────────────────────────────────────────
+// El número de cada cadena para cada SKU: backend/app/services/fichas.py.
+
+const NOMBRE_DE_GRUPO: Record<string, string> = { GDU: 'GDU (Disco, Devoto, Géant)', ElDorado: 'El Dorado' }
+
+/** El nombre de la cadena en la ficha: GDU es un solo número para Disco, Devoto y Géant. */
+export function nombreDeGrupo(grupo: string): string {
+  return NOMBRE_DE_GRUPO[grupo] ?? grupo
+}
+
+/** Cómo se confirmó (lo mismo que COMO_SE_CONFIRMO en fichas.py). */
+export const COMO_EN_LA_FICHA: Record<string, string> = {
+  persona: 'Lo confirmó una persona',
+  ia: 'Doña Tina con las fotos',
+  foto: 'Mismo código y misma foto',
+  codigo: 'Mismo código de barras',
+  revisar: 'Para revisar',
+  parecido: 'Por parecido (sin confirmar)',
+}
+
+/** El link a la publicación, solo si es web (un «javascript:» no se abre). */
+export function linkWeb(url: string | null | undefined): string | undefined {
+  return url && /^https?:\/\//i.test(url) ? url : undefined
+}

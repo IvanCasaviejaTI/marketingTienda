@@ -42,9 +42,11 @@ import hashlib
 import io
 import json
 import logging
+import math
 import re
 import time
 from collections import Counter, OrderedDict
+from functools import lru_cache
 from typing import Awaitable, Callable
 from urllib.parse import urlsplit
 
@@ -86,7 +88,10 @@ TOKENS_PARA_PENSAR = 2000     # lo que puede pensar Doña Tina antes de contesta
 
 # «revisar»: Doña Tina dijo que es el mismo sin ver alguna de las dos fotos;
 # lo tiene que mirar una persona (corrida masiva, Ivan 03/12/2026).
-COMO_VALIDOS = {"codigo", "ia", "parecido", "a_mano", "revisar"}
+# «foto»: mismo código de barras, tamaño y variante, y la misma foto (la
+# huella, sin Doña Tina; corrida masiva, Ivan 07/12/2026). «ficha»: es el que
+# dice la ficha de la cadena (app/services/fichas.py).
+COMO_VALIDOS = {"codigo", "ia", "parecido", "a_mano", "revisar", "foto", "ficha"}
 # El aviso de la campanita a quien cargó un archivo con relaciones «para
 # revisar» (avisos_por_mail.destino y Campanita.tsx saben a dónde lleva).
 ORIGEN_PARA_REVISAR = "relaciones_para_revisar"
@@ -174,6 +179,10 @@ _VARIANTES = {
     "integral": ("integral",),
     "sin sal": ("sin sal",),
     "sin gluten": ("sin gluten", "sin tacc"),
+    # Medido el 07/12/2026 (ver «Lo que no puede ser el mismo», abajo): la
+    # Pilsen y la Pilsen 0 % sin alcohol, la Colet y la Colet bajas calorías.
+    "sin alcohol": ("sin alcohol", "cero alcohol"),
+    "bajas calorias": ("bajas calorias", "bajo en calorias"),
 }
 
 
@@ -181,6 +190,96 @@ def variantes(nombre: str) -> set[str]:
     # «No retornable» es la común (la de plástico), no la retornable.
     n = f" {normalizar(nombre)} ".replace(" no retornable ", " ")
     return {grupo for grupo, formas in _VARIANTES.items() if any(f" {f} " in n for f in formas)}
+
+
+# ── Lo que no puede ser el mismo ─────────────────────────────────────────────
+#
+# Ivan (07/12/2026), al pedir la ficha con el número de cada cadena: medido
+# contra ~950 pares que tienen el mismo código de barras (bebidas y lácteos
+# de Ta-Ta y El Dorado), el puntaje dejaba arriba «Jugo Conaprole Manzana»
+# para «Leche UHT descremada», el agua con gas para la sin gas o el yogur de
+# frutos rojos para el de durazno: la marca y el tamaño coinciden, y el
+# nombre se parece. Si los dos dicen qué tipo de producto son, o el sabor, la
+# uva, si es con gas o la leche entera o descremada, y no dicen lo mismo, es
+# otro producto (tope de variante). Si uno no lo dice, no se sabe: decide lo
+# demás (y la foto).
+
+# Las frases van antes que sus palabras: «dulce de leche» no es «leche».
+_TIPOS = (
+    ("dulce de leche", ("dulce de leche",)), ("crema de leche", ("crema de leche",)),
+    ("leche", ("leche", "leches")), ("yogur", ("yogur", "yogurt", "yoghurt")),
+    ("jugo", ("jugo", "jugos", "nectar", "refresco", "refrescos", "gaseosa")),
+    ("agua", ("agua", "aguas", "limonada", "limonadas")),
+    ("cerveza", ("cerveza", "cervezas")), ("vino", ("vino", "vinos")),
+    ("espumante", ("espumante", "champagne", "sidra", "prosecco")),
+    ("postre", ("postre", "postres", "flan", "flanes", "pudding", "budin", "gelatina", "mousse")),
+    ("queso", ("queso", "quesos")), ("manteca", ("manteca",)), ("whisky", ("whisky", "whiskey")),
+    ("gin", ("gin",)), ("vodka", ("vodka",)), ("ron", ("ron",)), ("fernet", ("fernet",)),
+    ("energizante", ("energizante", "energy")), ("isotonica", ("isotonica", "isotonico")),
+)
+_EXCLUYENTES = {
+    "gas": (("con gas", ("con gas", "gasificada")), ("sin gas", ("sin gas",))),
+    "leche": (("semidescremada", ("semidescremada", "semi descremada")),
+              ("descremada", ("descremada", "descremado", "desnatada")), ("entera", ("entera", "entero"))),
+    "uva": tuple((u, (u,)) for u in ("cabernet sauvignon", "cabernet franc", "sauvignon blanc", "tannat", "merlot",
+                                      "malbec", "chardonnay", "moscatel", "albarino", "pinot noir", "pinot grigio",
+                                      "torrontes", "bonarda", "marselan", "viognier", "riesling", "carmenere",
+                                      "tempranillo")) + (("syrah", ("syrah", "shiraz")),),
+    "sabor": tuple((s, (s,)) for s in ("frutos rojos", "frutos del bosque", "frutilla", "vainilla", "durazno",
+                                        "manzana", "naranja", "pomelo", "limon", "menta", "mango", "anana", "pina",
+                                        "pera", "banana", "maracuya", "multifruta", "tropical", "chocolate",
+                                        "tonica", "lima", "cereza", "arandano", "kiwi", "sandia", "melon",
+                                        "caramelo", "zanahoria", "almendra", "avena", "coco", "cola")),
+}
+# Tinto, blanco o rosado solo entre vinos: «queso blanco» no es un vino.
+_COLOR_DE_VINO = (("tinto", ("tinto",)), ("blanco", ("blanco", "blanc")), ("rosado", ("rosado", "rose")))
+_ENTRE_VINOS = {"vino", "espumante"}
+
+
+def _encontrar(texto: str, opciones) -> tuple[set[str], str]:
+    """Las opciones que dice `texto` (« … » con espacios), sacando cada frase
+    encontrada para que sus palabras no cuenten de nuevo."""
+    salida = set()
+    for clave, formas in opciones:
+        for f in formas:
+            if f" {f} " in texto:
+                salida.add(clave)
+                texto = texto.replace(f" {f} ", " ")
+    return salida, texto
+
+
+@lru_cache(maxsize=200_000)
+def atributos(nombre: str) -> dict[str, frozenset]:
+    """Lo que dice el nombre del tipo de producto y de cada grupo excluyente:
+    «Leche UHT descremada» → {"tipo": {"leche"}, "leche": {"descremada"}}."""
+    n = f" {normalizar(nombre)} "
+    salida: dict[str, frozenset] = {}
+    tipos, resto = _encontrar(n, _TIPOS)
+    if tipos:
+        salida["tipo"] = frozenset(tipos)
+    for grupo, opciones in _EXCLUYENTES.items():
+        dice, _ = _encontrar(resto if grupo == "sabor" else n, opciones)
+        if dice:
+            salida[grupo] = frozenset(dice)
+    if tipos & _ENTRE_VINOS:
+        color, _ = _encontrar(n, _COLOR_DE_VINO)
+        if color:
+            salida["color_vino"] = frozenset(color)
+    return salida
+
+
+def choques(a: str, b: str) -> list[str]:
+    """Lo que dicen los dos nombres y no es lo mismo: el tipo de producto (si
+    no comparten ninguno), el sabor, la uva, el gas, la leche o el color del
+    vino. Vacío si no se contradicen."""
+    aa, ab = atributos(a), atributos(b)
+    salida = []
+    if "tipo" in aa and "tipo" in ab and not (aa["tipo"] & ab["tipo"]):
+        salida.append("tipo")
+    for grupo in ("gas", "leche", "uva", "sabor", "color_vino"):
+        if grupo in aa and grupo in ab and aa[grupo] != ab[grupo]:
+            salida.append(grupo)
+    return salida
 
 
 # El color también es la variante (Ivan, 03/12/2026: «variante: color, sabor
@@ -249,9 +348,14 @@ def faltan_en(palabras: list[str], nombre: str) -> list[str]:
 def _codigo_comparable(p: dict) -> str | None:
     """El código de barras que sirve para comparar entre cadenas: un GTIN de
     verdad y que no sea un número propio de la cadena (Ta-Ta)."""
-    if p.get("tienda") in TIENDAS_CON_CODIGO_PROPIO:
+    if p.get("ean"):
+        # Ta-Ta: el código de barras de su catálogo, aparte de su número
+        # propio (ver cruce_masivo.codigo_de).
+        codigo = codigo_util(p["ean"])
+    elif p.get("tienda") in TIENDAS_CON_CODIGO_PROPIO:
         return None
-    codigo = codigo_util(p.get("barcode"))
+    else:
+        codigo = codigo_util(p.get("barcode"))
     return codigo if codigo and es_gtin(codigo) else None
 
 
@@ -288,7 +392,9 @@ def puntaje(ti: dict, otro: dict) -> dict:
     if marca is not None:
         partes["marca"] = 100 if marca else 0
 
-    variante = variantes(ti["nombre"]) == variantes(otro["nombre"])
+    choca = choques(ti["nombre"], otro["nombre"])
+    detalle["choca"] = choca
+    variante = variantes(ti["nombre"]) == variantes(otro["nombre"]) and not choca
     detalle["variante"] = variante
     color = mismo_color(ti["nombre"], otro["nombre"], (ti.get("marca"), otro.get("marca")))
     detalle["color"] = color
@@ -327,6 +433,14 @@ def puntaje(ti: dict, otro: dict) -> dict:
     if faltan:
         total = min(total, TOPE_SI_FALTA_PALABRA)
     return {"total": round(total), "detalle": detalle}
+
+
+def parecido_del_nombre(c: dict) -> int:
+    """Para desempatar: con los topes, muchos candidatos quedan con el mismo
+    porcentaje (70, 55…) y ganaba el primero que había traído la búsqueda
+    («Postre Vainilla Serenito» por «Gelatina Manzana Verde Serenito»). Entre
+    dos con el mismo porcentaje, va primero el de nombre más parecido."""
+    return (c.get("detalle") or {}).get("nombre") or 0
 
 
 # ── Qué buscar en las cadenas ────────────────────────────────────────────────
@@ -681,13 +795,80 @@ def _miniatura(datos: bytes) -> bytes | None:
         # pedía unos 700 MB y tiraba el servidor.
         if img.width * img.height > MAX_PIXELES_FOTO:
             return None
-        img = img.convert("RGB")
+        img = _sobre_blanco(img)
         img.thumbnail((LADO_MINIATURA, LADO_MINIATURA))
         salida = io.BytesIO()
         img.save(salida, format="JPEG", quality=80)
         return salida.getvalue()
     except Exception:
         return None
+
+
+def _sobre_blanco(img):
+    """La imagen en RGB; si tiene partes transparentes (los PNG de algunas
+    cadenas), sobre fondo blanco: convertirla directo las dejaba negras."""
+    from PIL import Image
+
+    if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+        img = img.convert("RGBA")
+        fondo = Image.new("RGBA", img.size, (255, 255, 255, 255))
+        return Image.alpha_composite(fondo, img).convert("RGB")
+    return img.convert("RGB")
+
+
+# ── La huella de la foto ─────────────────────────────────────────────────────
+#
+# Ivan (07/12/2026), la ficha de cada cadena: muchas veces las cadenas usan
+# la misma foto del fabricante. Una huella de la foto (pHash: el dibujo de
+# las formas grandes, sin el margen blanco) dice sin IA si dos fotos son la
+# misma. Medido con pares del mismo código de barras (bebidas y lácteos):
+# a 6 o menos, el mismo producto en 19 de 56 (Ta-Ta) y 32 de 59 (El Dorado);
+# otro producto de la misma marca, en 2 de 56 y 1 de 59. Por eso sola no
+# decide: confirma, junto con el mismo código, tamaño y variante.
+MISMA_FOTO_HASTA = 6
+_LADO_HUELLA = 32
+_COSENOS = [
+    [math.cos(math.pi * (2 * x + 1) * u / (2 * _LADO_HUELLA)) * math.sqrt(2 / _LADO_HUELLA)
+     * (1 / math.sqrt(2) if u == 0 else 1) for x in range(_LADO_HUELLA)]
+    for u in range(8)
+]
+
+
+def huella_de_foto(datos: bytes | None) -> int | None:
+    """La huella (64 bits) de una foto, o None si no es una imagen."""
+    if not datos:
+        return None
+    from PIL import Image, ImageOps
+
+    try:
+        img = Image.open(io.BytesIO(datos))
+        if img.width * img.height > MAX_PIXELES_FOTO:
+            return None
+        img = _sobre_blanco(img).convert("L")
+        # Sin el blanco de alrededor: cada cadena le pone otro margen.
+        caja = ImageOps.invert(img).point(lambda v: 255 if v > 18 else 0).getbbox()
+        if caja:
+            img = img.crop(caja)
+        px = list(img.resize((_LADO_HUELLA, _LADO_HUELLA), Image.LANCZOS).getdata())
+    except Exception:
+        return None
+    n = _LADO_HUELLA
+    # La transformada del coseno de las 8×8 frecuencias más bajas.
+    filas = [[sum(px[y * n + x] * _COSENOS[u][x] for x in range(n)) for u in range(8)] for y in range(n)]
+    coef = [sum(filas[y][u] * _COSENOS[v][y] for y in range(n)) for v in range(8) for u in range(8)]
+    mediana = sorted(coef[1:])[len(coef[1:]) // 2]
+    bits = 0
+    for i, valor in enumerate(coef):
+        if valor > mediana:
+            bits |= 1 << i
+    return bits
+
+
+def misma_foto(a: int | None, b: int | None) -> bool | None:
+    """True si las dos huellas son de la misma foto; None si falta una."""
+    if a is None or b is None:
+        return None
+    return bin(a ^ b).count("1") <= MISMA_FOTO_HASTA
 
 
 async def miniatura_de(url: str | None, agente: str | None = None) -> bytes | None:
@@ -996,12 +1177,18 @@ async def buscar_gemelos(
     db=None,
     user_id=None,
     tope_segundos: float = TOPE_SEGUNDOS,
+    ficha: list[dict] | None = None,
 ) -> dict:
     """Busca el producto de Tienda en las `cadenas` (las de Buscar precios) y
     devuelve los candidatos de cada tienda con su porcentaje y, si se pudo,
     lo que dijo Doña Tina. `incluir`: un producto de una cadena que ya se
     sabe que hay que mirar (el que se eligió en Buscar precios o en una
-    lista), aunque la búsqueda no lo traiga."""
+    lista), aunque la búsqueda no lo traiga. `ficha`: el número del producto
+    en cada cadena, si ya se sabe ({grupo, codigo, como}, app/services/
+    fichas.py): ahí se busca primero por ese número y, si está confirmado,
+    ese es el sugerido, sin preguntarle a Doña Tina."""
+    from app.services import fichas
+
     ti = ti_como_dict(ti_producto)
     gtin = codigo_util(ti_producto.gtin)
     frec = frecuencias(cat) if cat else None
@@ -1011,6 +1198,13 @@ async def buscar_gemelos(
     if gtin and es_gtin(gtin):
         pedidos += [(gtin, c) for c in cadenas if c in CADENAS_QUE_BUSCAN_POR_CODIGO]
     pedidos += [(q, c) for q in consultas for c in cadenas]
+    # (tienda, número en la cadena) → cómo se confirmó, de la ficha.
+    por_ficha: dict[tuple[str, str], str] = {}
+    for f in ficha or ():
+        for t in fichas.tiendas_de(f["grupo"]):
+            if t in cadenas:
+                por_ficha[(t, str(f["codigo"]))] = f["como"]
+    pedidos = [(codigo, t) for t, codigo in por_ficha] + pedidos
 
     sin_tiempo: set[str] = set()
     respondieron: set[str] = set()
@@ -1028,6 +1222,9 @@ async def buscar_gemelos(
             sin_tiempo.add(cadena)
             return []
         respondieron.add(cadena)
+        if (cadena, termino) in por_ficha:
+            # Buscar un número trae también los que lo tienen adentro del suyo.
+            items = [it for it in items if str(it.get("sku") or "") == termino]
         if termino == gtin:
             # Si una cadena que busca por código trae un solo producto para el
             # EAN, es ese (como en «Solo este producto»); si trae varios, el
@@ -1048,9 +1245,11 @@ async def buscar_gemelos(
     for c in publicaciones.values():
         p = puntaje(ti, c)
         c.update(coincidencia=p["total"], detalle=p["detalle"])
-        if c["coincidencia"] >= MINIMO_PARA_MOSTRAR or (incluir and _clave_publicacion(c) == _clave_publicacion(incluir)):
+        c["ficha"] = por_ficha.get((c["tienda"], str(c.get("sku") or "")))
+        if (c["coincidencia"] >= MINIMO_PARA_MOSTRAR or c["ficha"]
+                or (incluir and _clave_publicacion(c) == _clave_publicacion(incluir))):
             candidatos.append(c)
-    candidatos.sort(key=lambda c: (c["tienda"], -c["coincidencia"]))
+    candidatos.sort(key=lambda c: (c["tienda"], not c["ficha"], -c["coincidencia"], -parecido_del_nombre(c)))
     por_tienda: dict[str, list[dict]] = {}
     for c in candidatos:
         por_tienda.setdefault(c["tienda"], [])
@@ -1061,7 +1260,7 @@ async def buscar_gemelos(
     # Las fotos: la de Tienda y la de cada publicación distinta (GDU, una
     # sola para Disco, Devoto y Géant), las de mayor puntaje primero.
     unicas: dict[str, list[dict]] = {}
-    for c in sorted(candidatos, key=lambda c: -c["coincidencia"]):
+    for c in sorted(candidatos, key=lambda c: (-c["coincidencia"], -parecido_del_nombre(c))):
         unicas.setdefault(_clave_publicacion(c), []).append(c)
     claves = list(unicas)[:TOPE_FOTOS_IA]
     links = await asyncio.gather(*(
@@ -1071,15 +1270,18 @@ async def buscar_gemelos(
         for c in unicas[k]:
             c["imagen"] = link
 
+    # Las tiendas donde la ficha ya dice cuál es: Doña Tina no las mira.
+    con_ficha = {c["tienda"] for c in candidatos if fichas.RANGO.get(c["ficha"], 0) >= fichas.CONFIRMADA_DESDE}
+    a_mirar = [k for k in claves if any(c["tienda"] not in con_ficha for c in unicas[k])]
     usage: list[dict] = []
     ia = "sin_permiso"
-    if usar_ia and candidatos:
+    if usar_ia and a_mirar:
         foto_ti_url = url_de_foto(ti_producto.foto, FOTO_TI_PARA_IA)
         fotos = await asyncio.gather(
             miniatura_de(foto_ti_url, _UA_TIENDA),
-            *(miniatura_para_ver(unicas[k][0].get("imagen")) for k in claves),
+            *(miniatura_para_ver(unicas[k][0].get("imagen")) for k in a_mirar),
         )
-        representantes = [unicas[k][0] for k in claves]
+        representantes = [unicas[k][0] for k in a_mirar]
         veredictos, usage = await mirar_con_dona_tina(
             ti, fotos[0], representantes, list(fotos[1:]), db=db, user_id=user_id,
         )
@@ -1087,7 +1289,7 @@ async def buscar_gemelos(
             ia = "fallo"
         else:
             ia = "usada"
-            for i, k in enumerate(claves):
+            for i, k in enumerate(a_mirar):
                 v = veredictos.get(i)
                 for c in unicas[k]:
                     c["ia"] = v["mismo"] if v else None
@@ -1108,18 +1310,23 @@ async def buscar_gemelos(
             c["como"] = "codigo" if c["detalle"].get("codigo") else "parecido"
             if c["ia"]:
                 c["como"] = "ia" if not c["detalle"].get("codigo") else "codigo"
+        de_la_ficha = [c for c in lista if fichas.RANGO.get(c["ficha"], 0) >= fichas.CONFIRMADA_DESDE]
+        if de_la_ficha:
+            de_la_ficha[0]["sugerido"], de_la_ficha[0]["como"] = True, "ficha"
+            continue
         if ia == "usada":
             elegibles = [c for c in lista if c["ia"]]
         else:
             elegibles = [c for c in lista if c["coincidencia"] >= SUGERIDO_SIN_IA and c["detalle"].get("tamano") is not False]
         if elegibles:
-            max(elegibles, key=lambda c: c["coincidencia"])["sugerido"] = True
+            max(elegibles, key=lambda c: (c["coincidencia"], parecido_del_nombre(c)))["sugerido"] = True
 
     encontradas = {cadena_de(c["tienda"]) for c in candidatos}
     for c in candidatos:
         c.pop("por_codigo", None)
         c["cadena"] = cadena_de(c["tienda"])
-    candidatos.sort(key=lambda c: (not c["sugerido"], c["cadena"], c["tienda"], -c["coincidencia"]))
+    candidatos.sort(key=lambda c: (not c["sugerido"], c["cadena"], c["tienda"], -c["coincidencia"],
+                                   -parecido_del_nombre(c)))
     return {
         "candidatos": candidatos,
         "consultas": consultas,
@@ -1263,19 +1470,23 @@ def propuestas_por_producto(texto: str) -> tuple[dict[str, list[dict]], int]:
             "barcode": f.get("barcode"), "marca": f.get("marca"), "url": f.get("url"),
             "sucursal_id": None if f.get("sucursal_id") is None else str(f["sucursal_id"]),
             "sucursal_nombre": f.get("sucursal_nombre"), "como": f.get("como"),
-            "imagen": f.get("imagen"), "foto": f.get("foto"),
+            "imagen": f.get("imagen"), "foto": f.get("foto"), "coincidencia": f.get("coincidencia"),
         })
     return por_sku, malas
 
 
 async def guardar_relacion(
     db, lista, ti_producto: Producto, *, productos: list[dict] = (), item_ids: list[int] = (),
-    como_por_item: dict[int, str] | None = None, user_id: int | None = None,
+    como_por_item: dict[int, str] | None = None, user_id: int | None = None, por_persona: bool = False,
 ):
     """Guarda (o completa) la relación del producto de Tienda en la `lista`:
     los `productos` de las otras cadenas entran como ítems de la lista (si ya
     estaban, se les pone la relación) y los `item_ids` de la lista se suman
-    tal cual. La lista pasa a ser «relacionada». Devuelve la relación."""
+    tal cual. La lista pasa a ser «relacionada». Devuelve la relación.
+
+    También quedan en la ficha (app/services/fichas.py), con cómo se
+    confirmaron: «persona» si los eligió una persona (`por_persona`)."""
+    from app.services import fichas
     from sqlalchemy import select
 
     from app.models.relacion import Relacion
@@ -1297,11 +1508,14 @@ async def guardar_relacion(
         select(WatchlistItem).where(WatchlistItem.watchlist_id == lista.id)
     )).scalars().all())
     pedidos = set(item_ids)
+    para_ficha: list[dict | None] = []
     for it in existentes:
         if it.id in pedidos:
             it.relacion_id = rel.id
             it.coincidencia = puntaje(ti, item_como_dict(it))["total"]
             it.como = (como_por_item or {}).get(it.id) or it.como or "a_mano"
+            para_ficha.append(fichas.fila_de(ti_producto.sku, {**item_como_dict(it), "coincidencia": it.coincidencia},
+                                             "persona" if por_persona else it.como))
 
     nuevos = []
     for p in productos:
@@ -1309,6 +1523,8 @@ async def guardar_relacion(
         coincidencia = puntaje(ti, {**p, "por_codigo": como == "codigo"})["total"]
         imagen = p.get("imagen") if _es_link_web(p.get("imagen")) and len(p["imagen"]) <= 500 else None
         foto = _foto_distinta(p.get("foto"))
+        para_ficha.append(fichas.fila_de(ti_producto.sku, {**p, "coincidencia": coincidencia},
+                                         "persona" if por_persona else como))
         ya = next((it for it in existentes if _mismo_item(it, p)), None)
         if ya:
             ya.relacion_id, ya.coincidencia, ya.como = rel.id, coincidencia, como
@@ -1335,6 +1551,7 @@ async def guardar_relacion(
         if it.precio_actual is not None:
             db.add(WatchlistPrecioHistorial(watchlist_item_id=it.id, precio=it.precio_actual, moneda=it.moneda,
                                             sucursal_id=it.sucursal_id))
+    await fichas.anotar(db, para_ficha)
     lista.tipo = "relacionada"
     return rel
 
@@ -1455,10 +1672,12 @@ async def relacionar_lista(db, lista, cat: Catalogo, *, usar_ia: bool, user_id: 
     TOPE_ITEMS_LISTA), el mismo de Tienda Inglesa. Primero por el código de
     barras (si todo lo demás coincide); el resto se lo pregunta a Doña Tina
     de a TANDA_LISTA, con los productos de Tienda más parecidos de cada uno.
-    Los que caen en el mismo producto de Tienda quedan en la misma relación."""
+    Los que caen en el mismo producto de Tienda quedan en la misma relación.
+    Antes que nada, la ficha (app/services/fichas.py)."""
     from sqlalchemy import select
 
     from app.models.watchlist_item import WatchlistItem
+    from app.services import fichas
 
     sueltos = list((await db.execute(
         select(WatchlistItem).where(WatchlistItem.watchlist_id == lista.id, WatchlistItem.relacion_id.is_(None))
@@ -1466,11 +1685,22 @@ async def relacionar_lista(db, lista, cat: Catalogo, *, usar_ia: bool, user_id: 
     )).scalars().all())
     tanda_total, quedan = sueltos[:TOPE_ITEMS_LISTA], max(0, len(sueltos) - TOPE_ITEMS_LISTA)
     productos = [item_como_dict(it) for it in tanda_total]
-    opciones = await asyncio.to_thread(lambda: [opciones_ti(cat, p) for p in productos])
-
+    # Primero la ficha: si el número del producto en su cadena ya está
+    # relacionado con un SKU de Tienda, es ese, sin buscar ni preguntar.
+    de_ficha = await fichas.skus_de(db, [(p["tienda"], p.get("sku")) for p in productos])
     elegidos: dict[int, tuple[str, str]] = {}  # índice → (sku de Tienda, cómo)
+    for i, p in enumerate(productos):
+        f = de_ficha.get((p["tienda"], (p.get("sku") or "").strip()))
+        if f and f.ti_sku in cat.por_sku:
+            elegidos[i] = (f.ti_sku, "ficha")
+    opciones = await asyncio.to_thread(
+        lambda: [[] if i in elegidos else opciones_ti(cat, p) for i, p in enumerate(productos)]
+    )
+
     preguntar: list[int] = []
     for i, ops in enumerate(opciones):
+        if i in elegidos:
+            continue
         if _seguro_sin_ia(ops):
             elegidos[i] = (ops[0][0].sku, "codigo")
         elif ops:

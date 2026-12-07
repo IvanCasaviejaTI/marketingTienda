@@ -6,16 +6,18 @@
 // Se busca por nombre, por SKU o pegando una lista de SKUs de un Excel. Las
 // fotos chicas (300×200) se piden recién cuando se ven; la grande (1200×900)
 // al abrir un producto. El servidor: backend/app/services/productos_ti.py.
+// La ficha (07/12/2026): el número de cada producto en las otras cadenas, en
+// el detalle y entera en Excel (backend/app/services/fichas.py).
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Download, ImageOff, Loader2, Lock, PackageSearch, Search, X } from "lucide-react";
+import { Download, FileSpreadsheet, ImageOff, Loader2, Lock, PackageSearch, Search, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
-import { productosTiApi, type BusquedaProductosTi, type ProductoTi } from "@/lib/api";
+import { fichasApi, productosTiApi, type BusquedaProductosTi, type FilaFicha, type ProductoTi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
-import { horaDeActualizado, pegar, textoBajarFotos } from "@/lib/precios/productosTi";
+import { COMO_EN_LA_FICHA, horaDeActualizado, linkWeb, nombreDeGrupo, pegar, textoBajarFotos } from "@/lib/precios/productosTi";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
 
 // Con responseType "blob", el error del servidor también llega como Blob.
@@ -103,6 +105,59 @@ function Tarjeta({ p, abrir }: { p: ProductoTi; abrir: () => void }) {
   );
 }
 
+// El número del producto en cada cadena (Ivan, 07/12/2026: «el número que
+// tenga cada uno de los lugares… para distinguir sus propios productos»).
+function EnOtrasCadenas({ sku }: { sku: string }) {
+  const [filas, setFilas] = useState<FilaFicha[] | null>(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let vigente = true;
+    fichasApi.de([sku])
+      .then(({ data }) => { if (vigente) setFilas(data.fichas[sku] ?? []); })
+      .catch(() => { if (vigente) setError(true); });
+    return () => { vigente = false; };
+  }, [sku]);
+
+  return (
+    <div className="border-t border-slate-100 px-4 py-3 dark:border-slate-800">
+      <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">En otras cadenas</p>
+      {error ? (
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">No se pudo traer la ficha. Probá de nuevo en un rato.</p>
+      ) : filas === null ? (
+        <Loader2 size={16} className="mt-2 animate-spin text-slate-400" aria-label="Cargando" />
+      ) : filas.length === 0 ? (
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Todavía no está relacionado con ninguna cadena.</p>
+      ) : (
+        <ul className="mt-1 divide-y divide-slate-100 dark:divide-slate-800">
+          {filas.map((f) => (
+            <li key={f.grupo} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5 text-sm">
+              <span className="w-full shrink-0 text-xs text-slate-500 sm:w-44 dark:text-slate-400">{nombreDeGrupo(f.grupo)}</span>
+              <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">{f.codigo}</span>
+              <a
+                href={linkWeb(f.url)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-w-0 flex-1 truncate text-slate-700 hover:text-brand-600 dark:text-slate-200 dark:hover:text-brand-400"
+                title={f.nombre}
+              >
+                {f.nombre}
+              </a>
+              <span
+                className={f.confirmada
+                  ? "text-[11px] text-emerald-700 dark:text-emerald-400"
+                  : "rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-950/50 dark:text-amber-400"}
+              >
+                {COMO_EN_LA_FICHA[f.como] ?? f.como}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function Detalle({ p, cerrar }: { p: ProductoTi; cerrar: () => void }) {
   const [bajando, setBajando] = useState(false);
 
@@ -134,7 +189,7 @@ function Detalle({ p, cerrar }: { p: ProductoTi; cerrar: () => void }) {
       aria-modal="true"
       aria-label={p.nombre}
     >
-      <div className="card relative w-full max-w-3xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+      <div className="card relative max-h-[95vh] w-full max-w-3xl overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <button type="button" onClick={cerrar} className="btn-ghost absolute right-2 top-2 z-10 !p-1.5" aria-label="Cerrar">
           <X size={18} />
         </button>
@@ -158,6 +213,7 @@ function Detalle({ p, cerrar }: { p: ProductoTi; cerrar: () => void }) {
             )}
           </div>
         </div>
+        <EnOtrasCadenas sku={p.sku} />
       </div>
     </div>,
     document.body,
@@ -167,6 +223,9 @@ function Detalle({ p, cerrar }: { p: ProductoTi; cerrar: () => void }) {
 export default function ProductosTiendaInglesaPage() {
   const { user } = useCurrentUser();
   const puede = hasPermission(user, "precios.productos_ti");
+  const esAdmin = hasPermission(user, "platform.admin");
+  const [bajandoFicha, setBajandoFicha] = useState(false);
+  const [cargandoFicha, setCargandoFicha] = useState(false);
   const [q, setQ] = useState("");
   const [busqueda, setBusqueda] = useState<BusquedaProductosTi | null>(null);
   const [buscado, setBuscado] = useState("");
@@ -240,6 +299,35 @@ export default function ProductosTiendaInglesaPage() {
     }
   };
 
+  const bajarFicha = async () => {
+    setBajandoFicha(true);
+    try {
+      const { data } = await fichasApi.excel();
+      guardar(data, `ficha-de-cadenas-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (err) {
+      toast.error(await detalleDelError(err, "No se pudo bajar la ficha."));
+    } finally {
+      setBajandoFicha(false);
+    }
+  };
+
+  // Solo administradores: el ficha.jsonl de la corrida masiva.
+  const cargarFicha = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const archivo = e.target.files?.[0];
+    e.target.value = "";
+    if (!archivo) return;
+    setCargandoFicha(true);
+    try {
+      const { data } = await fichasApi.cargar(archivo);
+      toast.success(`Ficha cargada: ${data.cargadas.toLocaleString("es-UY")} números de cadenas. `
+        + `Hay ${data.skus.toLocaleString("es-UY")} productos con ficha.`);
+    } catch (err) {
+      toast.error(extractErrorDetail(err, "No se pudo cargar la ficha."));
+    } finally {
+      setCargandoFicha(false);
+    }
+  };
+
   const alPegar = (e: React.ClipboardEvent<HTMLInputElement>) => {
     const pegado = e.clipboardData.getData("text");
     if (!/[\r\n\t]/.test(pegado)) return; // texto común: que lo pegue el navegador
@@ -255,11 +343,32 @@ export default function ProductosTiendaInglesaPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 animate-fade-in">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Productos Tienda Inglesa</h1>
-        <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-          Todo el catálogo del e-commerce con su precio y su foto. Se actualiza solo cada 6 horas.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Productos Tienda Inglesa</h1>
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+            Todo el catálogo del e-commerce con su precio y su foto. Se actualiza solo cada 6 horas.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {esAdmin && (
+            <label className={`btn-ghost flex cursor-pointer items-center gap-2 ${cargandoFicha ? "pointer-events-none opacity-60" : ""}`}>
+              {cargandoFicha ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
+              {cargandoFicha ? "Cargando la ficha…" : "Cargar la ficha"}
+              <input type="file" accept=".jsonl,.json,.txt" className="sr-only" onChange={cargarFicha} disabled={cargandoFicha} />
+            </label>
+          )}
+          <button
+            type="button"
+            onClick={bajarFicha}
+            disabled={bajandoFicha}
+            className="btn-secondary flex items-center gap-2"
+            title="El número de cada producto en GDU, Ta-Ta, El Dorado y las demás cadenas"
+          >
+            {bajandoFicha ? <Loader2 size={16} className="animate-spin" /> : <FileSpreadsheet size={16} />}
+            {bajandoFicha ? "Armando el Excel…" : "Bajar la ficha (Excel)"}
+          </button>
+        </div>
       </div>
 
       <form onSubmit={buscar} className="flex gap-2">

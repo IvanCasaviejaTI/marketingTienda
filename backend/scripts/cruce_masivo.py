@@ -60,8 +60,13 @@ def grupo_de(tienda: str) -> str:
 def codigo_cruzable(codigo, tienda: str | None = None) -> str | None:
     """El código de barras si sirve para cruzar cadenas: un GTIN de verdad,
     que no sea de balanza ni de circulación interna (EAN-13 que empieza con
-    2) y que no sea un número propio de la cadena (Ta-Ta)."""
+    2 o con cuatro ceros, como los internos de Ta-Ta: «0000247796000») y que
+    no sea un número propio de la cadena (el «barcode» que trae el buscador
+    de Ta-Ta; su código de barras de verdad viene aparte, ver codigo_de)."""
     if tienda in TIENDAS_CON_CODIGO_PROPIO:
+        return None
+    crudo = "".join(ch for ch in str(codigo or "") if ch.isdigit())
+    if len(crudo) == 13 and crudo.startswith("0000"):
         return None
     n = codigo_util(codigo)
     if not n or not es_gtin(n):
@@ -71,20 +76,30 @@ def codigo_cruzable(codigo, tienda: str | None = None) -> str | None:
     return n
 
 
+def codigo_de(pub: dict) -> str | None:
+    """El código de barras de una publicación para cruzar. El de Ta-Ta viene
+    en «ean» (de su catálogo, tata_graphql.codigos_de_barras): su «barcode»
+    es su número propio."""
+    if pub.get("ean"):
+        return codigo_cruzable(pub["ean"])
+    return codigo_cruzable(pub.get("barcode"), pub.get("tienda"))
+
+
 def _distintos(a: str, b: str) -> bool:
-    """Si dos nombres son productos distintos (otro tamaño u otro producto),
-    no la misma cosa escrita de otra forma."""
-    if rel.mismo_tamano(a, b) is False or rel.variantes(a) != rel.variantes(b) or rel.mismo_color(a, b) is False:
+    """Si dos nombres son productos distintos (otro tamaño, otro sabor u otro
+    producto), no la misma cosa escrita de otra forma."""
+    if (rel.mismo_tamano(a, b) is False or rel.variantes(a) != rel.variantes(b) or rel.mismo_color(a, b) is False
+            or rel.choques(a, b)):
         return True
     return parecido(a, b) < 70
 
 
 def codigos_genericos(publicaciones: list[dict]) -> set[str]:
     """Los códigos que en un mismo catálogo llevan productos distintos.
-    `publicaciones`: {"nombre", "barcode", "tienda"?}."""
+    `publicaciones`: {"nombre", "barcode", "tienda"?, "ean"?}."""
     por_codigo: dict[str, list[str]] = defaultdict(list)
     for p in publicaciones:
-        c = codigo_cruzable(p.get("barcode"), p.get("tienda"))
+        c = codigo_de(p)
         if c:
             por_codigo[c].append(p["nombre"])
     genericos = set()
@@ -135,7 +150,7 @@ class Indice:
             palabras: dict[str, list[int]] = defaultdict(list)
             for i in idxs:
                 p = self.pubs[i]
-                c = codigo_cruzable(p.get("barcode"), p["tienda"])
+                c = codigo_de(p)
                 if c and c not in self.genericos[g]:
                     codigos[c].append(i)
                 for w in set(rel._palabras(p["nombre"]) + rel._palabras(p.get("marca") or "")):
@@ -183,13 +198,14 @@ def clasificar(puntuados: list[dict]) -> tuple[str, list[dict]]:
     `puntuados`: cada uno con «total» y «detalle» (relacionados.puntaje)."""
     if not puntuados:
         return "nada", []
-    orden = sorted(puntuados, key=lambda c: (c["detalle"].get("codigo") is not True, -c["total"]))
+    orden = sorted(puntuados, key=lambda c: (c["detalle"].get("codigo") is not True, -c["total"],
+                                             -rel.parecido_del_nombre(c)))
     dudosos = [c for c in orden
                if (c["total"] >= DUDOSO_DESDE and (c["detalle"].get("nombre") or 0) >= NOMBRE_MINIMO)
                or (c["detalle"].get("codigo") is True and c["total"] >= DUDOSO_CON_CODIGO_DESDE)]
     if dudosos:
         return "dudoso", dudosos[:DUDOSOS_POR_CADENA]
-    return "nada", sorted(orden, key=lambda c: -c["total"])[:1]
+    return "nada", sorted(orden, key=lambda c: (-c["total"], -rel.parecido_del_nombre(c)))[:1]
 
 
 def _como_ti(p, marca_feed: str | None, frec) -> dict:
@@ -211,10 +227,10 @@ def cruzar_uno(indice: Indice, p, marca_feed: str | None = None) -> dict:
         puntuados = []
         for i in indice.candidatos(g, p.nombre, ti["marca"], codigo_ti):
             pub = indice.pubs[i]
-            codigo = codigo_cruzable(pub.get("barcode"), pub["tienda"])
+            codigo = codigo_de(pub)
             if codigo in indice.genericos.get(g, ()):
                 codigo = None
-            otro = {**pub, "barcode": codigo,
+            otro = {**pub, "barcode": codigo, "ean": codigo if pub.get("ean") else None,
                     "distintivas": rel.distintivas(pub["nombre"], pub.get("marca"), indice.frec)}
             r = rel.puntaje(ti_para_puntaje, otro)
             if r["total"] >= DUDOSO_CON_CODIGO_DESDE:
@@ -237,11 +253,35 @@ def ref_de(pub: dict) -> str:
 def _publicacion(pub: dict, i: int) -> dict:
     return {
         "clave": i, "ref": ref_de(pub), "grupo": pub["grupo"], "tienda": pub["tienda"], "sku": pub.get("sku"),
-        "nombre": pub["nombre"], "marca": pub.get("marca"), "barcode": pub.get("barcode"),
+        "nombre": pub["nombre"], "marca": pub.get("marca"), "barcode": pub.get("barcode"), "ean": pub.get("ean"),
         "precio": pub.get("precio"), "precio_lista": pub.get("precio_lista"), "moneda": pub.get("moneda"),
         "url": pub.get("url"), "sucursal_id": pub.get("sucursal_id"), "sucursal_nombre": pub.get("sucursal_nombre"),
         "sucursales": pub.get("sucursales"), "miembros": pub.get("miembros"),
     }
+
+
+# ── La huella de la foto (sin Doña Tina) ─────────────────────────────────────
+
+def se_confirma_con_huella(c: dict) -> bool:
+    """Si un candidato puede confirmarse con la huella de la foto, sin Doña
+    Tina: el mismo código de barras (que no es genérico), el mismo tamaño (o
+    uno no lo dice), la misma variante y nada que se contradiga. Ivan
+    (03/12/2026): «el código de barras nunca decide solo»; acá decide junto
+    con la foto, que es lo que mira Doña Tina."""
+    d = c.get("detalle") or {}
+    return (d.get("codigo") is True and d.get("tamano") is not False and d.get("variante") is True
+            and d.get("color") is not False and not d.get("choca"))
+
+
+def confirmar_con_huella(candidatos: list[dict], huella_ti: int | None, huellas: list[int | None]) -> dict[int, dict]:
+    """{índice: veredicto} de los candidatos que la huella confirma (ver
+    se_confirma_con_huella y relacionados.misma_foto)."""
+    salida = {}
+    for i, (c, h) in enumerate(zip(candidatos, huellas)):
+        if se_confirma_con_huella(c) and rel.misma_foto(huella_ti, h):
+            salida[i] = {"mismo": True, "foto": "igual", "huella": True,
+                         "por_que": "Mismo código de barras, tamaño y variante, y la misma foto."}
+    return salida
 
 
 # ── Lo que se propone relacionar ─────────────────────────────────────────────
@@ -274,8 +314,10 @@ def relaciones_de(fila: dict, ia: dict | None) -> list[dict]:
                      and (v.get("mismo") or (c["total"] >= DUDOSO_DESDE
                                              and (c["detalle"].get("nombre") or 0) >= NOMBRE_MINIMO))]
         if con_fotos:
-            elegido, v = max(con_fotos, key=lambda cv: cv[0]["total"])
-            como = "ia"
+            elegido, v = max(con_fotos, key=lambda cv: (cv[0]["total"], rel.parecido_del_nombre(cv[0])))
+            # «foto»: mismo código, tamaño y variante, y la misma foto (la
+            # huella, sin Doña Tina: confirmar_con_huella).
+            como = "foto" if v.get("huella") else "ia"
         elif sin_fotos:
             elegido, v = max(sin_fotos, key=lambda cv: (bool(cv[1].get("mismo")), cv[0]["total"]))
             como = "revisar"
@@ -285,7 +327,8 @@ def relaciones_de(fila: dict, ia: dict | None) -> list[dict]:
             salida.append({
                 "ti_sku": fila["sku"], "ti_nombre": fila["nombre"], "grupo": g, "cadena": m["tienda"],
                 "id_cadena": elegido.get("sku"), "url": m.get("url"), "nombre": elegido["nombre"],
-                "marca": elegido.get("marca"), "barcode": elegido.get("barcode"), "precio": m.get("precio"),
+                "marca": elegido.get("marca"), "barcode": elegido.get("ean") or elegido.get("barcode"),
+                "precio": m.get("precio"),
                 "precio_lista": m.get("precio_lista"), "moneda": m.get("moneda"),
                 "sucursal_id": m.get("sucursal_id"), "sucursal_nombre": m.get("sucursal_nombre"),
                 "coincidencia": elegido["total"], "mismo_codigo": elegido["detalle"].get("codigo") is True,

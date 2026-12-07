@@ -6,13 +6,25 @@ directamente con los 53.000 productos que tenemos de tienda inglesa… y ya
 formar de una buena vez por todas las listas de monitoreo relacionadas». Y
 sobre cómo: «hace todo el cruce. Doña Tina solo con los dudosos».
 
-Cuatro pasos, cada uno con lo del anterior en disco (así una prueba no rebaja
+Los pasos, cada uno con lo del anterior en disco (así una prueba no rebaja
 nada):
 
-    python scripts/relacionar_todo.py bajar  --dir D [--cadenas GDU Ta-Ta ...]
-    python scripts/relacionar_todo.py cruzar --dir D [--muestra 500 | --skus F | --todos]
-    python scripts/relacionar_todo.py mirar  --dir D [--tope-usd 3] [--paralelo 6] [--tandas 1 2] [--estimar]
+    python scripts/relacionar_todo.py bajar   --dir D [--cadenas GDU Ta-Ta ...]
+    python scripts/relacionar_todo.py cruzar  --dir D [--muestra 500 | --skus F | --todos]
+    python scripts/relacionar_todo.py huellas --dir D [--paralelo 8]
+    python scripts/relacionar_todo.py mirar   --dir D [--tope-usd 3] [--paralelo 6] [--tandas 1 2] [--estimar]
     python scripts/relacionar_todo.py propuestas --dir D
+    python scripts/relacionar_todo.py ficha   --dir D
+
+Ivan (07/12/2026), sin la planilla de pricing («hacé de cuenta que la biblia
+no existe») y con la ficha como resultado: «la idea es que vos encuentres el
+número que tenga cada uno de los lugares… y nosotros utilizando ese número
+poder relacionarlo con el SKU que tenemos de tienda inglesa». Lo que cambió:
+el código de barras de verdad de Ta-Ta (su catálogo, paso «codigos», ya
+dentro de «bajar»), lo que se contradice no es el mismo (tipo, sabor, uva,
+gas, grasa: relacionados.choques), el desempate por el nombre más parecido,
+la huella de la foto (paso «huellas»: confirma sin Doña Tina lo del mismo
+código, tamaño y variante con la misma foto) y la ficha (paso «ficha»).
 
 El re-piloto (03/12/2026, 500 de food y groceries con stock, todo con
 Doña Tina y las fotos, sucursal de referencia de Montevideo): 71 % con al
@@ -44,9 +56,14 @@ propia US$ 2 (US$ 127, ~12 h); los 53.058, US$ 222 (~22 h). Cruzar los
 4. **propuestas**: junta las dos cosas en D/propuestas.jsonl: las relaciones
    propuestas (SKU de Tienda, cadena, id del producto en la cadena, link,
    nombre, precio, puntaje y cómo: «ia» si Doña Tina dijo que sí con las dos
-   fotos, «revisar» si le faltó una). El código de barras nunca relaciona
-   solo (Ivan, 03/12/2026). El archivo se carga en una lista desde la
-   pestaña Relacionadas, «Cargar relaciones (archivo)».
+   fotos, «foto» si lo confirmó la huella, «revisar» si le faltó una). El
+   código de barras nunca relaciona solo (Ivan, 03/12/2026). El archivo se
+   carga en una lista desde la pestaña Relacionadas, «Cargar relaciones
+   (archivo)».
+5. **ficha**: de las propuestas, D/ficha.xlsx (el número de cada cadena por
+   SKU, como la planilla de pricing) y D/ficha.jsonl, que se carga en Core
+   Tienda desde Productos Tienda Inglesa, «Cargar la ficha» (sin listas ni
+   chequeo diario; ver app/services/fichas.py).
 
 Nada de esto escribe en la base de producción: la carga es otro paso.
 """
@@ -249,7 +266,36 @@ def bajar(carpeta: Path, cadenas: list[str]) -> int:
             fallaron += 1
             salida.cerrar(False)
             log.error("%s: se cortó — %s", cadena, exc, exc_info=True)
+            continue
+        if cadena == "Ta-Ta":
+            codigos_de_tata(carpeta)
     return 1 if fallaron else 0
+
+
+def codigos_de_tata(carpeta: Path) -> int:
+    """Le agrega a cada producto de Ta-Ta (cadenas/Ta-Ta.jsonl) su código de
+    barras, en «ean», del catálogo de Ta-Ta (tata_graphql.codigos_de_barras):
+    su buscador trae solo su número propio. Se puede correr sola sobre una
+    bajada que ya está (paso «codigos»)."""
+    from app.services.scraper import tata_graphql as tata
+
+    ruta = carpeta / "cadenas" / "Ta-Ta.jsonl"
+    if not ruta.exists():
+        log.warning("codigos: no está %s (bajar Ta-Ta primero)", ruta)
+        return 1
+    filas = [json.loads(l) for l in ruta.open(encoding="utf-8") if l.strip()]
+    t0 = time.time()
+    eans = tata.codigos_de_barras([f.get("sku") for f in filas])
+    for f in filas:
+        f["ean"] = eans.get(str(f.get("sku")))
+    temporal = ruta.with_suffix(".tmp")
+    with temporal.open("w", encoding="utf-8") as out:
+        for f in filas:
+            out.write(json.dumps(f, ensure_ascii=False) + "\n")
+    temporal.replace(ruta)
+    log.info("Ta-Ta: código de barras de %s de %s productos en %.0f s", f"{len(eans):,}", f"{len(filas):,}",
+             time.time() - t0)
+    return 0
 
 
 # ── 2. Cruzar ────────────────────────────────────────────────────────────────
@@ -317,6 +363,7 @@ def leer_cadenas(carpeta: Path) -> list[dict]:
                     "moneda": r.get("moneda") or "UYU", "url": r.get("url"),
                     "sucursal_id": r.get("sucursal_id"), "sucursal_nombre": r.get("sucursal"),
                     "sucursales": r.get("sucursales") or 1, "categoria": r.get("categoria"),
+                    "ean": r.get("ean"),
                 })
     return salida
 
@@ -377,12 +424,35 @@ def cruzar(carpeta: Path, muestra: int | None, todos: bool, skus: Path | None = 
 
 # ── 3. Mirar (Doña Tina, solo los dudosos) ───────────────────────────────────
 
-def _dudosos(fila: dict, vistos: set) -> list[dict]:
+def _dudosos(fila: dict, vistos: set, resueltos: set = frozenset()) -> list[dict]:
     """Los candidatos dudosos de un producto que Doña Tina todavía no miró.
     Se reconocen por `ref` (cadena y número de producto), no por su lugar en
-    el índice: así lo que ya miró sirve aunque se vuelvan a bajar las cadenas."""
-    return [c for cadena in fila["cadenas"].values() if cadena["estado"] == "dudoso"
+    el índice: así lo que ya miró sirve aunque se vuelvan a bajar las cadenas.
+    Los de una cadena que ya quedó confirmada (`resueltos`: SKU y cadena; por
+    ejemplo con la huella de la foto) no se miran."""
+    return [c for g, cadena in fila["cadenas"].items() if cadena["estado"] == "dudoso"
+            and (fila["sku"], g) not in resueltos
             for c in cadena["candidatos"] if (fila["sku"], c["ref"]) not in vistos]
+
+
+def lo_ya_mirado(carpeta: Path) -> tuple[set, set, float]:
+    """De ia.jsonl: los (SKU, candidato) ya mirados, las (SKU, cadena) ya
+    confirmadas con las dos fotos y lo gastado."""
+    vistos, resueltos, gastado = set(), set(), 0.0
+    ruta_ia = carpeta / "ia.jsonl"
+    if ruta_ia.exists():
+        for l in ruta_ia.open(encoding="utf-8"):
+            r = json.loads(l)
+            gastado += _gasto(r)
+            if r["fallo"]:
+                continue
+            for v in r["veredictos"]:
+                if not v.get("ref"):
+                    continue
+                vistos.add((r["sku"], v["ref"]))
+                if v.get("mismo") and v.get("foto") in ("igual", "distinta"):
+                    resueltos.add((r["sku"], v["ref"].split(":", 1)[0]))
+    return vistos, resueltos, gastado
 
 
 def costo_estimado(candidatos: int) -> float:
@@ -390,14 +460,14 @@ def costo_estimado(candidatos: int) -> float:
     return COSTO_POR_CONSULTA + COSTO_POR_CANDIDATO * candidatos if candidatos else 0.0
 
 
-def estimar_tandas(filas: list[dict], vistos: set = frozenset()) -> dict[int, dict]:
+def estimar_tandas(filas: list[dict], vistos: set = frozenset(), resueltos: set = frozenset()) -> dict[int, dict]:
     """Por tanda: productos, cuántos tienen dudosos sin mirar, cuántos
     candidatos y lo que costaría mirarlos."""
     salida = {t: {"productos": 0, "con_dudosos": 0, "candidatos": 0, "usd": 0.0} for t in TANDAS}
     for f in filas:
         t = salida[f.get("tanda") or 3]
         t["productos"] += 1
-        n = len(_dudosos(f, vistos))
+        n = len(_dudosos(f, vistos, resueltos))
         if n:
             t["con_dudosos"] += 1
             t["candidatos"] += n
@@ -405,13 +475,13 @@ def estimar_tandas(filas: list[dict], vistos: set = frozenset()) -> dict[int, di
     return salida
 
 
-async def _mirar_uno(fila: dict, cat_por_sku: dict, vistos: set) -> dict:
+async def _mirar_uno(fila: dict, cat_por_sku: dict, vistos: set, resueltos: set = frozenset()) -> dict:
     from app.services import relacionados as rel
     from app.services.productos_ti import url_de_foto
 
     p = cat_por_sku[fila["sku"]]
     ti = rel.ti_como_dict(p)
-    dudosos = _dudosos(fila, vistos)
+    dudosos = _dudosos(fila, vistos, resueltos)
     links = await asyncio.gather(*(rel.foto_de_publicacion(c["url"], c.get("sku"), c["nombre"]) for c in dudosos))
     fotos = await asyncio.gather(
         rel.miniatura_de(url_de_foto(p.foto, rel.FOTO_TI_PARA_IA), rel._UA_TIENDA) if p.foto else asyncio.sleep(0),
@@ -445,17 +515,10 @@ async def _mirar(carpeta: Path, tope_usd: float, paralelo: int, tandas: list[int
     filas = [json.loads(l) for l in (carpeta / "cruce.jsonl").open(encoding="utf-8")]
     # Se retoma por candidato: si el cruce cambió (otra regla), solo se mira
     # lo que no se miró. Lo que falló se vuelve a mirar.
-    vistos: set = set()
-    gastado = 0.0
+    vistos, resueltos, gastado = lo_ya_mirado(carpeta)
     ruta_ia = carpeta / "ia.jsonl"
-    if ruta_ia.exists():
-        for l in ruta_ia.open(encoding="utf-8"):
-            r = json.loads(l)
-            gastado += _gasto(r)
-            if not r["fallo"]:
-                vistos |= {(r["sku"], v["ref"]) for v in r["veredictos"] if v.get("ref")}
     elegidas = sorted(tandas or TANDAS)
-    estimado = estimar_tandas(filas, vistos)
+    estimado = estimar_tandas(filas, vistos, resueltos)
     for t in elegidas:
         e = estimado[t]
         log.info("tanda %d (%s): %s productos, %s con dudosos sin mirar (%s candidatos): ~US$ %.2f",
@@ -470,7 +533,7 @@ async def _mirar(carpeta: Path, tope_usd: float, paralelo: int, tandas: list[int
     t0 = time.time()
     with ruta_ia.open("a", encoding="utf-8") as f:
         for t in elegidas:
-            pendientes = [x for x in filas if (x.get("tanda") or 3) == t and _dudosos(x, vistos)]
+            pendientes = [x for x in filas if (x.get("tanda") or 3) == t and _dudosos(x, vistos, resueltos)]
             if not pendientes:
                 continue
             log.info("=== tanda %d (%s): %d productos ===", t, TANDAS[t], len(pendientes))
@@ -481,7 +544,7 @@ async def _mirar(carpeta: Path, tope_usd: float, paralelo: int, tandas: list[int
                                 tope_usd, len(pendientes) - i, t)
                     break
                 lote = pendientes[i:i + paralelo]
-                resultados = await asyncio.gather(*(_mirar_uno(x, cat_por_sku, vistos) for x in lote),
+                resultados = await asyncio.gather(*(_mirar_uno(x, cat_por_sku, vistos, resueltos) for x in lote),
                                                   return_exceptions=True)
                 for x, r in zip(lote, resultados):
                     if isinstance(r, Exception):
@@ -496,6 +559,69 @@ async def _mirar(carpeta: Path, tope_usd: float, paralelo: int, tandas: list[int
             if gastado >= tope_usd:
                 break
     log.info("Doña Tina: US$ %.3f en %.0f s", gastado, time.time() - t0)
+    return 0
+
+
+# ── 3a. La huella de la foto (antes de Doña Tina, sin gastar) ────────────────
+
+async def _huella_uno(fila: dict, cat_por_sku: dict, vistos: set, resueltos: set) -> dict | None:
+    """Los candidatos de un producto que se pueden confirmar con la huella
+    (cruce_masivo.se_confirma_con_huella): baja la foto de Tienda y la de cada
+    uno, y devuelve lo que confirmó, como un veredicto más de ia.jsonl (sin
+    costo). Lo que no confirma queda para Doña Tina."""
+    import cruce_masivo as cm
+    from app.services import relacionados as rel
+    from app.services.productos_ti import url_de_foto
+
+    p = cat_por_sku.get(fila["sku"])
+    candidatos = [c for c in _dudosos(fila, vistos, resueltos) if cm.se_confirma_con_huella(c)]
+    if p is None or not p.foto or not candidatos:
+        return None
+    foto_ti = await rel.miniatura_de(url_de_foto(p.foto, rel.FOTO_TI_PARA_IA), rel._UA_TIENDA)
+    huella_ti = rel.huella_de_foto(foto_ti)
+    if huella_ti is None:
+        return None
+    links = await asyncio.gather(*(rel.foto_de_publicacion(c["url"], c.get("sku"), c["nombre"]) for c in candidatos))
+    fotos = await asyncio.gather(*(rel.miniatura_para_ver(link) for link in links))
+    confirmados = cm.confirmar_con_huella(candidatos, huella_ti, [rel.huella_de_foto(f) for f in fotos])
+    if not confirmados:
+        return None
+    return {
+        "sku": fila["sku"], "huella": True, "fallo": False, "usage": [], "fotos": sum(1 for f in fotos if f),
+        "veredictos": [{"tienda": candidatos[i]["tienda"], "ref": candidatos[i]["ref"], "imagen": links[i],
+                        "foto_ti": True, "foto_cadena": True, **v} for i, v in confirmados.items()],
+    }
+
+
+async def _huellas(carpeta: Path, paralelo: int) -> int:
+    """Confirma con la huella de la foto lo que se puede, antes de Doña Tina,
+    y lo deja en ia.jsonl (sin costo): así «mirar» no lo paga."""
+    import cruce_masivo as cm
+
+    filas = [json.loads(l) for l in (carpeta / "cruce.jsonl").open(encoding="utf-8")]
+    vistos, resueltos, _ = lo_ya_mirado(carpeta)
+    pendientes = [f for f in filas if any(cm.se_confirma_con_huella(c) for c in _dudosos(f, vistos, resueltos))]
+    log.info("huellas: %s productos con candidatos del mismo código, tamaño y variante", f"{len(pendientes):,}")
+    cat, _ = leer_tienda(carpeta)
+    cat_por_sku = {p.sku: p for p in cat.productos}
+    confirmados = 0
+    t0 = time.time()
+    with (carpeta / "ia.jsonl").open("a", encoding="utf-8") as f:
+        for i in range(0, len(pendientes), paralelo):
+            lote = pendientes[i:i + paralelo]
+            resultados = await asyncio.gather(*(_huella_uno(x, cat_por_sku, vistos, resueltos) for x in lote),
+                                              return_exceptions=True)
+            for x, r in zip(lote, resultados):
+                if isinstance(r, Exception):
+                    log.warning("%s: huella — %s", x["sku"], r)
+                elif r:
+                    confirmados += len(r["veredictos"])
+                    f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            f.flush()
+            if (i // paralelo) % 50 == 0:
+                log.info("  … %s de %s, %s confirmados con la huella (%.0f s)", f"{min(i + paralelo, len(pendientes)):,}",
+                         f"{len(pendientes):,}", f"{confirmados:,}", time.time() - t0)
+    log.info("huellas: %s candidatos confirmados sin Doña Tina en %.0f s", f"{confirmados:,}", time.time() - t0)
     return 0
 
 
@@ -521,9 +647,85 @@ def propuestas(carpeta: Path) -> int:
     return 0
 
 
+# ── 5. La ficha (el número de cada cadena para cada SKU) ─────────────────────
+
+# Ivan (07/12/2026): «la idea es que vos encuentres el número que tenga cada
+# uno de los lugares… para distinguir sus propios productos y nosotros
+# utilizando ese número poder relacionarlo con el SKU que tenemos de tienda
+# inglesa». Una fila por SKU con el número propio de cada cadena: GDU, el
+# número de producto (el mismo en Disco, Devoto y Géant); Ta-Ta, el de la
+# variante (skuId, el del final del link); El Dorado, su referencia (RefId);
+# FarmaShop, su SKU; las demás, el suyo.
+COLUMNAS_FICHA = ["GDU", "Ta-Ta", "ElDorado", "FarmaShop", "Pigalle", "LOi", "Electrohogar", "CoverCompany"]
+TITULO_COLUMNA = {"GDU": "GDU (Disco, Devoto, Géant)", "ElDorado": "El Dorado"}
+COMO_SE_CONFIRMO = {"ia": "Doña Tina con las fotos", "foto": "Mismo código y misma foto",
+                    "revisar": "Para revisar", "a_mano": "A mano", "codigo": "Por código"}
+
+
+def filas_de_ficha(propuestas_: list[dict]) -> list[dict]:
+    """Una fila por SKU de Tienda con el número de cada cadena (y, aparte, el
+    detalle de cada una). GDU va una sola vez."""
+    por_sku: dict[str, dict] = {}
+    for p in propuestas_:
+        fila = por_sku.setdefault(p["ti_sku"], {"sku": p["ti_sku"], "nombre": p["ti_nombre"], "cadenas": {}})
+        fila["cadenas"].setdefault(p["grupo"], {
+            "cadena": p.get("cadena"), "codigo": p.get("id_cadena"), "nombre": p.get("nombre"), "url": p.get("url"),
+            "barcode": p.get("barcode"), "como": p.get("como"), "coincidencia": p.get("coincidencia"),
+        })
+    return sorted(por_sku.values(), key=lambda f: (len(f["sku"]), f["sku"]))
+
+
+def ficha(carpeta: Path) -> int:
+    """De propuestas.jsonl, ficha.xlsx: la hoja «Ficha» (SKU, nombre y el
+    número de cada cadena, como la planilla de pricing) y «Detalle» (una fila
+    por SKU y cadena, con el nombre en la cadena, el link y cómo se confirmó).
+    Y ficha.jsonl, lo mismo para cargar en Core Tienda (Productos Tienda
+    Inglesa › «Cargar la ficha»): una línea por SKU y cadena, GDU una vez."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+
+    props = [json.loads(l) for l in (carpeta / "propuestas.jsonl").open(encoding="utf-8") if l.strip()]
+    filas = filas_de_ficha(props)
+    with (carpeta / "ficha.jsonl").open("w", encoding="utf-8") as f:
+        for fila in filas:
+            for d in fila["cadenas"].values():
+                f.write(json.dumps({
+                    "ti_sku": fila["sku"], "cadena": d["cadena"], "id_cadena": d["codigo"], "nombre": d["nombre"],
+                    "url": d["url"], "barcode": d.get("barcode"), "como": d.get("como"),
+                    "coincidencia": d.get("coincidencia"),
+                }, ensure_ascii=False) + "\n")
+    cat, _ = leer_tienda(carpeta)
+    libro = Workbook()
+    hoja = libro.active
+    hoja.title = "Ficha"
+    hoja.append(["SKU Tienda Inglesa", "Producto", "Código de barras"] + [TITULO_COLUMNA.get(c, c) for c in COLUMNAS_FICHA])
+    for f in filas:
+        p = cat.por_sku.get(f["sku"])
+        hoja.append([f["sku"], f["nombre"], (p.gtin if p else None) or ""]
+                    + [(f["cadenas"].get(c) or {}).get("codigo") or "" for c in COLUMNAS_FICHA])
+    detalle = libro.create_sheet("Detalle")
+    detalle.append(["SKU Tienda Inglesa", "Producto", "Cadena", "Número en la cadena", "Nombre en la cadena",
+                    "Código de barras", "Cómo se confirmó", "Coincidencia", "Link"])
+    for f in filas:
+        for c in COLUMNAS_FICHA:
+            d = f["cadenas"].get(c)
+            if d:
+                detalle.append([f["sku"], f["nombre"], TITULO_COLUMNA.get(c, c), d["codigo"], d["nombre"],
+                                d.get("barcode") or "", COMO_SE_CONFIRMO.get(d.get("como"), d.get("como") or ""),
+                                d.get("coincidencia"), d.get("url") or ""])
+    for h in (hoja, detalle):
+        for celda in h[1]:
+            celda.font = Font(bold=True)
+        h.freeze_panes = "A2"
+    libro.save(carpeta / "ficha.xlsx")
+    por_cadena = Counter(c for f in filas for c in f["cadenas"])
+    log.info("ficha: %s SKUs con al menos una cadena; por cadena: %s", f"{len(filas):,}", dict(por_cadena))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Productos relacionados en masa (Tienda Inglesa contra las cadenas)")
-    ap.add_argument("paso", choices=["bajar", "cruzar", "mirar", "propuestas"])
+    ap.add_argument("paso", choices=["bajar", "codigos", "cruzar", "huellas", "mirar", "propuestas", "ficha"])
     ap.add_argument("--dir", required=True)
     ap.add_argument("--cadenas", nargs="*", default=CADENAS)
     ap.add_argument("--muestra", type=int, default=500)
@@ -542,6 +744,12 @@ def main(argv: list[str] | None = None) -> int:
     carpeta.mkdir(parents=True, exist_ok=True)
     if args.paso == "bajar":
         return bajar(carpeta, args.cadenas)
+    if args.paso == "codigos":
+        return codigos_de_tata(carpeta)
+    if args.paso == "huellas":
+        return asyncio.run(_huellas(carpeta, args.paralelo))
+    if args.paso == "ficha":
+        return ficha(carpeta)
     if args.paso == "cruzar":
         return cruzar(carpeta, args.muestra, args.todos, args.skus)
     if args.paso == "mirar":
