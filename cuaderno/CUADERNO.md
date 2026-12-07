@@ -5,7 +5,7 @@ plataforma con las cuentas del equipo, la agencia y un local. Lo mantiene el
 Equipo nocturno cada noche (ver `.claude/skills/cuaderno-de-hallazgos/SKILL.md`
 en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detalle.
 
-**Resumen:** 107 abiertos · 6 en curso (PR #125 `nocturno/2026-12-03`: «hoy» en Uruguay, H-133, H-134; `nocturno/2026-12-04`: pedido de Ivan, H-141 y H-147) · 40 hechos · 1 descartado. Última noche: 04/12/2026 (viernes): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular y una pieza que vence ese día; zona «Administración, perfil, ayuda, Don Tino»: alta de una persona y sus permisos por pantalla, «¿Olvidaste tu contraseña?» en el celular, Don Tino; barrido con datos en notebook y celular claro, 210 capturas, 75 alertas: las 2 🔴 son falsas, «/descargas/precios» es la página pública del link firmado de Valentina y solo dice «Este link no sirve»). 6 nuevos: H-147 🟠 (Martina a ciegas: alta que queda «automática» sin querer), H-143 🟠 (Lucía), H-142 🟡, H-144 🟡, H-145 🟡, H-146 🟡. Martina: alta de una persona lograda con dificultad (~23 pasos, 4/7); la agencia en el celular revisó qué le corrigieron (7 pasos, 6/7). Pasan a Hechos H-055 y H-089 (ya no pasan con lo de día: #108/#127). Noche anterior: 03/12/2026 (jueves): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular; zona «Materiales, precios, cenefas»; barrido con datos en notebook y celular claro), Lucía (revisión visual) y Martina a ciegas (pedir un video a la agencia: lograda con dificultad; cenefas de Redexpres: no terminada). 6 nuevos: H-141 🟠 (contraseña en la dirección si el login no terminó de cargar), H-138 🟠, H-137 🟡, H-139 🟡, H-140 🟡, H-136 ⚪. Pasan a Hechos H-002, H-131, H-135 (confirmados en pantalla), H-094 y H-098 (ya no pasan). Antes: 01/12, 5 nuevos (H-131…H-135).
+**Resumen:** 106 abiertos · 0 en curso (el pedido de Ivan «A PRODUCCIÓN de una» espera en el PR #141, no está en `main`) · 43 hechos · 1 descartado. Última noche: 07/12/2026 (lunes): recorrido de Sofía (puesta al día con `main` en 6c144128; ciclo completo equipo↔agencia con la agencia en el celular y una pieza que vence ese día; zona «Calendario»: 5 acciones que se pisan, vistas Calendario, Lista y Equipo, el mes en el celular, «Copiar a otra fecha» al año que viene; barrido con datos en notebook y celular claro, 222 capturas, 75 alertas: las 2 🔴 son las falsas de `/descargas/precios`). 2 nuevos: H-149 🟠 (agencia en el celular: la ficha se rompe al tocar la marca), H-150 🟡 (fechas del año que viene sin año). Pasan a Hechos H-141, H-147 (#144), H-133 y H-134 (#145). Noche anterior: 04/12/2026 (viernes): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular y una pieza que vence ese día; zona «Administración, perfil, ayuda, Don Tino»: alta de una persona y sus permisos por pantalla, «¿Olvidaste tu contraseña?» en el celular, Don Tino; barrido con datos en notebook y celular claro, 210 capturas, 75 alertas: las 2 🔴 son falsas, «/descargas/precios» es la página pública del link firmado de Valentina y solo dice «Este link no sirve»). 6 nuevos: H-147 🟠 (Martina a ciegas: alta que queda «automática» sin querer), H-143 🟠 (Lucía), H-142 🟡, H-144 🟡, H-145 🟡, H-146 🟡. Martina: alta de una persona lograda con dificultad (~23 pasos, 4/7); la agencia en el celular revisó qué le corrigieron (7 pasos, 6/7). Pasan a Hechos H-055 y H-089 (ya no pasan con lo de día: #108/#127). Noche anterior: 03/12/2026 (jueves): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular; zona «Materiales, precios, cenefas»; barrido con datos en notebook y celular claro), Lucía (revisión visual) y Martina a ciegas (pedir un video a la agencia: lograda con dificultad; cenefas de Redexpres: no terminada). 6 nuevos: H-141 🟠 (contraseña en la dirección si el login no terminó de cargar), H-138 🟠, H-137 🟡, H-139 🟡, H-140 🟡, H-136 ⚪. Pasan a Hechos H-002, H-131, H-135 (confirmados en pantalla), H-094 y H-098 (ya no pasan). Antes: 01/12, 5 nuevos (H-131…H-135).
 
 > Arranque (24/11/2026): los confirmados salen del primer recorrido de prueba
 > del entorno y de leer el código; los «para confirmar» salen del mapa de la
@@ -18,9 +18,17 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 
 ## En curso
 
-**Noche del 04/12** (rama `nocturno/2026-12-04`; las tres en VERDE, sin migraciones): 1) pedido de Ivan del 03/12: A PRODUCCIÓN publica de una, con las pruebas en verde y `--match-head-commit` (skill `correo-del-equipo`, `correo.py`, README, CLAUDE.md, clara-informe, para-decidir, presentación); 2) H-141 (`method="post"` en todo formulario con contraseña y el botón de entrada deshabilitado hasta que la página carga, con `test:formularios`); 3) H-147 recortada (casilla «automática» en «Opciones avanzadas» y editable solo por el superadmin con `PATCH /admin/users/{id}/clave-fija`, cartel con la clave y Copiar al crear, y el rol Usuario deja de decir «Arranca sin permisos»). H-141 y H-147 siguen descriptos en Abiertos hasta que entren a `main`.
+**Nada de la noche en curso.** Lo de las noches del 03/12 y 04/12 ya está en `main` por PR de día (ver la puesta al día del 07/12), salvo el pedido de Ivan.
 
-**Noche del 03/12** (rama `nocturno/2026-12-03`; pedido de Ivan del 01/12; las tres en VERDE, PR #125, informe enviado): 1) que «hoy» use el día de Uruguay (`hoyIso()`/`diaDeHoy()` de `frontend/lib/calendario/fechas.ts` desde `diaEnUruguay()`, con prueba de la medianoche); 2) H-133 (pestañas de Tinín cortadas en el celular); 3) H-134 («Arrastrá» en el celular en Validación de RRSS). Sofía confirmó en pantalla el 03/12 que H-133 y H-134 seguían pasando. Siguen descriptos en Abiertos hasta que entren a `main`.
+**Pedido de Ivan del 03/12 («A PRODUCCIÓN de una»): NO está en `main`.** Sigue solo en el PR #141 (abierto): el #144 trajo de ahí H-141 y la parte de altas de H-147 y dejó afuera el cambio de reglas del correo porque «su workflow y sus instrucciones no estaban alineados». Hasta que Ivan lo resuelva, sigue la regla de dos pasos (A PRUEBAS y después A PRODUCCIÓN). Es cosa de Ivan: la noche no lo retoma.
+
+**Puesta al día (07/12, Sofía, con `main` en 6c144128: #139, #142, #143, #144, #145, #146 y «Rediseña Packaging y aligera Clara», «Resalta solo las acciones de hoy»):**
+- **Pasan a Hechos:** H-141 y H-147 (#144, vistos en pantalla), H-133 y H-134 (#145, vistos en el barrido del celular).
+- **«Hoy» en Uruguay (#145):** el calendario marca el lunes 7 como hoy y Mis tareas dice «Vence hoy» (el navegador estaba en hora de Montevideo: lo de otra zona no se pudo ver en pantalla; lo cubre la prueba del #145).
+- **H-132:** sigue la parte de la tarjeta («Para el 07/12» en los tableros, «vence 07/12» en la ficha).
+- **H-061:** sigue «Arranca sin permisos · 20 permisos» y los códigos en «Roles y permisos».
+- **PR #125 y #141** siguen abiertos: su contenido (salvo el pedido del correo) ya está en `main`; se pueden cerrar cuando Ivan diga.
+- **Nuevas en `main` sin recorrer a fondo:** Packaging (`/packaging/pedido`, `/packaging/tablero`): el barrido llega bien en notebook y celular; queda para el jueves (Materiales).
 
 **Puesta al día (03/12, verificado con `git log origin/main`):** ya están en `main` los PR #105 (noche del 01/12), #106 (link y nombres de pedidos), #108 (tarjetas, parte 1), #112 y #113 (Redexpres: aviso al local, confirmar dentro de la pantalla, buscador en la Planilla, «Volver a abrir» y meses tocables) y #124 (los archivos de la agencia se nombran solos: pieza + medida). Lo que se vio en pantalla el 03/12:
 - **Pasan a Hechos:** H-002 (#105), H-131 y H-135 (#106), H-094 (ya no pasa con las tarjetas del #108) y H-098 (cuatro noches sin repetirse).
@@ -61,14 +69,14 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 
 > **Orden del 03/12 noche** (fuera de lo En curso): 1) la contraseña no queda en la dirección (H-141, 🟠 seguridad, chico: `method="post"` en los tres formularios de entrada); 2) Historial de generaciones usable en el celular (H-138); 3) pedir «Otra cosa» sin que la agencia lea «sin detalles» (H-137, con lo de Martina en H-047); 4) cenefas sin dudas al cargar (H-115 + H-112 + H-050, paquete); 5) la tarjeta dice «vence hoy» (resto de H-132, zona «Tarjetas» libre); 6) menú y celular (H-140, H-139, H-026); 7) el resto, como estaba.
 
-### H-141 · Si la página de entrada todavía no terminó de cargar, al tocar «Ingresar» el mail y la contraseña quedan escritos en la barra de direcciones
-- **Gravedad:** 🟠 Traba (seguridad) · **Quién:** todos (equipo, agencias, locales) · **Dónde:** `/login`, notebook y celular, con conexión lenta o mientras la web se actualiza
-- **Qué ve una persona:** abre Core Tienda, escribe el mail y la contraseña y toca «Ingresar» antes de que la página termine de cargar (se ve sin estilos o tarda). No entra, y arriba la dirección pasa a ser `…/login?email=…&password=…` con la contraseña a la vista.
-- **Por qué importa:** la contraseña queda en el historial del navegador (en una compu compartida del local, cualquiera la ve), se puede copiar sin querer al pasar un link y viaja en la dirección. Pasa justo cuando la conexión es mala, como en un local.
-- **Cómo repetirlo:** entrar a `/login` con JavaScript apagado (o mientras la web se está rearmando) → escribir mail y clave → Enter. Lo vio Martina a ciegas (el login cargó sin estilos) y lo repitió Sofía el 03/12 con datos inventados (`persona@ejemplo.com`), y otra vez sin querer con la cuenta de pruebas mientras la web se rearmaba.
-- **Evidencia:** ![H-141](recorridos/2026-12-03/H-141.jpg) · en el código, `frontend/app/(auth)/login/page.tsx:146`: `<form onSubmit={handleLogin}>` sin `method="post"`, y los campos tienen `name="email"` y `name="password"`: sin JavaScript el navegador manda el formulario por GET.
-- **Idea de arreglo:** `method="post"` en el formulario (y lo mismo en Olvidé mi contraseña y Nueva contraseña, que tampoco lo tienen); que el botón esté apagado hasta que la página termine de cargar.
-- **Visto:** 03/12 (Martina a ciegas; Sofía lo repitió)
+### H-149 · Agencia en el celular: al tocar «1 marca en la imagen», la ficha se corre para arriba, desaparecen el título y «Volver a mandar» y queda media pantalla en blanco
+- **Gravedad:** 🟠 Traba · **Quién:** agencia · **Dónde:** Mi tablero `/entregas` → ficha de la tarjeta que volvió con cambios, celular claro
+- **Qué ve una persona:** abre la tarjeta que «Volvió con cambios», baja a «Comentarios y actividad» y toca «1 marca en la imagen» para ver qué le corrigieron. La ficha salta: se va la parte de arriba (nombre, «Te toca a ti», «Volver a mandar» y la ✕) y la mitad de abajo de la pantalla queda en blanco. Subiendo con el dedo no vuelve; solo recargando la página.
+- **Por qué importa:** es justo el momento en que la agencia lee la corrección para rehacerla; se queda sin el botón para volver a mandar y sin cómo cerrar, con una pantalla que parece rota. En el celular es como trabaja la agencia (A3, A4).
+- **Cómo repetirlo:** equipo pide cambios con una marca y un comentario → agencia en el celular → Mi tablero → tarjeta «Volvió con cambios» → bajar a «Comentarios y actividad» → tocar «1 marca en la imagen».
+- **Evidencia:** ![H-149](recorridos/2026-12-07/H-149.jpg) (antes y después del toque). La hoja de la ficha queda corrida 223 px dentro de un recuadro que no se desliza (el salto a la marca mueve también la hoja entera).
+- **Idea de arreglo:** que el salto a la marca desplace solo la parte de adentro de la ficha (o abrir la imagen con la marca en grande), sin mover la hoja.
+- **Visto:** 07/12 (Sofía)
 
 ### H-095 · Si la agencia manda una versión mientras revisás, «recargá» te borra la marca que ya escribiste
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (quien revisa) · **Dónde:** ficha → Revisar ahora
@@ -96,15 +104,6 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Idea de arreglo:** 409 «ese mail ya tiene cuenta» y `max_length=255` en el nombre.
 - **Visto:** 04/12
 
-### H-147 · Al dar de alta a alguien, la cuenta puede quedar «automática» sin querer, no hay cómo sacarlo y la clave generada no se vuelve a ver
-- **Gravedad:** 🟠 Traba · **Quién:** equipo (quien administra) y la persona nueva · **Dónde:** `/admin` → Nuevo usuario y Editar usuario, notebook
-- **Qué ve una persona:** la jefa da de alta a «Sofía Gómez»; su toque en el rol no lo cambió y cayó en la casilla «Cuenta automática (no es una persona)», que tiene todo el texto tocable y está justo abajo. La fila queda «Sofía Gómez · AUTOMÁTICA · Sin rol». En «Editar usuario» no aparece la opción automática: no hay cómo sacarla. La contraseña que se generó no se vuelve a mostrar ni el aviso dice «anotala para pasársela» («¿cómo le aviso su clave?»). Al terminar no sabe si Sofía quedó «lista».
-- **Por qué importa:** una persona de verdad queda como cuenta de programa (nunca le pide cambiar la clave, ni a los 60 días) y sin rol, y quien la dio de alta no se entera ni lo puede corregir; además no tiene la clave para pasársela. Dar de alta es la tarea básica de quien administra (E10).
-- **Cómo repetirlo:** equipo → Administración → Nuevo usuario → nombre, email, Generar, tildar sin querer «Cuenta automática» → Crear → lápiz de la fila: no está la opción.
-- **Evidencia:** ![H-147](recorridos/2026-12-04/H-147.jpg) (Martina a ciegas, capturas 015 y 008; el toque que cayó en la casilla puede ser en parte del navegador sin mouse, pero lo que sigue —no poder sacarlo y la clave perdida— es de la pantalla)
-- **Idea de arreglo:** la casilla automática con su propio clic (no todo el texto) o detrás de «Opciones avanzadas»; mostrarla y poder cambiarla en «Editar usuario»; al crear, un cartel con la clave y «Copiar» («pasásela, se la pedimos cambiar al entrar»); y un resumen de qué va a poder hacer («entra al Calendario y Mis tareas de Tienda Inglesa»).
-- **Visto:** 04/12 (Martina a ciegas; Sofía: la clave generada tampoco se le mostró al crear «Lucía Pruebas»)
-
 ### H-142 · Al aprobar la corrección dice «Falta 1 pieza: Header (mobile)», aunque la agencia ya la había mandado y nadie le pidió cambiarla
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (quien aprueba) · **Dónde:** ficha → Revisar ahora → «Aprobar y terminar», segunda entrega, notebook
 - **Qué ve una persona:** la agencia mandó Header web + Header mobile; se le marcó solo el web («El logo va arriba a la izquierda»); reenvió el web corregido + el Carrito que faltaba. Al aprobar, abajo dice «Falta 1 pieza del pedido: Header (mobile). ¿Aprobar igual?», y a la derecha «No vino en este envío: Header (mobile)». La pieza está, en el envío anterior, y no tenía nada para cambiar.
@@ -113,7 +112,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** ![H-142](recorridos/2026-12-04/H-142.jpg)
 - **Idea de arreglo:** contar como entregada la pieza que vino en un envío anterior sin marcas, y decir «Header (mobile): la del envío del 4/12, 02:11».
 - **Ojo:** zona de la revisión y las tarjetas (de día): Tomás confirma antes de tomarla.
-- **Visto:** 04/12 (Sofía)
+- **Visto:** 04/12 (Sofía) · 07/12 (Sofía: sigue. La agencia en el celular mandó Cuenta regresiva + Dobles web; con una marca pidieron cambios; reenvió Cuenta regresiva + Dobles mobile; al aprobar: «Falta 1 pieza del pedido: Dobles (web). ¿Aprobar igual?», aunque vino en el primer envío. La agencia ya lo lee antes de mandar: «No va en este envío: Dobles (web)») ![H-142](recorridos/2026-12-07/H-142.jpg)
 
 ### H-005 · Arrastrar una tarjeta a «Finalizado» la aprueba sin preguntar ni mirar la entrega (y la Guía dice que no aprueba)
 - **Gravedad:** 🟠 · **Quién:** equipo, agencia · **Dónde:** tablero `/entregas`
@@ -439,7 +438,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Por qué importa:** no queda claro cuál es la acción principal de la pantalla más usada.
 - **Cómo repetirlo:** equipo → /calendario con una acción en el mes.
 - **Evidencia:** hoja equipo-notebook-claro-1 (Lucía: V4-calendario-dos-principales)
-- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (sigue) · 27/11 (sigue: «1 acciones») · 01/12 (sigue después del #102: «Calendario comercial · 1 acciones» con una sola acción, en notebook y celular) ![H-029](recorridos/2026-12-01/H-029-1-acciones.jpg)
+- **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (sigue) · 27/11 (sigue: «1 acciones») · 01/12 (sigue después del #102: «Calendario comercial · 1 acciones» con una sola acción, en notebook y celular) ![H-029](recorridos/2026-12-01/H-029-1-acciones.jpg) · 07/12 (sigue: «Conectar mi calendario» y «Nueva acción» con el mismo violeta lleno; ya dice «5 acciones» / «0 acciones»)
 
 ### H-052 · Tablero del equipo en el celular: el título en 8 renglones y ninguna tarjeta a la vista
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/entregas`, celular claro y oscuro
@@ -561,7 +560,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** capturas C/050, C/051 y C/043 de la auditoría (Sofía).
 - **Ya no pasa:** la vista Equipo ya cuenta la tarea de la agencia para su responsable de Tienda (PR #75). Sin confirmar: que el responsable no reciba aviso al entregar/aprobar.
 - **Procesos 26/11:** la copia no trae el Excel (la original dice «1 archivo»), sin aviso (captura 080 de Sofía) · proceso P08
-- **Visto:** 24/11 (código) · 25/11 (auditoría: confirmado en pantalla) · 26/11 (sigue)
+- **Visto:** 24/11 (código) · 25/11 (auditoría: confirmado en pantalla) · 26/11 (sigue) · 07/12 (Sofía, celular: sigue. «Qué se copia» dice «1 tarea · en Pendiente…» y no menciona el brief.csv; la tarea copiada ya no muestra «1 archivo»; el aviso dice «Le llegó el aviso de sus tareas a 1 persona» para un pedido de diciembre de 2027. Ver H-150)
 
 ### H-048 · A la agencia, una tarea que no es suya le dice «la borró otra persona»
 - **Gravedad:** 🟡 Desprolijo · **Quién:** agencia · **Dónde:** `/entregas?tarea=<de otra agencia>`, notebook
@@ -612,7 +611,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Cómo repetirlo:** /admin; /admin → Auditoría.
 - **Evidencia:** ![admin](auditoria-2026-11-25/img/dis-admin.jpg)
 - **Procesos 26/11:** el rol «Usuario» dice «Arranca sin permisos» y trae 15; la ficha de un usuario dice «Calendario: Todo» aunque no tenga el permiso de verlo (Sofía, Ramiro) · procesos P50, P52
-- **Visto:** 25/11 · 26/11 (sigue) · 27/11 (sigue: «15 permiso» en notebook, `calendario.view` y demás códigos en la ficha) · 01/12 (la parte de plurales entró con el #102 y «15 permisos» ya se lee bien, pero **el calendario sigue diciendo «1 acciones»** y el aviso del #102 no lo cubrió: ver H-029) · **Estado parcial:** plurales hechos en el #102 (27/11); siguen los códigos de permisos y la Auditoría · 04/12 (con #129 cada permiso de «Editar usuario» se explica en castellano, con el código chiquito abajo; siguen los códigos en las pastillas de «Roles y permisos», «Usuario · 20 permisos · Arranca sin permisos», el filtro cuenta a Equipo nocturno en «Super Admin 1» con la marca ADMIN, y «Calendario: Todo» elegido con «Entrar al Calendario» sin tildar) · 04/12 (Lucía: sigue en /admin, notebook y celular: `platform.users.view`, `cenefas.diccionario` en chips de 11 px, 5 íconos sin texto por fila, «Usuario · 20 permisos» con «Arranca sin permisos»; en el celular «Nuevo usuario» baja en dos renglones y queda del alto del título. Los permisos por pantalla de «Editar usuario» no se vieron: el barrido no abre ese cuadro) · 04/12 (Martina a ciegas, alta de «Sofía Gómez»: la lista larga de permisos con `calendario.view` en gris la hizo dudar; «Mis tareas» y «Crear, asignar y borrar tareas» le parecieron lo mismo; «Calendario: Todo» viene elegido sin tener el permiso de entrar; el ícono de llave solo se explica pasando el mouse)
+- **Visto:** 25/11 · 26/11 (sigue) · 27/11 (sigue: «15 permiso» en notebook, `calendario.view` y demás códigos en la ficha) · 01/12 (la parte de plurales entró con el #102 y «15 permisos» ya se lee bien, pero **el calendario sigue diciendo «1 acciones»** y el aviso del #102 no lo cubrió: ver H-029) · **Estado parcial:** plurales hechos en el #102 (27/11); siguen los códigos de permisos y la Auditoría · 04/12 (con #129 cada permiso de «Editar usuario» se explica en castellano, con el código chiquito abajo; siguen los códigos en las pastillas de «Roles y permisos», «Usuario · 20 permisos · Arranca sin permisos», el filtro cuenta a Equipo nocturno en «Super Admin 1» con la marca ADMIN, y «Calendario: Todo» elegido con «Entrar al Calendario» sin tildar) · 04/12 (Lucía: sigue en /admin, notebook y celular: `platform.users.view`, `cenefas.diccionario` en chips de 11 px, 5 íconos sin texto por fila, «Usuario · 20 permisos» con «Arranca sin permisos»; en el celular «Nuevo usuario» baja en dos renglones y queda del alto del título. Los permisos por pantalla de «Editar usuario» no se vieron: el barrido no abre ese cuadro) · 04/12 (Martina a ciegas, alta de «Sofía Gómez»: la lista larga de permisos con `calendario.view` en gris la hizo dudar; «Mis tareas» y «Crear, asignar y borrar tareas» le parecieron lo mismo; «Calendario: Todo» viene elegido sin tener el permiso de entrar; el ícono de llave solo se explica pasando el mouse) · 07/12 (Sofía: el alta ya muestra la clave con «Copiar» (#144), pero **sigue** «Usuario · 20 permisos · Arranca sin permisos — se le arman a medida desde su perfil» y las pastillas `platform.users.view`, `cenefas.view` en «Roles y permisos»)
 
 ### H-065 · Un link de nueva contraseña vencido dice «Token inválido o expirado» y no da salida
 - **Gravedad:** 🟡 Desprolijo · **Quién:** todos · **Dónde:** `/reset-password?token=…`
@@ -854,6 +853,15 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** ![H-130](recorridos/2026-11-27/H-130.jpg)
 - **Visto:** 27/11 (Ramiro, regresión final; ya pasaba antes de esta noche)
 
+### H-150 · Una tarea del año que viene dice «06/12», sin año: parece que venció ayer
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo y agencia · **Dónde:** Mis tareas (celular), ficha de la acción y tarjeta, después de «Copiar a otra fecha» al año que viene
+- **Qué ve una persona:** el lunes 07/12/2026 copia «Navidad 2026» al año que viene. La tarea nueva dice «vence 06/12» en la ficha y «06/12» en «Esperando a otros» de Mis tareas, igual que si fuera de ayer. Nada dice 2027.
+- **Por qué importa:** quien usa «Copiar del año pasado» (E5) llena el año próximo con fechas que se leen como vencidas o de esta semana; la agencia recibe el aviso de un pedido «para el 06/12» y puede creer que es urgente.
+- **Cómo repetirlo:** equipo → acción con una tarea → «Copiar a otra fecha» → «Al año que viene» → Copiar → mirar la tarjeta y Mis tareas.
+- **Evidencia:** ![H-150](recorridos/2026-12-07/H-150.jpg) · barrido `equipo/celular-claro/mis-tareas.jpg` (07/12).
+- **Idea de arreglo:** sumar el año cuando la fecha no es del año en curso («06/12/2027»).
+- **Visto:** 07/12 (Sofía)
+
 ### H-132 · Una pieza que vence hoy se ve igual que una que vence en una semana
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo y agencia · **Dónde:** Mis tareas (notebook y celular) y tablero `/entregas` (agencia, notebook)
 - **Qué ve una persona:** el martes 01/12, la tarjeta que vence ese día dice «Para el 01/12», con la misma letra y color que la que vence el 04/12. No hay «hoy», ni color, ni orden que la ponga primero. Recién al día siguiente se pinta en rojo (vencida).
@@ -863,7 +871,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Ojo:** la tarjeta del tablero puede tocarla «Tarjetas» (En curso): Tomás confirma antes de tomarla; Mis tareas no es de esa zona.
 - **Idea de arreglo:** «Vence hoy» (y «mañana») en ámbar, y que en Mis tareas lo de hoy vaya primero.
 - **Pedido de Ivan (01/12):** «Hoy» usa la fecha de la compu de quien mira; con la compu en otra zona horaria se vería distinto. Falta usar el día de Uruguay». Va primero la noche del 02/12 (plan de Tomás arriba).
-- **Visto:** 01/12 (Sofía) · 01/12 (Martina a ciegas, equipo en la notebook: el calendario no dice qué toca hoy; lo encontró en Mis tareas, «Tenés 1 pieza para revisar») · 03/12 (Sofía, jueves 03/12 a las 2 AM de Montevideo: **Mis tareas ya dice «Vence hoy» en ámbar** en una tarea propia que vence ese día (PR #105) ![vence hoy](recorridos/2026-12-03/H-132-vence-hoy.jpg); **sigue** lo de la tarjeta: en «Para revisar» de Mis tareas y en el tablero de la agencia (celular) la tarjeta que vence hoy dice «Para el 03/12», igual que cualquier otra, y en la ficha de la acción «vence 03/12» ![H-132](recorridos/2026-12-03/H-132.jpg). El navegador estaba en hora de Uruguay: lo del «hoy» de la compu no se pudo ver acá) · 04/12 (Sofía, viernes 04/12, pieza que vence ese día: **Mis tareas ya dice «Vence hoy» en ámbar también en la tarjeta para revisar** (grupo «Te toca», #127) ![mis tareas](recorridos/2026-12-04/H-132-mis-tareas.jpg); **sigue** en el tablero de la agencia en el celular («Para el 04/12») ![agencia](recorridos/2026-12-04/H-132-agencia.jpg), en el tablero del equipo y en la ficha («Vence 04/12»))
+- **Visto:** 01/12 (Sofía) · 01/12 (Martina a ciegas, equipo en la notebook: el calendario no dice qué toca hoy; lo encontró en Mis tareas, «Tenés 1 pieza para revisar») · 03/12 (Sofía, jueves 03/12 a las 2 AM de Montevideo: **Mis tareas ya dice «Vence hoy» en ámbar** en una tarea propia que vence ese día (PR #105) ![vence hoy](recorridos/2026-12-03/H-132-vence-hoy.jpg); **sigue** lo de la tarjeta: en «Para revisar» de Mis tareas y en el tablero de la agencia (celular) la tarjeta que vence hoy dice «Para el 03/12», igual que cualquier otra, y en la ficha de la acción «vence 03/12» ![H-132](recorridos/2026-12-03/H-132.jpg). El navegador estaba en hora de Uruguay: lo del «hoy» de la compu no se pudo ver acá) · 04/12 (Sofía, viernes 04/12, pieza que vence ese día: **Mis tareas ya dice «Vence hoy» en ámbar también en la tarjeta para revisar** (grupo «Te toca», #127) ![mis tareas](recorridos/2026-12-04/H-132-mis-tareas.jpg); **sigue** en el tablero de la agencia en el celular («Para el 04/12») ![agencia](recorridos/2026-12-04/H-132-agencia.jpg), en el tablero del equipo y en la ficha («Vence 04/12»)) · 07/12 (Sofía, lunes 07/12, pieza que vence ese día: Mis tareas dice «Vence hoy» en ámbar; **sigue** «Para el 07/12» en el tablero de la agencia en el celular ![agencia](recorridos/2026-12-07/H-132-agencia.jpg), en el tablero del equipo y «vence 07/12» en la ficha. El calendario ya marca el 7 como hoy con el día de Uruguay, #145)
 
 ### H-071 · Para confirmar: las miniaturas de la entrega recortan la pieza
 - **Gravedad:** ⚪ Detalle · **Quién:** agencia y equipo · **Dónde:** formulario de entrega y ficha
@@ -902,24 +910,6 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** ![H-136](recorridos/2026-12-03/H-136.jpg)
 - **Idea de arreglo:** «Agencia de prueba mandó la corrección de …» en el segundo envío.
 - **Visto:** 03/12 (Sofía)
-
-### H-133 · «Lo que aprendió Tinín» en el celular: la pestaña «Archivado» se corta y nada avisa que se desliza
-- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/materiales/cenefas/v2/conocimiento`, celular, claro
-- **Qué ve una persona:** las cuatro pestañas (Esperando, Aprobado, Descartado, Archivado) no entran en el ancho: «Archivado» queda cortada contra el borde derecho, sin sombra ni flecha. Además miden 28 px de alto, por debajo de los 44 px para el dedo.
-- **Por qué importa:** parece un error de armado; quien no deslice no sabe que hay una cuarta pestaña.
-- **Cómo repetirlo:** equipo en el celular → /materiales/cenefas/v2/conocimiento.
-- **Evidencia:** ![H-133](recorridos/2026-12-01/H-133.jpg)
-- **Idea de arreglo:** que las pestañas pasen a dos filas o se achiquen a «Esperando · Aprobado · Descartado · Archivado» en 12 px con alto de 44 px, como las pestañas de Mi tablero.
-- **Visto:** 01/12 (Lucía) · 03/12 (Sofía, celular claro: sigue, «Archivado» cortada contra el borde) ![H-133](recorridos/2026-12-03/H-133.jpg) · 04/12 (Lucía, celular: sigue: «Archivado» cortada contra el borde)
-
-### H-134 · Validación de RRSS en el celular dice «Arrastrá acá las placas» y la burbuja de Don Tino la corta
-- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/redes-sociales/validacion`, celular, claro
-- **Qué ve una persona:** la caja punteada de carga dice «Arrastrá acá las placas o una carpeta entera» en gris claro (≈2,6:1); en un celular no se arrastra nada, y la frase termina debajo de la burbuja del asistente («entera» queda tapada). Los botones «Elegir imágenes» y «Elegir carpeta» sí están, pero arriba y chicos.
-- **Por qué importa:** la instrucción que se lee no es la que sirve en el celular; la frase importante se corta.
-- **Cómo repetirlo:** equipo en el celular → Validación de RRSS.
-- **Evidencia:** ![H-134](recorridos/2026-12-01/H-134.jpg)
-- **Idea de arreglo:** en pantallas táctiles, «Tocá para elegir las placas» con el mismo botón principal dentro de la caja; texto en gris oscuro.
-- **Visto:** 01/12 (Lucía) · 03/12 (Sofía, celular claro: sigue, «Arrastrá acá las placas o una carpeta entera» en gris claro y «entera» bajo la burbuja; arriba también dice «Arrastrá una carpeta o elegí las imágenes») ![H-134](recorridos/2026-12-03/H-134.jpg)
 
 ### H-138 · Historial de generaciones en el celular: «Descargar», lo único que se hace ahí, queda fuera de la pantalla
 - **Gravedad:** 🟠 Traba · **Quién:** equipo (quien genera cenefas) · **Dónde:** `/materiales/cenefas/v2/jobs`, celular claro
@@ -981,6 +971,46 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Fuente:** al escribir las bibliotecas (25/11); confirmado en el código el 26/11.
 
 ## Hechos
+
+### H-141 · Si la página de entrada todavía no terminó de cargar, al tocar «Ingresar» el mail y la contraseña quedan escritos en la barra de direcciones
+- **Gravedad:** 🟠 Traba (seguridad) · **Quién:** todos (equipo, agencias, locales) · **Dónde:** `/login`, notebook y celular, con conexión lenta o mientras la web se actualiza
+- **Qué ve una persona:** abre Core Tienda, escribe el mail y la contraseña y toca «Ingresar» antes de que la página termine de cargar (se ve sin estilos o tarda). No entra, y arriba la dirección pasa a ser `…/login?email=…&password=…` con la contraseña a la vista.
+- **Por qué importa:** la contraseña queda en el historial del navegador (en una compu compartida del local, cualquiera la ve), se puede copiar sin querer al pasar un link y viaja en la dirección. Pasa justo cuando la conexión es mala, como en un local.
+- **Cómo repetirlo:** entrar a `/login` con JavaScript apagado (o mientras la web se está rearmando) → escribir mail y clave → Enter. Lo vio Martina a ciegas (el login cargó sin estilos) y lo repitió Sofía el 03/12 con datos inventados (`persona@ejemplo.com`), y otra vez sin querer con la cuenta de pruebas mientras la web se rearmaba.
+- **Evidencia:** ![H-141](recorridos/2026-12-03/H-141.jpg) · en el código, `frontend/app/(auth)/login/page.tsx:146`: `<form onSubmit={handleLogin}>` sin `method="post"`, y los campos tienen `name="email"` y `name="password"`: sin JavaScript el navegador manda el formulario por GET.
+- **Idea de arreglo:** `method="post"` en el formulario (y lo mismo en Olvidé mi contraseña y Nueva contraseña, que tampoco lo tienen); que el botón esté apagado hasta que la página termine de cargar.
+- **Visto:** 03/12 (Martina a ciegas; Sofía lo repitió)
+- **Estado:** Hecho (PR #144, 07/12). Visto el 07/12 con JavaScript apagado: «Ingresar» queda apagado hasta que la página carga, y al apretar Enter la dirección sigue siendo `/login`, sin mail ni contraseña ![ya no pasa](recorridos/2026-12-07/H-141-ya-no-pasa.jpg)
+
+### H-147 · Al dar de alta a alguien, la cuenta puede quedar «automática» sin querer, no hay cómo sacarlo y la clave generada no se vuelve a ver
+- **Gravedad:** 🟠 Traba · **Quién:** equipo (quien administra) y la persona nueva · **Dónde:** `/admin` → Nuevo usuario y Editar usuario, notebook
+- **Qué ve una persona:** la jefa da de alta a «Sofía Gómez»; su toque en el rol no lo cambió y cayó en la casilla «Cuenta automática (no es una persona)», que tiene todo el texto tocable y está justo abajo. La fila queda «Sofía Gómez · AUTOMÁTICA · Sin rol». En «Editar usuario» no aparece la opción automática: no hay cómo sacarla. La contraseña que se generó no se vuelve a mostrar ni el aviso dice «anotala para pasársela» («¿cómo le aviso su clave?»). Al terminar no sabe si Sofía quedó «lista».
+- **Por qué importa:** una persona de verdad queda como cuenta de programa (nunca le pide cambiar la clave, ni a los 60 días) y sin rol, y quien la dio de alta no se entera ni lo puede corregir; además no tiene la clave para pasársela. Dar de alta es la tarea básica de quien administra (E10).
+- **Cómo repetirlo:** equipo → Administración → Nuevo usuario → nombre, email, Generar, tildar sin querer «Cuenta automática» → Crear → lápiz de la fila: no está la opción.
+- **Evidencia:** ![H-147](recorridos/2026-12-04/H-147.jpg) (Martina a ciegas, capturas 015 y 008; el toque que cayó en la casilla puede ser en parte del navegador sin mouse, pero lo que sigue —no poder sacarlo y la clave perdida— es de la pantalla)
+- **Idea de arreglo:** la casilla automática con su propio clic (no todo el texto) o detrás de «Opciones avanzadas»; mostrarla y poder cambiarla en «Editar usuario»; al crear, un cartel con la clave y «Copiar» («pasásela, se la pedimos cambiar al entrar»); y un resumen de qué va a poder hacer («entra al Calendario y Mis tareas de Tienda Inglesa»).
+- **Visto:** 04/12 (Martina a ciegas; Sofía: la clave generada tampoco se le mostró al crear «Lucía Pruebas»)
+- **Estado:** Hecho (PR #144, la parte de altas, 07/12). Visto el 07/12: «Nuevo usuario» deja la opción automática detrás de «Opciones avanzadas» y, al crear, sale «Listo: Ana Prueba Lunes ya tiene cuenta · Esta es su contraseña. Copiala o anotala…» con «Copiar» ![ya no pasa](recorridos/2026-12-07/H-147-ya-no-pasa.jpg). Lo de «Arranca sin permisos · 20 permisos» sigue en «Roles y permisos» (anotado en H-061).
+
+### H-133 · «Lo que aprendió Tinín» en el celular: la pestaña «Archivado» se corta y nada avisa que se desliza
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/materiales/cenefas/v2/conocimiento`, celular, claro
+- **Qué ve una persona:** las cuatro pestañas (Esperando, Aprobado, Descartado, Archivado) no entran en el ancho: «Archivado» queda cortada contra el borde derecho, sin sombra ni flecha. Además miden 28 px de alto, por debajo de los 44 px para el dedo.
+- **Por qué importa:** parece un error de armado; quien no deslice no sabe que hay una cuarta pestaña.
+- **Cómo repetirlo:** equipo en el celular → /materiales/cenefas/v2/conocimiento.
+- **Evidencia:** ![H-133](recorridos/2026-12-01/H-133.jpg)
+- **Idea de arreglo:** que las pestañas pasen a dos filas o se achiquen a «Esperando · Aprobado · Descartado · Archivado» en 12 px con alto de 44 px, como las pestañas de Mi tablero.
+- **Visto:** 01/12 (Lucía) · 03/12 (Sofía, celular claro: sigue, «Archivado» cortada contra el borde) ![H-133](recorridos/2026-12-03/H-133.jpg) · 04/12 (Lucía, celular: sigue: «Archivado» cortada contra el borde)
+- **Estado:** Hecho (PR #145, trae lo de la noche del 03/12, 07/12). Barrido del 07/12 en el celular: las cuatro pestañas (Esperando, Aprobado, Descartado, Archivado) entran enteras en dos filas.
+
+### H-134 · Validación de RRSS en el celular dice «Arrastrá acá las placas» y la burbuja de Don Tino la corta
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/redes-sociales/validacion`, celular, claro
+- **Qué ve una persona:** la caja punteada de carga dice «Arrastrá acá las placas o una carpeta entera» en gris claro (≈2,6:1); en un celular no se arrastra nada, y la frase termina debajo de la burbuja del asistente («entera» queda tapada). Los botones «Elegir imágenes» y «Elegir carpeta» sí están, pero arriba y chicos.
+- **Por qué importa:** la instrucción que se lee no es la que sirve en el celular; la frase importante se corta.
+- **Cómo repetirlo:** equipo en el celular → Validación de RRSS.
+- **Evidencia:** ![H-134](recorridos/2026-12-01/H-134.jpg)
+- **Idea de arreglo:** en pantallas táctiles, «Tocá para elegir las placas» con el mismo botón principal dentro de la caja; texto en gris oscuro.
+- **Visto:** 01/12 (Lucía) · 03/12 (Sofía, celular claro: sigue, «Arrastrá acá las placas o una carpeta entera» en gris claro y «entera» bajo la burbuja; arriba también dice «Arrastrá una carpeta o elegí las imágenes») ![H-134](recorridos/2026-12-03/H-134.jpg)
+- **Estado:** Hecho (PR #145, trae lo de la noche del 03/12, 07/12). Barrido del 07/12 en el celular: dice «Tocá para elegir las placas» (en la notebook sigue «Arrastrá», que ahí está bien).
 
 ### H-055 · El comentario de la agencia está en la ficha, pero el panel «Comentarios» dice que no hay
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo y agencia · **Dónde:** ficha de la tarjeta, notebook
