@@ -15,6 +15,8 @@ from pathlib import Path
 
 import requests
 
+from . import cotizaciones
+
 
 # ── Sucursales ────────────────────────────────────────────────────────────────
 # regionId = base64("SW#" + sellerId)
@@ -106,14 +108,25 @@ def _build_url(cat_facets: list, first: int = 50, after: str = "0",
 # ── Parser ────────────────────────────────────────────────────────────────────
 
 def _parse_node(node: dict, sucursal: dict | None = None) -> dict:
+    """Un producto del buscador, con el precio que muestra la página.
+
+    Lo que Ta-Ta vende en dólares (hasMulticurrencyPrice: heladeras,
+    televisores…) viene en pesos y la página lo pasa a dólares con su
+    cotización: acá igual (cotizaciones.tasa). Sin cotización queda en pesos."""
     offers      = node.get("offers", {}) or {}
     oferta_list = offers.get("offers", [])
     o = oferta_list[0] if oferta_list else {}
+    precio, lista, moneda = o.get("price") or offers.get("lowPrice"), o.get("listPrice"), "UYU"
+    if node.get("hasMulticurrencyPrice") and precio:
+        tasa = cotizaciones.tasa("Ta-Ta")
+        if tasa:
+            precio, lista, moneda = cotizaciones.a_dolares(precio, tasa), cotizaciones.a_dolares(lista, tasa), "USD"
     return {
         "tienda":          "Ta-Ta",
         "nombre":          node.get("name"),
-        "precio":          o.get("price") or offers.get("lowPrice"),
-        "precio_lista":    o.get("listPrice"),
+        "precio":          precio,
+        "precio_lista":    lista,
+        "moneda":          moneda,
         "sku":             node.get("sku"),
         "barcode":         node.get("gtin"),
         "marca":           (node.get("brand") or {}).get("name"),

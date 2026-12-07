@@ -133,7 +133,7 @@ def _gdu(tienda: str, sku: str, nombre: str, en_dolares: bool) -> None:
     gdu._parse_prices(
         registros, {sku: nombre}, {}, {}, gdu._load_branch_meta(), salida,
         precio_dolar_ids={sku} if en_dolares else None,
-        cotizacion_compra=gdu._get_cotizacion_compra(_DATA_DIR) if en_dolares else None,
+        tasas=gdu.tasas_gdu(_DATA_DIR) if en_dolares else None,
     )
     por_sucursal = {r.sucursal_id: r for r in salida if r.tienda == tienda}
     for s in sucursales_de(tienda):
@@ -150,7 +150,7 @@ def _tata(sku: str, termino: str, sucursal: dict) -> dict | None:
     for e in edges:
         d = tata._parse_node(e["node"], sucursal)
         if str(d.get("sku")) == sku and d.get("precio"):
-            return {"precio": d["precio"], "precio_lista": d.get("precio_lista"), "moneda": "UYU",
+            return {"precio": d["precio"], "precio_lista": d.get("precio_lista"), "moneda": d["moneda"],
                     "sucursal_id": sucursal["seller_id"], "sucursal_nombre": sucursal["nombre"]}
     return None
 

@@ -50,4 +50,7 @@ class WatchlistItem(Base):
     como: Mapped[str | None] = mapped_column(String(20), nullable=True)
     imagen: Mapped[str | None] = mapped_column(String(500), nullable=True)
     foto_distinta: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # El próximo cambio de precio no es de la cadena sino nuestro (07/12/2026:
+    # los dólares pasaron a la cotización de cada sitio): se guarda sin avisar.
+    corregir_sin_aviso: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false", default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

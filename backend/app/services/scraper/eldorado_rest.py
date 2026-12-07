@@ -24,6 +24,7 @@ from typing import Iterator
 
 import requests
 
+from . import cotizaciones
 from .adapters import ProductRecord
 
 log = logging.getLogger(__name__)
@@ -160,6 +161,24 @@ def subcategorias(ruta: str, region_id: str) -> list[str]:
     return []
 
 
+def en_dolares(raw: dict) -> bool:
+    """Si el producto se muestra en dólares: la propiedad «precioDolar» (la que
+    mira la página). La API lo da en pesos; la página lo pasa con su cotización."""
+    for prop in raw.get("properties") or []:
+        if prop.get("name") == "precioDolar":
+            return "true" in [str(v).lower() for v in prop.get("values") or []]
+    return str((raw.get("precioDolar") or [""])[0]).lower() == "true"   # el catálogo viejo
+
+
+def _como_se_muestra(raw: dict, precio: float, lista: float | None) -> tuple[float, float | None, str]:
+    """El precio, el de lista y la moneda como los muestra la página."""
+    if en_dolares(raw):
+        tasa = cotizaciones.tasa("ElDorado")
+        if tasa:
+            return cotizaciones.a_dolares(precio, tasa), cotizaciones.a_dolares(lista, tasa), "USD"
+    return precio, lista, "UYU"
+
+
 def parse_items(raw: dict, sucursal: dict) -> list[ProductRecord]:
     """Un registro por SKU (ítem) con precio: dos SKU del mismo producto son dos
     filas (Ivan, 02/12/2026). `_parse_product_is` (uno por producto) queda para la
@@ -180,10 +199,12 @@ def parse_items(raw: dict, sucursal: dict) -> list[ProductRecord]:
         lista = offer.get("ListPrice")
         ref_ids = it.get("referenceId") or []
         sku = (ref_ids[0].get("Value") if ref_ids else None) or it.get("itemId")
+        precio_v, lista_v, moneda = _como_se_muestra(
+            raw, float(precio), float(lista) if lista and lista != precio else None)
         out.append(ProductRecord(
             tienda="ElDorado", url=f"{_BASE}/{link_text}/p",
             nombre=(it.get("nameComplete") or nombre) if len(items) > 1 else nombre,
-            precio=float(precio), precio_lista=float(lista) if lista and lista != precio else None,
+            precio=precio_v, precio_lista=lista_v, moneda=moneda,
             sku=str(sku) if sku else None, barcode=str(it["ean"]) if it.get("ean") else None,
             marca=raw.get("brand") or None, categoria=cat,
             sucursal_id=sucursal["id"], sucursal_nombre=sucursal["nombre"],
@@ -226,12 +247,15 @@ def _parse_product_is(raw: dict, sucursal: dict) -> ProductRecord | None:
     cats = raw.get("categories") or []
     cat  = cats[0].strip("/").replace("/", " > ") if cats else None
 
+    precio_v, lista_v, moneda = _como_se_muestra(
+        raw, float(precio), float(lista) if lista and lista != precio else None)
     return ProductRecord(
         tienda          = "ElDorado",
         url             = f"{_BASE}/{link_text}/p",
         nombre          = raw.get("productName") or raw.get("productTitle"),
-        precio          = float(precio),
-        precio_lista    = float(lista) if lista and lista != precio else None,
+        precio          = precio_v,
+        precio_lista    = lista_v,
+        moneda          = moneda,
         sku             = str(sku) if sku else None,
         barcode         = str(barcode) if barcode else None,
         marca           = raw.get("brand") or None,

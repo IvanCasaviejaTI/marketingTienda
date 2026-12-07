@@ -20,11 +20,17 @@ APIs:
 
 import json
 import logging
+import re
+import threading
 import time
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 
 import requests
 
+from . import cotizaciones
 from .adapters import ProductRecord
 
 log = logging.getLogger(__name__)
@@ -174,97 +180,6 @@ def _get_jwt(cache_dir: Path, force_refresh: bool = False) -> str:
     return token
 
 
-# ── Cotización dólar (para productos con precioDolar=true) ──────────────────
-# La API de precios de GDU siempre devuelve currentPrice/normalPrice en pesos,
-# sin importar qué moneda muestra el sitio real al público — el campo
-# dynamicFields["FRONT_BACKEND|precioDolar"]="true" del catálogo es lo único
-# que indica que ESE producto en particular se vende en dólares (el sitio
-# hace la conversión a último momento, en el front). Sin esto, un microondas
-# que el sitio muestra "U$S 169" salía acá como "$6.591" (el valor crudo en
-# pesos, mal etiquetado como si fueran pesos). Reusa el mismo parseo del
-# portlet de BROU que ya usa cotizacion_service.py, pero con fetch síncrono
-# (requests, no httpx) porque este módulo corre en threadpool sin loop async
-# propio — y con cache en archivo de un día, mismo patrón que _get_jwt.
-
-def _get_cotizacion_compra(cache_dir: Path) -> float:
-    from app.services.cotizacion_service import _BROU_URL, parse_brou_usd
-
-    cache_file = cache_dir / "gdu_cotizacion_cache.json"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-
-    if cache_file.exists():
-        try:
-            cached = json.loads(cache_file.read_text(encoding="utf-8"))
-            if time.time() < cached.get("expires_at", 0):
-                return cached["compra"]
-        except Exception:
-            pass
-
-    try:
-        r = requests.get(_BROU_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
-        r.raise_for_status()
-        compra, _venta = parse_brou_usd(r.text)
-    except Exception as exc:
-        log.warning("GDU REST: no se pudo obtener cotización BROU (productos precioDolar) — %s", exc)
-        # Cache vieja como último recurso, aunque haya vencido — mejor una
-        # cotización de ayer que ninguna (dejaría precios en dólares sin
-        # convertir, mostrados en pesos crudos).
-        if cache_file.exists():
-            try:
-                return json.loads(cache_file.read_text(encoding="utf-8"))["compra"]
-            except Exception:
-                pass
-        return 40.0  # fallback burdo — mejor que reventar la búsqueda entera
-
-    cache_file.write_text(
-        json.dumps({"compra": compra, "expires_at": time.time() + 86400}, indent=2),
-        encoding="utf-8",
-    )
-    return compra
-
-
-def cotizacion_compra_y_fuente(cache_dir: Path) -> tuple[float, str]:
-    """La misma cotización que _get_cotizacion_compra, y de dónde salió.
-
-    La usa el scrapeo de los lunes (scripts/scrapeo_total.py) para dejar escrito
-    en resumen.json con qué se pasaron a dólares los productos en dólares: un
-    BROU que no contesta no puede pasar en silencio. La fuente es «BROU» (recién
-    leída), «cache» (la del día, ya guardada), «cache vencida» (el BROU no
-    contestó: la última que se leyó) o «respaldo» (ni eso: 40,0). La búsqueda en
-    vivo sigue con _get_cotizacion_compra, que no cambia."""
-    from app.services.cotizacion_service import _BROU_URL, parse_brou_usd
-
-    cache_file = cache_dir / "gdu_cotizacion_cache.json"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-
-    if cache_file.exists():
-        try:
-            cached = json.loads(cache_file.read_text(encoding="utf-8"))
-            if time.time() < cached.get("expires_at", 0):
-                return cached["compra"], "cache"
-        except Exception:
-            pass
-
-    try:
-        r = requests.get(_BROU_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
-        r.raise_for_status()
-        compra, _venta = parse_brou_usd(r.text)
-    except Exception as exc:
-        log.warning("GDU REST: no se pudo obtener cotización BROU (productos precioDolar) — %s", exc)
-        if cache_file.exists():
-            try:
-                return json.loads(cache_file.read_text(encoding="utf-8"))["compra"], "cache vencida"
-            except Exception:
-                pass
-        return 40.0, "respaldo"
-
-    cache_file.write_text(
-        json.dumps({"compra": compra, "expires_at": time.time() + 86400}, indent=2),
-        encoding="utf-8",
-    )
-    return compra, "BROU"
-
-
 def _build_session(jwt: str) -> requests.Session:
     s = requests.Session()
     s.headers.update({
@@ -364,6 +279,192 @@ def _get_prices_batch(session: requests.Session, product_ids: list[str]) -> list
     return r.json()
 
 
+# ── La cotización de cada lista de precios (productos en dólares) ────────────
+# La API de precios da en pesos todos los productos, también los que el sitio
+# muestra en dólares (dynamicFields["FRONT_BACKEND|precioDolar"]="true"): esos
+# pesos son el precio en dólares por la cotización de ESA lista de precios, y
+# la página los divide por la misma. No la publica en ningún lado y no es la
+# del BROU: cambia según la lista (el 07/12/2026, 39,95 en Disco y casi todo
+# Devoto, actualizadas el 04/12; 41,73 en Géant y Devoto Sayago, el 05/12).
+# Con la del BROU (38,36) un monitor que las tres páginas muestran a U$S 729
+# salía U$S 759,29 (Ivan, 07/12/2026: errores de 10 a 15 dólares).
+#
+# Ivan: «calculémoslo con el sitio». tasas_gdu toma productos en dólares de
+# muestra, el precio que muestra su página (U$S, sin navegador: viene escrito
+# en el HTML) y los pesos de cada lista: en cada lista, la cotización es la
+# que da exacto en la mayoría (pesos / dólares de la página). Probado con 80
+# productos: 80 de 80 en Disco, 79-80 en Devoto, todos en Géant.
+#
+# Hay listas con los precios viejos (11 Devoto Express, de enero): sus pesos
+# no dan el precio de la página con ninguna cotización (18 de 42 con la que
+# más se repite). Son «dudosas»: ahí los productos en dólares no se muestran,
+# porque cualquier conversión sería inventada.
+
+_MUESTRA_TERMINOS = ("televisor", "heladera", "lavarropas", "aire acondicionado")
+_MUESTRA_MAX = 24            # productos en dólares de muestra
+_MUESTRA_MIN_POR_LISTA = 3   # con menos, la lista toma la de su cadena
+_ACUERDO_MINIMO = 0.5        # la cotización tiene que dar exacto en la mitad o más
+_TASAS_VIGENCIA = 3 * 3600
+_RE_DOLARES = re.compile(r'<span class="mon">\s*U\$S\s*</span>\s*<span class="val">([^<]+)</span>')
+
+
+@dataclass(frozen=True)
+class TasasGdu:
+    """La cotización de cada lista de precios, sacada del sitio."""
+    por_lista: dict[str, float]
+    por_cadena: dict[str, float]           # para una lista sin muestra («*»: la de todas)
+    dudosas: frozenset[str] = frozenset()  # sus dólares no coinciden con el sitio
+
+    def de(self, lista: str, cadena: str) -> float | None:
+        """La cotización de esa lista, o None si sus precios en dólares no son
+        los del sitio (no se muestran)."""
+        if lista in self.dudosas:
+            return None
+        return self.por_lista.get(lista) or self.por_cadena.get(cadena) or self.por_cadena.get("*")
+
+    def como_dict(self) -> dict:
+        return {"por_lista": self.por_lista, "por_cadena": self.por_cadena, "dudosas": sorted(self.dudosas)}
+
+    @classmethod
+    def de_dict(cls, d: dict) -> "TasasGdu":
+        return cls(dict(d["por_lista"]), dict(d["por_cadena"]), frozenset(d.get("dudosas") or ()))
+
+
+def _dolares_de_la_pagina(html_pagina: str) -> set[float]:
+    """Los precios en U$S que muestra la página de un producto (el de hoy y,
+    si está de oferta, el de antes)."""
+    salida = set()
+    for crudo in _RE_DOLARES.findall(html_pagina):
+        try:
+            salida.add(float(crudo.strip().replace(".", "").replace(",", ".")))
+        except ValueError:
+            pass
+    return {v for v in salida if v > 0}
+
+
+def calcular_tasas(precios: list[dict], dolares: dict[str, set[float]],
+                   branch_meta: dict[str, dict]) -> TasasGdu | None:
+    """La cotización de cada lista: la que, con los pesos de la API, da
+    exacto el precio que muestra la página en más productos de la muestra.
+
+    precios: los registros de la API de precios de los productos de muestra.
+    dolares: producto → los U$S que muestra su página."""
+    candidatas: dict[str, list[set[float]]] = defaultdict(list)
+    for rec in precios:
+        lista, pid = rec.get("priceListId", ""), rec.get("productId")
+        if lista not in branch_meta or pid not in dolares:
+            continue
+        pesos = {v for v in (rec["price"].get("currentPrice"), rec["price"].get("normalPrice")) if v}
+        candidatas[lista].append({round(p / d, 2) for p in pesos for d in dolares[pid]})
+    por_lista, dudosas = {}, set()
+    for lista, por_producto in candidatas.items():
+        if len(por_producto) < _MUESTRA_MIN_POR_LISTA:
+            continue
+        cuenta = Counter(t for tasas in por_producto for t in tasas)
+        tasa, coinciden = cuenta.most_common(1)[0]
+        if coinciden / len(por_producto) >= _ACUERDO_MINIMO and cotizaciones.es_valida(tasa):
+            por_lista[lista] = tasa
+        else:
+            dudosas.add(lista)
+    if not por_lista:
+        return None
+    por_cadena = {}
+    for cadena in {m["cadena"] for m in branch_meta.values()}:
+        de_la_cadena = Counter(t for l, t in por_lista.items() if branch_meta[l]["cadena"] == cadena)
+        if de_la_cadena:
+            por_cadena[cadena] = de_la_cadena.most_common(1)[0][0]
+    por_cadena["*"] = Counter(por_lista.values()).most_common(1)[0][0]
+    return TasasGdu(por_lista, por_cadena, frozenset(dudosas))
+
+
+def _leer_tasas_del_sitio(cache_dir: Path) -> TasasGdu | None:
+    session = _build_session(_get_jwt(cache_dir))
+    ids: list[str] = []
+    for termino in _MUESTRA_TERMINOS:
+        r = _llamar(session, "GET", f"{_BASE_PRODS}/api/accounts/{_ACCOUNT}/products",
+                    params={"Page": 1, "ItemsPerPage": 50, "IsActive": True, "Name": termino})
+        for item in r.json().get("items") or []:
+            if any(df.get("fieldName") == "FRONT_BACKEND|precioDolar" and str(df.get("fieldValue")).lower() == "true"
+                   for df in item.get("dynamicFields") or []):
+                ids.append(item["id"])
+        if len(set(ids)) >= _MUESTRA_MAX:
+            break
+    ids = list(dict.fromkeys(ids))[:_MUESTRA_MAX]
+    if not ids:
+        return None
+
+    errores: list[str] = []
+
+    def pagina(pid: str) -> tuple[str, set[float]]:
+        try:
+            r = requests.get(f"{_DOMINIOS['Disco']}/product/p/{pid}", headers={"User-Agent": _UA}, timeout=15)
+            r.raise_for_status()
+            return pid, _dolares_de_la_pagina(r.text)
+        except Exception as exc:
+            errores.append(str(exc))
+            return pid, set()
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        dolares = {pid: d for pid, d in ex.map(pagina, ids) if d}
+    if not dolares:
+        # Con el error (y el dominio): el veredicto de los lunes distingue la red del entorno.
+        raise RuntimeError("ninguna página de muestra dio su precio en dólares"
+                           + (f" (último error: {errores[-1]})" if errores else ""))
+    return calcular_tasas(_get_prices_batch(session, list(dolares)), dolares, _load_branch_meta())
+
+
+_tasas_lock = threading.Lock()
+_tasas_memoria: dict[str, tuple[TasasGdu | None, float, str]] = {}
+
+
+def tasas_gdu_y_fuente(cache_dir: Path) -> tuple[TasasGdu | None, str]:
+    """Las cotizaciones de las listas, y de dónde salieron: «sitio» (recién
+    calculadas), «cache» (las de hace menos de 3 horas), «cache vencida» (el
+    sitio no contestó: las últimas que se calcularon) o «sin cotización» (ni
+    eso: los productos en dólares quedan en pesos, como los da la API)."""
+    clave = str(cache_dir)
+    ahora = time.time()
+    with _tasas_lock:
+        guardada = _tasas_memoria.get(clave)
+        # Las calculadas sirven 3 horas; si el sitio no contestó, se reintenta a los 5 minutos.
+        if guardada and ahora - guardada[1] < (_TASAS_VIGENCIA if guardada[2] in ("sitio", "cache")
+                                               else cotizaciones._REINTENTO_SI_FALLA):
+            return guardada[0], "cache" if guardada[2] in ("sitio", "cache") else guardada[2]
+        archivo = cache_dir / "gdu_tasas_cache.json"
+        try:
+            en_archivo = json.loads(archivo.read_text(encoding="utf-8"))
+            if ahora < en_archivo.get("expires_at", 0):
+                tasas = TasasGdu.de_dict(en_archivo["tasas"])
+                _tasas_memoria[clave] = (tasas, en_archivo["expires_at"] - _TASAS_VIGENCIA, "cache")
+                return tasas, "cache"
+        except Exception:
+            en_archivo = None
+        try:
+            tasas = _leer_tasas_del_sitio(cache_dir)
+            if tasas is None:
+                raise RuntimeError("ningún producto de muestra dio su precio en dólares")
+        except Exception as exc:
+            vieja = TasasGdu.de_dict(en_archivo["tasas"]) if en_archivo else (guardada[0] if guardada else None)
+            log.warning("GDU: no se pudo calcular la cotización del sitio (%s); %s", exc,
+                        "sigue la última que se calculó" if vieja else "los productos en dólares quedan en pesos")
+            _tasas_memoria[clave] = (vieja, ahora, "cache vencida" if vieja else "sin cotización")
+            return vieja, "cache vencida" if vieja else "sin cotización"
+        _tasas_memoria[clave] = (tasas, ahora, "sitio")
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        archivo.write_text(json.dumps({"tasas": tasas.como_dict(), "expires_at": ahora + _TASAS_VIGENCIA},
+                                      indent=1), encoding="utf-8")
+    except Exception as exc:
+        log.warning("GDU: no se pudo guardar la cotización — %s", exc)
+    log.info("GDU: cotización del sitio por cadena %s (%d listas, %d dudosas)",
+             tasas.por_cadena, len(tasas.por_lista), len(tasas.dudosas))
+    return tasas, "sitio"
+
+
+def tasas_gdu(cache_dir: Path) -> TasasGdu | None:
+    return tasas_gdu_y_fuente(cache_dir)[0]
+
+
 def _parse_prices(
     price_records:     list[dict],
     names:             dict[str, str],
@@ -372,7 +473,7 @@ def _parse_prices(
     branch_meta:       dict[str, dict],
     out:               list[ProductRecord],
     precio_dolar_ids:  set[str] | None = None,
-    cotizacion_compra: float | None = None,
+    tasas:             TasasGdu | None = None,
 ) -> None:
     """
     Convierte raw price records en ProductRecord (1 por producto × sucursal).
@@ -381,9 +482,10 @@ def _parse_prices(
     precio_dolar_ids: product IDs cuyo dynamicFields trae
     "FRONT_BACKEND|precioDolar"="true" (ver buscar_gdu) — la API de precios
     siempre devuelve currentPrice/normalPrice en pesos para TODOS los
-    productos, incluidos estos, así que hay que reconvertirlos a USD acá
-    (dividiendo por cotizacion_compra) para que coincidan con lo que el sitio
-    real muestra, en vez de mostrar el valor crudo en pesos mal etiquetado.
+    productos, incluidos estos, así que hay que pasarlos a dólares acá con la
+    cotización de su lista (tasas_gdu) para que sean los que muestra el sitio.
+    En una lista dudosa (precios viejos) no se muestran. Sin `tasas` (el sitio
+    no contestó nunca) quedan en pesos, como los da la API.
     """
     for rec in price_records:
         pl_id = rec.get("priceListId", "")
@@ -418,11 +520,13 @@ def _parse_prices(
         precio_lista_val = precio_base if (current and current < precio_base) else None
 
         moneda = "UYU"
-        if precio_dolar_ids and pid in precio_dolar_ids and cotizacion_compra:
+        if precio_dolar_ids and pid in precio_dolar_ids and tasas is not None:
+            tasa = tasas.de(pl_id, cadena)
+            if tasa is None:
+                continue  # lista con precios viejos: el sitio no muestra esto
             moneda = "USD"
-            precio_final = round(precio_final / cotizacion_compra, 2)
-            if precio_lista_val is not None:
-                precio_lista_val = round(precio_lista_val / cotizacion_compra, 2)
+            precio_final = cotizaciones.a_dolares(precio_final, tasa)
+            precio_lista_val = cotizaciones.a_dolares(precio_lista_val, tasa)
 
         out.append(ProductRecord(
             tienda          = cadena,

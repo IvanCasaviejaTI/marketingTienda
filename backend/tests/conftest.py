@@ -24,3 +24,23 @@ os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost:
 os.environ.setdefault("ENCRYPTION_KEY", "Y2q_vIGd2FgQ4CqY3Fh3du3ZehOWmx4pVHPfpJC44bA=")
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _cotizaciones_sin_internet(monkeypatch, tmp_path):
+    """Las cotizaciones de los sitios (scraper/cotizaciones.py) nunca salen a
+    internet en las pruebas: sin cotización, salvo que la prueba ponga una
+    (monkeypatch de LECTORES). Cada prueba con su propio archivo."""
+    from app.services.scraper import cotizaciones
+
+    def sin_red():
+        raise RuntimeError("sin internet en las pruebas")
+
+    monkeypatch.setattr(cotizaciones, "LECTORES", {s: sin_red for s in cotizaciones.LECTORES})
+    monkeypatch.setattr(cotizaciones, "_DIR", tmp_path / "cotizaciones")
+    cotizaciones.olvidar()
+    yield
+    cotizaciones.olvidar()

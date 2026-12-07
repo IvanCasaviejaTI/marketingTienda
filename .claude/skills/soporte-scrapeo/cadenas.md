@@ -41,8 +41,13 @@ que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra
     está en la de sucursales (ni en las de arriba) sale en `extra.sucursales_desconocidas`: puede ser una
     sucursal nueva.
   - Los productos en dólares (`FRONT_BACKEND|precioDolar`) vienen en pesos y se pasan a dólares con la
-    cotización compra del BROU (`www.brou.com.uy`). Sin BROU, la del día anterior o 40,0:
-    `extra.cotizacion` lo dice (`BROU`, `cache`, `cache vencida` o `respaldo`) y el veredicto lo marca.
+    cotización del sitio, que cambia según la lista de precios (07/12/2026: 39,95 Disco y casi todo
+    Devoto, 41,73 Géant y Devoto Sayago). No la publica: `gdu_rest.tasas_gdu` la calcula con productos
+    de muestra (los pesos de la API contra los U$S de su página en `www.disco.com.uy`). Las listas con
+    precios viejos que no dan el de la página quedan «dudosas» y ahí no se muestran. Sin el sitio, la
+    última calculada; sin ninguna, quedan en pesos: `extra.cotizacion` lo dice (`sitio`, `cache`,
+    `cache vencida` o `sin cotización`) y el veredicto lo marca. Nunca el BROU: con él, un monitor que
+    el sitio muestra a U$S 729 salía U$S 759,29.
   - `normalPrice` es el de mostrador; `currentPrice`, el de la promoción o la tarjeta.
   - Hay sucursales que no publican precios en la web: no es una falla (van en
     `extra.sucursales_sin_filas`; el 02/12/2026 eran 9). Los productos inactivos quedan afuera a
@@ -62,6 +67,9 @@ que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra
 - **Topes:** `first` hasta 100 (101 da HTTP 500). `after + first` hasta 2.500 por consulta: más allá no
   devuelve nada. Por eso va por categoría, y la que declara más de 2.500, por sus hijas. La que declara
   más de 2.500 y no tiene hijas queda como fallida («se bajan 2.500»).
+- **Dólares:** lo que tiene `hasMulticurrencyPrice` (heladeras, televisores…) viene en pesos y la
+  página lo muestra en dólares, dividido por su cotización: `www.tata.com.uy/api/getUsdRates`
+  (`cotizaciones.tasa`; 41 el 07/12/2026). Si no contesta, la última que dio; sin ninguna, en pesos.
 - **Trampas:**
   - El árbol de categorías está guardado (`categorias_tata.json`, niveles 1 y 2). Sale de
     `tatauy.vtexcommercestable.com.br/api/catalog_system/pub/category/tree/2`: `www.tata.com.uy` no lo
@@ -89,6 +97,9 @@ que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra
   - los departamentos, en `/api/catalog_system/pub/category/tree/1` (si no contesta, la lista
     `DEPARTAMENTOS`).
   17 tiendas con su `regionId` fijo (salen de `/api/checkout/pub/regions` con el código postal).
+- **Dólares:** lo que tiene la propiedad `precioDolar` viene en pesos y la página lo muestra en dólares,
+  dividido por el `dollarQuote` de `/files/productPriceCustomCurrencyConfig-master.json` (en centésimos:
+  4123 = 41,23 el 07/12/2026; `cotizaciones.tasa`).
 - **Topes:** 100 por página; 50 páginas por consulta (5.000; más allá, HTTP 400). Una página recortada
   (de 1000 a 1008) también da HTTP 400: siempre páginas enteras de 100. Por eso va por departamento y,
   si uno pasa de 5.000, por sus subcategorías.
@@ -109,6 +120,9 @@ que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra
   sitio le da a cualquier visitante; filtro `product_enabled:1`.
 - **Topes:** 1.000 resultados por consulta: va por la faceta `category`. Una categoría de más de 1.000
   queda como fallida (Algolia no da más).
+- **Ofertas por tiempo:** `datosHotSale` («USD 449, termina en…»): mientras dura (`inicio` a `final`,
+  hora de Uruguay) su `precio_final` es el precio, y `product_price_int` queda tachado
+  (`live_search.precio_loi`). Los descuentos por medio de pago no cuentan.
 - **Trampas:** LOi rota la key. Ante un 403 se relee del HTML de `loi.com.uy` (el input oculto
   `algolia_key` o, desde que el sitio pasó a Next.js, `\"searchKey\":\"…\"`): si cambió la página, la
   falla está ahí (`tests/test_loi_key.py`). El feed público de LOi (`/api/v1/products.json`) es un
@@ -164,6 +178,8 @@ que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra
 
 - **Código:** `bajar_shopify`.
 - **API:** `<base>/products.json?limit=250&page=N`; una fila por variante.
+- **Dólares:** vende en pesos, pero la página muestra todo en dólares de entrada: los pesos divididos
+  por `usdExchangeRate` de su tema (41 el 07/12/2026; `cotizaciones.tasa`).
 - **Cómo se mide:** su API no dice cuántos tiene. Está completa si terminó por fin natural (una página
   vacía) y sin pedidos fallidos. Se cuentan productos (los vistos, y los que tienen al menos una variante
   con precio). Una página que falla se reintenta y, si no sale, queda como fallida; tres seguidas cortan

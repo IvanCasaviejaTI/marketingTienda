@@ -41,6 +41,7 @@ from typing import Callable
 
 import requests
 
+from . import cotizaciones
 from . import eldorado_rest as eldorado
 from . import gdu_rest as gdu
 from . import tata_graphql as tata
@@ -89,6 +90,40 @@ _VTEX = {
 # El RefId de El Dorado → su skuId. No cambia: se guarda lo que se va sabiendo
 # (acotado por el catálogo, unos 10.000 productos).
 _SKU_DE_REFID: dict[str, str] = {}
+
+# Si la página muestra el producto en dólares, por (cadena, skuId): la
+# simulación da pesos y no lo dice; el catálogo sí (Ta-Ta «hasMultiCurrency»,
+# El Dorado «precioDolar»). Cambia muy poco: se guarda lo que se va sabiendo.
+_EN_DOLARES: dict[tuple[str, str], bool] = {}
+
+
+def _anotar_dolares(cadena: str, producto: dict) -> None:
+    """Anota los SKU de un producto del catálogo (el buscador viejo de VTEX)."""
+    if cadena == "Ta-Ta":
+        en_dolares = str((producto.get("hasMultiCurrency") or [""])[0]).lower() == "true"
+    else:
+        en_dolares = eldorado.en_dolares(producto)
+    for it in producto.get("items") or []:
+        _EN_DOLARES[(cadena, str(it.get("itemId")))] = en_dolares
+
+
+def _dolares_de(sesion: requests.Session, cadena: str, skus: list[str]) -> None:
+    """Completa _EN_DOLARES con los SKU que faltan, de a 50. Si el catálogo no
+    contesta, esos quedan sin saber y van uno por uno (_lote_vtex)."""
+    v = _VTEX[cadena]
+    faltan = [s for s in dict.fromkeys(skus) if (cadena, s) not in _EN_DOLARES]
+    for i in range(0, len(faltan), _LOTE_REFID):
+        tanda = faltan[i:i + _LOTE_REFID]
+        try:
+            time.sleep(PAUSA_ENTRE_LOTES)
+            r = sesion.get(f"{v.base}/api/catalog_system/pub/products/search", timeout=20, headers={"User-Agent": _UA},
+                           params=[("fq", f"skuId:{s}") for s in tanda] + [("_from", 0), ("_to", _LOTE_REFID - 1),
+                                                                           ("sc", v.canal)])
+            r.raise_for_status()
+            for producto in r.json() or []:
+                _anotar_dolares(cadena, producto)
+        except Exception as exc:
+            log.warning("por_codigo: %s no dijo qué productos van en dólares — %s", cadena, exc)
 
 
 def sitio_para(tienda: str, codigo: str | None, sucursal_id: str | None) -> str | None:
@@ -175,7 +210,7 @@ def lote_gdu(pares: list[Par], sesion: requests.Session, cache_dir: Path) -> Res
         gdu._parse_prices(
             gdu._get_prices_batch(sesion, list(nombres)), nombres, barcodes, categorias,
             gdu._load_branch_meta(), salida, precio_dolar_ids=en_dolares,
-            cotizacion_compra=gdu._get_cotizacion_compra(cache_dir) if en_dolares else None,
+            tasas=gdu.tasas_gdu(cache_dir) if en_dolares else None,
         )
     # Como buscar_gdu: el link sin ?sc= y relevancia 100 (se buscó por número).
     por_par = {(rec.sku, rec.sucursal_id): replace(rec, url=rec.url.split("?")[0], relevancia=100.0)
@@ -264,6 +299,7 @@ def _skus_de_eldorado(sesion: requests.Session, refids: list[str]) -> None:
                           timeout=20)
         buscados = set(tanda)
         for producto in r.json() or []:
+            _anotar_dolares("ElDorado", producto)
             for it in producto.get("items") or []:
                 for ref in it.get("referenceId") or []:
                     if ref.get("Value") in buscados:
@@ -298,16 +334,21 @@ def _lote_vtex(cadena: str, pares: list[Par], sesion: requests.Session, cache_di
     tiene = _simular(sesion, v, seller, list(codigo_de))
     # El precio de El Dorado sale del carrito, con sus promociones.
     sin_promos_de_carrito = _sin_promos_de_carrito(sesion, v, seller, tiene) if cadena == "ElDorado" else set(tiene)
+    _dolares_de(sesion, cadena, [s for s in tiene if _disponible(tiene[s])])
     salida: Respuesta = {}
     for sku, codigo in codigo_de.items():
         it = tiene.get(sku)
         if it is None:
             salida[(codigo, seller)] = _FALTA
-        elif _disponible(it) and sku in sin_promos_de_carrito:
+        elif _disponible(it) and sku in sin_promos_de_carrito and (cadena, sku) in _EN_DOLARES:
             precio, lista = _PRECIO[cadena](it)
+            moneda = "UYU"
+            # Lo que la página muestra en dólares, con su cotización (como el buscador).
+            if _EN_DOLARES[(cadena, sku)] and (tasa := cotizaciones.tasa(cadena)):
+                precio, lista, moneda = cotizaciones.a_dolares(precio, tasa), cotizaciones.a_dolares(lista, tasa), "USD"
             # La simulación no trae nombre ni link: los completa quien llama.
             salida[(codigo, seller)] = ProductRecord(
-                tienda=cadena, url="", precio=precio, precio_lista=lista, sku=codigo,
+                tienda=cadena, url="", precio=precio, precio_lista=lista, moneda=moneda, sku=codigo,
                 sucursal_id=seller, sucursal_nombre=v.sucursales[seller], relevancia=100.0,
             )
     return salida

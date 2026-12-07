@@ -36,11 +36,14 @@ import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import requests as _requests
 from rapidfuzz import fuzz as _fuzz
 
+from . import cotizaciones
 from . import eldorado_rest as eldorado
 from . import gdu_rest as gdu
 from . import tata_graphql as tata
@@ -234,6 +237,7 @@ def buscar_tata(term: str) -> list[ProductRecord]:
                 nombre=d["nombre"],
                 precio=d["precio"],
                 precio_lista=d["precio_lista"],
+                moneda=d["moneda"],
                 sku=d["sku"],
                 barcode=d["barcode"],
                 marca=d["marca"],
@@ -404,8 +408,9 @@ def buscar_gdu(term: str, cache_dir: Path = _DATA_DIR) -> list[ProductRecord]:
         ]
 
     # Solo se pide la cotización si de verdad hay algún producto en dólares en
-    # este batch — la gran mayoría de búsquedas no la necesita.
-    cotizacion_compra = gdu._get_cotizacion_compra(cache_dir) if precio_dolar_ids else None
+    # este batch — la gran mayoría de búsquedas no la necesita. Es la del sitio,
+    # lista por lista (gdu_rest.tasas_gdu).
+    tasas = gdu.tasas_gdu(cache_dir) if precio_dolar_ids else None
 
     api_records: list[ProductRecord] = []
     for i in range(0, len(product_ids), gdu._PRICE_BATCH):
@@ -413,7 +418,7 @@ def buscar_gdu(term: str, cache_dir: Path = _DATA_DIR) -> list[ProductRecord]:
         price_records = gdu._get_prices_batch(session, batch)
         gdu._parse_prices(
             price_records, names, barcodes, categorias, branch_meta, api_records,
-            precio_dolar_ids=precio_dolar_ids, cotizacion_compra=cotizacion_compra,
+            precio_dolar_ids=precio_dolar_ids, tasas=tasas,
         )
 
     # Deduplicar por (product_id, cadena, sucursal): solo protege contra un
@@ -755,6 +760,17 @@ def buscar_electrohogar(term: str) -> list[ProductRecord]:
 
 # ── Shopify (Cover Company) ─────────────────────────────────────────────────────
 
+def como_muestra_covercompany(precio: float, lista: float | None) -> tuple[float, float | None, str]:
+    """CoverCompany vende en pesos (su API y su carrito), pero su página muestra
+    todo en dólares de entrada (USD 29,00 una funda de $ 1.189; se puede pasar a
+    pesos con un botón): los pesos divididos por la cotización de su tema
+    (cotizaciones.tasa). Sin cotización, en pesos."""
+    tasa = cotizaciones.tasa("CoverCompany")
+    if not tasa:
+        return precio, lista, "UYU"
+    return cotizaciones.a_dolares(precio, tasa), cotizaciones.a_dolares(lista, tasa), "USD"
+
+
 def buscar_covercompany(term: str) -> list[ProductRecord]:
     base_url = "https://covercompany.com.uy"
     records: list[ProductRecord] = []
@@ -786,6 +802,7 @@ def buscar_covercompany(term: str) -> list[ProductRecord]:
         precio_lista = float(raw_lista) if raw_lista and float(raw_lista) > precio else None
 
         url_path = (item.get("url") or "").split("?")[0]
+        precio, precio_lista, moneda = como_muestra_covercompany(precio, precio_lista)
 
         records.append(ProductRecord(
             tienda          = "CoverCompany",
@@ -800,7 +817,7 @@ def buscar_covercompany(term: str) -> list[ProductRecord]:
             sucursal_id     = None,
             sucursal_nombre = None,
             relevancia      = score,
-            moneda          = "UYU",
+            moneda          = moneda,
         ))
 
     return records
@@ -1046,6 +1063,43 @@ def _loi_post(body: dict, timeout: int = 8) -> "_requests.Response":
     return r
 
 
+_UY = ZoneInfo("America/Montevideo")
+
+
+def precio_loi(hit: dict, ahora: datetime | None = None) -> tuple[float, float | None] | None:
+    """El precio que muestra LOi y el tachado (o None si no tiene precio).
+
+    Una oferta por tiempo (`datosHotSale`: «USD 449, termina en 14:37:11»)
+    no cambia `product_price_int` («Precio LOi», tachado mientras dura): su
+    precio va en `precio_final`, de `inicio` a `final` (hora de Uruguay; visto
+    el 07/12/2026). Mientras dura, ese es el precio, y el tachado el regular
+    (`market_price_int`) o, si no hay, el de LOi. Los descuentos por medio de
+    pago (BROU, OCA) no cuentan: no son el precio para todos."""
+    precio = hit.get("product_price_int")
+    if precio is None:
+        return None
+    precio = float(precio)
+    de_siempre = precio
+    oferta = hit.get("datosHotSale") or {}
+    try:
+        ahora = ahora or datetime.now(_UY)
+        inicio = datetime.strptime(oferta["inicio"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=_UY)
+        final = datetime.strptime(oferta["final"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=_UY)
+        if inicio <= ahora < final and 0 < float(oferta["precio_final"]) < precio:
+            precio = float(oferta["precio_final"])
+    except (KeyError, TypeError, ValueError):
+        pass
+    lista = hit.get("market_price_int")
+    lista = float(lista) if lista and lista > precio else (de_siempre if de_siempre > precio else None)
+    return precio, lista
+
+
+def moneda_loi(hit: dict) -> str:
+    """LOi dice «USD» o, en lo que vende en pesos, «$» (a veces nada)."""
+    moneda = (hit.get("currency") or "").strip().upper()
+    return "UYU" if moneda in ("", "$", "UYU", "$U") else moneda
+
+
 def buscar_loi(term: str) -> list[ProductRecord]:
     if _es_codigo(term):
         return []  # sin evidencia de que este índice indexe SKU/barcode como campo buscable
@@ -1071,12 +1125,10 @@ def buscar_loi(term: str) -> list[ProductRecord]:
         if score < _MIN_SCORE:
             continue
 
-        precio = hit.get("product_price_int")
-        if precio is None:
+        precios = precio_loi(hit)
+        if precios is None:
             continue
-        precio_lista = hit.get("market_price_int")
-        if precio_lista is not None and precio_lista <= precio:
-            precio_lista = None
+        precio, precio_lista = precios
 
         records.append(ProductRecord(
             tienda          = "LOi",
@@ -1091,7 +1143,7 @@ def buscar_loi(term: str) -> list[ProductRecord]:
             sucursal_id     = None,
             sucursal_nombre = None,
             relevancia      = score,
-            moneda          = hit.get("currency") or "UYU",
+            moneda          = moneda_loi(hit),
         ))
 
     return records
