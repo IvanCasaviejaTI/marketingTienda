@@ -41,6 +41,7 @@ import {
   textoAlResponder, type Mencionable,
 } from '@/lib/calendario/menciones'
 import { pesoLegible } from '@/lib/calendario/zip'
+import { llevarALaVista } from '@/lib/scroll'
 import { IconoDe, bajarAdjunto } from '../Adjuntos'
 import { Aviso, Boton, CAMPO, Iniciales, LINEA, RECUADRO, TEXTO, TEXTO_SUAVE } from './ui'
 
@@ -135,7 +136,8 @@ export const CampoDeComentario = forwardRef<CampoDeComentarioRef, {
       if (!ta) return
       ta.focus({ preventScroll: true })
       ta.setSelectionRange(posicion, posicion)
-      if (alCentro) ta.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      // Solo la caja que se desliza, no la hoja de la tarjeta (lib/scroll.ts).
+      if (alCentro) llevarALaVista(ta, { bloque: 'center' })
     })
   }
 

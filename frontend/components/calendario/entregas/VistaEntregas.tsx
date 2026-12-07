@@ -28,6 +28,7 @@ import { useAvisos } from '@/store/avisos'
 import { useCatalogoDeTipos } from '@/store/tiposDeTarea'
 import { detalleSinPedido, pedidoDesdeTexto, pedidoEnLista } from '@/lib/calendario/tipos-de-tarea'
 import { defColumna, quienLaHaceTexto } from '@/lib/calendario/tablero'
+import { llevarALaVista } from '@/lib/scroll'
 import { useDialogo } from '../useDialogo'
 import { AYUDA, BotonAdjuntar, ListaDeAdjuntos, useAdjuntar } from '../Adjuntos'
 import { MAX_ADJUNTOS } from '@/lib/calendario/adjuntos'
@@ -96,7 +97,7 @@ function Contenido({ tareaId }: { tareaId: string }) {
   const verEnvio = useCallback((versionId: string) => {
     setEnviosTocados(t => ({ ...t, [versionId]: true }))
     window.setTimeout(() => {
-      document.getElementById(`envio-${versionId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      llevarALaVista(document.getElementById(`envio-${versionId}`), { bloque: 'start' })
     }, 60)
   }, [])
 
@@ -223,6 +224,11 @@ function Contenido({ tareaId }: { tareaId: string }) {
         aria-modal="true"
         aria-labelledby="entregas-titulo"
         tabIndex={-1}
+        // La hoja no se desliza nunca: lo que se mueve es lo de adentro. Pero
+        // por código sí se corre (un scrollIntoView, un focus) y quedaba
+        // corrida para siempre, sin encabezado ni ✕ (H-149, 07/12/2026). Si
+        // algo la corre, vuelve a 0.
+        onScroll={e => { if (e.currentTarget.scrollTop) e.currentTarget.scrollTop = 0 }}
         // Esquinas casi rectas y sin sombra (26/11/2026): el velo ya la separa.
         className={`relative flex h-[100dvh] w-full animate-sheet-up flex-col overflow-hidden bg-white outline-none dark:bg-slate-900 dark:ring-1 dark:ring-slate-700 sm:animate-scale-in sm:rounded ${ancho}`}
       >
@@ -562,7 +568,7 @@ function ComentariosYActividad({ detalle, onRecargar, onVerEnvio, donde, classNa
   const lugarDe = (comentarioId: string) => `${donde}-comentario-${comentarioId}`
   const irAlComentario = (comentarioId: string) => {
     const el = document.getElementById(lugarDe(comentarioId))
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    llevarALaVista(el, { bloque: 'center' })
     el?.focus({ preventScroll: true })
   }
 
