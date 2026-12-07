@@ -5,7 +5,7 @@ plataforma con las cuentas del equipo, la agencia y un local. Lo mantiene el
 Equipo nocturno cada noche (ver `.claude/skills/cuaderno-de-hallazgos/SKILL.md`
 en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detalle.
 
-**Resumen:** 106 abiertos · 0 en curso (el pedido de Ivan «A PRODUCCIÓN de una» espera en el PR #141, no está en `main`) · 43 hechos · 1 descartado. Última noche: 07/12/2026 (lunes): recorrido de Sofía (puesta al día con `main` en 6c144128; ciclo completo equipo↔agencia con la agencia en el celular y una pieza que vence ese día; zona «Calendario»: 5 acciones que se pisan, vistas Calendario, Lista y Equipo, el mes en el celular, «Copiar a otra fecha» al año que viene; barrido con datos en notebook y celular claro, 222 capturas, 75 alertas: las 2 🔴 son las falsas de `/descargas/precios`). 2 nuevos: H-149 🟠 (agencia en el celular: la ficha se rompe al tocar la marca), H-150 🟡 (fechas del año que viene sin año). Pasan a Hechos H-141, H-147 (#144), H-133 y H-134 (#145). Noche anterior: 04/12/2026 (viernes): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular y una pieza que vence ese día; zona «Administración, perfil, ayuda, Don Tino»: alta de una persona y sus permisos por pantalla, «¿Olvidaste tu contraseña?» en el celular, Don Tino; barrido con datos en notebook y celular claro, 210 capturas, 75 alertas: las 2 🔴 son falsas, «/descargas/precios» es la página pública del link firmado de Valentina y solo dice «Este link no sirve»). 6 nuevos: H-147 🟠 (Martina a ciegas: alta que queda «automática» sin querer), H-143 🟠 (Lucía), H-142 🟡, H-144 🟡, H-145 🟡, H-146 🟡. Martina: alta de una persona lograda con dificultad (~23 pasos, 4/7); la agencia en el celular revisó qué le corrigieron (7 pasos, 6/7). Pasan a Hechos H-055 y H-089 (ya no pasan con lo de día: #108/#127). Noche anterior: 03/12/2026 (jueves): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular; zona «Materiales, precios, cenefas»; barrido con datos en notebook y celular claro), Lucía (revisión visual) y Martina a ciegas (pedir un video a la agencia: lograda con dificultad; cenefas de Redexpres: no terminada). 6 nuevos: H-141 🟠 (contraseña en la dirección si el login no terminó de cargar), H-138 🟠, H-137 🟡, H-139 🟡, H-140 🟡, H-136 ⚪. Pasan a Hechos H-002, H-131, H-135 (confirmados en pantalla), H-094 y H-098 (ya no pasan). Antes: 01/12, 5 nuevos (H-131…H-135).
+**Resumen:** 109 abiertos · 0 en curso (el pedido de Ivan «A PRODUCCIÓN de una» espera en el PR #141, no está en `main`) · 43 hechos · 1 descartado. Última noche: 07/12/2026 (lunes): recorrido de Sofía (puesta al día con `main` en 6c144128; ciclo completo equipo↔agencia con la agencia en el celular y una pieza que vence ese día; zona «Calendario»: 5 acciones que se pisan, vistas Calendario, Lista y Equipo, el mes en el celular, «Copiar a otra fecha» al año que viene; barrido con datos en notebook y celular claro, 222 capturas, 75 alertas: las 2 🔴 son las falsas de `/descargas/precios`). 5 nuevos: H-149 🟠 (agencia en el celular: la ficha se rompe al tocar la marca; Martina lo repitió a ciegas), H-150 🟡 (fechas del año que viene sin año), H-153 🟡 (Martina: aviso de acción repetida al fondo al copiar), y de Lucía H-151 🟡 y H-152 🟡 (Packaging). Martina a ciegas: copiar la Navidad al año que viene (con dificultad, 5/7) y la agencia en el celular corrige y reenvía (con dificultad, 5/7). Pasan a Hechos H-141, H-147 (#144), H-133 y H-134 (#145). Noche anterior: 04/12/2026 (viernes): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular y una pieza que vence ese día; zona «Administración, perfil, ayuda, Don Tino»: alta de una persona y sus permisos por pantalla, «¿Olvidaste tu contraseña?» en el celular, Don Tino; barrido con datos en notebook y celular claro, 210 capturas, 75 alertas: las 2 🔴 son falsas, «/descargas/precios» es la página pública del link firmado de Valentina y solo dice «Este link no sirve»). 6 nuevos: H-147 🟠 (Martina a ciegas: alta que queda «automática» sin querer), H-143 🟠 (Lucía), H-142 🟡, H-144 🟡, H-145 🟡, H-146 🟡. Martina: alta de una persona lograda con dificultad (~23 pasos, 4/7); la agencia en el celular revisó qué le corrigieron (7 pasos, 6/7). Pasan a Hechos H-055 y H-089 (ya no pasan con lo de día: #108/#127). Noche anterior: 03/12/2026 (jueves): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular; zona «Materiales, precios, cenefas»; barrido con datos en notebook y celular claro), Lucía (revisión visual) y Martina a ciegas (pedir un video a la agencia: lograda con dificultad; cenefas de Redexpres: no terminada). 6 nuevos: H-141 🟠 (contraseña en la dirección si el login no terminó de cargar), H-138 🟠, H-137 🟡, H-139 🟡, H-140 🟡, H-136 ⚪. Pasan a Hechos H-002, H-131, H-135 (confirmados en pantalla), H-094 y H-098 (ya no pasan). Antes: 01/12, 5 nuevos (H-131…H-135).
 
 > Arranque (24/11/2026): los confirmados salen del primer recorrido de prueba
 > del entorno y de leer el código; los «para confirmar» salen del mapa de la
@@ -76,7 +76,56 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Cómo repetirlo:** equipo pide cambios con una marca y un comentario → agencia en el celular → Mi tablero → tarjeta «Volvió con cambios» → bajar a «Comentarios y actividad» → tocar «1 marca en la imagen».
 - **Evidencia:** ![H-149](recorridos/2026-12-07/H-149.jpg) (antes y después del toque). La hoja de la ficha queda corrida 223 px dentro de un recuadro que no se desliza (el salto a la marca mueve también la hoja entera).
 - **Idea de arreglo:** que el salto a la marca desplace solo la parte de adentro de la ficha (o abrir la imagen con la marca en grande), sin mover la hoja.
-- **Visto:** 07/12 (Sofía)
+- **Visto:** 07/12 (Sofía) · 07/12 (Martina a ciegas, agencia en el celular: al volver hacia «Volver a mandar» la pantalla se trabó a media altura y solo salió recargando) ![Martina](recorridos/2026-12-07/H-149-martina.jpg)
+
+### H-132 · Una pieza que vence hoy se ve igual que una que vence en una semana
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo y agencia · **Dónde:** Mis tareas (notebook y celular) y tablero `/entregas` (agencia, notebook)
+- **Qué ve una persona:** el martes 01/12, la tarjeta que vence ese día dice «Para el 01/12», con la misma letra y color que la que vence el 04/12. No hay «hoy», ni color, ni orden que la ponga primero. Recién al día siguiente se pinta en rojo (vencida).
+- **Por qué importa:** E4 «¿qué tengo hoy?» pide saberlo en 10 segundos. La persona tiene que traducir la fecha a «es hoy» tarjeta por tarjeta; en Mis tareas del celular (H-056) tampoco hay «Hoy». Lo urgente se ve cuando ya es tarde.
+- **Cómo repetirlo:** equipo → acción → Crear tarea para Agencia de prueba con «Vence el» = hoy → mirar Mis tareas (equipo, cuando la agencia entrega) y Mi tablero (agencia).
+- **Evidencia:** ![H-132](recorridos/2026-12-01/H-132.jpg) ![H-132 agencia](recorridos/2026-12-01/H-132-agencia.jpg) (en el código, la fecha solo distingue «vencida»: `textoDeFecha` en `lib/calendario/tablero.ts`)
+- **Ojo:** la tarjeta del tablero puede tocarla «Tarjetas» (En curso): Tomás confirma antes de tomarla; Mis tareas no es de esa zona.
+- **Idea de arreglo:** «Vence hoy» (y «mañana») en ámbar, y que en Mis tareas lo de hoy vaya primero.
+- **Pedido de Ivan (01/12):** «Hoy» usa la fecha de la compu de quien mira; con la compu en otra zona horaria se vería distinto. Falta usar el día de Uruguay». Va primero la noche del 02/12 (plan de Tomás arriba).
+- **Visto:** 01/12 (Sofía) · 01/12 (Martina a ciegas, equipo en la notebook: el calendario no dice qué toca hoy; lo encontró en Mis tareas, «Tenés 1 pieza para revisar») · 03/12 (Sofía, jueves 03/12 a las 2 AM de Montevideo: **Mis tareas ya dice «Vence hoy» en ámbar** en una tarea propia que vence ese día (PR #105) ![vence hoy](recorridos/2026-12-03/H-132-vence-hoy.jpg); **sigue** lo de la tarjeta: en «Para revisar» de Mis tareas y en el tablero de la agencia (celular) la tarjeta que vence hoy dice «Para el 03/12», igual que cualquier otra, y en la ficha de la acción «vence 03/12» ![H-132](recorridos/2026-12-03/H-132.jpg). El navegador estaba en hora de Uruguay: lo del «hoy» de la compu no se pudo ver acá) · 04/12 (Sofía, viernes 04/12, pieza que vence ese día: **Mis tareas ya dice «Vence hoy» en ámbar también en la tarjeta para revisar** (grupo «Te toca», #127) ![mis tareas](recorridos/2026-12-04/H-132-mis-tareas.jpg); **sigue** en el tablero de la agencia en el celular («Para el 04/12») ![agencia](recorridos/2026-12-04/H-132-agencia.jpg), en el tablero del equipo y en la ficha («Vence 04/12»)) · 07/12 (Sofía, lunes 07/12, pieza que vence ese día: Mis tareas dice «Vence hoy» en ámbar; **sigue** «Para el 07/12» en el tablero de la agencia en el celular ![agencia](recorridos/2026-12-07/H-132-agencia.jpg), en el tablero del equipo y «vence 07/12» en la ficha. El calendario ya marca el 7 como hoy con el día de Uruguay, #145)
+
+### H-150 · Una tarea del año que viene dice «06/12», sin año: parece que venció ayer
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo y agencia · **Dónde:** Mis tareas (celular), ficha de la acción y tarjeta, después de «Copiar a otra fecha» al año que viene
+- **Qué ve una persona:** el lunes 07/12/2026 copia «Navidad 2026» al año que viene. La tarea nueva dice «vence 06/12» en la ficha y «06/12» en «Esperando a otros» de Mis tareas, igual que si fuera de ayer. Nada dice 2027.
+- **Por qué importa:** quien usa «Copiar del año pasado» (E5) llena el año próximo con fechas que se leen como vencidas o de esta semana; la agencia recibe el aviso de un pedido «para el 06/12» y puede creer que es urgente.
+- **Cómo repetirlo:** equipo → acción con una tarea → «Copiar a otra fecha» → «Al año que viene» → Copiar → mirar la tarjeta y Mis tareas.
+- **Evidencia:** ![H-150](recorridos/2026-12-07/H-150.jpg) · barrido `equipo/celular-claro/mis-tareas.jpg` (07/12).
+- **Idea de arreglo:** sumar el año cuando la fecha no es del año en curso («06/12/2027»).
+- **Visto:** 07/12 (Sofía) · 07/12 (Martina a ciegas, equipo en la notebook: leyó «vence 06/12» en la copia y no supo de qué año era)
+
+### H-153 · Copiar a otra fecha: si ya existe la acción del año que viene, el aviso queda al fondo del cuadro y no lleva a la que existe
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** ficha de la acción → «Copiar a otra fecha», notebook
+- **Qué ve una persona:** copia «Navidad 2026» al año que viene cuando ya hay una «Navidad 2027». El aviso amarillo «Ya hay una acción Navidad 2027 del 6 al 23 de diciembre de 2027. Si la copiás igual, van a quedar dos» aparece abajo de todo, debajo de «Qué se copia» (con la ventana más baja queda cortado y hay que bajar), y no tiene cómo abrir la que ya existe. El botón pasa a «Copiar igual».
+- **Por qué importa:** quien copia del año pasado (E5) apura el paso y termina con dos acciones iguales, con los pedidos a la agencia duplicados (y el aviso a la agencia sale dos veces). Avisa, pero no ayuda a decidir.
+- **Cómo repetirlo:** equipo → acción → Copiar a otra fecha → Al año que viene → Copiar; repetir lo mismo.
+- **Evidencia:** ![H-153](recorridos/2026-12-07/H-153.jpg) (Martina a ciegas, captura 004; en la 010 lo describe cortado abajo)
+- **Idea de arreglo:** el aviso arriba, junto a la fecha, con «Abrir Navidad 2027» al lado de «Copiar igual».
+- **Visto:** 07/12 (Martina a ciegas; ella sugirió 🟠, queda 🟡 porque el aviso se ve y el botón dice «Copiar igual»)
+
+### H-007 · «Copiar a otra fecha» no copia el archivo del pedido y no lo avisa
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo, agencia · **Dónde:** ficha de la acción → «Copiar a otra fecha», notebook
+- **Qué ve una persona:** «Qué se copia» dice «1 tarea · en Pendiente y con el vencimiento corrido» y no menciona el archivo; la tarea nueva ya no muestra «1 archivo». El aviso verde dice recién al final «Le llegó el aviso de sus tareas a 1 persona».
+- **Por qué importa:** la agencia recibe un pedido sin el brief.
+- **Cómo repetirlo:** acción con una tarea para la agencia y un adjunto → Copiar a otra fecha → Copiar.
+- **Evidencia:** capturas C/050, C/051 y C/043 de la auditoría (Sofía).
+- **Ya no pasa:** la vista Equipo ya cuenta la tarea de la agencia para su responsable de Tienda (PR #75). Sin confirmar: que el responsable no reciba aviso al entregar/aprobar.
+- **Procesos 26/11:** la copia no trae el Excel (la original dice «1 archivo»), sin aviso (captura 080 de Sofía) · proceso P08
+- **Visto:** 24/11 (código) · 25/11 (auditoría: confirmado en pantalla) · 26/11 (sigue) · 07/12 (Sofía, celular: sigue. «Qué se copia» dice «1 tarea · en Pendiente…» y no menciona el brief.csv; la tarea copiada ya no muestra «1 archivo»; el aviso dice «Le llegó el aviso de sus tareas a 1 persona» para un pedido de diciembre de 2027. Ver H-150) · 07/12 (Martina a ciegas: copió la Navidad al año que viene sin enterarse de que el archivo no viaja)
+
+### H-142 · Al aprobar la corrección dice «Falta 1 pieza: Header (mobile)», aunque la agencia ya la había mandado y nadie le pidió cambiarla
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (quien aprueba) · **Dónde:** ficha → Revisar ahora → «Aprobar y terminar», segunda entrega, notebook
+- **Qué ve una persona:** la agencia mandó Header web + Header mobile; se le marcó solo el web («El logo va arriba a la izquierda»); reenvió el web corregido + el Carrito que faltaba. Al aprobar, abajo dice «Falta 1 pieza del pedido: Header (mobile). ¿Aprobar igual?», y a la derecha «No vino en este envío: Header (mobile)». La pieza está, en el envío anterior, y no tenía nada para cambiar.
+- **Por qué importa:** quien aprueba duda si falta algo y tiene que ir a mirar envíos viejos, o le pide a la agencia que mande de nuevo algo que ya estaba bien. Con la ida y vuelta por partes (lo que pidió Ivan para las agencias) va a pasar seguido.
+- **Cómo repetirlo:** equipo pide Banners Header + Carrito a Agencia de prueba → la agencia manda Header web y mobile → equipo marca solo el web y pide cambios → la agencia reenvía Header web + Carrito → equipo «Revisar ahora» → «Aprobar y terminar».
+- **Evidencia:** ![H-142](recorridos/2026-12-04/H-142.jpg)
+- **Idea de arreglo:** contar como entregada la pieza que vino en un envío anterior sin marcas, y decir «Header (mobile): la del envío del 4/12, 02:11».
+- **Ojo:** zona de la revisión y las tarjetas (de día): Tomás confirma antes de tomarla.
+- **Visto:** 04/12 (Sofía) · 07/12 (Sofía: sigue. La agencia en el celular mandó Cuenta regresiva + Dobles web; con una marca pidieron cambios; reenvió Cuenta regresiva + Dobles mobile; al aprobar: «Falta 1 pieza del pedido: Dobles (web). ¿Aprobar igual?», aunque vino en el primer envío. La agencia ya lo lee antes de mandar: «No va en este envío: Dobles (web)») ![H-142](recorridos/2026-12-07/H-142.jpg)
 
 ### H-095 · Si la agencia manda una versión mientras revisás, «recargá» te borra la marca que ya escribiste
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (quien revisa) · **Dónde:** ficha → Revisar ahora
@@ -103,16 +152,6 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** prueba de Ramiro del 04/12 (API).
 - **Idea de arreglo:** 409 «ese mail ya tiene cuenta» y `max_length=255` en el nombre.
 - **Visto:** 04/12
-
-### H-142 · Al aprobar la corrección dice «Falta 1 pieza: Header (mobile)», aunque la agencia ya la había mandado y nadie le pidió cambiarla
-- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (quien aprueba) · **Dónde:** ficha → Revisar ahora → «Aprobar y terminar», segunda entrega, notebook
-- **Qué ve una persona:** la agencia mandó Header web + Header mobile; se le marcó solo el web («El logo va arriba a la izquierda»); reenvió el web corregido + el Carrito que faltaba. Al aprobar, abajo dice «Falta 1 pieza del pedido: Header (mobile). ¿Aprobar igual?», y a la derecha «No vino en este envío: Header (mobile)». La pieza está, en el envío anterior, y no tenía nada para cambiar.
-- **Por qué importa:** quien aprueba duda si falta algo y tiene que ir a mirar envíos viejos, o le pide a la agencia que mande de nuevo algo que ya estaba bien. Con la ida y vuelta por partes (lo que pidió Ivan para las agencias) va a pasar seguido.
-- **Cómo repetirlo:** equipo pide Banners Header + Carrito a Agencia de prueba → la agencia manda Header web y mobile → equipo marca solo el web y pide cambios → la agencia reenvía Header web + Carrito → equipo «Revisar ahora» → «Aprobar y terminar».
-- **Evidencia:** ![H-142](recorridos/2026-12-04/H-142.jpg)
-- **Idea de arreglo:** contar como entregada la pieza que vino en un envío anterior sin marcas, y decir «Header (mobile): la del envío del 4/12, 02:11».
-- **Ojo:** zona de la revisión y las tarjetas (de día): Tomás confirma antes de tomarla.
-- **Visto:** 04/12 (Sofía) · 07/12 (Sofía: sigue. La agencia en el celular mandó Cuenta regresiva + Dobles web; con una marca pidieron cambios; reenvió Cuenta regresiva + Dobles mobile; al aprobar: «Falta 1 pieza del pedido: Dobles (web). ¿Aprobar igual?», aunque vino en el primer envío. La agencia ya lo lee antes de mandar: «No va en este envío: Dobles (web)») ![H-142](recorridos/2026-12-07/H-142.jpg)
 
 ### H-005 · Arrastrar una tarjeta a «Finalizado» la aprueba sin preguntar ni mirar la entrega (y la Guía dice que no aprueba)
 - **Gravedad:** 🟠 · **Quién:** equipo, agencia · **Dónde:** tablero `/entregas`
@@ -170,7 +209,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** ![H-123](recorridos/2026-11-27/H-123.jpg) ![H-123 abajo](recorridos/2026-11-27/H-123-abajo.jpg)
 - **Ojo:** está en la ficha que rehace «Tarjetas» (En curso): confirmar cuando entre antes de tocarlo.
 - **Idea de arreglo:** contar marcas + comentario («Lo que hay que corregir (2)») y listar los textos de las marcas ahí arriba.
-- **Visto:** 27/11 (Sofía)
+- **Visto:** 27/11 (Sofía) · 07/12 (Martina a ciegas, agencia en el celular: «Volver a mandar» está arriba y lo que le pidieron cambiar, abajo, en «Comentarios y actividad»: ida y vuelta; no le quedó claro si la marca vale para una pieza o para todas. El formulario de reenvío sí repite «Lo que te pidieron cambiar»)
 
 ### H-127 · En la ficha, tocar otra miniatura cambia la imagen grande que quedó fuera de la pantalla
 - **Gravedad:** 🟡 Desprolijo · **Quién:** agencia (y equipo) · **Dónde:** ficha de la tarjeta (Volvió con cambios), celular
@@ -371,7 +410,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Por qué importa:** no se sabe a quién le toca.
 - **Cómo repetirlo:** Mover → Esperando feedback (a mano) → abrir la tarjeta.
 - **Evidencia:** captura 111 de Sofía.
-- **Visto:** 26/11 (Sofía) · proceso P27
+- **Visto:** 26/11 (Sofía) · proceso P27 · 07/12 (Martina a ciegas: la ficha dice «Le toca a Agencia de prueba: mandar a aprobar» y el tablero «Ingresado / En espera»: dos palabras para el mismo momento)
 
 ### H-102 · La Triada: Enter no manda, el nombre de la plataforma no la tilda y el error dice «OPENAI_API_KEY»
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** Análisis IA `/analytics`, notebook
@@ -507,7 +546,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Por qué importa:** no se distingue «no se puede» de «no se lee», y no dice qué falta para poder usarlo (vara: pareja en todas partes, contraste alto).
 - **Cómo repetirlo:** equipo → Herramientas → Diccionario con la base vacía; Finanzas → Cuentas; Convertidor sin archivo.
 - **Evidencia:** ![H-116](recorridos/2026-11-26/H-116.jpg) (Lucía, barrido del 26/11 noche)
-- **Visto:** 26/11 noche (Lucía) · 01/12 (Lucía: sigue: «Descargar Excel» y «Continuar» en lila lavado en Diccionario y Convertidor, «Crear» en Cuentas)
+- **Visto:** 26/11 noche (Lucía) · 01/12 (Lucía: sigue: «Descargar Excel» y «Continuar» en lila lavado en Diccionario y Convertidor, «Crear» en Cuentas) · 07/12 (Martina a ciegas, agencia en el celular: «Mandar a aprobar» gris sin decir qué falta para habilitarlo)
 
 ### H-069 · Letra gris clarito o de 10 px que no se lee
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo, agencia, local · **Dónde:** Generar cenefas (pasos 2 y 3), Informe («DESDE/HASTA»), La Triada («Sin conexión»), Cuentas («ACTIVA»), Perfil («SUPER ADMIN»), Mi pedido («OFERTAS», «BOMBAS»)
@@ -551,16 +590,6 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** capturas C/007 y C/008 de la noche (Sofía).
 - **Procesos 26/11:** captura 085 de Sofía · proceso P10
 - **Visto:** 25/11 · 26/11 (sigue)
-
-### H-007 · «Copiar a otra fecha» no copia el archivo del pedido y no lo avisa
-- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo, agencia · **Dónde:** ficha de la acción → «Copiar a otra fecha», notebook
-- **Qué ve una persona:** «Qué se copia» dice «1 tarea · en Pendiente y con el vencimiento corrido» y no menciona el archivo; la tarea nueva ya no muestra «1 archivo». El aviso verde dice recién al final «Le llegó el aviso de sus tareas a 1 persona».
-- **Por qué importa:** la agencia recibe un pedido sin el brief.
-- **Cómo repetirlo:** acción con una tarea para la agencia y un adjunto → Copiar a otra fecha → Copiar.
-- **Evidencia:** capturas C/050, C/051 y C/043 de la auditoría (Sofía).
-- **Ya no pasa:** la vista Equipo ya cuenta la tarea de la agencia para su responsable de Tienda (PR #75). Sin confirmar: que el responsable no reciba aviso al entregar/aprobar.
-- **Procesos 26/11:** la copia no trae el Excel (la original dice «1 archivo»), sin aviso (captura 080 de Sofía) · proceso P08
-- **Visto:** 24/11 (código) · 25/11 (auditoría: confirmado en pantalla) · 26/11 (sigue) · 07/12 (Sofía, celular: sigue. «Qué se copia» dice «1 tarea · en Pendiente…» y no menciona el brief.csv; la tarea copiada ya no muestra «1 archivo»; el aviso dice «Le llegó el aviso de sus tareas a 1 persona» para un pedido de diciembre de 2027. Ver H-150)
 
 ### H-048 · A la agencia, una tarea que no es suya le dice «la borró otra persona»
 - **Gravedad:** 🟡 Desprolijo · **Quién:** agencia · **Dónde:** `/entregas?tarea=<de otra agencia>`, notebook
@@ -853,15 +882,6 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** ![H-130](recorridos/2026-11-27/H-130.jpg)
 - **Visto:** 27/11 (Ramiro, regresión final; ya pasaba antes de esta noche)
 
-### H-150 · Una tarea del año que viene dice «06/12», sin año: parece que venció ayer
-- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo y agencia · **Dónde:** Mis tareas (celular), ficha de la acción y tarjeta, después de «Copiar a otra fecha» al año que viene
-- **Qué ve una persona:** el lunes 07/12/2026 copia «Navidad 2026» al año que viene. La tarea nueva dice «vence 06/12» en la ficha y «06/12» en «Esperando a otros» de Mis tareas, igual que si fuera de ayer. Nada dice 2027.
-- **Por qué importa:** quien usa «Copiar del año pasado» (E5) llena el año próximo con fechas que se leen como vencidas o de esta semana; la agencia recibe el aviso de un pedido «para el 06/12» y puede creer que es urgente.
-- **Cómo repetirlo:** equipo → acción con una tarea → «Copiar a otra fecha» → «Al año que viene» → Copiar → mirar la tarjeta y Mis tareas.
-- **Evidencia:** ![H-150](recorridos/2026-12-07/H-150.jpg) · barrido `equipo/celular-claro/mis-tareas.jpg` (07/12).
-- **Idea de arreglo:** sumar el año cuando la fecha no es del año en curso («06/12/2027»).
-- **Visto:** 07/12 (Sofía)
-
 ### H-151 · En el menú hay dos «Tablero»: el de las agencias, arriba, y el de Packaging, abajo
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo con Packaging · **Dónde:** menú lateral (notebook; en el celular, «Más»)
 - **Qué ve una persona:** arriba, junto a Calendario y Mis tareas, hay «Tablero» (las piezas de las agencias). Más abajo, en Herramientas, la sección PACKAGING trae «Pedido» y otro «Tablero» que lleva a «Tablero de Packaging». Mismo nombre, dos cosas distintas, y el ícono de capas es el mismo.
@@ -879,17 +899,6 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** ![H-152](recorridos/2026-12-07/H-152.jpg) · `equipo/notebook-claro/packaging__tablero.jpg`.
 - **Idea de arreglo:** el mismo arreglo de H-133 (sombra o flecha al borde que avisa que sigue); dejar el mensaje de vacío solo abajo cuando no hay ningún pedido.
 - **Visto:** 07/12 (Lucía, barrido de Sofía)
-
-### H-132 · Una pieza que vence hoy se ve igual que una que vence en una semana
-- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo y agencia · **Dónde:** Mis tareas (notebook y celular) y tablero `/entregas` (agencia, notebook)
-- **Qué ve una persona:** el martes 01/12, la tarjeta que vence ese día dice «Para el 01/12», con la misma letra y color que la que vence el 04/12. No hay «hoy», ni color, ni orden que la ponga primero. Recién al día siguiente se pinta en rojo (vencida).
-- **Por qué importa:** E4 «¿qué tengo hoy?» pide saberlo en 10 segundos. La persona tiene que traducir la fecha a «es hoy» tarjeta por tarjeta; en Mis tareas del celular (H-056) tampoco hay «Hoy». Lo urgente se ve cuando ya es tarde.
-- **Cómo repetirlo:** equipo → acción → Crear tarea para Agencia de prueba con «Vence el» = hoy → mirar Mis tareas (equipo, cuando la agencia entrega) y Mi tablero (agencia).
-- **Evidencia:** ![H-132](recorridos/2026-12-01/H-132.jpg) ![H-132 agencia](recorridos/2026-12-01/H-132-agencia.jpg) (en el código, la fecha solo distingue «vencida»: `textoDeFecha` en `lib/calendario/tablero.ts`)
-- **Ojo:** la tarjeta del tablero puede tocarla «Tarjetas» (En curso): Tomás confirma antes de tomarla; Mis tareas no es de esa zona.
-- **Idea de arreglo:** «Vence hoy» (y «mañana») en ámbar, y que en Mis tareas lo de hoy vaya primero.
-- **Pedido de Ivan (01/12):** «Hoy» usa la fecha de la compu de quien mira; con la compu en otra zona horaria se vería distinto. Falta usar el día de Uruguay». Va primero la noche del 02/12 (plan de Tomás arriba).
-- **Visto:** 01/12 (Sofía) · 01/12 (Martina a ciegas, equipo en la notebook: el calendario no dice qué toca hoy; lo encontró en Mis tareas, «Tenés 1 pieza para revisar») · 03/12 (Sofía, jueves 03/12 a las 2 AM de Montevideo: **Mis tareas ya dice «Vence hoy» en ámbar** en una tarea propia que vence ese día (PR #105) ![vence hoy](recorridos/2026-12-03/H-132-vence-hoy.jpg); **sigue** lo de la tarjeta: en «Para revisar» de Mis tareas y en el tablero de la agencia (celular) la tarjeta que vence hoy dice «Para el 03/12», igual que cualquier otra, y en la ficha de la acción «vence 03/12» ![H-132](recorridos/2026-12-03/H-132.jpg). El navegador estaba en hora de Uruguay: lo del «hoy» de la compu no se pudo ver acá) · 04/12 (Sofía, viernes 04/12, pieza que vence ese día: **Mis tareas ya dice «Vence hoy» en ámbar también en la tarjeta para revisar** (grupo «Te toca», #127) ![mis tareas](recorridos/2026-12-04/H-132-mis-tareas.jpg); **sigue** en el tablero de la agencia en el celular («Para el 04/12») ![agencia](recorridos/2026-12-04/H-132-agencia.jpg), en el tablero del equipo y en la ficha («Vence 04/12»)) · 07/12 (Sofía, lunes 07/12, pieza que vence ese día: Mis tareas dice «Vence hoy» en ámbar; **sigue** «Para el 07/12» en el tablero de la agencia en el celular ![agencia](recorridos/2026-12-07/H-132-agencia.jpg), en el tablero del equipo y «vence 07/12» en la ficha. El calendario ya marca el 7 como hoy con el día de Uruguay, #145)
 
 ### H-071 · Para confirmar: las miniaturas de la entrega recortan la pieza
 - **Gravedad:** ⚪ Detalle · **Quién:** agencia y equipo · **Dónde:** formulario de entrega y ficha
