@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { calendarioApi, entregasApi } from '@/lib/api'
-import { LO_QUE_HIZO, actividadDeLaTarjeta, type Actividad } from '@/lib/calendario/actividad'
+import { LO_QUE_HIZO, actividadDeLaTarjeta, loQueTePidieronCambiar, type Actividad } from '@/lib/calendario/actividad'
 import {
   camposDe, enviosPorFecha, etiquetaDecision, fechaDelEnvio, fechaYHora, nombreDeFase, pasoEnLaVista, proximoPaso,
   reaperturas, seNombranLasFases, tipoDePieza, versionAnterior,
@@ -46,7 +46,7 @@ import {
 } from './Comentarios'
 import { urlDeImagen } from './useImagen'
 import {
-  Aviso, Bloque, Boton, CAJA, CAMPO, Indicador, Iniciales, LINEA, NumeroDeMarca, PANEL, RECUADRO, TEXTO, TEXTO_SUAVE,
+  Aviso, Bloque, Boton, CAJA, CAMPO, Indicador, Iniciales, LINEA, LoQueTePidieronCambiar, NumeroDeMarca, PANEL, RECUADRO, TEXTO, TEXTO_SUAVE,
   claseDeBoton, type TonoDeIndicador,
 } from './ui'
 
@@ -451,11 +451,16 @@ function Resumen({ detalle, puedeConfigurar, onRecargar, enviosTocados, sumandoA
   const setModo = useVistaEntregas(s => s.setModo)
   const envios = enviosPorFecha(detalle.fases)
   const versionActual = versionEnCurso(detalle)
+  // Volvió con cambios y le toca a quien mira (la agencia): lo que le pidieron
+  // cambiar, arriba de todo (H-123, 07/12/2026). Antes había que bajar hasta
+  // el historial y abrir el envío. El equipo no lo ve acá: lo pidió él.
+  const pidieronCambiar = detalle.puedo.entregar ? loQueTePidieronCambiar(detalle) : null
   return (
     <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain">
       {/* Cada parte en su recuadro (Bloque, 02/12/2026): ya se separan por
           el borde, no hace falta tanto aire entre una y otra. */}
       <div className="space-y-4 px-4 py-5 sm:px-6 sm:py-6 lg:space-y-6">
+        {pidieronCambiar && <LoQueTePidieronCambiar pedido={pidieronCambiar} />}
         <Pedido detalle={detalle} onEditar={puedeConfigurar ? () => setModo('configurar') : undefined} />
         <Archivos detalle={detalle} onRecargar={onRecargar} />
         {sumandoArchivos && versionActual && detalle.puedo.sumar && (

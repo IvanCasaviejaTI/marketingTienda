@@ -12,6 +12,7 @@ import {
   conLugar, hayQueControlar, mismasImagenes, type ControlPrevio, type ObservacionDelControl,
 } from '@/lib/calendario/control-previo'
 import { TIPO_OBSERVACION, agruparIguales, textoDeImagenes } from '@/lib/calendario/revision-ia'
+import { loQueTePidieronCambiar } from '@/lib/calendario/actividad'
 import {
   fechaDelEnvio, nombreDeFase, nuevoIdDeVersion, prepararImagen, type DetalleEntregas, type ImagenLista,
 } from '@/lib/calendario/entregas'
@@ -26,7 +27,8 @@ import { useBorradorDeEntrega } from './borradores'
 import { ComoSeVanALlamar, type FilaDeNombre } from './ComoSeVanALlamar'
 import { PiezasQueNoVinieron } from './ParaRevisar'
 import {
-  Aviso, Boton, CAJA, CAMPO, Descargo, LINEA, ListaDeControl, NumeroDeMarca, RenglonDeControl, Seccion, TEXTO, TEXTO_SUAVE,
+  Aviso, Boton, CAJA, CAMPO, Descargo, LINEA, ListaDeControl, LoQueTePidieronCambiar, RenglonDeControl, Seccion, TEXTO,
+  TEXTO_SUAVE,
 } from './ui'
 
 function detalleDeError(e: unknown): string | null {
@@ -123,10 +125,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   // Lo que pidieron cambiar en el envío que volvió (H-037 de la auditoría del
   // 25/11/2026: el formulario solo decía «Subí la pieza» y las marcas
   // quedaban dos pantallas más abajo): a la vista mientras se manda.
-  const queVolvio = volvio ? faseDetalle?.versiones[faseDetalle.versiones.length - 1] ?? null : null
-  const comentariosDeCambios = (queVolvio?.decisiones ?? [])
-    .filter(d => d.decision === 'cambios' && d.comentario).map(d => d.comentario as string)
-  const marcasDeCambios = queVolvio?.marcas ?? []
+  const pidieronCambiar = loQueTePidieronCambiar(detalle)
 
   // El id se arma una vez: si la subida se corta y se reintenta, el
   // servidor reconoce que es la misma y no la duplica. Vuelve con lo
@@ -608,21 +607,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
 
         {/* Lo que pidieron cambiar en el envío que volvió, a la vista (H-037):
             lo escrito y las marcas, con su número rojo como en la imagen. */}
-        {(comentariosDeCambios.length > 0 || marcasDeCambios.length > 0) && (
-          <Aviso tono="peligro" titulo="Lo que te pidieron cambiar">
-            {comentariosDeCambios.map((c, i) => <p key={i} className="whitespace-pre-line">«{c}»</p>)}
-            {marcasDeCambios.length > 0 && (
-              <ol className={`space-y-1 ${comentariosDeCambios.length > 0 ? 'mt-1.5' : ''}`}>
-                {marcasDeCambios.map(m => (
-                  <li key={m.id} className="flex items-start gap-2">
-                    <NumeroDeMarca numero={m.numero} className="mt-px !h-5 !min-w-[1.25rem]" />
-                    <span className="min-w-0">{m.texto}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </Aviso>
-        )}
+        {pidieronCambiar && <LoQueTePidieronCambiar pedido={pidieronCambiar} />}
 
         {/* Reabierta después de aprobada (17/11/2026): lo que se pidió,
             arriba de todo, para mandar sabiendo qué cambiar. */}
