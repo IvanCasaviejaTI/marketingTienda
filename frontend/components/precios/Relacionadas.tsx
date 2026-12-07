@@ -28,6 +28,7 @@ import {
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import { cambio, coincideBusqueda, estaDeOferta } from "@/lib/precios/relacionados";
+import { cambioDesde, primero } from "@/lib/precios/cambios";
 import { diferenciaConTi, textoDiferencia } from "@/lib/precios/soloEste";
 import { preguntar } from "@/store/preguntas";
 import { CADENA_CONFIG, CadenaBadge } from "@/components/precios/cadenaConfig";
@@ -191,7 +192,11 @@ function BarraDeReferencia({ lista, onRecargar }: { lista: WatchlistConItems; on
   );
 }
 
-function TarjetaPar({ it, rel, puedeBorrar, onBorrar }: { it: WatchlistItem; rel: Relacion; puedeBorrar: boolean; onBorrar: () => void }) {
+function TarjetaPar({ it, rel, puedeBorrar, onBorrar, marcada = false }: {
+  it: WatchlistItem; rel: Relacion; puedeBorrar: boolean; onBorrar: () => void;
+  /** Cambió de precio desde el día del link del resumen: se marca. */
+  marcada?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const conSucursal = CON_SUCURSAL.has(it.tienda) && !!it.sucursal_id;
   const [elegida, setElegida] = useState(it.sucursal_id ?? "");
@@ -255,9 +260,16 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar }: { it: WatchlistItem; rel
   const otras = (disponibles ?? []).filter((s) => s.id !== it.sucursal_id);
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 flex flex-col gap-1.5 min-w-0">
+    <div className={`rounded-xl border bg-white dark:bg-slate-900 p-2.5 flex flex-col gap-1.5 min-w-0 ${
+      marcada ? "border-amber-400 ring-2 ring-amber-300/70 dark:border-amber-500 dark:ring-amber-700/60" : "border-slate-200 dark:border-slate-800"
+    }`}>
       <div className="flex items-center justify-between gap-1">
         <CadenaBadge tienda={it.tienda} />
+        {marcada && (
+          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+            {t("precios.cambios.marca")}
+          </span>
+        )}
         {puedeBorrar && (
           <button
             onClick={onBorrar}
@@ -362,10 +374,13 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar }: { it: WatchlistItem; rel
 }
 
 export default function Relacionadas({
-  lista, filtro, puedeIA, onCambio, onRecargar,
+  lista, filtro, puedeIA, onCambio, onRecargar, cambiosDesde = null,
 }: {
   lista: WatchlistConItems;
   filtro: string;
+  /** Del link del resumen de precios («2026-12-07»): los productos con algún
+   *  precio que cambió desde ese día van primero y marcados (Ivan, 07/12/2026). */
+  cambiosDesde?: string | null;
   puedeIA: boolean;
   /** La lista con lo nuevo (después de actualizar, revisar fotos o borrar). */
   onCambio: (lista: WatchlistConItems) => void;
@@ -390,17 +405,21 @@ export default function Relacionadas({
     }
     return m;
   }, [lista.items]);
-  const visibles = relaciones.filter((r) => coincideBusqueda(filtro, r, porRelacion.get(r.id) ?? []));
+  const encontradas = relaciones.filter((r) => coincideBusqueda(filtro, r, porRelacion.get(r.id) ?? []));
+  const visibles = cambiosDesde
+    ? primero(encontradas, (r) => (porRelacion.get(r.id) ?? []).some((it) => cambioDesde(it, cambiosDesde)))
+    : encontradas;
   const sueltos = lista.items.filter((it) => !it.relacion_id);
   // De a POR_PAGINA productos (Ivan, 03/12/2026: la pestaña con el piloto de
   // 416 productos dibujaba las 1.432 tarjetas y pedía todas sus fotos juntas).
   // Al buscar se vuelve a la primera página.
-  const [pag, setPag] = useState({ filtro, n: 1 });
+  const orden = `${filtro}|${cambiosDesde ?? ""}`;
+  const [pag, setPag] = useState({ orden, n: 1 });
   const paginas = Math.max(1, Math.ceil(visibles.length / POR_PAGINA));
-  const pagina = Math.min(pag.filtro === filtro ? pag.n : 1, paginas);
+  const pagina = Math.min(pag.orden === orden ? pag.n : 1, paginas);
   const arriba = useRef<HTMLDivElement>(null);
   function irA(n: number) {
-    setPag({ filtro, n: Math.min(Math.max(1, n), paginas) });
+    setPag({ orden, n: Math.min(Math.max(1, n), paginas) });
     arriba.current?.scrollIntoView({ block: "start" });
   }
 
@@ -562,7 +581,8 @@ export default function Relacionadas({
               </div>
               {pares.map((it) => (
                 // Con la sucursal en la key: si la lista la cambia, la tarjeta arranca de nuevo en la nueva.
-                <TarjetaPar key={`${it.id}-${it.sucursal_id ?? ""}`} it={it} rel={rel} puedeBorrar={propia} onBorrar={() => sacarItem(it.id)} />
+                <TarjetaPar key={`${it.id}-${it.sucursal_id ?? ""}`} it={it} rel={rel} puedeBorrar={propia} onBorrar={() => sacarItem(it.id)}
+                  marcada={!!cambiosDesde && cambioDesde(it, cambiosDesde)} />
               ))}
             </div>
             {pares.length === 0 && <p className="text-xs text-slate-400">{t("precios.relacionados.sinPares")}</p>}

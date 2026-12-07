@@ -1,10 +1,12 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import * as XLSX from "xlsx";
 import { relacionadosApi, watchlistApi, type WatchlistConItems } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import { hasPermission } from "@/lib/permissions";
+import { cambioDesde, diaCorto, diaDelLink, primero } from "@/lib/precios/cambios";
 import { CadenaBadge } from "@/components/precios/cadenaConfig";
 import CompartirListaModal from "@/components/precios/CompartirListaModal";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
@@ -12,7 +14,7 @@ import Relacionadas from "@/components/precios/Relacionadas";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   Loader2, Star, Trash2, ExternalLink, ClipboardList, Share2, CalendarClock,
-  CheckCircle2, LogOut, Download, Pencil, X, Check, Link2, Search, Sparkles, Upload,
+  CheckCircle2, LogOut, Download, Pencil, X, Check, Link2, Search, Sparkles, Upload, ArrowDown, ArrowUp, ArrowDownUp,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -20,6 +22,15 @@ import { useTranslation } from "react-i18next";
 // «relacionadas» (03/12/2026): las listas de productos de Tienda Inglesa con
 // sus pares de las otras cadenas (ver components/precios/Relacionadas.tsx).
 type Tab = "mias" | "compartidas" | "relacionadas" | "finalizadas";
+
+/** Lee `?cambios=2026-12-07` de la dirección (el botón del mail del resumen
+ *  de precios y los avisos de la campanita): también cuando ya se estaba en
+ *  la página y se toca otro aviso. */
+function LeerCambios({ onDia }: { onDia: (dia: string | null) => void }) {
+  const valor = useSearchParams().get("cambios");
+  useEffect(() => { onDia(diaDelLink(valor)); }, [valor, onDia]);
+  return null;
+}
 
 function formatFecha(iso: string | null, locale: string, sinChequear: string): string {
   if (!iso) return sinChequear;
@@ -51,6 +62,10 @@ export default function ListasMonitoreoPage() {
   const [cargandoArchivo, setCargandoArchivo] = useState(false);
   const archivoRef = useRef<HTMLInputElement>(null);
   const barraDeTabs = useRef<HTMLDivElement>(null);
+  // Los productos que cambiaron de precio desde este día van primero y
+  // marcados (Ivan, 07/12/2026), en la pestaña que los tiene.
+  const [cambiosDesde, setCambiosDesde] = useState<string | null>(null);
+  const [pestanaElegidaPara, setPestanaElegidaPara] = useState<string | null>(null);
 
   // En el celular no entran las cuatro pestañas: la elegida se corre a la
   // vista (solo de costado, sin mover la página).
@@ -70,6 +85,24 @@ export default function ListasMonitoreoPage() {
     if (params.get("tab") === "relacionadas") setTab("relacionadas");
     if (params.get("codigo")) setFiltro(params.get("codigo") ?? "");
   }, []);
+
+  // Con el link de los cambios, se abre la pestaña que los tiene: primero
+  // las relacionadas (Ivan: «todas las listas relacionadas que tienen
+  // productos que cambiaron de precio las muestro arriba del todo»). Una vez
+  // por link: después la persona cambia de pestaña como quiera.
+  if (listas && cambiosDesde && pestanaElegidaPara !== cambiosDesde) {
+    setPestanaElegidaPara(cambiosDesde);
+    const conCambios = listas.filter((l) => l.estado === "activa" && l.items.some((it) => cambioDesde(it, cambiosDesde)));
+    if (conCambios.some((l) => l.tipo === "relacionada")) setTab("relacionadas");
+    else if (conCambios.some((l) => l.es_propia)) setTab("mias");
+    else if (conCambios.length) setTab("compartidas");
+  }
+
+  function quitarCambios() {
+    setCambiosDesde(null);
+    setPestanaElegidaPara(null);
+    window.history.replaceState(null, "", window.location.pathname);
+  }
 
   async function cargar() {
     try {
@@ -236,7 +269,11 @@ export default function ListasMonitoreoPage() {
     .filter((l) => l.estado === "finalizada")
     .sort((a, b) => (b.fecha_fin ?? b.created_at ?? "").localeCompare(a.fecha_fin ?? a.created_at ?? ""));
 
-  const visibles = tab === "mias" ? mias : tab === "compartidas" ? compartidas : tab === "relacionadas" ? relacionadas : finalizadas;
+  const deLaPestana = tab === "mias" ? mias : tab === "compartidas" ? compartidas : tab === "relacionadas" ? relacionadas : finalizadas;
+  const cambiaron = (l: WatchlistConItems) =>
+    cambiosDesde && l.estado === "activa" ? l.items.filter((it) => cambioDesde(it, cambiosDesde)).length : 0;
+  const visibles = cambiosDesde ? primero(deLaPestana, (l) => cambiaron(l) > 0) : deLaPestana;
+  const cuantosCambiaron = visibles.reduce((n, l) => n + cambiaron(l), 0);
 
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: "mias", label: t("precios.listas.tabMine"), count: mias.length },
@@ -293,6 +330,25 @@ export default function ListasMonitoreoPage() {
           </button>
         ))}
       </div>
+
+      <Suspense fallback={null}><LeerCambios onDia={setCambiosDesde} /></Suspense>
+
+      {cambiosDesde && tab !== "finalizadas" && (
+        <div role="status" className="card px-4 py-3 flex items-center gap-3 flex-wrap border-amber-300 bg-amber-50/70 dark:border-amber-800/60 dark:bg-amber-950/30">
+          <ArrowDownUp size={16} className="text-amber-600 dark:text-amber-400 shrink-0" aria-hidden />
+          <p className="text-sm text-slate-800 dark:text-slate-100 flex-1 min-w-[12rem]">
+            {cuantosCambiaron > 0
+              ? t("precios.cambios.banner", { count: cuantosCambiaron, dia: diaCorto(cambiosDesde) })
+              : t("precios.cambios.ninguno", { dia: diaCorto(cambiosDesde) })}
+          </p>
+          <button
+            onClick={quitarCambios}
+            className="text-xs font-semibold px-2.5 py-1.5 rounded-lg text-amber-800 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/40 transition-colors shrink-0"
+          >
+            {t("precios.cambios.quitar")}
+          </button>
+        </div>
+      )}
 
       {visibles.length === 0 && tab === "mias" && (
         <div className="card p-10 flex flex-col items-center text-center gap-3">
@@ -378,6 +434,11 @@ export default function ListasMonitoreoPage() {
             {esRelacionada(lista) ? <Link2 size={15} className="text-brand-500 shrink-0" /> : <ClipboardList size={15} className="text-brand-500 shrink-0" />}
             <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{lista.nombre}</p>
             <span className="text-xs text-slate-400 shrink-0">{t("precios.listas.productCount", { count: lista.items.length })}</span>
+            {cambiaron(lista) > 0 && (
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 shrink-0">
+                {t("precios.cambios.enLaLista", { count: cambiaron(lista) })}
+              </span>
+            )}
 
             {!lista.es_propia && lista.compartida_por && (
               <span className="text-[11px] px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300 shrink-0 flex items-center gap-1">
@@ -497,13 +558,15 @@ export default function ListasMonitoreoPage() {
           </div>
 
           {esRelacionada(lista) ? (
-            <Relacionadas lista={lista} filtro={filtro} puedeIA={puedeIA} onCambio={cambiarLista} onRecargar={cargar} />
+            <Relacionadas lista={lista} filtro={filtro} puedeIA={puedeIA} onCambio={cambiarLista} onRecargar={cargar} cambiosDesde={cambiosDesde} />
           ) : lista.items.length === 0 ? (
             <p className="text-xs text-slate-400 text-center py-6">{t("precios.listas.emptyList")}</p>
           ) : (
             <div className="divide-y divide-slate-50 dark:divide-slate-800">
-              {lista.items.map((item) => (
-                <div key={item.id} className="flex items-center gap-3 px-5 py-3">
+              {(cambiosDesde ? primero(lista.items, (it) => cambioDesde(it, cambiosDesde)) : lista.items).map((item) => {
+                const movio = cambiosDesde && cambioDesde(item, cambiosDesde) ? item.antes! : null;
+                return (
+                <div key={item.id} className={`flex items-center gap-3 px-5 py-3 ${movio ? "bg-amber-50/70 dark:bg-amber-950/20 shadow-[inset_3px_0_0_theme(colors.amber.400)]" : ""}`}>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">{item.nombre}</p>
                     <div className="flex items-center gap-2 mt-1 flex-wrap">
@@ -523,6 +586,15 @@ export default function ListasMonitoreoPage() {
                       onGuardado={() => { cargar(); setTab("relacionadas"); }}
                       compacto
                     />
+                  )}
+                  {movio && item.precio_actual !== null && (
+                    <span
+                      className={`inline-flex items-center gap-0.5 text-[11px] shrink-0 ${item.precio_actual < movio.precio ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}
+                      title={t("precios.cambios.antes", { precio: fMoneyByCurrency(movio.precio, movio.moneda) })}
+                    >
+                      {item.precio_actual < movio.precio ? <ArrowDown size={12} aria-hidden /> : <ArrowUp size={12} aria-hidden />}
+                      <span className="line-through opacity-80">{fMoneyByCurrency(movio.precio, movio.moneda)}</span>
+                    </span>
                   )}
                   <span className="text-sm font-bold text-slate-900 dark:text-slate-100 shrink-0">
                     {item.precio_actual === null
@@ -549,7 +621,8 @@ export default function ListasMonitoreoPage() {
                     </button>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

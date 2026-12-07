@@ -6,7 +6,8 @@ un servicio de cron separado en Render: un solo proceso, un loop en background.
 import asyncio
 import logging
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, inspect, select, update
 
@@ -53,10 +54,7 @@ _BUSCAR_POR_CADENA = {
 _REDIS_LAST_RUN = "watchlist_check:last_run"
 _REDIS_LOCK = "watchlist_check:lock"
 _REDIS_LOCK_TTL = 1_800  # 30 min — evita locks pegados si el proceso muere
-
-
-def _interval_hours() -> int:
-    return settings.WATCHLIST_CHECK_INTERVAL_HOURS or 24
+_UY = ZoneInfo("America/Montevideo")
 
 
 # Lo que devuelve chequear_item cuando el producto sigue en la cadena (aparece
@@ -260,45 +258,67 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
 
 
 async def run_watchlist_check_loop() -> None:
-    """Loop perpetuo. Arranca con FastAPI y corre en background."""
-    await _wait_initial()
-
+    """Loop perpetuo. Arranca con FastAPI y corre en background: un chequeo
+    por día, a la hora de la mañana de Uruguay (ver cuando_chequear)."""
+    await asyncio.sleep(60)  # que el servidor termine de arrancar
+    corrido: datetime | None = None  # el turno que ya corrió en este proceso
     while True:
         try:
+            ahora = datetime.now(timezone.utc)
+            turno = turno_de(ahora, _hora())
+            hecho = corrido == turno or (ahora >= turno and await _ya_se_chequeo_desde(turno))
+            cuando = cuando_chequear(ahora, _hora(), hecho)
+            espera = (cuando - ahora).total_seconds()
+            if espera > 0:
+                logger.info("watchlist_check: próximo chequeo el %s (en %.1f h)",
+                            cuando.astimezone(_UY).strftime("%d/%m %H:%M"), espera / 3600)
+                await asyncio.sleep(espera)
+                continue
+            corrido = turno
             await _execute_check()
         except Exception as exc:
             logger.error("watchlist_check: error inesperado en el loop: %s", exc, exc_info=True)
-        await asyncio.sleep(_interval_hours() * 3_600)
+            await asyncio.sleep(300)
 
 
-async def _wait_initial() -> None:
-    """Cuánto esperar antes del primer chequeo del proceso. Se apoya en
-    WatchlistItem.ultimo_chequeo (Postgres) en vez de Redis — Redis no está
-    provisionado en Render, así que un GET ahí siempre fallaba y esta espera
-    caía siempre a la rama de "sin historial, 5 minutos", ignorando cuánto
-    hacía del último chequeo real. En el free tier el proceso se reinicia
-    seguido (duerme por inactividad y arranca de nuevo con el próximo
-    request) — sin este chequeo contra un lugar que sobrevive al reinicio,
-    el intervalo configurado (WATCHLIST_CHECK_INTERVAL_HOURS, 24hs por
-    default) nunca se respetaba de verdad."""
-    try:
-        async with AsyncSessionLocal() as db:
-            last_dt = (await db.execute(select(func.max(WatchlistItem.ultimo_chequeo)))).scalar_one_or_none()
-        if last_dt:
-            if last_dt.tzinfo is None:
-                last_dt = last_dt.replace(tzinfo=timezone.utc)
-            elapsed = (datetime.now(timezone.utc) - last_dt).total_seconds()
-            wait = max(60, _interval_hours() * 3_600 - elapsed)
-            logger.info(
-                "watchlist_check: último chequeo hace %.0f min — próximo en %.0f min",
-                elapsed / 60, wait / 60,
-            )
-            await asyncio.sleep(wait)
-            return
-    except Exception:
-        pass
-    logger.info("watchlist_check: sin historial — primer chequeo en 5 min")
-    await asyncio.sleep(300)
+def _hora() -> int:
+    hora = settings.WATCHLIST_CHECK_HORA
+    return hora if 0 <= hora <= 23 else 7
+
+
+def turno_de(ahora: datetime, hora: int) -> datetime:
+    """El turno del chequeo del día de `ahora` (en Uruguay): ese día a `hora`."""
+    return ahora.astimezone(_UY).replace(hour=hora, minute=0, second=0, microsecond=0)
+
+
+def cuando_chequear(ahora: datetime, hora: int, hecho_hoy: bool) -> datetime:
+    """Cuándo toca el próximo chequeo. Pura.
+
+    Uno por día, a `hora` de Uruguay (Ivan, 07/12/2026: los avisos le
+    llegaban a las 6 de la tarde porque antes corría cada 24 h contadas desde
+    el último, y la hora se iba corriendo). Si el de hoy no corrió (el
+    servidor estaba caído o se reinició a esa hora), corre apenas se pueda."""
+    turno = turno_de(ahora, hora)
+    if ahora < turno:
+        return turno
+    if not hecho_hoy:
+        return ahora
+    return turno + timedelta(days=1)
+
+
+async def _ya_se_chequeo_desde(turno: datetime) -> bool:
+    """Si el chequeo del día ya pasó por la mayoría de los productos de las
+    listas activas (se apoya en la base y no en la memoria: sobrevive a un
+    reinicio). Uno por uno se miran pocos («Actualizar ahora» de una
+    relación): eso no cuenta como el chequeo del día."""
+    async with AsyncSessionLocal() as db:
+        total, mirados = (await db.execute(
+            select(func.count(), func.count().filter(WatchlistItem.ultimo_chequeo >= turno))
+            .select_from(WatchlistItem)
+            .join(Watchlist, Watchlist.id == WatchlistItem.watchlist_id)
+            .where(Watchlist.estado == "activa")
+        )).one()
+    return total == 0 or mirados * 2 >= total
 
 
 async def _execute_check() -> None:
@@ -313,6 +333,10 @@ async def _execute_check() -> None:
     except Exception:
         pass
 
+    # Mientras corre, el mail de los cambios de precio espera: sale uno solo
+    # con todo lo del día cuando termina (avisos_por_mail).
+    from app.services import avisos_por_mail
+    avisos_por_mail.chequeo_de_precios(True)
     try:
         async with AsyncSessionLocal() as db:
             hoy = datetime.now(timezone.utc).date()
@@ -389,6 +413,7 @@ async def _execute_check() -> None:
             except Exception:
                 pass
     finally:
+        avisos_por_mail.chequeo_de_precios(False)
         if redis_ok:
             try:
                 await redis.delete(_REDIS_LOCK)

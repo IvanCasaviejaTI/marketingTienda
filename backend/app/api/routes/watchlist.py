@@ -153,15 +153,16 @@ def _watchlist_to_dict(
 
 
 async def _de_las_relacionadas(db: AsyncSession, listas: list[Watchlist], items: list[WatchlistItem]):
-    """Las relaciones y los precios anteriores de las listas relacionadas
-    (las de monitoreo no los usan: no se consultan)."""
+    """Las relaciones de las listas relacionadas y el precio anterior de cada
+    ítem de todas las listas activas: con él, el link del mail de los cambios
+    de precio (avisos_por_mail.destino_de_precios) pone primero y marca lo
+    que cambió, en cualquier lista."""
     from app.services import relacionados
 
     ids = [l.id for l in listas if l.tipo == "relacionada"]
-    if not ids:
-        return {}, {}
-    relaciones = await relacionados.relaciones_de(db, ids)
-    antes = await relacionados.precios_anteriores(db, [it.id for it in items if it.watchlist_id in ids])
+    activas = {l.id for l in listas if l.estado == "activa"}
+    relaciones = await relacionados.relaciones_de(db, ids) if ids else {}
+    antes = await relacionados.precios_anteriores(db, [it.id for it in items if it.watchlist_id in activas])
     return relaciones, antes
 
 

@@ -1635,6 +1635,16 @@
       "paginas": "Páginas",
       "anterior": "Página anterior",
       "siguiente": "Próxima página"
+    },
+    "cambios": {
+      "banner_one": "1 produto mudou de preço desde {{dia}}: está primeiro e marcado.",
+      "banner_other": "{{count}} produtos mudaram de preço desde {{dia}}: estão primeiro e marcados.",
+      "ninguno": "Nesta aba nenhum produto mudou de preço desde {{dia}}.",
+      "quitar": "Ordem de sempre",
+      "enLaLista_one": "1 mudou de preço",
+      "enLaLista_other": "{{count}} mudaram de preço",
+      "marca": "Mudou",
+      "antes": "Antes: {{precio}}"
     }
   },
   "calendario": {

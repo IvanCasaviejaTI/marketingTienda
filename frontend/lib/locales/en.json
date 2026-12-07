@@ -1635,6 +1635,16 @@
       "paginas": "Pages",
       "anterior": "Previous page",
       "siguiente": "Next page"
+    },
+    "cambios": {
+      "banner_one": "1 product changed price since {{dia}}: it's first and highlighted.",
+      "banner_other": "{{count}} products changed price since {{dia}}: they're first and highlighted.",
+      "ninguno": "No product in this tab changed price since {{dia}}.",
+      "quitar": "Usual order",
+      "enLaLista_one": "1 changed price",
+      "enLaLista_other": "{{count}} changed price",
+      "marca": "Changed",
+      "antes": "Before: {{precio}}"
     }
   },
   "calendario": {
