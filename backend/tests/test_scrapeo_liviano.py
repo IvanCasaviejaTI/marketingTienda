@@ -29,7 +29,7 @@ def test_un_producto_con_varios_precios_queda_en_una_fila():
         _reg("Devoto", "1", 95, sucursales=3),   # la misma SKU en otra cadena es otra fila
     ])
     assert len(productos) == 2
-    cadena, sku, _, nombre, _, _, moneda, comun, minimo, maximo, promedio, sucursales, link = sl.fila(productos[("Disco", "1")])
+    cadena, sku, _, nombre, _, _, moneda, comun, minimo, maximo, promedio, sucursales, link = sl.fila(productos[("Disco", "1", "UYU")])
     assert (cadena, sku, nombre, moneda) == ("Disco", "1", "Producto 1", "UYU")
     assert (comun, minimo, maximo, sucursales) == (100, 90, 120, 31)
     assert promedio == round((100 * 20 + 90 * 5 + 120 * 6) / 31, 2)
@@ -38,7 +38,27 @@ def test_un_producto_con_varios_precios_queda_en_una_fila():
 
 def test_si_empatan_el_mas_comun_es_el_mas_bajo():
     p = sl.agrupar([_reg("LOi", "9", 50, sucursales=2), _reg("LOi", "9", 40, sucursales=2)])
-    assert sl.fila(p[("LOi", "9")])[7] == 40
+    assert sl.fila(p[("LOi", "9", "UYU")])[7] == 40
+
+
+def test_pesos_y_dolares_del_mismo_producto_nunca_se_promedian():
+    """Una cotización que no se pudo leer deja el precio en pesos: el mismo
+    producto, en unas sucursales en dólares y en otras en pesos. Antes era una
+    sola fila con la moneda de la primera: «USD, mínimo 539, máximo 22.099»."""
+    p = sl.agrupar([
+        _reg("Ta-Ta", "173147", 539, sucursales=10, moneda="USD"),
+        _reg("Ta-Ta", "173147", 22099, sucursales=5, moneda="UYU"),
+        _reg("Ta-Ta", "173147", 529, sucursales=2, moneda="USD"),
+        _reg("Ta-Ta", "271", 111, moneda=None),          # sin moneda: pesos
+    ])
+    assert set(p) == {("Ta-Ta", "173147", "USD"), ("Ta-Ta", "173147", "UYU"), ("Ta-Ta", "271", "UYU")}
+    dolares = sl.fila(p[("Ta-Ta", "173147", "USD")])
+    assert (dolares[6], dolares[8], dolares[9], dolares[11]) == ("USD", 529, 539, 12)
+    pesos = sl.fila(p[("Ta-Ta", "173147", "UYU")])
+    assert (pesos[6], pesos[7], pesos[11]) == ("UYU", 22099, 5)
+    # El mail cuenta productos: el de las dos monedas es uno solo.
+    resumen = sl.resumen_de(p, {}, {"Ta-Ta"})
+    assert resumen["cadenas"][0]["productos"] == 2
 
 
 def test_sin_precio_no_cuenta():

@@ -227,18 +227,18 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
     if not wl:
         return
 
+    # Cada precio con su moneda: si pasó de pesos a dólares, sin «subió» ni
+    # «bajó» ni porcentaje (ver dona_tina_precios.explicar_cambio_precio).
+    from app.services import dona_tina_precios
     try:
-        from app.services.dona_tina_precios import explicar_cambio_precio
-        mensaje = await explicar_cambio_precio(
+        mensaje = await dona_tina_precios.explicar_cambio_precio(
             item.tienda, item.nombre, precio_anterior, encontrado.precio, encontrado.moneda,
-            db=db, user_id=wl.user_id,
+            db=db, user_id=wl.user_id, moneda_anterior=moneda_anterior,
         )
     except Exception as exc:
         logger.warning("watchlist: fallo generando explicación IA para item %s — %s", item.id, exc)
-        simbolo = "U$S" if encontrado.moneda == "USD" else "$"
-        mensaje = (
-            f"{item.nombre} ({item.tienda}) cambió de {simbolo}{precio_anterior:.2f} "
-            f"a {simbolo}{encontrado.precio:.2f}."
+        mensaje = dona_tina_precios.aviso_sin_ia(
+            item.nombre, item.tienda, precio_anterior, moneda_anterior, encontrado.precio, encontrado.moneda,
         )
 
     # Notifica al dueño y a todos los usuarios con los que la lista está

@@ -70,6 +70,13 @@ igual('cambio', [
   cambio({ precio_actual: 170, antes: { precio: 165 } }),
   cambio({ precio_actual: 165, antes: null }),
 ], ['baja', 'sube', null])
+// De pesos a dólares no subió ni bajó (07/12/2026): «▼ $ 22.099 → U$S 539» era una baja falsa.
+igual('cambio de moneda', [
+  cambio({ precio_actual: 539, moneda: 'USD', antes: { precio: 22099, moneda: 'UYU' } }),
+  cambio({ precio_actual: 22099, moneda: 'UYU', antes: { precio: 539, moneda: 'USD' } }),
+  cambio({ precio_actual: 100, moneda: 'USD', antes: { precio: 100, moneda: 'UYU' } }),
+  cambio({ precio_actual: 529, moneda: 'USD', antes: { precio: 539, moneda: 'USD' } }),
+], ['moneda', 'moneda', 'moneda', 'baja'])
 // «No está cargado en esta sucursal» (Ivan, 03/12/2026): sin precio no hay oferta ni flecha.
 igual('sin precio en la sucursal', [
   estaDeOferta({ precio_actual: null, precio_lista: 165 }),
