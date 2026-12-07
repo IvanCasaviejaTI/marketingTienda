@@ -4,8 +4,8 @@
  *
  *     npm run test:calendario
  */
-import { actividadDeLaTarjeta, inicialesDe } from './actividad'
-import { enviosParaComparar, type FaseDetalle, type Version } from './entregas'
+import { actividadDeLaTarjeta, inicialesDe, loQueTePidieronCambiar } from './actividad'
+import { enviosParaComparar, type DetalleEntregas, type FaseDetalle, type Marca, type MomentoEntrega, type Version } from './entregas'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -130,6 +130,53 @@ console.log('Con qué se puede comparar')
   const otraFase = version('w1', 1, '2026-11-23T12:00:00Z', { faseId: 'f0', estado: 'aprobada' })
   igual('también los de otra fase (Boceto, o antes de reabrir)',
     enviosParaComparar([fase('f0', 0, [otraFase]), ...fases], v4).map(v => v.id), ['v1', 'w1'])
+}
+
+console.log('Lo que te pidieron cambiar')
+{
+  const marca = (id: string, numero: number, imagenId: string, texto: string): Marca => ({
+    id, numero, imagenId, x: 0.5, y: 0.5, texto, autor: 3, corregida: false, corregidaEn: null,
+  })
+  const cambios = (comentario: string | null, orden = 0) => ({
+    aprobador: 3, decididoPor: 3, orden, decision: 'cambios' as const, comentario, fecha: '2026-12-07T06:40:00Z',
+  })
+  const tarjeta = (momento: MomentoEntrega, versiones: Version[]) => ({
+    resumen: { momento, faseActual: 'f1' } as DetalleEntregas['resumen'],
+    fases: [fase('f1', 0, versiones)],
+  })
+  const vieja = version('v0', 1, '2026-12-06T10:00:00Z', {
+    decisiones: [cambios('Esto ya se arregló')], marcas: [marca('m0', 1, 'v0-i1', 'Vieja')],
+  })
+  const volvio = version('v1', 2, '2026-12-07T06:37:00Z', {
+    decisiones: [cambios('  El logo más grande  ')], marcas: [marca('m1', 1, 'v1-i1', 'Acá el logo')],
+  })
+  igual('comentario y marca juntos, del último envío (sin espacios de más)',
+    loQueTePidieronCambiar(tarjeta('cambios', [vieja, volvio])),
+    { comentarios: ['El logo más grande'], marcas: [{ id: 'm1', numero: 1, texto: 'Acá el logo', imagen: null }] })
+
+  const dosImagenes = version('v1', 2, '2026-12-07T06:37:00Z', {
+    imagenes: [{ id: 'v1-b', orden: 1, purgada: false }, { id: 'v1-a', orden: 0, purgada: false }],
+    decisiones: [cambios(null)],
+    marcas: [marca('m1', 1, 'v1-b', 'El precio'), marca('m2', 2, 'v1-a', 'El fondo')],
+  })
+  igual('con varias imágenes, cada marca dice en cuál (por su orden)',
+    loQueTePidieronCambiar(tarjeta('cambios', [dosImagenes]))?.marcas.map(m => [m.numero, m.imagen]),
+    [[1, 2], [2, 1]])
+
+  igual('si no volvió con cambios, nada', loQueTePidieronCambiar(tarjeta('revision', [volvio])), null)
+  igual('en producción (todavía no mandaron nada), nada', loQueTePidieronCambiar(tarjeta('produccion', [])), null)
+
+  const otrasDecisiones = version('v1', 2, '2026-12-07T06:37:00Z', {
+    decisiones: [
+      { ...cambios('Dale para adelante'), decision: 'avanzar' as const },
+      cambios('   ', 1),
+      cambios('El fondo más claro', 2),
+    ],
+  })
+  igual('solo los comentarios de «Pedir cambios» que dicen algo',
+    loQueTePidieronCambiar(tarjeta('cambios', [otrasDecisiones])), { comentarios: ['El fondo más claro'], marcas: [] })
+  const sinNada = version('v1', 2, null, { decisiones: [cambios(null)] })
+  igual('volvió sin comentario ni marcas: nada que mostrar', loQueTePidieronCambiar(tarjeta('cambios', [sinNada])), null)
 }
 
 if (fallos) {
