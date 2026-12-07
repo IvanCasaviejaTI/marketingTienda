@@ -1,10 +1,11 @@
 'use client'
 
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { esFinde, isoDe, nombreMes, rangoLargo } from '@/lib/calendario/fechas'
 import {
-  ANCHO_ETIQUETA, MINIMO_CON_DOW, MINIMO_CON_NUMERO,
-  abarcaDia, anchoDias, columnasDe, diaMarcadoEn,
+  ANCHO_ETIQUETA, MINIMO_CON_DOW, MINIMO_CON_NUMERO, RELLENO_DE_LA_BARRA,
+  abarcaDia, anchoDias, columnasDe, diaMarcadoEn, zoomParaNombres,
 } from '@/lib/calendario/rejilla'
 import { useCalendario } from '@/lib/calendario/store'
 import type { Barra, Mes } from '@/lib/calendario/tipos'
@@ -33,10 +34,107 @@ export const ESTILO_ETIQUETA = `var(--ancho-etiqueta, ${ANCHO_ETIQUETA}px)`
  */
 export const ALTO_FILA = 40
 
-/** Ancho total de la rejilla al zoom actual: etiquetas + días. */
-export function useAnchoTotal(dias: number): string {
-  const zoom = useCalendario(s => s.zoom)
-  return `calc(${ESTILO_ETIQUETA} + ${anchoDias(dias, zoom)}px)`
+// ---------------------------------------------------------------------------
+// El ancho de los días de cada calendario
+// ---------------------------------------------------------------------------
+
+/**
+ * Cada calendario (comercial, envíos, retail) tiene su propio ancho de día:
+ * el que hace falta para que sus acciones muestren el nombre entero, y su
+ * propio scroll de costado (Ivan, 06/12/2026). Lo reparte MarcoScroll a todo
+ * lo que va adentro; afuera de un calendario vale el zoom de la persona.
+ */
+const ZoomDelCalendario = createContext<number | null>(null)
+
+export function ConZoom({ zoom, children }: { zoom: number; children: ReactNode }) {
+  return <ZoomDelCalendario.Provider value={zoom}>{children}</ZoomDelCalendario.Provider>
+}
+
+/** El ancho de un día donde se dibuja: el del calendario, o el zoom de la persona. */
+export function useZoom(): number {
+  const deLaPersona = useCalendario(s => s.zoom)
+  return useContext(ZoomDelCalendario) ?? deLaPersona
+}
+
+// La letra de la barra (text-[13px] font-semibold), para medir los nombres.
+const LETRA_DE_LA_BARRA = '600 13px'
+// Lo que ocupan el puntito del semáforo y las flechitas de "viene de antes" y
+// "sigue después", cada uno con su separación.
+const ANCHO_DEL_PUNTO = 14
+const ANCHO_DE_LA_FLECHA = 16
+// El contador de tareas ("2/5") va solo si queda lugar después del nombre.
+const ANCHO_DEL_CONTADOR = 36
+
+let lienzo: CanvasRenderingContext2D | null | undefined
+const medidas = new Map<string, number>()
+
+/** Lo que mide un nombre escrito en la barra, en px (medido una vez y guardado). */
+function anchoDelNombre(nombre: string): number {
+  const guardada = medidas.get(nombre)
+  if (guardada !== undefined) return guardada
+  // En el servidor no hay dónde medir: una estimación por letra.
+  let ancho = nombre.length * 7.6
+  if (typeof document !== 'undefined') {
+    if (lienzo === undefined) lienzo = document.createElement('canvas').getContext('2d')
+    if (lienzo) {
+      lienzo.font = `${LETRA_DE_LA_BARRA} ${getComputedStyle(document.body).fontFamily}`
+      ancho = lienzo.measureText(nombre).width
+    }
+  }
+  medidas.set(nombre, ancho)
+  return ancho
+}
+
+/** Lo que ocupa una barra además de lo escrito: aire, rayita, punto y flechas. */
+function rellenoDe(b: Barra, conPunto: boolean): number {
+  return RELLENO_DE_LA_BARRA
+    + (conPunto ? ANCHO_DEL_PUNTO : 0)
+    + (b.vieneDeAntes ? ANCHO_DE_LA_FLECHA : 0)
+    + (b.sigueDespues ? ANCHO_DE_LA_FLECHA : 0)
+}
+
+/** Lo que necesita una barra para mostrar su nombre entero en un renglón. */
+function anchoParaLeerla(b: Barra, conPunto: boolean): number {
+  return anchoDelNombre(b.nombre) + rellenoDe(b, conPunto)
+}
+
+/** Lo que necesita para que su palabra más larga entre sin partirse. */
+function anchoDeSuPalabraMasLarga(b: Barra, conPunto: boolean): number {
+  const palabras = b.nombre.split(/\s+/)
+  return Math.max(0, ...palabras.map(anchoDelNombre)) + rellenoDe(b, conPunto)
+}
+
+/**
+ * El ancho de un día para que se lean enteros los nombres de estas acciones
+ * (ver zoomParaNombres). Se vuelve a medir cuando termina de cargar la letra
+ * de la página: medido con la de reemplazo, el ancho quedaba corto.
+ */
+export function useZoomParaNombres(barras: Barra[], { conPunto = false }: { conPunto?: boolean } = {}): number {
+  const deLaPersona = useCalendario(s => s.zoom)
+  const [, setLetraLista] = useState(false)
+  useEffect(() => {
+    let vivo = true
+    document.fonts?.ready.then(() => {
+      if (!vivo) return
+      medidas.clear()
+      setLetraLista(true)
+    })
+    return () => { vivo = false }
+  }, [])
+  return zoomParaNombres(
+    barras.map(b => ({
+      ancho: anchoParaLeerla(b, conPunto),
+      palabra: anchoDeSuPalabraMasLarga(b, conPunto),
+      dias: b.hasta - b.desde + 1,
+    })),
+    deLaPersona,
+  )
+}
+
+/** Ancho total de la rejilla: etiquetas + días (al zoom dado o al de donde se dibuja). */
+export function useAnchoTotal(dias: number, zoom?: number): string {
+  const donde = useZoom()
+  return `calc(${ESTILO_ETIQUETA} + ${anchoDias(dias, zoom ?? donde)}px)`
 }
 
 /**
@@ -45,7 +143,7 @@ export function useAnchoTotal(dias: number): string {
  * más allá del último día cuando la rejilla no llegaba a llenar la pantalla.
  */
 function useFranja(dias: number) {
-  const zoom = useCalendario(s => s.zoom)
+  const zoom = useZoom()
   return {
     gridTemplateColumns: columnasDe(dias, zoom),
     width: anchoDias(dias, zoom),
@@ -57,7 +155,7 @@ function useFranja(dias: number) {
 // ---------------------------------------------------------------------------
 
 export function CabeceraDias({ mes, hoy, titulo }: { mes: Mes; hoy: number | null; titulo?: string }) {
-  const zoom = useCalendario(s => s.zoom)
+  const zoom = useZoom()
   const franja = useFranja(mes.dias)
   const conDow = zoom >= MINIMO_CON_DOW
   const conNumero = zoom >= MINIMO_CON_NUMERO
@@ -148,7 +246,7 @@ export function CabeceraDias({ mes, hoy, titulo }: { mes: Mes; hoy: number | nul
  * (ver MarcoScroll).
  */
 function MarcaDeColumna({ mes, dia }: { mes: Mes; dia: number | null }) {
-  const zoom = useCalendario(s => s.zoom)
+  const zoom = useZoom()
   if (dia == null || dia > mes.dias) return null
   return (
     <div
@@ -195,6 +293,13 @@ function tituloPorDefecto(b: Barra, derivada: boolean): string {
   return partes.join(' · ')
 }
 
+/**
+ * El nombre de una acción que empezó antes de lo que se ve (el calendario
+ * arranca mostrando hoy) se queda pegado al borde, al lado de las categorías,
+ * en vez de cortarse: «fin de año - Bebidas» se leía sin su «Fiestas de».
+ */
+const NOMBRE_A_LA_VISTA: React.CSSProperties = { left: `calc(${ESTILO_ETIQUETA} + 6px)` }
+
 // Las clases de cada celda de día se arman una vez por tipo de día, no una
 // vez por celda: en un mes con todas las categorías son más de mil celdas.
 const CELDA = 'relative border-r border-slate-200 dark:border-slate-700'
@@ -208,7 +313,7 @@ export function FilaRejilla({
   mes, fila, hoy, alto = ALTO_FILA, editable, onBarra, onDiaVacio, esDerivada, tituloDe, detalleDe, semaforoDe, interna = false,
 }: FilaProps) {
   const franja = useFranja(mes.dias)
-  const zoom = useCalendario(s => s.zoom)
+  const zoom = useZoom()
   const ocupado = new Set<number>()
   fila.forEach(b => { for (let d = b.desde; d <= b.hasta; d++) ocupado.add(d) })
 
@@ -243,10 +348,11 @@ export function FilaRejilla({
         // Una barra derivada no se edita acá, pero sigue siendo clicable: lleva
         // a donde sí se edita (el calendario de retail o la ficha de la acción).
         const clicable = !!onBarra && (editable || derivada)
-        // El contador es secundario: en las acciones cortas dejamos el ancho
-        // para el nombre completo.
-        const detalle = (b.hasta - b.desde + 1) * zoom >= 240 ? detalleDe?.(b) : null
         const semaforo = semaforoDe?.(b) ?? null
+        // El contador es secundario: va solo si después del nombre entero
+        // queda lugar para él.
+        const sobra = (b.hasta - b.desde + 1) * zoom - anchoParaLeerla(b, !!semaforo)
+        const detalle = sobra >= ANCHO_DEL_CONTADOR ? detalleDe?.(b) : null
         const titulo = tituloDe ? tituloDe(b) : tituloPorDefecto(b, derivada)
         const ocupaHoy = abarcaDia(b.desde, b.hasta, hoy)
         // Toda la acción lleva su color para distinguirla a lo largo de los días
@@ -276,7 +382,10 @@ export function FilaRejilla({
               ...(ocupaHoy ? { backgroundColor: b.color ?? '#cbd5e1', color: textoSobre(b.color ?? null) } : {}),
             }}
             className={[
-              'relative flex min-h-8 w-full items-center gap-1 overflow-hidden rounded-lg border-l-4 px-2 py-1 text-left text-[13px] font-semibold leading-tight',
+              // overflow-clip y no hidden: con hidden la barra es un
+              // contenedor de scroll y el nombre no se puede quedar pegado
+              // al borde del calendario (ver NOMBRE_A_LA_VISTA).
+              'relative flex min-h-8 w-full items-center gap-1 overflow-clip rounded-lg border-l-4 px-2 py-1 text-left text-[13px] font-semibold leading-tight',
               'bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100',
               'ring-1 ring-inset ring-black/10',
               'transition duration-150 ease-suave',
@@ -291,14 +400,20 @@ export function FilaRejilla({
             ].join(' ')}
           >
             {b.vieneDeAntes && <ChevronLeft className="h-3 w-3 shrink-0 opacity-60" aria-hidden />}
-            {semaforo && (
-              <span
-                className={`h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/80 ${CLASE_SEMAFORO[semaforo.color]}`}
-                role="img"
-                aria-label={semaforo.texto}
-              />
-            )}
-            <span className="min-w-0 flex-1 whitespace-normal break-words">{b.nombre}</span>
+            <span className="sticky flex min-w-0 items-center gap-1" style={NOMBRE_A_LA_VISTA}>
+              {semaforo && (
+                <span
+                  className={`h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/80 ${CLASE_SEMAFORO[semaforo.color]}`}
+                  role="img"
+                  aria-label={semaforo.texto}
+                />
+              )}
+              {/* Entero, sin puntos suspensivos: el día ya se ensanchó para
+                  que entre (useZoomParaNombres). Si ni así, sigue abajo,
+                  palabra por palabra. */}
+              <span className="min-w-0 break-words">{b.nombre}</span>
+            </span>
+            <span className="flex-1" aria-hidden />
             {detalle && (
               <span className="shrink-0 rounded-md bg-slate-100 px-1.5 text-[10px] font-bold leading-[18px] tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-200">{detalle}</span>
             )}

@@ -11,7 +11,7 @@ import {
 } from "@/lib/calendario/entregas";
 import {
   COLUMNAS_DEL_TABLERO, MS_PARA_ARRASTRAR_CON_EL_DEDO, PX_PARA_ARRASTRAR, conservarArchivadas, defColumna,
-  enLaPestana, ordenar, pestanasDeTableros, queHaceMover, seMovioElDedo, sePuedeSoltar,
+  enLaPestana, ordenar, pestanasDeTableros, queHaceMover, seMovioElDedo, sePuedeSoltar, temaDelTablero,
 } from "@/lib/calendario/tablero";
 import { diaEnUruguay, hoyIso } from "@/lib/calendario/fechas";
 import { PERMISOS_CALENDARIO } from "@/lib/calendario/permisos";
@@ -536,6 +536,9 @@ export default function TableroPage() {
     : pestanas.some(p => p.clave === tableroElegido) ? tableroElegido
       : (pestanas.find(p => p.cuantas > 0)?.clave ?? pestanas[0].clave);
   const tarjetas = filtro == null ? todas : todas.filter(t => enLaPestana(t, filtro, pestanas));
+  // Cada tablero con su color de fondo, como en Trello (06/12/2026). La
+  // agencia ve el suyo, con el mismo color que lo ve el equipo.
+  const tema = temaDelTablero(externo ? user?.empresa : filtro);
   // Sin `puedo.decidir`: ver la nota en TarjetaEntrega (el respaldo no es "te toca").
   const meToca = (t: Tarjeta) => proximoPaso(t.entrega, t.asignadoA, yo, () => "", false, {
     entregoYo: t.puedo?.entregar, hace: t.hace,
@@ -596,6 +599,7 @@ export default function TableroPage() {
             <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Tableros">
               {pestanas.map(p => {
                 const activa = filtro === p.clave;
+                const color = temaDelTablero(p.clave);
                 return (
                   <button
                     key={p.clave}
@@ -605,10 +609,11 @@ export default function TableroPage() {
                     onClick={() => setTablero(p.clave)}
                     className={`flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-sm font-bold transition active:scale-[.98] ${
                       activa
-                        ? "border-brand-600 bg-brand-600 text-white shadow-sm"
-                        : "border-slate-300 bg-white text-slate-700 hover:border-brand-400 hover:text-brand-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        ? `${color.activa} shadow-sm`
+                        : "border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-white"
                     }`}
                   >
+                    {!activa && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${color.punto}`} aria-hidden />}
                     {p.nombre}
                     <span className={`rounded-full px-1.5 text-xs tabular-nums ${activa ? "bg-white/20" : "bg-slate-100 dark:bg-slate-800"}`}>{p.cuantas}</span>
                   </button>
@@ -650,7 +655,7 @@ export default function TableroPage() {
             })}
           </div>
 
-          <div className="flex gap-3 md:overflow-x-auto md:pb-2">
+          <div className={`flex gap-3 rounded-3xl p-2 sm:p-3 md:overflow-x-auto ${tema.fondo}`} data-tablero={filtro ?? user?.empresa ?? undefined}>
             {columnas.map(c => {
               const destinoValido = arrastre ? sePuedeSoltar(arrastre.tarjeta, c.clave) : false;
               const encima = sobre === c.clave;

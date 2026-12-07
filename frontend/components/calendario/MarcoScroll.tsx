@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ConZoom } from './Rejilla'
 
 /**
  * Si el mes no entra a lo ancho (en el teléfono, o con zoom), arranca con hoy
@@ -19,7 +20,12 @@ function llevarAHoy(el: HTMLDivElement): number | null {
   return el.scrollLeft
 }
 
-export function MarcoScroll({ ancho, children }: { ancho: number | string; children: ReactNode }) {
+/**
+ * El marco de un calendario. Con `zoom`, los días de adentro miden eso y no el
+ * zoom de la persona: el ancho propio del calendario para que se lean enteros
+ * los nombres de sus acciones (useZoomParaNombres).
+ */
+export function MarcoScroll({ ancho, zoom, children }: { ancho: number | string; zoom?: number; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const interior = useRef<HTMLDivElement>(null)
   /** Si el mes no entra a lo ancho: solo entonces el marco scrollea (de costado). */
@@ -93,7 +99,9 @@ export function MarcoScroll({ ancho, children }: { ancho: number | string; child
     >
       {/* relative: la franja del día marcado (ver CabeceraDias) va de punta
           a punta de este contenido, y se mueve con él al scrollear. */}
-      <div ref={interior} className="relative" style={{ width: ancho }}>{children}</div>
+      <div ref={interior} className="relative" style={{ width: ancho }}>
+        {zoom != null ? <ConZoom zoom={zoom}>{children}</ConZoom> : children}
+      </div>
     </div>
   )
 }

@@ -153,6 +153,54 @@ export function opcionesDeQuien(tarjetas: Pick<Tarjeta, 'hace'>[]): { clave: str
  *  de Tienda y las de una agencia de afuera (que no entra a la plataforma). */
 export const OTRAS = '__otras__'
 
+// ---------------------------------------------------------------------------
+// El color de cada tablero (Ivan, 06/12/2026: «dale un fondo distinto a cada
+// tablero»). Como en Trello: el tablero entero lleva su color de fondo y las
+// columnas, claras, van apoyadas encima; la pestaña elegida lleva el mismo
+// color. Así se ve de un vistazo en qué tablero se está, sin leer.
+// ---------------------------------------------------------------------------
+
+export type TemaDeTablero = {
+  /** El fondo del tablero, detrás de las columnas. */
+  fondo: string
+  /** La pestaña elegida (el texto blanco llega a 4,5:1 sobre el color). */
+  activa: string
+  /** El puntito de la pestaña cuando no está elegida. */
+  punto: string
+}
+
+// Las clases van escritas enteras (Tailwind solo arma las que lee así).
+const TEMAS: TemaDeTablero[] = [
+  { fondo: 'bg-indigo-100 dark:bg-indigo-950/60', activa: 'border-indigo-600 bg-indigo-600 text-white', punto: 'bg-indigo-500' },
+  { fondo: 'bg-rose-100 dark:bg-rose-950/50', activa: 'border-rose-600 bg-rose-600 text-white', punto: 'bg-rose-500' },
+  { fondo: 'bg-teal-100 dark:bg-teal-950/50', activa: 'border-teal-700 bg-teal-700 text-white', punto: 'bg-teal-500' },
+  { fondo: 'bg-violet-100 dark:bg-violet-950/50', activa: 'border-violet-600 bg-violet-600 text-white', punto: 'bg-violet-500' },
+  { fondo: 'bg-orange-100 dark:bg-orange-950/50', activa: 'border-orange-700 bg-orange-700 text-white', punto: 'bg-orange-500' },
+  { fondo: 'bg-sky-100 dark:bg-sky-950/50', activa: 'border-sky-700 bg-sky-700 text-white', punto: 'bg-sky-500' },
+  { fondo: 'bg-fuchsia-100 dark:bg-fuchsia-950/50', activa: 'border-fuchsia-700 bg-fuchsia-700 text-white', punto: 'bg-fuchsia-500' },
+  { fondo: 'bg-lime-100 dark:bg-lime-950/50', activa: 'border-lime-800 bg-lime-800 text-white', punto: 'bg-lime-600' },
+]
+
+/** Las tres agencias de siempre tienen su color fijo; las demás, uno de la lista según su nombre. */
+const FIJOS: Record<string, number> = { publicis: 0, 'another monday': 1, 'disenadores': 2 }
+
+const TEMA_OTRAS: TemaDeTablero = {
+  fondo: 'bg-slate-200/80 dark:bg-slate-800/60',
+  activa: 'border-slate-700 bg-slate-700 text-white',
+  punto: 'bg-slate-500',
+}
+
+/** El color del tablero de una agencia (o de «Otras»). Siempre el mismo para el mismo nombre. */
+export function temaDelTablero(nombre: string | null | undefined): TemaDeTablero {
+  if (!nombre || nombre === OTRAS) return TEMA_OTRAS
+  const clave = claveDeEmpresa(nombre)
+  if (clave in FIJOS) return TEMAS[FIJOS[clave]]
+  let suma = 0
+  for (const letra of clave) suma = (suma * 31 + letra.charCodeAt(0)) >>> 0
+  // Las de más allá de las tres fijas no repiten el color de esas tres.
+  return TEMAS[3 + (suma % (TEMAS.length - 3))]
+}
+
 /**
  * A cuál de los tableros (los nombres de las agencias) va una tarjeta, o null
  * si a ninguno. Una tarjeta "es" de un tablero cuando la hace esa agencia,

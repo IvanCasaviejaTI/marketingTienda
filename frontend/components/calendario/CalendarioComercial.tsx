@@ -1,7 +1,7 @@
 'use client'
 
 import { CalendarDays, Eye, EyeOff, Star } from 'lucide-react'
-import { CabeceraDias, EtiquetaBanda, FilaRejilla, Renglones, useAnchoTotal } from './Rejilla'
+import { CabeceraDias, EtiquetaBanda, FilaRejilla, Renglones, useAnchoTotal, useZoomParaNombres } from './Rejilla'
 import { MarcoScroll } from './MarcoScroll'
 import { NuevaAccion } from './NuevaAccion'
 import { Seccion } from './Seccion'
@@ -16,10 +16,13 @@ export function CalendarioComercial() {
   const mes = useMesActivo()
   const abrirEditor = useCalendario(s => s.abrirEditor)
   const abrirAccion = useCalendario(s => s.abrirAccion)
-  const ancho = useAnchoTotal(mes.dias)
   const hoy = diaDeHoy(mes.clave)
   const { editable } = usePermisosCalendario()
   const barras = useCalendario(s => s.barras)
+  // Los días miden lo que pide el nombre más apretado (con el puntito del
+  // semáforo), y el calendario scrollea de costado por su cuenta.
+  const zoom = useZoomParaNombres(mes.comercial.flatMap(b => b.filas.flat()), { conPunto: true })
+  const ancho = useAnchoTotal(mes.dias, zoom)
 
   /** "2/5": cuántas tareas de la acción están hechas. Sin tareas, nada. */
   const tareasDe = (id: string) => {
@@ -80,7 +83,7 @@ export function CalendarioComercial() {
         </div>
       ) : undefined}
     >
-      <MarcoScroll ancho={ancho}>
+      <MarcoScroll ancho={ancho} zoom={zoom}>
           <CabeceraDias mes={mes} hoy={hoy} titulo="Categoría" />
 
           {bandas.map(banda => {
