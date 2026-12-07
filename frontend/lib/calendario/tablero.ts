@@ -17,6 +17,7 @@
 
 import type { Columna, MomentoEntrega, QuienLaHace, Tarjeta, TipoPieza } from './entregas'
 import { claveDeEmpresa, mismaEmpresa } from './tipos'
+import { fechaCorta } from './fechas'
 
 export type DefColumna = {
   clave: Columna
@@ -92,10 +93,6 @@ export function queHaceMover(
   return defColumna(a).titulo
 }
 
-function fechaCorta(iso: string): string {
-  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
-}
-
 /**
  * "Para el 25/11 · 3 días antes del Ciberlunes" (o "· el día que arranca el
  * Ciberlunes"). Vencida si la fecha ya pasó y la tarjeta todavía no se
@@ -108,7 +105,8 @@ export function textoDeFecha(
   if (!t.vence) return null
   const terminada = t.columna === 'finalizado' || t.columna === 'archivado'
   const vencida = !terminada && t.vence < hoy
-  let texto = `Para el ${fechaCorta(t.vence)}`
+  // Con el año si no es este (una copiada al año que viene, H-150).
+  let texto = `Para el ${fechaCorta(t.vence, hoy)}`
   if (t.ancla && t.anclaDias != null) {
     const n = Math.abs(t.anclaDias)
     const momento = t.ancla === 'inicio' ? 'arranca' : 'termina'

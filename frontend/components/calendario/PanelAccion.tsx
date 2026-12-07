@@ -292,7 +292,7 @@ export function PanelAccion() {
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
                       Pide header pero <strong>no entró</strong>: el header ya está completo
-                      {noEntro.diasLlenos.length > 0 && ` los días ${noEntro.diasLlenos.map(fechaCorta).join(', ')}`}.
+                      {noEntro.diasLlenos.length > 0 && ` los días ${noEntro.diasLlenos.map(f => fechaCorta(f)).join(', ')}`}.
                       Hay que bajar algo, y eso lo decidís vos.
                     </span>
                   </p>

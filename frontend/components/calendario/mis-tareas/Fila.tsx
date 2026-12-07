@@ -242,10 +242,10 @@ function QueSigue({ fila, onEstado }: { fila: FilaDeMisTareas; onEstado: (t: Tar
 function Vence({ fila, hoy }: { fila: FilaDeMisTareas; hoy: string }) {
   if (!fila.vence) return <p className={`whitespace-nowrap text-right text-sm leading-5 ${TEXTO_SUAVE}`}><span className="sr-only">Vence: </span>Sin fecha</p>
   const cuando = fila.hecha ? null : cuandoVence(fila.vence, hoy)
-  const texto = cuando === 'vencida' ? `Venció ${fechaCorta(fila.vence)}`
+  const texto = cuando === 'vencida' ? `Venció ${fechaCorta(fila.vence, hoy)}`
     : cuando === 'hoy' ? 'Vence hoy'
       : cuando === 'manana' ? 'Vence mañana'
-        : fechaCorta(fila.vence)
+        : fechaCorta(fila.vence, hoy)
   const tono = cuando === 'vencida' ? 'font-semibold text-red-700 dark:text-red-400'
     : cuando === 'hoy' || cuando === 'manana' ? 'font-semibold text-amber-700 dark:text-amber-400'
       : TEXTO_SUAVE

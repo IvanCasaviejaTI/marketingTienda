@@ -56,6 +56,7 @@ igual('una fecha fija no dice de dónde sale', textoDeFecha(t({ ancla: null, anc
 ok('vencida si pasó y no está terminada', textoDeFecha(base, '2026-11-28')!.vencida)
 ok('una finalizada no se marca vencida', !textoDeFecha(t({ columna: 'finalizado' }), '2026-11-28')!.vencida)
 igual('sin fecha, nada', textoDeFecha(t({ vence: null }), '2026-11-16'), null)
+igual('una tarjeta de otro año lleva el año (H-150)', textoDeFecha(t({ vence: '2027-12-06', ancla: null, anclaDias: null }), '2026-12-07')?.texto, 'Para el 06/12/2027')
 
 igual('qué hace cada movimiento', [
   queHaceMover('ingresado', 'en-proceso'), queHaceMover('en-proceso', 'esperando'), queHaceMover('esperando', 'en-proceso'),

@@ -71,7 +71,7 @@ export function HeaderHome() {
                     {s.nombre}
                   </button>
                   {' '}· {rangoLargo(s.inicio, s.fin)}
-                  {s.diasLlenos.length > 0 && ` · header completo los días ${s.diasLlenos.map(fechaCorta).join(', ')}`}
+                  {s.diasLlenos.length > 0 && ` · header completo los días ${s.diasLlenos.map(f => fechaCorta(f)).join(', ')}`}
                 </li>
               ))}
             </ul>

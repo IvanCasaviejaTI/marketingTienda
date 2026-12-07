@@ -365,7 +365,7 @@ function Encabezado({ detalle, usuarioId, modo, onSumar, sePuedeCerrar, onCerrar
               <Dato rotulo="La hace">{laHace}</Dato>
               {t?.vence && (
                 <Dato rotulo={vencida ? 'Venció' : 'Vence'}>
-                  <span className={vencida ? 'font-semibold text-red-700 dark:text-red-400' : ''}>{fechaCorta(t.vence)}</span>
+                  <span className={vencida ? 'font-semibold text-red-700 dark:text-red-400' : ''}>{fechaCorta(t.vence, hoy)}</span>
                 </Dato>
               )}
             </dl>

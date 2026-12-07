@@ -424,7 +424,8 @@ function ItemTarea({ tarea, personas, usuarioId, gestiona }: {
   const conTarjeta = Boolean(tarea.entrega)
   const puedeEstado = gestiona || (esMia && !conTarjeta)
   const hecha = tarea.estado === 'hecha'
-  const vencida = !hecha && !!tarea.vence && tarea.vence < hoyIso()
+  const hoy = hoyIso()
+  const vencida = !hecha && !!tarea.vence && tarea.vence < hoy
   // Hecha ya no se mueve: no hace falta decirlo.
   const anclada = !hecha && !!tarea.ancla && tarea.anclaDias != null
   const asignado = personas.find(p => p.id === tarea.asignadoA)
@@ -488,7 +489,7 @@ function ItemTarea({ tarea, personas, usuarioId, gestiona }: {
                   title={anclada ? `Vence ${textoDeAncla(tarea.ancla, tarea.anclaDias ?? 0)}: si la acción cambia de fecha, se mueve con ella` : undefined}
                 >
                   {anclada && <Link2 className="h-3.5 w-3.5" aria-label="Se mueve con la acción" />}
-                  {vencida ? 'venció' : 'vence'} {fechaCorta(tarea.vence)}
+                  {vencida ? 'venció' : 'vence'} {fechaCorta(tarea.vence, hoy)}
                 </span>
               )}
             </div>

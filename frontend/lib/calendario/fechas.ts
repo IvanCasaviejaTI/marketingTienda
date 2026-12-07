@@ -97,9 +97,18 @@ export function fechasDe(desde: string, hasta: string): string[] {
   return out
 }
 
-/** '25/09' */
-export function fechaCorta(iso: string): string {
-  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+/** '25/09/2027': con el año siempre (el aviso de cómo quedó una copia). */
+export function conAnio(iso: string): string {
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
+}
+
+/**
+ * '25/09', con el año si no es el de `referencia` (hoy, casi siempre):
+ * '06/12/2027'. Sin el año, una acción copiada al año que viene se leía
+ * como de este (H-150, 07/12/2026). Sin `referencia`, nunca lleva el año.
+ */
+export function fechaCorta(iso: string, referencia?: string): string {
+  return referencia && referencia.slice(0, 4) !== iso.slice(0, 4) ? conAnio(iso) : `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 }
 
 /** '25 de setiembre', con el año si no es el de `referencia`. */
