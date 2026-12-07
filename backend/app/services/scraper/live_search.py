@@ -66,8 +66,8 @@ MOTIVOS = {
     "conexion":  "no se pudo conectar",
     "error":     "dio un error",
 }
-# Lo que no se arregla desde el código: un dominio que no existe más (BlackDog
-# desde el 01/12/2026). No abre pedido al Escuadrón; Doña Tina lo explica.
+# Lo que no se arregla desde el código: un dominio que no existe más. No abre
+# pedido al Escuadrón; Doña Tina lo explica.
 DE_AFUERA = frozenset({"no_existe"})
 
 _SIN_RESOLVER = ("nameresolution", "name or service not known", "getaddrinfo failed",
@@ -697,7 +697,7 @@ def _parse_precio_uy(raw: str) -> float | None:
         return None
 
 
-# ── WooCommerce genérico (Black Dog / Electrohogar) ────────────────────────────
+# ── WooCommerce (Electrohogar) ─────────────────────────────────────────────────
 
 def _buscar_woocommerce(term: str, base_url: str, tienda_nombre: str) -> list[ProductRecord]:
     records: list[ProductRecord] = []
@@ -748,10 +748,6 @@ def _buscar_woocommerce(term: str, base_url: str, tienda_nombre: str) -> list[Pr
         ))
 
     return records
-
-
-def buscar_blackdog(term: str) -> list[ProductRecord]:
-    return _buscar_woocommerce(term, "https://www.bde.com.uy", "BlackDog")
 
 
 def buscar_electrohogar(term: str) -> list[ProductRecord]:
@@ -1159,7 +1155,7 @@ def buscar_loi(term: str) -> list[ProductRecord]:
 # a aparecer (ej. "coca cola"). Se busca solo si el usuario la selecciona a
 # propósito desde el filtro de cadenas.
 _CADENAS_DEFAULT = [
-    "Ta-Ta", "ElDorado", "GDU", "FarmaShop", "Botiga", "Pigalle", "BlackDog",
+    "Ta-Ta", "ElDorado", "GDU", "FarmaShop", "Botiga", "Pigalle",
     "Electrohogar", "CoverCompany", "DIMM", "Stienda", "Fama",
     "Zona Tecno", "AMV", "Estación Hogar",
 ]
@@ -1175,7 +1171,6 @@ def _tareas_disponibles(term: str, cache_dir: Path) -> dict[str, tuple]:
         "FarmaShop":     (buscar_farmashop,    (term,)),
         "Botiga":        (buscar_botiga,       (term,)),
         "Pigalle":       (buscar_pigalle,      (term,)),
-        "BlackDog":      (buscar_blackdog,     (term,)),
         "Electrohogar":  (buscar_electrohogar, (term,)),
         "CoverCompany":  (buscar_covercompany, (term,)),
         "DIMM":          (buscar_dimm,         (term,)),

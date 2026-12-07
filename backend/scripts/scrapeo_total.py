@@ -42,7 +42,7 @@ Hasta dónde llega cada cadena (medido el 28/09/2026):
                             una en una sola consulta (02/12/2026: paginando
                             el catálogo se reordenaba y perdía productos)
   Pigalle                   catálogo completo, ~7.200, igual que FarmaShop
-  BlackDog / Electrohogar / CoverCompany   catálogo completo, precio único
+  Electrohogar, CoverCompany  catálogo completo, precio único
 Botiga queda AFUERA por defecto: su Magento devuelve exactamente el mismo
 catálogo que FarmaShop y sumarla contaría todo dos veces. DIMM, Stienda, Fama,
 Zona Tecno, AMV y Estación Hogar no exponen forma de listar el catálogo (sus
@@ -969,10 +969,10 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
     salida.medir(publica, len(vistos), con_precio, "productos", "total_count de la raíz (category_id 2)")
 
 
-# ── WooCommerce (BlackDog, Electrohogar) ──────────────────────────────────
+# ── WooCommerce (Electrohogar) ────────────────────────────────────────────
 # La Store API de WooCommerce lista el catalogo sin autenticacion. Los precios
 # vienen como enteros en la unidad minima: currency_minor_unit dice cuantos
-# decimales tiene. BlackDog publica en dolares (currency_code USD).
+# decimales tiene.
 
 _UA_JSON = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0",
             "Accept": "application/json"}
@@ -1231,7 +1231,6 @@ def cadenas_disponibles(cache: Path, limite: int | None) -> dict:
         "FarmaShop": lambda s: bajar_magento(s, "FarmaShop", ls._FARMASHOP_BASE, limite),
         "Botiga":    lambda s: bajar_magento(s, "Botiga", ls._BOTIGA_BASE, limite),
         "Pigalle":   lambda s: bajar_magento(s, "Pigalle", ls._PIGALLE_BASE, limite),
-        "BlackDog":  lambda s: bajar_woocommerce(s, "BlackDog", "https://www.bde.com.uy", limite),
         "Electrohogar": lambda s: bajar_woocommerce(s, "Electrohogar", "https://electrohogar.uy", limite),
         "CoverCompany": lambda s: bajar_shopify(s, "CoverCompany", "https://covercompany.com.uy", limite),
     }

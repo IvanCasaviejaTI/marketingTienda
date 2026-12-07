@@ -43,9 +43,10 @@ Solo biblioteca estándar: corre con el `python3` de la nube, sin venv.
   cortes (precios válidos, solo UYU y USD, sin repetidos). Las que no tienen total (CoverCompany):
   la lista terminó sola (fin natural). Ojo: en Ta-Ta y El Dorado las sucursales son las de la lista fija
   del código; una sucursal nueva del sitio no se detecta (`cadenas.md`).
-- **YA CONOCIDO:** BlackDog (dominio caído). No abre pedido. Vale solo si eso explica la falla (0 filas,
-  o la cadena cortada): con filas y la cobertura baja, es HAY QUE ARREGLAR. FarmaShop ya no (Ivan,
-  03/12/2026: es algo para arreglar, no «ya conocido»): su 403 desde la nube abre pedido como cualquiera.
+- **YA CONOCIDO:** lo que está en `CONOCIDOS` del veredicto (hoy, nada). No abre pedido. Vale solo si
+  eso explica la falla (0 filas, o la cadena cortada): con filas y la cobertura baja, es HAY QUE
+  ARREGLAR. FarmaShop ya no (Ivan, 03/12/2026: es algo para arreglar, no «ya conocido»): su 403 desde
+  la nube abre pedido como cualquiera.
 - **NO ES DEL CÓDIGO:** la red del entorno no deja pasar un dominio (dice cuál), o el sitio está caído.
   No abre pedido; Valentina le avisa a Ivan lo que tenga que hacer.
 - **HAY QUE ARREGLAR:** lo demás que no salió completo, con sus motivos y números. Abre pedido.
@@ -205,10 +206,10 @@ No hay pantalla: las capas son estas, todas, cada vez.
    cadena y en cada sucursal) y que lo que el sitio dice que publica no haya bajado (¿cambió cómo se mide?).
 4. **Lo que comparte código:** lo que se tocó y quién más lo usa.
    - `bajar_magento`: también Pigalle (FarmaShop no se puede desde la nube: va en «No se pudo probar»).
-   - `_pedir_pagina`: BlackDog, Electrohogar y CoverCompany. `_leer_publica`: Ta-Ta y El Dorado.
+   - `_pedir_pagina`: Electrohogar y CoverCompany. `_leer_publica`: Ta-Ta y El Dorado.
      `Salida`, `_actualizar_resumen` o `main` de `scrapeo_total.py`: todas.
      Las otras que lo usan, con `LIMITE_PAGINAS=1` y `CADENAS="…"`: el veredicto de `main` tiene que salir
-     3 (ninguna cortada; las ya conocidas, como BlackDog, cuentan como bien; FarmaShop ya no).
+     3 (ninguna cortada; las ya conocidas cuentan como bien; FarmaShop ya no).
    - `app/services/scraper/`: las pruebas de la búsqueda en vivo y una búsqueda real por cadena tocada que
      devuelva resultados (solo el conteo).
 5. **El ritmo:** concurrencia y pausas iguales a las de `main`, o justificadas; cuántas consultas por

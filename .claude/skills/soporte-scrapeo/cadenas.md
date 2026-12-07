@@ -159,18 +159,17 @@ que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra
 - **Cómo se mide:** SKU vistos contra `total_count` de la raíz.
 - **Prueba chica (2 consultas):** `total_count` de la raíz con `pageSize: 1`, y la lista de sus hijas.
 
-## BlackDog y Electrohogar (WooCommerce)
+## Electrohogar (WooCommerce)
 
 - **Código:** `bajar_woocommerce`.
 - **API:** la Store API (`<base>/wp-json/wc/store/v1/products?per_page=100&page=N`), sin login. El total
   viene en las cabeceras `X-WP-Total` y `X-WP-TotalPages` de la primera página. Los precios, en la
-  unidad mínima (`currency_minor_unit`); BlackDog publica en dólares. El GET va sin `Content-Type`
-  (algunos firewalls de WordPress contestan 403).
+  unidad mínima (`currency_minor_unit`). El GET va sin `Content-Type` (algunos firewalls de WordPress
+  contestan 403).
 - **Topes:** 100 por página.
-- **Trampas:** `www.bde.com.uy` (BlackDog) no existe desde el 01/12/2026: YA CONOCIDO. Una página que
-  falla se reintenta una vez después de una pausa y, si no sale, queda como fallida y se sigue con la
-  próxima (antes cortaba todo lo que venía después); tres seguidas que fallan cortan con `fin: error`.
-  Si la primera no contesta, la cadena se corta.
+- **Trampas:** una página que falla se reintenta una vez después de una pausa y, si no sale, queda
+  como fallida y se sigue con la próxima (antes cortaba todo lo que venía después); tres seguidas que
+  fallan cortan con `fin: error`. Si la primera no contesta, la cadena se corta.
 - **Cómo se mide:** productos vistos contra `X-WP-Total`.
 - **Prueba chica (1 consulta):** la página 1 con `per_page=1`, para leer la cabecera.
 
