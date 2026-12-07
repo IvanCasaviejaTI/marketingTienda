@@ -18,7 +18,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 
 ## En curso
 
-**Noche del 07/12** (rama `nocturno/2026-12-07`; las tres en VERDE con Ramiro, solo front, sin migraciones; PR al cerrar la noche): 1) H-149 + parte de H-123 (la ficha de la tarjeta ya no se corre al tocar «1 marca en la imagen»: `lib/scroll.ts` mueve solo la caja que se desliza y la hoja vuelve a 0; «Lo que te pidieron cambiar» arriba de la ficha para quien vuelve a mandar); 2) H-150 + H-153 + parte de H-007 (fechas de otro año con el año, aviso de duplicado arriba con «Abrir», «el archivo del pedido no se copia» dicho; copiar el archivo quedó afuera: adjuntos en Postgres, lo decide Ivan); 3) resto de H-132 («Vence hoy/mañana» en ámbar en la tarjeta, su ficha y la ficha de la acción). Siguen descriptos en Abiertos hasta que entren a `main`.
+**Noche del 07/12** (rama `nocturno/2026-12-07`, PR #147, informe enviado; las tres en VERDE con Ramiro, solo front, sin migraciones): 1) H-149 + parte de H-123 (la ficha de la tarjeta ya no se corre al tocar «1 marca en la imagen»: `lib/scroll.ts` mueve solo la caja que se desliza y la hoja vuelve a 0; «Lo que te pidieron cambiar» arriba de la ficha para quien vuelve a mandar); 2) H-150 + H-153 + parte de H-007 (fechas de otro año con el año, aviso de duplicado arriba con «Abrir», «el archivo del pedido no se copia» dicho; copiar el archivo quedó afuera: adjuntos en Postgres, lo decide Ivan); 3) resto de H-132 («Vence hoy/mañana» en ámbar en la tarjeta, su ficha y la ficha de la acción). Siguen descriptos en Abiertos hasta que entren a `main`.
 
 Lo de las noches del 03/12 y 04/12 ya está en `main` por PR de día (ver la puesta al día del 07/12), salvo el pedido de Ivan.
 
