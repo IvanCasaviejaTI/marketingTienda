@@ -177,12 +177,12 @@ async def lifespan(app: FastAPI):
         sync_task = asyncio.create_task(run_auto_sync_loop())
         logger.info("auto_sync: loop iniciado (cada %dh)", settings.SYNC_INTERVAL_HOURS)
 
-    # Arrancar chequeo diario de listas de monitoreo de precios si está habilitado
+    # Arrancar chequeo diario (de mañana) de listas de monitoreo de precios si está habilitado
     watchlist_task = None
     if mantenimiento and settings.WATCHLIST_CHECK_INTERVAL_HOURS > 0:
         from app.services.watchlist_service import run_watchlist_check_loop
         watchlist_task = asyncio.create_task(run_watchlist_check_loop())
-        logger.info("watchlist_check: loop iniciado (cada %dh)", settings.WATCHLIST_CHECK_INTERVAL_HOURS)
+        logger.info("watchlist_check: loop iniciado (todos los días a las %d, hora de Uruguay)", settings.WATCHLIST_CHECK_HORA)
 
     # Arrancar chequeo de anomalías de campañas de Medios (dashboard/canales/campaigns)
     campaign_alerts_task = None

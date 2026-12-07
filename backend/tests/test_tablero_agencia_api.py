@@ -4148,24 +4148,43 @@ def test_los_avisos_salen_por_mail_a_quien_los_quiere(monkeypatch):
 
 
 def test_cambios_de_precio_se_envian_en_un_unico_resumen(monkeypatch):
+    """Ivan, 07/12/2026: «no puede ser que nos manden un mail por cada
+    producto que cambia de precio». Un mail por persona, que sale cuando
+    termina el chequeo, con cuántos subieron y bajaron y en qué listas, y el
+    botón a las listas con esos productos primero."""
+    from app.models.watchlist import Watchlist
+    from app.models.watchlist_item import WatchlistItem
     from app.services import avisos_por_mail as apm
     from app.services import email_service
 
     monkeypatch.setattr(apm, "_PAUSA_ENTRE_MAILS", 0)
     monkeypatch.setattr(email_service, "email_configurado", lambda: True)
-    enviados: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(apm, "_chequeo_desde", None)
+    enviados: list[tuple[str, str, str, str]] = []
 
     async def enviar(to, subject, html, plain):
-        enviados.append((to, subject, plain))
+        enviados.append((to, subject, html, plain))
 
     async def prueba(d):
         ahora = datetime.now(timezone.utc)
         async with d.Sesion() as s:
+            piloto = Watchlist(user_id=d.lucia.id, nombre="Piloto relacionados", tipo="relacionada")
+            teles = Watchlist(user_id=d.lucia.id, nombre="Teles <promo>")
+            s.add_all([piloto, teles])
+            await s.flush()
+            items = [
+                WatchlistItem(watchlist_id=piloto.id if i < 150 else teles.id, tienda="Ta-Ta", nombre=f"Producto {i}",
+                              termino_busqueda="x", url="https://x.test", precio_actual=100.0, moneda="UYU")
+                for i in range(200)
+            ]
+            s.add_all(items)
+            await s.flush()
             s.add_all([
                 Notificacion(
                     user_id=d.lucia.id,
                     tipo="precio_sube" if i % 2 else "precio_baja",
                     mensaje=f"Producto {i} cambió de precio.",
+                    watchlist_item_id=items[i].id,
                     created_at=ahora - timedelta(minutes=10),
                     mail_pendiente=True,
                 )
@@ -4178,15 +4197,25 @@ def test_cambios_de_precio_se_envian_en_un_unico_resumen(monkeypatch):
             assert await apm.mandar_pendientes(s, ahora=ahora, enviar=enviar) == 0
         assert enviados == []
 
-        # Pasado el período de quietud, los 200 productos salen en un solo mail.
+        # Pasada la quietud, pero con el chequeo de la mañana corriendo: espera.
+        apm.chequeo_de_precios(True, ahora=ahora)
+        async with d.Sesion() as s:
+            assert await apm.mandar_pendientes(s, ahora=ahora + timedelta(minutes=21), enviar=enviar) == 0
+        assert enviados == []
+        apm.chequeo_de_precios(False)
+
+        # Terminó el chequeo: los 200 productos salen en un solo mail, resumido.
         async with d.Sesion() as s:
             assert await apm.mandar_pendientes(s, ahora=ahora + timedelta(minutes=21), enviar=enviar) == 1
         assert len(enviados) == 1
-        destinatario, asunto, cuerpo = enviados[0]
+        destinatario, asunto, html, cuerpo = enviados[0]
         assert destinatario == d.lucia.email
-        assert asunto == "Resumen de precios: 200 cambios"
-        assert "Producto 0 cambió de precio." in cuerpo
-        assert "Producto 199 cambió de precio." in cuerpo
+        assert asunto == "Cambiaron 200 precios en tus listas"
+        assert "Cambiaron 200 precios de los productos que seguís: 100 subieron y 100 bajaron." in cuerpo
+        assert "• Piloto relacionados: 150" in cuerpo and "• Teles <promo>: 50" in cuerpo
+        assert "Teles &lt;promo&gt;" in html and "Teles <promo>" not in html
+        assert "Producto 0" not in cuerpo  # el detalle está en Core Tienda, no en el mail
+        assert f"/precios/listas?cambios={apm.dia_uy(ahora - timedelta(minutes=10))}" in cuerpo
 
         async with d.Sesion() as s:
             pendientes = (await s.execute(select(func.count()).select_from(Notificacion).where(

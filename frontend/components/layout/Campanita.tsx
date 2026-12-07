@@ -9,6 +9,7 @@ import { clsx } from "clsx";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { watchlistApi, type Notificacion } from "@/lib/api";
+import { diaUy } from "@/lib/precios/cambios";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { alcanceDe } from "@/lib/alcance";
 import { destinoDeAvisoSinAccion } from "@/lib/calendario/sin-accion";
@@ -88,7 +89,12 @@ function cuandoFue(iso: string, idioma: string): string {
 // ya existen (watchlist_item_id, origen_tipo), sin necesidad de un campo
 // nuevo. Cualquier tipo futuro no mapeado no navega, en vez de adivinar.
 function resolverDestino(n: Notificacion, user?: CurrentUser | null): string | null {
-  if (n.watchlist_item_id != null) return "/precios/listas";
+  // Un cambio de precio: las listas con lo que cambió desde ese día primero
+  // (lib/precios/cambios.ts), igual que el botón del mail del resumen.
+  if (n.watchlist_item_id != null) {
+    const dia = n.created_at ? diaUy(n.created_at) : null;
+    return dia ? `/precios/listas?cambios=${dia}` : "/precios/listas";
+  }
   if (n.origen_tipo === "campaign_alert") return "/campaigns";
   // Los avisos del calendario abren la ficha de su acción. Los configurados a
   // mano llevan la acción primero ("br-xxx:av-yyy:2026-10-09"); los

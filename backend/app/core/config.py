@@ -26,8 +26,11 @@ class Settings(BaseSettings):
     # Auto-sync de métricas (0 = desactivado)
     SYNC_INTERVAL_HOURS: int = 6
 
-    # Chequeo diario de listas de monitoreo de precios (0 = desactivado)
+    # Chequeo diario de listas de monitoreo de precios (0 = desactivado).
+    # Corre una vez por día a la hora WATCHLIST_CHECK_HORA de Uruguay (Ivan,
+    # 07/12/2026: «pensé que se controlaban una vez al día, de mañana»).
     WATCHLIST_CHECK_INTERVAL_HOURS: int = 24
+    WATCHLIST_CHECK_HORA: int = 7
 
     # Chequeo de anomalías de campañas de Medios — dashboard/canales/campaigns (0 = desactivado)
     CAMPAIGN_ALERTS_CHECK_INTERVAL_HOURS: int = 24

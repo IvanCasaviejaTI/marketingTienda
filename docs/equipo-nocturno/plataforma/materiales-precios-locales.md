@@ -749,8 +749,15 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   permiso, solo el porcentaje. El chequeo diario de las listas también pone al
   día el precio de Tienda de cada relación (del feed).
 - **Cómo funciona por abajo (el chequeo diario):** un loop en el servidor, una
-  vez por día (`WATCHLIST_CHECK_INTERVAL_HOURS`), recorre los ítems de las
-  listas activas. Desde el 03/12/2026 pide primero, por lotes y con el código
+  vez por día a las 7 de la mañana de Uruguay (`WATCHLIST_CHECK_HORA`;
+  `WATCHLIST_CHECK_INTERVAL_HOURS=0` lo apaga; si a esa hora el servidor
+  estaba caído, corre apenas vuelve), recorre los ítems de las listas
+  activas. Hasta el 07/12/2026 corría cada 24 h contadas desde el último y la
+  hora se iba corriendo (los avisos llegaban a las 6 de la tarde). Los
+  cambios de precio van a la campanita uno por producto y por mail en UN
+  resumen por persona, cuando termina el chequeo (cuántos subieron y bajaron,
+  en qué listas); su botón abre `/precios/listas?cambios=<día>`: la pestaña
+  con cambios, esos productos primero y marcados. Desde el 03/12/2026 pide primero, por lotes y con el código
   que ya guarda cada ítem, en la sucursal de ese ítem
   (`services/scraper/por_codigo.py`): GDU de a 100 productos (su número; un
   pedido trae todas las sucursales), Ta-Ta y El Dorado de a 100 por sucursal
