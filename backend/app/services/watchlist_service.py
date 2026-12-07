@@ -188,13 +188,20 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
 
     precio_anterior = item.precio_actual
     moneda_anterior = item.moneda
+    # Los precios en dólares que se guardaron antes de pasarlos con la
+    # cotización de cada sitio (migración 0104): el primer cambio es nuestro,
+    # no de la cadena. En GDU ya estaban en dólares (con la del BROU); en Ta-Ta,
+    # El Dorado y CoverCompany estaban en pesos: ahí solo el cambio de moneda.
+    corregir = bool(getattr(item, "corregir_sin_aviso", False)) and (
+        item.tienda in ("Disco", "Devoto", "Geant") or encontrado.moneda != moneda_anterior)
+    item.corregir_sin_aviso = False
 
     if encontrado.precio == precio_anterior and encontrado.moneda == moneda_anterior:
         return  # sin cambios
 
-    if precio_anterior is None:
-        # Volvió a estar cargado en su sucursal: el precio y su historial, sin
-        # aviso (no hay con qué compararlo).
+    if precio_anterior is None or corregir:
+        # Volvió a estar cargado en su sucursal (no hay con qué compararlo) o
+        # es la corrección de arriba: el precio y su historial, sin aviso.
         item.precio_actual = encontrado.precio
         item.moneda = encontrado.moneda
         db.add(WatchlistPrecioHistorial(watchlist_item_id=item.id, precio=encontrado.precio, moneda=encontrado.moneda,

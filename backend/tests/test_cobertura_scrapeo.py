@@ -219,7 +219,7 @@ def test_gdu_lote_que_falla_sucursal_desconocida_y_la_cotizacion(tmp_path, monke
         {"id": "3002", "nombre": "Devoto Sin Precios", "cadena": "Devoto"}])
     monkeypatch.setattr(st.gdu, "_llamar", llamar)
     monkeypatch.setattr(st.gdu, "_get_prices_batch", precios)
-    monkeypatch.setattr(st.gdu, "cotizacion_compra_y_fuente", lambda cache: (40.0, "respaldo"))
+    monkeypatch.setattr(st.gdu, "tasas_gdu_y_fuente", lambda cache: (None, "sin cotización"))
     r = _resumen(tmp_path, "GDU", lambda s: st.bajar_gdu(s, tmp_path / "cache"))
 
     assert lotes == ["0", "100", "100"]                       # el que falló se reintentó una vez
@@ -228,7 +228,7 @@ def test_gdu_lote_que_falla_sucursal_desconocida_y_la_cotizacion(tmp_path, monke
     assert r["cobertura"]["con_precio"] == 100
     # 4444 tiene precio y no es ninguna sucursal; 131 es una lista conocida sin sucursal.
     assert r["extra"]["sucursales_desconocidas"] == {"4444": 100}
-    assert r["extra"]["cotizacion"] == "respaldo" and r["extra"]["sucursales_fuente"] == "en vivo"
+    assert r["extra"]["cotizacion"] == "sin cotización" and r["extra"]["sucursales_fuente"] == "en vivo"
     assert r["extra"]["sucursales_sin_filas"] == ["Devoto Sin Precios"]
     assert r["sucursales"]["Disco Centro"] == {"publica": None, "vistos": None, "con_precio": None,
                                                "filas": 100, "fallidos": []}
@@ -236,26 +236,29 @@ def test_gdu_lote_que_falla_sucursal_desconocida_y_la_cotizacion(tmp_path, monke
 
 
 def test_gdu_cotizacion_y_fuente(tmp_path, monkeypatch):
-    """La función nueva de gdu_rest dice de dónde salió la cotización; la de siempre no cambia."""
-    from app.services import cotizacion_service
+    """De dónde salió la cotización del sitio: recién calculada, guardada,
+    vieja (el sitio no contestó) o ninguna (los dólares quedan en pesos)."""
+    tasas = st.gdu.TasasGdu({"101": 39.95, "1501": 41.73}, {"Disco": 39.95, "Geant": 41.73})
+    monkeypatch.setattr(st.gdu, "_tasas_memoria", {})
+    monkeypatch.setattr(st.gdu, "_leer_tasas_del_sitio", lambda cache: tasas)
+    assert st.gdu.tasas_gdu_y_fuente(tmp_path) == (tasas, "sitio")
+    assert st.gdu.tasas_gdu_y_fuente(tmp_path) == (tasas, "cache")
+    monkeypatch.setattr(st.gdu, "_tasas_memoria", {})          # otro proceso: la del archivo
+    assert st.gdu.tasas_gdu_y_fuente(tmp_path) == (tasas, "cache")
 
-    monkeypatch.setattr(cotizacion_service, "parse_brou_usd", lambda html: (39.5, 41.9))
-    monkeypatch.setattr(st.gdu.requests, "get", lambda *a, **k: Respuesta("<html>"))
-    assert st.gdu.cotizacion_compra_y_fuente(tmp_path) == (39.5, "BROU")
-    assert st.gdu.cotizacion_compra_y_fuente(tmp_path) == (39.5, "cache")
-    assert st.gdu._get_cotizacion_compra(tmp_path) == 39.5
+    def caido(cache):
+        raise requests.ConnectionError("Failed to resolve 'www.disco.com.uy'")
 
-    def caido(*a, **k):
-        raise requests.ConnectionError("Failed to resolve 'www.brou.com.uy'")
-
-    monkeypatch.setattr(st.gdu.requests, "get", caido)
-    vieja = json.loads((tmp_path / "gdu_cotizacion_cache.json").read_text(encoding="utf-8"))
+    monkeypatch.setattr(st.gdu, "_leer_tasas_del_sitio", caido)
+    monkeypatch.setattr(st.gdu, "_tasas_memoria", {})
+    vieja = json.loads((tmp_path / "gdu_tasas_cache.json").read_text(encoding="utf-8"))
     vieja["expires_at"] = 0
-    (tmp_path / "gdu_cotizacion_cache.json").write_text(json.dumps(vieja), encoding="utf-8")
-    assert st.gdu.cotizacion_compra_y_fuente(tmp_path) == (39.5, "cache vencida")
-    (tmp_path / "gdu_cotizacion_cache.json").unlink()
-    assert st.gdu.cotizacion_compra_y_fuente(tmp_path) == (40.0, "respaldo")
-    assert st.gdu._get_cotizacion_compra(tmp_path) == 40.0
+    (tmp_path / "gdu_tasas_cache.json").write_text(json.dumps(vieja), encoding="utf-8")
+    assert st.gdu.tasas_gdu_y_fuente(tmp_path) == (tasas, "cache vencida")
+    assert st.gdu.tasas_gdu_y_fuente(tmp_path) == (tasas, "cache vencida")   # no se reintenta enseguida
+    (tmp_path / "gdu_tasas_cache.json").unlink()
+    monkeypatch.setattr(st.gdu, "_tasas_memoria", {})
+    assert st.gdu.tasas_gdu_y_fuente(tmp_path) == (None, "sin cotización")
 
 
 # ── LOi ──────────────────────────────────────────────────────────────────

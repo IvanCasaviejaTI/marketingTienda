@@ -36,6 +36,11 @@ DIR = Path("/tmp/scraper-prueba")
 def sin_pausas(monkeypatch):
     monkeypatch.setattr(pc, "PAUSA_ENTRE_LOTES", 0)
     monkeypatch.setattr(pc.time, "sleep", lambda s: None)
+    # El catálogo de Ta-Ta (qué va en dólares) sin internet: todo en pesos,
+    # salvo que la prueba diga otra cosa. El de El Dorado sale de su _get.
+    monkeypatch.setattr(pc, "_EN_DOLARES", {})
+    monkeypatch.setattr(pc, "_dolares_de", lambda sesion, cadena, skus: pc._EN_DOLARES.update(
+        {(cadena, s): False for s in skus if (cadena, s) not in pc._EN_DOLARES}))
 
 
 def _item(id, tienda, sku, sucursal_id=None, **kw):
@@ -228,7 +233,7 @@ def test_gdu_por_lote_da_lo_mismo_que_de_a_uno(monkeypatch):
 
     monkeypatch.setattr(gdu, "_llamar", llamar)
     monkeypatch.setattr(gdu, "_get_jwt", lambda d: "jwt")
-    monkeypatch.setattr(gdu, "_get_cotizacion_compra", lambda d: 40.0)
+    monkeypatch.setattr(gdu, "tasas_gdu", lambda d: gdu.TasasGdu({"101": 40.0}, {"Disco": 40.0, "Devoto": 40.0}))
 
     items = [_item(1, "Disco", "160399", "101", termino_busqueda="160399"),
              _item(2, "Devoto", "160399", "3005", termino_busqueda="160399"),

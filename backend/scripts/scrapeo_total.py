@@ -271,11 +271,13 @@ def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None) ->
     salida.total_reportado = publica or None
     log.info("GDU: %s productos en %d páginas", f"{primera.get('totalItemCount', 0):,}", total_paginas)
 
-    # Los productos en dólares se convierten con la cotización del BROU. Si el BROU
-    # no contesta se usa la última guardada o 40,0: el resumen lo dice.
-    cotizacion, fuente_cotizacion = gdu.cotizacion_compra_y_fuente(cache)
-    if fuente_cotizacion not in ("BROU", "cache"):
-        log.warning("GDU: los productos en dólares van con la cotización %s (%s), no con la del BROU de hoy",
+    # Los productos en dólares se pasan con la cotización del sitio, lista por
+    # lista (gdu.tasas_gdu). Si el sitio no contesta, la última calculada; si
+    # nunca se pudo, quedan en pesos: el resumen lo dice.
+    tasas, fuente_cotizacion = gdu.tasas_gdu_y_fuente(cache)
+    cotizacion = tasas.por_cadena if tasas else None
+    if fuente_cotizacion not in ("sitio", "cache"):
+        log.warning("GDU: los productos en dólares van con la cotización «%s» (%s), no con la del sitio de hoy",
                     fuente_cotizacion, cotizacion)
     vistos: set[str] = set()       # todos los productos de las páginas, con o sin precio
     con_precio: set[str] = set()   # los que tienen precio en al menos una sucursal
@@ -326,7 +328,7 @@ def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None) ->
                 desconocidas[pl] += 1
         registros: list = []
         gdu._parse_prices(crudos, names, barcodes, cats, branch_meta, registros,
-                          precio_dolar_ids=dolar, cotizacion_compra=cotizacion)
+                          precio_dolar_ids=dolar, tasas=tasas)
         for r in registros:  # una fila por producto Y sucursal
             salida.fila(**_fila(r))
             filas_por_sucursal[r.sucursal_id] += 1
@@ -484,7 +486,7 @@ def bajar_tata(salida: Salida, limite_paginas: int | None = None) -> None:
                     sku=sku, barcode=d.get("barcode"), nombre=d.get("nombre"), marca=d.get("marca"),
                     categoria=nodo["slug"].replace("/", " > "), precio=float(d["precio"]),
                     precio_lista=float(lista) if lista and lista != d["precio"] else None,
-                    moneda="UYU", url=d.get("url"),
+                    moneda=d["moneda"], url=d.get("url"),
                 )
 
         for nodo in arbol:
@@ -703,17 +705,16 @@ def bajar_loi(salida: Salida) -> None:
             if pid in vistos:
                 continue
             vistos.add(pid)
-            precio = h.get("product_price_int")
-            if precio is None:
+            precios = ls.precio_loi(h)  # con la oferta por tiempo, si hay
+            if precios is None:
                 continue
             con_precio.add(pid)
-            lista = h.get("market_price_int")
+            precio, lista = precios
             salida.fila(
                 cadena="LOi", sku=pid, barcode=None, nombre=h.get("product_name"),
                 marca=h.get("fabricante_name") or h.get("producer_name"),
-                categoria=h.get("category"), precio=float(precio),
-                precio_lista=float(lista) if lista and lista > precio else None,
-                moneda=h.get("currency") or "UYU", sucursales=1, sucursales_detalle="",
+                categoria=h.get("category"), precio=precio, precio_lista=lista,
+                moneda=ls.moneda_loi(h), sucursales=1, sucursales_detalle="",
                 url=h.get("product_url") or "https://loi.com.uy",
             )
 
@@ -1168,11 +1169,15 @@ def bajar_shopify(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                 titulo = prod.get("title") or ""
                 if v.get("title") and v["title"].lower() != "default title":
                     titulo = f"{titulo} - {v['title']}"
+                lista = lista if lista and lista > precio else None
+                moneda = "UYU"
+                if cadena == "CoverCompany":  # su página lo muestra en dólares
+                    precio, lista, moneda = ls.como_muestra_covercompany(precio, lista)
                 salida.fila(
                     cadena=cadena, sku=sku, barcode=None,
                     nombre=titulo, marca=prod.get("vendor"), categoria=prod.get("product_type"),
-                    precio=precio, precio_lista=lista if lista and lista > precio else None,
-                    moneda="UYU", sucursales=1, sucursales_detalle="",
+                    precio=precio, precio_lista=lista,
+                    moneda=moneda, sucursales=1, sucursales_detalle="",
                     url=f"{base}/products/{prod.get('handle')}",
                 )
                 total += 1

@@ -87,11 +87,11 @@ CONOCIDOS = [
 ]
 
 # Los dominios de cada cadena. Los secundarios no son el sitio: si solo esos
-# están bloqueados, explican solo algunos motivos (el BROU, la cotización del dólar
-# de GDU; la lista de sucursales en vivo, las sucursales desconocidas).
+# están bloqueados, explican solo algunos motivos (www.disco.com.uy, la cotización
+# del dólar de GDU; la lista de sucursales en vivo, las sucursales desconocidas).
 DOMINIOS = {
     "GDU": ["oauth.disco.com.uy", "gdu-products.azurewebsites.net", "gdu-productsprices.azurewebsites.net",
-            "gdu-branchoffices.azurewebsites.net", "www.brou.com.uy"],
+            "gdu-branchoffices.azurewebsites.net", "www.disco.com.uy"],
     "Ta-Ta": ["www.tata.com.uy"],
     "ElDorado": ["www.eldorado.com.uy"],
     "LOi": ["90i0mrelm2-dsn.algolia.net", "loi.com.uy"],
@@ -103,7 +103,7 @@ DOMINIOS = {
     "CoverCompany": ["covercompany.com.uy"],
 }
 SECUNDARIOS = {
-    "www.brou.com.uy": {"cotizacion"},
+    "www.disco.com.uy": {"cotizacion"},
     "gdu-branchoffices.azurewebsites.net": {"desconocidas"},
     "loi.com.uy": set(),  # la key de Algolia: si Algolia contesta, no explica nada
 }
@@ -511,11 +511,13 @@ def motivos_de_gdu(entrada: dict) -> list[dict]:
         motivos.append(_motivo("desconocidas", "hay precios de listas que no son ninguna sucursal conocida: "
                                + _sobran([f"{pl} ({miles(n)} productos)" for pl, n in desconocidas.items()])))
     fuente = extra.get("cotizacion")
-    if fuente and fuente not in ("BROU", "cache"):
+    if fuente and fuente not in ("sitio", "cache"):
         valor = extra.get("cotizacion_valor")
+        if isinstance(valor, dict):
+            valor = ", ".join(f"{c} {str(v).replace('.', ',')}" for c, v in sorted(valor.items()))
         motivos.append(_motivo("cotizacion", f"los productos en dólares van con la cotización «{fuente}»"
-                                             + (f" ({str(valor).replace('.', ',')})" if valor is not None else "")
-                                             + ", no con la del BROU de hoy"))
+                                             + (f" ({str(valor).replace('.', ',')})" if valor else "")
+                                             + ", no con la del sitio de hoy"))
     return motivos
 
 

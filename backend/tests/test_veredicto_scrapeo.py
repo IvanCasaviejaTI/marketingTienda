@@ -250,32 +250,36 @@ def test_un_proxy_que_bloquea_farmashop_es_la_red_no_el_bloqueo_por_pais(tmp_pat
 def _gdu(**extra) -> dict:
     sucursales = {"Disco Centro": {"publica": None, "vistos": None, "con_precio": None, "filas": 60000, "fallidos": []}}
     entrada = _entrada(67048, 67000, con_precio=60000, sucursales=sucursales)
-    entrada["extra"] = {"sucursales_fuente": "en vivo", "cotizacion": "BROU", "cotizacion_valor": 39.5,
+    entrada["extra"] = {"sucursales_fuente": "en vivo", "cotizacion": "sitio", "cotizacion_valor": {"Disco": 39.95},
                         "sucursales_sin_filas": [], "sucursales_desconocidas": {}, **extra}
     return entrada
 
 
 def test_gdu_completa_y_lo_que_no_la_deja_completa(tmp_path):
-    brou = ("2026-12-07 04:00:05,000 WARNING GDU REST: no se pudo obtener cotización BROU (productos precioDolar) — "
-            f"HTTPSConnectionPool(host='www.brou.com.uy', port=443): Max retries exceeded {_PROXY}")
+    disco = ("2026-12-07 04:00:05,000 WARNING GDU: no se pudo calcular la cotización del sitio (ninguna página de "
+             "muestra dio su precio en dólares (último error: HTTPSConnectionPool(host='www.disco.com.uy', port=443): "
+             f"Max retries exceeded {_PROXY})); sigue la última que se calculó")
     carpeta = _corrida(tmp_path, {"GDU": (0, _gdu(), [])})
     r = _juzgar(carpeta, "GDU")
     assert r["resultado"] == vs.COMPLETA, r["motivos"]
-    assert r["linea"] == "67.000 de 67.048 productos (99,9 %); 1 sucursal; dólares con la cotización BROU"
+    assert r["linea"] == "67.000 de 67.048 productos (99,9 %); 1 sucursal; dólares con la cotización sitio"
 
     carpeta = _corrida(tmp_path, {"GDU": (0, _gdu(sucursales_desconocidas={"3116": 500}), [])})
     r = _juzgar(carpeta, "GDU")
     assert r["resultado"] == vs.HAY_QUE_ARREGLAR and "3116 (500 productos)" in r["linea"]
 
-    carpeta = _corrida(tmp_path, {"GDU": (0, _gdu(cotizacion="respaldo", cotizacion_valor=40.0), [])})
+    vieja = {"Disco": 39.95, "Geant": 41.73}
+    carpeta = _corrida(tmp_path, {"GDU": (0, _gdu(cotizacion="cache vencida", cotizacion_valor=vieja), [])})
     r = _juzgar(carpeta, "GDU")
-    assert r["resultado"] == vs.HAY_QUE_ARREGLAR and "«respaldo» (40,0)" in r["linea"]
-    # Si el BROU estaba bloqueado por la red, no es del código: hay que habilitar el dominio.
-    carpeta = _corrida(tmp_path, {"GDU": (0, _gdu(cotizacion="respaldo", cotizacion_valor=40.0), [brou])})
+    assert r["resultado"] == vs.HAY_QUE_ARREGLAR and "«cache vencida» (Disco 39,95, Geant 41,73)" in r["linea"]
+    carpeta = _corrida(tmp_path, {"GDU": (0, _gdu(cotizacion="sin cotización", cotizacion_valor=None), [])})
+    assert _juzgar(carpeta, "GDU")["resultado"] == vs.HAY_QUE_ARREGLAR
+    # Si la página de Disco estaba bloqueada por la red, no es del código: hay que habilitar el dominio.
+    carpeta = _corrida(tmp_path, {"GDU": (0, _gdu(cotizacion="cache vencida", cotizacion_valor=vieja), [disco])})
     r = _juzgar(carpeta, "GDU")
-    assert r["resultado"] == vs.NO_ES_DEL_CODIGO and r["externo"]["dominios"] == ["www.brou.com.uy"]
-    # Pero si además falta algo que el BROU no explica, hay que arreglarlo.
-    carpeta = _corrida(tmp_path, {"GDU": (0, _gdu(cotizacion="respaldo", sucursales_desconocidas={"3116": 5}), [brou])})
+    assert r["resultado"] == vs.NO_ES_DEL_CODIGO and r["externo"]["dominios"] == ["www.disco.com.uy"]
+    # Pero si además falta algo que eso no explica, hay que arreglarlo.
+    carpeta = _corrida(tmp_path, {"GDU": (0, _gdu(cotizacion="cache vencida", sucursales_desconocidas={"3116": 5}), [disco])})
     assert _juzgar(carpeta, "GDU")["resultado"] == vs.HAY_QUE_ARREGLAR
 
 
