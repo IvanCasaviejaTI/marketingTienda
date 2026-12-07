@@ -119,7 +119,12 @@ export function TarjetaEntrega({
           )}
 
           {fecha && (
-            <span className={`flex items-start gap-1.5 text-xs font-medium ${fecha.vencida ? 'text-red-700 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}`}>
+            // Vence hoy o mañana: en ámbar, como en Mis tareas (H-132).
+            <span className={`flex items-start gap-1.5 text-xs ${
+              fecha.vencida ? 'font-medium text-red-700 dark:text-red-400'
+                : fecha.cuando === 'hoy' || fecha.cuando === 'manana' ? 'font-semibold text-amber-700 dark:text-amber-400'
+                  : 'font-medium text-slate-600 dark:text-slate-300'
+            }`}>
               <CalendarClock className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
               <span>{fecha.vencida ? `Venció · ${fecha.texto}` : fecha.texto}</span>
             </span>

@@ -97,6 +97,22 @@ export function fechasDe(desde: string, hasta: string): string[] {
   return out
 }
 
+/**
+ * Qué tan cerca vence una tarea (H-132, 01/12/2026): «Vence hoy» y «Vence
+ * mañana» tienen que saltar a la vista, no confundirse con «Vence el 09/12».
+ * Las fechas son 'aaaa-mm-dd', así que se comparan como texto; mañana sale de
+ * sumarDias para que el 30/11 → 01/12 (o el 31/12 → 01/01) no falle.
+ */
+export type CuandoVence = 'vencida' | 'hoy' | 'manana' | 'despues'
+
+export function cuandoVence(vence: string | null, hoy: string): CuandoVence | null {
+  if (!vence) return null
+  if (vence < hoy) return 'vencida'
+  if (vence === hoy) return 'hoy'
+  if (vence === sumarDias(hoy, 1)) return 'manana'
+  return 'despues'
+}
+
 /** '25/09/2027': con el año siempre (el aviso de cómo quedó una copia). */
 export function conAnio(iso: string): string {
   return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`

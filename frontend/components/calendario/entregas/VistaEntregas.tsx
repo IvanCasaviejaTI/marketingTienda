@@ -15,7 +15,7 @@ import {
   reaperturas, seNombranLasFases, tipoDePieza, versionAnterior,
   type ComentarioDeTarjeta, type DetalleEntregas, type EnvioDeLaTarjeta, type Marca, type Version,
 } from '@/lib/calendario/entregas'
-import { fechaCorta, hoyIso } from '@/lib/calendario/fechas'
+import { cuandoVence, fechaCorta, hoyIso } from '@/lib/calendario/fechas'
 import { avisoZipSinGuardar, pesoLegible } from '@/lib/calendario/zip'
 import { nombreDeVistaPrevia } from '@/lib/calendario/nombres'
 import { useCalendario } from '@/lib/calendario/store'
@@ -325,6 +325,8 @@ function Encabezado({ detalle, usuarioId, modo, onSumar, sePuedeCerrar, onCerrar
   const hoy = hoyIso()
   const t = detalle?.tarea
   const vencida = t?.vence && t.vence < hoy && detalle?.resumen.momento !== 'aprobada'
+  // Vence hoy o mañana (H-132): lo dice con palabras y en ámbar, como la tarjeta.
+  const apura = t?.vence && detalle?.resumen.momento !== 'aprobada' ? cuandoVence(t.vence, hoy) : null
   // Lo que es: el tipo de tarea del catálogo ("Mailing", "Pantallas",
   // "Tótem") cuando la tarjeta tiene uno. El tipo de pieza de las entregas
   // los junta a todos en "Otro".
@@ -365,7 +367,10 @@ function Encabezado({ detalle, usuarioId, modo, onSumar, sePuedeCerrar, onCerrar
               <Dato rotulo="La hace">{laHace}</Dato>
               {t?.vence && (
                 <Dato rotulo={vencida ? 'Venció' : 'Vence'}>
-                  <span className={vencida ? 'font-semibold text-red-700 dark:text-red-400' : ''}>{fechaCorta(t.vence, hoy)}</span>
+                  <span className={vencida ? 'font-semibold text-red-700 dark:text-red-400'
+                    : apura === 'hoy' || apura === 'manana' ? 'font-semibold text-amber-700 dark:text-amber-400' : ''}>
+                    {apura === 'hoy' ? 'hoy' : apura === 'manana' ? 'mañana' : fechaCorta(t.vence, hoy)}
+                  </span>
                 </Dato>
               )}
             </dl>
