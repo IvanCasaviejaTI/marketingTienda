@@ -4,7 +4,7 @@
  *
  *     npm run test:precios
  */
-import { cambioDesde, diaCorto, diaDelLink, diaUy, primero } from './cambios'
+import { cambioDeMoneda, cambioDesde, diaCorto, diaDelLink, diaUy, primero } from './cambios'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -38,6 +38,11 @@ igual('sin precio anterior', cambioDesde({ precio_actual: 90, moneda: 'UYU', ant
 igual('ya no está cargado', cambioDesde({ ...bajo, precio_actual: null }, hoy), false)
 igual('mismo precio, otra moneda', cambioDesde({ precio_actual: 100, moneda: 'USD', antes: { precio: 100, moneda: 'UYU', desde: '2026-12-07T10:00:00Z' } }, hoy), true)
 igual('mismo precio y moneda', cambioDesde({ ...bajo, precio_actual: 100 }, hoy), false)
+
+console.log('Cambio de moneda')
+igual('de pesos a dólares', cambioDeMoneda('UYU', 'USD'), true)
+igual('la misma', cambioDeMoneda('USD', 'USD'), false)
+igual('sin el dato, la misma', [cambioDeMoneda(undefined, 'USD'), cambioDeMoneda('UYU', null)], [false, false])
 
 console.log('Primero los que cambiaron, sin desordenar el resto')
 igual('orden', primero([1, 2, 3, 4, 5, 6], (n) => n % 3 === 0), [3, 6, 1, 2, 4, 5])

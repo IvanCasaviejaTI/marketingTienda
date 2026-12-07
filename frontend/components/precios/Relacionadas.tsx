@@ -17,7 +17,7 @@
 // sucursal, sin guardar: muestra solo las sucursales donde está cargado.
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowUp, Camera, ChevronDown, ExternalLink, Loader2, RefreshCw, Trash2,
+  ArrowDown, ArrowLeftRight, ArrowUp, Camera, ChevronDown, ExternalLink, Loader2, RefreshCw, Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -255,7 +255,7 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar, marcada = false }: {
   const precioLista = enVivo ? enVivo.precio_lista ?? null : it.precio_lista ?? null;
   const moneda = enVivo?.moneda ?? it.moneda;
   const oferta = precio !== null && estaDeOferta({ precio_actual: precio, precio_lista: precioLista });
-  const movio = enVivo ? null : cambio({ precio_actual: it.precio_actual, antes: it.antes ?? null });
+  const movio = enVivo ? null : cambio({ precio_actual: it.precio_actual, moneda: it.moneda, antes: it.antes ?? null });
   const como = it.como ? t(`precios.relacionados.como.${it.como}`) : null;
   const otras = (disponibles ?? []).filter((s) => s.id !== it.sucursal_id);
 
@@ -310,12 +310,14 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar, marcada = false }: {
         ) : (
           <>
             {movio && (
+              // De pesos a dólares (o al revés) no sube ni baja: sin flecha ni color.
               <span
-                className={`inline-flex items-center text-[10px] ${movio === "baja" ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}
+                className={`inline-flex items-center text-[10px] ${movio === "moneda" ? "gap-0.5 text-slate-500 dark:text-slate-400" : movio === "baja" ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}
                 title={t("precios.relacionados.antes", { precio: fMoneyByCurrency(it.antes!.precio, it.antes!.moneda), fecha: fecha(it.antes!.desde, i18n.language) })}
               >
-                {movio === "baja" ? <ArrowDown size={11} /> : <ArrowUp size={11} />}
+                {movio === "moneda" ? <ArrowLeftRight size={11} aria-hidden /> : movio === "baja" ? <ArrowDown size={11} /> : <ArrowUp size={11} />}
                 <span className="line-through opacity-70">{fMoneyByCurrency(it.antes!.precio, it.antes!.moneda)}</span>
+                {movio === "moneda" && <span>{t("precios.cambios.otraMoneda")}</span>}
               </span>
             )}
             <span className="text-base font-bold text-slate-900 dark:text-slate-100">{fMoneyByCurrency(precio, moneda)}</span>

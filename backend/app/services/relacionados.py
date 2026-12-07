@@ -1379,10 +1379,13 @@ async def ajustar_a_referencia(productos: list[dict], referencias: dict | None) 
         async with sem:
             valor = await _con_reintento(_precio_en, p["tienda"], p.get("sku"), p["nombre"], p.get("termino"),
                                          ref, p.get("moneda"))
+        # La moneda viaja con el precio: el de la sucursal de la lista puede
+        # venir en otra (antes quedaba la de la sucursal donde se encontró).
         return {**p, "sucursal_id": ref, "sucursal_nombre": pps.nombre_de_sucursal(p["tienda"], ref),
                 "url": pps.url_en_sucursal(p.get("url"), ref),
                 "precio": valor["precio"] if valor else None,
-                "precio_lista": valor.get("precio_lista") if valor else None}
+                "precio_lista": valor.get("precio_lista") if valor else None,
+                "moneda": (valor.get("moneda") if valor else None) or p.get("moneda") or "UYU"}
 
     return list(await asyncio.gather(*(uno(p) for p in productos)))
 

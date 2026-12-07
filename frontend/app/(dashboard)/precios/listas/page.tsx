@@ -7,6 +7,7 @@ import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import { hasPermission } from "@/lib/permissions";
 import { cambioDesde, diaCorto, diaDelLink, primero } from "@/lib/precios/cambios";
+import { cambio } from "@/lib/precios/relacionados";
 import { CadenaBadge } from "@/components/precios/cadenaConfig";
 import CompartirListaModal from "@/components/precios/CompartirListaModal";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
@@ -14,7 +15,7 @@ import Relacionadas from "@/components/precios/Relacionadas";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   Loader2, Star, Trash2, ExternalLink, ClipboardList, Share2, CalendarClock,
-  CheckCircle2, LogOut, Download, Pencil, X, Check, Link2, Search, Sparkles, Upload, ArrowDown, ArrowUp, ArrowDownUp,
+  CheckCircle2, LogOut, Download, Pencil, X, Check, Link2, Search, Sparkles, Upload, ArrowDown, ArrowUp, ArrowDownUp, ArrowLeftRight,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -565,6 +566,8 @@ export default function ListasMonitoreoPage() {
             <div className="divide-y divide-slate-50 dark:divide-slate-800">
               {(cambiosDesde ? primero(lista.items, (it) => cambioDesde(it, cambiosDesde)) : lista.items).map((item) => {
                 const movio = cambiosDesde && cambioDesde(item, cambiosDesde) ? item.antes! : null;
+                // 'moneda': pasó de pesos a dólares (o al revés), no subió ni bajó.
+                const sentido = movio ? cambio({ precio_actual: item.precio_actual, moneda: item.moneda, antes: movio }) : null;
                 return (
                 <div key={item.id} className={`flex items-center gap-3 px-5 py-3 ${movio ? "bg-amber-50/70 dark:bg-amber-950/20 shadow-[inset_3px_0_0_theme(colors.amber.400)]" : ""}`}>
                   <div className="flex-1 min-w-0">
@@ -587,13 +590,14 @@ export default function ListasMonitoreoPage() {
                       compacto
                     />
                   )}
-                  {movio && item.precio_actual !== null && (
+                  {movio && sentido && (
                     <span
-                      className={`inline-flex items-center gap-0.5 text-[11px] shrink-0 ${item.precio_actual < movio.precio ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}
+                      className={`inline-flex items-center gap-0.5 text-[11px] shrink-0 ${sentido === "moneda" ? "text-slate-500 dark:text-slate-400" : sentido === "baja" ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}
                       title={t("precios.cambios.antes", { precio: fMoneyByCurrency(movio.precio, movio.moneda) })}
                     >
-                      {item.precio_actual < movio.precio ? <ArrowDown size={12} aria-hidden /> : <ArrowUp size={12} aria-hidden />}
+                      {sentido === "moneda" ? <ArrowLeftRight size={12} aria-hidden /> : sentido === "baja" ? <ArrowDown size={12} aria-hidden /> : <ArrowUp size={12} aria-hidden />}
                       <span className="line-through opacity-80">{fMoneyByCurrency(movio.precio, movio.moneda)}</span>
+                      {sentido === "moneda" && <span>{t("precios.cambios.otraMoneda")}</span>}
                     </span>
                   )}
                   <span className="text-sm font-bold text-slate-900 dark:text-slate-100 shrink-0">

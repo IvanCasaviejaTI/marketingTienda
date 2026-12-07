@@ -460,7 +460,7 @@ query Search($search: String!, $pageSize: Int!, $currentPage: Int!) {
       sku
       price_range {
         minimum_price {
-          final_price   { value }
+          final_price   { value currency }
           regular_price { value }
         }
       }
@@ -487,6 +487,13 @@ _MAGENTO_VERIFY_WORKERS = 8
 _UA_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 }
+
+
+def moneda_magento(precio: dict | None) -> str:
+    """La moneda de un precio de Magento (FarmaShop, Botiga, Pigalle): el
+    GraphQL la dice en `final_price { value currency }` («UYU», «USD»). Sin
+    el dato, pesos, que es en lo que publican hoy (verificado el 07/12/2026)."""
+    return str((precio or {}).get("currency") or "").strip().upper() or "UYU"
 
 
 def _resolver_url_magento(
@@ -568,6 +575,7 @@ def _buscar_magento(
                 nombre          = nombre_item,
                 precio          = final_price,
                 precio_lista    = reg_price if reg_price and reg_price > (final_price or 0) else None,
+                moneda          = moneda_magento(mp.get("final_price")),
                 sku             = item.get("sku"),
                 barcode         = None,
                 marca           = None,

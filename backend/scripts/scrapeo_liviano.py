@@ -60,22 +60,26 @@ def _numero(v):
 
 
 def agrupar(registros) -> dict:
-    """{(cadena, sku): producto} con los precios de todas sus sucursales.
+    """{(cadena, sku, moneda): producto} con los precios de todas sus sucursales.
 
     Cada registro del JSONL es un producto a UN precio, con cuántas sucursales
-    lo tienen así: el promedio y el más común se pesan por sucursales."""
+    lo tienen así: el promedio y el más común se pesan por sucursales. La
+    moneda va en la clave: si unas sucursales lo dan en pesos y otras en
+    dólares (una cotización que no se pudo leer deja el precio en pesos), son
+    dos filas, nunca un promedio de pesos con dólares."""
     productos: dict = {}
     for reg in registros:
         precio = _numero(reg.get("precio"))
         if precio is None:
             continue
-        clave = (reg.get("cadena"), reg.get("sku"))
+        moneda = reg.get("moneda") or "UYU"
+        clave = (reg.get("cadena"), reg.get("sku"), moneda)
         p = productos.get(clave)
         if p is None:
             p = productos[clave] = {
                 "cadena": reg.get("cadena"), "sku": reg.get("sku"), "barcode": reg.get("barcode"),
                 "nombre": reg.get("nombre"), "marca": reg.get("marca"), "categoria": reg.get("categoria"),
-                "moneda": reg.get("moneda"), "url": (reg.get("url") or "").split("?sc=")[0] or None,
+                "moneda": moneda, "url": (reg.get("url") or "").split("?sc=")[0] or None,
                 "precios": Counter(),
             }
         p["precios"][precio] += max(1, int(reg.get("sucursales") or 1))
@@ -95,7 +99,7 @@ def fila(p: dict) -> list:
 def resumen_de(productos: dict, resumen_corrida: dict, presentes: set) -> dict:
     """Lo que cuenta el mail: por cadena, productos y alcance; las que fallaron."""
     por_cadena: dict = {}
-    for (cadena, sku) in productos:
+    for (cadena, sku, _moneda) in productos:
         por_cadena.setdefault(cadena, set()).add(sku)
     cadenas = [
         {"cadena": c, "productos": len(skus), "alcance": _alcance(c, por_cadena, resumen_corrida)}

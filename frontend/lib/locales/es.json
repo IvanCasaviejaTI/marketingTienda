@@ -1731,7 +1731,8 @@
       "enLaLista_one": "1 cambió de precio",
       "enLaLista_other": "{{count}} cambiaron de precio",
       "marca": "Cambió",
-      "antes": "Antes: {{precio}}"
+      "antes": "Antes: {{precio}}",
+      "otraMoneda": "cambió de moneda"
     }
   },
   "calendario": {
