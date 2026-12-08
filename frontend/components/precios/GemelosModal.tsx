@@ -435,7 +435,7 @@ function OpcionTi({
         <p className="text-sm text-slate-800 dark:text-slate-100 truncate">{p.nombre}</p>
         {propuesta && (
           <p className="text-[11px] font-medium text-brand-600 dark:text-brand-400">
-            {propuesta === "ia" ? t("precios.relacionados.proponeDonaTina") : propuesta === "codigo" ? t("precios.relacionados.mismoCodigo") : t("precios.relacionados.elMasParecido")}
+            {propuesta === "ficha" ? t("precios.relacionados.porLaFicha") : propuesta === "ia" ? t("precios.relacionados.proponeDonaTina") : propuesta === "codigo" ? t("precios.relacionados.mismoCodigo") : t("precios.relacionados.elMasParecido")}
           </p>
         )}
       </div>
@@ -461,6 +461,11 @@ function FilaCandidato({ c, tildado, onTildar }: { c: CandidatoGemelo; tildado: 
         <p className="text-sm text-slate-800 dark:text-slate-100 line-clamp-2 leading-snug">{c.nombre}</p>
         <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
           <PildoraCoincidencia pct={c.coincidencia} titulo={motivos(c.detalle).join(" · ")} />
+          {c.como === "ficha" && (
+            <span className="text-[10.5px] font-medium text-emerald-700 dark:text-emerald-400" title={t("precios.relacionados.deLaFichaAyuda")}>
+              {t("precios.relacionados.deLaFicha")}
+            </span>
+          )}
           {c.ia === true && (
             <span className="text-[10.5px] font-medium text-emerald-700 dark:text-emerald-400">{t("precios.relacionados.esElMismo")}</span>
           )}

@@ -1660,12 +1660,17 @@
       "chequeado": "chequeado {{fecha}}",
       "antes": "Antes: {{precio}} (cambió el {{fecha}})",
       "coincideAyuda": "Cuánto coincide con el de Tienda Inglesa ({{como}})",
+      "deLaFicha": "En la ficha",
+      "deLaFichaAyuda": "Es el número de este producto en la ficha de la cadena",
+      "porLaFicha": "Lo dice la ficha",
       "como": {
         "codigo": "por código",
         "ia": "Doña Tina",
         "parecido": "por parecido",
         "a_mano": "a mano",
-        "revisar": "para revisar"
+        "revisar": "para revisar",
+        "foto": "misma foto",
+        "ficha": "por la ficha"
       },
       "actualizar": "Actualizar ahora",
       "actualizarAyuda": "Vuelve a buscar ya el precio en cada cadena (si se buscó hace menos de 5 minutos, no)",
