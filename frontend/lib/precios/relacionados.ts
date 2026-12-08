@@ -145,6 +145,94 @@ export function estaDeOferta(it: { precio_actual: number | null; precio_lista: n
   return it.precio_actual !== null && it.precio_lista !== null && it.precio_lista > it.precio_actual
 }
 
+export interface RelacionParaExportar {
+  id: number
+  codigo: string
+  ti_sku: string
+  ti_nombre: string
+  ti_precio: number | null
+  ti_oferta: number | null
+  ti_moneda: string
+  ti_gtin: string | null
+}
+
+export interface ItemParaExportar {
+  id: number
+  relacion_id?: number | null
+  tienda: string
+  sku: string | null
+  nombre: string
+  url: string
+  barcode?: string | null
+  precio_actual: number | null
+  moneda: string
+  sucursal_nombre: string | null
+  coincidencia?: number | null
+  como?: string | null
+  foto_distinta?: boolean | null
+  imagen?: string | null
+}
+
+const COMO_EXPORTADO: Record<string, string> = {
+  codigo: 'Por código', ia: 'Doña Tina con las fotos', parecido: 'Por parecido', a_mano: 'A mano',
+  revisar: 'Para revisar', foto: 'Mismo código y misma foto', ficha: 'Por la ficha',
+}
+
+/**
+ * Las relaciones de una lista para bajarlas en un Excel y revisarlas (Ivan,
+ * 08/12/2026: «revisá todos los productos»): una fila por par, el producto de
+ * Tienda y su par en una cadena, con los links y las fotos para mirarlos. Una
+ * relación sin pares sale igual, con las columnas de la cadena vacías.
+ */
+export function filasDeRelaciones(
+  relaciones: RelacionParaExportar[],
+  items: ItemParaExportar[],
+  linkDeTienda: (sku: string) => string | undefined,
+): Record<string, string | number | null>[] {
+  const porRelacion = new Map<number, ItemParaExportar[]>()
+  for (const it of items) {
+    if (!it.relacion_id) continue
+    porRelacion.set(it.relacion_id, [...(porRelacion.get(it.relacion_id) ?? []), it])
+  }
+  const filas: Record<string, string | number | null>[] = []
+  for (const rel of relaciones) {
+    const tienda = {
+      'Código': rel.codigo,
+      'SKU Tienda': rel.ti_sku,
+      'Producto Tienda': rel.ti_nombre,
+      'Precio Tienda': rel.ti_oferta ?? rel.ti_precio,
+      'Moneda Tienda': rel.ti_moneda,
+      'Código de barras Tienda': rel.ti_gtin,
+      'Link Tienda': linkDeTienda(rel.ti_sku) ?? null,
+    }
+    const pares = porRelacion.get(rel.id) ?? []
+    if (pares.length === 0) {
+      filas.push({ ...tienda, 'Cadena': null, 'Número en la cadena': null, 'Producto en la cadena': null })
+      continue
+    }
+    for (const it of pares) {
+      filas.push({
+        ...tienda,
+        'Cadena': it.tienda,
+        'Número en la cadena': it.sku,
+        'Producto en la cadena': it.nombre,
+        'Código de barras cadena': it.barcode ?? null,
+        'Precio cadena': it.precio_actual,
+        'Moneda cadena': it.moneda,
+        'Sucursal': it.sucursal_nombre,
+        'Coincidencia %': it.coincidencia ?? null,
+        'Cómo se relacionó': it.como ? COMO_EXPORTADO[it.como] ?? it.como : null,
+        'Otra foto': it.foto_distinta === true ? 'sí' : it.foto_distinta === false ? 'no' : null,
+        'Link cadena': it.url,
+        'Foto cadena': it.imagen ?? null,
+        'ID relación': rel.id,
+        'ID ítem': it.id,
+      })
+    }
+  }
+  return filas
+}
+
 /** De cuánto a cuánto cambió (si se sabe): «▼ 165 → 155». Si pasó de pesos a
  *  dólares (o al revés) no subió ni bajó: 'moneda' (de $ 22.099 a U$S 539 no
  *  es una baja; son otra moneda). */

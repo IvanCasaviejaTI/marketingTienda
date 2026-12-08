@@ -1614,6 +1614,8 @@
       "quedaronSinPar_other": "{{count}} have no Tienda product: they're below, to search by hand",
       "errorLista": "The list couldn't be related.",
       "paraRevisarAyuda": "Doña Tina said it is the same product without seeing both photos: a person has to confirm it.",
+      "bajarRelaciones": "Download relations (Excel)",
+      "bajarRelacionesAyuda": "Every relation in this list, one row per pair, with links and photos to review them.",
       "cargarArchivo": "Load relations (file)",
       "cargarArchivoAyuda": "Admins only: the proposals file from the bulk run (propuestas.jsonl) goes into this list. Loading it twice duplicates nothing.",
       "cargarArchivoLista": "List",

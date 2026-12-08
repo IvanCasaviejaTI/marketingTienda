@@ -4,7 +4,7 @@
  *     npm run test:precios
  */
 import {
-  alternar, cambio, claveCandidato, coincideBusqueda, elegidosIniciales, estaDeOferta, motivos, numeroDeCodigo,
+  alternar, cambio, claveCandidato, coincideBusqueda, elegidosIniciales, estaDeOferta, filasDeRelaciones, motivos, numeroDeCodigo,
   porTienda, tonoCoincidencia, type CandidatoGemelo,
 } from './relacionados'
 
@@ -82,6 +82,31 @@ igual('sin precio en la sucursal', [
   estaDeOferta({ precio_actual: null, precio_lista: 165 }),
   cambio({ precio_actual: null, antes: { precio: 165 } }),
 ], [false, null])
+
+// Bajar las relaciones en un Excel para revisarlas (08/12/2026).
+{
+  const rels = [
+    { id: 5, codigo: 'R-000005', ti_sku: '555646', ti_nombre: 'Vino PENFOLDS Koonunga Hill 750 ml', ti_precio: 1418,
+      ti_oferta: null, ti_moneda: 'UYU', ti_gtin: '012354002708' },
+    { id: 6, codigo: 'R-000006', ti_sku: '100', ti_nombre: 'Sin pares', ti_precio: 50, ti_oferta: 45, ti_moneda: 'UYU', ti_gtin: null },
+  ]
+  const items = [
+    { id: 11, relacion_id: 5, tienda: 'Disco', sku: '562373', nombre: 'Vino tinto syrah cabernet sauvignon Penfolds 750 ml',
+      url: 'https://www.disco.com.uy/product/p/562373', barcode: '9310297010905', precio_actual: 1375, moneda: 'UYU',
+      sucursal_nombre: 'Disco Fresh Market', coincidencia: 78, como: 'ia', foto_distinta: true, imagen: 'https://foto' },
+    { id: 12, relacion_id: 5, tienda: 'Geant', sku: '562373', nombre: 'Vino tinto syrah cabernet sauvignon Penfolds 750 ml',
+      url: 'https://www.geant.com.uy/product/p/562373', precio_actual: 1418, moneda: 'UYU', sucursal_nombre: null },
+    { id: 13, relacion_id: null, tienda: 'Ta-Ta', sku: '1', nombre: 'suelto', url: 'x', precio_actual: 1, moneda: 'UYU', sucursal_nombre: null },
+  ]
+  const filas = filasDeRelaciones(rels, items, (sku) => `https://tienda/.p?${sku}`)
+  igual('una fila por par, y la relación sin pares también; el suelto no', filas.length, 3)
+  igual('el par con todo lo de Tienda y lo de la cadena', [filas[0]['Código'], filas[0]['Link Tienda'], filas[0]['Cadena'],
+    filas[0]['Número en la cadena'], filas[0]['Cómo se relacionó'], filas[0]['Otra foto'], filas[0]['Coincidencia %']],
+    ['R-000005', 'https://tienda/.p?555646', 'Disco', '562373', 'Doña Tina con las fotos', 'sí', 78])
+  igual('sin datos opcionales, vacío', [filas[1]['Cómo se relacionó'], filas[1]['Otra foto'], filas[1]['Foto cadena']], [null, null, null])
+  igual('la relación sin pares, con el precio de oferta de Tienda', [filas[2]['Código'], filas[2]['Cadena'], filas[2]['Precio Tienda']],
+    ['R-000006', null, 45])
+}
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)
