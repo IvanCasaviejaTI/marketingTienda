@@ -12,7 +12,7 @@ import {
 } from "@/lib/precios/avisos";
 import { abrir, alternar, estaAbierta, listaDelLink, pestanaDe, type Elegidas, type Pestana } from "@/lib/precios/plegadas";
 import {
-  agruparPorRelacion, cambio, coincideLaLista, filasDeRelaciones, relacionesALaVista, VISTA_DE_SIEMPRE, type VistaRelaciones,
+  agruparPorRelacion, cambio, coincideLaLista, filasDeRelaciones, relacionesALaVista, VISTA_DE_SIEMPRE, vistaFiltra, type VistaRelaciones,
 } from "@/lib/precios/relacionados";
 import { linkDeTienda } from "@/lib/precios/productosTi";
 import { CadenaBadge } from "@/components/precios/cadenaConfig";
@@ -194,6 +194,7 @@ export default function ListasMonitoreoPage() {
     try {
       const { data } = await relacionadosApi.cargarArchivo(archivo, listaDelArchivo.trim() || "Piloto relacionados");
       toast.success(t("precios.relacionados.archivoCargado", { relaciones: data.relaciones, lista: data.lista_nombre }));
+      if (data.quitados) toast.info(t("precios.relacionados.archivoQuitados", { count: data.quitados }));
       if (data.para_revisar) toast.warning(t("precios.relacionados.archivoParaRevisar", { count: data.para_revisar }));
       if (data.cantidad_no_estan || data.invalidas) {
         toast.info(t("precios.relacionados.archivoSaltados", { no_estan: data.cantidad_no_estan, invalidas: data.invalidas }));
@@ -368,8 +369,9 @@ export default function ListasMonitoreoPage() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Relaciones");
     const nombreArchivo = lista.nombre.trim().replace(/[^a-zA-Z0-9]+/g, "_").slice(0, 40) || "lista";
-    const rangos = vistaDe(lista.id).rangos;
-    XLSX.writeFile(wb, `relaciones_${nombreArchivo}${rangos.length ? `_coincidencia_${rangos.join("_")}` : ""}.xlsx`);
+    const { rangos, cadenas = [] } = vistaDe(lista.id);
+    const sufijo = (rangos.length ? `_coincidencia_${rangos.join("_")}` : "") + (cadenas.length ? `_${cadenas.join("_")}` : "");
+    XLSX.writeFile(wb, `relaciones_${nombreArchivo}${sufijo.replace(/[^a-zA-Z0-9_-]+/g, "")}.xlsx`);
   }
 
   if (listas === null) {
@@ -556,8 +558,8 @@ export default function ListasMonitoreoPage() {
         const contenido = `lista-${lista.id}`;
         const avisa = avisaLaLista(lista);
         const distintos = esRelacionada(lista) ? distintosDeLaLista(lista, lista.relaciones ?? []) : 0;
-        // Con la búsqueda o el filtro por coincidencia, el Excel dice cuántas baja.
-        const filtrada = esRelacionada(lista) && (filtro.trim() !== "" || vistaDe(lista.id).rangos.length > 0);
+        // Con la búsqueda o el filtro por coincidencia o por cadena, el Excel dice cuántas baja.
+        const filtrada = esRelacionada(lista) && (filtro.trim() !== "" || vistaFiltra(vistaDe(lista.id)));
         const cuantasSeVen = filtrada ? relacionesQueSeVen(lista).length : 0;
         return (
         <div key={lista.id} className="card overflow-hidden">

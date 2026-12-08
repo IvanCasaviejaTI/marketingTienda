@@ -411,6 +411,7 @@ if URL:
     from app.core.rate_limit import limiter
     from app.core.security import create_access_token, hash_password
     from app.main import app
+    from app.models.ficha_cadena import FichaCadena
     from app.models.notificacion import Notificacion
     from app.models.relacion import Relacion
     from app.models.user import User
@@ -622,6 +623,22 @@ def test_propuestas_por_producto():
         ("Ta-Ta", "6087", "revisar", "UYU"), ("Disco", "1", None, "UYU")]
 
 
+def test_pares_a_quitar():
+    """Las líneas «quitar» (08/12/2026): los pares que una revisión con las
+    fotos dijo que están mal. No son propuestas ni líneas malas."""
+    texto = "\n".join([
+        json.dumps({"ti_sku": "590175", "cadena": "Disco", "id_cadena": 235723, "quitar": True}),
+        json.dumps({"ti_sku": "590175", "cadena": "Geant", "id_cadena": "235723", "quitar": True}),
+        json.dumps({"ti_sku": " 34888 ", "cadena": "Ta-Ta", "id_cadena": "9", "quitar": True}),
+        json.dumps({"ti_sku": "34888", "cadena": "Ta-Ta", "id_cadena": "10", "quitar": "si"}),   # no es true: propuesta
+        json.dumps({"ti_sku": "1", "cadena": "Ta-Ta", "quitar": True}),                          # sin número: nada
+        "no es json", "",
+    ])
+    assert r.pares_a_quitar(texto) == {"590175": {("Disco", "235723"), ("Geant", "235723")}, "34888": {("Ta-Ta", "9")}}
+    por_sku, malas = r.propuestas_por_producto(texto)
+    assert malas == 1 and [x["sku"] for x in por_sku["34888"]] == ["10"] and "590175" not in por_sku
+
+
 @con_base
 def test_cargar_relaciones_desde_archivo(sin_internet):
     """«Cargar relaciones (archivo)»: las propuestas de la corrida masiva a
@@ -687,6 +704,39 @@ def test_cargar_relaciones_desde_archivo(sin_internet):
         assert "«Piloto relacionados»: 1 relación quedó para revisar" in avisos[0].mensaje
         res = await admin.post("/relacionados/cargar-archivo", files={"archivo": ("x.jsonl", b"hola\n", "text/plain")})
         assert res.status_code == 400
+
+        # Las líneas «quitar» (08/12/2026): una revisión con las fotos dijo que
+        # esos pares están mal. Salen de la lista y de la ficha; si el producto
+        # de Tienda se queda sin pares, su relación se borra.
+        async with d.Sesion() as s:
+            ficha = {(f.ti_sku, f.grupo) for f in (await s.execute(select(FichaCadena))).scalars().all()}
+        assert {("306915", "Ta-Ta"), ("34888", "GDU")} <= ficha
+        quitar = "\n".join(json.dumps(x) for x in [
+            {"ti_sku": "306915", "cadena": "Ta-Ta", "id_cadena": TATA_COCA["sku"], "quitar": True},
+            {"ti_sku": "34888", "cadena": "Disco", "id_cadena": 100, "quitar": True},
+            {"ti_sku": "306915", "cadena": "Ta-Ta", "id_cadena": "otro", "quitar": True},   # no está: nada
+        ]) + "\n"
+        res = await admin.post("/relacionados/cargar-archivo",
+                               files={"archivo": ("quitar.jsonl", quitar.encode("utf-8"), "application/json")})
+        assert res.status_code == 201, res.text
+        assert (res.json()["quitados"], res.json()["relaciones"], res.json()["invalidas"]) == (2, 0, 0)
+        async with d.Sesion() as s:
+            items = (await s.execute(
+                select(WatchlistItem).where(WatchlistItem.watchlist_id == cargado["watchlist_id"]))).scalars().all()
+            relaciones = (await s.execute(
+                select(Relacion).where(Relacion.watchlist_id == cargado["watchlist_id"]))).scalars().all()
+            ficha = {(f.ti_sku, f.grupo) for f in (await s.execute(select(FichaCadena))).scalars().all()}
+        assert [(it.tienda, it.como) for it in items] == [("ElDorado", "revisar")]
+        assert [rel.ti_sku for rel in relaciones] == ["306915"]   # la de las galletas se quedó sin pares
+        assert ("306915", "Ta-Ta") not in ficha and ("34888", "GDU") not in ficha
+        # Volver a cargar las propuestas y las líneas «quitar» juntas: el «quitar» manda.
+        res = await admin.post("/relacionados/cargar-archivo", files={"archivo": (
+            "todo.jsonl", (archivo + quitar).encode("utf-8"), "application/json")})
+        assert res.status_code == 201 and res.json()["quitados"] == 2
+        async with d.Sesion() as s:
+            items = (await s.execute(
+                select(WatchlistItem).where(WatchlistItem.watchlist_id == cargado["watchlist_id"]))).scalars().all()
+        assert [it.tienda for it in items] == ["ElDorado"]
     correr(prueba)
 
 
