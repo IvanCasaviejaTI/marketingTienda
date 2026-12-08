@@ -572,15 +572,17 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
 
 ### Buscar precios — `/precios`
 
-- **Para qué sirve:** buscar un producto en vivo en 14 cadenas (supermercados,
-  farmacias, electrodomésticos), comparar precios y seguir productos.
+- **Para qué sirve:** buscar un producto en vivo en 19 cadenas (supermercados,
+  farmacias, electrodomésticos, hogar y bazar, papelería), comparar precios y
+  seguir productos.
 - **Quién la ve:** `precios.search` (menú "COMERCIAL → Buscar precios"). Solo
   Tienda Inglesa. Doña Tina (chat y reporte) exige `ai.dona_tina`.
 - **Qué hay en la pantalla:**
   - Antes de buscar: lupa, "Buscar precios en vivo", buscador ("Ej: arroz 5kg…
     (Enter para buscar)"), botón "Fuentes (N/M)" con panel por categorías
-    (Supermercados, Farmacia, Electrónica, Otros), "Restablecer" y nota de que
-    LOi queda afuera por defecto; chips de cadenas; "14 cadenas · 134+ sucursales".
+    (Supermercados, Farmacia, Electrónica, Hogar y bazar, Otros), "Restablecer" y
+    nota de que LOi queda afuera por defecto; chips de cadenas; "19 cadenas · 134+
+    sucursales".
   - Buscando: "Doña Tina está trabajando para usted…" con mascota.
   - Al terminar: modal "Búsqueda lista — Encontramos N producto(s) relevantes,
     agrupados por marca" → "Continuar".

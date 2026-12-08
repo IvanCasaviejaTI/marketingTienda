@@ -70,7 +70,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 log = logging.getLogger("relacionar_todo")
 
 # Las de los lunes que tienen catálogo entero. Botiga repite el de FarmaShop.
-CADENAS = ["GDU", "Ta-Ta", "ElDorado", "FarmaShop", "Pigalle", "LOi", "Electrohogar", "CoverCompany"]
+CADENAS = ["GDU", "Ta-Ta", "ElDorado", "FarmaShop", "Pigalle", "LOi", "Electrohogar", "CoverCompany",
+           "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino"]
 # UNA sucursal de referencia fija por cadena, de Montevideo (Ivan,
 # 03/12/2026): así la comparación con Tienda es pareja. Si el producto no
 # está cargado en ella (falta de stock, no lo venden ahí o no llegó), la

@@ -8,11 +8,12 @@ también de compararlo con el de Tienda Inglesa».
 Cómo se decide que dos publicaciones son el mismo producto, de lo más seguro a
 lo menos:
 
-1. **Código de barras** (codigos_de_barras.py): exacto y sin IA. El Dorado y
-   GDU traen el EAN de verdad; Ta-Ta trae un número propio, que solo sirve
-   entre sus sucursales, pero encuentra por EAN si se lo busca. Por eso, en
-   CADENAS_QUE_BUSCAN_POR_CODIGO, si al buscarles el EAN devuelven un solo
-   producto, es ese (comprobado el 03/12/2026: un EAN inventado no trae nada).
+1. **Código de barras** (codigos_de_barras.py): exacto y sin IA. El Dorado,
+   GDU y Farmacity traen el EAN de verdad; Ta-Ta trae un número propio, que
+   solo sirve entre sus sucursales, pero encuentra por EAN si se lo busca. Por
+   eso, en CADENAS_QUE_BUSCAN_POR_CODIGO, si al buscarles el EAN devuelven un
+   solo producto, es ese (comprobado el 03/12/2026: un EAN inventado no trae
+   nada; en Farmacity, el 07/12/2026).
 2. **Doña Tina** (Claude) compara marca, modelo y tamaño de lo que el código no
    resolvió, con la lista ya achicada (prefiltrar: hasta TOPE_IA productos).
    Solo si la persona tiene el permiso ai.dona_tina, y solo para las cadenas
@@ -45,7 +46,7 @@ log = logging.getLogger(__name__)
 # «GDU» es una sola fuente que trae tres cadenas.
 MIEMBROS_DE_GDU = {"Disco", "Devoto", "Geant"}
 # Las que encuentran un producto si se les busca su EAN (ver el punto 1 de arriba).
-CADENAS_QUE_BUSCAN_POR_CODIGO = {"Ta-Ta", "ElDorado", "GDU"}
+CADENAS_QUE_BUSCAN_POR_CODIGO = {"Ta-Ta", "ElDorado", "GDU", "Farmacity"}
 # Las que mandan un número propio en vez del EAN («Coca Cola Light Retornable
 # 2 L» es 1000049917 en Ta-Ta y 7730197003661 en todos lados): sirve para
 # reconocer sus sucursales, nunca para buscar en otra cadena.

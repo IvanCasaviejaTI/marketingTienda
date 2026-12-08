@@ -209,7 +209,8 @@ pricing el mail con los links (el bloque lo arma
 `backend/scripts/archivos_del_mail.py`) y el Excel liviano adjunto
 (`backend/scripts/scrapeo_liviano.py`, una fila por producto y cadena): es lo
 único que trae las cadenas de precio único que no tienen Excel por sucursal
-(LOi, Pigalle, Electrohogar y CoverCompany) y, si la subida falla, va solo. Con
+(LOi, Pigalle, Electrohogar, CoverCompany, Farmacity, San Roque, El Clon, Mosca y
+Divino) y, si la subida falla, va solo. Con
 Ivan en copia. A quién va está en las instrucciones de la rutina, no acá. Si
 Ivan tiene que hacer algo (un dominio para la red del entorno, la clave del
 Storage), va un mail aparte, solo a él. Necesita que la red del entorno deje

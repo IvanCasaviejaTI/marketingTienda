@@ -4,15 +4,16 @@ Lo que se sabe de cada una, del código de `backend/scripts/scrapeo_total.py` y
 `backend/app/services/scraper/`. Cuando aprendas algo nuevo de una cadena, sumalo acá con la fecha, en el
 mismo PR del arreglo.
 
-Los topes de tiempo están en `precios_de_la_semana.sh`: GDU 60 min, FarmaShop 90, El Dorado 45, Ta-Ta 30
-y el resto 20.
+Los topes de tiempo están en `precios_de_la_semana.sh`: GDU 60 min, FarmaShop 90, El Dorado 45, El Clon
+40, Ta-Ta 30, San Roque 30, Mosca 30 y el resto 20.
 
 Lo que cada bajada deja en `resumen.json` (lo que lee el veredicto): `cobertura` (`publica`, lo que el
 sitio dice que tiene, `null` si no se pudo leer; `vistos` y `con_precio`, en la misma unidad),
 `sucursales` (lo mismo por sucursal, con sus `filas` y `fallidos`), `fallidos` y `fallidos_total` (lo
 que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra` (lo propio de GDU),
 `estado`, `error`, `segundos` y `limitada`. Las pruebas de cada bajada, con sitios falsos, están en
-`tests/test_cobertura_scrapeo.py` y `tests/test_scrapeo_magento.py`.
+`tests/test_cobertura_scrapeo.py`, `tests/test_scrapeo_magento.py` y `tests/test_cadenas_nuevas.py` (las
+cinco del 07/12/2026, con respuestas guardadas de cada sitio en `tests/data/`).
 
 ## GDU: Disco, Devoto y Géant
 
@@ -133,15 +134,16 @@ que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra
 - **Cómo se mide:** productos vistos contra `nbHits`.
 - **Prueba chica (1 consulta):** `hitsPerPage=1` con la faceta `category`.
 
-## FarmaShop y Pigalle (Magento 2)
+## FarmaShop, Pigalle y Mosca (Magento 2)
 
 - **Código:** `bajar_magento`.
 - **API:** el GraphQL (`POST <base>/graphql`): `products(filter: {category_id: {eq}})`, y `categoryList`
-  para las hijas. Bases: `tienda.farmashop.com.uy` y `www.pigalle.com.uy`. Botiga
+  para las hijas. Bases: `tienda.farmashop.com.uy`, `www.pigalle.com.uy` y `www.mosca.com.uy`. Botiga
   (`botiga.farmashop.com.uy`) devuelve el mismo catálogo que FarmaShop: queda afuera.
 - **Topes:** la búsqueda vacía da 0: se parte de la raíz (`category_id` 2). Hasta 1.000 por consulta
   (con 5.000 el servidor corta a los 30 s). FarmaShop tarda hasta 25 s por consulta: timeout de 60 s y
-  3 intentos.
+  3 intentos. **Mosca, hasta 500** (`_MAGENTO_PAGINA_DE`): con 501 o más contesta `total_count: 0` y
+  ninguno, sin error (07/12/2026). Si Mosca sale con 0 filas y sin errores, mirá eso primero.
 - **Trampas:**
   - Paginando, el catálogo se reordena entre una página y otra (empates, réplicas): el 02/12/2026
     salieron 3.970 de 18.134. Ordenar no sirve: solo acepta `position`, `relevance` y `special_pickup`
@@ -153,6 +155,18 @@ que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra
   - En el barrido, una página que no contesta en ninguna vuelta queda como fallida. El 02/12/2026 las
     páginas 15, 17 y 18 de la raíz de FarmaShop fallaron los tres intentos en una vuelta y contestaron en
     la siguiente: esas no cuentan.
+  - El link: FarmaShop y Botiga terminan en `.html`; Pigalle y Mosca no (con `.html`, 404):
+    `live_search.sufijo_magento`.
+  - Mosca (papelería, juguetería, libros, regalos y tecnología; ~12.250 productos): su `robots.txt` no
+    deja pedir links con «?». El GraphQL va por POST, sin «?».
+  - **Mosca muestra cada producto en su moneda** («U$S 249» un auricular, «$ 690» un cuaderno) y su
+    GraphQL dice `UYU` en todos: el número es el que se ve, la moneda está en el atributo `currency` del
+    producto (`custom_attributesV2`; `live_search.MAGENTO_ATRIBUTO_MONEDA`). Pedirlo con el catálogo
+    hace cada consulta de 500 unas 8 veces más lenta: los lunes se baja el catálogo y después la moneda,
+    de a 200 códigos (`_monedas_magento`); el 07/12/2026, 1.128 en dólares y 11.105 en pesos, en 12 min
+    en total. El producto cuya moneda no se supo no es una fila y queda en
+    `fallidos` («la moneda de N productos»). La búsqueda en vivo y el chequeo diario la piden junto con
+    el precio.
   - **FarmaShop le contestó 403 a la nube** el 01/12/2026 (desde una PC en Uruguay andaba). Desde el
     03/12/2026 es algo para arreglar, no «ya conocido» (Ivan): diagnosticá si sigue y por qué antes de
     darlo por bloqueo. Mientras la nube no llegue, el código de Magento se prueba de verdad con Pigalle.
@@ -188,3 +202,52 @@ que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra
   minutos, dos veces por página, en WooCommerce y en Shopify) y, si sigue, la cadena se corta. Si pasa
   desde la nube, el diagnóstico tiene que ver si es un límite por IP (se respeta y se espera) o algo que
   cambió.
+
+## Farmacity (VTEX, sin sucursales)
+
+- **Código:** `bajar_vtex`; el producto se lee con `live_search.registros_farmacity` (el mismo parser que
+  El Dorado: `eldorado_rest.registros_vtex`). Un registro por SKU (`itemId`).
+- **API:** el catálogo viejo de VTEX, `www.farmacity.com.uy/api/catalog_system/pub/products/search`
+  (`_from`, `_to`; `fq=C:/<id>/` por departamento). El total viene en la cabecera `resources: 0-49/6241`.
+  Los departamentos, en `/api/catalog_system/pub/category/tree/3`. La búsqueda en vivo usa Intelligent
+  Search (`/_v/api/intelligent-search/product_search/`); el chequeo diario, el catálogo con
+  `fq=skuId:` repetido (vale como «o», de a 50).
+- **Topes:** 50 por página. No pasa de la posición 2.500 (`_from` 3000 da HTTP 400): va por departamento
+  y el que declara más de 2.550, por sus hijas (`_VTEX_TOPE`). El 07/12/2026 el mayor (Medicamentos)
+  tenía 1.812 y los 17 departamentos sumaban justo el total (6.241).
+- **Trampas:** un solo precio para todo el país, en pesos. Sin stock, `Price` 0: cuenta como visto, no
+  como fila. Una página o un departamento que falla se reintenta al final, después de 20 s.
+- **Cómo se mide:** productos vistos contra la cabecera `resources` del catálogo sin filtro.
+- **Prueba chica (2 consultas):** `_from=0&_to=0` (lee `resources`) y el árbol de departamentos.
+
+## San Roque, El Clon y Divino (Fenicio)
+
+- **Código:** `bajar_fenicio`; cada página se lee con `live_search.fenicio_listado`. La búsqueda en vivo
+  es el autocompletar de Fenicio (`/ajax?service=buscador-sugerencias&q=`, `_buscar_dimm_stienda`, el
+  mismo de DIMM, Stienda, Zona Tecno y AMV).
+- **API:** el listado del catálogo, `<base>/catalogo?js=1&pag=N` (lo que pide el botón «Ver más»):
+  12 productos por página (Divino, 16) y el total en `data-totAbs` de la primera. Cada producto trae el
+  precio que se ve (`precio venta`), el tachado (`precio lista`) y un `<input class="json">` con el
+  código (`variante.codigoCompleto`, el mismo `codVar` del autocompletar), la marca, la categoría y la
+  moneda (`moneda.cod`). Bases: `www.sanroque.com.uy` (farmacia y perfumería, ~7.700),
+  `www.elclon.com.uy` (bazar, hogar, limpieza y juguetes, ~11.900) y `www.divino.com.uy` (hogar,
+  muebles y electro, ~4.400).
+- **Topes:** ninguno de la API; va de a una página por pedido, dos a la vez, con 0,2 s de pausa. La
+  corrida del 07/12/2026, desde una PC: San Roque, 640 páginas en 7 min; El Clon, 993 en 11; Divino,
+  275 (de 16) en 3. Topes de tiempo: El Clon 40 min, San Roque 30, Divino 20.
+- **Trampas:**
+  - **Divino muestra cada producto en su moneda** (pesos o dólares): la de `moneda.cod`, nunca una fija.
+  - Los descuentos por medio de pago («Itaú 25 %», en `descuentosMDP`) no son el precio para todos: no
+    cuentan.
+  - El orden («recomendados») se corre un poco entre páginas: una vuelta de San Roque dio 7.678 de 7.681.
+    Si una vuelta queda debajo del 99 %, se repasa (hasta tres vueltas o hasta que una no traiga nada
+    nuevo). Una página que no contesta se reintenta después de 20 s; la que no sale en ninguna vuelta
+    queda como fallida («página N»).
+  - El sitemap de El Clon tardó más de 40 s el 07/12/2026: no se usa (el listado ya trae los precios).
+  - Si el listado no trae `data-totAbs`, la cadena se corta con «el listado no dice cuántos productos
+    tiene»: cambió la página.
+- **Cómo se mide:** productos distintos (por código) contra `data-totAbs` de la página 1.
+- **Prueba chica (1 consulta):** `/catalogo?js=1&pag=1` (lee `data-totAbs` y 12 productos).
+
+La nube necesita los cinco dominios nuevos habilitados: `www.farmacity.com.uy`, `www.sanroque.com.uy`,
+`www.elclon.com.uy`, `www.mosca.com.uy` y `www.divino.com.uy` (`DOMINIOS` de `veredicto_scrapeo.py`).

@@ -1,0 +1,40 @@
+[
+ {
+  "productId": "10782",
+  "productName": "Shampoo Pantene Hidratación Extrema x 700 ml",
+  "brand": "Pantene",
+  "linkText": "shampoo-pantene-hidratacion-extrema-x-700-ml",
+  "categories": [
+   "/Cuidado Capilar/Shampoo Y Acondicionador/",
+   "/Cuidado Capilar/"
+  ],
+  "link": "https://www.farmacity.com.uy/shampoo-pantene-hidratacion-extrema-x-700-ml/p",
+  "items": [
+   {
+    "itemId": "10782",
+    "name": "Shampoo Pantene Hidratación Extrema x 700 ml",
+    "nameComplete": "Shampoo Pantene Hidratación Extrema x 700 ml",
+    "ean": "7500435114905",
+    "referenceId": [
+     {
+      "Key": "RefId",
+      "Value": "10782"
+     }
+    ],
+    "sellers": [
+     {
+      "sellerId": "1",
+      "sellerName": "Farmacity Uruguay",
+      "commertialOffer": {
+       "Price": 620.0,
+       "ListPrice": 729.0,
+       "PriceWithoutDiscount": 729.0,
+       "AvailableQuantity": 1,
+       "IsAvailable": true
+      }
+     }
+    ]
+   }
+  ]
+ }
+]

@@ -21,10 +21,17 @@ export const CADENA_CONFIG: Record<string, { bg: string; dot: string; label: str
   "Zona Tecno":     { bg: "bg-red-500/10 text-red-600 dark:text-red-400",         dot: "bg-red-500",     label: "Zona Tecno",     border: "border-l-red-500",     hex: "#ef4444" },
   "AMV":            { bg: "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400", dot: "bg-yellow-500",  label: "AMV",            border: "border-l-yellow-500",  hex: "#eab308" },
   "Estación Hogar": { bg: "bg-green-500/10 text-green-600 dark:text-green-400",   dot: "bg-green-500",   label: "Estación Hogar", border: "border-l-green-500",   hex: "#22c55e" },
+  // Las cinco del 07/12/2026: ya no quedan colores sin usar, van en tonos más oscuros.
+  "Farmacity":      { bg: "bg-blue-800/10 text-blue-800 dark:text-blue-300",       dot: "bg-blue-800",    label: "Farmacity",      border: "border-l-blue-800",    hex: "#1e40af" },
+  "SanRoque":       { bg: "bg-teal-800/10 text-teal-800 dark:text-teal-300",       dot: "bg-teal-800",    label: "San Roque",      border: "border-l-teal-800",    hex: "#115e59" },
+  "ElClon":         { bg: "bg-red-800/10 text-red-800 dark:text-red-300",          dot: "bg-red-800",     label: "El Clon",        border: "border-l-red-800",     hex: "#991b1b" },
+  "Mosca":          { bg: "bg-stone-500/10 text-stone-600 dark:text-stone-400",    dot: "bg-stone-500",   label: "Mosca",          border: "border-l-stone-500",   hex: "#78716c" },
+  "Divino":         { bg: "bg-amber-800/10 text-amber-800 dark:text-amber-300",    dot: "bg-amber-800",   label: "Divino",         border: "border-l-amber-800",   hex: "#92400e" },
 };
 
-// Agrupación usada para ordenar los chips de filtro en /precios — con 14
+// Agrupación usada para ordenar los chips de filtro en /precios — con 19
 // cadenas sueltas es difícil escanear, agrupadas por rubro se entiende de un vistazo.
+// Mosca (papelería y juguetería) no tiene rubro con otras: va en «Otros».
 export const CADENA_CATEGORIA: Record<string, string> = {
   "Disco": "Supermercados", "Devoto": "Supermercados", "Geant": "Supermercados",
   "Ta-Ta": "Supermercados", "ElDorado": "Supermercados", "GDU": "Supermercados",
@@ -33,6 +40,8 @@ export const CADENA_CATEGORIA: Record<string, string> = {
   "CoverCompany": "Electrónica", "DIMM": "Electrónica", "Electrohogar": "Electrónica",
   "LOi": "Electrónica",
   "Zona Tecno": "Electrónica", "AMV": "Electrónica", "Estación Hogar": "Electrónica",
+  "Farmacity": "Farmacia", "SanRoque": "Farmacia",
+  "ElClon": "Hogar", "Divino": "Hogar",
 };
 
 export function CadenaBadge({ tienda }: { tienda: string }) {

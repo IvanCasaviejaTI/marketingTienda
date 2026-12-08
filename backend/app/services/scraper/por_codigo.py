@@ -21,7 +21,11 @@ referencia de su lista; nunca una fija):
   el buscador de cada una está en _precio_tata y _precio_eldorado.
 - FarmaShop y Botiga (Magento, el mismo servidor): el filtro por SKU de su
   GraphQL no devuelve nada, pero la búsqueda por SKU sí, y se pueden mandar 10
-  búsquedas en un pedido (su tope de alias).
+  búsquedas en un pedido (su tope de alias). Mosca (otro Magento, 07/12/2026),
+  igual: también acepta 10.
+- Farmacity (VTEX, un solo precio para todo el país): el catálogo viejo
+  (/api/catalog_system/pub/products/search) con `fq=skuId:` repetido, de a 50,
+  y el mismo parser que la búsqueda en vivo y el scrapeo de los lunes.
 
 Cada par vuelve como lo devolvería chequear_item (watchlist_service.py): el
 ProductRecord si está en la sucursal del ítem; EN_OTRA_SUCURSAL si la cadena
@@ -46,7 +50,8 @@ from . import eldorado_rest as eldorado
 from . import gdu_rest as gdu
 from . import tata_graphql as tata
 from .adapters import ProductRecord
-from .live_search import moneda_magento
+from .live_search import (FARMACITY_BASE, _MOSCA_BASE, campos_moneda_magento, moneda_magento_item,
+                          registros_farmacity, sufijo_magento)
 
 log = logging.getLogger(__name__)
 
@@ -66,12 +71,16 @@ _FALLAS_SEGUIDAS = 3      # lotes fallados al hilo: el sitio no anda, el resto v
 _LOTE_VTEX = 100          # la simulación acepta 300 («el carrito alcanzó el límite»)
 _LOTE_REFID = 50          # el buscador del catálogo devuelve 50 productos por página
 _LOTE_MAGENTO = 10        # «Max Aliases in query should be 10»
+_LOTE_VTEX_CATALOGO = 50  # el catálogo viejo de VTEX devuelve 50 por página
 
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 _JSON = {"User-Agent": _UA, "Accept": "application/json", "Content-Type": "application/json"}
 
 _MIEMBROS_DE_GDU = ("Disco", "Devoto", "Geant")
-_MAGENTO = {"FarmaShop": "https://tienda.farmashop.com.uy", "Botiga": "https://botiga.farmashop.com.uy"}
+_MAGENTO = {"FarmaShop": "https://tienda.farmashop.com.uy", "Botiga": "https://botiga.farmashop.com.uy",
+            "Mosca": _MOSCA_BASE}
+# Las VTEX de un solo precio: se piden al catálogo por skuId (_lote_vtex_catalogo).
+_VTEX_CATALOGO = {"Farmacity": (FARMACITY_BASE, registros_farmacity)}
 
 
 @dataclass(frozen=True)
@@ -136,7 +145,7 @@ def sitio_para(tienda: str, codigo: str | None, sucursal_id: str | None) -> str 
         return "GDU" if codigo.isdigit() and sucursal_id else None
     if tienda in _VTEX:
         return tienda if sucursal_id in _VTEX[tienda].sucursales else None
-    if tienda in _MAGENTO:
+    if tienda in _MAGENTO or tienda in _VTEX_CATALOGO:
         return tienda
     return None
 
@@ -386,19 +395,20 @@ def _en_otra_vtex(cadena: str, faltan: list[Par], sesion: requests.Session) -> R
     return salida
 
 
-# ── FarmaShop y Botiga (Magento) ──────────────────────────────────────────────
+# ── FarmaShop, Botiga y Mosca (Magento) ───────────────────────────────────────
 
 _MAGENTO_CAMPOS = ("items { name sku url_key price_range { minimum_price { "
-                   "final_price { value currency } regular_price { value } } } }")
+                   "final_price { value currency } regular_price { value } } } %s }")
 
 
 def _lote_magento(tienda: str, pares: list[Par], sesion: requests.Session, cache_dir: Path) -> Respuesta:
-    """Hasta 10 SKU de FarmaShop o Botiga: una búsqueda por SKU, todas en un
+    """Hasta 10 SKU de FarmaShop, Botiga o Mosca: una búsqueda por SKU, todas en un
     pedido (con alias). Un solo precio para todo el país: el que no vuelve no
     está (None)."""
     base = _MAGENTO[tienda]
+    campos = _MAGENTO_CAMPOS % campos_moneda_magento(tienda)  # Mosca: la moneda de cada producto
     consulta = "query {" + " ".join(
-        f"p{i}: products(search: {json.dumps(c)}, pageSize: 5) {{ {_MAGENTO_CAMPOS} }}"
+        f"p{i}: products(search: {json.dumps(c)}, pageSize: 5) {{ {campos} }}"
         for i, (c, _) in enumerate(pares)
     ) + "}"
     datos = _post(sesion, f"{base}/graphql", json={"query": consulta}).json()
@@ -417,11 +427,29 @@ def _lote_magento(tienda: str, pares: list[Par], sesion: requests.Session, cache
         salida[(codigo, sucursal_id)] = ProductRecord(
             # Como _buscar_magento en live_search.py (sin resolver si el link
             # es de FarmaShop o de Botiga: el chequeo no usa el link).
-            tienda=tienda, url=f"{base}/{it.get('url_key')}.html", nombre=html.unescape(it.get("name") or ""),
+            tienda=tienda, url=f"{base}/{it.get('url_key')}{sufijo_magento(tienda)}",
+            nombre=html.unescape(it.get("name") or ""),
             precio=final, precio_lista=regular if regular and regular > final else None, sku=codigo,
-            moneda=moneda_magento(precios.get("final_price")), relevancia=100.0,
+            moneda=moneda_magento_item(it, tienda), relevancia=100.0,
         )
     return salida
+
+
+# ── Farmacity (VTEX, un solo precio) ──────────────────────────────────────────
+
+def _lote_vtex_catalogo(tienda: str, pares: list[Par], sesion: requests.Session, cache_dir: Path) -> Respuesta:
+    """Hasta 50 SKU de una VTEX de un solo precio (Farmacity): el catálogo
+    con `fq=skuId:` repetido (vale como «o») trae cada producto con el precio
+    que muestra la página. El que no vuelve, o vuelve sin precio (sin stock),
+    no está (None)."""
+    base, registros = _VTEX_CATALOGO[tienda]
+    codigos = list(dict.fromkeys(c for c, _ in pares))
+    r = sesion.get(f"{base}/api/catalog_system/pub/products/search", timeout=20, headers={"User-Agent": _UA},
+                   params=[("fq", f"skuId:{c}") for c in codigos] + [("_from", 0), ("_to", _LOTE_VTEX_CATALOGO - 1)])
+    if r.status_code not in (200, 206):
+        raise RuntimeError(f"{tienda}: HTTP {r.status_code}")
+    por_sku = {rec.sku: replace(rec, relevancia=100.0) for raw in r.json() or [] for rec in registros(raw)}
+    return {(c, s): por_sku.get(c) for c, s in pares}
 
 
 # ── Por sitio ─────────────────────────────────────────────────────────────────
@@ -432,7 +460,8 @@ class _Sitio:
     # Cómo se agrupa antes de partir en lotes: por la sucursal de cada ítem
     # (Ta-Ta, El Dorado: el precio se pide al vendedor de esa sucursal), por
     # producto (GDU: un pedido trae todas las sucursales del producto, y cada
-    # ítem toma la suya) o nada (FarmaShop y Botiga: un precio para todo el país).
+    # ítem toma la suya) o nada (FarmaShop, Botiga, Mosca y Farmacity: un precio
+    # para todo el país).
     agrupar: str
     pedir: Callable[[list[Par], requests.Session, Path], Respuesta]
     # Para los _FALTA de todos los lotes: ¿en otra sucursal o en ninguna?
@@ -447,6 +476,8 @@ SITIOS: dict[str, _Sitio] = {
                        lambda f, s: _en_otra_vtex("ElDorado", f, s)),
     "FarmaShop": _Sitio(_LOTE_MAGENTO, "", lambda p, s, d: _lote_magento("FarmaShop", p, s, d)),
     "Botiga": _Sitio(_LOTE_MAGENTO, "", lambda p, s, d: _lote_magento("Botiga", p, s, d)),
+    "Mosca": _Sitio(_LOTE_MAGENTO, "", lambda p, s, d: _lote_magento("Mosca", p, s, d)),
+    "Farmacity": _Sitio(_LOTE_VTEX_CATALOGO, "", lambda p, s, d: _lote_vtex_catalogo("Farmacity", p, s, d)),
 }
 
 

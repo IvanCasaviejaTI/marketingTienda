@@ -62,6 +62,7 @@ _URUGUAY = ZoneInfo("America/Montevideo")
 NOMBRES = {
     "ElDorado": "El Dorado", "GDU": "Disco, Devoto y Géant",
     "CoverCompany": "Cover Company", "Geant": "Géant",
+    "SanRoque": "San Roque", "ElClon": "El Clon",
 }
 
 

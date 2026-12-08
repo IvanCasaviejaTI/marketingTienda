@@ -25,6 +25,7 @@ from app.services.scraper.live_search import (
     buscar_electrohogar, buscar_covercompany,
     buscar_dimm, buscar_stienda, buscar_fama,
     buscar_zonatecno, buscar_amv, buscar_estacionhogar,
+    buscar_farmacity, buscar_sanroque, buscar_elclon, buscar_mosca, buscar_divino,
 )
 from app.services.scraper.adapters import ProductRecord
 
@@ -48,6 +49,11 @@ _BUSCAR_POR_CADENA = {
     "Zona Tecno": buscar_zonatecno,
     "AMV": buscar_amv,
     "Estación Hogar": buscar_estacionhogar,
+    "Farmacity": buscar_farmacity,
+    "SanRoque": buscar_sanroque,
+    "ElClon": buscar_elclon,
+    "Mosca": buscar_mosca,
+    "Divino": buscar_divino,
 }
 
 _REDIS_LAST_RUN = "watchlist_check:last_run"
@@ -66,10 +72,10 @@ NO_CARGADO = "no_cargado_en_la_sucursal"
 async def chequear_item(item: WatchlistItem) -> ProductRecord | str | None:
     """Re-busca el producto de un item guardado invocando el adapter de su
     propia cadena con el término de búsqueda original. Match por sku si el
-    item lo tiene; si no (DIMM, Stienda, Zona Tecno y AMV comparten el mismo
-    backend sin sku propio — ver _buscar_dimm_stienda en live_search.py), por
-    nombre exacto (case-insensitive). None si ya no aparece (descontinuado o
-    renombrado).
+    item lo tiene; si no (los ítems de DIMM, Stienda, Zona Tecno y AMV
+    guardados antes del 07/12/2026: su backend, Fenicio, no se leía con código
+    — ver _buscar_dimm_stienda en live_search.py), por nombre exacto
+    (case-insensitive). None si ya no aparece (descontinuado o renombrado).
 
     Ta-Ta/ElDorado/GDU devuelven una fila por (producto × sucursal) — el mismo
     sku puede aparecer ~15-17 veces con precios distintos. Si el item tiene
@@ -113,8 +119,8 @@ async def chequear_por_lotes(items: list[WatchlistItem]) -> dict[int, ProductRec
     """Lo mismo que `chequear_item`, para muchos ítems juntos: por cadena y
     con el código que ya tiene guardado cada uno, en la sucursal de cada uno
     (scraper/por_codigo.py): GDU de a 100, Ta-Ta y El Dorado de a 100 por
-    sucursal, FarmaShop y Botiga de a 10. Las cadenas van en paralelo; cada
-    una, lote por lote.
+    sucursal, FarmaShop, Botiga y Mosca de a 10, Farmacity de a 50. Las
+    cadenas van en paralelo; cada una, lote por lote.
 
     Devuelve {item.id: lo que habría devuelto chequear_item}: el ProductRecord,
     NO_CARGADO (la cadena lo tiene, pero no en la sucursal del ítem) o None
