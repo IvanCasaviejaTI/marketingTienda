@@ -16,6 +16,7 @@ from app.models.watchlist_item import WatchlistItem
 from app.models.watchlist_precio_historial import WatchlistPrecioHistorial
 from app.models.watchlist_share import WatchlistShare
 from app.models.relacion import Relacion
+from app.models.preferencia_de_aviso import PreferenciaDeAviso
 from app.models.foto_de_cadena import FotoDeCadena
 from app.models.notificacion import Notificacion
 from app.models.soporte import CadenaConFalla, CadenaConFallaPersona, DonaTinaConversacion
@@ -75,5 +76,5 @@ __all__ = [
     "AgendaExterna",
     "VipCarga", "VipCliente", "VipClienteMes", "VipInforme", "VipMesDimension", "AgenteMemoria", "VipDetalle", "VipClienteValentina",
     "PackagingSolicitud",
-    "FichaCadena",
+    "FichaCadena", "PreferenciaDeAviso",
 ]
