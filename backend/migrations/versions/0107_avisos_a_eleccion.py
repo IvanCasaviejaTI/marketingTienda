@@ -7,15 +7,15 @@ cada persona (las listas se comparten). Se guarda solo lo que alguien
 cambió: sin fila, avisa como siempre, así que nadie deja de recibir lo que
 ya recibe sin decidirlo. Ver app/models/preferencia_de_aviso.py.
 
-Revision ID: 0108
-Revises: 0107
+Revision ID: 0107
+Revises: 0106
 Create Date: 2026-12-08
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0108"
-down_revision = "0107"
+revision = "0107"
+down_revision = "0106"
 branch_labels = None
 depends_on = None
 

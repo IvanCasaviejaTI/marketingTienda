@@ -788,7 +788,7 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   hora se iba corriendo (los avisos llegaban a las 6 de la tarde). Los
   cambios de precio van a la campanita uno por producto (menos a quien apagó
   los avisos de esa lista o de ese producto: tabla `preferencias_de_avisos`,
-  0108, solo lo que alguien cambió; si no le llega a nadie, ni se le pide la
+  0107, solo lo que alguien cambió; si no le llega a nadie, ni se le pide la
   frase a Doña Tina; el precio se guarda igual) y por mail en UN
   resumen por persona, cuando termina el chequeo (cuántos subieron y bajaron,
   en qué listas); su botón abre `/precios/listas?cambios=<día>`: la pestaña
