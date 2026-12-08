@@ -2046,6 +2046,48 @@ export const productosTiApi = {
     api.get<Blob>(`/productos-ti/foto/${encodeURIComponent(sku)}`, { responseType: "blob", timeout: 60_000 }),
 };
 
+// ── La ficha (07/12/2026) ────────────────────────────────────────────────────
+// El número propio de cada cadena para cada SKU de Tienda Inglesa: GDU (el
+// mismo en Disco, Devoto y Géant), Ta-Ta, El Dorado… Ver
+// backend/app/services/fichas.py.
+
+export interface FilaFicha {
+  /** «GDU» para Disco, Devoto y Géant; si no, la cadena. */
+  grupo: string;
+  tiendas: string[];
+  /** El número del producto en esa cadena. */
+  codigo: string;
+  nombre: string;
+  url: string | null;
+  barcode: string | null;
+  como: "persona" | "ia" | "foto" | "codigo" | "revisar" | "parecido";
+  /** Se usa para buscar y relacionar sin preguntar (no es «para revisar» ni «por parecido»). */
+  confirmada: boolean;
+  coincidencia: number | null;
+  actualizado_at: string | null;
+}
+
+export interface ResumenFicha {
+  skus: number;
+  cadenas: { grupo: string; total: number; por_como: Record<string, number> }[];
+}
+
+export const fichasApi = {
+  de: (skus: string[]) =>
+    api.get<{ fichas: Record<string, FilaFicha[]> }>("/fichas", { params: { skus: skus.join(",") } }),
+  resumen: () => api.get<ResumenFicha>("/fichas/resumen"),
+  // La ficha entera, como la planilla de pricing.
+  excel: () => api.get<Blob>("/fichas/excel", { responseType: "blob", timeout: 180_000 }),
+  // Solo administradores: el ficha.jsonl de la corrida masiva (backend/scripts/relacionar_todo.py).
+  cargar: (archivo: File) => {
+    const datos = new FormData();
+    datos.append("archivo", archivo);
+    return api.post<ResumenFicha & { cargadas: number; invalidas: number }>("/fichas/cargar", datos, {
+      headers: { "Content-Type": "multipart/form-data" }, timeout: 300_000,
+    });
+  },
+};
+
 export interface CotizacionDolar {
   fecha:   string;
   compra:  number;
@@ -2080,8 +2122,9 @@ export interface WatchlistItem {
   relacion_id?: number | null;
   /** 0-100: cuánto coincide con el de Tienda. */
   coincidencia?: number | null;
-  /** «revisar»: Doña Tina dijo que es el mismo sin ver las dos fotos; lo tiene que mirar una persona. */
-  como?: "codigo" | "ia" | "parecido" | "a_mano" | "revisar" | null;
+  /** «revisar»: Doña Tina dijo que es el mismo sin ver las dos fotos; lo tiene que mirar una persona.
+   *  «foto»: mismo código y la misma foto (sin IA); «ficha»: el que dice la ficha de la cadena. */
+  como?: "codigo" | "ia" | "parecido" | "a_mano" | "revisar" | "foto" | "ficha" | null;
   imagen?: string | null;
   /** Doña Tina vio que la foto es otra (para reclamarle al proveedor); null: no la miró. */
   foto_distinta?: boolean | null;
@@ -2219,7 +2262,7 @@ export interface OpcionTi extends ProductoTi {
 
 export interface TiParaResponse {
   elegido: ProductoTi | null;
-  como: "codigo" | "ia" | "parecido" | null;
+  como: "codigo" | "ia" | "parecido" | "ficha" | null;
   opciones: OpcionTi[];
   ia: EstadoIA;
   usage: AiTaskUsage;

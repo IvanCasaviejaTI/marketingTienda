@@ -1574,12 +1574,17 @@
       "chequeado": "verificado {{fecha}}",
       "antes": "Antes: {{precio}} (mudou em {{fecha}})",
       "coincideAyuda": "Quanto coincide com o da Tienda Inglesa ({{como}})",
+      "deLaFicha": "Na ficha",
+      "deLaFichaAyuda": "É o número deste produto na ficha da rede",
+      "porLaFicha": "A ficha diz isso",
       "como": {
         "codigo": "por código",
         "ia": "Doña Tina",
         "parecido": "por semelhança",
         "a_mano": "à mão",
-        "revisar": "para revisar"
+        "revisar": "para revisar",
+        "foto": "mesma foto",
+        "ficha": "pela ficha"
       },
       "actualizar": "Atualizar agora",
       "actualizarAyuda": "Busca já o preço em cada rede (não se foi buscado há menos de 5 minutos)",

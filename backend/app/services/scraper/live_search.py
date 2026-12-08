@@ -158,6 +158,18 @@ def _es_codigo(term: str) -> bool:
     return term.strip().isdigit()
 
 
+def solo_el_del_numero(term: str, records: list[ProductRecord]) -> list[ProductRecord]:
+    """Con un número, si alguno es justo ese (su número en la cadena o su
+    código de barras), solo esos. Los buscadores de Ta-Ta y El Dorado traen
+    también los que tienen el número adentro del suyo («166» trae el 165735,
+    el 166864…): eran cientos, todos con relevancia 100 (Ivan, 07/12/2026)."""
+    if not _es_codigo(term):
+        return records
+    t = term.strip()
+    exactos = [r for r in records if str(r.sku or "") == t or str(r.barcode or "") == t]
+    return exactos or records
+
+
 def score_match(nombre: str, term: str) -> float:
     """Relevancia 0–100 entre búsqueda y nombre de producto.
 
@@ -261,7 +273,7 @@ def buscar_tata(term: str) -> list[ProductRecord]:
     falla = _falla_de_todas(errores, len(tata.SUCURSALES))
     if falla:
         raise falla
-    return records
+    return solo_el_del_numero(term, records)
 
 
 # ── El Dorado ─────────────────────────────────────────────────────────────────
@@ -306,7 +318,7 @@ def buscar_eldorado(term: str) -> list[ProductRecord]:
     falla = _falla_de_todas(errores, len(eldorado.SUCURSALES))
     if falla:
         raise falla
-    return records
+    return solo_el_del_numero(term, records)
 
 
 # ── Farmacity (VTEX, sin sucursales) ──────────────────────────────────────────

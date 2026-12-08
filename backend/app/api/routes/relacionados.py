@@ -42,7 +42,7 @@ from app.models.user import User
 from app.models.watchlist import Watchlist
 from app.models.watchlist_item import WatchlistItem
 from app.models.watchlist_share import WatchlistShare
-from app.services import productos_ti
+from app.services import fichas, productos_ti
 from app.services import relacionados as rel_svc
 from app.services.ai_usage_service import resumir_usage
 
@@ -200,11 +200,13 @@ async def buscar_gemelos(
     pedidas = set(payload.cadenas)
     cadenas = [c for c in _CADENAS_TODAS if c in pedidas] or list(_CADENAS_DEFAULT)
     _auditar(db, request, current_user, {"gemelos": p.sku, "cadenas": cadenas})
+    ficha = [{"grupo": f.grupo, "codigo": f.codigo, "como": f.como}
+             for f in (await fichas.de_skus(db, [p.sku])).get(p.sku, [])]
     try:
         resultado = await rel_svc.buscar_gemelos(
             p, cadenas, usar_ia=puede_tener(current_user, "ai.dona_tina"), cat=cat,
             incluir=payload.incluir.model_dump() if payload.incluir else None,
-            db=db, user_id=current_user.id,
+            db=db, user_id=current_user.id, ficha=ficha,
         )
     except Exception as exc:
         logger.error("relacionados: error buscando gemelos de %s — %s", p.sku, exc, exc_info=True)
@@ -224,6 +226,7 @@ async def ti_para(
     db: AsyncSession = Depends(get_db),
 ):
     """El producto de Tienda Inglesa que es `producto` (de otra cadena): el
+    que dice la ficha (su número en la cadena ya está relacionado); si no, el
     del mismo código si todo coincide; si no, el que elige Doña Tina entre
     los más parecidos (o, sin ella, el primero si está claro). Siempre con
     las opciones, para elegir otro."""
@@ -232,7 +235,12 @@ async def ti_para(
     opciones = await asyncio.to_thread(rel_svc.opciones_ti, cat, producto)
     usar_ia = puede_tener(current_user, "ai.dona_tina")
     elegido, como, ia, usage = None, None, "sin_permiso" if not usar_ia else "no_hizo_falta", []
-    if rel_svc._seguro_sin_ia(opciones):
+    de_ficha = await fichas.sku_de(db, producto["tienda"], producto.get("sku"))
+    if de_ficha and de_ficha.ti_sku in cat.por_sku:
+        elegido, como = cat.por_sku[de_ficha.ti_sku], "ficha"
+        if all(p.sku != elegido.sku for p, _ in opciones):
+            opciones = [(elegido, rel_svc.puntaje(rel_svc.ti_como_dict(elegido), producto))] + opciones
+    elif rel_svc._seguro_sin_ia(opciones):
         elegido, como = opciones[0][0], "codigo"
     elif opciones and usar_ia:
         skus, usage = await rel_svc.elegir_ti_con_dona_tina(
@@ -317,8 +325,9 @@ async def guardar(
     except Exception as exc:
         logger.warning("relacionados: precio en la sucursal de la lista %s — %s", lista.id, exc)
         raise HTTPException(status_code=502, detail="La cadena no contestó. Probá de nuevo en un rato.")
+    # Lo eligió una persona: en la ficha queda como confirmado por ella.
     rel = await rel_svc.guardar_relacion(
-        db, lista, p, productos=productos, item_ids=payload.item_ids, user_id=current_user.id,
+        db, lista, p, productos=productos, item_ids=payload.item_ids, user_id=current_user.id, por_persona=True,
     )
     _auditar(db, request, current_user, {"relacion": rel.codigo, "ti_sku": p.sku, "lista": lista.id,
                                           "productos": len(payload.productos) + len(payload.item_ids)})

@@ -136,3 +136,46 @@ def _parse_node(node: dict, sucursal: dict | None = None) -> dict:
     }
 
 
+
+
+# ── El código de barras de su catálogo ───────────────────────────────────────
+#
+# Ivan (07/12/2026), la ficha con el número de cada cadena: el buscador de
+# Ta-Ta trae en «gtin» su número propio (1000049010), no el código de barras.
+# Su catálogo (el buscador viejo de VTEX, en la cuenta) sí trae el EAN de cada
+# variante: el de fábrica en dos de cada tres productos (Coca-Cola 1,5 L
+# 7730197232962), y en el resto uno interno («0000247796000», «2302…»), que
+# cruce_masivo.codigo_cruzable descarta. Medido en bebidas y lácteos: 1.432
+# de 1.861 con un código de fábrica, 746 iguales a uno de Tienda.
+
+CATALOGO = "https://tatauy.vtexcommercestable.com.br/api/catalog_system/pub/products/search"
+CANAL = "4"
+_LOTE_CATALOGO = 50   # el catálogo devuelve 50 productos por pedido
+
+
+def codigos_de_barras(skus: list[str], pausa: float = 0.3, sesion: requests.Session | None = None) -> dict[str, str]:
+    """{skuId: código de barras} de las variantes que el catálogo conoce, de a
+    50 por pedido. Las que no vuelven (o un lote que falla dos veces) quedan
+    afuera: sin código, se cruzan por la ficha y la foto."""
+    sesion = sesion or _SESSION
+    salida: dict[str, str] = {}
+    pedidos = [s for s in dict.fromkeys(str(s) for s in skus if s)]
+    for i in range(0, len(pedidos), _LOTE_CATALOGO):
+        tanda = pedidos[i:i + _LOTE_CATALOGO]
+        params = [("fq", f"skuId:{s}") for s in tanda] + [("_from", 0), ("_to", _LOTE_CATALOGO - 1), ("sc", CANAL)]
+        for intento in range(3):
+            try:
+                r = sesion.get(CATALOGO, params=params, timeout=20)
+                if r.status_code == 429:
+                    time.sleep(5 * (intento + 1))
+                    continue
+                r.raise_for_status()
+                for producto in r.json() or []:
+                    for it in producto.get("items") or []:
+                        if it.get("itemId") and it.get("ean"):
+                            salida[str(it["itemId"])] = str(it["ean"]).strip()
+                break
+            except Exception:
+                time.sleep(2 * (intento + 1))
+        time.sleep(pausa)
+    return salida

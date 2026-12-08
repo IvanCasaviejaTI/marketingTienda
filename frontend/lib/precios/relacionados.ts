@@ -28,7 +28,9 @@ export interface CandidatoGemelo {
   por_que: string | null
   imagen: string | null
   sugerido: boolean
-  como: 'codigo' | 'ia' | 'parecido' | 'a_mano'
+  como: 'codigo' | 'ia' | 'parecido' | 'a_mano' | 'ficha'
+  /** Si está en la ficha de la cadena, cómo se confirmó ahí (07/12/2026). */
+  ficha?: string | null
 }
 
 export interface DetalleCoincidencia {

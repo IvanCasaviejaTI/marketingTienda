@@ -713,7 +713,7 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
     (sumar cadenas) y "Borrar relación" (pregunta antes; saca también sus
     productos de otras cadenas de la lista); a la derecha, uno por renglón:
     foto, cadena, nombre con link, porcentaje de coincidencia ("por código",
-    "Doña Tina", "por parecido", "a mano"), "Otra foto", sucursal, último
+    "Doña Tina", "por parecido", "a mano", "misma foto", "por la ficha"), "Otra foto", sucursal, último
     chequeo, "Antes: … (cambió el …)", precio, "Oferta" y "+8 % vs TI". Los
     que quedaron sin producto de Tienda van abajo, en "Sin producto de Tienda
     Inglesa", cada uno con su "Buscar gemelos".
@@ -721,7 +721,11 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
     cadenas y mirando las fotos…" (20 a 45 s); después, por cadena, hasta 3
     candidatos con foto, porcentaje, "Doña Tina: es el mismo / no es", "Otra
     foto", sucursales y precio; viene tildado el sugerido de cada cadena (uno
-    por cadena). "No está en: …", "No contestaron (probá de nuevo en un rato):
+    por cadena). Si la ficha (ver Productos Tienda Inglesa) ya tiene el número
+    del producto en una cadena, ahí se busca por ese número, viene tildado
+    con "En la ficha" y Doña Tina no mira esa cadena. "Relacionar con Tienda"
+    y el de Tienda para uno de otra cadena también van primero por la ficha
+    ("Lo dice la ficha"). "No está en: …", "No contestaron (probá de nuevo en un rato):
     …", "Doña Tina gastó US$ …". Abajo, "Guardar en" (sus listas activas o
     "Nueva lista…") y "Guardar N productos" → toast "Listo: R-000123 guardada
     en «…»" con "Verla".
@@ -733,7 +737,8 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   Relacionadas: `POST /relacionados` (guardar; con `nueva_lista` crea la
   lista), `POST /relacionados/lista/{id}` (Relacionar con Tienda; 3 por
   minuto), `POST /relacionados/{id}/actualizar` (10 por minuto),
-  `POST /relacionados/{id}/fotos` (necesita `ai.dona_tina`),
+  `POST /relacionados/{id}/fotos` (necesita `ai.dona_tina`), lo que se
+  guarda queda también en la ficha (como "Lo confirmó una persona"),
   `DELETE /relacionados/{id}` y `GET /relacionados/foto?url=` (la foto de otra
   cadena, achicada a 384 px y sin guardar: el `img-src` solo deja la de
   Tienda).
@@ -798,7 +803,8 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
 
 - **Para qué sirve:** el catálogo del e-commerce de Tienda Inglesa (~53.000
   productos) con precio regular, precio de oferta y foto; sobre todo para que
-  pricing saque las fotos (Ivan, 03/12/2026).
+  pricing saque las fotos (Ivan, 03/12/2026). Desde el 07/12/2026, también la
+  ficha: el número propio de cada producto en las otras cadenas.
 - **Quién la ve:** `precios.productos_ti` (menú "COMERCIAL → Productos Tienda
   Inglesa"; su casilla desde el 03/12/2026). Solo Tienda Inglesa.
 - **Qué hay en la pantalla:** un buscador (nombre, SKU o una columna de SKUs
@@ -806,11 +812,25 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   (la oferta en verde con el regular tachado), "Ver 15 más", "Bajar fotos" (ZIP
   con la foto grande de cada uno, hasta 200, llamadas por SKU) y, al tocar una
   tarjeta, la foto grande con "Bajar foto" y "Buscar gemelos" (con
-  `precios.listas`; ver Listas de monitoreo → Relacionadas). Los SKUs pegados
-  que no existen se listan en un aviso ámbar.
+  `precios.listas`; ver Listas de monitoreo → Relacionadas) y abajo "En otras
+  cadenas": por cadena (GDU es un solo número para Disco, Devoto y Géant), su
+  número, el nombre con link y cómo se confirmó ("Lo confirmó una persona",
+  "Doña Tina con las fotos", "Mismo código y misma foto", "Para revisar" en
+  ámbar…), o "Todavía no está relacionado con ninguna cadena". Arriba, "Bajar
+  la ficha (Excel)" (hojas "Ficha", una fila por SKU con el número de cada
+  cadena como la planilla de pricing, y "Detalle") y, solo con
+  `platform.admin`, "Cargar la ficha" (el `ficha.jsonl` de la corrida masiva,
+  `backend/scripts/relacionar_todo.py ficha`). Los SKUs pegados que no existen
+  se listan en un aviso ámbar.
 - **Qué se puede hacer:** `POST /productos-ti/buscar` (de a 15),
-  `POST /productos-ti/fotos` (ZIP), `GET /productos-ti/foto/{sku}`.
-- **Cómo funciona por abajo:** nada en la base. El servidor baja el feed
+  `POST /productos-ti/fotos` (ZIP), `GET /productos-ti/foto/{sku}`. La ficha
+  (`precios.productos_ti` o `precios.listas`): `GET /fichas?skus=`,
+  `GET /fichas/resumen`, `GET /fichas/excel`; `POST /fichas/cargar` (solo
+  `platform.admin`).
+- **Cómo funciona por abajo:** el catálogo, nada en la base. La ficha, tabla
+  `fichas_cadenas` (0105): una fila por SKU y cadena (~300 bytes), sin
+  precios; lo que confirmó una persona no lo pisa una corrida y lo "para
+  revisar" no pisa lo confirmado (`services/fichas.py`). Catálogo: El servidor baja el feed
   (`https://rr.imasdev.com/fb/seofb.csv`) la primera vez que alguien busca, lo
   tiene en memoria y lo renueva en segundo plano si pasaron 6 horas. Las fotos se
   ven directo de `prod-resize.tiendainglesa.com.uy` (permitido en `img-src`).
@@ -821,7 +841,8 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   afuera). Buscar "leche" (más de 600), "370 851 950" o pegar una columna.
 - **Código:** `frontend/app/(dashboard)/precios/tienda-inglesa/page.tsx`,
   `lib/precios/productosTi.ts`, `routes/productos_ti.py`,
-  `services/productos_ti.py`.
+  `services/productos_ti.py`; la ficha, `routes/fichas.py`,
+  `services/fichas.py`, `models/ficha_cadena.py`.
 
 ### Mi pedido — `/redexpres/mi-pedido`
 

@@ -1574,12 +1574,17 @@
       "chequeado": "checked {{fecha}}",
       "antes": "Before: {{precio}} (changed on {{fecha}})",
       "coincideAyuda": "How well it matches Tienda Inglesa's ({{como}})",
+      "deLaFicha": "In the record",
+      "deLaFichaAyuda": "It is this product's number in the chain's record",
+      "porLaFicha": "The record says so",
       "como": {
         "codigo": "by barcode",
         "ia": "Doña Tina",
         "parecido": "by similarity",
         "a_mano": "by hand",
-        "revisar": "to review"
+        "revisar": "to review",
+        "foto": "same photo",
+        "ficha": "from the record"
       },
       "actualizar": "Update now",
       "actualizarAyuda": "Checks the price in each chain right now (not if it was checked less than 5 minutes ago)",

@@ -3,7 +3,7 @@
  *
  *     npm run test:precios
  */
-import { TOPE_ZIP, horaDeActualizado, pegar, textoBajarFotos } from './productosTi'
+import { COMO_EN_LA_FICHA, TOPE_ZIP, horaDeActualizado, linkWeb, nombreDeGrupo, pegar, textoBajarFotos } from './productosTi'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -29,6 +29,15 @@ igual('botón con más del tope', textoBajarFotos(609), `Bajar fotos (las primer
 igual('hora de Uruguay', horaDeActualizado('2026-12-03T14:40:00+00:00'), '03/12 11:40')
 igual('la medianoche es 00, no 24', horaDeActualizado('2026-12-04T03:05:00Z'), '04/12 00:05')
 igual('fecha rota no rompe', horaDeActualizado('nada'), '')
+
+// La ficha (07/12/2026).
+igual('GDU es Disco, Devoto y Géant', nombreDeGrupo('GDU'), 'GDU (Disco, Devoto, Géant)')
+igual('El Dorado con espacio', nombreDeGrupo('ElDorado'), 'El Dorado')
+igual('las demás, como vienen', nombreDeGrupo('Ta-Ta'), 'Ta-Ta')
+igual('cómo se confirmó, para revisar', COMO_EN_LA_FICHA.revisar, 'Para revisar')
+igual('link web', linkWeb('https://www.tata.com.uy/x/p'), 'https://www.tata.com.uy/x/p')
+igual('un javascript: no es link', linkWeb('javascript:alert(1)'), undefined)
+igual('sin link', linkWeb(null), undefined)
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)
