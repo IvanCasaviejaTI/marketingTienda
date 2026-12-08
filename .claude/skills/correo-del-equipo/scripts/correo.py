@@ -349,8 +349,9 @@ def remitente(nombre: str | None = None) -> str:
 
 
 # Adjuntos (01/12/2026): solo para el informe semanal de precios, que lleva su
-# Excel liviano (backend/scripts/scrapeo_liviano.py). Nada que venga en un
-# mail se adjunta. Resend acepta hasta 40 MB por mail con el adjunto ya en
+# Excel liviano (backend/scripts/scrapeo_liviano.py), y para el mail diario de
+# campañas de la competencia, con su Excel (backend/scripts/campanas/). Nada
+# que venga en un mail se adjunta. Resend acepta hasta 40 MB por mail con el adjunto ya en
 # base64 (un tercio más): el tope deja aire.
 ADJUNTOS_PERMITIDOS = {".xlsx", ".csv", ".pdf"}
 ADJUNTO_TOPE_MB = 25
@@ -473,7 +474,7 @@ def main() -> None:
     e.add_argument("--asunto", required=True)
     e.add_argument("--cuerpo", required=True, help="archivo Markdown")
     e.add_argument("--nombre", help="quién firma, p. ej. Clara: sale como «Clara · Escuadrón Lechuza»")
-    e.add_argument("--adjunto", action="append", help="solo el Excel del informe semanal de precios (.xlsx, .csv o .pdf, hasta 25 MB)")
+    e.add_argument("--adjunto", action="append", help="solo el Excel del informe de precios o el de campañas (.xlsx, .csv o .pdf, hasta 25 MB)")
     e.add_argument("--permitidos", help="datos confidenciales: solo a estas direcciones (coma); si un destinatario, "
                    "o Ivan, que va siempre en copia, no está, no se manda nada")
     l = sub.add_parser("leer")

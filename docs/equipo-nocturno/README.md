@@ -216,6 +216,18 @@ Storage), va un mail aparte, solo a él. Necesita que la red del entorno deje
 pasar los sitios de las cadenas: si no llega a ninguno, no le escribe a
 pricing y le avisa a Ivan qué dominio falta.
 
+**De lunes a viernes, las campañas de la competencia.** Otra rutina de
+Valentina corre a las 8 (hora de Montevideo)
+`backend/scripts/campanas/campanas_del_dia.sh`: las promos de 22 cadenas
+(carrusel y banners de portada con su lugar, bases y condiciones, páginas de
+bancos), en un Excel con la hoja «Nuevas hoy» contra el día hábil anterior. Le
+manda a marketing qué arrancó hoy, qué sigue y qué hay para mirar, con el
+Excel adjunto e Ivan en copia. Las respuestas llegan a su propia casilla (no
+se mezclan con las de Clientes VIP) y las contesta ella. El historial de cada
+día y lo que aprende de cada competidor van al Storage, en un bucket propio
+(el de los precios se borra cada lunes). Cómo se hace y qué dominios necesita
+la red del entorno: skill `campanas-competencia`.
+
 ## El soporte del scrapeo
 
 Ivan (02/12/2026): «que pueda ser el equipo técnico de apoyo de Valentina por
