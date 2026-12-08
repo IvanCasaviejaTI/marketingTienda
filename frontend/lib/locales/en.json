@@ -1486,6 +1486,10 @@
       "durationUntil": "Until {{date}}",
       "durationSaved": "Duration updated",
       "durationSaveError": "Couldn't update the duration",
+      "reactivar": "Reactivate",
+      "reactivada": "List reactivated",
+      "reactivarError": "Could not reactivate the list",
+      "reactivarAyuda": "Prices are checked every day again. If its end date has passed, it is left without a limit.",
       "finalizeNow": "Finish now",
       "finalized": "List finished",
       "finalizeError": "Couldn't finish the list",
@@ -1614,6 +1618,27 @@
       "quedaronSinPar_other": "{{count}} have no Tienda product: they're below, to search by hand",
       "errorLista": "The list couldn't be related.",
       "paraRevisarAyuda": "Doña Tina said it is the same product without seeing both photos: a person has to confirm it.",
+      "bajarRelaciones": "Download relations (Excel)",
+      "bajarRelacionesAyuda": "Every relation in this list, one row per pair, with links and photos to review them.",
+      "bajarLasQueSeVen_one": "Download 1 relation (Excel)",
+      "bajarLasQueSeVen_other": "Download {{count}} relations (Excel)",
+      "bajarLasQueSeVenAyuda": "The relations shown in this list, with the search, the filter and the match order: one row per pair, with links and photos.",
+      "bajarNada": "There are no relations to download with that search or filter.",
+      "coincidenciaFiltro": "Match:",
+      "coincidenciaAyuda": "A relation's match is that of its most doubtful pair (the lowest match).",
+      "rango": {
+        "baja": "Low (under 70%)",
+        "media": "Medium (70 to 89%)",
+        "alta": "High (90% or more)"
+      },
+      "ordenar": "Sort:",
+      "orden": {
+        "como_siempre": "As usual",
+        "baja_primero": "Match: lowest first",
+        "alta_primero": "Match: highest first"
+      },
+      "verTodasComoSiempre": "Show all, as usual",
+      "sinResultadosCoincidencia": "No relation in this list with that match.",
       "cargarArchivo": "Load relations (file)",
       "cargarArchivoAyuda": "Admins only: the proposals file from the bulk run (propuestas.jsonl) goes into this list. Loading it twice duplicates nothing.",
       "cargarArchivoLista": "List",
@@ -1652,6 +1677,22 @@
       "marca": "Changed",
       "antes": "Before: {{precio}}",
       "otraMoneda": "currency changed"
+    },
+    "avisos": {
+      "boton": "Alerts",
+      "listaAyudaPrendida": "We alert you (in the bell and in the summary email) when a price in this list changes. Tap to turn it off: prices are still checked. Only for you.",
+      "listaAyudaApagada": "We don't alert you when a price in this list changes (it's still checked every day). Tap to turn it on. Only for you.",
+      "productoAyudaPrendido": "We alert you when this product's price changes in another chain. Tap to turn it off just for this product.",
+      "productoAyudaApagado": "We don't alert you when this product's price changes. Tap to turn it on, even if the list's alerts are off.",
+      "listaPrendida": "Done: we'll alert you when a price in “{{lista}}” changes.",
+      "listaApagada": "Done: we won't alert you about price changes in “{{lista}}”. They're still checked every day.",
+      "productoPrendido": "Done: we'll alert you when the price of {{codigo}} changes.",
+      "productoApagado": "Done: we won't alert you about price changes of {{codigo}}.",
+      "error": "Couldn't change the alert. Try again.",
+      "productosConAvisos_one": "1 product with alerts",
+      "productosConAvisos_other": "{{count}} products with alerts",
+      "productosSinAvisos_one": "1 product without alerts",
+      "productosSinAvisos_other": "{{count}} products without alerts"
     }
   },
   "calendario": {

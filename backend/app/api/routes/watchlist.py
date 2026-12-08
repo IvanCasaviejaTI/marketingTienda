@@ -5,6 +5,7 @@ watchlist.py — listas de monitoreo de precios + notificaciones.
   POST   /watchlist                         — crear lista
   GET    /watchlist/{id}                    — detalle (dueño o colaborador)
   PATCH  /watchlist/{id}                    — editar fecha_fin/estado (solo dueño)
+  PUT    /watchlist/{id}/avisos             — prender o apagar mis avisos de la lista (dueño o colaborador)
   DELETE /watchlist/{id}                    — eliminar lista (cascade a items + historial, solo dueño)
   POST   /watchlist/{id}/items              — agregar producto a una lista (solo dueño)
   DELETE /watchlist/items/{item_id}         — sacar un producto de una lista (solo dueño)
@@ -32,7 +33,7 @@ from app.core import alcance, externos
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_permission
 from app.core.mundos import mundos_de
-from app.services import agencias
+from app.services import agencias, avisos_de_listas
 from app.models.calendario import CalendarioBarra, CalendarioTarea
 from app.models.local_asignacion import LocalAsignacion
 from app.models.user import User
@@ -63,6 +64,10 @@ class ActualizarWatchlistRequest(BaseModel):
 
 class CompartirRequest(BaseModel):
     user_id: int
+
+
+class AvisosRequest(BaseModel):
+    avisos: bool
 
 
 class AgregarItemRequest(BaseModel):
@@ -129,10 +134,11 @@ def _referencias(l: Watchlist) -> dict | None:
 
 def _watchlist_to_dict(
     l: Watchlist, *, es_propia: bool, compartida_por: str | None, items: list[WatchlistItem],
-    relaciones: list[dict] | None = None, antes: dict[int, dict] | None = None,
+    relaciones: list[dict] | None = None, antes: dict[int, dict] | None = None, avisos: dict | None = None,
 ) -> dict:
     """`relaciones`: las de una lista «relacionada» (cada producto de Tienda
-    Inglesa con su código R-000123); `antes`: el precio anterior de cada ítem."""
+    Inglesa con su código R-000123); `antes`: el precio anterior de cada ítem;
+    `avisos`: lo que eligió la persona que la mira (avisos_de_listas.como_json)."""
     antes = antes or {}
     return {
         "id": l.id,
@@ -149,6 +155,9 @@ def _watchlist_to_dict(
         "sucursales_referencia": _referencias(l),
         "relaciones": relaciones or [],
         "items": [_item_to_dict(it, antes.get(it.id)) for it in items],
+        # Las campanitas de quien la mira (Ivan, 08/12/2026): la de la lista
+        # y la de cada producto de Tienda que eligió distinto.
+        **(avisos or {"avisos": True, "avisos_relaciones": {}}),
     }
 
 
@@ -209,6 +218,7 @@ async def listar_watchlists(
     for item in todos:
         items_por_lista.setdefault(item.watchlist_id, []).append(item)
     relaciones, antes = await _de_las_relacionadas(db, [l for l, _ in listas], todos)
+    avisos = await avisos_de_listas.de_la_persona(db, current_user.id, ids)
 
     return [
         _watchlist_to_dict(
@@ -218,6 +228,7 @@ async def listar_watchlists(
             items=items_por_lista.get(l.id, []),
             relaciones=relaciones.get(l.id),
             antes=antes,
+            avisos=avisos_de_listas.como_json(l.id, *avisos),
         )
         for l, dueño_nombre in listas
     ]
@@ -280,6 +291,7 @@ async def obtener_watchlist(
     )
     items = list(items_result.scalars().all())
     relaciones, antes = await _de_las_relacionadas(db, [lista], items)
+    avisos = await avisos_de_listas.de_la_persona(db, current_user.id, [lista.id])
 
     return _watchlist_to_dict(
         lista,
@@ -288,6 +300,7 @@ async def obtener_watchlist(
         items=items,
         relaciones=relaciones.get(lista.id),
         antes=antes,
+        avisos=avisos_de_listas.como_json(lista.id, *avisos),
     )
 
 
@@ -320,9 +333,32 @@ async def actualizar_watchlist(
     )
     items = list(items_result.scalars().all())
     relaciones, antes = await _de_las_relacionadas(db, [lista], items)
+    avisos = await avisos_de_listas.de_la_persona(db, current_user.id, [lista.id])
     return _watchlist_to_dict(
         lista, es_propia=True, compartida_por=None, items=items, relaciones=relaciones.get(lista.id), antes=antes,
+        avisos=avisos_de_listas.como_json(lista.id, *avisos),
     )
+
+
+@router.put("/watchlist/{watchlist_id}/avisos")
+async def elegir_avisos_de_la_lista(
+    watchlist_id: int,
+    payload: AvisosRequest,
+    current_user: User = Depends(require_permission("precios.listas")),
+    db: AsyncSession = Depends(get_db),
+):
+    """La campanita de la lista (Ivan, 08/12/2026: «quiero poder marcar cuál
+    quiero notificación y de cuál no quiero»): si a esta persona le avisamos
+    cuando cambia un precio de la lista. Es de cada uno: la puede tocar el
+    dueño y también con quien está compartida, sin cambiársela a los demás.
+    Lo que eligió para cada producto de una relacionada queda como estaba."""
+    lista = await _get_watchlist_accesible(db, watchlist_id, current_user.id)
+    if not lista:
+        raise HTTPException(status_code=404, detail="Lista no encontrada")
+    await avisos_de_listas.elegir_lista(db, current_user.id, lista.id, payload.avisos)
+    await db.commit()
+    avisos = await avisos_de_listas.de_la_persona(db, current_user.id, [lista.id])
+    return {"watchlist_id": lista.id, **avisos_de_listas.como_json(lista.id, *avisos)}
 
 
 @router.delete("/watchlist/{watchlist_id}", status_code=204)
@@ -505,6 +541,8 @@ async def dejar_de_compartir(
         raise HTTPException(status_code=404, detail="No estaba compartida con ese usuario")
 
     await db.delete(share)
+    # Sus campanitas de esta lista se van con el acceso.
+    await avisos_de_listas.olvidar(db, user_id, watchlist_id)
     await db.commit()
 
 

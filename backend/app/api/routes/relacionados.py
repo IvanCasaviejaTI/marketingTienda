@@ -15,6 +15,7 @@ mira solo si la persona tiene ai.dona_tina; si no, queda el porcentaje.
   POST   /relacionados/lista/{id}         — «Relacionar la lista con Tienda» (Doña Tina, la lista entera)
   POST   /relacionados/{id}/actualizar    — «Actualizar ahora» (con tope)
   POST   /relacionados/{id}/fotos         — «Revisar fotos» (Doña Tina)
+  PUT    /relacionados/{id}/avisos        — prender o apagar mis avisos de ese producto
   DELETE /relacionados/{id}               — borrar la relación y sus productos de las otras cadenas
   GET    /relacionados/sucursales?tienda= — las sucursales de una cadena (para el selector)
   GET    /relacionados/items/{id}/sucursal/{suc} — el precio en esa sucursal, en vivo (con caché)
@@ -42,7 +43,7 @@ from app.models.user import User
 from app.models.watchlist import Watchlist
 from app.models.watchlist_item import WatchlistItem
 from app.models.watchlist_share import WatchlistShare
-from app.services import fichas, productos_ti
+from app.services import avisos_de_listas, fichas, productos_ti
 from app.services import relacionados as rel_svc
 from app.services.ai_usage_service import resumir_usage
 
@@ -98,6 +99,10 @@ class Elegido(Publicacion):
     @classmethod
     def _imagen_web(cls, v: Optional[str]) -> Optional[str]:
         return _solo_web(v)
+
+
+class AvisosRequest(BaseModel):
+    avisos: bool
 
 
 class SucursalReferenciaRequest(BaseModel):
@@ -498,6 +503,24 @@ async def revisar_fotos(
     resultados, ia, usage = await rel_svc.revisar_fotos(db, rel, items, user_id=current_user.id)
     await db.commit()
     return {"resultados": resultados, "ia": ia, "usage": resumir_usage(usage), **(await _respuesta(db, rel))}
+
+
+@router.put("/{relacion_id}/avisos")
+async def elegir_avisos(
+    relacion_id: int,
+    payload: AvisosRequest,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """La campanita de un producto de Tienda en una lista relacionada (Ivan,
+    08/12/2026): si a esta persona le avisamos cuando cambia el precio de ese
+    producto en alguna cadena. Manda sobre la campanita de la lista. Es de
+    cada uno: también la toca con quien está compartida la lista."""
+    rel, lista = await _relacion(db, relacion_id, current_user.id, solo_dueno=False)
+    await avisos_de_listas.elegir_relacion(db, current_user.id, lista.id, rel.id, payload.avisos)
+    await db.commit()
+    avisos = await avisos_de_listas.de_la_persona(db, current_user.id, [lista.id])
+    return {"watchlist_id": lista.id, "relacion_id": rel.id, **avisos_de_listas.como_json(lista.id, *avisos)}
 
 
 @router.delete("/{relacion_id}", status_code=204)

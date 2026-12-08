@@ -19,6 +19,7 @@ from app.models.watchlist_item import WatchlistItem
 from app.models.watchlist_precio_historial import WatchlistPrecioHistorial
 from app.models.watchlist_share import WatchlistShare
 from app.models.notificacion import Notificacion
+from app.services import avisos_de_listas
 from app.services.scraper.live_search import (
     buscar_tata, buscar_eldorado, buscar_gdu,
     buscar_farmashop, buscar_botiga, buscar_pigalle,
@@ -170,8 +171,9 @@ async def _procesar_item(db, item: WatchlistItem) -> None:
 
 
 async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | str | None) -> None:
-    """Lo que encontró `chequear_item`: el precio nuevo, su historial y el
-    aviso a la campanita si cambió. Separado de la búsqueda para que
+    """Lo que encontró `chequear_item`: el precio nuevo, su historial y, si
+    cambió, el aviso a la campanita de quien lo quiere (avisos_de_listas: el
+    precio se guarda igual aunque nadie lo quiera). Separado de la búsqueda para que
     «Actualizar ahora» de una relación (routes/relacionados.py) busque todo
     junto y guarde de a uno."""
     item.ultimo_chequeo = datetime.now(timezone.utc)
@@ -233,6 +235,19 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
     if not wl:
         return
 
+    # Notifica al dueño y a todos los usuarios con los que la lista está
+    # compartida — mismo patrón de fan-out que campaign_alerts_service.py,
+    # cada colaborador recibe "como si fuera suya" (mismo watchlist_item_id).
+    # Menos a quien apagó los avisos de la lista o de ese producto (Ivan,
+    # 08/12/2026, ver avisos_de_listas): sin aviso no hay renglón en el mail
+    # del resumen. Si no le llega a nadie, ni se le pide la frase a la IA.
+    shares_result = await db.execute(select(WatchlistShare.user_id).where(WatchlistShare.watchlist_id == wl.id))
+    destinatarios = await avisos_de_listas.quienes_quieren(
+        db, wl.id, getattr(item, "relacion_id", None), {wl.user_id, *shares_result.scalars().all()},
+    )
+    if not destinatarios:
+        return
+
     # Cada precio con su moneda: si pasó de pesos a dólares, sin «subió» ni
     # «bajó» ni porcentaje (ver dona_tina_precios.explicar_cambio_precio).
     from app.services import dona_tina_precios
@@ -247,13 +262,7 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
             item.nombre, item.tienda, precio_anterior, moneda_anterior, encontrado.precio, encontrado.moneda,
         )
 
-    # Notifica al dueño y a todos los usuarios con los que la lista está
-    # compartida — mismo patrón de fan-out que campaign_alerts_service.py,
-    # cada colaborador recibe "como si fuera suya" (mismo watchlist_item_id).
-    shares_result = await db.execute(select(WatchlistShare.user_id).where(WatchlistShare.watchlist_id == wl.id))
-    destinatarios = {wl.user_id, *shares_result.scalars().all()}
-
-    for user_id in destinatarios:
+    for user_id in sorted(destinatarios):
         db.add(Notificacion(
             user_id=user_id,
             tipo=tipo,

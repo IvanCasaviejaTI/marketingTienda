@@ -120,7 +120,9 @@ def destino(n) -> str:
     if tipo == soporte_cadenas.ORIGEN:
         return soporte_cadenas.destino_del_aviso(n.origen_ref)
     if tipo == "relaciones_para_revisar":  # relacionados.ORIGEN_PARA_REVISAR
-        return "/precios/listas?tab=relacionadas"
+        # La referencia es la lista: llega abierta (las listas arrancan plegadas).
+        lista = partes[0] if partes[0].isdigit() else ""
+        return f"/precios/listas?tab=relacionadas&lista={lista}" if lista else "/precios/listas?tab=relacionadas"
     return "/home"
 
 

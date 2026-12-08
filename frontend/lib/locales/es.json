@@ -1573,6 +1573,10 @@
       "durationUntil": "Hasta {{date}}",
       "durationSaved": "Duración actualizada",
       "durationSaveError": "No se pudo actualizar la duración",
+      "reactivar": "Reactivar",
+      "reactivada": "Lista reactivada",
+      "reactivarError": "No se pudo reactivar la lista",
+      "reactivarAyuda": "Vuelve a chequear los precios todos los días. Si su fecha de fin ya pasó, queda sin límite.",
       "finalizeNow": "Finalizar ahora",
       "finalized": "Lista finalizada",
       "finalizeError": "No se pudo finalizar la lista",
@@ -1701,6 +1705,27 @@
       "quedaronSinPar_other": "{{count}} quedaron sin producto de Tienda: están abajo, para buscarlos a mano",
       "errorLista": "No se pudo relacionar la lista.",
       "paraRevisarAyuda": "Doña Tina dijo que es el mismo producto sin poder ver las dos fotos: lo tiene que confirmar una persona.",
+      "bajarRelaciones": "Bajar relaciones (Excel)",
+      "bajarRelacionesAyuda": "Todas las relaciones de esta lista, una fila por par, con los links y las fotos para revisarlas.",
+      "bajarLasQueSeVen_one": "Bajar 1 relación (Excel)",
+      "bajarLasQueSeVen_other": "Bajar {{count}} relaciones (Excel)",
+      "bajarLasQueSeVenAyuda": "Las relaciones que se ven en esta lista, con la búsqueda, el filtro y el orden por coincidencia: una fila por par, con los links y las fotos.",
+      "bajarNada": "No hay relaciones para bajar con esa búsqueda o ese filtro.",
+      "coincidenciaFiltro": "Coincidencia:",
+      "coincidenciaAyuda": "La de cada relación es la de su par más dudoso (el de menor coincidencia).",
+      "rango": {
+        "baja": "Baja (menos de 70 %)",
+        "media": "Media (70 a 89 %)",
+        "alta": "Alta (90 % o más)"
+      },
+      "ordenar": "Ordenar:",
+      "orden": {
+        "como_siempre": "Como siempre",
+        "baja_primero": "Coincidencia: más baja primero",
+        "alta_primero": "Coincidencia: más alta primero"
+      },
+      "verTodasComoSiempre": "Ver todas, como siempre",
+      "sinResultadosCoincidencia": "Ninguna relación de esta lista con esa coincidencia.",
       "cargarArchivo": "Cargar relaciones (archivo)",
       "cargarArchivoAyuda": "Solo administradores: el archivo de propuestas de la corrida masiva (propuestas.jsonl) entra a esta lista. Cargarlo dos veces no duplica nada.",
       "cargarArchivoLista": "Lista",
@@ -1739,6 +1764,22 @@
       "marca": "Cambió",
       "antes": "Antes: {{precio}}",
       "otraMoneda": "cambió de moneda"
+    },
+    "avisos": {
+      "boton": "Avisos",
+      "listaAyudaPrendida": "Te avisamos (en la campanita y en el mail del resumen) cuando cambia un precio de esta lista. Tocá para apagarlo: el precio se sigue chequeando igual. Es solo para vos.",
+      "listaAyudaApagada": "No te avisamos cuando cambia un precio de esta lista (se sigue chequeando todos los días). Tocá para prenderlo. Es solo para vos.",
+      "productoAyudaPrendido": "Te avisamos cuando cambia el precio de este producto en otra cadena. Tocá para apagarlo solo para este producto.",
+      "productoAyudaApagado": "No te avisamos cuando cambia el precio de este producto. Tocá para prenderlo, aunque la lista tenga los avisos apagados.",
+      "listaPrendida": "Listo: te vamos a avisar cuando cambie un precio de «{{lista}}».",
+      "listaApagada": "Listo: no te vamos a avisar los cambios de precio de «{{lista}}». Se siguen chequeando todos los días.",
+      "productoPrendido": "Listo: te vamos a avisar cuando cambie el precio de {{codigo}}.",
+      "productoApagado": "Listo: no te vamos a avisar los cambios de precio de {{codigo}}.",
+      "error": "No se pudo cambiar el aviso. Probá de nuevo.",
+      "productosConAvisos_one": "1 producto con avisos",
+      "productosConAvisos_other": "{{count}} productos con avisos",
+      "productosSinAvisos_one": "1 producto sin avisos",
+      "productosSinAvisos_other": "{{count}} productos sin avisos"
     }
   },
   "calendario": {

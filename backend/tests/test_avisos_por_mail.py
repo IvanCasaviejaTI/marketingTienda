@@ -27,7 +27,9 @@ def test_el_boton_lleva_a_donde_lleva_la_campanita():
     # Un cambio de precio: las listas con lo que cambió desde ese día (de Uruguay) primero.
     cambio = datetime(2026, 12, 8, 2, 30, tzinfo=timezone.utc)  # 23:30 del 7 en Montevideo
     assert apm.destino(aviso(watchlist_item_id=3, created_at=cambio)) == "/precios/listas?cambios=2026-12-07"
-    assert apm.destino(aviso(origen_tipo="relaciones_para_revisar", origen_ref="12")) == "/precios/listas?tab=relacionadas"
+    # Las listas arrancan plegadas: el aviso abre la suya (08/12/2026).
+    assert apm.destino(aviso(origen_tipo="relaciones_para_revisar", origen_ref="12")) == "/precios/listas?tab=relacionadas&lista=12"
+    assert apm.destino(aviso(origen_tipo="relaciones_para_revisar", origen_ref=None)) == "/precios/listas?tab=relacionadas"
     assert apm.destino(aviso(origen_tipo="algo_nuevo")) == "/home"
 
 
