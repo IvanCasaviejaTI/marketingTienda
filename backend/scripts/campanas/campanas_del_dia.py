@@ -21,12 +21,18 @@ Uso:
   python campanas_del_dia.py --salida /tmp/campanas
   python campanas_del_dia.py --salida /tmp/campanas --sin-ocr --anterior /tmp/campanas/historial/2026-12-04.json
   python campanas_del_dia.py --salida /tmp/campanas --fecha 2026-12-07
+  python campanas_del_dia.py --salida /tmp/directo --solo-cadenas "Fama,LOi" --camino "Valentina directo"
 
 Deja en la carpeta de salida campanas_AAAA-MM-DD.json, campanas_AAAA-MM-DD.xlsx y
 banners/AAAA-MM-DD/. «Nuevas hoy» compara con --anterior (el JSON de la corrida anterior); sin
 --anterior, con el último campanas_*.json de la carpeta de salida.
-OCR opcional y gratis: pip install rapidocr-onnxruntime (si no está, se saltea). En la nube lo
-corre campanas_del_dia.sh, que arma su propio Python.
+
+Desde el 07/12/2026 la corrida de cada día la hace el servidor de la plataforma
+(corrida_en_la_plataforma.py, con --camino plataforma y sin OCR: no le da la memoria) y los banners
+los lee Valentina (lecturas_valentina.py). Desde la nube se corre solo para completar las cadenas
+que en la plataforma no salieron (--solo-cadenas, completar_desde_la_nube.py). --camino queda en
+cada cadena del JSON y en la hoja «Cómo se armó».
+OCR opcional y gratis: pip install rapidocr-onnxruntime (si no está, se saltea).
 """
 from __future__ import annotations
 
@@ -57,6 +63,12 @@ GDU = {"Disco": "www.disco.com.uy", "Devoto": "www.devoto.com.uy", "Géant": "ww
 # la cadena sale como «no se pudo leer hoy» aunque haya algo de los bancos.
 SITIO = {**GDU, "Ta-Ta": "www.tata.com.uy", "El Dorado": "www.eldorado.com.uy"}
 NO_SE_PUDO = "no se pudo leer hoy"
+# La columna «Tipo» del Excel: de quién es la campaña. Sale de las bases (o de la página del banco)
+# y, en los banners sin bases, de lo que lee Valentina en la imagen (lecturas_valentina.py): muchos
+# headers son pautas pagas de una marca (Coca-Cola, Samsung) que no tienen bases en ningún lado.
+TIPO_CADENA = "Campaña de la cadena"
+TIPO_MARCA = "Pauta de una marca"
+TIPO_BANCO = "Banco o medio de pago"
 GDU_CMS = "https://gdupimmaster-b83ba3fe28b7.herokuapp.com/functions/mongoGetGDU"
 GDU_MICRO = "https://gdumicrosites-f5d48bccb2d6.herokuapp.com"
 
@@ -833,6 +845,8 @@ def recolectar_bancos(web: Web, hoy: dt.date):
 # --------------------------------------------------------------------------- imágenes y OCR
 
 def bajar_imagenes(web: Web, items, carpeta: Path):
+    """Baja la imagen de cada banner y le anota su huella (sha1 de los bytes): con ella Valentina
+    lee cada banner una sola vez aunque siga en la portada varios días."""
     carpeta.mkdir(parents=True, exist_ok=True)
     hechas = {}
     for it in items:
@@ -846,11 +860,11 @@ def bajar_imagenes(web: Web, items, carpeta: Path):
                             + norm(it["descriptor"] or "banner")[:40]).strip("-") + ext
             r = web.get(url, pausa=0.3)
             if r is None:
-                hechas[url] = ""
+                hechas[url] = ("", "")
                 continue
             (carpeta / nombre).write_bytes(r.content)
-            hechas[url] = str(carpeta / nombre)
-        it["imagen_local"] = hechas[url]
+            hechas[url] = (str(carpeta / nombre), hashlib.sha1(r.content).hexdigest())
+        it["imagen_local"], it["imagen_hash"] = hechas[url]
 
 
 def leer_imagenes(items):
@@ -980,6 +994,17 @@ def fecha_de_imagen_dudosa(desde, hasta, hoy) -> bool:
     return bool(hasta and (hasta - (desde or hoy)).days > MAX_DIAS_IMAGEN)
 
 
+def tipo_de(p) -> str:
+    """«Tipo» de la fila según de dónde sale: la página de un banco (o sus bases publicadas en las
+    cadenas) es del banco; las bases, cintas, catálogos y distintivos son de la cadena. Un banner sin
+    bases queda en blanco: lo dice la imagen, y la lee Valentina (lecturas_valentina.py)."""
+    if p["tipo"] == "banco" or (p.get("nota") or "").startswith("Bases publicadas por"):
+        return TIPO_BANCO
+    if p["tipo"] == "banner":
+        return ""
+    return TIPO_CADENA
+
+
 def armar_fila(p, hoy):
     grupo = [p] + p.get("extras", [])
     con_pos = sorted([g for g in grupo if g.get("posicion")] +
@@ -1060,6 +1085,8 @@ def armar_fila(p, hoy):
         "fuente": fuentes[0] if fuentes else "", "otras_fuentes": fuentes[1:],
         "imagen": (banner or {}).get("imagen") or p.get("imagen") or "",
         "imagen_local": (banner or {}).get("imagen_local") or p.get("imagen_local") or "",
+        "imagen_hash": (banner or {}).get("imagen_hash") or p.get("imagen_hash") or "",
+        "tipo": tipo_de(p),
         "origen": origen_txt, "nota": nota, "ocr": ocr[:600],
         "clave": hashlib.sha1(clave.encode()).hexdigest()[:16],
     }
@@ -1094,19 +1121,21 @@ def nuevas_hoy(filas: list[dict], anterior: dict | None) -> tuple[list[dict], li
     return nuevas, [c for c in orden_cadenas(sin_leer) if any(f["cadena"] == c for f in filas)]
 
 
-def estado_de_cadenas(filas, sitios: dict[str, str], web: Web, fallos: dict[str, str], nuevas) -> dict:
-    """Por cadena: cuántas filas trae, cuántas son nuevas y si su sitio se pudo leer hoy."""
+def estado_de_cadenas(filas, sitios: dict[str, str], web: Web, fallos: dict[str, str], nuevas,
+                      camino: str = "directo") -> dict:
+    """Por cadena: cuántas filas trae, cuántas son nuevas, si su sitio se pudo leer hoy y por qué
+    camino salió («plataforma», «Valentina directo»)."""
     out = {}
     for c in orden_cadenas(set(sitios) | {f["cadena"] for f in filas}):
         estado, detalle = web.estado_sitio(sitios[c]) if sitios.get(c) else ("ok", "")
         if c in fallos:
             estado, detalle = NO_SE_PUDO, fallos[c]
         out[c] = {"filas": sum(f["cadena"] == c for f in filas), "nuevas": sum(f["cadena"] == c for f in nuevas),
-                  "estado": estado, "detalle": detalle, "sitio": sitios.get(c, "")}
+                  "estado": estado, "detalle": detalle, "sitio": sitios.get(c, ""), "camino": camino}
     return out
 
 
-COLUMNAS = [("Cadena", "cadena", 11), ("Promo (texto claro)", "promo", 70), ("Días", "dias", 18),
+COLUMNAS = [("Cadena", "cadena", 11), ("Promo (texto claro)", "promo", 70), ("Tipo", "tipo", 26), ("Días", "dias", 18),
             ("Medio de pago / condición", "medio_condicion", 32), ("Vigencia (desde–hasta)", "vigencia", 24),
             ("Posición en portada", "posicion", 26), ("Fuente (link)", "fuente", 40), ("Imagen (link)", "imagen", 40),
             ("Origen del dato", "origen", 26), ("Notas", "nota", 30), ("Texto leído en la imagen (OCR)", "ocr", 60)]
@@ -1165,6 +1194,32 @@ def escribir_excel(ruta: Path, filas, nuevas, info, cadenas=None):
     wb.save(ruta)
 
 
+LEIDA_POR_VALENTINA = "imagen leída por Valentina"
+
+
+def lineas_de_caminos(datos: dict) -> list[str]:
+    """Una línea por cadena con el camino por el que salió: «plataforma» (la corrida del servidor),
+    «Valentina directo» (la completó desde la nube) y, si Valentina leyó banners suyos, «+ imagen
+    leída por Valentina»."""
+    leidas = {f.get("cadena") for f in datos.get("promos") or [] if f.get("leida_por_valentina")}
+    cadenas = datos.get("cadenas") or {}
+    out = []
+    for c in orden_cadenas(set(cadenas) | leidas):
+        camino = (cadenas.get(c) or {}).get("camino") or "directo"
+        out.append(f"{c}: {camino}" + (f" + {LEIDA_POR_VALENTINA}" if c in leidas else ""))
+    return ["De dónde salió cada cadena: " + "; ".join(out) + "."] if out else []
+
+
+def excel_desde_datos(datos: dict, ruta: Path) -> None:
+    """El Excel del día a partir de su JSON: así se rehace igual después de completar cadenas desde la
+    nube o de sumar las lecturas de Valentina, y en el servidor cuando ella sube el día enriquecido."""
+    filas = datos.get("promos") or []
+    nuevas_claves = set(datos.get("nuevas_hoy") or [])
+    nuevas = [f for f in filas if f.get("clave") in nuevas_claves]
+    info = list(datos.get("info") or []) + lineas_de_caminos(datos) + [f"Aviso: {x}" for x in datos.get("avisos") or []]
+    escribir_excel(Path(ruta), filas, nuevas, info, datos.get("cadenas") or {})
+
+
 def modulos_de_cadenas() -> list[Path]:
     """Las cadenas de cadenas/: un archivo por cadena con CADENA, BASE y recolectar(web, hoy). Los que
     empiezan con «_» son ayudantes compartidos; probar.py es para probarlas de a una."""
@@ -1182,7 +1237,15 @@ def main(argv=None):
     ap.add_argument("--fecha", help="AAAA-MM-DD (por defecto, hoy en Uruguay)")
     ap.add_argument("--sin-ocr", action="store_true", help="no leer el texto de las imágenes")
     ap.add_argument("--solo-modulos", action="store_true", help="correr solo las cadenas de cadenas/ (para probarlas)")
+    ap.add_argument("--solo-cadenas", default="",
+                    help="solo estas cadenas, separadas por coma (las que faltaron en la plataforma)")
+    ap.add_argument("--camino", default="directo",
+                    help="por dónde salió: «plataforma» o «Valentina directo» (queda en cada cadena del JSON)")
     a = ap.parse_args(argv)
+    solo = {c.strip() for c in a.solo_cadenas.split(",") if c.strip()}
+
+    def pedida(cadena: str) -> bool:
+        return not solo or cadena in solo
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except (AttributeError, ValueError):
@@ -1196,12 +1259,17 @@ def main(argv=None):
     salida.mkdir(parents=True, exist_ok=True)
     web = Web()
     items, tiempos, sitios, fallos = [], {}, {}, {}
-    grandes = [("GDU (Disco, Devoto, Géant)", list(GDU), lambda: recolectar_gdu(web, hoy, {})),
-               ("Santander (bases)", [], lambda: recolectar_santander(web, hoy)),
-               ("Ta-Ta", ["Ta-Ta"], lambda: recolectar_tata(web, hoy)),
-               ("El Dorado", ["El Dorado"], lambda: recolectar_eldorado(web, hoy, ahora, {})),
-               ("Bancos (BROU, Midinero)", [], lambda: recolectar_bancos(web, hoy))]
-    for nombre, suyas, fn in ([] if a.solo_modulos else grandes):
+    # (nombre, cadenas que trae, si son sitios propios de esas cadenas, función). Santander y los
+    # bancos son complemento de las cinco: corren si se pide cualquiera de ellas.
+    grandes = [("GDU (Disco, Devoto, Géant)", list(GDU), True, lambda: recolectar_gdu(web, hoy, {})),
+               ("Santander (bases)", list(ORDEN_CADENAS), False, lambda: recolectar_santander(web, hoy)),
+               ("Ta-Ta", ["Ta-Ta"], True, lambda: recolectar_tata(web, hoy)),
+               ("El Dorado", ["El Dorado"], True, lambda: recolectar_eldorado(web, hoy, ahora, {})),
+               ("Bancos (BROU, Midinero)", list(ORDEN_CADENAS), False, lambda: recolectar_bancos(web, hoy))]
+    for nombre, cubre, propias, fn in ([] if a.solo_modulos else grandes):
+        if not any(pedida(c) for c in cubre):
+            continue
+        suyas = [c for c in cubre if pedida(c)] if propias else []
         t = time.time()
         sitios.update({c: SITIO[c] for c in suyas})
         try:
@@ -1225,6 +1293,8 @@ def main(argv=None):
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             nombre = str(getattr(mod, "CADENA", f.stem))
+            if not pedida(nombre):
+                continue
             sitios[nombre] = urlparse(str(getattr(mod, "BASE", ""))).netloc
             nuevos = [x for x in (mod.recolectar(web, hoy) or []) if isinstance(x, dict) and x.get("cadena")]
         except Exception as e:  # un módulo roto no corta los demás
@@ -1234,6 +1304,8 @@ def main(argv=None):
         items += nuevos
         tiempos[nombre] = round(time.time() - t, 1)
         print(f"{nombre}: {len(nuevos)} elementos en {tiempos[nombre]} s", flush=True)
+    if solo:  # lo de los bancos que nombra a otras cadenas no se pidió
+        items = [x for x in items if x.get("cadena") in solo]
     t = time.time()
     bajar_imagenes(web, items, salida / "banners" / hoy.isoformat())
     tiempos["Imágenes"] = round(time.time() - t, 1)
@@ -1252,7 +1324,7 @@ def main(argv=None):
     anterior = leer_anterior(Path(a.anterior) if a.anterior else None, salida, fecha)
     previo = (anterior or {}).get("fecha")
     nuevas, sin_comparar = nuevas_hoy(filas, anterior)
-    cadenas = estado_de_cadenas(filas, sitios, web, fallos, nuevas)
+    cadenas = estado_de_cadenas(filas, sitios, web, fallos, nuevas, camino=a.camino)
     no_leidas = [f"{c} ({x['detalle']})" if x["detalle"] else c for c, x in cadenas.items() if x["estado"] != "ok"]
     hosts = [{"host": h, **v} for h, v in sorted(web.hosts.items())]
     dur = round(time.time() - t0, 1)
@@ -1272,13 +1344,13 @@ def main(argv=None):
             "Si la fecha que lee no tiene sentido (arranca en el futuro o dura más de 6 meses), no se usa y "
             "queda en «Notas».",
             "Tiempos (s): " + ", ".join(f"{k} {v}" for k, v in tiempos.items()),
-            ] + [f"Aviso: {x}" for x in web.log]
+            ]
     datos = {"fecha": fecha, "generado": dt.datetime.now(UY).isoformat(timespec="seconds"),
              "duracion_s": dur, "pedidos_http": web.pedidos, "comparado_con": previo, "sin_comparar": sin_comparar,
              "ocr": aviso_ocr, "tiempos_s": tiempos, "cadenas": cadenas, "hosts": hosts, "avisos": web.log,
-             "promos": filas, "nuevas_hoy": [f["clave"] for f in nuevas]}
+             "promos": filas, "nuevas_hoy": [f["clave"] for f in nuevas], "info": info}
     (salida / f"campanas_{fecha}.json").write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
-    escribir_excel(salida / f"campanas_{fecha}.xlsx", filas, nuevas, info, cadenas)
+    excel_desde_datos(datos, salida / f"campanas_{fecha}.xlsx")
     print(f"{len(filas)} promos de {sum(1 for x in cadenas.values() if x['filas'])} cadenas ({len(nuevas)} nuevas) "
           f"en {dur} s -> {salida / f'campanas_{fecha}.xlsx'}")
     if no_leidas:

@@ -32,6 +32,13 @@ class Settings(BaseSettings):
     WATCHLIST_CHECK_INTERVAL_HOURS: int = 24
     WATCHLIST_CHECK_HORA: int = 7
 
+    # Las campañas de la competencia (07/12/2026, app/services/campanas_competencia.py):
+    # el scrapeo de las 22 cadenas corre acá, de lunes a viernes a las 7:30 de
+    # Uruguay, en un proceso aparte. Guarda en el Storage con la clave de los
+    # precios (PRECIOS_S3_*, que se leen del entorno); sin ella, en una carpeta
+    # temporal y «sin historial». En el entorno de pruebas no corre sola.
+    CAMPANAS_COMPETENCIA_AUTO: bool = True
+
     # Chequeo de anomalías de campañas de Medios — dashboard/canales/campaigns (0 = desactivado)
     CAMPAIGN_ALERTS_CHECK_INTERVAL_HOURS: int = 24
 

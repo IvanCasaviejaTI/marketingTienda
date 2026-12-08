@@ -1,10 +1,11 @@
-"""campanas_del_dia.sh: qué corre y en qué orden, sin red ni scrapeo. Un PYTHON falso anota cómo lo
-llamaron. Lo que cuida: si el OCR no carga, corre con --sin-ocr y lo dice; sin la clave del Storage,
-sigue sin historial y lo dice; con la clave, baja el historial antes (y compara con el último día) y
-sube el día después; siempre deja LISTO. Se saltea si no hay bash (el de WSL no sirve)."""
+"""campanas_del_dia.sh (el lado de Valentina): qué corre y en qué orden, sin red ni scrapeo. Un PYTHON
+falso anota cómo lo llamaron. Lo que cuida: con la cuenta de la plataforma, espera la corrida del
+servidor y baja el día; lo que no salió ahí (o todo, sin la cuenta) lo corre desde la nube y lo
+suma; dice si el historial anduvo; siempre deja LISTO. Se saltea si no hay bash (el de WSL no sirve)."""
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,26 +13,35 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "campanas" / "campanas_del_dia.sh"
 
 PYTHON_FALSO = r"""#!/usr/bin/env bash
+if [ "$1" = "-c" ]; then exec "$PYTHON_DE_VERDAD" "$@"; fi
 echo "$*" >> "$REGISTRO"
-if [ "$1" = "-c" ]; then
-  case "$2" in *rapidocr*) [ -n "${OCR_ANDA:-}" ] && exit 0; exit 1 ;; esac
-  exit 0
-fi
+previo=""; for a in "$@"; do
+  [ "$previo" = "--salida" ] && salida="$a"; [ "$previo" = "--fecha" ] && fecha="$a"
+  [ "$previo" = "--destino" ] && destino="$a"; previo="$a"
+done
 case "$1" in
+  *plataforma_campanas.py)
+    case "$2" in
+      esperar) echo '{"estado": "terminada"}'; exit "${ESPERA_RC:-0}" ;;
+      bajar)
+        [ -n "${SIN_DIA:-}" ] || echo '{"fecha": "'"$fecha"'", "promos": []}' > "$destino/campanas_$fecha.json"
+        mkdir -p "$destino/historial" && echo '{}' > "$destino/historial/2026-12-04.json"
+        echo '{"historial": "'"${HISTORIAL_FALSO:-ok}"'"}' > "$destino/plataforma.json"
+        echo '{"dia": true}' ;;
+    esac ;;
+  *completar_desde_la_nube.py)
+    if [ "$2" = "faltan" ]; then
+      "$PYTHON_DE_VERDAD" -c 'import json,os; print(json.dumps({"correr": [c for c in os.environ.get("FALTAN","").split(",") if c]}))'
+    fi ;;
   *campanas_del_dia.py)
-    previo=""; for a in "$@"; do
-      [ "$previo" = "--salida" ] && salida="$a"; [ "$previo" = "--fecha" ] && fecha="$a"; previo="$a"
-    done
-    echo '{"fecha": "'"$fecha"'", "promos": []}' > "$salida/campanas_$fecha.json" ;;
-  *historial_campanas.py)
-    if [ "$2" = "bajar" ]; then mkdir -p "$4" && echo '{}' > "$4/2026-12-04.json" && echo '{}' > "$4/2026-12-03.json"; fi ;;
-  *resumen_del_dia.py) echo '{}' ;;
+    mkdir -p "$salida" && echo '{"fecha": "'"$fecha"'", "promos": []}' > "$salida/campanas_$fecha.json" ;;
+  *resumen_del_dia.py|*lecturas_valentina.py) echo '{}' ;;
 esac
 exit 0
 """
 
-_VARIABLES = ("PYTHON", "SIN_OCR", "FECHA", "SIN_SUBIR", "OCR_ANDA", "PRECIOS_S3_KEY_ID", "PRECIOS_S3_SECRET",
-              "PRECIOS_S3_ENDPOINT", "PRECIOS_S3_REGION")
+_VARIABLES = ("PYTHON", "FECHA", "VIP_API", "VIP_EMAIL", "VIP_CLAVE", "ESPERA_RC", "SIN_DIA", "HISTORIAL_FALSO", "FALTAN")
+CUENTA = {"VIP_API": "https://plataforma.falsa/api/v1", "VIP_EMAIL": "agente@falso.test", "VIP_CLAVE": "de-mentira"}
 
 
 def _bash() -> str | None:
@@ -54,48 +64,68 @@ def _correr(tmp_path: Path, **variables):
     datos, registro = tmp_path / "datos", tmp_path / "registro.txt"
     registro.unlink(missing_ok=True)
     entorno = {k: v for k, v in os.environ.items() if k not in _VARIABLES}
-    entorno.update({"PYTHON": falso.as_posix(), "REGISTRO": registro.as_posix(), "FECHA": "2026-12-07", **variables})
+    entorno.update({"PYTHON": falso.as_posix(), "REGISTRO": registro.as_posix(), "FECHA": "2026-12-07",
+                    "PYTHON_DE_VERDAD": Path(sys.executable).as_posix(), **variables})
     r = subprocess.run([_bash(), copia.as_posix(), datos.as_posix()], env=entorno, capture_output=True, text=True,
                        encoding="utf-8", timeout=120)
     llamadas = registro.read_text(encoding="utf-8").splitlines() if registro.exists() else []
     return r, datos, llamadas
 
 
-def _scrapeo(llamadas):
-    return next(x for x in llamadas if "campanas_del_dia.py" in x)
+def _indice(llamadas, que):
+    return next(i for i, x in enumerate(llamadas) if que in x)
 
 
 @necesita_bash
-def test_sin_ocr_ni_clave_corre_igual_y_lo_dice(tmp_path):
-    r, datos, llamadas = _correr(tmp_path)
+def test_con_la_cuenta_espera_la_plataforma_baja_el_dia_y_no_scrapea(tmp_path):
+    r, datos, llamadas = _correr(tmp_path, **CUENTA)
     assert r.returncode == 0, r.stderr
-    assert "=== Sin OCR: no se pudo instalar" in r.stdout
-    assert "=== Sin historial: falta la clave del Storage (PRECIOS_S3_*)" in r.stdout
-    assert "--sin-ocr" in _scrapeo(llamadas) and "--anterior" not in _scrapeo(llamadas)
-    assert f"--salida {datos.as_posix()} --fecha 2026-12-07" in _scrapeo(llamadas)
-    assert not any("historial_campanas.py" in x for x in llamadas)
-    assert any("resumen_del_dia.py" in x for x in llamadas)  # el resumen sale igual
-    assert (datos / "LISTO").exists() and (datos / "resumen.json").exists()
+    orden = [_indice(llamadas, x) for x in ("plataforma_campanas.py esperar", "plataforma_campanas.py bajar",
+                                            "completar_desde_la_nube.py faltan", "resumen_del_dia.py",
+                                            "lecturas_valentina.py pendientes")]
+    assert orden == sorted(orden)
+    assert not any("campanas_del_dia.py" in x for x in llamadas)  # nada que completar desde la nube
+    assert "=== No hace falta completar nada desde la nube" in r.stdout
+    assert (datos / "historial.estado").read_text(encoding="utf-8").strip() == "ok"
+    assert (datos / "LISTO").exists()
+    assert "de-mentira" not in r.stdout + r.stderr  # la clave no se muestra nunca
 
 
 @necesita_bash
-def test_con_ocr_y_clave_baja_el_historial_compara_con_el_ultimo_dia_y_sube(tmp_path):
-    r, datos, llamadas = _correr(tmp_path, OCR_ANDA="1", PRECIOS_S3_KEY_ID="de-mentira",
-                                 PRECIOS_S3_SECRET="de-mentira", PRECIOS_S3_ENDPOINT="https://s3.falso")
+def test_lo_que_falto_en_la_plataforma_se_corre_desde_la_nube_y_se_suma(tmp_path):
+    r, datos, llamadas = _correr(tmp_path, FALTAN="Fama,LOi", **CUENTA)
     assert r.returncode == 0, r.stderr
-    hist = [i for i, x in enumerate(llamadas) if "historial_campanas.py" in x]
-    i_scrapeo = llamadas.index(_scrapeo(llamadas))
-    assert "bajar" in llamadas[hist[0]] and hist[0] < i_scrapeo  # primero baja
-    assert "subir" in llamadas[hist[-1]] and hist[-1] > i_scrapeo  # después sube
-    assert f"--anterior {(datos / 'historial' / '2026-12-04.json').as_posix()}" in _scrapeo(llamadas)
-    assert "--sin-ocr" not in _scrapeo(llamadas)
-    assert "=== «Nuevas hoy» contra 2026-12-04" in r.stdout
+    scrapeo = llamadas[_indice(llamadas, "campanas_del_dia.py")]
+    assert "--solo-cadenas Fama,LOi" in scrapeo and "--camino Valentina directo" in scrapeo
+    assert f"--anterior {(datos / 'historial' / '2026-12-04.json').as_posix()}" in scrapeo
+    assert _indice(llamadas, "completar_desde_la_nube.py unir") > _indice(llamadas, "campanas_del_dia.py")
+    assert _indice(llamadas, "resumen_del_dia.py") > _indice(llamadas, "completar_desde_la_nube.py unir")
+    assert "=== Desde la nube: Fama,LOi" in r.stdout
 
 
 @necesita_bash
-def test_sin_subir_no_sube(tmp_path):
-    r, _, llamadas = _correr(tmp_path, SIN_OCR="1", SIN_SUBIR="1", PRECIOS_S3_KEY_ID="x", PRECIOS_S3_SECRET="x",
-                             PRECIOS_S3_ENDPOINT="https://s3.falso")
+def test_sin_la_cuenta_todo_sale_desde_la_nube_y_lo_dice(tmp_path):
+    todas = "Disco,Devoto,Géant,Ta-Ta,El Dorado,Fama"
+    r, datos, llamadas = _correr(tmp_path, FALTAN=todas)
     assert r.returncode == 0, r.stderr
-    assert "=== Sin OCR: SIN_OCR" in r.stdout and "=== Sin subida: SIN_SUBIR" in r.stdout
-    assert not any("historial_campanas.py subir" in x for x in llamadas)
+    assert "!!! Faltan VIP_API, VIP_EMAIL y VIP_CLAVE" in r.stdout
+    assert not any("plataforma_campanas.py" in x for x in llamadas)
+    assert f"--solo-cadenas {todas}" in llamadas[_indice(llamadas, "campanas_del_dia.py")]
+    assert (datos / "historial.estado").read_text(encoding="utf-8").strip() == "sin la cuenta de la plataforma"
+    assert (datos / "LISTO").exists()
+
+
+@necesita_bash
+def test_si_el_historial_no_anduvo_lo_dice_y_lo_deja_anotado(tmp_path):
+    r, datos, _ = _correr(tmp_path, HISTORIAL_FALSO="fallo: la lista de dias no respondio", **CUENTA)
+    assert r.returncode == 0, r.stderr
+    assert "!!! Historial: fallo: la lista de dias no respondio" in r.stdout
+    assert (datos / "historial.estado").read_text(encoding="utf-8").startswith("fallo")
+
+
+@necesita_bash
+def test_si_la_corrida_de_la_plataforma_fallo_lo_dice_y_sigue(tmp_path):
+    r, datos, _ = _correr(tmp_path, ESPERA_RC="3", SIN_DIA="1", FALTAN="Fama", **CUENTA)
+    assert r.returncode == 0, r.stderr
+    assert "!!! La corrida de la plataforma no terminó bien" in r.stdout
+    assert "=== Desde la nube: Fama" in r.stdout and (datos / "LISTO").exists()

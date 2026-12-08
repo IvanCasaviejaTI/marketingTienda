@@ -95,6 +95,7 @@ export const SECCIONES: Seccion[] = [
     titulo: 'Escuadrón Lechuza',
     pantallas: [
       { nombre: 'Clara', permisos: ['ai.clara'] },
+      { nombre: 'Campañas de la competencia (Valentina)', permisos: ['campanas_competencia.leer'] },
     ],
   },
   {

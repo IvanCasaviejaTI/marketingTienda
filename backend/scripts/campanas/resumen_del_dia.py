@@ -24,7 +24,7 @@ from pathlib import Path
 
 BANCOS = ("Santander", "HiperMás", "OCA", "BROU", "Itaú", "BBVA", "Scotiabank", "Midinero", "Prex", "Cabal",
           "Creditel", "ANDA", "Visa", "Mastercard")
-CAMPOS = ("cadena", "promo", "dias", "medio_condicion", "vigencia", "posicion", "fuente")
+CAMPOS = ("cadena", "promo", "tipo", "dias", "medio_condicion", "vigencia", "posicion", "fuente")
 
 
 def fuerza(fila: dict) -> tuple[int, list[str]]:
