@@ -3,7 +3,7 @@
  *
  *     npm run test:precios
  */
-import { COMO_EN_LA_FICHA, TOPE_ZIP, horaDeActualizado, linkWeb, nombreDeGrupo, pegar, textoBajarFotos } from './productosTi'
+import { COMO_EN_LA_FICHA, TOPE_ZIP, horaDeActualizado, linkDeTienda, linkWeb, nombreDeGrupo, pegar, textoBajarFotos } from './productosTi'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -38,6 +38,13 @@ igual('cómo se confirmó, para revisar', COMO_EN_LA_FICHA.revisar, 'Para revisa
 igual('link web', linkWeb('https://www.tata.com.uy/x/p'), 'https://www.tata.com.uy/x/p')
 igual('un javascript: no es link', linkWeb('javascript:alert(1)'), undefined)
 igual('sin link', linkWeb(null), undefined)
+
+// El link a la web de Tienda, con el SKU (08/12/2026).
+igual('link de Tienda con el SKU', linkDeTienda('562596'), 'https://www.tiendainglesa.com.uy/.p?562596')
+igual('el SKU como número también', linkDeTienda(301536), 'https://www.tiendainglesa.com.uy/.p?301536')
+igual('sin espacios de más', linkDeTienda(' 562596 '), 'https://www.tiendainglesa.com.uy/.p?562596')
+igual('sin SKU, sin link', linkDeTienda(null), undefined)
+igual('algo que no es un SKU no arma link', linkDeTienda('abc&x=1'), undefined)
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

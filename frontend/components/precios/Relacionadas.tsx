@@ -30,6 +30,7 @@ import { fMoneyByCurrency } from "@/lib/format";
 import { cambio, coincideBusqueda, estaDeOferta } from "@/lib/precios/relacionados";
 import { cambioDesde, primero } from "@/lib/precios/cambios";
 import { diferenciaConTi, textoDiferencia } from "@/lib/precios/soloEste";
+import { linkDeTienda } from "@/lib/precios/productosTi";
 import { preguntar } from "@/store/preguntas";
 import { CADENA_CONFIG, CadenaBadge } from "@/components/precios/cadenaConfig";
 import FotoCadena from "@/components/precios/FotoCadena";
@@ -568,7 +569,16 @@ export default function Relacionadas({
               <div className="rounded-xl border-2 border-brand-500/60 bg-brand-50/40 dark:bg-brand-950/20 p-2.5 flex flex-col gap-1.5 min-w-0">
                 <span className="text-[10.5px] font-semibold text-brand-700 dark:text-brand-300">Tienda Inglesa</span>
                 <FotoCadena src={rel.ti_foto} alt={rel.ti_nombre} className="w-full h-24" />
-                <p className="text-xs font-semibold leading-snug text-slate-800 dark:text-slate-100 line-clamp-2 min-h-[2rem]" title={rel.ti_nombre}>{rel.ti_nombre}</p>
+                {/* Como en las otras cadenas: el nombre lleva a la página del producto en la web de Tienda. */}
+                <a
+                  href={linkDeTienda(rel.ti_sku)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-semibold leading-snug text-slate-800 dark:text-slate-100 hover:text-brand-600 dark:hover:text-brand-400 line-clamp-2 min-h-[2rem]"
+                  title={rel.ti_nombre}
+                >
+                  {rel.ti_nombre}
+                </a>
                 {rel.ti_precio !== null && (
                   <div className="flex items-baseline gap-1 flex-wrap mt-auto">
                     <span className="text-base font-bold text-slate-900 dark:text-slate-100">{fMoneyByCurrency(rel.ti_oferta ?? rel.ti_precio, rel.ti_moneda)}</span>

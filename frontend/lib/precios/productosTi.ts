@@ -61,3 +61,14 @@ export const COMO_EN_LA_FICHA: Record<string, string> = {
 export function linkWeb(url: string | null | undefined): string | undefined {
   return url && /^https?:\/\//i.test(url) ? url : undefined
 }
+
+/**
+ * El link al producto en la web de Tienda Inglesa, armado con el SKU (Ivan,
+ * 08/12/2026: «el link constructor de tienda inglesa es así
+ * http://tiendainglesa.com.uy/.p? después del signo ponés el sku y te forma el
+ * link real»): el sitio redirige a la página del producto. Sin SKU, nada.
+ */
+export function linkDeTienda(sku: string | number | null | undefined): string | undefined {
+  const limpio = String(sku ?? '').trim()
+  return /^\d+$/.test(limpio) ? `https://www.tiendainglesa.com.uy/.p?${limpio}` : undefined
+}
