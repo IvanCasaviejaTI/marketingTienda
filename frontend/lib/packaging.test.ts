@@ -2,8 +2,8 @@
  * Pruebas del tablero y el formulario de Packaging (06/12/2026).
  */
 import {
-  COLUMNAS_PACKAGING, aQuienLeToca, datosDe, datosVacios, etapaSiguiente, faltaEnElPedido, fechaCortaPackaging,
-  pedidoParaMandar, textoDeOctogonos, type SolicitudPackaging,
+  AREAS_PACKAGING, COLUMNAS_PACKAGING, aQuienLeToca, columnaPackaging, datosDe, datosVacios, etapaSiguiente,
+  faltaEnElPedido, fechaCortaPackaging, grillaDelTablero, pedidoParaMandar, textoDeOctogonos, type SolicitudPackaging,
 } from './packaging'
 
 let fallos = 0
@@ -29,6 +29,21 @@ igual('siete etapas, de Diseño a Finalizados', COLUMNAS_PACKAGING.map(c => c.es
 igual('después de Diseño viene Legales', etapaSiguiente('diseno'), 'legales')
 igual('después de Ings, Finalizados', etapaSiguiente('ings'), 'finalizados')
 igual('Finalizados es la última', etapaSiguiente('finalizados'), null)
+
+console.log('\nlas áreas, como el boceto de Mia')
+igual('cinco áreas, en el orden del boceto', AREAS_PACKAGING.map(a => a.nombre), ['Piso 13', 'Mia', 'Comercial', 'Ings', 'Finalizados'])
+igual('las áreas tienen todas las etapas, en el mismo orden', AREAS_PACKAGING.flatMap(a => a.etapas), COLUMNAS_PACKAGING.map(c => c.estado))
+igual('Piso 13: Diseño y Legales', AREAS_PACKAGING[0].etapas, ['diseno', 'legales'])
+igual('Comercial: Pendiente de validación y A proveedor', AREAS_PACKAGING[2].etapas, ['pendiente_validacion', 'a_proveedor'])
+ok('las etapas de un área llevan su color', AREAS_PACKAGING.every(a => new Set(a.etapas.map(e => columnaPackaging(e).color)).size === 1))
+ok('cada área, otro color', new Set(AREAS_PACKAGING.map(a => columnaPackaging(a.etapas[0]).color)).size === AREAS_PACKAGING.length)
+const grilla = grillaDelTablero()
+igual('siete etapas y cuatro separaciones entre áreas', grilla.columnas.split(' ').length, 11)
+igual('Piso 13 ocupa las dos primeras columnas', grilla.areas[0], { nombre: 'Piso 13', desde: 1, ocupa: 2, etapas: ['diseno', 'legales'] })
+igual('Comercial, sus dos columnas después de Mia', [grilla.etapas.pendiente_validacion, grilla.etapas.a_proveedor], [6, 7])
+igual('Finalizados es la última columna', grilla.etapas.finalizados, 11)
+ok('Finalizados es más ancha', grilla.columnas.split(' ').pop()!.includes('16rem') && grilla.columnas.split(' ')[0].includes('12rem'))
+igual('el ancho mínimo suma las etapas y las separaciones', grilla.minimoRem, 6 * 12 + 16 + 4 * 0.75)
 
 console.log('\nlos octógonos se dicen enteros')
 igual('dos', textoDeOctogonos(pedido), '2 octógonos')

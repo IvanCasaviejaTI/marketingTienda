@@ -52,10 +52,10 @@ export type SolicitudPackagingInput = Pick<SolicitudPackaging,
 >;
 
 /**
- * Las etapas del tablero de Packaging, en orden. Se ven como las columnas del
+ * Las etapas del tablero de Packaging, en orden. Las tarjetas son las del
  * tablero de las agencias (06/12/2026, Ivan: «el diseño debe ser igual al
- * trello que ya tenemos»): un punto y una línea arriba del color de la etapa,
- * un fondo suave, y debajo del nombre quién la trabaja (`grupo`).
+ * trello que ya tenemos»), y las columnas van agrupadas por área como en el
+ * boceto de Mia (08/12/2026): cada etapa lleva el color de su área (`grupo`).
  */
 export const COLUMNAS_PACKAGING: {
   estado: PackagingEstado;
@@ -72,16 +72,70 @@ export const COLUMNAS_PACKAGING: {
   destino: string;
 }[] = [
   { estado: "diseno", titulo: "Diseño", grupo: "Piso 13", color: "bg-violet-500", borde: "border-t-violet-500", fondo: "bg-violet-50 dark:bg-violet-950/30", destino: "ring-violet-600 dark:ring-violet-400" },
-  { estado: "legales", titulo: "Legales", grupo: "Piso 13", color: "bg-indigo-500", borde: "border-t-indigo-500", fondo: "bg-indigo-50 dark:bg-indigo-950/30", destino: "ring-indigo-600 dark:ring-indigo-400" },
+  { estado: "legales", titulo: "Legales", grupo: "Piso 13", color: "bg-violet-500", borde: "border-t-violet-500", fondo: "bg-violet-50 dark:bg-violet-950/30", destino: "ring-violet-600 dark:ring-violet-400" },
   { estado: "mia", titulo: "Mia", grupo: "Mia", color: "bg-sky-500", borde: "border-t-sky-500", fondo: "bg-sky-50 dark:bg-sky-950/30", destino: "ring-sky-600 dark:ring-sky-400" },
   { estado: "pendiente_validacion", titulo: "Pendiente de validación", grupo: "Comercial", color: "bg-amber-500", borde: "border-t-amber-500", fondo: "bg-amber-50 dark:bg-amber-950/30", destino: "ring-amber-600 dark:ring-amber-400" },
-  { estado: "a_proveedor", titulo: "A proveedor", grupo: "Comercial", color: "bg-orange-500", borde: "border-t-orange-500", fondo: "bg-orange-50 dark:bg-orange-950/30", destino: "ring-orange-600 dark:ring-orange-400" },
+  { estado: "a_proveedor", titulo: "A proveedor", grupo: "Comercial", color: "bg-amber-500", borde: "border-t-amber-500", fondo: "bg-amber-50 dark:bg-amber-950/30", destino: "ring-amber-600 dark:ring-amber-400" },
   { estado: "ings", titulo: "Ings", grupo: "Ings", color: "bg-teal-500", borde: "border-t-teal-500", fondo: "bg-teal-50 dark:bg-teal-950/30", destino: "ring-teal-600 dark:ring-teal-400" },
   { estado: "finalizados", titulo: "Finalizados", grupo: "Terminado", color: "bg-emerald-500", borde: "border-t-emerald-500", fondo: "bg-emerald-50 dark:bg-emerald-950/30", destino: "ring-emerald-600 dark:ring-emerald-400" },
 ];
 
 export function columnaPackaging(estado: PackagingEstado) {
   return COLUMNAS_PACKAGING.find((c) => c.estado === estado) ?? COLUMNAS_PACKAGING[0];
+}
+
+/**
+ * Las áreas del tablero, de izquierda a derecha, como en el boceto de Mia
+ * (Escritorio/Mia, 08/12/2026): Piso 13 (Diseño y Legales), Mia, Comercial
+ * (Pendiente de validación y A proveedor), Ings y la columna de Finalizados,
+ * más ancha. Un área con dos etapas tiene su nombre arriba de las dos; una
+ * con una sola, el nombre ocupa las dos filas del encabezado.
+ */
+export const AREAS_PACKAGING: { nombre: string; etapas: PackagingEstado[] }[] = [
+  { nombre: "Piso 13", etapas: ["diseno", "legales"] },
+  { nombre: "Mia", etapas: ["mia"] },
+  { nombre: "Comercial", etapas: ["pendiente_validacion", "a_proveedor"] },
+  { nombre: "Ings", etapas: ["ings"] },
+  { nombre: "Finalizados", etapas: ["finalizados"] },
+];
+
+/** El ancho mínimo de una etapa y el de Finalizados, que en el boceto es más ancha. */
+const ANCHO_ETAPA = 12;
+const ANCHO_FINALIZADOS = 16;
+/** La separación entre un área y la otra (entre las etapas de un área, una raya). */
+const ENTRE_AREAS = 0.75;
+
+/**
+ * Dónde va cada cosa en la grilla del tablero: las columnas (`columnas`, para
+ * grid-template-columns, con una separación angosta entre áreas), la línea
+ * donde empieza y cuántas columnas ocupa cada área y cada etapa, y el ancho
+ * mínimo de todo en rem (si no entra, el tablero se desliza de costado).
+ */
+export function grillaDelTablero(): {
+  columnas: string;
+  minimoRem: number;
+  areas: { nombre: string; desde: number; ocupa: number; etapas: PackagingEstado[] }[];
+  etapas: Record<PackagingEstado, number>;
+} {
+  const pistas: string[] = [];
+  let minimoRem = 0;
+  const areas: { nombre: string; desde: number; ocupa: number; etapas: PackagingEstado[] }[] = [];
+  const etapas = {} as Record<PackagingEstado, number>;
+  AREAS_PACKAGING.forEach((area, i) => {
+    if (i > 0) {
+      pistas.push(`${ENTRE_AREAS}rem`);
+      minimoRem += ENTRE_AREAS;
+    }
+    const desde = pistas.length + 1;
+    for (const estado of area.etapas) {
+      etapas[estado] = pistas.length + 1;
+      const ancha = estado === "finalizados";
+      pistas.push(ancha ? `minmax(${ANCHO_FINALIZADOS}rem,1.5fr)` : `minmax(${ANCHO_ETAPA}rem,1fr)`);
+      minimoRem += ancha ? ANCHO_FINALIZADOS : ANCHO_ETAPA;
+    }
+    areas.push({ nombre: area.nombre, desde, ocupa: area.etapas.length, etapas: area.etapas });
+  });
+  return { columnas: pistas.join(" "), minimoRem, areas, etapas };
 }
 
 /** La etapa que sigue (null en Finalizados): el botón principal de la ficha. */
