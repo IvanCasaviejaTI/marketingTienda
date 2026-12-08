@@ -50,6 +50,19 @@ export function cambioDesde(it: ConPrecioAnterior, dia: string): boolean {
   return cuando !== null && cuando >= dia
 }
 
+/**
+ * Lo que se le manda al servidor para reactivar una lista finalizada (Ivan,
+ * 08/12/2026: la finalizó sin querer). Si su fecha de fin ya pasó, queda sin
+ * límite: si no, el chequeo diario la volvería a finalizar esa misma noche.
+ */
+export function alReactivar(
+  fechaFin: string | null,
+  ahora: Date = new Date(),
+): { estado: 'activa'; fecha_fin?: null } {
+  const hoy = diaUy(ahora)
+  return fechaFin && hoy && fechaFin.slice(0, 10) < hoy ? { estado: 'activa', fecha_fin: null } : { estado: 'activa' }
+}
+
 /** Primero los que cumplen, cada grupo en el orden que tenía. */
 export function primero<T>(xs: T[], va: (x: T) => boolean): T[] {
   return [...xs.filter(va), ...xs.filter((x) => !va(x))]
