@@ -1,13 +1,13 @@
 # Ivan decide desde el mail del informe nocturno (docs/equipo-nocturno).
 #
 # Cuando responde el mail, GitHub lo guarda como un comentario suyo en el
-# issue del informe. Desde el 01/12/2026 hay DOS pasos, cada uno con su palabra
-# clave en la primera línea (Ivan: «yo primero tengo que dar el ok para que lo
-# cargues en pruebas […] te doy el ok final para que lo cargues a producción»):
+# issue del informe. Cada palabra clave va en la primera línea. Desde el
+# 08/12/2026 A PRODUCCIÓN publica de una (Ivan, 03/12: «si yo decido que vaya a
+# produccion de una se va de una»); A PRUEBAS queda para verlo antes, si quiere:
 #   - "A PRUEBAS": le pone al PR la etiqueta `a-pruebas` y rearma el entorno
 #     de pruebas (armar-pruebas.yml), que solo junta los PR con esa etiqueta.
-#   - "A PRODUCCIÓN": mergea el PR, SOLO si ya pasó por pruebas (tiene la
-#     etiqueta) y todas las pruebas automáticas están en verde.
+#   - "A PRODUCCIÓN": mergea el PR si todas las pruebas automáticas están en
+#     verde, haya pasado o no por pruebas.
 #   - "no": cierra el PR (la rama queda: así Sofía sabe que ya se propuso).
 #   - "ok", "dale", "sí": ya no publican; se le recuerdan las dos palabras.
 # Cada palabra clave tiene que ser TODA la primera línea: «No, todavía no» o
@@ -16,10 +16,10 @@
 # el repo es público y cualquiera puede comentar.
 #
 # A PRUEBAS espera a que el PR entre de verdad a `pruebas` antes de decir
-# «listo». A PRODUCCIÓN publica solo si ESA MISMA versión del PR está en
-# `pruebas` (si quedó afuera o cambió después, no) y mergea exactamente ese
-# commit; los checks de «Armar pruebas» (armar, soltar) no cuentan, y tiene
-# que haber al menos una prueba terminada. NO también le saca la etiqueta.
+# «listo». A PRODUCCIÓN mergea exactamente la versión cuyas pruebas miró (si
+# el PR cambió en el medio, GitHub no la mergea); los checks de «Armar pruebas»
+# (armar, soltar) no cuentan, y tiene que haber al menos una prueba terminada.
+# NO también le saca la etiqueta.
 # Solo cuentan los avisos que abrió el bot (informe-nocturno.yml): el repo es
 # público y cualquiera podría abrir un issue que imite un aviso.
 #
@@ -77,8 +77,8 @@ jobs:
 
             const decir = (body) => github.rest.issues.createComment({ owner, repo, issue_number: aviso.number, body });
             if (esOkViejo) {
-              await decir("Desde el 01/12/2026 «ok» no publica nada. Respondé **A PRUEBAS** para subirlo al entorno de pruebas, " +
-                          "y después de verlo **A PRODUCCIÓN** para publicarlo (o **NO** para descartarlo).");
+              await decir("«ok» no publica nada. Respondé **A PRODUCCIÓN** para publicarlo, **A PRUEBAS** si querés verlo antes " +
+                          "en el entorno de pruebas, o **NO** para descartarlo.");
               return;
             }
             if (!aPruebas && !aProduccion && !esNo) {
@@ -97,7 +97,6 @@ jobs:
               await decir(`No encontré un PR abierto de la rama \`${rama}\`: no hice nada.`);
               return;
             }
-            const tieneEtiqueta = (pr.labels || []).some((l) => l.name === "a-pruebas");
             // ¿Ese commit del PR está adentro de la rama pruebas? «ahead» o
             // «identical» = pruebas lo contiene.
             const estaEnPruebas = async (sha) => {
@@ -144,17 +143,10 @@ jobs:
               return;
             }
 
-            // A PRODUCCIÓN: solo si ya pasó por pruebas (esta misma versión), y con todo en verde.
-            if (!tieneEtiqueta) {
-              await decir(`Primero tiene que pasar por pruebas: respondé **A PRUEBAS** (PR #${pr.number}). No publiqué nada.`);
-              return;
-            }
+            // A PRODUCCIÓN: de una, haya pasado o no por pruebas, con todo en verde
+            // (Ivan, 03/12/2026: «si yo decido que vaya a produccion de una se va de una»;
+            // confirmado el 08/12/2026: «sí a la producción»).
             const sha = pr.head.sha;
-            if (!(await estaEnPruebas(sha))) {
-              await decir(`No lo publiqué: esta versión del PR #${pr.number} no está en el entorno de pruebas ` +
-                          `(quedó afuera, o cambió después de que lo mandaste). Respondé **A PRUEBAS** para mandarlo de nuevo. Detalle: ${resumenPruebas}`);
-              return;
-            }
             // Los checks de «Armar pruebas» (armar, soltar) y los del aviso por GitHub
             // (avisar, cerrar) no prueban el PR: no cuentan.
             const corridas = (await github.paginate(github.rest.checks.listForRef, { owner, repo, ref: sha, per_page: 100 }))
@@ -181,7 +173,7 @@ jobs:
             }
 
             try {
-              // Exactamente el commit que se vio en pruebas: si cambió, GitHub no lo mergea.
+              // Exactamente el commit cuyas pruebas se miraron: si cambió, GitHub no lo mergea.
               await github.rest.pulls.merge({ owner, repo, pull_number: pr.number, merge_method: "merge", sha });
             } catch (e) {
               await decir(`No lo pude publicar (PR #${pr.number}): ${e.message}`);
