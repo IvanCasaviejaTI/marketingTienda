@@ -7,7 +7,8 @@ import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import { hasPermission } from "@/lib/permissions";
 import { cambioDesde, diaCorto, diaDelLink, primero } from "@/lib/precios/cambios";
-import { cambio } from "@/lib/precios/relacionados";
+import { cambio, filasDeRelaciones } from "@/lib/precios/relacionados";
+import { linkDeTienda } from "@/lib/precios/productosTi";
 import { CadenaBadge } from "@/components/precios/cadenaConfig";
 import CompartirListaModal from "@/components/precios/CompartirListaModal";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
@@ -252,6 +253,18 @@ export default function ListasMonitoreoPage() {
     } finally {
       setExportando(null);
     }
+  }
+
+  /** Las relaciones de la lista en un Excel, una fila por par, para revisarlas (Ivan, 08/12/2026). */
+  function bajarRelaciones(lista: WatchlistConItems) {
+    const filas = filasDeRelaciones(lista.relaciones ?? [], lista.items, linkDeTienda);
+    const ws = XLSX.utils.json_to_sheet(filas);
+    ws["!cols"] = [{ wch: 10 }, { wch: 10 }, { wch: 40 }, { wch: 10 }, { wch: 8 }, { wch: 16 }, { wch: 36 },
+      { wch: 12 }, { wch: 14 }, { wch: 40 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Relaciones");
+    const nombreArchivo = lista.nombre.trim().replace(/[^a-zA-Z0-9]+/g, "_").slice(0, 40) || "lista";
+    XLSX.writeFile(wb, `relaciones_${nombreArchivo}.xlsx`);
   }
 
   if (listas === null) {
@@ -500,6 +513,17 @@ export default function ListasMonitoreoPage() {
               >
                 {exportando === lista.id ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
                 {t("precios.downloadExcel")}
+              </button>
+            )}
+
+            {(lista.relaciones?.length ?? 0) > 0 && (
+              <button
+                onClick={() => bajarRelaciones(lista)}
+                title={t("precios.relacionados.bajarRelacionesAyuda")}
+                className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25 transition-colors shrink-0"
+              >
+                <Download size={13} />
+                {t("precios.relacionados.bajarRelaciones")}
               </button>
             )}
 

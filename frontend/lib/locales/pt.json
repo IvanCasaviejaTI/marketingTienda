@@ -1614,6 +1614,8 @@
       "quedaronSinPar_other": "{{count}} ficaram sem produto da Tienda: estão abaixo, para buscar à mão",
       "errorLista": "Não foi possível relacionar a lista.",
       "paraRevisarAyuda": "A Doña Tina disse que é o mesmo produto sem ver as duas fotos: uma pessoa tem que confirmar.",
+      "bajarRelaciones": "Baixar relações (Excel)",
+      "bajarRelacionesAyuda": "Todas as relações desta lista, uma linha por par, com os links e as fotos para revisá-las.",
       "cargarArchivo": "Carregar relações (arquivo)",
       "cargarArchivoAyuda": "Só administradores: o arquivo de propostas da execução em massa (propuestas.jsonl) entra nesta lista. Carregar duas vezes não duplica nada.",
       "cargarArchivoLista": "Lista",
