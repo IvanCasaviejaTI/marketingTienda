@@ -140,6 +140,23 @@ def test_la_corrida_entera_deja_lo_mismo_que_la_nube_y_borra_lo_pesado(falsos, t
     assert not list(trabajo.glob("*.jsonl*")) and not list((trabajo / "excel").glob("*.xlsx"))
 
 
+def test_el_resumen_y_el_liviano_se_guardan_apenas_estan(falsos, monkeypatch, tmp_path):
+    """Si lo que sigue no llega (el tope, un reinicio, un error), lo esencial para el mail ya quedó."""
+    almacen = alm.AlmacenLocal(tmp_path / "storage")
+    antes = pe.Corrida.correr
+
+    def correr(self, args, tope_s, salida=None):
+        if args[0].endswith("scrapeo_por_sucursal.py"):
+            raise RuntimeError("se cortó")
+        return antes(self, args, tope_s, salida)
+    monkeypatch.setattr(pe.Corrida, "correr", correr)
+    with pytest.raises(RuntimeError):
+        pe.correr(FECHA, tmp_path / "trabajo", almacen)
+    assert almacen.leer_json(alm.clave(FECHA, "resumen"))["total_productos"] == 20
+    assert almacen.leer(alm.clave(FECHA, "liviano"))[:2] == b"PK"
+    assert almacen.leer(alm.clave(FECHA, "veredicto")) is None
+
+
 def test_con_la_clave_sube_los_excel_y_guarda_los_links_y_el_bloque_del_mail(falsos, tmp_path):
     almacen = _ConStorage(tmp_path / "storage")
     estado = pe.correr(FECHA, tmp_path / "trabajo", almacen)

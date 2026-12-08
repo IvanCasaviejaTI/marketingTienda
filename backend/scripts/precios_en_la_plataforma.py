@@ -236,6 +236,9 @@ def entregar(c: Corrida, fecha: str, parcial: bool, almacen: alm.Almacen) -> dic
     c.anotar(f"=== Excel liviano {_hora()}")
     paso("liviano", ["scripts/scrapeo_liviano.py", "--dir", str(t), "--excel", str(liviano)], "liviano.log",
          "no se pudo armar el Excel liviano")
+    # Lo esencial para el mail, ya: si lo que sigue no llega (el tope, un reinicio), el resumen y el
+    # adjunto quedan guardados igual.
+    guardados = guardar(almacen, fecha, t, liviano, ("resumen", "liviano"))
     c.anotar(f"=== Excel por sucursal {_hora()}")
     paso("por_sucursal", ["scripts/scrapeo_por_sucursal.py", "--dir", str(t), "--fecha", fecha], "por_sucursal.log",
          "no se pudo armar el Excel por sucursal")
@@ -262,7 +265,8 @@ def entregar(c: Corrida, fecha: str, parcial: bool, almacen: alm.Almacen) -> dic
     rc = c.correr(["scripts/archivos_del_mail.py", "--dir", str(t), "--salida", str(t / "archivos.md")],
                   _tope_paso(c), t / "archivos.log")
     pasos["archivos"] = {"rc": rc}
-    return {"pasos": pasos, "liviano": liviano}
+    guardados += guardar(almacen, fecha, t, liviano, ("veredicto", "links", "archivos"))
+    return {"pasos": pasos, "guardados": guardados}
 
 
 def _leer_json(ruta: Path):
@@ -272,11 +276,13 @@ def _leer_json(ruta: Path):
         return None
 
 
-def guardar(almacen: alm.Almacen, fecha: str, t: Path, liviano: Path) -> list[str]:
-    """Lo que baja la rutina. Devuelve qué se guardó."""
+def guardar(almacen: alm.Almacen, fecha: str, t: Path, liviano: Path, cuales: tuple[str, ...]) -> list[str]:
+    """Lo que baja la rutina (los que estén de `cuales`). Devuelve qué se guardó."""
+    rutas = {"resumen": t / "resumen_semana.json", "veredicto": t / "veredicto.json",
+             "links": t / "excel" / "links.json", "archivos": t / "archivos.md", "liviano": liviano}
     guardados = []
-    for que, ruta in (("resumen", t / "resumen_semana.json"), ("veredicto", t / "veredicto.json"),
-                      ("links", t / "excel" / "links.json"), ("archivos", t / "archivos.md"), ("liviano", liviano)):
+    for que in cuales:
+        ruta = rutas[que]
         if ruta.is_file():
             almacen.guardar(alm.clave(fecha, que), ruta.read_bytes())
             guardados.append(que)
@@ -302,7 +308,7 @@ def correr(fecha: str, trabajo: Path, almacen: alm.Almacen, cadenas: list[str] |
         hecho = entregar(c, fecha, parcial=bool(cadenas), almacen=almacen)
     finally:
         c.cerrar()
-    guardados = guardar(almacen, fecha, trabajo, hecho["liviano"])
+    guardados = sorted(hecho["guardados"], key=list(alm.ARCHIVOS).index)
     borrados = alm.limpiar(almacen, dt.date.fromisoformat(fecha))
 
     veredicto = _leer_json(trabajo / "veredicto.json") or {}
