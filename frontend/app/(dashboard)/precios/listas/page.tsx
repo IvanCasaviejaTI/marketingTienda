@@ -1,21 +1,28 @@
 "use client";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import * as XLSX from "xlsx";
-import { relacionadosApi, watchlistApi, type WatchlistConItems } from "@/lib/api";
+import { relacionadosApi, watchlistApi, type Relacion, type WatchlistConItems } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import { hasPermission } from "@/lib/permissions";
-import { alReactivar, cambioDesde, diaCorto, diaDelLink, primero } from "@/lib/precios/cambios";
-import { cambio, filasDeRelaciones } from "@/lib/precios/relacionados";
+import { alReactivar, diaCorto, diaDelLink, primero } from "@/lib/precios/cambios";
+import {
+  avisaElProducto, avisaLaLista, cambioAvisado, conAvisosDeLaLista, conAvisosDelProducto, distintosDeLaLista,
+} from "@/lib/precios/avisos";
+import { abrir, alternar, estaAbierta, listaDelLink, pestanaDe, type Elegidas, type Pestana } from "@/lib/precios/plegadas";
+import {
+  agruparPorRelacion, cambio, coincideLaLista, filasDeRelaciones, relacionesALaVista, VISTA_DE_SIEMPRE, type VistaRelaciones,
+} from "@/lib/precios/relacionados";
 import { linkDeTienda } from "@/lib/precios/productosTi";
 import { CadenaBadge } from "@/components/precios/cadenaConfig";
 import CompartirListaModal from "@/components/precios/CompartirListaModal";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
+import CampanitaDeAvisos from "@/components/precios/CampanitaDeAvisos";
 import Relacionadas from "@/components/precios/Relacionadas";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
-  Loader2, Star, Trash2, ExternalLink, ClipboardList, Share2, CalendarClock,
+  Loader2, Star, Trash2, ExternalLink, ClipboardList, Share2, CalendarClock, ChevronRight,
   CheckCircle2, LogOut, Download, Pencil, X, Check, Link2, Search, Sparkles, Upload, ArrowDown, ArrowUp, ArrowDownUp, ArrowLeftRight, RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -23,7 +30,7 @@ import { useTranslation } from "react-i18next";
 
 // «relacionadas» (03/12/2026): las listas de productos de Tienda Inglesa con
 // sus pares de las otras cadenas (ver components/precios/Relacionadas.tsx).
-type Tab = "mias" | "compartidas" | "relacionadas" | "finalizadas";
+type Tab = Pestana;
 
 /** Lee `?cambios=2026-12-07` de la dirección (el botón del mail del resumen
  *  de precios y los avisos de la campanita): también cuando ya se estaba en
@@ -31,6 +38,14 @@ type Tab = "mias" | "compartidas" | "relacionadas" | "finalizadas";
 function LeerCambios({ onDia }: { onDia: (dia: string | null) => void }) {
   const valor = useSearchParams().get("cambios");
   useEffect(() => { onDia(diaDelLink(valor)); }, [valor, onDia]);
+  return null;
+}
+
+/** Lee `?lista=12` (un aviso que habla de una lista): llega abierta, también
+ *  si ya se estaba en la página. */
+function LeerLista({ onLista }: { onLista: (id: number | null) => void }) {
+  const valor = useSearchParams().get("lista");
+  useEffect(() => { onLista(listaDelLink(valor)); }, [valor, onLista]);
   return null;
 }
 
@@ -68,6 +83,21 @@ export default function ListasMonitoreoPage() {
   // marcados (Ivan, 07/12/2026), en la pestaña que los tiene.
   const [cambiosDesde, setCambiosDesde] = useState<string | null>(null);
   const [pestanaElegidaPara, setPestanaElegidaPara] = useState<string | null>(null);
+  // Las listas arrancan plegadas (Ivan, 08/12/2026): se abren al tocar su
+  // encabezado o con el link que apunta a ellas (lib/precios/plegadas.ts).
+  const [abiertas, setAbiertas] = useState<Elegidas>({});
+  const [listaPedida, setListaPedida] = useState<number | null>(null);
+  // La campanita que se está guardando (de la lista o de un producto de Tienda).
+  const [cambiandoAvisos, setCambiandoAvisos] = useState<{ lista: number; relacion: number | null } | null>(null);
+  // El filtro y el orden por coincidencia de cada lista relacionada (Ivan,
+  // 08/12/2026): se eligen adentro de la lista y el Excel baja lo mismo.
+  const [vistas, setVistas] = useState<Record<number, VistaRelaciones>>({});
+  const vistaDe = (id: number) => vistas[id] ?? VISTA_DE_SIEMPRE;
+  // En Relacionadas, las que tienen lo que se busca se abren solas (también
+  // con el link de un producto, ?codigo=R-000123).
+  const buscadas = useMemo(() => new Set(
+    (listas ?? []).filter((l) => l.tipo === "relacionada" && coincideLaLista(filtro, l.relaciones ?? [], l.items)).map((l) => l.id),
+  ), [listas, filtro]);
 
   // En el celular no entran las cuatro pestañas: la elegida se corre a la
   // vista (solo de costado, sin mover la página).
@@ -90,14 +120,57 @@ export default function ListasMonitoreoPage() {
 
   // Con el link de los cambios, se abre la pestaña que los tiene: primero
   // las relacionadas (Ivan: «todas las listas relacionadas que tienen
-  // productos que cambiaron de precio las muestro arriba del todo»). Una vez
-  // por link: después la persona cambia de pestaña como quiera.
+  // productos que cambiaron de precio las muestro arriba del todo»), y se
+  // abren las listas con cambios. Solo lo que se avisó: lo que la persona
+  // apagó no está en el mail ni se destaca acá. Una vez por link: después la
+  // persona cambia de pestaña y las abre y cierra como quiera.
   if (listas && cambiosDesde && pestanaElegidaPara !== cambiosDesde) {
     setPestanaElegidaPara(cambiosDesde);
-    const conCambios = listas.filter((l) => l.estado === "activa" && l.items.some((it) => cambioDesde(it, cambiosDesde)));
+    const conCambios = listas.filter((l) => l.estado === "activa" && l.items.some((it) => cambioAvisado(l, it, cambiosDesde)));
     if (conCambios.some((l) => l.tipo === "relacionada")) setTab("relacionadas");
     else if (conCambios.some((l) => l.es_propia)) setTab("mias");
     else if (conCambios.length) setTab("compartidas");
+    setAbiertas((prev) => abrir(prev, conCambios.map((l) => l.id)));
+  }
+  if (listas && listaPedida !== null) {
+    setListaPedida(null);
+    const pedida = listas.find((l) => l.id === listaPedida);
+    if (pedida) {
+      setTab(pestanaDe(pedida));
+      setAbiertas((prev) => abrir(prev, [pedida.id]));
+    }
+  }
+
+  /** Tocar el encabezado de una lista: se abre o se cierra. */
+  function plegar(id: number, seVeiaAbierta: boolean) {
+    setAbiertas((prev) => alternar(prev, id, seVeiaAbierta));
+  }
+
+  /** La campanita de una lista o, en una relacionada, la de un producto de
+   *  Tienda (Ivan, 08/12/2026). Cambia al toque; si el servidor no la
+   *  guarda, vuelve como estaba. */
+  async function cambiarAvisos(lista: WatchlistConItems, rel: Relacion | null = null) {
+    const antes = rel ? avisaElProducto(lista, rel.id) : avisaLaLista(lista);
+    const ahora = !antes;
+    const poner = (l: WatchlistConItems, valor: boolean) =>
+      rel ? conAvisosDelProducto(l, rel.id, valor) : conAvisosDeLaLista(l, valor);
+    const cual = { lista: lista.id, relacion: rel?.id ?? null };
+    setCambiandoAvisos(cual);
+    setListas((prev) => prev?.map((l) => (l.id === lista.id ? poner(l, ahora) : l)) ?? null);
+    try {
+      const { data } = rel ? await relacionadosApi.avisos(rel.id, ahora) : await watchlistApi.avisos(lista.id, ahora);
+      setListas((prev) => prev?.map((l) => (
+        l.id === lista.id ? { ...l, avisos: data.avisos, avisos_relaciones: data.avisos_relaciones } : l
+      )) ?? null);
+      toast.success(rel
+        ? t(ahora ? "precios.avisos.productoPrendido" : "precios.avisos.productoApagado", { codigo: rel.codigo })
+        : t(ahora ? "precios.avisos.listaPrendida" : "precios.avisos.listaApagada", { lista: lista.nombre }));
+    } catch (e) {
+      setListas((prev) => prev?.map((l) => (l.id === lista.id ? poner(l, antes) : l)) ?? null);
+      toast.error(extractErrorDetail(e, t("precios.avisos.error")));
+    } finally {
+      setCambiandoAvisos((c) => (c === cual ? null : c));
+    }
   }
 
   function quitarCambios() {
@@ -147,6 +220,7 @@ export default function ListasMonitoreoPage() {
       if (data.relacionados > 0) {
         toast.success(t("precios.relacionados.listaRelacionada", { count: data.relacionados, relaciones: data.relaciones.length }));
         setTab("relacionadas");
+        setAbiertas((prev) => abrir(prev, [lista.id]));
       } else {
         toast.info(t("precios.relacionados.listaSinPares"));
       }
@@ -269,16 +343,33 @@ export default function ListasMonitoreoPage() {
     }
   }
 
-  /** Las relaciones de la lista en un Excel, una fila por par, para revisarlas (Ivan, 08/12/2026). */
+  /** Las relaciones de la lista como se ven en Relacionadas: el buscador, el
+   *  filtro y el orden por coincidencia y, con el link de los cambios,
+   *  primero las que cambiaron (lo mismo que dibuja Relacionadas). */
+  function relacionesQueSeVen(lista: WatchlistConItems) {
+    return relacionesALaVista(lista.relaciones ?? [], agruparPorRelacion(lista.items), filtro, vistaDe(lista.id),
+      cambiosDesde ? (pares) => pares.some((it) => cambioAvisado(lista, it, cambiosDesde)) : undefined);
+  }
+
+  /** Las relaciones de la lista en un Excel, una fila por par, para revisarlas
+   *  (Ivan, 08/12/2026). Baja lo que se ve: con la búsqueda, el filtro y el
+   *  orden por coincidencia («descargar en un Excel también las cosas con
+   *  score bajo o las cosas con score alto»); sin nada de eso, todas. */
   function bajarRelaciones(lista: WatchlistConItems) {
-    const filas = filasDeRelaciones(lista.relaciones ?? [], lista.items, linkDeTienda);
+    const lasQueSeVen = relacionesQueSeVen(lista);
+    if (lasQueSeVen.length === 0) {
+      toast.info(t("precios.relacionados.bajarNada"));
+      return;
+    }
+    const filas = filasDeRelaciones(lasQueSeVen, lista.items, linkDeTienda);
     const ws = XLSX.utils.json_to_sheet(filas);
     ws["!cols"] = [{ wch: 10 }, { wch: 10 }, { wch: 40 }, { wch: 10 }, { wch: 8 }, { wch: 16 }, { wch: 36 },
       { wch: 12 }, { wch: 14 }, { wch: 40 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Relaciones");
     const nombreArchivo = lista.nombre.trim().replace(/[^a-zA-Z0-9]+/g, "_").slice(0, 40) || "lista";
-    XLSX.writeFile(wb, `relaciones_${nombreArchivo}.xlsx`);
+    const rangos = vistaDe(lista.id).rangos;
+    XLSX.writeFile(wb, `relaciones_${nombreArchivo}${rangos.length ? `_coincidencia_${rangos.join("_")}` : ""}.xlsx`);
   }
 
   if (listas === null) {
@@ -299,7 +390,7 @@ export default function ListasMonitoreoPage() {
 
   const deLaPestana = tab === "mias" ? mias : tab === "compartidas" ? compartidas : tab === "relacionadas" ? relacionadas : finalizadas;
   const cambiaron = (l: WatchlistConItems) =>
-    cambiosDesde && l.estado === "activa" ? l.items.filter((it) => cambioDesde(it, cambiosDesde)).length : 0;
+    cambiosDesde && l.estado === "activa" ? l.items.filter((it) => cambioAvisado(l, it, cambiosDesde)).length : 0;
   const visibles = cambiosDesde ? primero(deLaPestana, (l) => cambiaron(l) > 0) : deLaPestana;
   const cuantosCambiaron = visibles.reduce((n, l) => n + cambiaron(l), 0);
 
@@ -360,6 +451,7 @@ export default function ListasMonitoreoPage() {
       </div>
 
       <Suspense fallback={null}><LeerCambios onDia={setCambiosDesde} /></Suspense>
+      <Suspense fallback={null}><LeerLista onLista={setListaPedida} /></Suspense>
 
       {cambiosDesde && tab !== "finalizadas" && (
         <div role="status" className="card px-4 py-3 flex items-center gap-3 flex-wrap border-amber-300 bg-amber-50/70 dark:border-amber-800/60 dark:bg-amber-950/30">
@@ -456,30 +548,51 @@ export default function ListasMonitoreoPage() {
         </div>
       )}
 
-      {visibles.map((lista) => (
+      {visibles.map((lista) => {
+        // Plegada al entrar (Ivan, 08/12/2026): se ve el encabezado y al
+        // tocarlo se abre. La abre sola el link que apunta a ella o, en
+        // Relacionadas, que tenga lo que se busca.
+        const abierta = estaAbierta(abiertas, lista.id, buscadas.has(lista.id));
+        const contenido = `lista-${lista.id}`;
+        const avisa = avisaLaLista(lista);
+        const distintos = esRelacionada(lista) ? distintosDeLaLista(lista, lista.relaciones ?? []) : 0;
+        // Con la búsqueda o el filtro por coincidencia, el Excel dice cuántas baja.
+        const filtrada = esRelacionada(lista) && (filtro.trim() !== "" || vistaDe(lista.id).rangos.length > 0);
+        const cuantasSeVen = filtrada ? relacionesQueSeVen(lista).length : 0;
+        return (
         <div key={lista.id} className="card overflow-hidden">
-          <div className="flex items-center gap-2.5 px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex-wrap">
-            {esRelacionada(lista) ? <Link2 size={15} className="text-brand-500 shrink-0" /> : <ClipboardList size={15} className="text-brand-500 shrink-0" />}
-            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{lista.nombre}</p>
-            <span className="text-xs text-slate-400 shrink-0">{t("precios.listas.productCount", { count: lista.items.length })}</span>
-            {cambiaron(lista) > 0 && (
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 shrink-0">
-                {t("precios.cambios.enLaLista", { count: cambiaron(lista) })}
-              </span>
-            )}
+          <div className={`flex items-center gap-2.5 px-5 py-2.5 flex-wrap ${abierta ? "border-b border-slate-100 dark:border-slate-800" : ""}`}>
+            {/* Todo el encabezado, menos sus botones, abre y cierra la lista. */}
+            <button
+              type="button"
+              onClick={() => plegar(lista.id, abierta)}
+              aria-expanded={abierta}
+              aria-controls={contenido}
+              className="flex items-center gap-2.5 flex-wrap flex-auto min-w-0 -ml-2 px-2 py-1.5 rounded-lg text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+            >
+              <ChevronRight size={16} aria-hidden className={`text-slate-400 shrink-0 transition-transform ${abierta ? "rotate-90" : ""}`} />
+              {esRelacionada(lista) ? <Link2 size={15} className="text-brand-500 shrink-0" aria-hidden /> : <ClipboardList size={15} className="text-brand-500 shrink-0" aria-hidden />}
+              <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate min-w-0">{lista.nombre}</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">{t("precios.listas.productCount", { count: lista.items.length })}</span>
+              {cambiaron(lista) > 0 && (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 shrink-0">
+                  {t("precios.cambios.enLaLista", { count: cambiaron(lista) })}
+                </span>
+              )}
 
-            {!lista.es_propia && lista.compartida_por && (
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300 shrink-0 flex items-center gap-1">
-                <Share2 size={10} />
-                {t("precios.listas.sharedBy", { name: lista.compartida_por })}
-              </span>
-            )}
+              {!lista.es_propia && lista.compartida_por && (
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300 shrink-0 flex items-center gap-1">
+                  <Share2 size={10} aria-hidden />
+                  {t("precios.listas.sharedBy", { name: lista.compartida_por })}
+                </span>
+              )}
 
-            {lista.estado === "finalizada" && (
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-600 dark:text-slate-300 shrink-0">
-                {t("precios.listas.finishedBadge")}
-              </span>
-            )}
+              {lista.estado === "finalizada" && (
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-600 dark:text-slate-300 shrink-0">
+                  {t("precios.listas.finishedBadge")}
+                </span>
+              )}
+            </button>
 
             {editandoFechaId === lista.id ? (
               <div className="flex items-center gap-1 shrink-0">
@@ -517,7 +630,21 @@ export default function ListasMonitoreoPage() {
               </button>
             )}
 
-            <div className="flex-1" />
+            {/* Sus avisos (Ivan, 08/12/2026): de cada persona, también en una
+                compartida. Una finalizada no se chequea: no hay qué avisar. */}
+            {lista.estado === "activa" && (
+              <CampanitaDeAvisos
+                prendida={avisa}
+                guardando={cambiandoAvisos?.lista === lista.id && cambiandoAvisos.relacion === null}
+                onCambiar={() => cambiarAvisos(lista)}
+                ayuda={t(avisa ? "precios.avisos.listaAyudaPrendida" : "precios.avisos.listaAyudaApagada")}
+              />
+            )}
+            {lista.estado === "activa" && distintos > 0 && (
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+                {t(avisa ? "precios.avisos.productosSinAvisos" : "precios.avisos.productosConAvisos", { count: distintos })}
+              </span>
+            )}
 
             {lista.estado === "finalizada" && (
               <button
@@ -533,11 +660,11 @@ export default function ListasMonitoreoPage() {
             {(lista.relaciones?.length ?? 0) > 0 && (
               <button
                 onClick={() => bajarRelaciones(lista)}
-                title={t("precios.relacionados.bajarRelacionesAyuda")}
+                title={t(filtrada ? "precios.relacionados.bajarLasQueSeVenAyuda" : "precios.relacionados.bajarRelacionesAyuda")}
                 className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25 transition-colors shrink-0"
               >
                 <Download size={13} />
-                {t("precios.relacionados.bajarRelaciones")}
+                {filtrada ? t("precios.relacionados.bajarLasQueSeVen", { count: cuantasSeVen }) : t("precios.relacionados.bajarRelaciones")}
               </button>
             )}
 
@@ -608,14 +735,22 @@ export default function ListasMonitoreoPage() {
             )}
           </div>
 
-          {esRelacionada(lista) ? (
-            <Relacionadas lista={lista} filtro={filtro} puedeIA={puedeIA} onCambio={cambiarLista} onRecargar={cargar} cambiosDesde={cambiosDesde} />
+          {/* Cerrada no se dibuja nada adentro: ni sus productos ni sus fotos. */}
+          <div id={contenido} hidden={!abierta}>
+          {abierta && (esRelacionada(lista) ? (
+            <Relacionadas
+              lista={lista} filtro={filtro} puedeIA={puedeIA} onCambio={cambiarLista} onRecargar={cargar} cambiosDesde={cambiosDesde}
+              onAvisos={(rel) => cambiarAvisos(lista, rel)}
+              guardandoAvisos={cambiandoAvisos?.lista === lista.id ? cambiandoAvisos.relacion : null}
+              vista={vistaDe(lista.id)}
+              onVista={(v) => setVistas((prev) => ({ ...prev, [lista.id]: v }))}
+            />
           ) : lista.items.length === 0 ? (
             <p className="text-xs text-slate-400 text-center py-6">{t("precios.listas.emptyList")}</p>
           ) : (
             <div className="divide-y divide-slate-50 dark:divide-slate-800">
-              {(cambiosDesde ? primero(lista.items, (it) => cambioDesde(it, cambiosDesde)) : lista.items).map((item) => {
-                const movio = cambiosDesde && cambioDesde(item, cambiosDesde) ? item.antes! : null;
+              {(cambiosDesde ? primero(lista.items, (it) => cambioAvisado(lista, it, cambiosDesde)) : lista.items).map((item) => {
+                const movio = cambiosDesde && cambioAvisado(lista, item, cambiosDesde) ? item.antes! : null;
                 // 'moneda': pasó de pesos a dólares (o al revés), no subió ni bajó.
                 const sentido = movio ? cambio({ precio_actual: item.precio_actual, moneda: item.moneda, antes: movio }) : null;
                 return (
@@ -636,7 +771,7 @@ export default function ListasMonitoreoPage() {
                     <BuscarGemelos
                       origen={{ tipo: "item", item }}
                       destino={{ watchlistId: lista.id, nombre: lista.nombre }}
-                      onGuardado={() => { cargar(); setTab("relacionadas"); }}
+                      onGuardado={(g) => { cargar(); setTab("relacionadas"); setAbiertas((prev) => abrir(prev, [g.watchlistId])); }}
                       compacto
                     />
                   )}
@@ -678,9 +813,11 @@ export default function ListasMonitoreoPage() {
                 );
               })}
             </div>
-          )}
+          ))}
+          </div>
         </div>
-      ))}
+        );
+      })}
 
       {compartiendoLista && (
         <CompartirListaModal

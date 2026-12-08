@@ -1620,6 +1620,25 @@
       "paraRevisarAyuda": "A Doña Tina disse que é o mesmo produto sem ver as duas fotos: uma pessoa tem que confirmar.",
       "bajarRelaciones": "Baixar relações (Excel)",
       "bajarRelacionesAyuda": "Todas as relações desta lista, uma linha por par, com os links e as fotos para revisá-las.",
+      "bajarLasQueSeVen_one": "Baixar 1 relação (Excel)",
+      "bajarLasQueSeVen_other": "Baixar {{count}} relações (Excel)",
+      "bajarLasQueSeVenAyuda": "As relações que aparecem nesta lista, com a busca, o filtro e a ordem por coincidência: uma linha por par, com os links e as fotos.",
+      "bajarNada": "Não há relações para baixar com essa busca ou esse filtro.",
+      "coincidenciaFiltro": "Coincidência:",
+      "coincidenciaAyuda": "A de cada relação é a do seu par mais duvidoso (o de menor coincidência).",
+      "rango": {
+        "baja": "Baixa (menos de 70 %)",
+        "media": "Média (70 a 89 %)",
+        "alta": "Alta (90 % ou mais)"
+      },
+      "ordenar": "Ordenar:",
+      "orden": {
+        "como_siempre": "Como sempre",
+        "baja_primero": "Coincidência: mais baixa primeiro",
+        "alta_primero": "Coincidência: mais alta primeiro"
+      },
+      "verTodasComoSiempre": "Ver todas, como sempre",
+      "sinResultadosCoincidencia": "Nenhuma relação desta lista com essa coincidência.",
       "cargarArchivo": "Carregar relações (arquivo)",
       "cargarArchivoAyuda": "Só administradores: o arquivo de propostas da execução em massa (propuestas.jsonl) entra nesta lista. Carregar duas vezes não duplica nada.",
       "cargarArchivoLista": "Lista",
@@ -1658,6 +1677,22 @@
       "marca": "Mudou",
       "antes": "Antes: {{precio}}",
       "otraMoneda": "mudou de moeda"
+    },
+    "avisos": {
+      "boton": "Avisos",
+      "listaAyudaPrendida": "Avisamos você (no sininho e no e-mail de resumo) quando um preço desta lista muda. Toque para desligar: os preços continuam sendo verificados. Só para você.",
+      "listaAyudaApagada": "Não avisamos você quando um preço desta lista muda (continua sendo verificado todos os dias). Toque para ligar. Só para você.",
+      "productoAyudaPrendido": "Avisamos você quando o preço deste produto muda em outra rede. Toque para desligar só para este produto.",
+      "productoAyudaApagado": "Não avisamos você quando o preço deste produto muda. Toque para ligar, mesmo com os avisos da lista desligados.",
+      "listaPrendida": "Pronto: vamos avisar você quando um preço de “{{lista}}” mudar.",
+      "listaApagada": "Pronto: não vamos avisar você sobre mudanças de preço de “{{lista}}”. Continuam sendo verificados todos os dias.",
+      "productoPrendido": "Pronto: vamos avisar você quando o preço de {{codigo}} mudar.",
+      "productoApagado": "Pronto: não vamos avisar você sobre mudanças de preço de {{codigo}}.",
+      "error": "Não foi possível mudar o aviso. Tente de novo.",
+      "productosConAvisos_one": "1 produto com avisos",
+      "productosConAvisos_other": "{{count}} produtos com avisos",
+      "productosSinAvisos_one": "1 produto sem avisos",
+      "productosSinAvisos_other": "{{count}} produtos sem avisos"
     }
   },
   "calendario": {

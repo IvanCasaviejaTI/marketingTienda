@@ -701,6 +701,30 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   "Dejar de ver esta lista"; por producto: tienda, nombre, "Último chequeo",
   precio actual, "Ver en tienda", "Dejar de seguir". Modal "Compartir lista"
   (buscar por nombre o email, quitar acceso).
+  - Listas plegadas (08/12/2026, Ivan: «una persona puede tener más de una
+    lista… que al inicio las listas estén cerradas»): cada lista arranca
+    cerrada, con su encabezado (flechita, nombre, N productos, etiquetas y
+    botones); tocarlo la abre y la cierra (`aria-expanded`). Se abren solas:
+    con `?cambios=<día>` las que tienen cambios avisados, con `?lista=<id>`
+    (el aviso de "relaciones para revisar") la suya, y en Relacionadas las
+    que tienen lo que se busca (también `?codigo=R-…`). Al guardar gemelos o
+    relacionar una lista, esa queda abierta.
+  - "Avisos" (campanita) en cada lista activa y, en Relacionadas, en cada
+    producto de Tienda (08/12/2026, Ivan: «quiero poder marcar cuál quiero
+    notificación y de cuál no quiero»). Es de cada persona, también en una
+    compartida; prendida por defecto. Lo del producto manda sobre la lista
+    (se puede apagar la lista y dejar prendidos dos productos); al lado de
+    la campanita de la lista: "N productos sin avisos" / "con avisos". Con
+    `?cambios=` solo se destaca lo que se avisó.
+  - Filtro y orden por coincidencia en cada lista relacionada (08/12/2026,
+    Ivan: «revisar lo que sea con score alto y lo que sea con score bajo»):
+    "Coincidencia:" Baja (menos de 70 %), Media (70 a 89 %) y Alta (90 % o
+    más), combinables; "Ordenar:" Como siempre / más baja primero / más alta
+    primero. La de cada relación es la de su par más dudoso; sin porcentaje
+    no entra en ningún rango y va al final. Conviven con el buscador, con lo
+    que cambió desde el día del link y con las páginas (vuelve a la 1).
+    "Bajar relaciones (Excel)" baja lo que se ve (con búsqueda o filtro dice
+    "Bajar N relaciones (Excel)").
   - Productos relacionados (desde el 03/12/2026, pedido de Santiago por
     Ivan): en cada producto de una lista, "Buscar gemelos"; en una lista
     propia y activa, "Relacionar con Tienda" (Doña Tina busca el de Tienda
@@ -733,7 +757,9 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   finalizar), `DELETE /watchlist/{id}`, `DELETE /watchlist/items/{id}`,
   `GET /watchlist/{id}/historial` (Excel en el navegador),
   `GET /watchlist/usuarios-compartibles`, `GET /watchlist/{id}/compartidos`,
-  `POST /watchlist/{id}/compartir`, `DELETE /watchlist/{id}/compartir/{userId}`.
+  `POST /watchlist/{id}/compartir`, `DELETE /watchlist/{id}/compartir/{userId}`
+  (se lleva lo que esa persona eligió de avisos), `PUT /watchlist/{id}/avisos`
+  y `PUT /relacionados/{id}/avisos` (`{avisos: bool}`; dueño o colaborador).
   Relacionadas: `POST /relacionados` (guardar; con `nueva_lista` crea la
   lista), `POST /relacionados/lista/{id}` (Relacionar con Tienda; 3 por
   minuto), `POST /relacionados/{id}/actualizar` (10 por minuto),
@@ -760,7 +786,10 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   estaba caído, corre apenas vuelve), recorre los ítems de las listas
   activas. Hasta el 07/12/2026 corría cada 24 h contadas desde el último y la
   hora se iba corriendo (los avisos llegaban a las 6 de la tarde). Los
-  cambios de precio van a la campanita uno por producto y por mail en UN
+  cambios de precio van a la campanita uno por producto (menos a quien apagó
+  los avisos de esa lista o de ese producto: tabla `preferencias_de_avisos`,
+  0107, solo lo que alguien cambió; si no le llega a nadie, ni se le pide la
+  frase a Doña Tina; el precio se guarda igual) y por mail en UN
   resumen por persona, cuando termina el chequeo (cuántos subieron y bajaron,
   en qué listas); su botón abre `/precios/listas?cambios=<día>`: la pestaña
   con cambios, esos productos primero y marcados. Desde el 03/12/2026 pide primero, por lotes y con el código
@@ -792,7 +821,9 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   En pruebas el chequeo diario está apagado: siempre "todavía sin chequear".
 - **Código:** `frontend/app/(dashboard)/precios/listas/page.tsx`,
   `components/precios/{SeguirButton,CompartirListaModal,WatchlistsContext}.tsx`,
+  `components/precios/CampanitaDeAvisos.tsx`, `lib/precios/{avisos,plegadas}.ts`,
   `routes/watchlist.py`, `services/watchlist_service.py`,
+  `services/avisos_de_listas.py`, `models/preferencia_de_aviso.py`,
   `services/scraper/por_codigo.py`. Relacionadas:
   `components/precios/{BuscarGemelos,GemelosModal,Relacionadas,FotoCadena}.tsx`,
   `lib/precios/relacionados.ts`, `routes/relacionados.py`,

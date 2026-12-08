@@ -15,6 +15,15 @@
 // cadena pasan a la nueva. Si el producto no está cargado ahí: «No está
 // cargado en esta sucursal». El selector de cada tarjeta es para MIRAR otra
 // sucursal, sin guardar: muestra solo las sucursales donde está cargado.
+//
+// Cada producto de Tienda tiene su campanita (Ivan, 08/12/2026): si a quien
+// mira le avisamos cuando cambia su precio en otra cadena. Manda sobre la de
+// la lista (ver lib/precios/avisos.ts); la guarda la página.
+//
+// Arriba, el filtro y el orden por coincidencia (Ivan, 08/12/2026: «revisar
+// lo que sea con score alto y lo que sea con score bajo»): la de cada
+// relación es la de su par más dudoso. «Bajar relaciones (Excel)», en el
+// encabezado de la lista, baja lo mismo que se ve (relacionesALaVista).
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown, ArrowLeftRight, ArrowUp, Camera, ChevronDown, ExternalLink, Loader2, RefreshCw, Trash2,
@@ -27,14 +36,18 @@ import {
 } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
-import { cambio, coincideBusqueda, estaDeOferta } from "@/lib/precios/relacionados";
-import { cambioDesde, primero } from "@/lib/precios/cambios";
+import {
+  agruparPorRelacion, alternarRango, cambio, estaDeOferta, ORDENES_DE_RELACIONES, RANGOS_DE_COINCIDENCIA, relacionesALaVista,
+  vistaCambiada, VISTA_DE_SIEMPRE, type OrdenRelaciones, type VistaRelaciones,
+} from "@/lib/precios/relacionados";
+import { avisaElProducto, cambioAvisado } from "@/lib/precios/avisos";
 import { diferenciaConTi, textoDiferencia } from "@/lib/precios/soloEste";
 import { linkDeTienda } from "@/lib/precios/productosTi";
 import { preguntar } from "@/store/preguntas";
 import { CADENA_CONFIG, CadenaBadge } from "@/components/precios/cadenaConfig";
 import FotoCadena from "@/components/precios/FotoCadena";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
+import CampanitaDeAvisos from "@/components/precios/CampanitaDeAvisos";
 import { PildoraCoincidencia } from "@/components/precios/GemelosModal";
 
 function fecha(iso: string | null | undefined, locale: string): string {
@@ -189,6 +202,60 @@ function BarraDeReferencia({ lista, onRecargar }: { lista: WatchlistConItems; on
           </label>
         );
       })}
+    </div>
+  );
+}
+
+/** Filtrar por coincidencia (Baja, Media, Alta, combinables) y ordenar por
+ *  ella. Al cambiar algo se vuelve a la primera página. */
+function BarraDeCoincidencia({ vista, onVista }: { vista: VistaRelaciones; onVista: (v: VistaRelaciones) => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="px-4 sm:px-5 py-2.5 flex items-center gap-x-4 gap-y-2 flex-wrap">
+      <div role="group" aria-label={t("precios.relacionados.coincidenciaFiltro")} className="inline-flex items-center gap-1.5 flex-wrap">
+        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400" title={t("precios.relacionados.coincidenciaAyuda")}>
+          {t("precios.relacionados.coincidenciaFiltro")}
+        </span>
+        {RANGOS_DE_COINCIDENCIA.map((r) => {
+          const tildado = vista.rangos.includes(r);
+          return (
+            <button
+              key={r}
+              type="button"
+              aria-pressed={tildado}
+              onClick={() => onVista(alternarRango(vista, r))}
+              className={`text-[11px] font-medium px-2 py-1 rounded-lg border transition-colors ${
+                tildado
+                  ? "border-brand-500 bg-brand-600/10 text-brand-700 dark:border-brand-400 dark:text-brand-300"
+                  : "border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              }`}
+            >
+              {t(`precios.relacionados.rango.${r}`)}
+            </button>
+          );
+        })}
+      </div>
+      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+        {t("precios.relacionados.ordenar")}
+        <select
+          value={vista.orden}
+          onChange={(e) => onVista({ ...vista, orden: e.target.value as OrdenRelaciones })}
+          className="text-[11px] font-normal rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-1.5 py-1"
+        >
+          {ORDENES_DE_RELACIONES.map((o) => (
+            <option key={o} value={o}>{t(`precios.relacionados.orden.${o}`)}</option>
+          ))}
+        </select>
+      </label>
+      {vistaCambiada(vista) && (
+        <button
+          type="button"
+          onClick={() => onVista(VISTA_DE_SIEMPRE)}
+          className="text-[11px] font-semibold px-2 py-1 rounded-lg text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/10"
+        >
+          {t("precios.relacionados.verTodasComoSiempre")}
+        </button>
+      )}
     </div>
   );
 }
@@ -377,7 +444,8 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar, marcada = false }: {
 }
 
 export default function Relacionadas({
-  lista, filtro, puedeIA, onCambio, onRecargar, cambiosDesde = null,
+  lista, filtro, puedeIA, onCambio, onRecargar, cambiosDesde = null, onAvisos, guardandoAvisos = null,
+  vista = VISTA_DE_SIEMPRE, onVista,
 }: {
   lista: WatchlistConItems;
   filtro: string;
@@ -389,6 +457,13 @@ export default function Relacionadas({
   onCambio: (lista: WatchlistConItems) => void;
   /** Volver a pedir todas las listas (después de guardar una relación). */
   onRecargar: () => void;
+  /** Tocar la campanita de un producto de Tienda (la guarda la página). */
+  onAvisos?: (rel: Relacion) => void;
+  /** La relación cuya campanita se está guardando. */
+  guardandoAvisos?: number | null;
+  /** El filtro y el orden por coincidencia (los guarda la página: el Excel baja lo que se ve). */
+  vista?: VistaRelaciones;
+  onVista?: (vista: VistaRelaciones) => void;
 }) {
   const { t } = useTranslation();
   const [ocupada, setOcupada] = useState<{ id: number; que: "actualizar" | "fotos" | "borrar" } | null>(null);
@@ -398,25 +473,16 @@ export default function Relacionadas({
   // Los productos de cada relación, agrupados una sola vez (antes cada
   // relación recorría todos los ítems de la lista: con el piloto, 416 × 1.432
   // en cada dibujo y en cada letra del buscador).
-  const porRelacion = useMemo(() => {
-    const m = new Map<number, WatchlistItem[]>();
-    for (const it of lista.items) {
-      if (!it.relacion_id) continue;
-      const pares = m.get(it.relacion_id);
-      if (pares) pares.push(it);
-      else m.set(it.relacion_id, [it]);
-    }
-    return m;
-  }, [lista.items]);
-  const encontradas = relaciones.filter((r) => coincideBusqueda(filtro, r, porRelacion.get(r.id) ?? []));
-  const visibles = cambiosDesde
-    ? primero(encontradas, (r) => (porRelacion.get(r.id) ?? []).some((it) => cambioDesde(it, cambiosDesde)))
-    : encontradas;
+  const porRelacion = useMemo(() => agruparPorRelacion(lista.items), [lista.items]);
+  // Las del buscador, con el filtro y el orden por coincidencia y, con el
+  // link de los cambios, primero las que cambiaron (y se avisaron).
+  const visibles = relacionesALaVista(relaciones, porRelacion, filtro, vista,
+    cambiosDesde ? (pares) => pares.some((it) => cambioAvisado(lista, it, cambiosDesde)) : undefined);
   const sueltos = lista.items.filter((it) => !it.relacion_id);
   // De a POR_PAGINA productos (Ivan, 03/12/2026: la pestaña con el piloto de
   // 416 productos dibujaba las 1.432 tarjetas y pedía todas sus fotos juntas).
   // Al buscar se vuelve a la primera página.
-  const orden = `${filtro}|${cambiosDesde ?? ""}`;
+  const orden = `${filtro}|${cambiosDesde ?? ""}|${vista.orden}|${vista.rangos.join(",")}`;
   const [pag, setPag] = useState({ orden, n: 1 });
   const paginas = Math.max(1, Math.ceil(visibles.length / POR_PAGINA));
   const pagina = Math.min(pag.orden === orden ? pag.n : 1, paginas);
@@ -505,15 +571,19 @@ export default function Relacionadas({
   return (
     <div ref={arriba} className="divide-y divide-slate-100 dark:divide-slate-800 scroll-mt-4">
       <BarraDeReferencia lista={lista} onRecargar={onRecargar} />
+      {onVista && relaciones.length > 0 && <BarraDeCoincidencia vista={vista} onVista={onVista} />}
       <Paginas actual={pagina} total={paginas} cantidad={visibles.length} onIr={irA} />
-      {filtro.trim() && visibles.length === 0 && (
-        <p className="text-xs text-slate-400 text-center py-5">{t("precios.relacionados.sinResultados")}</p>
+      {(filtro.trim() || vista.rangos.length > 0) && visibles.length === 0 && (
+        <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-5">
+          {t(filtro.trim() ? "precios.relacionados.sinResultados" : "precios.relacionados.sinResultadosCoincidencia")}
+        </p>
       )}
       {visibles.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA).map((rel) => {
         const pares = porRelacion.get(rel.id) ?? [];
         const ocupadaAca = ocupada?.id === rel.id ? ocupada.que : null;
         const ti = { sku: rel.ti_sku, nombre: rel.ti_nombre, moneda: rel.ti_moneda, precio: rel.ti_precio, oferta: rel.ti_oferta,
                      foto_chica: rel.ti_foto, foto_grande: null, gtin: rel.ti_gtin, marca: rel.ti_marca };
+        const avisa = avisaElProducto(lista, rel.id);
         return (
           <div key={rel.id} className="px-4 sm:px-5 py-4 space-y-2.5">
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -522,6 +592,14 @@ export default function Relacionadas({
               </span>
               <span className="text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">SKU {rel.ti_sku}</span>
               <span className="flex-1" />
+              {activa && onAvisos && (
+                <CampanitaDeAvisos
+                  prendida={avisa}
+                  guardando={guardandoAvisos === rel.id}
+                  onCambiar={() => onAvisos(rel)}
+                  ayuda={t(avisa ? "precios.avisos.productoAyudaPrendido" : "precios.avisos.productoAyudaApagado")}
+                />
+              )}
               {activa && (
                 <button
                   onClick={() => actualizar(rel)}
@@ -594,7 +672,7 @@ export default function Relacionadas({
               {pares.map((it) => (
                 // Con la sucursal en la key: si la lista la cambia, la tarjeta arranca de nuevo en la nueva.
                 <TarjetaPar key={`${it.id}-${it.sucursal_id ?? ""}`} it={it} rel={rel} puedeBorrar={propia} onBorrar={() => sacarItem(it.id)}
-                  marcada={!!cambiosDesde && cambioDesde(it, cambiosDesde)} />
+                  marcada={!!cambiosDesde && cambioAvisado(lista, it, cambiosDesde)} />
               ))}
             </div>
             {pares.length === 0 && <p className="text-xs text-slate-400">{t("precios.relacionados.sinPares")}</p>}
@@ -603,7 +681,7 @@ export default function Relacionadas({
       })}
       <Paginas actual={pagina} total={paginas} cantidad={visibles.length} onIr={irA} />
 
-      {sueltos.length > 0 && !filtro.trim() && (
+      {sueltos.length > 0 && !filtro.trim() && vista.rangos.length === 0 && (
         <div className="px-4 sm:px-5 py-4 space-y-1">
           <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">{t("precios.relacionados.sinTienda")}</p>
           {sueltos.map((it) => (

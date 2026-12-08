@@ -72,7 +72,8 @@ def test_a_la_ia_en_la_misma_moneda_sigue_con_el_porcentaje(monkeypatch):
 
 
 class _Base:
-    """Lo mínimo de la sesión para aplicar_chequeo: la lista y sin compartir."""
+    """Lo mínimo de la sesión para aplicar_chequeo: la lista, sin compartir y
+    sin nadie que haya apagado sus avisos (avisos_de_listas)."""
 
     def __init__(self):
         self.agregados = []
@@ -82,7 +83,8 @@ class _Base:
 
     async def execute(self, *a, **kw):
         lista = SimpleNamespace(id=7, user_id=3)
-        return SimpleNamespace(scalar_one_or_none=lambda: lista, scalars=lambda: SimpleNamespace(all=lambda: []))
+        return SimpleNamespace(scalar_one_or_none=lambda: lista, scalars=lambda: SimpleNamespace(all=lambda: []),
+                               all=lambda: [])
 
 
 def _seguido(precio, moneda):
