@@ -4,8 +4,9 @@
  *     npm run test:precios
  */
 import {
-  alternar, cambio, claveCandidato, coincideBusqueda, coincideLaLista, elegidosIniciales, estaDeOferta, filasDeRelaciones, motivos, numeroDeCodigo,
-  porTienda, tonoCoincidencia, type CandidatoGemelo,
+  agruparPorRelacion, alternar, alternarRango, cambio, claveCandidato, coincideBusqueda, coincideLaLista, elegidosIniciales, estaDeOferta,
+  filasDeRelaciones, menorCoincidencia, motivos, numeroDeCodigo, porTienda, rangoDeCoincidencia, relacionesALaVista, tonoCoincidencia,
+  vistaCambiada, VISTA_DE_SIEMPRE, type CandidatoGemelo, type VistaRelaciones,
 } from './relacionados'
 
 let fallos = 0
@@ -70,6 +71,58 @@ igual('la lista con el código del link', coincideLaLista('R-000123', [coca, rel
 igual('la lista sin ese código', coincideLaLista('R-000123', [coca], items), false)
 igual('por el nombre de un producto de otra cadena', coincideLaLista('disco trigal', [coca, rel], items), true)
 igual('sin buscar nada, ninguna se abre por el buscador', coincideLaLista('  ', [coca, rel], items), false)
+
+// Filtrar y ordenar por coincidencia, y bajar lo que se ve (08/12/2026).
+{
+  const r = (id: number, nombre: string) => ({ id, codigo: `R-${String(id).padStart(6, '0')}`, ti_sku: String(1000 + id), ti_nombre: nombre })
+  const par = (relacion_id: number, coincidencia: number | null, tienda = 'Disco') =>
+    ({ relacion_id, coincidencia, nombre: `Par de ${relacion_id}`, tienda })
+  const relaciones = [r(1, 'Coca-Cola 2 L'), r(2, 'Pepsi 2 L'), r(3, 'Agua Salus'), r(4, 'Sprite 2 L'), r(5, 'Fanta 2 L')]
+  const pares = [
+    par(1, 95), par(1, 62, 'Ta-Ta'), // la Coca: su par más dudoso es de 62
+    par(2, 90),
+    par(3, 70), par(3, null, 'ElDorado'),
+    par(4, null),                     // sin porcentaje
+    par(5, 89),
+  ]
+  const porRel = agruparPorRelacion(pares)
+  const ids = (xs: { id: number }[]) => xs.map((x) => x.id)
+  const ver = (vista: VistaRelaciones, filtro = '', primeroSi?: (p: typeof pares) => boolean) =>
+    ids(relacionesALaVista(relaciones, porRel, filtro, vista, primeroSi))
+
+  igual('el score es el par más dudoso', [menorCoincidencia(porRel.get(1)!), menorCoincidencia(porRel.get(3)!), menorCoincidencia(porRel.get(4)!)], [62, 70, null])
+  igual('rangos: baja < 70, media 70 a 89, alta 90 o más',
+    [69.9, 70, 89, 89.9, 90, 100].map(rangoDeCoincidencia), ['baja', 'media', 'media', 'media', 'alta', 'alta'])
+  igual('sin porcentaje, sin rango', rangoDeCoincidencia(null), null)
+
+  igual('sin filtro ni orden, como siempre', ver(VISTA_DE_SIEMPRE), [1, 2, 3, 4, 5])
+  igual('solo las bajas', ver({ rangos: ['baja'], orden: 'como_siempre' }), [1])
+  igual('medias y altas', ver({ rangos: ['media', 'alta'], orden: 'como_siempre' }), [2, 3, 5])
+  igual('la que no tiene porcentaje no entra en ningún rango', ver({ rangos: ['baja', 'media', 'alta'], orden: 'como_siempre' }), [1, 2, 3, 5])
+  igual('más baja primero (las sin porcentaje al final)', ver({ rangos: [], orden: 'baja_primero' }), [1, 3, 5, 2, 4])
+  igual('más alta primero (las sin porcentaje al final)', ver({ rangos: [], orden: 'alta_primero' }), [2, 5, 3, 1, 4])
+  igual('el filtro, el orden y el buscador juntos', ver({ rangos: ['media', 'alta'], orden: 'baja_primero' }, '2 L'), [5, 2])
+  igual('primero las que cambiaron, cada grupo en su orden',
+    ver({ rangos: [], orden: 'baja_primero' }, '', (p) => p.some((it) => it.relacion_id === 2 || it.relacion_id === 5)), [5, 2, 1, 3, 4])
+  igual('a igual coincidencia, como estaban', ids(relacionesALaVista([r(7, 'a'), r(8, 'b')], agruparPorRelacion([par(7, 80), par(8, 80)]), '', { rangos: [], orden: 'alta_primero' })), [7, 8])
+
+  igual('tildar y destildar rangos (quedan en orden)', [
+    alternarRango(VISTA_DE_SIEMPRE, 'alta').rangos,
+    alternarRango({ rangos: ['alta'], orden: 'baja_primero' }, 'baja'),
+    alternarRango({ rangos: ['baja', 'alta'], orden: 'como_siempre' }, 'baja').rangos,
+  ], [['alta'], { rangos: ['baja', 'alta'], orden: 'baja_primero' }, ['alta']])
+  igual('si la vista cambia algo', [vistaCambiada(VISTA_DE_SIEMPRE), vistaCambiada({ rangos: ['baja'], orden: 'como_siempre' }),
+    vistaCambiada({ rangos: [], orden: 'alta_primero' })], [false, true, true])
+
+  // El Excel baja lo que se ve, en ese orden.
+  const conDatos = relacionesALaVista(
+    relaciones.map((x) => ({ ...x, ti_precio: 10, ti_oferta: null, ti_moneda: 'UYU', ti_gtin: null })), porRel, '',
+    { rangos: ['baja', 'media'], orden: 'baja_primero' },
+  )
+  const filas = filasDeRelaciones(conDatos, pares.map((p, i) => ({ ...p, id: i + 1, sku: null, url: '', precio_actual: 1, moneda: 'UYU', sucursal_nombre: null })), () => undefined)
+  igual('el Excel con el filtro y el orden', filas.map((f) => [f['Código'], f['Coincidencia %']]),
+    [['R-000001', 95], ['R-000001', 62], ['R-000003', 70], ['R-000003', null], ['R-000005', 89]])
+}
 
 igual('oferta', [estaDeOferta({ precio_actual: 155, precio_lista: 165 }), estaDeOferta({ precio_actual: 155, precio_lista: null })], [true, false])
 igual('cambio', [

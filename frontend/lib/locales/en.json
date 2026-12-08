@@ -1620,6 +1620,25 @@
       "paraRevisarAyuda": "Doña Tina said it is the same product without seeing both photos: a person has to confirm it.",
       "bajarRelaciones": "Download relations (Excel)",
       "bajarRelacionesAyuda": "Every relation in this list, one row per pair, with links and photos to review them.",
+      "bajarLasQueSeVen_one": "Download 1 relation (Excel)",
+      "bajarLasQueSeVen_other": "Download {{count}} relations (Excel)",
+      "bajarLasQueSeVenAyuda": "The relations shown in this list, with the search, the filter and the match order: one row per pair, with links and photos.",
+      "bajarNada": "There are no relations to download with that search or filter.",
+      "coincidenciaFiltro": "Match:",
+      "coincidenciaAyuda": "A relation's match is that of its most doubtful pair (the lowest match).",
+      "rango": {
+        "baja": "Low (under 70%)",
+        "media": "Medium (70 to 89%)",
+        "alta": "High (90% or more)"
+      },
+      "ordenar": "Sort:",
+      "orden": {
+        "como_siempre": "As usual",
+        "baja_primero": "Match: lowest first",
+        "alta_primero": "Match: highest first"
+      },
+      "verTodasComoSiempre": "Show all, as usual",
+      "sinResultadosCoincidencia": "No relation in this list with that match.",
       "cargarArchivo": "Load relations (file)",
       "cargarArchivoAyuda": "Admins only: the proposals file from the bulk run (propuestas.jsonl) goes into this list. Loading it twice duplicates nothing.",
       "cargarArchivoLista": "List",

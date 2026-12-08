@@ -716,6 +716,15 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
     (se puede apagar la lista y dejar prendidos dos productos); al lado de
     la campanita de la lista: "N productos sin avisos" / "con avisos". Con
     `?cambios=` solo se destaca lo que se avisó.
+  - Filtro y orden por coincidencia en cada lista relacionada (08/12/2026,
+    Ivan: «revisar lo que sea con score alto y lo que sea con score bajo»):
+    "Coincidencia:" Baja (menos de 70 %), Media (70 a 89 %) y Alta (90 % o
+    más), combinables; "Ordenar:" Como siempre / más baja primero / más alta
+    primero. La de cada relación es la de su par más dudoso; sin porcentaje
+    no entra en ningún rango y va al final. Conviven con el buscador, con lo
+    que cambió desde el día del link y con las páginas (vuelve a la 1).
+    "Bajar relaciones (Excel)" baja lo que se ve (con búsqueda o filtro dice
+    "Bajar N relaciones (Excel)").
   - Productos relacionados (desde el 03/12/2026, pedido de Santiago por
     Ivan): en cada producto de una lista, "Buscar gemelos"; en una lista
     propia y activa, "Relacionar con Tienda" (Doña Tina busca el de Tienda

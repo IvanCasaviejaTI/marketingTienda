@@ -1707,6 +1707,25 @@
       "paraRevisarAyuda": "Doña Tina dijo que es el mismo producto sin poder ver las dos fotos: lo tiene que confirmar una persona.",
       "bajarRelaciones": "Bajar relaciones (Excel)",
       "bajarRelacionesAyuda": "Todas las relaciones de esta lista, una fila por par, con los links y las fotos para revisarlas.",
+      "bajarLasQueSeVen_one": "Bajar 1 relación (Excel)",
+      "bajarLasQueSeVen_other": "Bajar {{count}} relaciones (Excel)",
+      "bajarLasQueSeVenAyuda": "Las relaciones que se ven en esta lista, con la búsqueda, el filtro y el orden por coincidencia: una fila por par, con los links y las fotos.",
+      "bajarNada": "No hay relaciones para bajar con esa búsqueda o ese filtro.",
+      "coincidenciaFiltro": "Coincidencia:",
+      "coincidenciaAyuda": "La de cada relación es la de su par más dudoso (el de menor coincidencia).",
+      "rango": {
+        "baja": "Baja (menos de 70 %)",
+        "media": "Media (70 a 89 %)",
+        "alta": "Alta (90 % o más)"
+      },
+      "ordenar": "Ordenar:",
+      "orden": {
+        "como_siempre": "Como siempre",
+        "baja_primero": "Coincidencia: más baja primero",
+        "alta_primero": "Coincidencia: más alta primero"
+      },
+      "verTodasComoSiempre": "Ver todas, como siempre",
+      "sinResultadosCoincidencia": "Ninguna relación de esta lista con esa coincidencia.",
       "cargarArchivo": "Cargar relaciones (archivo)",
       "cargarArchivoAyuda": "Solo administradores: el archivo de propuestas de la corrida masiva (propuestas.jsonl) entra a esta lista. Cargarlo dos veces no duplica nada.",
       "cargarArchivoLista": "Lista",

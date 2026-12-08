@@ -3,7 +3,7 @@
 // (backend/app/services/relacionados.py); acá se elige, se filtra y se arma
 // lo que se muestra.
 
-import { cambioDeMoneda } from './cambios'
+import { cambioDeMoneda, primero } from './cambios'
 
 export interface CandidatoGemelo {
   tienda: string
@@ -146,14 +146,104 @@ export function coincideBusqueda(q: string, rel: RelacionParaFiltrar, items: Ite
  *  relaciones y 1.432 productos, y se mira en cada letra. */
 export function coincideLaLista(q: string, relaciones: RelacionParaFiltrar[], items: ItemParaFiltrar[]): boolean {
   if (!normalizar(q)) return false
-  const porRelacion = new Map<number, ItemParaFiltrar[]>()
+  const porRelacion = agruparPorRelacion(items)
+  return relaciones.some((r) => coincideBusqueda(q, r, porRelacion.get(r.id) ?? []))
+}
+
+// Filtrar y ordenar por coincidencia (Ivan, 08/12/2026: «necesitamos revisar
+// lo que sea con score alto y lo que sea con score bajo, agregar un filtro
+// para eso para poder ordenar los que tengan score bajo o alto y estaría
+// bueno poder descargar en un Excel también»). El «score» de una relación es
+// el de su par MÁS dudoso: la menor coincidencia entre sus productos de las
+// otras cadenas (los que no tienen porcentaje no cuentan).
+
+export type RangoCoincidencia = 'baja' | 'media' | 'alta'
+export type OrdenRelaciones = 'como_siempre' | 'baja_primero' | 'alta_primero'
+export const RANGOS_DE_COINCIDENCIA: RangoCoincidencia[] = ['baja', 'media', 'alta']
+export const ORDENES_DE_RELACIONES: OrdenRelaciones[] = ['como_siempre', 'baja_primero', 'alta_primero']
+
+/** Cómo se miran las relaciones de una lista: los rangos tildados (ninguno:
+ *  todos) y el orden. */
+export interface VistaRelaciones {
+  rangos: RangoCoincidencia[]
+  orden: OrdenRelaciones
+}
+
+export const VISTA_DE_SIEMPRE: VistaRelaciones = { rangos: [], orden: 'como_siempre' }
+
+/** Si la vista filtra o reordena algo. */
+export function vistaCambiada(vista: VistaRelaciones): boolean {
+  return vista.rangos.length > 0 || vista.orden !== 'como_siempre'
+}
+
+/** La menor coincidencia de los pares de una relación; null si ninguno tiene. */
+export function menorCoincidencia(pares: { coincidencia?: number | null }[]): number | null {
+  let menor: number | null = null
+  for (const it of pares) {
+    if (it.coincidencia == null) continue
+    if (menor === null || it.coincidencia < menor) menor = it.coincidencia
+  }
+  return menor
+}
+
+/** Baja: menos de 70 %; media: de 70 a 89 %; alta: 90 % o más. */
+export function rangoDeCoincidencia(pct: number | null): RangoCoincidencia | null {
+  if (pct === null) return null
+  if (pct >= 90) return 'alta'
+  if (pct >= 70) return 'media'
+  return 'baja'
+}
+
+/** Tildar o destildar un rango (quedan en el orden de siempre: baja, media, alta). */
+export function alternarRango(vista: VistaRelaciones, rango: RangoCoincidencia): VistaRelaciones {
+  const tildados = vista.rangos.includes(rango) ? vista.rangos.filter((r) => r !== rango) : [...vista.rangos, rango]
+  return { ...vista, rangos: RANGOS_DE_COINCIDENCIA.filter((r) => tildados.includes(r)) }
+}
+
+/** Los productos de cada relación, agrupados una sola vez. */
+export function agruparPorRelacion<I extends { relacion_id?: number | null }>(items: I[]): Map<number, I[]> {
+  const m = new Map<number, I[]>()
   for (const it of items) {
     if (it.relacion_id == null) continue
-    const pares = porRelacion.get(it.relacion_id)
+    const pares = m.get(it.relacion_id)
     if (pares) pares.push(it)
-    else porRelacion.set(it.relacion_id, [it])
+    else m.set(it.relacion_id, [it])
   }
-  return relaciones.some((r) => coincideBusqueda(q, r, porRelacion.get(r.id) ?? []))
+  return m
+}
+
+/**
+ * Las relaciones como se ven en la lista (y como se bajan en el Excel): las
+ * que salen en el buscador y en los rangos tildados (una sin porcentaje no
+ * entra en ninguno), en el orden elegido (las sin porcentaje, al final; a
+ * igual coincidencia, como estaban) y, si se pide, primero las que cumplen
+ * `primeroSi` (las que cambiaron de precio desde el día del link del mail).
+ */
+export function relacionesALaVista<R extends RelacionParaFiltrar, I extends ItemParaFiltrar & { coincidencia?: number | null }>(
+  relaciones: R[],
+  porRelacion: Map<number, I[]>,
+  filtro: string,
+  vista: VistaRelaciones,
+  primeroSi?: (pares: I[]) => boolean,
+): R[] {
+  const pares = (r: R) => porRelacion.get(r.id) ?? []
+  let salida = relaciones.filter((r) => coincideBusqueda(filtro, r, pares(r)))
+  if (vista.rangos.length) {
+    salida = salida.filter((r) => {
+      const rango = rangoDeCoincidencia(menorCoincidencia(pares(r)))
+      return rango !== null && vista.rangos.includes(rango)
+    })
+  }
+  if (vista.orden !== 'como_siempre') {
+    const signo = vista.orden === 'baja_primero' ? 1 : -1
+    const conPct = salida.map((r, i) => ({ r, i, pct: menorCoincidencia(pares(r)) }))
+    conPct.sort((a, b) => {
+      if (a.pct === null || b.pct === null) return a.pct === b.pct ? a.i - b.i : a.pct === null ? 1 : -1
+      return (a.pct - b.pct) * signo || a.i - b.i
+    })
+    salida = conPct.map((x) => x.r)
+  }
+  return primeroSi ? primero(salida, (r) => primeroSi(pares(r))) : salida
 }
 
 /** Si un producto de otra cadena está de oferta: su precio de lista es más alto. */

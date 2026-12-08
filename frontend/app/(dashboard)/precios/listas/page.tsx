@@ -11,7 +11,9 @@ import {
   avisaElProducto, avisaLaLista, cambioAvisado, conAvisosDeLaLista, conAvisosDelProducto, distintosDeLaLista,
 } from "@/lib/precios/avisos";
 import { abrir, alternar, estaAbierta, listaDelLink, pestanaDe, type Elegidas, type Pestana } from "@/lib/precios/plegadas";
-import { cambio, coincideLaLista, filasDeRelaciones } from "@/lib/precios/relacionados";
+import {
+  agruparPorRelacion, cambio, coincideLaLista, filasDeRelaciones, relacionesALaVista, VISTA_DE_SIEMPRE, type VistaRelaciones,
+} from "@/lib/precios/relacionados";
 import { linkDeTienda } from "@/lib/precios/productosTi";
 import { CadenaBadge } from "@/components/precios/cadenaConfig";
 import CompartirListaModal from "@/components/precios/CompartirListaModal";
@@ -87,6 +89,10 @@ export default function ListasMonitoreoPage() {
   const [listaPedida, setListaPedida] = useState<number | null>(null);
   // La campanita que se está guardando (de la lista o de un producto de Tienda).
   const [cambiandoAvisos, setCambiandoAvisos] = useState<{ lista: number; relacion: number | null } | null>(null);
+  // El filtro y el orden por coincidencia de cada lista relacionada (Ivan,
+  // 08/12/2026): se eligen adentro de la lista y el Excel baja lo mismo.
+  const [vistas, setVistas] = useState<Record<number, VistaRelaciones>>({});
+  const vistaDe = (id: number) => vistas[id] ?? VISTA_DE_SIEMPRE;
   // En Relacionadas, las que tienen lo que se busca se abren solas (también
   // con el link de un producto, ?codigo=R-000123).
   const buscadas = useMemo(() => new Set(
@@ -337,16 +343,33 @@ export default function ListasMonitoreoPage() {
     }
   }
 
-  /** Las relaciones de la lista en un Excel, una fila por par, para revisarlas (Ivan, 08/12/2026). */
+  /** Las relaciones de la lista como se ven en Relacionadas: el buscador, el
+   *  filtro y el orden por coincidencia y, con el link de los cambios,
+   *  primero las que cambiaron (lo mismo que dibuja Relacionadas). */
+  function relacionesQueSeVen(lista: WatchlistConItems) {
+    return relacionesALaVista(lista.relaciones ?? [], agruparPorRelacion(lista.items), filtro, vistaDe(lista.id),
+      cambiosDesde ? (pares) => pares.some((it) => cambioAvisado(lista, it, cambiosDesde)) : undefined);
+  }
+
+  /** Las relaciones de la lista en un Excel, una fila por par, para revisarlas
+   *  (Ivan, 08/12/2026). Baja lo que se ve: con la búsqueda, el filtro y el
+   *  orden por coincidencia («descargar en un Excel también las cosas con
+   *  score bajo o las cosas con score alto»); sin nada de eso, todas. */
   function bajarRelaciones(lista: WatchlistConItems) {
-    const filas = filasDeRelaciones(lista.relaciones ?? [], lista.items, linkDeTienda);
+    const lasQueSeVen = relacionesQueSeVen(lista);
+    if (lasQueSeVen.length === 0) {
+      toast.info(t("precios.relacionados.bajarNada"));
+      return;
+    }
+    const filas = filasDeRelaciones(lasQueSeVen, lista.items, linkDeTienda);
     const ws = XLSX.utils.json_to_sheet(filas);
     ws["!cols"] = [{ wch: 10 }, { wch: 10 }, { wch: 40 }, { wch: 10 }, { wch: 8 }, { wch: 16 }, { wch: 36 },
       { wch: 12 }, { wch: 14 }, { wch: 40 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Relaciones");
     const nombreArchivo = lista.nombre.trim().replace(/[^a-zA-Z0-9]+/g, "_").slice(0, 40) || "lista";
-    XLSX.writeFile(wb, `relaciones_${nombreArchivo}.xlsx`);
+    const rangos = vistaDe(lista.id).rangos;
+    XLSX.writeFile(wb, `relaciones_${nombreArchivo}${rangos.length ? `_coincidencia_${rangos.join("_")}` : ""}.xlsx`);
   }
 
   if (listas === null) {
@@ -533,6 +556,9 @@ export default function ListasMonitoreoPage() {
         const contenido = `lista-${lista.id}`;
         const avisa = avisaLaLista(lista);
         const distintos = esRelacionada(lista) ? distintosDeLaLista(lista, lista.relaciones ?? []) : 0;
+        // Con la búsqueda o el filtro por coincidencia, el Excel dice cuántas baja.
+        const filtrada = esRelacionada(lista) && (filtro.trim() !== "" || vistaDe(lista.id).rangos.length > 0);
+        const cuantasSeVen = filtrada ? relacionesQueSeVen(lista).length : 0;
         return (
         <div key={lista.id} className="card overflow-hidden">
           <div className={`flex items-center gap-2.5 px-5 py-2.5 flex-wrap ${abierta ? "border-b border-slate-100 dark:border-slate-800" : ""}`}>
@@ -634,11 +660,11 @@ export default function ListasMonitoreoPage() {
             {(lista.relaciones?.length ?? 0) > 0 && (
               <button
                 onClick={() => bajarRelaciones(lista)}
-                title={t("precios.relacionados.bajarRelacionesAyuda")}
+                title={t(filtrada ? "precios.relacionados.bajarLasQueSeVenAyuda" : "precios.relacionados.bajarRelacionesAyuda")}
                 className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25 transition-colors shrink-0"
               >
                 <Download size={13} />
-                {t("precios.relacionados.bajarRelaciones")}
+                {filtrada ? t("precios.relacionados.bajarLasQueSeVen", { count: cuantasSeVen }) : t("precios.relacionados.bajarRelaciones")}
               </button>
             )}
 
@@ -716,6 +742,8 @@ export default function ListasMonitoreoPage() {
               lista={lista} filtro={filtro} puedeIA={puedeIA} onCambio={cambiarLista} onRecargar={cargar} cambiosDesde={cambiosDesde}
               onAvisos={(rel) => cambiarAvisos(lista, rel)}
               guardandoAvisos={cambiandoAvisos?.lista === lista.id ? cambiandoAvisos.relacion : null}
+              vista={vistaDe(lista.id)}
+              onVista={(v) => setVistas((prev) => ({ ...prev, [lista.id]: v }))}
             />
           ) : lista.items.length === 0 ? (
             <p className="text-xs text-slate-400 text-center py-6">{t("precios.listas.emptyList")}</p>
