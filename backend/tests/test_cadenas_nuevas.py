@@ -174,6 +174,13 @@ def test_busqueda_de_farmacity(monkeypatch):
     assert ls.buscar_farmacity("7500435114905")[0].relevancia == 100.0
     # Lo que no se parece a lo buscado no entra.
     assert ls.buscar_farmacity("protector solar") == []
+    # Con un número, si alguno es justo ese, solo esos (como El Dorado: su
+    # buscador trae también los que tienen el número adentro del suyo).
+    otro = json.loads(json.dumps(_json("vtex_farmacity.json")[0]))
+    otro["items"][0].update(itemId="107820", ean="7790000000001")
+    otro["linkText"] = "otro"
+    monkeypatch.setattr(ls._requests, "get", lambda *a, **kw: _Resp({"products": [_json("vtex_farmacity.json")[0], otro]}))
+    assert [r.sku for r in ls.buscar_farmacity("10782")] == ["10782"]
 
     monkeypatch.setattr(ls._requests, "get", lambda *a, **kw: _Resp({}, 403))
     with pytest.raises(ls.FallaDeCadena):

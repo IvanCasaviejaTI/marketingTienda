@@ -357,7 +357,8 @@ def buscar_farmacity(term: str) -> list[ProductRecord]:
             score = 100.0 if _es_codigo(term) else score_match(rec.nombre or "", term)
             if score >= _MIN_SCORE:
                 records.append(replace(rec, relevancia=score))
-    return records
+    # El mismo buscador de El Dorado: «166» trae también el 1660, el 1667…
+    return solo_el_del_numero(term, records)
 
 
 # ── GDU (Disco / Devoto / Géant) ───────────────────────────────────────────────
