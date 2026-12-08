@@ -12,7 +12,7 @@ import {
   COLUMNAS_PACKAGING, type PackagingEstado, type SolicitudPackaging, type SolicitudPackagingInput,
   type UsuarioAsignablePackaging,
 } from "@/lib/packaging";
-import { TarjetaPedido } from "@/components/packaging/TarjetaPedido";
+import { TableroPorAreas } from "@/components/packaging/TableroPorAreas";
 import { FichaPedido } from "@/components/packaging/FichaPedido";
 import { claseDeBoton } from "@/components/calendario/entregas/ui";
 
@@ -22,10 +22,9 @@ const SEGUNDOS_ENTRE_CAMBIOS = 6;
 /**
  * El tablero de Packaging (06/12/2026). Ivan: «el diseño debe ser igual al
  * trello que ya tenemos (…) los tableros que hicimos en la sección de
- * tableros». Es el de las agencias: su encabezado, las columnas como cajas
- * apoyadas con la línea de su color arriba (y debajo del nombre, quién
- * trabaja esa etapa), el fondo propio del tablero, las mismas tarjetas
- * (TarjetaPedido) y la misma ficha (FichaPedido). Se arrastra de una etapa a
+ * tableros»: las mismas tarjetas (TarjetaPedido) y la misma ficha
+ * (FichaPedido) que las agencias. Las columnas, agrupadas por área como en el
+ * boceto de Mia (08/12/2026, TableroPorAreas). Se arrastra de una etapa a
  * otra o se usa «Mover a…», y se actualiza solo, sin botón.
  */
 export default function TableroPackagingPage() {
@@ -40,9 +39,6 @@ export default function TableroPackagingPage() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actualizando, setActualizando] = useState<number | null>(null);
-  const [arrastrada, setArrastrada] = useState<number | null>(null);
-  const [encima, setEncima] = useState<PackagingEstado | null>(null);
-  const [etapaMovil, setEtapaMovil] = useState<PackagingEstado | null>(null);
   const leyendo = useRef(false);
   const generacionLocal = useRef(0);
   const mutacionesPendientes = useRef(0);
@@ -164,11 +160,6 @@ export default function TableroPackagingPage() {
     );
   }
 
-  // En el teléfono se ve una etapa: la elegida o la primera que tiene algo.
-  const etapaVisible: PackagingEstado = etapaMovil
-    ?? COLUMNAS_PACKAGING.find((c) => porEstado[c.estado].length > 0)?.estado
-    ?? "diseno";
-
   return (
     <div className="animate-fade-in">
       <header className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -200,101 +191,14 @@ export default function TableroPackagingPage() {
       )}
 
       {!cargando && (!error || solicitudes.length > 0) && (
-        <>
-          {/* En el teléfono no entran siete columnas: se elige cuál ver. */}
-          <div className="segmentado mb-3 overflow-x-auto md:hidden" role="tablist" aria-label="Etapa del tablero">
-            {COLUMNAS_PACKAGING.map((c) => (
-              <button
-                key={c.estado}
-                type="button"
-                role="tab"
-                aria-selected={etapaVisible === c.estado}
-                onClick={() => setEtapaMovil(c.estado)}
-                className="segmento !min-h-[48px] shrink-0 flex-col !gap-0 !px-2.5 text-xs leading-tight"
-              >
-                <span className="flex items-center gap-1 font-bold tabular-nums">
-                  <span className={`h-1.5 w-1.5 rounded-full ${c.color}`} aria-hidden />
-                  {porEstado[c.estado].length}
-                </span>
-                <span className="whitespace-nowrap">{c.titulo}</span>
-              </button>
-            ))}
-          </div>
-
-          {/* El fondo propio del tablero, como cada tablero de las agencias. */}
-          <div className="flex gap-3 rounded-3xl bg-slate-200/70 p-2 dark:bg-slate-800/50 sm:p-3 md:overflow-x-auto">
-            {COLUMNAS_PACKAGING.map((c) => {
-              const lista = porEstado[c.estado];
-              const arrastrando = arrastrada != null ? solicitudes.find((item) => item.id === arrastrada) ?? null : null;
-              const sePuedeSoltar = !!arrastrando && arrastrando.estado !== c.estado;
-              return (
-                <section
-                  key={c.estado}
-                  aria-labelledby={`pk-col-${c.estado}`}
-                  onDragOver={(event) => {
-                    if (!puedeGestionar || !sePuedeSoltar) return;
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = "move";
-                    if (encima !== c.estado) setEncima(c.estado);
-                  }}
-                  onDragLeave={(event) => {
-                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setEncima((e) => (e === c.estado ? null : e));
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    const id = arrastrada ?? Number(event.dataTransfer.getData("text/plain"));
-                    const solicitud = solicitudes.find((item) => item.id === id);
-                    setArrastrada(null);
-                    setEncima(null);
-                    if (solicitud && solicitud.estado !== c.estado) void actualizar(solicitud, { estado: c.estado });
-                  }}
-                  className={`flex min-w-0 flex-1 flex-col rounded-2xl border border-t-4 p-2 shadow-card transition-[box-shadow,background-color] md:min-w-[12.5rem] ${c.fondo} ${c.borde} ${
-                    etapaVisible === c.estado ? "" : "hidden md:flex"
-                  } ${sePuedeSoltar ? `border-dashed ${encima === c.estado ? `ring-2 ring-inset ${c.destino} border-transparent` : "border-slate-400 dark:border-slate-500"}` : "border-slate-300 dark:border-slate-700"}`}
-                >
-                  <div className="mb-2 border-b border-slate-300 px-1.5 pb-2 pt-1 dark:border-slate-700">
-                    <h2 id={`pk-col-${c.estado}`} className="flex items-center gap-2">
-                      <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${c.color}`} aria-hidden />
-                      <span className="min-w-0 text-sm font-bold leading-tight text-slate-900 dark:text-slate-100">{c.titulo}</span>
-                      <span className="ml-auto rounded-full bg-white px-2 py-0.5 text-xs font-bold tabular-nums text-slate-700 ring-1 ring-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700">
-                        {lista.length}
-                      </span>
-                    </h2>
-                    <p className="mt-0.5 pl-[1.125rem] text-xs text-slate-600 dark:text-slate-400">{c.grupo}</p>
-                  </div>
-                  {lista.length === 0 ? (
-                    <p className="rounded-xl border border-dashed border-slate-400 bg-white/60 px-3 py-6 text-center text-sm text-slate-600 dark:border-slate-600 dark:bg-slate-900/40 dark:text-slate-400">
-                      {sePuedeSoltar ? `Soltá acá: pasa a ${c.titulo}` : "Nada por acá."}
-                    </p>
-                  ) : (
-                    <ul className="space-y-2">
-                      {lista.map((solicitud, i) => (
-                        <TarjetaPedido
-                          key={solicitud.id}
-                          solicitud={solicitud}
-                          usuarioId={user?.id ?? null}
-                          orden={i}
-                          arrastrandose={arrastrada === solicitud.id}
-                          puedeMover={puedeGestionar}
-                          ocupado={actualizando === solicitud.id}
-                          onAbrir={() => setSeleccionada(solicitud)}
-                          onMover={(estado) => void actualizar(solicitud, { estado })}
-                          onDragStart={(event) => {
-                            if (!puedeGestionar) { event.preventDefault(); return; }
-                            setArrastrada(solicitud.id);
-                            event.dataTransfer.setData("text/plain", String(solicitud.id));
-                            event.dataTransfer.effectAllowed = "move";
-                          }}
-                          onDragEnd={() => { setArrastrada(null); setEncima(null); }}
-                        />
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              );
-            })}
-          </div>
-        </>
+        <TableroPorAreas
+          porEstado={porEstado}
+          usuarioId={user?.id ?? null}
+          puedeGestionar={puedeGestionar}
+          actualizando={actualizando}
+          onAbrir={setSeleccionada}
+          onMover={(solicitud, estado) => void actualizar(solicitud, { estado })}
+        />
       )}
 
       {!cargando && !error && solicitudes.length === 0 && (
