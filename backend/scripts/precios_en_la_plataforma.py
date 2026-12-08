@@ -59,8 +59,9 @@ from veredicto_scrapeo import CADENAS  # noqa: E402  (solo biblioteca estándar)
 
 UY = dt.timezone(dt.timedelta(hours=-3))  # Montevideo: UTC-3 todo el año
 # Los topes de cada cadena, en minutos: los de precios_de_la_semana.sh (tope()), salvo GDU, que en
-# el servidor (0,1 CPU) tarda más que en la nube: la bajada no espera la red sino el procesador
-# (medido el 08/12/2026: ~5 minutos de CPU en una PC para sus ~5 millones de filas).
+# el servidor (0,1 CPU) tarda más que en la nube: además de esperar la red, espera el procesador
+# (medido el 08/12/2026 en una PC: 24 minutos y 2,4 minutos de procesador para ~4,85 millones de
+# filas; con 0,1 CPU son ~24 minutos más).
 # tests/test_precios_en_la_plataforma.py controla que estén todas las del .sh.
 TOPES_MIN = {"GDU": 100, "Ta-Ta": 30, "ElDorado": 45, "LOi": 20, "FarmaShop": 90, "Pigalle": 20,
              "Electrohogar": 20, "CoverCompany": 20, "Farmacity": 20, "SanRoque": 30, "ElClon": 40,

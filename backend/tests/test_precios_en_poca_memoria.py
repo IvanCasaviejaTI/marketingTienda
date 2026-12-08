@@ -206,4 +206,35 @@ def test_scrapeo_total_reusa_la_conexion_de_cada_hilo_sin_guardar_cookies(monkey
         assert sesiones[0] is sesiones[1] and sesiones[2] is not sesiones[0]  # una por hilo
         galleta = Cookie(0, "s", "1", None, False, "x.prueba", True, False, "/", True, False, None, False, None, None, {})
         assert not sesiones[0].cookies._policy.set_ok(galleta, None)  # no guarda cookies
+        assert isinstance(sesiones[0].get_adapter("https://x.prueba"), st.AdaptadorTLS)
+        assert isinstance(st.tata._SESSION.get_adapter("https://www.tata.com.uy"), st.AdaptadorTLS)
     assert requests.api.request is original
+    assert not isinstance(st.tata._SESSION.get_adapter("https://www.tata.com.uy"), st.AdaptadorTLS)  # como estaba
+
+
+def test_los_certificados_se_cargan_una_vez_y_se_verifica_igual():
+    """Requests cargaba los certificados (certifi) en cada conexión nueva: ~0,4 s de procesador en una PC.
+    San Roque, El Clon y Divino cierran la conexión en cada página. Con AdaptadorTLS todas usan un contexto
+    con los certificados ya cargados, que verifica igual: el certificado y el nombre del sitio."""
+    import ssl
+
+    import scrapeo_total as st  # noqa: PLC0415  (importa la app)
+
+    contexto = st.contexto_tls()
+    assert contexto is st.contexto_tls()  # uno solo
+    assert contexto.verify_mode == ssl.CERT_REQUIRED and contexto.check_hostname
+    assert contexto.cert_store_stats()["x509_ca"] > 50  # los de certifi, ya cargados
+    adaptador = st.AdaptadorTLS()
+    pool = adaptador.poolmanager.connection_from_url("https://www.sanroque.com.uy/catalogo")
+    assert pool.conn_kw["ssl_context"] is contexto
+    adaptador.cert_verify(pool, "https://www.sanroque.com.uy/catalogo", True, None)
+    assert pool.ca_certs is None and pool.cert_reqs == "CERT_REQUIRED"  # no se vuelven a cargar
+    # Por un proxy (la nube), el pool no lleva el contexto compartido: va como siempre, con sus certificados.
+    proxy = adaptador.proxy_manager_for("http://proxy.prueba:3128").connection_from_url("https://www.sanroque.com.uy/")
+    adaptador.cert_verify(proxy, "https://www.sanroque.com.uy/", True, None)
+    assert proxy.ca_certs and "ssl_context" not in proxy.conn_kw
+    # Un pedido que no verifica (ninguno del scrapeo) no pasa por el contexto compartido.
+    enviados = []
+    adaptador._comun.send = lambda request, **kw: enviados.append(kw["verify"])
+    adaptador.send(object(), verify=False)
+    assert enviados == [False] and contexto.verify_mode == ssl.CERT_REQUIRED
