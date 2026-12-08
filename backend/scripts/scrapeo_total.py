@@ -57,13 +57,16 @@ buscadores exigen un término): la hoja "Cobertura" del Excel lo dice
 explícitamente para que nadie lea el informe como si fuera todo el mercado.
 """
 import argparse
+import contextlib
 import gzip
+import http.cookiejar
 import itertools
 import json
 import logging
 import math
 import os
 import sys
+import threading
 import time
 import unicodedata
 import urllib.parse
@@ -1554,6 +1557,40 @@ def cadenas_disponibles(cache: Path, limite: int | None) -> dict:
     }
 
 
+class _SinCookies(http.cookiejar.DefaultCookiePolicy):
+    def set_ok(self, cookie, request):
+        return False
+
+
+@contextlib.contextmanager
+def conexiones_reusadas():
+    """Que requests.get/post (los de acá y los de app/services/scraper) reusen la conexión de cada hilo.
+
+    Sin sesión, cada pedido abría una conexión nueva y armaba su contexto TLS, cargando todos los
+    certificados: medido el 08/12/2026, ~1 s de procesador por pedido en una PC, y Pigalle sola gastaba
+    ~225 s de procesador en eso. En el servidor de la plataforma (0,1 CPU) eran más de media hora.
+    Cada hilo tiene su sesión (requests no garantiza una sesión compartida entre hilos) y no guarda
+    cookies: cada pedido va como iba antes, sin nada de los anteriores, solo que por la misma conexión."""
+    local, sesiones, candado = threading.local(), [], Lock()
+
+    def pedir(method, url, **kwargs):
+        sesion = getattr(local, "sesion", None)
+        if sesion is None:
+            sesion = local.sesion = requests.Session()
+            sesion.cookies.set_policy(_SinCookies())
+            with candado:
+                sesiones.append(sesion)
+        return sesion.request(method=method, url=url, **kwargs)
+    antes = requests.api.request
+    requests.api.request = pedir  # requests.get, .post, … lo buscan acá en cada llamada
+    try:
+        yield
+    finally:
+        requests.api.request = antes
+        for sesion in sesiones:
+            sesion.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Scrapeo total del catálogo de la competencia")
     ap.add_argument("--dir", default=str(Path.home() / "scrapeo_total"))
@@ -1566,6 +1603,11 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
+    with conexiones_reusadas():
+        return _correr(args)
+
+
+def _correr(args) -> int:
     carpeta = Path(args.dir)
     carpeta.mkdir(parents=True, exist_ok=True)
     cache = carpeta / "cache"

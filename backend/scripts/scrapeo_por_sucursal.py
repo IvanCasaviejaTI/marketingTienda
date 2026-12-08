@@ -98,19 +98,21 @@ def _filas(ruta: Path):
 
 def ordenar_sucursal(ruta: Path) -> tuple[int, int]:
     """Las filas de una sucursal, ordenadas y sin el MISMO SKU repetido (vale la primera que vino):
-    reescribe el archivo y devuelve (filas, repetidas). En memoria, una sucursal sola."""
+    reescribe el archivo y devuelve (filas, repetidas). En memoria, una sucursal sola, y de cada fila
+    solo su clave y la línea tal cual (se reescribe sin volver a armar el JSON)."""
     filas, vistos, repetidas = [], set(), 0
-    for fila in _filas(ruta):
-        sku = str(fila[1] or "")
-        if sku and sku in vistos:
-            repetidas += 1
-            continue
-        vistos.add(sku)
-        filas.append(fila)
-    filas.sort(key=_clave)  # estable: las que empatan quedan como vinieron
+    with gzip.open(ruta, "rt", encoding="utf-8") as f:
+        for linea in f:
+            fila = json.loads(linea)
+            sku = str(fila[1] or "")
+            if sku and sku in vistos:
+                repetidas += 1
+                continue
+            vistos.add(sku)
+            filas.append((_clave(fila), linea))
+    filas.sort(key=lambda x: x[0])  # estable: las que empatan quedan como vinieron
     with gzip.open(ruta, "wt", encoding="utf-8", compresslevel=1) as f:
-        for fila in filas:
-            f.write(json.dumps(fila, ensure_ascii=False) + "\n")
+        f.writelines(linea for _, linea in filas)
     return len(filas), repetidas
 
 

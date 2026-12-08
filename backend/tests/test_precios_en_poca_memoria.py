@@ -176,3 +176,34 @@ def test_todos_uno_por_cadena_y_el_comprimido_gana(tmp_path):
     assert jsonl_scrapeo.nombre_de(tmp_path / "GDU.jsonl.gz") == "GDU"
     assert jsonl_scrapeo.ruta_de(tmp_path, "Pigalle").name == "Pigalle.jsonl"
     assert jsonl_scrapeo.ruta_de(tmp_path, "Mosca").name == "Mosca.jsonl"  # no está: el de siempre
+
+
+# ── Poco procesador: una conexión por hilo ────────────────────────────────────
+
+def test_scrapeo_total_reusa_la_conexion_de_cada_hilo_sin_guardar_cookies(monkeypatch):
+    """Sin sesión, cada requests.get/post armaba su conexión y cargaba todos los certificados (~1 s de
+    procesador por pedido en una PC; Pigalle sola, ~225 s). Ahora cada hilo reusa la suya, sin cookies:
+    cada pedido va como antes, por la misma conexión. Y al terminar, requests queda como estaba."""
+    import threading
+    from http.cookiejar import Cookie
+
+    import requests
+    import scrapeo_total as st  # noqa: PLC0415  (importa la app)
+
+    sesiones = []
+
+    def request(self, method, url, **kw):
+        sesiones.append(self)
+        return (method, url, kw.get("params"))
+    monkeypatch.setattr(requests.Session, "request", request)
+    original = requests.api.request
+    with st.conexiones_reusadas():
+        assert requests.get("https://x.prueba/a", params={"p": 1}) == ("get", "https://x.prueba/a", {"p": 1})
+        requests.post("https://x.prueba/graphql", json={})
+        hilo = threading.Thread(target=lambda: requests.get("https://x.prueba/b"))
+        hilo.start()
+        hilo.join()
+        assert sesiones[0] is sesiones[1] and sesiones[2] is not sesiones[0]  # una por hilo
+        galleta = Cookie(0, "s", "1", None, False, "x.prueba", True, False, "/", True, False, None, False, None, None, {})
+        assert not sesiones[0].cookies._policy.set_ok(galleta, None)  # no guarda cookies
+    assert requests.api.request is original

@@ -134,11 +134,17 @@ def _resumen(skus_por_cadena: dict, total: int, resumen_corrida: dict, presentes
 
 # scrapeo_total escribe «cadena» primero: alcanza con el principio de la línea para saber de qué
 # cadena es, sin leerla entera (GDU trae Disco, Devoto y Géant en el mismo archivo).
+_PREFIJO = '{"cadena": "'
 _CADENA = re.compile(r'^\{"cadena": ("(?:[^"\\]|\\.)*"|null)[,}]')
 _ROTA = object()
 
 
 def _cadena_de(linea: str):
+    # Lo de siempre, sin regex ni json (son ~5 millones de líneas por pasada): «{"cadena": "Disco", …».
+    if linea.startswith(_PREFIJO):
+        fin = linea.find('"', len(_PREFIJO))
+        if fin > 0 and "\\" not in linea[len(_PREFIJO):fin] and linea[fin + 1:fin + 2] in (",", "}"):
+            return linea[len(_PREFIJO):fin]
     m = _CADENA.match(linea)
     if m:
         return json.loads(m.group(1))
@@ -149,13 +155,16 @@ def _cadena_de(linea: str):
     return reg.get("cadena") if isinstance(reg, dict) else _ROTA
 
 
+def _vacia(linea: str) -> bool:
+    return len(linea) < 3 and not linea.strip()  # json.loads no necesita que se le saque el salto de línea
+
+
 def cadenas_de(ruta: Path) -> list:
     """Las cadenas de un JSONL."""
     vistas: dict = {}
     with jsonl_scrapeo.abrir(ruta) as f:
         for linea in f:
-            linea = linea.strip()
-            if linea:
+            if not _vacia(linea):
                 c = _cadena_de(linea)
                 if c is not _ROTA:
                     vistas.setdefault(c, None)
@@ -175,8 +184,7 @@ def registros(ruta: Path, cadena):
     vistos: dict = {}  # (SKU, precio, sucursales_detalle) → las sucursales en que ya se vio
     with jsonl_scrapeo.abrir(ruta) as f:
         for n, linea in enumerate(f):
-            linea = linea.strip()
-            if not linea or _cadena_de(linea) != cadena:
+            if _vacia(linea) or _cadena_de(linea) != cadena:
                 continue
             try:
                 reg = json.loads(linea)
