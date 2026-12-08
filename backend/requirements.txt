@@ -60,6 +60,9 @@ requests>=2.31.0
 beautifulsoup4>=4.12.0
 rapidfuzz>=3.6.0
 
+# Campañas de la competencia: el Storage (S3 de Supabase) donde el servidor guarda cada día
+boto3>=1.34,<2
+
 # Rate limiting
 slowapi==0.1.9
 

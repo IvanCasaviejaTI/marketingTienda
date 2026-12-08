@@ -104,7 +104,8 @@ def test_una_cadena_cuyo_sitio_no_contesta_sale_como_no_se_pudo_leer():
     cadenas = cd.estado_de_cadenas(filas, {"Disco": "www.disco.com.uy", "FarmaShop": "tienda.farmashop.com.uy",
                                            "LOi": "loi.com.uy"}, web, {"LOi": "error del programa: KeyError"},
                                    [filas[0]])
-    assert cadenas["Disco"] == {"filas": 1, "nuevas": 1, "estado": "ok", "detalle": "", "sitio": "www.disco.com.uy"}
+    assert cadenas["Disco"] == {"filas": 1, "nuevas": 1, "estado": "ok", "detalle": "", "sitio": "www.disco.com.uy",
+                                "camino": "directo"}
     assert (cadenas["FarmaShop"]["estado"], cadenas["FarmaShop"]["detalle"]) == (cd.NO_SE_PUDO, "HTTP 403")
     assert (cadenas["LOi"]["estado"], cadenas["LOi"]["filas"]) == (cd.NO_SE_PUDO, 0)
     assert list(cadenas) == ["Disco", "FarmaShop", "LOi"]
@@ -120,14 +121,16 @@ def test_el_excel_tiene_sus_hojas_columnas_y_el_aviso_de_la_cadena_que_falto(tmp
     wb = load_workbook(ruta)
     assert wb.sheetnames == ["Promos de hoy", "Nuevas hoy", "Cómo se armó"]
     encabezado = [c.value for c in wb["Promos de hoy"][1]]
-    assert encabezado == ["Cadena", "Promo (texto claro)", "Días", "Medio de pago / condición",
+    assert encabezado == ["Cadena", "Promo (texto claro)", "Tipo", "Días", "Medio de pago / condición",
                           "Vigencia (desde–hasta)", "Posición en portada", "Fuente (link)", "Imagen (link)",
                           "Origen del dato", "Notas", "Texto leído en la imagen (OCR)"]
     assert [c.value for c in wb["Nuevas hoy"][1]] == encabezado
     hoja = [[c.value for c in r] for r in wb["Promos de hoy"].iter_rows(min_row=2)]
     assert [r[0] for r in hoja] == ["Disco", "Disco", "Ta-Ta", "FarmaShop"]
     assert hoja[-1][1] == "⚠️ No se pudo leer hoy (HTTP 403): su sitio no contestó."
-    assert hoja[-1][6] == "https://tienda.farmashop.com.uy/"
-    assert wb["Promos de hoy"].cell(row=2, column=7).hyperlink.target == SANTANDER
+    assert hoja[-1][7] == "https://tienda.farmashop.com.uy/"
+    assert wb["Promos de hoy"].cell(row=2, column=8).hyperlink.target == SANTANDER
+    # «Tipo»: las bases publicadas por Santander son del banco; el banner suelto, en blanco (lo lee Valentina)
+    assert hoja[0][2] == cd.TIPO_BANCO and hoja[1][2] is None
     assert wb["Nuevas hoy"].cell(row=2, column=2).value == "Nada nuevo respecto de la corrida anterior."
     assert wb["Cómo se armó"]["A1"].value == "Línea de cómo se armó"

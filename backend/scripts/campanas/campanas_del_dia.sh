@@ -1,32 +1,32 @@
 #!/usr/bin/env bash
-# Las campañas de la competencia del día: el Excel que Valentina le manda a
-# marketing de lunes a viernes (skill campanas-competencia).
+# Las campañas de la competencia del día, del lado de Valentina (skill campanas-competencia).
 #
-# Lo lanza la rutina en segundo plano (nohup) y lo va mirando: tarda de 10 a
-# 15 minutos con OCR (3 o 4 sin) y en la nube un comando no puede esperar más
-# de 10. Al terminar deja LISTO en la carpeta.
+# Desde el 07/12/2026 el scrapeo lo hace el servidor de la plataforma, de lunes a viernes a las
+# 7:30 (corrida_en_la_plataforma.py). Esto baja su resultado y, si hace falta, lo completa desde
+# la nube. Lo lanza la rutina en segundo plano y lo va mirando (en la nube un comando no puede
+# esperar más de 10 minutos). Al terminar deja LISTO en la carpeta.
 #
 #     nohup bash backend/scripts/campanas/campanas_del_dia.sh /tmp/campanas > /tmp/campanas.log 2>&1 &
 #
 # Qué hace:
-#   1. Arma su propio Python 3.11 en DIR/venv, como precios_de_la_semana.sh: en
-#      la nube, pip con el python3 del sistema falla. Instala requests,
-#      beautifulsoup4, lxml y openpyxl y, si se puede, el OCR gratis
-#      (rapidocr-onnxruntime). Si el OCR no se instala, corre con --sin-ocr y
-#      lo dice.
-#   2. Con la clave del Storage (PRECIOS_S3_*), baja los JSON de los últimos
-#      días a DIR/historial (el último es contra el que se compara «Nuevas
-#      hoy») y, al terminar, sube el JSON y el Excel de hoy. Sin la clave, lo
-#      dice y sigue sin historial.
-#   3. Corre campanas_del_dia.py: deja DIR/campanas_AAAA-MM-DD.json y .xlsx.
-#   4. Arma DIR/resumen.json para el mail (resumen_del_dia.py).
+#   1. Arma su propio Python en DIR/venv (requests, beautifulsoup4, lxml, openpyxl: los usa solo
+#      si hay que completar desde la nube).
+#   2. Espera a que la corrida de la plataforma de hoy termine (hasta ESPERA_MIN, 30 minutos) y
+#      baja el día, su Excel, el historial, las lecturas de Valentina y los banners que le faltan
+#      leer (plataforma_campanas.py). El historial se reintenta una vez; si no anda, lo dice.
+#   3. Las cadenas que no salieron en la plataforma (o todas, si la corrida no está) las corre
+#      directo desde la nube y las suma (completar_desde_la_nube.py). FarmaShop y Botiga no:
+#      bloquean la nube.
+#   4. Rehace DIR/resumen.json y deja DIR/pendientes.json: los banners que Valentina tiene que
+#      mirar (lecturas_valentina.py).
 #
 # Variables:
+#   VIP_API, VIP_EMAIL, VIP_CLAVE  la cuenta de Valentina en la plataforma (las pone la rutina; sin
+#                    ellas, todo sale desde la nube y lo dice).
 #   PYTHON           un Python ya preparado (una PC con su venv); si no, arma el suyo.
-#   SIN_OCR=1        no lee el texto de las imágenes.
 #   FECHA=AAAA-MM-DD por defecto, hoy en Uruguay.
-#   DIAS_HISTORIAL=N cuántos días anteriores baja (por defecto, 10).
-#   SIN_SUBIR=1      no sube nada al Storage (para probar).
+#   ESPERA_MIN=N     cuánto esperar a la plataforma (por defecto, 30).
+#   TOPE_BANNERS=N   cuántos banners nuevos por día, a lo sumo (por defecto, 150).
 set -u
 DIR="${1:-/tmp/campanas}"
 AQUI="$(cd "$(dirname "$0")" && pwd)"
@@ -48,69 +48,62 @@ else
     || { echo "!!! no se pudieron instalar las dependencias (ver $DIR/pip.log)"; date +%H:%M:%S > "$DIR/LISTO"; exit 1; }
 fi
 
-OCR=()
-if [ -n "${SIN_OCR:-}" ]; then
-  OCR=(--sin-ocr)
-  echo "=== Sin OCR: SIN_OCR"
-else
-  ocr_anda() { "$PY" -c "from rapidocr_onnxruntime import RapidOCR" > /dev/null 2>&1; }
-  if ! ocr_anda; then
-    echo "=== Instalando el OCR $(date +%H:%M:%S)"
-    "$PY" -m pip install -q --prefer-binary rapidocr-onnxruntime > "$DIR/ocr.log" 2>&1
-    # En un servidor sin pantalla falta libGL y el opencv común no carga: va el «headless».
-    if ! ocr_anda; then
-      "$PY" -m pip uninstall -q -y opencv-python >> "$DIR/ocr.log" 2>&1
-      "$PY" -m pip install -q --prefer-binary opencv-python-headless >> "$DIR/ocr.log" 2>&1
-    fi
-  fi
-  if ! ocr_anda; then
-    OCR=(--sin-ocr)
-    echo "=== Sin OCR: no se pudo instalar (ver $DIR/ocr.log). El Excel sale igual, sin el texto de las imágenes."
-  fi
-fi
-
 FECHA="${FECHA:-$("$PY" -c 'import datetime as d; print((d.datetime.now(d.timezone.utc) - d.timedelta(hours=3)).date())')}"
+DIA="$DIR/campanas_$FECHA.json"
+P="$AQUI/plataforma_campanas.py"
 echo "=== Campañas del $FECHA $(date +%H:%M:%S)"
 
-# 2. El historial
-ANTERIOR=()
-HAY_CLAVE=""
-if [ -n "${PRECIOS_S3_KEY_ID:-}" ] && [ -n "${PRECIOS_S3_SECRET:-}" ] && [ -n "${PRECIOS_S3_ENDPOINT:-}" ]; then
-  HAY_CLAVE=1
-  "$PY" -c "import boto3" > /dev/null 2>&1 || "$PY" -m pip install -q --prefer-binary boto3 > "$DIR/boto3.log" 2>&1 \
-    || echo "!!! no se pudo instalar boto3 (ver $DIR/boto3.log)"
-  rm -rf "$DIR/historial"
-  "$PY" "$AQUI/historial_campanas.py" bajar --destino "$DIR/historial" --fecha "$FECHA" --dias "${DIAS_HISTORIAL:-10}" \
-    || echo "!!! no se pudo bajar el historial: «Nuevas hoy» compara con lo que haya en $DIR"
-  ultimo="$(ls "$DIR"/historial/20??-??-??.json 2>/dev/null | sort | tail -1)"
-  if [ -n "$ultimo" ]; then
-    ANTERIOR=(--anterior "$ultimo")
-    echo "=== «Nuevas hoy» contra $(basename "$ultimo" .json)"
+# 2. La corrida de la plataforma
+HISTORIAL="sin la cuenta de la plataforma"
+if [ -n "${VIP_API:-}" ] && [ -n "${VIP_EMAIL:-}" ] && [ -n "${VIP_CLAVE:-}" ]; then
+  "$PY" "$P" esperar --fecha "$FECHA" --minutos "${ESPERA_MIN:-30}" > "$DIR/estado_plataforma.json"
+  case $? in
+    0) echo "=== La plataforma terminó la corrida de hoy" ;;
+    3) echo "!!! La corrida de la plataforma no terminó bien o no terminó a tiempo (ver $DIR/estado_plataforma.json)" ;;
+    *) echo "!!! No se pudo preguntar a la plataforma: $(tail -1 "$DIR/estado_plataforma.json")" ;;
+  esac
+  if "$PY" "$P" bajar --fecha "$FECHA" --destino "$DIR" --tope "${TOPE_BANNERS:-150}" > "$DIR/bajada.json"; then
+    HISTORIAL="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["historial"])' "$DIR/plataforma.json")"
+    echo "=== Bajado de la plataforma: $(cat "$DIR/bajada.json")"
   else
-    echo "=== Todavía no hay días guardados: hoy todo sale como nuevo"
+    HISTORIAL="fallo: no se pudo bajar de la plataforma"
+    echo "!!! No se pudo bajar de la plataforma: $(tail -1 "$DIR/bajada.json")"
   fi
 else
-  echo "=== Sin historial: falta la clave del Storage (PRECIOS_S3_*). «Nuevas hoy» compara con lo que haya en $DIR."
+  echo "!!! Faltan VIP_API, VIP_EMAIL y VIP_CLAVE: no se puede usar la plataforma. Todo sale desde la nube."
 fi
+[ "$HISTORIAL" = "ok" ] || echo "!!! Historial: $HISTORIAL"
+printf '%s\n' "$HISTORIAL" > "$DIR/historial.estado"
 
-# 3. El scrapeo (con tope: si algo se cuelga, igual termina y dice qué pasó)
-timeout 40m "$PY" "$AQUI/campanas_del_dia.py" --salida "$DIR" --fecha "$FECHA" ${ANTERIOR[@]+"${ANTERIOR[@]}"} ${OCR[@]+"${OCR[@]}"}
-rc=$?
-if [ "$rc" -eq 124 ]; then
-  echo "!!! el scrapeo pasó su tope (40 minutos)"
-elif [ "$rc" -ne 0 ]; then
-  echo "!!! el scrapeo terminó con error (código $rc)"
-fi
-
-# 4. El resumen para el mail y la subida al historial
-if [ -f "$DIR/campanas_$FECHA.json" ]; then
-  "$PY" "$AQUI/resumen_del_dia.py" --hoy "$DIR/campanas_$FECHA.json" --historial "$DIR/historial" > "$DIR/resumen.json" \
-    || echo "!!! no se pudo armar el resumen"
-  if [ -n "${SIN_SUBIR:-}" ]; then
-    echo "=== Sin subida: SIN_SUBIR"
-  elif [ -n "$HAY_CLAVE" ]; then
-    "$PY" "$AQUI/historial_campanas.py" subir --carpeta "$DIR" --fecha "$FECHA" || echo "!!! no se pudo guardar el día en el historial"
+# 3. Lo que falta, desde la nube
+"$PY" "$AQUI/completar_desde_la_nube.py" faltan --dia "$DIA" > "$DIR/faltan.json"
+CORRER="$("$PY" -c 'import json,sys; print(",".join(json.load(open(sys.argv[1], encoding="utf-8"))["correr"]))' "$DIR/faltan.json")"
+if [ -n "$CORRER" ]; then
+  echo "=== Desde la nube: $CORRER"
+  ANTERIOR=()
+  ultimo="$(ls "$DIR"/historial/20??-??-??.json 2>/dev/null | sort | tail -1)"
+  [ -n "$ultimo" ] && ANTERIOR=(--anterior "$ultimo")
+  rm -rf "$DIR/directo"
+  timeout 30m "$PY" "$AQUI/campanas_del_dia.py" --salida "$DIR/directo" --fecha "$FECHA" --sin-ocr \
+    --camino "Valentina directo" --solo-cadenas "$CORRER" ${ANTERIOR[@]+"${ANTERIOR[@]}"} > "$DIR/directo.log" 2>&1 \
+    || echo "!!! la corrida desde la nube terminó con error (ver $DIR/directo.log)"
+  if [ -f "$DIR/directo/campanas_$FECHA.json" ]; then
+    "$PY" "$AQUI/completar_desde_la_nube.py" unir --dia "$DIA" --directo "$DIR/directo/campanas_$FECHA.json" \
+      || echo "!!! no se pudo sumar lo de la nube"
   fi
+else
+  echo "=== No hace falta completar nada desde la nube"
+fi
+
+# 4. El resumen y los banners para leer
+if [ -f "$DIA" ]; then
+  "$PY" "$AQUI/resumen_del_dia.py" --hoy "$DIA" --historial "$DIR/historial" > "$DIR/resumen.json" \
+    || echo "!!! no se pudo armar el resumen"
+  "$PY" "$AQUI/lecturas_valentina.py" pendientes --dia "$DIA" --lecturas "$DIR/lecturas.json" \
+    --banners "$DIR/banners_para_leer" --tope "${TOPE_BANNERS:-150}" > "$DIR/pendientes.json" \
+    || echo "!!! no se pudo armar la lista de banners para leer"
+else
+  echo "!!! No hay resultado del día: ni la plataforma ni la nube"
 fi
 date +%H:%M:%S > "$DIR/LISTO"
 echo "=== Listo $(cat "$DIR/LISTO")"

@@ -89,6 +89,12 @@ ALL_PERMISSIONS: dict[str, str] = {
     "packaging.pedido.create": "Crear pedidos de Packaging",
     "packaging.tablero.view": "Entrar al Tablero de Packaging",
     "packaging.tablero.manage": "Mover, asignar y editar pedidos de Packaging",
+
+    # Campañas de la competencia (0106, 07/12/2026): el scrapeo de cada día
+    # corre en el servidor y Valentina (la cuenta de agente del Escuadrón
+    # Lechuza) baja de ahí el resultado y guarda lo que lee en los banners. No
+    # viene con ningún rol: la 0106 se lo da a su cuenta.
+    "campanas_competencia.leer": "Bajar las campañas de la competencia del día (JSON, Excel, resumen y banners) y guardar lo que se lee en los banners, los aprendizajes y los mails contestados",
 }
 
 # Los permisos que ningún rol trae de fábrica (ni Admin): se dan uno por uno.
@@ -96,6 +102,7 @@ SOLO_A_MANO = frozenset({
     "clientes_vip.view", "clientes_vip.cargar",
     "packaging.pedido.view", "packaging.pedido.create",
     "packaging.tablero.view", "packaging.tablero.manage",
+    "campanas_competencia.leer",
 })
 
 # Las tres pantallas desde las que se abre una tarjeta: el Calendario, Mis

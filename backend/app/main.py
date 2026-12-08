@@ -184,6 +184,17 @@ async def lifespan(app: FastAPI):
         watchlist_task = asyncio.create_task(run_watchlist_check_loop())
         logger.info("watchlist_check: loop iniciado (todos los días a las %d, hora de Uruguay)", settings.WATCHLIST_CHECK_HORA)
 
+    # Las campañas de la competencia (07/12/2026): el scrapeo de las 22 cadenas,
+    # de lunes a viernes a las 7:30 de Uruguay, en un proceso aparte (si se pasa
+    # de memoria o de tiempo, se corta ese y no la API). En el entorno de pruebas
+    # no: sería pedirle todo dos veces a cada cadena. Ver
+    # app/services/campanas_competencia.py.
+    campanas_task = None
+    if mantenimiento and settings.CAMPANAS_COMPETENCIA_AUTO and not settings.ENTORNO_DE_PRUEBAS:
+        from app.services.campanas_competencia import run_campanas_loop
+        campanas_task = asyncio.create_task(run_campanas_loop())
+        logger.info("campanas_competencia: loop iniciado (lunes a viernes a las 7:30, hora de Uruguay)")
+
     # Arrancar chequeo de anomalías de campañas de Medios (dashboard/canales/campaigns)
     campaign_alerts_task = None
     if mantenimiento and settings.CAMPAIGN_ALERTS_CHECK_INTERVAL_HOURS > 0:
@@ -242,6 +253,13 @@ async def lifespan(app: FastAPI):
         watchlist_task.cancel()
         try:
             await watchlist_task
+        except asyncio.CancelledError:
+            pass
+
+    if campanas_task:
+        campanas_task.cancel()
+        try:
+            await campanas_task
         except asyncio.CancelledError:
             pass
 

@@ -1,0 +1,256 @@
+"""Las campañas de la competencia: el scrapeo de cada día corre en el servidor.
+
+Hasta el 07/12/2026 lo corría la rutina de Valentina desde la nube de Claude, y FarmaShop, Botiga y
+BBVA bloquean las IP de la nube. Ahora:
+
+- De lunes a viernes a las 7:30 (hora de Montevideo), o cuando un admin la pide, corre
+  backend/scripts/campanas/corrida_en_la_plataforma.py en un **proceso aparte**: en Render (512 MB)
+  si algo se pasa de memoria o de los 30 minutos de tope, se corta ese proceso y no la API. Una
+  corrida por vez. Sin OCR (no entra en la memoria): los banners los lee Valentina.
+- Lo que deja (el día, su Excel, el resumen, el estado, los banners nuevos) va al Storage con la
+  clave de los precios (PRECIOS_S3_*); sin ella, a una carpeta temporal, «sin historial». La base
+  no se toca: está casi llena.
+- Valentina lo baja con su cuenta (permiso `campanas_competencia.leer`, rutas en
+  app/api/routes/campanas.py), lee los banners y sube el día enriquecido.
+
+Si a las 7:30 el servidor no estaba, corre apenas vuelve. Si se reinició en medio de la corrida (un
+deploy), vuelve a correr una vez; si se corta de nuevo, no insiste (no sea que la corrida sea la que
+lo tira). Si la corrida falla, no se repite sola: la rutina completa desde la nube y un admin puede
+pedirla.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import sys
+import tempfile
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+logger = logging.getLogger(__name__)
+
+PERMISO = "campanas_competencia.leer"
+CAMPANAS = Path(__file__).resolve().parents[2] / "scripts" / "campanas"
+SCRIPT = CAMPANAS / "corrida_en_la_plataforma.py"
+TOPE_S = 30 * 60
+HORA, MINUTO = 7, 30
+_UY = ZoneInfo("America/Montevideo")
+FINALES = ("terminada", "fallo")
+MAX_INTENTOS = 2  # una cortada por un reinicio vuelve a correr una vez
+CORTADA = "se cortó: el servidor se reinició durante la corrida"
+
+# La corrida en curso en este proceso (Render corre un solo proceso de la API): {"fecha", "inicio", "por"}.
+_en_curso: dict = {}
+_tareas: set[asyncio.Task] = set()
+_automatica = {"activa": False}  # si corre el loop de las 7:30 en este proceso
+
+
+class YaHayUnaCorrida(Exception):
+    pass
+
+
+def modulos():
+    """Los módulos de backend/scripts/campanas (van en la imagen del servidor: el Dockerfile copia
+    todo backend/ y .dockerignore no los saca)."""
+    if str(CAMPANAS) not in sys.path:
+        sys.path.append(str(CAMPANAS))
+    import almacen_campanas  # noqa: PLC0415
+    import campanas_del_dia  # noqa: PLC0415
+    import lecturas_valentina  # noqa: PLC0415
+    return almacen_campanas, campanas_del_dia, lecturas_valentina
+
+
+def almacen():
+    alm, _, _ = modulos()
+    return alm.abrir()
+
+
+def hoy_uy(ahora: datetime | None = None) -> str:
+    return (ahora or datetime.now(timezone.utc)).astimezone(_UY).date().isoformat()
+
+
+# --------------------------------------------------------------------------- cuándo
+
+def es_habil(d: date) -> bool:
+    return d.weekday() < 5
+
+
+def turno_de(ahora: datetime) -> datetime:
+    return ahora.astimezone(_UY).replace(hour=HORA, minute=MINUTO, second=0, microsecond=0)
+
+
+def que_toca(ahora: datetime, guardado: dict, en_curso: bool) -> tuple[datetime, int]:
+    """Cuándo corre la de hoy y con qué intento. Una que quedó «corriendo» sin proceso (el servidor
+    se reinició en el medio) vuelve a correr con el intento siguiente; pasado MAX_INTENTOS, hoy ya
+    no corre. Pura."""
+    cortada = guardado.get("estado") == "corriendo" and not en_curso
+    intento = int(guardado.get("intento") or 1) + 1 if cortada else 1
+    hecho = guardado.get("estado") in FINALES or (cortada and intento > MAX_INTENTOS)
+    return cuando_correr(ahora, hecho), intento
+
+
+def cuando_correr(ahora: datetime, hecho_hoy: bool) -> datetime:
+    """La próxima corrida: un día hábil a las 7:30 de Uruguay. Si la de hoy no corrió (el servidor
+    estaba caído o se reinició), ya. Pura."""
+    turno = turno_de(ahora)
+    if es_habil(turno.date()):
+        if ahora < turno:
+            return turno
+        if not hecho_hoy:
+            return ahora
+    siguiente = turno + timedelta(days=1)
+    while not es_habil(siguiente.date()):
+        siguiente += timedelta(days=1)
+    return siguiente
+
+
+# --------------------------------------------------------------------------- estado
+
+def estado_guardado(fecha: str) -> dict | None:
+    alm, _, _ = modulos()
+    return almacen().leer_json(alm.clave_dia(fecha, "estado"))
+
+
+def guardar_estado(fecha: str, estado: dict) -> None:
+    alm, _, _ = modulos()
+    almacen().guardar_json(alm.clave_dia(fecha, "estado"), estado)
+
+
+def estado(fecha: str, ahora: datetime | None = None) -> dict:
+    """Cómo está la corrida de ese día: «corriendo», «terminada», «fallo», «esperando» (todavía no
+    es la hora) o «sin corrida». Lo que dice el Storage, corregido con lo que pasa en este proceso."""
+    ahora = ahora or datetime.now(timezone.utc)
+    guardado = estado_guardado(fecha) or {}
+    hay_historial = almacen().hay_historial
+    if _en_curso.get("fecha") == fecha:
+        return {**guardado, "fecha": fecha, "estado": "corriendo", "inicio": _en_curso.get("inicio"),
+                "historial": "ok" if hay_historial else "sin historial"}
+    historial = "ok" if hay_historial else "sin historial"
+    hoy_toca = _automatica["activa"] and hoy_uy(ahora) == fecha and es_habil(date.fromisoformat(fecha))
+    if guardado.get("estado") == "corriendo":
+        # Quedó «corriendo» de un proceso que ya no está (el servidor se reinició en el medio).
+        if hoy_toca and int(guardado.get("intento") or 1) < MAX_INTENTOS:
+            return {"fecha": fecha, "estado": "esperando", "historial": historial,
+                    "aviso": f"{CORTADA}: vuelve a correr sola",
+                    "proxima": ahora.astimezone(_UY).isoformat(timespec="minutes")}
+        guardado = {**guardado, "estado": "fallo", "error": CORTADA}
+    if guardado.get("estado") in FINALES:
+        return {"historial": historial, **guardado}
+    if hoy_toca:
+        # Hoy toca: a las 7:30 o, si ya pasó la hora, apenas se pueda.
+        proxima = cuando_correr(ahora, False)
+        return {"fecha": fecha, "estado": "esperando", "historial": historial,
+                "proxima": proxima.astimezone(_UY).isoformat(timespec="minutes")}
+    return {"fecha": fecha, "estado": "sin corrida", "historial": historial}
+
+
+def corriendo() -> dict | None:
+    return dict(_en_curso) if _en_curso else None
+
+
+# --------------------------------------------------------------------------- correr
+
+async def _proceso(fecha: str, intento: int = 1):
+    """El proceso de la corrida (aparte en las pruebas)."""
+    log = Path(tempfile.gettempdir()) / f"campanas-{fecha}.log"
+    salida = open(log, "wb")  # noqa: SIM115  (lo cierra correr_proceso)
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, str(SCRIPT), "--fecha", fecha, "--intento", str(intento), cwd=str(CAMPANAS),
+        stdout=salida, stderr=asyncio.subprocess.STDOUT)
+    return proc, salida
+
+
+async def correr_proceso(fecha: str, tope_s: float = TOPE_S, intento: int = 1) -> dict:
+    """Corre la del día y devuelve cómo terminó. Si se pasa del tope, se corta."""
+    proc, salida = await _proceso(fecha, intento)
+    try:
+        try:
+            codigo = await asyncio.wait_for(proc.wait(), timeout=tope_s)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            codigo = None
+    finally:
+        salida.close()
+    final = await asyncio.to_thread(estado_guardado, fecha) or {}
+    if codigo is None:
+        final = {"fecha": fecha, "estado": "fallo",
+                 "error": f"se pasó del tope de {int(tope_s // 60)} minutos y se cortó"}
+    elif codigo != 0 or final.get("estado") != "terminada":
+        if final.get("estado") != "fallo":
+            final = {"fecha": fecha, "estado": "fallo", "error": f"el proceso terminó con código {codigo}"}
+    else:
+        return final
+    final["fin"] = datetime.now(_UY).isoformat(timespec="seconds")
+    await asyncio.to_thread(guardar_estado, fecha, final)
+    return final
+
+
+async def correr(fecha: str, por: str, intento: int = 1) -> dict:
+    """Una corrida (una por vez en este proceso)."""
+    if _en_curso:
+        raise YaHayUnaCorrida(_en_curso.get("fecha"))
+    _en_curso.update({"fecha": fecha, "inicio": datetime.now(_UY).isoformat(timespec="seconds"), "por": por})
+    try:
+        logger.info("campanas: corrida del %s (%s)", fecha, por)
+        final = await correr_proceso(fecha, intento=intento)
+        logger.info("campanas: corrida del %s %s %s", fecha, final.get("estado"), final.get("error") or "")
+        return final
+    except Exception as e:  # noqa: BLE001
+        logger.error("campanas: la corrida del %s no se pudo lanzar: %s", fecha, type(e).__name__)
+        final = {"fecha": fecha, "estado": "fallo", "error": f"no se pudo lanzar: {type(e).__name__}"}
+        try:
+            await asyncio.to_thread(guardar_estado, fecha, final)
+        except Exception:  # noqa: BLE001
+            pass
+        return final
+    finally:
+        _en_curso.clear()
+
+
+def iniciar(fecha: str, por: str) -> None:
+    """La corrida en segundo plano (para «correr ahora»). YaHayUnaCorrida si hay una en curso."""
+    if _en_curso:
+        raise YaHayUnaCorrida(_en_curso.get("fecha"))
+    tarea = asyncio.create_task(correr(fecha, por))
+    _tareas.add(tarea)
+    tarea.add_done_callback(_tareas.discard)
+
+
+async def run_campanas_loop() -> None:
+    """Loop perpetuo: arranca con la API (si corre el mantenimiento) y corre la de cada día hábil."""
+    _automatica["activa"] = True
+    try:
+        await asyncio.sleep(120)  # que el servidor termine de arrancar
+        while True:
+            try:
+                await _una_vuelta()
+            except YaHayUnaCorrida:
+                await asyncio.sleep(300)
+            except Exception as exc:  # noqa: BLE001
+                logger.error("campanas: error en el loop: %s", type(exc).__name__)
+                await asyncio.sleep(300)
+    finally:
+        _automatica["activa"] = False
+
+
+async def _una_vuelta(ahora: datetime | None = None, dormir=asyncio.sleep) -> None:
+    """Mira el estado de hoy y espera (una hora como mucho), corre, o deja como fallo la que se
+    cortó dos veces."""
+    ahora = ahora or datetime.now(timezone.utc)
+    hoy = hoy_uy(ahora)
+    guardado = await asyncio.to_thread(estado_guardado, hoy) or {}
+    cuando, intento = que_toca(ahora, guardado, bool(_en_curso))
+    if intento > MAX_INTENTOS:
+        await asyncio.to_thread(guardar_estado, hoy, {
+            **guardado, "estado": "fallo", "error": f"{CORTADA}, dos veces: hoy no vuelve a correr",
+            "fin": datetime.now(_UY).isoformat(timespec="seconds")})
+        return
+    espera = (cuando - ahora).total_seconds()
+    if espera > 0:
+        logger.info("campanas: próxima corrida el %s (en %.1f h)",
+                    cuando.astimezone(_UY).strftime("%d/%m %H:%M"), espera / 3600)
+        await dormir(min(espera, 3600))  # se vuelve a mirar cada hora como mucho
+        return
+    await correr(hoy, "la corrida de las 7:30" if intento == 1 else "otra vez: la anterior se cortó", intento)
