@@ -72,7 +72,7 @@ MINIMO_CON_PRECIO = 0.80
 TOLERANCIA_CONTRA_EL_LUNES = 0.01
 # Las cadenas de los lunes: la misma lista que precios_de_la_semana.sh (TODAS) y
 # que el liviano (lo controla tests/test_precios_de_la_semana_sh.py).
-CADENAS = ["GDU", "Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Pigalle", "BlackDog", "Electrohogar", "CoverCompany"]
+CADENAS = ["GDU", "Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Pigalle", "Electrohogar", "CoverCompany"]
 
 # Lo que ya sabemos que desde la nube no se puede. Sumar uno es un cambio de
 # código, con su prueba. Vale solo si explica la falla (0 filas, o la cadena
@@ -80,11 +80,9 @@ CADENAS = ["GDU", "Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Pigalle", "BlackDog"
 # FarmaShop (403 desde la nube) salió de acá el 03/12/2026, por decisión de
 # Ivan: es algo para arreglar, no «ya conocido». Abre pedido como cualquier
 # otra, y no se vuelve a sumar sin que él lo pida (skill soporte-scrapeo).
-CONOCIDOS = [
-    {"cadena": "BlackDog", "dominio": "www.bde.com.uy", "tipo": "no resuelve",
-     "texto": "su dominio no existe (caído para todo el mundo)",
-     "nota": "el dominio está caído para todo el mundo desde el 01/12/2026"},
-]
+# Cada uno: {"cadena", "dominio", "tipo" ("403" o "no resuelve"), "texto", "nota"}.
+# Hoy no hay ninguno.
+CONOCIDOS: list[dict] = []
 
 # Los dominios de cada cadena. Los secundarios no son el sitio: si solo esos
 # están bloqueados, explican solo algunos motivos (www.disco.com.uy, la cotización
@@ -98,7 +96,6 @@ DOMINIOS = {
     "FarmaShop": ["tienda.farmashop.com.uy"],
     "Botiga": ["botiga.farmashop.com.uy"],
     "Pigalle": ["www.pigalle.com.uy"],
-    "BlackDog": ["www.bde.com.uy"],
     "Electrohogar": ["electrohogar.uy"],
     "CoverCompany": ["covercompany.com.uy"],
 }

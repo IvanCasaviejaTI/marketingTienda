@@ -18,8 +18,8 @@ function igual<T>(nombre: string, obtenido: T, esperado: T) {
 
 // Las que arregla el equipo técnico, aparte de las de afuera.
 const farma = { cadena: 'FarmaShop', nombre: 'FarmaShop', motivo: 'no nos dejó entrar', de_afuera: false }
-const black = { cadena: 'BlackDog', nombre: 'Black Dog', motivo: 'su página no existe', de_afuera: true }
-igual('separa las del código de las de afuera', separarNoRespondieron([farma, black]), { delCodigo: [farma], deAfuera: [black] })
+const caida = { cadena: 'Electrohogar', nombre: 'Electrohogar', motivo: 'su página no existe', de_afuera: true }
+igual('separa las del código de las de afuera', separarNoRespondieron([farma, caida]), { delCodigo: [farma], deAfuera: [caida] })
 igual('sin lista, nada', separarNoRespondieron(undefined), { delCodigo: [], deAfuera: [] })
 
 igual('una sola', listaConY(['Ta-Ta']), 'Ta-Ta')

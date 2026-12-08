@@ -34,7 +34,7 @@ set -u
 DIR="${1:-/tmp/precios}"
 # Las cadenas de los lunes. La misma lista está en veredicto_scrapeo.py
 # (CADENAS) y en el liviano: tests/test_precios_de_la_semana_sh.py lo controla.
-TODAS="GDU Ta-Ta ElDorado LOi FarmaShop Pigalle BlackDog Electrohogar CoverCompany"
+TODAS="GDU Ta-Ta ElDorado LOi FarmaShop Pigalle Electrohogar CoverCompany"
 LISTA="${CADENAS:-$TODAS}"
 # Topes (estimado del 01/12/2026: la corrida entera, 1 a 2 horas). GDU baja
 # ~66.000 productos × 72 sucursales (~30 min); FarmaShop tiene páginas de 10

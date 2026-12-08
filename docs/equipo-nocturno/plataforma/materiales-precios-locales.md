@@ -572,7 +572,7 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
 
 ### Buscar precios — `/precios`
 
-- **Para qué sirve:** buscar un producto en vivo en 15 cadenas (supermercados,
+- **Para qué sirve:** buscar un producto en vivo en 14 cadenas (supermercados,
   farmacias, electrodomésticos), comparar precios y seguir productos.
 - **Quién la ve:** `precios.search` (menú "COMERCIAL → Buscar precios"). Solo
   Tienda Inglesa. Doña Tina (chat y reporte) exige `ai.dona_tina`.
@@ -580,7 +580,7 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   - Antes de buscar: lupa, "Buscar precios en vivo", buscador ("Ej: arroz 5kg…
     (Enter para buscar)"), botón "Fuentes (N/M)" con panel por categorías
     (Supermercados, Farmacia, Electrónica, Otros), "Restablecer" y nota de que
-    LOi queda afuera por defecto; chips de cadenas; "15 cadenas · 134+ sucursales".
+    LOi queda afuera por defecto; chips de cadenas; "14 cadenas · 134+ sucursales".
   - Buscando: "Doña Tina está trabajando para usted…" con mascota.
   - Al terminar: modal "Búsqueda lista — Encontramos N producto(s) relevantes,
     agrupados por marca" → "Continuar".
@@ -617,8 +617,8 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
     aviso ámbar arriba de la lista, "FarmaShop no respondió: no nos dejó
     entrar." + "Ya quedó anotado para el equipo técnico. Cuando FarmaShop
     vuelva a andar, te aviso en la campanita y Doña Tina completa esta
-    búsqueda."; lo de afuera (Black Dog, el dominio no existe): "Black Dog no
-    está: … No se arregla de nuestro lado; si vuelve, te aviso.". El chat de
+    búsqueda."; lo de afuera (una cadena cuyo dominio ya no existe): "<cadena>
+    no está: … No se arregla de nuestro lado; si vuelve, te aviso.". El chat de
     Doña Tina se abre solo con lo mismo ("Te traje lo de Ta-Ta, … FarmaShop no
     respondió: … Ya quedó anotado…").
   - En el chat, el reloj de arriba: "Tus conversaciones" (las últimas 30 de
@@ -662,11 +662,10 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   producto" sirve "coca cola 2 l" (casi todo se junta por código de barras,
   sin IA) y "televisor lg 50" (sin código: en pruebas sale "Doña Tina no
   respondió" y junta por modelo). "Comparar con Tienda Inglesa" baja el
-  catálogo del e-commerce (necesita internet). Black Dog (dominio caído desde
-  el 01/12/2026) sale siempre como "no está": sirve para ver el aviso de lo de
-  afuera. Una cadena del código que falla de verdad abre un pedido al
-  Escuadrón a la media hora (`cuaderno/soporte/*-en-vivo.md`, skill
-  `soporte-scrapeo`): en pruebas no lo abre (el workflow lee producción).
+  catálogo del e-commerce (necesita internet). Una cadena del código que falla
+  de verdad abre un pedido al Escuadrón a la media hora
+  (`cuaderno/soporte/*-en-vivo.md`, skill `soporte-scrapeo`): en pruebas no
+  lo abre (el workflow lee producción).
 - **Código:** `frontend/app/(dashboard)/precios/page.tsx` (1.131 líneas),
   `components/precios/*`, `components/DonaTinaFloating.tsx`,
   `backend/app/api/routes/precios.py`, `services/scraper/live_search.py`,

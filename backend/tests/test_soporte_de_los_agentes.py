@@ -63,8 +63,8 @@ def _http_error(codigo: int) -> requests.exceptions.HTTPError:
     (_http_error(404), "cambio"),
     (requests.exceptions.ReadTimeout("Read timed out. (read timeout=5)"), "tiempo"),
     (requests.exceptions.ConnectionError(
-        "HTTPSConnectionPool(host='www.bde.com.uy', port=443): Max retries exceeded (Caused by "
-        "NameResolutionError(\"Failed to resolve 'www.bde.com.uy' ([Errno -2] Name or service not known)\"))"),
+        "HTTPSConnectionPool(host='electrohogar.uy', port=443): Max retries exceeded (Caused by "
+        "NameResolutionError(\"Failed to resolve 'electrohogar.uy' ([Errno -2] Name or service not known)\"))"),
      "no_existe"),
     (requests.exceptions.ConnectionError("Connection aborted, RemoteDisconnected"), "conexion"),
     (ValueError("Expecting value: line 1 column 1 (char 0)"), "cambio"),
@@ -141,9 +141,9 @@ def test_una_cadena_de_varias_sucursales_falla_solo_si_fallan_todas(monkeypatch)
 
 def test_probar_una_cadena(monkeypatch):
     _tareas_falsas(monkeypatch, **{"Pigalle": [_producto("Pigalle", 1), _producto("Pigalle", 2)],
-                                   "BlackDog": requests.exceptions.ConnectionError("Failed to resolve 'www.bde.com.uy'")})
+                                   "Electrohogar": requests.exceptions.ConnectionError("Failed to resolve 'electrohogar.uy'")})
     assert ls.probar_cadena("Pigalle") == {"cadena": "Pigalle", "anda": True, "productos": 2}
-    r = ls.probar_cadena("BlackDog")
+    r = ls.probar_cadena("Electrohogar")
     assert r["anda"] is False and r["tipo"] == "no_existe" and r["de_afuera"] is True
     with pytest.raises(ValueError):
         ls.probar_cadena("NoExiste")
@@ -161,8 +161,8 @@ def test_dona_tina_dice_que_trajo_que_fallo_y_que_quedo_anotado():
 
 
 def test_lo_de_afuera_se_explica_y_no_se_promete_un_arreglo():
-    frase = sc.frase_de_la_busqueda(["Fama"], {"BlackDog": ls.FallaDeCadena("no_existe").como_dict()})
-    assert "Black Dog no está: su página no existe" in frase
+    frase = sc.frase_de_la_busqueda(["Fama"], {"Electrohogar": ls.FallaDeCadena("no_existe").como_dict()})
+    assert "Electrohogar no está: su página no existe" in frase
     assert "no se arregla de nuestro lado" in frase and "equipo técnico" not in frase
 
 
@@ -182,11 +182,46 @@ def test_el_aviso_lleva_a_la_conversacion():
 
 def test_al_escuadron_le_llega_solo_lo_que_dura_y_es_del_codigo():
     ahora = datetime(2026, 12, 3, 15, 0, tzinfo=timezone.utc)
-    falla = lambda tipo, minutos: SimpleNamespace(estado="abierta", tipo=tipo, desde=ahora - timedelta(minutes=minutos))  # noqa: E731
+    falla = lambda tipo, minutos, cadena="FarmaShop": SimpleNamespace(  # noqa: E731
+        cadena=cadena, estado="abierta", tipo=tipo, desde=ahora - timedelta(minutes=minutos))
     assert not sc.para_el_escuadron(falla("tiempo", 10), ahora)  # un corte suelto: la plataforma la reprueba antes
     assert sc.para_el_escuadron(falla("bloqueo", 31), ahora)
     assert not sc.para_el_escuadron(falla("no_existe", 600), ahora)  # de afuera
+    assert not sc.para_el_escuadron(falla("tiempo", 600, cadena="CadenaQueCerro"), ahora)  # ya no se busca
     assert not sc.para_el_escuadron(SimpleNamespace(estado="arreglada", tipo="bloqueo", desde=ahora - timedelta(days=1)), ahora)
+
+
+def test_una_cadena_que_ya_no_se_busca_no_se_vuelve_a_probar(monkeypatch):
+    """Una falla abierta de antes, de una cadena que se sacó de la plataforma:
+    probar_cadena no la conoce y la anotaría como «no contestó a tiempo» (y a la
+    media hora le llegaría al Escuadrón). No se prueba y queda como estaba."""
+    ahora = datetime(2026, 12, 7, 15, 0, tzinfo=timezone.utc)
+
+    def falla(cadena, tipo):
+        return SimpleNamespace(cadena=cadena, estado="abierta", tipo=tipo, detalle="", desde=ahora - timedelta(days=1),
+                               ultima_prueba=None, termino_de_prueba=None)
+
+    vieja, farma = falla("CadenaQueCerro", "no_existe"), falla("FarmaShop", "bloqueo")
+
+    async def abiertas(db, cadenas=None):
+        return {"CadenaQueCerro": vieja, "FarmaShop": farma}
+
+    class Base:
+        async def commit(self):
+            pass
+
+    monkeypatch.setattr(sc, "abiertas", abiertas)
+    probadas = []
+
+    def probar(cadena, termino):
+        probadas.append(cadena)
+        return {"anda": False, "tipo": "bloqueo", "detalle": "HTTP 403"}
+
+    assert asyncio.run(sc.revisar_abiertas(Base(), probar=probar, ahora=ahora)) == []
+    assert probadas == ["FarmaShop"]
+    assert vieja.tipo == "no_existe" and vieja.ultima_prueba is None
+    assert farma.ultima_prueba == ahora
+
 
 
 # ── 3 y 6. Los avisos y la misma regla para todos ────────────────────────────
@@ -247,8 +282,8 @@ def _fila(cadena="FarmaShop", estado="abierta", tipo="bloqueo", para=True, desde
 
 
 def test_abre_un_pedido_por_cadena_con_lo_tecnico_y_nada_de_nadie(tmp_path):
-    hechos = pp.aplicar(_estado(_fila(), _fila("ElDorado", para=False), _fila("BlackDog", tipo="no_existe")), tmp_path, AHORA)
-    assert hechos == ["2026-12-03-farmashop-en-vivo.md: nuevo"]  # El Dorado todavía no, Black Dog es de afuera
+    hechos = pp.aplicar(_estado(_fila(), _fila("ElDorado", para=False), _fila("Electrohogar", tipo="no_existe")), tmp_path, AHORA)
+    assert hechos == ["2026-12-03-farmashop-en-vivo.md: nuevo"]  # El Dorado todavía no, Electrohogar es de afuera
     texto = (tmp_path / "2026-12-03-farmashop-en-vivo.md").read_text(encoding="utf-8")
     assert "- **Estado:** abierto" in texto and "- **Visto:** 03/12" in texto
     assert "bloqueo — no nos dejó entrar" in texto
@@ -415,7 +450,7 @@ def test_el_estado_publico_no_tiene_datos_de_nadie():
         ana = await _persona(d, "Ana Precios", permisos=("precios.search",))
         async with d.Sesion() as s:
             await sc.registrar_fallas(s, {"FarmaShop": ls.FallaDeCadena("bloqueo", "HTTP 403"),
-                                          "BlackDog": ls.FallaDeCadena("no_existe", "Failed to resolve")},
+                                          "Electrohogar": ls.FallaDeCadena("no_existe", "Failed to resolve")},
                                       user_id=ana.id, termino="crema para manos de ana")
             await s.commit()
         # Sin sesión: lo lee el workflow.
@@ -425,16 +460,16 @@ def test_el_estado_publico_no_tiene_datos_de_nadie():
         assert "crema" not in crudo and "Ana" not in crudo and "termino" not in crudo
         por_cadena = {c["cadena"]: c for c in r.json()["cadenas"]}
         assert por_cadena["FarmaShop"]["para_el_escuadron"] is False  # recién: todavía no
-        assert por_cadena["BlackDog"]["de_afuera"] is True
+        assert por_cadena["Electrohogar"]["de_afuera"] is True
         assert set(por_cadena["FarmaShop"]) == {
             "cadena", "nombre", "estado", "tipo", "motivo", "detalle", "de_afuera", "desde", "ultima", "veces",
             "ultima_prueba", "arreglada", "para_el_escuadron"}
-        # A la media hora, le toca al Escuadrón (y a Black Dog, nunca).
+        # A la media hora, le toca al Escuadrón (y a lo de afuera, nunca).
         async with d.Sesion() as s:
             estado = await sc.estado_publico(s, ahora=datetime.now(timezone.utc) + timedelta(minutes=31))
         por_cadena = {c["cadena"]: c for c in estado["cadenas"]}
         assert por_cadena["FarmaShop"]["para_el_escuadron"] is True
-        assert por_cadena["BlackDog"]["para_el_escuadron"] is False
+        assert por_cadena["Electrohogar"]["para_el_escuadron"] is False
     correr(prueba)
 
 

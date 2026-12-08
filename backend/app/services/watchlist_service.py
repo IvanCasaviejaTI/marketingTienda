@@ -22,7 +22,7 @@ from app.models.notificacion import Notificacion
 from app.services.scraper.live_search import (
     buscar_tata, buscar_eldorado, buscar_gdu,
     buscar_farmashop, buscar_botiga, buscar_pigalle,
-    buscar_blackdog, buscar_electrohogar, buscar_covercompany,
+    buscar_electrohogar, buscar_covercompany,
     buscar_dimm, buscar_stienda, buscar_fama,
     buscar_zonatecno, buscar_amv, buscar_estacionhogar,
 )
@@ -40,7 +40,6 @@ _BUSCAR_POR_CADENA = {
     "FarmaShop": buscar_farmashop,
     "Botiga": buscar_botiga,
     "Pigalle": buscar_pigalle,
-    "BlackDog": buscar_blackdog,
     "Electrohogar": buscar_electrohogar,
     "CoverCompany": buscar_covercompany,
     "DIMM": buscar_dimm,

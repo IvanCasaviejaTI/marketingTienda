@@ -57,7 +57,6 @@ NOTAS = {
     "LOi": "Sin sucursales: precio único.",
     "FarmaShop": "Sin sucursales. Sus páginas tardan hasta 25 segundos: se baja con reintentos.",
     "Pigalle": "Sin sucursales.",
-    "BlackDog": "Sin sucursales. Publica en DÓLARES: mirá la columna Moneda.",
     "Electrohogar": "Sin sucursales.",
     "CoverCompany": "Sin sucursales. Una fila por variante.",
 }

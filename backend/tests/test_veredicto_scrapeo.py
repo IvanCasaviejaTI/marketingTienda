@@ -10,6 +10,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import veredicto_scrapeo as vs  # noqa: E402
 
@@ -156,6 +158,18 @@ def test_la_red_del_entorno_no_es_del_codigo_y_dice_el_dominio(tmp_path):
                           "(hay que agregarlo en Allowed domains)")
 
 
+# Lo ya conocido: hoy vs.CONOCIDOS está vacía. Para probar ese camino, una cadena
+# de mentira cuyo dominio ya no existe.
+_CERRADA = {"cadena": "Cerrada", "dominio": "www.cerrada.com.uy", "tipo": "no resuelve",
+            "texto": "su dominio no existe (caído para todo el mundo)", "nota": "de prueba"}
+
+
+@pytest.fixture
+def cerrada(monkeypatch):
+    monkeypatch.setattr(vs, "CONOCIDOS", [_CERRADA])
+    monkeypatch.setitem(vs.DOMINIOS, "Cerrada", [_CERRADA["dominio"]])
+
+
 def _no_resuelve(cadena: str, dominio: str) -> str:
     return (f"2026-12-07 05:30:00,000 WARNING {cadena}: página 1, intento 2/2 — HTTPSConnectionPool(host='{dominio}', "
             "port=443): Max retries exceeded with url: /wp-json/wc/store/v1/products?per_page=100&page=1 (Caused by "
@@ -163,36 +177,36 @@ def _no_resuelve(cadena: str, dominio: str) -> str:
             f"'{dominio}' ([Errno -2] Name or service not known)\"))")
 
 
-def test_farmashop_403_hay_que_arreglar_blackdog_sin_dominio_ya_conocido_y_otro_caido_no_es_del_codigo(tmp_path):
+def test_farmashop_403_hay_que_arreglar_lo_ya_conocido_tambien_y_otro_caido_no_es_del_codigo(tmp_path, cerrada):
     # Ivan, 03/12/2026: FarmaShop es algo para arreglar, no «ya conocido».
     farma = ("2026-12-07 05:00:00,000 WARNING FarmaShop: {'cat': '2', 'pageSize': 1, 'currentPage': 1}, intento 3/3 — "
              "403 Client Error: Forbidden for url: https://tienda.farmashop.com.uy/graphql")
     error = _entrada(None, 0, estado="error", error="RuntimeError: no contestó")
     carpeta = _corrida(tmp_path, {
         "FarmaShop": (1, error, [farma]),
-        "BlackDog": (1, error, [_no_resuelve("BlackDog", "www.bde.com.uy")]),
+        "Cerrada": (1, error, [_no_resuelve("Cerrada", "www.cerrada.com.uy")]),
         "Electrohogar": (1, error, [_no_resuelve("Electrohogar", "electrohogar.uy")]),
     })
     farma = _juzgar(carpeta, "FarmaShop")
     assert farma["resultado"] == vs.HAY_QUE_ARREGLAR and farma["conocido"] is None
-    assert _juzgar(carpeta, "BlackDog")["resultado"] == vs.YA_CONOCIDO
+    assert _juzgar(carpeta, "Cerrada")["resultado"] == vs.YA_CONOCIDO
     electro = _juzgar(carpeta, "Electrohogar")
     assert electro["resultado"] == vs.NO_ES_DEL_CODIGO
     assert electro["linea"] == "el sitio está caído: electrohogar.uy no resuelve"
 
 
-def test_lo_ya_conocido_no_tapa_una_cobertura_baja(tmp_path):
-    # BlackDog sin dominio es lo ya conocido, pero un error suelto de eso no explica
-    # que falte el 40 %.
-    caido = _no_resuelve("BlackDog", "www.bde.com.uy")
-    carpeta = _corrida(tmp_path, {"BlackDog": (0, _entrada(1000, 600), [caido])})
-    r = _juzgar(carpeta, "BlackDog")
+def test_lo_ya_conocido_no_tapa_una_cobertura_baja(tmp_path, cerrada):
+    # Sin dominio es lo ya conocido, pero un error suelto de eso no explica que
+    # falte el 40 %.
+    caido = _no_resuelve("Cerrada", "www.cerrada.com.uy")
+    carpeta = _corrida(tmp_path, {"Cerrada": (0, _entrada(1000, 600), [caido])})
+    r = _juzgar(carpeta, "Cerrada")
     assert r["resultado"] == vs.HAY_QUE_ARREGLAR and r["conocido"] is None
     assert r["linea"] == "600 de 1.000 productos (60,0 %)"
     # Cortada por eso, aunque haya bajado algo antes, sí es lo ya conocido.
-    carpeta = _corrida(tmp_path, {"BlackDog": (1, _entrada(None, 300, estado="error", error="RuntimeError: x"),
-                                               [caido])})
-    assert _juzgar(carpeta, "BlackDog")["resultado"] == vs.YA_CONOCIDO
+    carpeta = _corrida(tmp_path, {"Cerrada": (1, _entrada(None, 300, estado="error", error="RuntimeError: x"),
+                                              [caido])})
+    assert _juzgar(carpeta, "Cerrada")["resultado"] == vs.YA_CONOCIDO
 
 
 def test_farmashop_ya_no_es_lo_ya_conocido(tmp_path):
@@ -329,21 +343,21 @@ def test_la_calidad_corta_con_precios_invalidos_monedas_raras_o_repetidos(tmp_pa
 _LIMITE = ["=== Con LIMITE_PAGINAS=1: para probar (el veredicto no juzga la cobertura)"]
 
 
-def test_con_limite_paginas_es_limitada_y_sale_3_si_todas_terminaron_bien(tmp_path):
+def test_con_limite_paginas_es_limitada_y_sale_3_si_todas_terminaron_bien(tmp_path, cerrada):
     farma = ("2026-12-07 05:00:00,000 WARNING FarmaShop: intento 3/3 — 403 Client Error: Forbidden for url: "
              "https://tienda.farmashop.com.uy/graphql")
     carpeta = _corrida(tmp_path, {"Ta-Ta": (0, _tata({"Salto": _sucursal(1000, 100)}), []),
                                   "Pigalle": (0, _entrada(7000, 1000), []),
                                   "FarmaShop": (1, _entrada(None, 0, estado="error", error="RuntimeError: x"), [farma]),
-                                  "BlackDog": (1, _entrada(None, 0, estado="error", error="RuntimeError: x"),
-                                               [_no_resuelve("BlackDog", "www.bde.com.uy")])},
+                                  "Cerrada": (1, _entrada(None, 0, estado="error", error="RuntimeError: x"),
+                                              [_no_resuelve("Cerrada", "www.cerrada.com.uy")])},
                        antes=_LIMITE)
     r = _juzgar(carpeta, "Ta-Ta")
     assert r["resultado"] == vs.LIMITADA and r["linea"] == "corrió con LIMITE_PAGINAS: no se juzga (100 filas)"
-    # Lo ya conocido (BlackDog sin dominio) no cuenta como un error del código.
-    assert _juzgar(carpeta, "BlackDog")["linea"] == ("corrió con LIMITE_PAGINAS; YA CONOCIDO: su dominio no existe "
+    # Lo ya conocido (sin dominio) no cuenta como un error del código.
+    assert _juzgar(carpeta, "Cerrada")["linea"] == ("corrió con LIMITE_PAGINAS; YA CONOCIDO: su dominio no existe "
                                                      "(caído para todo el mundo)")
-    assert vs.main(["--dir", str(carpeta), "--cadenas", "Ta-Ta", "Pigalle", "BlackDog", "--sin-calidad"]) == 3
+    assert vs.main(["--dir", str(carpeta), "--cadenas", "Ta-Ta", "Pigalle", "Cerrada", "--sin-calidad"]) == 3
     # FarmaShop ya no es lo ya conocido (03/12/2026): cortada, cuenta.
     assert vs.main(["--dir", str(carpeta), "--cadenas", "Ta-Ta", "Pigalle", "FarmaShop", "--sin-calidad"]) == 4
 
@@ -431,18 +445,18 @@ def test_comparar_mira_tambien_lo_que_tiene_precio_las_filas_y_lo_que_publica(tm
     assert _juzgar(carpeta, "Ta-Ta", lunes=lunes)["resultado"] == vs.COMPLETA
 
 
-def test_los_codigos_de_salida(tmp_path):
+def test_los_codigos_de_salida(tmp_path, cerrada):
     error = _entrada(None, 0, estado="error", error="RuntimeError: x")
     farma = ("2026-12-07 05:00:00,000 WARNING FarmaShop: intento 3/3 — 403 Client Error: Forbidden for url: "
              "https://tienda.farmashop.com.uy/graphql")
     carpeta = _corrida(tmp_path, {"Ta-Ta": (0, _tata({"Salto": _sucursal(10, 10)}), []),
                                   "Pigalle": (0, _entrada(100, 50), []),
                                   "FarmaShop": (1, error, [farma]),
-                                  "BlackDog": (1, error, [_no_resuelve("BlackDog", "www.bde.com.uy")])})
+                                  "Cerrada": (1, error, [_no_resuelve("Cerrada", "www.cerrada.com.uy")])})
     base = ["--dir", str(carpeta), "--sin-calidad", "--cadenas"]
     assert vs.main(base + ["Ta-Ta"]) == 0
-    assert vs.main(base + ["Ta-Ta", "Pigalle", "BlackDog"]) == 1
-    assert vs.main(base + ["Ta-Ta", "BlackDog"]) == 2
+    assert vs.main(base + ["Ta-Ta", "Pigalle", "Cerrada"]) == 1
+    assert vs.main(base + ["Ta-Ta", "Cerrada"]) == 2
     # FarmaShop desde la nube ya no es lo ya conocido (03/12/2026): es para arreglar.
     assert vs.main(base + ["Ta-Ta", "FarmaShop"]) == 1
     assert vs.main(base + ["Ta-Ta", "LOi"]) == 2          # LOi no corrió

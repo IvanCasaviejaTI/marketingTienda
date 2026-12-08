@@ -16,8 +16,8 @@ El camino de una falla:
    Escuadrón Lechuza: el workflow «Pedidos de la plataforma» lee
    GET /api/v1/soporte/cadenas (sin datos de nadie) y deja el pedido técnico en
    el cuaderno (cuaderno/soporte/), el mismo camino que el veredicto de los
-   lunes (skill soporte-scrapeo). Lo de afuera (un dominio que no existe más,
-   como BlackDog) no abre pedido: se explica.
+   lunes (skill soporte-scrapeo). Lo de afuera (un dominio que no existe más)
+   no abre pedido: se explica.
 3. La plataforma la vuelve a probar sola cada MINUTOS_ENTRE_PRUEBAS (y apenas
    arranca, que es lo que pasa después de publicar un arreglo). También vale
    que una búsqueda de cualquiera la traiga bien. Cuando anda, se cierra y a
@@ -60,13 +60,23 @@ LARGO_DEL_MENSAJE = 4000
 _URUGUAY = ZoneInfo("America/Montevideo")
 
 NOMBRES = {
-    "ElDorado": "El Dorado", "GDU": "Disco, Devoto y Géant", "BlackDog": "Black Dog",
+    "ElDorado": "El Dorado", "GDU": "Disco, Devoto y Géant",
     "CoverCompany": "Cover Company", "Geant": "Géant",
 }
 
 
 def nombre_de(cadena: str) -> str:
     return NOMBRES.get(cadena, cadena)
+
+
+def _se_busca(cadena: str) -> bool:
+    """Si la plataforma todavía busca en esa cadena. Una que se sacó (cerró)
+    puede tener una falla abierta de antes en la base: no se vuelve a probar
+    (probar_cadena no la conoce y la anotaría como «no contestó a tiempo») ni le
+    llega al Escuadrón, porque no hay nada que arreglar."""
+    from app.services.scraper.live_search import _CADENAS_TODAS
+
+    return cadena in _CADENAS_TODAS
 
 
 def _ahora() -> datetime:
@@ -235,6 +245,8 @@ async def revisar_abiertas(db, probar=None, ahora: datetime | None = None) -> li
     tope = ahora - timedelta(minutes=MINUTOS_ENTRE_PRUEBAS)
     cerradas: list[str] = []
     for cadena, falla in (await abiertas(db)).items():
+        if not _se_busca(cadena):
+            continue
         ultima = falla.ultima_prueba
         if ultima is not None and ultima.tzinfo is None:
             ultima = ultima.replace(tzinfo=timezone.utc)
@@ -275,11 +287,11 @@ async def run_revision_de_cadenas_loop() -> None:
 
 
 def para_el_escuadron(falla: CadenaConFalla, ahora: datetime | None = None) -> bool:
-    """Si ya le toca al Escuadrón: abierta, del código (no de afuera) y con más
-    de MINUTOS_PARA_EL_ESCUADRON sin andar."""
+    """Si ya le toca al Escuadrón: abierta, del código (no de afuera), de una
+    cadena que se sigue buscando y con más de MINUTOS_PARA_EL_ESCUADRON sin andar."""
     from app.services.scraper.live_search import DE_AFUERA
 
-    if falla.estado != ABIERTA or falla.tipo in DE_AFUERA:
+    if falla.estado != ABIERTA or falla.tipo in DE_AFUERA or not _se_busca(falla.cadena):
         return False
     desde = falla.desde if falla.desde.tzinfo else falla.desde.replace(tzinfo=timezone.utc)
     return (ahora or _ahora()) - desde >= timedelta(minutes=MINUTOS_PARA_EL_ESCUADRON)
