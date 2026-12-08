@@ -43,6 +43,13 @@ Hasta dónde llega cada cadena (medido el 28/09/2026):
                             el catálogo se reordenaba y perdía productos)
   Pigalle                   catálogo completo, ~7.200, igual que FarmaShop
   Electrohogar, CoverCompany  catálogo completo, precio único
+Desde el 07/12/2026, cinco más, todas de precio único:
+  Farmacity                 catálogo completo, ~6.200 (VTEX, por departamento)
+  San Roque, El Clon, Divino  catálogo completo del listado de Fenicio: ~7.700,
+                            ~11.900 y ~4.400 (Divino, en pesos y en dólares)
+  Mosca                     catálogo completo, ~12.200, igual que FarmaShop
+                            pero de a 500 por consulta; la moneda de cada
+                            producto (pesos o dólares), aparte
 Botiga queda AFUERA por defecto: su Magento devuelve exactamente el mismo
 catálogo que FarmaShop y sumarla contaría todo dos veces. DIMM, Stienda, Fama,
 Zona Tecno, AMV y Estación Hogar no exponen forma de listar el catálogo (sus
@@ -771,11 +778,13 @@ def bajar_loi(salida: Salida) -> None:
 # 1.000 en ~5 s; con 5.000 su servidor corta a los 30 s): lo que viene en una
 # sola respuesta no depende del orden. La que tiene más de 1.000 va por sus hijas.
 _MAGENTO_RAIZ = "2"
-# FarmaShop y Botiga publican cada producto en «<url_key>.html»; Pigalle, sin
-# el «.html» (con él da 404: lo vio la corrida de productos relacionados del
-# 03/12/2026, «veet-banda-depilatoria-piel-sensible-12-uni»).
-_MAGENTO_SUFIJO = {"Pigalle": ""}
+# Cómo termina el link de cada producto (FarmaShop y Botiga, «.html»; Pigalle y
+# Mosca, nada): live_search.sufijo_magento.
 _MAGENTO_PAGINA = 1000
+# Mosca no deja pedir más de 500 por consulta, y lo dice de la peor manera: con
+# 501 o más contesta total_count 0 y ninguno, sin error (07/12/2026). Con 1.000,
+# cada categoría habría «venido entera» vacía.
+_MAGENTO_PAGINA_DE = {"Mosca": 500}
 _MAGENTO_CATALOGO = """
 query Catalogo($cat: String!, $pageSize: Int!, $currentPage: Int!) {
   products(filter: {category_id: {eq: $cat}}, pageSize: $pageSize, currentPage: $currentPage) {
@@ -792,6 +801,36 @@ query Catalogo($cat: String!, $pageSize: Int!, $currentPage: Int!) {
 _MAGENTO_HIJAS = """
 query Hijas($id: String!) { categoryList(filters: {ids: {eq: $id}}) { children { id name } } }
 """
+# Mosca muestra cada producto en su moneda y el GraphQL dice «UYU» en todos: la
+# de verdad está en un atributo que cuesta pedir (live_search.MAGENTO_ATRIBUTO_MONEDA;
+# con el catálogo, de a 500, cada consulta tardaría ~34 s en vez de 4). Se baja
+# el catálogo como siempre y después la moneda, de a 200 códigos por consulta
+# (~10 s cada una, el 07/12/2026). El producto cuya moneda no se supo no es una
+# fila: un precio en dólares que sale como pesos es peor que uno que falta.
+_MAGENTO_MONEDA_LOTE = 200
+
+
+def _monedas_magento(cadena: str, base: str, skus: list[str]) -> tuple[dict[str, str | None], list[list[str]]]:
+    """La moneda de cada SKU según su atributo: {sku: «USD», «UYU» o None si el
+    producto no lo trae}, y los lotes que no contestaron ni reintentando."""
+    consulta = ls.MAGENTO_MONEDAS % ls.campos_moneda_magento(cadena)
+    lotes = [skus[i:i + _MAGENTO_MONEDA_LOTE] for i in range(0, len(skus), _MAGENTO_MONEDA_LOTE)]
+    monedas: dict[str, str | None] = {}
+
+    def uno(lote: list[str]) -> list[str] | None:
+        data = _magento(cadena, base, consulta, {"skus": lote, "pageSize": len(lote)})
+        if data is None:
+            return lote
+        for it in (data.get("products") or {}).get("items") or []:
+            monedas[it.get("sku")] = ls.moneda_del_atributo(it, cadena)
+        return None
+
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        fallaron = [lote for lote in ex.map(uno, lotes) if lote]
+    if fallaron:  # una vez más, después de una pausa
+        time.sleep(20)
+        fallaron = [lote for lote in map(uno, fallaron) if lote]
+    return monedas, fallaron
 
 
 def _magento(cadena: str, base: str, query: str, variables: dict, intentos: int = 3) -> dict | None:
@@ -824,9 +863,12 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
     categorías de primer nivel y no barre la raíz."""
     vistos: set = set()  # todos los SKU vistos, con o sin precio: para la cobertura
     con_precio = 0
-    sufijo = _MAGENTO_SUFIJO.get(cadena, ".html")
+    sufijo = ls.sufijo_magento(cadena)
+    por_consulta = _MAGENTO_PAGINA_DE.get(cadena, _MAGENTO_PAGINA)
     lock = Lock()
     fallidas: list[tuple[str, str]] = []
+    # Mosca: las filas esperan a saber su moneda (_monedas_magento).
+    sin_moneda: list[dict] | None = [] if cadena in ls.MAGENTO_ATRIBUTO_MONEDA else None
 
     def escribir(items) -> int:
         nonlocal con_precio
@@ -844,13 +886,17 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                 if not final:
                     continue
                 con_precio += 1
-                salida.fila(
+                fila = dict(
                     cadena=cadena, sku=sku, nombre=it.get("name"), precio=float(final),
                     precio_lista=float(regular) if regular and regular > final else None,
-                    # La que dice Magento (hoy, pesos en las tres); sin el dato, pesos.
+                    # La que dice Magento (FarmaShop, Botiga y Pigalle, pesos); sin el dato, pesos.
                     moneda=ls.moneda_magento(precios.get("final_price")),
                     url=f"{base}/{it.get('url_key')}{sufijo}" if it.get("url_key") else base,
                 )
+                if sin_moneda is None:
+                    salida.fila(**fila)
+                else:
+                    sin_moneda.append(fila)
         return nuevos
 
     def pagina(cat: str, cuantos: int, numero: int) -> dict | None:
@@ -869,7 +915,7 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
 
     def barrer(cat: str, total: int, vueltas: int = 3) -> None:
         """Por páginas, varias vueltas, hasta que una no traiga nada nuevo: para
-        una categoría sin hijas con más de 1.000, o lo que cuelga directo de la raíz.
+        una categoría sin hijas con más de 1.000 (Mosca, 500), o lo que cuelga directo de la raíz.
         Se recorre por CANTIDAD de páginas, no hasta la primera corta: Pigalle
         devolvía 99 items en una página del medio.
 
@@ -880,8 +926,8 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
         for vuelta in range(1, vueltas + 1):
             nuevos = 0
             fallaron: set[int] = set()
-            for numero in range(1, -(-total // _MAGENTO_PAGINA) + 1):
-                datos = pagina(cat, _MAGENTO_PAGINA, numero)
+            for numero in range(1, -(-total // por_consulta) + 1):
+                datos = pagina(cat, por_consulta, numero)
                 if datos is None:
                     fallaron.add(numero)
                     continue
@@ -897,14 +943,14 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                         cadena, cat, sorted(sin_respuesta))
 
     def categoria(cat: str, nombre: str) -> list[tuple[str, str]]:
-        """Baja la categoría en una consulta. Si tiene más de 1.000, devuelve sus hijas."""
+        """Baja la categoría en una consulta. Si tiene más de 1.000 (Mosca, 500), devuelve sus hijas."""
         try:
-            datos = pagina(cat, _MAGENTO_PAGINA, 1)
+            datos = pagina(cat, por_consulta, 1)
             if datos is None:
                 raise RuntimeError("no contestó")
             escribir(datos.get("items"))
             total = datos.get("total_count") or 0
-            if total <= _MAGENTO_PAGINA:
+            if total <= por_consulta:
                 return []  # vino entera en una sola consulta
             sub = hijas(cat)
             if sub is None:
@@ -963,6 +1009,24 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
         log.info("%s: por categoría salieron %s de %s; barro la raíz",
                  cadena, f"{len(vistos):,}", f"{total:,}")
         barrer(_MAGENTO_RAIZ, total)
+    if sin_moneda:
+        monedas, fallaron = _monedas_magento(cadena, base, [f["sku"] for f in sin_moneda])
+        for lote in fallaron:
+            salida.fallido(f"la moneda de {len(lote)} productos (no contestó)")
+        no_contesto = {sku for lote in fallaron for sku in lote}
+        sin_atributo = 0
+        for fila in sin_moneda:
+            moneda = monedas.get(fila["sku"])
+            if moneda is None:  # su lote no contestó, o el producto no vino con el atributo
+                con_precio -= 1
+                sin_atributo += fila["sku"] not in no_contesto
+                continue
+            salida.fila(**{**fila, "moneda": moneda})
+        if sin_atributo:
+            salida.fallido(f"la moneda de {sin_atributo} productos (no vino el atributo)")
+        log.info("%s: moneda de cada producto: %s en dólares, %s en pesos, %s sin saber (sin fila)", cadena,
+                 f"{sum(1 for m in monedas.values() if m == 'USD'):,}",
+                 f"{sum(1 for m in monedas.values() if m == 'UYU'):,}", f"{len(sin_moneda) - salida.n:,}")
     log.info("%s: %s productos distintos, %s con precio, de %s publicados",
              cadena, f"{len(vistos):,}", f"{con_precio:,}", f"{total:,}")
     if total and not limite_paginas and len(vistos) < total * _UMBRAL:
@@ -1189,6 +1253,244 @@ def bajar_shopify(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                  "su API no dice cuántos tiene: vale que la lista termine sola")
 
 
+# ── VTEX sin sucursales (Farmacity) ───────────────────────────────────────
+# El catálogo viejo de VTEX (/api/catalog_system/pub/products/search) lista sin
+# buscar nada, de a 50, y dice el total en la cabecera «resources: 0-49/6241».
+# No deja pasar de la posición 2.500 (_from 3000 da HTTP 400): se baja por
+# departamento (fq=C:/<id>/) y el que pase de 2.550, por sus hijas. Medido el
+# 07/12/2026 en Farmacity: 6.241 productos, el departamento mayor (Medicamentos)
+# 1.812, y los departamentos suman exactamente el total.
+
+_VTEX_PAGINA = 50
+_VTEX_TOPE = 2550   # la última página que contesta empieza en 2.500
+
+
+def _vtex_total(r) -> int | None:
+    """El total de la cabecera «resources: 0-49/6241»."""
+    valor = (r.headers.get("resources") or "").rsplit("/", 1)[-1]
+    return _entero(valor)
+
+
+def bajar_vtex(salida: Salida, cadena: str, base: str, registros, limite_paginas: int | None = None) -> None:
+    """El catálogo entero de una tienda VTEX de un solo precio, por departamento.
+    `registros(producto)` lo pasa a ProductRecord (uno por SKU con precio):
+    Farmacity usa live_search.registros_farmacity, lo mismo que su búsqueda en
+    vivo. Una página o un departamento que falla se reintenta al final, después
+    de una pausa; si no sale, queda como pedido fallido."""
+    buscador = f"{base}/api/catalog_system/pub/products/search"
+    vistos: set = set()        # productos vistos, con o sin precio
+    con_precio: set = set()
+    escritos: set[str] = set()  # SKU ya escritos: una fila por SKU
+
+    def pedir(url: str, params: dict | None = None):
+        ultimo = None
+        for intento in (1, 2, 3):
+            try:
+                r = requests.get(url, params=params, headers=_UA_JSON, timeout=60)
+                if r.status_code in (200, 206):
+                    return r
+                ultimo = f"HTTP {r.status_code}"
+                if r.status_code == 429:
+                    time.sleep(min(_segundos(r.headers.get("Retry-After")), _ESPERA_429_TOPE))
+                    continue
+            except requests.RequestException as exc:
+                ultimo = str(exc)
+            if intento < 3:
+                time.sleep(3 * intento)
+        raise RuntimeError(f"{cadena}: no contestó ({ultimo})")
+
+    def pagina(fq: str | None, desde: int) -> tuple[int | None, list[dict]]:
+        params = {"_from": desde, "_to": desde + _VTEX_PAGINA - 1}
+        if fq:
+            params["fq"] = fq
+        r = pedir(buscador, params)
+        return _vtex_total(r), r.json() or []
+
+    def escribir(productos: list[dict]) -> None:
+        for raw in productos:
+            pid = raw.get("productId") or raw.get("linkText")
+            vistos.add(pid)
+            for rec in registros(raw):
+                con_precio.add(pid)
+                if rec.sku in escritos:
+                    continue
+                escritos.add(rec.sku)
+                salida.fila(**_fila(rec))
+
+    def departamento(ruta: str, nodo: dict) -> list[tuple]:
+        """Baja un departamento (ruta «/2228/»); devuelve las páginas que fallaron."""
+        fq = f"C:{ruta}"
+        total, primeros = pagina(fq, 0)
+        total = total or 0
+        hijas = nodo.get("children") or []
+        if total > _VTEX_TOPE and hijas:
+            fallas = []
+            for h in hijas:
+                fallas += departamento(f"{ruta}{h['id']}/", h)
+            return fallas
+        if total > _VTEX_TOPE:
+            salida.fallido(f"{nodo.get('name')}: declara {_miles(total)}, se bajan {_miles(_VTEX_TOPE)}")
+        escribir(primeros)
+        hasta = min(total, _VTEX_TOPE)
+        if limite_paginas:
+            hasta = min(hasta, limite_paginas * _VTEX_PAGINA)
+        fallas = []
+        for desde in range(_VTEX_PAGINA, hasta, _VTEX_PAGINA):
+            time.sleep(0.1)
+            try:
+                escribir(pagina(fq, desde)[1])
+            except Exception as exc:
+                log.warning("%s: %s desde %d — %s", cadena, nodo.get("name"), desde, exc)
+                fallas.append((fq, desde, nodo.get("name")))
+        return fallas
+
+    publica = _leer_publica(cadena, lambda: pagina(None, 0)[0])
+    salida.total_reportado = publica
+    deptos = pedir(f"{base}/api/catalog_system/pub/category/tree/3").json() or []
+    if limite_paginas:
+        deptos = deptos[:limite_paginas]
+    log.info("%s: %s productos publicados, %d departamentos", cadena,
+             "?" if publica is None else f"{publica:,}", len(deptos))
+    paginas_fallidas: list[tuple] = []
+    deptos_fallidos: list[dict] = []
+    for d in deptos:
+        try:
+            paginas_fallidas += departamento(f"/{d['id']}/", d)
+        except Exception as exc:
+            log.warning("%s: el departamento %s no contestó — %s", cadena, d.get("name"), exc)
+            deptos_fallidos.append(d)
+    # Una vuelta más por lo que falló, después de una pausa.
+    if paginas_fallidas or deptos_fallidos:
+        time.sleep(20)
+        for d in deptos_fallidos:
+            try:
+                paginas_fallidas += departamento(f"/{d['id']}/", d)
+            except Exception as exc:
+                log.warning("%s: el departamento %s no salió ni reintentando — %s", cadena, d.get("name"), exc)
+                salida.fallido(f"departamento {d.get('name')}")
+        for fq, desde, nombre in paginas_fallidas:
+            try:
+                escribir(pagina(fq, desde)[1])
+            except Exception as exc:
+                log.warning("%s: %s desde %d no salió ni reintentando — %s", cadena, nombre, desde, exc)
+                salida.fallido(f"{nombre}, desde el {desde}")
+    log.info("%s: %s productos vistos, %s con precio, %s filas", cadena, f"{len(vistos):,}",
+             f"{len(con_precio):,}", f"{salida.n:,}")
+    if publica and not limite_paginas and len(vistos) < publica * _UMBRAL:
+        log.warning("%s: bajó %s de %s publicados", cadena, f"{len(vistos):,}", f"{publica:,}")
+    salida.medir(publica, len(vistos), len(con_precio), "productos",
+                 "cabecera resources del catálogo (sin filtro)")
+
+
+# ── Fenicio (San Roque, El Clon, Divino) ──────────────────────────────────
+# El listado del catálogo (/catalogo?js=1&pag=N, lo que pide el botón «Ver
+# más»): 12 productos por página (Divino, 16) con el precio que se ve, el
+# tachado y, en sus datos, el código, la categoría, la marca y la moneda
+# (live_search.fenicio_listado). El total sale de data-totAbs de la primera.
+# Una página por pedido, de a dos a la vez: El Clon (~11.900, ~1.000 páginas)
+# contesta en ~1 s por página pero su sitemap tardó más de 40 s el 07/12/2026.
+# El sitemap no hace falta: el listado dice cuántos tiene y trae los precios;
+# producto por producto serían 12 veces más pedidos.
+
+_FENICIO_HILOS = 2
+_FENICIO_PAUSA = 0.2
+
+
+def bajar_fenicio(salida: Salida, cadena: str, base: str, limite_paginas: int | None = None) -> None:
+    """El catálogo entero del listado de una tienda Fenicio. Si una vuelta
+    termina con menos de los que dice publicar (el orden «recomendados» puede
+    moverse entre una página y otra), se repasa hasta que una vuelta no traiga
+    nada nuevo, como el barrido de Magento (tres vueltas como mucho)."""
+    sesion = requests.Session()
+    sesion.headers.update(ls._UA_HEADERS)
+    vistos: set[str] = set()
+    con_precio: set[str] = set()
+    lock = Lock()
+
+    def pedir(numero: int):
+        r = None
+        for intento in (1, 2, 3):
+            try:
+                r = sesion.get(f"{base}/catalogo", params={"js": 1, "pag": numero}, timeout=60)
+                if r.status_code == 200:
+                    return ls.fenicio_listado(r.text, cadena)
+                if r.status_code == 429:
+                    time.sleep(min(_segundos(r.headers.get("Retry-After")), _ESPERA_429_TOPE))
+                    continue
+            except requests.RequestException as exc:
+                log.warning("%s: página %d, intento %d/3 — %s", cadena, numero, intento, exc)
+            time.sleep(3 * intento)
+        raise RuntimeError(f"{cadena}: la página {numero} no contestó"
+                           + (f" (HTTP {r.status_code})" if r is not None else ""))
+
+    def escribir(productos: list[dict]) -> int:
+        nuevos = 0
+        with lock:
+            for p in productos:
+                if p["sku"] in vistos:
+                    continue
+                vistos.add(p["sku"])
+                nuevos += 1
+                if p["precio"] is None:
+                    continue
+                con_precio.add(p["sku"])
+                salida.fila(cadena=cadena, sku=p["sku"], barcode=None, nombre=p["nombre"], marca=p["marca"],
+                            categoria=p["categoria"], precio=p["precio"], precio_lista=p["precio_lista"],
+                            moneda=p["moneda"], url=p["url"])
+        return nuevos
+
+    def una(numero: int):
+        try:
+            _, _, productos = pedir(numero)
+        except Exception as exc:
+            log.warning("%s: %s", cadena, exc)
+            return numero, None
+        time.sleep(_FENICIO_PAUSA)
+        return numero, escribir(productos)
+
+    en_pagina, publica, primeros = pedir(1)
+    if not en_pagina or publica is None:
+        raise RuntimeError(f"{cadena}: el listado no dice cuántos productos tiene (¿cambió la página?)")
+    salida.total_reportado = publica
+    paginas = max(1, math.ceil(publica / en_pagina))
+    if limite_paginas:
+        paginas = min(paginas, limite_paginas)
+    log.info("%s: %s productos publicados, %d páginas de %d", cadena, f"{publica:,}", paginas, en_pagina)
+    escribir(primeros)
+
+    sin_respuesta: set[int] | None = None
+    for vuelta in (1, 2, 3):
+        nuevos, fallaron = 0, set()
+        with ThreadPoolExecutor(max_workers=_FENICIO_HILOS) as ex:
+            for numero, n in ex.map(una, range(2, paginas + 1)):
+                if n is None:
+                    fallaron.add(numero)
+                else:
+                    nuevos += n
+                if numero % 100 == 0:
+                    log.info("%s: página %d/%d, %s productos", cadena, numero, paginas, f"{len(vistos):,}")
+        if fallaron:  # una vez más cada una, después de una pausa: suele ser el sitio lento
+            time.sleep(20)
+            for numero in sorted(fallaron):
+                _, n = una(numero)
+                if n is not None:
+                    fallaron.discard(numero)
+                    nuevos += n
+        sin_respuesta = fallaron if sin_respuesta is None else sin_respuesta & fallaron
+        log.info("%s: vuelta %d, %s productos distintos de %s", cadena, vuelta, f"{len(vistos):,}", f"{publica:,}")
+        # Otra vuelta solo si quedó debajo del umbral del veredicto: el
+        # 07/12/2026 una vuelta de San Roque dio 7.678 de 7.681 (el orden se
+        # corrió un poco) y repetirla son 12 minutos más por 3 productos.
+        if limite_paginas or len(vistos) >= publica * _UMBRAL or not nuevos:
+            break
+    for numero in sorted(sin_respuesta or ()):
+        salida.fallido(f"página {numero}")
+    salida.fin = "limite" if limite_paginas else "natural"
+    if not limite_paginas and len(vistos) < publica * _UMBRAL:
+        log.warning("%s: bajó %s de %s publicados", cadena, f"{len(vistos):,}", f"{publica:,}")
+    salida.medir(publica, len(vistos), len(con_precio), "productos", "data-totAbs del listado (página 1)")
+
+
 # ── Orquestador ───────────────────────────────────────────────────────────
 
 def _actualizar_resumen(carpeta: Path, cadena: str, salida: Salida, estado: str = "terminó",
@@ -1234,6 +1536,11 @@ def cadenas_disponibles(cache: Path, limite: int | None) -> dict:
         "Pigalle":   lambda s: bajar_magento(s, "Pigalle", ls._PIGALLE_BASE, limite),
         "Electrohogar": lambda s: bajar_woocommerce(s, "Electrohogar", "https://electrohogar.uy", limite),
         "CoverCompany": lambda s: bajar_shopify(s, "CoverCompany", "https://covercompany.com.uy", limite),
+        "Farmacity": lambda s: bajar_vtex(s, "Farmacity", ls.FARMACITY_BASE, ls.registros_farmacity, limite),
+        "SanRoque":  lambda s: bajar_fenicio(s, "SanRoque", ls.SANROQUE_BASE, limite),
+        "ElClon":    lambda s: bajar_fenicio(s, "ElClon", ls.ELCLON_BASE, limite),
+        "Mosca":     lambda s: bajar_magento(s, "Mosca", ls._MOSCA_BASE, limite),
+        "Divino":    lambda s: bajar_fenicio(s, "Divino", ls.DIVINO_BASE, limite),
     }
 
 

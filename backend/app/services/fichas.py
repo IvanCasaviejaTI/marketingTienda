@@ -28,8 +28,10 @@ from app.models.ficha_cadena import FichaCadena
 MIEMBROS_DE_GDU = ("Disco", "Devoto", "Geant")
 # Las columnas de la ficha, en el orden de la planilla de pricing; las demás
 # cadenas van después, si alguna vez aparecen.
-GRUPOS = ["GDU", "Ta-Ta", "ElDorado", "FarmaShop", "Pigalle", "LOi", "Electrohogar", "CoverCompany"]
-TITULO_GRUPO = {"GDU": "GDU (Disco, Devoto, Géant)", "ElDorado": "El Dorado"}
+GRUPOS = ["GDU", "Ta-Ta", "ElDorado", "FarmaShop", "Pigalle", "LOi", "Electrohogar", "CoverCompany",
+          "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino"]
+TITULO_GRUPO = {"GDU": "GDU (Disco, Devoto, Géant)", "ElDorado": "El Dorado",
+                "SanRoque": "San Roque", "ElClon": "El Clon"}
 
 # Cómo se confirmó, de más a menos firme. Una fila nueva reemplaza a la que
 # había si es igual o más firme (así una corrida nueva corrige a la vieja,

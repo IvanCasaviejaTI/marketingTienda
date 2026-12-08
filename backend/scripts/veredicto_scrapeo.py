@@ -72,7 +72,8 @@ MINIMO_CON_PRECIO = 0.80
 TOLERANCIA_CONTRA_EL_LUNES = 0.01
 # Las cadenas de los lunes: la misma lista que precios_de_la_semana.sh (TODAS) y
 # que el liviano (lo controla tests/test_precios_de_la_semana_sh.py).
-CADENAS = ["GDU", "Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Pigalle", "Electrohogar", "CoverCompany"]
+CADENAS = ["GDU", "Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Pigalle", "Electrohogar", "CoverCompany",
+           "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino"]
 
 # Lo que ya sabemos que desde la nube no se puede. Sumar uno es un cambio de
 # código, con su prueba. Vale solo si explica la falla (0 filas, o la cadena
@@ -98,6 +99,11 @@ DOMINIOS = {
     "Pigalle": ["www.pigalle.com.uy"],
     "Electrohogar": ["electrohogar.uy"],
     "CoverCompany": ["covercompany.com.uy"],
+    "Farmacity": ["www.farmacity.com.uy"],
+    "SanRoque": ["www.sanroque.com.uy"],
+    "ElClon": ["www.elclon.com.uy"],
+    "Mosca": ["www.mosca.com.uy"],
+    "Divino": ["www.divino.com.uy"],
 }
 SECUNDARIOS = {
     "www.disco.com.uy": {"cotizacion"},
@@ -112,7 +118,7 @@ SECUNDARIOS_CON_403 = {
 }
 # Las que no dicen cuántos productos tienen: completas si la lista terminó sola.
 SIN_REFERENCIA = {"CoverCompany"}
-NOMBRES = {"ElDorado": "El Dorado", "todas": "Todas las cadenas"}
+NOMBRES = {"ElDorado": "El Dorado", "SanRoque": "San Roque", "ElClon": "El Clon", "todas": "Todas las cadenas"}
 
 COMPLETA = "COMPLETA"
 YA_CONOCIDO = "YA CONOCIDO"

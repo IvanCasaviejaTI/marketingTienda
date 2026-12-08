@@ -87,7 +87,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 log = logging.getLogger("relacionar_todo")
 
 # Las de los lunes que tienen catálogo entero. Botiga repite el de FarmaShop.
-CADENAS = ["GDU", "Ta-Ta", "ElDorado", "FarmaShop", "Pigalle", "LOi", "Electrohogar", "CoverCompany"]
+CADENAS = ["GDU", "Ta-Ta", "ElDorado", "FarmaShop", "Pigalle", "LOi", "Electrohogar", "CoverCompany",
+           "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino"]
 # UNA sucursal de referencia fija por cadena, de Montevideo (Ivan,
 # 03/12/2026): así la comparación con Tienda es pareja. Si el producto no
 # está cargado en ella (falta de stock, no lo venden ahí o no llegó), la
@@ -661,9 +662,12 @@ def propuestas(carpeta: Path) -> int:
 # inglesa». Una fila por SKU con el número propio de cada cadena: GDU, el
 # número de producto (el mismo en Disco, Devoto y Géant); Ta-Ta, el de la
 # variante (skuId, el del final del link); El Dorado, su referencia (RefId);
-# FarmaShop, su SKU; las demás, el suyo.
-COLUMNAS_FICHA = ["GDU", "Ta-Ta", "ElDorado", "FarmaShop", "Pigalle", "LOi", "Electrohogar", "CoverCompany"]
-TITULO_COLUMNA = {"GDU": "GDU (Disco, Devoto, Géant)", "ElDorado": "El Dorado"}
+# FarmaShop, su SKU; Farmacity, el skuId; San Roque, El Clon y Divino, el
+# código de Fenicio (codigoCompleto); las demás, el suyo.
+COLUMNAS_FICHA = ["GDU", "Ta-Ta", "ElDorado", "FarmaShop", "Pigalle", "LOi", "Electrohogar", "CoverCompany",
+                  "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino"]
+TITULO_COLUMNA = {"GDU": "GDU (Disco, Devoto, Géant)", "ElDorado": "El Dorado",
+                  "SanRoque": "San Roque", "ElClon": "El Clon"}
 COMO_SE_CONFIRMO = {"ia": "Doña Tina con las fotos", "foto": "Mismo código y misma foto",
                     "revisar": "Para revisar", "a_mano": "A mano", "codigo": "Por código"}
 

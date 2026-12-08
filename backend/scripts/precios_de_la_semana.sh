@@ -34,15 +34,20 @@ set -u
 DIR="${1:-/tmp/precios}"
 # Las cadenas de los lunes. La misma lista está en veredicto_scrapeo.py
 # (CADENAS) y en el liviano: tests/test_precios_de_la_semana_sh.py lo controla.
-TODAS="GDU Ta-Ta ElDorado LOi FarmaShop Pigalle Electrohogar CoverCompany"
+TODAS="GDU Ta-Ta ElDorado LOi FarmaShop Pigalle Electrohogar CoverCompany Farmacity SanRoque ElClon Mosca Divino"
 LISTA="${CADENAS:-$TODAS}"
 # Topes (estimado del 01/12/2026: la corrida entera, 1 a 2 horas). GDU baja
 # ~66.000 productos × 72 sucursales (~30 min); FarmaShop tiene páginas de 10
-# a 25 s (30 a 75 min); las demás son chicas. Con todos los topes, el peor
-# caso es ~4 h 30. TOPE_POR_CADENA pisa todos (para probar).
+# a 25 s (30 a 75 min); las demás son chicas. Las cinco del 07/12/2026,
+# medidas desde una PC: Farmacity 2 min, Mosca 12 (el catálogo y después la
+# moneda de cada producto), Divino 3, San Roque 7 y El Clon 11 (estas dos van
+# de a una página de 12: ~640 y ~1.000 páginas, en un sitio lento). Con todos
+# los topes, el peor caso es ~7 h 25.
+# TOPE_POR_CADENA pisa todos (para probar).
 tope() {
   if [ -n "${TOPE_POR_CADENA:-}" ]; then echo "$TOPE_POR_CADENA"; return; fi
-  case "$1" in GDU) echo 60m ;; FarmaShop) echo 90m ;; ElDorado) echo 45m ;; Ta-Ta) echo 30m ;; *) echo 20m ;; esac
+  case "$1" in GDU) echo 60m ;; FarmaShop) echo 90m ;; ElDorado) echo 45m ;; Ta-Ta) echo 30m ;;
+    ElClon) echo 40m ;; SanRoque) echo 30m ;; Mosca) echo 30m ;; *) echo 20m ;; esac
 }
 cd "$(dirname "$0")/.."
 mkdir -p "$DIR"

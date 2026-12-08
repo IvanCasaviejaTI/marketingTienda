@@ -104,7 +104,8 @@ def test_armar_deja_el_excel_y_dice_que_cadenas_fallaron(tmp_path: Path):
     assert {c["cadena"]: c["productos"] for c in resumen["cadenas"]} == {"Disco": 1, "Devoto": 1, "Pigalle": 1}
     assert next(c for c in resumen["cadenas"] if c["cadena"] == "Pigalle")["alcance"].startswith("PARCIAL")
     # Las que no dejaron su archivo fallaron esta vez, y se dice.
-    assert resumen["fallaron"] == ["Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Electrohogar", "CoverCompany"]
+    assert resumen["fallaron"] == ["Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Electrohogar", "CoverCompany",
+                                   "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino"]
     assert json.loads((tmp_path / "resumen_semana.json").read_text(encoding="utf-8"))["total_productos"] == 3
 
     wb = load_workbook(destino, read_only=True)

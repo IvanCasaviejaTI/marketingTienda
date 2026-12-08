@@ -183,6 +183,22 @@ def parse_items(raw: dict, sucursal: dict) -> list[ProductRecord]:
     """Un registro por SKU (ítem) con precio: dos SKU del mismo producto son dos
     filas (Ivan, 02/12/2026). `_parse_product_is` (uno por producto) queda para la
     búsqueda en vivo."""
+    return registros_vtex(raw, "ElDorado", _BASE, sucursal=sucursal, como_se_muestra=_como_se_muestra)
+
+
+def registros_vtex(raw: dict, tienda: str, base: str, sucursal: dict | None = None,
+                   sku_del_item: bool = False, como_se_muestra=None) -> list[ProductRecord]:
+    """Un producto de VTEX (el catálogo viejo, /api/catalog_system, o el
+    buscador nuevo, que trae los mismos campos) como un registro por SKU con
+    precio. Lo usan El Dorado (por tienda, con su conversión a dólares) y
+    Farmacity (sin sucursales, en pesos: 07/12/2026).
+
+    - El SKU es el RefId (lo que guarda El Dorado) o, con `sku_del_item`, el
+      skuId del ítem (Farmacity: su RefId a veces falta, y el chequeo diario
+      pide por skuId).
+    - `como_se_muestra(raw, precio, lista)` → (precio, lista, moneda); sin
+      ella, en pesos, tal cual.
+    - Sin precio (0 o nada: sin stock en VTEX) no hay registro."""
     link_text = raw.get("linkText", "")
     items = raw.get("items") or []
     if not link_text or not items:
@@ -197,17 +213,24 @@ def parse_items(raw: dict, sucursal: dict) -> list[ProductRecord]:
         if not precio:
             continue
         lista = offer.get("ListPrice")
-        ref_ids = it.get("referenceId") or []
-        sku = (ref_ids[0].get("Value") if ref_ids else None) or it.get("itemId")
-        precio_v, lista_v, moneda = _como_se_muestra(
-            raw, float(precio), float(lista) if lista and lista != precio else None)
+        if sku_del_item:
+            sku = it.get("itemId")
+        else:
+            ref_ids = it.get("referenceId") or []
+            sku = (ref_ids[0].get("Value") if ref_ids else None) or it.get("itemId")
+        lista = float(lista) if lista and lista != precio else None
+        if como_se_muestra is not None:
+            precio_v, lista_v, moneda = como_se_muestra(raw, float(precio), lista)
+        else:
+            precio_v, lista_v, moneda = float(precio), lista, "UYU"
         out.append(ProductRecord(
-            tienda="ElDorado", url=f"{_BASE}/{link_text}/p",
+            tienda=tienda, url=f"{base}/{link_text}/p",
             nombre=(it.get("nameComplete") or nombre) if len(items) > 1 else nombre,
             precio=precio_v, precio_lista=lista_v, moneda=moneda,
             sku=str(sku) if sku else None, barcode=str(it["ean"]) if it.get("ean") else None,
             marca=raw.get("brand") or None, categoria=cat,
-            sucursal_id=sucursal["id"], sucursal_nombre=sucursal["nombre"],
+            sucursal_id=sucursal["id"] if sucursal else None,
+            sucursal_nombre=sucursal["nombre"] if sucursal else None,
         ))
     return out
 

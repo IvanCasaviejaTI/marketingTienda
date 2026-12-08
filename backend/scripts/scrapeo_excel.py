@@ -59,6 +59,11 @@ NOTAS = {
     "Pigalle": "Sin sucursales.",
     "Electrohogar": "Sin sucursales.",
     "CoverCompany": "Sin sucursales. Una fila por variante.",
+    "Farmacity": "Sin sucursales. Farmacia y perfumería.",
+    "SanRoque": "Sin sucursales. Farmacia y perfumería.",
+    "ElClon": "Sin sucursales. Bazar, hogar, limpieza y juguetes.",
+    "Mosca": "Sin sucursales. Papelería, juguetería, libros y tecnología: cada producto en su moneda (pesos o dólares).",
+    "Divino": "Sin sucursales. Hogar, muebles y electro: cada producto en su moneda (pesos o dólares).",
 }
 
 # Hoja del Excel -> cadena tal como la baja scrapeo_total (para resumen.json).

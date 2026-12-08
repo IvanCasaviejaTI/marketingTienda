@@ -1,0 +1,74 @@
+{
+ "msj": "",
+ "datos": [
+  {
+   "t": "c",
+   "nom": "Colchones",
+   "url": "https://www.divino.com.uy/dormitorio/colchones",
+   "pad": "Dormitorio"
+  },
+  {
+   "t": "c",
+   "nom": "Colchones",
+   "url": "https://www.divino.com.uy/zona-outlet/colchones",
+   "pad": "Discontinuados"
+  },
+  {
+   "t": "c",
+   "nom": "Colchones",
+   "url": "https://www.divino.com.uy/organizacion/colchones",
+   "pad": "Organización"
+  },
+  {
+   "t": "c",
+   "nom": "Colchones",
+   "url": "https://www.divino.com.uy/colchones-y-sommiers/colchones",
+   "pad": "Colchones y Sommiers"
+  },
+  {
+   "t": "c",
+   "nom": "Protectores colchón",
+   "url": "https://www.divino.com.uy/dormitorio/protectores-colchon",
+   "pad": "Dormitorio"
+  },
+  {
+   "t": "c",
+   "nom": "Protectores colchón",
+   "url": "https://www.divino.com.uy/organizacion/protectores-colchon",
+   "pad": "Organización"
+  },
+  {
+   "t": "a",
+   "nom": "COLCHÓN - 2 PLAZAS RESORTESPOCKET NATURAL-BEIGE DANTE",
+   "url": "https://www.divino.com.uy/catalogo/colchon-2-plazas-resortespocket-natural-beige-dante_280474_-a2p003",
+   "prV": "<span class=\"sim\">USD</span> <span class=\"monto\">1.530</span>",
+   "prL": "<span class=\"sim\">USD</span> <span class=\"monto\">1.700</span>",
+   "codProd": "280474",
+   "codVar": "280474-a2p003"
+  },
+  {
+   "t": "a",
+   "nom": "COLCHÓN - 1 PLAZA RESORTESPOCKET1 NATURAL-BEIGE SIMPHONY",
+   "url": "https://www.divino.com.uy/catalogo/colchon-1-plaza-resortespocket1-natural-beige-simphony_247365_-c1p001",
+   "prV": "<span class=\"sim\">UYU</span> <span class=\"monto\">16.641</span>",
+   "prL": "<span class=\"sim\">UYU</span> <span class=\"monto\">18.490</span>",
+   "codProd": "247365",
+   "codVar": "247365-c1p001"
+  },
+  {
+   "t": "a",
+   "nom": "COLCHÓN - 1 PLAZA ESPUMA BLANCO VANILA",
+   "url": "https://www.divino.com.uy/catalogo/colchon-1-plaza-espuma-blanco-vanila_235630_-c1p005",
+   "prV": "<span class=\"sim\">UYU</span> <span class=\"monto\">7.371</span>",
+   "prL": "<span class=\"sim\">UYU</span> <span class=\"monto\">8.190</span>",
+   "codProd": "235630",
+   "codVar": "235630-c1p005"
+  },
+  {
+   "t": "all",
+   "tot": 311,
+   "url": "/catalogo?q=colchon",
+   "pad": ""
+  }
+ ]
+}

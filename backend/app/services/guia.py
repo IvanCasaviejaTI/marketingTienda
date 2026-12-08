@@ -532,8 +532,8 @@ SECCIONES: tuple[Seccion, ...] = (
         resumen="Los precios de la competencia, en vivo.",
         partes=(
             Parte("Buscar", (
-                "Escribís el producto o pegás el código de barras: busca en vivo en 16 cadenas (supermercados, "
-                "farmacias y electrodomésticos).",
+                "Escribís el producto o pegás el código de barras: busca en vivo en 21 cadenas (supermercados, "
+                "farmacias, electrodomésticos, hogar y papelería).",
                 "Filtrás por cadena, ordenás por precio y **Ver gráfico** compara con tu precio.",
             ), permisos=("precios.search",)),
             # Desde el 03/12/2026, pedido de Ivan.

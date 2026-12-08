@@ -1407,7 +1407,7 @@
     "searching": "Buscando…",
     "search": "Buscar",
     "searchError": "Erro ao buscar",
-    "chainsCoverage": "14 redes · 134+ lojas consultadas em tempo real",
+    "chainsCoverage": "19 redes · 134+ lojas consultadas em tempo real",
     "donaTina": {
       "trabajando": "Doña Tina está trabalhando para você — está revisando os resultados um por um.",
       "modalTitle": "Busca pronta",
@@ -1425,6 +1425,7 @@
       "supermercados": "Supermercados",
       "farmacia": "Farmácia",
       "electronica": "Eletrônicos",
+      "hogar": "Casa e utilidades",
       "otros": "Outros"
     },
     "chainNoData": "rede sem dados",

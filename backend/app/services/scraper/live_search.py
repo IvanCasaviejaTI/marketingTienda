@@ -16,6 +16,11 @@ Cadenas con búsqueda por keyword real:
                 sucursales por producto, no hace falta iterar una por una).
   - FarmaShop:  Magento 2 GraphQL — precio único, sin sucursales.
   - Botiga:     Magento 2 GraphQL (mismo servidor que FarmaShop, store_view 22).
+  - Mosca:      Magento 2 GraphQL, un solo dominio (07/12/2026).
+  - Farmacity:  VTEX Intelligent Search, como El Dorado pero sin sucursales
+                (07/12/2026).
+  - Fenicio (DIMM, Stienda, Zona Tecno, AMV, San Roque, El Clon, Divino): el
+                autocompletar de la tienda, pocos productos por término.
 
 «No lo tiene» no es lo mismo que «falló» (Ivan, 03/12/2026: Doña Tina tiene
 que darse cuenta de que tuvo un error y decirlo). Desde ese día, una cadena
@@ -316,6 +321,46 @@ def buscar_eldorado(term: str) -> list[ProductRecord]:
     return solo_el_del_numero(term, records)
 
 
+# ── Farmacity (VTEX, sin sucursales) ──────────────────────────────────────────
+# Farmacia y perfumería, ~6.200 productos, un solo precio para todo el país y
+# en pesos (07/12/2026). Su buscador es el mismo de El Dorado (VTEX Intelligent
+# Search) y sus productos traen los mismos campos: se leen con el mismo parser
+# (eldorado_rest.registros_vtex). Su robots.txt solo cierra /busca/.
+
+FARMACITY_BASE = "https://www.farmacity.com.uy"
+
+
+def registros_farmacity(raw: dict) -> list[ProductRecord]:
+    """Un producto de Farmacity (del buscador o del catálogo) como un registro
+    por SKU, con el skuId como SKU (el chequeo diario pide por skuId)."""
+    return eldorado.registros_vtex(raw, "Farmacity", FARMACITY_BASE, sku_del_item=True)
+
+
+def buscar_farmacity(term: str) -> list[ProductRecord]:
+    try:
+        r = _requests.get(
+            f"{FARMACITY_BASE}/_v/api/intelligent-search/product_search/",
+            params={"query": term, "count": 30, "from": 0, "to": 29, "locale": "es-UY",
+                    "hideUnavailableItems": "false"},
+            headers=_UA_HEADERS,
+            timeout=8,
+        )
+        r.raise_for_status()
+        productos = r.json().get("products") or []
+    except Exception as exc:
+        log.warning("Farmacity: error buscando '%s' — %s", term, exc)
+        raise falla_de(exc) from exc
+
+    records: list[ProductRecord] = []
+    for raw in productos:
+        for rec in registros_farmacity(raw):
+            score = 100.0 if _es_codigo(term) else score_match(rec.nombre or "", term)
+            if score >= _MIN_SCORE:
+                records.append(replace(rec, relevancia=score))
+    # El mismo buscador de El Dorado: «166» trae también el 1660, el 1667…
+    return solo_el_del_numero(term, records)
+
+
 # ── GDU (Disco / Devoto / Géant) ───────────────────────────────────────────────
 
 def buscar_gdu(term: str, cache_dir: Path = _DATA_DIR) -> list[ProductRecord]:
@@ -491,7 +536,17 @@ _MAGENTO_MAX       = 300
 
 _FARMASHOP_BASE = "https://tienda.farmashop.com.uy"
 _BOTIGA_BASE    = "https://botiga.farmashop.com.uy"
+_MOSCA_BASE     = "https://www.mosca.com.uy"
 _MAGENTO_VERIFY_WORKERS = 8
+
+# Cómo termina el link de un producto en cada Magento: FarmaShop y Botiga,
+# «<url_key>.html»; Pigalle y Mosca, sin el «.html» (con él da 404: Pigalle lo
+# vio la corrida de productos relacionados del 03/12/2026, Mosca el 07/12/2026).
+MAGENTO_SUFIJO = {"Pigalle": "", "Mosca": ""}
+
+
+def sufijo_magento(tienda: str) -> str:
+    return MAGENTO_SUFIJO.get(tienda, ".html")
 
 # Headers para requests GET simples (WooCommerce/Shopify/DIMM/Fama) — sin
 # Content-Type: algunos WAF (Wordfence en WooCommerce) bloquean con 403 un GET
@@ -506,6 +561,75 @@ def moneda_magento(precio: dict | None) -> str:
     GraphQL la dice en `final_price { value currency }` («UYU», «USD»). Sin
     el dato, pesos, que es en lo que publican hoy (verificado el 07/12/2026)."""
     return str((precio or {}).get("currency") or "").strip().upper() or "UYU"
+
+
+# Mosca muestra cada producto en su moneda («U$S 249» un auricular, «$ 690» un
+# cuaderno), pero su GraphQL dice «UYU» en todos: el número es el que se ve y
+# la moneda está en el atributo «currency» del producto (USD o UYU), que solo
+# se lee con custom_attributesV2 (07/12/2026). Pedirlo cuesta: 500 productos
+# tardan ~34 s en vez de 4, y la búsqueda de «cuaderno» (209 resultados), 39 s
+# en vez de 16. Por eso se pide aparte, por código (MAGENTO_MONEDAS), en
+# paralelo.
+MAGENTO_ATRIBUTO_MONEDA = {"Mosca": "currency"}
+MAGENTO_ATRIBUTOS = ("custom_attributesV2(filters: {used_in_product_listing: true}) "
+                     "{ items { code ... on AttributeSelectedOptions { selected_options { value } } } }")
+MAGENTO_MONEDAS = """
+query Monedas($skus: [String], $pageSize: Int!) {
+  products(filter: {sku: {in: $skus}}, pageSize: $pageSize) { items { sku %s } }
+}
+"""
+_MAGENTO_MONEDAS_LOTE = 50
+
+
+def campos_moneda_magento(tienda: str) -> str:
+    """Lo que se le suma a `items { … }` para saber la moneda de cada producto
+    (nada, salvo en Mosca)."""
+    return MAGENTO_ATRIBUTOS if tienda in MAGENTO_ATRIBUTO_MONEDA else ""
+
+
+def moneda_del_atributo(item: dict, tienda: str) -> str | None:
+    """La moneda que dice el atributo del producto (Mosca), o None si no vino."""
+    codigo = MAGENTO_ATRIBUTO_MONEDA.get(tienda)
+    for atributo in ((item.get("custom_attributesV2") or {}).get("items") or []) if codigo else []:
+        if atributo.get("code") == codigo:
+            for opcion in atributo.get("selected_options") or []:
+                valor = str(opcion.get("value") or "").strip().upper()
+                if valor in ("UYU", "USD"):
+                    return valor
+    return None
+
+
+def _monedas_en_vivo(base_url: str, tienda: str, skus: list[str]) -> dict[str, str | None]:
+    """La moneda de cada SKU (Mosca), de a 50 por consulta y en paralelo. Si
+    no contesta ninguna consulta, es una falla de la cadena."""
+    consulta = MAGENTO_MONEDAS % campos_moneda_magento(tienda)
+    lotes = [skus[i:i + _MAGENTO_MONEDAS_LOTE] for i in range(0, len(skus), _MAGENTO_MONEDAS_LOTE)]
+    monedas: dict[str, str | None] = {}
+    errores: list[Exception] = []
+
+    def uno(lote: list[str]) -> None:
+        try:
+            r = _requests.post(f"{base_url}/graphql", headers=_MAGENTO_HEADERS, timeout=10,
+                               json={"query": consulta, "variables": {"skus": lote, "pageSize": len(lote)}})
+            r.raise_for_status()
+            for it in ((r.json().get("data") or {}).get("products") or {}).get("items") or []:
+                monedas[it.get("sku")] = moneda_del_atributo(it, tienda)
+        except Exception as exc:
+            log.warning("%s: no se supo la moneda de %d productos — %s", tienda, len(lote), exc)
+            errores.append(exc)
+
+    with ThreadPoolExecutor(max_workers=min(len(lotes), 6) or 1) as ex:
+        list(ex.map(uno, lotes))
+    if lotes and len(errores) == len(lotes):
+        raise falla_de(errores[0])
+    return monedas
+
+
+def moneda_magento_item(item: dict, tienda: str) -> str:
+    """La moneda de un producto de Magento: en Mosca, la de su atributo; en
+    las demás (o si el atributo no vino), la del precio (moneda_magento)."""
+    precio = ((item.get("price_range") or {}).get("minimum_price") or {}).get("final_price")
+    return moneda_del_atributo(item, tienda) or moneda_magento(precio)
 
 
 def _resolver_url_magento(
@@ -538,8 +662,11 @@ def _resolver_url_magento(
 def _buscar_magento(
     term: str,
     base_url: str, tienda_nombre: str,
-    base_alternativo: str, tienda_alternativa: str,
+    base_alternativo: str | None = None, tienda_alternativa: str | None = None,
 ) -> list[ProductRecord]:
+    """La búsqueda del GraphQL de un Magento 2. Sin `base_alternativo` (Mosca:
+    un solo dominio) el link sale directo del url_key, sin verificarlo; con él
+    (FarmaShop y Botiga) se resuelve en cuál de los dos abre."""
     records: list[ProductRecord] = []
     url_keys: list[str] = []
     current_page = 1
@@ -606,6 +733,18 @@ def _buscar_magento(
     if not records:
         return records
 
+    if tienda_nombre in MAGENTO_ATRIBUTO_MONEDA:
+        # Mosca: la moneda de cada producto, aparte. Sin saberla, no va: un
+        # precio en dólares que sale como pesos es peor que uno que falta.
+        monedas = _monedas_en_vivo(base_url, tienda_nombre, [r.sku for r in records])
+        juntos = [(replace(r, moneda=monedas[r.sku]), uk) for r, uk in zip(records, url_keys) if monedas.get(r.sku)]
+        records, url_keys = [r for r, _ in juntos], [uk for _, uk in juntos]
+
+    if base_alternativo is None:
+        sufijo = sufijo_magento(tienda_nombre)
+        return [replace(rec, url=f"{base_url}/{uk}{sufijo}" if uk else base_url)
+                for rec, uk in zip(records, url_keys)]
+
     # Resolver URLs en paralelo — cada HEAD es independiente y con timeout corto,
     # así que un lote de N productos no cuesta N veces la latencia de a uno.
     with ThreadPoolExecutor(max_workers=_MAGENTO_VERIFY_WORKERS) as ex:
@@ -628,6 +767,14 @@ def buscar_farmashop(term: str) -> list[ProductRecord]:
 
 def buscar_botiga(term: str) -> list[ProductRecord]:
     return _buscar_magento(term, _BOTIGA_BASE, "Botiga", _FARMASHOP_BASE, "FarmaShop")
+
+
+def buscar_mosca(term: str) -> list[ProductRecord]:
+    """Mosca (papelería, juguetería, libros, regalos y tecnología): Magento 2
+    con el GraphQL abierto; cada producto en su moneda (MAGENTO_ATRIBUTO_MONEDA).
+    Su robots.txt no deja pedir links con «?»: el GraphQL va por POST, como el
+    de FarmaShop."""
+    return _buscar_magento(term, _MOSCA_BASE, "Mosca")
 
 
 # ── Pigalle (Magento 2 -- autosuggest ajax, no GraphQL) ────────────────────────
@@ -839,16 +986,42 @@ def buscar_covercompany(term: str) -> list[ProductRecord]:
     return records
 
 
-# ── DIMM / Stienda (typeahead "buscador-sugerencias") ──────────────────────────
-# Mismo backend custom (CDN f.fcdn.app) para ambas tiendas. Endpoint encontrado
-# en el bundle JS minificado (Twitter Typeahead + Bloodhound) — no aparece en el
-# HTML ni en ningún sitemap de búsqueda.
+# ── Fenicio: DIMM / Stienda / Zona Tecno / AMV / San Roque / El Clon / Divino ──
+# Mismo backend (Fenicio, CDN f.fcdn.app) para todas estas tiendas. El typeahead
+# "buscador-sugerencias" se encontró en el bundle JS minificado (Twitter
+# Typeahead + Bloodhound) — no aparece en el HTML ni en ningún sitemap de
+# búsqueda. Trae pocos productos por término (3 a 10: es un autocompletar).
 
 _MONTO_RE   = re.compile(r'class="monto">([\d.,]+)<')
 _MONEDA_RE  = re.compile(r'class="sim">([A-Z$]+)<')
 
 
+def precio_fenicio(venta_html: str, lista_html: str = "") -> tuple[float, float | None, str] | None:
+    """(precio, precio de lista, moneda) de los dos pedacitos de HTML de un
+    precio de Fenicio («<span class="sim">USD</span> <span class="monto">2.590</span>»),
+    o None si no hay precio. El de lista solo si es otro. La moneda: «$» y
+    «UYU» son pesos; «USD», dólares (Divino muestra cada producto en la suya)."""
+    precio_match = _MONTO_RE.search(venta_html or "")
+    if not precio_match:
+        return None
+    precio = _parse_precio_uy(precio_match.group(1))
+    if precio is None:
+        return None
+    lista_match  = _MONTO_RE.search(lista_html or "")
+    precio_lista = _parse_precio_uy(lista_match.group(1)) if lista_match else None
+    if precio_lista == precio:
+        precio_lista = None
+    moneda_match = _MONEDA_RE.search(venta_html or "")
+    moneda = moneda_match.group(1) if moneda_match else "USD"
+    moneda = "UYU" if moneda == "$" else moneda
+    return precio, precio_lista, moneda
+
+
 def _buscar_dimm_stienda(term: str, base_url: str, tienda_nombre: str) -> list[ProductRecord]:
+    """El autocompletar de una tienda Fenicio. El código del producto
+    (`codVar`, el mismo «codigoCompleto» del listado del catálogo) va como SKU:
+    así el chequeo diario encuentra lo que se relacionó con el catálogo de los
+    lunes (07/12/2026)."""
     records: list[ProductRecord] = []
     try:
         r = _requests.get(
@@ -872,28 +1045,17 @@ def _buscar_dimm_stienda(term: str, base_url: str, tienda_nombre: str) -> list[P
         if score < _MIN_SCORE:
             continue
 
-        precio_match = _MONTO_RE.search(item.get("prV") or "")
-        if not precio_match:
+        precios = precio_fenicio(item.get("prV") or "", item.get("prL") or "")
+        if precios is None:
             continue
-        precio = _parse_precio_uy(precio_match.group(1))
-        if precio is None:
-            continue
-
-        lista_match  = _MONTO_RE.search(item.get("prL") or "")
-        precio_lista = _parse_precio_uy(lista_match.group(1)) if lista_match else None
-        if precio_lista == precio:
-            precio_lista = None
-
-        moneda_match = _MONEDA_RE.search(item.get("prV") or "")
-        moneda = moneda_match.group(1) if moneda_match else "USD"
-        moneda = "UYU" if moneda == "$" else moneda
+        precio, precio_lista, moneda = precios
 
         records.append(ProductRecord(
             tienda          = tienda_nombre,
             nombre          = nombre_item,
             precio          = precio,
             precio_lista    = precio_lista,
-            sku             = None,
+            sku             = str(item["codVar"]) if item.get("codVar") else None,
             barcode         = None,
             marca           = None,
             categoria       = None,
@@ -921,6 +1083,88 @@ def buscar_zonatecno(term: str) -> list[ProductRecord]:
 
 def buscar_amv(term: str) -> list[ProductRecord]:
     return _buscar_dimm_stienda(term, "https://amvstore.com.uy", "AMV")
+
+
+# Las tres Fenicio que además se bajan enteras los lunes (07/12/2026).
+SANROQUE_BASE = "https://www.sanroque.com.uy"   # farmacia y perfumería, ~7.700
+ELCLON_BASE   = "https://www.elclon.com.uy"     # bazar, hogar, limpieza, juguetes, ~11.900
+DIVINO_BASE   = "https://www.divino.com.uy"     # hogar, muebles y electro, ~4.400; pesos y dólares
+
+
+def buscar_sanroque(term: str) -> list[ProductRecord]:
+    return _buscar_dimm_stienda(term, SANROQUE_BASE, "SanRoque")
+
+
+def buscar_elclon(term: str) -> list[ProductRecord]:
+    return _buscar_dimm_stienda(term, ELCLON_BASE, "ElClon")
+
+
+def buscar_divino(term: str) -> list[ProductRecord]:
+    return _buscar_dimm_stienda(term, DIVINO_BASE, "Divino")
+
+
+# El listado del catálogo de Fenicio (/catalogo?js=1&pag=N, lo que pide su
+# botón «Ver más»): 12 productos por página (Divino, 16), con el total en
+# data-totAbs. Cada producto trae, además del precio que se ve, un <input
+# class="json"> con sus datos (código, nombre, categoría, marca, link y la
+# moneda). Lo usa el scrapeo de los lunes (scrapeo_total.bajar_fenicio).
+_FENICIO_TOTALES_RE = re.compile(r"data-tot='(\d+)'\s+data-totAbs='(\d+)'")
+_FENICIO_ITEM_RE    = re.compile(r"<div class='it\s")
+_FENICIO_JSON_RE    = re.compile(r'<input type="hidden" class="json"[^>]*value="([^"]*)"')
+_FENICIO_VENTA_RE   = re.compile(r'<strong class="precio venta">(.*?)</strong>', re.S)
+_FENICIO_LISTA_RE   = re.compile(r'<del class="precio lista">(.*?)</del>', re.S)
+_FENICIO_LINK_RE    = re.compile(r'<a class="tit" href="([^"]+)"')
+_FENICIO_PROD_RE    = re.compile(r"data-codProd='([^']*)'")
+
+
+def fenicio_listado(pagina: str, tienda: str) -> tuple[int | None, int | None, list[dict]]:
+    """Una página del listado de Fenicio: (productos en esta página, total que
+    dice publicar, productos). Cada producto es {"sku", "nombre", "marca",
+    "categoria", "url", "precio", "precio_lista", "moneda"}; sin precio, con
+    precio None (cuenta como visto, no como fila).
+
+    El precio es el que se ve («precio venta»); el de lista, el tachado
+    («precio lista»). Los descuentos por medio de pago (Itaú 25 %…, en
+    «descuentosMDP») no cuentan: no son el precio para todos. La moneda, la de
+    sus datos (`moneda.cod`, UYU o USD) o, si no está, la del símbolo."""
+    m = _FENICIO_TOTALES_RE.search(pagina or "")
+    en_pagina, total = (int(m.group(1)), int(m.group(2))) if m else (None, None)
+    productos: list[dict] = []
+    for bloque in _FENICIO_ITEM_RE.split(pagina or "")[1:]:
+        datos: dict = {}
+        mj = _FENICIO_JSON_RE.search(bloque)
+        if mj:
+            try:
+                datos = json.loads(html.unescape(mj.group(1)))
+            except ValueError:
+                datos = {}
+        variante = datos.get("variante") or {}
+        producto = datos.get("producto") or {}
+        mp = _FENICIO_PROD_RE.search(bloque)
+        sku = variante.get("codigoCompleto") or (mp.group(1) if mp else None)
+        if not sku:
+            continue
+        ml = _FENICIO_LINK_RE.search(bloque)
+        mv = _FENICIO_VENTA_RE.search(bloque)
+        mt = _FENICIO_LISTA_RE.search(bloque)
+        precios = precio_fenicio(mv.group(1) if mv else "", mt.group(1) if mt else "")
+        if precios is None and datos.get("precioMonto"):
+            precios = (float(datos["precioMonto"]), None, "")
+        precio, lista, moneda = precios if precios else (None, None, "")
+        cod = ((datos.get("moneda") or {}).get("cod") or "").strip().upper()
+        productos.append({
+            "tienda": tienda,
+            "sku": str(sku),
+            "nombre": html.unescape(datos.get("nombreCompleto") or datos.get("nombre") or variante.get("nombreCompleto")
+                                    or producto.get("nombre") or ""),
+            "marca": producto.get("marca") or None,
+            "categoria": html.unescape(producto.get("categoria") or "") or None,
+            "url": variante.get("url") or (ml.group(1) if ml else None),
+            "precio": precio,
+            "precio_lista": lista,
+            "moneda": cod or moneda or "UYU",
+        })
+    return en_pagina, total, productos
 
 
 # ── Fama / Estación Hogar (buscador dinámico PHP) ───────────────────────────────
@@ -1174,10 +1418,15 @@ def buscar_loi(term: str) -> list[ProductRecord]:
 # gastar presupuesto de su rate limit documentado en búsquedas donde nunca iba
 # a aparecer (ej. "coca cola"). Se busca solo si el usuario la selecciona a
 # propósito desde el filtro de cadenas.
+# Las cinco del 07/12/2026 (Farmacity y San Roque, farmacias como FarmaShop;
+# El Clon y Divino, hogar como Electrohogar o Estación Hogar; Mosca, papelería
+# y juguetería) van por defecto, como las de su rubro: ninguna publica un
+# límite de consultas y cada una es un solo pedido por búsqueda.
 _CADENAS_DEFAULT = [
     "Ta-Ta", "ElDorado", "GDU", "FarmaShop", "Botiga", "Pigalle",
     "Electrohogar", "CoverCompany", "DIMM", "Stienda", "Fama",
     "Zona Tecno", "AMV", "Estación Hogar",
+    "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino",
 ]
 _CADENAS_OPT_IN = ["LOi"]
 _CADENAS_TODAS  = _CADENAS_DEFAULT + _CADENAS_OPT_IN
@@ -1199,6 +1448,11 @@ def _tareas_disponibles(term: str, cache_dir: Path) -> dict[str, tuple]:
         "Zona Tecno":    (buscar_zonatecno,    (term,)),
         "AMV":           (buscar_amv,          (term,)),
         "Estación Hogar": (buscar_estacionhogar, (term,)),
+        "Farmacity":     (buscar_farmacity,    (term,)),
+        "SanRoque":      (buscar_sanroque,     (term,)),
+        "ElClon":        (buscar_elclon,       (term,)),
+        "Mosca":         (buscar_mosca,        (term,)),
+        "Divino":        (buscar_divino,       (term,)),
         "LOi":           (buscar_loi,          (term,)),
     }
 
@@ -1270,6 +1524,8 @@ TERMINO_DE_PRUEBA = {
     "Ta-Ta": "leche", "ElDorado": "leche", "GDU": "leche",
     "FarmaShop": "shampoo", "Botiga": "shampoo", "Pigalle": "shampoo",
     "CoverCompany": "funda",
+    "Farmacity": "shampoo", "SanRoque": "shampoo", "ElClon": "detergente",
+    "Mosca": "cuaderno", "Divino": "silla",
 }
 TERMINO_DE_PRUEBA_POR_DEFECTO = "televisor"
 
