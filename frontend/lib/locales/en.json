@@ -1658,6 +1658,22 @@
       "marca": "Changed",
       "antes": "Before: {{precio}}",
       "otraMoneda": "currency changed"
+    },
+    "avisos": {
+      "boton": "Alerts",
+      "listaAyudaPrendida": "We alert you (in the bell and in the summary email) when a price in this list changes. Tap to turn it off: prices are still checked. Only for you.",
+      "listaAyudaApagada": "We don't alert you when a price in this list changes (it's still checked every day). Tap to turn it on. Only for you.",
+      "productoAyudaPrendido": "We alert you when this product's price changes in another chain. Tap to turn it off just for this product.",
+      "productoAyudaApagado": "We don't alert you when this product's price changes. Tap to turn it on, even if the list's alerts are off.",
+      "listaPrendida": "Done: we'll alert you when a price in “{{lista}}” changes.",
+      "listaApagada": "Done: we won't alert you about price changes in “{{lista}}”. They're still checked every day.",
+      "productoPrendido": "Done: we'll alert you when the price of {{codigo}} changes.",
+      "productoApagado": "Done: we won't alert you about price changes of {{codigo}}.",
+      "error": "Couldn't change the alert. Try again.",
+      "productosConAvisos_one": "1 product with alerts",
+      "productosConAvisos_other": "{{count}} products with alerts",
+      "productosSinAvisos_one": "1 product without alerts",
+      "productosSinAvisos_other": "{{count}} products without alerts"
     }
   },
   "calendario": {

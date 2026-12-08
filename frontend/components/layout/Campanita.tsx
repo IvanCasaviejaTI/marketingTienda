@@ -144,8 +144,13 @@ function resolverDestino(n: Notificacion, user?: CurrentUser | null): string | n
   // «Se arregló FarmaShop: volvé a tu consulta» (Doña Tina como soporte,
   // 03/12/2026): a la conversación, donde Doña Tina completa lo que faltaba.
   if (n.origen_tipo === "cadena_arreglada") return destinoDeCadenaArreglada(n.origen_ref);
-  // La carga de un archivo de relaciones trajo algunas «para revisar».
-  if (n.origen_tipo === "relaciones_para_revisar") return "/precios/listas?tab=relacionadas";
+  // La carga de un archivo de relaciones trajo algunas «para revisar». La
+  // referencia es la lista: llega abierta (las listas arrancan plegadas,
+  // 08/12/2026; lo mismo que destino() en backend/app/services/avisos_por_mail.py).
+  if (n.origen_tipo === "relaciones_para_revisar") {
+    const lista = /^\d+$/.test(n.origen_ref ?? "") ? n.origen_ref : null;
+    return lista ? `/precios/listas?tab=relacionadas&lista=${lista}` : "/precios/listas?tab=relacionadas";
+  }
   return null;
 }
 

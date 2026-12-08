@@ -15,6 +15,10 @@
 // cadena pasan a la nueva. Si el producto no está cargado ahí: «No está
 // cargado en esta sucursal». El selector de cada tarjeta es para MIRAR otra
 // sucursal, sin guardar: muestra solo las sucursales donde está cargado.
+//
+// Cada producto de Tienda tiene su campanita (Ivan, 08/12/2026): si a quien
+// mira le avisamos cuando cambia su precio en otra cadena. Manda sobre la de
+// la lista (ver lib/precios/avisos.ts); la guarda la página.
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown, ArrowLeftRight, ArrowUp, Camera, ChevronDown, ExternalLink, Loader2, RefreshCw, Trash2,
@@ -28,13 +32,15 @@ import {
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import { cambio, coincideBusqueda, estaDeOferta } from "@/lib/precios/relacionados";
-import { cambioDesde, primero } from "@/lib/precios/cambios";
+import { primero } from "@/lib/precios/cambios";
+import { avisaElProducto, cambioAvisado } from "@/lib/precios/avisos";
 import { diferenciaConTi, textoDiferencia } from "@/lib/precios/soloEste";
 import { linkDeTienda } from "@/lib/precios/productosTi";
 import { preguntar } from "@/store/preguntas";
 import { CADENA_CONFIG, CadenaBadge } from "@/components/precios/cadenaConfig";
 import FotoCadena from "@/components/precios/FotoCadena";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
+import CampanitaDeAvisos from "@/components/precios/CampanitaDeAvisos";
 import { PildoraCoincidencia } from "@/components/precios/GemelosModal";
 
 function fecha(iso: string | null | undefined, locale: string): string {
@@ -377,7 +383,7 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar, marcada = false }: {
 }
 
 export default function Relacionadas({
-  lista, filtro, puedeIA, onCambio, onRecargar, cambiosDesde = null,
+  lista, filtro, puedeIA, onCambio, onRecargar, cambiosDesde = null, onAvisos, guardandoAvisos = null,
 }: {
   lista: WatchlistConItems;
   filtro: string;
@@ -389,6 +395,10 @@ export default function Relacionadas({
   onCambio: (lista: WatchlistConItems) => void;
   /** Volver a pedir todas las listas (después de guardar una relación). */
   onRecargar: () => void;
+  /** Tocar la campanita de un producto de Tienda (la guarda la página). */
+  onAvisos?: (rel: Relacion) => void;
+  /** La relación cuya campanita se está guardando. */
+  guardandoAvisos?: number | null;
 }) {
   const { t } = useTranslation();
   const [ocupada, setOcupada] = useState<{ id: number; que: "actualizar" | "fotos" | "borrar" } | null>(null);
@@ -410,7 +420,7 @@ export default function Relacionadas({
   }, [lista.items]);
   const encontradas = relaciones.filter((r) => coincideBusqueda(filtro, r, porRelacion.get(r.id) ?? []));
   const visibles = cambiosDesde
-    ? primero(encontradas, (r) => (porRelacion.get(r.id) ?? []).some((it) => cambioDesde(it, cambiosDesde)))
+    ? primero(encontradas, (r) => (porRelacion.get(r.id) ?? []).some((it) => cambioAvisado(lista, it, cambiosDesde)))
     : encontradas;
   const sueltos = lista.items.filter((it) => !it.relacion_id);
   // De a POR_PAGINA productos (Ivan, 03/12/2026: la pestaña con el piloto de
@@ -514,6 +524,7 @@ export default function Relacionadas({
         const ocupadaAca = ocupada?.id === rel.id ? ocupada.que : null;
         const ti = { sku: rel.ti_sku, nombre: rel.ti_nombre, moneda: rel.ti_moneda, precio: rel.ti_precio, oferta: rel.ti_oferta,
                      foto_chica: rel.ti_foto, foto_grande: null, gtin: rel.ti_gtin, marca: rel.ti_marca };
+        const avisa = avisaElProducto(lista, rel.id);
         return (
           <div key={rel.id} className="px-4 sm:px-5 py-4 space-y-2.5">
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -522,6 +533,14 @@ export default function Relacionadas({
               </span>
               <span className="text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">SKU {rel.ti_sku}</span>
               <span className="flex-1" />
+              {activa && onAvisos && (
+                <CampanitaDeAvisos
+                  prendida={avisa}
+                  guardando={guardandoAvisos === rel.id}
+                  onCambiar={() => onAvisos(rel)}
+                  ayuda={t(avisa ? "precios.avisos.productoAyudaPrendido" : "precios.avisos.productoAyudaApagado")}
+                />
+              )}
               {activa && (
                 <button
                   onClick={() => actualizar(rel)}
@@ -594,7 +613,7 @@ export default function Relacionadas({
               {pares.map((it) => (
                 // Con la sucursal en la key: si la lista la cambia, la tarjeta arranca de nuevo en la nueva.
                 <TarjetaPar key={`${it.id}-${it.sucursal_id ?? ""}`} it={it} rel={rel} puedeBorrar={propia} onBorrar={() => sacarItem(it.id)}
-                  marcada={!!cambiosDesde && cambioDesde(it, cambiosDesde)} />
+                  marcada={!!cambiosDesde && cambioAvisado(lista, it, cambiosDesde)} />
               ))}
             </div>
             {pares.length === 0 && <p className="text-xs text-slate-400">{t("precios.relacionados.sinPares")}</p>}

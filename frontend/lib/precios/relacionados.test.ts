@@ -4,7 +4,7 @@
  *     npm run test:precios
  */
 import {
-  alternar, cambio, claveCandidato, coincideBusqueda, elegidosIniciales, estaDeOferta, filasDeRelaciones, motivos, numeroDeCodigo,
+  alternar, cambio, claveCandidato, coincideBusqueda, coincideLaLista, elegidosIniciales, estaDeOferta, filasDeRelaciones, motivos, numeroDeCodigo,
   porTienda, tonoCoincidencia, type CandidatoGemelo,
 } from './relacionados'
 
@@ -63,6 +63,13 @@ igual('busca por nombre sin tildes', coincideBusqueda('BRIDGE trígal', rel, ite
 igual('busca por la cadena', coincideBusqueda('disco', rel, items), true)
 igual('no la de otra relación', coincideBusqueda('coca', rel, items), false)
 igual('vacío muestra todo', coincideBusqueda('  ', rel, items), true)
+
+// Las listas arrancan plegadas: se abre sola la que tiene lo buscado (08/12/2026).
+const coca = { id: 9, codigo: 'R-000009', ti_sku: '306915', ti_nombre: 'Coca-Cola 2 L' }
+igual('la lista con el código del link', coincideLaLista('R-000123', [coca, rel], items), true)
+igual('la lista sin ese código', coincideLaLista('R-000123', [coca], items), false)
+igual('por el nombre de un producto de otra cadena', coincideLaLista('disco trigal', [coca, rel], items), true)
+igual('sin buscar nada, ninguna se abre por el buscador', coincideLaLista('  ', [coca, rel], items), false)
 
 igual('oferta', [estaDeOferta({ precio_actual: 155, precio_lista: 165 }), estaDeOferta({ precio_actual: 155, precio_lista: null })], [true, false])
 igual('cambio', [

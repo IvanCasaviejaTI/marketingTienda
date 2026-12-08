@@ -1745,6 +1745,22 @@
       "marca": "Cambió",
       "antes": "Antes: {{precio}}",
       "otraMoneda": "cambió de moneda"
+    },
+    "avisos": {
+      "boton": "Avisos",
+      "listaAyudaPrendida": "Te avisamos (en la campanita y en el mail del resumen) cuando cambia un precio de esta lista. Tocá para apagarlo: el precio se sigue chequeando igual. Es solo para vos.",
+      "listaAyudaApagada": "No te avisamos cuando cambia un precio de esta lista (se sigue chequeando todos los días). Tocá para prenderlo. Es solo para vos.",
+      "productoAyudaPrendido": "Te avisamos cuando cambia el precio de este producto en otra cadena. Tocá para apagarlo solo para este producto.",
+      "productoAyudaApagado": "No te avisamos cuando cambia el precio de este producto. Tocá para prenderlo, aunque la lista tenga los avisos apagados.",
+      "listaPrendida": "Listo: te vamos a avisar cuando cambie un precio de «{{lista}}».",
+      "listaApagada": "Listo: no te vamos a avisar los cambios de precio de «{{lista}}». Se siguen chequeando todos los días.",
+      "productoPrendido": "Listo: te vamos a avisar cuando cambie el precio de {{codigo}}.",
+      "productoApagado": "Listo: no te vamos a avisar los cambios de precio de {{codigo}}.",
+      "error": "No se pudo cambiar el aviso. Probá de nuevo.",
+      "productosConAvisos_one": "1 producto con avisos",
+      "productosConAvisos_other": "{{count}} productos con avisos",
+      "productosSinAvisos_one": "1 producto sin avisos",
+      "productosSinAvisos_other": "{{count}} productos sin avisos"
     }
   },
   "calendario": {

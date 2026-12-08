@@ -2167,6 +2167,17 @@ export interface WatchlistConItems {
   /** La sucursal de referencia de cada cadena con sucursales (solo las relacionadas). */
   sucursales_referencia?: Record<string, string> | null;
   items: WatchlistItem[];
+  /** La campanita de la lista de quien la mira (08/12/2026; sin el dato, prendida). Ver lib/precios/avisos.ts. */
+  avisos?: boolean;
+  /** Lo que eligió distinto que la lista para cada producto de Tienda, por id de la relación. */
+  avisos_relaciones?: Record<string, boolean>;
+}
+
+/** Lo que devuelve tocar una campanita: cómo quedaron las de esa lista. */
+export interface AvisosDeLista {
+  watchlist_id: number;
+  avisos: boolean;
+  avisos_relaciones: Record<string, boolean>;
 }
 
 export interface WatchlistHistorialFila {
@@ -2215,6 +2226,8 @@ export const watchlistApi = {
   listarCompartidos: (id: number) => api.get<UsuarioCompartible[]>(`/watchlist/${id}/compartidos`),
   compartir: (id: number, userId: number) => api.post(`/watchlist/${id}/compartir`, { user_id: userId }),
   dejarDeCompartir: (id: number, userId: number) => api.delete(`/watchlist/${id}/compartir/${userId}`),
+  // La campanita de la lista: es de cada persona (también en una compartida).
+  avisos: (id: number, avisos: boolean) => api.put<AvisosDeLista>(`/watchlist/${id}/avisos`, { avisos }),
 
   notificaciones: () => api.get<Notificacion[]>("/notificaciones"),
   notificacionesNoLeidasCount: () => api.get<{ count: number }>("/notificaciones/no-leidas/count"),
@@ -2345,6 +2358,8 @@ export const relacionadosApi = {
     api.post<RelacionConItems & { ia: EstadoIA; usage: AiTaskUsage; resultados: { id: number; mismo: boolean; foto: string | null; por_que: string | null }[] }>(
       `/relacionados/${id}/fotos`, {}, { timeout: 120_000 }),
   borrar: (id: number) => api.delete(`/relacionados/${id}`),
+  // La campanita de un producto de Tienda: manda sobre la de la lista.
+  avisos: (id: number, avisos: boolean) => api.put<AvisosDeLista>(`/relacionados/${id}/avisos`, { avisos }),
   // «Cargar relaciones (archivo)», solo administradores: el propuestas.jsonl
   // de la corrida masiva (backend/scripts/relacionar_todo.py) a una lista.
   cargarArchivo: (archivo: File, lista: string) => {

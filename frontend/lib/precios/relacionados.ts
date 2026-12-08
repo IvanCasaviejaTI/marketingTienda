@@ -140,6 +140,22 @@ export function coincideBusqueda(q: string, rel: RelacionParaFiltrar, items: Ite
   return enTexto(rel.ti_nombre) || items.some((it) => it.relacion_id === rel.id && enTexto(`${it.nombre} ${it.tienda}`))
 }
 
+/** Si alguna relación de la lista sale en la búsqueda (sin buscar nada, no):
+ *  las listas arrancan plegadas y se abren solas las que tienen lo buscado
+ *  (08/12/2026). Los productos se agrupan una vez: el piloto tiene 416
+ *  relaciones y 1.432 productos, y se mira en cada letra. */
+export function coincideLaLista(q: string, relaciones: RelacionParaFiltrar[], items: ItemParaFiltrar[]): boolean {
+  if (!normalizar(q)) return false
+  const porRelacion = new Map<number, ItemParaFiltrar[]>()
+  for (const it of items) {
+    if (it.relacion_id == null) continue
+    const pares = porRelacion.get(it.relacion_id)
+    if (pares) pares.push(it)
+    else porRelacion.set(it.relacion_id, [it])
+  }
+  return relaciones.some((r) => coincideBusqueda(q, r, porRelacion.get(r.id) ?? []))
+}
+
 /** Si un producto de otra cadena está de oferta: su precio de lista es más alto. */
 export function estaDeOferta(it: { precio_actual: number | null; precio_lista: number | null }): boolean {
   return it.precio_actual !== null && it.precio_lista !== null && it.precio_lista > it.precio_actual
