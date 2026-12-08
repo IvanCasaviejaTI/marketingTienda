@@ -13,6 +13,10 @@ BBVA bloquean las IP de la nube. Ahora:
 - Valentina lo baja con su cuenta (permiso `campanas_competencia.leer`, rutas en
   app/api/routes/campanas.py), lee los banners y sube el día enriquecido.
 
+Nunca junto con la de los precios de los lunes (app/services/precios_semana.py): las dos son
+pesadas y juntas no entran en la memoria del servidor. Si a las 7:30 está corriendo esa, espera a
+que termine.
+
 Si a las 7:30 el servidor no estaba, corre apenas vuelve. Si se reinició en medio de la corrida (un
 deploy), vuelve a correr una vez; si se corta de nuevo, no insiste (no sea que la corrida sea la que
 lo tira). Si la corrida falla, no se repite sola: la rutina completa desde la nube y un admin puede
@@ -209,10 +213,20 @@ async def correr(fecha: str, por: str, intento: int = 1) -> dict:
         _en_curso.clear()
 
 
+def precios_corriendo() -> bool:
+    """Si está corriendo la de los precios de los lunes (las dos juntas no entran en la memoria)."""
+    from app.services import precios_semana  # noqa: PLC0415
+
+    return bool(precios_semana.corriendo())
+
+
 def iniciar(fecha: str, por: str) -> None:
-    """La corrida en segundo plano (para «correr ahora»). YaHayUnaCorrida si hay una en curso."""
+    """La corrida en segundo plano (para «correr ahora»). YaHayUnaCorrida si hay una en curso (de las
+    campañas o de los precios)."""
     if _en_curso:
         raise YaHayUnaCorrida(_en_curso.get("fecha"))
+    if precios_corriendo():
+        raise YaHayUnaCorrida("los precios de la semana")
     tarea = asyncio.create_task(correr(fecha, por))
     _tareas.add(tarea)
     tarea.add_done_callback(_tareas.discard)
@@ -252,5 +266,9 @@ async def _una_vuelta(ahora: datetime | None = None, dormir=asyncio.sleep) -> No
         logger.info("campanas: próxima corrida el %s (en %.1f h)",
                     cuando.astimezone(_UY).strftime("%d/%m %H:%M"), espera / 3600)
         await dormir(min(espera, 3600))  # se vuelve a mirar cada hora como mucho
+        return
+    if precios_corriendo():
+        logger.info("campanas: espera a que termine la de los precios de la semana")
+        await dormir(300)
         return
     await correr(hoy, "la corrida de las 7:30" if intento == 1 else "otra vez: la anterior se cortó", intento)

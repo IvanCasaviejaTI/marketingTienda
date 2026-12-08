@@ -107,6 +107,12 @@ Qué API usa cada una, sus topes, sus trampas conocidas, cómo se mide y una pru
 
 ## Reproducir
 
+Desde el 08/12/2026 la corrida de los lunes la hace el servidor de la plataforma
+(`backend/scripts/precios_en_la_plataforma.py`, con sus topes en `TOPES_MIN`), con los mismos scripts:
+el veredicto, el log de cada cadena y los números del pedido salen de ahí. Desde la nube algunos sitios
+contestan distinto (FarmaShop y Botiga, 403): si el pedido no se reproduce desde la nube, decilo en el
+pedido; no es lo mismo que «está arreglado».
+
 Los datos del lunes ya no están: reproducir es volver a bajar esa cadena sola, desde la nube.
 
 ```bash

@@ -57,12 +57,16 @@ buscadores exigen un término): la hoja "Cobertura" del Excel lo dice
 explícitamente para que nadie lea el informe como si fuera todo el mercado.
 """
 import argparse
+import contextlib
+import gzip
+import http.cookiejar
 import itertools
 import json
 import logging
 import math
 import os
 import sys
+import threading
 import time
 import unicodedata
 import urllib.parse
@@ -75,6 +79,7 @@ from threading import Lock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import jsonl_scrapeo  # noqa: E402  (vive al lado; solo biblioteca estándar)
 import requests  # noqa: E402
 
 from app.services.scraper import eldorado_rest as eldorado  # noqa: E402
@@ -128,10 +133,17 @@ class Salida:
 
     def __init__(self, carpeta: Path, cadena: str):
         self.cadena = cadena
-        self.ruta = carpeta / f"{cadena.replace('/', '_')}.jsonl"
+        # Comprimido en el servidor de la plataforma (SCRAPEO_JSONL_GZ=1, jsonl_scrapeo.py): GDU
+        # solo son ~1,8 GB sin comprimir. El nivel 1 comprime casi lo mismo y gasta mucho menos
+        # procesador (el servidor tiene 0,1 CPU).
+        gz = jsonl_scrapeo.comprimir()
+        nombre = cadena.replace('/', '_')
+        self.ruta = carpeta / f"{nombre}{jsonl_scrapeo.GZ if gz else jsonl_scrapeo.PLANO}"
+        self._otra = carpeta / f"{nombre}{jsonl_scrapeo.PLANO if gz else jsonl_scrapeo.GZ}"
         self._tmp = self.ruta.with_name(self.ruta.name + ".tmp")
         self.ruta.parent.mkdir(parents=True, exist_ok=True)
-        self._f = self._tmp.open("w", encoding="utf-8")
+        self._f = (gzip.open(self._tmp, "wt", encoding="utf-8", compresslevel=1) if gz
+                   else self._tmp.open("w", encoding="utf-8"))
         self._lock = Lock()
         self.n = 0
         # Cuántos productos DICE publicar la cadena (para las que tienen
@@ -181,6 +193,7 @@ class Salida:
         self._f.close()
         if exito and self.n > 0:
             os.replace(self._tmp, self.ruta)
+            self._otra.unlink(missing_ok=True)  # que nadie lea el de otra corrida, el comprimido o no
         else:
             self._tmp.unlink(missing_ok=True)
             log.warning("%s: la corrida no terminó bien — queda el archivo anterior tal cual",
@@ -252,7 +265,7 @@ def _gdu_con_cadena(meta: dict) -> str:
 
 def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None) -> None:
     jwt = gdu._get_jwt(cache)
-    session = gdu._build_session(jwt)
+    session = con_tls(gdu._build_session(jwt))  # los certificados, una vez (ver AdaptadorTLS)
     try:
         # en vivo: para el informe conviene la lista del día, no la empaquetada
         branch_meta = {s["id"]: {"nombre": s["nombre"], "cadena": s["cadena"]}
@@ -1401,7 +1414,9 @@ def bajar_fenicio(salida: Salida, cadena: str, base: str, limite_paginas: int | 
     termina con menos de los que dice publicar (el orden «recomendados» puede
     moverse entre una página y otra), se repasa hasta que una vuelta no traiga
     nada nuevo, como el barrido de Magento (tres vueltas como mucho)."""
-    sesion = requests.Session()
+    # El sitio cierra la conexión en cada página: con el contexto TLS compartido, los certificados no
+    # se cargan de nuevo cada vez (AdaptadorTLS).
+    sesion = sesion_nueva()
     sesion.headers.update(ls._UA_HEADERS)
     vistos: set[str] = set()
     con_precio: set[str] = set()
@@ -1544,6 +1559,106 @@ def cadenas_disponibles(cache: Path, limite: int | None) -> dict:
     }
 
 
+class _SinCookies(http.cookiejar.DefaultCookiePolicy):
+    def set_ok(self, cookie, request):
+        return False
+
+
+_CANDADO_TLS = Lock()
+_CONTEXTO_TLS: list = []
+
+
+def contexto_tls():
+    """Un solo contexto TLS para todo el scrapeo, con los certificados de requests (certifi) cargados una
+    vez. Cargarlos cuesta ~0,4 s de procesador en una PC (OpenSSL 3, medido el 08/12/2026), y requests
+    los volvía a cargar en cada conexión nueva."""
+    with _CANDADO_TLS:
+        if not _CONTEXTO_TLS:
+            from urllib3.util.ssl_ import create_urllib3_context  # noqa: PLC0415
+
+            contexto = create_urllib3_context()  # el mismo que arma urllib3 en cada conexión
+            contexto.load_verify_locations(requests.certs.where())
+            _CONTEXTO_TLS.append(contexto)
+        return _CONTEXTO_TLS[0]
+
+
+class AdaptadorTLS(requests.adapters.HTTPAdapter):
+    """Las conexiones nuevas usan el contexto TLS compartido (contexto_tls()) en vez de cargar los
+    certificados cada vez. San Roque, El Clon y Divino cierran la conexión en cada página: eran ~640,
+    ~1.000 y ~370 cargas, y San Roque sola gastaba ~600 s de procesador en eso en una PC.
+
+    Verifica lo mismo que antes: los mismos certificados, y la misma comprobación del nombre del sitio.
+    Un pedido sin verify=True (ninguno del scrapeo) o por un proxy va como siempre, sin el compartido."""
+
+    def __init__(self, *args, **kwargs):
+        self._comun = requests.adapters.HTTPAdapter()
+        super().__init__(*args, **kwargs)
+
+    def init_poolmanager(self, *args, **kwargs):
+        kwargs.setdefault("ssl_context", contexto_tls())
+        super().init_poolmanager(*args, **kwargs)
+
+    def send(self, request, **kwargs):
+        if kwargs.get("verify", True) is not True:
+            return self._comun.send(request, **kwargs)  # el compartido no se toca nunca
+        return super().send(request, **kwargs)
+
+    def cert_verify(self, conn, url, verify, cert):
+        super().cert_verify(conn, url, verify, cert)
+        if verify is True and (getattr(conn, "conn_kw", None) or {}).get("ssl_context") is contexto_tls():
+            conn.ca_certs = None  # ya están en el contexto compartido: que no se vuelvan a cargar
+
+    def close(self):
+        self._comun.close()
+        super().close()
+
+
+def con_tls(sesion):
+    """La sesión, con el contexto TLS compartido (AdaptadorTLS), si es una sesión de requests."""
+    if isinstance(sesion, requests.sessions.Session):
+        sesion.mount("https://", AdaptadorTLS())
+    return sesion
+
+
+def sesion_nueva() -> requests.Session:
+    """Una sesión con el contexto TLS compartido (AdaptadorTLS)."""
+    return con_tls(requests.Session())
+
+
+@contextlib.contextmanager
+def conexiones_reusadas():
+    """Que requests.get/post (los de acá y los de app/services/scraper) reusen la conexión de cada hilo.
+
+    Sin sesión, cada pedido abría una conexión nueva y armaba su contexto TLS, cargando todos los
+    certificados: medido el 08/12/2026, ~0,4 s de procesador por pedido en una PC, y Pigalle sola
+    gastaba ~225 s de procesador en eso. En el servidor de la plataforma (0,1 CPU) eran más de media
+    hora. Cada hilo tiene su sesión (requests no garantiza una sesión compartida entre hilos), con el
+    contexto TLS compartido (sesion_nueva), y no guarda cookies: cada pedido va como iba antes, sin
+    nada de los anteriores, solo que por la misma conexión."""
+    local, sesiones, candado = threading.local(), [], Lock()
+
+    def pedir(method, url, **kwargs):
+        sesion = getattr(local, "sesion", None)
+        if sesion is None:
+            sesion = local.sesion = sesion_nueva()
+            sesion.cookies.set_policy(_SinCookies())
+            with candado:
+                sesiones.append(sesion)
+        return sesion.request(method=method, url=url, **kwargs)
+    antes = requests.api.request
+    requests.api.request = pedir  # requests.get, .post, … lo buscan acá en cada llamada
+    # Ta-Ta tiene su propia sesión (de 20 conexiones): también con los certificados una vez.
+    adaptador_tata = tata._SESSION.get_adapter("https://")
+    tata._SESSION.mount("https://", AdaptadorTLS(pool_connections=20, pool_maxsize=20))
+    try:
+        yield
+    finally:
+        requests.api.request = antes
+        tata._SESSION.mount("https://", adaptador_tata)
+        for sesion in sesiones:
+            sesion.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Scrapeo total del catálogo de la competencia")
     ap.add_argument("--dir", default=str(Path.home() / "scrapeo_total"))
@@ -1556,6 +1671,11 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
+    with conexiones_reusadas():
+        return _correr(args)
+
+
+def _correr(args) -> int:
     carpeta = Path(args.dir)
     carpeta.mkdir(parents=True, exist_ok=True)
     cache = carpeta / "cache"

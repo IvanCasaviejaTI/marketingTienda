@@ -61,6 +61,21 @@ def test_pesos_y_dolares_del_mismo_producto_nunca_se_promedian():
     assert resumen["cadenas"][0]["productos"] == 2
 
 
+def test_cuenta_sucursales_y_no_precios_distintos(tmp_path: Path):
+    """Desde el 02/12/2026 el JSONL trae una fila por producto y sucursal, sin «sucursales». Las
+    repetidas se sacaban sin mirar la sucursal: un producto de Disco en 26 sucursales al mismo precio
+    salía «Sucursales: 1» y el precio más común era el mínimo (08/12/2026)."""
+    filas = [{"cadena": "Disco", "sucursal": f"Disco {s}", "sku": "1", "nombre": "Arroz", "precio": precio,
+              "moneda": "UYU", "url": "https://x/1?sc=3"}
+             for s, precio in (("A", 100), ("B", 100), ("C", 100), ("D", 90))]
+    filas.append(dict(filas[0]))  # la misma fila otra vez, en la misma sucursal: una
+    (tmp_path / "GDU.jsonl").write_text("\n".join(json.dumps(f) for f in filas) + "\n", encoding="utf-8")
+    sl.armar(tmp_path, tmp_path / "liviano.xlsx")
+    [fila] = list(load_workbook(tmp_path / "liviano.xlsx", read_only=True)["Productos"].iter_rows(min_row=2, values_only=True))
+    _, _, _, _, _, _, _, comun, minimo, maximo, promedio, sucursales, _ = fila
+    assert (comun, minimo, maximo, promedio, sucursales) == (100, 90, 100, 97.5, 4)
+
+
 def test_sin_precio_no_cuenta():
     assert sl.agrupar([_reg("LOi", "9", None), _reg("LOi", "8", "no")]) == {}
 

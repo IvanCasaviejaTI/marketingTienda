@@ -184,7 +184,9 @@ def _leer(ruta: Path):
     El catálogo de una cadena puede reordenarse mientras se pagina y repetir un
     producto (580 repetidos en FarmaShop el 28/09). El scraper ya no los deja
     pasar, pero los archivos bajados con la versión anterior los traen: acá se
-    filtran igual, así --solo-excel también sale limpio."""
+    filtran igual, así --solo-excel también sale limpio. Repetida es en la misma
+    sucursal (08/12/2026): con una fila por producto y sucursal, sin mirarla se
+    perdían las demás sucursales que tenían el mismo precio."""
     vistos: set = set()
     with ruta.open(encoding="utf-8") as f:
         for linea in f:
@@ -195,7 +197,8 @@ def _leer(ruta: Path):
                 reg = json.loads(linea)
             except json.JSONDecodeError:
                 continue  # última línea a medio escribir si se cortó el proceso
-            clave = (reg.get("cadena"), reg.get("sku"), reg.get("precio"), reg.get("sucursales_detalle"))
+            clave = (reg.get("cadena"), reg.get("sku"), reg.get("precio"), reg.get("sucursales_detalle"),
+                     reg.get("sucursal"))
             if clave in vistos:
                 continue
             vistos.add(clave)
