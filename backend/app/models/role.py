@@ -96,9 +96,9 @@ ALL_PERMISSIONS: dict[str, str] = {
     # viene con ningún rol: la 0106 se lo da a su cuenta.
     "campanas_competencia.leer": "Bajar las campañas de la competencia del día (JSON, Excel, resumen y banners) y guardar lo que se lee en los banners, los aprendizajes y los mails contestados",
 
-    # Precios de la semana (0107, 08/12/2026): el scrapeo de los lunes corre en
+    # Precios de la semana (0108, 08/12/2026): el scrapeo de los lunes corre en
     # el servidor y Valentina baja de ahí el resumen, el veredicto, los links y
-    # el Excel liviano para el mail a pricing. No viene con ningún rol: la 0107
+    # el Excel liviano para el mail a pricing. No viene con ningún rol: la 0108
     # se lo da a su cuenta.
     "precios_semana.leer":     "Bajar lo que deja el scrapeo de precios de los lunes (resumen, veredicto por cadena, links de los Excel y el Excel liviano) para el mail a pricing",
 }

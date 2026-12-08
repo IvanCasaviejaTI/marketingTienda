@@ -1,5 +1,5 @@
 """Los precios de la semana en la API (app/api/routes/precios_semana.py y
-app/services/precios_semana.py): el permiso de la cuenta de Valentina (y la 0107 que se lo da), lo
+app/services/precios_semana.py): el permiso de la cuenta de Valentina (y la 0108 que se lo da), lo
 que pide cada ruta, que solo acepta una fecha, el horario (los lunes a las 4), la corrida en un
 proceso aparte con candado y tope, y que nunca corre junto con la de las campañas.
 Sin base ni red: el usuario va por dependency_overrides y el Storage es una carpeta."""
@@ -36,16 +36,16 @@ def test_el_permiso_existe_y_no_viene_con_ningun_rol_salvo_superadmin():
 
 
 def _migracion():
-    ruta = Path(__file__).resolve().parents[1] / "migrations" / "versions" / "0107_permiso_precios_semana.py"
-    spec = importlib.util.spec_from_file_location("m0107", ruta)
+    ruta = Path(__file__).resolve().parents[1] / "migrations" / "versions" / "0108_permiso_precios_semana.py"
+    spec = importlib.util.spec_from_file_location("m0108", ruta)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
 
 
-def test_la_0107_se_lo_da_solo_a_la_cuenta_de_valentina():
+def test_la_0108_se_lo_da_solo_a_la_cuenta_de_valentina():
     m = _migracion()
-    assert m.revision == "0107" and m.down_revision == "0106" and m.PERMISO == ps.PERMISO
+    assert m.revision == "0108" and m.down_revision == "0107" and m.PERMISO == ps.PERMISO
     valentina = ["clientes_vip.view", "clientes_vip.cargar", "campanas_competencia.leer"]
     assert m.con_el_permiso(valentina, clave_fija=True) == valentina + [ps.PERMISO]
     assert m.con_el_permiso(valentina + [ps.PERMISO], clave_fija=True) == valentina + [ps.PERMISO]  # no se repite
@@ -55,10 +55,10 @@ def test_la_0107_se_lo_da_solo_a_la_cuenta_de_valentina():
     assert m.con_el_permiso(None, clave_fija=True) == []
 
 
-def test_la_0107_es_la_que_sigue_y_no_hay_otra_con_su_numero():
+def test_la_0108_es_la_que_sigue_y_no_hay_otra_con_su_numero():
     versiones = Path(__file__).resolve().parents[1] / "migrations" / "versions"
     numeros = sorted(p.name[:4] for p in versiones.glob("0*.py"))
-    assert numeros[-1] == "0107" and numeros.count("0107") == 1
+    assert numeros[-1] == "0108" and numeros.count("0108") == 1
 
 
 # ── Lo que pide cada ruta ─────────────────────────────────────────────────────

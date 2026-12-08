@@ -13,8 +13,8 @@ Valentina: una cuenta de agente (clave fija) que carga Clientes VIP
 (`clientes_vip.cargar`). Nadie más gana nada; a otra persona se le tilda a
 mano en Administración.
 
-Revision ID: 0107
-Revises: 0106
+Revision ID: 0108
+Revises: 0107
 Create Date: 2026-12-08
 """
 import json
@@ -22,8 +22,8 @@ import json
 from alembic import op
 from sqlalchemy import text
 
-revision = "0107"
-down_revision = "0106"
+revision = "0108"
+down_revision = "0107"
 branch_labels = None
 depends_on = None
 
