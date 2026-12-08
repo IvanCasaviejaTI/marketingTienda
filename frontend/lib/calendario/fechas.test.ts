@@ -6,7 +6,7 @@
  *     TZ=Asia/Tokyo npm run test:calendario
  *     TZ=America/Los_Angeles npm run test:calendario
  */
-import { diaDeHoy, diaEnUruguay, hoyIso } from './fechas'
+import { conAnio, diaDeHoy, diaEnUruguay, fechaCorta, hoyIso } from './fechas'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -38,6 +38,13 @@ igual('hoyIso() y diaEnUruguay() coinciden', hoyIso(medianoche), diaEnUruguay(me
 
 // Sin argumento usa el momento actual y devuelve una fecha bien formada.
 igual('sin argumento da AAAA-MM-DD', /^\d{4}-\d{2}-\d{2}$/.test(hoyIso()), true)
+
+// La fecha corta lleva el año si no es el de hoy (H-150, 07/12/2026).
+igual('otro año: con el año', fechaCorta('2027-12-06', '2026-12-07'), '06/12/2027')
+igual('el mismo año: sin el año', fechaCorta('2026-12-06', '2026-12-07'), '06/12')
+igual('sin referencia, como antes', fechaCorta('2027-12-06'), '06/12')
+igual('del año pasado también lleva el año', fechaCorta('2025-12-31', '2026-01-01'), '31/12/2025')
+igual('conAnio, siempre con el año', conAnio('2026-11-30'), '30/11/2026')
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

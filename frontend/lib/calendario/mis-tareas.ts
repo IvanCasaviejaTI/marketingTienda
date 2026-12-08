@@ -18,7 +18,7 @@
  * Lógica pura, sin React ni '@/', para poder probarla (mis-tareas.test.ts).
  */
 
-import { sumarDias } from './fechas'
+import { cuandoVence, sumarDias } from './fechas'
 import { proximoPaso, type QuienLaHace, type ResumenEntrega, type Tarjeta } from './entregas'
 import { quienLaHaceTexto } from './tablero'
 import type { Tarea } from './tipos'
@@ -351,21 +351,9 @@ export function avisosDeFalla({ falloTareas, falloEntregas }: FallosDeCarga): st
 // Las fechas
 // ---------------------------------------------------------------------------
 
-/**
- * Qué tan cerca vence una tarea (H-132, 01/12/2026): «Vence hoy» y «Vence
- * mañana» tienen que saltar a la vista, no confundirse con «Vence el 09/12».
- * Las fechas son 'aaaa-mm-dd', así que se comparan como texto; mañana sale de
- * sumarDias para que el 30/11 → 01/12 (o el 31/12 → 01/01) no falle.
- */
-export type CuandoVence = 'vencida' | 'hoy' | 'manana' | 'despues'
-
-export function cuandoVence(vence: string | null, hoy: string): CuandoVence | null {
-  if (!vence) return null
-  if (vence < hoy) return 'vencida'
-  if (vence === hoy) return 'hoy'
-  if (vence === sumarDias(hoy, 1)) return 'manana'
-  return 'despues'
-}
+// cuandoVence vive en fechas.ts desde el 07/12/2026: la usa también la
+// tarjeta (tablero.ts), que no puede importar de acá (este archivo importa de ella).
+export { cuandoVence, type CuandoVence } from './fechas'
 
 /**
  * El porqué de la fecha, corto, para escribirlo abajo de la fecha en la fila

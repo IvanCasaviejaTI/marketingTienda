@@ -77,13 +77,13 @@ const completa = accion({
 })
 igual('con permiso de tareas, todo; se saca a quien ya no ve el calendario',
   queSeCopia(completa, new Set([5]), true),
-  { piezas: 1, tareas: 3, tareasSinPermiso: 0, sinResponsable: 1, avisos: 1, destinatariosQuitados: 2, avisosSinNadie: 1 })
+  { piezas: 1, tareas: 3, tareasSinPermiso: 0, sinResponsable: 1, avisos: 1, destinatariosQuitados: 2, avisosSinNadie: 1, archivosQueNoViajan: 0 })
 igual('sin permiso de tareas, el resto, y se dice cuántas quedan afuera',
   queSeCopia(completa, new Set([5, 9]), false),
-  { piezas: 1, tareas: 0, tareasSinPermiso: 3, sinResponsable: 0, avisos: 2, destinatariosQuitados: 0, avisosSinNadie: 0 })
+  { piezas: 1, tareas: 0, tareasSinPermiso: 3, sinResponsable: 0, avisos: 2, destinatariosQuitados: 0, avisosSinNadie: 0, archivosQueNoViajan: 0 })
 igual('sin la lista de personas no se adivina a quién se saca',
   queSeCopia(completa, null, true),
-  { piezas: 1, tareas: 3, tareasSinPermiso: 0, sinResponsable: 0, avisos: 2, destinatariosQuitados: 0, avisosSinNadie: 0 })
+  { piezas: 1, tareas: 3, tareasSinPermiso: 0, sinResponsable: 0, avisos: 2, destinatariosQuitados: 0, avisosSinNadie: 0, archivosQueNoViajan: 0 })
 // 19/11/2026: quien llevaba la tarea de Tienda ahora es de una agencia (9,
 // de Diseñadores, una agencia externa): se copia sin él, como en el servidor.
 // La pieza de su agencia sigue a su nombre.
@@ -106,6 +106,13 @@ const avisosConAgencia = accion({
 const r = queSeCopia(avisosConAgencia, new Set([5, 9]), true, new Set([9]))
 igual('quien ahora es de una agencia sale de los avisos',
   [r.avisos, r.destinatariosQuitados, r.avisosSinNadie], [1, 2, 1])
+
+// H-153 (07/12/2026): los archivos del pedido no viajan con la copia; se dice cuántos.
+const conArchivos = accion({ tareas: [{ ...tarea('a', 5), archivos: 2 }, { ...tarea('b'), archivos: 1 }, tarea('c')] })
+igual('cuenta los archivos del pedido que no se copian',
+  queSeCopia(conArchivos, new Set([5]), true).archivosQueNoViajan, 3)
+igual('sin permiso de tareas no se copian las tareas: no se cuentan sus archivos',
+  queSeCopia(conArchivos, new Set([5]), false).archivosQueNoViajan, 0)
 
 console.log('\nlistas')
 igual('una', enLista(['3 piezas']), '3 piezas')

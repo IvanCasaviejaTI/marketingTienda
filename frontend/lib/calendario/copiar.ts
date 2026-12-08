@@ -92,6 +92,12 @@ export type ResumenDeCopia = {
   destinatariosQuitados: number
   /** Avisos que no se copian porque se quedan sin nadie. */
   avisosSinNadie: number
+  /**
+   * Los archivos del pedido de las tareas que se copian: la copia no los
+   * lleva (se guardan en la base y duplicarlos la llena), así que se dice
+   * antes, para subirlos de nuevo (H-153, 07/12/2026).
+   */
+  archivosQueNoViajan: number
 }
 
 /**
@@ -128,6 +134,7 @@ export function queSeCopia(
     avisos: (accion.avisos ?? []).length - avisosSinNadie,
     destinatariosQuitados,
     avisosSinNadie,
+    archivosQueNoViajan: copiadas.reduce((n, t) => n + (t.archivos ?? 0), 0),
   }
 }
 

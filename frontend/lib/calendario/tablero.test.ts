@@ -48,7 +48,7 @@ igual('las cinco columnas, en orden', COLUMNAS_DEL_TABLERO.map(c => c.titulo),
   ['Ingresado', 'En proceso', 'Esperando feedback', 'Finalizado', 'Archivado'])
 
 igual('la fecha dice de dónde sale', textoDeFecha(base, '2026-11-16'),
-  { texto: 'Para el 27/11 · 3 días antes del inicio de Ciberlunes', vencida: false })
+  { texto: 'Para el 27/11 · 3 días antes del inicio de Ciberlunes', vencida: false, cuando: 'despues' })
 igual('el día que arranca', textoDeFecha(t({ anclaDias: 0 }), '2026-11-16')?.texto, 'Para el 27/11 · el día que arranca Ciberlunes')
 igual('un día después del fin', textoDeFecha(t({ ancla: 'fin', anclaDias: 1 }), '2026-11-16')?.texto,
   'Para el 27/11 · 1 día después del fin de Ciberlunes')
@@ -56,6 +56,18 @@ igual('una fecha fija no dice de dónde sale', textoDeFecha(t({ ancla: null, anc
 ok('vencida si pasó y no está terminada', textoDeFecha(base, '2026-11-28')!.vencida)
 ok('una finalizada no se marca vencida', !textoDeFecha(t({ columna: 'finalizado' }), '2026-11-28')!.vencida)
 igual('sin fecha, nada', textoDeFecha(t({ vence: null }), '2026-11-16'), null)
+// «Vence hoy» y «Vence mañana» (resto de H-132, 07/12/2026).
+const fija = (extra: Parameters<typeof t>[0] = {}) => t({ ancla: null, anclaDias: null, ...extra })
+igual('vence hoy', textoDeFecha(fija({ vence: '2026-12-07' }), '2026-12-07'), { texto: 'Vence hoy', vencida: false, cuando: 'hoy' })
+igual('vence mañana', textoDeFecha(fija({ vence: '2026-12-08' }), '2026-12-07'), { texto: 'Vence mañana', vencida: false, cuando: 'manana' })
+igual('mañana, del 31/12 al 01/01', textoDeFecha(fija({ vence: '2027-01-01' }), '2026-12-31')?.texto, 'Vence mañana')
+igual('una finalizada que vence hoy no apura',
+  textoDeFecha(fija({ vence: '2026-12-07', columna: 'finalizado' }), '2026-12-07'), { texto: 'Para el 07/12', vencida: false, cuando: null })
+igual('con ancla, el porqué sigue', textoDeFecha(t({ vence: '2026-12-07', anclaDias: 0 }), '2026-12-07')?.texto,
+  'Vence hoy · el día que arranca Ciberlunes')
+igual('la que venció ayer sigue vencida', textoDeFecha(fija({ vence: '2026-12-06' }), '2026-12-07'),
+  { texto: 'Para el 06/12', vencida: true, cuando: 'vencida' })
+igual('una tarjeta de otro año lleva el año (H-150)', textoDeFecha(t({ vence: '2027-12-06', ancla: null, anclaDias: null }), '2026-12-07')?.texto, 'Para el 06/12/2027')
 
 igual('qué hace cada movimiento', [
   queHaceMover('ingresado', 'en-proceso'), queHaceMover('en-proceso', 'esperando'), queHaceMover('esperando', 'en-proceso'),

@@ -15,7 +15,7 @@
  * Solo tipos de entregas.ts: así se prueba sola (actividad.test.ts).
  */
 
-import type { AdjuntoDeComentario, ComentarioDeTarjeta, FaseDetalle, TipoDecision } from './entregas'
+import type { AdjuntoDeComentario, ComentarioDeTarjeta, DetalleEntregas, FaseDetalle, TipoDecision } from './entregas'
 
 export type Actividad =
   | {
@@ -103,6 +103,38 @@ export function actividadDeLaTarjeta(
   return todo
     .sort((x, y) => (cuando(y.a.fecha) - cuando(x.a.fecha)) || (y.orden - x.orden))
     .map(x => x.a)
+}
+
+/** Una marca de lo que pidieron cambiar: su número (el del pin rojo), lo que
+ *  dice y en qué imagen está (1, 2…), solo si el envío trajo más de una. */
+export type MarcaPedida = { id: string; numero: number; texto: string; imagen: number | null }
+
+/**
+ * «Lo que te pidieron cambiar» (H-037 y H-123): lo escrito al pedir cambios y
+ * las marcas del último envío de la fase en curso, para quien tiene que
+ * volver a mandar. Lo usan la ficha de la tarjeta (arriba de todo, 07/12/2026:
+ * antes la agencia tenía que bajar hasta el historial) y «Volver a mandar».
+ * Null si la tarjeta no volvió con cambios o si no dejaron nada escrito ni
+ * marcado. Pura.
+ */
+export function loQueTePidieronCambiar(
+  detalle: Pick<DetalleEntregas, 'resumen' | 'fases'>,
+): { comentarios: string[]; marcas: MarcaPedida[] } | null {
+  if (detalle.resumen.momento !== 'cambios') return null
+  const fase = detalle.fases.find(f => f.id === detalle.resumen.faseActual)
+  const volvio = fase?.versiones[fase.versiones.length - 1]
+  if (!volvio) return null
+  const comentarios = volvio.decisiones
+    .filter(d => d.decision === 'cambios')
+    .map(d => (d.comentario ?? '').trim())
+    .filter(c => c !== '')
+  // En qué imagen está cada marca, por el orden del envío; con una sola, no se dice.
+  const imagenes = [...volvio.imagenes].sort((a, b) => a.orden - b.orden).map(i => i.id)
+  const marcas = volvio.marcas.map(m => ({
+    id: m.id, numero: m.numero, texto: m.texto,
+    imagen: imagenes.length > 1 && imagenes.includes(m.imagenId) ? imagenes.indexOf(m.imagenId) + 1 : null,
+  }))
+  return comentarios.length > 0 || marcas.length > 0 ? { comentarios, marcas } : null
 }
 
 /** Lo que hizo cada uno, en minúscula para ir después del nombre:

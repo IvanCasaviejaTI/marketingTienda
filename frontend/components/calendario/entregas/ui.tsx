@@ -39,7 +39,7 @@ import { forwardRef, useId, type ButtonHTMLAttributes, type HTMLAttributes, type
 import { useTranslation } from 'react-i18next'
 import { Check, Loader2 } from 'lucide-react'
 import { PALABRA_DEL_ESTADO, type EstadoDeControl } from '@/lib/calendario/control-previo'
-import { inicialesDe } from '@/lib/calendario/actividad'
+import { inicialesDe, type MarcaPedida } from '@/lib/calendario/actividad'
 
 // ---------------------------------------------------------------------------
 // La paleta, en un solo lugar
@@ -488,6 +488,35 @@ export function NumeroDeMarca({ numero, corregida = false, className = '' }: {
     <span className={`inline-flex h-6 min-w-[1.5rem] shrink-0 items-center justify-center rounded-full bg-red-600 px-1 text-xs font-semibold tabular-nums text-white ${className}`}>
       {corregida ? <Check className="h-3.5 w-3.5" strokeWidth={3} aria-label={`Marca ${numero}, corregida`} /> : numero}
     </span>
+  )
+}
+
+/** «Lo que te pidieron cambiar» (H-037): lo escrito entre comillas y cada
+ *  marca con su número rojo, como en la imagen (y en cuál, si el envío trajo
+ *  varias). Va en la ficha, arriba de todo (H-123, 07/12/2026), y al volver a
+ *  mandar. Lo arma `loQueTePidieronCambiar` (lib/calendario/actividad.ts). */
+export function LoQueTePidieronCambiar({ pedido, className = '' }: {
+  pedido: { comentarios: string[]; marcas: MarcaPedida[] }
+  className?: string
+}) {
+  const { comentarios, marcas } = pedido
+  return (
+    <Aviso tono="peligro" titulo="Lo que te pidieron cambiar" className={className}>
+      {comentarios.map((c, i) => <p key={i} className="whitespace-pre-line">«{c}»</p>)}
+      {marcas.length > 0 && (
+        <ol className={`space-y-1 ${comentarios.length > 0 ? 'mt-1.5' : ''}`}>
+          {marcas.map(m => (
+            <li key={m.id} className="flex items-start gap-2">
+              <NumeroDeMarca numero={m.numero} className="mt-px !h-5 !min-w-[1.25rem]" />
+              <span className="min-w-0">
+                {m.imagen != null && <span className={TEXTO_SUAVE}>Imagen {m.imagen}: </span>}
+                {m.texto}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Aviso>
   )
 }
 

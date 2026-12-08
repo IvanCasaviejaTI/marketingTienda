@@ -9,13 +9,13 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { calendarioApi, entregasApi } from '@/lib/api'
-import { LO_QUE_HIZO, actividadDeLaTarjeta, type Actividad } from '@/lib/calendario/actividad'
+import { LO_QUE_HIZO, actividadDeLaTarjeta, loQueTePidieronCambiar, type Actividad } from '@/lib/calendario/actividad'
 import {
   camposDe, enviosPorFecha, etiquetaDecision, fechaDelEnvio, fechaYHora, nombreDeFase, pasoEnLaVista, proximoPaso,
   reaperturas, seNombranLasFases, tipoDePieza, versionAnterior,
   type ComentarioDeTarjeta, type DetalleEntregas, type EnvioDeLaTarjeta, type Marca, type Version,
 } from '@/lib/calendario/entregas'
-import { fechaCorta, hoyIso } from '@/lib/calendario/fechas'
+import { cuandoVence, fechaCorta, hoyIso } from '@/lib/calendario/fechas'
 import { avisoZipSinGuardar, pesoLegible } from '@/lib/calendario/zip'
 import { nombreDeVistaPrevia } from '@/lib/calendario/nombres'
 import { useCalendario } from '@/lib/calendario/store'
@@ -28,6 +28,7 @@ import { useAvisos } from '@/store/avisos'
 import { useCatalogoDeTipos } from '@/store/tiposDeTarea'
 import { detalleSinPedido, pedidoDesdeTexto, pedidoEnLista } from '@/lib/calendario/tipos-de-tarea'
 import { defColumna, quienLaHaceTexto } from '@/lib/calendario/tablero'
+import { llevarALaVista } from '@/lib/scroll'
 import { useDialogo } from '../useDialogo'
 import { AYUDA, BotonAdjuntar, ListaDeAdjuntos, useAdjuntar } from '../Adjuntos'
 import { MAX_ADJUNTOS } from '@/lib/calendario/adjuntos'
@@ -45,7 +46,7 @@ import {
 } from './Comentarios'
 import { urlDeImagen } from './useImagen'
 import {
-  Aviso, Bloque, Boton, CAJA, CAMPO, Indicador, Iniciales, LINEA, NumeroDeMarca, PANEL, RECUADRO, TEXTO, TEXTO_SUAVE,
+  Aviso, Bloque, Boton, CAJA, CAMPO, Indicador, Iniciales, LINEA, LoQueTePidieronCambiar, NumeroDeMarca, PANEL, RECUADRO, TEXTO, TEXTO_SUAVE,
   claseDeBoton, type TonoDeIndicador,
 } from './ui'
 
@@ -96,7 +97,7 @@ function Contenido({ tareaId }: { tareaId: string }) {
   const verEnvio = useCallback((versionId: string) => {
     setEnviosTocados(t => ({ ...t, [versionId]: true }))
     window.setTimeout(() => {
-      document.getElementById(`envio-${versionId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      llevarALaVista(document.getElementById(`envio-${versionId}`), { bloque: 'start' })
     }, 60)
   }, [])
 
@@ -223,6 +224,11 @@ function Contenido({ tareaId }: { tareaId: string }) {
         aria-modal="true"
         aria-labelledby="entregas-titulo"
         tabIndex={-1}
+        // La hoja no se desliza nunca: lo que se mueve es lo de adentro. Pero
+        // por código sí se corre (un scrollIntoView, un focus) y quedaba
+        // corrida para siempre, sin encabezado ni ✕ (H-149, 07/12/2026). Si
+        // algo la corre, vuelve a 0.
+        onScroll={e => { if (e.currentTarget.scrollTop) e.currentTarget.scrollTop = 0 }}
         // Esquinas casi rectas y sin sombra (26/11/2026): el velo ya la separa.
         className={`relative flex h-[100dvh] w-full animate-sheet-up flex-col overflow-hidden bg-white outline-none dark:bg-slate-900 dark:ring-1 dark:ring-slate-700 sm:animate-scale-in sm:rounded ${ancho}`}
       >
@@ -319,6 +325,8 @@ function Encabezado({ detalle, usuarioId, modo, onSumar, sePuedeCerrar, onCerrar
   const hoy = hoyIso()
   const t = detalle?.tarea
   const vencida = t?.vence && t.vence < hoy && detalle?.resumen.momento !== 'aprobada'
+  // Vence hoy o mañana (H-132): lo dice con palabras y en ámbar, como la tarjeta.
+  const apura = t?.vence && detalle?.resumen.momento !== 'aprobada' ? cuandoVence(t.vence, hoy) : null
   // Lo que es: el tipo de tarea del catálogo ("Mailing", "Pantallas",
   // "Tótem") cuando la tarjeta tiene uno. El tipo de pieza de las entregas
   // los junta a todos en "Otro".
@@ -359,7 +367,10 @@ function Encabezado({ detalle, usuarioId, modo, onSumar, sePuedeCerrar, onCerrar
               <Dato rotulo="La hace">{laHace}</Dato>
               {t?.vence && (
                 <Dato rotulo={vencida ? 'Venció' : 'Vence'}>
-                  <span className={vencida ? 'font-semibold text-red-700 dark:text-red-400' : ''}>{fechaCorta(t.vence)}</span>
+                  <span className={vencida ? 'font-semibold text-red-700 dark:text-red-400'
+                    : apura === 'hoy' || apura === 'manana' ? 'font-semibold text-amber-700 dark:text-amber-400' : ''}>
+                    {apura === 'hoy' ? 'hoy' : apura === 'manana' ? 'mañana' : fechaCorta(t.vence, hoy)}
+                  </span>
                 </Dato>
               )}
             </dl>
@@ -445,11 +456,16 @@ function Resumen({ detalle, puedeConfigurar, onRecargar, enviosTocados, sumandoA
   const setModo = useVistaEntregas(s => s.setModo)
   const envios = enviosPorFecha(detalle.fases)
   const versionActual = versionEnCurso(detalle)
+  // Volvió con cambios y le toca a quien mira (la agencia): lo que le pidieron
+  // cambiar, arriba de todo (H-123, 07/12/2026). Antes había que bajar hasta
+  // el historial y abrir el envío. El equipo no lo ve acá: lo pidió él.
+  const pidieronCambiar = detalle.puedo.entregar ? loQueTePidieronCambiar(detalle) : null
   return (
     <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain">
       {/* Cada parte en su recuadro (Bloque, 02/12/2026): ya se separan por
           el borde, no hace falta tanto aire entre una y otra. */}
       <div className="space-y-4 px-4 py-5 sm:px-6 sm:py-6 lg:space-y-6">
+        {pidieronCambiar && <LoQueTePidieronCambiar pedido={pidieronCambiar} />}
         <Pedido detalle={detalle} onEditar={puedeConfigurar ? () => setModo('configurar') : undefined} />
         <Archivos detalle={detalle} onRecargar={onRecargar} />
         {sumandoArchivos && versionActual && detalle.puedo.sumar && (
@@ -562,7 +578,7 @@ function ComentariosYActividad({ detalle, onRecargar, onVerEnvio, donde, classNa
   const lugarDe = (comentarioId: string) => `${donde}-comentario-${comentarioId}`
   const irAlComentario = (comentarioId: string) => {
     const el = document.getElementById(lugarDe(comentarioId))
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    llevarALaVista(el, { bloque: 'center' })
     el?.focus({ preventScroll: true })
   }
 

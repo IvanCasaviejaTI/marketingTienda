@@ -8,7 +8,7 @@ import {
 import { tieneEntregas } from '@/lib/calendario/borrar'
 import { correrUnLugar, moverEntreHermanas } from '@/lib/calendario/orden'
 import { toast } from 'sonner'
-import { fechaCorta, hoyIso } from '@/lib/calendario/fechas'
+import { cuandoVence, fechaCorta, hoyIso } from '@/lib/calendario/fechas'
 import { CampoFecha } from './CampoFecha'
 import { useCalendario } from '@/lib/calendario/store'
 import { plantillasSugeridas, textoDeAncla } from '@/lib/calendario/plantillas'
@@ -424,7 +424,10 @@ function ItemTarea({ tarea, personas, usuarioId, gestiona }: {
   const conTarjeta = Boolean(tarea.entrega)
   const puedeEstado = gestiona || (esMia && !conTarjeta)
   const hecha = tarea.estado === 'hecha'
-  const vencida = !hecha && !!tarea.vence && tarea.vence < hoyIso()
+  const hoy = hoyIso()
+  const vencida = !hecha && !!tarea.vence && tarea.vence < hoy
+  // Vence hoy o mañana (H-132): en palabras y en ámbar, como Mis tareas y la tarjeta.
+  const apura = !hecha && tarea.vence ? cuandoVence(tarea.vence, hoy) : null
   // Hecha ya no se mueve: no hace falta decirlo.
   const anclada = !hecha && !!tarea.ancla && tarea.anclaDias != null
   const asignado = personas.find(p => p.id === tarea.asignadoA)
@@ -483,12 +486,17 @@ function ItemTarea({ tarea, personas, usuarioId, gestiona }: {
               {tarea.vence && (
                 <span
                   className={`flex shrink-0 items-center gap-1 pt-0.5 text-[13px] font-semibold tabular-nums ${
-                    vencida ? 'text-rose-700 dark:text-rose-300' : 'text-slate-600 dark:text-slate-400'
+                    vencida ? 'text-rose-700 dark:text-rose-300'
+                      : apura === 'hoy' || apura === 'manana' ? 'text-amber-700 dark:text-amber-400'
+                        : 'text-slate-600 dark:text-slate-400'
                   }`}
                   title={anclada ? `Vence ${textoDeAncla(tarea.ancla, tarea.anclaDias ?? 0)}: si la acción cambia de fecha, se mueve con ella` : undefined}
                 >
                   {anclada && <Link2 className="h-3.5 w-3.5" aria-label="Se mueve con la acción" />}
-                  {vencida ? 'venció' : 'vence'} {fechaCorta(tarea.vence)}
+                  {vencida ? `venció ${fechaCorta(tarea.vence, hoy)}`
+                    : apura === 'hoy' ? 'vence hoy'
+                      : apura === 'manana' ? 'vence mañana'
+                        : `vence ${fechaCorta(tarea.vence, hoy)}`}
                 </span>
               )}
             </div>

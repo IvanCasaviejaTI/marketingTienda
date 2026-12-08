@@ -17,6 +17,7 @@
 
 import type { Columna, MomentoEntrega, QuienLaHace, Tarjeta, TipoPieza } from './entregas'
 import { claveDeEmpresa, mismaEmpresa } from './tipos'
+import { cuandoVence, fechaCorta, type CuandoVence } from './fechas'
 
 export type DefColumna = {
   clave: Columna
@@ -92,23 +93,27 @@ export function queHaceMover(
   return defColumna(a).titulo
 }
 
-function fechaCorta(iso: string): string {
-  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
-}
-
 /**
  * "Para el 25/11 · 3 días antes del Ciberlunes" (o "· el día que arranca el
  * Ciberlunes"). Vencida si la fecha ya pasó y la tarjeta todavía no se
  * finalizó: se pinta en rojo. Sin fecha, null.
+ *
+ * `cuando` (resto de H-132, 07/12/2026): si vence hoy o mañana, el texto lo
+ * dice («Vence hoy», «Vence mañana») y la tarjeta lo pinta en ámbar, como Mis
+ * tareas. Null en una terminada (ya no apura).
  */
 export function textoDeFecha(
   t: Pick<Tarjeta, 'vence' | 'ancla' | 'anclaDias' | 'columna'> & { accion: { nombre: string } },
   hoy: string,
-): { texto: string; vencida: boolean } | null {
+): { texto: string; vencida: boolean; cuando: CuandoVence | null } | null {
   if (!t.vence) return null
   const terminada = t.columna === 'finalizado' || t.columna === 'archivado'
   const vencida = !terminada && t.vence < hoy
-  let texto = `Para el ${fechaCorta(t.vence)}`
+  const cuando = terminada ? null : cuandoVence(t.vence, hoy)
+  // Con el año si no es este (una copiada al año que viene, H-150).
+  let texto = cuando === 'hoy' ? 'Vence hoy'
+    : cuando === 'manana' ? 'Vence mañana'
+      : `Para el ${fechaCorta(t.vence, hoy)}`
   if (t.ancla && t.anclaDias != null) {
     const n = Math.abs(t.anclaDias)
     const momento = t.ancla === 'inicio' ? 'arranca' : 'termina'
@@ -117,7 +122,7 @@ export function textoDeFecha(
       : `${n} ${n === 1 ? 'día' : 'días'} ${t.anclaDias < 0 ? 'antes' : 'después'} ${t.ancla === 'inicio' ? 'del inicio de' : 'del fin de'}`
     texto += ` · ${relativo} ${t.accion.nombre}`
   }
-  return { texto, vencida }
+  return { texto, vencida, cuando }
 }
 
 /** "Agencia Pampa", "Estudio X (lo carga Lucía)", "Ana (Tienda)". */

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Bell, CalendarClock, Check, CopyPlus, LayoutGrid, ListChecks, Loader2, X } from 'lucide-react'
+import { AlertTriangle, Bell, CalendarClock, Check, CopyPlus, LayoutGrid, ListChecks, Loader2, Paperclip, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { CampoFecha, esFechaGuardable } from './CampoFecha'
 import { useDialogo } from './useDialogo'
@@ -9,14 +9,11 @@ import { CLASE_MANIJA, useDeslizarParaCerrar } from './useDeslizarParaCerrar'
 import {
   alAnioQueViene, chocaCon, cuantas, diaDeLaSemana, enLista, nombreParaLaCopia, queSeCopia, rangoDeLaCopia,
 } from '@/lib/calendario/copiar'
-import { diasEntre, fechaCorta, fechaLarga, rangoLargo } from '@/lib/calendario/fechas'
+import { conAnio, diasEntre, fechaLarga, rangoLargo } from '@/lib/calendario/fechas'
 import { usePermisosCalendario } from '@/lib/calendario/permisos'
 import { useCalendario } from '@/lib/calendario/store'
 import type { BarraGuardada } from '@/lib/calendario/tipos'
 import type { CalendarioCopia } from '@/lib/api'
-
-/** "30/11/2026": en el aviso de cómo quedó hace falta el año. */
-const conAnio = (iso: string) => `${fechaCorta(iso)}/${iso.slice(0, 4)}`
 
 /**
  * Por qué una tarea copiada queda sin responsable. Desde el 19/11/2026 hay
@@ -114,10 +111,18 @@ export function CopiarAccion({ accion, onCerrar }: {
     // null: el servidor dijo que no o se cortó la conexión. En los dos casos
     // ya salió el aviso que corresponde (ver escribir en el store).
     if (!r) return
-    avisarComoQuedo(r, nombre.trim(), desde)
+    avisarComoQuedo(r, nombre.trim(), desde, resumen.archivosQueNoViajan)
     // A la acción nueva, por el mismo camino que la campanita: si todavía no
     // está en pantalla (era un reintento), se la busca en el servidor.
     if (!(await irAAccion(r.id))) toast.error('La copia quedó guardada, pero no se pudo abrir: buscala en su mes.')
+  }
+
+  /** Ir a la que ya existe en esas fechas, en vez de duplicarla. Mientras
+   *  copia, el cuadro no se cierra (cerrarSiSePuede). */
+  function abrirLaQueYaEsta(id: string) {
+    if (copiando) return
+    cerrarSiSePuede()
+    void irAAccion(id)
   }
 
   const fila = 'flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300'
@@ -213,6 +218,31 @@ export function CopiarAccion({ accion, onCerrar }: {
             </p>
           </fieldset>
 
+          {/* Arriba, pegado a la fecha que lo causa (H-150, 07/12/2026): abajo
+              de «Qué se copia» quedaba fuera de la vista con la ventana baja,
+              y no había cómo ir a la que ya existe. */}
+          {choque && (
+            <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <span className="min-w-0">
+                {choque.id === accion.id ? 'Esas fechas se cruzan con la original, que se llama igual.' : (
+                  <>Ya hay {esEnvio ? 'un envío' : 'una acción'} <strong>{choque.nombre}</strong> {rangoLargo(choque.desde, choque.hasta)}.</>
+                )}{' '}
+                Si la copiás igual, van a quedar dos.
+                {choque.id !== accion.id && (
+                  <button
+                    type="button"
+                    onClick={() => abrirLaQueYaEsta(choque.id)}
+                    disabled={copiando}
+                    className="mt-1 flex min-h-[44px] items-center font-semibold text-amber-900 underline underline-offset-2 hover:no-underline disabled:opacity-50 dark:text-amber-100 sm:min-h-[32px]"
+                  >
+                    Abrir {choque.nombre}
+                  </button>
+                )}
+              </span>
+            </div>
+          )}
+
           <label className="block">
             <span className="etiqueta-campo">Nombre</span>
             <input
@@ -277,6 +307,16 @@ export function CopiarAccion({ accion, onCerrar }: {
                   )}
                 </span>
               </li>
+              {resumen.archivosQueNoViajan > 0 && (
+                <li className={fila}>
+                  <Paperclip className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden />
+                  <span className="text-amber-800 dark:text-amber-200">
+                    {resumen.archivosQueNoViajan === 1
+                      ? 'El archivo del pedido no se copia: subilo de nuevo en la tarea nueva.'
+                      : `Los ${resumen.archivosQueNoViajan} archivos del pedido no se copian: subilos de nuevo en la tarea nueva.`}
+                  </span>
+                </li>
+              )}
               {fechaOk && corrimiento !== 0 && (
                 <li className={fila}>
                   <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden />
@@ -288,17 +328,6 @@ export function CopiarAccion({ accion, onCerrar }: {
             </ul>
           </section>
 
-          {choque && (
-            <p role="alert" className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              <span>
-                {choque.id === accion.id ? 'Esas fechas se cruzan con la original, que se llama igual.' : (
-                  <>Ya hay {esEnvio ? 'un envío' : 'una acción'} <strong>{choque.nombre}</strong> {rangoLargo(choque.desde, choque.hasta)}.</>
-                )}{' '}
-                Si la copiás igual, van a quedar dos.
-              </span>
-            </p>
-          )}
         </div>
 
         <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-300 bg-slate-50 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-700 dark:bg-slate-800/40">
@@ -326,7 +355,7 @@ export function CopiarAccion({ accion, onCerrar }: {
 }
 
 /** El aviso de cómo quedó: qué se copió y, si algo no, por qué. */
-function avisarComoQuedo(r: CalendarioCopia, nombre: string, desde: string) {
+function avisarComoQuedo(r: CalendarioCopia, nombre: string, desde: string, archivos: number) {
   if (r.yaExistia) {
     toast.success(`«${nombre}» ya estaba copiada: no se duplicó.`)
     return
@@ -344,8 +373,11 @@ function avisarComoQuedo(r: CalendarioCopia, nombre: string, desde: string) {
     r.destinatariosQuitados ? `${r.destinatariosQuitados === 1 ? 'Salió 1 persona' : `Salieron ${r.destinatariosQuitados} personas`} de los avisos: ${porQueSalen(r.destinatariosQuitados)}.` : '',
     r.avisados ? `Le llegó el aviso de sus tareas a ${r.avisados === 1 ? '1 persona' : `${r.avisados} personas`}.` : '',
     r.enviadosAhora ? 'Un aviso ya tocaba con la fecha nueva y salió ahora.' : '',
+    // Los archivos del pedido no viajan (H-153): se repite lo que dijo el cuadro.
+    archivos === 1 ? 'El archivo del pedido no se copió: subilo de nuevo en la tarea nueva.'
+      : archivos > 1 ? `Los ${archivos} archivos del pedido no se copiaron: subilos de nuevo en la tarea nueva.` : '',
   ].filter(Boolean).join(' ')
   const titulo = `Listo: «${nombre}» arranca el ${conAnio(desde)}.`
-  if (r.tareasSinPermiso || r.sinResponsable || r.destinatariosQuitados) toast.warning(titulo, { description: detalle, duration: 10_000 })
+  if (r.tareasSinPermiso || r.sinResponsable || r.destinatariosQuitados || archivos) toast.warning(titulo, { description: detalle, duration: 10_000 })
   else toast.success(titulo, { description: detalle || undefined, duration: 6_000 })
 }
