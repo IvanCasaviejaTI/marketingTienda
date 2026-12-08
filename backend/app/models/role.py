@@ -95,6 +95,12 @@ ALL_PERMISSIONS: dict[str, str] = {
     # Lechuza) baja de ahí el resultado y guarda lo que lee en los banners. No
     # viene con ningún rol: la 0106 se lo da a su cuenta.
     "campanas_competencia.leer": "Bajar las campañas de la competencia del día (JSON, Excel, resumen y banners) y guardar lo que se lee en los banners, los aprendizajes y los mails contestados",
+
+    # Precios de la semana (0107, 08/12/2026): el scrapeo de los lunes corre en
+    # el servidor y Valentina baja de ahí el resumen, el veredicto, los links y
+    # el Excel liviano para el mail a pricing. No viene con ningún rol: la 0107
+    # se lo da a su cuenta.
+    "precios_semana.leer":     "Bajar lo que deja el scrapeo de precios de los lunes (resumen, veredicto por cadena, links de los Excel y el Excel liviano) para el mail a pricing",
 }
 
 # Los permisos que ningún rol trae de fábrica (ni Admin): se dan uno por uno.
@@ -102,7 +108,7 @@ SOLO_A_MANO = frozenset({
     "clientes_vip.view", "clientes_vip.cargar",
     "packaging.pedido.view", "packaging.pedido.create",
     "packaging.tablero.view", "packaging.tablero.manage",
-    "campanas_competencia.leer",
+    "campanas_competencia.leer", "precios_semana.leer",
 })
 
 # Las tres pantallas desde las que se abre una tarjeta: el Calendario, Mis

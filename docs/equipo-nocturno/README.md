@@ -186,10 +186,19 @@ al mail de precios llegan a la casilla del Escuadrón y las contesta ella
 (`--nombre Valentina`), y el equipo la consulta cuando hay datos, métricas o
 estadística.
 
-**Los lunes, los precios de la competencia** (Ivan, 01/12/2026). Una rutina
-aparte («Escuadrón Lechuza: precios de la semana») corre a las 4 de la mañana
-el scrapeo total, cadena por cadena (`backend/scripts/precios_de_la_semana.sh`,
-en segundo plano: en la nube una tarea larga se corta a los 30 minutos). Arma
+**Los lunes, los precios de la competencia** (Ivan, 01/12/2026). Desde el
+08/12/2026 el scrapeo total lo corre el **servidor de la plataforma**, los
+lunes a las 4 de la mañana (`app/services/precios_semana.py`, que lanza
+`backend/scripts/precios_en_la_plataforma.py` en un proceso aparte): desde la
+nube FarmaShop y Botiga contestan 403, y desde el servidor no (Ivan: «la idea
+no es seguir bajando desde la nube, la idea es utilizar los scrapers que ya
+tenemos»). Son los mismos scripts de siempre, cadena por cadena; lo que deja
+(el resumen, el veredicto, los links, el bloque de archivos y el Excel
+liviano) lo baja la rutina «Escuadrón Lechuza: precios de la semana» con la
+cuenta de Valentina (`backend/scripts/plataforma_precios.py`, permiso
+`precios_semana.leer`). Si la corrida del servidor falla, la rutina corre todo
+desde la nube como antes (`backend/scripts/precios_de_la_semana.sh`, en
+segundo plano: en la nube una tarea larga se corta a los 30 minutos). Arma
 un Excel por cadena, con una fila por producto y sucursal
 (`backend/scripts/scrapeo_por_sucursal.py`), en partes de menos de 50 MB, y
 los sube al Storage de la plataforma con un link de 7 días cada uno.
@@ -202,8 +211,9 @@ gratis tiene un tope de 5 GB de transferencia por mes compartido con la base,
 así que conviene bajarlo una vez y compartir el archivo, no el link. Al
 terminar, Valentina corre el
 veredicto (`backend/scripts/veredicto_scrapeo.py`): cada cadena sale
-COMPLETA, YA CONOCIDO, NO ES DEL CÓDIGO o HAY QUE ARREGLAR, con sus números, y
-por cada una para arreglar el script deja un pedido técnico en el cuaderno
+COMPLETA, YA CONOCIDO, NO ES DEL CÓDIGO o HAY QUE ARREGLAR, con sus números (lo
+corre el servidor y lo baja la rutina), y por cada una para arreglar deja un
+pedido técnico en el cuaderno (`plataforma_precios.py pedidos`)
 (`cuaderno/soporte/`, ver *El soporte del scrapeo*). A las 7 le manda a
 pricing el mail con los links (el bloque lo arma
 `backend/scripts/archivos_del_mail.py`) y el Excel liviano adjunto

@@ -96,6 +96,7 @@ export const SECCIONES: Seccion[] = [
     pantallas: [
       { nombre: 'Clara', permisos: ['ai.clara'] },
       { nombre: 'Campañas de la competencia (Valentina)', permisos: ['campanas_competencia.leer'] },
+      { nombre: 'Precios de la semana (Valentina)', permisos: ['precios_semana.leer'] },
     ],
   },
   {

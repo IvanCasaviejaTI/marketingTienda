@@ -46,6 +46,8 @@ def hoy_uy() -> str:
 
 
 class Plataforma:
+    agente = "escuadron-lechuza-valentina-campanas"  # cómo se presenta (la de los precios, plataforma_precios.py)
+
     def __init__(self, api: str, email: str, clave: str, abrir=urllib.request.urlopen):
         self.api, self.email, self.clave, self.abrir = api.rstrip("/"), email, clave, abrir
         self.token: str | None = None
@@ -67,7 +69,7 @@ class Plataforma:
         elif texto is not None:
             datos, tipo = texto.encode("utf-8"), "text/plain; charset=utf-8"
         req = urllib.request.Request(self.api + ruta, data=datos, method=metodo)
-        req.add_header("User-Agent", "escuadron-lechuza-valentina-campanas")
+        req.add_header("User-Agent", self.agente)
         if tipo:
             req.add_header("Content-Type", tipo)
         if self.token:
