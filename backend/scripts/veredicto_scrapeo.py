@@ -53,9 +53,13 @@ import math
 import re
 import sys
 import unicodedata
+from array import array
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import jsonl_scrapeo  # noqa: E402  (vive al lado; solo biblioteca estándar)
 
 # ── Las constantes, en un solo lugar (las importan scrapeo_total, scrapeo_excel
 #    y scrapeo_liviano) ────────────────────────────────────────────────────
@@ -351,17 +355,37 @@ def _normalizar(texto: str) -> str:
 
 # ── La calidad (del JSONL de la cadena) ──────────────────────────────────
 
+# Las huellas de (sucursal, SKU), para contar las filas repetidas, van en tiras de enteros de 8
+# bytes (una por los últimos bits de la huella) y se cuentan al final, de a una tira: un set con
+# las ~5 millones de GDU ocupaba ~300 MB, y en el servidor de la plataforma (512 MB compartidos con
+# la API, 08/12/2026) no entra. Así son ~40 MB, y el resultado es el mismo.
+_TIRAS = 64
+
+
+def _repetidas(tiras: list) -> int:
+    repetidas = 0
+    for i, tira in enumerate(tiras):
+        vistas: set[int] = set()
+        for h in tira:
+            if h in vistas:
+                repetidas += 1
+            else:
+                vistas.add(h)
+        tiras[i] = None  # la memoria de esta tira vuelve antes de mirar la siguiente
+    return repetidas
+
+
 def calcular_calidad(ruta: Path) -> dict | None:
     """Conteos, nunca precios ni nombres. GDU (~5 millones de filas) tarda alrededor
-    de un minuto y medio."""
+    de un minuto y medio. El JSONL puede venir comprimido (jsonl_scrapeo.py)."""
     if not ruta.exists():
         return None
-    filas = invalidos = repetidos = lista_menor = rotas = 0
+    filas = invalidos = lista_menor = rotas = 0
     monedas: Counter = Counter()
     por_sucursal: Counter = Counter()
     por_cadena: dict[str, Counter] = defaultdict(Counter)
-    vistos: set[int] = set()  # hash de (sucursal, SKU): GDU son ~5 millones
-    with ruta.open(encoding="utf-8", errors="replace") as f:
+    tiras = [array("q") for _ in range(_TIRAS)]  # hash de (sucursal, SKU): GDU son ~5 millones
+    with jsonl_scrapeo.abrir(ruta, errors="replace") as f:
         for linea in f:
             linea = linea.strip()
             if not linea:
@@ -383,13 +407,11 @@ def calcular_calidad(ruta: Path) -> dict | None:
             por_sucursal[sucursal] += 1
             por_cadena[reg.get("cadena") or ""][moneda] += 1
             clave = hash((sucursal, str(reg.get("sku"))))
-            if clave in vistos:
-                repetidos += 1
-            else:
-                vistos.add(clave)
+            tiras[clave & (_TIRAS - 1)].append(clave)
             lista = reg.get("precio_lista")
             if valido and isinstance(lista, (int, float)) and not isinstance(lista, bool) and lista <= precio:
                 lista_menor += 1
+    repetidos = _repetidas(tiras)
     cortes = []
     if invalidos:
         cortes.append(f"{miles(invalidos)} filas con precio inválido (vacío, cero, negativo o que no es un número)")
@@ -730,7 +752,7 @@ def juzgar(cadena: str, corrida: Corrida, lunes: dict | None = None, con_calidad
         if lunes and lunes.get("cadena") == cadena:
             motivos += motivos_contra_el_lunes(cadena, entrada, lunes)
         if con_calidad:
-            r["calidad"] = calcular_calidad(corrida.carpeta / f"{cadena}.jsonl")
+            r["calidad"] = calcular_calidad(jsonl_scrapeo.ruta_de(corrida.carpeta, cadena))
             motivos += motivos_de_calidad(r["calidad"])
     r["motivos"] = motivos
 

@@ -12,14 +12,25 @@ por cadena, el alcance (completo o parcial) y qué cadenas no se pudieron bajar.
 Una cadena esperada sin su JSONL es una que falló esta vez: se dice, no se
 esconde.
 
+Una cadena por vez (08/12/2026, para que entre en el servidor de la plataforma,
+512 MB compartidos con la API): antes juntaba en memoria los productos de todas
+las cadenas a la vez. Ahora agrupa los de una, los deja ordenados en un archivo
+comprimido y sigue con la otra; el Excel se escribe al final, leyendo esos
+archivos en el orden de siempre. Sale lo mismo que antes. Los JSONL pueden venir
+comprimidos (jsonl_scrapeo.py).
+
     python scripts/scrapeo_liviano.py --dir /tmp/scrapeo_total [--excel salida.xlsx]
 """
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import logging
+import re
+import shutil
 import sys
+import tempfile
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -32,8 +43,9 @@ from openpyxl.cell import WriteOnlyCell  # noqa: E402
 from openpyxl.styles import Alignment, Font, PatternFill  # noqa: E402
 from openpyxl.utils import get_column_letter  # noqa: E402
 
+import jsonl_scrapeo  # noqa: E402  (vive al lado; solo biblioteca estándar)
 from scrapeo_excel import (  # noqa: E402  (vive al lado)
-    AZUL, GRIS, NOTA_ACTIVOS, NOTAS, _alcance, _hoja_cobertura, _leer, _limpiar,
+    AZUL, GRIS, NOTA_ACTIVOS, NOTAS, _alcance, _hoja_cobertura, _limpiar,
 )
 from veredicto_scrapeo import CADENAS  # noqa: E402  (vive al lado)
 
@@ -101,21 +113,89 @@ def resumen_de(productos: dict, resumen_corrida: dict, presentes: set) -> dict:
     por_cadena: dict = {}
     for (cadena, sku, _moneda) in productos:
         por_cadena.setdefault(cadena, set()).add(sku)
+    return _resumen({c: len(skus) for c, skus in por_cadena.items()}, len(productos), resumen_corrida, presentes)
+
+
+def _resumen(skus_por_cadena: dict, total: int, resumen_corrida: dict, presentes: set) -> dict:
+    """resumen_de con lo que se contó de cada cadena: {cadena: productos distintos} (en el orden en que
+    aparecieron) y el total de filas del Excel."""
+    contados = {c: range(n) for c, n in skus_por_cadena.items()}  # _alcance solo mira cuántos son
     cadenas = [
-        {"cadena": c, "productos": len(skus), "alcance": _alcance(c, por_cadena, resumen_corrida)}
-        for c, skus in sorted(por_cadena.items(), key=lambda kv: -len(kv[1]))
+        {"cadena": c, "productos": n, "alcance": _alcance(c, contados, resumen_corrida)}
+        for c, n in sorted(skus_por_cadena.items(), key=lambda kv: -kv[1])
     ]
     return {
         "fecha": datetime.now().strftime("%d/%m/%Y"),
-        "total_productos": len(productos),
+        "total_productos": total,
         "cadenas": cadenas,
         "fallaron": [c for c in ESPERADAS if c not in presentes],
     }
 
 
+# scrapeo_total escribe «cadena» primero: alcanza con el principio de la línea para saber de qué
+# cadena es, sin leerla entera (GDU trae Disco, Devoto y Géant en el mismo archivo).
+_CADENA = re.compile(r'^\{"cadena": ("(?:[^"\\]|\\.)*"|null)[,}]')
+_ROTA = object()
+
+
+def _cadena_de(linea: str):
+    m = _CADENA.match(linea)
+    if m:
+        return json.loads(m.group(1))
+    try:
+        reg = json.loads(linea)
+    except ValueError:
+        return _ROTA  # la última línea a medio escribir si se cortó el proceso
+    return reg.get("cadena") if isinstance(reg, dict) else _ROTA
+
+
+def cadenas_de(ruta: Path) -> list:
+    """Las cadenas de un JSONL."""
+    vistas: dict = {}
+    with jsonl_scrapeo.abrir(ruta) as f:
+        for linea in f:
+            linea = linea.strip()
+            if linea:
+                c = _cadena_de(linea)
+                if c is not _ROTA:
+                    vistas.setdefault(c, None)
+    return list(vistas)
+
+
+def registros(ruta: Path, cadena):
+    """Las filas de una cadena de un JSONL, sin repetidas (como _leer de scrapeo_excel, que leía todas
+    las cadenas juntas), cada una con su número de línea."""
+    vistos: set = set()
+    with jsonl_scrapeo.abrir(ruta) as f:
+        for n, linea in enumerate(f):
+            linea = linea.strip()
+            if not linea or _cadena_de(linea) != cadena:
+                continue
+            try:
+                reg = json.loads(linea)
+            except ValueError:
+                continue
+            clave = (reg.get("sku"), reg.get("precio"), reg.get("sucursales_detalle"))
+            if clave in vistos:
+                continue
+            vistos.add(clave)
+            yield n, reg
+
+
+def _de_la_cadena(cadena, rutas: list, primera: dict):
+    """Las filas de una cadena de todos sus archivos. Anota en `primera` dónde está la primera con
+    precio (archivo, línea): las cadenas se ordenan por cuántos productos tienen y, si empatan, por
+    eso, como cuando se juntaban todas en memoria."""
+    for k, ruta in rutas:
+        for n, reg in registros(ruta, cadena):
+            if cadena not in primera and _numero(reg.get("precio")) is not None:
+                primera[cadena] = (k, n)
+            yield reg
+
+
 def armar(carpeta: Path, destino: Path) -> dict:
-    jsonls = sorted(carpeta.glob("*.jsonl"))
-    presentes = {r.stem for r in jsonls}
+    jsonls = jsonl_scrapeo.todos(carpeta)
+    presentes = {jsonl_scrapeo.nombre_de(r) for r in jsonls}
     resumen_corrida: dict = {}
     if (carpeta / "resumen.json").exists():
         try:
@@ -123,25 +203,51 @@ def armar(carpeta: Path, destino: Path) -> dict:
         except Exception as exc:
             log.warning("resumen.json ilegible (%s)", exc)
 
-    productos = agrupar(reg for ruta in jsonls for reg in _leer(ruta))
-    resumen = resumen_de(productos, resumen_corrida, presentes)
+    # Cada cadena, con los archivos en que aparece (casi siempre uno).
+    archivos_de: dict = {}
+    for k, ruta in enumerate(jsonls):
+        for cadena in cadenas_de(ruta):
+            archivos_de.setdefault(cadena, []).append((k, ruta))
 
-    wb = Workbook(write_only=True)
-    _hoja_resumen(wb, resumen)
-    ws = wb.create_sheet("Productos")
-    _encabezado(ws)
-    orden = {c["cadena"]: i for i, c in enumerate(resumen["cadenas"])}
-    for p in sorted(productos.values(), key=lambda p: (orden.get(p["cadena"], 99), (p["nombre"] or "").casefold())):
-        ws.append([_limpiar(v) for v in fila(p)])
-    por_cadena = {c["cadena"]: [None] * c["productos"] for c in resumen["cadenas"]}
-    _hoja_cobertura(wb, [c["cadena"] for c in resumen["cadenas"]], por_cadena, resumen_corrida)
+    tmp = Path(tempfile.mkdtemp(prefix="liviano_", dir=carpeta))
+    try:
+        skus_por_cadena: dict = {}
+        filas_de: dict = {}
+        primera: dict = {}
+        total = 0
+        for i, (cadena, rutas) in enumerate(archivos_de.items()):
+            productos = agrupar(_de_la_cadena(cadena, rutas, primera))
+            if not productos:
+                continue
+            skus_por_cadena[cadena] = len({sku for (_c, sku, _m) in productos})
+            total += len(productos)
+            filas_de[cadena] = tmp / f"{i}.jsonl.gz"
+            with gzip.open(filas_de[cadena], "wt", encoding="utf-8", compresslevel=1) as f:
+                for p in sorted(productos.values(), key=lambda p: (p["nombre"] or "").casefold()):
+                    f.write(json.dumps([_limpiar(v) for v in fila(p)], ensure_ascii=False) + "\n")
+            del productos
+        skus_por_cadena = dict(sorted(skus_por_cadena.items(), key=lambda kv: primera[kv[0]]))
+        resumen = _resumen(skus_por_cadena, total, resumen_corrida, presentes)
 
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    wb.save(destino)
+        wb = Workbook(write_only=True)
+        _hoja_resumen(wb, resumen)
+        ws = wb.create_sheet("Productos")
+        _encabezado(ws)
+        for c in resumen["cadenas"]:
+            with gzip.open(filas_de[c["cadena"]], "rt", encoding="utf-8") as f:
+                for linea in f:
+                    ws.append(json.loads(linea))
+        por_cadena = {c["cadena"]: [None] * c["productos"] for c in resumen["cadenas"]}
+        _hoja_cobertura(wb, [c["cadena"] for c in resumen["cadenas"]], por_cadena, resumen_corrida)
+
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        wb.save(destino)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     resumen["excel"] = destino.name
     resumen["excel_mb"] = round(destino.stat().st_size / 1e6, 1)
     (carpeta / "resumen_semana.json").write_text(json.dumps(resumen, ensure_ascii=False, indent=1), encoding="utf-8")
-    log.info("Excel liviano: %s (%.1f MB, %s productos)", destino, resumen["excel_mb"], f"{len(productos):,}")
+    log.info("Excel liviano: %s (%.1f MB, %s productos)", destino, resumen["excel_mb"], f"{total:,}")
     return resumen
 
 

@@ -18,16 +18,23 @@ filtro de Excel, y eso solo anda si cada fila es una sola sucursal.
   cual. Por eso cada parte es lo más grande que entra en una hoja.
 - Dentro de cada parte, ordenado por producto y después por sucursal: un
   producto queda con todas sus sucursales juntas (y el archivo comprime mejor).
+- Sin tener las filas en memoria (08/12/2026, para que entre en el servidor de
+  la plataforma, 512 MB compartidos con la API): cada sucursal se ordena sola en
+  un archivo comprimido y las de una parte se van mezclando fila por fila
+  (heapq.merge). Sale exactamente lo mismo que ordenando la parte entera, que
+  con GDU eran hasta un millón de filas en memoria.
 
     python scripts/scrapeo_por_sucursal.py --dir /tmp/precios [--destino /tmp/precios/excel]
 
-Lee los JSONL de scrapeo_total.py (GDU, Ta-Ta, ElDorado, FarmaShop) y deja en
-el destino los .xlsx e indice.json (cadena, archivo, sucursales, productos de
+Lee los JSONL de scrapeo_total.py (GDU, Ta-Ta, ElDorado, FarmaShop; comprimidos o
+no, jsonl_scrapeo.py) y deja en el destino los .xlsx e indice.json (cadena, archivo, sucursales, productos de
 cada sucursal, filas, MB).
 """
 from __future__ import annotations
 
 import argparse
+import gzip
+import heapq
 import json
 import logging
 import re
@@ -40,6 +47,9 @@ from datetime import datetime
 from pathlib import Path
 
 import xlsxwriter
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import jsonl_scrapeo  # noqa: E402  (vive al lado; solo biblioteca estándar)
 
 log = logging.getLogger("por_sucursal")
 
@@ -75,24 +85,52 @@ def _fila(reg: dict) -> list:
             reg.get("precio"), reg.get("precio_lista"), (reg.get("url") or "").split("?")[0]]
 
 
-def repartir(carpeta: Path, tmp: Path) -> dict[str, Counter]:
-    """Una pasada por cada JSONL: deja un archivo por (cadena, sucursal) en tmp.
-    Devuelve {cadena: {sucursal: filas}}. Nunca junta filas: solo saca el MISMO
-    SKU repetido en la MISMA sucursal (un producto que vino dos veces al paginar)."""
+def _clave(fila: list) -> tuple:
+    """Por producto, después SKU y después sucursal: un producto con todas sus sucursales juntas."""
+    return ((fila[3] or "").casefold(), str(fila[1] or ""), fila[0] or "")
+
+
+def _filas(ruta: Path):
+    with gzip.open(ruta, "rt", encoding="utf-8") as f:
+        for linea in f:
+            yield json.loads(linea)
+
+
+def ordenar_sucursal(ruta: Path) -> tuple[int, int]:
+    """Las filas de una sucursal, ordenadas y sin el MISMO SKU repetido (vale la primera que vino):
+    reescribe el archivo y devuelve (filas, repetidas). En memoria, una sucursal sola."""
+    filas, vistos, repetidas = [], set(), 0
+    for fila in _filas(ruta):
+        sku = str(fila[1] or "")
+        if sku and sku in vistos:
+            repetidas += 1
+            continue
+        vistos.add(sku)
+        filas.append(fila)
+    filas.sort(key=_clave)  # estable: las que empatan quedan como vinieron
+    with gzip.open(ruta, "wt", encoding="utf-8", compresslevel=1) as f:
+        for fila in filas:
+            f.write(json.dumps(fila, ensure_ascii=False) + "\n")
+    return len(filas), repetidas
+
+
+def repartir(carpeta: Path, tmp: Path) -> tuple[dict[str, Counter], dict[tuple, Path]]:
+    """Una pasada por cada JSONL: deja un archivo comprimido por (cadena, sucursal) en tmp, y después
+    ordena cada uno (ordenar_sucursal). Devuelve {cadena: {sucursal: filas}} y {(cadena, sucursal):
+    archivo}. Nunca junta filas: solo saca el MISMO SKU repetido en la MISMA sucursal (un producto que
+    vino dos veces al paginar)."""
     por_archivo: dict[str, dict[str, str]] = defaultdict(dict)
     for nombre, archivo, valor in CADENAS:
-        por_archivo[archivo][valor] = nombre
-    conteo: dict[str, Counter] = defaultdict(Counter)
-    vistos: dict[tuple, set] = defaultdict(set)
-    repetidos = Counter()
+        por_archivo[jsonl_scrapeo.nombre_de(Path(archivo))][valor] = nombre
+    rutas: dict[tuple, Path] = {}
     abiertos: dict[tuple, object] = {}
     try:
         for archivo, valores in por_archivo.items():
-            ruta = carpeta / archivo
+            ruta = jsonl_scrapeo.ruta_de(carpeta, archivo)
             if not ruta.exists():
-                log.warning("%s: no está (esa cadena no se bajó)", archivo)
+                log.warning("%s: no está (esa cadena no se bajó)", ruta.name)
                 continue
-            with ruta.open(encoding="utf-8") as f:
+            with jsonl_scrapeo.abrir(ruta) as f:
                 for linea in f:
                     try:
                         reg = json.loads(linea)
@@ -101,25 +139,27 @@ def repartir(carpeta: Path, tmp: Path) -> dict[str, Counter]:
                     nombre = valores.get(reg.get("cadena"))
                     if not nombre or reg.get("precio") in (None, ""):
                         continue
-                    suc = reg.get("sucursal") or SIN_SUCURSAL
-                    clave = (nombre, suc)
-                    sku = str(reg.get("sku") or "")
-                    if sku and sku in vistos[clave]:
-                        repetidos[nombre] += 1
-                        continue
-                    vistos[clave].add(sku)
+                    clave = (nombre, reg.get("sucursal") or SIN_SUCURSAL)
                     if clave not in abiertos:
                         d = tmp / _slug(nombre)
                         d.mkdir(parents=True, exist_ok=True)
-                        abiertos[clave] = (d / f"{_slug(suc)}.jsonl").open("w", encoding="utf-8")
+                        # Por número y no por el nombre: dos sucursales que se escriben casi igual
+                        # («Géant» y «Geant») no pueden caer en el mismo archivo.
+                        rutas[clave] = d / f"{len(rutas)}.jsonl.gz"
+                        abiertos[clave] = gzip.open(rutas[clave], "wt", encoding="utf-8", compresslevel=1)
                     abiertos[clave].write(json.dumps(_fila(reg), ensure_ascii=False) + "\n")
-                    conteo[nombre][suc] += 1
     finally:
         for f in abiertos.values():
             f.close()
+    conteo: dict[str, Counter] = defaultdict(Counter)
+    repetidos = Counter()
+    for (nombre, suc), ruta in rutas.items():
+        conteo[nombre][suc], repetidas = ordenar_sucursal(ruta)
+        repetidos[nombre] += repetidas
     for nombre, n in repetidos.items():
-        log.info("%s: %d filas repetidas (mismo SKU en la misma sucursal) se contaron una vez", nombre, n)
-    return conteo
+        if n:
+            log.info("%s: %d filas repetidas (mismo SKU en la misma sucursal) se contaron una vez", nombre, n)
+    return conteo, rutas
 
 
 def partes(conteo: Counter, filas_por_parte: int = FILAS_POR_PARTE) -> list[list[str]]:
@@ -136,13 +176,12 @@ def partes(conteo: Counter, filas_por_parte: int = FILAS_POR_PARTE) -> list[list
     return grupos
 
 
-def escribir(ruta: Path, cadena: str, sucursales: list[str], tmp: Path, conteo: Counter, fecha: str) -> int:
-    filas = []
-    for suc in sucursales:
-        with (tmp / _slug(cadena) / f"{_slug(suc)}.jsonl").open(encoding="utf-8") as f:
-            filas.extend(json.loads(linea) for linea in f)
-    # Por producto y después por sucursal (un producto con todas sus sucursales juntas).
-    filas.sort(key=lambda r: ((r[3] or "").casefold(), str(r[1] or ""), r[0] or ""))
+def escribir(ruta: Path, cadena: str, sucursales: list[str], rutas: dict[tuple, Path], conteo: Counter,
+             fecha: str) -> int:
+    # Por producto y después por sucursal (un producto con todas sus sucursales juntas). Cada
+    # sucursal ya viene ordenada: se mezclan fila por fila y, en un empate, va primero la sucursal
+    # que va primero en la parte, como si se ordenara la parte entera de una vez.
+    filas = heapq.merge(*(_filas(rutas[(cadena, suc)]) for suc in sucursales), key=_clave)
 
     wb = xlsxwriter.Workbook(str(ruta), {"constant_memory": True, "strings_to_urls": False,
                                          "strings_to_numbers": False, "strings_to_formulas": False})
@@ -153,6 +192,7 @@ def escribir(ruta: Path, cadena: str, sucursales: list[str], tmp: Path, conteo: 
     for c, (nombre, ancho) in enumerate(COLUMNAS):
         ws.set_column(c, c, ancho)
     ws.write_row(0, 0, [c for c, _ in COLUMNAS], cab)
+    n = 0
     for i, (suc, sku, ean, nom, marca, cat, moneda, precio, lista, url) in enumerate(filas, start=1):
         ws.write_string(i, 0, suc)
         for col, valor in ((1, sku), (2, ean), (3, nom), (4, marca), (5, cat), (6, moneda), (9, url)):
@@ -162,7 +202,8 @@ def escribir(ruta: Path, cadena: str, sucursales: list[str], tmp: Path, conteo: 
             ws.write_number(i, 7, float(precio), plata)
         if lista not in (None, ""):
             ws.write_number(i, 8, float(lista), plata)
-    ws.autofilter(0, 0, max(len(filas), 1), len(COLUMNAS) - 1)
+        n = i
+    ws.autofilter(0, 0, max(n, 1), len(COLUMNAS) - 1)
     ws.freeze_panes(1, 0)
 
     hoja = wb.add_worksheet("Sucursales")
@@ -181,17 +222,17 @@ def escribir(ruta: Path, cadena: str, sucursales: list[str], tmp: Path, conteo: 
     # en una se escribe en todas.
     hoja.activate()
     wb.close()
-    return len(filas)
+    return n
 
 
-def armar_cadena(cadena: str, conteo: Counter, tmp: Path, destino: Path, fecha: str,
+def armar_cadena(cadena: str, conteo: Counter, rutas: dict[tuple, Path], destino: Path, fecha: str,
                  filas_por_parte: int = FILAS_POR_PARTE, tope_mb: float = TOPE_MB) -> list[dict]:
     pendientes = partes(conteo, filas_por_parte)
     hechas: list[tuple[list[str], Path, int, float]] = []
     while pendientes:
         grupo = pendientes.pop(0)
         ruta = destino / f".{_slug(cadena)}_{len(hechas)}_{len(pendientes)}.xlsx"
-        n = escribir(ruta, cadena, grupo, tmp, conteo, fecha)
+        n = escribir(ruta, cadena, grupo, rutas, conteo, fecha)
         mb = ruta.stat().st_size / 1_048_576
         if mb > tope_mb and len(grupo) > 1:
             ruta.unlink()
@@ -225,11 +266,11 @@ def armar(carpeta: Path, destino: Path, fecha: str | None = None,
         viejo.unlink()  # que no se mezclen archivos de otra semana
     tmp = Path(tempfile.mkdtemp(prefix="por_sucursal_", dir=destino))
     try:
-        conteo = repartir(carpeta, tmp)
+        conteo, rutas = repartir(carpeta, tmp)
         archivos = []
         for nombre, _, _ in CADENAS:
             if conteo.get(nombre):
-                archivos += armar_cadena(nombre, conteo[nombre], tmp, destino, fecha, filas_por_parte, tope_mb)
+                archivos += armar_cadena(nombre, conteo[nombre], rutas, destino, fecha, filas_por_parte, tope_mb)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     indice = {

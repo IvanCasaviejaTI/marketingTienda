@@ -57,6 +57,7 @@ buscadores exigen un término): la hoja "Cobertura" del Excel lo dice
 explícitamente para que nadie lea el informe como si fuera todo el mercado.
 """
 import argparse
+import gzip
 import itertools
 import json
 import logging
@@ -75,6 +76,7 @@ from threading import Lock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import jsonl_scrapeo  # noqa: E402  (vive al lado; solo biblioteca estándar)
 import requests  # noqa: E402
 
 from app.services.scraper import eldorado_rest as eldorado  # noqa: E402
@@ -128,10 +130,17 @@ class Salida:
 
     def __init__(self, carpeta: Path, cadena: str):
         self.cadena = cadena
-        self.ruta = carpeta / f"{cadena.replace('/', '_')}.jsonl"
+        # Comprimido en el servidor de la plataforma (SCRAPEO_JSONL_GZ=1, jsonl_scrapeo.py): GDU
+        # solo son ~1,8 GB sin comprimir. El nivel 1 comprime casi lo mismo y gasta mucho menos
+        # procesador (el servidor tiene 0,1 CPU).
+        gz = jsonl_scrapeo.comprimir()
+        nombre = cadena.replace('/', '_')
+        self.ruta = carpeta / f"{nombre}{jsonl_scrapeo.GZ if gz else jsonl_scrapeo.PLANO}"
+        self._otra = carpeta / f"{nombre}{jsonl_scrapeo.PLANO if gz else jsonl_scrapeo.GZ}"
         self._tmp = self.ruta.with_name(self.ruta.name + ".tmp")
         self.ruta.parent.mkdir(parents=True, exist_ok=True)
-        self._f = self._tmp.open("w", encoding="utf-8")
+        self._f = (gzip.open(self._tmp, "wt", encoding="utf-8", compresslevel=1) if gz
+                   else self._tmp.open("w", encoding="utf-8"))
         self._lock = Lock()
         self.n = 0
         # Cuántos productos DICE publicar la cadena (para las que tienen
@@ -181,6 +190,7 @@ class Salida:
         self._f.close()
         if exito and self.n > 0:
             os.replace(self._tmp, self.ruta)
+            self._otra.unlink(missing_ok=True)  # que nadie lea el de otra corrida, el comprimido o no
         else:
             self._tmp.unlink(missing_ok=True)
             log.warning("%s: la corrida no terminó bien — queda el archivo anterior tal cual",
