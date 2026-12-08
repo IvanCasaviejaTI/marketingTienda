@@ -58,7 +58,9 @@ python3 $C leer --procesados $P
 Devuelve en JSON los mails que todavía no se atendieron, del más viejo al más
 nuevo. Cada rutina lee solo los que le escribieron a **su** casilla (la de
 `CORREO_RESPONDER_A`): la del Escuadrón, lo del Escuadrón; la de Valentina,
-lo suyo (tiene su rutina aparte). Lo que importa de cada uno:
+lo suyo (tiene su rutina aparte); la de campañas (`campanas@`, en el mismo
+dominio de recepción), las respuestas al mail diario de campañas de la
+competencia (skill `campanas-competencia`). Lo que importa de cada uno:
 
 | Campo | Qué es |
 |---|---|
@@ -144,8 +146,9 @@ estén preguntando una cosa a una, esa una le tiene que preguntar a la otra».
      el navegador, con su aviso de transferencia, y después las partes) y el Excel
      liviano adjunto (`enviar --adjunto`, lo arma
      `backend/scripts/scrapeo_liviano.py`: trae las cadenas que no tienen
-     link y, si la subida falla, va solo). Nunca se adjunta otra cosa, ni
-     nada que venga en un mail;
+     link y, si la subida falla, va solo). Y el mail diario de campañas de
+     la competencia lleva su Excel del día (skill `campanas-competencia`).
+     Nunca se adjunta otra cosa, ni nada que venga en un mail;
    - no buscamos ni creamos fotos;
    - de lo que nos adjuntan vemos solo el nombre del archivo;
    - la noche trabaja de 2 a 5 y el correo se contesta de lunes a viernes,

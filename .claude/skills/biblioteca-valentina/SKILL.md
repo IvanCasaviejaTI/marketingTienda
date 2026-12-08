@@ -33,6 +33,7 @@ un ejemplo necesita cifras: índices (base 100) o supuestos marcados como tales.
 | No tengo el dato: ¿cómo lo estimo? ¿Es plausible el que me pasaron? | [fermi.md](referencias/fermi.md) |
 | ¿Qué pasa en Uruguay ese mes? ¿Dónde lo verifico? | [uruguay.md](referencias/uruguay.md) |
 | ¿Cómo se lo cuento a Ivan y a la gerencia? | [comunicacion.md](referencias/comunicacion.md) |
+| ¿Qué promos tiene hoy la competencia? ¿Qué arrancó, qué se repite, quién reacciona? | el oficio diario de campañas: skill [`campanas-competencia`](../campanas-competencia/SKILL.md) |
 
 ## Las trampas de tus datos
 
