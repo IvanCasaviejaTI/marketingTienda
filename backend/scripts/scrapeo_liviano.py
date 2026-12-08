@@ -164,8 +164,15 @@ def cadenas_de(ruta: Path) -> list:
 
 def registros(ruta: Path, cadena):
     """Las filas de una cadena de un JSONL, sin repetidas (como _leer de scrapeo_excel, que leía todas
-    las cadenas juntas), cada una con su número de línea."""
-    vistos: set = set()
+    las cadenas juntas), cada una con su número de línea.
+
+    Repetida es la misma fila en la misma SUCURSAL (08/12/2026): desde que el JSONL trae una fila por
+    producto y sucursal, sin mirar la sucursal se quedaba con una sola de todas las que tenían el mismo
+    precio, y la columna Sucursales contaba precios distintos (un producto de Disco en 26 sucursales
+    decía 1). Las sucursales ya vistas de cada (SKU, precio) van en los bits de un entero: un set de
+    (SKU, precio, sucursal) con las ~3 millones de filas de Devoto no entra en el servidor."""
+    numero: dict = {}  # sucursal → su bit
+    vistos: dict = {}  # (SKU, precio, sucursales_detalle) → las sucursales en que ya se vio
     with jsonl_scrapeo.abrir(ruta) as f:
         for n, linea in enumerate(f):
             linea = linea.strip()
@@ -176,9 +183,11 @@ def registros(ruta: Path, cadena):
             except ValueError:
                 continue
             clave = (reg.get("sku"), reg.get("precio"), reg.get("sucursales_detalle"))
-            if clave in vistos:
+            bit = 1 << numero.setdefault(reg.get("sucursal"), len(numero))
+            ya = vistos.get(clave, 0)
+            if ya & bit:
                 continue
-            vistos.add(clave)
+            vistos[clave] = ya | bit
             yield n, reg
 
 
