@@ -3,7 +3,7 @@
 Hasta el 08/12/2026 lo corría la rutina «📊 precios de la semana» desde la nube de Claude, y
 FarmaShop y Botiga le contestan 403 a esas IP (desde el servidor contestan bien). Ahora:
 
-- Los lunes a las 4:00 (hora de Montevideo; PRECIOS_SEMANA_HORA), o cuando un admin la pide, corre
+- Los lunes a las 0:00 (hora de Montevideo; PRECIOS_SEMANA_HORA), o cuando un admin la pide, corre
   backend/scripts/precios_en_la_plataforma.py en un **proceso aparte**, con prioridad baja: en
   Render (512 MB, 0,1 CPU) si algo se pasa de memoria o de las 3 horas de tope
   (PRECIOS_SEMANA_TOPE_MIN), se corta ese proceso y no la API. Una corrida por vez, y nunca junto con la de las campañas (las dos son pesadas: la
@@ -16,7 +16,7 @@ FarmaShop y Botiga le contestan 403 a esas IP (desde el servidor contestan bien)
 - Valentina lo baja con su cuenta (permiso `precios_semana.leer`, rutas en
   app/api/routes/precios_semana.py) y a las 7 manda el mail a pricing.
 
-Si a las 4 el servidor no estaba, corre apenas vuelve (ese lunes). Si se reinició en medio de la
+Si a esa hora el servidor no estaba, corre apenas vuelve (ese lunes). Si se reinició en medio de la
 corrida (un deploy), vuelve a correr una vez; si se corta de nuevo, no insiste (no sea que la
 corrida sea la que lo tira). Si falla, no se repite sola: un admin puede pedirla y, si no, la
 rutina la corre desde la nube como antes.
@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 PERMISO = "precios_semana.leer"
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 SCRIPT = SCRIPTS / "precios_en_la_plataforma.py"
-DIA, MINUTO = 0, 0  # los lunes, a la hora de PRECIOS_SEMANA_HORA (las 4, por defecto)
+DIA, MINUTO = 0, 0  # los lunes, a la hora de PRECIOS_SEMANA_HORA (las 0, por defecto)
 MARGEN_MIN = 10  # el script se ordena para terminar antes del tope: le queda para guardar y limpiar
 _UY = ZoneInfo("America/Montevideo")
 FINALES = ("terminada", "fallo")
@@ -75,7 +75,7 @@ def hora() -> int:
 
 
 def tope_s() -> int:
-    """El tope de la corrida entera, en segundos (PRECIOS_SEMANA_TOPE_MIN; 3 horas por defecto)."""
+    """El tope de la corrida entera, en segundos (PRECIOS_SEMANA_TOPE_MIN; 6 horas por defecto)."""
     from app.core.config import settings  # noqa: PLC0415
 
     return settings.PRECIOS_SEMANA_TOPE_MIN * 60
@@ -113,7 +113,7 @@ def que_toca(ahora: datetime, guardado: dict, en_curso: bool) -> tuple[datetime,
 
 
 def cuando_correr(ahora: datetime, hecho_hoy: bool) -> datetime:
-    """La próxima corrida: el lunes a las 4:00 de Uruguay. Si la de hoy (lunes) no corrió (el
+    """La próxima corrida: el lunes a la hora de PRECIOS_SEMANA_HORA (las 0) de Uruguay. Si la de hoy (lunes) no corrió (el
     servidor estaba caído o se reinició), ya. Pura."""
     turno = turno_de(ahora)
     if es_dia(turno.date()):
@@ -158,7 +158,7 @@ def estado(fecha: str, ahora: datetime | None = None) -> dict:
     if guardado.get("estado") in FINALES:
         return {"storage": storage, **guardado}
     if hoy_toca:
-        # Hoy toca: a las 4 o, si ya pasó la hora, apenas se pueda.
+        # Hoy toca: a la hora o, si ya pasó, apenas se pueda.
         proxima = cuando_correr(ahora, False)
         return {"fecha": fecha, "estado": "esperando", "storage": storage,
                 "proxima": proxima.astimezone(_UY).isoformat(timespec="minutes")}
@@ -298,4 +298,4 @@ async def _una_vuelta(ahora: datetime | None = None, dormir=asyncio.sleep) -> No
         logger.info("precios_semana: espera a que termine %s", otra)
         await dormir(ESPERA_OTRA_S)
         return
-    await correr(hoy, "la corrida de los lunes a las 4" if intento == 1 else "otra vez: la anterior se cortó", intento)
+    await correr(hoy, "la corrida de los lunes" if intento == 1 else "otra vez: la anterior se cortó", intento)

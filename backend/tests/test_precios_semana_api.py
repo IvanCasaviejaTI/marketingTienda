@@ -18,6 +18,15 @@ from app.models.role import ALL_PERMISSIONS, DEFAULT_ROLES, SOLO_A_MANO
 from app.services import campanas_competencia as cc
 from app.services import precios_semana as ps
 
+
+@pytest.fixture(autouse=True)
+def _horario_de_las_pruebas(monkeypatch):
+    """Las pruebas del horario usan las 4 y 3 horas (más fácil de leer «antes de hora»);
+    el default de producción es otro (las 0 y 6 horas), y lo mira su propia prueba."""
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "PRECIOS_SEMANA_HORA", 4)
+    monkeypatch.setattr(settings, "PRECIOS_SEMANA_TOPE_MIN", 180)
+
 UY = ZoneInfo("America/Montevideo")
 FECHA = "2026-12-14"  # un lunes
 URL = os.environ.get("TEST_DATABASE_URL")
@@ -215,7 +224,10 @@ def test_los_lunes_a_las_4_y_si_no_corrio_apenas_se_pueda_ese_lunes():
 def test_la_hora_y_el_tope_se_cambian_desde_render_sin_tocar_el_codigo(monkeypatch):
     from app.core.config import settings
 
-    assert (settings.PRECIOS_SEMANA_HORA, settings.PRECIOS_SEMANA_TOPE_MIN) == (4, 180)  # lo pedido
+    from app.core.config import Settings
+    defaults = Settings.model_fields
+    # A las 0 y 6 horas (08/12/2026): con 0,1 CPU, a las 4 y 3 horas podía no llegar al mail de las 7.
+    assert (defaults["PRECIOS_SEMANA_HORA"].default, defaults["PRECIOS_SEMANA_TOPE_MIN"].default) == (0, 360)
     monkeypatch.setattr(settings, "PRECIOS_SEMANA_HORA", 1)
     monkeypatch.setattr(settings, "PRECIOS_SEMANA_TOPE_MIN", 360)
     assert ps.cuando_correr(uy(14, 0, 30), hecho_hoy=False) == uy(14, 1, 0)

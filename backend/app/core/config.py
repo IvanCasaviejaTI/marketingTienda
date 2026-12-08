@@ -40,15 +40,17 @@ class Settings(BaseSettings):
     CAMPANAS_COMPETENCIA_AUTO: bool = True
 
     # Los precios de la competencia de la semana (08/12/2026, app/services/precios_semana.py):
-    # el scrapeo total de los lunes a las 4 de Uruguay corre acá, en un proceso
+    # el scrapeo total de los lunes a las 0 (medianoche) de Uruguay corre acá, en un proceso
     # aparte, con los mismos scripts que la nube. Sube los Excel por cadena y
     # guarda lo demás en el Storage con la clave de los precios (PRECIOS_S3_*).
     # En el entorno de pruebas no corre sola. La hora (de Uruguay) y el tope de la
     # corrida entera, en minutos: con 0,1 CPU, armar los Excel de ~5 millones de
     # filas lleva casi tanto como bajarlas (ver el PR de los precios en la plataforma).
     PRECIOS_SEMANA_AUTO: bool = True
-    PRECIOS_SEMANA_HORA: int = 4
-    PRECIOS_SEMANA_TOPE_MIN: int = 180
+    # A las 0 y con 6 horas de tope (08/12/2026): con 0,1 CPU, a las 4 y con 3 horas
+    # podía no llegar al mail de las 7; así termina, como mucho, a las 6.
+    PRECIOS_SEMANA_HORA: int = 0
+    PRECIOS_SEMANA_TOPE_MIN: int = 360
 
     # Chequeo de anomalías de campañas de Medios — dashboard/canales/campaigns (0 = desactivado)
     CAMPAIGN_ALERTS_CHECK_INTERVAL_HOURS: int = 24

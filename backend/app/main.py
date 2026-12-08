@@ -196,14 +196,14 @@ async def lifespan(app: FastAPI):
         logger.info("campanas_competencia: loop iniciado (lunes a viernes a las 7:30, hora de Uruguay)")
 
     # Los precios de la competencia de la semana (08/12/2026): el scrapeo total,
-    # los lunes a las 4 de Uruguay, en un proceso aparte (si se pasa de memoria o
+    # los lunes a las 0 de Uruguay, en un proceso aparte (si se pasa de memoria o
     # de tiempo, se corta ese y no la API), nunca junto con el de las campañas.
     # En el entorno de pruebas no. Ver app/services/precios_semana.py.
     precios_semana_task = None
     if mantenimiento and settings.PRECIOS_SEMANA_AUTO and not settings.ENTORNO_DE_PRUEBAS:
         from app.services.precios_semana import run_precios_semana_loop
         precios_semana_task = asyncio.create_task(run_precios_semana_loop())
-        logger.info("precios_semana: loop iniciado (los lunes a las 4, hora de Uruguay)")
+        logger.info("precios_semana: loop iniciado (los lunes a las %d, hora de Uruguay)", settings.PRECIOS_SEMANA_HORA)
 
     # Arrancar chequeo de anomalías de campañas de Medios (dashboard/canales/campaigns)
     campaign_alerts_task = None

@@ -4,7 +4,7 @@
 Hasta el 08/12/2026 los corría la rutina «📊 precios de la semana» desde la nube de Claude
 (precios_de_la_semana.sh), y FarmaShop y Botiga le contestan 403 a esas IP. Desde el servidor
 contestan bien (Ivan, 08/12/2026: «si hoy scrapeamos desde la plataforma y podemos, significa que
-podemos usar lo mismo»). Los lunes a las 4 (hora de Montevideo), o cuando un admin la pide, la
+podemos usar lo mismo»). Los lunes a las 0 (hora de Montevideo), o cuando un admin la pide, la
 lanza app/services/precios_semana.py en un **proceso aparte**, con prioridad baja: si algo se pasa
 de memoria o del tope de tiempo, se corta este proceso y no la API. Una corrida por vez.
 

@@ -2,7 +2,7 @@
 """Valentina y la plataforma: lo que deja la corrida de los precios de la semana, para el mail de los
 lunes a pricing.
 
-La corrida la hace el servidor de la plataforma los lunes a las 4 (precios_en_la_plataforma.py). La
+La corrida la hace el servidor de la plataforma los lunes a las 0 (precios_en_la_plataforma.py). La
 rutina «📊 precios de la semana» entra con la cuenta de Valentina (permiso precios_semana.leer), con
 las mismas variables que la de Clientes VIP y la de las campañas: VIP_API (la dirección de la API,
 terminada en /api/v1), VIP_EMAIL y VIP_CLAVE. Las pone la rutina en cada comando; no van en el repo
