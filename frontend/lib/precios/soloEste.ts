@@ -116,6 +116,41 @@ export function hayOtraMoneda(filas: FilaPrecio[], monedaTi: string): boolean {
   return filas.some((f) => f.precio !== null && (f.moneda ?? 'UYU') !== monedaTi)
 }
 
+/** Si hay precios en más de una moneda (pesos y dólares): para ordenarlos
+ *  hace falta la cotización. */
+export function hayVariasMonedas(filas: { precio: number | null; moneda: string | null }[]): boolean {
+  return new Set(filas.filter((f) => f.precio !== null).map((f) => f.moneda ?? 'UYU')).size > 1
+}
+
+/** Dónde va un precio al ordenar: en pesos (los dólares, con la cotización
+ *  del BROU, como el gráfico); sin cotización, los dólares en un grupo
+ *  aparte, después de los pesos. null: sin precio. */
+function lugarDelPrecio(f: { precio: number | null; moneda: string | null }, cot: Cotizacion | null) {
+  if (f.precio === null) return null
+  const moneda = f.moneda ?? 'UYU'
+  const enPesos = convertir(f.precio, moneda, 'UYU', cot)
+  if (enPesos !== null) return { grupo: 0, moneda: '', valor: enPesos }
+  return { grupo: moneda === 'USD' ? 1 : 2, moneda, valor: f.precio }
+}
+
+/** Para ordenar por precio sin mezclar pesos con dólares: U$S 539 no va antes
+ *  que $ 600 por ser «539». Con cotización, todo en pesos; sin ella, primero
+ *  los pesos y después los dólares, cada grupo por su precio. Los que no
+ *  tienen precio, al final. */
+export function compararPorPrecio(
+  a: { precio: number | null; moneda: string | null },
+  b: { precio: number | null; moneda: string | null },
+  sentido: 'asc' | 'desc',
+  cot: Cotizacion | null,
+): number {
+  const la = lugarDelPrecio(a, cot)
+  const lb = lugarDelPrecio(b, cot)
+  if (la === null || lb === null) return (la === null ? 1 : 0) - (lb === null ? 1 : 0)
+  if (la.grupo !== lb.grupo) return la.grupo - lb.grupo
+  if (la.moneda !== lb.moneda) return la.moneda < lb.moneda ? -1 : 1
+  return sentido === 'asc' ? la.valor - lb.valor : lb.valor - la.valor
+}
+
 /** Cuántos productos (cadena y nombre) se encontraron de cada forma, sin
  *  contar el elegido. «nuevos» son los que no estaban en la lista. */
 export function resumenSolo(r: {

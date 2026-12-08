@@ -46,6 +46,7 @@ from . import eldorado_rest as eldorado
 from . import gdu_rest as gdu
 from . import tata_graphql as tata
 from .adapters import ProductRecord
+from .live_search import moneda_magento
 
 log = logging.getLogger(__name__)
 
@@ -388,7 +389,7 @@ def _en_otra_vtex(cadena: str, faltan: list[Par], sesion: requests.Session) -> R
 # ── FarmaShop y Botiga (Magento) ──────────────────────────────────────────────
 
 _MAGENTO_CAMPOS = ("items { name sku url_key price_range { minimum_price { "
-                   "final_price { value } regular_price { value } } } }")
+                   "final_price { value currency } regular_price { value } } } }")
 
 
 def _lote_magento(tienda: str, pares: list[Par], sesion: requests.Session, cache_dir: Path) -> Respuesta:
@@ -418,7 +419,7 @@ def _lote_magento(tienda: str, pares: list[Par], sesion: requests.Session, cache
             # es de FarmaShop o de Botiga: el chequeo no usa el link).
             tienda=tienda, url=f"{base}/{it.get('url_key')}.html", nombre=html.unescape(it.get("name") or ""),
             precio=final, precio_lista=regular if regular and regular > final else None, sku=codigo,
-            relevancia=100.0,
+            moneda=moneda_magento(precios.get("final_price")), relevancia=100.0,
         )
     return salida
 

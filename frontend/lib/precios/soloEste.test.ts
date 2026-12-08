@@ -4,8 +4,8 @@
  *     npm run test:precios
  */
 import {
-  candidatosDe, codigosDe, diferenciaConTi, hayOtraMoneda, listaCorta, precioActualTi, resumenSolo, soloLasCoincidencias, textoDiferencia,
-  type FilaPrecio,
+  candidatosDe, codigosDe, compararPorPrecio, diferenciaConTi, hayOtraMoneda, hayVariasMonedas, listaCorta, precioActualTi,
+  resumenSolo, soloLasCoincidencias, textoDiferencia, type FilaPrecio,
 } from './soloEste'
 
 let fallos = 0
@@ -65,6 +65,30 @@ igual('texto de igual', textoDiferencia(0.3), '0 %')
 
 igual('hay otra moneda', hayOtraMoneda([fila('Fama', 'TV', { moneda: 'USD' })], 'UYU'), true)
 igual('todo en pesos', hayOtraMoneda(filas, 'UYU'), false)
+
+// Ordenar por precio sin mezclar pesos con dólares (07/12/2026): U$S 539 no va
+// antes que $ 600 por ser «539».
+const mezcla = [
+  { id: 'tv-pesos', precio: 22099, moneda: 'UYU' },
+  { id: 'tv-dolares', precio: 539, moneda: 'USD' },
+  { id: 'coca', precio: 120, moneda: 'UYU' },
+  { id: 'sin-precio', precio: null, moneda: 'UYU' },
+  { id: 'funda', precio: 29, moneda: 'USD' },
+]
+const ordenar = (sentido: 'asc' | 'desc', cot: { compra: number; venta: number } | null) =>
+  [...mezcla].sort((a, b) => compararPorPrecio(a, b, sentido, cot)).map((f) => f.id)
+const brou = { compra: 40, venta: 42 } // U$S 539 = $ 22.638, más que los $ 22.099
+igual('con cotización, todo en pesos (los dólares con la venta)', ordenar('asc', brou),
+  ['coca', 'funda', 'tv-pesos', 'tv-dolares', 'sin-precio'])
+igual('con cotización, de mayor a menor', ordenar('desc', brou),
+  ['tv-dolares', 'tv-pesos', 'funda', 'coca', 'sin-precio'])
+igual('sin cotización, primero los pesos y después los dólares', ordenar('asc', null),
+  ['coca', 'tv-pesos', 'funda', 'tv-dolares', 'sin-precio'])
+igual('sin cotización, de mayor a menor dentro de cada moneda', ordenar('desc', null),
+  ['tv-pesos', 'coca', 'tv-dolares', 'funda', 'sin-precio'])
+igual('sin moneda es pesos', compararPorPrecio({ precio: 10, moneda: null }, { precio: 5, moneda: 'USD' }, 'asc', null) < 0, true)
+igual('pesos y dólares', hayVariasMonedas(mezcla), true)
+igual('todo en pesos: no hace falta cotización', hayVariasMonedas([mezcla[0], mezcla[2], { precio: null, moneda: 'USD' }]), false)
 
 igual('el resumen cuenta productos, no sucursales, y no el elegido', resumenSolo({
   coincidencias: [

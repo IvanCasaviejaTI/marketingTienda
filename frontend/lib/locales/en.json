@@ -1644,7 +1644,8 @@
       "enLaLista_one": "1 changed price",
       "enLaLista_other": "{{count}} changed price",
       "marca": "Changed",
-      "antes": "Before: {{precio}}"
+      "antes": "Before: {{precio}}",
+      "otraMoneda": "currency changed"
     }
   },
   "calendario": {

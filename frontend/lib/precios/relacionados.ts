@@ -3,6 +3,8 @@
 // (backend/app/services/relacionados.py); acá se elige, se filtra y se arma
 // lo que se muestra.
 
+import { cambioDeMoneda } from './cambios'
+
 export interface CandidatoGemelo {
   tienda: string
   cadena: string
@@ -141,8 +143,16 @@ export function estaDeOferta(it: { precio_actual: number | null; precio_lista: n
   return it.precio_actual !== null && it.precio_lista !== null && it.precio_lista > it.precio_actual
 }
 
-/** De cuánto a cuánto cambió (si se sabe): «▼ 165 → 155». */
-export function cambio(it: { precio_actual: number | null; antes: { precio: number } | null }): 'sube' | 'baja' | null {
-  if (!it.antes || it.precio_actual === null || it.antes.precio === it.precio_actual) return null
+/** De cuánto a cuánto cambió (si se sabe): «▼ 165 → 155». Si pasó de pesos a
+ *  dólares (o al revés) no subió ni bajó: 'moneda' (de $ 22.099 a U$S 539 no
+ *  es una baja; son otra moneda). */
+export function cambio(it: {
+  precio_actual: number | null
+  moneda?: string | null
+  antes: { precio: number; moneda?: string | null } | null
+}): 'sube' | 'baja' | 'moneda' | null {
+  if (!it.antes || it.precio_actual === null) return null
+  if (cambioDeMoneda(it.antes.moneda, it.moneda)) return 'moneda'
+  if (it.antes.precio === it.precio_actual) return null
   return it.precio_actual > it.antes.precio ? 'sube' : 'baja'
 }

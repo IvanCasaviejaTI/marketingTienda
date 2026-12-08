@@ -5,7 +5,8 @@ import * as XLSX from "xlsx";
 import { preciosApi, type CotizacionDolar, type EquivalenteTiResponse, type ConversacionTina, type MismoProductoResponse, type NoRespondio, type ProductoVivo } from "@/lib/api";
 import { fMoneyByCurrency } from "@/lib/format";
 import {
-  candidatosDe, codigosDe, diferenciaConTi, hayOtraMoneda, listaCorta, precioActualTi, resumenSolo, soloLasCoincidencias, textoDiferencia,
+  candidatosDe, codigosDe, compararPorPrecio, diferenciaConTi, hayOtraMoneda, hayVariasMonedas, listaCorta, precioActualTi, resumenSolo,
+  soloLasCoincidencias, textoDiferencia,
 } from "@/lib/precios/soloEste";
 import { Search, ExternalLink, Loader2, TrendingDown, Store, AlertTriangle, BarChart3, ArrowRight, ChevronDown, ChevronUp, SlidersHorizontal, Check, Download, X, Filter, Crosshair, Undo2, Scale, ImageOff } from "lucide-react";
 import { toast } from "sonner";
@@ -317,6 +318,17 @@ export default function PreciosPage() {
     setCadenasDone((prev) => Array.from(new Set([...prev, ...completadas])));
   }, []);
 
+  // Pesos y dólares en la misma lista: para ordenar por precio sin mezclarlos
+  // hace falta la cotización del BROU (la del gráfico). Si no llega, se
+  // ordena primero en pesos y después en dólares (compararPorPrecio).
+  const variasMonedas = !!results && hayVariasMonedas(results);
+  useEffect(() => {
+    if (!variasMonedas || cotizacion) return;
+    preciosApi.cotizacionDolar()
+      .then(({ data: c }) => setCotizacion(c))
+      .catch(() => { /* sin cotización: primero pesos, después dólares */ });
+  }, [variasMonedas, cotizacion]);
+
   // Cerrar el panel de fuentes al hacer clic afuera.
   useEffect(() => {
     if (!showFuentes) return;
@@ -507,13 +519,12 @@ export default function PreciosPage() {
         .filter((r) => !filterSucursal || sucursalKey(r) === filterSucursal)
         .filter((r) => filterNombres.size === 0 || (!!r.nombre && filterNombres.has(r.nombre)))
         .sort((a, b) => {
+          // Por precio sin mezclar monedas: U$S 539 no es más barato que $ 600.
           if (sortMode === "relevancia") {
             if (b.relevancia !== a.relevancia) return b.relevancia - a.relevancia;
-            return (a.precio ?? Infinity) - (b.precio ?? Infinity);
+            return compararPorPrecio(a, b, "asc", cotizacion);
           }
-          const pa = a.precio ?? Infinity;
-          const pb = b.precio ?? Infinity;
-          return sortMode === "precio-asc" ? pa - pb : pb - pa;
+          return compararPorPrecio(a, b, sortMode === "precio-asc" ? "asc" : "desc", cotizacion);
         })
     : [];
 

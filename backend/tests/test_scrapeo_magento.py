@@ -124,3 +124,17 @@ def test_paginar_el_catalogo_entero_pierde_productos():
         vistos |= {it["sku"] for it in sitio("F", "b", "q", {"cat": "2", "pageSize": 1000,
                                                               "currentPage": p})["products"]["items"]}
     assert len(vistos) < 1900
+
+
+def test_la_moneda_es_la_que_dice_magento(tmp_path, monkeypatch):
+    """Antes era «UYU» fijo para FarmaShop, Botiga y Pigalle. Ahora la que
+    devuelve el GraphQL (`final_price { currency }`); sin el dato, pesos."""
+    en_dolares = _items(0, 1)[0]
+    en_dolares["price_range"]["minimum_price"]["final_price"]["currency"] = "USD"
+    en_pesos = _items(1, 2)[0]
+    en_pesos["price_range"]["minimum_price"]["final_price"]["currency"] = "UYU"
+    sin_dato = _items(2, 3)[0]
+    sitio = SitioFalso(categorias={"2": [en_dolares, en_pesos, sin_dato]}, hijas={}, reordena=False)
+    filas, _ = _bajar(tmp_path, sitio, monkeypatch)
+    assert {f["sku"]: f["moneda"] for f in filas} == {"P0000": "USD", "P0001": "UYU", "P0002": "UYU"}
+    assert "currency" in st._MAGENTO_CATALOGO

@@ -35,6 +35,12 @@ export interface ConPrecioAnterior {
   antes?: { precio: number; moneda?: string; desde: string | null } | null
 }
 
+/** Si el precio pasó de pesos a dólares o al revés. Sin el dato de alguna de
+ *  las dos, la misma. */
+export function cambioDeMoneda(antes: string | null | undefined, ahora: string | null | undefined): boolean {
+  return !!antes && !!ahora && antes !== ahora
+}
+
 /** Si el precio del producto cambió desde ese día (de Uruguay). */
 export function cambioDesde(it: ConPrecioAnterior, dia: string): boolean {
   const antes = it.antes

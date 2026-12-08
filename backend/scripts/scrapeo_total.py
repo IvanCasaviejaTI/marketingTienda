@@ -784,7 +784,7 @@ query Catalogo($cat: String!, $pageSize: Int!, $currentPage: Int!) {
       name
       sku
       url_key
-      price_range { minimum_price { final_price { value } regular_price { value } } }
+      price_range { minimum_price { final_price { value currency } regular_price { value } } }
     }
   }
 }
@@ -847,7 +847,8 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                 salida.fila(
                     cadena=cadena, sku=sku, nombre=it.get("name"), precio=float(final),
                     precio_lista=float(regular) if regular and regular > final else None,
-                    moneda="UYU",
+                    # La que dice Magento (hoy, pesos en las tres); sin el dato, pesos.
+                    moneda=ls.moneda_magento(precios.get("final_price")),
                     url=f"{base}/{it.get('url_key')}{sufijo}" if it.get("url_key") else base,
                 )
         return nuevos
