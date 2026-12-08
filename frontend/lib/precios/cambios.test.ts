@@ -4,7 +4,7 @@
  *
  *     npm run test:precios
  */
-import { cambioDeMoneda, cambioDesde, diaCorto, diaDelLink, diaUy, primero } from './cambios'
+import { alReactivar, cambioDeMoneda, cambioDesde, diaCorto, diaDelLink, diaUy, primero } from './cambios'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -47,6 +47,15 @@ igual('sin el dato, la misma', [cambioDeMoneda(undefined, 'USD'), cambioDeMoneda
 console.log('Primero los que cambiaron, sin desordenar el resto')
 igual('orden', primero([1, 2, 3, 4, 5, 6], (n) => n % 3 === 0), [3, 6, 1, 2, 4, 5])
 igual('ninguno', primero([1, 2], () => false), [1, 2])
+
+// Reactivar una lista finalizada sin querer (08/12/2026).
+const elOcho = new Date('2026-12-08T15:00:00Z')
+igual('sin fecha de fin, solo se activa', alReactivar(null, elOcho), { estado: 'activa' })
+igual('con la fecha de fin por delante, la conserva', alReactivar('2026-12-31', elOcho), { estado: 'activa' })
+igual('si vence hoy, todavía no pasó', alReactivar('2026-12-08', elOcho), { estado: 'activa' })
+igual('si ya pasó, queda sin límite (si no, se finaliza sola esa noche)', alReactivar('2026-12-05', elOcho),
+  { estado: 'activa', fecha_fin: null })
+igual('el día es el de Uruguay', alReactivar('2026-12-07', new Date('2026-12-08T02:30:00Z')), { estado: 'activa' })
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

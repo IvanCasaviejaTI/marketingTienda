@@ -6,7 +6,7 @@ import { relacionadosApi, watchlistApi, type WatchlistConItems } from "@/lib/api
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import { hasPermission } from "@/lib/permissions";
-import { cambioDesde, diaCorto, diaDelLink, primero } from "@/lib/precios/cambios";
+import { alReactivar, cambioDesde, diaCorto, diaDelLink, primero } from "@/lib/precios/cambios";
 import { cambio, filasDeRelaciones } from "@/lib/precios/relacionados";
 import { linkDeTienda } from "@/lib/precios/productosTi";
 import { CadenaBadge } from "@/components/precios/cadenaConfig";
@@ -16,7 +16,7 @@ import Relacionadas from "@/components/precios/Relacionadas";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   Loader2, Star, Trash2, ExternalLink, ClipboardList, Share2, CalendarClock,
-  CheckCircle2, LogOut, Download, Pencil, X, Check, Link2, Search, Sparkles, Upload, ArrowDown, ArrowUp, ArrowDownUp, ArrowLeftRight,
+  CheckCircle2, LogOut, Download, Pencil, X, Check, Link2, Search, Sparkles, Upload, ArrowDown, ArrowUp, ArrowDownUp, ArrowLeftRight, RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -194,6 +194,20 @@ export default function ListasMonitoreoPage() {
       toast.success(t("precios.listas.finalized"));
     } catch {
       toast.error(t("precios.listas.finalizeError"));
+    } finally {
+      setFinalizando(null);
+    }
+  }
+
+  /** Volver a activar una lista finalizada (Ivan, 08/12/2026: la finalizó sin querer). */
+  async function reactivar(lista: WatchlistConItems) {
+    setFinalizando(lista.id);
+    try {
+      const { data } = await watchlistApi.actualizar(lista.id, alReactivar(lista.fecha_fin));
+      setListas((prev) => prev?.map((l) => (l.id === lista.id ? { ...l, estado: data.estado, fecha_fin: data.fecha_fin } : l)) ?? null);
+      toast.success(t("precios.listas.reactivada"));
+    } catch {
+      toast.error(t("precios.listas.reactivarError"));
     } finally {
       setFinalizando(null);
     }
@@ -524,6 +538,18 @@ export default function ListasMonitoreoPage() {
               >
                 <Download size={13} />
                 {t("precios.relacionados.bajarRelaciones")}
+              </button>
+            )}
+
+            {lista.es_propia && lista.estado === "finalizada" && (
+              <button
+                onClick={() => reactivar(lista)}
+                disabled={finalizando === lista.id}
+                title={t("precios.listas.reactivarAyuda")}
+                className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-brand-600/10 text-brand-700 dark:text-brand-300 hover:bg-brand-600/20 transition-colors shrink-0 disabled:opacity-40"
+              >
+                {finalizando === lista.id ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
+                {t("precios.listas.reactivar")}
               </button>
             )}
 
