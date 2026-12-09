@@ -99,7 +99,7 @@ def test_la_corrida_completa_con_clave_si_sube(tmp_path):
     """La otra mitad: sin CADENAS y con la clave, sube (con el Python falso no sube nada de verdad)."""
     r, _, llamadas = _correr(tmp_path, PRECIOS_S3_KEY_ID="de-mentira", TOPE_POR_CADENA="20s")
     assert r.returncode == 0, r.stderr
-    assert sum("scrapeo_total.py" in x for x in llamadas) == 13
+    assert sum("scrapeo_total.py" in x for x in llamadas) == len(veredicto_scrapeo.CADENAS) == 20
     assert any("subir_precios.py" in x for x in llamadas)
     assert "=== Subida al Storage" in r.stdout
 

@@ -35,13 +35,17 @@ def _fila(cadena, suc, sku, precio):
             "moneda": "UYU", "url": f"https://x/{sku}", "bajado": "2026-12-14T04:00:00"}
 
 
+# Las filas llevan el nombre de Buscar precios, como las escribe scrapeo_total (la clave va sin espacios).
+_NOMBRE_EN_LAS_FILAS = {"ZonaTecno": "Zona Tecno", "EstacionHogar": "Estación Hogar"}
+
+
 def _filas_de(cadena: str) -> list[dict]:
     if cadena == "GDU":
         return [_fila(c, s, str(k), 100 + k) for c in ("Disco", "Devoto") for s in (f"{c} A", f"{c} B")
                 for k in range(3)]
     if cadena in ("Ta-Ta", "ElDorado"):
         return [_fila(cadena, f"{cadena} Centro", str(k), 50 + k) for k in range(2)]
-    return [_fila(cadena, None, "1", 10)]
+    return [_fila(_NOMBRE_EN_LAS_FILAS.get(cadena, cadena), None, "1", 10)]
 
 
 _RESUMEN = threading.Lock()  # dos filas de cadenas a la vez, como scrapeo_total con su resumen.json
@@ -145,13 +149,15 @@ def test_la_corrida_entera_deja_lo_mismo_que_la_nube_y_borra_lo_pesado(falsos, t
     assert [r["cadena"] for r in veredicto["cadenas"]] == vs.CADENAS
     assert veredicto["entrega"]["subida"] == {"estado": "sin clave"}
     assert veredicto["entrega"]["liviano"] == {"estado": "ok"}
-    assert veredicto["entrega"]["excel_por_sucursal"]["archivos"] == 5  # Disco, Devoto, Ta-Ta, El Dorado, FarmaShop
+    # Disco y Devoto (Géant no tiene filas acá), Ta-Ta, El Dorado y las 17 de precio único: desde el 09/12/2026
+    # el Excel por sucursal arma todas (antes, 5).
+    assert veredicto["entrega"]["excel_por_sucursal"]["archivos"] == 21
     assert veredicto["entrega"]["control_de_precios"] == {"estado": "ok", "cadenas": len(vs.CADENAS)}
     assert all(r["linea"].endswith("; precios iguales a la web: 1 de 1")
                for r in veredicto["cadenas"] if r["resultado"] == vs.COMPLETA)
     # El resumen y el liviano, guardados; sin subida no hay links ni bloque del mail.
     resumen = almacen.leer_json(alm.clave(FECHA, "resumen"))
-    assert resumen["total_productos"] == 3 + 3 + 2 + 2 + 10 and resumen["fallaron"] == []
+    assert resumen["total_productos"] == 3 + 3 + 2 + 2 + 17 and resumen["fallaron"] == []
     assert almacen.leer(alm.clave(FECHA, "liviano"))[:2] == b"PK"
     assert almacen.leer(alm.clave(FECHA, "links")) is None and almacen.leer(alm.clave(FECHA, "archivos")) is None
     assert estado["guardados"] == ["resumen", "veredicto", "liviano"] and estado["avisos"] == [pe.SIN_STORAGE]
@@ -172,7 +178,7 @@ def test_el_resumen_y_el_liviano_se_guardan_apenas_estan(falsos, monkeypatch, tm
     monkeypatch.setattr(pe.Corrida, "correr", correr)
     with pytest.raises(RuntimeError):
         pe.correr(FECHA, tmp_path / "trabajo", almacen)
-    assert almacen.leer_json(alm.clave(FECHA, "resumen"))["total_productos"] == 20
+    assert almacen.leer_json(alm.clave(FECHA, "resumen"))["total_productos"] == 27
     assert almacen.leer(alm.clave(FECHA, "liviano"))[:2] == b"PK"
     assert almacen.leer(alm.clave(FECHA, "veredicto")) is None
 
@@ -196,12 +202,12 @@ def test_si_el_control_de_precios_no_se_puede_hacer_lo_demas_sigue_y_el_veredict
 def test_con_la_clave_sube_los_excel_y_guarda_los_links_y_el_bloque_del_mail(falsos, tmp_path):
     almacen = _ConStorage(tmp_path / "storage")
     estado = pe.correr(FECHA, tmp_path / "trabajo", almacen)
-    assert estado["storage"] == "ok" and estado["links"] == 5 and estado["pasos"]["subida"]["rc"] == 0
+    assert estado["storage"] == "ok" and estado["links"] == 21 and estado["pasos"]["subida"]["rc"] == 0
     assert estado["guardados"] == ["resumen", "veredicto", "links", "archivos", "liviano"]
     bloque = almacen.leer(alm.clave(FECHA, "archivos")).decode("utf-8")
     assert bloque.startswith("### 📥 Los archivos") and "Descargar todo" in bloque
     veredicto = almacen.leer_json(alm.clave(FECHA, "veredicto"))
-    assert veredicto["entrega"]["subida"] == {"estado": "ok", "links": 5}
+    assert veredicto["entrega"]["subida"] == {"estado": "ok", "links": 21}
 
 
 def test_las_que_esperan_al_sitio_van_en_otra_fila_y_los_logs_no_se_mezclan(falsos, tmp_path):

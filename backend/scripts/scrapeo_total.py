@@ -38,9 +38,11 @@ Hasta dónde llega cada cadena (medido el 28/09/2026):
                             departamento, de a 100 (02/12/2026)
   LOi                       catálogo completo, ~3.100 (troceado por categoría:
                             Algolia no deja pasar de 1.000 por consulta)
-  FarmaShop                 catálogo completo, ~18.000, por categoría y cada
+  FarmaShop                 catálogo completo, ~15.800, por categoría y cada
                             una en una sola consulta (02/12/2026: paginando
-                            el catálogo se reordenaba y perdía productos)
+                            el catálogo se reordenaba y perdía productos).
+                            Solo lo suyo desde el 09/12/2026: antes eran
+                            ~18.500, con ~2.300 de Botiga adentro
   Pigalle                   catálogo completo, ~7.200, igual que FarmaShop
   Electrohogar, CoverCompany  catálogo completo, precio único
 Desde el 07/12/2026, cinco más, todas de precio único:
@@ -50,21 +52,34 @@ Desde el 07/12/2026, cinco más, todas de precio único:
   Mosca                     catálogo completo, ~12.200, igual que FarmaShop
                             pero de a 500 por consulta; la moneda de cada
                             producto (pesos o dólares), aparte
-Botiga queda AFUERA por defecto: su Magento devuelve exactamente el mismo
-catálogo que FarmaShop y sumarla contaría todo dos veces. DIMM, Stienda, Fama,
-Zona Tecno, AMV y Estación Hogar no exponen forma de listar el catálogo (sus
-buscadores exigen un término): la hoja "Cobertura" del Excel lo dice
-explícitamente para que nadie lea el informe como si fuera todo el mercado.
+Desde el 09/12/2026, las otras siete de Buscar precios, todas de precio único
+(Ivan: «el día de mañana yo diga "hoy quiero hacer un scrapeo total" y lo haga
+por mi cuenta… todos los lunes se va a hacer solo»):
+  Botiga                    catálogo completo, ~2.500: el Magento de FarmaShop
+                            con su tienda (header «Store») y su árbol; cada
+                            una se queda con lo que tiene página y categorías
+                            en ella (ver bajar_magento). Antes quedaba afuera
+                            para no contar dos veces lo de FarmaShop.
+  DIMM, Stienda, Zona Tecno, AMV  catálogo completo del listado de Fenicio, como
+                            San Roque: ~2.100, ~240, ~2.100 y ~1.900 (en pesos
+                            y en dólares). Se creía que no se podían listar.
+  Fama, Estación Hogar      catálogo completo, página por página de su
+                            sitemap (su buscador exige una palabra): ~3.000 y
+                            ~4.300 productos (~3.000 y ~4.700 páginas)
+Ya no queda afuera ninguna de Buscar precios: la hoja "Cobertura" del Excel
+dice cuánto se bajó de cada una y cuál no se pudo bajar esa semana.
 """
 import argparse
 import contextlib
 import gzip
+import html
 import http.cookiejar
 import itertools
 import json
 import logging
 import math
 import os
+import re
 import sys
 import threading
 import time
@@ -246,6 +261,14 @@ def _entero(valor) -> int | None:
 
 def _sin_tildes(texto: str) -> str:
     return unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
+
+
+def _sin_entidades(texto):
+    """El nombre como se ve en la página: WooCommerce (Electrohogar) y Magento (Mosca, Pigalle) lo
+    mandan con entidades HTML («CARGA FRONTAL &#8211; SAMSUNG», «15,6&quot;»). El 09/12/2026 eran 82
+    filas de Electrohogar, 57 de Mosca y 1 de Pigalle, y el Excel las mostraba así. La búsqueda en vivo
+    ya los desescapa (live_search._buscar_woocommerce y _buscar_magento): así el nombre es el mismo."""
+    return html.unescape(texto).strip() if isinstance(texto, str) else texto
 
 
 # ── GDU (Disco / Devoto / Géant) ──────────────────────────────────────────
@@ -786,11 +809,32 @@ def bajar_loi(salida: Salida) -> None:
     salida.medir(publica, len(vistos), len(con_precio), "productos", "nbHits con product_enabled:1")
 
 
-# ── FarmaShop / Botiga / Pigalle (Magento 2) ──────────────────────────────
+# ── FarmaShop / Botiga / Pigalle / Mosca (Magento 2) ──────────────────────
 
 # products(search:"") devuelve 0 en este Magento: la busqueda vacia no lista nada.
 # Filtrando por la categoria raiz (category_id=2, "Base") sí sale el catalogo
 # entero -- 18.424 productos, medido el 21/09/2026.
+#
+# FarmaShop y Botiga (09/12/2026). Ivan: «por más que compartan el mismo mundo,
+# son dos e-commerce distintos… FarmaShop no vende televisores, Botiga vende
+# televisores». Son dos tiendas («store view») del mismo Magento y del mismo
+# GraphQL: con el header «Store: botiga_view» (live_search.BOTIGA_STORE)
+# contesta como Botiga, con su raíz (48001, «Botiga_Base»: Novedades,
+# Electrobelleza, Hogar…), y sin él, como FarmaShop (raíz 2), en cualquiera de
+# los dos dominios. Pero el filtro por categoría no separa las tiendas: el
+# 09/12/2026 el árbol de FarmaShop traía 2.858 de los 2.911 productos de Botiga
+# (su «Hogar» dice tener 342 y el filtro trae más de 1.000: 866 son de Botiga),
+# y así se le colaban los televisores y las heladeras de Botiga, con un link que
+# daba 404. Lo que separa es lo que el producto tiene EN ESA TIENDA: su página
+# (url_rewrites) y sus categorías, las dos. Medido ese día barriendo la raíz de
+# cada tienda y abriendo 25 páginas de cada caso: con las dos, abrían las 25 en
+# FarmaShop (14.960 productos) y las 25 en Botiga (2.506); sin ninguna, 404 las
+# 25 en las dos tiendas; con página pero sin categorías, 404 las 25 en FarmaShop
+# (211) y 15 de 25 en Botiga (43); con categorías pero sin página, casi todas
+# 404 o redirigidas (27 y 10). Con solo la página se colaban esos 211 de
+# FarmaShop. Así cada una se queda con lo suyo (_MAGENTO_SOLO_LO_SUYO), con el
+# link de su página, y lo que venden las dos (unos 200) está una vez en cada
+# una: nada se cuenta dos veces en una misma cadena.
 #
 # Pero PAGINAR ese catálogo pierde productos: el orden tiene empates y cada
 # consulta puede caer en otra réplica del buscador, así que entre una página y
@@ -822,9 +866,29 @@ query Catalogo($cat: String!, $pageSize: Int!, $currentPage: Int!) {
   }
 }
 """
+# Con la página (url_rewrites) y las categorías de cada producto en la tienda:
+# para las que comparten el Magento (_MAGENTO_SOLO_LO_SUYO). En una categoría no
+# hace más lenta la consulta (medido el 09/12/2026: 10 a 14 s por 1.000, con y
+# sin). En las páginas hondas de la raíz, sí: la 16 de FarmaShop pasa de 18 s a
+# más de 30 y el servidor corta (ese día, la 15 a la 18 no contestaron en
+# ninguna vuelta). Por eso el barrido de la raíz pide solo la página
+# (_MAGENTO_CATALOGO_SOLO_PAGINA): lo que sale únicamente ahí (~100 productos de
+# 18.500) se separa con la página nomás: lo que cuelga solo de la raíz no tiene
+# categorías aunque se venda (de los que suma así, abren ~7 de cada 10).
+_MAGENTO_CATALOGO_SOLO_PAGINA = _MAGENTO_CATALOGO.replace("url_key\n", "url_key\n      url_rewrites { url }\n")
+_MAGENTO_CATALOGO_CON_PAGINA = _MAGENTO_CATALOGO_SOLO_PAGINA.replace(
+    "url_rewrites { url }\n", "url_rewrites { url }\n      categories { id }\n")
 _MAGENTO_HIJAS = """
 query Hijas($id: String!) { categoryList(filters: {ids: {eq: $id}}) { children { id name } } }
 """
+# La tienda («store view») con la que se le habla al GraphQL, si no es la de
+# por defecto: Botiga (ver arriba). Su raíz sale de su storeConfig.
+_MAGENTO_STORE = {"Botiga": ls.BOTIGA_STORE}
+_MAGENTO_STORE_CONFIG = "query Tienda { storeConfig { store_code root_category_id } }"
+# Las que comparten el Magento con otra tienda: cada producto es suyo solo si
+# tiene página (url_rewrites) y categorías en ella; el que no, es de la otra y no
+# es fila ni cuenta como visto.
+_MAGENTO_SOLO_LO_SUYO = {"FarmaShop", "Botiga"}
 # Mosca muestra cada producto en su moneda y el GraphQL dice «UYU» en todos: la
 # de verdad está en un atributo que cuesta pedir (live_search.MAGENTO_ATRIBUTO_MONEDA;
 # con el catálogo, de a 500, cada consulta tardaría ~34 s en vez de 4). Se baja
@@ -863,11 +927,17 @@ def _magento(cadena: str, base: str, query: str, variables: dict, intentos: int 
     FarmaShop tarda hasta 25 segundos por consulta: con el timeout de 20 s de
     antes, una consulta lenta cortaba la cadena entera a la mitad (pasó el
     21/09 y el 28/09). Timeout largo, tres intentos con espera, y si ni así
-    sale se devuelve None, para reintentarla al final sin frenar el resto."""
+    sale se devuelve None, para reintentarla al final sin frenar el resto.
+
+    Botiga va con su tienda en el header «Store» (_MAGENTO_STORE): sin él, el
+    GraphQL contesta como FarmaShop también en su dominio."""
+    cabeceras = dict(ls._MAGENTO_HEADERS)
+    if cadena in _MAGENTO_STORE:
+        cabeceras["Store"] = _MAGENTO_STORE[cadena]
     for intento in range(1, intentos + 1):
         try:
             r = requests.post(f"{base}/graphql", json={"query": query, "variables": variables},
-                              headers=ls._MAGENTO_HEADERS, timeout=60)
+                              headers=cabeceras, timeout=60)
             r.raise_for_status()
             cuerpo = r.json()
             if cuerpo.get("data") is None:
@@ -878,6 +948,21 @@ def _magento(cadena: str, base: str, query: str, variables: dict, intentos: int 
             if intento < intentos:
                 time.sleep(3 * intento)
     return None
+
+
+def _raiz_magento(cadena: str, base: str) -> str:
+    """La categoría raíz de la tienda: 2 en todas, salvo las que van con su
+    tienda en el header (Botiga), que la dicen en su storeConfig. Si el GraphQL
+    no contesta como esa tienda, se corta: bajaría lo de FarmaShop con el nombre
+    de Botiga."""
+    if cadena not in _MAGENTO_STORE:
+        return _MAGENTO_RAIZ
+    data = _magento(cadena, base, _MAGENTO_STORE_CONFIG, {})
+    config = (data or {}).get("storeConfig") or {}
+    if config.get("store_code") != _MAGENTO_STORE[cadena] or not config.get("root_category_id"):
+        raise RuntimeError(f"{cadena}: el GraphQL no contestó como su tienda ({_MAGENTO_STORE[cadena]}): "
+                           f"{config or 'sin storeConfig'}")
+    return str(config["root_category_id"])
 
 
 def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | None = None) -> None:
@@ -893,6 +978,10 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
     fallidas: list[tuple[str, str]] = []
     # Mosca: las filas esperan a saber su moneda (_monedas_magento).
     sin_moneda: list[dict] | None = [] if cadena in ls.MAGENTO_ATRIBUTO_MONEDA else None
+    # FarmaShop y Botiga: lo que trae el filtro y no tiene página en esta tienda es de la otra.
+    solo_lo_suyo = cadena in _MAGENTO_SOLO_LO_SUYO
+    consulta = _MAGENTO_CATALOGO_CON_PAGINA if solo_lo_suyo else _MAGENTO_CATALOGO
+    ajenos: set = set()
 
     def escribir(items) -> int:
         nonlocal con_precio
@@ -900,8 +989,19 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
         with lock:
             for it in items or []:
                 sku = it.get("sku")
-                if not sku or sku in vistos:
+                if not sku or sku in vistos or sku in ajenos:
                     continue  # el mismo producto está en varias categorías: una fila
+                link = None
+                if solo_lo_suyo:
+                    paginas_suyas = sorted((r.get("url") for r in it.get("url_rewrites") or [] if r.get("url")),
+                                           key=lambda u: (u.count("/"), len(u)))
+                    # Las categorías, si se pidieron (el barrido de la raíz no las pide).
+                    sin_categorias = "categories" in it and not it["categories"]
+                    if not paginas_suyas or sin_categorias:
+                        ajenos.add(sku)  # sin página o sin categorías en esta tienda: es de la otra
+                        nuevos += 1      # para el barrido, también es algo que no se había visto
+                        continue
+                    link = f"{base}/{paginas_suyas[0]}"  # la suya, no la de una categoría
                 vistos.add(sku)
                 nuevos += 1
                 precios = ((it.get("price_range") or {}).get("minimum_price") or {})
@@ -911,11 +1011,11 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                     continue
                 con_precio += 1
                 fila = dict(
-                    cadena=cadena, sku=sku, nombre=it.get("name"), precio=float(final),
+                    cadena=cadena, sku=sku, nombre=_sin_entidades(it.get("name")), precio=float(final),
                     precio_lista=float(regular) if regular and regular > final else None,
                     # La que dice Magento (FarmaShop, Botiga y Pigalle, pesos); sin el dato, pesos.
                     moneda=ls.moneda_magento(precios.get("final_price")),
-                    url=f"{base}/{it.get('url_key')}{sufijo}" if it.get("url_key") else base,
+                    url=link or (f"{base}/{it.get('url_key')}{sufijo}" if it.get("url_key") else base),
                 )
                 if sin_moneda is None:
                     salida.fila(**fila)
@@ -923,9 +1023,8 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                     sin_moneda.append(fila)
         return nuevos
 
-    def pagina(cat: str, cuantos: int, numero: int) -> dict | None:
-        data = _magento(cadena, base, _MAGENTO_CATALOGO,
-                        {"cat": cat, "pageSize": cuantos, "currentPage": numero})
+    def pagina(cat: str, cuantos: int, numero: int, q: str | None = None) -> dict | None:
+        data = _magento(cadena, base, q or consulta, {"cat": cat, "pageSize": cuantos, "currentPage": numero})
         return None if data is None else (data.get("products") or {})
 
     def hijas(cat: str) -> list[tuple[str, str]] | None:
@@ -937,7 +1036,7 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
         return [(str(h["id"]), h.get("name") or str(h["id"]))
                 for h in ((lista[0].get("children") if lista else None) or [])]
 
-    def barrer(cat: str, total: int, vueltas: int = 3) -> None:
+    def barrer(cat: str, total: int, vueltas: int = 3, q: str | None = None) -> None:
         """Por páginas, varias vueltas, hasta que una no traiga nada nuevo: para
         una categoría sin hijas con más de 1.000 (Mosca, 500), o lo que cuelga directo de la raíz.
         Se recorre por CANTIDAD de páginas, no hasta la primera corta: Pigalle
@@ -951,7 +1050,7 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
             nuevos = 0
             fallaron: set[int] = set()
             for numero in range(1, -(-total // por_consulta) + 1):
-                datos = pagina(cat, por_consulta, numero)
+                datos = pagina(cat, por_consulta, numero, q)
                 if datos is None:
                     fallaron.add(numero)
                     continue
@@ -1003,19 +1102,20 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                             exploradas.add(c)
                         pendientes.add(ex.submit(categoria, c, n))
 
-    cabecera = pagina(_MAGENTO_RAIZ, 1, 1)
+    raiz = _raiz_magento(cadena, base)
+    cabecera = pagina(raiz, 1, 1)
     if cabecera is None:
         raise RuntimeError(f"{cadena}: no contestó")
-    publica = _entero(cabecera.get("total_count"))
-    total = publica or 0
+    total_raiz = _entero(cabecera.get("total_count"))
+    total = total_raiz or 0
     salida.total_reportado = total or None
     # Sin la lista de categorías, todo queda para el barrido de la raíz de abajo.
-    primeras = hijas(_MAGENTO_RAIZ) or []
+    primeras = hijas(raiz) or []
     if limite_paginas:
         primeras = primeras[:limite_paginas]
-    exploradas: set[str] = {_MAGENTO_RAIZ} | {c for c, _ in primeras}
-    log.info("%s: %s productos publicados, %d categorías de primer nivel",
-             cadena, f"{total:,}", len(primeras))
+    exploradas: set[str] = {raiz} | {c for c, _ in primeras}
+    log.info("%s: %s productos en la raíz (category_id %s), %d categorías de primer nivel",
+             cadena, f"{total:,}", raiz, len(primeras))
     recorrer(primeras)
 
     # Una vuelta más por lo que falló: suele ser el sitio lento, no roto.
@@ -1028,11 +1128,24 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
         if fallidas:
             log.warning("%s: no salieron ni reintentando: %s", cadena, ", ".join(n for _, n in fallidas))
     # Lo que cuelga directo de la raíz y de ninguna categoría (o un sitio sin
-    # categorías): por páginas, varias vueltas.
-    if not limite_paginas and len(vistos) < total:
+    # categorías): por páginas, varias vueltas. En FarmaShop y Botiga, lo de la
+    # otra tienda también cuenta como visto (no es lo que falta), y la raíz se
+    # pide sin las categorías de cada producto (_MAGENTO_CATALOGO_SOLO_PAGINA).
+    if not limite_paginas and len(vistos) + len(ajenos) < total:
         log.info("%s: por categoría salieron %s de %s; barro la raíz",
-                 cadena, f"{len(vistos):,}", f"{total:,}")
-        barrer(_MAGENTO_RAIZ, total)
+                 cadena, f"{len(vistos) + len(ajenos):,}", f"{total:,}")
+        barrer(raiz, total, q=_MAGENTO_CATALOGO_SOLO_PAGINA if solo_lo_suyo else None)
+    # Lo que publica: lo de la raíz. En FarmaShop y Botiga, sin lo de la otra
+    # tienda (su raíz trae las dos: la de FarmaShop, 18.500, con 2.858 de Botiga
+    # el 09/12/2026).
+    publica, referencia = total_raiz, f"total_count de la raíz (category_id {raiz})"
+    if solo_lo_suyo:
+        publica = None if total_raiz is None else max(0, total_raiz - len(ajenos))
+        referencia += ", sin lo que es de la otra tienda (sin página o sin categorías en esta)"
+        salida.extra = {"de_la_otra_tienda": len(ajenos)}
+        log.info("%s: %s de lo que trae su raíz es de la otra tienda (sin página o sin categorías acá): no son filas",
+                 cadena, f"{len(ajenos):,}")
+    total = publica or 0
     if sin_moneda:
         monedas, fallaron = _monedas_magento(cadena, base, [f["sku"] for f in sin_moneda])
         for lote in fallaron:
@@ -1055,7 +1168,7 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
              cadena, f"{len(vistos):,}", f"{con_precio:,}", f"{total:,}")
     if total and not limite_paginas and len(vistos) < total * _UMBRAL:
         log.warning("%s: bajó %s de %s publicados", cadena, f"{len(vistos):,}", f"{total:,}")
-    salida.medir(publica, len(vistos), con_precio, "productos", "total_count de la raíz (category_id 2)")
+    salida.medir(publica, len(vistos), con_precio, "productos", referencia)
 
 
 # ── WooCommerce (Electrohogar) ────────────────────────────────────────────
@@ -1182,11 +1295,11 @@ def bajar_woocommerce(salida: Salida, cadena: str, base: str, limite_paginas: in
                 continue
             escritos.add(sku)
             regular = _woo_precio(precios.get("regular_price"), minor)
-            marcas = [b.get("name") for b in (it.get("brands") or []) if b.get("name")]
-            cats = [c.get("name") for c in (it.get("categories") or []) if c.get("name")]
+            marcas = [_sin_entidades(b.get("name")) for b in (it.get("brands") or []) if b.get("name")]
+            cats = [_sin_entidades(c.get("name")) for c in (it.get("categories") or []) if c.get("name")]
             salida.fila(
                 cadena=cadena, sku=sku, barcode=None,
-                nombre=it.get("name"), marca=", ".join(marcas) or None,
+                nombre=_sin_entidades(it.get("name")), marca=", ".join(marcas) or None,
                 categoria=" > ".join(cats) or None, precio=precio,
                 precio_lista=regular if regular and regular > precio else None,
                 moneda=precios.get("currency_code") or "UYU",
@@ -1500,6 +1613,141 @@ def bajar_fenicio(salida: Salida, cadena: str, base: str, limite_paginas: int | 
     salida.medir(publica, len(vistos), len(con_precio), "productos", "data-totAbs del listado (página 1)")
 
 
+# ── Fama y Estación Hogar (las páginas de producto de su sitemap) ─────────
+# Su buscador (/productos/scripts/buscador_dinamico_productos.php) exige una
+# palabra y trae de a 26: no sirve para listar el catálogo. Su /sitemap.xml
+# lista todas las páginas de producto (/catalogo/…): 3.035 de Fama y 4.749 de
+# Estación Hogar el 09/12/2026. Se leen una por una, ocho a la vez, con
+# live_search.producto_php: el número que usa la plataforma (el «id» del
+# buscador), el nombre, la marca, las migas, el precio, el tachado y la moneda.
+# Desde una PC, el 09/12/2026: Fama en 291 s y Estación Hogar en 328 s, ~1,5 ms
+# de procesador por página. Cada hilo lee su página y se queda solo con el
+# producto: con el HTML entero (~170 KB) esperando su turno, una página lenta
+# juntaba cientos en memoria, y en el servidor hay 512 MB compartidos con la API.
+#
+# Se mide en páginas: lo que el sitio publica son las páginas del sitemap que
+# existen (las que contestan 404 o 410 ya no están, y van en extra.sin_pagina) y
+# lo visto, las que se leyeron como un producto. Un producto puede estar en dos
+# links (Estación Hogar tiene la olla Tramontina 62655/240 con «/» y con «-»):
+# una fila por número de producto.
+
+_SITEMAP_HILOS = 8
+_SITEMAP_POR_LIMITE = 20  # con --limite-paginas N, solo las primeras N × 20 páginas (para probar)
+_SITEMAP_INTENTOS = 3
+_LOC_RE = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>")
+
+
+def paginas_del_sitemap(texto: str) -> list[str]:
+    """Los links de producto (/catalogo/…) del sitemap, sin repetir y ordenados."""
+    return sorted({html.unescape(u) for u in _LOC_RE.findall(texto or "") if "/catalogo/" in u})
+
+
+def bajar_sitemap(salida: Salida, cadena: str, base: str, limite_paginas: int | None = None) -> None:
+    """El catálogo entero de una tienda con el buscador PHP (Fama, Estación
+    Hogar): todas las páginas de producto de su sitemap. Una página que no
+    contesta se pide tres veces y, si no sale, otra vez al final después de una
+    pausa; la que no sale ni así queda como pedido fallido."""
+    def pedir(url: str):
+        """(«ok», texto), («no_esta», None) con 404 o 410, o («error», motivo)."""
+        motivo = ""
+        for intento in range(1, _SITEMAP_INTENTOS + 1):
+            try:
+                r = requests.get(url, headers=ls._UA_HEADERS, timeout=40)
+                if r.status_code == 200:
+                    return "ok", r.text
+                if r.status_code in (404, 410):
+                    return "no_esta", None
+                motivo = f"HTTP {r.status_code}"
+                if r.status_code == 429:
+                    time.sleep(min(_segundos(r.headers.get("Retry-After")), _ESPERA_429_TOPE))
+                    continue
+            except requests.RequestException as exc:
+                motivo = str(exc)
+            if intento < _SITEMAP_INTENTOS:
+                time.sleep(2 * intento)
+        return "error", motivo
+
+    estado, texto = pedir(f"{base}/sitemap.xml")
+    if estado != "ok":
+        raise RuntimeError(f"{cadena}: el sitemap no contestó ({texto or estado})")
+    urls = paginas_del_sitemap(texto)
+    if not urls:
+        raise RuntimeError(f"{cadena}: el sitemap no trae páginas de producto (/catalogo/): ¿cambió?")
+    if limite_paginas:
+        urls = urls[:limite_paginas * _SITEMAP_POR_LIMITE]
+    log.info("%s: %s páginas de producto en el sitemap", cadena, f"{len(urls):,}")
+
+    escritos: set[str] = set()  # números de producto ya escritos: una fila por producto
+    vistas = con_precio = 0     # páginas leídas como un producto, y las que tienen precio
+    sin_pagina: list[str] = []  # 404 o 410: ya no están
+    no_es_producto: list[str] = []
+
+    def leer(url: str, estado: str, p) -> bool:
+        """Anota una página ya leída (`p`, el producto o None); False si hay que volver a pedirla."""
+        nonlocal vistas, con_precio
+        if estado == "no_esta":
+            sin_pagina.append(url)
+            return True
+        if estado != "ok":
+            return False
+        if p is None:
+            no_es_producto.append(url)
+            return True
+        vistas += 1
+        if p["precio"] is None:
+            return True
+        con_precio += 1
+        if p["sku"] in escritos:
+            return True
+        escritos.add(p["sku"])
+        salida.fila(cadena=cadena, sku=p["sku"], barcode=None, nombre=p["nombre"], marca=p["marca"],
+                    categoria=p["categoria"], precio=p["precio"], precio_lista=p["precio_lista"],
+                    moneda=p["moneda"], url=url)
+        return True
+
+    def una(url: str):
+        """(url, estado, el producto leído o el motivo del error). La página se lee en el hilo: lo que
+        espera su turno es el producto, no los ~170 KB de HTML."""
+        estado, texto = pedir(url)
+        return url, estado, (ls.producto_php(texto) if estado == "ok" else texto)
+
+    fallaron: list[tuple[str, str]] = []
+    with ThreadPoolExecutor(max_workers=_SITEMAP_HILOS) as ex:
+        for i, (url, estado, dato) in enumerate(ex.map(una, urls), 1):
+            if not leer(url, estado, dato):
+                fallaron.append((url, dato))
+            if i % 500 == 0:
+                log.info("%s: %s de %s páginas, %s productos", cadena, f"{i:,}", f"{len(urls):,}",
+                         f"{len(escritos):,}")
+    # Una vuelta más por lo que falló, después de una pausa: suele ser el sitio lento.
+    if fallaron:
+        log.info("%s: reintento %d páginas que no contestaron", cadena, len(fallaron))
+        time.sleep(20)
+        otra_vez, fallaron = fallaron, []
+        for url, _ in otra_vez:
+            url, estado, dato = una(url)
+            if not leer(url, estado, dato):
+                fallaron.append((url, dato))
+    for url, motivo in fallaron:
+        salida.fallido(f"página {url.split('/catalogo/', 1)[-1].strip('/')} ({motivo or 'no contestó'})")
+    if fallaron:
+        log.warning("%s: %d páginas no salieron ni reintentando", cadena, len(fallaron))
+    if no_es_producto:
+        log.warning("%s: %d páginas del sitemap no se leen como un producto (¿cambió la página?), por ejemplo %s",
+                    cadena, len(no_es_producto), no_es_producto[0])
+    publica = len(urls) - len(sin_pagina)
+    salida.fin = "limite" if limite_paginas else "natural"
+    salida.extra = {"paginas_sitemap": len(urls), "sin_pagina": len(sin_pagina),
+                    "no_es_producto": len(no_es_producto), "productos": len(escritos)}
+    log.info("%s: %s productos distintos con precio; %s páginas leídas (%s con precio) de %s que existen "
+             "(%s ya no están)", cadena, f"{len(escritos):,}", f"{vistas:,}", f"{con_precio:,}", f"{publica:,}",
+             f"{len(sin_pagina):,}")
+    if not limite_paginas and vistas < publica * _UMBRAL:
+        log.warning("%s: leyó %s de %s páginas de producto", cadena, f"{vistas:,}", f"{publica:,}")
+    salida.medir(publica, vistas, con_precio, "páginas de producto",
+                 "las páginas /catalogo/ de su sitemap.xml que existen")
+
+
 # ── Orquestador ───────────────────────────────────────────────────────────
 
 def _actualizar_resumen(carpeta: Path, cadena: str, salida: Salida, estado: str = "terminó",
@@ -1541,7 +1789,6 @@ def cadenas_disponibles(cache: Path, limite: int | None) -> dict:
         "ElDorado":  lambda s: bajar_eldorado(s, limite),
         "LOi":       lambda s: bajar_loi(s),
         "FarmaShop": lambda s: bajar_magento(s, "FarmaShop", ls._FARMASHOP_BASE, limite),
-        "Botiga":    lambda s: bajar_magento(s, "Botiga", ls._BOTIGA_BASE, limite),
         "Pigalle":   lambda s: bajar_magento(s, "Pigalle", ls._PIGALLE_BASE, limite),
         "Electrohogar": lambda s: bajar_woocommerce(s, "Electrohogar", "https://electrohogar.uy", limite),
         "CoverCompany": lambda s: bajar_shopify(s, "CoverCompany", "https://covercompany.com.uy", limite),
@@ -1550,6 +1797,16 @@ def cadenas_disponibles(cache: Path, limite: int | None) -> dict:
         "ElClon":    lambda s: bajar_fenicio(s, "ElClon", ls.ELCLON_BASE, limite),
         "Mosca":     lambda s: bajar_magento(s, "Mosca", ls._MOSCA_BASE, limite),
         "Divino":    lambda s: bajar_fenicio(s, "Divino", ls.DIVINO_BASE, limite),
+        # Las del 09/12/2026, en el orden de los lunes (veredicto_scrapeo.CADENAS). La
+        # clave (el archivo, --cadenas, resumen.json) va sin espacios ni tildes; las
+        # filas, con el nombre de Buscar precios.
+        "Botiga":    lambda s: bajar_magento(s, "Botiga", ls._BOTIGA_BASE, limite),
+        "DIMM":      lambda s: bajar_fenicio(s, "DIMM", ls.FENICIO["DIMM"], limite),
+        "Stienda":   lambda s: bajar_fenicio(s, "Stienda", ls.FENICIO["Stienda"], limite),
+        "ZonaTecno": lambda s: bajar_fenicio(s, "Zona Tecno", ls.FENICIO["Zona Tecno"], limite),
+        "AMV":       lambda s: bajar_fenicio(s, "AMV", ls.FENICIO["AMV"], limite),
+        "Fama":      lambda s: bajar_sitemap(s, "Fama", ls.FAMA_BASE, limite),
+        "EstacionHogar": lambda s: bajar_sitemap(s, "Estación Hogar", ls.ESTACIONHOGAR_BASE, limite),
     }
 
 
@@ -1674,9 +1931,9 @@ def _correr(args) -> int:
     carpeta.mkdir(parents=True, exist_ok=True)
     cache = carpeta / "cache"
     disponibles = cadenas_disponibles(cache, args.limite_paginas)
-    # Botiga solo si se la pide por nombre: su Magento devuelve exactamente el
-    # mismo catálogo que FarmaShop, y con las dos el informe cuenta todo dos veces.
-    elegidas = args.cadenas or [c for c in disponibles if c != "Botiga"]
+    # Todas, también Botiga (09/12/2026): cada una se baja por su propio árbol de
+    # categorías y ya no se cuenta nada dos veces (ver bajar_magento).
+    elegidas = args.cadenas or list(disponibles)
 
     cortadas = 0
     if not args.solo_excel:

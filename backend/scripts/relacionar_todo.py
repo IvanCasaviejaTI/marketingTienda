@@ -38,9 +38,15 @@ propia US$ 2 (US$ 127, ~12 h); los 53.058, US$ 222 (~22 h). Cruzar los
 1. **bajar**: el catálogo de cada cadena con los mismos scrapers del scrapeo
    total de los lunes (scrapeo_total.py), pero UNA fila por producto, con
    el precio de UNA sucursal de referencia fija de Montevideo por cadena
-   (REFERENCIA_GDU, REFERENCIA_TATA, REFERENCIA_ELDORADO). Si el producto no
-   está cargado en ella, va sin precio («No está cargado en esta sucursal»),
-   nunca con el de otra. Deja `<cadena>.jsonl` en D/cadenas.
+   (REFERENCIA_GDU, REFERENCIA_SUCURSAL). En Disco, Devoto y Géant, si el
+   producto no está cargado en ella, va sin precio («No está cargado en esta
+   sucursal»), nunca con el de otra. Ta-Ta y El Dorado se bajan con TODAS sus
+   sucursales (09/12/2026: solo con la de Montevideo, Ta-Ta tenía 8.201
+   productos y con las 15, 12.481; El Dorado sumó 383): si el producto no está
+   en la de referencia, va con el precio más repetido y la sucursal de donde
+   salió, como las demás cadenas. Al cargarlo en una lista, la plataforma lo
+   pide en la sucursal de la lista (relacionados.ajustar_a_referencia), y sin
+   precio si no está ahí. Deja `<cadena>.jsonl` en D/cadenas.
 2. **cruzar**: el feed de Tienda (con stock, código de barras y sección)
    contra esos catálogos. Primero el código de barras, sin los genéricos
    (cruce_masivo.codigos_genericos); después candidatos por palabras (para
@@ -86,24 +92,36 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 log = logging.getLogger("relacionar_todo")
 
-# Las de los lunes que tienen catálogo entero. Botiga repite el de FarmaShop.
-CADENAS = ["GDU", "Ta-Ta", "ElDorado", "FarmaShop", "Pigalle", "LOi", "Electrohogar", "CoverCompany",
+# Las de los lunes que tienen catálogo entero. Botiga, desde el 09/12/2026: el
+# scrapeo ya no la mezcla con FarmaShop (cada una por su árbol), y sin ella sus
+# televisores y heladeras se perdían. DIMM, Stienda, Zona Tecno, AMV, Fama y
+# Estación Hogar (también enteras los lunes desde ese día) no van por defecto:
+# suman lo que cuesta la corrida con Doña Tina, y la ficha está en pausa hasta
+# que Ivan la libere. Se piden con --cadenas.
+CADENAS = ["GDU", "Ta-Ta", "ElDorado", "FarmaShop", "Botiga", "Pigalle", "LOi", "Electrohogar", "CoverCompany",
            "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino"]
 # UNA sucursal de referencia fija por cadena, de Montevideo (Ivan,
-# 03/12/2026): así la comparación con Tienda es pareja. Si el producto no
-# está cargado en ella (falta de stock, no lo venden ahí o no llegó), la
-# relación igual se propone, porque existe en la cadena, pero sin precio: la
-# pantalla dice «No está cargado en esta sucursal». Nunca se toma el precio
-# de otra sucursal; el selector de la pestaña sirve para mirarlas.
-REFERENCIA_TATA = "Montevideo"
-REFERENCIA_ELDORADO = "eldoradouy2099"  # Montevideo
+# 03/12/2026): así la comparación con Tienda es pareja. Las mismas que usa la
+# pestaña cuando la lista no eligió otra (precio_por_sucursal.REFERENCIA_POR_DEFECTO).
 # Disco, Devoto y Géant son empresas distintas: cada una con su sucursal, su
-# precio y su fila. Las mismas que usa la pestaña cuando la lista no eligió
-# otra (precio_por_sucursal.REFERENCIA_POR_DEFECTO): Disco Fresh Market
-# Scoseria, Devoto Fresh Market Malvín y Géant Nuevocentro.
+# precio y su fila (Disco Fresh Market Scoseria, Devoto Fresh Market Malvín y
+# Géant Nuevocentro). Si el producto no está cargado en ella (falta de stock,
+# no lo venden ahí o no llegó), la relación igual se propone, porque existe en
+# la cadena, pero sin precio: la pantalla dice «No está cargado en esta
+# sucursal». Nunca se toma el precio de otra sucursal; el selector de la
+# pestaña sirve para mirarlas.
 from app.services.precio_por_sucursal import MIEMBROS_DE_GDU, REFERENCIA_POR_DEFECTO  # noqa: E402
 
 REFERENCIA_GDU = {t: REFERENCIA_POR_DEFECTO[t] for t in MIEMBROS_DE_GDU}
+# Ta-Ta (la región Montevideo) y El Dorado (Montevideo). Hasta el 09/12/2026 se
+# bajaban solo en esa sucursal, y lo que no estaba en Montevideo no existía
+# para el cruce: Ta-Ta tenía 8.201 productos y con sus 15 regiones son 12.481.
+# Ahora se bajan con todas: si el producto está en la de referencia, va con ese
+# precio; si no, con el más repetido y la sucursal de donde salió (la fila no
+# miente: dice de qué sucursal es). Al cargarlo en una lista, la plataforma lo
+# vuelve a pedir en la sucursal de la lista y, si no está ahí, queda «No está
+# cargado en esta sucursal» (relacionados.ajustar_a_referencia).
+REFERENCIA_SUCURSAL = {t: REFERENCIA_POR_DEFECTO[t] for t in ("Ta-Ta", "ElDorado")}
 
 # El orden de la corrida grande, por tandas (Ivan, 03/12/2026). No queda nada
 # afuera: Doña Tina mira tanda por tanda y el log dice cuánto costó cada una.
@@ -182,9 +200,10 @@ def _salida_de_referencia():
     class DeReferencia(st.Salida):
         """Como la Salida del scrapeo total, pero una fila por producto y
         cadena, con cuántas sucursales lo tienen. De Disco, Devoto y Géant,
-        la de su sucursal de referencia (fila_de_referencia); de las demás
-        (Ta-Ta y El Dorado ya se bajan solo en la de Montevideo; las tiendas
-        online no tienen sucursales), la del precio más repetido."""
+        la de su sucursal de referencia (fila_de_referencia); de Ta-Ta y El
+        Dorado, la de su sucursal de referencia si el producto está ahí y, si
+        no, la del precio más repetido (REFERENCIA_SUCURSAL); de las demás (las
+        tiendas online no tienen sucursales), la del precio más repetido."""
 
         def __init__(self, carpeta: Path, cadena: str):
             super().__init__(carpeta, cadena)
@@ -213,6 +232,8 @@ def _salida_de_referencia():
                     elif not g["filas"]:
                         g["filas"][None] = {**kw, "cadena": tienda}  # solo para saber qué producto es
                     return
+                if suc and suc == REFERENCIA_SUCURSAL.get(tienda):
+                    g["ref"] = {**kw, "cadena": tienda}
                 g["precios"][precio] += 1
                 actual = g["filas"].get(precio)
                 if actual is None or suc < str(actual.get("sucursal_id") or ""):
@@ -221,6 +242,7 @@ def _salida_de_referencia():
         def cerrar(self, exito: bool = True) -> None:
             self.n = 0
             sin_cargar: Counter = Counter()
+            fuera_de_la_ref: Counter = Counter()  # Ta-Ta y El Dorado: lo que no está en la de referencia
             for (tienda, _), g in self._grupos.items():
                 if tienda in REFERENCIA_GDU:
                     fila = fila_de_referencia(tienda, g["ref"], g["filas"].get(None))
@@ -228,27 +250,33 @@ def _salida_de_referencia():
                         continue
                     if g["ref"] is None:
                         sin_cargar[tienda] += 1
+                elif g["ref"] is not None:  # Ta-Ta y El Dorado, cuando está en la de referencia
+                    fila = dict(g["ref"])
                 else:
                     precio = g["precios"].most_common(1)[0][0]
                     fila = dict(g["filas"][precio])
+                    if tienda in REFERENCIA_SUCURSAL:
+                        fuera_de_la_ref[tienda] += 1
                 fila["sucursales"] = len(g["sucursales"] - {""}) or 1
                 self._f.write(json.dumps(fila, ensure_ascii=False) + "\n")
                 self.n += 1
             for tienda, n in sorted(sin_cargar.items()):
                 log.info("%s: %s productos no están cargados en su sucursal de referencia (%s): van sin precio",
                          tienda, f"{n:,}", REFERENCIA_GDU[tienda])
+            for tienda, n in sorted(fuera_de_la_ref.items()):
+                log.info("%s: %s productos no están en su sucursal de referencia (%s): van con el precio más "
+                         "repetido de las otras", tienda, f"{n:,}", REFERENCIA_SUCURSAL[tienda])
             super().cerrar(exito)
 
     return DeReferencia
 
 
 def bajar(carpeta: Path, cadenas: list[str]) -> int:
+    """Cada cadena con su scraper de los lunes, una fila por producto
+    (DeReferencia). Ta-Ta y El Dorado, con todas sus sucursales (09/12/2026:
+    antes solo con la de Montevideo, y se perdía lo que no estaba ahí)."""
     import scrapeo_total as st
-    from app.services.scraper import eldorado_rest as eldorado
-    from app.services.scraper import tata_graphql as tata
 
-    tata.SUCURSALES = [s for s in tata.SUCURSALES if s["nombre"] == REFERENCIA_TATA]
-    eldorado.SUCURSALES = [s for s in eldorado.SUCURSALES if s["id"] == REFERENCIA_ELDORADO]
     destino = carpeta / "cadenas"
     destino.mkdir(parents=True, exist_ok=True)
     disponibles = st.cadenas_disponibles(destino / "cache", None)
@@ -662,9 +690,9 @@ def propuestas(carpeta: Path) -> int:
 # inglesa». Una fila por SKU con el número propio de cada cadena: GDU, el
 # número de producto (el mismo en Disco, Devoto y Géant); Ta-Ta, el de la
 # variante (skuId, el del final del link); El Dorado, su referencia (RefId);
-# FarmaShop, su SKU; Farmacity, el skuId; San Roque, El Clon y Divino, el
-# código de Fenicio (codigoCompleto); las demás, el suyo.
-COLUMNAS_FICHA = ["GDU", "Ta-Ta", "ElDorado", "FarmaShop", "Pigalle", "LOi", "Electrohogar", "CoverCompany",
+# FarmaShop y Botiga, su SKU; Farmacity, el skuId; San Roque, El Clon y Divino,
+# el código de Fenicio (codigoCompleto); las demás, el suyo.
+COLUMNAS_FICHA = ["GDU", "Ta-Ta", "ElDorado", "FarmaShop", "Botiga", "Pigalle", "LOi", "Electrohogar", "CoverCompany",
                   "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino"]
 TITULO_COLUMNA = {"GDU": "GDU (Disco, Devoto, Géant)", "ElDorado": "El Dorado",
                   "SanRoque": "San Roque", "ElClon": "El Clon"}

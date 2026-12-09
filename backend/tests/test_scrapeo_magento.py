@@ -15,7 +15,10 @@ import scrapeo_total as st  # noqa: E402
 
 
 def _items(desde: int, hasta: int) -> list[dict]:
-    return [{"sku": f"P{i:04d}", "name": f"Producto {i}", "url_key": f"p-{i}",
+    # Con su página y sus categorías en la tienda: desde el 09/12/2026 FarmaShop deja afuera lo que no
+    # las tiene, que es de Botiga (tests/test_las_22_cadenas.py).
+    return [{"sku": f"P{i:04d}", "name": f"Producto {i}", "url_key": f"p-{i}", "url_rewrites": [{"url": f"p-{i}.html"}],
+             "categories": [{"id": 1}],
              "price_range": {"minimum_price": {"final_price": {"value": 100.0 + i},
                                                "regular_price": {"value": 100.0 + i}}}}
             for i in range(desde, hasta)]
@@ -75,7 +78,9 @@ def test_cada_categoria_en_una_sola_consulta_aunque_el_sitio_reordene(tmp_path, 
     assert all(p == 1 for _, _, p in sitio.pedidos)
     assert filas[0]["url"].startswith("https://farma.test/p-") and filas[0]["moneda"] == "UYU"
     # Lo que va a resumen.json: B1 falló una vez y salió en el reintento, así que no queda fallido.
-    assert salida.cobertura == {"unidad": "productos", "referencia": "total_count de la raíz (category_id 2)",
+    assert salida.cobertura == {"unidad": "productos",
+                                "referencia": "total_count de la raíz (category_id 2), sin lo que es de la otra "
+                                              "tienda (sin página o sin categorías en esta)",
                                 "publica": 1900, "vistos": 1900, "con_precio": 1900}
     assert salida.fallidos == [] and salida.fallidos_total == 0
 

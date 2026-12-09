@@ -6,7 +6,9 @@ haber 2 filas… Y si en la misma sucursal hay dos SKUs… que se llaman igual, 
 son dos productos… se dividen por fila». Pricing filtra por sucursal con el
 filtro de Excel, y eso solo anda si cada fila es una sola sucursal.
 
-- Un archivo por cadena: Disco, Devoto, Géant, Ta-Ta, El Dorado y FarmaShop.
+- Un archivo por cadena, de todas las que baja scrapeo_total.py (09/12/2026: antes
+  solo Disco, Devoto, Géant, Ta-Ta, El Dorado y FarmaShop). Las que no tienen
+  sucursales van con «Web (precio único)» en la columna Sucursal.
 - Una hoja «Precios» con filtro en todas las columnas y la primera fila fija, y
   una hoja «Sucursales» con las que trae ese archivo.
 - Excel aguanta 1.048.576 filas por hoja y el Storage de la plataforma, 50 MB
@@ -26,8 +28,8 @@ filtro de Excel, y eso solo anda si cada fila es una sola sucursal.
 
     python scripts/scrapeo_por_sucursal.py --dir /tmp/precios [--destino /tmp/precios/excel]
 
-Lee los JSONL de scrapeo_total.py (GDU, Ta-Ta, ElDorado, FarmaShop; comprimidos o
-no, jsonl_scrapeo.py) y deja en el destino los .xlsx e indice.json (cadena, archivo, sucursales, productos de
+Lee los JSONL de scrapeo_total.py (los de todas sus cadenas; comprimidos o no,
+jsonl_scrapeo.py) y deja en el destino los .xlsx e indice.json (cadena, archivo, sucursales, productos de
 cada sucursal, filas, MB).
 """
 from __future__ import annotations
@@ -53,14 +55,34 @@ import jsonl_scrapeo  # noqa: E402  (vive al lado; solo biblioteca estándar)
 
 log = logging.getLogger("por_sucursal")
 
-# (nombre en el Excel, JSONL de scrapeo_total, valor de «cadena» en sus filas)
+# (nombre en el Excel, JSONL de scrapeo_total, valor de «cadena» en sus filas).
+# Todas las de scrapeo_total.cadenas_disponibles, en el orden de los lunes
+# (veredicto_scrapeo.CADENAS); tests/test_scrapeo_por_sucursal.py controla que
+# no falte ninguna. Ivan (09/12/2026): «hoy quiero hacer un scrapeo total… y lo
+# haga por mi cuenta».
 CADENAS = [
     ("Disco", "GDU.jsonl", "Disco"),
     ("Devoto", "GDU.jsonl", "Devoto"),
     ("Géant", "GDU.jsonl", "Geant"),
     ("Ta-Ta", "Ta-Ta.jsonl", "Ta-Ta"),
     ("El Dorado", "ElDorado.jsonl", "ElDorado"),
+    ("LOi", "LOi.jsonl", "LOi"),
     ("FarmaShop", "FarmaShop.jsonl", "FarmaShop"),
+    ("Pigalle", "Pigalle.jsonl", "Pigalle"),
+    ("Electrohogar", "Electrohogar.jsonl", "Electrohogar"),
+    ("Cover Company", "CoverCompany.jsonl", "CoverCompany"),
+    ("Farmacity", "Farmacity.jsonl", "Farmacity"),
+    ("San Roque", "SanRoque.jsonl", "SanRoque"),
+    ("El Clon", "ElClon.jsonl", "ElClon"),
+    ("Mosca", "Mosca.jsonl", "Mosca"),
+    ("Divino", "Divino.jsonl", "Divino"),
+    ("Botiga", "Botiga.jsonl", "Botiga"),
+    ("DIMM", "DIMM.jsonl", "DIMM"),
+    ("Stienda", "Stienda.jsonl", "Stienda"),
+    ("Zona Tecno", "ZonaTecno.jsonl", "Zona Tecno"),
+    ("AMV", "AMV.jsonl", "AMV"),
+    ("Fama", "Fama.jsonl", "Fama"),
+    ("Estación Hogar", "EstacionHogar.jsonl", "Estación Hogar"),
 ]
 SIN_SUCURSAL = "Web (precio único)"
 # Lo más que entra en una hoja de Excel (1.048.576 filas, con el encabezado):

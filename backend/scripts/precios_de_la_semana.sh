@@ -36,20 +36,24 @@ set -u
 DIR="${1:-/tmp/precios}"
 # Las cadenas de los lunes. La misma lista está en veredicto_scrapeo.py
 # (CADENAS) y en el liviano: tests/test_precios_de_la_semana_sh.py lo controla.
-TODAS="GDU Ta-Ta ElDorado LOi FarmaShop Pigalle Electrohogar CoverCompany Farmacity SanRoque ElClon Mosca Divino"
+# Desde el 09/12/2026, las 22 de Buscar precios (GDU son Disco, Devoto y Géant).
+TODAS="GDU Ta-Ta ElDorado LOi FarmaShop Pigalle Electrohogar CoverCompany Farmacity SanRoque ElClon Mosca Divino Botiga DIMM Stienda ZonaTecno AMV Fama EstacionHogar"
 LISTA="${CADENAS:-$TODAS}"
 # Topes (estimado del 01/12/2026: la corrida entera, 1 a 2 horas). GDU baja
 # ~66.000 productos × 72 sucursales (~30 min); FarmaShop tiene páginas de 10
 # a 25 s (30 a 75 min); las demás son chicas. Las cinco del 07/12/2026,
 # medidas desde una PC: Farmacity 2 min, Mosca 12 (el catálogo y después la
 # moneda de cada producto), Divino 3, San Roque 7 y El Clon 11 (estas dos van
-# de a una página de 12: ~640 y ~1.000 páginas, en un sitio lento). Con todos
-# los topes, el peor caso es ~7 h 25.
+# de a una página de 12: ~640 y ~1.000 páginas, en un sitio lento). Las siete
+# del 09/12/2026, desde una PC: Botiga 4 min, DIMM, Zona Tecno y AMV ~1,5 cada
+# una, Stienda menos de 1, Fama ~5 y Estación Hogar ~6 (una página por
+# producto, ocho a la vez). Con todos los topes, el peor caso es ~10 h.
 # TOPE_POR_CADENA pisa todos (para probar).
 tope() {
   if [ -n "${TOPE_POR_CADENA:-}" ]; then echo "$TOPE_POR_CADENA"; return; fi
   case "$1" in GDU) echo 60m ;; FarmaShop) echo 90m ;; ElDorado) echo 45m ;; Ta-Ta) echo 30m ;;
-    ElClon) echo 40m ;; SanRoque) echo 30m ;; Mosca) echo 30m ;; *) echo 20m ;; esac
+    ElClon) echo 40m ;; SanRoque) echo 30m ;; Mosca) echo 30m ;; Fama) echo 30m ;; EstacionHogar) echo 30m ;;
+    *) echo 20m ;; esac
 }
 cd "$(dirname "$0")/.."
 mkdir -p "$DIR"
@@ -134,7 +138,7 @@ else
   echo "=== Excel liviano $(date +%H:%M:%S)"
   "$PY" scripts/scrapeo_liviano.py --dir "$DIR" > "$DIR/liviano.log" 2>&1 || echo "!!! no se pudo armar el Excel liviano (ver liviano.log)"
   # Para pricing (Ivan, 02/12/2026): una fila por producto y sucursal, un Excel por
-  # cadena (GDU, Ta-Ta, El Dorado, FarmaShop), en partes de menos de 50 MB.
+  # cadena (todas las de TODAS desde el 09/12/2026), en partes de menos de 50 MB.
   echo "=== Excel por sucursal $(date +%H:%M:%S)"
   "$PY" scripts/scrapeo_por_sucursal.py --dir "$DIR" > "$DIR/por_sucursal.log" 2>&1 || echo "!!! no se pudo armar el Excel por sucursal (ver por_sucursal.log)"
   # Y se suben al Storage de la plataforma, con un link de 7 días cada uno y el

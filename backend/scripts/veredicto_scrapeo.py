@@ -77,9 +77,13 @@ MINIMO_CON_PRECIO = 0.80
 # dice que publica (si eso baja, ¿cambió cómo se mide?).
 TOLERANCIA_CONTRA_EL_LUNES = 0.01
 # Las cadenas de los lunes: la misma lista que precios_de_la_semana.sh (TODAS) y
-# que el liviano (lo controla tests/test_precios_de_la_semana_sh.py).
+# que el liviano (lo controla tests/test_precios_de_la_semana_sh.py). Desde el
+# 09/12/2026, las 22 de Buscar precios (GDU son Disco, Devoto y Géant): Botiga
+# por su propio árbol, separada de FarmaShop; DIMM, Stienda, Zona Tecno y AMV por
+# el listado de Fenicio; Fama y Estación Hogar por las páginas de su sitemap.
 CADENAS = ["GDU", "Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Pigalle", "Electrohogar", "CoverCompany",
-           "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino"]
+           "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino",
+           "Botiga", "DIMM", "Stienda", "ZonaTecno", "AMV", "Fama", "EstacionHogar"]
 # El control de precios de los lunes (verificar_precios.py). Ivan, 09/12/2026: «lo más importante es que
 # los precios correspondan realmente a los precios que se muestran en la web». Unos productos de cada cadena,
 # consultados en vivo con el código del chequeo diario: si alguno tiene otro precio (u otra moneda), la
@@ -119,6 +123,12 @@ DOMINIOS = {
     "ElClon": ["www.elclon.com.uy"],
     "Mosca": ["www.mosca.com.uy"],
     "Divino": ["www.divino.com.uy"],
+    "DIMM": ["www.dimm.com.uy"],
+    "Stienda": ["stienda.uy"],
+    "ZonaTecno": ["www.zonatecno.com.uy"],
+    "AMV": ["amvstore.com.uy"],
+    "Fama": ["www.fama.com.uy"],
+    "EstacionHogar": ["www.estacionhogar.uy"],
 }
 SECUNDARIOS = {
     "www.disco.com.uy": {"cotizacion"},
@@ -133,7 +143,8 @@ SECUNDARIOS_CON_403 = {
 }
 # Las que no dicen cuántos productos tienen: completas si la lista terminó sola.
 SIN_REFERENCIA = {"CoverCompany"}
-NOMBRES = {"ElDorado": "El Dorado", "SanRoque": "San Roque", "ElClon": "El Clon", "todas": "Todas las cadenas"}
+NOMBRES = {"ElDorado": "El Dorado", "SanRoque": "San Roque", "ElClon": "El Clon", "ZonaTecno": "Zona Tecno",
+           "EstacionHogar": "Estación Hogar", "todas": "Todas las cadenas"}
 
 COMPLETA = "COMPLETA"
 YA_CONOCIDO = "YA CONOCIDO"
@@ -364,7 +375,8 @@ def _normalizar(texto: str) -> str:
     t = re.sub(r"'[^']*'", "<x>", t)
     t = re.sub(r"0x[0-9a-fA-F]+", "<hex>", t)
     t = re.sub(r"\d+", "<n>", t)
-    for c in sorted(set(CADENAS) | {"Botiga"}, key=len, reverse=True):
+    # Con el nombre que dicen sus avisos («Zona Tecno: la página 3 no contestó»), no solo la clave.
+    for c in sorted(set(CADENAS) | {NOMBRES.get(c, c) for c in CADENAS}, key=len, reverse=True):
         t = t.replace(c, "<cadena>")
     return t.strip()
 
@@ -744,8 +756,9 @@ def reproducir(cadena: str, pedido: str = "<pedido.md>") -> str:
                 "mkdir -p /tmp/soporte/repro-todas && LIMITE_PAGINAS=1 SOLO_BAJAR=1 nohup bash "
                 "backend/scripts/precios_de_la_semana.sh /tmp/soporte/repro-todas > /tmp/soporte/repro-todas/corrida.log 2>&1 &\n"
                 "python3 backend/scripts/veredicto_scrapeo.py --dir /tmp/soporte/repro-todas")
-    nota = ("# FarmaShop le contestó 403 a la nube (01/12/2026): diagnosticá si sigue; Magento se prueba con Pigalle\n"
-            if cadena == "FarmaShop" else "")
+    nota = (f"# {cadena} le contestó 403 a la nube (01/12/2026, el mismo servidor de FarmaShop y Botiga): "
+            "diagnosticá si sigue; Magento se prueba con Pigalle\n"
+            if cadena in ("FarmaShop", "Botiga") else "")
     return (f"{nota}mkdir -p /tmp/soporte/repro && CADENAS=\"{cadena}\" SOLO_BAJAR=1 PYTHON=/tmp/venv/bin/python "
             "nohup bash backend/scripts/precios_de_la_semana.sh /tmp/soporte/repro > /tmp/soporte/repro/corrida.log 2>&1 &\n"
             f"python3 backend/scripts/veredicto_scrapeo.py --dir /tmp/soporte/repro --cadenas {cadena} --comparar {pedido}")

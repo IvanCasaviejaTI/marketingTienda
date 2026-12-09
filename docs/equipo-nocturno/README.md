@@ -188,11 +188,16 @@ estadística.
 
 **Los lunes, los precios de la competencia** (Ivan, 01/12/2026). Desde el
 08/12/2026 el scrapeo total lo corre el **servidor de la plataforma**, los
-lunes a las 4 de la mañana (`app/services/precios_semana.py`, que lanza
-`backend/scripts/precios_en_la_plataforma.py` en un proceso aparte): desde la
+lunes a las 0 (`app/services/precios_semana.py`, que lanza
+`backend/scripts/precios_en_la_plataforma.py` en un proceso aparte; un admin
+también la puede pedir cuando quiera: `POST /precios-semana/correr`): desde la
 nube FarmaShop y Botiga contestan 403, y desde el servidor no (Ivan: «la idea
 no es seguir bajando desde la nube, la idea es utilizar los scrapers que ya
-tenemos»). Son los mismos scripts de siempre, cadena por cadena; lo que deja
+tenemos»). Desde el 09/12/2026 baja las **22 cadenas** de Buscar precios
+(Ivan: «el día de mañana yo diga "hoy quiero hacer un scrapeo total" y lo
+haga por mi cuenta… todos los lunes se va a hacer solo»): Botiga, separada de
+FarmaShop; DIMM, Stienda, Zona Tecno y AMV; y Fama y Estación Hogar, página por
+página. Son los mismos scripts de siempre, cadena por cadena; lo que deja
 (el resumen, el veredicto, los links, el bloque de archivos y el Excel
 liviano) lo baja la rutina «Escuadrón Lechuza: precios de la semana» con la
 cuenta de Valentina (`backend/scripts/plataforma_precios.py`, permiso
@@ -222,10 +227,9 @@ diario de las listas: si alguno tiene otro precio que la web, la cadena sale
 HAY QUE ARREGLAR y abre su pedido. A las 7 le manda a
 pricing el mail con los links (el bloque lo arma
 `backend/scripts/archivos_del_mail.py`) y el Excel liviano adjunto
-(`backend/scripts/scrapeo_liviano.py`, una fila por producto y cadena): es lo
-único que trae las cadenas de precio único que no tienen Excel por sucursal
-(LOi, Pigalle, Electrohogar, CoverCompany, Farmacity, San Roque, El Clon, Mosca y
-Divino) y, si la subida falla, va solo. Con
+(`backend/scripts/scrapeo_liviano.py`, una fila por producto y cadena; desde el
+09/12/2026 todas las cadenas tienen además su Excel por sucursal, las de precio
+único con «Web (precio único)» en la sucursal) y, si la subida falla, va solo. Con
 Ivan en copia. A quién va está en las instrucciones de la rutina, no acá. Si
 Ivan tiene que hacer algo (un dominio para la red del entorno, la clave del
 Storage), va un mail aparte, solo a él. Necesita que la red del entorno deje
