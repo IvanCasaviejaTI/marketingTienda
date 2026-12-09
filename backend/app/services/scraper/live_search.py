@@ -48,6 +48,7 @@ import re
 import threading
 import time
 import urllib.parse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import replace
 from datetime import datetime
@@ -160,6 +161,47 @@ def _falla_de_todas(errores: list, total: int) -> "FallaDeCadena | None":
 
 _GDU_MAX_PAGES = 20  # tope de seguridad: 20 páginas x 100 = 2000 productos por término
 _MIN_SCORE     = 55.0  # threshold mínimo de relevancia (0-100)
+
+
+# ── Cuántas búsquedas a la vez, y la búsqueda liviana ─────────────────────────
+# Ivan (09/12/2026): «Buscar gemelos» tiró el servidor dos veces (Render: 512 MB
+# y 0,1 de CPU; si /health no contesta en 5 s, lo reinicia). Un pedido buscaba
+# 3 frases en 19 cadenas a la vez, cada cadena con sus propios hilos (15
+# sucursales de Ta-Ta, 17 de El Dorado…): cientos de conexiones y de respuestas
+# abiertas juntas. Desde ese día:
+# - Nunca hay más de BUSQUEDAS_A_LA_VEZ búsquedas de una cadena andando en todo
+#   el proceso (una búsqueda = un término en una cadena), vengan de donde vengan
+#   (gemelos, Buscar precios, Doña Tina, parecidos): las demás esperan su turno.
+# - La búsqueda «liviana» (la de gemelos) usa pocos hilos adentro de cada cadena
+#   (HILOS_LIVIANA) y en GDU junta enseguida las 72 sucursales de un producto en
+#   un registro (ver buscar_gdu). Buscar precios sigue con todas las sucursales.
+BUSQUEDAS_A_LA_VEZ = 4
+# Con 3, las 17 sucursales de El Dorado eran 6 vueltas de pedidos (13 s); cada
+# hilo de más pesa poco desde que hay un solo contexto TLS (app/core/contexto_tls.py).
+HILOS_LIVIANA = 5
+_turnos = threading.BoundedSemaphore(BUSQUEDAS_A_LA_VEZ)
+# Si la búsqueda que corre en este hilo es la liviana (lo pone _con_turno).
+_modo = threading.local()
+
+
+def _es_liviana() -> bool:
+    return bool(getattr(_modo, "liviana", False))
+
+
+def _hilos(cuantos: int) -> int:
+    """Los hilos para los pedidos de adentro de una cadena: `cuantos`, o
+    HILOS_LIVIANA como mucho en la búsqueda liviana."""
+    return max(1, min(cuantos, HILOS_LIVIANA) if _es_liviana() else cuantos)
+
+
+def _con_turno(fn, args: tuple, liviana: bool = False):
+    """Corre la búsqueda de una cadena cuando hay turno (BUSQUEDAS_A_LA_VEZ)."""
+    with _turnos:
+        _modo.liviana = liviana
+        try:
+            return fn(*args)
+        finally:
+            _modo.liviana = False
 
 
 def _es_codigo(term: str) -> bool:
@@ -276,7 +318,7 @@ def buscar_tata(term: str) -> list[ProductRecord]:
         with lock:
             records.extend(parsed)
 
-    with ThreadPoolExecutor(max_workers=len(tata.SUCURSALES)) as ex:
+    with ThreadPoolExecutor(max_workers=_hilos(len(tata.SUCURSALES))) as ex:
         list(ex.map(_una, tata.SUCURSALES))
 
     falla = _falla_de_todas(errores, len(tata.SUCURSALES))
@@ -321,7 +363,7 @@ def buscar_eldorado(term: str) -> list[ProductRecord]:
         with lock:
             records.extend(parsed)
 
-    with ThreadPoolExecutor(max_workers=len(eldorado.SUCURSALES)) as ex:
+    with ThreadPoolExecutor(max_workers=_hilos(len(eldorado.SUCURSALES))) as ex:
         list(ex.map(_una, eldorado.SUCURSALES))
 
     falla = _falla_de_todas(errores, len(eldorado.SUCURSALES))
@@ -372,7 +414,44 @@ def buscar_farmacity(term: str) -> list[ProductRecord]:
 
 # ── GDU (Disco / Devoto / Géant) ───────────────────────────────────────────────
 
+# La búsqueda liviana (la de gemelos): los precios de GDU vienen de todas las
+# sucursales juntas (~72 por producto, ~27 KB de respuesta por producto), así
+# que «detergente dosificador» eran 302 productos, 3 respuestas de ~3 MB y
+# 24.302 registros (medido el 09/12/2026). En la liviana se piden los
+# GDU_PRODUCTOS_LIVIANA más parecidos al término, de a GDU_LOTE_LIVIANO, hasta
+# GDU_PAGINAS_LIVIANA páginas del catálogo por palabra, y cada lote se junta
+# enseguida en un registro por producto (juntar_por_producto).
+GDU_PAGINAS_LIVIANA = 8
+GDU_PRODUCTOS_LIVIANA = 100
+GDU_LOTE_LIVIANO = 50
+
+
+def juntar_por_producto(records: list[ProductRecord]) -> list[ProductRecord]:
+    """Un registro por producto y cadena, con en cuántas sucursales está
+    (`sucursales`): el de la sucursal de referencia (la que sigue una lista
+    relacionada, precio_por_sucursal.referencia_de) si lo tiene cargado; si
+    no, el del precio más repetido (si empatan, la sucursal de número más
+    bajo), como elige relacionados.agrupar. El precio de cada sucursal no se
+    pierde: el selector de la tarjeta lo pide en vivo (precio_por_sucursal)."""
+    from app.services.precio_por_sucursal import referencia_de
+
+    grupos: dict[tuple, list[ProductRecord]] = {}
+    for r in records:
+        grupos.setdefault((r.tienda, r.sku), []).append(r)
+    salida = []
+    for (tienda, _), filas in grupos.items():
+        ref = referencia_de(tienda)
+        elegido = next((r for r in filas if str(r.sucursal_id or "") == ref), None)
+        if elegido is None:
+            precios = Counter(r.precio for r in filas)
+            mas_comun = precios.most_common(1)[0][0]
+            elegido = min((r for r in filas if r.precio == mas_comun), key=lambda r: str(r.sucursal_id or ""))
+        salida.append(replace(elegido, sucursales=len({r.sucursal_id for r in filas if r.sucursal_id}) or 1))
+    return salida
+
+
 def buscar_gdu(term: str, cache_dir: Path = _DATA_DIR) -> list[ProductRecord]:
+    liviana     = _es_liviana()
     jwt         = gdu._get_jwt(cache_dir)
     session     = gdu._build_session(jwt)
     branch_meta = gdu._load_branch_meta()
@@ -427,7 +506,7 @@ def buscar_gdu(term: str, cache_dir: Path = _DATA_DIR) -> list[ProductRecord]:
                 break
             consultas["ok"] += 1
             if total_pages is None:
-                total_pages = min(data.get("totalPageCount", 1), _GDU_MAX_PAGES)
+                total_pages = min(data.get("totalPageCount", 1), GDU_PAGINAS_LIVIANA if liviana else _GDU_MAX_PAGES)
             for item in data.get("items", []):
                 _registrar_item(item)
             if page >= total_pages:
@@ -468,10 +547,12 @@ def buscar_gdu(term: str, cache_dir: Path = _DATA_DIR) -> list[ProductRecord]:
     # Filtrar por relevancia ANTES del batch de precios — cada llamada de precios
     # cuesta una request a la API de GDU; descartar irrelevantes aquí ahorra tiempo.
     if not _es_codigo(term_clean):
-        product_ids = [
-            pid for pid in product_ids
-            if score_match(names.get(pid, ""), term_clean) >= _MIN_SCORE
-        ]
+        puntajes = {pid: score_match(names.get(pid, ""), term_clean) for pid in product_ids}
+        product_ids = [pid for pid in product_ids if puntajes[pid] >= _MIN_SCORE]
+        if liviana and len(product_ids) > GDU_PRODUCTOS_LIVIANA:
+            # Los más parecidos (si empatan, los primeros), en el orden de siempre.
+            quedan = set(sorted(product_ids, key=lambda pid: -puntajes[pid])[:GDU_PRODUCTOS_LIVIANA])
+            product_ids = [pid for pid in product_ids if pid in quedan]
 
     # Solo se pide la cotización si de verdad hay algún producto en dólares en
     # este batch — la gran mayoría de búsquedas no la necesita. Es la del sitio,
@@ -479,9 +560,19 @@ def buscar_gdu(term: str, cache_dir: Path = _DATA_DIR) -> list[ProductRecord]:
     tasas = gdu.tasas_gdu(cache_dir) if precio_dolar_ids else None
 
     api_records: list[ProductRecord] = []
-    for i in range(0, len(product_ids), gdu._PRICE_BATCH):
-        batch = product_ids[i:i + gdu._PRICE_BATCH]
+    lote = GDU_LOTE_LIVIANO if liviana else gdu._PRICE_BATCH
+    for i in range(0, len(product_ids), lote):
+        batch = product_ids[i:i + lote]
         price_records = gdu._get_prices_batch(session, batch)
+        if liviana:
+            del_lote: list[ProductRecord] = []
+            gdu._parse_prices(
+                price_records, names, barcodes, categorias, branch_meta, del_lote,
+                precio_dolar_ids=precio_dolar_ids, tasas=tasas,
+            )
+            del price_records
+            api_records.extend(juntar_por_producto(del_lote))
+            continue
         gdu._parse_prices(
             price_records, names, barcodes, categorias, branch_meta, api_records,
             precio_dolar_ids=precio_dolar_ids, tasas=tasas,
@@ -635,7 +726,7 @@ def _monedas_en_vivo(base_url: str, tienda: str, skus: list[str]) -> dict[str, s
             log.warning("%s: no se supo la moneda de %d productos — %s", tienda, len(lote), exc)
             errores.append(exc)
 
-    with ThreadPoolExecutor(max_workers=min(len(lotes), 6) or 1) as ex:
+    with ThreadPoolExecutor(max_workers=_hilos(min(len(lotes), 6) or 1)) as ex:
         list(ex.map(uno, lotes))
     if lotes and len(errores) == len(lotes):
         raise falla_de(errores[0])
@@ -787,7 +878,7 @@ def _buscar_magento(
 
     # Resolver URLs en paralelo — cada HEAD es independiente y con timeout corto,
     # así que un lote de N productos no cuesta N veces la latencia de a uno.
-    with ThreadPoolExecutor(max_workers=_MAGENTO_VERIFY_WORKERS) as ex:
+    with ThreadPoolExecutor(max_workers=_hilos(_MAGENTO_VERIFY_WORKERS)) as ex:
         resueltos = list(ex.map(
             lambda uk: _resolver_url_magento(uk, base_url, tienda_nombre, base_alternativo, tienda_alternativa)
                        if uk else (base_url, tienda_nombre),
@@ -1090,7 +1181,7 @@ def buscar_covercompany(term: str) -> list[ProductRecord]:
         regs = registros_shopify(prod, "CoverCompany", COVERCOMPANY_BASE) if prod else []
         return [replace(rec, relevancia=score) for rec in regs], None
 
-    with ThreadPoolExecutor(max_workers=min(len(candidatos), _SHOPIFY_HILOS)) as ex:
+    with ThreadPoolExecutor(max_workers=_hilos(min(len(candidatos), _SHOPIFY_HILOS))) as ex:
         resultados = list(ex.map(uno, candidatos))
     errores = [e for _, e in resultados if e is not None]
     if len(errores) == len(candidatos):
@@ -1231,7 +1322,7 @@ def _con_el_precio_de_la_ficha(records: list[ProductRecord], tienda: str) -> lis
         return replace(rec, precio=de_la_ficha.precio, precio_lista=de_la_ficha.precio_lista,
                        moneda=de_la_ficha.moneda), None
 
-    with ThreadPoolExecutor(max_workers=min(len(records), _FENICIO_FICHA_HILOS)) as ex:
+    with ThreadPoolExecutor(max_workers=_hilos(min(len(records), _FENICIO_FICHA_HILOS))) as ex:
         resultados = list(ex.map(uno, records))
     errores = [e for _, e in resultados if e is not None]
     if errores and len(errores) == len(records):
@@ -1852,25 +1943,37 @@ def buscar_todas_con_fallas(
     term: str,
     cache_dir: Path = _DATA_DIR,
     cadenas: list[str] | None = None,
+    liviana: bool = False,
 ) -> tuple[dict[str, list[ProductRecord]], dict[str, FallaDeCadena]]:
     """Busca `term` en las cadenas seleccionadas en paralelo (todas las de
-    _CADENAS_DEFAULT si `cadenas` es None — ver _CADENAS_OPT_IN). Devuelve
-    ({cadena: [ProductRecord, ...]}, {cadena: FallaDeCadena}): las que
-    contestaron (aunque sea sin nada) y, aparte, las que no. Nunca lanza."""
+    _CADENAS_DEFAULT si `cadenas` es None — ver _CADENAS_OPT_IN), de a
+    BUSQUEDAS_A_LA_VEZ en todo el proceso. Devuelve ({cadena: [ProductRecord,
+    ...]}, {cadena: FallaDeCadena}): las que contestaron (aunque sea sin nada)
+    y, aparte, las que no. Nunca lanza. `liviana`: la de gemelos (ver
+    BUSQUEDAS_A_LA_VEZ)."""
     seleccion = set(cadenas) if cadenas is not None else set(_CADENAS_DEFAULT)
     activas = {c: t for c, t in _tareas_disponibles(term, cache_dir).items() if c in seleccion}
 
     resultados: dict[str, list[ProductRecord]] = {}
     fallas: dict[str, FallaDeCadena] = {}
+
+    def anotar(cadena: str, hacer) -> None:
+        try:
+            resultados[cadena] = hacer()
+            log.info("live_search: %s — %d registros para '%s'", cadena, len(resultados[cadena]), term)
+        except Exception as exc:
+            fallas[cadena] = falla_de(exc)
+            log.warning("live_search: %s no respondió — %s", cadena, fallas[cadena])
+
+    if len(activas) == 1:
+        # Una sola cadena (gemelos busca de a una): en este hilo, sin abrir otro.
+        cadena, (fn, args) = next(iter(activas.items()))
+        anotar(cadena, lambda: _con_turno(fn, args, liviana))
+        return resultados, fallas
     with ThreadPoolExecutor(max_workers=max(len(activas), 1)) as ex:
-        futs = {cadena: ex.submit(fn, *args) for cadena, (fn, args) in activas.items()}
+        futs = {cadena: ex.submit(_con_turno, fn, args, liviana) for cadena, (fn, args) in activas.items()}
         for cadena, fut in futs.items():
-            try:
-                resultados[cadena] = fut.result()
-                log.info("live_search: %s — %d registros para '%s'", cadena, len(resultados[cadena]), term)
-            except Exception as exc:
-                fallas[cadena] = falla_de(exc)
-                log.warning("live_search: %s no respondió — %s", cadena, fallas[cadena])
+            anotar(cadena, fut.result)
 
     return resultados, fallas
 
@@ -1895,7 +1998,7 @@ def buscar_todas_streaming(term: str, cache_dir: Path = _DATA_DIR, cadenas: list
     activas = {c: t for c, t in _tareas_disponibles(term, cache_dir).items() if c in seleccion}
 
     with ThreadPoolExecutor(max_workers=max(len(activas), 1)) as ex:
-        futs = {ex.submit(fn, *args): cadena for cadena, (fn, args) in activas.items()}
+        futs = {ex.submit(_con_turno, fn, args): cadena for cadena, (fn, args) in activas.items()}
         for fut in as_completed(futs):
             cadena = futs[fut]
             try:
@@ -1929,7 +2032,7 @@ def probar_cadena(cadena: str, termino: str | None = None, cache_dir: Path = _DA
         raise ValueError(f"No conozco la cadena {cadena!r}")
     fn, args = tareas[cadena]
     try:
-        records = fn(*args)
+        records = _con_turno(fn, args)
     except Exception as exc:
         return {"cadena": cadena, "anda": False, "productos": 0, **falla_de(exc).como_dict()}
     return {"cadena": cadena, "anda": True, "productos": len(records)}
@@ -1950,8 +2053,9 @@ _cache_lock = threading.Lock()
 _cache: dict[tuple, tuple[float, dict]] = {}
 
 
-def _cache_key(term: str, cadenas: list[str]) -> tuple:
-    return (term.strip().lower(), tuple(sorted(cadenas)))
+def _cache_key(term: str, cadenas: list[str], liviana: bool = False) -> tuple:
+    # La liviana trae otra cosa (GDU, un registro por producto): va aparte.
+    return (term.strip().lower(), tuple(sorted(cadenas))) + (("liviana",) if liviana else ())
 
 
 def _cache_get(key: tuple) -> dict | None:
@@ -1978,17 +2082,18 @@ def buscar_todas_cached_con_fallas(
     term: str,
     cache_dir: Path = _DATA_DIR,
     cadenas: list[str] | None = None,
+    liviana: bool = False,
 ) -> tuple[dict[str, list[ProductRecord]], dict[str, FallaDeCadena]]:
     """Como buscar_todas_con_fallas, pero sirve del caché de 60s si el mismo
     término (+ misma selección de cadenas) ya se buscó recientemente. Una
     búsqueda con alguna cadena que no contestó no se guarda: la próxima la
     vuelve a probar en vez de repetir la falla durante un minuto."""
     seleccion = cadenas if cadenas is not None else _CADENAS_DEFAULT
-    key = _cache_key(term, seleccion)
+    key = _cache_key(term, seleccion, liviana)
     cached = _cache_get(key)
     if cached is not None:
         return cached, {}
-    resultado, fallas = buscar_todas_con_fallas(term, cache_dir, cadenas)
+    resultado, fallas = buscar_todas_con_fallas(term, cache_dir, cadenas, liviana=liviana)
     if not fallas:
         _cache_put(key, resultado)
     return resultado, fallas

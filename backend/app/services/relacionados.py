@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextvars
 import hashlib
 import io
 import json
@@ -45,6 +46,7 @@ import logging
 import math
 import re
 import time
+import weakref
 from collections import Counter, OrderedDict, namedtuple
 from functools import lru_cache
 from typing import Awaitable, Callable
@@ -522,16 +524,31 @@ def _a_dict(r) -> dict:
         "sku": r.sku, "barcode": r.barcode, "marca": r.marca, "url": r.url,
         "sucursal_id": r.sucursal_id, "sucursal_nombre": r.sucursal_nombre,
         "moneda": r.moneda or "UYU", "tienda_real": r.tienda_real,
+        # La búsqueda liviana junta las sucursales de un producto en un registro.
+        "sucursales": getattr(r, "sucursales", None),
     }
 
 
-async def buscar_en_una(termino: str, cadena: str) -> list[dict]:
+# «Buscar gemelos» busca con la búsqueda liviana (live_search.BUSQUEDAS_A_LA_VEZ).
+# Lo marca buscar_gemelos para sus búsquedas y lo lee buscar_en_una: así quien
+# la reemplaza (las pruebas) o la llama sigue con la misma firma.
+_busqueda_liviana: contextvars.ContextVar[bool] = contextvars.ContextVar("busqueda_liviana", default=False)
+
+
+async def buscar_en_una(termino: str, cadena: str, liviana: bool | None = None) -> list[dict]:
     """Lo que trae una cadena para `termino` (con el caché corto de la
     búsqueda en vivo, el mismo de Buscar precios). Si la cadena no contestó,
-    levanta su FallaDeCadena: no es lo mismo que «no lo tiene»."""
+    levanta su FallaDeCadena: no es lo mismo que «no lo tiene». `liviana`: la
+    de gemelos (pocos hilos; en GDU, un registro por producto con la sucursal
+    de referencia por defecto: ver live_search.BUSQUEDAS_A_LA_VEZ); sin
+    decirlo, la que marcó buscar_gemelos."""
     from app.services.scraper.live_search import _DATA_DIR, buscar_todas_cached_con_fallas
 
-    resultado, fallas = await asyncio.to_thread(buscar_todas_cached_con_fallas, termino, _DATA_DIR, [cadena])
+    if liviana is None:
+        liviana = _busqueda_liviana.get()
+    resultado, fallas = await asyncio.to_thread(
+        buscar_todas_cached_con_fallas, termino, _DATA_DIR, [cadena], liviana=liviana,
+    )
     if cadena in fallas:
         raise fallas[cadena]
     return [_a_dict(r) for recs in resultado.values() for r in recs if r.nombre and r.precio]
@@ -585,10 +602,12 @@ def agrupar(items: list[tuple[str, dict]], referencias: dict | None = None) -> d
                            "sucursal_nombre": pps.nombre_de_sucursal(clave[0], ref),
                            "url": pps.url_en_sucursal(elegido.get("url"), ref)}
         sucursales = {f[1].get("sucursal_id") for f in filas if f[1].get("sucursal_id")}
+        # Un registro de la búsqueda liviana ya dice en cuántas está (GDU).
+        juntadas = max((f[1].get("sucursales") or 0) for f in filas)
         salida[clave] = {
             **elegido,
             "termino": termino_para_seguir(elegido, termino),
-            "sucursales": len(sucursales) or 1,
+            "sucursales": max(len(sucursales), juntadas) or 1,
             "por_codigo": any(f[1].get("por_codigo") for f in filas),
         }
     return salida
@@ -673,6 +692,26 @@ def _turno(url: str) -> asyncio.Semaphore:
             _semaforos.clear()
         _semaforos[clave] = asyncio.Semaphore(1 if host in DE_A_UNO else POR_SERVIDOR)
     return _semaforos[clave]
+
+
+# Las fotos (y las páginas de donde salen) se bajan y se achican de a
+# FOTOS_A_LA_VEZ en todo el servidor, y cada una se abre ya chica (_miniatura):
+# el 09/12/2026 «Buscar gemelos» bajaba las 16 de Doña Tina a la vez, de hasta
+# 4 MB cada una y abiertas enteras (una de 2000 × 2000 son 12 MB), y el
+# servidor (512 MB) se quedó sin memoria.
+FOTOS_A_LA_VEZ = 2
+_de_a_pocas_por_loop: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, asyncio.Semaphore]]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _de_a_pocas(nombre: str, cuantas: int) -> asyncio.Semaphore:
+    """Un semáforo de `cuantas` para todo el servidor (uno por event loop:
+    cada prueba trae el suyo)."""
+    del_loop = _de_a_pocas_por_loop.setdefault(asyncio.get_running_loop(), {})
+    if nombre not in del_loop:
+        del_loop[nombre] = asyncio.Semaphore(cuantas)
+    return del_loop[nombre]
 
 
 def _espera_429(retry_after: str | None) -> float:
@@ -854,6 +893,17 @@ async def foto_de_publicacion(url: str, sku: str | None = None, nombre: str | No
     guardada = _cache_fotos.get(url)
     if guardada and ahora - guardada[0] < _VIGENCIA_FOTO_SEG:
         return guardada[1]
+    async with _de_a_pocas("fotos", FOTOS_A_LA_VEZ):
+        foto = await _buscar_foto_de_publicacion(url, sku, nombre)
+    _cache_fotos[url] = (ahora, foto)
+    _cache_fotos.move_to_end(url)
+    while len(_cache_fotos) > _TOPE_CACHE_FOTOS:
+        _cache_fotos.popitem(last=False)
+    return foto
+
+
+async def _buscar_foto_de_publicacion(url: str, sku: str | None, nombre: str | None) -> str | None:
+    """Lo de foto_de_publicacion que sale a internet (sin el caché)."""
     foto: str | None = None
     host = urlsplit(url).netloc or ""
     if "eldorado.com.uy" in host and urlsplit(url).path.endswith("/p"):
@@ -879,10 +929,6 @@ async def foto_de_publicacion(url: str, sku: str | None = None, nombre: str | No
         foto = "https:" + foto
     if not _es_link_web(foto) or len(foto) > 500:
         foto = None
-    _cache_fotos[url] = (ahora, foto)
-    _cache_fotos.move_to_end(url)
-    while len(_cache_fotos) > _TOPE_CACHE_FOTOS:
-        _cache_fotos.popitem(last=False)
     return foto
 
 
@@ -903,6 +949,9 @@ def _miniatura(datos: bytes) -> bytes | None:
         # pedía unos 700 MB y tiraba el servidor.
         if img.width * img.height > MAX_PIXELES_FOTO:
             return None
+        # Ya chica (09/12/2026): una JPEG se lee a la mitad, a un cuarto o a
+        # un octavo de su tamaño, sin armar la foto entera en memoria.
+        img.draft("RGB", (LADO_MINIATURA * 2, LADO_MINIATURA * 2))
         img = _sobre_blanco(img)
         img.thumbnail((LADO_MINIATURA, LADO_MINIATURA))
         salida = io.BytesIO()
@@ -980,10 +1029,12 @@ def misma_foto(a: int | None, b: int | None) -> bool | None:
 
 
 async def miniatura_de(url: str | None, agente: str | None = None) -> bytes | None:
+    """La foto bajada y achicada (_miniatura), de a FOTOS_A_LA_VEZ."""
     if not _es_link_web(url):
         return None
-    datos = await _bajar(url, 4_000_000, agente)
-    return await asyncio.to_thread(_miniatura, datos) if datos else None
+    async with _de_a_pocas("fotos", FOTOS_A_LA_VEZ):
+        datos = await _bajar(url, 4_000_000, agente)
+        return await asyncio.to_thread(_miniatura, datos) if datos else None
 
 
 _cache_miniaturas: OrderedDict[str, tuple[float, bytes | None]] = OrderedDict()
@@ -1199,7 +1250,8 @@ async def mirar_con_dona_tina(
     cada uno, si es el mismo producto y si la foto es otra. Devuelve
     ({índice: {"mismo", "foto", "por_que"}}, usage), o (None, usage) si no
     pudo contestar."""
-    juntas = [_lado_a_lado(foto_ti, f) if foto_ti and f else None for f in fotos]
+    # En un hilo: armar ~16 fotos dobles traba el servidor (09/12/2026).
+    juntas = await asyncio.to_thread(lambda: [_lado_a_lado(foto_ti, f) if foto_ti and f else None for f in fotos])
     bloques: list[dict] = [{"type": "text", "text": (
         "Tenés que decir cuáles de estos productos de otras cadenas son EXACTAMENTE el mismo producto que "
         "vende Tienda Inglesa. Mirá los datos y las fotos: en la foto de cada número, a la IZQUIERDA está la "
@@ -1264,6 +1316,15 @@ def ti_como_dict(p: Producto) -> dict:
     }
 
 
+# Las cadenas que más tardan en contestar van primero: con pocas búsquedas a la
+# vez (live_search.BUSQUEDAS_A_LA_VEZ), así no quedan todas para el final.
+_LENTAS = ("GDU", "ElDorado", "Ta-Ta", "FarmaShop", "Botiga", "CoverCompany", "Mosca")
+
+
+def _primero_las_lentas(pedidos: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    return sorted(pedidos, key=lambda p: _LENTAS.index(p[1]) if p[1] in _LENTAS else len(_LENTAS))
+
+
 def _clave_publicacion(c: dict) -> str:
     """La misma publicación aunque la traigan dos tiendas: GDU es un solo
     catálogo para Disco, Devoto y Géant, y Botiga comparte el de FarmaShop."""
@@ -1294,32 +1355,63 @@ async def buscar_gemelos(
     lista), aunque la búsqueda no lo traiga. `ficha`: el número del producto
     en cada cadena, si ya se sabe ({grupo, codigo, como}, app/services/
     fichas.py): ahí se busca primero por ese número y, si está confirmado,
-    ese es el sugerido, sin preguntarle a Doña Tina."""
+    ese es el sugerido, sin preguntarle a Doña Tina.
+
+    Para no tirar el servidor (09/12/2026): las búsquedas van de a
+    live_search.BUSQUEDAS_A_LA_VEZ en todo el servidor (primero la ficha y el
+    código, después el texto, las cadenas lentas antes), son las livianas
+    (buscar_en_una) y las fotos van de a FOTOS_A_LA_VEZ."""
     from app.services import fichas
+    from app.services.scraper.live_search import BUSQUEDAS_A_LA_VEZ
 
     ti = ti_como_dict(ti_producto)
     gtin = codigo_util(ti_producto.gtin)
-    frec = frecuencias(cat) if cat else None
+    # En un hilo: la primera vez de cada catálogo recorre los ~53.000 productos.
+    frec = await asyncio.to_thread(frecuencias, cat) if cat else None
     ti["distintivas"] = distintivas(ti_producto.nombre, ti_producto.marca, frec)
     consultas = consultas_para(ti_producto.nombre, ti_producto.marca, frec)
     pedidos: list[tuple[str, str]] = []
     if gtin and es_gtin(gtin):
         pedidos += [(gtin, c) for c in cadenas if c in CADENAS_QUE_BUSCAN_POR_CODIGO]
-    pedidos += [(q, c) for q in consultas for c in cadenas]
-    # (tienda, número en la cadena) → cómo se confirmó, de la ficha.
+    pedidos += _primero_las_lentas([(q, c) for q in consultas for c in cadenas])
+    # (tienda, número en la cadena) → cómo se confirmó, de la ficha. GDU se
+    # busca como una cadena (cadena_de) y son tres tiendas (Disco, Devoto,
+    # Géant): hasta el 09/12/2026 se buscaba la tienda en `cadenas` («GDU»)
+    # y la ficha de GDU no se usaba nunca.
     por_ficha: dict[tuple[str, str], str] = {}
     for f in ficha or ():
         for t in fichas.tiendas_de(f["grupo"]):
-            if t in cadenas:
+            if cadena_de(t) in cadenas:
                 por_ficha[(t, str(f["codigo"]))] = f["como"]
-    pedidos = [(codigo, t) for t, codigo in por_ficha] + pedidos
+    # Cada número de la ficha, una vez, en la cadena donde se busca.
+    numeros_de_ficha = list(dict.fromkeys((codigo, cadena_de(t)) for t, codigo in por_ficha))
+    pedidos = numeros_de_ficha + pedidos
 
     sin_tiempo: set[str] = set()
     respondieron: set[str] = set()
+    a_la_vez = _de_a_pocas("en_vivo", BUSQUEDAS_A_LA_VEZ)
+
+    def _soltar_turno(tarea: asyncio.Future) -> None:
+        a_la_vez.release()
+        if not tarea.cancelled():
+            tarea.exception()  # la de una que no contestó a tiempo: que no quede sin leer
 
     async def uno(termino: str, cadena: str) -> list[tuple[str, dict]]:
+        # El turno antes del reloj: el tope de tiempo es para la cadena, no
+        # para la espera. Si la cadena no contesta a tiempo, el turno se
+        # suelta cuando de verdad termina (su hilo sigue andando): si no, los
+        # hilos de las que no contestan se juntarían.
+        await a_la_vez.acquire()
         try:
-            items = await asyncio.wait_for((buscar or buscar_en_una)(termino, cadena), timeout=tope_segundos)
+            tarea = asyncio.ensure_future((buscar or buscar_en_una)(termino, cadena))
+        except Exception as exc:  # falló antes de empezar: como cualquier falla
+            a_la_vez.release()
+            log.warning("relacionados: falló «%s» en %s — %s", termino, cadena, exc)
+            sin_tiempo.add(cadena)
+            return []
+        tarea.add_done_callback(_soltar_turno)
+        try:
+            items = await asyncio.wait_for(asyncio.shield(tarea), timeout=tope_segundos)
         except asyncio.TimeoutError:
             sin_tiempo.add(cadena)
             return []
@@ -1330,7 +1422,7 @@ async def buscar_gemelos(
             sin_tiempo.add(cadena)
             return []
         respondieron.add(cadena)
-        if (cadena, termino) in por_ficha:
+        if (termino, cadena) in numeros_de_ficha:
             # Buscar un número trae también los que lo tienen adentro del suyo.
             items = [it for it in items if str(it.get("sku") or "") == termino]
         if termino == gtin:
@@ -1342,21 +1434,29 @@ async def buscar_gemelos(
             items = [{**it, "por_codigo": por_tienda[it.get("tienda")] == 1} for it in items]
         return [(termino, it) for it in items]
 
-    tandas = await asyncio.gather(*(uno(t, c) for t, c in pedidos))
+    marca = _busqueda_liviana.set(True)  # las búsquedas de acá abajo son las livianas
+    try:
+        tandas = await asyncio.gather(*(uno(t, c) for t, c in pedidos))
+    finally:
+        _busqueda_liviana.reset(marca)
     encontrados = [x for tanda in tandas for x in tanda]
     if incluir:
         encontrados.append((incluir.get("termino") or incluir.get("nombre") or "", {**incluir}))
-    publicaciones = agrupar(encontrados)
+    # El puntaje de cada una y las mejores de cada tienda. En un hilo: con
+    # cientos de publicaciones de GDU, el servidor no contestaba ~0,2 s (en
+    # Render, ~2 s; 09/12/2026).
+    def puntuar() -> list[dict]:
+        candidatos: list[dict] = []
+        for c in agrupar(encontrados).values():
+            p = puntaje(ti, c)
+            c.update(coincidencia=p["total"], detalle=p["detalle"])
+            c["ficha"] = por_ficha.get((c["tienda"], str(c.get("sku") or "")))
+            if (c["coincidencia"] >= MINIMO_PARA_MOSTRAR or c["ficha"]
+                    or (incluir and _clave_publicacion(c) == _clave_publicacion(incluir))):
+                candidatos.append(c)
+        return candidatos
 
-    # El puntaje de cada una y las mejores de cada tienda.
-    candidatos: list[dict] = []
-    for c in publicaciones.values():
-        p = puntaje(ti, c)
-        c.update(coincidencia=p["total"], detalle=p["detalle"])
-        c["ficha"] = por_ficha.get((c["tienda"], str(c.get("sku") or "")))
-        if (c["coincidencia"] >= MINIMO_PARA_MOSTRAR or c["ficha"]
-                or (incluir and _clave_publicacion(c) == _clave_publicacion(incluir))):
-            candidatos.append(c)
+    candidatos = await asyncio.to_thread(puntuar)
     candidatos.sort(key=lambda c: (c["tienda"], not c["ficha"], -c["coincidencia"], -parecido_del_nombre(c)))
     por_tienda: dict[str, list[dict]] = {}
     for c in candidatos:

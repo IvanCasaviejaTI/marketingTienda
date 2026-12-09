@@ -28,6 +28,7 @@ import logging
 import threading
 import time
 from collections import OrderedDict
+from functools import lru_cache
 
 log = logging.getLogger(__name__)
 
@@ -97,7 +98,17 @@ def url_en_sucursal(url: str | None, sucursal_id: str) -> str | None:
 
 
 def nombre_de_sucursal(tienda: str, sucursal_id: str | None) -> str | None:
-    return next((s["nombre"] for s in sucursales_de(tienda) if s["id"] == sucursal_id), sucursal_id)
+    return _nombres_de_sucursales(tienda).get(sucursal_id, sucursal_id)
+
+
+@lru_cache(maxsize=None)
+def _nombres_de_sucursales(tienda: str) -> dict:
+    """{id: nombre} de las sucursales de una cadena, armado una sola vez: las
+    de GDU salían de leer y ordenar su JSON en cada llamada (de 4 a 60 ms), y
+    «Buscar gemelos» lo pedía por cada producto que no está en la sucursal
+    de referencia, en el hilo del servidor (09/12/2026). Las sucursales
+    vienen con el código: cambian con un deploy."""
+    return {s["id"]: s["nombre"] for s in sucursales_de(tienda)}
 
 
 def _guardar(clave: tuple, valor: dict | None) -> None:

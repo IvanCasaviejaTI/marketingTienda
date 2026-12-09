@@ -21,6 +21,16 @@ from app.api import router
 configure_logging()
 logger = logging.getLogger(__name__)
 
+# Un solo contexto TLS para todos los pedidos de requests (las búsquedas en
+# vivo abren cientos de conexiones y cada una armaba el suyo: ver
+# app/core/contexto_tls.py).
+from app.core import contexto_tls  # noqa: E402
+
+contexto_tls.instalar()
+# Armados al arrancar y no en el primer pedido (leen los certificados).
+contexto_tls.para_requests()
+contexto_tls.para_httpx()
+
 # Cómo terminaron las migraciones de este arranque. /health lo informa: si
 # fallaron, el código nuevo corre contra una base vieja y casi todo da 500
 # aunque la base conteste (así se vio el 15/11/2026 con la base pausada).

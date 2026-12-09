@@ -868,8 +868,14 @@ def cliente_http() -> httpx.AsyncClient:
     Se conecta con `_RedPublica`: httpx no deja pasarle la red, así que se
     pone en su pileta de conexiones; si una versión nueva de httpx la
     cambiara, esto falla (y el link queda anotado como que no se abrió),
-    nunca se conecta sin el control. Hay una prueba que lo vigila."""
-    transporte = httpx.AsyncHTTPTransport()
+    nunca se conecta sin el control. Hay una prueba que lo vigila.
+
+    Con el contexto TLS de todo el proceso (contexto_tls.para_httpx): armar
+    uno por cliente volvía a leer los certificados en cada foto, en el hilo
+    del servidor (09/12/2026, «Buscar gemelos»)."""
+    from app.core.contexto_tls import para_httpx
+
+    transporte = httpx.AsyncHTTPTransport(verify=para_httpx())
     pileta = transporte._pool
     if not hasattr(pileta, "_network_backend"):
         raise NoSePudoAbrir("la plataforma no puede abrir links con esta versión de httpx")
