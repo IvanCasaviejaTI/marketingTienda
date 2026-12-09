@@ -184,6 +184,14 @@ export function vistaFiltra(vista: VistaRelaciones): boolean {
   return vista.rangos.length > 0 || (vista.cadenas?.length ?? 0) > 0
 }
 
+/** Cuántos filtros hay puestos, para el botón cerrado («Filtrar (2)»; Ivan,
+ *  09/12/2026: los filtros arrancan cerrados y se abren cuando él quiere
+ *  filtrar): cada cadena tildada, cada rango de coincidencia y el orden si
+ *  no es el de siempre. La sucursal de referencia no es un filtro. */
+export function filtrosActivos(vista: VistaRelaciones): number {
+  return (vista.cadenas?.length ?? 0) + vista.rangos.length + (vista.orden !== 'como_siempre' ? 1 : 0)
+}
+
 /** Las cadenas de la lista con cuántos productos de Tienda tienen par en
  *  cada una, de más a menos (a igual cantidad, por nombre). */
 export function cadenasDeLaLista(items: { relacion_id?: number | null; tienda: string }[]): { tienda: string; productos: number }[] {

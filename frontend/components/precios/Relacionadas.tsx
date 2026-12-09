@@ -23,18 +23,24 @@
 // Arriba, el filtro y el orden por coincidencia (Ivan, 08/12/2026: «revisar
 // lo que sea con score alto y lo que sea con score bajo»): la de cada
 // relación es la de su par más dudoso. «Bajar relaciones (Excel)», en el
-// encabezado de la lista, baja lo mismo que se ve (relacionesALaVista).
+// encabezado de la lista, baja lo mismo que se ve (relacionesALaVista). Los
+// filtros arrancan cerrados detrás de «Filtrar» (Ivan, 09/12/2026: «abrirlos
+// cuando yo quiera filtrar»), que dice cuántos hay puestos; abierto o cerrado
+// se recuerda por lista en este navegador.
 //
-// Arriba de todo, «¿Dónde conviene comprar esta lista?» (Ivan, 08/12/2026:
-// «en qué lugar me conviene hacer el surtido y la explicación de por qué»):
-// Valentina, la economista del equipo, dice dónde sale más barato el surtido
-// entero (un solo lugar, sin dividir la compra) y por qué, y abajo cuánto
-// sale en cada lugar. Cada producto de Tienda lleva su cantidad en su
-// encabezado (la cambia el dueño, con la lista activa). La cuenta, en
-// lib/precios/canasta.ts.
+// Arriba de todo, en su lista «Mi surtido» (solo ahí: Ivan, 09/12/2026),
+// «¿Dónde conviene comprar esta lista?» (Ivan, 08/12/2026: «en qué lugar me
+// conviene hacer el surtido y la explicación de por qué»): Valentina, la
+// economista del equipo, dice dónde sale más barato el surtido entero (un
+// solo lugar, sin dividir la compra) y por qué, y abajo cuánto sale en cada
+// lugar, con lo que le falta a cada uno por su nombre. Se elige la zona
+// (Centro, Carrasco o las sucursales de la lista): Disco, Devoto y Géant van
+// con su sucursal cercana, que trae el servidor de una vez. Cada producto de
+// Tienda lleva su cantidad en su encabezado (la cambia el dueño, con la lista
+// activa). La cuenta, en lib/precios/canasta.ts.
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowLeftRight, ArrowUp, Camera, ChevronDown, ExternalLink, Loader2, RefreshCw, Trash2,
+  ArrowDown, ArrowLeftRight, ArrowUp, Camera, ChevronDown, ExternalLink, Loader2, RefreshCw, SlidersHorizontal, Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -45,13 +51,15 @@ import {
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import {
-  agruparPorRelacion, alternarCadena, alternarRango, cadenasDeLaLista, cambio, estaDeOferta, ORDENES_DE_RELACIONES,
-  RANGOS_DE_COINCIDENCIA, relacionesALaVista, vistaCambiada, vistaFiltra, VISTA_DE_SIEMPRE, type OrdenRelaciones,
-  type VistaRelaciones,
+  agruparPorRelacion, alternarCadena, alternarRango, cadenasDeLaLista, cambio, estaDeOferta, filtrosActivos,
+  ORDENES_DE_RELACIONES, RANGOS_DE_COINCIDENCIA, relacionesALaVista, vistaCambiada, vistaFiltra, VISTA_DE_SIEMPRE,
+  type OrdenRelaciones, type VistaRelaciones,
 } from "@/lib/precios/relacionados";
 import { avisaElProducto, cambioAvisado } from "@/lib/precios/avisos";
 import {
-  cantidadDe, dondeConviene, explicar, leerCantidad, textoCantidad, textoPesos, TIENDA_INGLESA, type Veredicto,
+  avisosDelLugar, cantidadDe, dondeConviene, esMiSurtido, explicar, itemsEnLaZona, leerCantidad, porMedidaDelPar,
+  textoCantidad, textoKm, textoPesos, textoPorMedida, TIENDA_INGLESA, ZONAS, zonaGuardada, type Lugar,
+  type SurtidoEnLaZona, type Traducir, type ZonaElegida,
 } from "@/lib/precios/canasta";
 import { diferenciaConTi, textoDiferencia } from "@/lib/precios/soloEste";
 import { linkDeTienda } from "@/lib/precios/productosTi";
@@ -159,14 +167,192 @@ function BadgeTiendaInglesa() {
   );
 }
 
-/** «¿Dónde conviene comprar esta lista?» (Ivan, 08/12/2026): dónde sale más
- *  barato el surtido entero y por qué, dicho por Valentina; abajo, cuánto
- *  sale en cada lugar (con la sucursal de referencia de cada cadena y, si
- *  le falta algo, cuántos). Es de toda la lista: no cambia con el buscador
- *  ni con los filtros. */
-function DondeConviene({ veredicto }: { veredicto: Veredicto }) {
+/** Lo que se recuerda en este navegador, por lista: la zona del panel y si
+ *  los filtros están abiertos. Sin lugar (o en una ventana privada), se
+ *  olvida al recargar. */
+const claveZona = (listaId: number) => `core-tienda-surtido-zona-${listaId}`;
+const claveFiltros = (listaId: number) => `core-tienda-filtros-${listaId}`;
+
+function leerGuardado(clave: string): string | null {
+  try {
+    return typeof window === "undefined" ? null : localStorage.getItem(clave);
+  } catch {
+    return null;
+  }
+}
+
+function guardarEnElNavegador(clave: string, valor: string) {
+  try {
+    localStorage.setItem(clave, valor);
+  } catch {
+    // sin lugar: se olvida al recargar
+  }
+}
+
+const DE_GDU = new Set(["Disco", "Devoto", "Geant"]);
+const ZONAS_DEL_SELECTOR: ZonaElegida[] = [...ZONAS, "lista"];
+
+/** «Zona: Centro · Carrasco · Las de la lista» (Ivan, 09/12/2026). */
+function SelectorDeZona({ zona, onZona }: { zona: ZonaElegida; onZona: (z: ZonaElegida) => void }) {
   const { t } = useTranslation();
-  const frases = explicar(veredicto, etiquetaDe, (clave, valores) => t(clave, valores));
+  return (
+    <div role="group" aria-label={t("precios.relacionados.conviene.zona")} className="mt-2 flex items-center gap-1.5 flex-wrap">
+      <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300" title={t("precios.relacionados.conviene.zonaAyuda")}>
+        {t("precios.relacionados.conviene.zona")}
+      </span>
+      {ZONAS_DEL_SELECTOR.map((z) => (
+        <button
+          key={z}
+          type="button"
+          aria-pressed={zona === z}
+          onClick={() => onZona(z)}
+          className={`text-[11px] font-medium px-2 py-1 rounded-lg border transition-colors ${
+            zona === z
+              ? "border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500 dark:bg-emerald-600"
+              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          }`}
+        >
+          {t(`precios.relacionados.conviene.zonas.${z}.nombre`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Un lugar del ranking: la cadena, su sucursal (con una zona, a cuántos
+ *  km), lo que sale y, abajo, lo que le falta por su nombre y lo que está en
+ *  dólares. Al tocarlo se abre el detalle: las listas enteras y lo que se
+ *  cuenta por kilo o por litro porque el envase es otro. */
+function LugarDelRanking({ lugar, puesto }: { lugar: Lugar; puesto: number }) {
+  const { t } = useTranslation();
+  const [abierto, setAbierto] = useState(false);
+  const tr: Traducir = (clave, valores) => t(clave, valores);
+  const avisos = avisosDelLugar(lugar, tr);
+  const medidas = Object.values(lugar.porMedida);
+  const conDetalle = avisos.length > 0 || medidas.length > 0;
+  const km = lugar.km != null ? t("precios.relacionados.conviene.aKm", { km: textoKm(lugar.km) }) : null;
+  const fila = (
+    <>
+      <span className="w-4 shrink-0 text-right text-[11px] tabular-nums text-slate-400">{puesto + 1}</span>
+      {lugar.tienda === TIENDA_INGLESA ? <BadgeTiendaInglesa /> : <CadenaBadge tienda={lugar.tienda} />}
+      {/* En el celular se corta el nombre de la sucursal, nunca los km. */}
+      <span className="flex-1 min-w-0 flex items-baseline gap-1 text-[11px] text-slate-500 dark:text-slate-400"
+        title={[lugar.sucursal, km].filter(Boolean).join(" · ") || undefined}>
+        <span className="min-w-0 truncate">{lugar.sucursal}</span>
+        {km && <span className="shrink-0 whitespace-nowrap">· {km}</span>}
+      </span>
+      <span className="shrink-0 whitespace-nowrap font-bold tabular-nums text-slate-900 dark:text-slate-100">{textoPesos(lugar.total)}</span>
+      {conDetalle && <ChevronDown size={12} aria-hidden className={`shrink-0 text-slate-400 transition-transform ${abierto ? "rotate-180" : ""}`} />}
+    </>
+  );
+  return (
+    <li className={`rounded-lg text-xs ${puesto === 0 ? "bg-emerald-100/80 dark:bg-emerald-900/30" : ""}`}>
+      {conDetalle ? (
+        <button
+          type="button"
+          onClick={() => setAbierto(!abierto)}
+          aria-expanded={abierto}
+          title={t("precios.relacionados.conviene.detalle", { lugar: etiquetaDe(lugar.tienda) })}
+          className="w-full flex items-center gap-2 rounded-lg px-1.5 py-1 text-left hover:bg-emerald-100/60 dark:hover:bg-emerald-900/40"
+        >
+          {fila}
+        </button>
+      ) : (
+        <div className="flex items-center gap-2 px-1.5 py-1">{fila}</div>
+      )}
+      {avisos.length > 0 && (
+        <p className="pl-8 pr-1.5 pb-1 -mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10.5px] font-semibold">
+          {avisos.map((a) => (
+            <span key={a.cual} title={a.ayuda}
+              className={a.cual === "faltan" ? "text-amber-700 dark:text-amber-400" : "text-slate-600 dark:text-slate-300"}>
+              {a.texto}
+            </span>
+          ))}
+        </p>
+      )}
+      {abierto && (
+        <div className="ml-8 mr-1.5 mb-1.5 rounded-md bg-white/80 dark:bg-slate-900/60 px-2.5 py-2 space-y-1.5 text-[11px] text-slate-700 dark:text-slate-200">
+          {lugar.faltantes.length > 0 && (
+            <div>
+              <p className="font-semibold text-amber-700 dark:text-amber-400">
+                {t("precios.relacionados.conviene.detalleFaltan", { count: lugar.faltantes.length })}
+              </p>
+              <ul className="list-disc pl-4">{lugar.faltantes.map((p) => <li key={p.relacion_id}>{p.nombre}</li>)}</ul>
+            </div>
+          )}
+          {lugar.enDolares.length > 0 && (
+            <div>
+              <p className="font-semibold">{t("precios.relacionados.conviene.detalleDolares", { count: lugar.enDolares.length })}</p>
+              <ul className="list-disc pl-4">{lugar.enDolares.map((p) => <li key={p.relacion_id}>{p.nombre}</li>)}</ul>
+            </div>
+          )}
+          {medidas.length > 0 && (
+            <div>
+              <p className="font-semibold">{t("precios.relacionados.conviene.detallePorMedida")}</p>
+              <ul className="list-disc pl-4">
+                {medidas.map((m) => (
+                  <li key={m.nombre}>
+                    {m.nombre} · {fMoneyByCurrency(m.precio, "UYU")} · <span className="font-semibold">{textoPorMedida(m, tr)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** «¿Dónde conviene comprar esta lista?» (Ivan, 08/12/2026), solo en «Mi
+ *  surtido» (09/12/2026): dónde sale más barato el surtido entero y por qué,
+ *  dicho por Valentina; abajo, cuánto sale en cada lugar. Con «Centro» o
+ *  «Carrasco», Disco, Devoto y Géant van con su sucursal cercana (un pedido
+ *  al servidor por zona; la elección se recuerda por lista). Es de toda la
+ *  lista: no cambia con el buscador ni con los filtros. */
+function DondeConviene({ lista }: { lista: WatchlistConItems }) {
+  const { t } = useTranslation();
+  const relaciones = lista.relaciones;
+  const [zona, setZona] = useState<ZonaElegida>(() => zonaGuardada(leerGuardado(claveZona(lista.id))));
+  // Los productos de Disco, Devoto y Géant: si cambian (otro par, otro producto), la zona se vuelve a pedir.
+  const firma = useMemo(() => lista.items.filter((it) => it.relacion_id != null && DE_GDU.has(it.tienda))
+    .map((it) => `${it.id}:${it.sku ?? ""}`).sort().join(","), [lista.items]);
+  const [enZona, setEnZona] = useState<Record<string, SurtidoEnLaZona | "error">>({});
+  const [intento, setIntento] = useState(0);
+  const pedidas = useRef(new Set<string>());
+  const clave = zona === "lista" ? null : `${zona}|${firma}`;
+  const datos = clave ? enZona[clave] : undefined;
+
+  useEffect(() => {
+    if (zona === "lista" || !clave || pedidas.current.has(clave)) return;
+    pedidas.current.add(clave);
+    relacionadosApi.surtidoEnZona(lista.id, zona)
+      .then(({ data }) => setEnZona((antes) => ({ ...antes, [clave]: data })))
+      .catch(() => setEnZona((antes) => ({ ...antes, [clave]: "error" })));
+  }, [clave, zona, lista.id, intento]);
+
+  const deLaLista = useMemo(() => dondeConviene(relaciones ?? [], lista.items), [relaciones, lista.items]);
+  const veredicto = useMemo(() => {
+    if (zona === "lista") return deLaLista;
+    return datos && datos !== "error" ? dondeConviene(relaciones ?? [], itemsEnLaZona(lista.items, datos)) : null;
+  }, [zona, deLaLista, datos, relaciones, lista.items]);
+
+  // Sin con qué comparar en la lista (un solo producto, ninguna cadena), no hay panel.
+  if (!deLaLista) return null;
+
+  function elegirZona(z: ZonaElegida) {
+    setZona(z);
+    guardarEnElNavegador(claveZona(lista.id), z);
+  }
+
+  function reintentar() {
+    if (!clave) return;
+    pedidas.current.delete(clave);
+    setEnZona(({ [clave]: _fallida, ...resto }) => resto);
+    setIntento((n) => n + 1);
+  }
+
+  const frases = veredicto ? explicar(veredicto, etiquetaDe, (c, v) => t(c, v), zona) : [];
   return (
     <section aria-label={t("precios.relacionados.conviene.titulo")} className="px-4 sm:px-5 py-3.5 bg-emerald-50/60 dark:bg-emerald-950/20">
       <div className="flex items-baseline justify-between gap-x-3 gap-y-0.5 flex-wrap">
@@ -175,25 +361,29 @@ function DondeConviene({ veredicto }: { veredicto: Veredicto }) {
         </h3>
         <span className="text-[11px] text-slate-500 dark:text-slate-400">{t("precios.relacionados.conviene.firma")}</span>
       </div>
-      <p className="mt-1.5 text-[13px] leading-relaxed text-slate-700 dark:text-slate-200">{frases.join(" ")}</p>
-      <ol aria-label={t("precios.relacionados.conviene.ranking")} className="mt-2.5 max-w-xl space-y-0.5">
-        {veredicto.lugares.map((l, i) => (
-          <li key={l.tienda} className={`flex items-center gap-2 rounded-lg px-1.5 py-1 text-xs ${i === 0 ? "bg-emerald-100/80 dark:bg-emerald-900/30" : ""}`}>
-            <span className="w-4 shrink-0 text-right text-[11px] tabular-nums text-slate-400">{i + 1}</span>
-            {l.tienda === TIENDA_INGLESA ? <BadgeTiendaInglesa /> : <CadenaBadge tienda={l.tienda} />}
-            <span className="flex-1 min-w-0 truncate text-[11px] text-slate-500 dark:text-slate-400" title={l.sucursal ?? undefined}>
-              {l.sucursal}
-            </span>
-            {l.faltan > 0 && (
-              <span className="shrink-0 whitespace-nowrap text-[10.5px] font-semibold text-amber-700 dark:text-amber-400"
-                title={t("precios.relacionados.conviene.faltanAyuda", { count: l.faltan })}>
-                {t("precios.relacionados.conviene.faltan", { count: l.faltan })}
-              </span>
-            )}
-            <span className="shrink-0 whitespace-nowrap font-bold tabular-nums text-slate-900 dark:text-slate-100">{textoPesos(l.total)}</span>
-          </li>
-        ))}
-      </ol>
+      {firma && <SelectorDeZona zona={zona} onZona={elegirZona} />}
+      {zona !== "lista" && datos === undefined ? (
+        <p role="status" className="mt-2.5 flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+          <Loader2 size={13} className="animate-spin" />
+          {t("precios.relacionados.conviene.buscandoZona")}
+        </p>
+      ) : datos === "error" ? (
+        <p role="alert" className="mt-2.5 flex items-center gap-2 flex-wrap text-xs text-rose-700 dark:text-rose-400">
+          {t("precios.relacionados.conviene.errorZona")}
+          <button type="button" onClick={reintentar} className="font-semibold underline underline-offset-2">
+            {t("precios.relacionados.conviene.reintentar")}
+          </button>
+        </p>
+      ) : !veredicto ? (
+        <p className="mt-2.5 text-xs text-slate-600 dark:text-slate-300">{t("precios.relacionados.conviene.sinComparar")}</p>
+      ) : (
+        <>
+          <p className="mt-2 text-[13px] leading-relaxed text-slate-700 dark:text-slate-200">{frases.join(" ")}</p>
+          <ol aria-label={t("precios.relacionados.conviene.ranking")} className="mt-2.5 max-w-xl space-y-0.5">
+            {veredicto.lugares.map((l, i) => <LugarDelRanking key={l.tienda} lugar={l} puesto={i} />)}
+          </ol>
+        </>
+      )}
     </section>
   );
 }
@@ -424,10 +614,12 @@ function BarraDeCoincidencia({ vista, onVista }: { vista: VistaRelaciones; onVis
   );
 }
 
-function TarjetaPar({ it, rel, puedeBorrar, onBorrar, marcada = false }: {
+function TarjetaPar({ it, rel, puedeBorrar, onBorrar, marcada = false, surtido = false }: {
   it: WatchlistItem; rel: Relacion; puedeBorrar: boolean; onBorrar: () => void;
   /** Cambió de precio desde el día del link del resumen: se marca. */
   marcada?: boolean;
+  /** La lista es «Mi surtido»: si el envase es otro que el de Tienda, dice lo que sale el kilo o el litro. */
+  surtido?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const conSucursal = CON_SUCURSAL.has(it.tienda) && !!it.sucursal_id;
@@ -490,6 +682,8 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar, marcada = false }: {
   const movio = enVivo ? null : cambio({ precio_actual: it.precio_actual, moneda: it.moneda, antes: it.antes ?? null });
   const como = it.como ? t(`precios.relacionados.como.${it.como}`) : null;
   const otras = (disponibles ?? []).filter((s) => s.id !== it.sucursal_id);
+  // «por kilo: $ 639» (Ivan, 09/12/2026): en «Mi surtido», si el envase es otro que el de Tienda.
+  const medida = surtido ? porMedidaDelPar(rel.ti_nombre, it.nombre, it.tienda, precio, moneda) : null;
 
   return (
     <div className={`rounded-xl border bg-white dark:bg-slate-900 p-2.5 flex flex-col gap-1.5 min-w-0 ${
@@ -562,6 +756,11 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar, marcada = false }: {
           </>
         )}
       </div>
+      {medida && (
+        <span className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-300" title={t("precios.relacionados.conviene.porMedidaAyuda")}>
+          {textoPorMedida(medida, (clave, valores) => t(clave, valores))}
+        </span>
+      )}
       {conSucursal && disponibles === null ? (
         <button
           type="button"
@@ -639,8 +838,17 @@ export default function Relacionadas({
   // relación recorría todos los ítems de la lista: con el piloto, 416 × 1.432
   // en cada dibujo y en cada letra del buscador).
   const porRelacion = useMemo(() => agruparPorRelacion(lista.items), [lista.items]);
-  // «¿Dónde conviene comprar esta lista?»: con todo el surtido (null si no hay con qué comparar).
-  const veredicto = useMemo(() => dondeConviene(lista.relaciones ?? [], lista.items), [lista.relaciones, lista.items]);
+  // «¿Dónde conviene comprar esta lista?», solo en «Mi surtido» (en las demás ni se calcula).
+  const surtido = esMiSurtido(lista.nombre);
+  // Los filtros, cerrados hasta que se abren (y así quedan en esta lista, en este navegador).
+  const [filtrosAbiertos, setFiltrosAbiertos] = useState(() => leerGuardado(claveFiltros(lista.id)) === "1");
+  const conFiltros = (!!onVista && relaciones.length > 0) || lista.items.some((it) => CON_SUCURSAL.has(it.tienda));
+  const activos = filtrosActivos(vista);
+  function alternarFiltros() {
+    const abiertos = !filtrosAbiertos;
+    setFiltrosAbiertos(abiertos);
+    guardarEnElNavegador(claveFiltros(lista.id), abiertos ? "1" : "0");
+  }
   // La lista de ahora: al volver el guardado de una cantidad no se pisa lo
   // que cambió mientras tanto (por ejemplo, otra cantidad).
   const listaAlDia = useRef(lista);
@@ -758,10 +966,33 @@ export default function Relacionadas({
 
   return (
     <div ref={arriba} className="divide-y divide-slate-100 dark:divide-slate-800 scroll-mt-4">
-      {veredicto && <DondeConviene veredicto={veredicto} />}
-      {onVista && relaciones.length > 0 && <BarraDeCadenas items={lista.items} vista={vista} onVista={onVista} />}
-      <BarraDeReferencia lista={lista} onRecargar={onRecargar} />
-      {onVista && relaciones.length > 0 && <BarraDeCoincidencia vista={vista} onVista={onVista} />}
+      {surtido && <DondeConviene lista={lista} />}
+      {conFiltros && (
+        <div className="px-4 sm:px-5 py-2.5">
+          <button
+            type="button"
+            onClick={alternarFiltros}
+            aria-expanded={filtrosAbiertos}
+            title={t("precios.relacionados.filtrarAyuda")}
+            className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-colors ${
+              activos > 0
+                ? "border-brand-500 bg-brand-600/10 text-brand-700 dark:border-brand-400 dark:text-brand-300"
+                : "border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            }`}
+          >
+            <SlidersHorizontal size={12} aria-hidden />
+            {activos > 0 ? t("precios.relacionados.filtrarActivos", { n: activos }) : t("precios.relacionados.filtrar")}
+            <ChevronDown size={12} aria-hidden className={`transition-transform ${filtrosAbiertos ? "rotate-180" : ""}`} />
+          </button>
+        </div>
+      )}
+      {filtrosAbiertos && (
+        <>
+          {onVista && relaciones.length > 0 && <BarraDeCadenas items={lista.items} vista={vista} onVista={onVista} />}
+          <BarraDeReferencia lista={lista} onRecargar={onRecargar} />
+          {onVista && relaciones.length > 0 && <BarraDeCoincidencia vista={vista} onVista={onVista} />}
+        </>
+      )}
       <Paginas actual={pagina} total={paginas} cantidad={visibles.length} onIr={irA} />
       {(filtro.trim() || vistaFiltra(vista)) && visibles.length === 0 && (
         <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-5">
@@ -864,7 +1095,7 @@ export default function Relacionadas({
               {pares.map((it) => (
                 // Con la sucursal en la key: si la lista la cambia, la tarjeta arranca de nuevo en la nueva.
                 <TarjetaPar key={`${it.id}-${it.sucursal_id ?? ""}`} it={it} rel={rel} puedeBorrar={propia} onBorrar={() => sacarItem(it.id)}
-                  marcada={!!cambiosDesde && cambioAvisado(lista, it, cambiosDesde)} />
+                  marcada={!!cambiosDesde && cambioAvisado(lista, it, cambiosDesde)} surtido={surtido} />
               ))}
             </div>
             {pares.length === 0 && <p className="text-xs text-slate-400">{t("precios.relacionados.sinPares")}</p>}

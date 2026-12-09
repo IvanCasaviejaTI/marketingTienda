@@ -3,35 +3,71 @@
 // lugar no me conviene hacerlo… principalmente en qué lugar me conviene hacer
 // el surtido y la explicación de por qué»). No quiere dividir la compra: busca
 // UN lugar donde comprar todo. Lo dice Valentina, la economista del equipo,
-// arriba de cada lista relacionada (components/precios/Relacionadas.tsx). Acá,
+// arriba de su lista «Mi surtido» (components/precios/Relacionadas.tsx). Acá,
 // lo que no es pantalla:
 //
+// - Solo en «Mi surtido» (Ivan, 09/12/2026): en la lista grande de
+//   relacionadas decía «le faltan 933» y confundía (esMiSurtido).
 // - El surtido son los productos de Tienda Inglesa de la lista (sus
 //   relaciones), cada uno con su cantidad (1 si nadie la cambió).
 // - Tienda Inglesa: cantidad × la oferta o, si no hay, el precio.
 // - Cada cadena de la lista: cantidad × el precio de SU producto en su
-//   sucursal de referencia (si tiene más de uno, el más barato). Sin producto
-//   en esa cadena, o sin precio, ese producto le «falta». Disco, Devoto y
-//   Géant van cada una por su lado (cada una tiene su sucursal).
-// - Solo pesos: un precio en otra moneda no se suma, para no mezclar, y
-//   cuenta como que falta.
+//   sucursal de referencia (si tiene más de uno, el que sale menos). Sin
+//   producto en esa cadena, o sin precio, ese producto le «falta», y se dice
+//   cuál (Ivan, 09/12/2026). Disco, Devoto y Géant van cada una por su lado
+//   (cada una tiene su sucursal).
+// - Por kilo o por litro si el envase es otro (Ivan, 09/12/2026): la cantidad
+//   va en la unidad del producto de Tienda, así que la bandeja de 690 g de
+//   Ta-Ta cuenta a lo que sale el kilo (lib/precios/tamano.ts). Si el tamaño
+//   no se lee, como antes: cantidad × precio.
+// - Solo pesos: un precio en dólares no se suma, para no mezclar. No es que
+//   falte: se dice aparte («1 en dólares, no se suma»).
+// - La zona (Ivan, 09/12/2026: vive en el Centro, trabaja en Carrasco y
+//   prefiere ir a comprar): con una zona elegida, Disco, Devoto y Géant van
+//   con los precios de su sucursal cercana a ese punto, que trae el servidor
+//   de una vez (itemsEnLaZona). Ta-Ta, El Dorado y Tienda Inglesa tienen un
+//   solo precio en Montevideo: quedan igual.
 // - El orden: primero los lugares con el surtido completo, del más barato al
 //   más caro; después los incompletos, de al que menos le falta al que más (y,
-//   entre esos, por el total). Gana el primero.
+//   entre esos, por el total). Lo que está en dólares cuenta como no sumado:
+//   ese total no lo incluye. Gana el primero.
 // - El porqué: lo que sale, cuánto menos que en Tienda Inglesa (o que el
 //   segundo, si gana Tienda Inglesa) y los productos que más pesan en esa
 //   diferencia. Si alguno de los dos no tiene todo, se compara en los
 //   productos que tienen los dos (si no, faltar un producto parecería ahorro).
 
+import { cambiaLaCuenta, equivalencia, precioPorMedida, type Equivalencia } from './tamano'
+
 export const TIENDA_INGLESA = 'Tienda Inglesa'
 const PESOS = 'UYU'
 /** Cuántos productos se nombran en «Lo que más pesa». */
 export const CUANTOS_PESAN = 3
+/** Cuántos productos se nombran en «le faltan: A, B y 3 más» (la lista entera, al pasar el mouse o al tocar). */
+export const CUANTOS_SE_NOMBRAN = 2
 /** Hasta cuánto se puede poner de un producto (como el backend: más que 0 y hasta esto). */
 export const TOPE_CANTIDAD = 1000
 /** Con menos productos con precio que esto, no hay surtido que comparar. */
 export const MINIMO_CON_PRECIO = 2
+/** Las zonas del panel (Ivan, 09/12/2026); el punto de cada una está en el servidor
+ *  (backend/app/services/surtido_por_zona.py). «lista»: las sucursales de referencia de la lista. */
+export const ZONAS = ['centro', 'carrasco'] as const
+export type Zona = (typeof ZONAS)[number]
+export type ZonaElegida = Zona | 'lista'
 const CLAVE = 'precios.relacionados.conviene.'
+
+/** La zona elegida para una lista, como quedó guardada en este navegador
+ *  (Ivan, 09/12/2026: se recuerda por lista); «lista» si no hay o no sirve. */
+export function zonaGuardada(valor: string | null | undefined): ZonaElegida {
+  return (ZONAS as readonly string[]).includes(valor ?? '') ? (valor as Zona) : 'lista'
+}
+
+/** El panel va solo en las listas que se llaman «Mi surtido» (Ivan,
+ *  09/12/2026: tiene sentido solo para su lista de surtido), sin importar
+ *  mayúsculas, tildes ni espacios de más. */
+export function esMiSurtido(nombre: string | null | undefined): boolean {
+  const limpio = (nombre ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+  return limpio === 'mi surtido'
+}
 
 /** El producto de Tienda Inglesa de una relación, con lo que hace falta acá. */
 export interface RelacionDelSurtido {
@@ -48,23 +84,50 @@ export interface RelacionDelSurtido {
 export interface ItemDelSurtido {
   relacion_id?: number | null
   tienda: string
+  /** Su nombre: de ahí sale el tamaño, para comparar por kilo o por litro. */
+  nombre?: string | null
   precio_actual: number | null
   moneda?: string | null
   sucursal_nombre?: string | null
+  /** Con una zona elegida: a cuántos km del punto está su sucursal. */
+  km?: number | null
+}
+
+/** Un producto del surtido, para nombrarlo («le falta: …»): el de Tienda Inglesa. */
+export interface ProductoDelSurtido {
+  relacion_id: number
+  nombre: string
+}
+
+/** Un producto de una cadena que se cuenta por kilo, por litro o por unidad (su envase es otro que el de Tienda). */
+export interface PorMedida {
+  /** El de la cadena («Suprema De Pollo En Bandeja 690 g»). */
+  nombre: string
+  /** Lo que sale ese producto. */
+  precio: number
+  medida: 'kg' | 'l' | 'un'
+  /** Lo que sale un kilo, un litro o una unidad. */
+  porMedida: number
 }
 
 /** Un lugar donde comprar el surtido: Tienda Inglesa o una cadena. */
 export interface Lugar {
   /** «Tienda Inglesa» o la cadena como viene en sus productos («Ta-Ta», «Geant»…). */
   tienda: string
-  /** La sucursal de referencia de la cadena (la de sus productos); null en Tienda Inglesa. */
+  /** La sucursal de la cadena (la de sus productos); null en Tienda Inglesa. */
   sucursal: string | null
-  /** Lo que sale lo que tiene del surtido (Σ cantidad × precio), en pesos. */
+  /** Con una zona elegida, a cuántos km está esa sucursal (Disco, Devoto y Géant); si no, null. */
+  km: number | null
+  /** Lo que sale lo que tiene del surtido en pesos (Σ cantidad × precio). */
   total: number
-  /** Cuántos productos del surtido no tiene (sin producto, sin precio o en otra moneda). */
-  faltan: number
-  /** El precio por unidad de cada producto que tiene, por id de la relación. */
+  /** Los productos del surtido que no tiene (no está en esa cadena o no tiene precio), en el orden del surtido. */
+  faltantes: ProductoDelSurtido[]
+  /** Los que tiene solo en dólares: no se suman, pero no faltan. */
+  enDolares: ProductoDelSurtido[]
+  /** Lo que sale una unidad de Tienda de cada producto que tiene (por kilo o por litro si el envase es otro), por id de la relación. */
   precios: Record<number, number>
+  /** Los que se cuentan por kilo, por litro o por unidad, por id de la relación. */
+  porMedida: Record<number, PorMedida>
 }
 
 /** El ganador contra quien se compara, en los productos que tienen los dos. */
@@ -90,50 +153,101 @@ export interface Veredicto {
   comparacion: Comparacion
 }
 
+/** Lo que trae el servidor para una zona (GET /relacionados/lista/{id}/zona/{zona}): de cada
+ *  cadena de GDU de la lista, su sucursal cercana y el precio de cada producto ahí. */
+export interface SurtidoEnLaZona {
+  zona: Zona
+  cadenas: {
+    tienda: string
+    sucursal_id: string
+    sucursal_nombre: string
+    km: number
+    /** null: en esa sucursal no lo venden. */
+    items: { item_id: number; precio: number | null; precio_lista?: number | null; moneda?: string | null }[]
+  }[]
+}
+
 /** Las unidades de un producto en el surtido: las suyas o, sin un dato que sirva, 1. */
 export function cantidadDe(rel: { cantidad?: number | null }): number {
   const c = rel.cantidad
   return typeof c === 'number' && Number.isFinite(c) && c > 0 ? c : 1
 }
 
+/** Cuántos productos del surtido no entran en el total: los que faltan y los que están en dólares. */
+export function sinSumar(l: Lugar): number {
+  return l.faltantes.length + l.enDolares.length
+}
+
+const tienePrecio = (precio: number | null | undefined): precio is number =>
+  precio != null && Number.isFinite(precio) && precio > 0
+
 /** El precio que se suma: un número mayor que 0, en pesos; si no, null. */
 function enPesos(precio: number | null | undefined, moneda: string | null | undefined): number | null {
-  if (precio == null || !Number.isFinite(precio) || precio <= 0) return null
-  return (moneda ?? PESOS) === PESOS ? precio : null
+  return tienePrecio(precio) && (moneda ?? PESOS) === PESOS ? precio : null
+}
+
+/** Si tiene precio, pero en otra moneda (dólares): no se suma, pero no falta. */
+function enOtraMoneda(precio: number | null | undefined, moneda: string | null | undefined): boolean {
+  return tienePrecio(precio) && (moneda ?? PESOS) !== PESOS
 }
 
 const centavos = (n: number) => Math.round(n * 100) / 100
 
-function lugar(tienda: string, sucursal: string | null, precios: Record<number, number>,
-               relaciones: RelacionDelSurtido[]): Lugar {
+const MEDIDA: Record<Equivalencia['dimension'], PorMedida['medida']> = { g: 'kg', ml: 'l', un: 'un' }
+
+/** El de la cadena contado en la unidad del de Tienda (por kilo o por
+ *  litro si el envase es otro): lo que se suma por cada unidad del surtido,
+ *  y cómo se contó (null si es el mismo tamaño o no se lee). */
+function costoPorUnidadDeTienda(tiNombre: string, nombre: string | null | undefined, tienda: string,
+                                precio: number): { costo: number; porMedida: PorMedida | null } {
+  const e = nombre ? equivalencia(tiNombre, nombre, tienda) : null
+  if (!cambiaLaCuenta(e)) return { costo: precio, porMedida: null }
+  return {
+    costo: precio * e.factor,
+    porMedida: { nombre: nombre!, precio, medida: MEDIDA[e.dimension], porMedida: precioPorMedida(precio, e) },
+  }
+}
+
+/** «por kilo: $ 639» en la tarjeta de un producto de otra cadena: null si
+ *  se cuenta igual que el de Tienda (mismo tamaño, o no se lee). */
+export function porMedidaDelPar(tiNombre: string, nombre: string, tienda: string, precio: number | null,
+                                moneda: string | null | undefined): PorMedida | null {
+  const p = enPesos(precio, moneda)
+  return p === null ? null : costoPorUnidadDeTienda(tiNombre, nombre, tienda, p).porMedida
+}
+
+function lugar(tienda: string, sucursal: string | null, km: number | null, precios: Record<number, number>,
+               porMedida: Record<number, PorMedida>, dolares: Set<number>, relaciones: RelacionDelSurtido[]): Lugar {
   let total = 0
-  let faltan = 0
+  const faltantes: ProductoDelSurtido[] = []
+  const enDolares: ProductoDelSurtido[] = []
   for (const r of relaciones) {
     const p = precios[r.id]
-    if (p === undefined) faltan++
-    else total += cantidadDe(r) * p
+    if (p !== undefined) total += cantidadDe(r) * p
+    else (dolares.has(r.id) ? enDolares : faltantes).push({ relacion_id: r.id, nombre: r.ti_nombre })
   }
-  return { tienda, sucursal, total: centavos(total), faltan, precios }
+  return { tienda, sucursal, km, total: centavos(total), faltantes, enDolares, precios, porMedida }
 }
 
 /** La que más se repite (a igual cantidad, la primera); null si no hay ninguna. */
-function laMasRepetida(cuenta: Map<string, number>): string | null {
-  let mejor: string | null = null
+function laMasRepetida(cuenta: Map<string, { veces: number; km: number | null }>): { nombre: string; km: number | null } | null {
+  let mejor: { nombre: string; km: number | null } | null = null
   let veces = 0
-  for (const [nombre, n] of cuenta) {
-    if (n > veces) {
-      mejor = nombre
-      veces = n
+  for (const [nombre, c] of cuenta) {
+    if (c.veces > veces) {
+      mejor = { nombre, km: c.km }
+      veces = c.veces
     }
   }
   return mejor
 }
 
 /** Primero los completos, del más barato al más caro; después los
- *  incompletos, de al que menos le falta al que más y, entre esos, por el
- *  total. A igual total, Tienda Inglesa primero y después por nombre. */
+ *  incompletos, de al que menos le falta (o tiene en dólares) al que más y,
+ *  entre esos, por el total. A igual total, Tienda Inglesa primero y después
+ *  por nombre. */
 export function compararLugares(a: Lugar, b: Lugar): number {
-  return a.faltan - b.faltan
+  return sinSumar(a) - sinSumar(b)
     || a.total - b.total
     || Number(b.tienda === TIENDA_INGLESA) - Number(a.tienda === TIENDA_INGLESA)
     || a.tienda.localeCompare(b.tienda)
@@ -141,32 +255,70 @@ export function compararLugares(a: Lugar, b: Lugar): number {
 
 /** Cuánto sale el surtido en Tienda Inglesa y en cada cadena de la lista, en orden. */
 export function lugaresDelSurtido(relaciones: RelacionDelSurtido[], items: ItemDelSurtido[]): Lugar[] {
-  const ids = new Set(relaciones.map((r) => r.id))
+  const porId = new Map(relaciones.map((r) => [r.id, r]))
   const deTienda: Record<number, number> = {}
+  const tiEnDolares = new Set<number>()
   for (const r of relaciones) {
-    const p = enPesos(r.ti_oferta ?? r.ti_precio, r.ti_moneda)
+    const precio = r.ti_oferta ?? r.ti_precio
+    const p = enPesos(precio, r.ti_moneda)
     if (p !== null) deTienda[r.id] = p
+    else if (enOtraMoneda(precio, r.ti_moneda)) tiEnDolares.add(r.id)
   }
-  // De cada cadena: el más barato de sus productos para cada uno de Tienda, y su sucursal.
-  const porCadena = new Map<string, { precios: Record<number, number>; sucursales: Map<string, number> }>()
+  // De cada cadena: el que sale menos de sus productos para cada uno de Tienda, y su sucursal.
+  const porCadena = new Map<string, {
+    precios: Record<number, number>
+    porMedida: Record<number, PorMedida>
+    dolares: Set<number>
+    sucursales: Map<string, { veces: number; km: number | null }>
+  }>()
   for (const it of items) {
-    if (it.relacion_id == null || !ids.has(it.relacion_id) || it.tienda === TIENDA_INGLESA) continue
+    const rel = it.relacion_id == null ? undefined : porId.get(it.relacion_id)
+    if (!rel || it.tienda === TIENDA_INGLESA) continue
     let cadena = porCadena.get(it.tienda)
     if (!cadena) {
-      cadena = { precios: {}, sucursales: new Map() }
+      cadena = { precios: {}, porMedida: {}, dolares: new Set(), sucursales: new Map() }
       porCadena.set(it.tienda, cadena)
     }
     const sucursal = (it.sucursal_nombre ?? '').trim()
-    if (sucursal) cadena.sucursales.set(sucursal, (cadena.sucursales.get(sucursal) ?? 0) + 1)
+    if (sucursal) {
+      const ya = cadena.sucursales.get(sucursal)
+      cadena.sucursales.set(sucursal, { veces: (ya?.veces ?? 0) + 1, km: ya?.km ?? it.km ?? null })
+    }
     const p = enPesos(it.precio_actual, it.moneda)
-    const ya = cadena.precios[it.relacion_id]
-    if (p !== null && (ya === undefined || p < ya)) cadena.precios[it.relacion_id] = p
+    if (p === null) {
+      if (enOtraMoneda(it.precio_actual, it.moneda)) cadena.dolares.add(rel.id)
+      continue
+    }
+    const { costo, porMedida } = costoPorUnidadDeTienda(rel.ti_nombre, it.nombre, it.tienda, p)
+    const ya = cadena.precios[rel.id]
+    if (ya === undefined || costo < ya) {
+      cadena.precios[rel.id] = costo
+      if (porMedida) cadena.porMedida[rel.id] = porMedida
+      else delete cadena.porMedida[rel.id]
+    }
   }
-  const lugares = [lugar(TIENDA_INGLESA, null, deTienda, relaciones)]
+  const lugares = [lugar(TIENDA_INGLESA, null, null, deTienda, {}, tiEnDolares, relaciones)]
   for (const [tienda, cadena] of porCadena) {
-    lugares.push(lugar(tienda, laMasRepetida(cadena.sucursales), cadena.precios, relaciones))
+    const sucursal = laMasRepetida(cadena.sucursales)
+    lugares.push(lugar(tienda, sucursal?.nombre ?? null, sucursal?.km ?? null, cadena.precios, cadena.porMedida,
+                       cadena.dolares, relaciones))
   }
   return lugares.sort(compararLugares)
+}
+
+/** Los productos de la lista con los precios de la zona: los de cada cadena
+ *  que trajo el servidor pasan a su sucursal cercana (sin precio si ahí no lo
+ *  venden); los demás quedan como están. */
+export function itemsEnLaZona<I extends ItemDelSurtido & { id: number }>(items: I[], zona: SurtidoEnLaZona): I[] {
+  const cadenas = new Map(zona.cadenas.map((c) => [c.tienda, c]))
+  const precios = new Map(zona.cadenas.flatMap((c) => c.items.map((p) => [p.item_id, p] as const)))
+  return items.map((it) => {
+    const cadena = cadenas.get(it.tienda)
+    if (!cadena) return it
+    const p = precios.get(it.id)
+    return { ...it, precio_actual: p?.precio ?? null, moneda: p?.moneda ?? it.moneda,
+             sucursal_nombre: cadena.sucursal_nombre, km: cadena.km }
+  })
 }
 
 function comparar(ganador: Lugar, contra: Lugar, relaciones: RelacionDelSurtido[]): Comparacion {
@@ -208,7 +360,7 @@ export function dondeConviene(relaciones: RelacionDelSurtido[], items: ItemDelSu
   return {
     lugares,
     ganador,
-    unicoCompleto: ganador.faltan === 0 && lugares.filter((l) => l.faltan === 0).length === 1,
+    unicoCompleto: sinSumar(ganador) === 0 && lugares.filter((l) => sinSumar(l) === 0).length === 1,
     comparacion: comparar(ganador, contra, relaciones),
   }
 }
@@ -230,6 +382,11 @@ export function textoPorcentaje(pct: number): string {
   return `${pct > 0 ? '+' : '−'}${valor}${DURO}%`
 }
 
+/** «0,5»: los km hasta la sucursal, con un decimal (sin decimales desde 10). */
+export function textoKm(km: number): string {
+  return km < 9.95 ? km.toFixed(1).replace('.', ',') : String(Math.round(km))
+}
+
 /** Lo que se escribió en la cantidad, como número (con coma o punto, hasta
  *  tres decimales); null si no es un número mayor que 0 y hasta TOPE_CANTIDAD. */
 export function leerCantidad(texto: string): number | null {
@@ -247,20 +404,64 @@ export function textoCantidad(n: number): string {
 /** El `t` de i18next, con lo que se usa acá. */
 export type Traducir = (clave: string, valores?: Record<string, string | number>) => string
 
+/** «A», «A y B» o «A, B y 3 más» (los primeros CUANTOS_SE_NOMBRAN); la lista entera va aparte. */
+export function listaCorta(productos: ProductoDelSurtido[], t: Traducir): string {
+  const nombres = productos.map((p) => p.nombre)
+  if (nombres.length <= 1) return nombres[0] ?? ''
+  if (nombres.length === CUANTOS_SE_NOMBRAN) return t(CLAVE + 'listaDos', { a: nombres[0], b: nombres[1] })
+  return t(CLAVE + 'listaMas', { a: nombres[0], b: nombres[1], n: nombres.length - CUANTOS_SE_NOMBRAN })
+}
+
+/** Lo que se dice abajo de un lugar del ranking: lo que le falta («le
+ *  falta: Suprema de Pollo…», «le faltan: A, B y 3 más») y lo que está en
+ *  dólares («1 en dólares, no se suma»). `ayuda` lleva la lista entera (al
+ *  pasar el mouse); al tocar, el detalle del lugar la muestra. */
+export function avisosDelLugar(l: Lugar, t: Traducir): { cual: 'faltan' | 'dolares'; texto: string; ayuda: string }[] {
+  const avisos: { cual: 'faltan' | 'dolares'; texto: string; ayuda: string }[] = []
+  const todos = (ps: ProductoDelSurtido[]) => ps.map((p) => p.nombre).join(', ')
+  if (l.faltantes.length > 0) {
+    const count = l.faltantes.length
+    avisos.push({ cual: 'faltan', texto: t(CLAVE + 'faltan', { count, productos: listaCorta(l.faltantes, t) }),
+                  ayuda: t(CLAVE + 'faltanAyuda', { count, todos: todos(l.faltantes) }) })
+  }
+  if (l.enDolares.length > 0) {
+    const count = l.enDolares.length
+    avisos.push({ cual: 'dolares', texto: t(CLAVE + 'dolares', { count }),
+                  ayuda: t(CLAVE + 'dolaresAyuda', { count, todos: todos(l.enDolares) }) })
+  }
+  return avisos
+}
+
+/** «por kilo: $ 639», «por litro: $ 45», «por unidad: $ 11». */
+export function textoPorMedida(p: PorMedida, t: Traducir): string {
+  return t(CLAVE + 'porMedida.' + p.medida, { precio: textoPesos(p.porMedida) })
+}
+
+/** La primera letra en minúscula: la frase va después de «En el Centro, ». */
+function seguida(frase: string): string {
+  return frase.charAt(0).toLocaleLowerCase() + frase.slice(1)
+}
+
 /**
  * Lo que dice Valentina, frase por frase (los textos, en precios.relacionados.conviene):
  * 1. Quién gana y lo que sale el surtido ahí; si los dos lugares tienen todo,
- *    en la misma frase, cuánto menos que el otro (o que da lo mismo).
- * 2. Si alguno de los dos no tiene todo: la comparación en lo que tienen los dos.
- * 3. Si el ganador sale menos: los productos que más pesan en esa diferencia.
+ *    en la misma frase, cuánto menos que el otro (o que da lo mismo). Si al
+ *    ganador le falta algo, cuál. Con una zona, empieza por ella («En el
+ *    Centro, hoy conviene…») y la sucursal va con sus km.
+ * 2. Lo que el ganador tiene en dólares (no se suma).
+ * 3. Si alguno de los dos no tiene todo: la comparación en lo que tienen los dos.
+ * 4. Si el ganador sale menos: los productos que más pesan en esa diferencia.
  * `etiqueta` da el nombre de cada cadena para mostrar («ElDorado» → «El Dorado»).
  */
-export function explicar(v: Veredicto, etiqueta: (tienda: string) => string, t: Traducir): string[] {
+export function explicar(v: Veredicto, etiqueta: (tienda: string) => string, t: Traducir,
+                         zona: ZonaElegida = 'lista'): string[] {
   const { ganador, comparacion: c } = v
   const ahorro = Math.round(c.ahorro)
+  const donde = [ganador.sucursal, ganador.km != null ? t(CLAVE + 'aKm', { km: textoKm(ganador.km) }) : null]
+    .filter(Boolean).join(', ')
   const valores = {
     // Con la sucursal la primera vez («Ta-Ta (Montevideo)»); después, solo la cadena.
-    lugar: etiqueta(ganador.tienda) + (ganador.sucursal ? ` (${ganador.sucursal})` : ''),
+    lugar: etiqueta(ganador.tienda) + (donde ? ` (${donde})` : ''),
     ganador: etiqueta(ganador.tienda),
     otro: etiqueta(c.contra.tienda),
     total: textoPesos(ganador.total),
@@ -268,12 +469,19 @@ export function explicar(v: Veredicto, etiqueta: (tienda: string) => string, t: 
     pct: textoPorcentaje(c.porcentaje),
   }
   const frases: string[] = []
-  if (ganador.faltan === 0 && c.contra.faltan === 0) {
+  if (sinSumar(ganador) === 0 && sinSumar(c.contra) === 0) {
     frases.push(t(CLAVE + (ahorro > 0 ? 'hoy' : 'empate'), valores))
   } else {
-    frases.push(ganador.faltan > 0
-      ? t(CLAVE + 'ninguno', { ...valores, count: ganador.faltan })
-      : t(CLAVE + (v.unicoCompleto ? 'hoyUnico' : 'hoySolo'), valores))
+    if (ganador.faltantes.length > 0) {
+      frases.push(t(CLAVE + 'ninguno', { ...valores, count: ganador.faltantes.length, productos: listaCorta(ganador.faltantes, t) }))
+    } else if (ganador.enDolares.length > 0) {
+      frases.push(t(CLAVE + 'ningunoEnPesos', valores))
+    } else {
+      frases.push(t(CLAVE + (v.unicoCompleto ? 'hoyUnico' : 'hoySolo'), valores))
+    }
+    if (ganador.enDolares.length > 0) {
+      frases.push(t(CLAVE + 'dolaresFrase', { count: ganador.enDolares.length, productos: listaCorta(ganador.enDolares, t) }))
+    }
     if (c.comunes > 0) {
       const como = ahorro > 0 ? 'enLoComunMenos' : ahorro < 0 ? 'enLoComunMas' : 'enLoComunIgual'
       frases.push(t(CLAVE + como, { ...valores, count: c.comunes }))
@@ -283,5 +491,6 @@ export function explicar(v: Veredicto, etiqueta: (tienda: string) => string, t: 
     const productos = c.pesan.map((p) => t(CLAVE + 'productoMenos', { nombre: p.nombre, ahorro: textoPesos(p.ahorro) }))
     frases.push(t(CLAVE + 'pesan', { productos: productos.join(', ') }))
   }
+  if (zona !== 'lista') frases[0] = t(CLAVE + 'enLaZona', { donde: t(CLAVE + `zonas.${zona}.en`), frase: seguida(frases[0]) })
   return frases
 }

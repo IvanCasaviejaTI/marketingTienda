@@ -6,7 +6,8 @@
 import {
   agruparPorRelacion, alternar, alternarRango, cambio, claveCandidato, coincideBusqueda, coincideLaLista, elegidosIniciales, estaDeOferta,
   filasDeRelaciones, menorCoincidencia, motivos, numeroDeCodigo, porTienda, rangoDeCoincidencia, relacionesALaVista, tonoCoincidencia,
-  vistaCambiada, vistaFiltra, VISTA_DE_SIEMPRE, alternarCadena, cadenasDeLaLista, type CandidatoGemelo, type VistaRelaciones,
+  vistaCambiada, vistaFiltra, VISTA_DE_SIEMPRE, alternarCadena, cadenasDeLaLista, filtrosActivos, type CandidatoGemelo,
+  type VistaRelaciones,
 } from './relacionados'
 
 let fallos = 0
@@ -115,6 +116,9 @@ igual('sin buscar nada, ninguna se abre por el buscador', coincideLaLista('  ', 
     vistaCambiada({ rangos: [], orden: 'alta_primero' }), vistaCambiada({ ...VISTA_DE_SIEMPRE, cadenas: ['Ta-Ta'] })], [false, true, true, true])
   igual('si deja afuera algo (el orden solo, no)', [vistaFiltra({ rangos: [], orden: 'alta_primero' }),
     vistaFiltra({ ...VISTA_DE_SIEMPRE, cadenas: ['Ta-Ta'] }), vistaFiltra({ rangos: ['alta'], orden: 'como_siempre' })], [false, true, true])
+  igual('cuántos filtros dice el botón cerrado («Filtrar (3)»)', [filtrosActivos(VISTA_DE_SIEMPRE),
+    filtrosActivos({ rangos: ['baja', 'alta'], orden: 'como_siempre' }), filtrosActivos({ rangos: [], orden: 'alta_primero' }),
+    filtrosActivos({ rangos: ['media'], orden: 'baja_primero', cadenas: ['Ta-Ta'] })], [0, 2, 1, 3])
 
   // Las cadenas de la lista (08/12/2026: «sigo sin ver las nuevas empresas»).
   igual('las cadenas, de más a menos productos de Tienda', cadenasDeLaLista([...pares, { relacion_id: null, tienda: 'FarmaShop' }]),
