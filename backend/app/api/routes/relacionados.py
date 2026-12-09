@@ -587,7 +587,7 @@ async def buscar_pares(
     from app.services.scraper.live_search import _CADENAS_DEFAULT
 
     reloj = asyncio.get_running_loop().time
-    limite = reloj() + pares.TOPE_PEDIDO_SEG   # el pedido entero, antes de un minuto
+    limite = reloj() + pares.TOPE_PEDIDO_SEG   # el pedido entero, con su tope
     cat = await _catalogo()
     lista = await _lista_de_pares(db, current_user.id, payload)
     sku = productos_ti.normalizar_sku(payload.sku)
@@ -611,22 +611,28 @@ async def buscar_pares(
     estado = "copiado" if elegidos else "buscado"
     if not elegidos:
         lista_id = lista.id if lista else None
-        # Mientras se busca en las cadenas (hasta 40 s) la base queda libre.
+        # Mientras se busca en las cadenas la base queda libre.
         await db.commit()
         try:
-            resultado = await asyncio.wait_for(rel_svc.buscar_gemelos(
-                p, list(_CADENAS_DEFAULT), usar_ia=False, cat=cat,
-                ficha=[{"grupo": f.grupo, "codigo": f.codigo, "como": f.como} for f in ficha],
-            ), timeout=max(1.0, limite - reloj()))
-        except asyncio.TimeoutError:
-            logger.warning("relacionados: los pares de %s tardaron más de %s s", p.sku, pares.TOPE_PEDIDO_SEG)
-            raise HTTPException(status_code=504, detail="Las cadenas tardaron demasiado con este producto. Probá de nuevo.")
-        except Exception as exc:
-            logger.error("relacionados: error buscando los pares de %s — %s", p.sku, exc, exc_info=True)
-            raise HTTPException(status_code=502, detail="No pude buscarlo en las cadenas en este momento.")
-        unico = await asyncio.to_thread(pares.veces_del_codigo, cat, p.gtin) <= 1
-        elegidos = pares.elegir(resultado["candidatos"], p.nombre, codigo_unico=unico)
-        salida["sin_tiempo"] = resultado["sin_tiempo"]
+            try:
+                resultado = await asyncio.wait_for(rel_svc.buscar_gemelos(
+                    p, list(_CADENAS_DEFAULT), usar_ia=False, cat=cat,
+                    ficha=[{"grupo": f.grupo, "codigo": f.codigo, "como": f.como} for f in ficha],
+                ), timeout=max(1.0, limite - reloj()))
+            except asyncio.TimeoutError:
+                logger.warning("relacionados: los pares de %s tardaron más de %s s", p.sku, pares.TOPE_PEDIDO_SEG)
+                raise HTTPException(status_code=504,
+                                    detail="Las cadenas tardaron demasiado con este producto. Probá de nuevo.")
+            except Exception as exc:
+                logger.error("relacionados: error buscando los pares de %s — %s", p.sku, exc, exc_info=True)
+                raise HTTPException(status_code=502, detail="No pude buscarlo en las cadenas en este momento.")
+            unico = await asyncio.to_thread(pares.veces_del_codigo, cat, p.gtin) <= 1
+            elegidos = pares.elegir(resultado["candidatos"], p.nombre, codigo_unico=unico)
+            salida["sin_tiempo"] = resultado["sin_tiempo"]
+            del resultado
+        finally:
+            # Un pedido pesado, como «Buscar gemelos»: lo que liberó vuelve al sistema (app/core/memoria.py).
+            await memoria.devolver()
         if lista_id is not None:   # pudo cambiar mientras se buscaba
             lista = await _lista_propia(db, lista_id, current_user.id)
             if lista.estado != "activa":
