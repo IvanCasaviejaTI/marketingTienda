@@ -19,9 +19,24 @@ class _SesionQueContesta:
         return None
 
 
+class _SesionSinBase(_SesionQueContesta):
+    async def execute(self, *a, **k):
+        raise ConnectionRefusedError("la base no contesta")
+
+
 @pytest.fixture
 def base_que_contesta(monkeypatch):
     monkeypatch.setattr(database, "AsyncSessionLocal", lambda: _SesionQueContesta())
+
+
+@pytest.fixture
+def base_que_no_contesta(monkeypatch):
+    """La base caída a propósito (09/12/2026). Antes la prueba contaba con que
+    no hubiera base: en el CI, que sí tiene, pasaba solo si le tocaba una
+    conexión del pool que otra prueba había dejado atada a su propio loop y
+    devuelto hacía menos de 30 s (app/core/database.py la usa sin probarla).
+    Con más pruebas en el medio, el pool la probaba, abría otra y daba 200."""
+    monkeypatch.setattr(database, "AsyncSessionLocal", lambda: _SesionSinBase())
 
 
 @pytest.fixture(autouse=True)
@@ -52,7 +67,7 @@ def test_si_las_migraciones_fallaron_da_503(base_que_contesta):
     assert r.json() == {**r.json(), "status": "degraded", "db": "ok", "migraciones": "error"}
 
 
-def test_sin_base_da_503():
+def test_sin_base_da_503(base_que_no_contesta):
     r = TestClient(main.app).get("/health")
     assert r.status_code == 503
     assert r.json()["db"] == "error"
