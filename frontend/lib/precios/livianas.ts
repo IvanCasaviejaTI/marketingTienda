@@ -2,7 +2,8 @@
 // más de 10.000 productos de Tienda y unos 25.000 de otras cadenas, y la regla
 // es «velocidad primero»). La pantalla baja cada lista sin sus productos
 // (GET /watchlist?livianas=true) y los de una lista recién al abrirla
-// (GET /watchlist/{id}): quedan en memoria mientras dure la página. Lo que el
+// (GET /watchlist/{id}): quedan en memoria mientras dure la página (una
+// relacionada, de a páginas: ./paginas.ts). Lo que el
 // encabezado de una lista cerrada necesita (cuántos productos, cuántos
 // cambiaron desde el día del link) lo cuenta el servidor; si la lista ya se
 // bajó, se cuenta acá con sus productos, así queda al día después de sacar
