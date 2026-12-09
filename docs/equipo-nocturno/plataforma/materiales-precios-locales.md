@@ -641,8 +641,9 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   `POST /precios/equivalente-ti` (Comparar con Tienda Inglesa; 15 por minuto),
   `POST /relacionados/ti-para` y `GET /relacionados/ti-buscar` (el de Tienda
   para uno de otra cadena), `POST /relacionados/gemelos`,
-  listas:
-  `GET|POST /watchlist`, `POST /watchlist/{id}/items`. El Excel se arma en el
+  listas (la estrellita, desde el 09/12/2026 sin bajar las listas enteras):
+  `GET /watchlist?livianas=true`, `GET /watchlist/seguidos`, `POST /watchlist`,
+  `POST /watchlist/{id}/items`. El Excel se arma en el
   navegador. Un término de solo números se toma como código de barras.
 - **Estados:** menos de 2 letras no busca; error: toast "Error al buscar";
   "Sin resultados para '…'" + consejo; "Ningún resultado de X para este término"
@@ -709,6 +710,16 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
     (el aviso de "relaciones para revisar") la suya, y en Relacionadas las
     que tienen lo que se busca (también `?codigo=R-…`). Al guardar gemelos o
     relacionar una lista, esa queda abierta.
+  - Listas livianas (09/12/2026, Ivan: una relacionada de más de 10.000
+    productos de Tienda y 25.000 de otras cadenas, «velocidad primero»): la
+    pantalla baja cada lista sin sus productos y los de una lista recién al
+    abrirla ("Cargando los productos de la lista…"; si falla, "No se pudieron
+    cargar los productos de esta lista." y "Probar de nuevo"); quedan en
+    memoria mientras dure la página. El encabezado cerrado (N productos,
+    cambios del link, "Bajar relaciones (Excel)", "Relacionar con Tienda") usa
+    lo que cuenta el servidor. El buscador de Relacionadas busca en el
+    servidor y abre (y baja) solo las listas con lo buscado. "Bajar relaciones
+    (Excel)" de una lista que no se abrió primero baja sus productos.
   - "Avisos" (campanita) en cada lista activa y, en Relacionadas, en cada
     producto de Tienda (08/12/2026, Ivan: «quiero poder marcar cuál quiero
     notificación y de cuál no quiero»). Es de cada persona, también en una
@@ -767,8 +778,17 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
     …", "Doña Tina gastó US$ …". Abajo, "Guardar en" (sus listas activas o
     "Nueva lista…") y "Guardar N productos" → toast "Listo: R-000123 guardada
     en «…»" con "Verla".
-- **Qué se puede hacer:** `GET /watchlist`, `PATCH /watchlist/{id}` (duración,
-  finalizar), `DELETE /watchlist/{id}`, `DELETE /watchlist/items/{id}`,
+- **Qué se puede hacer:** `GET /watchlist?livianas=true` (cada lista sin sus
+  productos, con `cantidad_items`, `cantidad_relaciones` e
+  `items_sin_relacion`; sin `livianas`, todas enteras, como antes),
+  `GET /watchlist/{id}` (la lista con sus productos, al abrirla),
+  `GET /watchlist/buscar?q=` (en qué relacionadas está lo buscado: código,
+  SKU o nombre, sin tildes; columnas `busqueda`, 0110),
+  `GET /watchlist/cambios?desde=<día>` (cuántos cambiaron en cada lista desde
+  ese día y se avisaron), `GET /watchlist/seguidos` (la estrellita de Buscar
+  precios: solo cadena, sucursal, código y nombre de las listas propias y
+  activas), `PATCH /watchlist/{id}` (duración,
+  finalizar; devuelve la lista liviana), `DELETE /watchlist/{id}`, `DELETE /watchlist/items/{id}`,
   `GET /watchlist/{id}/historial` (Excel en el navegador),
   `GET /watchlist/usuarios-compartibles`, `GET /watchlist/{id}/compartidos`,
   `POST /watchlist/{id}/compartir`, `DELETE /watchlist/{id}/compartir/{userId}`
@@ -839,8 +859,8 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   En pruebas el chequeo diario está apagado: siempre "todavía sin chequear".
 - **Código:** `frontend/app/(dashboard)/precios/listas/page.tsx`,
   `components/precios/{SeguirButton,CompartirListaModal,WatchlistsContext}.tsx`,
-  `components/precios/CampanitaDeAvisos.tsx`, `lib/precios/{avisos,plegadas}.ts`,
-  `routes/watchlist.py`, `services/watchlist_service.py`,
+  `components/precios/CampanitaDeAvisos.tsx`, `lib/precios/{avisos,plegadas,livianas}.ts`,
+  `routes/watchlist.py`, `services/watchlist_service.py`, `services/listas_livianas.py`,
   `services/avisos_de_listas.py`, `models/preferencia_de_aviso.py`,
   `services/scraper/por_codigo.py`. Relacionadas:
   `components/precios/{BuscarGemelos,GemelosModal,Relacionadas,FotoCadena}.tsx`,

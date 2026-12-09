@@ -21,10 +21,11 @@ pone al día.
 """
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, String, UniqueConstraint, func
+from sqlalchemy import Computed, DateTime, Float, ForeignKey, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
+from app.models.watchlist_item import sin_tildes_sql
 
 
 def codigo_de_relacion(relacion_id: int) -> str:
@@ -53,6 +54,9 @@ class Relacion(Base):
     creado_por_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     ultimo_chequeo: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # El nombre de Tienda sin tildes ni mayúsculas, para buscar en el servidor
+    # (0110; ver WatchlistItem.busqueda). No se lee nunca en Python.
+    busqueda: Mapped[str] = mapped_column(Text, Computed(sin_tildes_sql("ti_nombre"), persisted=True), deferred=True)
 
     @property
     def codigo(self) -> str:

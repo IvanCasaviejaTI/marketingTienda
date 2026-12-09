@@ -196,6 +196,10 @@ NUCLEO = set(PERMISOS_DEL_NUCLEO)
     ("GET", "/precios/buscar-vivo-stream", {"precios.search"}),
     ("GET", "/watchlist", {"precios.listas"}),
     ("POST", "/watchlist/{watchlist_id}/items", {"precios.listas"}),
+    # Las listas livianas (09/12/2026): buscar, los cambios del link y la estrellita.
+    ("GET", "/watchlist/buscar", {"precios.listas"}),
+    ("GET", "/watchlist/cambios", {"precios.listas"}),
+    ("GET", "/watchlist/seguidos", {"precios.listas"}),
     ("POST", "/productos-ti/buscar", {"precios.productos_ti"}),
     ("POST", "/productos-ti/fotos", {"precios.productos_ti"}),
 ])

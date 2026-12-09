@@ -2,8 +2,12 @@
 watchlist.py — listas de monitoreo de precios + notificaciones.
 
   GET    /watchlist                        — listas propias + compartidas conmigo, con sus items
+  GET    /watchlist?livianas=true           — las mismas, sin sus items: lo que pide cada encabezado
   POST   /watchlist                         — crear lista
-  GET    /watchlist/{id}                    — detalle (dueño o colaborador)
+  GET    /watchlist/buscar?q=               — en qué listas relacionadas está lo buscado (sin bajarlas)
+  GET    /watchlist/cambios?desde=          — cuántos productos de cada lista cambiaron desde ese día
+  GET    /watchlist/seguidos                — lo que compara la estrellita de Buscar precios
+  GET    /watchlist/{id}                    — detalle con sus items (dueño o colaborador): al abrirla
   PATCH  /watchlist/{id}                    — editar fecha_fin/estado (solo dueño)
   PUT    /watchlist/{id}/avisos             — prender o apagar mis avisos de la lista (dueño o colaborador)
   DELETE /watchlist/{id}                    — eliminar lista (cascade a items + historial, solo dueño)
@@ -19,12 +23,17 @@ watchlist.py — listas de monitoreo de precios + notificaciones.
   POST   /notificaciones/{id}/marcar-leida
   POST   /notificaciones/marcar-todas-leidas
 """
+import asyncio
+import gzip
+import json
 import logging
 import re
+from collections import namedtuple
 from datetime import date, datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, update, exists
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,7 +42,7 @@ from app.core import alcance, externos
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_permission
 from app.core.mundos import mundos_de
-from app.services import agencias, avisos_de_listas
+from app.services import agencias, avisos_de_listas, listas_livianas
 from app.models.calendario import CalendarioBarra, CalendarioTarea
 from app.models.local_asignacion import LocalAsignacion
 from app.models.user import User
@@ -99,7 +108,8 @@ class AgregarItemRequest(BaseModel):
 
 
 def _item_to_dict(item: WatchlistItem, antes: dict | None = None) -> dict:
-    """`antes`: el precio de antes del último cambio (de su historial), si se sabe."""
+    """`antes`: el precio de antes del último cambio (de su historial), si se sabe.
+    `item` puede ser el WatchlistItem o un _FilaDelItem."""
     return {
         "id": item.id,
         "watchlist_id": item.watchlist_id,
@@ -132,14 +142,9 @@ def _referencias(l: Watchlist) -> dict | None:
     return pps.referencias_de(l.sucursales_referencia) if l.tipo == "relacionada" else None
 
 
-def _watchlist_to_dict(
-    l: Watchlist, *, es_propia: bool, compartida_por: str | None, items: list[WatchlistItem],
-    relaciones: list[dict] | None = None, antes: dict[int, dict] | None = None, avisos: dict | None = None,
-) -> dict:
-    """`relaciones`: las de una lista «relacionada» (cada producto de Tienda
-    Inglesa con su código R-000123); `antes`: el precio anterior de cada ítem;
-    `avisos`: lo que eligió la persona que la mira (avisos_de_listas.como_json)."""
-    antes = antes or {}
+def _encabezado(l: Watchlist, *, es_propia: bool, compartida_por: str | None, avisos: dict | None = None) -> dict:
+    """Lo de la lista sin sus productos. `avisos`: lo que eligió la persona
+    que la mira (avisos_de_listas.como_json)."""
     return {
         "id": l.id,
         "nombre": l.nombre,
@@ -153,15 +158,63 @@ def _watchlist_to_dict(
         # La sucursal de referencia de cada cadena con sucursales (la que
         # eligió la lista o la de Montevideo por defecto).
         "sucursales_referencia": _referencias(l),
-        "relaciones": relaciones or [],
-        "items": [_item_to_dict(it, antes.get(it.id)) for it in items],
         # Las campanitas de quien la mira (Ivan, 08/12/2026): la de la lista
         # y la de cada producto de Tienda que eligió distinto.
         **(avisos or {"avisos": True, "avisos_relaciones": {}}),
     }
 
 
-async def _de_las_relacionadas(db: AsyncSession, listas: list[Watchlist], items: list[WatchlistItem]):
+def _watchlist_to_dict(
+    l: Watchlist, *, es_propia: bool, compartida_por: str | None, items: list,
+    relaciones: list[dict] | None = None, antes: dict[int, dict] | None = None, avisos: dict | None = None,
+) -> dict:
+    """`relaciones`: las de una lista «relacionada» (cada producto de Tienda
+    Inglesa con su código R-000123); `antes`: el precio anterior de cada ítem;
+    `avisos`: lo que eligió la persona que la mira (avisos_de_listas.como_json)."""
+    antes = antes or {}
+    return {
+        **_encabezado(l, es_propia=es_propia, compartida_por=compartida_por, avisos=avisos),
+        "relaciones": relaciones or [],
+        "items": [_item_to_dict(it, antes.get(it.id)) for it in items],
+    }
+
+
+def _liviana(l: Watchlist, *, es_propia: bool, compartida_por: str | None, resumen: dict, avisos: dict) -> dict:
+    """La lista sin sus productos, con lo que pide su encabezado cerrado
+    (listas_livianas.resumen). Ivan, 09/12/2026: «velocidad primero»."""
+    return {
+        **_encabezado(l, es_propia=es_propia, compartida_por=compartida_por, avisos=avisos),
+        **resumen,
+        # Como en la lista entera: solo una relacionada tiene relaciones.
+        "cantidad_relaciones": resumen["cantidad_relaciones"] if l.tipo == "relacionada" else 0,
+    }
+
+
+# Lo que lee _item_to_dict, como columnas y no como objetos, y cada fila como
+# una tupla con nombre: con 25.000 productos, leerlos como objetos tardaba
+# ~850 ms y leer cada campo de la fila de SQLAlchemy por su nombre, ~700 ms
+# más (Ivan, 09/12/2026: «velocidad primero»).
+_NOMBRES_DEL_ITEM = (
+    "id", "watchlist_id", "tienda", "sku", "nombre", "termino_busqueda", "url", "precio_actual", "moneda",
+    "sucursal_id", "sucursal_nombre", "ultimo_chequeo", "created_at", "precio_lista", "barcode", "relacion_id",
+    "coincidencia", "como", "imagen", "foto_distinta",
+)
+_COLUMNAS_DEL_ITEM = [WatchlistItem.__table__.c[nombre] for nombre in _NOMBRES_DEL_ITEM]
+_FilaDelItem = namedtuple("_FilaDelItem", _NOMBRES_DEL_ITEM)
+
+
+async def _items_de_listas(db: AsyncSession, watchlist_ids: list[int]) -> dict[int, list]:
+    """Los productos de esas listas, cada lista en el orden en que se agregaron."""
+    filas = (await db.execute(
+        select(*_COLUMNAS_DEL_ITEM).where(WatchlistItem.watchlist_id.in_(watchlist_ids)).order_by(WatchlistItem.id)
+    )).tuples().all() if watchlist_ids else []
+    por_lista: dict[int, list] = {}
+    for fila in map(_FilaDelItem._make, filas):
+        por_lista.setdefault(fila.watchlist_id, []).append(fila)
+    return por_lista
+
+
+async def _de_las_relacionadas(db: AsyncSession, listas: list[Watchlist]):
     """Las relaciones de las listas relacionadas y el precio anterior de cada
     ítem de todas las listas activas: con él, el link del mail de los cambios
     de precio (avisos_por_mail.destino_de_precios) pone primero y marca lo
@@ -169,10 +222,68 @@ async def _de_las_relacionadas(db: AsyncSession, listas: list[Watchlist], items:
     from app.services import relacionados
 
     ids = [l.id for l in listas if l.tipo == "relacionada"]
-    activas = {l.id for l in listas if l.estado == "activa"}
+    activas = [l.id for l in listas if l.estado == "activa"]
     relaciones = await relacionados.relaciones_de(db, ids) if ids else {}
-    antes = await relacionados.precios_anteriores(db, [it.id for it in items if it.watchlist_id in activas])
+    antes = await relacionados.precios_anteriores_de_listas(db, activas)
     return relaciones, antes
+
+
+async def _completas(db: AsyncSession, filas: list[tuple[Watchlist, str | None]], user_id: int) -> list[dict]:
+    """Las listas (con el nombre de su dueño) con todos sus productos, sus
+    relaciones y el precio de antes de cada uno, como las mira quien pregunta."""
+    listas = [l for l, _ in filas]
+    ids = [l.id for l in listas]
+    items = await _items_de_listas(db, ids)
+    relaciones, antes = await _de_las_relacionadas(db, listas)
+    avisos = await avisos_de_listas.de_la_persona(db, user_id, ids)
+    return [
+        _watchlist_to_dict(
+            l,
+            es_propia=(l.user_id == user_id),
+            compartida_por=None if l.user_id == user_id else dueño_nombre,
+            items=items.get(l.id, []),
+            relaciones=relaciones.get(l.id),
+            antes=antes,
+            avisos=avisos_de_listas.como_json(l.id, *avisos),
+        )
+        for l, dueño_nombre in filas
+    ]
+
+
+_COMPRIMIR_DESDE = 1024  # bytes, como el GZipMiddleware de app/main.py
+
+
+def _cuerpo_json(contenido, comprimir: bool) -> tuple[bytes, bool]:
+    cuerpo = json.dumps(contenido, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    if comprimir and len(cuerpo) >= _COMPRIMIR_DESDE:
+        return gzip.compress(cuerpo, compresslevel=6), True
+    return cuerpo, False
+
+
+async def _json_grande(request: Request, contenido) -> Response:
+    """Una respuesta que puede pesar decenas de MB (una lista de 25.000
+    productos son ~20 MB de JSON): se pasa a JSON y se comprime en otro hilo,
+    así no frena a los demás pedidos mientras tanto. Sin el paso de FastAPI
+    por cada valor (jsonable_encoder: más de 1,5 s con esa lista) y con el
+    nivel 6 de gzip, no el 9 del GZipMiddleware: ~0,4 s contra ~1 s, y apenas
+    un 6 % más grande. El GZipMiddleware la deja pasar como está."""
+    acepta = "gzip" in request.headers.get("accept-encoding", "").lower()
+    cuerpo, comprimido = await asyncio.to_thread(_cuerpo_json, contenido, acepta)
+    encabezados = {"Vary": "Accept-Encoding"}
+    if comprimido:
+        encabezados["Content-Encoding"] = "gzip"
+    return Response(cuerpo, media_type="application/json", headers=encabezados)
+
+
+async def _listas_de(db: AsyncSession, user_id: int) -> list[tuple[Watchlist, str | None]]:
+    """Las listas propias y las compartidas con la persona, con el nombre del dueño."""
+    result = await db.execute(
+        select(Watchlist, User.full_name)
+        .join(User, User.id == Watchlist.user_id)
+        .where((Watchlist.user_id == user_id) | _shared_with_me(user_id))
+        .order_by(Watchlist.created_at)
+    )
+    return [(l, dueño_nombre) for l, dueño_nombre in result.all()]
 
 
 def _shared_with_me(user_id: int):
@@ -194,44 +305,39 @@ async def _get_watchlist_accesible(db: AsyncSession, watchlist_id: int, user_id:
 
 @router.get("/watchlist")
 async def listar_watchlists(
+    request: Request,
+    livianas: bool = False,
     current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(Watchlist, User.full_name)
-        .join(User, User.id == Watchlist.user_id)
-        .where((Watchlist.user_id == current_user.id) | _shared_with_me(current_user.id))
-        .order_by(Watchlist.created_at)
-    )
-    filas = result.all()
+    """Las listas propias y las compartidas con la persona.
+
+    Con `livianas=true`, cada una sin sus productos: lo que pide su encabezado
+    (cuántos productos, cuántos de Tienda, cuántos sin producto de Tienda).
+    Así la piden la pantalla de las listas y la estrellita de Buscar precios
+    desde el 09/12/2026 (Ivan: una relacionada de 25.000 productos, «velocidad
+    primero»); los productos de una lista se piden al abrirla
+    (GET /watchlist/{id}). Sin `livianas`, como siempre: todas con todos sus
+    productos (para una pestaña abierta antes de que se actualizara la
+    pantalla)."""
+    filas = await _listas_de(db, current_user.id)
     if not filas:
         return []
-
-    listas = [(l, dueño_nombre) for l, dueño_nombre in filas]
-    ids = [l.id for l, _ in listas]
-
-    items_result = await db.execute(
-        select(WatchlistItem).where(WatchlistItem.watchlist_id.in_(ids)).order_by(WatchlistItem.id)
-    )
-    todos = list(items_result.scalars().all())
-    items_por_lista: dict[int, list[WatchlistItem]] = {}
-    for item in todos:
-        items_por_lista.setdefault(item.watchlist_id, []).append(item)
-    relaciones, antes = await _de_las_relacionadas(db, [l for l, _ in listas], todos)
-    avisos = await avisos_de_listas.de_la_persona(db, current_user.id, ids)
-
-    return [
-        _watchlist_to_dict(
-            l,
-            es_propia=(l.user_id == current_user.id),
-            compartida_por=None if l.user_id == current_user.id else dueño_nombre,
-            items=items_por_lista.get(l.id, []),
-            relaciones=relaciones.get(l.id),
-            antes=antes,
-            avisos=avisos_de_listas.como_json(l.id, *avisos),
-        )
-        for l, dueño_nombre in listas
-    ]
+    if livianas:
+        ids = [l.id for l, _ in filas]
+        resumen = await listas_livianas.resumen(db, ids)
+        avisos = await avisos_de_listas.de_la_persona(db, current_user.id, ids)
+        return [
+            _liviana(
+                l,
+                es_propia=(l.user_id == current_user.id),
+                compartida_por=None if l.user_id == current_user.id else dueño_nombre,
+                resumen=resumen[l.id],
+                avisos=avisos_de_listas.como_json(l.id, *avisos),
+            )
+            for l, dueño_nombre in filas
+        ]
+    return await _json_grande(request, await _completas(db, filas, current_user.id))
 
 
 @router.post("/watchlist", status_code=201)
@@ -273,35 +379,69 @@ async def usuarios_compartibles(
     return [{"id": uid, "email": email, "full_name": full_name} for uid, email, full_name in result.all()]
 
 
+@router.get("/watchlist/buscar")
+async def buscar_en_las_listas(
+    q: str = "",
+    current_user: User = Depends(require_permission("precios.listas")),
+    db: AsyncSession = Depends(get_db),
+):
+    """El buscador de la pestaña Relacionadas, en el servidor (Ivan,
+    09/12/2026): en qué listas relacionadas de la persona está lo buscado
+    (código R-000123, SKU de Tienda, nombre de Tienda o del producto de la
+    cadena), con las relaciones y los productos que coinciden. La pantalla
+    abre esas listas y baja solo esas (listas_livianas.buscar)."""
+    ids = list((await db.execute(
+        select(Watchlist.id).where(
+            (Watchlist.user_id == current_user.id) | _shared_with_me(current_user.id),
+            Watchlist.tipo == "relacionada",
+        )
+    )).scalars())
+    return {"q": q, "listas": await listas_livianas.buscar(db, ids, q)}
+
+
+@router.get("/watchlist/cambios")
+async def cambios_desde_el_dia(
+    desde: date,
+    current_user: User = Depends(require_permission("precios.listas")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Para el link del mail de los cambios (?cambios=<día>), sin bajar los
+    productos: cuántos de cada lista cambiaron de precio desde ese día (de
+    Uruguay) y se le avisaron a quien pregunta. La pantalla abre esas listas."""
+    listas = [l for l, _ in await _listas_de(db, current_user.id)]
+    cuenta = await listas_livianas.cambios_desde(db, listas, current_user.id, desde)
+    return {"desde": desde.isoformat(), "listas": {str(wid): n for wid, n in cuenta.items()}}
+
+
+@router.get("/watchlist/seguidos")
+async def productos_seguidos(
+    request: Request,
+    current_user: User = Depends(require_permission("precios.listas")),
+    db: AsyncSession = Depends(get_db),
+):
+    """La estrellita de Buscar precios («ya seguís este producto»): los
+    productos de las listas propias y activas, con lo único que compara.
+    Antes bajaba todas las listas enteras (GET /watchlist)."""
+    return await _json_grande(request, await listas_livianas.seguidos(db, current_user.id))
+
+
 @router.get("/watchlist/{watchlist_id}")
 async def obtener_watchlist(
+    request: Request,
     watchlist_id: int,
     current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
+    """La lista con todos sus productos: la pide la pantalla al abrirla (o
+    con el link que la abre) y la guarda mientras dure la página."""
     lista = await _get_watchlist_accesible(db, watchlist_id, current_user.id)
     if not lista:
         raise HTTPException(status_code=404, detail="Lista no encontrada")
 
     dueño_result = await db.execute(select(User.full_name).where(User.id == lista.user_id))
     dueño_nombre = dueño_result.scalar_one_or_none()
-
-    items_result = await db.execute(
-        select(WatchlistItem).where(WatchlistItem.watchlist_id == lista.id).order_by(WatchlistItem.id)
-    )
-    items = list(items_result.scalars().all())
-    relaciones, antes = await _de_las_relacionadas(db, [lista], items)
-    avisos = await avisos_de_listas.de_la_persona(db, current_user.id, [lista.id])
-
-    return _watchlist_to_dict(
-        lista,
-        es_propia=(lista.user_id == current_user.id),
-        compartida_por=None if lista.user_id == current_user.id else dueño_nombre,
-        items=items,
-        relaciones=relaciones.get(lista.id),
-        antes=antes,
-        avisos=avisos_de_listas.como_json(lista.id, *avisos),
-    )
+    (completa,) = await _completas(db, [(lista, dueño_nombre)], current_user.id)
+    return await _json_grande(request, completa)
 
 
 @router.patch("/watchlist/{watchlist_id}")
@@ -328,14 +468,13 @@ async def actualizar_watchlist(
     await db.commit()
     await db.refresh(lista)
 
-    items_result = await db.execute(
-        select(WatchlistItem).where(WatchlistItem.watchlist_id == lista.id).order_by(WatchlistItem.id)
-    )
-    items = list(items_result.scalars().all())
-    relaciones, antes = await _de_las_relacionadas(db, [lista], items)
+    # Sin sus productos (09/12/2026): la pantalla lee solo el estado y la
+    # fecha, y finalizar una lista de 25.000 productos no tiene por qué
+    # bajarlos todos.
+    resumen = await listas_livianas.resumen(db, [lista.id])
     avisos = await avisos_de_listas.de_la_persona(db, current_user.id, [lista.id])
-    return _watchlist_to_dict(
-        lista, es_propia=True, compartida_por=None, items=items, relaciones=relaciones.get(lista.id), antes=antes,
+    return _liviana(
+        lista, es_propia=True, compartida_por=None, resumen=resumen[lista.id],
         avisos=avisos_de_listas.como_json(lista.id, *avisos),
     )
 

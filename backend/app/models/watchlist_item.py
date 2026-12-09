@@ -1,8 +1,15 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, String, Float, DateTime, ForeignKey, Integer, func
+from sqlalchemy import Boolean, Computed, String, Float, DateTime, ForeignKey, Integer, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
+
+
+def sin_tildes_sql(expresion: str) -> str:
+    """En SQL, lo mismo que `normalizar` de frontend/lib/precios/relacionados.ts
+    (y app/services/listas_livianas.normalizar): sin tildes ni mayúsculas.
+    Para las columnas `busqueda` (0110)."""
+    return rf"lower(regexp_replace(normalize({expresion}, NFD), '[\u0300-\u036f]', '', 'g'))"
 
 
 class WatchlistItem(Base):
@@ -54,3 +61,10 @@ class WatchlistItem(Base):
     # los dólares pasaron a la cotización de cada sitio): se guarda sin avisar.
     corregir_sin_aviso: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false", default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # El nombre y la cadena sin tildes ni mayúsculas, para el buscador de la
+    # pestaña Relacionadas (0110, Ivan, 09/12/2026: una lista de 25.000
+    # productos se busca en el servidor, sin bajarla). La calcula la base al
+    # guardar; no se lee nunca en Python (deferred).
+    busqueda: Mapped[str] = mapped_column(
+        Text, Computed(sin_tildes_sql("nombre || ' ' || tienda"), persisted=True), deferred=True,
+    )
