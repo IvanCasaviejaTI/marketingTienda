@@ -29,12 +29,14 @@ import gzip
 import json
 import logging
 import re
+import zlib
 from collections import namedtuple
+from collections.abc import AsyncIterator
 from datetime import date, datetime
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, update, exists
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,7 +53,6 @@ from app.services import entregas as entregas_reglas
 from app.services.colocacion import ORIGEN_COMPLETA, ORIGENES_DEL_LOCAL
 from app.models.watchlist import Watchlist
 from app.models.watchlist_item import WatchlistItem
-from app.models.watchlist_precio_historial import WatchlistPrecioHistorial
 from app.models.watchlist_share import WatchlistShare
 from app.models.notificacion import Notificacion
 from app.models.role import PERMISOS_DEL_NUCLEO
@@ -276,6 +277,43 @@ async def _json_grande(request: Request, contenido) -> Response:
     return Response(cuerpo, media_type="application/json", headers=encabezados)
 
 
+def _pedazo(parte: str, coma: bool, gz) -> bytes:
+    """Una parte («{...},{...}», como la arma la base) con la coma de adelante
+    si no es la primera, y comprimida si el navegador acepta gzip."""
+    pedazo = (b"," if coma else b"") + parte.encode("utf-8")
+    return gz.compress(pedazo) if gz else pedazo
+
+
+async def _json_por_partes(request: Request, partes: AsyncIterator[str]) -> StreamingResponse:
+    """Una lista JSON grande que se manda a medida que se lee de la base, de
+    a partes (listas_livianas.seguidos_por_partes, historial_por_partes): el
+    servidor tiene una parte a la vez y no la lista entera (09/12/2026, ver
+    app/core/memoria.py). Al navegador le llega lo mismo que con
+    _json_grande. Cada parte se comprime en otro hilo, con gzip 6 como
+    _json_grande, así no frena a los demás pedidos; el GZipMiddleware la deja
+    pasar como está."""
+    gz = zlib.compressobj(6, zlib.DEFLATED, 16 + zlib.MAX_WBITS) if (
+        "gzip" in request.headers.get("accept-encoding", "").lower()) else None
+
+    async def cuerpo():
+        # Nunca un pedazo vacío: gzip guarda lo chico hasta tener bastante.
+        pendiente = gz.compress(b"[") if gz else b"["
+        coma = False
+        async for parte in partes:
+            if not parte:
+                continue
+            pedazo = pendiente + await asyncio.to_thread(_pedazo, parte, coma, gz)
+            pendiente, coma = b"", True
+            if pedazo:
+                yield pedazo
+        yield pendiente + (gz.compress(b"]") + gz.flush() if gz else b"]")
+
+    encabezados = {"Vary": "Accept-Encoding"}
+    if gz:
+        encabezados["Content-Encoding"] = "gzip"
+    return StreamingResponse(cuerpo(), media_type="application/json", headers=encabezados)
+
+
 def _si_es_muy_grande(cantidad: int) -> None:
     """Una lista (o todas juntas) se baja entera solo hasta TOPE_LISTA_ENTERA
     productos: abrir una de 32.740 la armaba entera en memoria y tiró la API
@@ -436,8 +474,10 @@ async def productos_seguidos(
 ):
     """La estrellita de Buscar precios («ya seguís este producto»): los
     productos de las listas propias y activas, con lo único que compara.
-    Antes bajaba todas las listas enteras (GET /watchlist)."""
-    return await _json_grande(request, await listas_livianas.seguidos(db, current_user.id))
+    Antes bajaba todas las listas enteras (GET /watchlist). Desde el
+    09/12/2026, de a partes: armada entera subía el servidor 26 MB con una
+    lista de 32.740 productos."""
+    return await _json_por_partes(request, listas_livianas.seguidos_por_partes(db, current_user.id))
 
 
 @router.get("/watchlist/{watchlist_id}")
@@ -659,32 +699,20 @@ async def eliminar_item(
 
 @router.get("/watchlist/{watchlist_id}/historial")
 async def historial_watchlist(
+    request: Request,
     watchlist_id: int,
     current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
     """Historial de precios acumulado de todos los productos de la lista —
-    fuente de datos para el Excel de una lista finalizada. Dueño o colaborador."""
+    fuente de datos para el Excel de una lista finalizada. Dueño o colaborador.
+    Desde el 09/12/2026, de a partes y sin los objetos de la base: armado
+    entero, con una lista de 32.740 productos, subía el servidor 72 MB y
+    tardaba 4,3 s (ver listas_livianas.historial_por_partes)."""
     lista = await _get_watchlist_accesible(db, watchlist_id, current_user.id)
     if not lista:
         raise HTTPException(status_code=404, detail="Lista no encontrada")
-
-    result = await db.execute(
-        select(WatchlistPrecioHistorial, WatchlistItem.nombre, WatchlistItem.tienda)
-        .join(WatchlistItem, WatchlistItem.id == WatchlistPrecioHistorial.watchlist_item_id)
-        .where(WatchlistItem.watchlist_id == watchlist_id)
-        .order_by(WatchlistItem.nombre, WatchlistPrecioHistorial.checked_at)
-    )
-    return [
-        {
-            "producto": nombre,
-            "tienda": tienda,
-            "precio": h.precio,
-            "moneda": h.moneda,
-            "checked_at": h.checked_at.isoformat() if h.checked_at else None,
-        }
-        for h, nombre, tienda in result.all()
-    ]
+    return await _json_por_partes(request, listas_livianas.historial_por_partes(db, lista.id))
 
 
 @router.get("/watchlist/{watchlist_id}/compartidos")

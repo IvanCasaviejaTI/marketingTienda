@@ -246,6 +246,12 @@ class Settings(BaseSettings):
     # así que no lo hace nadie que no sea el servidor.
     MANTENIMIENTO_AL_ARRANCAR: bool | None = None
 
+    # Un pedido que deja al proceso con esta cantidad de MB de más (o más):
+    # se devuelve la memoria aparte, sin demorar la respuesta, y queda una
+    # línea «memoria: ...» en el registro con la ruta. 0 = apagado. Ver
+    # app/core/memoria.py (09/12/2026: Render da 512 MB y se iba acumulando).
+    MEMORIA_UMBRAL_MB: int = 20
+
     # Database
     DATABASE_URL: str
 

@@ -806,9 +806,11 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   `GET /watchlist/cambios?desde=<día>` (cuántos cambiaron en cada lista desde
   ese día y se avisaron), `GET /watchlist/seguidos` (la estrellita de Buscar
   precios: solo cadena, sucursal, código y nombre de las listas propias y
-  activas), `PATCH /watchlist/{id}` (duración,
+  activas; de a partes, ver abajo), `PATCH /watchlist/{id}` (duración,
   finalizar; devuelve la lista liviana), `DELETE /watchlist/{id}`, `DELETE /watchlist/items/{id}`,
-  `GET /watchlist/{id}/historial` (Excel en el navegador),
+  `GET /watchlist/{id}/historial` (Excel en el navegador; la estrellita y
+  esta se leen y se mandan de a 5.000 filas, con el JSON armado en la base:
+  `listas_livianas.seguidos_por_partes` e `historial_por_partes`, 09/12/2026),
   `GET /watchlist/usuarios-compartibles`, `GET /watchlist/{id}/compartidos`,
   `POST /watchlist/{id}/compartir`, `DELETE /watchlist/{id}/compartir/{userId}`
   (se lleva lo que esa persona eligió de avisos), `PUT /watchlist/{id}/avisos`
