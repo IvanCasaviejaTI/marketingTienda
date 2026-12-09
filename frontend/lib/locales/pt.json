@@ -1554,7 +1554,7 @@
         "lista": "Lista",
         "listaAyuda": "Uma lista nova, ou o nome de uma que você já tem: são adicionados nela.",
         "boton": "Buscar pares",
-        "comoBusca": "O que já se sabe (a ficha das redes e suas outras relacionadas) é copiado na hora. O resto é buscado ao vivo em todas as redes, um produto por vez (cerca de um minuto cada) e sem a Doña Tina: deixe esta aba aberta enquanto busca.",
+        "comoBusca": "O que já se sabe (a ficha das redes e suas outras relacionadas) é copiado na hora. O resto é buscado ao vivo em todas as redes, um produto por vez (dois ou três minutos cada) e sem a Doña Tina: deixe esta aba aberta enquanto busca.",
         "buscando": "Buscando {{n}} de {{total}}…",
         "esperando": "A plataforma pediu para esperar um momento: continua sozinha…",
         "reintentando": "Não respondeu a tempo: tenta mais uma vez…",
