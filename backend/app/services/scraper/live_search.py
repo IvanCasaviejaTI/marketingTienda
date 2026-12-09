@@ -24,6 +24,11 @@ Cadenas con búsqueda por keyword real:
   - Fenicio (DIMM, Stienda, Zona Tecno, AMV, San Roque, El Clon, Divino): el
                 autocompletar de la tienda, pocos productos por término (en
                 San Roque, con el precio de la ficha de cada uno).
+  - Super en Casa: la API de Scanntech (muchos supermercados, cada uno con
+                sus locales), en SUPERENCASA_LOCALES_EN_VIVO locales en
+                paralelo (09/12/2026).
+  - Sodimac:    la API de búsqueda de su página (Falabella), una página de 40
+                (09/12/2026).
 
 Los precios, los mismos que muestra la web (Ivan, 09/12/2026: «lo más
 importante es que los precios correspondan realmente a los precios que se
@@ -51,7 +56,7 @@ import urllib.parse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -1891,6 +1896,533 @@ def buscar_loi(term: str) -> list[ProductRecord]:
     return records
 
 
+# ── Super en Casa (Scanntech: muchos supermercados, cada uno con sus locales) ──
+# Ivan (09/12/2026): «Podemos bucear en esta página https://superencasa.com.uy/#/lista-locales:
+# la idea sería agregarla como una página para scrapear, porque tiene varios lugares». Es la
+# tienda en línea de Scanntech, el sistema de cajas de muchos supermercados independientes: una
+# app (Ionic) que le pide todo a su API, sin login (SUPERENCASA_API; las rutas están en su JS).
+# Para la plataforma es UNA cadena, «Super en Casa», y cada local es una sucursal («Super Liro 1
+# (Montevideo)»), como en Ta-Ta. Lo que se vio el 09/12/2026:
+# - Los locales: `locales/entrega-local?pais=233`, 71 de 55 empresas (59 habilitados). La otra
+#   lista, `locales/entrega-domicilio`, pide un punto y trae los que envían ahí: en 34 puntos de
+#   todo el país no apareció ninguno que no estuviera en la primera.
+# - Los artículos de un local: `articulos/search?empresa&local&page&size` (las páginas desde 0,
+#   hasta 200 por página: con 300 contesta 500), con `descripcion` para buscar y `visible=true`,
+#   como la app. Ningún local de los probados pidió login.
+# - El número del producto (el SKU de la plataforma) es su `artCodigo`: el del catálogo de
+#   Scanntech, el mismo en casi todas las empresas («YERBA CANARIAS 1 KG.» es 000000000133714 en
+#   Super Liro, La Veneciana, La Chacra y Salinas; Prisma tiene los suyos). Nunca se repite en un
+#   local (los 9.735 de Super Liro 1).
+# - Por número: `articulos/por-codigos-articulos?empresa&local&codigos=a,b` (el chequeo diario de
+#   las listas, por_codigo.py, y el link de un producto). La búsqueda por código de barras
+#   (`articulos/codigos-barras/…`) pide login: no se usa, y `descripcion` no encuentra códigos.
+# - No hay página de cada producto: el link abre la tienda en su local (url_superencasa).
+
+SUPERENCASA = "Super en Casa"
+SUPERENCASA_BASE = "https://superencasa.com.uy"
+SUPERENCASA_API = f"{SUPERENCASA_BASE}/products-app-en-casa/v4/super-en-casa/"
+SUPERENCASA_PAIS = 233  # Uruguay
+SUPERENCASA_POR_PAGINA = 200    # lo más que contesta (con 300, HTTP 500)
+_SUPERENCASA_EN_VIVO_POR_PAGINA = 50  # lo que pide la app al buscar
+# Los locales de la búsqueda en vivo (Buscar precios y Buscar gemelos): uno por empresa, de
+# Montevideo y Canelones, los de más artículos (contados el 09/12/2026). Buscar en los 59
+# habilitados serían 59 pedidos por frase, y «Buscar gemelos» manda tres frases por producto:
+# demasiado para el servidor (Render: 512 MB y 0,1 de CPU). Con 6 son 6 pedidos de ~50 KB, en
+# paralelo. Si uno no está habilitado o está cerrado hasta nuevo aviso, va el siguiente de la
+# lista. Los demás locales salen en el scrapeo de los lunes (scrapeo_total.bajar_superencasa).
+SUPERENCASA_EN_VIVO = (
+    ("2049-3", "Super Liro 3 (Montevideo)"),             # 11.136 artículos
+    ("8062-215", "Super Rodi (Parque del Plata)"),       # 7.367 (Prisma)
+    ("2038-1", "SUPERMERCADO LA CHACRA (Montevideo)"),   # 6.462
+    ("2026-3", "Supermercado Salinas 3"),                # 6.220 (en Salinas)
+    ("9544-1", "Super Lucho (Soca)"),                    # 5.610
+    ("6504-4", "La Veneciana 3 (Montevideo)"),           # 4.830
+    ("2012-1", "Supermercado Don Pepe (Montevideo)"),    # 2.819
+    ("63449-1", "TAMISUR SAUCE"),                        # 2.403 (en Sauce)
+)
+SUPERENCASA_LOCALES_EN_VIVO = 6
+# Un local «cerrado» puede estarlo por la noche: la app dice «Cerrado hasta las 08:00» o
+# «Cerrado por hoy», y también «hasta nuevo aviso» (cerradoHasta en el año 2300). A la
+# medianoche del lunes, cuando corre el scrapeo, cerraría casi todo, y su precio es el de todos
+# los días. Cuenta como cerrado de verdad el que no dice hasta cuándo o lo está por más que esto.
+CERRADO_POR_UN_RATO_HORAS = 48
+_SUPERENCASA_LOCALES_VIGENCIA = 6 * 3600  # la lista de locales, en memoria, para la búsqueda en vivo
+_superencasa_locales: dict = {}
+_superencasa_lock = threading.Lock()
+# El código de barras en el nombre de la foto: …/imagesencasa/7730267011473.gif
+_SUPERENCASA_FOTO_EAN_RE = re.compile(r"/(\d{8,14})\.(?:gif|png|jpe?g|webp)$", re.I)
+_SUPERENCASA_MONEDAS = {"$": "UYU", "$U": "UYU", "UYU": "UYU", "U$S": "USD", "US$": "USD", "USD": "USD"}
+
+
+def _sin_tildes_minusculas(texto: str) -> str:
+    import unicodedata  # noqa: PLC0415
+
+    return unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode("ascii").lower()
+
+
+def _numero_positivo(valor) -> float | None:
+    try:
+        n = float(valor)
+    except (TypeError, ValueError):
+        return None
+    return n if n > 0 else None
+
+
+def _cerrado_hasta(texto) -> datetime | None:
+    """El «cerradoHasta» de un local: «31-12-2300 00:00» (como lo lee la app: día-mes-año y la
+    hora), solo el día («09-12-2026»: todo ese día) o ISO. None si no se entiende."""
+    t = str(texto or "").strip()
+    m = re.match(r"(\d{1,2})-(\d{1,2})-(\d{4})(?:[ T](\d{1,2}):(\d{2}))?", t)
+    if m:
+        dia, mes, anio, hora, minuto = m.groups()
+        try:
+            if hora is None:
+                return datetime(int(anio), int(mes), int(dia), 23, 59, tzinfo=_UY)
+            return datetime(int(anio), int(mes), int(dia), int(hora), int(minuto), tzinfo=_UY)
+        except ValueError:
+            return None
+    try:
+        hasta = datetime.fromisoformat(t)
+    except ValueError:
+        return None
+    return hasta if hasta.tzinfo else hasta.replace(tzinfo=_UY)
+
+
+def locales_superencasa(datos: dict) -> list[dict]:
+    """Los locales de `locales/entrega-local`: {"empresa", "local", "id" («2049-1»), "nombre"
+    («Super Liro 1 (Montevideo)»: el del local y su ciudad, si no la dice), "ciudad",
+    "departamento", "habilitado", "cerrado", "cerrado_hasta"}. Si dos se llaman igual, cada uno
+    lleva su id al final: el nombre es la sucursal en el Excel y en el resumen."""
+    locales = []
+    for x in (datos or {}).get("result") or []:
+        try:
+            empresa, local = int(x["codigoEmpresa"]), int(x["codigoLocal"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        nombre = " ".join(str(x.get("nombre") or "").split()) or f"Local {empresa}-{local}"
+        ciudad = " ".join(str((x.get("ciudadApiDTO") or {}).get("descripcion") or "").split())
+        if ciudad and _sin_tildes_minusculas(ciudad) not in _sin_tildes_minusculas(nombre):
+            nombre = f"{nombre} ({ciudad})"
+        locales.append({
+            "empresa": empresa, "local": local, "id": f"{empresa}-{local}", "nombre": nombre, "ciudad": ciudad or None,
+            "departamento": (x.get("departamentoApiDTO") or {}).get("descripcion") or None,
+            "habilitado": x.get("habilitado") is not False, "cerrado": bool(x.get("estaCerrado")),
+            "cerrado_hasta": x.get("cerradoHasta"),
+        })
+    repetidos = {n for n, k in Counter(l["nombre"] for l in locales).items() if k > 1}
+    for l in locales:
+        if l["nombre"] in repetidos:
+            l["nombre"] = f"{l['nombre']} [{l['id']}]"
+    return locales
+
+
+def local_abierto(local: dict, ahora: datetime | None = None) -> bool:
+    """Si el local se baja los lunes y se busca en vivo: habilitado y no cerrado de verdad (ver
+    CERRADO_POR_UN_RATO_HORAS: el que está cerrado por la noche o por hoy, sí)."""
+    if not local.get("habilitado"):
+        return False
+    if not local.get("cerrado"):
+        return True
+    hasta = _cerrado_hasta(local.get("cerrado_hasta"))
+    ahora = ahora or datetime.now(_UY)
+    return hasta is not None and hasta - ahora <= timedelta(hours=CERRADO_POR_UN_RATO_HORAS)
+
+
+def precio_superencasa(art: dict) -> tuple[float, float | None] | None:
+    """(precio, precio sin descuento) de un artículo, como lo muestra la app: con oferta, el de
+    la oferta, con el de siempre tachado (si es más); sin oferta, el de siempre. En la búsqueda la
+    oferta es {"precio", "fechaDesde", "fechaHasta", "soloAppMovil"} (sin oferta, con precio
+    None); en el pedido por código, un número con `estaEnOferta`. La app no mira las fechas (el
+    servidor manda las vigentes) y la web es la misma app, así que la «oferta app» también vale.
+    None si no tiene precio (o es 0)."""
+    precio = _numero_positivo(art.get("precio"))
+    oferta = art.get("oferta")
+    if isinstance(oferta, dict):
+        oferta = oferta.get("precio")
+    elif art.get("estaEnOferta") is False:
+        oferta = None
+    oferta = _numero_positivo(oferta)
+    if oferta is not None:
+        return oferta, (precio if precio is not None and precio > oferta else None)
+    return (precio, None) if precio is not None else None
+
+
+def codigo_de_barras_superencasa(art: dict) -> str | None:
+    """El código de barras de un artículo: el del modelo del catálogo de Scanntech al que está
+    atado (`modelo.codigoBarra`) o, si no tiene, el del nombre de su foto
+    (…/imagesencasa/7730267011473.gif), si es un código de verdad (es_gtin). El del modelo va
+    primero porque la foto a veces es la de otro producto: en Super Liro 1 (09/12/2026) los dos
+    difieren en 305 de 4.684, y en las fotos repetidas el del modelo es el bueno («ALFAJOR
+    CACHAFAZ CHOCOLATE NEGRO X6» tiene la foto del alfajor suelto, 77934499, y su modelo es
+    7798128000479). La mitad de los artículos no tiene ninguno de los dos (sin foto, o con una
+    genérica de «noEAN»)."""
+    from app.services.codigos_de_barras import es_gtin  # noqa: PLC0415
+
+    modelo = str((art.get("modelo") or {}).get("codigoBarra") or art.get("codigoBarras") or "").strip()
+    if modelo and es_gtin(modelo):
+        return modelo
+    m = _SUPERENCASA_FOTO_EAN_RE.search(str(art.get("imagen") or art.get("urlImagen") or "").strip())
+    return m.group(1) if m and es_gtin(m.group(1)) else None
+
+
+def moneda_superencasa(simbolo) -> str:
+    """«$» son pesos (en los 9.735 artículos de Super Liro 1 no hay otra); «U$S», dólares."""
+    s = str(simbolo or "").strip().upper()
+    return _SUPERENCASA_MONEDAS.get(s, s or "UYU")
+
+
+def url_superencasa(empresa, local, articulo) -> str:
+    """El link de un artículo: la tienda abierta en su local, como el link que comparte la app
+    («redirectTo?empresa=…&local=…»; no tiene una página por producto). `articulo` no lo usa la
+    app: hace que cada producto tenga su link (la plataforma lo usa para saber cuál es: el
+    chequeo diario y la foto lo leen de ahí, datos_del_link_superencasa)."""
+    return f"{SUPERENCASA_BASE}/#/redirectTo?empresa={empresa}&local={local}&articulo={articulo}"
+
+
+def datos_del_link_superencasa(url: str | None) -> tuple[int, int, str] | None:
+    """(empresa, local, artCodigo) del link de un artículo (url_superencasa), o None."""
+    if not url or not url.startswith(SUPERENCASA_BASE + "/"):
+        return None
+    fragmento = urllib.parse.urlsplit(url).fragment
+    datos = urllib.parse.parse_qs(fragmento.split("?", 1)[1] if "?" in fragmento else "")
+    try:
+        empresa, local = int(datos["empresa"][0]), int(datos["local"][0])
+        articulo = datos["articulo"][0].strip()
+    except (KeyError, IndexError, ValueError):
+        return None
+    return (empresa, local, articulo) if articulo else None
+
+
+def registro_superencasa(art: dict, local: dict) -> ProductRecord | None:
+    """Un artículo de un local (de la búsqueda, del listado del lunes o del pedido por código)
+    como registro, o None si no es un producto con precio: sin código, sin precio, o los que se
+    llaman «INACTIVO» (en Super Liro 1, 47 de 9.735: el sistema de caja los dejó a la vista con
+    ese nombre)."""
+    nombre = " ".join(str(art.get("descripcion") or art.get("nombre") or "").split())
+    codigo = str(art.get("artCodigo") or "").strip()
+    if not nombre or not codigo or nombre.upper() == "INACTIVO":
+        return None
+    precios = precio_superencasa(art)
+    if precios is None:
+        return None
+    precio, lista = precios
+    rubro = (art.get("rubro") or {}).get("descripcion") if isinstance(art.get("rubro"), dict) else None
+    return ProductRecord(
+        tienda=SUPERENCASA, url=url_superencasa(local["empresa"], local["local"], codigo), nombre=nombre,
+        precio=precio, precio_lista=lista, moneda=moneda_superencasa(art.get("moneda")), sku=codigo,
+        barcode=codigo_de_barras_superencasa(art), categoria=rubro or art.get("nombreCategoria") or None,
+        sucursal_id=local["id"], sucursal_nombre=local["nombre"],
+    )
+
+
+def _locales_superencasa_vivos() -> list[dict] | None:
+    """La lista de locales, guardada unas horas (la búsqueda en vivo la necesita para saber
+    cuáles están habilitados y cómo se llaman). Si no contesta, la última que se tuvo; None si
+    nunca se pudo."""
+    with _superencasa_lock:
+        guardada = _superencasa_locales.get("lista")
+    if guardada and time.monotonic() - guardada[0] < _SUPERENCASA_LOCALES_VIGENCIA:
+        return guardada[1]
+    try:
+        r = _requests.get(f"{SUPERENCASA_API}locales/entrega-local", params={"pais": SUPERENCASA_PAIS},
+                          headers=_UA_HEADERS, timeout=8)
+        r.raise_for_status()
+        locales = locales_superencasa(r.json())
+        if not locales:
+            raise ValueError("la lista de locales vino vacía")
+    except Exception as exc:
+        log.warning("Super en Casa: no se pudo leer la lista de locales — %s", exc)
+        return guardada[1] if guardada else None
+    with _superencasa_lock:
+        _superencasa_locales["lista"] = (time.monotonic(), locales)
+    return locales
+
+
+def locales_en_vivo(locales: list[dict] | None, ahora: datetime | None = None) -> list[dict]:
+    """Los locales donde busca la búsqueda en vivo: los primeros SUPERENCASA_LOCALES_EN_VIVO de
+    SUPERENCASA_EN_VIVO que están habilitados y abiertos (local_abierto). Sin la lista de locales,
+    los primeros, con el nombre guardado."""
+    if not locales:
+        elegidos = []
+        for id_, nombre in SUPERENCASA_EN_VIVO[:SUPERENCASA_LOCALES_EN_VIVO]:
+            empresa, local = (int(x) for x in id_.split("-"))
+            elegidos.append({"empresa": empresa, "local": local, "id": id_, "nombre": nombre})
+        return elegidos
+    por_id = {l["id"]: l for l in locales}
+    abiertos = [por_id[i] for i, _ in SUPERENCASA_EN_VIVO if i in por_id and local_abierto(por_id[i], ahora)]
+    return abiertos[:SUPERENCASA_LOCALES_EN_VIVO]
+
+
+def articulos_de_grupos(datos: dict) -> list[dict]:
+    """Los artículos de una respuesta agrupada por categoría (el listado de antes de Elastic y el
+    pedido por código: {"totalCount", "result": [{"nombreCategoria", "articulos": […]}]}), cada uno
+    con el nombre de su categoría."""
+    if not isinstance(datos, dict) or "result" not in datos:
+        raise ValueError("la respuesta no trae «result»")
+    return [{**art, "nombreCategoria": grupo.get("nombreCategoria")}
+            for grupo in datos.get("result") or [] for art in grupo.get("articulos") or []]
+
+
+def articulos_de_local(local: dict, pagina: int, por_pagina: int, descripcion: str | None = None,
+                       sesion=None, timeout: float = 8, orden: str = "RELEVANCIA") -> tuple[list[dict], int | None]:
+    """Una página de los artículos de un local, con lo que dice tener en total: la búsqueda de la
+    app (Elastic, `articulos/search`), en `orden` («RELEVANCIA», el de la app al buscar, o
+    «NOMBRE»: sin orden, Super Liro 1 entera dio 9.680 distintos de 9.735, y por nombre los 9.735,
+    el 09/12/2026). Si contesta con un error del servidor (ese día estuvo caída más de una hora,
+    «Ha ocurrido un error inesperado al obtener articulos», mientras lo demás andaba), el listado
+    de antes de Elastic (`articulos`, sin orden), el que usa la app cuando Elastic no está: busca
+    la frase entera y tarda más (1 a 5 s una búsqueda; ~13 s una página de 200). Levanta si no
+    contesta ninguno."""
+    params = {"empresa": local["empresa"], "local": local["local"], "page": pagina, "size": por_pagina,
+              "visible": "true"}
+    if descripcion:
+        params["descripcion"] = descripcion
+    pedir = (sesion or _requests).get
+    r = pedir(f"{SUPERENCASA_API}articulos/search", params={**params, "sort": orden, "direction": "ASC"},
+              headers=_UA_HEADERS, timeout=timeout)
+    if r.status_code >= 500:
+        log.info("Super en Casa: la búsqueda de %s contestó %s, voy por el listado de antes", local["nombre"],
+                 r.status_code)
+        r2 = pedir(f"{SUPERENCASA_API}articulos", params=params, headers=_UA_HEADERS, timeout=max(timeout, 20))
+        if r2.status_code < 500:
+            r2.raise_for_status()
+            datos = r2.json()
+            return articulos_de_grupos(datos), datos.get("totalCount")
+    r.raise_for_status()
+    datos = r.json()
+    if not isinstance(datos, dict) or datos.get("content") is None:
+        raise ValueError("la búsqueda no trae «content»")
+    return datos["content"], datos.get("totalElements")
+
+
+def buscar_superencasa(term: str) -> list[ProductRecord]:
+    """La búsqueda de la app en los locales de la búsqueda en vivo (locales_en_vivo), todos a la
+    vez: una fila por producto y local, como Ta-Ta. La búsqueda de Scanntech trae lo que tiene
+    alguna de las palabras («detergente magistral»: los 66 detergentes de Super Liro 1), así que
+    pasa por score_match como en las demás. Un local que no contesta no tumba la cadena; si no
+    contesta ninguno, sí."""
+    locales = locales_en_vivo(_locales_superencasa_vivos())
+    records: list[ProductRecord] = []
+    errores: list[BaseException] = []
+    lock = threading.Lock()
+
+    def _una(local: dict) -> None:
+        try:
+            contenido, _ = articulos_de_local(local, 0, _SUPERENCASA_EN_VIVO_POR_PAGINA, term)
+        except Exception as exc:
+            log.warning("Super en Casa: %s no contestó — %s", local["nombre"], exc)
+            with lock:
+                errores.append(exc)
+            return
+        parsed = []
+        for art in contenido:
+            rec = registro_superencasa(art, local)
+            if rec is None:
+                continue
+            score = 100.0 if _es_codigo(term) else score_match(rec.nombre or "", term)
+            if score >= _MIN_SCORE:
+                parsed.append(replace(rec, relevancia=score))
+        with lock:
+            records.extend(parsed)
+
+    with ThreadPoolExecutor(max_workers=max(1, len(locales))) as ex:
+        list(ex.map(_una, locales))
+    falla = _falla_de_todas(errores, len(locales))
+    if falla:
+        raise falla
+    return records
+
+
+def articulos_por_codigo(local: dict, codigos: list[str], sesion=None, timeout: float = 30) -> list[ProductRecord]:
+    """Los artículos de esos números en un local, con su precio (como registro_superencasa): el
+    pedido por código de la app. Tarda ~1 s más cada 10 números (50 en ~5 s, el 09/12/2026). El
+    que no vuelve no está en ese local. Levanta si el sitio no contestó."""
+    r = (sesion or _requests).get(f"{SUPERENCASA_API}articulos/por-codigos-articulos", params={
+        "empresa": local["empresa"], "local": local["local"], "codigos": ",".join(codigos),
+    }, headers=_UA_HEADERS, timeout=timeout)
+    r.raise_for_status()
+    salida = []
+    for art in articulos_de_grupos(r.json()):
+        rec = registro_superencasa(art, local)
+        if rec is not None:
+            salida.append(rec)
+    return salida
+
+
+def local_de(empresa: int, local: int) -> dict:
+    """El local con su nombre (de la lista guardada para la búsqueda en vivo), o con uno de
+    relleno si no está en la lista."""
+    id_ = f"{empresa}-{local}"
+    for l in _locales_superencasa_vivos() or ():
+        if l["id"] == id_:
+            return l
+    nombre = next((n for i, n in SUPERENCASA_EN_VIVO if i == id_), f"Local {id_}")
+    return {"empresa": empresa, "local": local, "id": id_, "nombre": nombre}
+
+
+def producto_superencasa(url: str, tienda: str = SUPERENCASA) -> list[ProductRecord]:
+    """El artículo del link de un producto de Super en Casa (url_superencasa), en su local: [el
+    registro], o [] si ya no está ahí (POR_LINK: el chequeo diario lo lee de su link)."""
+    datos = datos_del_link_superencasa(url)
+    if datos is None:
+        return []
+    empresa, local, articulo = datos
+    return [replace(r, relevancia=100.0) for r in articulos_por_codigo(local_de(empresa, local), [articulo])
+            if r.sku == articulo]
+
+
+# ── Sodimac (la plataforma de Falabella) ──────────────────────────────────────
+# Ivan (09/12/2026): «hay que agregar Sodimac». Construcción, ferretería, hogar, electro y
+# jardín: ~19.000 productos en 9 departamentos, un solo precio para todo el país, en pesos o en
+# dólares (los aires acondicionados, en USD). Su página es Next.js y le pide todo a su API de
+# búsqueda, sin login (SODIMAC_API). Lo que se vio el 09/12/2026:
+# - Buscar: `?q=<frase>&currentpage=N`, 40 por página, por relevancia. Una frase sin sentido
+#   trae 1.000 «parecidos»: la relevancia la decide score_match. Con el número de un producto,
+#   ese producto solo.
+# - Una categoría: `/category/products?categoryId=catNNN&categoryName=…&currentpage=N`. La
+#   página va en `currentpage`: con `page` contesta siempre la primera. Lo usa el scrapeo de los
+#   lunes (scrapeo_total.bajar_sodimac, con sus trampas).
+# - Los precios: [{"type", "symbol", "priceWithoutFormatting", "label"}] (precio_sodimac).
+# - Ni la zona ni la tienda cambian el precio: probado con las zonas y las cuatro tiendas
+#   (Sayago, Giannattasio, Maldonado y Plaza Italia) en la API y en las cookies, 34 de 34
+#   iguales. Lo que cambia es dónde se puede retirar o a dónde se envía.
+# - El link: /sodimac-uy/product/<productId>/<el nombre sin tildes, en minúsculas y con
+#   guiones>/<skuId>/, como lo arma la web (iguales a los 34 links de una categoría); con otro
+#   nombre, la web redirige al bueno.
+
+SODIMAC = "Sodimac"
+SODIMAC_BASE = "https://www.sodimac.com.uy"
+SODIMAC_API = f"{SODIMAC_BASE}/s/search/v1/souy"
+SODIMAC_POR_PAGINA = 40
+# El precio que se ve, de mejor a peor: el de un evento («a pagar con cualquier medio de pago»),
+# el de internet o el rebajado («AB»). Con alguno de esos, el NORMAL (con label «Normal») es el
+# tachado; sin ninguno, el NORMAL es el precio. Otro tipo que no esté acá (el de una tarjeta, que
+# no es para todos) no cuenta.
+_SODIMAC_PRECIOS_DE_VENTA = ("EVENT", "INTERNET", "AB")
+_SODIMAC_MONEDAS = {"$": "UYU", "$U": "UYU", "UYU": "UYU", "USD": "USD", "U$S": "USD", "US$": "USD"}
+
+
+def precio_sodimac(precios: list[dict] | None) -> tuple[float, float | None, str] | None:
+    """(precio, precio tachado, moneda) de la lista de precios de un producto de Sodimac, como lo
+    muestra la página (ver _SODIMAC_PRECIOS_DE_VENTA). None si no tiene precio."""
+    normal = None
+    venta: list[tuple[float, str]] = []
+    for p in precios or []:
+        valor = _numero_positivo(p.get("priceWithoutFormatting"))
+        if valor is None:
+            valor = _parse_precio_uy(str(p.get("price") or ""))
+            valor = valor if valor and valor > 0 else None
+        if valor is None:
+            continue
+        simbolo = str(p.get("symbol") or "").strip().upper()
+        moneda = _SODIMAC_MONEDAS.get(simbolo, simbolo or "UYU")
+        tipo = str(p.get("type") or "").strip().upper()
+        if tipo == "NORMAL":
+            normal = (valor, moneda)
+        elif tipo in _SODIMAC_PRECIOS_DE_VENTA:
+            venta.append((valor, moneda))
+    if venta:
+        precio, moneda = min(venta)
+        lista = normal[0] if normal and normal[1] == moneda and normal[0] > precio else None
+        return precio, lista, moneda
+    if normal:
+        return normal[0], None, normal[1]
+    return None
+
+
+def url_sodimac(product_id, nombre: str | None, sku_id=None) -> str:
+    """El link de un producto, como lo arma la web: el nombre sin tildes, en minúsculas y con
+    guiones entre las palabras."""
+    slug = re.sub(r"[^a-z0-9]+", "-", _sin_tildes_minusculas(nombre or "")).strip("-") or "producto"
+    return f"{SODIMAC_BASE}/sodimac-uy/product/{product_id}/{slug}/{sku_id or product_id}/"
+
+
+def ids_del_link_sodimac(url: str | None) -> tuple[str, str] | None:
+    """(productId, skuId) del link de un producto de Sodimac (…/product/<productId>/<nombre>/<skuId>/),
+    o None. Sin el skuId, el del producto."""
+    if not url or not url.startswith(SODIMAC_BASE + "/"):
+        return None
+    partes = [p for p in urllib.parse.urlsplit(url).path.split("/") if p]
+    if len(partes) < 3 or partes[:2] != ["sodimac-uy", "product"]:
+        return None
+    return partes[2], (partes[4] if len(partes) >= 5 else partes[2])
+
+
+def registro_sodimac(raw: dict, categoria: str | None = None) -> ProductRecord | None:
+    """Un producto de la búsqueda o de una categoría como registro (el skuId es el SKU), o None
+    si no tiene precio."""
+    precios = precio_sodimac(raw.get("prices"))
+    sku = str(raw.get("skuId") or raw.get("productId") or "").strip()
+    nombre = html.unescape(" ".join(str(raw.get("displayName") or "").split()))
+    if precios is None or not sku or not nombre:
+        return None
+    precio, lista, moneda = precios
+    return ProductRecord(
+        tienda=SODIMAC, url=url_sodimac(raw.get("productId") or sku, nombre, sku), nombre=nombre, precio=precio,
+        precio_lista=lista, moneda=moneda, sku=sku, marca=(raw.get("brand") or None), categoria=categoria,
+    )
+
+
+def _sodimac_get(url: str, params: dict, timeout: float = 10) -> dict:
+    """Un pedido a la API de Sodimac: {"data": …}. Un error que dice «no encontrado» es que no hay
+    nada (una lista vacía); otro error, o una respuesta sin «data», es que no contestó."""
+    r = _requests.get(url, params=params, headers=_UA_HEADERS, timeout=timeout)
+    r.raise_for_status()
+    datos = r.json()
+    if not isinstance(datos, dict):
+        raise ValueError("la respuesta no es un objeto")
+    if "data" not in datos:
+        errores = datos.get("errors") or []
+        if errores and all(str(e.get("status")) == "404" for e in errores if isinstance(e, dict)):
+            return {"data": {"results": []}}
+        raise ValueError(f"la respuesta no trae «data»: {str(errores)[:150]}")
+    return datos
+
+
+def buscar_sodimac(term: str) -> list[ProductRecord]:
+    """El buscador de la página: la primera página (los 40 más relevantes para Sodimac), con la
+    relevancia de score_match. Con el número de un producto, solo ese (solo_el_del_numero)."""
+    try:
+        datos = _sodimac_get(SODIMAC_API, {"q": term, "currentpage": 1})
+    except Exception as exc:
+        log.warning("Sodimac: error buscando '%s' — %s", term, exc)
+        raise falla_de(exc) from exc
+    records: list[ProductRecord] = []
+    for raw in (datos.get("data") or {}).get("results") or []:
+        rec = registro_sodimac(raw)
+        if rec is None:
+            continue
+        score = 100.0 if _es_codigo(term) else score_match(rec.nombre or "", term)
+        if score >= _MIN_SCORE:
+            records.append(replace(rec, relevancia=score))
+    return solo_el_del_numero(term, records)
+
+
+def producto_sodimac(url: str, tienda: str = SODIMAC) -> list[ProductRecord]:
+    """El producto del link de Sodimac, buscado por su número (POR_LINK: el chequeo diario lo lee
+    de su link): [el registro], o [] si ya no está. Es la misma búsqueda de Buscar precios y el
+    mismo precio del scrapeo de los lunes."""
+    ids = ids_del_link_sodimac(url)
+    if ids is None:
+        return []
+    product_id, sku = ids
+    datos = _sodimac_get(SODIMAC_API, {"q": product_id, "currentpage": 1})
+    salida = []
+    for raw in (datos.get("data") or {}).get("results") or []:
+        if str(raw.get("productId") or "") != product_id:
+            continue
+        rec = registro_sodimac(raw)
+        if rec is not None:
+            salida.append(replace(rec, relevancia=100.0))
+    return [r for r in salida if r.sku == sku] or salida
+
+
+# Super en Casa y Sodimac también se leen por el link del producto en el chequeo diario (ver
+# POR_LINK más arriba): Super en Casa, en su local (el link dice cuál); Sodimac, por su número.
+POR_LINK.update({SUPERENCASA: producto_superencasa, SODIMAC: producto_sodimac})
+_BASE_DEL_LINK.update({SUPERENCASA: SUPERENCASA_BASE, SODIMAC: SODIMAC_BASE})
+
+
 # ── Orquestador ───────────────────────────────────────────────────────────────
 
 # LOi queda afuera de la selección por defecto: a diferencia del resto de estas
@@ -1904,11 +2436,15 @@ def buscar_loi(term: str) -> list[ProductRecord]:
 # El Clon y Divino, hogar como Electrohogar o Estación Hogar; Mosca, papelería
 # y juguetería) van por defecto, como las de su rubro: ninguna publica un
 # límite de consultas y cada una es un solo pedido por búsqueda.
+# Super en Casa (supermercados, como Ta-Ta) y Sodimac (hogar y construcción,
+# como Estación Hogar), del 09/12/2026, también: Sodimac es un pedido por
+# búsqueda; Super en Casa, uno por cada local de SUPERENCASA_EN_VIVO (6).
 _CADENAS_DEFAULT = [
     "Ta-Ta", "ElDorado", "GDU", "FarmaShop", "Botiga", "Pigalle",
     "Electrohogar", "CoverCompany", "DIMM", "Stienda", "Fama",
     "Zona Tecno", "AMV", "Estación Hogar",
     "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino",
+    SUPERENCASA, SODIMAC,
 ]
 _CADENAS_OPT_IN = ["LOi"]
 _CADENAS_TODAS  = _CADENAS_DEFAULT + _CADENAS_OPT_IN
@@ -1935,6 +2471,8 @@ def _tareas_disponibles(term: str, cache_dir: Path) -> dict[str, tuple]:
         "ElClon":        (buscar_elclon,       (term,)),
         "Mosca":         (buscar_mosca,        (term,)),
         "Divino":        (buscar_divino,       (term,)),
+        SUPERENCASA:     (buscar_superencasa,  (term,)),
+        SODIMAC:         (buscar_sodimac,      (term,)),
         "LOi":           (buscar_loi,          (term,)),
     }
 
@@ -2020,6 +2558,7 @@ TERMINO_DE_PRUEBA = {
     "CoverCompany": "funda",
     "Farmacity": "shampoo", "SanRoque": "shampoo", "ElClon": "detergente",
     "Mosca": "cuaderno", "Divino": "silla",
+    SUPERENCASA: "leche", SODIMAC: "pintura",
 }
 TERMINO_DE_PRUEBA_POR_DEFECTO = "televisor"
 

@@ -1,0 +1,153 @@
+{
+ "data": {
+  "results": [
+   {
+    "productId": "3449238",
+    "skuId": "3449238",
+    "displayName": "Aire acondicionado split inverter frío/calor 12000 BTU",
+    "brand": "GoodAir",
+    "prices": [
+     {
+      "label": "",
+      "type": "NORMAL",
+      "symbol": "$",
+      "price": "12.990,00",
+      "unit": "C/U",
+      "priceWithoutFormatting": 12990
+     }
+    ],
+    "mediaUrls": [
+     "https://media.falabella.com/sodimacUY/3449238/public",
+     "https://media.falabella.com/sodimacUY/3449238_01/public",
+     "https://media.falabella.com/sodimacUY/3449238_02/public",
+     "https://media.falabella.com/sodimacUY/3449238_12/public",
+     "https://media.falabella.com/sodimacUY/3449238_28/public",
+     "https://media.falabella.com/sodimacUY/3449238_29/public"
+    ]
+   },
+   {
+    "productId": "3439755",
+    "skuId": "3439755",
+    "displayName": "Aire acondicionado split on-off frío/calor 9000 BTU blanco",
+    "brand": "Good Air",
+    "prices": [
+     {
+      "label": "",
+      "type": "NORMAL",
+      "symbol": "$",
+      "price": "10.790,00",
+      "unit": "C/U",
+      "priceWithoutFormatting": 10790
+     }
+    ],
+    "mediaUrls": [
+     "https://media.falabella.com/sodimacUY/3439755/public",
+     "https://media.falabella.com/sodimacUY/3439755_01/public",
+     "https://media.falabella.com/sodimacUY/3439755_02/public",
+     "https://media.falabella.com/sodimacUY/3439755_21/public",
+     "https://media.falabella.com/sodimacUY/3439755_28/public"
+    ]
+   },
+   {
+    "productId": "3439763",
+    "skuId": "3439763",
+    "displayName": "Aire acondicionado split on-off frío/calor 12000 BTU blanco",
+    "brand": "Good Air",
+    "prices": [
+     {
+      "label": "",
+      "type": "NORMAL",
+      "symbol": "$",
+      "price": "11.690,00",
+      "unit": "C/U",
+      "priceWithoutFormatting": 11690
+     }
+    ],
+    "mediaUrls": [
+     "https://media.falabella.com/sodimacUY/3439763/public",
+     "https://media.falabella.com/sodimacUY/3439763_01/public",
+     "https://media.falabella.com/sodimacUY/3439763_02/public",
+     "https://media.falabella.com/sodimacUY/3439763_21/public",
+     "https://media.falabella.com/sodimacUY/3439763_28/public"
+    ]
+   },
+   {
+    "productId": "3449246",
+    "skuId": "3449246",
+    "displayName": "Aire acondicionado split inverter frío/calor 18000 BTU",
+    "brand": "GoodAir",
+    "prices": [
+     {
+      "label": "",
+      "type": "NORMAL",
+      "symbol": "$",
+      "price": "19.590,00",
+      "unit": "C/U",
+      "priceWithoutFormatting": 19590
+     }
+    ],
+    "mediaUrls": [
+     "https://media.falabella.com/sodimacUY/3449246/public",
+     "https://media.falabella.com/sodimacUY/3449246_001/public",
+     "https://media.falabella.com/sodimacUY/3449246_01/public",
+     "https://media.falabella.com/sodimacUY/3449246_12/public",
+     "https://media.falabella.com/sodimacUY/3449246_02/public",
+     "https://media.falabella.com/sodimacUY/3449246_28/public"
+    ]
+   },
+   {
+    "productId": "2695413",
+    "skuId": "2695413",
+    "displayName": "Aire acondicionado split inverter frío/calor 12000 BTU blanco",
+    "brand": "Enxuta",
+    "prices": [
+     {
+      "label": "",
+      "type": "NORMAL",
+      "symbol": "USD",
+      "price": "409,00",
+      "unit": "C/U",
+      "priceWithoutFormatting": 409
+     }
+    ],
+    "mediaUrls": [
+     "https://media.falabella.com/sodimacUY/2695413/public",
+     "https://media.falabella.com/sodimacUY/2695413_001/public",
+     "https://media.falabella.com/sodimacUY/2695413_01/public",
+     "https://media.falabella.com/sodimacUY/2695413_02/public",
+     "https://media.falabella.com/sodimacUY/2695413_21/public",
+     "https://media.falabella.com/sodimacUY/2695413_22/public"
+    ]
+   },
+   {
+    "productId": "3198693",
+    "skuId": "3198693",
+    "displayName": "Aire acondicionado split inverter frío/calor 24000 BTU blanco",
+    "brand": "Brilliant",
+    "prices": [
+     {
+      "label": "",
+      "type": "NORMAL",
+      "symbol": "$",
+      "price": "26.890,00",
+      "unit": "C/U",
+      "priceWithoutFormatting": 26890
+     }
+    ],
+    "mediaUrls": [
+     "https://media.falabella.com/sodimacUY/3198693/public",
+     "https://media.falabella.com/sodimacUY/3198693_001/public",
+     "https://media.falabella.com/sodimacUY/3198693_01/public",
+     "https://media.falabella.com/sodimacUY/3198693_002/public",
+     "https://media.falabella.com/sodimacUY/3198693_27/public",
+     "https://media.falabella.com/sodimacUY/3198693_2/public"
+    ]
+   }
+  ],
+  "pagination": {
+   "count": 32,
+   "perPage": 40,
+   "currentPage": 1
+  }
+ }
+}

@@ -1,0 +1,499 @@
+{
+ "content": [
+  {
+   "id": 1127988,
+   "empCodigo": 2049,
+   "locCodigo": 1,
+   "artCodigo": "000000018323171",
+   "descripcion": "PAPAS EL EMIGRANTE QUESO 120G",
+   "descripcionEnCasa": null,
+   "visibleAppMovil": true,
+   "codigoExterno": "000000000148526",
+   "precio": 149.0,
+   "descripcionAmpliada": null,
+   "prioridad": null,
+   "moneda": "$",
+   "imagen": "https://imagenesipos.scanntech.com/imagenes/uy_todos/imagesencasa/7730267011473.gif",
+   "ventaFraccionada": false,
+   "aplicaTaxFree": false,
+   "descuentoPorCantidad": false,
+   "envase": {
+    "id": null,
+    "artCodigo": null,
+    "precio": null
+   },
+   "rubro": {
+    "id": 1724,
+    "idPadre": null,
+    "descripcion": "COMESTIBLES",
+    "descripcionEnCasa": "COMESTIBLES",
+    "imagen": "ubesur/almacen_comestibles.png",
+    "visibleAppMovil": true,
+    "visibleHome": true,
+    "fechaBorrado": null,
+    "prioridad": 12
+   },
+   "estructuraMercadologica": {
+    "id": null,
+    "idPadre": null,
+    "codigo": null,
+    "codigoPadre": null,
+    "descripcion": null,
+    "hoja": null,
+    "imagen": null,
+    "visibleAppMovil": null,
+    "fechaBorrado": null
+   },
+   "oferta": {
+    "id": 3387557,
+    "precio": 99.0,
+    "descripcion": "PAPAS EL EMIGRANTE QUESO 120G",
+    "soloAppMovil": false,
+    "priodidad": 999999,
+    "fechaDesde": "2026-12-01T00:00:00",
+    "fechaHasta": "2026-12-31T23:59:00"
+   },
+   "modelo": {
+    "id": null,
+    "descripcion": null,
+    "descripcionEnCasa": null,
+    "codigoBarra": null
+   },
+   "stockOnline": null
+  },
+  {
+   "id": 2141504,
+   "empCodigo": 2049,
+   "locCodigo": 1,
+   "artCodigo": "000000017914892",
+   "descripcion": "MIX MANI/PASAS C/S EMIG 70G",
+   "descripcionEnCasa": null,
+   "visibleAppMovil": true,
+   "codigoExterno": "000000000240239",
+   "precio": 55.0,
+   "descripcionAmpliada": null,
+   "prioridad": null,
+   "moneda": "$",
+   "imagen": null,
+   "ventaFraccionada": false,
+   "aplicaTaxFree": false,
+   "descuentoPorCantidad": false,
+   "envase": {
+    "id": null,
+    "artCodigo": null,
+    "precio": null
+   },
+   "rubro": {
+    "id": 1724,
+    "idPadre": null,
+    "descripcion": "COMESTIBLES",
+    "descripcionEnCasa": "COMESTIBLES",
+    "imagen": "ubesur/almacen_comestibles.png",
+    "visibleAppMovil": true,
+    "visibleHome": true,
+    "fechaBorrado": null,
+    "prioridad": 12
+   },
+   "estructuraMercadologica": {
+    "id": null,
+    "idPadre": null,
+    "codigo": null,
+    "codigoPadre": null,
+    "descripcion": null,
+    "hoja": null,
+    "imagen": null,
+    "visibleAppMovil": null,
+    "fechaBorrado": null
+   },
+   "oferta": {
+    "id": 3387560,
+    "precio": 55.0,
+    "descripcion": "MIX MANI/PASAS C/S EMIG 70G",
+    "soloAppMovil": false,
+    "priodidad": 999999,
+    "fechaDesde": "2026-12-01T00:00:00",
+    "fechaHasta": "2026-12-31T23:59:00"
+   },
+   "modelo": {
+    "id": null,
+    "descripcion": null,
+    "descripcionEnCasa": null,
+    "codigoBarra": null
+   },
+   "stockOnline": null
+  },
+  {
+   "id": 884460,
+   "empCodigo": 2049,
+   "locCodigo": 1,
+   "artCodigo": "000000020578010",
+   "descripcion": "CIGARRO BM X20",
+   "descripcionEnCasa": null,
+   "visibleAppMovil": true,
+   "codigoExterno": "000000000216413",
+   "precio": 240.0,
+   "descripcionAmpliada": null,
+   "prioridad": null,
+   "moneda": "$",
+   "imagen": "https://imagenesipos.scanntech.com/imagenes/uy_todos/imagesencasa/77350237.gif",
+   "ventaFraccionada": false,
+   "aplicaTaxFree": false,
+   "descuentoPorCantidad": false,
+   "envase": {
+    "id": null,
+    "artCodigo": null,
+    "precio": null
+   },
+   "rubro": {
+    "id": 1691,
+    "idPadre": null,
+    "descripcion": "CIGARRILLOS",
+    "descripcionEnCasa": "CIGARRILLOS",
+    "imagen": "cigarrillos.jpg",
+    "visibleAppMovil": true,
+    "visibleHome": false,
+    "fechaBorrado": null,
+    "prioridad": 11
+   },
+   "estructuraMercadologica": {
+    "id": null,
+    "idPadre": null,
+    "codigo": null,
+    "codigoPadre": null,
+    "descripcion": null,
+    "hoja": null,
+    "imagen": null,
+    "visibleAppMovil": null,
+    "fechaBorrado": null
+   },
+   "oferta": {
+    "id": null,
+    "precio": null,
+    "descripcion": null,
+    "soloAppMovil": null,
+    "priodidad": null,
+    "fechaDesde": null,
+    "fechaHasta": null
+   },
+   "modelo": {
+    "id": 55746,
+    "descripcion": "CIGARROS BERRY MINT 20 UN",
+    "descripcionEnCasa": null,
+    "codigoBarra": "77350237"
+   },
+   "stockOnline": null
+  },
+  {
+   "id": 1296415,
+   "empCodigo": 2049,
+   "locCodigo": 1,
+   "artCodigo": "000000019610877",
+   "descripcion": "ALFAJOR CACHAFAZ CHOCOLATE NEGRO X6",
+   "descripcionEnCasa": null,
+   "visibleAppMovil": true,
+   "codigoExterno": "000000000222941",
+   "precio": 569.0,
+   "descripcionAmpliada": null,
+   "prioridad": null,
+   "moneda": "$",
+   "imagen": "https://imagenesipos.scanntech.com/imagenes/uy_todos/imagesencasa/77934499.gif",
+   "ventaFraccionada": false,
+   "aplicaTaxFree": false,
+   "descuentoPorCantidad": false,
+   "envase": {
+    "id": null,
+    "artCodigo": null,
+    "precio": null
+   },
+   "rubro": {
+    "id": 1755,
+    "idPadre": null,
+    "descripcion": "KIOSKO",
+    "descripcionEnCasa": "KIOSKO",
+    "imagen": "ubesur/varios.png",
+    "visibleAppMovil": true,
+    "visibleHome": true,
+    "fechaBorrado": null,
+    "prioridad": 29
+   },
+   "estructuraMercadologica": {
+    "id": null,
+    "idPadre": null,
+    "codigo": null,
+    "codigoPadre": null,
+    "descripcion": null,
+    "hoja": null,
+    "imagen": null,
+    "visibleAppMovil": null,
+    "fechaBorrado": null
+   },
+   "oferta": {
+    "id": null,
+    "precio": null,
+    "descripcion": null,
+    "soloAppMovil": null,
+    "priodidad": null,
+    "fechaDesde": null,
+    "fechaHasta": null
+   },
+   "modelo": {
+    "id": 44669,
+    "descripcion": "CACHAFARZ CHOCOLATE NEGRO",
+    "descripcionEnCasa": null,
+    "codigoBarra": "7798128000479"
+   },
+   "stockOnline": null
+  },
+  {
+   "id": 225670,
+   "empCodigo": 2049,
+   "locCodigo": 1,
+   "artCodigo": "000000001376845",
+   "descripcion": "JAMON OTTONE COCI KG",
+   "descripcionEnCasa": null,
+   "visibleAppMovil": true,
+   "codigoExterno": "000000002800490",
+   "precio": 774.0,
+   "descripcionAmpliada": null,
+   "prioridad": null,
+   "moneda": "$",
+   "imagen": "https://imagenesipos.scanntech.com/imagenes/uy_todos/imagesencasa/noEAN/Fiambres/Jam%C3%B3n%20Cocido%20Ottonello.gif",
+   "ventaFraccionada": true,
+   "aplicaTaxFree": false,
+   "descuentoPorCantidad": false,
+   "envase": {
+    "id": null,
+    "artCodigo": null,
+    "precio": null
+   },
+   "rubro": {
+    "id": 1702,
+    "idPadre": null,
+    "descripcion": "FIAMBRERIA",
+    "descripcionEnCasa": "FIAMBRERIA",
+    "imagen": "ubesur/quesos_fiambres.png",
+    "visibleAppMovil": true,
+    "visibleHome": true,
+    "fechaBorrado": null,
+    "prioridad": 20
+   },
+   "estructuraMercadologica": {
+    "id": null,
+    "idPadre": null,
+    "codigo": null,
+    "codigoPadre": null,
+    "descripcion": null,
+    "hoja": null,
+    "imagen": null,
+    "visibleAppMovil": null,
+    "fechaBorrado": null
+   },
+   "oferta": {
+    "id": 3347619,
+    "precio": 600.0,
+    "descripcion": "JAMON OTTONE.COCI.KG",
+    "soloAppMovil": false,
+    "priodidad": 999999,
+    "fechaDesde": "2026-12-01T00:00:00",
+    "fechaHasta": "2026-12-31T23:59:00"
+   },
+   "modelo": {
+    "id": null,
+    "descripcion": null,
+    "descripcionEnCasa": null,
+    "codigoBarra": null
+   },
+   "stockOnline": null
+  },
+  {
+   "id": 2395987,
+   "empCodigo": 2049,
+   "locCodigo": 1,
+   "artCodigo": "000000021226434",
+   "descripcion": "REFRESCO FANTA LATA 310 ML.",
+   "descripcionEnCasa": null,
+   "visibleAppMovil": true,
+   "codigoExterno": "000000000257311",
+   "precio": 50.0,
+   "descripcionAmpliada": null,
+   "prioridad": null,
+   "moneda": "$",
+   "imagen": null,
+   "ventaFraccionada": false,
+   "aplicaTaxFree": false,
+   "descuentoPorCantidad": false,
+   "envase": {
+    "id": null,
+    "artCodigo": null,
+    "precio": null
+   },
+   "rubro": {
+    "id": 1720,
+    "idPadre": null,
+    "descripcion": "BEBIDAS S/A",
+    "descripcionEnCasa": "BEBIDAS S/A",
+    "imagen": "ubesur/bebidas_salc.png",
+    "visibleAppMovil": true,
+    "visibleHome": true,
+    "fechaBorrado": null,
+    "prioridad": 8
+   },
+   "estructuraMercadologica": {
+    "id": null,
+    "idPadre": null,
+    "codigo": null,
+    "codigoPadre": null,
+    "descripcion": null,
+    "hoja": null,
+    "imagen": null,
+    "visibleAppMovil": null,
+    "fechaBorrado": null
+   },
+   "oferta": {
+    "id": 3394840,
+    "precio": 45.0,
+    "descripcion": "REFRESCO FANTA LATA 310 ML.",
+    "soloAppMovil": false,
+    "priodidad": 999999,
+    "fechaDesde": "2026-12-01T00:00:00",
+    "fechaHasta": "2026-12-31T23:59:00"
+   },
+   "modelo": {
+    "id": null,
+    "descripcion": null,
+    "descripcionEnCasa": null,
+    "codigoBarra": null
+   },
+   "stockOnline": null
+  },
+  {
+   "id": 218739,
+   "empCodigo": 2049,
+   "locCodigo": 1,
+   "artCodigo": "000000010244581",
+   "descripcion": "INACTIVO",
+   "descripcionEnCasa": null,
+   "visibleAppMovil": true,
+   "codigoExterno": "000000000133507",
+   "precio": 69.0,
+   "descripcionAmpliada": null,
+   "prioridad": null,
+   "moneda": "$",
+   "imagen": "https://imagenesipos.scanntech.com/imagenes/uy_todos/imagesencasa/7730105001192.gif",
+   "ventaFraccionada": false,
+   "aplicaTaxFree": false,
+   "descuentoPorCantidad": false,
+   "envase": {
+    "id": null,
+    "artCodigo": null,
+    "precio": null
+   },
+   "rubro": {
+    "id": 17076,
+    "idPadre": null,
+    "descripcion": "LECHE",
+    "descripcionEnCasa": "LECHE",
+    "imagen": "leche_2.jpg",
+    "visibleAppMovil": true,
+    "visibleHome": true,
+    "fechaBorrado": null,
+    "prioridad": null
+   },
+   "estructuraMercadologica": {
+    "id": null,
+    "idPadre": null,
+    "codigo": null,
+    "codigoPadre": null,
+    "descripcion": null,
+    "hoja": null,
+    "imagen": null,
+    "visibleAppMovil": null,
+    "fechaBorrado": null
+   },
+   "oferta": {
+    "id": null,
+    "precio": null,
+    "descripcion": null,
+    "soloAppMovil": null,
+    "priodidad": null,
+    "fechaDesde": null,
+    "fechaHasta": null
+   },
+   "modelo": {
+    "id": 19008,
+    "descripcion": "LECHE CONAPROLE DESLACTOSADA  1 LT",
+    "descripcionEnCasa": null,
+    "codigoBarra": "7730105001192"
+   },
+   "stockOnline": null
+  },
+  {
+   "id": 225872,
+   "empCodigo": 2049,
+   "locCodigo": 1,
+   "artCodigo": "000000001376936",
+   "descripcion": "PANCE AHUM CAMPO KG",
+   "descripcionEnCasa": null,
+   "visibleAppMovil": true,
+   "codigoExterno": "000000002800354",
+   "precio": 954.0,
+   "descripcionAmpliada": null,
+   "prioridad": null,
+   "moneda": "$",
+   "imagen": null,
+   "ventaFraccionada": true,
+   "aplicaTaxFree": false,
+   "descuentoPorCantidad": false,
+   "envase": {
+    "id": null,
+    "artCodigo": null,
+    "precio": null
+   },
+   "rubro": {
+    "id": 1702,
+    "idPadre": null,
+    "descripcion": "FIAMBRERIA",
+    "descripcionEnCasa": "FIAMBRERIA",
+    "imagen": "ubesur/quesos_fiambres.png",
+    "visibleAppMovil": true,
+    "visibleHome": true,
+    "fechaBorrado": null,
+    "prioridad": 20
+   },
+   "estructuraMercadologica": {
+    "id": null,
+    "idPadre": null,
+    "codigo": null,
+    "codigoPadre": null,
+    "descripcion": null,
+    "hoja": null,
+    "imagen": null,
+    "visibleAppMovil": null,
+    "fechaBorrado": null
+   },
+   "oferta": {
+    "id": 3359471,
+    "precio": 630.0,
+    "descripcion": "PANCE.AHUM.CAMPO.KG ",
+    "soloAppMovil": false,
+    "priodidad": 999999,
+    "fechaDesde": "2026-12-01T00:00:00",
+    "fechaHasta": "2026-12-31T23:59:00"
+   },
+   "modelo": {
+    "id": null,
+    "descripcion": null,
+    "descripcionEnCasa": null,
+    "codigoBarra": null
+   },
+   "stockOnline": null
+  }
+ ],
+ "totalElements": 9735,
+ "totalPages": 1947,
+ "number": 0,
+ "size": 8,
+ "last": false,
+ "first": true,
+ "numberOfElements": 8
+}

@@ -70,7 +70,7 @@ UY = dt.timezone(dt.timedelta(hours=-3))  # Montevideo: UTC-3 todo el año
 TOPES_MIN = {"GDU": 100, "Ta-Ta": 30, "ElDorado": 45, "LOi": 20, "FarmaShop": 90, "Pigalle": 20,
              "Electrohogar": 20, "CoverCompany": 20, "Farmacity": 20, "SanRoque": 30, "ElClon": 40,
              "Mosca": 30, "Divino": 20, "Botiga": 20, "DIMM": 20, "Stienda": 20, "ZonaTecno": 20, "AMV": 20,
-             "Fama": 30, "EstacionHogar": 30}
+             "Fama": 30, "EstacionHogar": 30, "SuperEnCasa": 40, "Sodimac": 30}
 # Las que casi todo el tiempo esperan al sitio (FarmaShop tiene páginas de 10 a 25 s; El Clon y San
 # Roque van de a una página de 12, en un sitio lento): van en una segunda fila, al mismo tiempo que
 # las demás. Casi no usan el procesador, así que no le sacan nada a GDU, y la corrida termina hasta
@@ -78,9 +78,10 @@ TOPES_MIN = {"GDU": 100, "Ta-Ta": 30, "ElDorado": 45, "LOi": 20, "FarmaShop": 90
 # 09/12/2026 también: Botiga es el Magento de FarmaShop (después de FarmaShop, nunca a la vez); DIMM,
 # Stienda, Zona Tecno y AMV, el listado de Fenicio como El Clon; Fama y Estación Hogar, una página
 # por producto (~1,5 ms de procesador cada una, medido en una PC). En esta fila suman ~20 minutos
-# desde una PC (el 09/12/2026).
+# desde una PC (el 09/12/2026). Super en Casa y Sodimac (del mismo día) también esperan al sitio:
+# páginas de 200 y de 40, de a dos, con una pausa entre una y otra (~17 minutos más).
 EN_PARALELO = ("FarmaShop", "ElClon", "SanRoque", "Botiga", "DIMM", "Stienda", "ZonaTecno", "AMV", "Fama",
-               "EstacionHogar")
+               "EstacionHogar", "SuperEnCasa", "Sodimac")
 TOPE_MIN = 170  # la corrida entera; la API le pasa el suyo (PRECIOS_SEMANA_TOPE_MIN, menos 10)
 # Lo que se guarda para después de bajar (el liviano, los Excel por sucursal, la subida y el
 # veredicto), como parte del tope: con 0,1 CPU, armar ~5 millones de filas en Excel lleva casi tanto

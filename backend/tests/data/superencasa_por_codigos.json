@@ -1,0 +1,79 @@
+{
+ "totalCount": 2,
+ "result": [
+  {
+   "categoria": 1724,
+   "nombreCategoria": "COMESTIBLES",
+   "icono": null,
+   "imagen": "https://imagenesipos.scanntech.com/imagenes/uy_todos/categorias/ubesur/almacen_comestibles.png",
+   "articulos": [
+    {
+     "id": 1127988,
+     "nombre": "Papas el emigrante queso 120g",
+     "descripcion": "Papas el emigrante queso 120g",
+     "codigoArticuloLocal": "000000000148526",
+     "codigoExterno": "000000000148526",
+     "precioUnitario": 149.0,
+     "precio": 149.0,
+     "moneda": "$",
+     "urlImagen": "https://imagenesipos.scanntech.com/imagenes/uy_todos/imagesencasa/7730267011473.gif",
+     "proveedor": 1,
+     "visibleAppMovil": true,
+     "prioridad": null,
+     "vtaFraccionada": 0,
+     "oferta": 99.0,
+     "estaEnOferta": true,
+     "artCodigoEnvase": null,
+     "precioEnvase": null,
+     "fechaHastaOferta": "2027-01-01T02:59:00.000+00:00",
+     "ofertaAppMovil": false,
+     "cantidadPesable": null,
+     "aplicaTaxFree": false,
+     "codigoBarras": null,
+     "artCodigo": "000000018323171",
+     "descripcionAmpliada": null,
+     "agregados": null,
+     "aplicaDescuentoPorCantidad": false,
+     "descuentosPorCantidad": []
+    }
+   ]
+  },
+  {
+   "categoria": 1693,
+   "nombreCategoria": "CONGELADOS",
+   "icono": null,
+   "imagen": "https://imagenesipos.scanntech.com/imagenes/uy_todos/categorias/ubesur/frescos_congelados.png",
+   "articulos": [
+    {
+     "id": 232472,
+     "nombre": "Barra 2l triple sambayón crufi",
+     "descripcion": "Barra 2l triple sambayón crufi",
+     "codigoArticuloLocal": "000000000002425",
+     "codigoExterno": "000000000002425",
+     "precioUnitario": 534.0,
+     "precio": 534.0,
+     "moneda": "$",
+     "urlImagen": "https://imagenesipos.scanntech.com/imagenes/uy_todos/imagesencasa/7730916580442.gif",
+     "proveedor": 1,
+     "visibleAppMovil": true,
+     "prioridad": null,
+     "vtaFraccionada": 0,
+     "oferta": 399.0,
+     "estaEnOferta": true,
+     "artCodigoEnvase": null,
+     "precioEnvase": null,
+     "fechaHastaOferta": "2027-01-01T02:59:00.000+00:00",
+     "ofertaAppMovil": false,
+     "cantidadPesable": null,
+     "aplicaTaxFree": false,
+     "codigoBarras": null,
+     "artCodigo": "000000000157943",
+     "descripcionAmpliada": null,
+     "agregados": null,
+     "aplicaDescuentoPorCantidad": false,
+     "descuentosPorCantidad": []
+    }
+   ]
+  }
+ ]
+}

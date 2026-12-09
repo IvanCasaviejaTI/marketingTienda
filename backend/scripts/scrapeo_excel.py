@@ -76,11 +76,17 @@ NOTAS = {
              "sitemap: se cuentan páginas). Cada producto en su moneda (pesos o dólares)."),
     "Estación Hogar": ("Sin sucursales. Electro, bicicletas, motos y hogar, igual que Fama (se cuentan "
                        "páginas). Cada producto en su moneda (pesos o dólares)."),
+    # Las del pedido de Ivan del 09/12/2026.
+    "Super en Casa": ("La tienda en línea de muchos supermercados (Scanntech): cada local habilitado es una "
+                      "sucursal, con sus precios y sus ofertas. Sin los locales deshabilitados ni los cerrados "
+                      "hasta nuevo aviso."),
+    "Sodimac": ("Sin sucursales: un precio para todo el país. Construcción, ferretería, hogar y jardín, por "
+                "departamento: cada producto en su moneda (pesos o dólares)."),
 }
 
 # Hoja del Excel -> cadena tal como la baja scrapeo_total (para resumen.json).
 _CADENA_FUENTE = {"Disco": "GDU", "Devoto": "GDU", "Geant": "GDU",
-                  "Zona Tecno": "ZonaTecno", "Estación Hogar": "EstacionHogar"}
+                  "Zona Tecno": "ZonaTecno", "Estación Hogar": "EstacionHogar", "Super en Casa": "SuperEnCasa"}
 
 # Cadenas cuyo tope lo pone SU sistema: aunque los números digan menos que el
 # total, no es un corte nuestro. Se explican en NOTAS.

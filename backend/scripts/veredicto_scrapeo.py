@@ -80,10 +80,12 @@ TOLERANCIA_CONTRA_EL_LUNES = 0.01
 # que el liviano (lo controla tests/test_precios_de_la_semana_sh.py). Desde el
 # 09/12/2026, las 22 de Buscar precios (GDU son Disco, Devoto y Géant): Botiga
 # por su propio árbol, separada de FarmaShop; DIMM, Stienda, Zona Tecno y AMV por
-# el listado de Fenicio; Fama y Estación Hogar por las páginas de su sitemap.
+# el listado de Fenicio; Fama y Estación Hogar por las páginas de su sitemap. Y
+# desde el mismo día, Super en Casa (cada local, una sucursal) y Sodimac.
 CADENAS = ["GDU", "Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Pigalle", "Electrohogar", "CoverCompany",
            "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino",
-           "Botiga", "DIMM", "Stienda", "ZonaTecno", "AMV", "Fama", "EstacionHogar"]
+           "Botiga", "DIMM", "Stienda", "ZonaTecno", "AMV", "Fama", "EstacionHogar",
+           "SuperEnCasa", "Sodimac"]
 # El control de precios de los lunes (verificar_precios.py). Ivan, 09/12/2026: «lo más importante es que
 # los precios correspondan realmente a los precios que se muestran en la web». Unos productos de cada cadena,
 # consultados en vivo con el código del chequeo diario: si alguno tiene otro precio (u otra moneda), la
@@ -129,6 +131,8 @@ DOMINIOS = {
     "AMV": ["amvstore.com.uy"],
     "Fama": ["www.fama.com.uy"],
     "EstacionHogar": ["www.estacionhogar.uy"],
+    "SuperEnCasa": ["superencasa.com.uy"],
+    "Sodimac": ["www.sodimac.com.uy"],
 }
 SECUNDARIOS = {
     "www.disco.com.uy": {"cotizacion"},
@@ -144,7 +148,7 @@ SECUNDARIOS_CON_403 = {
 # Las que no dicen cuántos productos tienen: completas si la lista terminó sola.
 SIN_REFERENCIA = {"CoverCompany"}
 NOMBRES = {"ElDorado": "El Dorado", "SanRoque": "San Roque", "ElClon": "El Clon", "ZonaTecno": "Zona Tecno",
-           "EstacionHogar": "Estación Hogar", "todas": "Todas las cadenas"}
+           "EstacionHogar": "Estación Hogar", "SuperEnCasa": "Super en Casa", "todas": "Todas las cadenas"}
 
 COMPLETA = "COMPLETA"
 YA_CONOCIDO = "YA CONOCIDO"

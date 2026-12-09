@@ -36,8 +36,9 @@ set -u
 DIR="${1:-/tmp/precios}"
 # Las cadenas de los lunes. La misma lista está en veredicto_scrapeo.py
 # (CADENAS) y en el liviano: tests/test_precios_de_la_semana_sh.py lo controla.
-# Desde el 09/12/2026, las 22 de Buscar precios (GDU son Disco, Devoto y Géant).
-TODAS="GDU Ta-Ta ElDorado LOi FarmaShop Pigalle Electrohogar CoverCompany Farmacity SanRoque ElClon Mosca Divino Botiga DIMM Stienda ZonaTecno AMV Fama EstacionHogar"
+# Desde el 09/12/2026, las 22 de Buscar precios (GDU son Disco, Devoto y Géant),
+# y Super en Casa y Sodimac, del pedido de Ivan de ese día.
+TODAS="GDU Ta-Ta ElDorado LOi FarmaShop Pigalle Electrohogar CoverCompany Farmacity SanRoque ElClon Mosca Divino Botiga DIMM Stienda ZonaTecno AMV Fama EstacionHogar SuperEnCasa Sodimac"
 LISTA="${CADENAS:-$TODAS}"
 # Topes (estimado del 01/12/2026: la corrida entera, 1 a 2 horas). GDU baja
 # ~66.000 productos × 72 sucursales (~30 min); FarmaShop tiene páginas de 10
@@ -47,12 +48,15 @@ LISTA="${CADENAS:-$TODAS}"
 # de a una página de 12: ~640 y ~1.000 páginas, en un sitio lento). Las siete
 # del 09/12/2026, desde una PC: Botiga 4 min, DIMM, Zona Tecno y AMV ~1,5 cada
 # una, Stienda menos de 1, Fama ~5 y Estación Hogar ~6 (una página por
-# producto, ocho a la vez). Con todos los topes, el peor caso es ~10 h.
+# producto, ocho a la vez). Super en Casa: ~1.100 páginas de 200 de sus 59
+# locales, de a dos (~12 min desde una PC); Sodimac: ~480 páginas de 40, de a
+# dos departamentos (~5 min). Con todos los topes, el peor caso es ~11 h.
 # TOPE_POR_CADENA pisa todos (para probar).
 tope() {
   if [ -n "${TOPE_POR_CADENA:-}" ]; then echo "$TOPE_POR_CADENA"; return; fi
   case "$1" in GDU) echo 60m ;; FarmaShop) echo 90m ;; ElDorado) echo 45m ;; Ta-Ta) echo 30m ;;
     ElClon) echo 40m ;; SanRoque) echo 30m ;; Mosca) echo 30m ;; Fama) echo 30m ;; EstacionHogar) echo 30m ;;
+    SuperEnCasa) echo 40m ;; Sodimac) echo 30m ;;
     *) echo 20m ;; esac
 }
 cd "$(dirname "$0")/.."

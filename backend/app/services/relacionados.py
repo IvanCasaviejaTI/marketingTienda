@@ -660,6 +660,8 @@ _AGENTE_WEB = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHT
 _HOST_ELECTROHOGAR = "electrohogar.uy"
 _HOST_COVER = "covercompany.com.uy"
 _HOST_TATA = "www.tata.com.uy"
+_HOST_SUPERENCASA = "superencasa.com.uy"
+_HOST_SODIMAC = "www.sodimac.com.uy"
 # El agente con el que se le pide a un servidor si no se dice otro (si no está
 # acá, el de materiales.py, de Chrome). Electrohogar (09/12/2026): su firewall
 # corta la conexión si llega uno de Chrome sin el resto de lo que manda un
@@ -880,13 +882,48 @@ async def _foto_del_buscador_de_tata(sku: str | None) -> str | None:
     return None
 
 
+async def _foto_de_superencasa(url: str) -> str | None:
+    """Super en Casa (09/12/2026): no tiene una página por producto (el link abre la tienda en su
+    local), así que la foto la da su API, el pedido por código de la app, con el local y el
+    número que van en el link (live_search.datos_del_link_superencasa). Unos 2 KB."""
+    from urllib.parse import urlencode
+
+    from app.services.scraper import live_search
+
+    datos = live_search.datos_del_link_superencasa(url)
+    if datos is None:
+        return None
+    empresa, local, articulo = datos
+    consulta = urlencode({"empresa": empresa, "local": local, "codigos": articulo})
+    cuerpo = await _bajar(f"{live_search.SUPERENCASA_API}articulos/por-codigos-articulos?{consulta}", 300_000)
+    if not cuerpo:
+        return None
+    try:
+        for art in live_search.articulos_de_grupos(json.loads(cuerpo)):
+            if str(art.get("artCodigo") or "") == articulo:
+                return art.get("urlImagen") or None
+    except Exception:
+        return None
+    return None
+
+
+def _foto_de_sodimac(url: str) -> str | None:
+    """Sodimac (09/12/2026): la foto principal de cada producto está en el servidor de fotos de
+    Falabella con su skuId (el último número del link), sin pedir nada: la misma que trae su API
+    («mediaUrls») y su página (JSON-LD), que pesa ~700 KB."""
+    from app.services.scraper import live_search
+
+    ids = live_search.ids_del_link_sodimac(url)
+    return f"https://media.falabella.com/sodimacUY/{ids[1]}/public" if ids else None
+
+
 async def foto_de_publicacion(url: str, sku: str | None = None, nombre: str | None = None) -> str | None:
     """La foto de una publicación de otra cadena: la que la página declara
     para compartirla (og:image) o, si está vacía, la de los datos del
     producto (JSON-LD, como en GDU); o la de su API en El Dorado, FarmaShop,
-    Botiga y Electrohogar (si se sabe su número), y la de «<link>.js» en
-    Cover Company. En Ta-Ta, si la página no la da, la de su buscador. Se
-    recuerda un día."""
+    Botiga, Electrohogar (si se sabe su número) y Super en Casa, la de
+    «<link>.js» en Cover Company y la de su servidor de fotos en Sodimac. En
+    Ta-Ta, si la página no la da, la de su buscador. Se recuerda un día."""
     if not _es_link_web(url):
         return None
     ahora = time.monotonic()
@@ -914,6 +951,10 @@ async def _buscar_foto_de_publicacion(url: str, sku: str | None, nombre: str | N
         foto = await _foto_de_woocommerce(url, str(sku))
     elif host == _HOST_COVER and "/products/" in urlsplit(url).path:
         foto = await _foto_de_shopify(url)
+    elif host == _HOST_SUPERENCASA:
+        foto = await _foto_de_superencasa(url)
+    elif host == _HOST_SODIMAC and "/product/" in urlsplit(url).path:
+        foto = _foto_de_sodimac(url)
     else:
         pagina = await _bajar(url, 2_500_000)
         if pagina:
@@ -1332,6 +1373,10 @@ def _clave_publicacion(c: dict) -> str:
         return f"gdu:{c['sku']}"
     if c.get("tienda") in ("FarmaShop", "Botiga") and c.get("sku"):
         return f"magento:{c['sku']}"
+    if c.get("tienda") == "Super en Casa" and c.get("sku"):
+        # Sin «?», todos sus links son el mismo (la tienda: el local y el número van en la
+        # consulta). El número es el del catálogo de Scanntech: el mismo producto en sus locales.
+        return f"superencasa:{c['sku']}"
     return _url_sin_query(c.get("url")) or f"{c.get('tienda')}:{c.get('nombre')}"
 
 

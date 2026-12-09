@@ -13,7 +13,9 @@ lo menos:
    solo sirve entre sus sucursales, pero encuentra por EAN si se lo busca. Por
    eso, en CADENAS_QUE_BUSCAN_POR_CODIGO, si al buscarles el EAN devuelven un
    solo producto, es ese (comprobado el 03/12/2026: un EAN inventado no trae
-   nada; en Farmacity, el 07/12/2026).
+   nada; en Farmacity, el 07/12/2026). Super en Casa trae el EAN (el de su
+   catálogo o el de la foto, 09/12/2026), pero su buscador no encuentra por
+   código: se le busca el nombre, y el código sirve para juntar lo que trae.
 2. **Doña Tina** (Claude) compara marca, modelo y tamaño de lo que el código no
    resolvió, con la lista ya achicada (prefiltrar: hasta TOPE_IA productos).
    Solo si la persona tiene el permiso ai.dona_tina, y solo para las cadenas

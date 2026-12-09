@@ -1,0 +1,152 @@
+{
+ "data": {
+  "results": [
+   {
+    "productId": "9102124",
+    "skuId": "9102124",
+    "displayName": "Pack de 3 bandejas de aluminio 35 x 24 x 2 cm",
+    "brand": "Just Home Collection",
+    "prices": [
+     {
+      "label": "",
+      "type": "NORMAL",
+      "symbol": "$",
+      "price": "20,00",
+      "unit": "C/U",
+      "priceWithoutFormatting": 20
+     }
+    ],
+    "mediaUrls": [
+     "https://media.falabella.com/sodimacUY/9102124/public",
+     "https://media.falabella.com/sodimacUY/9102124_01/public",
+     "https://media.falabella.com/sodimacUY/9102124_02/public",
+     "https://media.falabella.com/sodimacUY/9102124_12/public",
+     "https://media.falabella.com/sodimacUY/9102124_17/public",
+     "https://media.falabella.com/sodimacUY/9102124_19/public"
+    ]
+   },
+   {
+    "productId": "2414201",
+    "skuId": "2414201",
+    "displayName": "Set de 3 esponjas tonos verdes",
+    "brand": "Casa Bonita",
+    "prices": [
+     {
+      "label": "",
+      "type": "INTERNET",
+      "symbol": "$",
+      "price": "37,00",
+      "unit": "C/U",
+      "priceWithoutFormatting": 37
+     },
+     {
+      "label": "Normal",
+      "type": "NORMAL",
+      "symbol": "$",
+      "price": "49,00",
+      "unit": "C/U",
+      "priceWithoutFormatting": 49
+     }
+    ],
+    "mediaUrls": [
+     "https://media.falabella.com/sodimacUY/2414201/public",
+     "https://media.falabella.com/sodimacUY/2414201_01/public",
+     "https://media.falabella.com/sodimacUY/2414201_02/public",
+     "https://media.falabella.com/sodimacUY/2414201_28/public",
+     "https://media.falabella.com/sodimacUY/2414201_12/public",
+     "https://media.falabella.com/sodimacUY/2414201_13/public"
+    ]
+   },
+   {
+    "productId": "2172127",
+    "skuId": "2172127",
+    "displayName": "Pack de 3 esponjas bonobril acanalada",
+    "brand": "Virutex",
+    "prices": [
+     {
+      "label": "",
+      "type": "AB",
+      "symbol": "$",
+      "price": "59,00",
+      "unit": "C/U",
+      "priceWithoutFormatting": 59
+     },
+     {
+      "label": "Normal",
+      "type": "NORMAL",
+      "symbol": "$",
+      "price": "79,00",
+      "unit": "C/U",
+      "priceWithoutFormatting": 79
+     }
+    ],
+    "mediaUrls": [
+     "https://media.falabella.com/sodimacUY/2172127/public",
+     "https://media.falabella.com/sodimacUY/2172127_21/public",
+     "https://media.falabella.com/sodimacUY/2172127_30/public"
+    ]
+   },
+   {
+    "productId": "2493896",
+    "skuId": "2493896",
+    "displayName": "Portacepillo de zinc plateado Catania",
+    "brand": "Sensi D' Acqua",
+    "prices": [
+     {
+      "label": "",
+      "type": "NORMAL",
+      "symbol": "USD",
+      "price": "2,00",
+      "unit": "C/U",
+      "priceWithoutFormatting": 2
+     }
+    ],
+    "mediaUrls": [
+     "https://media.falabella.com/sodimacUY/2493896/public",
+     "https://media.falabella.com/sodimacUY/2493896_01/public",
+     "https://media.falabella.com/sodimacUY/2493896_12/public",
+     "https://media.falabella.com/sodimacUY/2493896_13/public",
+     "https://media.falabella.com/sodimacUY/2493896_21/public",
+     "https://media.falabella.com/sodimacUY/2493896_28/public"
+    ]
+   },
+   {
+    "productId": "8983119",
+    "skuId": "8983119",
+    "displayName": "Enfriador de aire 4 L frío",
+    "brand": "Recco",
+    "prices": [
+     {
+      "label": "",
+      "type": "AB",
+      "symbol": "USD",
+      "price": "72,00",
+      "unit": "C/U",
+      "priceWithoutFormatting": 72
+     },
+     {
+      "label": "Normal",
+      "type": "NORMAL",
+      "symbol": "USD",
+      "price": "89,00",
+      "unit": "C/U",
+      "priceWithoutFormatting": 89
+     }
+    ],
+    "mediaUrls": [
+     "https://media.falabella.com/sodimacUY/8983119/public",
+     "https://media.falabella.com/sodimacUY/8983119_01/public",
+     "https://media.falabella.com/sodimacUY/8983119_12/public",
+     "https://media.falabella.com/sodimacUY/8983119_17/public",
+     "https://media.falabella.com/sodimacUY/8983119_21/public",
+     "https://media.falabella.com/sodimacUY/8983119_28/public"
+    ]
+   }
+  ],
+  "pagination": {
+   "count": 1150,
+   "perPage": 40,
+   "currentPage": 1
+  }
+ }
+}

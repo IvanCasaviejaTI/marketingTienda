@@ -253,7 +253,8 @@ No hay pantalla: las capas son estas, todas, cada vez.
      Roque, El Clon y Divino. `eldorado_rest.registros_vtex`: El Dorado y Farmacity.
      `live_search.registros_shopify`: el scrapeo, la búsqueda y el chequeo de CoverCompany.
      `live_search._producto_fenicio`: el listado (el scrapeo) y la ficha (el chequeo de las siete Fenicio y
-     la búsqueda de San Roque).
+     la búsqueda de San Roque). `live_search.registro_superencasa` y `articulos_de_local`: el scrapeo, la
+     búsqueda y el chequeo de Super en Casa; `registro_sodimac` y `precio_sodimac`, los tres de Sodimac.
    - `_pedir_pagina`: Electrohogar y CoverCompany. `_leer_publica`: Ta-Ta y El Dorado.
      `Salida`, `_actualizar_resumen` o `main` de `scrapeo_total.py`: todas.
      Las otras que lo usan, con `LIMITE_PAGINAS=1` y `CADENAS="…"`: el veredicto de `main` tiene que salir

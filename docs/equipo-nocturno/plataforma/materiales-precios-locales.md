@@ -572,16 +572,19 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
 
 ### Buscar precios — `/precios`
 
-- **Para qué sirve:** buscar un producto en vivo en 19 cadenas (supermercados,
+- **Para qué sirve:** buscar un producto en vivo en 21 cadenas (supermercados,
   farmacias, electrodomésticos, hogar y bazar, papelería), comparar precios y
-  seguir productos.
+  seguir productos. Desde el 09/12/2026 están Super en Casa (supermercados: la
+  tienda en línea de muchos supermercados independientes; en vivo busca en 6 de
+  sus locales, uno por empresa de Montevideo y Canelones, y cada uno sale como
+  una sucursal, «Super Liro 3 (Montevideo)») y Sodimac (hogar y construcción).
 - **Quién la ve:** `precios.search` (menú "COMERCIAL → Buscar precios"). Solo
   Tienda Inglesa. Doña Tina (chat y reporte) exige `ai.dona_tina`.
 - **Qué hay en la pantalla:**
   - Antes de buscar: lupa, "Buscar precios en vivo", buscador ("Ej: arroz 5kg…
     (Enter para buscar)"), botón "Fuentes (N/M)" con panel por categorías
     (Supermercados, Farmacia, Electrónica, Hogar y bazar, Otros), "Restablecer" y
-    nota de que LOi queda afuera por defecto; chips de cadenas; "19 cadenas · 134+
+    nota de que LOi queda afuera por defecto; chips de cadenas; "21 cadenas · 140+
     sucursales".
   - Buscando: "Doña Tina está trabajando para usted…" con mascota.
   - Al terminar: modal "Búsqueda lista — Encontramos N producto(s) relevantes,

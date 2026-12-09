@@ -61,7 +61,7 @@ PARTES = {"GDU": ("Disco", "Devoto", "Geant")}
 # Las de los lunes cuyas filas dicen otro nombre que su clave (09/12/2026): la clave va sin espacios (el
 # .sh separa las cadenas por espacio) y las filas, con el nombre de Buscar precios, que es el que busca el
 # chequeo diario.
-NOMBRE_EN_LAS_FILAS = {"ZonaTecno": "Zona Tecno", "EstacionHogar": "Estación Hogar"}
+NOMBRE_EN_LAS_FILAS = {"ZonaTecno": "Zona Tecno", "EstacionHogar": "Estación Hogar", "SuperEnCasa": "Super en Casa"}
 ESTADOS = ("igual", "distinto", "no_aparece", "no_cargado", "sin_respuesta")
 CONCURRENCIA = 6      # productos que se miran a la vez de a uno (de cadenas distintas, salteadas)
 TOPE_POR_PRODUCTO = 90  # segundos
