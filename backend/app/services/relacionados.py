@@ -1514,7 +1514,8 @@ def pares_a_quitar(texto: str) -> dict[str, set[tuple[str, str]]]:
 
         {"ti_sku": "590175", "cadena": "Disco", "id_cadena": "235723", "quitar": true}
 
-    Devuelve, por SKU de Tienda, los (cadena, número en la cadena)."""
+    Devuelve, por SKU de Tienda, los (cadena, número en la cadena). Las
+    aplica carga_de_relaciones, después de cargar las propuestas."""
     por_sku: dict[str, set[tuple[str, str]]] = {}
     for linea in texto.splitlines():
         try:
@@ -1527,47 +1528,6 @@ def pares_a_quitar(texto: str) -> dict[str, set[tuple[str, str]]]:
         if sku and cadena and codigo:
             por_sku.setdefault(sku, set()).add((cadena, codigo))
     return por_sku
-
-
-async def quitar_pares(db, lista, por_sku: dict[str, set[tuple[str, str]]]) -> int:
-    """Saca de la `lista` los pares que están mal (pares_a_quitar) y también
-    de la ficha, para que no se vuelvan a usar. Lo que relacionó o confirmó
-    una persona no se toca. Si un producto de Tienda se queda sin ningún par,
-    su relación se borra. Devuelve cuántos productos de las otras cadenas
-    salieron de la lista."""
-    from sqlalchemy import delete, or_, select
-
-    from app.models.ficha_cadena import FichaCadena
-    from app.models.relacion import Relacion
-    from app.models.watchlist_item import WatchlistItem
-    from app.services import fichas
-
-    if not por_sku:
-        return 0
-    for sku, pares in por_sku.items():
-        await db.execute(delete(FichaCadena).where(
-            FichaCadena.ti_sku == sku, FichaCadena.como != "persona",
-            or_(*((FichaCadena.grupo == fichas.grupo_de(cadena)) & (FichaCadena.codigo == codigo)
-                  for cadena, codigo in pares)),
-        ))
-    relaciones = (await db.execute(
-        select(Relacion).where(Relacion.watchlist_id == lista.id, Relacion.ti_sku.in_(list(por_sku)))
-    )).scalars().all()
-    quitados = 0
-    for rel in relaciones:
-        pares = por_sku[rel.ti_sku]
-        items = (await db.execute(select(WatchlistItem).where(WatchlistItem.relacion_id == rel.id))).scalars().all()
-        quedan = 0
-        for it in items:
-            if (it.tienda, str(it.sku or "")) in pares and it.como != "a_mano":
-                await db.delete(it)
-                quitados += 1
-            else:
-                quedan += 1
-        if quedan == 0:
-            await db.delete(rel)
-    await db.flush()
-    return quitados
 
 
 async def guardar_relacion(
@@ -1585,7 +1545,11 @@ async def guardar_relacion(
     estaba.
 
     También quedan en la ficha (app/services/fichas.py), con cómo se
-    confirmaron: «persona» si los eligió una persona (`por_persona`)."""
+    confirmaron: «persona» si los eligió una persona (`por_persona`).
+
+    «Cargar relaciones (archivo)» hace lo mismo para miles de SKU, en lote
+    (app/services/carga_de_relaciones.py): una regla que cambie acá cambia
+    allá también (tests/test_carga_de_relaciones.py compara las dos)."""
     from app.services import fichas
     from sqlalchemy import select
 

@@ -2421,11 +2421,18 @@ export const relacionadosApi = {
   cantidad: (id: number, cantidad: number) =>
     api.put<{ watchlist_id: number; relacion_id: number; cantidad: number }>(`/relacionados/${id}/cantidad`, { cantidad }),
   // «Cargar relaciones (archivo)», solo administradores: el propuestas.jsonl
-  // de la corrida masiva (backend/scripts/relacionar_todo.py) a una lista.
-  cargarArchivo: (archivo: File, lista: string) => {
+  // de la corrida masiva (backend/scripts/relacionar_todo.py) a una lista. Uno
+  // grande va en partes (lib/precios/cargaEnPartes.ts): la `parte` de
+  // `partes`, con las «para revisar» de las anteriores para el aviso final.
+  cargarArchivo: (archivo: Blob, lista: string, enPartes?: { parte: number; partes: number; paraRevisarAntes: number }) => {
     const datos = new FormData();
-    datos.append("archivo", archivo);
+    datos.append("archivo", archivo, archivo instanceof File ? archivo.name : "relaciones.jsonl");
     datos.append("lista", lista);
+    if (enPartes) {
+      datos.append("parte", String(enPartes.parte));
+      datos.append("partes", String(enPartes.partes));
+      datos.append("para_revisar_antes", String(enPartes.paraRevisarAntes));
+    }
     return api.post<CargaDeArchivo>("/relacionados/cargar-archivo", datos, {
       headers: { "Content-Type": "multipart/form-data" }, timeout: 300_000,
     });
