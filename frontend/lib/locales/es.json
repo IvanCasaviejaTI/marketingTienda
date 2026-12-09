@@ -1865,6 +1865,27 @@
         "verEnLaCadena": "Ver en la cadena",
         "guardado": "Listo: «{{nombre}}» entra en el surtido de {{cadena}}. Se saca con el tachito de su tarjeta.",
         "errorGuardar": "No se pudo guardar el parecido."
+      },
+      "equivalente": {
+        "queBuscar": "¿Qué buscás?",
+        "mismo": "Mismo producto",
+        "mismoAyuda": "El de Tienda Inglesa en las otras cadenas: misma marca, variante y tamaño.",
+        "otraMarca": "Equivalente de otra marca",
+        "otraMarcaAyuda": "Uno que sirve igual aunque sea de otra marca (por ejemplo, un aire acondicionado).",
+        "indicaciones": "¿Qué tiene que tener en cuenta Doña Tina?",
+        "ejemplo": "Por ejemplo: Split 12.000 BTU inverter frío/calor, cualquier marca",
+        "indicacionesAyuda": "Doña Tina arma con esto las búsquedas y te dice cuáles sirven y por qué.",
+        "indicacionesSinIa": "Sin el permiso de Doña Tina se busca con lo que escribas (separá con comas) y elegís vos.",
+        "buscar": "Buscar equivalentes",
+        "buscarDeEste": "Buscar sus equivalentes",
+        "ayudaModal": "Productos de otras marcas que sirven igual, en las otras cadenas. Se guardan a mano, aparte de los gemelos exactos.",
+        "buscando": "Doña Tina está buscando equivalentes de «{{nombre}}» en las otras cadenas…",
+        "buscadoCon": "Buscado como: {{frases}}",
+        "sirve": "Doña Tina: sirve",
+        "noSirve": "Doña Tina: no sirve",
+        "sinIa": "Sin el permiso de Doña Tina: se buscó con tus indicaciones y nadie juzgó si sirven. Fijate antes de guardar.",
+        "iaFallo": "Doña Tina no respondió: fijate cuáles sirven antes de guardar.",
+        "noEncontre": "No encontré equivalentes en ninguna cadena. Probá con otras indicaciones."
       }
     },
     "cambios": {

@@ -9,6 +9,7 @@ import {
   vistaCambiada, vistaFiltra, VISTA_DE_SIEMPRE, alternarCadena, cadenasDeLaLista, filtrosActivos, type CandidatoGemelo,
   type VistaRelaciones,
 } from './relacionados'
+import { pedidoDeGemelos, TOPE_INDICACIONES, veredicto } from './relacionados'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -184,6 +185,27 @@ igual('sin precio en la sucursal', [
   igual('sin datos opcionales, vacío', [filas[1]['Cómo se relacionó'], filas[1]['Otra foto'], filas[1]['Foto cadena']], [null, null, null])
   igual('la relación sin pares, con el precio de oferta de Tienda', [filas[2]['Código'], filas[2]['Cadena'], filas[2]['Precio Tienda']],
     ['R-000006', null, 45])
+}
+
+// «Buscar gemelos» con indicaciones para Doña Tina (non food, 09/12/2026).
+{
+  igual('el mismo producto: el pedido de siempre', pedidoDeGemelos('mismo', 'algo'), {})
+  igual('sin modo: el pedido de siempre', pedidoDeGemelos(undefined, 'algo'), {})
+  igual('equivalente, con las indicaciones sin espacios en las puntas (los renglones quedan)',
+    pedidoDeGemelos('equivalente', '  Split 12.000 BTU inverter,\ncualquier marca  '),
+    { modo: 'equivalente', indicaciones: 'Split 12.000 BTU inverter,\ncualquier marca' })
+  igual('equivalente sin decir nada', pedidoDeGemelos('equivalente', '   '), { modo: 'equivalente', indicaciones: null })
+  igual('hasta el tope de letras', pedidoDeGemelos('equivalente', 'x'.repeat(500)).indicaciones?.length, TOPE_INDICACIONES)
+
+  igual('equivalente que sirve, con el porqué', veredicto({ ia: true, por_que: '12000 BTU inverter, frío/calor' }, 'equivalente'),
+    { tono: 'si', clave: 'precios.relacionados.equivalente.sirve', por_que: '12000 BTU inverter, frío/calor' })
+  igual('equivalente que no sirve', veredicto({ ia: false, por_que: 'es de 9000 BTU' }, 'equivalente'),
+    { tono: 'no', clave: 'precios.relacionados.equivalente.noSirve', por_que: 'es de 9000 BTU' })
+  igual('el mismo: sin porqué si es', veredicto({ ia: true, por_que: 'x' }, 'mismo'),
+    { tono: 'si', clave: 'precios.relacionados.esElMismo', por_que: null })
+  igual('el mismo: con porqué si no es', veredicto({ ia: false, por_que: 'otro tamaño' }, 'mismo'),
+    { tono: 'no', clave: 'precios.relacionados.noEsElMismo', por_que: 'otro tamaño' })
+  igual('sin Doña Tina, nada', veredicto({ ia: null, por_que: null }, 'equivalente'), null)
 }
 
 if (fallos) {

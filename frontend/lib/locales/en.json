@@ -1778,6 +1778,27 @@
         "verEnLaCadena": "See it at the chain",
         "guardado": "Done: \"{{nombre}}\" is now in the {{cadena}} basket. Remove it with the trash icon on its card.",
         "errorGuardar": "The similar product could not be saved."
+      },
+      "equivalente": {
+        "queBuscar": "What are you looking for?",
+        "mismo": "Same product",
+        "mismoAyuda": "The Tienda Inglesa product in the other chains: same brand, variant and size.",
+        "otraMarca": "Equivalent from another brand",
+        "otraMarcaAyuda": "One that works the same even if it is another brand (for example, an air conditioner).",
+        "indicaciones": "What should Doña Tina keep in mind?",
+        "ejemplo": "For example: Split 12,000 BTU inverter heat/cool, any brand",
+        "indicacionesAyuda": "Doña Tina turns this into searches and tells you which ones work and why.",
+        "indicacionesSinIa": "Without Doña Tina's permission the search uses what you write (separate with commas) and you choose.",
+        "buscar": "Find equivalents",
+        "buscarDeEste": "Find its equivalents",
+        "ayudaModal": "Products from other brands that work the same, in the other chains. They are saved by hand, apart from the exact twins.",
+        "buscando": "Doña Tina is looking for equivalents of «{{nombre}}» in the other chains…",
+        "buscadoCon": "Searched as: {{frases}}",
+        "sirve": "Doña Tina: it works",
+        "noSirve": "Doña Tina: it does not work",
+        "sinIa": "Without Doña Tina's permission: the search used your notes and nobody checked whether they work. Check before saving.",
+        "iaFallo": "Doña Tina did not answer: check which ones work before saving.",
+        "noEncontre": "No equivalents found in any chain. Try other notes."
       }
     },
     "cambios": {

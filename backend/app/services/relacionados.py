@@ -1238,6 +1238,16 @@ _REGLAS = (
 )
 
 
+# «Equivalente de otra marca» (mirar_con_dona_tina con `equivalente`).
+_REGLAS_EQUIVALENTES = (
+    "Sirve como equivalente si es el mismo tipo de producto y cumple lo que pide la persona (la capacidad, la "
+    "potencia, el tamaño, la tecnología…); la marca puede ser cualquiera. Si el nombre o la foto dicen otra cosa, "
+    "o no se puede saber si lo cumple, decí que no. El precio puede ser distinto.\n\n"
+    'Devolvé SOLO un JSON: {"resultados": [{"n": 1, "equivalente": true, "por_que": "..."}]} con uno por cada '
+    "número. «por_que»: cinco a diez palabras, siempre: por qué sirve o por qué no."
+)
+
+
 async def _usar(db, user_id, entrada: int, salida: int, usage: list[dict]) -> None:
     usage.append({"provider": "anthropic", "model": settings.MODELO_IA, "input_tokens": entrada, "output_tokens": salida})
     await dt._log_uso(db, user_id, ("anthropic", settings.MODELO_IA), entrada, salida)
@@ -1245,18 +1255,30 @@ async def _usar(db, user_id, entrada: int, salida: int, usage: list[dict]) -> No
 
 async def mirar_con_dona_tina(
     ti: dict, foto_ti: bytes | None, candidatos: list[dict], fotos: list[bytes | None], *, db=None, user_id=None,
+    equivalente: bool = False, indicaciones: str | None = None,
 ) -> tuple[dict[int, dict] | None, list[dict]]:
     """Doña Tina mira el de Tienda y cada candidato (datos y foto) y dice, de
     cada uno, si es el mismo producto y si la foto es otra. Devuelve
     ({índice: {"mismo", "foto", "por_que"}}, usage), o (None, usage) si no
-    pudo contestar."""
+    pudo contestar.
+
+    Con `equivalente` («Equivalente de otra marca», 09/12/2026) no pregunta si
+    es el mismo sino si sirve como equivalente, con lo que pidió la persona
+    (`indicaciones`): «mismo» es «sirve», siempre con el porqué, y sin «foto»."""
     # En un hilo: armar ~16 fotos dobles traba el servidor (09/12/2026).
     juntas = await asyncio.to_thread(lambda: [_lado_a_lado(foto_ti, f) if foto_ti and f else None for f in fotos])
-    bloques: list[dict] = [{"type": "text", "text": (
+    pregunta = (
+        "Tenés que decir cuáles de estos productos de otras cadenas sirven como EQUIVALENTE del que vende "
+        "Tienda Inglesa: no hace falta que sean de la misma marca, pero tienen que ser el mismo tipo de producto "
+        "y cumplir lo que pide la persona." if equivalente else
         "Tenés que decir cuáles de estos productos de otras cadenas son EXACTAMENTE el mismo producto que "
-        "vende Tienda Inglesa. Mirá los datos y las fotos: en la foto de cada número, a la IZQUIERDA está la "
+        "vende Tienda Inglesa."
+    )
+    bloques: list[dict] = [{"type": "text", "text": (
+        f"{pregunta} Mirá los datos y las fotos: en la foto de cada número, a la IZQUIERDA está la "
         "de Tienda Inglesa y a la DERECHA la de esa cadena.\n\n"
         f"Tienda Inglesa: {_describir({**ti, 'tienda': TIENDA_INGLESA})}" + ("" if foto_ti else " (sin foto)")
+        + (f"\nLo que pide la persona: «{indicaciones}»" if equivalente and indicaciones else "")
     )}]
     if foto_ti and not all(juntas):
         bloques.append(_bloque_foto(foto_ti))  # para los que no tienen foto propia
@@ -1264,7 +1286,7 @@ async def mirar_con_dona_tina(
         bloques.append({"type": "text", "text": f"{n}. {_describir(c)}" + ("" if foto else " (sin foto)")})
         if junta or foto:
             bloques.append(_bloque_foto(junta or foto))
-    bloques.append({"type": "text", "text": (
+    bloques.append({"type": "text", "text": _REGLAS_EQUIVALENTES if equivalente else (
         f"{_REGLAS}\n\nDe la foto, comparada con la de Tienda Inglesa: «igual» si es el mismo envase, aunque "
         "esté de otro ángulo; «distinta» si el envase cambió: mirá los detalles (los octógonos negros del "
         "rotulado, el gramaje impreso, los colores, los textos y dónde está el logo); si uno tiene algo que el "
@@ -1288,7 +1310,10 @@ async def mirar_con_dona_tina(
     salida_por_n: dict[int, dict] = {}
     for r in resultados:
         n = r.get("n") if isinstance(r, dict) else None
-        if isinstance(n, int) and 1 <= n <= len(candidatos):
+        if isinstance(n, int) and 1 <= n <= len(candidatos) and equivalente:
+            salida_por_n[n - 1] = {"mismo": r.get("equivalente") is True, "foto": None,
+                                   "por_que": str(r.get("por_que") or "")[:140] or None}
+        elif isinstance(n, int) and 1 <= n <= len(candidatos):
             foto = r.get("foto") if r.get("foto") in ("igual", "distinta", "sin_foto") else None
             por_que = str(r.get("por_que") or "")[:140] or None
             octogonos = _cuantos(r.get("octogonos")) if fotos[n - 1] else None
@@ -1323,6 +1348,70 @@ _LENTAS = ("GDU", "ElDorado", "Ta-Ta", "FarmaShop", "Botiga", "CoverCompany", "M
 
 def _primero_las_lentas(pedidos: list[tuple[str, str]]) -> list[tuple[str, str]]:
     return sorted(pedidos, key=lambda p: _LENTAS.index(p[1]) if p[1] in _LENTAS else len(_LENTAS))
+
+
+async def _en_vivo(termino: str, cadena: str, buscar: Buscador | None, tope_segundos: float) -> list[dict] | None:
+    """Una búsqueda de gemelos (un término en una cadena), con su turno
+    (live_search.BUSQUEDAS_A_LA_VEZ en todo el servidor). None si la cadena no
+    contestó (caída, bloqueo, error o sin tiempo): no es lo mismo que «no lo
+    tiene».
+
+    El turno antes del reloj: el tope de tiempo es para la cadena, no para la
+    espera. Si la cadena no contesta a tiempo, el turno se suelta cuando de
+    verdad termina (su hilo sigue andando): si no, los hilos de las que no
+    contestan se juntarían."""
+    from app.services.scraper.live_search import BUSQUEDAS_A_LA_VEZ
+
+    a_la_vez = _de_a_pocas("en_vivo", BUSQUEDAS_A_LA_VEZ)
+    await a_la_vez.acquire()
+    try:
+        tarea = asyncio.ensure_future((buscar or buscar_en_una)(termino, cadena))
+    except Exception as exc:  # falló antes de empezar: como cualquier falla
+        a_la_vez.release()
+        log.warning("relacionados: falló «%s» en %s — %s", termino, cadena, exc)
+        return None
+
+    def soltar_turno(t: asyncio.Future) -> None:
+        a_la_vez.release()
+        if not t.cancelled():
+            t.exception()  # la de una que no contestó a tiempo: que no quede sin leer
+
+    tarea.add_done_callback(soltar_turno)
+    try:
+        return await asyncio.wait_for(asyncio.shield(tarea), timeout=tope_segundos)
+    except asyncio.TimeoutError:
+        return None
+    except Exception as exc:
+        log.warning("relacionados: falló «%s» en %s — %s", termino, cadena, exc)
+        return None
+
+
+async def _con_fotos(candidatos: list[dict]) -> tuple[dict[str, list[dict]], list[str]]:
+    """Las fotos: la de cada publicación distinta (GDU, una sola para Disco,
+    Devoto y Géant), las de mayor puntaje primero y hasta TOPE_FOTOS_IA,
+    quedan en `imagen`. Devuelve los candidatos de cada publicación y las
+    publicaciones a las que se les buscó la foto."""
+    unicas: dict[str, list[dict]] = {}
+    for c in sorted(candidatos, key=lambda c: (-c["coincidencia"], -parecido_del_nombre(c))):
+        unicas.setdefault(_clave_publicacion(c), []).append(c)
+    claves = list(unicas)[:TOPE_FOTOS_IA]
+    links = await asyncio.gather(*(
+        foto_de_publicacion(unicas[k][0]["url"], unicas[k][0].get("sku"), unicas[k][0].get("nombre")) for k in claves
+    ))
+    for k, link in zip(claves, links):
+        for c in unicas[k]:
+            c["imagen"] = link
+    return unicas, claves
+
+
+async def _todas_livianas(busquedas) -> list:
+    """Las búsquedas (corrutinas), juntas y con la búsqueda liviana
+    (_busqueda_liviana)."""
+    marca = _busqueda_liviana.set(True)
+    try:
+        return await asyncio.gather(*busquedas)
+    finally:
+        _busqueda_liviana.reset(marca)
 
 
 def _clave_publicacion(c: dict) -> str:
@@ -1362,7 +1451,6 @@ async def buscar_gemelos(
     código, después el texto, las cadenas lentas antes), son las livianas
     (buscar_en_una) y las fotos van de a FOTOS_A_LA_VEZ."""
     from app.services import fichas
-    from app.services.scraper.live_search import BUSQUEDAS_A_LA_VEZ
 
     ti = ti_como_dict(ti_producto)
     gtin = codigo_util(ti_producto.gtin)
@@ -1389,36 +1477,10 @@ async def buscar_gemelos(
 
     sin_tiempo: set[str] = set()
     respondieron: set[str] = set()
-    a_la_vez = _de_a_pocas("en_vivo", BUSQUEDAS_A_LA_VEZ)
-
-    def _soltar_turno(tarea: asyncio.Future) -> None:
-        a_la_vez.release()
-        if not tarea.cancelled():
-            tarea.exception()  # la de una que no contestó a tiempo: que no quede sin leer
 
     async def uno(termino: str, cadena: str) -> list[tuple[str, dict]]:
-        # El turno antes del reloj: el tope de tiempo es para la cadena, no
-        # para la espera. Si la cadena no contesta a tiempo, el turno se
-        # suelta cuando de verdad termina (su hilo sigue andando): si no, los
-        # hilos de las que no contestan se juntarían.
-        await a_la_vez.acquire()
-        try:
-            tarea = asyncio.ensure_future((buscar or buscar_en_una)(termino, cadena))
-        except Exception as exc:  # falló antes de empezar: como cualquier falla
-            a_la_vez.release()
-            log.warning("relacionados: falló «%s» en %s — %s", termino, cadena, exc)
-            sin_tiempo.add(cadena)
-            return []
-        tarea.add_done_callback(_soltar_turno)
-        try:
-            items = await asyncio.wait_for(asyncio.shield(tarea), timeout=tope_segundos)
-        except asyncio.TimeoutError:
-            sin_tiempo.add(cadena)
-            return []
-        except Exception as exc:
-            # No contestó (caída, bloqueo, error): va con las que no
-            # contestaron, no con las que «no lo tienen».
-            log.warning("relacionados: falló «%s» en %s — %s", termino, cadena, exc)
+        items = await _en_vivo(termino, cadena, buscar, tope_segundos)
+        if items is None:
             sin_tiempo.add(cadena)
             return []
         respondieron.add(cadena)
@@ -1434,11 +1496,7 @@ async def buscar_gemelos(
             items = [{**it, "por_codigo": por_tienda[it.get("tienda")] == 1} for it in items]
         return [(termino, it) for it in items]
 
-    marca = _busqueda_liviana.set(True)  # las búsquedas de acá abajo son las livianas
-    try:
-        tandas = await asyncio.gather(*(uno(t, c) for t, c in pedidos))
-    finally:
-        _busqueda_liviana.reset(marca)
+    tandas = await _todas_livianas(uno(t, c) for t, c in pedidos)
     encontrados = [x for tanda in tandas for x in tanda]
     if incluir:
         encontrados.append((incluir.get("termino") or incluir.get("nombre") or "", {**incluir}))
@@ -1465,18 +1523,7 @@ async def buscar_gemelos(
             por_tienda[c["tienda"]].append(c)
     candidatos = [c for lista in por_tienda.values() for c in lista]
 
-    # Las fotos: la de Tienda y la de cada publicación distinta (GDU, una
-    # sola para Disco, Devoto y Géant), las de mayor puntaje primero.
-    unicas: dict[str, list[dict]] = {}
-    for c in sorted(candidatos, key=lambda c: (-c["coincidencia"], -parecido_del_nombre(c))):
-        unicas.setdefault(_clave_publicacion(c), []).append(c)
-    claves = list(unicas)[:TOPE_FOTOS_IA]
-    links = await asyncio.gather(*(
-        foto_de_publicacion(unicas[k][0]["url"], unicas[k][0].get("sku"), unicas[k][0].get("nombre")) for k in claves
-    ))
-    for k, link in zip(claves, links):
-        for c in unicas[k]:
-            c["imagen"] = link
+    unicas, claves = await _con_fotos(candidatos)
 
     # Las tiendas donde la ficha ya dice cuál es: Doña Tina no las mira.
     con_ficha = {c["tienda"] for c in candidatos if fichas.RANGO.get(c["ficha"], 0) >= fichas.CONFIRMADA_DESDE}
@@ -1538,6 +1585,206 @@ async def buscar_gemelos(
     return {
         "candidatos": candidatos,
         "consultas": consultas,
+        "sin_encontrar": [c for c in cadenas if c not in encontradas and c not in sin_tiempo],
+        "sin_tiempo": sorted(c for c in sin_tiempo if c not in encontradas),
+        "ia": ia,
+        "usage_items": usage,
+    }
+
+
+# ── Equivalentes de otra marca (non food) ────────────────────────────────────
+#
+# Ivan (09/12/2026), por lo que le contaron de non food: «muchas veces van a
+# buscar desde non food productos que no son de la misma marca del que están
+# buscando, pero sí son el mismo producto (…) los aires acondicionados». En
+# «Buscar gemelos» se elige «Equivalente de otra marca» y se le dice a Doña
+# Tina qué tener en cuenta («Split 12.000 BTU inverter frío/calor, cualquier
+# marca»). Con el permiso de Doña Tina, ella arma con eso de 2 a 4 frases de
+# búsqueda genéricas y después dice de cada candidato si sirve y por qué; sin
+# el permiso, las indicaciones son las frases y no hay juicio. Lo que se elige
+# se guarda como lo de «Buscar parecido» (`parecido`): a la lista, «a mano», y
+# NO a la ficha de cadenas, que es de los gemelos exactos.
+
+TOPE_INDICACIONES = 300       # letras de lo que se le dice a Doña Tina
+FRASES_EQUIVALENTES = 4       # frases de búsqueda, como mucho
+PALABRAS_POR_FRASE = 5        # GDU busca cada palabra aparte: más palabras, más páginas
+# Lo que no es qué buscar: «tiene que ser inverter» → «inverter».
+_DE_RELLENO = {
+    "que", "tiene", "tenga", "tener", "ser", "sea", "debe", "deberia", "busco", "buscar", "algo", "como", "tipo",
+    "de", "del", "la", "el", "los", "las", "un", "una", "con", "y", "o", "a", "al", "en", "es", "para", "por",
+    "cualquier", "otra", "otro", "otras", "otros", "igual", "parecido", "similar", "equivalente", "no", "importa",
+}
+
+
+def _palabras_de(texto: str) -> list[str]:
+    """Las palabras de un texto sin tildes ni signos y con los miles juntos
+    («12.000 BTU» → «12000», «btu»)."""
+    return normalizar(re.sub(r"(?<=\d)[.,](?=\d{3}\b)", "", texto or "")).split()
+
+
+def _frase(texto: str) -> str:
+    """Una frase de búsqueda: _palabras_de, sin relleno y de hasta
+    PALABRAS_POR_FRASE palabras."""
+    return " ".join([w for w in _palabras_de(texto) if w not in _DE_RELLENO][:PALABRAS_POR_FRASE])
+
+
+def cuanto_cumple(nombre: str, frases: list[str]) -> int:
+    """0-100: cuántas de las palabras que se buscaron dice el nombre. Para un
+    equivalente vale más que el parecido del nombre: «Split Samsung 12000 BTU
+    Inverter Frío Calor» dice todo lo pedido y «Split Philco 9000 BTU», no."""
+    pedidas = list(dict.fromkeys(w for f in frases for w in f.split()))
+    if not pedidas:
+        return 0
+    tiene = set(_palabras_de(nombre))
+    return round(100 * sum(w in tiene for w in pedidas) / len(pedidas))
+
+
+def frases_de_indicaciones(indicaciones: str | None, nombre: str, marca: str | None) -> list[str]:
+    """Las frases de búsqueda sin Doña Tina: cada parte de las indicaciones
+    (separadas por coma, punto y coma o renglón) como frase, menos las que
+    hablan de la marca («cualquier marca»), y al final lo que es el producto
+    de Tienda sin la marca ni el tamaño («aire acondicionado split»):
+    «Split 12.000 BTU inverter frío/calor, cualquier marca» → «split 12000
+    btu inverter frio» y «aire acondicionado split»."""
+    from app.services.parecidos import nombre_generico
+
+    frases = []
+    for parte in re.split(r"[,;\n]+", indicaciones or ""):
+        if {"marca", "marcas"} & set(normalizar(parte).split()):
+            continue
+        frase = _frase(parte)
+        if any(len(w) >= 3 for w in frase.split()):
+            frases.append(frase)
+    generico = _frase(nombre_generico(nombre, marca))
+    frases = [f for f in dict.fromkeys(frases) if f != generico][:FRASES_EQUIVALENTES - 1]
+    return frases + ([generico] if generico else [])
+
+
+async def frases_con_dona_tina(ti: dict, indicaciones: str | None, *, db=None,
+                               user_id=None) -> tuple[list[str] | None, list[dict]]:
+    """Doña Tina pasa el producto y las indicaciones a 2-4 frases de búsqueda
+    genéricas («aire acondicionado 12000 btu inverter»). (None, usage) si no
+    pudo."""
+    texto = (
+        "Una persona de Tienda Inglesa busca en otras cadenas de Uruguay productos EQUIVALENTES a este, de "
+        f"cualquier marca.\n\nTienda Inglesa: {_describir({**ti, 'tienda': TIENDA_INGLESA})}\n"
+        + (f"Lo que tiene que tener en cuenta: «{indicaciones}»\n" if indicaciones else "")
+        + "\nArmá de 2 a 4 frases de búsqueda cortas (de 2 a 5 palabras), genéricas y sin marca, como las "
+        "escribiría alguien en el buscador de un supermercado o de una casa de electrodomésticos: qué es el "
+        "producto y lo que lo define (por ejemplo «aire acondicionado 12000 btu inverter»).\n\n"
+        'Devolvé SOLO un JSON: {"frases": ["...", "..."]}'
+    )
+    usage: list[dict] = []
+    try:
+        respuesta, entrada, salida = await _preguntar_a_dona_tina(
+            [{"type": "text", "text": texto}], max_tokens=TOKENS_PARA_PENSAR + 200,
+        )
+        await _usar(db, user_id, entrada, salida, usage)
+        crudas = json.loads(dt._strip_json_fence(respuesta)).get("frases") or []
+    except Exception as exc:
+        log.warning("relacionados: Doña Tina no armó las frases — %s", exc)
+        return None, usage
+    frases = list(dict.fromkeys(_frase(f) for f in crudas if isinstance(f, str)))
+    frases = [f for f in frases if any(len(w) >= 3 for w in f.split())][:FRASES_EQUIVALENTES]
+    return frases or None, usage
+
+
+async def buscar_equivalentes(
+    ti_producto: Producto,
+    cadenas: list[str],
+    *,
+    indicaciones: str | None,
+    usar_ia: bool,
+    buscar: Buscador | None = None,
+    db=None,
+    user_id=None,
+    tope_segundos: float = TOPE_SEGUNDOS,
+) -> dict:
+    """«Equivalente de otra marca»: productos de las `cadenas` que sirven como
+    el de Tienda, de cualquier marca, con lo que pidió la persona
+    (`indicaciones`). Devuelve lo mismo que buscar_gemelos, con `modo`
+    «equivalente» y las `frases` con que se buscó. Con los mismos cuidados
+    que buscar_gemelos: las búsquedas livianas y de a pocas, y las fotos de
+    a FOTOS_A_LA_VEZ."""
+    indicaciones = (indicaciones or "").strip()[:TOPE_INDICACIONES] or None
+    ti = ti_como_dict(ti_producto)
+    usage: list[dict] = []
+    frases = None
+    if usar_ia:
+        frases, usage = await frases_con_dona_tina(ti, indicaciones, db=db, user_id=user_id)
+    fallo_ia = usar_ia and frases is None
+    frases = frases or frases_de_indicaciones(indicaciones, ti_producto.nombre, ti_producto.marca)
+
+    sin_tiempo: set[str] = set()
+
+    async def uno(frase: str, cadena: str) -> list[tuple[str, dict]]:
+        items = await _en_vivo(frase, cadena, buscar, tope_segundos)
+        if items is None:
+            sin_tiempo.add(cadena)
+            return []
+        return [(frase, it) for it in items]
+
+    tandas = await _todas_livianas(uno(f, c) for f, c in _primero_las_lentas([(f, c) for f in frases for c in cadenas]))
+    encontrados = [x for tanda in tandas for x in tanda]
+
+    # Cuánto de lo buscado dice cada una (no cuánto se parece al de Tienda:
+    # la marca y el nombre pueden ser otros); si empatan, la de nombre más
+    # parecido a lo buscado. En un hilo, como el puntaje de gemelos.
+    def puntuar() -> list[tuple[dict, float]]:
+        salida = []
+        for c in agrupar(encontrados).values():
+            c.update(coincidencia=cuanto_cumple(c["nombre"], frases), detalle=puntaje(ti, c)["detalle"], ficha=None)
+            salida.append((c, max(parecido(f, c["nombre"]) for f in frases)))
+        return salida
+
+    puntuados = await asyncio.to_thread(puntuar)
+    puntuados.sort(key=lambda cp: (cp[0]["tienda"], -cp[0]["coincidencia"], -cp[1], cp[0]["nombre"]))
+    candidatos = [c for c, _ in puntuados]
+    por_tienda: dict[str, list[dict]] = {}
+    for c in candidatos:
+        if len(por_tienda.setdefault(c["tienda"], [])) < POR_TIENDA:
+            por_tienda[c["tienda"]].append(c)
+    candidatos = [c for lista in por_tienda.values() for c in lista]
+
+    unicas, claves = await _con_fotos(candidatos)
+    ia = "sin_permiso"
+    if usar_ia and claves:
+        fotos = await asyncio.gather(
+            miniatura_de(url_de_foto(ti_producto.foto, FOTO_TI_PARA_IA), _UA_TIENDA),
+            *(miniatura_para_ver(unicas[k][0].get("imagen")) for k in claves),
+        )
+        veredictos, gasto = await mirar_con_dona_tina(
+            ti, fotos[0], [unicas[k][0] for k in claves], list(fotos[1:]), db=db, user_id=user_id,
+            equivalente=True, indicaciones=indicaciones,
+        )
+        usage += gasto
+        ia = "fallo" if veredictos is None else "usada"
+        for i, k in enumerate(claves):
+            v = (veredictos or {}).get(i)
+            for c in unicas[k]:
+                c["ia"], c["por_que"] = (v["mismo"], v["por_que"]) if v else (None, None)
+    elif usar_ia:
+        ia = "fallo" if fallo_ia else "no_hizo_falta"
+
+    # Lo sugerido: uno por tienda, el que Doña Tina dijo que sirve con más
+    # parecido a lo buscado. Sin ella, ninguno: lo elige la persona.
+    for lista in por_tienda.values():
+        for c in lista:
+            c.setdefault("ia", None)
+            c.setdefault("por_que", None)
+            c.setdefault("imagen", None)
+            c.update(foto=None, sugerido=False, como="a_mano", cadena=cadena_de(c["tienda"]))
+            c.pop("por_codigo", None)
+        sirven = [c for c in lista if c["ia"]]
+        if sirven:
+            max(sirven, key=lambda c: c["coincidencia"])["sugerido"] = True
+    encontradas = {cadena_de(c["tienda"]) for c in candidatos}
+    candidatos.sort(key=lambda c: (not c["sugerido"], c["cadena"], c["tienda"], -c["coincidencia"]))
+    return {
+        "modo": "equivalente",
+        "frases": frases,
+        "candidatos": candidatos,
+        "consultas": frases,
         "sin_encontrar": [c for c in cadenas if c not in encontradas and c not in sin_tiempo],
         "sin_tiempo": sorted(c for c in sin_tiempo if c not in encontradas),
         "ia": ia,
