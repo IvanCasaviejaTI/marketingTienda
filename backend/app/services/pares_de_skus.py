@@ -41,15 +41,15 @@ from app.services import fichas, productos_ti
 from app.services import relacionados as rel_svc
 
 TOPE_SKUS = 500   # SKUs que se pegan de una vez (la pantalla los manda de a uno)
-# Tope de cada pedido. Desde el arreglo de «Buscar gemelos» (#175) las
-# búsquedas van de a live_search.BUSQUEDAS_A_LA_VEZ (4) en todo el servidor:
+# Tope de cada pedido. La tanda busca con 2 de los 4 turnos de búsqueda del
+# servidor (live_search.TANDA_A_LA_VEZ, para no sacárselos a las personas):
 # un producto con tres frases son unas 60 búsquedas, y medido el 09/12/2026
-# tardaba de 40 a más de 55 s. Con 55 s cortaba la mitad, y lo cortado seguía
-# andando y ocupando los turnos del siguiente (de 7 a 26 hilos en cinco
-# seguidos). Si igual se pasa, corta (504) sin guardar nada y la pantalla lo
-# vuelve a probar una vez: lo que ya contestaron las cadenas queda un rato en
-# memoria.
-TOPE_PEDIDO_SEG = 110
+# tardaba de 62 a 105 s con 4 turnos, así que con 2, el doble. Un tope corto
+# corta y lo cortado sigue andando y ocupando los turnos del siguiente (con
+# 55 s, de 7 a 26 hilos en cinco seguidos). Si igual se pasa, corta (504) sin
+# guardar nada y la pantalla lo vuelve a probar una vez: lo que ya
+# contestaron las cadenas queda un rato en memoria.
+TOPE_PEDIDO_SEG = 240
 
 # Confirmado sin Doña Tina: desde acá, como «Relacionar con Tienda» sin ella
 # (relacionados.SUGERIDO_SIN_IA).
