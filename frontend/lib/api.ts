@@ -18,6 +18,7 @@ import type { FilaResumen as FilaResumenVip, TotalDelMes as TotalDelMesVip } fro
 import type { ParteDetalle } from "@/lib/clientes-vip/detalle";
 import type { SolicitudPackaging, SolicitudPackagingInput, UsuarioAsignablePackaging } from "@/lib/packaging";
 import type { SurtidoEnLaZona, Zona } from "@/lib/precios/canasta";
+import type { PaginaDeRelaciones, PedidoDePagina } from "@/lib/precios/paginas";
 
 /** Lo que viaja al comentar en una tarjeta (01/12/2026: responder y mencionar). */
 type DatosDeComentario = { id: string; texto: string; respuestaA?: string | null; menciones?: number[] };
@@ -2206,6 +2207,10 @@ export interface ListaLiviana extends WatchlistEncabezado {
 export type ListaDelServidor = WatchlistEncabezado & Partial<Omit<ListaLiviana, keyof WatchlistEncabezado>> &
   Partial<ProductosDeLista>;
 
+/** Una página de una lista relacionada (GET /watchlist/{id}/pagina; 09/12/2026:
+ *  abrir una de 32.740 productos entera tiró la API). Ver lib/precios/paginas.ts. */
+export type PaginaDeLaLista = PaginaDeRelaciones<Relacion, WatchlistItem>;
+
 /** El buscador de Relacionadas en el servidor: en qué listas está lo buscado. */
 export interface BusquedaEnListas {
   q: string;
@@ -2257,7 +2262,11 @@ export interface Notificacion {
 export const watchlistApi = {
   // Livianas (09/12/2026): cada lista sin sus productos; los de una, al abrirla.
   listar: () => api.get<ListaDelServidor[]>("/watchlist", { params: { livianas: true } }),
+  /** Entera: las de monitoreo y «Mi surtido» (el servidor no arma una de más de 5.000 productos). */
   lista: (id: number) => api.get<WatchlistConItems>(`/watchlist/${id}`),
+  /** Una página de una relacionada, con la búsqueda, los filtros y el orden (los resuelve el servidor). */
+  pagina: (id: number, pedido: PedidoDePagina) =>
+    api.get<PaginaDeLaLista>(`/watchlist/${id}/pagina`, { params: pedido, timeout: 60_000 }),
   buscar: (q: string) => api.get<BusquedaEnListas>("/watchlist/buscar", { params: { q } }),
   /** Con el link del mail de los cambios: cuántos productos de cada lista cambiaron desde ese día (y se avisaron). */
   cambios: (desde: string) =>

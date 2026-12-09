@@ -13,7 +13,8 @@ Lo que lee la pantalla (routes/watchlist.py):
 
 - GET /watchlist?livianas=true — cada lista sin sus productos, con lo que pide
   su encabezado (`resumen`).
-- GET /watchlist/{id} — la lista con sus productos, al abrirla.
+- GET /watchlist/{id} — la lista con sus productos, al abrirla (una relacionada,
+  por páginas: GET /watchlist/{id}/pagina, lista_por_paginas.py).
 - GET /watchlist/buscar?q= — en qué listas relacionadas está lo que se busca,
   con el mismo criterio que la pantalla (`coincide_busqueda`, que es
   coincideBusqueda de frontend/lib/precios/relacionados.ts).

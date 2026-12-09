@@ -718,8 +718,19 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
     memoria mientras dure la página. El encabezado cerrado (N productos,
     cambios del link, "Bajar relaciones (Excel)", "Relacionar con Tienda") usa
     lo que cuenta el servidor. El buscador de Relacionadas busca en el
-    servidor y abre (y baja) solo las listas con lo buscado. "Bajar relaciones
-    (Excel)" de una lista que no se abrió primero baja sus productos.
+    servidor y abre solo las listas con lo buscado.
+  - Una relacionada se mira por páginas (09/12/2026: abrir «Piloto
+    relacionados», de 32.740 productos, la bajaba entera y tiró la API): la
+    pantalla le pide al servidor de a 50 productos de Tienda con sus pares
+    (muestra de a 10, como siempre) y el servidor resuelve el buscador, las
+    cadenas, la coincidencia, el orden y lo que cambió desde el día del link;
+    "1–10 de N" y los botones de "Cadenas" los cuenta él. Mientras llega otra
+    página queda la de antes, más clara. «Mi surtido» se pide además entera
+    (hasta 500 productos) para "¿Dónde conviene comprar?". "Bajar relaciones
+    (Excel)" se pide de a 500 y se arma en el navegador, con el avance en el
+    botón ("Bajando 3 de 24…"). Una lista entera (`GET /watchlist/{id}`, o
+    todas con `GET /watchlist`) se arma solo hasta 5.000 productos: más
+    grande, 413 ("Recargá la página para verla por páginas").
   - "Avisos" (campanita) en cada lista activa y, en Relacionadas, en cada
     producto de Tienda (08/12/2026, Ivan: «quiero poder marcar cuál quiero
     notificación y de cuál no quiero»). Es de cada persona, también en una
@@ -781,7 +792,12 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
 - **Qué se puede hacer:** `GET /watchlist?livianas=true` (cada lista sin sus
   productos, con `cantidad_items`, `cantidad_relaciones` e
   `items_sin_relacion`; sin `livianas`, todas enteras, como antes),
-  `GET /watchlist/{id}` (la lista con sus productos, al abrirla),
+  `GET /watchlist/{id}` (la lista con sus productos: las de monitoreo al
+  abrirlas y «Mi surtido»; hasta 5.000 productos),
+  `GET /watchlist/{id}/pagina?pagina=&por_pagina=&q=&rangos=&orden=&cadenas=&cambios=&para=`
+  (una página de una relacionada, filtrada y ordenada en la base, con las
+  cadenas, los sueltos y lo del encabezado; `para=excel`, de a 500 y sin eso;
+  `services/lista_por_paginas.py`),
   `GET /watchlist/buscar?q=` (en qué relacionadas está lo buscado: código,
   SKU o nombre, sin tildes; columnas `busqueda`, 0110),
   `GET /watchlist/cambios?desde=<día>` (cuántos cambiaron en cada lista desde
@@ -859,8 +875,8 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   En pruebas el chequeo diario está apagado: siempre "todavía sin chequear".
 - **Código:** `frontend/app/(dashboard)/precios/listas/page.tsx`,
   `components/precios/{SeguirButton,CompartirListaModal,WatchlistsContext}.tsx`,
-  `components/precios/CampanitaDeAvisos.tsx`, `lib/precios/{avisos,plegadas,livianas}.ts`,
-  `routes/watchlist.py`, `services/watchlist_service.py`, `services/listas_livianas.py`,
+  `components/precios/CampanitaDeAvisos.tsx`, `lib/precios/{avisos,plegadas,livianas,paginas}.ts`,
+  `routes/watchlist.py`, `services/watchlist_service.py`, `services/{listas_livianas,lista_por_paginas}.py`,
   `services/avisos_de_listas.py`, `models/preferencia_de_aviso.py`,
   `services/scraper/por_codigo.py`. Relacionadas:
   `components/precios/{BuscarGemelos,GemelosModal,Relacionadas,FotoCadena}.tsx`,
