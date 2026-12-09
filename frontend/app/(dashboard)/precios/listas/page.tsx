@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import * as XLSX from "xlsx";
 import {
   relacionadosApi, watchlistApi, type BusquedaEnListas, type CargaDeArchivo, type ListaLiviana, type ProductosDeLista,
-  type Relacion, type WatchlistConItems,
+  type Relacion, type WatchlistConItems, type WatchlistItem,
 } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
@@ -15,8 +15,9 @@ import {
 } from "@/lib/precios/avisos";
 import { abrir, alternar, estaAbierta, listaDelLink, pestanaDe, type Elegidas, type Pestana } from "@/lib/precios/plegadas";
 import {
-  agruparPorRelacion, cambio, filasDeRelaciones, normalizar, relacionesALaVista, VISTA_DE_SIEMPRE, vistaFiltra, type VistaRelaciones,
+  cambio, filasDeRelaciones, normalizar, VISTA_DE_SIEMPRE, vistaFiltra, type VistaRelaciones,
 } from "@/lib/precios/relacionados";
+import { claveDeLaVista, pedidoDeLaVista, POR_PARTE_DEL_EXCEL, todasLasPaginas } from "@/lib/precios/paginas";
 import {
   cantidadDeProductos, cantidadDeRelaciones, cuantosCambiaron, cuantosDistintos, listasConLoBuscado, relacionesQueCoinciden,
   separarListas, tieneSinRelacion,
@@ -86,6 +87,14 @@ export default function ListasMonitoreoPage() {
   const [finalizando, setFinalizando] = useState<number | null>(null);
   const [saliendoDe, setSaliendoDe] = useState<number | null>(null);
   const [exportando, setExportando] = useState<number | null>(null);
+  // «Bajar relaciones (Excel)» por partes: de qué lista y cuántas van.
+  const [bajandoExcel, setBajandoExcel] = useState<{ id: number; parte: number; partes: number } | null>(null);
+  // Las relacionadas se miran por páginas (09/12/2026: abrir una de 32.740
+  // productos entera tiró la API): Relacionadas pide lo que se ve. `recargas`
+  // sube cuando algo cambió en una (vuelve a pedirlo) y `seVen` es cuántas
+  // relaciones se ven en cada una con la búsqueda y los filtros (el Excel).
+  const [recargas, setRecargas] = useState<Record<number, number>>({});
+  const [seVen, setSeVen] = useState<Record<number, { clave: string; total: number }>>({});
   const [filtro, setFiltro] = useState("");
   // Lo que encontró el servidor para el buscador de Relacionadas.
   const [busqueda, setBusqueda] = useState<BusquedaEnListas | null>(null);
@@ -156,9 +165,11 @@ export default function ListasMonitoreoPage() {
     cuantosCambiaron(l, productos[l.id], cambiosDesde, cambiosListos ? cambiosDelServidor?.listas : null);
 
   // Lo que se ve abierto en la pestaña se baja: al tocar su encabezado, con un
-  // link que apunta a la lista o porque tiene lo que se busca.
+  // link que apunta a la lista o porque tiene lo que se busca. Una relacionada
+  // no: se mira por páginas (las pide Relacionadas).
   const aBajar = (listas ?? [])
-    .filter((l) => pestanaDe(l) === tab && estaAbierta(abiertas, l.id, buscadas.has(l.id)) && !productos[l.id] && !bajando[l.id])
+    .filter((l) => l.tipo !== "relacionada" && pestanaDe(l) === tab && estaAbierta(abiertas, l.id, buscadas.has(l.id))
+      && !productos[l.id] && !bajando[l.id])
     .map((l) => l.id)
     .join(",");
   useEffect(() => {
@@ -229,6 +240,11 @@ export default function ListasMonitoreoPage() {
       setListas((prev) => prev?.map((l) => (
         l.id === lista.id ? { ...l, avisos: data.avisos, avisos_relaciones: data.avisos_relaciones } : l
       )) ?? null);
+      // Con el link de los cambios, qué va primero depende de las campanitas
+      // (lo ordena el servidor): lo que se ve de la relacionada se pide de nuevo.
+      if (cambiosDesde && lista.tipo === "relacionada") {
+        setRecargas((prev) => ({ ...prev, [lista.id]: (prev[lista.id] ?? 0) + 1 }));
+      }
       toast.success(rel
         ? t(ahora ? "precios.avisos.productoPrendido" : "precios.avisos.productoApagado", { codigo: rel.codigo })
         : t(ahora ? "precios.avisos.listaPrendida" : "precios.avisos.listaApagada", { lista: lista.nombre }));
@@ -305,12 +321,23 @@ export default function ListasMonitoreoPage() {
   }
 
   /** Volver a pedir las listas y los productos de las que cambiaron (las ya
-   *  bajadas; las otras se bajan cuando se abran). */
+   *  bajadas; las otras se bajan cuando se abran). De una relacionada, lo que
+   *  se ve (Relacionadas lo pide de nuevo cuando sube su número). */
   async function recargar(ids: number[] = []) {
     await cargar();
+    setRecargas((prev) => {
+      const nuevas = { ...prev };
+      for (const id of new Set(ids)) nuevas[id] = (nuevas[id] ?? 0) + 1;
+      return nuevas;
+    });
     for (const id of new Set(ids)) {
       if (productos[id] || pedidos.current.has(id)) void bajarProductos(id, true);
     }
+  }
+
+  /** Cuántas relaciones se ven en una relacionada (lo cuenta el servidor con cada página). */
+  function anotarCuantasSeVen(id: number, clave: string, total: number) {
+    setSeVen((prev) => (prev[id]?.clave === clave && prev[id].total === total ? prev : { ...prev, [id]: { clave, total } }));
   }
 
   // «Cargar relaciones (archivo)» (Ivan, 09/12/2026): uno grande (el de más de
@@ -374,12 +401,6 @@ export default function ListasMonitoreoPage() {
       setCargandoArchivo(false);
       setAvanceArchivo(null);
     }
-  }
-
-  /** Lo que cambió adentro de una lista abierta (Relacionadas: actualizar,
-   *  revisar fotos, borrar, la cantidad): sus productos, ya bajados. */
-  function cambiarLista(nueva: WatchlistConItems) {
-    setProductos((prev) => ({ ...prev, [nueva.id]: { items: nueva.items, relaciones: nueva.relaciones ?? [] } }));
   }
 
   /** La lista con sus productos, si ya se bajaron. */
@@ -521,32 +542,34 @@ export default function ListasMonitoreoPage() {
     }
   }
 
-  /** Las relaciones de la lista como se ven en Relacionadas: el buscador, el
-   *  filtro y el orden por coincidencia y, con el link de los cambios,
-   *  primero las que cambiaron (lo mismo que dibuja Relacionadas). */
-  function relacionesQueSeVen(lista: WatchlistConItems) {
-    return relacionesALaVista(lista.relaciones ?? [], agruparPorRelacion(lista.items), filtro, vistaDe(lista.id),
-      cambiosDesde ? (pares) => pares.some((it) => cambioAvisado(lista, it, cambiosDesde)) : undefined);
-  }
-
   /** Las relaciones de la lista en un Excel, una fila por par, para revisarlas
    *  (Ivan, 08/12/2026). Baja lo que se ve: con la búsqueda, el filtro y el
    *  orden por coincidencia («descargar en un Excel también las cosas con
-   *  score bajo o las cosas con score alto»); sin nada de eso, todas. Si la
-   *  lista todavía no se abrió, primero se bajan sus productos. */
-  async function bajarRelaciones(liviana: ListaLiviana) {
-    const bajados = productos[liviana.id] ?? (await bajarProductos(liviana.id));
-    if (!bajados) {
-      toast.error(t("precios.listas.errorProductos"));
+   *  score bajo o las cosas con score alto») y, con el link de los cambios,
+   *  primero las que cambiaron; sin nada de eso, todas. Se le pide al
+   *  servidor de a POR_PARTE_DEL_EXCEL, una parte detrás de otra (09/12/2026:
+   *  la lista de 32.740 productos, de una vez, tiró la API), y se arma acá. */
+  async function bajarRelaciones(lista: ListaLiviana) {
+    const pedido = pedidoDeLaVista(filtro, vistaDe(lista.id), cambiosDesde);
+    setBajandoExcel({ id: lista.id, parte: 0, partes: 1 });
+    let partes: Awaited<ReturnType<typeof todasLasPaginas<Relacion, WatchlistItem>>>;
+    try {
+      partes = await todasLasPaginas<Relacion, WatchlistItem>(
+        (pagina) => watchlistApi.pagina(lista.id, { ...pedido, pagina, por_pagina: POR_PARTE_DEL_EXCEL, para: "excel" })
+          .then(({ data }) => data),
+        (hechas, total) => setBajandoExcel({ id: lista.id, parte: Math.min(hechas + 1, total), partes: total }),
+      );
+    } catch (e) {
+      toast.error(extractErrorDetail(e, t("precios.listas.errorProductos")));
       return;
+    } finally {
+      setBajandoExcel(null);
     }
-    const lista: WatchlistConItems = { ...liviana, ...bajados };
-    const lasQueSeVen = relacionesQueSeVen(lista);
-    if (lasQueSeVen.length === 0) {
+    if (partes.relaciones.length === 0) {
       toast.info(t("precios.relacionados.bajarNada"));
       return;
     }
-    const filas = filasDeRelaciones(lasQueSeVen, lista.items, linkDeTienda);
+    const filas = filasDeRelaciones(partes.relaciones, partes.items, linkDeTienda);
     const ws = XLSX.utils.json_to_sheet(filas);
     ws["!cols"] = [{ wch: 10 }, { wch: 10 }, { wch: 40 }, { wch: 10 }, { wch: 8 }, { wch: 16 }, { wch: 36 },
       { wch: 12 }, { wch: 14 }, { wch: 40 }];
@@ -778,9 +801,13 @@ export default function ListasMonitoreoPage() {
         const bajados = productos[lista.id] ?? null;
         const entera = completa(lista);
         const distintos = esRelacionada(lista) ? cuantosDistintos(lista, bajados) : 0;
-        // Con la búsqueda o el filtro por coincidencia o por cadena, el Excel dice cuántas baja.
+        // Con la búsqueda o el filtro por coincidencia o por cadena, el Excel dice cuántas baja: las que
+        // contó el servidor con la página que se ve o, cerrada, las que encontró el buscador.
         const filtrada = esRelacionada(lista) && (filtro.trim() !== "" || vistaFiltra(vistaDe(lista.id)));
-        const cuantasSeVen = !filtrada ? 0 : entera ? relacionesQueSeVen(entera).length : relacionesQueCoinciden(lista.id, loBuscado);
+        const contadas = seVen[lista.id];
+        const cuantasSeVen = !filtrada ? 0 : contadas?.clave === claveDeLaVista(filtro, vistaDe(lista.id), cambiosDesde)
+          ? contadas.total : relacionesQueCoinciden(lista.id, loBuscado);
+        const excelDeEsta = bajandoExcel?.id === lista.id ? bajandoExcel : null;
         return (
         <div key={lista.id} className="card overflow-hidden">
           <div className={`flex items-center gap-2.5 px-5 py-2.5 flex-wrap ${abierta ? "border-b border-slate-100 dark:border-slate-800" : ""}`}>
@@ -882,13 +909,15 @@ export default function ListasMonitoreoPage() {
             {cantidadDeRelaciones(lista, bajados) > 0 && (
               <button
                 onClick={() => bajarRelaciones(lista)}
-                // Mientras se bajan sus productos (la primera vez que se abre), espera.
-                disabled={bajando[lista.id] === "cargando"}
+                // Mientras se baja (por partes, con el avance), espera.
+                disabled={!!excelDeEsta}
                 title={t(filtrada ? "precios.relacionados.bajarLasQueSeVenAyuda" : "precios.relacionados.bajarRelacionesAyuda")}
                 className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25 transition-colors shrink-0 disabled:opacity-50"
               >
-                {bajando[lista.id] === "cargando" ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
-                {filtrada ? t("precios.relacionados.bajarLasQueSeVen", { count: cuantasSeVen }) : t("precios.relacionados.bajarRelaciones")}
+                {excelDeEsta ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+                {excelDeEsta && excelDeEsta.partes > 1
+                  ? t("precios.relacionados.bajandoParte", { parte: excelDeEsta.parte, partes: excelDeEsta.partes })
+                  : filtrada ? t("precios.relacionados.bajarLasQueSeVen", { count: cuantasSeVen }) : t("precios.relacionados.bajarRelaciones")}
               </button>
             )}
 
@@ -960,9 +989,21 @@ export default function ListasMonitoreoPage() {
           </div>
 
           {/* Cerrada no se dibuja nada adentro: ni sus productos ni sus fotos.
-              Abierta, sus productos se bajan la primera vez (09/12/2026). */}
+              Abierta, sus productos se bajan la primera vez (09/12/2026); los
+              de una relacionada, de a páginas (los pide Relacionadas). */}
           <div id={contenido} hidden={!abierta}>
-          {abierta && (!entera ? (
+          {abierta && (esRelacionada(lista) ? (
+            <Relacionadas
+              lista={lista} filtro={filtro} puedeIA={puedeIA} onRecargar={() => recargar([lista.id])}
+              version={recargas[lista.id] ?? 0}
+              cambiosDesde={cambiosDesde}
+              onAvisos={(rel) => cambiarAvisos(lista, rel)}
+              guardandoAvisos={cambiandoAvisos?.lista === lista.id ? cambiandoAvisos.relacion : null}
+              vista={vistaDe(lista.id)}
+              onVista={(v) => setVistas((prev) => ({ ...prev, [lista.id]: v }))}
+              onTotal={(clave, total) => anotarCuantasSeVen(lista.id, clave, total)}
+            />
+          ) : !entera ? (
             bajando[lista.id] === "error" ? (
               <div className="py-6 flex flex-col items-center gap-2 text-center">
                 <p className="text-xs text-slate-500 dark:text-slate-400">{t("precios.listas.errorProductos")}</p>
@@ -980,15 +1021,6 @@ export default function ListasMonitoreoPage() {
                 {t("precios.listas.cargandoProductos")}
               </div>
             )
-          ) : esRelacionada(lista) ? (
-            <Relacionadas
-              lista={entera} filtro={filtro} puedeIA={puedeIA} onCambio={cambiarLista} onRecargar={() => recargar([lista.id])}
-              cambiosDesde={cambiosDesde}
-              onAvisos={(rel) => cambiarAvisos(lista, rel)}
-              guardandoAvisos={cambiandoAvisos?.lista === lista.id ? cambiandoAvisos.relacion : null}
-              vista={vistaDe(lista.id)}
-              onVista={(v) => setVistas((prev) => ({ ...prev, [lista.id]: v }))}
-            />
           ) : entera.items.length === 0 ? (
             <p className="text-xs text-slate-400 text-center py-6">{t("precios.listas.emptyList")}</p>
           ) : (

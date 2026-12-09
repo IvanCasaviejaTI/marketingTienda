@@ -1638,6 +1638,8 @@
       "codigoAyuda": "O código do Core Tienda desta relação: dá para buscar acima",
       "sinPares": "Ainda sem produtos de outras redes.",
       "sinTienda": "Sem produto da Tienda Inglesa",
+      "sinTiendaMas_one": "E mais 1.",
+      "sinTiendaMas_other": "E mais {{count}}.",
       "oferta": "Oferta",
       "chequeado": "verificado {{fecha}}",
       "antes": "Antes: {{precio}} (mudou em {{fecha}})",
@@ -1688,6 +1690,7 @@
       "bajarLasQueSeVen_other": "Baixar {{count}} relações (Excel)",
       "bajarLasQueSeVenAyuda": "As relações que aparecem nesta lista, com a busca, o filtro e a ordem por coincidência: uma linha por par, com os links e as fotos.",
       "bajarNada": "Não há relações para baixar com essa busca ou esse filtro.",
+      "bajandoParte": "Baixando {{parte}} de {{partes}}…",
       "coincidenciaFiltro": "Coincidência:",
       "coincidenciaAyuda": "A de cada relação é a do seu par mais duvidoso (o de menor coincidência).",
       "rango": {
@@ -1750,6 +1753,7 @@
       "conviene": {
         "titulo": "Onde compensa comprar esta lista?",
         "firma": "Valentina, economista da equipe",
+        "muyGrande": "Onde compensa comprá-la se calcula com listas de até {{tope}} produtos.",
         "comoSeCalcula": "Quantidade × preço de cada produto em cada lugar: em cada rede, o da sua filial de referência (ou, com uma zona, o da sua filial próxima); na Tienda Inglesa, a oferta se houver. Se a embalagem for outra que a da Tienda Inglesa, por quilo ou por litro. Só preços em pesos.",
         "hoy": "Hoje compensa {{lugar}}: a cesta sai {{total}}, {{ahorro}} a menos que em {{otro}} ({{pct}}).",
         "empate": "Hoje dá no mesmo {{lugar}} ou {{otro}}: a cesta sai {{total}} nos dois.",

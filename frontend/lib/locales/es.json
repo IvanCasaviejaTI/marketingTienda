@@ -1725,6 +1725,8 @@
       "codigoAyuda": "El código de Core Tienda de esta relación: se puede buscar arriba",
       "sinPares": "Sin productos de otras cadenas todavía.",
       "sinTienda": "Sin producto de Tienda Inglesa",
+      "sinTiendaMas_one": "Y 1 más.",
+      "sinTiendaMas_other": "Y {{count}} más.",
       "oferta": "Oferta",
       "chequeado": "chequeado {{fecha}}",
       "antes": "Antes: {{precio}} (cambió el {{fecha}})",
@@ -1775,6 +1777,7 @@
       "bajarLasQueSeVen_other": "Bajar {{count}} relaciones (Excel)",
       "bajarLasQueSeVenAyuda": "Las relaciones que se ven en esta lista, con la búsqueda, el filtro y el orden por coincidencia: una fila por par, con los links y las fotos.",
       "bajarNada": "No hay relaciones para bajar con esa búsqueda o ese filtro.",
+      "bajandoParte": "Bajando {{parte}} de {{partes}}…",
       "coincidenciaFiltro": "Coincidencia:",
       "coincidenciaAyuda": "La de cada relación es la de su par más dudoso (el de menor coincidencia).",
       "rango": {
@@ -1837,6 +1840,7 @@
       "conviene": {
         "titulo": "¿Dónde conviene comprar esta lista?",
         "firma": "Valentina, economista del equipo",
+        "muyGrande": "Dónde conviene comprarla se calcula con listas de hasta {{tope}} productos.",
         "comoSeCalcula": "Cantidad × precio de cada producto en cada lugar: en cada cadena, el de su sucursal de referencia (o, con una zona, el de su sucursal cercana); en Tienda Inglesa, la oferta si hay. Si el envase es otro que el de Tienda Inglesa, por kilo o por litro. Solo precios en pesos.",
         "hoy": "Hoy conviene {{lugar}}: el surtido sale {{total}}, {{ahorro}} menos que en {{otro}} ({{pct}}).",
         "empate": "Hoy da lo mismo {{lugar}} que {{otro}}: el surtido sale {{total}} en los dos.",
