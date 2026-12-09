@@ -14,9 +14,9 @@ Solo biblioteca estándar: corre con el python3 de la nube, sin venv.
             [--fecha AAAA-MM-DD] [--sin-calidad]
 
 Lee de DIR lo que deja precios_de_la_semana.sh: cadenas.tsv, resumen.json,
-corrida.log (partido por los «=== <cadena>» de cada tramo), pip.log y lo de la
-entrega (liviano.log, por_sucursal.log, excel/indice.json, excel/links.json,
-subir.log).
+corrida.log (partido por los «=== <cadena>» de cada tramo), pip.log, el control
+de precios (verificacion_precios.json) y lo de la entrega (liviano.log,
+por_sucursal.log, excel/indice.json, excel/links.json, subir.log).
 
 El resultado de cada cadena (vale el primero que aplica):
   LIMITADA          corrió con LIMITE_PAGINAS: la cobertura no se juzga, pero sí
@@ -29,7 +29,9 @@ El resultado de cada cadena (vale el primero que aplica):
   HAY QUE ARREGLAR  todo lo demás que no salió completo, con sus motivos.
   COMPLETA          al menos el 99 % de lo que el sitio dice que publica, en la
                     cadena y en cada sucursal, sin pedidos que quedaran fallando,
-                    con filas y sin cortes de calidad.
+                    con filas, sin cortes de calidad y, desde el 09/12/2026, con los
+                    precios que muestra la web (el control de precios: ninguno de
+                    la muestra con otro precio, y el chequeo diario los encuentra).
 Si todas las que corrieron fallan igual, o no se pudieron instalar las
 dependencias, el resultado es uno solo (PREPARACIÓN) y un solo pedido («todas»).
 
@@ -78,6 +80,15 @@ TOLERANCIA_CONTRA_EL_LUNES = 0.01
 # que el liviano (lo controla tests/test_precios_de_la_semana_sh.py).
 CADENAS = ["GDU", "Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Pigalle", "Electrohogar", "CoverCompany",
            "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino"]
+# El control de precios de los lunes (verificar_precios.py). Ivan, 09/12/2026: «lo más importante es que
+# los precios correspondan realmente a los precios que se muestran en la web». Unos productos de cada cadena,
+# consultados en vivo con el código del chequeo diario: si alguno tiene otro precio (u otra moneda), la
+# cadena no está completa. Que el chequeo no encuentre alguno puede pasar: lo sacaron de la venta entre el
+# scrapeo y el control, o se quedó sin stock (el GraphQL de Pigalle no muestra lo que no tiene stock y el
+# scrapeo sí lo baja: 4 de 40 ese día). Más de un tercio de la muestra, no: el chequeo lo busca con otro
+# código que el del scrapeo (así estaban Pigalle, LOi, CoverCompany y Electrohogar ese día: 15 de 15).
+CONTROL_DE_PRECIOS = "verificacion_precios.json"
+MAXIMO_SIN_ENCONTRAR = 1 / 3
 
 # Lo que ya sabemos que desde la nube no se puede. Sumar uno es un cambio de
 # código, con su prueba. Vale solo si explica la falla (0 filas, o la cadena
@@ -270,6 +281,11 @@ class Corrida:
         self.tramos, self.topes, self.antes, self.despues = partir_log(_leer_lineas(carpeta / "corrida.log"))
         self.pip = _leer_lineas(carpeta / "pip.log")
         self.limitada = any(x.startswith("=== Con LIMITE_PAGINAS=") for x in self.antes)
+        # Del control de precios, solo los conteos de cada cadena (el detalle de cada producto, con sus
+        # precios, queda en su archivo para quien lo diagnostica).
+        control = _leer_json(carpeta / CONTROL_DE_PRECIOS)
+        self.control: dict | None = (control["cadenas"] if isinstance(control, dict)
+                                     and isinstance(control.get("cadenas"), dict) else None)
 
 
 # ── El log ───────────────────────────────────────────────────────────────
@@ -592,6 +608,51 @@ def motivos_de_calidad(calidad: dict | None) -> list[dict]:
     return [_motivo("calidad", c) for c in (calidad or {}).get("cortes") or []]
 
 
+_PARTE_LEGIBLE = {"Geant": "Géant"}
+
+
+def motivos_del_control(control: dict | None) -> list[dict]:
+    """Lo que dio el control de precios de una cadena (sus conteos de verificacion_precios.json): los
+    productos con otro precio que la web y, si son más de MAXIMO_SIN_ENCONTRAR de la muestra, los que el
+    chequeo diario no encuentra. Lo que no contestó no dice nada del precio: no es un motivo. Solo
+    conteos, también por cadena en GDU."""
+    c = control or {}
+    muestra = c.get("muestra") or 0
+    if not muestra:
+        return []
+    partes = c.get("partes") or {}
+
+    def sin_encontrar(x: dict) -> int:
+        return (x.get("no_aparece") or 0) + (x.get("no_cargado") or 0)
+
+    motivos = []
+    distintos = c.get("distinto") or 0
+    if distintos:
+        texto = f"el control de precios: {distintos} de {muestra} productos con otro precio en la web que en el scrapeo"
+        motivos.append(_motivo("precio_web", texto, [texto] + [
+            f"{_PARTE_LEGIBLE.get(p, p)}: {x['distinto']} de {x.get('muestra') or 0} con otro precio"
+            for p, x in partes.items() if x.get("distinto")]))
+    perdidos = sin_encontrar(c)
+    if perdidos > muestra * MAXIMO_SIN_ENCONTRAR:
+        texto = (f"el control de precios: el chequeo diario no encuentra {perdidos} de {muestra} productos del "
+                 "scrapeo (¿los busca con otro código?)")
+        motivos.append(_motivo("precio_web", texto, [texto] + [
+            f"{_PARTE_LEGIBLE.get(p, p)}: no encuentra {sin_encontrar(x)} de {x.get('muestra') or 0}"
+            for p, x in partes.items() if sin_encontrar(x)]))
+    return motivos
+
+
+def linea_del_control(control: dict | None) -> str:
+    """Para la línea de una cadena completa: «precios iguales a la web: 15 de 15», y lo que no se pudo ver."""
+    c = control or {}
+    if not c.get("muestra"):
+        return ""
+    otros = [f"{c[k]} {nombre}" for k, nombre in (("no_aparece", "no aparecen"),
+                                                  ("no_cargado", "no cargados en su sucursal"),
+                                                  ("sin_respuesta", "sin respuesta")) if c.get(k)]
+    return f"precios iguales a la web: {c.get('igual') or 0} de {c['muestra']}" + (f" ({', '.join(otros)})" if otros else "")
+
+
 def buscar_conocido(cadena: str, tramo: list[str]) -> dict | None:
     for k in CONOCIDOS:
         if k["cadena"] != cadena:
@@ -663,6 +724,15 @@ def _tope_legible(tope: str | None) -> str | None:
     return f"{m.group(1)} {({'s': 's', 'm': 'min', 'h': 'h', 'd': 'días', '': 's'})[m.group(2)]}"
 
 
+def reproducir_el_control(cadena: str) -> str:
+    """Para un pedido del control de precios: el control solo, con más productos, sobre la carpeta de la
+    reproducción (precios_de_la_semana.sh ya lo corre con 15)."""
+    return ("# El control de precios con más productos: cada uno con el precio del scrapeo, el de la web y su\n"
+            "# link, en /tmp/soporte/repro/verificacion_precios.json (no va al cuaderno: tiene precios)\n"
+            f"/tmp/venv/bin/python backend/scripts/verificar_precios.py --dir /tmp/soporte/repro --cadenas {cadena} "
+            "--n 60")
+
+
 def reproducir(cadena: str, pedido: str = "<pedido.md>") -> str:
     if cadena == "todas":
         return ("# No se pudo preparar, o todas fallaron igual: el script arma su propio Python\n"
@@ -728,6 +798,7 @@ def juzgar(cadena: str, corrida: Corrida, lunes: dict | None = None, con_calidad
         "fallidos": (entrada or {}).get("fallidos") or [], "fallidos_total": (entrada or {}).get("fallidos_total") or 0,
         "fin": (entrada or {}).get("fin"), "extra": (entrada or {}).get("extra") or {},
         "calidad": None, "log": lineas_del_log(tramo), "reproducir": reproducir(cadena),
+        "control_de_precios": (corrida.control or {}).get(cadena),
     }
     filas = (entrada or {}).get("filas") or 0
     if (entrada or {}).get("limitada") or (corrida.limitada and fila is not None):
@@ -754,11 +825,16 @@ def juzgar(cadena: str, corrida: Corrida, lunes: dict | None = None, con_calidad
         if con_calidad:
             r["calidad"] = calcular_calidad(jsonl_scrapeo.ruta_de(corrida.carpeta, cadena))
             motivos += motivos_de_calidad(r["calidad"])
+        del_control = motivos_del_control(r["control_de_precios"])
+        if del_control:
+            motivos += del_control
+            r["reproducir"] += "\n" + reproducir_el_control(cadena)
     r["motivos"] = motivos
 
     if not motivos:
         r["resultado"] = COMPLETA
-        r["linea"] = _linea_completa(cadena, entrada or {})
+        r["linea"] = "; ".join(x for x in (_linea_completa(cadena, entrada or {}),
+                                           linea_del_control(r["control_de_precios"])) if x)
         return r
     conocido, externo = _explicacion(cadena, tramo, motivos, filas)
     if conocido:
@@ -897,6 +973,15 @@ def _ultima_linea(ruta: Path, patron: str = r"Error|ERROR|Traceback|Exception|Sy
     return _limpiar(lineas[-1].strip())[:300] if lineas else None
 
 
+def control_de_precios(corrida: Corrida) -> dict:
+    """Si se hizo el control de precios y de cuántas cadenas (con muestra)."""
+    if corrida.control is not None:
+        return {"estado": "ok", "cadenas": sum(1 for c in corrida.control.values() if (c or {}).get("muestra"))}
+    if any(x.startswith("!!! no se pudo hacer el control de precios") for x in corrida.despues):
+        return {"estado": "falló"}
+    return {"estado": "no corrió"}
+
+
 def entrega(corrida: Corrida) -> dict:
     d = corrida.despues
     carpeta = corrida.carpeta
@@ -907,8 +992,9 @@ def entrega(corrida: Corrida) -> dict:
     if hay("=== Sin Excel ni subida"):
         return {"liviano": {"estado": "no se armó (solo bajar)"},
                 "excel_por_sucursal": {"estado": "no se armó (solo bajar)"},
-                "subida": {"estado": "no se hizo (solo bajar)"}}
-    salida: dict = {}
+                "subida": {"estado": "no se hizo (solo bajar)"},
+                "control_de_precios": control_de_precios(corrida)}
+    salida: dict = {"control_de_precios": control_de_precios(corrida)}
     if hay("!!! no se pudo armar el Excel liviano"):
         salida["liviano"] = {"estado": "falló", "error": _ultima_linea(carpeta / "liviano.log")}
     else:
@@ -957,6 +1043,11 @@ def _linea_entrega(e: dict) -> str:
     if sub.get("dominios"):
         texto += f" (la red no deja pasar {', '.join(sub['dominios'])})"
     partes.append(texto)
+    control = e.get("control_de_precios") or {}
+    if control:
+        n = control.get("cadenas")
+        partes.append(f"control de precios: {control.get('estado')}"
+                      + (f" ({n} cadena{'s' if n != 1 else ''})" if n else ""))
     return "Entrega: " + "; ".join(partes)
 
 

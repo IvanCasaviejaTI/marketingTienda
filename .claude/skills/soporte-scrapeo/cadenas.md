@@ -131,6 +131,10 @@ cinco del 07/12/2026, con respuestas guardadas de cada sitio en `tests/data/`).
   `loi.com.uy` para releer la key: si Algolia contesta 403 y la red no deja pasar `loi.com.uy`, el
   veredicto dice NO ES DEL CÓDIGO (`SECUNDARIOS_CON_403`). Una categoría que falla se reintenta al final,
   después de una pausa (antes cortaba en silencio).
+- **El código:** `product_sku` («017257»; si no hay, su id), el mismo en el scrapeo, la búsqueda y el
+  chequeo (`live_search.sku_loi`). Hasta el 09/12/2026 LOi no estaba en el chequeo diario
+  (`watchlist_service._BUSCAR_POR_CADENA`): sus ítems nunca se ponían al día. Va de a uno (su key no deja
+  filtrar por `product_sku`: no es una faceta).
 - **Cómo se mide:** productos vistos contra `nbHits`.
 - **Prueba chica (1 consulta):** `hitsPerPage=1` con la faceta `category`.
 
@@ -170,6 +174,14 @@ cinco del 07/12/2026, con respuestas guardadas de cada sitio en `tests/data/`).
   - **FarmaShop le contestó 403 a la nube** el 01/12/2026 (desde una PC en Uruguay andaba). Desde el
     03/12/2026 es algo para arreglar, no «ya conocido» (Ivan): diagnosticá si sigue y por qué antes de
     darlo por bloqueo. Mientras la nube no llegue, el código de Magento se prueba de verdad con Pigalle.
+  - **Pigalle, en vivo (09/12/2026):** su búsqueda usaba el autocompletar (`/search/ajax/suggest/`), que no
+    trae el SKU, porque su GraphQL contestaba «Internal server error» a toda búsqueda. Ese día el GraphQL
+    ya buscaba bien (`products(search:)`, 2 a 3 s por página): la búsqueda y el chequeo en lote (10 SKU por
+    pedido, como FarmaShop) van por ahí, con el mismo SKU y precio que el scrapeo. Si vuelve a fallar, queda
+    el autocompletar (sin SKU; el chequeo lo encuentra por el nombre). Un GraphQL que contesta con errores
+    y sin productos es una falla de la cadena, no «no lo tiene». Ojo: su GraphQL no muestra lo que no tiene
+    stock (ni buscando, ni por SKU, ni por `url_key`) y el scrapeo sí lo baja: en el control de precios
+    salen como «no aparece» (4 de 40 el 09/12/2026, todos «Sin stock» en su página).
 - **Cómo se mide:** SKU vistos contra `total_count` de la raíz.
 - **Prueba chica (2 consultas):** `total_count` de la raíz con `pageSize: 1`, y la lista de sus hijas.
 
@@ -184,13 +196,26 @@ cinco del 07/12/2026, con respuestas guardadas de cada sitio en `tests/data/`).
 - **Trampas:** una página que falla se reintenta una vez después de una pausa y, si no sale, queda
   como fallida y se sigue con la próxima (antes cortaba todo lo que venía después); tres seguidas que
   fallan cortan con `fin: error`. Si la primera no contesta, la cadena se corta.
+- **El código:** Electrohogar no carga SKU (viene `""`): va el id del producto, en el scrapeo y, desde el
+  09/12/2026, también en la búsqueda en vivo (antes, ninguno: el chequeo no encontraba nada del scrapeo).
+  El chequeo diario lo pide por el id, de a 100 (`include=`, `por_codigo._lote_woocommerce`): su búsqueda
+  no encuentra algunos productos por el nombre entero (4 de 15 en el control de ese día; hay dos «HORNO DE
+  EMPOTRAR – SMARTLIFE»). Los nombres traen entidades de HTML («&#8211;»): el chequeo las compara sin ellas.
 - **Cómo se mide:** productos vistos contra `X-WP-Total`.
 - **Prueba chica (1 consulta):** la página 1 con `per_page=1`, para leer la cabecera.
 
 ## CoverCompany (Shopify)
 
-- **Código:** `bajar_shopify`.
-- **API:** `<base>/products.json?limit=250&page=N`; una fila por variante.
+- **Código:** `bajar_shopify`; cada producto se lee con `live_search.registros_shopify`, lo mismo que la
+  búsqueda en vivo y el chequeo diario.
+- **API:** `<base>/products.json?limit=250&page=N`; una fila por variante, con el SKU de la variante (si no
+  tiene, su id) y «Producto - Variante» de nombre. Los colores pueden tener otro precio (131 de 2.137
+  productos el 08/12/2026).
+- **En vivo (09/12/2026):** su buscador (`/search/suggest.json`) da el producto sin las variantes; cada uno se
+  lee de `/products/<handle>.json`. Antes la búsqueda daba el número del producto (9090466087125), que no es
+  ninguno de los del scrapeo (23485, el SKU del color), y el chequeo no encontraba nada. El chequeo lee el
+  producto directo de su link; un ítem guardado con el número del producto toma el de una variante si
+  todas cuestan lo mismo.
 - **Dólares:** vende en pesos, pero la página muestra todo en dólares de entrada: los pesos divididos
   por `usdExchangeRate` de su tema (41 el 07/12/2026; `cotizaciones.tasa`).
 - **Cómo se mide:** su API no dice cuántos tiene. Está completa si terminó por fin natural (una página
@@ -239,6 +264,13 @@ cinco del 07/12/2026, con respuestas guardadas de cada sitio en `tests/data/`).
   - **Divino muestra cada producto en su moneda** (pesos o dólares): la de `moneda.cod`, nunca una fija.
   - Los descuentos por medio de pago («Itaú 25 %», en `descuentosMDP`) no son el precio para todos: no
     cuentan.
+  - **San Roque, el buscador (09/12/2026):** el autocompletar y el listado con `q=` muestran los
+    medicamentos con el precio de «Compra con receta» (`data-pricePriv` de la ficha), un 25 % menos, lo mismo
+    que Itaú: «Ginplus 500mg 10 Comprimidos» a $ 532 y en su página y en el listado del catálogo, $ 709 (el
+    que vale). Por eso su búsqueda en vivo toma el precio de la ficha de cada producto
+    (`live_search.fenicio_ficha`, con `?js=1`: ~36 KB) y el chequeo diario de las siete Fenicio lee la ficha
+    del link del ítem (el autocompletar trae 3 productos como mucho: los que no entraban no aparecían
+    nunca). El scrapeo usa el listado sin `q=`: ese está bien.
   - El orden («recomendados») se corre un poco entre páginas: una vuelta de San Roque dio 7.678 de 7.681.
     Si una vuelta queda debajo del 99 %, se repasa (hasta tres vueltas o hasta que una no traiga nada
     nuevo). Una página que no contesta se reintenta después de 20 s; la que no sale en ninguna vuelta

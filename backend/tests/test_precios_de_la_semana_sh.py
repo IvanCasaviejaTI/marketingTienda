@@ -113,7 +113,24 @@ def test_sin_clave_lo_dice_y_solo_bajar_no_arma_ni_sube(tmp_path):
     assert not any("subir_precios.py" in x for x in llamadas)
     r, _, llamadas = _correr(tmp_path, CADENAS="Pigalle", SOLO_BAJAR="1", PRECIOS_S3_KEY_ID="de-mentira")
     assert "=== Sin Excel ni subida: SOLO_BAJAR (solo se baja)" in r.stdout
-    assert [x for x in llamadas if "scrapeo_total.py" not in x] == []
+    # Solo baja: el scrapeo y su control de precios.
+    assert [x.split()[0] for x in llamadas] == ["scripts/scrapeo_total.py", "scripts/verificar_precios.py"]
+
+
+@necesita_bash
+def test_el_control_de_precios_va_despues_de_bajar_con_las_mismas_cadenas(tmp_path):
+    """Ivan, 09/12/2026: «que los precios correspondan realmente a los precios que se muestran en la
+    web». También con SOLO_BAJAR: es lo que usa la reproducción del soporte, y sin el control el
+    veredicto de una prueba no puede decir si los precios quedaron bien."""
+    r, datos, llamadas = _correr(tmp_path, CADENAS="Ta-Ta SanRoque", SOLO_BAJAR="1")
+    assert r.returncode == 0, r.stderr
+    control = [x for x in llamadas if "verificar_precios.py" in x]
+    assert len(control) == 1 and llamadas.index(control[0]) == len(llamadas) - 1
+    assert f"--dir {datos.as_posix()} --cadenas Ta-Ta SanRoque" in control[0]
+    assert "=== Control de precios" in r.stdout
+    # Si no se pudo, lo dice (y el veredicto lo cuenta en la entrega).
+    r, _, _ = _correr(tmp_path, CADENAS="Ta-Ta", SOLO_BAJAR="1", FALLA="Ta-Ta")
+    assert "!!! no se pudo hacer el control de precios (ver control_de_precios.log)" in r.stdout
 
 
 @necesita_bash

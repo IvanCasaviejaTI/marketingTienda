@@ -17,7 +17,9 @@
 # del Storage, sus links de descarga (links.json). Deja también cadenas.tsv
 # (una línea por cadena: cadena, código de salida, inicio y fin en segundos
 # desde 1970; 124 = pasó su tope) y resumen.json, que son lo que lee el
-# veredicto (veredicto_scrapeo.py).
+# veredicto (veredicto_scrapeo.py). Y el control de precios (Ivan, 09/12/2026:
+# «que los precios correspondan realmente a los precios que se muestran en la
+# web»): verificacion_precios.json, que también lee el veredicto.
 #
 # Variables:
 #   CADENAS="Ta-Ta ElDorado"  solo esas (separadas por espacio; por defecto, las
@@ -60,7 +62,8 @@ rm -f "$DIR/LISTO"
 previos=()
 for f in "$DIR"/*.jsonl "$DIR"/*.jsonl.tmp "$DIR"/resumen.json "$DIR"/resumen_semana.json "$DIR"/cadenas.tsv \
          "$DIR"/excel "$DIR"/pip.log "$DIR"/liviano.log "$DIR"/por_sucursal.log "$DIR"/boto3.log "$DIR"/subir.log \
-         "$DIR"/veredicto.json "$DIR"/archivos.md "$DIR"/"Precios competencia "*.xlsx; do
+         "$DIR"/veredicto.json "$DIR"/archivos.md "$DIR"/"Precios competencia "*.xlsx \
+         "$DIR"/muestra_*.json "$DIR"/verificacion_precios.json "$DIR"/control_de_precios.log; do
   if [ -e "$f" ]; then previos+=("$f"); fi
 done
 if [ "${#previos[@]}" -gt 0 ]; then
@@ -113,6 +116,17 @@ for cadena in $LISTA; do
     echo "!!! $cadena terminó con error (código $rc)"
   fi
 done
+
+# El control de precios (verificar_precios.py): 15 productos al azar de cada
+# cadena que se bajó, consultados en vivo con el código del chequeo diario de
+# las listas. Lo lee el veredicto: una cadena con otro precio que la web es HAY
+# QUE ARREGLAR. También con SOLO_BAJAR, que es lo que usa la reproducción del
+# soporte: sin él, el veredicto de una prueba no puede decir si los precios
+# quedaron bien. Unos minutos (casi todo es esperar a los sitios); 20 de tope.
+echo "=== Control de precios $(date +%H:%M:%S)"
+# shellcheck disable=SC2086  # LISTA va partida: una cadena por argumento
+timeout 20m "$PY" scripts/verificar_precios.py --dir "$DIR" --cadenas $LISTA > "$DIR/control_de_precios.log" 2>&1 \
+  || echo "!!! no se pudo hacer el control de precios (ver control_de_precios.log)"
 
 if [ -n "${SOLO_BAJAR:-}" ]; then
   echo "=== Sin Excel ni subida: SOLO_BAJAR (solo se baja)"

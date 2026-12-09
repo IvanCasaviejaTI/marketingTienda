@@ -214,7 +214,12 @@ veredicto (`backend/scripts/veredicto_scrapeo.py`): cada cadena sale
 COMPLETA, YA CONOCIDO, NO ES DEL CÓDIGO o HAY QUE ARREGLAR, con sus números (lo
 corre el servidor y lo baja la rutina), y por cada una para arreglar deja un
 pedido técnico en el cuaderno (`plataforma_precios.py pedidos`)
-(`cuaderno/soporte/`, ver *El soporte del scrapeo*). A las 7 le manda a
+(`cuaderno/soporte/`, ver *El soporte del scrapeo*). Antes del veredicto, el
+control de precios (`backend/scripts/verificar_precios.py`, Ivan, 09/12/2026:
+«que los precios correspondan realmente a los precios que se muestran en la
+web») consulta en vivo 15 productos de cada cadena con el código del chequeo
+diario de las listas: si alguno tiene otro precio que la web, la cadena sale
+HAY QUE ARREGLAR y abre su pedido. A las 7 le manda a
 pricing el mail con los links (el bloque lo arma
 `backend/scripts/archivos_del_mail.py`) y el Excel liviano adjunto
 (`backend/scripts/scrapeo_liviano.py`, una fila por producto y cadena): es lo

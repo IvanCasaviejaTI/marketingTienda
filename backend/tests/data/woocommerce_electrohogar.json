@@ -1,0 +1,63 @@
+[
+ {
+  "id": 395955,
+  "name": "SANDWICHERA 3 EN 1 UFESA",
+  "slug": "sandwichera-3-en-1-ufesa",
+  "permalink": "https://electrohogar.uy/tienda/pequenos-electrodomesticos/sandwichera-3-en-1-ufesa/",
+  "sku": "",
+  "on_sale": true,
+  "prices": {
+   "price": "6900",
+   "regular_price": "7800",
+   "sale_price": "6900",
+   "price_range": null,
+   "currency_code": "USD",
+   "currency_symbol": "U$S ",
+   "currency_minor_unit": 2,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "U$S ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 59,
+    "name": "Pequeños Electrodomésticos",
+    "slug": "pequenos-electrodomesticos",
+    "link": "https://electrohogar.uy/categoria-producto/pequenos-electrodomesticos/"
+   },
+   {
+    "id": 88,
+    "name": "Tostadoras-Sandwicheras",
+    "slug": "tostadoras-sandwicheras",
+    "link": "https://electrohogar.uy/categoria-producto/pequenos-electrodomesticos/tostadoras-sandwicheras/"
+   }
+  ],
+  "formatted_weight": "N/D",
+  "formatted_dimensions": "N/D",
+  "is_password_protected": false,
+  "_links": {
+   "self": [
+    {
+     "href": "https://electrohogar.uy/wp-json/wc/store/products/395955",
+     "targetHints": {
+      "allow": [
+       "GET"
+      ]
+     }
+    }
+   ],
+   "collection": [
+    {
+     "href": "https://electrohogar.uy/wp-json/wc/store/products"
+    }
+   ],
+   "related": [
+    {
+     "embeddable": true,
+     "href": "https://electrohogar.uy/wp-json/wc/store/products?related=395955&per_page=10"
+    }
+   ]
+  }
+ }
+]

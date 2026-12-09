@@ -40,7 +40,8 @@ Solo biblioteca estándar: corre con el `python3` de la nube, sin venv.
 
 - **COMPLETA:** al menos el 99 % de lo que el sitio dice que publica, en la cadena y en cada sucursal,
   contando lo visto con o sin precio; ningún pedido que quedara fallando; más de 0 filas; la calidad sin
-  cortes (precios válidos, solo UYU y USD, sin repetidos). Las que no tienen total (CoverCompany):
+  cortes (precios válidos, solo UYU y USD, sin repetidos); y, desde el 09/12/2026, los precios de la web
+  (*El control de precios*). Las que no tienen total (CoverCompany):
   la lista terminó sola (fin natural). Ojo: en Ta-Ta y El Dorado las sucursales son las de la lista fija
   del código; una sucursal nueva del sitio no se detecta (`cadenas.md`).
 - **YA CONOCIDO:** lo que está en `CONOCIDOS` del veredicto (hoy, nada). No abre pedido. Vale solo si
@@ -64,6 +65,40 @@ juzga el código que se está probando: una rama que baja `UMBRAL` daría 0 sin 
 script clasifica mal, se arregla el script (`UMBRAL`, `MINIMO_CON_PRECIO`, `CONOCIDOS` y los demás están
 arriba de todo en `veredicto_scrapeo.py`), con su prueba en `tests/test_veredicto_scrapeo.py`, en un PR
 aparte que solo trae eso (*Un cambio del veredicto*, en *Cerrar*).
+
+## El control de precios
+
+Ivan (09/12/2026): «lo más importante es que los precios correspondan realmente a los precios que se
+muestran en la web… que no caigamos en lo mismo que teníamos hace unos días». Después de bajar, la corrida
+(`precios_en_la_plataforma.py` y `precios_de_la_semana.sh`, también con `SOLO_BAJAR`) corre
+`backend/scripts/verificar_precios.py`: 15 productos al azar de cada cadena (en las que tienen sucursales,
+de la sucursal de referencia), sorteados por el scrapeo mientras escribe (`muestra_<cadena>.json`), y
+consultados en vivo con **el mismo código del chequeo diario de las listas** (`watchlist_service`), que
+comparte lo suyo con la búsqueda en vivo. Deja `verificacion_precios.json`: por cadena, cuántos dieron
+igual, con otro precio, no aparecen, no cargados en su sucursal o sin respuesta, y cada producto con los dos
+precios y su link (eso no va al cuaderno ni al PR: tiene precios y productos).
+
+El veredicto usa solo los conteos:
+
+- **Uno con otro precio** (u otra moneda) → HAY QUE ARREGLAR: «el control de precios: N de 15 productos con
+  otro precio en la web que en el scrapeo».
+- **Más de un tercio que el chequeo no encuentra** → HAY QUE ARREGLAR: «el chequeo diario no encuentra N de
+  15 productos del scrapeo». Casi siempre es que los dos usan otro código para el mismo producto. Menos puede
+  ser lo que salió de la venta o se quedó sin stock (el GraphQL de Pigalle no muestra lo que no tiene stock).
+- Sin respuesta (el sitio no contestó en el control) no es motivo: no dice nada del precio.
+- Completa: «…; precios iguales a la web: 15 de 15». La línea «Entrega:» dice si el control se hizo.
+
+**Diagnosticar:** el pedido trae cómo correrlo con más productos (`--n 60`) sobre la carpeta de la
+reproducción. Abrí el link de cada «distinto»: el precio que vale es **el que la página muestra para
+todos** (no el de una tarjeta, una receta o un medio de pago). El que está mal puede ser el scrapeo
+(`scrapeo_total.py`) o el chequeo y la búsqueda en vivo (`app/services/scraper/`); el arreglo deja a los dos
+con el de la página, con el mismo código de producto. Lo del 09/12/2026, como ejemplo (`cadenas.md`): San
+Roque mostraba en su buscador el precio con receta; Pigalle, CoverCompany y Electrohogar daban otro código
+en la búsqueda que en el scrapeo; LOi no estaba en el chequeo diario.
+
+**Probar:** la corrida real de *Reproducir* ya corre el control; el veredicto **de `main`** sobre esa carpeta
+tiene que salir 0, como siempre. Lo que se toca en `app/services/scraper/` lo usan también la búsqueda de
+Precios de la plataforma, Doña Tina y las listas: decilo, y Ramiro lo prueba.
 
 ## Lo que NO se arregla desde el código
 
@@ -215,6 +250,9 @@ No hay pantalla: las capas son estas, todas, cada vez.
      probar»). `bajar_fenicio`: San Roque, El Clon y Divino. `bajar_vtex`: Farmacity.
    - `live_search._buscar_dimm_stienda` (el autocompletar de Fenicio): DIMM, Stienda, Zona Tecno, AMV, San
      Roque, El Clon y Divino. `eldorado_rest.registros_vtex`: El Dorado y Farmacity.
+     `live_search.registros_shopify`: el scrapeo, la búsqueda y el chequeo de CoverCompany.
+     `live_search._producto_fenicio`: el listado (el scrapeo) y la ficha (el chequeo de las siete Fenicio y
+     la búsqueda de San Roque).
    - `_pedir_pagina`: Electrohogar y CoverCompany. `_leer_publica`: Ta-Ta y El Dorado.
      `Salida`, `_actualizar_resumen` o `main` de `scrapeo_total.py`: todas.
      Las otras que lo usan, con `LIMITE_PAGINAS=1` y `CADENAS="…"`: el veredicto de `main` tiene que salir

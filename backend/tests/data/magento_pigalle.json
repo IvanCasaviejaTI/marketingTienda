@@ -1,0 +1,57 @@
+{
+ "data": {
+  "products": {
+   "total_count": 3,
+   "items": [
+    {
+     "name": "ELITE PAÑUELOS FACIAL CUBO PREMIUM TRIPLE HOJA 60 uni.",
+     "sku": "32887",
+     "price_range": {
+      "minimum_price": {
+       "final_price": {
+        "value": 145,
+        "currency": "UYU"
+       },
+       "regular_price": {
+        "value": 172
+       }
+      }
+     },
+     "url_key": "elite-panuelos-facial-cubo-premium-triple-hoja-60-uni"
+    },
+    {
+     "name": "ELITE PAÑUELOS FACIAL BOX SOFT TOUCH [90 uni.]",
+     "sku": "52670",
+     "price_range": {
+      "minimum_price": {
+       "final_price": {
+        "value": 89,
+        "currency": "UYU"
+       },
+       "regular_price": {
+        "value": 102
+       }
+      }
+     },
+     "url_key": "elite-panuelos-facial-box-soft-touch-90-uni"
+    },
+    {
+     "name": "ELITE PAÑUELOS FACIAL DISNEY PACK 3 X 90uni [270 uni.]",
+     "sku": "54983",
+     "price_range": {
+      "minimum_price": {
+       "final_price": {
+        "value": 299,
+        "currency": "UYU"
+       },
+       "regular_price": {
+        "value": 299
+       }
+      }
+     },
+     "url_key": "elite-panuelos-facial-disney-pack-3-x-90uni-270-uni"
+    }
+   ]
+  }
+ }
+}

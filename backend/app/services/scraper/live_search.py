@@ -17,10 +17,19 @@ Cadenas con búsqueda por keyword real:
   - FarmaShop:  Magento 2 GraphQL — precio único, sin sucursales.
   - Botiga:     Magento 2 GraphQL (mismo servidor que FarmaShop, store_view 22).
   - Mosca:      Magento 2 GraphQL, un solo dominio (07/12/2026).
+  - Pigalle:    Magento 2 GraphQL, como Mosca (09/12/2026; antes, su
+                autocompletar, que no trae el SKU).
   - Farmacity:  VTEX Intelligent Search, como El Dorado pero sin sucursales
                 (07/12/2026).
   - Fenicio (DIMM, Stienda, Zona Tecno, AMV, San Roque, El Clon, Divino): el
-                autocompletar de la tienda, pocos productos por término.
+                autocompletar de la tienda, pocos productos por término (en
+                San Roque, con el precio de la ficha de cada uno).
+
+Los precios, los mismos que muestra la web (Ivan, 09/12/2026: «lo más
+importante es que los precios correspondan realmente a los precios que se
+muestran en la web»): el código de cada producto y su precio salen de lo mismo
+que lee el scrapeo de los lunes (scripts/scrapeo_total.py), y cada lunes un
+control compara los dos (scripts/verificar_precios.py).
 
 «No lo tiene» no es lo mismo que «falló» (Ivan, 03/12/2026: Doña Tina tiene
 que darse cuenta de que tuvo un error y decirlo). Desde ese día, una cadena
@@ -663,13 +672,21 @@ def _buscar_magento(
     term: str,
     base_url: str, tienda_nombre: str,
     base_alternativo: str | None = None, tienda_alternativa: str | None = None,
+    paginas: int | None = None,
 ) -> list[ProductRecord]:
-    """La búsqueda del GraphQL de un Magento 2. Sin `base_alternativo` (Mosca:
-    un solo dominio) el link sale directo del url_key, sin verificarlo; con él
-    (FarmaShop y Botiga) se resuelve en cuál de los dos abre."""
+    """La búsqueda del GraphQL de un Magento 2. Sin `base_alternativo` (Mosca,
+    Pigalle: un solo dominio) el link sale directo del url_key, sin
+    verificarlo; con él (FarmaShop y Botiga) se resuelve en cuál de los dos abre.
+    `paginas`: cuántas páginas de 50 como mucho (vienen por relevancia).
+
+    Con un número, el producto que tiene justo ese SKU va con relevancia 100
+    (su nombre no lo dice), y si está, solo él (solo_el_del_numero): «Buscar
+    gemelos» busca así el número de la ficha de cada cadena. Un GraphQL que
+    contesta con errores y sin productos no contestó: no es «no lo tiene»."""
     records: list[ProductRecord] = []
     url_keys: list[str] = []
     current_page = 1
+    numero = term.strip() if _es_codigo(term) else None
 
     while len(records) < _MAGENTO_MAX:
         payload = {
@@ -692,6 +709,13 @@ def _buscar_magento(
             break
 
         products = (data.get("data") or {}).get("products") or {}
+        if data.get("errors") and not products:
+            # Pigalle contestaba así («Internal server error») cuando su
+            # buscador estaba roto: antes salía como que no tenía nada.
+            log.warning("magento %s: el GraphQL contestó con errores en la página %d", tienda_nombre, current_page)
+            if current_page == 1:
+                raise FallaDeCadena("cambio", f"GraphQL: {str(data['errors'])[:150]}")
+            break
         total    = products.get("total_count", 0)
         items    = products.get("items") or []
         if not items:
@@ -700,6 +724,8 @@ def _buscar_magento(
         for item in items:
             nombre_item = html.unescape(item.get("name") or "")
             score = score_match(nombre_item, term)
+            if numero and str(item.get("sku") or "") == numero:
+                score = 100.0
             if score < _MIN_SCORE:
                 continue
 
@@ -726,12 +752,18 @@ def _buscar_magento(
             ))
             url_keys.append(item.get("url_key") or "")
 
-        if len(records) >= total:
+        if len(records) >= total or (paginas and current_page >= paginas):
             break
         current_page += 1
 
     if not records:
         return records
+
+    if numero:
+        # Con un número, si alguno es justo ese SKU, solo ese (solo_el_del_numero).
+        exactos = [i for i, r in enumerate(records) if str(r.sku or "") == numero]
+        if exactos:
+            records, url_keys = [records[i] for i in exactos], [url_keys[i] for i in exactos]
 
     if tienda_nombre in MAGENTO_ATRIBUTO_MONEDA:
         # Mosca: la moneda de cada producto, aparte. Sin saberla, no va: un
@@ -777,21 +809,24 @@ def buscar_mosca(term: str) -> list[ProductRecord]:
     return _buscar_magento(term, _MOSCA_BASE, "Mosca")
 
 
-# ── Pigalle (Magento 2 -- autosuggest ajax, no GraphQL) ────────────────────────
-# También Magento 2, pero el resolver products() de /graphql en esta instancia
-# devuelve "Internal server error" en cualquier búsqueda o filtro (motor de
-# búsqueda full-text mal configurado del lado de ellos, no hay nada para
-# arreglar de este lado) -- confirmado a mano contra su /graphql antes de
-# escribir esto. En cambio el autosuggest nativo de Magento
-# (/search/ajax/suggest/) sí funciona, porque corre sobre el índice de
-# quick-search en MySQL en vez del motor full-text roto.
-#
-# Contra de usar el autosuggest: devuelve ~5 resultados por término (es un
-# autocomplete, no un catálogo paginado) en vez de hasta 300 como
-# _buscar_magento. Aceptable en live_search porque el caso de uso es buscar
-# UN producto puntual (mismo criterio que el resto del módulo), no volcar
-# el catálogo completo.
+# ── Pigalle (Magento 2) ────────────────────────────────────────────────────────
+# Hasta el 09/12/2026 la búsqueda en vivo usaba su autocompletar
+# (/search/ajax/suggest/), porque el products() de su GraphQL contestaba
+# «Internal server error» a cualquier búsqueda o filtro. Ese autocompletar no
+# trae el SKU (solo el id interno de Magento, otro número): el scrapeo de los
+# lunes, que lee el GraphQL por categoría, guardaba el SKU (32887 en «ELITE
+# PAÑUELOS FACIAL CUBO PREMIUM TRIPLE HOJA 60 uni.») y la búsqueda nada, así
+# que el chequeo diario nunca encontraba lo que se cargó del scrapeo (Ivan,
+# 09/12/2026: «que los precios correspondan realmente a los precios que se
+# muestran en la web»). Probado ese día: el GraphQL ya busca bien (products
+# (search:), 2 a 3 s por página de 50) y trae el mismo SKU y el mismo precio
+# que el scrapeo; también acepta las 10 búsquedas por SKU juntas del chequeo
+# en lote (por_codigo.py). Si un día vuelve a fallar, queda el autocompletar
+# (sin SKU: el chequeo lo encuentra por el nombre). Una página sola, los 50
+# más parecidos: el autocompletar traía 5 en ~5 s, y con «shampoo» (507) las
+# 6 páginas de 50 tardarían 15 s.
 _PIGALLE_BASE = "https://www.pigalle.com.uy"
+_PIGALLE_PAGINAS = 1
 # data-price-amount aparece antes o después de data-price-type según el caso
 # (con/sin "Special Price") -- el lookahead no consume, así que matchea el
 # atributo sin depender de en qué orden vengan los dos dentro del <span>.
@@ -800,10 +835,24 @@ _PIGALLE_OLD_PRICE_RE = re.compile(r'<span\b(?=[^>]*data-price-type="oldPrice")[
 
 
 def buscar_pigalle(term: str) -> list[ProductRecord]:
-    """precio = finalPrice; precio_lista = oldPrice cuando hay descuento activo.
-    Se ignora a propósito el precio "scotia" que trae el HTML (descuento de un
-    medio de pago específico, no un precio de lista/oferta general comparable
-    con el resto de las cadenas)."""
+    """El GraphQL, como FarmaShop y Mosca: el SKU y el precio de lo mismo que
+    lee el scrapeo de los lunes. Si no contesta, su autocompletar."""
+    try:
+        return _buscar_magento(term, _PIGALLE_BASE, "Pigalle", paginas=_PIGALLE_PAGINAS)
+    except FallaDeCadena as falla:
+        log.warning("Pigalle: el GraphQL no contestó (%s), busco con el autocompletar", falla)
+        try:
+            return _pigalle_sugerencias(term)
+        except FallaDeCadena:
+            raise falla from None
+
+
+def _pigalle_sugerencias(term: str) -> list[ProductRecord]:
+    """El autocompletar de Pigalle (~5 productos, sin SKU). precio = finalPrice;
+    precio_lista = oldPrice cuando hay descuento activo. Se ignora a propósito
+    el precio "scotia" que trae el HTML (descuento de un medio de pago
+    específico, no un precio de lista/oferta general comparable con el resto de
+    las cadenas)."""
     records: list[ProductRecord] = []
     try:
         r = _requests.get(
@@ -884,41 +933,46 @@ def _buscar_woocommerce(term: str, base_url: str, tienda_nombre: str) -> list[Pr
         raise falla_de(exc) from exc
 
     for item in items or []:
-        nombre_item = html.unescape(item.get("name") or "")
-        score = score_match(nombre_item, term)
+        score = score_match(html.unescape(item.get("name") or ""), term)
         if score < _MIN_SCORE:
             continue
-
-        prices = item.get("prices") or {}
-        raw_price   = prices.get("price")
-        raw_regular = prices.get("regular_price")
-        if not raw_price:
-            continue
-        minor = prices.get("currency_minor_unit", 2)
-        precio       = float(raw_price) / (10 ** minor)
-        precio_lista = float(raw_regular) / (10 ** minor) if raw_regular and raw_regular != raw_price else None
-
-        records.append(ProductRecord(
-            tienda          = tienda_nombre,
-            nombre          = nombre_item,
-            precio          = precio,
-            precio_lista    = precio_lista,
-            sku             = item.get("sku") or None,
-            barcode         = None,
-            marca           = None,
-            categoria       = None,
-            url             = item.get("permalink") or base_url,
-            sucursal_id     = None,
-            sucursal_nombre = None,
-            relevancia      = score,
-            moneda          = prices.get("currency_code") or "USD",
-        ))
+        rec = registro_woocommerce(item, tienda_nombre, base_url)
+        if rec is not None:
+            records.append(replace(rec, relevancia=score))
 
     return records
 
 
+def registro_woocommerce(item: dict, tienda: str, base_url: str) -> ProductRecord | None:
+    """Un producto de la Store API de WooCommerce (de la búsqueda o del chequeo
+    en lote por id, por_codigo.py) como registro; None si no tiene precio. El
+    código, como el scrapeo de los lunes (bajar_woocommerce): su SKU o, si no
+    tiene, su id. Electrohogar no carga SKU (viene "") y hasta el 09/12/2026 la
+    búsqueda daba None: el chequeo diario no encontraba nada del scrapeo."""
+    prices = item.get("prices") or {}
+    raw_price   = prices.get("price")
+    raw_regular = prices.get("regular_price")
+    if not raw_price:
+        return None
+    minor = prices.get("currency_minor_unit", 2)
+    precio       = float(raw_price) / (10 ** minor)
+    precio_lista = float(raw_regular) / (10 ** minor) if raw_regular and raw_regular != raw_price else None
+    return ProductRecord(
+        tienda          = tienda,
+        nombre          = html.unescape(item.get("name") or ""),
+        precio          = precio,
+        precio_lista    = precio_lista,
+        sku             = item.get("sku") or (str(item["id"]) if item.get("id") else None),
+        url             = item.get("permalink") or base_url,
+        moneda          = prices.get("currency_code") or "USD",
+    )
+
+
+ELECTROHOGAR_BASE = "https://electrohogar.uy"
+
+
 def buscar_electrohogar(term: str) -> list[ProductRecord]:
-    return _buscar_woocommerce(term, "https://electrohogar.uy", "Electrohogar")
+    return _buscar_woocommerce(term, ELECTROHOGAR_BASE, "Electrohogar")
 
 
 # ── Shopify (Cover Company) ─────────────────────────────────────────────────────
@@ -934,12 +988,72 @@ def como_muestra_covercompany(precio: float, lista: float | None) -> tuple[float
     return cotizaciones.a_dolares(precio, tasa), cotizaciones.a_dolares(lista, tasa), "USD"
 
 
+COVERCOMPANY_BASE = "https://covercompany.com.uy"
+# Los productos de una búsqueda se leen todos a la vez (su buscador da 10 como mucho): una sola vuelta de
+# pedidos más, no dos (medido el 09/12/2026, con una red de ~4 s por pedido: 20 s con 5 a la vez).
+_SHOPIFY_HILOS = 10
+
+
+def registros_shopify(prod: dict, tienda: str, base: str) -> list[ProductRecord]:
+    """Un producto de Shopify (de /products.json o de /products/<handle>.json)
+    como un registro por variante, con lo que muestra la página: el código de la
+    variante (su SKU o, si no tiene, su id), «Producto - Variante» de nombre (sin
+    la variante si es la única, «Default Title»), su precio y el tachado si es
+    mayor. Lo usan el scrapeo de los lunes (scrapeo_total.bajar_shopify), la
+    búsqueda en vivo y el chequeo diario: el mismo número y el mismo precio en
+    los tres (Ivan, 09/12/2026). En CoverCompany, en dólares, como los muestra
+    su página (como_muestra_covercompany)."""
+    url = f"{base}/products/{prod.get('handle')}"
+    registros: list[ProductRecord] = []
+    for v in prod.get("variants") or []:
+        try:
+            precio = float(v.get("price"))
+        except (TypeError, ValueError):
+            continue
+        sku = v.get("sku") or (str(v["id"]) if v.get("id") else None)
+        if not sku:
+            continue
+        try:
+            lista = float(v.get("compare_at_price")) if v.get("compare_at_price") else None
+        except (TypeError, ValueError):
+            lista = None
+        lista = lista if lista and lista > precio else None
+        titulo = prod.get("title") or ""
+        if v.get("title") and v["title"].lower() != "default title":
+            titulo = f"{titulo} - {v['title']}"
+        moneda = "UYU"
+        if tienda == "CoverCompany":
+            precio, lista, moneda = como_muestra_covercompany(precio, lista)
+        registros.append(ProductRecord(
+            tienda=tienda, url=url, nombre=titulo, precio=precio, precio_lista=lista, moneda=moneda,
+            sku=str(sku), marca=prod.get("vendor") or None, categoria=prod.get("product_type") or None,
+        ))
+    return registros
+
+
+def _producto_shopify(base: str, handle: str) -> dict | None:
+    """Un producto de Shopify con todas sus variantes (/products/<handle>.json);
+    None si no existe más."""
+    r = _requests.get(f"{base}/products/{handle}.json", headers=_UA_HEADERS, timeout=8)
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    return r.json().get("product")
+
+
 def buscar_covercompany(term: str) -> list[ProductRecord]:
-    base_url = "https://covercompany.com.uy"
-    records: list[ProductRecord] = []
+    """El buscador de la tienda (/search/suggest.json) da los productos sin sus
+    variantes: cada uno se lee entero (/products/<handle>.json, en paralelo)
+    para dar lo mismo que el scrapeo de los lunes, un registro por variante con
+    su SKU (registros_shopify). Hasta el 09/12/2026 iba un registro por
+    producto, con el número del producto (9090466087125, «Case Silicona Wave
+    Para Iphone 13 Pro»), que no es ninguno de los del scrapeo (el SKU de cada
+    color: 23485 el CREMA), y el chequeo diario no encontraba lo que se cargó
+    del scrapeo. Los colores de un producto pueden tener otro precio (131 de
+    2.137 productos el 08/12/2026)."""
     try:
         r = _requests.get(
-            f"{base_url}/search/suggest.json",
+            f"{COVERCOMPANY_BASE}/search/suggest.json",
             params={"q": term, "resources[type]": "product", "resources[limit]": 10},
             headers=_UA_HEADERS,
             timeout=8,
@@ -951,46 +1065,50 @@ def buscar_covercompany(term: str) -> list[ProductRecord]:
         raise falla_de(exc) from exc
 
     products = ((data.get("resources") or {}).get("results") or {}).get("products") or []
+    candidatos = []
     for item in products:
-        nombre_item = item.get("title") or ""
-        score = score_match(nombre_item, term)
-        if score < _MIN_SCORE:
-            continue
+        score = score_match(item.get("title") or "", term)
+        if item.get("handle") and score >= _MIN_SCORE:
+            candidatos.append((item["handle"], score))
+    if not candidatos:
+        return []
 
-        raw_precio = item.get("price")
-        raw_lista  = item.get("compare_at_price_max")
-        if not raw_precio:
-            continue
-        precio       = float(raw_precio)
-        precio_lista = float(raw_lista) if raw_lista and float(raw_lista) > precio else None
+    def uno(par):
+        handle, score = par
+        try:
+            prod = _producto_shopify(COVERCOMPANY_BASE, handle)
+        except Exception as exc:
+            return [], exc
+        regs = registros_shopify(prod, "CoverCompany", COVERCOMPANY_BASE) if prod else []
+        return [replace(rec, relevancia=score) for rec in regs], None
 
-        url_path = (item.get("url") or "").split("?")[0]
-        precio, precio_lista, moneda = como_muestra_covercompany(precio, precio_lista)
+    with ThreadPoolExecutor(max_workers=min(len(candidatos), _SHOPIFY_HILOS)) as ex:
+        resultados = list(ex.map(uno, candidatos))
+    errores = [e for _, e in resultados if e is not None]
+    if len(errores) == len(candidatos):
+        raise falla_de(errores[0])
+    if errores:
+        log.warning("CoverCompany: %d de %d productos no se pudieron leer — %s", len(errores), len(candidatos), errores[0])
+    return [rec for regs, _ in resultados for rec in regs]
 
-        records.append(ProductRecord(
-            tienda          = "CoverCompany",
-            nombre          = nombre_item,
-            precio          = precio,
-            precio_lista    = precio_lista,
-            sku             = str(item["id"]) if item.get("id") else None,
-            barcode         = None,
-            marca           = item.get("vendor") or None,
-            categoria       = item.get("type") or None,
-            url             = f"{base_url}{url_path}" if url_path else base_url,
-            sucursal_id     = None,
-            sucursal_nombre = None,
-            relevancia      = score,
-            moneda          = moneda,
-        ))
 
-    return records
+def producto_covercompany(url: str, tienda: str = "CoverCompany") -> list[ProductRecord]:
+    """Las variantes del producto de un link de CoverCompany (…/products/<handle>),
+    como las da registros_shopify (el chequeo diario lo lee directo del link)."""
+    ruta = urllib.parse.urlsplit(url).path.rstrip("/")
+    handle = ruta.split("/products/", 1)[1] if "/products/" in ruta else ""
+    if not handle or "/" in handle:
+        return []
+    prod = _producto_shopify(COVERCOMPANY_BASE, handle)
+    return [replace(rec, relevancia=100.0) for rec in registros_shopify(prod, tienda, COVERCOMPANY_BASE)] if prod else []
 
 
 # ── Fenicio: DIMM / Stienda / Zona Tecno / AMV / San Roque / El Clon / Divino ──
 # Mismo backend (Fenicio, CDN f.fcdn.app) para todas estas tiendas. El typeahead
 # "buscador-sugerencias" se encontró en el bundle JS minificado (Twitter
 # Typeahead + Bloodhound) — no aparece en el HTML ni en ningún sitemap de
-# búsqueda. Trae pocos productos por término (3 a 10: es un autocompletar).
+# búsqueda. Trae pocos productos por término (es un autocompletar: el
+# 09/12/2026, 3 como mucho, aunque diga que hay 311).
 
 _MONTO_RE   = re.compile(r'class="monto">([\d.,]+)<')
 _MONEDA_RE  = re.compile(r'class="sim">([A-Z$]+)<')
@@ -1017,11 +1135,30 @@ def precio_fenicio(venta_html: str, lista_html: str = "") -> tuple[float, float 
     return precio, precio_lista, moneda
 
 
+# Las tiendas cuyo buscador no muestra el precio para todos: en ellas el precio
+# de cada producto que trae el autocompletar sale de su ficha (fenicio_ficha).
+#
+# San Roque (09/12/2026): su buscador (el autocompletar y el listado con «q=»)
+# muestra los medicamentos con el precio de «Compra con receta» (mutualista o
+# salud pública), no con el de todos. «Ginplus 500mg 10 Comprimidos» sale a
+# $ 532 en la búsqueda y a $ 709 en su página y en el listado del catálogo (el
+# que baja el scrapeo de los lunes); «Tilpam 20 Comprimidos», $ 409 y $ 545;
+# «Canesten Spray 1% 40ml», $ 562 y $ 749. Es un 25 % menos, lo mismo que el
+# descuento de las tarjetas Itaú que la página muestra al lado, y por eso
+# parecía el de la tarjeta; pero el 532 es el `data-pricePriv` de la ficha (el
+# de la receta), y en la búsqueda el de Itaú va aparte, sobre el 532 ($ 399).
+# Ni el autocompletar ni el listado con «q=» traen otro campo con el 709. Ivan
+# (09/12/2026): vale el que la web muestra para todos.
+FENICIO_PRECIO_DE_LA_FICHA = frozenset({"SanRoque"})
+_FENICIO_FICHA_HILOS = 6
+
+
 def _buscar_dimm_stienda(term: str, base_url: str, tienda_nombre: str) -> list[ProductRecord]:
     """El autocompletar de una tienda Fenicio. El código del producto
     (`codVar`, el mismo «codigoCompleto» del listado del catálogo) va como SKU:
     así el chequeo diario encuentra lo que se relacionó con el catálogo de los
-    lunes (07/12/2026)."""
+    lunes (07/12/2026). En FENICIO_PRECIO_DE_LA_FICHA (San Roque), el precio de
+    cada uno sale de su ficha."""
     records: list[ProductRecord] = []
     try:
         r = _requests.get(
@@ -1066,29 +1203,67 @@ def _buscar_dimm_stienda(term: str, base_url: str, tienda_nombre: str) -> list[P
             moneda          = moneda,
         ))
 
+    if records and tienda_nombre in FENICIO_PRECIO_DE_LA_FICHA:
+        records = _con_el_precio_de_la_ficha(records, tienda_nombre)
     return records
 
 
-def buscar_dimm(term: str) -> list[ProductRecord]:
-    return _buscar_dimm_stienda(term, "https://www.dimm.com.uy", "DIMM")
+def _con_el_precio_de_la_ficha(records: list[ProductRecord], tienda: str) -> list[ProductRecord]:
+    """Cada producto del autocompletar con el precio de su ficha, en paralelo
+    (el autocompletar trae 3 como mucho). El que no se pudo leer no va: un
+    precio que no es el de la web es peor que uno que falta. Si no se pudo leer
+    ninguno, la cadena no contestó."""
+    def uno(rec: ProductRecord):
+        try:
+            de_la_ficha = next((f for f in ficha_fenicio(rec.url, tienda) if f.sku == rec.sku), None)
+        except Exception as exc:
+            return None, exc
+        if de_la_ficha is None:
+            return None, None
+        return replace(rec, precio=de_la_ficha.precio, precio_lista=de_la_ficha.precio_lista,
+                       moneda=de_la_ficha.moneda), None
 
-
-def buscar_stienda(term: str) -> list[ProductRecord]:
-    return _buscar_dimm_stienda(term, "https://stienda.uy", "Stienda")
-
-
-def buscar_zonatecno(term: str) -> list[ProductRecord]:
-    return _buscar_dimm_stienda(term, "https://www.zonatecno.com.uy", "Zona Tecno")
-
-
-def buscar_amv(term: str) -> list[ProductRecord]:
-    return _buscar_dimm_stienda(term, "https://amvstore.com.uy", "AMV")
+    with ThreadPoolExecutor(max_workers=min(len(records), _FENICIO_FICHA_HILOS)) as ex:
+        resultados = list(ex.map(uno, records))
+    errores = [e for _, e in resultados if e is not None]
+    if errores and len(errores) == len(records):
+        raise falla_de(errores[0])
+    if errores:
+        log.warning("%s: %d de %d fichas no se pudieron leer — %s", tienda, len(errores), len(records), errores[0])
+    return [rec for rec, _ in resultados if rec is not None]
 
 
 # Las tres Fenicio que además se bajan enteras los lunes (07/12/2026).
 SANROQUE_BASE = "https://www.sanroque.com.uy"   # farmacia y perfumería, ~7.700
 ELCLON_BASE   = "https://www.elclon.com.uy"     # bazar, hogar, limpieza, juguetes, ~11.900
 DIVINO_BASE   = "https://www.divino.com.uy"     # hogar, muebles y electro, ~4.400; pesos y dólares
+
+# Todas las Fenicio, con su dominio.
+FENICIO = {
+    "DIMM": "https://www.dimm.com.uy",
+    "Stienda": "https://stienda.uy",
+    "Zona Tecno": "https://www.zonatecno.com.uy",
+    "AMV": "https://amvstore.com.uy",
+    "SanRoque": SANROQUE_BASE,
+    "ElClon": ELCLON_BASE,
+    "Divino": DIVINO_BASE,
+}
+
+
+def buscar_dimm(term: str) -> list[ProductRecord]:
+    return _buscar_dimm_stienda(term, FENICIO["DIMM"], "DIMM")
+
+
+def buscar_stienda(term: str) -> list[ProductRecord]:
+    return _buscar_dimm_stienda(term, FENICIO["Stienda"], "Stienda")
+
+
+def buscar_zonatecno(term: str) -> list[ProductRecord]:
+    return _buscar_dimm_stienda(term, FENICIO["Zona Tecno"], "Zona Tecno")
+
+
+def buscar_amv(term: str) -> list[ProductRecord]:
+    return _buscar_dimm_stienda(term, FENICIO["AMV"], "AMV")
 
 
 def buscar_sanroque(term: str) -> list[ProductRecord]:
@@ -1126,7 +1301,10 @@ def fenicio_listado(pagina: str, tienda: str) -> tuple[int | None, int | None, l
     El precio es el que se ve («precio venta»); el de lista, el tachado
     («precio lista»). Los descuentos por medio de pago (Itaú 25 %…, en
     «descuentosMDP») no cuentan: no son el precio para todos. La moneda, la de
-    sus datos (`moneda.cod`, UYU o USD) o, si no está, la del símbolo."""
+    sus datos (`moneda.cod`, UYU o USD) o, si no está, la del símbolo. Ojo: es
+    el listado del catálogo (sin buscar nada); el de una búsqueda («q=») de San
+    Roque trae los medicamentos con el precio con receta
+    (FENICIO_PRECIO_DE_LA_FICHA)."""
     m = _FENICIO_TOTALES_RE.search(pagina or "")
     en_pagina, total = (int(m.group(1)), int(m.group(2))) if m else (None, None)
     productos: list[dict] = []
@@ -1138,33 +1316,120 @@ def fenicio_listado(pagina: str, tienda: str) -> tuple[int | None, int | None, l
                 datos = json.loads(html.unescape(mj.group(1)))
             except ValueError:
                 datos = {}
-        variante = datos.get("variante") or {}
-        producto = datos.get("producto") or {}
         mp = _FENICIO_PROD_RE.search(bloque)
-        sku = variante.get("codigoCompleto") or (mp.group(1) if mp else None)
-        if not sku:
-            continue
         ml = _FENICIO_LINK_RE.search(bloque)
         mv = _FENICIO_VENTA_RE.search(bloque)
         mt = _FENICIO_LISTA_RE.search(bloque)
-        precios = precio_fenicio(mv.group(1) if mv else "", mt.group(1) if mt else "")
-        if precios is None and datos.get("precioMonto"):
-            precios = (float(datos["precioMonto"]), None, "")
-        precio, lista, moneda = precios if precios else (None, None, "")
-        cod = ((datos.get("moneda") or {}).get("cod") or "").strip().upper()
-        productos.append({
-            "tienda": tienda,
-            "sku": str(sku),
-            "nombre": html.unescape(datos.get("nombreCompleto") or datos.get("nombre") or variante.get("nombreCompleto")
-                                    or producto.get("nombre") or ""),
-            "marca": producto.get("marca") or None,
-            "categoria": html.unescape(producto.get("categoria") or "") or None,
-            "url": variante.get("url") or (ml.group(1) if ml else None),
-            "precio": precio,
-            "precio_lista": lista,
-            "moneda": cod or moneda or "UYU",
-        })
+        producto = _producto_fenicio(tienda, datos, mv.group(1) if mv else "", mt.group(1) if mt else "",
+                                     sku=mp.group(1) if mp else None, url=ml.group(1) if ml else None)
+        if producto:
+            productos.append(producto)
     return en_pagina, total, productos
+
+
+def _producto_fenicio(tienda: str, datos: dict, venta_html: str, lista_html: str,
+                      sku: str | None = None, url: str | None = None) -> dict | None:
+    """Un producto de Fenicio (del listado o de la ficha) con sus datos (el
+    JSON que trae la página) y sus dos precios en HTML. `sku` y `url`, si sus
+    datos no los traen. None si no tiene código."""
+    variante = datos.get("variante") or {}
+    producto = datos.get("producto") or {}
+    sku = variante.get("codigoCompleto") or sku
+    if not sku:
+        return None
+    precios = precio_fenicio(venta_html, lista_html)
+    if precios is None and datos.get("precioMonto"):
+        precios = (float(datos["precioMonto"]), None, "")
+    precio, lista, moneda = precios if precios else (None, None, "")
+    cod = ((datos.get("moneda") or {}).get("cod") or "").strip().upper()
+    return {
+        "tienda": tienda,
+        "sku": str(sku),
+        "nombre": html.unescape(datos.get("nombreCompleto") or datos.get("nombre") or variante.get("nombreCompleto")
+                                or producto.get("nombre") or ""),
+        "marca": producto.get("marca") or None,
+        "categoria": html.unescape(producto.get("categoria") or "") or None,
+        "url": variante.get("url") or url,
+        "precio": precio,
+        "precio_lista": lista,
+        "moneda": cod or moneda or "UYU",
+    }
+
+
+# La ficha de un producto de Fenicio (su página; con «?js=1», solo el centro:
+# ~36 KB en vez de ~114 en San Roque). Sus datos van en un <div
+# id="_jsonDataFicha_"> (el mismo JSON que el listado) y sus precios, en el
+# primer «preciosWrapper» (el «precio venta» y el «precio lista», como en el
+# listado; los de los medios de pago y los de los productos relacionados, que
+# vienen más abajo, no). Comprobado el 09/12/2026 en las siete.
+_FENICIO_FICHA_JSON_RE    = re.compile(r'id="_jsonDataFicha_"[^>]*>(.*?)</div>', re.S)
+_FENICIO_FICHA_PRECIOS_RE = re.compile(r'class="preciosWrapper">.*?<div class="precios">(.*?)</div>', re.S)
+
+
+def fenicio_ficha(pagina: str, tienda: str, url: str | None = None) -> dict | None:
+    """La ficha de un producto de Fenicio como un producto de fenicio_listado:
+    el precio es el que la página le muestra a todos («precio venta»), no el
+    de los medios de pago ni el de la compra con receta. None si la página no
+    es la ficha de un producto."""
+    mj = _FENICIO_FICHA_JSON_RE.search(pagina or "")
+    if not mj:
+        return None
+    texto = mj.group(1).strip()
+    try:
+        datos = json.loads(texto)
+    except ValueError:
+        try:
+            datos = json.loads(html.unescape(texto))
+        except ValueError:
+            return None
+    if not isinstance(datos, dict):
+        return None
+    mp = _FENICIO_FICHA_PRECIOS_RE.search(pagina)
+    bloque = mp.group(1) if mp else ""
+    mv = _FENICIO_VENTA_RE.search(bloque)
+    mt = _FENICIO_LISTA_RE.search(bloque)
+    return _producto_fenicio(tienda, datos, mv.group(1) if mv else "", mt.group(1) if mt else "", url=url)
+
+
+def ficha_fenicio(url: str, tienda: str) -> list[ProductRecord]:
+    """El producto de un link de Fenicio, leído de su ficha: [el registro], o
+    [] si el link ya no es el de un producto (404, o una página sin ficha)."""
+    r = _requests.get(url, params={"js": 1}, headers=_UA_HEADERS, timeout=8)
+    if r.status_code == 404:
+        return []
+    r.raise_for_status()
+    p = fenicio_ficha(r.text, tienda, url)
+    if p is None or p["precio"] is None:
+        return []
+    return [ProductRecord(
+        tienda=tienda, url=p["url"] or url, nombre=p["nombre"], precio=p["precio"], precio_lista=p["precio_lista"],
+        moneda=p["moneda"], sku=p["sku"], marca=p["marca"], categoria=p["categoria"], relevancia=100.0,
+    )]
+
+
+# ── Por el link del producto ───────────────────────────────────────────────────
+# Las cadenas en las que el chequeo diario lee el producto directo de su link
+# (el que se guardó con el ítem), en vez de buscarlo por el término (Ivan,
+# 09/12/2026). Es la página que ve la gente, y un pedido por producto:
+# - Fenicio: el autocompletar trae 3 productos como mucho, y un producto que no
+#   está entre esos 3 para su nombre no aparecía nunca (2 de 15 de San Roque y
+#   1 de 15 de El Clon en el control de esa noche); además, en San Roque, la
+#   ficha es la que tiene el precio para todos (FENICIO_PRECIO_DE_LA_FICHA).
+# - CoverCompany: el JSON del producto trae todas sus variantes, con su SKU; la
+#   búsqueda necesita uno más por cada producto que encuentra.
+POR_LINK = {**{t: ficha_fenicio for t in FENICIO}, "CoverCompany": producto_covercompany}
+_BASE_DEL_LINK = {**FENICIO, "CoverCompany": COVERCOMPANY_BASE}
+
+
+def leer_link(tienda: str, url: str | None) -> list[ProductRecord] | None:
+    """Los productos que muestra el link de un producto de `tienda` (en
+    CoverCompany, todas las variantes del producto). None si esa cadena no se
+    lee por el link o el link no es de su dominio; [] si el link ya no es el de
+    un producto. Levanta si el sitio no contestó."""
+    leer, base = POR_LINK.get(tienda), _BASE_DEL_LINK.get(tienda)
+    if leer is None or not url or not url.startswith(base + "/"):
+        return None
+    return leer(url, tienda)
 
 
 # ── Fama / Estación Hogar (buscador dinámico PHP) ───────────────────────────────
@@ -1360,6 +1625,14 @@ def moneda_loi(hit: dict) -> str:
     return "UYU" if moneda in ("", "$", "UYU", "$U") else moneda
 
 
+def sku_loi(hit: dict) -> str | None:
+    """El código de un producto de LOi: su SKU («017257») o, si no tiene, su id.
+    El mismo en la búsqueda en vivo, el chequeo diario y el scrapeo de los
+    lunes (scrapeo_total.bajar_loi)."""
+    codigo = hit.get("product_sku") or hit.get("product_id") or hit.get("objectID")
+    return str(codigo) if codigo else None
+
+
 def buscar_loi(term: str) -> list[ProductRecord]:
     if _es_codigo(term):
         return []  # sin evidencia de que este índice indexe SKU/barcode como campo buscable
@@ -1395,7 +1668,7 @@ def buscar_loi(term: str) -> list[ProductRecord]:
             nombre          = nombre_item,
             precio          = float(precio),
             precio_lista    = float(precio_lista) if precio_lista is not None else None,
-            sku             = hit.get("product_sku") or (str(hit["product_id"]) if hit.get("product_id") else None),
+            sku             = sku_loi(hit),
             barcode         = None,
             marca           = hit.get("fabricante_name") or hit.get("producer_name") or None,
             categoria       = hit.get("category") or None,

@@ -97,6 +97,18 @@ def falsos(monkeypatch):
                      "cadenas": indice["cadenas"], "faltan": indice["faltan"]}
             (destino / "links.json").write_text(json.dumps(links), encoding="utf-8")
             return 0
+        if args[0].endswith("verificar_precios.py"):
+            # El control de precios consulta los sitios: el de mentira deja lo que dejaría si todo da igual,
+            # un producto por cadena bajada (o falla, si la prueba lo pide).
+            if codigos.get("control"):
+                return codigos["control"]
+            carpeta = Path(args[args.index("--dir") + 1])
+            bajadas = {p.name.split(".")[0] for p in carpeta.glob("*.jsonl.gz")}
+            conteo = {"muestra": 1, "igual": 1, "distinto": 0, "no_aparece": 0, "no_cargado": 0, "sin_respuesta": 0}
+            (carpeta / "verificacion_precios.json").write_text(json.dumps(
+                {"cadenas": {c: conteo if c in bajadas else {**conteo, "muestra": 0, "igual": 0} for c in vs.CADENAS},
+                 "productos": []}), encoding="utf-8")
+            return 0
         return real(self, args, tope_s, salida)
     monkeypatch.setattr(pe.Corrida, "correr", correr)
     return llamadas, codigos, demoras, tiempos
@@ -115,8 +127,13 @@ def test_la_corrida_entera_deja_lo_mismo_que_la_nube_y_borra_lo_pesado(falsos, t
     assert estado["estado"] == "terminada" and estado["storage"] == "sin storage"
     assert estado["cadenas"] == {c: "ok" for c in vs.CADENAS}
     assert [x[0] for x in llamadas] == ["scrapeo_total.py"] * len(vs.CADENAS) + [
-        "scrapeo_liviano.py", "scrapeo_por_sucursal.py", "veredicto_scrapeo.py", "archivos_del_mail.py"]
+        "scrapeo_liviano.py", "verificar_precios.py", "scrapeo_por_sucursal.py", "veredicto_scrapeo.py",
+        "archivos_del_mail.py"]
     assert estado["pasos"]["liviano"]["rc"] == 0 and estado["pasos"]["por_sucursal"]["rc"] == 0
+    # El control de precios, con su tope, antes de los Excel por cadena; el veredicto lo lee.
+    control = next(x for x in llamadas if x[0] == "verificar_precios.py")
+    assert control[1] == ["--dir", str(trabajo)] and control[2] <= pe.TOPE_CONTROL_MIN * 60
+    assert estado["pasos"]["control"]["rc"] == 0
     # corrida.log y cadenas.tsv como los del .sh: el veredicto los lee sin cambios.
     log = (trabajo / "corrida.log").read_text(encoding="utf-8")
     # Sus 100 minutos, sin pasarse de lo que le queda a la corrida antes de lo que se guarda para el final.
@@ -129,6 +146,9 @@ def test_la_corrida_entera_deja_lo_mismo_que_la_nube_y_borra_lo_pesado(falsos, t
     assert veredicto["entrega"]["subida"] == {"estado": "sin clave"}
     assert veredicto["entrega"]["liviano"] == {"estado": "ok"}
     assert veredicto["entrega"]["excel_por_sucursal"]["archivos"] == 5  # Disco, Devoto, Ta-Ta, El Dorado, FarmaShop
+    assert veredicto["entrega"]["control_de_precios"] == {"estado": "ok", "cadenas": len(vs.CADENAS)}
+    assert all(r["linea"].endswith("; precios iguales a la web: 1 de 1")
+               for r in veredicto["cadenas"] if r["resultado"] == vs.COMPLETA)
     # El resumen y el liviano, guardados; sin subida no hay links ni bloque del mail.
     resumen = almacen.leer_json(alm.clave(FECHA, "resumen"))
     assert resumen["total_productos"] == 3 + 3 + 2 + 2 + 10 and resumen["fallaron"] == []
@@ -155,6 +175,22 @@ def test_el_resumen_y_el_liviano_se_guardan_apenas_estan(falsos, monkeypatch, tm
     assert almacen.leer_json(alm.clave(FECHA, "resumen"))["total_productos"] == 20
     assert almacen.leer(alm.clave(FECHA, "liviano"))[:2] == b"PK"
     assert almacen.leer(alm.clave(FECHA, "veredicto")) is None
+
+
+def test_si_el_control_de_precios_no_se_puede_hacer_lo_demas_sigue_y_el_veredicto_lo_dice(falsos, tmp_path):
+    codigos = falsos[1]
+    codigos["control"] = 124   # pasó su tope
+    trabajo = tmp_path / "trabajo"
+    estado = pe.correr(FECHA, trabajo, alm.AlmacenLocal(tmp_path / "storage"))
+    assert estado["pasos"]["control"]["rc"] == 124 and estado["estado"] == "terminada"
+    assert estado["pasos"]["por_sucursal"]["rc"] == 0 and "veredicto" in estado["guardados"]
+    assert "!!! no se pudo hacer el control de precios (ver control_de_precios.log)" in \
+        (trabajo / "corrida.log").read_text(encoding="utf-8")
+    veredicto = pe._leer_json(trabajo / "veredicto.json")
+    assert veredicto["entrega"]["control_de_precios"] == {"estado": "falló"}
+    # Sin el control, el veredicto es el de siempre: ni motivos de precios ni «iguales a la web».
+    assert not any(m["tipo"] == "precio_web" for r in veredicto["cadenas"] for m in r["motivos"])
+    assert all("precios iguales" not in r["linea"] for r in veredicto["cadenas"])
 
 
 def test_con_la_clave_sube_los_excel_y_guarda_los_links_y_el_bloque_del_mail(falsos, tmp_path):

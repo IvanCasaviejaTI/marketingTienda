@@ -22,10 +22,17 @@ referencia de su lista; nunca una fija):
 - FarmaShop y Botiga (Magento, el mismo servidor): el filtro por SKU de su
   GraphQL no devuelve nada, pero la búsqueda por SKU sí, y se pueden mandar 10
   búsquedas en un pedido (su tope de alias). Mosca (otro Magento, 07/12/2026),
-  igual: también acepta 10.
+  igual: también acepta 10. Pigalle (09/12/2026), igual: 10 SKU en ~3 s,
+  todos encontrados; antes no se podía, porque su búsqueda en vivo no traía
+  el SKU (live_search.buscar_pigalle).
 - Farmacity (VTEX, un solo precio para todo el país): el catálogo viejo
   (/api/catalog_system/pub/products/search) con `fq=skuId:` repetido, de a 50,
   y el mismo parser que la búsqueda en vivo y el scrapeo de los lunes.
+- Electrohogar (WooCommerce, 09/12/2026): la Store API con `include=` (los ids,
+  de a 100). No carga SKU: su código es el id del producto, el mismo del
+  scrapeo de los lunes. Su búsqueda no encuentra algunos productos por su
+  nombre entero (4 de 15 en el control de ese día; hay dos «HORNO DE EMPOTRAR
+  – SMARTLIFE»): por el id, sí.
 
 Cada par vuelve como lo devolvería chequear_item (watchlist_service.py): el
 ProductRecord si está en la sucursal del ítem; EN_OTRA_SUCURSAL si la cadena
@@ -50,8 +57,8 @@ from . import eldorado_rest as eldorado
 from . import gdu_rest as gdu
 from . import tata_graphql as tata
 from .adapters import ProductRecord
-from .live_search import (FARMACITY_BASE, _MOSCA_BASE, campos_moneda_magento, moneda_magento_item,
-                          registros_farmacity, sufijo_magento)
+from .live_search import (ELECTROHOGAR_BASE, FARMACITY_BASE, _MOSCA_BASE, _PIGALLE_BASE, campos_moneda_magento,
+                          moneda_magento_item, registro_woocommerce, registros_farmacity, sufijo_magento)
 
 log = logging.getLogger(__name__)
 
@@ -72,15 +79,18 @@ _LOTE_VTEX = 100          # la simulación acepta 300 («el carrito alcanzó el 
 _LOTE_REFID = 50          # el buscador del catálogo devuelve 50 productos por página
 _LOTE_MAGENTO = 10        # «Max Aliases in query should be 10»
 _LOTE_VTEX_CATALOGO = 50  # el catálogo viejo de VTEX devuelve 50 por página
+_LOTE_WOOCOMMERCE = 100   # la Store API devuelve hasta 100 por página
 
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 _JSON = {"User-Agent": _UA, "Accept": "application/json", "Content-Type": "application/json"}
 
 _MIEMBROS_DE_GDU = ("Disco", "Devoto", "Geant")
 _MAGENTO = {"FarmaShop": "https://tienda.farmashop.com.uy", "Botiga": "https://botiga.farmashop.com.uy",
-            "Mosca": _MOSCA_BASE}
+            "Mosca": _MOSCA_BASE, "Pigalle": _PIGALLE_BASE}
 # Las VTEX de un solo precio: se piden al catálogo por skuId (_lote_vtex_catalogo).
 _VTEX_CATALOGO = {"Farmacity": (FARMACITY_BASE, registros_farmacity)}
+# Las WooCommerce cuyo código es el id del producto (_lote_woocommerce).
+_WOOCOMMERCE = {"Electrohogar": ELECTROHOGAR_BASE}
 
 
 @dataclass(frozen=True)
@@ -145,6 +155,8 @@ def sitio_para(tienda: str, codigo: str | None, sucursal_id: str | None) -> str 
         return "GDU" if codigo.isdigit() and sucursal_id else None
     if tienda in _VTEX:
         return tienda if sucursal_id in _VTEX[tienda].sucursales else None
+    if tienda in _WOOCOMMERCE:
+        return tienda if codigo.isdigit() else None
     if tienda in _MAGENTO or tienda in _VTEX_CATALOGO:
         return tienda
     return None
@@ -402,7 +414,7 @@ _MAGENTO_CAMPOS = ("items { name sku url_key price_range { minimum_price { "
 
 
 def _lote_magento(tienda: str, pares: list[Par], sesion: requests.Session, cache_dir: Path) -> Respuesta:
-    """Hasta 10 SKU de FarmaShop, Botiga o Mosca: una búsqueda por SKU, todas en un
+    """Hasta 10 SKU de FarmaShop, Botiga, Mosca o Pigalle: una búsqueda por SKU, todas en un
     pedido (con alias). Un solo precio para todo el país: el que no vuelve no
     está (None)."""
     base = _MAGENTO[tienda]
@@ -452,6 +464,27 @@ def _lote_vtex_catalogo(tienda: str, pares: list[Par], sesion: requests.Session,
     return {(c, s): por_sku.get(c) for c, s in pares}
 
 
+# ── Electrohogar (WooCommerce) ────────────────────────────────────────────────
+
+def _lote_woocommerce(tienda: str, pares: list[Par], sesion: requests.Session, cache_dir: Path) -> Respuesta:
+    """Hasta 100 productos de una WooCommerce por su id (`include=`), con el mismo
+    parser que la búsqueda en vivo. Sin cabeceras propias, como la búsqueda: el
+    firewall de estos sitios (Wordfence) le contesta 403 a un GET con
+    «Content-Type: application/json». Solo vale el producto cuyo código (su SKU
+    o, si no tiene, su id) es el del ítem; el que no vuelve no está (None)."""
+    base = _WOOCOMMERCE[tienda]
+    codigos = list(dict.fromkeys(c for c, _ in pares))
+    r = requests.get(f"{base}/wp-json/wc/store/v1/products", timeout=20,
+                     params={"include": ",".join(codigos), "per_page": len(codigos)})
+    r.raise_for_status()
+    por_codigo = {}
+    for item in r.json() or []:
+        rec = registro_woocommerce(item, tienda, base)
+        if rec is not None:
+            por_codigo[rec.sku] = replace(rec, relevancia=100.0)
+    return {(c, s): por_codigo.get(c) for c, s in pares}
+
+
 # ── Por sitio ─────────────────────────────────────────────────────────────────
 
 @dataclass(frozen=True)
@@ -460,8 +493,8 @@ class _Sitio:
     # Cómo se agrupa antes de partir en lotes: por la sucursal de cada ítem
     # (Ta-Ta, El Dorado: el precio se pide al vendedor de esa sucursal), por
     # producto (GDU: un pedido trae todas las sucursales del producto, y cada
-    # ítem toma la suya) o nada (FarmaShop, Botiga, Mosca y Farmacity: un precio
-    # para todo el país).
+    # ítem toma la suya) o nada (FarmaShop, Botiga, Mosca, Pigalle, Farmacity y
+    # Electrohogar: un precio para todo el país).
     agrupar: str
     pedir: Callable[[list[Par], requests.Session, Path], Respuesta]
     # Para los _FALTA de todos los lotes: ¿en otra sucursal o en ninguna?
@@ -477,7 +510,9 @@ SITIOS: dict[str, _Sitio] = {
     "FarmaShop": _Sitio(_LOTE_MAGENTO, "", lambda p, s, d: _lote_magento("FarmaShop", p, s, d)),
     "Botiga": _Sitio(_LOTE_MAGENTO, "", lambda p, s, d: _lote_magento("Botiga", p, s, d)),
     "Mosca": _Sitio(_LOTE_MAGENTO, "", lambda p, s, d: _lote_magento("Mosca", p, s, d)),
+    "Pigalle": _Sitio(_LOTE_MAGENTO, "", lambda p, s, d: _lote_magento("Pigalle", p, s, d)),
     "Farmacity": _Sitio(_LOTE_VTEX_CATALOGO, "", lambda p, s, d: _lote_vtex_catalogo("Farmacity", p, s, d)),
+    "Electrohogar": _Sitio(_LOTE_WOOCOMMERCE, "", lambda p, s, d: _lote_woocommerce("Electrohogar", p, s, d)),
 }
 
 
