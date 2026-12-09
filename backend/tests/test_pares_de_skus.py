@@ -89,9 +89,15 @@ CADENAS = {
 }
 
 
-def _buscador(llamadas: list):
+# Si cada búsqueda de mentira se hizo como tanda (r._busqueda_de_tanda).
+_DE_TANDA: list = []
+
+
+def _buscador(llamadas: list, de_tanda: list | None = None):
     async def buscar(termino, cadena):
         llamadas.append((termino, cadena))
+        if de_tanda is not None:
+            de_tanda.append(r._busqueda_de_tanda.get())
         return [dict(x) for x in CADENAS.get((termino, cadena), [])]
     return buscar
 
@@ -317,6 +323,7 @@ def cadenas_de_mentira(monkeypatch):
     """Las cadenas, las fotos y Doña Tina, de mentira: si alguien llama a Doña
     Tina, queda anotado (y la prueba falla)."""
     llamadas, dona_tina = [], []
+    _DE_TANDA.clear()
 
     async def foto(url, sku=None, nombre=None):
         return f"https://fotos.prueba/{sku}.jpg"
@@ -329,7 +336,7 @@ def cadenas_de_mentira(monkeypatch):
         dona_tina.append("mirar")
         raise AssertionError("Doña Tina no se tiene que llamar")
 
-    monkeypatch.setattr(r, "buscar_en_una", _buscador(llamadas))
+    monkeypatch.setattr(r, "buscar_en_una", _buscador(llamadas, _DE_TANDA))
     monkeypatch.setattr(r, "foto_de_publicacion", foto)
     monkeypatch.setattr(r, "_preguntar_a_dona_tina", preguntar)
     monkeypatch.setattr(r, "mirar_con_dona_tina", mirar)
@@ -388,6 +395,8 @@ def test_busca_en_vivo_confirma_lo_seguro_y_deja_lo_dudoso_para_revisar(cadenas_
         assert ("7777", "Ta-Ta") in llamadas
         assert (await _pares_de(d, coca["watchlist_id"], "34899"))["Ta-Ta"]["como"] == "ficha"
         assert dona_tina == []
+        # Todo lo que buscó «Buscar pares» fue como tanda (con sus turnos).
+        assert _DE_TANDA and all(_DE_TANDA)
     correr(prueba)
 
 
@@ -514,3 +523,115 @@ def test_un_pedido_tiene_tope(cadenas_de_mentira, monkeypatch):
                 Watchlist.user_id == d.santi.id, Watchlist.nombre == "Pares 09/12"))).first()
         assert creada is None
     correr(prueba)
+
+
+# ── La tanda no les saca los turnos a las personas ───────────────────────────
+
+def test_la_tanda_usa_dos_turnos_y_las_personas_no_esperan_detras(monkeypatch):
+    """De los 4 turnos de búsqueda del servidor, una tanda de «Buscar pares»
+    usa como mucho 2; las personas entran enseguida en los otros y, si están
+    todos ocupados, el próximo que se libera es de la persona, no de la
+    tanda que espera."""
+    import threading
+    import time
+
+    from app.services.scraper import live_search as ls
+
+    turnos = ls._Turnos(ls.BUSQUEDAS_A_LA_VEZ, ls.TANDA_A_LA_VEZ)
+    monkeypatch.setattr(ls, "_turnos", turnos)
+    assert (ls.BUSQUEDAS_A_LA_VEZ, ls.TANDA_A_LA_VEZ) == (4, 2)
+    adentro, lock = [], threading.Lock()
+
+    def busqueda(quien, soltar):
+        with lock:
+            adentro.append((quien, soltar))
+        soltar.wait(5)
+        return []
+
+    def lanzar(quien, tanda):
+        soltar = threading.Event()
+        h = threading.Thread(target=ls._con_turno, args=(busqueda, (quien, soltar), False, tanda))
+        h.start()
+        return h, soltar
+
+    def esperar(condicion):
+        hasta = time.monotonic() + 2
+        while not condicion() and time.monotonic() < hasta:
+            time.sleep(0.01)
+        assert condicion()
+
+    hilos = [lanzar(f"tanda{n}", True) for n in range(4)]
+    esperar(lambda: len(adentro) == 2)
+    time.sleep(0.1)
+    assert len(adentro) == 2 and turnos.en_uso_tanda == 2       # las otras dos de la tanda esperan
+    hilos += [lanzar(f"persona{n}", False) for n in range(2)]
+    esperar(lambda: len(adentro) == 4)                           # las personas entran enseguida
+    assert sorted(q for q, _ in adentro[2:]) == ["persona0", "persona1"]
+    hilos.append(lanzar("persona2", False))
+    esperar(lambda: turnos.personas_esperando == 1)              # los 4 ocupados: espera
+    adentro[0][1].set()                                          # termina una de la tanda...
+    esperar(lambda: len(adentro) == 5)
+    assert adentro[4][0] == "persona2"                           # ...y el turno es de la persona
+    for _, soltar in hilos:
+        soltar.set()
+    for h, _ in hilos:
+        h.join(5)
+    assert (turnos.en_uso, turnos.en_uso_tanda, turnos.personas_esperando) == (0, 0, 0)
+    assert len(adentro) == 7
+
+
+def test_gemelos_de_la_tanda_de_a_dos_y_la_persona_no_espera(monkeypatch):
+    """Lo mismo en «Buscar gemelos»: con como_tanda espera con su propio
+    semáforo (2 a la vez) y una persona que busca en el medio no queda detrás."""
+    cat = _catalogo()
+    a_la_vez = {"tanda": 0, "maximo": 0}
+
+    async def buscar(termino, cadena):
+        if r._busqueda_de_tanda.get():
+            a_la_vez["tanda"] += 1
+            a_la_vez["maximo"] = max(a_la_vez["maximo"], a_la_vez["tanda"])
+            await asyncio.sleep(0.05)
+            a_la_vez["tanda"] -= 1
+        else:
+            await asyncio.sleep(0.01)
+        return []
+
+    monkeypatch.setattr(r, "buscar_en_una", buscar)
+    cadenas = ["Ta-Ta", "ElDorado", "GDU", "FarmaShop", "Mosca", "DIMM", "Fama", "AMV"]
+
+    async def prueba():
+        loop = asyncio.get_running_loop()
+
+        async def tanda():
+            with r.como_tanda():
+                return await r.buscar_gemelos(cat.por_sku["306915"], cadenas, usar_ia=False, cat=cat)
+
+        inicio = loop.time()
+        en_curso = asyncio.create_task(tanda())
+        await asyncio.sleep(0.02)
+        persona = loop.time()
+        await r.buscar_gemelos(cat.por_sku["34888"], cadenas, usar_ia=False, cat=cat)
+        persona = loop.time() - persona
+        await en_curso
+        return persona, loop.time() - inicio
+
+    persona, tanda = asyncio.run(prueba())
+    assert a_la_vez["maximo"] == 2
+    assert persona < tanda / 3     # no esperó a que terminara la tanda
+
+
+def test_la_foto_de_la_pagina_primero_en_la_cabeza():
+    """La foto de una página se lee en un hilo y el og:image se busca primero
+    en <head> (sobre una página entera de 2 MB tardaba ~80 ms); si no está,
+    la de los datos del producto (JSON-LD) y, si tampoco, el og:image de más
+    abajo, como antes."""
+    relleno = "<div>" + "x" * 50_000 + "</div>"
+    cabeza = '<html><head><meta property="og:image" content="https://f.uy/1.jpg?a=1&amp;b=2"></head>'
+    assert r._foto_de_la_pagina((cabeza + relleno).encode(), None) == "https://f.uy/1.jpg?a=1&b=2"
+    gdu = ('<html><head><meta property="og:image" content=""></head><body>' + relleno
+           + '<script type="application/ld&#x2B;json">{"@type": "Product", "sku": "7", "image": "https://g.uy/7.jpg"}'
+           "</script></body></html>")
+    assert r._foto_de_la_pagina(gdu.encode(), "7") == "https://g.uy/7.jpg"
+    abajo = "<HTML><HEAD></HEAD><body>" + relleno + '<meta content="https://f.uy/2.jpg" property="og:image"></body>'
+    assert r._foto_de_la_pagina(abajo.encode(), None) == "https://f.uy/2.jpg"
+    assert r._foto_de_la_pagina(b"<html>nada</html>", None) is None
