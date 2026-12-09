@@ -32,7 +32,7 @@ const CATEGORIA_KEYS: Record<string, string> = {
 // Cadenas consultadas por defecto — debe reflejar _CADENAS_DEFAULT en
 // backend/app/services/scraper/live_search.py. LOi queda fuera de esta lista
 // a propósito (ver comentario junto a sourceCadenas en el componente).
-const CADENAS_DEFAULT = ["Ta-Ta", "ElDorado", "GDU", "FarmaShop", "Botiga", "Pigalle", "Fama", "Stienda", "CoverCompany", "DIMM", "Electrohogar", "Zona Tecno", "AMV", "Estación Hogar", "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino"];
+const CADENAS_DEFAULT = ["Ta-Ta", "ElDorado", "GDU", "FarmaShop", "Botiga", "Pigalle", "Fama", "Stienda", "CoverCompany", "DIMM", "Electrohogar", "Zona Tecno", "AMV", "Estación Hogar", "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino", "Super en Casa", "Sodimac"];
 const CADENAS_TODAS    = [...CADENAS_DEFAULT, "LOi"];
 
 // Una fila de la lista de resultados — puede representar varias sucursales
@@ -452,7 +452,7 @@ export default function PreciosPage() {
   const precioTi = productoTi ? precioActualTi(productoTi) : null;
   const resumen = solo?.respuesta ? resumenSolo(solo.respuesta) : null;
   const etiquetas = (lista: string[]) => lista.map((c) => CADENA_CONFIG[c]?.label ?? c);
-  // «FarmaShop, Botiga, Pigalle, Fama y 12 más»: con 19 cadenas la lista entera no entra.
+  // «FarmaShop, Botiga, Pigalle, Fama y 14 más»: con 21 cadenas la lista entera no entra.
   const nombresDeCadenas = (lista: string[]) => {
     const { visibles, resto } = listaCorta(etiquetas(lista));
     return visibles.join(", ") + (resto > 0 ? ` ${t("precios.solo.yMas", { count: resto })}` : "");

@@ -83,6 +83,8 @@ CADENAS = [
     ("AMV", "AMV.jsonl", "AMV"),
     ("Fama", "Fama.jsonl", "Fama"),
     ("Estación Hogar", "EstacionHogar.jsonl", "Estación Hogar"),
+    ("Super en Casa", "SuperEnCasa.jsonl", "Super en Casa"),
+    ("Sodimac", "Sodimac.jsonl", "Sodimac"),
 ]
 SIN_SUCURSAL = "Web (precio único)"
 # Lo más que entra en una hoja de Excel (1.048.576 filas, con el encabezado):
@@ -99,12 +101,20 @@ def _slug(texto: str) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "_", t).strip("_") or "x"
 
 
+def link_sin_consulta(url: str | None) -> str:
+    """El link sin lo que va después de «?» (el ?sc= de GDU): la sucursal ya está en su columna, y
+    así es el mismo texto en todas. Lo que va después de «#» queda: en Super en Casa (09/12/2026)
+    es la tienda abierta en su local («…/#/redirectTo?empresa=2049&local=1&articulo=…»), y sin eso
+    el link no lleva a ningún lado."""
+    base, numeral, fragmento = (url or "").partition("#")
+    return base.split("?")[0] + numeral + fragmento
+
+
 def _fila(reg: dict) -> list:
-    """Lo que va al Excel de una fila del JSONL. El link va sin ?sc= (la
-    sucursal ya está en su columna): así es el mismo texto en todas."""
+    """Lo que va al Excel de una fila del JSONL (el link, con link_sin_consulta)."""
     return [reg.get("sucursal") or SIN_SUCURSAL, reg.get("sku"), reg.get("barcode"), reg.get("nombre"),
             reg.get("marca"), reg.get("categoria"), reg.get("moneda") or "UYU",
-            reg.get("precio"), reg.get("precio_lista"), (reg.get("url") or "").split("?")[0]]
+            reg.get("precio"), reg.get("precio_lista"), link_sin_consulta(reg.get("url"))]
 
 
 def _clave(fila: list) -> tuple:

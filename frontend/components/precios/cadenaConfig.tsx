@@ -27,9 +27,12 @@ export const CADENA_CONFIG: Record<string, { bg: string; dot: string; label: str
   "ElClon":         { bg: "bg-red-800/10 text-red-800 dark:text-red-300",          dot: "bg-red-800",     label: "El Clon",        border: "border-l-red-800",     hex: "#991b1b" },
   "Mosca":          { bg: "bg-stone-500/10 text-stone-600 dark:text-stone-400",    dot: "bg-stone-500",   label: "Mosca",          border: "border-l-stone-500",   hex: "#78716c" },
   "Divino":         { bg: "bg-amber-800/10 text-amber-800 dark:text-amber-300",    dot: "bg-amber-800",   label: "Divino",         border: "border-l-amber-800",   hex: "#92400e" },
+  // Las dos del 09/12/2026, también en tonos oscuros.
+  "Super en Casa":  { bg: "bg-sky-800/10 text-sky-800 dark:text-sky-300",          dot: "bg-sky-800",     label: "Super en Casa",  border: "border-l-sky-800",     hex: "#075985" },
+  "Sodimac":        { bg: "bg-indigo-800/10 text-indigo-800 dark:text-indigo-300", dot: "bg-indigo-800",  label: "Sodimac",        border: "border-l-indigo-800",  hex: "#3730a3" },
 };
 
-// Agrupación usada para ordenar los chips de filtro en /precios — con 19
+// Agrupación usada para ordenar los chips de filtro en /precios — con 21
 // cadenas sueltas es difícil escanear, agrupadas por rubro se entiende de un vistazo.
 // Mosca (papelería y juguetería) no tiene rubro con otras: va en «Otros».
 export const CADENA_CATEGORIA: Record<string, string> = {
@@ -42,6 +45,7 @@ export const CADENA_CATEGORIA: Record<string, string> = {
   "Zona Tecno": "Electrónica", "AMV": "Electrónica", "Estación Hogar": "Electrónica",
   "Farmacity": "Farmacia", "SanRoque": "Farmacia",
   "ElClon": "Hogar", "Divino": "Hogar",
+  "Super en Casa": "Supermercados", "Sodimac": "Hogar",
 };
 
 export function CadenaBadge({ tienda }: { tienda: string }) {

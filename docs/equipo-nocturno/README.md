@@ -197,7 +197,9 @@ tenemos»). Desde el 09/12/2026 baja las **22 cadenas** de Buscar precios
 (Ivan: «el día de mañana yo diga "hoy quiero hacer un scrapeo total" y lo
 haga por mi cuenta… todos los lunes se va a hacer solo»): Botiga, separada de
 FarmaShop; DIMM, Stienda, Zona Tecno y AMV; y Fama y Estación Hogar, página por
-página. Son los mismos scripts de siempre, cadena por cadena; lo que deja
+página. Y dos más, del pedido de Ivan del mismo día: **Super en Casa** (la tienda
+en línea de muchos supermercados, cada local habilitado como una sucursal: ~218.000
+filas) y **Sodimac**; son 24. Son los mismos scripts de siempre, cadena por cadena; lo que deja
 (el resumen, el veredicto, los links, el bloque de archivos y el Excel
 liviano) lo baja la rutina «Escuadrón Lechuza: precios de la semana» con la
 cuenta de Valentina (`backend/scripts/plataforma_precios.py`, permiso

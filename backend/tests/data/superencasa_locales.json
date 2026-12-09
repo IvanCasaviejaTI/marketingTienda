@@ -1,0 +1,221 @@
+{
+ "totalCount": 12,
+ "result": [
+  {
+   "codigoEmpresa": 2049,
+   "codigoLocal": 1,
+   "nombre": "Super Liro 1",
+   "ciudadApiDTO": {
+    "codigo": 47058,
+    "descripcion": "Montevideo"
+   },
+   "departamentoApiDTO": {
+    "codigo": 3989,
+    "descripcion": "Montevideo",
+    "codigoPais": null
+   },
+   "habilitado": true,
+   "estaCerrado": false,
+   "cerradoHasta": null,
+   "cerradoDesde": null
+  },
+  {
+   "codigoEmpresa": 2049,
+   "codigoLocal": 3,
+   "nombre": "Super Liro 3",
+   "ciudadApiDTO": {
+    "codigo": 47058,
+    "descripcion": "Montevideo"
+   },
+   "departamentoApiDTO": {
+    "codigo": 3989,
+    "descripcion": "Montevideo",
+    "codigoPais": null
+   },
+   "habilitado": true,
+   "estaCerrado": false,
+   "cerradoHasta": null,
+   "cerradoDesde": null
+  },
+  {
+   "codigoEmpresa": 2049,
+   "codigoLocal": 4,
+   "nombre": "Super Liro 4",
+   "ciudadApiDTO": {
+    "codigo": 47058,
+    "descripcion": "Montevideo"
+   },
+   "departamentoApiDTO": {
+    "codigo": 3989,
+    "descripcion": "Montevideo",
+    "codigoPais": null
+   },
+   "habilitado": false,
+   "estaCerrado": false,
+   "cerradoHasta": null,
+   "cerradoDesde": null
+  },
+  {
+   "codigoEmpresa": 6504,
+   "codigoLocal": 4,
+   "nombre": "La Veneciana 3",
+   "ciudadApiDTO": {
+    "codigo": 47058,
+    "descripcion": "Montevideo"
+   },
+   "departamentoApiDTO": {
+    "codigo": 3989,
+    "descripcion": "Montevideo",
+    "codigoPais": null
+   },
+   "habilitado": true,
+   "estaCerrado": false,
+   "cerradoHasta": null,
+   "cerradoDesde": null
+  },
+  {
+   "codigoEmpresa": 2012,
+   "codigoLocal": 1,
+   "nombre": "Supermercado Don Pepe",
+   "ciudadApiDTO": {
+    "codigo": 47058,
+    "descripcion": "Montevideo"
+   },
+   "departamentoApiDTO": {
+    "codigo": 3989,
+    "descripcion": "Montevideo",
+    "codigoPais": null
+   },
+   "habilitado": true,
+   "estaCerrado": false,
+   "cerradoHasta": null,
+   "cerradoDesde": null
+  },
+  {
+   "codigoEmpresa": 2143,
+   "codigoLocal": 1,
+   "nombre": "Multi Eco",
+   "ciudadApiDTO": {
+    "codigo": 47058,
+    "descripcion": "Montevideo"
+   },
+   "departamentoApiDTO": {
+    "codigo": 3989,
+    "descripcion": "Montevideo",
+    "codigoPais": null
+   },
+   "habilitado": true,
+   "estaCerrado": true,
+   "cerradoHasta": "15-12-2026 08:00",
+   "cerradoDesde": null
+  },
+  {
+   "codigoEmpresa": 2038,
+   "codigoLocal": 1,
+   "nombre": "SUPERMERCADO LA CHACRA",
+   "ciudadApiDTO": {
+    "codigo": 47058,
+    "descripcion": "Montevideo"
+   },
+   "departamentoApiDTO": {
+    "codigo": 3989,
+    "descripcion": "Montevideo",
+    "codigoPais": null
+   },
+   "habilitado": true,
+   "estaCerrado": true,
+   "cerradoHasta": "31-12-2300 00:00",
+   "cerradoDesde": null
+  },
+  {
+   "codigoEmpresa": 63449,
+   "codigoLocal": 1,
+   "nombre": "TAMISUR SAUCE",
+   "ciudadApiDTO": {
+    "codigo": 48318,
+    "descripcion": "Sauce"
+   },
+   "departamentoApiDTO": {
+    "codigo": 3981,
+    "descripcion": "Canelones",
+    "codigoPais": null
+   },
+   "habilitado": true,
+   "estaCerrado": false,
+   "cerradoHasta": null,
+   "cerradoDesde": null
+  },
+  {
+   "codigoEmpresa": 2026,
+   "codigoLocal": 3,
+   "nombre": "Supermercado Salinas 3",
+   "ciudadApiDTO": {
+    "codigo": 48447,
+    "descripcion": "Salinas"
+   },
+   "departamentoApiDTO": {
+    "codigo": 3981,
+    "descripcion": "Canelones",
+    "codigoPais": null
+   },
+   "habilitado": true,
+   "estaCerrado": false,
+   "cerradoHasta": null,
+   "cerradoDesde": null
+  },
+  {
+   "codigoEmpresa": 8062,
+   "codigoLocal": 215,
+   "nombre": "Super Rodi",
+   "ciudadApiDTO": {
+    "codigo": 48315,
+    "descripcion": "Parque del Plata"
+   },
+   "departamentoApiDTO": {
+    "codigo": 3981,
+    "descripcion": "Canelones",
+    "codigoPais": null
+   },
+   "habilitado": true,
+   "estaCerrado": false,
+   "cerradoHasta": null,
+   "cerradoDesde": null
+  },
+  {
+   "codigoEmpresa": 9544,
+   "codigoLocal": 1,
+   "nombre": "Super Lucho",
+   "ciudadApiDTO": {
+    "codigo": 48569,
+    "descripcion": "Soca"
+   },
+   "departamentoApiDTO": {
+    "codigo": 3981,
+    "descripcion": "Canelones",
+    "codigoPais": null
+   },
+   "habilitado": true,
+   "estaCerrado": false,
+   "cerradoHasta": null,
+   "cerradoDesde": null
+  },
+  {
+   "codigoEmpresa": 7853,
+   "codigoLocal": 1,
+   "nombre": "AHORRO EXPRESS JUAN LACAZE",
+   "ciudadApiDTO": {
+    "codigo": 47049,
+    "descripcion": "Juan Lacaze"
+   },
+   "departamentoApiDTO": {
+    "codigo": 3983,
+    "descripcion": "Colonia",
+    "codigoPais": null
+   },
+   "habilitado": true,
+   "estaCerrado": false,
+   "cerradoHasta": null,
+   "cerradoDesde": null
+  }
+ ]
+}

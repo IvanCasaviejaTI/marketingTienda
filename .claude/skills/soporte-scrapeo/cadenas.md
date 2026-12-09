@@ -4,14 +4,15 @@ Lo que se sabe de cada una, del código de `backend/scripts/scrapeo_total.py` y
 `backend/app/services/scraper/`. Cuando aprendas algo nuevo de una cadena, sumalo acá con la fecha, en el
 mismo PR del arreglo.
 
-Desde el 09/12/2026 son las 22 de Buscar precios (GDU son Disco, Devoto y Géant): las claves de los
+Desde el 09/12/2026 son las 24 de Buscar precios (GDU son Disco, Devoto y Géant): las claves de los
 lunes son `GDU Ta-Ta ElDorado LOi FarmaShop Pigalle Electrohogar CoverCompany Farmacity SanRoque ElClon
-Mosca Divino Botiga DIMM Stienda ZonaTecno AMV Fama EstacionHogar` (sin espacios: el `.sh` las separa por
-espacio). Las filas llevan el nombre de Buscar precios («Zona Tecno», «Estación Hogar»).
+Mosca Divino Botiga DIMM Stienda ZonaTecno AMV Fama EstacionHogar SuperEnCasa Sodimac` (sin espacios: el
+`.sh` las separa por espacio). Las filas llevan el nombre de Buscar precios («Zona Tecno», «Estación
+Hogar», «Super en Casa»).
 
 Los topes de tiempo están en `precios_de_la_semana.sh`: GDU 60 min, FarmaShop 90, El Dorado 45, El Clon
-40, Ta-Ta 30, San Roque 30, Mosca 30, Fama 30, Estación Hogar 30 y el resto 20 (en el servidor,
-`TOPES_MIN` de `precios_en_la_plataforma.py`: los mismos, salvo GDU 100).
+40, Super en Casa 40, Ta-Ta 30, San Roque 30, Mosca 30, Fama 30, Estación Hogar 30, Sodimac 30 y el resto
+20 (en el servidor, `TOPES_MIN` de `precios_en_la_plataforma.py`: los mismos, salvo GDU 100).
 
 Lo que cada bajada deja en `resumen.json` (lo que lee el veredicto): `cobertura` (`publica`, lo que el
 sitio dice que tiene, `null` si no se pudo leer; `vistos` y `con_precio`, en la misma unidad),
@@ -19,9 +20,9 @@ sitio dice que tiene, `null` si no se pudo leer; `vistos` y `con_precio`, en la 
 que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra` (lo propio de GDU, de
 FarmaShop y Botiga y de Fama y Estación Hogar), `estado`, `error`, `segundos` y `limitada`. Las pruebas
 de cada bajada, con sitios falsos, están en `tests/test_cobertura_scrapeo.py`,
-`tests/test_scrapeo_magento.py`, `tests/test_cadenas_nuevas.py` (las cinco del 07/12/2026) y
-`tests/test_las_22_cadenas.py` (las siete del 09/12/2026), con respuestas guardadas de cada sitio en
-`tests/data/`.
+`tests/test_scrapeo_magento.py`, `tests/test_cadenas_nuevas.py` (las cinco del 07/12/2026),
+`tests/test_las_22_cadenas.py` (las siete del 09/12/2026) y `tests/test_super_en_casa_y_sodimac.py`,
+con respuestas guardadas de cada sitio en `tests/data/`.
 
 ## GDU: Disco, Devoto y Géant
 
@@ -369,8 +370,68 @@ de cada bajada, con sitios falsos, están en `tests/test_cobertura_scrapeo.py`,
 - **Prueba chica (2 consultas):** el `sitemap.xml` (cuántos `/catalogo/`) y una página de producto con
   `producto_php`.
 
+## Super en Casa (Scanntech: cada local es una sucursal)
+
+- **Código:** `bajar_superencasa`; la API está en `live_search.py` (sección «Super en Casa»: `locales_superencasa`,
+  `local_abierto`, `articulos_de_local`, `registro_superencasa`, `articulos_por_codigo`). El chequeo diario
+  va en lote por local (`por_codigo._lote_superencasa`) y por el link (`POR_LINK`).
+- **API:** la de la app de Scanntech (`https://superencasa.com.uy/products-app-en-casa/v4/super-en-casa/`),
+  sin login (el 09/12/2026):
+  - `locales/entrega-local?pais=233`: los locales (71 de 55 empresas; 59 habilitados). Cada uno con
+    `codigoEmpresa`, `codigoLocal`, `nombre`, ciudad, `habilitado`, `estaCerrado` y `cerradoHasta`.
+    `locales/entrega-domicilio` pide un punto y no trae ninguno que no esté en esta (34 puntos probados).
+  - `articulos/search?empresa&local&page&size&visible=true` (Elastic): de 0, hasta 200 por página (con 300,
+    HTTP 500), `totalElements` y `totalPages`; con `descripcion`, busca (trae lo que tiene alguna de las
+    palabras). `articulos?…` es el listado de antes de Elastic, agrupado por categoría: busca la frase
+    entera y tarda ~13 s por página de 200. **El 09/12/2026 Elastic estuvo caído más de una hora (HTTP 500,
+    «Ha ocurrido un error inesperado al obtener articulos») mientras todo lo demás andaba**:
+    `articulos_de_local` pasa al listado de antes con un 5xx.
+  - `articulos/por-codigos-articulos?empresa&local&codigos=a,b`: por número (~5 s cada 50).
+    `articulos/codigos-barras/…` pide login: no se usa.
+- **Qué es cada cosa:** el SKU es el `artCodigo` (el del catálogo de Scanntech: el mismo en casi todas las
+  empresas, Prisma tiene los suyos; nunca repetido en un local). El precio es el de la oferta si tiene (con
+  el de siempre tachado), como la app (`precio_superencasa`). El código de barras, el del modelo del
+  catálogo o, si no tiene, el del nombre de la foto (`codigo_de_barras_superencasa`: la foto a veces es la de
+  otro producto). Los que se llaman «INACTIVO» no son fila. La sucursal: «Super Liro 1 (Montevideo)»; el
+  `sucursal_id`, «2049-1». El link abre la tienda en su local (no hay página por producto).
+- **Locales:** se bajan los habilitados y abiertos (`local_abierto`). «Cerrado» puede ser por la noche («hasta
+  las 08:00», «por hoy»): ese se baja; el cerrado hasta nuevo aviso (`cerradoHasta` en 2300) o por más de 48
+  h, no. `extra` dice cuántos hay, los sin habilitar y los cerrados.
+- **Trampa:** sin orden, la búsqueda cambia el orden entre páginas: Super Liro 1 entera dio 9.680 distintos de
+  9.735. Ordenada por nombre (`sort=NOMBRE&direction=ASC`), los 9.735. El listado de antes no ordena.
+- **Topes:** de a dos locales, 0,3 s entre páginas, tres intentos por página. ~1.100 páginas por semana
+  (~218.000 filas; dos locales con 13.471 artículos, 54 s desde una PC). Tope de tiempo: 40 min.
+- **Cómo se mide:** por local (`sucursales`): `totalElements` contra los `artCodigo` distintos vistos. Si una
+  vuelta queda debajo del umbral, se repasa el local entero (tres vueltas como mucho).
+- **Prueba chica (3 consultas):** `locales/entrega-local?pais=233`, una página de `articulos/search` de un local
+  (¿500? probá `articulos`) y un `por-codigos-articulos`.
+
+## Sodimac (la API de búsqueda de Falabella)
+
+- **Código:** `bajar_sodimac` y `departamentos_sodimac`; `live_search.precio_sodimac`, `registro_sodimac` y
+  `url_sodimac`. El chequeo diario lo lee por el link (`producto_sodimac`: lo busca por su número, con el
+  mismo buscador; `/product-details?productId=` también anda, de a uno y con otro formato: no se usa).
+- **API:** `https://www.sodimac.com.uy/s/search/v1/souy` (sin login, el 09/12/2026). Buscar: `?q=…&currentpage=N`;
+  una categoría: `/category/products?categoryId=catNNN&categoryName=…&currentpage=N`. **La página va en
+  `currentpage`: con `page` contesta siempre la primera.** 40 por página (no acepta otro tamaño). Los
+  departamentos salen del `__NEXT_DATA__` de la portada (`categoriesMenu.rootCategories`: 9, ~19.000
+  productos sumados); si la portada no los trae, los guardados en `_SODIMAC_DEPARTAMENTOS`.
+- **Precios:** `prices` = [{`type`, `symbol`, `priceWithoutFormatting`, `label`}]. NORMAL solo es el precio;
+  con AB, INTERNET o EVENT, ese es el precio y el NORMAL (label «Normal») el tachado. `$` pesos, `USD`
+  dólares. Ni la zona ni la tienda cambian el precio (probado con las cuatro tiendas).
+- **Trampas:**
+  - El orden por defecto («recomendados») cambia entre páginas: Electrohogar y Climatización (1.150) dio 833
+    distintos en 1.150 filas. Por nombre (`sortBy=variant.name,asc`) salieron 1.148; si queda debajo del
+    umbral, se repasa por precio y por marca.
+  - Un producto puede estar en dos departamentos: una fila por SKU (`skuId`).
+  - Buscar una frase sin sentido trae 1.000 «parecidos»: la búsqueda en vivo pasa por `score_match`.
+- **Cómo se mide:** por departamento (su `pagination.count` contra los distintos vistos en él), sumado.
+- **Topes:** de a dos departamentos, 0,3 s entre páginas. ~480 páginas. Tope de tiempo: 30 min.
+- **Prueba chica (2 consultas):** la portada (`/sodimac-uy`, ¿trae `rootCategories`?) y una página de una
+  categoría con `currentpage=2` (¿cambia `pagination.currentPage`?).
+
 La nube necesita los dominios habilitados: `www.farmacity.com.uy`, `www.sanroque.com.uy`,
 `www.elclon.com.uy`, `www.mosca.com.uy`, `www.divino.com.uy` y, desde el 09/12/2026, `www.dimm.com.uy`,
-`stienda.uy`, `www.zonatecno.com.uy`, `amvstore.com.uy`, `www.fama.com.uy` y `www.estacionhogar.uy`
-(`DOMINIOS` de `veredicto_scrapeo.py`). Botiga va por `botiga.farmashop.com.uy`, que le contesta 403 a
-la nube como FarmaShop.
+`stienda.uy`, `www.zonatecno.com.uy`, `amvstore.com.uy`, `www.fama.com.uy`, `www.estacionhogar.uy`,
+`superencasa.com.uy` y `www.sodimac.com.uy` (`DOMINIOS` de `veredicto_scrapeo.py`). Botiga va por
+`botiga.farmashop.com.uy`, que le contesta 403 a la nube como FarmaShop.
