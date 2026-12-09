@@ -12,7 +12,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import {
   avisosDelLugar, cantidadDe, CUANTOS_PESAN, dondeConviene, esMiSurtido, explicar, itemsEnLaZona, leerCantidad, listaCorta,
-  lugaresDelSurtido, porMedidaDelPar, sinSumar, textoCantidad, textoKm, textoPesos, textoPorcentaje, textoPorMedida,
+  lugaresDelSurtido, porMedidaDelPar, porMedidaDeOpcion, sinSumar, textoCantidad, textoKm, textoPesos, textoPorcentaje, textoPorMedida,
   TIENDA_INGLESA, zonaGuardada, type ItemDelSurtido, type RelacionDelSurtido, type SurtidoEnLaZona, type Traducir,
 } from './canasta'
 
@@ -322,6 +322,22 @@ igual('la cantidad que se escribe', ['2', '1,5', ' 0.25 ', '3.', '.5', '0', '-1'
   [2, 1.5, 0.25, 3, 0.5, null, null, null, null, null])
 igual('la cantidad que se muestra', [textoCantidad(2), textoCantidad(1.5), textoCantidad(0.25)], ['2', '1,5', '0,25'])
 
+console.log('«Buscar parecido»: lo que sale el kilo o el litro de cada opción')
+const deLaOpcion = (nombre: string, tienda: string, precio: number | null, ti = SUPREMA_TI, moneda = 'UYU') => {
+  const m = porMedidaDeOpcion(ti, nombre, tienda, precio, moneda)
+  return m ? conEspacios([textoPorMedida(m, t)])[0] : null
+}
+const SUPREMA_TI = 'Suprema de Pollo GRANJA TRES ARROYOS (kg)'
+igual('la bandeja de 690 g, la de 500 g y la de por kilo (aunque sea igual que la de Tienda)', [
+  deLaOpcion('Suprema De Pollo En Bandeja 690 g', 'Ta-Ta', 440.91), deLaOpcion('Suprema de pollo congelada 500 g', 'Disco', 379),
+  deLaOpcion('Suprema De Pollo Kg', 'ElDorado', 589),
+], ['por kilo: $ 639', 'por kilo: $ 758', 'por kilo: $ 589'])
+igual('sin tamaño, sin precio o en dólares, nada', [deLaOpcion('Suprema', 'Disco', 659),
+  deLaOpcion('Suprema De Pollo Congeladas 1 Kg', 'Ta-Ta', null), deLaOpcion('Suprema 1 kg', 'Disco', 20, SUPREMA_TI, 'USD')],
+  [null, null, null])
+igual('si el de Tienda no dice su tamaño, el de la opción solo', deLaOpcion('Leche Descremada 6 x 1 L', 'Disco', 270, 'Leche'),
+  'por litro: $ 45')
+
 console.log('Los textos, en los tres idiomas')
 /** Todas las claves de un nodo, con las de adentro («zonas.centro.en»). */
 const todas = (nodo: Nodo, antes = ''): string[] => Object.entries(nodo).flatMap(([k, v]) =>
@@ -342,6 +358,11 @@ igual('las primeras frases empiezan por una palabra (no por un nombre)', ['es', 
   primeras.filter((k) => /^\{\{/.test(String(buscar(leer(idioma), `precios.relacionados.conviene.${k}`))))), [])
 const filtrar = (idioma: string) => ['filtrar', 'filtrarActivos', 'filtrarAyuda'].map((k) =>
   typeof buscar(leer(idioma), `precios.relacionados.${k}`))
+const deParecido = (idioma: string) => todas(buscar(leer(idioma), 'precios.relacionados.parecido') as Nodo)
+igual('«Buscar parecido», con los mismos textos en los tres', [deParecido('en'), deParecido('pt')], [deParecido('es'), deParecido('es')])
+igual('«Buscar parecido», con los de la pantalla', ['boton', 'botonCorto', 'ayudaBoton', 'titulo', 'ayuda', 'buscadoCon', 'buscando',
+  'ninguno', 'error', 'reintentar', 'elegir', 'sinPrecio', 'verEnLaCadena', 'guardado', 'errorGuardar']
+  .filter((k) => !deParecido('es').includes(k)), [])
 igual('«Filtrar», en los tres', [filtrar('es'), filtrar('en'), filtrar('pt')], [1, 2, 3].map(() => ['string', 'string', 'string']))
 
 if (fallos) {

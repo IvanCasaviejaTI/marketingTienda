@@ -17,6 +17,8 @@ mira solo si la persona tiene ai.dona_tina; si no, queda el porcentaje.
   POST   /relacionados/{id}/fotos         — «Revisar fotos» (Doña Tina)
   PUT    /relacionados/{id}/avisos        — prender o apagar mis avisos de ese producto
   PUT    /relacionados/{id}/cantidad      — cuántas unidades lleva el surtido de la lista (solo el dueño)
+  POST   /relacionados/{id}/parecidos     — «Buscar parecido» en una cadena (Mi surtido; se guarda con
+                                            POST /relacionados y `parecido`: sin ficha)
   DELETE /relacionados/{id}               — borrar la relación y sus productos de las otras cadenas
   GET    /relacionados/sucursales?tienda= — las sucursales de una cadena (para el selector)
   GET    /relacionados/items/{id}/sucursal/{suc} — el precio en esa sucursal, en vivo (con caché)
@@ -135,6 +137,13 @@ class GuardarRequest(BaseModel):
     nueva_lista: Optional[str] = Field(None, max_length=120)
     productos: list[Elegido] = Field(default_factory=list, max_length=TOPE_PRODUCTOS)
     item_ids: list[int] = Field(default_factory=list, max_length=TOPE_PRODUCTOS)
+    # «Buscar parecido» (09/12/2026): un equivalente para «Mi surtido», no el
+    # mismo producto. Entra a la lista «a mano», pero NO a la ficha de cadenas.
+    parecido: bool = False
+
+
+class ParecidosRequest(BaseModel):
+    tienda: str = Field(min_length=1, max_length=50)
 
 
 async def _catalogo() -> productos_ti.Catalogo:
@@ -332,6 +341,8 @@ async def guardar(
 ):
     if not payload.productos and not payload.item_ids:
         raise HTTPException(status_code=400, detail="Elegí al menos un producto de otra cadena.")
+    if payload.parecido and payload.watchlist_id is None:
+        raise HTTPException(status_code=400, detail="Un parecido va en una lista que ya existe.")
     cat = await _catalogo()
     p = _producto_ti(cat, payload.ti_sku)
     if payload.watchlist_id is not None:
@@ -345,20 +356,23 @@ async def guardar(
         lista = Watchlist(user_id=current_user.id, nombre=nombre, fecha_inicio=datetime.now().date(), tipo="relacionada")
         db.add(lista)
         await db.flush()
+    elegidos = [e.model_dump() | ({"como": "a_mano"} if payload.parecido else {}) for e in payload.productos]
     try:
-        productos = await rel_svc.ajustar_a_referencia([e.model_dump() for e in payload.productos],
-                                                       lista.sucursales_referencia)
+        productos = await rel_svc.ajustar_a_referencia(elegidos, lista.sucursales_referencia)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         logger.warning("relacionados: precio en la sucursal de la lista %s — %s", lista.id, exc)
         raise HTTPException(status_code=502, detail="La cadena no contestó. Probá de nuevo en un rato.")
-    # Lo eligió una persona: en la ficha queda como confirmado por ella.
+    # Lo eligió una persona: en la ficha queda como confirmado por ella. Un
+    # parecido de «Mi surtido» no es el mismo producto: a la ficha no va.
     rel = await rel_svc.guardar_relacion(
         db, lista, p, productos=productos, item_ids=payload.item_ids, user_id=current_user.id, por_persona=True,
+        a_la_ficha=not payload.parecido,
     )
     _auditar(db, request, current_user, {"relacion": rel.codigo, "ti_sku": p.sku, "lista": lista.id,
-                                          "productos": len(payload.productos) + len(payload.item_ids)})
+                                          "productos": len(payload.productos) + len(payload.item_ids),
+                                          **({"parecido": True} if payload.parecido else {})})
     await db.commit()
     await db.refresh(rel)
     return {"watchlist_id": lista.id, "lista_nombre": lista.nombre, **(await _respuesta(db, rel))}
@@ -584,6 +598,44 @@ async def cambiar_cantidad(
                                           "antes": antes, "cantidad": payload.cantidad})
     await db.commit()
     return {"watchlist_id": lista.id, "relacion_id": rel.id, "cantidad": rel.cantidad}
+
+
+@router.post("/{relacion_id}/parecidos")
+@limiter.limit("10/minute")
+async def buscar_parecidos(
+    request: Request,
+    relacion_id: int,
+    payload: ParecidosRequest,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """«Buscar parecido» (Ivan, 09/12/2026): en «Mi surtido», cuando a una
+    cadena le falta un producto, hasta 6 de esa cadena que sirven igual (otra
+    marca u otro envase), con el precio de la sucursal de referencia de la
+    lista y su foto (ver app/services/parecidos.py). El elegido se guarda con
+    POST /relacionados y `parecido`. Solo quien es dueño de la lista (es
+    quien lo elige), con la lista activa."""
+    from app.services import parecidos
+    from app.services.mismo_producto import cadena_de
+    from app.services.scraper.live_search import _CADENAS_TODAS
+
+    rel, lista = await _relacion(db, relacion_id, current_user.id, solo_dueno=True)
+    if lista.estado != "activa":
+        raise HTTPException(status_code=400, detail="La lista está finalizada.")
+    if cadena_de(payload.tienda) not in _CADENAS_TODAS:
+        raise HTTPException(status_code=400, detail=f"No se puede buscar en {payload.tienda}.")
+    ya_estan = {str(it.sku) for it in await _items_de(db, rel.id) if it.tienda == payload.tienda and it.sku}
+    try:
+        resultado = await parecidos.buscar_parecidos(
+            ti_nombre=rel.ti_nombre, ti_marca=rel.ti_marca, tienda=payload.tienda,
+            referencias=lista.sucursales_referencia, ya_estan=ya_estan,
+        )
+    except Exception as exc:
+        logger.warning("relacionados: parecidos de %s en %s — %s", rel.codigo, payload.tienda, exc)
+        raise HTTPException(status_code=502, detail="La cadena no contestó. Probá de nuevo en un rato.")
+    _auditar(db, request, current_user, {"parecidos": rel.codigo, "tienda": payload.tienda, "termino": resultado["termino"]})
+    await db.commit()
+    return {"relacion_id": rel.id, "tienda": payload.tienda, **resultado}
 
 
 @router.delete("/{relacion_id}", status_code=204)

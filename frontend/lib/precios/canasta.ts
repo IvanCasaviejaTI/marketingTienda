@@ -36,7 +36,7 @@
 //   diferencia. Si alguno de los dos no tiene todo, se compara en los
 //   productos que tienen los dos (si no, faltar un producto parecería ahorro).
 
-import { cambiaLaCuenta, equivalencia, precioPorMedida, type Equivalencia } from './tamano'
+import { cambiaLaCuenta, equivalencia, leerTamano, precioPorMedida, type Equivalencia } from './tamano'
 
 export const TIENDA_INGLESA = 'Tienda Inglesa'
 const PESOS = 'UYU'
@@ -214,6 +214,23 @@ export function porMedidaDelPar(tiNombre: string, nombre: string, tienda: string
                                 moneda: string | null | undefined): PorMedida | null {
   const p = enPesos(precio, moneda)
   return p === null ? null : costoPorUnidadDeTienda(tiNombre, nombre, tienda, p).porMedida
+}
+
+/** En «Buscar parecido»: lo que sale el kilo, el litro o la unidad de una
+ *  opción si su tamaño se lee, aunque sea el mismo envase que el de Tienda
+ *  (para comparar las opciones entre sí). null si no se lee o no es en pesos. */
+export function porMedidaDeOpcion(tiNombre: string, nombre: string, tienda: string, precio: number | null,
+                                  moneda: string | null | undefined): PorMedida | null {
+  const p = enPesos(precio, moneda)
+  if (p === null) return null
+  let e = equivalencia(tiNombre, nombre, tienda)
+  if (!e) {
+    // El de Tienda no dice su tamaño (o es de otra clase): el de la opción, solo.
+    const propio = leerTamano(nombre, tienda)
+    const d = (['g', 'ml', 'un'] as const).find((x) => propio[x] !== undefined)
+    e = d ? { factor: 1, dimension: d, cadena: propio[d]! } : null
+  }
+  return e ? { nombre, precio: p, medida: MEDIDA[e.dimension], porMedida: precioPorMedida(p, e) } : null
 }
 
 function lugar(tienda: string, sucursal: string | null, km: number | null, precios: Record<number, number>,

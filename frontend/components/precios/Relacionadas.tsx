@@ -40,7 +40,8 @@
 // activa). La cuenta, en lib/precios/canasta.ts.
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowLeftRight, ArrowUp, Camera, ChevronDown, ExternalLink, Loader2, RefreshCw, SlidersHorizontal, Trash2,
+  ArrowDown, ArrowLeftRight, ArrowUp, Camera, ChevronDown, ExternalLink, Loader2, RefreshCw, Search, SlidersHorizontal,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -67,6 +68,7 @@ import { preguntar } from "@/store/preguntas";
 import { CADENA_CONFIG, CadenaBadge } from "@/components/precios/cadenaConfig";
 import FotoCadena from "@/components/precios/FotoCadena";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
+import BuscarParecido from "@/components/precios/BuscarParecido";
 import CampanitaDeAvisos from "@/components/precios/CampanitaDeAvisos";
 import { PildoraCoincidencia } from "@/components/precios/GemelosModal";
 
@@ -219,11 +221,33 @@ function SelectorDeZona({ zona, onZona }: { zona: ZonaElegida; onZona: (z: ZonaE
   );
 }
 
+/** «Buscar parecido en Disco» (Ivan, 09/12/2026): al lado de lo que le falta a una cadena. */
+function BotonParecido({ tienda, corto = false, onBuscar }: { tienda: string; corto?: boolean; onBuscar: () => void }) {
+  const { t } = useTranslation();
+  const cadena = etiquetaDe(tienda);
+  return (
+    <button
+      type="button"
+      onClick={onBuscar}
+      title={t("precios.relacionados.parecido.ayudaBoton", { cadena })}
+      aria-label={t("precios.relacionados.parecido.boton", { cadena })}
+      className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/10"
+    >
+      <Search size={11} aria-hidden />
+      {corto ? t("precios.relacionados.parecido.botonCorto") : t("precios.relacionados.parecido.boton", { cadena })}
+    </button>
+  );
+}
+
 /** Un lugar del ranking: la cadena, su sucursal (con una zona, a cuántos
  *  km), lo que sale y, abajo, lo que le falta por su nombre y lo que está en
  *  dólares. Al tocarlo se abre el detalle: las listas enteras y lo que se
- *  cuenta por kilo o por litro porque el envase es otro. */
-function LugarDelRanking({ lugar, puesto }: { lugar: Lugar; puesto: number }) {
+ *  cuenta por kilo o por litro porque el envase es otro. Con `onParecido`
+ *  (quien es dueño de la lista), al lado de lo que le falta a una cadena,
+ *  «Buscar parecido». */
+function LugarDelRanking({ lugar, puesto, onParecido }: {
+  lugar: Lugar; puesto: number; onParecido?: (relacionId: number) => void;
+}) {
   const { t } = useTranslation();
   const [abierto, setAbierto] = useState(false);
   const tr: Traducir = (clave, valores) => t(clave, valores);
@@ -261,13 +285,17 @@ function LugarDelRanking({ lugar, puesto }: { lugar: Lugar; puesto: number }) {
         <div className="flex items-center gap-2 px-1.5 py-1">{fila}</div>
       )}
       {avisos.length > 0 && (
-        <p className="pl-8 pr-1.5 pb-1 -mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10.5px] font-semibold">
+        <p className="pl-8 pr-1.5 pb-1 -mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] font-semibold">
           {avisos.map((a) => (
             <span key={a.cual} title={a.ayuda}
               className={a.cual === "faltan" ? "text-amber-700 dark:text-amber-400" : "text-slate-600 dark:text-slate-300"}>
               {a.texto}
             </span>
           ))}
+          {/* Con uno solo que falta, el botón va al lado; con varios, en el detalle, uno por producto. */}
+          {onParecido && lugar.faltantes.length === 1 && (
+            <BotonParecido tienda={lugar.tienda} onBuscar={() => onParecido(lugar.faltantes[0].relacion_id)} />
+          )}
         </p>
       )}
       {abierto && (
@@ -277,7 +305,18 @@ function LugarDelRanking({ lugar, puesto }: { lugar: Lugar; puesto: number }) {
               <p className="font-semibold text-amber-700 dark:text-amber-400">
                 {t("precios.relacionados.conviene.detalleFaltan", { count: lugar.faltantes.length })}
               </p>
-              <ul className="list-disc pl-4">{lugar.faltantes.map((p) => <li key={p.relacion_id}>{p.nombre}</li>)}</ul>
+              <ul className="list-disc pl-4">
+                {lugar.faltantes.map((p) => (
+                  <li key={p.relacion_id}>
+                    {p.nombre}
+                    {onParecido && (
+                      <span className="ml-1.5 inline-block">
+                        <BotonParecido tienda={lugar.tienda} corto onBuscar={() => onParecido(p.relacion_id)} />
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
           {lugar.enDolares.length > 0 && (
@@ -309,10 +348,14 @@ function LugarDelRanking({ lugar, puesto }: { lugar: Lugar; puesto: number }) {
  *  dicho por Valentina; abajo, cuánto sale en cada lugar. Con «Centro» o
  *  «Carrasco», Disco, Devoto y Géant van con su sucursal cercana (un pedido
  *  al servidor por zona; la elección se recuerda por lista). Es de toda la
- *  lista: no cambia con el buscador ni con los filtros. */
-function DondeConviene({ lista }: { lista: WatchlistConItems }) {
+ *  lista: no cambia con el buscador ni con los filtros. A quien es dueño, al
+ *  lado de lo que le falta a una cadena, «Buscar parecido» (BuscarParecido). */
+function DondeConviene({ lista, onRecargar }: { lista: WatchlistConItems; onRecargar: () => void }) {
   const { t } = useTranslation();
   const relaciones = lista.relaciones;
+  const puedeAgregar = lista.es_propia && lista.estado === "activa";
+  const [parecido, setParecido] = useState<{ tienda: string; relacionId: number } | null>(null);
+  const relacionDelParecido = parecido ? (relaciones ?? []).find((r) => r.id === parecido.relacionId) : undefined;
   const [zona, setZona] = useState<ZonaElegida>(() => zonaGuardada(leerGuardado(claveZona(lista.id))));
   // Los productos de Disco, Devoto y Géant: si cambian (otro par, otro producto), la zona se vuelve a pedir.
   const firma = useMemo(() => lista.items.filter((it) => it.relacion_id != null && DE_GDU.has(it.tienda))
@@ -380,9 +423,26 @@ function DondeConviene({ lista }: { lista: WatchlistConItems }) {
         <>
           <p className="mt-2 text-[13px] leading-relaxed text-slate-700 dark:text-slate-200">{frases.join(" ")}</p>
           <ol aria-label={t("precios.relacionados.conviene.ranking")} className="mt-2.5 max-w-xl space-y-0.5">
-            {veredicto.lugares.map((l, i) => <LugarDelRanking key={l.tienda} lugar={l} puesto={i} />)}
+            {veredicto.lugares.map((l, i) => (
+              <LugarDelRanking
+                key={l.tienda}
+                lugar={l}
+                puesto={i}
+                onParecido={puedeAgregar && l.tienda !== TIENDA_INGLESA
+                  ? (relacionId) => setParecido({ tienda: l.tienda, relacionId }) : undefined}
+              />
+            ))}
           </ol>
         </>
+      )}
+      {parecido && relacionDelParecido && (
+        <BuscarParecido
+          listaId={lista.id}
+          relacion={relacionDelParecido}
+          tienda={parecido.tienda}
+          onGuardado={onRecargar}
+          onClose={() => setParecido(null)}
+        />
       )}
     </section>
   );
@@ -966,7 +1026,7 @@ export default function Relacionadas({
 
   return (
     <div ref={arriba} className="divide-y divide-slate-100 dark:divide-slate-800 scroll-mt-4">
-      {surtido && <DondeConviene lista={lista} />}
+      {surtido && <DondeConviene lista={lista} onRecargar={onRecargar} />}
       {conFiltros && (
         <div className="px-4 sm:px-5 py-2.5">
           <button

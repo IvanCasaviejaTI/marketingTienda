@@ -2314,6 +2314,16 @@ export interface PublicacionGemelo {
   termino?: string | null;
 }
 
+/** «Buscar parecido» (Mi surtido, 09/12/2026): lo que se ofrece de una cadena para un producto que le falta. */
+export interface ParecidosResponse {
+  relacion_id: number;
+  tienda: string;
+  /** Con qué se buscó: el nombre del de Tienda sin la marca ni el tamaño («suprema de pollo»). */
+  termino: string;
+  /** Hasta 6, con el precio de la sucursal de referencia de la lista (null si ahí no está) y su foto. */
+  opciones: (PublicacionGemelo & { imagen?: string | null })[];
+}
+
 export interface GemelosResponse {
   ti: ProductoTi;
   candidatos: import("./precios/relacionados").CandidatoGemelo[];
@@ -2407,7 +2417,12 @@ export const relacionadosApi = {
     nueva_lista?: string | null;
     productos: (PublicacionGemelo & { como?: string | null; imagen?: string | null; foto?: string | null })[];
     item_ids?: number[];
+    /** Un parecido de «Mi surtido» (otra marca u otro envase): entra «a mano» y no va a la ficha de cadenas. */
+    parecido?: boolean;
   }) => api.post<RelacionConItems & { watchlist_id: number; lista_nombre: string }>("/relacionados", payload),
+  // «Buscar parecido» en esa cadena para un producto de «Mi surtido» que le falta (búsqueda en vivo).
+  parecidos: (relacionId: number, tienda: string) =>
+    api.post<ParecidosResponse>(`/relacionados/${relacionId}/parecidos`, { tienda }, { timeout: 90_000 }),
   relacionarLista: (watchlistId: number) =>
     api.post<RelacionarListaResponse>(`/relacionados/lista/${watchlistId}`, {}, { timeout: 180_000 }),
   actualizar: (id: number) =>
