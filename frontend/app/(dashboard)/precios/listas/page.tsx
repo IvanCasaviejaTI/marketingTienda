@@ -2,18 +2,25 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import * as XLSX from "xlsx";
-import { relacionadosApi, watchlistApi, type Relacion, type WatchlistConItems } from "@/lib/api";
+import {
+  relacionadosApi, watchlistApi, type BusquedaEnListas, type ListaLiviana, type ProductosDeLista, type Relacion,
+  type WatchlistConItems,
+} from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import { hasPermission } from "@/lib/permissions";
 import { alReactivar, diaCorto, diaDelLink, primero } from "@/lib/precios/cambios";
 import {
-  avisaElProducto, avisaLaLista, cambioAvisado, conAvisosDeLaLista, conAvisosDelProducto, distintosDeLaLista,
+  avisaElProducto, avisaLaLista, cambioAvisado, conAvisosDeLaLista, conAvisosDelProducto,
 } from "@/lib/precios/avisos";
 import { abrir, alternar, estaAbierta, listaDelLink, pestanaDe, type Elegidas, type Pestana } from "@/lib/precios/plegadas";
 import {
-  agruparPorRelacion, cambio, coincideLaLista, filasDeRelaciones, relacionesALaVista, VISTA_DE_SIEMPRE, vistaFiltra, type VistaRelaciones,
+  agruparPorRelacion, cambio, filasDeRelaciones, normalizar, relacionesALaVista, VISTA_DE_SIEMPRE, vistaFiltra, type VistaRelaciones,
 } from "@/lib/precios/relacionados";
+import {
+  cantidadDeProductos, cantidadDeRelaciones, cuantosCambiaron, cuantosDistintos, listasConLoBuscado, relacionesQueCoinciden,
+  separarListas, tieneSinRelacion,
+} from "@/lib/precios/livianas";
 import { linkDeTienda } from "@/lib/precios/productosTi";
 import { CadenaBadge } from "@/components/precios/cadenaConfig";
 import CompartirListaModal from "@/components/precios/CompartirListaModal";
@@ -59,10 +66,18 @@ export default function ListasMonitoreoPage() {
   const { t, i18n } = useTranslation();
   const { user: currentUser } = useCurrentUser();
   const currentUserId = currentUser?.id ?? null;
-  const [listas, setListas] = useState<WatchlistConItems[] | null>(null);
+  // Cada lista sin sus productos (Ivan, 09/12/2026: se va a cargar una
+  // relacionada con más de 10.000 productos de Tienda y 25.000 de otras
+  // cadenas; «velocidad primero»). Los productos de una lista se piden al
+  // abrirla y quedan acá mientras dure la página (lib/precios/livianas.ts).
+  const [listas, setListas] = useState<ListaLiviana[] | null>(null);
+  const [productos, setProductos] = useState<Record<number, ProductosDeLista>>({});
+  const [bajando, setBajando] = useState<Record<number, "cargando" | "error">>({});
+  const pedidos = useRef(new Map<number, Promise<ProductosDeLista | null>>());
+  const versiones = useRef<Record<number, number>>({});
   const [tab, setTab] = useState<Tab>("mias");
   const [borrando, setBorrando] = useState<number | null>(null);
-  const [compartiendoLista, setCompartiendoLista] = useState<WatchlistConItems | null>(null);
+  const [compartiendoLista, setCompartiendoLista] = useState<ListaLiviana | null>(null);
   const [editandoFechaId, setEditandoFechaId] = useState<number | null>(null);
   const [fechaEditada, setFechaEditada] = useState("");
   const [guardandoFecha, setGuardandoFecha] = useState(false);
@@ -70,6 +85,8 @@ export default function ListasMonitoreoPage() {
   const [saliendoDe, setSaliendoDe] = useState<number | null>(null);
   const [exportando, setExportando] = useState<number | null>(null);
   const [filtro, setFiltro] = useState("");
+  // Lo que encontró el servidor para el buscador de Relacionadas.
+  const [busqueda, setBusqueda] = useState<BusquedaEnListas | null>(null);
   const [relacionando, setRelacionando] = useState<number | null>(null);
   const puedeIA = hasPermission(currentUser, "ai.dona_tina");
   // «Cargar relaciones (archivo)», solo administradores: las propuestas de la
@@ -82,6 +99,9 @@ export default function ListasMonitoreoPage() {
   // Los productos que cambiaron de precio desde este día van primero y
   // marcados (Ivan, 07/12/2026), en la pestaña que los tiene.
   const [cambiosDesde, setCambiosDesde] = useState<string | null>(null);
+  // Cuántos productos de cada lista cambiaron desde ese día, contados por el
+  // servidor: sin bajar las listas, se sabe cuáles abrir y poner primero.
+  const [cambiosDelServidor, setCambiosDelServidor] = useState<{ dia: string; listas: Record<string, number> } | null>(null);
   const [pestanaElegidaPara, setPestanaElegidaPara] = useState<string | null>(null);
   // Las listas arrancan plegadas (Ivan, 08/12/2026): se abren al tocar su
   // encabezado o con el link que apunta a ellas (lib/precios/plegadas.ts).
@@ -94,10 +114,50 @@ export default function ListasMonitoreoPage() {
   const [vistas, setVistas] = useState<Record<number, VistaRelaciones>>({});
   const vistaDe = (id: number) => vistas[id] ?? VISTA_DE_SIEMPRE;
   // En Relacionadas, las que tienen lo que se busca se abren solas (también
-  // con el link de un producto, ?codigo=R-000123).
-  const buscadas = useMemo(() => new Set(
-    (listas ?? []).filter((l) => l.tipo === "relacionada" && coincideLaLista(filtro, l.relaciones ?? [], l.items)).map((l) => l.id),
-  ), [listas, filtro]);
+  // con el link de un producto, ?codigo=R-000123): las ya bajadas se buscan
+  // acá, mientras se escribe; las otras, en el servidor (09/12/2026).
+  const loBuscado = normalizar(filtro) ? busqueda : null;
+  const buscadas = useMemo(() => listasConLoBuscado(
+    filtro, loBuscado,
+    (listas ?? []).filter((l) => l.tipo === "relacionada").map((l) => ({ id: l.id, bajados: productos[l.id] ?? null })),
+  ), [listas, filtro, loBuscado, productos]);
+
+  useEffect(() => {
+    const q = filtro.trim();
+    if (!normalizar(q)) return;
+    let vivo = true;
+    const espera = setTimeout(() => {
+      watchlistApi.buscar(q)
+        .then(({ data }) => { if (vivo) setBusqueda(data); })
+        .catch(() => { /* sin el servidor quedan las ya bajadas, que se buscan acá */ });
+    }, 250);
+    return () => { vivo = false; clearTimeout(espera); };
+  }, [filtro]);
+
+  // Con el link de los cambios, el servidor cuenta los de cada lista. Si no
+  // puede (uno de antes de este cambio), manda las listas enteras: se cuentan acá.
+  useEffect(() => {
+    if (!cambiosDesde) return;
+    let vivo = true;
+    watchlistApi.cambios(cambiosDesde)
+      .then(({ data }) => { if (vivo) setCambiosDelServidor({ dia: cambiosDesde, listas: data.listas }); })
+      .catch(() => { if (vivo) setCambiosDelServidor({ dia: cambiosDesde, listas: {} }); });
+    return () => { vivo = false; };
+  }, [cambiosDesde]);
+  const cambiosListos = !cambiosDesde || cambiosDelServidor?.dia === cambiosDesde;
+  /** Cuántos productos de la lista cambiaron desde el día del link (y se avisaron). */
+  const cambiaron = (l: ListaLiviana) =>
+    cuantosCambiaron(l, productos[l.id], cambiosDesde, cambiosListos ? cambiosDelServidor?.listas : null);
+
+  // Lo que se ve abierto en la pestaña se baja: al tocar su encabezado, con un
+  // link que apunta a la lista o porque tiene lo que se busca.
+  const aBajar = (listas ?? [])
+    .filter((l) => pestanaDe(l) === tab && estaAbierta(abiertas, l.id, buscadas.has(l.id)) && !productos[l.id] && !bajando[l.id])
+    .map((l) => l.id)
+    .join(",");
+  useEffect(() => {
+    if (aBajar) aBajar.split(",").forEach((id) => void bajarProductos(Number(id)));
+  }, [aBajar]);
 
   // En el celular no entran las cuatro pestañas: la elegida se corre a la
   // vista (solo de costado, sin mover la página).
@@ -123,10 +183,11 @@ export default function ListasMonitoreoPage() {
   // productos que cambiaron de precio las muestro arriba del todo»), y se
   // abren las listas con cambios. Solo lo que se avisó: lo que la persona
   // apagó no está en el mail ni se destaca acá. Una vez por link: después la
-  // persona cambia de pestaña y las abre y cierra como quiera.
-  if (listas && cambiosDesde && pestanaElegidaPara !== cambiosDesde) {
+  // persona cambia de pestaña y las abre y cierra como quiera. Las listas
+  // se abren con lo que contó el servidor, sin bajarlas: se bajan al verse.
+  if (listas && cambiosDesde && cambiosListos && pestanaElegidaPara !== cambiosDesde) {
     setPestanaElegidaPara(cambiosDesde);
-    const conCambios = listas.filter((l) => l.estado === "activa" && l.items.some((it) => cambioAvisado(l, it, cambiosDesde)));
+    const conCambios = listas.filter((l) => cambiaron(l) > 0);
     if (conCambios.some((l) => l.tipo === "relacionada")) setTab("relacionadas");
     else if (conCambios.some((l) => l.es_propia)) setTab("mias");
     else if (conCambios.length) setTab("compartidas");
@@ -149,10 +210,10 @@ export default function ListasMonitoreoPage() {
   /** La campanita de una lista o, en una relacionada, la de un producto de
    *  Tienda (Ivan, 08/12/2026). Cambia al toque; si el servidor no la
    *  guarda, vuelve como estaba. */
-  async function cambiarAvisos(lista: WatchlistConItems, rel: Relacion | null = null) {
+  async function cambiarAvisos(lista: ListaLiviana, rel: Relacion | null = null) {
     const antes = rel ? avisaElProducto(lista, rel.id) : avisaLaLista(lista);
     const ahora = !antes;
-    const poner = (l: WatchlistConItems, valor: boolean) =>
+    const poner = (l: ListaLiviana, valor: boolean) =>
       rel ? conAvisosDelProducto(l, rel.id, valor) : conAvisosDeLaLista(l, valor);
     const cual = { lista: lista.id, relacion: rel?.id ?? null };
     setCambiandoAvisos(cual);
@@ -182,10 +243,67 @@ export default function ListasMonitoreoPage() {
   async function cargar() {
     try {
       const { data } = await watchlistApi.listar();
-      setListas(data);
+      // Un servidor de antes de las livianas las manda enteras: ya quedan bajadas.
+      const { listas: livianas, productos: enteras } = separarListas(data);
+      setListas(livianas);
+      if (Object.keys(enteras).length) setProductos((prev) => ({ ...prev, ...enteras }));
     } catch {
       toast.error(t("precios.listas.loadError"));
       setListas([]);
+    }
+  }
+
+  /** Los productos de una lista (GET /watchlist/{id}), al abrirla: quedan
+   *  guardados mientras dure la página. Con `deNuevo`, se vuelven a pedir
+   *  aunque ya estén (después de cambiar algo en la lista), sin dejar de
+   *  mostrar los que había mientras tanto. */
+  function bajarProductos(id: number, deNuevo = false): Promise<ProductosDeLista | null> {
+    const enCurso = pedidos.current.get(id);
+    if (enCurso && !deNuevo) return enCurso;
+    const version = (versiones.current[id] ?? 0) + 1;
+    versiones.current[id] = version;
+    const esLaUltima = () => versiones.current[id] === version;
+    if (!deNuevo) setBajando((prev) => ({ ...prev, [id]: "cargando" }));
+    const pedido: Promise<ProductosDeLista | null> = watchlistApi.lista(id)
+      .then(({ data }) => {
+        const bajados = { items: data.items, relaciones: data.relaciones ?? [] };
+        if (esLaUltima()) {
+          setProductos((prev) => ({ ...prev, [id]: bajados }));
+          setBajando((prev) => {
+            const resto = { ...prev };
+            delete resto[id];
+            return resto;
+          });
+        }
+        return bajados;
+      })
+      .catch(() => {
+        if (esLaUltima()) setBajando((prev) => ({ ...prev, [id]: "error" }));
+        return null;
+      })
+      .finally(() => {
+        if (pedidos.current.get(id) === pedido) pedidos.current.delete(id);
+      });
+    pedidos.current.set(id, pedido);
+    return pedido;
+  }
+
+  /** Una lista que ya no se ve (se borró o se dejó de ver): fuera de memoria. */
+  function olvidarProductos(id: number) {
+    versiones.current[id] = (versiones.current[id] ?? 0) + 1;
+    setProductos((prev) => {
+      const resto = { ...prev };
+      delete resto[id];
+      return resto;
+    });
+  }
+
+  /** Volver a pedir las listas y los productos de las que cambiaron (las ya
+   *  bajadas; las otras se bajan cuando se abran). */
+  async function recargar(ids: number[] = []) {
+    await cargar();
+    for (const id of new Set(ids)) {
+      if (productos[id] || pedidos.current.has(id)) void bajarProductos(id, true);
     }
   }
 
@@ -199,7 +317,7 @@ export default function ListasMonitoreoPage() {
       if (data.cantidad_no_estan || data.invalidas) {
         toast.info(t("precios.relacionados.archivoSaltados", { no_estan: data.cantidad_no_estan, invalidas: data.invalidas }));
       }
-      await cargar();
+      await recargar([data.watchlist_id]);
     } catch (e) {
       toast.error(extractErrorDetail(e, t("precios.relacionados.errorArchivo")));
     } finally {
@@ -208,16 +326,24 @@ export default function ListasMonitoreoPage() {
     }
   }
 
+  /** Lo que cambió adentro de una lista abierta (Relacionadas: actualizar,
+   *  revisar fotos, borrar, la cantidad): sus productos, ya bajados. */
   function cambiarLista(nueva: WatchlistConItems) {
-    setListas((prev) => prev?.map((l) => (l.id === nueva.id ? nueva : l)) ?? null);
+    setProductos((prev) => ({ ...prev, [nueva.id]: { items: nueva.items, relaciones: nueva.relaciones ?? [] } }));
+  }
+
+  /** La lista con sus productos, si ya se bajaron. */
+  function completa(lista: ListaLiviana): WatchlistConItems | null {
+    const bajados = productos[lista.id];
+    return bajados ? { ...lista, items: bajados.items, relaciones: bajados.relaciones } : null;
   }
 
   // «Doña Tina, relacioná esta lista con los productos de Tienda» (Ivan, 03/12/2026).
-  async function relacionarLista(lista: WatchlistConItems) {
+  async function relacionarLista(lista: ListaLiviana) {
     setRelacionando(lista.id);
     try {
       const { data } = await relacionadosApi.relacionarLista(lista.id);
-      await cargar();
+      await recargar([lista.id]);
       if (data.relacionados > 0) {
         toast.success(t("precios.relacionados.listaRelacionada", { count: data.relacionados, relaciones: data.relaciones.length }));
         setTab("relacionadas");
@@ -240,6 +366,7 @@ export default function ListasMonitoreoPage() {
     try {
       await watchlistApi.eliminar(id);
       setListas((prev) => prev?.filter((l) => l.id !== id) ?? null);
+      olvidarProductos(id);
       toast.success(t("precios.listas.listDeleted"));
     } catch {
       toast.error(t("precios.listas.listDeleteError"));
@@ -251,11 +378,10 @@ export default function ListasMonitoreoPage() {
   async function eliminarItem(watchlistId: number, itemId: number) {
     try {
       await watchlistApi.eliminarItem(itemId);
-      setListas((prev) =>
-        prev?.map((l) =>
-          l.id === watchlistId ? { ...l, items: l.items.filter((it) => it.id !== itemId) } : l
-        ) ?? null
-      );
+      setProductos((prev) => {
+        const bajados = prev[watchlistId];
+        return bajados ? { ...prev, [watchlistId]: { ...bajados, items: bajados.items.filter((it) => it.id !== itemId) } } : prev;
+      });
     } catch {
       toast.error(t("precios.listas.itemDeleteError"));
     }
@@ -275,7 +401,7 @@ export default function ListasMonitoreoPage() {
   }
 
   /** Volver a activar una lista finalizada (Ivan, 08/12/2026: la finalizó sin querer). */
-  async function reactivar(lista: WatchlistConItems) {
+  async function reactivar(lista: ListaLiviana) {
     setFinalizando(lista.id);
     try {
       const { data } = await watchlistApi.actualizar(lista.id, alReactivar(lista.fecha_fin));
@@ -294,6 +420,7 @@ export default function ListasMonitoreoPage() {
     try {
       await watchlistApi.dejarDeCompartir(id, currentUserId);
       setListas((prev) => prev?.filter((l) => l.id !== id) ?? null);
+      olvidarProductos(id);
     } catch {
       toast.error(t("precios.listas.compartir.removeError"));
     } finally {
@@ -301,7 +428,7 @@ export default function ListasMonitoreoPage() {
     }
   }
 
-  function abrirEdicionFecha(lista: WatchlistConItems) {
+  function abrirEdicionFecha(lista: ListaLiviana) {
     setEditandoFechaId(lista.id);
     setFechaEditada(lista.fecha_fin ?? "");
   }
@@ -320,7 +447,7 @@ export default function ListasMonitoreoPage() {
     }
   }
 
-  async function exportarHistorial(lista: WatchlistConItems) {
+  async function exportarHistorial(lista: ListaLiviana) {
     setExportando(lista.id);
     try {
       const { data } = await watchlistApi.historial(lista.id);
@@ -355,8 +482,15 @@ export default function ListasMonitoreoPage() {
   /** Las relaciones de la lista en un Excel, una fila por par, para revisarlas
    *  (Ivan, 08/12/2026). Baja lo que se ve: con la búsqueda, el filtro y el
    *  orden por coincidencia («descargar en un Excel también las cosas con
-   *  score bajo o las cosas con score alto»); sin nada de eso, todas. */
-  function bajarRelaciones(lista: WatchlistConItems) {
+   *  score bajo o las cosas con score alto»); sin nada de eso, todas. Si la
+   *  lista todavía no se abrió, primero se bajan sus productos. */
+  async function bajarRelaciones(liviana: ListaLiviana) {
+    const bajados = productos[liviana.id] ?? (await bajarProductos(liviana.id));
+    if (!bajados) {
+      toast.error(t("precios.listas.errorProductos"));
+      return;
+    }
+    const lista: WatchlistConItems = { ...liviana, ...bajados };
     const lasQueSeVen = relacionesQueSeVen(lista);
     if (lasQueSeVen.length === 0) {
       toast.info(t("precios.relacionados.bajarNada"));
@@ -382,7 +516,7 @@ export default function ListasMonitoreoPage() {
     );
   }
 
-  const esRelacionada = (l: WatchlistConItems) => l.tipo === "relacionada";
+  const esRelacionada = (l: ListaLiviana) => l.tipo === "relacionada";
   const mias = listas.filter((l) => l.es_propia && l.estado === "activa" && !esRelacionada(l));
   const compartidas = listas.filter((l) => !l.es_propia && l.estado === "activa" && !esRelacionada(l));
   const relacionadas = listas.filter((l) => l.estado === "activa" && esRelacionada(l));
@@ -391,10 +525,8 @@ export default function ListasMonitoreoPage() {
     .sort((a, b) => (b.fecha_fin ?? b.created_at ?? "").localeCompare(a.fecha_fin ?? a.created_at ?? ""));
 
   const deLaPestana = tab === "mias" ? mias : tab === "compartidas" ? compartidas : tab === "relacionadas" ? relacionadas : finalizadas;
-  const cambiaron = (l: WatchlistConItems) =>
-    cambiosDesde && l.estado === "activa" ? l.items.filter((it) => cambioAvisado(l, it, cambiosDesde)).length : 0;
   const visibles = cambiosDesde ? primero(deLaPestana, (l) => cambiaron(l) > 0) : deLaPestana;
-  const cuantosCambiaron = visibles.reduce((n, l) => n + cambiaron(l), 0);
+  const cambiaronEnLaPestana = visibles.reduce((n, l) => n + cambiaron(l), 0);
 
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: "mias", label: t("precios.listas.tabMine"), count: mias.length },
@@ -455,12 +587,12 @@ export default function ListasMonitoreoPage() {
       <Suspense fallback={null}><LeerCambios onDia={setCambiosDesde} /></Suspense>
       <Suspense fallback={null}><LeerLista onLista={setListaPedida} /></Suspense>
 
-      {cambiosDesde && tab !== "finalizadas" && (
+      {cambiosDesde && cambiosListos && tab !== "finalizadas" && (
         <div role="status" className="card px-4 py-3 flex items-center gap-3 flex-wrap border-amber-300 bg-amber-50/70 dark:border-amber-800/60 dark:bg-amber-950/30">
           <ArrowDownUp size={16} className="text-amber-600 dark:text-amber-400 shrink-0" aria-hidden />
           <p className="text-sm text-slate-800 dark:text-slate-100 flex-1 min-w-[12rem]">
-            {cuantosCambiaron > 0
-              ? t("precios.cambios.banner", { count: cuantosCambiaron, dia: diaCorto(cambiosDesde) })
+            {cambiaronEnLaPestana > 0
+              ? t("precios.cambios.banner", { count: cambiaronEnLaPestana, dia: diaCorto(cambiosDesde) })
               : t("precios.cambios.ninguno", { dia: diaCorto(cambiosDesde) })}
           </p>
           <button
@@ -557,10 +689,13 @@ export default function ListasMonitoreoPage() {
         const abierta = estaAbierta(abiertas, lista.id, buscadas.has(lista.id));
         const contenido = `lista-${lista.id}`;
         const avisa = avisaLaLista(lista);
-        const distintos = esRelacionada(lista) ? distintosDeLaLista(lista, lista.relaciones ?? []) : 0;
+        // Sus productos, si ya se bajaron (al abrirla); si no, lo que contó el servidor.
+        const bajados = productos[lista.id] ?? null;
+        const entera = completa(lista);
+        const distintos = esRelacionada(lista) ? cuantosDistintos(lista, bajados) : 0;
         // Con la búsqueda o el filtro por coincidencia o por cadena, el Excel dice cuántas baja.
         const filtrada = esRelacionada(lista) && (filtro.trim() !== "" || vistaFiltra(vistaDe(lista.id)));
-        const cuantasSeVen = filtrada ? relacionesQueSeVen(lista).length : 0;
+        const cuantasSeVen = !filtrada ? 0 : entera ? relacionesQueSeVen(entera).length : relacionesQueCoinciden(lista.id, loBuscado);
         return (
         <div key={lista.id} className="card overflow-hidden">
           <div className={`flex items-center gap-2.5 px-5 py-2.5 flex-wrap ${abierta ? "border-b border-slate-100 dark:border-slate-800" : ""}`}>
@@ -575,7 +710,7 @@ export default function ListasMonitoreoPage() {
               <ChevronRight size={16} aria-hidden className={`text-slate-400 shrink-0 transition-transform ${abierta ? "rotate-90" : ""}`} />
               {esRelacionada(lista) ? <Link2 size={15} className="text-brand-500 shrink-0" aria-hidden /> : <ClipboardList size={15} className="text-brand-500 shrink-0" aria-hidden />}
               <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate min-w-0">{lista.nombre}</span>
-              <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">{t("precios.listas.productCount", { count: lista.items.length })}</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">{t("precios.listas.productCount", { count: cantidadDeProductos(lista, bajados) })}</span>
               {cambiaron(lista) > 0 && (
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 shrink-0">
                   {t("precios.cambios.enLaLista", { count: cambiaron(lista) })}
@@ -659,13 +794,15 @@ export default function ListasMonitoreoPage() {
               </button>
             )}
 
-            {(lista.relaciones?.length ?? 0) > 0 && (
+            {cantidadDeRelaciones(lista, bajados) > 0 && (
               <button
                 onClick={() => bajarRelaciones(lista)}
+                // Mientras se bajan sus productos (la primera vez que se abre), espera.
+                disabled={bajando[lista.id] === "cargando"}
                 title={t(filtrada ? "precios.relacionados.bajarLasQueSeVenAyuda" : "precios.relacionados.bajarRelacionesAyuda")}
-                className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25 transition-colors shrink-0"
+                className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25 transition-colors shrink-0 disabled:opacity-50"
               >
-                <Download size={13} />
+                {bajando[lista.id] === "cargando" ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
                 {filtrada ? t("precios.relacionados.bajarLasQueSeVen", { count: cuantasSeVen }) : t("precios.relacionados.bajarRelaciones")}
               </button>
             )}
@@ -682,7 +819,7 @@ export default function ListasMonitoreoPage() {
               </button>
             )}
 
-            {lista.es_propia && lista.estado === "activa" && lista.items.some((it) => !it.relacion_id) && (
+            {lista.es_propia && lista.estado === "activa" && tieneSinRelacion(lista, bajados) && (
               <button
                 onClick={() => relacionarLista(lista)}
                 disabled={relacionando === lista.id}
@@ -737,21 +874,41 @@ export default function ListasMonitoreoPage() {
             )}
           </div>
 
-          {/* Cerrada no se dibuja nada adentro: ni sus productos ni sus fotos. */}
+          {/* Cerrada no se dibuja nada adentro: ni sus productos ni sus fotos.
+              Abierta, sus productos se bajan la primera vez (09/12/2026). */}
           <div id={contenido} hidden={!abierta}>
-          {abierta && (esRelacionada(lista) ? (
+          {abierta && (!entera ? (
+            bajando[lista.id] === "error" ? (
+              <div className="py-6 flex flex-col items-center gap-2 text-center">
+                <p className="text-xs text-slate-500 dark:text-slate-400">{t("precios.listas.errorProductos")}</p>
+                <button
+                  onClick={() => void bajarProductos(lista.id)}
+                  className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-brand-600/10 text-brand-700 dark:text-brand-300 hover:bg-brand-600/20 transition-colors"
+                >
+                  <RotateCcw size={13} />
+                  {t("precios.listas.reintentarProductos")}
+                </button>
+              </div>
+            ) : (
+              <div role="status" className="py-6 flex items-center justify-center gap-2 text-xs text-slate-400">
+                <Loader2 size={14} className="animate-spin" />
+                {t("precios.listas.cargandoProductos")}
+              </div>
+            )
+          ) : esRelacionada(lista) ? (
             <Relacionadas
-              lista={lista} filtro={filtro} puedeIA={puedeIA} onCambio={cambiarLista} onRecargar={cargar} cambiosDesde={cambiosDesde}
+              lista={entera} filtro={filtro} puedeIA={puedeIA} onCambio={cambiarLista} onRecargar={() => recargar([lista.id])}
+              cambiosDesde={cambiosDesde}
               onAvisos={(rel) => cambiarAvisos(lista, rel)}
               guardandoAvisos={cambiandoAvisos?.lista === lista.id ? cambiandoAvisos.relacion : null}
               vista={vistaDe(lista.id)}
               onVista={(v) => setVistas((prev) => ({ ...prev, [lista.id]: v }))}
             />
-          ) : lista.items.length === 0 ? (
+          ) : entera.items.length === 0 ? (
             <p className="text-xs text-slate-400 text-center py-6">{t("precios.listas.emptyList")}</p>
           ) : (
             <div className="divide-y divide-slate-50 dark:divide-slate-800">
-              {(cambiosDesde ? primero(lista.items, (it) => cambioAvisado(lista, it, cambiosDesde)) : lista.items).map((item) => {
+              {(cambiosDesde ? primero(entera.items, (it) => cambioAvisado(lista, it, cambiosDesde)) : entera.items).map((item) => {
                 const movio = cambiosDesde && cambioAvisado(lista, item, cambiosDesde) ? item.antes! : null;
                 // 'moneda': pasó de pesos a dólares (o al revés), no subió ni bajó.
                 const sentido = movio ? cambio({ precio_actual: item.precio_actual, moneda: item.moneda, antes: movio }) : null;
@@ -773,7 +930,7 @@ export default function ListasMonitoreoPage() {
                     <BuscarGemelos
                       origen={{ tipo: "item", item }}
                       destino={{ watchlistId: lista.id, nombre: lista.nombre }}
-                      onGuardado={(g) => { cargar(); setTab("relacionadas"); setAbiertas((prev) => abrir(prev, [g.watchlistId])); }}
+                      onGuardado={(g) => { void recargar([lista.id, g.watchlistId]); setTab("relacionadas"); setAbiertas((prev) => abrir(prev, [g.watchlistId])); }}
                       compacto
                     />
                   )}

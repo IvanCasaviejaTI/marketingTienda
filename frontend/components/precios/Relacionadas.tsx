@@ -619,7 +619,8 @@ export default function Relacionadas({
   puedeIA: boolean;
   /** La lista con lo nuevo (después de actualizar, revisar fotos o borrar). */
   onCambio: (lista: WatchlistConItems) => void;
-  /** Volver a pedir todas las listas (después de guardar una relación). */
+  /** Volver a pedir las listas y los productos de esta (después de guardar
+   *  una relación o de cambiar la sucursal de referencia). */
   onRecargar: () => void;
   /** Tocar la campanita de un producto de Tienda (la guarda la página). */
   onAvisos?: (rel: Relacion) => void;

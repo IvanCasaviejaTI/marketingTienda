@@ -2154,7 +2154,8 @@ export interface Relacion {
   ultimo_chequeo: string | null;
 }
 
-export interface WatchlistConItems {
+/** Lo de una lista sin sus productos. */
+export interface WatchlistEncabezado {
   id: number;
   nombre: string;
   created_at: string | null;
@@ -2165,14 +2166,59 @@ export interface WatchlistConItems {
   compartida_por: string | null;
   /** «monitoreo» o «relacionada» (productos de Tienda con sus pares de las otras cadenas). */
   tipo?: "monitoreo" | "relacionada";
-  relaciones?: Relacion[];
   /** La sucursal de referencia de cada cadena con sucursales (solo las relacionadas). */
   sucursales_referencia?: Record<string, string> | null;
-  items: WatchlistItem[];
   /** La campanita de la lista de quien la mira (08/12/2026; sin el dato, prendida). Ver lib/precios/avisos.ts. */
   avisos?: boolean;
   /** Lo que eligió distinto que la lista para cada producto de Tienda, por id de la relación. */
   avisos_relaciones?: Record<string, boolean>;
+}
+
+/** La lista entera, con sus productos (GET /watchlist/{id}: al abrirla). */
+export interface WatchlistConItems extends WatchlistEncabezado {
+  relaciones?: Relacion[];
+  items: WatchlistItem[];
+}
+
+/** Los productos de una lista que se abrió: quedan en memoria mientras dure la página. */
+export interface ProductosDeLista {
+  items: WatchlistItem[];
+  relaciones: Relacion[];
+}
+
+/**
+ * La lista sin sus productos (GET /watchlist?livianas=true; Ivan, 09/12/2026:
+ * una relacionada de 25.000 productos, «velocidad primero»): lo que pide su
+ * encabezado cerrado, contado por el servidor. Ver lib/precios/livianas.ts.
+ */
+export interface ListaLiviana extends WatchlistEncabezado {
+  /** Cuántos productos tiene («12 productos»). */
+  cantidad_items: number;
+  /** Cuántos productos de Tienda (relaciones): el botón del Excel. */
+  cantidad_relaciones: number;
+  /** Cuántos no tienen producto de Tienda: el botón «Relacionar con Tienda». */
+  items_sin_relacion: number;
+}
+
+/** Lo que manda GET /watchlist?livianas=true. Un servidor de antes (mientras se
+ *  actualiza) no conoce `livianas` y manda cada lista entera: ver separarListas. */
+export type ListaDelServidor = WatchlistEncabezado & Partial<Omit<ListaLiviana, keyof WatchlistEncabezado>> &
+  Partial<ProductosDeLista>;
+
+/** El buscador de Relacionadas en el servidor: en qué listas está lo buscado. */
+export interface BusquedaEnListas {
+  q: string;
+  /** Cada lista con lo buscado, con sus relaciones y sus productos de otras cadenas que coinciden. */
+  listas: { id: number; relaciones: number[]; items: number[] }[];
+}
+
+/** Lo único que compara la estrellita de Buscar precios (las listas propias y activas). */
+export interface ProductoSeguido {
+  watchlist_id: number;
+  tienda: string;
+  sku: string | null;
+  nombre: string;
+  sucursal_id: string | null;
 }
 
 /** Lo que devuelve tocar una campanita: cómo quedaron las de esa lista. */
@@ -2208,11 +2254,18 @@ export interface Notificacion {
 }
 
 export const watchlistApi = {
-  listar: () => api.get<WatchlistConItems[]>("/watchlist"),
+  // Livianas (09/12/2026): cada lista sin sus productos; los de una, al abrirla.
+  listar: () => api.get<ListaDelServidor[]>("/watchlist", { params: { livianas: true } }),
+  lista: (id: number) => api.get<WatchlistConItems>(`/watchlist/${id}`),
+  buscar: (q: string) => api.get<BusquedaEnListas>("/watchlist/buscar", { params: { q } }),
+  /** Con el link del mail de los cambios: cuántos productos de cada lista cambiaron desde ese día (y se avisaron). */
+  cambios: (desde: string) =>
+    api.get<{ desde: string; listas: Record<string, number> }>("/watchlist/cambios", { params: { desde } }),
+  seguidos: () => api.get<ProductoSeguido[]>("/watchlist/seguidos"),
   crear: (nombre: string, fecha_fin?: string | null) =>
     api.post<WatchlistConItems>("/watchlist", { nombre, fecha_fin }),
   actualizar: (id: number, payload: { fecha_fin?: string | null; estado?: WatchlistEstado }) =>
-    api.patch<WatchlistConItems>(`/watchlist/${id}`, payload),
+    api.patch<ListaLiviana>(`/watchlist/${id}`, payload),
   eliminar: (id: number) => api.delete(`/watchlist/${id}`),
   agregarItem: (
     watchlistId: number,

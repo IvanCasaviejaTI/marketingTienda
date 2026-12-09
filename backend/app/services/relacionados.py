@@ -45,7 +45,7 @@ import logging
 import math
 import re
 import time
-from collections import Counter, OrderedDict
+from collections import Counter, OrderedDict, namedtuple
 from functools import lru_cache
 from typing import Awaitable, Callable
 from urllib.parse import urlsplit
@@ -1896,10 +1896,13 @@ async def revisar_fotos(db, rel, items: list, *, user_id: int | None = None) -> 
 
 def relacion_como_json(rel, cat: Catalogo | None = None) -> dict:
     """La relación para la pantalla: lo guardado de Tienda Inglesa o, si el
-    catálogo ya está en memoria, el precio de hoy."""
+    catálogo ya está en memoria, el precio de hoy. `rel` puede ser la
+    Relacion o una fila con sus columnas (relaciones_de)."""
+    from app.models.relacion import codigo_de_relacion
+
     p = cat.por_sku.get(rel.ti_sku) if cat else None
     return {
-        "id": rel.id, "codigo": rel.codigo, "watchlist_id": rel.watchlist_id, "ti_sku": rel.ti_sku,
+        "id": rel.id, "codigo": codigo_de_relacion(rel.id), "watchlist_id": rel.watchlist_id, "ti_sku": rel.ti_sku,
         "ti_nombre": p.nombre if p else rel.ti_nombre,
         "ti_marca": p.marca if p else rel.ti_marca,
         "ti_moneda": (p.moneda if p else rel.ti_moneda) or "UYU",
@@ -1914,7 +1917,18 @@ def relacion_como_json(rel, cat: Catalogo | None = None) -> dict:
     }
 
 
+_COLUMNAS_RELACION = (
+    "id", "watchlist_id", "ti_sku", "ti_nombre", "ti_marca", "ti_moneda", "ti_precio", "ti_oferta", "ti_foto",
+    "ti_gtin", "cantidad", "created_at", "ultimo_chequeo",
+)
+_FilaRelacion = namedtuple("_FilaRelacion", _COLUMNAS_RELACION)
+
+
 async def relaciones_de(db, watchlist_ids: list[int]) -> dict[int, list[dict]]:
+    """Las relaciones de esas listas, como las lee la pantalla. Se leen las
+    columnas y cada fila como una tupla con nombre, no los objetos: con 10.000
+    relaciones en una lista, de ~700 a ~150 ms (Ivan, 09/12/2026: «velocidad
+    primero»)."""
     from sqlalchemy import select
 
     from app.models.relacion import Relacion
@@ -1924,44 +1938,67 @@ async def relaciones_de(db, watchlist_ids: list[int]) -> dict[int, list[dict]]:
         return {}
     cat = catalogo_si_esta()
     filas = (await db.execute(
-        select(Relacion).where(Relacion.watchlist_id.in_(watchlist_ids)).order_by(Relacion.id)
-    )).scalars().all()
+        select(*[Relacion.__table__.c[nombre] for nombre in _COLUMNAS_RELACION])
+        .where(Relacion.watchlist_id.in_(watchlist_ids)).order_by(Relacion.id)
+    )).tuples().all()
     salida: dict[int, list[dict]] = {}
-    for rel in filas:
+    for rel in map(_FilaRelacion._make, filas):
         salida.setdefault(rel.watchlist_id, []).append(relacion_como_json(rel, cat))
     return salida
 
 
-async def precios_anteriores(db, item_ids: list[int]) -> dict[int, dict]:
-    """El precio de antes del último cambio de cada ítem (de su historial),
-    para ver «de cuánto a cuánto»."""
+async def ultimos_dos_precios(db, *condiciones) -> dict[int, tuple]:
+    """De cada ítem que cumple `condiciones` (sobre WatchlistItem o el
+    historial) y tiene al menos dos precios en la sucursal que sigue hoy: el
+    precio y la moneda de antes del último cambio, y desde cuándo rige el de
+    ahora. Solo los de esa sucursal: si la lista cambió de sucursal de
+    referencia, el de la otra no es un «antes». La base devuelve una fila por
+    ítem con cambios, no dos por cada ítem."""
     from sqlalchemy import func, select
 
+    from app.models.watchlist_item import WatchlistItem
+    from app.models.watchlist_precio_historial import WatchlistPrecioHistorial as H
+
+    orden = func.row_number().over(partition_by=H.watchlist_item_id, order_by=(H.checked_at.desc(), H.id.desc()))
+    sub = select(H.watchlist_item_id.label("item"), H.precio, H.moneda, H.checked_at, orden.label("n")).join(
+        WatchlistItem, WatchlistItem.id == H.watchlist_item_id
+    ).where(H.sucursal_id.is_not_distinct_from(WatchlistItem.sucursal_id), *condiciones).subquery()
+    filas = await db.execute(
+        select(
+            sub.c.item,
+            func.max(sub.c.precio).filter(sub.c.n == 2),
+            func.max(sub.c.moneda).filter(sub.c.n == 2),
+            func.max(sub.c.checked_at).filter(sub.c.n == 1),
+        ).where(sub.c.n <= 2).group_by(sub.c.item).having(func.count() == 2)
+    )
+    return {item: (precio, moneda, desde) for item, precio, moneda, desde in filas.tuples()}
+
+
+def _como_antes(precio, moneda, desde) -> dict:
+    return {"precio": precio, "moneda": moneda, "desde": desde.isoformat() if desde else None}
+
+
+async def precios_anteriores(db, item_ids: list[int]) -> dict[int, dict]:
+    """El precio de antes del último cambio de cada ítem (de su historial),
+    para ver «de cuánto a cuánto». Para pocos ítems (los de una relación):
+    los de listas enteras, con precios_anteriores_de_listas."""
     from app.models.watchlist_precio_historial import WatchlistPrecioHistorial as H
 
     if not item_ids:
         return {}
+    return {i: _como_antes(*v) for i, v in (await ultimos_dos_precios(db, H.watchlist_item_id.in_(item_ids))).items()}
+
+
+async def precios_anteriores_de_listas(db, watchlist_ids: list[int]) -> dict[int, dict]:
+    """Lo mismo, para todos los ítems de esas listas: se filtra por la lista y
+    no se manda un número por ítem (con 25.000 ítems eran 25.000 parámetros, y
+    Postgres acepta hasta 32.767 en una consulta)."""
     from app.models.watchlist_item import WatchlistItem
 
-    # Solo los precios de la sucursal que sigue hoy el ítem: si la lista
-    # cambió de sucursal de referencia, el de la otra no es un «antes».
-    orden = func.row_number().over(partition_by=H.watchlist_item_id, order_by=(H.checked_at.desc(), H.id.desc()))
-    sub = select(H.watchlist_item_id, H.precio, H.moneda, H.checked_at, orden.label("n")).join(
-        WatchlistItem, WatchlistItem.id == H.watchlist_item_id
-    ).where(
-        H.watchlist_item_id.in_(item_ids), H.sucursal_id.is_not_distinct_from(WatchlistItem.sucursal_id)
-    ).subquery()
-    filas = (await db.execute(select(sub).where(sub.c.n <= 2))).all()
-    por_item: dict[int, list] = {}
-    for f in filas:
-        por_item.setdefault(f.watchlist_item_id, []).append(f)
-    salida = {}
-    for item_id, fs in por_item.items():
-        if len(fs) == 2:
-            nuevo, viejo = sorted(fs, key=lambda f: f.n)
-            salida[item_id] = {"precio": viejo.precio, "moneda": viejo.moneda,
-                               "desde": nuevo.checked_at.isoformat() if nuevo.checked_at else None}
-    return salida
+    if not watchlist_ids:
+        return {}
+    return {i: _como_antes(*v) for i, v in
+            (await ultimos_dos_precios(db, WatchlistItem.watchlist_id.in_(watchlist_ids))).items()}
 
 
 # ── El chequeo diario ────────────────────────────────────────────────────────
