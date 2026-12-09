@@ -226,9 +226,12 @@ def test_buscar_y_guardar_un_parecido_sin_tocar_la_ficha(monkeypatch):
                 assert g.status_code == 201, g.text
                 nuevo = next(it for it in g.json()["items"] if it["sku"] == elegido["sku"])
                 assert (nuevo["como"], nuevo["precio_actual"], nuevo["sucursal_id"]) == ("a_mano", 379, "101")
-                sin_lista = await http.post("/api/v1/relacionados", headers=como(ivan), json={
+                # También a una lista nueva (09/12/2026: los «Equivalente de otra
+                # marca» de «Buscar gemelos» se guardan así), y tampoco a la ficha.
+                nueva = await http.post("/api/v1/relacionados", headers=como(ivan), json={
                     "ti_sku": "67702", "nueva_lista": "Otra", "parecido": True, "productos": [elegido]})
-                assert sin_lista.status_code == 400
+                assert nueva.status_code == 201, nueva.text
+                assert nueva.json()["lista_nombre"] == "Otra" and nueva.json()["items"][0]["como"] == "a_mano"
             async with Sesion() as s:
                 # Un parecido no es el mismo producto: la ficha de cadenas no se toca.
                 assert (await s.execute(select(func.count()).select_from(FichaCadena))).scalar_one() == fichas_antes

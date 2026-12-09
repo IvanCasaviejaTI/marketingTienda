@@ -391,3 +391,41 @@ export function cambio(it: {
   if (it.antes.precio === it.precio_actual) return null
   return it.precio_actual > it.antes.precio ? 'sube' : 'baja'
 }
+
+// «Buscar gemelos» con indicaciones para Doña Tina (Ivan, 09/12/2026, por
+// non food): además del mismo producto, uno de otra marca que sirve igual
+// (los aires acondicionados), con lo que Doña Tina tiene que tener en cuenta.
+
+/** Qué busca «Buscar gemelos»: el mismo producto (lo de siempre) o uno de
+ *  otra marca que sirve igual. */
+export type ModoGemelos = 'mismo' | 'equivalente'
+
+/** Letras de las indicaciones para Doña Tina (las mismas que acepta el servidor). */
+export const TOPE_INDICACIONES = 300
+
+/** Lo que se suma al pedido de gemelos: nada para el mismo producto (el pedido
+ *  de siempre); con «equivalente», el modo y las indicaciones sin espacios de
+ *  más en las puntas y hasta TOPE_INDICACIONES letras (null si no dijo nada). */
+export function pedidoDeGemelos(
+  modo?: ModoGemelos,
+  indicaciones?: string | null,
+): { modo?: ModoGemelos; indicaciones?: string | null } {
+  if (modo !== 'equivalente') return {}
+  const texto = (indicaciones ?? '').trim().slice(0, TOPE_INDICACIONES).trim()
+  return { modo, indicaciones: texto || null }
+}
+
+/** Lo que dijo Doña Tina de un candidato, para la fila: en «equivalente»,
+ *  si sirve o no (con el porqué); en el mismo producto, si es el mismo. */
+export function veredicto(
+  c: Pick<CandidatoGemelo, 'ia' | 'por_que'>,
+  modo: ModoGemelos,
+): { tono: 'si' | 'no'; clave: string; por_que: string | null } | null {
+  if (c.ia === null || c.ia === undefined) return null
+  const si = c.ia === true
+  const clave = modo === 'equivalente'
+    ? (si ? 'precios.relacionados.equivalente.sirve' : 'precios.relacionados.equivalente.noSirve')
+    : (si ? 'precios.relacionados.esElMismo' : 'precios.relacionados.noEsElMismo')
+  // En el mismo producto el porqué se muestra solo si no es (como siempre).
+  return { tono: si ? 'si' : 'no', clave, por_que: modo === 'equivalente' || !si ? c.por_que : null }
+}
