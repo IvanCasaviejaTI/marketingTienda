@@ -38,6 +38,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import memoria
 from app.core.database import get_db
 from app.core.deps import client_ip as _client_ip, require_permission
 from app.core.externos import puede_tener
@@ -248,6 +249,9 @@ async def buscar_gemelos(
     except Exception as exc:
         logger.error("relacionados: error buscando gemelos de %s — %s", p.sku, exc, exc_info=True)
         raise HTTPException(status_code=502, detail="No pude buscarlo en las cadenas en este momento.")
+    finally:
+        # Un pedido pesado: lo que liberó vuelve al sistema (app/core/memoria.py).
+        await memoria.devolver()
     await db.commit()  # el registro y lo que gastó la IA
     resultado["usage"] = resumir_usage(resultado.pop("usage_items"))
     resultado["ti"] = productos_ti.como_json(p)
