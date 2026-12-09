@@ -1641,7 +1641,7 @@
         "lista": "Lista",
         "listaAyuda": "Una lista nueva, o el nombre de una que ya tenés: se suman ahí.",
         "boton": "Buscar pares",
-        "comoBusca": "Lo que ya se sabe (la ficha de cadenas y tus otras relacionadas) se copia al instante. Lo demás se busca en vivo en todas las cadenas, de a un producto (alrededor de un minuto cada uno) y sin Doña Tina: dejá esta pestaña abierta mientras busca.",
+        "comoBusca": "Lo que ya se sabe (la ficha de cadenas y tus otras relacionadas) se copia al instante. Lo demás se busca en vivo en todas las cadenas, de a un producto (dos o tres minutos cada uno) y sin Doña Tina: dejá esta pestaña abierta mientras busca.",
         "buscando": "Buscando {{n}} de {{total}}…",
         "esperando": "La plataforma pidió esperar un momento: sigue sola…",
         "reintentando": "No contestó a tiempo: lo prueba una vez más…",
