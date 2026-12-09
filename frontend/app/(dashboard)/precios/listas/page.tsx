@@ -26,6 +26,7 @@ import { partirArchivo, sumarCargas, TOPE_BYTES, type CargaEnPartes } from "@/li
 import { CadenaBadge } from "@/components/precios/cadenaConfig";
 import CompartirListaModal from "@/components/precios/CompartirListaModal";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
+import BuscarPares from "@/components/precios/BuscarPares";
 import CampanitaDeAvisos from "@/components/precios/CampanitaDeAvisos";
 import Relacionadas from "@/components/precios/Relacionadas";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
@@ -726,6 +727,17 @@ export default function ListasMonitoreoPage() {
           )}
           <p className="w-full text-[11px] text-slate-400">{t("precios.relacionados.cargarArchivoAyuda")}</p>
         </div>
+      )}
+      {/* «Buscar pares de una lista de SKUs» (Ivan, 09/12/2026): arma una relacionada con los pares. */}
+      {tab === "relacionadas" && (
+        <BuscarPares
+          listas={listas}
+          onGuardado={(id) => void recargar([id])}
+          onAbrir={(id) => {
+            setAbiertas((prev) => abrir(prev, [id]));
+            setTimeout(() => document.getElementById(`lista-${id}`)?.parentElement?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+          }}
+        />
       )}
       {tab === "relacionadas" && relacionadas.length > 0 && (
         <div className="relative">

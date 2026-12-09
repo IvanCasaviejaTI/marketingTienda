@@ -2453,6 +2453,14 @@ export const relacionadosApi = {
       headers: { "Content-Type": "multipart/form-data" }, timeout: 300_000,
     });
   },
+  // «Buscar pares de una lista de SKUs» (09/12/2026; lib/precios/pares.ts):
+  // los productos de Tienda de los SKU pegados y, de a UNO por pedido, sus
+  // pares a una lista relacionada (lo que ya se sabe se copia; lo demás se
+  // busca en vivo en las cadenas, sin Doña Tina: hasta un minuto).
+  paresProductos: (skus: string[]) =>
+    api.post<{ items: ProductoTi[]; no_estan: string[] }>("/relacionados/pares/productos", { skus }, { timeout: 90_000 }),
+  pares: (pedido: { sku: string; watchlist_id: number | null; lista: string }) =>
+    api.post<import("./precios/pares").ResultadoDelSku>("/relacionados/pares", pedido, { timeout: 120_000 }),
   // El selector de sucursal de cada producto relacionado: las sucursales de la
   // cadena y el precio en la elegida, pedido en vivo (no se guarda).
   sucursales: (tienda: string) =>
