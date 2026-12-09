@@ -184,7 +184,52 @@ BUSQUEDAS_A_LA_VEZ = 4
 # Con 3, las 17 sucursales de El Dorado eran 6 vueltas de pedidos (13 s); cada
 # hilo de más pesa poco desde que hay un solo contexto TLS (app/core/contexto_tls.py).
 HILOS_LIVIANA = 5
-_turnos = threading.BoundedSemaphore(BUSQUEDAS_A_LA_VEZ)
+# «Buscar pares de una lista de SKUs» (09/12/2026) busca producto tras producto
+# durante horas: de los BUSQUEDAS_A_LA_VEZ turnos, una tanda así usa como mucho
+# TANDA_A_LA_VEZ, y las personas (Buscar precios, «Buscar gemelos» a mano)
+# nunca esperan detrás de ella (ver _Turnos).
+TANDA_A_LA_VEZ = 2
+
+
+class _Turnos:
+    """Los BUSQUEDAS_A_LA_VEZ turnos de todo el proceso, con lugar para las
+    personas: una tanda (`tanda`) tiene como mucho TANDA_A_LA_VEZ a la vez y,
+    si una persona está esperando turno, la tanda no toma el que se libera.
+    Así una persona espera como mucho a que termine una búsqueda que ya estaba
+    andando, nunca a la cola de la tanda."""
+
+    def __init__(self, total: int, de_tanda: int):
+        self.total, self.de_tanda = total, de_tanda
+        self._cond = threading.Condition()
+        self.en_uso = 0            # turnos tomados (de todos)
+        self.en_uso_tanda = 0      # de esos, los de una tanda
+        self.personas_esperando = 0
+
+    def tomar(self, tanda: bool = False) -> None:
+        with self._cond:
+            if tanda:
+                while (self.en_uso >= self.total or self.en_uso_tanda >= self.de_tanda
+                       or self.personas_esperando):
+                    self._cond.wait()
+                self.en_uso_tanda += 1
+            else:
+                self.personas_esperando += 1
+                try:
+                    while self.en_uso >= self.total:
+                        self._cond.wait()
+                finally:
+                    self.personas_esperando -= 1
+            self.en_uso += 1
+
+    def soltar(self, tanda: bool = False) -> None:
+        with self._cond:
+            self.en_uso -= 1
+            if tanda:
+                self.en_uso_tanda -= 1
+            self._cond.notify_all()
+
+
+_turnos = _Turnos(BUSQUEDAS_A_LA_VEZ, TANDA_A_LA_VEZ)
 # Si la búsqueda que corre en este hilo es la liviana (lo pone _con_turno).
 _modo = threading.local()
 
@@ -199,14 +244,18 @@ def _hilos(cuantos: int) -> int:
     return max(1, min(cuantos, HILOS_LIVIANA) if _es_liviana() else cuantos)
 
 
-def _con_turno(fn, args: tuple, liviana: bool = False):
-    """Corre la búsqueda de una cadena cuando hay turno (BUSQUEDAS_A_LA_VEZ)."""
-    with _turnos:
+def _con_turno(fn, args: tuple, liviana: bool = False, tanda: bool = False):
+    """Corre la búsqueda de una cadena cuando hay turno (BUSQUEDAS_A_LA_VEZ;
+    la de una tanda, con los suyos: ver _Turnos)."""
+    _turnos.tomar(tanda)
+    try:
         _modo.liviana = liviana
         try:
             return fn(*args)
         finally:
             _modo.liviana = False
+    finally:
+        _turnos.soltar(tanda)
 
 
 def _es_codigo(term: str) -> bool:
@@ -2483,18 +2532,21 @@ def buscar_todas_con_fallas(
     cache_dir: Path = _DATA_DIR,
     cadenas: list[str] | None = None,
     liviana: bool = False,
+    tanda: bool = False,
 ) -> tuple[dict[str, list[ProductRecord]], dict[str, FallaDeCadena]]:
     """Busca `term` en las cadenas seleccionadas en paralelo (todas las de
     _CADENAS_DEFAULT si `cadenas` es None — ver _CADENAS_OPT_IN), de a
     BUSQUEDAS_A_LA_VEZ en todo el proceso. Devuelve ({cadena: [ProductRecord,
     ...]}, {cadena: FallaDeCadena}): las que contestaron (aunque sea sin nada)
     y, aparte, las que no. Nunca lanza. `liviana`: la de gemelos (ver
-    BUSQUEDAS_A_LA_VEZ)."""
+    BUSQUEDAS_A_LA_VEZ). `tanda`: la de una tanda de «Buscar pares», con sus
+    turnos (TANDA_A_LA_VEZ)."""
     seleccion = set(cadenas) if cadenas is not None else set(_CADENAS_DEFAULT)
     activas = {c: t for c, t in _tareas_disponibles(term, cache_dir).items() if c in seleccion}
 
     resultados: dict[str, list[ProductRecord]] = {}
     fallas: dict[str, FallaDeCadena] = {}
+    de_tanda = (True,) if tanda else ()   # sin tanda, _con_turno se llama como siempre
 
     def anotar(cadena: str, hacer) -> None:
         try:
@@ -2507,10 +2559,10 @@ def buscar_todas_con_fallas(
     if len(activas) == 1:
         # Una sola cadena (gemelos busca de a una): en este hilo, sin abrir otro.
         cadena, (fn, args) = next(iter(activas.items()))
-        anotar(cadena, lambda: _con_turno(fn, args, liviana))
+        anotar(cadena, lambda: _con_turno(fn, args, liviana, *de_tanda))
         return resultados, fallas
     with ThreadPoolExecutor(max_workers=max(len(activas), 1)) as ex:
-        futs = {cadena: ex.submit(_con_turno, fn, args, liviana) for cadena, (fn, args) in activas.items()}
+        futs = {cadena: ex.submit(_con_turno, fn, args, liviana, *de_tanda) for cadena, (fn, args) in activas.items()}
         for cadena, fut in futs.items():
             anotar(cadena, fut.result)
 
@@ -2623,6 +2675,7 @@ def buscar_todas_cached_con_fallas(
     cache_dir: Path = _DATA_DIR,
     cadenas: list[str] | None = None,
     liviana: bool = False,
+    tanda: bool = False,
 ) -> tuple[dict[str, list[ProductRecord]], dict[str, FallaDeCadena]]:
     """Como buscar_todas_con_fallas, pero sirve del caché de 60s si el mismo
     término (+ misma selección de cadenas) ya se buscó recientemente. Una
@@ -2633,7 +2686,7 @@ def buscar_todas_cached_con_fallas(
     cached = _cache_get(key)
     if cached is not None:
         return cached, {}
-    resultado, fallas = buscar_todas_con_fallas(term, cache_dir, cadenas, liviana=liviana)
+    resultado, fallas = buscar_todas_con_fallas(term, cache_dir, cadenas, liviana=liviana, tanda=tanda)
     if not fallas:
         _cache_put(key, resultado)
     return resultado, fallas

@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import contextvars
 import hashlib
 import io
@@ -533,6 +534,22 @@ def _a_dict(r) -> dict:
 # Lo marca buscar_gemelos para sus búsquedas y lo lee buscar_en_una: así quien
 # la reemplaza (las pruebas) o la llama sigue con la misma firma.
 _busqueda_liviana: contextvars.ContextVar[bool] = contextvars.ContextVar("busqueda_liviana", default=False)
+# «Buscar pares de una lista de SKUs» (09/12/2026): sus gemelos son de una
+# tanda, que usa sus propios turnos (live_search.TANDA_A_LA_VEZ) para no
+# sacárselos a las personas. Lo marca quien la corre (como_tanda) y lo leen
+# _en_vivo y buscar_en_una, así buscar_gemelos no cambia.
+_busqueda_de_tanda: contextvars.ContextVar[bool] = contextvars.ContextVar("busqueda_de_tanda", default=False)
+
+
+@contextlib.contextmanager
+def como_tanda():
+    """Lo que se busca adentro (buscar_gemelos) es de una tanda: con los
+    turnos de la tanda, sin sacárselos a las personas."""
+    marca = _busqueda_de_tanda.set(True)
+    try:
+        yield
+    finally:
+        _busqueda_de_tanda.reset(marca)
 
 
 async def buscar_en_una(termino: str, cadena: str, liviana: bool | None = None) -> list[dict]:
@@ -541,17 +558,24 @@ async def buscar_en_una(termino: str, cadena: str, liviana: bool | None = None) 
     levanta su FallaDeCadena: no es lo mismo que «no lo tiene». `liviana`: la
     de gemelos (pocos hilos; en GDU, un registro por producto con la sucursal
     de referencia por defecto: ver live_search.BUSQUEDAS_A_LA_VEZ); sin
-    decirlo, la que marcó buscar_gemelos."""
+    decirlo, la que marcó buscar_gemelos. La de una tanda (como_tanda), con
+    sus turnos. Pasar los registros a dicts también va en el hilo: fuera del
+    event loop."""
     from app.services.scraper.live_search import _DATA_DIR, buscar_todas_cached_con_fallas
 
     if liviana is None:
         liviana = _busqueda_liviana.get()
-    resultado, fallas = await asyncio.to_thread(
-        buscar_todas_cached_con_fallas, termino, _DATA_DIR, [cadena], liviana=liviana,
-    )
-    if cadena in fallas:
-        raise fallas[cadena]
-    return [_a_dict(r) for recs in resultado.values() for r in recs if r.nombre and r.precio]
+    tanda = _busqueda_de_tanda.get()
+
+    def buscar() -> list[dict]:
+        # Sin tanda se llama como siempre (quien la reemplaza puede no conocer «tanda»).
+        resultado, fallas = buscar_todas_cached_con_fallas(termino, _DATA_DIR, [cadena], liviana=liviana,
+                                                           **({"tanda": True} if tanda else {}))
+        if cadena in fallas:
+            raise fallas[cadena]
+        return [_a_dict(r) for recs in resultado.values() for r in recs if r.nombre and r.precio]
+
+    return await asyncio.to_thread(buscar)
 
 
 def termino_para_seguir(p: dict, termino: str) -> str:
@@ -786,6 +810,32 @@ def _es_link_web(url: str | None) -> bool:
     return bool(url) and url.lower().startswith(("http://", "https://"))
 
 
+async def _json_en_hilo(datos: bytes):
+    """json.loads en un hilo: lo que contesta una cadena puede pesar cientos
+    de KB, y leerlo en el event loop traba el servidor."""
+    return await asyncio.to_thread(json.loads, datos)
+
+
+def _foto_de_la_pagina(pagina: bytes, sku: str | None) -> str | None:
+    """La foto de la página de un producto: la de og:image o, si no, la de
+    los datos del producto (JSON-LD, como en GDU). Va en un hilo
+    (_buscar_foto_de_publicacion) y el og:image se busca primero en <head>,
+    que es donde va: sobre una página entera de ~2 MB la expresión tardaba
+    ~80 ms con el GIL tomado, y mientras tanto el servidor no contestaba
+    (09/12/2026). Solo si no hay ni og:image en <head> ni JSON-LD, en toda la
+    página, como antes."""
+    texto = pagina[:2_500_000].decode("utf-8", errors="replace")
+    fin = max(texto.find("</head>"), texto.find("</HEAD>"))
+    m = _OG_IMAGE.search(texto, 0, fin) if fin >= 0 else None
+    if m:
+        return (m.group(1) or m.group(2)).replace("&amp;", "&").strip()
+    foto = _foto_de_jsonld(texto, sku)
+    if foto:
+        return foto
+    m = _OG_IMAGE.search(texto, max(fin, 0))
+    return (m.group(1) or m.group(2)).replace("&amp;", "&").strip() if m else None
+
+
 async def _foto_de_vtex_viejo(url: str) -> str | None:
     """El Dorado (VTEX de antes) no pone la foto en la página: la da su API
     de catálogo con el mismo final del link («…/galleta-…-140gr/p»)."""
@@ -794,7 +844,7 @@ async def _foto_de_vtex_viejo(url: str) -> str | None:
     if not datos:
         return None
     try:
-        producto = json.loads(datos)[0]
+        producto = (await _json_en_hilo(datos))[0]
         return producto["items"][0]["images"][0]["imageUrl"]
     except Exception:
         return None
@@ -816,7 +866,7 @@ async def _foto_de_magento(url: str, sku: str | None, nombre: str | None) -> str
     if not datos:
         return None
     try:
-        for item in json.loads(datos)["data"]["products"]["items"]:
+        for item in (await _json_en_hilo(datos))["data"]["products"]["items"]:
             if str(item.get("sku")) == str(sku):
                 return (item.get("small_image") or {}).get("url")
     except Exception:
@@ -833,7 +883,7 @@ async def _foto_de_woocommerce(url: str, sku: str) -> str | None:
     if not datos:
         return None
     try:
-        return json.loads(datos)["images"][0]["src"]
+        return (await _json_en_hilo(datos))["images"][0]["src"]
     except Exception:
         return None
 
@@ -849,7 +899,7 @@ async def _foto_de_shopify(url: str) -> str | None:
     if not datos:
         return None
     try:
-        foto = json.loads(datos).get("featured_image")
+        foto = (await _json_en_hilo(datos)).get("featured_image")
     except Exception:
         return None
     return foto if isinstance(foto, str) else None
@@ -899,7 +949,7 @@ async def _foto_de_superencasa(url: str) -> str | None:
     if not cuerpo:
         return None
     try:
-        for art in live_search.articulos_de_grupos(json.loads(cuerpo)):
+        for art in live_search.articulos_de_grupos(await _json_en_hilo(cuerpo)):
             if str(art.get("artCodigo") or "") == articulo:
                 return art.get("urlImagen") or None
     except Exception:
@@ -958,12 +1008,7 @@ async def _buscar_foto_de_publicacion(url: str, sku: str | None, nombre: str | N
     else:
         pagina = await _bajar(url, 2_500_000)
         if pagina:
-            texto = pagina[:2_500_000].decode("utf-8", errors="replace")
-            m = _OG_IMAGE.search(texto)
-            if m:
-                foto = (m.group(1) or m.group(2)).replace("&amp;", "&").strip()
-            if not foto:
-                foto = _foto_de_jsonld(texto, sku)
+            foto = await asyncio.to_thread(_foto_de_la_pagina, pagina, sku)
         if not foto and host == _HOST_TATA:
             foto = await _foto_del_buscador_de_tata(sku)
     if foto and foto.startswith("//"):
@@ -1400,10 +1445,17 @@ async def _en_vivo(termino: str, cadena: str, buscar: Buscador | None, tope_segu
     El turno antes del reloj: el tope de tiempo es para la cadena, no para la
     espera. Si la cadena no contesta a tiempo, el turno se suelta cuando de
     verdad termina (su hilo sigue andando): si no, los hilos de las que no
-    contestan se juntarían."""
-    from app.services.scraper.live_search import BUSQUEDAS_A_LA_VEZ
+    contestan se juntarían.
 
-    a_la_vez = _de_a_pocas("en_vivo", BUSQUEDAS_A_LA_VEZ)
+    Las de una tanda (como_tanda) esperan con su propio semáforo, de
+    live_search.TANDA_A_LA_VEZ: así no ocupan los lugares de las personas
+    mientras esperan turno."""
+    from app.services.scraper.live_search import BUSQUEDAS_A_LA_VEZ, TANDA_A_LA_VEZ
+
+    if _busqueda_de_tanda.get():
+        a_la_vez = _de_a_pocas("en_vivo_tanda", TANDA_A_LA_VEZ)
+    else:
+        a_la_vez = _de_a_pocas("en_vivo", BUSQUEDAS_A_LA_VEZ)
     await a_la_vez.acquire()
     try:
         tarea = asyncio.ensure_future((buscar or buscar_en_una)(termino, cadena))

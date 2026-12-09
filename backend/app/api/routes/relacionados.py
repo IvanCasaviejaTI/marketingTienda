@@ -634,10 +634,12 @@ async def buscar_pares(
         await db.commit()
         try:
             try:
-                resultado = await asyncio.wait_for(rel_svc.buscar_gemelos(
-                    p, list(_CADENAS_DEFAULT), usar_ia=False, cat=cat,
-                    ficha=[{"grupo": f.grupo, "codigo": f.codigo, "como": f.como} for f in ficha],
-                ), timeout=max(1.0, limite - reloj()))
+                # Como tanda: con sus turnos (live_search.TANDA_A_LA_VEZ), sin sacárselos a las personas.
+                with rel_svc.como_tanda():
+                    resultado = await asyncio.wait_for(rel_svc.buscar_gemelos(
+                        p, list(_CADENAS_DEFAULT), usar_ia=False, cat=cat,
+                        ficha=[{"grupo": f.grupo, "codigo": f.codigo, "como": f.como} for f in ficha],
+                    ), timeout=max(1.0, limite - reloj()))
             except asyncio.TimeoutError:
                 logger.warning("relacionados: los pares de %s tardaron más de %s s", p.sku, pares.TOPE_PEDIDO_SEG)
                 raise HTTPException(status_code=504,
