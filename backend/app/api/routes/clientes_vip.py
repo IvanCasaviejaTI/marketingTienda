@@ -6,7 +6,8 @@
   GET  /clientes-vip/informes              — los informes de Valentina
   POST /clientes-vip/informes              — Valentina publica su informe (con su predicción)
   GET  /clientes-vip/numeros               — el resumen del último mes para arrancar a analizar
-  GET  /clientes-vip/datos?tabla=…         — una tabla entera en CSV (clientes_mes, dimensiones, clientes)
+  GET  /clientes-vip/datos?tabla=…         — una tabla entera en CSV (clientes_mes, dimensiones, clientes);
+                                             con desde/hasta (AAAA-MM, hasta sin incluir), solo esos meses
   GET  /clientes-vip/memoria               — lo que aprendió Valentina
   POST /clientes-vip/memoria               — anotar algo nuevo
   PATCH /clientes-vip/memoria/{id}         — corregir o retirar una nota
@@ -71,12 +72,14 @@ async def puede_cargar(user: User = Depends(require_permission(vip.PERMISO_CARGA
 # Ver
 # ---------------------------------------------------------------------------
 
-async def _anotar_acceso(db: AsyncSession, usuario: User, request: Request, accion: str, que: str) -> None:
+async def _anotar_acceso(db: AsyncSession, usuario: User, request: Request, accion: str, que: str,
+                         detalle: dict | None = None) -> None:
     """Queda anotado quién miró o bajó datos de Clientes VIP, cuándo y desde
     dónde (revisión de seguridad, 03/12/2026: antes una descarga entera no
-    dejaba rastro). Se guarda ya, porque las descargas siguen en streaming."""
+    dejaba rastro), y con qué filtro. Se guarda ya, porque las descargas
+    siguen en streaming."""
     db.add(AuditLog(user_id=usuario.id, action=accion, resource="clientes_vip", resource_id=que,
-                    ip_address=client_ip(request)))
+                    details=detalle, ip_address=client_ip(request)))
     await db.commit()
 
 
@@ -194,12 +197,27 @@ async def numeros(db: AsyncSession = Depends(get_db), _: User = Depends(require_
 
 
 @router.get("/datos")
-async def datos(request: Request, tabla: str = Query("clientes_mes"), db: AsyncSession = Depends(get_db),
+async def datos(request: Request, tabla: str = Query("clientes_mes"),
+                desde: str | None = Query(None, description="AAAA-MM: desde ese mes, incluido"),
+                hasta: str | None = Query(None, description="AAAA-MM: hasta ese mes, sin incluirlo"),
+                db: AsyncSession = Depends(get_db),
                 usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """Una tabla entera en CSV, en streaming. Con «desde» y «hasta», solo esos
+    meses de clientes_mes y dimensiones (hasta=2026-01 trae hasta diciembre de
+    2025); la foto de cada cliente no tiene fecha y va entera. Lo usan
+    Valentina y «Descargar Excel» de la pantalla, que arma el Excel en el
+    navegador (frontend/lib/clientes-vip/excel.ts)."""
     if tabla not in vip.TABLAS_CSV:
         raise HTTPException(400, f"Tabla desconocida. Hay: {', '.join(vip.TABLAS_CSV)}")
-    await _anotar_acceso(db, usuario, request, "clientes_vip.datos.bajar", tabla)
-    return StreamingResponse(vip.csv_de(db, tabla), media_type="text/csv; charset=utf-8",
+    try:
+        mes_desde, mes_hasta = vip.filtro_de_meses(desde, hasta)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    # El filtro queda anotado donde se aplica (la foto va entera igual).
+    filtro = {clave: mes.strftime("%Y-%m") for clave, mes in (("desde", mes_desde), ("hasta", mes_hasta))
+              if mes and tabla in vip.MES_DE_TABLA}
+    await _anotar_acceso(db, usuario, request, "clientes_vip.datos.bajar", tabla, filtro or None)
+    return StreamingResponse(vip.csv_de(db, tabla, mes_desde, mes_hasta), media_type="text/csv; charset=utf-8",
                              headers={"Content-Disposition": f'attachment; filename="vip_{tabla}.csv"',
                                       "Cache-Control": "no-store"})
 

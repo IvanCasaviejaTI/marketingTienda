@@ -1952,6 +1952,42 @@
       "yMas_other": "And {{n}} more rows.",
       "queHacer": "To include them, fix them in the file and load it again. If not, load the rest.",
       "ningunaSirve": "There are no rows left to load: fix the file and load it again."
+    },
+    "excel": {
+      "boton": "Download Excel",
+      "titulo": "Download as Excel",
+      "queTrae": "Each customer's purchases month by month, each month's totals and each customer's snapshot. The Excel file is built on your computer and isn't stored anywhere. It's confidential: don't forward it.",
+      "desde": "From (month)",
+      "desdeElPrincipio": "From the beginning",
+      "hasta": "Up to (not included)",
+      "hastaElFinal": "Up to the last loaded month",
+      "trae": "Covers {{desde}} to {{hasta}}{{aparte}}.",
+      "traeUnMes": "Covers only {{mes}}{{aparte}}.",
+      "noEntra": " ({{mes}} not included)",
+      "nada": "There are no purchases loaded in those months.",
+      "alReves": "“From” has to be before “Up to”.",
+      "fotoEntera": "The customer snapshot always comes complete: it's calculated with all the loaded months.",
+      "pidiendo": "Asking the server for the data…",
+      "bajando_one": "Downloading… {{n}} row",
+      "bajando_other": "Downloading… {{n}} rows",
+      "armando": "Building the Excel…",
+      "noCierres": "Don't close this tab until it finishes. With all the months it can take a few minutes.",
+      "cancelar": "Cancel",
+      "cerrar": "Close",
+      "listo": "Done: “{{nombre}}” ({{mb}} MB).",
+      "seGuarda": "It's being saved to your downloads. If it didn't start,",
+      "guardaloDesdeAca": "save it from here",
+      "probarDeNuevo": "Try again",
+      "error": {
+        "sinConexion": "The connection dropped while downloading. Check your internet and try again.",
+        "sesion": "Your session expired. Sign in to Core Tienda again and try again.",
+        "sinPermiso": "Your user isn't allowed to download Clientes VIP data. If you need it, ask whoever manages Core Tienda.",
+        "servidor": "The server couldn't send the data ({{detalle}}). Try again in a while.",
+        "formato": "The data arrived differently than expected ({{detalle}}). Reload the page and try again; if it keeps happening, tell whoever manages Core Tienda.",
+        "memoria": "Your browser ran out of memory to build the Excel. Close other tabs and try again, or download fewer months with “From” and “Up to”.",
+        "navegador": "This browser can't build the Excel. Try an up-to-date Chrome, Edge or Firefox.",
+        "otro": "The Excel couldn't be built ({{detalle}}). Try again."
+      }
     }
   },
   "clara": {

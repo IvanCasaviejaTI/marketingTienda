@@ -5,7 +5,8 @@
 // Ver: clientes_vip.view. Cargar: clientes_vip.cargar. El servidor:
 // backend/app/services/clientes_vip.py.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileUp, Loader2, Lock, Star } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Download, FileUp, Loader2, Lock, Star } from "lucide-react";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
 import { clientesVipApi } from "@/lib/api";
@@ -13,18 +14,22 @@ import { extractErrorDetail } from "@/lib/errors";
 import type { Tablero } from "@/lib/clientes-vip/tipos";
 import { mesLargo } from "@/lib/clientes-vip/tipos";
 import CargarArchivo from "@/components/clientes-vip/CargarArchivo";
+import DescargarExcel from "@/components/clientes-vip/DescargarExcel";
 import ListaClientes from "@/components/clientes-vip/ListaClientes";
 import {
   CAJA, Cargas, Dimensiones, GraficoVentas, Indicadores, InformeDelMes, LoQueViene, MemoriaDeValentina, Segmentos,
 } from "@/components/clientes-vip/Piezas";
 
 export default function ClientesVipPage() {
+  const { t } = useTranslation();
   const { user } = useCurrentUser();
   const ve = hasPermission(user, "clientes_vip.view");
   const carga = ve && hasPermission(user, "clientes_vip.cargar");
   const [tablero, setTablero] = useState<Tablero | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+  // «Descargar Excel» (09/12/2026): para quien ve la pantalla, cuando hay datos.
+  const [bajandoExcel, setBajandoExcel] = useState(false);
   const [segmento, setSegmento] = useState<string | null>(null);
   const lista = useRef<HTMLDivElement>(null);
 
@@ -66,12 +71,27 @@ export default function ClientesVipPage() {
             </p>
           </div>
         </div>
-        {carga && !cargando && (
-          <button onClick={() => setCargando(true)} className="btn-primary flex items-center gap-2 text-sm">
-            <FileUp size={15} /> Cargar archivo
-          </button>
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          {tablero?.ultimo_mes && !bajandoExcel && (
+            <button onClick={() => setBajandoExcel(true)} className="btn-secondary flex items-center gap-2 text-sm">
+              <Download size={15} /> {t("clientesVip.excel.boton")}
+            </button>
+          )}
+          {carga && !cargando && (
+            <button onClick={() => setCargando(true)} className="btn-primary flex items-center gap-2 text-sm">
+              <FileUp size={15} /> Cargar archivo
+            </button>
+          )}
+        </div>
       </div>
+
+      {bajandoExcel && tablero?.ultimo_mes && (
+        <DescargarExcel
+          meses={tablero.meses.map((m) => m.mes)}
+          ultimoMes={tablero.ultimo_mes}
+          onCerrar={() => setBajandoExcel(false)}
+        />
+      )}
 
       {cargando && (
         <CargarArchivo
