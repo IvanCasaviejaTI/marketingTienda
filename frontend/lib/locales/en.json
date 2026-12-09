@@ -1577,6 +1577,8 @@
       "codigoAyuda": "Core Tienda's code for this relation: you can search it above",
       "sinPares": "No products from other chains yet.",
       "sinTienda": "Without a Tienda Inglesa product",
+      "sinTiendaMas_one": "And 1 more.",
+      "sinTiendaMas_other": "And {{count}} more.",
       "oferta": "Sale",
       "chequeado": "checked {{fecha}}",
       "antes": "Before: {{precio}} (changed on {{fecha}})",
@@ -1627,6 +1629,7 @@
       "bajarLasQueSeVen_other": "Download {{count}} relations (Excel)",
       "bajarLasQueSeVenAyuda": "The relations shown in this list, with the search, the filter and the match order: one row per pair, with links and photos.",
       "bajarNada": "There are no relations to download with that search or filter.",
+      "bajandoParte": "Downloading {{parte}} of {{partes}}…",
       "coincidenciaFiltro": "Match:",
       "coincidenciaAyuda": "A relation's match is that of its most doubtful pair (the lowest match).",
       "rango": {
@@ -1689,6 +1692,7 @@
       "conviene": {
         "titulo": "Where is it cheapest to buy this list?",
         "firma": "Valentina, the team's economist",
+        "muyGrande": "Where it is cheapest to buy is worked out for lists of up to {{tope}} products.",
         "comoSeCalcula": "Quantity × price of each product at each place: at each chain, its reference branch's price (or, with an area, its nearby branch's); at Tienda Inglesa, the sale price if there is one. If the package differs from Tienda Inglesa's, per kilo or per liter. Only prices in pesos.",
         "hoy": "Today the best place is {{lugar}}: the basket costs {{total}}, {{ahorro}} less than at {{otro}} ({{pct}}).",
         "empate": "Today {{lugar}} and {{otro}} cost the same: the basket is {{total}} at both.",

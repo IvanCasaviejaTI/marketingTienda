@@ -7,7 +7,8 @@ watchlist.py — listas de monitoreo de precios + notificaciones.
   GET    /watchlist/buscar?q=               — en qué listas relacionadas está lo buscado (sin bajarlas)
   GET    /watchlist/cambios?desde=          — cuántos productos de cada lista cambiaron desde ese día
   GET    /watchlist/seguidos                — lo que compara la estrellita de Buscar precios
-  GET    /watchlist/{id}                    — detalle con sus items (dueño o colaborador): al abrirla
+  GET    /watchlist/{id}                    — detalle con sus items (dueño o colaborador), hasta TOPE_LISTA_ENTERA
+  GET    /watchlist/{id}/pagina             — una página de una relacionada, filtrada y ordenada en la base: al abrirla
   PATCH  /watchlist/{id}                    — editar fecha_fin/estado (solo dueño)
   PUT    /watchlist/{id}/avisos             — prender o apagar mis avisos de la lista (dueño o colaborador)
   DELETE /watchlist/{id}                    — eliminar lista (cascade a items + historial, solo dueño)
@@ -30,9 +31,9 @@ import logging
 import re
 from collections import namedtuple
 from datetime import date, datetime
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, update, exists
@@ -42,7 +43,7 @@ from app.core import alcance, externos
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_permission
 from app.core.mundos import mundos_de
-from app.services import agencias, avisos_de_listas, listas_livianas
+from app.services import agencias, avisos_de_listas, lista_por_paginas, listas_livianas
 from app.models.calendario import CalendarioBarra, CalendarioTarea
 from app.models.local_asignacion import LocalAsignacion
 from app.models.user import User
@@ -275,6 +276,18 @@ async def _json_grande(request: Request, contenido) -> Response:
     return Response(cuerpo, media_type="application/json", headers=encabezados)
 
 
+def _si_es_muy_grande(cantidad: int) -> None:
+    """Una lista (o todas juntas) se baja entera solo hasta TOPE_LISTA_ENTERA
+    productos: abrir una de 32.740 la armaba entera en memoria y tiró la API
+    (Ivan, 09/12/2026). Más grande, la pantalla la pide por páginas
+    (GET /watchlist/{id}/pagina); esto queda para una pestaña abierta antes."""
+    if cantidad > lista_por_paginas.TOPE_LISTA_ENTERA:
+        miles = f"{cantidad:,}".replace(",", ".")
+        raise HTTPException(status_code=413, detail=(
+            f"La lista tiene {miles} productos: es muy grande para bajarla entera. "
+            "Recargá la página para verla por páginas."))
+
+
 async def _listas_de(db: AsyncSession, user_id: int) -> list[tuple[Watchlist, str | None]]:
     """Las listas propias y las compartidas con la persona, con el nombre del dueño."""
     result = await db.execute(
@@ -337,6 +350,8 @@ async def listar_watchlists(
             )
             for l, dueño_nombre in filas
         ]
+    resumen = await listas_livianas.resumen(db, [l.id for l, _ in filas])
+    _si_es_muy_grande(sum(r["cantidad_items"] for r in resumen.values()))
     return await _json_grande(request, await _completas(db, filas, current_user.id))
 
 
@@ -432,16 +447,88 @@ async def obtener_watchlist(
     current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
-    """La lista con todos sus productos: la pide la pantalla al abrirla (o
-    con el link que la abre) y la guarda mientras dure la página."""
+    """La lista con todos sus productos, hasta TOPE_LISTA_ENTERA: la pide la
+    pantalla al abrir una de monitoreo y «Mi surtido» para «¿Dónde conviene
+    comprar?» (y la guarda mientras dure la página). Una relacionada se mira
+    por páginas (GET /watchlist/{id}/pagina)."""
     lista = await _get_watchlist_accesible(db, watchlist_id, current_user.id)
     if not lista:
         raise HTTPException(status_code=404, detail="Lista no encontrada")
+    _si_es_muy_grande((await listas_livianas.resumen(db, [lista.id]))[lista.id]["cantidad_items"])
 
     dueño_result = await db.execute(select(User.full_name).where(User.id == lista.user_id))
     dueño_nombre = dueño_result.scalar_one_or_none()
     (completa,) = await _completas(db, [(lista, dueño_nombre)], current_user.id)
     return await _json_grande(request, completa)
+
+
+@router.get("/watchlist/{watchlist_id}/pagina")
+async def pagina_de_la_lista(
+    request: Request,
+    watchlist_id: int,
+    pagina: int = Query(1, ge=1, le=1_000_000),
+    por_pagina: int = Query(lista_por_paginas.POR_PAGINA, ge=1, le=lista_por_paginas.TOPE_POR_PAGINA),
+    q: str = "",
+    rangos: str = "",
+    orden: str = "como_siempre",
+    cadenas: str = "",
+    cambios: Optional[date] = None,
+    para: Literal["pantalla", "excel"] = "pantalla",
+    current_user: User = Depends(require_permission("precios.listas")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Una página de una lista relacionada (Ivan, 09/12/2026: abrir una de
+    32.740 productos entera tiró la API). Los productos de Tienda que se ven
+    con la búsqueda (`q`), los rangos de coincidencia y las cadenas tildadas
+    (separados por comas), en el `orden` elegido y, con el día del link de
+    los cambios (`cambios`), primero los que cambiaron: todo en la base (ver
+    app/services/lista_por_paginas.py). Con cada uno, sus productos de las
+    cadenas con el precio de antes.
+
+    Para la pantalla trae además lo que cuenta: las cadenas de la lista, los
+    productos sin producto de Tienda y lo del encabezado. «Bajar relaciones
+    (Excel)» la pide de a TOPE_POR_PAGINA con `para=excel`, sin eso ni el
+    precio de antes."""
+    from app.services import relacionados
+
+    lista = await _get_watchlist_accesible(db, watchlist_id, current_user.id)
+    if not lista:
+        raise HTTPException(status_code=404, detail="Lista no encontrada")
+    try:
+        vista = lista_por_paginas.leer_vista(q=q, rangos=rangos, orden=orden, cadenas=cadenas, cambios=cambios)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    ids, total, pagina = await lista_por_paginas.ids_de_la_pagina(
+        db, lista.id, current_user.id, vista, pagina, por_pagina,
+    )
+    items = list(map(_FilaDelItem._make, (await db.execute(
+        select(*_COLUMNAS_DEL_ITEM)
+        .where(WatchlistItem.watchlist_id == lista.id, WatchlistItem.relacion_id.in_(ids))
+        .order_by(WatchlistItem.id)
+    )).tuples().all())) if ids else []
+    excel = para == "excel"
+    sueltos = [] if excel else list(map(_FilaDelItem._make, (await db.execute(
+        select(*_COLUMNAS_DEL_ITEM)
+        .where(WatchlistItem.watchlist_id == lista.id, WatchlistItem.relacion_id.is_(None))
+        .order_by(WatchlistItem.id).limit(lista_por_paginas.TOPE_SUELTOS)
+    )).tuples().all()))
+    antes = {} if excel else await relacionados.precios_anteriores(db, [it.id for it in items + sueltos])
+    salida = {
+        "watchlist_id": lista.id,
+        "pagina": pagina,
+        "por_pagina": por_pagina,
+        "paginas": lista_por_paginas.paginas_de(total, por_pagina),
+        "total": total,
+        "relaciones": await lista_por_paginas.relaciones_por_id(db, ids),
+        "items": [_item_to_dict(it, antes.get(it.id)) for it in items],
+    }
+    if not excel:
+        salida.update(
+            cadenas=await lista_por_paginas.cadenas_de_la_lista(db, lista.id),
+            sueltos=[_item_to_dict(it, antes.get(it.id)) for it in sueltos],
+            **(await listas_livianas.resumen(db, [lista.id]))[lista.id],
+        )
+    return await _json_grande(request, salida)
 
 
 @router.patch("/watchlist/{watchlist_id}")

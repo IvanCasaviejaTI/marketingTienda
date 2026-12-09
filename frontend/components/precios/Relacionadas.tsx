@@ -23,7 +23,7 @@
 // Arriba, el filtro y el orden por coincidencia (Ivan, 08/12/2026: «revisar
 // lo que sea con score alto y lo que sea con score bajo»): la de cada
 // relación es la de su par más dudoso. «Bajar relaciones (Excel)», en el
-// encabezado de la lista, baja lo mismo que se ve (relacionesALaVista). Los
+// encabezado de la lista, baja lo mismo que se ve (se lo pide al servidor por partes). Los
 // filtros arrancan cerrados detrás de «Filtrar» (Ivan, 09/12/2026: «abrirlos
 // cuando yo quiera filtrar»), que dice cuántos hay puestos; abierto o cerrado
 // se recuerda por lista en este navegador.
@@ -38,24 +38,33 @@
 // con su sucursal cercana, que trae el servidor de una vez. Cada producto de
 // Tienda lleva su cantidad en su encabezado (la cambia el dueño, con la lista
 // activa). La cuenta, en lib/precios/canasta.ts.
-import { useEffect, useMemo, useRef, useState } from "react";
+//
+// La lista se mira por páginas (Ivan, 09/12/2026: abrir «Piloto relacionados»,
+// de 32.740 productos, entera tiró la API): los productos de Tienda de la
+// página, con sus pares, y lo que cuenta la pantalla (cuántos se ven, las
+// cadenas) se le piden al servidor, que busca, filtra y ordena (ver
+// lib/precios/paginas.ts). «Mi surtido» se pide además entera, para el panel.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowLeftRight, ArrowUp, Camera, ChevronDown, ExternalLink, Loader2, RefreshCw, Search, SlidersHorizontal,
-  Trash2,
+  ArrowDown, ArrowLeftRight, ArrowUp, Camera, ChevronDown, ExternalLink, Loader2, RefreshCw, RotateCcw, Search,
+  SlidersHorizontal, Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import {
-  relacionadosApi, watchlistApi, type PrecioEnSucursal, type Relacion, type SucursalConPrecio, type WatchlistConItems,
-  type WatchlistItem,
+  relacionadosApi, watchlistApi, type ListaLiviana, type PaginaDeLaLista, type PrecioEnSucursal, type ProductosDeLista,
+  type Relacion, type SucursalConPrecio, type WatchlistConItems, type WatchlistItem,
 } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import {
-  agruparPorRelacion, alternarCadena, alternarRango, cadenasDeLaLista, cambio, estaDeOferta, filtrosActivos,
-  ORDENES_DE_RELACIONES, RANGOS_DE_COINCIDENCIA, relacionesALaVista, vistaCambiada, vistaFiltra, VISTA_DE_SIEMPRE,
-  type OrdenRelaciones, type VistaRelaciones,
+  agruparPorRelacion, alternarCadena, alternarRango, cambio, estaDeOferta, filtrosActivos, ORDENES_DE_RELACIONES,
+  RANGOS_DE_COINCIDENCIA, vistaCambiada, vistaFiltra, VISTA_DE_SIEMPRE, type OrdenRelaciones, type VistaRelaciones,
 } from "@/lib/precios/relacionados";
+import {
+  cadenasDeLaBarra, claveDeLaVista, paginasDe, pedidoDe, pedidoDeLaVista, POR_PAGINA, POR_PEDIDO, TOPE_SURTIDO_ENTERO,
+  type CadenaDeLaLista,
+} from "@/lib/precios/paginas";
 import { avisaElProducto, cambioAvisado } from "@/lib/precios/avisos";
 import {
   avisosDelLugar, cantidadDe, dondeConviene, esMiSurtido, explicar, itemsEnLaZona, leerCantidad, porMedidaDelPar,
@@ -99,9 +108,14 @@ function Diferencia({ precio, moneda, rel }: { precio: number; moneda: string; r
   );
 }
 
-// Cuántos productos de Tienda por página (Ivan, 03/12/2026: «mostrame de a
-// 10 y si son más, paginación»; nada de una lista infinita para abajo).
-const POR_PAGINA = 10;
+// Cuántos productos de Tienda por página: POR_PAGINA (Ivan, 03/12/2026:
+// «mostrame de a 10 y si son más, paginación»; nada de una lista infinita
+// para abajo). Se le piden al servidor de a POR_PEDIDO.
+
+/** Lo que se espera después de la última letra del buscador antes de pedírselo al servidor. */
+const ESPERA_AL_ESCRIBIR = 250;
+/** Pedidos al servidor que se guardan mientras la lista está abierta (para volver a una página sin esperar). */
+const BLOQUES_GUARDADOS = 20;
 
 /** Los números de página a mostrar: la primera, la última y las de al lado
  *  de la actual, con «…» en los saltos (1 … 4 5 6 … 42). */
@@ -509,10 +523,13 @@ function CantidadDelSurtido({ rel, editable, onGuardar }: {
 /** Arriba de la lista: la sucursal de referencia de cada cadena con
  *  sucursales (Ivan, 03/12/2026). Al cambiarla, todos los productos de esa
  *  cadena pasan a la nueva con su precio, sin aviso ni «antes». Solo quien es
- *  dueño de la lista la cambia; los demás la ven. */
-function BarraDeReferencia({ lista, onRecargar }: { lista: WatchlistConItems; onRecargar: () => void }) {
+ *  dueño de la lista la cambia; los demás la ven. `deLaLista`: las cadenas de
+ *  la lista con cuántos productos tiene en cada una (las cuenta el servidor). */
+function BarraDeReferencia({ lista, deLaLista, onRecargar }: {
+  lista: ListaLiviana; deLaLista: CadenaDeLaLista[]; onRecargar: () => void;
+}) {
   const { t } = useTranslation();
-  const cadenas = Array.from(new Set(lista.items.map((it) => it.tienda))).filter((c) => CON_SUCURSAL.has(c)).sort();
+  const cadenas = deLaLista.map((c) => c.tienda).filter((c) => CON_SUCURSAL.has(c)).sort();
   const clave = cadenas.join("|");
   const [opciones, setOpciones] = useState<Record<string, { id: string; nombre: string }[]>>({});
   const [cambiando, setCambiando] = useState<string | null>(null);
@@ -532,7 +549,7 @@ function BarraDeReferencia({ lista, onRecargar }: { lista: WatchlistConItems; on
     const cadena = CADENA_CONFIG[tienda]?.label ?? tienda;
     if (!(await preguntar({
       texto: t("precios.relacionados.referenciaPregunta", { cadena, sucursal }),
-      detalle: t("precios.relacionados.referenciaDetalle", { count: lista.items.filter((it) => it.tienda === tienda).length }),
+      detalle: t("precios.relacionados.referenciaDetalle", { count: deLaLista.find((c) => c.tienda === tienda)?.items ?? 0 }),
       si: t("precios.relacionados.referenciaCambiar"),
     }))) return;
     setCambiando(tienda);
@@ -580,12 +597,13 @@ function BarraDeReferencia({ lista, onRecargar }: { lista: WatchlistConItems; on
 /** Todas las cadenas de la lista, con cuántos productos de Tienda tienen par
  *  en cada una (Ivan, 08/12/2026: «sigo sin ver las nuevas empresas»; la
  *  barra de sucursales muestra solo las que tienen sucursales). Tocar una
- *  muestra solo los productos con par en esa cadena (combinables). */
-function BarraDeCadenas({ items, vista, onVista }: {
-  items: WatchlistItem[]; vista: VistaRelaciones; onVista: (v: VistaRelaciones) => void;
+ *  muestra solo los productos con par en esa cadena (combinables). Las cuenta
+ *  el servidor, con la lista entera (no solo la página). */
+function BarraDeCadenas({ deLaLista, vista, onVista }: {
+  deLaLista: CadenaDeLaLista[]; vista: VistaRelaciones; onVista: (v: VistaRelaciones) => void;
 }) {
   const { t } = useTranslation();
-  const cadenas = useMemo(() => cadenasDeLaLista(items), [items]);
+  const cadenas = useMemo(() => cadenasDeLaBarra(deLaLista), [deLaLista]);
   if (cadenas.length === 0) return null;
   const tildadas = vista.cadenas ?? [];
   return (
@@ -866,21 +884,31 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar, marcada = false, surtido =
   );
 }
 
+/** Lo que se le pidió al servidor: lo que contestó o que no pudo. */
+type Bloque = PaginaDeLaLista | "error";
+
+/** Los últimos `tope` (los más nuevos), para no guardar toda la lista de a poco. */
+function recortar(bloques: Record<string, Bloque>, tope = BLOQUES_GUARDADOS): Record<string, Bloque> {
+  const claves = Object.keys(bloques);
+  return claves.length <= tope ? bloques : Object.fromEntries(claves.slice(-tope).map((k) => [k, bloques[k]]));
+}
+
 export default function Relacionadas({
-  lista, filtro, puedeIA, onCambio, onRecargar, cambiosDesde = null, onAvisos, guardandoAvisos = null,
-  vista = VISTA_DE_SIEMPRE, onVista,
+  lista, filtro, puedeIA, onRecargar, version = 0, cambiosDesde = null, onAvisos, guardandoAvisos = null,
+  vista = VISTA_DE_SIEMPRE, onVista, onTotal,
 }: {
-  lista: WatchlistConItems;
+  /** La lista sin sus productos: los de cada página se le piden al servidor. */
+  lista: ListaLiviana;
   filtro: string;
   /** Del link del resumen de precios («2026-12-07»): los productos con algún
    *  precio que cambió desde ese día van primero y marcados (Ivan, 07/12/2026). */
   cambiosDesde?: string | null;
   puedeIA: boolean;
-  /** La lista con lo nuevo (después de actualizar, revisar fotos o borrar). */
-  onCambio: (lista: WatchlistConItems) => void;
-  /** Volver a pedir las listas y los productos de esta (después de guardar
-   *  una relación o de cambiar la sucursal de referencia). */
+  /** Volver a pedir las listas y lo que se ve de esta (después de guardar una
+   *  relación, borrar algo o cambiar la sucursal de referencia). */
   onRecargar: () => void;
+  /** Sube cada vez que la página volvió a pedir esta lista: lo que se ve se pide de nuevo. */
+  version?: number;
   /** Tocar la campanita de un producto de Tienda (la guarda la página). */
   onAvisos?: (rel: Relacion) => void;
   /** La relación cuya campanita se está guardando. */
@@ -888,57 +916,144 @@ export default function Relacionadas({
   /** El filtro y el orden por coincidencia (los guarda la página: el Excel baja lo que se ve). */
   vista?: VistaRelaciones;
   onVista?: (vista: VistaRelaciones) => void;
+  /** Cuántos productos de Tienda se ven así (`clave`: claveDeLaVista), para el botón del Excel. */
+  onTotal?: (clave: string, total: number) => void;
 }) {
   const { t } = useTranslation();
   const [ocupada, setOcupada] = useState<{ id: number; que: "actualizar" | "fotos" | "borrar" } | null>(null);
-  const relaciones = lista.relaciones ?? [];
   const activa = lista.estado === "activa";
   const propia = lista.es_propia;
-  // Los productos de cada relación, agrupados una sola vez (antes cada
-  // relación recorría todos los ítems de la lista: con el piloto, 416 × 1.432
-  // en cada dibujo y en cada letra del buscador).
-  const porRelacion = useMemo(() => agruparPorRelacion(lista.items), [lista.items]);
   // «¿Dónde conviene comprar esta lista?», solo en «Mi surtido» (en las demás ni se calcula).
   const surtido = esMiSurtido(lista.nombre);
   // Los filtros, cerrados hasta que se abren (y así quedan en esta lista, en este navegador).
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(() => leerGuardado(claveFiltros(lista.id)) === "1");
-  const conFiltros = (!!onVista && relaciones.length > 0) || lista.items.some((it) => CON_SUCURSAL.has(it.tienda));
   const activos = filtrosActivos(vista);
   function alternarFiltros() {
     const abiertos = !filtrosAbiertos;
     setFiltrosAbiertos(abiertos);
     guardarEnElNavegador(claveFiltros(lista.id), abiertos ? "1" : "0");
   }
-  // La lista de ahora: al volver el guardado de una cantidad no se pisa lo
-  // que cambió mientras tanto (por ejemplo, otra cantidad).
-  const listaAlDia = useRef(lista);
+
+  // Lo buscado se le pide al servidor un ratito después de la última letra.
+  const [buscado, setBuscado] = useState(filtro);
   useEffect(() => {
-    listaAlDia.current = lista;
-  }, [lista]);
-  // Las del buscador, con el filtro y el orden por coincidencia y, con el
-  // link de los cambios, primero las que cambiaron (y se avisaron).
-  const visibles = relacionesALaVista(relaciones, porRelacion, filtro, vista,
-    cambiosDesde ? (pares) => pares.some((it) => cambioAvisado(lista, it, cambiosDesde)) : undefined);
-  const sueltos = lista.items.filter((it) => !it.relacion_id);
-  // De a POR_PAGINA productos (Ivan, 03/12/2026: la pestaña con el piloto de
-  // 416 productos dibujaba las 1.432 tarjetas y pedía todas sus fotos juntas).
-  // Al buscar se vuelve a la primera página.
-  const orden = `${filtro}|${cambiosDesde ?? ""}|${vista.orden}|${vista.rangos.join(",")}|${(vista.cadenas ?? []).join(",")}`;
-  const [pag, setPag] = useState({ orden, n: 1 });
-  const paginas = Math.max(1, Math.ceil(visibles.length / POR_PAGINA));
-  const pagina = Math.min(pag.orden === orden ? pag.n : 1, paginas);
+    if (filtro === buscado) return;
+    const espera = setTimeout(() => setBuscado(filtro), ESPERA_AL_ESCRIBIR);
+    return () => clearTimeout(espera);
+  }, [filtro, buscado]);
+
+  // De a POR_PAGINA productos de Tienda (Ivan, 03/12/2026: la pestaña con el
+  // piloto de 416 productos dibujaba las 1.432 tarjetas y pedía todas sus
+  // fotos juntas), pedidos al servidor de a POR_PEDIDO con la búsqueda, el
+  // filtro y el orden. Al buscar o filtrar se vuelve a la primera página.
+  const clave = claveDeLaVista(buscado, vista, cambiosDesde);
+  const [pag, setPag] = useState({ clave, n: 1 });
+  const paginaPedida = pag.clave === clave ? pag.n : 1;
+  const { pedido, desde } = pedidoDe(paginaPedida);
+  const claveDelPedido = `${clave}|${pedido}`;
+  const [bloques, setBloques] = useState<Record<string, Bloque>>({});
+  const bloque = bloques[claveDelPedido];
+  const enViaje = useRef(new Set<string>());
+  // Sube cuando la página vuelve a pedir la lista: lo que llegue de antes se descarta.
+  const generacion = useRef(0);
+  const pedidoDeVista = useMemo(() => pedidoDeLaVista(buscado, vista, cambiosDesde), [buscado, vista, cambiosDesde]);
+
+  const traer = useCallback((claveB: string, numero: number, deNuevo: boolean) => {
+    const gen = generacion.current;
+    enViaje.current.add(claveB);
+    watchlistApi.pagina(lista.id, { ...pedidoDeVista, pagina: numero, por_pagina: POR_PEDIDO })
+      .then(({ data }) => {
+        if (gen === generacion.current) setBloques((antes) => (deNuevo ? { [claveB]: data } : recortar({ ...antes, [claveB]: data })));
+      })
+      .catch(() => {
+        // Si ya se veía (se estaba pidiendo de nuevo), queda lo que había.
+        if (gen === generacion.current) {
+          setBloques((antes) => (antes[claveB] && antes[claveB] !== "error" ? antes : recortar({ ...antes, [claveB]: "error" })));
+        }
+      })
+      .finally(() => {
+        if (gen === generacion.current) enViaje.current.delete(claveB);
+      });
+  }, [lista.id, pedidoDeVista]);
+
+  // Lo que falta se pide (una vez).
+  useEffect(() => {
+    if (bloque || enViaje.current.has(claveDelPedido)) return;
+    traer(claveDelPedido, pedido, false);
+  }, [bloque, claveDelPedido, pedido, traer]);
+
+  // La página volvió a pedir la lista (se guardó o se borró algo): lo que se
+  // ve se pide de nuevo y, mientras llega, queda lo de antes.
+  const versionPedida = useRef(version);
+  useEffect(() => {
+    if (version === versionPedida.current) return;
+    versionPedida.current = version;
+    generacion.current += 1;
+    enViaje.current.clear();
+    traer(claveDelPedido, pedido, true);
+  }, [version, claveDelPedido, pedido, traer]);
+
+  function reintentar() {
+    setBloques(({ [claveDelPedido]: _fallido, ...resto }) => resto);
+  }
+
+  // Mientras llega una página nueva queda a la vista la de antes, un poco más
+  // clara: la persona ve que tocó y que está cargando.
+  const actual = bloque && bloque !== "error" ? bloque : null;
+  const [mostrada, setMostrada] = useState<{ datos: PaginaDeLaLista; desde: number } | null>(null);
+  if (actual && (mostrada?.datos !== actual || mostrada.desde !== desde)) setMostrada({ datos: actual, desde });
+  const aLaVista = actual ? { datos: actual, desde } : mostrada;
+  const cargando = !actual && bloque !== "error";
+  const datos = aLaVista?.datos ?? null;
+  const total = datos?.total ?? 0;
+  const paginas = paginasDe(total);
+  // Si la página ya no existe (se borraron productos mientras tanto), la última.
+  if (actual && paginaPedida > paginasDe(actual.total)) setPag({ clave, n: paginasDe(actual.total) });
+  useEffect(() => {
+    if (actual) onTotal?.(clave, actual.total);
+  }, [actual, clave, onTotal]);
+
+  const relaciones = aLaVista ? aLaVista.datos.relaciones.slice(aLaVista.desde, aLaVista.desde + POR_PAGINA) : [];
+  // Los productos de cada relación, agrupados una sola vez por pedido.
+  const porRelacion = useMemo(() => agruparPorRelacion(datos?.items ?? []), [datos]);
+  const sueltos = datos?.sueltos ?? [];
+  const deLaLista = datos?.cadenas ?? [];
+  const cantidadRelaciones = datos?.cantidad_relaciones ?? lista.cantidad_relaciones;
+  const conFiltros = (!!onVista && cantidadRelaciones > 0) || deLaLista.some((c) => CON_SUCURSAL.has(c.tienda));
   const arriba = useRef<HTMLDivElement>(null);
   function irA(n: number) {
-    setPag({ orden, n: Math.min(Math.max(1, n), paginas) });
+    setPag({ clave, n: Math.min(Math.max(1, n), paginas) });
     arriba.current?.scrollIntoView({ block: "start" });
   }
 
-  function conRelacion(relacion: Relacion, items: WatchlistItem[]) {
-    onCambio({
-      ...lista,
-      relaciones: relaciones.map((r) => (r.id === relacion.id ? relacion : r)),
-      items: [...lista.items.filter((it) => it.relacion_id !== relacion.id), ...items],
+  // «Mi surtido», entera, para «¿Dónde conviene comprar?» (es chica: hasta TOPE_SURTIDO_ENTERO).
+  const surtidoEntero = surtido && lista.cantidad_items <= TOPE_SURTIDO_ENTERO;
+  const [entera, setEntera] = useState<ProductosDeLista | null>(null);
+  useEffect(() => {
+    if (!surtidoEntero) return;
+    let vivo = true;
+    watchlistApi.lista(lista.id)
+      .then(({ data }) => { if (vivo) setEntera({ items: data.items, relaciones: data.relaciones ?? [] }); })
+      .catch(() => { /* sin el panel: lo demás se ve igual */ });
+    return () => { vivo = false; };
+  }, [surtidoEntero, lista.id, version]);
+
+  /** Lo que se ve, cambiado (después de actualizar, revisar fotos, borrar o la cantidad), y lo mismo en «Mi surtido» entera. */
+  function cambiarLoQueSeVe(enLaPagina: (b: PaginaDeLaLista) => PaginaDeLaLista, enLaEntera: (e: ProductosDeLista) => ProductosDeLista) {
+    setBloques((antes) => {
+      const b = antes[claveDelPedido];
+      return b && b !== "error" ? { ...antes, [claveDelPedido]: enLaPagina(b) } : antes;
     });
+    setEntera((e) => (e ? enLaEntera(e) : e));
+  }
+
+  function conRelacion(relacion: Relacion, items: WatchlistItem[]) {
+    const poner = <T extends { relaciones: Relacion[]; items: WatchlistItem[] }>(x: T): T => ({
+      ...x,
+      relaciones: x.relaciones.map((r) => (r.id === relacion.id ? relacion : r)),
+      items: [...x.items.filter((it) => it.relacion_id !== relacion.id), ...items],
+    });
+    cambiarLoQueSeVe(poner, poner);
   }
 
   async function actualizar(rel: Relacion) {
@@ -974,7 +1089,7 @@ export default function Relacionadas({
   }
 
   async function borrar(rel: Relacion) {
-    const cuantos = lista.items.filter((it) => it.relacion_id === rel.id).length;
+    const cuantos = (porRelacion.get(rel.id) ?? []).length;
     if (!(await preguntar({
       texto: t("precios.relacionados.borrarPregunta", { codigo: rel.codigo }),
       detalle: t("precios.relacionados.borrarDetalle", { count: cuantos }),
@@ -984,11 +1099,12 @@ export default function Relacionadas({
     setOcupada({ id: rel.id, que: "borrar" });
     try {
       await relacionadosApi.borrar(rel.id);
-      onCambio({
-        ...lista,
-        relaciones: relaciones.filter((r) => r.id !== rel.id),
-        items: lista.items.filter((it) => it.relacion_id !== rel.id),
+      // Se va al toque; después se vuelve a pedir lo que se ve (con las cuentas al día).
+      const sacar = <T extends { relaciones: Relacion[]; items: WatchlistItem[] }>(x: T): T => ({
+        ...x, relaciones: x.relaciones.filter((r) => r.id !== rel.id), items: x.items.filter((it) => it.relacion_id !== rel.id),
       });
+      cambiarLoQueSeVe(sacar, sacar);
+      onRecargar();
     } catch (e) {
       toast.error(extractErrorDetail(e, t("precios.relacionados.errorBorrar")));
     } finally {
@@ -999,11 +1115,10 @@ export default function Relacionadas({
   async function cambiarCantidad(rel: Relacion, cantidad: number): Promise<boolean> {
     try {
       const { data } = await relacionadosApi.cantidad(rel.id, cantidad);
-      const ahora = listaAlDia.current;
-      onCambio({
-        ...ahora,
-        relaciones: (ahora.relaciones ?? []).map((r) => (r.id === rel.id ? { ...r, cantidad: data.cantidad } : r)),
+      const poner = <T extends { relaciones: Relacion[] }>(x: T): T => ({
+        ...x, relaciones: x.relaciones.map((r) => (r.id === rel.id ? { ...r, cantidad: data.cantidad } : r)),
       });
+      cambiarLoQueSeVe(poner, poner);
       return true;
     } catch (e) {
       toast.error(extractErrorDetail(e, t("precios.relacionados.conviene.errorCantidad")));
@@ -1014,19 +1129,48 @@ export default function Relacionadas({
   async function sacarItem(itemId: number) {
     try {
       await watchlistApi.eliminarItem(itemId);
-      onCambio({ ...lista, items: lista.items.filter((it) => it.id !== itemId) });
+      const sacar = <T extends { items: WatchlistItem[] }>(x: T): T => ({ ...x, items: x.items.filter((it) => it.id !== itemId) });
+      cambiarLoQueSeVe(sacar, sacar);
+      onRecargar();
     } catch {
       toast.error(t("precios.listas.itemDeleteError"));
     }
   }
 
-  if (relaciones.length === 0 && sueltos.length === 0) {
+  // La primera vez, hasta que llega: cargando o, si no se pudo, para probar de nuevo.
+  if (!datos) {
+    return bloque === "error" ? (
+      <div className="py-6 flex flex-col items-center gap-2 text-center">
+        <p className="text-xs text-slate-500 dark:text-slate-400">{t("precios.listas.errorProductos")}</p>
+        <button
+          onClick={reintentar}
+          className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-brand-600/10 text-brand-700 dark:text-brand-300 hover:bg-brand-600/20 transition-colors"
+        >
+          <RotateCcw size={13} />
+          {t("precios.listas.reintentarProductos")}
+        </button>
+      </div>
+    ) : (
+      <div role="status" className="py-6 flex items-center justify-center gap-2 text-xs text-slate-400">
+        <Loader2 size={14} className="animate-spin" />
+        {t("precios.listas.cargandoProductos")}
+      </div>
+    );
+  }
+  if (cantidadRelaciones === 0 && (datos.items_sin_relacion ?? sueltos.length) === 0) {
     return <p className="text-xs text-slate-400 text-center py-6">{t("precios.relacionados.vacia")}</p>;
   }
 
+  const pagina = Math.min(paginaPedida, paginas);
   return (
-    <div ref={arriba} className="divide-y divide-slate-100 dark:divide-slate-800 scroll-mt-4">
-      {surtido && <DondeConviene lista={lista} onRecargar={onRecargar} />}
+    <div ref={arriba} aria-busy={cargando} className="divide-y divide-slate-100 dark:divide-slate-800 scroll-mt-4">
+      {surtido && (surtidoEntero ? (
+        entera && <DondeConviene lista={{ ...lista, ...entera }} onRecargar={onRecargar} />
+      ) : (
+        <p className="px-4 sm:px-5 py-3 text-xs text-slate-500 dark:text-slate-400">
+          {t("precios.relacionados.conviene.muyGrande", { tope: TOPE_SURTIDO_ENTERO })}
+        </p>
+      ))}
       {conFiltros && (
         <div className="px-4 sm:px-5 py-2.5">
           <button
@@ -1048,25 +1192,25 @@ export default function Relacionadas({
       )}
       {filtrosAbiertos && (
         <>
-          {onVista && relaciones.length > 0 && <BarraDeCadenas items={lista.items} vista={vista} onVista={onVista} />}
-          <BarraDeReferencia lista={lista} onRecargar={onRecargar} />
-          {onVista && relaciones.length > 0 && <BarraDeCoincidencia vista={vista} onVista={onVista} />}
+          {onVista && cantidadRelaciones > 0 && <BarraDeCadenas deLaLista={deLaLista} vista={vista} onVista={onVista} />}
+          <BarraDeReferencia lista={lista} deLaLista={deLaLista} onRecargar={onRecargar} />
+          {onVista && cantidadRelaciones > 0 && <BarraDeCoincidencia vista={vista} onVista={onVista} />}
         </>
       )}
-      <Paginas actual={pagina} total={paginas} cantidad={visibles.length} onIr={irA} />
-      {(filtro.trim() || vistaFiltra(vista)) && visibles.length === 0 && (
+      <Paginas actual={pagina} total={paginas} cantidad={total} onIr={irA} />
+      {(buscado.trim() || vistaFiltra(vista)) && total === 0 && !cargando && (
         <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-5">
-          {t(filtro.trim() ? "precios.relacionados.sinResultados" : "precios.relacionados.sinResultadosCoincidencia")}
+          {t(buscado.trim() ? "precios.relacionados.sinResultados" : "precios.relacionados.sinResultadosCoincidencia")}
         </p>
       )}
-      {visibles.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA).map((rel) => {
+      {relaciones.map((rel) => {
         const pares = porRelacion.get(rel.id) ?? [];
         const ocupadaAca = ocupada?.id === rel.id ? ocupada.que : null;
         const ti = { sku: rel.ti_sku, nombre: rel.ti_nombre, moneda: rel.ti_moneda, precio: rel.ti_precio, oferta: rel.ti_oferta,
                      foto_chica: rel.ti_foto, foto_grande: null, gtin: rel.ti_gtin, marca: rel.ti_marca };
         const avisa = avisaElProducto(lista, rel.id);
         return (
-          <div key={rel.id} className="px-4 sm:px-5 py-4 space-y-2.5">
+          <div key={rel.id} className={`px-4 sm:px-5 py-4 space-y-2.5 transition-opacity ${cargando ? "opacity-60" : ""}`}>
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-[10.5px] font-bold font-mono px-1.5 py-0.5 rounded bg-brand-600/10 text-brand-700 dark:text-brand-300" title={t("precios.relacionados.codigoAyuda")}>
                 {rel.codigo}
@@ -1162,9 +1306,9 @@ export default function Relacionadas({
           </div>
         );
       })}
-      <Paginas actual={pagina} total={paginas} cantidad={visibles.length} onIr={irA} />
+      <Paginas actual={pagina} total={paginas} cantidad={total} onIr={irA} />
 
-      {sueltos.length > 0 && !filtro.trim() && vista.rangos.length === 0 && (
+      {sueltos.length > 0 && !buscado.trim() && vista.rangos.length === 0 && (
         <div className="px-4 sm:px-5 py-4 space-y-1">
           <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">{t("precios.relacionados.sinTienda")}</p>
           {sueltos.map((it) => (
@@ -1188,6 +1332,12 @@ export default function Relacionadas({
               </a>
             </div>
           ))}
+          {/* El servidor manda los primeros (TOPE_SUELTOS): de los otros, cuántos son. */}
+          {(datos.items_sin_relacion ?? 0) > sueltos.length && (
+            <p className="text-xs text-slate-500 dark:text-slate-400 py-1.5">
+              {t("precios.relacionados.sinTiendaMas", { count: (datos.items_sin_relacion ?? 0) - sueltos.length })}
+            </p>
+          )}
         </div>
       )}
     </div>
