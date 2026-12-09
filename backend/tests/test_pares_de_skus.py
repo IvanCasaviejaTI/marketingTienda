@@ -497,7 +497,7 @@ def test_los_productos_de_los_skus_y_los_permisos(cadenas_de_mentira):
 
 
 @con_base
-def test_un_pedido_no_pasa_del_minuto(cadenas_de_mentira, monkeypatch):
+def test_un_pedido_tiene_tope(cadenas_de_mentira, monkeypatch):
     """Si las cadenas tardan más que el tope del pedido, corta (504) sin
     guardar nada; la pantalla lo vuelve a probar una vez."""
     async def lento(*a, **kw):

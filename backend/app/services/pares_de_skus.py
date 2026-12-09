@@ -41,11 +41,15 @@ from app.services import fichas, productos_ti
 from app.services import relacionados as rel_svc
 
 TOPE_SKUS = 500   # SKUs que se pegan de una vez (la pantalla los manda de a uno)
-# Cada pedido termina antes de un minuto: las cadenas tienen 40 s cada una
-# (relacionados.TOPE_SEGUNDOS) y después vienen las fotos y el guardado. Si
-# se pasa, el pedido corta (504) sin guardar nada y la pantalla lo vuelve a
-# probar una vez: lo que ya contestaron las cadenas queda un rato en memoria.
-TOPE_PEDIDO_SEG = 55
+# Tope de cada pedido. Desde el arreglo de «Buscar gemelos» (#175) las
+# búsquedas van de a live_search.BUSQUEDAS_A_LA_VEZ (4) en todo el servidor:
+# un producto con tres frases son unas 60 búsquedas, y medido el 09/12/2026
+# tardaba de 40 a más de 55 s. Con 55 s cortaba la mitad, y lo cortado seguía
+# andando y ocupando los turnos del siguiente (de 7 a 26 hilos en cinco
+# seguidos). Si igual se pasa, corta (504) sin guardar nada y la pantalla lo
+# vuelve a probar una vez: lo que ya contestaron las cadenas queda un rato en
+# memoria.
+TOPE_PEDIDO_SEG = 110
 
 # Confirmado sin Doña Tina: desde acá, como «Relacionar con Tienda» sin ella
 # (relacionados.SUGERIDO_SIN_IA).
