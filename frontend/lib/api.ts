@@ -2334,6 +2334,8 @@ export interface CargaDeArchivo {
   invalidas: number;
   no_estan: string[];
   cantidad_no_estan: number;
+  /** Los pares que el archivo dijo que estaban mal («quitar») y se sacaron de la lista. */
+  quitados?: number;
 }
 
 export const relacionadosApi = {

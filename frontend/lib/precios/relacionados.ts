@@ -163,17 +163,45 @@ export const RANGOS_DE_COINCIDENCIA: RangoCoincidencia[] = ['baja', 'media', 'al
 export const ORDENES_DE_RELACIONES: OrdenRelaciones[] = ['como_siempre', 'baja_primero', 'alta_primero']
 
 /** Cómo se miran las relaciones de una lista: los rangos tildados (ninguno:
- *  todos) y el orden. */
+ *  todos), el orden y las cadenas tildadas (ninguna: todas). */
 export interface VistaRelaciones {
   rangos: RangoCoincidencia[]
   orden: OrdenRelaciones
+  /** Solo los productos de Tienda con algún par en estas cadenas (Ivan,
+   *  08/12/2026: «sigo sin ver las nuevas empresas»). */
+  cadenas?: string[]
 }
 
-export const VISTA_DE_SIEMPRE: VistaRelaciones = { rangos: [], orden: 'como_siempre' }
+export const VISTA_DE_SIEMPRE: VistaRelaciones = { rangos: [], orden: 'como_siempre', cadenas: [] }
 
 /** Si la vista filtra o reordena algo. */
 export function vistaCambiada(vista: VistaRelaciones): boolean {
-  return vista.rangos.length > 0 || vista.orden !== 'como_siempre'
+  return vista.rangos.length > 0 || vista.orden !== 'como_siempre' || (vista.cadenas?.length ?? 0) > 0
+}
+
+/** Si la vista deja afuera alguna relación (el orden solo no deja afuera nada). */
+export function vistaFiltra(vista: VistaRelaciones): boolean {
+  return vista.rangos.length > 0 || (vista.cadenas?.length ?? 0) > 0
+}
+
+/** Las cadenas de la lista con cuántos productos de Tienda tienen par en
+ *  cada una, de más a menos (a igual cantidad, por nombre). */
+export function cadenasDeLaLista(items: { relacion_id?: number | null; tienda: string }[]): { tienda: string; productos: number }[] {
+  const porCadena = new Map<string, Set<number>>()
+  for (const it of items) {
+    if (it.relacion_id == null) continue
+    const rels = porCadena.get(it.tienda) ?? new Set<number>()
+    rels.add(it.relacion_id)
+    porCadena.set(it.tienda, rels)
+  }
+  return Array.from(porCadena, ([tienda, rels]) => ({ tienda, productos: rels.size }))
+    .sort((a, b) => b.productos - a.productos || a.tienda.localeCompare(b.tienda))
+}
+
+/** Tildar o destildar una cadena. */
+export function alternarCadena(vista: VistaRelaciones, tienda: string): VistaRelaciones {
+  const tildadas = vista.cadenas ?? []
+  return { ...vista, cadenas: tildadas.includes(tienda) ? tildadas.filter((c) => c !== tienda) : [...tildadas, tienda] }
 }
 
 /** La menor coincidencia de los pares de una relación; null si ninguno tiene. */
@@ -214,7 +242,8 @@ export function agruparPorRelacion<I extends { relacion_id?: number | null }>(it
 
 /**
  * Las relaciones como se ven en la lista (y como se bajan en el Excel): las
- * que salen en el buscador y en los rangos tildados (una sin porcentaje no
+ * que salen en el buscador, con algún par en las cadenas tildadas y en los
+ * rangos tildados (una sin porcentaje no
  * entra en ninguno), en el orden elegido (las sin porcentaje, al final; a
  * igual coincidencia, como estaban) y, si se pide, primero las que cumplen
  * `primeroSi` (las que cambiaron de precio desde el día del link del mail).
@@ -228,6 +257,8 @@ export function relacionesALaVista<R extends RelacionParaFiltrar, I extends Item
 ): R[] {
   const pares = (r: R) => porRelacion.get(r.id) ?? []
   let salida = relaciones.filter((r) => coincideBusqueda(filtro, r, pares(r)))
+  const cadenas = vista.cadenas ?? []
+  if (cadenas.length) salida = salida.filter((r) => pares(r).some((it) => cadenas.includes(it.tienda)))
   if (vista.rangos.length) {
     salida = salida.filter((r) => {
       const rango = rangoDeCoincidencia(menorCoincidencia(pares(r)))

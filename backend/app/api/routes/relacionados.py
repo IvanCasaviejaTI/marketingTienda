@@ -354,7 +354,9 @@ async def cargar_archivo(
     masiva (scripts/relacionar_todo.py, propuestas.jsonl) entran a una lista
     del administrador con la misma función que guarda el botón, así que
     cargar dos veces el mismo archivo no duplica nada. Las «para revisar»
-    (Doña Tina dijo que sí sin ver las dos fotos) quedan marcadas así."""
+    (Doña Tina dijo que sí sin ver las dos fotos) quedan marcadas así. Las
+    líneas «quitar» sacan de la lista (y de la ficha) los pares que una
+    revisión con las fotos dijo que están mal (rel_svc.pares_a_quitar)."""
     datos = await archivo.read(TOPE_ARCHIVO_BYTES + 1)
     if len(datos) > TOPE_ARCHIVO_BYTES:
         raise HTTPException(status_code=413, detail="El archivo es demasiado grande (máximo 15 MB).")
@@ -363,6 +365,7 @@ async def cargar_archivo(
     except UnicodeDecodeError:
         raise HTTPException(status_code=400, detail="El archivo no es de texto (tiene que ser el propuestas.jsonl).")
     por_sku, invalidas = rel_svc.propuestas_por_producto(texto)
+    a_quitar = rel_svc.pares_a_quitar(texto)
     validos: dict[str, list[dict]] = {}
     for sku, filas in por_sku.items():
         for fila in filas:
@@ -370,7 +373,7 @@ async def cargar_archivo(
                 validos.setdefault(sku, []).append(Elegido(**fila).model_dump())
             except ValidationError:
                 invalidas += 1
-    if not validos:
+    if not validos and not a_quitar:
         raise HTTPException(status_code=400, detail="El archivo no trae relaciones que se puedan cargar.")
     if len(validos) > TOPE_ARCHIVO_RELACIONES:
         raise HTTPException(status_code=400, detail=f"Son más de {TOPE_ARCHIVO_RELACIONES:,} productos: partilo en varios archivos.")
@@ -406,6 +409,12 @@ async def cargar_archivo(
         relaciones += 1
         productos += len(elegidos)
         para_revisar += sum(1 for e in elegidos if e.get("como") == "revisar")
+    # Al final: si una revisión dijo que un par está mal, eso manda.
+    por_sku_real: dict[str, set[tuple[str, str]]] = {}
+    for sku, pares in a_quitar.items():
+        p = cat.por_sku.get(productos_ti.normalizar_sku(sku))
+        por_sku_real.setdefault(p.sku if p else sku, set()).update(pares)
+    quitados = await rel_svc.quitar_pares(db, lista_db, por_sku_real)
     if para_revisar:
         # A quien cargó, en la campanita: cuántas y en qué lista.
         db.add(Notificacion(
@@ -417,12 +426,13 @@ async def cargar_archivo(
                        "en Listas de monitoreo › Relacionadas."),
         ))
     _auditar(db, request, current_user, {"cargar_archivo": lista_db.id, "relaciones": relaciones,
-                                          "productos": productos, "no_estan": len(no_estan), "invalidas": invalidas})
+                                          "productos": productos, "no_estan": len(no_estan), "invalidas": invalidas,
+                                          "quitados": quitados})
     await db.commit()
     return {
         "watchlist_id": lista_db.id, "lista_nombre": lista_db.nombre, "relaciones": relaciones,
         "productos": productos, "para_revisar": para_revisar, "invalidas": invalidas,
-        "no_estan": no_estan[:50], "cantidad_no_estan": len(no_estan),
+        "no_estan": no_estan[:50], "cantidad_no_estan": len(no_estan), "quitados": quitados,
     }
 
 

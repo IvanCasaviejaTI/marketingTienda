@@ -37,8 +37,9 @@ import {
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import {
-  agruparPorRelacion, alternarRango, cambio, estaDeOferta, ORDENES_DE_RELACIONES, RANGOS_DE_COINCIDENCIA, relacionesALaVista,
-  vistaCambiada, VISTA_DE_SIEMPRE, type OrdenRelaciones, type VistaRelaciones,
+  agruparPorRelacion, alternarCadena, alternarRango, cadenasDeLaLista, cambio, estaDeOferta, ORDENES_DE_RELACIONES,
+  RANGOS_DE_COINCIDENCIA, relacionesALaVista, vistaCambiada, vistaFiltra, VISTA_DE_SIEMPRE, type OrdenRelaciones,
+  type VistaRelaciones,
 } from "@/lib/precios/relacionados";
 import { avisaElProducto, cambioAvisado } from "@/lib/precios/avisos";
 import { diferenciaConTi, textoDiferencia } from "@/lib/precios/soloEste";
@@ -200,6 +201,49 @@ function BarraDeReferencia({ lista, onRecargar }: { lista: WatchlistConItems; on
             </select>
             {cambiando === c && <Loader2 size={13} className="animate-spin text-slate-400" />}
           </label>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Todas las cadenas de la lista, con cuántos productos de Tienda tienen par
+ *  en cada una (Ivan, 08/12/2026: «sigo sin ver las nuevas empresas»; la
+ *  barra de sucursales muestra solo las que tienen sucursales). Tocar una
+ *  muestra solo los productos con par en esa cadena (combinables). */
+function BarraDeCadenas({ items, vista, onVista }: {
+  items: WatchlistItem[]; vista: VistaRelaciones; onVista: (v: VistaRelaciones) => void;
+}) {
+  const { t } = useTranslation();
+  const cadenas = useMemo(() => cadenasDeLaLista(items), [items]);
+  if (cadenas.length === 0) return null;
+  const tildadas = vista.cadenas ?? [];
+  return (
+    <div role="group" aria-label={t("precios.relacionados.cadenasFiltro")}
+      className="px-4 sm:px-5 py-2.5 flex items-center gap-1.5 flex-wrap">
+      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-0.5" title={t("precios.relacionados.cadenasAyuda")}>
+        {t("precios.relacionados.cadenasFiltro")}
+      </span>
+      {cadenas.map(({ tienda, productos }) => {
+        const tildada = tildadas.includes(tienda);
+        const nombre = CADENA_CONFIG[tienda]?.label ?? tienda;
+        return (
+          <button
+            key={tienda}
+            type="button"
+            aria-pressed={tildada}
+            onClick={() => onVista(alternarCadena(vista, tienda))}
+            title={t(CON_SUCURSAL.has(tienda) ? "precios.relacionados.cadenaConSucursal" : "precios.relacionados.cadenaPrecioUnico",
+              { cadena: nombre, count: productos })}
+            className={`inline-flex items-center gap-1.5 text-[11px] font-medium pl-1 pr-2 py-0.5 rounded-lg border transition-colors ${
+              tildada
+                ? "border-brand-500 bg-brand-600/10 text-brand-700 dark:border-brand-400 dark:text-brand-300"
+                : "border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            }`}
+          >
+            <CadenaBadge tienda={tienda} />
+            <span className="tabular-nums">{productos.toLocaleString()}</span>
+          </button>
         );
       })}
     </div>
@@ -482,7 +526,7 @@ export default function Relacionadas({
   // De a POR_PAGINA productos (Ivan, 03/12/2026: la pestaña con el piloto de
   // 416 productos dibujaba las 1.432 tarjetas y pedía todas sus fotos juntas).
   // Al buscar se vuelve a la primera página.
-  const orden = `${filtro}|${cambiosDesde ?? ""}|${vista.orden}|${vista.rangos.join(",")}`;
+  const orden = `${filtro}|${cambiosDesde ?? ""}|${vista.orden}|${vista.rangos.join(",")}|${(vista.cadenas ?? []).join(",")}`;
   const [pag, setPag] = useState({ orden, n: 1 });
   const paginas = Math.max(1, Math.ceil(visibles.length / POR_PAGINA));
   const pagina = Math.min(pag.orden === orden ? pag.n : 1, paginas);
@@ -570,10 +614,11 @@ export default function Relacionadas({
 
   return (
     <div ref={arriba} className="divide-y divide-slate-100 dark:divide-slate-800 scroll-mt-4">
+      {onVista && relaciones.length > 0 && <BarraDeCadenas items={lista.items} vista={vista} onVista={onVista} />}
       <BarraDeReferencia lista={lista} onRecargar={onRecargar} />
       {onVista && relaciones.length > 0 && <BarraDeCoincidencia vista={vista} onVista={onVista} />}
       <Paginas actual={pagina} total={paginas} cantidad={visibles.length} onIr={irA} />
-      {(filtro.trim() || vista.rangos.length > 0) && visibles.length === 0 && (
+      {(filtro.trim() || vistaFiltra(vista)) && visibles.length === 0 && (
         <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-5">
           {t(filtro.trim() ? "precios.relacionados.sinResultados" : "precios.relacionados.sinResultadosCoincidencia")}
         </p>

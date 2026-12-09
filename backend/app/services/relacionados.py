@@ -1465,6 +1465,8 @@ def propuestas_por_producto(texto: str) -> tuple[dict[str, list[dict]], int]:
         if not isinstance(f, dict) or not str(f.get("ti_sku") or "").strip() or not f.get("cadena"):
             malas += 1
             continue
+        if f.get("quitar") is True:   # las lee pares_a_quitar
+            continue
         por_sku.setdefault(str(f["ti_sku"]).strip(), []).append({
             "tienda": f["cadena"], "nombre": f.get("nombre"), "precio": f.get("precio"),
             "precio_lista": f.get("precio_lista"), "moneda": f.get("moneda") or "UYU",
@@ -1475,6 +1477,70 @@ def propuestas_por_producto(texto: str) -> tuple[dict[str, list[dict]], int]:
             "imagen": f.get("imagen"), "foto": f.get("foto"), "coincidencia": f.get("coincidencia"),
         })
     return por_sku, malas
+
+
+def pares_a_quitar(texto: str) -> dict[str, set[tuple[str, str]]]:
+    """Las líneas «quitar» del archivo de propuestas: pares que una revisión
+    con las fotos dijo que NO son el mismo producto (Ivan, 08/12/2026:
+    «revisá todos los productos, porque ahí no tenían relación y sin embargo
+    los relacionaste»). Una línea así:
+
+        {"ti_sku": "590175", "cadena": "Disco", "id_cadena": "235723", "quitar": true}
+
+    Devuelve, por SKU de Tienda, los (cadena, número en la cadena)."""
+    por_sku: dict[str, set[tuple[str, str]]] = {}
+    for linea in texto.splitlines():
+        try:
+            f = json.loads(linea) if linea.strip() else None
+        except ValueError:
+            continue
+        if not isinstance(f, dict) or f.get("quitar") is not True:
+            continue
+        sku, cadena, codigo = (str(f.get(k) or "").strip() for k in ("ti_sku", "cadena", "id_cadena"))
+        if sku and cadena and codigo:
+            por_sku.setdefault(sku, set()).add((cadena, codigo))
+    return por_sku
+
+
+async def quitar_pares(db, lista, por_sku: dict[str, set[tuple[str, str]]]) -> int:
+    """Saca de la `lista` los pares que están mal (pares_a_quitar) y también
+    de la ficha, para que no se vuelvan a usar. Lo que relacionó o confirmó
+    una persona no se toca. Si un producto de Tienda se queda sin ningún par,
+    su relación se borra. Devuelve cuántos productos de las otras cadenas
+    salieron de la lista."""
+    from sqlalchemy import delete, or_, select
+
+    from app.models.ficha_cadena import FichaCadena
+    from app.models.relacion import Relacion
+    from app.models.watchlist_item import WatchlistItem
+    from app.services import fichas
+
+    if not por_sku:
+        return 0
+    for sku, pares in por_sku.items():
+        await db.execute(delete(FichaCadena).where(
+            FichaCadena.ti_sku == sku, FichaCadena.como != "persona",
+            or_(*((FichaCadena.grupo == fichas.grupo_de(cadena)) & (FichaCadena.codigo == codigo)
+                  for cadena, codigo in pares)),
+        ))
+    relaciones = (await db.execute(
+        select(Relacion).where(Relacion.watchlist_id == lista.id, Relacion.ti_sku.in_(list(por_sku)))
+    )).scalars().all()
+    quitados = 0
+    for rel in relaciones:
+        pares = por_sku[rel.ti_sku]
+        items = (await db.execute(select(WatchlistItem).where(WatchlistItem.relacion_id == rel.id))).scalars().all()
+        quedan = 0
+        for it in items:
+            if (it.tienda, str(it.sku or "")) in pares and it.como != "a_mano":
+                await db.delete(it)
+                quitados += 1
+            else:
+                quedan += 1
+        if quedan == 0:
+            await db.delete(rel)
+    await db.flush()
+    return quitados
 
 
 async def guardar_relacion(

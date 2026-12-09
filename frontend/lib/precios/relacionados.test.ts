@@ -6,7 +6,7 @@
 import {
   agruparPorRelacion, alternar, alternarRango, cambio, claveCandidato, coincideBusqueda, coincideLaLista, elegidosIniciales, estaDeOferta,
   filasDeRelaciones, menorCoincidencia, motivos, numeroDeCodigo, porTienda, rangoDeCoincidencia, relacionesALaVista, tonoCoincidencia,
-  vistaCambiada, VISTA_DE_SIEMPRE, type CandidatoGemelo, type VistaRelaciones,
+  vistaCambiada, vistaFiltra, VISTA_DE_SIEMPRE, alternarCadena, cadenasDeLaLista, type CandidatoGemelo, type VistaRelaciones,
 } from './relacionados'
 
 let fallos = 0
@@ -112,7 +112,21 @@ igual('sin buscar nada, ninguna se abre por el buscador', coincideLaLista('  ', 
     alternarRango({ rangos: ['baja', 'alta'], orden: 'como_siempre' }, 'baja').rangos,
   ], [['alta'], { rangos: ['baja', 'alta'], orden: 'baja_primero' }, ['alta']])
   igual('si la vista cambia algo', [vistaCambiada(VISTA_DE_SIEMPRE), vistaCambiada({ rangos: ['baja'], orden: 'como_siempre' }),
-    vistaCambiada({ rangos: [], orden: 'alta_primero' })], [false, true, true])
+    vistaCambiada({ rangos: [], orden: 'alta_primero' }), vistaCambiada({ ...VISTA_DE_SIEMPRE, cadenas: ['Ta-Ta'] })], [false, true, true, true])
+  igual('si deja afuera algo (el orden solo, no)', [vistaFiltra({ rangos: [], orden: 'alta_primero' }),
+    vistaFiltra({ ...VISTA_DE_SIEMPRE, cadenas: ['Ta-Ta'] }), vistaFiltra({ rangos: ['alta'], orden: 'como_siempre' })], [false, true, true])
+
+  // Las cadenas de la lista (08/12/2026: «sigo sin ver las nuevas empresas»).
+  igual('las cadenas, de más a menos productos de Tienda', cadenasDeLaLista([...pares, { relacion_id: null, tienda: 'FarmaShop' }]),
+    [{ tienda: 'Disco', productos: 5 }, { tienda: 'ElDorado', productos: 1 }, { tienda: 'Ta-Ta', productos: 1 }])
+  igual('solo las de una cadena', ver({ ...VISTA_DE_SIEMPRE, cadenas: ['Ta-Ta'] }), [1])
+  igual('las de dos cadenas', ver({ ...VISTA_DE_SIEMPRE, cadenas: ['Ta-Ta', 'ElDorado'] }), [1, 3])
+  igual('la cadena con el rango', ver({ rangos: ['media'], orden: 'como_siempre', cadenas: ['ElDorado', 'Disco'] }), [3, 5])
+  igual('una vista vieja, sin cadenas, ve todas', ver({ rangos: [], orden: 'como_siempre' }), [1, 2, 3, 4, 5])
+  igual('tildar y destildar cadenas', [alternarCadena(VISTA_DE_SIEMPRE, 'Pigalle').cadenas,
+    alternarCadena({ ...VISTA_DE_SIEMPRE, cadenas: ['Pigalle', 'LOi'] }, 'Pigalle').cadenas,
+    alternarCadena({ rangos: ['alta'], orden: 'baja_primero' }, 'LOi')],
+  [['Pigalle'], ['LOi'], { rangos: ['alta'], orden: 'baja_primero', cadenas: ['LOi'] }])
 
   // El Excel baja lo que se ve, en ese orden.
   const conDatos = relacionesALaVista(
