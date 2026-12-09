@@ -1757,6 +1757,23 @@
         "cantidadAyuda": "How many units of this product go in the basket (for \"Where is it cheapest to buy this list?\").",
         "cantidadInvalida": "The quantity has to be a number greater than 0 and up to 1,000.",
         "errorCantidad": "The quantity could not be saved."
+      },
+      "parecido": {
+        "boton": "Find a similar one at {{cadena}}",
+        "botonCorto": "Find a similar one",
+        "ayudaBoton": "Looks at {{cadena}} for one that works the same (another brand or package)",
+        "titulo": "Find a similar one at",
+        "ayuda": "For \"{{producto}}\". Another brand or package is fine: the panel compares it per kilo or per liter.",
+        "buscadoCon": "Searched as \"{{termino}}\".",
+        "buscando": "Searching {{cadena}}…",
+        "ninguno": "Nothing similar found at {{cadena}}.",
+        "error": "Could not search {{cadena}}.",
+        "reintentar": "Try again",
+        "elegir": "Choose",
+        "sinPrecio": "No price at the list's branch",
+        "verEnLaCadena": "See it at the chain",
+        "guardado": "Done: \"{{nombre}}\" is now in the {{cadena}} basket. Remove it with the trash icon on its card.",
+        "errorGuardar": "The similar product could not be saved."
       }
     },
     "cambios": {

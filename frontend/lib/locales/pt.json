@@ -1757,6 +1757,23 @@
         "cantidadAyuda": "Quantas unidades deste produto vão na cesta (para «Onde compensa comprar esta lista?»).",
         "cantidadInvalida": "A quantidade tem que ser um número maior que 0 e até 1.000.",
         "errorCantidad": "Não foi possível salvar a quantidade."
+      },
+      "parecido": {
+        "boton": "Buscar parecido em {{cadena}}",
+        "botonCorto": "Buscar parecido",
+        "ayudaBoton": "Procura em {{cadena}} um que sirva igual (outra marca ou outra embalagem)",
+        "titulo": "Buscar parecido em",
+        "ayuda": "Para «{{producto}}». Vale outra marca ou outra embalagem: o painel compara por quilo ou por litro.",
+        "buscadoCon": "Buscado como «{{termino}}».",
+        "buscando": "Buscando em {{cadena}}…",
+        "ninguno": "Não encontrei nada parecido em {{cadena}}.",
+        "error": "Não foi possível buscar em {{cadena}}.",
+        "reintentar": "Tentar de novo",
+        "elegir": "Escolher",
+        "sinPrecio": "Sem preço na filial da lista",
+        "verEnLaCadena": "Ver na rede",
+        "guardado": "Pronto: «{{nombre}}» entra na cesta de {{cadena}}. Tira-se com a lixeira do seu cartão.",
+        "errorGuardar": "Não foi possível salvar o parecido."
       }
     },
     "cambios": {

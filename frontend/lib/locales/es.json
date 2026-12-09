@@ -1844,6 +1844,23 @@
         "cantidadAyuda": "Cuántas unidades de este producto lleva el surtido (para «¿Dónde conviene comprar esta lista?»).",
         "cantidadInvalida": "La cantidad tiene que ser un número mayor que 0 y hasta 1.000.",
         "errorCantidad": "No se pudo guardar la cantidad."
+      },
+      "parecido": {
+        "boton": "Buscar parecido en {{cadena}}",
+        "botonCorto": "Buscar parecido",
+        "ayudaBoton": "Busca en {{cadena}} uno que sirva igual (otra marca u otro envase)",
+        "titulo": "Buscar parecido en",
+        "ayuda": "Para «{{producto}}». Vale otra marca u otro envase: el panel lo compara por kilo o por litro.",
+        "buscadoCon": "Buscado como «{{termino}}».",
+        "buscando": "Buscando en {{cadena}}…",
+        "ninguno": "No encontré nada parecido en {{cadena}}.",
+        "error": "No se pudo buscar en {{cadena}}.",
+        "reintentar": "Probar de nuevo",
+        "elegir": "Elegir",
+        "sinPrecio": "Sin precio en la sucursal de la lista",
+        "verEnLaCadena": "Ver en la cadena",
+        "guardado": "Listo: «{{nombre}}» entra en el surtido de {{cadena}}. Se saca con el tachito de su tarjeta.",
+        "errorGuardar": "No se pudo guardar el parecido."
       }
     },
     "cambios": {

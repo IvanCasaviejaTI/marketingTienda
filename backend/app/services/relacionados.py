@@ -1638,7 +1638,7 @@ def pares_a_quitar(texto: str) -> dict[str, set[tuple[str, str]]]:
 async def guardar_relacion(
     db, lista, ti_producto: Producto, *, productos: list[dict] = (), item_ids: list[int] = (),
     como_por_item: dict[int, str] | None = None, user_id: int | None = None, por_persona: bool = False,
-    cantidad: float | None = None,
+    cantidad: float | None = None, a_la_ficha: bool = True,
 ):
     """Guarda (o completa) la relación del producto de Tienda en la `lista`:
     los `productos` de las otras cadenas entran como ítems de la lista (si ya
@@ -1650,7 +1650,9 @@ async def guardar_relacion(
     estaba.
 
     También quedan en la ficha (app/services/fichas.py), con cómo se
-    confirmaron: «persona» si los eligió una persona (`por_persona`).
+    confirmaron: «persona» si los eligió una persona (`por_persona`). Sin
+    `a_la_ficha` no: un parecido de «Mi surtido» (otra marca u otro envase)
+    no es el mismo producto.
 
     «Cargar relaciones (archivo)» hace lo mismo para miles de SKU, en lote
     (app/services/carga_de_relaciones.py): una regla que cambie acá cambia
@@ -1722,7 +1724,8 @@ async def guardar_relacion(
         if it.precio_actual is not None:
             db.add(WatchlistPrecioHistorial(watchlist_item_id=it.id, precio=it.precio_actual, moneda=it.moneda,
                                             sucursal_id=it.sucursal_id))
-    await fichas.anotar(db, para_ficha)
+    if a_la_ficha:
+        await fichas.anotar(db, para_ficha)
     lista.tipo = "relacionada"
     return rel
 
