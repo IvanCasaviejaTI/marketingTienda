@@ -1,0 +1,242 @@
+{
+ "default": {
+  "storeConfig": {
+   "data": {
+    "storeConfig": {
+     "store_code": "default",
+     "root_category_id": 2
+    }
+   }
+  },
+  "televisor": {
+   "data": {
+    "products": {
+     "total_count": 1,
+     "items": [
+      {
+       "name": "Televisor LG Smart 50UT7300PSA UHD 4K 50\"",
+       "sku": "931806",
+       "url_key": "lg-tv-smart-uhd-4k-50",
+       "url_rewrites": [],
+       "categories": [],
+       "price_range": {
+        "minimum_price": {
+         "final_price": {
+          "value": 22781,
+          "currency": "UYU"
+         },
+         "regular_price": {
+          "value": 22781
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  "melatonina": {
+   "data": {
+    "products": {
+     "total_count": 1,
+     "items": [
+      {
+       "name": "Melatonina 3 mg 60 Comprimidos",
+       "sku": "753807",
+       "url_key": "melatonina-3mg-60-comprimidos",
+       "url_rewrites": [
+        {
+         "url": "melatonina-3mg-60-comprimidos.html"
+        }
+       ],
+       "categories": [
+        {
+         "id": 4939,
+         "name": "Salud"
+        },
+        {
+         "id": 39382,
+         "name": "Medicamentos"
+        },
+        {
+         "id": 39391,
+         "name": "Medicamentos para Neurología"
+        }
+       ],
+       "price_range": {
+        "minimum_price": {
+         "final_price": {
+          "value": 1017,
+          "currency": "UYU"
+         },
+         "regular_price": {
+          "value": 1017
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  "camion": {
+   "data": {
+    "products": {
+     "total_count": 1,
+     "items": [
+      {
+       "name": "Camión Volcador Didáctico Multifunción Top Bright",
+       "sku": "755511",
+       "url_key": "camion-volcador-didactico-multifuncion",
+       "url_rewrites": [
+        {
+         "url": "camion-volcador-didactico-multifuncion.html"
+        }
+       ],
+       "categories": [],
+       "price_range": {
+        "minimum_price": {
+         "final_price": {
+          "value": 2030,
+          "currency": "UYU"
+         },
+         "regular_price": {
+          "value": 2030
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ },
+ "botiga_view": {
+  "storeConfig": {
+   "data": {
+    "storeConfig": {
+     "store_code": "botiga_view",
+     "root_category_id": 48001
+    }
+   }
+  },
+  "televisor": {
+   "data": {
+    "products": {
+     "total_count": 1,
+     "items": [
+      {
+       "name": "Televisor LG Smart 50UT7300PSA UHD 4K 50\"",
+       "sku": "931806",
+       "url_key": "lg-tv-smart-uhd-4k-50",
+       "url_rewrites": [
+        {
+         "url": "lg-tv-smart-uhd-4k-50.html"
+        }
+       ],
+       "categories": [
+        {
+         "id": 48004,
+         "name": "Novedades"
+        },
+        {
+         "id": 48019,
+         "name": "Electrónica"
+        },
+        {
+         "id": 48895,
+         "name": "Televisores"
+        }
+       ],
+       "price_range": {
+        "minimum_price": {
+         "final_price": {
+          "value": 22781,
+          "currency": "UYU"
+         },
+         "regular_price": {
+          "value": 22781
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  "melatonina": {
+   "data": {
+    "products": {
+     "total_count": 1,
+     "items": [
+      {
+       "name": "Melatonina 3 mg 60 Comprimidos",
+       "sku": "753807",
+       "url_key": "melatonina-3mg-60-comprimidos",
+       "url_rewrites": [],
+       "categories": [],
+       "price_range": {
+        "minimum_price": {
+         "final_price": {
+          "value": 1017,
+          "currency": "UYU"
+         },
+         "regular_price": {
+          "value": 1017
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  "camion": {
+   "data": {
+    "products": {
+     "total_count": 1,
+     "items": [
+      {
+       "name": "Camión Volcador Didáctico Multifunción Top Bright",
+       "sku": "755511",
+       "url_key": "camion-volcador-didactico-multifuncion",
+       "url_rewrites": [
+        {
+         "url": "camion-volcador-didactico-multifuncion.html"
+        },
+        {
+         "url": "paseo-del-bebe/camion-volcador-didactico-multifuncion.html"
+        }
+       ],
+       "categories": [
+        {
+         "id": 48004,
+         "name": "Novedades"
+        },
+        {
+         "id": 48580,
+         "name": "Juguetes de Reyes Magos"
+        },
+        {
+         "id": 49135,
+         "name": "Juguetería"
+        }
+       ],
+       "price_range": {
+        "minimum_price": {
+         "final_price": {
+          "value": 2030,
+          "currency": "UYU"
+         },
+         "regular_price": {
+          "value": 2030
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

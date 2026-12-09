@@ -58,6 +58,10 @@ N = 15
 ARCHIVO = "verificacion_precios.json"
 # GDU es un archivo con tres cadenas (y una sucursal de referencia cada una).
 PARTES = {"GDU": ("Disco", "Devoto", "Geant")}
+# Las de los lunes cuyas filas dicen otro nombre que su clave (09/12/2026): la clave va sin espacios (el
+# .sh separa las cadenas por espacio) y las filas, con el nombre de Buscar precios, que es el que busca el
+# chequeo diario.
+NOMBRE_EN_LAS_FILAS = {"ZonaTecno": "Zona Tecno", "EstacionHogar": "Estación Hogar"}
 ESTADOS = ("igual", "distinto", "no_aparece", "no_cargado", "sin_respuesta")
 CONCURRENCIA = 6      # productos que se miran a la vez de a uno (de cadenas distintas, salteadas)
 TOPE_POR_PRODUCTO = 90  # segundos
@@ -73,12 +77,14 @@ def referencias() -> dict[str, str]:
 
 
 def partes_de(cadena: str) -> tuple[str, ...]:
-    return PARTES.get(cadena, (cadena,))
+    return PARTES.get(cadena) or (NOMBRE_EN_LAS_FILAS.get(cadena, cadena),)
 
 
 def grupo_de(cadena_de_la_fila: str) -> str:
-    """«GDU» para Disco, Devoto y Géant; la misma cadena para las demás."""
-    return next((g for g, ps in PARTES.items() if cadena_de_la_fila in ps), cadena_de_la_fila)
+    """«GDU» para Disco, Devoto y Géant; «ZonaTecno» para «Zona Tecno» (NOMBRE_EN_LAS_FILAS); la misma
+    cadena para las demás."""
+    grupo = next((g for g, ps in PARTES.items() if cadena_de_la_fila in ps), None)
+    return grupo or next((k for k, v in NOMBRE_EN_LAS_FILAS.items() if v == cadena_de_la_fila), cadena_de_la_fila)
 
 
 def archivo_de_muestra(carpeta: Path, cadena: str) -> Path:

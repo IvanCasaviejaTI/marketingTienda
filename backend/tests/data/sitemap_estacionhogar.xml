@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset
+      xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.sitemaps.org/schemas/sitemap/0.9
+            http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">
+<!-- creado por SUBLIMESOLUTIONS.com (C) 2026 -->
+
+<url>
+	<loc>https://www.estacionhogar.uy/</loc>
+	<priority>0.50</priority>
+</url>
+<url>
+	<loc>https://www.estacionhogar.uy/ofertas/</loc>
+	<priority>1.00</priority>
+</url>
+<url>
+	<loc>https://www.estacionhogar.uy/nuevos-productos/</loc>
+	<priority>0.50</priority>
+</url>
+<url>
+	<loc>https://www.estacionhogar.uy/catalogo/bicicletas/scott/scott-bicicleta-aspect-940-l-eh001054/</loc>
+	<priority>0.80</priority>
+</url>
+<url>
+	<loc>https://www.estacionhogar.uy/catalogo/belleza/afeitadoras/gama-afeitadora-gsh-1527-sport-wd-hf-eh002667/</loc>
+	<priority>0.80</priority>
+</url>
+<url>
+	<loc>https://www.estacionhogar.uy/catalogo/insumos/otros-insumos-y-repuestos/karcher-detergente-para-limpiadora-de-ventanas-420ml-rm503-eh005167/</loc>
+	<priority>0.80</priority>
+</url>
+<url>
+	<loc>https://www.estacionhogar.uy/catalogo/hogar/bazar/otros/tramontina-62655/240-olla-alta-c/asas-y-tapa-75lts-allegra-eh0077753/</loc>
+	<priority>0.80</priority>
+</url>
+<url>
+	<loc>https://www.estacionhogar.uy/catalogo/bicicletas/scott/scott-aspect-940-l-eh001054/</loc>
+	<priority>0.80</priority>
+</url>
+<url>
+	<loc>https://www.estacionhogar.uy/catalogo/hogar/bazar/otros/tramontina-62655-240-olla-alta-c-asas-y-tapa-75lts-allegra-eh0077753/</loc>
+	<priority>0.80</priority>
+</url>
+</urlset>

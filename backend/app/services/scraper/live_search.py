@@ -547,6 +547,14 @@ _FARMASHOP_BASE = "https://tienda.farmashop.com.uy"
 _BOTIGA_BASE    = "https://botiga.farmashop.com.uy"
 _MOSCA_BASE     = "https://www.mosca.com.uy"
 _MAGENTO_VERIFY_WORKERS = 8
+# FarmaShop y Botiga son dos tiendas («store view») del mismo Magento y el mismo
+# GraphQL contesta en los dos dominios. Sin el header «Store» contesta como
+# FarmaShop (store «default», raíz 2) en cualquiera de los dos; con
+# «Store: botiga_view», como Botiga: su raíz (48001, «Botiga_Base»), su árbol de
+# categorías (Novedades, Electrobelleza, Hogar…) y sus links en
+# botiga.farmashop.com.uy (visto el 09/12/2026 en su storeConfig y en la página,
+# que dice «storeId 22»). Lo usa el scrapeo de los lunes (scrapeo_total.py).
+BOTIGA_STORE    = "botiga_view"
 
 # Cómo termina el link de un producto en cada Magento: FarmaShop y Botiga,
 # «<url_key>.html»; Pigalle y Mosca, sin el «.html» (con él da 404: Pigalle lo
@@ -1233,7 +1241,8 @@ def _con_el_precio_de_la_ficha(records: list[ProductRecord], tienda: str) -> lis
     return [rec for rec, _ in resultados if rec is not None]
 
 
-# Las tres Fenicio que además se bajan enteras los lunes (07/12/2026).
+# Las Fenicio también se bajan enteras los lunes (scrapeo_total.bajar_fenicio, con FENICIO): estas tres
+# desde el 07/12/2026, y DIMM, Stienda, Zona Tecno y AMV desde el 09/12/2026.
 SANROQUE_BASE = "https://www.sanroque.com.uy"   # farmacia y perfumería, ~7.700
 ELCLON_BASE   = "https://www.elclon.com.uy"     # bazar, hogar, limpieza, juguetes, ~11.900
 DIVINO_BASE   = "https://www.divino.com.uy"     # hogar, muebles y electro, ~4.400; pesos y dólares
@@ -1496,12 +1505,121 @@ def _buscar_buscador_dinamico_php(term: str, base_url: str, tienda_nombre: str) 
     return records
 
 
+FAMA_BASE          = "https://www.fama.com.uy"       # electro, motos y herramientas, ~3.000
+ESTACIONHOGAR_BASE = "https://www.estacionhogar.uy"  # electro, bicicletas, motos y hogar, ~4.700
+
+
 def buscar_fama(term: str) -> list[ProductRecord]:
-    return _buscar_buscador_dinamico_php(term, "https://www.fama.com.uy", "Fama")
+    return _buscar_buscador_dinamico_php(term, FAMA_BASE, "Fama")
 
 
 def buscar_estacionhogar(term: str) -> list[ProductRecord]:
-    return _buscar_buscador_dinamico_php(term, "https://www.estacionhogar.uy", "Estación Hogar")
+    return _buscar_buscador_dinamico_php(term, ESTACIONHOGAR_BASE, "Estación Hogar")
+
+
+# La página de un producto de Fama o Estación Hogar (/catalogo/…). El buscador
+# exige una palabra y trae de a 26, así que el scrapeo de los lunes recorre las
+# páginas de su sitemap, una por una (scrapeo_total.bajar_sitemap, 09/12/2026).
+# El número de producto (el SKU de la plataforma) es el «id» del link
+# «productos_masinfo.php?…», el mismo `id` que devuelve el buscador: sus
+# parámetros vienen en cualquier orden («secc=productos&id=8852&path=…» o
+# «…&path=0.10321.10343&id=10464»; esperando path antes que id se perdía el 18 %
+# de Estación Hogar). Si no está, el de «send_to_fav(N,…)», el botón de favoritos.
+_PHP_URL_PRODUCTO_RE = re.compile(r'itemprop="url"\s+href="[^"]*productos_masinfo\.php\?[^"]*?\bid=(\d+)')
+_PHP_MASINFO_RE      = re.compile(r'productos_masinfo\.php\?[^"\'<>\s]*?\bid=(\d+)')
+_PHP_FAVORITO_RE     = re.compile(r"send_to_fav\((\d+),")
+_PHP_NOMBRE_RE       = re.compile(r'itemprop="name"[^>]*\bcontent="([^"]*)"')
+_PHP_MONEDA_RE       = re.compile(r'itemprop="priceCurrency"[^>]*\bcontent="([^"]*)"')
+_PHP_MONEDA_SPAN_RE  = re.compile(r'<span class="moneda">(?:<meta[^>]*>)?([^<]+)<')
+_PHP_PRECIO_RE       = re.compile(r'itemprop="price"[^>]*\bcontent="([^"]*)"')
+_PHP_ENTERO_RE       = re.compile(r'id="precio_ent_actual"[^>]*>([^<]*)<')
+_PHP_DECIMAL_RE      = re.compile(r'id="precio_dec_actual"[^>]*>([^<]*)<')
+_PHP_ANTERIOR_RE     = re.compile(r'id="contenedor_precio_anterior"([^>]*)>')
+_PHP_ENTERO_ANT_RE   = re.compile(r'id="precio_ent_anterior"[^>]*>([^<]*)<')
+_PHP_DECIMAL_ANT_RE  = re.compile(r'id="precio_dec_anterior"[^>]*>([^<]*)<')
+_PHP_MARCA_RE        = re.compile(r'itemprop="brand"[^>]*>([^<]*)<')
+_PHP_MIGAS_RE        = re.compile(r'"@type":\s*"BreadcrumbList".*?</script>', re.S)
+_PHP_MIGA_RE         = re.compile(r'"name":\s*"([^"]*)"')
+# «1.090» o «2.685,50»: el punto es de miles. «7.70» o «26.19»: es la coma decimal.
+_PHP_CON_MILES_RE    = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?")
+# Lo que muestran en «moneda»: «USD» y «$U» (pesos). Otra cosa va tal cual (el
+# veredicto marca las monedas que no son UYU ni USD).
+_PHP_MONEDAS = {"USD": "USD", "U$S": "USD", "US$": "USD", "$U": "UYU", "$": "UYU", "UYU": "UYU"}
+
+
+def precio_php(texto: str | None) -> float | None:
+    """El precio del itemprop «price» de Fama y Estación Hogar. Estación Hogar
+    escribe los miles con punto («1.090», USD 1.090) y los decimales también
+    («7.70», USD 7,70): con punto y grupos de tres es de miles; si no, decimal.
+    _parse_precio_uy no sirve acá: «7.70» le da 770. Sin precio, o en 0, None."""
+    t = (texto or "").strip()
+    if not t:
+        return None
+    if _PHP_CON_MILES_RE.fullmatch(t):
+        t = t.replace(".", "").replace(",", ".")
+    try:
+        precio = float(t.replace(",", "."))
+    except ValueError:
+        return None
+    return precio if precio > 0 else None
+
+
+def _precio_visible_php(entero: str | None, decimal: str | None) -> float | None:
+    """El precio de los <span> que se ven («2.689» y «,00»): miles con punto, decimales con coma."""
+    if not entero or not entero.strip():
+        return None
+    precio = _parse_precio_uy(entero.strip() + (decimal or "").strip())
+    return precio if precio and precio > 0 else None
+
+
+def producto_php(pagina: str) -> dict | None:
+    """Una página de producto de Fama o Estación Hogar: {"sku", "nombre",
+    "marca", "categoria", "precio", "precio_lista", "moneda"}; None si no es la
+    página de un producto (no trae su número ni su nombre). Sin precio, con
+    precio None (cuenta como visto, no como fila).
+
+    El precio es el del itemprop «price» (precio_php) o, si no está, el de los
+    <span> que se ven. El de lista, el tachado («contenedor_precio_anterior»),
+    solo si se muestra (sin «display:none») y es más que el precio. La moneda,
+    la del itemprop «priceCurrency» («USD» o «$U») o la que se ve; sin ninguna,
+    no hay precio: uno en dólares que sale como pesos es peor que uno que
+    falta. La categoría, las migas de la página (el JSON-LD «BreadcrumbList»)."""
+    pagina = pagina or ""
+    m = (_PHP_URL_PRODUCTO_RE.search(pagina) or _PHP_MASINFO_RE.search(pagina)
+         or _PHP_FAVORITO_RE.search(pagina))
+    mn = _PHP_NOMBRE_RE.search(pagina)
+    nombre = html.unescape(mn.group(1)).strip() if mn else ""
+    if not m or not nombre:
+        return None
+    mp = _PHP_PRECIO_RE.search(pagina)
+    precio = precio_php(mp.group(1)) if mp else None
+    if precio is None:
+        me, md = _PHP_ENTERO_RE.search(pagina), _PHP_DECIMAL_RE.search(pagina)
+        precio = _precio_visible_php(me.group(1) if me else None, md.group(1) if md else None)
+    mm = _PHP_MONEDA_RE.search(pagina) or _PHP_MONEDA_SPAN_RE.search(pagina)
+    simbolo = html.unescape(mm.group(1)).strip().upper() if mm else ""
+    moneda = _PHP_MONEDAS.get(simbolo, simbolo)
+    if not moneda:
+        precio = None
+    lista = None
+    ma = _PHP_ANTERIOR_RE.search(pagina)
+    if precio is not None and ma and "none" not in ma.group(1).replace(" ", "").lower():
+        me, md = _PHP_ENTERO_ANT_RE.search(pagina), _PHP_DECIMAL_ANT_RE.search(pagina)
+        anterior = _precio_visible_php(me.group(1) if me else None, md.group(1) if md else None)
+        lista = anterior if anterior and anterior > precio else None
+    mb = _PHP_MARCA_RE.search(pagina)
+    marca = html.unescape(mb.group(1)).strip() if mb else ""
+    migas = _PHP_MIGAS_RE.search(pagina)
+    categoria = " > ".join(html.unescape(n).strip() for n in _PHP_MIGA_RE.findall(migas.group(0))) if migas else ""
+    return {
+        "sku": m.group(1),
+        "nombre": nombre,
+        "marca": marca or None,
+        "categoria": categoria or None,
+        "precio": precio,
+        "precio_lista": lista,
+        "moneda": moneda or None,
+    }
 
 
 # ── LOi (Algolia — mismo índice que usa el buscador real del sitio) ───────────

@@ -26,7 +26,7 @@ from openpyxl.utils import get_column_letter
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from veredicto_scrapeo import _n_sucursales, cobertura_completa, porcentaje  # noqa: E402  (vive al lado)
+from veredicto_scrapeo import NOMBRES, _n_sucursales, cobertura_completa, porcentaje  # noqa: E402  (vive al lado)
 
 log = logging.getLogger("scrapeo.excel")
 
@@ -55,7 +55,8 @@ NOTAS = {
     "Ta-Ta": "Catálogo completo por sucursal: 15 regiones (una por departamento), bajado por categoría.",
     "ElDorado": "Catálogo completo por tienda: 17 sucursales, bajado por departamento.",
     "LOi": "Sin sucursales: precio único.",
-    "FarmaShop": "Sin sucursales. Sus páginas tardan hasta 25 segundos: se baja con reintentos.",
+    "FarmaShop": ("Sin sucursales. Sus páginas tardan hasta 25 segundos: se baja con reintentos. Solo su "
+                  "árbol de categorías: lo de Botiga va aparte."),
     "Pigalle": "Sin sucursales.",
     "Electrohogar": "Sin sucursales.",
     "CoverCompany": "Sin sucursales. Una fila por variante.",
@@ -64,10 +65,22 @@ NOTAS = {
     "ElClon": "Sin sucursales. Bazar, hogar, limpieza y juguetes.",
     "Mosca": "Sin sucursales. Papelería, juguetería, libros y tecnología: cada producto en su moneda (pesos o dólares).",
     "Divino": "Sin sucursales. Hogar, muebles y electro: cada producto en su moneda (pesos o dólares).",
+    # Las del 09/12/2026: con ellas están las 22 cadenas de Buscar precios.
+    "Botiga": ("Sin sucursales. Hogar, electro y televisores. Comparte el sistema con FarmaShop pero es otra "
+               "tienda: se baja por su propio árbol de categorías y nada se cuenta dos veces."),
+    "DIMM": "Sin sucursales. Tecnología, electro y bazar: cada producto en su moneda (pesos o dólares).",
+    "Stienda": "Sin sucursales. Celulares y tecnología: cada producto en su moneda (pesos o dólares).",
+    "Zona Tecno": "Sin sucursales. Tecnología y electro: cada producto en su moneda (pesos o dólares).",
+    "AMV": "Sin sucursales. Tecnología y electro: cada producto en su moneda (pesos o dólares).",
+    "Fama": ("Sin sucursales. Electro, motos y herramientas, producto por producto (las páginas de su "
+             "sitemap: se cuentan páginas). Cada producto en su moneda (pesos o dólares)."),
+    "Estación Hogar": ("Sin sucursales. Electro, bicicletas, motos y hogar, igual que Fama (se cuentan "
+                       "páginas). Cada producto en su moneda (pesos o dólares)."),
 }
 
 # Hoja del Excel -> cadena tal como la baja scrapeo_total (para resumen.json).
-_CADENA_FUENTE = {"Disco": "GDU", "Devoto": "GDU", "Geant": "GDU"}
+_CADENA_FUENTE = {"Disco": "GDU", "Devoto": "GDU", "Geant": "GDU",
+                  "Zona Tecno": "ZonaTecno", "Estación Hogar": "EstacionHogar"}
 
 # Cadenas cuyo tope lo pone SU sistema: aunque los números digan menos que el
 # total, no es un corte nuestro. Se explican en NOTAS.
@@ -104,6 +117,9 @@ def _alcance(cadena: str, productos: dict, resumen: dict) -> str:
             v = s.get("vistos") or 0
             return (f"{estado}: {_n_sucursales(len(entrada.get('sucursales') or {}))}; la más baja, {nombre}, "
                     f"{_miles(v)} de {_miles(s['publica'])} ({porcentaje(v, s['publica'])})")
+        if publica and (cob.get("unidad") or "productos") != "productos":
+            # Fama y Estación Hogar se miden en páginas de su sitemap (un producto puede estar en dos).
+            return f"{estado}: {_miles(vistos)} de {_miles(publica)} {cob['unidad']} ({_miles(n)} productos con precio)"
         if publica:
             con_precio = f" ({_miles(n)} con precio)" if n != vistos else ""
             return f"{estado}: {_miles(vistos)} de {_miles(publica)} publicados{con_precio}"
@@ -120,17 +136,14 @@ def _alcance(cadena: str, productos: dict, resumen: dict) -> str:
     return f"{_miles(n)} productos con precio"
 
 # Por qué no está cada una de las que faltan. Un informe de precios que no dice
-# qué NO mira se lee como si fuera todo el mercado.
-SIN_CATALOGO = [
-    ("Botiga", "Su catálogo sale del mismo Magento que FarmaShop y devuelve exactamente lo mismo: "
-               "separarlas exige abrir producto por producto. Se deja afuera para no contar dos veces."),
-    ("DIMM", "Su buscador exige un término; no expone forma de listar el catálogo."),
-    ("Stienda", "Igual que DIMM (misma plataforma)."),
-    ("Zona Tecno", "Igual que DIMM (misma plataforma)."),
-    ("AMV", "Igual que DIMM (misma plataforma)."),
-    ("Fama", "Buscador PHP propio: sin término no devuelve nada."),
-    ("Estación Hogar", "Igual que Fama (misma plataforma)."),
-]
+# qué NO mira se lee como si fuera todo el mercado. Desde el 09/12/2026 no falta
+# ninguna de Buscar precios: Botiga se baja por su propio árbol (antes quedaba
+# afuera para no contar dos veces lo de FarmaShop), DIMM, Stienda, Zona Tecno y
+# AMV por el listado de Fenicio, y Fama y Estación Hogar por su sitemap. Si
+# vuelve a faltar alguna por algo que no se puede, va acá con su porqué.
+SIN_CATALOGO: list[tuple[str, str]] = []
+TODAS_ESTAN = ("Todas las cadenas de Buscar precios se bajan enteras todos los lunes (desde el 09/12/2026). "
+               "Si arriba falta alguna, es que esta semana no se pudo bajar: el veredicto dice por qué.")
 
 # Solo productos activos: los inactivos son los que el sitio no muestra (sin
 # stock, discontinuados). Confirmado con Ivan el 21/09/2026.
@@ -325,10 +338,23 @@ def _llenar_resumen(ws, orden, cuenta, productos, hojas) -> None:
     ws.append(["Disco, Devoto y Géant van en hojas separadas: son tres cadenas distintas."])
     ws.append([f"Una cadena que pasa el millón de filas se parte en (2), (3)… ({MAX_FILAS_POR_HOJA:,} por hoja)."])
     ws.append([NOTA_ACTIVOS])
-    ws.append(["Mirá la hoja Cobertura: no todas las cadenas se pueden bajar enteras."])
+    ws.append([MIRA_LA_COBERTURA])
 
 
-def _hoja_cobertura(wb, orden, productos: dict, resumen: dict) -> None:
+MIRA_LA_COBERTURA = "Mirá la hoja Cobertura: cuánto se bajó de cada cadena y, si falta alguna, por qué."
+NO_SE_BAJO = "NO SE BAJÓ ESTA SEMANA"
+
+
+def nombre_en_la_cobertura(clave: str) -> str:
+    """El nombre de una cadena de los lunes (veredicto_scrapeo.CADENAS) para quien lee el Excel."""
+    return {"GDU": "Disco, Devoto y Géant"}.get(clave) or NOMBRES.get(clave, clave)
+
+
+def _hoja_cobertura(wb, orden, productos: dict, resumen: dict, faltaron=()) -> None:
+    """Las cadenas que vinieron, con su alcance y su aclaración; las que se
+    esperaban y no vinieron esta semana (`faltaron`, las claves de
+    veredicto_scrapeo.CADENAS); y las que no se pueden bajar (SIN_CATALOGO,
+    hoy ninguna). Así están las 22 explicadas."""
     from openpyxl.cell import WriteOnlyCell
     ws = wb.create_sheet("Cobertura")
     for i, ancho in enumerate((20, 42, 76), start=1):
@@ -343,6 +369,9 @@ def _hoja_cobertura(wb, orden, productos: dict, resumen: dict) -> None:
     ws.append([cabecera(x) for x in ("Cadena", "Alcance", "Aclaración")])
     for c in orden:
         ws.append([c, _alcance(c, productos, resumen), NOTAS.get(c, "")])
+    for c in faltaron:
+        ws.append([nombre_en_la_cobertura(c), NO_SE_BAJO,
+                   "El veredicto del lunes dice por qué, y el soporte del scrapeo lo arregla."])
     ws.append([])
     ws.append([cabecera("Qué productos se incluyen")])
     ws.append(["", NOTA_ACTIVOS])
@@ -350,6 +379,8 @@ def _hoja_cobertura(wb, orden, productos: dict, resumen: dict) -> None:
     ws.append([cabecera("Cadenas que NO están"), cabecera(""), cabecera("Por qué")])
     for nombre, motivo in SIN_CATALOGO:
         ws.append([nombre, "", motivo])
+    if not SIN_CATALOGO:
+        ws.append(["", "", TODAS_ESTAN])
 
 
 if __name__ == "__main__":

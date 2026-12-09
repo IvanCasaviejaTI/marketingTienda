@@ -21,8 +21,9 @@ Solo biblioteca estándar: corre con el python3 de la nube, sin venv.
 
 Imprime los números en JSON (filas y sucursales por cadena, el total, las partes,
 el vencimiento y las que faltan). Sin links.json lo dice y sale con 3: ese lunes
-el mail va solo con el Excel liviano adjunto (que va siempre: trae las cadenas
-de precio único que no tienen Excel por sucursal).
+el mail va solo con el Excel liviano adjunto (que va siempre: una fila por
+producto y cadena, de todas; desde el 09/12/2026 todas tienen además su Excel por
+sucursal, las de precio único con «Web (precio único)»).
 """
 from __future__ import annotations
 

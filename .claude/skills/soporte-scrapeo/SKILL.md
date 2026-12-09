@@ -246,8 +246,9 @@ No hay pantalla: las capas son estas, todas, cada vez.
    `--comparar` mira que nada tenga menos que el lunes (lo visto, lo que tiene precio y las filas, en la
    cadena y en cada sucursal) y que lo que el sitio dice que publica no haya bajado (¿cambió cómo se mide?).
 4. **Lo que comparte código:** lo que se tocó y quién más lo usa.
-   - `bajar_magento`: también Pigalle y Mosca (FarmaShop no se puede desde la nube: va en «No se pudo
-     probar»). `bajar_fenicio`: San Roque, El Clon y Divino. `bajar_vtex`: Farmacity.
+   - `bajar_magento`: también Pigalle y Mosca (FarmaShop y Botiga no se pueden desde la nube: van en «No
+     se pudo probar»). `bajar_fenicio`: San Roque, El Clon, Divino, DIMM, Stienda, Zona Tecno y AMV.
+     `bajar_vtex`: Farmacity. `bajar_sitemap` y `live_search.producto_php`: Fama y Estación Hogar.
    - `live_search._buscar_dimm_stienda` (el autocompletar de Fenicio): DIMM, Stienda, Zona Tecno, AMV, San
      Roque, El Clon y Divino. `eldorado_rest.registros_vtex`: El Dorado y Farmacity.
      `live_search.registros_shopify`: el scrapeo, la búsqueda y el chequeo de CoverCompany.

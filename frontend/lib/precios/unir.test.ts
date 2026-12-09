@@ -387,8 +387,11 @@ const delStorage = (url: string) =>
 async function pruebasContrato() {
   console.log('las partes y el manifiesto de verdad (contrato/, de los scripts de Python)')
   const m = leerManifiesto(JSON.parse(fs.readFileSync(path.join(CONTRATO, 'manifiesto.json'), 'utf8')))
+  // Desde el 09/12/2026 el Excel por sucursal arma las 22 cadenas: faltan todas menos Devoto y Géant.
   igual('la semana, hasta cuándo y las que faltan', [m.fecha, m.vence.toISOString(), m.faltan],
-    ['2026-12-07', '2026-12-14T07:12:00.000Z', ['Disco', 'Ta-Ta', 'El Dorado', 'FarmaShop']])
+    ['2026-12-07', '2026-12-14T07:12:00.000Z', ['Disco', 'Ta-Ta', 'El Dorado', 'LOi', 'FarmaShop', 'Pigalle',
+      'Electrohogar', 'Cover Company', 'Farmacity', 'San Roque', 'El Clon', 'Mosca', 'Divino', 'Botiga', 'DIMM',
+      'Stienda', 'Zona Tecno', 'AMV', 'Fama', 'Estación Hogar']])
   igual('cada cadena: su Excel unido, sus filas y sus partes', m.cadenas.map(c => [c.cadena, c.archivo, c.filas, c.partes.length]),
     [['Devoto', 'Precios Devoto 2026-12-07.xlsx', 5, 2], ['Géant', 'Precios Géant 2026-12-07.xlsx', 1, 1]])
   igual('las sucursales de cada parte, con cuántos productos trae cada una', m.cadenas[0].partes.map(p => p.sucursales), [

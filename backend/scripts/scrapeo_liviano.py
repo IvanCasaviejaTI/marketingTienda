@@ -45,7 +45,7 @@ from openpyxl.utils import get_column_letter  # noqa: E402
 
 import jsonl_scrapeo  # noqa: E402  (vive al lado; solo biblioteca estándar)
 from scrapeo_excel import (  # noqa: E402  (vive al lado)
-    AZUL, GRIS, NOTA_ACTIVOS, NOTAS, _alcance, _hoja_cobertura, _limpiar,
+    AZUL, GRIS, MIRA_LA_COBERTURA, NOTA_ACTIVOS, NOTAS, _alcance, _hoja_cobertura, _limpiar,
 )
 from veredicto_scrapeo import CADENAS  # noqa: E402  (vive al lado)
 
@@ -53,8 +53,8 @@ log = logging.getLogger("scrapeo.liviano")
 
 # Las cadenas que tiene que traer una corrida completa (el JSONL de cada una):
 # las del veredicto, que son las de precios_de_la_semana.sh. GDU trae Disco,
-# Devoto y Géant en un solo archivo. Botiga queda afuera a propósito (ver
-# scrapeo_total.py).
+# Devoto y Géant en un solo archivo. Desde el 09/12/2026 están las 22 de Buscar
+# precios, también Botiga (ver scrapeo_total.py).
 ESPERADAS = list(CADENAS)
 
 COLUMNAS = [
@@ -255,7 +255,8 @@ def armar(carpeta: Path, destino: Path) -> dict:
                 for linea in f:
                     ws.append(json.loads(linea))
         por_cadena = {c["cadena"]: [None] * c["productos"] for c in resumen["cadenas"]}
-        _hoja_cobertura(wb, [c["cadena"] for c in resumen["cadenas"]], por_cadena, resumen_corrida)
+        _hoja_cobertura(wb, [c["cadena"] for c in resumen["cadenas"]], por_cadena, resumen_corrida,
+                        resumen["fallaron"])
 
         destino.parent.mkdir(parents=True, exist_ok=True)
         wb.save(destino)
@@ -312,7 +313,7 @@ def _hoja_resumen(wb, resumen: dict) -> None:
                "(el que tienen más sucursales), el mínimo, el máximo y el promedio."])
     ws.append(["El detalle por sucursal está en el Excel completo del scrapeo; este es el liviano, para el mail."])
     ws.append([NOTA_ACTIVOS])
-    ws.append(["Mirá la hoja Cobertura: no todas las cadenas se pueden bajar enteras."])
+    ws.append([MIRA_LA_COBERTURA])
 
 
 def main() -> int:

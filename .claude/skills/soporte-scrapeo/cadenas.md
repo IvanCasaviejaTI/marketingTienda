@@ -4,16 +4,24 @@ Lo que se sabe de cada una, del código de `backend/scripts/scrapeo_total.py` y
 `backend/app/services/scraper/`. Cuando aprendas algo nuevo de una cadena, sumalo acá con la fecha, en el
 mismo PR del arreglo.
 
+Desde el 09/12/2026 son las 22 de Buscar precios (GDU son Disco, Devoto y Géant): las claves de los
+lunes son `GDU Ta-Ta ElDorado LOi FarmaShop Pigalle Electrohogar CoverCompany Farmacity SanRoque ElClon
+Mosca Divino Botiga DIMM Stienda ZonaTecno AMV Fama EstacionHogar` (sin espacios: el `.sh` las separa por
+espacio). Las filas llevan el nombre de Buscar precios («Zona Tecno», «Estación Hogar»).
+
 Los topes de tiempo están en `precios_de_la_semana.sh`: GDU 60 min, FarmaShop 90, El Dorado 45, El Clon
-40, Ta-Ta 30, San Roque 30, Mosca 30 y el resto 20.
+40, Ta-Ta 30, San Roque 30, Mosca 30, Fama 30, Estación Hogar 30 y el resto 20 (en el servidor,
+`TOPES_MIN` de `precios_en_la_plataforma.py`: los mismos, salvo GDU 100).
 
 Lo que cada bajada deja en `resumen.json` (lo que lee el veredicto): `cobertura` (`publica`, lo que el
 sitio dice que tiene, `null` si no se pudo leer; `vistos` y `con_precio`, en la misma unidad),
 `sucursales` (lo mismo por sucursal, con sus `filas` y `fallidos`), `fallidos` y `fallidos_total` (lo
-que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra` (lo propio de GDU),
-`estado`, `error`, `segundos` y `limitada`. Las pruebas de cada bajada, con sitios falsos, están en
-`tests/test_cobertura_scrapeo.py`, `tests/test_scrapeo_magento.py` y `tests/test_cadenas_nuevas.py` (las
-cinco del 07/12/2026, con respuestas guardadas de cada sitio en `tests/data/`).
+que no salió ni reintentando), `fin` (las que no dicen cuántos tienen), `extra` (lo propio de GDU, de
+FarmaShop y Botiga y de Fama y Estación Hogar), `estado`, `error`, `segundos` y `limitada`. Las pruebas
+de cada bajada, con sitios falsos, están en `tests/test_cobertura_scrapeo.py`,
+`tests/test_scrapeo_magento.py`, `tests/test_cadenas_nuevas.py` (las cinco del 07/12/2026) y
+`tests/test_las_22_cadenas.py` (las siete del 09/12/2026), con respuestas guardadas de cada sitio en
+`tests/data/`.
 
 ## GDU: Disco, Devoto y Géant
 
@@ -138,12 +146,39 @@ cinco del 07/12/2026, con respuestas guardadas de cada sitio en `tests/data/`).
 - **Cómo se mide:** productos vistos contra `nbHits`.
 - **Prueba chica (1 consulta):** `hitsPerPage=1` con la faceta `category`.
 
-## FarmaShop, Pigalle y Mosca (Magento 2)
+## FarmaShop, Botiga, Pigalle y Mosca (Magento 2)
 
-- **Código:** `bajar_magento`.
+- **Código:** `bajar_magento` (y `_raiz_magento`).
 - **API:** el GraphQL (`POST <base>/graphql`): `products(filter: {category_id: {eq}})`, y `categoryList`
-  para las hijas. Bases: `tienda.farmashop.com.uy`, `www.pigalle.com.uy` y `www.mosca.com.uy`. Botiga
-  (`botiga.farmashop.com.uy`) devuelve el mismo catálogo que FarmaShop: queda afuera.
+  para las hijas. Bases: `tienda.farmashop.com.uy`, `botiga.farmashop.com.uy`, `www.pigalle.com.uy` y
+  `www.mosca.com.uy`.
+- **FarmaShop y Botiga son dos tiendas del mismo Magento** (09/12/2026; Ivan: «son dos e-commerce
+  distintos… FarmaShop no vende televisores, Botiga vende televisores»). El mismo GraphQL contesta en los
+  dos dominios: sin el header `Store`, como FarmaShop (`store_code` default, raíz 2, «Base»); con
+  `Store: botiga_view` (`live_search.BOTIGA_STORE`), como Botiga (raíz 48001, «Botiga_Base»: Novedades,
+  Electrobelleza, Hogar…). Botiga va siempre con el header y su raíz sale de su `storeConfig`; si el
+  GraphQL no contesta como `botiga_view`, la cadena se corta (bajaría lo de FarmaShop con el nombre de
+  Botiga).
+  - **El filtro por categoría no separa las tiendas:** el árbol de FarmaShop trae casi todo lo de Botiga
+    (su «Hogar» dice 342 productos y el filtro trae más de 1.000) y su raíz, todo el sitio (18.500). Lo
+    que separa es lo que el producto tiene **en esa tienda**, pedido con su header: **su página
+    (`url_rewrites`) y sus categorías, las dos** (`_MAGENTO_CATALOGO_CON_PAGINA`). El televisor LG 931806
+    no tiene ninguna en FarmaShop y las dos en Botiga («lg-tv-smart-uhd-4k-50.html»); la melatonina
+    753807, al revés; el camión 755511 tiene página en FarmaShop pero no categorías, y ahí da 404
+    (`tests/data/magento_botiga.json`). El que no tiene las dos es de la otra: no es fila ni cuenta como
+    visto, y va en `extra.de_la_otra_tienda`. El link es el de su página.
+  - Medido el 09/12/2026 barriendo la raíz de cada tienda y abriendo 25 páginas de cada caso: con las
+    dos, abrían 25 de 25 (14.960 en FarmaShop, 2.506 en Botiga); sin ninguna, 0 de 25; con página y sin
+    categorías, 0 de 25 en FarmaShop (211) y 10 de 25 en Botiga (43); con categorías y sin página, 3 de
+    25 y 3 de 10 (el resto, 404 o redirigidas). Con solo la página se colaban los 211 de FarmaShop. Lo
+    que venden las dos (~200) está en las dos, una vez en cada una. El barrido de la raíz pide solo la
+    página (`_MAGENTO_CATALOGO_SOLO_PAGINA`): con las categorías, sus páginas hondas pasan de 18 s a más
+    de 30 y el servidor corta (la 15 a la 18 de FarmaShop no contestaron en ninguna vuelta ese día). Lo
+    que cuelga solo de la raíz no tiene categorías aunque se venda: ahí vale la página sola (de los que
+    suma así, abren ~7 de cada 10). Sin las categorías, las páginas hondas igual fallan a veces en una
+    vuelta (la 15 y la 18): las otras vueltas las recuperan.
+  - Antes, Botiga quedaba afuera «para no contar dos veces», y FarmaShop se llevaba ~2.300 productos de
+    Botiga (televisores, heladeras, lavarropas…) con un link a `tienda.farmashop.com.uy` que daba 404.
 - **Topes:** la búsqueda vacía da 0: se parte de la raíz (`category_id` 2). Hasta 1.000 por consulta
   (con 5.000 el servidor corta a los 30 s). FarmaShop tarda hasta 25 s por consulta: timeout de 60 s y
   3 intentos. **Mosca, hasta 500** (`_MAGENTO_PAGINA_DE`): con 501 o más contesta `total_count: 0` y
@@ -159,8 +194,10 @@ cinco del 07/12/2026, con respuestas guardadas de cada sitio en `tests/data/`).
   - En el barrido, una página que no contesta en ninguna vuelta queda como fallida. El 02/12/2026 las
     páginas 15, 17 y 18 de la raíz de FarmaShop fallaron los tres intentos en una vuelta y contestaron en
     la siguiente: esas no cuentan.
-  - El link: FarmaShop y Botiga terminan en `.html`; Pigalle y Mosca no (con `.html`, 404):
-    `live_search.sufijo_magento`.
+  - El link: FarmaShop y Botiga, el de su página (`url_rewrites`, termina en `.html`); Pigalle y Mosca,
+    `url_key` sin `.html` (con `.html`, 404): `live_search.sufijo_magento`.
+  - Los nombres vienen con entidades HTML en Mosca y Pigalle («15,6&quot;»): se desescapan
+    (`_sin_entidades`, 09/12/2026), como en la búsqueda en vivo.
   - Mosca (papelería, juguetería, libros, regalos y tecnología; ~12.250 productos): su `robots.txt` no
     deja pedir links con «?». El GraphQL va por POST, sin «?».
   - **Mosca muestra cada producto en su moneda** («U$S 249» un auricular, «$ 690» un cuaderno) y su
@@ -174,6 +211,7 @@ cinco del 07/12/2026, con respuestas guardadas de cada sitio en `tests/data/`).
   - **FarmaShop le contestó 403 a la nube** el 01/12/2026 (desde una PC en Uruguay andaba). Desde el
     03/12/2026 es algo para arreglar, no «ya conocido» (Ivan): diagnosticá si sigue y por qué antes de
     darlo por bloqueo. Mientras la nube no llegue, el código de Magento se prueba de verdad con Pigalle.
+    Botiga es el mismo servidor: lo mismo.
   - **Pigalle, en vivo (09/12/2026):** su búsqueda usaba el autocompletar (`/search/ajax/suggest/`), que no
     trae el SKU, porque su GraphQL contestaba «Internal server error» a toda búsqueda. Ese día el GraphQL
     ya buscaba bien (`products(search:)`, 2 a 3 s por página): la búsqueda y el chequeo en lote (10 SKU por
@@ -182,8 +220,11 @@ cinco del 07/12/2026, con respuestas guardadas de cada sitio en `tests/data/`).
     y sin productos es una falla de la cadena, no «no lo tiene». Ojo: su GraphQL no muestra lo que no tiene
     stock (ni buscando, ni por SKU, ni por `url_key`) y el scrapeo sí lo baja: en el control de precios
     salen como «no aparece» (4 de 40 el 09/12/2026, todos «Sin stock» en su página).
-- **Cómo se mide:** SKU vistos contra `total_count` de la raíz.
+- **Cómo se mide:** SKU vistos contra `total_count` de la raíz. En FarmaShop y Botiga, contra el de su
+  raíz menos lo que es de la otra tienda (`extra.de_la_otra_tienda`): el 09/12/2026, Botiga 2.531 de
+  2.911 − 380, y FarmaShop 15.836 de 18.500 − 2.664 (control de precios: 15 de 15 en cada una).
 - **Prueba chica (2 consultas):** `total_count` de la raíz con `pageSize: 1`, y la lista de sus hijas.
+  Para Botiga, antes, `{ storeConfig { store_code root_category_id } }` con `Store: botiga_view`.
 
 ## Electrohogar (WooCommerce)
 
@@ -200,7 +241,9 @@ cinco del 07/12/2026, con respuestas guardadas de cada sitio en `tests/data/`).
   09/12/2026, también en la búsqueda en vivo (antes, ninguno: el chequeo no encontraba nada del scrapeo).
   El chequeo diario lo pide por el id, de a 100 (`include=`, `por_codigo._lote_woocommerce`): su búsqueda
   no encuentra algunos productos por el nombre entero (4 de 15 en el control de ese día; hay dos «HORNO DE
-  EMPOTRAR – SMARTLIFE»). Los nombres traen entidades de HTML («&#8211;»): el chequeo las compara sin ellas.
+  EMPOTRAR – SMARTLIFE»). Los nombres traen entidades de HTML («&#8211;»): el chequeo las compara sin
+  ellas, y desde el 09/12/2026 el scrapeo las desescapa (`_sin_entidades`: 82 filas ese día), como la
+  búsqueda.
 - **Cómo se mide:** productos vistos contra `X-WP-Total`.
 - **Prueba chica (1 consulta):** la página 1 con `per_page=1`, para leer la cabecera.
 
@@ -245,23 +288,32 @@ cinco del 07/12/2026, con respuestas guardadas de cada sitio en `tests/data/`).
 - **Cómo se mide:** productos vistos contra la cabecera `resources` del catálogo sin filtro.
 - **Prueba chica (2 consultas):** `_from=0&_to=0` (lee `resources`) y el árbol de departamentos.
 
-## San Roque, El Clon y Divino (Fenicio)
+## San Roque, El Clon, Divino, DIMM, Stienda, Zona Tecno y AMV (Fenicio)
 
 - **Código:** `bajar_fenicio`; cada página se lee con `live_search.fenicio_listado`. La búsqueda en vivo
-  es el autocompletar de Fenicio (`/ajax?service=buscador-sugerencias&q=`, `_buscar_dimm_stienda`, el
-  mismo de DIMM, Stienda, Zona Tecno y AMV).
+  es el autocompletar de Fenicio (`/ajax?service=buscador-sugerencias&q=`, `_buscar_dimm_stienda`).
 - **API:** el listado del catálogo, `<base>/catalogo?js=1&pag=N` (lo que pide el botón «Ver más»):
   12 productos por página (Divino, 16) y el total en `data-totAbs` de la primera. Cada producto trae el
   precio que se ve (`precio venta`), el tachado (`precio lista`) y un `<input class="json">` con el
   código (`variante.codigoCompleto`, el mismo `codVar` del autocompletar), la marca, la categoría y la
   moneda (`moneda.cod`). Bases: `www.sanroque.com.uy` (farmacia y perfumería, ~7.700),
-  `www.elclon.com.uy` (bazar, hogar, limpieza y juguetes, ~11.900) y `www.divino.com.uy` (hogar,
-  muebles y electro, ~4.400).
+  `www.elclon.com.uy` (bazar, hogar, limpieza y juguetes, ~11.900), `www.divino.com.uy` (hogar,
+  muebles y electro, ~4.400) y, desde el 09/12/2026, `www.dimm.com.uy` (tecnología, electro y bazar,
+  ~2.100), `stienda.uy` (celulares y tecnología, ~240), `www.zonatecno.com.uy` (tecnología y electro,
+  ~2.100) y `amvstore.com.uy` (tecnología y electro, ~1.900): `live_search.DIMM_BASE` y las demás.
+  Hasta ese día se creía que estas cuatro no se podían listar (su autocompletar exige una palabra); el
+  listado anda igual que en las otras.
 - **Topes:** ninguno de la API; va de a una página por pedido, dos a la vez, con 0,2 s de pausa. La
   corrida del 07/12/2026, desde una PC: San Roque, 640 páginas en 7 min; El Clon, 993 en 11; Divino,
-  275 (de 16) en 3. Topes de tiempo: El Clon 40 min, San Roque 30, Divino 20.
+  275 (de 16) en 3. La del 09/12/2026: DIMM, 178 páginas en 94 s (2.135 de 2.135); Stienda, 20 en 12 s
+  (238 de 238); Zona Tecno, 172 en 82 s (2.063 de 2.064); AMV, 156 en 76 s (1.870 de 1.870). Topes de
+  tiempo: El Clon 40 min, San Roque 30, las demás 20.
 - **Trampas:**
-  - **Divino muestra cada producto en su moneda** (pesos o dólares): la de `moneda.cod`, nunca una fija.
+  - **Cada producto en su moneda** (pesos o dólares): la de `moneda.cod`, nunca una fija. Divino, DIMM,
+    Zona Tecno y AMV mezclan las dos (el 09/12/2026, DIMM 1.608 en dólares y 527 en pesos); Stienda,
+    todo en dólares.
+  - La clave de Zona Tecno es `ZonaTecno` (archivo, `--cadenas`, `resumen.json`); sus filas y sus avisos
+    del log dicen «Zona Tecno», el nombre de Buscar precios.
   - Los descuentos por medio de pago («Itaú 25 %», en `descuentosMDP`) no son el precio para todos: no
     cuentan.
   - **San Roque, el buscador (09/12/2026):** el autocompletar y el listado con `q=` muestran los
@@ -281,5 +333,44 @@ cinco del 07/12/2026, con respuestas guardadas de cada sitio en `tests/data/`).
 - **Cómo se mide:** productos distintos (por código) contra `data-totAbs` de la página 1.
 - **Prueba chica (1 consulta):** `/catalogo?js=1&pag=1` (lee `data-totAbs` y 12 productos).
 
-La nube necesita los cinco dominios nuevos habilitados: `www.farmacity.com.uy`, `www.sanroque.com.uy`,
-`www.elclon.com.uy`, `www.mosca.com.uy` y `www.divino.com.uy` (`DOMINIOS` de `veredicto_scrapeo.py`).
+## Fama y Estación Hogar (las páginas de su sitemap)
+
+- **Código:** `bajar_sitemap` y `paginas_del_sitemap`; cada página se lee con `live_search.producto_php`
+  (09/12/2026). La búsqueda en vivo es su buscador PHP (`_buscar_buscador_dinamico_php`).
+- **API:** no hay. Su buscador (`/productos/scripts/buscador_dinamico_productos.php`) exige una palabra y
+  trae de a 26: no lista. Su `<base>/sitemap.xml` lista todas las páginas de producto (`/catalogo/…`):
+  3.035 de Fama y 4.749 de Estación Hogar el 09/12/2026. Se lee cada una, ocho a la vez. De cada página:
+  - el número de producto (el SKU de la plataforma, el mismo `id` que da el buscador): el `id` del link
+    `productos_masinfo.php?…`, con los parámetros **en cualquier orden** (`secc=productos&id=8852&path=…`
+    o `…&path=0.10321.10343&id=10464`; esperando `path` antes que `id` se perdía el 18 % de Estación
+    Hogar). Si no está, el de `send_to_fav(N,…)`;
+  - el nombre (`itemprop="name"`), la marca (`itemprop="brand"`), las migas (JSON-LD `BreadcrumbList`);
+  - el precio del `itemprop="price"` (`live_search.precio_php`): **Estación Hogar escribe los miles con
+    punto** («1.090» son USD 1.090) **y los decimales también** («7.70» son USD 7,70): con punto y grupos
+    de tres es de miles; si no, decimal. `_parse_precio_uy` no sirve (a «7.70» lo hace 770). Sin el
+    itemprop, el de los `<span>` que se ven;
+  - la moneda del `itemprop="priceCurrency"`: «USD» o **«$U» (pesos)**. Sin moneda no hay precio;
+  - el tachado (`contenedor_precio_anterior`), solo si se muestra (sin `display:none`).
+- **Topes:** ninguno; ocho páginas a la vez, tres intentos por página (429: lo que pida) y otra vuelta
+  al final por las que fallaron. La corrida del 09/12/2026, desde una PC: Fama, 3.035 páginas en 291 s
+  (3.033 productos); Estación Hogar, 4.749 en 328 s (4.740 leídas, 9 ya no estaban, 4.345 productos).
+  ~1,5 ms de procesador por página. Topes de tiempo: 30 min cada una.
+- **Trampas:**
+  - Un producto puede estar en dos links (dos categorías, o la olla Tramontina 62655/240 con «/» y con
+    «-»): una fila por número de producto. Por eso Estación Hogar tiene ~4.700 páginas y ~4.300
+    productos.
+  - El bajador a mano de la noche del 09/12/2026 dejó mal 1.012 precios de Estación Hogar (los miles como
+    decimales), 777 filas con moneda «UYUU» y se perdió 458 productos: si ves eso, es esa versión.
+  - Las páginas vienen en windows-1252 (lo dice la cabecera); `requests` las lee bien.
+- **Cómo se mide:** en **páginas**: las del sitemap que existen (las que dan 404 o 410 van en
+  `extra.sin_pagina` y no cuentan) contra las que se leyeron como un producto. Una página que contesta
+  algo que no es un producto cuenta como publicada y no vista (`extra.no_es_producto`): si son muchas,
+  cambió la página. La que no contesta ni en la vuelta del final queda en `fallidos`.
+- **Prueba chica (2 consultas):** el `sitemap.xml` (cuántos `/catalogo/`) y una página de producto con
+  `producto_php`.
+
+La nube necesita los dominios habilitados: `www.farmacity.com.uy`, `www.sanroque.com.uy`,
+`www.elclon.com.uy`, `www.mosca.com.uy`, `www.divino.com.uy` y, desde el 09/12/2026, `www.dimm.com.uy`,
+`stienda.uy`, `www.zonatecno.com.uy`, `amvstore.com.uy`, `www.fama.com.uy` y `www.estacionhogar.uy`
+(`DOMINIOS` de `veredicto_scrapeo.py`). Botiga va por `botiga.farmashop.com.uy`, que le contesta 403 a
+la nube como FarmaShop.
