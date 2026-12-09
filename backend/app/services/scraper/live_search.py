@@ -2200,7 +2200,8 @@ def buscar_superencasa(term: str) -> list[ProductRecord]:
     vez: una fila por producto y local, como Ta-Ta. La búsqueda de Scanntech trae lo que tiene
     alguna de las palabras («detergente magistral»: los 66 detergentes de Super Liro 1), así que
     pasa por score_match como en las demás. Un local que no contesta no tumba la cadena; si no
-    contesta ninguno, sí."""
+    contesta ninguno, sí. Como las demás, corre con turno (BUSQUEDAS_A_LA_VEZ, en los que la
+    llaman) y, en la búsqueda liviana de gemelos, con HILOS_LIVIANA hilos como mucho (_hilos)."""
     locales = locales_en_vivo(_locales_superencasa_vivos())
     records: list[ProductRecord] = []
     errores: list[BaseException] = []
@@ -2225,7 +2226,7 @@ def buscar_superencasa(term: str) -> list[ProductRecord]:
         with lock:
             records.extend(parsed)
 
-    with ThreadPoolExecutor(max_workers=max(1, len(locales))) as ex:
+    with ThreadPoolExecutor(max_workers=_hilos(len(locales))) as ex:
         list(ex.map(_una, locales))
     falla = _falla_de_todas(errores, len(locales))
     if falla:

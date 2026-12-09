@@ -282,6 +282,56 @@ def test_sin_la_lista_de_locales_busca_en_los_guardados(monkeypatch, sin_locales
     assert {r.sucursal_id for r in recs} == {i for i, _ in ls.SUPERENCASA_EN_VIVO[:6]}
 
 
+def test_en_gemelos_super_en_casa_usa_pocos_hilos(monkeypatch, sin_locales_guardados):
+    """Lo de «Buscar gemelos» sin tirar el servidor (#175): en la búsqueda liviana, HILOS_LIVIANA
+    locales a la vez como mucho; en Buscar precios, los 6."""
+    import threading
+    import time
+
+    base, _ = _sitio_superencasa()
+    a_la_vez = {"ahora": 0, "maximo": 0}
+    candado = threading.Lock()
+
+    def get(url, params=None, **kw):
+        if not url.endswith("articulos/search"):
+            return base(url, params, **kw)
+        with candado:
+            a_la_vez["ahora"] += 1
+            a_la_vez["maximo"] = max(a_la_vez["maximo"], a_la_vez["ahora"])
+        time.sleep(0.05)
+        with candado:
+            a_la_vez["ahora"] -= 1
+        return base(url, params, **kw)
+    monkeypatch.setattr(ls._requests, "get", get)
+    assert len(ls._con_turno(ls.buscar_superencasa, ("papas emigrante queso",), True)) == 6
+    assert a_la_vez["maximo"] <= ls.HILOS_LIVIANA < 6
+    assert not ls._es_liviana()  # el hilo queda como estaba
+    a_la_vez["maximo"] = 0
+    ls._con_turno(ls.buscar_superencasa, ("papas emigrante queso",))
+    assert a_la_vez["maximo"] == 6
+
+
+def test_las_dos_entran_en_el_tope_de_busquedas_a_la_vez(monkeypatch):
+    """Como las demás, las corre _con_turno (BUSQUEDAS_A_LA_VEZ en todo el proceso), y en gemelos
+    van como búsqueda liviana."""
+    vistas = {}
+
+    def falsa(cadena):
+        def buscar(term):
+            vistas[cadena] = ls._es_liviana()
+            return []
+        return buscar
+    monkeypatch.setattr(ls, "buscar_superencasa", falsa("Super en Casa"))
+    monkeypatch.setattr(ls, "buscar_sodimac", falsa("Sodimac"))
+    turnos = []
+    original = ls._con_turno
+    monkeypatch.setattr(ls, "_con_turno",
+                        lambda fn, args, liviana=False: turnos.append(fn) or original(fn, args, liviana))
+    resultados, fallas = ls.buscar_todas_con_fallas("yerba", cadenas=["Super en Casa", "Sodimac"], liviana=True)
+    assert set(resultados) == {"Super en Casa", "Sodimac"} and not fallas
+    assert vistas == {"Super en Casa": True, "Sodimac": True} and len(turnos) == 2
+
+
 def test_el_link_de_un_producto_se_lee_en_su_local(monkeypatch, sin_locales_guardados):
     """El chequeo diario (POR_LINK): el número y el local salen del link."""
     get, pedidos = _sitio_superencasa()
