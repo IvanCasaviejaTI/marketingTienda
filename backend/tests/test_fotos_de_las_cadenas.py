@@ -1,0 +1,291 @@
+"""La foto de una publicación de Electrohogar, Cover Company y Ta-Ta
+(relacionados.foto_de_publicacion), medido el 09/12/2026: sin la foto, la
+revisión de pares con las dos fotos (Doña Tina, la corrida masiva) no anda.
+
+- Electrohogar: su firewall corta la conexión al agente de Chrome (la página,
+  su API y hasta las fotos). La foto sale de su API, con el agente de la
+  plataforma, y va de a uno: con pedidos seguidos corta (403, 429 o 503).
+- Cover Company (Shopify): con pedidos seguidos contesta 429. La foto sale de
+  «<link>.js», de a uno.
+- Ta-Ta: hay productos cuya página da 404 (sku 8561). La foto sale de su
+  buscador, solo si la página no la dio.
+
+Los sitios son de mentira (httpx.MockTransport en materiales.cliente_http,
+como en test_revision_ia.py): se prueba el _bajar de verdad, con su agente, su
+tope y sus reintentos, sin salir a internet. Las esperas, en cero.
+"""
+import asyncio
+
+import httpx
+import pytest
+
+from app.services import materiales
+from app.services import relacionados as r
+from app.services.scraper import live_search
+
+API_ELECTROHOGAR = "https://electrohogar.uy/wp-json/wc/store/products/396067"
+LINK_ELECTROHOGAR = "https://electrohogar.uy/tienda/lavado/secarropas-con-ia-carga-frontal-samsung/"
+FOTO_ELECTROHOGAR = "https://electrohogar.uy/wp-content/uploads/2026/10/SECARROPA-SAMSUNG.jpg"
+LINK_COVER = "https://covercompany.com.uy/products/mouse-gamer-razer-cobra-personalizable"
+FOTO_COVER = "//cdn.shopify.com/s/files/1/0690/9929/0837/files/MousegamerRazerCobrapersonalizable.jpg?v=1796763667"
+LINK_TATA = "https://www.tata.com.uy/lentejas-rio-de-la-plata-400-g-1000051567-8561/p"
+REGION_MONTEVIDEO = "U1cjdGF0YXV5bW9udGV2aWRlbw=="  # base64 de «SW#tatauymontevideo»
+
+
+def _pagina(foto: str) -> str:
+    return f'<html><head><meta property="og:image" content="{foto}"></head></html>'
+
+
+class Red:
+    """Los sitios de mentira: para cada link, sus respuestas en orden (la
+    última se repite); lo que no está, 404. Anota cada pedido con su agente
+    y cuántos hubo a la vez en cada servidor."""
+
+    def __init__(self):
+        self.respuestas: dict[str, list[tuple]] = {}
+        self.pedidos: list[tuple[str, str]] = []
+        self._ahora: dict[str, int] = {}
+        self.a_la_vez: dict[str, int] = {}
+
+    def contesta(self, url: str, *respuestas: tuple) -> None:
+        """Cada respuesta: (estado, cuerpo) o (estado, cuerpo, cabeceras)."""
+        self.respuestas[url] = list(respuestas)
+
+    def a(self, url: str) -> list[str]:
+        return [u for u, _ in self.pedidos if u == url]
+
+    async def manejar(self, pedido: httpx.Request) -> httpx.Response:
+        url, host = str(pedido.url), pedido.url.host
+        self.pedidos.append((url, pedido.headers.get("user-agent")))
+        self._ahora[host] = self._ahora.get(host, 0) + 1
+        self.a_la_vez[host] = max(self.a_la_vez.get(host, 0), self._ahora[host])
+        try:
+            await asyncio.sleep(0.01)  # que se pisen, si pueden
+            cola = self.respuestas.get(url)
+            if not cola:
+                return httpx.Response(404, text="no existe")
+            estado, cuerpo, *resto = cola.pop(0) if len(cola) > 1 else cola[0]
+            cabeceras = resto[0] if resto else {}
+            if isinstance(cuerpo, (dict, list)):
+                return httpx.Response(estado, json=cuerpo, headers=cabeceras)
+            if isinstance(cuerpo, str):
+                return httpx.Response(estado, text=cuerpo, headers=cabeceras)
+            return httpx.Response(estado, content=cuerpo, headers=cabeceras)
+        finally:
+            self._ahora[host] -= 1
+
+
+@pytest.fixture
+def red(monkeypatch):
+    red = Red()
+
+    async def resolver(host):
+        return ["93.184.216.34"]  # una IP pública cualquiera: pasa el control de materiales
+
+    monkeypatch.setattr(materiales, "cliente_http",
+                        lambda: httpx.AsyncClient(transport=httpx.MockTransport(red.manejar)))
+    monkeypatch.setattr(materiales, "_resolver", resolver)
+    monkeypatch.setattr(r, "_cache_fotos", r.OrderedDict())
+    monkeypatch.setattr(r, "_semaforos", {})
+    monkeypatch.setattr(r, "_espera_429", lambda retry_after: 0)
+    return red
+
+
+@pytest.fixture
+def buscador_de_tata(monkeypatch):
+    """El buscador de Ta-Ta de mentira: anota cada búsqueda y contesta lo que
+    diga la prueba (por defecto, nada: si se lo llama sin querer, se nota)."""
+    buscador = {"busquedas": [], "respuesta": {"data": {"search": {"products": {"edges": []}}}}}
+
+    def tata_get(url):
+        buscador["busquedas"].append(url)
+        if isinstance(buscador["respuesta"], Exception):
+            raise buscador["respuesta"]
+        return buscador["respuesta"]
+
+    monkeypatch.setattr(live_search, "_tata_get", tata_get)
+    return buscador
+
+
+def _foto(url, sku=None, nombre=None):
+    return asyncio.run(r.foto_de_publicacion(url, sku, nombre))
+
+
+# ── Electrohogar ─────────────────────────────────────────────────────────────
+
+def test_electrohogar_la_foto_sale_de_su_api_con_el_agente_que_deja_pasar(red):
+    red.contesta(API_ELECTROHOGAR, (200, {"id": 396067, "sku": "", "images": [{"src": FOTO_ELECTROHOGAR}]}))
+    assert _foto(LINK_ELECTROHOGAR, "396067", "SECARROPAS CON IA CARGA FRONTAL – SAMSUNG") == FOTO_ELECTROHOGAR
+    # Solo la API (unos 5 KB), no la página; y con el agente de la plataforma,
+    # no el de Chrome: a ese, su firewall le corta la conexión.
+    assert red.pedidos == [(API_ELECTROHOGAR, r._UA_TIENDA)]
+
+
+@pytest.mark.parametrize("corte", [403, 429, 503])
+def test_electrohogar_si_corta_espera_y_prueba_de_nuevo(red, corte):
+    red.contesta(API_ELECTROHOGAR, (corte, "Wordfence"), (corte, "Wordfence"),
+                 (200, {"images": [{"src": FOTO_ELECTROHOGAR}]}))
+    assert _foto(LINK_ELECTROHOGAR, "396067") == FOTO_ELECTROHOGAR
+    assert len(red.a(API_ELECTROHOGAR)) == 3
+
+
+def test_electrohogar_sin_foto_en_la_api_o_sin_su_numero(red):
+    red.contesta(API_ELECTROHOGAR, (200, {"id": 396067, "images": []}))
+    assert _foto(LINK_ELECTROHOGAR, "396067") is None
+    # Sin el número del producto (o uno que no lo es) no se arma el link de la
+    # API: se mira la página, como siempre, con el agente que deja pasar.
+    r._cache_fotos.clear()
+    red.pedidos.clear()
+    red.contesta(LINK_ELECTROHOGAR, (200, _pagina(FOTO_ELECTROHOGAR)))
+    assert _foto(LINK_ELECTROHOGAR, None) == FOTO_ELECTROHOGAR
+    r._cache_fotos.clear()
+    assert _foto(LINK_ELECTROHOGAR, "../../wp-admin") == FOTO_ELECTROHOGAR
+    assert red.pedidos == [(LINK_ELECTROHOGAR, r._UA_TIENDA)] * 2
+
+
+def test_las_fotos_de_electrohogar_tambien_se_bajan_con_ese_agente(red):
+    """La foto misma también: con el agente de Chrome, su servidor corta la
+    conexión y Doña Tina se quedaba sin la foto aunque se supiera el link."""
+    red.contesta(FOTO_ELECTROHOGAR, (200, b"\xff\xd8\xff jpeg"))
+    assert asyncio.run(r._bajar(FOTO_ELECTROHOGAR, 4_000_000)) == b"\xff\xd8\xff jpeg"
+    assert red.pedidos == [(FOTO_ELECTROHOGAR, r._UA_TIENDA)]
+
+
+# ── Cover Company ────────────────────────────────────────────────────────────
+
+def test_cover_la_foto_sale_de_su_js_con_https(red):
+    js = LINK_COVER + ".js"
+    red.contesta(js, (200, {"id": 26875, "title": "Mouse Gamer Razer Cobra", "featured_image": FOTO_COVER}))
+    # El link puede venir con la variante o con la barra final: el .js es el del producto.
+    assert _foto(LINK_COVER + "/?variant=4455", "26875") == "https:" + FOTO_COVER
+    assert red.a(js) == [js] and len(red.pedidos) == 1
+
+
+def test_cover_si_contesta_429_espera_y_prueba_de_nuevo(red):
+    js = LINK_COVER + ".js"
+    red.contesta(js, (429, "local_rate_limited", {"retry-after": "60"}),
+                 (429, "local_rate_limited", {"retry-after": "60"}), (200, {"featured_image": FOTO_COVER}))
+    assert _foto(LINK_COVER, "26875") == "https:" + FOTO_COVER
+    assert len(red.a(js)) == 3
+
+
+def test_cover_si_sigue_cortando_queda_sin_foto_sin_romper(red):
+    js = LINK_COVER + ".js"
+    red.contesta(js, (429, "local_rate_limited", {"retry-after": "60"}))
+    assert _foto(LINK_COVER, "26875") is None
+    assert len(red.a(js)) == r.INTENTOS_DE_A_UNO
+
+
+@pytest.mark.parametrize("respuesta", [
+    (200, {"featured_image": None}),        # un producto sin foto
+    (200, "<html>no es JSON</html>"),
+    (200, b"{" + b" " * 1_000_001 + b"}"),   # más que el tope: no se lee
+    (404, "no existe"),
+])
+def test_cover_lo_que_no_sirve_queda_sin_foto(red, respuesta):
+    red.contesta(LINK_COVER + ".js", respuesta)
+    assert _foto(LINK_COVER, "26875") is None
+
+
+def test_cover_un_link_que_no_es_de_un_producto_se_mira_como_siempre(red):
+    coleccion = "https://covercompany.com.uy/collections/fundas"
+    red.contesta(coleccion, (200, _pagina("https://covercompany.com.uy/cdn/fundas.jpg")))
+    assert _foto(coleccion) == "https://covercompany.com.uy/cdn/fundas.jpg"
+    assert [u for u, _ in red.pedidos] == [coleccion]
+
+
+# ── De a uno ─────────────────────────────────────────────────────────────────
+
+def test_electrohogar_y_cover_van_de_a_uno_y_las_demas_de_a_dos(red):
+    links = {
+        "covercompany.com.uy": [f"https://covercompany.com.uy/products/funda-{i}" for i in range(4)],
+        "electrohogar.uy": [f"https://electrohogar.uy/tienda/x/producto-{i}/" for i in range(4)],
+        "www.stienda.uy": [f"https://www.stienda.uy/catalogo/producto-{i}" for i in range(4)],
+    }
+    for i, link in enumerate(links["covercompany.com.uy"]):
+        red.contesta(link + ".js", (200, {"featured_image": f"//covercompany.com.uy/cdn/{i}.jpg"}))
+    for i in range(4):
+        red.contesta(f"https://electrohogar.uy/wp-json/wc/store/products/{100 + i}",
+                     (200, {"images": [{"src": f"https://electrohogar.uy/wp-content/uploads/{i}.jpg"}]}))
+    for i, link in enumerate(links["www.stienda.uy"]):
+        red.contesta(link, (200, _pagina(f"https://www.stienda.uy/fotos/{i}.jpg")))
+
+    async def todas():
+        return await asyncio.gather(
+            *(r.foto_de_publicacion(u) for u in links["covercompany.com.uy"]),
+            *(r.foto_de_publicacion(u, str(100 + i)) for i, u in enumerate(links["electrohogar.uy"])),
+            *(r.foto_de_publicacion(u) for u in links["www.stienda.uy"]),
+        )
+
+    assert all(asyncio.run(todas()))
+    assert red.a_la_vez == {"covercompany.com.uy": 1, "electrohogar.uy": 1, "www.stienda.uy": r.POR_SERVIDOR}
+
+
+def test_mientras_se_espera_por_un_corte_nadie_mas_le_pide_nada(red):
+    """Si la espera soltara el turno, el siguiente pediría en el medio y
+    también cortaría (era lo que pasaba en la corrida masiva)."""
+    uno, otro = LINK_COVER, "https://covercompany.com.uy/products/funda-iphone-16"
+    red.contesta(uno + ".js", (429, "local_rate_limited"), (200, {"featured_image": FOTO_COVER}))
+    red.contesta(otro + ".js", (200, {"featured_image": "//covercompany.com.uy/cdn/funda.jpg"}))
+
+    async def las_dos():
+        return await asyncio.gather(r.foto_de_publicacion(uno), r.foto_de_publicacion(otro))
+
+    assert all(asyncio.run(las_dos()))
+    assert [u for u, _ in red.pedidos] == [uno + ".js", uno + ".js", otro + ".js"]
+
+
+# ── Ta-Ta ────────────────────────────────────────────────────────────────────
+
+def _nodo(sku: str, foto: str) -> dict:
+    return {"node": {"sku": sku, "name": "Lentejas Río De La Plata 400 g", "image": [{"url": foto}]}}
+
+
+def test_tata_si_la_pagina_da_404_la_foto_sale_de_su_buscador(red, buscador_de_tata):
+    foto = "https://tatauy.vtexassets.com/arquivos/ids/8561-lentejas.jpg"
+    red.contesta(LINK_TATA, (404, "<html>página no encontrada</html>"))
+    buscador_de_tata["respuesta"] = {"data": {"search": {"products": {"edges": [
+        _nodo("85610", "https://tatauy.vtexassets.com/arquivos/ids/otro.jpg"),  # otro producto: no
+        _nodo("8561", foto),
+    ]}}}}
+    assert _foto(LINK_TATA, "8561", "Lentejas Río De La Plata 400 g") == foto
+    # Por el número, en la sucursal de referencia de Ta-Ta (Montevideo).
+    assert buscador_de_tata["busquedas"] == [live_search._tata_search_url("8561", REGION_MONTEVIDEO)]
+
+
+def test_tata_si_la_pagina_tiene_la_foto_no_se_usa_el_buscador(red, buscador_de_tata):
+    foto = "https://tatauy.vtexassets.com/arquivos/ids/88399-cepita.jpg"
+    link = "https://www.tata.com.uy/jugo-cepita-fresh-manzana-1-5l-88399/p"
+    red.contesta(link, (200, _pagina(foto)))
+    assert _foto(link, "88399") == foto
+    assert buscador_de_tata["busquedas"] == []
+
+
+@pytest.mark.parametrize("respuesta", [
+    {"data": {"search": {"products": {"edges": [_nodo("85610", "https://tatauy.vtexassets.com/otro.jpg")]}}}},
+    {"data": None, "errors": [{"message": "algo cambió"}]},
+    {"data": {"search": {"products": {"edges": [{"node": {"sku": "8561", "image": []}}]}}}},
+    TimeoutError("no contestó"),
+])
+def test_tata_si_el_buscador_tampoco_la_da_queda_sin_foto_sin_romper(red, buscador_de_tata, respuesta):
+    red.contesta(LINK_TATA, (404, "no existe"))
+    buscador_de_tata["respuesta"] = respuesta
+    assert _foto(LINK_TATA, "8561") is None
+    assert len(buscador_de_tata["busquedas"]) == 1
+
+
+# ── Las demás cadenas, como siempre ──────────────────────────────────────────
+
+def test_las_demas_cadenas_no_cambian(red, buscador_de_tata):
+    link = "https://www.stienda.uy/catalogo/parlante-jbl-go-4"
+    red.contesta(link, (200, _pagina("https://www.stienda.uy/fotos/jbl.jpg")))
+    assert _foto(link, "123") == "https://www.stienda.uy/fotos/jbl.jpg"
+    # La página, con el agente de siempre (el de materiales.py).
+    assert red.pedidos == [(link, materiales._AGENTE)]
+    # Un 429 se prueba una sola vez más, y un 403 ninguna.
+    otro, prohibido = link + "-2", link + "-3"
+    red.contesta(otro, (429, "más despacio"))
+    red.contesta(prohibido, (403, "no"))
+    assert _foto(otro) is None and len(red.a(otro)) == 2
+    assert _foto(prohibido) is None and len(red.a(prohibido)) == 1
+    assert buscador_de_tata["busquedas"] == []
