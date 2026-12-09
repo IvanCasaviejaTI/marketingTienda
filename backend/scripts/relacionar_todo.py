@@ -97,7 +97,9 @@ log = logging.getLogger("relacionar_todo")
 # televisores y heladeras se perdían. DIMM, Stienda, Zona Tecno, AMV, Fama y
 # Estación Hogar (también enteras los lunes desde ese día) no van por defecto:
 # suman lo que cuesta la corrida con Doña Tina, y la ficha está en pausa hasta
-# que Ivan la libere. Se piden con --cadenas.
+# que Ivan la libere. Se piden con --cadenas. Super en Casa y Sodimac (del mismo
+# día), tampoco: Super en Casa, además, tiene un precio por local y acá va uno
+# solo por producto (habría que elegir su local de referencia).
 CADENAS = ["GDU", "Ta-Ta", "ElDorado", "FarmaShop", "Botiga", "Pigalle", "LOi", "Electrohogar", "CoverCompany",
            "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino"]
 # UNA sucursal de referencia fija por cadena, de Montevideo (Ivan,

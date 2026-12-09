@@ -54,7 +54,7 @@ log = logging.getLogger("scrapeo.liviano")
 # Las cadenas que tiene que traer una corrida completa (el JSONL de cada una):
 # las del veredicto, que son las de precios_de_la_semana.sh. GDU trae Disco,
 # Devoto y Géant en un solo archivo. Desde el 09/12/2026 están las 22 de Buscar
-# precios, también Botiga (ver scrapeo_total.py).
+# precios, también Botiga (ver scrapeo_total.py), y Super en Casa y Sodimac.
 ESPERADAS = list(CADENAS)
 
 COLUMNAS = [

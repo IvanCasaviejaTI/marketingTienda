@@ -33,6 +33,11 @@ referencia de su lista; nunca una fija):
   scrapeo de los lunes. Su búsqueda no encuentra algunos productos por su
   nombre entero (4 de 15 en el control de ese día; hay dos «HORNO DE EMPOTRAR
   – SMARTLIFE»): por el id, sí.
+- Super en Casa (Scanntech, 09/12/2026): el pedido por código de la app
+  (`articulos/por-codigos-articulos`), local por local (el sucursal_id del
+  ítem, «2049-1»), de a 50 números (~5 s cada pedido). El número es el
+  `artCodigo`, el del scrapeo de los lunes y el de la búsqueda en vivo. El
+  que no vuelve no está en ese local (no se mira en los otros: son 59).
 
 Cada par vuelve como lo devolvería chequear_item (watchlist_service.py): el
 ProductRecord si está en la sucursal del ítem; EN_OTRA_SUCURSAL si la cadena
@@ -59,6 +64,7 @@ from . import tata_graphql as tata
 from .adapters import ProductRecord
 from .live_search import (ELECTROHOGAR_BASE, FARMACITY_BASE, _MOSCA_BASE, _PIGALLE_BASE, campos_moneda_magento,
                           moneda_magento_item, registro_woocommerce, registros_farmacity, sufijo_magento)
+from .live_search import SUPERENCASA, articulos_por_codigo, local_de
 
 log = logging.getLogger(__name__)
 
@@ -80,6 +86,7 @@ _LOTE_REFID = 50          # el buscador del catálogo devuelve 50 productos por 
 _LOTE_MAGENTO = 10        # «Max Aliases in query should be 10»
 _LOTE_VTEX_CATALOGO = 50  # el catálogo viejo de VTEX devuelve 50 por página
 _LOTE_WOOCOMMERCE = 100   # la Store API devuelve hasta 100 por página
+_LOTE_SUPERENCASA = 50    # el pedido por código tarda ~1 s más cada 10 números (50 en ~5 s)
 
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 _JSON = {"User-Agent": _UA, "Accept": "application/json", "Content-Type": "application/json"}
@@ -159,7 +166,17 @@ def sitio_para(tienda: str, codigo: str | None, sucursal_id: str | None) -> str 
         return tienda if codigo.isdigit() else None
     if tienda in _MAGENTO or tienda in _VTEX_CATALOGO:
         return tienda
+    if tienda == SUPERENCASA:
+        return tienda if _local_superencasa(sucursal_id) else None
     return None
+
+
+def _local_superencasa(sucursal_id: str | None) -> tuple[int, int] | None:
+    """(empresa, local) de la sucursal de un ítem de Super en Casa («2049-1»), o None."""
+    partes = str(sucursal_id or "").split("-")
+    if len(partes) != 2 or not all(p.isdigit() for p in partes):
+        return None
+    return int(partes[0]), int(partes[1])
 
 
 # ── HTTP ──────────────────────────────────────────────────────────────────────
@@ -485,6 +502,19 @@ def _lote_woocommerce(tienda: str, pares: list[Par], sesion: requests.Session, c
     return {(c, s): por_codigo.get(c) for c, s in pares}
 
 
+# ── Super en Casa (Scanntech, un precio por local) ────────────────────────────
+
+def _lote_superencasa(pares: list[Par], sesion: requests.Session, cache_dir: Path) -> Respuesta:
+    """Hasta 50 artículos de UN local de Super en Casa (lotes_de los agrupa por sucursal), con el
+    pedido por código de la app y el mismo parser que la búsqueda en vivo y el scrapeo de los lunes
+    (live_search.registro_superencasa). El que no vuelve no está en ese local (None)."""
+    empresa, local = _local_superencasa(pares[0][1])
+    codigos = list(dict.fromkeys(c for c, _ in pares))
+    por_codigo = {rec.sku: replace(rec, relevancia=100.0)
+                  for rec in articulos_por_codigo(local_de(empresa, local), codigos, sesion=sesion)}
+    return {(c, s): por_codigo.get(c) for c, s in pares}
+
+
 # ── Por sitio ─────────────────────────────────────────────────────────────────
 
 @dataclass(frozen=True)
@@ -513,6 +543,8 @@ SITIOS: dict[str, _Sitio] = {
     "Pigalle": _Sitio(_LOTE_MAGENTO, "", lambda p, s, d: _lote_magento("Pigalle", p, s, d)),
     "Farmacity": _Sitio(_LOTE_VTEX_CATALOGO, "", lambda p, s, d: _lote_vtex_catalogo("Farmacity", p, s, d)),
     "Electrohogar": _Sitio(_LOTE_WOOCOMMERCE, "", lambda p, s, d: _lote_woocommerce("Electrohogar", p, s, d)),
+    # Por local, como Ta-Ta y El Dorado: el precio es el de ese local.
+    SUPERENCASA: _Sitio(_LOTE_SUPERENCASA, "sucursal", _lote_superencasa),
 }
 
 

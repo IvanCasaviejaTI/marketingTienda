@@ -1407,7 +1407,7 @@
     "searching": "Buscando…",
     "search": "Buscar",
     "searchError": "Erro ao buscar",
-    "chainsCoverage": "19 redes · 134+ lojas consultadas em tempo real",
+    "chainsCoverage": "21 redes · 140+ lojas consultadas em tempo real",
     "donaTina": {
       "trabajando": "Doña Tina está trabalhando para você — está revisando os resultados um por um.",
       "modalTitle": "Busca pronta",
@@ -1839,6 +1839,27 @@
         "verEnLaCadena": "Ver na rede",
         "guardado": "Pronto: «{{nombre}}» entra na cesta de {{cadena}}. Tira-se com a lixeira do seu cartão.",
         "errorGuardar": "Não foi possível salvar o parecido."
+      },
+      "equivalente": {
+        "queBuscar": "O que você procura?",
+        "mismo": "Mesmo produto",
+        "mismoAyuda": "O da Tienda Inglesa nas outras redes: mesma marca, variante e tamanho.",
+        "otraMarca": "Equivalente de outra marca",
+        "otraMarcaAyuda": "Um que serve igual mesmo sendo de outra marca (por exemplo, um ar-condicionado).",
+        "indicaciones": "O que a Doña Tina deve levar em conta?",
+        "ejemplo": "Por exemplo: Split 12.000 BTU inverter quente/frio, qualquer marca",
+        "indicacionesAyuda": "A Doña Tina monta as buscas com isso e diz quais servem e por quê.",
+        "indicacionesSinIa": "Sem a permissão da Doña Tina, a busca usa o que você escrever (separe com vírgulas) e você escolhe.",
+        "buscar": "Buscar equivalentes",
+        "buscarDeEste": "Buscar seus equivalentes",
+        "ayudaModal": "Produtos de outras marcas que servem igual, nas outras redes. São salvos à mão, separados dos gêmeos exatos.",
+        "buscando": "A Doña Tina está buscando equivalentes de «{{nombre}}» nas outras redes…",
+        "buscadoCon": "Buscado como: {{frases}}",
+        "sirve": "Doña Tina: serve",
+        "noSirve": "Doña Tina: não serve",
+        "sinIa": "Sem a permissão da Doña Tina: a busca usou suas indicações e ninguém avaliou se servem. Confira antes de salvar.",
+        "iaFallo": "A Doña Tina não respondeu: confira quais servem antes de salvar.",
+        "noEncontre": "Não encontrei equivalentes em nenhuma rede. Tente com outras indicações."
       }
     },
     "cambios": {

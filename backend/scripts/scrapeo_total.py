@@ -68,6 +68,12 @@ por mi cuenta… todos los lunes se va a hacer solo»):
                             ~4.300 productos (~3.000 y ~4.700 páginas)
 Ya no queda afuera ninguna de Buscar precios: la hoja "Cobertura" del Excel
 dice cuánto se bajó de cada una y cuál no se pudo bajar esa semana.
+Y dos más del mismo día (Ivan: «porque tiene varios lugares» y «hay que agregar Sodimac»):
+  Super en Casa             la tienda en línea de Scanntech: cada local
+                            habilitado y abierto entero, de a 200 (59 locales,
+                            ~218.000 filas, una por artículo y local)
+  Sodimac                   catálogo completo por departamento (9, ~19.000),
+                            precio único, en pesos o en dólares
 """
 import argparse
 import contextlib
@@ -1748,6 +1754,297 @@ def bajar_sitemap(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                  "las páginas /catalogo/ de su sitemap.xml que existen")
 
 
+# ── Super en Casa (Scanntech: cada local es una sucursal) ─────────────────
+# Todos los locales habilitados y abiertos (live_search.local_abierto: el cerrado por la noche o
+# por hoy, sí; el cerrado hasta nuevo aviso, no), cada uno entero, de a 200 artículos por página
+# (lo más que contesta la API), con la búsqueda de la app sin palabras y ordenada por nombre
+# (live_search.articulos_de_local: sin orden, Super Liro 1 perdía 55 de 9.735 entre páginas). De a
+# _SUPERENCASA_HILOS locales a la vez y con una pausa entre página y página: es un servidor de los
+# supermercados, no de una tienda grande. Medido el 09/12/2026 desde una PC: Super Liro 1 y Granja
+# La Veneciana, 13.471 artículos en 68 páginas, 54 s. Los 59 locales habilitados son ~218.000
+# artículos (~1.100 páginas): ~15 minutos de a dos. Si la búsqueda de la app no contesta (Elastic
+# caído), cada página sale del listado de antes, que tarda ~13 s: la corrida llega hasta donde le
+# dé el tope, y el veredicto dice qué locales quedaron cortos.
+#
+# Por local queda en resumen.json cuántos artículos dice tener (totalElements), cuántos se vieron
+# y cuántos con precio (sin los que se llaman «INACTIVO»: se ven pero no son fila), y las páginas
+# que no salieron ni reintentando. Si una vuelta queda debajo del umbral (el orden cambió entre
+# una página y otra), se repasa ese local hasta que una vuelta no traiga nada nuevo.
+
+_SUPERENCASA_HILOS = 2
+_SUPERENCASA_PAUSA = 0.3
+
+
+def bajar_superencasa(salida: Salida, limite_paginas: int | None = None) -> None:
+    sesion = sesion_nueva()
+    sesion.headers.update(ls._UA_HEADERS)
+    locales = []
+    for intento in (1, 2, 3):
+        try:
+            r = sesion.get(f"{ls.SUPERENCASA_API}locales/entrega-local", params={"pais": ls.SUPERENCASA_PAIS},
+                           timeout=60)
+            r.raise_for_status()
+            locales = ls.locales_superencasa(r.json())
+            break
+        except Exception as exc:
+            log.warning("Super en Casa: la lista de locales, intento %d/3 — %s", intento, exc)
+            if intento == 3:
+                raise
+            time.sleep(10 * intento)
+    if not locales:
+        raise RuntimeError("Super en Casa: la lista de locales vino vacía (¿cambió la API?)")
+    abiertos = [l for l in locales if ls.local_abierto(l)]
+    salida.extra = {
+        "locales": len(locales), "abiertos": len(abiertos),
+        "sin_habilitar": sorted(l["nombre"] for l in locales if not l["habilitado"]),
+        "cerrados": sorted(l["nombre"] for l in locales if l["habilitado"] and not ls.local_abierto(l)),
+    }
+    log.info("Super en Casa: %d locales, %d habilitados y abiertos", len(locales), len(abiertos))
+    lock = Lock()
+    totales: dict[str, int] = {}
+    vistos_por_local: dict[str, int] = {}
+    con_precio_por_local: dict[str, int] = {}
+
+    def pedir(local: dict, numero: int):
+        """Una página, con tres intentos; None si no salió."""
+        for intento in (1, 2, 3):
+            try:
+                return ls.articulos_de_local(local, numero, ls.SUPERENCASA_POR_PAGINA, sesion=sesion, timeout=60,
+                                             orden="NOMBRE")
+            except Exception as exc:
+                log.warning("Super en Casa %s: página %d, intento %d/3 — %s", local["nombre"], numero, intento, exc)
+                if intento < 3:
+                    time.sleep(3 * intento)
+        return None
+
+    def un_local(local: dict) -> None:
+        vistos: set[str] = set()      # artCodigo vistos, con o sin precio
+        con_precio: set[str] = set()  # los que son fila
+        fallidas: set[int] = set()
+
+        def escribir(articulos: list[dict]) -> int:
+            nuevos = 0
+            for art in articulos:
+                codigo = str(art.get("artCodigo") or "").strip()
+                if not codigo or codigo in vistos:
+                    continue
+                vistos.add(codigo)
+                nuevos += 1
+                rec = ls.registro_superencasa(art, local)
+                if rec is None:
+                    continue
+                con_precio.add(codigo)
+                salida.fila(**_fila(rec))
+            return nuevos
+
+        primera = pedir(local, 0)
+        if primera is None:
+            salida.sucursal(local["nombre"], fallidos=["página 0 (no contestó: el local entero)"])
+            return
+        articulos, total = primera
+        total = _entero(total)
+        escribir(articulos)
+        paginas = max(1, math.ceil((total or 0) / ls.SUPERENCASA_POR_PAGINA))
+        if limite_paginas:
+            paginas = min(paginas, limite_paginas)
+        for vuelta in (1, 2, 3):
+            nuevos = 0
+            for numero in range(1 if vuelta == 1 else 0, paginas):
+                time.sleep(_SUPERENCASA_PAUSA)
+                pagina = pedir(local, numero)
+                if pagina is None:
+                    fallidas.add(numero)
+                    continue
+                fallidas.discard(numero)
+                nuevos += escribir(pagina[0])
+            # Otra vuelta solo si quedó debajo del umbral y la anterior trajo algo nuevo (como Fenicio).
+            if limite_paginas or total is None or len(vistos) >= total * _UMBRAL or not nuevos:
+                break
+            log.info("Super en Casa %s: vuelta %d con %d de %d, repaso", local["nombre"], vuelta, len(vistos), total)
+        salida.sucursal(local["nombre"], publica=total, vistos=len(vistos), con_precio=len(con_precio),
+                        filas=len(con_precio), fallidos=[f"página {n}" for n in sorted(fallidas)])
+        with lock:
+            totales[local["id"]] = total or 0
+            vistos_por_local[local["id"]] = len(vistos)
+            con_precio_por_local[local["id"]] = len(con_precio)
+        log.info("Super en Casa: %s — %d artículos vistos, %d con precio (dice %s)", local["nombre"], len(vistos),
+                 len(con_precio), "?" if total is None else total)
+        if total and not limite_paginas and len(vistos) < total * _UMBRAL:
+            log.warning("Super en Casa %s: bajó %d de %d artículos", local["nombre"], len(vistos), total)
+
+    with ThreadPoolExecutor(max_workers=_SUPERENCASA_HILOS) as ex:
+        list(ex.map(un_local, abiertos))
+    # A nivel cadena, la suma de los locales (cada local tiene sus artículos; el mismo producto
+    # en dos locales son dos filas, como en Ta-Ta).
+    salida.medir(sum(totales.values()) if totales else None, sum(vistos_por_local.values()),
+                 sum(con_precio_por_local.values()), "productos",
+                 "totalElements de la búsqueda sin palabras de cada local (la suma de los locales)",
+                 esperadas=[l["nombre"] for l in abiertos])
+
+
+# ── Sodimac (la API de búsqueda de su página, por departamento) ───────────
+# Los departamentos son los del menú de la página (el __NEXT_DATA__ de la portada:
+# categoriesMenu.rootCategories, 9 el 09/12/2026, ~19.000 productos sumados). Cada uno se baja
+# entero de a 40 (lo único que contesta), ordenado por nombre: el orden por defecto
+# («recomendados») cambia entre una página y otra (Electrohogar y Climatización, 1.150 productos:
+# 833 distintos en 1.150 filas), por nombre salieron 1.148 y por precio 1.131. Si un
+# departamento queda debajo del umbral, se repasa ordenado por precio y después por marca,
+# hasta que una vuelta no traiga nada nuevo (como El Dorado). Un producto puede estar en dos
+# departamentos: una fila por SKU. Se mide por departamento (lo que dice cada uno, contra los
+# distintos que se vieron en él), y la cadena es la suma.
+
+_SODIMAC_HILOS = 2
+_SODIMAC_PAUSA = 0.3
+_SODIMAC_ORDENES = ("variant.name,asc", "derived.price.event.search.7021,asc", "product.brandName,asc")
+# Los del 09/12/2026, por si la portada no los trae (se usan con un aviso en el log).
+_SODIMAC_DEPARTAMENTOS = [
+    ("cat2170008", "Construcción y Ferretería"), ("cat1160003", "Pisos, Pinturas y Aberturas"),
+    ("cat20862", "Herramientas y maquinarias"), ("cat2170005", "Baño, Cocina y Limpieza"),
+    ("cat1140017", "Electrohogar y Climatización"), ("cat2170009", "Muebles y Organización"),
+    ("cat1140016", "Decoración, Bazar e Iluminación"), ("cat2170003", "Aire Libre, Jardin y Mascotas"),
+    ("cat30018", "Automóvil"),
+]
+_NEXT_DATA_RE = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
+
+
+def departamentos_sodimac(pagina: str) -> list[tuple[str, str]]:
+    """(id, nombre) de los departamentos del menú de la portada de Sodimac, o [] si no están."""
+    m = _NEXT_DATA_RE.search(pagina or "")
+    if not m:
+        return []
+    try:
+        datos = json.loads(m.group(1))
+        raices = datos["props"]["pageProps"]["serverData"]["categoriesMenu"]["state"]["rootCategories"]
+    except (ValueError, KeyError, TypeError):
+        return []
+    salida = []
+    for r in raices or []:
+        cid = str((r or {}).get("link") or "").strip().strip("/").rsplit("/", 1)[-1]
+        if re.fullmatch(r"cat\d+", cid) and cid not in {c for c, _ in salida}:
+            salida.append((cid, html.unescape(str(r.get("label") or cid)).strip()))
+    return salida
+
+
+def bajar_sodimac(salida: Salida, limite_paginas: int | None = None) -> None:
+    sesion = sesion_nueva()
+    sesion.headers.update(ls._UA_HEADERS)
+    try:
+        r = sesion.get(f"{ls.SODIMAC_BASE}/sodimac-uy", timeout=60)
+        r.raise_for_status()
+        deptos = departamentos_sodimac(r.text)
+    except Exception as exc:
+        log.warning("Sodimac: no se pudo leer la portada (%s)", exc)
+        deptos = []
+    if not deptos:
+        log.warning("Sodimac: la portada no trae los departamentos, uso los guardados")
+        deptos = list(_SODIMAC_DEPARTAMENTOS)
+    if limite_paginas:
+        deptos = deptos[:limite_paginas]
+    log.info("Sodimac: %d departamentos", len(deptos))
+    lock = Lock()
+    escritos: set[str] = set()   # SKU ya escritos: una fila por SKU aunque esté en dos departamentos
+    medidas: dict[str, tuple] = {}
+
+    def pedir(cid: str, nombre: str, numero: int, orden: str):
+        """Una página de un departamento, con tres intentos; None si no salió."""
+        for intento in (1, 2, 3):
+            try:
+                datos = sesion.get(f"{ls.SODIMAC_API}/category/products", timeout=60, params={
+                    "categoryId": cid, "categoryName": nombre, "currentpage": numero, "sortBy": orden}).json()
+                data = datos.get("data")
+                if data is None:
+                    raise ValueError(f"sin «data»: {str(datos.get('errors'))[:100]}")
+                return data
+            except Exception as exc:
+                log.warning("Sodimac %s: página %d, intento %d/3 — %s", nombre, numero, intento, exc)
+                if intento < 3:
+                    time.sleep(3 * intento)
+        return None
+
+    def un_departamento(par: tuple[str, str]) -> None:
+        cid, nombre = par
+        vistos: set[str] = set()
+        con_precio: set[str] = set()
+        total: int | None = None
+        paginas: int | None = None
+
+        def escribir(resultados: list[dict]) -> int:
+            nuevos = 0
+            for raw in resultados:
+                sku = str(raw.get("skuId") or raw.get("productId") or "").strip()
+                if not sku or sku in vistos:
+                    continue
+                vistos.add(sku)
+                nuevos += 1
+                rec = ls.registro_sodimac(raw, categoria=nombre)
+                if rec is None:
+                    continue
+                con_precio.add(sku)
+                with lock:
+                    if sku in escritos:
+                        continue
+                    escritos.add(sku)
+                salida.fila(**_fila(rec))
+            return nuevos
+
+        fallaron: set[int] = set()
+        orden = _SODIMAC_ORDENES[0]
+        for orden in _SODIMAC_ORDENES:
+            nuevos, fallaron, numero = 0, set(), 1
+            while paginas is None or numero <= paginas:
+                if numero > 1:
+                    time.sleep(_SODIMAC_PAUSA)
+                data = pedir(cid, nombre, numero, orden)
+                if data is None:
+                    fallaron.add(numero)
+                    if paginas is None:  # la primera no salió: no se sabe cuántas hay
+                        break
+                    numero += 1
+                    continue
+                if paginas is None:
+                    total = _entero((data.get("pagination") or {}).get("count"))
+                    paginas = max(1, math.ceil((total or 0) / ls.SODIMAC_POR_PAGINA))
+                    if limite_paginas:
+                        paginas = min(paginas, limite_paginas)
+                resultados = data.get("results") or []
+                if not resultados:
+                    break
+                nuevos += escribir(resultados)
+                numero += 1
+            if fallaron and paginas is not None:  # una vez más cada una, después de una pausa
+                time.sleep(20)
+                for n in sorted(fallaron):
+                    data = pedir(cid, nombre, n, orden)
+                    if data is not None:
+                        fallaron.discard(n)
+                        nuevos += escribir(data.get("results") or [])
+            if limite_paginas or total is None or len(vistos) >= total * _UMBRAL or not nuevos:
+                break
+            log.info("Sodimac %s: %d de %d con el orden %s, repaso con otro", nombre, len(vistos), total, orden)
+        # Las páginas que no salieron en la última vuelta (en una anterior pudieron faltar
+        # productos que otra vuelta encontró).
+        for n in sorted(fallaron):
+            salida.fallido(f"página {n} de {nombre} (orden {orden.split(',')[0]})")
+        with lock:
+            medidas[cid] = (total, len(vistos), len(con_precio))
+        log.info("Sodimac: %s — %d productos distintos de %s", nombre, len(vistos), "?" if total is None else total)
+        if total and not limite_paginas and len(vistos) < total * _UMBRAL:
+            log.warning("Sodimac %s: bajó %d de %d productos", nombre, len(vistos), total)
+
+    with ThreadPoolExecutor(max_workers=_SODIMAC_HILOS) as ex:
+        list(ex.map(un_departamento, deptos))
+    medidos = [m for m in medidas.values() if m[0] is not None]
+    for cid, nombre in deptos:
+        if medidas.get(cid, (None,))[0] is None:
+            salida.fallido(f"departamento {nombre} (no se pudo leer cuántos tiene)")
+    salida.medir(sum(m[0] for m in medidos) if medidos else None, sum(m[1] for m in medidas.values()),
+                 sum(m[2] for m in medidas.values()), "productos",
+                 "lo que dice cada departamento del menú (pagination.count), sumado: un producto en dos "
+                 "departamentos cuenta en los dos")
+    salida.fin = "limite" if limite_paginas else "natural"
+    salida.extra = {"departamentos": len(deptos), "productos": len(escritos)}
+
+
 # ── Orquestador ───────────────────────────────────────────────────────────
 
 def _actualizar_resumen(carpeta: Path, cadena: str, salida: Salida, estado: str = "terminó",
@@ -1807,6 +2104,9 @@ def cadenas_disponibles(cache: Path, limite: int | None) -> dict:
         "AMV":       lambda s: bajar_fenicio(s, "AMV", ls.FENICIO["AMV"], limite),
         "Fama":      lambda s: bajar_sitemap(s, "Fama", ls.FAMA_BASE, limite),
         "EstacionHogar": lambda s: bajar_sitemap(s, "Estación Hogar", ls.ESTACIONHOGAR_BASE, limite),
+        # Las dos del pedido de Ivan del 09/12/2026 (filas «Super en Casa» y «Sodimac»).
+        "SuperEnCasa": lambda s: bajar_superencasa(s, limite),
+        "Sodimac":   lambda s: bajar_sodimac(s, limite),
     }
 
 

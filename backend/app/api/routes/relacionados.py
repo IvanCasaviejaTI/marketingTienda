@@ -7,7 +7,8 @@ app/services/relacionados.py y app/models/relacion.py).
 Todo es parte de Listas de monitoreo (permiso precios.listas). Doña Tina
 mira solo si la persona tiene ai.dona_tina; si no, queda el porcentaje.
 
-  POST   /relacionados/gemelos            — «Buscar gemelos»: el de Tienda en las otras cadenas
+  POST   /relacionados/gemelos            — «Buscar gemelos»: el de Tienda en las otras cadenas (o, con
+                                            `modo` «equivalente», uno de otra marca que sirve igual)
   POST   /relacionados/ti-para            — el de Tienda para un producto de otra cadena
   GET    /relacionados/ti-buscar?q=       — buscar a mano en el catálogo de Tienda
   GET    /relacionados/foto?url=          — la foto de una publicación de otra cadena, achicada
@@ -36,7 +37,7 @@ mira solo si la persona tiene ai.dona_tina; si no, queda el porcentaje.
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field, ValidationError, field_validator
@@ -132,6 +133,11 @@ class GemelosRequest(BaseModel):
     ti_sku: str = Field(min_length=1, max_length=40)
     incluir: Optional[Publicacion] = None
     cadenas: list[str] = Field(default_factory=list, max_length=30)
+    # «Equivalente de otra marca» (non food, Ivan 09/12/2026): no el mismo
+    # producto sino uno que sirve igual, con lo que la persona le dice a Doña
+    # Tina que tenga en cuenta (rel_svc.buscar_equivalentes).
+    modo: Literal["mismo", "equivalente"] = "mismo"
+    indicaciones: Optional[str] = Field(None, max_length=rel_svc.TOPE_INDICACIONES)
 
 
 class TiParaRequest(BaseModel):
@@ -146,6 +152,7 @@ class GuardarRequest(BaseModel):
     item_ids: list[int] = Field(default_factory=list, max_length=TOPE_PRODUCTOS)
     # «Buscar parecido» (09/12/2026): un equivalente para «Mi surtido», no el
     # mismo producto. Entra a la lista «a mano», pero NO a la ficha de cadenas.
+    # Igual los «Equivalente de otra marca» de «Buscar gemelos».
     parecido: bool = False
 
 
@@ -263,15 +270,24 @@ async def buscar_gemelos(
     p = _producto_ti(cat, payload.ti_sku)
     pedidas = set(payload.cadenas)
     cadenas = [c for c in _CADENAS_TODAS if c in pedidas] or list(_CADENAS_DEFAULT)
-    _auditar(db, request, current_user, {"gemelos": p.sku, "cadenas": cadenas})
-    ficha = [{"grupo": f.grupo, "codigo": f.codigo, "como": f.como}
-             for f in (await fichas.de_skus(db, [p.sku])).get(p.sku, [])]
+    equivalente = payload.modo == "equivalente"
+    _auditar(db, request, current_user, {"gemelos": p.sku, "cadenas": cadenas,
+                                          **({"modo": payload.modo, "indicaciones": payload.indicaciones}
+                                             if equivalente else {})})
     try:
-        resultado = await rel_svc.buscar_gemelos(
-            p, cadenas, usar_ia=puede_tener(current_user, "ai.dona_tina"), cat=cat,
-            incluir=payload.incluir.model_dump() if payload.incluir else None,
-            db=db, user_id=current_user.id, ficha=ficha,
-        )
+        if equivalente:
+            resultado = await rel_svc.buscar_equivalentes(
+                p, cadenas, indicaciones=payload.indicaciones, usar_ia=puede_tener(current_user, "ai.dona_tina"),
+                db=db, user_id=current_user.id,
+            )
+        else:
+            ficha = [{"grupo": f.grupo, "codigo": f.codigo, "como": f.como}
+                     for f in (await fichas.de_skus(db, [p.sku])).get(p.sku, [])]
+            resultado = await rel_svc.buscar_gemelos(
+                p, cadenas, usar_ia=puede_tener(current_user, "ai.dona_tina"), cat=cat,
+                incluir=payload.incluir.model_dump() if payload.incluir else None,
+                db=db, user_id=current_user.id, ficha=ficha,
+            )
     except Exception as exc:
         logger.error("relacionados: error buscando gemelos de %s — %s", p.sku, exc, exc_info=True)
         raise HTTPException(status_code=502, detail="No pude buscarlo en las cadenas en este momento.")
@@ -337,7 +353,10 @@ async def ti_buscar(
 ):
     """Para elegir a mano el producto de Tienda (por nombre o SKU)."""
     cat = await _catalogo()
-    return {"items": productos_ti.buscar(cat, q, 1)["items"]}
+    try:
+        return {"items": productos_ti.buscar(cat, q, 1)["items"]}
+    except ValueError as exc:  # «Escribí al menos 2 letras…»: antes salía un 500
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/foto")
@@ -371,8 +390,8 @@ async def guardar(
 ):
     if not payload.productos and not payload.item_ids:
         raise HTTPException(status_code=400, detail="Elegí al menos un producto de otra cadena.")
-    if payload.parecido and payload.watchlist_id is None:
-        raise HTTPException(status_code=400, detail="Un parecido va en una lista que ya existe.")
+    # Un parecido puede ir a una lista nueva (09/12/2026): los equivalentes de
+    # «Buscar gemelos» se guardan así, y ahí se elige la lista o se crea una.
     cat = await _catalogo()
     p = _producto_ti(cat, payload.ti_sku)
     if payload.watchlist_id is not None:

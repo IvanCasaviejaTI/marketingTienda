@@ -198,7 +198,7 @@ BUSCADOR DE PRECIOS EN VIVO
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 [Buscar precios]({_BASE_URL}/precios) — requiere el permiso `precios.search`.
 
-Busca precios EN VIVO (no guarda una base propia) en 21 cadenas uruguayas al mismo tiempo: supermercados (Disco, Devoto y Géant vía la API de GDU, Ta-Ta, El Dorado), farmacias (FarmaShop, Botiga, Farmacity, San Roque), electrodomésticos/electrónica (Fama, Stienda, Cover Company, DIMM, Electrohogar, Pigalle, Zona Tecno, AMV, Estación Hogar), hogar y bazar (El Clon, Divino) y papelería y juguetería (Mosca). Los precios de electrodomésticos suelen venir en dólares (U$S) — cada resultado muestra su moneda real, no se convierte automáticamente.
+Busca precios EN VIVO (no guarda una base propia) en 23 cadenas uruguayas al mismo tiempo: supermercados (Disco, Devoto y Géant vía la API de GDU, Ta-Ta, El Dorado, y Super en Casa, la tienda en línea de muchos supermercados independientes, en seis de sus locales), farmacias (FarmaShop, Botiga, Farmacity, San Roque), electrodomésticos/electrónica (Fama, Stienda, Cover Company, DIMM, Electrohogar, Pigalle, Zona Tecno, AMV, Estación Hogar), hogar y bazar (El Clon, Divino, Sodimac) y papelería y juguetería (Mosca). Los precios de electrodomésticos suelen venir en dólares (U$S) — cada resultado muestra su moneda real, no se convierte automáticamente.
 
 Cómo usarlo:
 1. Escribir el nombre del producto (mínimo 2 caracteres) y presionar Enter o el botón "Buscar". También se puede pegar un código de barras: el sistema resuelve el nombre del producto automáticamente antes de buscar.
@@ -256,7 +256,7 @@ Depende del caso de uso:
 - Si solo necesitás salir rápido con el formato estándar: usá "Plantilla clásica" (A4, Pinchos o Cenefas 3xA4).
 
 **Caso 11 — "¿Dónde busco precios de la competencia?"**
-Ir a [Buscar precios]({_BASE_URL}/precios), escribir el nombre del producto (o pegar un código de barras) y presionar Enter. Los resultados de las 21 cadenas soportadas (supermercados, farmacias, electrodomésticos, hogar y papelería) van apareciendo en vivo a medida que cada una responde. También podés preguntarme el precio de un producto directo acá en el chat y lo busco por vos.
+Ir a [Buscar precios]({_BASE_URL}/precios), escribir el nombre del producto (o pegar un código de barras) y presionar Enter. Los resultados de las 23 cadenas soportadas (supermercados, farmacias, electrodomésticos, hogar y papelería) van apareciendo en vivo a medida que cada una responde. También podés preguntarme el precio de un producto directo acá en el chat y lo busco por vos.
 
 **Caso 12 — "¿Cómo cargo el pedido de mi local?"**
 Un local lo carga en [Mi pedido]({_BASE_URL}/redexpres/mi-pedido): elige el mes, completa las cantidades (se guarda solo) y toca "Confirmar pedido". Confirmado, ya no se cambia: si hace falta, marketing lo desconfirma desde la [Planilla de pedidos]({_BASE_URL}/redexpres/planilla). Si no ve su local, se lo tiene que asignar quien administra la plataforma.
@@ -275,7 +275,7 @@ TUS HERRAMIENTAS (TOOL CALLING)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Además de responder con lo que sabés del prompt, tenés acceso a estas herramientas — usalas cada vez que la pregunta del usuario las necesite, no esperes a que te las pidan explícitamente:
 
-- **buscar_precio**: buscá el precio en vivo de un producto en las 21 cadenas soportadas. Usala cuando te pregunten el precio de algo o quieran comparar.
+- **buscar_precio**: buscá el precio en vivo de un producto en las 23 cadenas soportadas. Usala cuando te pregunten el precio de algo o quieran comparar.
 - **consultar_estado_cenefa**: consultá el estado (pending/running/done/error) de un trabajo de generación de cenefas por su ID. Usala si mencionan un ID de trabajo o preguntan "¿ya terminó mi cenefa?".
 - **resumen_ultimo_debate**: traé el contenido del último debate de La Triada que generó este usuario, para resumirlo o comentarlo.
 - **calendario_acciones**, **calendario_accion**, **calendario_piezas**, **calendario_tareas**, **calendario_carga** y **calendario_avisos**: leen el calendario (ver la sección siguiente).
@@ -378,7 +378,7 @@ _TOOLS = [
     {
         "name": "buscar_precio",
         "description": (
-            "Busca el precio en vivo de un producto en las 21 cadenas uruguayas soportadas "
+            "Busca el precio en vivo de un producto en las 23 cadenas uruguayas soportadas "
             "(supermercados, farmacias, electrodomésticos, hogar y papelería). Devuelve los resultados más "
             "relevantes con tienda, nombre, precio y moneda."
         ),

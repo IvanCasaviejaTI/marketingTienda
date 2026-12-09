@@ -19,6 +19,7 @@ import type { ParteDetalle } from "@/lib/clientes-vip/detalle";
 import type { SolicitudPackaging, SolicitudPackagingInput, UsuarioAsignablePackaging } from "@/lib/packaging";
 import type { SurtidoEnLaZona, Zona } from "@/lib/precios/canasta";
 import type { PaginaDeRelaciones, PedidoDePagina } from "@/lib/precios/paginas";
+import { pedidoDeGemelos } from "@/lib/precios/relacionados";
 
 /** Lo que viaja al comentar en una tarjeta (01/12/2026: responder y mencionar). */
 type DatosDeComentario = { id: string; texto: string; respuestaA?: string | null; menciones?: number[] };
@@ -2337,6 +2338,10 @@ export interface GemelosResponse {
   ti: ProductoTi;
   candidatos: import("./precios/relacionados").CandidatoGemelo[];
   consultas: string[];
+  /** «equivalente»: otra marca que sirve igual (non food, 09/12/2026); sin el dato, el mismo producto. */
+  modo?: import("./precios/relacionados").ModoGemelos;
+  /** Con «equivalente», las frases con que se buscó (las armó Doña Tina o salieron de las indicaciones). */
+  frases?: string[];
   sin_encontrar: string[];
   sin_tiempo: string[];
   ia: EstadoIA;
@@ -2414,9 +2419,16 @@ export interface CargaDeArchivo {
 }
 
 export const relacionadosApi = {
-  // Busca en las cadenas y Doña Tina mira las fotos: puede tardar ~45 s.
-  gemelos: (ti_sku: string, incluir?: PublicacionGemelo | null, cadenas: string[] = []) =>
-    api.post<GemelosResponse>("/relacionados/gemelos", { ti_sku, incluir: incluir ?? null, cadenas }, { timeout: 120_000 }),
+  // Busca en las cadenas y Doña Tina mira las fotos: puede tardar ~45 s. Con
+  // `modo` «equivalente», uno de otra marca que sirve igual, con las
+  // `indicaciones` para Doña Tina (09/12/2026).
+  gemelos: (
+    ti_sku: string, incluir?: PublicacionGemelo | null, cadenas: string[] = [],
+    opciones: { modo?: import("./precios/relacionados").ModoGemelos; indicaciones?: string | null } = {},
+  ) =>
+    api.post<GemelosResponse>("/relacionados/gemelos", {
+      ti_sku, incluir: incluir ?? null, cadenas, ...pedidoDeGemelos(opciones.modo, opciones.indicaciones),
+    }, { timeout: 120_000 }),
   tiPara: (producto: PublicacionGemelo) =>
     api.post<TiParaResponse>("/relacionados/ti-para", { producto }, { timeout: 90_000 }),
   tiBuscar: (q: string) => api.get<{ items: ProductoTi[] }>("/relacionados/ti-buscar", { params: { q }, timeout: 90_000 }),

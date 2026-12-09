@@ -30,6 +30,7 @@ from app.services.scraper.live_search import (
     buscar_farmacity, buscar_sanroque, buscar_elclon, buscar_mosca, buscar_divino,
     buscar_loi, leer_link, POR_LINK,
 )
+from app.services.scraper.live_search import SODIMAC, SUPERENCASA, buscar_sodimac, buscar_superencasa
 from app.services.scraper.adapters import ProductRecord
 
 logger = logging.getLogger(__name__)
@@ -60,6 +61,10 @@ _BUSCAR_POR_CADENA = {
     "Mosca": buscar_mosca,
     "Divino": buscar_divino,
     "LOi": buscar_loi,
+    # 09/12/2026. Las dos se leen primero por el link del producto (POR_LINK), y Super en Casa
+    # va además en lote, local por local (por_codigo.py).
+    SUPERENCASA: buscar_superencasa,
+    SODIMAC: buscar_sodimac,
 }
 
 _REDIS_LAST_RUN = "watchlist_check:last_run"
@@ -187,8 +192,8 @@ async def chequear_por_lotes(items: list[WatchlistItem]) -> dict[int, ProductRec
     con el código que ya tiene guardado cada uno, en la sucursal de cada uno
     (scraper/por_codigo.py): GDU de a 100, Ta-Ta y El Dorado de a 100 por
     sucursal, FarmaShop, Botiga, Mosca y Pigalle de a 10, Farmacity de a 50,
-    Electrohogar de a 100 (por su id). Las cadenas van en paralelo; cada una,
-    lote por lote.
+    Electrohogar de a 100 (por su id), Super en Casa de a 50 por local. Las
+    cadenas van en paralelo; cada una, lote por lote.
 
     Devuelve {item.id: lo que habría devuelto chequear_item}: el ProductRecord,
     NO_CARGADO (la cadena lo tiene, pero no en la sucursal del ítem) o None
