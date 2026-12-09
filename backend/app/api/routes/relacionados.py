@@ -20,6 +20,8 @@ mira solo si la persona tiene ai.dona_tina; si no, queda el porcentaje.
   DELETE /relacionados/{id}               — borrar la relación y sus productos de las otras cadenas
   GET    /relacionados/sucursales?tienda= — las sucursales de una cadena (para el selector)
   GET    /relacionados/items/{id}/sucursal/{suc} — el precio en esa sucursal, en vivo (con caché)
+  GET    /relacionados/lista/{id}/zona/{zona} — «Mi surtido» en una zona: Disco, Devoto y Géant en
+                                            su sucursal cercana (todo el surtido en un pedido)
   POST   /relacionados/cargar-archivo     — «Cargar relaciones (archivo)»: las propuestas de la
                                             corrida masiva a una lista (solo platform.admin; los
                                             archivos grandes llegan en partes)
@@ -152,6 +154,20 @@ def _producto_ti(cat: productos_ti.Catalogo, sku: str) -> productos_ti.Producto:
 async def _lista_propia(db: AsyncSession, watchlist_id: int, user_id: int) -> Watchlist:
     lista = (await db.execute(
         select(Watchlist).where(Watchlist.id == watchlist_id, Watchlist.user_id == user_id)
+    )).scalar_one_or_none()
+    if not lista:
+        raise HTTPException(status_code=404, detail="Lista no encontrada")
+    return lista
+
+
+async def _lista_que_ve(db: AsyncSession, watchlist_id: int, user_id: int) -> Watchlist:
+    """La lista, si es del usuario o está compartida con él."""
+    lista = (await db.execute(
+        select(Watchlist).where(
+            Watchlist.id == watchlist_id,
+            (Watchlist.user_id == user_id)
+            | exists().where(WatchlistShare.watchlist_id == Watchlist.id, WatchlistShare.user_id == user_id),
+        )
     )).scalar_one_or_none()
     if not lista:
         raise HTTPException(status_code=404, detail="Lista no encontrada")
@@ -695,3 +711,43 @@ async def precio_en_sucursal(
     nombre = next((s["nombre"] for s in pps.sucursales_de(it.tienda) if s["id"] == sucursal_id), sucursal_id)
     return {"item_id": it.id, "sucursal_id": sucursal_id, "sucursal_nombre": nombre, "esta": valor is not None,
             **({k: valor[k] for k in ("precio", "precio_lista", "moneda")} if valor else {})}
+
+
+# ── «Mi surtido» en una zona ─────────────────────────────────────────────────
+
+@router.get("/lista/{watchlist_id}/zona/{zona}")
+@limiter.limit("12/minute")
+async def surtido_en_zona(
+    request: Request,
+    watchlist_id: int,
+    zona: str,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """Los productos de Disco, Devoto y Géant de la lista en su sucursal
+    cercana a la zona (Ivan, 09/12/2026: «Centro» o «Carrasco» en «¿Dónde
+    conviene comprar esta lista?»), con el precio de cada uno ahí. Todo el
+    surtido sale en un pedido a GDU (ver app/services/surtido_por_zona.py);
+    no se guarda nada. La suma y el orden los hace el panel."""
+    from app.services import surtido_por_zona as spz
+
+    if zona not in spz.ZONAS:
+        raise HTTPException(status_code=404, detail="Esa zona no existe.")
+    lista = await _lista_que_ve(db, watchlist_id, current_user.id)
+    filas = (await db.execute(
+        select(WatchlistItem.id, WatchlistItem.relacion_id, WatchlistItem.tienda, WatchlistItem.sku, WatchlistItem.moneda)
+        .where(WatchlistItem.watchlist_id == lista.id, WatchlistItem.relacion_id.is_not(None),
+               WatchlistItem.tienda.in_(spz.MIEMBROS_DE_GDU))
+    )).all()
+    items = [{"id": f.id, "relacion_id": f.relacion_id, "tienda": f.tienda, "sku": f.sku, "moneda": f.moneda}
+             for f in filas]
+    if len({str(it["sku"] or "").strip() for it in items}) > spz.TOPE_PRODUCTOS:
+        raise HTTPException(status_code=400, detail=(
+            f"La lista tiene más de {spz.TOPE_PRODUCTOS} productos de Disco, Devoto y Géant: "
+            "es muy grande para calcularla por zona."))
+    try:
+        resultado = await asyncio.wait_for(asyncio.to_thread(spz.surtido_en_zona, zona, items), timeout=40)
+    except Exception as exc:
+        logger.warning("relacionados: la lista %s en la zona %s — %s", lista.id, zona, exc)
+        raise HTTPException(status_code=502, detail="Disco, Devoto y Géant no contestaron. Probá de nuevo en un rato.")
+    return {"watchlist_id": lista.id, **resultado}

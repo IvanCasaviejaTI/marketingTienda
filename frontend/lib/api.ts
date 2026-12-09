@@ -17,6 +17,7 @@ import type {
 import type { FilaResumen as FilaResumenVip, TotalDelMes as TotalDelMesVip } from "@/lib/clientes-vip/resumen";
 import type { ParteDetalle } from "@/lib/clientes-vip/detalle";
 import type { SolicitudPackaging, SolicitudPackagingInput, UsuarioAsignablePackaging } from "@/lib/packaging";
+import type { SurtidoEnLaZona, Zona } from "@/lib/precios/canasta";
 
 /** Lo que viaja al comentar en una tarjeta (01/12/2026: responder y mencionar). */
 type DatosDeComentario = { id: string; texto: string; respuestaA?: string | null; menciones?: number[] };
@@ -2453,6 +2454,12 @@ export const relacionadosApi = {
   cambiarSucursalReferencia: (watchlistId: number, tienda: string, sucursalId: string) =>
     api.put<CambioDeSucursal>(`/relacionados/lista/${watchlistId}/sucursal-referencia`,
       { tienda, sucursal_id: sucursalId }, { timeout: 180_000 }),
+  // «Mi surtido» en una zona (Centro o Carrasco; Ivan, 09/12/2026): Disco,
+  // Devoto y Géant en su sucursal cercana, con el precio de cada producto ahí.
+  // Todo el surtido en un pedido a GDU (no uno por producto).
+  surtidoEnZona: (watchlistId: number, zona: Zona) =>
+    api.get<SurtidoEnLaZona & { watchlist_id: number; zona_nombre: string }>(
+      `/relacionados/lista/${watchlistId}/zona/${zona}`, { timeout: 60_000 }),
   // La foto de una publicación de otra cadena, achicada por el servidor: la
   // página solo deja ver directo las fotos de Tienda Inglesa (img-src).
   foto: (url: string) =>
