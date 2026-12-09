@@ -24,6 +24,14 @@
 // lo que sea con score alto y lo que sea con score bajo»): la de cada
 // relación es la de su par más dudoso. «Bajar relaciones (Excel)», en el
 // encabezado de la lista, baja lo mismo que se ve (relacionesALaVista).
+//
+// Arriba de todo, «¿Dónde conviene comprar esta lista?» (Ivan, 08/12/2026:
+// «en qué lugar me conviene hacer el surtido y la explicación de por qué»):
+// Valentina, la economista del equipo, dice dónde sale más barato el surtido
+// entero (un solo lugar, sin dividir la compra) y por qué, y abajo cuánto
+// sale en cada lugar. Cada producto de Tienda lleva su cantidad en su
+// encabezado (la cambia el dueño, con la lista activa). La cuenta, en
+// lib/precios/canasta.ts.
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown, ArrowLeftRight, ArrowUp, Camera, ChevronDown, ExternalLink, Loader2, RefreshCw, Trash2,
@@ -42,6 +50,9 @@ import {
   type VistaRelaciones,
 } from "@/lib/precios/relacionados";
 import { avisaElProducto, cambioAvisado } from "@/lib/precios/avisos";
+import {
+  cantidadDe, dondeConviene, explicar, leerCantidad, textoCantidad, textoPesos, TIENDA_INGLESA, type Veredicto,
+} from "@/lib/precios/canasta";
 import { diferenciaConTi, textoDiferencia } from "@/lib/precios/soloEste";
 import { linkDeTienda } from "@/lib/precios/productosTi";
 import { preguntar } from "@/store/preguntas";
@@ -134,6 +145,115 @@ function sucursalesDe(tienda: string) {
     }));
   }
   return sucursalesPorCadena.get(tienda)!;
+}
+
+/** El nombre de una cadena para mostrar («ElDorado» → «El Dorado»). */
+const etiquetaDe = (tienda: string) => CADENA_CONFIG[tienda]?.label ?? tienda;
+
+function BadgeTiendaInglesa() {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-brand-600/10 text-brand-700 dark:text-brand-300">
+      <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-brand-600" />
+      {TIENDA_INGLESA}
+    </span>
+  );
+}
+
+/** «¿Dónde conviene comprar esta lista?» (Ivan, 08/12/2026): dónde sale más
+ *  barato el surtido entero y por qué, dicho por Valentina; abajo, cuánto
+ *  sale en cada lugar (con la sucursal de referencia de cada cadena y, si
+ *  le falta algo, cuántos). Es de toda la lista: no cambia con el buscador
+ *  ni con los filtros. */
+function DondeConviene({ veredicto }: { veredicto: Veredicto }) {
+  const { t } = useTranslation();
+  const frases = explicar(veredicto, etiquetaDe, (clave, valores) => t(clave, valores));
+  return (
+    <section aria-label={t("precios.relacionados.conviene.titulo")} className="px-4 sm:px-5 py-3.5 bg-emerald-50/60 dark:bg-emerald-950/20">
+      <div className="flex items-baseline justify-between gap-x-3 gap-y-0.5 flex-wrap">
+        <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100" title={t("precios.relacionados.conviene.comoSeCalcula")}>
+          {t("precios.relacionados.conviene.titulo")}
+        </h3>
+        <span className="text-[11px] text-slate-500 dark:text-slate-400">{t("precios.relacionados.conviene.firma")}</span>
+      </div>
+      <p className="mt-1.5 text-[13px] leading-relaxed text-slate-700 dark:text-slate-200">{frases.join(" ")}</p>
+      <ol aria-label={t("precios.relacionados.conviene.ranking")} className="mt-2.5 max-w-xl space-y-0.5">
+        {veredicto.lugares.map((l, i) => (
+          <li key={l.tienda} className={`flex items-center gap-2 rounded-lg px-1.5 py-1 text-xs ${i === 0 ? "bg-emerald-100/80 dark:bg-emerald-900/30" : ""}`}>
+            <span className="w-4 shrink-0 text-right text-[11px] tabular-nums text-slate-400">{i + 1}</span>
+            {l.tienda === TIENDA_INGLESA ? <BadgeTiendaInglesa /> : <CadenaBadge tienda={l.tienda} />}
+            <span className="flex-1 min-w-0 truncate text-[11px] text-slate-500 dark:text-slate-400" title={l.sucursal ?? undefined}>
+              {l.sucursal}
+            </span>
+            {l.faltan > 0 && (
+              <span className="shrink-0 whitespace-nowrap text-[10.5px] font-semibold text-amber-700 dark:text-amber-400"
+                title={t("precios.relacionados.conviene.faltanAyuda", { count: l.faltan })}>
+                {t("precios.relacionados.conviene.faltan", { count: l.faltan })}
+              </span>
+            )}
+            <span className="shrink-0 whitespace-nowrap font-bold tabular-nums text-slate-900 dark:text-slate-100">{textoPesos(l.total)}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** Cuántas unidades de este producto lleva el surtido, en el encabezado del
+ *  producto de Tienda. Se guarda al salir del cuadro o con Enter; Escape la
+ *  deja como estaba. Si la lista no es propia (o está finalizada), solo se ve. */
+function CantidadDelSurtido({ rel, editable, onGuardar }: {
+  rel: Relacion;
+  editable: boolean;
+  /** Guarda la cantidad; false si no se pudo (el cuadro vuelve a la de antes). */
+  onGuardar: (rel: Relacion, cantidad: number) => Promise<boolean>;
+}) {
+  const { t } = useTranslation();
+  const guardada = cantidadDe(rel);
+  const [texto, setTexto] = useState(() => textoCantidad(guardada));
+  const [guardando, setGuardando] = useState(false);
+
+  if (!editable) {
+    return (
+      <span className="text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums" title={t("precios.relacionados.conviene.cantidadAyuda")}>
+        {t("precios.relacionados.conviene.cantidadVer", { cantidad: textoCantidad(guardada) })}
+      </span>
+    );
+  }
+
+  async function guardar() {
+    const n = leerCantidad(texto);
+    if (n === null || n === guardada) {
+      if (n === null && texto.trim()) toast.error(t("precios.relacionados.conviene.cantidadInvalida"));
+      setTexto(textoCantidad(guardada));
+      return;
+    }
+    setGuardando(true);
+    const ok = await onGuardar(rel, n);
+    setGuardando(false);
+    if (!ok) setTexto(textoCantidad(guardada));
+  }
+
+  return (
+    <label className="inline-flex items-center gap-1 text-[10.5px] text-slate-500 dark:text-slate-400" title={t("precios.relacionados.conviene.cantidadAyuda")}>
+      {t("precios.relacionados.conviene.cantidad")}
+      <input
+        type="text"
+        inputMode="decimal"
+        enterKeyHint="done"
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+        onBlur={() => void guardar()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          else if (e.key === "Escape") setTexto(textoCantidad(guardada));
+        }}
+        disabled={guardando}
+        aria-label={t("precios.relacionados.conviene.cantidadDe", { nombre: rel.ti_nombre })}
+        className="w-12 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-1.5 py-0.5 text-right text-[11px] tabular-nums text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500/40 disabled:opacity-60"
+      />
+      {guardando && <Loader2 size={11} className="animate-spin" />}
+    </label>
+  );
 }
 
 /** Arriba de la lista: la sucursal de referencia de cada cadena con
@@ -518,6 +638,14 @@ export default function Relacionadas({
   // relación recorría todos los ítems de la lista: con el piloto, 416 × 1.432
   // en cada dibujo y en cada letra del buscador).
   const porRelacion = useMemo(() => agruparPorRelacion(lista.items), [lista.items]);
+  // «¿Dónde conviene comprar esta lista?»: con todo el surtido (null si no hay con qué comparar).
+  const veredicto = useMemo(() => dondeConviene(lista.relaciones ?? [], lista.items), [lista.relaciones, lista.items]);
+  // La lista de ahora: al volver el guardado de una cantidad no se pisa lo
+  // que cambió mientras tanto (por ejemplo, otra cantidad).
+  const listaAlDia = useRef(lista);
+  useEffect(() => {
+    listaAlDia.current = lista;
+  }, [lista]);
   // Las del buscador, con el filtro y el orden por coincidencia y, con el
   // link de los cambios, primero las que cambiaron (y se avisaron).
   const visibles = relacionesALaVista(relaciones, porRelacion, filtro, vista,
@@ -599,6 +727,21 @@ export default function Relacionadas({
     }
   }
 
+  async function cambiarCantidad(rel: Relacion, cantidad: number): Promise<boolean> {
+    try {
+      const { data } = await relacionadosApi.cantidad(rel.id, cantidad);
+      const ahora = listaAlDia.current;
+      onCambio({
+        ...ahora,
+        relaciones: (ahora.relaciones ?? []).map((r) => (r.id === rel.id ? { ...r, cantidad: data.cantidad } : r)),
+      });
+      return true;
+    } catch (e) {
+      toast.error(extractErrorDetail(e, t("precios.relacionados.conviene.errorCantidad")));
+      return false;
+    }
+  }
+
   async function sacarItem(itemId: number) {
     try {
       await watchlistApi.eliminarItem(itemId);
@@ -614,6 +757,7 @@ export default function Relacionadas({
 
   return (
     <div ref={arriba} className="divide-y divide-slate-100 dark:divide-slate-800 scroll-mt-4">
+      {veredicto && <DondeConviene veredicto={veredicto} />}
       {onVista && relaciones.length > 0 && <BarraDeCadenas items={lista.items} vista={vista} onVista={onVista} />}
       <BarraDeReferencia lista={lista} onRecargar={onRecargar} />
       {onVista && relaciones.length > 0 && <BarraDeCoincidencia vista={vista} onVista={onVista} />}
@@ -636,6 +780,8 @@ export default function Relacionadas({
                 {rel.codigo}
               </span>
               <span className="text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">SKU {rel.ti_sku}</span>
+              {/* Con la cantidad en la key: guardada (o cambiada desde otro lado), el cuadro arranca de nuevo con ella. */}
+              <CantidadDelSurtido key={`${rel.id}-${cantidadDe(rel)}`} rel={rel} editable={propia && activa} onGuardar={cambiarCantidad} />
               <span className="flex-1" />
               {activa && onAvisos && (
                 <CampanitaDeAvisos

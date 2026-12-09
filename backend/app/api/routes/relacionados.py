@@ -16,6 +16,7 @@ mira solo si la persona tiene ai.dona_tina; si no, queda el porcentaje.
   POST   /relacionados/{id}/actualizar    — «Actualizar ahora» (con tope)
   POST   /relacionados/{id}/fotos         — «Revisar fotos» (Doña Tina)
   PUT    /relacionados/{id}/avisos        — prender o apagar mis avisos de ese producto
+  PUT    /relacionados/{id}/cantidad      — cuántas unidades lleva el surtido de la lista (solo el dueño)
   DELETE /relacionados/{id}               — borrar la relación y sus productos de las otras cadenas
   GET    /relacionados/sucursales?tienda= — las sucursales de una cadena (para el selector)
   GET    /relacionados/items/{id}/sucursal/{suc} — el precio en esa sucursal, en vivo (con caché)
@@ -103,6 +104,10 @@ class Elegido(Publicacion):
 
 class AvisosRequest(BaseModel):
     avisos: bool
+
+
+class CantidadRequest(BaseModel):
+    cantidad: float = Field(gt=0, le=rel_svc.TOPE_CANTIDAD, allow_inf_nan=False)
 
 
 class SucursalReferenciaRequest(BaseModel):
@@ -356,7 +361,9 @@ async def cargar_archivo(
     cargar dos veces el mismo archivo no duplica nada. Las «para revisar»
     (Doña Tina dijo que sí sin ver las dos fotos) quedan marcadas así. Las
     líneas «quitar» sacan de la lista (y de la ficha) los pares que una
-    revisión con las fotos dijo que están mal (rel_svc.pares_a_quitar)."""
+    revisión con las fotos dijo que están mal (rel_svc.pares_a_quitar). Si
+    una línea trae `cantidad`, son las unidades de ese producto de Tienda en
+    el surtido (la primera válida de sus líneas; sin ella, no se toca)."""
     datos = await archivo.read(TOPE_ARCHIVO_BYTES + 1)
     if len(datos) > TOPE_ARCHIVO_BYTES:
         raise HTTPException(status_code=413, detail="El archivo es demasiado grande (máximo 15 MB).")
@@ -370,9 +377,12 @@ async def cargar_archivo(
     for sku, filas in por_sku.items():
         for fila in filas:
             try:
-                validos.setdefault(sku, []).append(Elegido(**fila).model_dump())
+                elegido = Elegido(**fila).model_dump()
             except ValidationError:
                 invalidas += 1
+                continue
+            # La cantidad es del producto de Tienda, no de este: Elegido no la conoce.
+            validos.setdefault(sku, []).append({**elegido, "cantidad": fila.get("cantidad")})
     if not validos and not a_quitar:
         raise HTTPException(status_code=400, detail="El archivo no trae relaciones que se puedan cargar.")
     if len(validos) > TOPE_ARCHIVO_RELACIONES:
@@ -404,8 +414,9 @@ async def cargar_archivo(
         if not p:
             no_estan.append(sku)
             continue
+        cantidad = rel_svc.cantidad_de(elegidos)
         elegidos = elegidos[:TOPE_PRODUCTOS]
-        await rel_svc.guardar_relacion(db, lista_db, p, productos=elegidos, user_id=current_user.id)
+        await rel_svc.guardar_relacion(db, lista_db, p, productos=elegidos, user_id=current_user.id, cantidad=cantidad)
         relaciones += 1
         productos += len(elegidos)
         para_revisar += sum(1 for e in elegidos if e.get("como") == "revisar")
@@ -531,6 +542,31 @@ async def elegir_avisos(
     await db.commit()
     avisos = await avisos_de_listas.de_la_persona(db, current_user.id, [lista.id])
     return {"watchlist_id": lista.id, "relacion_id": rel.id, **avisos_de_listas.como_json(lista.id, *avisos)}
+
+
+@router.put("/{relacion_id}/cantidad")
+@limiter.limit("60/minute")
+async def cambiar_cantidad(
+    request: Request,
+    relacion_id: int,
+    payload: CantidadRequest,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cuántas unidades de ese producto de Tienda lleva el surtido de la lista
+    (Ivan, 08/12/2026): con eso la pestaña suma cuánto sale la lista entera en
+    Tienda Inglesa y en cada cadena, y dice dónde conviene comprarla
+    (frontend/lib/precios/canasta.ts). Solo quien es dueño de la lista, y con
+    la lista activa (como en la pantalla)."""
+    rel, lista = await _relacion(db, relacion_id, current_user.id, solo_dueno=True)
+    if lista.estado != "activa":
+        raise HTTPException(status_code=400, detail="La lista está finalizada.")
+    antes = rel.cantidad
+    rel.cantidad = payload.cantidad
+    _auditar(db, request, current_user, {"cantidad_relacion": rel.codigo, "lista": lista.id,
+                                          "antes": antes, "cantidad": payload.cantidad})
+    await db.commit()
+    return {"watchlist_id": lista.id, "relacion_id": rel.id, "cantidad": rel.cantidad}
 
 
 @router.delete("/{relacion_id}", status_code=204)

@@ -2148,6 +2148,8 @@ export interface Relacion {
   ti_oferta: number | null;
   ti_foto: string | null;
   ti_gtin: string | null;
+  /** Unidades de este producto en el surtido de la lista (sin el dato, 1): ver lib/precios/canasta.ts. */
+  cantidad?: number;
   created_at: string | null;
   ultimo_chequeo: string | null;
 }
@@ -2362,6 +2364,9 @@ export const relacionadosApi = {
   borrar: (id: number) => api.delete(`/relacionados/${id}`),
   // La campanita de un producto de Tienda: manda sobre la de la lista.
   avisos: (id: number, avisos: boolean) => api.put<AvisosDeLista>(`/relacionados/${id}/avisos`, { avisos }),
+  // Cuántas unidades de ese producto lleva el surtido de la lista (solo el dueño, con la lista activa).
+  cantidad: (id: number, cantidad: number) =>
+    api.put<{ watchlist_id: number; relacion_id: number; cantidad: number }>(`/relacionados/${id}/cantidad`, { cantidad }),
   // «Cargar relaciones (archivo)», solo administradores: el propuestas.jsonl
   // de la corrida masiva (backend/scripts/relacionar_todo.py) a una lista.
   cargarArchivo: (archivo: File, lista: string) => {

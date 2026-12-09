@@ -411,6 +411,7 @@ if URL:
     from app.core.rate_limit import limiter
     from app.core.security import create_access_token, hash_password
     from app.main import app
+    from app.models.audit_log import AuditLog
     from app.models.ficha_cadena import FichaCadena
     from app.models.notificacion import Notificacion
     from app.models.relacion import Relacion
@@ -639,6 +640,25 @@ def test_pares_a_quitar():
     assert malas == 1 and [x["sku"] for x in por_sku["34888"]] == ["10"] and "590175" not in por_sku
 
 
+def test_la_cantidad_del_surtido_en_el_archivo():
+    """La cantidad de cada producto de Tienda en el surtido de la lista
+    (08/12/2026): un número mayor que 0 y hasta 1000, con punto o con coma.
+    Si viene en varias líneas del mismo SKU, vale la primera válida."""
+    assert [r.cantidad_valida(v) for v in (2, 1.5, "3", " 1,5 ", 1000)] == [2, 1.5, 3, 1.5, 1000]
+    malas = (None, 0, -1, 1001, "dos", "", True, float("nan"), float("inf"), [2])
+    assert [r.cantidad_valida(v) for v in malas] == [None] * len(malas)
+    texto = "\n".join(json.dumps(x) for x in [
+        {"ti_sku": "306915", "cadena": "Ta-Ta", "id_cadena": 1, "nombre": "Coca", "url": "https://x/p", "cantidad": 0},
+        {"ti_sku": "306915", "cadena": "Disco", "id_cadena": 2, "nombre": "Coca", "url": "https://y/p", "cantidad": "3"},
+        {"ti_sku": "306915", "cadena": "ElDorado", "id_cadena": 3, "nombre": "Coca", "url": "https://z/p", "cantidad": 5},
+        {"ti_sku": "34888", "cadena": "Ta-Ta", "id_cadena": 4, "nombre": "Bridge", "url": "https://x/b"},
+    ])
+    por_sku, malas_lineas = r.propuestas_por_producto(texto)
+    assert malas_lineas == 0
+    assert [x["cantidad"] for x in por_sku["306915"]] == [None, 3, 5]
+    assert r.cantidad_de(por_sku["306915"]) == 3 and r.cantidad_de(por_sku["34888"]) is None
+
+
 @con_base
 def test_cargar_relaciones_desde_archivo(sin_internet):
     """«Cargar relaciones (archivo)»: las propuestas de la corrida masiva a
@@ -737,6 +757,56 @@ def test_cargar_relaciones_desde_archivo(sin_internet):
             items = (await s.execute(
                 select(WatchlistItem).where(WatchlistItem.watchlist_id == cargado["watchlist_id"]))).scalars().all()
         assert [it.tienda for it in items] == ["ElDorado"]
+    correr(prueba)
+
+
+@con_base
+def test_el_archivo_trae_la_cantidad_del_surtido(sin_internet):
+    """«Cargar relaciones (archivo)» con la cantidad de cada producto de Tienda
+    en el surtido (Ivan, 08/12/2026): la primera válida de las líneas que se
+    cargan de ese SKU. Sin cantidad, la relación nueva va con 1 y la que ya
+    estaba queda como estaba. Un SKU con todas sus líneas malas no deja una
+    relación vacía."""
+    def linea(**kw):
+        base = {"ti_sku": "306915", "cadena": "Ta-Ta", "id_cadena": TATA_COCA["sku"], "url": TATA_COCA["url"],
+                "nombre": TATA_COCA["nombre"], "precio": 150, "moneda": "UYU", "sucursal_id": "tatauymontevideo",
+                "sucursal_nombre": "Montevideo", "como": "ia"}
+        return json.dumps({**base, **kw}, ensure_ascii=False)
+
+    def archivo(*lineas):
+        return {"archivo": ("propuestas.jsonl", ("\n".join(lineas) + "\n").encode("utf-8"), "application/json")}
+
+    dorado = {"cadena": "ElDorado", "id_cadena": "27540", "url": DORADO_COCA["url"], "nombre": DORADO_COCA["nombre"],
+              "sucursal_id": "eldoradouy2099"}
+    bridge = {"ti_sku": "34888", "id_cadena": "999", "url": "https://www.tata.com.uy/bridge-999/p",
+              "nombre": "Galletas Bridge Oblea El Trigal 140 G"}
+
+    async def prueba(d):
+        admin = Cliente(d.http, d.admin)
+        res = await admin.post("/relacionados/cargar-archivo", files=archivo(
+            linea(cantidad=0),                                  # no sirve: vale la que sigue
+            linea(**dorado, cantidad="1,5"),
+            linea(cadena="Pigalle", url="javascript:alert(1)", cantidad=9),   # línea mala: no cuenta
+            linea(**bridge),
+            linea(ti_sku="34899", url="javascript:alert(1)", cantidad=2),     # todas malas: nada
+        ))
+        assert res.status_code == 201, res.text
+        cargado = res.json()
+        assert (cargado["relaciones"], cargado["invalidas"]) == (2, 2)
+
+        async def cantidades():
+            async with d.Sesion() as s:
+                return {rel.ti_sku: rel.cantidad for rel in (await s.execute(
+                    select(Relacion).where(Relacion.watchlist_id == cargado["watchlist_id"]))).scalars().all()}
+
+        assert await cantidades() == {"306915": 1.5, "34888": 1}
+        listas = (await admin.get("/watchlist")).json()
+        relaciones = next(l for l in listas if l["id"] == cargado["watchlist_id"])["relaciones"]
+        assert {x["ti_sku"]: x["cantidad"] for x in relaciones} == {"306915": 1.5, "34888": 1}
+        # Otra carga: la que trae cantidad la cambia; la que no, la deja.
+        res = await admin.post("/relacionados/cargar-archivo", files=archivo(linea(**bridge, cantidad=4), linea()))
+        assert res.status_code == 201, res.text
+        assert await cantidades() == {"306915": 1.5, "34888": 4}
     correr(prueba)
 
 
@@ -968,6 +1038,54 @@ def test_actualizar_ahora_con_tope_fotos_compartir_y_borrar(cadenas_de_mentira, 
             quedan = (await s.execute(select(func.count()).select_from(WatchlistItem)
                                       .where(WatchlistItem.watchlist_id == guardado["watchlist_id"]))).scalar()
         assert quedan == 0
+    correr(prueba)
+
+
+@con_base
+def test_la_cantidad_de_cada_producto_en_el_surtido(sin_internet):
+    """«¿Dónde conviene comprar esta lista?» (Ivan, 08/12/2026): cada producto
+    de Tienda lleva cuántas unidades van en el surtido (1 si nadie la
+    cambió). La cambia solo quien es dueño, con la lista activa, y queda en el
+    registro; con quien está compartida la ve."""
+    async def prueba(d):
+        santi = Cliente(d.http, d.santi)
+        guardado = (await santi.post("/relacionados", json={
+            "ti_sku": "306915", "nueva_lista": "Surtido", "productos": [TATA_COCA, DORADO_COCA]})).json()
+        rid, lista_id, codigo = guardado["relacion"]["id"], guardado["watchlist_id"], guardado["relacion"]["codigo"]
+        assert guardado["relacion"]["cantidad"] == 1
+
+        res = await santi.put(f"/relacionados/{rid}/cantidad", json={"cantidad": 2.5})
+        assert res.status_code == 200, res.text
+        assert res.json() == {"watchlist_id": lista_id, "relacion_id": rid, "cantidad": 2.5}
+        listas = (await santi.get("/watchlist")).json()
+        assert next(l for l in listas if l["id"] == lista_id)["relaciones"][0]["cantidad"] == 2.5
+        # Volver a guardar la relación (sumar cadenas) no la toca.
+        res = await santi.post("/relacionados", json={"ti_sku": "306915", "watchlist_id": lista_id,
+                                                      "productos": [TATA_COCA]})
+        assert res.status_code == 201 and res.json()["relacion"]["cantidad"] == 2.5
+        for mala in ({"cantidad": 0}, {"cantidad": -1}, {"cantidad": 1001}, {"cantidad": "dos"}, {}):
+            assert (await santi.put(f"/relacionados/{rid}/cantidad", json=mala)).status_code == 422, mala
+        async with d.Sesion() as s:
+            registro = (await s.execute(select(AuditLog).where(
+                AuditLog.user_id == d.santi.id, AuditLog.action == "precios.relacionados"))).scalars().all()
+        assert any((a.details or {}).get("cantidad_relacion") == codigo and a.details["cantidad"] == 2.5
+                   and a.details["antes"] == 1 for a in registro)
+
+        # Compartida: el colaborador la ve, pero no la cambia; otro, ni eso.
+        async with d.Sesion() as s:
+            s.add(WatchlistShare(watchlist_id=lista_id, user_id=d.sin_ia.id))
+            await s.commit()
+        colaborador = Cliente(d.http, d.sin_ia)
+        assert (await colaborador.put(f"/relacionados/{rid}/cantidad", json={"cantidad": 3})).status_code == 404
+        compartida = next(l for l in (await colaborador.get("/watchlist")).json() if l["id"] == lista_id)
+        assert compartida["relaciones"][0]["cantidad"] == 2.5
+        assert (await Cliente(d.http, d.admin).put(f"/relacionados/{rid}/cantidad", json={"cantidad": 3})).status_code == 404
+
+        # Finalizada, ya no se cambia.
+        async with d.Sesion() as s:
+            (await s.get(Watchlist, lista_id)).estado = "finalizada"
+            await s.commit()
+        assert (await santi.put(f"/relacionados/{rid}/cantidad", json={"cantidad": 3})).status_code == 400
     correr(prueba)
 
 

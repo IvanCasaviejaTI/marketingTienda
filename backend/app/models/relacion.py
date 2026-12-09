@@ -10,6 +10,11 @@ compartir y el Excel de las listas les sirven igual.
 El código interno de Core Tienda de cada relación es «R-» y su número con
 seis cifras (R-000123): sirve para buscarla en la pestaña Relacionadas.
 
+Cada relación lleva también cuántas unidades de ese producto van en el
+surtido de la lista (`cantidad`, 1 si nadie la cambió): con eso la pestaña
+dice dónde conviene comprar la lista entera (Ivan, 08/12/2026; ver
+frontend/lib/precios/canasta.ts).
+
 De Tienda Inglesa se guarda lo mínimo para mostrarla aunque el catálogo no
 esté en memoria (ver app/services/productos_ti.py): el chequeo diario lo
 pone al día.
@@ -42,6 +47,9 @@ class Relacion(Base):
     # la URL se arma siempre contra el servidor de fotos de Tienda Inglesa.
     ti_foto: Mapped[str | None] = mapped_column(String(200), nullable=True)
     ti_gtin: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Unidades de este producto en el surtido de la lista (0109): «¿Dónde
+    # conviene comprar esta lista?» suma cantidad × precio en cada lugar.
+    cantidad: Mapped[float] = mapped_column(Float, nullable=False, server_default="1", default=1.0)
     creado_por_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     ultimo_chequeo: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
