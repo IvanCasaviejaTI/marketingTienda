@@ -85,6 +85,7 @@ TOPE_ITEMS_LISTA = 60         # productos de una lista que se relacionan de una 
 TANDA_LISTA = 8               # productos por pregunta a Doña Tina al relacionar una lista
 OPCIONES_TI = 6               # productos de Tienda que se ofrecen para elegir
 TOKENS_PARA_PENSAR = 2000     # lo que puede pensar Doña Tina antes de contestar (se paga solo lo que usa)
+TOPE_CANTIDAD = 1000          # unidades de un producto en el surtido de una lista (más que 0 y hasta esto)
 
 # «revisar»: Doña Tina dijo que es el mismo sin ver alguna de las dos fotos;
 # lo tiene que mirar una persona (corrida masiva, Ivan 03/12/2026).
@@ -1447,11 +1448,36 @@ def _foto_distinta(valor) -> bool | None:
     return {"distinta": True, "igual": False}.get(valor) if isinstance(valor, str) else None
 
 
+def cantidad_valida(valor) -> float | None:
+    """La cantidad de un producto en el surtido de la lista, si es un número
+    mayor que 0 y hasta TOPE_CANTIDAD (2, 1.5, «3» o «1,5»); si no, None."""
+    if isinstance(valor, bool):
+        return None
+    if isinstance(valor, str):
+        valor = valor.strip().replace(",", ".")
+    try:
+        n = float(valor)
+    except (TypeError, ValueError):
+        return None
+    return n if math.isfinite(n) and 0 < n <= TOPE_CANTIDAD else None
+
+
+def cantidad_de(filas: list[dict]) -> float | None:
+    """La cantidad del producto de Tienda en el archivo de propuestas: la de
+    la primera de sus líneas (las que se pudieron cargar) que trae una válida;
+    None si ninguna trae."""
+    return next((f["cantidad"] for f in filas if f.get("cantidad") is not None), None)
+
+
 def propuestas_por_producto(texto: str) -> tuple[dict[str, list[dict]], int]:
     """Las líneas del archivo de propuestas de la corrida masiva
     (scripts/relacionar_todo.py, propuestas.jsonl), por SKU de Tienda y como
     los productos que recibe guardar_relacion. Devuelve también cuántas
-    líneas no se pudieron leer."""
+    líneas no se pudieron leer.
+
+    Una línea puede traer además la `cantidad` de ese producto de Tienda en el
+    surtido de la lista (Ivan, 08/12/2026): queda en cada producto, ya
+    validada (None si no vino o no sirve); ver cantidad_de."""
     por_sku: dict[str, list[dict]] = {}
     malas = 0
     for linea in texto.splitlines():
@@ -1475,6 +1501,7 @@ def propuestas_por_producto(texto: str) -> tuple[dict[str, list[dict]], int]:
             "sucursal_id": None if f.get("sucursal_id") is None else str(f["sucursal_id"]),
             "sucursal_nombre": f.get("sucursal_nombre"), "como": f.get("como"),
             "imagen": f.get("imagen"), "foto": f.get("foto"), "coincidencia": f.get("coincidencia"),
+            "cantidad": cantidad_valida(f.get("cantidad")),
         })
     return por_sku, malas
 
@@ -1546,11 +1573,16 @@ async def quitar_pares(db, lista, por_sku: dict[str, set[tuple[str, str]]]) -> i
 async def guardar_relacion(
     db, lista, ti_producto: Producto, *, productos: list[dict] = (), item_ids: list[int] = (),
     como_por_item: dict[int, str] | None = None, user_id: int | None = None, por_persona: bool = False,
+    cantidad: float | None = None,
 ):
     """Guarda (o completa) la relación del producto de Tienda en la `lista`:
     los `productos` de las otras cadenas entran como ítems de la lista (si ya
     estaban, se les pone la relación) y los `item_ids` de la lista se suman
     tal cual. La lista pasa a ser «relacionada». Devuelve la relación.
+
+    Con `cantidad`, esas son las unidades del producto en el surtido de la
+    lista; sin ella, la relación nueva va con 1 y la que ya estaba queda como
+    estaba.
 
     También quedan en la ficha (app/services/fichas.py), con cómo se
     confirmaron: «persona» si los eligió una persona (`por_persona`)."""
@@ -1568,6 +1600,8 @@ async def guardar_relacion(
         rel = Relacion(watchlist_id=lista.id, ti_sku=ti_producto.sku, ti_nombre=ti_producto.nombre[:300],
                        creado_por_id=user_id)
         db.add(rel)
+    if cantidad is not None:
+        rel.cantidad = cantidad
     _ti_a_relacion(rel, ti_producto)
     await db.flush()
 
@@ -1873,6 +1907,8 @@ def relacion_como_json(rel, cat: Catalogo | None = None) -> dict:
         "ti_oferta": p.oferta if p else rel.ti_oferta,
         "ti_foto": url_de_foto(p.foto if p else rel.ti_foto, FOTO_CHICA),
         "ti_gtin": p.gtin if p else rel.ti_gtin,
+        # Unidades en el surtido de la lista («¿Dónde conviene comprar esta lista?»).
+        "cantidad": rel.cantidad if rel.cantidad is not None else 1.0,
         "created_at": rel.created_at.isoformat() if rel.created_at else None,
         "ultimo_chequeo": rel.ultimo_chequeo.isoformat() if rel.ultimo_chequeo else None,
     }

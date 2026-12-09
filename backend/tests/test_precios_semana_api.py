@@ -65,9 +65,10 @@ def test_la_0108_se_lo_da_solo_a_la_cuenta_de_valentina():
 
 
 def test_la_0108_es_la_que_sigue_y_no_hay_otra_con_su_numero():
+    # Sigue a la 0107; las que vengan después (la 0109, la cantidad del surtido) no la mueven.
     versiones = Path(__file__).resolve().parents[1] / "migrations" / "versions"
     numeros = sorted(p.name[:4] for p in versiones.glob("0*.py"))
-    assert numeros[-1] == "0108" and numeros.count("0108") == 1
+    assert numeros.count("0108") == 1 and numeros[numeros.index("0108") - 1] == "0107"
 
 
 # ── Lo que pide cada ruta ─────────────────────────────────────────────────────

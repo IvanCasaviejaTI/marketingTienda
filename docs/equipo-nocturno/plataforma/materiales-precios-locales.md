@@ -725,6 +725,20 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
     que cambió desde el día del link y con las páginas (vuelve a la 1).
     "Bajar relaciones (Excel)" baja lo que se ve (con búsqueda o filtro dice
     "Bajar N relaciones (Excel)").
+  - "¿Dónde conviene comprar esta lista?" (08/12/2026, Ivan: «en qué lugar me
+    conviene hacer el surtido y la explicación de por qué»; un solo lugar, sin
+    dividir la compra), arriba de cada lista relacionada con al menos 2
+    productos con precio y alguna cadena, firmado "Valentina, economista del
+    equipo": una frase con el ganador, lo que sale el surtido, cuánto menos
+    que en Tienda Inglesa (o que el segundo, si gana Tienda) en $ y % y "Lo
+    que más pesa" (hasta 3 productos); abajo, cada lugar con su total, su
+    sucursal de referencia y "le faltan N". Suma cantidad × precio: en
+    Tienda, la oferta si hay; en cada cadena, su producto más barato. Sin
+    producto, sin precio o en otra moneda, falta. Primero los completos, del
+    más barato al más caro; si ninguno lo está, gana al que menos le falta y
+    lo dice. Disco, Devoto y Géant van por separado. Cada producto de Tienda
+    tiene su "Cant." en el encabezado (la cambia el dueño con la lista
+    activa; los demás la ven). Cuenta en `lib/precios/canasta.ts`.
   - Productos relacionados (desde el 03/12/2026, pedido de Santiago por
     Ivan): en cada producto de una lista, "Buscar gemelos"; en una lista
     propia y activa, "Relacionar con Tienda" (Doña Tina busca el de Tienda
@@ -760,6 +774,10 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   `POST /watchlist/{id}/compartir`, `DELETE /watchlist/{id}/compartir/{userId}`
   (se lleva lo que esa persona eligió de avisos), `PUT /watchlist/{id}/avisos`
   y `PUT /relacionados/{id}/avisos` (`{avisos: bool}`; dueño o colaborador).
+  `PUT /relacionados/{id}/cantidad` (`{cantidad}`, más que 0 y hasta 1000;
+  solo el dueño y con la lista activa; 60 por minuto; columna
+  `relaciones.cantidad`, 0109; el archivo de "Cargar relaciones" también la
+  acepta en cada línea).
   Relacionadas: `POST /relacionados` (guardar; con `nueva_lista` crea la
   lista), `POST /relacionados/lista/{id}` (Relacionar con Tienda; 3 por
   minuto), `POST /relacionados/{id}/actualizar` (10 por minuto),
