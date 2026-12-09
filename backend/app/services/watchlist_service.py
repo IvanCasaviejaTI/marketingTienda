@@ -4,6 +4,7 @@ Redis, arrancado desde el lifespan de main.py). No hay APScheduler/Celery ni
 un servicio de cron separado en Render: un solo proceso, un loop en background.
 """
 import asyncio
+import html
 import logging
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -27,6 +28,7 @@ from app.services.scraper.live_search import (
     buscar_dimm, buscar_stienda, buscar_fama,
     buscar_zonatecno, buscar_amv, buscar_estacionhogar,
     buscar_farmacity, buscar_sanroque, buscar_elclon, buscar_mosca, buscar_divino,
+    buscar_loi, leer_link, POR_LINK,
 )
 from app.services.scraper.adapters import ProductRecord
 
@@ -34,7 +36,9 @@ logger = logging.getLogger(__name__)
 
 # Mismo dispatch por cadena que ya arma buscar_todas en live_search.py — acá se
 # usa para re-invocar SOLO el adapter de la cadena de un item puntual, en vez
-# de correr todas las cadenas por cada producto seguido.
+# de correr todas las cadenas por cada producto seguido. LOi, desde el
+# 09/12/2026: el control de precios de esa noche encontró sus ítems con
+# «cadena desconocida» (nunca se ponían al día).
 _BUSCAR_POR_CADENA = {
     "Ta-Ta": buscar_tata,
     "ElDorado": buscar_eldorado,
@@ -55,6 +59,7 @@ _BUSCAR_POR_CADENA = {
     "ElClon": buscar_elclon,
     "Mosca": buscar_mosca,
     "Divino": buscar_divino,
+    "LOi": buscar_loi,
 }
 
 _REDIS_LAST_RUN = "watchlist_check:last_run"
@@ -68,6 +73,43 @@ _UY = ZoneInfo("America/Montevideo")
 # de stock, no lo venden ahí o no llegó). No es un error ni se borra: el ítem
 # queda sin precio y la pantalla dice «No está cargado en esta sucursal».
 NO_CARGADO = "no_cargado_en_la_sucursal"
+# Lo que devuelve chequear_item cuando la cadena no contestó (09/12/2026): no
+# es «no aparece», no dice nada del producto. Para la lista es lo mismo (se
+# deja el último precio); el control de precios de los lunes
+# (scripts/verificar_precios.py) los cuenta aparte.
+SIN_RESPUESTA = "la_cadena_no_contesto"
+
+
+def _nombre_comparable(nombre: str | None) -> str:
+    """El nombre para comparar: sin entidades de HTML («&#8211;», como lo guarda
+    el scrapeo de WooCommerce), sin espacios de más y en minúsculas."""
+    return " ".join(html.unescape(nombre or "").split()).lower()
+
+
+def _el_del_mismo_nombre(registros: list[ProductRecord], nombre: str | None) -> ProductRecord | None:
+    """El registro que se llama igual (_nombre_comparable), si es uno solo:
+    dos productos con el mismo nombre (El Clon tiene dos «Canasto de plastico
+    Haixing») no dicen cuál es."""
+    clave = _nombre_comparable(nombre)
+    mismos = [r for r in registros if clave and _nombre_comparable(r.nombre) == clave]
+    return mismos[0] if mismos and len({r.sku for r in mismos}) == 1 else None
+
+
+def _el_del_link(registros: list[ProductRecord], item: WatchlistItem) -> ProductRecord | None:
+    """De lo que muestra el link del ítem (live_search.leer_link), el suyo: el
+    de su código; si no está, el del mismo nombre; y si no, como el link es el
+    del producto, cualquiera de los suyos siempre que todos tengan el mismo
+    precio (las variantes de un producto de CoverCompany: un ítem guardado con
+    el número del producto entero, el de la búsqueda de antes del 09/12/2026)."""
+    for r in registros:
+        if r.sku == item.sku:
+            return r
+    mismo = _el_del_mismo_nombre(registros, item.nombre)
+    if mismo is not None:
+        return mismo
+    if registros and len({(r.precio, r.moneda) for r in registros}) == 1:
+        return registros[0]
+    return None
 
 
 async def chequear_item(item: WatchlistItem) -> ProductRecord | str | None:
@@ -76,7 +118,19 @@ async def chequear_item(item: WatchlistItem) -> ProductRecord | str | None:
     item lo tiene; si no (los ítems de DIMM, Stienda, Zona Tecno y AMV
     guardados antes del 07/12/2026: su backend, Fenicio, no se leía con código
     — ver _buscar_dimm_stienda en live_search.py), por nombre exacto
-    (case-insensitive). None si ya no aparece (descontinuado o renombrado).
+    (case-insensitive). None si ya no aparece (descontinuado o renombrado);
+    SIN_RESPUESTA si la cadena no contestó.
+
+    En las cadenas que se leen por el link del producto (las de Fenicio y
+    CoverCompany: live_search.POR_LINK), primero el link: es la página que ve
+    la gente, y el autocompletar de Fenicio trae 3 productos como mucho (los
+    que no entraban ahí no aparecían nunca). Si el link no lo trae, la
+    búsqueda, como en las demás.
+
+    Si el código guardado ya no está (Ivan, 09/12/2026: el de Pigalle y el de
+    CoverCompany eran otros números que los del scrapeo de los lunes, y esos
+    ítems quedaban «no aparece» para siempre), el que se llama igual en la
+    misma sucursal, si es uno solo: aplicar_chequeo le pone su código al ítem.
 
     Ta-Ta/ElDorado/GDU devuelven una fila por (producto × sucursal) — el mismo
     sku puede aparecer ~15-17 veces con precios distintos. Si el item tiene
@@ -91,11 +145,23 @@ async def chequear_item(item: WatchlistItem) -> ProductRecord | str | None:
         logger.warning("watchlist: cadena desconocida '%s' para item %s", item.tienda, item.id)
         return None
 
+    link = getattr(item, "url", None)
+    if item.sku and link and item.tienda in POR_LINK:
+        try:
+            del_link = await asyncio.to_thread(leer_link, item.tienda, link)
+        except Exception as exc:
+            logger.warning("watchlist: no se pudo leer el link del item %s (%s), va por la búsqueda — %s",
+                           item.id, item.tienda, exc)
+            del_link = None
+        encontrado = _el_del_link(del_link, item) if del_link else None
+        if encontrado is not None:
+            return encontrado
+
     try:
         resultados = await asyncio.to_thread(buscar_fn, item.termino_busqueda)
     except Exception as exc:
         logger.warning("watchlist: error re-buscando item %s (%s) — %s", item.id, item.tienda, exc)
-        return None
+        return SIN_RESPUESTA
 
     candidatos = resultados
     if item.sucursal_id:
@@ -107,7 +173,7 @@ async def chequear_item(item: WatchlistItem) -> ProductRecord | str | None:
                 return r
         if item.sucursal_id and any(r.sku == item.sku for r in resultados):
             return NO_CARGADO
-        return None
+        return _el_del_mismo_nombre(candidatos, item.nombre)
 
     nombre_lower = item.nombre.strip().lower()
     for r in candidatos:
@@ -120,8 +186,9 @@ async def chequear_por_lotes(items: list[WatchlistItem]) -> dict[int, ProductRec
     """Lo mismo que `chequear_item`, para muchos ítems juntos: por cadena y
     con el código que ya tiene guardado cada uno, en la sucursal de cada uno
     (scraper/por_codigo.py): GDU de a 100, Ta-Ta y El Dorado de a 100 por
-    sucursal, FarmaShop, Botiga y Mosca de a 10, Farmacity de a 50. Las
-    cadenas van en paralelo; cada una, lote por lote.
+    sucursal, FarmaShop, Botiga, Mosca y Pigalle de a 10, Farmacity de a 50,
+    Electrohogar de a 100 (por su id). Las cadenas van en paralelo; cada una,
+    lote por lote.
 
     Devuelve {item.id: lo que habría devuelto chequear_item}: el ProductRecord,
     NO_CARGADO (la cadena lo tiene, pero no en la sucursal del ítem) o None
@@ -183,8 +250,18 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
         item.precio_actual = None
         item.precio_lista = None
         return
-    if encontrado is None or encontrado.precio is None:
-        return  # no se encontró más — no se notifica, se deja el último precio conocido
+    if encontrado is None or isinstance(encontrado, str) or encontrado.precio is None:
+        # No se encontró más, o la cadena no contestó (SIN_RESPUESTA): no se
+        # notifica, se deja el último precio conocido.
+        return
+
+    codigo = getattr(item, "sku", None)
+    if encontrado.sku and encontrado.sku != codigo:
+        # El código que tenía ya no estaba (o no tenía): lo encontró el link o
+        # el mismo nombre (chequear_item). Desde ahora, el de la cadena.
+        logger.info("watchlist: item %s (%s) pasa del código %r al %r", getattr(item, "id", None), item.tienda,
+                    codigo, encontrado.sku)
+        item.sku = str(encontrado.sku)[:120]
 
     # El precio sin oferta, para ver si está de oferta (productos relacionados).
     item.precio_lista = (

@@ -1,0 +1,77 @@
+{
+ "resources": {
+  "results": {
+   "products": [
+    {
+     "available": true,
+     "body": "<p>*La imagenes son ilustrativas, el producto puede presenta",
+     "compare_at_price_max": "0.00",
+     "compare_at_price_min": "0.00",
+     "handle": "case-silicona-wave-para-iphone-13-pro",
+     "id": 9090466087125,
+     "image": "https://cdn.shopify.com/s/files/1/0690/9929/0837/files/CASEIPHONEWAVEMARRON.jpg?v=1757596851",
+     "price": "409.59",
+     "price_max": "409.59",
+     "price_min": "409.59",
+     "tags": [
+      "ACCESORIOS",
+      "backoffice_Accesorios",
+      "backoffice_Borrador",
+      "backoffice_Cases para celulares",
+      "backoffice_Cases y protectores",
+      "backoffice_Novedad",
+      "CASES PARA CELULARES",
+      "CASES Y PROTECTORES",
+      "id=000000232"
+     ],
+     "title": "Case Silicona Wave Para Iphone 13 Pro",
+     "type": "Cases Para Celulares",
+     "url": "/products/case-silicona-wave-para-iphone-13-pro?_pos=1&_psq=Case+Silicona+Wave+Para+Iphone+13+Pro&_psid=3f3ec71b2&_ss=e",
+     "variants": [],
+     "vendor": "Compatible con Apple",
+     "featured_image": {
+      "alt": "#MARRON",
+      "aspect_ratio": 1.0,
+      "height": 1200,
+      "url": "https://cdn.shopify.com/s/files/1/0690/9929/0837/files/CASEIPHONEWAVEMARRON.jpg?v=1757596851",
+      "width": 1200
+     }
+    },
+    {
+     "available": true,
+     "body": "",
+     "compare_at_price_max": "462.00",
+     "compare_at_price_min": "462.00",
+     "handle": "protector-funda-de-silicona-para-iphone-13-pro",
+     "id": 8720339206357,
+     "image": "https://cdn.shopify.com/s/files/1/0690/9929/0837/files/8749_10551_1.jpg?v=1726612670",
+     "price": "451.00",
+     "price_max": "492.00",
+     "price_min": "451.00",
+     "tags": [
+      "ACCESORIOS",
+      "backoffice_Accesorios",
+      "backoffice_Borrador",
+      "backoffice_Cases para celulares",
+      "backoffice_Cases y protectores",
+      "CASES PARA CELULARES",
+      "CASES Y PROTECTORES",
+      "id=8749"
+     ],
+     "title": "PROTECTOR FUNDA DE SILICONA PARA IPHONE 13 PRO",
+     "type": "Cases Para Celulares",
+     "url": "/products/protector-funda-de-silicona-para-iphone-13-pro?_pos=2&_psq=Case+Silicona+Wave+Para+Iphone+13+Pro&_psid=3f3ec71b2&_ss=e",
+     "variants": [],
+     "vendor": "Compatible con Apple",
+     "featured_image": {
+      "alt": "#MENTA",
+      "aspect_ratio": 1.0,
+      "height": 1100,
+      "url": "https://cdn.shopify.com/s/files/1/0690/9929/0837/files/8749_10551_1.jpg?v=1726612670",
+      "width": 1100
+     }
+    }
+   ]
+  }
+ }
+}

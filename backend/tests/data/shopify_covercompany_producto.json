@@ -1,0 +1,67 @@
+{
+ "product": {
+  "id": 9090466087125,
+  "title": "Case Silicona Wave Para Iphone 13 Pro",
+  "body_html": "<p>*La imagenes son ilustrativas, el producto puede presenta",
+  "vendor": "Compatible con Apple",
+  "product_type": "Cases Para Celulares",
+  "handle": "case-silicona-wave-para-iphone-13-pro",
+  "tags": "ACCESORIOS, backoffice_Accesorios, backoffice_Borrador, backoffice_Cases para celulares, backoffice_Cases y protectores, backoffice_Novedad, CASES PARA CELULARES, CASES Y PROTECTORES, id=000000232",
+  "variants": [
+   {
+    "id": 52015716958421,
+    "product_id": 9090466087125,
+    "title": "VERDE MATCHA",
+    "price": "409.59",
+    "sku": "23386",
+    "compare_at_price": "0.00",
+    "price_currency": "UYU"
+   },
+   {
+    "id": 52015716991189,
+    "product_id": 9090466087125,
+    "title": "PLATEADO",
+    "price": "409.59",
+    "sku": "23488",
+    "compare_at_price": "0.00",
+    "price_currency": "UYU"
+   },
+   {
+    "id": 52015717023957,
+    "product_id": 9090466087125,
+    "title": "NEGRO",
+    "price": "409.59",
+    "sku": "23487",
+    "compare_at_price": "0.00",
+    "price_currency": "UYU"
+   },
+   {
+    "id": 52015717056725,
+    "product_id": 9090466087125,
+    "title": "MARRON",
+    "price": "409.59",
+    "sku": "23486",
+    "compare_at_price": "0.00",
+    "price_currency": "UYU"
+   },
+   {
+    "id": 52015717089493,
+    "product_id": 9090466087125,
+    "title": "CREMA",
+    "price": "409.59",
+    "sku": "23485",
+    "compare_at_price": "0.00",
+    "price_currency": "UYU"
+   },
+   {
+    "id": 52015717122261,
+    "product_id": 9090466087125,
+    "title": "BORDEAU",
+    "price": "409.59",
+    "sku": "23484",
+    "compare_at_price": "0.00",
+    "price_currency": "UYU"
+   }
+  ]
+ }
+}

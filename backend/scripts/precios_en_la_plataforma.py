@@ -19,12 +19,16 @@ su propio proceso (la memoria de uno se devuelve antes de arrancar el siguiente)
    segunda fila, al mismo tiempo. Deja corrida.log (el log de cada cadena entero, debajo de su
    cabecera) y cadenas.tsv igual que el .sh: el veredicto los lee sin cambios.
 2. El Excel liviano (scrapeo_liviano.py, el adjunto del mail) y resumen_semana.json.
-3. Los Excel por cadena, una fila por producto y sucursal (scrapeo_por_sucursal.py).
-4. La subida de esos Excel al Storage con sus links de 7 días (subir_precios.py → links.json), solo
+3. El control de precios (verificar_precios.py, Ivan, 09/12/2026: «que los precios correspondan
+   realmente a los precios que se muestran en la web»): 15 productos de cada cadena, en vivo, con el
+   código del chequeo diario → verificacion_precios.json, que lee el veredicto. Con su propio tope
+   (TOPE_CONTROL_MIN): casi todo es esperar a los sitios, y la muestra ya la dejó el scrapeo.
+4. Los Excel por cadena, una fila por producto y sucursal (scrapeo_por_sucursal.py).
+5. La subida de esos Excel al Storage con sus links de 7 días (subir_precios.py → links.json), solo
    con la corrida completa y la clave. Subidos, se borran del disco.
-5. El veredicto por cadena (veredicto_scrapeo.py --json). Leídos, se borran los JSONL.
-6. El bloque «📥 Los archivos» del mail (archivos_del_mail.py).
-7. Guarda el resumen, el veredicto, los links, el bloque y el Excel liviano en el Storage
+6. El veredicto por cadena (veredicto_scrapeo.py --json). Leídos, se borran los JSONL.
+7. El bloque «📥 Los archivos» del mail (archivos_del_mail.py).
+8. Guarda el resumen, el veredicto, los links, el bloque y el Excel liviano en el Storage
    (almacen_precios.py) y el estado de la corrida, y borra la carpeta de trabajo.
 
 Para que entre en Render (512 MB compartidos con la API, poco disco), los JSONL se escriben
@@ -76,6 +80,9 @@ TOPE_MIN = 170  # la corrida entera; la API le pasa el suyo (PRECIOS_SEMANA_TOPE
 # veredicto), como parte del tope: con 0,1 CPU, armar ~5 millones de filas en Excel lleva casi tanto
 # como bajarlas (medido el 08/12/2026, ver el PR). Las cadenas que no arrancan antes, no corren.
 RESERVA = 0.45
+# El control de precios: unos 225 productos, casi todos en lote; en una PC, con la red lenta del
+# 09/12/2026 (~4 s por pedido), tardó pocos minutos. Si se pasa, se corta y el veredicto dice «falló».
+TOPE_CONTROL_MIN = 15
 SIN_STORAGE = ("Sin Storage: el servidor no tiene la clave (PRECIOS_S3_*). Los Excel por cadena no se "
                "subieron y lo demás quedó en una carpeta temporal del servidor, que se pierde al reiniciar.")
 
@@ -224,9 +231,9 @@ def entregar(c: Corrida, fecha: str, parcial: bool, almacen: alm.Almacen) -> dic
     t = c.trabajo
     pasos: dict[str, dict] = {}
 
-    def paso(nombre: str, args: list[str], log: str, aviso: str) -> int:
+    def paso(nombre: str, args: list[str], log: str, aviso: str, tope_s: float | None = None) -> int:
         t0 = time.time()
-        rc = c.correr(args, _tope_paso(c), t / log)
+        rc = c.correr(args, min(_tope_paso(c), tope_s) if tope_s else _tope_paso(c), t / log)
         pasos[nombre] = {"rc": rc, "segundos": round(time.time() - t0)}
         if rc != 0:
             c.anotar(f"!!! {aviso} (ver {log})")
@@ -239,6 +246,10 @@ def entregar(c: Corrida, fecha: str, parcial: bool, almacen: alm.Almacen) -> dic
     # Lo esencial para el mail, ya: si lo que sigue no llega (el tope, un reinicio), el resumen y el
     # adjunto quedan guardados igual.
     guardados = guardar(almacen, fecha, t, liviano, ("resumen", "liviano"))
+    # Antes de los Excel por cadena (lo que más tarda): así el veredicto lo tiene aunque el tiempo apriete.
+    c.anotar(f"=== Control de precios {_hora()}")
+    paso("control", ["scripts/verificar_precios.py", "--dir", str(t)], "control_de_precios.log",
+         "no se pudo hacer el control de precios", tope_s=TOPE_CONTROL_MIN * 60)
     c.anotar(f"=== Excel por sucursal {_hora()}")
     paso("por_sucursal", ["scripts/scrapeo_por_sucursal.py", "--dir", str(t), "--fecha", fecha], "por_sucursal.log",
          "no se pudo armar el Excel por sucursal")

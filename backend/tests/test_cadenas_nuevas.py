@@ -130,7 +130,14 @@ def test_busqueda_de_divino_con_su_codigo_y_su_moneda(monkeypatch):
 def test_san_roque_y_el_clon_usan_el_mismo_autocompletar(monkeypatch, buscar, base, tienda):
     datos = {"datos": [{"t": "a", "nom": "Detergente Cif 300 ml", "url": f"{base}/catalogo/cif_1_2",
                         "prV": '<span class="sim">$</span> <span class="monto">115</span>', "codVar": "12"}]}
-    monkeypatch.setattr(ls._requests, "get", lambda url, **kw: _Resp(datos) if url == f"{base}/ajax" else None)
+    # San Roque, con el precio de la ficha de cada producto (09/12/2026: su buscador muestra los
+    # medicamentos con el precio con receta; tests/test_precios_iguales_a_la_web.py).
+    ficha = ('<div class="preciosWrapper"> <div class="precios"> <strong class="precio venta"><span class="sim">$'
+             '</span> <span class="monto">115</span></strong> </div></div> <div style="display: none;" '
+             'id="_jsonDataFicha_"> {"variante": {"codigoCompleto": "12"}, "precioMonto": 115, '
+             '"moneda": {"cod": "UYU"}} </div>')
+    monkeypatch.setattr(ls._requests, "get", lambda url, **kw: _Resp(datos) if url == f"{base}/ajax"
+                        else _Resp(text=ficha) if url == f"{base}/catalogo/cif_1_2" else None)
     [rec] = buscar("detergente cif")
     assert (rec.tienda, rec.sku, rec.precio, rec.moneda) == (tienda, "12", 115.0, "UYU")
 

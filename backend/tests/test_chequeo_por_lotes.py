@@ -62,7 +62,8 @@ def test_a_que_consulta_va_cada_item():
     assert pc.sitio_para("FarmaShop", "19762", None) == "FarmaShop"
     assert pc.sitio_para("Botiga", "19762", None) == "Botiga"
     assert pc.sitio_para("FarmaShop", None, None) is None        # sin código
-    assert pc.sitio_para("Pigalle", "123", None) is None         # sin consulta en lote
+    assert pc.sitio_para("Pigalle", "123", None) == "Pigalle"    # como FarmaShop, desde el 09/12/2026
+    assert pc.sitio_para("SanRoque", "5090050900", None) is None  # sin consulta en lote
     assert pc.sitio_para("DIMM", None, None) is None
 
 
@@ -108,7 +109,7 @@ def test_chequear_por_lotes_agrupa_y_deja_el_resto_para_uno_por_uno(monkeypatch)
         _item(3, "Ta-Ta", "9335", "tatauyrivera"),
         _item(4, "Ta-Ta", "9335", "tatauysalto"),          # otra sucursal (la de su lista)
         _item(5, "ElDorado", "105551", "eldoradouy470"),   # su consulta falla: uno por uno
-        _item(6, "Pigalle", "777"),                       # sin consulta en lote
+        _item(6, "LOi", "777"),                           # sin consulta en lote
         _item(7, "Disco", "160399", None),                # sin sucursal
     ]
     salida = asyncio.run(ws.chequear_por_lotes(items))
@@ -476,7 +477,7 @@ _ITEMS_DE_LA_LISTA = {
     "tata": ("Ta-Ta", "9335", "tatauymontevideo"),     # lote: está en otra sucursal, no en la suya
     "dorado": ("ElDorado", "105551", "eldoradouy2099"),  # su consulta falla → de a uno: precio nuevo
     "dorado2": ("ElDorado", "90839", "eldoradouy2099"),  # de a uno: está en otra sucursal
-    "pigalle": ("Pigalle", "777", None),               # sin lote → de a uno: no lo encontró
+    "loi": ("LOi", "777", None),                       # sin lote → de a uno: no lo encontró
 }
 
 
@@ -515,7 +516,7 @@ def _chequeo_entero(monkeypatch, aplicar=None):
             return ProductRecord(tienda="ElDorado", url="u", precio=180.0, sku=item.sku)
         if item.sku == "90839":
             return ws.NO_CARGADO
-        return None   # Pigalle: no lo encontró
+        return None   # LOi: no lo encontró
 
     async def explicar(*a, **kw):
         return "cambió el precio"
@@ -587,7 +588,7 @@ def _chequeo_entero(monkeypatch, aplicar=None):
 @con_base
 def test_el_chequeo_diario_por_lotes_y_uno_por_uno_terminan_igual(monkeypatch):
     estado, de_a_uno = _chequeo_entero(monkeypatch)
-    # Solo El Dorado (su consulta falló) y Pigalle (sin lote) se buscaron de a uno.
+    # Solo El Dorado (su consulta falló) y LOi (sin lote) se buscaron de a uno.
     assert de_a_uno == ["105551", "777", "90839"]
     # Lo que volvió en el lote y lo de a uno: precio nuevo, historial (con su
     # sucursal) y aviso.
@@ -596,7 +597,7 @@ def test_el_chequeo_diario_por_lotes_y_uno_por_uno_terminan_igual(monkeypatch):
     # «No está cargado en esta sucursal», por lote y de a uno: sin precio, sin aviso.
     assert estado["tata"] == estado["dorado2"] == (None, None, True, (), 0)
     # No está en ninguna, por lote y de a uno: chequeado, con su último precio.
-    assert estado["devoto"] == estado["pigalle"] == (100.0, None, True, (), 0)
+    assert estado["devoto"] == estado["loi"] == (100.0, None, True, (), 0)
 
 
 @con_base
@@ -613,4 +614,4 @@ def test_un_item_que_falla_no_corta_el_chequeo_de_los_demas(monkeypatch):
     assert de_a_uno == ["105551", "777", "90839"]
     assert estado["dorado"] == (180.0, None, True, ("eldoradouy2099",), 1)
     assert estado["tata"] == estado["dorado2"] == (None, None, True, (), 0)
-    assert estado["devoto"] == estado["pigalle"] == (100.0, None, True, (), 0)
+    assert estado["devoto"] == estado["loi"] == (100.0, None, True, (), 0)

@@ -81,6 +81,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import jsonl_scrapeo  # noqa: E402  (vive al lado; solo biblioteca estándar)
 import requests  # noqa: E402
+import verificar_precios  # noqa: E402  (vive al lado: la muestra del control de precios de los lunes)
 
 from app.services.scraper import eldorado_rest as eldorado  # noqa: E402
 from app.services.scraper import gdu_rest as gdu  # noqa: E402
@@ -129,7 +130,12 @@ class Salida:
       «error» o «limite» (LIMITE_PAGINAS).
     - extra: lo propio de cada cadena (GDU: de dónde salieron las sucursales y
       la cotización, las sucursales sin filas y las listas de precios que no
-      son ninguna sucursal conocida)."""
+      son ninguna sucursal conocida).
+
+    Y la muestra del control de precios de los lunes (verificar_precios.py, Ivan,
+    09/12/2026): 15 filas al azar de la sucursal de referencia, sorteadas
+    mientras se escriben, que al terminar bien quedan en muestra_<cadena>.json.
+    Así el control no vuelve a leer el JSONL (GDU son ~5 millones de filas)."""
 
     def __init__(self, carpeta: Path, cadena: str):
         self.cadena = cadena
@@ -138,6 +144,8 @@ class Salida:
         # procesador (el servidor tiene 0,1 CPU).
         gz = jsonl_scrapeo.comprimir()
         nombre = cadena.replace('/', '_')
+        self.muestra = verificar_precios.Muestra(refs=verificar_precios.referencias())
+        self._ruta_muestra = verificar_precios.archivo_de_muestra(carpeta, cadena)
         self.ruta = carpeta / f"{nombre}{jsonl_scrapeo.GZ if gz else jsonl_scrapeo.PLANO}"
         self._otra = carpeta / f"{nombre}{jsonl_scrapeo.PLANO if gz else jsonl_scrapeo.GZ}"
         self._tmp = self.ruta.with_name(self.ruta.name + ".tmp")
@@ -158,9 +166,11 @@ class Salida:
 
     def fila(self, **kw) -> None:
         kw.setdefault("bajado", datetime.now().isoformat(timespec="seconds"))
-        linea = json.dumps({c: kw.get(c) for c in COLUMNAS}, ensure_ascii=False)
+        fila = {c: kw.get(c) for c in COLUMNAS}
+        linea = json.dumps(fila, ensure_ascii=False)
         with self._lock:
             self._f.write(linea + "\n")
+            self.muestra.ofrecer(fila)
             self.n += 1
             if self.n % 5000 == 0:
                 self._f.flush()
@@ -194,6 +204,7 @@ class Salida:
         if exito and self.n > 0:
             os.replace(self._tmp, self.ruta)
             self._otra.unlink(missing_ok=True)  # que nadie lea el de otra corrida, el comprimido o no
+            self.muestra.guardar(self._ruta_muestra)  # la de este JSONL (si se corta, queda la del anterior)
         else:
             self._tmp.unlink(missing_ok=True)
             log.warning("%s: la corrida no terminó bien — queda el archivo anterior tal cual",
@@ -721,8 +732,8 @@ def bajar_loi(salida: Salida) -> None:
 
     def guardar(hits: list[dict]) -> None:
         for h in hits:
-            pid = str(h.get("product_sku") or h.get("product_id") or h.get("objectID"))
-            if pid in vistos:
+            pid = ls.sku_loi(h)  # el mismo código que la búsqueda en vivo y el chequeo diario
+            if not pid or pid in vistos:
                 continue
             vistos.add(pid)
             precios = ls.precio_loi(h)  # con la oferta por tiempo, si hay
@@ -1230,34 +1241,17 @@ def bajar_shopify(salida: Salida, cadena: str, base: str, limite_paginas: int | 
         for prod in productos:
             pid = prod.get("id") or prod.get("handle")
             productos_vistos.add(pid)
-            for v in prod.get("variants") or []:
-                try:
-                    precio = float(v.get("price"))
-                except (TypeError, ValueError):
-                    continue
+            # Cada variante con su SKU, su nombre y su precio como los da la
+            # búsqueda en vivo y el chequeo diario (live_search.registros_shopify):
+            # el mismo número en los tres (09/12/2026). CoverCompany, en dólares.
+            registros = ls.registros_shopify(prod, cadena, base)
+            if registros:
                 productos_con_precio.add(pid)
-                sku = v.get("sku") or str(v.get("id"))
-                if sku in escritos:
+            for rec in registros:
+                if rec.sku in escritos:
                     continue
-                escritos.add(sku)
-                try:
-                    lista = float(v.get("compare_at_price")) if v.get("compare_at_price") else None
-                except (TypeError, ValueError):
-                    lista = None
-                titulo = prod.get("title") or ""
-                if v.get("title") and v["title"].lower() != "default title":
-                    titulo = f"{titulo} - {v['title']}"
-                lista = lista if lista and lista > precio else None
-                moneda = "UYU"
-                if cadena == "CoverCompany":  # su página lo muestra en dólares
-                    precio, lista, moneda = ls.como_muestra_covercompany(precio, lista)
-                salida.fila(
-                    cadena=cadena, sku=sku, barcode=None,
-                    nombre=titulo, marca=prod.get("vendor"), categoria=prod.get("product_type"),
-                    precio=precio, precio_lista=lista,
-                    moneda=moneda, sucursales=1, sucursales_detalle="",
-                    url=f"{base}/products/{prod.get('handle')}",
-                )
+                escritos.add(rec.sku)
+                salida.fila(**_fila(rec))
                 total += 1
         pagina += 1
         time.sleep(0.1)
