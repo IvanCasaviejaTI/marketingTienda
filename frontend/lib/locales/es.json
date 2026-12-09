@@ -2101,6 +2101,42 @@
       "yMas_other": "Y {{n}} filas más.",
       "queHacer": "Si querés que entren, corregilas en el archivo y cargalo de nuevo. Si no, cargá el resto.",
       "ningunaSirve": "No queda ninguna fila para cargar: corregí el archivo y cargalo de nuevo."
+    },
+    "excel": {
+      "boton": "Descargar Excel",
+      "titulo": "Descargar en Excel",
+      "queTrae": "Las compras de cada cliente mes a mes, los totales de cada mes y la foto de cada cliente. El Excel se arma en tu computadora y no queda guardado en ningún lado. Es confidencial: no lo reenvíes.",
+      "desde": "Desde (mes)",
+      "desdeElPrincipio": "Desde el principio",
+      "hasta": "Hasta (sin incluir)",
+      "hastaElFinal": "Hasta el último mes cargado",
+      "trae": "Trae de {{desde}} a {{hasta}}{{aparte}}.",
+      "traeUnMes": "Trae solo {{mes}}{{aparte}}.",
+      "noEntra": " ({{mes}} no entra)",
+      "nada": "No hay compras cargadas en esos meses.",
+      "alReves": "«Desde» tiene que ser anterior a «Hasta».",
+      "fotoEntera": "La foto de cada cliente va siempre entera: está calculada con todos los meses cargados.",
+      "pidiendo": "Pidiendo los datos al servidor…",
+      "bajando_one": "Bajando… {{n}} fila",
+      "bajando_other": "Bajando… {{n}} filas",
+      "armando": "Armando el Excel…",
+      "noCierres": "No cierres esta pestaña hasta que termine. Con todos los meses puede tardar unos minutos.",
+      "cancelar": "Cancelar",
+      "cerrar": "Cerrar",
+      "listo": "Listo: «{{nombre}}» ({{mb}} MB).",
+      "seGuarda": "Se está guardando en tus descargas. Si no arrancó,",
+      "guardaloDesdeAca": "guardalo desde acá",
+      "probarDeNuevo": "Probar de nuevo",
+      "error": {
+        "sinConexion": "Se cortó la conexión mientras bajaba. Revisá que tengas internet y probá de nuevo.",
+        "sesion": "Tu sesión venció. Volvé a entrar a Core Tienda y probá de nuevo.",
+        "sinPermiso": "Tu usuario no tiene permiso para bajar los datos de Clientes VIP. Si lo necesitás, pedíselo a quien administra Core Tienda.",
+        "servidor": "El servidor no pudo mandar los datos ({{detalle}}). Probá de nuevo en un rato.",
+        "formato": "Los datos llegaron distintos de lo esperado ({{detalle}}). Recargá la página y probá de nuevo; si sigue pasando, avisale a quien administra Core Tienda.",
+        "memoria": "Tu navegador se quedó sin memoria para armar el Excel. Cerrá otras pestañas y probá de nuevo, o bajá menos meses con «Desde» y «Hasta».",
+        "navegador": "Este navegador no puede armar el Excel. Probá con Chrome, Edge o Firefox actualizados.",
+        "otro": "No se pudo armar el Excel ({{detalle}}). Probá de nuevo."
+      }
     }
   },
   "clara": {

@@ -61,6 +61,45 @@ def test_un_archivo_con_un_mes_que_todavia_no_llego_no_se_carga():
         vip.meses_de_carga(["2026-12"], hoy)
 
 
+def test_el_filtro_de_la_descarga_incluye_desde_y_no_hasta():
+    # Ivan (09/12/2026): «desde el inicio hasta el primero de enero de 2026» → hasta=2026-01.
+    assert vip.filtro_de_meses(None, None) == (None, None)
+    assert vip.filtro_de_meses("", "") == (None, None)
+    assert vip.filtro_de_meses(None, "2026-01") == (None, date(2026, 1, 1))
+    assert vip.filtro_de_meses("2025-03", "2026-01") == (date(2025, 3, 1), date(2026, 1, 1))
+    assert vip.filtro_de_meses("2025-12", None) == (date(2025, 12, 1), None)
+    for malo in ("2026-1", "2026-13", "2026-00", "enero", "2026-01-01", "26-01", "2026/01", " 2026-01", "1999-12"):
+        with pytest.raises(ValueError, match="«hasta» tiene que ser un mes con la forma AAAA-MM"):
+            vip.filtro_de_meses(None, malo)
+        with pytest.raises(ValueError, match="«desde» tiene que ser un mes con la forma AAAA-MM"):
+            vip.filtro_de_meses(malo, "2026-01")
+    # Desde igual o después de hasta (que no se incluye) no traería nada.
+    for desde, hasta in (("2026-01", "2026-01"), ("2026-02", "2026-01")):
+        with pytest.raises(ValueError, match="anterior a «hasta»"):
+            vip.filtro_de_meses(desde, hasta)
+
+
+def test_el_csv_rapido_es_igual_al_de_siempre():
+    """Cada columna elige su formato una vez (09/12/2026, por el servidor de
+    0,1 de CPU): con cualquier valor tiene que dar lo mismo que _celda, que es
+    lo que bajó siempre Valentina."""
+    from app.models.clientes_vip import VipCliente, VipClienteMes, VipMesDimension
+
+    textos = [None, "", "Carrasco", "=SUMA(A1)", "+1", "-Otros", "@raro", "\tTab", "\rRetorno", 'La "Barra";',
+              "dos\nrenglones", "'ya con apóstrofo", "Ñandú & <Cía>", "Almacén=4523;Bebidas=1200;Lácteos=800"]
+    por_tipo = {int: [None, 0, -500, 7, 2**40], str: textos,
+                date: [None, date(2025, 12, 1), date(2026, 1, 1), date(2025, 12, 15)]}
+    vistas = set()
+    for modelo in (VipClienteMes, VipMesDimension, VipCliente):
+        for col in modelo.__table__.c:
+            tipo = col.type.python_type
+            vistas.add(tipo)
+            formato = vip._formato_de(col)
+            for v in por_tipo[tipo]:
+                assert formato(v) == vip._celda(v), (modelo.__tablename__, col.name, v)
+    assert vistas == {int, str, date}
+
+
 # ---------------------------------------------------------------------------
 # La foto de cada cliente
 # ---------------------------------------------------------------------------
@@ -322,6 +361,71 @@ def test_valentina_baja_los_datos_publica_su_informe_y_anota_lo_que_aprende(comp
         for ruta in ("/clientes-vip/datos", "/clientes-vip/numeros", "/clientes-vip/memoria"):
             assert (await nadie.get(ruta)).status_code in (403, 404), ruta
             assert (await Cliente(d.http, d.a1).get(ruta)).status_code in (403, 404), ruta
+    correr(prueba)
+
+
+@_con_base
+def test_ivan_baja_hasta_un_mes_y_queda_anotado_con_el_filtro(compactaciones):
+    """Ivan (09/12/2026): «Bajame la lista de clientes VIP, toda la base de
+    datos, en un Excel que tenga la data desde el inicio hasta el primero de
+    enero de 2026». «hasta» no se incluye; la foto de cada cliente va entera.
+    Datos inventados."""
+    from app.models.audit_log import AuditLog
+
+    async def prueba(d):
+        emi = Cliente(d.http, await _persona(d, "Emi Excel", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        ivan = await _persona(d, "Ivan Excel", permisos=(vip.PERMISO_VER,))
+        mira = Cliente(d.http, ivan)
+        nadie = Cliente(d.http, await _persona(d, "Sin Excel"))
+        meses = ["2025-11", "2025-12", "2026-01", "2026-02"]
+        filas = [_fila(c, m, 1_000 * (k + 1)) for k, m in enumerate(meses) for c in (1, 2)]
+        dims = [{"mes": m, "dimension": "canal", "valor": "Tienda Inglesa", "venta": 2_000, "margen": 600,
+                 "unidades": 20, "tickets": 6, "clientes": 2} for m in meses]
+        await _cargar(emi, "inventado.csv", filas, dims)
+
+        async def meses_que_trae(tabla: str, **filtro) -> list[str]:
+            r = await mira.get("/clientes-vip/datos", params={"tabla": tabla, **filtro})
+            assert r.status_code == 200, r.text
+            columna = 1 if tabla == "clientes_mes" else 0
+            return [linea.split(";")[columna] for linea in r.text.strip().split("\n")[1:]]
+
+        assert await meses_que_trae("clientes_mes") == [m for m in meses for _ in (1, 2)]
+        # hasta=2026-01: diciembre entra entero y enero no.
+        assert await meses_que_trae("clientes_mes", hasta="2026-01") == ["2025-11", "2025-11", "2025-12", "2025-12"]
+        assert await meses_que_trae("dimensiones", hasta="2026-01") == ["2025-11", "2025-12"]
+        # «desde» entra; «hasta», no.
+        assert await meses_que_trae("clientes_mes", desde="2025-12", hasta="2026-02") == [
+            "2025-12", "2025-12", "2026-01", "2026-01"]
+        assert await meses_que_trae("clientes_mes", desde="2026-02") == ["2026-02", "2026-02"]
+        # La foto no tiene fecha: va entera con filtro o sin él.
+        foto = await mira.get("/clientes-vip/datos", params={"tabla": "clientes"})
+        assert foto.text.count("\n") == 3
+        assert (await mira.get("/clientes-vip/datos", params={"tabla": "clientes", "hasta": "2026-01"})).text == foto.text
+
+        # Un mes mal escrito o un rango al revés: 400, sin bajar nada.
+        for filtro in ({"hasta": "2026-1"}, {"hasta": "2026-13"}, {"desde": "enero"}, {"hasta": "2026-01-01"},
+                       {"desde": "2026-01", "hasta": "2026-01"}, {"desde": "2026-02", "hasta": "2025-12"}):
+            r = await mira.get("/clientes-vip/datos", params={"tabla": "clientes_mes", **filtro})
+            assert r.status_code == 400, (filtro, r.text)
+            assert "AAAA-MM" in r.json()["detail"] or "anterior a «hasta»" in r.json()["detail"], filtro
+        # Sin el permiso, nada, con filtro o sin él; la agencia, tampoco.
+        for c in (nadie, Cliente(d.http, d.a1)):
+            r = await c.get("/clientes-vip/datos", params={"tabla": "clientes_mes", "hasta": "2026-01"})
+            assert r.status_code in (403, 404)
+
+        # Queda anotado quién bajó qué y con qué filtro (en la foto no se aplica).
+        async with d.Sesion() as s:
+            registro = (await s.execute(
+                select(AuditLog).where(AuditLog.user_id == ivan.id).order_by(AuditLog.id))).scalars().all()
+        assert [(r.action, r.resource_id, r.details) for r in registro] == [
+            ("clientes_vip.datos.bajar", "clientes_mes", None),
+            ("clientes_vip.datos.bajar", "clientes_mes", {"hasta": "2026-01"}),
+            ("clientes_vip.datos.bajar", "dimensiones", {"hasta": "2026-01"}),
+            ("clientes_vip.datos.bajar", "clientes_mes", {"desde": "2025-12", "hasta": "2026-02"}),
+            ("clientes_vip.datos.bajar", "clientes_mes", {"desde": "2026-02"}),
+            ("clientes_vip.datos.bajar", "clientes", None),
+            ("clientes_vip.datos.bajar", "clientes", None),
+        ]
     correr(prueba)
 
 

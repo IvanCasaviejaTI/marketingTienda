@@ -2014,6 +2014,42 @@
       "yMas_other": "E mais {{n}} linhas.",
       "queHacer": "Para incluí-las, corrija no arquivo e carregue de novo. Se não, carregue o resto.",
       "ningunaSirve": "Não sobrou nenhuma linha para carregar: corrija o arquivo e carregue de novo."
+    },
+    "excel": {
+      "boton": "Baixar Excel",
+      "titulo": "Baixar em Excel",
+      "queTrae": "As compras de cada cliente mês a mês, os totais de cada mês e a foto de cada cliente. O Excel é montado no seu computador e não fica salvo em lugar nenhum. É confidencial: não o encaminhe.",
+      "desde": "Desde (mês)",
+      "desdeElPrincipio": "Desde o início",
+      "hasta": "Até (sem incluir)",
+      "hastaElFinal": "Até o último mês carregado",
+      "trae": "Traz de {{desde}} a {{hasta}}{{aparte}}.",
+      "traeUnMes": "Traz só {{mes}}{{aparte}}.",
+      "noEntra": " ({{mes}} não entra)",
+      "nada": "Não há compras carregadas nesses meses.",
+      "alReves": "“Desde” tem que ser anterior a “Até”.",
+      "fotoEntera": "A foto de cada cliente vai sempre inteira: é calculada com todos os meses carregados.",
+      "pidiendo": "Pedindo os dados ao servidor…",
+      "bajando_one": "Baixando… {{n}} linha",
+      "bajando_other": "Baixando… {{n}} linhas",
+      "armando": "Montando o Excel…",
+      "noCierres": "Não feche esta aba até terminar. Com todos os meses pode levar alguns minutos.",
+      "cancelar": "Cancelar",
+      "cerrar": "Fechar",
+      "listo": "Pronto: “{{nombre}}” ({{mb}} MB).",
+      "seGuarda": "Está sendo salvo nos seus downloads. Se não começou,",
+      "guardaloDesdeAca": "salve daqui",
+      "probarDeNuevo": "Tentar de novo",
+      "error": {
+        "sinConexion": "A conexão caiu enquanto baixava. Confira sua internet e tente de novo.",
+        "sesion": "Sua sessão expirou. Entre de novo no Core Tienda e tente de novo.",
+        "sinPermiso": "Seu usuário não tem permissão para baixar os dados de Clientes VIP. Se precisar, peça a quem administra o Core Tienda.",
+        "servidor": "O servidor não conseguiu enviar os dados ({{detalle}}). Tente de novo daqui a pouco.",
+        "formato": "Os dados chegaram diferentes do esperado ({{detalle}}). Recarregue a página e tente de novo; se continuar, avise quem administra o Core Tienda.",
+        "memoria": "Seu navegador ficou sem memória para montar o Excel. Feche outras abas e tente de novo, ou baixe menos meses com “Desde” e “Até”.",
+        "navegador": "Este navegador não consegue montar o Excel. Tente com Chrome, Edge ou Firefox atualizados.",
+        "otro": "Não foi possível montar o Excel ({{detalle}}). Tente de novo."
+      }
     }
   },
   "clara": {

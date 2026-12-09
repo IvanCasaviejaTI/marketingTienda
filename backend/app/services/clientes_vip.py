@@ -33,7 +33,9 @@ from __future__ import annotations
 import logging
 import re
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import date, datetime, timezone
+from functools import lru_cache
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -541,6 +543,34 @@ TABLAS_CSV = {
     "dimensiones": (VipMesDimension, COLUMNAS_DIMENSIONES, (VipMesDimension.mes, VipMesDimension.dimension)),
     "clientes": (VipCliente, COLUMNAS_CLIENTES, (VipCliente.id_cliente,)),
 }
+# Las tablas con mes, que «desde» y «hasta» filtran. La foto de cada cliente
+# (vip_clientes) no tiene fecha: va siempre entera.
+MES_DE_TABLA = {"clientes_mes": VipClienteMes.mes, "dimensiones": VipMesDimension.mes}
+
+
+def filtro_de_meses(desde: str | None, hasta: str | None) -> tuple[date | None, date | None]:
+    """«desde» y «hasta» de /clientes-vip/datos (AAAA-MM), como meses. Pura.
+
+    «desde» se incluye y «hasta» no: hasta=2026-01 trae de lo primero que haya
+    a diciembre de 2025 (Ivan, 09/12/2026: «desde el inicio hasta el primero
+    de enero de 2026»). Vacíos, no filtran. ValueError con el motivo si un mes
+    no se entiende o si «desde» no es anterior a «hasta» (no traería nada).
+    """
+    def leer(nombre: str, texto: str | None) -> date | None:
+        if not texto:
+            return None
+        try:
+            return mes_de(texto)
+        except ValueError:
+            raise ValueError(f"«{nombre}» tiene que ser un mes con la forma AAAA-MM, por ejemplo 2026-01") from None
+
+    d, h = leer("desde", desde), leer("hasta", hasta)
+    if d and h and d >= h:
+        raise ValueError("«desde» tiene que ser anterior a «hasta», que no se incluye: así no trae ningún mes")
+    return d, h
+
+
+_FORMULA = ("=", "+", "-", "@", "\t", "\r")
 
 
 def _celda(v) -> str:
@@ -552,26 +582,64 @@ def _celda(v) -> str:
     # Un texto que empieza con = + - @ Excel lo toma como fórmula al abrir el
     # CSV: se le antepone un apóstrofo (revisión de seguridad, 03/12/2026).
     # Solo a textos: los números negativos quedan como están.
-    if isinstance(v, str) and t[:1] in ("=", "+", "-", "@", "\t", "\r"):
+    if isinstance(v, str) and t[:1] in _FORMULA:
         t = "'" + t
     return '"' + t.replace('"', '""') + '"' if any(c in t for c in (";", '"', "\n")) else t
 
 
-async def csv_de(db: AsyncSession, tabla: str):
-    """Una tabla entera en CSV (separado por ;), de a pedazos para no llenar la memoria."""
+# Lo mismo que _celda, elegido una vez por columna y no preguntado en cada
+# celda (09/12/2026). El servidor tiene 0,1 de CPU: 1,5 millones de filas de
+# clientes_mes eran ~60 s de CPU (unos 10 minutos allá); así, ~15 s. Lo cuida
+# test_el_csv_rapido_es_igual_al_de_siempre.
+
+def _entero_csv(v) -> str:
+    return "" if v is None else str(v)
+
+
+def _texto_csv(v) -> str:
+    if v is None:
+        return ""
+    if v[:1] in _FORMULA:
+        v = "'" + v
+    if ";" in v or '"' in v or "\n" in v:
+        return '"' + v.replace('"', '""') + '"'
+    return v
+
+
+@lru_cache(maxsize=512)
+def _fecha_csv(v) -> str:
+    # Son meses: unos pocos distintos en toda la tabla.
+    return _celda(v)
+
+
+def _formato_de(columna) -> Callable[[object], str]:
+    try:
+        tipo = columna.type.python_type
+    except NotImplementedError:
+        return _celda
+    return {int: _entero_csv, str: _texto_csv, date: _fecha_csv}.get(tipo, _celda)
+
+
+async def csv_de(db: AsyncSession, tabla: str, desde: date | None = None, hasta: date | None = None):
+    """Una tabla entera en CSV (separado por ;), de a pedazos para no llenar la
+    memoria. Con «desde» (incluido) o «hasta» (sin incluir), solo esos meses en
+    las tablas que tienen mes (MES_DE_TABLA): la foto va entera."""
     modelo, columnas, orden = TABLAS_CSV[tabla]
     salto = "\n"
     yield ";".join(columnas) + salto
-    cols = [getattr(modelo, c) for c in columnas]
-    resultado = await db.stream(select(*cols).order_by(*orden).execution_options(yield_per=5000))
-    lote = []
-    async for fila in resultado:
-        lote.append(";".join(_celda(v) for v in fila))
-        if len(lote) >= 5000:
-            yield salto.join(lote) + salto
-            lote = []
-    if lote:
-        yield salto.join(lote) + salto
+    cols = [modelo.__table__.c[c] for c in columnas]
+    formatos = [_formato_de(c) for c in cols]
+    consulta = select(*cols).order_by(*orden)
+    mes = MES_DE_TABLA.get(tabla)
+    if mes is not None and desde is not None:
+        consulta = consulta.where(mes >= desde)
+    if mes is not None and hasta is not None:
+        consulta = consulta.where(mes < hasta)
+    resultado = await db.stream(consulta.execution_options(yield_per=5000))
+    # De a tandas de 5.000 (yield_per), no fila por fila: cada fila pedida
+    # suelta es un salto de greenlet, y eso solo era la mitad del tiempo.
+    async for tanda in resultado.partitions():
+        yield salto.join([";".join([f(v) for f, v in zip(formatos, fila)]) for fila in tanda]) + salto
 
 
 def ahora() -> datetime:
