@@ -20,8 +20,8 @@ from __future__ import annotations
 import io
 from collections import defaultdict
 
-from sqlalchemy import case, func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import Float, String, bindparam, case, func, select
+from sqlalchemy.dialects.postgresql import ARRAY, insert
 
 from app.models.ficha_cadena import FichaCadena
 
@@ -44,6 +44,7 @@ COMO_SE_CONFIRMO = {
     "revisar": "Para revisar", "parecido": "Por parecido (sin confirmar)",
 }
 LOTE = 1000   # filas por INSERT
+_COLUMNAS = ("ti_sku", "grupo", "codigo", "nombre", "url", "barcode", "como", "coincidencia")
 
 
 def grupo_de(tienda: str) -> str:
@@ -92,7 +93,15 @@ async def anotar(db, filas: list[dict]) -> int:
             unicas[clave] = f
     valores = list(unicas.values())
     for desde in range(0, len(valores), LOTE):
-        sentencia = insert(FichaCadena).values(valores[desde:desde + LOTE])
+        # Columna por columna (unnest): armar un VALUES de mil filas le
+        # llevaba a Python 0,5 s por cada 1.500 filas; así, casi nada (la
+        # carga del archivo de relaciones, 09/12/2026).
+        tanda = valores[desde:desde + LOTE]
+        origen = func.unnest(*(
+            bindparam(None, [f[c] for f in tanda], type_=ARRAY(Float if c == "coincidencia" else String))
+            for c in _COLUMNAS
+        )).table_valued(*_COLUMNAS).render_derived()
+        sentencia = insert(FichaCadena).from_select(_COLUMNAS, select(*(origen.c[c] for c in _COLUMNAS)))
         nuevo = sentencia.excluded
         await db.execute(sentencia.on_conflict_do_update(
             constraint="uq_fichas_cadenas_sku_grupo",

@@ -3,8 +3,8 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import * as XLSX from "xlsx";
 import {
-  relacionadosApi, watchlistApi, type BusquedaEnListas, type ListaLiviana, type ProductosDeLista, type Relacion,
-  type WatchlistConItems,
+  relacionadosApi, watchlistApi, type BusquedaEnListas, type CargaDeArchivo, type ListaLiviana, type ProductosDeLista,
+  type Relacion, type WatchlistConItems,
 } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
@@ -22,6 +22,7 @@ import {
   separarListas, tieneSinRelacion,
 } from "@/lib/precios/livianas";
 import { linkDeTienda } from "@/lib/precios/productosTi";
+import { partirArchivo, sumarCargas, TOPE_BYTES, type CargaEnPartes } from "@/lib/precios/cargaEnPartes";
 import { CadenaBadge } from "@/components/precios/cadenaConfig";
 import CompartirListaModal from "@/components/precios/CompartirListaModal";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
@@ -94,6 +95,10 @@ export default function ListasMonitoreoPage() {
   const esAdmin = hasPermission(currentUser, "platform.admin");
   const [listaDelArchivo, setListaDelArchivo] = useState("Piloto relacionados");
   const [cargandoArchivo, setCargandoArchivo] = useState(false);
+  // Uno grande va en partes (lib/precios/cargaEnPartes.ts): cuál se está
+  // mandando y, si una falla, desde dónde se retoma.
+  const [avanceArchivo, setAvanceArchivo] = useState<{ parte: number; partes: number } | null>(null);
+  const [cargaCortada, setCargaCortada] = useState<CargaEnPartes<CargaDeArchivo> | null>(null);
   const archivoRef = useRef<HTMLInputElement>(null);
   const barraDeTabs = useRef<HTMLDivElement>(null);
   // Los productos que cambiaron de precio desde este día van primero y
@@ -307,10 +312,50 @@ export default function ListasMonitoreoPage() {
     }
   }
 
+  // «Cargar relaciones (archivo)» (Ivan, 09/12/2026): uno grande (el de más de
+  // 8.000 productos) va en partes, una detrás de otra, con el avance en el botón.
   async function cargarArchivo(archivo: File) {
+    if (archivoRef.current) archivoRef.current.value = "";
+    if (archivo.size > TOPE_BYTES) {
+      toast.error(t("precios.relacionados.archivoGrande"));
+      return;
+    }
+    let partido: ReturnType<typeof partirArchivo>;
+    try {
+      partido = partirArchivo(await archivo.text());
+    } catch {
+      toast.error(t("precios.relacionados.errorArchivo"));
+      return;
+    }
+    if (!partido.ok) {
+      toast.error(t("precios.relacionados.archivoMuchos"));
+      return;
+    }
+    // Uno chico va tal cual, en un solo pedido, como siempre.
+    const partes = partido.partes.length === 1
+      ? [archivo]
+      : partido.partes.map((texto) => new Blob([texto], { type: "application/json" }));
+    await seguirCarga({ partes, lista: listaDelArchivo.trim() || "Piloto relacionados", hechas: 0, acumulado: null });
+  }
+
+  /** Manda las partes que faltan, en orden. Si una falla, lo cargado queda
+   *  guardado y se puede retomar desde esa (cargar dos veces lo mismo no
+   *  duplica nada). */
+  async function seguirCarga(carga: CargaEnPartes<CargaDeArchivo>) {
+    const total = carga.partes.length;
+    let { hechas, acumulado } = carga;
+    setCargaCortada(null);
     setCargandoArchivo(true);
     try {
-      const { data } = await relacionadosApi.cargarArchivo(archivo, listaDelArchivo.trim() || "Piloto relacionados");
+      while (hechas < total) {
+        setAvanceArchivo({ parte: hechas + 1, partes: total });
+        const { data } = await relacionadosApi.cargarArchivo(carga.partes[hechas], carga.lista, {
+          parte: hechas + 1, partes: total, paraRevisarAntes: acumulado?.para_revisar ?? 0,
+        });
+        acumulado = sumarCargas(acumulado, data);
+        hechas += 1;
+      }
+      const data = acumulado!;
       toast.success(t("precios.relacionados.archivoCargado", { relaciones: data.relaciones, lista: data.lista_nombre }));
       if (data.quitados) toast.info(t("precios.relacionados.archivoQuitados", { count: data.quitados }));
       if (data.para_revisar) toast.warning(t("precios.relacionados.archivoParaRevisar", { count: data.para_revisar }));
@@ -320,9 +365,13 @@ export default function ListasMonitoreoPage() {
       await recargar([data.watchlist_id]);
     } catch (e) {
       toast.error(extractErrorDetail(e, t("precios.relacionados.errorArchivo")));
+      if (total > 1) {
+        setCargaCortada({ ...carga, hechas, acumulado });
+        if (acumulado) void recargar([acumulado.watchlist_id]);
+      }
     } finally {
       setCargandoArchivo(false);
-      if (archivoRef.current) archivoRef.current.value = "";
+      setAvanceArchivo(null);
     }
   }
 
@@ -646,11 +695,35 @@ export default function ListasMonitoreoPage() {
           <button
             onClick={() => archivoRef.current?.click()}
             disabled={cargandoArchivo}
-            className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-brand-600/10 text-brand-700 dark:text-brand-300 hover:bg-brand-600/20 transition-colors shrink-0 disabled:opacity-40"
+            className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-brand-600/10 text-brand-700 dark:text-brand-300 hover:bg-brand-600/20 transition-colors shrink-0 disabled:cursor-wait"
           >
             {cargandoArchivo ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-            {cargandoArchivo ? t("precios.relacionados.cargandoArchivo") : t("precios.relacionados.cargarArchivo")}
+            {!cargandoArchivo
+              ? t("precios.relacionados.cargarArchivo")
+              : avanceArchivo && avanceArchivo.partes > 1
+                ? t("precios.relacionados.cargandoParte", avanceArchivo)
+                : t("precios.relacionados.cargandoArchivo")}
           </button>
+          {cargaCortada && !cargandoArchivo && (
+            <div className="w-full flex items-center gap-2 flex-wrap" role="status">
+              <p className="text-xs text-amber-700 dark:text-amber-300">
+                {t("precios.relacionados.archivoCortado", { parte: cargaCortada.hechas + 1, partes: cargaCortada.partes.length })}
+              </p>
+              <button
+                onClick={() => seguirCarga(cargaCortada)}
+                className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-brand-600 text-white hover:bg-brand-700 transition-colors shrink-0"
+              >
+                <RotateCcw size={13} />
+                {t("precios.relacionados.retomarArchivo", { parte: cargaCortada.hechas + 1 })}
+              </button>
+              <button
+                onClick={() => setCargaCortada(null)}
+                className="text-xs px-2 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+              >
+                {t("precios.relacionados.descartarArchivo")}
+              </button>
+            </div>
+          )}
           <p className="w-full text-[11px] text-slate-400">{t("precios.relacionados.cargarArchivoAyuda")}</p>
         </div>
       )}

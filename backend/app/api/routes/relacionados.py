@@ -21,7 +21,8 @@ mira solo si la persona tiene ai.dona_tina; si no, queda el porcentaje.
   GET    /relacionados/sucursales?tienda= — las sucursales de una cadena (para el selector)
   GET    /relacionados/items/{id}/sucursal/{suc} — el precio en esa sucursal, en vivo (con caché)
   POST   /relacionados/cargar-archivo     — «Cargar relaciones (archivo)»: las propuestas de la
-                                            corrida masiva a una lista (solo platform.admin)
+                                            corrida masiva a una lista (solo platform.admin; los
+                                            archivos grandes llegan en partes)
 """
 import asyncio
 import logging
@@ -44,7 +45,7 @@ from app.models.user import User
 from app.models.watchlist import Watchlist
 from app.models.watchlist_item import WatchlistItem
 from app.models.watchlist_share import WatchlistShare
-from app.services import avisos_de_listas, fichas, productos_ti
+from app.services import avisos_de_listas, carga_de_relaciones, fichas, productos_ti
 from app.services import relacionados as rel_svc
 from app.services.ai_usage_service import resumir_usage
 
@@ -58,6 +59,7 @@ ESPERA_ACTUALIZAR = timedelta(minutes=5)  # si se chequearon hace menos, no se v
 LISTA_DEL_ARCHIVO = "Piloto relacionados"
 TOPE_ARCHIVO_BYTES = 15 * 1024 * 1024    # el piloto de 500 productos pesa ~0,5 MB
 TOPE_ARCHIVO_RELACIONES = 20_000         # productos de Tienda por archivo
+TOPE_PARTES = 1000                       # partes en que la pantalla manda un archivo
 
 
 def _solo_web(v: Optional[str]) -> Optional[str]:
@@ -347,23 +349,34 @@ async def guardar(
 
 
 @router.post("/cargar-archivo", status_code=201)
-@limiter.limit("5/minute")
+@limiter.limit("30/minute")   # un archivo grande llega en partes, una detrás de otra
 async def cargar_archivo(
     request: Request,
     archivo: UploadFile = File(...),
     lista: str = Form(LISTA_DEL_ARCHIVO, max_length=120),
+    parte: int = Form(1, ge=1, le=TOPE_PARTES),
+    partes: int = Form(1, ge=1, le=TOPE_PARTES),
+    para_revisar_antes: int = Form(0, ge=0, le=TOPE_ARCHIVO_RELACIONES * TOPE_PRODUCTOS),
     current_user: User = Depends(require_permission("platform.admin")),
     db: AsyncSession = Depends(get_db),
 ):
     """«Cargar relaciones (archivo)»: las relaciones que propuso la corrida
     masiva (scripts/relacionar_todo.py, propuestas.jsonl) entran a una lista
-    del administrador con la misma función que guarda el botón, así que
+    del administrador con las mismas reglas que guarda el botón, así que
     cargar dos veces el mismo archivo no duplica nada. Las «para revisar»
     (Doña Tina dijo que sí sin ver las dos fotos) quedan marcadas así. Las
     líneas «quitar» sacan de la lista (y de la ficha) los pares que una
     revisión con las fotos dijo que están mal (rel_svc.pares_a_quitar). Si
     una línea trae `cantidad`, son las unidades de ese producto de Tienda en
-    el surtido (la primera válida de sus líneas; sin ella, no se toca)."""
+    el surtido (la primera válida de sus líneas; sin ella, no se toca).
+
+    Se guarda en lote (app/services/carga_de_relaciones.py). Un archivo
+    grande la pantalla lo manda en `partes` (cada producto de Tienda entero en
+    una; las líneas «quitar», en la última): cada parte es su propia
+    transacción y el aviso de las «para revisar» sale una sola vez, en la
+    última, con las de las partes anteriores (`para_revisar_antes`)."""
+    if parte > partes:
+        raise HTTPException(status_code=400, detail="La parte no puede ser mayor que la cantidad de partes.")
     datos = await archivo.read(TOPE_ARCHIVO_BYTES + 1)
     if len(datos) > TOPE_ARCHIVO_BYTES:
         raise HTTPException(status_code=413, detail="El archivo es demasiado grande (máximo 15 MB).")
@@ -383,7 +396,8 @@ async def cargar_archivo(
                 continue
             # La cantidad es del producto de Tienda, no de este: Elegido no la conoce.
             validos.setdefault(sku, []).append({**elegido, "cantidad": fila.get("cantidad")})
-    if not validos and not a_quitar:
+    if not validos and not a_quitar and partes == 1:
+        # En un archivo en partes, una puede traer solo líneas malas: se cuentan y se sigue.
         raise HTTPException(status_code=400, detail="El archivo no trae relaciones que se puedan cargar.")
     if len(validos) > TOPE_ARCHIVO_RELACIONES:
         raise HTTPException(status_code=400, detail=f"Son más de {TOPE_ARCHIVO_RELACIONES:,} productos: partilo en varios archivos.")
@@ -407,26 +421,12 @@ async def cargar_archivo(
         except Exception as exc:
             logger.warning("relacionados: carga en la sucursal de la lista %s — %s", lista_db.id, exc)
             raise HTTPException(status_code=502, detail="Una cadena no contestó. Probá de nuevo en un rato.")
-    relaciones = productos = para_revisar = 0
-    no_estan: list[str] = []
-    for sku, elegidos in validos.items():
-        p = cat.por_sku.get(productos_ti.normalizar_sku(sku))
-        if not p:
-            no_estan.append(sku)
-            continue
-        cantidad = rel_svc.cantidad_de(elegidos)
-        elegidos = elegidos[:TOPE_PRODUCTOS]
-        await rel_svc.guardar_relacion(db, lista_db, p, productos=elegidos, user_id=current_user.id, cantidad=cantidad)
-        relaciones += 1
-        productos += len(elegidos)
-        para_revisar += sum(1 for e in elegidos if e.get("como") == "revisar")
-    # Al final: si una revisión dijo que un par está mal, eso manda.
-    por_sku_real: dict[str, set[tuple[str, str]]] = {}
-    for sku, pares in a_quitar.items():
-        p = cat.por_sku.get(productos_ti.normalizar_sku(sku))
-        por_sku_real.setdefault(p.sku if p else sku, set()).update(pares)
-    quitados = await rel_svc.quitar_pares(db, lista_db, por_sku_real)
-    if para_revisar:
+    # Las propuestas SKU por SKU y, al final, las líneas «quitar»: si una
+    # revisión dijo que un par está mal, eso manda.
+    plan = await carga_de_relaciones.cargar(db, lista_db, validos, a_quitar, cat, user_id=current_user.id,
+                                            tope_por_relacion=TOPE_PRODUCTOS)
+    para_revisar = para_revisar_antes + plan.para_revisar
+    if para_revisar and parte == partes:
         # A quien cargó, en la campanita: cuántas y en qué lista.
         db.add(Notificacion(
             user_id=current_user.id, tipo=rel_svc.ORIGEN_PARA_REVISAR, origen_tipo=rel_svc.ORIGEN_PARA_REVISAR,
@@ -436,14 +436,15 @@ async def cargar_archivo(
                      + " para revisar: Doña Tina no pudo ver las dos fotos. Están marcadas «para revisar» "
                        "en Listas de monitoreo › Relacionadas."),
         ))
-    _auditar(db, request, current_user, {"cargar_archivo": lista_db.id, "relaciones": relaciones,
-                                          "productos": productos, "no_estan": len(no_estan), "invalidas": invalidas,
-                                          "quitados": quitados})
+    _auditar(db, request, current_user, {"cargar_archivo": lista_db.id, "relaciones": plan.relaciones,
+                                          "productos": plan.productos, "no_estan": len(plan.no_estan),
+                                          "invalidas": invalidas, "quitados": plan.quitados,
+                                          **({"parte": parte, "partes": partes} if partes > 1 else {})})
     await db.commit()
     return {
-        "watchlist_id": lista_db.id, "lista_nombre": lista_db.nombre, "relaciones": relaciones,
-        "productos": productos, "para_revisar": para_revisar, "invalidas": invalidas,
-        "no_estan": no_estan[:50], "cantidad_no_estan": len(no_estan), "quitados": quitados,
+        "watchlist_id": lista_db.id, "lista_nombre": lista_db.nombre, "relaciones": plan.relaciones,
+        "productos": plan.productos, "para_revisar": plan.para_revisar, "invalidas": invalidas,
+        "no_estan": plan.no_estan[:50], "cantidad_no_estan": len(plan.no_estan), "quitados": plan.quitados,
     }
 
 

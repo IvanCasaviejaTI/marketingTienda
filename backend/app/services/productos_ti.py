@@ -36,6 +36,7 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from functools import lru_cache
 from typing import Callable, Iterable
 
 import requests
@@ -113,11 +114,21 @@ class Catalogo:
 
 # ── Lectura del feed ──────────────────────────────────────────────────────────
 
-def normalizar(texto: str) -> str:
+def _normalizar(texto: str) -> str:
     """Minúsculas, sin tildes y solo letras y números: «Piña COLET» → «pina colet»."""
     t = unicodedata.normalize("NFKD", (texto or "").lower())
     t = "".join(c for c in t if not unicodedata.combining(c))
     return " ".join(re.sub(r"[^a-z0-9]+", " ", t).split())
+
+
+@lru_cache(maxsize=4096)
+def normalizar(texto: str) -> str:
+    """_normalizar, con memoria de los últimos nombres: el porcentaje de un par
+    (relacionados.puntaje) normaliza los mismos dos nombres unas quince veces,
+    y con esto «Cargar relaciones (archivo)» calcula los porcentajes en la
+    mitad de tiempo (Ivan, 09/12/2026). Leer el catálogo, donde todos son
+    distintos, usa _normalizar."""
+    return _normalizar(texto)
 
 
 def normalizar_sku(texto: str) -> str:
@@ -191,7 +202,7 @@ def leer_catalogo(lineas: Iterable[str], ahora: datetime | None = None) -> Catal
             precio=precio,
             oferta=oferta,
             foto=archivo_de_foto(fila[i["foto"]]),
-            clave=normalizar(nombre),
+            clave=_normalizar(nombre),
             gtin=gtin,
             marca=marca,
         )
