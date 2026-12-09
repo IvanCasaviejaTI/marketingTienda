@@ -637,6 +637,15 @@ def _foto_de_jsonld(html: str, sku: str | None = None) -> str | None:
     return None
 _UA_TIENDA = "CoreTienda/1.0"  # Cloudflare, delante de las fotos de Tienda, rechaza al de python
 _AGENTE_WEB = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+_HOST_ELECTROHOGAR = "electrohogar.uy"
+_HOST_COVER = "covercompany.com.uy"
+_HOST_TATA = "www.tata.com.uy"
+# El agente con el que se le pide a un servidor si no se dice otro (si no está
+# acá, el de materiales.py, de Chrome). Electrohogar (09/12/2026): su firewall
+# corta la conexión si llega uno de Chrome sin el resto de lo que manda un
+# navegador, en la página, en su API y hasta en las fotos; al de la plataforma
+# lo deja pasar.
+_AGENTE_DEL_SERVIDOR = {_HOST_ELECTROHOGAR: _UA_TIENDA}
 _cache_fotos: OrderedDict[str, tuple[float, str | None]] = OrderedDict()
 _TOPE_CACHE_FOTOS = 3000
 _VIGENCIA_FOTO_SEG = 24 * 3600
@@ -646,15 +655,22 @@ _VIGENCIA_FOTO_SEG = 24 * 3600
 # de FarmaShop contesta 429 («demasiados pedidos») y se quedaban sin foto. Si
 # igual contesta 429, se espera y se prueba una vez más.
 POR_SERVIDOR = 2
+# Electrohogar y Cover Company van de a uno (09/12/2026): con pedidos
+# seguidos, el firewall de Electrohogar corta (403, 429 o 503) y Cover Company
+# contesta 429. Si cortan, se espera sin soltar el turno (mientras tanto nadie
+# más les pide nada) y se prueba de nuevo, hasta INTENTOS_DE_A_UNO veces.
+DE_A_UNO = {_HOST_ELECTROHOGAR: frozenset({403, 429, 503}), _HOST_COVER: frozenset({429})}
+INTENTOS_DE_A_UNO = 4
 _semaforos: dict[tuple[int, str], asyncio.Semaphore] = {}
 
 
 def _turno(url: str) -> asyncio.Semaphore:
-    clave = (id(asyncio.get_running_loop()), urlsplit(url).netloc)
+    host = urlsplit(url).netloc
+    clave = (id(asyncio.get_running_loop()), host)
     if clave not in _semaforos:
         if len(_semaforos) > 200:
             _semaforos.clear()
-        _semaforos[clave] = asyncio.Semaphore(POR_SERVIDOR)
+        _semaforos[clave] = asyncio.Semaphore(1 if host in DE_A_UNO else POR_SERVIDOR)
     return _semaforos[clave]
 
 
@@ -672,26 +688,35 @@ async def _bajar(url: str, tope: int, agente: str | None = None, json_cuerpo: di
     """Baja algo de internet con los cuidados de los links de las entregas
     (materiales.py: solo servidores públicos, redirecciones controladas,
     tope de tamaño). Con `json_cuerpo`, es un POST. None si no se pudo. Si
-    el servidor contesta 429, espera un poco y prueba una vez más. Se
-    reemplaza en las pruebas."""
+    el servidor contesta 429, espera un poco y prueba una vez más (los de
+    DE_A_UNO, como dice ahí). Se reemplaza en las pruebas."""
     from app.services import materiales
 
+    host = urlsplit(url).netloc
+    agente = agente or _AGENTE_DEL_SERVIDOR.get(host)
     cabeceras = {"User-Agent": agente} if agente else {}
     if json_cuerpo is not None:
         cabeceras["Content-Type"] = "application/json"
+
+    async def pedir():
+        async with materiales.cliente_http() as cliente:
+            return await materiales._pedir(
+                cliente, "POST" if json_cuerpo is not None else "GET", url, tope=tope,
+                json_cuerpo=json_cuerpo, cabeceras=cabeceras or None,
+            )
+
     try:
-        for intento in range(2):
-            async with _turno(url):
-                async with materiales.cliente_http() as cliente:
-                    r = await materiales._pedir(
-                        cliente, "POST" if json_cuerpo is not None else "GET", url, tope=tope,
-                        json_cuerpo=json_cuerpo, cabeceras=cabeceras or None,
-                    )
-            # Con «cf-mitigated» es el desafío anti-robots de Cloudflare, no
-            # un «esperá un poco»: insistir no sirve.
-            if r.estado != 429 or intento or r.cabeceras.get("cf-mitigated"):
-                break
-            await asyncio.sleep(_espera_429(r.cabeceras.get("retry-after")))
+        if host in DE_A_UNO:
+            r = await _de_a_uno(url, pedir, DE_A_UNO[host])
+        else:
+            for intento in range(2):
+                async with _turno(url):
+                    r = await pedir()
+                # Con «cf-mitigated» es el desafío anti-robots de Cloudflare, no
+                # un «esperá un poco»: insistir no sirve.
+                if r.estado != 429 or intento or r.cabeceras.get("cf-mitigated"):
+                    break
+                await asyncio.sleep(_espera_429(r.cabeceras.get("retry-after")))
         if r.estado != 200:
             log.info("relacionados: %s contestó %s", url[:120], r.estado)
             return None
@@ -699,6 +724,20 @@ async def _bajar(url: str, tope: int, agente: str | None = None, json_cuerpo: di
     except Exception as exc:
         log.info("relacionados: no se pudo bajar %s — %s", url[:120], exc)
         return None
+
+
+async def _de_a_uno(url: str, pedir: Callable[[], Awaitable], cortes: frozenset[int]):
+    """Un pedido a un servidor de DE_A_UNO, con el turno tomado de punta a
+    punta: si corta, se espera y se prueba de nuevo, y mientras tanto nadie
+    más le pide nada."""
+    async with _turno(url):
+        for _ in range(INTENTOS_DE_A_UNO - 1):
+            r = await pedir()
+            if r.estado not in cortes or r.cabeceras.get("cf-mitigated"):
+                return r
+            log.info("relacionados: %s cortó (%s); se espera y se prueba de nuevo", url[:120], r.estado)
+            await asyncio.sleep(_espera_429(r.cabeceras.get("retry-after")))
+        return await pedir()
 
 
 def _es_link_web(url: str | None) -> bool:
@@ -743,11 +782,71 @@ async def _foto_de_magento(url: str, sku: str | None, nombre: str | None) -> str
     return None
 
 
+async def _foto_de_woocommerce(url: str, sku: str) -> str | None:
+    """Electrohogar (WooCommerce): la da su API de la tienda, la misma del
+    buscador, con el número del producto (el SKU de la plataforma): unos 5 KB
+    en vez de la página entera."""
+    partes = urlsplit(url)
+    datos = await _bajar(f"{partes.scheme}://{partes.netloc}/wp-json/wc/store/products/{sku}", 300_000)
+    if not datos:
+        return None
+    try:
+        return json.loads(datos)["images"][0]["src"]
+    except Exception:
+        return None
+
+
+async def _foto_de_shopify(url: str) -> str | None:
+    """Cover Company (Shopify): la página tiene la foto, pero con pedidos
+    seguidos contesta 429. Lo más liviano que la trae es «<link del
+    producto>.js» (unos 5 KB): la principal, en featured_image
+    («//cdn.shopify.com/…», sin el «https:», que se agrega en
+    foto_de_publicacion)."""
+    partes = urlsplit(url)
+    datos = await _bajar(f"{partes.scheme}://{partes.netloc}{partes.path.rstrip('/')}.js", 1_000_000)
+    if not datos:
+        return None
+    try:
+        foto = json.loads(datos).get("featured_image")
+    except Exception:
+        return None
+    return foto if isinstance(foto, str) else None
+
+
+async def _foto_del_buscador_de_tata(sku: str | None) -> str | None:
+    """Ta-Ta: hay productos que salen en su buscador pero cuya página da 404
+    (las lentejas Río de la Plata, sku 8561, 09/12/2026). La foto sale del
+    mismo buscador, el de Buscar precios, en la sucursal de referencia."""
+    if not sku:
+        return None
+    from app.services import precio_por_sucursal as pps
+    from app.services.scraper import live_search
+    from app.services.scraper import tata_graphql as tata
+
+    referencia = pps.referencia_de("Ta-Ta")
+    region = next((s["region_id"] for s in tata.SUCURSALES if s["seller_id"] == referencia), None)
+    if not region:
+        return None
+    busqueda = live_search._tata_search_url(str(sku), region)
+    try:
+        async with _turno(busqueda):
+            datos = await asyncio.to_thread(live_search._tata_get, busqueda)
+        for e in datos["data"]["search"]["products"]["edges"]:
+            nodo = e.get("node") or {}
+            if str(nodo.get("sku")) == str(sku):
+                return nodo["image"][0]["url"]
+    except Exception as exc:
+        log.info("relacionados: el buscador de Ta-Ta no dio la foto de %s — %s", sku, exc)
+    return None
+
+
 async def foto_de_publicacion(url: str, sku: str | None = None, nombre: str | None = None) -> str | None:
     """La foto de una publicación de otra cadena: la que la página declara
     para compartirla (og:image) o, si está vacía, la de los datos del
-    producto (JSON-LD, como en GDU); o la de su API en El Dorado, FarmaShop y
-    Botiga. Se recuerda un día."""
+    producto (JSON-LD, como en GDU); o la de su API en El Dorado, FarmaShop,
+    Botiga y Electrohogar (si se sabe su número), y la de «<link>.js» en
+    Cover Company. En Ta-Ta, si la página no la da, la de su buscador. Se
+    recuerda un día."""
     if not _es_link_web(url):
         return None
     ahora = time.monotonic()
@@ -760,6 +859,10 @@ async def foto_de_publicacion(url: str, sku: str | None = None, nombre: str | No
         foto = await _foto_de_vtex_viejo(url)
     elif host in _HOSTS_MAGENTO:
         foto = await _foto_de_magento(url, sku, nombre)
+    elif host == _HOST_ELECTROHOGAR and re.fullmatch(r"[0-9]+", str(sku or "")):
+        foto = await _foto_de_woocommerce(url, str(sku))
+    elif host == _HOST_COVER and "/products/" in urlsplit(url).path:
+        foto = await _foto_de_shopify(url)
     else:
         pagina = await _bajar(url, 2_500_000)
         if pagina:
@@ -769,6 +872,8 @@ async def foto_de_publicacion(url: str, sku: str | None = None, nombre: str | No
                 foto = (m.group(1) or m.group(2)).replace("&amp;", "&").strip()
             if not foto:
                 foto = _foto_de_jsonld(texto, sku)
+        if not foto and host == _HOST_TATA:
+            foto = await _foto_del_buscador_de_tata(sku)
     if foto and foto.startswith("//"):
         foto = "https:" + foto
     if not _es_link_web(foto) or len(foto) > 500:
