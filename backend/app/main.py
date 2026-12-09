@@ -395,6 +395,15 @@ async def error_handling_middleware(request: Request, call_next):
 # comprimir solo, así sigue llegando en vivo. Va por dentro de CORS.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
+# Que la memoria no se acumule hasta tirar el servidor (09/12/2026): si un
+# pedido deja al proceso con MEMORIA_UMBRAL_MB de más, se devuelve aparte y
+# queda una línea «memoria: ...» en el registro. Por fuera de los demás (mide
+# el pedido entero, compresión incluida) y por dentro de CORS. Ver
+# app/core/memoria.py.
+from app.core import memoria  # noqa: E402
+
+app.add_middleware(memoria.DevolverDespuesDeLosPesados, umbral_mb=settings.MEMORIA_UMBRAL_MB)
+
 # CORS — registered last so it becomes the outermost middleware and injects
 # Access-Control-Allow-Origin on ALL responses, including 5xx errors (los
 # 5xx no manejados se convierten en JSONResponse en error_handling_middleware

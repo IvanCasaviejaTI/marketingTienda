@@ -21,7 +21,10 @@ Lo que lee la pantalla (routes/watchlist.py):
 - GET /watchlist/cambios?desde= — cuántos productos de cada lista cambiaron
   de precio desde el día del link del mail y se avisaron (cambioAvisado de
   frontend/lib/precios/avisos.ts).
-- GET /watchlist/seguidos — lo que compara la estrellita de Buscar precios.
+- GET /watchlist/seguidos — lo que compara la estrellita de Buscar precios,
+  de a partes (`seguidos_por_partes`).
+- GET /watchlist/{id}/historial — el Excel de una lista finalizada, de a
+  partes (`historial_por_partes`).
 """
 from __future__ import annotations
 
@@ -30,7 +33,7 @@ import unicodedata
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.relacion import Relacion
@@ -225,21 +228,101 @@ async def cambios_desde(db: AsyncSession, listas: list[Watchlist], user_id: int,
     return cuenta
 
 
-# ── La estrellita de Buscar precios ──────────────────────────────────────────
+# ── Lo que se baja entero, de a partes ───────────────────────────────────────
+#
+# La estrellita y el Excel de una lista finalizada bajan todo lo de la lista
+# (09/12/2026, con una relacionada de 32.740 productos: la estrellita subía el
+# servidor 26 MB por pedido y el Excel, 72 MB y 4,3 s; Render da 512 MB y 0,1
+# de CPU). Se leen de la base de a POR_PARTE filas y cada parte se manda apenas
+# está (routes/watchlist._json_por_partes): el servidor nunca las tiene todas
+# juntas. Y cada parte la arma la base, ya en JSON (row_to_json), como un solo
+# texto «{...},{...}»: en Python, convertir cada fila en un objeto era lo que
+# más tardaba (~250 ms la estrellita, en una PC de la oficina). Lo que llega a
+# la pantalla es lo mismo, en el mismo orden: las mismas claves, en el mismo
+# orden y sin espacios, como el json.dumps de antes.
 
-async def seguidos(db: AsyncSession, user_id: int) -> list[dict]:
-    """Los productos de las listas propias y activas de la persona, con lo
-    único que compara la estrellita para saber si ya lo sigue (coincide de
-    frontend/components/precios/WatchlistsContext.tsx): la cadena, la
-    sucursal, el código y el nombre."""
-    filas = await db.execute(
-        select(WatchlistItem.watchlist_id, WatchlistItem.tienda, WatchlistItem.sku, WatchlistItem.nombre,
-               WatchlistItem.sucursal_id)
-        .join(Watchlist, Watchlist.id == WatchlistItem.watchlist_id)
-        .where(Watchlist.user_id == user_id, Watchlist.estado == "activa")
-        .order_by(WatchlistItem.id)
+POR_PARTE = 5_000
+
+# row_to_json de una fila con solo las columnas que se mandan, con su nombre.
+_SEGUIDOS = text("""
+    SELECT string_agg(row_to_json((SELECT r FROM (SELECT t.watchlist_id, t.tienda, t.sku, t.nombre,
+                                                         t.sucursal_id) r))::text, ',' ORDER BY t.id),
+           max(t.id), count(*)
+    FROM (SELECT i.id, i.watchlist_id, i.tienda, i.sku, i.nombre, i.sucursal_id
+          FROM watchlist_items i JOIN watchlists w ON w.id = i.watchlist_id
+          WHERE w.user_id = :user_id AND w.estado = 'activa' AND i.id > :ultimo
+          ORDER BY i.id LIMIT :por_parte) t
+""")
+
+# La fecha como la escribía Python (datetime.isoformat, en UTC): sin los
+# microsegundos cuando son cero, y siempre con «+00:00», sea cual sea la zona
+# de la conexión. El precio sale como número («489» y no «489.0»: para la
+# pantalla, el mismo).
+_FECHA = """CASE WHEN h.checked_at IS NULL THEN NULL ELSE
+    to_char(h.checked_at AT TIME ZONE 'UTC',
+            CASE WHEN extract(microseconds FROM h.checked_at AT TIME ZONE 'UTC')::bigint % 1000000 = 0
+                 THEN 'YYYY-MM-DD"T"HH24:MI:SS' ELSE 'YYYY-MM-DD"T"HH24:MI:SS.US' END) || '+00:00' END"""
+_TRAMO_DEL_HISTORIAL = """
+    SELECT string_agg(row_to_json((SELECT r FROM (SELECT i.nombre AS producto, i.tienda, h.precio, h.moneda,
+                                                         {fecha} AS checked_at) r))::text, ','
+                      ORDER BY i.nombre, h.checked_at, h.id)
+    FROM watchlist_precio_historial h JOIN watchlist_items i ON i.id = h.watchlist_item_id
+    WHERE {condiciones}
+"""
+
+
+async def seguidos_por_partes(db: AsyncSession, user_id: int, por_parte: int | None = None):
+    """La estrellita de Buscar precios: los productos de las listas propias y
+    activas de la persona, con lo único que compara para saber si ya lo sigue
+    (listasQueLoSiguen de frontend/lib/precios/livianas.ts): la cadena, la
+    sucursal, el código y el nombre. En el orden en que se agregaron, de a
+    `por_parte` (desde el último número de producto de la parte anterior).
+    Cada parte, el pedazo de adentro de la lista JSON."""
+    por_parte = por_parte or POR_PARTE
+    ultimo = 0
+    while True:
+        parte, maximo, cuantos = (await db.execute(
+            _SEGUIDOS, {"user_id": user_id, "ultimo": ultimo, "por_parte": por_parte})).one()
+        if cuantos:
+            yield parte
+        if cuantos < por_parte:
+            return
+        ultimo = maximo
+
+
+async def historial_por_partes(db: AsyncSession, watchlist_id: int, por_parte: int | None = None):
+    """«Descargar Excel» de una lista finalizada: todos los precios que se
+    guardaron de sus productos, ordenados por el nombre del producto y la
+    fecha (como siempre). Para partir sin cambiar ese orden, cada parte son
+    nombres enteros: primero se buscan los nombres donde se corta (el de la
+    fila POR_PARTE, el de la 2 × POR_PARTE...) y después se pide cada tramo
+    de nombres. Así los productos que se llaman igual en dos cadenas siguen
+    intercalados por fecha, como antes. Cada parte, el pedazo de adentro de
+    la lista JSON."""
+    por_parte = por_parte or POR_PARTE
+    numeradas = (
+        select(WatchlistItem.nombre, func.row_number().over(order_by=WatchlistItem.nombre).label("n"))
+        .select_from(WatchlistPrecioHistorial)
+        .join(WatchlistItem, WatchlistItem.id == WatchlistPrecioHistorial.watchlist_item_id)
+        .where(WatchlistItem.watchlist_id == watchlist_id)
+        .subquery()
     )
-    return [
-        {"watchlist_id": wid, "tienda": tienda, "sku": sku, "nombre": nombre, "sucursal_id": sucursal_id}
-        for wid, tienda, sku, nombre, sucursal_id in filas
-    ]
+    cortes: list[str] = []
+    for (nombre,) in await db.execute(
+        select(numeradas.c.nombre).where(numeradas.c.n % por_parte == 0).order_by(numeradas.c.n)
+    ):
+        if not cortes or nombre != cortes[-1]:
+            cortes.append(nombre)
+    limites = [None, *cortes, None]
+    for desde, hasta in zip(limites, limites[1:]):
+        condiciones, valores = ["i.watchlist_id = :watchlist_id"], {"watchlist_id": watchlist_id}
+        if desde is not None:
+            condiciones.append("i.nombre > :desde")
+            valores["desde"] = desde
+        if hasta is not None:
+            condiciones.append("i.nombre <= :hasta")
+            valores["hasta"] = hasta
+        consulta = text(_TRAMO_DEL_HISTORIAL.format(fecha=_FECHA, condiciones=" AND ".join(condiciones)))
+        parte = (await db.execute(consulta, valores)).scalar()
+        if parte:
+            yield parte
