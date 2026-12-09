@@ -1554,7 +1554,7 @@
         "lista": "List",
         "listaAyuda": "A new list, or the name of one you already have: they are added there.",
         "boton": "Find pairs",
-        "comoBusca": "What is already known (the chains record and your other related lists) is copied instantly. The rest is searched live in every chain, one product at a time (up to a minute each) and without Doña Tina: keep this tab open while it searches.",
+        "comoBusca": "What is already known (the chains record and your other related lists) is copied instantly. The rest is searched live in every chain, one product at a time (about a minute each) and without Doña Tina: keep this tab open while it searches.",
         "buscando": "Searching {{n}} of {{total}}…",
         "esperando": "The platform asked to wait a moment: it will continue on its own…",
         "reintentando": "It did not answer in time: trying once more…",
