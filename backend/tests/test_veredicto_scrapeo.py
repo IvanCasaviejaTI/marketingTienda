@@ -158,7 +158,7 @@ def test_la_red_del_entorno_no_es_del_codigo_y_dice_el_dominio(tmp_path):
                           "(hay que agregarlo en Allowed domains)")
 
 
-# Lo ya conocido: hoy vs.CONOCIDOS está vacía. Para probar ese camino, una cadena
+# Lo ya conocido (hoy, Super en Casa: más abajo). Para probar el camino de «no resuelve», una cadena
 # de mentira cuyo dominio ya no existe.
 _CERRADA = {"cadena": "Cerrada", "dominio": "www.cerrada.com.uy", "tipo": "no resuelve",
             "texto": "su dominio no existe (caído para todo el mundo)", "nota": "de prueba"}
@@ -219,6 +219,31 @@ def test_farmashop_ya_no_es_lo_ya_conocido(tmp_path):
     r = _juzgar(carpeta, "FarmaShop")
     assert r["resultado"] == vs.HAY_QUE_ARREGLAR and r["conocido"] is None
     assert all(k["cadena"] != "FarmaShop" for k in vs.CONOCIDOS)
+
+
+_SUPERENCASA_403 = ("2026-12-14 00:40:00,000 WARNING Super en Casa: la lista de locales, intento 3/3 — 403 Client "
+                    "Error: Forbidden for url: https://superencasa.com.uy/products-app-en-casa/v4/super-en-casa/"
+                    "locales/entrega-local?pais=233")
+
+
+def test_super_en_casa_desde_el_servidor_es_ya_conocido_y_avisa_a_ivan(tmp_path):
+    """Ivan, 10/12/2026: Super en Casa no deja entrar a servidores de fuera de Uruguay; se baja
+    desde la PC de la oficina, avisándole antes. El lunes, en el mail a pricing (Ivan en copia)."""
+    error = _entrada(None, 0, estado="error", error="HTTPError: 403")
+    carpeta = _corrida(tmp_path, {"SuperEnCasa": (1, error, [_SUPERENCASA_403])})
+    r = _juzgar(carpeta, "SuperEnCasa")
+    assert r["resultado"] == vs.YA_CONOCIDO
+    assert r["linea"].startswith("no deja entrar a servidores de fuera de Uruguay: se baja desde la PC de la oficina")
+    assert "avisándole antes a Ivan" in r["linea"]
+
+
+def test_super_en_casa_con_otra_falla_o_parcial_hay_que_arreglar(tmp_path):
+    # Si el sitio nos deja entrar y sale parcial, o falla por otra cosa, no es lo ya conocido.
+    caida = "2026-12-14 00:40:00,000 WARNING Super en Casa: la lista de locales, intento 3/3 — Read timed out."
+    carpeta = _corrida(tmp_path, {"SuperEnCasa": (1, _entrada(None, 0, estado="error", error="x"), [caida])})
+    assert _juzgar(carpeta, "SuperEnCasa")["resultado"] == vs.HAY_QUE_ARREGLAR
+    carpeta = _corrida(tmp_path, {"SuperEnCasa": (0, _entrada(1000, 600), [_SUPERENCASA_403])})
+    assert _juzgar(carpeta, "SuperEnCasa")["resultado"] == vs.HAY_QUE_ARREGLAR
 
 
 def test_loi_con_la_key_rotada_y_loi_com_uy_bloqueado_no_es_del_codigo(tmp_path):

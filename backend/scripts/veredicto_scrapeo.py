@@ -103,8 +103,18 @@ MAXIMO_SIN_ENCONTRAR = 1 / 3
 # Ivan: es algo para arreglar, no «ya conocido». Abre pedido como cualquier
 # otra, y no se vuelve a sumar sin que él lo pida (skill soporte-scrapeo).
 # Cada uno: {"cadena", "dominio", "tipo" ("403" o "no resuelve"), "texto", "nota"}.
-# Hoy no hay ninguno.
-CONOCIDOS: list[dict] = []
+# Super en Casa (10/12/2026): no deja entrar a servidores de fuera de Uruguay. Desde
+# 20 servidores de 14 países (Brasil, Estados Unidos, Alemania…) su API y su página
+# de inicio dan 403 («You don't have permission to access this resource»); desde
+# Uruguay, 200. El servidor de la plataforma (Render) y la nube de Claude están
+# afuera. Ivan: se baja desde la PC de la oficina, avisándole antes. Si un lunes nos
+# dejan entrar, sale completa sola (esto vale solo si explica la falla).
+CONOCIDOS: list[dict] = [
+    {"cadena": "SuperEnCasa", "dominio": "superencasa.com.uy", "tipo": "403",
+     "texto": "no deja entrar a servidores de fuera de Uruguay: se baja desde la PC de la oficina "
+              "(hasta 40 minutos), avisándole antes a Ivan",
+     "nota": "Ivan, 10/12/2026"},
+]
 
 # Los dominios de cada cadena. Los secundarios no son el sitio: si solo esos
 # están bloqueados, explican solo algunos motivos (www.disco.com.uy, la cotización

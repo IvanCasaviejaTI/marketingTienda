@@ -44,7 +44,8 @@ Solo biblioteca estándar: corre con el `python3` de la nube, sin venv.
   (*El control de precios*). Las que no tienen total (CoverCompany):
   la lista terminó sola (fin natural). Ojo: en Ta-Ta y El Dorado las sucursales son las de la lista fija
   del código; una sucursal nueva del sitio no se detecta (`cadenas.md`).
-- **YA CONOCIDO:** lo que está en `CONOCIDOS` del veredicto (hoy, nada). No abre pedido. Vale solo si
+- **YA CONOCIDO:** lo que está en `CONOCIDOS` del veredicto (hoy, Super en Casa: no deja entrar a servidores de fuera de
+  Uruguay y se baja desde la PC de la oficina, avisándole antes a Ivan). No abre pedido. Vale solo si
   eso explica la falla (0 filas, o la cadena cortada): con filas y la cobertura baja, es HAY QUE
   ARREGLAR. FarmaShop ya no (Ivan, 03/12/2026: es algo para arreglar, no «ya conocido»): su 403 desde
   la nube abre pedido como cualquiera.
