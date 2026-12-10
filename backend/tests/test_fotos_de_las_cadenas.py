@@ -118,7 +118,7 @@ def test_electrohogar_la_foto_sale_de_su_api_con_el_agente_que_deja_pasar(red):
     assert _foto(LINK_ELECTROHOGAR, "396067", "SECARROPAS CON IA CARGA FRONTAL – SAMSUNG") == FOTO_ELECTROHOGAR
     # Solo la API (unos 5 KB), no la página; y con el agente de la plataforma,
     # no el de Chrome: a ese, su firewall le corta la conexión.
-    assert red.pedidos == [(API_ELECTROHOGAR, r._UA_TIENDA)]
+    assert red.pedidos == [(API_ELECTROHOGAR, r._UA_NEUTRO)]
 
 
 @pytest.mark.parametrize("corte", [403, 429, 503])
@@ -140,7 +140,7 @@ def test_electrohogar_sin_foto_en_la_api_o_sin_su_numero(red):
     assert _foto(LINK_ELECTROHOGAR, None) == FOTO_ELECTROHOGAR
     r._cache_fotos.clear()
     assert _foto(LINK_ELECTROHOGAR, "../../wp-admin") == FOTO_ELECTROHOGAR
-    assert red.pedidos == [(LINK_ELECTROHOGAR, r._UA_TIENDA)] * 2
+    assert red.pedidos == [(LINK_ELECTROHOGAR, r._UA_NEUTRO)] * 2
 
 
 def test_las_fotos_de_electrohogar_tambien_se_bajan_con_ese_agente(red):
@@ -148,7 +148,7 @@ def test_las_fotos_de_electrohogar_tambien_se_bajan_con_ese_agente(red):
     conexión y Doña Tina se quedaba sin la foto aunque se supiera el link."""
     red.contesta(FOTO_ELECTROHOGAR, (200, b"\xff\xd8\xff jpeg"))
     assert asyncio.run(r._bajar(FOTO_ELECTROHOGAR, 4_000_000)) == b"\xff\xd8\xff jpeg"
-    assert red.pedidos == [(FOTO_ELECTROHOGAR, r._UA_TIENDA)]
+    assert red.pedidos == [(FOTO_ELECTROHOGAR, r._UA_NEUTRO)]
 
 
 # ── Cover Company ────────────────────────────────────────────────────────────
@@ -289,3 +289,14 @@ def test_las_demas_cadenas_no_cambian(red, buscador_de_tata):
     assert _foto(otro) is None and len(red.a(otro)) == 2
     assert _foto(prohibido) is None and len(red.a(prohibido)) == 1
     assert buscador_de_tata["busquedas"] == []
+
+
+def test_ante_las_cadenas_no_decimos_quienes_somos():
+    """Ivan, 10/12/2026: «no está bueno que se pidan las cosas con el nombre Core Tienda». Ningún
+    pedido a una cadena lleva el nombre de Tienda ni de la plataforma (el de Tienda queda para sus
+    propias fotos), y tampoco se hace pasar por un navegador."""
+    for host, agente in r._AGENTE_DEL_SERVIDOR.items():
+        bajo = agente.lower()
+        assert "tienda" not in bajo and "core" not in bajo and "marketing" not in bajo, host
+        assert not bajo.startswith("mozilla"), host
+    assert r._UA_NEUTRO == "ComparadorDePrecios/1.0"
