@@ -85,10 +85,12 @@ MOTIVOS = {
     "cambio":    "cambió cómo muestra los productos",
     "conexion":  "no se pudo conectar",
     "error":     "dio un error",
+    "pais":      "no deja entrar a servidores de fuera de Uruguay, como el de la plataforma",
 }
-# Lo que no se arregla desde el código: un dominio que no existe más. No abre
-# pedido al Escuadrón; Doña Tina lo explica.
-DE_AFUERA = frozenset({"no_existe"})
+# Lo que no se arregla desde el código: un dominio que no existe más, o un sitio
+# que no deja entrar desde fuera de Uruguay (Super en Casa, el 10/12/2026). No
+# abre pedido al Escuadrón; Doña Tina lo explica y no promete un arreglo.
+DE_AFUERA = frozenset({"no_existe", "pais"})
 
 _SIN_RESOLVER = ("nameresolution", "name or service not known", "getaddrinfo failed",
                  "nodename nor servname", "failed to resolve", "no address associated",
@@ -1031,7 +1033,10 @@ def _buscar_woocommerce(term: str, base_url: str, tienda_nombre: str) -> list[Pr
             timeout=8,
         )
         r.raise_for_status()
-        items = r.json()
+        try:
+            items = r.json()
+        except ValueError as exc:
+            raise _falla_sin_json(r) from exc
     except Exception as exc:
         log.warning("woocommerce %s: error buscando '%s' — %s", tienda_nombre, term, exc)
         raise falla_de(exc) from exc
@@ -1045,6 +1050,26 @@ def _buscar_woocommerce(term: str, base_url: str, tienda_nombre: str) -> list[Pr
             records.append(replace(rec, relevancia=score))
 
     return records
+
+
+# Electrohogar está en SiteGround (su cabecera «Host-Header»), que a veces, en vez de los
+# productos, le contesta a un servidor con su verificación anti-robots: un 202 con una
+# página que lleva a «/.well-known/sgcaptcha/». Eso es lo que veía la plataforma del 03/12 al
+# 05/12/2026 y desde el 10/12/2026 («JSONDecodeError … char 0»), mientras desde una PC y desde
+# servidores de 8 países la misma consulta daba los productos: no cambió el sitio, no nos dejó
+# entrar. No se esquiva (skill soporte-scrapeo): se dice bien y se espera.
+_VERIFICACION_ANTI_ROBOTS = ("sgcaptcha", "captcha", "challenge-platform", "just a moment")
+
+
+def _falla_sin_json(r) -> "FallaDeCadena":
+    """Qué pasó cuando una API de productos contesta algo que no es JSON: su verificación
+    anti-robots (bloqueo) o, si no, otra cosa (cambio). El detalle dice qué llegó."""
+    tipo_contenido = (r.headers.get("Content-Type") or "sin tipo").split(";")[0].strip()
+    cuerpo = (r.text or "")[:4000].lower()
+    if r.status_code == 202 or any(m in cuerpo for m in _VERIFICACION_ANTI_ROBOTS):
+        return FallaDeCadena("bloqueo", f"HTTP {r.status_code} {tipo_contenido}: una verificación anti-robots "
+                                        "en vez de los productos")
+    return FallaDeCadena("cambio", f"HTTP {r.status_code} {tipo_contenido}: no vino JSON")
 
 
 def registro_woocommerce(item: dict, tienda: str, base_url: str) -> ProductRecord | None:
@@ -2171,20 +2196,25 @@ def articulos_de_local(local: dict, pagina: int, por_pagina: int, descripcion: s
     el 09/12/2026). Si contesta con un error del servidor (ese día estuvo caída más de una hora,
     «Ha ocurrido un error inesperado al obtener articulos», mientras lo demás andaba), el listado
     de antes de Elastic (`articulos`, sin orden), el que usa la app cuando Elastic no está: busca
-    la frase entera y tarda más (1 a 5 s una búsqueda; ~13 s una página de 200). Levanta si no
-    contesta ninguno."""
+    la frase entera y tarda más (1 a 5 s una búsqueda; ~13 s una página de 200). Lo mismo si la
+    búsqueda no contesta a tiempo: el 10/12/2026 tardaba 30 s en dar ese error, y con los 8 s de
+    la búsqueda en vivo se cortaba antes de llegar al listado (los 6 locales, «no contestó a
+    tiempo»), mientras el listado contestaba en 1 a 5 s. Levanta si no contesta ninguno."""
     params = {"empresa": local["empresa"], "local": local["local"], "page": pagina, "size": por_pagina,
               "visible": "true"}
     if descripcion:
         params["descripcion"] = descripcion
     pedir = (sesion or _requests).get
-    r = pedir(f"{SUPERENCASA_API}articulos/search", params={**params, "sort": orden, "direction": "ASC"},
-              headers=_UA_HEADERS, timeout=timeout)
-    if r.status_code >= 500:
-        log.info("Super en Casa: la búsqueda de %s contestó %s, voy por el listado de antes", local["nombre"],
-                 r.status_code)
+    try:
+        r = pedir(f"{SUPERENCASA_API}articulos/search", params={**params, "sort": orden, "direction": "ASC"},
+                  headers=_UA_HEADERS, timeout=timeout)
+    except _requests.exceptions.Timeout:
+        r = None
+    if r is None or r.status_code >= 500:
+        log.info("Super en Casa: la búsqueda de %s %s, voy por el listado de antes", local["nombre"],
+                 "no contestó a tiempo" if r is None else f"contestó {r.status_code}")
         r2 = pedir(f"{SUPERENCASA_API}articulos", params=params, headers=_UA_HEADERS, timeout=max(timeout, 20))
-        if r2.status_code < 500:
+        if r2.status_code < 500 or r is None:
             r2.raise_for_status()
             datos = r2.json()
             return articulos_de_grupos(datos), datos.get("totalCount")
@@ -2193,6 +2223,24 @@ def articulos_de_local(local: dict, pagina: int, por_pagina: int, descripcion: s
     if not isinstance(datos, dict) or datos.get("content") is None:
         raise ValueError("la búsqueda no trae «content»")
     return datos["content"], datos.get("totalElements")
+
+
+# Super en Casa no deja entrar a servidores de fuera de Uruguay. El 10/12/2026, desde 20
+# servidores de 14 países (Brasil, Estados Unidos, Alemania…), su API y hasta su página de
+# inicio daban 403 con la página de Apache «You don't have permission to access this
+# resource», y desde Uruguay, 200. El servidor de la plataforma (Render) está en Estados Unidos:
+# desde que se publicó (09/12/2026, 15:48) nunca la pudo leer. No se esquiva (skill
+# soporte-scrapeo): es de afuera, y Doña Tina lo dice así, sin prometer un arreglo.
+_SUPERENCASA_FUERA_DE_URUGUAY = "permission to access this resource"
+
+
+def _falla_superencasa(exc: BaseException) -> BaseException:
+    """El 403 de fuera de Uruguay, como falla «pais» (de afuera); lo demás, como vino."""
+    resp = getattr(exc, "response", None)
+    if (isinstance(exc, _requests.exceptions.HTTPError) and resp is not None and resp.status_code == 403
+            and _SUPERENCASA_FUERA_DE_URUGUAY in (resp.text or "").lower()):
+        return FallaDeCadena("pais", "HTTP 403: «You don't have permission to access this resource»")
+    return exc
 
 
 def buscar_superencasa(term: str) -> list[ProductRecord]:
@@ -2213,7 +2261,7 @@ def buscar_superencasa(term: str) -> list[ProductRecord]:
         except Exception as exc:
             log.warning("Super en Casa: %s no contestó — %s", local["nombre"], exc)
             with lock:
-                errores.append(exc)
+                errores.append(_falla_superencasa(exc))
             return
         parsed = []
         for art in contenido:
@@ -2437,17 +2485,22 @@ _BASE_DEL_LINK.update({SUPERENCASA: SUPERENCASA_BASE, SODIMAC: SODIMAC_BASE})
 # El Clon y Divino, hogar como Electrohogar o Estación Hogar; Mosca, papelería
 # y juguetería) van por defecto, como las de su rubro: ninguna publica un
 # límite de consultas y cada una es un solo pedido por búsqueda.
-# Super en Casa (supermercados, como Ta-Ta) y Sodimac (hogar y construcción,
-# como Estación Hogar), del 09/12/2026, también: Sodimac es un pedido por
-# búsqueda; Super en Casa, uno por cada local de SUPERENCASA_EN_VIVO (6).
+# Sodimac (hogar y construcción, como Estación Hogar), del 09/12/2026, también:
+# un pedido por búsqueda.
+# Super en Casa no (_SOLO_DESDE_URUGUAY): no deja entrar a servidores de fuera
+# de Uruguay y el de la plataforma está en Estados Unidos (ver
+# _SUPERENCASA_FUERA_DE_URUGUAY). Ivan, 10/12/2026: sale de la búsqueda en vivo
+# y se baja desde la PC de la oficina, avisándole antes. Su búsqueda queda en
+# _tareas_disponibles para probarla (probar_cadena) el día que nos dejen entrar.
 _CADENAS_DEFAULT = [
     "Ta-Ta", "ElDorado", "GDU", "FarmaShop", "Botiga", "Pigalle",
     "Electrohogar", "CoverCompany", "DIMM", "Stienda", "Fama",
     "Zona Tecno", "AMV", "Estación Hogar",
     "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino",
-    SUPERENCASA, SODIMAC,
+    SODIMAC,
 ]
 _CADENAS_OPT_IN = ["LOi"]
+_SOLO_DESDE_URUGUAY = [SUPERENCASA]
 _CADENAS_TODAS  = _CADENAS_DEFAULT + _CADENAS_OPT_IN
 
 
