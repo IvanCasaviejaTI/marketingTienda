@@ -656,6 +656,11 @@ def _foto_de_jsonld(html: str, sku: str | None = None) -> str | None:
                 return foto.strip()
     return None
 _UA_TIENDA = "CoreTienda/1.0"  # Cloudflare, delante de las fotos de Tienda, rechaza al de python
+# Ante una cadena, un nombre que no diga quiénes somos (Ivan, 10/12/2026: «no está bueno que
+# se pidan las cosas con el nombre Core Tienda»). Dice lo que es, sin hacerse pasar por un
+# navegador. El 10/12/2026 Electrohogar lo dejó pasar en la ficha, la foto y la API (al de
+# python le contesta 403 en la ficha).
+_UA_NEUTRO = "ComparadorDePrecios/1.0"
 _AGENTE_WEB = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 _HOST_ELECTROHOGAR = "electrohogar.uy"
 _HOST_COVER = "covercompany.com.uy"
@@ -665,9 +670,9 @@ _HOST_SODIMAC = "www.sodimac.com.uy"
 # El agente con el que se le pide a un servidor si no se dice otro (si no está
 # acá, el de materiales.py, de Chrome). Electrohogar (09/12/2026): su firewall
 # corta la conexión si llega uno de Chrome sin el resto de lo que manda un
-# navegador, en la página, en su API y hasta en las fotos; al de la plataforma
-# lo deja pasar.
-_AGENTE_DEL_SERVIDOR = {_HOST_ELECTROHOGAR: _UA_TIENDA}
+# navegador, en la página, en su API y hasta en las fotos; a _UA_NEUTRO lo deja
+# pasar. Nunca _UA_TIENDA ante una cadena.
+_AGENTE_DEL_SERVIDOR = {_HOST_ELECTROHOGAR: _UA_NEUTRO}
 _cache_fotos: OrderedDict[str, tuple[float, str | None]] = OrderedDict()
 _TOPE_CACHE_FOTOS = 3000
 _VIGENCIA_FOTO_SEG = 24 * 3600
