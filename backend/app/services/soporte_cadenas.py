@@ -80,6 +80,19 @@ def _se_busca(cadena: str) -> bool:
     return cadena in _CADENAS_TODAS
 
 
+def _de_afuera() -> frozenset:
+    """Los tipos de falla que no arregla el equipo técnico (live_search.DE_AFUERA)."""
+    from app.services.scraper.live_search import DE_AFUERA
+
+    return DE_AFUERA
+
+
+def _motivo(tipo: str) -> str:
+    from app.services.scraper.live_search import MOTIVOS
+
+    return MOTIVOS.get(tipo, tipo)
+
+
 def _ahora() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -137,6 +150,9 @@ def frase_de_lo_completado(completadas: dict[str, int], siguen: dict[str, "Caden
         desde = f" desde el {_hora(falla.desde)}" if falla is not None else ""
         if falla is not None and falla.tipo == "no_existe":
             partes.append(f"{nombre_de(cadena)} sigue caído para todos{desde}; si vuelve, te aviso.")
+            continue
+        if falla is not None and falla.tipo in _de_afuera():
+            partes.append(f"{nombre_de(cadena)} sigue sin estar{desde}: {_motivo(falla.tipo)}. Si vuelve, te aviso.")
             continue
         partes.append(
             f"{nombre_de(cadena)} sigue sin responder{desde}. El equipo técnico ya lo tiene; te aviso apenas ande."
@@ -324,7 +340,7 @@ async def estado_publico(db, ahora: datetime | None = None) -> dict:
             {
                 "cadena": f.cadena, "nombre": nombre_de(f.cadena), "estado": f.estado,
                 "tipo": f.tipo, "motivo": MOTIVOS.get(f.tipo, f.tipo), "detalle": f.detalle,
-                "de_afuera": f.tipo == "no_existe",
+                "de_afuera": f.tipo in _de_afuera(),
                 "desde": iso(f.desde), "ultima": iso(f.ultima), "veces": f.veces,
                 "ultima_prueba": iso(f.ultima_prueba), "arreglada": iso(f.arreglada_at),
                 "para_el_escuadron": para_el_escuadron(f, ahora),
@@ -453,6 +469,9 @@ async def contexto_para_tina(db, conversacion: DonaTinaConversacion | None) -> s
                           "(la pantalla lo hace sola al volver a esta conversación).")
         elif f.tipo == "no_existe":
             lineas.append(f"- {nombre_de(c)}: su página no existe desde el {_hora(f.desde)}; es de afuera, "
+                          "no lo arregla el equipo técnico.")
+        elif f.tipo in _de_afuera():
+            lineas.append(f"- {nombre_de(c)}: {_motivo(f.tipo)} (desde el {_hora(f.desde)}); es de afuera, "
                           "no lo arregla el equipo técnico.")
         else:
             lineas.append(f"- {nombre_de(c)}: sigue sin responder desde el {_hora(f.desde)}; el equipo "
