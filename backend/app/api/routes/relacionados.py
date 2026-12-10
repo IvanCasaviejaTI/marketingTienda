@@ -28,6 +28,11 @@ mira solo si la persona tiene ai.dona_tina; si no, queda el porcentaje.
   POST   /relacionados/cargar-archivo     — «Cargar relaciones (archivo)»: las propuestas de la
                                             corrida masiva a una lista (solo platform.admin; los
                                             archivos grandes llegan en partes)
+  POST   /relacionados/pares/productos    — «Buscar pares de una lista de SKUs»: los productos de
+                                            Tienda de los SKU pegados y los que no están
+  POST   /relacionados/pares              — «Buscar pares»: UN SKU por pedido a una lista relacionada
+                                            (lo que ya se sabe se copia; lo demás, en vivo sin
+                                            Doña Tina: app/services/pares_de_skus.py)
 """
 import asyncio
 import logging
@@ -52,6 +57,7 @@ from app.models.watchlist import Watchlist
 from app.models.watchlist_item import WatchlistItem
 from app.models.watchlist_share import WatchlistShare
 from app.services import avisos_de_listas, carga_de_relaciones, fichas, productos_ti
+from app.services import pares_de_skus as pares
 from app.services import relacionados as rel_svc
 from app.services.ai_usage_service import resumir_usage
 
@@ -152,6 +158,26 @@ class GuardarRequest(BaseModel):
 
 class ParecidosRequest(BaseModel):
     tienda: str = Field(min_length=1, max_length=50)
+
+
+class ParesProductosRequest(BaseModel):
+    skus: list[str] = Field(min_length=1, max_length=pares.TOPE_SKUS)
+
+    @field_validator("skus")
+    @classmethod
+    def _skus_cortos(cls, v: list[str]) -> list[str]:
+        if any(len(s) > 40 for s in v):
+            raise ValueError("Un SKU tiene hasta 40 caracteres.")
+        return v
+
+
+class ParesRequest(BaseModel):
+    """«Buscar pares»: UN SKU de Tienda por pedido, a la lista `watchlist_id`
+    o a la de nombre `lista` (si no existe, se crea con el primero que se
+    guarda)."""
+    sku: str = Field(min_length=1, max_length=40)
+    watchlist_id: Optional[int] = None
+    lista: Optional[str] = Field(None, max_length=120)
 
 
 async def _catalogo() -> productos_ti.Catalogo:
@@ -525,6 +551,144 @@ async def relacionar_lista(
     await db.commit()
     resultado["usage"] = resumir_usage(resultado.pop("usage_items"))
     return resultado
+
+
+# ── Buscar pares de una lista de SKUs ────────────────────────────────────────
+
+@router.post("/pares/productos")
+@limiter.limit("30/minute")
+async def pares_productos(
+    request: Request,
+    payload: ParesProductosRequest,
+    current_user: User = Depends(require_permission(PERMISO)),
+):
+    """«Buscar pares de una lista de SKUs» (Ivan, 09/12/2026): los productos
+    de Tienda de los SKU pegados, con foto, nombre y precio, en el orden en
+    que vinieron, y los que no están en el catálogo."""
+    cat = await _catalogo()
+    skus = pares.ordenar_skus(payload.skus)
+    return {"items": [productos_ti.como_json(cat.por_sku[s]) for s in skus if s in cat.por_sku],
+            "no_estan": [s for s in skus if s not in cat.por_sku]}
+
+
+async def _lista_de_pares(db: AsyncSession, user_id: int, payload: ParesRequest) -> Optional[Watchlist]:
+    """La lista de «Buscar pares»: la de `watchlist_id` o la propia con ese
+    nombre (la última, como «Cargar relaciones (archivo)»). None si todavía
+    no hay ninguna con ese nombre: se crea al guardar el primer producto."""
+    if payload.watchlist_id is not None:
+        lista = await _lista_propia(db, payload.watchlist_id, user_id)
+    else:
+        nombre = (payload.lista or "").strip()
+        if not nombre:
+            raise HTTPException(status_code=400, detail="Poné el nombre de la lista.")
+        lista = (await db.execute(
+            select(Watchlist).where(Watchlist.user_id == user_id, Watchlist.nombre == nombre)
+            .order_by(Watchlist.id.desc()).limit(1)
+        )).scalar_one_or_none()
+    if lista is not None and lista.estado != "activa":
+        raise HTTPException(status_code=400, detail=f"La lista «{lista.nombre}» está finalizada.")
+    return lista
+
+
+@router.post("/pares")
+@limiter.limit("120/minute")   # la pantalla manda un SKU detrás de otro; los que ya se saben son al instante
+async def buscar_pares(
+    request: Request,
+    payload: ParesRequest,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """«Buscar pares» de UN producto de Tienda a una lista relacionada (ver
+    app/services/pares_de_skus.py). `estado`: «copiado» (ya se sabían sus
+    pares), «buscado» (en vivo, sin Doña Tina), «ya_estaba» (la lista ya lo
+    tiene con pares: no se toca) o «no_esta» (no está en el catálogo). Cada
+    pedido es su propia transacción: si uno falla, lo de antes queda."""
+    from app.services.scraper.live_search import _CADENAS_DEFAULT
+
+    reloj = asyncio.get_running_loop().time
+    limite = reloj() + pares.TOPE_PEDIDO_SEG   # el pedido entero, con su tope
+    cat = await _catalogo()
+    lista = await _lista_de_pares(db, current_user.id, payload)
+    sku = productos_ti.normalizar_sku(payload.sku)
+    salida = {"sku": sku, "watchlist_id": lista.id if lista else None,
+              "lista_nombre": lista.nombre if lista else (payload.lista or "").strip(),
+              "estado": "no_esta", "relacion_id": None, "confirmados": 0, "revisar": 0, "sin_par": False,
+              "sin_tiempo": []}
+    p = cat.por_sku.get(sku)
+    if p is None:
+        return salida
+    if lista is not None:
+        ya = await pares.lo_que_ya_tiene(db, lista.id, p.sku)
+        if ya and ya[1]:
+            return {**salida, "estado": "ya_estaba", "relacion_id": ya[0], **pares.contar(ya[1])}
+    # Primero lo que ya se sabe: se copia sin buscar.
+    ficha = await pares.ficha_de(db, p.sku)
+    elegidos = await pares.pares_conocidos(
+        db, user_id=current_user.id, ti_sku=p.sku, lista_id=lista.id if lista else None,
+        referencias=lista.sucursales_referencia if lista else None, ficha=ficha,
+    )
+    estado = "copiado" if elegidos else "buscado"
+    if not elegidos:
+        lista_id = lista.id if lista else None
+        # Mientras se busca en las cadenas la base queda libre.
+        await db.commit()
+        try:
+            try:
+                # Como tanda: con sus turnos (live_search.TANDA_A_LA_VEZ), sin sacárselos a las personas.
+                with rel_svc.como_tanda():
+                    resultado = await asyncio.wait_for(rel_svc.buscar_gemelos(
+                        p, list(_CADENAS_DEFAULT), usar_ia=False, cat=cat,
+                        ficha=[{"grupo": f.grupo, "codigo": f.codigo, "como": f.como} for f in ficha],
+                    ), timeout=max(1.0, limite - reloj()))
+            except asyncio.TimeoutError:
+                logger.warning("relacionados: los pares de %s tardaron más de %s s", p.sku, pares.TOPE_PEDIDO_SEG)
+                raise HTTPException(status_code=504,
+                                    detail="Las cadenas tardaron demasiado con este producto. Probá de nuevo.")
+            except Exception as exc:
+                logger.error("relacionados: error buscando los pares de %s — %s", p.sku, exc, exc_info=True)
+                raise HTTPException(status_code=502, detail="No pude buscarlo en las cadenas en este momento.")
+            unico = await asyncio.to_thread(pares.veces_del_codigo, cat, p.gtin) <= 1
+            elegidos = pares.elegir(resultado["candidatos"], p.nombre, codigo_unico=unico)
+            salida["sin_tiempo"] = resultado["sin_tiempo"]
+            del resultado
+        finally:
+            # Un pedido pesado, como «Buscar gemelos»: lo que liberó vuelve al sistema (app/core/memoria.py).
+            await memoria.devolver()
+        if lista_id is not None:   # pudo cambiar mientras se buscaba
+            lista = await _lista_propia(db, lista_id, current_user.id)
+            if lista.estado != "activa":
+                raise HTTPException(status_code=400, detail=f"La lista «{lista.nombre}» está finalizada.")
+    if lista is None:
+        lista = Watchlist(user_id=current_user.id, nombre=salida["lista_nombre"], fecha_inicio=datetime.now().date(),
+                          tipo="relacionada")
+        db.add(lista)
+        await db.flush()
+    # Con las mismas reglas que un archivo de relaciones (solo links web y cada dato con su largo).
+    validos = []
+    for e in elegidos:
+        try:
+            validos.append(Elegido(**e).model_dump())
+        except ValidationError:
+            continue
+    if estado == "buscado" and validos and lista.sucursales_referencia:
+        # La lista eligió otras sucursales: lo que se encontró va a esas.
+        try:
+            validos = await asyncio.wait_for(rel_svc.ajustar_a_referencia(validos, lista.sucursales_referencia),
+                                             timeout=max(1.0, limite - reloj()))
+        except Exception as exc:
+            logger.warning("relacionados: pares en la sucursal de la lista %s — %r", lista.id, exc)
+            raise HTTPException(status_code=502, detail="Una cadena no contestó. Probá de nuevo en un rato.")
+    await carga_de_relaciones.cargar(db, lista, {p.sku: validos}, {}, cat, user_id=current_user.id,
+                                     tope_por_relacion=TOPE_PRODUCTOS)
+    conteo = pares.contar([e["como"] for e in validos])
+    _auditar(db, request, current_user, {"buscar_pares": lista.id, "ti_sku": p.sku, "estado": estado,
+                                          "confirmados": conteo["confirmados"], "revisar": conteo["revisar"]})
+    await db.commit()
+    relacion_id = (await db.execute(
+        select(Relacion.id).where(Relacion.watchlist_id == lista.id, Relacion.ti_sku == p.sku)
+    )).scalar_one_or_none()
+    return {**salida, **conteo, "estado": estado, "watchlist_id": lista.id, "lista_nombre": lista.nombre,
+            "relacion_id": relacion_id}
 
 
 # ── Una relación ─────────────────────────────────────────────────────────────
