@@ -172,7 +172,21 @@ def _falla(tipo: str, minutos: int = 60) -> CadenaConFalla:
 
 def test_fuera_de_uruguay_no_le_llega_al_escuadron():
     assert sc.para_el_escuadron(_falla("pais")) is False
-    assert sc.para_el_escuadron(_falla("bloqueo")) is True
+    otra = _falla("bloqueo")
+    otra.cadena = "Electrohogar"
+    assert sc.para_el_escuadron(otra) is True
+
+
+def test_super_en_casa_no_se_busca_en_vivo_pero_se_puede_probar(monkeypatch):
+    """Ivan, 10/12/2026: sale de la búsqueda en vivo (el servidor no puede entrar) y la
+    plataforma deja de probarla; su búsqueda queda para probarla a mano."""
+    assert ls.SUPERENCASA not in ls._CADENAS_DEFAULT and ls.SUPERENCASA not in ls._CADENAS_TODAS
+    assert sc._se_busca(ls.SUPERENCASA) is False and sc.para_el_escuadron(_falla("bloqueo")) is False
+    llamadas = []
+    monkeypatch.setattr(ls, "_tareas_disponibles", lambda term, cache_dir: {
+        c: ((lambda *a, c=c: llamadas.append(c) or []), (term,)) for c in ls._CADENAS_TODAS + [ls.SUPERENCASA]})
+    ls.buscar_todas_con_fallas("leche", Path("."))
+    assert ls.SUPERENCASA not in llamadas and "Sodimac" in llamadas
 
 
 def test_al_volver_a_la_conversacion_no_promete_un_arreglo():

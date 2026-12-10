@@ -665,8 +665,12 @@ def test_estan_en_la_busqueda_en_vivo_el_chequeo_y_los_lunes():
     from app.services.scraper import por_codigo as pc
 
     for cadena in ("Super en Casa", "Sodimac"):
-        assert cadena in ls._CADENAS_DEFAULT and cadena in ls._tareas_disponibles("x", Path("."))
+        assert cadena in ls._tareas_disponibles("x", Path("."))
         assert cadena in ws._BUSCAR_POR_CADENA and cadena in ls.POR_LINK and cadena in ls.TERMINO_DE_PRUEBA
+    # Ivan, 10/12/2026: Super en Casa no deja entrar al servidor (fuera de Uruguay): sale de la
+    # búsqueda en vivo y se baja los lunes desde la PC de la oficina.
+    assert "Sodimac" in ls._CADENAS_DEFAULT
+    assert "Super en Casa" not in ls._CADENAS_TODAS and ls._SOLO_DESDE_URUGUAY == ["Super en Casa"]
     assert "Super en Casa" in pc.SITIOS
     assert vs.CADENAS[-2:] == ["SuperEnCasa", "Sodimac"]
     assert list(st.cadenas_disponibles(Path("."), None))[-2:] == ["SuperEnCasa", "Sodimac"]

@@ -65,9 +65,11 @@ def main(argv: list[str] | None = None) -> int:
     cadenas = list(live_search._CADENAS_DEFAULT) if args.todas else args.cadenas
     if not cadenas:
         ap.error("decí qué cadena probar, o --todas")
-    desconocidas = [c for c in cadenas if c not in live_search._CADENAS_TODAS]
+    # Super en Casa no está en la búsqueda (no deja entrar al servidor), pero se puede probar.
+    conocidas = live_search._CADENAS_TODAS + live_search._SOLO_DESDE_URUGUAY
+    desconocidas = [c for c in cadenas if c not in conocidas]
     if desconocidas:
-        ap.error(f"no conozco {', '.join(desconocidas)}; las que hay: {', '.join(live_search._CADENAS_TODAS)}")
+        ap.error(f"no conozco {', '.join(desconocidas)}; las que hay: {', '.join(conocidas)}")
 
     resultados = probar(cadenas, args.termino)
     if args.json:

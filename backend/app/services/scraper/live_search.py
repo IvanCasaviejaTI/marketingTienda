@@ -2485,17 +2485,22 @@ _BASE_DEL_LINK.update({SUPERENCASA: SUPERENCASA_BASE, SODIMAC: SODIMAC_BASE})
 # El Clon y Divino, hogar como Electrohogar o Estación Hogar; Mosca, papelería
 # y juguetería) van por defecto, como las de su rubro: ninguna publica un
 # límite de consultas y cada una es un solo pedido por búsqueda.
-# Super en Casa (supermercados, como Ta-Ta) y Sodimac (hogar y construcción,
-# como Estación Hogar), del 09/12/2026, también: Sodimac es un pedido por
-# búsqueda; Super en Casa, uno por cada local de SUPERENCASA_EN_VIVO (6).
+# Sodimac (hogar y construcción, como Estación Hogar), del 09/12/2026, también:
+# un pedido por búsqueda.
+# Super en Casa no (_SOLO_DESDE_URUGUAY): no deja entrar a servidores de fuera
+# de Uruguay y el de la plataforma está en Estados Unidos (ver
+# _SUPERENCASA_FUERA_DE_URUGUAY). Ivan, 10/12/2026: sale de la búsqueda en vivo
+# y se baja desde la PC de la oficina, avisándole antes. Su búsqueda queda en
+# _tareas_disponibles para probarla (probar_cadena) el día que nos dejen entrar.
 _CADENAS_DEFAULT = [
     "Ta-Ta", "ElDorado", "GDU", "FarmaShop", "Botiga", "Pigalle",
     "Electrohogar", "CoverCompany", "DIMM", "Stienda", "Fama",
     "Zona Tecno", "AMV", "Estación Hogar",
     "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino",
-    SUPERENCASA, SODIMAC,
+    SODIMAC,
 ]
 _CADENAS_OPT_IN = ["LOi"]
+_SOLO_DESDE_URUGUAY = [SUPERENCASA]
 _CADENAS_TODAS  = _CADENAS_DEFAULT + _CADENAS_OPT_IN
 
 
