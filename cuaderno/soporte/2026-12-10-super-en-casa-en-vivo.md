@@ -1,9 +1,9 @@
 # 🔧 Super en Casa · búsqueda en vivo · 10/12/2026
 
-- **Estado:** abierto
+- **Estado:** no es del código
 - **Vueltas:** 0 de 3
 - **Rama:** —
-- **PR:** —
+- **PR:** #180 (sale de la búsqueda en vivo) y #181 (el lunes, YA CONOCIDO)
 - **Lo abrió:** la plataforma (Doña Tina), porque la cadena no contesta en la búsqueda en vivo
 - **Visto:** 10/12
 
@@ -29,3 +29,8 @@ cd backend && python scripts/probar_cadena_en_vivo.py Super en Casa
 Solo: la plataforma la vuelve a probar cada 15 minutos (y a los 2 minutos de cada publicación). Cuando anda, avisa a las personas y este pedido pasa a «cerrado» en la próxima pasada del workflow «Pedidos de la plataforma».
 
 ## Vueltas
+
+### 10/12/2026 · en sesión con Ivan
+- **NO ES DEL CÓDIGO.** Super en Casa no deja entrar a servidores de fuera de Uruguay: desde 20 servidores de 14 países (Brasil, Estados Unidos, Alemania…) su API y su página de inicio dan 403 con la página de Apache «You don't have permission to access this resource»; desde Uruguay, 200. El servidor de la plataforma está en Estados Unidos: nunca la pudo leer desde que se publicó (09/12).
+- Ivan decidió: sale de la búsqueda en vivo y se baja los lunes desde la PC de la oficina, avisándole antes. El lunes el veredicto la da YA CONOCIDO.
+- Lo único que la haría andar desde el servidor: que Super en Casa habilite al servidor de la plataforma.
