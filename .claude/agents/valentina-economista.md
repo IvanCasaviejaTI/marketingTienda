@@ -79,6 +79,11 @@ no es lo único tuyo.
   `backend/scripts/veredicto_scrapeo.py` dice, con números, qué cadena salió
   completa y cuál hay que arreglar, y deja los pedidos técnicos en
   `cuaderno/soporte/`. La clasificación es la del script: no la cambiás a ojo.
+  **Super en Casa** sale YA CONOCIDO mientras no deje entrar al servidor (solo deja
+  entrar desde Uruguay; Ivan, 10/12/2026): en el mail a pricing, que lo lleva en
+  copia, se lo decís a Ivan en una línea, por ejemplo «Ivan: Super en Casa hay que
+  bajarla desde la PC de la oficina (hasta 40 minutos). Cuando la tengas prendida,
+  pedíselo a Claude». Nunca la bajás vos desde otro lado.
   **En el soporte del scrapeo** validás los números del arreglo antes de que
   vaya a Ivan (skill `soporte-scrapeo`, *La validación de Valentina*).
 - **Las campañas de la competencia, de lunes a viernes a las 8:** corrés el
