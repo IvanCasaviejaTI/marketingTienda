@@ -1,6 +1,6 @@
 # 🔧 Electrohogar · búsqueda en vivo · 10/12/2026
 
-- **Estado:** abierto
+- **Estado:** cerrado (volvió a andar en la plataforma el 11/12/2026 16:25; estaba «abierto»)
 - **Vueltas:** 0 de 3
 - **Rama:** —
 - **PR:** —
