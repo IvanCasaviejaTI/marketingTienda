@@ -22,8 +22,8 @@
 # web»): verificacion_precios.json, que también lee el veredicto.
 #
 # Variables:
-#   CADENAS="Ta-Ta ElDorado"  solo esas (separadas por espacio; por defecto, las
-#                             de TODAS). Una corrida con CADENAS NUNCA sube al
+#   CADENAS="Ta-Ta ElDorado"  solo esas (separadas por espacio, cualquiera de TODAS;
+#                             por defecto, las de LUNES). Una corrida con CADENAS NUNCA sube al
 #                             Storage: la subida borra el bucket entero y
 #                             reemplazaría los archivos de toda la semana por
 #                             los de esas cadenas (soporte del scrapeo, 02/12/2026).
@@ -34,12 +34,16 @@
 #   TOPE_POR_CADENA=30s       pisa los topes de todas (para probar).
 set -u
 DIR="${1:-/tmp/precios}"
-# Las cadenas de los lunes. La misma lista está en veredicto_scrapeo.py
-# (CADENAS) y en el liviano: tests/test_precios_de_la_semana_sh.py lo controla.
-# Desde el 09/12/2026, las 22 de Buscar precios (GDU son Disco, Devoto y Géant),
-# y Super en Casa y Sodimac, del pedido de Ivan de ese día.
+# Las cadenas que se saben bajar. La misma lista está en veredicto_scrapeo.py
+# (CADENAS): tests/test_precios_de_la_semana_sh.py lo controla. Desde el
+# 09/12/2026, las 22 de Buscar precios (GDU son Disco, Devoto y Géant), y Super
+# en Casa y Sodimac, del pedido de Ivan de ese día.
 TODAS="GDU Ta-Ta ElDorado LOi FarmaShop Pigalle Electrohogar CoverCompany Farmacity SanRoque ElClon Mosca Divino Botiga DIMM Stienda ZonaTecno AMV Fama EstacionHogar SuperEnCasa Sodimac"
-LISTA="${CADENAS:-$TODAS}"
+# Las que se bajan los lunes (veredicto_scrapeo.DEL_LUNES y el liviano): desde el
+# 14/12/2026, lo que usa pricing (Santiago): GDU en sus sucursales de Maldonado
+# (scrapeo_total.py guarda solo esas), Ta-Ta y El Dorado.
+LUNES="GDU Ta-Ta ElDorado"
+LISTA="${CADENAS:-$LUNES}"
 # Topes (estimado del 01/12/2026: la corrida entera, 1 a 2 horas). GDU baja
 # ~66.000 productos × 72 sucursales (~30 min); FarmaShop tiene páginas de 10
 # a 25 s (30 a 75 min); las demás son chicas. Las cinco del 07/12/2026,

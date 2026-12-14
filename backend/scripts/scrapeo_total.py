@@ -303,7 +303,12 @@ def _gdu_con_cadena(meta: dict) -> str:
     return f"{meta['nombre']} ({cadena})"
 
 
-def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None) -> None:
+def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None,
+              sucursales: set[str] | None = None) -> None:
+    """GDU entero: todas las páginas del catálogo y, de cada lote de productos, los precios de todas
+    sus sucursales (la API los trae juntos). Con `sucursales`, solo se guardan las filas de esas (los
+    lunes, las de Maldonado: veredicto_scrapeo.SUCURSALES_GDU_DEL_LUNES); lo que se mide (vistos, con
+    precio en alguna sucursal) es lo mismo, así el veredicto juzga igual."""
     jwt = gdu._get_jwt(cache)
     session = con_tls(gdu._build_session(jwt))  # los certificados, una vez (ver AdaptadorTLS)
     try:
@@ -317,6 +322,12 @@ def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None) ->
         fuente = "guardada"
     porcadena = Counter(m["cadena"] for m in branch_meta.values())
     log.info("GDU: %d sucursales — %s", len(branch_meta), dict(porcadena))
+    elegidas = {b: m for b, m in branch_meta.items() if b in sucursales} if sucursales else branch_meta
+    if sucursales:
+        log.info("GDU: se guardan %d de esas sucursales — %s", len(elegidas),
+                 ", ".join(m["nombre"] for m in elegidas.values()))
+        if not elegidas:
+            raise RuntimeError(f"GDU: ninguna de las sucursales pedidas está en la lista ({sorted(sucursales)})")
 
     def pagina(p: int) -> dict:
         r = gdu._llamar(session, "GET", f"{gdu._BASE_PRODS}/api/accounts/{gdu._ACCOUNT}/products",
@@ -390,9 +401,11 @@ def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None) ->
         gdu._parse_prices(crudos, names, barcodes, cats, branch_meta, registros,
                           precio_dolar_ids=dolar, tasas=tasas)
         for r in registros:  # una fila por producto Y sucursal
+            con_precio.add(r.sku)
+            if r.sucursal_id not in elegidas:
+                continue
             salida.fila(**_fila(r))
             filas_por_sucursal[r.sucursal_id] += 1
-            con_precio.add(r.sku)
 
     procesar(primera.get("items") or [])
     fallidas: list[int] = []
@@ -425,7 +438,7 @@ def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None) ->
     # Por sucursal: la API no dice cuántos productos publica cada una. Está
     # completa si no quedó ningún lote de precios fallido (cada lote trae todas).
     sin_filas, nombres = [], set()
-    for bid, meta in sorted(branch_meta.items(), key=lambda kv: (kv[1]["cadena"], kv[1]["nombre"])):
+    for bid, meta in sorted(elegidas.items(), key=lambda kv: (kv[1]["cadena"], kv[1]["nombre"])):
         nombre = meta["nombre"] if meta["nombre"] not in nombres else f"{meta['nombre']} ({meta['cadena']})"
         nombres.add(nombre)
         salida.sucursal(nombre, filas=filas_por_sucursal.get(bid, 0))
@@ -591,6 +604,12 @@ def bajar_tata(salida: Salida, limite_paginas: int | None = None) -> None:
 
 # ── El Dorado ─────────────────────────────────────────────────────────────
 
+# De a 4 departamentos a la vez. Cada página de 100 trae mucho JSON: con 8 llegaba a 228 MB
+# aun escribiendo página por página (14/12/2026), y el servidor tiene 512 con la API adentro.
+# Con 4 tarda unos minutos más y le pega más suave al sitio.
+_ELDORADO_HILOS = 4
+
+
 def bajar_eldorado(salida: Salida, limite_paginas: int | None = None) -> None:
     """El Dorado COMPLETO, tienda por tienda (17), por departamento.
 
@@ -651,37 +670,41 @@ def bajar_eldorado(salida: Salida, limite_paginas: int | None = None) -> None:
             anotar(suc, f"{ruta}: declara {_miles(total)}, se bajan {_miles(tope)}")
         # Siempre páginas completas de 100 (to = from + 99), también la última:
         # el buscador contesta HTTP 400 a una página recortada (from 1000, to 1008).
-        crudos = list(primera.get("products") or [])
+        # Cada página se escribe apenas llega y de ella queda solo el productId: juntar
+        # el JSON de un departamento entero (hasta 5.000 productos, 8 a la vez) llegaba
+        # a 470 MB y el servidor de la plataforma tiene 512 (corrida del 14/12/2026).
+        distintos: set = set()
+
+        def tomar(pagina: list[dict]) -> None:
+            distintos.update(p.get("productId") for p in pagina)
+            escribir(suc, pagina)
+
+        tomar(primera.get("products") or [])
+        del primera
         hasta = min(total, tope) if not limite_paginas else min(total, tope, limite_paginas * pag)
         desde = pag
         while desde < hasta:
             nuevos = eldorado.buscar(ruta, suc["region_id"], desde, desde + pag - 1).get("products") or []
             if not nuevos:
                 break
-            crudos.extend(nuevos)
+            tomar(nuevos)
             desde += pag
             time.sleep(0.05)
-        escribir(suc, crudos)  # antes del repaso: si el repaso falla, lo bajado no se pierde
-        distintos = {p.get("productId") for p in crudos}
         if not limite_paginas and len(distintos) < min(total, tope):
             # El orden por nombre no es estable con nombres repetidos: se repasa
-            # ordenado por precio y se suma lo que faltaba.
-            extra, desde = [], 0
+            # ordenado por precio y se suma lo que faltaba (lo de antes ya quedó escrito).
+            desde = 0
             try:
                 while desde < min(total, tope):
                     pagina = eldorado.buscar(ruta, suc["region_id"], desde, desde + pag - 1,
                                              orden="price:asc").get("products") or []
                     if not pagina:
                         break
-                    for p in pagina:
-                        if p.get("productId") not in distintos:
-                            distintos.add(p.get("productId"))
-                            extra.append(p)
+                    tomar([p for p in pagina if p.get("productId") not in distintos])
                     desde += pag
             except Exception as exc:
                 log.warning("ElDorado %s: el repaso de %s falló (%s)", suc["nombre"], ruta, exc)
                 anotar(suc, f"el repaso por precio de {ruta}")
-            escribir(suc, extra)
 
     def tarea(par) -> tuple | None:
         suc, depto = par
@@ -692,7 +715,7 @@ def bajar_eldorado(salida: Salida, limite_paginas: int | None = None) -> None:
             log.warning("ElDorado %s / %s: %s", suc["nombre"], depto, exc)
             return par
 
-    with ThreadPoolExecutor(max_workers=8) as ex:
+    with ThreadPoolExecutor(max_workers=_ELDORADO_HILOS) as ex:
         fallidas = [p for p in ex.map(tarea, [(s, d) for s in eldorado.SUCURSALES for d in deptos]) if p]
     # Una vuelta más por lo que falló, de a una (los SKU ya escritos no se repiten):
     # el 02/12/2026 un corte de red de 4 minutos dejó sucursales enteras en cero.
@@ -2079,9 +2102,9 @@ def _actualizar_resumen(carpeta: Path, cadena: str, salida: Salida, estado: str 
     ruta.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def cadenas_disponibles(cache: Path, limite: int | None) -> dict:
+def cadenas_disponibles(cache: Path, limite: int | None, sucursales_gdu: set[str] | None = None) -> dict:
     return {
-        "GDU":       lambda s: bajar_gdu(s, cache, limite),
+        "GDU":       lambda s: bajar_gdu(s, cache, limite, sucursales_gdu),
         "Ta-Ta":     lambda s: bajar_tata(s, limite),
         "ElDorado":  lambda s: bajar_eldorado(s, limite),
         "LOi":       lambda s: bajar_loi(s),
@@ -2219,6 +2242,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--excel", default=None, help="ruta del .xlsx de salida")
     ap.add_argument("--sin-excel", action="store_true",
                     help="solo baja: el Excel se arma aparte (precios_de_la_semana.sh, cadena por cadena)")
+    ap.add_argument("--sucursales-gdu", nargs="*", default=None,
+                    help="de GDU, solo las filas de estas sucursales (por defecto, las de los lunes: "
+                         "veredicto_scrapeo.SUCURSALES_GDU_DEL_LUNES); «todas» para todas")
     args = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
@@ -2226,11 +2252,23 @@ def main(argv: list[str] | None = None) -> int:
         return _correr(args)
 
 
+def sucursales_gdu(pedidas: list[str] | None) -> set[str] | None:
+    """Las sucursales de GDU que se guardan: las de los lunes si no se pide nada (14/12/2026,
+    Santiago: solo las de Maldonado), None (todas) con «todas»."""
+    if pedidas is None:
+        from veredicto_scrapeo import SUCURSALES_GDU_DEL_LUNES  # noqa: PLC0415  (vive al lado)
+
+        return set(SUCURSALES_GDU_DEL_LUNES)
+    if not pedidas or [p.lower() for p in pedidas] == ["todas"]:
+        return None
+    return {p.strip() for p in pedidas if p.strip()}
+
+
 def _correr(args) -> int:
     carpeta = Path(args.dir)
     carpeta.mkdir(parents=True, exist_ok=True)
     cache = carpeta / "cache"
-    disponibles = cadenas_disponibles(cache, args.limite_paginas)
+    disponibles = cadenas_disponibles(cache, args.limite_paginas, sucursales_gdu(args.sucursales_gdu))
     # Todas, también Botiga (09/12/2026): cada una se baja por su propio árbol de
     # categorías y ya no se cuenta nada dos veces (ver bajar_magento).
     elegidas = args.cadenas or list(disponibles)

@@ -177,6 +177,38 @@ def test_eldorado_cuenta_productos_no_skus_y_anota_el_departamento_que_no_salio(
     assert len(_filas(tmp_path, "ElDorado")) == 3
 
 
+def test_eldorado_escribe_cada_pagina_apenas_llega(tmp_path, monkeypatch):
+    """Juntar el JSON de un departamento entero (hasta 5.000 productos, 8 a la vez) llegaba a 470 MB
+    en la corrida del 14/12/2026, y el servidor de la plataforma tiene 512: cada página se escribe
+    cuando llega. Si una página falla, lo de antes ya quedó escrito y el reintento no lo repite."""
+    productos = [_producto_eldorado(i) for i in range(1, 251)]   # 3 páginas de 100
+    salida = st.Salida(tmp_path, "ElDorado")
+    filas, pedidas, fallo = [], [], {"una_vez": True}
+    original = salida.fila
+    monkeypatch.setattr(salida, "fila", lambda **f: (filas.append(f["sku"]), original(**f)))
+
+    def buscar(ruta, region, desde, hasta, orden="name:asc"):
+        if ruta == "":
+            return {"recordsFiltered": 250, "products": []}
+        pedidas.append((desde, len(filas)))
+        if desde == 200 and fallo["una_vez"]:
+            fallo["una_vez"] = False
+            raise RuntimeError("se cortó la red")
+        return {"recordsFiltered": 250, "products": productos[desde:hasta + 1]}
+
+    monkeypatch.setattr(st.eldorado, "departamentos", lambda: ["almacen"])
+    monkeypatch.setattr(st.eldorado, "SUCURSALES", [{"id": "ed1", "nombre": "Rocha", "region_id": "R1"}])
+    monkeypatch.setattr(st.eldorado, "subcategorias", lambda ruta, region: [])
+    monkeypatch.setattr(st.eldorado, "buscar", buscar)
+    monkeypatch.setattr(st.time, "sleep", lambda s: None)
+    st.bajar_eldorado(salida)
+    salida.cerrar()
+    # Al pedir la página 2 ya estaba escrita la 1, y al pedir la 3, la 2.
+    assert (100, 100) in pedidas and (200, 200) in pedidas
+    # La 3 falló una vez: el reintento vuelve a pedir el departamento y no repite filas.
+    assert len(filas) == len(set(filas)) == 250
+
+
 # ── GDU ──────────────────────────────────────────────────────────────────
 
 class Respuesta:
@@ -233,6 +265,52 @@ def test_gdu_lote_que_falla_sucursal_desconocida_y_la_cotizacion(tmp_path, monke
     assert r["sucursales"]["Disco Centro"] == {"publica": None, "vistos": None, "con_precio": None,
                                                "filas": 100, "fallidos": []}
     assert r["filas"] == 200
+
+
+def test_gdu_de_los_lunes_guarda_solo_sus_sucursales_y_mide_igual(tmp_path, monkeypatch):
+    """Los lunes, desde el 14/12/2026, solo las filas de las sucursales de Maldonado (lo que usa
+    pricing). Los pedidos son los mismos (cada lote de precios trae todas las sucursales) y lo que se
+    mide para el veredicto también: con precio es «en alguna sucursal»."""
+    productos = [{"id": str(i), "description": {"name": f"Producto {i}"}} for i in range(3)]
+    monkeypatch.setattr(st.gdu, "_get_jwt", lambda cache: "jwt")
+    monkeypatch.setattr(st.gdu, "_build_session", lambda jwt: object())
+    monkeypatch.setattr(st.gdu, "descargar_sucursales", lambda: [
+        {"id": "101", "nombre": "Disco Centro", "cadena": "Disco"},
+        {"id": "3031", "nombre": "Géant Maldonado", "cadena": "Devoto"},
+        {"id": "3009", "nombre": "Devoto Fresh Market Punta del Este", "cadena": "Devoto"}])
+    monkeypatch.setattr(st.gdu, "_llamar", lambda session, metodo, url, params=None, **_: Respuesta(
+        {"totalPageCount": 1, "totalItemCount": 3, "items": productos}))
+
+    def precios(session, ids):   # el producto 2 solo está en Montevideo
+        return [{"priceListId": lista, "productId": pid, "price": {"currentPrice": 0, "normalPrice": 50.0}}
+                for pid in ids for lista in (("101",) if pid == "2" else ("101", "3031", "3009"))]
+    monkeypatch.setattr(st.gdu, "_get_prices_batch", precios)
+    monkeypatch.setattr(st.gdu, "tasas_gdu_y_fuente", lambda cache: (None, "sin cotización"))
+
+    r = _resumen(tmp_path, "GDU", lambda s: st.bajar_gdu(s, tmp_path / "cache", sucursales={"3031", "3009"}))
+    filas = _filas(tmp_path, "GDU")
+    assert {f["sucursal_id"] for f in filas} == {"3031", "3009"} and r["filas"] == len(filas) == 4
+    assert r["cobertura"]["vistos"] == 3 and r["cobertura"]["con_precio"] == 3
+    assert sorted(r["sucursales"]) == ["Devoto Fresh Market Punta del Este", "Géant Maldonado"]
+    assert r["extra"]["sucursales_desconocidas"] == {}   # la de Montevideo no es «desconocida»
+
+
+def test_las_sucursales_de_gdu_de_los_lunes():
+    from app.services.scraper.gdu_rest import clasificar_sucursal
+    from veredicto_scrapeo import CADENAS_GDU_DEL_LUNES, REFERENCIA_GDU_DEL_LUNES, SUCURSALES_GDU_DEL_LUNES
+
+    assert len(SUCURSALES_GDU_DEL_LUNES) == 18 and "3031" in SUCURSALES_GDU_DEL_LUNES   # Géant Maldonado
+    assert {"1501", "5201"} <= set(SUCURSALES_GDU_DEL_LUNES)   # los dos Géant (grandes superficies)
+    assert set(REFERENCIA_GDU_DEL_LUNES.values()) <= set(SUCURSALES_GDU_DEL_LUNES)
+    # Las cadenas que trae el lunes son las de esas sucursales para GDU: Géant Maldonado es de Devoto
+    # (la corrida del 14/12/2026 decía «falta Géant» y el control de Géant daba 0 de 0).
+    por_cadena = {clasificar_sucursal(i, n) for i, n in SUCURSALES_GDU_DEL_LUNES.items()}
+    assert clasificar_sucursal("3031", "Géant Maldonado") == "Devoto"
+    assert por_cadena == set(CADENAS_GDU_DEL_LUNES) == set(REFERENCIA_GDU_DEL_LUNES) == {"Disco", "Devoto", "Geant"}
+    assert all(clasificar_sucursal(s, "") == c for c, s in REFERENCIA_GDU_DEL_LUNES.items())
+    assert st.sucursales_gdu(None) == set(SUCURSALES_GDU_DEL_LUNES)   # por defecto, las de los lunes
+    assert st.sucursales_gdu(["todas"]) is None
+    assert st.sucursales_gdu(["101", " 3031 "]) == {"101", "3031"}
 
 
 def test_gdu_cotizacion_y_fuente(tmp_path, monkeypatch):
@@ -395,7 +473,7 @@ def test_una_cadena_que_se_corta_queda_en_el_resumen_y_el_script_sale_con_1(tmp_
         salida.fila(cadena="Sana", sku="1", precio=1.0)
         salida.medir(1, 1, 1, "productos", "prueba")
 
-    monkeypatch.setattr(st, "cadenas_disponibles", lambda cache, limite: {"Rota": rota, "Sana": sana})
+    monkeypatch.setattr(st, "cadenas_disponibles", lambda cache, limite, *_: {"Rota": rota, "Sana": sana})
     assert st.main(["--dir", str(tmp_path), "--cadenas", "Rota", "Sana", "--sin-excel"]) == 1
     resumen = json.loads((tmp_path / "resumen.json").read_text(encoding="utf-8"))
     assert resumen["Rota"]["estado"] == "error"

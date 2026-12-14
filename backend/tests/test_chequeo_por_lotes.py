@@ -465,6 +465,43 @@ def test_farmashop_por_lote_da_lo_mismo_que_de_a_uno(monkeypatch):
     assert salida[2] is None   # un solo precio para todo el país: no está
 
 
+# ── Las tandas del chequeo diario (14/12/2026) ───────────────────────────────
+
+def test_cada_tanda_lleva_un_pedazo_de_cada_cadena():
+    """Así las cadenas se siguen consultando a la vez; una chica va entera."""
+    gdu_ = [(i, ("GDU", "")) for i in range(1, 601)]
+    tata = [(i, ("Ta-Ta", "tatauymontevideo")) for i in range(1001, 1301)]
+    chica = [(i, ("Ta-Ta", "tatauyrocha")) for i in range(2001, 2008)]
+    tandas = ws.repartir_en_tandas(gdu_ + tata + chica, tanda=300, minimo=100)
+    assert len(tandas) == 4
+    assert [len(t) for t in tandas] == [150 + 100 + 7, 150 + 100, 150 + 100, 150]
+    assert sorted(i for t in tandas for i in t) == sorted(i for i, _ in gdu_ + tata + chica)
+    assert tandas[0][:2] == [1, 2] and set(range(2001, 2008)) <= set(tandas[0])   # en orden, la chica entera
+    assert ws.repartir_en_tandas([]) == []
+
+
+def test_gdu_en_pesos_sin_la_cotizacion_no_es_un_cambio(monkeypatch):
+    """El 12/12/2026, sin la cotización del sitio, ~1.700 productos de GDU en
+    dólares pasaron a pesos (U$S 3 → $ 121) y al otro día volvieron: avisos
+    falsos las dos veces. Sin cotización, queda el último precio en dólares."""
+    from app.models.watchlist_item import WatchlistItem
+
+    def item():
+        return WatchlistItem(id=1, watchlist_id=1, tienda="Geant", sku="123", sucursal_id="1501", nombre="TV",
+                             termino_busqueda="tv", url="u", precio_actual=3.0, moneda="USD")
+    en_pesos = ProductRecord(tienda="Geant", url="u", nombre="TV", precio=121.2, moneda="UYU", sku="123",
+                             sucursal_id="1501")
+    monkeypatch.setattr(ws, "_cotizacion_gdu_disponible", lambda: False)
+    it = item()
+    asyncio.run(ws.aplicar_chequeo(None, it, en_pesos))
+    assert (it.precio_actual, it.moneda) == (3.0, "USD") and it.ultimo_chequeo is not None
+    # Con la cotización, un cambio de moneda de verdad sigue: llega hasta guardar el historial en la
+    # base (acá no hay base: db es None).
+    monkeypatch.setattr(ws, "_cotizacion_gdu_disponible", lambda: True)
+    with pytest.raises(AttributeError):
+        asyncio.run(ws.aplicar_chequeo(None, item(), en_pesos))
+
+
 # ── El chequeo entero, con una base de verdad ────────────────────────────────
 
 URL = os.environ.get("TEST_DATABASE_URL")
@@ -491,11 +528,13 @@ def _consultar_de_mentira(sitio, pares, cache_dir):
     raise RuntimeError("El Dorado no contestó")
 
 
-def _chequeo_entero(monkeypatch, aplicar=None):
+def _chequeo_entero(monkeypatch, aplicar=None, desde=None, mirados=()):
     """Siembra una lista con _ITEMS_DE_LA_LISTA (todos a $100), corre el
     chequeo diario y devuelve, por ítem, (precio, precio de lista, último
     chequeo, las sucursales de su historial, cuántos avisos), y los SKU que se
-    buscaron de a uno."""
+    buscaron de a uno. Con `desde`, el chequeo sigue donde quedó: los de
+    `mirados` ya se miraron después (como si el servidor se hubiera reiniciado
+    en el medio)."""
     from sqlalchemy import func, select
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
     from sqlalchemy.pool import NullPool
@@ -556,13 +595,14 @@ def _chequeo_entero(monkeypatch, aplicar=None):
                 for clave, (tienda, sku, suc) in _ITEMS_DE_LA_LISTA.items():
                     it = WatchlistItem(watchlist_id=lista.id, tienda=tienda, sku=sku, sucursal_id=suc, nombre=clave,
                                        termino_busqueda="x", url="https://ejemplo.test", precio_actual=100.0,
-                                       moneda="UYU")
+                                       moneda="UYU",
+                                       ultimo_chequeo=datetime.now(timezone.utc) if clave in mirados else None)
                     s.add(it)
                     await s.flush()
                     ids[clave] = it.id
                 await s.commit()
 
-            await ws._execute_check()
+            assert await ws._execute_check(desde=desde) is True
 
             async with Sesion() as s:
                 async def cuantos(modelo, item_id):
@@ -615,3 +655,50 @@ def test_un_item_que_falla_no_corta_el_chequeo_de_los_demas(monkeypatch):
     assert estado["dorado"] == (180.0, None, True, ("eldoradouy2099",), 1)
     assert estado["tata"] == estado["dorado2"] == (None, None, True, (), 0)
     assert estado["devoto"] == estado["loi"] == (100.0, None, True, (), 0)
+
+
+@con_base
+def test_por_tandas_termina_igual(monkeypatch):
+    """Por tandas chicas (14/12/2026: con los ~39.000 juntos el servidor se
+    quedaba sin memoria), lo mismo que de una."""
+    monkeypatch.setattr(ws, "TANDA", 2)
+    monkeypatch.setattr(ws, "_MINIMO_POR_TANDA", 1)
+    estado, de_a_uno = _chequeo_entero(monkeypatch)
+    assert de_a_uno == ["105551", "777", "90839"]
+    assert estado["gdu"] == (90.0, 100.0, True, ("101",), 1)
+    assert estado["dorado"] == (180.0, None, True, ("eldoradouy2099",), 1)
+    assert estado["tata"] == estado["dorado2"] == (None, None, True, (), 0)
+    assert estado["devoto"] == estado["loi"] == (100.0, None, True, (), 0)
+
+
+@con_base
+def test_entre_tandas_espera_a_las_campanas(monkeypatch):
+    """Si está corriendo el scrapeo de las campañas (o el de los lunes), el
+    chequeo espera entre tanda y tanda: los dos juntos no entran en la memoria."""
+    monkeypatch.setattr(ws, "TANDA", 2)
+    monkeypatch.setattr(ws, "_MINIMO_POR_TANDA", 1)
+    monkeypatch.setattr(ws, "_PAUSA_SI_HAY_OTRA", 0)
+    respuestas = iter(["las campañas de la competencia", "las campañas de la competencia"])
+    preguntas = []
+
+    async def otra():
+        preguntas.append(1)
+        return next(respuestas, None)
+    monkeypatch.setattr(ws, "_hay_otra_corrida_pesada", otra)
+    estado, _ = _chequeo_entero(monkeypatch)
+    assert estado["gdu"] == (90.0, 100.0, True, ("101",), 1)
+    assert estado["dorado"] == (180.0, None, True, ("eldoradouy2099",), 1)
+    # Los 6 de la lista van en 2 tandas: una pregunta por tanda y dos más mientras esperaba.
+    assert len(preguntas) == 2 + 2 and next(respuestas, None) is None
+
+
+@con_base
+def test_despues_de_un_reinicio_sigue_donde_quedo(monkeypatch):
+    """Con el turno de hoy, solo lo que no se miró desde entonces: ni se vuelve
+    a buscar ni se vuelve a avisar lo que ya estaba."""
+    desde = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    estado, de_a_uno = _chequeo_entero(monkeypatch, desde=desde, mirados=("gdu", "dorado"))
+    assert de_a_uno == ["777", "90839"]
+    assert estado["gdu"] == (100.0, None, True, (), 0)
+    assert estado["dorado"] == (100.0, None, True, (), 0)
+    assert estado["tata"] == estado["dorado2"] == (None, None, True, (), 0)

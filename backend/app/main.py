@@ -190,7 +190,12 @@ async def lifespan(app: FastAPI):
     # Arrancar chequeo diario (de mañana) de listas de monitoreo de precios si está habilitado
     watchlist_task = None
     if mantenimiento and settings.WATCHLIST_CHECK_INTERVAL_HOURS > 0:
+        from app.services import avisos_por_mail
         from app.services.watchlist_service import run_watchlist_check_loop
+        # Hasta que el loop sepa si quedó un chequeo a medias (el servidor se
+        # reinició en el medio), el resumen de precios por mail espera: si no,
+        # salía con la mitad y después otro con el resto (14/12/2026).
+        avisos_por_mail.chequeo_de_precios(True)
         watchlist_task = asyncio.create_task(run_watchlist_check_loop())
         logger.info("watchlist_check: loop iniciado (todos los días a las %d, hora de Uruguay)", settings.WATCHLIST_CHECK_HORA)
 

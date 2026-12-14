@@ -50,7 +50,7 @@ for _carpeta in (AQUI.parent, AQUI):
         sys.path.insert(0, str(_carpeta))
 
 import jsonl_scrapeo  # noqa: E402  (vive al lado; solo biblioteca estándar)
-from veredicto_scrapeo import CADENAS  # noqa: E402  (vive al lado; solo biblioteca estándar)
+from veredicto_scrapeo import DEL_LUNES, REFERENCIA_GDU_DEL_LUNES  # noqa: E402  (vive al lado; solo biblioteca estándar)
 
 log = logging.getLogger("control_de_precios")
 
@@ -70,10 +70,11 @@ UY = timezone(timedelta(hours=-3))  # Montevideo: UTC-3 todo el año
 
 def referencias() -> dict[str, str]:
     """La sucursal de referencia de cada cadena con sucursales (la que sigue el chequeo diario
-    mientras la lista no elija otra)."""
+    mientras la lista no elija otra). De Disco y Devoto, una de Maldonado: los lunes se bajan solo
+    esas y los dos Géant (veredicto_scrapeo.SUCURSALES_GDU_DEL_LUNES, 14/12/2026)."""
     from app.services.precio_por_sucursal import REFERENCIA_POR_DEFECTO  # noqa: PLC0415
 
-    return dict(REFERENCIA_POR_DEFECTO)
+    return {**REFERENCIA_POR_DEFECTO, **REFERENCIA_GDU_DEL_LUNES}
 
 
 def partes_de(cadena: str) -> tuple[str, ...]:
@@ -277,7 +278,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dir", required=True, help="la carpeta del scrapeo total (sus JSONL y sus muestras)")
     ap.add_argument("--n", type=int, default=N, help=f"productos por cadena (por defecto, {N})")
-    ap.add_argument("--cadenas", nargs="*", help=f"por defecto, las de los lunes: {' '.join(CADENAS)}")
+    ap.add_argument("--cadenas", nargs="*", help=f"por defecto, las de los lunes: {' '.join(DEL_LUNES)}")
     ap.add_argument("--salida", help=f"por defecto, DIR/{ARCHIVO}")
     ap.add_argument("--semilla", type=int, help="para repetir el mismo sorteo")
     args = ap.parse_args(argv)
@@ -294,7 +295,7 @@ def main(argv: list[str] | None = None) -> int:
 
     t0 = time.time()
     carpeta = Path(args.dir)
-    cadenas = list(args.cadenas or CADENAS)
+    cadenas = list(args.cadenas or DEL_LUNES)
     azar = random.Random(args.semilla)
     refs = referencias()
     filas: list[dict] = []

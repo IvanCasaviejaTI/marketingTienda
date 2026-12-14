@@ -129,8 +129,10 @@ def test_la_corrida_entera_deja_lo_mismo_que_la_nube_y_borra_lo_pesado(falsos, t
     estado = pe.correr(FECHA, trabajo, almacen)
 
     assert estado["estado"] == "terminada" and estado["storage"] == "sin storage"
-    assert estado["cadenas"] == {c: "ok" for c in vs.CADENAS}
-    assert [x[0] for x in llamadas] == ["scrapeo_total.py"] * len(vs.CADENAS) + [
+    # Desde el 14/12/2026, los lunes solo lo que usa pricing: GDU, Ta-Ta y El Dorado.
+    assert vs.DEL_LUNES == ["GDU", "Ta-Ta", "ElDorado"]
+    assert estado["cadenas"] == {c: "ok" for c in vs.DEL_LUNES}
+    assert [x[0] for x in llamadas] == ["scrapeo_total.py"] * len(vs.DEL_LUNES) + [
         "scrapeo_liviano.py", "verificar_precios.py", "scrapeo_por_sucursal.py", "veredicto_scrapeo.py",
         "archivos_del_mail.py"]
     assert estado["pasos"]["liviano"]["rc"] == 0 and estado["pasos"]["por_sucursal"]["rc"] == 0
@@ -144,20 +146,19 @@ def test_la_corrida_entera_deja_lo_mismo_que_la_nube_y_borra_lo_pesado(falsos, t
     assert re.search(r"^=== GDU \d\d:\d\d:\d\d \(tope 93m\)$", log, re.M)
     assert "=== Sin subida: no hay clave del Storage" in log and "=== Excel liviano" in log
     assert sorted(x.split("\t")[:2] for x in (trabajo / "cadenas.tsv").read_text().splitlines()) == \
-        sorted([c, "0"] for c in vs.CADENAS)
+        sorted([c, "0"] for c in vs.DEL_LUNES)
     veredicto = almacen.leer_json(alm.clave(FECHA, "veredicto"))
-    assert [r["cadena"] for r in veredicto["cadenas"]] == vs.CADENAS
+    assert [r["cadena"] for r in veredicto["cadenas"]] == vs.DEL_LUNES
     assert veredicto["entrega"]["subida"] == {"estado": "sin clave"}
     assert veredicto["entrega"]["liviano"] == {"estado": "ok"}
-    # Disco y Devoto (Géant no tiene filas acá), Ta-Ta, El Dorado y las otras 19 (acá, todas con una fila sin
-    # sucursal, también Super en Casa): desde el 09/12/2026 el Excel por sucursal arma todas (antes, 5).
-    assert veredicto["entrega"]["excel_por_sucursal"]["archivos"] == 23
-    assert veredicto["entrega"]["control_de_precios"] == {"estado": "ok", "cadenas": len(vs.CADENAS)}
+    # Disco y Devoto (Géant no tiene filas acá), Ta-Ta y El Dorado.
+    assert veredicto["entrega"]["excel_por_sucursal"]["archivos"] == 4
+    assert veredicto["entrega"]["control_de_precios"] == {"estado": "ok", "cadenas": len(vs.DEL_LUNES)}
     assert all(r["linea"].endswith("; precios iguales a la web: 1 de 1")
                for r in veredicto["cadenas"] if r["resultado"] == vs.COMPLETA)
     # El resumen y el liviano, guardados; sin subida no hay links ni bloque del mail.
     resumen = almacen.leer_json(alm.clave(FECHA, "resumen"))
-    assert resumen["total_productos"] == 3 + 3 + 2 + 2 + 19 and resumen["fallaron"] == []
+    assert resumen["total_productos"] == 3 + 3 + 2 + 2 and resumen["fallaron"] == []
     assert almacen.leer(alm.clave(FECHA, "liviano"))[:2] == b"PK"
     assert almacen.leer(alm.clave(FECHA, "links")) is None and almacen.leer(alm.clave(FECHA, "archivos")) is None
     assert estado["guardados"] == ["resumen", "veredicto", "liviano"] and estado["avisos"] == [pe.SIN_STORAGE]
@@ -178,7 +179,7 @@ def test_el_resumen_y_el_liviano_se_guardan_apenas_estan(falsos, monkeypatch, tm
     monkeypatch.setattr(pe.Corrida, "correr", correr)
     with pytest.raises(RuntimeError):
         pe.correr(FECHA, tmp_path / "trabajo", almacen)
-    assert almacen.leer_json(alm.clave(FECHA, "resumen"))["total_productos"] == 29
+    assert almacen.leer_json(alm.clave(FECHA, "resumen"))["total_productos"] == 10
     assert almacen.leer(alm.clave(FECHA, "liviano"))[:2] == b"PK"
     assert almacen.leer(alm.clave(FECHA, "veredicto")) is None
 
@@ -202,19 +203,22 @@ def test_si_el_control_de_precios_no_se_puede_hacer_lo_demas_sigue_y_el_veredict
 def test_con_la_clave_sube_los_excel_y_guarda_los_links_y_el_bloque_del_mail(falsos, tmp_path):
     almacen = _ConStorage(tmp_path / "storage")
     estado = pe.correr(FECHA, tmp_path / "trabajo", almacen)
-    assert estado["storage"] == "ok" and estado["links"] == 23 and estado["pasos"]["subida"]["rc"] == 0
+    assert estado["storage"] == "ok" and estado["links"] == 4 and estado["pasos"]["subida"]["rc"] == 0
     assert estado["guardados"] == ["resumen", "veredicto", "links", "archivos", "liviano"]
     bloque = almacen.leer(alm.clave(FECHA, "archivos")).decode("utf-8")
     assert bloque.startswith("### 📥 Los archivos") and "Descargar todo" in bloque
     veredicto = almacen.leer_json(alm.clave(FECHA, "veredicto"))
-    assert veredicto["entrega"]["subida"] == {"estado": "ok", "links": 23}
+    assert veredicto["entrega"]["subida"] == {"estado": "ok", "links": 4}
+    # Las cadenas que ya no se bajan los lunes no «faltan» en el bloque del mail.
+    assert "LOi" not in bloque and "FarmaShop" not in bloque
 
 
 def test_las_que_esperan_al_sitio_van_en_otra_fila_y_los_logs_no_se_mezclan(falsos, tmp_path):
     llamadas, _, demoras, tiempos = falsos
     demoras.update({"GDU": 0.15, "FarmaShop": 0.1})
     trabajo = tmp_path / "trabajo"
-    estado = pe.correr(FECHA, trabajo, alm.AlmacenLocal(tmp_path / "storage"))
+    # Las 22, como una corrida a mano (los lunes son tres, ninguna de la otra fila).
+    estado = pe.correr(FECHA, trabajo, alm.AlmacenLocal(tmp_path / "storage"), cadenas=vs.CADENAS)
     assert estado["cadenas"] == {c: "ok" for c in vs.CADENAS}  # en el orden de siempre
     assert tiempos["FarmaShop"][0] < tiempos["GDU"][1]  # FarmaShop arrancó antes de que terminara GDU
     tramos, topes, _, _ = vs.partir_log((trabajo / "corrida.log").read_text(encoding="utf-8").splitlines())
@@ -230,7 +234,7 @@ def test_una_que_pasa_su_tope_y_las_que_no_llegan_las_dice_el_veredicto(falsos, 
     codigos["GDU"] = 124
     minutos = iter(range(0, 10_000, 20))  # cada vez que se mira el reloj, 20 minutos más
     estado = pe.correr(FECHA, tmp_path / "trabajo", alm.AlmacenLocal(tmp_path / "storage"), tope_min=170,
-                       reserva_min=45, reloj=lambda: next(minutos) * 60, en_paralelo=())
+                       reserva_min=45, reloj=lambda: next(minutos) * 60, en_paralelo=(), cadenas=vs.CADENAS)
     assert estado["cadenas"]["GDU"] == "pasó su tope"
     faltaron = [c for c, x in estado["cadenas"].items() if x == "no corrió"]
     assert faltaron == vs.CADENAS[6:]  # a la séptima ya no quedaba tiempo (se guardan 45 minutos para el final)

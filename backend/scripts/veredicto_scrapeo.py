@@ -86,6 +86,37 @@ CADENAS = ["GDU", "Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Pigalle", "Electroho
            "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino",
            "Botiga", "DIMM", "Stienda", "ZonaTecno", "AMV", "Fama", "EstacionHogar",
            "SuperEnCasa", "Sodimac"]
+# Las que se bajan los lunes (14/12/2026). Santiago (pricing) le confirmó a Ivan que
+# lo único que le sirve es GDU en las sucursales de Maldonado, Ta-Ta y El Dorado; Ivan:
+# «podemos evitar hacer el scrapeo de todo el resto de los lugares los lunes» (menos
+# carga para los sitios y para el servidor: 22 cadenas eran 5,2 millones de filas). Las
+# otras siguen sabiendo bajarse (CADENAS, para el soporte o una corrida a mano).
+DEL_LUNES = ["GDU", "Ta-Ta", "ElDorado"]
+# De GDU, solo estas sucursales (las 16 del departamento de Maldonado en la lista de GDU
+# del 14/12/2026; algunas son de temporada y fuera del verano vienen sin precios). La API
+# de precios trae todas las sucursales de cada producto en el mismo pedido: esto no cambia
+# cuántos pedidos se hacen, sí cuántas filas se guardan.
+SUCURSALES_GDU_DEL_LUNES = {
+    "3031": "Géant Maldonado",  # para GDU es de Devoto (su número está entre los de Devoto): va en su Excel
+    "3009": "Devoto Fresh Market Punta del Este", "3013": "Devoto Piriápolis Rambla",
+    "3014": "Devoto HiperPiria", "3026": "Fresh Market José Ignacio 2", "3027": "Fresh Market La Barra",
+    "3032": "Devoto Fresh Market Solanas", "3108": "Fresh Market Parada 1", "3110": "Devoto Express Gorlero",
+    "3117": "Express La Barra", "3129": "Fresh Market Punta Colorada", "3130": "Fresh Market José Ignacio 1",
+    "3133": "Express Home Beach - Inzaurraga",
+    "105": "Disco Fresh Market Parada 5", "108": "Disco Fresh Market Roosevelt",
+    "114": "Disco Fresh Market De La Punta",
+    # Las grandes superficies de GDU (Ivan, 14/12/2026: a pricing «le interesa tipo Maldonado y […] los
+    # lugares que son grandes»): los dos Géant, que GDU tiene como Géant.
+    "1501": "Géant Nuevocentro", "5201": "Géant Parque Roosevelt",
+}
+# El control de precios de los lunes (verificar_precios.py) mira GDU en una sucursal de cada cadena:
+# desde el 14/12/2026, una de Maldonado (las de Montevideo de la plataforma ya no se bajan los lunes) y,
+# de Géant, Nuevocentro (la de siempre).
+REFERENCIA_GDU_DEL_LUNES = {"Disco": "105", "Devoto": "3009", "Geant": "1501"}
+# Las cadenas de GDU que trae el lunes: Disco, Devoto y Géant (sus dos sucursales). Géant Maldonado
+# (3031) va con Devoto: GDU la tiene así (gdu_rest.clasificar_sucursal, por el número), y así va en el
+# Excel de Devoto desde el primer envío a pricing (02/12/2026).
+CADENAS_GDU_DEL_LUNES = ("Disco", "Devoto", "Geant")
 # El control de precios de los lunes (verificar_precios.py). Ivan, 09/12/2026: «lo más importante es que
 # los precios correspondan realmente a los precios que se muestran en la web». Unos productos de cada cadena,
 # consultados en vivo con el código del chequeo diario: si alguno tiene otro precio (u otra moneda), la
@@ -1238,7 +1269,7 @@ def codigo_de_salida(resultados: list[dict], prep: dict | None) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="El veredicto del scrapeo: qué pasó con cada cadena, con números")
     ap.add_argument("--dir", required=True, help="la carpeta de la corrida (la de precios_de_la_semana.sh)")
-    ap.add_argument("--cadenas", nargs="*", help=f"por defecto, las de los lunes: {' '.join(CADENAS)}")
+    ap.add_argument("--cadenas", nargs="*", help=f"por defecto, las de los lunes: {' '.join(DEL_LUNES)}")
     ap.add_argument("--json", help="deja ahí todo, con los números por sucursal")
     ap.add_argument("--comparar", help="un pedido: compara con sus números del lunes")
     ap.add_argument("--pedidos", help="la carpeta de los pedidos técnicos (cuaderno/soporte)")
@@ -1251,7 +1282,7 @@ def main(argv: list[str] | None = None) -> int:
         pass
 
     carpeta = Path(args.dir)
-    pedidas = args.cadenas or list(CADENAS)
+    pedidas = args.cadenas or list(DEL_LUNES)
     fecha = date.fromisoformat(args.fecha) if args.fecha else datetime.now(MONTEVIDEO).date()
     corrida = Corrida(carpeta)
     if corrida.tsv is None:
