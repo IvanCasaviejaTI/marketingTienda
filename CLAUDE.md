@@ -32,6 +32,13 @@ desde el celular: lo concreto que pide suele estar al final del mensaje.
   (`https://marketingtienda.onrender.com/health` dice qué commit corre y si la
   base y las migraciones están bien), front en Vercel, base Postgres en
   Supabase (plan gratis, 500 MB).
+- **Mergear con «Rebase and merge»** (`gh pr merge <N> --rebase`), no con
+  un merge commit. Vercel publica a nombre del autor del último commit de
+  `main`: los commits de la PC de Ivan salen a nombre de la cuenta de GitHub
+  `IvanCasavieja`, que es la dueña del equipo en Vercel y publica. Un merge commit sale a nombre de `IvanCasaviejaTI`, que
+  en Vercel es solo de facturación, y el front no se publica (pasó del 14/12/2026
+  en adelante). Después de mergear, el estado «Vercel» del commit en `main`
+  tiene que dar «success».
 - **El repo es público:** nunca escribas claves ni datos privados en archivos.
 - La visión de la plataforma, quién la usa, las reglas que no se discuten y lo
   que Ivan ya descartó están en `docs/equipo-nocturno/CONTEXTO.md`. Leelo
