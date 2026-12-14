@@ -617,7 +617,9 @@ def test_gemelos_de_la_tanda_de_a_dos_y_la_persona_no_espera(monkeypatch):
 
     persona, tanda = asyncio.run(prueba())
     assert a_la_vez["maximo"] == 2
-    assert persona < tanda / 3     # no esperó a que terminara la tanda
+    # Si esperara a la tanda tardaría casi lo mismo que ella; con un tercio, en
+    # Windows (el reloj salta de a ~15 ms) fallaba a veces por milésimas.
+    assert persona < tanda / 2     # no esperó a que terminara la tanda
 
 
 def test_la_foto_de_la_pagina_primero_en_la_cabeza():
