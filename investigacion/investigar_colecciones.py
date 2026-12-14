@@ -44,7 +44,8 @@ for url in ["https://www.disco.com.uy/productos/landing/GR_COL_10328",
             n = html.count(pat)
             if n:
                 i = html.find(pat)
-                print(f"  «{pat}» x{n}: …{re.sub(r'\s+', ' ', html[max(0, i - 150):i + 250])}…")
+                trozo = re.sub(r"\s+", " ", html[max(0, i - 150):i + 250])
+                print(f"  «{pat}» x{n}: …{trozo}…")
         scripts = [s.get("src") for s in soup.find_all("script") if s.get("src")]
         print("  scripts:", scripts[:20])
         cuenta = re.findall(r"(\d+)\s*(?:productos|resultados)", html, re.I)
