@@ -15,7 +15,7 @@ import pytest
 
 from app.core import externos
 from app.models.role import (
-    ALL_PERMISSIONS, DEFAULT_ROLES, PERMISOS_DEL_NUCLEO, PERMISOS_QUE_SE_SEPARARON, is_view_permission,
+    ALL_PERMISSIONS, DEFAULT_ROLES, LO_DE_TIENDA, PERMISOS_DEL_NUCLEO, PERMISOS_QUE_SE_SEPARARON, is_view_permission,
 )
 
 _MIGRACION = pathlib.Path(__file__).resolve().parent.parent / "migrations" / "versions" / "0097_permisos_por_pantalla.py"
@@ -52,11 +52,13 @@ def test_lo_que_era_de_ver_sigue_siendo_de_ver():
 
 
 def test_el_rol_usuario_trae_los_nuevos_de_lo_que_ya_traia():
+    # Menos lo de Tienda (14/12/2026): eso no viene con ningún rol.
     usuario = next(r for r in DEFAULT_ROLES if r["name"] == "Usuario")
     for viejo, nuevos in PERMISOS_QUE_SE_SEPARARON.items():
         if viejo in usuario["permissions"]:
             for nuevo in nuevos:
-                assert nuevo in usuario["permissions"], (viejo, nuevo)
+                if nuevo not in LO_DE_TIENDA:
+                    assert nuevo in usuario["permissions"], (viejo, nuevo)
 
 
 def test_el_nucleo_son_las_tres_pantallas_de_las_tarjetas():

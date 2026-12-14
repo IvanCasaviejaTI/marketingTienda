@@ -478,19 +478,41 @@ def _palabras(nombre: str) -> list[str]:
     ]
 
 
+_LO_NUESTRO = re.compile(r"\b(tienda\s+inglesa|tienda\s+casa)\b", re.I)
+
+
+def es_marca_propia(marca: str | None) -> bool:
+    """«Tienda Inglesa», «Tienda Inglesa Premium», «Selected Tienda Inglesa», «TIENDA CASA»."""
+    m = normalizar(marca or "")
+    return "tienda inglesa" in m or m == "tienda casa"
+
+
+def sin_lo_nuestro(consulta: str) -> str:
+    """La búsqueda sin «tienda inglesa» ni «tienda casa»: lo que se busca en una
+    cadena queda en sus informes, y eso diría quién busca (auditoría del 14/12/2026)."""
+    return " ".join(_LO_NUESTRO.sub(" ", consulta).split())
+
+
 def consultas_para(nombre: str, marca: str | None, frec: Counter | None = None) -> list[str]:
     """Con qué buscar el producto en las cadenas. Un electrodoméstico, por su
     modelo («50UT7300»). Lo demás, por la marca y cada una de las dos palabras
     más raras del nombre en el catálogo de Tienda («el trigal obleas», «el
     trigal bridge», «coca cola retornable») y, si el nombre no empieza por la
-    marca, por el tipo de producto y la más rara («galletas obleas»)."""
+    marca, por el tipo de producto y la más rara («galletas obleas»). Una marca
+    propia de Tienda nunca va en la búsqueda: el producto se busca por lo que es."""
+    consultas = _consultas_para(nombre, marca, frec)
+    return list(dict.fromkeys(q for q in map(sin_lo_nuestro, consultas) if q))
+
+
+def _consultas_para(nombre: str, marca: str | None, frec: Counter | None = None) -> list[str]:
+    propia = es_marca_propia(marca)
     modelos = sorted(modelos_de(nombre), key=len, reverse=True)
     if modelos:
         original = next(
             (p.strip("()[],;:\"'") for p in nombre.split() if re.sub(r"[^a-z0-9]", "", p.lower()) == modelos[0]),
             modelos[0],
         )
-        return [original] + ([f"{marca} {original}"] if marca else [])
+        return [original] + ([f"{marca} {original}"] if marca and not propia else [])
     palabras = _palabras(nombre)
     if not palabras:
         return [normalizar(nombre)] if normalizar(nombre) else []
@@ -500,7 +522,7 @@ def consultas_para(nombre: str, marca: str | None, frec: Counter | None = None) 
     raras = sorted(sin_marca, key=lambda w: (frec.get(w, 0), sin_marca.index(w)))
     rara = raras[0] if raras else None
     consultas: list[str] = []
-    marca_n = normalizar(marca or "")
+    marca_n = "" if propia else normalizar(marca or "")
     if marca_n:
         # La palabra más rara del catálogo no siempre es la que usa la otra
         # cadena («obleas» en Tienda, «oblea» en El Dorado): van las dos más raras.
@@ -667,12 +689,15 @@ _HOST_COVER = "covercompany.com.uy"
 _HOST_TATA = "www.tata.com.uy"
 _HOST_SUPERENCASA = "superencasa.com.uy"
 _HOST_SODIMAC = "www.sodimac.com.uy"
-# El agente con el que se le pide a un servidor si no se dice otro (si no está
-# acá, el de materiales.py, de Chrome). Electrohogar (09/12/2026): su firewall
-# corta la conexión si llega uno de Chrome sin el resto de lo que manda un
-# navegador, en la página, en su API y hasta en las fotos; a _UA_NEUTRO lo deja
-# pasar. Nunca _UA_TIENDA ante una cadena.
+# El agente con el que se le pide a un servidor si no se dice otro: el neutro,
+# siempre. Hasta el 14/12/2026 el de por defecto era el de materiales.py, que
+# termina en «CoreTienda/1.0», y le llegaba a todas las cadenas menos a
+# Electrohogar en cada ficha y cada foto (la auditoría de «cómo nos ven» del
+# 14/12). Electrohogar (09/12/2026): su firewall corta la conexión si llega uno
+# de Chrome sin el resto de lo que manda un navegador; al neutro lo deja pasar.
+# _UA_TIENDA es solo para las fotos de Tienda, y se pasa a mano.
 _AGENTE_DEL_SERVIDOR = {_HOST_ELECTROHOGAR: _UA_NEUTRO}
+_AGENTE_POR_DEFECTO = _UA_NEUTRO
 _cache_fotos: OrderedDict[str, tuple[float, str | None]] = OrderedDict()
 _TOPE_CACHE_FOTOS = 3000
 _VIGENCIA_FOTO_SEG = 24 * 3600
@@ -740,8 +765,8 @@ async def _bajar(url: str, tope: int, agente: str | None = None, json_cuerpo: di
     from app.services import materiales
 
     host = urlsplit(url).netloc
-    agente = agente or _AGENTE_DEL_SERVIDOR.get(host)
-    cabeceras = {"User-Agent": agente} if agente else {}
+    agente = agente or _AGENTE_DEL_SERVIDOR.get(host) or _AGENTE_POR_DEFECTO
+    cabeceras = {"User-Agent": agente}
     if json_cuerpo is not None:
         cabeceras["Content-Type"] = "application/json"
 
@@ -1509,7 +1534,8 @@ async def buscar_gemelos(
     ti["distintivas"] = distintivas(ti_producto.nombre, ti_producto.marca, frec)
     consultas = consultas_para(ti_producto.nombre, ti_producto.marca, frec)
     pedidos: list[tuple[str, str]] = []
-    if gtin and es_gtin(gtin):
+    # El código de una marca propia es de Tienda (GS1): buscarlo en otra cadena dice quién busca.
+    if gtin and es_gtin(gtin) and not es_marca_propia(ti_producto.marca):
         pedidos += [(gtin, c) for c in cadenas if c in CADENAS_QUE_BUSCAN_POR_CODIGO]
     pedidos += _primero_las_lentas([(q, c) for q in consultas for c in cadenas])
     # (tienda, número en la cadena) → cómo se confirmó, de la ficha. GDU se

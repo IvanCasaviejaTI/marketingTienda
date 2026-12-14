@@ -111,6 +111,15 @@ SOLO_A_MANO = frozenset({
     "campanas_competencia.leer", "precios_semana.leer",
 })
 
+# Lo de Tienda (Ivan, 14/12/2026: «secreto total… nadie puede entrar a la
+# plataforma de golpe y encontrarse con que eso está libre»): los productos de
+# Tienda Inglesa (catálogo, ficha de cadenas) y las listas de monitoreo (los
+# productos de Tienda con sus pares y precios de cada día). No vienen con
+# ningún rol, ni con Admin (el Superadmin tiene todo): se tildan uno por uno
+# en Administración. Quien ya
+# los tenía, los sigue teniendo (la 0111 solo cambia los roles).
+LO_DE_TIENDA = frozenset({"precios.productos_ti", "precios.listas"})
+
 # Las tres pantallas desde las que se abre una tarjeta: el Calendario, Mis
 # tareas y el Tablero. Lo de adentro de una tarjeta (sus entregas, sus
 # comentarios, sus adjuntos) pide UNO de estos; lo propio de cada pantalla (la
@@ -153,7 +162,7 @@ DEFAULT_ROLES: list[dict] = [
     {
         "name":        "Admin",
         "description": "Arranca con todos los permisos; se pueden destildar puntualmente por usuario. No puede modificar a otros Admins",
-        "permissions": [p for p in ALL_PERMISSIONS if p not in SOLO_A_MANO],
+        "permissions": [p for p in ALL_PERMISSIONS if p not in SOLO_A_MANO | LO_DE_TIENDA],
         "is_system":   True,
         "view_only":   False,
     },
@@ -166,7 +175,7 @@ DEFAULT_ROLES: list[dict] = [
             "cenefas.diccionario", "cenefas.convertidor.view",
             "analytics.view", "analytics.export", "analytics.ga4.view", "analytics.campanas.view",
             "connections.view",
-            "precios.search", "precios.listas", "precios.productos_ti",
+            "precios.search",
             "calendario.view", "calendario.edit", "calendario.pedidos",
             "tareas.view", "tablero.view", "colocacion.view",
             "ai.don_tino", "ai.dona_tina", "ai.tinin", "ai.triada",

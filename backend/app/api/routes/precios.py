@@ -140,7 +140,7 @@ def _resolver_barcode(barcode: str) -> str | None:
     try:
         r = _req.get(
             f"https://world.openfoodfacts.org/api/v0/product/{barcode}.json",
-            headers={"User-Agent": "MarketingTienda/1.0"},
+            headers={"User-Agent": "ComparadorDePrecios/1.0"},  # sin el nombre de la plataforma
             timeout=5,
         )
         if r.status_code == 200:
@@ -611,7 +611,8 @@ async def cotizacion_dolar(
 
 # ---------------------------------------------------------------------------
 # «Solo este producto» y «Comparar con Tienda Inglesa» (Ivan, 03/12/2026).
-# Ver app/services/mismo_producto.py. Alcanza con poder buscar precios; Doña
+# Ver app/services/mismo_producto.py. «Solo este producto» pide poder buscar
+# precios; «Comparar con Tienda» además el de los productos de Tienda. Doña
 # Tina (la IA) se usa solo si la persona además tiene ai.dona_tina. Sin ese
 # permiso igual anda, por código de barras y por código de modelo.
 # ---------------------------------------------------------------------------
@@ -711,7 +712,8 @@ async def mismo_producto(
 async def equivalente_ti(
     request: Request,
     payload: EquivalenteTiRequest,
-    current_user: User = Depends(require_permission("precios.search")),
+    # El producto de Tienda con su precio: con el permiso de los productos de Tienda (LO_DE_TIENDA).
+    current_user: User = Depends(require_permission("precios.productos_ti")),
     db: AsyncSession = Depends(get_db),
 ):
     from app.services import productos_ti

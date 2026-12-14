@@ -15,6 +15,9 @@ import json
 
 import pytest
 
+from sqlalchemy import select
+
+from app.models.audit_log import AuditLog
 from app.services import fichas
 from app.services import relacionados as r
 from app.services.scraper.adapters import ProductRecord
@@ -139,9 +142,14 @@ def test_la_ficha_de_punta_a_punta(sin_internet, monkeypatch):
         resumen = (await santi.get("/fichas/resumen")).json()
         assert resumen["skus"] == 2 and [c["grupo"] for c in resumen["cadenas"]] == ["GDU", "Ta-Ta", "ElDorado"]
 
-        # El Excel, como la planilla de pricing.
-        res = await santi.get("/fichas/excel")
+        # El Excel, como la planilla de pricing: la ficha entera es lo de Tienda,
+        # con su permiso aparte (las listas no alcanzan), y queda anotado quién la bajó.
+        assert (await santi.get("/fichas/excel")).status_code == 403
+        res = await Cliente(d.http, d.de_tienda).get("/fichas/excel")
         assert res.status_code == 200
+        async with d.Sesion() as s:
+            bajadas = (await s.execute(select(AuditLog.user_id).where(AuditLog.action == "fichas.excel"))).scalars().all()
+        assert d.de_tienda.id in bajadas and d.santi.id not in bajadas
         libro = load_workbook(io.BytesIO(res.content))
         filas = list(libro["Ficha"].iter_rows(values_only=True))
         assert filas[0] == ("SKU Tienda Inglesa", "Producto", "Código de barras", "GDU (Disco, Devoto, Géant)",

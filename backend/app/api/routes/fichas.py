@@ -58,9 +58,13 @@ async def resumen(
 @limiter.limit("6/minute")
 async def excel(
     request: Request,
-    current_user: User = Depends(PUEDE_VER),
+    # La ficha entera (cada producto de Tienda con sus pares): solo con el permiso de los
+    # productos de Tienda, y queda anotado quién la bajó (Ivan, 14/12/2026: «secreto total»).
+    current_user: User = Depends(require_permission("precios.productos_ti")),
     db: AsyncSession = Depends(get_db),
 ):
+    db.add(AuditLog(user_id=current_user.id, action="fichas.excel", resource="ficha",
+                    ip_address=_client_ip(request), user_agent=(request.headers.get("user-agent") or "")[:300]))
     cat = productos_ti.catalogo_si_esta()
     if cat is None:
         try:
