@@ -280,8 +280,8 @@ def test_las_demas_cadenas_no_cambian(red, buscador_de_tata):
     link = "https://www.stienda.uy/catalogo/parlante-jbl-go-4"
     red.contesta(link, (200, _pagina("https://www.stienda.uy/fotos/jbl.jpg")))
     assert _foto(link, "123") == "https://www.stienda.uy/fotos/jbl.jpg"
-    # La página, con el agente de siempre (el de materiales.py).
-    assert red.pedidos == [(link, materiales._AGENTE)]
+    # La página, con el agente neutro (hasta el 14/12/2026 iba el de materiales.py, con «CoreTienda»).
+    assert red.pedidos == [(link, r._UA_NEUTRO)]
     # Un 429 se prueba una sola vez más, y un 403 ninguna.
     otro, prohibido = link + "-2", link + "-3"
     red.contesta(otro, (429, "más despacio"))
@@ -295,8 +295,20 @@ def test_ante_las_cadenas_no_decimos_quienes_somos():
     """Ivan, 10/12/2026: «no está bueno que se pidan las cosas con el nombre Core Tienda». Ningún
     pedido a una cadena lleva el nombre de Tienda ni de la plataforma (el de Tienda queda para sus
     propias fotos), y tampoco se hace pasar por un navegador."""
-    for host, agente in r._AGENTE_DEL_SERVIDOR.items():
+    for host, agente in [*r._AGENTE_DEL_SERVIDOR.items(), ("por defecto", r._AGENTE_POR_DEFECTO)]:
         bajo = agente.lower()
         assert "tienda" not in bajo and "core" not in bajo and "marketing" not in bajo, host
         assert not bajo.startswith("mozilla"), host
     assert r._UA_NEUTRO == "ComparadorDePrecios/1.0"
+
+
+def test_ningun_pedido_a_una_cadena_lleva_el_nombre(red, buscador_de_tata):
+    """La auditoría del 14/12/2026: el agente de por defecto terminaba en «CoreTienda/1.0» y le
+    llegaba a todas las cadenas menos a Electrohogar. Ahora cada pedido, con el neutro."""
+    links = ["https://www.disco.com.uy/product/p/137210?sc=101", "https://www.stienda.uy/catalogo/x",
+             "https://www.fama.com.uy/catalogo/y/", "https://electrohogar.uy/tienda/z/"]
+    for link in links:
+        red.contesta(link, (200, _pagina("https://cdn.ejemplo.test/foto.jpg")))
+        _foto(link, "1")
+    agentes = [a for _, a in red.pedidos]
+    assert agentes and all(a == r._UA_NEUTRO for a in agentes), agentes

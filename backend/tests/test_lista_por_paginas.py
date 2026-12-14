@@ -194,6 +194,7 @@ async def _correr(prueba):
         async with Sesion() as s:
             d = await _sembrar(s)
             await s.commit()
+        d.Sesion = Sesion
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://prueba") as http:
             d.http = http
             await prueba(d)
@@ -322,6 +323,14 @@ def test_el_excel_se_pide_por_partes_sin_lo_de_la_pantalla():
             pagina += 1
         assert pagina == 3 and juntas == caso["ids"]
         assert sorted(items) == sorted(_items_de(caso["ids"]))
+        # Bajar la lista entera queda anotado una vez (la primera parte), con cuál
+        # lista; la pantalla no anota nada (Ivan, 14/12/2026: «secreto total»).
+        from sqlalchemy import select
+        from app.models.audit_log import AuditLog
+        async with d.Sesion() as s:
+            bajadas = (await s.execute(select(AuditLog.user_id, AuditLog.resource_id)
+                                       .where(AuditLog.action == "listas.excel"))).all()
+        assert [tuple(b) for b in bajadas if b[0] == d.santi.id] == [(d.santi.id, str(d.lista.id))]
     correr(prueba)
 
 

@@ -20,6 +20,8 @@ import SeguirButton from "@/components/precios/SeguirButton";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
 import { WatchlistsProvider } from "@/components/precios/WatchlistsContext";
 import { useTranslation } from "react-i18next";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { hasPermission } from "@/lib/permissions";
 
 const CATEGORIA_KEYS: Record<string, string> = {
   "Supermercados": "precios.categorias.supermercados",
@@ -121,6 +123,10 @@ function SkeletonRow() {
 
 export default function PreciosPage() {
   const { t } = useTranslation();
+  // Comparar con el producto de Tienda pide el permiso de los productos de
+  // Tienda (Ivan, 14/12/2026: lo de Tienda no queda a la vista de cualquiera).
+  const { user } = useCurrentUser();
+  const puedeVerTi = hasPermission(user, "precios.productos_ti");
   const [q,            setQ]            = useState("");
   const [loading,      setLoading]      = useState(false);
   const [streaming,    setStreaming]     = useState(false);
@@ -848,7 +854,7 @@ export default function PreciosPage() {
                 )}
               </div>
               <div className="flex items-center gap-2 flex-wrap">
-                {!solo.buscando && !comparacionTi && (
+                {puedeVerTi && !solo.buscando && !comparacionTi && (
                   <button
                     onClick={compararConTi}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-brand-600 text-white hover:bg-brand-700 transition-colors"

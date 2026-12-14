@@ -43,9 +43,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import alcance, externos
 from app.core.database import get_db
-from app.core.deps import get_current_user, require_permission
+from app.core.deps import client_ip as _client_ip, get_current_user, require_permission
 from app.core.mundos import mundos_de
 from app.services import agencias, avisos_de_listas, lista_por_paginas, listas_livianas
+from app.models.audit_log import AuditLog
 from app.models.calendario import CalendarioBarra, CalendarioTarea
 from app.models.local_asignacion import LocalAsignacion
 from app.models.user import User
@@ -534,6 +535,12 @@ async def pagina_de_la_lista(
     lista = await _get_watchlist_accesible(db, watchlist_id, current_user.id)
     if not lista:
         raise HTTPException(status_code=404, detail="Lista no encontrada")
+    if para == "excel" and pagina == 1:
+        # Bajar la lista entera (los productos de Tienda con sus pares) queda anotado:
+        # quién, cuál y desde dónde (Ivan, 14/12/2026: «secreto total»).
+        db.add(AuditLog(user_id=current_user.id, action="listas.excel", resource="watchlist",
+                        resource_id=str(lista.id), ip_address=_client_ip(request),
+                        user_agent=(request.headers.get("user-agent") or "")[:300]))
     try:
         vista = lista_por_paginas.leer_vista(q=q, rangos=rangos, orden=orden, cadenas=cadenas, cambios=cambios)
     except ValueError as exc:

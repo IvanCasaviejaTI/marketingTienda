@@ -416,11 +416,18 @@ def test_la_api_pide_poder_buscar_precios(monkeypatch, dona_tina):
     assert cliente.post("/precios/equivalente-ti", json={"nombre": TV}).status_code == 403
 
 
+def test_comparar_con_tienda_pide_el_permiso_de_los_productos_de_tienda(monkeypatch, dona_tina):
+    # Lo de Tienda no queda a la vista de cualquiera (Ivan, 14/12/2026): poder
+    # buscar precios no alcanza para ver el producto de Tienda con su precio.
+    cliente, _ = _api(monkeypatch, ["precios.search", "ai.dona_tina", "precios.listas"], Cadenas())
+    assert cliente.post("/precios/equivalente-ti", json={"nombre": TV}).status_code == 403
+
+
 def test_la_api_compara_con_tienda_inglesa(monkeypatch, dona_tina):
     ti._olvidar()
     monkeypatch.setattr(ti, "_descargar", _catalogo)
     try:
-        cliente, _ = _api(monkeypatch, ["precios.search"], Cadenas())
+        cliente, _ = _api(monkeypatch, ["precios.search", "precios.productos_ti"], Cadenas())
         r = cliente.post("/precios/equivalente-ti", json={"nombre": "Coca Cola Light 2 L", "codigos": ["7730197003661"]})
         assert r.status_code == 200, r.text
         datos = r.json()
@@ -441,7 +448,7 @@ def test_la_api_avisa_si_el_catalogo_no_responde(monkeypatch, dona_tina):
     ti._olvidar()
     monkeypatch.setattr(ti, "_descargar", falla)
     try:
-        cliente, _ = _api(monkeypatch, ["precios.search"], Cadenas())
+        cliente, _ = _api(monkeypatch, ["precios.search", "precios.productos_ti"], Cadenas())
         r = cliente.post("/precios/equivalente-ti", json={"nombre": TV})
         assert r.status_code == 503 and "Probá de nuevo" in r.json()["detail"]
     finally:

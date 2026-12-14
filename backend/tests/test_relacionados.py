@@ -175,6 +175,22 @@ def test_consultas():
     assert r.consultas_para("Televisor LG Smart 50UT7300PSA UHD", "LG") == ["50UT7300PSA", "LG 50UT7300PSA"]
 
 
+def test_una_marca_propia_se_busca_por_lo_que_es():
+    """La auditoría del 14/12/2026: buscar «tienda inglesa obleas» en otra cadena queda en sus
+    informes y dice quién busca. Una marca propia se busca sin la marca (y sin su código, que es de
+    Tienda en GS1)."""
+    for nombre, marca in [("Obleas Rellenas Tienda Inglesa Chocolate 100 g", "TIENDA INGLESA"),
+                          ("Selected Tienda Inglesa Aceite de Oliva 500 ml", "Selected Tienda Inglesa"),
+                          ("Servilletas Tienda Casa 100 u", "TIENDA CASA"),
+                          ("Televisor Tienda Inglesa 32HD100", "Tienda Inglesa")]:
+        consultas = r.consultas_para(nombre, marca)
+        assert consultas, nombre
+        for c in consultas:
+            assert "tienda" not in c.lower() and "inglesa" not in c.lower(), (nombre, c)
+    assert r.es_marca_propia("Selected Tienda Inglesa") and not r.es_marca_propia("El Trigal")
+    assert r.sin_lo_nuestro("galletas tienda inglesa obleas") == "galletas obleas"
+
+
 def test_agrupar_sigue_la_sucursal_de_referencia_y_gdu_por_su_numero():
     """Ivan, 03/12/2026: UNA sucursal de referencia fija de Montevideo por
     cadena (la lista la puede cambiar). Si no está cargado ahí, sin precio,
@@ -465,6 +481,8 @@ async def _sembrar(s) -> Datos:
     d.sin_ia = persona("sinia", ["precios.listas"])
     d.sin_listas = persona("sinlistas", ["precios.search", "ai.dona_tina"])
     d.admin = persona("admin", ["platform.admin", "precios.listas"])
+    # Lo de Tienda (14/12/2026): el catálogo y la ficha entera, con su permiso aparte.
+    d.de_tienda = persona("detienda", ["precios.listas", "precios.productos_ti"])
     await s.flush()
     # Una lista de monitoreo de Santiago con productos de otras cadenas.
     d.monitoreo = Watchlist(user_id=d.santi.id, nombre="Gaseosas", fecha_inicio=ahora.date())
