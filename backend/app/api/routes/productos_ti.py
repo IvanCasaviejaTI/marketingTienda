@@ -11,9 +11,12 @@ la de pricing. Nada de esto toca la base: ver app/services/productos_ti.py.
 
 import asyncio
 import logging
+import os
+import tempfile
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
 from app.core.deps import require_permission
@@ -73,12 +76,17 @@ async def bajar_fotos(
         raise HTTPException(status_code=400, detail=str(exc))
     if not hallados:
         raise HTTPException(status_code=404, detail="La búsqueda no trajo productos.")
-    datos = await asyncio.to_thread(ti.armar_zip, hallados)
-    return Response(
-        content=datos,
-        media_type="application/zip",
-        headers={"Content-Disposition": 'attachment; filename="fotos-tienda-inglesa.zip"'},
-    )
+    # En un archivo temporal, foto por foto, y desde ahí al navegador: en la
+    # memoria nunca están todas las fotos juntas. Se borra al terminar de mandarlo.
+    fd, ruta = tempfile.mkstemp(prefix="fotos-ti-", suffix=".zip")
+    os.close(fd)
+    try:
+        await asyncio.to_thread(ti.escribir_zip, hallados, ruta)
+    except BaseException:
+        os.unlink(ruta)
+        raise
+    return FileResponse(ruta, media_type="application/zip", filename="fotos-tienda-inglesa.zip",
+                        background=BackgroundTask(os.unlink, ruta))
 
 
 @router.get("/foto/{sku}")

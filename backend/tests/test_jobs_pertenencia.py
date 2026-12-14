@@ -67,8 +67,10 @@ def test_un_zip_vacio_no_pesa_cero():
 
 def test_download_lote_cuenta_entradas_y_no_bytes():
     fuente = _fuente()
-    i = fuente.index("async def download_lote(")
-    cuerpo = fuente[i:i + 3000]
+    # El ZIP se escribe en _escribir_zip_del_lote (a un archivo temporal, una
+    # cenefa por vez: 14/12/2026) y download_lote decide con lo que devuelve.
+    i = fuente.index("async def _escribir_zip_del_lote(")
+    cuerpo = fuente[i:fuente.index("async def download_lote(") + 3000]
     # Solo código: el comentario que explica el bug menciona la expresión vieja
     # a propósito, así que se buscan los dos puntos que la vuelven un `if`.
     codigo = "\n".join(

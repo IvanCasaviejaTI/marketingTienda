@@ -3,8 +3,10 @@ con precio y foto, en memoria y sin tocar la base, de a 15 por pantalla.
 Ver app/services/productos_ti.py. Sin red: el feed es un CSV armado acá."""
 import asyncio
 import io
+import tempfile
 import zipfile
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -268,6 +270,26 @@ def test_el_zip_tiene_tope():
         assert len(z.namelist()) == ti.TOPE_ZIP
 
 
+def test_el_zip_se_escribe_a_medida_que_llegan_las_fotos():
+    """De a unas pocas: cuando se pide la foto 17, las primeras ya están
+    escritas (antes se juntaban las 200 en la memoria y después se copiaban)."""
+    filas = "".join(f'{n};"Galleta {n}";"";"in stock";"UYU {n}";"x";"{FOTO}/P{n:06d}-1.jpg?1";;1\r\n'
+                    for n in range(1, 41))
+    cat = ti.leer_catalogo(io.StringIO(FEED.split("\r\n")[0] + "\r\n" + filas, newline=""))
+    salida = io.BytesIO()
+    escrito_al_pedir = []
+
+    def bajar(url):
+        escrito_al_pedir.append(salida.tell())
+        return b"x" * 1000
+
+    ti.escribir_zip(cat.productos, salida, bajar)
+    assert len(escrito_al_pedir) == 40
+    assert sorted(escrito_al_pedir)[ti._FOTOS_POR_VEZ] >= 1000 * ti._FOTOS_POR_VEZ
+    with zipfile.ZipFile(io.BytesIO(salida.getvalue())) as z:
+        assert len(z.namelist()) == 40
+
+
 # ── La API: con el permiso de Buscar precios ──────────────────────────────────
 
 def _cliente(app, permisos):
@@ -291,8 +313,14 @@ def test_la_api_busca_de_a_15_y_pide_el_permiso_de_productos_ti(reloj, monkeypat
                 assert (await c.post("/productos-ti/buscar", json={"q": "a"})).status_code == 400
 
                 monkeypatch.setattr(ti, "bajar_foto", lambda url, sesion=None: b"\xff\xd8" if "P000370" in url else None)
+                antes = set(Path(tempfile.gettempdir()).glob("fotos-ti-*.zip"))
                 r = await c.post("/productos-ti/fotos", json={"q": "370"})
                 assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+                assert 'filename="fotos-tienda-inglesa.zip"' in r.headers["content-disposition"]
+                with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                    assert z.read("370.jpg") == b"\xff\xd8"
+                # El archivo temporal se borró al mandarlo.
+                assert set(Path(tempfile.gettempdir()).glob("fotos-ti-*.zip")) <= antes
                 r = await c.get("/productos-ti/foto/370")
                 assert r.status_code == 200 and 'filename="370.jpg"' in r.headers["content-disposition"]
                 assert (await c.get("/productos-ti/foto/4015")).status_code == 404

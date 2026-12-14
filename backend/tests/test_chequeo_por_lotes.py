@@ -528,13 +528,14 @@ def _consultar_de_mentira(sitio, pares, cache_dir):
     raise RuntimeError("El Dorado no contestó")
 
 
-def _chequeo_entero(monkeypatch, aplicar=None, desde=None, mirados=()):
+def _chequeo_entero(monkeypatch, aplicar=None, desde=None, mirados=(), correr_aparte=None):
     """Siembra una lista con _ITEMS_DE_LA_LISTA (todos a $100), corre el
     chequeo diario y devuelve, por ítem, (precio, precio de lista, último
     chequeo, las sucursales de su historial, cuántos avisos), y los SKU que se
     buscaron de a uno. Con `desde`, el chequeo sigue donde quedó: los de
     `mirados` ya se miraron después (como si el servidor se hubiera reiniciado
-    en el medio)."""
+    en el medio). Cada tanda corre acá mismo (la transacción de la prueba no se
+    ve desde otro proceso); con `correr_aparte`, ese reemplaza a aparte.correr."""
     from sqlalchemy import func, select
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
     from sqlalchemy.pool import NullPool
@@ -571,6 +572,10 @@ def _chequeo_entero(monkeypatch, aplicar=None, desde=None, mirados=()):
     monkeypatch.setattr(ws, "get_redis", sin_redis)
     monkeypatch.setattr(dona_tina_precios, "explicar_cambio_precio", explicar)
     monkeypatch.setattr(relacionados, "poner_al_dia_ti", poner_al_dia_ti)
+    if correr_aparte:
+        monkeypatch.setattr(ws.aparte, "correr", correr_aparte)
+    else:
+        monkeypatch.setattr(ws, "EN_PROCESO_APARTE", False)
     if aplicar:
         monkeypatch.setattr(ws, "aplicar_chequeo", aplicar)
 
@@ -702,3 +707,45 @@ def test_despues_de_un_reinicio_sigue_donde_quedo(monkeypatch):
     assert estado["gdu"] == (100.0, None, True, (), 0)
     assert estado["dorado"] == (100.0, None, True, (), 0)
     assert estado["tata"] == estado["dorado2"] == (None, None, True, (), 0)
+
+
+@con_base
+def test_cada_tanda_va_aparte_en_su_turno_y_si_falla_se_repite(monkeypatch):
+    """Cada tanda, en un proceso aparte (app.jobs.chequeo_de_precios) y de a un
+    trabajo pesado por vez. Si una se corta, se repite una vez solo con lo que no
+    se miró; el resultado es el mismo que de una."""
+    from app.core import aparte
+
+    monkeypatch.setattr(ws, "TANDA", 3)
+    monkeypatch.setattr(ws, "_MINIMO_POR_TANDA", 1)
+    pedidos = []
+
+    async def correr(nombre, modulo, entrada=None, tope_s=0):
+        pedidos.append((nombre, modulo, aparte.ocupado(), dict(entrada)))
+        if "tienda_inglesa" in entrada:
+            return {"ok": True, "codigo": 0, "resultado": {"ok": True, "relaciones": 0}, "segundos": 0}
+        if len(pedidos) == 1:   # la primera se corta sin hacer nada
+            return {"ok": False, "codigo": -9, "resultado": None, "segundos": 0}
+        desde = datetime.fromisoformat(entrada["desde"]) if entrada["desde"] else None
+        hecho = await ws.chequear_tanda(entrada["tanda"], desde)
+        return {"ok": True, "codigo": 0, "resultado": {"ok": True, **hecho}, "segundos": 0}
+
+    estado, de_a_uno = _chequeo_entero(monkeypatch, correr_aparte=correr)
+    assert estado["gdu"] == (90.0, 100.0, True, ("101",), 1)
+    assert estado["dorado"] == (180.0, None, True, ("eldoradouy2099",), 1)
+    assert estado["tata"] == estado["dorado2"] == (None, None, True, (), 0)
+    assert estado["devoto"] == estado["loi"] == (100.0, None, True, (), 0)
+    assert de_a_uno == ["105551", "777", "90839"]
+    tandas = [p for p in pedidos if "tanda" in p[3]]
+    assert all(m == ws.TRABAJO for _, m, _, _ in pedidos)
+    # 6 productos de a 3: 2 tandas, la primera dos veces (la segunda vez, solo lo que no se miró).
+    assert [n for n, *_ in tandas] == ["el chequeo de precios (tanda 1 de 2)",
+                                       "el chequeo de precios (tanda 1 de 2, otra vez)",
+                                       "el chequeo de precios (tanda 2 de 2)"]
+    assert tandas[0][3]["desde"] is None and tandas[1][3]["desde"] is not None
+    assert tandas[0][3]["tanda"] == tandas[1][3]["tanda"]
+    # Cada una con el turno tomado (nada pesado corre a la vez).
+    assert [o for _, _, o, _ in tandas] == ["el chequeo de precios (tanda 1 de 2)"] * 2 + [
+        "el chequeo de precios (tanda 2 de 2)"]
+    assert pedidos[-1][2] == "el precio de Tienda Inglesa de los relacionados"
+    assert aparte.ocupado() is None
