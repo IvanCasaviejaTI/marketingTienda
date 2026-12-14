@@ -105,14 +105,18 @@ SUCURSALES_GDU_DEL_LUNES = {
     "3133": "Express Home Beach - Inzaurraga",
     "105": "Disco Fresh Market Parada 5", "108": "Disco Fresh Market Roosevelt",
     "114": "Disco Fresh Market De La Punta",
+    # Las grandes superficies de GDU (Ivan, 14/12/2026: a pricing «le interesa tipo Maldonado y […] los
+    # lugares que son grandes»): los dos Géant, que GDU tiene como Géant.
+    "1501": "Géant Nuevocentro", "5201": "Géant Parque Roosevelt",
 }
 # El control de precios de los lunes (verificar_precios.py) mira GDU en una sucursal de cada cadena:
-# desde el 14/12/2026, una de Maldonado (las de Montevideo de la plataforma ya no se bajan los lunes).
-REFERENCIA_GDU_DEL_LUNES = {"Disco": "105", "Devoto": "3009"}
-# Las cadenas de GDU que trae el lunes. Géant no: su única sucursal de Maldonado, Géant Maldonado
-# (3031), GDU la tiene con Devoto (gdu_rest.clasificar_sucursal, por el número), y así va en el Excel
-# de Devoto desde el primer envío a pricing (02/12/2026). Sin esto el lunes decía «falta Géant».
-CADENAS_GDU_DEL_LUNES = ("Disco", "Devoto")
+# desde el 14/12/2026, una de Maldonado (las de Montevideo de la plataforma ya no se bajan los lunes) y,
+# de Géant, Nuevocentro (la de siempre).
+REFERENCIA_GDU_DEL_LUNES = {"Disco": "105", "Devoto": "3009", "Geant": "1501"}
+# Las cadenas de GDU que trae el lunes: Disco, Devoto y Géant (sus dos sucursales). Géant Maldonado
+# (3031) va con Devoto: GDU la tiene así (gdu_rest.clasificar_sucursal, por el número), y así va en el
+# Excel de Devoto desde el primer envío a pricing (02/12/2026).
+CADENAS_GDU_DEL_LUNES = ("Disco", "Devoto", "Geant")
 # El control de precios de los lunes (verificar_precios.py). Ivan, 09/12/2026: «lo más importante es que
 # los precios correspondan realmente a los precios que se muestran en la web». Unos productos de cada cadena,
 # consultados en vivo con el código del chequeo diario: si alguno tiene otro precio (u otra moneda), la

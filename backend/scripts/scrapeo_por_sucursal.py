@@ -301,8 +301,7 @@ def _del_lunes() -> set[str]:
 
 
 def _gdu_del_lunes() -> tuple[str, ...]:
-    """Las cadenas de GDU que trae el lunes (veredicto_scrapeo.CADENAS_GDU_DEL_LUNES): Géant no, su
-    sucursal de Maldonado va con Devoto (14/12/2026)."""
+    """Las cadenas de GDU que trae el lunes (veredicto_scrapeo.CADENAS_GDU_DEL_LUNES, 14/12/2026)."""
     from veredicto_scrapeo import CADENAS_GDU_DEL_LUNES  # noqa: PLC0415
 
     return CADENAS_GDU_DEL_LUNES

@@ -201,7 +201,7 @@ página. Y dos más, del pedido de Ivan del mismo día: **Super en Casa** (la ti
 en línea de muchos supermercados, cada local habilitado como una sucursal: ~218.000
 filas) y **Sodimac**; son 24. **Desde el 14/12/2026, los lunes se baja solo lo que usa pricing**
 (pricing le confirmó a Ivan que es lo único que usa; Ivan: «capaz que podemos evitar hacer el scrapeo de
-todo el resto de los lugares los lunes»): **GDU en sus 16 sucursales de Maldonado** (3 de Disco y 13 de Devoto, con Géant Maldonado, que GDU tiene con Devoto;
+todo el resto de los lugares los lunes»): **GDU en sus 16 sucursales de Maldonado y sus dos grandes superficies** (3 de Disco y 13 de Devoto en Maldonado, con Géant Maldonado, que GDU tiene con Devoto, y los dos Géant: Nuevocentro y Parque Roosevelt;
 `veredicto_scrapeo.SUCURSALES_GDU_DEL_LUNES`), **Ta-Ta** y **El Dorado** enteras
 (`veredicto_scrapeo.DEL_LUNES`). Las demás se siguen sabiendo bajar a mano (`--cadenas`,
 `CADENAS=`). Son los mismos scripts de siempre, cadena por cadena; lo que deja

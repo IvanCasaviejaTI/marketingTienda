@@ -387,8 +387,8 @@ const delStorage = (url: string) =>
 async function pruebasContrato() {
   console.log('las partes y el manifiesto de verdad (contrato/, de los scripts de Python)')
   const m = leerManifiesto(JSON.parse(fs.readFileSync(path.join(CONTRATO, 'manifiesto.json'), 'utf8')))
-  // Desde el 14/12/2026 los lunes se bajan solo las de pricing (Disco, Devoto y Géant de Maldonado, Ta-Ta y
-  // El Dorado): faltan esas menos Devoto y Géant.
+  // Desde el 14/12/2026 los lunes se bajan solo las de pricing (Disco y Devoto de Maldonado, los dos Géant,
+  // Ta-Ta y El Dorado): faltan esas menos Devoto y Géant, que la muestra sí trae.
   igual('la semana, hasta cuándo y las que faltan', [m.fecha, m.vence.toISOString(), m.faltan],
     ['2026-12-07', '2026-12-14T07:12:00.000Z', ['Disco', 'Ta-Ta', 'El Dorado']])
   igual('cada cadena: su Excel unido, sus filas y sus partes', m.cadenas.map(c => [c.cadena, c.archivo, c.filas, c.partes.length]),

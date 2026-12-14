@@ -52,7 +52,8 @@ NOTAS = {
     "Disco": "Parte de GDU. Sus 3 sucursales de Maldonado (los lunes, desde el 14/12/2026).",
     "Devoto": "Parte de GDU. Sus 12 sucursales de Maldonado (algunas son de temporada) y Géant Maldonado, "
               "que GDU tiene con Devoto.",
-    "Geant": "Parte de GDU. Los lunes no va aparte: Géant Maldonado está en Devoto.",
+    "Geant": "Parte de GDU. Sus dos grandes superficies: Géant Nuevocentro y Géant Parque Roosevelt "
+             "(Géant Maldonado está en Devoto, como la tiene GDU).",
     "Ta-Ta": "Catálogo completo por sucursal: 15 regiones (una por departamento), bajado por categoría.",
     "ElDorado": "Catálogo completo por tienda: 17 sucursales, bajado por departamento.",
     "LOi": "Sin sucursales: precio único.",
@@ -150,8 +151,8 @@ def _alcance(cadena: str, productos: dict, resumen: dict) -> str:
 # vuelve a faltar alguna por algo que no se puede, va acá con su porqué.
 SIN_CATALOGO: list[tuple[str, str]] = []
 TODAS_ESTAN = ("Desde el 14/12/2026, los lunes se baja lo que usa pricing: Disco y Devoto en sus "
-               "sucursales de Maldonado (con Géant Maldonado, que GDU tiene con Devoto), y Ta-Ta y El "
-               "Dorado enteras. Si arriba falta alguna, es que esta "
+               "sucursales de Maldonado (con Géant Maldonado, que GDU tiene con Devoto), los dos Géant "
+               "(Nuevocentro y Parque Roosevelt), y Ta-Ta y El Dorado enteras. Si arriba falta alguna, es que esta "
                "semana no se pudo bajar: el veredicto dice por qué.")
 
 # Solo productos activos: los inactivos son los que el sitio no muestra (sin

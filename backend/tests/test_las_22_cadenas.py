@@ -463,9 +463,8 @@ def test_el_excel_por_sucursal_arma_tambien_las_nuevas(tmp_path):
     assert sorted(a["archivo"] for a in indice["archivos"]) == [
         "Precios Fama 2026-12-14.xlsx", "Precios Zona Tecno 2026-12-14.xlsx"]
     assert indice["cadenas"]["Fama"] == {"sucursales": 1, "filas": 2}
-    # «Faltan» son solo las de los lunes (14/12/2026): las demás ya no se bajan los lunes. Géant
-    # tampoco: su sucursal de Maldonado GDU la tiene con Devoto.
-    assert indice["faltan"] == ["Disco", "Devoto", "Ta-Ta", "El Dorado"]
+    # «Faltan» son solo las de los lunes (14/12/2026): las demás ya no se bajan los lunes.
+    assert indice["faltan"] == ["Disco", "Devoto", "Géant", "Ta-Ta", "El Dorado"]
     from openpyxl import load_workbook
     hoja = load_workbook(tmp_path / "excel" / "Precios Fama 2026-12-14.xlsx")["Precios"]
     assert {hoja.cell(row=i, column=1).value for i in (2, 3)} == {sps.SIN_SUCURSAL}
