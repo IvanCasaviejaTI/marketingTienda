@@ -3,15 +3,17 @@ import base64 as _b64
 import io
 import json
 import logging
+import os
 import pathlib
 import re
 import unicodedata
+import tempfile
 import uuid
 from datetime import date
 import zipfile
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -26,7 +28,9 @@ from app.core.mundos import MUNDO_POR_DEFECTO, exigir_mundo
 from app.models.cenefa_job import CenefaJob
 from app.models.cenefa_template_v2 import CenefaTemplateV2
 from app.models.user import User
+from sqlalchemy.orm import defer
 from sqlalchemy.orm.attributes import flag_modified
+from starlette.background import BackgroundTask
 
 from app.services.cenefas.capacidad import capacidad_por_componente, segmentos_por_componente
 from app.services.cenefas.component_renderer import (
@@ -62,6 +66,15 @@ from app.services.cenefas.validation_engine import build_summary, validate_produ
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/tools/cenefas/v2", tags=["cenefas-v2"])
+
+# Los listados no traen los archivos de cada cenefa (el PPTX de origen, el Excel
+# y el resultado, de a MB cada uno): solo dibujan su estado. Antes la lista de
+# corridas, que la pantalla pide cada 3 s mientras se genera, los leía todos de
+# la base en cada pedido (14/12/2026: lo pesado se usa y se suelta). Si algo los
+# tocara igual, falla a la vista en vez de leerlos de a uno.
+_SIN_ARCHIVOS = (defer(CenefaJob.staged_source_pptx, raiseload=True),
+                 defer(CenefaJob.staged_excel_bytes, raiseload=True),
+                 defer(CenefaJob.result_bytes, raiseload=True))
 
 _STATIC_DIR = pathlib.Path(__file__).parent.parent.parent / "static" / "cenefa_templates"
 
@@ -1061,6 +1074,7 @@ async def list_jobs(
     """Lista los últimos 20 jobs."""
     result = await db.execute(
         select(CenefaJob)
+        .options(*_SIN_ARCHIVOS)
         .order_by(CenefaJob.created_at.desc())
         .limit(20)
     )
@@ -1697,6 +1711,7 @@ async def get_lote(
     """Estado y preview de cada cenefa del lote, en el orden en que se pidieron."""
     result = await db.execute(
         select(CenefaJob)
+        .options(*_SIN_ARCHIVOS)
         .where(CenefaJob.lote_id == lote_id, CenefaJob.created_by == current_user.id)
         .order_by(CenefaJob.created_at, CenefaJob.excel_nombre, CenefaJob.template_nombre)
     )
@@ -1787,6 +1802,32 @@ async def confirm_lote(
     return {"lote_id": str(lote_id), "confirmadas": len(ids)}
 
 
+async def _escribir_zip_del_lote(jobs: list[CenefaJob], ruta: str) -> int:
+    """El ZIP del lote en `ruta`, una cenefa por vez (cada una se lee de la base
+    y se suelta). Devuelve cuántas se escribieron."""
+    escritas = 0
+    with zipfile.ZipFile(ruta, "w", zipfile.ZIP_DEFLATED) as zf:
+        usados: set[str] = set()
+        for job in jobs:
+            contenido = await get_job_result(job.id)
+            if contenido is None:
+                continue
+            excel = _nombre_archivo(pathlib.PurePath(job.excel_nombre or "excel").stem)
+            plantilla = _nombre_archivo(job.template_nombre or "plantilla")
+            ruta_en_zip = f"{excel}/{plantilla} - {excel}.pptx"
+            # Dos plantillas del mismo nombre en el mismo Excel se pisarian
+            # dentro del ZIP sin que nadie se entere.
+            n = 2
+            while ruta_en_zip in usados:
+                ruta_en_zip = f"{excel}/{plantilla} ({n}) - {excel}.pptx"
+                n += 1
+            usados.add(ruta_en_zip)
+            zf.writestr(ruta_en_zip, contenido)
+            del contenido
+            escritas += 1
+    return escritas
+
+
 @router.get("/lotes/{lote_id}/download")
 async def download_lote(
     lote_id: uuid.UUID,
@@ -1796,6 +1837,7 @@ async def download_lote(
     """ZIP del lote, con una subcarpeta por Excel."""
     result = await db.execute(
         select(CenefaJob)
+        .options(*_SIN_ARCHIVOS)
         .where(CenefaJob.lote_id == lote_id, CenefaJob.created_by == current_user.id)
         .order_by(CenefaJob.excel_nombre, CenefaJob.template_nombre)
     )
@@ -1803,38 +1845,27 @@ async def download_lote(
     if not jobs:
         raise HTTPException(status_code=404, detail="El lote todavía no tiene ninguna cenefa lista")
 
-    buffer = io.BytesIO()
-    escritas = 0
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        usados: set[str] = set()
-        for job in jobs:
-            contenido = await get_job_result(job.id)
-            if contenido is None:
-                continue
-            excel = _nombre_archivo(pathlib.PurePath(job.excel_nombre or "excel").stem)
-            plantilla = _nombre_archivo(job.template_nombre or "plantilla")
-            ruta = f"{excel}/{plantilla} - {excel}.pptx"
-            # Dos plantillas del mismo nombre en el mismo Excel se pisarian
-            # dentro del ZIP sin que nadie se entere.
-            n = 2
-            while ruta in usados:
-                ruta = f"{excel}/{plantilla} ({n}) - {excel}.pptx"
-                n += 1
-            usados.add(ruta)
-            zf.writestr(ruta, contenido)
-            escritas += 1
+    # En un archivo temporal, una cenefa por vez, y desde ahí al navegador: en
+    # la memoria nunca está el lote entero (antes, dos veces: el ZIP y su copia).
+    # Se borra al terminar de mandarlo.
+    fd, zip_ruta = tempfile.mkstemp(prefix="cenefas-lote-", suffix=".zip")
+    os.close(fd)
+    try:
+        escritas = await _escribir_zip_del_lote(jobs, zip_ruta)
 
-    # Contar entradas, no bytes: un ZIP vacio igual pesa 22 (el End Of Central
-    # Directory), asi que `if not buffer.tell()` era siempre falso y en vez del
-    # 404 se servia un .zip valido y VACIO con HTTP 200. Pasa de verdad cuando
-    # las corridas del lote ya pasaron la retencion sin verificarse: la purga
-    # les deja result_bytes en NULL pero el status en "done", get_job_result
-    # devuelve None para todas y el `continue` de arriba las saltea a todas.
-    if not escritas:
-        raise HTTPException(
-            status_code=410,
-            detail="Las cenefas de este lote ya no estan disponibles — volve a generarlas",
-        )
+        # Contar entradas, no bytes: un ZIP vacio igual pesa 22 (el End Of Central
+        # Directory), asi que mirar el tamaño no sirve para saber si quedó vacío.
+        # Pasa de verdad cuando las corridas del lote ya pasaron la retencion sin
+        # verificarse: la purga les deja result_bytes en NULL pero el status en
+        # "done", get_job_result devuelve None para todas y se saltean todas.
+        if not escritas:
+            raise HTTPException(
+                status_code=410,
+                detail="Las cenefas de este lote ya no estan disponibles — volve a generarlas",
+            )
+    except BaseException:
+        os.unlink(zip_ruta)
+        raise
     if escritas < len(jobs):
         # Antes salia incompleto en silencio; que al menos quede en el log.
         logger.warning(
@@ -1842,8 +1873,5 @@ async def download_lote(
             lote_id, escritas, len(jobs),
         )
 
-    return Response(
-        content=buffer.getvalue(),
-        media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="cenefas_{lote_id.hex[:8]}.zip"'},
-    )
+    return FileResponse(zip_ruta, media_type="application/zip", filename=f"cenefas_{lote_id.hex[:8]}.zip",
+                        background=BackgroundTask(os.unlink, zip_ruta))

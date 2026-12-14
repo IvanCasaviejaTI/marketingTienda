@@ -402,10 +402,25 @@ def nombre_de_archivo(p: Producto) -> str:
 
 
 def armar_zip(productos: list[Producto], bajar: Callable[[str], bytes | None] | None = None) -> bytes:
-    """Un ZIP con la foto grande de cada producto, llamada por su SKU (370.jpg).
-    Los que no tienen foto, o cuya foto no bajó, quedan en «sin foto.txt»."""
+    """El ZIP de `escribir_zip`, en memoria (para las pruebas y los pocos)."""
+    salida = io.BytesIO()
+    escribir_zip(productos, salida, bajar)
+    return salida.getvalue()
+
+
+# De a cuántas fotos se bajan y se escriben: en la memoria nunca hay más que
+# estas (antes se juntaban las 200 y después se copiaban dos veces al ZIP: con
+# fotos de varios MB, cientos de MB en un servidor de 512; 14/12/2026).
+_FOTOS_POR_VEZ = 16
+
+
+def escribir_zip(productos: list[Producto], destino, bajar: Callable[[str], bytes | None] | None = None) -> None:
+    """Un ZIP con la foto grande de cada producto, llamada por su SKU (370.jpg),
+    escrito en `destino` (una ruta o un archivo abierto) a medida que llegan las
+    fotos. Los que no tienen foto, o cuya foto no bajó, quedan en «sin foto.txt»."""
     productos = productos[:TOPE_ZIP]
-    with requests.Session() as sesion:
+    sin_foto = []
+    with requests.Session() as sesion, zipfile.ZipFile(destino, "w", zipfile.ZIP_STORED) as z:
         traer = bajar or (lambda url: bajar_foto(url, sesion))
 
         def una(p: Producto) -> tuple[Producto, bytes | None]:
@@ -413,16 +428,11 @@ def armar_zip(productos: list[Producto], bajar: Callable[[str], bytes | None] | 
             return p, traer(url) if url else None
 
         with ThreadPoolExecutor(max_workers=8) as hilos:
-            fotos = list(hilos.map(una, productos))
-
-    salida = io.BytesIO()
-    sin_foto = []
-    with zipfile.ZipFile(salida, "w", zipfile.ZIP_STORED) as z:
-        for p, datos in fotos:
-            if datos:
-                z.writestr(nombre_de_archivo(p), datos)
-            else:
-                sin_foto.append(f"{p.sku}\t{p.nombre}")
+            for i in range(0, len(productos), _FOTOS_POR_VEZ):
+                for p, datos in hilos.map(una, productos[i:i + _FOTOS_POR_VEZ]):
+                    if datos:
+                        z.writestr(nombre_de_archivo(p), datos)
+                    else:
+                        sin_foto.append(f"{p.sku}\t{p.nombre}")
         if sin_foto:
             z.writestr("sin foto.txt", "SKU\tProducto\n" + "\n".join(sin_foto) + "\n")
-    return salida.getvalue()

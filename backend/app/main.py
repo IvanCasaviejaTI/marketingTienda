@@ -456,6 +456,13 @@ async def health():
             content={"status": "degraded", "db": "ok", "migraciones": "error", "commit": commit},
         )
     respuesta = {"status": "ok", "db": "ok", "migraciones": migraciones["estado"], "commit": commit}
+    # Cuánta memoria tiene la API (de 512 en Render) y qué trabajo pesado corre
+    # aparte en este momento (app/core/aparte.py): para ver de afuera que,
+    # terminado cada trabajo, la API vuelve a lo suyo.
+    from app.core import aparte, memoria
+    mb = memoria.memoria_mb()
+    respuesta["memoria_mb"] = round(mb) if mb is not None else None
+    respuesta["trabajo"] = aparte.ocupado()
     if settings.ENTORNO_DE_PRUEBAS:
         # Para no confundir, de un vistazo, el servidor de pruebas con el de verdad.
         respuesta["entorno"] = "pruebas"

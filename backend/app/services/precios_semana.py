@@ -230,7 +230,12 @@ async def correr(fecha: str, por: str, intento: int = 1) -> dict:
     _en_curso.update({"fecha": fecha, "inicio": datetime.now(_UY).isoformat(timespec="seconds"), "por": por})
     try:
         logger.info("precios_semana: corrida del %s (%s)", fecha, por)
-        final = await correr_proceso(fecha, intento=intento)
+        # De a un trabajo pesado por vez en el servidor (app/core/aparte.py): si
+        # justo corre una tanda del chequeo diario, espera a que termine.
+        from app.core import aparte  # noqa: PLC0415
+
+        async with aparte.turno("los precios de la semana"):
+            final = await correr_proceso(fecha, intento=intento)
         logger.info("precios_semana: corrida del %s %s %s", fecha, final.get("estado"), final.get("error") or "")
         return final
     except Exception as e:  # noqa: BLE001

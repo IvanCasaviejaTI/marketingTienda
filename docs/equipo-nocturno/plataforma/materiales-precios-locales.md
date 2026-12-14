@@ -843,7 +843,12 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   vez por día a las 7 de la mañana de Uruguay (`WATCHLIST_CHECK_HORA`;
   `WATCHLIST_CHECK_INTERVAL_HOURS=0` lo apaga; si a esa hora el servidor
   estaba caído, corre apenas vuelve), recorre los ítems de las listas
-  activas. Hasta el 07/12/2026 corría cada 24 h contadas desde el último y la
+  activas. Va por tandas de 2.000 (con un pedazo de cada cadena), cada una en
+  un proceso aparte que al terminar le devuelve al servidor toda la memoria
+  que usó (`app/core/aparte.py`, 14/12/2026), y de a un trabajo pesado por
+  vez: si corren las campañas o los precios del lunes, espera entre tanda y
+  tanda. `/health` dice cuánta memoria tiene la API (`memoria_mb`) y qué
+  trabajo corre (`trabajo`). Hasta el 07/12/2026 corría cada 24 h contadas desde el último y la
   hora se iba corriendo (los avisos llegaban a las 6 de la tarde). Los
   cambios de precio van a la campanita uno por producto (menos a quien apagó
   los avisos de esa lista o de ese producto: tabla `preferencias_de_avisos`,

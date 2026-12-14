@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import case, func, inspect, literal, or_, select, update
 
+from app.core import aparte
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.core.redis_client import get_redis
@@ -78,8 +79,16 @@ _REDIS_LOCK_TTL = 1_800  # 30 min — evita locks pegados si el proceso muere
 # cada cadena (así las cadenas siguen consultándose a la vez) y se suelta al
 # terminar. Un lote de las consultas por código es de 100 como mucho: una cadena
 # con pocos ítems va entera en la primera tanda.
-TANDA = 1_000
+# Cada tanda corre en un proceso aparte que, al terminar, le devuelve al sistema
+# toda la memoria que usó (app/core/aparte.py; Ivan, 14/12/2026: «se usa la
+# memoria, se hace la tarea, se termina la tarea, se libera la memoria»): la API
+# solo reparte las tandas y espera. De a 2.000, unas 20 por día: cada proceso
+# tarda unos segundos en arrancar.
+TANDA = 2_000
 _MINIMO_POR_TANDA = 100
+EN_PROCESO_APARTE = True   # las pruebas con base lo apagan: corren la tanda acá mismo
+TRABAJO = "app.jobs.chequeo_de_precios"
+_TOPE_TANDA_S = 30 * 60
 _GDU = ("Disco", "Devoto", "Geant")
 # Entre tanda y tanda, si está corriendo el scrapeo de las campañas o el de los
 # precios de los lunes, el chequeo espera (las dos cosas juntas no entran en la
@@ -491,6 +500,88 @@ def repartir_en_tandas(filas: list[tuple], tanda: int = TANDA,
     return [t for t in tandas if t]
 
 
+async def chequear_tanda(ids: list[int], desde: datetime | None = None) -> dict:
+    """Una tanda del chequeo diario: busca cada producto y guarda lo que
+    encontró, con su propia sesión. Corre en un proceso aparte
+    (app/jobs/chequeo_de_precios.py) o, en las pruebas, acá mismo. Con `desde`,
+    solo los que no se miraron desde entonces (si la tanda se cortó y se
+    repite, no se vuelve a buscar lo que ya estaba)."""
+    chequeados = cambios = errores = 0
+    async with AsyncSessionLocal() as db:
+        consulta = _sin_mirar_desde(select(WatchlistItem).where(WatchlistItem.id.in_(ids)), desde)
+        por_id = {it.id: it for it in (await db.execute(consulta)).scalars().all()}
+        items = [por_id[i] for i in ids if i in por_id]
+
+        # Primero, todo lo que se puede pedir junto por código; el resto
+        # (y lo de un lote que falló), uno por uno como siempre. Los dos
+        # caminos terminan en la misma aplicar_chequeo.
+        try:
+            por_lote = await chequear_por_lotes(items)
+        except Exception as exc:
+            por_lote = {}
+            logger.warning("watchlist_check: la consulta en lote falló, todo va uno por uno — %s", exc)
+
+        for item_id, item in zip([item.id for item in items], items):
+            try:
+                # Un error anterior deshizo la transacción y dejó vencidos
+                # todos los ítems: leerlos sin pedirlos de nuevo cortaba el
+                # chequeo entero (MissingGreenlet) y el resto quedaba sin ver.
+                if inspect(item).expired:
+                    await db.refresh(item)
+                antes = item.precio_actual
+                if item_id in por_lote:
+                    await aplicar_chequeo(db, item, por_lote[item_id])
+                else:
+                    await _procesar_item(db, item)
+                await db.commit()
+                chequeados += 1
+                if item.precio_actual != antes:
+                    cambios += 1
+            except Exception as exc:
+                errores += 1
+                await db.rollback()
+                logger.warning("watchlist_check: error procesando item %s — %s", item_id, exc)
+    return {"chequeados": chequeados, "cambios": cambios, "errores": errores, "de_a_lote": len(por_lote)}
+
+
+async def poner_al_dia_tienda() -> int:
+    """El precio de Tienda Inglesa de los productos relacionados (relacionados.poner_al_dia_ti)."""
+    from app.services.relacionados import poner_al_dia_ti
+
+    async with AsyncSessionLocal() as db:
+        try:
+            return await poner_al_dia_ti(db)
+        except Exception as exc:
+            await db.rollback()
+            logger.warning("watchlist_check: no se pudo poner al día Tienda Inglesa — %s", exc)
+            return 0
+
+
+async def _una_tanda(tanda: list[int], desde: datetime | None, n: int, total: int) -> dict | None:
+    """La tanda en un proceso aparte (si se corta o falla, una vez más, con lo
+    que le faltó). None si no se pudo hacer."""
+    if not EN_PROCESO_APARTE:
+        return await chequear_tanda(tanda, desde)
+    inicio = datetime.now(timezone.utc)
+    entrada = {"tanda": tanda, "desde": desde.isoformat() if desde else None}
+    for intento in (1, 2):
+        nombre = f"el chequeo de precios (tanda {n} de {total}{', otra vez' if intento == 2 else ''})"
+        hecho = await aparte.correr(nombre, TRABAJO, entrada, tope_s=_TOPE_TANDA_S)
+        if hecho["ok"]:
+            return hecho["resultado"]
+        # La segunda vez, solo lo que no se miró: lo que ya guardó no se vuelve a buscar.
+        entrada = {**entrada, "desde": entrada["desde"] or inicio.isoformat()}
+    return None
+
+
+async def _poner_al_dia_tienda() -> int:
+    if not EN_PROCESO_APARTE:
+        return await poner_al_dia_tienda()
+    hecho = await aparte.correr("el precio de Tienda Inglesa de los relacionados", TRABAJO,
+                                {"tienda_inglesa": True}, tope_s=_TOPE_TANDA_S)
+    return int((hecho["resultado"] or {}).get("relaciones") or 0)
+
+
 async def _hay_otra_corrida_pesada() -> str | None:
     """El scrapeo de las campañas o el de los precios de los lunes, si está
     corriendo en este proceso."""
@@ -550,69 +641,43 @@ async def _execute_check(desde: datetime | None = None) -> bool:
                 .order_by(grupo, sucursal, WatchlistItem.sku, WatchlistItem.id)
             )).all()
             await db.commit()
-            tandas = repartir_en_tandas([(f[0], (f[1], f[2])) for f in filas], TANDA, _MINIMO_POR_TANDA)
-            logger.info("watchlist_check: %d producto(s) en %d tanda(s)%s", len(filas), len(tandas),
-                        " (sigue donde quedó)" if desde is not None and filas else "")
+        # La API se queda solo con los ids de cada tanda (y sin una conexión
+        # tomada la hora que dura el chequeo).
+        tandas = repartir_en_tandas([(f[0], (f[1], f[2])) for f in filas], TANDA, _MINIMO_POR_TANDA)
+        total = len(filas)
+        del filas
+        logger.info("watchlist_check: %d producto(s) en %d tanda(s)%s", total, len(tandas),
+                    " (sigue donde quedó)" if desde is not None and total else "")
+        totales = {"chequeados": 0, "cambios": 0, "errores": 0, "de_a_lote": 0}
+        sin_hacer = 0
+        for n, tanda in enumerate(tandas, start=1):
+            while (otra := await _hay_otra_corrida_pesada()):
+                logger.info("watchlist_check: espera a que termine %s (tanda %d de %d)", otra, n, len(tandas))
+                await asyncio.sleep(_PAUSA_SI_HAY_OTRA)
+            async with aparte.turno(f"el chequeo de precios (tanda {n} de {len(tandas)})"):
+                hecho = await _una_tanda(tanda, desde, n, len(tandas))
+            if hecho is None:
+                sin_hacer += len(tanda)
+                continue
+            for clave in totales:
+                totales[clave] += int(hecho.get(clave) or 0)
+        chequeados, cambios, errores, de_a_lote = (totales[k] for k in ("chequeados", "cambios", "errores", "de_a_lote"))
+        if sin_hacer:
+            logger.warning("watchlist_check: %d producto(s) quedaron sin mirar (su tanda no se pudo hacer): "
+                           "van en el próximo chequeo", sin_hacer)
 
-            chequeados = cambios = errores = de_a_lote = 0
-            for n, tanda in enumerate(tandas, start=1):
-                while (otra := await _hay_otra_corrida_pesada()):
-                    logger.info("watchlist_check: espera a que termine %s (tanda %d de %d)", otra, n, len(tandas))
-                    await asyncio.sleep(_PAUSA_SI_HAY_OTRA)
-                por_id = {it.id: it for it in (await db.execute(
-                    select(WatchlistItem).where(WatchlistItem.id.in_(tanda)))).scalars().all()}
-                items = [por_id[i] for i in tanda if i in por_id]
+        logger.info(
+            "watchlist_check completado — chequeados=%d (por lote=%d, uno por uno=%d) cambios=%d errores=%d",
+            chequeados, de_a_lote, total - de_a_lote, cambios, errores,
+        )
 
-                # Primero, todo lo que se puede pedir junto por código; el resto
-                # (y lo de un lote que falló), uno por uno como siempre. Los dos
-                # caminos terminan en la misma aplicar_chequeo.
-                try:
-                    por_lote = await chequear_por_lotes(items)
-                except Exception as exc:
-                    por_lote = {}
-                    logger.warning("watchlist_check: la consulta en lote falló, todo va uno por uno — %s", exc)
-                de_a_lote += len(por_lote)
-
-                ids = [item.id for item in items]
-                for item_id, item in zip(ids, items):
-                    try:
-                        # Un error anterior deshizo la transacción y dejó vencidos
-                        # todos los ítems: leerlos sin pedirlos de nuevo cortaba el
-                        # chequeo entero (MissingGreenlet) y el resto quedaba sin ver.
-                        if inspect(item).expired:
-                            await db.refresh(item)
-                        antes = item.precio_actual
-                        if item_id in por_lote:
-                            await aplicar_chequeo(db, item, por_lote[item_id])
-                        else:
-                            await _procesar_item(db, item)
-                        await db.commit()
-                        chequeados += 1
-                        if item.precio_actual != antes:
-                            cambios += 1
-                    except Exception as exc:
-                        errores += 1
-                        await db.rollback()
-                        logger.warning("watchlist_check: error procesando item %s — %s", item_id, exc)
-                # Lo de esta tanda ya está en la base: se suelta de la memoria.
-                del items, por_id, por_lote
-                db.expunge_all()
-
-            logger.info(
-                "watchlist_check completado — chequeados=%d (por lote=%d, uno por uno=%d) cambios=%d errores=%d",
-                chequeados, de_a_lote, len(filas) - de_a_lote, cambios, errores,
-            )
-
-            # Productos relacionados: el precio de Tienda Inglesa del día, del
-            # catálogo del feed (no se scrapea nada).
-            try:
-                from app.services.relacionados import poner_al_dia_ti
-                relaciones = await poner_al_dia_ti(db)
-                if relaciones:
-                    logger.info("watchlist_check: %d relación(es) con el precio de Tienda al día", relaciones)
-            except Exception as exc:
-                await db.rollback()
-                logger.warning("watchlist_check: no se pudo poner al día Tienda Inglesa — %s", exc)
+        # Productos relacionados: el precio de Tienda Inglesa del día, del
+        # catálogo del feed (no se scrapea nada). También aparte: el catálogo
+        # entero (~40 MB del feed) no se queda en la memoria de la API.
+        async with aparte.turno("el precio de Tienda Inglesa de los relacionados"):
+            relaciones = await _poner_al_dia_tienda()
+        if relaciones:
+            logger.info("watchlist_check: %d relación(es) con el precio de Tienda al día", relaciones)
 
         if redis_ok:
             try:
