@@ -604,6 +604,12 @@ def bajar_tata(salida: Salida, limite_paginas: int | None = None) -> None:
 
 # ── El Dorado ─────────────────────────────────────────────────────────────
 
+# De a 4 departamentos a la vez. Cada página de 100 trae mucho JSON: con 8 llegaba a 228 MB
+# aun escribiendo página por página (14/12/2026), y el servidor tiene 512 con la API adentro.
+# Con 4 tarda unos minutos más y le pega más suave al sitio.
+_ELDORADO_HILOS = 4
+
+
 def bajar_eldorado(salida: Salida, limite_paginas: int | None = None) -> None:
     """El Dorado COMPLETO, tienda por tienda (17), por departamento.
 
@@ -709,7 +715,7 @@ def bajar_eldorado(salida: Salida, limite_paginas: int | None = None) -> None:
             log.warning("ElDorado %s / %s: %s", suc["nombre"], depto, exc)
             return par
 
-    with ThreadPoolExecutor(max_workers=8) as ex:
+    with ThreadPoolExecutor(max_workers=_ELDORADO_HILOS) as ex:
         fallidas = [p for p in ex.map(tarea, [(s, d) for s in eldorado.SUCURSALES for d in deptos]) if p]
     # Una vuelta más por lo que falló, de a una (los SKU ya escritos no se repiten):
     # el 02/12/2026 un corte de red de 4 minutos dejó sucursales enteras en cero.
