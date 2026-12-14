@@ -687,7 +687,9 @@ def test_entre_tandas_espera_a_las_campanas(monkeypatch):
     monkeypatch.setattr(ws, "_hay_otra_corrida_pesada", otra)
     estado, _ = _chequeo_entero(monkeypatch)
     assert estado["gdu"] == (90.0, 100.0, True, ("101",), 1)
-    assert len(preguntas) >= 3 + 2   # una por tanda, y dos más mientras esperaba
+    assert estado["dorado"] == (180.0, None, True, ("eldoradouy2099",), 1)
+    # Los 6 de la lista van en 2 tandas: una pregunta por tanda y dos más mientras esperaba.
+    assert len(preguntas) == 2 + 2 and next(respuestas, None) is None
 
 
 @con_base

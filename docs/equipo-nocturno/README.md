@@ -200,8 +200,8 @@ FarmaShop; DIMM, Stienda, Zona Tecno y AMV; y Fama y Estación Hogar, página po
 página. Y dos más, del pedido de Ivan del mismo día: **Super en Casa** (la tienda
 en línea de muchos supermercados, cada local habilitado como una sucursal: ~218.000
 filas) y **Sodimac**; son 24. **Desde el 14/12/2026, los lunes se baja solo lo que usa pricing**
-(Santiago se lo confirmó a Ivan: «capaz que podemos evitar hacer el scrapeo de todo el resto de
-los lugares los lunes»): **GDU en sus 16 sucursales de Maldonado** (Disco, Devoto y Géant;
+(pricing le confirmó a Ivan que es lo único que usa; Ivan: «capaz que podemos evitar hacer el scrapeo de
+todo el resto de los lugares los lunes»): **GDU en sus 16 sucursales de Maldonado** (Disco, Devoto y Géant;
 `veredicto_scrapeo.SUCURSALES_GDU_DEL_LUNES`), **Ta-Ta** y **El Dorado** enteras
 (`veredicto_scrapeo.DEL_LUNES`). Las demás se siguen sabiendo bajar a mano (`--cadenas`,
 `CADENAS=`). Son los mismos scripts de siempre, cadena por cadena; lo que deja

@@ -550,7 +550,7 @@ async def _execute_check(desde: datetime | None = None) -> bool:
                 .order_by(grupo, sucursal, WatchlistItem.sku, WatchlistItem.id)
             )).all()
             await db.commit()
-            tandas = repartir_en_tandas([(f[0], (f[1], f[2])) for f in filas])
+            tandas = repartir_en_tandas([(f[0], (f[1], f[2])) for f in filas], TANDA, _MINIMO_POR_TANDA)
             logger.info("watchlist_check: %d producto(s) en %d tanda(s)%s", len(filas), len(tandas),
                         " (sigue donde quedó)" if desde is not None and filas else "")
 
