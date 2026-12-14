@@ -300,6 +300,14 @@ def _del_lunes() -> set[str]:
     return set(DEL_LUNES)
 
 
+def _gdu_del_lunes() -> tuple[str, ...]:
+    """Las cadenas de GDU que trae el lunes (veredicto_scrapeo.CADENAS_GDU_DEL_LUNES): Géant no, su
+    sucursal de Maldonado va con Devoto (14/12/2026)."""
+    from veredicto_scrapeo import CADENAS_GDU_DEL_LUNES  # noqa: PLC0415
+
+    return CADENAS_GDU_DEL_LUNES
+
+
 def armar(carpeta: Path, destino: Path, fecha: str | None = None,
           filas_por_parte: int = FILAS_POR_PARTE, tope_mb: float = TOPE_MB) -> dict:
     fecha = fecha or datetime.now().strftime("%Y-%m-%d")
@@ -319,7 +327,9 @@ def armar(carpeta: Path, destino: Path, fecha: str | None = None,
         "fecha": fecha,
         "archivos": archivos,
         "cadenas": {n: {"sucursales": len(c), "filas": sum(c.values())} for n, c in conteo.items()},
-        "faltan": [n for n, archivo, _ in CADENAS if not conteo.get(n) and Path(archivo).stem in _del_lunes()],
+        "faltan": [n for n, archivo, en_filas in CADENAS
+                   if not conteo.get(n) and Path(archivo).stem in _del_lunes()
+                   and (Path(archivo).stem != "GDU" or en_filas in _gdu_del_lunes())],
         "mb_total": round(sum(a["mb"] for a in archivos), 1),
     }
     (destino / "indice.json").write_text(json.dumps(indice, ensure_ascii=False, indent=1), encoding="utf-8")

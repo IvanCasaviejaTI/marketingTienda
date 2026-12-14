@@ -97,7 +97,7 @@ DEL_LUNES = ["GDU", "Ta-Ta", "ElDorado"]
 # de precios trae todas las sucursales de cada producto en el mismo pedido: esto no cambia
 # cuántos pedidos se hacen, sí cuántas filas se guardan.
 SUCURSALES_GDU_DEL_LUNES = {
-    "3031": "Géant Maldonado",
+    "3031": "Géant Maldonado",  # para GDU es de Devoto (su número está entre los de Devoto): va en su Excel
     "3009": "Devoto Fresh Market Punta del Este", "3013": "Devoto Piriápolis Rambla",
     "3014": "Devoto HiperPiria", "3026": "Fresh Market José Ignacio 2", "3027": "Fresh Market La Barra",
     "3032": "Devoto Fresh Market Solanas", "3108": "Fresh Market Parada 1", "3110": "Devoto Express Gorlero",
@@ -108,7 +108,11 @@ SUCURSALES_GDU_DEL_LUNES = {
 }
 # El control de precios de los lunes (verificar_precios.py) mira GDU en una sucursal de cada cadena:
 # desde el 14/12/2026, una de Maldonado (las de Montevideo de la plataforma ya no se bajan los lunes).
-REFERENCIA_GDU_DEL_LUNES = {"Disco": "105", "Devoto": "3009", "Geant": "3031"}
+REFERENCIA_GDU_DEL_LUNES = {"Disco": "105", "Devoto": "3009"}
+# Las cadenas de GDU que trae el lunes. Géant no: su única sucursal de Maldonado, Géant Maldonado
+# (3031), GDU la tiene con Devoto (gdu_rest.clasificar_sucursal, por el número), y así va en el Excel
+# de Devoto desde el primer envío a pricing (02/12/2026). Sin esto el lunes decía «falta Géant».
+CADENAS_GDU_DEL_LUNES = ("Disco", "Devoto")
 # El control de precios de los lunes (verificar_precios.py). Ivan, 09/12/2026: «lo más importante es que
 # los precios correspondan realmente a los precios que se muestran en la web». Unos productos de cada cadena,
 # consultados en vivo con el código del chequeo diario: si alguno tiene otro precio (u otra moneda), la

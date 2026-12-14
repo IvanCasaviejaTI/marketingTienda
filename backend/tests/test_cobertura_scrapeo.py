@@ -244,7 +244,7 @@ def test_gdu_de_los_lunes_guarda_solo_sus_sucursales_y_mide_igual(tmp_path, monk
     monkeypatch.setattr(st.gdu, "_build_session", lambda jwt: object())
     monkeypatch.setattr(st.gdu, "descargar_sucursales", lambda: [
         {"id": "101", "nombre": "Disco Centro", "cadena": "Disco"},
-        {"id": "3031", "nombre": "Géant Maldonado", "cadena": "Geant"},
+        {"id": "3031", "nombre": "Géant Maldonado", "cadena": "Devoto"},
         {"id": "3009", "nombre": "Devoto Fresh Market Punta del Este", "cadena": "Devoto"}])
     monkeypatch.setattr(st.gdu, "_llamar", lambda session, metodo, url, params=None, **_: Respuesta(
         {"totalPageCount": 1, "totalItemCount": 3, "items": productos}))
@@ -264,10 +264,17 @@ def test_gdu_de_los_lunes_guarda_solo_sus_sucursales_y_mide_igual(tmp_path, monk
 
 
 def test_las_sucursales_de_gdu_de_los_lunes():
-    from veredicto_scrapeo import REFERENCIA_GDU_DEL_LUNES, SUCURSALES_GDU_DEL_LUNES
+    from app.services.scraper.gdu_rest import clasificar_sucursal
+    from veredicto_scrapeo import CADENAS_GDU_DEL_LUNES, REFERENCIA_GDU_DEL_LUNES, SUCURSALES_GDU_DEL_LUNES
 
     assert len(SUCURSALES_GDU_DEL_LUNES) == 16 and "3031" in SUCURSALES_GDU_DEL_LUNES   # Géant Maldonado
     assert set(REFERENCIA_GDU_DEL_LUNES.values()) <= set(SUCURSALES_GDU_DEL_LUNES)
+    # Las cadenas que trae el lunes son las de esas sucursales para GDU: Géant Maldonado es de Devoto
+    # (la corrida del 14/12/2026 decía «falta Géant» y el control de Géant daba 0 de 0).
+    por_cadena = {clasificar_sucursal(i, n) for i, n in SUCURSALES_GDU_DEL_LUNES.items()}
+    assert clasificar_sucursal("3031", "Géant Maldonado") == "Devoto"
+    assert por_cadena == set(CADENAS_GDU_DEL_LUNES) == set(REFERENCIA_GDU_DEL_LUNES)
+    assert all(clasificar_sucursal(s, "") == c for c, s in REFERENCIA_GDU_DEL_LUNES.items())
     assert st.sucursales_gdu(None) == set(SUCURSALES_GDU_DEL_LUNES)   # por defecto, las de los lunes
     assert st.sucursales_gdu(["todas"]) is None
     assert st.sucursales_gdu(["101", " 3031 "]) == {"101", "3031"}
