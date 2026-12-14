@@ -177,6 +177,38 @@ def test_eldorado_cuenta_productos_no_skus_y_anota_el_departamento_que_no_salio(
     assert len(_filas(tmp_path, "ElDorado")) == 3
 
 
+def test_eldorado_escribe_cada_pagina_apenas_llega(tmp_path, monkeypatch):
+    """Juntar el JSON de un departamento entero (hasta 5.000 productos, 8 a la vez) llegaba a 470 MB
+    en la corrida del 14/12/2026, y el servidor de la plataforma tiene 512: cada página se escribe
+    cuando llega. Si una página falla, lo de antes ya quedó escrito y el reintento no lo repite."""
+    productos = [_producto_eldorado(i) for i in range(1, 251)]   # 3 páginas de 100
+    salida = st.Salida(tmp_path, "ElDorado")
+    filas, pedidas, fallo = [], [], {"una_vez": True}
+    original = salida.fila
+    monkeypatch.setattr(salida, "fila", lambda **f: (filas.append(f["sku"]), original(**f)))
+
+    def buscar(ruta, region, desde, hasta, orden="name:asc"):
+        if ruta == "":
+            return {"recordsFiltered": 250, "products": []}
+        pedidas.append((desde, len(filas)))
+        if desde == 200 and fallo["una_vez"]:
+            fallo["una_vez"] = False
+            raise RuntimeError("se cortó la red")
+        return {"recordsFiltered": 250, "products": productos[desde:hasta + 1]}
+
+    monkeypatch.setattr(st.eldorado, "departamentos", lambda: ["almacen"])
+    monkeypatch.setattr(st.eldorado, "SUCURSALES", [{"id": "ed1", "nombre": "Rocha", "region_id": "R1"}])
+    monkeypatch.setattr(st.eldorado, "subcategorias", lambda ruta, region: [])
+    monkeypatch.setattr(st.eldorado, "buscar", buscar)
+    monkeypatch.setattr(st.time, "sleep", lambda s: None)
+    st.bajar_eldorado(salida)
+    salida.cerrar()
+    # Al pedir la página 2 ya estaba escrita la 1, y al pedir la 3, la 2.
+    assert (100, 100) in pedidas and (200, 200) in pedidas
+    # La 3 falló una vez: el reintento vuelve a pedir el departamento y no repite filas.
+    assert len(filas) == len(set(filas)) == 250
+
+
 # ── GDU ──────────────────────────────────────────────────────────────────
 
 class Respuesta:

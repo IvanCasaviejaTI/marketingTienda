@@ -664,37 +664,41 @@ def bajar_eldorado(salida: Salida, limite_paginas: int | None = None) -> None:
             anotar(suc, f"{ruta}: declara {_miles(total)}, se bajan {_miles(tope)}")
         # Siempre páginas completas de 100 (to = from + 99), también la última:
         # el buscador contesta HTTP 400 a una página recortada (from 1000, to 1008).
-        crudos = list(primera.get("products") or [])
+        # Cada página se escribe apenas llega y de ella queda solo el productId: juntar
+        # el JSON de un departamento entero (hasta 5.000 productos, 8 a la vez) llegaba
+        # a 470 MB y el servidor de la plataforma tiene 512 (corrida del 14/12/2026).
+        distintos: set = set()
+
+        def tomar(pagina: list[dict]) -> None:
+            distintos.update(p.get("productId") for p in pagina)
+            escribir(suc, pagina)
+
+        tomar(primera.get("products") or [])
+        del primera
         hasta = min(total, tope) if not limite_paginas else min(total, tope, limite_paginas * pag)
         desde = pag
         while desde < hasta:
             nuevos = eldorado.buscar(ruta, suc["region_id"], desde, desde + pag - 1).get("products") or []
             if not nuevos:
                 break
-            crudos.extend(nuevos)
+            tomar(nuevos)
             desde += pag
             time.sleep(0.05)
-        escribir(suc, crudos)  # antes del repaso: si el repaso falla, lo bajado no se pierde
-        distintos = {p.get("productId") for p in crudos}
         if not limite_paginas and len(distintos) < min(total, tope):
             # El orden por nombre no es estable con nombres repetidos: se repasa
-            # ordenado por precio y se suma lo que faltaba.
-            extra, desde = [], 0
+            # ordenado por precio y se suma lo que faltaba (lo de antes ya quedó escrito).
+            desde = 0
             try:
                 while desde < min(total, tope):
                     pagina = eldorado.buscar(ruta, suc["region_id"], desde, desde + pag - 1,
                                              orden="price:asc").get("products") or []
                     if not pagina:
                         break
-                    for p in pagina:
-                        if p.get("productId") not in distintos:
-                            distintos.add(p.get("productId"))
-                            extra.append(p)
+                    tomar([p for p in pagina if p.get("productId") not in distintos])
                     desde += pag
             except Exception as exc:
                 log.warning("ElDorado %s: el repaso de %s falló (%s)", suc["nombre"], ruta, exc)
                 anotar(suc, f"el repaso por precio de {ruta}")
-            escribir(suc, extra)
 
     def tarea(par) -> tuple | None:
         suc, depto = par
