@@ -128,6 +128,13 @@ def test_gdu_en_dolares_y_el_precio_por_kilo():
     assert (pav["moneda"], pav["precio"], pav["precio_antes"], pav["precio_con"]) == ("$", 209, 249, None)
 
 
+def test_sin_marca_queda_en_blanco():
+    """GDU pone «-» en la marca de lo que no tiene (los juguetes de la corrida del 14/12/2026)."""
+    assert cd.producto("Squishy Pato", "https://x/p", 899, marca="-")["marca"] == ""
+    assert cd.producto("Squishy Pato", "https://x/p", 899, marca=" — ")["marca"] == ""
+    assert cd.producto("Coca-Cola 2,5 L", "https://x/p", 200, marca="COCA-COLA")["marca"] == "COCA-COLA"
+
+
 def test_el_dorado_los_productos_del_mismo_pedido_al_catalogo():
     prods = cd.productos_vtex_catalogo(CATALOGO_788, "https://www.eldorado.com.uy")
     assert [p["nombre"] for p in prods] == ["Cerveza Patricia Lata 473Cc", "Cerveza Estrella Galicia Lager Lata 473ml"]

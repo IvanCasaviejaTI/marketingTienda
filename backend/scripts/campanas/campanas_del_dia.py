@@ -378,7 +378,10 @@ def producto(nombre, link, precio=None, precio_antes=None, precio_con=None, cond
         precio_antes = None
     if precio_con is not None and precio is not None and precio_con >= precio:
         precio_con = None
-    return {"nombre": limpio(nombre), "marca": limpio(marca), "moneda": moneda, "precio": precio,
+    marca = limpio(marca)
+    if not re.search(r"\w", marca):  # GDU pone «-» cuando el producto no tiene marca
+        marca = ""
+    return {"nombre": limpio(nombre), "marca": marca, "moneda": moneda, "precio": precio,
             "precio_antes": precio_antes, "precio_con": precio_con, "condicion": limpio(condicion), "link": link,
             "codigo": str(codigo or "")}
 
