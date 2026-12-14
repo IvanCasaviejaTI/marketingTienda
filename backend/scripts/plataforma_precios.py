@@ -21,6 +21,9 @@ archivos» del mail, tal cual), «Precios competencia F (resumen).xlsx» (el adj
 «pedidos» deja los pedidos técnicos del veredicto en el cuaderno (veredicto_scrapeo.escribir_pedidos,
 lo mismo que hacía --pedidos en la nube): el servidor no tiene el cuaderno.
 
+«esperar» y «bajar» además le cuentan a la oficina del Escuadrón Lechuza qué está haciendo Valentina
+(EN_LA_OFICINA). Si la plataforma no lo acepta, el comando sigue igual.
+
 Sin dependencias: solo la biblioteca estándar (y veredicto_scrapeo.py, que vive al lado).
 """
 from __future__ import annotations
@@ -39,6 +42,11 @@ for carpeta in (AQUI, AQUI / "campanas"):
 from plataforma_campanas import ErrorDePlataforma, Plataforma, hoy_uy  # noqa: E402  (entrar, reintentar)
 
 ESTADOS_FINALES = ("terminada", "fallo", "sin corrida")
+# Lo que la oficina del Escuadrón muestra de Valentina en cada paso, y por cuántos minutos.
+EN_LA_OFICINA = {
+    "esperar": ("Esperando la corrida de los precios de la semana", 30),
+    "bajar": ("Armando para pricing los precios de la competencia", 60),
+}
 # Lo que se baja: (ruta de la API, archivo en $S, si es binario).
 ARCHIVOS = [
     ("resumen", "resumen_semana.json", False),
@@ -113,6 +121,8 @@ def main(argv=None, plataforma: PlataformaPrecios | None = None) -> int:
             return 0
         p = plataforma or PlataformaPrecios.desde_el_entorno()
         fecha = a.fecha or hoy_uy()
+        if a.cmd in EN_LA_OFICINA:
+            p.contar(*EN_LA_OFICINA[a.cmd])
         if a.cmd == "estado":
             print(json.dumps(p.estado(fecha), ensure_ascii=False, indent=1))
         elif a.cmd == "esperar":

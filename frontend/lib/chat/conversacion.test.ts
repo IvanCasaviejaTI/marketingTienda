@@ -36,11 +36,11 @@ for (const p of ['/precios', '/materiales/cenefas', '/materiales/convertidor', '
   igual(`en ${p} va su ayudante, no Don Tino`, muestraBurbuja(p, equipo), false)
 }
 igual('en una subpantalla sin ayudante, Don Tino sí', muestraBurbuja('/materiales/cenefas/v2/generar', equipo), true)
-// Clara (02/12/2026) ya es una asistente: una sola por pantalla.
-igual('en Clara no va la burbuja', muestraBurbuja('/clara', equipo), false)
-igual('…ni el superadmin', muestraBurbuja('/clara', { is_superuser: true, permissions: [] }), false)
-igual('…y la pantalla no deja lugar para un botón flotante', lugarDeAbajo('/clara', equipo), LUGAR_SIN_BURBUJA)
-igual('una ruta que empieza igual no se confunde', muestraBurbuja('/claraboya', equipo), true)
+// En la oficina del Escuadrón (14/12/2026; antes Clara) ya se conversa: un chat por pantalla.
+igual('en la oficina no va la burbuja', muestraBurbuja('/escuadron', equipo), false)
+igual('…ni el superadmin', muestraBurbuja('/escuadron', { is_superuser: true, permissions: [] }), false)
+igual('…y la pantalla no deja lugar para un botón flotante', lugarDeAbajo('/escuadron', equipo), LUGAR_SIN_BURBUJA)
+igual('una ruta que empieza igual no se confunde', muestraBurbuja('/escuadronazo', equipo), true)
 igual('la agencia, no', muestraBurbuja('/entregas', { ...equipo, es_externo: true }), false)
 igual('sin usuario, no', muestraBurbuja('/calendario', null), false)
 

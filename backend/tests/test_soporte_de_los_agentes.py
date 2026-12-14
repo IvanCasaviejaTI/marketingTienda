@@ -241,7 +241,7 @@ def test_el_aviso_de_que_se_arreglo_sale_solo_por_la_campanita_y_con_buscar_prec
 
 def test_todos_los_agentes_que_conversan_tienen_la_regla_de_soporte():
     from app.api.routes import chat
-    from app.services import clara
+    from app.services import escuadron
     from app.services.cenefas import tinin_agent
     from app.services.facturacion import dogti_agent
     from app.services.tino_personas import REGLA_DE_SOPORTE
@@ -249,7 +249,8 @@ def test_todos_los_agentes_que_conversan_tienen_la_regla_de_soporte():
     for nombre, prompt in [("Don Tino", chat._SYSTEM_PROMPT), ("Tinín", tinin_agent._SYSTEM_PROMPT),
                            ("DogTi", dogti_agent._SYSTEM_PROMPT)]:
         assert REGLA_DE_SOPORTE in prompt, nombre
-    assert "SI ALGO NO ANDA, SOS EL SOPORTE" in clara.armar_prompt("(guía)")
+    for i in escuadron.INTEGRANTES:
+        assert "SI ALGO NO ANDA, SOS EL SOPORTE" in escuadron.armar_prompt(i, "(guía)"), i.nombre
     assert "no se pudo consultar" in REGLA_DE_SOPORTE  # no es lo mismo que «no hay»
 
 

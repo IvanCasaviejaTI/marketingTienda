@@ -71,8 +71,8 @@ export type Dictado = {
   empezar: () => void
   parar: () => void
   /**
-   * Corta ya y descarta lo que no llegó a confirmarse (abort). Lo usa Clara
-   * antes de hablar (si no, se escucharía a sí misma) y al irse de la página.
+   * Corta ya y descarta lo que no llegó a confirmarse (abort): al irse de la
+   * página, por ejemplo.
    */
   cancelar: () => void
 }

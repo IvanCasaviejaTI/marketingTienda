@@ -8,7 +8,7 @@ import {
   Sun, Moon, ClipboardList, Star, Activity, Check,
   FileSpreadsheet, BookOpen, Receipt, Landmark, ScanSearch, CalendarDays,
   ListChecks, Wrench, ChevronDown, ArrowLeftRight, MessageCircle, Camera, Layers, PanelLeftClose, PanelLeftOpen, Crown,
-  AudioLines, PackageSearch,
+  Building2, PackageSearch,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { ES, GB, BR } from "country-flag-icons/react/3x2";
@@ -194,9 +194,9 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     { href: "/precios/tienda-inglesa",  label: t("sidebar.productosTi", "Productos Tienda Inglesa"), icon: PackageSearch, section: t("sidebar.comercial"), perm: "precios.productos_ti" },
     { href: "/packaging/pedido",         label: t("sidebar.packagingPedido", "Pedido"), icon: PackageSearch, section: t("sidebar.packaging", "PACKAGING"), perm: "packaging.pedido.view" },
     { href: "/packaging/tablero",        label: t("sidebar.packagingTablero", "Tablero"), icon: Layers, section: t("sidebar.packaging", "PACKAGING"), perm: "packaging.tablero.view" },
-    // Clara, la cara del Escuadrón Lechuza (02/12/2026): en Herramientas, como
-    // Don Tino (arriba van solo el calendario y las tareas). Está en todos los mundos.
-    { href: "/clara",                   label: t("sidebar.clara", "Clara"), icon: AudioLines, section: t("sidebar.escuadron", "ESCUADRÓN LECHUZA"), perm: "ai.clara" },
+    // La oficina del Escuadrón Lechuza (14/12/2026; antes, Clara): en
+    // Herramientas, como Don Tino. Está en todos los mundos.
+    { href: "/escuadron",               label: t("sidebar.oficina", "La oficina"), icon: Building2, section: t("sidebar.escuadron", "ESCUADRÓN LECHUZA"), perm: "escuadron.oficina" },
     { href: "/home",                    label: t("sidebar.asistente", "Don Tino, el asistente"), icon: MessageCircle, section: t("sidebar.guia"), perm: "ai.don_tino" },
     { href: "/ayuda",                   label: t("sidebar.guiaUso"),   icon: HelpCircle,      section: t("sidebar.guia") },
   ];

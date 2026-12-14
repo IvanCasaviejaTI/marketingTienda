@@ -1,4 +1,4 @@
-"""La guía de uso de Core Tienda: UNA sola fuente para la pantalla, Don Tino y Clara.
+"""La guía de uso de Core Tienda: UNA sola fuente para la pantalla, Don Tino y el Escuadrón.
 
 Pedido de Ivan (25/11/2026): "hay que actualizar la guía de uso y fijarse que
 Don Tino pueda manejar toda la app". La guía de /ayuda estaba en los archivos
@@ -10,8 +10,8 @@ aparte, que también se iba quedando viejo. Ahora todo sale de acá:
   (ver `secciones_para`);
 - Don Tino lleva la guía entera en su prompt (`como_texto`) y, en el bloque de
   cada conversación, qué secciones puede usar quien le pregunta;
-- Clara (02/12/2026, app/services/clara.py) la lleva igual, para explicar en
-  voz alta cómo se hace algo.
+- El Escuadrón (14/12/2026, app/services/escuadron.py; antes Clara) la lleva igual, para explicar en
+  su chat cómo se hace algo.
 
 Si cambia cómo se usa algo, se cambia ACÁ y queda al día en todos lados.
 
@@ -611,40 +611,33 @@ SECCIONES: tuple[Seccion, ...] = (
             ), numerada=True, permisos=("clientes_vip.cargar",)),
         ),
     ),
-    # Clara (02/12/2026): la cara del Escuadrón Lechuza, con su página. Va
-    # antes de Don Tino; como él, está en todos los mundos (un local al que se
-    # la tilden también ve cómo se usa).
+    # La oficina del Escuadrón Lechuza (14/12/2026; antes Clara, 02/12/2026).
+    # Va antes de Don Tino; como él, está en todos los mundos (un local al que
+    # se la tilden también ve cómo se usa).
     Seccion(
-        clave="clara", titulo="Clara, la cara del Escuadrón Lechuza", icono="AudioLines", ruta="/clara",
-        quienes=frozenset({EQUIPO, LOCAL}), permisos=("ai.clara",),
-        resumen="Hablale con la voz: te cuenta quiénes somos y cómo trabajamos, y te ayuda con textos, ideas, "
-                "fórmulas, cuentas y traducciones.",
+        clave="escuadron", titulo="La oficina del Escuadrón Lechuza", icono="Building2", ruta="/escuadron",
+        quienes=frozenset({EQUIPO, LOCAL}), permisos=("escuadron.oficina",),
+        resumen="Mirá qué está haciendo cada uno de los ocho y hablale a cualquiera: te cuenta de su oficio y te "
+                "ayuda con textos, ideas, fórmulas, cuentas y traducciones.",
         partes=(
             Parte("Cómo se usa", (
-                "En **Herramientas → Escuadrón Lechuza → Clara**. Tocá **Hablar con Clara** y contale lo que "
-                "quieras: te contesta en voz alta y por escrito.",
-                "Si el micrófono ya está permitido, al entrar te saluda y empieza a escucharte sola. Para "
-                "cortarla mientras habla, **Callar**.",
-                "También le podés escribir: es lo mismo.",
+                "En **Herramientas → Escuadrón Lechuza → La oficina**. Cada integrante está en su lugar: en su "
+                "escritorio si está trabajando, en la biblioteca si está buscando algo por su cuenta, y en el "
+                "rincón de descanso si está descansando.",
+                "Tocá a cualquiera (en la oficina o en la lista de abajo) y escribile: te contesta en el chat.",
             )),
-            Parte("Qué hace", (
-                "Es una asistente virtual hecha con inteligencia artificial, con una cara animada en 3D.",
-                "Además del Escuadrón y la plataforma, te ayuda con el trabajo: un texto, ideas, una fórmula de "
-                "Excel, una cuenta, una traducción. Lo que es para copiar te lo deja aparte, con **Copiar**.",
-                "Si hace falta un dato de hoy, lo busca en internet y te muestra de dónde lo sacó.",
+            Parte("Qué hace cada uno", (
+                "Cada uno habla de su oficio: Sofía de lo que vio recorriendo la plataforma, Lucía de diseño, "
+                "Ramiro de pruebas, Valentina de números…",
+                "Además te ayudan con el trabajo: un texto, ideas, una fórmula de Excel, una cuenta, una "
+                "traducción. Lo que es para copiar te lo dejan aparte, con **Copiar**.",
+                "Si hace falta un dato de hoy, lo buscan en internet y te muestran de dónde lo sacaron.",
             )),
-            Parte("Tu micrófono", (
-                "Escucha solo con esa pantalla abierta, y se ve: el punto rojo y «Te escucho».",
-                "En Chrome, Edge y Safari, lo que decís lo pasa a texto tu navegador. En los demás (Firefox, Opera, "
-                "Brave, Vivaldi…) o si el del navegador no anda, tu propia "
-                "computadora, con un modelo abierto de reconocimiento de voz (Whisper): la primera vez que tocás el "
-                "micrófono baja unos 94 MB, que quedan guardados, y el audio no sale de tu computadora. Tarda unos "
-                "segundos en entenderte.",
-                "Si Core Tienda tiene el servicio de voz de Microsoft, en esos navegadores lo usa a él (le manda el audio) y "
-                "con él arma su voz. No se guarda ni el audio ni la conversación.",
-            )),
-            Parte("Qué no hace", (
-                "No consulta tus tareas ni el calendario (eso, Don Tino) y no cambia nada de la plataforma.",
+            Parte("Qué no hacen", (
+                "No consultan tus tareas ni el calendario (eso, Don Tino), no cambian nada de la plataforma y no "
+                "toman pedidos de trabajo: los pedidos van por mail al equipo.",
+                "Clientes VIP es confidencial: Valentina no da esos datos en el chat.",
+                "La conversación no se guarda: se borra al salir de la pantalla.",
             )),
         ),
     ),
@@ -698,8 +691,8 @@ def audiencias_de(usuario, tiene_local: bool) -> frozenset[str]:
     if externos.es_externo(usuario):
         return frozenset({AGENCIA})
     permisos = set(getattr(usuario, "permissions", None) or [])
-    # Don Tino y Clara están en todos los mundos: tenerlos no hace a nadie
-    # "del equipo" (un local con Clara sigue siendo un local).
+    # Don Tino y la oficina del Escuadrón están en todos los mundos: tenerlos
+    # no hace a nadie "del equipo" (un local con la oficina sigue siendo un local).
     del_equipo = bool(getattr(usuario, "is_superuser", False)) or bool(permisos - mundos.PERMISOS_DE_TODOS_LOS_MUNDOS)
     out = set()
     if del_equipo:

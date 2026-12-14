@@ -22,6 +22,9 @@ las pone la rutina en variables de entorno; no van en el repo (es público).
 probabilidad_proxima;potencial_mensual;descubrio;dejo;frecuencia;mix;accion
 (riesgo y probabilidad de 0 a 1; potencial en pesos por mes; lo demás, texto corto).
 
+«procesados», «bajar» y «publicar» además le cuentan a la oficina del Escuadrón Lechuza qué está
+haciendo (EN_LA_OFICINA), para que la vean trabajando. Si la plataforma no lo acepta, sigue igual.
+
 Sin dependencias: solo la biblioteca estándar.
 """
 from __future__ import annotations
@@ -41,9 +44,16 @@ API = os.environ.get("VIP_API", "https://core-tienda-api.onrender.com/api/v1").r
 MONTEVIDEO = dt.timezone(dt.timedelta(hours=-3))
 TANDA = 2000
 _token: str | None = None
+# Lo que la oficina del Escuadrón muestra de Valentina en cada paso, y por cuántos minutos (después,
+# vuelve a descansar sola). Sin ningún dato de los clientes: la oficina la ve más gente.
+EN_LA_OFICINA = {
+    "procesados": ("Leyendo y contestando sus mails", 30),
+    "bajar": ("Analizando Clientes VIP", 180),
+    "publicar": ("Publicando el informe de Clientes VIP", 30),
+}
 
 
-def _pedir(metodo: str, ruta: str, cuerpo=None, crudo: bool = False, timeout: int = 300):
+def _pedir(metodo: str, ruta: str, cuerpo=None, crudo: bool = False, timeout: int = 300, intentos: int = 3):
     datos = json.dumps(cuerpo).encode() if cuerpo is not None else None
     req = urllib.request.Request(API + ruta, data=datos, method=metodo)
     req.add_header("User-Agent", "escuadron-lechuza-valentina")
@@ -51,18 +61,18 @@ def _pedir(metodo: str, ruta: str, cuerpo=None, crudo: bool = False, timeout: in
         req.add_header("Content-Type", "application/json")
     if _token:
         req.add_header("Authorization", f"Bearer {_token}")
-    for intento in range(3):
+    for intento in range(intentos):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 contenido = r.read()
                 return contenido if crudo else (json.loads(contenido) if contenido else {})
         except urllib.error.HTTPError as e:
             texto = e.read().decode(errors="replace")[:400]
-            if e.code >= 500 and intento < 2:
+            if e.code >= 500 and intento < intentos - 1:
                 continue
             raise SystemExit(f"La plataforma respondió {e.code} en {ruta}: {texto}")
         except urllib.error.URLError as e:
-            if intento < 2:
+            if intento < intentos - 1:
                 continue
             raise SystemExit(f"No se pudo llegar a la plataforma ({API}): {e.reason}. "
                              "¿La red del entorno deja entrar a ese dominio?")
@@ -77,6 +87,17 @@ def entrar() -> None:
     _token = r.get("access_token")
     if not _token:
         raise SystemExit(f"No se pudo entrar a Core Tienda: {str(r)[:200]}")
+
+
+def contar(que_hace: str, minutos: int, estado: str = "trabajando") -> bool:
+    """Le cuenta a la oficina del Escuadrón qué está haciendo. Es para que la vean: nunca frena el
+    trabajo (una sola vez, con poco plazo, y si falla, sigue)."""
+    try:
+        _pedir("PUT", "/escuadron/estado/valentina", {"estado": estado, "que_hace": que_hace, "minutos": minutos},
+               timeout=15, intentos=1)
+        return True
+    except (SystemExit, Exception):
+        return False
 
 
 def estado() -> dict:
@@ -196,6 +217,8 @@ def main() -> None:
     args = ap.parse_args()
 
     entrar()
+    if args.cmd in EN_LA_OFICINA:
+        contar(*EN_LA_OFICINA[args.cmd])
     if args.cmd == "estado":
         print(json.dumps(estado(), ensure_ascii=False, indent=1))
     elif args.cmd == "bajar":

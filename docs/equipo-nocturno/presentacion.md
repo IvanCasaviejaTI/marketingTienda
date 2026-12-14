@@ -27,4 +27,4 @@ Hola Ivan. Como pediste, te presentamos al equipo: somos 8 y cada uno tiene su o
 
 Sofía
 
-<!-- Si esto cambia, cambiá también lo que sabe Clara en backend/app/services/clara.py (la cara del Escuadrón en /clara). -->
+<!-- Si esto cambia, cambiá también lo que sabe cada uno en backend/app/services/escuadron.py (la oficina del Escuadrón en /escuadron). -->

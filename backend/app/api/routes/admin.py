@@ -1318,8 +1318,9 @@ async def list_audit_log(
 # Uso/costo de IA
 # ---------------------------------------------------------------------------
 
-# Las filas que no guardan tokens en la entrada: la voz y el oído de Clara
-# (Azure: caracteres y segundos de audio) y sus búsquedas web (cuántas). Su
+# Las filas que no guardan tokens en la entrada: la voz y el oído que tuvo
+# Clara hasta el 14/12/2026 (Azure: caracteres y segundos de audio) y las
+# búsquedas web del Escuadrón (cuántas). Su
 # costo sí suma; en «Tokens de entrada» no van (revisión del 03/12/2026: hasta
 # 20.000 caracteres de voz por persona por día contaban como tokens).
 _NO_SON_TOKENS = or_(AIUsageLog.provider == "azure", AIUsageLog.model == "web_search")

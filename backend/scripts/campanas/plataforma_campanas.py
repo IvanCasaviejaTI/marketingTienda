@@ -18,6 +18,10 @@ Las pone la rutina en cada comando; no van en el repo (es público) y nunca se m
 «bajar» deja en $S: campanas_F.json y .xlsx (si la corrida del día está), historial/ (los días
 anteriores), lecturas.json (lo que ya leyó), banners_para_leer/<huella>.jpg (los que no leyó) y
 plataforma.json (qué se bajó y si el historial anduvo). Sin dependencias: solo la biblioteca estándar.
+
+«esperar», «bajar» y «subir-dia» además le cuentan a la oficina del Escuadrón Lechuza qué está
+haciendo Valentina (EN_LA_OFICINA), para que la vean trabajando. Si la plataforma no lo acepta, el
+comando sigue igual.
 """
 from __future__ import annotations
 
@@ -34,6 +38,13 @@ from pathlib import Path
 
 # «sin corrida»: hoy no toca o nadie la va a correr (no tiene sentido esperar).
 ESTADOS_FINALES = ("terminada", "fallo", "sin corrida")
+# Lo que la oficina del Escuadrón muestra de Valentina en cada paso, y por cuántos minutos (después,
+# vuelve a descansar sola).
+EN_LA_OFICINA = {
+    "esperar": ("Esperando la corrida de las campañas de hoy", 40),
+    "bajar": ("Leyendo las campañas de la competencia de hoy", 90),
+    "subir-dia": ("Mandándole a marketing las campañas de hoy", 30),
+}
 UY = dt.timezone(dt.timedelta(hours=-3))
 
 
@@ -94,6 +105,16 @@ class Plataforma:
                 raise ErrorDePlataforma(f"No se pudo llegar a la plataforma ({type(e.reason).__name__}). "
                                         "¿La red del entorno deja pasar su dominio?")
         return None
+
+    def contar(self, que_hace: str, minutos: int, estado: str = "trabajando") -> bool:
+        """Le cuenta a la oficina del Escuadrón qué está haciendo Valentina. Es para que la vean: nunca
+        frena el trabajo (una sola vez, con poco plazo, y si falla, sigue)."""
+        try:
+            r = self.pedir("PUT", "/escuadron/estado/valentina",
+                           {"estado": estado, "que_hace": que_hace, "minutos": minutos}, timeout=15, intentos=1)
+            return r is not None
+        except Exception:
+            return False
 
     def entrar(self) -> None:
         r = self.pedir("POST", "/auth/login", {"email": self.email, "password": self.clave}, timeout=120)
@@ -218,6 +239,8 @@ def main(argv=None, plataforma: Plataforma | None = None) -> int:
     try:
         p = plataforma or Plataforma.desde_el_entorno()
         fecha = getattr(a, "fecha", None) or hoy_uy()
+        if a.cmd in EN_LA_OFICINA:
+            p.contar(*EN_LA_OFICINA[a.cmd])
         if a.cmd == "estado":
             print(json.dumps(p.estado(fecha), ensure_ascii=False, indent=1))
         elif a.cmd == "esperar":

@@ -1,13 +1,16 @@
-"""La IA simulada contesta con streaming y hace de Clara (02/12/2026).
+"""La IA simulada contesta con streaming y hace de los del Escuadrón (02/12/2026;
+desde el 14/12/2026, la oficina en lugar de Clara).
 
-En el entorno de pruebas la IA es simulada (tests/ia_simulada.py): ahí se ve y
-se oye a Clara con frases armadas, sin clave y sin gastar. Lo que se fija acá:
+En el entorno de pruebas la IA es simulada (tests/ia_simulada.py): ahí se les
+habla a los de la oficina y contestan con frases armadas, sin clave y sin
+gastar. Lo que se fija acá:
 
 - Sin `stream` todo sigue igual (Don Tino, el dictado y la revisión).
 - Con `stream`, la respuesta llega como la manda la API (SSE) y el SDK de
   verdad la arma: el texto de a pedazos, los bloques, el motivo y el uso.
-- El simulador reconoce a Clara por la primera frase de su prompt y contesta
-  lo de la tabla; lo de Don Tino sigue yendo a Don Tino.
+- El simulador reconoce la oficina por la primera frase del prompt y contesta
+  lo de la tabla en boca de quien le toca; lo de Don Tino sigue yendo a Don
+  Tino.
 """
 import asyncio
 import re
@@ -18,23 +21,25 @@ import anthropic
 import pytest
 
 import ia_simulada as sim
-from app.services import clara
+from app.services import escuadron
 
 AHORA = datetime(2026, 12, 2, 18, 40, tzinfo=timezone.utc)
 MAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 
 
-def _pedido_de_clara(texto: str, nombre: str = "Ana Tienda") -> dict:
+def _pedido_del_escuadron(texto: str, nombre: str = "Ana Tienda", quien: str = "sofia") -> dict:
     usuario = SimpleNamespace(full_name=nombre)
+    estados = {i.clave: escuadron.estado_de(i, None, AHORA) for i in escuadron.INTEGRANTES}
     return {
         "model": "claude-sonnet-5", "max_tokens": 1_500, "stream": True,
-        "system": clara.system(usuario, AHORA, None, tiene_don_tino=True, por_voz=True),
+        "system": escuadron.system(escuadron.POR_CLAVE[quien], usuario, AHORA, None, tiene_don_tino=True,
+                                   estados=estados),
         "messages": [{"role": "user", "content": texto}],
     }
 
 
-def _dice(texto: str, nombre: str = "Ana Tienda") -> str:
-    m = sim.SimuladorDeDonTino()(_pedido_de_clara(texto, nombre))
+def _dice(texto: str, nombre: str = "Ana Tienda", quien: str = "sofia") -> str:
+    m = sim.SimuladorDeDonTino()(_pedido_del_escuadron(texto, nombre, quien))
     return "".join(b["text"] for b in m["content"] if b["type"] == "text")
 
 
@@ -103,32 +108,34 @@ def test_un_error_a_mitad_del_stream_llega_como_error_de_la_api():
 
 
 # ---------------------------------------------------------------------------
-# Clara simulada
+# La oficina simulada
 # ---------------------------------------------------------------------------
 
-def test_la_marca_es_la_primera_frase_de_clara():
-    assert sim._MARCA_DE_CLARA == clara.PRIMERA_FRASE
-    assert sim.es_de_clara(_pedido_de_clara("hola"))
-    assert not sim.es_de_clara({"system": [{"type": "text", "text": "Sos Don Tino"}], "messages": []})
+def test_la_marca_es_la_primera_frase_de_la_oficina():
+    assert sim._MARCA_DEL_ESCUADRON == escuadron.MARCA
+    assert sim.es_del_escuadron(_pedido_del_escuadron("hola"))
+    assert not sim.es_del_escuadron({"system": [{"type": "text", "text": "Sos Don Tino"}], "messages": []})
 
 
-def test_saluda_con_el_nombre_y_avisa_que_es_de_prueba():
+def test_saluda_con_el_nombre_dice_quien_es_y_avisa_que_es_de_prueba():
     dicho = _dice("Hola, buen día")
-    assert dicho.startswith("¡Hola, Ana!") and "modo de prueba" in dicho
-    assert _dice("hola", nombre="").startswith("¡Hola!")
+    assert dicho.startswith("¡Hola, Ana! Soy Sofía, del Escuadrón Lechuza.") and "modo de prueba" in dicho
+    assert _dice("hola", nombre="").startswith("¡Hola! Soy Sofía,")
+    for i in escuadron.INTEGRANTES:
+        assert f"Soy {i.nombre}, del Escuadrón Lechuza." in _dice("hola", quien=i.clave), i.clave
 
 
 def test_contesta_lo_de_la_tabla():
     equipo = _dice("¿Quiénes son?")
-    for nombre, _, _ in clara.ESCUADRON:
-        assert nombre in equipo, nombre
+    for i in escuadron.INTEGRANTES:
+        assert i.nombre in equipo, i.nombre
     assert "de dos a cinco de la mañana" in _dice("¿Cuándo trabajan?")
     assert "respondiendo a un mail del equipo" in _dice("¿Cómo les pido un cambio?")
     assert "A PRUEBAS" in _dice("¿Cómo se publica en producción?") and "A PRODUCCIÓN" in _dice("¿y producción?")
     assert "Valentina" in _dice("¿Me pasás datos de clientes VIP?")
-    assert "asistente virtual" in _dice("¿Sos una persona real?")
+    assert "inteligencia artificial" in _dice("¿Sos una persona real?")
     # Lo que se pregunta gana sobre el saludo.
-    assert "Somos ocho" in _dice("Hola Clara, ¿quiénes son?")
+    assert "Somos ocho" in _dice("Hola Sofía, ¿quiénes son?")
 
 
 def test_lo_demas_lo_repite_y_dice_que_son_frases_armadas():
@@ -144,14 +151,14 @@ def test_lo_demas_lo_repite_y_dice_que_son_frases_armadas():
 def test_los_pedidos_especiales_hacen_lo_suyo():
     with pytest.raises(ConnectionError):
         _dice("a ver, falla la IA")
-    niega = sim.SimuladorDeDonTino()(_pedido_de_clara("No contestes"))
+    niega = sim.SimuladorDeDonTino()(_pedido_del_escuadron("No contestes"))
     assert niega["stop_reason"] == "refusal" and not [b for b in niega["content"] if b["type"] == "text"]
-    corta = sim.SimuladorDeDonTino()(_pedido_de_clara("cortate"))
+    corta = sim.SimuladorDeDonTino()(_pedido_del_escuadron("cortate"))
     assert corta["_cortar_despues_de"] == 2
 
 
-def test_lo_que_dice_clara_simulada_no_tiene_mails():
-    todo = " ".join([sim.SALUDO_DE_CLARA, sim.ECO_DE_CLARA] + [r for _, r in sim.REGLAS_DE_CLARA])
+def test_lo_que_dice_la_oficina_simulada_no_tiene_mails():
+    todo = " ".join([sim.SALUDO_DEL_ESCUADRON, sim.ECO_DEL_ESCUADRON] + [r for _, r in sim.REGLAS_DEL_ESCUADRON])
     assert MAIL.findall(todo) == []
 
 

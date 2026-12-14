@@ -94,9 +94,10 @@ export const SECCIONES: Seccion[] = [
   {
     titulo: 'Escuadrón Lechuza',
     pantallas: [
-      { nombre: 'Clara', permisos: ['ai.clara'] },
+      { nombre: 'La oficina del Escuadrón', permisos: ['escuadron.oficina'] },
       { nombre: 'Campañas de la competencia (Valentina)', permisos: ['campanas_competencia.leer'] },
       { nombre: 'Precios de la semana (Valentina)', permisos: ['precios_semana.leer'] },
+      { nombre: 'Avisar qué está haciendo (cuentas de agente)', permisos: ['escuadron.contar'] },
     ],
   },
   {

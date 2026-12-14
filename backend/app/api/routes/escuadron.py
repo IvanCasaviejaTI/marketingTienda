@@ -1,0 +1,346 @@
+"""La oficina del Escuadrón Lechuza (14/12/2026; antes Clara, en /clara):
+
+- GET /escuadron: los ocho, con qué está haciendo cada uno, y si se les puede
+  hablar (el tope del día y cuántas van). La oficina lo pide al entrar y cada
+  minuto.
+- PUT /escuadron/estado/{agente}: un agente avisa desde la nube qué está
+  haciendo y por cuántos minutos (permiso escuadron.contar, de las cuentas de
+  agente). Pasado ese rato, vuelve a lo de siempre.
+- POST /escuadron/{agente}/hablar: se le escribe a uno.
+
+Quiénes son, qué está haciendo cada uno y cómo se arma cada conversación está
+en app/services/escuadron.py; la oficina, en
+frontend/app/(dashboard)/escuadron/page.tsx.
+
+La respuesta llega con streaming (SSE, como el debate de analytics.py): la
+pantalla la muestra a medida que llega. Cada evento es una línea
+`data: {json}` y una en blanco:
+
+    data: {"tipo": "texto", "texto": "¡Hola, Ivan! "}
+    data: {"tipo": "fin", "motivo": "end_turn", "cortada": false, "uso": {...}, "fuentes": [...]}
+
+o, si algo falla con el stream ya abierto:
+
+    data: {"tipo": "error", "detalle": "Se cortó la comunicación con la IA."}
+
+`fuentes` está solo si buscó en internet y citó páginas ({"titulo", "url"}).
+
+Lo que falla antes de abrirlo (apagado, sin clave, el tope del día, sin
+permiso) es un error HTTP común, con el detalle en castellano.
+
+En el log nunca va lo que dijo la persona ni lo que contestó el integrante:
+solo quién y qué tipo de error.
+"""
+import asyncio
+import contextlib
+import json
+import logging
+from datetime import datetime
+from typing import Literal
+
+import anthropic
+import anyio
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core import externos
+from app.core.config import settings
+from app.core.database import get_db
+from app.core.deps import require_permission
+from app.core.rate_limit import limiter
+from app.models.user import User
+from app.services import escuadron, guia, ia_cliente
+from app.services.calendario_consultas import URUGUAY
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/escuadron", tags=["escuadron"])
+
+PUEDE_ENTRAR = require_permission("escuadron.oficina")
+
+APAGADO = "Ahora no están atendiendo: apagaron las conversaciones por un rato."
+SIN_IA = "La IA no está configurada en este servidor"
+NO_SE_ENTIENDE = "No te entendí bien: escribímelo de nuevo."
+TOPE_DEL_DIA = "Por hoy ya hablamos un montón. Mañana seguimos."
+NO_ESTA = "Ese integrante no está en el Escuadrón."
+SE_CORTO = "Se cortó la comunicación con la IA."
+ALGO_SALIO_MAL = "Algo salió mal."
+
+# Errores de la API al abrir el pedido que pueden ser por la búsqueda web (la
+# organización no la tiene habilitada): se repite sin la herramienta. Solo si
+# así anda era la búsqueda y se la apaga; si no, el problema es otro (un
+# historial que la API no acepta, MODELO_IA mal escrito, una clave sin
+# permiso) y la búsqueda queda como estaba.
+_RECHAZOS_DE_LA_HERRAMIENTA = (anthropic.BadRequestError, anthropic.PermissionDeniedError, anthropic.NotFoundError)
+
+
+class Turno(BaseModel):
+    # Nada de "system": en los modelos que aceptan mensajes de sistema en el
+    # medio de la conversación sería una puerta para meter instrucciones con
+    # autoridad de sistema.
+    rol: Literal["user", "assistant"]
+    texto: str = Field(..., max_length=escuadron.MAX_MENSAJE)
+
+
+class PedidoAlIntegrante(BaseModel):
+    mensaje: str = Field(..., min_length=1, max_length=escuadron.MAX_MENSAJE)
+    # Se usan los últimos escuadron.MAX_HISTORIAL.
+    historial: list[Turno] = Field(default_factory=list, max_length=escuadron.MAX_TURNOS)
+
+
+class Aviso(BaseModel):
+    estado: Literal["trabajando", "buscando", "descansando"]
+    que_hace: str = Field("", max_length=escuadron.MAX_QUE_HACE)
+    minutos: int = Field(60, ge=1, le=escuadron.MAX_MINUTOS)
+
+
+def _evento(datos: dict) -> str:
+    return f"data: {json.dumps(datos, ensure_ascii=False)}\n\n"
+
+
+def _integrante_o_404(agente: str) -> escuadron.Integrante:
+    integrante = escuadron.POR_CLAVE.get(agente)
+    if integrante is None:
+        raise HTTPException(status_code=404, detail=NO_ESTA)
+    return integrante
+
+
+def _hora(momento: datetime | None) -> str | None:
+    return momento.isoformat() if momento is not None else None
+
+
+def _como_json(integrante: escuadron.Integrante, estado: escuadron.Estado) -> dict:
+    return {
+        "clave": integrante.clave, "nombre": integrante.nombre, "oficio": integrante.oficio,
+        "que_hace_en_el_equipo": integrante.que_hace,
+        "estado": estado.estado, "que_hace": estado.que_hace,
+        "desde": _hora(estado.desde), "hasta": _hora(estado.hasta), "avisado": estado.avisado,
+    }
+
+
+@router.get("")
+async def oficina(
+    current_user: User = Depends(PUEDE_ENTRAR),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Los ocho y qué está haciendo cada uno, y si se les puede hablar."""
+    estados = await escuadron.leer_estados(db, datetime.now(URUGUAY))
+    tope = max(0, settings.ESCUADRON_POR_DIA_Y_PERSONA)
+    usados = await escuadron.usos_de_hoy(db, current_user.id) if tope else 0
+    return {
+        "integrantes": [_como_json(i, estados[i.clave]) for i in escuadron.INTEGRANTES],
+        "chat": {
+            "activo": escuadron.disponible(), "tope_por_dia": tope, "usados_hoy": usados,
+            "busqueda_web": escuadron.disponible() and escuadron.con_busqueda(),
+        },
+    }
+
+
+@router.put("/estado/{agente}")
+@limiter.limit("60/minute")
+async def avisar(
+    request: Request,
+    agente: str,
+    body: Aviso,
+    current_user: User = Depends(require_permission("escuadron.contar")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Un agente avisa qué está haciendo, por cuántos minutos."""
+    integrante = _integrante_o_404(agente)
+    estado = await escuadron.avisar(db, integrante, body.estado, body.que_hace, body.minutos,
+                                    datetime.now(URUGUAY), current_user.id)
+    return _como_json(integrante, estado)
+
+
+@router.post("/{agente}/hablar")
+# Lo mismo que Don Tino: nadie habla más de 15 veces por minuto. Lo que de
+# verdad frena el gasto es el tope por día (ESCUADRON_POR_DIA_Y_PERSONA).
+@limiter.limit("15/minute")
+async def hablar(
+    request: Request,
+    agente: str,
+    body: PedidoAlIntegrante,
+    current_user: User = Depends(PUEDE_ENTRAR),
+    db: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    integrante = _integrante_o_404(agente)
+    if not settings.ESCUADRON_CHAT_ACTIVO:
+        raise HTTPException(status_code=503, detail=APAGADO)
+    if not settings.ANTHROPIC_API_KEY:
+        raise HTTPException(status_code=503, detail=SIN_IA)
+    texto = body.mensaje.strip()
+    if len(texto) < 2:
+        raise HTTPException(status_code=422, detail=NO_SE_ENTIENDE)
+    # Un freno blando: dos pedidos a la vez pueden pasarse por uno, y no hace
+    # falta candado.
+    tope = settings.ESCUADRON_POR_DIA_Y_PERSONA
+    if tope > 0 and await escuadron.usos_de_hoy(db, current_user.id) >= tope:
+        raise HTTPException(status_code=429, detail=TOPE_DEL_DIA)
+
+    # Qué partes de la guía puede usar quien habla. Es una ayuda: si no se
+    # pudiera saber, contesta igual.
+    try:
+        secciones = [s.titulo for s in guia.secciones_para(current_user, await guia.tiene_local(db, current_user))]
+    except Exception:
+        secciones = None
+    # La búsqueda web, con lo que le queda hoy a esta persona (ESCUADRON_BUSQUEDAS_POR_DIA).
+    restantes = None
+    tope_de_busquedas = settings.ESCUADRON_BUSQUEDAS_POR_DIA
+    if tope_de_busquedas > 0 and escuadron.con_busqueda():
+        restantes = tope_de_busquedas - await escuadron.busquedas_de_hoy(db, current_user.id)
+    herramientas = escuadron.herramientas(restantes)
+    ahora = datetime.now(URUGUAY)
+    estados = await escuadron.leer_estados(db, ahora)
+    system = escuadron.system(
+        integrante, current_user, ahora, secciones,
+        tiene_don_tino=externos.puede_tener(current_user, "ai.don_tino"), estados=estados,
+        busca=bool(herramientas),
+    )
+    mensajes = escuadron.mensajes([t.model_dump() for t in body.historial], texto)
+    # La sesión del pedido (Depends(get_db)) vive hasta que se termina de
+    # mandar la respuesta: FastAPI cierra las dependencias con `yield`
+    # después del stream. Sin este commit, la conexión quedaba tomada («idle
+    # in transaction») mientras contesta, hasta 40 s por turno. Así vuelve al
+    # pool; `current_user` se sigue pudiendo usar (expire_on_commit=False) y
+    # el uso se registra con una sesión propia (escuadron.registrar_uso).
+    await db.commit()
+    return StreamingResponse(
+        _respuesta(system, mensajes, current_user.id, herramientas),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+def _sin_la_busqueda(system: list[dict]) -> list[dict]:
+    """El sistema de una respuesta que se repite sin la herramienta: el bloque
+    de la conversación dice que no puede buscar."""
+    viejo = system[-1]["text"]
+    nuevo = viejo.split("\nPodés buscar en internet")[0] + (
+        "\nAhora no podés buscar en internet: si te piden algo muy actual, decí que no lo podés buscar.")
+    return [*system[:-1], {**system[-1], "text": nuevo}]
+
+
+async def _respuesta(system: list[dict], mensajes: list[dict], user_id: int, herramientas: list[dict] | None = None):
+    """El stream de Claude, pasado a nuestros eventos.
+
+    - Reintentos: los hace el SDK (max_retries=1) si el pedido falla antes de
+      empezar (conexión, 429, 5xx). A mitad del stream no: se repetiría lo que
+      ya se dijo.
+    - La búsqueda web: si la API rechaza el pedido al abrirlo y llevaba la
+      herramienta, se repite una vez sin ella; si así anda, por una hora no
+      se ofrece (si tampoco anda, era otra cosa y la búsqueda sigue).
+      Si la API pausa el turno (pause_turn, una búsqueda larga), se le
+      devuelve lo que llegó para que siga, hasta escuadron.MAX_VUELTAS.
+    - El tiempo máximo (escuadron.TIEMPO_MAXIMO_S) se pone en la espera de cada
+      evento y nunca alrededor de un `yield`: así corre también mientras el
+      modelo razona o busca, cuando no llega nada (el razonamiento viene
+      omitido y el SDK se traga los `ping` de la API, que además evitan que
+      salte el plazo de lectura).
+    - Si la persona se va o cierra la conversación, la pantalla corta el pedido: se
+      cancela este generador, el `async with` cierra la conexión con
+      Anthropic (deja de generar y de cobrar) y el `finally` registra lo que se
+      sabe del uso, blindado contra esa cancelación.
+    - Siempre se mira el stop_reason antes de dar algo por bueno.
+    """
+    stream = None
+    final = None
+    usos: list = []
+    busquedas = 0
+    fuentes: list[dict] = []
+    dijo_algo = False
+    cortada = False
+    try:
+        cliente = ia_cliente.cliente_anthropic().with_options(
+            timeout=anthropic.Timeout(escuadron.TIEMPO_POR_LECTURA_S, connect=5.0), max_retries=1,
+        )
+        reloj = asyncio.get_running_loop()
+        limite = reloj.time() + escuadron.TIEMPO_MAXIMO_S
+        pedido = {
+            "model": settings.MODELO_IA,
+            "max_tokens": escuadron.MAX_RESPUESTA_TOKENS,
+            "system": system,
+            "messages": mensajes,
+            "output_config": {"effort": escuadron.ESFUERZO},
+        }
+        if herramientas:
+            pedido["tools"] = herramientas
+        for _vuelta in range(escuadron.MAX_VUELTAS):
+            final = None
+            async with contextlib.AsyncExitStack() as pila:
+                try:
+                    stream = await pila.enter_async_context(cliente.messages.stream(**pedido))
+                except _RECHAZOS_DE_LA_HERRAMIENTA as exc:
+                    if "tools" not in pedido or dijo_algo:
+                        raise
+                    logger.warning("escuadron: la API rechazó el pedido con la búsqueda web (%s); pruebo sin ella",
+                                   type(exc).__name__)
+                    pedido = {k: v for k, v in pedido.items() if k != "tools"}
+                    pedido["system"] = _sin_la_busqueda(pedido["system"])
+                    # Si sin la herramienta también falla, el problema es otro:
+                    # el error sigue de largo y la búsqueda no se toca.
+                    stream = await pila.enter_async_context(cliente.messages.stream(**pedido))
+                    escuadron.apagar_busqueda()
+                while True:
+                    restante = limite - reloj.time()
+                    if restante <= 0:
+                        cortada = True
+                        break
+                    try:
+                        # Solo la espera del próximo evento, sin ningún `yield` adentro.
+                        async with asyncio.timeout(restante) as plazo:
+                            evento = await anext(stream)
+                    except StopAsyncIteration:
+                        break
+                    except TimeoutError:
+                        if not plazo.expired():
+                            raise
+                        cortada = True
+                        break
+                    if evento.type == "content_block_delta" and evento.delta.type == "text_delta" and evento.delta.text:
+                        dijo_algo = True
+                        yield _evento({"tipo": "texto", "texto": evento.delta.text})
+                if not cortada:
+                    final = await stream.get_final_message()
+            # La vuelta terminó: su uso ya se sabe (entero o lo que llegó).
+            uso_de_la_vuelta = final.usage if final is not None else escuadron.uso_parcial(stream)
+            usos.append(uso_de_la_vuelta)
+            busquedas += escuadron.busquedas_de(uso_de_la_vuelta)
+            stream = None
+            if final is not None:
+                fuentes += [f for f in escuadron.fuentes_de(final.content) if f["url"] not in {x["url"] for x in fuentes}]
+            if cortada or final is None or final.stop_reason != "pause_turn":
+                break
+            # La API pausó el turno (una búsqueda larga): se le devuelve lo que
+            # llegó, tal cual, y sigue donde quedó.
+            pedido = {**pedido, "messages": [*pedido["messages"], {"role": "assistant", "content": final.content}]}
+
+        if final is not None and final.stop_reason == "refusal" and not dijo_algo:
+            yield _evento({"tipo": "texto", "texto": escuadron.SI_SE_NIEGA})
+        motivo = final.stop_reason if final is not None else "tiempo"
+        fin = {
+            "tipo": "fin", "motivo": motivo,
+            "cortada": cortada or motivo in ("max_tokens", "pause_turn"),
+            "uso": escuadron.resumen_de_uso(escuadron.uso_sumado(usos)),
+        }
+        if fuentes:
+            fin["fuentes"] = fuentes[:escuadron.MAX_FUENTES]
+        yield _evento(fin)
+    except anthropic.APIError as exc:
+        # Incluye el "overloaded" a mitad del stream (llega como APIStatusError).
+        logger.warning("escuadron: la IA falló para el usuario %s (%s)", user_id, type(exc).__name__)
+        yield _evento({"tipo": "error", "detalle": SE_CORTO})
+    except Exception:
+        logger.exception("escuadron: error inesperado para el usuario %s", user_id)
+        yield _evento({"tipo": "error", "detalle": ALGO_SALIO_MAL})
+    finally:
+        # La vuelta que quedó a medias (la persona cortó, o falló la IA).
+        if stream is not None:
+            usos.append(final.usage if final is not None else escuadron.uso_parcial(stream))
+        uso = escuadron.uso_sumado(usos)
+        if uso is not None or busquedas:
+            # Aunque la persona haya cortado: lo que se generó se pagó.
+            with anyio.CancelScope(shield=True):
+                if uso is not None:
+                    await escuadron.registrar_uso(user_id, uso)
+                await escuadron.registrar_busquedas(user_id, busquedas)
