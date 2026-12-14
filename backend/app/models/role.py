@@ -71,10 +71,14 @@ ALL_PERMISSIONS: dict[str, str] = {
     "ai.tinin":                "Usar a Tinín — generar descripciones con IA en el Convertidor de Excel",
     "ai.triada":               "Usar La Triada — debate y análisis automático de campañas",
     "ai.dogti":                "Usar a DogTi — lectura de facturas PDF con IA y chat sobre el presupuesto",
-    # Clara (02/12/2026): la cara del Escuadrón Lechuza, en su página. No es
-    # confidencial (no va en SOLO_A_MANO); de entrada la tienen el superadmin
-    # y a quien se la tilden en Administración.
-    "ai.clara":                "Hablar con Clara, la cara del Escuadrón Lechuza (con la voz o escribiendo)",
+    # La oficina del Escuadrón Lechuza (14/12/2026; antes «ai.clara», la 0112
+    # lo cambió): verlos trabajar y hablarles. No es confidencial (no va en
+    # SOLO_A_MANO); de entrada la tienen el superadmin y a quien se la tilden
+    # en Administración.
+    "escuadron.oficina":       "Entrar a la oficina del Escuadrón Lechuza: ver qué hace cada uno y hablarles",
+    # Lo usan las cuentas de agente (la de Valentina, 0112) para avisar desde
+    # la nube qué están haciendo. No viene con ningún rol (SOLO_A_MANO).
+    "escuadron.contar":        "Avisar qué está haciendo un integrante del Escuadrón Lechuza (cuentas de agente)",
 
     # Loyalty → Clientes VIP (0091; en el menú y en permisos se agrupa como
     # «Loyalty», Ivan 26/11/2026) — datos confidenciales: no vienen con ningún rol,
@@ -109,6 +113,7 @@ SOLO_A_MANO = frozenset({
     "packaging.pedido.view", "packaging.pedido.create",
     "packaging.tablero.view", "packaging.tablero.manage",
     "campanas_competencia.leer", "precios_semana.leer",
+    "escuadron.contar",
 })
 
 # Lo de Tienda (Ivan, 14/12/2026: «secreto total… nadie puede entrar a la

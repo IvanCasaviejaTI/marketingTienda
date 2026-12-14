@@ -61,14 +61,15 @@ ok('con Buscar precios solo, a las listas no', !puedeEntrar('/precios/listas', u
 ok('con las listas solas, a Buscar precios no', !puedeEntrar('/precios', usuario({ permissions: ['precios.listas'] })))
 ok('sin usuario (falló la red) no se le dice que no', puedeEntrar('/facturacion', null))
 
-console.log('Clara (02/12/2026): con su permiso, en todos los mundos')
-ok('/clara pide ai.clara', requisitoDe('/clara')?.permisos.join() === 'ai.clara')
-ok('se dice «a Clara»', aLaHerramienta(requisitoDe('/clara')?.nombre ?? '') === 'a Clara')
-ok('sin el permiso no entra', !puedeEntrar('/clara', usuario({ permissions: ['calendario.view', 'ai.don_tino'] })))
-ok('con el permiso, sí', puedeEntrar('/clara', usuario({ permissions: ['ai.clara'] })))
-ok('el superadmin, sí', puedeEntrar('/clara', usuario({ is_superuser: true, permissions: [] })))
+console.log('La oficina del Escuadrón (14/12/2026; antes Clara): con su permiso, en todos los mundos')
+ok('/escuadron pide escuadron.oficina', requisitoDe('/escuadron')?.permisos.join() === 'escuadron.oficina')
+ok('se dice «a la oficina del Escuadrón»', aLaHerramienta(requisitoDe('/escuadron')?.nombre ?? '') === 'a la oficina del Escuadrón')
+ok('sin el permiso no entra', !puedeEntrar('/escuadron', usuario({ permissions: ['calendario.view', 'ai.don_tino'] })))
+ok('con el permiso, sí', puedeEntrar('/escuadron', usuario({ permissions: ['escuadron.oficina'] })))
+ok('el permiso de antes (ai.clara) ya no alcanza', !puedeEntrar('/escuadron', usuario({ permissions: ['ai.clara'] })))
+ok('el superadmin, sí', puedeEntrar('/escuadron', usuario({ is_superuser: true, permissions: [] })))
 for (const mundo of ['tienda_inglesa', 'tienda_express', 'redexpres', 'tienda_viajes', 'tienda_farma']) {
-  ok(`/clara está en ${mundo}`, rutaEnMundo('/clara', mundo))
+  ok(`/escuadron está en ${mundo}`, rutaEnMundo('/escuadron', mundo))
 }
 
 console.log('Medios y finanzas en todos los mundos; la planilla, solo en Redexpres (20/11/2026)')

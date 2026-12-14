@@ -6,7 +6,7 @@ httpx. El SDK de verdad arma el pedido, lo "manda" y parsea la respuesta, así
 que se prueba todo el camino menos el modelo mismo: lo que contesta acá está
 grabado o armado con reglas simples, no es lo que diría Claude.
 
-Si el pedido viene con `stream: true` (Clara, 02/12/2026), la misma respuesta
+Si el pedido viene con `stream: true` (la oficina del Escuadrón; antes Clara), la misma respuesta
 llega como la manda la API en ese caso: eventos SSE, con el texto de a pedazos
 (ver `flujo`).
 
@@ -21,7 +21,7 @@ Dos usos:
   pantallas; NO dice nada de la calidad de las respuestas del modelo real.
   También contesta la revisión de piezas de las entregas, con observaciones
   DE EJEMPLO armadas con el pedido (no mira la imagen: ver `_revision`), y
-  hace de Clara con frases armadas (ver `_clara`).
+  hace de los integrantes del Escuadrón con frases armadas (ver `_escuadron`).
 
 No es un test (no empieza con test_): pytest no lo junta solo.
 """
@@ -192,23 +192,25 @@ def _norm(s: str) -> str:
     return "".join(c for c in s if not unicodedata.combining(c))
 
 
-# Cómo se reconoce un pedido de Clara: el prompt arranca con esto. Es
-# app.services.clara.PRIMERA_FRASE (una prueba controla que coincidan); acá
-# va copiado para no importar la app desde la IA simulada.
-_MARCA_DE_CLARA = "Sos Clara, la comunicadora del Escuadrón Lechuza"
+# Cómo se reconoce una conversación de la oficina del Escuadrón: el prompt
+# arranca con esto, y la línea siguiente dice quién es («Sos Valentina, …»).
+# Es app.services.escuadron.MARCA (una prueba controla que coincidan); acá va
+# copiado para no importar la app desde la IA simulada.
+_MARCA_DEL_ESCUADRON = "Estás en la oficina del Escuadrón Lechuza, en Core Tienda."
 
-# Lo que dice Clara en el entorno de pruebas: frases armadas, no el modelo.
-# Cada regla es (palabras que se buscan, sin tildes; respuesta). Gana la
-# primera que aparece; el saludo va después, así «hola, ¿quiénes son?»
-# contesta lo que se preguntó.
-SALUDO_DE_CLARA = ("{hola} Soy Clara, del Escuadrón Lechuza. Estoy en modo de prueba: te contesto con frases armadas, "
-                   "no con la IA de verdad. Preguntame quiénes somos, cuándo trabajamos o cómo pedirnos un cambio.")
-REGLAS_DE_CLARA: tuple[tuple[tuple[str, ...], str], ...] = (
+# Lo que dicen en el entorno de pruebas: frases armadas, no el modelo. Cada
+# regla es (palabras que se buscan, sin tildes; respuesta). Gana la primera
+# que aparece; el saludo va después, así «hola, ¿quiénes son?» contesta lo que
+# se preguntó. {nombre} es quien contesta.
+SALUDO_DEL_ESCUADRON = ("{hola} Soy {nombre}, del Escuadrón Lechuza. Estoy en modo de prueba: te contesto con frases "
+                        "armadas, no con la IA de verdad. Preguntame quiénes somos, cuándo trabajamos o cómo pedirnos "
+                        "un cambio.")
+REGLAS_DEL_ESCUADRON: tuple[tuple[tuple[str, ...], str], ...] = (
     (("quienes", "equipo", "escuadron", "integrantes"),
-     "Somos ocho: Sofía, Martina, Lucía, Tomás, Bruno, Ramiro, Valentina y yo, Clara. Cada uno tiene su oficio."),
+     "Somos ocho: Sofía, Martina, Lucía, Tomás, Bruno, Ramiro, Clara y Valentina. Cada uno tiene su oficio."),
     (("cuando", "horario", "horarios", "noche", "hora", "horas"),
-     "Trabajamos de lunes a viernes, de dos a cinco de la mañana. El correo lo contestamos de ocho a dieciocho, "
-     "cada hora."),
+     "El equipo de la noche trabaja de lunes a viernes, de dos a cinco de la mañana. El correo lo contestamos de "
+     "ocho a dieciocho, cada hora."),
     (("pedir", "pido", "pedido", "pedidos", "cambio", "cambios", "mejora", "mejoras"),
      "Contalo respondiendo a un mail del equipo: lo anotamos y te decimos cuándo lo hacemos. Ivan va en copia y "
      "decide qué se publica."),
@@ -216,13 +218,13 @@ REGLAS_DE_CLARA: tuple[tuple[tuple[str, ...], str], ...] = (
      "Solo Ivan decide: con A PRUEBAS lo vemos en el entorno de pruebas, con A PRODUCCIÓN se publica y con NO se "
      "descarta."),
     (("vip", "cliente", "clientes"),
-     "Lo de Clientes VIP es solo de Valentina: respondele a un mail de ella."),
+     "Lo de Clientes VIP es solo de Valentina y es confidencial: respondele a un mail de ella."),
     (("persona", "humana", "humano", "real", "robot"),
-     "Soy una asistente virtual: la cara del Escuadrón Lechuza."),
-    (("hola", "buen dia", "buenos dias", "buenas"), SALUDO_DE_CLARA),
+     "Soy una inteligencia artificial del Escuadrón Lechuza: el personaje de la oficina es un dibujo."),
+    (("hola", "buen dia", "buenos dias", "buenas"), SALUDO_DEL_ESCUADRON),
 )
-ECO_DE_CLARA = ('Te escuché decir: "{texto}". En el entorno de pruebas contesto con frases armadas: probá '
-                'preguntarme quiénes somos o cómo pedirnos un cambio.')
+ECO_DEL_ESCUADRON = ('Me escribiste: "{texto}". En el entorno de pruebas contesto con frases armadas: probá '
+                     'preguntarme quiénes somos o cómo pedirnos un cambio.')
 
 
 def _dice(p: str, palabras: tuple[str, ...]) -> bool:
@@ -238,16 +240,16 @@ def _texto_del_sistema(cuerpo: dict, i: int) -> str:
     return ""
 
 
-def es_de_clara(cuerpo: dict) -> bool:
-    return _texto_del_sistema(cuerpo, 0).startswith(_MARCA_DE_CLARA)
+def es_del_escuadron(cuerpo: dict) -> bool:
+    return _texto_del_sistema(cuerpo, 0).startswith(_MARCA_DEL_ESCUADRON)
 
 
 class SimuladorDeDonTino:
     """Reglas simples en lugar del modelo. Ver el docstring del módulo."""
 
     def __call__(self, cuerpo: dict) -> dict:
-        if es_de_clara(cuerpo):
-            return self._clara(cuerpo)
+        if es_del_escuadron(cuerpo):
+            return self._escuadron(cuerpo)
         formato = (cuerpo.get("output_config") or {}).get("format")
         if formato and "observaciones" in (formato.get("schema") or {}).get("properties", {}):
             return self._revision(cuerpo)
@@ -380,11 +382,12 @@ class SimuladorDeDonTino:
                 f"{r['abiertas']} abiertas en total" for r in personas])
         return json.dumps(datos, ensure_ascii=False)[:500]
 
-    # --- Clara -----------------------------------------------------------------
+    # --- La oficina del Escuadrón ---------------------------------------------
 
-    def _clara(self, cuerpo: dict) -> dict:
-        """Frases armadas según lo que dijo la persona (REGLAS_DE_CLARA), con
-        su nombre de pila sacado del bloque de la conversación. Para probar
+    def _escuadron(self, cuerpo: dict) -> dict:
+        """Frases armadas según lo que dijo la persona (REGLAS_DEL_ESCUADRON),
+        en boca de quien le toca (la segunda línea del prompt) y con el nombre
+        de pila de quien escribe (del bloque de la conversación). Para probar
         la pantalla con sus estados, tres pedidos especiales:
         - «falla la ia»: la API simulada se cae (como en la revisión);
         - «cortate»: el saludo se corta a mitad, con un error de la API;
@@ -395,20 +398,22 @@ class SimuladorDeDonTino:
         p = _norm(contenido)
         quien = re.search(r"Te habla (.+?)\.", _texto_del_sistema(cuerpo, 1))
         hola = f"¡Hola, {quien.group(1).split()[0]}!" if quien else "¡Hola!"
+        soy = re.search(r"^Sos ([^,]+),", _texto_del_sistema(cuerpo, 0), re.M)
+        nombre = soy.group(1) if soy else "del Escuadrón"
+        saludo = SALUDO_DEL_ESCUADRON.replace("{hola}", hola).replace("{nombre}", nombre)
         if "falla la ia" in p:
             raise ConnectionError("IA simulada caída a propósito")
         if "no contestes" in p:
             return mensaje([pensamiento()], "refusal", entrada=900, salida=8, cache_leido=8_000)
         if "cortate" in p:
-            return {**mensaje([pensamiento(), texto(SALUDO_DE_CLARA.replace("{hola}", hola))],
-                              entrada=900, salida=60, cache_leido=8_000),
+            return {**mensaje([pensamiento(), texto(saludo)], entrada=900, salida=60, cache_leido=8_000),
                     "_cortar_despues_de": 2}
-        regla = next((r for palabras, r in REGLAS_DE_CLARA if _dice(p, palabras)), None)
+        regla = next((r for palabras, r in REGLAS_DEL_ESCUADRON if _dice(p, palabras)), None)
         if regla is not None:
-            respuesta = regla.replace("{hola}", hola)
+            respuesta = regla.replace("{hola}", hola).replace("{nombre}", nombre)
         else:
             dicho = " ".join(contenido.split())
-            respuesta = ECO_DE_CLARA.replace("{texto}", dicho if len(dicho) <= 120 else dicho[:119] + "…")
+            respuesta = ECO_DEL_ESCUADRON.replace("{texto}", dicho if len(dicho) <= 120 else dicho[:119] + "…")
         return mensaje([pensamiento(), texto(respuesta)], entrada=900, salida=60, cache_leido=8_000)
 
     # --- Brief -----------------------------------------------------------------

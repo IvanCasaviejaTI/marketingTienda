@@ -1,0 +1,147 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Lienzo } from '@/lib/escuadron/pintor'
+import { ALTO, ANCHO, esDeNoche, pintarOficina, quienEstaEn, type Caja, type EnLaOficina } from '@/lib/escuadron/escena'
+
+/** Cuadros por segundo: lo justo para que respiren, tecleen y parpadeen. */
+const CUADRO_MS = 125
+
+function prefiereQuieto(): boolean {
+  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+}
+
+/**
+ * La oficina del Escuadrón en pixel art (14/12/2026): cada uno en su lugar
+ * según lo que está haciendo. Tocar (o hacer clic) a alguien abre la
+ * conversación con esa persona.
+ *
+ * Se dibuja a 352×200 (lib/escuadron/escena.ts) y se agranda de a enteros
+ * (2×, 3×), sin suavizar, para que los pixeles queden parejos; si no entra,
+ * ocupa el ancho. Se mueve a 8 cuadros por segundo y se dibuja solo cuando
+ * cambia el cuadro; con la pestaña oculta no dibuja (requestAnimationFrame
+ * se frena solo) y si la persona prefiere menos movimiento, queda quieta.
+ *
+ * Para el lector de pantalla y el teclado está la lista de la página (con un
+ * botón por integrante): el dibujo es una imagen con su descripción.
+ */
+export default function OficinaPixel({
+  integrantes,
+  elegido,
+  resaltado,
+  descripcion,
+  onElegir,
+  onResaltar,
+}: {
+  integrantes: EnLaOficina[]
+  /** Con quién se está hablando. */
+  elegido: string | null
+  /** El de la lista que tiene el foco o el mouse. */
+  resaltado: string | null
+  /** Lo que se ve, en palabras. */
+  descripcion: string
+  onElegir: (clave: string) => void
+  onResaltar: (clave: string | null) => void
+}) {
+  const { t } = useTranslation()
+  const marcoRef = useRef<HTMLDivElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const cajasRef = useRef<Caja[]>([])
+  const [ancho, setAncho] = useState<number | null>(null)
+  const [encima, setEncima] = useState<string | null>(null)
+
+  // El tamaño: de a enteros si entra al menos dos veces; si no, el ancho que haya.
+  useEffect(() => {
+    const marco = marcoRef.current
+    if (!marco) return
+    const medir = () => {
+      const disponible = marco.clientWidth
+      const veces = Math.floor(disponible / ANCHO)
+      setAncho(veces >= 2 ? veces * ANCHO : disponible)
+    }
+    medir()
+    const observador = new ResizeObserver(medir)
+    observador.observe(marco)
+    return () => observador.disconnect()
+  }, [])
+
+  // El dibujo: un cuadro cada 125 ms, solo si cambió el cuadro o los datos.
+  const datos = useRef({ integrantes, elegido, resaltado: resaltado ?? encima })
+  const version = useRef(0)
+  useEffect(() => {
+    datos.current = { integrantes, elegido, resaltado: resaltado ?? encima }
+    version.current++
+  }, [integrantes, elegido, resaltado, encima])
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return
+    const lienzo = new Lienzo(ANCHO, ALTO)
+    const imagen = ctx.createImageData(ANCHO, ALTO)
+    const quieto = prefiereQuieto()
+    let ultimo = ''
+    let pedido = 0
+
+    const dibujar = (ahora: number) => {
+      const cuadro = quieto ? 0 : Math.floor(ahora / CUADRO_MS)
+      const noche = esDeNoche(new Date())
+      const clave = `${cuadro}|${version.current}|${noche}`
+      if (clave !== ultimo) {
+        ultimo = clave
+        const d = datos.current
+        cajasRef.current = pintarOficina(lienzo, d.integrantes, { t: cuadro * CUADRO_MS, noche, elegido: d.elegido, resaltado: d.resaltado })
+        imagen.data.set(lienzo.datos)
+        ctx.putImageData(imagen, 0, 0)
+      }
+      pedido = requestAnimationFrame(dibujar)
+    }
+    pedido = requestAnimationFrame(dibujar)
+    return () => cancelAnimationFrame(pedido)
+  }, [])
+
+  /** El pixel del dibujo bajo el puntero. */
+  function aQuien(e: React.PointerEvent<HTMLCanvasElement> | React.MouseEvent<HTMLCanvasElement>): string | null {
+    const r = e.currentTarget.getBoundingClientRect()
+    if (!r.width || !r.height) return null
+    const x = ((e.clientX - r.left) * ANCHO) / r.width
+    const y = ((e.clientY - r.top) * ALTO) / r.height
+    return quienEstaEn(cajasRef.current, x, y)
+  }
+
+  return (
+    <div ref={marcoRef} className="flex w-full justify-center">
+      <canvas
+        ref={canvasRef}
+        width={ANCHO}
+        height={ALTO}
+        role="img"
+        aria-label={descripcion}
+        title={encima ? t('escuadron.tocaParaHablar', 'Tocá para hablarle') : undefined}
+        onPointerMove={e => {
+          const quien = aQuien(e)
+          if (quien !== encima) {
+            setEncima(quien)
+            onResaltar(quien)
+          }
+        }}
+        onPointerLeave={() => {
+          setEncima(null)
+          onResaltar(null)
+        }}
+        onClick={e => {
+          const quien = aQuien(e)
+          if (quien) onElegir(quien)
+        }}
+        className={`block rounded-xl border border-slate-200 shadow-sm dark:border-white/10 ${encima ? 'cursor-pointer' : 'cursor-default'}`}
+        style={{
+          width: ancho ?? '100%',
+          aspectRatio: `${ANCHO} / ${ALTO}`,
+          imageRendering: 'pixelated',
+          touchAction: 'manipulation',
+        }}
+      />
+    </div>
+  )
+}

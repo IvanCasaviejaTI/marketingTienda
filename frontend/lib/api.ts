@@ -3069,54 +3069,46 @@ export const guiaApi = {
   ver: () => api.get<{ secciones: import("./guia").SeccionDeGuia[] }>("/guia", ESPERA),
 };
 
-/** Si se le puede hablar a Clara: prendida, el tope del día y cuántas van. */
-export interface EstadoDeClara {
-  activa: boolean;
-  tope_por_dia: number;
-  usados_hoy: number;
-  /** Si el servidor tiene la voz realista (Azure, 03/12/2026). Sin la clave, false: la voz del navegador. */
-  voz_del_servidor?: boolean;
-  /** Si el servidor puede pasar a texto lo que se dice (para Firefox). */
-  oido_del_servidor?: boolean;
-  /** Si Clara puede buscar en internet (CLARA_BUSQUEDA_WEB). */
-  busqueda_web?: boolean;
+/** Un integrante del Escuadrón Lechuza en la oficina, y qué está haciendo ahora. */
+export interface IntegranteEnLaOficina {
+  clave: string;
+  nombre: string;
+  oficio: string;
+  /** Lo suyo en el equipo, en una línea. */
+  que_hace_en_el_equipo: string;
+  estado: "trabajando" | "buscando" | "descansando";
+  /** Lo que está haciendo ahora, en una frase (puede venir vacío). */
+  que_hace: string;
+  desde: string | null;
+  hasta: string | null;
+  /** Si lo avisó el agente (si no, es lo de siempre: en pausa o descansando). */
+  avisado: boolean;
 }
 
-/** Lo que viaja con cada cosa que se le dice a Clara. */
-export interface PedidoAClara {
+/** La oficina: los ocho y si se les puede hablar (el tope del día y cuántas van). */
+export interface LaOficina {
+  integrantes: IntegranteEnLaOficina[];
+  chat: { activo: boolean; tope_por_dia: number; usados_hoy: number; busqueda_web: boolean };
+}
+
+/** Lo que viaja con cada cosa que se le escribe a un integrante. */
+export interface PedidoAlIntegrante {
   mensaje: string;
   historial: { rol: "user" | "assistant"; texto: string }[];
-  por_voz: boolean;
 }
 
 /**
- * Clara, la cara del Escuadrón Lechuza (02/12/2026). La respuesta llega con
- * streaming (SSE): `hablar` devuelve la Response para leerla de a pedazos
- * (lib/clara/eventos.ts).
+ * La oficina del Escuadrón Lechuza (14/12/2026; antes, Clara). La respuesta
+ * llega con streaming (SSE): `hablar` devuelve la Response para leerla de a
+ * pedazos (lib/escuadron/chat.ts).
  */
-export const claraApi = {
-  estado: () => api.get<EstadoDeClara>("/clara/estado", ESPERA),
-  hablar: (cuerpo: PedidoAClara, signal?: AbortSignal) =>
-    fetchConSesion("/clara/hablar", {
+export const escuadronApi = {
+  ver: () => api.get<LaOficina>("/escuadron", ESPERA),
+  hablar: (agente: string, cuerpo: PedidoAlIntegrante, signal?: AbortSignal) =>
+    fetchConSesion(`/escuadron/${encodeURIComponent(agente)}/hablar`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(cuerpo),
-      signal,
-    }),
-  /** El audio (MP3) de una frase con la voz del servidor. No se guarda. */
-  voz: (texto: string, signal?: AbortSignal) =>
-    fetchConSesion("/clara/voz", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ texto }),
-      signal,
-    }),
-  /** Lo que dijo la persona (audio OGG/Opus o WAV de 16 kHz), pasado a texto por el servidor. No se guarda. */
-  escuchar: (audio: Blob, tipo: "audio/ogg" | "audio/wav", signal?: AbortSignal) =>
-    fetchConSesion("/clara/escuchar", {
-      method: "POST",
-      headers: { "Content-Type": tipo },
-      body: audio,
       signal,
     }),
 };

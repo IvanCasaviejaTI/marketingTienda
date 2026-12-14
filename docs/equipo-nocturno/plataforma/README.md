@@ -10,7 +10,7 @@ parte acá en el mismo PR.
 |---|---|---|
 | El hilo de trabajo | [calendario-tareas-entregas.md](calendario-tareas-entregas.md) | Mundos, calendario (mes, lista, equipo), ficha de la acción, tareas = pedidos, plantillas, copiar, Mi agenda, Mis tareas, tablero de entregas y su ficha, campanita, cómo lo ve la agencia. 11 recorridos, con el ciclo completo con la agencia. |
 | Materiales y locales | [materiales-precios-locales.md](materiales-precios-locales.md) | Cenefas (lote, plantillas, generar, historial, informe, conocimiento), Convertidor, Diccionario, Tinín, precios y listas, Redexpres (Mi pedido y Planilla), colocación y fotos, validación de redes, cómo lo ve un local, qué cambia por mundo y qué archivos de ejemplo hay. 10 recorridos. |
-| Entrada, estructura y diseño | [entrada-admin-diseno.md](entrada-admin-diseno.md) | Login y contraseñas, Don Tino, Clara, perfil, conexiones, ayuda, administración, medios y finanzas, el menú y las barras, los 35 permisos y los roles, qué ve cada tipo de cuenta, y **el sistema visual** (colores, modo oscuro, letra, componentes, estados, inconsistencias). |
+| Entrada, estructura y diseño | [entrada-admin-diseno.md](entrada-admin-diseno.md) | Login y contraseñas, Don Tino, la oficina del Escuadrón, perfil, conexiones, ayuda, administración, medios y finanzas, el menú y las barras, los 35 permisos y los roles, qué ve cada tipo de cuenta, y **el sistema visual** (colores, modo oscuro, letra, componentes, estados, inconsistencias). |
 
 ## Las pantallas de un vistazo
 
@@ -20,7 +20,7 @@ parte acá en el mismo PR.
 | Descargar los precios de la semana (pricing) | `/descargas/precios?m=…` | Quien tenga el link del mail de los lunes, sin sesión | Entrada |
 | Elegir mundo | `/mundos` | Quien entra a más de un mundo | Hilo |
 | Don Tino (inicio de muchos) | `/home` | Con `ai.don_tino` (también los locales) | Entrada |
-| Clara | `/clara` | Con `ai.clara` | Entrada |
+| La oficina del Escuadrón | `/escuadron` | Con `escuadron.oficina` | Entrada |
 | Calendario (mes, lista, equipo) y ficha de la acción | `/calendario` | Equipo; agencia solo si su alcance lo deja | Hilo |
 | Mis tareas | `/mis-tareas` | Equipo | Hilo |
 | Tablero de entregas / Mi tablero | `/entregas` | Equipo y agencias | Hilo |
@@ -54,7 +54,7 @@ chico inventado con las columnas de `frontend/lib/clientes-vip/resumen.ts`.
   y en Tableros tiene su pestaña.
 - **No bloquees ni desactives la cuenta Equipo nocturno** (te deja afuera
   hasta reiniciar el servidor). Para probar bloqueos, una cuenta descartable.
-- **La IA está simulada.** Don Tino, Clara y la revisión de piezas contestan
+- **La IA está simulada.** Don Tino, el Escuadrón (en la oficina) y la revisión de piezas contestan
   con reglas. Tinín, Doña Tina y CatTi fallan (usan la API real con una clave
   falsa): eso no es un hallazgo del entorno, salvo cómo se muestra el error.
 - **Archivos de ejemplo** para cenefas y Redexpres: ver «Archivos de ejemplo

@@ -18,29 +18,9 @@ const apiOrigin = new URL(apiUrl).origin;
 // precios de la semana y las une en el navegador. Es el único host que acepta
 // esa página (HOST_DEL_STORAGE en lib/precios/unir.ts).
 const storagePrecios = "https://hjxdfsvlgybridctpiyu.supabase.co";
-// Clara en 3D (/clara, 03/12/2026): el modelo (public/clara/clara.glb) viene
-// con la geometría comprimida (meshopt) y three.js la descomprime con un
-// módulo de WebAssembly que trae adentro: eso pide 'wasm-unsafe-eval' (solo
-// deja compilar WebAssembly; no habilita eval de JavaScript). Las texturas
-// del modelo salen del mismo archivo como blob: y three.js las lee con
-// fetch() (connect-src blob:; en Safari viejo, con <img>: img-src blob:). Su
-// voz del servidor suena con un <audio> con el MP3 como blob: (media-src).
-// Todos esos blob: los arma la página con lo que ya bajó: nada de afuera.
-//
-// El oído local de Clara (03/12/2026: en Firefox, Whisper pasa la voz a texto
-// en el navegador) baja una sola vez el modelo de Hugging Face, en una
-// revisión fija: los .json salen de huggingface.co (que redirige a su propia
-// /api/resolve-cache) y los .onnx, de su CDN, comprobado siguiendo las
-// redirecciones. Hoy el CDN es us.aws.cdn.hf.co, pero Hugging Face lo cambia
-// (antes eran cdn-lfs.hf.co y cas-bridge.xethub.hf.co, que siguen vivos): va
-// todo *.hf.co, su dominio de archivos, para que un cambio de redirección no
-// deje a Firefox sin oído. Solo para leer datos (connect-src): ningún script
-// sale de ahí. El motor (ONNX Runtime, .wasm y .mjs) y el worker los sirve la
-// plataforma misma ('self').
-const modeloDelOido = "https://huggingface.co https://*.hf.co";
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+  "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", // Tailwind/Radix usan style="" inline en JSX
   // blob: para las miniaturas de las placas que se van a subir en Validación de
   // RRSS: son URL.createObjectURL(file) de archivos que la propia persona eligió
@@ -49,9 +29,8 @@ const csp = [
   // Las fotos de los productos (Productos Tienda Inglesa, 03/12/2026) se ven
   // directo del servidor de fotos del e-commerce: no se guardan en ningún lado.
   "img-src 'self' data: blob: https://prod-resize.tiendainglesa.com.uy",
-  "media-src 'self' blob:",
   "font-src 'self' data: https://fonts.gstatic.com",
-  `connect-src 'self' blob: ${apiOrigin} ${storagePrecios} ${modeloDelOido}`,
+  `connect-src 'self' ${apiOrigin} ${storagePrecios}`,
   // 'self' NO cubre blob: -- sin esto, el <iframe> de preview de PDF en
   // FacturaUploadModal (blob URL armado en el cliente a partir de la
   // respuesta del backend) queda bloqueado en silencio por el navegador,
@@ -101,6 +80,9 @@ const nextConfig = {
       { source: "/herramientas/:path*", destination: "/materiales/:path*", permanent: true },
       { source: "/redexpress", destination: "/redexpres", permanent: true },
       { source: "/redexpress/:path*", destination: "/redexpres/:path*", permanent: true },
+      // Clara (02/12/2026) pasó a ser la oficina del Escuadrón (14/12/2026).
+      { source: "/clara", destination: "/escuadron", permanent: true },
+      { source: "/clara/:path*", destination: "/escuadron", permanent: true },
     ];
   },
   async headers() {
@@ -111,8 +93,8 @@ const nextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "no-referrer" },
-          // El micrófono, solo para nuestra propia página (self): lo usan Clara
-          // (/clara) y el dictado del pedido. Con microphone=() Chrome y Edge
+          // El micrófono, solo para nuestra propia página (self): lo usa el
+          // dictado (el del pedido y el de Don Tino). Con microphone=() Chrome y Edge
           // se lo negaban a la plataforma misma («Permissions policy
           // violation: microphone is not allowed in this document»). Va en
           // todas las páginas porque es una SPA: vale el header de la primera
