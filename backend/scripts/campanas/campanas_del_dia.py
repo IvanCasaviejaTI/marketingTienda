@@ -368,13 +368,19 @@ MAX_PRODUCTOS = 50
 TATA_BUSCADOR = "https://www.tata.com.uy/api/graphql"
 
 
-def producto(nombre, link, precio=None, precio_antes=None, precio_con=None, condicion="", marca="", codigo=""):
+def producto(nombre, link, precio=None, precio_antes=None, precio_con=None, condicion="", marca="", codigo="",
+             moneda="$"):
     """Un producto de una promo. `precio_con` es el precio con la condición (Hiper Más, un banco) y
-    `condicion`, lo que dice el producto de su promo («2x$299», «6x5», «20%OFF con Hipermas»)."""
+    `condicion`, lo que dice el producto de su promo («2x$299», «6x5», «20%OFF con Hipermas»). Un
+    «precio con la condición» más alto que el precio es de otra unidad (GDU: el kilo de pavita y, con
+    Hiper Más, la pieza entera): no se pone, para no compararlos."""
     if precio_antes is not None and precio is not None and precio_antes <= precio:
         precio_antes = None
-    return {"nombre": limpio(nombre), "marca": limpio(marca), "precio": precio, "precio_antes": precio_antes,
-            "precio_con": precio_con, "condicion": limpio(condicion), "link": link, "codigo": str(codigo or "")}
+    if precio_con is not None and precio is not None and precio_con >= precio:
+        precio_con = None
+    return {"nombre": limpio(nombre), "marca": limpio(marca), "moneda": moneda, "precio": precio,
+            "precio_antes": precio_antes, "precio_con": precio_con, "condicion": limpio(condicion), "link": link,
+            "codigo": str(codigo or "")}
 
 
 def numero(s) -> float | None:
@@ -416,7 +422,7 @@ def productos_gdu(html: str, base: str) -> list[dict]:
         if banco is not None:
             val = banco.select_one(".val")
             precio_con = numero(val.get_text()) if val else None
-            texto = limpio(re.sub(r"\$\s*[\d.,]+", " ", banco.get_text(" ")))
+            texto = limpio(re.sub(r"(U\$S|US\$|\$)\s*[\d.,]+", " ", banco.get_text(" ")))
             etiqueta = banco.select_one(".lbl-dcto img[alt]")
             if etiqueta is not None and compacto(etiqueta["alt"]) not in compacto(texto):
                 texto = limpio(f"{texto} {etiqueta['alt']}")
@@ -424,8 +430,10 @@ def productos_gdu(html: str, base: str) -> list[dict]:
                 cond.append(texto)
         m = re.search(r"/(\d+)/?$", urlparse(link).path)
         marca = it.select_one(".prod-cats a")
+        mon = it.select_one(".product-prices .mon")  # «$» o «U$S» (electrodomésticos)
         out.append(producto(a.get_text(" "), link, precio, antes, precio_con, " · ".join(dict.fromkeys(cond)),
-                            marca.get_text(" ") if marca else "", m.group(1) if m else ""))
+                            marca.get_text(" ") if marca else "", m.group(1) if m else "",
+                            "U$S" if mon is not None and "U" in mon.get_text().upper() else "$"))
     return out[:MAX_PRODUCTOS]
 
 
@@ -1331,7 +1339,8 @@ def filas_para_excel(filas: list[dict], cadenas: dict) -> list[dict]:
 
 HOJA_PRODUCTOS = "Productos en promo"
 COLUMNAS_PRODUCTOS = [("Cadena", "cadena", 11), ("Promo", "promo", 48), ("Producto", "nombre", 48),
-                      ("Marca", "marca", 18), ("Precio", "precio", 11), ("Precio antes", "precio_antes", 12),
+                      ("Marca", "marca", 18), ("Moneda", "moneda", 8), ("Precio", "precio", 11),
+                      ("Precio antes", "precio_antes", 12),
                       ("Precio con la condición", "precio_con", 13),
                       ("Lo que dice el producto (promo, banco, Hiper Más)", "condicion", 40),
                       ("Producto (link)", "link", 40), ("Colección del banner (link)", "coleccion", 40)]

@@ -107,12 +107,25 @@ def test_gdu_los_productos_de_la_pagina_de_la_coleccion():
     prods = cd.productos_gdu(landing("Ahorrá y disfrutá", ITEM_COCA, ITEM_CAFE, ITEM_CAFE), "https://www.disco.com.uy/")
     assert len(prods) == 2  # el café repetido va una vez
     coca, cafe = prods
-    assert coca == {"nombre": "Refresco COCA COLA 2.5 L", "marca": "COCA COLA", "precio": 200, "precio_antes": None,
-                    "precio_con": 160, "condicion": "Refrescos 2x$299 (1 al 31/12/2026) · 20%OFF Hiper Más",
+    assert coca == {"nombre": "Refresco COCA COLA 2.5 L", "marca": "COCA COLA", "moneda": "$", "precio": 200,
+                    "precio_antes": None, "precio_con": 160, "condicion": "Refrescos 2x$299 (1 al 31/12/2026) · 20%OFF Hiper Más",
                     "link": "https://www.disco.com.uy/product/refresco-coca-cola-2-5-l/591229", "codigo": "591229"}
     assert (cafe["precio"], cafe["precio_antes"], cafe["precio_con"]) == (949, 1124, 759)
     assert cafe["condicion"] == "20%OFF 3x2 con Hipermas Santander"  # «Hiper Más» ya está: no se repite
     assert cd.productos_gdu("<html><title>x</title></html>", "https://www.disco.com.uy/") == []
+
+
+def test_gdu_en_dolares_y_el_precio_por_kilo():
+    """El lavarropas sale en dólares, como en la página. La pavita: $209 el kilo y, con Hiper Más,
+    $586 la pieza entera (14/12/2026): son otra unidad y no se ponen lado a lado."""
+    lavarropas = (ITEM_CAFE.replace('<span class="mon">$</span>', '<span class="mon">U$S</span>')
+                  .replace(">1124<", ">999<").replace(">949<", ">899<").replace(">759<", ">719<"))
+    pavita = ITEM_CAFE.replace(">1124<", ">249<").replace(">949<", ">209<").replace(">759<", ">586<")
+    (lav,) = cd.productos_gdu(landing("Samsung", lavarropas), "https://www.disco.com.uy/")
+    assert (lav["moneda"], lav["precio"], lav["precio_antes"], lav["precio_con"]) == ("U$S", 899, 999, 719)
+    assert "U$S" not in lav["condicion"] and "719" not in lav["condicion"]
+    (pav,) = cd.productos_gdu(landing("Comidas", pavita), "https://www.disco.com.uy/")
+    assert (pav["moneda"], pav["precio"], pav["precio_antes"], pav["precio_con"]) == ("$", 209, 249, None)
 
 
 def test_el_dorado_los_productos_del_mismo_pedido_al_catalogo():
@@ -219,9 +232,9 @@ def test_el_excel_tiene_la_hoja_de_productos(tmp_path):
     filas = [[c.value for c in r] for r in ws.iter_rows(min_row=2)]
     assert [r[2] for r in filas] == ["Cerveza Patricia Lata 473Cc", "Cerveza Estrella Galicia Lager Lata 473ml",
                                      "… y 9 más: están en la colección (link de la derecha)"]
-    assert filas[1][4:7] == [79, 127, None] and filas[0][7] == "6x4"
-    assert ws.cell(row=2, column=9).hyperlink.target == "https://www.eldorado.com.uy/cerveza-patricia/p"
-    assert ws.cell(row=2, column=10).hyperlink.target == "https://www.eldorado.com.uy/788?map=productClusterIds"
+    assert filas[1][4:8] == ["$", 79, 127, None] and filas[0][8] == "6x4"
+    assert ws.cell(row=2, column=10).hyperlink.target == "https://www.eldorado.com.uy/cerveza-patricia/p"
+    assert ws.cell(row=2, column=11).hyperlink.target == "https://www.eldorado.com.uy/788?map=productClusterIds"
 
 
 def test_sin_productos_la_hoja_lo_dice(tmp_path):

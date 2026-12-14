@@ -75,7 +75,7 @@ pueden. Al final arma el resumen y la lista de banners para leer.
 
 | Archivo | Qué es |
 |---|---|
-| `$S/campanas_$F.xlsx` | el Excel del mail: «Promos de hoy» (una fila por campaña: promo, **Tipo**, días, medio de pago, vigencia, lugar en la portada, links e imagen), «Nuevas hoy» y «Cómo se armó» (de dónde salió cada cadena) |
+| `$S/campanas_$F.xlsx` | el Excel del mail: «Promos de hoy» (una fila por campaña: promo, **Tipo**, días, medio de pago, vigencia, lugar en la portada, links e imagen), «Nuevas hoy», «Productos en promo» (los productos de la colección a la que lleva cada banner de Disco, Devoto, Géant, Ta-Ta y El Dorado, con su precio, el de antes, el de Hiper Más o el banco y lo que dice el producto de su promo) y «Cómo se armó» (de dónde salió cada cadena) |
 | `$S/campanas_$F.json` | lo mismo en datos, más `cadenas` (cuántas filas trae cada una, si se pudo leer y su `camino`: plataforma o Valentina directo), `hosts` y `avisos` |
 | `$S/resumen.json` | lo que usás para el mail (ver abajo) |
 | `$S/pendientes.json` | los banners que tenés que mirar hoy |
@@ -184,7 +184,7 @@ corto, la conclusión primero, sin tablas ni nombres de archivos. La forma
 - Ta-Ta repite los martes con BROU por tercera semana: parece fijo.
 - Samsung pauta en el carrusel de Disco y de Géant la misma semana.
 
-El detalle de todas, con los links y las imágenes, está en el Excel adjunto.
+El detalle de todas, con los links, las imágenes y los productos de cada promo, está en el Excel adjunto.
 ```
 
 - **🆕 Arrancaron hoy:** de `arrancaron_hoy`, agrupadas por cadena y la más
