@@ -13,6 +13,8 @@ export type RGBA = readonly [number, number, number, number]
 export type Grilla = readonly string[]
 /** Qué color es cada carácter de una grilla ('#rrggbb' o '#rrggbbaa'). */
 export type Paleta = Readonly<Record<string, string>>
+/** Un rectángulo del dibujo. */
+export type Rect = { x: number; y: number; w: number; h: number }
 
 const cache = new Map<string, RGBA>()
 
@@ -78,8 +80,11 @@ export class Lienzo {
     this.rect(x + w - 1, y, 1, h, borde)
   }
 
-  /** Una grilla con su paleta, con la esquina de arriba a la izquierda en (x, y); `espejo` la da vuelta. */
-  sprite(grilla: Grilla, paleta: Paleta, x: number, y: number, espejo = false): void {
+  /**
+   * Una grilla con su paleta, con la esquina de arriba a la izquierda en (x, y); `espejo` la da vuelta.
+   * Con `recorte`, solo pinta lo que cae adentro de ese rectángulo (las nubes, en el vidrio de la ventana).
+   */
+  sprite(grilla: Grilla, paleta: Paleta, x: number, y: number, espejo = false, recorte?: Rect): void {
     for (let j = 0; j < grilla.length; j++) {
       const fila = grilla[j]
       for (let i = 0; i < fila.length; i++) {
@@ -87,7 +92,10 @@ export class Lienzo {
         if (c === '.' || c === ' ') continue
         const color = paleta[c]
         if (!color) continue
-        this.punto(espejo ? x + fila.length - 1 - i : x + i, y + j, color)
+        const px = espejo ? x + fila.length - 1 - i : x + i
+        const py = y + j
+        if (recorte && (px < recorte.x || py < recorte.y || px >= recorte.x + recorte.w || py >= recorte.y + recorte.h)) continue
+        this.punto(px, py, color)
       }
     }
   }

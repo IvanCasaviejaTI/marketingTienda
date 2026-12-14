@@ -11,18 +11,26 @@
  * - descansando: cada uno en su rincón: el sillón, los pufs, el almohadón,
  *   la mesa de las cartas (jugando) o la cafetera.
  *
+ * Con movimiento (Ivan, 14/12/2026: «armales movimiento… que se muevan las
+ * nubes… típica animación GBA»): los que descansan despiertos se levantan
+ * cada tanto y caminan a la ventana, la biblioteca, el pizarrón o la
+ * cafetera, y vuelven; el que trabaja se estira; las nubes pasan por las
+ * ventanas (de noche titilan las estrellas y cada tanto cae una fugaz), la
+ * lechuza de la pared mira para los costados y parpadea, la cafetera gotea y
+ * flota polvo en la luz del sol.
+ *
  * El dibujo es a la resolución nativa (ANCHO × ALTO) y lo escala la página
  * sin suavizar. Devuelve dónde quedó cada uno, para saber a quién se tocó.
  *
  * Puro, sin React ni `window`: lo prueba `npm run test:escuadron`.
  */
 import {
-  ALTO_CABEZA, ANCHO_PERSONAJE, ANTEOJOS, AURICULARES, BARBA, BRAZO_ARRIBA, CARA, CONTORNO, EN_LAS_MANOS, MANO,
-  OJOS_CERRADOS, PELO_DE_ESPALDA, PELO_DE_FRENTE, PERSONAJES, PERSONAJE_DE, PIERNAS, PIERNAS_SENTADO, TORSO,
-  TORSO_DE_ESPALDA, TORSO_DE_ESPALDA_BRAZO_ARRIBA, paletaDe, paletaDeLoQueTiene, type Capa, type ObjetoDelEscritorio,
-  type Personaje,
+  ALTO_CABEZA, ANCHO_PERSONAJE, ANTEOJOS, AURICULARES, BARBA, BRAZO_ARRIBA, CARA, CARA_DE_COSTADO, CONTORNO, EN_LAS_MANOS,
+  MANO, OJOS_CERRADOS, PELO_DE_ESPALDA, PELO_DE_FRENTE, PERSONAJES, PERSONAJE_DE, PIERNAS, PIERNAS_PASO, PIERNAS_SENTADO,
+  TORSO, TORSO_DE_ESPALDA, TORSO_DE_ESPALDA_BRAZO_ARRIBA, paletaDe, paletaDeLoQueTiene, type Capa, type ObjetoDelEscritorio,
+  type Peinado, type Personaje,
 } from './arte'
-import { Lienzo, anchoDelTexto, escribir, type Grilla, type Paleta } from './pintor'
+import { Lienzo, anchoDelTexto, escribir, type Grilla, type Paleta, type Rect } from './pintor'
 
 export const ANCHO = 352
 export const ALTO = 200
@@ -33,8 +41,10 @@ export type EstadoEnLaOficina = (typeof ESTADOS)[number]
 /** Lo que hace falta de cada integrante para dibujarlo. */
 export type EnLaOficina = { clave: string; nombre?: string; estado: string }
 
-export type Actividad = 'tecleando' | 'buscando' | 'leyendo' | 'celular' | 'jugando' | 'durmiendo' | 'cafe'
-export type Pose = 'escritorio' | 'mesa' | 'sentado' | 'parado' | 'espalda'
+export type Actividad =
+  | 'tecleando' | 'buscando' | 'leyendo' | 'celular' | 'jugando' | 'durmiendo' | 'cafe' | 'mirando' | 'caminando'
+export type Pose = 'escritorio' | 'mesa' | 'sentado' | 'parado' | 'espalda' | 'caminando'
+export type Direccion = 'arriba' | 'abajo' | 'izq' | 'der'
 
 /** Dónde está y qué hace. `x`: el borde izquierdo; `y`: el borde de arriba de la cabeza. */
 export type Lugar = {
@@ -43,9 +53,14 @@ export type Lugar = {
   y: number
   pose: Pose
   actividad: Actividad
-  /** El rincón: el escritorio de cada uno, «biblioteca», «sillon_izq»… */
+  /** El rincón: el escritorio de cada uno, «biblioteca», «sillon_izq»… («paseo» mientras camina). */
   rincon: string
   brazoArriba?: boolean
+  /** Caminando: para dónde va y el cuadro del paso (0 a 3). */
+  mira?: Direccion
+  paso?: number
+  /** Lo que lleva en la mano al volver. */
+  lleva?: 'taza'
 }
 
 /** Dónde quedó cada uno en el dibujo, para saber a quién se tocó. */
@@ -126,6 +141,131 @@ export function ubicar(integrantes: readonly EnLaOficina[]): Record<string, Luga
   return lugares
 }
 
+// ── Los paseos: los que descansan despiertos se levantan cada tanto ──────────
+
+/** El alto de alguien parado: la cabeza, el torso y las piernas. */
+const ALTO_PARADO = ALTO_CABEZA + 6 + 5
+/** Pixeles por segundo: a 30 cuadros por segundo, uno por cuadro (como en las consolas de antes). */
+export const VELOCIDAD = 30
+
+/** Un punto del camino: dónde pisa (x del borde izquierdo, y del piso). */
+type Punto = readonly [number, number]
+
+/**
+ * Un paseo: de su rincón a otro lugar de la oficina, un rato ahí y de vuelta.
+ * Cada uno va a un lugar suyo, así dos no caen en el mismo; si ese lugar está
+ * ocupado (alguien busca ahí por su cuenta), no sale. Los caminos van derecho
+ * por los pasillos (todos los tramos son horizontales o verticales): el de
+ * atrás, junto a la pared (y 68), el del medio (x 200) y los de adelante del
+ * sillón (y 146) y de los pufs (y 196).
+ */
+export type Paseo = {
+  destino: string
+  pasos: readonly Punto[]
+  alLlegar: Pick<Lugar, 'pose' | 'actividad' | 'brazoArriba'>
+  /** Segundos que se queda. */
+  quedarse: number
+  /** Segundos de un paseo al otro (contando el paseo). */
+  cada: number
+  /** A los cuántos segundos sale la primera vez (así no salen todos juntos, ni en t = 0). */
+  empieza: number
+  /** Lo que trae en la mano al volver. */
+  vuelveCon?: 'taza'
+}
+
+const MIRA_AFUERA = { pose: 'espalda', actividad: 'mirando' } as const
+/** Saca un libro o anota en el pizarrón: de espaldas, con el brazo arriba. */
+const CON_LA_MANO = { pose: 'espalda', actividad: 'mirando', brazoArriba: true } as const
+
+export const PASEOS: Readonly<Record<string, Paseo>> = {
+  sofia: {
+    destino: 'biblioteca_2', pasos: [[326, 196], [200, 196], [200, 83], [234, 83]], alLlegar: CON_LA_MANO,
+    quedarse: 6, cada: 55, empieza: 4,
+  },
+  martina: {
+    destino: 'ventana_1', pasos: [[280, 146], [200, 146], [200, 68], [34, 68], [34, 52]], alLlegar: MIRA_AFUERA,
+    quedarse: 6, cada: 63, empieza: 12,
+  },
+  lucia: {
+    destino: 'pizarron_1', pasos: [[273, 196], [200, 196], [200, 70], [258, 70]], alLlegar: CON_LA_MANO,
+    quedarse: 6, cada: 58, empieza: 24,
+  },
+  tomas: {
+    destino: 'ventana_2', pasos: [[226, 100], [200, 100], [200, 68], [160, 68], [160, 52]], alLlegar: MIRA_AFUERA,
+    quedarse: 6, cada: 47, empieza: 33,
+  },
+  bruno: {
+    destino: 'cafetera_2', pasos: [[242, 100], [242, 86], [296, 86]], alLlegar: { pose: 'parado', actividad: 'cafe' },
+    quedarse: 7, cada: 51, empieza: 18, vuelveCon: 'taza',
+  },
+  clara: {
+    destino: 'pizarron_2', pasos: [[318, 86], [280, 86], [280, 70]], alLlegar: CON_LA_MANO,
+    quedarse: 6, cada: 66, empieza: 40,
+  },
+}
+
+/** Lo que mide un camino, en pixeles. */
+export function largoDelCamino(pasos: readonly Punto[]): number {
+  let largo = 0
+  for (let i = 1; i < pasos.length; i++) largo += Math.abs(pasos[i][0] - pasos[i - 1][0]) + Math.abs(pasos[i][1] - pasos[i - 1][1])
+  return largo
+}
+
+/** Dónde pisa y para dónde mira, a `d` pixeles de la salida. */
+function enElCamino(pasos: readonly Punto[], d: number): { x: number; y: number; mira: Direccion } {
+  for (let i = 1; i < pasos.length; i++) {
+    const [x0, y0] = pasos[i - 1]
+    const [x1, y1] = pasos[i]
+    const tramo = Math.abs(x1 - x0) + Math.abs(y1 - y0)
+    if (d <= tramo || i === pasos.length - 1) {
+      const f = tramo ? Math.min(1, d / tramo) : 1
+      const mira: Direccion = x1 > x0 ? 'der' : x1 < x0 ? 'izq' : y1 < y0 ? 'arriba' : 'abajo'
+      return { x: Math.round(x0 + (x1 - x0) * f), y: Math.round(y0 + (y1 - y0) * f), mira }
+    }
+    d -= tramo
+  }
+  return { x: pasos[0][0], y: pasos[0][1], mira: 'abajo' }
+}
+
+/** Dónde anda alguien que salió a pasear, o null si está en su lugar. */
+function dondeAnda(lugar: Lugar, t: number, ocupados: ReadonlySet<string>): Lugar | null {
+  const paseo = PASEOS[lugar.clave]
+  if (!paseo || lugar.rincon !== PARA_DESCANSAR[lugar.clave]?.rincon || lugar.actividad === 'durmiendo') return null
+  if (ocupados.has(paseo.destino)) return null
+  const s = t / 1000 - paseo.empieza
+  if (s < 0) return null
+  const c = s % paseo.cada
+  const ida = largoDelCamino(paseo.pasos) / VELOCIDAD
+  const caminando = (d: number, pasos: readonly Punto[], lleva?: 'taza'): Lugar => {
+    const p = enElCamino(pasos, d)
+    return {
+      clave: lugar.clave, x: p.x, y: p.y - ALTO_PARADO, pose: 'caminando', actividad: 'caminando', rincon: 'paseo',
+      mira: p.mira, paso: Math.floor(d / 4) % 4, lleva,
+    }
+  }
+  if (c < ida) return caminando(c * VELOCIDAD, paseo.pasos)
+  if (c < ida + paseo.quedarse) {
+    const [x, y] = paseo.pasos[paseo.pasos.length - 1]
+    return { clave: lugar.clave, x, y: y - ALTO_PARADO, ...paseo.alLlegar, rincon: paseo.destino }
+  }
+  if (c < 2 * ida + paseo.quedarse) {
+    return caminando((c - ida - paseo.quedarse) * VELOCIDAD, [...paseo.pasos].reverse(), paseo.vuelveCon)
+  }
+  return null
+}
+
+/**
+ * Dónde está cada uno en el momento `t` (milisegundos): los que descansan
+ * despiertos salen a pasear cada tanto (PASEOS); los demás, donde los puso
+ * `ubicar`. Pura.
+ */
+export function enMovimiento(lugares: Readonly<Record<string, Lugar>>, t: number): Record<string, Lugar> {
+  const ocupados = new Set(Object.values(lugares).map(l => l.rincon))
+  const ahora: Record<string, Lugar> = {}
+  for (const [clave, lugar] of Object.entries(lugares)) ahora[clave] = dondeAnda(lugar, t, ocupados) ?? lugar
+  return ahora
+}
+
 /**
  * Si es de noche en Montevideo (de 20 a 7): por las ventanas se ven las
  * estrellas. Uruguay no tiene horario de verano. Pura.
@@ -150,7 +290,36 @@ const C = {
 
 // ── La pared, el piso y lo que está colgado ──────────────────────────────────
 
-function fondo(l: Lienzo, noche: boolean): void {
+const VENTANAS = [{ x: 20, y: 7 }, { x: 146, y: 7 }] as const
+const VENTANA_ANCHO = 40
+const VENTANA_ALTO = 27
+const LECHUZA_EN = { x: 88, y: 4 }
+const CAFETERA_EN = { x: 306, y: 20 }
+
+function vidrioDe(v: { x: number; y: number }): Rect {
+  return { x: v.x + 3, y: v.y + 3, w: VENTANA_ANCHO - 6, h: VENTANA_ALTO - 6 }
+}
+
+/**
+ * Lo que no se mueve (la pared, el piso y los muebles de la pared) se pinta
+ * una vez y se guarda: cada cuadro arranca de una copia y le pinta encima lo
+ * que se mueve. Así se puede ir a 30 cuadros por segundo sin gastar.
+ */
+let fondoGuardado: { noche: boolean; datos: Uint8ClampedArray } | null = null
+
+function fondo(l: Lienzo, noche: boolean, t: number): void {
+  if (fondoGuardado && fondoGuardado.noche === noche && fondoGuardado.datos.length === l.datos.length) {
+    l.datos.set(fondoGuardado.datos)
+  } else {
+    fondoFijo(l, noche)
+    fondoGuardado = { noche, datos: l.datos.slice() }
+  }
+  VENTANAS.forEach((v, cual) => cielo(l, v, noche, t, cual))
+  ojosDeLaLechuza(l, t)
+  cafeteraAndando(l, t)
+}
+
+function fondoFijo(l: Lienzo, noche: boolean): void {
   // La pared, con rayas suaves, la moldura y el zócalo de madera.
   l.rect(0, 0, ANCHO, 34, C.pared)
   for (let x = 4; x < ANCHO; x += 8) l.rect(x, 0, 1, 34, C.paredRaya)
@@ -166,44 +335,128 @@ function fondo(l: Lienzo, noche: boolean): void {
     l.rect(0, y, ANCHO, 1, C.pisoJunta)
     for (let x = (fila * 23) % 40; x < ANCHO; x += 40) l.rect(x, y, 1, 8, C.pisoJunta)
   }
-  ventana(l, 20, 7, noche, 0)
-  ventana(l, 146, 7, noche, 1)
-  cartelDeLaLechuza(l, 88, 4)
+  for (const v of VENTANAS) marcoDeVentana(l, v.x, v.y)
+  if (!noche) for (const v of VENTANAS) luzDelSol(l, v.x)
+  cartelDeLaLechuza(l, LECHUZA_EN.x, LECHUZA_EN.y)
   biblioteca(l, 214, 12)
   pizarron(l, 254, 10)
-  cafetera(l, 306, 20)
+  cafetera(l, CAFETERA_EN.x, CAFETERA_EN.y)
   alfombra(l, 262, 142, 82, 54)
   planta(l, 196, 30, true)
   planta(l, 0, 168, false)
 }
 
-function ventana(l: Lienzo, x: number, y: number, noche: boolean, cual: number): void {
-  const w = 40
-  const h = 27
-  l.marco(x, y, w, h, '#6b5a4a', '#fdf8ee')
-  const cielo = noche ? ['#141b3a', '#1b2449', '#232f5a'] : ['#7cc6f2', '#93d1f5', '#addcf8']
-  const gx = x + 3
-  const gy = y + 3
-  const gw = w - 6
-  const gh = h - 6
-  cielo.forEach((c, i) => l.rect(gx, gy + Math.floor((gh * i) / 3), gw, Math.ceil(gh / 3) + 1, c))
+/** El marco y el alféizar (el vidrio, con el cielo, se pinta en cada cuadro). */
+function marcoDeVentana(l: Lienzo, x: number, y: number): void {
+  l.marco(x, y, VENTANA_ANCHO, VENTANA_ALTO, '#6b5a4a', '#fdf8ee')
+  l.rect(x - 2, y + VENTANA_ALTO, VENTANA_ANCHO + 4, 2, '#d8c49e')
+  l.rect(x - 2, y + VENTANA_ALTO + 2, VENTANA_ANCHO + 4, 1, '#b39a72')
+}
+
+/** La luz que entra por la ventana y cae en el piso, corrida a la derecha; el marco del medio deja su sombra. */
+function luzDelSol(l: Lienzo, x: number): void {
+  const ancho = VENTANA_ANCHO - 6
+  for (let y = PARED + 1; y < PARED + 44; y++) {
+    const corre = Math.floor((y - PARED) / 2)
+    const color = y < PARED + 34 ? '#fff3c824' : '#fff3c812'
+    for (let i = 0; i < ancho; i++) {
+      if (i === ancho / 2 - 1 || i === ancho / 2) continue
+      l.punto(x + 3 + corre + i, y, color)
+    }
+  }
+}
+
+// ── Lo que se mueve en el fondo: el cielo, la lechuza, la cafetera, el polvo ─
+
+/** Las nubes: andan por un cielo que pasa por detrás de las dos ventanas (salen de una y entran en la otra). */
+const NUBES: readonly { forma: Grilla; y: number; velocidad: number; desde: number }[] = [
+  { forma: ['...wwww.....', '.wwwwwwwww..', 'wwwwwwwwwwww', '.ssssssssss.'], y: 2, velocidad: 3, desde: 0 },
+  { forma: ['.www....', 'wwwwww..', 'wwwwwww.', 'ssssssss'], y: 12, velocidad: 5, desde: 95 },
+  { forma: ['....www......', '..wwwwwww....', '.wwwwwwwwww..', 'wwwwwwwwwwwww', '.sssssssssss.'], y: 6, velocidad: 2, desde: 175 },
+  { forma: ['.www..', 'wwwww.', 'ssssss'], y: 15, velocidad: 4, desde: 40 },
+  { forma: ['..ww.....', '.wwwwww..', 'wwwwwwwww', '.sssssss.'], y: 9, velocidad: 3, desde: 230 },
+  { forma: ['.ww...', 'wwwww.', 'ssssss'], y: 4, velocidad: 6, desde: 140 },
+]
+const ANCHO_DEL_CIELO = 300
+
+const ESTRELLAS: readonly (readonly [number, number])[][] = [
+  [[22, 3], [6, 10], [28, 9], [14, 15], [3, 4]],
+  [[4, 3], [12, 9], [25, 4], [30, 14], [8, 16], [20, 12]],
+]
+
+function cielo(l: Lienzo, v: { x: number; y: number }, noche: boolean, t: number, cual: number): void {
+  const vidrio = vidrioDe(v)
+  const { x: gx, y: gy, w: gw, h: gh } = vidrio
+  const colores = noche ? ['#141b3a', '#1b2449', '#232f5a'] : ['#7cc6f2', '#93d1f5', '#addcf8']
+  colores.forEach((c, i) => l.rect(gx, gy + Math.floor((gh * i) / 3), gw, Math.ceil(gh / 3) + 1, c))
   if (noche) {
-    const estrellas = cual ? [[4, 3], [12, 9], [25, 4], [30, 14], [8, 16], [20, 12]] : [[22, 3], [6, 10], [28, 9], [14, 15], [3, 4]]
-    for (const [ex, ey] of estrellas) l.punto(gx + ex, gy + ey, '#fff4b0')
+    // Las estrellas titilan, cada una a su tiempo.
+    ESTRELLAS[cual].forEach(([ex, ey], i) => {
+      const apagada = (t + i * 977 + cual * 331) % 3100 < 280
+      l.punto(gx + ex, gy + ey, apagada ? '#6f6a52' : '#fff4b0')
+    })
     if (!cual) {
       // La luna.
       l.sprite(['.lll.', 'll...', 'l....', 'll...', '.lll.'], { l: '#f6efc8' }, gx + 7, gy + 2)
+    } else {
+      // Cada tanto, una estrella fugaz.
+      const c = t % 19000
+      if (c < 600) {
+        const p = c / 600
+        const fx = gx + 30 - Math.floor(p * 26)
+        const fy = gy + 2 + Math.floor(p * 11)
+        l.sprite(['f..', '.F.', '..F'], { f: '#fffbe6', F: '#fff4b066' }, fx, fy, false, vidrio)
+      }
     }
   } else {
-    const nube = ['..www...', '.wwwwww.', 'wwwwwwww']
-    l.sprite(nube, { w: '#ffffff' }, gx + (cual ? 18 : 4), gy + (cual ? 4 : 6))
-    l.sprite(nube, { w: '#f2fbff' }, gx + (cual ? 3 : 22), gy + (cual ? 12 : 13))
+    for (const n of NUBES) {
+      const nx = Math.floor((n.desde + (n.velocidad * t) / 1000) % ANCHO_DEL_CIELO) - 30
+      l.sprite(n.forma, { w: '#ffffff', s: '#d8effd' }, nx, gy + n.y, false, vidrio)
+    }
   }
-  // El marco del medio y el alféizar.
-  l.rect(x + w / 2 - 1, gy, 2, gh, '#fdf8ee')
-  l.rect(gx, y + 13, gw, 1, '#fdf8ee')
-  l.rect(x - 2, y + h, w + 4, 2, '#d8c49e')
-  l.rect(x - 2, y + h + 2, w + 4, 1, '#b39a72')
+  // El marco del medio, por delante del cielo.
+  l.rect(v.x + VENTANA_ANCHO / 2 - 1, gy, 2, gh, '#fdf8ee')
+  l.rect(gx, v.y + 13, gw, 1, '#fdf8ee')
+}
+
+/** La lechuza de la placa mira para un lado, para el otro y parpadea. */
+function ojosDeLaLechuza(l: Lienzo, t: number): void {
+  // La lechuza está a 6 de la esquina de la placa; los ojos, en las columnas 3 a 5 y 10 a 12, filas 5 a 7.
+  const ox = LECHUZA_EN.x + 6
+  const oy = LECHUZA_EN.y + 6
+  const c = t % 8000
+  const mira = c >= 2600 && c < 3700 ? -1 : c >= 4600 && c < 5700 ? 1 : 0
+  const parpadea = (c >= 1800 && c < 1950) || (c >= 6600 && c < 6750) || (c >= 6950 && c < 7100)
+  for (const ex of [3, 10]) {
+    if (parpadea) {
+      l.rect(ox + ex, oy + 5, 3, 3, '#8b6a4e')
+      l.rect(ox + ex, oy + 6, 3, 1, CONTORNO)
+    } else {
+      l.rect(ox + ex, oy + 5, 3, 3, '#ffd23f')
+      l.punto(ox + ex + 1 + mira, oy + 6, CONTORNO)
+    }
+  }
+}
+
+/** La cafetera: la luz titila y cae una gota en la taza. */
+function cafeteraAndando(l: Lienzo, t: number): void {
+  const { x, y } = CAFETERA_EN
+  l.punto(x + 18, y + 3, t % 1600 < 800 ? '#ff5a5a' : '#8a2a2a')
+  const c = t % 1300
+  if (c < 520) l.punto(x + 15, y + 9 + Math.floor(c / 130), '#9a6a3c')
+}
+
+/** El polvo que flota en la luz del sol (de día): sube despacio y se mece. */
+function polvo(l: Lienzo, t: number): void {
+  VENTANAS.forEach((v, cual) => {
+    for (let i = 0; i < 4; i++) {
+      const periodo = 7000 + i * 1300 + cual * 500
+      const p = ((t + i * 2311 + cual * 977) % periodo) / periodo
+      const y = PARED + 4 + Math.floor((1 - p) * 34)
+      const x = v.x + 3 + Math.floor((y - PARED) / 2) + ((i * 9 + cual * 5) % 30) + Math.round(Math.sin(t / 900 + i * 2) * 1.5)
+      l.punto(x, y, p > 0.1 && p < 0.9 ? '#fffbe6cc' : '#fffbe666')
+    }
+  })
 }
 
 const LECHUZA: Grilla = [
@@ -526,8 +779,38 @@ function fase(clave: string): number {
   return h
 }
 
-function pintarCapa(l: Lienzo, c: Capa, paleta: Paleta, x: number, y: number): void {
-  l.sprite(c.grilla, paleta, x + c.dx, y + c.dy)
+function pintarCapa(l: Lienzo, c: Capa, paleta: Paleta, x: number, y: number, espejo = false): void {
+  l.sprite(c.grilla, paleta, x + c.dx, y + c.dy, espejo)
+}
+
+/** Solo las columnas de `desde` a `hasta` de una grilla (lo demás, vacío). */
+function columnas(g: Grilla, desde: number, hasta: number): Grilla {
+  return g.map(f => [...f].map((c, i) => (i >= desde && i <= hasta ? c : '.')).join(''))
+}
+
+/** De costado, el pelo de atrás tapa la nuca: las primeras columnas del pelo de espaldas. */
+const NUCAS = new Map<Peinado, Capa>()
+function nuca(peinado: Peinado): Capa {
+  let c = NUCAS.get(peinado)
+  if (!c) {
+    const atras = PELO_DE_ESPALDA[peinado]
+    c = { ...atras, grilla: columnas(atras.grilla, 0, 4) }
+    NUCAS.set(peinado, c)
+  }
+  return c
+}
+/** De costado se ve un solo vidrio de los anteojos (y la patilla). */
+const ANTEOJO_DE_COSTADO: Capa = { ...ANTEOJOS, grilla: columnas(ANTEOJOS.grilla, 6, 11) }
+
+/** La cabeza de tres cuartos, mirando a la derecha (o a la izquierda, en espejo). */
+function cabezaDeCostado(l: Lienzo, p: Personaje, x: number, y: number, aLaIzquierda: boolean): void {
+  const paleta = paletaDe(p)
+  l.sprite(CARA_DE_COSTADO, paleta, x, y, aLaIzquierda)
+  if (p.barba) pintarCapa(l, BARBA, paleta, x, y, aLaIzquierda)
+  pintarCapa(l, PELO_DE_FRENTE[p.peinado], paleta, x, y, aLaIzquierda)
+  pintarCapa(l, nuca(p.peinado), paleta, x, y, aLaIzquierda)
+  if (p.anteojos) pintarCapa(l, ANTEOJO_DE_COSTADO, { ...paleta, g: p.anteojos }, x, y, aLaIzquierda)
+  if (p.auriculares) pintarCapa(l, AURICULARES, paleta, x, y, aLaIzquierda)
 }
 
 /** La cabeza de frente, con lo que tenga puesto. */
@@ -555,9 +838,36 @@ function altoVisible(lugar: Lugar): number {
   return ALTO_CABEZA + 6 + 5
 }
 
+/** El que teclea, cada tanto se estira: los brazos arriba y los ojos cerrados. */
+function seEstira(lugar: Lugar, t: number): boolean {
+  return lugar.pose === 'escritorio' && lugar.actividad === 'tecleando' && (t + fase(lugar.clave) * 101) % 26000 < 1600
+}
+
+/** Caminando: el paso de las piernas y la cabeza para donde va. */
+function caminante(l: Lienzo, lugar: Lugar, p: Personaje, paleta: Paleta): void {
+  const { x, y } = lugar
+  const torsoY = y + ALTO_CABEZA
+  const piernas = lugar.paso === 1 ? PIERNAS_PASO[0] : lugar.paso === 3 ? PIERNAS_PASO[1] : PIERNAS
+  if (lugar.mira === 'arriba') {
+    l.sprite(TORSO_DE_ESPALDA, paleta, x, torsoY)
+    l.sprite(piernas, paleta, x, torsoY + 6)
+    cabezaDeEspalda(l, p, x, y)
+    return
+  }
+  l.sprite(TORSO, paleta, x, torsoY)
+  l.sprite(piernas, paleta, x, torsoY + 6)
+  if (lugar.mira === 'izq' || lugar.mira === 'der') cabezaDeCostado(l, p, x, y, lugar.mira === 'izq')
+  else cabezaDeFrente(l, p, x, y, false)
+  if (lugar.lleva === 'taza') l.sprite(EN_LAS_MANOS.taza, paletaDeLoQueTiene(p), x, torsoY + 1, lugar.mira === 'izq')
+}
+
 function persona(l: Lienzo, lugar: Lugar, t: number): void {
   const p = PERSONAJE_DE[lugar.clave] ?? PERSONAJES[0]
   const paleta = paletaDe(p)
+  if (lugar.pose === 'caminando') {
+    caminante(l, lugar, p, paleta)
+    return
+  }
   const { x } = lugar
   const f = fase(lugar.clave)
   const durmiendo = lugar.actividad === 'durmiendo'
@@ -583,11 +893,24 @@ function persona(l: Lienzo, lugar: Lugar, t: number): void {
   if (lugar.pose === 'parado') l.sprite(PIERNAS, paleta, x, torsoY + 6)
   if (lugar.pose === 'sentado') l.sprite(PIERNAS_SENTADO, paleta, x, torsoY + 6)
   const parpadea = (t + f * 977) % 4200 < 140
-  cabezaDeFrente(l, p, x, y, durmiendo || parpadea)
+  const estira = seEstira(lugar, t)
+  cabezaDeFrente(l, p, x, y, durmiendo || parpadea || estira)
+  if (estira) {
+    l.sprite(BRAZO_ARRIBA, paleta, x - 2, y - 3)
+    l.sprite(BRAZO_ARRIBA, paleta, x + 11, y - 3)
+  }
 
   const enLasManos = paletaDeLoQueTiene(p)
-  if (lugar.actividad === 'leyendo') l.sprite(EN_LAS_MANOS.libro, enLasManos, x, torsoY + 2)
-  if (lugar.actividad === 'celular') l.sprite(EN_LAS_MANOS.celular, enLasManos, x, torsoY + 2)
+  if (lugar.actividad === 'leyendo') {
+    l.sprite(EN_LAS_MANOS.libro, enLasManos, x, torsoY + 2)
+    // Cada tanto pasa la página.
+    if ((t + f * 31) % 5200 < 320) l.sprite(['.oo', 'oww'], { o: CONTORNO, w: '#f8f4ec' }, x + 6, torsoY + 1)
+  }
+  if (lugar.actividad === 'celular') {
+    // La pantalla cambia cuando toca algo.
+    const toca = (t + f * 17) % 1700 < 500
+    l.sprite(EN_LAS_MANOS.celular, toca ? { ...enLasManos, a: '#c9efff' } : enLasManos, x, torsoY + 2)
+  }
   if (lugar.actividad === 'cafe') l.sprite(EN_LAS_MANOS.taza, enLasManos, x, torsoY + 1)
 }
 
@@ -601,6 +924,7 @@ function cartasEnLaMano(l: Lienzo, lugar: Lugar, t: number): void {
 
 /** Las manos sobre el escritorio, tecleando (van después del escritorio). */
 function manosTecleando(l: Lienzo, lugar: Lugar, t: number): void {
+  if (seEstira(lugar, t)) return
   const paleta = paletaDe(PERSONAJE_DE[lugar.clave] ?? PERSONAJES[0])
   const tapa = lugar.y + 17
   const paso = Math.floor((t + fase(lugar.clave) * 11) / 180) % 2
@@ -689,9 +1013,9 @@ type Pieza = { base: number; pintar: () => void }
  * los mismos datos y el mismo `t`, el mismo dibujo.
  */
 export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op: Opciones): Caja[] {
-  const lugares = ubicar(integrantes)
+  const lugares = enMovimiento(ubicar(integrantes), op.t)
   const nombres: Record<string, string> = Object.fromEntries(integrantes.map(i => [i.clave, i.nombre ?? i.clave]))
-  fondo(l, op.noche)
+  fondo(l, op.noche, op.t)
 
   const piezas: Pieza[] = []
   const cajas: Caja[] = []
@@ -734,6 +1058,7 @@ export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op
   piezas.sort((a, b) => a.base - b.base).forEach(p => p.pintar())
 
   if (op.noche) l.velo(0, 0, ANCHO, ALTO, '#0b123340')
+  else polvo(l, op.t)
 
   // Lo que flota, arriba de todo.
   for (const lugar of Object.values(lugares)) {
@@ -745,7 +1070,7 @@ export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op
       if (op.elegido === lugar.clave) flecha(l, centro, arriba - 15, op.t)
       continue
     }
-    if (lugar.actividad === 'tecleando') globoTecleando(l, lugar.x + 8, arriba - 8, op.t + fase(lugar.clave) * 50)
+    if (lugar.actividad === 'tecleando' && !seEstira(lugar, op.t)) globoTecleando(l, lugar.x + 8, arriba - 8, op.t + fase(lugar.clave) * 50)
     if (lugar.actividad === 'buscando') globoBuscando(l, lugar.x + 8, arriba - 8, op.t + fase(lugar.clave) * 50)
     if (lugar.actividad === 'durmiendo') zetas(l, lugar.x + 9, lugar.y - 2, op.t, fase(lugar.clave))
     if (lugar.actividad === 'cafe') vapor(l, lugar.x + 8, lugar.y + ALTO_CABEZA, op.t)
