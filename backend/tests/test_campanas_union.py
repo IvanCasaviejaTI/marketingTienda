@@ -119,7 +119,7 @@ def test_el_excel_tiene_sus_hojas_columnas_y_el_aviso_de_la_cadena_que_falto(tmp
     ruta = tmp_path / "campanas_2026-12-07.xlsx"
     cd.escribir_excel(ruta, filas, [], ["Línea de cómo se armó"], cadenas)
     wb = load_workbook(ruta)
-    assert wb.sheetnames == ["Promos de hoy", "Nuevas hoy", "Cómo se armó"]
+    assert wb.sheetnames == ["Promos de hoy", "Nuevas hoy", cd.HOJA_PRODUCTOS, "Cómo se armó"]
     encabezado = [c.value for c in wb["Promos de hoy"][1]]
     assert encabezado == ["Cadena", "Promo (texto claro)", "Tipo", "Días", "Medio de pago / condición",
                           "Vigencia (desde–hasta)", "Posición en portada", "Fuente (link)", "Imagen (link)",

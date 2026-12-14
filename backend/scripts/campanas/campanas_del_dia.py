@@ -48,7 +48,7 @@ import sys
 import time
 import unicodedata
 from pathlib import Path
-from urllib.parse import parse_qs, urljoin, urlparse
+from urllib.parse import parse_qs, quote, urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
@@ -356,6 +356,161 @@ def activo(desde, hasta, hoy) -> bool:
     return not ((desde and desde > hoy) or (hasta and hasta < hoy))
 
 
+# --------------------------------------------------------------------------- productos de cada promo
+# Ivan (09/12 y 14/12/2026): en el Excel, los productos de cada promo, sin un scrapeo aparte. El producto
+# de las APIs del chequeo diario y del lunes no dice en qué promo está (GDU no trae nada; Ta-Ta y El
+# Dorado traen sus colecciones), pero cada banner lleva a una colección y ahí están sus productos:
+# - GDU: la página de la colección (GR_COL) que ya se abría para sacarle el nombre trae los productos
+#   que muestra al abrirla, con sus precios, el de Hiper Más o el banco y el distintivo.
+# - El Dorado: el mismo pedido al catálogo que ya se hacía para el nombre, con 50 filas en vez de 1.
+# - Ta-Ta: un pedido al buscador (el de los lunes) filtrado por la colección del banner.
+MAX_PRODUCTOS = 50
+TATA_BUSCADOR = "https://www.tata.com.uy/api/graphql"
+
+
+def producto(nombre, link, precio=None, precio_antes=None, precio_con=None, condicion="", marca="", codigo="",
+             moneda="$"):
+    """Un producto de una promo. `precio_con` es el precio con la condición (Hiper Más, un banco) y
+    `condicion`, lo que dice el producto de su promo («2x$299», «6x5», «20%OFF con Hipermas»). Un
+    «precio con la condición» más alto que el precio es de otra unidad (GDU: el kilo de pavita y, con
+    Hiper Más, la pieza entera): no se pone, para no compararlos."""
+    if precio_antes is not None and precio is not None and precio_antes <= precio:
+        precio_antes = None
+    if precio_con is not None and precio is not None and precio_con >= precio:
+        precio_con = None
+    marca = limpio(marca)
+    if not re.search(r"\w", marca):  # GDU pone «-» cuando el producto no tiene marca
+        marca = ""
+    return {"nombre": limpio(nombre), "marca": marca, "moneda": moneda, "precio": precio,
+            "precio_antes": precio_antes, "precio_con": precio_con, "condicion": limpio(condicion), "link": link,
+            "codigo": str(codigo or "")}
+
+
+def numero(s) -> float | None:
+    """«1124», «1.124», «99,90», «$ 1.299,50» → número (como se escriben los precios en Uruguay)."""
+    if isinstance(s, (int, float)):
+        return float(s)
+    t = re.sub(r"[^\d.,]", "", str(s or ""))
+    if not t:
+        return None
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(\.\d{3})+", t):
+        t = t.replace(".", "")
+    try:
+        return float(t)
+    except ValueError:
+        return None
+
+
+def productos_gdu(html: str, base: str) -> list[dict]:
+    """Los productos que muestra la página de una colección de GDU (la que se abre igual para el nombre)."""
+    out, vistos = [], set()
+    for it in BeautifulSoup(html, "lxml").select(".product-item"):
+        a = it.select_one("h3 a[href]") or it.select_one("a[href*='/product/']")
+        if a is None:
+            continue
+        link = urljoin(base, a["href"])
+        if link in vistos:
+            continue
+        vistos.add(link)
+        comun = next((x for x in it.select(".product-prices") if "prices-bank" not in (x.get("class") or [])), None)
+        antes = numero(comun.select_one(".before .val").get_text()) if comun and comun.select_one(".before .val") else None
+        precio = numero(comun.select_one(".text .val").get_text()) if comun and comun.select_one(".text .val") else None
+        banco = it.select_one(".product-prices.prices-bank")
+        precio_con, cond = None, []
+        cucarda = it.select_one(".cucarda-icon img[alt]")
+        if cucarda is not None:
+            cond.append(cucarda["alt"])
+        if banco is not None:
+            val = banco.select_one(".val")
+            precio_con = numero(val.get_text()) if val else None
+            texto = limpio(re.sub(r"(U\$S|US\$|\$)\s*[\d.,]+", " ", banco.get_text(" ")))
+            etiqueta = banco.select_one(".lbl-dcto img[alt]")
+            if etiqueta is not None and compacto(etiqueta["alt"]) not in compacto(texto):
+                texto = limpio(f"{texto} {etiqueta['alt']}")
+            if texto:
+                cond.append(texto)
+        m = re.search(r"/(\d+)/?$", urlparse(link).path)
+        marca = it.select_one(".prod-cats a")
+        mon = it.select_one(".product-prices .mon")  # «$» o «U$S» (electrodomésticos)
+        out.append(producto(a.get_text(" "), link, precio, antes, precio_con, " · ".join(dict.fromkeys(cond)),
+                            marca.get_text(" ") if marca else "", m.group(1) if m else "",
+                            "U$S" if mon is not None and "U" in mon.get_text().upper() else "$"))
+    return out[:MAX_PRODUCTOS]
+
+
+def _nombre_teaser(t: dict) -> str:
+    return str(t.get("<Name>k__BackingField") or t.get("Name") or t.get("name") or "")
+
+
+def productos_vtex_catalogo(datos, base: str) -> list[dict]:
+    """Los productos de una colección VTEX que devuelve /api/catalog_system/pub/products/search (El
+    Dorado): precio, el de lista si es más alto y sus promos por cantidad («6x5», «2da al 50%»)."""
+    out = []
+    for p in datos if isinstance(datos, list) else []:
+        it = (p.get("items") or [{}])[0]
+        of = ((it.get("sellers") or [{}])[0].get("commertialOffer") or {})
+        precio = numero(of.get("Price"))
+        if not precio:
+            continue
+        teasers = of.get("Teasers") or of.get("teasers") or []
+        link = p.get("link") or (f"{base}/{p['linkText']}/p" if p.get("linkText") else "")
+        out.append(producto(p.get("productName") or "", link, precio, numero(of.get("ListPrice")), None,
+                            " · ".join(dict.fromkeys(n for n in map(_nombre_teaser, teasers) if n)),
+                            p.get("brand") or "", it.get("ean") or it.get("itemId") or ""))
+    return out[:MAX_PRODUCTOS]
+
+
+def total_vtex(r) -> int | None:
+    """Cuántos productos tiene la colección: VTEX lo dice en la cabecera «resources: 0-49/11»."""
+    m = re.search(r"/(\d+)$", (r.headers.get("resources") or "") if r is not None else "")
+    return int(m.group(1)) if m else None
+
+
+def url_tata_coleccion(cid: str, primeros: int = MAX_PRODUCTOS) -> str:
+    facetas = [{"key": "productClusterIds", "value": str(cid)},
+               {"key": "channel", "value": '{"salesChannel":"4","regionId":""}'},
+               {"key": "locale", "value": "es-uy"}]
+    variables = {"first": primeros, "after": "0", "sort": "score_desc", "term": "", "selectedFacets": facetas}
+    return f"{TATA_BUSCADOR}?operationName=ProductsQuery&variables={quote(json.dumps(variables))}"
+
+
+def productos_tata(datos: dict) -> tuple[list[dict], int | None]:
+    """Los productos del buscador de Ta-Ta (el nodo de la búsqueda de los lunes) y el total."""
+    prods = (((datos or {}).get("data") or {}).get("search") or {}).get("products") or {}
+    out = []
+    for e in prods.get("edges") or []:
+        n = e.get("node") or {}
+        of = ((n.get("offers") or {}).get("offers") or [{}])[0]
+        precio = numero(of.get("price") or (n.get("offers") or {}).get("lowPrice"))
+        if not precio:
+            continue
+        cond = "precio en pesos: la página lo muestra en dólares" if n.get("hasMulticurrencyPrice") else ""
+        out.append(producto(n.get("name") or "", f"https://www.tata.com.uy/{n.get('slug')}/p", precio,
+                            numero(of.get("listPrice")), None, cond, (n.get("brand") or {}).get("name") or "",
+                            n.get("gtin") or n.get("sku") or ""))
+    return out[:MAX_PRODUCTOS], (prods.get("pageInfo") or {}).get("totalCount")
+
+
+def productos_de_la_fila(grupo: list[dict]) -> tuple[list[dict], int | None, list[str]]:
+    """Los productos de las colecciones a las que llevan los banners de una fila (los unidos incluidos),
+    sin repetir; cuántos tienen en total esas colecciones y sus links."""
+    todos = grupo + [e for g in grupo for e in g.get("extras", [])]
+    prods, links, vistos, total = [], [], set(), 0
+    for g in todos:
+        de = g.get("productos_de")
+        if not de or de in links:
+            continue
+        links.append(de)
+        total += g.get("productos_total") or len(g.get("productos") or [])
+        for x in g.get("productos") or []:
+            if x["link"] not in vistos:
+                vistos.add(x["link"])
+                prods.append(x)
+    return prods[:MAX_PRODUCTOS], (total or None), links
+
+
 def iso_a_fecha_uy(s: str | None):
     if not s:
         return None
@@ -482,22 +637,26 @@ def recolectar_gdu(web: Web, hoy: dt.date, cache_landing: dict):
             items.append(item(cad, "distintivo", nombre, resumen=f"Distintivo en productos: «{alt}»",
                               desde=desde, hasta=hasta, vig_origen="texto" if (desde or hasta) else "",
                               imagen=src, fuente=base, descriptor=alt))
-    # nombre de la colección a la que lleva cada banner (título de la landing)
+    # nombre de la colección a la que lleva cada banner (título de la landing) y los productos que
+    # muestra. Se abre en el sitio de cada cadena: la misma colección tiene otro precio en Géant.
     for it in items:
         if it["tipo"] != "banner" or not it["link"]:
             continue
         m = re.search(r"/productos/landing/(GR_COL_\d+)", it["link"])
         if m:
-            cid = m.group(1)
-            if cid not in cache_landing:
-                dom = urlparse(it["link"]).netloc
-                r = web.get(f"https://{dom}/productos/landing/{cid}")
-                nombre = ""
+            cid, dom = m.group(1), urlparse(it["link"]).netloc
+            url = f"https://{dom}/productos/landing/{cid}"
+            if (dom, cid) not in cache_landing:
+                r = web.get(url)
+                nombre, prods = "", []
                 if r is not None:
                     t = BeautifulSoup(r.text, "lxml").title
                     nombre = limpio(re.sub(r"^Resultados de", "", t.get_text() if t else "", flags=re.I))
-                cache_landing[cid] = nombre
-            it["coleccion"] = cache_landing[cid]
+                    prods = productos_gdu(r.text, f"https://{dom}/")
+                cache_landing[(dom, cid)] = (nombre, prods)
+            it["coleccion"], it["productos"] = cache_landing[(dom, cid)]
+            if it["productos"]:
+                it["productos_de"] = url
         else:
             m = re.search(r"/landing/([\w-]+)", it["link"])
             if m:
@@ -622,6 +781,22 @@ def recolectar_tata(web: Web, hoy: dt.date):
                     items.append(item("Ta-Ta", "banner", src0.get("alt") or "", imagen=src0.get("srcSet", ""),
                                       link=href, descriptor=f"{src0.get('alt') or ''} {camp}".replace("_", " "),
                                       posicion=f"Banner de portada {k}", orden=100 + k, fuente=base + "/"))
+    # los productos de la colección a la que lleva cada banner (/coleccion/8852): un pedido por colección
+    cache: dict[str, tuple[list[dict], int | None]] = {}
+    for it in items:
+        m = re.match(r"/coleccion/(\d+)", urlparse(it.get("link") or "").path)
+        if it["tipo"] != "banner" or not m or urlparse(it["link"]).netloc != urlparse(base).netloc:
+            continue
+        cid = m.group(1)
+        if cid not in cache:
+            r = web.get(url_tata_coleccion(cid))
+            try:
+                cache[cid] = productos_tata(r.json()) if r is not None else ([], None)
+            except ValueError:
+                cache[cid] = ([], None)
+        it["productos"], it["productos_total"] = cache[cid]
+        if it["productos"]:
+            it["productos_de"] = f"{base}/coleccion/{cid}"
     return items
 
 
@@ -749,22 +924,28 @@ def recolectar_eldorado(web: Web, hoy: dt.date, ahora: dt.datetime, cache_col: d
                                       vig_origen="dato" if (d or h) else "",
                                       link=urljoin(base + "/", m.group(1)) if m else "", fuente=base + "/",
                                       posicion=f"Cinta superior {i}/{len(activas)}", orden=50 + i, descriptor=txt))
-    # nombre de la colección VTEX a la que llevan los banners (/788?map=productClusterIds)
+    # nombre de la colección VTEX a la que llevan los banners (/788?map=productClusterIds) y sus
+    # productos: el mismo pedido, con 50 filas
     for it in items:
         m = re.search(r"/(\d+)\?map=productClusterIds", it.get("link") or "")
         if it["tipo"] != "banner" or not m:
             continue
         cid = m.group(1)
         if cid not in cache_col:
-            rr = web.get(f"{base}/api/catalog_system/pub/products/search?fq=productClusterIds:{cid}&_from=0&_to=0")
-            nombre = ""
+            rr = web.get(f"{base}/api/catalog_system/pub/products/search?fq=productClusterIds:{cid}"
+                         f"&_from=0&_to={MAX_PRODUCTOS - 1}")
+            nombre, prods, total = "", [], None
             try:
-                nombre = (rr.json()[0].get("productClusters") or {}).get(cid, "") if rr is not None else ""
-            except (ValueError, IndexError):
+                datos = rr.json() if rr is not None else []
+                nombre = (datos[0].get("productClusters") or {}).get(cid, "") if datos else ""
+                prods, total = productos_vtex_catalogo(datos, base), total_vtex(rr)
+            except (ValueError, IndexError, AttributeError):
                 pass
-            cache_col[cid] = nombre
-        it["coleccion"] = cache_col[cid]
-        it["descriptor"] = limpio(f"{it['descriptor']} {cache_col[cid]}")
+            cache_col[cid] = (nombre, prods, total)
+        it["coleccion"], it["productos"], it["productos_total"] = cache_col[cid]
+        if it["productos"]:
+            it["productos_de"] = f"{base}/{cid}?map=productClusterIds"
+        it["descriptor"] = limpio(f"{it['descriptor']} {it['coleccion']}")
     # 3) catálogos
     r = web.get(f"{base}/nuestros-catalogos")
     if r is not None:
@@ -1077,6 +1258,7 @@ def armar_fila(p, hoy):
                 f"{'' if (p['titulo'] or p.get('link')) else p.get('imagen')}"
     else:
         clave = f"{p['tipo']}|{p['cadena']}|{norm(p['titulo'])[:90]}"
+    productos, total, colecciones = productos_de_la_fila(grupo)
     return {
         "cadena": p["cadena"], "promo": promo, "dias": dias, "medio_condicion": medio, "vigencia": vig,
         "desde": desde.isoformat() if desde else None, "hasta": hasta.isoformat() if hasta else None,
@@ -1089,6 +1271,7 @@ def armar_fila(p, hoy):
         "tipo": tipo_de(p),
         "origen": origen_txt, "nota": nota, "ocr": ocr[:600],
         "clave": hashlib.sha1(clave.encode()).hexdigest()[:16],
+        "productos": productos, "productos_total": total, "productos_de": colecciones,
     }
 
 
@@ -1157,6 +1340,34 @@ def filas_para_excel(filas: list[dict], cadenas: dict) -> list[dict]:
     return out
 
 
+HOJA_PRODUCTOS = "Productos en promo"
+COLUMNAS_PRODUCTOS = [("Cadena", "cadena", 11), ("Promo", "promo", 48), ("Producto", "nombre", 48),
+                      ("Marca", "marca", 18), ("Moneda", "moneda", 8), ("Precio", "precio", 11),
+                      ("Precio antes", "precio_antes", 12),
+                      ("Precio con la condición", "precio_con", 13),
+                      ("Lo que dice el producto (promo, banco, Hiper Más)", "condicion", 40),
+                      ("Producto (link)", "link", 40), ("Colección del banner (link)", "coleccion", 40)]
+PRECIOS = ("precio", "precio_antes", "precio_con")
+LINKS_PRODUCTOS = ("link", "coleccion")
+
+
+def filas_de_productos(filas: list[dict]) -> list[dict]:
+    """Una fila por producto de cada promo, en el orden de «Promos de hoy»; si la colección tiene más de
+    los que se listan, una fila al final que lo dice."""
+    out = []
+    for f in filas:
+        prods = f.get("productos") or []
+        if not prods:
+            continue
+        col = (f.get("productos_de") or [""])[0]
+        out += [{"cadena": f["cadena"], "promo": f.get("promo") or "", **x, "coleccion": col} for x in prods]
+        total = f.get("productos_total") or 0
+        if total > len(prods):
+            out.append({"cadena": f["cadena"], "promo": f.get("promo") or "", "coleccion": col,
+                        "nombre": f"… y {total - len(prods)} más: están en la colección (link de la derecha)"})
+    return out
+
+
 def escribir_excel(ruta: Path, filas, nuevas, info, cadenas=None):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -1187,6 +1398,30 @@ def escribir_excel(ruta: Path, filas, nuevas, info, cadenas=None):
         ws.auto_filter.ref = ws.dimensions
         if hoja == "Nuevas hoy" and not datos:
             ws.append(["", "Nada nuevo respecto de la corrida anterior."])
+    ws = wb.create_sheet(HOJA_PRODUCTOS)
+    ws.append([c[0] for c in COLUMNAS_PRODUCTOS])
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="1F4E78")
+        c.alignment = Alignment(vertical="center", wrap_text=True)
+    productos = filas_de_productos(filas)
+    for x in productos:
+        ws.append([x.get(k) if k in PRECIOS else (x.get(k) or "") for _, k, _ in COLUMNAS_PRODUCTOS])
+        fila = ws.max_row
+        for j, (_, k, _) in enumerate(COLUMNAS_PRODUCTOS, 1):
+            cel = ws.cell(row=fila, column=j)
+            cel.alignment = Alignment(vertical="top", wrap_text=k not in LINKS_PRODUCTOS)
+            if k in PRECIOS:
+                cel.number_format = "#,##0.##"
+            elif k in LINKS_PRODUCTOS and str(cel.value).startswith("http"):
+                cel.hyperlink = cel.value
+                cel.font = Font(color="0563C1", underline="single")
+    for j, (_, _, ancho) in enumerate(COLUMNAS_PRODUCTOS, 1):
+        ws.column_dimensions[ws.cell(row=1, column=j).column_letter].width = ancho
+    ws.freeze_panes = "C2"
+    ws.auto_filter.ref = ws.dimensions
+    if not productos:
+        ws.append(["", "Hoy ningún banner de Disco, Devoto, Géant, Ta-Ta o El Dorado lleva a una colección de productos."])
     ws = wb.create_sheet("Cómo se armó")
     for linea in info:
         ws.append([linea])
@@ -1340,6 +1575,10 @@ def main(argv=None):
             "fecha (GDU).",
             "Cuando un banner y unas bases hablan de la misma campaña van en una sola fila: el texto sale de las "
             "bases y la posición del banner.",
+            f"«{HOJA_PRODUCTOS}»: los productos de la colección a la que lleva cada banner (hasta {MAX_PRODUCTOS} "
+            "por promo). Disco, Devoto y Géant: los que muestra la página de la colección al abrirla, con el "
+            "precio de esa cadena; Ta-Ta y El Dorado: los de la colección en su catálogo. «Precio con la "
+            "condición» es el de Hiper Más o el del banco que muestra la página.",
             aviso_ocr + ". El OCR solo sirve de pista: el texto grande y estilizado sale con palabras pegadas. "
             "Si la fecha que lee no tiene sentido (arranca en el futuro o dura más de 6 meses), no se usa y "
             "queda en «Notas».",
