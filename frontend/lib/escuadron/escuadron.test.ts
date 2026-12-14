@@ -6,11 +6,14 @@
  */
 import { Lienzo, LETRAS_QUE_HAY, anchoDe, anchoDelTexto, escribir, rgba, textoPixel, type Grilla, type Paleta } from './pintor'
 import {
-  ANCHO_PERSONAJE, ANTEOJOS, AURICULARES, BARBA, BRAZO_ARRIBA, CARA, EN_LAS_MANOS, MANO, OJOS_CERRADOS, PELO_DE_ESPALDA, PELO_DE_FRENTE,
-  PERSONAJES, PERSONAJE_DE, PIERNAS, PIERNAS_SENTADO, TORSO, TORSO_DE_ESPALDA, TORSO_DE_ESPALDA_BRAZO_ARRIBA, paletaDe, paletaDeLoQueTiene,
-  shade,
+  ANCHO_PERSONAJE, ANTEOJOS, AURICULARES, BARBA, BRAZO_ARRIBA, CARA, CARA_DE_COSTADO, EN_LAS_MANOS, MANO, OJOS_CERRADOS, PELO_DE_ESPALDA,
+  PELO_DE_FRENTE, PERSONAJES, PERSONAJE_DE, PIERNAS, PIERNAS_PASO, PIERNAS_SENTADO, TORSO, TORSO_DE_ESPALDA, TORSO_DE_ESPALDA_BRAZO_ARRIBA,
+  paletaDe, paletaDeLoQueTiene, shade,
 } from './arte'
-import { ALTO, ANCHO, esDeNoche, escritorioDe, pintarOficina, pintarRetrato, quienEstaEn, ubicar, type EnLaOficina } from './escena'
+import {
+  ALTO, ANCHO, PASEOS, VELOCIDAD, enMovimiento, esDeNoche, escritorioDe, largoDelCamino, pintarOficina, pintarRetrato, quienEstaEn, ubicar,
+  type EnLaOficina, type Lugar,
+} from './escena'
 import {
   DICHOS, MAX_HISTORIAL, MAX_MENSAJE, bloquesDeTexto, dichoDeError, fuentesValidas, historialParaElServidor, leerEventos, leerRespuesta,
   nombreDePila, saludo, sinMarkdown, type LectorDeBytes, type Mensaje,
@@ -100,6 +103,7 @@ function sinLetrasSueltas(nombre: string, grilla: Grilla, paleta: Paleta, ancho?
 const pal = paletaDe(PERSONAJES[0])
 const palManos = paletaDeLoQueTiene(PERSONAJES[0])
 sinLetrasSueltas('la cara', CARA, pal, ANCHO_PERSONAJE)
+sinLetrasSueltas('la cara de costado', CARA_DE_COSTADO, pal, ANCHO_PERSONAJE)
 sinLetrasSueltas('los ojos cerrados', OJOS_CERRADOS, pal, ANCHO_PERSONAJE)
 for (const [peinado, capa] of Object.entries(PELO_DE_FRENTE)) sinLetrasSueltas(`el pelo ${peinado}`, capa.grilla, pal, ANCHO_PERSONAJE)
 for (const [peinado, capa] of Object.entries(PELO_DE_ESPALDA)) sinLetrasSueltas(`el pelo ${peinado} de espaldas`, capa.grilla, pal, ANCHO_PERSONAJE)
@@ -107,7 +111,7 @@ for (const [nombre, capa] of [['los anteojos', ANTEOJOS], ['la barba', BARBA], [
   sinLetrasSueltas(nombre, capa.grilla, pal, ANCHO_PERSONAJE)
 }
 for (const [nombre, g] of [['el torso', TORSO], ['el torso de espaldas', TORSO_DE_ESPALDA], ['el torso con el brazo arriba', TORSO_DE_ESPALDA_BRAZO_ARRIBA],
-  ['las piernas', PIERNAS], ['las piernas sentado', PIERNAS_SENTADO]] as const) {
+  ['las piernas', PIERNAS], ['las piernas sentado', PIERNAS_SENTADO], ['un paso', PIERNAS_PASO[0]], ['el otro paso', PIERNAS_PASO[1]]] as const) {
   sinLetrasSueltas(nombre, g, pal, ANCHO_PERSONAJE)
 }
 for (const [cosa, g] of Object.entries(EN_LAS_MANOS)) sinLetrasSueltas(`${cosa} en las manos`, g, palManos, ANCHO_PERSONAJE)
@@ -206,6 +210,106 @@ ok('…y más oscuro', masOscura > (ANCHO * ALTO) / 2, `${masOscura} de ${ANCHO 
 const elegido = new Lienzo(ANCHO, ALTO)
 pintarOficina(elegido, HOY, { t: 5000, noche: false, elegido: 'valentina' })
 ok('con quien se habla lleva su marca', huella(elegido) !== huella(a))
+
+// Lo que se mueve en el fondo: las nubes y la lechuza (Ivan: «que se muevan las nubes…»).
+const zona = (l: Lienzo, x: number, y: number, w: number, h: number) => {
+  const pixeles: number[] = []
+  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) pixeles.push(...l.leer(i, j))
+  return pixeles.join(',')
+}
+const nubes0 = new Lienzo(ANCHO, ALTO)
+const nubes1 = new Lienzo(ANCHO, ALTO)
+pintarOficina(nubes0, HOY, { t: 0, noche: false })
+pintarOficina(nubes1, HOY, { t: 10000, noche: false })
+ok('las nubes pasan por las ventanas', zona(nubes0, 23, 10, 34, 21) !== zona(nubes1, 23, 10, 34, 21) || zona(nubes0, 149, 10, 34, 21) !== zona(nubes1, 149, 10, 34, 21))
+const lechuza0 = new Lienzo(ANCHO, ALTO)
+const lechuza1 = new Lienzo(ANCHO, ALTO)
+pintarOficina(lechuza0, HOY, { t: 1000, noche: false })
+pintarOficina(lechuza1, HOY, { t: 1850, noche: false })
+ok('la lechuza de la pared parpadea', zona(lechuza0, 94, 10, 16, 16) !== zona(lechuza1, 94, 10, 16, 16))
+// El fondo fijo se guarda pintado: de día, de noche y otra vez de día, igual que la primera.
+const diaOtraVez = new Lienzo(ANCHO, ALTO)
+pintarOficina(new Lienzo(ANCHO, ALTO), HOY, { t: 5000, noche: true })
+pintarOficina(diaOtraVez, HOY, { t: 5000, noche: false })
+igual('el fondo guardado no mezcla el día con la noche', huella(diaOtraVez), huella(a))
+
+// ---------------------------------------------------------------------------
+console.log('Los paseos')
+const sentados = ubicar(HOY)
+igual('al empezar, cada uno en su lugar', enMovimiento(sentados, 0), sentados)
+for (const [clave, paseo] of Object.entries(PASEOS)) {
+  const derecho = paseo.pasos.every((p, i) => i === 0 || p[0] === paseo.pasos[i - 1][0] || p[1] === paseo.pasos[i - 1][1])
+  ok(`${clave}: el camino va derecho por los pasillos`, derecho)
+  ok(`${clave}: sale de donde descansa`, paseo.pasos[0][0] === sentados[clave].x, `${paseo.pasos[0][0]} y ${sentados[clave].x}`)
+  const vuelta = (2 * largoDelCamino(paseo.pasos)) / VELOCIDAD + paseo.quedarse
+  ok(`${clave}: vuelve antes del paseo siguiente`, vuelta < paseo.cada, `${vuelta.toFixed(1)} s de ${paseo.cada}`)
+}
+igual('cada uno va a un lugar distinto', new Set(Object.values(PASEOS).map(p => p.destino)).size, Object.keys(PASEOS).length)
+
+// Diez minutos, cuadro a cuadro (33 ms, como en la página).
+const CUADRO = 33
+const ALTO_PARADO = 23
+let seSale = 0
+let saltos = 0
+const caminaron = new Set<string>()
+const llegaron = new Set<string>()
+let antes: Record<string, Lugar> = enMovimiento(sentados, 0)
+for (let t = CUADRO; t < 600000; t += CUADRO) {
+  const ahora = enMovimiento(sentados, t)
+  for (const c of CLAVES) {
+    const de = antes[c]
+    const a = ahora[c]
+    if (a.x < 0 || a.y < 0 || a.x + ANCHO_PERSONAJE > ANCHO || a.y + ALTO_PARADO > ALTO) seSale++
+    if (de.pose === 'caminando' && a.pose === 'caminando' && Math.abs(de.x - a.x) + Math.abs(de.y - a.y) > 2) saltos++
+    if (a.pose === 'caminando') caminaron.add(c)
+    if (PASEOS[c] && a.rincon === PASEOS[c].destino) llegaron.add(c)
+  }
+  antes = ahora
+}
+igual('nadie se sale del dibujo', seSale, 0)
+igual('caminando avanzan de a un pixel por cuadro (no saltan)', saltos, 0)
+const DESPIERTOS = ['bruno', 'clara', 'lucia', 'martina', 'sofia', 'tomas']
+igual('en diez minutos salen a caminar los seis que descansan despiertos', [...caminaron].sort(), DESPIERTOS)
+igual('…y llegan a donde iban', [...llegaron].sort(), DESPIERTOS)
+
+const martina = PASEOS.martina
+const idaMartina = (largoDelCamino(martina.pasos) / VELOCIDAD) * 1000
+const saliendo = enMovimiento(sentados, martina.empieza * 1000 + 1000).martina
+igual('Martina sale del sillón caminando a la izquierda', [saliendo.pose, saliendo.mira, saliendo.y], ['caminando', 'izq', 146 - ALTO_PARADO])
+const enLaVentana = enMovimiento(sentados, martina.empieza * 1000 + idaMartina + 1000).martina
+igual('…llega a la ventana y mira para afuera', [enLaVentana.rincon, enLaVentana.pose, enLaVentana.actividad], ['ventana_1', 'espalda', 'mirando'])
+const deVuelta = enMovimiento(sentados, martina.empieza * 1000 + 2 * idaMartina + martina.quedarse * 1000 + 500).martina
+igual('…y vuelve a su lugar', deVuelta, sentados.martina)
+const bruno = PASEOS.bruno
+const idaBruno = (largoDelCamino(bruno.pasos) / VELOCIDAD) * 1000
+igual('Bruno vuelve de la cafetera con la taza', enMovimiento(sentados, bruno.empieza * 1000 + idaBruno + bruno.quedarse * 1000 + 500).bruno.lleva, 'taza')
+
+// A alguien caminando también se lo toca: Martina por el pasillo de atrás, entre las ventanas.
+const tPasillo = martina.empieza * 1000 + ((80 + 78 + 50) / VELOCIDAD) * 1000
+const pasillo = enMovimiento(sentados, tPasillo).martina
+igual('…Martina va por el pasillo de atrás', [pasillo.pose, pasillo.x, pasillo.y], ['caminando', 150, 68 - ALTO_PARADO])
+const cajasCaminando = pintarOficina(new Lienzo(ANCHO, ALTO), HOY, { t: tPasillo, noche: false })
+igual('…y tocarla abre su conversación', quienEstaEn(cajasCaminando, pasillo.x + 6, pasillo.y + 12), 'martina')
+
+// Si alguien busca por su cuenta en el lugar adonde iba, no sale.
+const conBuscadores = ubicar(CLAVES.map(clave => ({ clave, estado: clave === 'martina' || clave === 'lucia' ? 'buscando' : 'descansando' })))
+igual('Martina y Lucía buscan en la biblioteca', [conBuscadores.martina.rincon, conBuscadores.lucia.rincon], ['biblioteca_1', 'biblioteca_2'])
+let sofiaSale = false
+let claraSale = false
+for (let t = 0; t < 600000; t += 250) {
+  const m = enMovimiento(conBuscadores, t)
+  if (m.sofia.rincon !== 'puf_azul') sofiaSale = true
+  if (m.clara.pose === 'caminando') claraSale = true
+}
+ok('…entonces Sofía (iba a la biblioteca) se queda en el puf', !sofiaSale)
+ok('…y Clara (va al pizarrón) sale igual', claraSale)
+let alguienTrabajandoSale = false
+const trabajando = ubicar(todos('trabajando'))
+for (let t = 0; t < 600000; t += 250) {
+  const m = enMovimiento(trabajando, t)
+  if (CLAVES.some(c => m[c].rincon !== trabajando[c].rincon)) alguienTrabajandoSale = true
+}
+ok('los que trabajan no se levantan', !alguienTrabajandoSale)
 
 const retrato = new Lienzo(16, 16)
 pintarRetrato(retrato, 'valentina')

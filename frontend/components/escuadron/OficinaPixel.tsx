@@ -5,8 +5,12 @@ import { useTranslation } from 'react-i18next'
 import { Lienzo } from '@/lib/escuadron/pintor'
 import { ALTO, ANCHO, esDeNoche, pintarOficina, quienEstaEn, type Caja, type EnLaOficina } from '@/lib/escuadron/escena'
 
-/** Cuadros por segundo: lo justo para que respiren, tecleen y parpadeen. */
-const CUADRO_MS = 125
+/**
+ * Un cuadro cada 33 ms (30 por segundo): los que caminan avanzan un pixel por
+ * cuadro, como en las consolas de antes. Cada cuadro se dibuja en menos de
+ * 1 ms (el fondo fijo se guarda ya pintado: lib/escuadron/escena.ts).
+ */
+const CUADRO_MS = 33
 
 function prefiereQuieto(): boolean {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -19,9 +23,10 @@ function prefiereQuieto(): boolean {
  *
  * Se dibuja a 352×200 (lib/escuadron/escena.ts) y se agranda de a enteros
  * (2×, 3×), sin suavizar, para que los pixeles queden parejos; si no entra,
- * ocupa el ancho. Se mueve a 8 cuadros por segundo y se dibuja solo cuando
- * cambia el cuadro; con la pestaña oculta no dibuja (requestAnimationFrame
- * se frena solo) y si la persona prefiere menos movimiento, queda quieta.
+ * ocupa el ancho. Se mueve a 30 cuadros por segundo (caminan, se estiran,
+ * pasan las nubes) y se dibuja solo cuando cambia el cuadro; con la pestaña
+ * oculta no dibuja (requestAnimationFrame se frena solo) y si la persona
+ * prefiere menos movimiento, queda quieta (cada uno en su lugar).
  *
  * Para el lector de pantalla y el teclado está la lista de la página (con un
  * botón por integrante): el dibujo es una imagen con su descripción.
@@ -66,7 +71,7 @@ export default function OficinaPixel({
     return () => observador.disconnect()
   }, [])
 
-  // El dibujo: un cuadro cada 125 ms, solo si cambió el cuadro o los datos.
+  // El dibujo: un cuadro cada 33 ms, solo si cambió el cuadro o los datos.
   const datos = useRef({ integrantes, elegido, resaltado: resaltado ?? encima })
   const version = useRef(0)
   useEffect(() => {

@@ -39,6 +39,26 @@ export const CARA: Grilla = [
   '...oooooo...',
 ]
 
+/**
+ * La cara mirando a la derecha, de tres cuartos (camina de costado): un solo
+ * ojo, el cachete y la boca corridos adelante. El pelo de atrás tapa la nuca
+ * (escena.ts); para la izquierda se pinta en espejo.
+ */
+export const CARA_DE_COSTADO: Grilla = [
+  '............',
+  '............',
+  '............',
+  '.osssssssso.',
+  'osssssssssso',
+  'osssssssssso',
+  'osssssssesso',
+  'osssssssesso',
+  'ossssssssbso',
+  '.osssssmmso.',
+  '..osssssso..',
+  '...oooooo...',
+]
+
 /** Los ojos cerrados (duerme, o parpadea): se pinta encima de la cara. */
 export const OJOS_CERRADOS: Grilla = [
   '............', '............', '............', '............', '............', '............',
@@ -374,6 +394,28 @@ export const PIERNAS: Grilla = [
   '...opoopo...',
   '...opoopo...',
   '..ozzoozzo..',
+]
+
+/**
+ * Las piernas al caminar, como en las consolas de antes: un pie levantado,
+ * parado (PIERNAS), el otro pie levantado, parado. Sirven de frente, de
+ * espaldas y de costado.
+ */
+export const PIERNAS_PASO: readonly [Grilla, Grilla] = [
+  [
+    '...oppppo...',
+    '...oppppo...',
+    '...opoopo...',
+    '..ozzoopo...',
+    '......ozzo..',
+  ],
+  [
+    '...oppppo...',
+    '...oppppo...',
+    '...opoopo...',
+    '...opoozzo..',
+    '..ozzo......',
+  ],
 ]
 
 /** Las piernas, sentado de frente (en el sillón, el puf o el almohadón). */
