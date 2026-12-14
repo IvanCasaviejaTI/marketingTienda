@@ -1,6 +1,6 @@
 # 🔧 Electrohogar · 14/12/2026
 
-- **Estado:** abierto
+- **Estado:** cerrado: ya no se baja los lunes (desde el 14/12/2026 los lunes van solo GDU de Maldonado, Ta-Ta y El Dorado, lo que usa pricing; PR #183)
 - **Vueltas:** 0 de 3
 - **Rama:** —
 - **PR:** —
