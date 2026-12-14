@@ -199,7 +199,12 @@ haga por mi cuenta… todos los lunes se va a hacer solo»): Botiga, separada de
 FarmaShop; DIMM, Stienda, Zona Tecno y AMV; y Fama y Estación Hogar, página por
 página. Y dos más, del pedido de Ivan del mismo día: **Super en Casa** (la tienda
 en línea de muchos supermercados, cada local habilitado como una sucursal: ~218.000
-filas) y **Sodimac**; son 24. Son los mismos scripts de siempre, cadena por cadena; lo que deja
+filas) y **Sodimac**; son 24. **Desde el 14/12/2026, los lunes se baja solo lo que usa pricing**
+(Santiago se lo confirmó a Ivan: «capaz que podemos evitar hacer el scrapeo de todo el resto de
+los lugares los lunes»): **GDU en sus 16 sucursales de Maldonado** (Disco, Devoto y Géant;
+`veredicto_scrapeo.SUCURSALES_GDU_DEL_LUNES`), **Ta-Ta** y **El Dorado** enteras
+(`veredicto_scrapeo.DEL_LUNES`). Las demás se siguen sabiendo bajar a mano (`--cadenas`,
+`CADENAS=`). Son los mismos scripts de siempre, cadena por cadena; lo que deja
 (el resumen, el veredicto, los links, el bloque de archivos y el Excel
 liviano) lo baja la rutina «Escuadrón Lechuza: precios de la semana» con la
 cuenta de Valentina (`backend/scripts/plataforma_precios.py`, permiso

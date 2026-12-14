@@ -6,11 +6,13 @@ un servicio de cron separado en Render: un solo proceso, un loop en background.
 import asyncio
 import html
 import logging
+import math
+from collections import defaultdict
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, inspect, select, update
+from sqlalchemy import case, func, inspect, literal, or_, select, update
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
@@ -70,6 +72,19 @@ _BUSCAR_POR_CADENA = {
 _REDIS_LAST_RUN = "watchlist_check:last_run"
 _REDIS_LOCK = "watchlist_check:lock"
 _REDIS_LOCK_TTL = 1_800  # 30 min — evita locks pegados si el proceso muere
+# El chequeo va por tandas (14/12/2026): con los ~39.000 productos de las listas
+# cargados juntos, más el scrapeo de las campañas de las 7:30, el servidor se
+# quedaba sin memoria y se reiniciaba (13 y 14/12). Cada tanda trae una parte de
+# cada cadena (así las cadenas siguen consultándose a la vez) y se suelta al
+# terminar. Un lote de las consultas por código es de 100 como mucho: una cadena
+# con pocos ítems va entera en la primera tanda.
+TANDA = 1_000
+_MINIMO_POR_TANDA = 100
+_GDU = ("Disco", "Devoto", "Geant")
+# Entre tanda y tanda, si está corriendo el scrapeo de las campañas o el de los
+# precios de los lunes, el chequeo espera (las dos cosas juntas no entran en la
+# memoria del servidor); el mail del resumen espera con él.
+_PAUSA_SI_HAY_OTRA = 30
 _UY = ZoneInfo("America/Montevideo")
 
 
@@ -237,6 +252,19 @@ async def chequear_por_lotes(items: list[WatchlistItem]) -> dict[int, ProductRec
     return salida
 
 
+def _cotizacion_gdu_disponible() -> bool:
+    """Si hay cotización del sitio de GDU para pasar a dólares (la del día o la
+    última que se calculó). Bloqueante: la primera vez puede leer el sitio."""
+    from app.services.scraper import gdu_rest
+    from app.services.scraper.live_search import _DATA_DIR
+
+    try:
+        return gdu_rest.tasas_gdu(_DATA_DIR) is not None
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("watchlist: no se pudo ver la cotización de GDU — %s", exc)
+        return False
+
+
 async def _procesar_item(db, item: WatchlistItem) -> None:
     encontrado = await chequear_item(item)
     await aplicar_chequeo(db, item, encontrado)
@@ -285,6 +313,17 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
 
     if encontrado.precio == precio_anterior and encontrado.moneda == moneda_anterior:
         return  # sin cambios
+
+    if (item.tienda in _GDU and moneda_anterior == "USD" and encontrado.moneda != "USD"
+            and not await asyncio.to_thread(_cotizacion_gdu_disponible)):
+        # Sin la cotización del sitio (no contestó, y después de un reinicio no
+        # queda la guardada), la API de GDU da en pesos lo que la web vende en
+        # dólares: no es un cambio de la cadena. El 12/12/2026 eso pasó a pesos
+        # ~1.700 productos (U$S 3 → $ 121) y al otro día volvieron, con avisos
+        # falsos las dos veces. Se deja el último precio.
+        logger.info("watchlist: item %s (%s) vino en pesos sin la cotización de GDU: queda en dólares",
+                    getattr(item, "id", None), item.tienda)
+        return
 
     if precio_anterior is None or corregir:
         # Volvió a estar cargado en su sucursal (no hay con qué compararlo) o
@@ -355,23 +394,33 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
 
 async def run_watchlist_check_loop() -> None:
     """Loop perpetuo. Arranca con FastAPI y corre en background: un chequeo
-    por día, a la hora de la mañana de Uruguay (ver cuando_chequear)."""
+    por día, a la hora de la mañana de Uruguay (ver cuando_chequear).
+
+    Si el servidor se reinició en el medio del chequeo, sigue con los que no
+    se miraron (no vuelve a empezar). Hasta saber si hay uno pendiente, el
+    resumen de precios por mail espera (main.py lo frena al arrancar): así un
+    reinicio no parte el mail del día en dos (14/12/2026)."""
+    from app.services import avisos_por_mail
+
     await asyncio.sleep(60)  # que el servidor termine de arrancar
     corrido: datetime | None = None  # el turno que ya corrió en este proceso
     while True:
         try:
             ahora = datetime.now(timezone.utc)
             turno = turno_de(ahora, _hora())
-            hecho = corrido == turno or (ahora >= turno and await _ya_se_chequeo_desde(turno))
+            hecho = corrido == turno or (ahora >= turno and await _pendientes_desde(turno) == 0)
             cuando = cuando_chequear(ahora, _hora(), hecho)
             espera = (cuando - ahora).total_seconds()
             if espera > 0:
+                avisos_por_mail.chequeo_de_precios(False)
                 logger.info("watchlist_check: próximo chequeo el %s (en %.1f h)",
                             cuando.astimezone(_UY).strftime("%d/%m %H:%M"), espera / 3600)
                 await asyncio.sleep(espera)
                 continue
-            corrido = turno
-            await _execute_check()
+            if await _execute_check(desde=turno):
+                corrido = turno
+            else:
+                await asyncio.sleep(300)  # otro lo tiene (el candado de Redis): se vuelve a mirar
         except Exception as exc:
             logger.error("watchlist_check: error inesperado en el loop: %s", exc, exc_info=True)
             await asyncio.sleep(300)
@@ -402,29 +451,71 @@ def cuando_chequear(ahora: datetime, hora: int, hecho_hoy: bool) -> datetime:
     return turno + timedelta(days=1)
 
 
-async def _ya_se_chequeo_desde(turno: datetime) -> bool:
-    """Si el chequeo del día ya pasó por la mayoría de los productos de las
-    listas activas (se apoya en la base y no en la memoria: sobrevive a un
-    reinicio). Uno por uno se miran pocos («Actualizar ahora» de una
-    relación): eso no cuenta como el chequeo del día."""
+def _activos():
+    return (select(WatchlistItem.id).join(Watchlist, Watchlist.id == WatchlistItem.watchlist_id)
+            .where(Watchlist.estado == "activa"))
+
+
+def _sin_mirar_desde(consulta, desde: datetime | None):
+    if desde is None:
+        return consulta
+    return consulta.where(or_(WatchlistItem.ultimo_chequeo.is_(None), WatchlistItem.ultimo_chequeo < desde))
+
+
+async def _pendientes_desde(turno: datetime) -> int:
+    """Cuántos productos de las listas activas no se miraron desde el turno de
+    hoy (se apoya en la base y no en la memoria: sobrevive a un reinicio)."""
     async with AsyncSessionLocal() as db:
-        total, mirados = (await db.execute(
-            select(func.count(), func.count().filter(WatchlistItem.ultimo_chequeo >= turno))
-            .select_from(WatchlistItem)
-            .join(Watchlist, Watchlist.id == WatchlistItem.watchlist_id)
-            .where(Watchlist.estado == "activa")
-        )).one()
-    return total == 0 or mirados * 2 >= total
+        sub = _sin_mirar_desde(_activos(), turno).subquery()
+        return (await db.execute(select(func.count()).select_from(sub))).scalar() or 0
 
 
-async def _execute_check() -> None:
+def repartir_en_tandas(filas: list[tuple], tanda: int = TANDA,
+                       minimo: int = _MINIMO_POR_TANDA) -> list[list[int]]:
+    """Las tandas del chequeo, con los ids de `filas` ((id, grupo), ya en orden:
+    el grupo es la cadena y, en Ta-Ta y El Dorado, la sucursal). Cada tanda lleva
+    un pedazo de cada grupo, así las cadenas se consultan a la vez como antes;
+    un grupo chico (menos que `minimo` por tanda) va entero, sin partir sus
+    lotes. Pura."""
+    if not filas:
+        return []
+    grupos: dict[object, list[int]] = defaultdict(list)
+    for item_id, grupo in filas:
+        grupos[grupo].append(item_id)
+    cuantas = max(1, math.ceil(len(filas) / tanda))
+    tandas: list[list[int]] = [[] for _ in range(cuantas)]
+    for ids in grupos.values():
+        paso = max(minimo, math.ceil(len(ids) / cuantas))
+        for n, i in enumerate(range(0, len(ids), paso)):
+            tandas[n].extend(ids[i:i + paso])
+    return [t for t in tandas if t]
+
+
+async def _hay_otra_corrida_pesada() -> str | None:
+    """El scrapeo de las campañas o el de los precios de los lunes, si está
+    corriendo en este proceso."""
+    try:
+        from app.services import campanas_competencia, precios_semana
+    except Exception:  # noqa: BLE001
+        return None
+    if campanas_competencia.corriendo():
+        return "las campañas de la competencia"
+    if precios_semana.corriendo():
+        return "los precios de la semana"
+    return None
+
+
+async def _execute_check(desde: datetime | None = None) -> bool:
+    """El chequeo de las listas activas; con `desde`, solo lo que no se miró
+    desde entonces (el turno de hoy: si el servidor se reinició en el medio,
+    sigue donde quedó). False si no corrió (otro tiene el candado)."""
     redis_ok = False
     try:
         redis = get_redis()
         acquired = await redis.set(_REDIS_LOCK, "1", nx=True, ex=_REDIS_LOCK_TTL)
         if not acquired:
             logger.info("watchlist_check: otro worker ya está corriendo, saltando")
-            return
+            return False
         redis_ok = True
     except Exception:
         pass
@@ -448,48 +539,68 @@ async def _execute_check() -> None:
             # Listas finalizadas dejan de scrapear/notificar — ver el estado
             # como un pausar, no un borrar (el historial de precios sigue
             # intacto para el Excel de la sección "Finalizadas").
-            result = await db.execute(
-                select(WatchlistItem)
-                .join(Watchlist, Watchlist.id == WatchlistItem.watchlist_id)
-                .where(Watchlist.estado == "activa")
-            )
-            items = result.scalars().all()
+            # Solo los ids, en el orden de las consultas por código: GDU por
+            # producto (Disco, Devoto y Géant del mismo producto, juntos), Ta-Ta
+            # y El Dorado por sucursal.
+            grupo = case((WatchlistItem.tienda.in_(_GDU), literal("GDU")), else_=WatchlistItem.tienda)
+            sucursal = case((WatchlistItem.tienda.in_(_GDU), literal("")),
+                            else_=func.coalesce(WatchlistItem.sucursal_id, ""))
+            filas = (await db.execute(
+                _sin_mirar_desde(_activos().add_columns(grupo, sucursal), desde)
+                .order_by(grupo, sucursal, WatchlistItem.sku, WatchlistItem.id)
+            )).all()
+            await db.commit()
+            tandas = repartir_en_tandas([(f[0], (f[1], f[2])) for f in filas])
+            logger.info("watchlist_check: %d producto(s) en %d tanda(s)%s", len(filas), len(tandas),
+                        " (sigue donde quedó)" if desde is not None and filas else "")
 
-            # Primero, todo lo que se puede pedir junto por código; el resto
-            # (y lo de un lote que falló), uno por uno como siempre. Los dos
-            # caminos terminan en la misma aplicar_chequeo.
-            try:
-                por_lote = await chequear_por_lotes(items)
-            except Exception as exc:
-                por_lote = {}
-                logger.warning("watchlist_check: la consulta en lote falló, todo va uno por uno — %s", exc)
+            chequeados = cambios = errores = de_a_lote = 0
+            for n, tanda in enumerate(tandas, start=1):
+                while (otra := await _hay_otra_corrida_pesada()):
+                    logger.info("watchlist_check: espera a que termine %s (tanda %d de %d)", otra, n, len(tandas))
+                    await asyncio.sleep(_PAUSA_SI_HAY_OTRA)
+                por_id = {it.id: it for it in (await db.execute(
+                    select(WatchlistItem).where(WatchlistItem.id.in_(tanda)))).scalars().all()}
+                items = [por_id[i] for i in tanda if i in por_id]
 
-            chequeados = cambios = errores = 0
-            ids = [item.id for item in items]
-            for item_id, item in zip(ids, items):
+                # Primero, todo lo que se puede pedir junto por código; el resto
+                # (y lo de un lote que falló), uno por uno como siempre. Los dos
+                # caminos terminan en la misma aplicar_chequeo.
                 try:
-                    # Un error anterior deshizo la transacción y dejó vencidos
-                    # todos los ítems: leerlos sin pedirlos de nuevo cortaba el
-                    # chequeo entero (MissingGreenlet) y el resto quedaba sin ver.
-                    if inspect(item).expired:
-                        await db.refresh(item)
-                    antes = item.precio_actual
-                    if item_id in por_lote:
-                        await aplicar_chequeo(db, item, por_lote[item_id])
-                    else:
-                        await _procesar_item(db, item)
-                    await db.commit()
-                    chequeados += 1
-                    if item.precio_actual != antes:
-                        cambios += 1
+                    por_lote = await chequear_por_lotes(items)
                 except Exception as exc:
-                    errores += 1
-                    await db.rollback()
-                    logger.warning("watchlist_check: error procesando item %s — %s", item_id, exc)
+                    por_lote = {}
+                    logger.warning("watchlist_check: la consulta en lote falló, todo va uno por uno — %s", exc)
+                de_a_lote += len(por_lote)
+
+                ids = [item.id for item in items]
+                for item_id, item in zip(ids, items):
+                    try:
+                        # Un error anterior deshizo la transacción y dejó vencidos
+                        # todos los ítems: leerlos sin pedirlos de nuevo cortaba el
+                        # chequeo entero (MissingGreenlet) y el resto quedaba sin ver.
+                        if inspect(item).expired:
+                            await db.refresh(item)
+                        antes = item.precio_actual
+                        if item_id in por_lote:
+                            await aplicar_chequeo(db, item, por_lote[item_id])
+                        else:
+                            await _procesar_item(db, item)
+                        await db.commit()
+                        chequeados += 1
+                        if item.precio_actual != antes:
+                            cambios += 1
+                    except Exception as exc:
+                        errores += 1
+                        await db.rollback()
+                        logger.warning("watchlist_check: error procesando item %s — %s", item_id, exc)
+                # Lo de esta tanda ya está en la base: se suelta de la memoria.
+                del items, por_id, por_lote
+                db.expunge_all()
 
             logger.info(
                 "watchlist_check completado — chequeados=%d (por lote=%d, uno por uno=%d) cambios=%d errores=%d",
-                chequeados, len(por_lote), len(items) - len(por_lote), cambios, errores,
+                chequeados, de_a_lote, len(filas) - de_a_lote, cambios, errores,
             )
 
             # Productos relacionados: el precio de Tienda Inglesa del día, del
@@ -508,6 +619,7 @@ async def _execute_check() -> None:
                 await redis.set(_REDIS_LAST_RUN, datetime.now(timezone.utc).isoformat())
             except Exception:
                 pass
+        return True
     finally:
         avisos_por_mail.chequeo_de_precios(False)
         if redis_ok:

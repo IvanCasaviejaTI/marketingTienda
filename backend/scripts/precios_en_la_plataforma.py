@@ -59,7 +59,7 @@ if str(AQUI) not in sys.path:
     sys.path.insert(0, str(AQUI))
 
 import almacen_precios as alm  # noqa: E402
-from veredicto_scrapeo import CADENAS  # noqa: E402  (solo biblioteca estándar)
+from veredicto_scrapeo import DEL_LUNES  # noqa: E402  (solo biblioteca estándar)
 
 UY = dt.timezone(dt.timedelta(hours=-3))  # Montevideo: UTC-3 todo el año
 # Los topes de cada cadena, en minutos: los de precios_de_la_semana.sh (tope()), salvo GDU, que en
@@ -232,7 +232,7 @@ def _tope_paso(c: Corrida) -> float:
     return max(300.0, c.restan_s())
 
 
-def entregar(c: Corrida, fecha: str, parcial: bool, almacen: alm.Almacen) -> dict:
+def entregar(c: Corrida, fecha: str, parcial: bool, almacen: alm.Almacen, cadenas: list[str] | None = None) -> dict:
     """El liviano, los Excel por cadena, la subida, el veredicto y el bloque del mail. Lo que dice
     corrida.log es lo del .sh (el veredicto lo lee para «Entrega»)."""
     t = c.trabajo
@@ -255,7 +255,9 @@ def entregar(c: Corrida, fecha: str, parcial: bool, almacen: alm.Almacen) -> dic
     guardados = guardar(almacen, fecha, t, liviano, ("resumen", "liviano"))
     # Antes de los Excel por cadena (lo que más tarda): así el veredicto lo tiene aunque el tiempo apriete.
     c.anotar(f"=== Control de precios {_hora()}")
-    paso("control", ["scripts/verificar_precios.py", "--dir", str(t)], "control_de_precios.log",
+    # Las de esta corrida (una a mano puede pedir otras); sin nada, las de los lunes.
+    pedidas = ["--cadenas", *cadenas] if cadenas else []
+    paso("control", ["scripts/verificar_precios.py", "--dir", str(t), *pedidas], "control_de_precios.log",
          "no se pudo hacer el control de precios", tope_s=TOPE_CONTROL_MIN * 60)
     c.anotar(f"=== Excel por sucursal {_hora()}")
     paso("por_sucursal", ["scripts/scrapeo_por_sucursal.py", "--dir", str(t), "--fecha", fecha], "por_sucursal.log",
@@ -276,7 +278,7 @@ def entregar(c: Corrida, fecha: str, parcial: bool, almacen: alm.Almacen) -> dic
     # El veredicto lee corrida.log, cadenas.tsv, resumen.json, los JSONL y lo de la entrega.
     t0 = time.time()
     rc = c.correr(["scripts/veredicto_scrapeo.py", "--dir", str(t), "--json", str(t / "veredicto.json"),
-                   "--fecha", fecha], _tope_paso(c), t / "veredicto.log")
+                   "--fecha", fecha, *pedidas], _tope_paso(c), t / "veredicto.log")
     pasos["veredicto"] = {"rc": rc, "segundos": round(time.time() - t0)}
     for j in list(t.glob("*.jsonl")) + list(t.glob("*.jsonl.gz")):
         j.unlink(missing_ok=True)
@@ -318,12 +320,12 @@ def correr(fecha: str, trabajo: Path, almacen: alm.Almacen, cadenas: list[str] |
     almacen.guardar_json(clave_estado, {"fecha": fecha, "estado": "corriendo", "intento": intento,
                                         "inicio": inicio.isoformat(timespec="seconds")})
     trabajo.mkdir(parents=True, exist_ok=True)
-    elegidas = list(cadenas or CADENAS)
+    elegidas = list(cadenas or DEL_LUNES)
     c = Corrida(trabajo, tope_min, reloj)
     reserva_min = tope_min * RESERVA if reserva_min is None else reserva_min
     try:
         codigos = bajar(c, elegidas, limite_paginas, reserva_min, en_paralelo)
-        hecho = entregar(c, fecha, parcial=bool(cadenas), almacen=almacen)
+        hecho = entregar(c, fecha, parcial=bool(cadenas), almacen=almacen, cadenas=cadenas)
     finally:
         c.cerrar()
     guardados = sorted(hecho["guardados"], key=list(alm.ARCHIVOS).index)

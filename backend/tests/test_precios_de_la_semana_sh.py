@@ -26,8 +26,13 @@ import veredicto_scrapeo  # noqa: E402
 
 
 def test_la_lista_de_cadenas_es_la_misma_que_la_del_veredicto_y_la_del_liviano():
-    todas = re.search(r'^TODAS="([^"]+)"', SCRIPT.read_text(encoding="utf-8"), re.M).group(1).split()
-    assert todas == veredicto_scrapeo.CADENAS == scrapeo_liviano.ESPERADAS
+    texto = SCRIPT.read_text(encoding="utf-8")
+    todas = re.search(r'^TODAS="([^"]+)"', texto, re.M).group(1).split()
+    lunes = re.search(r'^LUNES="([^"]+)"', texto, re.M).group(1).split()
+    assert todas == veredicto_scrapeo.CADENAS
+    # Desde el 14/12/2026, los lunes solo lo que usa pricing (Santiago): GDU, Ta-Ta y El Dorado.
+    assert lunes == veredicto_scrapeo.DEL_LUNES == scrapeo_liviano.ESPERADAS == ["GDU", "Ta-Ta", "ElDorado"]
+    assert set(lunes) <= set(todas)
 
 
 def _bash() -> str | None:
@@ -99,7 +104,7 @@ def test_la_corrida_completa_con_clave_si_sube(tmp_path):
     """La otra mitad: sin CADENAS y con la clave, sube (con el Python falso no sube nada de verdad)."""
     r, _, llamadas = _correr(tmp_path, PRECIOS_S3_KEY_ID="de-mentira", TOPE_POR_CADENA="20s")
     assert r.returncode == 0, r.stderr
-    assert sum("scrapeo_total.py" in x for x in llamadas) == len(veredicto_scrapeo.CADENAS) == 22
+    assert sum("scrapeo_total.py" in x for x in llamadas) == len(veredicto_scrapeo.DEL_LUNES) == 3
     assert any("subir_precios.py" in x for x in llamadas)
     assert "=== Subida al Storage" in r.stdout
 

@@ -397,7 +397,9 @@ def test_magento_sin_entidades_html(tmp_path, monkeypatch):
 
 def test_las_22_estan_en_la_corrida_de_los_lunes(tmp_path):
     disponibles = st.cadenas_disponibles(tmp_path, None)
-    assert list(disponibles) == vs.CADENAS == scrapeo_liviano.ESPERADAS
+    assert list(disponibles) == vs.CADENAS
+    # Los lunes, desde el 14/12/2026, solo lo que usa pricing; las 22 se siguen sabiendo bajar.
+    assert scrapeo_liviano.ESPERADAS == vs.DEL_LUNES == ["GDU", "Ta-Ta", "ElDorado"]
     for cadena in vs.CADENAS:
         assert vs.DOMINIOS[cadena] and cadena in pe.TOPES_MIN, cadena
     for cadena in NUEVAS:
@@ -437,7 +439,7 @@ def test_sin_cadenas_corre_todas_tambien_botiga(tmp_path, monkeypatch):
             salida.medir(1, 1, 1, "productos", "prueba")
         return bajar
 
-    monkeypatch.setattr(st, "cadenas_disponibles", lambda cache, limite: {c: falsa(c) for c in vs.CADENAS})
+    monkeypatch.setattr(st, "cadenas_disponibles", lambda cache, limite, *_: {c: falsa(c) for c in vs.CADENAS})
     assert st.main(["--dir", str(tmp_path), "--sin-excel"]) == 0
     assert corridas == vs.CADENAS
     assert set(json.loads((tmp_path / "resumen.json").read_text(encoding="utf-8"))) == set(vs.CADENAS)
@@ -461,7 +463,8 @@ def test_el_excel_por_sucursal_arma_tambien_las_nuevas(tmp_path):
     assert sorted(a["archivo"] for a in indice["archivos"]) == [
         "Precios Fama 2026-12-14.xlsx", "Precios Zona Tecno 2026-12-14.xlsx"]
     assert indice["cadenas"]["Fama"] == {"sucursales": 1, "filas": 2}
-    assert "Estación Hogar" in indice["faltan"] and "Botiga" in indice["faltan"]
+    # «Faltan» son solo las de los lunes (14/12/2026): las demás ya no se bajan los lunes.
+    assert indice["faltan"] == ["Disco", "Devoto", "Géant", "Ta-Ta", "El Dorado"]
     from openpyxl import load_workbook
     hoja = load_workbook(tmp_path / "excel" / "Precios Fama 2026-12-14.xlsx")["Precios"]
     assert {hoja.cell(row=i, column=1).value for i in (2, 3)} == {sps.SIN_SUCURSAL}
@@ -480,16 +483,18 @@ def test_la_cobertura_explica_las_22(tmp_path):
     }
     (tmp_path / "resumen.json").write_text(json.dumps(resumen), encoding="utf-8")
     resultado = scrapeo_liviano.armar(tmp_path, tmp_path / "liviano.xlsx")
-    assert set(resultado["fallaron"]) == set(vs.CADENAS) - {"EstacionHogar", "Botiga"}
+    assert set(resultado["fallaron"]) == set(vs.DEL_LUNES)
     from openpyxl import load_workbook
     filas = [[c for c in fila] for fila in load_workbook(tmp_path / "liviano.xlsx")["Cobertura"].iter_rows(values_only=True)]
     por_cadena = {f[0]: f for f in filas if f and f[0]}
     assert por_cadena["Estación Hogar"][1] == "Catálogo completo: 6 de 6 páginas de producto (4 productos con precio)"
     assert por_cadena["Estación Hogar"][2] == se.NOTAS["Estación Hogar"]
     assert por_cadena["Botiga"][1].startswith("Catálogo completo") and "árbol" in por_cadena["Botiga"][2]
-    for clave in set(vs.CADENAS) - {"EstacionHogar", "Botiga"}:
+    for clave in vs.DEL_LUNES:
         assert por_cadena[se.nombre_en_la_cobertura(clave)][1] == se.NO_SE_BAJO, clave
-    assert por_cadena["Disco, Devoto y Géant"][1] == por_cadena["Zona Tecno"][1] == se.NO_SE_BAJO
+    assert por_cadena["Disco, Devoto y Géant"][1] == se.NO_SE_BAJO
+    # Una que no es de los lunes y no vino no figura como «no se bajó».
+    assert "Zona Tecno" not in por_cadena
     assert any(f and f[2] == se.TODAS_ESTAN for f in filas)
 
 

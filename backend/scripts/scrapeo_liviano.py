@@ -47,15 +47,15 @@ import jsonl_scrapeo  # noqa: E402  (vive al lado; solo biblioteca estándar)
 from scrapeo_excel import (  # noqa: E402  (vive al lado)
     AZUL, GRIS, MIRA_LA_COBERTURA, NOTA_ACTIVOS, NOTAS, _alcance, _hoja_cobertura, _limpiar,
 )
-from veredicto_scrapeo import CADENAS  # noqa: E402  (vive al lado)
+from veredicto_scrapeo import DEL_LUNES  # noqa: E402  (vive al lado)
 
 log = logging.getLogger("scrapeo.liviano")
 
 # Las cadenas que tiene que traer una corrida completa (el JSONL de cada una):
-# las del veredicto, que son las de precios_de_la_semana.sh. GDU trae Disco,
-# Devoto y Géant en un solo archivo. Desde el 09/12/2026 están las 22 de Buscar
-# precios, también Botiga (ver scrapeo_total.py), y Super en Casa y Sodimac.
-ESPERADAS = list(CADENAS)
+# las de los lunes del veredicto, que son las de precios_de_la_semana.sh. GDU
+# trae Disco, Devoto y Géant en un solo archivo. Desde el 14/12/2026, GDU (sus
+# sucursales de Maldonado), Ta-Ta y El Dorado: lo que usa pricing.
+ESPERADAS = list(DEL_LUNES)
 
 COLUMNAS = [
     ("Cadena", 12), ("SKU", 14), ("Código de barras", 17), ("Producto", 60), ("Marca", 18),
