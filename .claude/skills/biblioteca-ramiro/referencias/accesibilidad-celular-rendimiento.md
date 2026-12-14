@@ -104,8 +104,9 @@ print(page.evaluate(MEDIR))   # misma pantalla, mismos datos: en main y en la ra
 - **Sondeos:** una mejora que suma pedidos periódicos o los hace más pesados
   se multiplica por personas y pestañas: contalos con
   `page.on("request", …)`.
-- **El servidor dormido:** Render, en su plan gratis, duerme el servidor; el
-  login avisa a los 4 s, pero la pantalla de carga de quien ya tiene sesión
-  no dice nada (sospecha del mapa). El entorno local no se duerme: si la rama
-  toca el arranque, va a «No se pudo probar». Un plan pago nunca es la
-  respuesta (CONTEXTO).
+- **El servidor dormido:** el de pruebas (gratis) se duerme; producción ya no
+  (servidor pago desde el 14/12/2026), pero se reinicia en cada publicación.
+  El login avisa a los 4 s, pero la pantalla de carga de quien ya tiene
+  sesión no dice nada (sospecha del mapa). El entorno local no se duerme: si
+  la rama toca el arranque, va a «No se pudo probar». Un plan más grande
+  nunca es la respuesta (CONTEXTO): se diseña para 1 GB.

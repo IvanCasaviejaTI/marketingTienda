@@ -10,7 +10,8 @@ Ivan pidió que cada agente sea un profesional de primer nivel en su rol, con
 privados no se copian: esto destila los métodos **públicos** más reconocidos y
 los vuelve preguntas, recetas y frenos para **este** stack: FastAPI +
 SQLAlchemy async + Alembic + Postgres en Supabase gratis (500 MB para todo),
-backend en Render gratis y front Next.js en Vercel, para unas 50 personas de
+backend en Render (2 GB y 1 CPU, pero se diseña para 1 GB) y front Next.js en
+Vercel, para unas 50 personas de
 Tienda Inglesa, las agencias externas y los locales de Redexpres.
 
 - **Citá el marco, no inventes la cita.** «Google Engineering Practices: The
@@ -78,8 +79,11 @@ confidenciales, el espacio de la base.
    el límite de pedidos viven en memoria; en Azure se fijó una réplica a
    propósito (`infra/azure/main.bicep`). Redis es opcional y hoy no hay. → Nada
    que necesite varias instancias ni Redis para ser correcto.
-2. **Una décima de procesador** (`app/core/security.py`): bcrypt con 12 rondas
-   tardaba ~2,5 s y trababa a todos. → CPU pesada al navegador o a un hilo.
+2. **Un solo procesador y un solo proceso** (hasta el 14/12/2026 era una
+   décima: bcrypt con 12 rondas tardaba ~2,5 s y trababa a todos,
+   `app/core/security.py`). → CPU pesada al navegador, a un hilo o a un
+   proceso aparte; nada que trabe el loop. La memoria se diseña para 1 GB
+   aunque haya 2: lo optimizado no se afloja.
 3. **Las migraciones corren al arrancar, en segundo plano** (`app/main.py`):
    `/health` da 200 con `migraciones: corriendo`; si fallan, 503. Revertir el
    código no revierte la base. → Toda migración anda con el código anterior, y
@@ -89,9 +93,11 @@ confidenciales, el espacio de la base.
 5. **500 MB para todo**, con imágenes, ZIP y adjuntos en la base, el freno
    `BASE_TOPE_MB` (`app/services/espacio.py`) e imágenes de entregas que no se
    borran nunca. → Lo que guarde datos dice cuántos MB suma por mes.
-6. **La base se pausa y el servidor se duerme**: Supabase pausa a los 7 días
-   sin uso (tiró producción el 15/11/2026); Render tarda hasta ~75 s en
-   despertar (`monitor.yml`, `despierto.py`). → No los rompas; no midas dormido.
+6. **La base se pausa y el servidor de pruebas se duerme**: Supabase pausa a
+   los 7 días sin uso (tiró producción el 15/11/2026); el servidor de pruebas
+   (gratis) tarda hasta ~75 s en despertar; producción ya no se duerme
+   (`monitor.yml`, `despierto.py` siguen dando actividad a Supabase). → No los
+   rompas; no midas dormido.
 7. **Front y back se publican por separado** y quedan pestañas abiertas horas;
    el calendario guarda copia en el navegador (`calendario-mktg-v3`). → La API
    cambia solo agregando; lo que rompe va en dos pasos.

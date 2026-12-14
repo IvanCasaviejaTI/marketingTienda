@@ -428,8 +428,8 @@ antes de dar el ok, hay además un entorno de pruebas que queda andando:
   que diría Claude. Lo que necesita otras claves (Meta, Google) acá no anda.
 - **No manda mails** (no tiene servicio de correo): los avisos quedan en la
   campanita.
-- **Se duerme:** el servidor es gratis, en un espacio de Render aparte para no
-  gastar las horas gratis de producción. A los 15 minutos sin uso se duerme y
+- **Se duerme:** el servidor es gratis, en un espacio de Render aparte del de
+  producción (que es pago desde el 14/12/2026). A los 15 minutos sin uso se duerme y
   la primera vez tarda ~1 minuto en contestar. Para eso lleva
   `MANTENER_DESPIERTO_MIN=0`: sin esa variable, el servidor se pide `/health`
   cada 10 minutos y no se duerme nunca. Supabase pausa un proyecto gratis

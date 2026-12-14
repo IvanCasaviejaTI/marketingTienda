@@ -61,7 +61,7 @@ Además:
   servidor vuelve a controlar tamaños), lo que usa claves (la IA) y lo que tiene
   que ser igual para todos.
 - **CPU pesada en el servidor, nunca en el loop de eventos**: a un hilo, como
-  `hash_password_async`. Con 0,1 CPU el hilo no suma procesador, solo evita
+  `hash_password_async`. Con un solo procesador el hilo no suma procesador, solo evita
   frenar a los demás. Lo largo, como job con estado en la base.
 - **Hilo principal del navegador**: las tareas de más de 50 ms empeoran INP;
   leer un Excel o un CSV grande va en un Worker.
@@ -79,7 +79,7 @@ Además:
   propio (contesta `sinCambios`), el equivalente a un ETag con `If-None-Match`
   y 304. Extendé ese patrón antes de inventar otro.
 - **En memoria del servidor**: vale porque hay un solo proceso, pero se pierde
-  en cada reinicio y cada vez que Render se duerme. Solo para lo caro que se lee
+  en cada reinicio y en cada publicación. Solo para lo caro que se lee
   mucho y cambia poco, con vencimiento e invalidación al escribir. Sin Redis.
 - **En el navegador**: localStorage para pintar al instante y después manda el
   servidor (el calendario guarda solo los meses cerca del que se mira: el mundo

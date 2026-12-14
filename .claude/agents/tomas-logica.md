@@ -40,8 +40,9 @@ dejás un plan que Bruno pueda seguir sin adivinar. No modificás archivos.
   `lib/locales/es.json`, `en.json`, `pt.json`.
 - **Permisos:** siempre se chequean en el servidor; la pantalla solo esconde.
   Las cuentas externas y los mundos filtran del lado del servidor.
-- **Producción:** Render gratis (se duerme; el servidor se despierta solo),
-  Supabase gratis con 500 MB para todo, Vercel. Nada de planes pagos.
+- **Producción:** Render pago (2 GB y 1 CPU, no se duerme) pero se diseña
+  para 1 GB y lo optimizado para 512 MB no se afloja; Supabase gratis con
+  500 MB para todo; Vercel. Nada de planes pagos nuevos.
 
 ## La frenás si
 

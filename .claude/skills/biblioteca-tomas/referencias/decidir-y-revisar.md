@@ -25,7 +25,8 @@
   <opción> y descartamos <alternativas>, para lograr <calidad>, aceptando
   <costo>».
 - **Qué pesa acá**: seguridad, diseño, que ande rápido y que se use
-  (CONTEXTO.md), dentro de 500 MB, 0,1 CPU, nada pago y repo público.
+  (CONTEXTO.md), dentro de 500 MB de base, 1 GB de memoria (aunque el servidor
+  tenga 2), 1 CPU, nada pago nuevo y repo público.
 - **Puertas de una y de dos vías** (Jeff Bezos, carta a los accionistas de
   2015): la de dos vías se decide rápido y se corrige; la de una vía (migración
   irreversible, borrar datos, romper un contrato, sumar un proveedor), despacio
@@ -77,7 +78,7 @@ consideradas: el «Alcance: qué entra y qué no» del plan es eso.
 ```
 DECISIÓN: <título corto>
 Estado: propuesta | aceptada (Ivan, fecha) | reemplazada por <...>
-Contexto: <qué pasa y qué restricción pesa: 500 MB, 0,1 CPU, repo público...>
+Contexto: <qué pasa y qué restricción pesa: 500 MB de base, 1 GB de memoria, 1 CPU, repo público...>
 Decisión: <qué hacemos>
 Descartadas: <opción — por qué no>
 Consecuencias: <qué mejora, qué empeora, qué queda más difícil, cuándo revisarla>

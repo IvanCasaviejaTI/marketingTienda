@@ -81,7 +81,7 @@ clases propias siguen el estilo de las que ya hay, en castellano (`.campo`,
 | Error | Qué pasó y qué hacer, en criollo, al lado de lo que falló; el aviso rojo flotante solo si no hay otro lugar | El mensaje técnico («Algo salió mal» con el error crudo; el 404 en inglés, H-058) |
 | Sin permiso / otro mundo | Un solo cartel: ícono gris, una frase, «Volver al inicio» (`SinAcceso.tsx`, `FueraDeMundo.tsx`) | Tres carteles distintos y alguno sin salida (H-003) |
 | Mucho contenido | Buscar, paginar, cortar con criterio, nombres largos en dos renglones | Diseñar con tres datos de ejemplo (60 locales sin buscador, H-044) |
-| Servidor dormido | Decir que se está despertando y que puede tardar hasta un minuto (Render gratis) | El logo girando un minuto sin explicación (solo el login lo avisa) |
+| Servidor dormido | Decir que se está despertando y que puede tardar hasta un minuto (el servidor de pruebas, y producción al publicarse) | El logo girando un minuto sin explicación (solo el login lo avisa) |
 
 ### Mantenerlo vivo
 
