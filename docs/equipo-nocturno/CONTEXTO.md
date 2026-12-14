@@ -8,8 +8,9 @@ Uruguay). La construyó Ivan, de marketing digital, trabajando con Claude.
 
 - Backend: FastAPI en `backend/` (migraciones Alembic en `backend/migrations`).
 - Frontend: Next.js en `frontend/` (páginas en `frontend/app/(dashboard)/`).
-- Producción: API en Render (plan gratis), front en Vercel, base Postgres en
-  Supabase (plan gratis: 500 MB para todo).
+- Producción: API en Render (pago desde el 14/12/2026: servidor de 2 GB y
+  1 CPU que no se duerme), front en Vercel (Pro), base Postgres en Supabase
+  (plan gratis: 500 MB para todo).
 - Don Tino: el asistente con IA dentro de la plataforma (usa la API de Claude).
 
 ## Hacia dónde va (Ivan, 15/11/2026)
@@ -78,8 +79,15 @@ en `.claude/skills/recorrido-humano/criterios.md`.
   guardar y avisa, no borra.
 - **Espacio:** la base tiene 500 MB para todo. Lo que guarde datos tiene que
   ser liviano (las imágenes se comprimen en el navegador).
-- **Nada de planes pagos.** No proponer pasar Render o Supabase a pago ni
-  cambiar de proveedor. Solo mejoras que se hagan en el código.
+- **Memoria: se diseña para 1 GB.** El servidor tiene 2 GB, pero el margen es
+  para lo que venga (Ivan, 14/12/2026: «optimizá para 1 giga… no optimices
+  para 2 gigas»). Lo que ya está optimizado para 512 MB no se afloja (tandas,
+  hilos, procesos aparte, Excel en poca memoria), y un trabajo de madrugada
+  que llega a hora no se acelera. Un tope se toca solo por un problema
+  concreto y midiendo.
+- **Nada de planes pagos nuevos.** Render y Vercel ya son pagos; no proponer
+  pasar Supabase a pago, subir de plan ni cambiar de proveedor. Solo mejoras
+  que se hagan en el código.
 - **Vocabulario:** camelCase en todo (hay una prueba que lo controla). Nombres
   textuales de variables (`tipoOferta`, `unidadMoneda`). Nada de jerga en la
   pantalla.
@@ -95,7 +103,8 @@ en `.claude/skills/recorrido-humano/criterios.md`.
 
 - Que el repo sea público, las contraseñas de los logins de los locales, rotar
   claves, que Supabase esté en una cuenta personal. Ivan lo decidió: no se hace.
-- Planes pagos o cambio de proveedor (Render, Supabase, Vercel).
+- Planes pagos nuevos o cambio de proveedor (Supabase a pago, subir Render o
+  Vercel de plan, otro proveedor).
 - Plantillas con opciones para tildar («la agencia ya recibe el pedido como
   debe recibirlo»).
 - Purgas de imágenes de entregas.

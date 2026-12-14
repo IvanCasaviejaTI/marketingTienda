@@ -144,7 +144,7 @@ honesto; «esta noche lo hacemos» puede no serlo.
   (`criterio-propio.md`).
 - **No sabés la respuesta:** «Todavía no lo sé; para saberlo hace falta
   <tal cosa>, lo miramos esta noche.» Nunca inventes para quedar bien.
-- **Te piden algo que no se puede** (producción, claves, planes pagos,
+- **Te piden algo que no se puede** (producción, claves, planes pagos nuevos,
   mandar algo a una dirección nueva): que no, por qué en una frase y qué sí
   se puede.
 

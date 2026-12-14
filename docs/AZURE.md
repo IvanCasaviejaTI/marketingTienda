@@ -49,8 +49,9 @@ configurado (`backend/app/services/email_service.py`). Sin ninguno, la pantalla
 avisa que la recuperación por mail no está activada y que hay que pedirle a
 quien administra una contraseña nueva.
 
-**En Render, por Resend.** El plan gratis de Render no deja salir conexiones
-SMTP (15/11/2026: Zoho respondía desde una PC y desde Render se colgaba) y la
+**En Render, por Resend.** El servidor gratis de Render no dejaba salir conexiones
+SMTP (15/11/2026: Zoho respondía desde una PC y desde Render se colgaba; desde
+el 14/12/2026 el servidor es pago y se podría, pero Resend anda) y la
 cuenta de SendGrid se quedó sin crédito. Resend manda por su API web, igual
 que Tuki: `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` (secreto) y `EMAIL_FROM`
 con una dirección de un dominio verificado en Resend. Gratis hasta 3.000
@@ -614,7 +615,7 @@ migraciones y borre archivos (`backend/app/core/config.py:66-81`).
   lo reconoce (`backend/app/api/routes/auth.py:79`), y el bloqueo de cuentas
   por intentos fallidos no depende de la IP. No es nuevo, pero conviene
   corregirlo aprovechando la migración.
-- **Memoria.** En Render (512 MB) el backend ya se cayó por falta de memoria
+- **Memoria.** En Render (512 MB hasta el 14/12/2026; hoy 2 GB, diseñando para 1 GB) el backend ya se cayó por falta de memoria
   generando cenefas (`backend/app/services/cenefas/jobs.py:41-43`). El Bicep le
   da 2 GB y 1 núcleo. Hay que mirarlo las primeras semanas.
 - **Buscador de precios desde otra IP** (lista de verificación, paso 5).

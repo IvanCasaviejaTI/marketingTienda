@@ -14,7 +14,8 @@ pytest. Ejemplo de referencia: `backend/app/api/routes/adjuntos.py` y su servici
 
 ## async/await sin trabar el servidor
 
-En Render gratis hay una sola CPU (comentario en `cenefas_convertidor.py`).
+En Render hay una sola CPU y un solo proceso (comentario en `cenefas_convertidor.py`);
+el servidor tiene 2 GB pero se diseña para 1 GB.
 Un `async def` que hace algo pesado sin soltar el loop deja al proceso sin
 atender a nadie: ni la pregunta del calendario cada 15 s, ni `/health`.
 
