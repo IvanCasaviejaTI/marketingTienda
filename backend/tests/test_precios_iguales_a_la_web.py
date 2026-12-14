@@ -389,13 +389,14 @@ def test_la_muestra_es_de_la_sucursal_de_referencia_y_de_a_15():
 def test_el_scrapeo_deja_la_muestra_al_lado_del_jsonl(tmp_path):
     """Así el control no vuelve a leer el JSONL (GDU son ~5 millones de filas)."""
     salida = st.Salida(tmp_path, "GDU")
+    # Los lunes GDU trae solo Maldonado: la referencia es Disco 105 y Devoto 3009 (veredicto_scrapeo.py).
     for i in range(40):
-        for cadena, suc in (("Disco", "101"), ("Disco", "102"), ("Devoto", "3001")):
+        for cadena, suc in (("Disco", "105"), ("Disco", "108"), ("Devoto", "3009")):
             salida.fila(**_fila(cadena, str(i), 100.0 + i, suc))
     salida.cerrar()
     guardada = json.loads(vp.archivo_de_muestra(tmp_path, "GDU").read_text(encoding="utf-8"))
     assert guardada["vistas"] == {"Disco": 40, "Devoto": 40}
-    assert {f["sucursal_id"] for f in guardada["filas"]["Disco"]} == {"101"} and len(guardada["filas"]["Devoto"]) == 15
+    assert {f["sucursal_id"] for f in guardada["filas"]["Disco"]} == {"105"} and len(guardada["filas"]["Devoto"]) == 15
     # Una corrida cortada no deja muestra (queda la del JSONL anterior).
     otra = st.Salida(tmp_path, "Pigalle")
     otra.fila(**_fila("Pigalle", "1", 10.0))
