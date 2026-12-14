@@ -144,3 +144,48 @@ try:
     print("colección 788: HTTP", r.status_code, "| resources:", r.headers.get("resources"))
 except Exception as e:  # noqa: BLE001
     print("EL DORADO ERROR", type(e).__name__, e)
+
+print("\n################ 5. SIMULACIÓN DE CARRITO (la que ya usa el chequeo diario): promos por producto")
+try:
+    from app.services.scraper import por_codigo as P
+    ses = requests.Session()
+    ses.headers.update(UA)
+    # SKUs con descuento: los del buscador de cada cadena que vienen con precio de lista mayor
+    muestras = {}
+    try:
+        j = T._fetch(T._build_url(["almacen"], first=50))
+        edges = (((j or {}).get("data") or {}).get("search") or {}).get("products", {}).get("edges") or []
+        muestras["Ta-Ta"] = [e["node"].get("sku") for e in edges if e["node"].get("sku")][:40]
+    except Exception as e:  # noqa: BLE001
+        print("Ta-Ta muestra ERROR", e)
+    try:
+        r = requests.get("https://www.eldorado.com.uy/_v/api/intelligent-search/product_search/",
+                         params={"query": "oferta", "count": 40}, headers=UA, timeout=20)
+        ids = []
+        for p in r.json().get("products") or []:
+            for it in p.get("items") or []:
+                if it.get("itemId"):
+                    ids.append(it["itemId"])
+        muestras["ElDorado"] = ids[:40]
+    except Exception as e:  # noqa: BLE001
+        print("El Dorado muestra ERROR", e)
+    for cadena, skus in muestras.items():
+        v = P._VTEX[cadena]
+        seller = next(iter(v.sucursales))
+        r = ses.post(f"{v.base}/api/checkout/pub/orderForms/simulation", params={"sc": v.canal},
+                     json={"items": [{"id": s, "quantity": 1, "seller": seller} for s in skus], "country": "URY"},
+                     timeout=30)
+        j = r.json()
+        print(f"=== {cadena} (vendedor {seller}): HTTP {r.status_code}, {len(j.get('items') or [])} ítems")
+        print("claves respuesta:", list(j.keys()))
+        rab = (j.get("ratesAndBenefitsData") or {}).get("rateAndBenefitsIdentifiers") or []
+        print("promociones del carrito (ratesAndBenefitsData):", len(rab))
+        for x in rab[:25]:
+            print("  ", json.dumps({k: x.get(k) for k in ("id", "name", "description", "featured", "matchedParameters")}, ensure_ascii=False)[:400])
+        con = [it for it in j.get("items") or [] if it.get("priceTags")]
+        print("ítems con priceTags:", len(con))
+        for it in con[:6]:
+            print("  ", it.get("id"), "| precio", it.get("price"), "| lista", it.get("listPrice"), "| venta", it.get("sellingPrice"),
+                  "| priceTags", json.dumps(it.get("priceTags"), ensure_ascii=False)[:500])
+except Exception as e:  # noqa: BLE001
+    print("SIMULACIÓN ERROR", type(e).__name__, e)
