@@ -752,7 +752,9 @@ def cambio_de_moneda(moneda_anterior: str | None, moneda_nueva: str | None) -> b
 
 def aviso_sin_ia(nombre: str, tienda: str, precio_anterior: float, moneda_anterior: str | None,
                  precio_nuevo: float, moneda_nueva: str | None) -> str:
-    """El aviso de la campanita cuando la IA no contestó. Pura.
+    """El aviso de la campanita de un cambio de precio: una frase fija, sin IA
+    (Ivan, 15/12/2026: la frase de Doña Tina costaba ~US$ 15 por mes y no
+    agregaba nada). Pura.
 
     Cada precio con su moneda: antes el de antes llevaba el símbolo de la
     nueva («U$S22099.00 a U$S539.00» eran 22.099 pesos y 539 dólares)."""
@@ -761,53 +763,3 @@ def aviso_sin_ia(nombre: str, tienda: str, precio_anterior: float, moneda_anteri
         return (f"{nombre} ({tienda}) cambió de moneda: estaba a {antes} y ahora está a {ahora} "
                 f"(en {nombre_de_moneda(moneda_nueva)}).")
     return f"{nombre} ({tienda}) cambió de {antes} a {ahora}."
-
-
-async def explicar_cambio_precio(
-    tienda: str, nombre: str, precio_anterior: float, precio_nuevo: float, moneda: str,
-    db=None, user_id=None, moneda_anterior: str | None = None,
-) -> str:
-    """Frase corta para la notificación de un producto seguido en una lista
-    de monitoreo — un solo call barato, no un debate. Usado por
-    watchlist_service.py cuando el chequeo diario detecta un precio distinto.
-
-    `moneda` es la del precio nuevo; `moneda_anterior`, la del de antes (sin
-    ella, la misma). Si cambió de moneda no hay porcentaje: pesos y dólares
-    no son el mismo número (de $22099 a U$S539 no es «-97,6 %»)."""
-    moneda_anterior = moneda_anterior or moneda
-    antes, ahora = precio_con_moneda(precio_anterior, moneda_anterior), precio_con_moneda(precio_nuevo, moneda)
-    if cambio_de_moneda(moneda_anterior, moneda):
-        detalle = (
-            f"Precio anterior: {antes} (en {nombre_de_moneda(moneda_anterior)})\n"
-            f"Precio nuevo: {ahora} (en {nombre_de_moneda(moneda)})\n"
-            f"Cambió de moneda: pesos y dólares no se comparan. No digas que subió ni que bajó, ni cuánto "
-            f"(nada de porcentajes): decí que ahora está en {nombre_de_moneda(moneda)}.\n\n"
-        )
-    else:
-        variacion_pct = (precio_nuevo - precio_anterior) / precio_anterior * 100 if precio_anterior else 0.0
-        detalle = f"Precio anterior: {antes}\nPrecio nuevo: {ahora} ({variacion_pct:+.1f}%)\n\n"
-    prompt = (
-        f"Detectaste un cambio de precio en un producto que el usuario tiene en una lista de monitoreo:\n"
-        f"Cadena monitoreada (competencia, NO Tienda Inglesa): {tienda}\n"
-        f"Producto: {nombre}\n"
-        f"{detalle}"
-        f"Escribí UNA sola frase corta (para una notificación, no un párrafo) avisándole del cambio, "
-        f"en tu voz. Mencioná el nombre del producto, los dos precios (cada uno con su símbolo, tal cual "
-        f"están arriba), y la cadena — que es "
-        f"literalmente \"{tienda}\", tal cual está escrita arriba. No la reemplaces por ninguna otra."
-    )
-    content, in_tok, out_tok = await _ask_claude(
-        # Sin DONA_TINA_BASE completo a propósito: ese system prompt te ubica
-        # como "el asistente de Tienda Inglesa" — en un prompt tan corto como
-        # este, Claude terminaba mencionando "Tienda Inglesa" como si fuera la
-        # cadena del cambio de precio, en vez de la competencia real (ver
-        # tienda arriba). Acá alcanza con la voz/tono de Doña Tina, sin el
-        # anclaje de identidad que causaba la confusión.
-        "Sos Doña Tina, una asistente que habla en primera persona, en español rioplatense, "
-        "directo y útil. Nunca mencionás que sos un modelo de lenguaje. "
-        "Tu tarea ahora: redactar una notificación de un solo cambio de precio de la competencia.",
-        prompt,
-        max_tokens=150,
-    )
-    await _log_uso(db, user_id, _ASK_CLAUDE_META, in_tok, out_tok)
-    return content.strip()

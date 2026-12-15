@@ -12,7 +12,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import case, func, inspect, literal, or_, select, update
+from sqlalchemy import case, delete, func, inspect, literal, or_, select, update
 
 from app.core import aparte
 from app.core.config import settings
@@ -90,6 +90,20 @@ EN_PROCESO_APARTE = True   # las pruebas con base lo apagan: corren la tanda ac�
 TRABAJO = "app.jobs.chequeo_de_precios"
 _TOPE_TANDA_S = 30 * 60
 _GDU = ("Disco", "Devoto", "Geant")
+# Las cadenas que muestran en dólares pasando sus pesos con la cotización de su
+# sitio (scraper/cotizaciones.py; GDU con la suya, gdu_rest.tasas_gdu): sin esa
+# cotización, lo que venden en dólares llega en pesos. El nombre del ítem y el
+# de la cotización.
+_COTIZACION_DEL_SITIO = {"Ta-Ta": "Ta-Ta", "El Dorado": "ElDorado", "ElDorado": "ElDorado",
+                         "CoverCompany": "CoverCompany"}
+# Un cambio de moneda que vale lo mismo (Ivan, 15/12/2026): de U$S 3 a $ 121
+# con el dólar a 40,4 no es un cambio de precio. Hasta 3 % de diferencia en
+# pesos es el mismo precio (el redondeo de cada sitio): se guarda sin aviso.
+TOLERANCIA_MONEDA = 0.03
+# Los avisos de precio de la campanita se borran a los 30 días (Ivan,
+# 15/12/2026): eran 54.000 renglones, casi todos sin leer. El historial de
+# precios de cada producto no se toca.
+DIAS_DE_LOS_AVISOS = 30
 # Entre tanda y tanda, si está corriendo el scrapeo de las campañas o el de los
 # precios de los lunes, el chequeo espera (las dos cosas juntas no entran en la
 # memoria del servidor); el mail del resumen espera con él.
@@ -261,17 +275,43 @@ async def chequear_por_lotes(items: list[WatchlistItem]) -> dict[int, ProductRec
     return salida
 
 
-def _cotizacion_gdu_disponible() -> bool:
-    """Si hay cotización del sitio de GDU para pasar a dólares (la del día o la
-    última que se calculó). Bloqueante: la primera vez puede leer el sitio."""
-    from app.services.scraper import gdu_rest
-    from app.services.scraper.live_search import _DATA_DIR
+def _tasa_del_sitio(tienda: str) -> float | None:
+    """La cotización con la que `tienda` pasa a dólares sus precios en pesos
+    (la del día o la última que se calculó), o None: si no la tiene o si la
+    cadena no pasa a dólares con una cotización. Bloqueante: la primera vez
+    puede leer el sitio."""
+    from app.services.scraper import cotizaciones
 
     try:
-        return gdu_rest.tasas_gdu(_DATA_DIR) is not None
+        if tienda in _GDU:
+            from app.services.scraper import gdu_rest
+            from app.services.scraper.live_search import _DATA_DIR
+
+            tasas = gdu_rest.tasas_gdu(_DATA_DIR)
+            valor = tasas and (tasas.por_cadena.get(tienda) or tasas.por_cadena.get("*"))
+        elif tienda in _COTIZACION_DEL_SITIO:
+            valor = cotizaciones.tasa(_COTIZACION_DEL_SITIO[tienda])
+        else:
+            return None
     except Exception as exc:  # noqa: BLE001
-        logger.warning("watchlist: no se pudo ver la cotización de GDU — %s", exc)
+        logger.warning("watchlist: no se pudo ver la cotización de %s — %s", tienda, exc)
+        return None
+    return float(valor) if cotizaciones.es_valida(valor) else None
+
+
+def vale_lo_mismo(precio_a: float, moneda_a: str | None, precio_b: float, moneda_b: str | None,
+                  tasa: float | None) -> bool:
+    """Si dos precios en monedas distintas son el mismo precio con la
+    cotización del sitio (hasta TOLERANCIA_MONEDA de diferencia en pesos).
+    Sin cotización, no se sabe: False. Pura."""
+    if not tasa or not precio_a or not precio_b:
         return False
+
+    def en_pesos(precio: float, moneda: str | None) -> float:
+        return precio * tasa if moneda == "USD" else precio
+
+    a, b = en_pesos(precio_a, moneda_a), en_pesos(precio_b, moneda_b)
+    return abs(a - b) <= TOLERANCIA_MONEDA * max(a, b)
 
 
 async def _procesar_item(db, item: WatchlistItem) -> None:
@@ -323,16 +363,27 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
     if encontrado.precio == precio_anterior and encontrado.moneda == moneda_anterior:
         return  # sin cambios
 
-    if (item.tienda in _GDU and moneda_anterior == "USD" and encontrado.moneda != "USD"
-            and not await asyncio.to_thread(_cotizacion_gdu_disponible)):
-        # Sin la cotización del sitio (no contestó, y después de un reinicio no
-        # queda la guardada), la API de GDU da en pesos lo que la web vende en
-        # dólares: no es un cambio de la cadena. El 12/12/2026 eso pasó a pesos
-        # ~1.700 productos (U$S 3 → $ 121) y al otro día volvieron, con avisos
-        # falsos las dos veces. Se deja el último precio.
-        logger.info("watchlist: item %s (%s) vino en pesos sin la cotización de GDU: queda en dólares",
-                    getattr(item, "id", None), item.tienda)
-        return
+    from app.services import dona_tina_precios
+
+    cambio_de_moneda = dona_tina_precios.cambio_de_moneda(moneda_anterior, encontrado.moneda)
+    tasa = None
+    if cambio_de_moneda and (item.tienda in _GDU or item.tienda in _COTIZACION_DEL_SITIO):
+        tasa = await asyncio.to_thread(_tasa_del_sitio, item.tienda)
+        if tasa is None and moneda_anterior == "USD":
+            # Sin la cotización del sitio (no contestó, y después de un
+            # reinicio no queda la guardada), lo que la web vende en dólares
+            # llega en pesos: no es un cambio de la cadena. El 12/12/2026 eso
+            # pasó a pesos ~1.700 productos de GDU (U$S 3 → $ 121) y al otro
+            # día volvieron, con avisos falsos las dos veces. Se deja el último
+            # precio.
+            logger.info("watchlist: item %s (%s) vino en pesos sin la cotización del sitio: queda en dólares",
+                        getattr(item, "id", None), item.tienda)
+            return
+        if precio_anterior is not None and vale_lo_mismo(precio_anterior, moneda_anterior, encontrado.precio,
+                                                         encontrado.moneda, tasa):
+            # La ida y vuelta de pesos a dólares que es el mismo precio: se
+            # guarda (precio, moneda e historial) sin aviso.
+            corregir = True
 
     if precio_anterior is None or corregir:
         # Volvió a estar cargado en su sucursal (no hay con qué compararlo) o
@@ -343,7 +394,7 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
                                         sucursal_id=item.sucursal_id))
         return
 
-    if encontrado.moneda == moneda_anterior:
+    if not cambio_de_moneda:
         tipo = "precio_sube" if encontrado.precio > precio_anterior else "precio_baja"
     else:
         tipo = "precio_cambio"  # cambió la moneda — no comparable numéricamente
@@ -358,8 +409,7 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
     item.precio_actual = encontrado.precio
     item.moneda = encontrado.moneda
 
-    # user_id vive en Watchlist, no en WatchlistItem — se resuelve antes de
-    # pedirle la explicación a la IA para poder loguear el uso a nombre del dueño.
+    # user_id vive en Watchlist, no en WatchlistItem.
     wl_result = await db.execute(select(Watchlist).where(Watchlist.id == item.watchlist_id))
     wl = wl_result.scalar_one_or_none()
     if not wl:
@@ -370,7 +420,7 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
     # cada colaborador recibe "como si fuera suya" (mismo watchlist_item_id).
     # Menos a quien apagó los avisos de la lista o de ese producto (Ivan,
     # 08/12/2026, ver avisos_de_listas): sin aviso no hay renglón en el mail
-    # del resumen. Si no le llega a nadie, ni se le pide la frase a la IA.
+    # del resumen.
     shares_result = await db.execute(select(WatchlistShare.user_id).where(WatchlistShare.watchlist_id == wl.id))
     destinatarios = await avisos_de_listas.quienes_quieren(
         db, wl.id, getattr(item, "relacion_id", None), {wl.user_id, *shares_result.scalars().all()},
@@ -378,19 +428,12 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
     if not destinatarios:
         return
 
-    # Cada precio con su moneda: si pasó de pesos a dólares, sin «subió» ni
-    # «bajó» ni porcentaje (ver dona_tina_precios.explicar_cambio_precio).
-    from app.services import dona_tina_precios
-    try:
-        mensaje = await dona_tina_precios.explicar_cambio_precio(
-            item.tienda, item.nombre, precio_anterior, encontrado.precio, encontrado.moneda,
-            db=db, user_id=wl.user_id, moneda_anterior=moneda_anterior,
-        )
-    except Exception as exc:
-        logger.warning("watchlist: fallo generando explicación IA para item %s — %s", item.id, exc)
-        mensaje = dona_tina_precios.aviso_sin_ia(
-            item.nombre, item.tienda, precio_anterior, moneda_anterior, encontrado.precio, encontrado.moneda,
-        )
+    # Una frase fija, sin IA (Ivan, 15/12/2026: eran ~US$ 15 por mes en
+    # frases de Doña Tina). Cada precio con su moneda: si pasó de pesos a
+    # dólares, sin «subió» ni «bajó» ni porcentaje.
+    mensaje = dona_tina_precios.aviso_sin_ia(
+        item.nombre, item.tienda, precio_anterior, moneda_anterior, encontrado.precio, encontrado.moneda,
+    )
 
     for user_id in sorted(destinatarios):
         db.add(Notificacion(
@@ -626,6 +669,18 @@ async def _execute_check(desde: datetime | None = None) -> bool:
             await db.commit()
             if finalizadas.rowcount:
                 logger.info("watchlist_check: %d lista(s) pasaron a finalizada por vencimiento", finalizadas.rowcount)
+
+            # Los avisos de precio de la campanita, a los 30 días se borran
+            # (el historial de precios queda).
+            viejos = await db.execute(
+                delete(Notificacion)
+                .where(Notificacion.tipo.in_(avisos_por_mail.TIPOS_PRECIOS),
+                       Notificacion.created_at < datetime.now(timezone.utc) - timedelta(days=DIAS_DE_LOS_AVISOS))
+            )
+            await db.commit()
+            if viejos.rowcount:
+                logger.info("watchlist_check: %d aviso(s) de precio de más de %d días borrados",
+                            viejos.rowcount, DIAS_DE_LOS_AVISOS)
 
             # Listas finalizadas dejan de scrapear/notificar — ver el estado
             # como un pausar, no un borrar (el historial de precios sigue

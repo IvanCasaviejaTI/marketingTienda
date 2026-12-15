@@ -4,8 +4,8 @@ quiero»). Ver app/services/avisos_de_listas.py.
 
 Primero sin base: la regla (lo del producto manda sobre lo de la lista; sin
 elegir nada, avisa como siempre) y el chequeo, con una base de mentira: a
-quien lo apagó no le llega, y si no le llega a nadie ni se le pide la frase
-a Doña Tina, pero el precio se guarda igual.
+quien lo apagó no le llega, y si no le llega a nadie ni se arma el aviso,
+pero el precio se guarda igual.
 
 Después, con una base Postgres (TEST_DATABASE_URL; sin eso se saltea), de
 punta a punta: las campanitas por la API (de cada persona, también en una
@@ -90,17 +90,25 @@ class _BaseDeMentira:
 
 
 @pytest.fixture
-def doña_tina(monkeypatch):
+def frases(monkeypatch):
+    """Los avisos que se armaron (el nombre del producto: una frase por cambio,
+    la misma para todos los que lo reciben). Es una frase fija: si algo le
+    pidiera a la IA, la prueba falla (Ivan, 15/12/2026)."""
     from app.services import dona_tina_precios
 
-    pedidos = []
+    armadas = []
+    original = dona_tina_precios.aviso_sin_ia
 
-    async def explicar(tienda, nombre, *args, **kwargs):
-        pedidos.append(nombre)
-        return f"{nombre} cambió de precio en {tienda}."
+    def aviso(nombre, *args, **kwargs):
+        armadas.append(nombre)
+        return original(nombre, *args, **kwargs)
 
-    monkeypatch.setattr(dona_tina_precios, "explicar_cambio_precio", explicar)
-    return pedidos
+    async def sin_ia(*a, **kw):
+        raise AssertionError("el aviso de un cambio de precio no usa la IA")
+
+    monkeypatch.setattr(dona_tina_precios, "aviso_sin_ia", aviso)
+    monkeypatch.setattr(dona_tina_precios, "_ask_claude", sin_ia)
+    return armadas
 
 
 def _cambia(db, relacion_id=None, precio=90.0):
@@ -112,20 +120,20 @@ def _cambia(db, relacion_id=None, precio=90.0):
     return item
 
 
-def test_sin_elegir_nada_le_llega_al_dueño_y_a_los_compartidos(doña_tina):
+def test_sin_elegir_nada_le_llega_al_dueño_y_a_los_compartidos(frases):
     db = _BaseDeMentira(dueño=10, compartida_con=[20, 30], preferencias=[])
     _cambia(db)
     assert db.avisados() == [10, 20, 30]
-    assert doña_tina == ["Coca-Cola 2 L"]  # una sola frase para todos
+    assert frases == ["Coca-Cola 2 L"]  # una sola frase para todos
 
 
-def test_quien_apaga_la_lista_no_recibe_y_los_demas_si(doña_tina):
+def test_quien_apaga_la_lista_no_recibe_y_los_demas_si(frases):
     db = _BaseDeMentira(dueño=10, compartida_con=[20], preferencias=[(10, None, False)])
     _cambia(db)
     assert db.avisados() == [20]
 
 
-def test_el_producto_manda_sobre_la_lista(doña_tina):
+def test_el_producto_manda_sobre_la_lista(frases):
     # El dueño apagó la lista pero dejó prendido este producto; la colega
     # dejó la lista prendida y apagó este producto. Lo de otro producto no cuenta.
     preferencias = [(10, None, False), (10, 5, True), (20, 5, False), (20, 6, False), (30, 6, False)]
@@ -134,11 +142,11 @@ def test_el_producto_manda_sobre_la_lista(doña_tina):
     assert db.avisados() == [10, 30]
 
 
-def test_si_no_le_llega_a_nadie_no_se_le_pregunta_a_doña_tina_pero_el_precio_se_guarda(doña_tina):
+def test_si_no_le_llega_a_nadie_no_se_arma_el_aviso_pero_el_precio_se_guarda(frases):
     db = _BaseDeMentira(dueño=10, compartida_con=[20], preferencias=[(10, None, False), (20, 5, False)])
     item = _cambia(db, relacion_id=5, precio=80.0)
     assert db.avisados() == []
-    assert doña_tina == []
+    assert frases == []
     assert item.precio_actual == 80.0 and item.ultimo_chequeo is not None
     assert [type(a) for a in db.agregados] == [Historial] and db.agregados[0].precio == 80.0
 
@@ -277,7 +285,7 @@ def _de(listas, lista):
 
 
 @con_base
-def test_cada_uno_elige_sus_avisos_y_el_chequeo_y_el_mail_le_hacen_caso(doña_tina, monkeypatch):
+def test_cada_uno_elige_sus_avisos_y_el_chequeo_y_el_mail_le_hacen_caso(frases, monkeypatch):
     monkeypatch.setattr(apm, "_PAUSA_ENTRE_MAILS", 0)
     apm.chequeo_de_precios(False)
 
@@ -331,7 +339,7 @@ def test_cada_uno_elige_sus_avisos_y_el_chequeo_y_el_mail_le_hacen_caso(doña_ti
             (d.item_galletitas.id, d.santi.id),                             # la otra lista, como siempre
         ])
         assert coca.precio_actual == 90.0       # la Coca no avisa a nadie, pero el precio se guardó
-        assert "Coca-Cola 2 L Ta-Ta" not in doña_tina
+        assert "Coca-Cola 2 L" not in frases
 
         # El mail del resumen: un renglón por aviso, sin los apagados.
         enviados = {}
