@@ -120,3 +120,21 @@ def test_el_circuito_de_un_pedido_de_cambio():
             "pr": "https://github.com/IvanCasaviejaTI/marketingTienda/pull/999", "estado": "para_ivan"})
         assert r.status_code == 200 and r.json()["pr"].endswith("/pull/999")
     correr(prueba)
+
+
+def test_la_0116_cambia_la_regla_de_la_base_con_todos_los_estados():
+    """La 0114 dejó una regla en la base (ck_pizarra_estado) con solo los tres de antes: sin
+    cambiarla, el primer plan daba error (lo encontraron las pruebas con base)."""
+    import importlib.util
+    import pathlib
+
+    from app.models.pizarra_escuadron import ESTADOS
+
+    ruta = pathlib.Path(__file__).resolve().parents[1] / "migrations" / "versions" / "0116_pedidos_de_cambios.py"
+    spec = importlib.util.spec_from_file_location("m0116", ruta)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    assert m.ESTADOS == ESTADOS
+    assert m._regla(m.ESTADOS) == ("estado IN ('anotado', 'plan_listo', 'aprobado', 'en_curso', 'para_ivan', "
+                                   "'hecho', 'descartado')")
+    assert "ck_pizarra_estado" in ruta.read_text(encoding="utf-8")
