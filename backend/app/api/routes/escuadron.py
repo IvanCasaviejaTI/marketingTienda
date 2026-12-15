@@ -57,7 +57,7 @@ from app.core.database import get_db
 from app.core.deps import require_permission
 from app.core.rate_limit import limiter
 from app.models.user import User
-from app.services import escuadron, escuadron_archivo, guia, ia_cliente
+from app.services import escuadron, escuadron_archivo, escuadron_mundo, guia, ia_cliente
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/escuadron", tags=["escuadron"])
@@ -141,10 +141,14 @@ async def oficina(
     """Los ocho y qué está haciendo cada uno, y si se les puede hablar."""
     ahora = escuadron.hora_de_ahora()
     estados = await escuadron.leer_estados(db, ahora)
+    # Lo que decide cada uno cuando no trabaja (dónde está, qué hace y lo que viene): lo dibuja el navegador.
+    mundo = escuadron_mundo.mundo_de_ahora(estados, ahora)
     tope = max(0, settings.ESCUADRON_POR_DIA_Y_PERSONA)
     usados = await escuadron.usos_de_hoy(db, current_user.id) if tope else 0
     return {
-        "integrantes": [_como_json(i, estados[i.clave]) for i in escuadron.INTEGRANTES],
+        "integrantes": [{**_como_json(i, estados[i.clave]), "mundo": mundo.get(i.clave)}
+                        for i in escuadron.INTEGRANTES],
+        "ahora": ahora.isoformat(),
         "almuerzo": escuadron.es_almuerzo(ahora),
         "archivo_total": await escuadron_archivo.total(db, escuadron_archivo.ve_correos(current_user)),
         "chat": {

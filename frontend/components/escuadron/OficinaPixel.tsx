@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lienzo } from '@/lib/escuadron/pintor'
 import {
-  ALTO, ANCHO, ARCHIVO, esDeNoche, esHoraDeAlmorzar, minutosEnMontevideo, pintarOficina, quienEstaEn, type Caja, type EnLaOficina,
+  ALTO, ANCHO, ARCHIVO, esDeNoche, esHoraDeAlmorzar, minutosEnMontevideo, pintarOficina, quienEstaEn, ubicar, type Caja,
+  type EnLaOficina,
 } from '@/lib/escuadron/escena'
+import { enElMundo, type MundoDe } from '@/lib/escuadron/mundo'
 
 /**
  * Un cuadro cada 33 ms (30 por segundo): los que caminan avanzan un pixel por
@@ -34,12 +36,18 @@ function prefiereQuieto(): boolean {
  * la pared marca la hora de acá, lo que entregaron queda en su escritorio y la
  * biblioteca se toca para abrir el archivo del Escuadrón (`onArchivo`).
  *
+ * El mundo (15/12/2026): cuando no trabajan, cada uno decide qué hacer (lo
+ * decide el servidor, así todos ven lo mismo: lib/escuadron/mundo.ts) y acá
+ * se dibuja dónde está y el camino cuando va de un lado a otro.
+ *
  * Para el lector de pantalla y el teclado está la lista de la página (con un
  * botón por integrante y otro para el archivo): el dibujo es una imagen con
  * su descripción.
  */
 export default function OficinaPixel({
   integrantes,
+  mundos,
+  desfase = 0,
   elegido,
   resaltado,
   descripcion,
@@ -48,6 +56,10 @@ export default function OficinaPixel({
   onArchivo,
 }: {
   integrantes: EnLaOficina[]
+  /** Lo que decidió cada uno en el mundo del servidor (sin esto, los paseos de siempre). */
+  mundos?: Readonly<Record<string, MundoDe | null>>
+  /** Cuánto va adelantado el reloj del servidor respecto del de acá, en milisegundos. */
+  desfase?: number
   /** Con quién se está hablando. */
   elegido: string | null
   /** El de la lista que tiene el foco o el mouse. */
@@ -82,12 +94,12 @@ export default function OficinaPixel({
   }, [])
 
   // El dibujo: un cuadro cada 33 ms, solo si cambió el cuadro o los datos.
-  const datos = useRef({ integrantes, elegido, resaltado: resaltado ?? encima })
+  const datos = useRef({ integrantes, mundos, desfase, elegido, resaltado: resaltado ?? encima })
   const version = useRef(0)
   useEffect(() => {
-    datos.current = { integrantes, elegido, resaltado: resaltado ?? encima }
+    datos.current = { integrantes, mundos, desfase, elegido, resaltado: resaltado ?? encima }
     version.current++
-  }, [integrantes, elegido, resaltado, encima])
+  }, [integrantes, mundos, desfase, elegido, resaltado, encima])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -109,8 +121,12 @@ export default function OficinaPixel({
       if (clave !== ultimo) {
         ultimo = clave
         const d = datos.current
+        // Con el mundo del servidor, cada uno donde decidió estar (si prefiere menos movimiento, sin caminar).
+        const lugares = d.mundos
+          ? enElMundo(ubicar(d.integrantes, almuerzo), d.mundos, Date.now() + d.desfase, !quieto)
+          : null
         cajasRef.current = pintarOficina(lienzo, d.integrantes, {
-          t: cuadro * CUADRO_MS, noche, almuerzo, minutos, elegido: d.elegido,
+          t: cuadro * CUADRO_MS, noche, almuerzo, minutos, elegido: d.elegido, lugares,
           resaltado: d.resaltado === ARCHIVO ? null : d.resaltado, archivoResaltado: d.resaltado === ARCHIVO,
         })
         imagen.data.set(lienzo.datos)

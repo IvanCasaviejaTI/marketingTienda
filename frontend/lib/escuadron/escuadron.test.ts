@@ -12,9 +12,10 @@ import {
 } from './arte'
 import {
   ALTO, ANCHO, ARCHIVO, PASEOS, VELOCIDAD, enMovimiento, esDeNoche, esHoraDeAlmorzar, escritorioDe, largoDelCamino, minutosEnMontevideo,
-  pintarOficina, pintarRetrato, quienEstaEn, ubicar,
+  leTocaHablar, pintarOficina, pintarRetrato, quienEstaEn, ubicar,
   type EnLaOficina, type Lugar,
 } from './escena'
+import { ESPACIOS, PASILLOS, camino, enElMundo, largo, queHace, type MundoDe } from './mundo'
 import {
   DICHOS, MAX_HISTORIAL, MAX_MENSAJE, bloquesDeTexto, dichoDeError, fuentesValidas, historialParaElServidor, leerEventos, leerRespuesta,
   nombreDePila, saludo, sinMarkdown, type LectorDeBytes, type Mensaje,
@@ -425,6 +426,62 @@ try { pintarRetrato(deNadie, 'nadie') } catch { tiroRetrato = true }
 ok('el retrato de alguien que no está no tira', !tiroRetrato)
 
 // ---------------------------------------------------------------------------
+console.log('El mundo (lo que decide cada uno)')
+{
+  const t0 = Date.parse('2026-12-16T13:00:00Z')
+  const iso = (ms: number) => new Date(ms).toISOString()
+  // Los caminos: derechos, por los pasillos y, entre pasillos distintos, por el del medio.
+  for (const [a, b] of [['cafetera', 'puf_azul'], ['cartas_1', 'ventana_1'], ['escritorio_5', 'charla_3'], ['sillon_izq', 'biblioteca_2']]) {
+    const c = camino(ESPACIOS[a], ESPACIOS[b])
+    const derecho = c.every((p, i) => i === 0 || p[0] === c[i - 1][0] || p[1] === c[i - 1][1])
+    ok(`de ${a} a ${b}: tramos derechos`, derecho, JSON.stringify(c))
+    const enPasillo = c.slice(1, -1).every(p => (Object.values(PASILLOS) as number[]).includes(p[1]) || p[0] === PASILLOS.medio
+      || c.indexOf(p) === 1 || c.indexOf(p) === c.length - 2)
+    ok(`de ${a} a ${b}: por los pasillos`, enPasillo, JSON.stringify(c))
+  }
+  igual('de un lugar a sí mismo no se camina', largo(camino(ESPACIOS.cafetera, ESPACIOS.cafetera)), 0)
+  ok('cada rincón queda adentro de la oficina', Object.values(ESPACIOS).every(e => e.x >= 0 && e.x + ANCHO_PERSONAJE <= ANCHO && e.y >= 0 && e.y < ALTO))
+
+  // Va de la cafetera al puf: al salir camina, al rato llegó (con la taza en la mano mientras camina).
+  const mundo: MundoDe = {
+    pasos: [
+      { desde: iso(t0 - 60000), rincon: 'cafetera', actividad: 'cafe', con: '', viene_de: 'puf_azul' },
+      { desde: iso(t0), rincon: 'puf_azul', actividad: 'leyendo', con: '', viene_de: 'cafetera' },
+    ],
+    que: 'Leyendo en el puf',
+  }
+  const ubicados = ubicar(todos('descansando'))
+  const recien = enElMundo(ubicados, { sofia: mundo }, t0 + 1000).sofia
+  igual('recién salió: camina con la taza', [recien.pose, recien.lleva], ['caminando', 'taza'])
+  const tarda = largo(camino(ESPACIOS.cafetera, ESPACIOS.puf_azul)) / VELOCIDAD * 1000
+  const llego = enElMundo(ubicados, { sofia: mundo }, t0 + tarda + 1000).sofia
+  igual('al rato llegó al puf, leyendo', [llego.rincon, llego.actividad, llego.x], ['puf_azul', 'leyendo', ESPACIOS.puf_azul.x])
+  igual('sin caminar (menos movimiento), aparece donde va', enElMundo(ubicados, { sofia: mundo }, t0 + 1000, false).sofia.rincon, 'puf_azul')
+  igual('antes de que empiece lo de después, sigue en lo de antes', enElMundo(ubicados, { sofia: mundo }, t0 - 1).sofia.rincon, 'cafetera')
+  igual('sin mundo, donde lo puso ubicar', enElMundo(ubicados, {}, t0).martina, ubicados.martina)
+  igual('un rincón que no existe acá: donde lo puso ubicar',
+    enElMundo(ubicados, { sofia: { pasos: [{ desde: iso(t0), rincon: 'luna', actividad: 'x' }] } }, t0).sofia, ubicados.sofia)
+  const trabajando = ubicar(HOY)
+  igual('«trabajo» es su escritorio', enElMundo(trabajando, { valentina: { pasos: [{ desde: iso(t0), rincon: 'trabajo', actividad: 'trabajo' }] } }, t0).valentina,
+    trabajando.valentina)
+  igual('lo que hace, en palabras', [queHace(mundo), queHace(null), queHace({ pasos: [] })], ['Leyendo en el puf', '', ''])
+
+  // De a dos, hablan por turnos (nunca los dos a la vez) y a veces ninguno.
+  const a = { clave: 'bruno', con: 'tomas' } as Lugar
+  const b = { clave: 'tomas', con: 'bruno' } as Lugar
+  let aLaVez = 0
+  let callados = 0
+  for (let t = 0; t < 60000; t += 1100) {
+    const ha = leTocaHablar(a, t)
+    const hb = leTocaHablar(b, t)
+    if (ha && hb) aLaVez++
+    if (!ha && !hb) callados++
+  }
+  igual('de a dos no hablan los dos a la vez', aLaVez, 0)
+  ok('a veces se quedan callados', callados > 0)
+  igual('solo, no habla', leTocaHablar({ clave: 'bruno' } as Lugar, 0), false)
+}
+
 console.log('El stream')
 const ev = (o: object) => `data: ${JSON.stringify(o)}\n\n`
 igual('dos eventos en un trozo', leerEventos(ev({ tipo: 'texto', texto: 'Hola' }) + ev({ tipo: 'texto', texto: ', Ana' })),

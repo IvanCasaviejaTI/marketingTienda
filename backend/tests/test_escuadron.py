@@ -447,11 +447,13 @@ def test_la_oficina_con_los_ocho_y_lo_que_hace_cada_uno(monkeypatch):
         assert (oficina["almuerzo"], oficina["archivo_total"]) == (False, 5)
         integrantes = oficina["integrantes"]
         assert [i["clave"] for i in integrantes] == [i.clave for i in escuadron.INTEGRANTES]
-        assert integrantes[0] == {
+        # «mundo»: lo que decidió hacer mientras descansa (test_escuadron_mundo.py).
+        assert {k: v for k, v in integrantes[0].items() if k != "mundo"} == {
             "clave": "sofia", "nombre": "Sofía", "oficio": "analista", "que_hace_en_el_equipo": SOFIA.que_hace,
             "estado": "descansando", "que_hace": "", "desde": None, "hasta": None, "avisado": False,
             "entrega": None, "alerta": None,
         }
+        assert integrantes[0]["mundo"]["pasos"]
         assert all(i["estado"] == "descansando" for i in integrantes)
         assert integrantes[-1]["que_hace"] == ""
 

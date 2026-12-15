@@ -21,6 +21,7 @@ import { escuadronApi, type IntegranteEnLaOficina, type LaOficina } from "@/lib/
 import { DICHOS, nombreDePila, saludo } from "@/lib/escuadron/chat";
 import { enlaceInterno, horaCorta } from "@/lib/escuadron/archivo";
 import { esHoraDeAlmorzar, ubicar } from "@/lib/escuadron/escena";
+import { enElMundo, queHace, type MundoDe } from "@/lib/escuadron/mundo";
 import { extractErrorDetail } from "@/lib/errors";
 import { useEscuadron } from "@/store/escuadron";
 
@@ -42,6 +43,10 @@ export default function EscuadronPage() {
   const [elegido, setElegido] = useState<string | null>(null);
   const [resaltado, setResaltado] = useState<string | null>(null);
   const [archivoAbierto, setArchivoAbierto] = useState(false);
+  // Cuánto va adelantado el reloj del servidor respecto del de acá (para el mundo de la oficina).
+  const [desfase, setDesfase] = useState(0);
+  // La hora del servidor de la última vez que se trajo la oficina (para la lista, que no anima).
+  const [relojDeLaLista, setRelojDeLaLista] = useState(0);
   const botones = useRef<Record<string, HTMLButtonElement | null>>({});
   const botonDelArchivo = useRef<HTMLButtonElement>(null);
 
@@ -54,7 +59,13 @@ export default function EscuadronPage() {
 
   const traer = useCallback(() => {
     escuadronApi.ver()
-      .then(({ data }) => { setOficina(data); setError(null); })
+      .then(({ data }) => {
+        setOficina(data);
+        setError(null);
+        const delServidor = data.ahora ? Date.parse(data.ahora) : NaN;
+        setDesfase(Number.isNaN(delServidor) ? 0 : delServidor - Date.now());
+        setRelojDeLaLista(Number.isNaN(delServidor) ? Date.now() : delServidor);
+      })
       .catch((e) => setError(extractErrorDetail(e, t("escuadron.noSePudo", "No pude ver la oficina. Probá de nuevo en un rato."))));
   }, [t]);
 
@@ -75,8 +86,10 @@ export default function EscuadronPage() {
   const almuerzo = esHoraDeAlmorzar(new Date());
   // Para el dibujo: la carpeta de lo que entregó hoy y el cartel de lo que salió mal.
   const enElDibujo = integrantes.map((i) => ({ clave: i.clave, nombre: i.nombre, estado: i.estado, entrega: !!i.entrega, alerta: !!i.alerta }));
+  // Lo que decidió cada uno (el mundo del servidor), para el dibujo.
+  const mundos: Record<string, MundoDe | null> = Object.fromEntries(integrantes.map((i) => [i.clave, i.mundo ?? null]));
   // En la lista, con los ojos cerrados los que duermen en el dibujo.
-  const lugares = ubicar(enElDibujo, almuerzo);
+  const lugares = enElMundo(ubicar(enElDibujo, almuerzo), mundos, relojDeLaLista, false);
   const conQuien = integrantes.find((i) => i.clave === elegido) ?? null;
   const chat = oficina?.chat;
 
@@ -153,6 +166,8 @@ export default function EscuadronPage() {
         {oficina ? (
           <OficinaPixel
             integrantes={enElDibujo}
+            mundos={mundos}
+            desfase={desfase}
             elegido={elegido}
             resaltado={resaltado}
             descripcion={descripcion}
@@ -199,7 +214,9 @@ export default function EscuadronPage() {
                   <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${PUNTO[i.estado] ?? PUNTO.descansando}`} />
                   {estadoDicho(i)}
                 </p>
-                {i.que_hace && <p className="line-clamp-2 text-xs text-slate-600 dark:text-slate-400">{i.que_hace}</p>}
+                {(i.que_hace || (i.estado === "descansando" && queHace(i.mundo))) && (
+                  <p className="line-clamp-2 text-xs text-slate-600 dark:text-slate-400">{i.que_hace || queHace(i.mundo)}</p>
+                )}
                 {i.alerta && (
                   <p className="flex items-start gap-1.5 rounded-lg bg-red-50 px-2 py-1.5 text-xs font-medium text-red-800 dark:bg-red-950/40 dark:text-red-300">
                     <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden />
