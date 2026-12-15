@@ -1,3 +1,5 @@
 empezo=2026-12-15T05:05Z
-latido=2026-12-15T05:05Z
-trabajado_min=0
+latido=2026-12-15T05:06Z
+trabajado_min=1
+quien=sofia
+haciendo=Preparando la plataforma de pruebas para el recorrido
