@@ -18,6 +18,8 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 
 ## En curso
 
+**Noche del 15/12** (rama `nocturno/2026-12-15`, tope de 3, en este orden; Tomás pasó las tres con recortes, solo front + un texto de la Guía, sin migraciones): 1) H-154 + H-158 (la agencia suma la pieza que faltó: el cuadro a la vista, «Mandar otro» ya no destacado, de quién es el turno en es/en/pt; H-142 queda afuera); 2) H-159 + H-160 + H-155 + H-156 (Mi competencia arriba para el comercial, aviso cuando no hay nada de tu sección, la fecha de la corrida, tarjetas y letra de 12 px; el nombre «Suave» queda afuera); 3) H-005 (soltar en Finalizado abre la revisión o pregunta).
+
 Nada en curso (15/12, antes de elegir la noche).
 
 **Puesta al día (15/12, Sofía, con `main` en 77eaec82; 131 commits desde 6c144128):**
