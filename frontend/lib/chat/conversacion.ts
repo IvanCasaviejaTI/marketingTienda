@@ -27,34 +27,40 @@ type QuienMira = { is_superuser?: boolean; permissions?: string[] | null; es_ext
 
 /**
  * Si va la burbuja: a quien tiene Don Tino (el permiso `ai.don_tino`, o
- * superadmin), en todas las pantallas menos Inicio, donde el chat ya está
- * grande en el medio. Las cuentas de la agencia no tienen el permiso.
+ * superadmin), en las pantallas del día a día (el calendario, Mis tareas, el
+ * tablero, la guía, el perfil, la administración), nunca en una herramienta
+ * (HERRAMIENTAS) ni en Inicio, donde el chat ya está grande en el medio. Las
+ * cuentas de la agencia no tienen el permiso.
  */
 export function muestraBurbuja(pathname: string, user: QuienMira | null | undefined): boolean {
   if (!user || user.es_externo) return false
   if (!user.is_superuser && !(user.permissions ?? []).includes('ai.don_tino')) return false
   if (PANTALLAS_CON_AYUDANTE.includes(pathname)) return false
-  if (PANTALLAS_SIN_BURBUJA.some(p => pathname === p || pathname.startsWith(p + '/'))) return false
+  if (esHerramienta(pathname)) return false
   return pathname !== '/home'
 }
 
 /**
- * Las pantallas sin la burbuja de Don Tino y sin botón flotante: en la
- * oficina del Escuadrón (14/12/2026; antes Clara) ya se conversa con ellos, y
- * dos chats en la misma pantalla es lo que Ivan
- * marcó el 25/11/2026 («una sola por pantalla»). No va en
- * PANTALLAS_CON_AYUDANTE: esa lista además agranda el lugar de abajo para un
- * botón flotante que acá no hay. Lo mismo La Triada (/analytics), que tiene su
- * propio chat: el ayudante de adorno que había ahí (no contestaba nada) se sacó
- * el 15/12/2026.
+ * Las herramientas (las del menú «Herramientas», salvo la guía): ahí no va Don
+ * Tino (Ivan, 15/12/2026: «sigo viendo a Don Tino en las herramientas… ahí no
+ * debería estar, él es guía de la plataforma nomás»). Las que tienen a alguien
+ * del Escuadrón, lo tienen a él (PANTALLAS_CON_AYUDANTE); la oficina y La
+ * Triada tienen su propio chat. Una prueba controla que estén todas las del
+ * menú (components/layout/Sidebar.tsx).
  */
-export const PANTALLAS_SIN_BURBUJA = ['/escuadron', '/analytics']
+export const HERRAMIENTAS = [
+  '/materiales', '/redes-sociales', '/dashboard', '/canales', '/campaigns', '/analytics', '/settings',
+  '/clientes-vip', '/redexpres', '/facturacion', '/mi-competencia', '/precios', '/packaging', '/escuadron',
+]
+
+export function esHerramienta(pathname: string): boolean {
+  return HERRAMIENTAS.some(p => pathname === p || pathname.startsWith(p + '/'))
+}
 
 /**
- * Las pantallas que tienen su propio ayudante (Lucía en Materiales, Valentina
- * en Precios y en Finanzas). Ahí no va la burbuja de Don
- * Tino: quedaban dos burbujas, una arriba de la otra (Ivan, 25/11/2026: "está
- * quedando ambas mascotas, cuidado, eso está mal"). Una sola por pantalla.
+ * Las pantallas que tienen su propio ayudante del Escuadrón (Lucía en
+ * Materiales, Valentina en Precios, Finanzas y Clientes VIP): el botón
+ * flotante es el suyo (Ivan, 25/11/2026: una sola burbuja por pantalla).
  */
 export const PANTALLAS_CON_AYUDANTE = ['/materiales/cenefas', '/materiales/convertidor', '/precios', '/facturacion', '/clientes-vip']
 

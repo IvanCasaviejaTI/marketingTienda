@@ -63,7 +63,7 @@ export default function ValentinaEnFinanzas({ contexto }: ValentinaEnFinanzasPro
     enviar();
   }
 
-  // Arriba de la burbuja de Don Tino y, en el teléfono, de la barra de abajo (25/11/2026).
+  // Abajo a la derecha (en las herramientas no está Don Tino) y, en el teléfono, arriba de la barra de abajo.
   return (
     <div className={`fixed z-[60] flex flex-col items-end gap-3 ${LUGAR_DEL_AYUDANTE}`}>
       {open && (
