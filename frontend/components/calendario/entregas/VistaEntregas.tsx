@@ -379,14 +379,20 @@ function Encabezado({ detalle, usuarioId, modo, onSumar, sePuedeCerrar, onCerrar
           <h2 id="entregas-titulo" className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Entregas</h2>
         )}
       </div>
-      <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto sm:flex-nowrap">
-        {detalle && modo === 'ver' && <EstadoCompacto detalle={detalle} usuarioId={usuarioId} onSumar={onSumar} />}
-        {sePuedeCerrar && (
-          <button ref={cerrarRef} type="button" onClick={onCerrar} className="boton-icono -mr-2 -mt-1 rounded" aria-label="Cerrar las entregas" title="Cerrar (Esc)">
-            <X className="h-5 w-5" />
-          </button>
-        )}
-      </div>
+      {/* En el teléfono la ✕ va arriba, al lado del título, y el turno con
+          sus botones en la fila de abajo: con «Le toca al equipo» y dos
+          botones, la ✕ caía sola a una tercera fila (revisión del 15/12/2026).
+          En pantalla grande, todo en la esquina como siempre. */}
+      {detalle && modo === 'ver' && (
+        <div className="order-last flex w-full min-w-0 items-center justify-end sm:order-none sm:w-auto">
+          <EstadoCompacto detalle={detalle} usuarioId={usuarioId} onSumar={onSumar} />
+        </div>
+      )}
+      {sePuedeCerrar && (
+        <button ref={cerrarRef} type="button" onClick={onCerrar} className="boton-icono -mr-2 -mt-1 shrink-0 rounded" aria-label="Cerrar las entregas" title="Cerrar (Esc)">
+          <X className="h-5 w-5" />
+        </button>
+      )}
     </header>
   )
 }
