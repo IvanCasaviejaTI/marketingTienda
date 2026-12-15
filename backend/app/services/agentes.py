@@ -225,7 +225,8 @@ HERRAMIENTA_PEDIR_CAMBIO = {
         "un control nuevo, un filtro, un dato que no está, algo que no se puede hacer con lo que hay. Antes de "
         "usarla, decile si ya se puede con lo que hay y cómo; usala solo si hace falta programar y la persona "
         "está de acuerdo en pedirlo. El Escuadrón arma un plan, se lo manda a la campanita para que lo apruebe, "
-        "lo construye de noche y después Ivan decide si se publica."
+        "lo construye apenas está aprobado (en el horario de trabajo, a la hora siguiente; si no, a la noche) y "
+        "después Ivan decide si se publica."
     ),
     "input_schema": {
         "type": "object",
@@ -243,7 +244,8 @@ INSTRUCCION_ADMIN = (
     "primero fijate si ya se puede con lo que hay y decíselo concreto. Si no se puede, recomendá desarrollarlo, "
     "contá en una frase cómo lo harías y preguntale si querés que se lo pidas al Escuadrón; si dice que sí, usá "
     "pedir_cambio_al_escuadron. Después contale cómo sigue: el Escuadrón arma el plan, le llega a la campanita "
-    "para aprobarlo, lo construyen de noche y Ivan decide si se publica."
+    "para aprobarlo y, apenas lo aprueba, lo construyen (de lunes a viernes de 8 a 18, en la hora siguiente; "
+    "si no, a la noche); Ivan decide si se publica y, si dice A PRODUCCIÓN, en unos minutos se ve en la plataforma."
 )
 INSTRUCCION_NO_ADMIN = (
     "Si te piden un cambio en la plataforma (algo que hoy no se puede hacer), decí que lo tiene que pedir un "
