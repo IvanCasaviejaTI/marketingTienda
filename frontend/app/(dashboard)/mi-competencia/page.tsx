@@ -200,7 +200,7 @@ function VistaDeMiCompetencia() {
                     <Info size={16} className="mt-0.5 shrink-0" aria-hidden /> {avisoGenerales}
                   </p>
                 )}
-                <ul className="grid gap-3 xl:grid-cols-2">
+                <ul className="grid items-start gap-3 xl:grid-cols-2">
                   {campanas.map((c) => (
                     <TarjetaDeCampana key={c.clave} campana={c} hoy={fecha} soloLectura={ejemplo}
                       oculta={reacciones[c.clave] === "no"} onReaccion={reaccionar} />
