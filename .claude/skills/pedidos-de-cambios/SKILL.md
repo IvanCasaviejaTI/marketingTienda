@@ -37,6 +37,8 @@ En este orden. Si `lista` no trae nada, terminá en segundos: no gastes.
    nada, lo que Ivan ya decidió (paso 6): es lo que él está esperando ver.
 
 2. **«anotado»: armá el plan.**
+   - Antes que nada, que se vea en la oficina: `pedidos.py contar sofia "Armando el plan del pedido #N" --minutos 30`.
+     Cuando ponés el plan, Sofía lo deja en su escritorio sola.
    - Lanzá a Sofía (qué necesita la persona y en qué pantalla) y a Tomás (si conviene, cómo y los riesgos) como subagentes, con su archivo de `.claude/agents/`.
    - Lanzá también al agente al que se lo pidieron.
    - Antes de ponerlo, volvé a correr `lista`: si ya no está «anotado», otra rutina se te adelantó; dejalo.
@@ -57,7 +59,9 @@ En este orden. Si `lista` no trae nada, terminá en segundos: no gastes.
    - Escribí (o completá) `cuaderno/pedidos/N.md` con el título, el plan y
      `en_construccion: <AAAA-MM-DD HH:MM> (de día)`. Commiteá y pusheá el cuaderno **antes de empezar**: así
      ninguna otra vuelta ni la noche lo agarran. Es el repo público: sin datos de clientes, nombres ni mails.
-   - `pedidos.py estado N en_curso`.
+   - `pedidos.py estado N en_curso`. En la oficina, Bruno pasa a «Construyendo el pedido #N» (solo); al pasarlo a
+     `para_ivan`, lo deja en su escritorio con el link. Si un compañero hace una parte larga (Lucía las capturas,
+     Ramiro las pruebas), contalo igual: `pedidos.py contar lucia "Capturas del pedido #N" --minutos 20`.
    - Construilo como la noche (`docs/equipo-nocturno/README.md`, pasos 5 a 8: rama, capturas de antes,
      Bruno programa, Ramiro prueba, Lucía mira, capturas de después, las pruebas en verde), con estas
      diferencias:
