@@ -306,9 +306,8 @@ lo de Cenefas y Redes Sociales. Si no hay nada, termina en segundos.
 
 ## 8. Los pedidos de cambios
 
-Después del paso 7: seguí el skill `pedidos-de-cambios` (los que un admin le pidió a un agente en su chat:
-el plan con Sofía y Tomás, lo aprobado a la noche, el PR y lo que decidió Ivan). Si no hay ninguno abierto,
-termina en segundos.
+Los lleva la rutina de los pedidos, cada hora de 8:20 a 17:20 (skill `pedidos-de-cambios`): arma el plan
+y construye lo aprobado en el día. Vos no los tocás.
 
 ## Semana del 07/12 al 11/12/2026
 - **Ta-Ta:** martes con BROU las 5 semanas de diciembre; cambia el carrusel los lunes.

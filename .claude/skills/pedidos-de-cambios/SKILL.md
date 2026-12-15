@@ -1,6 +1,6 @@
 ---
 name: pedidos-de-cambios
-description: Los pedidos de cambios que un admin le hace a un agente del Escuadrón en su chat de Core Tienda (queda en la pizarra de la oficina). Armar el plan con Sofía y Tomás, pasarle a la noche lo aprobado y seguir cada pedido hasta que Ivan decide. Usalo en cada rutina de Valentina (campañas a las 8, Clientes VIP a las 9 y a las 15).
+description: Los pedidos de cambios que un admin le hace a un agente del Escuadrón en su chat de Core Tienda (queda en la pizarra de la oficina). Armar el plan con Sofía y Tomás, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide. Lo usa la rutina de los pedidos, cada hora de 8:20 a 17:20.
 ---
 
 # Los pedidos de cambios
@@ -15,34 +15,64 @@ En la plataforma, un admin le habla a un agente en su chat:
 
 Si lo que pide no se puede con lo que hay, el agente lo anota en la pizarra de la oficina como **pedido de cambio** y a Ivan le llega a la campanita.
 
-## Cómo sigue
+## Quién los lleva
 
-Cada vuelta, en este orden:
+**La rutina de los pedidos**, de lunes a viernes cada hora de 8:20 a 17:20 (hora de Montevideo), con la
+cuenta de agente de Valentina (`VIP_API`, `VIP_EMAIL`, `VIP_CLAVE`). Ivan (15/12/2026): «me gustaría que no
+solo sean cambios que se hagan en el correr de la noche, sino que si yo apruebo el plan el Escuadrón pueda
+programarlo en el horario laboral… y que los cambios puedan empezar a verse en vivo». Así: lo piden, a la
+hora tiene plan; lo aprueban, a la hora siguiente está construido y le llega a Ivan; Ivan dice A PRODUCCIÓN
+y en unos minutos se ve en la plataforma.
 
-1. **El estado.** Corré `python3 .claude/skills/pedidos-de-cambios/scripts/pedidos.py lista` (con `VIP_API`, `VIP_EMAIL` y `VIP_CLAVE`). Si no hay nada abierto, listo.
+Lo que se aprueba después de las 17:20 (o lo que el día no termina) lo construye la noche
+(`docs/equipo-nocturno/README.md`, paso 3).
+
+## Cada vuelta
+
+En este orden. Si `lista` no trae nada, terminá en segundos: no gastes.
+
+1. **El estado.** `python3 .claude/skills/pedidos-de-cambios/scripts/pedidos.py lista`.
 
 2. **«anotado»: armá el plan.**
    - Lanzá a Sofía (qué necesita la persona y en qué pantalla) y a Tomás (si conviene, cómo y los riesgos) como subagentes, con su archivo de `.claude/agents/`.
-   - Lanzá también al agente al que se lo pidieron, si no sos vos.
+   - Lanzá también al agente al que se lo pidieron.
    - Si el pedido trae `respuesta`, es lo que la persona quería cambiar del plan anterior: el plan nuevo lo tiene que resolver.
    - El plan va corto, en castellano, para alguien que no programa:
      - **Qué se va a hacer:** 2 a 5 puntos, en palabras de la pantalla.
      - **Dónde se va a ver.**
      - **Qué no cambia.**
-     - **Cuánto lleva:** una noche, o dos o tres.
+     - **Cuánto lleva:** «una hora», «la tarde» o «una noche».
      - **Riesgos:** una línea, si los hay.
    - Sin datos de clientes y sin nombres.
    - Ponelo con `pedidos.py plan N --archivo plan.md`. A quien lo pidió le llega a la campanita (y al mail si lo tiene prendido) con «Me parece bien» y «Quiero cambiar algo».
    - Si no conviene hacerlo, explicalo en el plan igual: que lo decida la persona con Ivan.
 
-3. **«aprobado»: pasáselo a la noche.**
-   - Escribí `cuaderno/pedidos/N.md` en la rama `equipo-nocturno/cuaderno`, con el título y el plan. Es el repo público: sin datos de clientes, sin nombres y sin mails.
-   - Commiteá y pusheá ese archivo.
-   - Pasalo a `en_curso` con `pedidos.py estado N en_curso`.
+3. **«aprobado»: construilo ahora.** De a uno por vuelta, el más viejo primero.
+   - Traé el cuaderno (skill `cuaderno-de-hallazgos`). Si `cuaderno/pedidos/N.md` tiene `en_construccion:`
+     de hace menos de 3 horas, lo está haciendo otra vuelta: dejalo.
+   - Escribí (o completá) `cuaderno/pedidos/N.md` con el título, el plan y
+     `en_construccion: <AAAA-MM-DD HH:MM> (de día)`. Commiteá y pusheá el cuaderno **antes de empezar**: así
+     ninguna otra vuelta ni la noche lo agarran. Es el repo público: sin datos de clientes, nombres ni mails.
+   - `pedidos.py estado N en_curso`.
+   - Construilo como la noche (`docs/equipo-nocturno/README.md`, pasos 5 a 8: rama, capturas de antes,
+     Bruno programa, Ramiro prueba, Lucía mira, capturas de después, las pruebas en verde), con estas
+     diferencias:
+     - La rama: `dia/AAAA-MM-DD-pedido-N` (si el entorno solo deja otro nombre, el que deje).
+     - El PR: `☀️ Pedido #N: <título>`, con el plan, qué se hizo, las pruebas y el antes y después.
+     - Si muestra o calcula números, Valentina revisa con Tomás cómo se calcula.
+     - Tenés hasta 2 horas y media. Si no llega, dejá lo hecho en la rama, sacá `en_construccion:` del
+       archivo y anotá ahí hasta dónde llegaste: lo sigue la noche. Volvé el pedido a `aprobado`.
+   - Al abrir el PR: `pedidos.py estado N para_ivan --pr <url>` (a quien lo pidió le llega a la campanita) y
+     en el archivo del pedido cambiá `en_construccion:` por `hecho: <fecha>`. Subí el cuaderno.
+   - **El mail a Ivan:** Clara, con el skill `correo-del-equipo` («El informe de cada noche», el mismo
+     formato y el mismo pie con A PRUEBAS, A PRODUCCIÓN y NO), asunto `☀️ Pedido #N · <título corto>`.
+     Anotalo en `cuaderno/correo/informes.tsv` (así la rutina del correo sabe de qué PR habla cuando Ivan
+     contesta) y subí el cuaderno. Con su palabra, la rutina del correo lo sube a pruebas o lo publica
+     (A PRODUCCIÓN: Render y Vercel lo ponen en la plataforma en unos minutos).
 
-4. **«en_curso»: buscá el PR.**
-   - Buscalo con `gh pr list --state all --search "Pedido #N"`.
-   - Si está abierto, pasalo a `para_ivan` con su link: `pedidos.py estado N para_ivan --pr <url>`. Ivan lo recibe en el informe de Clara, como siempre, y decide A PRUEBAS, A PRODUCCIÓN o NO.
+4. **«en_curso» sin nadie construyéndolo** (sin `en_construccion:` reciente): buscá el PR con
+   `gh pr list --state all --search "Pedido #N"`. Si está abierto, pasalo a `para_ivan` con su link. Si no
+   hay PR, volvelo a `aprobado`: lo toma la próxima vuelta.
 
 5. **«para_ivan»: mirá qué decidió.**
    - Si el PR se mergeó, el pedido pasa a `hecho`.
@@ -52,9 +82,10 @@ Cada vuelta, en este orden:
 ## La noche
 
 La noche (`docs/equipo-nocturno/README.md`) mira `cuaderno/pedidos/` antes de elegir qué hacer:
-- Un pedido aprobado por un admin va primero, antes que lo que encontró el recorrido.
+- Un pedido aprobado sin `hecho:` (y sin `en_construccion:` reciente) va primero, antes que lo que encontró
+  el recorrido.
 - El PR se titula `🌙 Pedido #N: …`.
-- Al abrirlo, la noche agrega `hecho: <fecha>` al final del archivo del pedido.
+- Al abrirlo, la noche agrega `hecho: <fecha>` al final del archivo del pedido y lo pasa a `para_ivan`.
 
 Lo que se publica lo sigue decidiendo solo Ivan.
 
