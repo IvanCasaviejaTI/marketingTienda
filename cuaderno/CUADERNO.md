@@ -93,6 +93,52 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Idea de arreglo:** llevar el cuadro a la vista al abrirlo (como se hizo con la marca en H-149, `lib/scroll.ts`) y una línea bajo los botones: «Mandar otro: una versión nueva · Sumar archivos: lo que faltó en este envío».
 - **Visto:** 15/12 (Sofía)
 
+### H-158 · «Te toca a ti»: en la ficha de la tarjeta se tutea como en España y no se traduce
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo y agencia · **Dónde:** ficha de una tarjeta en «Esperando feedback» (`/entregas` y Tablero), notebook y celular claro
+- **Qué ve una persona:** al lado del título, la insignia dice «Te toca a ti». En el resto de la plataforma se habla de «vos» («Te toca corregirlo», «Seguís Bebidas»).
+- **Por qué importa:** es la palabra más mirada de la ficha (dice de quién es el turno) y suena ajena; además está escrita en el código y no sale en inglés ni en portugués.
+- **Cómo repetirlo:** agencia manda a aprobar → equipo abre la tarjeta en «Esperando feedback».
+- **Evidencia:** ![H-158](recorridos/2026-12-15/H-158.jpg) · `components/calendario/entregas/VistaEntregas.tsx:509` y `components/packaging/FichaPedido.tsx:149` (texto fijo «Te toca a ti»).
+- **Idea de arreglo:** «Te toca a vos» desde `es.json`, con su versión en `en.json` y `pt.json`.
+- **Visto:** 15/12 (Lucía, sobre las capturas de Sofía)
+
+### H-155 · Mi competencia: la tarjeta sin imagen se estira hasta el alto de su vecina y queda medio cuadro en blanco
+- **Gravedad:** 🟡 Desprolijo · **Quién:** comercial · **Dónde:** `/mi-competencia`, notebook claro
+- **Qué ve una persona:** las campañas van de a dos por fila. La primera (Disco, «Vinos y Espumantes: 3×2…») es solo texto; la de al lado trae el banner del folleto. La de texto se estira al alto de la otra y le queda más de la mitad vacía debajo de «Más de esto / No me interesa». Abajo de todo se ve además un tramo negro (el banner que todavía carga).
+- **Por qué importa:** parece una pantalla rota o a medio hacer; y hace menos obvio cuál tarjeta es la importante («la más importante primero»).
+- **Cómo repetirlo:** equipo (con perfil guardado: Bebidas, Disco y Ta-Ta) → Mi competencia, notebook.
+- **Evidencia:** ![H-155](recorridos/2026-12-15/H-155.jpg)
+- **Idea de arreglo:** que cada tarjeta tenga el alto de lo suyo (alinear arriba, sin estirar) y un fondo gris claro con el tamaño reservado mientras el banner carga.
+- **Visto:** 15/12 (Lucía)
+
+### H-156 · Mi competencia en el celular: letra de 11 px en las etiquetas y «El ejemplo» partido en dos renglones
+- **Gravedad:** 🟡 Desprolijo · **Quién:** comercial · **Dónde:** `/mi-competencia`, celular claro
+- **Qué ve una persona:** arriba, el selector «Lo mío / El ejemplo» tiene el segundo botón en dos renglones («El / ejemplo») y queda más alto que el primero. En cada tarjeta, «Suave», «Nueva hoy», «POR QUÉ LA VES» y la línea «según lo que dice la promo» están en 11 px y en gris (el barrido cuenta 15 textos de menos de 12 px; confirmado en la captura). «Suave» no dice qué mide.
+- **Por qué importa:** es justo la información que explica por qué le aparece esa campaña; con el celular en la mano casi no se lee. H-146 cubre solo la barra de abajo.
+- **Cómo repetirlo:** equipo → Mi competencia en el celular.
+- **Evidencia:** ![H-156](recorridos/2026-12-15/H-156.jpg)
+- **Idea de arreglo:** etiquetas de 12 px como mínimo y con más contraste; «Ejemplo» en vez de «El ejemplo» (o un selector que no parta la palabra); «Suave» con una palabra que se explique sola («Promo chica» / «Promo fuerte»).
+- **Visto:** 15/12 (Lucía)
+
+### H-157 · La oficina del Escuadrón en el celular: los nombres de los escritorios quedan ilegibles
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/escuadron`, celular claro
+- **Qué ve una persona:** la oficina en pixel art entra entera en 340 px de ancho y los carteles de los escritorios («SOFIA», «MARTINA»…) quedan de unos 5 px: se ven como rayitas. Las lechuzas, para tocarlas, miden unos 20 px. Más abajo la lista «Quién es quién» sí se lee y se toca bien.
+- **Por qué importa:** la gracia de la pantalla es «tocá a cualquiera para hablarle»; en el celular hay que adivinar quién es quién y acertar el dedo.
+- **Cómo repetirlo:** equipo → La oficina, en el celular.
+- **Evidencia:** ![H-157](recorridos/2026-12-15/H-157.jpg) · en notebook se lee bien (`recorrido-notebook-claro/equipo/notebook-claro/escuadron.jpg`).
+- **Idea de arreglo:** en el celular, mostrar la oficina más ancha con deslizamiento a un costado (o ir directo a la lista) y avisar que la lista de abajo es la manera de hablarles.
+- **Visto:** 15/12 (Lucía)
+
+### H-159 · Mi competencia y La oficina quedan al fondo de «Herramientas», que arranca plegado
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (y comerciales, por confirmar) · **Dónde:** menú lateral, notebook claro
+- **Qué ve una persona:** parada en Mi competencia, el menú muestra «Materiales», «Redes sociales» y una flecha para bajar: la entrada «Mi competencia» (que está después de Facturación, en «Comercial») ni se ve ni se marca. «La oficina» está al final de todo.
+- **Por qué importa:** es la pantalla de cada comercial y la primera vez que buscan algo nuevo; el menú no les dice dónde estar parados. En el celular sí está en la barra de abajo («Más»).
+- **Cómo repetirlo:** equipo → Mi competencia en la notebook, mirar el menú sin bajar.
+- **Evidencia:** ![H-159](recorridos/2026-12-15/H-159.jpg) · `components/layout/Sidebar.tsx:191` (el orden de la lista).
+- **Pendiente de ver:** con una cuenta de comercial (menos herramientas) puede verse arriba; no hay cuenta de prueba de comercial en el barrido.
+- **Idea de arreglo:** que con el permiso `mi_competencia.view` «Mi competencia» salga arriba, junto a Calendario, como la Planilla en Redexpres (H-021).
+- **Visto:** 15/12 (Lucía)
+
 ### H-095 · Si la agencia manda una versión mientras revisás, «recargá» te borra la marca que ya escribiste
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (quien revisa) · **Dónde:** ficha → Revisar ahora
 - **Qué ve una persona:** marca la v1 con un texto; la agencia manda la v2; al tocar «Pedir cambios»: «La agencia mandó una versión nueva mientras revisabas: recargá para ver la última». Al recargar, la marca y su texto se pierden.
