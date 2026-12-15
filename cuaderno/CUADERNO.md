@@ -18,7 +18,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 
 ## En curso
 
-**Noche del 15/12** (rama `nocturno/2026-12-15`, tope de 3, en este orden; Tomás pasó las tres con recortes, solo front + un texto de la Guía, sin migraciones): 1) H-154 + H-158 (la agencia suma la pieza que faltó: el cuadro a la vista, «Mandar otro» ya no destacado, de quién es el turno en es/en/pt; H-142 queda afuera); 2) H-159 + H-160 + H-155 + H-156 (Mi competencia arriba para el comercial, aviso cuando no hay nada de tu sección, la fecha de la corrida, tarjetas y letra de 12 px; el nombre «Suave» queda afuera); 3) H-005 (soltar en Finalizado abre la revisión o pregunta).
+**Noche del 15/12** (rama `nocturno/2026-12-15`, informe enviado con su PR; las tres en VERDE con Ramiro, solo front + un texto de la Guía, sin migraciones): 1) H-154 + H-158 (la agencia ve «Le toca al equipo», «Sumar archivos» destacado solo si faltó algo, el cuadro sube a la vista, el renglón que explica los dos botones; turno en es/en/pt también en Packaging; la ✕ al lado del título en el celular); 2) H-159 + H-160 + H-155 + H-156 (el comercial tiene Mi competencia arriba con `competenciaArriba`; aviso «Ta-Ta y El Dorado no tienen nada de Perfumería»; «Campañas de la última búsqueda (14/12)»; tarjetas con su alto; nada de 11 px en la página); 3) H-005 (soltar en Finalizado desde Esperando abre la revisión, desde otra columna pregunta; la Guía lo cuenta). Afuera: H-142 (qué cuenta como «falta» entre envíos) y renombrar «Suave/Media/Fuerte» (escala de Valentina). Menores que vio Ramiro: el aviso al desarchivar dice «Le avisamos a quien la hizo» y no avisa; la Guía dice «desde otra columna pregunta» y desde Archivado aprobada pasa directo.
 
 Nada en curso (15/12, antes de elegir la noche).
 
