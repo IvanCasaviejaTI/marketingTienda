@@ -11,8 +11,10 @@ el no, como siempre».
 En la pizarra de la oficina (pizarra_escuadron), cada pedido de cambio guarda
 quién lo pidió (pedido_por_id), a qué agente y desde qué pantalla, el plan que
 arma el Escuadrón, el PR cuando está hecho, quién aprobó el plan y cuándo, y
-lo que dijo si quería cambiar algo (respuesta). Los estados nuevos (texto, sin
-tocar la columna): plan_listo, aprobado, para_ivan y descartado.
+lo que dijo si quería cambiar algo (respuesta). Los estados nuevos: plan_listo,
+aprobado, para_ivan y descartado; la regla de la base (ck_pizarra_estado, de la
+0114) se cambia para aceptarlos (las pruebas con base lo encontraron: sin esto,
+el primer plan daba error).
 
 Revision ID: 0116
 Revises: 0115
@@ -26,6 +28,13 @@ down_revision = "0115"
 branch_labels = None
 depends_on = None
 
+ESTADOS_DE_ANTES = ("anotado", "en_curso", "hecho")
+ESTADOS = ("anotado", "plan_listo", "aprobado", "en_curso", "para_ivan", "hecho", "descartado")
+
+
+def _regla(estados) -> str:
+    return "estado IN (" + ", ".join(f"'{e}'" for e in estados) + ")"
+
 
 def upgrade() -> None:
     op.add_column("pizarra_escuadron", sa.Column("pedido_por_id", sa.Integer,
@@ -38,8 +47,16 @@ def upgrade() -> None:
                                                  sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True))
     op.add_column("pizarra_escuadron", sa.Column("aprobado_at", sa.DateTime(timezone=True), nullable=True))
     op.add_column("pizarra_escuadron", sa.Column("respuesta", sa.Text, nullable=False, server_default=""))
+    op.drop_constraint("ck_pizarra_estado", "pizarra_escuadron", type_="check")
+    op.create_check_constraint("ck_pizarra_estado", "pizarra_escuadron", _regla(ESTADOS))
 
 
 def downgrade() -> None:
+    # Lo que quedó en un estado nuevo vuelve al más parecido de los de antes.
+    op.execute("UPDATE pizarra_escuadron SET estado = 'anotado' WHERE estado IN ('plan_listo', 'aprobado')")
+    op.execute("UPDATE pizarra_escuadron SET estado = 'en_curso' WHERE estado = 'para_ivan'")
+    op.execute("UPDATE pizarra_escuadron SET estado = 'hecho' WHERE estado = 'descartado'")
+    op.drop_constraint("ck_pizarra_estado", "pizarra_escuadron", type_="check")
+    op.create_check_constraint("ck_pizarra_estado", "pizarra_escuadron", _regla(ESTADOS_DE_ANTES))
     for columna in ("respuesta", "aprobado_at", "aprobado_por_id", "pr", "plan", "pantalla", "agente", "pedido_por_id"):
         op.drop_column("pizarra_escuadron", columna)
