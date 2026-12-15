@@ -3087,11 +3087,21 @@ export interface IntegranteEnLaOficina {
   entrega?: { titulo: string; enlace: string; en: string } | null;
   /** Algo que le salió mal (el cartel rojo), de los últimos días. */
   alerta?: { texto: string; en: string } | null;
+  /**
+   * Lo que decidió hacer cuando no trabaja (el mundo de la oficina, 15/12/2026):
+   * lo de ahora, con de dónde viene, y lo de los próximos minutos; `que`, en palabras.
+   */
+  mundo?: {
+    pasos: { desde: string; rincon: string; actividad: string; con?: string; viene_de?: string }[];
+    que?: string;
+  } | null;
 }
 
 /** La oficina: los ocho y si se les puede hablar (el tope del día y cuántas van). */
 export interface LaOficina {
   integrantes: IntegranteEnLaOficina[];
+  /** La hora del servidor (para que el dibujo vaya con el mundo, aunque el reloj de acá ande corrido). */
+  ahora?: string;
   chat: { activo: boolean; tope_por_dia: number; usados_hoy: number; busqueda_web: boolean };
   /** De 13 a 14 de Montevideo: están almorzando. */
   almuerzo?: boolean;

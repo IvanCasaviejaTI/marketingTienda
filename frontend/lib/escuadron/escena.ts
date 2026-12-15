@@ -55,7 +55,7 @@ export type EnLaOficina = { clave: string; nombre?: string; estado: string; entr
 
 export type Actividad =
   | 'tecleando' | 'buscando' | 'leyendo' | 'celular' | 'jugando' | 'durmiendo' | 'cafe' | 'mirando' | 'caminando'
-  | 'comiendo' | 'mate'
+  | 'comiendo' | 'mate' | 'charlando'
 export type Pose = 'escritorio' | 'mesa' | 'sentado' | 'parado' | 'espalda' | 'caminando'
 export type Direccion = 'arriba' | 'abajo' | 'izq' | 'der'
 
@@ -74,6 +74,8 @@ export type Lugar = {
   paso?: number
   /** Lo que lleva en la mano al volver. */
   lleva?: 'taza'
+  /** Con quién está (charlando, jugando a las cartas o tomando un café): se turnan para hablar. */
+  con?: string
 }
 
 /** Dónde quedó cada uno en el dibujo, para saber a quién se tocó. */
@@ -1173,6 +1175,12 @@ export type Opciones = {
   elegido?: string | null
   /** Sobre quién está el mouse (o el foco de la lista): lleva el nombre. */
   resaltado?: string | null
+  /**
+   * Dónde está cada uno, si ya se sabe (lo que decidió cada uno en el mundo
+   * del servidor: mundo.ts). Sin esto, cada uno donde lo pone `ubicar`, con
+   * los paseos de siempre.
+   */
+  lugares?: Readonly<Record<string, Lugar>> | null
 }
 
 type Pieza = { base: number; pintar: () => void }
@@ -1183,7 +1191,7 @@ type Pieza = { base: number; pintar: () => void }
  * los mismos datos y el mismo `t`, el mismo dibujo.
  */
 export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op: Opciones): Caja[] {
-  const lugares = enMovimiento(ubicar(integrantes, op.almuerzo ?? false), op.t)
+  const lugares = op.lugares ?? enMovimiento(ubicar(integrantes, op.almuerzo ?? false), op.t)
   const nombres: Record<string, string> = Object.fromEntries(integrantes.map(i => [i.clave, i.nombre ?? i.clave]))
   const de: Record<string, EnLaOficina> = Object.fromEntries(integrantes.map(i => [i.clave, i]))
   fondo(l, op.noche, op.t, op.minutos ?? null)
@@ -1270,11 +1278,25 @@ export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op
     if (lugar.actividad === 'tecleando' && !seEstira(lugar, op.t)) globoTecleando(l, lugar.x + 8, arriba - 8, op.t + fase(lugar.clave) * 50)
     if (lugar.actividad === 'buscando') globoBuscando(l, lugar.x + 8, arriba - 8, op.t + fase(lugar.clave) * 50)
     if (lugar.actividad === 'durmiendo') zetas(l, lugar.x + 9, lugar.y - 2, op.t, fase(lugar.clave))
+    if (lugar.con && lugar.pose !== 'caminando' || lugar.actividad === 'charlando') {
+      if (leTocaHablar(lugar, op.t)) globoTecleando(l, lugar.x + 8, arriba - 8, op.t)
+    }
     if (lugar.actividad === 'cafe') vapor(l, lugar.x + 8, lugar.y + ALTO_CABEZA, op.t)
     if (lugar.actividad === 'mate') vapor(l, lugar.x + 9, lugar.y + ALTO_CABEZA - 1, op.t + 300)
     if (lugar.actividad === 'comiendo' && lugar.pose !== 'mesa') vapor(l, lugar.x + 5, lugar.y + ALTO_CABEZA + 1, op.t + fase(lugar.clave) * 9)
   }
   return cajas
+}
+
+/**
+ * Los que están juntos se turnan para hablar: un rato uno, un rato el otro, y
+ * a veces se quedan callados. Pura.
+ */
+export function leTocaHablar(lugar: Lugar, t: number): boolean {
+  if (!lugar.con) return false
+  const turno = Math.floor(t / 2200) + fase(lugar.con < lugar.clave ? lugar.con : lugar.clave)
+  if (turno % 5 === 4) return false
+  return (turno % 2 === 0) === (lugar.clave < lugar.con)
 }
 
 /** A quién se tocó (el de más adelante, si se pisan), o null. Pura. */
