@@ -28,6 +28,17 @@ export class ZipInvalido extends Error {}
 
 /** Las entradas del zip que terminan en .csv (ignora carpetas y lo que agrega macOS). */
 export async function csvsDelZip(archivo: Blob): Promise<EntradaZip[]> {
+  const salida = await entradasDelZip(archivo, nombre =>
+    /\.csv$/i.test(nombre) && !nombre.startsWith('__MACOSX/') && !nombre.split('/').pop()!.startsWith('.'))
+  if (!salida.length) throw new ZipInvalido('Adentro del zip no hay ningún CSV.')
+  for (const s of salida) {
+    if (s.metodo !== 0 && s.metodo !== 8) throw new ZipInvalido(`"${s.nombre}" está comprimido de una forma que no se puede leer acá. Volvé a comprimirlo con el compresor de Windows.`)
+  }
+  return salida
+}
+
+/** Las entradas del zip que `quiero` acepta, con dónde empieza cada una (un .xlsx también es un zip: xlsx.ts). */
+export async function entradasDelZip(archivo: Blob, quiero: (nombre: string) => boolean): Promise<EntradaZip[]> {
   const cola = Math.min(archivo.size, 65_557)
   const fin = await leer(archivo, archivo.size - cola, archivo.size)
   let p = -1
@@ -76,15 +87,11 @@ export async function csvsDelZip(archivo: Blob): Promise<EntradaZip[]> {
       e += 4 + largo
     }
     o = finExtra + largoComentario
-    if (!/\.csv$/i.test(nombre) || nombre.startsWith('__MACOSX/') || nombre.split('/').pop()!.startsWith('.')) continue
+    if (!quiero(nombre)) continue
     const cab = await leer(archivo, local, local + 30)
     if (cab.getUint32(0, true) !== LOCAL) throw new ZipInvalido('El zip está roto.')
     const inicio = local + 30 + cab.getUint16(26, true) + cab.getUint16(28, true)
     salida.push({ nombre, inicio, tamano, metodo })
-  }
-  if (!salida.length) throw new ZipInvalido('Adentro del zip no hay ningún CSV.')
-  for (const s of salida) {
-    if (s.metodo !== 0 && s.metodo !== 8) throw new ZipInvalido(`"${s.nombre}" está comprimido de una forma que no se puede leer acá. Volvé a comprimirlo con el compresor de Windows.`)
   }
   return salida
 }

@@ -632,7 +632,8 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Es confidencial: lo ve solo quien tiene el permiso, y no se reenvía fuera de Tienda Inglesa.",
             )),
             Parte("Cargar el archivo del mes", (
-                "**Cargar archivo** y elegís el CSV de compras (o el .zip que lo trae).",
+                "**Cargar archivo** y elegís el Excel de compras tal como sale del sistema (aunque venga en varias "
+                "hojas), o el CSV, o el .zip que lo trae.",
                 "Se lee en tu computadora (un año tarda alrededor de un minuto) y te muestra qué trae: meses, "
                 "clientes y venta.",
                 "**Cargar**: sube solo el resumen por cliente y por mes. Si un mes ya estaba, se reemplaza.",

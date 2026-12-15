@@ -44,15 +44,17 @@ export type Resumen = {
 }
 
 export const COLUMNAS = [
-  'id_cliente', 'id_ticket', 'fecha', 'sucursal', 'canal', 'categoria', 'marca_propia', 'unidades',
+  'id_cliente', 'id_ticket', 'fecha', 'sucursal', 'canal', 'categoria', 'unidades',
   'venta_neta_sin_iva', 'margen_neto_sin_iva',
 ] as const
 
 type Columna = (typeof COLUMNAS)[number]
 
 /** Columnas que no son obligatorias pero, si están, dan el detalle para
- *  Valentina (25/11/2026: lo que pidió Emilia). */
-const OPCIONALES = ['sku', 'producto', 'subcategoria', 'marca'] as const
+ *  Valentina (25/11/2026: lo que pidió Emilia). La marca propia tampoco es
+ *  obligatoria (15/12/2026: el Excel de noviembre no la trae): sin ella, la
+ *  venta va a «Sin dato». */
+const OPCIONALES = ['sku', 'producto', 'subcategoria', 'marca', 'marca_propia'] as const
 type Opcional = (typeof OPCIONALES)[number]
 
 /** Las tablas de detalle que van comprimidas a Valentina. */
@@ -80,6 +82,17 @@ type AcumSub = { cliente: number; cat: number; sub: string; meses: number; venta
 type AcumSku = { venta: number; unidades: number; tickets: number; ultimoTicket: string }
 
 export class ArchivoInvalido extends Error {}
+
+/**
+ * El nombre de una columna como lo busca el lector: sin mayúsculas, sin tildes
+ * y con guiones bajos («Venta neta s/IVA» → «venta_neta_sin_iva»,
+ * «Categoría» → «categoria»). Así entra el archivo tal como sale del sistema
+ * (Ivan, 15/12/2026: «las chicas quisieron subirlo y no pudieron»). Pura.
+ */
+export function normalizarColumna(nombre: string): string {
+  return nombre.replace(/^\uFEFF/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/s\/\s*iva/g, 'sin iva').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+}
 
 export function numero(texto: string | undefined): number {
   if (!texto) return 0
@@ -125,9 +138,18 @@ function contarBits(n: number): number {
   return c
 }
 
+/** Cómo puede venir escrito cada canal (15/12/2026: el Excel trae «Salón» y «Ecommerce»). */
+const NOMBRES_DE_CANAL: Record<string, number> = {
+  tiendainglesa: 0, salon: 0, tienda: 0, local: 0, fisico: 0,
+  ecommerce: 1, web: 1, online: 1, tiendaonline: 1,
+  smart: 2,
+}
+
 function canalDe(texto: string): number {
   const i = (CANALES as readonly string[]).indexOf(texto.trim())
-  return i >= 0 ? i : 3
+  if (i >= 0) return i
+  const clave = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '')
+  return NOMBRES_DE_CANAL[clave] ?? 3
 }
 
 function marcaPropia(texto: string): 0 | 1 | 2 {
@@ -187,6 +209,15 @@ export class Resumidor {
     this.lineaDelArchivo = 0
   }
 
+  /** Una hoja de Excel que sigue a la anterior, sin cabecera (las mismas columnas): solo cambia de
+   *  dónde son las filas, para decir cuál no entra (xlsx.ts). */
+  continuarEn(nombre: string): void {
+    if (this.resto) this.linea(this.resto)
+    this.resto = ''
+    this.archivo = nombre
+    this.lineaDelArchivo = 0
+  }
+
   agregarTexto(texto: string): void {
     const todo = this.resto + texto
     const lineas = todo.split('\n')
@@ -195,11 +226,11 @@ export class Resumidor {
   }
 
   private cabecera(linea: string): void {
-    const nombres = linea.replace(/^﻿/, '').split(';').map(c => c.trim().toLowerCase())
+    const nombres = linea.split(';').map(normalizarColumna)
     const faltan = COLUMNAS.filter(c => !nombres.includes(c))
     if (faltan.length) {
       throw new ArchivoInvalido(
-        `Al archivo le faltan columnas: ${faltan.join(', ')}. Tiene que ser el CSV de compras de los clientes VIP, separado por punto y coma.`,
+        `Al archivo le faltan columnas: ${faltan.join(', ')}. Tiene que ser el Excel o el CSV de compras de los clientes VIP (el CSV, separado por punto y coma).`,
       )
     }
     this.idx = Object.fromEntries(COLUMNAS.map(c => [c, nombres.indexOf(c)])) as Record<Columna, number>
@@ -362,7 +393,7 @@ export class Resumidor {
     const sucursal = this.unico((c[i.sucursal] ?? '').trim() || 'Sin sucursal')
     const categoria = this.unico(((c[i.categoria] ?? '').trim() || 'Sin categoría').replace(/=/g, '-'))
     const canal = canalDe(c[i.canal] ?? '')
-    const mp = marcaPropia(c[i.marca_propia] ?? '')
+    const mp = this.opc.marca_propia !== undefined ? marcaPropia(c[this.opc.marca_propia] ?? '') : 2
 
     const clave = `${cliente}|${mes}`
     let a = this.porClienteMes.get(clave)
