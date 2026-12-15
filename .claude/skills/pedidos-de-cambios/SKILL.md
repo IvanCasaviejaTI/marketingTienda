@@ -1,6 +1,6 @@
 ---
 name: pedidos-de-cambios
-description: Los pedidos de cambios que un admin le hace a un agente del Escuadrón en su chat de Core Tienda (queda en la pizarra de la oficina). Armar el plan con Sofía y Tomás, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide. Lo usa la rutina de los pedidos, cada hora de 8:20 a 17:20.
+description: Los pedidos de cambios que un admin le hace a un agente del Escuadrón en su chat de Core Tienda (queda en la pizarra de la oficina). Armar el plan con Sofía y Tomás, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide. Lo usan la rutina de los pedidos (cada hora de 8:20 a 17:20) y las de Valentina (8, 9 y 15).
 ---
 
 # Los pedidos de cambios
@@ -17,8 +17,9 @@ Si lo que pide no se puede con lo que hay, el agente lo anota en la pizarra de l
 
 ## Quién los lleva
 
-**La rutina de los pedidos**, de lunes a viernes cada hora de 8:20 a 17:20 (hora de Montevideo), con la
-cuenta de agente de Valentina (`VIP_API`, `VIP_EMAIL`, `VIP_CLAVE`). Ivan (15/12/2026): «me gustaría que no
+**La rutina de los pedidos**, de lunes a viernes cada hora de 8:20 a 17:20 (hora de Montevideo), y
+también las rutinas de Valentina (campañas a las 8, Clientes VIP a las 9 y a las 15): la que llegue
+primero. Todas con la cuenta de agente de Valentina (`VIP_API`, `VIP_EMAIL`, `VIP_CLAVE`). Ivan (15/12/2026): «me gustaría que no
 solo sean cambios que se hagan en el correr de la noche, sino que si yo apruebo el plan el Escuadrón pueda
 programarlo en el horario laboral… y que los cambios puedan empezar a verse en vivo». Así: lo piden, a la
 hora tiene plan; lo aprueban, a la hora siguiente está construido y le llega a Ivan; Ivan dice A PRODUCCIÓN
@@ -36,6 +37,7 @@ En este orden. Si `lista` no trae nada, terminá en segundos: no gastes.
 2. **«anotado»: armá el plan.**
    - Lanzá a Sofía (qué necesita la persona y en qué pantalla) y a Tomás (si conviene, cómo y los riesgos) como subagentes, con su archivo de `.claude/agents/`.
    - Lanzá también al agente al que se lo pidieron.
+   - Antes de ponerlo, volvé a correr `lista`: si ya no está «anotado», otra rutina se te adelantó; dejalo.
    - Si el pedido trae `respuesta`, es lo que la persona quería cambiar del plan anterior: el plan nuevo lo tiene que resolver.
    - El plan va corto, en castellano, para alguien que no programa:
      - **Qué se va a hacer:** 2 a 5 puntos, en palabras de la pantalla.
