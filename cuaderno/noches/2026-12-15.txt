@@ -1,5 +1,5 @@
 empezo=2026-12-15T05:05Z
-latido=2026-12-15T05:06Z
-trabajado_min=1
+latido=2026-12-15T05:09Z
+trabajado_min=4
 quien=sofia
-haciendo=Preparando la plataforma de pruebas para el recorrido
+haciendo=Recorriendo la plataforma como el equipo, la agencia y el local
