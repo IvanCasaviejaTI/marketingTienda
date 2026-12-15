@@ -9,7 +9,7 @@
  * dónde se puede soltar una tarjeta.
  */
 import {
-  COLUMNAS_DEL_TABLERO, OTRAS, avisoDeAgenciasSinCuentas, botonDestacadoAlEsperar, cambioDeQuien, etiquetaDelTurno, conservarArchivadas, deQuien, enLaPestana,
+  COLUMNAS_DEL_TABLERO, OTRAS, alSoltarEnFinalizado, avisoDeAgenciasSinCuentas, botonDestacadoAlEsperar, cambioDeQuien, etiquetaDelTurno, conservarArchivadas, deQuien, enLaPestana,
   filtroVigente, grupoDeQuien, modoAlTocar, opcionesDeQuien, ordenar, pestanasDeTableros, queHaceMover,
   quienDeLaTarjeta, quienLaHaceTexto, rotuloDePieza, seMovioElDedo, sePuedeSoltar, tableroDeTarjeta, temaDelTablero, textoDeFecha,
 } from './tablero'
@@ -84,6 +84,18 @@ igual('el equipo la mueve a mano', [
 ok('se suelta donde el servidor dice', sePuedeSoltar(base, 'en-proceso') && sePuedeSoltar(base, 'esperando'))
 ok('no donde no puede', !sePuedeSoltar(base, 'finalizado') && !sePuedeSoltar(base, 'ingresado') && !sePuedeSoltar(base, null))
 ok('sin permisos, en ningún lado', !sePuedeSoltar(t({ puedo: undefined }), 'en-proceso'))
+
+// Soltar en Finalizado (H-005, 15/12/2026): aprobar sin ver la pieza, nunca.
+const delEquipo = { entregar: false, decidir: true, mover: ['ingresado', 'en-proceso', 'finalizado', 'archivado'] as Tarjeta['columna'][] }
+igual('desde Esperando feedback, a quien le toca decidir, abre la revisión',
+  alSoltarEnFinalizado(t({ columna: 'esperando', puedo: delEquipo })), 'revisar')
+igual('desde Esperando feedback, si no le toca decidir, pregunta',
+  alSoltarEnFinalizado(t({ columna: 'esperando', puedo: { ...delEquipo, decidir: false } })), 'preguntar')
+igual('desde Ingresado pregunta', alSoltarEnFinalizado(t({ columna: 'ingresado', puedo: delEquipo })), 'preguntar')
+igual('desde En proceso pregunta', alSoltarEnFinalizado(t({ columna: 'en-proceso', puedo: delEquipo })), 'preguntar')
+igual('sacar del archivo una aprobada no pregunta', alSoltarEnFinalizado(t({ columna: 'archivado', puedo: delEquipo })), 'mover')
+igual('sacar del archivo una cancelada a Finalizado la aprueba: pregunta',
+  alSoltarEnFinalizado(t({ columna: 'archivado', cancelada: true, puedo: delEquipo })), 'preguntar')
 
 igual('quién la hace, dicho', [
   quienLaHaceTexto({ tipo: 'agencia', nombre: 'Agencia Pampa' }),

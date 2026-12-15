@@ -242,8 +242,9 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Una pestaña por agencia, con su nombre. **Otras** junta las tarjetas de Tienda o de alguien de "
                 "afuera, y aparece solo si hay alguna.",
                 "Arrastrar una tarjeta (con el dedo, mantenela apretada) o usar **Mover a…** la cambia de columna. "
-                "Ojo: llevarla a **Finalizado** la da por aprobada y le avisa a quien la hace; si todavía no la "
-                "miraste, abrila y revisala antes.",
+                "Si la soltás en **Finalizado** desde Esperando feedback y te toca revisarla, se abre la revisión "
+                "para aprobarla; desde otra columna te pregunta antes, porque la da por aprobada sin que nadie "
+                "la revise.",
                 "Buscar por nombre arriba (busca también en lo archivado).",
                 "Archivar algo que no se terminó es cancelarlo; se puede sacar del archivo.",
                 "Tocar una tarjeta abre su ficha.",
