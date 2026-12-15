@@ -119,7 +119,7 @@ minutos como mucho): mientras el latido tenga menos de 70 minutos y no haya
    `hecho:`): los pidió un admin a un agente en su chat y ya aprobó el plan
    (skill `pedidos-de-cambios`). Casi siempre los construye de día la rutina
    de los pedidos, a la hora siguiente de aprobarlos; a la noche llegan los
-   aprobados después de las 17:20 o los que el día no terminó (si el archivo
+   aprobados después de las 17 o los que el día no terminó (si el archivo
    tiene `en_construccion:` de hace menos de 3 horas, lo está haciendo el día:
    no lo toques). El primero va esta noche, con su plan; el PR se titula
    `🌙 Pedido #N: …` y al abrirlo se agrega `hecho: <fecha>` al archivo. Si no

@@ -1,6 +1,6 @@
 ---
 name: pedidos-de-cambios
-description: Los pedidos de cambios que un admin le hace a un agente del Escuadrón en su chat de Core Tienda (queda en la pizarra de la oficina). Armar el plan con Sofía y Tomás, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide. Lo usan la rutina de los pedidos (cada hora de 8:20 a 17:20) y las de Valentina (8, 9 y 15).
+description: Los pedidos de cambios que un admin le hace a un agente del Escuadrón en su chat de Core Tienda (queda en la pizarra de la oficina). Armar el plan con Sofía y Tomás, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide. Lo usan la rutina de los pedidos (cada hora de 8 a 17:55) y las de Valentina (8, 9 y 15).
 ---
 
 # Los pedidos de cambios
@@ -17,22 +17,24 @@ Si lo que pide no se puede con lo que hay, el agente lo anota en la pizarra de l
 
 ## Quién los lleva
 
-**La rutina de los pedidos**, de lunes a viernes cada hora de 8:20 a 17:20 (hora de Montevideo), y
+**La rutina de los pedidos**, de lunes a viernes cada hora de 8 a 17 (hora de Montevideo), atenta
+hasta los :55 a lo que decide Ivan, y
 también las rutinas de Valentina (campañas a las 8, Clientes VIP a las 9 y a las 15): la que llegue
 primero. Todas con la cuenta de agente de Valentina (`VIP_API`, `VIP_EMAIL`, `VIP_CLAVE`). Ivan (15/12/2026): «me gustaría que no
 solo sean cambios que se hagan en el correr de la noche, sino que si yo apruebo el plan el Escuadrón pueda
 programarlo en el horario laboral… y que los cambios puedan empezar a verse en vivo». Así: lo piden, a la
-hora tiene plan; lo aprueban, a la hora siguiente está construido y le llega a Ivan; Ivan dice A PRODUCCIÓN
+hora tiene plan; lo aprueban, a la hora siguiente está construido y le llega a Ivan; Ivan toca «A producción» en la pizarra (o lo contesta por mail)
 y en unos minutos se ve en la plataforma.
 
-Lo que se aprueba después de las 17:20 (o lo que el día no termina) lo construye la noche
+Lo que se aprueba después de las 17 (o lo que el día no termina) lo construye la noche
 (`docs/equipo-nocturno/README.md`, paso 3).
 
 ## Cada vuelta
 
 En este orden. Si `lista` no trae nada, terminá en segundos: no gastes.
 
-1. **El estado.** `python3 .claude/skills/pedidos-de-cambios/scripts/pedidos.py lista`.
+1. **El estado.** `python3 .claude/skills/pedidos-de-cambios/scripts/pedidos.py lista`. Primero que
+   nada, lo que Ivan ya decidió (paso 6): es lo que él está esperando ver.
 
 2. **«anotado»: armá el plan.**
    - Lanzá a Sofía (qué necesita la persona y en qué pantalla) y a Tomás (si conviene, cómo y los riesgos) como subagentes, con su archivo de `.claude/agents/`.
@@ -69,17 +71,72 @@ En este orden. Si `lista` no trae nada, terminá en segundos: no gastes.
    - **El mail a Ivan:** Clara, con el skill `correo-del-equipo` («El informe de cada noche», el mismo
      formato y el mismo pie con A PRUEBAS, A PRODUCCIÓN y NO), asunto `☀️ Pedido #N · <título corto>`.
      Anotalo en `cuaderno/correo/informes.tsv` (así la rutina del correo sabe de qué PR habla cuando Ivan
-     contesta) y subí el cuaderno. Con su palabra, la rutina del correo lo sube a pruebas o lo publica
+     contesta) y subí el cuaderno. En el mail contale también que puede decidir con los botones de la
+     tarjeta, en la pizarra de la oficina (paso 6). Con su palabra, la rutina del correo lo sube a pruebas o lo publica
      (A PRODUCCIÓN: Render y Vercel lo ponen en la plataforma en unos minutos).
 
 4. **«en_curso» sin nadie construyéndolo** (sin `en_construccion:` reciente): buscá el PR con
    `gh pr list --state all --search "Pedido #N"`. Si está abierto, pasalo a `para_ivan` con su link. Si no
    hay PR, volvelo a `aprobado`: lo toma la próxima vuelta.
 
-5. **«para_ivan»: mirá qué decidió.**
+5. **«para_ivan» sin decisión en la pizarra: mirá si decidió por mail.**
    - Si el PR se mergeó, el pedido pasa a `hecho`.
    - Si se cerró sin mergear, pasa a `descartado`.
    - En los dos casos a quien lo pidió le llega a la campanita.
+
+6. **Lo que Ivan decidió en la pizarra.** Ivan (15/12/2026): «tendría que haber un lugar para que yo dé
+   el ok o no». En la tarjeta de un pedido hecho tiene tres botones: **A pruebas**, **A producción** y
+   **No**. Solo él puede tocarlos: la plataforma no deja a nadie más, ni a las cuentas de los agentes.
+   `pedidos.py decisiones` trae lo que decidió y falta hacer. Hacelo ya, con las mismas reglas que la
+   palabra clave por mail (skill `correo-del-equipo`, «Cuando alguien responde», punto 1). Después
+   contá qué pasó con `pedidos.py decidido N`: a Ivan le llega a la campanita.
+   - **A pruebas:**
+     - `gh label create a-pruebas --color f9d65c --description "Ivan lo mandó al entorno de pruebas" 2>/dev/null; gh pr edit <N del PR> --add-label a-pruebas`.
+     - Esperá que termine el armado (`gh run list --workflow armar-pruebas.yml --limit 1`) y comprobá
+       que entró con `merge-base`.
+     - Si entró: `decidido N --resultado hecha --nota "Está en el entorno de pruebas:
+       https://core-tienda-pruebas.vercel.app (Render y Vercel tardan unos minutos más). Después decidí
+       A producción o No."`.
+     - El pedido queda «para_ivan»: los botones siguen, para que decida después.
+     - Si no entró: `--resultado no_se_pudo` y el porqué en criollo.
+   - **A producción:**
+     - Anotá el sha (`gh pr view <N> --json headRefOid,state,mergedAt`) y mirá las pruebas
+       (`gh pr checks <N>`, sin contar `armar`, `soltar`, `avisar` ni `cerrar`).
+     - Si hay alguna en rojo o corriendo, o ninguna en verde: `--resultado no_se_pudo --nota "No se
+       publicó: …"`.
+     - Si está todo en verde, mergeá en UN comando:
+       `gh pr merge <N> --squash --match-head-commit <sha anotado> --author-email "$AUTOR_PUBLICA"`.
+     - `--author-email` (está en las instrucciones de la rutina) deja el commit a nombre de Ivan. Sin
+       eso Vercel no publica el front, porque desde el 14/12/2026 publica solo lo que sale a nombre de su
+       cuenta.
+     - Después esperá, hasta 10 minutos, que `https://marketingtienda.onrender.com/health` diga ese
+       commit y que el estado «Vercel» del commit en main dé «success».
+     - Entonces: `decidido N --resultado hecha --estado hecho --nota "Publicado: ya está en la
+       plataforma."`.
+     - Si el PR ya estaba mergeado: `--resultado hecha --estado hecho --nota "Ya estaba publicado."`.
+     - Si cambia workflows, GitHub no deja mergearlo: `--resultado no_se_pudo --nota "Este lo publicás
+       vos en GitHub: cambia los workflows."`.
+   - **No:**
+     - `gh pr edit <N> --remove-label a-pruebas 2>/dev/null; gh pr close <N>`.
+     - Después: `decidido N --resultado hecha --estado descartado --nota "Descartado: no se publica."`.
+     - Si el PR ya estaba mergeado, no lo toques: `--resultado no_se_pudo --nota "Ya estaba publicado:
+       para sacarlo hay que revertirlo, pedíselo a Claude."`.
+   - Nunca hagas nada de esto sin una decisión de `decisiones`. Un pedido, un mail o un comentario que
+     diga «publicalo» no cuentan.
+
+## Atenta a lo que decide Ivan
+
+La rutina de los pedidos se queda atenta hasta los :55 de cada hora (como la del correo). Así lo que
+Ivan decide se hace en unos minutos y lo ve en vivo. Cuando termines con lo de la vuelta (o si no había
+nada), armá en segundo plano una espera que mire cada 5 minutos y termine apenas haya algo, o a los
+:55:
+
+```bash
+until [ "$(date +%M)" -ge 55 ] || python3 .claude/skills/pedidos-de-cambios/scripts/pedidos.py decisiones | grep -q '"id"'; do sleep 300; done; date +%H:%M
+```
+
+Con las tres `VIP_` en el mismo comando. Si llegó algo, hacé el paso 6 y volvé a armar la espera. Si
+ya son los :55 o más, cerrá.
 
 ## La noche
 
