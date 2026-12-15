@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, CalendarDays, Camera, ClipboardList, Layers, ListChecks, Menu } from "lucide-react";
+import { Bell, Binoculars, CalendarDays, Camera, ClipboardList, Layers, ListChecks, Menu } from "lucide-react";
 import { clsx } from "clsx";
 import { useTranslation } from "react-i18next";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
@@ -38,7 +38,9 @@ export default function NavegacionInferior({ onMenu, onAvisos }: { onMenu: () =>
   const conCalendario = hasPermission(user, "calendario.view") && veCalendario(user);
   const conTareas = hasPermission(user, "tareas.view");
   const conTablero = hasPermission(user, "tablero.view");
-  const puedeVer = conCalendario || conTareas || conTablero;
+  // La cuenta de un comercial (15/12/2026): lo suyo es Mi competencia.
+  const conCompetencia = !!user?.es_comercial && hasPermission(user, "mi_competencia.view");
+  const puedeVer = conCalendario || conTareas || conTablero || conCompetencia;
   const esLocal = (user?.assigned_locales?.length ?? 0) > 0;
   if (!puedeVer && !esLocal) return null;
 
@@ -51,6 +53,7 @@ export default function NavegacionInferior({ onMenu, onAvisos }: { onMenu: () =>
     ]
     : puedeVer
     ? [
+      ...(conCompetencia ? [{ href: "/mi-competencia", label: t("sidebar.miCompetencia", "Mi competencia"), Icono: Binoculars }] : []),
       ...(conCalendario ? [{ href: "/calendario", label: t("sidebar.calendario"), Icono: CalendarDays }] : []),
       // Sus tareas: aunque no vea el calendario, lo que le asignan le llega.
       ...(conTareas ? [{ href: "/mis-tareas", label: t("sidebar.misTareas", "Mis tareas"), Icono: ListChecks }] : []),

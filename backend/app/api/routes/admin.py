@@ -300,6 +300,9 @@ class CreateUserRequest(BaseModel):
     # Cuenta de agente (0092): no se le pide cambiar la contraseña. Solo el
     # superadmin, y nunca para una cuenta externa.
     clave_fija: bool = False
+    # Cuenta de un comercial (0114): del equipo, sin rol, arranca con «Mi
+    # competencia» (ver _crear_comercial).
+    es_comercial: bool = False
 
 
 class UpdateAlcanceRequest(BaseModel):
@@ -308,6 +311,10 @@ class UpdateAlcanceRequest(BaseModel):
 
 class UpdateClaveFijaRequest(BaseModel):
     clave_fija: bool
+
+
+class UpdateComercialRequest(BaseModel):
+    es_comercial: bool
 
 
 class UpdateExternoRequest(BaseModel):
@@ -396,6 +403,7 @@ async def list_users(
             "is_active":    u.is_active,
             "is_superuser": u.is_superuser,
             "es_externo":   bool(u.es_externo),
+            "es_comercial": bool(getattr(u, "es_comercial", False)),
             "empresa":      u.empresa,
             "calendario_alcance": alcance.alcance_de(u),
             "clave_fija":   bool(getattr(u, "clave_fija", False)),
@@ -428,8 +436,12 @@ async def create_user(
         raise HTTPException(status_code=403, detail="Solo el superadmin puede crear una cuenta de agente")
     if payload.clave_fija and payload.es_externo:
         raise HTTPException(status_code=422, detail="Una cuenta externa no puede ser cuenta de agente")
+    if payload.es_externo and payload.es_comercial:
+        raise HTTPException(status_code=422, detail="Una cuenta es externa o de un comercial, no las dos cosas")
     if payload.es_externo:
         return await _crear_externo(payload, request, current_user, db)
+    if payload.es_comercial:
+        return await _crear_comercial(payload, request, current_user, db)
 
     role: Role | None = None
     if payload.role_id is not None:
@@ -472,6 +484,49 @@ async def create_user(
         details={"email": user.email, "role_id": user.role_id, "clave_fija": user.clave_fija}, ip_address=_client_ip(request),
     ))
     return {"id": user.id, "email": user.email, "full_name": user.full_name}
+
+
+# Con lo que arranca la cuenta de un comercial (Ivan, 15/12/2026): «Mi
+# competencia». Lo demás se le tilda después, como a cualquiera del equipo.
+PERMISOS_DE_COMERCIAL = ("mi_competencia.view",)
+
+
+async def _crear_comercial(
+    payload: CreateUserRequest, request: Request, current_user: User, db: AsyncSession,
+) -> dict:
+    """La cuenta de un comercial: del equipo de Tienda, sin rol, con «Mi
+    competencia» y sin ver el calendario (se le da después si hace falta).
+    Tiene que elegir su contraseña al entrar la primera vez."""
+    if payload.role_id is not None:
+        raise HTTPException(status_code=422, detail="Una cuenta de comercial no lleva rol: arranca con Mi competencia")
+    if payload.clave_fija:
+        raise HTTPException(status_code=422, detail="Una cuenta de comercial no puede ser cuenta de agente")
+    permisos = list(PERMISOS_DE_COMERCIAL)
+    _ensure_can_grant(current_user, permisos)
+    try:
+        _validate_password_strength(payload.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    user = User(
+        email=payload.email,
+        full_name=payload.full_name,
+        hashed_password=hash_password(payload.password),
+        role_id=None,
+        permissions=permisos,
+        mundos=mundos_iniciales(permisos),
+        is_superuser=False,
+        es_comercial=True,
+        calendario_alcance=_alcance_pedido(current_user, payload.calendario_alcance or "nada", es_externo=False),
+        must_change_password=True,
+        password_changed_at=datetime.now(timezone.utc),
+    )
+    db.add(user)
+    await db.flush()
+    db.add(AuditLog(
+        user_id=current_user.id, action="admin.user.create", resource="user", resource_id=str(user.id),
+        details={"email": user.email, "comercial": True}, ip_address=_client_ip(request),
+    ))
+    return {"id": user.id, "email": user.email, "full_name": user.full_name, "es_comercial": True}
 
 
 async def _crear_externo(
@@ -697,6 +752,43 @@ async def update_permissions(
     return {"permissions": user.permissions}
 
 
+@router.patch("/users/{user_id}/comercial")
+@limiter.limit("20/minute")
+async def update_comercial(
+    user_id: int,
+    payload: UpdateComercialRequest,
+    request: Request,
+    current_user: User = Depends(_require_user_management),
+    db: AsyncSession = Depends(get_db),
+):
+    """Marcar (o desmarcar) una cuenta del equipo como de un comercial. Al
+    marcarla se le suma «Mi competencia» (no se le saca nada); desmarcarla no
+    le saca nada: los permisos se sacan uno por uno. No a una cuenta externa,
+    ni a uno mismo, ni a un admin protegido."""
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    await _check_not_protected_admin(current_user, user, db)
+    _ensure_not_self(current_user, user_id)
+    antes = {"es_comercial": bool(getattr(user, "es_comercial", False)), "permissions": list(user.permissions or [])}
+    if payload.es_comercial:
+        if user.es_externo:
+            raise HTTPException(status_code=422, detail="Una cuenta externa no puede ser de un comercial")
+        nuevos = [p for p in PERMISOS_DE_COMERCIAL if p not in (user.permissions or [])]
+        _ensure_can_grant(current_user, nuevos)
+        user.permissions = list(user.permissions or []) + nuevos
+    user.es_comercial = payload.es_comercial
+    db.add(user)
+    db.add(AuditLog(
+        user_id=current_user.id, action="admin.user.update_comercial", resource="user", resource_id=str(user.id),
+        details={"antes": antes, "despues": {"es_comercial": user.es_comercial,
+                                             "permissions": list(user.permissions or [])}},
+        ip_address=_client_ip(request),
+    ))
+    await db.commit()
+    return {"id": user.id, "es_comercial": user.es_comercial, "permissions": list(user.permissions or [])}
+
+
 @router.patch("/users/{user_id}/externo")
 @limiter.limit("20/minute")
 async def update_externo(
@@ -758,6 +850,7 @@ async def update_externo(
             )).rowcount or 0
             plantillas_pasadas = await _pasar_plantillas_de_agencia(db, vieja, empresa)
         user.es_externo = True
+        user.es_comercial = False   # una cosa o la otra (la base no deja las dos)
         user.empresa = empresa
         user.role_id = None
         if not ya_era_externa:

@@ -1,0 +1,268 @@
+"""Mi competencia: la página de cada comercial (Ivan, 15/12/2026). Ver
+app/services/mi_competencia.py.
+
+  GET  /mi-competencia                     — lo suyo: su perfil y las campañas del día que le importan
+                                             (?ejemplo=true: el comercial de ejemplo)
+  GET  /mi-competencia/opciones            — las secciones y subsecciones de Tienda y las cadenas
+  PUT  /mi-competencia/perfil              — quién es y qué sigue (secciones, cadenas, marcas)
+  POST /mi-competencia/perfil/sugerir      — lo que contó, vuelto secciones, cadenas y marcas (no guarda)
+  POST /mi-competencia/planificacion       — su planificación, vuelta focos (y se guarda)
+  POST /mi-competencia/planificacion/archivo — el texto de un Excel, CSV o TXT con la planificación
+  PUT  /mi-competencia/foco                — los focos, corregidos
+  PUT  /mi-competencia/reaccion            — «más de esto» o «no me interesa» en una campaña
+  GET  /mi-competencia/banner/{huella}     — el banner de una campaña del día
+  GET  /mi-competencia/perfiles            — los perfiles de los comerciales, para el Escuadrón
+"""
+import csv
+import io
+import re
+from datetime import date
+from typing import Literal
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.core.deps import require_any_permission, require_permission
+from app.core.rate_limit import limiter
+from app.models.perfil_comercial import PerfilComercial
+from app.models.user import User
+from app.services import campanas_competencia as cc
+from app.services import mi_competencia as mc
+from app.services import secciones_ti as st
+
+router = APIRouter(prefix="/mi-competencia", tags=["mi-competencia"])
+
+puede_entrar = require_permission(mc.PERMISO)
+_HUELLA = re.compile(r"^[0-9a-f]{40}$")
+_FECHA = r"^\d{4}-\d{2}-\d{2}$"
+TOPE_ARCHIVO = 2 * 1024 * 1024
+
+
+class Perfil(BaseModel):
+    quien_soy: str = Field("", max_length=mc.MAX_QUIEN_SOY)
+    secciones: list[str] = Field(default_factory=list, max_length=60)
+    cadenas: list[str] = Field(default_factory=list, max_length=60)
+    marcas: list[str] = Field(default_factory=list, max_length=60)
+
+
+class QuienSoy(BaseModel):
+    quien_soy: str = Field(..., min_length=3, max_length=mc.MAX_QUIEN_SOY)
+
+
+class Planificacion(BaseModel):
+    texto: str = Field(..., min_length=3, max_length=mc.MAX_PLANIFICACION)
+
+
+class Foco(BaseModel):
+    foco: list[dict] = Field(default_factory=list, max_length=20)
+
+
+class Reaccion(BaseModel):
+    clave: str = Field(..., pattern=r"^[0-9A-Za-z_-]{1,64}$")
+    reaccion: Literal["mas", "no"] | None = None
+
+
+def _hoy() -> date:
+    return date.fromisoformat(cc.hoy_uy())
+
+
+async def _subsecciones() -> list[str]:
+    from app.services import productos_ti  # noqa: PLC0415
+
+    catalogo = productos_ti.catalogo_si_esta()
+    if catalogo is None:
+        try:
+            catalogo = await productos_ti.catalogo()
+        except Exception:  # noqa: BLE001
+            return []
+    return st.subsecciones_del_catalogo(catalogo)
+
+
+async def _fila(db: AsyncSession, user_id: int) -> PerfilComercial | None:
+    return await db.get(PerfilComercial, user_id)
+
+
+async def _fila_o_nueva(db: AsyncSession, user_id: int) -> PerfilComercial:
+    fila = await _fila(db, user_id)
+    if fila is None:
+        fila = PerfilComercial(user_id=user_id, quien_soy="", secciones=[], cadenas=[], marcas=[], planificacion="",
+                               foco=[], reacciones={})
+        db.add(fila)
+    return fila
+
+
+@router.get("")
+async def ver(
+    ejemplo: bool = False,
+    fecha: str | None = Query(None, pattern=_FECHA),
+    current_user: User = Depends(puede_entrar),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    hoy = _hoy()
+    if ejemplo:
+        perfil = mc.ejemplo(hoy)
+        nombre = perfil.pop("nombre")
+    else:
+        perfil = mc.perfil_de(await _fila(db, current_user.id))
+        nombre = current_user.full_name
+    # Se suelta la conexión mientras se lee el Storage.
+    await db.commit()
+    vista = await mc.ver(perfil, fecha, hoy)
+    return {"nombre": nombre, "es_ejemplo": ejemplo, "es_comercial": bool(getattr(current_user, "es_comercial", False)),
+            "perfil": perfil, **vista}
+
+
+@router.get("/opciones")
+async def opciones(_: User = Depends(puede_entrar)) -> dict:
+    return {"secciones": list(st.SECCIONES), "subsecciones": await _subsecciones(), "cadenas": list(mc.CADENAS)}
+
+
+@router.put("/perfil")
+@limiter.limit("30/minute")
+async def guardar_perfil(
+    request: Request,
+    body: Perfil,
+    current_user: User = Depends(puede_entrar),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    validas = set(await _subsecciones())
+    fila = await _fila_o_nueva(db, current_user.id)
+    fila.quien_soy = body.quien_soy.strip()
+    fila.secciones = mc.limpiar_lista(body.secciones, lambda s: mc.es_seccion(s, validas))
+    fila.cadenas = mc.limpiar_lista(body.cadenas, lambda c: c in mc.CADENAS)
+    fila.marcas = mc.limpiar_lista(body.marcas)
+    await db.commit()
+    return mc.perfil_de(fila)
+
+
+@router.post("/perfil/sugerir")
+@limiter.limit("10/minute")
+async def sugerir(
+    request: Request,
+    body: QuienSoy,
+    current_user: User = Depends(puede_entrar),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    sugerido = await mc.sugerir(body.quien_soy, await _subsecciones(), db, current_user.id)
+    await db.commit()
+    return sugerido
+
+
+@router.post("/planificacion")
+@limiter.limit("10/minute")
+async def planificacion(
+    request: Request,
+    body: Planificacion,
+    current_user: User = Depends(puede_entrar),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    leida = await mc.leer_planificacion(body.texto, await _subsecciones(), _hoy(), db, current_user.id)
+    fila = await _fila_o_nueva(db, current_user.id)
+    fila.planificacion = body.texto.strip()
+    fila.foco = leida["foco"]
+    await db.commit()
+    return {**mc.perfil_de(fila), "con_ia": leida["con_ia"]}
+
+
+def _texto_del_archivo(nombre: str, datos: bytes) -> str:
+    """El texto de una planificación en Excel, CSV o TXT (las primeras 200 filas)."""
+    nombre = (nombre or "").lower()
+    if nombre.endswith(".xlsx"):
+        from openpyxl import load_workbook  # noqa: PLC0415
+
+        libro = load_workbook(io.BytesIO(datos), read_only=True, data_only=True)
+        lineas = []
+        for hoja in libro.worksheets:
+            for fila in hoja.iter_rows(max_row=200, values_only=True):
+                celdas = [str(c).strip() for c in fila if c not in (None, "")]
+                if celdas:
+                    lineas.append(" · ".join(celdas))
+        return "\n".join(lineas)
+    texto = datos.decode("utf-8", errors="replace")
+    if nombre.endswith(".csv"):
+        filas = list(csv.reader(io.StringIO(texto), delimiter=";" if texto.count(";") > texto.count(",") else ","))
+        return "\n".join(" · ".join(c.strip() for c in f if c.strip()) for f in filas[:200])
+    return texto
+
+
+@router.post("/planificacion/archivo")
+@limiter.limit("10/minute")
+async def planificacion_archivo(
+    request: Request,
+    archivo: UploadFile = File(...),
+    _: User = Depends(puede_entrar),
+) -> dict:
+    nombre = archivo.filename or ""
+    if not nombre.lower().endswith((".xlsx", ".csv", ".txt")):
+        raise HTTPException(status_code=415, detail="La planificación va en Excel (.xlsx), CSV o texto (.txt)")
+    datos = await archivo.read(TOPE_ARCHIVO + 1)
+    if len(datos) > TOPE_ARCHIVO:
+        raise HTTPException(status_code=413, detail="El archivo es demasiado grande (más de 2 MB)")
+    try:
+        texto = _texto_del_archivo(nombre, datos)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=422, detail="No se pudo leer el archivo") from None
+    return {"texto": texto.strip()[:mc.MAX_PLANIFICACION]}
+
+
+@router.put("/foco")
+@limiter.limit("30/minute")
+async def guardar_foco(
+    request: Request,
+    body: Foco,
+    current_user: User = Depends(puede_entrar),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    fila = await _fila_o_nueva(db, current_user.id)
+    fila.foco = mc.limpiar_foco(body.foco, set(await _subsecciones()))
+    await db.commit()
+    return mc.perfil_de(fila)
+
+
+@router.put("/reaccion")
+@limiter.limit("60/minute")
+async def reaccion(
+    request: Request,
+    body: Reaccion,
+    current_user: User = Depends(puede_entrar),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    fila = await _fila_o_nueva(db, current_user.id)
+    reacciones = {k: v for k, v in dict(fila.reacciones or {}).items() if k != body.clave}
+    if body.reaccion:
+        reacciones[body.clave] = body.reaccion
+    # Las más viejas se van (las claves de campañas que ya no están).
+    fila.reacciones = dict(list(reacciones.items())[-mc.MAX_REACCIONES:])
+    await db.commit()
+    return {"clave": body.clave, "reaccion": body.reaccion}
+
+
+@router.get("/banner/{huella}")
+async def banner(huella: str, _: User = Depends(puede_entrar)) -> Response:
+    if not _HUELLA.match(huella):
+        raise HTTPException(status_code=404, detail="No hay ese banner")
+    datos = await mc.banner_del_dia(huella)
+    if datos is None:
+        raise HTTPException(status_code=404, detail="No hay ese banner")
+    return Response(datos, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.get("/perfiles")
+async def perfiles(
+    _: User = Depends(require_any_permission("escuadron.contar", "platform.admin")),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    """Lo que cada comercial le contó al Escuadrón y lo que sigue, para que los
+    agentes trabajen con eso."""
+    filas = (await db.execute(
+        select(User, PerfilComercial).join(PerfilComercial, PerfilComercial.user_id == User.id)
+        .where(User.is_active.is_(True)).order_by(User.full_name)
+    )).all()
+    return [{"user_id": u.id, "nombre": u.full_name, "es_comercial": bool(u.es_comercial),
+             **{k: v for k, v in mc.perfil_de(p).items() if k != "reacciones"},
+             "actualizado": p.actualizado_at.isoformat() if p.actualizado_at else None}
+            for u, p in filas]

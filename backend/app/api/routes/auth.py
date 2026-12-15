@@ -94,6 +94,7 @@ def _user_response(
         must_change_password=must_change_password,
         es_externo=bool(user.es_externo),
         empresa=user.empresa,
+        es_comercial=bool(getattr(user, "es_comercial", False)),
         calendario_alcance=alcance.alcance_de(user),
         ventana=ventana,
         avisos_por_mail=bool(getattr(user, "avisos_por_mail", True)),

@@ -369,11 +369,13 @@ TATA_BUSCADOR = "https://www.tata.com.uy/api/graphql"
 
 
 def producto(nombre, link, precio=None, precio_antes=None, precio_con=None, condicion="", marca="", codigo="",
-             moneda="$"):
+             moneda="$", categoria=""):
     """Un producto de una promo. `precio_con` es el precio con la condición (Hiper Más, un banco) y
     `condicion`, lo que dice el producto de su promo («2x$299», «6x5», «20%OFF con Hipermas»). Un
     «precio con la condición» más alto que el precio es de otra unidad (GDU: el kilo de pavita y, con
-    Hiper Más, la pieza entera): no se pone, para no compararlos."""
+    Hiper Más, la pieza entera): no se pone, para no compararlos. `categoria`, la de la cadena si la
+    da («Bebidas > Refrescos», El Dorado): con ella se sabe mejor de qué sección de Tienda es la
+    campaña (app/services/secciones_ti.py); si no la da, el producto no lleva la clave."""
     if precio_antes is not None and precio is not None and precio_antes <= precio:
         precio_antes = None
     if precio_con is not None and precio is not None and precio_con >= precio:
@@ -381,9 +383,12 @@ def producto(nombre, link, precio=None, precio_antes=None, precio_con=None, cond
     marca = limpio(marca)
     if not re.search(r"\w", marca):  # GDU pone «-» cuando el producto no tiene marca
         marca = ""
-    return {"nombre": limpio(nombre), "marca": marca, "moneda": moneda, "precio": precio,
-            "precio_antes": precio_antes, "precio_con": precio_con, "condicion": limpio(condicion), "link": link,
-            "codigo": str(codigo or "")}
+    out = {"nombre": limpio(nombre), "marca": marca, "moneda": moneda, "precio": precio,
+           "precio_antes": precio_antes, "precio_con": precio_con, "condicion": limpio(condicion), "link": link,
+           "codigo": str(codigo or "")}
+    if limpio(categoria):
+        out["categoria"] = limpio(categoria)
+    return out
 
 
 def numero(s) -> float | None:
@@ -456,9 +461,12 @@ def productos_vtex_catalogo(datos, base: str) -> list[dict]:
             continue
         teasers = of.get("Teasers") or of.get("teasers") or []
         link = p.get("link") or (f"{base}/{p['linkText']}/p" if p.get("linkText") else "")
+        # «/Bebidas/Refrescos/» → «Bebidas > Refrescos» (como eldorado_rest.py).
+        cats = [c for c in (p.get("categories") or []) if isinstance(c, str)]
+        categoria = cats[0].strip("/").replace("/", " > ") if cats else ""
         out.append(producto(p.get("productName") or "", link, precio, numero(of.get("ListPrice")), None,
                             " · ".join(dict.fromkeys(n for n in map(_nombre_teaser, teasers) if n)),
-                            p.get("brand") or "", it.get("ean") or it.get("itemId") or ""))
+                            p.get("brand") or "", it.get("ean") or it.get("itemId") or "", categoria=categoria))
     return out[:MAX_PRODUCTOS]
 
 

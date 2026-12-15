@@ -113,6 +113,14 @@ leer archivos) y anotalo en `$S/mis_lecturas.json`, por su `huella`:
   vacío. Sin año, el que cierra con hoy: en diciembre, «del 7 de diciembre al
   6 de enero» termina el año que viene. La letra chica a veces trae otro año
   por error: si no cierra, anotalo en `nota`.
+- `secciones` (opcional): la sección de Tienda de la campaña, separadas por
+  coma («Bebidas», «Frescos, Almacén» o «General» si es de toda la tienda).
+  Solo si el banner es de una cadena **sin productos** y lo ves claro. Si la
+  campaña trae productos, no la pongas: la plataforma la saca de los
+  productos (Ivan, 15/12/2026: «basada en el análisis de los productos… no
+  basada en el banner»). El código de barras nunca decide una sección. Con
+  esto «Mi competencia» le muestra a cada comercial lo de sus secciones; tu
+  mail sigue igual.
 
 ```bash
 python3 $D/lecturas_valentina.py aplicar --dia $S/campanas_$F.json --lecturas $S/lecturas.json --nuevas $S/mis_lecturas.json

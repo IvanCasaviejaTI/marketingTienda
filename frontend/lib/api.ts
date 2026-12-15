@@ -6,6 +6,7 @@ import type { TipoDeTarea } from "@/lib/calendario/tipos-de-tarea";
 import type { ObservacionIA, RevisionIA } from "@/lib/calendario/revision-ia";
 import type { MiAgenda } from "@/lib/calendario/mi-agenda";
 import type { ControlPrevio } from "@/lib/calendario/control-previo";
+import type { FocoComercial, MiCompetencia, OpcionesDeMiCompetencia, PerfilComercial } from "@/lib/mi-competencia";
 import { esperaDeEntrega, pesoDelFormulario } from "@/lib/calendario/zip";
 // Al vencer la sesión, el login vuelve a donde se estaba (H-040, 25/11/2026).
 import { loginVolviendoA } from "@/lib/volver";
@@ -3172,6 +3173,62 @@ export const escuadronApi = {
       body: JSON.stringify(cuerpo),
       signal,
     }),
+  /** La pizarra de la oficina (el pizarrón): lo que nos pidieron y el plan. */
+  pizarra: () => api.get<LaPizarra>("/escuadron/pizarra", ESPERA),
+};
+
+/** Cómo va algo de la pizarra. */
+export type EstadoEnLaPizarra = "anotado" | "en_curso" | "hecho";
+
+/** Algo anotado en la pizarra de la oficina (15/12/2026). */
+export interface EnLaPizarra {
+  id: number;
+  lado: "pedido" | "plan";
+  titulo: string;
+  detalle: string;
+  estado: EstadoEnLaPizarra;
+  /** Quién lo pidió: solo lo ve el equipo de Tienda. */
+  quien: string | null;
+  creado: string | null;
+  actualizado: string | null;
+}
+
+/** La pizarra: lo que nos pidieron y el plan (lo en curso primero). */
+export interface LaPizarra {
+  pedido: EnLaPizarra[];
+  plan: EnLaPizarra[];
+}
+
+// ── Mi competencia (15/12/2026): la página de cada comercial ────────────────
+// Los tipos están en lib/mi-competencia.ts (con lo puro, para probarlo sin la API).
+export type {
+  CampanaDelComercial, CampanaFuera, FocoComercial, MiCompetencia, NivelDeFuerza, OpcionesDeMiCompetencia,
+  PerfilComercial, ProductoDeCampana, RazonDeCampana,
+} from "@/lib/mi-competencia";
+
+export const miCompetenciaApi = {
+  ver: (params: { ejemplo?: boolean; fecha?: string } = {}) =>
+    api.get<MiCompetencia>("/mi-competencia", { params, timeout: 45_000 }),
+  opciones: () => api.get<OpcionesDeMiCompetencia>("/mi-competencia/opciones", { timeout: 45_000 }),
+  guardarPerfil: (body: Pick<PerfilComercial, "quien_soy" | "secciones" | "cadenas" | "marcas">) =>
+    api.put<PerfilComercial>("/mi-competencia/perfil", body, { timeout: 45_000 }),
+  /** Lo que contó, vuelto secciones, cadenas y marcas (no guarda nada). */
+  sugerir: (quien_soy: string) =>
+    api.post<{ secciones: string[]; cadenas: string[]; marcas: string[]; con_ia: boolean }>(
+      "/mi-competencia/perfil/sugerir", { quien_soy }, { timeout: 60_000 }),
+  planificacion: (texto: string) =>
+    api.post<PerfilComercial & { con_ia: boolean }>("/mi-competencia/planificacion", { texto }, { timeout: 60_000 }),
+  /** El texto de un Excel, CSV o TXT con la planificación (no guarda nada). */
+  planificacionArchivo: (archivo: File) => {
+    const form = new FormData();
+    form.append("archivo", archivo);
+    return api.post<{ texto: string }>("/mi-competencia/planificacion/archivo", form, { timeout: 60_000 });
+  },
+  guardarFoco: (foco: FocoComercial[]) => api.put<PerfilComercial>("/mi-competencia/foco", { foco }, ESPERA),
+  reaccion: (clave: string, reaccion: "mas" | "no" | null) =>
+    api.put<{ clave: string; reaccion: "mas" | "no" | null }>("/mi-competencia/reaccion", { clave, reaccion }, ESPERA),
+  banner: (huella: string) =>
+    api.get<Blob>(`/mi-competencia/banner/${encodeURIComponent(huella)}`, { responseType: "blob", timeout: 30_000 }),
 };
 
 /** Clientes VIP (25/11/2026): el tablero y la carga del resumen mensual. */

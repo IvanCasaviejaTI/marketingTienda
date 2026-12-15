@@ -573,6 +573,30 @@ SECCIONES: tuple[Seccion, ...] = (
             ), mundos=("tienda_inglesa",), permisos=("precios.listas",)),
         ),
     ),
+    # Mi competencia (15/12/2026, Ivan): la página de cada comercial.
+    Seccion(
+        clave="mi-competencia", titulo="Mi competencia", icono="Binoculars", ruta="/mi-competencia",
+        permisos=("mi_competencia.view",), mundos=("tienda_inglesa",),
+        resumen="Las campañas de la competencia de hoy que tienen que ver con lo tuyo, la más importante primero.",
+        partes=(
+            Parte("Qué hay", (
+                "Cada día hábil, las campañas de las 22 cadenas que tocan **lo que seguís**: tus secciones (o una "
+                "parte, como Copetín dentro de Almacén), tus cadenas y tus marcas.",
+                "Cada campaña trae el banner, qué tan **fuerte** es (lugar en la portada, descuento, día de banco), "
+                "hasta cuándo va, de qué sección es (sale de sus productos) y **por qué la ves**.",
+                "Las demás quedan abajo, en **campañas más, de otras secciones o cadenas**.",
+                "**El ejemplo** muestra cómo lo ve un comercial de Almacén y Bebidas, con las campañas de verdad de hoy.",
+            )),
+            Parte("Afinar lo que ves", (
+                "**Tu perfil → Editar**: elegís secciones, cadenas y marcas. Si no elegís cadenas, ves todas.",
+                "**Contale al Escuadrón quién sos**: qué hacés, qué negociás, qué te sirve. Lo leen los agentes para "
+                "trabajar para vos; **Sugerir lo que sigo** lo vuelve secciones, cadenas y marcas para que las revises.",
+                "**Planificación**: pegás o subís (Excel, CSV o TXT) lo que vas a hacer en las próximas semanas. "
+                "Mientras una acción está vigente, las campañas de esa sección te aparecen primero.",
+                "En cada campaña, **Más de esto** sube las parecidas y **No me interesa** la saca (se puede deshacer).",
+            )),
+        ),
+    ),
     Seccion(
         clave="finanzas", titulo="Finanzas", icono="Receipt", ruta="/facturacion",
         permisos=("facturacion.view", "facturacion.manage"),
@@ -625,6 +649,8 @@ SECCIONES: tuple[Seccion, ...] = (
                 "escritorio si está trabajando, en la biblioteca si está buscando algo por su cuenta, y en el "
                 "rincón de descanso si está descansando.",
                 "Tocá a cualquiera (en la oficina o en la lista de abajo) y escribile: te contesta en el chat.",
+                "El pizarrón de la pared (o **La pizarra**, arriba) muestra lo que nos pidieron y el plan, con cómo "
+                "va cada cosa. La biblioteca (o **El archivo**) guarda todo lo que hicieron.",
             )),
             Parte("Qué hace cada uno", (
                 "Cada uno habla de su oficio: Sofía de lo que vio recorriendo la plataforma, Lucía de diseño, "

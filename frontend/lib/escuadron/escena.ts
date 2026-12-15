@@ -341,6 +341,10 @@ const VENTANAS = [{ x: 20, y: 7 }, { x: 146, y: 7 }] as const
 const BIBLIOTECA = { x: 214, y: 12, w: 32, h: 52 } as const
 /** La clave de la caja de la biblioteca (no es nadie del Escuadrón). */
 export const ARCHIVO = '#archivo'
+/** El pizarrón, que es la pizarra del Escuadrón (se toca y se abre: lo que nos pidieron y el plan). */
+const PIZARRON = { x: 254, y: 10, w: 42, h: 30 } as const
+/** La clave de la caja del pizarrón (no es nadie del Escuadrón). */
+export const PIZARRA = '#pizarra'
 /** El reloj de la pared: marca la hora de Montevideo. */
 const RELOJ_EN = { x: 124, y: 9 }
 const VENTANA_ANCHO = 40
@@ -393,7 +397,7 @@ function fondoFijo(l: Lienzo, noche: boolean): void {
   cartelDeLaLechuza(l, LECHUZA_EN.x, LECHUZA_EN.y)
   biblioteca(l, BIBLIOTECA.x, BIBLIOTECA.y)
   placaDelArchivo(l)
-  pizarron(l, 254, 10)
+  pizarron(l, PIZARRON.x, PIZARRON.y)
   cafetera(l, CAFETERA_EN.x, CAFETERA_EN.y)
   alfombra(l, 262, 142, 82, 54)
   planta(l, 196, 30, true)
@@ -616,8 +620,7 @@ function reloj(l: Lienzo, minutos: number): void {
 }
 
 function pizarron(l: Lienzo, x: number, y: number): void {
-  const w = 42
-  const h = 30
+  const { w, h } = PIZARRON
   l.marco(x, y, w, h, '#7d8590', '#fbfcfd')
   l.rect(x + 1, y + 1, w - 2, 1, '#c7ccd3')
   // Lo que anotaron: un gráfico de barras, una flecha y notitas.
@@ -1171,6 +1174,8 @@ export type Opciones = {
   minutos?: number | null
   /** El mouse (o el foco) sobre la biblioteca: se marca y dice «ARCHIVO». */
   archivoResaltado?: boolean
+  /** El mouse (o el foco) sobre el pizarrón: se marca. */
+  pizarraResaltada?: boolean
   /** Con quién se está hablando: lleva la flechita y el nombre. */
   elegido?: string | null
   /** Sobre quién está el mouse (o el foco de la lista): lleva el nombre. */
@@ -1198,7 +1203,11 @@ export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op
 
   const piezas: Pieza[] = []
   // La biblioteca, primero: cualquiera que esté parado adelante la tapa.
-  const cajas: Caja[] = [{ clave: ARCHIVO, x: BIBLIOTECA.x - 1, y: BIBLIOTECA.y - 10, w: BIBLIOTECA.w + 2, h: BIBLIOTECA.h + 11 }]
+  const cajas: Caja[] = [
+    { clave: ARCHIVO, x: BIBLIOTECA.x - 1, y: BIBLIOTECA.y - 10, w: BIBLIOTECA.w + 2, h: BIBLIOTECA.h + 11 },
+    // El pizarrón, con la bandeja de los marcadores.
+    { clave: PIZARRA, x: PIZARRON.x - 1, y: PIZARRON.y - 1, w: PIZARRON.w + 2, h: PIZARRON.h + 4 },
+  ]
 
   // Los escritorios de todos, ocupados o no, con sus sillas.
   PERSONAJES.forEach((p, i) => {
@@ -1255,6 +1264,14 @@ export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op
     l.rect(x - 2, y + h, w + 4, 1, C.elegido)
     l.rect(x - 2, y - 11, 1, h + 12, C.elegido)
     l.rect(x + w + 1, y - 11, 1, h + 12, C.elegido)
+  }
+  // El pizarrón marcado: el mismo borde amarillo.
+  if (op.pizarraResaltada) {
+    const { x, y, w, h } = PIZARRON
+    l.rect(x - 2, y - 2, w + 4, 1, C.elegido)
+    l.rect(x - 2, y + h + 3, w + 4, 1, C.elegido)
+    l.rect(x - 2, y - 2, 1, h + 6, C.elegido)
+    l.rect(x + w + 1, y - 2, 1, h + 6, C.elegido)
   }
 
   // Lo que dejaron en los escritorios: el brillito de la carpeta y el cartel rojo.

@@ -8,7 +8,7 @@ import {
   Sun, Moon, ClipboardList, Star, Activity, Check,
   FileSpreadsheet, BookOpen, Receipt, Landmark, ScanSearch, CalendarDays,
   ListChecks, Wrench, ChevronDown, ArrowLeftRight, MessageCircle, Camera, Layers, PanelLeftClose, PanelLeftOpen, Crown,
-  Building2, PackageSearch,
+  Building2, PackageSearch, Binoculars,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { ES, GB, BR } from "country-flag-icons/react/3x2";
@@ -188,6 +188,8 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       : []),
     { href: "/facturacion",             label: t("sidebar.facturacionDashboard"), icon: Receipt, section: t("sidebar.facturacion"), perm: "facturacion.view" },
     { href: "/facturacion/cuentas",     label: t("sidebar.facturacionCuentas"), icon: Landmark, section: t("sidebar.facturacion"),  perm: "facturacion.manage" },
+    // Mi competencia (15/12/2026): la página de cada comercial.
+    { href: "/mi-competencia",          label: t("sidebar.miCompetencia", "Mi competencia"), icon: Binoculars, section: t("sidebar.comercial"), perm: "mi_competencia.view" },
     { href: "/precios",                 label: t("sidebar.buscarPrecios"), icon: Tag,          section: t("sidebar.comercial"),     perm: "precios.search" },
     { href: "/precios/listas",          label: t("sidebar.listasMonitoreo"), icon: Star,       section: t("sidebar.comercial"),     perm: "precios.listas" },
     // Ivan (03/12/2026): el catálogo del e-commerce con precio y foto, para pricing.

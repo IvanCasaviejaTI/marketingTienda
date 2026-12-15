@@ -254,6 +254,11 @@ async def correr(fecha: str, por: str, intento: int = 1) -> dict:
         async with aparte.turno("las campañas de la competencia"):
             final = await correr_proceso(fecha, intento=intento)
         logger.info("campanas: corrida del %s %s %s", fecha, final.get("estado"), final.get("error") or "")
+        if final.get("estado") == "terminada":
+            # La sección de Tienda de cada campaña, para «Mi competencia» (nunca corta la corrida).
+            from app.services import mi_competencia  # noqa: PLC0415
+
+            await mi_competencia.clasificar_dia(fecha)
         await _a_la_oficina(oficina_al_terminar(final))
         return final
     except Exception as e:  # noqa: BLE001

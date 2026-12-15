@@ -8,13 +8,16 @@
 // El micromundo (14/12/2026): almuerzan de 13 a 14, lo que entregan queda en
 // su escritorio (con el link a dónde verlo) y la biblioteca abre el archivo
 // de todo lo que hizo el Escuadrón (PR, commits y mails).
+// La pizarra (15/12/2026): el pizarrón de la pared abre lo que nos pidieron y
+// el plan (components/escuadron/PizarraDelEscuadron.tsx).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { AlertTriangle, FolderOpen, Library, MessageCircle } from "lucide-react";
+import { AlertTriangle, FolderOpen, Library, MessageCircle, Presentation } from "lucide-react";
 import ArchivoDelEscuadron from "@/components/escuadron/ArchivoDelEscuadron";
 import ChatDelIntegrante from "@/components/escuadron/ChatDelIntegrante";
 import OficinaPixel from "@/components/escuadron/OficinaPixel";
+import PizarraDelEscuadron from "@/components/escuadron/PizarraDelEscuadron";
 import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { escuadronApi, type IntegranteEnLaOficina, type LaOficina } from "@/lib/api";
@@ -43,12 +46,14 @@ export default function EscuadronPage() {
   const [elegido, setElegido] = useState<string | null>(null);
   const [resaltado, setResaltado] = useState<string | null>(null);
   const [archivoAbierto, setArchivoAbierto] = useState(false);
+  const [pizarraAbierta, setPizarraAbierta] = useState(false);
   // Cuánto va adelantado el reloj del servidor respecto del de acá (para el mundo de la oficina).
   const [desfase, setDesfase] = useState(0);
   // La hora del servidor de la última vez que se trajo la oficina (para la lista, que no anima).
   const [relojDeLaLista, setRelojDeLaLista] = useState(0);
   const botones = useRef<Record<string, HTMLButtonElement | null>>({});
   const botonDelArchivo = useRef<HTMLButtonElement>(null);
+  const botonDeLaPizarra = useRef<HTMLButtonElement>(null);
 
   const conversaciones = useEscuadron((s) => s.conversaciones);
   const enviandoA = useEscuadron((s) => s.enviandoA);
@@ -113,6 +118,16 @@ export default function EscuadronPage() {
     setTimeout(() => botonDelArchivo.current?.focus(), 0);
   }, []);
 
+  const abrirPizarra = useCallback(() => {
+    setElegido(null);
+    setPizarraAbierta(true);
+  }, []);
+
+  const cerrarPizarra = useCallback(() => {
+    setPizarraAbierta(false);
+    setTimeout(() => botonDeLaPizarra.current?.focus(), 0);
+  }, []);
+
   const cerrar = useCallback(() => {
     const antes = elegido;
     setElegido(null);
@@ -151,12 +166,18 @@ export default function EscuadronPage() {
               : t("escuadron.bajada", "Mirá qué está haciendo cada uno y tocá a cualquiera para hablarle.")}
           </p>
         </div>
-        <button ref={botonDelArchivo} type="button" onClick={abrirArchivo} className="btn-secondary min-h-[40px]">
-          <Library size={16} aria-hidden />
-          {oficina?.archivo_total
-            ? t("escuadron.abrirArchivoCuantos", "El archivo ({{n}})", { n: oficina.archivo_total })
-            : t("escuadron.abrirArchivo", "El archivo")}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button ref={botonDeLaPizarra} type="button" onClick={abrirPizarra} className="btn-secondary min-h-[40px]">
+            <Presentation size={16} aria-hidden />
+            {t("escuadron.abrirPizarra", "La pizarra")}
+          </button>
+          <button ref={botonDelArchivo} type="button" onClick={abrirArchivo} className="btn-secondary min-h-[40px]">
+            <Library size={16} aria-hidden />
+            {oficina?.archivo_total
+              ? t("escuadron.abrirArchivoCuantos", "El archivo ({{n}})", { n: oficina.archivo_total })
+              : t("escuadron.abrirArchivo", "El archivo")}
+          </button>
+        </div>
       </header>
 
       <section
@@ -174,6 +195,7 @@ export default function EscuadronPage() {
             onElegir={abrir}
             onResaltar={setResaltado}
             onArchivo={abrirArchivo}
+            onPizarra={abrirPizarra}
           />
         ) : error ? (
           <div className="flex aspect-[352/200] w-full flex-col items-center justify-center gap-3 rounded-xl bg-slate-50 p-4 text-center dark:bg-slate-800">
@@ -279,6 +301,7 @@ export default function EscuadronPage() {
       )}
 
       {archivoAbierto && <ArchivoDelEscuadron onCerrar={cerrarArchivo} />}
+      {pizarraAbierta && <PizarraDelEscuadron onCerrar={cerrarPizarra} />}
     </div>
   );
 }

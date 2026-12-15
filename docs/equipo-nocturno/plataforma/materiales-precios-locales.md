@@ -945,6 +945,78 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   `services/productos_ti.py`; la ficha, `routes/fichas.py`,
   `services/fichas.py`, `models/ficha_cadena.py`.
 
+### Mi competencia — `/mi-competencia`
+
+- **Para qué sirve:** la página de cada comercial (Ivan, 15/12/2026). Las
+  campañas de la competencia del día (la corrida de las 7:30 de Valentina) que
+  tocan lo que sigue: sus secciones de Tienda (o una parte, «Almacén >
+  Copetín»), sus cadenas y sus marcas, y su planificación; la más importante
+  primero y con el porqué. Más su perfil, que lee el Escuadrón. El mail de
+  campañas de Valentina no cambia.
+- **Quién la ve:** `mi_competencia.view` (menú "COMERCIAL → Mi competencia").
+  La trae la cuenta de comercial (Administración → Nuevo usuario → Comercial) y
+  el rol Admin (0114). Solo Tienda Inglesa. Un comercial entra directo acá.
+- **Qué hay en la pantalla:** "Mi competencia", el selector "Lo mío / El
+  ejemplo" (`?ejemplo=1`: el «Comercial de Almacén y Bebidas (ejemplo)», con
+  las campañas de verdad de hoy; no guarda nada). A la izquierda, "Campañas del
+  15/12: N para vos": una tarjeta por campaña con el banner (si está guardado),
+  la cadena, la fuerza (Fuerte, Media, Suave, con el porqué), "Nueva hoy",
+  hasta cuándo ("Termina mañana" en rojo), la promo, tipo/días/medio, las
+  secciones con de dónde salieron ("según sus productos", "según lo que vende
+  la cadena"…), "Por qué la ves" (Seguís…, Marca…, Tu plan…, Para toda la
+  tienda, Pediste más de esto), hasta 6 productos con precio y link, y "Más de
+  esto" / "No me interesa" (deja "Ocultaste… Deshacer"). Abajo, "N campañas
+  más, de otras secciones o cadenas" (desplegable, con cuántas por sección). A
+  la derecha, "Tu perfil" (secciones, cadenas, marcas y lo que le contó al
+  Escuadrón) con "Editar"; "Planificación" con sus acciones vigentes y
+  "Cargar/Editar"; y "Los precios de tu sección — próximamente". Con el perfil
+  vacío, un recuadro "Contanos qué seguís…" con "Armar mi perfil" y "Ver el
+  ejemplo" (mientras tanto ve todas las del día).
+  - **Tu perfil** (ventana): "Contale al Escuadrón quién sos" (hasta 4.000) con
+    "Sugerir lo que sigo" (la IA lo vuelve secciones, cadenas y marcas; no
+    guarda), las 14 secciones como botones, "Buscar una parte" (las 148
+    subsecciones del catálogo), las 22 cadenas (ninguna = todas) y las marcas.
+  - **Tu planificación** (ventana): el texto (hasta 8.000), "Subir Excel, CSV o
+    TXT" (2 MB), "Leer mi planificación" (lo vuelve acciones: sección, desde,
+    hasta, qué es; se guarda) y la lista de acciones para corregir (hasta 8,
+    de hasta 120 días). Mientras una acción está vigente, esa sección va
+    primero.
+- **Qué se puede hacer:** `GET /mi-competencia` (`?ejemplo=true`, `?fecha=`),
+  `GET /mi-competencia/opciones`, `PUT /mi-competencia/perfil`,
+  `POST /mi-competencia/perfil/sugerir`, `POST /mi-competencia/planificacion`,
+  `POST /mi-competencia/planificacion/archivo`, `PUT /mi-competencia/foco`,
+  `PUT /mi-competencia/reaccion` {clave, reaccion: mas|no|null},
+  `GET /mi-competencia/banner/{huella}`; y `GET /mi-competencia/perfiles` (con
+  `escuadron.contar` o `platform.admin`) para que los agentes lean los perfiles.
+- **Cómo funciona por abajo:** la sección de cada campaña sale de **sus
+  productos** (Ivan: «basada en el análisis de los productos… no basada en el
+  banner»): un clasificador armado con el catálogo de Tienda (nombre y marca de
+  cada producto → sección y subsección) clasifica los productos de la campaña;
+  las secciones con al menos el 20% de sus productos son las suyas (hasta 3) y
+  si se reparten en 4 o más sin ninguna fuerte, es "General". **El código de
+  barras es un indicio, nunca una confirmación:** solo empuja una subsección
+  que el nombre ya propone. Sin productos: "toda la tienda" en el texto →
+  General; una cadena especializada → su rubro; palabras claras de la promo;
+  la marca que leyó Valentina. Se calcula al terminar la corrida y se guarda en
+  el Storage (`campanas/secciones/AAAA-MM-DD.json`); nada en la base salvo el
+  perfil (`perfiles_comerciales`, 0114). La fuerza es la de Valentina (lugar en
+  el carrusel, día de banco, descuento). Los banners se guardan todos los de la
+  portada y no se borran mientras sigan en ella (antes, solo los no leídos y 7
+  días). La IA (sugerir y planificación) cuesta unos 0,007 USD por vez; sin IA,
+  palabras clave.
+- **Estados:** cargando, tarjetas grises; "Todavía no hay campañas de hoy: se
+  buscan de lunes a viernes a las 7:30."; "Hoy no hay campañas de lo que
+  seguís. Abajo están las demás."; error con "Probar de nuevo".
+- **Datos para probarla:** en pruebas depende de que haya corrida del día en
+  el Storage de pruebas; "El ejemplo" muestra cómo se ve con un perfil armado.
+  Para probar como comercial: crear una cuenta descartable "Comercial" en
+  Administración.
+- **Código:** `frontend/app/(dashboard)/mi-competencia/page.tsx`,
+  `frontend/components/mi-competencia/`, `frontend/lib/mi-competencia.ts`
+  (pruebas: `npm run test:mi-competencia`), `backend/app/api/routes/mi_competencia.py`,
+  `backend/app/services/mi_competencia.py`, `backend/app/services/secciones_ti.py`,
+  `backend/app/models/perfil_comercial.py`.
+
 ### Mi pedido — `/redexpres/mi-pedido`
 
 - **Para qué sirve:** que cada local cargue cuánto material necesita este mes

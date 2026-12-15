@@ -21,7 +21,8 @@ mis_lecturas.json, por huella (todo es opcional menos promo):
                   "hasta": "2026-12-14", "nota": ""}}
 
 tipo: «cadena» (campaña de la cadena), «marca» (pauta de una marca o proveedor: decí cuál en
-anunciante) o «banco» (banco o medio de pago). Lo que salió de bases y condiciones no se pisa
+anunciante) o «banco» (banco o medio de pago). secciones (opcional): las de Tienda, separadas por coma
+(SECCIONES_TI), solo en un banner sin productos: «Mi competencia» la usa en vez de la que calcula. Lo que salió de bases y condiciones no se pisa
 nunca: la lectura solo completa lo que falta y suma «La imagen dice: …» en las notas. Cada fila
 leída lleva en «Origen del dato» «+ imagen, leída por Valentina».
 """
@@ -42,7 +43,14 @@ import campanas_del_dia as cd  # noqa: E402
 
 TOPE = 150
 HUELLA = re.compile(r"^[0-9a-f]{40}$")
-CAMPOS = ("promo", "anunciante", "tipo", "porcentaje", "dias", "medio_condicion", "desde", "hasta", "nota")
+CAMPOS = ("promo", "anunciante", "tipo", "porcentaje", "dias", "medio_condicion", "desde", "hasta", "nota",
+          "secciones")
+# Las secciones de Tienda (app/services/secciones_ti.py, una prueba mira que sean las mismas) y
+# «General» (toda la tienda): en `secciones`, separadas por coma, la sección de un banner sin
+# productos cuando Valentina la ve clara. Con productos, la sección sale de los productos.
+SECCIONES_TI = ("Almacén", "Bebidas", "Frescos", "Congelados", "Limpieza", "Perfumería", "Bebés",
+                "Electro y Tecnología", "Hogar y Tiempo Libre", "Ferretería", "Textiles", "Juguetería",
+                "Papelería", "Deportes y Fitness", "General")
 LARGO_MAXIMO = 500
 TIPOS = {"cadena": cd.TIPO_CADENA, "marca": cd.TIPO_MARCA, "banco": cd.TIPO_BANCO}
 MARCA = "imagen, leída por Valentina"
@@ -80,6 +88,13 @@ def validar(nuevas) -> dict:
                     dt.date.fromisoformat(limpia[k])
                 except ValueError:
                     errores.append(f"{h[:10]}: {k} va como AAAA-MM-DD (no {limpia[k]!r})")
+        if limpia["secciones"]:
+            secciones = [x.strip() for x in limpia["secciones"].split(",") if x.strip()]
+            raras = [x for x in secciones if x not in SECCIONES_TI]
+            if raras:
+                errores.append(f"{h[:10]}: secciones van como las de Tienda ({', '.join(SECCIONES_TI)}), "
+                               f"separadas por coma (no {', '.join(raras)!r})")
+            limpia["secciones"] = ", ".join(dict.fromkeys(secciones))
         for k in ("leida", "vista"):
             if lec.get(k):
                 limpia[k] = str(lec[k])[:10]

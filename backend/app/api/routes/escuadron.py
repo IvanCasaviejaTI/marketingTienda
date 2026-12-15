@@ -54,15 +54,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import externos
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.deps import require_permission
+from app.core.deps import require_any_permission, require_permission
 from app.core.rate_limit import limiter
 from app.models.user import User
-from app.services import escuadron, escuadron_archivo, escuadron_mundo, guia, ia_cliente
+from app.services import escuadron, escuadron_archivo, escuadron_mundo, escuadron_pizarra, guia, ia_cliente
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/escuadron", tags=["escuadron"])
 
 PUEDE_ENTRAR = require_permission("escuadron.oficina")
+# La pizarra la escriben los agentes (Valentina anota lo que le piden) y los admins.
+ESCRIBE_EN_LA_PIZARRA = require_any_permission("escuadron.contar", "platform.admin")
 
 APAGADO = "Ahora no están atendiendo: apagaron las conversaciones por un rato."
 SIN_IA = "La IA no está configurada en este servidor"
@@ -93,6 +95,21 @@ class PedidoAlIntegrante(BaseModel):
     mensaje: str = Field(..., min_length=1, max_length=escuadron.MAX_MENSAJE)
     # Se usan los últimos escuadron.MAX_HISTORIAL.
     historial: list[Turno] = Field(default_factory=list, max_length=escuadron.MAX_TURNOS)
+
+
+class EnLaPizarra(BaseModel):
+    lado: Literal["pedido", "plan"]
+    titulo: str = Field(..., min_length=2, max_length=escuadron_pizarra.MAX_TITULO)
+    detalle: str = Field("", max_length=escuadron_pizarra.MAX_DETALLE)
+    quien: str | None = Field(None, max_length=escuadron_pizarra.MAX_QUIEN)
+    estado: Literal["anotado", "en_curso", "hecho"] = "anotado"
+
+
+class CambioEnLaPizarra(BaseModel):
+    titulo: str | None = Field(None, min_length=2, max_length=escuadron_pizarra.MAX_TITULO)
+    detalle: str | None = Field(None, max_length=escuadron_pizarra.MAX_DETALLE)
+    quien: str | None = Field(None, max_length=escuadron_pizarra.MAX_QUIEN)
+    estado: Literal["anotado", "en_curso", "hecho"] | None = None
 
 
 class Aviso(BaseModel):
@@ -178,6 +195,50 @@ async def avisar(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return _como_json(integrante, estado)
+
+
+@router.get("/pizarra")
+async def pizarra(
+    current_user: User = Depends(PUEDE_ENTRAR),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """La pizarra de la oficina: lo que nos pidieron y el plan."""
+    return await escuadron_pizarra.leer(db, escuadron_archivo.ve_correos(current_user))
+
+
+@router.post("/pizarra", status_code=201)
+@limiter.limit("30/minute")
+async def anotar_en_la_pizarra(
+    request: Request,
+    body: EnLaPizarra,
+    current_user: User = Depends(ESCRIBE_EN_LA_PIZARRA),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    try:
+        fila = await escuadron_pizarra.anotar(db, body.lado, body.titulo, body.detalle, body.quien, body.estado)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    await db.commit()
+    return escuadron_pizarra.como_json(fila, escuadron_archivo.ve_correos(current_user))
+
+
+@router.patch("/pizarra/{fila_id}")
+@limiter.limit("30/minute")
+async def cambiar_en_la_pizarra(
+    request: Request,
+    fila_id: int,
+    body: CambioEnLaPizarra,
+    current_user: User = Depends(ESCRIBE_EN_LA_PIZARRA),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    try:
+        fila = await escuadron_pizarra.cambiar(db, fila_id, **body.model_dump(exclude_unset=True))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    if fila is None:
+        raise HTTPException(status_code=404, detail="Eso no está en la pizarra.")
+    await db.commit()
+    return escuadron_pizarra.como_json(fila, escuadron_archivo.ve_correos(current_user))
 
 
 @router.get("/archivo")

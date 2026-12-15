@@ -57,6 +57,11 @@ class User(Base):
     # le permite está en app/core/externos.py; la base además se niega a
     # guardar un externo con otros permisos o como superadmin (ver la 0069).
     es_externo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # Cuenta de un comercial (0114, Ivan 15/12/2026): del equipo, no externa
+    # (la base no deja las dos cosas). Arranca con «Mi competencia» (las
+    # campañas de la competencia de lo que sigue, y su perfil para el
+    # Escuadrón); un admin le suma lo que quiera. Ver app/models/perfil_comercial.py.
+    es_comercial: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     # Si los avisos de la campanita le llegan también por mail (0079). Lo
     # apaga cada uno en "Mi perfil"; arranca prendido.
     avisos_por_mail: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
