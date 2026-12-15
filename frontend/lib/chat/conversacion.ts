@@ -59,11 +59,17 @@ export function esHerramienta(pathname: string): boolean {
 
 /**
  * Las pantallas que tienen su propio ayudante del Escuadrón (Lucía en
- * Materiales, Valentina en Precios, Finanzas y Clientes VIP, Ramiro en la
- * Validación de RRSS): el botón
- * flotante es el suyo (Ivan, 25/11/2026: una sola burbuja por pantalla).
+ * Cenefas, el Convertidor y el Diccionario; Valentina en Precios, Finanzas,
+ * Cuentas de Finanzas y Clientes VIP; Ramiro en la Validación de RRSS): el
+ * botón flotante es el suyo (Ivan, 25/11/2026: una sola burbuja por pantalla).
+ * Va la ruta exacta: una subpantalla con ayudante se suma aparte (el
+ * Diccionario y Cuentas, 15/12/2026: «el asistente de cada uno debe ser el
+ * que tiene la tarea»).
  */
-export const PANTALLAS_CON_AYUDANTE = ['/materiales/cenefas', '/materiales/convertidor', '/precios', '/facturacion', '/clientes-vip', '/redes-sociales/validacion']
+export const PANTALLAS_CON_AYUDANTE = [
+  '/materiales/cenefas', '/materiales/convertidor', '/materiales/diccionario', '/precios', '/facturacion',
+  '/facturacion/cuentas', '/clientes-vip', '/redes-sociales/validacion',
+]
 
 /**
  * Dónde van los botones flotantes, abajo a la derecha. En el teléfono, arriba

@@ -491,6 +491,8 @@ SECCIONES: tuple[Seccion, ...] = (
             Parte("El Diccionario", (
                 "En **Herramientas → Diccionario**: las descripciones guardadas por código y los grupos de varios "
                 "códigos con un mismo cartel. Lo que corregís ahí lo usa el Convertidor.",
+                "Si te aparece **Lucía** abajo a la derecha, preguntale cómo se escribe o se abrevia una descripción, "
+                "si un código ya está o cuáles faltan de una lista: lo busca en el Diccionario.",
             ), permisos=("cenefas.diccionario",)),
         ),
     ),
@@ -606,7 +608,9 @@ SECCIONES: tuple[Seccion, ...] = (
             Parte("Qué hay", (
                 "El presupuesto (entradas y salidas) y los canjes con marcas y proveedores.",
                 "Subís las facturas en PDF, Valentina las lee y las revisás antes de confirmar.",
-                "En **Cuentas** (con permiso de gestión) se crean y ordenan las cuentas.",
+                "En **Cuentas** (con permiso de gestión) se crean, se renombran y se desactivan las cuentas: "
+                "desactivar no borra lo cargado. Si te aparece **Valentina** abajo a la derecha, te dice qué pasa si "
+                "desactivás o renombrás una y qué tiene cargado cada una.",
             )),
         ),
     ),

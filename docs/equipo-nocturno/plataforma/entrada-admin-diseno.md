@@ -324,12 +324,12 @@ Cómo leerlo:
 ### Cuentas de Finanzas — `/facturacion/cuentas`
 - **Para qué sirve:** crear, renombrar, desactivar y reactivar las cuentas a las que van los movimientos y canjes.
 - **Quién la ve:** `facturacion.manage`. Menú: Herramientas → FINANZAS → "Cuentas".
-- **Qué hay:** "Cuentas / Administrá las cuentas a las que ingresan movimientos y canjes.", campo "Nombre de la cuenta" con "Crear", "Ver inactivas / Ocultar inactivas" y la lista con Editar, Desactivar (con confirmación en la misma fila) y Reactivar.
-- **Qué se puede hacer:** `GET /facturacion/cuentas?incluir_inactivas=`, `POST /facturacion/cuentas`, `PATCH /facturacion/cuentas/{id}`.
+- **Qué hay:** "Cuentas / Administrá las cuentas a las que ingresan movimientos y canjes.", campo "Nombre de la cuenta" con "Crear", "Ver inactivas / Ocultar inactivas" y la lista con Editar, Desactivar (con confirmación en la misma fila) y Reactivar. Abajo a la derecha, **Valentina** (con `ai.finanzas`; desde el 15/12/2026, no Don Tino): arranca con cada cuenta y lo que tiene cargado (movimientos, canjes y proveedores que se le recomiendan solos) y explica qué pasa al desactivar o renombrar una; no cambia nada ella.
+- **Qué se puede hacer:** `GET /facturacion/cuentas?incluir_inactivas=`, `POST /facturacion/cuentas`, `PATCH /facturacion/cuentas/{id}`; chat con Valentina: `POST /facturacion/chat/consultar` con `contexto: "cuentas"` (ahí no calcula el resumen del dashboard).
 - **Estados:** cargando → 3 barras grises. Vacío → "Todavía no hay cuentas creadas.". Error → "Ocurrió un error — probá de nuevo.". Sin permiso → "No tenés acceso a las cuentas de Finanzas".
 - **Celular:** una tarjeta angosta, debería andar.
 - **Datos para probarla:** vacía; crear 2 o 3 cuentas y desactivar una.
-- **Código:** `frontend/app/(dashboard)/facturacion/cuentas/page.tsx`.
+- **Código:** `frontend/app/(dashboard)/facturacion/cuentas/page.tsx`; Valentina: `components/facturacion/ValentinaEnFinanzas.tsx`, `services/facturacion/chat_finanzas.py` y `cuentas.cuentas_con_uso`.
 - **Puntos a mirar:** confirma desactivar en la misma fila (bien), al revés del panel de admin, que usa la ventanita del navegador.
 
 ### ¿Siguen en el menú `/analytics`, `/campaigns`, `/canales`, `/facturacion` y `/facturacion/cuentas`?

@@ -1,22 +1,26 @@
-"""Lucía en el chat de Cenefas y el Convertidor: responde preguntas sobre
+"""Lucía en el chat de Cenefas, el Convertidor y el Diccionario: responde preguntas sobre
 templates, destinos y el flujo de generación, y puede agregar o corregir una
 descripción en el catálogo compartido cuando el usuario se lo pide
-explícitamente. NO genera cenefas ella misma: la API de generación exige un
-Excel real subido (`excel: UploadFile = File(...)` en
+explícitamente. A quien puede ver el Diccionario, además, le busca ahí qué hay
+y qué falta (ver diccionario.py); desde el 15/12/2026 el Diccionario es una
+pantalla suya más (contexto «diccionario»). NO genera cenefas ella misma: la API
+de generación exige un Excel real subido (`excel: UploadFile = File(...)` en
 `POST /tools/cenefas/v2/jobs`), no hay forma de mandarlo por chat — así que
 Lucía guía y explica, nunca dispara la generación.
 
 Quién es sale de app/services/agentes.py (la misma Lucía del Escuadrón, con
 lo que aprendió en sus rutinas). El loop de tool-use es manual
-(`while stop_reason == "tool_use"`), no el Tool Runner beta: es una sola
-tool, no vale la pena la dependencia beta para esto.
+(`while stop_reason == "tool_use"`), no el Tool Runner beta: son pocas
+tools, no vale la pena la dependencia beta para esto.
 """
+import json
 import logging
 
 import anthropic
 
 from app.core.config import settings
 from app.services.ai_usage_service import log_ai_usage
+from app.services.cenefas import diccionario
 from app.services.cenefas.convertidor import upsert_sku_descripcion
 from app.services.cenefas.validation_engine import DESCRIPTION_MAX_CHARS, DESCRIPTION_WARN_CHARS
 from app.services import agentes
@@ -86,6 +90,16 @@ LOS GRUPOS UNIFICADOS (varios SKU, un solo cartel):
 - Ya NO hay tope de SKUs por grupo. Antes la descripción del grupo se guardaba bajo el código combinado de todos sus SKU y esa columna aguantaba 64 caracteres, así que un grupo de 11 productos (unos 130 caracteres) no se podía guardar y salía "este grupo tiene demasiados SKUs". Desde la migración 0049 la columna aguanta 600, o sea unos 60 SKU: en la práctica el tope dejó de existir.
 - Después de aprobar, el botón pasa a "Editar" y se puede corregir ahí mismo, sin salir al Diccionario ni volver a cargar el Excel. Vale para las descripciones sueltas y para los grupos. Guardar de nuevo pisa lo anterior y no duplica nada.
 
+EL DICCIONARIO (/materiales/diccionario, en Herramientas → Diccionario; desde el 15/12/2026 también estoy ahí, abajo a la derecha):
+- Es el catálogo compartido de las descripciones de cenefa, en dos solapas que no se pisan: Singulares (un código, la descripción de ESE producto) y Plurales (los grupos unificados: varios códigos que comparten un cartel, con su lista de códigos).
+- De ahí sale la descripción de cada fila del Convertidor, buscada por código: lo que se corrige en el Diccionario lo usa la próxima conversión, de cualquier persona.
+- Buscar: en Singulares, por código o por parte de la descripción; en Plurales, por el nombre del grupo, la descripción o un código. Se ve de a 100, con páginas.
+- Corregir: el lápiz de la fila, se escribe y el tilde guarda. En Plurales, además, el tacho borra el grupo (pregunta antes) y las descripciones singulares de sus códigos no se tocan.
+- "Descargar Excel" baja entera la solapa que está abierta.
+- En la pantalla no se agregan entradas: las singulares nacen en el Convertidor (cuando se completa o se aprueba una descripción) o cuando alguien me pide que guarde una (la guardo con actualizar_descripcion_sku); los grupos, cuando se unifica en el Convertidor. Una clave que junta varios códigos ("63009 - 211797") no entra en Singulares: es un grupo y va en Plurales.
+- Para saber qué hay o qué falta, lo busco (buscar_en_el_diccionario): nunca digo que una entrada está, falta o está mal sin mirarla.
+- Hay entradas que siguen escritas como vienen de gestión, todo en mayúscula y abreviadas ("AURICULAR PHILIPS INALAM. UPBEAT NEGRO"): se cargaron así para que la fila no quedara sin descripción, y hay que reescribirlas con la regla de las descripciones. Las abreviaturas de gestión se escriben enteras: TI (o IT, T.I., T.INGLESA) es TIENDA INGLESA, MH es MEAT HOUSE, INALAM. es inalámbrico, 1K. es 1 kg, 12L es 12 L, X12 es x 12. Si una abreviatura no se entiende, pregunto en vez de adivinar, y la marca nunca la deduzco.
+
 LOS ARTÍCULOS DE 100 g (decisión de Ivan, 2026-08-26):
 - La fiambrería y los quesos de corte se venden por 100 g: el cartel muestra el precio de los 100 g, NO el del kilo.
 - Hay dos errores distintos y la app los avisa por separado. Uno: la descripción todavía dice "Kg" y hay que pasarla a 100 g (aviso `esFiambreKg`, y ahí el modal de IA propone descripción + precio÷10 juntos). El otro: la descripción YA dice "100 g" pero el precio que mandó gestión sigue siendo el del kilo (aviso `precioDeKiloEn100g`).
@@ -153,11 +167,20 @@ _TOOLS = [
 ]
 
 # Los mundos de cenefas se crean desde la UI (ver cenefa_destinos), así que
-# no se pueden enumerar acá. Solo el Convertidor tiene una línea propia; para
-# cualquier destino se arma con su slug (ver _contexto_line).
+# no se pueden enumerar acá. El Convertidor y el Diccionario tienen una línea
+# propia; para cualquier destino se arma con su slug (ver _contexto_line).
 _CONTEXTOS = {
     "convertidor": "El usuario está en el Convertidor de Excel.",
+    # Ivan, 15/12/2026: «el asistente de cada uno debe ser el que tiene la tarea».
+    "diccionario": (
+        "El usuario está en el Diccionario (/materiales/diccionario). Ayudalo con eso: cómo se escribe o se abrevia "
+        "una descripción, qué entrada falta o está mal escrita, y cómo se usa la pantalla. Para saber qué hay, "
+        "buscalo en el Diccionario: no supongas."
+    ),
 }
+
+# Dónde estaba cuando un admin pide un cambio (la pizarra lo muestra en el pedido).
+_PANTALLAS = {"convertidor": "/materiales/convertidor", "diccionario": "/materiales/diccionario"}
 
 
 def _contexto_line(contexto: str | None) -> str:
@@ -167,6 +190,19 @@ def _contexto_line(contexto: str | None) -> str:
         return _CONTEXTOS[contexto]
     legible = contexto.replace("_", " ")
     return f"El usuario está generando cenefas del mundo {legible}."
+
+
+def pantalla(contexto: str | None) -> str:
+    """La ruta de la pantalla del chat: el Convertidor, el Diccionario o Cenefas (con o sin mundo elegido)."""
+    return _PANTALLAS.get(contexto or "", "/materiales/cenefas")
+
+
+def herramientas_para(usuario) -> list[dict]:
+    """Las que se le ofrecen a esa persona: guardar una descripción (la de siempre), buscar en el Diccionario si
+    lo puede ver (con los mismos permisos que la pantalla) y pedir un cambio si es admin."""
+    return (_TOOLS
+            + ([diccionario.HERRAMIENTA] if diccionario.puede_verlo(usuario) else [])
+            + ([agentes.HERRAMIENTA_PEDIR_CAMBIO] if agentes.puede_pedir_cambios(usuario) else []))
 
 
 # Cuantas filas de la grilla se le pasan. Es un tope de costo y de ruido: con
@@ -213,10 +249,17 @@ def _bloque_filas(filas: list[dict] | None) -> str:
     return "\n".join(lineas)
 
 
-async def _ejecutar_tool(db, user_id: int, name: str, tool_input: dict) -> tuple[str, bool]:
+async def _ejecutar_tool(db, user_id: int, name: str, tool_input: dict, usuario=None) -> tuple[str, bool]:
     """Devuelve (texto_resultado, is_error) — nunca levanta, el error se le
     devuelve a Claude como tool_result para que pueda reaccionar (pedir el
     dato de nuevo, avisar al usuario, etc.)."""
+    if name == diccionario.HERRAMIENTA["name"]:
+        if not diccionario.puede_verlo(usuario):
+            return "Tu cuenta no ve el Diccionario: no puedo buscar ahí.", True
+        encontrado = await diccionario.buscar(
+            db, tool_input.get("buscar"), tool_input.get("codigos"), bool(tool_input.get("solo_en_mayuscula")),
+        )
+        return json.dumps(encontrado, ensure_ascii=False, default=str), False
     if name != "actualizar_descripcion_sku":
         return f"Herramienta desconocida: {name}", True
     try:
@@ -285,7 +328,7 @@ async def consultar(
         sistema.append({"type": "text", "text": memoria})
     # Un admin le puede pedir cambios en la plataforma (pedidos de cambios, 15/12/2026).
     sistema.append({"type": "text", "text": agentes.instruccion_de_cambios(usuario)})
-    herramientas = _TOOLS + ([agentes.HERRAMIENTA_PEDIR_CAMBIO] if agentes.puede_pedir_cambios(usuario) else [])
+    herramientas = herramientas_para(usuario)
 
     usage_items: list[dict] = []
 
@@ -329,9 +372,10 @@ async def consultar(
             if block.type != "tool_use":
                 continue
             if block.name == agentes.HERRAMIENTA_PEDIR_CAMBIO["name"]:
-                resultado, is_error = await agentes.pedir_cambio(db, "lucia", usuario, block.input, "/materiales"), False
+                resultado, is_error = await agentes.pedir_cambio(
+                    db, "lucia", usuario, block.input, pantalla(contexto)), False
             else:
-                resultado, is_error = await _ejecutar_tool(db, user_id, block.name, block.input)
+                resultado, is_error = await _ejecutar_tool(db, user_id, block.name, block.input, usuario)
             tool_results.append({
                 "type": "tool_result",
                 "tool_use_id": block.id,

@@ -8,6 +8,9 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { convertidorApi, type SkuDescripcionItem, type GrupoUnificadoItem } from "@/lib/api";
 import { preguntar } from "@/store/preguntas";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { hasPermission } from "@/lib/permissions";
+import LuciaEnCenefas from "@/components/cenefas/LuciaEnCenefas";
 
 // Diccionario en dos solapas (decisión de Ivan, 2026-08-28):
 //
@@ -27,6 +30,7 @@ type Tab = "singulares" | "plurales";
 
 export default function DiccionarioPage() {
   const { t } = useTranslation();
+  const { user } = useCurrentUser();
   const [tab, setTab] = useState<Tab>("singulares");
 
   // ── Singulares ─────────────────────────────────────────────────────────
@@ -491,6 +495,11 @@ export default function DiccionarioPage() {
           )}
         </>
       )}
+
+      {/* Lucía (Ivan, 15/12/2026: «el asistente de cada uno debe ser el que tiene
+          la tarea»): las descripciones de cenefa son suyas. Con el mismo permiso
+          que su chat en Cenefas (ai.cenefas): sin él no hay botón. */}
+      {hasPermission(user, "ai.cenefas") && <LuciaEnCenefas contexto="diccionario" />}
     </div>
   );
 }

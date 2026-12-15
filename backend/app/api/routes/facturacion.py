@@ -253,6 +253,8 @@ class ChatFinanzasRequest(BaseModel):
 
 # El chat de Valentina en Finanzas. «/dogti/consultar» es la ruta de antes de
 # Valentina: queda mientras el front publicado la siga usando (lib/api.ts).
+# Está en el dashboard y en Cuentas (contexto «cuentas», 15/12/2026): ahí no
+# hace falta el resumen del dashboard, lee las cuentas (ver chat_finanzas.py).
 @router.post("/chat/consultar")
 @router.post("/dogti/consultar", include_in_schema=False)
 @limiter.limit("15/minute")
@@ -263,7 +265,8 @@ async def chat_consultar(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        resumen = await documentos_service.obtener_dashboard(db, limit=1, offset=0)
+        resumen = (None if payload.contexto == "cuentas"
+                   else await documentos_service.obtener_dashboard(db, limit=1, offset=0))
         result = await chat_finanzas.consultar(
             payload.mensaje,
             [h.model_dump() for h in payload.historial],
