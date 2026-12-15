@@ -393,6 +393,126 @@ def test_una_cortada_por_un_reinicio_vuelve_a_correr_una_sola_vez(storage, monke
     assert lanzadas == [(FECHA, 2)] and dormidas == [3600]
 
 
+def test_fuera_de_su_turno_no_arranca_sola_ni_despues_de_un_reinicio(storage, monkeypatch):
+    """15/12/2026: el deploy de las 22:48 del lunes reinició el servidor y a las 22:50 la de los
+    precios volvió a arrancar, cuando Valentina ya había mandado los precios a las 7. Sola arranca
+    solo dentro de su turno: de la hora hasta que se cumple el tope (acá, de 4 a 7)."""
+    assert ps.cuando_correr(uy(14, 6, 59), hecho_hoy=False) == uy(14, 6, 59)
+    assert ps.cuando_correr(uy(14, 7, 0), hecho_hoy=False) == uy(21, 4, 0)
+    assert ps.cuando_correr(uy(14, 22, 50), hecho_hoy=False) == uy(21, 4, 0)
+    cortada = {"fecha": FECHA, "estado": "corriendo", "intento": 1}
+    assert ps.que_toca(uy(14, 22, 50), cortada, en_curso=False) == (uy(21, 4, 0), 2)
+
+    # Valentina la ve como lo que es: cortada (y sin corrida si no hubo ninguna), no «esperando».
+    monkeypatch.setitem(ps._automatica, "activa", True)
+    ps.guardar_estado(FECHA, cortada)
+    e = ps.estado(FECHA, ahora=uy(14, 22, 50))
+    assert e["estado"] == "fallo" and "reinició" in e["error"]
+    storage.borrar(ps.almacen_modulo().clave(FECHA, "estado"))
+    assert ps.estado(FECHA, ahora=uy(14, 22, 50))["estado"] == "sin corrida"
+
+    lanzadas, dormidas = [], []
+
+    async def correr(fecha, por, intento=1):
+        lanzadas.append((fecha, intento))
+
+    async def dormir(s):
+        dormidas.append(s)
+    monkeypatch.setattr(ps, "correr", correr)
+    for guardado in (None, cortada):
+        if guardado:
+            ps.guardar_estado(FECHA, guardado)
+        asyncio.run(ps._una_vuelta(uy(14, 22, 50), dormir))
+    assert lanzadas == [] and dormidas == [3600, 3600]
+
+    # Con el horario de producción (a las 0, tope de 6 horas): de 0 a 6.
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "PRECIOS_SEMANA_HORA", 0)
+    monkeypatch.setattr(settings, "PRECIOS_SEMANA_TOPE_MIN", 360)
+    assert ps.cuando_correr(uy(14, 5, 59), hecho_hoy=False) == uy(14, 5, 59)
+    assert ps.cuando_correr(uy(14, 6, 0), hecho_hoy=False) == uy(21, 0, 0)
+
+
+class _Script(_Proceso):
+    """Como el script: anota «corriendo» (con su inicio) al arrancar y «terminada» al terminar."""
+
+    def __init__(self, demora=0.0):
+        super().__init__(0, demora)
+        self.inicio = None
+
+    def arrancar(self, fecha):
+        self.inicio = datetime.now(UY).isoformat(timespec="seconds")
+        ps.guardar_estado(fecha, {"fecha": fecha, "estado": "corriendo", "intento": 1, "inicio": self.inicio})
+
+    async def wait(self):
+        codigo = await super().wait()
+        if not self.matado:
+            ps.guardar_estado(FECHA, {"fecha": FECHA, "estado": "terminada", "inicio": self.inicio,
+                                      "total_productos": 7, "resultados": {}})
+        return codigo
+
+
+def test_valentina_figura_trabajando_recien_cuando_el_script_anoto_que_arranco(storage, monkeypatch):
+    from app.services import escuadron
+
+    oficina = []
+
+    async def contar(agente, **datos):
+        oficina.append((agente, datos["estado"], ps.corriendo_de_verdad()))
+    monkeypatch.setattr(escuadron, "contar_desde_el_servidor", contar)
+    monkeypatch.setattr(ps, "MIRAR_ARRANQUE_S", 0.01)
+    script = _Script(demora=0.2)
+    _con_proceso(monkeypatch, script, script.arrancar)
+    r = asyncio.run(ps.correr(FECHA, "la corrida de los lunes"))
+    assert r["estado"] == "terminada" and r["total_productos"] == 7
+    assert [(a, e) for a, e, _ in oficina] == [("valentina", "trabajando"), ("valentina", "descansando")]
+    assert oficina[0][2]  # cuando la cuenta trabajando, ya arrancó de verdad
+    assert ps.corriendo() is None and not ps.corriendo_de_verdad()
+
+
+def test_si_no_anota_que_arranco_se_corta_y_valentina_no_figura_trabajando(storage, monkeypatch):
+    """15/12/2026: una quedó abierta sin escribir nada en el Storage, con Valentina «trabajando»
+    hasta el tope de 6 horas. Ahora, si en ARRANQUE_S no anotó que arrancó, se corta."""
+    from app.services import escuadron
+
+    oficina = []
+
+    async def contar(agente, **datos):
+        oficina.append(datos)
+    monkeypatch.setattr(escuadron, "contar_desde_el_servidor", contar)
+    assert ps.ARRANQUE_S == 300
+    trabado = _Proceso(0, demora=5)  # no anota nada
+    _con_proceso(monkeypatch, trabado)
+    arranco = []
+
+    async def al_arrancar():
+        arranco.append(True)
+    r = asyncio.run(ps.correr_proceso(FECHA, tope=60, al_arrancar=al_arrancar, plazo_arranque=0.05))
+    assert trabado.matado and arranco == []
+    assert r["estado"] == "fallo" and "no arrancó" in r["error"] and "Storage" in r["error"]
+    assert ps.estado_guardado(FECHA)["estado"] == "fallo"
+
+    # Por la corrida entera: la oficina solo recibe el cartel del final, nunca «trabajando».
+    otro = _Proceso(0, demora=5)
+    _con_proceso(monkeypatch, otro)
+    monkeypatch.setattr(ps, "ARRANQUE_S", 0.05)
+    r = asyncio.run(ps.correr(FECHA, "la corrida de los lunes"))
+    assert otro.matado and r["estado"] == "fallo"
+    assert [d["estado"] for d in oficina] == ["descansando"] and "no arrancó" in oficina[0]["alerta"]
+
+    # Una vieja de antes de esta corrida no cuenta como arrancada.
+    desde = datetime(2026, 12, 14, 22, 50, tzinfo=UY)
+    assert not ps.ya_arranco({"estado": "corriendo", "inicio": "2026-12-14T00:32:05-03:00"}, desde)
+    assert ps.ya_arranco({"estado": "corriendo", "inicio": "2026-12-14T22:50:00-03:00"}, desde)
+    assert not ps.ya_arranco({"estado": "fallo"}, desde) and not ps.ya_arranco({"inicio": "ayer"}, desde)
+
+
+def test_el_estado_dice_quien_la_lanzo_sin_el_mail_del_admin():
+    assert ps.lanzada_por("a pedido de admin@prueba.test") == "a pedido de un admin"
+    assert ps.lanzada_por("la corrida de los lunes") == "sola (la de los lunes)"
+    assert ps.lanzada_por("otra vez: la anterior se cortó") == "sola (la de los lunes)"
+
+
 def test_el_script_de_la_corrida_va_en_la_imagen_del_servidor():
     assert ps.SCRIPT.is_file() and ps.SCRIPT.parent.name == "scripts"
     ignorado = (Path(__file__).resolve().parents[1] / ".dockerignore").read_text(encoding="utf-8")
