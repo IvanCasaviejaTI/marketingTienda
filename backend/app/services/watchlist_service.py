@@ -369,14 +369,16 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
     tasa = None
     if cambio_de_moneda and (item.tienda in _GDU or item.tienda in _COTIZACION_DEL_SITIO):
         tasa = await asyncio.to_thread(_tasa_del_sitio, item.tienda)
-        if tasa is None and moneda_anterior == "USD":
+        if tasa is None and (moneda_anterior == "USD" or not corregir):
             # Sin la cotización del sitio (no contestó, y después de un
-            # reinicio no queda la guardada), lo que la web vende en dólares
-            # llega en pesos: no es un cambio de la cadena. El 12/12/2026 eso
-            # pasó a pesos ~1.700 productos de GDU (U$S 3 → $ 121) y al otro
-            # día volvieron, con avisos falsos las dos veces. Se deja el último
-            # precio.
-            logger.info("watchlist: item %s (%s) vino en pesos sin la cotización del sitio: queda en dólares",
+            # reinicio no queda la guardada) no se sabe si es el mismo precio
+            # en la otra moneda. El 12 y el 13/12/2026 eso dio 26.650 avisos
+            # falsos (~1.700 productos de GDU de U$S 3 a $ 121 y de vuelta) y
+            # Ivan no quiere que se repitan: se deja el último precio, sin
+            # aviso, en las dos direcciones; la próxima vuelta con la
+            # cotización decide. (La corrección de la migración 0104, de pesos
+            # a dólares, sigue: ese precio en pesos era nuestro.)
+            logger.info("watchlist: item %s (%s) cambió de moneda sin la cotización del sitio: queda como estaba",
                         getattr(item, "id", None), item.tienda)
             return
         if precio_anterior is not None and vale_lo_mismo(precio_anterior, moneda_anterior, encontrado.precio,
