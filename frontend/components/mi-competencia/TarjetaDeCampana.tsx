@@ -94,11 +94,11 @@ export default function TarjetaDeCampana({
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-sm font-bold text-slate-900 dark:text-slate-100">{c.cadena}</span>
           <span title={c.fuerza.por_que || undefined}
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${FUERZA[c.fuerza.nivel] ?? FUERZA.suave}`}>
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${FUERZA[c.fuerza.nivel] ?? FUERZA.suave}`}>
             <Flame size={11} aria-hidden /> {nivel}
           </span>
           {c.nueva && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-semibold text-brand-800 dark:bg-brand-500/15 dark:text-brand-200">
+            <span className="inline-flex items-center gap-1 rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-800 dark:bg-brand-500/15 dark:text-brand-200">
               <Sparkles size={11} aria-hidden /> {t('miCompetencia.nueva', 'Nueva hoy')}
             </span>
           )}
@@ -126,7 +126,7 @@ export default function TarjetaDeCampana({
 
         {c.por_que.length > 0 && (
           <div>
-            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
               {t('miCompetencia.porQueLaVes', 'Por qué la ves')}
             </p>
             <ul className="flex flex-wrap gap-1.5">
@@ -142,7 +142,7 @@ export default function TarjetaDeCampana({
 
         {c.productos.length > 0 && (
           <div>
-            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
               {c.productos_total > c.productos.length
                 ? t('miCompetencia.productosDe', 'Productos ({{n}} de {{total}})', { n: c.productos.length, total: c.productos_total })
                 : t('miCompetencia.productos', 'Productos')}
@@ -157,12 +157,12 @@ export default function TarjetaDeCampana({
                   <>
                     <span className="min-w-0 flex-1">
                       <span className="line-clamp-2 text-xs font-medium text-slate-800 dark:text-slate-200">{nombre}</span>
-                      {p.marca && <span className="block text-[11px] text-slate-500 dark:text-slate-400">{p.marca}</span>}
+                      {p.marca && <span className="block text-xs text-slate-600 dark:text-slate-300">{p.marca}</span>}
                     </span>
                     <span className="shrink-0 text-right">
                       {precio && <span className="block text-xs font-semibold text-slate-900 dark:text-slate-100">{precio}</span>}
                       {antes && desc && (
-                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="block text-xs text-slate-600 dark:text-slate-300">
                           <span className="line-through">{antes}</span> <span className="font-semibold text-emerald-700 dark:text-emerald-300">{desc}</span>
                         </span>
                       )}

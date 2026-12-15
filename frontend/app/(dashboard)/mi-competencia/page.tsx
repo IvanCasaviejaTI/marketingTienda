@@ -125,11 +125,11 @@ function VistaDeMiCompetencia() {
           </p>
         </div>
         <div className="segmentado" role="group" aria-label={t("miCompetencia.queVer", "Qué ver")}>
-          <button type="button" aria-pressed={!ejemplo} onClick={() => elegir(false)} className="segmento !min-h-[40px] !px-3 text-sm">
+          <button type="button" aria-pressed={!ejemplo} onClick={() => elegir(false)} className="segmento !min-h-[40px] !px-3 whitespace-nowrap text-sm">
             <UserRound size={14} aria-hidden /> {t("miCompetencia.loMio", "Lo mío")}
           </button>
-          <button type="button" aria-pressed={ejemplo} onClick={() => elegir(true)} className="segmento !min-h-[40px] !px-3 text-sm">
-            <Eye size={14} aria-hidden /> {t("miCompetencia.elEjemplo", "El ejemplo")}
+          <button type="button" aria-pressed={ejemplo} onClick={() => elegir(true)} className="segmento !min-h-[40px] !px-3 whitespace-nowrap text-sm">
+            <Eye size={14} aria-hidden /> {t("miCompetencia.elEjemplo", "Ejemplo")}
           </button>
         </div>
       </header>
@@ -234,10 +234,10 @@ function VistaDeMiCompetencia() {
                             <span className="font-semibold text-slate-900 dark:text-slate-100">{c.cadena}</span>{" "}
                             <span className="text-slate-700 dark:text-slate-300">{c.promo}</span>
                             {c.secciones.length > 0 && (
-                              <span className="block text-xs text-slate-500 dark:text-slate-400">{c.secciones.map(seccionDicha).join(", ")}</span>
+                              <span className="block text-xs text-slate-600 dark:text-slate-300">{c.secciones.map(seccionDicha).join(", ")}</span>
                             )}
                           </span>
-                          {c.hasta && <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{diaCorto(c.hasta)}</span>}
+                          {c.hasta && <span className="shrink-0 text-xs text-slate-600 dark:text-slate-300">{diaCorto(c.hasta)}</span>}
                         </li>
                       ))}
                     </ul>
@@ -266,30 +266,30 @@ function VistaDeMiCompetencia() {
             ) : (
               <dl className="mt-3 space-y-3 text-sm">
                 <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{t("miCompetencia.secciones", "Secciones")}</dt>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">{t("miCompetencia.secciones", "Secciones")}</dt>
                   <dd className="mt-1 flex flex-wrap gap-1.5">
                     {perfil.secciones.length
                       ? perfil.secciones.map((s) => <span key={s} className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-800 dark:bg-brand-500/15 dark:text-brand-100">{seccionDicha(s)}</span>)
-                      : <span className="text-xs text-slate-500 dark:text-slate-400">{t("miCompetencia.ninguna", "Ninguna todavía")}</span>}
+                      : <span className="text-xs text-slate-600 dark:text-slate-300">{t("miCompetencia.ninguna", "Ninguna todavía")}</span>}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{t("miCompetencia.cadenas", "Cadenas")}</dt>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">{t("miCompetencia.cadenas", "Cadenas")}</dt>
                   <dd className="mt-1 text-xs text-slate-700 dark:text-slate-300">
                     {perfil.cadenas.length ? perfil.cadenas.join(", ") : t("miCompetencia.todas", "Todas")}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{t("miCompetencia.marcas", "Marcas")}</dt>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">{t("miCompetencia.marcas", "Marcas")}</dt>
                   <dd className="mt-1 flex flex-wrap gap-1.5">
                     {perfil.marcas.length
                       ? perfil.marcas.map((m) => <span key={m} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200"><Tag size={10} aria-hidden />{m}</span>)
-                      : <span className="text-xs text-slate-500 dark:text-slate-400">{t("miCompetencia.ninguna", "Ninguna todavía")}</span>}
+                      : <span className="text-xs text-slate-600 dark:text-slate-300">{t("miCompetencia.ninguna", "Ninguna todavía")}</span>}
                   </dd>
                 </div>
                 {perfil.quien_soy && (
                   <div>
-                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{t("miCompetencia.loQueLeContaste", "Lo que le contó al Escuadrón")}</dt>
+                    <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">{t("miCompetencia.loQueLeContaste", "Lo que le contó al Escuadrón")}</dt>
                     <dd className="mt-1 line-clamp-6 whitespace-pre-line text-xs leading-relaxed text-slate-700 dark:text-slate-300">{perfil.quien_soy}</dd>
                   </div>
                 )}
@@ -311,7 +311,7 @@ function VistaDeMiCompetencia() {
                 {focosVigentes.map((f, i) => (
                   <li key={`${f.seccion}-${i}`} className="rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
                     <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">{f.detalle || seccionDicha(f.seccion)}</p>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
                       {seccionDicha(f.seccion)} · {diaCorto(f.desde)} – {diaCorto(f.hasta)}
                     </p>
                   </li>
