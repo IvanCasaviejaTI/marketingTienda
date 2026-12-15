@@ -1,10 +1,12 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, ExternalLink, Send, Square, Trash2, X } from 'lucide-react'
+import Link from 'next/link'
+import { AlertTriangle, Check, Copy, ExternalLink, FolderOpen, Send, Square, Trash2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import RetratoPixel from '@/components/escuadron/RetratoPixel'
 import type { IntegranteEnLaOficina } from '@/lib/api'
+import { enlaceInterno, horaCorta } from '@/lib/escuadron/archivo'
 import { MAX_MENSAJE, bloquesDeTexto, sinMarkdown, type Fuente, type Mensaje } from '@/lib/escuadron/chat'
 
 /** Un bloque para copiar (una fórmula, un mail armado): aparte, en letra fija y con «Copiar». */
@@ -165,6 +167,33 @@ export default function ChatDelIntegrante({
           {nota}
         </p>
       )}
+
+      {/* Lo que le salió mal y lo que dejó hoy en su escritorio (el cartel y la carpeta del dibujo). */}
+      {integrante.alerta && (
+        <p className="flex shrink-0 items-start gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+          <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden />
+          <span>{integrante.alerta.texto}</span>
+        </p>
+      )}
+      {integrante.entrega && (() => {
+        const enlace = enlaceInterno(integrante.entrega.enlace)
+        const clases = 'flex shrink-0 items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-900 dark:border-amber-900/50 dark:bg-amber-900/30 dark:text-amber-200'
+        const contenido = (
+          <>
+            <FolderOpen size={14} className="mt-px shrink-0" aria-hidden />
+            <span>
+              {t('escuadron.dejoHoy', 'Dejó hoy: {{titulo}}', { titulo: integrante.entrega.titulo })}
+              {integrante.entrega.en ? ` · ${horaCorta(integrante.entrega.en)}` : ''}
+              {enlace && <span className="ml-1 underline underline-offset-2">{t('escuadron.verlo', 'Verlo')}</span>}
+            </span>
+          </>
+        )
+        return enlace ? (
+          <Link href={enlace} className={`${clases} transition hover:bg-amber-100 dark:hover:bg-amber-900/50`}>{contenido}</Link>
+        ) : (
+          <p className={clases}>{contenido}</p>
+        )
+      })()}
 
       <ol
         role="log"

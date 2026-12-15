@@ -19,13 +19,21 @@
  * lechuza de la pared mira para los costados y parpadea, la cafetera gotea y
  * flota polvo en la luz del sol.
  *
+ * Un micromundo (Ivan, 14/12/2026: «que realmente ellos sientan que tienen
+ * vida… su hora de descanso para almorzar… de 1 de la tarde a 2 de la
+ * tarde»): de 13 a 14 de Montevideo almuerzan en su rincón (Tomás y Bruno en
+ * la mesa, Clara con el mate) y el reloj de la pared marca la hora de acá.
+ * Lo que entregan de verdad queda en su escritorio (una carpeta) y, si algo
+ * salió mal, arriba aparece un cartel rojo. La biblioteca es el archivo: se
+ * toca y se abre todo lo que hizo el Escuadrón.
+ *
  * El dibujo es a la resolución nativa (ANCHO × ALTO) y lo escala la página
  * sin suavizar. Devuelve dónde quedó cada uno, para saber a quién se tocó.
  *
  * Puro, sin React ni `window`: lo prueba `npm run test:escuadron`.
  */
 import {
-  ALTO_CABEZA, ANCHO_PERSONAJE, ANTEOJOS, AURICULARES, BARBA, BRAZO_ARRIBA, CARA, CARA_DE_COSTADO, CONTORNO, EN_LAS_MANOS,
+  ALTO_CABEZA, ANCHO_PERSONAJE, ANTEOJOS, AURICULARES, BARBA, BRAZO_ARRIBA, CARA, CARA_DE_COSTADO, COLORES_DEL_ALMUERZO, CONTORNO, EN_LAS_MANOS,
   MANO, OJOS_CERRADOS, PELO_DE_ESPALDA, PELO_DE_FRENTE, PERSONAJES, PERSONAJE_DE, PIERNAS, PIERNAS_PASO, PIERNAS_SENTADO,
   TORSO, TORSO_DE_ESPALDA, TORSO_DE_ESPALDA_BRAZO_ARRIBA, paletaDe, paletaDeLoQueTiene, type Capa, type ObjetoDelEscritorio,
   type Peinado, type Personaje,
@@ -38,11 +46,16 @@ export const ALTO = 200
 export const ESTADOS = ['trabajando', 'buscando', 'descansando'] as const
 export type EstadoEnLaOficina = (typeof ESTADOS)[number]
 
-/** Lo que hace falta de cada integrante para dibujarlo. */
-export type EnLaOficina = { clave: string; nombre?: string; estado: string }
+/**
+ * Lo que hace falta de cada integrante para dibujarlo. `entrega`: hoy dejó
+ * algo terminado (la carpeta en su escritorio); `alerta`: algo le salió mal
+ * (el cartel rojo arriba de su escritorio).
+ */
+export type EnLaOficina = { clave: string; nombre?: string; estado: string; entrega?: boolean; alerta?: boolean }
 
 export type Actividad =
   | 'tecleando' | 'buscando' | 'leyendo' | 'celular' | 'jugando' | 'durmiendo' | 'cafe' | 'mirando' | 'caminando'
+  | 'comiendo' | 'mate'
 export type Pose = 'escritorio' | 'mesa' | 'sentado' | 'parado' | 'espalda' | 'caminando'
 export type Direccion = 'arriba' | 'abajo' | 'izq' | 'der'
 
@@ -104,6 +117,18 @@ const PARA_DESCANSAR: Record<string, Omit<Lugar, 'clave'>> = {
   clara: { x: 318, y: 63, pose: 'parado', actividad: 'cafe', rincon: 'cafetera' },
   valentina: { x: SILLON.x + 44, y: SILLON.y - 2, pose: 'sentado', actividad: 'durmiendo', rincon: 'sillon_der' },
 }
+/**
+ * El almuerzo (de 13 a 14, como en Tienda): cada uno en su rincón, con su
+ * plato; Tomás y Bruno en la mesa (sin cartas) y Clara con el mate. Nadie
+ * duerme ni sale a pasear: están comiendo.
+ */
+const PARA_ALMORZAR: Record<string, Omit<Lugar, 'clave'>> = Object.fromEntries(
+  Object.entries(PARA_DESCANSAR).map(([clave, lugar]) => [
+    clave,
+    { ...lugar, actividad: clave === 'clara' ? 'mate' : 'comiendo' },
+  ]),
+)
+
 /** Para alguien que no está en la lista de arriba (no debería pasar): de pie junto a la planta. */
 const DE_PIE = { x: 196, y: 70, pose: 'parado' as const, actividad: 'cafe' as const, rincon: 'planta' }
 
@@ -119,9 +144,10 @@ function enSuEscritorio(clave: string, indice: number, actividad: Actividad): Lu
 /**
  * Dónde está cada uno según lo que hace. Los que buscan toman los lugares de
  * búsqueda en el orden del Escuadrón; si sobran, buscan en su escritorio.
- * Pura.
+ * A la hora del almuerzo (`almuerzo`), todos los que no están trabajando en
+ * algo de verdad almuerzan en su rincón. Pura.
  */
-export function ubicar(integrantes: readonly EnLaOficina[]): Record<string, Lugar> {
+export function ubicar(integrantes: readonly EnLaOficina[], almuerzo = false): Record<string, Lugar> {
   const lugares: Record<string, Lugar> = {}
   let buscando = 0
   integrantes.forEach((integrante, i) => {
@@ -131,6 +157,8 @@ export function ubicar(integrantes: readonly EnLaOficina[]): Record<string, Luga
     const estado = estadoValido(integrante.estado)
     if (estado === 'trabajando') {
       lugares[clave] = enSuEscritorio(clave, escritorio, 'tecleando')
+    } else if (almuerzo) {
+      lugares[clave] = { clave, ...(PARA_ALMORZAR[clave] ?? DE_PIE) }
     } else if (estado === 'buscando') {
       const lugar = PARA_BUSCAR[buscando++]
       lugares[clave] = lugar ? { clave, ...lugar, actividad: 'buscando' } : enSuEscritorio(clave, escritorio, 'buscando')
@@ -230,7 +258,9 @@ function enElCamino(pasos: readonly Punto[], d: number): { x: number; y: number;
 /** Dónde anda alguien que salió a pasear, o null si está en su lugar. */
 function dondeAnda(lugar: Lugar, t: number, ocupados: ReadonlySet<string>): Lugar | null {
   const paseo = PASEOS[lugar.clave]
-  if (!paseo || lugar.rincon !== PARA_DESCANSAR[lugar.clave]?.rincon || lugar.actividad === 'durmiendo') return null
+  if (!paseo || lugar.rincon !== PARA_DESCANSAR[lugar.clave]?.rincon) return null
+  // Dormido no sale, y almorzando tampoco: está comiendo.
+  if (lugar.actividad === 'durmiendo' || lugar.actividad === 'comiendo' || lugar.actividad === 'mate') return null
   if (ocupados.has(paseo.destino)) return null
   const s = t / 1000 - paseo.empieza
   if (s < 0) return null
@@ -275,6 +305,20 @@ export function esDeNoche(momento: Date): boolean {
   return hora < 7 || hora >= 20
 }
 
+/** Los minutos del día en Montevideo (UTC−3, sin horario de verano): 0 a 1439. Pura. */
+export function minutosEnMontevideo(momento: Date): number {
+  return (((momento.getUTCHours() + 21) % 24) * 60) + momento.getUTCMinutes()
+}
+
+/**
+ * Si es la hora del almuerzo: de 13:00 a 13:59 de Montevideo, como en Tienda
+ * (Ivan, 14/12/2026: «tiene que ser igual al nuestro, de 1 de la tarde a 2 de
+ * la tarde»). Pura.
+ */
+export function esHoraDeAlmorzar(momento: Date): boolean {
+  return Math.floor(minutosEnMontevideo(momento) / 60) === 13
+}
+
 // ── Los colores del lugar ────────────────────────────────────────────────────
 
 const C = {
@@ -291,6 +335,12 @@ const C = {
 // ── La pared, el piso y lo que está colgado ──────────────────────────────────
 
 const VENTANAS = [{ x: 20, y: 7 }, { x: 146, y: 7 }] as const
+/** La biblioteca, que es el archivo del Escuadrón (se toca y se abre). */
+const BIBLIOTECA = { x: 214, y: 12, w: 32, h: 52 } as const
+/** La clave de la caja de la biblioteca (no es nadie del Escuadrón). */
+export const ARCHIVO = '#archivo'
+/** El reloj de la pared: marca la hora de Montevideo. */
+const RELOJ_EN = { x: 124, y: 9 }
 const VENTANA_ANCHO = 40
 const VENTANA_ALTO = 27
 const LECHUZA_EN = { x: 88, y: 4 }
@@ -307,7 +357,7 @@ function vidrioDe(v: { x: number; y: number }): Rect {
  */
 let fondoGuardado: { noche: boolean; datos: Uint8ClampedArray } | null = null
 
-function fondo(l: Lienzo, noche: boolean, t: number): void {
+function fondo(l: Lienzo, noche: boolean, t: number, minutos: number | null): void {
   if (fondoGuardado && fondoGuardado.noche === noche && fondoGuardado.datos.length === l.datos.length) {
     l.datos.set(fondoGuardado.datos)
   } else {
@@ -317,6 +367,7 @@ function fondo(l: Lienzo, noche: boolean, t: number): void {
   VENTANAS.forEach((v, cual) => cielo(l, v, noche, t, cual))
   ojosDeLaLechuza(l, t)
   cafeteraAndando(l, t)
+  if (minutos !== null) reloj(l, minutos)
 }
 
 function fondoFijo(l: Lienzo, noche: boolean): void {
@@ -338,7 +389,8 @@ function fondoFijo(l: Lienzo, noche: boolean): void {
   for (const v of VENTANAS) marcoDeVentana(l, v.x, v.y)
   if (!noche) for (const v of VENTANAS) luzDelSol(l, v.x)
   cartelDeLaLechuza(l, LECHUZA_EN.x, LECHUZA_EN.y)
-  biblioteca(l, 214, 12)
+  biblioteca(l, BIBLIOTECA.x, BIBLIOTECA.y)
+  placaDelArchivo(l)
   pizarron(l, 254, 10)
   cafetera(l, CAFETERA_EN.x, CAFETERA_EN.y)
   alfombra(l, 262, 142, 82, 54)
@@ -521,6 +573,46 @@ function biblioteca(l: Lienzo, x: number, y: number): void {
   }
 }
 
+/** La placa de arriba de la biblioteca: ahí se guarda todo lo que hizo el Escuadrón. */
+function placaDelArchivo(l: Lienzo): void {
+  const texto = 'ARCHIVO'
+  const ancho = anchoDelTexto(texto)
+  const x = BIBLIOTECA.x + Math.floor((BIBLIOTECA.w - ancho) / 2) - 2
+  l.marco(x, BIBLIOTECA.y - 9, ancho + 4, 8, CONTORNO, C.placa)
+  escribir(l, texto, x + 2, BIBLIOTECA.y - 7, C.placaTexto)
+  // Los dos clavitos que la cuelgan.
+  l.punto(x + 1, BIBLIOTECA.y - 10, '#9aa3ad')
+  l.punto(x + ancho + 2, BIBLIOTECA.y - 10, '#9aa3ad')
+}
+
+/** El reloj de la pared, con la hora de Montevideo (las agujas se mueven de verdad). */
+function reloj(l: Lienzo, minutos: number): void {
+  const r = 6
+  const cx = RELOJ_EN.x + r
+  const cy = RELOJ_EN.y + r
+  for (let j = -r - 1; j <= r + 1; j++) {
+    for (let i = -r - 1; i <= r + 1; i++) {
+      const d = Math.sqrt(i * i + j * j)
+      if (d <= r - 1) l.punto(cx + i, cy + j, '#fdf8ee')
+      else if (d <= r + 0.5) l.punto(cx + i, cy + j, CONTORNO)
+    }
+  }
+  // Las marcas de las 12, las 3, las 6 y las 9.
+  l.punto(cx, cy - r + 1, '#9aa3ad')
+  l.punto(cx + r - 1, cy, '#9aa3ad')
+  l.punto(cx, cy + r - 1, '#9aa3ad')
+  l.punto(cx - r + 1, cy, '#9aa3ad')
+  const aguja = (angulo: number, largo: number, color: string) => {
+    for (let k = 1; k <= largo; k++) {
+      l.punto(cx + Math.round(Math.sin(angulo) * k), cy - Math.round(Math.cos(angulo) * k), color)
+    }
+  }
+  const horas = (minutos / 60) % 12
+  aguja((minutos % 60) / 60 * Math.PI * 2, 4, '#3a2a30')
+  aguja(horas / 12 * Math.PI * 2, 3, '#d9534f')
+  l.punto(cx, cy, CONTORNO)
+}
+
 function pizarron(l: Lienzo, x: number, y: number): void {
   const w = 42
   const h = 30
@@ -617,7 +709,19 @@ function planta(l: Lienzo, x: number, y: number, alta: boolean): void {
 
 // ── Los muebles que van delante o detrás de la gente ─────────────────────────
 
-function escritorio(l: Lienzo, x: number, y: number, nombre: string, ocupado: boolean, objeto: ObjetoDelEscritorio | null): void {
+/** La carpeta que deja en el escritorio quien terminó algo hoy. */
+const CARPETA: Grilla = [
+  'oooo....',
+  'oYYYoooo',
+  'oYwwwwYo',
+  'oYwkkwYo',
+  'oYYYYYYo',
+  'oooooooo',
+]
+
+function escritorio(
+  l: Lienzo, x: number, y: number, nombre: string, ocupado: boolean, objeto: ObjetoDelEscritorio | null, entrega = false,
+): void {
   const top = y - ESCRITORIO_ALTO + 1
   // La tapa y el frente.
   l.marco(x, top, ESCRITORIO_ANCHO, ESCRITORIO_ALTO, CONTORNO, C.madera)
@@ -640,6 +744,7 @@ function escritorio(l: Lienzo, x: number, y: number, nombre: string, ocupado: bo
     l.marco(cx, top + 1, 10, 3, C.compuBorde, C.compu)
   }
   if (objeto) objetoDelEscritorio(l, objeto, x + 3, top)
+  if (entrega) l.sprite(CARPETA, { o: CONTORNO, Y: '#f2c14e', w: '#f8f4ec', k: '#9aa3ad' }, x + 28, top - 2)
 }
 
 /** Lo de cada uno arriba de su escritorio (a la izquierda). */
@@ -689,7 +794,7 @@ function sillaDetras(l: Lienzo, x: number, cabeza: number, hasta: number): void 
   l.rect(x + 1, arriba + 1, w - 4, 1, C.sillaLuz)
 }
 
-function mesaDeJuego(l: Lienzo): void {
+function mesaDeJuego(l: Lienzo, almuerzo: boolean): void {
   const { x, y, w } = MESA_DE_JUEGO
   const top = y - 13
   l.marco(x, top, w, 14, CONTORNO, C.madera2)
@@ -698,6 +803,15 @@ function mesaDeJuego(l: Lienzo): void {
   l.rect(x + 1, top + 6, w - 2, 1, C.maderaOscura)
   l.rect(x + 3, top + 13, 2, 3, CONTORNO)
   l.rect(x + w - 5, top + 13, 2, 3, CONTORNO)
+  if (almuerzo) {
+    // Al mediodía, sin cartas: los dos platos y la panera en el medio.
+    const plato = ['.oooooo.', 'owyyrvwo', '.oooooo.']
+    const colores = { o: CONTORNO, w: C.blanco, ...COLORES_DEL_ALMUERZO }
+    l.sprite(plato, colores, x + 3, top + 2)
+    l.sprite(plato, colores, x + w - 11, top + 2)
+    l.sprite(['.oooo.', 'oMyyMo', '.oooo.'], { o: CONTORNO, M: '#a8703f', y: '#e8c27a' }, x + 14, top + 1)
+    return
+  }
   // El mazo y una carta dada vuelta.
   l.marco(x + 14, top + 2, 5, 4, CONTORNO, C.blanco)
   l.marco(x + 15, top + 1, 5, 4, CONTORNO, '#d9534f')
@@ -912,6 +1026,17 @@ function persona(l: Lienzo, lugar: Lugar, t: number): void {
     l.sprite(EN_LAS_MANOS.celular, toca ? { ...enLasManos, a: '#c9efff' } : enLasManos, x, torsoY + 2)
   }
   if (lugar.actividad === 'cafe') l.sprite(EN_LAS_MANOS.taza, enLasManos, x, torsoY + 1)
+  if (lugar.actividad === 'comiendo' && lugar.pose !== 'mesa') {
+    l.sprite(EN_LAS_MANOS.plato, enLasManos, x, torsoY + 1)
+    // Cada tanto se lleva un bocado: el tenedor sube a la boca.
+    if (pinchaUnBocado(lugar, t)) l.sprite(['n', 'n', 'n', 's'], { ...paleta, n: COLORES_DEL_ALMUERZO.n }, x + 8, y + 8)
+  }
+  if (lugar.actividad === 'mate') l.sprite(EN_LAS_MANOS.mate, enLasManos, x, torsoY)
+}
+
+/** El que almuerza, cada tanto se lleva un bocado. */
+function pinchaUnBocado(lugar: Lugar, t: number): boolean {
+  return (t + fase(lugar.clave) * 41) % 3600 < 420
 }
 
 /** Las cartas en la mano, sobre el borde de la mesa (van después de la mesa). */
@@ -920,6 +1045,20 @@ function cartasEnLaMano(l: Lienzo, lugar: Lugar, t: number): void {
   // Cada tanto juega una carta: las manos suben un pixel.
   const juega = Math.floor((t + fase(lugar.clave) * 23) / 1600) % 3 === 0 ? 1 : 0
   l.sprite(EN_LAS_MANOS.cartas, paletaDeLoQueTiene(p), lugar.x, MESA_DE_JUEGO.y - 15 - juega)
+}
+
+/** En la mesa, al mediodía: las manos con los cubiertos, y cada tanto un bocado. */
+function cubiertos(l: Lienzo, lugar: Lugar, t: number): void {
+  const p = PERSONAJE_DE[lugar.clave] ?? PERSONAJES[0]
+  const paleta = { ...paletaDe(p), n: COLORES_DEL_ALMUERZO.n }
+  const borde = MESA_DE_JUEGO.y - 15
+  if (pinchaUnBocado(lugar, t)) {
+    l.sprite(['n', 'n', 's'], paleta, lugar.x + 8, lugar.y + 8)
+    l.sprite(MANO, paleta, lugar.x - 1, borde + 1)
+  } else {
+    l.sprite(['n.', 'oso'], paleta, lugar.x - 1, borde)
+    l.sprite(['.n', 'oso'], paleta, lugar.x + 9, borde)
+  }
 }
 
 /** Las manos sobre el escritorio, tecleando (van después del escritorio). */
@@ -981,6 +1120,31 @@ function vapor(l: Lienzo, x: number, y: number, t: number): void {
   }
 }
 
+/** El cartel rojo de algo que salió mal, arriba del escritorio: salta un poquito. */
+function cartelDeAlerta(l: Lienzo, x: number, y: number, t: number): void {
+  const salto = Math.floor(t / 450) % 2
+  l.sprite([
+    '.ooooo.',
+    'orrwrro',
+    'orrwrro',
+    'orrwrro',
+    'orrrrro',
+    'orrwrro',
+    '.ooooo.',
+    '...o...',
+    '...o...',
+  ], { o: CONTORNO, r: '#e0413a', w: '#ffffff' }, x, y + salto)
+}
+
+/** Un brillito que llama la atención sobre la carpeta, cada tanto. */
+function brillo(l: Lienzo, x: number, y: number, t: number): void {
+  const c = t % 2600
+  if (c > 500) return
+  const grande = c > 120 && c < 380
+  l.sprite(grande ? ['..b..', '..b..', 'bbBbb', '..b..', '..b..'] : ['.b.', 'bBb', '.b.'], { b: '#fff4b0', B: '#ffffff' },
+    x - (grande ? 2 : 1), y - (grande ? 2 : 1))
+}
+
 function etiqueta(l: Lienzo, texto: string, centro: number, y: number, elegido: boolean): void {
   const ancho = anchoDelTexto(texto)
   const x = Math.max(1, Math.min(ANCHO - ancho - 5, Math.round(centro - ancho / 2) - 2))
@@ -999,6 +1163,12 @@ export type Opciones = {
   /** Milisegundos (para las animaciones). Con el mismo t, el mismo dibujo. */
   t: number
   noche: boolean
+  /** La hora del almuerzo (de 13 a 14): almuerzan en su rincón. */
+  almuerzo?: boolean
+  /** Los minutos del día en Montevideo, para el reloj de la pared (sin esto, no hay reloj). */
+  minutos?: number | null
+  /** El mouse (o el foco) sobre la biblioteca: se marca y dice «ARCHIVO». */
+  archivoResaltado?: boolean
   /** Con quién se está hablando: lleva la flechita y el nombre. */
   elegido?: string | null
   /** Sobre quién está el mouse (o el foco de la lista): lleva el nombre. */
@@ -1013,12 +1183,14 @@ type Pieza = { base: number; pintar: () => void }
  * los mismos datos y el mismo `t`, el mismo dibujo.
  */
 export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op: Opciones): Caja[] {
-  const lugares = enMovimiento(ubicar(integrantes), op.t)
+  const lugares = enMovimiento(ubicar(integrantes, op.almuerzo ?? false), op.t)
   const nombres: Record<string, string> = Object.fromEntries(integrantes.map(i => [i.clave, i.nombre ?? i.clave]))
-  fondo(l, op.noche, op.t)
+  const de: Record<string, EnLaOficina> = Object.fromEntries(integrantes.map(i => [i.clave, i]))
+  fondo(l, op.noche, op.t, op.minutos ?? null)
 
   const piezas: Pieza[] = []
-  const cajas: Caja[] = []
+  // La biblioteca, primero: cualquiera que esté parado adelante la tapa.
+  const cajas: Caja[] = [{ clave: ARCHIVO, x: BIBLIOTECA.x - 1, y: BIBLIOTECA.y - 10, w: BIBLIOTECA.w + 2, h: BIBLIOTECA.h + 11 }]
 
   // Los escritorios de todos, ocupados o no, con sus sillas.
   PERSONAJES.forEach((p, i) => {
@@ -1027,9 +1199,14 @@ export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op
     const ocupado = lugar?.pose === 'escritorio'
     const cabeza = e.y - 32
     if (ocupado) piezas.push({ base: e.y - 20, pintar: () => sillaDetras(l, e.x + 14, cabeza, e.y - ESCRITORIO_ALTO + 1) })
-    piezas.push({ base: e.y, pintar: () => escritorio(l, e.x, e.y, nombres[p.clave] ?? p.clave, ocupado, p.objeto) })
+    const entrega = !!de[p.clave]?.entrega
+    piezas.push({ base: e.y, pintar: () => escritorio(l, e.x, e.y, nombres[p.clave] ?? p.clave, ocupado, p.objeto, entrega) })
+    // La carpeta y el cartel también se tocan: abren la conversación con quien los dejó.
+    if (entrega || de[p.clave]?.alerta) {
+      cajas.push({ clave: p.clave, x: e.x + 26, y: e.y - ESCRITORIO_ALTO - 16, w: 12, h: 18 })
+    }
   })
-  piezas.push({ base: MESA_DE_JUEGO.y, pintar: () => mesaDeJuego(l) })
+  piezas.push({ base: MESA_DE_JUEGO.y, pintar: () => mesaDeJuego(l, op.almuerzo ?? false) })
   piezas.push({ base: SILLON.y + 20, pintar: () => sillon(l) })
   piezas.push({ base: MESITA.y + 9, pintar: () => mesita(l) })
   piezas.push({ base: ALMOHADON.y + 5, pintar: () => almohadon(l) })
@@ -1049,6 +1226,9 @@ export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op
     if (lugar.pose === 'mesa' && lugar.actividad === 'jugando') {
       piezas.push({ base: MESA_DE_JUEGO.y + 0.5, pintar: () => cartasEnLaMano(l, lugar, op.t) })
     }
+    if (lugar.pose === 'mesa' && lugar.actividad === 'comiendo') {
+      piezas.push({ base: MESA_DE_JUEGO.y + 0.5, pintar: () => cubiertos(l, lugar, op.t) })
+    }
     if (lugar.pose === 'escritorio' && lugar.actividad === 'tecleando') {
       piezas.push({ base: lugar.y + 32 + 0.5, pintar: () => manosTecleando(l, lugar, op.t) })
     }
@@ -1059,6 +1239,23 @@ export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op
 
   if (op.noche) l.velo(0, 0, ANCHO, ALTO, '#0b123340')
   else polvo(l, op.t)
+
+  // La biblioteca marcada (el mouse encima): el borde amarillo y su nombre.
+  if (op.archivoResaltado) {
+    const { x, y, w, h } = BIBLIOTECA
+    l.rect(x - 2, y - 11, w + 4, 1, C.elegido)
+    l.rect(x - 2, y + h, w + 4, 1, C.elegido)
+    l.rect(x - 2, y - 11, 1, h + 12, C.elegido)
+    l.rect(x + w + 1, y - 11, 1, h + 12, C.elegido)
+  }
+
+  // Lo que dejaron en los escritorios: el brillito de la carpeta y el cartel rojo.
+  PERSONAJES.forEach((p, i) => {
+    const e = escritorioDe(i)
+    const top = e.y - ESCRITORIO_ALTO + 1
+    if (de[p.clave]?.entrega) brillo(l, e.x + 36, top - 2, op.t + fase(p.clave) * 37)
+    if (de[p.clave]?.alerta) cartelDeAlerta(l, e.x + 29, top - 16, op.t + fase(p.clave) * 13)
+  })
 
   // Lo que flota, arriba de todo.
   for (const lugar of Object.values(lugares)) {
@@ -1074,6 +1271,8 @@ export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op
     if (lugar.actividad === 'buscando') globoBuscando(l, lugar.x + 8, arriba - 8, op.t + fase(lugar.clave) * 50)
     if (lugar.actividad === 'durmiendo') zetas(l, lugar.x + 9, lugar.y - 2, op.t, fase(lugar.clave))
     if (lugar.actividad === 'cafe') vapor(l, lugar.x + 8, lugar.y + ALTO_CABEZA, op.t)
+    if (lugar.actividad === 'mate') vapor(l, lugar.x + 9, lugar.y + ALTO_CABEZA - 1, op.t + 300)
+    if (lugar.actividad === 'comiendo' && lugar.pose !== 'mesa') vapor(l, lugar.x + 5, lugar.y + ALTO_CABEZA + 1, op.t + fase(lugar.clave) * 9)
   }
   return cajas
 }

@@ -5,16 +5,22 @@
 // art». Los agentes siguen en la nube de Anthropic: acá se ve lo que avisan
 // (PUT /escuadron/estado/{agente}) y se les habla (POST /escuadron/{agente}/hablar).
 // El servidor: backend/app/services/escuadron.py.
+// El micromundo (14/12/2026): almuerzan de 13 a 14, lo que entregan queda en
+// su escritorio (con el link a dónde verlo) y la biblioteca abre el archivo
+// de todo lo que hizo el Escuadrón (PR, commits y mails).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { MessageCircle } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, FolderOpen, Library, MessageCircle } from "lucide-react";
+import ArchivoDelEscuadron from "@/components/escuadron/ArchivoDelEscuadron";
 import ChatDelIntegrante from "@/components/escuadron/ChatDelIntegrante";
 import OficinaPixel from "@/components/escuadron/OficinaPixel";
 import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { escuadronApi, type IntegranteEnLaOficina, type LaOficina } from "@/lib/api";
 import { DICHOS, nombreDePila, saludo } from "@/lib/escuadron/chat";
-import { ubicar } from "@/lib/escuadron/escena";
+import { enlaceInterno, horaCorta } from "@/lib/escuadron/archivo";
+import { esHoraDeAlmorzar, ubicar } from "@/lib/escuadron/escena";
 import { extractErrorDetail } from "@/lib/errors";
 import { useEscuadron } from "@/store/escuadron";
 
@@ -35,7 +41,9 @@ export default function EscuadronPage() {
   const [error, setError] = useState<string | null>(null);
   const [elegido, setElegido] = useState<string | null>(null);
   const [resaltado, setResaltado] = useState<string | null>(null);
+  const [archivoAbierto, setArchivoAbierto] = useState(false);
   const botones = useRef<Record<string, HTMLButtonElement | null>>({});
+  const botonDelArchivo = useRef<HTMLButtonElement>(null);
 
   const conversaciones = useEscuadron((s) => s.conversaciones);
   const enviandoA = useEscuadron((s) => s.enviandoA);
@@ -63,8 +71,12 @@ export default function EscuadronPage() {
   }, [traer]);
 
   const integrantes = oficina?.integrantes ?? [];
+  // De 13 a 14 de Montevideo, como en Tienda: están almorzando.
+  const almuerzo = esHoraDeAlmorzar(new Date());
+  // Para el dibujo: la carpeta de lo que entregó hoy y el cartel de lo que salió mal.
+  const enElDibujo = integrantes.map((i) => ({ clave: i.clave, nombre: i.nombre, estado: i.estado, entrega: !!i.entrega, alerta: !!i.alerta }));
   // En la lista, con los ojos cerrados los que duermen en el dibujo.
-  const lugares = ubicar(integrantes);
+  const lugares = ubicar(enElDibujo, almuerzo);
   const conQuien = integrantes.find((i) => i.clave === elegido) ?? null;
   const chat = oficina?.chat;
 
@@ -77,6 +89,16 @@ export default function EscuadronPage() {
     }
     setElegido(clave);
   }, [oficina, decirLocal, user?.full_name]);
+
+  const abrirArchivo = useCallback(() => {
+    setElegido(null);
+    setArchivoAbierto(true);
+  }, []);
+
+  const cerrarArchivo = useCallback(() => {
+    setArchivoAbierto(false);
+    setTimeout(() => botonDelArchivo.current?.focus(), 0);
+  }, []);
 
   const cerrar = useCallback(() => {
     const antes = elegido;
@@ -107,9 +129,21 @@ export default function EscuadronPage() {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4">
-      <header>
-        <h1 className="page-header">{t("escuadron.titulo", "La oficina del Escuadrón")}</h1>
-        <p className="page-sub">{t("escuadron.bajada", "Mirá qué está haciendo cada uno y tocá a cualquiera para hablarle.")}</p>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="page-header">{t("escuadron.titulo", "La oficina del Escuadrón")}</h1>
+          <p className="page-sub">
+            {almuerzo
+              ? t("escuadron.bajadaAlmuerzo", "Están almorzando (de 13 a 14, como todos). Igual podés hablarles.")
+              : t("escuadron.bajada", "Mirá qué está haciendo cada uno y tocá a cualquiera para hablarle.")}
+          </p>
+        </div>
+        <button ref={botonDelArchivo} type="button" onClick={abrirArchivo} className="btn-secondary min-h-[40px]">
+          <Library size={16} aria-hidden />
+          {oficina?.archivo_total
+            ? t("escuadron.abrirArchivoCuantos", "El archivo ({{n}})", { n: oficina.archivo_total })
+            : t("escuadron.abrirArchivo", "El archivo")}
+        </button>
       </header>
 
       <section
@@ -118,12 +152,13 @@ export default function EscuadronPage() {
       >
         {oficina ? (
           <OficinaPixel
-            integrantes={integrantes}
+            integrantes={enElDibujo}
             elegido={elegido}
             resaltado={resaltado}
             descripcion={descripcion}
             onElegir={abrir}
             onResaltar={setResaltado}
+            onArchivo={abrirArchivo}
           />
         ) : error ? (
           <div className="flex aspect-[352/200] w-full flex-col items-center justify-center gap-3 rounded-xl bg-slate-50 p-4 text-center dark:bg-slate-800">
@@ -165,6 +200,30 @@ export default function EscuadronPage() {
                   {estadoDicho(i)}
                 </p>
                 {i.que_hace && <p className="line-clamp-2 text-xs text-slate-600 dark:text-slate-400">{i.que_hace}</p>}
+                {i.alerta && (
+                  <p className="flex items-start gap-1.5 rounded-lg bg-red-50 px-2 py-1.5 text-xs font-medium text-red-800 dark:bg-red-950/40 dark:text-red-300">
+                    <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden />
+                    <span>{i.alerta.texto}</span>
+                  </p>
+                )}
+                {i.entrega && (() => {
+                  const enlace = enlaceInterno(i.entrega.enlace);
+                  const contenido = (
+                    <>
+                      <FolderOpen size={14} className="mt-px shrink-0" aria-hidden />
+                      <span>
+                        {t("escuadron.dejoHoy", "Dejó hoy: {{titulo}}", { titulo: i.entrega.titulo })}
+                        {i.entrega.en ? ` · ${horaCorta(i.entrega.en)}` : ""}
+                      </span>
+                    </>
+                  );
+                  const clases = "flex items-start gap-1.5 rounded-lg bg-amber-50 px-2 py-1.5 text-xs font-medium text-amber-900 dark:bg-amber-900/30 dark:text-amber-200";
+                  return enlace ? (
+                    <Link href={enlace} className={`${clases} transition hover:bg-amber-100 dark:hover:bg-amber-900/50`}>{contenido}</Link>
+                  ) : (
+                    <p className={clases}>{contenido}</p>
+                  );
+                })()}
                 <button
                   ref={(b) => { botones.current[i.clave] = b; }}
                   type="button"
@@ -201,6 +260,8 @@ export default function EscuadronPage() {
           onCerrar={cerrar}
         />
       )}
+
+      {archivoAbierto && <ArchivoDelEscuadron onCerrar={cerrarArchivo} />}
     </div>
   );
 }

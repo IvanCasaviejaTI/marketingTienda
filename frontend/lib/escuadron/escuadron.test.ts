@@ -11,13 +11,15 @@ import {
   paletaDe, paletaDeLoQueTiene, shade,
 } from './arte'
 import {
-  ALTO, ANCHO, PASEOS, VELOCIDAD, enMovimiento, esDeNoche, escritorioDe, largoDelCamino, pintarOficina, pintarRetrato, quienEstaEn, ubicar,
+  ALTO, ANCHO, ARCHIVO, PASEOS, VELOCIDAD, enMovimiento, esDeNoche, esHoraDeAlmorzar, escritorioDe, largoDelCamino, minutosEnMontevideo,
+  pintarOficina, pintarRetrato, quienEstaEn, ubicar,
   type EnLaOficina, type Lugar,
 } from './escena'
 import {
   DICHOS, MAX_HISTORIAL, MAX_MENSAJE, bloquesDeTexto, dichoDeError, fuentesValidas, historialParaElServidor, leerEventos, leerRespuesta,
   nombreDePila, saludo, sinMarkdown, type LectorDeBytes, type Mensaje,
 } from './chat'
+import { enlaceInterno, enlaceSeguro, estadoDelPr, faltan, fechaCorta, haceCuanto, horaCorta, imagenPermitida } from './archivo'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -34,6 +36,7 @@ const CLAVES = ['sofia', 'martina', 'lucia', 'tomas', 'bruno', 'ramiro', 'clara'
 const todos = (estado: string): EnLaOficina[] => CLAVES.map(clave => ({ clave, nombre: clave, estado }))
 /** Hoy: los siete en pausa descansan y Valentina trabaja. */
 const HOY: EnLaOficina[] = CLAVES.map(clave => ({ clave, nombre: clave, estado: clave === 'valentina' ? 'trabajando' : 'descansando' }))
+const sentadosDeSiempre = ubicar(HOY)
 
 // ---------------------------------------------------------------------------
 console.log('El pintor')
@@ -178,7 +181,7 @@ for (const [nombre, gente] of escenarios) {
   let cajas: ReturnType<typeof pintarOficina> = []
   try { cajas = pintarOficina(l, gente, { t: 1234, noche: false }) } catch (e) { tiro = String(e) }
   ok(`${nombre}: se dibuja sin tirar`, !tiro, tiro)
-  igual(`${nombre}: ocho cajas, una por integrante`, cajas.map(c => c.clave).sort(), [...CLAVES].sort())
+  igual(`${nombre}: ocho cajas, una por integrante, y la biblioteca`, cajas.map(c => c.clave).sort(), [ARCHIVO, ...CLAVES].sort())
   const afuera = cajas.filter(c => c.x < 0 || c.y < 0 || c.x + c.w > ANCHO || c.y + c.h > ALTO)
   ok(`${nombre}: todos adentro del dibujo`, afuera.length === 0, JSON.stringify(afuera))
   const mal = cajas.filter(c => quienEstaEn(cajas, c.x + Math.floor(c.w / 2), c.y + Math.floor(c.h / 2)) !== c.clave)
@@ -232,6 +235,103 @@ const diaOtraVez = new Lienzo(ANCHO, ALTO)
 pintarOficina(new Lienzo(ANCHO, ALTO), HOY, { t: 5000, noche: true })
 pintarOficina(diaOtraVez, HOY, { t: 5000, noche: false })
 igual('el fondo guardado no mezcla el día con la noche', huella(diaOtraVez), huella(a))
+
+// ---------------------------------------------------------------------------
+console.log('El micromundo: el almuerzo, el reloj, lo que dejan en el escritorio y el archivo')
+igual('las 12:59: todavía no almuerzan', esHoraDeAlmorzar(new Date('2026-12-14T15:59:00Z')), false)
+igual('las 13: a almorzar', esHoraDeAlmorzar(new Date('2026-12-14T16:00:00Z')), true)
+igual('las 13:59: siguen almorzando', esHoraDeAlmorzar(new Date('2026-12-14T16:59:00Z')), true)
+igual('las 14: de vuelta', esHoraDeAlmorzar(new Date('2026-12-14T17:00:00Z')), false)
+igual('la 1 de la mañana no es el almuerzo', esHoraDeAlmorzar(new Date('2026-12-15T04:30:00Z')), false)
+igual('los minutos del día en Montevideo', minutosEnMontevideo(new Date('2026-12-14T16:25:00Z')), 13 * 60 + 25)
+igual('…y a medianoche, 0', minutosEnMontevideo(new Date('2026-12-15T03:00:00Z')), 0)
+
+const almuerzan = ubicar(HOY, true)
+igual('al mediodía, los que descansan comen (Clara, con el mate)',
+  CLAVES.filter(c => c !== 'valentina').map(c => almuerzan[c].actividad),
+  ['comiendo', 'comiendo', 'comiendo', 'comiendo', 'comiendo', 'comiendo', 'mate'])
+igual('…y el que trabaja de verdad sigue en su escritorio', almuerzan.valentina.pose, 'escritorio')
+igual('…cada uno en su rincón de siempre', CLAVES.filter(c => c !== 'valentina').map(c => almuerzan[c].rincon),
+  CLAVES.filter(c => c !== 'valentina').map(c => sentadosDeSiempre[c].rincon))
+igual('los que buscan por su cuenta también almuerzan', ubicar(todos('buscando'), true).sofia.actividad, 'comiendo')
+let salenAlmorzando = 0
+for (let t = 0; t < 300000; t += 500) for (const l of Object.values(enMovimiento(almuerzan, t))) if (l.pose === 'caminando') salenAlmorzando++
+igual('almorzando nadie sale a pasear', salenAlmorzando, 0)
+const conAlmuerzo = new Lienzo(ANCHO, ALTO)
+pintarOficina(conAlmuerzo, HOY, { t: 5000, noche: false, almuerzo: true })
+ok('el almuerzo se ve distinto', huella(conAlmuerzo) !== huella(a))
+const almuerzoCajas = pintarOficina(new Lienzo(ANCHO, ALTO), HOY, { t: 5000, noche: false, almuerzo: true })
+const malAlmuerzo = almuerzoCajas.filter(c => quienEstaEn(almuerzoCajas, c.x + Math.floor(c.w / 2), c.y + Math.floor(c.h / 2)) !== c.clave)
+ok('almorzando, a cada uno se lo toca igual', malAlmuerzo.length === 0, malAlmuerzo.map(c => c.clave).join(', '))
+
+const RELOJ = [118, 3, 26, 26] as const
+const reloj1 = new Lienzo(ANCHO, ALTO)
+const reloj2 = new Lienzo(ANCHO, ALTO)
+pintarOficina(reloj1, HOY, { t: 5000, noche: false, minutos: 13 * 60 })
+pintarOficina(reloj2, HOY, { t: 5000, noche: false, minutos: 13 * 60 + 30 })
+ok('el reloj de la pared marca la hora (las agujas se mueven)', zona(reloj1, ...RELOJ) !== zona(reloj2, ...RELOJ))
+ok('sin la hora, no hay reloj', zona(a, ...RELOJ) !== zona(reloj1, ...RELOJ))
+
+const conEntrega = HOY.map(i => i.clave === 'valentina' ? { ...i, entrega: true } : i)
+const conAlerta = HOY.map(i => i.clave === 'valentina' ? { ...i, alerta: true } : i)
+const deValentina = escritorioDe(7)
+const ESCRITORIO_DE_VALENTINA = [deValentina.x + 24, deValentina.y - 36, 16, 26] as const
+const carpeta = new Lienzo(ANCHO, ALTO)
+const cartel = new Lienzo(ANCHO, ALTO)
+const cajasEntrega = pintarOficina(carpeta, conEntrega, { t: 5000, noche: false })
+const cajasAlerta = pintarOficina(cartel, conAlerta, { t: 5000, noche: false })
+ok('lo que dejó hoy: la carpeta en su escritorio', zona(carpeta, ...ESCRITORIO_DE_VALENTINA) !== zona(a, ...ESCRITORIO_DE_VALENTINA))
+ok('lo que salió mal: el cartel rojo arriba de su escritorio', zona(cartel, ...ESCRITORIO_DE_VALENTINA) !== zona(a, ...ESCRITORIO_DE_VALENTINA))
+let rojos = 0
+for (let j = ESCRITORIO_DE_VALENTINA[1]; j < ESCRITORIO_DE_VALENTINA[1] + 26; j++) {
+  for (let i = ESCRITORIO_DE_VALENTINA[0]; i < ESCRITORIO_DE_VALENTINA[0] + 16; i++) {
+    const [r, g, bl] = cartel.leer(i, j)
+    if (r > 200 && g < 90 && bl < 90) rojos++
+  }
+}
+ok('…y es rojo', rojos > 10, `${rojos} pixeles rojos`)
+igual('tocar la carpeta abre a quien la dejó', quienEstaEn(cajasEntrega, deValentina.x + 31, deValentina.y - 17), 'valentina')
+igual('tocar el cartel abre a quien le pasó', quienEstaEn(cajasAlerta, deValentina.x + 32, deValentina.y - 28), 'valentina')
+igual('sin carpeta ni cartel, ahí no hay nadie', quienEstaEn(pintarOficina(new Lienzo(ANCHO, ALTO), HOY.map(i => ({ ...i, estado: 'descansando' })), { t: 5000, noche: false }), deValentina.x + 32, deValentina.y - 28), null)
+
+igual('tocar la biblioteca abre el archivo', quienEstaEn(cajasEntrega, 230, 30), ARCHIVO)
+const conLaBiblioteca = pintarOficina(new Lienzo(ANCHO, ALTO), todos('buscando'), { t: 5000, noche: false })
+igual('…pero si alguien busca adelante, se lo toca a él', quienEstaEn(conLaBiblioteca, 224, 70), 'sofia')
+const resaltada = new Lienzo(ANCHO, ALTO)
+pintarOficina(resaltada, HOY, { t: 5000, noche: false, archivoResaltado: true })
+ok('con el mouse encima, la biblioteca se marca', huella(resaltada) !== huella(a))
+
+// ---------------------------------------------------------------------------
+console.log('El archivo (lo que se muestra de cada PR, mail y commit)')
+ok('una imagen del cuaderno del Escuadrón se muestra',
+  imagenPermitida('https://raw.githubusercontent.com/IvanCasaviejaTI/marketingTienda/equipo-nocturno/cuaderno/cuaderno/capturas/a.png'))
+ok('una imagen subida a GitHub se muestra', imagenPermitida('https://github.com/user-attachments/assets/abc'))
+ok('una imagen de otro lado no (queda como link)', !imagenPermitida('https://ejemplo.com/a.png'))
+ok('ni de otro repo con el mismo comienzo', !imagenPermitida('https://raw.githubusercontent.com/IvanCasaviejaTI/marketingTiendaFalso/a.png'))
+ok('ni por http', !imagenPermitida('http://raw.githubusercontent.com/IvanCasaviejaTI/marketingTienda/a.png'))
+ok('sin imagen, nada', !imagenPermitida(undefined) && !imagenPermitida(''))
+igual('un link https se abre', enlaceSeguro('https://github.com/x'), 'https://github.com/x')
+igual('un javascript: no', enlaceSeguro('javascript:alert(1)'), null)
+igual('un http: no', enlaceSeguro('http://ejemplo.com'), null)
+igual('un link roto o relativo no', [enlaceSeguro('no es un link'), enlaceSeguro('/precios'), enlaceSeguro(null)], [null, null, null])
+igual('lo que dejó alguien lleva link solo a una pantalla de la plataforma',
+  ['/clientes-vip', '', null, 'https://ejemplo.com', '//ejemplo.com', '/\\ejemplo.com', 'javascript:alert(1)'].map(enlaceInterno),
+  ['/clientes-vip', null, null, null, null, null, null])
+igual('la fecha en Montevideo (las 2 de la mañana UTC todavía es el día anterior)', fechaCorta('2026-12-15T02:00:00Z'), '14/12/2026')
+igual('la hora en Montevideo', [horaCorta('2026-12-14T11:05:00Z'), horaCorta('2026-12-14T03:00:00Z')], ['8:05', '0:00'])
+igual('sin fecha o rota, vacío', [fechaCorta(null), fechaCorta('ayer'), horaCorta(undefined), horaCorta('x')], ['', '', '', ''])
+igual('los estados que hay', ['publicado', 'abierto', 'cerrado', 'otro', ''].map(estadoDelPr), ['publicado', 'abierto', 'cerrado', null, null])
+{
+  const ahora = new Date('2026-12-14T15:00:00Z')
+  igual('hace cuánto', [
+    haceCuanto('2026-12-14T14:59:30Z', ahora), haceCuanto('2026-12-14T14:55:00Z', ahora), haceCuanto('2026-12-14T12:00:00Z', ahora),
+    haceCuanto('2026-12-11T15:00:00Z', ahora), haceCuanto('2026-12-14T15:10:00Z', ahora), haceCuanto(null, ahora), haceCuanto('x', ahora),
+  ], [
+    { unidad: 'recien', n: 0 }, { unidad: 'minutos', n: 5 }, { unidad: 'horas', n: 3 },
+    { unidad: 'dias', n: 3 }, { unidad: 'recien', n: 0 }, null, null,
+  ])
+}
+igual('cuántos faltan para ver todo', [faltan(45, 20), faltan(20, 20), faltan(10, 20)], [25, 0, 0])
 
 // ---------------------------------------------------------------------------
 console.log('Los paseos')
