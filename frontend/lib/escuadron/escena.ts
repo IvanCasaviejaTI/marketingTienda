@@ -38,7 +38,7 @@ import {
   TORSO, TORSO_DE_ESPALDA, TORSO_DE_ESPALDA_BRAZO_ARRIBA, paletaDe, paletaDeLoQueTiene, type Capa, type ObjetoDelEscritorio,
   type Peinado, type Personaje,
 } from './arte'
-import { Lienzo, anchoDelTexto, escribir, type Grilla, type Paleta, type Rect } from './pintor'
+import { Lienzo, anchoDe, anchoDelTexto, escribir, type Grilla, type Paleta, type Rect } from './pintor'
 
 export const ANCHO = 352
 /**
@@ -360,6 +360,18 @@ const VENTANA_ANCHO = 40
 const VENTANA_ALTO = 27
 const LECHUZA_EN = { x: 88, y: 4 }
 const CAFETERA_EN = { x: 306, y: 20 }
+/**
+ * El mostrador de la cafetera (el escritorio más grande de la oficina), la
+ * cafetera y la taza, en coordenadas de la sala. La cafetera, la taza y el
+ * funko de Margarita se apoyan en la tapa del mostrador: su fila de abajo es
+ * la de arriba del mostrador (MOSTRADOR.y). Con esto las pruebas miran que
+ * el funko no tape nada y quede adentro.
+ */
+export const MOSTRADOR: Rect = { x: CAFETERA_EN.x, y: CAFETERA_EN.y + 16, w: 40, h: 28 }
+export const CAFETERA: Rect = { x: CAFETERA_EN.x + 8, y: CAFETERA_EN.y, w: 14, h: 17 }
+const TAZA_DIBUJO: Grilla = ['owwo', 'owwoo', 'oooo']
+/** La taza, a la izquierda de la cafetera (a la derecha está el funko de Margarita). */
+export const TAZA: Rect = { x: CAFETERA_EN.x + 2, y: MOSTRADOR.y - (TAZA_DIBUJO.length - 1), w: anchoDe(TAZA_DIBUJO), h: TAZA_DIBUJO.length }
 
 /**
  * Los cuadros de los precursores, colgados en la pared (Ivan, 15/12/2026: «la
@@ -491,6 +503,7 @@ function fondoFijo(l: Lienzo, noche: boolean): void {
   placaDelArchivo(l)
   pizarron(l, PIZARRON.x, PIZARRON.y)
   cafetera(l, CAFETERA_EN.x, CAFETERA_EN.y)
+  funkoDeMargarita(l)
   alfombra(l, 262, 142, 82, 54)
   planta(l, 196, 30, true)
   planta(l, 0, 168, false)
@@ -735,23 +748,75 @@ function pizarron(l: Lienzo, x: number, y: number): void {
 }
 
 function cafetera(l: Lienzo, x: number, y: number): void {
-  // El mueble.
-  l.marco(x, y + 16, 40, 28, CONTORNO, '#b9b2a6')
+  // El mueble, con la tapa clara arriba.
+  l.marco(MOSTRADOR.x, MOSTRADOR.y, MOSTRADOR.w, MOSTRADOR.h, CONTORNO, '#b9b2a6')
   l.rect(x + 1, y + 16, 38, 3, '#e6e0d6')
   l.rect(x + 1, y + 19, 38, 1, '#8f897e')
   l.rect(x + 19, y + 21, 1, 21, '#8f897e')
   l.rect(x + 15, y + 28, 2, 3, '#6b665e')
   l.rect(x + 22, y + 28, 2, 3, '#6b665e')
   // La cafetera, con su luz prendida.
-  l.marco(x + 8, y, 14, 17, CONTORNO, '#3d3d48')
+  l.marco(CAFETERA.x, CAFETERA.y, CAFETERA.w, CAFETERA.h, CONTORNO, '#3d3d48')
   l.rect(x + 9, y + 1, 12, 2, '#575766')
   l.rect(x + 11, y + 5, 8, 4, '#232330')
   l.punto(x + 18, y + 3, '#e84a4a')
   l.rect(x + 12, y + 12, 6, 4, '#f8f4ec')
   l.rect(x + 13, y + 13, 4, 2, '#6b4428')
-  // Dos tazas.
-  l.sprite(['owwo', 'owwoo', 'oooo'], { o: CONTORNO, w: '#f8f4ec' }, x + 27, y + 12)
-  l.sprite(['oddo', 'oddoo', 'oooo'], { o: CONTORNO, d: '#d9534f' }, x + 32, y + 12)
+  // La taza, a la izquierda, apoyada en la tapa como la cafetera (a la derecha está el funko de Margarita).
+  l.sprite(TAZA_DIBUJO, { o: CONTORNO, w: '#f8f4ec' }, TAZA.x, TAZA.y)
+}
+
+/**
+ * El funko de Margarita, la asistente de e-commerce de Tienda Inglesa (Ivan,
+ * 15/12/2026: «adentro de la oficina tenemos que poner un funkopop de
+ * Margarita… quizás en el escritorio más grande»): una figurita de
+ * escritorio, parada en el mostrador a la derecha de la cafetera y más baja
+ * que ella. Como un funko, la cabeza es lo más grande (11 filas de 16), del
+ * tamaño de la de una persona: la bola roja de Tienda con los anteojos
+ * redondos dorados, los ojos negros grandes con pestañas y la sonrisa con la
+ * lengua; alrededor, los SIETE pétalos azules, redondos como globos, cada uno
+ * con su brillo y separados por el contorno. Es la margarita de Tienda
+ * Inglesa (frontend/app/icon.svg, que cuida backend/tests/test_logo_margarita.py):
+ * siete pétalos alrededor del punto y abajo, en vez de un octavo pétalo, el
+ * palito de la «i»; acá, de ahí sale el cuerpo rojo y finito. Con una mano
+ * sostiene el celular a la altura del pecho (marco oscuro y la pantalla
+ * prendida, lejos de la tapa) y con la otra lo señala. Va en el fondo: no se
+ * toca y nadie se para ni camina por ahí.
+ */
+export const FUNKO_DE_MARGARITA: Grilla = [
+  '.....ooo......',
+  '..ooobBBooo...',
+  '.obBoBBdobBo..',
+  'oBBdlrrrrBBdo.',
+  '.ookggrggkoo..',
+  'obBrwkgwkrbBo.',
+  'oBdrkkgkkrBdo.',
+  '.oorggrggroo..',
+  'obBBmrrrmbBBo.',
+  '.oBdrmtmrBdooo',
+  '..oooRRRoooopo',
+  '...orrrrrrlowo',
+  '...orRRRlooooo',
+  '....orrro.....',
+  '....ororo.....',
+  '...oRRoRRo....',
+]
+/**
+ * Los colores de Margarita: el rojo y el azul de Tienda Inglesa, con sus
+ * luces y sombras. B, b y d: el azul de los pétalos, su brillo y su sombra;
+ * p y w: la pantalla del celular.
+ */
+export const COLORES_DE_MARGARITA: Paleta = {
+  o: CONTORNO,
+  r: '#ee3049', R: '#b81d38', l: '#ff6f84',
+  B: '#1a55a6', b: '#d6e6ff', d: '#123d7c',
+  g: '#f0c03a', k: '#140c18', w: '#ffffff', m: '#6e1428', t: '#ff9bb0', p: '#a8d8ff',
+}
+/** La esquina de arriba a la izquierda del funko: a dos de la cafetera, con los zapatos (la última fila) en la tapa del mostrador. */
+export const MARGARITA_EN = { x: CAFETERA.x + CAFETERA.w + 2, y: MOSTRADOR.y - (FUNKO_DE_MARGARITA.length - 1) }
+
+function funkoDeMargarita(l: Lienzo): void {
+  l.sprite(FUNKO_DE_MARGARITA, COLORES_DE_MARGARITA, MARGARITA_EN.x, MARGARITA_EN.y)
 }
 
 function alfombra(l: Lienzo, x: number, y: number, w: number, h: number): void {
