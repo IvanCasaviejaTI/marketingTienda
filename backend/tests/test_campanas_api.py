@@ -231,6 +231,13 @@ def test_de_lunes_a_viernes_a_las_7_30_y_si_no_corrio_apenas_se_pueda():
     assert cc.cuando_correr(uy(11, 8, 0), hecho_hoy=True) == uy(14, 7, 30)  # viernes hecha: el lunes
     assert cc.cuando_correr(uy(12, 9, 0), hecho_hoy=False) == uy(14, 7, 30)  # sábado: nada hasta el lunes
     assert cc.cuando_correr(uy(13, 23, 0), hecho_hoy=False) == uy(14, 7, 30)  # domingo
+    # Solo dentro de su turno: de 7:30 a 12; a la tarde o a la noche, aunque no haya corrido, no
+    # (15/12/2026: un reinicio a las 22:50 había lanzado la de los precios).
+    assert cc.cuando_correr(uy(7, 11, 59), hecho_hoy=False) == uy(7, 11, 59)
+    assert cc.cuando_correr(uy(7, 12, 0), hecho_hoy=False) == uy(8, 7, 30)
+    assert cc.cuando_correr(uy(7, 22, 50), hecho_hoy=False) == uy(8, 7, 30)
+    assert cc.cuando_correr(uy(11, 22, 50), hecho_hoy=False) == uy(14, 7, 30)  # viernes a la noche: el lunes
+    assert not cc.en_su_turno(uy(7, 22, 50)) and cc.en_su_turno(uy(7, 6, 0)) and not cc.en_su_turno(uy(12, 9, 0))
 
 
 # ── La corrida en un proceso aparte ───────────────────────────────────────────

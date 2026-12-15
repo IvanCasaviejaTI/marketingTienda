@@ -43,6 +43,10 @@ CAMPANAS = Path(__file__).resolve().parents[2] / "scripts" / "campanas"
 SCRIPT = CAMPANAS / "corrida_en_la_plataforma.py"
 TOPE_S = 30 * 60
 HORA, MINUTO = 7, 30
+# Si a las 7:30 el servidor no estaba (o se reinició en el medio), corre apenas puede, pero solo hasta
+# el mediodía: nunca a la tarde ni a la noche (Ivan, 15/12/2026: «no puede arrancar a las 10:30 de la
+# noche a hacer un trámite de estos»). Lo que falte lo completa Valentina desde la nube a las 8.
+HASTA = 12
 _UY = ZoneInfo("America/Montevideo")
 FINALES = ("terminada", "fallo")
 MAX_INTENTOS = 2  # una cortada por un reinicio vuelve a correr una vez
@@ -98,14 +102,21 @@ def que_toca(ahora: datetime, guardado: dict, en_curso: bool) -> tuple[datetime,
     return cuando_correr(ahora, hecho), intento
 
 
+def en_su_turno(ahora: datetime) -> bool:
+    """Si es un día hábil y todavía no pasó su turno (de las 7:30 a las 12, o antes). Pura."""
+    turno = turno_de(ahora)
+    return es_habil(turno.date()) and ahora < turno.replace(hour=HASTA, minute=0)
+
+
 def cuando_correr(ahora: datetime, hecho_hoy: bool) -> datetime:
     """La próxima corrida: un día hábil a las 7:30 de Uruguay. Si la de hoy no corrió (el servidor
-    estaba caído o se reinició), ya. Pura."""
+    estaba caído o se reinició), ya, pero solo dentro de su turno (hasta las 12): pasado, el día
+    hábil siguiente. Pura."""
     turno = turno_de(ahora)
     if es_habil(turno.date()):
         if ahora < turno:
             return turno
-        if not hecho_hoy:
+        if not hecho_hoy and en_su_turno(ahora):
             return ahora
     siguiente = turno + timedelta(days=1)
     while not es_habil(siguiente.date()):
@@ -135,7 +146,8 @@ def estado(fecha: str, ahora: datetime | None = None) -> dict:
         return {**guardado, "fecha": fecha, "estado": "corriendo", "inicio": _en_curso.get("inicio"),
                 "historial": "ok" if hay_historial else "sin historial"}
     historial = "ok" if hay_historial else "sin historial"
-    hoy_toca = _automatica["activa"] and hoy_uy(ahora) == fecha and es_habil(date.fromisoformat(fecha))
+    hoy_toca = (_automatica["activa"] and hoy_uy(ahora) == fecha and es_habil(date.fromisoformat(fecha))
+                and en_su_turno(ahora))
     if guardado.get("estado") == "corriendo":
         # Quedó «corriendo» de un proceso que ya no está (el servidor se reinició en el medio).
         if hoy_toca and int(guardado.get("intento") or 1) < MAX_INTENTOS:
