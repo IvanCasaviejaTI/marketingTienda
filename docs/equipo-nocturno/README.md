@@ -114,7 +114,12 @@ minutos como mucho): mientras el latido tenga menos de 70 minutos y no haya
    - **Martina** hace las dos consignas a ciegas (le pasás las cuentas, la
      dirección y las consignas; nada más).
    - **Lucía** hace la revisión visual del barrido (`$S/recorrido`).
-3. **Consolidar y proponer — Sofía** (15 min). Le pasás lo de Martina y
+3. **Consolidar y proponer — Sofía** (15 min). **Antes que nada, los pedidos
+   de cambios aprobados** (`cuaderno/pedidos/N.md` sin `hecho:`): los pidió un
+   admin a un agente en su chat y ya aprobó el plan (skill `pedidos-de-cambios`).
+   El primero va esta noche, con su plan; el PR se titula `🌙 Pedido #N: …` y
+   al abrirlo se agrega `hecho: <fecha>` al archivo. Si no hay, sigue lo de
+   siempre. Le pasás lo de Martina y
    Lucía. Lo suma al cuaderno, ordena y propone el trabajo de la noche (un
    arreglo o un paquete del mismo flujo) con dos reservas. **Subí el
    cuaderno ya** (aunque después no haya código).

@@ -212,3 +212,65 @@ async def senal(ambito: str, tipo: str, detalle: dict | None = None, user_id: in
             await db.commit()
     except Exception as exc:
         logger.warning("agentes: no se pudo anotar la señal %s/%s (%s)", ambito, tipo, type(exc).__name__)
+
+
+# ---------------------------------------------------------------------------
+# Los pedidos de cambios (Ivan, 15/12/2026): un admin le pide algo a un agente en su chat
+# ---------------------------------------------------------------------------
+
+HERRAMIENTA_PEDIR_CAMBIO = {
+    "name": "pedir_cambio_al_escuadron",
+    "description": (
+        "Anota en la pizarra de la oficina un cambio en la plataforma que pide quien te escribe (es admin): "
+        "un control nuevo, un filtro, un dato que no está, algo que no se puede hacer con lo que hay. Antes de "
+        "usarla, decile si ya se puede con lo que hay y cómo; usala solo si hace falta programar y la persona "
+        "está de acuerdo en pedirlo. El Escuadrón arma un plan, se lo manda a la campanita para que lo apruebe, "
+        "lo construye de noche y después Ivan decide si se publica."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "titulo": {"type": "string", "description": "El cambio en una línea, claro (hasta 120 letras)"},
+            "que_pide": {"type": "string", "description": "Qué quiere, con sus palabras y el detalle que dio"},
+            "por_que": {"type": "string", "description": "Para qué lo necesita (si lo dijo)"},
+        },
+        "required": ["titulo", "que_pide"],
+    },
+}
+
+INSTRUCCION_ADMIN = (
+    "QUIEN TE ESCRIBE ES ADMIN: si te pide un cambio en la plataforma (un control, un filtro, un dato nuevo), "
+    "primero fijate si ya se puede con lo que hay y decíselo concreto. Si no se puede, recomendá desarrollarlo, "
+    "contá en una frase cómo lo harías y preguntale si querés que se lo pidas al Escuadrón; si dice que sí, usá "
+    "pedir_cambio_al_escuadron. Después contale cómo sigue: el Escuadrón arma el plan, le llega a la campanita "
+    "para aprobarlo, lo construyen de noche y Ivan decide si se publica."
+)
+INSTRUCCION_NO_ADMIN = (
+    "Si te piden un cambio en la plataforma (algo que hoy no se puede hacer), decí que lo tiene que pedir un "
+    "admin (en tu chat, a vos) o Ivan: vos no lo podés anotar."
+)
+
+
+def puede_pedir_cambios(usuario) -> bool:
+    from app.services.escuadron_pizarra import es_admin
+    return usuario is not None and es_admin(usuario)
+
+
+def instruccion_de_cambios(usuario) -> str:
+    return INSTRUCCION_ADMIN if puede_pedir_cambios(usuario) else INSTRUCCION_NO_ADMIN
+
+
+async def pedir_cambio(db, agente: str, usuario, entrada: dict, pantalla: str | None = None) -> str:
+    """Lo que hace la herramienta: lo anota en la pizarra (y avisa a Ivan). Devuelve el texto para el agente."""
+    from app.services import escuadron_pizarra
+    titulo = " ".join(str(entrada.get("titulo") or "").split())[:120]
+    que = str(entrada.get("que_pide") or "").strip()[:1800]
+    if len(titulo) < 2 or not que:
+        return "Falta el título o qué pide: preguntale y volvé a intentarlo."
+    try:
+        fila = await escuadron_pizarra.pedir_cambio(db, agente, usuario, titulo, que, str(entrada.get("por_que") or ""),
+                                                    pantalla)
+    except PermissionError as exc:
+        return str(exc)
+    return (f"Anotado en la pizarra como pedido #{fila.id}: «{fila.titulo}». El Escuadrón arma el plan y le llega "
+            "a la campanita para aprobarlo; Ivan ya está avisado.")

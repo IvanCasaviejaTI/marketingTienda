@@ -3193,10 +3193,14 @@ export const escuadronApi = {
     }),
   /** La pizarra de la oficina (el pizarrón): lo que nos pidieron y el plan. */
   pizarra: () => api.get<LaPizarra>("/escuadron/pizarra", ESPERA),
+  /** Quien pidió el cambio (o un admin) aprueba el plan del Escuadrón o pide cambiarle algo. */
+  responderPlan: (id: number, ok: boolean, comentario = "") =>
+    api.post<EnLaPizarra>(`/escuadron/pizarra/${id}/respuesta`, { ok, comentario }, ESPERA),
 };
 
 /** Cómo va algo de la pizarra. */
-export type EstadoEnLaPizarra = "anotado" | "en_curso" | "hecho";
+export type EstadoEnLaPizarra =
+  | "anotado" | "plan_listo" | "aprobado" | "en_curso" | "para_ivan" | "hecho" | "descartado";
 
 /** Algo anotado en la pizarra de la oficina (15/12/2026). */
 export interface EnLaPizarra {
@@ -3209,6 +3213,15 @@ export interface EnLaPizarra {
   quien: string | null;
   creado: string | null;
   actualizado: string | null;
+  /** Los pedidos de cambios (0116): a qué agente, desde qué pantalla, el plan, el PR y lo que dijo quien lo pidió. */
+  agente?: string | null;
+  pantalla?: string | null;
+  plan?: string;
+  pr?: string;
+  respuesta?: string;
+  es_pedido_de_cambio?: boolean;
+  /** Si quien mira puede aprobar el plan (lo pidió o es admin, y el plan está listo). */
+  puede_responder?: boolean;
 }
 
 /** La pizarra: lo que nos pidieron y el plan (lo en curso primero). */

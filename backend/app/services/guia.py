@@ -664,8 +664,10 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Si hace falta un dato de hoy, lo buscan en internet y te muestran de dónde lo sacaron.",
             )),
             Parte("Qué no hacen", (
-                "No consultan tus tareas ni el calendario (eso, Don Tino), no cambian nada de la plataforma y no "
-                "toman pedidos de trabajo: los pedidos van por mail al equipo.",
+                "No consultan tus tareas ni el calendario (eso, Don Tino), no cambian nada de la plataforma y acá no "
+                "toman pedidos: los pedidos van por mail al equipo o, si sos admin, al agente en su pantalla "
+                "(Valentina en Clientes VIP o en Finanzas, Lucía en Cenefas): lo anota en la pizarra, el Escuadrón arma "
+                "el plan, lo aprobás con un botón y después Ivan decide si se publica.",
                 "Clientes VIP es confidencial: Valentina no da esos datos en el chat de la oficina (sí en la pantalla de "
                 "Clientes VIP, a quien tiene acceso).",
                 "La conversación no se guarda: se borra al salir de la pantalla.",

@@ -48,7 +48,13 @@ export default function EscuadronPage() {
   const [elegido, setElegido] = useState<string | null>(null);
   const [resaltado, setResaltado] = useState<string | null>(null);
   const [archivoAbierto, setArchivoAbierto] = useState(false);
-  const [pizarraAbierta, setPizarraAbierta] = useState(false);
+  // Un aviso de un pedido de cambio lleva a /escuadron?pedido=N: la pizarra se abre en ese pedido.
+  // (La página se arma solo en el navegador: ClientOnly en el layout.)
+  const [pedidoDelAviso] = useState<number | null>(() => {
+    const n = typeof window === "undefined" ? NaN : Number(new URLSearchParams(window.location.search).get("pedido"));
+    return Number.isInteger(n) && n > 0 ? n : null;
+  });
+  const [pizarraAbierta, setPizarraAbierta] = useState(() => pedidoDelAviso !== null);
   // Cuánto va adelantado el reloj del servidor respecto del de acá (para el mundo de la oficina).
   const [desfase, setDesfase] = useState(0);
   // La hora del servidor de la última vez que se trajo la oficina (para la lista, que no anima).
@@ -310,7 +316,7 @@ export default function EscuadronPage() {
       )}
 
       {archivoAbierto && <ArchivoDelEscuadron onCerrar={cerrarArchivo} />}
-      {pizarraAbierta && <PizarraDelEscuadron onCerrar={cerrarPizarra} />}
+      {pizarraAbierta && <PizarraDelEscuadron onCerrar={cerrarPizarra} pedido={pedidoDelAviso} />}
     </div>
   );
 }

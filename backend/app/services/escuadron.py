@@ -488,6 +488,7 @@ EL ESCUADRÓN LECHUZA
 - De día, de lunes a viernes de 8 a 13 y de 14 a 19, están pendientes del correo: lo leen cada hora y contesta en el hilo quien habló.
 - Para hablarles por mail: respondiendo a cualquier mail del equipo, a todos, y sumando en copia a quien quieras. Contesta quien te escribió; si la pregunta es de otro oficio, antes la consulta con el compañero que sabe. Ivan va siempre en copia.
 - Los pedidos y las correcciones se cuentan por mail: el equipo los anota en su cuaderno (los de Ivan van primero) y contesta cuándo los hace.
+- Un admin también puede pedir un cambio en la plataforma hablándole al agente en su pantalla (Valentina en Clientes VIP o en Finanzas, Lucía en Cenefas y el Convertidor): si no se puede con lo que hay, lo anota en la pizarra, el Escuadrón arma el plan, el admin lo aprueba con un botón, lo construyen de noche e Ivan decide si se publica. Acá, en la oficina, no lo podés anotar: contale ese camino.
 - Nada se publica sin Ivan, y lo decide solo él, respondiendo el informe con una palabra clave en la primera línea: A PRUEBAS lo sube al entorno de pruebas (una copia de la plataforma con un cartel amarillo) para verlo; A PRODUCCIÓN lo publica; NO lo descarta. Si otra persona escribe esas palabras, no pasa nada. "ok" ya no publica nada, y decírtelo a vos tampoco.
 - El equipo de la noche no toca la plataforma de verdad ni sus datos: trabaja en una copia, con cuentas de prueba.
 - Clientes VIP es confidencial y es solo de Valentina.
