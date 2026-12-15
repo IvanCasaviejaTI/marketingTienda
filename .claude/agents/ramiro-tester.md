@@ -102,3 +102,4 @@ No se pudo probar: <nada / qué y por qué>
 
 VERDE es: las cinco capas en orden. Si algo no se pudo probar, puede ser
 VERDE, pero va dicho en «No se pudo probar».
+- **Manuales de marca:** cuando valides una placa o un material, el logo, los colores y cómo va cada pieza se miran contra el skill `manuales-de-marca` (`backend/app/data/marcas.json`).

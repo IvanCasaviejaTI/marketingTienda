@@ -1,0 +1,123 @@
+{
+  "_porque": [
+    "Los manuales de marca de Tienda Inglesa y de Red Expres, en datos (Ivan, 15/12/2026: «es necesario empezar a tener los manuales de marca y que el Escuadrón Lechuza también los tenga, para que a futuro, cuando usemos calendario y tareas y todo, ya podamos contar con ello para la validación de las placas y materiales»).",
+    "Es la ÚNICA fuente: la leen la plataforma (app/services/marcas.py) y el Escuadrón (skill manuales-de-marca). Si cambia un manual, se cambia acá.",
+    "Salió de los PDF «Manual de Marca Tienda Inglesa» y «Red Expres - Manual de marca V3». Los PDF no van a este repo (es público): acá va lo que dicen, que es lo que se ve en cualquier pieza publicada.",
+    "Cada color: el Pantone, el RGB, el CMYK y el hex (el hex sale del RGB; una prueba lo controla)."
+  ],
+  "marcas": {
+    "tienda_inglesa": {
+      "nombre": "Tienda Inglesa",
+      "colores": [
+        {"nombre": "Azul Tienda Inglesa", "pantone": "2728 C", "rgb": [26, 85, 166], "cmyk": [95, 75, 0, 0], "hex": "#1A55A6",
+         "uso": "«TIENDA», los pétalos del isotipo y los fondos azules"},
+        {"nombre": "Rojo Tienda Inglesa", "pantone": "032 C", "rgb": [238, 48, 73], "cmyk": [0, 95, 70, 0], "hex": "#EE3049",
+         "uso": "«inglesa», el punto y el palito de abajo del isotipo y los fondos rojos"}
+      ],
+      "logo": {
+        "que_es": "«TIENDA» en mayúsculas arriba a la derecha y «inglesa» en minúsculas redondeadas abajo, con el isotipo a la izquierda.",
+        "versiones": [
+          "A color sobre blanco: «TIENDA» azul, «inglesa» roja; el isotipo con los pétalos azules y el punto y el palito de abajo rojos.",
+          "Blanco sobre una cápsula azul.",
+          "Blanco sobre una cápsula roja.",
+          "Negro sobre blanco.",
+          "Blanco sobre una cápsula negra."
+        ]
+      },
+      "isotipo": {
+        "que_es": "La margarita: siete palitos redondeados (los pétalos) alrededor de un punto y, abajo, uno más largo, que es la «i» de inglesa. Siempre completa: nunca con menos pétalos.",
+        "versiones": [
+          "A color: los palitos azules; el punto y el palito de abajo, rojos.",
+          "Blanco sobre un cuadrado redondeado azul.",
+          "Blanco sobre un cuadrado redondeado rojo.",
+          "Negro sobre blanco, o blanco sobre un cuadrado redondeado negro."
+        ]
+      },
+      "tipografias": {
+        "principal": {"nombre": "Gotham Rounded", "pesos": ["Light", "Book", "Medium", "Bold"]},
+        "secundarias": [
+          {"nombre": "HighVoltage Rough", "como_es": "condensada, con textura gastada"},
+          {"nombre": "Darkline", "como_es": "manuscrita, de pincel"}
+        ]
+      },
+      "patrones": [
+        "El isotipo repetido en grilla, en azul, con el palito rojo en una posición distinta en cada uno.",
+        "Isotipos grandes azules (con el punto y el palito rojos) alternados con isotipos chicos rojos.",
+        "La grilla de isotipos en blanco sobre un fondo rojo."
+      ]
+    },
+    "red_expres": {
+      "nombre": "Red Expres",
+      "eslogan": "Más ahorro. Más cerca.",
+      "colores": [
+        {"nombre": "Azul Red Expres", "pantone": "3015 C", "rgb": [0, 96, 156], "cmyk": [93, 58, 12, 0], "hex": "#00609C",
+         "uso": "el fondo de las piezas y del logo"},
+        {"nombre": "Rojo Red Expres", "pantone": "485 C", "rgb": [225, 38, 29], "cmyk": [0, 95, 95, 0], "hex": "#E1261D",
+         "uso": "la «x» y las ondas del logo, y el círculo o la etiqueta del precio"}
+      ],
+      "colores_de_secciones": {
+        "Carnicería": [
+          {"pantone": "185 C", "rgb": [226, 21, 48], "cmyk": [0, 100, 90, 0], "hex": "#E21530"},
+          {"pantone": "7427 C", "rgb": [153, 25, 40], "cmyk": [26, 100, 76, 25], "hex": "#991928"}
+        ],
+        "Fiambrería": [
+          {"pantone": "486 C", "rgb": [236, 144, 123], "cmyk": [0, 50, 40, 0], "hex": "#EC907B"},
+          {"pantone": "7425 C", "rgb": [190, 47, 89], "cmyk": [0, 100, 30, 20], "hex": "#BE2F59"}
+        ],
+        "Panadería": [
+          {"pantone": "113 C", "rgb": [250, 223, 82], "cmyk": [0, 0, 75, 0], "hex": "#FADF52"},
+          {"pantone": "137 C", "rgb": [242, 163, 21], "cmyk": [0, 35, 100, 0], "hex": "#F2A315"}
+        ],
+        "Vinos": [
+          {"pantone": "2583 C", "rgb": [190, 94, 181], "cmyk": [40, 70, 0, 0], "hex": "#BE5EB5"},
+          {"pantone": "242 C", "rgb": [118, 23, 83], "cmyk": [30, 100, 0, 30], "hex": "#761753"}
+        ],
+        "Frutas y verduras": [
+          {"pantone": "375 C", "rgb": [138, 211, 15], "cmyk": [40, 0, 100, 0], "hex": "#8AD30F"},
+          {"pantone": "362 C", "rgb": [74, 156, 47], "cmyk": [65, 0, 100, 10], "hex": "#4A9C2F"}
+        ],
+        "Rotisería": [
+          {"pantone": "2915 C", "rgb": [91, 179, 228], "cmyk": [60, 10, 0, 0], "hex": "#5BB3E4"},
+          {"pantone": "647 C", "rgb": [55, 107, 155], "cmyk": [90, 52, 5, 10], "hex": "#376B9B"}
+        ]
+      },
+      "logo": {
+        "que_es": "«Red» chico arriba y «expres» grande en minúsculas itálicas, adentro de una bandera ondulada con un borde y dos ondas (arriba a la derecha y abajo a la izquierda).",
+        "versiones": [
+          "A color: letras blancas con contorno azul, la «x» roja, la bandera azul con borde blanco y las ondas rojas (sobre blanco o sobre azul).",
+          "Blanco sobre azul (letras, borde y ondas en blanco).",
+          "Blanco sobre rojo.",
+          "Blanco sobre negro."
+        ]
+      },
+      "tipografias": {
+        "principal": {"nombre": "Poppins", "pesos": ["Extra Light", "Regular", "Medium", "Bold"]},
+        "secundarias": [
+          {"nombre": "Horseland", "como_es": "mayúsculas de trazo irregular, para títulos"},
+          {"nombre": "Oraqle Script", "como_es": "manuscrita"}
+        ]
+      },
+      "piezas": {
+        "mailing": [
+          "Tapa: fondo azul que se aclara hacia abajo, el logo arriba con el eslogan «Más ahorro. Más cerca.», la vigencia en una cápsula («Del 25 de enero al 25 de febrero») y los productos con su precio en una etiqueta roja ($199) y el nombre al lado («Lays Clásicas 70g»).",
+          "Al pie de la tapa: las redes (redexpresuy) y la web (www.redexpres.uy).",
+          "Interior: borde azul y fondo blanco; una grilla de productos, cada uno con «Producto y Marca», la descripción y el precio en rojo; los destacados, en un bloque azul o rojo con el precio grande."
+        ],
+        "placas_tv": [
+          "Fondo azul con una onda blanca abajo y el logo arriba a la derecha.",
+          "A la derecha del producto, el texto en Poppins blanco: el producto, la marca en mayúsculas y la presentación («Cerveza CORONA. 355ml o 330ml.») y el precio regular («$95 unidad»).",
+          "El precio de la oferta en un círculo rojo: «$75 unidad», o «Ahora $141» con «Antes $166» tachado arriba.",
+          "Placas de vigencia: fondo azul, el logo arriba a la derecha y «Del 25 de enero al 25 de febrero» en Poppins Bold blanco, centrado.",
+          "Cierre: el logo a color centrado sobre azul, con «Más ahorro. Más cerca.» abajo."
+        ],
+        "rrss": [
+          "Posts cuadrados con fondo blanco y una onda azul abajo.",
+          "El logo a color arriba a la izquierda y la vigencia arriba a la derecha, en azul («Del 25 de enero al 25 de febrero»).",
+          "La descripción a la derecha del producto, en Poppins: producto y marca («COCA COLA Sin azúcar. 3L») y el precio regular («$198 unidad»).",
+          "El precio en un círculo rojo: «2x $365», «$97».",
+          "Una pieza de marca: el logo a color centrado sobre azul con «Más ahorro. Más cerca.»"
+        ]
+      }
+    }
+  }
+}
