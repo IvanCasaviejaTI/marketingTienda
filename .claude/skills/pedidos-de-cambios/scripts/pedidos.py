@@ -14,6 +14,7 @@ el estado. Las credenciales las pone la rutina, no van en el repo.
     python3 pedidos.py estado 12 para_ivan --pr https://github.com/IvanCasaviejaTI/marketingTienda/pull/210
     python3 pedidos.py estado 12 hecho                 # (o descartado)
     python3 pedidos.py decisiones                     # lo que Ivan decidió en la pizarra y falta hacer (JSON)
+    python3 pedidos.py contar sofia "Armando el plan del pedido #12" --minutos 30   # que se vea en la oficina
     python3 pedidos.py decidido 12 --resultado hecha --estado hecho --nota "Publicado: ya está en la plataforma."
     python3 pedidos.py decidido 12 --resultado no_se_pudo --nota "No se publicó: hay pruebas en rojo."
 
@@ -60,6 +61,36 @@ def _entrar() -> None:
     _token = _pedir("POST", "/auth/login", {"email": email, "password": clave}).get("access_token")
 
 
+# Que se vea en la oficina quién está con un pedido (Ivan, 15/12/2026: «eso mientras trabaja debería verse
+# laburando en la ofi, ¿no?»). Sofía arma el plan, Bruno lo construye; al terminar, lo deja en su escritorio.
+AGENTES = ("sofia", "martina", "lucia", "tomas", "bruno", "ramiro", "clara", "valentina")
+
+
+def contar(agente: str, que_hace: str, minutos: int = 60, estado: str = "trabajando", entrega: str | None = None,
+           enlace: str | None = None) -> bool:
+    """Le cuenta a la oficina qué está haciendo un agente. Nunca frena el trabajo: si falla, sigue."""
+    cuerpo = {"estado": estado, "que_hace": que_hace[:160], "minutos": max(1, min(int(minutos), 720))}
+    if entrega is not None:
+        cuerpo["entrega"] = entrega[:200]
+    if enlace is not None:
+        cuerpo["enlace"] = enlace
+    try:
+        _pedir("PUT", f"/escuadron/estado/{agente}", cuerpo, timeout=15)
+        return True
+    except (SystemExit, Exception):  # noqa: BLE001
+        return False
+
+
+def _titulo(pedido_id: int) -> str:
+    try:
+        for x in _pedir("GET", "/escuadron/pizarra").get("pedido", []):
+            if x.get("id") == pedido_id:
+                return str(x.get("titulo") or "")[:90]
+    except (SystemExit, Exception):  # noqa: BLE001
+        pass
+    return ""
+
+
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="orden", required=True)
@@ -74,6 +105,9 @@ def main(argv: list[str]) -> None:
     dd.add_argument("--resultado", required=True, choices=("hecha", "no_se_pudo"))
     dd.add_argument("--nota", required=True)
     dd.add_argument("--estado", choices=("hecho", "descartado"))
+    ct = sub.add_parser("contar"); ct.add_argument("agente", choices=AGENTES); ct.add_argument("que_hace")
+    ct.add_argument("--minutos", type=int, default=60)
+    ct.add_argument("--estado", choices=("trabajando", "buscando", "atento", "descansando"), default="trabajando")
     args = p.parse_args(argv)
     _entrar()
     if args.orden == "lista":
@@ -98,16 +132,26 @@ def main(argv: list[str]) -> None:
             cuerpo["estado"] = args.estado
         r = _pedir("PATCH", f"/escuadron/pizarra/{args.id}", cuerpo)
         print(f"Pedido {r.get('id')}: {r.get('estado')} · {r.get('decision_nota')}")
+    elif args.orden == "contar":
+        print("Contado en la oficina." if contar(args.agente, args.que_hace, args.minutos, args.estado)
+              else "No se pudo contar en la oficina (el trabajo sigue igual).")
     elif args.orden == "plan":
         texto = args.texto if args.texto is not None else Path(args.archivo).read_text(encoding="utf-8")
         r = _pedir("PATCH", f"/escuadron/pizarra/{args.id}", {"plan": texto.strip(), "estado": "plan_listo"})
         print(f"Plan puesto en el pedido {r.get('id')}: le llega a quien lo pidió.")
+        contar("sofia", "", 1, "descansando", entrega=f"El plan del pedido #{args.id}", enlace=f"/escuadron?pedido={args.id}")
     elif args.orden == "estado":
         cuerpo = {"estado": args.estado}
         if args.pr:
             cuerpo["pr"] = args.pr
         r = _pedir("PATCH", f"/escuadron/pizarra/{args.id}", cuerpo)
         print(f"Pedido {r.get('id')}: {r.get('estado')}.")
+        if args.estado == "en_curso":
+            titulo = r.get("titulo") or _titulo(args.id)
+            contar("bruno", f"Construyendo el pedido #{args.id}" + (f": {titulo}" if titulo else ""), 150)
+        elif args.estado == "para_ivan":
+            contar("bruno", "", 1, "descansando", entrega=f"El pedido #{args.id}, para que decida Ivan",
+                   enlace=f"/escuadron?pedido={args.id}")
 
 
 if __name__ == "__main__":
