@@ -113,7 +113,7 @@ class CambioEnLaPizarra(BaseModel):
 
 
 class Aviso(BaseModel):
-    estado: Literal["trabajando", "buscando", "descansando"]
+    estado: Literal["trabajando", "buscando", "atento", "descansando"]
     que_hace: str = Field("", max_length=escuadron.MAX_QUE_HACE)
     minutos: int = Field(60, ge=1, le=escuadron.MAX_MINUTOS)
     # Lo que entregó (queda en su escritorio hasta que termina el día; «» lo

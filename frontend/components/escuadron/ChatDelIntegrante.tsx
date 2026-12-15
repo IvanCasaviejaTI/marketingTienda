@@ -129,6 +129,7 @@ export default function ChatDelIntegrante({
   const estadoDicho = {
     trabajando: t('escuadron.trabajando', 'Trabajando'),
     buscando: t('escuadron.buscando', 'Investigando por su cuenta'),
+    atento: t('escuadron.atento', 'Pendiente del correo'),
     descansando: t('escuadron.descansando', 'Descansando'),
   }[integrante.estado] ?? t('escuadron.descansando', 'Descansando')
 

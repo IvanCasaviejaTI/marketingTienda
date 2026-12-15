@@ -101,8 +101,31 @@ def test_el_cartel_dura_tres_dias():
     assert escuadron.alerta_de(fila, uy(17, 7, 51)) is None
     assert escuadron.alerta_de(_fila(), cuando) is None
     # Viajan con el estado, avisado o no.
-    e = escuadron.estado_de(VALENTINA, _fila(estado="jugando", alerta="x", alerta_en=cuando), uy(14, 9))
+    e = escuadron.estado_de(VALENTINA, _fila(estado="jugando", alerta="x", alerta_en=cuando), uy(14, 22))
     assert (e.estado, e.alerta["texto"]) == ("descansando", "x")
+
+
+def test_de_dia_estan_pendientes_del_correo():
+    """Ivan (15/12/2026): «aparecen como descansando cuando en realidad el Escuadrón en este horario
+    debería estar pendiente de los correos». El correo de día lo lee de lunes a viernes a las 8, 9,
+    10, 11 y 12 y de 14 a 18: de 8 a 13 y de 14 a 19 están atentos (los ocho)."""
+    for hora, minuto in ((8, 0), (10, 30), (12, 59), (14, 0), (18, 45)):   # el lunes 14/12
+        for quien in (SOFIA, VALENTINA):
+            e = escuadron.estado_de(quien, None, uy(14, hora, minuto))
+            assert (e.estado, e.que_hace) == ("atento", escuadron.ATENTOS_AL_CORREO), (quien.clave, hora, minuto)
+    # Antes, al almuerzo, después y el fin de semana, descansan.
+    for dia, hora in ((14, 7), (14, 13), (14, 19), (14, 22), (19, 10), (20, 15)):   # 19 y 20: sábado y domingo
+        assert escuadron.estado_de(SOFIA, None, uy(dia, hora, 30)).estado == "descansando", (dia, hora)
+    # Lo que avisa gana: si Valentina está armando algo, está trabajando.
+    e = escuadron.estado_de(VALENTINA, _fila(estado="trabajando", que_hace="Armando las campañas", desde=uy(14, 9),
+                                             hasta=uy(14, 11)), uy(14, 10))
+    assert e.estado == "trabajando"
+    # Con el marcador de la noche leído (de 1 a 10): si la noche terminó, a las 9 están atentos al correo;
+    # si sigue (una noche larga), siguen trabajando.
+    assert escuadron.estado_de(SOFIA, None, uy(14, 9), noche=escuadron.Noche(trabajando=False)).estado == "atento"
+    assert escuadron.estado_de(SOFIA, None, uy(14, 9), noche=escuadron.Noche(trabajando=True)).estado == "trabajando"
+    assert escuadron.estado_de(SOFIA, None, uy(14, 6), noche=escuadron.Noche(trabajando=False)).estado == "descansando"
+    assert escuadron.es_hora_del_correo(uy(15, 11)) and not escuadron.es_hora_del_correo(uy(15, 13, 30))
 
 
 @pytest.mark.parametrize("enlace", ["/clientes-vip", "/precios?cadena=tata", "/escuadron#archivo", ""])

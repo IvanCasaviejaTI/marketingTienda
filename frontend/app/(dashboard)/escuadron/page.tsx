@@ -35,6 +35,7 @@ const CADA_MS = 60_000;
 const PUNTO: Record<string, string> = {
   trabajando: "bg-emerald-500",
   buscando: "bg-sky-500",
+  atento: "bg-amber-500",
   descansando: "bg-slate-400",
 };
 
@@ -138,6 +139,7 @@ export default function EscuadronPage() {
   const estadoDicho = (i: IntegranteEnLaOficina) => ({
     trabajando: t("escuadron.trabajando", "Trabajando"),
     buscando: t("escuadron.buscando", "Investigando por su cuenta"),
+    atento: t("escuadron.atento", "Pendiente del correo"),
     descansando: t("escuadron.descansando", "Descansando"),
   }[i.estado] ?? t("escuadron.descansando", "Descansando"));
 
@@ -236,8 +238,11 @@ export default function EscuadronPage() {
                   <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${PUNTO[i.estado] ?? PUNTO.descansando}`} />
                   {estadoDicho(i)}
                 </p>
-                {(i.que_hace || (i.estado === "descansando" && queHace(i.mundo))) && (
-                  <p className="line-clamp-2 text-xs text-slate-600 dark:text-slate-400">{i.que_hace || queHace(i.mundo)}</p>
+                {/* Pendiente del correo: se ve lo que hace mientras tanto (el café, el puf). */}
+                {(i.estado === "atento" ? queHace(i.mundo) : (i.que_hace || (i.estado === "descansando" && queHace(i.mundo)))) && (
+                  <p className="line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
+                    {i.estado === "atento" ? queHace(i.mundo) : (i.que_hace || queHace(i.mundo))}
+                  </p>
                 )}
                 {i.alerta && (
                   <p className="flex items-start gap-1.5 rounded-lg bg-red-50 px-2 py-1.5 text-xs font-medium text-red-800 dark:bg-red-950/40 dark:text-red-300">
