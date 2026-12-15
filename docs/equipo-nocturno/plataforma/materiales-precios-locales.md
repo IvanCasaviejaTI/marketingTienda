@@ -956,22 +956,44 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
 - **Quién la ve:** `mi_competencia.view` (menú "COMERCIAL → Mi competencia").
   La trae la cuenta de comercial (Administración → Nuevo usuario → Comercial) y
   el rol Admin (0114). Solo Tienda Inglesa. Un comercial entra directo acá.
-- **Qué hay en la pantalla:** "Mi competencia", el selector "Lo mío / El
-  ejemplo" (`?ejemplo=1`: el «Comercial de Almacén y Bebidas (ejemplo)», con
-  las campañas de verdad de hoy; no guarda nada). A la izquierda, "Campañas del
-  15/12: N para vos": una tarjeta por campaña con el banner (si está guardado),
-  la cadena, la fuerza (Fuerte, Media, Suave, con el porqué), "Nueva hoy",
-  hasta cuándo ("Termina mañana" en rojo), la promo, tipo/días/medio, las
-  secciones con de dónde salieron ("según sus productos", "según lo que vende
-  la cadena"…), "Por qué la ves" (Seguís…, Marca…, Tu plan…, Para toda la
-  tienda, Pediste más de esto), hasta 6 productos con precio y link, y "Más de
-  esto" / "No me interesa" (deja "Ocultaste… Deshacer"). Abajo, "N campañas
-  más, de otras secciones o cadenas" (desplegable, con cuántas por sección). A
-  la derecha, "Tu perfil" (secciones, cadenas, marcas y lo que le contó al
-  Escuadrón) con "Editar"; "Planificación" con sus acciones vigentes y
-  "Cargar/Editar"; y "Los precios de tu sección — próximamente". Con el perfil
-  vacío, un recuadro "Contanos qué seguís…" con "Armar mi perfil" y "Ver el
-  ejemplo" (mientras tanto ve todas las del día).
+- **Qué hay en la pantalla** (rediseño del 15/12/2026, pedido de Ivan:
+  «tarjetas en un carrusel horizontal… abrir la tarjeta a un modal más
+  grande… y arriba info, KPIs, métricas»): "Mi competencia", el botón de
+  actualizar y el selector "Lo mío / El ejemplo" (`?ejemplo=1`: el «Comercial
+  de Almacén y Bebidas (ejemplo)», con las campañas de verdad de hoy; no guarda
+  nada).
+  - **Arriba, el tablero:** cinco cifras que se tocan para ver solo eso ("Para
+    vos hoy", "Nuevas hoy", "Fuertes", "Terminan en 3 días") y "Mayor rebaja"
+    (abre esa campaña); "Campañas por cadena" (tocar una la deja sola; otra vez,
+    vuelven todas) y "Campañas por sección", con barras; a la derecha "Lo que
+    seguís" (secciones, cadenas, marcas, con "Editar"), "Planificación"
+    ("Cargar/Editar") y "Próximamente: … los precios de lo tuyo". Con el perfil
+    vacío: "Todavía no elegiste qué seguís…" con "Armar mi perfil" y "Ver el
+    ejemplo".
+  - **Los filtros:** "Cadena" (Todas / cada una con cuántas) y "Ordenar" ("Lo
+    más importante para vos", "Más fuertes primero", "Terminan antes"); a la
+    derecha "N de M · …" y "Ver todas".
+  - **Los carruseles:** "Lo más importante para vos" (las 12 primeras; con otro
+    orden, "Las más fuertes" o "Las que terminan antes") y uno por cadena, con
+    flechas. Cada tarjeta: el banner (si no hay o no se pudo traer, una portada
+    del color de la cadena con su cifra: «40%», «2x1», «12 cuotas», «Sorteo»),
+    la cadena, "· Nueva", hasta cuándo (en rojo si termina en 3 días), el
+    título (sin «[Banner]» y, si era el texto legal de unas bases, lo de antes
+    de los dos puntos), la fuerza (tres rayitas: Suave, Media, Fuerte en rojo),
+    la sección y tres botones: ir a la promo en la página de la cadena, "Más de
+    esto" y "No me interesa" (la saca y avisa "Ocultaste… Deshacer").
+  - **La tarjeta abierta** (modal; ← → pasan por su fila, Esc cierra): el
+    banner grande (lleva a la promo), "Ir a la promo en <cadena>" con el link,
+    el título (y "Ver el texto completo" si se acortó), Vigencia, Días, Con,
+    Tipo, Dónde está (con "ver la página"), Sección (y de dónde salió), Qué tan
+    fuerte (con el porqué), Por qué la ves, los productos con precio, antes y
+    descuento, y "Más de esto" / "No me interesa".
+  - Abajo de todo, "N campañas más, de otras secciones o cadenas"
+    (desplegable).
+  - **El link de la promo:** `link` en cada campaña (`a_donde_lleva`): el que
+    guarda la corrida desde el 16/12/2026 o, en las de antes, el último de
+    `otras_fuentes` (el del banner) o la colección de sus productos; nunca la
+    portada de la cadena.
   - **Tu perfil** (ventana): "Contale al Escuadrón quién sos" (hasta 4.000) con
     "Sugerir lo que sigo" (la IA lo vuelve secciones, cadenas y marcas; no
     guarda), las 14 secciones como botones, "Buscar una parte" (las 148
@@ -1004,7 +1026,8 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   portada y no se borran mientras sigan en ella (antes, solo los no leídos y 7
   días). La IA (sugerir y planificación) cuesta unos 0,007 USD por vez; sin IA,
   palabras clave.
-- **Estados:** cargando, tarjetas grises; "Todavía no hay campañas de hoy: se
+- **Estados:** cargando, cifras y tarjetas grises; "Hoy no hay ninguna así." (con
+  un filtro sin resultados); "Todavía no hay campañas de hoy: se
   buscan de lunes a viernes a las 7:30."; "Hoy no hay campañas de lo que
   seguís. Abajo están las demás."; error con "Probar de nuevo".
 - **Datos para probarla:** en pruebas depende de que haya corrida del día en

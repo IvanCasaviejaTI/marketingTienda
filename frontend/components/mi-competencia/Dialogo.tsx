@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -33,8 +34,9 @@ export default function Dialogo({ id, titulo, bajada, icono, pie, onCerrar, chil
     return () => window.removeEventListener('keydown', alTeclear)
   }, [onCerrar])
 
-  return (
-    <div className="fixed inset-0 z-[40] flex items-end justify-center bg-slate-900/40 animate-fade-in md:items-center md:p-6"
+  // Directo en el body y sobre el menú (z-50): adentro de la página, el velo no tapaba el menú ni la barra de arriba.
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/40 animate-fade-in md:items-center md:p-6"
       onMouseDown={e => { if (e.target === e.currentTarget) onCerrar() }}>
       <div role="dialog" aria-modal="true" aria-labelledby={id}
         className="flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl dark:border-slate-700 dark:bg-slate-900 md:max-h-[min(48rem,calc(100vh-3rem))] md:max-w-2xl md:rounded-2xl md:pb-0">
@@ -54,6 +56,7 @@ export default function Dialogo({ id, titulo, bajada, icono, pie, onCerrar, chil
         <div ref={cuerpo} className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">{children}</div>
         {pie && <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-200 px-4 py-3 dark:border-slate-700">{pie}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

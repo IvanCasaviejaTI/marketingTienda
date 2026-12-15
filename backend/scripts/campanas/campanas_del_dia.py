@@ -1273,6 +1273,8 @@ def armar_fila(p, hoy):
         "posicion": "; ".join(dict.fromkeys(g["posicion"] for g in con_pos)),
         "orden": con_pos[0]["orden"] if con_pos else 999,
         "fuente": fuentes[0] if fuentes else "", "otras_fuentes": fuentes[1:],
+        # A dónde lleva el banner (Mi competencia lo pone en la tarjeta).
+        "link": (banner or {}).get("link") or (p.get("link") if p["tipo"] in ("banner", "cinta") else "") or "",
         "imagen": (banner or {}).get("imagen") or p.get("imagen") or "",
         "imagen_local": (banner or {}).get("imagen_local") or p.get("imagen_local") or "",
         "imagen_hash": (banner or {}).get("imagen_hash") or p.get("imagen_hash") or "",

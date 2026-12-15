@@ -230,6 +230,18 @@ def test_ve_lo_de_sus_secciones_y_lo_de_toda_la_tienda(clasificador):
     assert {x["seccion"] for x in fuera["por_seccion"]} == {"Almacén", "Perfumería", "Electro y Tecnología"}
 
 
+def test_a_donde_lleva_el_banner():
+    home = "https://www.disco.com.uy/"
+    # Desde el 16/12 la corrida lo guarda en «link».
+    assert mc.a_donde_lleva({"fuente": home, "link": "https://www.disco.com.uy/coleccion/123"}) ==         "https://www.disco.com.uy/coleccion/123"
+    # Antes: el link del banner es el último de los otros links; la portada de la cadena nunca.
+    assert mc.a_donde_lleva({"fuente": home, "otras_fuentes": ["https://www.disco.com.uy/bases", "https://www.disco.com.uy/landing/navidad"]}) ==         "https://www.disco.com.uy/landing/navidad"
+    assert mc.a_donde_lleva({"fuente": home, "otras_fuentes": [home.rstrip("/")],
+                             "productos_de": ["https://www.disco.com.uy/coleccion/9"]}) == "https://www.disco.com.uy/coleccion/9"
+    assert mc.a_donde_lleva({"fuente": home, "link": "javascript:alert(1)"}) == ""
+    assert mc.a_donde_lleva({"fuente": home}) == ""
+
+
 def test_la_subseccion_pesa_mas_que_la_seccion(clasificador):
     v = _ver(clasificador, {"secciones": ["Bebidas > Bebidas sin alcohol", "Bebidas"]})
     assert _claves(v)[0] == "c6"
