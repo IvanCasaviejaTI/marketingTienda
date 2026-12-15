@@ -56,7 +56,7 @@ export const PANTALLAS_SIN_BURBUJA = ['/escuadron', '/analytics']
  * Tino: quedaban dos burbujas, una arriba de la otra (Ivan, 25/11/2026: "está
  * quedando ambas mascotas, cuidado, eso está mal"). Una sola por pantalla.
  */
-export const PANTALLAS_CON_AYUDANTE = ['/materiales/cenefas', '/materiales/convertidor', '/precios', '/facturacion']
+export const PANTALLAS_CON_AYUDANTE = ['/materiales/cenefas', '/materiales/convertidor', '/precios', '/facturacion', '/clientes-vip']
 
 /**
  * Dónde van los botones flotantes, abajo a la derecha. En el teléfono, arriba

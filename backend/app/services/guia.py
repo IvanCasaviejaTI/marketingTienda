@@ -624,6 +624,9 @@ SECCIONES: tuple[Seccion, ...] = (
                 "quienes tienen acceso. Hasta que lo hace, «Lo que viene» muestra un cálculo rápido de la plataforma.",
                 "Respondiendo su mail le podés enseñar, preguntar o discutirle: si algo no le cierra con los datos, te lo "
                 "dice. Lo que aprende queda en **Lo que aprendió Valentina**.",
+                "Abajo a la derecha está **Valentina** (en esta pantalla, en vez de Don Tino): preguntale por el informe o "
+                "pedile que te muestre clientes («los de Carrasco en riesgo», «los que más cayeron») y te los deja a la "
+                "vista en la lista. Usa lo que aprendió y cada ficha que mira queda anotada, como las que abrís vos.",
                 "Los **segmentos** (Creciendo, Estable, Nuevo, Bajando, En riesgo, Perdido): tocás uno y la lista "
                 "muestra esos clientes; cada uno tiene su riesgo de dejar de comprar, de 0 a 100, y su ficha mes a mes.",
                 "Es confidencial: lo ve solo quien tiene el permiso, y no se reenvía fuera de Tienda Inglesa.",
@@ -663,7 +666,8 @@ SECCIONES: tuple[Seccion, ...] = (
             Parte("Qué no hacen", (
                 "No consultan tus tareas ni el calendario (eso, Don Tino), no cambian nada de la plataforma y no "
                 "toman pedidos de trabajo: los pedidos van por mail al equipo.",
-                "Clientes VIP es confidencial: Valentina no da esos datos en el chat.",
+                "Clientes VIP es confidencial: Valentina no da esos datos en el chat de la oficina (sí en la pantalla de "
+                "Clientes VIP, a quien tiene acceso).",
                 "La conversación no se guarda: se borra al salir de la pantalla.",
             )),
         ),

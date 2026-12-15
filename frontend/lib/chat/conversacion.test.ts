@@ -35,6 +35,7 @@ igual('superadmin, sí', muestraBurbuja('/calendario', { is_superuser: true, per
 for (const p of ['/precios', '/materiales/cenefas', '/materiales/convertidor', '/facturacion']) {
   igual(`en ${p} va su ayudante, no Don Tino`, muestraBurbuja(p, equipo), false)
 }
+igual('en Clientes VIP está Valentina, no Don Tino (15/12/2026)', muestraBurbuja('/clientes-vip', equipo), false)
 igual('en una subpantalla sin ayudante, Don Tino sí', muestraBurbuja('/materiales/cenefas/v2/generar', equipo), true)
 // En la oficina del Escuadrón (14/12/2026; antes Clara) ya se conversa: un chat por pantalla.
 igual('en la oficina no va la burbuja', muestraBurbuja('/escuadron', equipo), false)

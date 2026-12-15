@@ -27,6 +27,7 @@ cuenta con esos dos permisos. Los datos son confidenciales: ninguna ruta
 devuelve nada a quien no tiene el permiso, ni a las cuentas externas.
 """
 import logging
+from datetime import datetime, time
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -35,9 +36,10 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.alcance import hoy_en_uruguay
+from app.core.alcance import URUGUAY as _UY, hoy_en_uruguay
 from app.core.database import get_db
 from app.core.deps import client_ip, require_permission
+from app.core.rate_limit import limiter
 from app.core.externos import puede_tener
 from app.models.clientes_vip import (
     VipCarga, VipCliente, VipClienteMes, VipClienteValentina, VipDetalle, VipInforme, VipMesDimension,
@@ -534,3 +536,65 @@ async def terminar_carga(carga_id: int, body: Cierre, tareas: BackgroundTasks, d
         tareas.add_task(compactar_en_segundo_plano, sorted(reemplazadas), xid)
     # El informe lo escribe Valentina desde la nube: en su próxima vuelta ve la carga nueva.
     return {"id": carga.id, "clientes": clientes, "filas": carga.filas, "segmentos": segmentos}
+
+
+# ---------------------------------------------------------------------------
+# Valentina en la pantalla (15/12/2026): el chat de abajo a la derecha (en vez
+# de Don Tino). Ver app/services/valentina_vip.py.
+# ---------------------------------------------------------------------------
+
+# Lo que puede hablar cada persona por día (la API se paga por uso).
+VALENTINA_POR_DIA = 80
+
+
+class TurnoConValentina(BaseModel):
+    role: str = Field(..., pattern="^(user|assistant)$")
+    content: str = Field(..., min_length=1, max_length=4000)
+
+
+class PedidoAValentina(BaseModel):
+    mensaje: str = Field(..., min_length=2, max_length=2000)
+    historial: list[TurnoConValentina] = Field(default_factory=list, max_length=20)
+
+
+@router.post("/valentina/hablar")
+@limiter.limit("15/minute")
+async def hablar_con_valentina(
+    request: Request,
+    body: PedidoAValentina,
+    db: AsyncSession = Depends(get_db),
+    usuario: User = Depends(require_permission(vip.PERMISO_VER)),
+):
+    """Valentina contesta sobre su informe y los datos, y puede poner un filtro en la lista
+    (`filtro`: segmento, buscar, orden). Cada ficha que mira queda anotada como las de la pantalla."""
+    from app.core.config import settings  # noqa: PLC0415
+    from app.models.ai_usage_log import AIUsageLog  # noqa: PLC0415
+    from app.services import valentina_vip  # noqa: PLC0415
+
+    if not settings.ANTHROPIC_API_KEY:
+        raise HTTPException(503, "Valentina no está disponible ahora (falta la configuración de la IA).")
+    desde = datetime.combine(hoy_en_uruguay(), time.min, tzinfo=_UY)
+    usados = await db.scalar(select(func.count()).select_from(AIUsageLog).where(
+        AIUsageLog.user_id == usuario.id, AIUsageLog.feature == valentina_vip.FEATURE, AIUsageLog.created_at >= desde))
+    if (usados or 0) >= VALENTINA_POR_DIA:
+        raise HTTPException(429, "Por hoy ya hablamos un montón. Mañana seguimos.")
+
+    async def anotar(accion: str, que: str) -> None:
+        await _anotar_acceso(db, usuario, request, accion, que)
+
+    try:
+        r = await valentina_vip.hablar(body.mensaje.strip(), [t.model_dump() for t in body.historial],
+                                       db, usuario.id, anotar)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("clientes_vip: Valentina no pudo contestar (%s)", type(exc).__name__)
+        await db.rollback()
+        raise HTTPException(502, "Valentina no pudo contestar ahora. Probá de nuevo en un rato.") from exc
+    await db.commit()
+    usos = r["usage_items"]
+    return {
+        "respuesta": r["respuesta"],
+        "filtro": r["filtro"],
+        "usage": {"input_tokens": sum(u["input_tokens"] for u in usos),
+                  "output_tokens": sum(u["output_tokens"] for u in usos),
+                  "total_tokens": sum(u["input_tokens"] + u["output_tokens"] for u in usos)},
+    }

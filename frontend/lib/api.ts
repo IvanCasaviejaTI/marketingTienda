@@ -3250,7 +3250,14 @@ export const miCompetenciaApi = {
 };
 
 /** Clientes VIP (25/11/2026): el tablero y la carga del resumen mensual. */
+/** Lo que Valentina deja a la vista en la lista de Clientes VIP (segmento, búsqueda, orden). */
+export interface FiltroDeValentina { segmento: string | null; buscar: string; orden: string }
+
 export const clientesVipApi = {
+  /** Valentina en la pantalla (15/12/2026): contesta sobre su informe y puede filtrar la lista. */
+  hablarConValentina: (mensaje: string, historial: { role: "user" | "assistant"; content: string }[]) =>
+    api.post<{ respuesta: string; filtro: FiltroDeValentina | null; usage: AiTaskUsage }>(
+      "/clientes-vip/valentina/hablar", { mensaje, historial }, { timeout: 90_000 }),
   tablero: () => api.get<TableroVip>("/clientes-vip/tablero", { timeout: 60_000 }),
   clientes: (params: { segmento?: string; q?: string; orden?: string; pagina?: number }) =>
     api.get<{ total: number; pagina: number; por_pagina: number; filas: ClienteVip[] }>(
