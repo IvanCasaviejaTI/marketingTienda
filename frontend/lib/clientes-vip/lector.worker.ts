@@ -2,10 +2,12 @@
 // Lee el archivo de Clientes VIP en segundo plano (un Web Worker), para que la
 // pantalla no se trabe mientras pasan 2 GB. Recibe el File; devuelve el
 // avance cada tanto y, al final, el resumen (resumen.ts). Un .zip se abre acá
-// mismo (zip.ts + DecompressionStream); un .csv se lee directo.
+// mismo (zip.ts + DecompressionStream); un .csv se lee directo; un Excel
+// (.xlsx), con xlsx.ts.
 // ---------------------------------------------------------------------------
 import { comprimirDetalle, type ParteDetalle } from './detalle'
 import { ArchivoInvalido, Resumidor } from './resumen'
+import { leerExcel, XlsxInvalido } from './xlsx'
 import { csvsDelZip, ZipInvalido } from './zip'
 
 export type MensajeDelLector =
@@ -51,7 +53,9 @@ ctx.onmessage = async (e: MessageEvent<{ archivo: File }>) => {
     ctx.postMessage({ tipo: 'avance', leido, total: archivo.size, filas: resumidor.filasArchivo })
   }
   try {
-    if (/\.zip$/i.test(archivo.name)) {
+    if (/\.xlsx$/i.test(archivo.name)) {
+      await leerExcel(archivo, resumidor, n => { leido += n }, avisar)
+    } else if (/\.zip$/i.test(archivo.name)) {
       if (typeof DecompressionStream === 'undefined') {
         throw new ZipInvalido('Este navegador no puede abrir zips. Usá Chrome o Edge actualizados, o descomprimilo y cargá el CSV.')
       }
@@ -72,7 +76,7 @@ ctx.onmessage = async (e: MessageEvent<{ archivo: File }>) => {
     const detalle = await comprimirDetalle(resumidor, partes => ctx.postMessage({ tipo: 'comprimiendo', partes }))
     ctx.postMessage({ tipo: 'listo', resumen, detalle }, detalle.map(p => p.datos.buffer as ArrayBuffer))
   } catch (err) {
-    const conocido = err instanceof ArchivoInvalido || err instanceof ZipInvalido
+    const conocido = err instanceof ArchivoInvalido || err instanceof ZipInvalido || err instanceof XlsxInvalido
     ctx.postMessage({
       tipo: 'error',
       mensaje: conocido ? (err as Error).message : `No se pudo leer el archivo: ${(err as Error)?.message ?? err}`,

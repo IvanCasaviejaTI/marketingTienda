@@ -73,8 +73,12 @@ export default function CargarArchivo({
   useEffect(() => () => lector.current?.terminate(), []);
 
   function leer(archivo: File) {
-    if (!/\.(csv|zip)$/i.test(archivo.name)) {
-      setPaso({ tipo: "error", mensaje: "Tiene que ser un .csv o un .zip con el CSV adentro. Si es un Excel, guardalo como CSV (separado por punto y coma)." });
+    // El Excel tal como sale del sistema, con una hoja o varias (Ivan, 15/12/2026: «las chicas quisieron
+    // subirlo y no pudieron»), el CSV o el .zip que lo trae.
+    if (!/\.(xlsx|csv|zip)$/i.test(archivo.name)) {
+      setPaso({ tipo: "error", mensaje: /\.xls$/i.test(archivo.name)
+        ? "Es un Excel viejo (.xls): abrilo y guardalo como .xlsx (Libro de Excel), y cargalo de nuevo."
+        : "Tiene que ser el Excel (.xlsx), un .csv o un .zip con el CSV adentro." });
       return;
     }
     lector.current?.terminate();
@@ -128,7 +132,7 @@ export default function CargarArchivo({
         <div>
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Cargar el archivo del mes</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            El CSV de compras de los clientes VIP, o el .zip que lo trae. Se lee en tu computadora: solo se sube el resumen.
+            El Excel de compras de los clientes VIP tal como sale (aunque venga en varias hojas), el CSV o el .zip que lo trae. Se lee en tu computadora: solo se sube el resumen.
           </p>
         </div>
         <button onClick={onCerrar} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Cerrar">
@@ -146,7 +150,7 @@ export default function CargarArchivo({
           <FileUp size={22} className="mx-auto text-slate-400 mb-3" />
           <p className="text-sm text-slate-600 dark:text-slate-300">Arrastrá el archivo acá o</p>
           <button onClick={() => input.current?.click()} className="mt-2 btn-primary text-sm">Elegir archivo</button>
-          <input ref={input} type="file" accept=".csv,.zip" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) leer(f); e.target.value = ""; }} />
+          <input ref={input} type="file" accept=".xlsx,.csv,.zip" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) leer(f); e.target.value = ""; }} />
         </div>
       )}
 
