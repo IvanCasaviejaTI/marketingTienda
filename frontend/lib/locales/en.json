@@ -2019,6 +2019,7 @@
       "filaDe": "Row {{fila}} in {{archivo}}",
       "motivo": {
         "sinCliente": "it has no customer number.",
+        "clienteNoNumero": "\"{{dato}}\" isn't a customer number (is that the customer number column?).",
         "sinFecha": "it has no date.",
         "fechaIlegible": "the date \"{{dato}}\" can't be read.",
         "mesInexistente": "the date \"{{dato}}\" has a month that doesn't exist.",

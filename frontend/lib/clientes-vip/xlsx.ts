@@ -10,10 +10,12 @@
 //
 // Un .xlsx es un zip: se lee el índice (zip.ts), los textos compartidos
 // (sharedStrings.xml, chico) y cada hoja de a pedazos con el
-// DecompressionStream del navegador. Cada fila se pasa al Resumidor como una
-// línea de CSV (separada por ;): de ahí en más es lo mismo que el CSV.
+// DecompressionStream del navegador. Cada fila se pasa al Resumidor ya en
+// celdas: él busca los nombres de las columnas (puede haber un título arriba)
+// y lee las fechas, también las de Excel (formatos.ts). Una hoja sin los
+// nombres antes de los datos (instrucciones, un resumen) se saltea.
 // ---------------------------------------------------------------------------
-import { normalizarColumna } from './resumen'
+import { HayQueElegirColumnas } from './resumen'
 import { entradasDelZip, type EntradaZip } from './zip'
 
 export class XlsxInvalido extends Error {}
@@ -56,14 +58,6 @@ export function columnaDe(ref: string): number {
     n = n * 26 + (c - 64)
   }
   return n - 1
-}
-
-const DIA_MS = 86_400_000
-const BASE_EXCEL = Date.UTC(1899, 11, 30)
-
-/** Una fecha de Excel (días desde 1900) → «AAAA-MM-DD». Pura. */
-export function fechaDeSerie(serie: number): string {
-  return new Date(BASE_EXCEL + Math.floor(serie) * DIA_MS).toISOString().slice(0, 10)
 }
 
 /** Las hojas, en el orden del libro, con la ruta de su XML adentro del zip. Pura. */
@@ -149,17 +143,12 @@ export class LectorDeHoja {
 export type DestinoDelExcel = {
   nuevoArchivo(nombre?: string): void
   continuarEn(nombre: string): void
-  agregarTexto(texto: string): void
+  agregarFila(celdas: string[]): void
+  readonly leyoAlgunaCabecera: boolean
 }
 
-/** Una fila como línea de CSV para el Resumidor: la fecha de Excel pasa a «AAAA-MM-DD» y un «;» o un
- *  salto de línea adentro de un texto no puede cortar la fila. Pura. */
-export function lineaDeCsv(celdas: readonly string[], columnaFecha: number): string {
-  return celdas.map((c, i) => {
-    if (i === columnaFecha && /^\d+(\.\d+)?$/.test(c)) return fechaDeSerie(Number(c))
-    return c.includes(';') || c.includes('\n') || c.includes('\r') ? c.replace(/[;\r\n]+/g, ' ') : c
-  }).join(';')
-}
+/** Cuánto se reconoció de una hoja: los datos que se encontraron y, si empatan, cuántas columnas tiene. */
+const cuanto = (e: HayQueElegirColumnas) => Object.keys(e.pedido.sugerido).length * 1000 + e.pedido.columnas.length
 
 async function texto(archivo: Blob, e: EntradaZip): Promise<string> {
   let flujo: ReadableStream<Uint8Array> = archivo.slice(e.inicio, e.inicio + e.tamano).stream()
@@ -168,10 +157,12 @@ async function texto(archivo: Blob, e: EntradaZip): Promise<string> {
 }
 
 /**
- * Lee todas las hojas del Excel y le pasa las filas al Resumidor. La primera
- * hoja tiene que empezar con los nombres de las columnas; una hoja que no los
- * trae sigue a la anterior (lo que hace Excel cuando no entran en una).
- * `leidos` cuenta los bytes del archivo para la barra de avance.
+ * Lee todas las hojas del Excel y le pasa las filas al Resumidor. Una hoja
+ * que no repite los nombres de las columnas sigue a la anterior (lo que hace
+ * Excel cuando no entran en una). Si en una hoja no aparecen los nombres
+ * (instrucciones, un resumen), se prueba con la siguiente; si no aparecen en
+ * ninguna, se pregunta (HayQueElegirColumnas). `leidos` cuenta los bytes del
+ * archivo para la barra de avance.
  */
 export async function leerExcel(archivo: Blob, destino: DestinoDelExcel, leidos: (bytes: number) => void,
                                 avisar: () => void): Promise<void> {
@@ -179,7 +170,7 @@ export async function leerExcel(archivo: Blob, destino: DestinoDelExcel, leidos:
     throw new XlsxInvalido('Este navegador no puede abrir el Excel. Usá Chrome o Edge actualizados.')
   }
   const quiero = (n: string) => n === 'xl/workbook.xml' || n === 'xl/_rels/workbook.xml.rels'
-    || n === 'xl/sharedStrings.xml' || /^xl\/worksheets\/[^/]+\.xml$/.test(n)
+    || n === 'xl/sharedStrings.xml' || /^xl\/worksheets\/[^/]+\.xml$/.test(n) || n === 'xl/workbook.bin'
   let entradas: EntradaZip[]
   try {
     entradas = await entradasDelZip(archivo, quiero)
@@ -188,53 +179,43 @@ export async function leerExcel(archivo: Blob, destino: DestinoDelExcel, leidos:
   }
   const por = new Map(entradas.map(e => [e.nombre, e]))
   const libro = por.get('xl/workbook.xml')
-  if (!libro) throw new XlsxInvalido('El archivo no parece un Excel (.xlsx).')
+  if (!libro) {
+    throw new XlsxInvalido(por.has('xl/workbook.bin')
+      ? 'Es un Excel binario (.xlsb): abrilo y guardalo como .xlsx (Libro de Excel), y cargalo de nuevo.'
+      : 'El archivo no parece un Excel (.xlsx).')
+  }
   const rels = por.get('xl/_rels/workbook.xml.rels')
   const compartidos = por.has('xl/sharedStrings.xml') ? textosCompartidos(await texto(archivo, por.get('xl/sharedStrings.xml')!)) : []
   const hojas = hojasEnOrden(await texto(archivo, libro), rels ? await texto(archivo, rels) : '')
 
-  let columnaFecha = -1
-  let hayCabecera = false
+  let primera = true
+  let sinNombres: HayQueElegirColumnas | null = null
   for (const hoja of hojas) {
     const e = por.get(hoja.ruta)
     if (!e) continue
-    let primera = true
-    const lineas: string[] = []
-    const soltar = () => {
-      if (lineas.length) destino.agregarTexto(lineas.join('\n') + '\n')
-      lineas.length = 0
-    }
-    const lector = new LectorDeHoja(compartidos, celdas => {
-      if (primera) {
-        primera = false
-        const nombres = celdas.map(normalizarColumna)
-        if (nombres.includes('id_cliente')) {
-          destino.nuevoArchivo(hoja.nombre)
-          columnaFecha = nombres.indexOf('fecha')
-          hayCabecera = true
-          lineas.push(nombres.join(';'))
-          return
-        }
-        if (!hayCabecera) {
-          throw new XlsxInvalido(`La hoja «${hoja.nombre}» no empieza con los nombres de las columnas (id_cliente, id_ticket, fecha…).`)
-        }
-        destino.continuarEn(hoja.nombre)
-      }
-      lineas.push(lineaDeCsv(celdas, columnaFecha))
-    })
+    if (primera) destino.nuevoArchivo(hoja.nombre)
+    else destino.continuarEn(hoja.nombre)
+    primera = false
+    const lector = new LectorDeHoja(compartidos, celdas => destino.agregarFila(celdas))
     let flujo: ReadableStream<Uint8Array> = archivo.slice(e.inicio, e.inicio + e.tamano).stream().pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
       transform(trozo, control) { leidos(trozo.byteLength); control.enqueue(trozo) },
     }))
     if (e.metodo === 8) flujo = flujo.pipeThrough(new DecompressionStream('deflate-raw') as unknown as TransformStream<Uint8Array, Uint8Array>)
     const lector2 = flujo.pipeThrough(new TextDecoderStream('utf-8') as unknown as ReadableWritablePair<string, Uint8Array>).getReader()
-    for (;;) {
-      const { value, done } = await lector2.read()
-      if (done) break
-      lector.agregar(value)
-      soltar()
-      avisar()
+    try {
+      for (;;) {
+        const { value, done } = await lector2.read()
+        if (done) break
+        lector.agregar(value)
+        avisar()
+      }
+    } catch (err) {
+      // Una hoja sin los nombres de las columnas (con cliente, fecha y venta): se sigue con la
+      // próxima y, si ninguna los tiene, se pregunta con la hoja que más datos reconoció.
+      if (!(err instanceof HayQueElegirColumnas && err.buscando)) throw err
+      if (!sinNombres || cuanto(err) > cuanto(sinNombres)) sinNombres = err
+      await lector2.cancel().catch(() => {})
     }
-    soltar()
   }
-  if (!hayCabecera) throw new XlsxInvalido('El Excel no tiene ninguna hoja con los nombres de las columnas (id_cliente, id_ticket, fecha…).')
+  if (sinNombres && !destino.leyoAlgunaCabecera) throw sinNombres
 }

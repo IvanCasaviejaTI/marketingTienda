@@ -2019,6 +2019,7 @@
       "filaDe": "Linha {{fila}} de {{archivo}}",
       "motivo": {
         "sinCliente": "não tem número de cliente.",
+        "clienteNoNumero": "“{{dato}}” não é um número de cliente (é a coluna do número do cliente?).",
         "sinFecha": "não tem data.",
         "fechaIlegible": "não dá para entender a data “{{dato}}”.",
         "mesInexistente": "a data “{{dato}}” tem um mês que não existe.",

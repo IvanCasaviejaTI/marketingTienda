@@ -26,11 +26,11 @@ function u64(v: DataView, o: number): number {
 
 export class ZipInvalido extends Error {}
 
-/** Las entradas del zip que terminan en .csv (ignora carpetas y lo que agrega macOS). */
+/** Las entradas del zip que son texto con una tabla: .csv, .txt o .tsv (ignora carpetas y lo que agrega macOS). */
 export async function csvsDelZip(archivo: Blob): Promise<EntradaZip[]> {
   const salida = await entradasDelZip(archivo, nombre =>
-    /\.csv$/i.test(nombre) && !nombre.startsWith('__MACOSX/') && !nombre.split('/').pop()!.startsWith('.'))
-  if (!salida.length) throw new ZipInvalido('Adentro del zip no hay ningún CSV.')
+    /\.(csv|txt|tsv)$/i.test(nombre) && !nombre.startsWith('__MACOSX/') && !nombre.split('/').pop()!.startsWith('.'))
+  if (!salida.length) throw new ZipInvalido('Adentro del zip no hay ningún CSV ni Excel. Si hay un Excel adentro, descomprimilo y cargá el Excel.')
   for (const s of salida) {
     if (s.metodo !== 0 && s.metodo !== 8) throw new ZipInvalido(`"${s.nombre}" está comprimido de una forma que no se puede leer acá. Volvé a comprimirlo con el compresor de Windows.`)
   }
