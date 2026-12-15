@@ -9,6 +9,7 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
 import Historial from "@/components/rrss/Historial";
 import RamiroBadge from "@/components/rrss/RamiroBadge";
+import RamiroEnRrss from "@/components/rrss/RamiroEnRrss";
 import { FraseRamiro } from "@/components/rrss/RamiroProgreso";
 import ReviewStep, { type ItemPendiente, type Progreso } from "@/components/rrss/ReviewStep";
 import UploadStep, { esPlanilla, type PlacaLocal } from "@/components/rrss/UploadStep";
@@ -320,6 +321,9 @@ export default function ValidacionRrssPage() {
           onReintentar={progreso ? reintentar : undefined}
         />
       )}
+
+      {/* Ramiro (15/12/2026), el que valida: el ayudante de esta pantalla es él. */}
+      <RamiroEnRrss />
     </div>
   );
 }

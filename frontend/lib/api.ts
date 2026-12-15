@@ -1803,6 +1803,9 @@ const _MULTIPART = { headers: { "Content-Type": "multipart/form-data" } };
 
 export const rrssApi = {
   config: () => api.get<RrssConfigRespuesta>("/rrss/config"),
+  /** Ramiro en la pantalla (15/12/2026): contesta cómo valida y qué encontró hoy. */
+  hablarConRamiro: (mensaje: string, historial: { role: "user" | "assistant"; content: string }[]) =>
+    api.post<{ respuesta: string; usage: AiTaskUsage }>("/rrss/ramiro/hablar", { mensaje, historial }, { timeout: 90_000 }),
   // La fuente puede ser un mailing (PDF: Ramiro lo lee y ubica cada producto,
   // tarda medio minuto) o una planilla (.xlsx/.csv: se lee como datos, es
   // instantáneo). El backend decide cuál por el archivo.

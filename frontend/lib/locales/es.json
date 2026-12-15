@@ -2394,5 +2394,14 @@
     "enviar": "Enviar",
     "abrir": "Hablar con Valentina",
     "error": "No pude contestar ahora. Probá de nuevo en un rato."
+  },
+  "ramiroRrss": {
+    "titulo": "Ramiro",
+    "subtitulo": "Tester del Escuadrón Lechuza · valida tus placas",
+    "inicio": "Preguntame cómo valido o qué encontré hoy: «¿qué legales exigís?», «¿qué falló en la última?».",
+    "escribi": "Escribile a Ramiro…",
+    "enviar": "Enviar",
+    "abrir": "Hablar con Ramiro",
+    "error": "No pude contestar ahora. Probá de nuevo en un rato."
   }
 }

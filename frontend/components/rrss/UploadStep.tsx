@@ -233,10 +233,13 @@ export default function UploadStep({ placas, onPlacas, mailing, onMailing, confi
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
+      {/* Las dos ventanas con el mismo alto (Ivan, 15/12/2026: «alineame las dos ventanas, una está más
+          alta que la otra»): la de la derecha tiene la nota de «es una sola», así que el recuadro para
+          arrastrar se estira (flex-1) y los dos terminan a la misma altura. */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
         {/* ── Izquierda: las placas ─────────────────────────────────────── */}
         <section
-          className={clsx("card p-5 space-y-4 min-w-0 transition-colors", arrastrando === "placas" && "ring-2 ring-brand-500/50")}
+          className={clsx("card p-5 flex flex-col gap-4 min-w-0 transition-colors", arrastrando === "placas" && "ring-2 ring-brand-500/50")}
           onDragOver={(e) => { e.preventDefault(); setArrastrando("placas"); }}
           onDragLeave={() => setArrastrando(null)}
           onDrop={async (e) => {
@@ -284,7 +287,7 @@ export default function UploadStep({ placas, onPlacas, mailing, onMailing, confi
           {placas.length === 0 ? (
             <button
               onClick={() => inputImagenes.current?.click()}
-              className="w-full h-48 sm:h-72 px-6 text-center rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center gap-2 text-slate-600 dark:text-slate-300 hover:border-brand-400 hover:text-brand-500 transition-colors"
+              className="w-full flex-1 min-h-[12rem] sm:min-h-[18rem] px-6 text-center rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center gap-2 text-slate-600 dark:text-slate-300 hover:border-brand-400 hover:text-brand-500 transition-colors"
             >
               <UploadCloud size={30} />
               {/* Con dedo no hay nada que arrastrar: se ofrece tocar. Se elige
@@ -307,7 +310,7 @@ export default function UploadStep({ placas, onPlacas, mailing, onMailing, confi
 
         {/* ── Derecha: el mailing original ──────────────────────────────── */}
         <section
-          className={clsx("card p-5 space-y-4 min-w-0 transition-colors", arrastrando === "mailing" && "ring-2 ring-brand-500/50")}
+          className={clsx("card p-5 flex flex-col gap-4 min-w-0 transition-colors", arrastrando === "mailing" && "ring-2 ring-brand-500/50")}
           onDragOver={(e) => { e.preventDefault(); setArrastrando("mailing"); }}
           onDragLeave={() => setArrastrando(null)}
           onDrop={(e) => {
@@ -351,7 +354,7 @@ export default function UploadStep({ placas, onPlacas, mailing, onMailing, confi
           {!mailing ? (
             <button
               onClick={() => inputMailing.current?.click()}
-              className="w-full h-48 sm:h-72 px-6 text-center rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center gap-2 text-slate-600 dark:text-slate-300 hover:border-brand-400 hover:text-brand-500 transition-colors"
+              className="w-full flex-1 min-h-[12rem] sm:min-h-[18rem] px-6 text-center rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center gap-2 text-slate-600 dark:text-slate-300 hover:border-brand-400 hover:text-brand-500 transition-colors"
             >
               <UploadCloud size={30} />
               <span className="text-sm [@media(pointer:coarse)]:hidden">{t("rrss.arrastraFuente")}</span>
