@@ -1,5 +1,5 @@
 """Los pedidos de cambios (Ivan, 15/12/2026): un admin le pide algo a un agente en su chat, el
-Escuadrón arma el plan, el admin lo aprueba, lo construyen de noche e Ivan decide (0116).
+Escuadrón arma el plan, el admin lo aprueba, lo construyen (de día o a la noche) e Ivan decide (0116).
 
 Las reglas van sin base; el circuito entero, con una base Postgres (TEST_DATABASE_URL).
 """

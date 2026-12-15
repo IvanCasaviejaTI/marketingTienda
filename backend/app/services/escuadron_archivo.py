@@ -69,8 +69,9 @@ MAX_PAGINAS = 10
 MAX_COPIAS = 40          # mails del Storage por vuelta
 
 # Lo que dice que un PR es del Escuadrón.
-PREFIJOS = ("🌙", "🔧", "[Nocturno]")
-RAMAS = ("nocturno/", "soporte/")
+# ☀️: un pedido de cambio construido de día (la rutina de los pedidos, 15/12/2026).
+PREFIJOS = ("🌙", "☀️", "🔧", "[Nocturno]")
+RAMAS = ("nocturno/", "dia/", "soporte/")
 # Y que lo abrió alguien del repo: el repo es público y cualquiera puede abrir
 # un PR que empiece con 🌙 (con sus links e imágenes); ese no entra al archivo.
 DEL_REPO = ("OWNER", "MEMBER", "COLLABORATOR")
@@ -89,8 +90,8 @@ _COPIA = re.compile(r"^escuadron/correos/\d{4}-\d{2}-\d{2}/([A-Za-z0-9-]{1,80})\
 
 def es_del_escuadron(pr: dict) -> bool:
     """Si un PR (como lo da GitHub) es del Escuadrón: lo abrió alguien del repo
-    (no un desconocido) y el título empieza con 🌙, 🔧 o «[Nocturno]» (los de
-    antes), o la rama con nocturno/ o soporte/."""
+    (no un desconocido) y el título empieza con 🌙, ☀️, 🔧 o «[Nocturno]» (los
+    de antes), o la rama con nocturno/, dia/ o soporte/."""
     if pr.get("author_association") not in DEL_REPO:
         return False
     titulo = (pr.get("title") or "").strip()
@@ -109,7 +110,7 @@ def estado_del_pr(pr: dict) -> str:
 def autores_de(*textos: str | None, si_no: str = "") -> list[str]:
     """Las claves del Escuadrón que se nombran en esos textos, en el orden del
     equipo. Si no se nombra a nadie: según el asunto o el título, 🔧 es de
-    Bruno (el soporte) y lo demás del Escuadrón (🌙, 🦉, [Nocturno]) de Clara
+    Bruno (el soporte) y lo demás del Escuadrón (🌙, ☀️, 🦉, [Nocturno]) de Clara
     (la que escribe el informe); `si_no` lo cambia."""
     vistos = {n.lower().translate(_SIN_TILDE) for t in textos for n in _NOMBRES.findall(t or "")}
     claves = [i.clave for i in escuadron.INTEGRANTES if i.clave in vistos]
@@ -120,7 +121,7 @@ def autores_de(*textos: str | None, si_no: str = "") -> list[str]:
     titulo = (textos[0] or "").strip() if textos else ""
     if titulo.startswith("🔧"):
         return ["bruno"]
-    if titulo.startswith(("🌙", "🦉", "[Nocturno]")):
+    if titulo.startswith(("🌙", "☀️", "🦉", "[Nocturno]")):
         return ["clara"]
     return []
 
