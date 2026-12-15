@@ -264,6 +264,21 @@ def test_emi_carga_dos_archivos_ve_el_tablero_y_los_demas_no(compactaciones):
         det = (await mira.get("/clientes-vip/clientes/1")).json()
         assert len(det["meses"]) == 12 and det["meses"][0]["categorias"] == [{"nombre": "Almacén", "venta": 10_000}]
 
+        # Un mes (pedido #7, 15/12/2026: «ver los datos de enero nomás»): solo los que compraron ese mes,
+        # con lo de ese mes; en noviembre el 2 ya no compró.
+        enero = (await mira.get("/clientes-vip/clientes", params={"mes": "2025-01", "orden": "venta"})).json()
+        assert enero["total"] == 2 and [f["id_cliente"] for f in enero["filas"]] == [1, 2]
+        assert enero["filas"][0]["mes"] == {"mes": "2025-01", "venta": 10_000, "margen": 3_333, "unidades": 10,
+                                            "tickets": 3, "dias": 3, "sucursal": "Carrasco"}
+        assert enero["filas"][0]["segmento"] == "Estable"      # y su foto de hoy, como siempre
+        nov = (await mira.get("/clientes-vip/clientes", params={"mes": "2025-11", "q": "Carrasco"})).json()
+        assert nov["total"] == 1 and nov["filas"][0]["id_cliente"] == 1
+        assert (await mira.get("/clientes-vip/clientes", params={"mes": "2025-11", "segmento": "Perdido"})).json()["total"] == 0
+        assert (await mira.get("/clientes-vip/clientes", params={"mes": "enero"})).status_code == 400
+        per = (await mira.get("/clientes-vip/periodo", params={"mes": "2025-12"})).json()
+        assert per["mes"] == "2025-12" and per["dimensiones"]["categoria"][0]["venta_mes"] == 10_000
+        assert (await mira.get("/clientes-vip/periodo", params={"mes": "2025-13"})).status_code == 400
+
         # Cargar de nuevo diciembre lo reemplaza: el cliente 1 ya no está en diciembre, el 3 sí.
         await _cargar(emi, "diciembre_corregido.csv", [_fila(3, "2025-12", 5_000)])
         # Y lo reemplazado se compacta después de responder (sin detalle: no había).

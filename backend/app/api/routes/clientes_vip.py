@@ -32,7 +32,7 @@ from datetime import datetime, time
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -55,13 +55,6 @@ router = APIRouter(prefix="/clientes-vip", tags=["clientes-vip"])
 # Lo que ocupa en la base cada fila por cliente y mes, con su índice (para el
 # freno de espacio antes de empezar).
 _BYTES_POR_FILA = 200
-_ORDENES = {
-    "riesgo": (VipCliente.riesgo.desc(), VipCliente.venta_3m_antes.desc()),
-    "venta": (VipCliente.venta_12m.desc(),),
-    "esperada": (VipCliente.venta_esperada.desc(),),
-    "caida": ((VipCliente.venta_3m_antes - VipCliente.venta_3m).desc(),),
-    "cliente": (VipCliente.id_cliente,),
-}
 
 
 async def puede_cargar(user: User = Depends(require_permission(vip.PERMISO_CARGAR))) -> User:
@@ -90,14 +83,17 @@ async def tablero(db: AsyncSession = Depends(get_db), _: User = Depends(require_
     return await vip.tablero(db)
 
 
-def _fila_cliente(c: VipCliente) -> dict:
-    return {
-        "id_cliente": c.id_cliente, "segmento": c.segmento, "riesgo": c.riesgo, "venta_esperada": c.venta_esperada,
-        "venta_12m": c.venta_12m, "venta_3m": c.venta_3m, "venta_3m_antes": c.venta_3m_antes,
-        "margen_12m": c.margen_12m, "tickets_12m": c.tickets_12m, "meses_con_compra": c.meses_con_compra,
-        "ultimo_mes": c.ultimo_mes.strftime("%Y-%m") if c.ultimo_mes else None, "sucursal": c.sucursal,
-        "categoria": c.categoria, "parte_ecommerce": c.parte_ecommerce,
-    }
+_fila_cliente = vip.fila_cliente
+
+
+def _mes_pedido(mes: str | None):
+    """El mes de `?mes=AAAA-MM`, o None. 400 si no es un mes."""
+    if not mes:
+        return None
+    try:
+        return vip.mes_de(mes)
+    except ValueError:
+        raise HTTPException(400, "Ese mes no es válido (va AAAA-MM)") from None
 
 
 @router.get("/clientes")
@@ -105,29 +101,27 @@ async def clientes(
     segmento: str | None = None,
     q: str | None = Query(None, max_length=40),
     orden: str = "riesgo",
+    mes: str | None = Query(None, max_length=7),
     pagina: int = Query(1, ge=1, le=10_000),
     por_pagina: int = Query(50, ge=10, le=200),
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_permission(vip.PERMISO_VER)),
 ):
-    filtro = []
-    if segmento:
-        if segmento not in vip.SEGMENTOS:
-            raise HTTPException(400, "Ese segmento no existe")
-        filtro.append(VipCliente.segmento == segmento)
-    if q and q.strip():
-        texto = q.strip()
-        condiciones = [VipCliente.sucursal.ilike(f"%{texto}%"), VipCliente.categoria.ilike(f"%{texto}%")]
-        if texto.isdigit():
-            condiciones.append(VipCliente.id_cliente == int(texto))
-        filtro.append(or_(*condiciones))
-    total = await db.scalar(select(func.count()).select_from(VipCliente).where(*filtro))
-    filas = await db.execute(
-        select(VipCliente).where(*filtro).order_by(*_ORDENES.get(orden, _ORDENES["riesgo"]))
-        .offset((pagina - 1) * por_pagina).limit(por_pagina)
-    )
-    return {"total": total or 0, "pagina": pagina, "por_pagina": por_pagina,
-            "filas": [_fila_cliente(c) for c in filas.scalars()]}
+    """La lista de clientes. Con `mes` (AAAA-MM), solo los que compraron ese
+    mes y lo que compraron (Ivan, 15/12/2026: «ver los datos de enero nomás»)."""
+    if segmento and segmento not in vip.SEGMENTOS:
+        raise HTTPException(400, "Ese segmento no existe")
+    return await vip.lista_de_clientes(db, segmento=segmento, texto=q, orden=orden, mes=_mes_pedido(mes),
+                                       pagina=pagina, por_pagina=por_pagina)
+
+
+@router.get("/periodo")
+async def periodo(mes: str = Query(..., max_length=7), db: AsyncSession = Depends(get_db),
+                  _: User = Depends(require_permission(vip.PERMISO_VER))):
+    """Lo de un mes elegido: por categoría, sucursal, canal y marca propia, como
+    si ese fuera el último cargado (el tablero muestra el último)."""
+    elegido = _mes_pedido(mes)
+    return {"mes": mes, "dimensiones": await vip.dimensiones(db, elegido)}
 
 
 def _fila_valentina(v: VipClienteValentina) -> dict:

@@ -1,6 +1,6 @@
 // Pruebas de cómo se muestran los números en Clientes VIP: npm run test:clientes-vip
 import assert from 'node:assert/strict'
-import { ejeDePlata } from './tipos'
+import { delMes, ejeDePlata, mesesHasta, type FilaDimension, type KpiMes } from './tipos'
 
 let pasaron = 0
 function prueba(nombre: string, fn: () => void) {
@@ -31,6 +31,23 @@ prueba('entre 1 y 10 millones las rayas no se repiten (antes decían 1 M dos vec
 prueba('todas las rayas en la misma unidad, aunque la de arriba llegue al millón', () => {
   const eje = ejeDePlata(980_000)
   assert.deepEqual(rayas(250_000).map(eje), ['0', '250.000', '500.000', '750.000', '1.000.000'])
+})
+
+// Pedido #7 (15/12/2026): ver los números de un mes (enero) en vez del último.
+const kpi = (mes: string) => ({ mes, venta: 1, margen: 0, clientes: 1, tickets: 1, unidades: 1, venta_ecommerce: 0,
+  venta_smart: 0, venta_marca_propia: 0, ticket_promedio: 1, frecuencia: 1 }) as KpiMes
+
+prueba('los indicadores de un mes terminan en ese mes (y siguen el anterior y el del año anterior)', () => {
+  const meses = ['2025-01', '2025-12', '2026-01', '2026-02', '2026-11'].map(kpi)
+  assert.deepEqual(mesesHasta(meses, '2026-01').map(m => m.mes), ['2025-01', '2025-12', '2026-01'])
+  assert.equal(mesesHasta(meses, null).length, 5)
+  assert.equal(mesesHasta(meses, '2020-01').length, 5)   // un mes de antes de todo: no queda vacío
+})
+
+prueba('lo de un mes por categoría: solo lo que vendió ese mes, de mayor a menor', () => {
+  const fila = (valor: string, venta_mes: number) => ({ valor, venta_mes, clientes_mes: 1, venta_3m: 9, venta_3m_antes: 9,
+    margen_3m: null, contra_3m_antes: null, contra_anio_anterior: null }) as FilaDimension
+  assert.deepEqual(delMes([fila('Almacén', 10), fila('Bebidas', 0), fila('Carnes', 30)]).map(f => f.valor), ['Carnes', 'Almacén'])
 })
 
 console.log(`formatos de Clientes VIP: ${pasaron} pruebas en verde`)

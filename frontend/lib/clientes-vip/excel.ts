@@ -364,7 +364,7 @@ export const HOJAS: Record<Tabla, Hoja> = {
   clientes_mes: {
     nombre: 'Clientes mes a mes',
     columnas: [
-      { csv: 'id_cliente', tipo: 'entero', titulo: 'N° de cliente', ancho: 14 },
+      { csv: 'id_cliente', tipo: 'entero', titulo: 'N° de cliente (id_cliente)', ancho: 22 },
       { csv: 'mes', tipo: 'mes', titulo: 'Mes', ancho: 10 },
       { csv: 'venta', tipo: 'miles', titulo: 'Venta ($)', ancho: 13 },
       { csv: 'margen', tipo: 'miles', titulo: 'Margen ($)', ancho: 13 },
@@ -395,7 +395,7 @@ export const HOJAS: Record<Tabla, Hoja> = {
   clientes: {
     nombre: 'Clientes (foto actual)',
     columnas: [
-      { csv: 'id_cliente', tipo: 'entero', titulo: 'N° de cliente', ancho: 14 },
+      { csv: 'id_cliente', tipo: 'entero', titulo: 'N° de cliente (id_cliente)', ancho: 22 },
       { csv: 'segmento', tipo: 'texto', titulo: 'Segmento', ancho: 12 },
       { csv: 'riesgo', tipo: 'entero', titulo: 'Riesgo de dejar de comprar (0 a 100)', ancho: 36 },
       { csv: 'venta_esperada', tipo: 'miles', titulo: 'Venta esperada el mes que viene ($)', ancho: 35 },
