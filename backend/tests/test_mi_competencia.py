@@ -555,22 +555,37 @@ def test_la_campana_de_adornos_de_el_dorado_no_es_de_bebidas():
 def test_las_secciones_guardadas_con_otra_version_se_recalculan(storage, monkeypatch):
     # Las del 15/12 quedaron guardadas con el clasificador de antes: se vuelven a calcular solas, sin tocar
     # el Storage a mano. Sin catálogo, la guardada se queda (no se cambia por una peor).
+    # Están guardadas TODAS las campañas del día (sin versión), como el 15/12: lo único que puede
+    # disparar el recálculo es la versión, no una clave que falte.
     alm, _, _ = cc.modulos()
-    vieja = {"c1": {"secciones": ["Perfumería"], "subsecciones": [], "fuente": "productos"}}
+    vieja = {f["clave"]: {"secciones": ["Perfumería"], "subsecciones": [], "fuente": "productos"}
+             for f in _dia()["promos"]}
+    armados = []
+    armar = st.clasificador_del_catalogo
+    monkeypatch.setattr(st, "clasificador_del_catalogo", lambda cat: armados.append(1) or armar(cat))
+
     storage.guardar_json(alm.clave_dia(FECHA, "secciones"), vieja)
     assert asyncio.run(mc.clasificar_dia(FECHA)) == 6
     guardadas = storage.leer_json(alm.clave_dia(FECHA, "secciones"))
-    assert guardadas["c1"]["secciones"] == ["Bebidas"] and guardadas["c1"]["version"] == st.VERSION
+    assert guardadas["c1"]["secciones"] == ["Bebidas"] and guardadas["c4"]["secciones"] == [st.GENERAL]
     assert all(s["version"] == st.VERSION for s in guardadas.values())
+    assert len(armados) == 1
+
+    # Ya al día: la vez siguiente no se arma el clasificador ni se recalcula nada.
+    assert asyncio.run(mc.clasificar_dia(FECHA)) == 6
+    assert len(armados) == 1
 
     async def sin_catalogo():
         return None
 
+    # Sin catálogo, la guardada se queda: ni en el Storage ni en lo que se muestra.
     storage.guardar_json(alm.clave_dia(FECHA, "secciones"), vieja)
     monkeypatch.setattr(mc, "_catalogo", sin_catalogo)
     mc.olvidar()
     asyncio.run(mc.clasificar_dia(FECHA))
     assert storage.leer_json(alm.clave_dia(FECHA, "secciones")) == vieja
+    _f, dia, _l, _g, guardadas = mc._leer_todo(FECHA)
+    assert asyncio.run(mc.secciones_del_dia(FECHA, dia, guardadas))["c1"]["secciones"] == ["Perfumería"]
 
 
 def test_la_corrida_le_pone_la_seccion_a_cada_campana(monkeypatch):
