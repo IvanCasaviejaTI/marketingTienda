@@ -217,7 +217,7 @@ export default function ComparisonModal({
   // Para Valentina: el pool completo con precio (preguntas + filtro) y los
   // tildados (reporte). Los que no tienen precio quedan afuera — no se les
   // puede preguntar nada numérico ni entran en un reporte.
-  const itemsParaDonTino = useMemo(
+  const itemsParaValentina = useMemo(
     () => withIds
       .filter((it) => it.precio !== null)
       .map((it) => ({ id: it._id, tienda: it.tienda, nombre: it.nombre ?? "—", precio: it.precio!, moneda: it.moneda ?? "UYU" })),
@@ -516,7 +516,7 @@ export default function ComparisonModal({
       <ValentinaEnPrecios
         context="comparison"
         termino={termino ?? ""}
-        items={itemsParaDonTino}
+        items={itemsParaValentina}
         chartItems={chartItemsParaReporte}
         ourPrice={ourPriceNum}
         ourCurrency={ourCurrency}

@@ -3,9 +3,10 @@
  *
  *     npm run test:chat
  */
+import * as fs from 'fs'
 import {
-  LUGAR_DE_DON_TINO, LUGAR_PARA_LA_BURBUJA, LUGAR_SIN_BURBUJA, historialParaEnviar, lugarDeAbajo, muestraBurbuja,
-  type MensajeDonTino,
+  LUGAR_DE_DON_TINO, LUGAR_PARA_LA_BURBUJA, LUGAR_SIN_BURBUJA, esHerramienta, historialParaEnviar, lugarDeAbajo,
+  muestraBurbuja, type MensajeDonTino,
 } from './conversacion'
 
 let fallos = 0
@@ -13,6 +14,10 @@ function igual<T>(nombre: string, obtenido: T, esperado: T) {
   const ok = JSON.stringify(obtenido) === JSON.stringify(esperado)
   if (ok) console.log(`  ok    ${nombre}`)
   else { fallos++; console.log(`  FALLA ${nombre} — obtenido ${JSON.stringify(obtenido)}, esperado ${JSON.stringify(esperado)}`) }
+}
+function ok(nombre: string, cond: boolean) {
+  if (cond) console.log(`  ok    ${nombre}`)
+  else { fallos++; console.log(`  FALLA ${nombre}`) }
 }
 
 const m = (role: 'bot' | 'user', text: string): MensajeDonTino => ({ role, text, ts: 0 })
@@ -36,7 +41,25 @@ for (const p of ['/precios', '/materiales/cenefas', '/materiales/convertidor', '
   igual(`en ${p} va su ayudante, no Don Tino`, muestraBurbuja(p, equipo), false)
 }
 igual('en Clientes VIP está Valentina, no Don Tino (15/12/2026)', muestraBurbuja('/clientes-vip', equipo), false)
-igual('en una subpantalla sin ayudante, Don Tino sí', muestraBurbuja('/materiales/cenefas/v2/generar', equipo), true)
+// Don Tino es la guía de la plataforma: en las herramientas no va (Ivan, 15/12/2026).
+for (const p of ['/materiales/diccionario', '/redes-sociales/validacion', '/dashboard', '/canales', '/campaigns', '/settings',
+  '/redexpres/planilla', '/redexpres/mi-pedido', '/facturacion/cuentas', '/mi-competencia', '/precios/listas',
+  '/precios/tienda-inglesa', '/packaging/pedido', '/packaging/tablero', '/materiales/cenefas/v2/generar']) {
+  igual(`en la herramienta ${p} no va Don Tino`, muestraBurbuja(p, equipo), false)
+}
+for (const p of ['/calendario', '/mis-tareas', '/entregas', '/ayuda', '/perfil', '/admin', '/colocacion']) {
+  igual(`en ${p} (el día a día) sí va Don Tino`, muestraBurbuja(p, equipo), true)
+}
+{
+  // Todas las herramientas del menú están en la lista (menos la guía: Don Tino e Inicio).
+  const menu = fs.readFileSync('components/layout/Sidebar.tsx', 'utf8')
+  const bloque = menu.slice(menu.indexOf('const herramientasAll = ['), menu.indexOf('];', menu.indexOf('const herramientasAll = [')))
+  const rutas = [...bloque.matchAll(/href: "([^"]+)"/g)].map(m => m[1]).filter(r => r !== '/home' && r !== '/ayuda')
+  ok('el menú tiene herramientas', rutas.length > 10)
+  const sueltas = rutas.filter(r => !esHerramienta(r))
+  igual('cada herramienta del menú está en HERRAMIENTAS (si no, ahí saldría Don Tino)', sueltas, [])
+}
+igual('en una subpantalla de una herramienta, tampoco', muestraBurbuja('/materiales/cenefas/v2/generar', equipo), false)
 // En la oficina del Escuadrón (14/12/2026; antes Clara) ya se conversa: un chat por pantalla.
 igual('en la oficina no va la burbuja', muestraBurbuja('/escuadron', equipo), false)
 igual('…ni el superadmin', muestraBurbuja('/escuadron', { is_superuser: true, permissions: [] }), false)
@@ -52,9 +75,13 @@ igual('sin usuario, no', muestraBurbuja('/calendario', null), false)
 // la pantalla deja lugar abajo para que lo último quede arriba de él.
 console.log('La pantalla le deja lugar a la burbuja')
 const local = { is_superuser: false, permissions: ['ai.don_tino'] }
-const enMiPedido = lugarDeAbajo('/redexpres/mi-pedido', local)
-igual('en Mi pedido del local (Don Tino), deja lugar', enMiPedido, LUGAR_PARA_LA_BURBUJA)
-igual('en Validación de RRSS, también', lugarDeAbajo('/redes-sociales/validacion', equipo), LUGAR_PARA_LA_BURBUJA)
+// Mi pedido y Validación de RRSS son herramientas: sin Don Tino, sin botón flotante, lo de siempre.
+igual('en Mi pedido del local, lo de siempre (Don Tino no va en las herramientas)', lugarDeAbajo('/redexpres/mi-pedido', local), LUGAR_SIN_BURBUJA)
+igual('en Validación de RRSS, también', lugarDeAbajo('/redes-sociales/validacion', equipo), LUGAR_SIN_BURBUJA)
+// Donde sí hay botón flotante (Don Tino en el calendario, un ayudante en Finanzas), deja lugar.
+const enElCalendario = lugarDeAbajo('/calendario', local)
+igual('en el calendario (Don Tino), deja lugar', enElCalendario, LUGAR_PARA_LA_BURBUJA)
+igual('en Finanzas (Valentina), también', lugarDeAbajo('/facturacion', equipo), LUGAR_PARA_LA_BURBUJA)
 igual('en La Triada, sin botón flotante, lo de siempre', lugarDeAbajo('/analytics', equipo), LUGAR_SIN_BURBUJA)
 igual('en Inicio, sin burbuja, lo de siempre', lugarDeAbajo('/home', equipo), LUGAR_SIN_BURBUJA)
 igual('la agencia, sin burbuja, lo de siempre', lugarDeAbajo('/entregas', { ...equipo, es_externo: true }), LUGAR_SIN_BURBUJA)
@@ -71,8 +98,8 @@ function rem(clases: string, prefijo: string): number {
 }
 const ALTO_DEL_AYUDANTE = 4
 const aireArriba = (enPantalla: string, enBurbuja: string) =>
-  rem(enMiPedido, enPantalla) - (rem(LUGAR_DE_DON_TINO, enBurbuja) + ALTO_DEL_AYUDANTE)
-igual('en el celular, «Confirmar pedido» puede quedar arriba de la burbuja', aireArriba('pb-', 'bottom-') >= 0.5, true)
+  rem(enElCalendario, enPantalla) - (rem(LUGAR_DE_DON_TINO, enBurbuja) + ALTO_DEL_AYUDANTE)
+igual('en el celular, lo último de la pantalla puede quedar arriba de la burbuja', aireArriba('pb-', 'bottom-') >= 0.5, true)
 igual('en la notebook, también', aireArriba('md:pb-', 'md:bottom-') >= 0.5, true)
 
 if (fallos) { console.log(`\n${fallos} prueba(s) fallaron`); process.exit(1) }
