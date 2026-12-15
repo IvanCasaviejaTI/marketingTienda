@@ -110,3 +110,4 @@ Dudas para Ivan: <ninguna / cuáles>
   externas; lo que ven sigue limitado a su tablero.
 - Si algo es feo pero cambiarlo rompe lo que la gente ya aprendió, anotalo
   como duda para Ivan en vez de cambiarlo.
+- **Manuales de marca:** los de Tienda Inglesa y Red Expres (colores, tipografías, logo y cómo va cada pieza) están en el skill `manuales-de-marca` (`backend/app/data/marcas.json`). Toda pieza o pantalla con la marca se revisa contra ellos.
