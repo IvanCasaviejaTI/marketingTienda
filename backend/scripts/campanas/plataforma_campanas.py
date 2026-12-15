@@ -14,6 +14,7 @@ Las pone la rutina en cada comando; no van en el repo (es público) y nunca se m
     python plataforma_campanas.py subir-lecturas $S/mis_lecturas.json
     python plataforma_campanas.py bajar-archivo aprendizajes.md $S/aprendizajes.md
     python plataforma_campanas.py subir-archivo $S/aprendizajes.md aprendizajes.md
+    python plataforma_campanas.py entregar ["Mandé las campañas de hoy a marketing"] [--alerta "Falta Ta-Ta"]
 
 «bajar» deja en $S: campanas_F.json y .xlsx (si la corrida del día está), historial/ (los días
 anteriores), lecturas.json (lo que ya leyó), banners_para_leer/<huella>.jpg (los que no leyó) y
@@ -22,6 +23,10 @@ plataforma.json (qué se bajó y si el historial anduvo). Sin dependencias: solo
 «esperar», «bajar» y «subir-dia» además le cuentan a la oficina del Escuadrón Lechuza qué está
 haciendo Valentina (EN_LA_OFICINA), para que la vean trabajando. Si la plataforma no lo acepta, el
 comando sigue igual.
+
+«entregar» (después del mail a marketing, 14/12/2026) deja en su escritorio de la oficina lo que
+entregó hoy y, con --alerta, un cartel si algo faltó («» lo saca; sin --alerta, la entrega lo saca
+solo). Tampoco frena nada: si la plataforma no lo acepta, lo dice y sale con 0.
 """
 from __future__ import annotations
 
@@ -45,6 +50,8 @@ EN_LA_OFICINA = {
     "bajar": ("Leyendo las campañas de la competencia de hoy", 90),
     "subir-dia": ("Mandándole a marketing las campañas de hoy", 30),
 }
+# Lo que deja en su escritorio con «entregar», si no se dice otra cosa.
+ENTREGA = "Mandé las campañas de hoy a marketing"
 UY = dt.timezone(dt.timedelta(hours=-3))
 
 
@@ -106,12 +113,15 @@ class Plataforma:
                                         "¿La red del entorno deja pasar su dominio?")
         return None
 
-    def contar(self, que_hace: str, minutos: int, estado: str = "trabajando") -> bool:
-        """Le cuenta a la oficina del Escuadrón qué está haciendo Valentina. Es para que la vean: nunca
-        frena el trabajo (una sola vez, con poco plazo, y si falla, sigue)."""
+    def contar(self, que_hace: str, minutos: int, estado: str = "trabajando", *, entrega: str | None = None,
+               enlace: str | None = None, alerta: str | None = None) -> bool:
+        """Le cuenta a la oficina del Escuadrón qué está haciendo Valentina y, si se pasa, lo que entregó
+        (con un enlace a una pantalla de la plataforma) o un cartel. Es para que la vean: nunca frena el
+        trabajo (una sola vez, con poco plazo, y si falla, sigue)."""
+        cuerpo = {"estado": estado, "que_hace": que_hace, "minutos": minutos}
+        cuerpo.update({k: v for k, v in (("entrega", entrega), ("enlace", enlace), ("alerta", alerta)) if v is not None})
         try:
-            r = self.pedir("PUT", "/escuadron/estado/valentina",
-                           {"estado": estado, "que_hace": que_hace, "minutos": minutos}, timeout=15, intentos=1)
+            r = self.pedir("PUT", "/escuadron/estado/valentina", cuerpo, timeout=15, intentos=1)
             return r is not None
         except Exception:
             return False
@@ -231,6 +241,9 @@ def main(argv=None, plataforma: Plataforma | None = None) -> int:
     sa = sub.add_parser("subir-archivo")
     sa.add_argument("origen")
     sa.add_argument("nombre", choices=["aprendizajes.md", "procesados.txt"])
+    en = sub.add_parser("entregar")
+    en.add_argument("titulo", nargs="?", default=ENTREGA)
+    en.add_argument("--alerta", help="un cartel en su escritorio si algo faltó («» lo saca)")
     a = ap.parse_args(argv)
     try:
         sys.stdout.reconfigure(encoding="utf-8")
@@ -253,6 +266,11 @@ def main(argv=None, plataforma: Plataforma | None = None) -> int:
             print(json.dumps(p.subir_dia(Path(a.dia), Path(a.resumen) if a.resumen else None), ensure_ascii=False))
         elif a.cmd == "subir-lecturas":
             print(json.dumps(p.subir_lecturas(Path(a.ruta)), ensure_ascii=False))
+        elif a.cmd == "entregar":
+            if p.contar("", 1, "descansando", entrega=a.titulo, enlace="", alerta=a.alerta):
+                print(f"En la oficina: {a.titulo}" + (f" (con el cartel: {a.alerta})" if a.alerta else ""))
+            else:
+                print("La oficina no lo tomó (el trabajo sigue igual).")
         elif a.cmd == "bajar-archivo":
             print(f"Bajado {a.nombre}" if p.bajar_archivo(a.nombre, Path(a.destino))
                   else f"Todavía no hay {a.nombre} en la plataforma")

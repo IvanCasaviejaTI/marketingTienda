@@ -48,6 +48,26 @@ de siempre, que también agrega el script: que el Escuadrón copia siempre a
 Ivan, y las palabras clave (**A PRUEBAS**, **A PRODUCCIÓN**, **NO**), que
 solo valen si las escribe Ivan.
 
+### La copia en el archivo del Escuadrón
+
+Desde el 14/12/2026 (Ivan: «se guardan los correos»), cada mail que sale con
+`enviar` o `responder` deja una copia en la biblioteca de la oficina del
+Escuadrón, si la rutina tiene la clave del Storage (`PRECIOS_S3_*`; sin ella,
+no pasa nada). La copia va al bucket privado de la plataforma
+(`escuadron/correos/AAAA-MM-DD/<id>.json`) con el id, la fecha, quién firma
+(`--nombre`), el asunto, el texto tal como salió y el PR que cita: **ninguna
+dirección**. En la oficina la ve solo el equipo de Tienda Inglesa.
+
+- **Clientes VIP nunca:** en lo de Valentina con los clientes VIP, siempre
+  `--privado` (en `enviar` y en `responder`). Igual, el script no guarda
+  ningún mail con «VIP» en el asunto ni que nombre «Clientes VIP».
+- Si la copia no se puede guardar, el mail sale igual y queda una línea en
+  stderr (sin direcciones ni claves). No reintentes el mail por eso.
+- Los mails de antes: `python3 $C archivar-historial --dias 30` sube la copia
+  de los que salieron de la casilla del equipo en esos días (salvo los de
+  Clientes VIP). Necesita una clave de Resend que deje listar los mails
+  mandados; si no deja, lo dice y sale con error, sin tocar nada.
+
 ## Leer
 
 ```bash

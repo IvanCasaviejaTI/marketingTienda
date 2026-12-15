@@ -24,6 +24,8 @@ probabilidad_proxima;potencial_mensual;descubrio;dejo;frecuencia;mix;accion
 
 «procesados», «bajar» y «publicar» además le cuentan a la oficina del Escuadrón Lechuza qué está
 haciendo (EN_LA_OFICINA), para que la vean trabajando. Si la plataforma no lo acepta, sigue igual.
+Cuando «publicar» sale bien, deja en su escritorio «El informe de Clientes VIP», con el enlace a esa
+pantalla (ENTREGA; 14/12/2026). Sin ningún dato de los clientes.
 
 Sin dependencias: solo la biblioteca estándar.
 """
@@ -51,6 +53,8 @@ EN_LA_OFICINA = {
     "bajar": ("Analizando Clientes VIP", 180),
     "publicar": ("Publicando el informe de Clientes VIP", 30),
 }
+# Lo que deja en su escritorio cuando publica el informe (solo el título y la pantalla: nada de clientes).
+ENTREGA = ("El informe de Clientes VIP", "/clientes-vip")
 
 
 def _pedir(metodo: str, ruta: str, cuerpo=None, crudo: bool = False, timeout: int = 300, intentos: int = 3):
@@ -89,12 +93,15 @@ def entrar() -> None:
         raise SystemExit(f"No se pudo entrar a Core Tienda: {str(r)[:200]}")
 
 
-def contar(que_hace: str, minutos: int, estado: str = "trabajando") -> bool:
-    """Le cuenta a la oficina del Escuadrón qué está haciendo. Es para que la vean: nunca frena el
-    trabajo (una sola vez, con poco plazo, y si falla, sigue)."""
+def contar(que_hace: str, minutos: int, estado: str = "trabajando", *, entrega: str | None = None,
+           enlace: str | None = None) -> bool:
+    """Le cuenta a la oficina del Escuadrón qué está haciendo y, si se pasa, lo que entregó (con el
+    enlace a su pantalla). Es para que la vean: nunca frena el trabajo (una sola vez, con poco plazo,
+    y si falla, sigue)."""
+    cuerpo = {"estado": estado, "que_hace": que_hace, "minutos": minutos}
+    cuerpo.update({k: v for k, v in (("entrega", entrega), ("enlace", enlace)) if v is not None})
     try:
-        _pedir("PUT", "/escuadron/estado/valentina", {"estado": estado, "que_hace": que_hace, "minutos": minutos},
-               timeout=15, intentos=1)
+        _pedir("PUT", "/escuadron/estado/valentina", cuerpo, timeout=15, intentos=1)
         return True
     except (SystemExit, Exception):
         return False
@@ -232,6 +239,7 @@ def main() -> None:
         print(json.dumps(_pedir("PATCH", f"/clientes-vip/memoria/{args.id}", {"activo": False}), ensure_ascii=False))
     elif args.cmd == "publicar":
         print(json.dumps(publicar(args.mes, args.informe, args.prediccion, args.autor), ensure_ascii=False)[:300])
+        contar("", 1, "descansando", entrega=ENTREGA[0], enlace=ENTREGA[1])
     elif args.cmd == "clientes":
         print(f"{clientes(args.mes, args.csv)} clientes publicados")
     elif args.cmd == "procesados":

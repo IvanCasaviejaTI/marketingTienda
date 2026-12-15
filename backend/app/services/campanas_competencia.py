@@ -17,6 +17,10 @@ Nunca junto con la de los precios de los lunes (app/services/precios_semana.py):
 pesadas y juntas no entran en la memoria del servidor. Si a las 7:30 está corriendo esa, espera a
 que termine.
 
+En la oficina del Escuadrón se ve (14/12/2026): mientras corre, Valentina está trabajando; al
+terminar, deja en su escritorio lo que bajó y, si alguna cadena no se pudo leer, un cartel
+(oficina_al_terminar). Contarlo nunca frena ni rompe la corrida.
+
 Si a las 7:30 el servidor no estaba, corre apenas vuelve. Si se reinició en medio de la corrida (un
 deploy), vuelve a correr una vez; si se corta de nuevo, no insiste (no sea que la corrida sea la que
 lo tira). Si la corrida falla, no se repite sola: la rutina completa desde la nube y un admin puede
@@ -191,6 +195,38 @@ async def correr_proceso(fecha: str, tope_s: float = TOPE_S, intento: int = 1) -
     return final
 
 
+# --------------------------------------------------------------------------- en la oficina
+
+AL_EMPEZAR = {"estado": "trabajando", "que_hace": "Bajando las campañas de la competencia de hoy",
+              "minutos": TOPE_S // 60}
+
+
+def oficina_al_terminar(final: dict) -> dict:
+    """Lo que Valentina deja en su escritorio cuando termina la corrida: lo que bajó (no hay una
+    pantalla de las campañas: el enlace va vacío) y, si alguna cadena no se pudo leer, el cartel
+    con cuáles (sin el detalle técnico). Si falló, solo el cartel. Pura."""
+    if final.get("estado") != "terminada":
+        error = str(final.get("error") or "no terminó")
+        return {"estado": "descansando", "que_hace": "", "minutos": 1,
+                "alerta": f"Las campañas de hoy no se pudieron bajar: {error}"}
+    filas, nuevas = final.get("filas"), final.get("nuevas")
+    cuanto = f": {filas} promos, {nuevas} nuevas" if isinstance(filas, int) and isinstance(nuevas, int) else ""
+    faltan = [str(c).split(" (")[0] for c in final.get("no_se_pudo_leer") or []]
+    return {"estado": "descansando", "que_hace": "", "minutos": 1,
+            "entrega": f"Bajé las campañas de la competencia de hoy{cuanto}", "enlace": "",
+            "alerta": f"No se pudo leer: {', '.join(faltan)}" if faltan else ""}
+
+
+async def _a_la_oficina(datos: dict) -> None:
+    """Lo cuenta en la oficina del Escuadrón, como Valentina. Nunca frena la corrida."""
+    try:
+        from app.services import escuadron  # noqa: PLC0415
+
+        await escuadron.contar_desde_el_servidor("valentina", **datos)
+    except Exception as e:  # noqa: BLE001
+        logger.info("campanas: no se pudo contar en la oficina (%s)", type(e).__name__)
+
+
 async def correr(fecha: str, por: str, intento: int = 1) -> dict:
     """Una corrida (una por vez en este proceso)."""
     if _en_curso:
@@ -198,6 +234,7 @@ async def correr(fecha: str, por: str, intento: int = 1) -> dict:
     _en_curso.update({"fecha": fecha, "inicio": datetime.now(_UY).isoformat(timespec="seconds"), "por": por})
     try:
         logger.info("campanas: corrida del %s (%s)", fecha, por)
+        await _a_la_oficina(AL_EMPEZAR)
         # De a un trabajo pesado por vez en el servidor (app/core/aparte.py): si
         # justo corre una tanda del chequeo diario, espera a que termine.
         from app.core import aparte  # noqa: PLC0415
@@ -205,6 +242,7 @@ async def correr(fecha: str, por: str, intento: int = 1) -> dict:
         async with aparte.turno("las campañas de la competencia"):
             final = await correr_proceso(fecha, intento=intento)
         logger.info("campanas: corrida del %s %s %s", fecha, final.get("estado"), final.get("error") or "")
+        await _a_la_oficina(oficina_al_terminar(final))
         return final
     except Exception as e:  # noqa: BLE001
         logger.error("campanas: la corrida del %s no se pudo lanzar: %s", fecha, type(e).__name__)
@@ -213,6 +251,7 @@ async def correr(fecha: str, por: str, intento: int = 1) -> dict:
             await asyncio.to_thread(guardar_estado, fecha, final)
         except Exception:  # noqa: BLE001
             pass
+        await _a_la_oficina(oficina_al_terminar(final))
         return final
     finally:
         _en_curso.clear()

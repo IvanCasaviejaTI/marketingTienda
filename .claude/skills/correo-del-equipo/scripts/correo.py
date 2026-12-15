@@ -14,6 +14,17 @@ red»): acá no hace falta; en una PC, exportá RESEND_API_KEY.
     python correo.py leer [--procesados procesados.txt] [--dias 14]
     python correo.py responder --a <id del mail recibido> --cuerpo respuesta.md [--nombre Sofía] [--procesados ...]
     python correo.py marcar <id> [<id> ...] [--procesados ...]
+    python correo.py archivar-historial [--dias 30]
+
+Cada mail que sale con `enviar` o `responder` deja una copia en el archivo del
+Escuadrón (la biblioteca de la oficina, 14/12/2026), si el entorno tiene la
+clave del Storage (PRECIOS_S3_*): solo el id, la fecha, quién firma, el asunto,
+el texto tal como se mandó y el PR que cita; ninguna dirección. Nunca los de
+Clientes VIP: con `--privado` o `--permitidos` no se guarda, ni uno con «VIP»
+en el asunto o que nombra «Clientes VIP».
+Si la copia no se puede guardar, el mail sale igual (una línea en stderr).
+`archivar-historial` sube la copia de los mails ya mandados desde la casilla
+del equipo en los últimos N días (si la clave de Resend deja listarlos).
 
 `leer` devuelve en JSON los mails que todavía no se procesaron, con:
 de, para, cc, asunto, fecha, texto_nuevo (sin lo citado), message_id,
@@ -31,13 +42,17 @@ from __future__ import annotations
 import argparse
 import base64
 import datetime as dt
+import hashlib
+import hmac
 import html
 import json
 import os
 import re
 import sys
+import time
 import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 from email.utils import getaddresses
 from pathlib import Path
@@ -406,10 +421,12 @@ def con_pie(md: str) -> str:
 
 def enviar(para: list[str], cc: list[str], asunto: str, md: str, cabeceras: dict | None = None,
            nombre: str | None = None, adjuntos: list[Path] | None = None,
-           permitidos: list[str] | None = None) -> str:
+           permitidos: list[str] | None = None, archivar: bool = False, pr: int | None = None) -> str:
     """Manda el mail. Con `permitidos` (datos confidenciales, como los de
     Clientes VIP), si algún destinatario no está en la lista, incluida la
-    copia de siempre a Ivan, no manda nada."""
+    copia de siempre a Ivan, no manda nada. Con `archivar` (lo pone main()
+    salvo --privado), ya mandado, deja la copia en el archivo del Escuadrón
+    (guardar_copia), con el PR que cita (`pr` o el del texto)."""
     cc = con_copia_siempre(para, cc)
     if permitidos is not None:
         solo = {_direccion(p) for p in permitidos}
@@ -432,7 +449,11 @@ def enviar(para: list[str], cc: list[str], asunto: str, md: str, cabeceras: dict
         cuerpo["headers"] = cabeceras
     if adjuntos:
         cuerpo["attachments"] = [adjunto(Path(a)) for a in adjuntos]
-    return pedir("POST", "/emails", cuerpo).get("id", "")
+    id_ = pedir("POST", "/emails", cuerpo).get("id", "")
+    # Con `permitidos` son datos confidenciales: nunca van al archivo, aunque falte --privado.
+    if archivar and permitidos is None:
+        guardar_copia(id_, asunto, md, nombre, pr if pr is not None else _pr_citado(md, asunto))
+    return id_
 
 
 def a_quienes(m: dict, permitidos: list[str] | None = None) -> list[str]:
@@ -451,8 +472,10 @@ def a_quienes(m: dict, permitidos: list[str] | None = None) -> list[str]:
     return destino
 
 
-def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str] | None = None) -> str:
-    """Contesta a todos los del mail recibido, en el mismo hilo."""
+def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str] | None = None,
+              archivar: bool = False) -> str:
+    """Contesta a todos los del mail recibido, en el mismo hilo (con
+    `archivar`, la copia va con el PR del hilo si la respuesta no nombra uno)."""
     m = detalle(id_)
     destino = a_quienes(m, permitidos)
     if not destino:
@@ -462,7 +485,177 @@ def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str
     if m["message_id"]:
         cabeceras = {"In-Reply-To": m["message_id"],
                      "References": f"{m['references']} {m['message_id']}".strip()}
-    return enviar(destino[:1], destino[1:], asunto, md, cabeceras, nombre, permitidos=permitidos)
+    return enviar(destino[:1], destino[1:], asunto, md, cabeceras, nombre, permitidos=permitidos,
+                  archivar=archivar, pr=_pr_citado(md, asunto) or m.get("pr_citado"))
+
+
+# ---------------------------------------------------------------------------
+# La copia en el archivo del Escuadrón (la biblioteca de la oficina)
+# ---------------------------------------------------------------------------
+# Ivan (14/12/2026): «se guardan los correos». Va al Storage privado de la
+# plataforma (el bucket de los precios, PRECIOS_PLATAFORMA_S3_BUCKET o
+# «precios-plataforma»), en escuadron/correos/AAAA-MM-DD/<id>.json; el
+# servidor la importa a la biblioteca (app/services/escuadron_archivo.py).
+# Con la firma AWS de siempre (SigV4), sin dependencias.
+
+S3_VARIABLES = ("PRECIOS_S3_ENDPOINT", "PRECIOS_S3_REGION", "PRECIOS_S3_KEY_ID", "PRECIOS_S3_SECRET")
+PREFIJO_COPIAS = "escuadron/correos/"
+MONTEVIDEO = dt.timezone(dt.timedelta(hours=-3))
+_ID_DE_MAIL = re.compile(r"^[A-Za-z0-9-]{1,80}$")
+_UNA_DIRECCION = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+
+
+def es_privado(asunto: str, md: str = "") -> bool:
+    """Lo de Clientes VIP es confidencial: un mail con «VIP» en el asunto, o
+    que nombra «Clientes VIP» en el texto, nunca va al archivo (aunque se
+    haya olvidado --privado). Pura."""
+    return "vip" in (asunto or "").lower() or "clientes vip" in " ".join((md or "").lower().split())
+
+
+def sin_direcciones(texto: str) -> str:
+    """El texto sin ninguna dirección de mail. Pura."""
+    return _UNA_DIRECCION.sub("[dirección]", texto or "")
+
+
+def copia_del_mail(id_: str, asunto: str, md: str, nombre: str | None, pr: int | None,
+                   ahora: dt.datetime) -> tuple[str, dict]:
+    """La clave en el Storage y la copia: id, fecha (UTC), firma, asunto,
+    texto (el Markdown tal como se mandó) y el PR que cita. Ninguna dirección.
+    Pura."""
+    copia = {
+        "id": id_, "fecha": ahora.astimezone(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "firma": sin_direcciones(nombre or "").strip(), "asunto": sin_direcciones(asunto).strip(),
+        "texto": sin_direcciones(md), "pr": pr if isinstance(pr, int) and pr > 0 else None,
+    }
+    dia = ahora.astimezone(MONTEVIDEO).date().isoformat()
+    return f"{PREFIJO_COPIAS}{dia}/{id_}.json", copia
+
+
+def _hmac(clave: bytes, texto: str) -> bytes:
+    return hmac.new(clave, texto.encode("utf-8"), hashlib.sha256).digest()
+
+
+def firma_s3(metodo: str, ruta: str, consulta: str, cabeceras: dict[str, str], hash_del_cuerpo: str,
+             region: str, clave_id: str, secreto: str, amz_fecha: str, servicio: str = "s3") -> str:
+    """La cabecera Authorization de AWS Signature Version 4. `ruta` ya
+    codificada (la de la URL); `cabeceras`, las que se firman (en minúsculas
+    o no: se normalizan). `amz_fecha`: AAAAMMDDTHHMMSSZ. Pura."""
+    firmadas = {k.strip().lower(): " ".join(str(v).split()) for k, v in cabeceras.items()}
+    nombres = sorted(firmadas)
+    pedido_canonico = "\n".join([
+        metodo.upper(), ruta or "/", consulta,
+        "".join(f"{k}:{firmadas[k]}\n" for k in nombres), ";".join(nombres), hash_del_cuerpo,
+    ])
+    dia = amz_fecha[:8]
+    alcance = f"{dia}/{region}/{servicio}/aws4_request"
+    a_firmar = "\n".join(["AWS4-HMAC-SHA256", amz_fecha, alcance,
+                          hashlib.sha256(pedido_canonico.encode("utf-8")).hexdigest()])
+    clave = _hmac(_hmac(_hmac(_hmac(f"AWS4{secreto}".encode("utf-8"), dia), region), servicio), "aws4_request")
+    firma = hmac.new(clave, a_firmar.encode("utf-8"), hashlib.sha256).hexdigest()
+    return (f"AWS4-HMAC-SHA256 Credential={clave_id}/{alcance}, SignedHeaders={';'.join(nombres)}, "
+            f"Signature={firma}")
+
+
+def subir_al_storage(clave: str, datos: bytes, tipo: str = "application/json; charset=utf-8",
+                     ahora: dt.datetime | None = None, abrir=urllib.request.urlopen) -> None:
+    """PUT de un archivo al bucket privado de la plataforma, con la dirección
+    de estilo «ruta» (endpoint/bucket/clave), como el resto de la plataforma.
+    Tira si no se pudo."""
+    endpoint = os.environ["PRECIOS_S3_ENDPOINT"].rstrip("/")
+    bucket = os.environ.get("PRECIOS_PLATAFORMA_S3_BUCKET") or "precios-plataforma"
+    partes = urllib.parse.urlsplit(endpoint)
+    ruta = urllib.parse.quote(f"{partes.path}/{bucket}/{clave}", safe="/-_.~")
+    ahora = ahora or dt.datetime.now(dt.timezone.utc)
+    amz_fecha = ahora.astimezone(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    hash_del_cuerpo = hashlib.sha256(datos).hexdigest()
+    cabeceras = {"host": partes.netloc, "content-type": tipo, "x-amz-content-sha256": hash_del_cuerpo,
+                 "x-amz-date": amz_fecha}
+    autorizacion = firma_s3("PUT", ruta, "", cabeceras, hash_del_cuerpo, os.environ["PRECIOS_S3_REGION"],
+                            os.environ["PRECIOS_S3_KEY_ID"], os.environ["PRECIOS_S3_SECRET"], amz_fecha)
+    req = urllib.request.Request(f"{partes.scheme}://{partes.netloc}{ruta}", data=datos, method="PUT")
+    for k, v in cabeceras.items():
+        if k != "host":
+            req.add_header(k, v)
+    req.add_header("Authorization", autorizacion)
+    req.add_header("User-Agent", "core-tienda-equipo-nocturno")
+    with abrir(req, timeout=30) as r:
+        r.read()
+
+
+def guardar_copia(id_: str, asunto: str, md: str, nombre: str | None, pr: int | None) -> bool:
+    """Deja la copia del mail ya mandado en el archivo del Escuadrón. Nunca
+    frena el mail: si falta la clave del Storage, no hace nada; si falla, una
+    línea en stderr sin direcciones ni claves. Nunca lo de Clientes VIP."""
+    if not id_ or not _ID_DE_MAIL.match(id_) or es_privado(asunto, md):
+        return False
+    if not all(os.environ.get(v) for v in S3_VARIABLES):
+        return False
+    try:
+        clave, copia = copia_del_mail(id_, asunto, md, nombre, pr, dt.datetime.now(dt.timezone.utc))
+        subir_al_storage(clave, json.dumps(copia, ensure_ascii=False, indent=1).encode("utf-8"))
+        return True
+    except Exception as e:  # noqa: BLE001  (el texto de un error del Storage puede traer su dirección)
+        codigo = f" {e.code}" if isinstance(e, urllib.error.HTTPError) else ""
+        print(f"(El mail salió, pero su copia no quedó en el archivo del Escuadrón: {type(e).__name__}{codigo})",
+              file=sys.stderr)
+        return False
+
+
+def _firma_de(remitente_: str) -> str:
+    """«Clara · Escuadrón Lechuza <…>» → «Clara». Pura."""
+    nombre = (getaddresses([remitente_ or ""]) or [("", "")])[0][0]
+    return nombre.split(" · ")[0].strip() if " · " in nombre else ""
+
+
+def archivar_historial(dias: int, pausa_s: float = 0.6) -> tuple[int, int]:
+    """Sube la copia de los mails que salieron de la casilla del equipo en los
+    últimos `dias` (los de Clientes VIP no). Lista con GET /emails de Resend,
+    de a 100. Devuelve (subidos, salteados). Corta con un mensaje claro si la
+    clave de Resend no deja listarlos o si falta la del Storage."""
+    if not all(os.environ.get(v) for v in S3_VARIABLES):
+        raise SystemExit("Falta la clave del Storage (PRECIOS_S3_*): sin ella no hay dónde guardar las copias.")
+    desde = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=dias)
+    subidos = salteados = 0
+    despues = None
+    for _pagina in range(100):
+        ruta = "/emails?limit=100" + (f"&after={urllib.parse.quote(despues)}" if despues else "")
+        try:
+            lote = pedir("GET", ruta)
+        except SystemExit as e:
+            raise SystemExit(f"Resend no deja listar los mails mandados ({e}). Hace falta una clave con acceso "
+                             "completo; con una que solo manda, no se puede.") from None
+        datos = lote.get("data") or []
+        viejo = False
+        for m in datos:
+            try:
+                fecha = dt.datetime.fromisoformat(str(m.get("created_at") or "").replace("Z", "+00:00").replace(" ", "T"))
+            except ValueError:
+                salteados += 1
+                continue
+            if fecha.tzinfo is None:
+                fecha = fecha.replace(tzinfo=dt.timezone.utc)
+            if fecha < desde:
+                viejo = True
+                break
+            if CASILLA.lower() not in str(m.get("from") or "").lower() or es_privado(m.get("subject") or ""):
+                salteados += 1
+                continue
+            time.sleep(pausa_s)  # Resend deja 2 pedidos por segundo
+            d = pedir("GET", f"/emails/{urllib.parse.quote(str(m.get('id') or ''))}")
+            texto = d.get("text") or ""
+            asunto = d.get("subject") or m.get("subject") or ""
+            if es_privado(asunto, texto) or not _ID_DE_MAIL.match(str(d.get("id") or "")):
+                salteados += 1
+                continue
+            clave, copia = copia_del_mail(d["id"], asunto, texto, _firma_de(d.get("from") or ""),
+                                          _pr_citado(texto, asunto), fecha)
+            subir_al_storage(clave, json.dumps(copia, ensure_ascii=False, indent=1).encode("utf-8"))
+            subidos += 1
+        if viejo or not lote.get("has_more") or not datos:
+            break
+        despues = str(datos[-1].get("id") or "")
+        time.sleep(pausa_s)
+    return subidos, salteados
 
 
 def main() -> None:
@@ -477,6 +670,8 @@ def main() -> None:
     e.add_argument("--adjunto", action="append", help="solo el Excel del informe de precios o el de campañas (.xlsx, .csv o .pdf, hasta 25 MB)")
     e.add_argument("--permitidos", help="datos confidenciales: solo a estas direcciones (coma); si un destinatario, "
                    "o Ivan, que va siempre en copia, no está, no se manda nada")
+    e.add_argument("--privado", action="store_true",
+                   help="no deja la copia en el archivo del Escuadrón (siempre en lo de Clientes VIP)")
     l = sub.add_parser("leer")
     l.add_argument("--procesados", default="procesados.txt")
     l.add_argument("--dias", type=int, default=14)
@@ -487,22 +682,31 @@ def main() -> None:
     r.add_argument("--permitidos", help="solo a estas direcciones (coma); el resto del hilo queda afuera. "
                    "Ivan va siempre en copia: tiene que estar en la lista, o no se manda nada")
     r.add_argument("--procesados", default="procesados.txt")
+    r.add_argument("--privado", action="store_true",
+                   help="no deja la copia en el archivo del Escuadrón (siempre en lo de Clientes VIP)")
     k = sub.add_parser("marcar")
     k.add_argument("ids", nargs="+")
     k.add_argument("--procesados", default="procesados.txt")
+    h = sub.add_parser("archivar-historial")
+    h.add_argument("--dias", type=int, default=30, choices=range(1, 366), metavar="1-365")
     a = ap.parse_args()
 
     if a.cmd == "enviar":
         print(enviar(_lista(a.para), _lista(a.cc), a.asunto, Path(a.cuerpo).read_text(encoding="utf-8"),
-                     nombre=a.nombre, adjuntos=a.adjunto, permitidos=_permitidos(a.permitidos)))
+                     nombre=a.nombre, adjuntos=a.adjunto, permitidos=_permitidos(a.permitidos),
+                     archivar=not a.privado))
     elif a.cmd == "leer":
         json.dump(leer(a.procesados, a.dias), sys.stdout, ensure_ascii=False, indent=1)
         print()
     elif a.cmd == "responder":
-        print(responder(a.a, Path(a.cuerpo).read_text(encoding="utf-8"), a.nombre, _permitidos(a.permitidos)))
+        print(responder(a.a, Path(a.cuerpo).read_text(encoding="utf-8"), a.nombre, _permitidos(a.permitidos),
+                        archivar=not a.privado))
         _marcar(a.procesados, [a.a])
     elif a.cmd == "marcar":
         _marcar(a.procesados, a.ids)
+    elif a.cmd == "archivar-historial":
+        subidos, salteados = archivar_historial(a.dias)
+        print(f"{subidos} copias en el archivo del Escuadrón ({salteados} salteados: de otra casilla o privados)")
 
 
 if __name__ == "__main__":
