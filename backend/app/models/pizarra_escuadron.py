@@ -10,13 +10,17 @@ Escuadrón (escuadron_archivo.ve_correos); los demás, el pedido sin nombre.
 """
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 
 LADOS = ("pedido", "plan")
-ESTADOS = ("anotado", "en_curso", "hecho")
+# Un pedido de cambio (0116) pasa por: anotado → plan_listo (el Escuadrón armó el plan) → aprobado
+# (lo aprobó quien lo pidió o un admin) → en_curso (lo construye la noche) → para_ivan (está el PR:
+# Ivan decide A PRUEBAS / A PRODUCCIÓN / NO) → hecho; o descartado. Lo demás de la pizarra usa
+# anotado, en_curso y hecho.
+ESTADOS = ("anotado", "plan_listo", "aprobado", "en_curso", "para_ivan", "hecho", "descartado")
 
 
 class PizarraEscuadron(Base):
@@ -33,3 +37,13 @@ class PizarraEscuadron(Base):
     creado_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     actualizado_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
                                                      onupdate=func.now())
+    # Los pedidos de cambios (0116): quién lo pidió, a qué agente y desde qué pantalla, el plan, el PR,
+    # quién aprobó el plan y lo que dijo si quería cambiar algo.
+    pedido_por_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    agente: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    pantalla: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    plan: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    pr: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")
+    aprobado_por_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    aprobado_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    respuesta: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")

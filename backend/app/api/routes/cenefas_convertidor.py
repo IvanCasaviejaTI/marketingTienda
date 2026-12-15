@@ -657,6 +657,7 @@ async def consultar_a_lucia(
             db,
             current_user.id,
             filas=payload.filas,
+            usuario=current_user,
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc))

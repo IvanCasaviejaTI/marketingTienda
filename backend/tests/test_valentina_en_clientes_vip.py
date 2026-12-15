@@ -145,7 +145,7 @@ def cliente(monkeypatch):
     async def base():
         yield Base()
 
-    async def hablar(mensaje, historial, _db, user_id, _anotar):
+    async def hablar(mensaje, historial, _db, user_id, _anotar, **_kw):
         return {"respuesta": f"eco: {mensaje}", "filtro": {"segmento": None, "buscar": "", "orden": "venta"},
                 "usage_items": [{"input_tokens": 10, "output_tokens": 5}]}
 

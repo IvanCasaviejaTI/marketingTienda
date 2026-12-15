@@ -271,6 +271,7 @@ async def chat_consultar(
             db,
             current_user.id,
             resumen_dashboard=resumen,
+            usuario=current_user,
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc))

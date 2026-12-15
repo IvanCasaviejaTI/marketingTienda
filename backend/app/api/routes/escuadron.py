@@ -109,7 +109,15 @@ class CambioEnLaPizarra(BaseModel):
     titulo: str | None = Field(None, min_length=2, max_length=escuadron_pizarra.MAX_TITULO)
     detalle: str | None = Field(None, max_length=escuadron_pizarra.MAX_DETALLE)
     quien: str | None = Field(None, max_length=escuadron_pizarra.MAX_QUIEN)
-    estado: Literal["anotado", "en_curso", "hecho"] | None = None
+    estado: Literal["anotado", "plan_listo", "aprobado", "en_curso", "para_ivan", "hecho", "descartado"] | None = None
+    # Los pedidos de cambios (0116): el plan que arma el Escuadrón y el PR cuando está hecho.
+    plan: str | None = Field(None, max_length=escuadron_pizarra.MAX_PLAN)
+    pr: str | None = Field(None, max_length=300)
+
+
+class RespuestaAlPlan(BaseModel):
+    ok: bool
+    comentario: str = Field("", max_length=escuadron_pizarra.MAX_RESPUESTA)
 
 
 class Aviso(BaseModel):
@@ -203,7 +211,7 @@ async def pizarra(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """La pizarra de la oficina: lo que nos pidieron y el plan."""
-    return await escuadron_pizarra.leer(db, escuadron_archivo.ve_correos(current_user))
+    return await escuadron_pizarra.leer(db, escuadron_archivo.ve_correos(current_user), current_user)
 
 
 @router.post("/pizarra", status_code=201)
@@ -238,7 +246,28 @@ async def cambiar_en_la_pizarra(
     if fila is None:
         raise HTTPException(status_code=404, detail="Eso no está en la pizarra.")
     await db.commit()
-    return escuadron_pizarra.como_json(fila, escuadron_archivo.ve_correos(current_user))
+    return escuadron_pizarra.como_json(fila, escuadron_archivo.ve_correos(current_user), current_user)
+
+
+@router.post("/pizarra/{fila_id}/respuesta")
+@limiter.limit("30/minute")
+async def responder_el_plan(
+    request: Request,
+    fila_id: int,
+    body: RespuestaAlPlan,
+    current_user: User = Depends(PUEDE_ENTRAR),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Quien pidió el cambio (o un admin) aprueba el plan del Escuadrón o pide cambiarle algo
+    (Ivan, 15/12/2026: «ahí Emi dice che, me parece ok…»). Lo que se publica lo sigue decidiendo Ivan."""
+    try:
+        fila = await escuadron_pizarra.responder_plan(db, fila_id, current_user, body.ok, body.comentario)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    if fila is None:
+        raise HTTPException(status_code=404, detail="Eso no está en la pizarra.")
+    await db.commit()
+    return escuadron_pizarra.como_json(fila, escuadron_archivo.ve_correos(current_user), current_user)
 
 
 @router.get("/archivo")

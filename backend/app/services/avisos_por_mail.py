@@ -123,6 +123,8 @@ def destino(n) -> str:
         # La referencia es la lista: llega abierta (las listas arrancan plegadas).
         lista = partes[0] if partes[0].isdigit() else ""
         return f"/precios/listas?tab=relacionadas&lista={lista}" if lista else "/precios/listas?tab=relacionadas"
+    if tipo == "pedido_escuadron":  # escuadron_pizarra.AVISO: un pedido de cambio, en la pizarra de la oficina
+        return f"/escuadron?pedido={partes[0]}" if partes[0].isdigit() else "/escuadron"
     return "/home"
 
 

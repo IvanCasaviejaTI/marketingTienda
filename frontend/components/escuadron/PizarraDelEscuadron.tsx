@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, CircleDashed, Inbox, Map as MapaIcono, Presentation, Timer, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Ban, CheckCircle2, CircleDashed, ClipboardList, ExternalLink, Hammer, Inbox, Map as MapaIcono, Presentation, ThumbsUp, Timer, UserCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { escuadronApi, type EnLaPizarra, type EstadoEnLaPizarra, type LaPizarra } from '@/lib/api'
 import { fechaCorta } from '@/lib/escuadron/archivo'
@@ -10,10 +11,17 @@ import { extractErrorDetail } from '@/lib/errors'
 const CHIP: Record<EstadoEnLaPizarra, string> = {
   en_curso: 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200',
   anotado: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  plan_listo: 'bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-200',
+  aprobado: 'bg-indigo-100 text-indigo-900 dark:bg-indigo-900/40 dark:text-indigo-200',
+  para_ivan: 'bg-violet-100 text-violet-900 dark:bg-violet-900/40 dark:text-violet-200',
   hecho: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
+  descartado: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
 }
 
-const ICONO: Record<EstadoEnLaPizarra, typeof Timer> = { en_curso: Timer, anotado: CircleDashed, hecho: CheckCircle2 }
+const ICONO: Record<EstadoEnLaPizarra, typeof Timer> = {
+  en_curso: Hammer, anotado: CircleDashed, plan_listo: ClipboardList, aprobado: ThumbsUp, para_ivan: UserCheck,
+  hecho: CheckCircle2, descartado: Ban,
+}
 
 /**
  * La pizarra de la oficina (Ivan, 15/12/2026: «La pizarra es un pizarrón que
@@ -25,11 +33,41 @@ const ICONO: Record<EstadoEnLaPizarra, typeof Timer> = { en_curso: Timer, anotad
  * Es un diálogo: se cierra con la X, con Escape o tocando afuera, y el foco
  * vuelve a donde estaba (lo resuelve la página).
  */
-export default function PizarraDelEscuadron({ onCerrar }: { onCerrar: () => void }) {
+export default function PizarraDelEscuadron({ onCerrar, pedido }: {
+  onCerrar: () => void
+  /** El pedido que se abre resaltado (el aviso de la campanita lleva a /escuadron?pedido=N). */
+  pedido?: number | null
+}) {
   const { t } = useTranslation()
   const [pizarra, setPizarra] = useState<LaPizarra | null>(null)
   const [error, setError] = useState<string | null>(null)
   const cerrarRef = useRef<HTMLButtonElement>(null)
+  // Responder un plan: «Me parece bien» o «Quiero cambiar algo» (con qué).
+  const [cambiando, setCambiando] = useState<number | null>(null)
+  const [comentario, setComentario] = useState('')
+  const [respondiendo, setRespondiendo] = useState<number | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+
+  const responder = (c: EnLaPizarra, ok: boolean) => {
+    setRespondiendo(c.id)
+    setAviso(null)
+    escuadronApi.responderPlan(c.id, ok, ok ? '' : comentario.trim())
+      .then(({ data }) => {
+        setPizarra(p => p && { ...p, pedido: p.pedido.map(x => (x.id === data.id ? data : x)) })
+        setCambiando(null)
+        setComentario('')
+        setAviso(ok
+          ? t('escuadron.planAprobado', 'Listo: el Escuadrón lo construye y después Ivan decide si se publica.')
+          : t('escuadron.planACambiar', 'Listo: el Escuadrón rehace el plan con lo que dijiste.'))
+      })
+      .catch(e => setAviso(extractErrorDetail(e, t('escuadron.planNoSePudo', 'No pude guardar tu respuesta. Probá de nuevo.'))))
+      .finally(() => setRespondiendo(null))
+  }
+
+  // El pedido del aviso, a la vista.
+  useEffect(() => {
+    if (pedido && pizarra) document.getElementById(`pedido-${pedido}`)?.scrollIntoView({ block: 'center' })
+  }, [pedido, pizarra])
 
   useEffect(() => { cerrarRef.current?.focus() }, [])
 
@@ -50,8 +88,12 @@ export default function PizarraDelEscuadron({ onCerrar }: { onCerrar: () => void
   const estadoDicho = (estado: EstadoEnLaPizarra) => ({
     en_curso: t('escuadron.pizarraEnCurso', 'En curso'),
     anotado: t('escuadron.pizarraAnotado', 'Anotado'),
+    plan_listo: t('escuadron.pizarraPlanListo', 'Plan listo'),
+    aprobado: t('escuadron.pizarraAprobado', 'Aprobado'),
+    para_ivan: t('escuadron.pizarraParaIvan', 'Para Ivan'),
     hecho: t('escuadron.pizarraHecho', 'Hecho'),
-  }[estado])
+    descartado: t('escuadron.pizarraDescartado', 'Descartado'),
+  }[estado] ?? estado)
 
   const columna = (id: string, titulo: string, bajada: string, Icono: typeof Inbox, cosas: EnLaPizarra[] | undefined, vacio: string) => (
     <section aria-labelledby={id} className="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-slate-50/60 dark:border-slate-700 dark:bg-slate-800/40">
@@ -71,7 +113,9 @@ export default function PizarraDelEscuadron({ onCerrar }: { onCerrar: () => void
           {cosas.map(c => {
             const IconoEstado = ICONO[c.estado] ?? CircleDashed
             return (
-              <li key={c.id} className={`rounded-xl border border-slate-200 bg-white px-3 py-2.5 shadow-sm dark:border-slate-700 dark:bg-slate-900 ${c.estado === 'hecho' ? 'opacity-75' : ''}`}>
+              <li key={c.id} id={`${c.lado}-${c.id}`} className={`rounded-xl border bg-white px-3 py-2.5 shadow-sm dark:bg-slate-900 ${
+                c.lado === 'pedido' && c.id === pedido ? 'border-brand-500 ring-2 ring-brand-500/30' : 'border-slate-200 dark:border-slate-700'
+              } ${c.estado === 'hecho' || c.estado === 'descartado' ? 'opacity-75' : ''}`}>
                 <div className="flex items-start justify-between gap-2">
                   <p className={`text-sm font-medium text-slate-900 dark:text-slate-100 ${c.estado === 'hecho' ? 'line-through decoration-slate-400' : ''}`}>{c.titulo}</p>
                   <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${CHIP[c.estado] ?? CHIP.anotado}`}>
@@ -79,6 +123,61 @@ export default function PizarraDelEscuadron({ onCerrar }: { onCerrar: () => void
                   </span>
                 </div>
                 {c.detalle && <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-600 dark:text-slate-400">{c.detalle}</p>}
+                {c.es_pedido_de_cambio && c.agente && (
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    {t('escuadron.pedidoA', 'Se lo pidieron a {{agente}}', { agente: c.agente.charAt(0).toUpperCase() + c.agente.slice(1) })}
+                    {c.pantalla ? ` · ${c.pantalla}` : ''}
+                  </p>
+                )}
+                {c.plan && (
+                  <div className="mt-2 rounded-lg bg-sky-50 px-2.5 py-2 dark:bg-sky-950/30">
+                    <p className="text-[11px] font-semibold text-sky-900 dark:text-sky-200">{t('escuadron.elPlan', 'El plan del Escuadrón')}</p>
+                    <p className="mt-0.5 whitespace-pre-line text-xs leading-relaxed text-slate-700 dark:text-slate-300">{c.plan}</p>
+                  </div>
+                )}
+                {c.respuesta && c.estado === 'anotado' && (
+                  <p className="mt-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+                    {t('escuadron.pidioCambiar', 'Pidió cambiar: {{que}}', { que: c.respuesta })}
+                  </p>
+                )}
+                {c.pr && (
+                  <a href={c.pr} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
+                    {t('escuadron.verElCambio', 'Ver el cambio')} <ExternalLink size={12} aria-hidden />
+                  </a>
+                )}
+                {c.puede_responder && (
+                  <div className="mt-2 space-y-2">
+                    {cambiando === c.id ? (
+                      <>
+                        <label className="sr-only" htmlFor={`cambiar-${c.id}`}>{t('escuadron.queCambiar', '¿Qué le cambiarías?')}</label>
+                        <textarea id={`cambiar-${c.id}`} value={comentario} onChange={e => setComentario(e.target.value)} rows={3} maxLength={1000}
+                          placeholder={t('escuadron.queCambiar', '¿Qué le cambiarías?')}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100" />
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" disabled={respondiendo === c.id || comentario.trim().length < 3} onClick={() => responder(c, false)}
+                            className="inline-flex min-h-[32px] items-center rounded-lg bg-slate-900 px-3 text-xs font-medium text-white transition hover:bg-slate-700 disabled:opacity-50 dark:bg-white dark:text-slate-900">
+                            {t('escuadron.mandarCambio', 'Mandar al Escuadrón')}
+                          </button>
+                          <button type="button" onClick={() => { setCambiando(null); setComentario('') }}
+                            className="inline-flex min-h-[32px] items-center rounded-lg px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+                            {t('common.cancel', 'Cancelar')}
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" disabled={respondiendo === c.id} onClick={() => responder(c, true)}
+                          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-xs font-semibold text-white transition hover:bg-brand-700 disabled:opacity-50">
+                          <ThumbsUp size={13} aria-hidden /> {t('escuadron.meParecebien', 'Me parece bien')}
+                        </button>
+                        <button type="button" disabled={respondiendo === c.id} onClick={() => setCambiando(c.id)}
+                          className="inline-flex min-h-[32px] items-center rounded-lg border border-slate-300 px-3 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                          {t('escuadron.quieroCambiar', 'Quiero cambiar algo')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
                 {(c.quien || c.actualizado) && (
                   <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                     {c.quien ? t('escuadron.pizarraLoPidio', 'Lo pidió {{quien}}', { quien: c.quien }) : null}
@@ -94,8 +193,9 @@ export default function PizarraDelEscuadron({ onCerrar }: { onCerrar: () => void
     </section>
   )
 
-  return (
-    <div className="fixed inset-0 z-[40] flex items-end justify-center bg-slate-900/40 animate-fade-in md:items-center md:p-6" onMouseDown={e => { if (e.target === e.currentTarget) onCerrar() }}>
+  // Directo en el body y sobre el menú (z-50): adentro de la página, el velo no tapaba el menú.
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/40 animate-fade-in md:items-center md:p-6" onMouseDown={e => { if (e.target === e.currentTarget) onCerrar() }}>
       <div
         role="dialog"
         aria-modal="true"
@@ -120,12 +220,15 @@ export default function PizarraDelEscuadron({ onCerrar }: { onCerrar: () => void
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          {aviso && (
+            <p role="status" className="mb-3 rounded-xl bg-sky-50 px-3 py-2.5 text-sm text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">{aviso}</p>
+          )}
           {error ? (
             <p role="alert" className="rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-300">{error}</p>
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
               {columna('pizarra-pedidos', t('escuadron.pizarraPedidos', 'Lo que nos pidieron'),
-                t('escuadron.pizarraPedidosBajada', 'Los pedidos que llegan (por mail o en la plataforma), con cómo van.'),
+                t('escuadron.pizarraPedidosBajada', 'Los pedidos que llegan (por mail o a un agente en su chat), con su plan y cómo van.'),
                 Inbox, pizarra?.pedido, t('escuadron.pizarraSinPedidos', 'Por ahora no hay pedidos anotados.'))}
               {columna('pizarra-plan', t('escuadron.pizarraPlan', 'El plan'),
                 t('escuadron.pizarraPlanBajada', 'Lo grande que se viene armando, paso por paso.'),
@@ -134,6 +237,7 @@ export default function PizarraDelEscuadron({ onCerrar }: { onCerrar: () => void
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

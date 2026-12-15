@@ -144,6 +144,7 @@ async def consultar(
     db,
     user_id: int,
     resumen_dashboard: dict | None = None,
+    usuario=None,
 ) -> dict:
     """Mismo contrato que el chat de Cenefas (mensaje, historial, contexto, db,
     user_id) -> {"respuesta": str, "usage_items": [...]}: ValentinaEnFinanzas.tsx
@@ -154,7 +155,9 @@ async def consultar(
         raise RuntimeError("ANTHROPIC_API_KEY no configurado")
 
     client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
-    system = _SYSTEM_PROMPT + _resumen_dashboard(resumen_dashboard)
+    # Un admin le puede pedir cambios en la plataforma (pedidos de cambios, 15/12/2026).
+    system = _SYSTEM_PROMPT + _resumen_dashboard(resumen_dashboard) + "\n\n" + agentes.instruccion_de_cambios(usuario)
+    herramientas = _TOOLS + ([agentes.HERRAMIENTA_PEDIR_CAMBIO] if agentes.puede_pedir_cambios(usuario) else [])
     messages: list[dict] = [{"role": m["role"], "content": m["content"]} for m in historial]
     messages.append({"role": "user", "content": mensaje})
 
@@ -162,7 +165,7 @@ async def consultar(
 
     for _ in range(_MAX_TOOL_ITERATIONS):
         response = await client.messages.create(
-            model=_MODEL, max_tokens=800, system=system, tools=_TOOLS, messages=messages,
+            model=_MODEL, max_tokens=800, system=system, tools=herramientas, messages=messages,
         )
         usage_items.append({
             "provider": _META[0], "model": _META[1],
@@ -184,7 +187,10 @@ async def consultar(
         for block in response.content:
             if block.type != "tool_use":
                 continue
-            resultado = await _ejecutar_tool(db, block.name, block.input)
+            if block.name == agentes.HERRAMIENTA_PEDIR_CAMBIO["name"]:
+                resultado = await agentes.pedir_cambio(db, "valentina", usuario, block.input, "/facturacion")
+            else:
+                resultado = await _ejecutar_tool(db, block.name, block.input)
             tool_results.append({"type": "tool_result", "tool_use_id": block.id, "content": resultado})
         messages.append({"role": "user", "content": tool_results})
 

@@ -144,6 +144,8 @@ function resolverDestino(n: Notificacion, user?: CurrentUser | null): string | n
   // «Bruno, del Escuadrón, arregló FarmaShop: volvé a tu consulta» (Valentina
   // como soporte, 03/12/2026): a la conversación, donde Valentina completa lo que faltaba.
   if (n.origen_tipo === "cadena_arreglada") return destinoDeCadenaArreglada(n.origen_ref);
+  // Un pedido de cambio (15/12/2026): a la pizarra de la oficina, abierta en ese pedido.
+  if (n.origen_tipo === "pedido_escuadron") return n.origen_ref && /^\d+$/.test(n.origen_ref) ? `/escuadron?pedido=${n.origen_ref}` : "/escuadron";
   // La carga de un archivo de relaciones trajo algunas «para revisar». La
   // referencia es la lista: llega abierta (las listas arrancan plegadas,
   // 08/12/2026; lo mismo que destino() en backend/app/services/avisos_por_mail.py).

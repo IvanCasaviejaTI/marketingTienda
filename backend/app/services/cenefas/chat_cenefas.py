@@ -231,7 +231,7 @@ async def _ejecutar_tool(db, user_id: int, name: str, tool_input: dict) -> tuple
 
 async def consultar(
     mensaje: str, historial: list[dict], contexto: str | None, db, user_id: int,
-    filas: list[dict] | None = None,
+    filas: list[dict] | None = None, usuario=None,
 ) -> dict:
     """historial: turnos previos como [{"role": "user"|"assistant", "content": str}]
     — solo texto plano, sin bloques de tool-use de turnos anteriores (el
@@ -283,6 +283,9 @@ async def consultar(
     memoria = await agentes.memoria(db, "cenefas")
     if memoria:
         sistema.append({"type": "text", "text": memoria})
+    # Un admin le puede pedir cambios en la plataforma (pedidos de cambios, 15/12/2026).
+    sistema.append({"type": "text", "text": agentes.instruccion_de_cambios(usuario)})
+    herramientas = _TOOLS + ([agentes.HERRAMIENTA_PEDIR_CAMBIO] if agentes.puede_pedir_cambios(usuario) else [])
 
     usage_items: list[dict] = []
 
@@ -291,7 +294,7 @@ async def consultar(
             model=_MODEL,
             max_tokens=1000,
             system=sistema,
-            tools=_TOOLS,
+            tools=herramientas,
             messages=messages,
         )
         # Con caché, input_tokens deja de traer el prompt: lo que se leyó del
@@ -325,7 +328,10 @@ async def consultar(
         for block in response.content:
             if block.type != "tool_use":
                 continue
-            resultado, is_error = await _ejecutar_tool(db, user_id, block.name, block.input)
+            if block.name == agentes.HERRAMIENTA_PEDIR_CAMBIO["name"]:
+                resultado, is_error = await agentes.pedir_cambio(db, "lucia", usuario, block.input, "/materiales"), False
+            else:
+                resultado, is_error = await _ejecutar_tool(db, user_id, block.name, block.input)
             tool_results.append({
                 "type": "tool_result",
                 "tool_use_id": block.id,

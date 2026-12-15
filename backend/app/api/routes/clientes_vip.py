@@ -584,7 +584,7 @@ async def hablar_con_valentina(
 
     try:
         r = await valentina_vip.hablar(body.mensaje.strip(), [t.model_dump() for t in body.historial],
-                                       db, usuario.id, anotar)
+                                       db, usuario.id, anotar, usuario=usuario)
     except Exception as exc:  # noqa: BLE001
         logger.warning("clientes_vip: Valentina no pudo contestar (%s)", type(exc).__name__)
         await db.rollback()

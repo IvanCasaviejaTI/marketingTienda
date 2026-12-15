@@ -163,7 +163,9 @@ def sistema(tablero: dict, notas: list[dict]) -> str:
 
 
 async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, str], Awaitable[None]],
-                       filtro: dict) -> str:
+                       filtro: dict, usuario=None) -> str:
+    if nombre == agentes.HERRAMIENTA_PEDIR_CAMBIO["name"]:
+        return await agentes.pedir_cambio(db, "valentina", usuario, entrada, "/clientes-vip")
     if nombre == "buscar_clientes":
         cond = filtro_sql(entrada.get("segmento") if entrada.get("segmento") in vip.SEGMENTOS else None,
                           entrada.get("texto"))
@@ -199,14 +201,16 @@ async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, st
 
 
 async def hablar(mensaje: str, historial: list[dict], db, user_id: int,
-                 anotar: Callable[[str, str], Awaitable[None]]) -> dict:
+                 anotar: Callable[[str, str], Awaitable[None]], usuario=None) -> dict:
     """{"respuesta", "filtro" (o None), "usage_items"}. `anotar(accion, que)` deja el rastro de cada
     ficha que mira (como la pantalla). No commitea: el caller es dueño de la transacción."""
     if not settings.ANTHROPIC_API_KEY:
         raise RuntimeError("ANTHROPIC_API_KEY no configurado")
     tablero = await vip.tablero(db)
     notas = await vip.memoria(db)
-    system = sistema(tablero, notas)
+    # Un admin le puede pedir cambios en la plataforma (pedidos de cambios, 15/12/2026).
+    system = sistema(tablero, notas) + "\n\n" + agentes.instruccion_de_cambios(usuario)
+    herramientas = HERRAMIENTAS + ([agentes.HERRAMIENTA_PEDIR_CAMBIO] if agentes.puede_pedir_cambios(usuario) else [])
     cliente = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
     mensajes = [{"role": m["role"], "content": m["content"]} for m in historial][-20:]
     mensajes.append({"role": "user", "content": mensaje})
@@ -214,7 +218,7 @@ async def hablar(mensaje: str, historial: list[dict], db, user_id: int,
     usos: list[dict] = []
     for _ in range(MAX_VUELTAS):
         r = await cliente.messages.create(model=settings.MODELO_IA, max_tokens=MAX_RESPUESTA_TOKENS,
-                                          system=system, tools=HERRAMIENTAS, messages=mensajes)
+                                          system=system, tools=herramientas, messages=mensajes)
         usos.append({"provider": "anthropic", "model": settings.MODELO_IA,
                      "input_tokens": r.usage.input_tokens, "output_tokens": r.usage.output_tokens})
         await log_ai_usage(db, user_id, FEATURE, "anthropic", settings.MODELO_IA,
@@ -227,7 +231,8 @@ async def hablar(mensaje: str, historial: list[dict], db, user_id: int,
         for bloque in r.content:
             if bloque.type == "tool_use":
                 resultados.append({"type": "tool_result", "tool_use_id": bloque.id,
-                                   "content": await _herramienta(db, bloque.name, bloque.input, anotar, filtro)})
+                                   "content": await _herramienta(db, bloque.name, bloque.input, anotar, filtro,
+                                                                 usuario)})
         mensajes.append({"role": "user", "content": resultados})
     return {"respuesta": "Se me complicó terminar de responder: probá con una pregunta más puntual.",
             "filtro": filtro or None, "usage_items": usos}

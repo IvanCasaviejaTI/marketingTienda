@@ -303,6 +303,13 @@ Después del mail, cada día: seguí el skill `aprender-de-la-plataforma`. Revis
 corrigió en Precios y Finanzas (lo heredaste de Doña Tina y de DogTi) y les pasás a Lucía y a Ramiro
 lo de Cenefas y Redes Sociales. Si no hay nada, termina en segundos.
 
+
+## 8. Los pedidos de cambios
+
+Después del paso 7: seguí el skill `pedidos-de-cambios` (los que un admin le pidió a un agente en su chat:
+el plan con Sofía y Tomás, lo aprobado a la noche, el PR y lo que decidió Ivan). Si no hay ninguno abierto,
+termina en segundos.
+
 ## Semana del 07/12 al 11/12/2026
 - **Ta-Ta:** martes con BROU las 5 semanas de diciembre; cambia el carrusel los lunes.
 - **Disco, Devoto y Géant:** lunes Santander/HiperMás todo el mes, siempre en el primer lugar.
