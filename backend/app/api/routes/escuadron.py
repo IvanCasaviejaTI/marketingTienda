@@ -1,11 +1,17 @@
 """La oficina del Escuadrón Lechuza (14/12/2026; antes Clara, en /clara):
 
-- GET /escuadron: los ocho, con qué está haciendo cada uno, y si se les puede
-  hablar (el tope del día y cuántas van). La oficina lo pide al entrar y cada
-  minuto.
+- GET /escuadron: los ocho, con qué está haciendo cada uno, lo que entregó
+  hoy y su cartel si algo se trabó; si es la hora del almuerzo; cuántas cosas
+  hay en la biblioteca, y si se les puede hablar (el tope del día y cuántas
+  van). La oficina lo pide al entrar y cada minuto.
 - PUT /escuadron/estado/{agente}: un agente avisa desde la nube qué está
   haciendo y por cuántos minutos (permiso escuadron.contar, de las cuentas de
-  agente). Pasado ese rato, vuelve a lo de siempre.
+  agente), y si quiere, lo que entregó (con un enlace a una pantalla de la
+  plataforma) o un cartel. Pasado ese rato, vuelve a lo de siempre; la
+  entrega se ve hasta que termina el día y el cartel, tres días.
+- GET /escuadron/archivo y /escuadron/archivo/item: la biblioteca (el
+  archivo del Escuadrón: sus PR, sus cambios y sus mails; los mails, solo el
+  equipo de Tienda Inglesa). Ver app/services/escuadron_archivo.py.
 - POST /escuadron/{agente}/hablar: se le escribe a uno.
 
 Quiénes son, qué está haciendo cada uno y cómo se arma cada conversación está
@@ -40,7 +46,7 @@ from typing import Literal
 
 import anthropic
 import anyio
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,8 +57,7 @@ from app.core.database import get_db
 from app.core.deps import require_permission
 from app.core.rate_limit import limiter
 from app.models.user import User
-from app.services import escuadron, guia, ia_cliente
-from app.services.calendario_consultas import URUGUAY
+from app.services import escuadron, escuadron_archivo, guia, ia_cliente
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/escuadron", tags=["escuadron"])
@@ -64,6 +69,7 @@ SIN_IA = "La IA no está configurada en este servidor"
 NO_SE_ENTIENDE = "No te entendí bien: escribímelo de nuevo."
 TOPE_DEL_DIA = "Por hoy ya hablamos un montón. Mañana seguimos."
 NO_ESTA = "Ese integrante no está en el Escuadrón."
+NO_ESTA_EN_EL_ARCHIVO = "Eso no está en la biblioteca."
 SE_CORTO = "Se cortó la comunicación con la IA."
 ALGO_SALIO_MAL = "Algo salió mal."
 
@@ -93,6 +99,13 @@ class Aviso(BaseModel):
     estado: Literal["trabajando", "buscando", "descansando"]
     que_hace: str = Field("", max_length=escuadron.MAX_QUE_HACE)
     minutos: int = Field(60, ge=1, le=escuadron.MAX_MINUTOS)
+    # Lo que entregó (queda en su escritorio hasta que termina el día; «» lo
+    # saca) y a qué pantalla lleva. Sin entrega, no se toca la de antes.
+    entrega: str | None = Field(None, max_length=escuadron.MAX_ENTREGA)
+    enlace: str | None = Field(None, max_length=escuadron.MAX_ENLACE)
+    # El cartel de algo que se trabó («» lo saca). Una entrega nueva lo saca
+    # solo, salvo que venga en el mismo aviso.
+    alerta: str | None = Field(None, max_length=escuadron.MAX_ALERTA)
 
 
 def _evento(datos: dict) -> str:
@@ -116,6 +129,7 @@ def _como_json(integrante: escuadron.Integrante, estado: escuadron.Estado) -> di
         "que_hace_en_el_equipo": integrante.que_hace,
         "estado": estado.estado, "que_hace": estado.que_hace,
         "desde": _hora(estado.desde), "hasta": _hora(estado.hasta), "avisado": estado.avisado,
+        "entrega": estado.entrega, "alerta": estado.alerta,
     }
 
 
@@ -125,11 +139,14 @@ async def oficina(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Los ocho y qué está haciendo cada uno, y si se les puede hablar."""
-    estados = await escuadron.leer_estados(db, datetime.now(URUGUAY))
+    ahora = escuadron.hora_de_ahora()
+    estados = await escuadron.leer_estados(db, ahora)
     tope = max(0, settings.ESCUADRON_POR_DIA_Y_PERSONA)
     usados = await escuadron.usos_de_hoy(db, current_user.id) if tope else 0
     return {
         "integrantes": [_como_json(i, estados[i.clave]) for i in escuadron.INTEGRANTES],
+        "almuerzo": escuadron.es_almuerzo(ahora),
+        "archivo_total": await escuadron_archivo.total(db, escuadron_archivo.ve_correos(current_user)),
         "chat": {
             "activo": escuadron.disponible(), "tope_por_dia": tope, "usados_hoy": usados,
             "busqueda_web": escuadron.disponible() and escuadron.con_busqueda(),
@@ -146,11 +163,53 @@ async def avisar(
     current_user: User = Depends(require_permission("escuadron.contar")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    """Un agente avisa qué está haciendo, por cuántos minutos."""
+    """Un agente avisa qué está haciendo, por cuántos minutos (y, si quiere, lo
+    que entregó o un cartel)."""
     integrante = _integrante_o_404(agente)
-    estado = await escuadron.avisar(db, integrante, body.estado, body.que_hace, body.minutos,
-                                    datetime.now(URUGUAY), current_user.id)
+    try:
+        # El enlace se mira antes de tocar nada: si es un link de afuera, 422 con el porqué.
+        estado = await escuadron.avisar(db, integrante, body.estado, body.que_hace, body.minutos,
+                                        escuadron.hora_de_ahora(), current_user.id,
+                                        entrega=body.entrega, enlace=body.enlace, alerta=body.alerta)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
     return _como_json(integrante, estado)
+
+
+@router.get("/archivo")
+async def archivo(
+    tipo: Literal["todo", "pr", "correo", "commit"] = "todo",
+    q: str = Query("", max_length=100),
+    pagina: int = Query(1, ge=1, le=1_000),
+    current_user: User = Depends(PUEDE_ENTRAR),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """La biblioteca: una página del archivo del Escuadrón, de lo más nuevo a
+    lo más viejo (`q` busca en el título y el texto). Si pasó la media hora,
+    se pone al día de fondo; la primera vez (vacía), se espera."""
+    ve = escuadron_archivo.ve_correos(current_user)
+    if escuadron_archivo.toca_ponerse_al_dia():
+        if await escuadron_archivo.total(db, True) == 0:
+            # Se suelta la conexión del pedido mientras espera a GitHub.
+            await db.commit()
+            await escuadron_archivo.ponerse_al_dia()
+        else:
+            escuadron_archivo.ponerse_al_dia_de_fondo()
+    return await escuadron_archivo.listar(db, tipo=tipo, q=q, pagina=pagina, ve=ve)
+
+
+@router.get("/archivo/item")
+async def archivo_item(
+    clave: str = Query(..., min_length=3, max_length=120),
+    current_user: User = Depends(PUEDE_ENTRAR),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Una cosa de la biblioteca con su texto entero (de un PR, con sus
+    cambios y sus mails)."""
+    encontrado = await escuadron_archivo.item(db, clave, escuadron_archivo.ve_correos(current_user))
+    if encontrado is None:
+        raise HTTPException(status_code=404, detail=NO_ESTA_EN_EL_ARCHIVO)
+    return encontrado
 
 
 @router.post("/{agente}/hablar")
@@ -190,7 +249,7 @@ async def hablar(
     if tope_de_busquedas > 0 and escuadron.con_busqueda():
         restantes = tope_de_busquedas - await escuadron.busquedas_de_hoy(db, current_user.id)
     herramientas = escuadron.herramientas(restantes)
-    ahora = datetime.now(URUGUAY)
+    ahora = escuadron.hora_de_ahora()
     estados = await escuadron.leer_estados(db, ahora)
     system = escuadron.system(
         integrante, current_user, ahora, secciones,

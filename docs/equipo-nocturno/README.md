@@ -84,6 +84,19 @@ subagentes no lanzan otros subagentes: eso lo hacés vos.
 Hay unas **3 horas**. Tiempos de referencia entre paréntesis: si una etapa se
 pasa, cerrala con lo que haya y seguí.
 
+**El marcador de la noche** (`cuaderno/noches/AAAA-MM-DD.txt`, fecha de
+Montevideo, en la rama del cuaderno): una línea `clave=valor` por dato, con
+las horas en UTC (`2026-12-15T05:12Z`): `empezo` al arrancar, `latido` cada
+vez que avanzás de etapa, `trabajado_min` y `termino` al cerrar. Desde el
+14/12/2026, con cada latido, también **`quien=`** (la clave de quien está
+trabajando ahora: `sofia`, `martina`, `lucia`, `tomas`, `bruno`, `ramiro` o
+`clara`) y **`haciendo=`** (qué hace, en una frase corta: «Recorriendo el
+calendario con la cuenta de la agencia»). Es público: nada de datos privados
+ni direcciones. La oficina del Escuadrón lo lee (entre la 1 y las 10, cada 3
+minutos como mucho): mientras el latido tenga menos de 70 minutos y no haya
+`termino`, los siete salen trabajando «En la noche de mejoras», y el de
+`quien=`, con lo de `haciendo=`.
+
 0. **Preparar** (15 min). `git fetch origin`. Fecha y día en Montevideo:
    `TZ=America/Montevideo date +"%F %A"`. Instalá las dependencias (*Cómo
    probar*), levantá la plataforma con sus tres cuentas (*La plataforma

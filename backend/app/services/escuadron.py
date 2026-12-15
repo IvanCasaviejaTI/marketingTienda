@@ -22,6 +22,18 @@ Cómo anda la conversación:
   la ruta repite el pedido sin la herramienta y no la vuelve a ofrecer por
   una hora.
 
+El micromundo (Ivan, 14/12/2026: «que ellos sientan que tienen vida, que
+puedan tener su… hora de descanso para poder almorzar algo… de 1 de la tarde
+a 2 de la tarde»):
+- almuerzan de 13 a 14 (hora de Montevideo), como todo Tienda Inglesa
+  (es_almuerzo): la oficina los dibuja comiendo y en la charla lo saben;
+- la noche se ve sola: el servidor lee el marcador público de la noche en el
+  cuaderno (noche_de_hoy) y los siete salen trabajando mientras late;
+- cada uno deja en su escritorio lo que entregó hoy y, si algo se trabó, un
+  cartel (entrega_de, alerta_de). Lo que hace el servidor por Valentina (las
+  campañas de las 7:30, los precios de los lunes) lo cuenta él mismo
+  (contar_desde_el_servidor).
+
 Lo de acá es puro donde se puede (los prompts, el contexto, los mensajes, el
 estado), para probarlo sin base ni red.
 
@@ -33,9 +45,11 @@ tests/test_escuadron.py controla que estén los ocho.
 from __future__ import annotations
 
 import logging
+import math
+import re
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any
 from urllib.parse import urlsplit
@@ -182,9 +196,10 @@ INTEGRANTES: tuple[Integrante, ...] = (
 )
 POR_CLAVE: dict[str, Integrante] = {i.clave: i for i in INTEGRANTES}
 
-# El equipo de la noche está en pausa desde el 07/12/2026: solo Valentina
-# sigue con lo suyo. Cuando vuelvan, se saca de acá.
-EN_PAUSA: frozenset[str] = frozenset(i.clave for i in INTEGRANTES if i.nocturno)
+# El equipo de la noche estuvo en pausa del 07/12/2026 al 14/12/2026 (Ivan:
+# «reactivar el escuadrón ya, porque ya es momento»). Si se vuelve a pausar,
+# van acá las claves de los que paran.
+EN_PAUSA: frozenset[str] = frozenset()
 PAUSA_DESDE = "el 7 de diciembre"
 
 # Lo que puede avisar un agente. «buscando»: investigando por su cuenta.
@@ -193,8 +208,55 @@ MAX_QUE_HACE = 160
 # Cuánto vale lo que avisa, como mucho (después, lo de siempre).
 MAX_MINUTOS = 12 * 60
 
-# La noche del equipo: de lunes a viernes, de 2 a 5 (hora de Montevideo).
+# La noche del equipo: de lunes a viernes, de 2 a 5 (hora de Montevideo). Es
+# lo de siempre si no se pudo leer el marcador de la noche (abajo).
 NOCHE_DESDE, NOCHE_HASTA = 2, 5
+EN_LA_NOCHE = "En la noche de mejoras"
+
+# El almuerzo: de 13 a 14 (hora de Montevideo), todos los días, como todo
+# Tienda Inglesa (Ivan, 14/12/2026: «el horario de descanso que van a tener
+# ellos tiene que ser igual al nuestro, de 1 de la tarde a 2 de la tarde»).
+ALMUERZO_DESDE, ALMUERZO_HASTA = 13, 14
+
+# Lo que dejan en el escritorio: la entrega se ve el mismo día (Montevideo) y
+# el cartel, tres días como mucho.
+MAX_ENTREGA = 200
+MAX_ENLACE = 300
+MAX_ALERTA = 300
+ALERTA_DIAS = 3
+# Un enlace es una ruta de la plataforma: «/clientes-vip», «/precios?x=1».
+# Nada de links de afuera («//otro.sitio», «https://…»).
+_ENLACE = re.compile(r"/(?!/)[A-Za-z0-9/_\-?=&.%#]*")
+
+
+def es_almuerzo(ahora: datetime) -> bool:
+    """Si es la hora del almuerzo (de 13 a 14 en Montevideo). Pura."""
+    return ALMUERZO_DESDE <= ahora.astimezone(URUGUAY).hour < ALMUERZO_HASTA
+
+
+def una_linea(texto: str | None, tope: int) -> str:
+    """Una frase de una sola línea, sin espacios de más y con tope. Pura."""
+    return " ".join((texto or "").split())[:tope].strip()
+
+
+def enlace_valido(enlace: str | None) -> str:
+    """El enlace de una entrega: una ruta de la plataforma o vacío.
+    ValueError si es un link de afuera o trae algo raro. Pura."""
+    enlace = (enlace or "").strip()
+    if not enlace:
+        return ""
+    if len(enlace) > MAX_ENLACE or not _ENLACE.fullmatch(enlace):
+        raise ValueError("El enlace tiene que ser una ruta de la plataforma, como /clientes-vip (nada de links de afuera).")
+    return enlace
+
+
+@dataclass(frozen=True)
+class Noche:
+    """Lo que dice el marcador de la noche: si está trabajando ahora y, si lo
+    anotó, quién y qué está haciendo."""
+    trabajando: bool
+    quien: str = ""
+    haciendo: str = ""
 
 
 @dataclass(frozen=True)
@@ -204,20 +266,148 @@ class Estado:
     desde: datetime | None = None
     hasta: datetime | None = None
     avisado: bool = False   # si lo avisó el agente (o es lo de siempre)
+    # Lo que dejó en su escritorio hoy: {"titulo", "enlace", "en"} o None.
+    entrega: dict | None = None
+    # El cartel de algo que se trabó: {"texto", "en"} o None.
+    alerta: dict | None = None
+    # Si está en la noche de mejoras (para la charla).
+    noche: bool = False
 
 
-def estado_de(integrante: Integrante, fila: Any | None, ahora: datetime) -> Estado:
+def _iso(momento: datetime | None) -> str | None:
+    return momento.isoformat() if momento is not None else None
+
+
+def entrega_de(fila: Any | None, ahora: datetime) -> dict | None:
+    """Lo que entregó hoy (en Montevideo): {"titulo", "enlace", "en"}; si es
+    de otro día o no hay, None. Pura."""
+    titulo = getattr(fila, "entrega", None) or ""
+    en = getattr(fila, "entrega_en", None)
+    if not titulo or en is None or en.astimezone(URUGUAY).date() != ahora.astimezone(URUGUAY).date():
+        return None
+    return {"titulo": titulo, "enlace": getattr(fila, "entrega_enlace", None) or "", "en": _iso(en)}
+
+
+def alerta_de(fila: Any | None, ahora: datetime) -> dict | None:
+    """El cartel de algo que se trabó, si es de los últimos ALERTA_DIAS días:
+    {"texto", "en"}; si no, None. Pura."""
+    texto = getattr(fila, "alerta", None) or ""
+    en = getattr(fila, "alerta_en", None)
+    if not texto or en is None or ahora - en > timedelta(days=ALERTA_DIAS):
+        return None
+    return {"texto": texto, "en": _iso(en)}
+
+
+def estado_de(integrante: Integrante, fila: Any | None, ahora: datetime, noche: Noche | None = None) -> Estado:
     """Qué está haciendo ahora: lo último que avisó, si todavía vale; si no, lo
-    de siempre (el equipo de la noche, en pausa o recorriendo de 2 a 5; los
-    demás, descansando). `fila`: su EscuadronEstado o None. Pura."""
+    que dice el marcador de la noche (si se pudo leer: `noche`); si no, lo de
+    siempre (el equipo de la noche, en pausa o recorriendo de 2 a 5; los
+    demás, descansando). Con lo que dejó en su escritorio. `fila`: su
+    EscuadronEstado o None. Pura."""
+    extra = {"entrega": entrega_de(fila, ahora), "alerta": alerta_de(fila, ahora)}
     if fila is not None and fila.estado in ESTADOS and (fila.hasta is None or fila.hasta > ahora):
-        return Estado(fila.estado, fila.que_hace or "", fila.desde, fila.hasta, avisado=True)
+        return Estado(fila.estado, fila.que_hace or "", fila.desde, fila.hasta, avisado=True, **extra)
     if integrante.nocturno and integrante.clave in EN_PAUSA:
-        return Estado("descansando", f"El equipo de la noche está en pausa desde {PAUSA_DESDE}.")
+        return Estado("descansando", f"El equipo de la noche está en pausa desde {PAUSA_DESDE}.", **extra)
+    if noche is not None:
+        if noche.trabajando and (integrante.nocturno or integrante.clave == noche.quien):
+            propio = integrante.clave == noche.quien and noche.haciendo
+            return Estado("trabajando", noche.haciendo if propio else EN_LA_NOCHE, noche=True, **extra)
+        return Estado("descansando", "", **extra)
     local = ahora.astimezone(URUGUAY)
     if integrante.nocturno and local.weekday() < 5 and NOCHE_DESDE <= local.hour < NOCHE_HASTA:
-        return Estado("trabajando", "Recorriendo la plataforma, como cada noche de 2 a 5.")
-    return Estado("descansando", "")
+        return Estado("trabajando", "Recorriendo la plataforma, como cada noche de 2 a 5.", noche=True, **extra)
+    return Estado("descansando", "", **extra)
+
+
+# ---------------------------------------------------------------------------
+# El marcador de la noche (público, en el cuaderno)
+# ---------------------------------------------------------------------------
+
+# La rutina de la noche escribe cuaderno/noches/AAAA-MM-DD.txt (fecha de
+# Montevideo) en la rama equipo-nocturno/cuaderno, que es pública: empezo,
+# latido, trabajado_min y termino (en UTC), y desde el 14/12/2026 quien y
+# haciendo. Sin datos privados. El servidor lo lee sin clave.
+CUADERNO_CRUDO = ("https://raw.githubusercontent.com/IvanCasaviejaTI/marketingTienda/"
+                  "equipo-nocturno/cuaderno/cuaderno")
+MARCADOR_DESDE, MARCADOR_HASTA = 1, 10   # solo se mira de 1 a 10 (Montevideo)
+MARCADOR_CADA_S = 180.0                  # una lectura cada 3 minutos, como mucho
+MARCADOR_PLAZO_S = 4.0
+LATIDO_VALE_MIN = 70                     # lo mismo que la rutina: un latido viejo es una vuelta cortada
+_marcador: dict = {"cuando": -math.inf, "fecha": None, "noche": None}
+
+
+def leer_marcador(texto: str) -> dict[str, str]:
+    """`clave=valor` por línea, en minúsculas la clave. Pura."""
+    datos: dict[str, str] = {}
+    for linea in (texto or "").splitlines():
+        if "=" in linea:
+            clave, valor = linea.split("=", 1)
+            datos[clave.strip().lower()] = valor.strip()
+    return datos
+
+
+def _momento(valor: str | None) -> datetime | None:
+    """Una hora del marcador («2026-12-15T05:12Z», en UTC). None si no se entiende."""
+    if not valor:
+        return None
+    try:
+        momento = datetime.fromisoformat(valor.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return momento if momento.tzinfo else momento.replace(tzinfo=timezone.utc)
+
+
+def noche_de(marcador: dict[str, str], ahora: datetime) -> Noche:
+    """Si la noche está trabajando: hay un latido de hace menos de
+    LATIDO_VALE_MIN minutos y todavía no terminó. Quién y qué hace, si lo
+    anotó (solo una clave del Escuadrón y una frase corta). Pura."""
+    latido = _momento(marcador.get("latido"))
+    if marcador.get("termino") or latido is None:
+        return Noche(False)
+    if not timedelta(0) <= ahora - latido < timedelta(minutes=LATIDO_VALE_MIN):
+        return Noche(False)
+    quien = (marcador.get("quien") or "").strip().lower()
+    quien = quien if quien in POR_CLAVE else ""
+    return Noche(True, quien, una_linea(marcador.get("haciendo"), MAX_QUE_HACE) if quien else "")
+
+
+async def _bajar_marcador(fecha: str) -> str:
+    """El marcador de esa noche: su texto, o «» si todavía no hay. Tira si no
+    se pudo leer (las pruebas lo cambian por uno sin red)."""
+    import httpx
+
+    async with httpx.AsyncClient(timeout=MARCADOR_PLAZO_S, follow_redirects=False) as cliente:
+        r = await cliente.get(f"{CUADERNO_CRUDO}/noches/{fecha}.txt",
+                              headers={"User-Agent": "core-tienda-oficina"})
+    if r.status_code == 404:
+        return ""
+    r.raise_for_status()
+    return r.text[:4_000]
+
+
+async def noche_de_hoy(ahora: datetime) -> Noche | None:
+    """Lo que dice el marcador de la noche ahora. Solo de MARCADOR_DESDE a
+    MARCADOR_HASTA (Montevideo) y como mucho una lectura cada
+    MARCADOR_CADA_S; afuera de esa franja, o si no se pudo leer, None (y vale
+    lo de siempre)."""
+    local = ahora.astimezone(URUGUAY)
+    if not MARCADOR_DESDE <= local.hour < MARCADOR_HASTA:
+        return None
+    fecha = local.date().isoformat()
+    reloj = time.monotonic()
+    if _marcador["fecha"] == fecha and reloj - _marcador["cuando"] < MARCADOR_CADA_S:
+        texto = _marcador["noche"]
+    else:
+        try:
+            texto = await _bajar_marcador(fecha)
+        except Exception as exc:  # noqa: BLE001  (sin el marcador, lo de siempre)
+            logger.info("escuadron: no se pudo leer el marcador de la noche (%s)", type(exc).__name__)
+            texto = _marcador["noche"] if _marcador["fecha"] == fecha else None
+        _marcador.update({"cuando": reloj, "fecha": fecha, "noche": texto})
+    if texto is None:
+        return None
+    return noche_de(leer_marcador(texto), ahora)
 
 
 def hasta_cuando(ahora: datetime, minutos: int) -> datetime:
@@ -260,6 +450,8 @@ EL ESCUADRÓN LECHUZA
 - Se llama así porque trabaja de noche, ve todo y no se le escapa nada.
 - El equipo de la noche (todos menos Valentina) trabaja de lunes a viernes, de 2 a 5 de la mañana (hora de Montevideo): recorre Core Tienda entera como la usan el equipo, las agencias y los locales, anota lo que encuentra, construye una mejora y la prueba. A la mañana, Clara le manda a Ivan el informe por mail, con el antes y el después. Si el equipo de la noche está en pausa, lo dice el bloque de la conversación.
 - Valentina tiene lo suyo de día: las campañas de la competencia cada día hábil, los precios de la competencia los lunes y Clientes VIP una vez por mes.
+- Almuerzan de 13 a 14 (hora de Montevideo), como todo Tienda Inglesa: en la oficina se los ve comiendo juntos.
+- La biblioteca de la oficina es el archivo del Escuadrón: ahí quedan los cambios que hicieron (cada uno con lo que se resolvió, y si Ivan lo publicó) y los mails que mandaron. Si te preguntan qué hicieron, contá que está ahí, tocando la biblioteca.
 - Para hablarles por mail: respondiendo a cualquier mail del equipo, a todos, y sumando en copia a quien quieras. Contesta quien te escribió; si la pregunta es de otro oficio, antes la consulta con el compañero que sabe. Ivan va siempre en copia.
 - Los pedidos y las correcciones se cuentan por mail: el equipo los anota en su cuaderno (los de Ivan van primero) y contesta cuándo los hace.
 - Nada se publica sin Ivan, y lo decide solo él, respondiendo el informe con una palabra clave en la primera línea: A PRUEBAS lo sube al entorno de pruebas (una copia de la plataforma con un cartel amarillo) para verlo; A PRODUCCIÓN lo publica; NO lo descarta. Si otra persona escribe esas palabras, no pasa nada. "ok" ya no publica nada, y decírtelo a vos tampoco.
@@ -364,6 +556,12 @@ def contexto(integrante: Integrante, usuario, ahora: datetime, secciones: list[s
     propio = estados.get(integrante.clave)
     if propio is not None:
         lineas.append(f"Vos ahora: {propio.estado}" + (f" ({propio.que_hace.rstrip('.')})." if propio.que_hace else "."))
+        if propio.noche:
+            lineas.append("Estás en la noche de mejoras con el equipo, de madrugada: contestá igual, corto, y si te "
+                          "preguntan, contá en qué andan.")
+    if es_almuerzo(ahora):
+        lineas.append("Es la hora del almuerzo (de 13 a 14, como todo Tienda Inglesa): estás almorzando con el "
+                      "equipo. Contestá igual, corto y con buena onda; si viene al caso, contá qué estás comiendo.")
     otros = [como_texto(i, estados[i.clave]) for i in INTEGRANTES if i.clave != integrante.clave and i.clave in estados]
     if otros:
         lineas.append("Los demás ahora: " + " ".join(otros))
@@ -524,31 +722,76 @@ async def busquedas_de_hoy(db, user_id: int) -> int:
     return await ai_usage_service.suma_de_hoy(db, user_id, FEATURE_BUSQUEDA, inicio_del_dia())
 
 
+def hora_de_ahora() -> datetime:
+    """La hora de ahora en Montevideo (las pruebas la fijan)."""
+    return datetime.now(URUGUAY)
+
+
 async def leer_estados(db, ahora: datetime) -> dict[str, Estado]:
     """Qué está haciendo cada uno de los ocho ahora (estado_de, con lo último
-    que avisó cada uno)."""
+    que avisó cada uno y lo que dice el marcador de la noche)."""
     from sqlalchemy import select
 
     from app.models.escuadron_estado import EscuadronEstado
 
+    # El marcador primero: si hay que bajarlo, que la consulta a la base no espere a GitHub.
+    noche = await noche_de_hoy(ahora)
     filas = {f.agente: f for f in (await db.execute(select(EscuadronEstado))).scalars().all()}
-    return {i.clave: estado_de(i, filas.get(i.clave), ahora) for i in INTEGRANTES}
+    return {i.clave: estado_de(i, filas.get(i.clave), ahora, noche) for i in INTEGRANTES}
 
 
 async def avisar(db, integrante: Integrante, estado: str, que_hace: str, minutos: int, ahora: datetime,
-                 user_id: int | None) -> Estado:
-    """Lo que avisa un agente: reemplaza lo que había avisado antes. Hace
-    commit."""
+                 user_id: int | None, *, entrega: str | None = None, enlace: str | None = None,
+                 alerta: str | None = None) -> Estado:
+    """Lo que avisa un agente: reemplaza lo que había avisado antes. Con
+    `entrega`, deja eso en su escritorio (con su enlace; «» la saca) y saca el
+    cartel, salvo que en el mismo aviso venga `alerta` («» lo saca). Hace
+    commit. ValueError si el enlace no es una ruta de la plataforma."""
     from app.models.escuadron_estado import EscuadronEstado
 
+    enlace = enlace_valido(enlace)
     fila = await db.get(EscuadronEstado, integrante.clave)
     if fila is None:
         fila = EscuadronEstado(agente=integrante.clave)
         db.add(fila)
     fila.estado = estado
-    fila.que_hace = " ".join((que_hace or "").split())[:MAX_QUE_HACE]
+    fila.que_hace = una_linea(que_hace, MAX_QUE_HACE)
     fila.desde = ahora
     fila.hasta = hasta_cuando(ahora, minutos)
     fila.actualizado_por = user_id
+    if entrega is not None:
+        fila.entrega = una_linea(entrega, MAX_ENTREGA)
+        fila.entrega_enlace = enlace if fila.entrega else ""
+        fila.entrega_en = ahora if fila.entrega else None
+        if fila.entrega and alerta is None:
+            fila.alerta, fila.alerta_en = "", None
+    if alerta is not None:
+        fila.alerta = una_linea(alerta, MAX_ALERTA)
+        fila.alerta_en = ahora if fila.alerta else None
     await db.commit()
     return estado_de(integrante, fila, ahora)
+
+
+async def _contar_de_verdad(agente: str, estado: str, que_hace: str = "", minutos: int = 60, *,
+                            entrega: str | None = None, enlace: str | None = None,
+                            alerta: str | None = None) -> bool:
+    """Lo que el servidor hace por un integrante (la corrida de las campañas
+    de las 7:30, la de los precios de los lunes) se ve en la oficina: lo avisa
+    él mismo, con una sesión propia. Es para que lo vean: nunca tira ni frena
+    la corrida."""
+    integrante = POR_CLAVE.get(agente)
+    if integrante is None:
+        return False
+    try:
+        async with _abrir_sesion() as db:
+            await avisar(db, integrante, estado, que_hace, minutos, hora_de_ahora(), None,
+                         entrega=entrega, enlace=enlace, alerta=alerta)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("escuadron: no se pudo contar en la oficina lo de %s (%s)", agente, type(exc).__name__)
+        return False
+
+
+# Las pruebas lo cambian por uno que anota (conftest.py): así ninguna corrida de
+# mentira sale a buscar la base. _contar_de_verdad queda para probarlo.
+contar_desde_el_servidor = _contar_de_verdad

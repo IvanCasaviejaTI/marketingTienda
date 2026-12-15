@@ -193,6 +193,12 @@ class Settings(BaseSettings):
     # contestan sin buscar. 20 son US$0,20 más los tokens de los resultados:
     # menos de US$1. 0 = sin tope.
     ESCUADRON_BUSQUEDAS_POR_DIA: int = 20
+    # La biblioteca de la oficina (el archivo del Escuadrón, 14/12/2026) lee
+    # los PR de la API de GitHub sin clave: el repo es público, y sin clave
+    # GitHub deja 60 pedidos por hora por dirección de internet (compartida
+    # en Render). Opcional: un token de solo lectura, sin ningún permiso, lo
+    # sube a 5.000. Vacío anda igual, más despacio.
+    ESCUADRON_GITHUB_TOKEN: str = ""
     # Un modelo propio y no MODELO_IA: acá todo depende de LEER la imagen
     # (letra chica de legales, una tilde, un precio), y la guía de Anthropic
     # recomienda Opus 5.5 para visión: lee imágenes con más precisión que

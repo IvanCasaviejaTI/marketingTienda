@@ -15,6 +15,9 @@ FarmaShop y Botiga le contestan 403 a esas IP (desde el servidor contestan bien)
   se toca.
 - Valentina lo baja con su cuenta (permiso `precios_semana.leer`, rutas en
   app/api/routes/precios_semana.py) y a las 7 manda el mail a pricing.
+- En la oficina del Escuadrón se ve (14/12/2026): mientras corre, Valentina está trabajando; al
+  terminar deja en su escritorio lo que bajó y, si alguna cadena no salió completa, un cartel
+  (oficina_al_terminar). Contarlo nunca frena ni rompe la corrida.
 
 Si a esa hora el servidor no estaba, corre apenas vuelve (ese lunes). Si se reinició en medio de la
 corrida (un deploy), vuelve a correr una vez; si se corta de nuevo, no insiste (no sea que la
@@ -220,6 +223,48 @@ async def correr_proceso(fecha: str, tope: float | None = None, intento: int = 1
     return final
 
 
+# --------------------------------------------------------------------------- en la oficina
+
+# Lo del veredicto que no es para un cartel: salió, o ya se sabe por qué no (CONOCIDOS), o se corrió
+# con tope de páginas para probar.
+SIN_CARTEL = ("COMPLETA", "YA CONOCIDO", "LIMITADA")
+
+
+def oficina_al_empezar() -> dict:
+    """Valentina, trabajando mientras corre (como mucho, el tope de la corrida)."""
+    from app.services import escuadron  # noqa: PLC0415
+
+    return {"estado": "trabajando", "que_hace": "Bajando los precios de la competencia de la semana",
+            "minutos": max(1, min(tope_s() // 60, escuadron.MAX_MINUTOS))}
+
+
+def oficina_al_terminar(final: dict) -> dict:
+    """Lo que Valentina deja en su escritorio cuando termina la corrida de los lunes: lo que bajó
+    (no hay una pantalla de los precios de la semana: el enlace va vacío) y, si alguna cadena no salió
+    completa por algo que no se sabe (HAY QUE ARREGLAR, NO CORRIÓ, NO ES DEL CÓDIGO), el cartel con
+    cuáles. Si falló, solo el cartel. Pura."""
+    if final.get("estado") != "terminada":
+        error = str(final.get("error") or "no terminó")
+        return {"estado": "descansando", "que_hace": "", "minutos": 1,
+                "alerta": f"Los precios de la semana no se pudieron bajar: {error}"}
+    total = final.get("total_productos")
+    cuanto = f": {total:,} productos".replace(",", ".") if isinstance(total, int) and total > 0 else ""
+    faltan = [str(c) for c, r in (final.get("resultados") or {}).items() if c and r not in SIN_CARTEL]
+    return {"estado": "descansando", "que_hace": "", "minutos": 1,
+            "entrega": f"Bajé los precios de la competencia de la semana{cuanto}", "enlace": "",
+            "alerta": f"No salieron completas: {', '.join(faltan)}" if faltan else ""}
+
+
+async def _a_la_oficina(datos) -> None:
+    """Lo cuenta en la oficina del Escuadrón, como Valentina. Nunca frena la corrida."""
+    try:
+        from app.services import escuadron  # noqa: PLC0415
+
+        await escuadron.contar_desde_el_servidor("valentina", **(datos() if callable(datos) else datos))
+    except Exception as e:  # noqa: BLE001
+        logger.info("precios_semana: no se pudo contar en la oficina (%s)", type(e).__name__)
+
+
 async def correr(fecha: str, por: str, intento: int = 1) -> dict:
     """Una corrida (una por vez en este proceso, y nunca junto con la de las campañas)."""
     if _en_curso:
@@ -230,6 +275,7 @@ async def correr(fecha: str, por: str, intento: int = 1) -> dict:
     _en_curso.update({"fecha": fecha, "inicio": datetime.now(_UY).isoformat(timespec="seconds"), "por": por})
     try:
         logger.info("precios_semana: corrida del %s (%s)", fecha, por)
+        await _a_la_oficina(oficina_al_empezar)
         # De a un trabajo pesado por vez en el servidor (app/core/aparte.py): si
         # justo corre una tanda del chequeo diario, espera a que termine.
         from app.core import aparte  # noqa: PLC0415
@@ -237,6 +283,7 @@ async def correr(fecha: str, por: str, intento: int = 1) -> dict:
         async with aparte.turno("los precios de la semana"):
             final = await correr_proceso(fecha, intento=intento)
         logger.info("precios_semana: corrida del %s %s %s", fecha, final.get("estado"), final.get("error") or "")
+        await _a_la_oficina(oficina_al_terminar(final))
         return final
     except Exception as e:  # noqa: BLE001
         logger.error("precios_semana: la corrida del %s no se pudo lanzar: %s", fecha, type(e).__name__)
@@ -245,6 +292,7 @@ async def correr(fecha: str, por: str, intento: int = 1) -> dict:
             await asyncio.to_thread(guardar_estado, fecha, final)
         except Exception:  # noqa: BLE001
             pass
+        await _a_la_oficina(oficina_al_terminar(final))
         return final
     finally:
         _en_curso.clear()

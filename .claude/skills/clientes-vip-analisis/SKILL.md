@@ -101,13 +101,17 @@ Mínimo, todos los meses:
 2. **El informe** (Markdown) → `python3 $V publicar --mes AAAA-MM --informe
    $S/informe.md --prediccion $S/prediccion.json`. La predicción es un JSON con
    `mes` (el que viene), `venta`, `desde`, `hasta`, `margen_error` (%),
-   `contra_anio_anterior` (%) y `como` (una frase).
+   `contra_anio_anterior` (%) y `como` (una frase). Si sale bien, en tu
+   escritorio de la oficina queda «El informe de Clientes VIP» (lo hace el
+   script, sin ningún dato de los clientes).
 3. **El mail**, a las direcciones permitidas de tu rutina:
    `CORREO_RESPONDER_A=<tu casilla> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar
    --para <...> --permitidos <...> --asunto "📈 Clientes VIP · <mes año>"
-   --cuerpo $S/mail.md --nombre Valentina` (las dos variables en la misma
-   línea: no quedan de un comando al otro). Ivan va siempre en copia, y con
+   --cuerpo $S/mail.md --nombre Valentina --privado` (las dos variables en la
+   misma línea: no quedan de un comando al otro). Ivan va siempre en copia, y con
    `--permitidos` el script no manda nada si un destinatario no tiene acceso.
+   `--privado` va siempre: los mails de Clientes VIP no se guardan en el
+   archivo del Escuadrón (la biblioteca de la oficina).
    El mail es más corto que el informe; al final, el link al tablero.
 4. **La memoria:** anotá lo que aprendiste de los datos o de la investigación
    que sirva para los meses que vienen (`anotar`), con la fuente.
@@ -157,7 +161,8 @@ Para cada mail de `leer`:
 4. **Contestá con criterio**, a todos los del hilo que tengan acceso:
    `CORREO_RESPONDER_A=<tu casilla> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C responder
    --a <id> --cuerpo $S/respuesta.md --nombre Valentina --permitidos <...>
-   --procesados $S/procesados.txt`.
+   --procesados $S/procesados.txt --privado` (`--privado` siempre, como el
+   mail del informe).
    - Si tiene razón: «es verdad, lo corroboré: …» y qué cambia.
    - Si no cierra: «pará, esto no cierra porque…», con los números, y qué
      dato te haría cambiar de opinión.

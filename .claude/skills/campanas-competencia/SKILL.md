@@ -223,6 +223,16 @@ CORREO_RESPONDER_A=<casilla de campañas> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C
   --adjunto $S/campanas_$F.xlsx
 ```
 
+Ya mandado, que se vea en tu escritorio de la oficina (si el chequeo salió
+con 1, con el cartel de lo que falta, en una frase y sin el detalle técnico):
+
+```bash
+$P entregar                                  # «Mandé las campañas de hoy a marketing»
+$P entregar --alerta "No se pudo leer Ta-Ta"  # si faltó algo
+```
+
+No frena nada: si la oficina no lo toma, seguí.
+
 Con `--permitidos`, si un destinatario no está en la lista de la rutina, el
 script no manda nada. El pie con las palabras clave lo agrega el script: en
 este hilo no hay PR, así que **A PRUEBAS**, **A PRODUCCIÓN** o **NO** no

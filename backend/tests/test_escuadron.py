@@ -10,8 +10,11 @@ verdad:
   las palabras clave de Ivan, que son inteligencia artificial y que no tienen
   ninguna dirección de mail.
 - Qué está haciendo cada uno: lo que avisó (mientras vale) o lo de siempre.
-  Hoy, los siete de la noche descansan (en pausa) y Valentina también, salvo
-  cuando avisa que trabaja.
+  Desde el 14/12/2026 el equipo de la noche volvió: trabaja mientras late el
+  marcador de la noche (o de 2 a 5, si no se puede leer); a la tarde
+  descansan todos, salvo lo que avisen. Lo del micromundo (lo que entregan,
+  el cartel, el almuerzo, la noche y la biblioteca) está en
+  test_escuadron_micromundo.py.
 - La caché no se rompe: el bloque grande de cada uno es igual para todos,
   todos los días.
 - El contexto de cada conversación y los mensajes que viajan.
@@ -40,11 +43,10 @@ RAIZ = pathlib.Path(__file__).resolve().parents[2]
 AHORA = datetime(2026, 12, 2, 18, 40, tzinfo=timezone.utc)  # miércoles, 15:40 en Montevideo
 MAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 HABLAR = "/escuadron/sofia/hablar"
-PAUSA = "El equipo de la noche está en pausa desde el 7 de diciembre."
 
 SOFIA = escuadron.POR_CLAVE["sofia"]
 VALENTINA = escuadron.POR_CLAVE["valentina"]
-# Lo de siempre a esa hora (nadie avisó nada): hoy, los siete de la noche en pausa.
+# Lo de siempre a esa hora (nadie avisó nada): un miércoles a la tarde, todos descansando.
 ESTADOS = {i.clave: escuadron.estado_de(i, None, AHORA) for i in escuadron.INTEGRANTES}
 
 
@@ -255,8 +257,8 @@ def test_el_contexto_dice_el_dia_la_hora_quien_habla_y_que_hace_cada_uno():
     texto = escuadron.contexto(SOFIA, ANA, AHORA, ["Cómo moverte por la plataforma", "El calendario"], True, ESTADOS)
     assert texto.startswith("Hoy es miércoles 02/12/2026 y son las 15:40 en Uruguay (hora de Montevideo).")
     assert "Te habla Ana Tienda." in texto
-    assert f"Vos ahora: descansando ({PAUSA.rstrip('.')})." in texto
-    assert f"Los demás ahora: Martina: descansando ({PAUSA.rstrip('.')})." in texto
+    assert "Vos ahora: descansando." in texto
+    assert "Los demás ahora: Martina: descansando." in texto
     assert "Sofía:" not in texto  # ella no está entre los demás
     assert "Valentina: descansando." in texto
     assert "De la guía, puede usar: Cómo moverte por la plataforma; El calendario." in texto
@@ -328,7 +330,10 @@ class _ApiQueNoSeLlama:
         raise AssertionError("No tenía que llamar a la IA")
 
 
-def _app(usuario, monkeypatch, api=None, *, usados=0, busquedas=0, filas=None):
+def _app(usuario, monkeypatch, api=None, *, usados=0, busquedas=0, filas=None, ahora=AHORA, archivo=(5, 3)):
+    """La API con una base de mentira, el reloj en `ahora` (por defecto, un
+    miércoles a las 15:40 en Montevideo) y la biblioteca con `archivo` cosas
+    (las que ve el equipo de Tienda Inglesa, las que ve un local)."""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from slowapi import _rate_limit_exceeded_handler
@@ -339,7 +344,7 @@ def _app(usuario, monkeypatch, api=None, *, usados=0, busquedas=0, filas=None):
     from app.core.database import get_db
     from app.core.deps import get_current_user
     from app.core.rate_limit import limiter
-    from app.services import ia_cliente
+    from app.services import escuadron_archivo, ia_cliente
 
     registrados: list = []
     consultas: list = []
@@ -392,6 +397,12 @@ def _app(usuario, monkeypatch, api=None, *, usados=0, busquedas=0, filas=None):
     monkeypatch.setattr(escuadron, "_busqueda_apagada_hasta", 0.0)
     monkeypatch.setattr(ia_cliente, "cliente_anthropic", cliente_de_la_ia)
     monkeypatch.setattr(escuadron, "registrar_uso", registrar)
+    monkeypatch.setattr(escuadron, "hora_de_ahora", lambda: ahora)
+
+    async def total(_db, ve):
+        return archivo[0] if ve else archivo[1]
+
+    monkeypatch.setattr(escuadron_archivo, "total", total)
     limiter.reset()
     app = FastAPI()
     app.state.limiter = limiter
@@ -427,36 +438,36 @@ def test_sin_el_permiso_no_entra_ni_les_habla(monkeypatch):
 
 
 def test_la_oficina_con_los_ocho_y_lo_que_hace_cada_uno(monkeypatch):
-    """Hoy, con el equipo de la noche en pausa y sin que nadie haya avisado
-    nada: los ocho descansando. Entra quien tiene el permiso y el superadmin."""
+    """Un miércoles a la tarde, sin que nadie haya avisado nada: los ocho
+    descansando, sin entregas ni carteles, y no es la hora del almuerzo.
+    Entra quien tiene el permiso y el superadmin."""
     for quien in (ANA, JEFA):
         oficina = _oficina(_app(quien, monkeypatch))
         assert oficina["chat"] == {"activo": True, "tope_por_dia": 150, "usados_hoy": 0, "busqueda_web": True}
+        assert (oficina["almuerzo"], oficina["archivo_total"]) == (False, 5)
         integrantes = oficina["integrantes"]
         assert [i["clave"] for i in integrantes] == [i.clave for i in escuadron.INTEGRANTES]
         assert integrantes[0] == {
             "clave": "sofia", "nombre": "Sofía", "oficio": "analista", "que_hace_en_el_equipo": SOFIA.que_hace,
-            "estado": "descansando", "que_hace": PAUSA, "desde": None, "hasta": None, "avisado": False,
+            "estado": "descansando", "que_hace": "", "desde": None, "hasta": None, "avisado": False,
+            "entrega": None, "alerta": None,
         }
         assert all(i["estado"] == "descansando" for i in integrantes)
         assert integrantes[-1]["que_hace"] == ""
 
 
 def test_la_oficina_muestra_lo_que_avisaron_mientras_vale(monkeypatch):
-    from app.services.calendario_consultas import URUGUAY
-
-    ahora = datetime.now(URUGUAY)
     filas = {
-        "valentina": _fila_de("valentina", "trabajando", "Armando las campañas de la competencia", ahora, 90),
+        "valentina": _fila_de("valentina", "trabajando", "Armando las campañas de la competencia", AHORA, 90),
         # Lo de Bruno ya venció: vuelve a lo de siempre.
-        "bruno": _fila_de("bruno", "buscando", "Leyendo sobre accesibilidad", ahora - timedelta(hours=3), 60),
+        "bruno": _fila_de("bruno", "buscando", "Leyendo sobre accesibilidad", AHORA - timedelta(hours=3), 60),
     }
     por_clave = {i["clave"]: i for i in _oficina(_app(ANA, monkeypatch, filas=filas))["integrantes"]}
     v = por_clave["valentina"]
     assert (v["estado"], v["que_hace"], v["avisado"]) == ("trabajando", "Armando las campañas de la competencia", True)
     assert v["hasta"] == filas["valentina"].hasta.isoformat()
     assert (por_clave["bruno"]["estado"], por_clave["bruno"]["que_hace"], por_clave["bruno"]["avisado"]) == (
-        "descansando", PAUSA, False)
+        "descansando", "", False)
 
 
 def test_una_cuenta_externa_no_entra_aunque_tenga_el_permiso_en_la_lista(monkeypatch):
@@ -599,7 +610,7 @@ def test_el_pedido_y_la_respuesta_de_punta_a_punta(monkeypatch):
     assert pedido["system"][0]["text"] == escuadron.SYSTEM_PROMPTS["sofia"]
     assert pedido["system"][0]["cache_control"] == {"type": "ephemeral"}
     assert "Te habla Ana Tienda." in pedido["system"][1]["text"]
-    assert "Vos ahora: descansando (El equipo de la noche está en pausa" in pedido["system"][1]["text"]
+    assert "Vos ahora: descansando." in pedido["system"][1]["text"]
     assert "Podés buscar en internet" in pedido["system"][1]["text"]
     assert pedido["messages"] == [
         {"role": "user", "content": "hola"},
@@ -877,7 +888,8 @@ def test_las_rutas_estan_registradas_y_con_su_limite():
     assert "router.include_router(escuadron.router)" in fuente and "clara" not in fuente
     caminos = {(r.path, m) for r in rutas.router.routes for m in r.methods}
     assert {("/escuadron", "GET"), ("/escuadron/estado/{agente}", "PUT"),
-            ("/escuadron/{agente}/hablar", "POST")} <= caminos
+            ("/escuadron/{agente}/hablar", "POST"), ("/escuadron/archivo", "GET"),
+            ("/escuadron/archivo/item", "GET")} <= caminos
 
 
 def test_los_permisos_y_los_mundos():
@@ -1213,14 +1225,22 @@ def _fila(estado="trabajando", que_hace="Armando las campañas de la competencia
                            hasta=None if minutos is None else desde + timedelta(minutes=minutos))
 
 
-def test_hoy_los_siete_de_la_noche_descansan():
-    """Ivan: «Hoy los 7 pausados aparecerían descansando y Valentina
-    trabajando». Valentina está trabajando cuando avisa (ver la prueba de
-    abajo); si no avisó nada, descansa."""
+def test_a_la_tarde_descansan_todos():
+    """El equipo de la noche volvió (Ivan, 14/12/2026: «reactivar el
+    escuadrón ya»): a la tarde, si nadie avisó nada, los ocho descansan.
+    Valentina está trabajando cuando avisa (ver la prueba de abajo)."""
+    assert escuadron.EN_PAUSA == frozenset()
     for i in escuadron.INTEGRANTES:
         e = ESTADOS[i.clave]
-        assert e.estado == "descansando" and not e.avisado, i.clave
-        assert e.que_hace == (PAUSA if i.nocturno else ""), i.clave
+        assert e.estado == "descansando" and not e.avisado and not e.noche, i.clave
+        assert e.que_hace == "", i.clave
+
+
+def test_si_se_vuelve_a_pausar_lo_dice(monkeypatch):
+    monkeypatch.setattr(escuadron, "EN_PAUSA", frozenset({"sofia"}))
+    e = escuadron.estado_de(SOFIA, None, AHORA)
+    assert (e.estado, e.que_hace) == ("descansando", "El equipo de la noche está en pausa desde el 7 de diciembre.")
+    assert escuadron.estado_de(VALENTINA, None, AHORA).que_hace == ""
 
 
 def test_lo_que_avisa_vale_hasta_que_vence():
@@ -1236,14 +1256,13 @@ def test_lo_que_avisa_vale_hasta_que_vence():
     assert escuadron.estado_de(VALENTINA, _fila("jugando"), AHORA).estado == "descansando"
 
 
-def test_cuando_vuelva_el_equipo_de_la_noche_trabaja_de_2_a_5_de_lunes_a_viernes(monkeypatch):
-    monkeypatch.setattr(escuadron, "EN_PAUSA", frozenset())
-
+def test_sin_el_marcador_el_equipo_de_la_noche_trabaja_de_2_a_5_de_lunes_a_viernes():
+    """Si no se pudo leer el marcador de la noche (noche=None), lo de siempre."""
     def a_las(dia, hora):  # hora de Montevideo (UTC-3) de diciembre de 2026
         return datetime(2026, 12, dia, hora + 3, 0, tzinfo=timezone.utc)
 
     assert escuadron.estado_de(SOFIA, None, a_las(3, 3)) == escuadron.Estado(
-        "trabajando", "Recorriendo la plataforma, como cada noche de 2 a 5.")
+        "trabajando", "Recorriendo la plataforma, como cada noche de 2 a 5.", noche=True)
     assert escuadron.estado_de(SOFIA, None, a_las(3, 2)).estado == "trabajando"  # jueves
     assert escuadron.estado_de(VALENTINA, None, a_las(3, 3)).estado == "descansando"
     for dia, hora in ((3, 1), (3, 5), (5, 3)):  # antes, después y el sábado
@@ -1314,10 +1333,9 @@ def test_cada_uno_contesta_como_quien_es(monkeypatch):
     """La conversación con Valentina va con su bloque y con lo que avisó que
     está haciendo."""
     import ia_simulada as sim
-    from app.services.calendario_consultas import URUGUAY
 
     filas = {"valentina": _fila_de("valentina", "trabajando", "Armando las campañas de la competencia",
-                                   datetime.now(URUGUAY), 90)}
+                                   AHORA, 90)}
     api = sim.ApiGrabada([sim.mensaje([sim.texto("Hola.")])])
     app = _app(ANA, monkeypatch, api, filas=filas)
     r = app.cliente.post("/escuadron/valentina/hablar", json=PEDIDO)
@@ -1325,7 +1343,7 @@ def test_cada_uno_contesta_como_quien_es(monkeypatch):
     (pedido,) = api.pedidos
     assert pedido["system"][0]["text"] == escuadron.SYSTEM_PROMPTS["valentina"]
     assert "Vos ahora: trabajando (Armando las campañas de la competencia)." in pedido["system"][1]["text"]
-    assert f"Sofía: descansando ({PAUSA.rstrip('.')})." in pedido["system"][1]["text"]
+    assert "Sofía: descansando." in pedido["system"][1]["text"]
 
 
 # ---------------------------------------------------------------------------

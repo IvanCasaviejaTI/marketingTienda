@@ -44,3 +44,40 @@ def _cotizaciones_sin_internet(monkeypatch, tmp_path):
     cotizaciones.olvidar()
     yield
     cotizaciones.olvidar()
+
+
+@pytest.fixture(autouse=True)
+def _escuadron_sin_red(monkeypatch):
+    """La oficina del Escuadrón nunca sale a internet ni a la base en las
+    pruebas (14/12/2026): el marcador de la noche no se puede leer (vale lo de
+    siempre), lo que cuenta el servidor por Valentina (las corridas de las
+    campañas y de los precios) se anota en una lista, y la biblioteca no se
+    pone al día sola. Devuelve esa lista (ver el fixture `en_la_oficina`)."""
+    import math
+
+    from app.services import escuadron, escuadron_archivo
+
+    async def sin_red(*_a, **_k):
+        raise RuntimeError("sin internet en las pruebas")
+
+    contado: list[dict] = []
+
+    async def anotar(agente, estado, que_hace="", minutos=60, **extra):
+        contado.append({"agente": agente, "estado": estado, "que_hace": que_hace, "minutos": minutos, **extra})
+        return True
+
+    async def sin_ponerse_al_dia(forzar=False):
+        return False
+
+    monkeypatch.setattr(escuadron, "_bajar_marcador", sin_red)
+    monkeypatch.setattr(escuadron, "_marcador", {"cuando": -math.inf, "fecha": None, "noche": None})
+    monkeypatch.setattr(escuadron, "contar_desde_el_servidor", anotar)
+    monkeypatch.setattr(escuadron_archivo, "ponerse_al_dia", sin_ponerse_al_dia)
+    monkeypatch.setattr(escuadron_archivo, "_estado", {"ultima": -math.inf, "al_dia": None})
+    yield contado
+
+
+@pytest.fixture
+def en_la_oficina(_escuadron_sin_red):
+    """Lo que el servidor contó en la oficina del Escuadrón durante la prueba."""
+    return _escuadron_sin_red
