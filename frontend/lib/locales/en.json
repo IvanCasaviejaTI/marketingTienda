@@ -2307,5 +2307,14 @@
     "enviar": "Send",
     "abrir": "Talk to Valentina",
     "error": "I couldn't answer right now. Try again in a while."
+  },
+  "ramiroRrss": {
+    "titulo": "Ramiro",
+    "subtitulo": "Lechuza Squad tester · checks your social posts",
+    "inicio": "Ask me how I check the posts or what I found today: «which legal texts do you require?», «what failed in the last one?».",
+    "escribi": "Write to Ramiro…",
+    "enviar": "Send",
+    "abrir": "Talk to Ramiro",
+    "error": "I couldn't answer right now. Try again in a while."
   }
 }

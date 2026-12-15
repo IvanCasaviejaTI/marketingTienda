@@ -75,9 +75,10 @@ igual('sin usuario, no', muestraBurbuja('/calendario', null), false)
 // la pantalla deja lugar abajo para que lo último quede arriba de él.
 console.log('La pantalla le deja lugar a la burbuja')
 const local = { is_superuser: false, permissions: ['ai.don_tino'] }
-// Mi pedido y Validación de RRSS son herramientas: sin Don Tino, sin botón flotante, lo de siempre.
+// Mi pedido es una herramienta sin ayudante: sin Don Tino, sin botón flotante, lo de siempre. En Validación de RRSS está Ramiro.
 igual('en Mi pedido del local, lo de siempre (Don Tino no va en las herramientas)', lugarDeAbajo('/redexpres/mi-pedido', local), LUGAR_SIN_BURBUJA)
-igual('en Validación de RRSS, también', lugarDeAbajo('/redes-sociales/validacion', equipo), LUGAR_SIN_BURBUJA)
+igual('en Validación de RRSS (Ramiro, 15/12/2026), deja lugar a su botón', lugarDeAbajo('/redes-sociales/validacion', equipo), LUGAR_PARA_LA_BURBUJA)
+igual('y ahí no va Don Tino: el ayudante es Ramiro', muestraBurbuja('/redes-sociales/validacion', equipo), false)
 // Donde sí hay botón flotante (Don Tino en el calendario, un ayudante en Finanzas), deja lugar.
 const enElCalendario = lugarDeAbajo('/calendario', local)
 igual('en el calendario (Don Tino), deja lugar', enElCalendario, LUGAR_PARA_LA_BURBUJA)

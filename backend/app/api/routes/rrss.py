@@ -15,6 +15,7 @@ import time
 import anthropic
 from PIL import Image
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -522,3 +523,60 @@ async def borrar_validacion(
     await db.delete(v)  # las páginas y las placas se van en cascada
     await db.commit()
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Ramiro, en la pantalla (Ivan, 15/12/2026: «el asistente de cada uno debe ser el que tiene la tarea»)
+# ---------------------------------------------------------------------------
+
+# Lo que puede hablar cada persona por día (la API se paga por uso), como con Valentina en Clientes VIP.
+RAMIRO_POR_DIA = 80
+
+
+class TurnoConRamiro(BaseModel):
+    role: str = Field(..., pattern="^(user|assistant)$")
+    content: str = Field(..., min_length=1, max_length=4000)
+
+
+class PedidoARamiro(BaseModel):
+    mensaje: str = Field(..., min_length=2, max_length=2000)
+    historial: list[TurnoConRamiro] = Field(default_factory=list, max_length=20)
+
+
+@router.post("/ramiro/hablar")
+@limiter.limit("15/minute")
+async def hablar_con_ramiro(
+    request: Request,
+    body: PedidoARamiro,
+    db: AsyncSession = Depends(get_db),
+    usuario: User = Depends(require_permission("rrss.view")),
+):
+    """Ramiro contesta sobre cómo valida y sobre lo que encontró en las validaciones de hoy."""
+    from datetime import datetime, time as hora  # noqa: PLC0415
+
+    from app.core.alcance import URUGUAY, hoy_en_uruguay  # noqa: PLC0415
+    from app.models.ai_usage_log import AIUsageLog  # noqa: PLC0415
+    from app.services.rrss import ramiro_chat  # noqa: PLC0415
+
+    if not settings.ANTHROPIC_API_KEY:
+        raise HTTPException(503, "Ramiro no está disponible ahora (falta la configuración de la IA).")
+    desde = datetime.combine(hoy_en_uruguay(), hora.min, tzinfo=URUGUAY)
+    usados = await db.scalar(select(func.count()).select_from(AIUsageLog).where(
+        AIUsageLog.user_id == usuario.id, AIUsageLog.feature == ramiro_chat.FEATURE, AIUsageLog.created_at >= desde))
+    if (usados or 0) >= RAMIRO_POR_DIA:
+        raise HTTPException(429, "Por hoy ya hablamos un montón. Mañana seguimos.")
+    try:
+        r = await ramiro_chat.hablar(body.mensaje.strip(), [t.model_dump() for t in body.historial],
+                                     db, usuario.id, usuario=usuario)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("rrss: Ramiro no pudo contestar (%s)", type(exc).__name__)
+        await db.rollback()
+        raise HTTPException(502, "Ramiro no pudo contestar ahora. Probá de nuevo en un rato.") from exc
+    await db.commit()
+    usos = r["usage_items"]
+    return {
+        "respuesta": r["respuesta"],
+        "usage": {"input_tokens": sum(u["input_tokens"] for u in usos),
+                  "output_tokens": sum(u["output_tokens"] for u in usos),
+                  "total_tokens": sum(u["input_tokens"] + u["output_tokens"] for u in usos)},
+    }

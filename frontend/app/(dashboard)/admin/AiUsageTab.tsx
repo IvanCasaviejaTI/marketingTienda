@@ -55,6 +55,7 @@ const FEATURE_LABELS: Record<string, string> = {
   facturacion_dogti:               "Valentina en Finanzas, chat (antes DogTi)",
   facturacion_extraccion:          "Valentina: lectura de facturas (antes DogTi)",
   rrss_catti:                      "Ramiro en Redes Sociales (antes CatTi)",
+  rrss_ramiro:                     "Ramiro en Redes Sociales, chat",
   revision_piezas:                 "Revisión de piezas con IA",
   brief_dictado:                   "Pedido dictado",
   mi_competencia:                  "Mi competencia",

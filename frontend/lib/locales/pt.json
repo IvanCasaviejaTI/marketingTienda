@@ -2307,5 +2307,14 @@
     "enviar": "Enviar",
     "abrir": "Falar com a Valentina",
     "error": "Não consegui responder agora. Tente de novo daqui a pouco."
+  },
+  "ramiroRrss": {
+    "titulo": "Ramiro",
+    "subtitulo": "Tester do Esquadrão Coruja · valida suas peças",
+    "inicio": "Pergunte como eu valido ou o que encontrei hoje: «quais textos legais você exige?», «o que falhou na última?».",
+    "escribi": "Escreva para o Ramiro…",
+    "enviar": "Enviar",
+    "abrir": "Falar com o Ramiro",
+    "error": "Não consegui responder agora. Tente de novo daqui a pouco."
   }
 }
