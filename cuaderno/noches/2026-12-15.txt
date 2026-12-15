@@ -1,5 +1,5 @@
 empezo=2026-12-15T05:05Z
-latido=2026-12-15T05:24Z
-trabajado_min=19
-quien=martina
-haciendo=Probando a ciegas como la agencia en el celular y como un comercial
+latido=2026-12-15T05:25Z
+trabajado_min=20
+quien=sofia
+haciendo=Juntando lo de la noche y eligiendo qué mejorar
