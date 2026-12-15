@@ -113,11 +113,18 @@ class CambioEnLaPizarra(BaseModel):
     # Los pedidos de cambios (0116): el plan que arma el Escuadrón y el PR cuando está hecho.
     plan: str | None = Field(None, max_length=escuadron_pizarra.MAX_PLAN)
     pr: str | None = Field(None, max_length=300)
+    # Qué pasó con la decisión de Ivan (0117): la cuenta el Escuadrón al hacerla.
+    decision_resultado: Literal["hecha", "no_se_pudo"] | None = None
+    decision_nota: str | None = Field(None, max_length=escuadron_pizarra.MAX_NOTA)
 
 
 class RespuestaAlPlan(BaseModel):
     ok: bool
     comentario: str = Field("", max_length=escuadron_pizarra.MAX_RESPUESTA)
+
+
+class DecisionDeIvan(BaseModel):
+    decision: Literal["a_pruebas", "a_produccion", "no"]
 
 
 class Aviso(BaseModel):
@@ -262,6 +269,27 @@ async def responder_el_plan(
     (Ivan, 15/12/2026: «ahí Emi dice che, me parece ok…»). Lo que se publica lo sigue decidiendo Ivan."""
     try:
         fila = await escuadron_pizarra.responder_plan(db, fila_id, current_user, body.ok, body.comentario)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    if fila is None:
+        raise HTTPException(status_code=404, detail="Eso no está en la pizarra.")
+    await db.commit()
+    return escuadron_pizarra.como_json(fila, escuadron_archivo.ve_correos(current_user), current_user)
+
+
+@router.post("/pizarra/{fila_id}/decision")
+@limiter.limit("30/minute")
+async def decidir(
+    request: Request,
+    fila_id: int,
+    body: DecisionDeIvan,
+    current_user: User = Depends(PUEDE_ENTRAR),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Ivan decide un pedido hecho: A PRUEBAS, A PRODUCCIÓN o NO (Ivan, 15/12/2026: «tendría que haber
+    un lugar para que yo dé el ok o no»). Solo él (settings.QUIEN_PUBLICA_ID). Lo hace el Escuadrón."""
+    try:
+        fila = await escuadron_pizarra.decidir(db, fila_id, current_user, body.decision)
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from None
     if fila is None:

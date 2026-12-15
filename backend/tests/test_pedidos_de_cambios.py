@@ -1,5 +1,6 @@
 """Los pedidos de cambios (Ivan, 15/12/2026): un admin le pide algo a un agente en su chat, el
-Escuadrón arma el plan, el admin lo aprueba, lo construyen (de día o a la noche) e Ivan decide (0116).
+Escuadrón arma el plan, el admin lo aprueba, lo construyen (de día o a la noche) e Ivan decide en la pizarra
+(0116, 0117).
 
 Las reglas van sin base; el circuito entero, con una base Postgres (TEST_DATABASE_URL).
 """
@@ -65,6 +66,113 @@ def test_cada_paso_le_avisa_a_quien_lo_pidio():
     assert "Ivan lo revisa" in ep._PASOS["para_ivan"]
 
 
+# ---------------------------------------------------------------------------
+# La decisión de Ivan (0117): «tendría que haber un lugar para que yo dé el ok o no»
+# ---------------------------------------------------------------------------
+
+IVAN = _usuario(1, super_=True, nombre="Ivan Casavieja")
+AGENTE_SUPER = _usuario(120, super_=True, nombre="Agente Claude")
+
+
+def _hecho(estado="para_ivan", pr="https://github.com/IvanCasaviejaTI/marketingTienda/pull/207", **mas):
+    f = _fila(estado)
+    f.pr = pr
+    f.decision = mas.get("decision")
+    f.decision_por_id = mas.get("decision_por_id")
+    f.decision_at = None
+    f.decision_hecha_at = mas.get("decision_hecha_at")
+    f.decision_nota = mas.get("decision_nota", "")
+    return f
+
+
+def test_solo_ivan_decide_y_solo_con_el_cambio_hecho(monkeypatch):
+    monkeypatch.setattr(ep.settings, "QUIEN_PUBLICA_ID", 1)
+    assert ep.es_quien_publica(IVAN)
+    # Los agentes también son superadmin: por eso va por id.
+    assert not ep.es_quien_publica(AGENTE_SUPER) and not ep.es_quien_publica(EMI)
+    assert not ep.es_quien_publica(_usuario(1, nombre="Ivan sin super"))
+    assert ep.puede_decidir(_hecho(), IVAN) and not ep.puede_decidir(_hecho(), AGENTE_SUPER)
+    assert not ep.puede_decidir(_hecho(pr=""), IVAN)                 # sin el PR no hay qué decidir
+    for estado in ("anotado", "plan_listo", "aprobado", "en_curso", "hecho", "descartado"):
+        assert not ep.puede_decidir(_hecho(estado), IVAN), estado
+    j = ep.como_json(_hecho(decision="a_produccion", decision_por_id=1), True, IVAN)
+    assert j["puede_decidir"] and j["decision"] == "a_produccion" and j["decision_pendiente"]
+    j = ep.como_json(_hecho(decision="a_pruebas", decision_hecha_at=1, decision_nota="Está en pruebas"), True, EMI)
+    assert not j["puede_decidir"] and not j["decision_pendiente"] and j["decision_nota"] == "Está en pruebas"
+
+
+class _Base:
+    """Lo justo de una sesión para decidir y contar qué pasó, sin Postgres."""
+
+    def __init__(self, fila):
+        self.fila, self.avisos = fila, []
+
+    async def get(self, modelo, _id):
+        return self.fila if modelo.__name__ == "PizarraEscuadron" else SimpleNamespace(id=_id)
+
+    def add(self, x):
+        self.avisos.append((x.user_id, x.mensaje))
+
+    async def flush(self):
+        pass
+
+    async def refresh(self, _x):
+        pass
+
+
+def test_ivan_decide_y_el_escuadron_cuenta_que_paso(monkeypatch):
+    monkeypatch.setattr(ep.settings, "QUIEN_PUBLICA_ID", 1)
+    db = _Base(_hecho())
+    with pytest.raises(PermissionError):
+        asyncio.run(ep.decidir(db, 1, AGENTE_SUPER, "a_produccion"))
+    with pytest.raises(ValueError):
+        asyncio.run(ep.decidir(db, 1, IVAN, "publicar"))
+    f = asyncio.run(ep.decidir(db, 1, IVAN, "a_pruebas"))
+    assert f.decision == "a_pruebas" and f.decision_por_id == 1 and f.decision_hecha_at is None
+    assert db.avisos == [(7, "Ivan decidió «A pruebas» para tu pedido «Un filtro por sucursal».")]
+    # La sube a pruebas: queda «para_ivan» (después decide A producción o No) y a Ivan le llega la nota.
+    db.avisos.clear()
+    asyncio.run(ep.cambiar(db, 1, decision_resultado="hecha",
+                           decision_nota="Está en pruebas: https://core-tienda-pruebas.vercel.app"))
+    assert f.decision_hecha_at is not None and f.estado == "para_ivan" and ep.puede_decidir(f, IVAN)
+    assert db.avisos == [(1, "«Un filtro por sucursal»: Está en pruebas: https://core-tienda-pruebas.vercel.app")]
+    # A producción, pero las pruebas están en rojo: no se pudo, la decisión se borra y los botones vuelven.
+    asyncio.run(ep.decidir(db, 1, IVAN, "a_produccion"))
+    db.avisos.clear()
+    asyncio.run(ep.cambiar(db, 1, decision_resultado="no_se_pudo", decision_nota="No se publicó: hay pruebas en rojo."))
+    assert f.decision is None and f.decision_nota == "No se publicó: hay pruebas en rojo." and ep.puede_decidir(f, IVAN)
+    assert db.avisos == [(1, "«Un filtro por sucursal»: No se publicó: hay pruebas en rojo.")]
+    # A producción y sale: a Ivan la nota; a quien lo pidió, que está publicado.
+    asyncio.run(ep.decidir(db, 1, IVAN, "a_produccion"))
+    db.avisos.clear()
+    asyncio.run(ep.cambiar(db, 1, decision_resultado="hecha", estado="hecho",
+                           decision_nota="Publicado: ya está en la plataforma."))
+    assert f.estado == "hecho" and not ep.puede_decidir(f, IVAN)
+    assert sorted(db.avisos) == [(1, "«Un filtro por sucursal»: Publicado: ya está en la plataforma."),
+                                 (7, "Tu pedido «Un filtro por sucursal» ya está publicado.")]
+    # Sin una decisión, no hay resultado que contar.
+    with pytest.raises(ValueError):
+        asyncio.run(ep.cambiar(_Base(_hecho()), 1, decision_resultado="hecha"))
+
+
+def test_cuando_esta_hecho_a_ivan_le_llega_para_decidir(monkeypatch):
+    monkeypatch.setattr(ep.settings, "QUIEN_PUBLICA_ID", 1)
+    db = _Base(_hecho("en_curso"))
+    asyncio.run(ep.cambiar(db, 1, estado="para_ivan"))
+    assert sorted(db.avisos) == [
+        (1, "«Un filtro por sucursal» está hecho y espera tu decisión: en la pizarra de la oficina, A pruebas, "
+            "A producción o No."),
+        (7, "Tu pedido «Un filtro por sucursal» está hecho: ahora Ivan lo revisa y decide si va a pruebas o a "
+            "producción."),
+    ]
+    # Si lo pidió Ivan, le llega una sola vez.
+    f = _hecho("en_curso")
+    f.pedido_por_id = 1
+    db = _Base(f)
+    asyncio.run(ep.cambiar(db, 1, estado="para_ivan"))
+    assert [u for u, _ in db.avisos] == [1]
+
+
 if URL:
     from app.models.notificacion import Notificacion
     from app.models.pizarra_escuadron import PizarraEscuadron
@@ -74,8 +182,18 @@ if URL:
 
 
 @_con_base
-def test_el_circuito_de_un_pedido_de_cambio():
+def test_el_circuito_de_un_pedido_de_cambio(monkeypatch):
     async def prueba(d):
+        # Ivan: el que decide qué se publica (por id: los agentes también son superadmin).
+        ivan_u = await _persona(d, "Ivan Decide", permisos=("escuadron.oficina",))
+        agente_super_u = await _persona(d, "Agente Super", permisos=("escuadron.oficina",))
+        async with d.Sesion() as s:
+            for uid in (ivan_u.id, agente_super_u.id):
+                (await s.get(User, uid)).is_superuser = True
+            await s.commit()
+        monkeypatch.setattr(ep.settings, "QUIEN_PUBLICA_ID", ivan_u.id)
+        ivan = Cliente(d.http, ivan_u)
+        super_agente = Cliente(d.http, agente_super_u)
         emi_u = await _persona(d, "Emi Admin", permisos=("escuadron.oficina", "platform.admin"))
         emi = Cliente(d.http, emi_u)
         comun = Cliente(d.http, await _persona(d, "Pepe Comun", permisos=("escuadron.oficina",)))
@@ -119,6 +237,30 @@ def test_el_circuito_de_un_pedido_de_cambio():
         r = await agente.patch(f"/escuadron/pizarra/{pedido}", json={
             "pr": "https://github.com/IvanCasaviejaTI/marketingTienda/pull/999", "estado": "para_ivan"})
         assert r.status_code == 200 and r.json()["pr"].endswith("/pull/999")
+        # Hecho: a Ivan le llega para decidir, y decide él solo (0117).
+        async with d.Sesion() as s:
+            para_ivan = (await s.execute(select(Notificacion).where(
+                Notificacion.user_id == ivan_u.id, Notificacion.origen_ref == str(pedido)))).scalars().all()
+            assert any("espera tu decisión" in a.mensaje for a in para_ivan)
+        url = f"/escuadron/pizarra/{pedido}/decision"
+        assert (await emi.post(url, json={"decision": "a_produccion"})).status_code == 403
+        assert (await super_agente.post(url, json={"decision": "a_produccion"})).status_code == 403
+        assert (await ivan.post(url, json={"decision": "publicar"})).status_code == 422
+        r = await ivan.post(url, json={"decision": "a_produccion"})
+        assert r.status_code == 200, r.text
+        assert r.json()["decision"] == "a_produccion" and r.json()["decision_pendiente"] and r.json()["puede_decidir"]
+        # El Escuadrón lo publica y cuenta qué pasó.
+        r = await agente.patch(f"/escuadron/pizarra/{pedido}", json={
+            "decision_resultado": "hecha", "estado": "hecho", "decision_nota": "Publicado: ya está en la plataforma."})
+        assert r.status_code == 200, r.text
+        assert r.json()["estado"] == "hecho" and not r.json()["decision_pendiente"]
+        assert (await ivan.post(url, json={"decision": "no"})).status_code == 403
+        async with d.Sesion() as s:
+            f = await s.get(PizarraEscuadron, pedido)
+            assert f.decision_por_id == ivan_u.id and f.decision_hecha_at is not None
+            mensajes = (await s.execute(select(Notificacion.mensaje).where(
+                Notificacion.user_id == ivan_u.id, Notificacion.origen_ref == str(pedido)))).scalars().all()
+            assert any("Publicado: ya está en la plataforma." in m for m in mensajes)
     correr(prueba)
 
 

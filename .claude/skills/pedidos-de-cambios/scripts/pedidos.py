@@ -13,6 +13,9 @@ el estado. Las credenciales las pone la rutina, no van en el repo.
     python3 pedidos.py estado 12 en_curso              # lo construye la noche
     python3 pedidos.py estado 12 para_ivan --pr https://github.com/IvanCasaviejaTI/marketingTienda/pull/210
     python3 pedidos.py estado 12 hecho                 # (o descartado)
+    python3 pedidos.py decisiones                     # lo que Ivan decidió en la pizarra y falta hacer (JSON)
+    python3 pedidos.py decidido 12 --resultado hecha --estado hecho --nota "Publicado: ya está en la plataforma."
+    python3 pedidos.py decidido 12 --resultado no_se_pudo --nota "No se publicó: hay pruebas en rojo."
 
 Sin dependencias: solo la biblioteca estándar.
 """
@@ -66,6 +69,11 @@ def main(argv: list[str]) -> None:
     e = sub.add_parser("estado"); e.add_argument("id", type=int)
     e.add_argument("estado", choices=("en_curso", "para_ivan", "hecho", "descartado", "anotado"))
     e.add_argument("--pr")
+    sub.add_parser("decisiones")
+    dd = sub.add_parser("decidido"); dd.add_argument("id", type=int)
+    dd.add_argument("--resultado", required=True, choices=("hecha", "no_se_pudo"))
+    dd.add_argument("--nota", required=True)
+    dd.add_argument("--estado", choices=("hecho", "descartado"))
     args = p.parse_args(argv)
     _entrar()
     if args.orden == "lista":
@@ -74,8 +82,22 @@ def main(argv: list[str]) -> None:
         por_estado: dict[str, list] = {}
         for x in pedidos:
             por_estado.setdefault(x["estado"], []).append(
-                {k: x.get(k) for k in ("id", "titulo", "detalle", "agente", "pantalla", "plan", "respuesta", "pr")})
+                {k: x.get(k) for k in ("id", "titulo", "detalle", "agente", "pantalla", "plan", "respuesta", "pr",
+                                       "decision", "decision_pendiente", "decision_nota")})
         print(json.dumps(por_estado, ensure_ascii=False, indent=1))
+    elif args.orden == "decisiones":
+        # Lo que Ivan decidió con su botón (0117) y todavía no se hizo. Solo él puede decidir: la
+        # plataforma no deja a nadie más (ni a las cuentas de los agentes).
+        pendientes = [{k: x.get(k) for k in ("id", "titulo", "pr", "decision", "decision_at")}
+                      for x in _pedir("GET", "/escuadron/pizarra").get("pedido", [])
+                      if x.get("es_pedido_de_cambio") and x.get("estado") == "para_ivan" and x.get("decision_pendiente")]
+        print(json.dumps(pendientes, ensure_ascii=False, indent=1))
+    elif args.orden == "decidido":
+        cuerpo = {"decision_resultado": args.resultado, "decision_nota": args.nota.strip()[:300]}
+        if args.estado:
+            cuerpo["estado"] = args.estado
+        r = _pedir("PATCH", f"/escuadron/pizarra/{args.id}", cuerpo)
+        print(f"Pedido {r.get('id')}: {r.get('estado')} · {r.get('decision_nota')}")
     elif args.orden == "plan":
         texto = args.texto if args.texto is not None else Path(args.archivo).read_text(encoding="utf-8")
         r = _pedir("PATCH", f"/escuadron/pizarra/{args.id}", {"plan": texto.strip(), "estado": "plan_listo"})

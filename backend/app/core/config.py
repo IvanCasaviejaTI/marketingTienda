@@ -179,6 +179,10 @@ class Settings(BaseSettings):
     # ESCUADRON_CHAT_ACTIVO=false apaga las conversaciones en Render sin
     # desplegar: la oficina se sigue viendo y no se llama a la IA.
     ESCUADRON_CHAT_ACTIVO: bool = True
+    # Quien decide qué se publica (Ivan, 01/12/2026: «solamente lo hace Iván»): el único que ve los
+    # botones A PRUEBAS / A PRODUCCIÓN / NO de un pedido de cambio hecho, en la pizarra (0117). Va
+    # por id porque hay otros superadmin: las cuentas de los agentes.
+    QUIEN_PUBLICA_ID: int = 1
     # Cuántos mensajes por día (hora de Uruguay) les puede escribir cada
     # persona, entre los ocho: el freno si algo se dispara. Con
     # claude-sonnet-5, el peor caso son menos de US$1 por persona por día. Las

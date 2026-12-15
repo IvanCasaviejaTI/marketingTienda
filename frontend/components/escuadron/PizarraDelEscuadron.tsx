@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, CheckCircle2, CircleDashed, ClipboardList, ExternalLink, Hammer, Inbox, Map as MapaIcono, Presentation, ThumbsUp, Timer, UserCheck, X } from 'lucide-react'
+import { Ban, CheckCircle2, CircleDashed, ClipboardList, ExternalLink, FlaskConical, Hammer, Inbox, Map as MapaIcono, Presentation, Rocket, ThumbsUp, Timer, UserCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { escuadronApi, type EnLaPizarra, type EstadoEnLaPizarra, type LaPizarra } from '@/lib/api'
+import { escuadronApi, type DecisionDeIvan, type EnLaPizarra, type EstadoEnLaPizarra, type LaPizarra } from '@/lib/api'
 import { fechaCorta } from '@/lib/escuadron/archivo'
 import { extractErrorDetail } from '@/lib/errors'
 
@@ -47,6 +47,34 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
   const [comentario, setComentario] = useState('')
   const [respondiendo, setRespondiendo] = useState<number | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  // La decisión de Ivan (0117): primero elige y después confirma, ahí mismo (sin ventanitas del navegador).
+  const [eligiendo, setEligiendo] = useState<{ id: number; decision: DecisionDeIvan } | null>(null)
+  const [decidiendo, setDecidiendo] = useState<number | null>(null)
+
+  const decisionDicha = (d: DecisionDeIvan) => ({
+    a_pruebas: t('escuadron.aPruebas', 'A pruebas'),
+    a_produccion: t('escuadron.aProduccion', 'A producción'),
+    no: t('escuadron.no', 'No'),
+  }[d])
+
+  const queHace = (d: DecisionDeIvan) => ({
+    a_pruebas: t('escuadron.aPruebasQueHace', 'Lo suben al entorno de pruebas para que lo mires antes. Después decidís A producción o No.'),
+    a_produccion: t('escuadron.aProduccionQueHace', 'Se publica en la plataforma para todos, si las pruebas están en verde.'),
+    no: t('escuadron.noQueHace', 'Se descarta: el cambio no se publica.'),
+  }[d])
+
+  const decidir = (c: EnLaPizarra, decision: DecisionDeIvan) => {
+    setDecidiendo(c.id)
+    setAviso(null)
+    escuadronApi.decidir(c.id, decision)
+      .then(({ data }) => {
+        setPizarra(p => p && { ...p, pedido: p.pedido.map(x => (x.id === data.id ? data : x)) })
+        setEligiendo(null)
+        setAviso(t('escuadron.decisionAnotada', 'Listo: el Escuadrón lo hace en unos minutos (de lunes a viernes, de 8 a 18) y te avisa en la campanita.'))
+      })
+      .catch(e => setAviso(extractErrorDetail(e, t('escuadron.decisionNoSePudo', 'No pude guardar tu decisión. Probá de nuevo.'))))
+      .finally(() => setDecidiendo(null))
+  }
 
   const responder = (c: EnLaPizarra, ok: boolean) => {
     setRespondiendo(c.id)
@@ -144,6 +172,53 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
                   <a href={c.pr} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
                     {t('escuadron.verElCambio', 'Ver el cambio')} <ExternalLink size={12} aria-hidden />
                   </a>
+                )}
+                {c.decision && c.decision_pendiente && (
+                  <p className="mt-1.5 text-[11px] font-medium text-violet-800 dark:text-violet-300">
+                    {t('escuadron.decisionPendiente', 'Ivan decidió «{{decision}}»: el Escuadrón lo está haciendo.', { decision: decisionDicha(c.decision) })}
+                  </p>
+                )}
+                {c.decision_nota && !c.decision_pendiente && (
+                  <p className="mt-1.5 text-[11px] text-slate-700 dark:text-slate-300">{c.decision_nota}</p>
+                )}
+                {c.puede_decidir && (
+                  <div className="mt-2 rounded-lg border border-violet-200 bg-violet-50/70 px-2.5 py-2 dark:border-violet-900 dark:bg-violet-950/30">
+                    <p className="text-[11px] font-semibold text-violet-900 dark:text-violet-200">{t('escuadron.tuDecision', 'Tu decisión')}</p>
+                    {eligiendo?.id === c.id ? (
+                      <div className="mt-1.5 space-y-2">
+                        <p className="text-xs text-slate-700 dark:text-slate-300">
+                          <strong>{decisionDicha(eligiendo.decision)}</strong>: {queHace(eligiendo.decision)}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" disabled={decidiendo === c.id} onClick={() => decidir(c, eligiendo.decision)}
+                            className="inline-flex min-h-[32px] items-center rounded-lg bg-violet-700 px-3 text-xs font-semibold text-white transition hover:bg-violet-800 disabled:opacity-50">
+                            {t('escuadron.confirmarDecision', 'Confirmar «{{decision}}»', { decision: decisionDicha(eligiendo.decision) })}
+                          </button>
+                          <button type="button" onClick={() => setEligiendo(null)}
+                            className="inline-flex min-h-[32px] items-center rounded-lg px-3 text-xs font-medium text-slate-700 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-800">
+                            {t('common.cancel', 'Cancelar')}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mt-1.5 flex flex-wrap gap-2">
+                        {(['a_pruebas', 'a_produccion', 'no'] as const).map(d => {
+                          const IconoDecision = d === 'a_pruebas' ? FlaskConical : d === 'a_produccion' ? Rocket : Ban
+                          const elegida = c.decision === d && c.decision_pendiente
+                          return (
+                            <button key={d} type="button" aria-pressed={elegida} disabled={decidiendo === c.id} onClick={() => setEligiendo({ id: c.id, decision: d })}
+                              className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition disabled:opacity-50 ${
+                                d === 'a_produccion'
+                                  ? 'bg-violet-700 text-white hover:bg-violet-800'
+                                  : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800'
+                              } ${elegida ? 'ring-2 ring-violet-500 ring-offset-1 dark:ring-offset-slate-900' : ''}`}>
+                              <IconoDecision size={13} aria-hidden /> {decisionDicha(d)}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
                 )}
                 {c.puede_responder && (
                   <div className="mt-2 space-y-2">
