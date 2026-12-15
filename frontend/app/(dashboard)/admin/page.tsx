@@ -7,7 +7,7 @@ import { useCurrentUserStore } from "@/store/currentUser";
 import {
   Users, UserPlus, KeyRound, ShieldAlert, ShieldCheck,
   Loader2, CheckCircle2, XCircle, ChevronDown,
-  Plus, Trash2, Pencil, X, Shield, History, Cpu, Store, Building2, Bot, Dices, Copy,
+  Plus, Trash2, Pencil, X, Shield, History, Cpu, Store, Building2, Bot, Dices, Copy, Binoculars,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -32,7 +32,9 @@ type AdminTab = "usuarios" | "auditoria" | "ia";
 // tres listas; la de Tienda todavía no tiene ninguna, llegan más adelante.
 // Las cuentas externas (la agencia, 15/11/2026) van en la suya: son de afuera
 // y se administran distinto (sin rol, solo ven el calendario de su mes).
-type ListaDeUsuarios = "personas" | "externas" | "redex" | "tienda";
+// Los comerciales (0114, 15/12/2026) también: son del equipo y entran a «Mi
+// competencia».
+type ListaDeUsuarios = "personas" | "comerciales" | "externas" | "redex" | "tienda";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -59,6 +61,8 @@ interface AdminUser {
   /** Cuenta externa (la agencia): solo ve su tablero y, si se le habilita, el calendario. */
   es_externo?: boolean;
   empresa?: string | null;
+  /** Cuenta de un comercial (0114): del equipo, entra a «Mi competencia». */
+  es_comercial?: boolean;
   /** Hasta dónde ve el calendario (0070, lib/alcance.ts). */
   calendario_alcance?: Alcance;
   /** Cuenta de agente (0092): no se le pide cambiar la contraseña. */
@@ -70,6 +74,15 @@ function MarcaExterna({ empresa }: { empresa?: string | null }) {
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-sky-800 dark:bg-sky-500/15 dark:text-sky-200">
       <Building2 size={10} aria-hidden /> Externa{empresa ? ` · ${empresa}` : ""}
+    </span>
+  );
+}
+
+/** El cartelito de la cuenta de un comercial, en la lista. */
+function MarcaComercial() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-violet-800 dark:bg-violet-500/15 dark:text-violet-200">
+      <Binoculars size={10} aria-hidden /> Comercial
     </span>
   );
 }
@@ -218,6 +231,8 @@ function UserEditorModal({
   // mes. El servidor le saca todo lo demás al marcarla (y no deja dárselo).
   const [externo,  setExterno]  = useState<boolean>(!!user.es_externo);
   const [empresa,  setEmpresa]  = useState<string>(user.empresa ?? "");
+  // Cuenta de un comercial (0114): del equipo, con «Mi competencia».
+  const [comercial, setComercial] = useState<boolean>(!!user.es_comercial);
   // «Cuenta automática» (H-147): antes no había cómo sacarla desde acá.
   const [automatica, setAutomatica] = useState<boolean>(!!user.clave_fija);
   // Las agencias que ya existen SIN contar esta cuenta (?menos=<id>), que es
@@ -371,6 +386,12 @@ function UserEditorModal({
         // enterarse ya, no en la próxima recarga.
         if (useCurrentUserStore.getState().user?.id === user.id) void useCurrentUserStore.getState().refetch();
       }
+      // Comercial o no (una externa nunca: el servidor la desmarca al pasarla).
+      // Antes que los permisos: al marcarla el servidor le suma «Mi competencia».
+      const comercialFinal = !externo && comercial;
+      if (comercialFinal !== !!user.es_comercial && !(externo && !user.es_externo)) {
+        await api.patch(`/admin/users/${user.id}/comercial`, { es_comercial: comercialFinal });
+      }
       // Los permisos viajan solo si cambiaron: los propios el servidor no deja
       // tocarlos, y mandarlos igual daba error aunque nadie los hubiera tocado.
       // A una externa no: tiene los suyos fijos.
@@ -480,6 +501,32 @@ function UserEditorModal({
               </p>
             )}
           </div>
+          )}
+
+          {/* Cuenta de un comercial (0114): del equipo, entra a «Mi competencia». */}
+          {!user.is_superuser && !esSucursal && !externo && (
+            <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-3 dark:border-violet-500/25 dark:bg-violet-500/5">
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={comercial}
+                  onChange={(e) => {
+                    const v = e.target.checked;
+                    setComercial(v);
+                    // Al marcarla se le suma «Mi competencia»; desmarcarla no le saca nada.
+                    if (v) setSelected((prev) => new Set([...prev, "mi_competencia.view"]));
+                  }}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-violet-600"
+                />
+                <span>
+                  <span className="block text-sm font-semibold text-slate-800 dark:text-slate-100">Cuenta de un comercial</span>
+                  <span className="block text-xs leading-snug text-slate-600 dark:text-slate-300">
+                    Entra directo a «Mi competencia»: las campañas de la competencia de lo que sigue, y su perfil para el
+                    Escuadrón. Lo demás se le da con los permisos de abajo, como a cualquiera del equipo.
+                  </span>
+                </span>
+              </label>
+            </div>
           )}
 
           {/* Cuenta externa: la agencia o un diseñador de afuera. */}
@@ -757,6 +804,9 @@ export default function AdminPage() {
     // Cuenta externa (la agencia): sin rol y con su empresa. Sin mundos
     // (25/11/2026, Ivan: "sería al pedo"): ve su trabajo de cualquiera.
     es_externo: false, empresa: "",
+    // Cuenta de un comercial (0114, Ivan 15/12/2026): sin rol, arranca con
+    // «Mi competencia» y sin ver el calendario.
+    es_comercial: false,
     // Cuenta de agente (0092, Ivan 25/11/2026): sin cambio de contraseña, ni
     // la primera vez ni cada 60 días. Solo la ve el superadmin.
     clave_fija: false,
@@ -775,7 +825,8 @@ export default function AdminPage() {
   // devuelve en `sucursales` junto con su tipo.
   const esSucursal = (u: AdminUser) => u.sucursales.length > 0;
   const usuariosPorLista: Record<ListaDeUsuarios, AdminUser[]> = {
-    personas: users.filter((u) => !esSucursal(u) && !u.es_externo),
+    personas: users.filter((u) => !esSucursal(u) && !u.es_externo && !u.es_comercial),
+    comerciales: users.filter((u) => !esSucursal(u) && !u.es_externo && !!u.es_comercial),
     externas: users.filter((u) => !!u.es_externo),
     redex:    users.filter((u) => esSucursal(u) && u.sucursal_tipo !== "tienda"),
     tienda:   users.filter((u) => esSucursal(u) && u.sucursal_tipo === "tienda"),
@@ -842,6 +893,8 @@ export default function AdminPage() {
           email: form.email, full_name: form.full_name, password: form.password,
           es_externo: true, empresa: form.empresa.trim(),
         }
+        : form.es_comercial
+        ? { email: form.email, full_name: form.full_name, password: form.password, es_comercial: true }
         : {
           email: form.email, full_name: form.full_name, password: form.password,
           role_id: form.role_id === "" ? null : Number(form.role_id),
@@ -852,7 +905,8 @@ export default function AdminPage() {
       toast.success(t("admin.createForm.created"));
       setShowForm(false);
       if (form.es_externo) setLista("externas");
-      setForm({ email: "", full_name: "", password: "", role_id: "", es_externo: false, empresa: "", clave_fija: false });
+      else if (form.es_comercial) setLista("comerciales");
+      setForm({ email: "", full_name: "", password: "", role_id: "", es_externo: false, empresa: "", es_comercial: false, clave_fija: false });
       await load();
     } catch (err: any) {
       toast.error(err?.response?.data?.detail ?? t("admin.createForm.createError"));
@@ -992,11 +1046,11 @@ export default function AdminPage() {
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{t("admin.title")}</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{t("admin.subtitle")}</p>
         </div>
-        {activeTab === "usuarios" && (lista === "personas" || lista === "externas") && (
+        {activeTab === "usuarios" && (lista === "personas" || lista === "comerciales" || lista === "externas") && (
           <button
             onClick={() => {
-              // Desde la lista de externas, el alta arranca como cuenta externa.
-              if (!showForm) setForm((f) => ({ ...f, es_externo: lista === "externas" }));
+              // Desde la lista de externas (o de comerciales), el alta arranca como esa cuenta.
+              if (!showForm) setForm((f) => ({ ...f, es_externo: lista === "externas", es_comercial: lista === "comerciales" }));
               setShowForm((v) => !v);
             }}
             className="flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium transition-all"
@@ -1059,17 +1113,29 @@ export default function AdminPage() {
           </p>
           {/* Del equipo o de afuera: la agencia entra con la vista limitada. */}
           <div className="segmentado w-full sm:w-fit" role="group" aria-label="Tipo de cuenta">
-            <button type="button" aria-pressed={!form.es_externo}
-              onClick={() => setForm((f) => ({ ...f, es_externo: false }))}
+            <button type="button" aria-pressed={!form.es_externo && !form.es_comercial}
+              onClick={() => setForm((f) => ({ ...f, es_externo: false, es_comercial: false }))}
               className="segmento !min-h-[40px] !px-3 text-sm">
               <Users size={14} aria-hidden /> Del equipo
             </button>
+            <button type="button" aria-pressed={form.es_comercial}
+              onClick={() => setForm((f) => ({ ...f, es_comercial: true, es_externo: false, role_id: "", clave_fija: false }))}
+              className="segmento !min-h-[40px] !px-3 text-sm">
+              <Binoculars size={14} aria-hidden /> Comercial
+            </button>
             <button type="button" aria-pressed={form.es_externo}
-              onClick={() => setForm((f) => ({ ...f, es_externo: true, role_id: "", clave_fija: false }))}
+              onClick={() => setForm((f) => ({ ...f, es_externo: true, es_comercial: false, role_id: "", clave_fija: false }))}
               className="segmento !min-h-[40px] !px-3 text-sm">
               <Building2 size={14} aria-hidden /> Externa (agencia)
             </button>
           </div>
+          {form.es_comercial && (
+            <p className="rounded-xl bg-violet-50 px-3 py-2.5 text-xs leading-relaxed text-violet-900 dark:bg-violet-500/10 dark:text-violet-100">
+              Entra directo a «Mi competencia»: las campañas de la competencia de las secciones, cadenas y marcas que
+              sigue, con su perfil para contarle al Escuadrón quién es. Arranca sin rol y sin ver el calendario; lo demás
+              se le da después en su ficha, como a cualquiera del equipo.
+            </p>
+          )}
           {form.es_externo && (
             <p className="rounded-xl bg-sky-50 px-3 py-2.5 text-xs leading-relaxed text-sky-900 dark:bg-sky-500/10 dark:text-sky-100">
               Entra directo a su tablero de tarjetas. Arranca sin ver el calendario: si alguien de la agencia lo necesita
@@ -1103,7 +1169,7 @@ export default function AdminPage() {
             {form.es_externo ? (
               <ElegirAgencia valor={form.empresa} agencias={agencias}
                 onCambiar={(empresa) => setForm((f) => ({ ...f, empresa }))} />
-            ) : (
+            ) : form.es_comercial ? null : (
             <div className="relative">
               <select className="input text-sm w-full appearance-none pr-8" value={form.role_id}
                 onChange={(e) => setForm((f) => ({ ...f, role_id: e.target.value }))}>
@@ -1114,7 +1180,7 @@ export default function AdminPage() {
             </div>
             )}
           </div>
-          {yo?.is_superuser && !form.es_externo && (
+          {yo?.is_superuser && !form.es_externo && !form.es_comercial && (
             <CasillaAutomatica marcada={form.clave_fija}
               onCambiar={(v) => setForm((f) => ({ ...f, clave_fija: v }))} />
           )}
@@ -1224,6 +1290,7 @@ export default function AdminPage() {
           <div className="ml-auto flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5">
             {([
               ["personas", t("admin.listas.personas"), Users],
+              ["comerciales", t("admin.listas.comerciales", "Comerciales"), Binoculars],
               ["externas", t("admin.listas.externas", "Externas"), Building2],
               ["redex",    t("admin.listas.redex"),    Store],
               ["tienda",   t("admin.listas.tienda"),   Store],
@@ -1332,6 +1399,7 @@ export default function AdminPage() {
                       </span>
                     )}
                     {u.es_externo && <MarcaExterna empresa={u.empresa} />}
+                    {u.es_comercial && !u.es_externo && <MarcaComercial />}
                     {u.clave_fija && (
                       <span title={t("admin.cuentaAutomaticaMarcaAyuda")}
                         className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-200">

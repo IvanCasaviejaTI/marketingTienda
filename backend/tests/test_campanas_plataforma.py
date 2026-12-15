@@ -77,9 +77,13 @@ def test_lo_viejo_se_borra_un_anio_los_dias_y_7_dias_los_banners():
               ("campanas/2026-12-04.json", ayer), (f"campanas/banners/{H1}.jpg", hace_8),
               (f"campanas/banners/{H2}.jpg", ayer), ("campanas/aprendizajes.md", hace_8),
               ("campanas/lecturas.json", hace_8)]
+    claves.append(("campanas/secciones/2025-12-01.json", ayer))
     assert sorted(alm.a_borrar(claves, hoy)) == sorted([
         "campanas/2025-12-01.json", "campanas/2025-12-01.xlsx", "campanas/resumen/2025-12-01.json",
-        "campanas/estado/2025-12-01.json", f"campanas/banners/{H1}.jpg"])
+        "campanas/estado/2025-12-01.json", "campanas/secciones/2025-12-01.json", f"campanas/banners/{H1}.jpg"])
+    # Un banner viejo que sigue en la portada se queda (Mi competencia lo muestra).
+    assert f"campanas/banners/{H1}.jpg" not in alm.a_borrar(claves, hoy, {H1})
+    assert alm.clave_dia("2026-12-07", "secciones") == "campanas/secciones/2026-12-07.json"
     lecturas = {H1: {"promo": "x", "vista": "2025-11-01"}, H2: {"promo": "y", "vista": "2026-12-01"}, "malo": {}}
     assert list(alm.podar_lecturas(lecturas, hoy)) == [H2]
 
@@ -153,7 +157,7 @@ def _scrapeo_falso(tmp_path, llamadas):
     return scrapeo
 
 
-def test_la_corrida_guarda_el_dia_el_excel_el_resumen_y_solo_los_banners_sin_leer(tmp_path):
+def test_la_corrida_guarda_el_dia_el_excel_el_resumen_y_los_banners(tmp_path):
     almacen = alm.AlmacenLocal(tmp_path / "storage", hay_historial=True)
     almacen.guardar_json(alm.clave_dia("2026-12-04"), _dia([_fila("Disco", "b1")], fecha="2026-12-04"))
     almacen.guardar_json(alm.clave_dia("2025-11-01"), _dia([], fecha="2025-11-01"))  # de hace más de un año
@@ -164,10 +168,10 @@ def test_la_corrida_guarda_el_dia_el_excel_el_resumen_y_solo_los_banners_sin_lee
     argv = llamadas[0]
     assert "--sin-ocr" in argv and argv[argv.index("--camino") + 1] == "plataforma"
     assert Path(argv[argv.index("--anterior") + 1]).name == "2026-12-04.json"  # compara con el último día
-    assert estado["estado"] == "terminada" and estado["filas"] == 3 and estado["banners_nuevos"] == 1
+    assert estado["estado"] == "terminada" and estado["filas"] == 3 and estado["banners_nuevos"] == 2
     assert estado["historial"] == "ok" and almacen.leer_json(alm.clave_dia(FECHA, "estado"))["estado"] == "terminada"
-    # Solo el banner que no leyó, achicado a 1280 px y en JPEG.
-    assert almacen.existe(alm.clave_banner(H1)) and not almacen.existe(alm.clave_banner(H2))
+    # Los dos banners, también el que ya leyó (Mi competencia los muestra), achicados a 1280 px y en JPEG.
+    assert almacen.existe(alm.clave_banner(H1)) and almacen.existe(alm.clave_banner(H2))
     img = Image.open(io.BytesIO(almacen.leer(alm.clave_banner(H1))))
     assert img.format == "JPEG" and img.width == 1280
     dia = almacen.leer_json(alm.clave_dia(FECHA))

@@ -59,6 +59,8 @@ ok('con el calendario solo, al tablero no', !puedeEntrar('/entregas', ana))
 ok('con Mis tareas solo, a Mis tareas sí', puedeEntrar('/mis-tareas', usuario({ permissions: ['tareas.view'] })))
 ok('con Buscar precios solo, a las listas no', !puedeEntrar('/precios/listas', usuario({ permissions: ['precios.search'] })))
 ok('con las listas solas, a Buscar precios no', !puedeEntrar('/precios', usuario({ permissions: ['precios.listas'] })))
+ok('Mi competencia: con su permiso', puedeEntrar('/mi-competencia', usuario({ permissions: ['mi_competencia.view'] })))
+ok('Mi competencia: sin el permiso, no', !puedeEntrar('/mi-competencia', ana))
 ok('sin usuario (falló la red) no se le dice que no', puedeEntrar('/facturacion', null))
 
 console.log('La oficina del Escuadrón (14/12/2026; antes Clara): con su permiso, en todos los mundos')

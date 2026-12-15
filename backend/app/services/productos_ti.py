@@ -63,7 +63,7 @@ TOPE_NO_ENCONTRADOS = 200
 
 _COLUMNAS = {"sku": "id", "nombre": "title", "precio": "price", "oferta": "sale_price", "foto": "image_link"}
 # Las que pueden faltar sin que el feed se considere roto.
-_COLUMNAS_OPCIONALES = {"gtin": "gtin", "marca": "brand"}
+_COLUMNAS_OPCIONALES = {"gtin": "gtin", "marca": "brand", "seccion": "google_product_category"}
 _PRECIO = re.compile(r"^([A-Za-z]{3})(?:\s+([\d.,]+))?$")
 # image_link trae «https://…/images/large/P000370-1.jpg?20230503164232,Nombre-Del-Producto-».
 # Se guarda solo el archivo (P000370-1.jpg?20230503164232) y la URL se arma
@@ -98,6 +98,11 @@ class Producto:
     # La marca («El Trigal»): con ella, Productos relacionados (relacionados.py)
     # compara la marca de la competencia con la nuestra.
     marca: str | None = None
+    # La sección y la subsección de Tienda («Almacén > Galletas»; el feed trae
+    # un tercer nivel que no se guarda). Con ella se sabe de qué sección es
+    # cada campaña de la competencia (secciones_ti.py). Un mismo texto para
+    # todos los productos de la subsección: ~150 en total.
+    seccion: str | None = None
 
 
 @dataclass
@@ -180,6 +185,7 @@ def leer_catalogo(lineas: Iterable[str], ahora: datetime | None = None) -> Catal
     productos: list[Producto] = []
     por_sku: dict[str, Producto] = {}
     por_gtin: dict[str, Producto] = {}
+    secciones: dict[str, str] = {}
     for fila in lector:
         if len(fila) <= ultima:
             continue
@@ -195,6 +201,13 @@ def leer_catalogo(lineas: Iterable[str], ahora: datetime | None = None) -> Catal
         marca = None
         if columna_marca is not None and columna_marca < len(fila):
             marca = " ".join(fila[columna_marca].split())[:120] or None
+        columna_seccion = opcionales.get("seccion")
+        seccion = None
+        if columna_seccion is not None and columna_seccion < len(fila):
+            niveles = [n.strip() for n in fila[columna_seccion].split(">") if n.strip()][:2]
+            if niveles:
+                texto = " > ".join(niveles)[:120]
+                seccion = secciones.setdefault(texto, texto)
         p = Producto(
             sku=sku,
             nombre=nombre,
@@ -205,6 +218,7 @@ def leer_catalogo(lineas: Iterable[str], ahora: datetime | None = None) -> Catal
             clave=_normalizar(nombre),
             gtin=gtin,
             marca=marca,
+            seccion=seccion,
         )
         productos.append(p)
         por_sku[sku] = p

@@ -67,6 +67,10 @@ en `.claude/skills/recorrido-humano/criterios.md`.
   Tienda.** Las tres se tratan igual: cuentas externas que ven solo su tablero.
   Nunca proponer casos especiales para «Diseñadores».
 - **Sucursales (Redexpres):** logins por local.
+- **Comerciales (15/12/2026):** cuentas del equipo de Tienda que entran directo a
+  «Mi competencia»: las campañas de la competencia de lo que siguen (secciones,
+  cadenas, marcas y su planificación) y un perfil donde le cuentan al Escuadrón
+  quiénes son. Sus perfiles: `GET /mi-competencia/perfiles` (con `escuadron.contar`).
 
 ## Reglas que no se discuten
 

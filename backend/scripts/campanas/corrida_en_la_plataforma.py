@@ -69,12 +69,15 @@ def achicar(datos: bytes, ancho: int = ANCHO) -> bytes:
     return out.getvalue()
 
 
-def banners_para_guardar(promos: list[dict], lecturas: dict, guardados: set[str]) -> list[tuple[str, str]]:
-    """(huella, archivo) de cada banner de hoy que Valentina no leyó y que no está guardado. Pura."""
+def banners_para_guardar(promos: list[dict], guardados: set[str]) -> list[tuple[str, str]]:
+    """(huella, archivo) de cada banner de hoy que no está guardado. Pura.
+
+    Todos, también los que Valentina ya leyó (15/12/2026): «Mi competencia» muestra el banner de
+    cada campaña que sigue. Valentina baja solo los que no leyó (plataforma_campanas.bajar)."""
     out, vistos = [], set()
     for f in promos:
         h, ruta = f.get("imagen_hash") or "", f.get("imagen_local") or ""
-        if not h or not ruta or h in vistos or h in lecturas or alm.clave_banner(h) in guardados:
+        if not h or not ruta or h in vistos or alm.clave_banner(h) in guardados:
             continue
         vistos.add(h)
         out.append((h, ruta))
@@ -121,12 +124,12 @@ def correr(fecha: str, salida: Path, almacen: alm.Almacen, scrapeo=None, intento
     if not almacen.hay_historial:
         datos.setdefault("avisos", []).append(SIN_HISTORIAL)
 
-    # Los banners que Valentina todavía no leyó, achicados; y a los que ya leyó, se les anota que
-    # hoy se vieron (las lecturas se guardan un año desde la última vez que se vio el banner).
+    # Los banners de hoy que no estaban guardados, achicados; y a los que Valentina ya leyó, se les
+    # anota que hoy se vieron (las lecturas se guardan un año desde la última vez que se vio el banner).
     lecturas = almacen.leer_json(alm.LECTURAS, {}) or {}
     guardados = {k for k, _ in almacen.listar(alm.PREFIJO + "banners/")}
     nuevos = 0
-    for h, ruta in banners_para_guardar(datos.get("promos") or [], lecturas, guardados):
+    for h, ruta in banners_para_guardar(datos.get("promos") or [], guardados):
         try:
             almacen.guardar(alm.clave_banner(h), achicar(Path(ruta).read_bytes()))
             nuevos += 1
@@ -147,7 +150,8 @@ def correr(fecha: str, salida: Path, almacen: alm.Almacen, scrapeo=None, intento
     almacen.guardar(alm.clave_dia(fecha), ruta_json.read_bytes())
     almacen.guardar(alm.clave_dia(fecha, "excel"), ruta_excel.read_bytes())
     almacen.guardar_json(alm.clave_dia(fecha, "resumen"), resumen)
-    borrados = alm.limpiar(almacen, dt.date.fromisoformat(fecha))
+    en_portada = {f.get("imagen_hash") for f in datos.get("promos") or [] if f.get("imagen_hash")}
+    borrados = alm.limpiar(almacen, dt.date.fromisoformat(fecha), en_portada)
 
     cadenas = datos.get("cadenas") or {}
     estado = {

@@ -11,7 +11,7 @@ import {
   paletaDe, paletaDeLoQueTiene, shade,
 } from './arte'
 import {
-  ALTO, ANCHO, ARCHIVO, PASEOS, VELOCIDAD, enMovimiento, esDeNoche, esHoraDeAlmorzar, escritorioDe, largoDelCamino, minutosEnMontevideo,
+  ALTO, ANCHO, ARCHIVO, PIZARRA, PASEOS, VELOCIDAD, enMovimiento, esDeNoche, esHoraDeAlmorzar, escritorioDe, largoDelCamino, minutosEnMontevideo,
   leTocaHablar, pintarOficina, pintarRetrato, quienEstaEn, ubicar,
   type EnLaOficina, type Lugar,
 } from './escena'
@@ -182,7 +182,7 @@ for (const [nombre, gente] of escenarios) {
   let cajas: ReturnType<typeof pintarOficina> = []
   try { cajas = pintarOficina(l, gente, { t: 1234, noche: false }) } catch (e) { tiro = String(e) }
   ok(`${nombre}: se dibuja sin tirar`, !tiro, tiro)
-  igual(`${nombre}: ocho cajas, una por integrante, y la biblioteca`, cajas.map(c => c.clave).sort(), [ARCHIVO, ...CLAVES].sort())
+  igual(`${nombre}: ocho cajas, una por integrante, la biblioteca y el pizarrón`, cajas.map(c => c.clave).sort(), [ARCHIVO, PIZARRA, ...CLAVES].sort())
   const afuera = cajas.filter(c => c.x < 0 || c.y < 0 || c.x + c.w > ANCHO || c.y + c.h > ALTO)
   ok(`${nombre}: todos adentro del dibujo`, afuera.length === 0, JSON.stringify(afuera))
   const mal = cajas.filter(c => quienEstaEn(cajas, c.x + Math.floor(c.w / 2), c.y + Math.floor(c.h / 2)) !== c.clave)
@@ -301,6 +301,12 @@ igual('…pero si alguien busca adelante, se lo toca a él', quienEstaEn(conLaBi
 const resaltada = new Lienzo(ANCHO, ALTO)
 pintarOficina(resaltada, HOY, { t: 5000, noche: false, archivoResaltado: true })
 ok('con el mouse encima, la biblioteca se marca', huella(resaltada) !== huella(a))
+
+igual('tocar el pizarrón abre la pizarra', quienEstaEn(cajasEntrega, 275, 25), PIZARRA)
+igual('…y en los que buscan en el pizarrón, se los toca a ellos', quienEstaEn(conLaBiblioteca, 262, 60), 'lucia')
+const pizarraMarcada = new Lienzo(ANCHO, ALTO)
+pintarOficina(pizarraMarcada, HOY, { t: 5000, noche: false, pizarraResaltada: true })
+ok('con el mouse encima, el pizarrón se marca', huella(pizarraMarcada) !== huella(a))
 
 // ---------------------------------------------------------------------------
 console.log('El archivo (lo que se muestra de cada PR, mail y commit)')

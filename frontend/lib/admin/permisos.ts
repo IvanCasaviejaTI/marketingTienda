@@ -82,6 +82,7 @@ export const SECCIONES: Seccion[] = [
       { nombre: 'Buscar precios', permisos: ['precios.search', 'ai.dona_tina'] },
       { nombre: 'Listas de monitoreo', permisos: ['precios.listas'] },
       { nombre: 'Productos Tienda Inglesa', permisos: ['precios.productos_ti'] },
+      { nombre: 'Mi competencia', permisos: ['mi_competencia.view'] },
     ],
   },
   {

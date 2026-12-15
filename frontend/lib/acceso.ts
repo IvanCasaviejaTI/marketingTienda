@@ -57,6 +57,7 @@ export const REQUISITOS: Requisito[] = [
   { prefijo: '/mis-tareas', nombre: 'Mis tareas', permisos: ['tareas.view'] },
   { prefijo: '/entregas', nombre: 'El tablero', permisos: ['tablero.view'] },
   { prefijo: '/clientes-vip', nombre: 'Clientes VIP', permisos: ['clientes_vip.view'] },
+  { prefijo: '/mi-competencia', nombre: 'Mi competencia', permisos: ['mi_competencia.view'] },
   { prefijo: '/packaging/pedido', nombre: 'Pedido de Packaging', permisos: ['packaging.pedido.view'] },
   { prefijo: '/packaging/tablero', nombre: 'Tablero de Packaging', permisos: ['packaging.tablero.view'] },
   { prefijo: '/escuadron', nombre: 'La oficina del Escuadrón', permisos: ['escuadron.oficina'] },

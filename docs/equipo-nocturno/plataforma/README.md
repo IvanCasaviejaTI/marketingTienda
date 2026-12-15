@@ -27,6 +27,7 @@ parte acá en el mismo PR.
 | Cenefas, plantillas, generar, historial, informe, conocimiento | `/materiales/cenefas…` | Equipo (algunas solo superadmin) | Materiales |
 | Convertidor, Diccionario | `/materiales/convertidor`, `/materiales/diccionario` | Equipo | Materiales |
 | Precios, listas y productos de Tienda Inglesa | `/precios`, `/precios/listas`, `/precios/tienda-inglesa` | Equipo | Materiales |
+| Mi competencia (la página de cada comercial) | `/mi-competencia` | Con `mi_competencia.view` (la trae la cuenta de comercial; el rol Admin también). Solo Tienda Inglesa | Materiales |
 | Mi pedido (local) / Planilla (gestión) | `/redexpres/mi-pedido`, `/redexpres/planilla` | Locales / equipo de Redexpres | Materiales |
 | Colocación, Fotos para subir | `/colocacion`, `/fotos` | Equipo / locales | Materiales |
 | Validación de redes | `/redes-sociales/validacion` | Equipo | Materiales |

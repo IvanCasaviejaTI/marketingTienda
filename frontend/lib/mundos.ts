@@ -161,6 +161,7 @@ export const RUTAS_DE_MUNDO: { prefijo: string; nombre: string; mundos: string[]
   { prefijo: '/redexpres', nombre: 'Los pedidos de Redexpres', mundos: ['redexpres'] },
   { prefijo: '/precios', nombre: 'Los precios', mundos: SOLO_TIENDA_INGLESA },
   { prefijo: '/clientes-vip', nombre: 'Clientes VIP', mundos: SOLO_TIENDA_INGLESA },
+  { prefijo: '/mi-competencia', nombre: 'Mi competencia', mundos: SOLO_TIENDA_INGLESA },
 ]
 
 /** La herramienta a la que pertenece una ruta, o null si es de todos los mundos. */
@@ -179,6 +180,7 @@ const MI_PEDIDO = '/redexpres/mi-pedido'
 /** A dónde va la persona al entrar: una cuenta externa (la agencia), a su
  *  trabajo (lib/externos.ts); al calendario si lo puede ver; si no, a su
  *  tablero o a sus tareas (cada una con su casilla desde el 03/12/2026); un
+ *  comercial, a Mi competencia (15/12/2026); un
  *  local (login de sucursal), a lo suyo; si no, a Don Tino.
  *
  *  `mundo` es el mundo donde está parada, cuando ya se sabe (el que acaba de
@@ -186,6 +188,8 @@ const MI_PEDIDO = '/redexpres/mi-pedido'
 export function inicioDe(user: CurrentUser | null | undefined, mundo?: string | null): string {
   if (user?.es_externo) return INICIO_DE_EXTERNOS
   const tiene = (permiso: string) => !!user && (user.is_superuser || (user.permissions ?? []).includes(permiso))
+  // La cuenta de un comercial (0114) entra a lo suyo: Mi competencia.
+  if (user?.es_comercial && tiene('mi_competencia.view')) return '/mi-competencia'
   if (tiene('calendario.view') && veCalendario(user)) return '/calendario'
   // Quien no ve el calendario (sin la casilla, o con el alcance "No lo ve",
   // 0070) entra a su tablero; si tampoco lo tiene, a sus tareas.

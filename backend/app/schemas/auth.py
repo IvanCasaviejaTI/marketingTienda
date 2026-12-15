@@ -80,6 +80,8 @@ class UserResponse(BaseModel):
     # Cuenta externa (la agencia, 0069): el front la lleva directo a su trabajo.
     es_externo: bool = False
     empresa: str | None = None
+    # Cuenta de un comercial (0114): el front la lleva a «Mi competencia».
+    es_comercial: bool = False
     # Hasta dónde ve el calendario (0070, app/core/alcance.py): 'nada', '1m',
     # '2m', '12m' o 'todo'. `ventana` son las fechas (ISO) que ve hoy; null si
     # lo ve todo (o no lo ve: ahí lo dice el alcance).

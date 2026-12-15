@@ -9,7 +9,7 @@ campanas.py — las campañas de la competencia que corre el servidor (app/servi
   GET  /campanas/resumen?fecha=          — lo que usa para el mail
   GET  /campanas/excel?fecha=            — el Excel del día
   GET  /campanas/banners?fecha=          — los banners del día, con sus filas y si ya los leyó
-  GET  /campanas/banners/{huella}        — la imagen de un banner (achicada; 7 días)
+  GET  /campanas/banners/{huella}        — la imagen de un banner (achicada; 7 días, o mientras siga en la portada)
   GET  /campanas/lecturas                — lo que leyó en cada banner, por huella
   PUT  /campanas/lecturas                — sumar lecturas nuevas
   GET  /campanas/archivos/{nombre}       — aprendizajes.md o procesados.txt

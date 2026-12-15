@@ -60,6 +60,10 @@ igual('con un local asignado pero con el calendario, al calendario', inicioDe(us
 igual('con solo el tablero (03/12/2026), al tablero', inicioDe(usuario({ permissions: ['tablero.view', 'tareas.view'] })), INICIO_DE_EXTERNOS)
 igual('con solo Mis tareas, a sus tareas', inicioDe(usuario({ permissions: ['tareas.view'] })), '/mis-tareas')
 igual('sin calendario ni local, a Don Tino como siempre', inicioDe(usuario({ permissions: ['ai.don_tino', 'analytics.view'] })), '/home')
+// La cuenta de un comercial (0114, 15/12/2026) entra a Mi competencia, aunque después le den el calendario.
+igual('un comercial, a Mi competencia', inicioDe(usuario({ es_comercial: true, permissions: ['mi_competencia.view'], calendario_alcance: 'nada' })), '/mi-competencia')
+igual('…aunque vea el calendario', inicioDe(usuario({ es_comercial: true, permissions: ['mi_competencia.view', 'calendario.view'] })), '/mi-competencia')
+igual('con el permiso pero sin ser comercial (un admin), lo de siempre', inicioDe(usuario({ permissions: ['calendario.view', 'mi_competencia.view'] })), '/calendario')
 
 igual('la agencia arranca sin calendario', alcanceDe(agencia), 'nada')
 igual('el equipo arranca con todo', alcanceDe(delEquipoUsuario), 'todo')

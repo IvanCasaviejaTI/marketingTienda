@@ -53,6 +53,8 @@ from app.models.clientes_vip import (
 from app.models.agente_memoria import AgenteMemoria
 from app.models.escuadron_estado import EscuadronEstado
 from app.models.escuadron_archivo import EscuadronArchivo
+from app.models.pizarra_escuadron import PizarraEscuadron
+from app.models.perfil_comercial import PerfilComercial
 from app.models.packaging import PackagingSolicitud
 
 __all__ = [
@@ -76,7 +78,7 @@ __all__ = [
     "CalendarioVersionArchivo",
     "CalendarioDecision", "CalendarioRevisionIA", "CalendarioComentario", "CalendarioAdjunto",
     "AgendaExterna",
-    "VipCarga", "VipCliente", "VipClienteMes", "VipInforme", "VipMesDimension", "AgenteMemoria", "EscuadronEstado", "EscuadronArchivo", "VipDetalle", "VipClienteValentina",
+    "VipCarga", "VipCliente", "VipClienteMes", "VipInforme", "VipMesDimension", "AgenteMemoria", "EscuadronEstado", "EscuadronArchivo", "PizarraEscuadron", "PerfilComercial", "VipDetalle", "VipClienteValentina",
     "PackagingSolicitud",
     "FichaCadena", "PreferenciaDeAviso",
 ]

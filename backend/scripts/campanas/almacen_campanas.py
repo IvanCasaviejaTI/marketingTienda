@@ -32,7 +32,7 @@ from pathlib import Path
 import historial_campanas as hc
 
 PREFIJO = "campanas/"
-DIA = re.compile(r"^campanas/(?:(resumen|estado)/)?(\d{4}-\d{2}-\d{2})\.(json|xlsx)$")
+DIA = re.compile(r"^campanas/(?:(resumen|estado|secciones)/)?(\d{4}-\d{2}-\d{2})\.(json|xlsx)$")
 BANNER = re.compile(r"^campanas/banners/([0-9a-f]{40})\.jpg$")
 HUELLA = re.compile(r"^[0-9a-f]{40}$")
 SUELTOS = {"aprendizajes.md": "text/markdown; charset=utf-8", "procesados.txt": "text/plain; charset=utf-8"}
@@ -45,10 +45,12 @@ TIPOS = {".json": "application/json; charset=utf-8", ".jpg": "image/jpeg",
 
 
 def clave_dia(fecha: str, que: str = "dia") -> str:
-    """La clave de un archivo del día: «dia» (JSON), «excel», «resumen» o «estado»."""
+    """La clave de un archivo del día: «dia» (JSON), «excel», «resumen», «estado» o «secciones» (la
+    sección de Tienda de cada campaña, de app/services/secciones_ti.py)."""
     dt.date.fromisoformat(fecha)  # solo fechas de verdad: nada de rutas armadas desde afuera
     return {"dia": f"{PREFIJO}{fecha}.json", "excel": f"{PREFIJO}{fecha}.xlsx",
-            "resumen": f"{PREFIJO}resumen/{fecha}.json", "estado": f"{PREFIJO}estado/{fecha}.json"}[que]
+            "resumen": f"{PREFIJO}resumen/{fecha}.json", "estado": f"{PREFIJO}estado/{fecha}.json",
+            "secciones": f"{PREFIJO}secciones/{fecha}.json"}[que]
 
 
 def clave_banner(huella: str) -> str:
@@ -194,16 +196,19 @@ def dias_guardados(almacen: Almacen) -> list[str]:
                    if (m := DIA.match(k)) and m.group(1) is None and m.group(3) == "json"})
 
 
-def a_borrar(claves: list[tuple[str, dt.datetime | None]], hoy: dt.date) -> list[str]:
-    """Lo viejo: los días (y sus resúmenes y estados) de hace más de un año y los banners de hace más
-    de 7 días. Ni las lecturas, ni los aprendizajes, ni los procesados. Pura."""
+def a_borrar(claves: list[tuple[str, dt.datetime | None]], hoy: dt.date,
+             en_portada: set[str] | frozenset[str] = frozenset()) -> list[str]:
+    """Lo viejo: los días (y sus resúmenes, estados y secciones) de hace más de un año y los banners
+    de hace más de 7 días, menos los que hoy siguen en la portada (`en_portada`, sus huellas: «Mi
+    competencia» los muestra). Ni las lecturas, ni los aprendizajes, ni los procesados. Pura."""
     limite_dias = (hoy - dt.timedelta(days=GUARDAR_DIAS)).isoformat()
     limite_banners = dt.datetime.combine(hoy - dt.timedelta(days=GUARDAR_BANNERS_DIAS), dt.time(), dt.timezone.utc)
     out = []
     for k, cuando in claves:
         if (m := DIA.match(k)) and m.group(2) < limite_dias:
             out.append(k)
-        elif BANNER.match(k) and cuando is not None and _utc(cuando) < limite_banners:
+        elif ((b := BANNER.match(k)) and cuando is not None and _utc(cuando) < limite_banners
+              and b.group(1) not in en_portada):
             out.append(k)
     return out
 
@@ -219,8 +224,8 @@ def podar_lecturas(lecturas: dict, hoy: dt.date) -> dict:
             if HUELLA.match(h) and isinstance(x, dict) and (x.get("vista") or x.get("leida") or "9999") >= limite}
 
 
-def limpiar(almacen: Almacen, hoy: dt.date) -> int:
-    borrados = a_borrar(almacen.listar(PREFIJO), hoy)
+def limpiar(almacen: Almacen, hoy: dt.date, en_portada: set[str] | frozenset[str] = frozenset()) -> int:
+    borrados = a_borrar(almacen.listar(PREFIJO), hoy, en_portada)
     for k in borrados:
         almacen.borrar(k)
     lecturas = almacen.leer_json(LECTURAS, {})

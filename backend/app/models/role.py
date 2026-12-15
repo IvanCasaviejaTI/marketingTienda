@@ -36,6 +36,8 @@ ALL_PERMISSIONS: dict[str, str] = {
     "precios.search":          "Entrar a Buscar precios: buscar y comparar precios en vivo en las cadenas",
     "precios.listas":          "Entrar a Listas de monitoreo: armar listas de productos y seguir sus precios",
     "precios.productos_ti":    "Entrar a Productos Tienda Inglesa: el catálogo del e-commerce con precio y foto",
+    # Mi competencia (0114, Ivan 15/12/2026): la página de los comerciales.
+    "mi_competencia.view":     "Entrar a Mi competencia: las campañas de la competencia de lo que sigue cada uno (secciones, cadenas y marcas) y su perfil para el Escuadrón",
 
     # Redexpres
     "redexpres.view":          "Ver y completar la planilla de pedidos Redexpres",

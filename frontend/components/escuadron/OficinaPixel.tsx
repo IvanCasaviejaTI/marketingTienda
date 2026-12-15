@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lienzo } from '@/lib/escuadron/pintor'
 import {
-  ALTO, ANCHO, ARCHIVO, esDeNoche, esHoraDeAlmorzar, minutosEnMontevideo, pintarOficina, quienEstaEn, ubicar, type Caja,
+  ALTO, ANCHO, ARCHIVO, PIZARRA, esDeNoche, esHoraDeAlmorzar, minutosEnMontevideo, pintarOficina, quienEstaEn, ubicar, type Caja,
   type EnLaOficina,
 } from '@/lib/escuadron/escena'
 import { enElMundo, type MundoDe } from '@/lib/escuadron/mundo'
@@ -36,6 +36,9 @@ function prefiereQuieto(): boolean {
  * la pared marca la hora de acá, lo que entregaron queda en su escritorio y la
  * biblioteca se toca para abrir el archivo del Escuadrón (`onArchivo`).
  *
+ * La pizarra (15/12/2026): el pizarrón de la pared se toca y abre lo que nos
+ * pidieron y el plan (`onPizarra`).
+ *
  * El mundo (15/12/2026): cuando no trabajan, cada uno decide qué hacer (lo
  * decide el servidor, así todos ven lo mismo: lib/escuadron/mundo.ts) y acá
  * se dibuja dónde está y el camino cuando va de un lado a otro.
@@ -54,6 +57,7 @@ export default function OficinaPixel({
   onElegir,
   onResaltar,
   onArchivo,
+  onPizarra,
 }: {
   integrantes: EnLaOficina[]
   /** Lo que decidió cada uno en el mundo del servidor (sin esto, los paseos de siempre). */
@@ -70,6 +74,8 @@ export default function OficinaPixel({
   onResaltar: (clave: string | null) => void
   /** Se tocó la biblioteca: abrir el archivo. */
   onArchivo: () => void
+  /** Se tocó el pizarrón: abrir la pizarra. */
+  onPizarra: () => void
 }) {
   const { t } = useTranslation()
   const marcoRef = useRef<HTMLDivElement>(null)
@@ -127,7 +133,8 @@ export default function OficinaPixel({
           : null
         cajasRef.current = pintarOficina(lienzo, d.integrantes, {
           t: cuadro * CUADRO_MS, noche, almuerzo, minutos, elegido: d.elegido, lugares,
-          resaltado: d.resaltado === ARCHIVO ? null : d.resaltado, archivoResaltado: d.resaltado === ARCHIVO,
+          resaltado: d.resaltado === ARCHIVO || d.resaltado === PIZARRA ? null : d.resaltado,
+          archivoResaltado: d.resaltado === ARCHIVO, pizarraResaltada: d.resaltado === PIZARRA,
         })
         imagen.data.set(lienzo.datos)
         ctx.putImageData(imagen, 0, 0)
@@ -157,12 +164,14 @@ export default function OficinaPixel({
         aria-label={descripcion}
         title={encima === ARCHIVO
           ? t('escuadron.tocaElArchivo', 'Tocá para abrir el archivo')
-          : encima ? t('escuadron.tocaParaHablar', 'Tocá para hablarle') : undefined}
+          : encima === PIZARRA
+            ? t('escuadron.tocaLaPizarra', 'Tocá para ver la pizarra')
+            : encima ? t('escuadron.tocaParaHablar', 'Tocá para hablarle') : undefined}
         onPointerMove={e => {
           const quien = aQuien(e)
           if (quien !== encima) {
             setEncima(quien)
-            onResaltar(quien === ARCHIVO ? null : quien)
+            onResaltar(quien === ARCHIVO || quien === PIZARRA ? null : quien)
           }
         }}
         onPointerLeave={() => {
@@ -172,6 +181,7 @@ export default function OficinaPixel({
         onClick={e => {
           const quien = aQuien(e)
           if (quien === ARCHIVO) onArchivo()
+          else if (quien === PIZARRA) onPizarra()
           else if (quien) onElegir(quien)
         }}
         className={`block rounded-xl border border-slate-200 shadow-sm dark:border-white/10 ${encima ? 'cursor-pointer' : 'cursor-default'}`}
