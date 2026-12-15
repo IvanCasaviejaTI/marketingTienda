@@ -15,8 +15,8 @@ uno terminan igual que antes (precio, historial y avisos).
 import asyncio
 import os
 import uuid
-from dataclasses import asdict
-from datetime import datetime, timezone
+from dataclasses import asdict, replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -483,7 +483,8 @@ def test_cada_tanda_lleva_un_pedazo_de_cada_cadena():
 def test_gdu_en_pesos_sin_la_cotizacion_no_es_un_cambio(monkeypatch):
     """El 12/12/2026, sin la cotización del sitio, ~1.700 productos de GDU en
     dólares pasaron a pesos (U$S 3 → $ 121) y al otro día volvieron: avisos
-    falsos las dos veces. Sin cotización, queda el último precio en dólares."""
+    falsos las dos veces. Sin cotización, queda el último precio en dólares;
+    con ella, si vale lo mismo, se guarda sin aviso (15/12/2026)."""
     from app.models.watchlist_item import WatchlistItem
 
     def item():
@@ -491,15 +492,39 @@ def test_gdu_en_pesos_sin_la_cotizacion_no_es_un_cambio(monkeypatch):
                              termino_busqueda="tv", url="u", precio_actual=3.0, moneda="USD")
     en_pesos = ProductRecord(tienda="Geant", url="u", nombre="TV", precio=121.2, moneda="UYU", sku="123",
                              sucursal_id="1501")
-    monkeypatch.setattr(ws, "_cotizacion_gdu_disponible", lambda: False)
+    monkeypatch.setattr(ws, "_tasa_del_sitio", lambda tienda: None)
     it = item()
     asyncio.run(ws.aplicar_chequeo(None, it, en_pesos))
     assert (it.precio_actual, it.moneda) == (3.0, "USD") and it.ultimo_chequeo is not None
-    # Con la cotización, un cambio de moneda de verdad sigue: llega hasta guardar el historial en la
-    # base (acá no hay base: db es None).
-    monkeypatch.setattr(ws, "_cotizacion_gdu_disponible", lambda: True)
-    with pytest.raises(AttributeError):
-        asyncio.run(ws.aplicar_chequeo(None, item(), en_pesos))
+    # Con la cotización, U$S 3 son $ 120 (a 40): $ 121,20 es el mismo precio y
+    # se guarda sin aviso; un cambio de moneda de verdad, con aviso.
+    monkeypatch.setattr(ws, "_tasa_del_sitio", lambda tienda: 40.0)
+    base = _BaseQueAnota()
+    it = item()
+    asyncio.run(ws.aplicar_chequeo(base, it, en_pesos))
+    assert (it.precio_actual, it.moneda) == (121.2, "UYU")
+    assert [type(o).__name__ for o in base.agregados] == ["WatchlistPrecioHistorial"]
+    base = _BaseQueAnota()
+    asyncio.run(ws.aplicar_chequeo(base, item(), replace(en_pesos, precio=250.0)))
+    avisos = [o for o in base.agregados if type(o).__name__ == "Notificacion"]
+    assert [a.tipo for a in avisos] == ["precio_cambio"]
+    assert avisos[0].mensaje == "TV (Geant) cambió de moneda: estaba a U$S3.00 y ahora está a $250.00 (en pesos)."
+
+
+class _BaseQueAnota:
+    """Lo mínimo de la sesión para aplicar_chequeo: anota lo que se agrega; la
+    lista es del usuario 3, sin compartir y sin avisos apagados."""
+
+    def __init__(self):
+        self.agregados = []
+
+    def add(self, obj):
+        self.agregados.append(obj)
+
+    async def execute(self, *a, **kw):
+        lista = SimpleNamespace(id=1, user_id=3)
+        return SimpleNamespace(scalar_one_or_none=lambda: lista, scalars=lambda: SimpleNamespace(all=lambda: []),
+                               all=lambda: [])
 
 
 # ── El chequeo entero, con una base de verdad ────────────────────────────────
@@ -546,7 +571,7 @@ def _chequeo_entero(monkeypatch, aplicar=None, desde=None, mirados=(), correr_ap
     from app.models.watchlist import Watchlist
     from app.models.watchlist_item import WatchlistItem
     from app.models.watchlist_precio_historial import WatchlistPrecioHistorial
-    from app.services import dona_tina_precios, relacionados
+    from app.services import relacionados
 
     de_a_uno = []
 
@@ -558,9 +583,6 @@ def _chequeo_entero(monkeypatch, aplicar=None, desde=None, mirados=(), correr_ap
             return ws.NO_CARGADO
         return None   # LOi: no lo encontró
 
-    async def explicar(*a, **kw):
-        return "cambió el precio"
-
     async def poner_al_dia_ti(db):
         return 0
 
@@ -570,7 +592,6 @@ def _chequeo_entero(monkeypatch, aplicar=None, desde=None, mirados=(), correr_ap
     monkeypatch.setattr(pc, "consultar", _consultar_de_mentira)
     monkeypatch.setattr(ws, "chequear_item", chequear_item)
     monkeypatch.setattr(ws, "get_redis", sin_redis)
-    monkeypatch.setattr(dona_tina_precios, "explicar_cambio_precio", explicar)
     monkeypatch.setattr(relacionados, "poner_al_dia_ti", poner_al_dia_ti)
     if correr_aparte:
         monkeypatch.setattr(ws.aparte, "correr", correr_aparte)
@@ -605,6 +626,12 @@ def _chequeo_entero(monkeypatch, aplicar=None, desde=None, mirados=(), correr_ap
                     s.add(it)
                     await s.flush()
                     ids[clave] = it.id
+                # Avisos de antes: el de precio de hace 31 días se borra; el
+                # de hace 5 y lo que no es de precio, quedan.
+                hace = lambda dias: datetime.now(timezone.utc) - timedelta(days=dias)  # noqa: E731
+                for tipo, dias in (("precio_baja", 31), ("precio_cambio", 40), ("precio_sube", 5),
+                                   ("campaign_alert", 60)):
+                    s.add(Notificacion(user_id=u.id, tipo=tipo, mensaje="antes", created_at=hace(dias)))
                 await s.commit()
 
             assert await ws._execute_check(desde=desde) is True
@@ -621,6 +648,9 @@ def _chequeo_entero(monkeypatch, aplicar=None, desde=None, mirados=(), correr_ap
                         WatchlistPrecioHistorial.watchlist_item_id == item_id))).scalars().all()
                     estado[clave] = (it.precio_actual, it.precio_lista, it.ultimo_chequeo is not None,
                                      tuple(historial), await cuantos(Notificacion, item_id))
+                estado["avisos de antes"] = sorted((await s.execute(
+                    select(Notificacion.tipo).where(Notificacion.user_id == u.id, Notificacion.mensaje == "antes")
+                )).scalars())
                 return estado
         finally:
             await trans.rollback()
@@ -643,6 +673,8 @@ def test_el_chequeo_diario_por_lotes_y_uno_por_uno_terminan_igual(monkeypatch):
     assert estado["tata"] == estado["dorado2"] == (None, None, True, (), 0)
     # No está en ninguna, por lote y de a uno: chequeado, con su último precio.
     assert estado["devoto"] == estado["loi"] == (100.0, None, True, (), 0)
+    # Los avisos de precio de más de 30 días se borraron; lo demás quedó.
+    assert estado["avisos de antes"] == ["campaign_alert", "precio_sube"]
 
 
 @con_base

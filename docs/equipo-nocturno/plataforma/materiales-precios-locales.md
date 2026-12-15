@@ -852,8 +852,14 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   hora se iba corriendo (los avisos llegaban a las 6 de la tarde). Los
   cambios de precio van a la campanita uno por producto (menos a quien apagó
   los avisos de esa lista o de ese producto: tabla `preferencias_de_avisos`,
-  0107, solo lo que alguien cambió; si no le llega a nadie, ni se le pide la
-  frase a Doña Tina; el precio se guarda igual) y por mail en UN
+  0107, solo lo que alguien cambió; si no le llega a nadie, no se arma el
+  aviso; el precio se guarda igual). Desde el 15/12/2026 el aviso es una
+  frase fija, sin IA («X (Ta-Ta) cambió de $100.00 a $90.00.»; si cambió de
+  moneda, cada precio con la suya), y un cambio de moneda que con la
+  cotización del sitio es el mismo precio (hasta 3 % en pesos) se guarda sin
+  aviso; sin esa cotización, lo que estaba en dólares queda como estaba. Los
+  avisos de precio de más de 30 días se borran al empezar el chequeo (el
+  historial de precios queda). Y por mail en UN
   resumen por persona, cuando termina el chequeo (cuántos subieron y bajaron,
   en qué listas); su botón abre `/precios/listas?cambios=<día>`: la pestaña
   con cambios, esos productos primero y marcados. Desde el 03/12/2026 pide primero, por lotes y con el código

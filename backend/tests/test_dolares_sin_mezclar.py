@@ -5,12 +5,14 @@ si no se puede leer el precio queda en pesos. Quedaban lugares donde un
 precio en pesos y otro en dólares se trataban como el mismo número:
 
 - el aviso de un cambio de moneda ponía el símbolo nuevo al precio viejo y
-  sacaba un porcentaje («U$S22099 → U$S539, -97,6 %»), también en lo que se
-  le pide a la IA;
+  sacaba un porcentaje («U$S22099 → U$S539, -97,6 %»);
 - pasar un producto a la sucursal de referencia de la lista guardaba el
   precio nuevo con la moneda vieja;
 - FarmaShop, Botiga y Pigalle (Magento) salían siempre en «UYU», sin mirar
   la moneda que devuelve el sitio.
+
+Desde el 15/12/2026 el aviso es una frase fija (sin IA), y un cambio de
+moneda que con la cotización del sitio es el mismo precio no avisa.
 """
 import asyncio
 from types import SimpleNamespace
@@ -42,35 +44,6 @@ def test_el_aviso_sin_ia_no_le_pone_el_simbolo_nuevo_al_precio_viejo():
     assert dt.aviso_sin_ia("Coca", "Disco", 100.0, "UYU", 90.0, "UYU") == "Coca (Disco) cambió de $100.00 a $90.00."
 
 
-def _pedido_a_la_ia(monkeypatch) -> list[str]:
-    pedidos = []
-
-    async def ask(system, prompt, max_tokens):
-        pedidos.append(prompt)
-        return "listo", 1, 1
-
-    monkeypatch.setattr(dt, "_ask_claude", ask)
-    return pedidos
-
-
-def test_a_la_ia_no_se_le_pasa_un_porcentaje_entre_monedas(monkeypatch):
-    pedidos = _pedido_a_la_ia(monkeypatch)
-    asyncio.run(dt.explicar_cambio_precio("Ta-Ta", "Monitor", 22099.0, 539.0, "USD", moneda_anterior="UYU"))
-    prompt = pedidos[0]
-    assert "Precio anterior: $22099.00 (en pesos)" in prompt
-    assert "Precio nuevo: U$S539.00 (en dólares)" in prompt
-    assert "%)" not in prompt and "-97" not in prompt and "U$S22099" not in prompt
-    assert "Cambió de moneda" in prompt
-
-
-def test_a_la_ia_en_la_misma_moneda_sigue_con_el_porcentaje(monkeypatch):
-    pedidos = _pedido_a_la_ia(monkeypatch)
-    asyncio.run(dt.explicar_cambio_precio("Fama", "TV", 500.0, 450.0, "USD", moneda_anterior="USD"))
-    asyncio.run(dt.explicar_cambio_precio("Disco", "Coca", 100.0, 90.0, "UYU"))  # sin moneda_anterior: la misma
-    assert "Precio anterior: U$S500.00\nPrecio nuevo: U$S450.00 (-10.0%)" in pedidos[0]
-    assert "Precio anterior: $100.00\nPrecio nuevo: $90.00 (-10.0%)" in pedidos[1]
-
-
 class _Base:
     """Lo mínimo de la sesión para aplicar_chequeo: la lista, sin compartir y
     sin nadie que haya apagado sus avisos (avisos_de_listas)."""
@@ -98,30 +71,89 @@ def _encontrado(precio, moneda):
                          sucursal_id="tatauyrivera")
 
 
-def test_el_chequeo_le_pasa_a_la_ia_la_moneda_de_antes(monkeypatch):
-    vistos = {}
+def _avisos(base):
+    return [(o.tipo, o.mensaje) for o in base.agregados if type(o).__name__ == "Notificacion"]
 
-    async def explicar(*a, **kw):
-        vistos.update(kw)
-        return "cambió de moneda"
 
-    monkeypatch.setattr(dt, "explicar_cambio_precio", explicar)
+@pytest.fixture
+def sin_ia(monkeypatch):
+    async def ask(*a, **kw):
+        raise AssertionError("el aviso de un cambio de precio no usa la IA")
+
+    monkeypatch.setattr(dt, "_ask_claude", ask)
+
+
+def test_el_aviso_de_un_cambio_de_moneda_es_la_frase_fija(sin_ia):
+    # Sin la cotización del sitio (en las pruebas no hay internet) no se sabe
+    # si vale lo mismo: avisa, cada precio con su moneda.
     base = _Base()
-    asyncio.run(ws.aplicar_chequeo(base, _seguido(22099.0, "UYU"), _encontrado(539.0, "USD")))
-    assert vistos["moneda_anterior"] == "UYU"
-    aviso = [o for o in base.agregados if type(o).__name__ == "Notificacion"]
-    assert [(a.tipo, a.mensaje) for a in aviso] == [("precio_cambio", "cambió de moneda")]
+    item = _seguido(22099.0, "UYU")
+    asyncio.run(ws.aplicar_chequeo(base, item, _encontrado(539.0, "USD")))
+    assert _avisos(base) == [
+        ("precio_cambio", "Monitor (Ta-Ta) cambió de moneda: estaba a $22099.00 y ahora está a U$S539.00 (en dólares)."),
+    ]
+    assert (item.precio_actual, item.moneda) == (539.0, "USD")
 
 
-def test_si_la_ia_falla_el_aviso_dice_cada_precio_con_su_moneda(monkeypatch):
-    async def explicar(*a, **kw):
-        raise RuntimeError("sin IA")
-
-    monkeypatch.setattr(dt, "explicar_cambio_precio", explicar)
+def test_el_aviso_en_la_misma_moneda_es_la_frase_fija(sin_ia):
     base = _Base()
-    asyncio.run(ws.aplicar_chequeo(base, _seguido(22099.0, "UYU"), _encontrado(539.0, "USD")))
-    aviso = next(o for o in base.agregados if type(o).__name__ == "Notificacion")
-    assert aviso.mensaje == "Monitor (Ta-Ta) cambió de moneda: estaba a $22099.00 y ahora está a U$S539.00 (en dólares)."
+    asyncio.run(ws.aplicar_chequeo(base, _seguido(100.0, "UYU"), _encontrado(90.0, "UYU")))
+    assert _avisos(base) == [("precio_baja", "Monitor (Ta-Ta) cambió de $100.00 a $90.00.")]
+
+
+def test_la_ida_y_vuelta_de_moneda_que_vale_lo_mismo_no_avisa(monkeypatch, sin_ia):
+    # Con el dólar de Ta-Ta a 41: U$S 539 son $ 22.099. Se guarda, sin aviso.
+    monkeypatch.setattr(ws, "_tasa_del_sitio", lambda tienda: 41.0)
+    for antes, ahora in (((22099.0, "UYU"), (539.0, "USD")), ((539.0, "USD"), (22099.0, "UYU")),
+                         ((539.0, "USD"), (22500.0, "UYU"))):   # +1,8 %: el redondeo del sitio
+        base, item = _Base(), _seguido(*antes)
+        asyncio.run(ws.aplicar_chequeo(base, item, _encontrado(*ahora)))
+        assert _avisos(base) == []
+        assert (item.precio_actual, item.moneda) == ahora
+        assert [type(o).__name__ for o in base.agregados] == ["WatchlistPrecioHistorial"]
+
+
+def test_un_cambio_de_moneda_que_no_vale_lo_mismo_avisa(monkeypatch, sin_ia):
+    monkeypatch.setattr(ws, "_tasa_del_sitio", lambda tienda: 41.0)
+    base = _Base()
+    asyncio.run(ws.aplicar_chequeo(base, _seguido(22099.0, "UYU"), _encontrado(400.0, "USD")))
+    assert [t for t, _ in _avisos(base)] == ["precio_cambio"]
+
+
+def test_sin_cotizacion_lo_que_estaba_en_dolares_no_pasa_a_pesos(monkeypatch, sin_ia):
+    # Ta-Ta sin su cotización da en pesos lo que vende en dólares: queda el
+    # último precio, sin aviso (como GDU desde el 12/12/2026).
+    base, item = _Base(), _seguido(539.0, "USD")
+    asyncio.run(ws.aplicar_chequeo(base, item, _encontrado(22099.0, "UYU")))
+    assert base.agregados == [] and (item.precio_actual, item.moneda) == (539.0, "USD")
+
+
+@pytest.mark.parametrize("a,b,tasa,igual", [
+    ((539.0, "USD"), (22099.0, "UYU"), 41.0, True),
+    ((3.0, "USD"), (121.2, "UYU"), 40.0, True),       # +1 %
+    ((3.0, "USD"), (123.6, "UYU"), 40.0, True),       # +3 %: el tope
+    ((3.0, "USD"), (130.0, "UYU"), 40.0, False),      # +8 %: otro precio
+    ((3.0, "USD"), (121.2, "UYU"), None, False),      # sin cotización no se sabe
+    ((None, "USD"), (121.2, "UYU"), 40.0, False),
+])
+def test_vale_lo_mismo(a, b, tasa, igual):
+    assert ws.vale_lo_mismo(*a, *b, tasa) is igual
+    assert ws.vale_lo_mismo(*b, *a, tasa) is igual
+
+
+def test_la_cotizacion_de_cada_sitio(monkeypatch):
+    from app.services.scraper import cotizaciones
+    from app.services.scraper import gdu_rest
+
+    monkeypatch.setattr(cotizaciones, "LECTORES", {**cotizaciones.LECTORES, "ElDorado": lambda: 40.5})
+    assert ws._tasa_del_sitio("El Dorado") == 40.5
+    assert ws._tasa_del_sitio("Ta-Ta") is None          # no contestó (sin internet en las pruebas)
+    assert ws._tasa_del_sitio("Fama") is None           # no pasa a dólares con una cotización
+    monkeypatch.setattr(gdu_rest, "tasas_gdu", lambda d: gdu_rest.TasasGdu({"101": 40.0}, {"Disco": 40.0, "*": 41.0}))
+    assert ws._tasa_del_sitio("Disco") == 40.0
+    assert ws._tasa_del_sitio("Geant") == 41.0          # sin la suya, la de todas
+    monkeypatch.setattr(gdu_rest, "tasas_gdu", lambda d: None)
+    assert ws._tasa_del_sitio("Devoto") is None
 
 
 # ── La sucursal de referencia ────────────────────────────────────────────────
