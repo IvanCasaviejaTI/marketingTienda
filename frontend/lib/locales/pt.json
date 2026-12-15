@@ -2184,7 +2184,7 @@
     "queVer": "O que ver",
     "loMio": "O meu",
     "elEjemplo": "Exemplo",
-    "avisoEjemplo": "Assim vê “{{nombre}}”, com as campanhas reais de hoje. É um exemplo: o que você tocar aqui não é salvo.",
+    "avisoEjemplo": "Assim vê “{{nombre}}”, com as campanhas reais da última busca. É um exemplo: o que você tocar aqui não é salvo.",
     "unComercial": "um comercial",
     "campanasDel": "Campanhas de {{dia}}: {{n}} para você",
     "campanasDeHoy": "Campanhas de hoje",

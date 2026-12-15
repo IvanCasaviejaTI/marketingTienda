@@ -136,7 +136,7 @@ function VistaDeMiCompetencia() {
 
       {ejemplo && (
         <p className="rounded-xl bg-sky-50 px-3 py-2.5 text-sm text-sky-900 dark:bg-sky-500/10 dark:text-sky-100">
-          {t("miCompetencia.avisoEjemplo", "Así lo ve «{{nombre}}», con las campañas de verdad de hoy. Es un ejemplo: lo que toques acá no se guarda.", {
+          {t("miCompetencia.avisoEjemplo", "Así lo ve «{{nombre}}», con las campañas de verdad de la última búsqueda. Es un ejemplo: lo que toques acá no se guarda.", {
             nombre: vista?.nombre ?? t("miCompetencia.unComercial", "un comercial"),
           })}
         </p>
