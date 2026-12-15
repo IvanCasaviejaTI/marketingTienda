@@ -298,14 +298,24 @@ def alerta_de(fila: Any | None, ahora: datetime) -> dict | None:
     return {"texto": texto, "en": _iso(en)}
 
 
-def estado_de(integrante: Integrante, fila: Any | None, ahora: datetime, noche: Noche | None = None) -> Estado:
+def parado(fila: Any, parados: frozenset[str]) -> bool:
+    """Si es un trabajo que contó el servidor (sin `actualizado_por`) y ya no está corriendo: un
+    reinicio lo cortó, o todavía no arrancó de verdad. Pura."""
+    return (getattr(fila, "actualizado_por", None) is None and fila.estado == "trabajando"
+            and (fila.que_hace or "") in parados)
+
+
+def estado_de(integrante: Integrante, fila: Any | None, ahora: datetime, noche: Noche | None = None,
+              parados: frozenset[str] = frozenset()) -> Estado:
     """Qué está haciendo ahora: lo último que avisó, si todavía vale; si no, lo
     que dice el marcador de la noche (si se pudo leer: `noche`); si no, lo de
     siempre (el equipo de la noche, en pausa o recorriendo de 2 a 5; los
     demás, descansando). Con lo que dejó en su escritorio. `fila`: su
-    EscuadronEstado o None. Pura."""
+    EscuadronEstado o None. `parados`: los trabajos del servidor que ahora no
+    corren (trabajos_parados): lo que avisó por uno de esos ya no vale. Pura."""
     extra = {"entrega": entrega_de(fila, ahora), "alerta": alerta_de(fila, ahora)}
-    if fila is not None and fila.estado in ESTADOS and (fila.hasta is None or fila.hasta > ahora):
+    if (fila is not None and fila.estado in ESTADOS and (fila.hasta is None or fila.hasta > ahora)
+            and not parado(fila, parados)):
         return Estado(fila.estado, fila.que_hace or "", fila.desde, fila.hasta, avisado=True, **extra)
     if integrante.nocturno and integrante.clave in EN_PAUSA:
         return Estado("descansando", f"El equipo de la noche está en pausa desde {PAUSA_DESDE}.", **extra)
@@ -727,9 +737,30 @@ def hora_de_ahora() -> datetime:
     return datetime.now(URUGUAY)
 
 
+def trabajos_parados() -> frozenset[str]:
+    """Lo que el servidor cuenta en la oficina mientras corre (los precios de
+    los lunes, las campañas de cada día) y que ahora no está corriendo en este
+    proceso (Render corre uno solo): así Valentina no queda «trabajando» por
+    una corrida que cortó un reinicio o que todavía no arrancó (15/12/2026).
+    Nunca rompe la oficina."""
+    try:
+        from app.services import campanas_competencia, precios_semana  # noqa: PLC0415
+
+        parados = set()
+        if not precios_semana.corriendo_de_verdad():
+            parados.add(precios_semana.QUE_HACE)
+        if not campanas_competencia.corriendo():
+            parados.add(campanas_competencia.AL_EMPEZAR["que_hace"])
+        return frozenset(parados)
+    except Exception as exc:  # noqa: BLE001
+        logger.info("escuadron: no se pudo ver qué corre en el servidor (%s)", type(exc).__name__)
+        return frozenset()
+
+
 async def leer_estados(db, ahora: datetime) -> dict[str, Estado]:
     """Qué está haciendo cada uno de los ocho ahora (estado_de, con lo último
-    que avisó cada uno y lo que dice el marcador de la noche)."""
+    que avisó cada uno, salvo lo de un trabajo del servidor que ya no corre, y
+    lo que dice el marcador de la noche)."""
     from sqlalchemy import select
 
     from app.models.escuadron_estado import EscuadronEstado
@@ -737,7 +768,8 @@ async def leer_estados(db, ahora: datetime) -> dict[str, Estado]:
     # El marcador primero: si hay que bajarlo, que la consulta a la base no espere a GitHub.
     noche = await noche_de_hoy(ahora)
     filas = {f.agente: f for f in (await db.execute(select(EscuadronEstado))).scalars().all()}
-    return {i.clave: estado_de(i, filas.get(i.clave), ahora, noche) for i in INTEGRANTES}
+    parados = trabajos_parados()
+    return {i.clave: estado_de(i, filas.get(i.clave), ahora, noche, parados) for i in INTEGRANTES}
 
 
 async def avisar(db, integrante: Integrante, estado: str, que_hace: str, minutos: int, ahora: datetime,

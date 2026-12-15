@@ -328,6 +328,37 @@ def test_lo_que_deja_la_corrida_de_los_precios():
     assert empezar["estado"] == "trabajando" and 1 <= empezar["minutos"] <= escuadron.MAX_MINUTOS
 
 
+def test_valentina_no_queda_trabajando_por_una_corrida_del_servidor_que_no_corre(monkeypatch):
+    """15/12/2026: Ivan la vio «Trabajando» a las 22:50 por una corrida de los precios que no
+    tenía que estar. Lo que avisa el servidor por una corrida vale solo mientras esa corrida
+    corre de verdad en este proceso; lo que avisa un agente (con su cuenta) vale igual que antes."""
+    from app.services import campanas_competencia as cc
+    from app.services import precios_semana as ps
+
+    precios = _fila(que_hace=ps.QUE_HACE, actualizado_por=None, hasta=AHORA + timedelta(hours=6))
+    campanas = _fila(que_hace=cc.AL_EMPEZAR["que_hace"], actualizado_por=None)
+    assert escuadron.trabajos_parados() == {ps.QUE_HACE, cc.AL_EMPEZAR["que_hace"]}
+    parados = escuadron.trabajos_parados()
+    for fila in (precios, campanas):
+        assert escuadron.estado_de(VALENTINA, fila, AHORA, parados=parados).estado == "descansando"
+        assert escuadron.estado_de(VALENTINA, fila, AHORA).estado == "trabajando"  # sin saber qué corre
+    # Si lo avisó ella (con su cuenta), vale aunque el texto sea el mismo.
+    suyo = _fila(que_hace=ps.QUE_HACE, actualizado_por=7)
+    assert escuadron.estado_de(VALENTINA, suyo, AHORA, parados=parados).estado == "trabajando"
+
+    # Mientras corre de verdad, trabajando; si la corrida está lanzada pero no arrancó, todavía no.
+    monkeypatch.setitem(ps._en_curso, "fecha", "2026-12-14")
+    assert ps.QUE_HACE in escuadron.trabajos_parados()
+    monkeypatch.setitem(ps._en_curso, "arranco", True)
+    monkeypatch.setitem(cc._en_curso, "fecha", "2026-12-15")
+    assert escuadron.trabajos_parados() == frozenset()
+    assert escuadron.estado_de(VALENTINA, precios, AHORA, parados=escuadron.trabajos_parados()).estado == "trabajando"
+
+    # Si no se puede saber, la oficina no se rompe: muestra lo que avisaron.
+    monkeypatch.setattr(ps, "corriendo_de_verdad", lambda: 1 / 0)
+    assert escuadron.trabajos_parados() == frozenset()
+
+
 def test_las_corridas_lo_cuentan_en_la_oficina_y_si_falla_contarlo_siguen(monkeypatch, en_la_oficina):
     from app.services import campanas_competencia as cc
     from app.services import precios_semana as ps

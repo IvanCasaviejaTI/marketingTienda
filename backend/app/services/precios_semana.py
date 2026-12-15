@@ -19,10 +19,16 @@ FarmaShop y Botiga le contestan 403 a esas IP (desde el servidor contestan bien)
   terminar deja en su escritorio lo que bajó y, si alguna cadena no salió completa, un cartel
   (oficina_al_terminar). Contarlo nunca frena ni rompe la corrida.
 
-Si a esa hora el servidor no estaba, corre apenas vuelve (ese lunes). Si se reinició en medio de la
-corrida (un deploy), vuelve a correr una vez; si se corta de nuevo, no insiste (no sea que la
-corrida sea la que lo tira). Si falla, no se repite sola: un admin puede pedirla y, si no, la
-rutina la corre desde la nube como antes.
+Si a esa hora el servidor no estaba, corre apenas vuelve, pero solo dentro de su turno (de la hora
+hasta que se cumple el tope: de 0 a 6, por defecto). Si se reinició en medio de la corrida (un
+deploy), vuelve a correr una vez, también dentro del turno; si se corta de nuevo, no insiste (no sea
+que la corrida sea la que lo tira). Si falla, no se repite sola: un admin puede pedirla y, si no, la
+rutina la corre desde la nube como antes. Fuera del turno no arranca nunca sola (15/12/2026: un
+reinicio a las 22:50 del lunes la volvió a lanzar cuando Valentina ya había mandado los precios).
+
+Valentina figura trabajando recién cuando el script anotó en el Storage que arrancó, y solo
+mientras corre en este proceso (escuadron.trabajos_parados). Si en ARRANQUE_S no lo anotó, está
+trabada: se corta y queda «fallo» (15/12/2026: una quedó 6 horas abierta sin escribir nada).
 """
 from __future__ import annotations
 
@@ -48,8 +54,12 @@ FINALES = ("terminada", "fallo")
 MAX_INTENTOS = 2  # una cortada por un reinicio vuelve a correr una vez
 CORTADA = "se cortó: el servidor se reinició durante la corrida"
 ESPERA_OTRA_S = 300  # si está corriendo la de las campañas, se vuelve a mirar a los 5 minutos
+ARRANQUE_S = 300  # si en 5 minutos el script no anotó que arrancó, está trabado: se corta
+MIRAR_ARRANQUE_S = 10  # cada cuánto se mira si ya anotó que arrancó
+QUE_HACE = "Bajando los precios de la competencia de la semana"
 
-# La corrida en curso en este proceso (Render corre un solo proceso de la API): {"fecha", "inicio", "por"}.
+# La corrida en curso en este proceso (Render corre un solo proceso de la API): {"fecha", "inicio", "por"}
+# y, cuando el script anotó que arrancó, "arranco".
 _en_curso: dict = {}
 _tareas: set[asyncio.Task] = set()
 _automatica = {"activa": False}  # si corre el loop de los lunes en este proceso
@@ -115,14 +125,26 @@ def que_toca(ahora: datetime, guardado: dict, en_curso: bool) -> tuple[datetime,
     return cuando_correr(ahora, hecho), intento
 
 
+def ventana() -> timedelta:
+    """Hasta cuándo puede arrancar sola la de los lunes, contado desde su hora: lo que dura su tope
+    (de 0 a 6, por defecto; a las 7 Valentina ya mandó el mail con lo que haya)."""
+    return timedelta(seconds=tope_s())
+
+
+def en_su_turno(ahora: datetime) -> bool:
+    """Si es lunes y todavía no pasó su turno (antes de la hora, o dentro de la ventana). Pura."""
+    turno = turno_de(ahora)
+    return es_dia(turno.date()) and ahora < turno + ventana()
+
+
 def cuando_correr(ahora: datetime, hecho_hoy: bool) -> datetime:
     """La próxima corrida: el lunes a la hora de PRECIOS_SEMANA_HORA (las 0) de Uruguay. Si la de hoy (lunes) no corrió (el
-    servidor estaba caído o se reinició), ya. Pura."""
+    servidor estaba caído o se reinició), ya, pero solo dentro de su turno: pasado, el lunes que viene. Pura."""
     turno = turno_de(ahora)
     if es_dia(turno.date()):
         if ahora < turno:
             return turno
-        if not hecho_hoy:
+        if not hecho_hoy and ahora < turno + ventana():
             return ahora
     siguiente = turno + timedelta(days=1)
     while not es_dia(siguiente.date()):
@@ -149,8 +171,10 @@ def estado(fecha: str, ahora: datetime | None = None) -> dict:
     storage = "ok" if a.hay_storage else "sin storage"
     if _en_curso.get("fecha") == fecha:
         return {**guardado, "fecha": fecha, "estado": "corriendo", "inicio": _en_curso.get("inicio"),
+                "lanzada": lanzada_por(_en_curso.get("por")), "arranco": bool(_en_curso.get("arranco")),
                 "storage": storage}
-    hoy_toca = _automatica["activa"] and hoy_uy(ahora) == fecha and es_dia(date.fromisoformat(fecha))
+    hoy_toca = (_automatica["activa"] and hoy_uy(ahora) == fecha and es_dia(date.fromisoformat(fecha))
+                and en_su_turno(ahora))
     if guardado.get("estado") == "corriendo":
         # Quedó «corriendo» de un proceso que ya no está (el servidor se reinició en el medio).
         if hoy_toca and int(guardado.get("intento") or 1) < MAX_INTENTOS:
@@ -170,6 +194,26 @@ def estado(fecha: str, ahora: datetime | None = None) -> dict:
 
 def corriendo() -> dict | None:
     return dict(_en_curso) if _en_curso else None
+
+
+def corriendo_de_verdad() -> bool:
+    """Si hay una corrida en este proceso y el script ya anotó que arrancó (la oficina muestra a
+    Valentina trabajando solo así)."""
+    return bool(_en_curso.get("arranco"))
+
+
+def lanzada_por(por: str | None) -> str:
+    """Quién la lanzó, sin el mail del admin (el estado lo ve la cuenta de Valentina). Pura."""
+    return "a pedido de un admin" if str(por or "").startswith("a pedido") else "sola (la de los lunes)"
+
+
+def ya_arranco(guardado: dict, desde: datetime) -> bool:
+    """Si el script ya anotó que arrancó esta corrida: su «inicio» es de `desde` en adelante. Pura."""
+    try:
+        inicio = datetime.fromisoformat(str(guardado.get("inicio") or ""))
+    except ValueError:
+        return False
+    return inicio.tzinfo is not None and inicio >= desde
 
 
 # --------------------------------------------------------------------------- correr
@@ -196,23 +240,62 @@ def _cortar(proc) -> None:
     proc.kill()
 
 
-async def correr_proceso(fecha: str, tope: float | None = None, intento: int = 1) -> dict:
-    """Corre la de la semana y devuelve cómo terminó. Si se pasa del tope (en segundos), se corta."""
-    tope = tope or tope_s()
-    proc, salida = await _proceso(fecha, intento, tope / 60)
+async def _leer_estado(fecha: str) -> dict:
     try:
-        try:
-            codigo = await asyncio.wait_for(proc.wait(), timeout=tope)
-        except asyncio.TimeoutError:
+        return await asyncio.to_thread(estado_guardado, fecha) or {}
+    except Exception as e:  # noqa: BLE001  (si el Storage no contesta, el script tampoco puede anotar)
+        logger.info("precios_semana: no se pudo leer el estado (%s)", type(e).__name__)
+        return {}
+
+
+async def _esperar_arranque(fecha: str, desde: datetime, espera: asyncio.Future, plazo: float) -> bool:
+    """Espera a que el script anote en el Storage que arrancó (True), a que termine o a que pase el
+    plazo (False)."""
+    fin = asyncio.get_running_loop().time() + plazo
+    while True:
+        if ya_arranco(await _leer_estado(fecha), desde):
+            return True
+        resta = fin - asyncio.get_running_loop().time()
+        if espera.done() or resta <= 0:
+            return False
+        await asyncio.wait({espera}, timeout=min(MIRAR_ARRANQUE_S, resta))
+
+
+async def correr_proceso(fecha: str, tope: float | None = None, intento: int = 1, al_arrancar=None,
+                         plazo_arranque: float | None = None) -> dict:
+    """Corre la de la semana y devuelve cómo terminó. Si en `plazo_arranque` (ARRANQUE_S) no anotó
+    que arrancó, o si se pasa del tope (en segundos), se corta. `al_arrancar`: lo que se hace apenas
+    anotó que arrancó (contarlo en la oficina)."""
+    tope = tope or tope_s()
+    plazo = min(ARRANQUE_S if plazo_arranque is None else plazo_arranque, tope)
+    reloj = asyncio.get_running_loop().time
+    t0 = reloj()
+    desde = datetime.now(_UY).replace(microsecond=0)
+    proc, salida = await _proceso(fecha, intento, tope / 60)
+    espera = asyncio.ensure_future(proc.wait())
+    codigo, motivo = None, ""
+    try:
+        if await _esperar_arranque(fecha, desde, espera, plazo):
+            if al_arrancar is not None:
+                await al_arrancar()
+        elif not espera.done():
+            motivo = (f"no arrancó en {int(plazo // 60)} minutos (no pudo anotar en el Storage que empezaba) "
+                      "y se cortó") if plazo < tope else ""
+        if not motivo:
+            try:
+                codigo = await asyncio.wait_for(espera, timeout=max(0.01, tope - (reloj() - t0)))
+            except asyncio.TimeoutError:
+                motivo = f"se pasó del tope de {int(tope // 60)} minutos y se cortó"
+        if motivo:
+            espera.cancel()
             _cortar(proc)
             await proc.wait()
-            codigo = None
     finally:
+        espera.cancel()
         salida.close()
-    final = await asyncio.to_thread(estado_guardado, fecha) or {}
-    if codigo is None:
-        final = {"fecha": fecha, "estado": "fallo",
-                 "error": f"se pasó del tope de {int(tope // 60)} minutos y se cortó"}
+    final = await _leer_estado(fecha)
+    if motivo:
+        final = {"fecha": fecha, "estado": "fallo", "error": motivo}
     elif codigo != 0 or final.get("estado") != "terminada":
         if final.get("estado") != "fallo":
             final = {"fecha": fecha, "estado": "fallo", "error": f"el proceso terminó con código {codigo}"}
@@ -234,7 +317,7 @@ def oficina_al_empezar() -> dict:
     """Valentina, trabajando mientras corre (como mucho, el tope de la corrida)."""
     from app.services import escuadron  # noqa: PLC0415
 
-    return {"estado": "trabajando", "que_hace": "Bajando los precios de la competencia de la semana",
+    return {"estado": "trabajando", "que_hace": QUE_HACE,
             "minutos": max(1, min(tope_s() // 60, escuadron.MAX_MINUTOS))}
 
 
@@ -275,13 +358,19 @@ async def correr(fecha: str, por: str, intento: int = 1) -> dict:
     _en_curso.update({"fecha": fecha, "inicio": datetime.now(_UY).isoformat(timespec="seconds"), "por": por})
     try:
         logger.info("precios_semana: corrida del %s (%s)", fecha, por)
-        await _a_la_oficina(oficina_al_empezar)
+
+        async def al_arrancar():
+            # Recién cuando el script anotó que arrancó: Valentina, trabajando.
+            _en_curso["arranco"] = True
+            logger.info("precios_semana: la corrida del %s arrancó", fecha)
+            await _a_la_oficina(oficina_al_empezar)
+
         # De a un trabajo pesado por vez en el servidor (app/core/aparte.py): si
         # justo corre una tanda del chequeo diario, espera a que termine.
         from app.core import aparte  # noqa: PLC0415
 
         async with aparte.turno("los precios de la semana"):
-            final = await correr_proceso(fecha, intento=intento)
+            final = await correr_proceso(fecha, intento=intento, al_arrancar=al_arrancar)
         logger.info("precios_semana: corrida del %s %s %s", fecha, final.get("estado"), final.get("error") or "")
         await _a_la_oficina(oficina_al_terminar(final))
         return final
