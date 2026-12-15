@@ -2,7 +2,7 @@
 // npm run test:mi-competencia
 import {
   buscarSecciones, descuentoDicho, diaCorto, diasQueFaltan, focoValido, perfilVacio, precioDicho, seccionDe,
-  seccionDicha, sumar, type PerfilComercial,
+  seccionDicha, soloGenerales, sumar, type PerfilComercial, type RazonDeCampana,
 } from './mi-competencia'
 
 let fallas = 0
@@ -21,6 +21,17 @@ igual('la de una sección es ella misma', seccionDe('Frescos'), 'Frescos')
 igual('buscar sin tildes', buscarSecciones(['Almacén > Copetín', 'Bebidas > Cervezas', 'Almacén > Café'], 'cafe', []), ['Almacén > Café'])
 igual('…sin las ya elegidas', buscarSecciones(['Almacén > Copetín', 'Almacén > Café'], 'almacen', ['Almacén > Café']), ['Almacén > Copetín'])
 igual('…y nada si no se escribió nada', buscarSecciones(['Almacén'], '  ', []), [])
+
+console.log('Solo campañas para toda la tienda (H-160)')
+const general: RazonDeCampana = { tipo: 'general', valor: 'Para toda la tienda' }
+const deSeccion: RazonDeCampana = { tipo: 'seccion', valor: 'Perfumería', seccion: 'Perfumería' }
+const conSecciones = { secciones: ['Perfumería'] }
+igual('todas generales, con secciones elegidas: sí', soloGenerales([{ por_que: [general] }, { por_que: [general] }], conSecciones), true)
+igual('una de su sección: no', soloGenerales([{ por_que: [general] }, { por_que: [deSeccion] }], conSecciones), false)
+igual('una general que además es de su sección: no', soloGenerales([{ por_que: [general, deSeccion] }], conSecciones), false)
+igual('sin secciones elegidas: no', soloGenerales([{ por_que: [general] }], { secciones: [] }), false)
+igual('sin campañas: no', soloGenerales([], conSecciones), false)
+igual('sin perfil todavía: no', soloGenerales([{ por_que: [general] }], null), false)
 
 console.log('Las fechas')
 igual('el día corto', diaCorto('2026-12-21'), '21/12')

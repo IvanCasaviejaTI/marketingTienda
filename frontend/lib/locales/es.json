@@ -1986,7 +1986,10 @@
       "skuMaloVarios": "Corregí el SKU de {{n}} archivos.",
       "elegiPieza": "Elegí qué pieza es cada imagen de {{medidas}}.",
       "zipSinSku": "Este ZIP no se puede abrir acá para pedirte los SKU. Armalo de nuevo como ZIP común o subí las imágenes sueltas.",
-      "skuSoloLink": "En esta tarjeta cada archivo lleva el SKU del producto: subí las imágenes o el ZIP (el link puede ir además)."
+      "skuSoloLink": "En esta tarjeta cada archivo lleva el SKU del producto: subí las imágenes o el ZIP (el link puede ir además).",
+      "sumarOMandar": "Le toca al equipo: revisar. Si faltó algo, <strong>Sumar archivos</strong> lo agrega a este envío; <strong>Mandar otro</strong> es una versión nueva que revisan de cero.",
+      "sumarArchivos": "Sumar archivos",
+      "mandarOtro": "Mandar otro"
     },
     "revisar": {
       "faltanAlAprobar_one": "Falta 1 pieza del pedido: {{piezas}}. ¿Aprobar igual?",
@@ -2108,6 +2111,14 @@
       "abrir": "Abrir {{nombre}}",
       "bajar": "Bajar {{nombre}}",
       "noSePudoBajar": "No se pudo bajar «{{nombre}}». Probá de nuevo."
+    },
+    "turno": {
+      "teToca": "Te toca a vos",
+      "enEspera": "En espera",
+      "leTocaAlEquipo": "Le toca al equipo",
+      "finalizada": "Finalizada",
+      "finalizado": "Finalizado",
+      "sinAsignar": "Sin asignar"
     }
   },
   "clientesVip": {
@@ -2256,11 +2267,11 @@
     "noSePudo": "No pude traer las campañas. Probá de nuevo en un rato.",
     "noSeGuardo": "No se pudo guardar. Probá de nuevo.",
     "titulo": "Mi competencia",
-    "bajada": "Las campañas de la competencia de hoy que tienen que ver con lo tuyo, la más importante primero.",
+    "bajada": "Las últimas campañas de la competencia que tienen que ver con lo tuyo, la más importante primero.",
     "queVer": "Qué ver",
     "loMio": "Lo mío",
-    "elEjemplo": "El ejemplo",
-    "avisoEjemplo": "Así lo ve «{{nombre}}», con las campañas de verdad de hoy. Es un ejemplo: lo que toques acá no se guarda.",
+    "elEjemplo": "Ejemplo",
+    "avisoEjemplo": "Así lo ve «{{nombre}}», con las campañas de verdad de la última búsqueda. Es un ejemplo: lo que toques acá no se guarda.",
     "unComercial": "un comercial",
     "campanasDel": "Campañas del {{dia}}: {{n}} para vos",
     "campanasDeHoy": "Campañas de hoy",
@@ -2364,6 +2375,10 @@
     "sacarAccion": "Sacar esta acción",
     "detalle": "Qué es",
     "detallePista": "Qué es (ej.: fiestas, espumantes)",
-    "agregarAccion": "Agregar una acción"
+    "agregarAccion": "Agregar una acción",
+    "campanasUltima": "Campañas de la última búsqueda ({{dia}}): {{n}} para vos",
+    "soloGenerales_one": "{{cadenas}} no tiene nada de {{secciones}}. Estas son para toda la tienda.",
+    "soloGenerales_other": "{{cadenas}} no tienen nada de {{secciones}}. Estas son para toda la tienda.",
+    "soloGeneralesTodas": "Ninguna cadena tiene nada de {{secciones}}. Estas son para toda la tienda."
   }
 }

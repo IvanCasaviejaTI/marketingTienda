@@ -20,7 +20,7 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
 import { esExterno } from "@/lib/externos";
 import { veCalendario } from "@/lib/alcance";
-import { MARCA, MARCA_BAJADA, inicioDe, mundoEfectivo, mundosDe, rutaEnMundo, useMundoElegido } from "@/lib/mundos";
+import { MARCA, MARCA_BAJADA, competenciaArriba, inicioDe, mundoEfectivo, mundosDe, rutaEnMundo, useMundoElegido } from "@/lib/mundos";
 import { useCalendario } from "@/lib/calendario/store";
 import { useAvisos } from "@/store/avisos";
 import { useVistaEntregas } from "@/store/entregas";
@@ -134,6 +134,10 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   // días del equipo: va arriba, con el calendario, y sale de Herramientas
   // para no estar dos veces (H-021). En los otros mundos queda donde estaba.
   const planillaArriba = !externo && mundo?.clave === "redexpres" && hasPerm("redexpres.view");
+  // Mi competencia es la página de cada comercial: para él va arriba, con el
+  // calendario, y sale de Herramientas (H-159, como la Planilla). Para el resto
+  // (un admin con el permiso) queda en Herramientas, en «Comercial».
+  const competenciaEnNucleo = competenciaArriba(currentUser) && (!mundo || rutaEnMundo("/mi-competencia", mundo.clave));
   const nucleo: { href: string; label: string; icon: typeof CalendarDays; perm?: string; numero?: number }[] = externo ? [
     { href: "/entregas", label: t("sidebar.miTablero", "Mi tablero"), icon: Layers, perm: "tablero.view" },
     ...(conCalendario ? [{ href: "/calendario", label: t("sidebar.calendario"), icon: CalendarDays, perm: "calendario.view" }] : []),
@@ -153,6 +157,9 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       : []),
     ...(planillaArriba
       ? [{ href: "/redexpres/planilla", label: t("sidebar.planillaPedidos"), icon: ClipboardList, perm: "redexpres.view" }]
+      : []),
+    ...(competenciaEnNucleo
+      ? [{ href: "/mi-competencia", label: t("sidebar.miCompetencia", "Mi competencia"), icon: Binoculars }]
       : []),
   ].filter((item) => !item.perm || hasPerm(item.perm));
   // Las herramientas se pliegan solo para quien tiene algo del núcleo (el
@@ -189,7 +196,9 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     { href: "/facturacion",             label: t("sidebar.facturacionDashboard"), icon: Receipt, section: t("sidebar.facturacion"), perm: "facturacion.view" },
     { href: "/facturacion/cuentas",     label: t("sidebar.facturacionCuentas"), icon: Landmark, section: t("sidebar.facturacion"),  perm: "facturacion.manage" },
     // Mi competencia (15/12/2026): la página de cada comercial.
-    { href: "/mi-competencia",          label: t("sidebar.miCompetencia", "Mi competencia"), icon: Binoculars, section: t("sidebar.comercial"), perm: "mi_competencia.view" },
+    ...(!competenciaEnNucleo
+      ? [{ href: "/mi-competencia",     label: t("sidebar.miCompetencia", "Mi competencia"), icon: Binoculars, section: t("sidebar.comercial"), perm: "mi_competencia.view" }]
+      : []),
     { href: "/precios",                 label: t("sidebar.buscarPrecios"), icon: Tag,          section: t("sidebar.comercial"),     perm: "precios.search" },
     { href: "/precios/listas",          label: t("sidebar.listasMonitoreo"), icon: Star,       section: t("sidebar.comercial"),     perm: "precios.listas" },
     // Ivan (03/12/2026): el catálogo del e-commerce con precio y foto, para pricing.

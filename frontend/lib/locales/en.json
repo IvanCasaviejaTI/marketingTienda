@@ -1899,7 +1899,10 @@
       "skuMaloVarios": "Fix the SKU of {{n}} files.",
       "elegiPieza": "Choose which piece each {{medidas}} image is.",
       "zipSinSku": "This ZIP can’t be opened here to ask you for the SKUs. Make it again as a regular ZIP or upload the images separately.",
-      "skuSoloLink": "In this card every file carries the product SKU: upload the images or the ZIP (the link can go too)."
+      "skuSoloLink": "In this card every file carries the product SKU: upload the images or the ZIP (the link can go too).",
+      "sumarOMandar": "It's the team's turn to review. If something was missing, <strong>Add files</strong> adds it to this submission; <strong>Send another</strong> is a new version they review from scratch.",
+      "sumarArchivos": "Add files",
+      "mandarOtro": "Send another"
     },
     "revisar": {
       "faltanAlAprobar_one": "1 piece of the order is missing: {{piezas}}. Approve anyway?",
@@ -2021,6 +2024,14 @@
       "abrir": "Open {{nombre}}",
       "bajar": "Download {{nombre}}",
       "noSePudoBajar": "«{{nombre}}» couldn't be downloaded. Please try again."
+    },
+    "turno": {
+      "teToca": "Your turn",
+      "enEspera": "Waiting",
+      "leTocaAlEquipo": "Team's turn",
+      "finalizada": "Done",
+      "finalizado": "Done",
+      "sinAsignar": "Unassigned"
     }
   },
   "clientesVip": {
@@ -2169,11 +2180,11 @@
     "noSePudo": "I couldn't get the campaigns. Try again in a while.",
     "noSeGuardo": "Couldn't save. Try again.",
     "titulo": "My competition",
-    "bajada": "Today's competitor campaigns related to what you follow, most important first.",
+    "bajada": "The latest competitor campaigns related to what you follow, most important first.",
     "queVer": "What to see",
     "loMio": "Mine",
-    "elEjemplo": "The example",
-    "avisoEjemplo": "This is how “{{nombre}}” sees it, with today's real campaigns. It's an example: nothing you touch here is saved.",
+    "elEjemplo": "Example",
+    "avisoEjemplo": "This is how “{{nombre}}” sees it, with the real campaigns from the latest search. It's an example: nothing you touch here is saved.",
     "unComercial": "a commercial",
     "campanasDel": "Campaigns for {{dia}}: {{n}} for you",
     "campanasDeHoy": "Today's campaigns",
@@ -2277,6 +2288,10 @@
     "sacarAccion": "Remove this action",
     "detalle": "What it is",
     "detallePista": "What it is (e.g.: holidays, sparkling wines)",
-    "agregarAccion": "Add an action"
+    "agregarAccion": "Add an action",
+    "campanasUltima": "Campaigns from the latest search ({{dia}}): {{n}} for you",
+    "soloGenerales_one": "{{cadenas}} has nothing in {{secciones}}. These are for the whole store.",
+    "soloGenerales_other": "{{cadenas}} have nothing in {{secciones}}. These are for the whole store.",
+    "soloGeneralesTodas": "No chain has anything in {{secciones}}. These are for the whole store."
   }
 }

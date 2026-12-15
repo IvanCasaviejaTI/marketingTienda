@@ -376,6 +376,31 @@ export function sePuedeSoltar(t: Pick<Tarjeta, 'columna' | 'puedo'>, a: Columna 
   return !!a && a !== t.columna && !!t.puedo?.mover.includes(a)
 }
 
+/**
+ * Qué hace la pantalla cuando sueltan una tarjeta en «Finalizado» (H-005,
+ * 15/12/2026). Para el equipo el servidor la deja pasar desde cualquier
+ * columna («libre, como Trello»), pero llegar a Finalizado es darla por
+ * aprobada y avisarle a quien la hace: un arrastre que se suelta una columna
+ * más allá aprobaba sin que nadie mirara la pieza.
+ *
+ * - 'revisar': está esperando feedback y le toca decidir a quien mira → se
+ *   abre la revisión (ver la pieza y aprobar ahí).
+ * - 'mover': sale del archivo una que ya estaba aprobada (no aprueba nada
+ *   nuevo).
+ * - 'preguntar': todo lo demás (desde Ingresado, En proceso, una de Esperando
+ *   que no le toca, una cancelada que se saca del archivo): se pregunta antes.
+ *
+ * Solo dice qué hacer en la pantalla: quién puede moverla lo sigue decidiendo
+ * el servidor (`puedo.mover` y POST …/mover).
+ */
+export function alSoltarEnFinalizado(
+  t: Pick<Tarjeta, 'columna' | 'puedo' | 'cancelada'>,
+): 'revisar' | 'preguntar' | 'mover' {
+  if (t.columna === 'esperando' && t.puedo?.decidir) return 'revisar'
+  if (t.columna === 'archivado' && !t.cancelada) return 'mover'
+  return 'preguntar'
+}
+
 /** Cuánto hay que mantener apretado en el teléfono para que arranque el
  *  arrastre (antes de eso, mover el dedo es hacer scroll). Era 280 ms: un
  *  toque lento (alguien con la vista cansada toca despacio) arrancaba el
@@ -392,4 +417,36 @@ export const PX_DEL_DEDO_PARA_SOLTAR = 10
  *  movió de verdad desde que arrancó el arrastre. */
 export function seMovioElDedo(desde: { x: number; y: number } | null, x: number, y: number): boolean {
   return !!desde && Math.hypot(x - desde.x, y - desde.y) > PX_DEL_DEDO_PARA_SOLTAR
+}
+
+/** Las claves del turno (`calendario.turno.*`) que se ven en la insignia de
+ *  la tarjeta abierta. */
+export type EtiquetaDelTurno = 'teToca' | 'enEspera' | 'leTocaAlEquipo' | 'finalizada' | 'sinAsignar'
+
+/**
+ * La insignia del turno en la tarjeta abierta (H-158, 15/12/2026). A la
+ * agencia que ya mandó y espera la revisión, «En espera» no le decía de
+ * quién era la pelota: ahora dice «Le toca al equipo». Pura.
+ *
+ * - `aQuien`: de `proximoPaso`/`pasoEnLaVista` (quien mira, otro o nadie).
+ * - `entregaQuienMira`: el servidor dice que quien mira es quien la entrega
+ *   (`puedo.entregar`): la agencia o la persona de Tienda que la hace.
+ */
+export function etiquetaDelTurno(
+  aQuien: 'vos' | 'otro' | 'nadie', momento: MomentoEntrega, entregaQuienMira: boolean,
+): EtiquetaDelTurno {
+  if (aQuien === 'vos') return 'teToca'
+  if (aQuien === 'otro') return entregaQuienMira && momento === 'revision' ? 'leTocaAlEquipo' : 'enEspera'
+  return momento === 'aprobada' ? 'finalizada' : 'sinAsignar'
+}
+
+/**
+ * Mientras espera la revisión, qué botón va destacado (H-154, 15/12/2026).
+ * Con los dos iguales y «Mandar otro» en primario, la agencia a la que le
+ * faltó una pieza tocaba «Mandar otro» y armaba una versión nueva que el
+ * equipo revisaba de cero. «Sumar archivos» va destacado solo si al envío en
+ * curso le faltaron piezas (`faltan` de la versión); si no, ninguno. Pura.
+ */
+export function botonDestacadoAlEsperar(faltan: readonly string[] | null | undefined): 'sumar' | null {
+  return faltan?.length ? 'sumar' : null
 }

@@ -116,6 +116,17 @@ export function seccionDe(s: string): string {
   return i < 0 ? s : s.slice(0, i)
 }
 
+/** Si todo lo que le mostramos es «para toda la tienda» (H-160): eligió
+ *  secciones y ninguna campaña es de ellas (ni de sus marcas ni de su foco).
+ *  Entonces la pantalla se lo dice primero, para que no crea que una promo
+ *  general es «lo suyo». Sin secciones elegidas o sin campañas, no. */
+export function soloGenerales(
+  campanas: Pick<CampanaDelComercial, 'por_que'>[], perfil: Pick<PerfilComercial, 'secciones'> | null | undefined,
+): boolean {
+  if (!perfil?.secciones.length || !campanas.length) return false
+  return campanas.every((c) => c.por_que.length > 0 && c.por_que.every((r) => r.tipo === 'general'))
+}
+
 /** «2026-12-21» → «21/12». Vacío si no es una fecha. */
 export function diaCorto(iso: string | null | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '')
