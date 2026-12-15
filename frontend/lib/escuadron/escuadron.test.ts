@@ -4,14 +4,15 @@
  * conversación (el stream, el historial, los bloques, el saludo, los errores).
  * Sin navegador: `npm run test:escuadron`.
  */
-import { Lienzo, LETRAS_QUE_HAY, anchoDe, anchoDelTexto, escribir, rgba, textoPixel, type Grilla, type Paleta } from './pintor'
+import { Lienzo, LETRAS_QUE_HAY, anchoDe, anchoDelTexto, escribir, rgba, textoPixel, type Grilla, type Paleta, type Rect } from './pintor'
 import {
-  ANCHO_PERSONAJE, ANTEOJOS, AURICULARES, BARBA, BRAZO_ARRIBA, CARA, CARA_DE_COSTADO, EN_LAS_MANOS, MANO, OJOS_CERRADOS, PELO_DE_ESPALDA,
-  PELO_DE_FRENTE, PERSONAJES, PERSONAJE_DE, PIERNAS, PIERNAS_PASO, PIERNAS_SENTADO, TORSO, TORSO_DE_ESPALDA, TORSO_DE_ESPALDA_BRAZO_ARRIBA,
-  paletaDe, paletaDeLoQueTiene, shade,
+  ALTO_CABEZA, ANCHO_PERSONAJE, ANTEOJOS, AURICULARES, BARBA, BRAZO_ARRIBA, CARA, CARA_DE_COSTADO, CONTORNO, EN_LAS_MANOS, MANO, OJOS_CERRADOS,
+  PELO_DE_ESPALDA, PELO_DE_FRENTE, PERSONAJES, PERSONAJE_DE, PIERNAS, PIERNAS_PASO, PIERNAS_SENTADO, TORSO, TORSO_DE_ESPALDA,
+  TORSO_DE_ESPALDA_BRAZO_ARRIBA, paletaDe, paletaDeLoQueTiene, shade,
 } from './arte'
 import {
-  ALTO, ANCHO, ARCHIVO, CUADROS, PIZARRA, PRECURSOR, PASEOS, TECHO, VELOCIDAD, enMovimiento, esDeNoche, esHoraDeAlmorzar, escritorioDe, largoDelCamino, minutosEnMontevideo,
+  ALTO, ANCHO, ARCHIVO, CAFETERA, COLORES_DE_MARGARITA, CUADROS, FUNKO_DE_MARGARITA, MARGARITA_EN, MOSTRADOR, PIZARRA, PRECURSOR, PASEOS, TAZA,
+  TECHO, VELOCIDAD, enMovimiento, esDeNoche, esHoraDeAlmorzar, escritorioDe, largoDelCamino, minutosEnMontevideo,
   leTocaHablar, pintarOficina, pintarRetrato, quienEstaEn, ubicar,
   type EnLaOficina, type Lugar,
 } from './escena'
@@ -653,6 +654,195 @@ igual('el período del mismo año', periodoDicho('2026-07-10', '2026-12-15'), 'D
 igual('…de años distintos', periodoDicho('2025-11-02', '2026-12-15'), 'De noviembre de 2025 a diciembre de 2026')
 igual('…del mismo mes', periodoDicho('2026-12-01', '2026-12-15'), 'En diciembre de 2026')
 igual('las veces, como se escriben en Uruguay', vecesDicho({ veces: 10094, enQue: 'consultas de precios' }), '10.094 consultas de precios')
+
+// ---------------------------------------------------------------------------
+console.log('El funko de Margarita (en el mostrador de la cafetera)')
+{
+  // Ivan, 15/12/2026: «adentro de la oficina tenemos que poner un funkopop de Margarita».
+  const ancho = anchoDe(FUNKO_DE_MARGARITA)
+  const alto = FUNKO_DE_MARGARITA.length
+  sinLetrasSueltas('el funko de Margarita', FUNKO_DE_MARGARITA, COLORES_DE_MARGARITA, ancho)
+
+  // La margarita de Tienda Inglesa (regla de marca: docs/equipo-nocturno/CONTEXTO.md y frontend/app/icon.svg): SIETE
+  // pétalos alrededor de la cara y abajo ninguno, porque ahí va el palito de la «i»: el cuerpo. La primera vez salió con ocho.
+  // Un pétalo es una mancha azul (el azul, su brillo y su sombra) que no toca a otra ni arriba, ni abajo, ni a los costados.
+  const AZUL = new Set(['B', 'b', 'd'])
+  const azul = (x: number, y: number) => AZUL.has(FUNKO_DE_MARGARITA[y]?.[x] ?? '.')
+  const visto = new Set<string>()
+  const petalos: { x: number; y: number; pixeles: number; brillo: boolean }[] = []
+  FUNKO_DE_MARGARITA.forEach((fila, fy) => [...fila].forEach((_, fx) => {
+    if (!azul(fx, fy) || visto.has(`${fx},${fy}`)) return
+    const pila: [number, number][] = [[fx, fy]]
+    visto.add(`${fx},${fy}`)
+    const p = { x: 0, y: 0, pixeles: 0, brillo: false }
+    while (pila.length) {
+      const [x, y] = pila.pop()!
+      p.x += x; p.y += y; p.pixeles++
+      if (FUNKO_DE_MARGARITA[y][x] === 'b') p.brillo = true
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]] as const) {
+        if (azul(nx, ny) && !visto.has(`${nx},${ny}`)) { visto.add(`${nx},${ny}`); pila.push([nx, ny]) }
+      }
+    }
+    petalos.push({ ...p, x: p.x / p.pixeles, y: p.y / p.pixeles })
+  }))
+  igual('siete pétalos, cada uno separado de los otros (la margarita de Tienda Inglesa)', petalos.length, 7)
+  ok('…cada uno, un globo con su brillo (de 4 pixeles o más)', petalos.every(p => p.brillo && p.pixeles >= 4),
+    JSON.stringify(petalos.map(p => [p.pixeles, p.brillo])))
+  // Dónde está cada uno, mirado desde el medio de la cabeza (el medio de todo lo azul): 0° a la derecha, 90° abajo.
+  const xs = petalos.map(p => p.x)
+  const ys = petalos.map(p => p.y)
+  const medio = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
+  const angulos = petalos.map(p => (Math.atan2(p.y - medio.y, p.x - medio.x) * 180) / Math.PI)
+  const direcciones = {
+    arriba: -90, 'arriba a la derecha': -45, derecha: 0, 'abajo a la derecha': 45, 'abajo a la izquierda': 135, izquierda: 180,
+    'arriba a la izquierda': -135,
+  }
+  const cerca = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180) <= 22.5
+  igual('…uno en cada lugar: arriba, a los costados y en las cuatro diagonales',
+    Object.entries(direcciones).filter(([, g]) => angulos.filter(a => cerca(a, g)).length !== 1).map(([n]) => n), [])
+  igual('…y ninguno abajo', angulos.filter(a => cerca(a, 90)).length, 0)
+  // Abajo, donde iría el octavo pétalo, sale el cuerpo rojo (el palito de la «i»), derecho hasta las piernas.
+  const columna = Math.round(medio.x)
+  const abajoDeLaCara = Math.max(...FUNKO_DE_MARGARITA.map((f, y) => ([...f].some((_, x) => azul(x, y)) ? y : -1))) + 1
+  const palito = FUNKO_DE_MARGARITA.slice(abajoDeLaCara, abajoDeLaCara + 4).map(f => f[columna]).join('')
+  ok('…abajo, de donde iría el octavo, sale el cuerpo rojo (el palito de la «i»)', /^[rR]{4}$/.test(palito), palito)
+
+  // Una figurita de escritorio (la primera medía 15×20: más alta que la cafetera, con la cabeza más grande que la de
+  // cualquiera): más baja que la cafetera, y la cabeza con los pétalos del tamaño de la de una persona (12×12; uno más
+  // de ancho, para que el pétalo de arriba quede al medio).
+  const filasAzules = FUNKO_DE_MARGARITA.map((f, y) => ([...f].some((_, x) => azul(x, y)) ? y : -1)).filter(y => y >= 0)
+  const columnasAzules = [...Array(ancho).keys()].filter(x => FUNKO_DE_MARGARITA.some((_, y) => azul(x, y)))
+  // La cabeza: lo azul y su contorno (uno más de cada lado).
+  const cabeza = { w: Math.max(...columnasAzules) - Math.min(...columnasAzules) + 3, h: Math.max(...filasAzules) - Math.min(...filasAzules) + 3 }
+  ok('una figurita: más baja que la cafetera', alto < CAFETERA.h, `${ancho}×${alto}; la cafetera, ${CAFETERA.h} de alto`)
+  ok('…con la cabeza del tamaño de la de una persona', cabeza.w <= ANCHO_PERSONAJE + 1 && cabeza.h <= ALTO_CABEZA, `${cabeza.w}×${cabeza.h}`)
+  // La cara es la bola ROJA de Tienda con anteojos de alambre: adentro de la cabeza manda el rojo sobre el dorado. Al
+  // achicarla, los anteojos llegaron a tener tantos pixeles como la cara, y a 2× y 3× se veía naranja.
+  let rojos = 0
+  let dorados = 0
+  for (let y = Math.min(...filasAzules); y <= Math.max(...filasAzules); y++) {
+    for (let x = Math.min(...columnasAzules); x <= Math.max(...columnasAzules); x++) {
+      const c = FUNKO_DE_MARGARITA[y][x]
+      if ('rRl'.includes(c)) rojos++
+      else if (c === 'g') dorados++
+    }
+  }
+  ok('…y la cara, la bola roja de Tienda: manda el rojo sobre el dorado de los anteojos', rojos >= dorados * 1.5,
+    `${rojos} rojos, ${dorados} dorados`)
+  ok('…y la cabeza, lo más grande (como un funko)', cabeza.h * 3 >= alto * 2, `${cabeza.h} de ${alto}`)
+
+  const l = new Lienzo(ANCHO, ALTO)
+  pintarOficina(l, HOY, { t: 5000, noche: false })
+  // Un pixel del funko, en coordenadas de la oficina (la sala va debajo de la galería).
+  const de = (lienzo: Lienzo, dx: number, dy: number) => lienzo.leer(MARGARITA_EN.x + dx, MARGARITA_EN.y + dy + TECHO)
+  igual('la bola de la cara, del rojo de Tienda Inglesa', de(l, 6, 3), rgba('#ee3049'))
+  igual('el pétalo de arriba, del azul de Tienda Inglesa', de(l, 6, 1), rgba('#1a55a6'))
+  igual('…y el de la izquierda también', de(l, 1, 6), rgba('#1a55a6'))
+  igual('los anteojos, dorados', de(l, 4, 4), rgba(COLORES_DE_MARGARITA.g))
+  igual('el celular, en la mano: marco oscuro, la pantalla prendida y la mano al lado', [de(l, 11, 10), de(l, 12, 11), de(l, 10, 11)],
+    [rgba(CONTORNO), rgba('#ffffff'), rgba(COLORES_DE_MARGARITA.l)])
+  igual('parada sobre la tapa del mostrador (abajo de los zapatos, la tapa)', de(l, 5, alto), rgba('#e6e0d6'))
+  const deNoche = new Lienzo(ANCHO, ALTO)
+  pintarOficina(deNoche, HOY, { t: 5000, noche: true })
+  const [r, g, b] = de(deNoche, 6, 3)
+  ok('de noche se vela como lo demás', r + g + b < 238 + 48 + 73, JSON.stringify([r, g, b]))
+
+  // Dónde queda: lo que se pinta del funko, en coordenadas de la sala. No tapa la cafetera ni la taza, no se sale del
+  // mostrador y está parada en la tapa, como ellas (con el funko corrido encima de algo o afuera, esto falla).
+  let [izquierda, arriba, derecha, abajo] = [Infinity, Infinity, -Infinity, -Infinity]
+  FUNKO_DE_MARGARITA.forEach((fila, j) => [...fila].forEach((c, i) => {
+    if (c === '.' || c === ' ') return
+    ;[izquierda, arriba, derecha, abajo] = [Math.min(izquierda, i), Math.min(arriba, j), Math.max(derecha, i), Math.max(abajo, j)]
+  }))
+  const caja: Rect = { x: MARGARITA_EN.x + izquierda, y: MARGARITA_EN.y + arriba, w: derecha - izquierda + 1, h: abajo - arriba + 1 }
+  const seCruzan = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  const dicha = (c: Rect) => `x ${c.x}-${c.x + c.w - 1}, y ${c.y}-${c.y + c.h - 1}`
+  ok('no tapa la cafetera', !seCruzan(caja, CAFETERA), `el funko en ${dicha(caja)}; la cafetera en ${dicha(CAFETERA)}`)
+  ok('…ni la taza', !seCruzan(caja, TAZA), `el funko en ${dicha(caja)}; la taza en ${dicha(TAZA)}`)
+  ok('…y queda adentro del mostrador, sobre la tapa', caja.x > MOSTRADOR.x && caja.x + caja.w < MOSTRADOR.x + MOSTRADOR.w,
+    `el funko en ${dicha(caja)}; el mostrador en ${dicha(MOSTRADOR)}`)
+  igual('…parada en la tapa, como la cafetera y la taza (los zapatos, en la fila de arriba del mostrador)',
+    [caja.y + caja.h, CAFETERA.y + CAFETERA.h, TAZA.y + TAZA.h], [MOSTRADOR.y + 1, MOSTRADOR.y + 1, MOSTRADOR.y + 1])
+  // El celular, en alto (a 2x y 3x, uno apoyado parecía una caja o un vaso en el mostrador): debajo de la pantalla va el
+  // marco, y entre el marco y la tapa quedan por lo menos dos filas de pared.
+  const yPantalla = FUNKO_DE_MARGARITA.findIndex(f => f.includes('p'))
+  const xPantalla = FUNKO_DE_MARGARITA[Math.max(0, yPantalla)].indexOf('p')
+  let abajoDeLaPantalla = yPantalla
+  while ('pw'.includes(FUNKO_DE_MARGARITA[abajoDeLaPantalla + 1]?.[xPantalla] || '.')) abajoDeLaPantalla++
+  const marcoDeAbajo = MARGARITA_EN.y + abajoDeLaPantalla + 1
+  ok('…con el celular en alto: entre el celular y la tapa, dos filas de pared por lo menos',
+    yPantalla >= 0 && MOSTRADOR.y - marcoDeAbajo - 1 >= 2, `el marco de abajo en la fila ${marcoDeAbajo}; la tapa, en la ${MOSTRADOR.y}`)
+
+  // Es de adorno: su caja no se cruza con ninguna que se toca (la gente, la biblioteca, el pizarrón, los cuadros, las
+  // carpetas y los carteles), en distintos momentos y escenas, y con alguien en cada rincón del mundo.
+  const enLaOficina: Rect = { ...caja, y: caja.y + TECHO }
+  const conTodo = HOY.map(i => ({ ...i, entrega: true, alerta: true }))
+  const escenas: [string, EnLaOficina[], boolean][] = [
+    ...escenarios.map(([n, gente]) => [n, gente, false] as [string, EnLaOficina[], boolean]),
+    ['almorzando', HOY, true], ['con carpetas y carteles', conTodo, false],
+  ]
+  // Lo que se cruza: la clave de la caja, la primera vez y cuántas veces.
+  const tapan = new Map<string, { primera: string; veces: number }>()
+  const mirar = (cajas: { clave: string; x: number; y: number; w: number; h: number }[], cuando: string) => {
+    for (const c of cajas) {
+      if (!seCruzan(c, enLaOficina)) continue
+      const ya = tapan.get(c.clave)
+      if (ya) ya.veces++
+      else tapan.set(c.clave, { primera: cuando, veces: 1 })
+    }
+  }
+  for (const [nombre, gente, almuerzo] of escenas) {
+    for (let t = 0; t <= 90000; t += 3000) mirar(pintarOficina(new Lienzo(ANCHO, ALTO), gente, { t, noche: false, almuerzo }), `${nombre} a los ${t / 1000} s`)
+  }
+  const t0 = Date.parse('2026-12-16T13:00:00Z')
+  const ubicados = ubicar(todos('descansando'))
+  for (const rincon of Object.keys(ESPACIOS)) {
+    const lugares = enElMundo(ubicados, { sofia: { pasos: [{ desde: new Date(t0).toISOString(), rincon, actividad: 'cafe' }] } }, t0)
+    mirar(pintarOficina(new Lienzo(ANCHO, ALTO), HOY, { t: 0, noche: false, lugares }), `con alguien en ${rincon}`)
+  }
+  igual('es de adorno: su caja no se cruza con nada que se toca (en distintos momentos, escenas y rincones)',
+    [...tapan].map(([clave, { primera, veces }]) => `${clave}, ${primera}${veces > 1 ? ` y ${veces - 1} veces más` : ''}`), [])
+
+  // Nadie se para ni camina encima de ella: ni en un rincón, ni en un paseo, ni por los caminos del mundo.
+  const encima = (x: number, arriba: number, abajo: number) =>
+    x < MARGARITA_EN.x + ancho && x + ANCHO_PERSONAJE > MARGARITA_EN.x && arriba < MARGARITA_EN.y + alto && abajo > MARGARITA_EN.y
+  // De pie en un punto del camino: los pies ahí y la cabeza (con el pelo más alto) arriba.
+  const pisa = ([x, y]: readonly [number, number]) => encima(x, y - ALTO_PARADO - 2, y)
+  const tramos = (pasos: readonly (readonly [number, number])[]) => {
+    const puntos: [number, number][] = []
+    for (let i = 1; i < pasos.length; i++) {
+      const [x0, y0] = pasos[i - 1]
+      const [x1, y1] = pasos[i]
+      const n = Math.abs(x1 - x0) + Math.abs(y1 - y0)
+      for (let k = 0; k <= n; k++) puntos.push([Math.round(x0 + ((x1 - x0) * k) / (n || 1)), Math.round(y0 + ((y1 - y0) * k) / (n || 1))])
+    }
+    return puntos
+  }
+  const rinconesEncima = Object.entries(ESPACIOS).filter(([, e]) => encima(e.x, e.y - 2, e.y + ALTO_PARADO)).map(([n]) => n)
+  igual('ningún rincón queda encima de ella', rinconesEncima, [])
+  const paseosEncima = Object.entries(PASEOS).filter(([, p]) => tramos(p.pasos).some(pisa)).map(([n]) => n)
+  igual('ningún paseo pasa por encima de ella', paseosEncima, [])
+  const espacios = Object.values(ESPACIOS)
+  let caminosEncima = 0
+  for (const a of espacios) for (const b of espacios) if (tramos(camino(a, b)).some(pisa)) caminosEncima++
+  igual('ningún camino de un rincón a otro pasa por encima de ella', caminosEncima, 0)
+}
+
+console.log('La cafetera y la taza (en el mostrador)')
+{
+  // Antes había dos tazas flotando sobre la pared; ahora va una, apoyada en la tapa a la izquierda de la cafetera.
+  const l = new Lienzo(ANCHO, ALTO)
+  pintarOficina(l, HOY, { t: 5000, noche: false })
+  const en = (x: number, y: number) => l.leer(x, y + TECHO)
+  const esquinas = (c: Rect) => [en(c.x, c.y), en(c.x + c.w - 1, c.y), en(c.x, c.y + c.h - 1), en(c.x + c.w - 1, c.y + c.h - 1)]
+  igual('la cafetera está donde dice CAFETERA (el contorno, en las cuatro esquinas)', esquinas(CAFETERA), Array(4).fill(rgba(CONTORNO)))
+  igual('…y el mostrador donde dice MOSTRADOR', esquinas(MOSTRADOR), Array(4).fill(rgba(CONTORNO)))
+  igual('la taza, apoyada en la tapa: su fila de abajo es la de arriba del mostrador', TAZA.y + TAZA.h - 1, MOSTRADOR.y)
+  ok('…a la izquierda de la cafetera, sin tocarla', TAZA.x + TAZA.w <= CAFETERA.x, `la taza termina en ${TAZA.x + TAZA.w - 1}; la cafetera empieza en ${CAFETERA.x}`)
+  ok('…adentro del mostrador', TAZA.x > MOSTRADOR.x && TAZA.x + TAZA.w < MOSTRADOR.x + MOSTRADOR.w)
+  igual('…y se ve donde dice TAZA: el blanco adentro y el contorno abajo', [en(TAZA.x + 1, TAZA.y), en(TAZA.x, TAZA.y + TAZA.h - 1)],
+    [rgba('#f8f4ec'), rgba(CONTORNO)])
+}
 
 laLecturaDeLaRespuesta().then(() => {
   if (fallos) {
