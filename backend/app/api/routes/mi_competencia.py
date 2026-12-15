@@ -12,9 +12,11 @@ app/services/mi_competencia.py.
   PUT  /mi-competencia/reaccion            — «más de esto» o «no me interesa» en una campaña
   GET  /mi-competencia/banner/{huella}     — el banner de una campaña del día
   GET  /mi-competencia/perfiles            — los perfiles de los comerciales, para el Escuadrón
+  POST /mi-competencia/valentina/hablar    — Valentina contesta sobre las campañas que ve cada uno
 """
 import csv
 import io
+import logging
 import re
 from datetime import date
 from typing import Literal
@@ -35,6 +37,7 @@ from app.services import campanas_competencia as cc
 from app.services import mi_competencia as mc
 from app.services import secciones_ti as st
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/mi-competencia", tags=["mi-competencia"])
 
 puede_entrar = require_permission(mc.PERMISO)
@@ -307,3 +310,79 @@ async def perfiles(
              **{k: v for k, v in mc.perfil_de(p).items() if k != "reacciones"},
              "actualizado": p.actualizado_at.isoformat() if p.actualizado_at else None}
             for u, p in filas]
+
+
+# ---------------------------------------------------------------------------
+# Valentina en la página (Ivan, 15/12/2026: «el asistente de cada uno debe ser el que tiene la tarea»): las
+# campañas de la competencia las sigue ella. Ver app/services/valentina_competencia.py.
+# ---------------------------------------------------------------------------
+
+# El permiso es el de la página y no uno de IA: los comerciales entran con una cuenta que trae solo
+# mi_competencia.view (routes/admin.PERMISOS_DE_COMERCIAL) y Valentina es la que les cuenta las campañas. Por
+# eso el tope por persona y por día es bajo: 30 pedidos a la IA (una pregunta usa de 1 a 3), contra los 80 de
+# las pantallas que piden un permiso de IA (Ramiro en RRSS, Valentina en Clientes VIP y en Precios).
+VALENTINA_POR_DIA = 30
+
+
+class TurnoConValentina(BaseModel):
+    role: str = Field(..., pattern="^(user|assistant)$")
+    content: str = Field(..., min_length=1, max_length=4000)
+
+
+class LoQueVe(BaseModel):
+    """Lo que tiene a la vista (lo manda la página con cada pregunta)."""
+    cadena: str | None = Field(None, max_length=60)
+    filtro: Literal["todas", "nuevas", "fuertes", "pronto"] = "todas"
+    orden: Literal["importancia", "fuerza", "vencen"] = "importancia"
+
+
+class PedidoAValentina(BaseModel):
+    mensaje: str = Field(..., min_length=2, max_length=2000)
+    historial: list[TurnoConValentina] = Field(default_factory=list, max_length=20)
+    # Mirando «El ejemplo»: contesta sobre el comercial de ejemplo, como lo ve la página.
+    ejemplo: bool = False
+    pantalla: LoQueVe = Field(default_factory=LoQueVe)
+
+
+@router.post("/valentina/hablar")
+@limiter.limit("10/minute")
+async def hablar_con_valentina(
+    request: Request,
+    body: PedidoAValentina,
+    current_user: User = Depends(puede_entrar),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Valentina contesta sobre las campañas que ve quien escribe: por qué le aparece una, qué hace una cadena."""
+    from datetime import datetime, time as hora  # noqa: PLC0415
+
+    from app.core.alcance import URUGUAY, hoy_en_uruguay  # noqa: PLC0415
+    from app.core.config import settings  # noqa: PLC0415
+    from app.services import valentina_competencia as vc  # noqa: PLC0415
+    from app.services.ai_usage_service import resumir_usage, usos_de_hoy  # noqa: PLC0415
+
+    if not settings.ANTHROPIC_API_KEY:
+        raise HTTPException(status_code=503, detail="Valentina no está disponible ahora (falta la configuración de la IA).")
+    desde = datetime.combine(hoy_en_uruguay(), hora.min, tzinfo=URUGUAY)
+    if await usos_de_hoy(db, current_user.id, vc.FEATURE, desde) >= VALENTINA_POR_DIA:
+        raise HTTPException(status_code=429, detail="Por hoy ya hablamos un montón. Mañana seguimos.")
+    hoy = _hoy()
+    if body.ejemplo:
+        perfil = mc.ejemplo(hoy)
+        nombre = perfil.pop("nombre")
+    else:
+        # El mismo perfil que arma la página (GET /mi-competencia), con las fechas del calendario.
+        perfil = await _con_el_calendario(db, mc.perfil_de(await _fila(db, current_user.id)))
+        nombre = current_user.full_name
+    # Como en GET /mi-competencia: se suelta la conexión mientras se lee el Storage y contesta la IA (lo que
+    # gasta se anota en la sesión y se guarda al final).
+    await db.commit()
+    try:
+        r = await vc.hablar(body.mensaje.strip(), [t.model_dump() for t in body.historial], db, current_user.id,
+                            usuario=current_user, perfil=perfil, nombre=nombre or "", ejemplo=body.ejemplo,
+                            pantalla=body.pantalla.model_dump(), hoy=hoy)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("mi_competencia: Valentina no pudo contestar (%s)", type(exc).__name__)
+        await db.rollback()
+        raise HTTPException(status_code=502, detail="Valentina no pudo contestar ahora. Probá de nuevo en un rato.") from exc
+    await db.commit()
+    return {"respuesta": r["respuesta"], "usage": resumir_usage(r["usage_items"])}

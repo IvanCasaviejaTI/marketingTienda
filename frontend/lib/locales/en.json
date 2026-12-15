@@ -1816,7 +1816,15 @@
       "modalSubtitle": "We found {{total}} relevant product(s), grouped by brand:",
       "sinMarcas": "We couldn't identify brands to group by — see the full list.",
       "falloParcial": "We couldn't group all products by brand this time — the full list below is still accurate.",
-      "continuar": "Continue"
+      "continuar": "Continue",
+      "enListas": {
+        "subtitulo": "Escuadrón Lechuza economist · your lists",
+        "inicio": "Ask me about your lists: «what went down in price this week?», «where is this list cheapest?»."
+      },
+      "enProductosTi": {
+        "subtitulo": "Escuadrón Lechuza economist · the catalog",
+        "inicio": "Ask me about these products: «how much is it at the competition?», «which chains is it matched with?»."
+      }
     }
   },
   "calendario": {
@@ -2298,7 +2306,17 @@
     "verMenos": "Show less",
     "verLasN": "Show all {{n}}",
     "siguenAlCalendario": "From the calendar: the dates follow the action's.",
-    "elegiSeccion": "Pick the section."
+    "elegiSeccion": "Pick the section.",
+    "valentina": {
+      "subtitulo": "Escuadrón Lechuza economist · the campaigns",
+      "inicio": "Ask me about the campaigns: «why am I seeing this one?», «what is Ta-Ta doing today?», «which one is the strongest?»."
+    }
+  },
+  "ayudante": {
+    "escribi": "Write to {{nombre}}…",
+    "abrir": "Talk to {{nombre}}",
+    "enviar": "Send",
+    "error": "I couldn't answer right now. Try again in a while."
   },
   "lucia": {
     "title": "Lucía",

@@ -1816,7 +1816,15 @@
       "modalSubtitle": "Encontramos {{total}} produto(s) relevantes, agrupados por marca:",
       "sinMarcas": "Não conseguimos identificar marcas para agrupar — veja a lista completa.",
       "falloParcial": "Não conseguimos agrupar todos os produtos por marca desta vez — a lista completa está correta de qualquer forma.",
-      "continuar": "Continuar"
+      "continuar": "Continuar",
+      "enListas": {
+        "subtitulo": "Economista do Escuadrón Lechuza · suas listas",
+        "inicio": "Pergunte sobre suas listas: «o que baixou de preço esta semana?», «onde esta lista sai mais barata?»."
+      },
+      "enProductosTi": {
+        "subtitulo": "Economista do Escuadrón Lechuza · o catálogo",
+        "inicio": "Pergunte sobre estes produtos: «quanto custa na concorrência?», «com quais redes está relacionado?»."
+      }
     }
   },
   "calendario": {
@@ -2298,7 +2306,17 @@
     "verMenos": "Ver menos",
     "verLasN": "Ver as {{n}}",
     "siguenAlCalendario": "Do calendário: as datas seguem as da ação.",
-    "elegiSeccion": "Escolha a seção."
+    "elegiSeccion": "Escolha a seção.",
+    "valentina": {
+      "subtitulo": "Economista do Escuadrón Lechuza · as campanhas",
+      "inicio": "Pergunte sobre as campanhas: «por que esta aparece para mim?», «o que a Ta-Ta está fazendo hoje?», «qual é a mais forte?»."
+    }
+  },
+  "ayudante": {
+    "escribi": "Escreva para {{nombre}}…",
+    "abrir": "Falar com {{nombre}}",
+    "enviar": "Enviar",
+    "error": "Não consegui responder agora. Tente de novo daqui a pouco."
   },
   "lucia": {
     "title": "Lucía",

@@ -24,8 +24,11 @@ import EditorDePerfil from "@/components/mi-competencia/EditorDePerfil";
 import EditorDePlanificacion from "@/components/mi-competencia/EditorDePlanificacion";
 import TarjetaDeCampana from "@/components/mi-competencia/TarjetaDeCampana";
 import { Cifras, Ranking } from "@/components/mi-competencia/Tablero";
+import ValentinaEnMiCompetencia from "@/components/mi-competencia/ValentinaEnMiCompetencia";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { miCompetenciaApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
+import { hasPermission } from "@/lib/permissions";
 import {
   diaCorto, filtrar, ordenar, perfilVacio, porCadena, resumenDelDia, seccionDicha, tituloDe,
   type CampanaDelComercial, type Filtro, type MiCompetencia, type OpcionesDeMiCompetencia, type Orden, type PerfilComercial,
@@ -61,6 +64,7 @@ function VistaDeMiCompetencia() {
   const { t } = useTranslation();
   const router = useRouter();
   const params = useSearchParams();
+  const { user } = useCurrentUser();
   const ejemplo = params.get("ejemplo") === "1";
   const [datos, setVista] = useState<MiCompetencia | null>(null);
   // Al pasar de «Lo mío» a «El ejemplo» (o al revés), lo de antes no se muestra mientras llega lo nuevo.
@@ -445,6 +449,13 @@ function VistaDeMiCompetencia() {
         </>
       )}
 
+      {/* Valentina, que sigue las campañas (15/12/2026: el ayudante de cada
+          herramienta es quien tiene la tarea). Con el permiso de la página: los
+          comerciales no tienen uno de IA (el servidor pone un tope por día
+          bajo). Va antes de las ventanas para que la tarjeta abierta la tape. */}
+      {hasPermission(user, "mi_competencia.view") && (
+        <ValentinaEnMiCompetencia ejemplo={ejemplo} cadena={cadena} filtro={filtro} orden={orden} />
+      )}
       {campanaAbierta && (
         <DetalleDeCampana campana={campanaAbierta} hoy={fecha} soloLectura={ejemplo}
           lugar={enLaFila + 1} total={filaAbierta.length}

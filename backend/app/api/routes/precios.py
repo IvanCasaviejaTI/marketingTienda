@@ -10,6 +10,7 @@ precios.py — búsqueda EN VIVO de precios de supermercados uruguayos.
   POST /precios/equivalente-ti     — «Comparar con Tienda Inglesa»: el mismo producto en nuestro catálogo
   GET  /precios/ia/conversaciones  — el historial del chat con Valentina de quien entra
   GET  /precios/ia/conversaciones/{id} — una conversación, para volver a ella
+  POST /precios/valentina/hablar   — Valentina en Listas de monitoreo y en Productos Tienda Inglesa
 
 Valentina como soporte (Ivan, 03/12/2026): cada cadena dice cómo le fue
 (trajo productos, no lo tiene, o no respondió y por qué); las que no
@@ -21,7 +22,7 @@ conversación, donde Valentina completa lo que faltaba
 
 import logging
 from contextvars import ContextVar
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -742,3 +743,74 @@ async def equivalente_ti(
         "ia": resultado["ia"],
         "usage": resumir_usage(resultado["usage_items"]),
     }
+
+
+# ---------------------------------------------------------------------------
+# Valentina en Listas de monitoreo y en Productos Tienda Inglesa (Ivan, 15/12/2026: «el asistente de cada
+# uno debe ser el que tiene la tarea»). Ver app/services/valentina_listas_y_tienda.py.
+# ---------------------------------------------------------------------------
+
+# Lo que puede hablar cada persona por día en cada una de las dos pantallas (la API se paga por uso), como
+# Ramiro en RRSS y Valentina en Clientes VIP: cuenta los pedidos a la IA (una pregunta usa de 1 a 4).
+VALENTINA_POR_DIA = 80
+
+
+class TurnoConValentina(BaseModel):
+    role: str = Field(..., pattern="^(user|assistant)$")
+    content: str = Field(..., min_length=1, max_length=4000)
+
+
+class LoQueSeVe(BaseModel):
+    """Lo que tiene la persona a la vista (lo manda la pantalla con cada pregunta). En Listas de monitoreo:
+    la pestaña, las listas abiertas, lo buscado en Relacionadas y el día del link de los cambios. En
+    Productos Tienda Inglesa: lo buscado y los SKUs que se ven. Los nombres y los precios los lee Valentina."""
+    pestana: Literal["mias", "compartidas", "relacionadas", "finalizadas"] | None = None
+    abiertas: list[int] = Field(default_factory=list, max_length=50)
+    buscando: str = Field("", max_length=500)
+    # Como viene en el link del mail (AAAA-MM-DD). Uno roto no corta la pregunta: Valentina no lo nombra.
+    cambios_desde: Optional[str] = Field(None, max_length=20)
+    buscado: str = Field("", max_length=20_000)
+    skus: list[str] = Field(default_factory=list, max_length=50)
+
+
+class PedidoAValentina(BaseModel):
+    pantalla: Literal["listas", "productos_ti"]
+    mensaje: str = Field(..., min_length=2, max_length=2000)
+    historial: list[TurnoConValentina] = Field(default_factory=list, max_length=20)
+    contexto: LoQueSeVe = Field(default_factory=LoQueSeVe)
+
+
+@router.post("/valentina/hablar")
+@limiter.limit("15/minute")
+async def hablar_con_valentina(
+    request: Request,
+    body: PedidoAValentina,
+    # El de la Valentina de Precios, y además el de la pantalla (abajo): el mismo criterio que la herramienta.
+    usuario: User = Depends(require_permission("ai.precios")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Valentina contesta sobre las listas de quien escribe o sobre el catálogo de Tienda Inglesa."""
+    from datetime import datetime, time as hora
+
+    from app.core.alcance import URUGUAY, hoy_en_uruguay
+    from app.core.config import settings
+    from app.services import valentina_listas_y_tienda as vlt
+    from app.services.ai_usage_service import usos_de_hoy
+
+    pantalla = vlt.PANTALLAS[body.pantalla]
+    if not puede_tener(usuario, pantalla.permiso):
+        raise HTTPException(status_code=403, detail=f"Permiso requerido: {pantalla.permiso}")
+    if not settings.ANTHROPIC_API_KEY:
+        raise HTTPException(status_code=503, detail="Valentina no está disponible ahora (falta la configuración de la IA).")
+    desde = datetime.combine(hoy_en_uruguay(), hora.min, tzinfo=URUGUAY)
+    if await usos_de_hoy(db, usuario.id, pantalla.feature, desde) >= VALENTINA_POR_DIA:
+        raise HTTPException(status_code=429, detail="Por hoy ya hablamos un montón. Mañana seguimos.")
+    try:
+        r = await vlt.hablar(body.pantalla, body.mensaje.strip(), [t.model_dump() for t in body.historial],
+                             db, usuario, body.contexto.model_dump())
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("precios: Valentina no pudo contestar en %s (%s)", body.pantalla, type(exc).__name__)
+        await db.rollback()
+        raise HTTPException(status_code=502, detail="Valentina no pudo contestar ahora. Probá de nuevo en un rato.") from exc
+    await db.commit()
+    return {"respuesta": r["respuesta"], "usage": resumir_usage(r["usage_items"])}

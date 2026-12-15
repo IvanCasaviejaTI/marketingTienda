@@ -10,6 +10,9 @@ tres del Escuadrón:
 - Lucía: Cenefas y el Convertidor (lo que era de Tinín).
 - Ramiro: la validación de Redes Sociales (lo que era de CatTi).
 
+Y una que no heredó de nadie (TAREAS_PROPIAS): Valentina en Mi competencia, las campañas de la
+competencia, que sigue desde que empezaron.
+
 Cada uno es uno solo, con dos maneras de trabajar:
 - con la API, acá: al instante, en la pantalla (este módulo arma quién es);
 - en sus rutinas, con la cuenta de Claude de Ivan: lo de fondo.
@@ -69,13 +72,27 @@ TAREAS: tuple[Tarea, ...] = (
 )
 POR_AMBITO: dict[str, Tarea] = {t.ambito: t for t in TAREAS}
 
+# Las que no heredó de nadie. No van en TAREAS: esas son las de los precursores, y GET /agentes las
+# lista con su «heredada_de» para la oficina y el cuadro de honor (y test_agentes.py las controla).
+# Mi competencia (15/12/2026): las campañas de la competencia las sigue Valentina desde que empezaron
+# (07/12/2026), y en la página de cada comercial contesta ella, con lo que aprendió de las campañas.
+TAREAS_PROPIAS: tuple[Tarea, ...] = (
+    Tarea("valentina", "campanas", "Mi competencia",
+          "seguís las campañas de la competencia de cada día (las 22 cadenas, de lunes a viernes a las 7:30), "
+          "las leés en los banners y le contás a cada comercial las que tocan lo suyo: por qué le aparece cada "
+          "una, qué hace cada cadena y qué tan fuerte es",
+          ""),
+)
+_DE_CADA_AMBITO: dict[str, Tarea] = {**POR_AMBITO, **{t.ambito: t for t in TAREAS_PROPIAS}}
+
 # Los ámbitos de la memoria que existen (clientes_vip es de Valentina y confidencial: no entra acá).
-AMBITOS = tuple(POR_AMBITO) + ("campanas",)
+AMBITOS = tuple(_DE_CADA_AMBITO)
 AGENTES_DE_LA_API = tuple(dict.fromkeys(t.agente for t in TAREAS))
 
 
 def tarea(ambito: str) -> Tarea:
-    return POR_AMBITO[ambito]
+    """La tarea de ese ámbito, heredada o propia (persona, persona_corta y memoria la usan)."""
+    return _DE_CADA_AMBITO[ambito]
 
 
 def persona(ambito: str, memoria: str = "", soporte: bool = False) -> str:
