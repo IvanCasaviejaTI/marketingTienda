@@ -100,6 +100,15 @@ igual('en Validación de RRSS (Ramiro, 15/12/2026), deja lugar a su botón', lug
 igual('y ahí no va Don Tino: el ayudante es Ramiro', muestraBurbuja('/redes-sociales/validacion', equipo), false)
 igual('en el Diccionario (Lucía, 15/12/2026), deja lugar a su botón', lugarDeAbajo('/materiales/diccionario', equipo), LUGAR_PARA_LA_BURBUJA)
 igual('en Cuentas de Finanzas (Valentina, 15/12/2026), también', lugarDeAbajo('/facturacion/cuentas', equipo), LUGAR_PARA_LA_BURBUJA)
+// Valentina en Listas de monitoreo, en Productos Tienda Inglesa y en Mi competencia (15/12/2026): la
+// pantalla le deja lugar a su botón, y Don Tino sigue sin ir (ni para un comercial, que no tiene IA).
+const comercial = { is_superuser: false, permissions: ['mi_competencia.view'] }
+for (const p of ['/precios/listas', '/precios/tienda-inglesa', '/mi-competencia']) {
+  igual(`en ${p} está Valentina: deja lugar a su botón`, lugarDeAbajo(p, equipo), LUGAR_PARA_LA_BURBUJA)
+  igual(`…y no va Don Tino en ${p}`, muestraBurbuja(p, equipo), false)
+}
+igual('un comercial en Mi competencia también tiene a Valentina', lugarDeAbajo('/mi-competencia', comercial), LUGAR_PARA_LA_BURBUJA)
+igual('una ruta que empieza igual no se confunde con Listas', lugarDeAbajo('/precios/listas-viejas', local), LUGAR_SIN_BURBUJA)
 // Donde sí hay botón flotante (Don Tino en el calendario, un ayudante en Finanzas), deja lugar.
 const enElCalendario = lugarDeAbajo('/calendario', local)
 igual('en el calendario (Don Tino), deja lugar', enElCalendario, LUGAR_PARA_LA_BURBUJA)

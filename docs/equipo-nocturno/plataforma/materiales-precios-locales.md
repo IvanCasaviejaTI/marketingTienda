@@ -37,6 +37,8 @@ y **va a fallar**:
   descripciones, unificar categorías): `services/cenefas/chat_cenefas.py`,
   `convertidor_ai.py` (usa `debate_service._ask_claude`).
 - Valentina en Precios (antes Doña Tina: filtro de relevancia, chat, reporte, gemelos): `services/precios_ia.py`.
+- Valentina en Listas de monitoreo, en Productos Tienda Inglesa y en Mi competencia (el chat de abajo a la
+  derecha, 15/12/2026): `services/valentina_listas_y_tienda.py`, `services/valentina_competencia.py`.
 - Ramiro en la validación de RRSS (antes CatTi; lectura del mailing PDF y de cada placa): `services/rrss/lectura_ia.py`.
 - Quién es cada uno con la API, su memoria y lo que aprende de lo que la gente corrige:
   `services/agentes.py` (señales en `agente_senales`, 0115; las revisan en el skill `aprender-de-la-plataforma`).
@@ -804,6 +806,18 @@ El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
     …", "Valentina gastó US$ …". Abajo, "Guardar en" (sus listas activas o
     "Nueva lista…") y "Guardar N productos" → toast "Listo: R-000123 guardada
     en «…»" con "Verla".
+  - **Valentina** abajo a la derecha (15/12/2026, Ivan: «el asistente de cada
+    uno debe ser el que tiene la tarea»; con `ai.precios`, como los gemelos):
+    la de Precios contesta sobre las listas de quien escribe («¿qué bajó esta
+    semana?», «¿dónde está más barato lo de esta lista?»). Sabe la pestaña, las
+    listas abiertas, lo buscado en Relacionadas y el día del link de los
+    cambios; lee los productos de una lista (en una relacionada, cada producto
+    de Tienda con sus gemelos), lo que cambió de precio desde un día, la ficha
+    y, si hace falta, busca en vivo en las cadenas. Solo lee. Un admin le
+    puede pedir cambios (van a la pizarra). Hasta 80 pedidos a la IA por
+    persona por día. `POST /precios/valentina/hablar` (`pantalla: "listas"`);
+    `components/precios/ValentinaEnListasYProductos.tsx`,
+    `services/valentina_listas_y_tienda.py`.
 - **Qué se puede hacer:** `GET /watchlist?livianas=true` (cada lista sin sus
   productos, con `cantidad_items`, `cantidad_relaciones` e
   `items_sin_relacion`; sin `livianas`, todas enteras, como antes),
@@ -935,6 +949,14 @@ El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
   `platform.admin`, "Cargar la ficha" (el `ficha.jsonl` de la corrida masiva,
   `backend/scripts/relacionar_todo.py ficha`). Los SKUs pegados que no existen
   se listan en un aviso ámbar.
+  - **Valentina** abajo a la derecha (15/12/2026; con `ai.precios`): contesta
+    sobre lo buscado («¿a cuánto está en la competencia?», «¿en qué cadenas
+    está relacionado?»). La pantalla le pasa lo buscado y los SKUs que se ven
+    (el precio lo lee ella del catálogo); busca en el catálogo, lee la ficha y
+    busca en vivo en las cadenas. Con `precios.listas`, también las listas.
+    Hasta 80 pedidos a la IA por persona por día.
+    `POST /precios/valentina/hablar` (`pantalla: "productos_ti"`). La tapa el
+    detalle de un producto abierto.
 - **Qué se puede hacer:** `POST /productos-ti/buscar` (de a 15),
   `POST /productos-ti/fotos` (ZIP), `GET /productos-ti/foto/{sku}`. La ficha
   (`precios.productos_ti` o `precios.listas`): `GET /fichas?skus=`,
@@ -1002,6 +1024,20 @@ El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
     descuento, y "Más de esto" / "No me interesa".
   - Abajo de todo, "N campañas más, de otras secciones o cadenas"
     (desplegable).
+  - **Valentina** abajo a la derecha (15/12/2026, Ivan: «el asistente de cada
+    uno debe ser el que tiene la tarea»): las campañas las sigue ella. Contesta
+    sobre las que se ven («¿por qué me aparece esta?», «¿qué hace Ta-Ta
+    hoy?»): mira lo mismo que la página (lo suyo, o el ejemplo si se está
+    mirando «El ejemplo») y todas las del día; sabe la cadena elegida, el
+    filtro y el orden. Usa su memoria de campañas (`agente_memoria`, ámbito
+    `campanas`: `agentes.TAREAS_PROPIAS`). Solo lee; un admin le puede pedir
+    cambios. **El permiso es el de la página** (`mi_competencia.view`): la
+    cuenta de comercial no trae ninguno de IA. Por eso el tope es bajo: 30
+    pedidos a la IA por persona por día (una pregunta usa de 1 a 3), contra 80
+    donde se pide un permiso de IA. `POST /mi-competencia/valentina/hablar`;
+    `components/mi-competencia/ValentinaEnMiCompetencia.tsx`,
+    `services/valentina_competencia.py`. La tapan la tarjeta abierta y las
+    ventanas del perfil.
   - **El link de la promo:** `link` en cada campaña (`a_donde_lleva`): el que
     guarda la corrida desde el 16/12/2026 o, en las de antes, el último de
     `otras_fuentes` (el del banner) o la colección de sus productos; nunca la

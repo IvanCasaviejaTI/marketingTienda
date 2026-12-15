@@ -19,6 +19,7 @@ import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import { COMO_EN_LA_FICHA, horaDeActualizado, linkWeb, nombreDeGrupo, pegar, textoBajarFotos } from "@/lib/precios/productosTi";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
+import ValentinaEnListasYProductos from "@/components/precios/ValentinaEnListasYProductos";
 
 // Con responseType "blob", el error del servidor también llega como Blob.
 async function detalleDelError(e: unknown, porDefecto: string): Promise<string> {
@@ -224,6 +225,8 @@ export default function ProductosTiendaInglesaPage() {
   const { user } = useCurrentUser();
   const puede = hasPermission(user, "precios.productos_ti");
   const esAdmin = hasPermission(user, "platform.admin");
+  // Valentina (15/12/2026), la de Precios: con el permiso de su IA y el de esta pantalla.
+  const conValentina = puede && hasPermission(user, "ai.precios");
   const [bajandoFicha, setBajandoFicha] = useState(false);
   const [cargandoFicha, setCargandoFicha] = useState(false);
   const [q, setQ] = useState("");
@@ -483,6 +486,11 @@ export default function ProductosTiendaInglesaPage() {
         </>
       )}
 
+      {/* Le cuenta lo buscado y los SKUs que se ven: los precios los lee ella del catálogo. */}
+      {conValentina && (
+        <ValentinaEnListasYProductos pantalla="productos_ti"
+          contexto={{ buscado: buscado.slice(0, 500), skus: items.slice(0, 30).map((p) => p.sku) }} />
+      )}
       {abierto && <Detalle p={abierto} cerrar={() => setAbierto(null)} />}
     </div>
   );

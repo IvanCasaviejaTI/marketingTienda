@@ -6,7 +6,9 @@ import type { TipoDeTarea } from "@/lib/calendario/tipos-de-tarea";
 import type { ObservacionIA, RevisionIA } from "@/lib/calendario/revision-ia";
 import type { MiAgenda } from "@/lib/calendario/mi-agenda";
 import type { ControlPrevio } from "@/lib/calendario/control-previo";
-import type { AccionDelCalendario, FocoComercial, MiCompetencia, OpcionesDeMiCompetencia, PerfilComercial } from "@/lib/mi-competencia";
+import type {
+  AccionDelCalendario, Filtro, FocoComercial, MiCompetencia, OpcionesDeMiCompetencia, Orden, PerfilComercial,
+} from "@/lib/mi-competencia";
 import { esperaDeEntrega, pesoDelFormulario } from "@/lib/calendario/zip";
 // Al vencer la sesión, el login vuelve a donde se estaba (H-040, 25/11/2026).
 import { loginVolviendoA } from "@/lib/volver";
@@ -1996,7 +1998,32 @@ export const preciosApi = {
   equivalenteTi: (nombre: string, marca: string | null, codigos: string[], signal?: AbortSignal) =>
     api.post<EquivalenteTiResponse>("/precios/equivalente-ti", { nombre, marca, codigos }, { timeout: 90_000, signal }),
 
+  /** Valentina en Listas de monitoreo y en Productos Tienda Inglesa (15/12/2026): contesta con lo que se ve.
+   *  Puede buscar en vivo en las cadenas, que tarda: hasta 2 minutos. */
+  hablarConValentina: (
+    pantalla: PantallaDeValentina,
+    mensaje: string,
+    historial: { role: "user" | "assistant"; content: string }[],
+    contexto: LoQueSeVeEnPrecios,
+  ) =>
+    api.post<{ respuesta: string; usage: AiTaskUsage }>(
+      "/precios/valentina/hablar", { pantalla, mensaje, historial, contexto }, { timeout: 120_000 }),
 };
+
+/** Las pantallas de Precios donde Valentina contesta con su chat (además de Buscar precios y el gráfico). */
+export type PantallaDeValentina = "listas" | "productos_ti";
+
+/** Lo que tiene la persona a la vista, para que Valentina sepa de qué le hablan. En Listas de monitoreo:
+ *  la pestaña, las listas abiertas, lo buscado en Relacionadas y el día del link de los cambios. En
+ *  Productos Tienda Inglesa: lo buscado y los SKUs que se ven. */
+export interface LoQueSeVeEnPrecios {
+  pestana?: "mias" | "compartidas" | "relacionadas" | "finalizadas";
+  abiertas?: number[];
+  buscando?: string;
+  cambios_desde?: string | null;
+  buscado?: string;
+  skus?: string[];
+}
 
 export interface PublicacionPrecio {
   tienda: string;
@@ -3282,6 +3309,15 @@ export const miCompetenciaApi = {
     api.put<{ clave: string; reaccion: "mas" | "no" | null }>("/mi-competencia/reaccion", { clave, reaccion }, ESPERA),
   banner: (huella: string) =>
     api.get<Blob>(`/mi-competencia/banner/${encodeURIComponent(huella)}`, { responseType: "blob", timeout: 30_000 }),
+  /** Valentina, que sigue las campañas (15/12/2026): contesta sobre las que se ven (o las del ejemplo). */
+  hablarConValentina: (
+    mensaje: string,
+    historial: { role: "user" | "assistant"; content: string }[],
+    ejemplo: boolean,
+    pantalla: { cadena: string | null; filtro: Filtro; orden: Orden },
+  ) =>
+    api.post<{ respuesta: string; usage: AiTaskUsage }>(
+      "/mi-competencia/valentina/hablar", { mensaje, historial, ejemplo, pantalla }, { timeout: 90_000 }),
 };
 
 /** Clientes VIP (25/11/2026): el tablero y la carga del resumen mensual. */

@@ -29,6 +29,7 @@ import CompartirListaModal from "@/components/precios/CompartirListaModal";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
 import CampanitaDeAvisos from "@/components/precios/CampanitaDeAvisos";
 import Relacionadas from "@/components/precios/Relacionadas";
+import ValentinaEnListasYProductos from "@/components/precios/ValentinaEnListasYProductos";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   Loader2, Star, Trash2, ExternalLink, ClipboardList, Share2, CalendarClock, ChevronRight,
@@ -599,6 +600,14 @@ export default function ListasMonitoreoPage() {
   const deLaPestana = tab === "mias" ? mias : tab === "compartidas" ? compartidas : tab === "relacionadas" ? relacionadas : finalizadas;
   const visibles = cambiosDesde ? primero(deLaPestana, (l) => cambiaron(l) > 0) : deLaPestana;
   const cambiaronEnLaPestana = visibles.reduce((n, l) => n + cambiaron(l), 0);
+  // Lo que tiene a la vista, para Valentina (15/12/2026): la pestaña, las listas
+  // abiertas, lo buscado en Relacionadas y el día del link de los cambios.
+  const loQueSeVe = {
+    pestana: tab,
+    abiertas: visibles.filter((l) => estaAbierta(abiertas, l.id, buscadas.has(l.id))).map((l) => l.id).slice(0, 20),
+    buscando: tab === "relacionadas" ? filtro.slice(0, 200) : "",
+    cambios_desde: cambiosDesde,
+  };
 
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: "mias", label: t("precios.listas.tabMine"), count: mias.length },
@@ -1089,6 +1098,13 @@ export default function ListasMonitoreoPage() {
           nombre={compartiendoLista.nombre}
           onClose={() => setCompartiendoLista(null)}
         />
+      )}
+
+      {/* Valentina (15/12/2026: el ayudante de cada herramienta es quien tiene
+          la tarea): la de Precios, con el permiso de su IA (como los gemelos) y
+          el de la pantalla, los dos que pide el servidor. */}
+      {puedeIA && hasPermission(currentUser, "precios.listas") && (
+        <ValentinaEnListasYProductos pantalla="listas" contexto={loQueSeVe} />
       )}
     </div>
   );
