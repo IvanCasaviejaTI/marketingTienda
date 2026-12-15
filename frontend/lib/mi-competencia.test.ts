@@ -1,8 +1,9 @@
 // Pruebas de lo puro de Mi competencia (lib/mi-competencia.ts).
 // npm run test:mi-competencia
 import {
-  buscarSecciones, descuentoDicho, diaCorto, diasQueFaltan, focoValido, perfilVacio, precioDicho, seccionDe,
-  seccionDicha, sumar, type PerfilComercial,
+  buscarSecciones, cifraDe, descuentoDicho, diaCorto, diasQueFaltan, dondeDicho, filtrar, focoValido, perfilVacio,
+  ordenar, porCadena, precioDicho, resumenDelDia, seccionDe, seccionDicha, sumar, tituloDe, tonoDe,
+  type CampanaDelComercial, type PerfilComercial,
 } from './mi-competencia'
 
 let fallas = 0
@@ -51,6 +52,55 @@ igual('un foco bien', focoValido({ seccion: 'Bebidas', desde: '2026-12-15', hast
 igual('…sin sección no', focoValido({ seccion: ' ', desde: '2026-12-15', hasta: '2026-12-29', detalle: '' }), false)
 igual('…con las fechas al revés no', focoValido({ seccion: 'Bebidas', desde: '2026-12-29', hasta: '2026-12-15', detalle: '' }), false)
 igual('…de más de 120 días no', focoValido({ seccion: 'Bebidas', desde: '2026-01-01', hasta: '2026-06-30', detalle: '' }), false)
+
+console.log('Los títulos de las tarjetas')
+igual('saca la marca [Banner] y la deja de etiqueta',
+  tituloDe('[Banner] Juguetes y Regalos: bicicleta infantil rodado 12 a $1.990'),
+  { titulo: 'Juguetes y Regalos: bicicleta infantil rodado 12 a $1.990', etiqueta: 'Banner', completo: true })
+const bases = 'BASES Y CONDICIONES – SORTEO 4 PASAJES: 1. Organizador La presente promoción es organizada por Mosca Hnos. S.A. RUT 210002810018, con domicilio en 18 de Julio 1578, en adelante, el “Organizador”'
+igual('el texto legal entero: lo de antes de los dos puntos, en minúscula',
+  tituloDe(bases), { titulo: 'Bases y condiciones – sorteo 4 pasajes', etiqueta: null, completo: false })
+const largo = 'Promo de verano en toda la tienda con descuentos en bebidas, almacén, limpieza, perfumería, frescos y congelados para disfrutar con la familia y los amigos'
+igual('…uno largo sin dos puntos se corta en una palabra', tituloDe(largo).titulo.endsWith('…') && tituloDe(largo).titulo.length <= 141, true)
+igual('…y dice que no está completo', tituloDe(largo).completo, false)
+
+console.log('La portada sin banner')
+igual('el descuento más grande', cifraDe('Hasta 40% y 25% en bebidas'), '40%')
+igual('un 2x1', cifraDe('Llevá 2x1 en galletitas'), '2x1')
+igual('las cuotas', cifraDe('Hasta 12 cuotas sin recargo'), '12 cuotas')
+igual('un precio', cifraDe('Bicicleta rodado 12 a $1.990'), '$ 1.990')
+igual('un sorteo', cifraDe('BASES Y CONDICIONES – SORTEO 4 PASAJES'), 'Sorteo')
+igual('…y nada si no dice ninguna', cifraDe('Navidad en la tienda'), null)
+igual('cada cadena tiene siempre el mismo color', tonoDe('Disco') === tonoDe('Disco'), true)
+igual('dónde está', dondeDicho('Carrusel principal 1/8; Cinta'), 'Carrusel principal, lugar 1 de 8 · Cinta')
+
+console.log('El tablero y los carruseles')
+function campana(clave: string, cadena: string, extra: Partial<CampanaDelComercial> = {}): CampanaDelComercial {
+  return {
+    clave, cadena, promo: clave, tipo: '', dias: '', medio_condicion: '', desde: '', hasta: '', vigencia: '',
+    posicion: '', fuente: '', link: '', secciones: [], subsecciones: [], seccion_por: '', banner: null, nueva: false,
+    fuerza: { nivel: 'suave', puntos: 0, por_que: '' }, productos_total: 0, productos: [], por_que: [],
+    reaccion: null, puntaje: 0, ...extra,
+  }
+}
+const dia = [
+  campana('a', 'Disco', { nueva: true, fuerza: { nivel: 'fuerte', puntos: 5, por_que: '' }, secciones: ['Almacén > Copetín', 'Almacén > Café'] }),
+  campana('b', 'Ta-Ta', { hasta: '2026-12-16', secciones: ['Bebidas'],
+    productos: [{ nombre: 'Agua', marca: null, moneda: '$', precio: 60, precio_antes: 100, link: null }] }),
+  campana('c', 'Disco', { hasta: '2026-12-30', secciones: ['Almacén'] }),
+]
+const r = resumenDelDia(dia, '2026-12-15')
+igual('las cuentas de arriba', [r.total, r.nuevas, r.fuertes, r.pronto], [3, 1, 1, 1])
+igual('por cadena, la de más primero', r.porCadena, [{ nombre: 'Disco', n: 2 }, { nombre: 'Ta-Ta', n: 1 }])
+igual('por sección, una vez por campaña aunque toque dos subsecciones', r.porSeccion, [{ nombre: 'Almacén', n: 2 }, { nombre: 'Bebidas', n: 1 }])
+igual('la mayor rebaja', r.mayorRebaja, { pct: 40, producto: 'Agua', cadena: 'Ta-Ta', clave: 'b' })
+igual('filtrar las nuevas', filtrar(dia, 'nuevas', '2026-12-15').map(c => c.clave), ['a'])
+igual('…las que terminan pronto', filtrar(dia, 'pronto', '2026-12-15').map(c => c.clave), ['b'])
+igual('ordenar: la más fuerte primero', ordenar(dia, 'fuerza').map(c => c.clave), ['a', 'b', 'c'])
+igual('…las que terminan antes primero (sin fecha al final)', ordenar(dia, 'vencen').map(c => c.clave), ['b', 'c', 'a'])
+igual('…y por importancia, como viene', ordenar(dia, 'importancia').map(c => c.clave), ['a', 'b', 'c'])
+igual('una fila por cadena, en el orden de su más importante',
+  porCadena(dia).map(f => [f.cadena, f.campanas.map(c => c.clave)]), [['Disco', ['a', 'c']], ['Ta-Ta', ['b']]])
 
 if (fallas) {
   console.log(`\n${fallas} prueba(s) fallaron`)

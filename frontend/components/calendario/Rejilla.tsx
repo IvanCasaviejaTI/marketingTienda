@@ -93,6 +93,16 @@ function rellenoDe(b: Barra, conPunto: boolean): number {
     + (b.sigueDespues ? ANCHO_DE_LA_FLECHA : 0)
 }
 
+/**
+ * Cuánto mide hoy 1px de la hoja de estilos: en una notebook la letra de la
+ * página baja hasta el 80% y la barra con ella (globals.css, «El tamaño de
+ * todo»). Los nombres se miden en 13px y el resultado se pasa a esta escala.
+ */
+function escalaDeLaLetra(): number {
+  if (typeof document === 'undefined') return 1
+  return (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16
+}
+
 /** Lo que necesita una barra para mostrar su nombre entero en un renglón. */
 function anchoParaLeerla(b: Barra, conPunto: boolean): number {
   return anchoDelNombre(b.nombre) + rellenoDe(b, conPunto)
@@ -121,10 +131,11 @@ export function useZoomParaNombres(barras: Barra[], { conPunto = false }: { conP
     })
     return () => { vivo = false }
   }, [])
+  const escala = escalaDeLaLetra()
   return zoomParaNombres(
     barras.map(b => ({
-      ancho: anchoParaLeerla(b, conPunto),
-      palabra: anchoDeSuPalabraMasLarga(b, conPunto),
+      ancho: anchoParaLeerla(b, conPunto) * escala,
+      palabra: anchoDeSuPalabraMasLarga(b, conPunto) * escala,
       dias: b.hasta - b.desde + 1,
     })),
     deLaPersona,
@@ -323,7 +334,7 @@ export function FilaRejilla({
       // (un nombre en dos líneas), el renglón llega hasta abajo. Sin esto
       // quedaba una franja blanca entre la fila y la línea de la categoría.
       className={`grid shrink-0 grow ${interna ? 'border-b border-slate-200 dark:border-slate-700/80' : 'border-b-2 border-slate-300 dark:border-slate-600'}`}
-      style={{ ...franja, minHeight: alto }}
+      style={{ ...franja, minHeight: `${alto / 16}rem` }}
     >
       {Array.from({ length: mes.dias }, (_, i) => i + 1).map(d => {
         const libre = !ocupado.has(d)
@@ -479,7 +490,7 @@ export function EtiquetaBanda({
         marcada ? 'border-b-amber-500 dark:border-b-amber-400' : '',
         fondo,
       ].join(' ')}
-      style={{ width: ESTILO_ETIQUETA, minHeight: filas * ALTO_FILA }}
+      style={{ width: ESTILO_ETIQUETA, minHeight: `${(filas * ALTO_FILA) / 16}rem` }}
       data-fila-marcada={marcada || undefined}
     >
       {clave ? (

@@ -194,6 +194,19 @@ def _toca(seguida: str, secciones: list[str], subsecciones: list[str]) -> int:
     return 2 if seguida in secciones else 0
 
 
+def a_donde_lleva(fila: dict) -> str:
+    """A dónde lleva la campaña al tocarla en la página de la cadena (Ivan, 15/12/2026: «que tenga link
+    del banner a donde redirige… para poder apretar e ir al listado»). La corrida lo guarda en `link`
+    desde el 16/12/2026; en las de antes, el link del banner es el último de `otras_fuentes` y, si no,
+    la colección de sus productos. Nunca la portada de la cadena (eso es `fuente`). Solo https."""
+    portada = str(fila.get("fuente") or "").rstrip("/")
+    candidatos = [fila.get("link")] + list(reversed(fila.get("otras_fuentes") or [])) + list(fila.get("productos_de") or [])
+    for url in candidatos:
+        if isinstance(url, str) and url.startswith("https://") and url.rstrip("/") != portada:
+            return url
+    return ""
+
+
 def armar(dia: dict, secciones: dict, lecturas: dict, guardados: set[str], perfil: dict,
           fuerza, hoy: date) -> dict:
     """Las campañas del día que le importan a la persona, la más importante
@@ -260,6 +273,7 @@ def armar(dia: dict, secciones: dict, lecturas: dict, guardados: set[str], perfi
             "dias": fila.get("dias") or "", "medio_condicion": fila.get("medio_condicion") or "",
             "desde": fila.get("desde") or "", "hasta": fila.get("hasta") or "", "vigencia": fila.get("vigencia") or "",
             "posicion": fila.get("posicion") or "", "fuente": fila.get("fuente") or "",
+            "link": a_donde_lleva(fila),
             "secciones": sec["secciones"], "subsecciones": sec.get("subsecciones") or [],
             "seccion_por": sec.get("fuente") or "sin datos",
             "fuerza": {"nivel": nivel(puntos), "puntos": puntos, "por_que": ", ".join(por_que_fuerza)},

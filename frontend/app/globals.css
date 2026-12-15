@@ -34,6 +34,19 @@
      modo oscuro el ícono del calendario quedaba negro sobre fondo negro. */
   :root { color-scheme: light; }
   html.dark { color-scheme: dark; }
+
+  /* El tamaño de todo (Ivan, 15/12/2026: «si el zoom está al 100 se ve
+     recontra grande»). Con Windows al 125% (lo normal en una notebook de
+     1920×1080) el navegador ve una pantalla de 1536px de ancho y todo salía
+     un 25% más grande. La plataforma se dibuja como en una pantalla de
+     1920px: en una de 1536 o menos, al 80%; de ahí a 1920, va creciendo, y
+     de 1920 para arriba, como siempre. Todo está en rem (postcss-px-a-rem.js),
+     así que se achica parejo. Solo con mouse: en el teléfono y la tableta la
+     letra queda en 16px (con menos, el iPhone agranda la página al tocar un
+     campo). */
+  @media (hover: hover) and (pointer: fine) {
+    html { font-size: clamp(80%, 0.8333vw, 100%); }
+  }
   body { @apply bg-slate-50 text-slate-900 font-sans dark:bg-slate-950 dark:text-slate-100; }
 
   /* Foco visible para quien usa el teclado, en todo lo que no tenga uno

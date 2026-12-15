@@ -60,7 +60,10 @@ export interface CampanaDelComercial {
   hasta: string;
   vigencia: string;
   posicion: string;
+  /** Dónde la vimos (la portada de la cadena, la página de las bases). */
   fuente: string;
+  /** A dónde lleva al tocarla en la página de la cadena (el listado de la promo), o vacío. */
+  link: string;
   secciones: string[];
   subsecciones: string[];
   /** De dónde salió la sección: «productos», «la cadena», «el texto», «la marca», «Valentina»… */
@@ -182,4 +185,190 @@ export function focoValido(f: FocoComercial): boolean {
   const h = Date.parse(`${f.hasta}T00:00:00Z`)
   if (Number.isNaN(d) || Number.isNaN(h) || h < d) return false
   return (h - d) / 86_400_000 <= 120
+}
+
+// ── La página: el tablero de arriba y los carruseles (Ivan, 15/12/2026) ─────
+
+/** Lo que se puede tocar arriba para ver solo eso. */
+export type Filtro = 'todas' | 'nuevas' | 'fuertes' | 'pronto'
+
+/** «Termina pronto»: hoy o en los próximos 3 días. */
+export const DIAS_PRONTO = 3
+
+export function terminaPronto(c: Pick<CampanaDelComercial, 'hasta'>, hoy: string): boolean {
+  const f = diasQueFaltan(c.hasta, hoy)
+  return f !== null && f >= 0 && f <= DIAS_PRONTO
+}
+
+export function filtrar(campanas: CampanaDelComercial[], filtro: Filtro, hoy: string): CampanaDelComercial[] {
+  switch (filtro) {
+    case 'nuevas': return campanas.filter(c => c.nueva)
+    case 'fuertes': return campanas.filter(c => c.fuerza.nivel === 'fuerte')
+    case 'pronto': return campanas.filter(c => terminaPronto(c, hoy))
+    default: return campanas
+  }
+}
+
+/** Cómo se ordenan las tarjetas (Ivan, 15/12/2026: «otro filtro para ordenar desde lo más fuerte»). */
+export type Orden = 'importancia' | 'fuerza' | 'vencen'
+
+/**
+ * Las campañas en el orden pedido. «importancia» es el del servidor (lo suyo
+ * primero y, dentro de eso, lo más fuerte); «fuerza», de la más fuerte a la
+ * más suave; «vencen», las que terminan antes primero (sin fecha, al final).
+ * Ante un empate queda el orden del servidor. Pura.
+ */
+export function ordenar(campanas: CampanaDelComercial[], orden: Orden): CampanaDelComercial[] {
+  if (orden === 'importancia') return campanas
+  const clave = (c: CampanaDelComercial): number | string =>
+    orden === 'fuerza' ? -c.fuerza.puntos : (diaCorto(c.hasta) ? c.hasta.slice(0, 10) : '9999-99-99')
+  return campanas
+    .map((c, i) => ({ c, i, k: clave(c) }))
+    .sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i))
+    .map(x => x.c)
+}
+
+/** La rebaja más grande de un producto, con su campaña. */
+export interface MayorRebaja { pct: number; producto: string; cadena: string; clave: string }
+
+export interface ResumenDelDia {
+  total: number
+  nuevas: number
+  fuertes: number
+  pronto: number
+  porCadena: { nombre: string; n: number }[]
+  porSeccion: { nombre: string; n: number }[]
+  mayorRebaja: MayorRebaja | null
+}
+
+function contar(nombres: string[]): { nombre: string; n: number }[] {
+  const n = new Map<string, number>()
+  for (const x of nombres) n.set(x, (n.get(x) ?? 0) + 1)
+  return [...n.entries()].map(([nombre, k]) => ({ nombre, n: k }))
+    .sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre, 'es'))
+}
+
+/** Las cifras del tablero de arriba. Pura. */
+export function resumenDelDia(campanas: CampanaDelComercial[], hoy: string): ResumenDelDia {
+  let mayorRebaja: MayorRebaja | null = null
+  for (const c of campanas) {
+    for (const p of c.productos) {
+      if (p.precio == null || p.precio_antes == null || !(p.precio_antes > p.precio) || p.precio <= 0) continue
+      const pct = Math.round((1 - p.precio / p.precio_antes) * 100)
+      if (pct >= 1 && pct < 100 && (!mayorRebaja || pct > mayorRebaja.pct)) {
+        mayorRebaja = { pct, producto: p.nombre || '', cadena: c.cadena, clave: c.clave }
+      }
+    }
+  }
+  return {
+    total: campanas.length,
+    nuevas: campanas.filter(c => c.nueva).length,
+    fuertes: campanas.filter(c => c.fuerza.nivel === 'fuerte').length,
+    pronto: campanas.filter(c => terminaPronto(c, hoy)).length,
+    porCadena: contar(campanas.map(c => c.cadena || 'Sin cadena')),
+    // Una campaña cuenta una vez por sección, aunque toque dos subsecciones de la misma.
+    porSeccion: contar(campanas.flatMap(c => [...new Set((c.secciones.length ? c.secciones : ['Sin sección']).map(seccionDe))])),
+    mayorRebaja,
+  }
+}
+
+/** Una fila del carrusel por cadena, en el orden en que aparece su campaña más importante. Pura. */
+export function porCadena(campanas: CampanaDelComercial[]): { cadena: string; campanas: CampanaDelComercial[] }[] {
+  const filas = new Map<string, CampanaDelComercial[]>()
+  for (const c of campanas) {
+    const fila = filas.get(c.cadena)
+    if (fila) fila.push(c)
+    else filas.set(c.cadena, [c])
+  }
+  return [...filas.entries()].map(([cadena, lista]) => ({ cadena, campanas: lista }))
+}
+
+/** Si casi todas las letras de un texto son mayúsculas («BASES Y CONDICIONES»). */
+function gritado(texto: string): boolean {
+  const letras = texto.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g, '')
+  if (letras.length < 6) return false
+  const mayus = letras.replace(/[^A-ZÁÉÍÓÚÜÑ]/g, '').length
+  return mayus / letras.length > 0.8
+}
+
+/** «BASES Y CONDICIONES» → «Bases y condiciones». */
+function enMinuscula(texto: string): string {
+  const bajo = texto.toLocaleLowerCase('es')
+  return bajo.charAt(0).toLocaleUpperCase('es') + bajo.slice(1)
+}
+
+/** Hasta dónde se lee un título en la tarjeta. */
+export const LARGO_TITULO = 140
+
+/**
+ * El título que se lee en la tarjeta. Saca la marca de dónde salió
+ * («[Banner] …» → etiqueta «Banner»); si es el texto legal entero (las bases
+ * de un sorteo), se queda con lo de antes de los dos puntos; y si está todo en
+ * mayúsculas, lo baja. `completo` dice si se cortó algo. Pura.
+ */
+export function tituloDe(promo: string): { titulo: string; etiqueta: string | null; completo: boolean } {
+  let texto = (promo || '').replace(/\s+/g, ' ').trim()
+  let etiqueta: string | null = null
+  const m = /^\[([^\]]{1,30})\]\s*/.exec(texto)
+  if (m) { etiqueta = m[1].trim(); texto = texto.slice(m[0].length) }
+  let completo = true
+  if (texto.length > LARGO_TITULO) {
+    const dos = texto.indexOf(':')
+    if (dos >= 12 && dos <= 90) { texto = texto.slice(0, dos).trim(); completo = false }
+  }
+  if (gritado(texto)) texto = enMinuscula(texto)
+  if (texto.length > LARGO_TITULO) {
+    const corte = texto.lastIndexOf(' ', LARGO_TITULO)
+    texto = `${texto.slice(0, corte > 60 ? corte : LARGO_TITULO).replace(/[\s,;:.–-]+$/, '')}…`
+    completo = false
+  }
+  return { titulo: texto, etiqueta, completo }
+}
+
+/**
+ * La cifra que se ve grande en la portada de una campaña sin banner: el
+ * descuento («40%»), el «2x1», las cuotas, el precio o el sorteo. Null si no
+ * dice ninguna. Pura.
+ */
+export function cifraDe(...textos: string[]): string | null {
+  const t = textos.filter(Boolean).join(' ')
+  const pcts = [...t.matchAll(/(\d{1,2})\s?%/g)].map(x => Number(x[1])).filter(n => n > 0)
+  if (pcts.length) return `${Math.max(...pcts)}%`
+  const nxm = /\b(\d)\s?[xX]\s?(\d)\b/.exec(t)
+  if (nxm) return `${nxm[1]}x${nxm[2]}`
+  const cuotas = /(\d{1,2})\s?cuotas/i.exec(t)
+  if (cuotas) return `${cuotas[1]} cuotas`
+  const precio = /(U\$S|US\$|\$)\s?(\d{1,3}(?:\.\d{3})+|\d{2,6})(?:,\d+)?/.exec(t)
+  if (precio) return `${precio[1] === '$' ? '$' : 'US$'} ${precio[2]}`
+  if (/sorteo/i.test(t)) return 'Sorteo'
+  if (/env[ií]o gratis/i.test(t)) return 'Envío gratis'
+  return null
+}
+
+/**
+ * El color de la portada de cada cadena: siempre el mismo para la misma
+ * cadena (sale de su nombre), para reconocerla de un vistazo. Pura.
+ */
+export const TONOS_DE_PORTADA = [
+  'bg-sky-100 text-sky-950 dark:bg-sky-500/15 dark:text-sky-100',
+  'bg-amber-100 text-amber-950 dark:bg-amber-500/15 dark:text-amber-100',
+  'bg-emerald-100 text-emerald-950 dark:bg-emerald-500/15 dark:text-emerald-100',
+  'bg-rose-100 text-rose-950 dark:bg-rose-500/15 dark:text-rose-100',
+  'bg-violet-100 text-violet-950 dark:bg-violet-500/15 dark:text-violet-100',
+  'bg-teal-100 text-teal-950 dark:bg-teal-500/15 dark:text-teal-100',
+  'bg-orange-100 text-orange-950 dark:bg-orange-500/15 dark:text-orange-100',
+  'bg-slate-200 text-slate-900 dark:bg-slate-700/60 dark:text-slate-100',
+] as const
+
+export function tonoDe(cadena: string): string {
+  let h = 0
+  for (const ch of cadena) h = (h * 31 + ch.codePointAt(0)!) >>> 0
+  return TONOS_DE_PORTADA[h % TONOS_DE_PORTADA.length]
+}
+
+/** «Carrusel principal 1/8; Cinta» → «Carrusel principal, lugar 1 de 8 · Cinta». */
+export function dondeDicho(posicion: string): string {
+  return (posicion || '').split(';').map(p => p.trim()).filter(Boolean)
+    .map(p => p.replace(/^(.*?)\s+(\d+)\/(\d+)$/, '$1, lugar $2 de $3'))
+    .join(' · ')
 }
