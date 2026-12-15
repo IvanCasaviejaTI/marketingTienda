@@ -1,7 +1,7 @@
 // Pruebas de lo puro de Mi competencia (lib/mi-competencia.ts).
 // npm run test:mi-competencia
 import {
-  buscarSecciones, cifraDe, descuentoDicho, diaCorto, diasQueFaltan, dondeDicho, filtrar, focoValido, perfilVacio,
+  buscarSecciones, cifraDe, descuentoDicho, diaCorto, diasQueFaltan, dondeDicho, filtrar, focoDeAccion, focoValido, perfilVacio,
   ordenar, porCadena, precioDicho, resumenDelDia, seccionDe, seccionDicha, sumar, tituloDe, tonoDe,
   type CampanaDelComercial, type PerfilComercial,
 } from './mi-competencia'
@@ -101,6 +101,14 @@ igual('…las que terminan antes primero (sin fecha al final)', ordenar(dia, 've
 igual('…y por importancia, como viene', ordenar(dia, 'importancia').map(c => c.clave), ['a', 'b', 'c'])
 igual('una fila por cadena, en el orden de su más importante',
   porCadena(dia).map(f => [f.cadena, f.campanas.map(c => c.clave)]), [['Disco', ['a', 'c']], ['Ta-Ta', ['b']]])
+
+console.log('Las acciones del calendario (Ivan, 15/12/2026)')
+igual('una acción del calendario, como acción propia: la sección la elige el comercial',
+  focoDeAccion({ id: 'br-1', nombre: 'Fiestas: espumantes', tipo: 'MEGA EVENTO', desde: '2026-12-18', hasta: '2026-12-31' }),
+  { seccion: '', desde: '2026-12-18', hasta: '2026-12-31', detalle: 'Fiestas: espumantes', accion_id: 'br-1' })
+igual('una acción larga dura lo que dura un foco (120 días)',
+  focoDeAccion({ id: 'br-2', nombre: 'Todo el verano', tipo: '', desde: '2026-12-01', hasta: '2027-06-30' }).hasta, '2027-03-31')
+igual('sin sección no se guarda (hay que elegirla)', focoValido(focoDeAccion({ id: 'br-1', nombre: 'x', tipo: '', desde: '2026-12-18', hasta: '2026-12-31' })), false)
 
 if (fallas) {
   console.log(`\n${fallas} prueba(s) fallaron`)

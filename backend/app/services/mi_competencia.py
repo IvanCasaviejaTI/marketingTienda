@@ -141,9 +141,31 @@ def limpiar_foco(focos, subsecciones: set[str] | None = None) -> list[dict]:
             continue
         if not es_seccion(seccion, subsecciones) or hasta < desde or (hasta - desde).days > 120:
             continue
-        out.append({"seccion": seccion, "desde": desde.isoformat(), "hasta": hasta.isoformat(),
-                    "detalle": " ".join(str(f.get("detalle") or "").split())[:160]})
+        foco = {"seccion": seccion, "desde": desde.isoformat(), "hasta": hasta.isoformat(),
+                "detalle": " ".join(str(f.get("detalle") or "").split())[:160]}
+        # La acción del calendario con la que va (Ivan, 15/12/2026: «las acciones de los comerciales se
+        # deberían de poder relacionar directamente con las acciones de los calendarios»).
+        accion = str(f.get("accion_id") or "").strip()
+        if accion and re.fullmatch(r"[0-9A-Za-z_.:-]{1,64}", accion):
+            foco["accion_id"] = accion
+        out.append(foco)
     return out[:MAX_FOCOS]
+
+
+def alinear_con_calendario(focos: list[dict], acciones: dict[str, dict]) -> list[dict]:
+    """Los focos que van con una acción del calendario toman sus fechas de ahí: si la acción se
+    mueve en el calendario, el foco se mueve con ella (hasta 120 días). `acciones`: id → {"desde",
+    "hasta", "nombre"} (fechas AAAA-MM-DD). Una acción que ya no está deja el foco como estaba. Pura."""
+    out = []
+    for f in focos:
+        a = acciones.get(f.get("accion_id") or "")
+        if a:
+            desde = date.fromisoformat(a["desde"])
+            hasta = min(date.fromisoformat(a["hasta"]), desde + timedelta(days=120))
+            f = {**f, "desde": desde.isoformat(), "hasta": hasta.isoformat(),
+                 "detalle": f.get("detalle") or " ".join(str(a.get("nombre") or "").split())[:160]}
+        out.append(f)
+    return out
 
 
 # ── Lo que ve la persona (pura) ───────────────────────────────────────────────

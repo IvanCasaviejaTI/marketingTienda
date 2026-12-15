@@ -971,7 +971,7 @@ El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
     (abre esa campaña); "Campañas por cadena" (tocar una la deja sola; otra vez,
     vuelven todas) y "Campañas por sección", con barras; a la derecha "Lo que
     seguís" (secciones, cadenas, marcas, con "Editar"), "Planificación"
-    ("Cargar/Editar") y "Próximamente: … los precios de lo tuyo". Con el perfil
+    ("Cargar/Editar") (lo de los precios de lo suyo son las listas de monitoreo, en Precios). Con el perfil
     vacío: "Todavía no elegiste qué seguís…" con "Armar mi perfil" y "Ver el
     ejemplo".
   - **Los filtros:** "Cadena" (Todas / cada una con cuántas) y "Ordenar" ("Lo
@@ -1006,11 +1006,17 @@ El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
     TXT" (2 MB), "Leer mi planificación" (lo vuelve acciones: sección, desde,
     hasta, qué es; se guarda) y la lista de acciones para corregir (hasta 8,
     de hasta 120 días). Mientras una acción está vigente, esa sección va
-    primero.
+    primero. Arriba de la lista, «Del calendario»: las acciones del calendario
+    comercial de ahora y de los próximos 120 días (de sus mundos), con «Sumar»;
+    la sumada queda unida a la acción (`accion_id`): el comercial elige la
+    sección y las fechas siguen a las del calendario (15/12/2026, Ivan: «las
+    acciones de los comerciales se deberían de poder relacionar directamente
+    con las acciones de los calendarios»).
 - **Qué se puede hacer:** `GET /mi-competencia` (`?ejemplo=true`, `?fecha=`),
   `GET /mi-competencia/opciones`, `PUT /mi-competencia/perfil`,
   `POST /mi-competencia/perfil/sugerir`, `POST /mi-competencia/planificacion`,
   `POST /mi-competencia/planificacion/archivo`, `PUT /mi-competencia/foco`,
+  `GET /mi-competencia/acciones-del-calendario`,
   `PUT /mi-competencia/reaccion` {clave, reaccion: mas|no|null},
   `GET /mi-competencia/banner/{huella}`; y `GET /mi-competencia/perfiles` (con
   `escuadron.contar` o `platform.admin`) para que los agentes lean los perfiles.

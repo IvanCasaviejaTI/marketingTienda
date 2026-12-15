@@ -2204,7 +2204,6 @@
     "cargar": "Carregar",
     "sinPlan": "Conte o que vai fazer nas próximas semanas: enquanto durar, o dessa seção aparece primeiro.",
     "preciosProximamente": "Os preços da sua seção",
-    "preciosBajada": "Em breve: toda semana, como estão os preços do seu em cada rede.",
     "ocultaste": "Você ocultou “{{promo}}” de {{cadena}}",
     "deshacer": "Desfazer",
     "fuerte": "Forte",
@@ -2281,7 +2280,16 @@
     "sacarAccion": "Tirar esta ação",
     "detalle": "O que é",
     "detallePista": "O que é (ex.: festas, espumantes)",
-    "agregarAccion": "Adicionar uma ação"
+    "agregarAccion": "Adicionar uma ação",
+    "delCalendario": "Do calendário",
+    "delCalendarioAyuda": "As ações do calendário comercial: some as suas, escolha a seção e as datas seguem as do calendário.",
+    "delAl": "{{desde}} a {{hasta}}",
+    "yaEsta": "Já está",
+    "sumar": "Somar",
+    "verMenos": "Ver menos",
+    "verLasN": "Ver as {{n}}",
+    "siguenAlCalendario": "Do calendário: as datas seguem as da ação.",
+    "elegiSeccion": "Escolha a seção."
   },
   "lucia": {
     "title": "Lucía",
