@@ -83,9 +83,10 @@ def sin_ia(monkeypatch):
     monkeypatch.setattr(dt, "_ask_claude", ask)
 
 
-def test_el_aviso_de_un_cambio_de_moneda_es_la_frase_fija(sin_ia):
-    # Sin la cotización del sitio (en las pruebas no hay internet) no se sabe
-    # si vale lo mismo: avisa, cada precio con su moneda.
+def test_el_aviso_de_un_cambio_de_moneda_es_la_frase_fija(monkeypatch, sin_ia):
+    # Con el dólar del sitio a 30, U$S 539 son $ 16.170, no $ 22.099: cambió
+    # de verdad y avisa, cada precio con su moneda.
+    monkeypatch.setattr(ws, "_tasa_del_sitio", lambda tienda: 30.0)
     base = _Base()
     item = _seguido(22099.0, "UYU")
     asyncio.run(ws.aplicar_chequeo(base, item, _encontrado(539.0, "USD")))
@@ -123,9 +124,19 @@ def test_un_cambio_de_moneda_que_no_vale_lo_mismo_avisa(monkeypatch, sin_ia):
 def test_sin_cotizacion_lo_que_estaba_en_dolares_no_pasa_a_pesos(monkeypatch, sin_ia):
     # Ta-Ta sin su cotización da en pesos lo que vende en dólares: queda el
     # último precio, sin aviso (como GDU desde el 12/12/2026).
+    monkeypatch.setattr(ws, "_tasa_del_sitio", lambda tienda: None)
     base, item = _Base(), _seguido(539.0, "USD")
     asyncio.run(ws.aplicar_chequeo(base, item, _encontrado(22099.0, "UYU")))
     assert base.agregados == [] and (item.precio_actual, item.moneda) == (539.0, "USD")
+
+
+def test_sin_cotizacion_lo_que_estaba_en_pesos_no_pasa_a_dolares(monkeypatch, sin_ia):
+    # La otra dirección (el 13/12/2026 volvieron a dólares, con otro aviso
+    # falso): sin la cotización no se sabe si vale lo mismo, queda como estaba.
+    monkeypatch.setattr(ws, "_tasa_del_sitio", lambda tienda: None)
+    base, item = _Base(), _seguido(22099.0, "UYU")
+    asyncio.run(ws.aplicar_chequeo(base, item, _encontrado(539.0, "USD")))
+    assert base.agregados == [] and (item.precio_actual, item.moneda) == (22099.0, "UYU")
 
 
 @pytest.mark.parametrize("a,b,tasa,igual", [
