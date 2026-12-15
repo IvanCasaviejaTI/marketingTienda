@@ -1986,7 +1986,10 @@
       "skuMaloVarios": "Corregí el SKU de {{n}} archivos.",
       "elegiPieza": "Elegí qué pieza es cada imagen de {{medidas}}.",
       "zipSinSku": "Este ZIP no se puede abrir acá para pedirte los SKU. Armalo de nuevo como ZIP común o subí las imágenes sueltas.",
-      "skuSoloLink": "En esta tarjeta cada archivo lleva el SKU del producto: subí las imágenes o el ZIP (el link puede ir además)."
+      "skuSoloLink": "En esta tarjeta cada archivo lleva el SKU del producto: subí las imágenes o el ZIP (el link puede ir además).",
+      "sumarOMandar": "Le toca al equipo: revisar. Si faltó algo, <strong>Sumar archivos</strong> lo agrega a este envío; <strong>Mandar otro</strong> es una versión nueva que revisan de cero.",
+      "sumarArchivos": "Sumar archivos",
+      "mandarOtro": "Mandar otro"
     },
     "revisar": {
       "faltanAlAprobar_one": "Falta 1 pieza del pedido: {{piezas}}. ¿Aprobar igual?",
@@ -2108,6 +2111,14 @@
       "abrir": "Abrir {{nombre}}",
       "bajar": "Bajar {{nombre}}",
       "noSePudoBajar": "No se pudo bajar «{{nombre}}». Probá de nuevo."
+    },
+    "turno": {
+      "teToca": "Te toca a vos",
+      "enEspera": "En espera",
+      "leTocaAlEquipo": "Le toca al equipo",
+      "finalizada": "Finalizada",
+      "finalizado": "Finalizado",
+      "sinAsignar": "Sin asignar"
     }
   },
   "clientesVip": {

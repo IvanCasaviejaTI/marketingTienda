@@ -393,3 +393,35 @@ export const PX_DEL_DEDO_PARA_SOLTAR = 10
 export function seMovioElDedo(desde: { x: number; y: number } | null, x: number, y: number): boolean {
   return !!desde && Math.hypot(x - desde.x, y - desde.y) > PX_DEL_DEDO_PARA_SOLTAR
 }
+
+/** Las claves del turno (`calendario.turno.*`) que se ven en la insignia de
+ *  la tarjeta abierta. */
+export type EtiquetaDelTurno = 'teToca' | 'enEspera' | 'leTocaAlEquipo' | 'finalizada' | 'sinAsignar'
+
+/**
+ * La insignia del turno en la tarjeta abierta (H-158, 15/12/2026). A la
+ * agencia que ya mandó y espera la revisión, «En espera» no le decía de
+ * quién era la pelota: ahora dice «Le toca al equipo». Pura.
+ *
+ * - `aQuien`: de `proximoPaso`/`pasoEnLaVista` (quien mira, otro o nadie).
+ * - `entregaQuienMira`: el servidor dice que quien mira es quien la entrega
+ *   (`puedo.entregar`): la agencia o la persona de Tienda que la hace.
+ */
+export function etiquetaDelTurno(
+  aQuien: 'vos' | 'otro' | 'nadie', momento: MomentoEntrega, entregaQuienMira: boolean,
+): EtiquetaDelTurno {
+  if (aQuien === 'vos') return 'teToca'
+  if (aQuien === 'otro') return entregaQuienMira && momento === 'revision' ? 'leTocaAlEquipo' : 'enEspera'
+  return momento === 'aprobada' ? 'finalizada' : 'sinAsignar'
+}
+
+/**
+ * Mientras espera la revisión, qué botón va destacado (H-154, 15/12/2026).
+ * Con los dos iguales y «Mandar otro» en primario, la agencia a la que le
+ * faltó una pieza tocaba «Mandar otro» y armaba una versión nueva que el
+ * equipo revisaba de cero. «Sumar archivos» va destacado solo si al envío en
+ * curso le faltaron piezas (`faltan` de la versión); si no, ninguno. Pura.
+ */
+export function botonDestacadoAlEsperar(faltan: readonly string[] | null | undefined): 'sumar' | null {
+  return faltan?.length ? 'sumar' : null
+}

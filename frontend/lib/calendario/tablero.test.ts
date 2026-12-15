@@ -9,7 +9,7 @@
  * dónde se puede soltar una tarjeta.
  */
 import {
-  COLUMNAS_DEL_TABLERO, OTRAS, avisoDeAgenciasSinCuentas, cambioDeQuien, conservarArchivadas, deQuien, enLaPestana,
+  COLUMNAS_DEL_TABLERO, OTRAS, avisoDeAgenciasSinCuentas, botonDestacadoAlEsperar, cambioDeQuien, etiquetaDelTurno, conservarArchivadas, deQuien, enLaPestana,
   filtroVigente, grupoDeQuien, modoAlTocar, opcionesDeQuien, ordenar, pestanasDeTableros, queHaceMover,
   quienDeLaTarjeta, quienLaHaceTexto, rotuloDePieza, seMovioElDedo, sePuedeSoltar, tableroDeTarjeta, temaDelTablero, textoDeFecha,
 } from './tablero'
@@ -510,6 +510,18 @@ ok('otra agencia no repite el color de las tres', !['Publicis', 'Another Monday'
 igual('la misma agencia, siempre el mismo color', temaDelTablero('Agencia de prueba').fondo, temaDelTablero('agencia  de prueba').fondo)
 ok('«Otras» va en gris', temaDelTablero(OTRAS).fondo.includes('slate'))
 ok('sin nombre también', temaDelTablero(null).fondo.includes('slate'))
+
+console.log('\nla insignia del turno y el botón destacado al esperar (H-154 y H-158, 15/12/2026)')
+igual('la agencia mandó y espera la revisión: le toca al equipo', etiquetaDelTurno('otro', 'revision', true), 'leTocaAlEquipo')
+igual('le toca a quien mira: te toca', etiquetaDelTurno('vos', 'revision', false), 'teToca')
+igual('le toca a quien la entrega: te toca', etiquetaDelTurno('vos', 'cambios', true), 'teToca')
+igual('el equipo mira y le toca a la agencia: en espera', etiquetaDelTurno('otro', 'cambios', false), 'enEspera')
+igual('el equipo mira una en revisión de otra persona: en espera', etiquetaDelTurno('otro', 'revision', false), 'enEspera')
+igual('aprobada: finalizada', etiquetaDelTurno('nadie', 'aprobada', true), 'finalizada')
+igual('sin quien la haga: sin asignar', etiquetaDelTurno('nadie', 'produccion', false), 'sinAsignar')
+igual('al envío le faltaron piezas: Sumar archivos destacado', botonDestacadoAlEsperar(['Banner 300x250']), 'sumar')
+igual('no faltó ninguna: ninguno destacado', botonDestacadoAlEsperar([]), null)
+igual('no se midió: ninguno destacado', botonDestacadoAlEsperar(null), null)
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)
