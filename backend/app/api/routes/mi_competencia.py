@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import require_any_permission, require_permission
 from app.core.rate_limit import limiter
+from app.models.calendario import CalendarioBarra
 from app.models.perfil_comercial import PerfilComercial
 from app.models.user import User
 from app.services import campanas_competencia as cc
@@ -86,6 +87,23 @@ async def _fila(db: AsyncSession, user_id: int) -> PerfilComercial | None:
     return await db.get(PerfilComercial, user_id)
 
 
+def _mundos(usuario: User) -> list[str]:
+    return list(getattr(usuario, "mundos", None) or []) or ["tienda_inglesa"]
+
+
+async def _con_el_calendario(db: AsyncSession, perfil: dict) -> dict:
+    """Los focos que van con una acción del calendario, con las fechas de hoy de esa acción."""
+    ids = [f["accion_id"] for f in perfil.get("foco") or [] if f.get("accion_id")]
+    if not ids:
+        return perfil
+    filas = (await db.execute(
+        select(CalendarioBarra.id, CalendarioBarra.desde, CalendarioBarra.hasta, CalendarioBarra.nombre)
+        .where(CalendarioBarra.id.in_(ids))
+    )).all()
+    acciones = {i: {"desde": d.isoformat(), "hasta": h.isoformat(), "nombre": n} for i, d, h, n in filas}
+    return {**perfil, "foco": mc.alinear_con_calendario(perfil["foco"], acciones)}
+
+
 async def _fila_o_nueva(db: AsyncSession, user_id: int) -> PerfilComercial:
     fila = await _fila(db, user_id)
     if fila is None:
@@ -107,7 +125,7 @@ async def ver(
         perfil = mc.ejemplo(hoy)
         nombre = perfil.pop("nombre")
     else:
-        perfil = mc.perfil_de(await _fila(db, current_user.id))
+        perfil = await _con_el_calendario(db, mc.perfil_de(await _fila(db, current_user.id)))
         nombre = current_user.full_name
     # Se suelta la conexión mientras se lee el Storage.
     await db.commit()
@@ -119,6 +137,28 @@ async def ver(
 @router.get("/opciones")
 async def opciones(_: User = Depends(puede_entrar)) -> dict:
     return {"secciones": list(st.SECCIONES), "subsecciones": await _subsecciones(), "cadenas": list(mc.CADENAS)}
+
+
+@router.get("/acciones-del-calendario")
+async def acciones_del_calendario(
+    current_user: User = Depends(puede_entrar),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    """Las acciones del calendario comercial de ahora y de los próximos 120 días (de los mundos de
+    quien mira), para sumarlas como suyas (Ivan, 15/12/2026: «las acciones de los comerciales se
+    deberían de poder relacionar directamente con las acciones de los calendarios»)."""
+    from datetime import timedelta  # noqa: PLC0415
+
+    hoy = _hoy()
+    b = CalendarioBarra
+    filas = (await db.execute(
+        select(b.id, b.nombre, b.banda, b.desde, b.hasta)
+        .where(b.seccion == "comercial", b.mundo.in_(_mundos(current_user)), b.hasta >= hoy,
+               b.desde <= hoy + timedelta(days=120))
+        .order_by(b.desde, b.nombre).limit(80)
+    )).all()
+    return [{"id": i, "nombre": " ".join((n or "").split())[:160], "tipo": t, "desde": d.isoformat(), "hasta": h.isoformat()}
+            for i, n, t, d, h in filas]
 
 
 @router.put("/perfil")
@@ -218,7 +258,8 @@ async def guardar_foco(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     fila = await _fila_o_nueva(db, current_user.id)
-    fila.foco = mc.limpiar_foco(body.foco, set(await _subsecciones()))
+    perfil = await _con_el_calendario(db, {"foco": mc.limpiar_foco(body.foco, set(await _subsecciones()))})
+    fila.foco = perfil["foco"]
     await db.commit()
     return mc.perfil_de(fila)
 

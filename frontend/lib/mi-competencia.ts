@@ -13,6 +13,18 @@ export interface FocoComercial {
   desde: string;
   hasta: string;
   detalle: string;
+  /** La acción del calendario con la que va (15/12/2026): sus fechas siguen a las de la acción. */
+  accion_id?: string;
+}
+
+/** Una acción del calendario comercial, para sumarla como propia. */
+export interface AccionDelCalendario {
+  id: string;
+  nombre: string;
+  /** El tipo de acción («MEGA EVENTO»). */
+  tipo: string;
+  desde: string;
+  hasta: string;
 }
 
 /** Lo que sigue un comercial y lo que le contó al Escuadrón. */
@@ -179,6 +191,16 @@ export function buscarSecciones(todas: string[], texto: string, elegidas: string
 }
 
 /** Un foco que se puede guardar: sección, fechas en orden y no más de 120 días. */
+/** Una acción del calendario, como acción propia: la sección la elige el comercial; las fechas y el
+ *  nombre salen de la acción (hasta 120 días, lo que dura un foco). Pura. */
+export function focoDeAccion(a: AccionDelCalendario): FocoComercial {
+  const desde = a.desde
+  const tope = new Date(`${desde}T12:00:00Z`)
+  tope.setUTCDate(tope.getUTCDate() + 120)
+  const hasta = a.hasta < tope.toISOString().slice(0, 10) ? a.hasta : tope.toISOString().slice(0, 10)
+  return { seccion: '', desde, hasta, detalle: a.nombre.slice(0, 160), accion_id: a.id }
+}
+
 export function focoValido(f: FocoComercial): boolean {
   if (!f.seccion.trim()) return false
   const d = Date.parse(`${f.desde}T00:00:00Z`)

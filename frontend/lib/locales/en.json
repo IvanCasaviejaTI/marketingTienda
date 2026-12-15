@@ -2204,7 +2204,6 @@
     "cargar": "Add",
     "sinPlan": "Tell us what you'll do in the coming weeks: while it lasts, that section comes first.",
     "preciosProximamente": "Prices for your section",
-    "preciosBajada": "Coming soon: every week, how prices for your section look in each chain.",
     "ocultaste": "You hid “{{promo}}” from {{cadena}}",
     "deshacer": "Undo",
     "fuerte": "Strong",
@@ -2281,7 +2280,16 @@
     "sacarAccion": "Remove this action",
     "detalle": "What it is",
     "detallePista": "What it is (e.g.: holidays, sparkling wines)",
-    "agregarAccion": "Add an action"
+    "agregarAccion": "Add an action",
+    "delCalendario": "From the calendar",
+    "delCalendarioAyuda": "The commercial calendar's actions: add yours, pick the section, and the dates follow the calendar.",
+    "delAl": "{{desde}} to {{hasta}}",
+    "yaEsta": "Added",
+    "sumar": "Add",
+    "verMenos": "Show less",
+    "verLasN": "Show all {{n}}",
+    "siguenAlCalendario": "From the calendar: the dates follow the action's.",
+    "elegiSeccion": "Pick the section."
   },
   "lucia": {
     "title": "Lucía",

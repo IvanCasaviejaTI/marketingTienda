@@ -529,3 +529,36 @@ def test_la_corrida_le_pone_la_seccion_a_cada_campana(monkeypatch):
     monkeypatch.setattr(mc, "clasificar_dia", clasificar)
     assert asyncio.run(cc.correr(FECHA, "prueba"))["estado"] == "terminada"
     assert llamadas == [FECHA]
+
+
+# ---------------------------------------------------------------------------
+# Las acciones del comercial, con las del calendario (Ivan, 15/12/2026: «las acciones de los
+# comerciales se deberían de poder relacionar directamente con las acciones de los calendarios»)
+# ---------------------------------------------------------------------------
+
+def test_un_foco_guarda_su_accion_del_calendario():
+    from app.services import mi_competencia as mc_
+
+    focos = mc_.limpiar_foco([
+        {"seccion": "Bebidas", "desde": "2026-12-18", "hasta": "2026-12-31", "detalle": "Fiestas", "accion_id": "br-123"},
+        {"seccion": "Bebidas", "desde": "2026-12-18", "hasta": "2026-12-31", "accion_id": "<script>"},
+    ])
+    assert focos[0]["accion_id"] == "br-123"
+    assert "accion_id" not in focos[1]                 # un id raro no se guarda
+
+
+def test_las_fechas_siguen_a_la_accion_del_calendario():
+    from app.services import mi_competencia as mc_
+
+    focos = [
+        {"seccion": "Bebidas", "desde": "2026-12-18", "hasta": "2026-12-31", "detalle": "", "accion_id": "br-1"},
+        {"seccion": "Almacén", "desde": "2026-12-01", "hasta": "2026-12-10", "detalle": "Lo mío"},
+        {"seccion": "Carnes", "desde": "2026-12-01", "hasta": "2026-12-10", "detalle": "Asado", "accion_id": "br-borrada"},
+    ]
+    acciones = {"br-1": {"desde": "2026-12-20", "hasta": "2027-06-30", "nombre": "  MEGA   Fiestas "}}
+    salida = mc_.alinear_con_calendario(focos, acciones)
+    # Se movió en el calendario: el foco se mueve (hasta 120 días) y, sin detalle, toma el nombre.
+    assert salida[0] == {"seccion": "Bebidas", "desde": "2026-12-20", "hasta": "2027-04-19", "detalle": "MEGA Fiestas",
+                         "accion_id": "br-1"}
+    assert salida[1] == focos[1]                        # sin acción del calendario, como estaba
+    assert salida[2] == focos[2]                        # la acción ya no está: queda como estaba

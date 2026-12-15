@@ -1,13 +1,16 @@
 'use client'
 
-import { useRef, useState } from 'react'
-import { CalendarRange, FileUp, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { CalendarDays, CalendarRange, FileUp, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import Dialogo from '@/components/mi-competencia/Dialogo'
 import { miCompetenciaApi } from '@/lib/api'
 import { extractErrorDetail } from '@/lib/errors'
-import { focoValido, seccionDicha, type FocoComercial, type OpcionesDeMiCompetencia, type PerfilComercial } from '@/lib/mi-competencia'
+import {
+  diaCorto, focoDeAccion, focoValido, seccionDicha,
+  type AccionDelCalendario, type FocoComercial, type OpcionesDeMiCompetencia, type PerfilComercial,
+} from '@/lib/mi-competencia'
 
 const MAX_PLANIFICACION = 8000
 const MAX_FOCOS = 8
@@ -40,6 +43,18 @@ export default function EditorDePlanificacion({ perfil, opciones, hoy, onCerrar,
   const [guardando, setGuardando] = useState(false)
   const archivo = useRef<HTMLInputElement>(null)
   const todas = [...(opciones?.secciones ?? []), ...(opciones?.subsecciones ?? [])]
+  // Las acciones del calendario comercial (Ivan, 15/12/2026: «las acciones de los comerciales se
+  // deberían de poder relacionar directamente con las acciones de los calendarios»).
+  const [acciones, setAcciones] = useState<AccionDelCalendario[] | null>(null)
+  const [todasLasAcciones, setTodasLasAcciones] = useState(false)
+
+  useEffect(() => {
+    let vale = true
+    miCompetenciaApi.accionesDelCalendario()
+      .then(({ data }) => { if (vale) setAcciones(data) })
+      .catch(() => { if (vale) setAcciones([]) })
+    return () => { vale = false }
+  }, [])
 
   async function subir(f: File | undefined) {
     if (!f) return
@@ -136,6 +151,42 @@ export default function EditorDePlanificacion({ perfil, opciones, hoy, onCerrar,
         </div>
       </section>
 
+      {acciones && acciones.length > 0 && (
+        <section aria-labelledby="del-calendario">
+          <p id="del-calendario" className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <CalendarDays size={15} className="text-brand-600 dark:text-brand-300" aria-hidden /> {t('miCompetencia.delCalendario', 'Del calendario')}
+          </p>
+          <p className="mb-2 text-xs text-slate-600 dark:text-slate-400">
+            {t('miCompetencia.delCalendarioAyuda', 'Las acciones del calendario comercial: sumá las tuyas, elegí la sección y las fechas siguen a las del calendario.')}
+          </p>
+          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
+            {(todasLasAcciones ? acciones : acciones.slice(0, 6)).map(a => {
+              const yaEsta = focos.some(f => f.accion_id === a.id)
+              return (
+                <li key={a.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm text-slate-800 dark:text-slate-200" title={a.nombre}>{a.nombre}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {a.tipo ? `${a.tipo} · ` : ''}{t('miCompetencia.delAl', '{{desde}} al {{hasta}}', { desde: diaCorto(a.desde), hasta: diaCorto(a.hasta) })}
+                    </p>
+                  </div>
+                  <button type="button" disabled={yaEsta || focos.length >= MAX_FOCOS}
+                    onClick={() => setFocos(l => [...l, focoDeAccion(a)])}
+                    className="btn-secondary min-h-[36px] shrink-0 text-xs disabled:opacity-60">
+                    {yaEsta ? t('miCompetencia.yaEsta', 'Ya está') : <><Plus size={13} aria-hidden /> {t('miCompetencia.sumar', 'Sumar')}</>}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          {acciones.length > 6 && (
+            <button type="button" onClick={() => setTodasLasAcciones(v => !v)} className="mt-1.5 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
+              {todasLasAcciones ? t('miCompetencia.verMenos', 'Ver menos') : t('miCompetencia.verLasN', 'Ver las {{n}}', { n: acciones.length })}
+            </button>
+          )}
+        </section>
+      )}
+
       <section>
         <p className="mb-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">{t('miCompetencia.tusAcciones', 'Tus acciones')}</p>
         <datalist id="secciones-de-tienda">
@@ -151,10 +202,10 @@ export default function EditorDePlanificacion({ perfil, opciones, hoy, onCerrar,
               <li key={i} className="grid gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700 sm:grid-cols-[1fr_auto_auto_auto]">
                 <input list="secciones-de-tienda" value={f.seccion} onChange={e => cambiar(i, 'seccion', e.target.value)}
                   aria-label={t('miCompetencia.seccion', 'Sección')} placeholder={t('miCompetencia.seccion', 'Sección')} className="input text-sm" />
-                <input type="date" value={f.desde} onChange={e => cambiar(i, 'desde', e.target.value)}
-                  aria-label={t('miCompetencia.desde', 'Desde')} className="input text-sm" />
-                <input type="date" value={f.hasta} onChange={e => cambiar(i, 'hasta', e.target.value)}
-                  aria-label={t('miCompetencia.hastaCampo', 'Hasta')} className="input text-sm" />
+                <input type="date" value={f.desde} onChange={e => cambiar(i, 'desde', e.target.value)} readOnly={!!f.accion_id}
+                  aria-label={t('miCompetencia.desde', 'Desde')} className={`input text-sm ${f.accion_id ? 'bg-slate-50 text-slate-600 dark:bg-slate-800/60' : ''}`} />
+                <input type="date" value={f.hasta} onChange={e => cambiar(i, 'hasta', e.target.value)} readOnly={!!f.accion_id}
+                  aria-label={t('miCompetencia.hastaCampo', 'Hasta')} className={`input text-sm ${f.accion_id ? 'bg-slate-50 text-slate-600 dark:bg-slate-800/60' : ''}`} />
                 <button type="button" onClick={() => setFocos(l => l.filter((_, j) => j !== i))}
                   aria-label={t('miCompetencia.sacarAccion', 'Sacar esta acción')}
                   className="flex h-10 w-10 items-center justify-center justify-self-end rounded-xl text-slate-500 hover:bg-slate-100 hover:text-rose-700 dark:hover:bg-slate-800">
@@ -163,6 +214,12 @@ export default function EditorDePlanificacion({ perfil, opciones, hoy, onCerrar,
                 <input value={f.detalle} maxLength={160} onChange={e => cambiar(i, 'detalle', e.target.value)}
                   aria-label={t('miCompetencia.detalle', 'Qué es')} placeholder={t('miCompetencia.detallePista', 'Qué es (ej.: fiestas, espumantes)')}
                   className="input text-sm sm:col-span-4" />
+                {f.accion_id && (
+                  <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 sm:col-span-4">
+                    <CalendarDays size={13} aria-hidden /> {t('miCompetencia.siguenAlCalendario', 'Del calendario: las fechas siguen a las de la acción.')}
+                    {!f.seccion.trim() && <span className="font-medium text-amber-700 dark:text-amber-400">{t('miCompetencia.elegiSeccion', 'Elegí la sección.')}</span>}
+                  </p>
+                )}
               </li>
             ))}
           </ul>

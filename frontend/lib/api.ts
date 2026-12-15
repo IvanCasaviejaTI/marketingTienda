@@ -6,7 +6,7 @@ import type { TipoDeTarea } from "@/lib/calendario/tipos-de-tarea";
 import type { ObservacionIA, RevisionIA } from "@/lib/calendario/revision-ia";
 import type { MiAgenda } from "@/lib/calendario/mi-agenda";
 import type { ControlPrevio } from "@/lib/calendario/control-previo";
-import type { FocoComercial, MiCompetencia, OpcionesDeMiCompetencia, PerfilComercial } from "@/lib/mi-competencia";
+import type { AccionDelCalendario, FocoComercial, MiCompetencia, OpcionesDeMiCompetencia, PerfilComercial } from "@/lib/mi-competencia";
 import { esperaDeEntrega, pesoDelFormulario } from "@/lib/calendario/zip";
 // Al vencer la sesión, el login vuelve a donde se estaba (H-040, 25/11/2026).
 import { loginVolviendoA } from "@/lib/volver";
@@ -3233,7 +3233,7 @@ export interface LaPizarra {
 // ── Mi competencia (15/12/2026): la página de cada comercial ────────────────
 // Los tipos están en lib/mi-competencia.ts (con lo puro, para probarlo sin la API).
 export type {
-  CampanaDelComercial, CampanaFuera, FocoComercial, MiCompetencia, NivelDeFuerza, OpcionesDeMiCompetencia,
+  AccionDelCalendario, CampanaDelComercial, CampanaFuera, FocoComercial, MiCompetencia, NivelDeFuerza, OpcionesDeMiCompetencia,
   PerfilComercial, ProductoDeCampana, RazonDeCampana,
 } from "@/lib/mi-competencia";
 
@@ -3256,6 +3256,8 @@ export const miCompetenciaApi = {
     return api.post<{ texto: string }>("/mi-competencia/planificacion/archivo", form, { timeout: 60_000 });
   },
   guardarFoco: (foco: FocoComercial[]) => api.put<PerfilComercial>("/mi-competencia/foco", { foco }, ESPERA),
+  /** Las acciones del calendario comercial de ahora y de los próximos 120 días, para sumarlas como propias. */
+  accionesDelCalendario: () => api.get<AccionDelCalendario[]>("/mi-competencia/acciones-del-calendario", ESPERA),
   reaccion: (clave: string, reaccion: "mas" | "no" | null) =>
     api.put<{ clave: string; reaccion: "mas" | "no" | null }>("/mi-competencia/reaccion", { clave, reaccion }, ESPERA),
   banner: (huella: string) =>

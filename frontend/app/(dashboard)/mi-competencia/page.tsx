@@ -336,9 +336,6 @@ function VistaDeMiCompetencia() {
                   </p>
                 )}
               </div>
-              <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                {t("miCompetencia.preciosBajada", "Próximamente: cada semana, cómo están los precios de lo tuyo en cada cadena.")}
-              </p>
             </section>
           </div>
 
