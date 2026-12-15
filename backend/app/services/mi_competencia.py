@@ -12,7 +12,8 @@ De dónde sale cada cosa:
 - Las campañas: el JSON del día de la corrida de las 7:30 (Storage,
   campanas/AAAA-MM-DD.json), con lo que Valentina leyó en los banners.
 - La sección de cada campaña: secciones_ti.de_campana, por sus productos (no
-  por el banner), guardada por día en campanas/secciones/AAAA-MM-DD.json. Si
+  por el banner), guardada por día en campanas/secciones/AAAA-MM-DD.json con
+  la versión del clasificador (la de otra versión se vuelve a calcular). Si
   Valentina la corrigió en su lectura del banner (`secciones`), manda la de
   ella.
 - La fuerza: la misma cuenta del resumen de Valentina (resumen_del_dia.fuerza:
@@ -380,16 +381,23 @@ def _leer_todo(fecha: str | None) -> tuple[str | None, dict | None, dict, set[st
     return fecha, dia, lecturas, guardados, secciones
 
 
+def _al_dia(sec) -> bool:
+    """Si la sección guardada de una campaña es de las reglas de hoy (secciones_ti.VERSION)."""
+    return isinstance(sec, dict) and sec.get("version") == st.VERSION
+
+
 def _clasificar(dia: dict, ya: dict, catalogo) -> dict:
-    """Las secciones de las campañas del día que todavía no la tienen. Bloqueante (arma el clasificador)."""
-    faltan = [f for f in dia.get("promos") or [] if isinstance(f, dict) and f.get("clave") and f["clave"] not in ya]
+    """Las secciones de las campañas del día que todavía no la tienen o que la tienen de otra versión
+    del clasificador (esas, solo con catálogo: sin él queda la guardada). Bloqueante (arma el clasificador)."""
+    faltan = [f for f in dia.get("promos") or [] if isinstance(f, dict) and f.get("clave")
+              and (f["clave"] not in ya or (catalogo is not None and not _al_dia(ya[f["clave"]])))]
     if not faltan:
         return ya
     clasificador = st.clasificador_del_catalogo(catalogo) if catalogo is not None else None
     por_gtin = getattr(catalogo, "por_gtin", None)
     out = dict(ya)
     for f in faltan:
-        out[f["clave"]] = st.de_campana(f, clasificador, por_gtin)
+        out[f["clave"]] = {**st.de_campana(f, clasificador, por_gtin), "version": st.VERSION}
     return out
 
 
@@ -411,10 +419,12 @@ async def _catalogo():
 
 async def secciones_del_dia(fecha: str, dia: dict, guardadas: dict | None) -> dict:
     """Las secciones de cada campaña del día (por su clave): las guardadas y,
-    las que falten, calculadas y guardadas. Si no hay catálogo, sin las de
-    productos (no se guardan: se prueba la próxima vez)."""
+    las que falten o se guardaron con otra versión del clasificador
+    (secciones_ti.VERSION), calculadas y guardadas. Si no hay catálogo, sin las
+    de productos (no se guardan: se prueba la próxima vez)."""
     ya = dict(guardadas or {})
-    faltan = any(isinstance(f, dict) and f.get("clave") and f["clave"] not in ya for f in dia.get("promos") or [])
+    faltan = any(isinstance(f, dict) and f.get("clave") and not _al_dia(ya.get(f["clave"]))
+                 for f in dia.get("promos") or [])
     if not faltan:
         return ya
     async with _candado:
