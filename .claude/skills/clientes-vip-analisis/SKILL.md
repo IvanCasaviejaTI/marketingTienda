@@ -25,9 +25,10 @@ pip install -q pandas numpy scipy statsmodels scikit-learn matplotlib 2>/dev/nul
 2. `python3 $V procesados $S/procesados.txt` (los mails que ya contestaste) y
    `CORREO_RESPONDER_A=<tu casilla> python3 $C leer --procesados $S/procesados.txt`.
    Si hay mails, hacé **Conversar**.
-3. Los pedidos de cambios de la pizarra no son tuyos acá: los lleva la rutina de los pedidos, cada hora
-   de 8:20 a 17:20 (skill `pedidos-de-cambios`).
-4. Si no hay ninguna de las dos cosas, terminá: no gastes.
+3. Los pedidos de cambios de la pizarra (skill `pedidos-de-cambios`): `lista`, y si hay alguno abierto,
+   seguilo (plan, a la noche, PR, lo que decidió Ivan). Son de la plataforma, no de Clientes VIP: nada de
+   datos de clientes ahí.
+4. Si no hay ninguna de las tres cosas, terminá: no gastes.
 
 ## El análisis del mes
 
