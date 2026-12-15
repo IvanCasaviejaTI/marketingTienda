@@ -11,7 +11,11 @@ movimiento de NPC dentro de esa oficina», y que cumplan el horario.
   sale de la hora y de quién es, no de un dado: con lo mismo, lo mismo.
 - El horario manda y no lo decide el azar: si trabaja de verdad (lo que avisó
   o el marcador de la noche), está en su escritorio o buscando; de 13 a 14
-  almuerza; de 23 a 7 duerme.
+  almuerza; y duerme según su turno de verdad (Ivan, 15/12/2026: «se supone
+  que ellos trabajan en la madrugada»): los siete del turno de noche
+  trabajan de 2 a 6, de lunes a viernes, y duermen antes y después (de 23 a
+  1:45 y de 6 a 8; las noches sin turno, de 23 a 8). Valentina, que es de
+  día, duerme de 23 a 7. Nunca duermen en su turno.
 - Lo que pasa de verdad los mueve: cuando alguien deja una entrega, uno o dos
   se acercan a su escritorio a verla; cuando sale un cartel, los técnicos
   (Tomás, Bruno y Ramiro) van a ver qué pasó.
@@ -37,7 +41,14 @@ from app.services.calendario_consultas import URUGUAY
 # ---------------------------------------------------------------------------
 
 ALMUERZO = 13            # de 13 a 14, como en Tienda
-DUERMEN_DESDE, DUERMEN_HASTA = 23, 7
+DUERMEN_DESDE = 23       # todos se van a dormir a las 23
+DUERMEN_HASTA = 7        # Valentina (es de día) se levanta a las 7
+# El turno de noche (la rutina de la noche, de 2 a 6 de lunes a viernes): los
+# siete se levantan a las 1:45, y al terminar duermen hasta las 8.
+TURNO_NOCHE = ("sofia", "martina", "lucia", "tomas", "bruno", "ramiro", "clara")
+TURNO_DESDE_MIN = 1 * 60 + 45
+TURNO_HASTA_MIN = 6 * 60
+LEVANTAN_NOCHE = 8
 ADELANTE_MIN = 3         # lo que se manda de lo que viene, para que el navegador lo anime a tiempo
 ATRAS_MIN = 3            # y lo de recién (para el camino de quien acaba de salir)
 ARRANQUE_MIN = 150       # al prender, el mundo arranca un rato antes de ahora (así ya tiene historia)
@@ -189,22 +200,36 @@ def _local(momento: datetime) -> datetime:
     return momento.astimezone(URUGUAY)
 
 
-def es_de_dormir(momento: datetime) -> bool:
-    h = _local(momento).hour
-    return h >= DUERMEN_DESDE or h < DUERMEN_HASTA
+def hay_turno_de_noche(momento: datetime) -> bool:
+    """Si esa madrugada trabaja el turno de noche (la rutina corre de lunes a viernes a las 2). Pura."""
+    return _local(momento).weekday() < 5
+
+
+def es_de_dormir(clave: str, momento: datetime) -> bool:
+    """Si a esa hora le toca dormir, según su turno de verdad. Pura."""
+    local = _local(momento)
+    minutos = local.hour * 60 + local.minute
+    if local.hour >= DUERMEN_DESDE:
+        return True
+    if clave not in TURNO_NOCHE:
+        return local.hour < DUERMEN_HASTA
+    if not hay_turno_de_noche(momento):
+        return local.hour < LEVANTAN_NOCHE
+    # Noche de turno: duermen hasta que se levantan para el turno y, al terminar, hasta las 8.
+    return minutos < TURNO_DESDE_MIN or TURNO_HASTA_MIN <= minutos < LEVANTAN_NOCHE * 60
 
 
 def es_de_almorzar(momento: datetime) -> bool:
     return _local(momento).hour == ALMUERZO
 
 
-def obligada(real: Real | None, minuto: datetime) -> str | None:
+def obligada(clave: str, real: Real | None, minuto: datetime) -> str | None:
     """Lo que manda el horario (o lo que pasa de verdad), o None si es libre. Pura."""
     if real is not None and real.estado in ("trabajando", "buscando"):
         return "trabajar"
     if es_de_almorzar(minuto):
         return "almorzar"
-    if es_de_dormir(minuto):
+    if es_de_dormir(clave, minuto):
         return "dormir"
     return None
 
@@ -271,7 +296,7 @@ def _sube(p: Personaje, minuto: datetime) -> None:
     """Las necesidades de un minuto: suben solas y baja lo que alivia lo que está haciendo."""
     cansancio, charla, aburrimiento = RITMO.get(p.clave, (1.0, 1.0, 1.0))
     accion = _accion(p.paso.accion)
-    de_noche = es_de_dormir(minuto)
+    de_noche = es_de_dormir(p.clave, minuto)
     sube = {
         "cansancio": SUBE["cansancio"] * cansancio * (1.5 if p.paso.accion == "trabajar" else 1.0),
         "hambre": SUBE["hambre"] * (0.3 if de_noche else 1.0),
@@ -323,7 +348,7 @@ def _puntaje(p: Personaje, accion: Accion, minuto: datetime) -> float:
 def _companero(mundo: Mundo, p: Personaje, minuto: datetime) -> Personaje | None:
     """Con quién: el libre al que más ganas de charlar le quedan (y un poco de azar). Pura."""
     candidatos = [o for c, o in mundo.gente.items() if c != p.clave and _libre(o, minuto)
-                  and obligada(None, minuto) is None]
+                  and obligada(c, None, minuto) is None]
     if not candidatos:
         return None
     return max(candidatos, key=lambda o: o.necesidades["charla"] + azar("con", p.clave, o.clave, minuto) * 30)
@@ -397,7 +422,7 @@ def un_minuto(mundo: Mundo, reales: dict[str, Real]) -> None:
         _sube(p, minuto)
     # Primero lo que manda el horario.
     for clave, p in mundo.gente.items():
-        manda = obligada(reales.get(clave), minuto)
+        manda = obligada(clave, reales.get(clave), minuto)
         if manda is None:
             if p.paso.accion in OBLIGADAS and p.paso.accion != "visitar":
                 # Terminó lo obligado (se despertó, terminó de almorzar o de trabajar): descansa un rato.
@@ -419,7 +444,7 @@ def un_minuto(mundo: Mundo, reales: dict[str, Real]) -> None:
     orden = sorted(mundo.gente, key=lambda c: azar("orden", c, minuto))
     for clave in orden:
         p = mundo.gente[clave]
-        if obligada(reales.get(clave), minuto) is None and minuto >= p.hasta:
+        if obligada(clave, reales.get(clave), minuto) is None and minuto >= p.hasta:
             if p.paso.con and mundo.gente[p.paso.con].paso.con == clave and mundo.gente[p.paso.con].hasta > minuto:
                 continue
             _elegir(mundo, p, minuto)

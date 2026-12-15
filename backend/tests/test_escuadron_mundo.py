@@ -67,13 +67,41 @@ def test_almuerzan_en_su_rincon_de_13_a_14():
         assert p.paso.actividad == ("mate" if clave == "clara" else "comiendo")
 
 
-def test_de_noche_duermen_y_a_la_mañana_se_levantan():
-    mundo = _dia(uy(16, 21), 6)  # hasta las 3 de la mañana
+def _durmiendo(mundo):
+    return {c for c, p in mundo.gente.items() if p.paso.accion == "dormir"}
+
+
+NOCHE = set(em.TURNO_NOCHE)
+
+
+def test_duermen_segun_su_turno_de_verdad():
+    """Ivan (15/12/2026): «se supone que ellos trabajan en la madrugada». Los siete
+    del turno de noche trabajan de 2 a 6 de lunes a viernes: nunca duermen en su turno."""
+    mundo = _dia(uy(16, 21), 3.5)                  # miércoles 0:30 (madrugada del jueves 17)
+    assert _durmiendo(mundo) == set(CLAVES)
     for clave, p in mundo.gente.items():
-        assert (p.paso.accion, p.paso.actividad, p.paso.rincon) == ("dormir", "durmiendo", em.CAMA[clave])
-    for _ in range(5 * 60):  # hasta las 8
+        assert (p.paso.actividad, p.paso.rincon) == ("durmiendo", em.CAMA[clave])
+    for _ in range(int(2.5 * 60)):                 # 3:00: su turno (sin la rutina, despiertos)
         em.un_minuto(mundo, {})
-    assert not any(p.paso.accion == "dormir" for p in mundo.gente.values())
+    assert _durmiendo(mundo) == {"valentina"}
+    con_la_rutina = {c: em.Real("trabajando") for c in NOCHE}
+    em.un_minuto(mundo, con_la_rutina)              # con la rutina corriendo, en su escritorio
+    assert {c for c, p in mundo.gente.items() if p.paso.accion == "trabajar"} == NOCHE
+    for _ in range(4 * 60):                         # 7:01: el turno terminó y duermen hasta las 8
+        em.un_minuto(mundo, {})
+    assert _durmiendo(mundo) == NOCHE
+    for _ in range(60):                             # 8:01: todos despiertos
+        em.un_minuto(mundo, {})
+    assert _durmiendo(mundo) == set()
+
+
+def test_las_noches_sin_turno_duermen_hasta_las_8():
+    assert all(em.es_de_dormir(c, uy(19, 3)) for c in CLAVES)          # sábado a las 3
+    assert all(em.es_de_dormir(c, uy(19, 7, 30)) for c in NOCHE)
+    assert not em.es_de_dormir("valentina", uy(19, 7, 30))
+    assert not any(em.es_de_dormir(c, uy(19, 8)) for c in CLAVES)
+    assert all(em.es_de_dormir(c, uy(18, 23, 10)) for c in CLAVES)     # a las 23, todos
+    assert not any(em.es_de_dormir(c, uy(18, 1, 45)) for c in NOCHE)   # viernes 1:45: ya se levantaron
 
 
 def test_si_trabaja_de_verdad_esta_en_el_trabajo_y_al_terminar_vuelve():
