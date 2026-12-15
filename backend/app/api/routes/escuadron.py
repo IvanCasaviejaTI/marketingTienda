@@ -65,6 +65,10 @@ router = APIRouter(prefix="/escuadron", tags=["escuadron"])
 PUEDE_ENTRAR = require_permission("escuadron.oficina")
 # La pizarra la escriben los agentes (Valentina anota lo que le piden) y los admins.
 ESCRIBE_EN_LA_PIZARRA = require_any_permission("escuadron.contar", "platform.admin")
+# Y la leen quienes entran a la oficina y quienes la escriben: la cuenta de agente de las rutinas
+# (escuadron.contar, sin la oficina) no podía leer los pedidos de cambios que tiene que seguir (la
+# prueba de la rutina de los pedidos de día, 15/12/2026: «Permiso requerido: escuadron.oficina»).
+LEE_LA_PIZARRA = require_any_permission("escuadron.oficina", "escuadron.contar", "platform.admin")
 
 APAGADO = "Ahora no están atendiendo: apagaron las conversaciones por un rato."
 SIN_IA = "La IA no está configurada en este servidor"
@@ -214,7 +218,7 @@ async def avisar(
 
 @router.get("/pizarra")
 async def pizarra(
-    current_user: User = Depends(PUEDE_ENTRAR),
+    current_user: User = Depends(LEE_LA_PIZARRA),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """La pizarra de la oficina: lo que nos pidieron y el plan."""

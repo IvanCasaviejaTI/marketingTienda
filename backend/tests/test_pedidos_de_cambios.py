@@ -280,3 +280,39 @@ def test_la_0116_cambia_la_regla_de_la_base_con_todos_los_estados():
     assert m._regla(m.ESTADOS) == ("estado IN ('anotado', 'plan_listo', 'aprobado', 'en_curso', 'para_ivan', "
                                    "'hecho', 'descartado')")
     assert "ck_pizarra_estado" in ruta.read_text(encoding="utf-8")
+
+
+def test_la_cuenta_de_agente_lee_la_pizarra_que_escribe(monkeypatch):
+    """La rutina de los pedidos entra con la cuenta de agente (escuadron.contar, sin la oficina): la
+    pizarra la tiene que poder leer, no solo escribir (15/12/2026: «Permiso requerido: escuadron.oficina»)."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.routes import escuadron as rutas
+    from app.core.database import get_db
+    from app.core.deps import get_current_user
+
+    estado = {"usuario": None}
+
+    async def base():
+        yield SimpleNamespace()
+
+    async def leer(_db, _ve, _usuario):
+        return {"pedido": [], "plan": []}
+
+    monkeypatch.setattr(rutas.escuadron_pizarra, "leer", leer)
+    monkeypatch.setattr(rutas.escuadron_archivo, "ve_correos", lambda _u: False)
+    app = FastAPI()
+    app.include_router(rutas.router)
+    app.dependency_overrides[get_db] = base
+    app.dependency_overrides[get_current_user] = lambda: estado["usuario"]
+    c = TestClient(app)
+
+    def usuario(*permisos):
+        return SimpleNamespace(id=165, full_name="Valentina", permissions=list(permisos), is_superuser=False,
+                               es_externo=False, mundos=["tienda_inglesa"], calendario_alcance="todo", is_active=True)
+
+    for permisos, codigo in ((("escuadron.contar", "clientes_vip.view"), 200), (("escuadron.oficina",), 200),
+                             (("calendario.view",), 403)):
+        estado["usuario"] = usuario(*permisos)
+        assert c.get(f"{rutas.router.prefix}/pizarra").status_code == codigo, permisos
