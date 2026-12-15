@@ -138,7 +138,8 @@ def test_el_codigo_de_barras_es_un_indicio_y_nunca_decide(clasificador):
     assert clasificador.clasificar("Cerveza", por_codigo="Perfumería > Cuidado Capilar y Coloración").seccion == "Bebidas"
 
 
-def test_la_categoria_de_la_cadena_ayuda(clasificador):
+def test_la_categoria_de_la_cadena_ayuda(clasificador, monkeypatch):
+    monkeypatch.setattr(st, "MINIMO_CATEGORIA", 2)   # el catálogo de juguete es chico
     r = clasificador.clasificar("Producto especial", categoria="Bebidas > Refrescos")
     assert r is None or r.seccion == "Bebidas"
     assert clasificador.clasificar("Promo especial", categoria="Bebidas > Cervezas").seccion == "Bebidas"
@@ -509,6 +510,67 @@ def test_las_secciones_del_dia_se_guardan_una_vez(storage):
     guardadas = storage.leer_json(alm.clave_dia(FECHA, "secciones"))
     assert guardadas["c1"]["secciones"] == ["Bebidas"] and guardadas["c4"]["secciones"] == [st.GENERAL]
     assert asyncio.run(mc.clasificar_dia("2026-12-01")) == 0   # sin corrida ese día
+
+
+def test_una_palabra_rara_de_la_categoria_no_manda():
+    # Ivan (15/12/2026): «temporada» está solo en dos vinos de Tienda; las velas de «Temporada Y
+    # Festivos > Navidad» de El Dorado no son Bebidas.
+    tienda = [("Vino Tinto Temporada 1 750 ml", "", "Bebidas > Bebidas con alcohol"),
+              ("Vino Tinto Temporada 2 750 ml", "", "Bebidas > Bebidas con alcohol")]
+    tienda += [(f"Vela navideña {i}", "", "Hogar y Tiempo Libre > Navidad") for i in range(25)]
+    tienda += [(f"Adorno navideño {i}", "", "Hogar y Tiempo Libre > Navidad") for i in range(25)]
+    clasificador = st.Clasificador(tienda)
+    r = clasificador.clasificar("Vela en vaso 5 cm", categoria="Temporada Y Festivos > Navidad > Acc Navidad")
+    assert r.seccion == "Hogar y Tiempo Libre"
+    assert clasificador.puntajes("", categoria="Temporada Y Festivos") == {}
+
+
+def test_la_campana_de_adornos_de_el_dorado_no_es_de_bebidas():
+    # Ivan (15/12/2026), «¿por qué tenemos esa promo acá, cuando la descripción del perfil es esta?»: los
+    # adornos navideños de El Dorado le salían al comercial de Almacén y Bebidas por «Seguís Bebidas» y por
+    # su plan de espumantes y sidras. «temporada» está en dos vinos; «navidad», en muchos productos de Tienda.
+    tienda = [("Vino PROTAGONISTA Temporada 1 Episodio 1 Tinto 750 ml", "", "Bebidas > Bebidas con alcohol"),
+              ("Vino PROTAGONISTA Temporada 1 Episodio 2 Barrica 750 ml", "", "Bebidas > Bebidas con alcohol")]
+    tienda += [(f"Vino Rosado {m} 750 ml", "", "Bebidas > Bebidas con alcohol") for m in ("Garzón", "Pizzorno", "Bouza")]
+    tienda += [(f"Champagne {m} Brut 750 ml", "", "Bebidas > Bebidas con alcohol") for m in ("Chandon", "Baron B")]
+    tienda += [("Whisky Johnnie Walker Red 1 L", "", "Bebidas > Bebidas con alcohol")] * 3
+    tienda += [("Vaso de vidrio 350 ml", "", "Hogar y Tiempo Libre > Bazar")] * 6
+    tienda += [(f"Adorno de navidad {c}", "", "Hogar y Tiempo Libre > Navidad") for c in range(10)]
+    tienda += [(f"Vela de navidad {c}", "", "Hogar y Tiempo Libre > Navidad") for c in range(5)]
+    tienda += [(f"Árbol de navidad {c}", "", "Hogar y Tiempo Libre > Navidad") for c in range(5)]
+    clasificador = st.Clasificador(tienda)
+    navidad = "Temporada Y Festivos > Navidad > Acc Navidad"
+    fila = {"clave": "ed-274", "cadena": "El Dorado", "promo": "40% en adornos, luces y árboles navideños",
+            "posicion": "Banner de portada 3", "productos": [_p(n, "OTRAS MARCAS", categoria=navidad) for n in (
+                "VELA PINO EN CAJA 7*17CM", "VELA NAVIDEÑA EN VASO 5.5*6.5CM DISPLAY", "Adorno Rosado Redondo 12.5cm",
+                "Adorno Champagne Copa 11*14cm", "Adorno Rosado Estrella 12cm", "Árbol Navideño 17cm con base Dorado")]}
+    sec = st.de_campana(fila, clasificador)
+    assert sec["secciones"] == ["Hogar y Tiempo Libre"] and sec["subsecciones"] == ["Hogar y Tiempo Libre > Navidad"]
+    v = mc.armar({"promos": [fila]}, {"ed-274": sec}, {}, set(), mc.ejemplo(HOY), _fuerza, HOY)
+    assert v["campanas"] == [] and [c["clave"] for c in v["fuera_de_tu_filtro"]["campanas"]] == ["ed-274"]
+    # El pack de whisky con vaso sigue siendo Bebidas.
+    assert clasificador.clasificar("Whisky Johnnie Walker Red 1L + Vaso").seccion == "Bebidas"
+
+
+def test_las_secciones_guardadas_con_otra_version_se_recalculan(storage, monkeypatch):
+    # Las del 15/12 quedaron guardadas con el clasificador de antes: se vuelven a calcular solas, sin tocar
+    # el Storage a mano. Sin catálogo, la guardada se queda (no se cambia por una peor).
+    alm, _, _ = cc.modulos()
+    vieja = {"c1": {"secciones": ["Perfumería"], "subsecciones": [], "fuente": "productos"}}
+    storage.guardar_json(alm.clave_dia(FECHA, "secciones"), vieja)
+    assert asyncio.run(mc.clasificar_dia(FECHA)) == 6
+    guardadas = storage.leer_json(alm.clave_dia(FECHA, "secciones"))
+    assert guardadas["c1"]["secciones"] == ["Bebidas"] and guardadas["c1"]["version"] == st.VERSION
+    assert all(s["version"] == st.VERSION for s in guardadas.values())
+
+    async def sin_catalogo():
+        return None
+
+    storage.guardar_json(alm.clave_dia(FECHA, "secciones"), vieja)
+    monkeypatch.setattr(mc, "_catalogo", sin_catalogo)
+    mc.olvidar()
+    asyncio.run(mc.clasificar_dia(FECHA))
+    assert storage.leer_json(alm.clave_dia(FECHA, "secciones")) == vieja
 
 
 def test_la_corrida_le_pone_la_seccion_a_cada_campana(monkeypatch):

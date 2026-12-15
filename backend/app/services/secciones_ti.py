@@ -14,9 +14,10 @@ Cómo:
    Carnes; la marca «Conaprole» → Frescos > Lácteos. Sin IA y sin red.
 3. Cada producto de una campaña (las grandes traen hasta 50) va a la
    subsección que más le cuadra por su nombre, su marca y la categoría de la
-   cadena si la da (El Dorado). Su código de barras suma solo si el producto
-   de Tienda con ese código es de una sección que el nombre ya proponía: si
-   no, no cuenta.
+   cadena si la da (El Dorado; de ella cuentan solo las palabras que Tienda
+   usa en 10 productos o más, MINIMO_CATEGORIA). Su código de barras suma
+   solo si el producto de Tienda con ese código es de una sección que el
+   nombre ya proponía: si no, no cuenta.
 4. La campaña es de las secciones que juntan al menos un 20 % de sus
    productos (hasta 3). Si se reparten en 4 o más sin una que mande, es de
    varias secciones: «general».
@@ -122,6 +123,17 @@ CONFIANZA_MINIMA = 0.35
 PARTE_MINIMA = 0.20
 MAXIMO_SECCIONES = 3
 _POR_PALABRA = 6  # subsecciones que se guardan por palabra (las demás no pesan)
+# De la categoría de la cadena cuentan solo las palabras que Tienda usa en al menos tantos productos.
+# Ivan (15/12/2026), «¿por qué tenemos esa promo acá, cuando la descripción del perfil es esta?»: los
+# adornos navideños de El Dorado («Temporada Y Festivos > Navidad») le salían a un comercial de Bebidas.
+# «temporada» está en dos vinos de Tienda y nada más: era 100 % Bebidas con el idf más alto, y la
+# categoría pesa doble (+20 a Bebidas en cada producto de la colección). Con 10 sigue contando lo que
+# sí ayuda («fizz», 15 productos, de «Sidra y Fizz»; «isotónica», «reposera»).
+MINIMO_CATEGORIA = 10
+# La versión de estas reglas. Mi competencia guarda la sección de cada campaña por día
+# (campanas/secciones/AAAA-MM-DD.json): la que se guardó con otra versión se vuelve a calcular.
+# Súbanla cada vez que cambie cómo se clasifica (2: MINIMO_CATEGORIA, 15/12/2026).
+VERSION = 2
 
 
 def _sin_tildes(texto: str) -> str:
@@ -183,11 +195,13 @@ class Clasificador:
         self.total = n
         # Por palabra: (peso de la palabra, ((subsección, parte), …)).
         self._pistas: dict[str, tuple[float, tuple[tuple[str, float], ...]]] = {}
+        self._veces: dict[str, int] = {}   # en cuántos productos de Tienda está cada palabra
         for c, por_sub in cuentas.items():
             veces = sum(por_sub.values())
             if veces < 2:
                 continue  # una sola vez no enseña nada
             idf = math.log(1 + n / veces)
+            self._veces[c] = veces
             self._pistas[c] = (idf, tuple((s, k / veces) for s, k in por_sub.most_common(_POR_PALABRA)))
 
     def __len__(self) -> int:
@@ -198,7 +212,11 @@ class Clasificador:
         pistas = [(c, 1.0) for c in dict.fromkeys(palabras(nombre))]
         if (m := clave_de_marca(marca)) is not None:
             pistas.append((m, PESO_MARCA))
-        pistas += [(c, PESO_CATEGORIA) for c in dict.fromkeys(palabras(categoria or "")) if c not in dict(pistas)]
+        # De la categoría, solo las palabras que Tienda usa en MINIMO_CATEGORIA productos o más (se lee
+        # al clasificar: una prueba lo puede bajar).
+        ya = dict(pistas)
+        pistas += [(c, PESO_CATEGORIA) for c in dict.fromkeys(palabras(categoria or ""))
+                   if c not in ya and self._veces.get(c, 0) >= MINIMO_CATEGORIA]
         for c, peso in pistas:
             if (pista := self._pistas.get(c)) is None:
                 continue
