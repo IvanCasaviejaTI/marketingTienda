@@ -25,15 +25,17 @@ type Estado =
 const MB = 1024 * 1024;
 const SELECT = "input py-2";
 
-export default function DescargarExcel({ meses, ultimoMes, onCerrar }: {
+export default function DescargarExcel({ meses, ultimoMes, onCerrar, elegido = null }: {
   /** Los meses cargados («AAAA-MM»), en orden. */
   meses: string[];
   ultimoMes: string;
   onCerrar: () => void;
+  /** El mes que se está mirando en la pantalla: viene elegido para bajar ese. */
+  elegido?: string | null;
 }) {
   const { t } = useTranslation();
-  const [desde, setDesde] = useState("");
-  const [hasta, setHasta] = useState("");
+  const [desde, setDesde] = useState(elegido ?? "");
+  const [hasta, setHasta] = useState(elegido ?? "");
   const [estado, setEstado] = useState<Estado>({ tipo: "elegir" });
   const control = useRef<AbortController | null>(null);
   /** El link (blob:) del último Excel: queda hasta el próximo, o hasta cerrar el panel. */

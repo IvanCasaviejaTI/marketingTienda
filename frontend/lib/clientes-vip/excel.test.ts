@@ -230,7 +230,7 @@ async function pruebasDelExcel() {
     'Totales por mes', 'Clientes (foto actual)', 'Léeme'])
   const filas = (hoja: string) => XLSX.utils.sheet_to_json<unknown[]>(libro.Sheets[hoja], { header: 1, raw: true, defval: null })
   const h1 = filas('Clientes mes a mes')
-  igual('los nombres de las columnas, claros', h1[0], ['N° de cliente', 'Mes', 'Venta ($)', 'Margen ($)', 'Unidades',
+  igual('los nombres de las columnas, claros', h1[0], ['N° de cliente (id_cliente)', 'Mes', 'Venta ($)', 'Margen ($)', 'Unidades',
     'Compras (tickets)', 'Días con compra', 'Venta e-commerce ($)', 'Venta Smart ($)', 'Venta marca propia ($)',
     'Sucursal donde más compró', '1ª categoría', 'Venta 1ª categoría ($)', '2ª categoría', 'Venta 2ª categoría ($)',
     '3ª categoría', 'Venta 3ª categoría ($)'])
@@ -256,7 +256,7 @@ async function pruebasDelExcel() {
     [45962, 'Categoría', 'Almacén', 6000, 1800, 20, 3, 1], [45992, 'Canal', '\rE-commerce', 4000, 1000, 8, 2, 2],
     [45992, 'Marca propia', 'Marca propia', 3500, 900, 7, 3, 2]])
   const foto = filas('Clientes (foto actual)')
-  igual('la foto: sus columnas', foto[0], ['N° de cliente', 'Segmento', 'Riesgo de dejar de comprar (0 a 100)',
+  igual('la foto: sus columnas', foto[0], ['N° de cliente (id_cliente)', 'Segmento', 'Riesgo de dejar de comprar (0 a 100)',
     'Venta esperada el mes que viene ($)', 'Venta últimos 12 meses ($)', 'Venta últimos 3 meses ($)',
     'Venta de los 3 meses anteriores ($)', 'Margen últimos 12 meses ($)', 'Compras últimos 12 meses (tickets)',
     'Meses con compra (de los últimos 12)', 'Último mes con compra', 'Sucursal donde más compra', 'Categoría donde más compra',

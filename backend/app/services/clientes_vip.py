@@ -644,3 +644,87 @@ async def csv_de(db: AsyncSession, tabla: str, desde: date | None = None, hasta:
 
 def ahora() -> datetime:
     return datetime.now(timezone.utc)
+
+
+# ---------------------------------------------------------------------------
+# La lista de clientes, de todo o de un mes (Ivan, 15/12/2026: «quiero ver en
+# la página los datos de enero nomás de 2026»; pedido #7 de la pizarra). La
+# usan la pantalla y Valentina en su chat.
+# ---------------------------------------------------------------------------
+
+ORDENES_LISTA = ("riesgo", "venta", "esperada", "caida", "cliente")
+
+
+def fila_cliente(c: VipCliente) -> dict:
+    return {
+        "id_cliente": c.id_cliente, "segmento": c.segmento, "riesgo": c.riesgo, "venta_esperada": c.venta_esperada,
+        "venta_12m": c.venta_12m, "venta_3m": c.venta_3m, "venta_3m_antes": c.venta_3m_antes,
+        "margen_12m": c.margen_12m, "tickets_12m": c.tickets_12m, "meses_con_compra": c.meses_con_compra,
+        "ultimo_mes": c.ultimo_mes.strftime("%Y-%m") if c.ultimo_mes else None, "sucursal": c.sucursal,
+        "categoria": c.categoria, "parte_ecommerce": c.parte_ecommerce,
+    }
+
+
+def _orden_de_la_lista(orden: str, con_mes: bool) -> tuple:
+    c, m = VipCliente, VipClienteMes
+    if not con_mes:
+        return {
+            "riesgo": (c.riesgo.desc(), c.venta_3m_antes.desc()),
+            "venta": (c.venta_12m.desc(),),
+            "esperada": (c.venta_esperada.desc(),),
+            "caida": ((c.venta_3m_antes - c.venta_3m).desc(),),
+            "cliente": (c.id_cliente,),
+        }.get(orden) or (c.riesgo.desc(), c.venta_3m_antes.desc())
+    # Con un mes: «los que más compran» es lo que compraron ESE mes.
+    return {
+        "riesgo": (c.riesgo.desc().nullslast(), m.venta.desc()),
+        "venta": (m.venta.desc(),),
+        "esperada": (c.venta_esperada.desc().nullslast(), m.venta.desc()),
+        "caida": ((c.venta_3m_antes - c.venta_3m).desc().nullslast(), m.venta.desc()),
+        "cliente": (m.id_cliente,),
+    }.get(orden) or (c.riesgo.desc().nullslast(), m.venta.desc())
+
+
+async def lista_de_clientes(db: AsyncSession, *, segmento: str | None = None, texto: str | None = None,
+                            orden: str = "riesgo", mes: date | None = None, pagina: int = 1,
+                            por_pagina: int = 50) -> dict:
+    """{total, pagina, por_pagina, filas}. Sin `mes`, la foto de hoy de cada cliente (como siempre). Con
+    `mes`, solo los que compraron ese mes, cada uno con lo de ese mes en `mes` (venta, margen, unidades,
+    compras y días con compra) además de su foto de hoy."""
+    from sqlalchemy import or_  # noqa: PLC0415
+    c, m = VipCliente, VipClienteMes
+    filtro = []
+    if segmento:
+        filtro.append(c.segmento == segmento)
+    t = (texto or "").strip()
+    if t:
+        condiciones = [c.sucursal.ilike(f"%{t}%"), c.categoria.ilike(f"%{t}%")]
+        if mes is not None:
+            condiciones.append(m.sucursal.ilike(f"%{t}%"))
+        if t.isdigit():
+            condiciones.append((m.id_cliente if mes is not None else c.id_cliente) == int(t))
+        filtro.append(or_(*condiciones))
+    desde = (pagina - 1) * por_pagina
+    if mes is None:
+        total = await db.scalar(select(func.count()).select_from(c).where(*filtro))
+        filas = (await db.execute(select(c).where(*filtro).order_by(*_orden_de_la_lista(orden, False))
+                                  .offset(desde).limit(por_pagina))).scalars().all()
+        return {"total": total or 0, "pagina": pagina, "por_pagina": por_pagina, "filas": [fila_cliente(x) for x in filas]}
+    del_mes = [m.mes == mes, m.venta > 0, *filtro]
+    total = await db.scalar(select(func.count()).select_from(m).outerjoin(c, c.id_cliente == m.id_cliente).where(*del_mes))
+    filas = (await db.execute(
+        select(m, c).outerjoin(c, c.id_cliente == m.id_cliente).where(*del_mes)
+        .order_by(*_orden_de_la_lista(orden, True)).offset(desde).limit(por_pagina)
+    )).all()
+    salida = []
+    for de_mes, cliente in filas:
+        fila = fila_cliente(cliente) if cliente is not None else {
+            "id_cliente": de_mes.id_cliente, "segmento": None, "riesgo": None, "venta_esperada": None, "venta_12m": None,
+            "venta_3m": None, "venta_3m_antes": None, "margen_12m": None, "tickets_12m": None, "meses_con_compra": None,
+            "ultimo_mes": None, "sucursal": de_mes.sucursal, "categoria": None, "parte_ecommerce": None,
+        }
+        fila["mes"] = {"mes": de_mes.mes.strftime("%Y-%m"), "venta": de_mes.venta, "margen": de_mes.margen,
+                       "unidades": de_mes.unidades, "tickets": de_mes.tickets, "dias": de_mes.dias,
+                       "sucursal": de_mes.sucursal}
+        salida.append(fila)
+    return {"total": total or 0, "pagina": pagina, "por_pagina": por_pagina, "filas": salida}

@@ -3263,8 +3263,8 @@ export const miCompetenciaApi = {
 };
 
 /** Clientes VIP (25/11/2026): el tablero y la carga del resumen mensual. */
-/** Lo que Valentina deja a la vista en la lista de Clientes VIP (segmento, búsqueda, orden). */
-export interface FiltroDeValentina { segmento: string | null; buscar: string; orden: string }
+/** Lo que Valentina deja a la vista en Clientes VIP (segmento, búsqueda, orden y el mes: null = todos). */
+export interface FiltroDeValentina { segmento: string | null; buscar: string; orden: string; mes?: string | null }
 
 export const clientesVipApi = {
   /** Valentina en la pantalla (15/12/2026): contesta sobre su informe y puede filtrar la lista. */
@@ -3272,9 +3272,13 @@ export const clientesVipApi = {
     api.post<{ respuesta: string; filtro: FiltroDeValentina | null; usage: AiTaskUsage }>(
       "/clientes-vip/valentina/hablar", { mensaje, historial }, { timeout: 90_000 }),
   tablero: () => api.get<TableroVip>("/clientes-vip/tablero", { timeout: 60_000 }),
-  clientes: (params: { segmento?: string; q?: string; orden?: string; pagina?: number }) =>
+  /** Con `mes` (AAAA-MM), solo los que compraron ese mes, cada uno con lo de ese mes (pedido #7, 15/12/2026). */
+  clientes: (params: { segmento?: string; q?: string; orden?: string; mes?: string; pagina?: number }) =>
     api.get<{ total: number; pagina: number; por_pagina: number; filas: ClienteVip[] }>(
       "/clientes-vip/clientes", { params, timeout: 30_000 }),
+  /** Por categoría, sucursal, canal y marca propia, de un mes elegido. */
+  periodo: (mes: string) =>
+    api.get<{ mes: string; dimensiones: TableroVip["dimensiones"] }>("/clientes-vip/periodo", { params: { mes }, timeout: 30_000 }),
   cliente: (id: number) =>
     api.get<{ cliente: ClienteVip | null; valentina: LoQueVeValentina | null; meses: MesDeClienteVip[] }>(
       `/clientes-vip/clientes/${id}`, { timeout: 30_000 }),

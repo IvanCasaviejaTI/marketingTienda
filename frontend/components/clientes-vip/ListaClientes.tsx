@@ -1,6 +1,7 @@
 "use client";
-// La lista de clientes VIP (filtro por segmento, búsqueda, orden) y la ficha
-// de cada uno, mes a mes.
+// La lista de clientes VIP (filtro por segmento, búsqueda, orden y mes) y la
+// ficha de cada uno, mes a mes. Con un mes (pedido #7, 15/12/2026: «ver los
+// datos de enero nomás»), solo los que compraron ese mes y lo que compraron.
 import { useEffect, useState } from "react";
 import { Loader2, Search, X } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
@@ -30,16 +31,18 @@ function Riesgo({ v }: { v: number }) {
   );
 }
 
-export default function ListaClientes({ segmento, onSegmento, ultimoMes, inicial }: {
+export default function ListaClientes({ segmento, onSegmento, ultimoMes, inicial, mes = null }: {
   segmento: string | null; onSegmento: (s: string | null) => void; ultimoMes: string
   /** Lo que dejó Valentina a la vista (la página la vuelve a armar con esto: ver ValentinaEnClientesVip). */
   inicial?: { buscar: string; orden: string }
+  /** El mes elegido arriba (AAAA-MM), o null: todos. */
+  mes?: string | null
 }) {
   const [q, setQ] = useState(inicial?.buscar ?? "");
   const [buscar, setBuscar] = useState(inicial?.buscar ?? "");
   const [orden, setOrden] = useState(inicial?.orden ?? "riesgo");
   // La página vale para un filtro: si cambia el filtro, se vuelve a la 1.
-  const filtros = `${segmento ?? ""}|${buscar}|${orden}`;
+  const filtros = `${segmento ?? ""}|${buscar}|${orden}|${mes ?? ""}`;
   const [pag, setPag] = useState({ filtros, n: 1 });
   const pagina = pag.filtros === filtros ? pag.n : 1;
   const setPagina = (n: number) => setPag({ filtros, n });
@@ -56,12 +59,12 @@ export default function ListaClientes({ segmento, onSegmento, ultimoMes, inicial
   }, [q]);
   useEffect(() => {
     let vigente = true;
-    clientesVipApi.clientes({ segmento: segmento ?? undefined, q: buscar || undefined, orden, pagina })
+    clientesVipApi.clientes({ segmento: segmento ?? undefined, q: buscar || undefined, orden, mes: mes ?? undefined, pagina })
       .then(({ data }) => { if (vigente) { setDatos(data); setError(null); } })
       .catch((e) => { if (vigente) setError(extractErrorDetail(e, "No se pudo traer la lista de clientes.")); })
       .finally(() => { if (vigente) setListo(pedido); });
     return () => { vigente = false; };
-  }, [segmento, buscar, orden, pagina, pedido]);
+  }, [segmento, buscar, orden, mes, pagina, pedido]);
 
   const paginas = datos ? Math.max(1, Math.ceil(datos.total / datos.por_pagina)) : 1;
 
@@ -69,7 +72,11 @@ export default function ListaClientes({ segmento, onSegmento, ultimoMes, inicial
     <div className={`${CAJA} p-5`}>
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h2 className={TITULO}>Clientes {segmento ? <span className="font-normal text-slate-500">· {segmento}</span> : null}</h2>
+          <h2 className={TITULO}>
+            {mes ? `Clientes que compraron en ${mesLargo(mes)}` : "Clientes"}{" "}
+            {segmento ? <span className="font-normal text-slate-500">· {segmento}</span> : null}
+          </h2>
+          {mes && datos && !cargando && <p className="text-xs text-slate-500 mt-0.5">{numero(datos.total)} {datos.total === 1 ? "cliente" : "clientes"} · el segmento y el riesgo son los de hoy</p>}
           {segmento && <p className="text-xs text-slate-500 mt-0.5">{QUE_ES[segmento as Segmento]} · <button className="underline" onClick={() => onSegmento(null)}>ver todos</button></p>}
         </div>
         <div className="flex gap-2 flex-wrap">
@@ -80,7 +87,7 @@ export default function ListaClientes({ segmento, onSegmento, ultimoMes, inicial
           </label>
           <select value={orden} onChange={(e) => setOrden(e.target.value)} aria-label="Ordenar"
                   className="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-sm">
-            {ORDENES.map((o) => <option key={o.clave} value={o.clave}>{o.nombre}</option>)}
+            {ORDENES.map((o) => <option key={o.clave} value={o.clave}>{mes && o.clave === "venta" ? `Los que más compraron en ${mesCorto(mes)}` : o.nombre}</option>)}
           </select>
         </div>
       </div>
@@ -90,6 +97,18 @@ export default function ListaClientes({ segmento, onSegmento, ultimoMes, inicial
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
+            {mes ? (
+            <tr className="text-left text-xs text-slate-400">
+              <th className="py-2 font-normal">Cliente</th>
+              <th className="py-2 font-normal">Segmento</th>
+              <th className="py-2 font-normal text-right">Compró en {mesCorto(mes)}</th>
+              <th className="py-2 font-normal text-right">Margen</th>
+              <th className="py-2 font-normal text-right">Compras</th>
+              <th className="py-2 font-normal text-right hidden md:table-cell">Días</th>
+              <th className="py-2 font-normal hidden md:table-cell pl-4">Riesgo hoy</th>
+              <th className="py-2 font-normal hidden lg:table-cell">Sucursal</th>
+            </tr>
+            ) : (
             <tr className="text-left text-xs text-slate-400">
               <th className="py-2 font-normal">Cliente</th>
               <th className="py-2 font-normal">Segmento</th>
@@ -100,9 +119,21 @@ export default function ListaClientes({ segmento, onSegmento, ultimoMes, inicial
               <th className="py-2 font-normal hidden lg:table-cell pl-4">Compra más</th>
               <th className="py-2 font-normal hidden lg:table-cell">Sucursal</th>
             </tr>
+            )}
           </thead>
           <tbody className={`divide-y divide-slate-100 dark:divide-slate-800 ${cargando ? "opacity-60" : ""}`}>
-            {datos?.filas.map((c) => (
+            {datos?.filas.map((c) => c.mes ? (
+              <tr key={c.id_cliente} onClick={() => setAbierto(c.id_cliente)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                <td className="py-2 pr-3 tabular-nums font-medium text-slate-800 dark:text-slate-200">{c.id_cliente}</td>
+                <td className="py-2 pr-3 whitespace-nowrap text-slate-600 dark:text-slate-300">{c.segmento ? <><PuntoSegmento s={c.segmento} /> {c.segmento}</> : "—"}</td>
+                <td className="py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(c.mes.venta)}</td>
+                <td className="py-2 text-right tabular-nums text-slate-500">{c.mes.venta ? `${numero((100 * c.mes.margen) / c.mes.venta, 1)}%` : "—"}</td>
+                <td className="py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">{numero(c.mes.tickets)}</td>
+                <td className="py-2 text-right tabular-nums text-slate-500 hidden md:table-cell">{numero(c.mes.dias)}</td>
+                <td className="py-2 pl-4 hidden md:table-cell">{c.riesgo === null || c.riesgo === undefined ? "—" : <Riesgo v={c.riesgo} />}</td>
+                <td className="py-2 text-slate-500 hidden lg:table-cell">{c.mes.sucursal ?? c.sucursal ?? "—"}</td>
+              </tr>
+            ) : (
               <tr key={c.id_cliente} onClick={() => setAbierto(c.id_cliente)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50">
                 <td className="py-2 pr-3 tabular-nums font-medium text-slate-800 dark:text-slate-200">{c.id_cliente}</td>
                 <td className="py-2 pr-3 whitespace-nowrap text-slate-600 dark:text-slate-300"><PuntoSegmento s={c.segmento} /> {c.segmento}</td>
@@ -118,7 +149,7 @@ export default function ListaClientes({ segmento, onSegmento, ultimoMes, inicial
               </tr>
             ))}
             {datos && !datos.filas.length && (
-              <tr><td colSpan={8} className="py-6 text-center text-slate-500">Ningún cliente con ese filtro.</td></tr>
+              <tr><td colSpan={8} className="py-6 text-center text-slate-500">{mes ? `Nadie con ese filtro compró en ${mesLargo(mes)}.` : "Ningún cliente con ese filtro."}</td></tr>
             )}
           </tbody>
         </table>

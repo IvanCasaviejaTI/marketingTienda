@@ -5,7 +5,8 @@ El chat de la pantalla de Clientes VIP. Valentina escribe el informe del mes en 
 cuenta de Claude de Ivan, skill clientes-vip-analisis); acá, con la API, contesta sobre ese informe
 y los datos, con su memoria de Clientes VIP (agente_memoria, ámbito clientes_vip: lo mismo que lee
 en su rutina) y herramientas de solo lectura. Y filtra la lista de la pantalla («mostrame los que
-están en riesgo en Carrasco»): la respuesta trae el filtro y la pantalla lo pone.
+están en riesgo en Carrasco», «los de enero de 2026»): la respuesta trae el filtro y la pantalla lo
+pone, el mes también (pedido #7 de la pizarra, 15/12/2026).
 
 Es confidencial: solo con `clientes_vip.view` (la ruta), cada ficha que mira queda anotada como
 las de la pantalla y nada sale de acá (ni mails ni nombres de otros lados).
@@ -17,7 +18,7 @@ import logging
 from collections.abc import Awaitable, Callable
 
 import anthropic
-from sqlalchemy import func, or_, select
+from sqlalchemy import select
 
 from app.core.config import settings
 from app.models.clientes_vip import VipCliente, VipClienteMes, VipClienteValentina
@@ -33,51 +34,34 @@ MAX_VUELTAS = 4
 MAX_FILAS = 15
 MAX_INFORME_CHARS = 6000
 MAX_RESPUESTA_TOKENS = 900
-ORDENES = ("riesgo", "venta", "esperada", "caida", "cliente")
+ORDENES = vip.ORDENES_LISTA
+fila_cliente = vip.fila_cliente
 
-ORDEN_SQL = {
-    "riesgo": (VipCliente.riesgo.desc(), VipCliente.venta_3m_antes.desc()),
-    "venta": (VipCliente.venta_12m.desc(),),
-    "esperada": (VipCliente.venta_esperada.desc(),),
-    "caida": ((VipCliente.venta_3m_antes - VipCliente.venta_3m).desc(),),
-    "cliente": (VipCliente.id_cliente,),
-}
+_MES = {"type": "string", "description": (
+    "Un mes cargado, AAAA-MM (por ejemplo 2026-01 para «enero 2026»): solo los clientes que compraron ese mes, "
+    "con lo que compraron ese mes. Sin mes: todos, con sus últimos 12 meses."
+)}
 
 
-def filtro_sql(segmento: str | None, texto: str | None) -> list:
-    """El mismo filtro que la lista de la pantalla: segmento y una búsqueda por sucursal, categoría
-    o número de cliente. Pura."""
-    filtro = []
-    if segmento:
-        filtro.append(VipCliente.segmento == segmento)
-    if texto and texto.strip():
-        t = texto.strip()
-        condiciones = [VipCliente.sucursal.ilike(f"%{t}%"), VipCliente.categoria.ilike(f"%{t}%")]
-        if t.isdigit():
-            condiciones.append(VipCliente.id_cliente == int(t))
-        filtro.append(or_(*condiciones))
-    return filtro
+def mes_valido(texto, meses: list[str] | None = None) -> str | None:
+    """El mes que pide, si es un mes (AAAA-MM) y, si se sabe cuáles hay, uno de los cargados. Pura."""
+    texto = str(texto or "").strip()
+    try:
+        vip.mes_de(texto)
+    except ValueError:
+        return None
+    return texto if meses is None or texto in meses else None
 
 
-def fila_cliente(c: VipCliente) -> dict:
-    return {
-        "id_cliente": c.id_cliente, "segmento": c.segmento, "riesgo": c.riesgo, "venta_esperada": c.venta_esperada,
-        "venta_12m": c.venta_12m, "venta_3m": c.venta_3m, "venta_3m_antes": c.venta_3m_antes,
-        "margen_12m": c.margen_12m, "tickets_12m": c.tickets_12m, "meses_con_compra": c.meses_con_compra,
-        "ultimo_mes": c.ultimo_mes.strftime("%Y-%m") if c.ultimo_mes else None, "sucursal": c.sucursal,
-        "categoria": c.categoria, "parte_ecommerce": c.parte_ecommerce,
-    }
-
-
-def filtro_valido(entrada: dict) -> dict:
-    """Lo que Valentina pide poner en la lista, limpio: un segmento que existe, una búsqueda corta y
-    un orden de los que hay. Pura."""
+def filtro_valido(entrada: dict, meses: list[str] | None = None) -> dict:
+    """Lo que Valentina pide poner en la lista, limpio: un segmento que existe, una búsqueda corta, un
+    orden de los que hay y un mes cargado (o ninguno: todos los meses). Pura."""
     segmento = entrada.get("segmento") or None
     if segmento not in vip.SEGMENTOS:
         segmento = None
     buscar = " ".join(str(entrada.get("buscar") or "").split())[:40]
     orden = entrada.get("orden") if entrada.get("orden") in ORDENES else "riesgo"
-    return {"segmento": segmento, "buscar": buscar, "orden": orden}
+    return {"segmento": segmento, "buscar": buscar, "orden": orden, "mes": mes_valido(entrada.get("mes"), meses)}
 
 
 HERRAMIENTAS = [
@@ -93,7 +77,9 @@ HERRAMIENTAS = [
             "properties": {
                 "segmento": {"type": "string", "enum": vip.SEGMENTOS},
                 "texto": {"type": "string", "description": "Sucursal, categoría o número de cliente"},
-                "orden": {"type": "string", "enum": list(ORDENES)},
+                "orden": {"type": "string", "enum": list(ORDENES),
+                          "description": "Con mes, «venta» es lo que compraron ese mes"},
+                "mes": _MES,
                 "limite": {"type": "integer", "minimum": 1, "maximum": MAX_FILAS},
             },
         },
@@ -112,7 +98,9 @@ HERRAMIENTAS = [
         "description": (
             "Pone ese filtro en la lista de clientes de la pantalla, para que la persona los vea (y los baje si "
             "quiere). Usala cuando te pidan ver, mostrar, filtrar u ordenar clientes. Solo lo que existe: un "
-            "segmento, una búsqueda por sucursal, categoría o número, y un orden."
+            "segmento, una búsqueda por sucursal, categoría o número, un orden y un mes. El mes también cambia los "
+            "números de arriba de la pantalla (los indicadores y lo de cada categoría y sucursal) a los de ese mes. "
+            "Sin mes, la pantalla vuelve a mostrar todos los meses."
         ),
         "input_schema": {
             "type": "object",
@@ -120,7 +108,9 @@ HERRAMIENTAS = [
                 "segmento": {"type": "string", "enum": vip.SEGMENTOS},
                 "buscar": {"type": "string", "description": "Sucursal, categoría o número de cliente"},
                 "orden": {"type": "string", "enum": list(ORDENES),
-                          "description": "riesgo (por defecto), venta (12 meses), esperada, caida (lo que más cayó), cliente"},
+                          "description": "riesgo (por defecto), venta (12 meses; con mes, lo de ese mes), esperada, "
+                                         "caida (lo que más cayó), cliente"},
+                "mes": _MES,
             },
         },
     },
@@ -146,6 +136,11 @@ def sistema(tablero: dict, notas: list[dict]) -> str:
         segs = "; ".join(f"{s.get('segmento')}: {s.get('clientes')} clientes" for s in tablero.get("segmentos") or [])
         resumen = [f"DATOS CARGADOS: hasta {tablero['ultimo_mes']}, {tablero.get('clientes', 0)} clientes VIP.",
                    f"Por segmento: {segs}." if segs else ""]
+        meses = [m.get("mes") for m in tablero.get("meses") or [] if m.get("mes")]
+        if meses:
+            resumen.append(f"MESES CARGADOS: de {meses[0]} a {meses[-1]}. Si te piden un mes («enero», «el mes "
+                           "pasado»), pasalo como mes (AAAA-MM) en buscar_clientes y en mostrar_en_la_lista: la "
+                           "pantalla se pone en ese mes, lista y números de arriba.")
         pred = tablero.get("prediccion_valentina") or tablero.get("prediccion")
         if pred:
             resumen.append(f"Predicción del mes que viene: {json.dumps(pred, ensure_ascii=False, default=str)[:600]}")
@@ -163,17 +158,20 @@ def sistema(tablero: dict, notas: list[dict]) -> str:
 
 
 async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, str], Awaitable[None]],
-                       filtro: dict, usuario=None) -> str:
+                       filtro: dict, usuario=None, meses: list[str] | None = None) -> str:
     if nombre == agentes.HERRAMIENTA_PEDIR_CAMBIO["name"]:
         return await agentes.pedir_cambio(db, "valentina", usuario, entrada, "/clientes-vip")
     if nombre == "buscar_clientes":
-        cond = filtro_sql(entrada.get("segmento") if entrada.get("segmento") in vip.SEGMENTOS else None,
-                          entrada.get("texto"))
-        orden = ORDEN_SQL.get(entrada.get("orden") or "riesgo", ORDEN_SQL["riesgo"])
+        pedido = filtro_valido({**entrada, "buscar": entrada.get("texto")}, meses)
+        if entrada.get("mes") and not pedido["mes"]:
+            return json.dumps({"error": f"Ese mes no está cargado. Hay de {meses[0]} a {meses[-1]}."
+                               if meses else "Ese mes no está cargado."}, ensure_ascii=False)
         limite = max(1, min(int(entrada.get("limite") or 10), MAX_FILAS))
-        total = await db.scalar(select(func.count()).select_from(VipCliente).where(*cond))
-        filas = (await db.execute(select(VipCliente).where(*cond).order_by(*orden).limit(limite))).scalars().all()
-        return json.dumps({"total": total or 0, "clientes": [fila_cliente(c) for c in filas]},
+        lista = await vip.lista_de_clientes(db, segmento=pedido["segmento"], texto=pedido["buscar"],
+                                            orden=pedido["orden"],
+                                            mes=vip.mes_de(pedido["mes"]) if pedido["mes"] else None,
+                                            por_pagina=limite)
+        return json.dumps({"total": lista["total"], "mes": pedido["mes"], "clientes": lista["filas"]},
                           ensure_ascii=False, default=str)
     if nombre == "ficha_cliente":
         id_cliente = int(entrada.get("id_cliente") or 0)
@@ -195,7 +193,12 @@ async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, st
         }, ensure_ascii=False, default=str)
     if nombre == "mostrar_en_la_lista":
         filtro.clear()
-        filtro.update(filtro_valido(entrada))
+        filtro.update(filtro_valido(entrada, meses))
+        if entrada.get("mes") and not filtro["mes"]:
+            return (f"Ese mes no está cargado (hay de {meses[0]} a {meses[-1]}): dejé la lista con todos los meses."
+                    if meses else "Ese mes no está cargado: dejé la lista con todos los meses.")
+        if filtro["mes"]:
+            return f"Listo: la pantalla ya está en {filtro['mes']} (la lista y los números de arriba)."
         return "Listo: la lista de la pantalla ya muestra eso."
     return json.dumps({"error": f"Herramienta desconocida: {nombre}"})
 
@@ -208,6 +211,7 @@ async def hablar(mensaje: str, historial: list[dict], db, user_id: int,
         raise RuntimeError("ANTHROPIC_API_KEY no configurado")
     tablero = await vip.tablero(db)
     notas = await vip.memoria(db)
+    meses = [m.get("mes") for m in tablero.get("meses") or [] if m.get("mes")]
     # Un admin le puede pedir cambios en la plataforma (pedidos de cambios, 15/12/2026).
     system = sistema(tablero, notas) + "\n\n" + agentes.instruccion_de_cambios(usuario)
     herramientas = HERRAMIENTAS + ([agentes.HERRAMIENTA_PEDIR_CAMBIO] if agentes.puede_pedir_cambios(usuario) else [])
@@ -232,7 +236,7 @@ async def hablar(mensaje: str, historial: list[dict], db, user_id: int,
             if bloque.type == "tool_use":
                 resultados.append({"type": "tool_result", "tool_use_id": bloque.id,
                                    "content": await _herramienta(db, bloque.name, bloque.input, anotar, filtro,
-                                                                 usuario)})
+                                                                 usuario, meses or None)})
         mensajes.append({"role": "user", "content": resultados})
     return {"respuesta": "Se me complicó terminar de responder: probá con una pregunta más puntual.",
             "filtro": filtro or None, "usage_items": usos}

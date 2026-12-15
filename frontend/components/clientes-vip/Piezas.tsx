@@ -7,7 +7,7 @@ import { clientesVipApi } from "@/lib/api";
 import ReactMarkdown from "react-markdown";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { FilaDimension, Informe, KpiMes, NotaDeMemoria, Prediccion, SegmentoResumen, Segmento, Carga } from "@/lib/clientes-vip/tipos";
-import { QUE_ES, ejeDePlata, mesCorto, mesLargo, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
+import { QUE_ES, delMes, ejeDePlata, mesCorto, mesLargo, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
 
 export const CAJA = "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900";
 export const TITULO = "text-sm font-semibold text-slate-900 dark:text-slate-100";
@@ -86,7 +86,11 @@ function Globo({ active, payload }: { active?: boolean; payload?: { payload: Pun
   );
 }
 
-export function GraficoVentas({ meses, prediccion }: { meses: KpiMes[]; prediccion: Prediccion | null }) {
+export function GraficoVentas({ meses, prediccion, elegido = null, onElegir }: {
+  meses: KpiMes[]; prediccion: Prediccion | null
+  /** El mes elegido arriba: su barra queda marcada y las demás más suaves. Tocar una barra elige ese mes. */
+  elegido?: string | null; onElegir?: (mes: string) => void
+}) {
   const datos: Punto[] = meses.slice(-24).map((m) => ({ mes: m.mes, venta: m.venta }));
   if (prediccion?.venta) datos.push({ mes: prediccion.mes, venta: prediccion.venta, esperada: true, desde: prediccion.desde, hasta: prediccion.hasta });
   const eje = ejeDePlata(Math.max(0, ...datos.map((d) => d.venta)));
@@ -94,7 +98,7 @@ export function GraficoVentas({ meses, prediccion }: { meses: KpiMes[]; predicci
     <div className={`${CAJA} p-5`}>
       <div className="flex items-baseline justify-between gap-3">
         <h2 className={TITULO}>Venta por mes</h2>
-        <span className="text-xs text-slate-400 hidden sm:inline">sin IVA · la última barra, con borde punteado, es la esperada</span>
+        <span className="text-xs text-slate-400 hidden sm:inline">sin IVA · la última barra, con borde punteado, es la esperada{onElegir ? " · tocá un mes para verlo" : ""}</span>
       </div>
       <div className="h-64 mt-4" role="img" aria-label="Venta por mes de los clientes VIP">
         <ResponsiveContainer width="100%" height="100%">
@@ -107,7 +111,9 @@ export function GraficoVentas({ meses, prediccion }: { meses: KpiMes[]; predicci
             <Bar dataKey="venta" radius={[4, 4, 0, 0]} isAnimationActive={false}>
               {datos.map((d) => (
                 <Cell key={d.mes} fill="#2a78d6"
-                      className={d.esperada ? "fill-[#2a78d6]/25 stroke-[#2a78d6] dark:fill-[#3987e5]/25 dark:stroke-[#3987e5]" : "fill-[#2a78d6] dark:fill-[#3987e5]"}
+                      className={`${d.esperada ? "fill-[#2a78d6]/25 stroke-[#2a78d6] dark:fill-[#3987e5]/25 dark:stroke-[#3987e5]"
+                        : elegido && d.mes !== elegido ? "fill-[#2a78d6]/35 dark:fill-[#3987e5]/35" : "fill-[#2a78d6] dark:fill-[#3987e5]"}${onElegir && !d.esperada ? " cursor-pointer" : ""}`}
+                      onClick={onElegir && !d.esperada ? () => onElegir(d.mes) : undefined}
                       strokeDasharray={d.esperada ? "4 3" : undefined} strokeWidth={d.esperada ? 1.5 : 0} />
               ))}
             </Bar>
@@ -264,12 +270,65 @@ const PESTANAS = [
   { clave: "canal", nombre: "Canales" }, { clave: "marca_propia", nombre: "Marca propia" },
 ] as const;
 
-export function Dimensiones({ dims }: { dims: Record<string, FilaDimension[]> }) {
+export function Dimensiones({ dims, mes = null, cargando = false }: {
+  dims: Record<string, FilaDimension[]>
+  /** Un mes elegido (AAAA-MM): lo de ese mes, con los 3 meses hasta él al lado. */
+  mes?: string | null; cargando?: boolean
+}) {
   const [pestana, setPestana] = useState<(typeof PESTANAS)[number]["clave"]>("categoria");
   const [todas, setTodas] = useState(false);
-  const filas = dims[pestana] ?? [];
-  const total = filas.reduce((a, f) => a + f.venta_3m, 0);
+  const filas = mes ? delMes(dims[pestana] ?? []) : dims[pestana] ?? [];
+  const total = filas.reduce((a, f) => a + (mes ? f.venta_mes : f.venta_3m), 0);
   const visibles = todas ? filas : filas.slice(0, 10);
+  if (mes) return (
+    <div className={`${CAJA} p-5`}>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <h2 className={TITULO}>Dónde compraron en {mesLargo(mes)}</h2>
+        <div className="flex gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5" role="tablist">
+          {PESTANAS.map((p) => (
+            <button key={p.clave} role="tab" aria-selected={pestana === p.clave} onClick={() => { setPestana(p.clave); setTodas(false); }}
+                    className={`px-2.5 py-1 rounded-md text-xs ${pestana === p.clave ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm" : "text-slate-500"}`}>
+              {p.nombre}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-slate-400">
+              <th className="py-2 font-normal">Nombre</th>
+              <th className="py-2 font-normal text-right">{mesCorto(mes)}</th>
+              <th className="py-2 font-normal text-right hidden sm:table-cell">Parte</th>
+              <th className="py-2 font-normal text-right">Clientes</th>
+              <th className="py-2 font-normal text-right hidden md:table-cell">3 meses hasta {mesCorto(mes)}</th>
+              <th className="py-2 font-normal text-right hidden md:table-cell">vs 3 antes</th>
+            </tr>
+          </thead>
+          <tbody className={`divide-y divide-slate-100 dark:divide-slate-800 ${cargando ? "opacity-60" : ""}`}>
+            {visibles.map((f) => (
+              <tr key={f.valor}>
+                <td className="py-2 pr-3 text-slate-800 dark:text-slate-200">{f.valor}</td>
+                <td className="py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(f.venta_mes)}</td>
+                <td className="py-2 text-right tabular-nums text-slate-500 hidden sm:table-cell">{total ? `${numero((100 * f.venta_mes) / total, 1)}%` : "—"}</td>
+                <td className="py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">{numero(f.clientes_mes)}</td>
+                <td className="py-2 text-right tabular-nums text-slate-500 hidden md:table-cell">{plata(f.venta_3m)}</td>
+                <td className="py-2 text-right hidden md:table-cell"><Cambio v={f.contra_3m_antes} /></td>
+              </tr>
+            ))}
+            {!cargando && !filas.length && (
+              <tr><td colSpan={6} className="py-6 text-center text-slate-500">Sin datos de {mesLargo(mes)} para esto.</td></tr>
+            )}
+          </tbody>
+        </table>
+        {filas.length > 10 && (
+          <button onClick={() => setTodas(!todas)} className="mt-2 text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
+            {todas ? "Ver menos" : `Ver las ${filas.length}`}
+          </button>
+        )}
+      </div>
+    </div>
+  );
   return (
     <div className={`${CAJA} p-5`}>
       <div className="flex items-center justify-between gap-3 flex-wrap">

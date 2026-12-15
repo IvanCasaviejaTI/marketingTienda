@@ -64,6 +64,29 @@ export type ClienteVip = {
   id_cliente: number; segmento: Segmento; riesgo: number; venta_esperada: number; venta_12m: number
   venta_3m: number; venta_3m_antes: number; margen_12m: number; tickets_12m: number; meses_con_compra: number
   ultimo_mes: string | null; sucursal: string | null; categoria: string | null; parte_ecommerce: number
+  /** Con la lista de un mes: lo que compró ese mes. */
+  mes?: DelMes
+}
+
+/** Lo de un cliente en un mes (la lista con `mes`). */
+export type DelMes = {
+  mes: string; venta: number; margen: number; unidades: number; tickets: number; dias: number; sucursal: string | null
+}
+
+/**
+ * Los meses hasta el elegido (para los indicadores de ese mes: el último de la
+ * lista es el elegido y el anterior y el del año anterior siguen estando). Sin
+ * mes, todos. Pura.
+ */
+export function mesesHasta(meses: KpiMes[], mes: string | null): KpiMes[] {
+  if (!mes) return meses
+  const hasta = meses.filter((m) => m.mes <= mes)
+  return hasta.length ? hasta : meses
+}
+
+/** Lo de un mes por categoría, sucursal…: solo lo que vendió ese mes, de mayor a menor. Pura. */
+export function delMes(filas: FilaDimension[]): FilaDimension[] {
+  return filas.filter((f) => f.venta_mes > 0).sort((a, b) => b.venta_mes - a.venta_mes)
 }
 
 /** Lo que Valentina ve y predice de un cliente (lo publica desde la nube). */

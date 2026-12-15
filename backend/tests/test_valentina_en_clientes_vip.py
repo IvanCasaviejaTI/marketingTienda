@@ -8,7 +8,7 @@ import pytest
 from app.services import valentina_vip as vv
 
 TABLERO = {
-    "ultimo_mes": "2026-11", "clientes": 1200,
+    "ultimo_mes": "2026-11", "clientes": 1200, "meses": [{"mes": "2025-12"}, {"mes": "2026-01"}, {"mes": "2026-11"}],
     "segmentos": [{"segmento": "En riesgo", "clientes": 90}, {"segmento": "Creciendo", "clientes": 300}],
     "prediccion_valentina": {"venta": 123456, "desde": 110000, "hasta": 130000},
     "informe": {"mes": "2026-11", "analisis": "## Noviembre\nLos de Carrasco crecieron 8%."},
@@ -31,13 +31,59 @@ def test_es_valentina_con_su_informe_y_su_memoria():
     for viejo in ("Don Tino", "Doña Tina"):
         assert viejo not in s.split("REGLA")[0]
     assert "Todavía no hay datos cargados" in vv.sistema({"ultimo_mes": None}, [])
+    # Sabe qué meses hay, para filtrar por uno (pedido #7, 15/12/2026).
+    assert "MESES CARGADOS: de 2025-12 a 2026-11" in s
 
 
 def test_el_filtro_que_pone_en_la_lista_es_valido():
     assert vv.filtro_valido({"segmento": "En riesgo", "buscar": "  Carrasco  ", "orden": "caida"}) == {
-        "segmento": "En riesgo", "buscar": "Carrasco", "orden": "caida"}
+        "segmento": "En riesgo", "buscar": "Carrasco", "orden": "caida", "mes": None}
     assert vv.filtro_valido({"segmento": "Inventado", "orden": "cualquiera", "buscar": "x" * 99}) == {
-        "segmento": None, "buscar": "x" * 40, "orden": "riesgo"}
+        "segmento": None, "buscar": "x" * 40, "orden": "riesgo", "mes": None}
+
+
+def test_el_mes_tiene_que_ser_uno_cargado():
+    cargados = ["2025-12", "2026-01"]
+    assert vv.filtro_valido({"mes": "2026-01"}, cargados)["mes"] == "2026-01"
+    assert vv.filtro_valido({"mes": "2026-05"}, cargados)["mes"] is None      # no está cargado
+    assert vv.filtro_valido({"mes": "enero"}, cargados)["mes"] is None        # no es un mes
+    assert vv.filtro_valido({"mes": "2026-13"})["mes"] is None
+    assert vv.filtro_valido({"mes": "2026-01"})["mes"] == "2026-01"            # sin saber cuáles hay, el formato
+
+
+def test_buscar_de_un_mes_usa_la_misma_lista_que_la_pantalla(monkeypatch):
+    pedidos = []
+
+    async def lista(_db, **kw):
+        pedidos.append(kw)
+        return {"total": 3, "pagina": 1, "por_pagina": kw["por_pagina"], "filas": [{"id_cliente": 1}]}
+
+    monkeypatch.setattr(vv.vip, "lista_de_clientes", lista)
+
+    async def anotar(*_a):
+        pass
+
+    r = asyncio.run(vv._herramienta(object(), "buscar_clientes", {"texto": "Carrasco", "mes": "2026-01", "orden": "venta",
+                                                                  "limite": 5}, anotar, {}, None, ["2026-01"]))
+    assert '"total": 3' in r and '"mes": "2026-01"' in r
+    assert pedidos == [{"segmento": None, "texto": "Carrasco", "orden": "venta", "mes": vv.vip.mes_de("2026-01"),
+                        "por_pagina": 5}]
+    r = asyncio.run(vv._herramienta(object(), "buscar_clientes", {"mes": "2024-01"}, anotar, {}, None, ["2026-01"]))
+    assert "no está cargado" in r and len(pedidos) == 1
+
+
+def test_mostrar_un_mes_pone_la_pantalla_en_ese_mes():
+    async def anotar(*_a):
+        pass
+
+    filtro: dict = {}
+    r = asyncio.run(vv._herramienta(object(), "mostrar_en_la_lista", {"mes": "2026-01", "orden": "venta"}, anotar,
+                                    filtro, None, ["2025-12", "2026-01"]))
+    assert filtro == {"segmento": None, "buscar": "", "orden": "venta", "mes": "2026-01"}
+    assert "2026-01" in r
+    r = asyncio.run(vv._herramienta(object(), "mostrar_en_la_lista", {"mes": "2023-01"}, anotar, filtro, None,
+                                    ["2025-12", "2026-01"]))
+    assert filtro["mes"] is None and "no está cargado" in r
 
 
 class _Bloque(SimpleNamespace):
@@ -87,7 +133,7 @@ def test_filtra_la_lista_y_lo_cuenta(monkeypatch):
 
     r = asyncio.run(vv.hablar("mostrame los de Carrasco en riesgo", [], object(), 7, anotar))
     assert r["respuesta"] == "Te dejé a la vista los de Carrasco en riesgo."
-    assert r["filtro"] == {"segmento": "En riesgo", "buscar": "Carrasco", "orden": "caida"}
+    assert r["filtro"] == {"segmento": "En riesgo", "buscar": "Carrasco", "orden": "caida", "mes": None}
     assert usos == [(7, "clientes_vip_valentina")] * 2
 
 

@@ -12,7 +12,7 @@ import { hasPermission } from "@/lib/permissions";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import type { Tablero } from "@/lib/clientes-vip/tipos";
-import { mesLargo } from "@/lib/clientes-vip/tipos";
+import { mesLargo, mesesHasta } from "@/lib/clientes-vip/tipos";
 import CargarArchivo from "@/components/clientes-vip/CargarArchivo";
 import DescargarExcel from "@/components/clientes-vip/DescargarExcel";
 import ListaClientes from "@/components/clientes-vip/ListaClientes";
@@ -33,6 +33,9 @@ export default function ClientesVipPage() {
   // «Descargar Excel» (09/12/2026): para quien ve la pantalla, cuando hay datos.
   const [bajandoExcel, setBajandoExcel] = useState(false);
   const [segmento, setSegmento] = useState<string | null>(null);
+  // El mes que se mira (pedido #7, 15/12/2026: «ver los datos de enero nomás»); null = el último y todos los clientes.
+  const [mes, setMes] = useState<string | null>(null);
+  const [delMes, setDelMes] = useState<{ mes: string; dimensiones: Tablero["dimensiones"] } | null>(null);
   // Lo que dejó Valentina a la vista: la lista se vuelve a armar con eso (n cambia cada vez).
   const [deValentina, setDeValentina] = useState<{ n: number; buscar: string; orden: string }>({ n: 0, buscar: "", orden: "riesgo" });
   const lista = useRef<HTMLDivElement>(null);
@@ -44,6 +47,16 @@ export default function ClientesVipPage() {
   }, []);
 
   useEffect(() => { if (ve) traer(); }, [ve, traer]);
+
+  // Lo de cada categoría, sucursal… del mes elegido.
+  useEffect(() => {
+    if (!mes) return;
+    let vigente = true;
+    clientesVipApi.periodo(mes)
+      .then(({ data }) => { if (vigente) setDelMes(data); })
+      .catch((e) => { if (vigente) setError(extractErrorDetail(e, "No se pudo traer ese mes.")); });
+    return () => { vigente = false; };
+  }, [mes]);
 
 
   if (user && !ve) {
@@ -70,12 +83,24 @@ export default function ClientesVipPage() {
             <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Clientes VIP</h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               {tablero?.ultimo_mes
-                ? `Sus compras mes a mes, con datos hasta ${mesLargo(tablero.ultimo_mes)}. Confidencial.`
+                ? mes
+                  ? `Mirando ${mesLargo(mes)} (hay datos hasta ${mesLargo(tablero.ultimo_mes)}). Confidencial.`
+                  : `Sus compras mes a mes, con datos hasta ${mesLargo(tablero.ultimo_mes)}. Confidencial.`
                 : "Sus compras mes a mes. Confidencial."}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          {tablero?.ultimo_mes && (
+            <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+              <span>Mes</span>
+              <select value={mes ?? ""} onChange={(e) => setMes(e.target.value || null)} aria-label="Elegir el mes que se mira"
+                      className={`px-2 py-1.5 rounded-lg border bg-transparent text-sm ${mes ? "border-[#2a78d6] text-slate-900 dark:text-slate-100" : "border-slate-200 dark:border-slate-700"}`}>
+                <option value="">Todos (el último: {mesLargo(tablero.ultimo_mes)})</option>
+                {[...tablero.meses].reverse().map((m) => <option key={m.mes} value={m.mes}>{mesLargo(m.mes)}</option>)}
+              </select>
+            </label>
+          )}
           {tablero?.ultimo_mes && !bajandoExcel && (
             <button onClick={() => setBajandoExcel(true)} className="btn-secondary flex items-center gap-2 text-sm">
               <Download size={15} /> {t("clientesVip.excel.boton")}
@@ -93,6 +118,7 @@ export default function ClientesVipPage() {
         <DescargarExcel
           meses={tablero.meses.map((m) => m.mes)}
           ultimoMes={tablero.ultimo_mes}
+          elegido={mes}
           onCerrar={() => setBajandoExcel(false)}
         />
       )}
@@ -119,18 +145,26 @@ export default function ClientesVipPage() {
         </div>
       )}
 
+      {tablero?.ultimo_mes && mes && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2a78d6]/40 bg-[#2a78d6]/5 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200">
+          <span>Mostrando <strong className="font-semibold">{mesLargo(mes)}</strong>: los indicadores, dónde compraron y los clientes que compraron ese mes.</span>
+          <button onClick={() => setMes(null)} className="text-sm underline text-slate-600 dark:text-slate-300">Ver todos los meses</button>
+        </div>
+      )}
+
       {tablero?.ultimo_mes && (
         <>
-          <Indicadores meses={tablero.meses} totalClientes={tablero.clientes} />
+          <Indicadores meses={mesesHasta(tablero.meses, mes)} totalClientes={tablero.clientes} />
           <div className="grid lg:grid-cols-3 gap-5">
-            <div className="lg:col-span-2"><GraficoVentas meses={tablero.meses} prediccion={tablero.prediccion} /></div>
+            <div className="lg:col-span-2"><GraficoVentas meses={tablero.meses} prediccion={tablero.prediccion} elegido={mes} onElegir={(m) => setMes(m === mes ? null : m)} /></div>
             <LoQueViene suya={tablero.prediccion_valentina} rapida={tablero.prediccion} ultimo={tablero.meses[tablero.meses.length - 1]} />
           </div>
           <InformeDelMes informe={tablero.informe} ultimoMes={tablero.ultimo_mes} />
           <MemoriaDeValentina cuantas={tablero.memoria} />
           <Segmentos segmentos={tablero.segmentos} elegido={segmento} onElegir={elegirSegmento} />
-          <Dimensiones dims={tablero.dimensiones} />
-          <div ref={lista} className="scroll-mt-4"><ListaClientes key={deValentina.n} inicial={deValentina} segmento={segmento} onSegmento={setSegmento} ultimoMes={tablero.ultimo_mes} /></div>
+          <Dimensiones dims={mes && delMes?.mes === mes ? delMes.dimensiones : tablero.dimensiones} mes={mes}
+                       cargando={!!mes && delMes?.mes !== mes} />
+          <div ref={lista} className="scroll-mt-4"><ListaClientes key={deValentina.n} inicial={deValentina} segmento={segmento} onSegmento={setSegmento} ultimoMes={tablero.ultimo_mes} mes={mes} /></div>
           <Cargas cargas={tablero.cargas} />
         </>
       )}
@@ -138,6 +172,8 @@ export default function ClientesVipPage() {
       {tablero?.ultimo_mes && (
         <ValentinaEnClientesVip onFiltro={(f: FiltroDeValentina) => {
           setSegmento(f.segmento);
+          // El mes también (en vivo: los indicadores, dónde compraron y la lista pasan a ese mes).
+          setMes(f.mes ?? null);
           setDeValentina((v) => ({ n: v.n + 1, buscar: f.buscar, orden: f.orden }));
           setTimeout(() => lista.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
         }} />
