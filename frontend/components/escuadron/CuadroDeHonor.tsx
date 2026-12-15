@@ -1,22 +1,14 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { RobotMascot, RobotMini } from '@/components/RobotMascot'
+import { RobotMascot } from '@/components/RobotMascot'
 import RetratoPixel from '@/components/escuadron/RetratoPixel'
-import { CatTiCarita, CatTiMascota } from '@/components/escuadron/precursores/CatTi'
-import { DogTiMascot, DogTiMini } from '@/components/escuadron/precursores/DogTi'
-import { PRECURSORES, periodoDicho, vecesDicho, type ClaveDePrecursor, type Precursor } from '@/lib/escuadron/precursores'
-
-/** La cara chica de cada uno, quieta, para el cuadrito. */
-function Carita({ clave }: { clave: ClaveDePrecursor }) {
-  if (clave === 'dona_tina') return <RobotMini variant="tina" />
-  if (clave === 'tinin') return <RobotMini variant="tinin" />
-  if (clave === 'dogti') return <DogTiMini />
-  return <CatTiCarita size={40} />
-}
+import { CatTiMascota } from '@/components/escuadron/precursores/CatTi'
+import { DogTiMascot } from '@/components/escuadron/precursores/DogTi'
+import { PRECURSORES, periodoDicho, vecesDicho, type ClaveDePrecursor } from '@/lib/escuadron/precursores'
 
 /** Cada uno entero y animado, como de costumbre. */
 function Animado({ clave }: { clave: ClaveDePrecursor }) {
@@ -27,67 +19,26 @@ function Animado({ clave }: { clave: ClaveDePrecursor }) {
 }
 
 /**
- * El cuadro de honor de la oficina: un cuadrito por cada precursor (Doña
- * Tina, Tinín, DogTi y CatTi), colgado como en una pared. Tocándolo se abre
- * chico, con su animación de siempre, lo que hacía, cuánto trabajó y quién
- * sigue con lo suyo.
+ * Los cuadros de los precursores (Doña Tina, Tinín, DogTi y CatTi) cuelgan en
+ * la pared de la oficina, dentro del dibujo (Ivan, 15/12/2026: «la idea es que
+ * los cuadros estén dentro de la oficina, colgados»; lib/escuadron/escena.ts,
+ * CUADROS). Tocando uno se abre esto, chico: su animación de siempre, lo que
+ * hacía, cuánto trabajó y quién sigue con lo suyo.
  */
-export default function CuadroDeHonor() {
-  const { t } = useTranslation()
-  const [abierto, setAbierto] = useState<Precursor | null>(null)
-  const botones = useRef<Record<string, HTMLButtonElement | null>>({})
-
-  const cerrar = () => {
-    const antes = abierto?.clave
-    setAbierto(null)
-    if (antes) setTimeout(() => botones.current[antes]?.focus(), 0)
-  }
-
-  return (
-    <section aria-labelledby="cuadro-de-honor">
-      <h2 id="cuadro-de-honor" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-        {t('escuadron.cuadroDeHonor', 'Cuadro de honor')}
-      </h2>
-      <p className="mb-3 text-xs text-slate-600 dark:text-slate-400">
-        {t('escuadron.cuadroDeHonorBajada', 'Los precursores: los primeros agentes de Core Tienda. Lo suyo lo siguen Valentina, Lucía y Ramiro.')}
-      </p>
-      <ul className="flex flex-wrap gap-5">
-        {PRECURSORES.map(p => (
-          <li key={p.clave}>
-            <button type="button" ref={el => { botones.current[p.clave] = el }} onClick={() => setAbierto(p)}
-              aria-label={t('escuadron.verPrecursor', 'Ver a {{nombre}}', { nombre: p.nombre })}
-              className="group flex flex-col items-center gap-1.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900">
-              {/* El marco: madera, con el clavo arriba. */}
-              <span className="relative">
-                <span aria-hidden className="absolute -top-2 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-slate-500" />
-                <span className="flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-sm border-[5px] border-amber-800 bg-amber-50 shadow-md transition group-hover:-rotate-2 group-hover:shadow-lg dark:border-amber-700 dark:bg-slate-800">
-                  <Carita clave={p.clave} />
-                </span>
-              </span>
-              {/* La plaquita dorada. */}
-              <span className="rounded-sm bg-amber-200 px-1.5 py-px text-[11px] font-semibold text-amber-950 shadow-sm dark:bg-amber-300">
-                {p.nombre}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {abierto && <PrecursorAbierto precursor={abierto} onCerrar={cerrar} />}
-    </section>
-  )
-}
-
-function PrecursorAbierto({ precursor: p, onCerrar }: { precursor: Precursor; onCerrar: () => void }) {
+export function PrecursorAbierto({ clave, onCerrar }: { clave: string; onCerrar: () => void }) {
   const { t } = useTranslation()
   const marco = useRef<HTMLDivElement>(null)
+  const p = PRECURSORES.find(x => x.clave === clave)
 
   useEffect(() => {
+    const antes = document.activeElement as HTMLElement | null
     marco.current?.focus()
     const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') onCerrar() }
     window.addEventListener('keydown', alTeclear)
-    return () => window.removeEventListener('keydown', alTeclear)
+    return () => { window.removeEventListener('keydown', alTeclear); antes?.focus?.() }
   }, [onCerrar])
 
+  if (!p) return null
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4 animate-fade-in"
       onMouseDown={e => { if (e.target === e.currentTarget) onCerrar() }}>
@@ -109,5 +60,29 @@ function PrecursorAbierto({ precursor: p, onCerrar }: { precursor: Precursor; on
       </div>
     </div>,
     document.body,
+  )
+}
+
+/**
+ * Para el teclado y el lector de pantalla (el dibujo no se recorre con Tab):
+ * los mismos cuadros como botones, que se ven solo cuando tienen el foco.
+ */
+export default function CuadrosParaElTeclado({ onAbrir }: { onAbrir: (clave: string) => void }) {
+  const { t } = useTranslation()
+  return (
+    <nav aria-label={t('escuadron.cuadroDeHonor', 'Cuadro de honor')} className="sr-only focus-within:not-sr-only">
+      <p className="text-xs text-slate-600 dark:text-slate-400">
+        {t('escuadron.cuadrosEnLaPared', 'En la pared, los cuadros de los precursores:')}
+      </p>
+      <ul className="mt-1 flex flex-wrap gap-2">
+        {PRECURSORES.map(p => (
+          <li key={p.clave}>
+            <button type="button" onClick={() => onAbrir(p.clave)} className="btn-secondary min-h-[36px] text-xs">
+              {t('escuadron.verPrecursor', 'Ver a {{nombre}}', { nombre: p.nombre })}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
   )
 }

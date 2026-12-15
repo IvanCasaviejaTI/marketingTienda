@@ -11,7 +11,7 @@ import {
   paletaDe, paletaDeLoQueTiene, shade,
 } from './arte'
 import {
-  ALTO, ANCHO, ARCHIVO, PIZARRA, PASEOS, VELOCIDAD, enMovimiento, esDeNoche, esHoraDeAlmorzar, escritorioDe, largoDelCamino, minutosEnMontevideo,
+  ALTO, ANCHO, ARCHIVO, CUADROS, PIZARRA, PRECURSOR, PASEOS, VELOCIDAD, enMovimiento, esDeNoche, esHoraDeAlmorzar, escritorioDe, largoDelCamino, minutosEnMontevideo,
   leTocaHablar, pintarOficina, pintarRetrato, quienEstaEn, ubicar,
   type EnLaOficina, type Lugar,
 } from './escena'
@@ -183,7 +183,8 @@ for (const [nombre, gente] of escenarios) {
   let cajas: ReturnType<typeof pintarOficina> = []
   try { cajas = pintarOficina(l, gente, { t: 1234, noche: false }) } catch (e) { tiro = String(e) }
   ok(`${nombre}: se dibuja sin tirar`, !tiro, tiro)
-  igual(`${nombre}: ocho cajas, una por integrante, la biblioteca y el pizarrón`, cajas.map(c => c.clave).sort(), [ARCHIVO, PIZARRA, ...CLAVES].sort())
+  igual(`${nombre}: una caja por integrante, la biblioteca, el pizarrón y los cuatro cuadros`, cajas.map(c => c.clave).sort(),
+    [ARCHIVO, PIZARRA, ...CUADROS.map(c => PRECURSOR + c.clave), ...CLAVES].sort())
   const afuera = cajas.filter(c => c.x < 0 || c.y < 0 || c.x + c.w > ANCHO || c.y + c.h > ALTO)
   ok(`${nombre}: todos adentro del dibujo`, afuera.length === 0, JSON.stringify(afuera))
   const mal = cajas.filter(c => quienEstaEn(cajas, c.x + Math.floor(c.w / 2), c.y + Math.floor(c.h / 2)) !== c.clave)
@@ -633,6 +634,15 @@ async function laLecturaDeLaRespuesta() {
 }
 
 console.log('El cuadro de honor (los precursores)')
+{
+  const l = new Lienzo(ANCHO, ALTO)
+  const cajas = pintarOficina(l, HOY, { t: 0, noche: false })
+  for (const c of CUADROS) {
+    igual(`el cuadro de ${c.clave} cuelga en la pared y se toca`, quienEstaEn(cajas, c.x + 5, c.y + 6), PRECURSOR + c.clave)
+    ok(`…el de ${c.clave}, arriba del zócalo`, c.y + 14 <= 34)
+  }
+  ok('los cuadros no se pisan entre sí', CUADROS.every((a, i) => CUADROS.every((b, j) => i === j || Math.abs(a.x - b.x) >= 12 || Math.abs(a.y - b.y) >= 14)))
+}
 igual('los cuatro, en orden', PRECURSORES.map(p => p.nombre), ['Doña Tina', 'Tinín', 'DogTi', 'CatTi'])
 igual('cada uno con quien sigue lo suyo', PRECURSORES.map(p => p.heredo.nombre), ['Valentina', 'Lucía', 'Valentina', 'Ramiro'])
 ok('quien lo sigue es del Escuadrón', PRECURSORES.every(p => CLAVES.includes(p.heredo.clave)))

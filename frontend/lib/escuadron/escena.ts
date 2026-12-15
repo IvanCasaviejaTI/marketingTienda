@@ -352,6 +352,49 @@ const VENTANA_ALTO = 27
 const LECHUZA_EN = { x: 88, y: 4 }
 const CAFETERA_EN = { x: 306, y: 20 }
 
+/**
+ * Los cuadros de los precursores, colgados en la pared (Ivan, 15/12/2026: «la
+ * idea es que los cuadros estén dentro de la oficina, colgados»): Doña Tina,
+ * Tinín, DogTi y CatTi, los primeros agentes. Dos entre la ventana y la
+ * lechuza y dos arriba de la planta. Se tocan y se abren (lib/escuadron/precursores.ts).
+ */
+export const PRECURSOR = '#precursor:'
+export const CUADROS: readonly { clave: 'dona_tina' | 'tinin' | 'dogti' | 'catti'; x: number; y: number }[] = [
+  { clave: 'dona_tina', x: 62, y: 8 },
+  { clave: 'tinin', x: 75, y: 8 },
+  { clave: 'dogti', x: 188, y: 8 },
+  { clave: 'catti', x: 201, y: 8 },
+]
+const CUADRO_ANCHO = 12
+const CUADRO_ALTO = 14
+// Las caras llenan el cuadro (Ivan: «el gato está bien pero el resto están re chiquitos»): 10×10 cada una.
+const CARA_ROBOT = ['oooooooooo', 'oggggggggo', 'ogwwggwwgo', 'ogwwggwwgo', 'oggggggggo', 'oggmmmmggo', 'oggggggggo', 'oooooooooo']
+const ROBOT = { o: '#3730a3', g: '#818cf8', w: '#f8fafc', m: '#3730a3' }
+const CARITAS: Record<string, { grilla: Grilla; paleta: Paleta }> = {
+  // Doña Tina, con su moño.
+  dona_tina: { grilla: ['..pp..pp..', '...pppp...', ...CARA_ROBOT], paleta: { ...ROBOT, p: '#f472b6' } },
+  // Tinín, con su gorrita.
+  tinin: { grilla: ['..aaaaaa..', '.aaaaaaaaa', ...CARA_ROBOT], paleta: { ...ROBOT, a: '#f59e0b' } },
+  // DogTi, el perro.
+  dogti: {
+    grilla: ['dd......dd', 'dddbbbbddd', '.dbbbbbbd.', '.bbebbebb.', '.bbbbbbbb.', '.bbbnnbbb.', '..bbnnbb..', '...bttb...', '....tt....', '..........'],
+    paleta: { d: '#6b4226', b: '#b07a4a', e: '#1f1a17', n: '#1f1a17', t: '#f472b6' },
+  },
+  // CatTi, la gata.
+  catti: {
+    grilla: ['k........k', 'kk......kk', 'kkk....kkk', 'kkkkkkkkkk', 'kvekkkkvek', 'kkkkkkkkkk', 'kkkknnkkkk', '.kkkkkkkk.', '..kkkkkk..', '..........'],
+    paleta: { k: '#a78bfa', v: '#34d399', e: '#1f1a17', n: '#f472b6' },
+  },
+}
+
+function cuadroColgado(l: Lienzo, clave: string, x: number, y: number): void {
+  l.rect(x + CUADRO_ANCHO / 2 - 1, y - 2, 2, 2, '#5b4636')   // el clavo
+  l.marco(x, y, CUADRO_ANCHO, CUADRO_ALTO, '#6b4226', '#f4ead8')
+  const cara = CARITAS[clave]
+  if (cara) l.sprite(cara.grilla, cara.paleta, x + 1, y + 1)
+  l.rect(x + 2, y + CUADRO_ALTO - 2, CUADRO_ANCHO - 4, 1, '#d6b46a')   // la plaquita dorada
+}
+
 function vidrioDe(v: { x: number; y: number }): Rect {
   return { x: v.x + 3, y: v.y + 3, w: VENTANA_ANCHO - 6, h: VENTANA_ALTO - 6 }
 }
@@ -398,6 +441,7 @@ function fondoFijo(l: Lienzo, noche: boolean): void {
   biblioteca(l, BIBLIOTECA.x, BIBLIOTECA.y)
   placaDelArchivo(l)
   pizarron(l, PIZARRON.x, PIZARRON.y)
+  for (const c of CUADROS) cuadroColgado(l, c.clave, c.x, c.y)
   cafetera(l, CAFETERA_EN.x, CAFETERA_EN.y)
   alfombra(l, 262, 142, 82, 54)
   planta(l, 196, 30, true)
@@ -1176,6 +1220,8 @@ export type Opciones = {
   archivoResaltado?: boolean
   /** El mouse (o el foco) sobre el pizarrón: se marca. */
   pizarraResaltada?: boolean
+  /** El cuadro de un precursor con el mouse encima (su clave: «dona_tina»…): se marca. */
+  cuadroResaltado?: string | null
   /** Con quién se está hablando: lleva la flechita y el nombre. */
   elegido?: string | null
   /** Sobre quién está el mouse (o el foco de la lista): lleva el nombre. */
@@ -1207,6 +1253,8 @@ export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op
     { clave: ARCHIVO, x: BIBLIOTECA.x - 1, y: BIBLIOTECA.y - 10, w: BIBLIOTECA.w + 2, h: BIBLIOTECA.h + 11 },
     // El pizarrón, con la bandeja de los marcadores.
     { clave: PIZARRA, x: PIZARRON.x - 1, y: PIZARRON.y - 1, w: PIZARRON.w + 2, h: PIZARRON.h + 4 },
+    // Los cuadros de los precursores.
+    ...CUADROS.map(c => ({ clave: PRECURSOR + c.clave, x: c.x - 1, y: c.y - 2, w: CUADRO_ANCHO + 2, h: CUADRO_ALTO + 3 })),
   ]
 
   // Los escritorios de todos, ocupados o no, con sus sillas.
@@ -1264,6 +1312,14 @@ export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op
     l.rect(x - 2, y + h, w + 4, 1, C.elegido)
     l.rect(x - 2, y - 11, 1, h + 12, C.elegido)
     l.rect(x + w + 1, y - 11, 1, h + 12, C.elegido)
+  }
+  // El cuadro de un precursor marcado: el mismo borde amarillo.
+  const cuadro = CUADROS.find(c => c.clave === op.cuadroResaltado)
+  if (cuadro) {
+    l.rect(cuadro.x - 1, cuadro.y - 1, CUADRO_ANCHO + 2, 1, C.elegido)
+    l.rect(cuadro.x - 1, cuadro.y + CUADRO_ALTO, CUADRO_ANCHO + 2, 1, C.elegido)
+    l.rect(cuadro.x - 1, cuadro.y - 1, 1, CUADRO_ALTO + 2, C.elegido)
+    l.rect(cuadro.x + CUADRO_ANCHO, cuadro.y - 1, 1, CUADRO_ALTO + 2, C.elegido)
   }
   // El pizarrón marcado: el mismo borde amarillo.
   if (op.pizarraResaltada) {
