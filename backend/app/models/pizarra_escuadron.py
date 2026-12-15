@@ -21,6 +21,8 @@ LADOS = ("pedido", "plan")
 # Ivan decide A PRUEBAS / A PRODUCCIÓN / NO) → hecho; o descartado. Lo demás de la pizarra usa
 # anotado, en_curso y hecho.
 ESTADOS = ("anotado", "plan_listo", "aprobado", "en_curso", "para_ivan", "hecho", "descartado")
+# La decisión de Ivan sobre un pedido hecho (0117), con un botón en su tarjeta.
+DECISIONES = ("a_pruebas", "a_produccion", "no")
 
 
 class PizarraEscuadron(Base):
@@ -47,3 +49,10 @@ class PizarraEscuadron(Base):
     aprobado_por_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     aprobado_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     respuesta: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # La decisión de Ivan (0117): qué decidió, quién (siempre él) y cuándo; cuándo la hizo el
+    # Escuadrón y qué pasó («Está en pruebas…», «Publicado…» o por qué no se pudo).
+    decision: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    decision_por_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    decision_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_hecha_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_nota: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")

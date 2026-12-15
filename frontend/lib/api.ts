@@ -3196,7 +3196,13 @@ export const escuadronApi = {
   /** Quien pidió el cambio (o un admin) aprueba el plan del Escuadrón o pide cambiarle algo. */
   responderPlan: (id: number, ok: boolean, comentario = "") =>
     api.post<EnLaPizarra>(`/escuadron/pizarra/${id}/respuesta`, { ok, comentario }, ESPERA),
+  /** Ivan decide un pedido hecho (0117): A PRUEBAS, A PRODUCCIÓN o NO. Lo hace el Escuadrón. */
+  decidir: (id: number, decision: DecisionDeIvan) =>
+    api.post<EnLaPizarra>(`/escuadron/pizarra/${id}/decision`, { decision }, ESPERA),
 };
+
+/** Lo que Ivan decide de un pedido hecho (0117). */
+export type DecisionDeIvan = "a_pruebas" | "a_produccion" | "no";
 
 /** Cómo va algo de la pizarra. */
 export type EstadoEnLaPizarra =
@@ -3222,6 +3228,13 @@ export interface EnLaPizarra {
   es_pedido_de_cambio?: boolean;
   /** Si quien mira puede aprobar el plan (lo pidió o es admin, y el plan está listo). */
   puede_responder?: boolean;
+  /** La decisión de Ivan (0117): pendiente hasta que la hace el Escuadrón, y lo que pasó. */
+  decision?: DecisionDeIvan | null;
+  decision_at?: string | null;
+  decision_pendiente?: boolean;
+  decision_nota?: string;
+  /** Si quien mira es Ivan y el cambio está hecho: ve los botones. */
+  puede_decidir?: boolean;
 }
 
 /** La pizarra: lo que nos pidieron y el plan (lo en curso primero). */

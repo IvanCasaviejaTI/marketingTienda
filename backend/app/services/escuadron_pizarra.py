@@ -7,9 +7,12 @@ equipo de Tienda (escuadron_archivo.ve_correos).
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from sqlalchemy import case, select
 
-from app.models.pizarra_escuadron import ESTADOS, LADOS, PizarraEscuadron
+from app.core.config import settings
+from app.models.pizarra_escuadron import DECISIONES, ESTADOS, LADOS, PizarraEscuadron
 
 MAX_TITULO = 200
 MAX_DETALLE = 2000
@@ -33,6 +36,18 @@ def puede_responder(fila: PizarraEscuadron, usuario) -> bool:
     return fila.pedido_por_id == getattr(usuario, "id", None) or es_admin(usuario)
 
 
+def es_quien_publica(usuario) -> bool:
+    """Si es Ivan, el único que decide qué se publica (settings.QUIEN_PUBLICA_ID, y superadmin). Pura."""
+    return (usuario is not None and bool(getattr(usuario, "is_superuser", False))
+            and getattr(usuario, "id", None) == settings.QUIEN_PUBLICA_ID)
+
+
+def puede_decidir(fila: PizarraEscuadron, usuario) -> bool:
+    """Si esa persona puede decidir A PRUEBAS / A PRODUCCIÓN / NO: solo Ivan, y solo con el cambio
+    hecho (para_ivan, con su PR). Mientras el Escuadrón no lo hizo, puede cambiar de idea. Pura."""
+    return fila.estado == "para_ivan" and bool(getattr(fila, "pr", "") or "") and es_quien_publica(usuario)
+
+
 def como_json(fila: PizarraEscuadron, ve_nombres: bool, usuario=None) -> dict:
     return {
         "id": fila.id, "lado": fila.lado, "titulo": fila.titulo, "detalle": fila.detalle or "",
@@ -45,6 +60,12 @@ def como_json(fila: PizarraEscuadron, ve_nombres: bool, usuario=None) -> dict:
         "respuesta": getattr(fila, "respuesta", "") or "",
         "es_pedido_de_cambio": getattr(fila, "pedido_por_id", None) is not None,
         "puede_responder": puede_responder(fila, usuario),
+        # La decisión de Ivan (0117): pendiente hasta que el Escuadrón la hace.
+        "decision": getattr(fila, "decision", None),
+        "decision_at": fila.decision_at.isoformat() if getattr(fila, "decision_at", None) else None,
+        "decision_pendiente": bool(getattr(fila, "decision", None)) and getattr(fila, "decision_hecha_at", None) is None,
+        "decision_nota": getattr(fila, "decision_nota", "") or "",
+        "puede_decidir": puede_decidir(fila, usuario),
     }
 
 
@@ -81,6 +102,21 @@ async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
     if fila is None:
         return None
     antes = fila.estado
+    # El Escuadrón cuenta qué pasó con la decisión de Ivan (0117): «hecha» (y el estado que sigue)
+    # o «no_se_pudo» (la decisión se borra: los botones vuelven, con el porqué en la nota).
+    resultado = campos.get("decision_resultado")
+    if resultado is not None:
+        if resultado not in ("hecha", "no_se_pudo"):
+            raise ValueError("el resultado de la decisión es hecha o no_se_pudo")
+        if not getattr(fila, "decision", None):
+            raise ValueError("ese pedido no tiene una decisión de Ivan para hacer")
+        fila.decision_nota = str(campos.get("decision_nota") or "").strip()[:MAX_NOTA]
+        if resultado == "hecha":
+            fila.decision_hecha_at = datetime.now(timezone.utc)
+        else:
+            fila.decision = None
+            fila.decision_at = None
+            fila.decision_hecha_at = None
     if campos.get("estado") is not None:
         if campos["estado"] not in ESTADOS:
             raise ValueError("ese estado no existe en la pizarra")
@@ -104,7 +140,12 @@ async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
     await db.flush()
     await db.refresh(fila)
     if fila.estado != antes and fila.pedido_por_id:
-        await _avisar_a_quien_pidio(db, fila)
+        # Si lo hizo por una decisión de Ivan, a él le llega la nota (abajo), no el paso.
+        await _avisar_a_quien_pidio(db, fila, salvo=fila.decision_por_id if resultado is not None else None)
+    if resultado is not None and fila.decision_por_id:
+        # A Ivan le llega a la campanita qué pasó con lo que decidió.
+        db.add(_aviso(fila.decision_por_id, f"«{fila.titulo}»: {fila.decision_nota or 'listo.'}", fila.id))
+        await db.flush()
     return fila
 
 
@@ -114,6 +155,7 @@ async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
 
 MAX_PLAN = 6000
 MAX_RESPUESTA = 1000
+MAX_NOTA = 300
 AVISO = "pedido_escuadron"
 
 # Lo que le llega a quien lo pidió (la campanita, y el mail si lo tiene prendido) en cada paso.
@@ -131,11 +173,21 @@ def _aviso(user_id: int, mensaje: str, fila_id: int):
     return Notificacion(user_id=user_id, tipo=AVISO, mensaje=mensaje[:1000], origen_tipo=AVISO, origen_ref=str(fila_id))
 
 
-async def _avisar_a_quien_pidio(db, fila: PizarraEscuadron) -> None:
+# A Ivan, cuando un pedido hecho espera su decisión (0117).
+PARA_DECIDIR = ("«{t}» está hecho y espera tu decisión: en la pizarra de la oficina, A pruebas, A producción "
+                "o No.")
+
+
+async def _avisar_a_quien_pidio(db, fila: PizarraEscuadron, salvo: int | None = None) -> None:
+    from app.models.user import User
     texto = _PASOS.get(fila.estado)
-    if texto and fila.pedido_por_id:
+    ivan = settings.QUIEN_PUBLICA_ID
+    if (texto and fila.pedido_por_id and fila.pedido_por_id != salvo
+            and not (fila.estado == "para_ivan" and fila.pedido_por_id == ivan)):
         db.add(_aviso(fila.pedido_por_id, texto.format(t=fila.titulo), fila.id))
-        await db.flush()
+    if fila.estado == "para_ivan" and await db.get(User, ivan) is not None:
+        db.add(_aviso(ivan, PARA_DECIDIR.format(t=fila.titulo), fila.id))
+    await db.flush()
 
 
 async def _avisar_a_los_superadmin(db, mensaje: str, fila_id: int, salvo: int | None = None) -> None:
@@ -172,7 +224,6 @@ async def responder_plan(db, fila_id: int, usuario, ok: bool, comentario: str = 
         return None
     if not puede_responder(fila, usuario):
         raise PermissionError("Ese plan no espera tu respuesta.")
-    from datetime import datetime, timezone
     nombre = getattr(usuario, "full_name", None) or "Un admin"
     if ok:
         fila.estado = "aprobado"
@@ -187,4 +238,35 @@ async def responder_plan(db, fila_id: int, usuario, ok: bool, comentario: str = 
     await db.flush()
     await db.refresh(fila)
     await _avisar_a_los_superadmin(db, aviso, fila.id, salvo=usuario.id)
+    return fila
+
+
+# ---------------------------------------------------------------------------
+# La decisión de Ivan (0117): A PRUEBAS, A PRODUCCIÓN o NO, con un botón
+# ---------------------------------------------------------------------------
+
+DICHO = {"a_pruebas": "A pruebas", "a_produccion": "A producción", "no": "No"}
+
+
+async def decidir(db, fila_id: int, usuario, decision: str) -> PizarraEscuadron | None:
+    """Ivan decide qué pasa con un pedido hecho (Ivan, 15/12/2026: «tendría que haber un lugar para
+    que yo dé el ok o no»). Queda pendiente hasta que el Escuadrón lo hace (la rutina de los pedidos,
+    skill pedidos-de-cambios): sube a pruebas, publica o descarta, y cuenta qué pasó."""
+    if decision not in DECISIONES:
+        raise ValueError("la decisión es a_pruebas, a_produccion o no")
+    fila = await db.get(PizarraEscuadron, fila_id)
+    if fila is None:
+        return None
+    if not puede_decidir(fila, usuario):
+        raise PermissionError("Esto lo decide Ivan, cuando el cambio está hecho.")
+    fila.decision = decision
+    fila.decision_por_id = usuario.id
+    fila.decision_at = datetime.now(timezone.utc)
+    fila.decision_hecha_at = None
+    fila.decision_nota = ""
+    await db.flush()
+    await db.refresh(fila)
+    if fila.pedido_por_id and fila.pedido_por_id != usuario.id:
+        db.add(_aviso(fila.pedido_por_id, f"Ivan decidió «{DICHO[decision]}» para tu pedido «{fila.titulo}».", fila.id))
+        await db.flush()
     return fila
