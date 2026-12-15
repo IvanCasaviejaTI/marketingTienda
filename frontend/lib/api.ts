@@ -3083,12 +3083,58 @@ export interface IntegranteEnLaOficina {
   hasta: string | null;
   /** Si lo avisó el agente (si no, es lo de siempre: en pausa o descansando). */
   avisado: boolean;
+  /** Lo que dejó terminado hoy en su escritorio (la carpeta), con dónde verlo. */
+  entrega?: { titulo: string; enlace: string; en: string } | null;
+  /** Algo que le salió mal (el cartel rojo), de los últimos días. */
+  alerta?: { texto: string; en: string } | null;
 }
 
 /** La oficina: los ocho y si se les puede hablar (el tope del día y cuántas van). */
 export interface LaOficina {
   integrantes: IntegranteEnLaOficina[];
   chat: { activo: boolean; tope_por_dia: number; usados_hoy: number; busqueda_web: boolean };
+  /** De 13 a 14 de Montevideo: están almorzando. */
+  almuerzo?: boolean;
+  /** Cuántas cosas hay en el archivo (la biblioteca). */
+  archivo_total?: number;
+}
+
+/** Lo que guarda el archivo del Escuadrón: un PR, un commit o un mail. */
+export type TipoDelArchivo = "pr" | "commit" | "correo";
+
+/** Una cosa del archivo (la biblioteca de la oficina, 14/12/2026). */
+export interface CosaDelArchivo {
+  clave: string;
+  tipo: TipoDelArchivo;
+  titulo: string;
+  fecha: string | null;
+  url: string;
+  /** Las claves del Escuadrón que la hicieron (sofia, bruno…). */
+  autores: string[];
+  /** De un PR: «abierto», «publicado» o «cerrado». */
+  estado: string;
+  /** El PR al que pertenece (un commit, un mail). */
+  pr: number | null;
+  /** El principio del texto, sin formato. */
+  resumen: string;
+}
+
+/** Una página del archivo, con cuántos hay de cada cosa. */
+export interface PaginaDelArchivo {
+  items: CosaDelArchivo[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  /** Cuándo se puso al día con GitHub y el correo por última vez. */
+  al_dia: string | null;
+  resumen: { prs: number; publicados: number; correos: number; cambios: number };
+}
+
+/** Una cosa del archivo entera: el texto y, si es un PR, sus commits y sus mails. */
+export interface CosaDelArchivoEntera extends CosaDelArchivo {
+  texto: string;
+  commits?: CosaDelArchivo[];
+  correos?: CosaDelArchivo[];
 }
 
 /** Lo que viaja con cada cosa que se le escribe a un integrante. */
@@ -3104,6 +3150,11 @@ export interface PedidoAlIntegrante {
  */
 export const escuadronApi = {
   ver: () => api.get<LaOficina>("/escuadron", ESPERA),
+  /** El archivo (la biblioteca): la primera vez del rato se pone al día con GitHub, por eso espera más. */
+  archivo: (params: { tipo?: TipoDelArchivo | "todo"; q?: string; pagina?: number }) =>
+    api.get<PaginaDelArchivo>("/escuadron/archivo", { params, timeout: 45_000 }),
+  cosaDelArchivo: (clave: string) =>
+    api.get<CosaDelArchivoEntera>("/escuadron/archivo/item", { params: { clave }, ...ESPERA }),
   hablar: (agente: string, cuerpo: PedidoAlIntegrante, signal?: AbortSignal) =>
     fetchConSesion(`/escuadron/${encodeURIComponent(agente)}/hablar`, {
       method: "POST",

@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lienzo } from '@/lib/escuadron/pintor'
-import { ALTO, ANCHO, esDeNoche, pintarOficina, quienEstaEn, type Caja, type EnLaOficina } from '@/lib/escuadron/escena'
+import {
+  ALTO, ANCHO, ARCHIVO, esDeNoche, esHoraDeAlmorzar, minutosEnMontevideo, pintarOficina, quienEstaEn, type Caja, type EnLaOficina,
+} from '@/lib/escuadron/escena'
 
 /**
  * Un cuadro cada 33 ms (30 por segundo): los que caminan avanzan un pixel por
@@ -28,8 +30,13 @@ function prefiereQuieto(): boolean {
  * oculta no dibuja (requestAnimationFrame se frena solo) y si la persona
  * prefiere menos movimiento, queda quieta (cada uno en su lugar).
  *
+ * El micromundo (14/12/2026): de 13 a 14 de Montevideo almuerzan, el reloj de
+ * la pared marca la hora de acá, lo que entregaron queda en su escritorio y la
+ * biblioteca se toca para abrir el archivo del Escuadrón (`onArchivo`).
+ *
  * Para el lector de pantalla y el teclado está la lista de la página (con un
- * botón por integrante): el dibujo es una imagen con su descripción.
+ * botón por integrante y otro para el archivo): el dibujo es una imagen con
+ * su descripción.
  */
 export default function OficinaPixel({
   integrantes,
@@ -38,6 +45,7 @@ export default function OficinaPixel({
   descripcion,
   onElegir,
   onResaltar,
+  onArchivo,
 }: {
   integrantes: EnLaOficina[]
   /** Con quién se está hablando. */
@@ -48,6 +56,8 @@ export default function OficinaPixel({
   descripcion: string
   onElegir: (clave: string) => void
   onResaltar: (clave: string | null) => void
+  /** Se tocó la biblioteca: abrir el archivo. */
+  onArchivo: () => void
 }) {
   const { t } = useTranslation()
   const marcoRef = useRef<HTMLDivElement>(null)
@@ -91,12 +101,18 @@ export default function OficinaPixel({
 
     const dibujar = (ahora: number) => {
       const cuadro = quieto ? 0 : Math.floor(ahora / CUADRO_MS)
-      const noche = esDeNoche(new Date())
-      const clave = `${cuadro}|${version.current}|${noche}`
+      const momento = new Date()
+      const noche = esDeNoche(momento)
+      const almuerzo = esHoraDeAlmorzar(momento)
+      const minutos = minutosEnMontevideo(momento)
+      const clave = `${cuadro}|${version.current}|${noche}|${minutos}`
       if (clave !== ultimo) {
         ultimo = clave
         const d = datos.current
-        cajasRef.current = pintarOficina(lienzo, d.integrantes, { t: cuadro * CUADRO_MS, noche, elegido: d.elegido, resaltado: d.resaltado })
+        cajasRef.current = pintarOficina(lienzo, d.integrantes, {
+          t: cuadro * CUADRO_MS, noche, almuerzo, minutos, elegido: d.elegido,
+          resaltado: d.resaltado === ARCHIVO ? null : d.resaltado, archivoResaltado: d.resaltado === ARCHIVO,
+        })
         imagen.data.set(lienzo.datos)
         ctx.putImageData(imagen, 0, 0)
       }
@@ -123,12 +139,14 @@ export default function OficinaPixel({
         height={ALTO}
         role="img"
         aria-label={descripcion}
-        title={encima ? t('escuadron.tocaParaHablar', 'Tocá para hablarle') : undefined}
+        title={encima === ARCHIVO
+          ? t('escuadron.tocaElArchivo', 'Tocá para abrir el archivo')
+          : encima ? t('escuadron.tocaParaHablar', 'Tocá para hablarle') : undefined}
         onPointerMove={e => {
           const quien = aQuien(e)
           if (quien !== encima) {
             setEncima(quien)
-            onResaltar(quien)
+            onResaltar(quien === ARCHIVO ? null : quien)
           }
         }}
         onPointerLeave={() => {
@@ -137,7 +155,8 @@ export default function OficinaPixel({
         }}
         onClick={e => {
           const quien = aQuien(e)
-          if (quien) onElegir(quien)
+          if (quien === ARCHIVO) onArchivo()
+          else if (quien) onElegir(quien)
         }}
         className={`block rounded-xl border border-slate-200 shadow-sm dark:border-white/10 ${encima ? 'cursor-pointer' : 'cursor-default'}`}
         style={{

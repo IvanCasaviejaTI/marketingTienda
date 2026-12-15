@@ -1,0 +1,368 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import ReactMarkdown, { type Components } from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import { ArrowLeft, ExternalLink, GitCommitHorizontal, GitPullRequest, Library, Mail, Search, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import RetratoPixel from '@/components/escuadron/RetratoPixel'
+import { escuadronApi, type CosaDelArchivo, type CosaDelArchivoEntera, type PaginaDelArchivo, type TipoDelArchivo } from '@/lib/api'
+import { enlaceSeguro, estadoDelPr, faltan, fechaCorta, haceCuanto, imagenPermitida } from '@/lib/escuadron/archivo'
+import { extractErrorDetail } from '@/lib/errors'
+
+type Filtro = TipoDelArchivo | 'todo'
+
+const ICONO: Record<TipoDelArchivo, typeof GitPullRequest> = { pr: GitPullRequest, commit: GitCommitHorizontal, correo: Mail }
+
+const CHIP: Record<string, string> = {
+  publicado: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
+  abierto: 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-300',
+  cerrado: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
+}
+
+/** El texto de un PR o de un mail, con su formato; nada de HTML, y las imágenes solo las del cuaderno. */
+const PERMITIDOS = [
+  'p', 'strong', 'em', 'del', 'ul', 'ol', 'li', 'a', 'br', 'code', 'pre', 'blockquote', 'hr', 'img',
+  'h1', 'h2', 'h3', 'h4', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
+]
+
+const COMPONENTES: Components = {
+  a: ({ href, children }) => {
+    const url = enlaceSeguro(href)
+    if (!url) return <span>{children}</span>
+    return (
+      <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800 dark:text-brand-300">
+        {children}
+      </a>
+    )
+  },
+  img: ({ src, alt }) => {
+    const fuente = typeof src === 'string' ? src : ''
+    if (!imagenPermitida(fuente)) {
+      const url = enlaceSeguro(fuente)
+      return url ? <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="text-brand-700 underline dark:text-brand-300">{alt || url}</a> : null
+    }
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={fuente} alt={alt ?? ''} loading="lazy" className="my-2 max-w-full rounded-lg border border-slate-200 dark:border-slate-700" />
+  },
+  h1: ({ children }) => <h3 className="mb-2 mt-4 text-base font-semibold text-slate-900 first:mt-0 dark:text-slate-100">{children}</h3>,
+  h2: ({ children }) => <h3 className="mb-2 mt-4 text-base font-semibold text-slate-900 first:mt-0 dark:text-slate-100">{children}</h3>,
+  h3: ({ children }) => <h4 className="mb-1.5 mt-3 text-sm font-semibold text-slate-900 first:mt-0 dark:text-slate-100">{children}</h4>,
+  h4: ({ children }) => <h5 className="mb-1 mt-3 text-sm font-semibold text-slate-800 first:mt-0 dark:text-slate-200">{children}</h5>,
+  p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
+  ul: ({ children }) => <ul className="mb-2 list-disc space-y-0.5 pl-5 last:mb-0">{children}</ul>,
+  ol: ({ children }) => <ol className="mb-2 list-decimal space-y-0.5 pl-5 last:mb-0">{children}</ol>,
+  strong: ({ children }) => <strong className="font-semibold text-slate-900 dark:text-slate-100">{children}</strong>,
+  blockquote: ({ children }) => <blockquote className="mb-2 border-l-4 border-slate-300 pl-3 text-slate-600 dark:border-slate-600 dark:text-slate-400">{children}</blockquote>,
+  code: ({ children }) => <code className="rounded bg-slate-100 px-1 text-[13px] dark:bg-slate-800">{children}</code>,
+  pre: ({ children }) => <pre className="mb-2 overflow-x-auto rounded-lg bg-slate-100 p-3 text-[13px] dark:bg-slate-800">{children}</pre>,
+  hr: () => <hr className="my-3 border-slate-200 dark:border-slate-700" />,
+  table: ({ children }) => <div className="mb-2 overflow-x-auto"><table className="w-full border-collapse text-left text-[13px]">{children}</table></div>,
+  th: ({ children }) => <th className="border-b border-slate-300 px-2 py-1 font-semibold dark:border-slate-600">{children}</th>,
+  td: ({ children }) => <td className="border-b border-slate-200 px-2 py-1 align-top dark:border-slate-700">{children}</td>,
+}
+
+function Autores({ claves }: { claves: string[] }) {
+  if (!claves.length) return null
+  return (
+    <span className="flex shrink-0 -space-x-1" aria-hidden>
+      {claves.slice(0, 4).map(c => (
+        <span key={c} className="rounded-md ring-2 ring-white dark:ring-slate-900">
+          <RetratoPixel clave={c} tamano={22} />
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/**
+ * El archivo del Escuadrón Lechuza (14/12/2026): se abre al tocar la
+ * biblioteca de la oficina (o con el botón «El archivo»). Todo lo que hizo el
+ * Escuadrón: los cambios que propusieron (PR) y en qué quedaron, cada commit
+ * (lo que se resolvió) y los mails que mandaron. Se busca, se filtra y se abre
+ * cada cosa entera, con sus commits y sus mails si es un PR.
+ *
+ * Es un diálogo: se cierra con la X o con Escape y el foco vuelve a donde
+ * estaba (lo resuelve la página).
+ */
+export default function ArchivoDelEscuadron({ onCerrar }: { onCerrar: () => void }) {
+  const { t } = useTranslation()
+  const [filtro, setFiltro] = useState<Filtro>('todo')
+  const [buscar, setBuscar] = useState('')
+  const [q, setQ] = useState('')
+  const [pagina, setPagina] = useState<PaginaDelArchivo | null>(null)
+  const [items, setItems] = useState<CosaDelArchivo[]>([])
+  const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [abierta, setAbierta] = useState<CosaDelArchivoEntera | null>(null)
+  const [abriendo, setAbriendo] = useState<string | null>(null)
+  const pedido = useRef(0)
+  const buscarRef = useRef<HTMLInputElement>(null)
+  const cuerpoRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => { buscarRef.current?.focus() }, [])
+
+  // Escribe y, a los 300 ms sin teclear, busca.
+  useEffect(() => {
+    const espera = setTimeout(() => setQ(buscar.trim()), 300)
+    return () => clearTimeout(espera)
+  }, [buscar])
+
+  const traer = useCallback((numero: number) => {
+    const este = ++pedido.current
+    // El «cargando» se prende un instante después (no en medio del efecto que lo pide).
+    Promise.resolve()
+      .then(() => {
+        if (este !== pedido.current) return null
+        setCargando(true)
+        setError(null)
+        return escuadronApi.archivo({ tipo: filtro, q: q || undefined, pagina: numero })
+      })
+      .then(respuesta => {
+        if (!respuesta) return
+        const { data } = respuesta
+        if (este !== pedido.current) return
+        setPagina(data)
+        setItems(antes => (numero === 1 ? data.items : [...antes, ...data.items]))
+      })
+      .catch(e => {
+        if (este !== pedido.current) return
+        setError(extractErrorDetail(e, t('escuadron.archivoNoSePudo', 'No pude abrir el archivo. Probá de nuevo en un rato.')))
+      })
+      .finally(() => { if (este === pedido.current) setCargando(false) })
+  }, [filtro, q, t])
+
+  useEffect(() => { traer(1) }, [traer])
+
+  const abrir = useCallback((clave: string) => {
+    setAbriendo(clave)
+    setError(null)
+    escuadronApi.cosaDelArchivo(clave)
+      .then(({ data }) => {
+        setAbierta(data)
+        cuerpoRef.current?.scrollTo({ top: 0 })
+      })
+      .catch(e => setError(extractErrorDetail(e, t('escuadron.archivoNoSePudoAbrir', 'No pude abrir eso. Probá de nuevo.'))))
+      .finally(() => setAbriendo(null))
+  }, [t])
+
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (abierta) setAbierta(null)
+      else onCerrar()
+    }
+    window.addEventListener('keydown', alTeclear)
+    return () => window.removeEventListener('keydown', alTeclear)
+  }, [abierta, onCerrar])
+
+  const estadoDicho = (estado: string) => {
+    const como = estadoDelPr(estado)
+    if (!como) return null
+    const dicho = {
+      publicado: t('escuadron.archivoPublicado', 'Publicado'),
+      abierto: t('escuadron.archivoEsperando', 'Esperando a Ivan'),
+      cerrado: t('escuadron.archivoDescartado', 'Descartado'),
+    }[como]
+    return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${CHIP[como]}`}>{dicho}</span>
+  }
+
+  const tipoDicho = (tipo: TipoDelArchivo) => ({
+    pr: t('escuadron.archivoUnCambio', 'Cambio propuesto'),
+    commit: t('escuadron.archivoUnCommit', 'Commit'),
+    correo: t('escuadron.archivoUnCorreo', 'Correo'),
+  }[tipo])
+
+  const alDia = (() => {
+    const hace = haceCuanto(pagina?.al_dia, new Date())
+    if (!hace) return null
+    if (hace.unidad === 'recien') return t('escuadron.archivoAlDiaRecien', 'Puesto al día recién')
+    return t(`escuadron.archivoAlDia_${hace.unidad}`, {
+      minutos: 'Puesto al día hace {{n}} min', horas: 'Puesto al día hace {{n}} h', dias: 'Puesto al día hace {{n}} días',
+    }[hace.unidad], { n: hace.n })
+  })()
+
+  const FILTROS: { cual: Filtro; dicho: string; cuantos?: number }[] = [
+    { cual: 'todo', dicho: t('escuadron.archivoTodo', 'Todo') },
+    { cual: 'pr', dicho: t('escuadron.archivoCambios', 'Cambios'), cuantos: pagina?.resumen.prs },
+    { cual: 'correo', dicho: t('escuadron.archivoCorreos', 'Correos'), cuantos: pagina?.resumen.correos },
+    { cual: 'commit', dicho: t('escuadron.archivoCommits', 'Commits'), cuantos: pagina?.resumen.cambios },
+  ]
+
+  // Una función (no un componente adentro de otro): así la lista no se vuelve a armar entera en cada cambio.
+  const fila = (cosa: CosaDelArchivo) => {
+    const Icono = ICONO[cosa.tipo] ?? GitPullRequest
+    return (
+      <li key={cosa.clave}>
+        <button
+          type="button"
+          onClick={() => abrir(cosa.clave)}
+          disabled={abriendo !== null}
+          aria-busy={abriendo === cosa.clave}
+          className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-slate-50 focus-visible:bg-slate-50 disabled:cursor-wait dark:hover:bg-slate-800/60 dark:focus-visible:bg-slate-800/60"
+        >
+          <Icono size={18} className="mt-0.5 shrink-0 text-slate-500 dark:text-slate-400" aria-label={tipoDicho(cosa.tipo)} />
+          <span className="min-w-0 flex-1">
+            <span className="line-clamp-2 text-sm font-medium text-slate-900 dark:text-slate-100">{cosa.titulo}</span>
+            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+              {cosa.fecha && <span>{fechaCorta(cosa.fecha)}</span>}
+              {cosa.tipo !== 'pr' && cosa.pr ? <span>PR #{cosa.pr}</span> : null}
+              {cosa.tipo === 'pr' && estadoDicho(cosa.estado)}
+            </span>
+          </span>
+          <Autores claves={cosa.autores} />
+        </button>
+      </li>
+    )
+  }
+
+  const quedan = faltan(pagina?.total ?? 0, items.length)
+
+  return (
+    <div className="fixed inset-0 z-[40] flex items-end justify-center bg-slate-900/40 animate-fade-in md:items-center md:p-6" onMouseDown={e => { if (e.target === e.currentTarget) onCerrar() }}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titulo-del-archivo"
+        className="flex h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl dark:border-slate-700 dark:bg-slate-900 md:h-[min(46rem,calc(100vh-3rem))] md:max-w-3xl md:rounded-2xl md:pb-0"
+      >
+        <div className="flex shrink-0 items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+            <Library size={20} aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id="titulo-del-archivo" className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              {t('escuadron.archivoTitulo', 'El archivo del Escuadrón')}
+            </h2>
+            <p className="truncate text-xs text-slate-600 dark:text-slate-400">
+              {t('escuadron.archivoBajada', 'Todo lo que hicieron: los cambios que propusieron, lo que se publicó, cada commit y los mails.')}
+            </p>
+          </div>
+          <button type="button" onClick={onCerrar} aria-label={t('escuadron.archivoCerrar', 'Cerrar el archivo')} className="boton-icono">
+            <X size={18} aria-hidden />
+          </button>
+        </div>
+
+        {abierta ? (
+          <div ref={cuerpoRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            <button type="button" onClick={() => setAbierta(null)} className="btn-ghost -ml-2 mb-3 min-h-[40px] text-sm">
+              <ArrowLeft size={16} aria-hidden />
+              {t('escuadron.archivoVolver', 'Volver al archivo')}
+            </button>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              {tipoDicho(abierta.tipo)}{abierta.tipo !== 'pr' && abierta.pr ? ` · PR #${abierta.pr}` : ''}
+            </p>
+            <h3 className="mt-1 text-lg font-semibold text-slate-900 dark:text-slate-100">{abierta.titulo}</h3>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+              {abierta.fecha && <span>{fechaCorta(abierta.fecha)}</span>}
+              {abierta.tipo === 'pr' && estadoDicho(abierta.estado)}
+              <Autores claves={abierta.autores} />
+              {enlaceSeguro(abierta.url) && (
+                <a href={enlaceSeguro(abierta.url) ?? undefined} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 font-medium text-brand-700 underline underline-offset-2 dark:text-brand-300">
+                  <ExternalLink size={12} aria-hidden />
+                  {t('escuadron.archivoEnGithub', 'Ver en GitHub')}
+                </a>
+              )}
+            </div>
+            {abierta.texto ? (
+              <div className="mt-4 break-words text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml allowedElements={PERMITIDOS} unwrapDisallowed components={COMPONENTES}>
+                  {abierta.texto}
+                </ReactMarkdown>
+              </div>
+            ) : (
+              <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">{t('escuadron.archivoSinTexto', 'Esto no tiene más texto que el título.')}</p>
+            )}
+            {!!abierta.commits?.length && (
+              <section className="mt-6">
+                <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {t('escuadron.archivoLoResuelto', 'Lo que se resolvió, commit por commit')}
+                </h4>
+                <ul className="mt-1 divide-y divide-slate-100 dark:divide-slate-800">
+                  {abierta.commits.map(fila)}
+                </ul>
+              </section>
+            )}
+            {!!abierta.correos?.length && (
+              <section className="mt-6">
+                <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t('escuadron.archivoLosCorreos', 'Los mails')}</h4>
+                <ul className="mt-1 divide-y divide-slate-100 dark:divide-slate-800">
+                  {abierta.correos.map(fila)}
+                </ul>
+              </section>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="shrink-0 space-y-3 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
+              {pagina && (
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  {t('escuadron.archivoResumen', '{{prs}} cambios propuestos · {{publicados}} publicados · {{correos}} mails · {{cambios}} commits', pagina.resumen)}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('escuadron.archivoQueVer', 'Qué ver')}>
+                {FILTROS.map(f => (
+                  <button
+                    key={f.cual}
+                    type="button"
+                    aria-pressed={filtro === f.cual}
+                    onClick={() => setFiltro(f.cual)}
+                    className={`min-h-[36px] rounded-full border px-3 text-sm font-medium transition ${filtro === f.cual
+                      ? 'border-brand-600 bg-brand-600 text-white dark:border-brand-500 dark:bg-brand-500'
+                      : 'border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800'}`}
+                  >
+                    {f.dicho}{f.cuantos !== undefined ? ` · ${f.cuantos}` : ''}
+                  </button>
+                ))}
+              </div>
+              <label className="relative block">
+                <span className="sr-only">{t('escuadron.archivoBuscar', 'Buscar en el archivo')}</span>
+                <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
+                <input
+                  ref={buscarRef}
+                  type="search"
+                  value={buscar}
+                  onChange={e => setBuscar(e.target.value)}
+                  placeholder={t('escuadron.archivoBuscarEjemplo', 'Buscar: campanita, precios, Ta-Ta…')}
+                  className="input pl-9"
+                />
+              </label>
+            </div>
+
+            <div ref={cuerpoRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-2" aria-busy={cargando}>
+              {error && (
+                <div className="m-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+                  <span>{error}</span>
+                  <button type="button" onClick={() => traer(1)} className="btn-secondary min-h-[36px] text-sm">{t('escuadron.reintentar', 'Probar de nuevo')}</button>
+                </div>
+              )}
+              {!error && !cargando && items.length === 0 && (
+                <p className="px-3 py-8 text-center text-sm text-slate-600 dark:text-slate-400">
+                  {q
+                    ? t('escuadron.archivoNadaConEso', 'No encontré nada con «{{q}}».', { q })
+                    : t('escuadron.archivoVacio', 'Todavía no hay nada guardado acá. Lo que haga el Escuadrón (cada cambio, cada commit, cada mail) va a ir apareciendo solo.')}
+                </p>
+              )}
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {items.map(fila)}
+              </ul>
+              {cargando && (
+                <div className="space-y-2 px-3 py-3" aria-hidden>
+                  {[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none dark:bg-slate-800" />)}
+                </div>
+              )}
+              {!cargando && quedan > 0 && (
+                <div className="flex justify-center py-3">
+                  <button type="button" onClick={() => traer((pagina?.pagina ?? 1) + 1)} className="btn-secondary min-h-[40px] text-sm">
+                    {t('escuadron.archivoVerMas', 'Ver más ({{n}})', { n: quedan })}
+                  </button>
+                </div>
+              )}
+            </div>
+            {alDia && <p className="shrink-0 border-t border-slate-200 px-4 py-2 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400">{alDia}</p>}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

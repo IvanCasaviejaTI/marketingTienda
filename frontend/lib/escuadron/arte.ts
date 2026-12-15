@@ -385,7 +385,29 @@ export const EN_LAS_MANOS = {
     '.sowrwkwrwos',
     '..ooooooooo.',
   ],
+  /** El plato del almuerzo, en la falda: milanesa, tomate y lechuga (13 a 14, Ivan, 14/12/2026). */
+  plato: [
+    '...oooooo...',
+    '.ooyyyrvvoo.',
+    'owwyyyrvvwwo',
+    'swwwwwwwwwws',
+    '.oooooooooo.',
+  ],
+  /** El mate (con el termo bajo el brazo): bien de acá. */
+  mate: [
+    '.oo......n..',
+    'oTTo....on..',
+    'oTTo...oMno.',
+    'oTTo...oMMo.',
+    'oTTo..soMMo.',
+    '.oo....oooo.',
+  ],
 } satisfies Record<string, Grilla>
+
+/** Los colores de lo que se come y se toma (van sobre la paleta de cada uno). */
+export const COLORES_DEL_ALMUERZO = {
+  y: '#e0a04a', r: '#d9534f', v: '#5aa84f', T: '#c8ccd2', M: '#8a5a2b', n: '#d6d6d6',
+} as const
 
 /** Las piernas, parado. */
 export const PIERNAS: Grilla = [
@@ -519,9 +541,9 @@ export function paletaDe(p: Personaje): Paleta {
   }
 }
 
-/** Para el libro, las páginas y la taza: blanco, y el color de la tapa. */
+/** Para el libro, las páginas, la taza, el plato y el mate: blanco, el color de la tapa y lo del almuerzo. */
 export function paletaDeLoQueTiene(p: Personaje): Paleta {
-  return { ...paletaDe(p), w: '#f8f4ec', b: p.libro, r: '#d9534f', k: CONTORNO }
+  return { ...paletaDe(p), w: '#f8f4ec', b: p.libro, k: CONTORNO, ...COLORES_DEL_ALMUERZO }
 }
 
 /** Un color un poco más oscuro (#rrggbb). */
