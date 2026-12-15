@@ -10,14 +10,14 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { CalendarRange, ChevronDown, Eye, Pencil, RefreshCw, Tag, UserRound } from "lucide-react";
+import { CalendarRange, ChevronDown, Eye, Info, Pencil, RefreshCw, Tag, UserRound } from "lucide-react";
 import EditorDePerfil from "@/components/mi-competencia/EditorDePerfil";
 import EditorDePlanificacion from "@/components/mi-competencia/EditorDePlanificacion";
 import TarjetaDeCampana from "@/components/mi-competencia/TarjetaDeCampana";
 import { miCompetenciaApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import {
-  diaCorto, perfilVacio, seccionDicha,
+  diaCorto, perfilVacio, seccionDicha, soloGenerales,
   type CampanaDelComercial, type MiCompetencia, type OpcionesDeMiCompetencia, type PerfilComercial,
 } from "@/lib/mi-competencia";
 
@@ -37,7 +37,7 @@ export default function MiCompetenciaPage() {
 }
 
 function VistaDeMiCompetencia() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const params = useSearchParams();
   const ejemplo = params.get("ejemplo") === "1";
@@ -100,6 +100,20 @@ function VistaDeMiCompetencia() {
   const vacio = !ejemplo && perfilVacio(perfil);
   const fuera = vista?.fuera_de_tu_filtro;
   const focosVigentes = (perfil?.foco ?? []).filter((f) => f.hasta >= fecha);
+  // H-160: si todo lo que hay es «para toda la tienda», decirlo antes de la
+  // lista («1 para vos» no es de su sección). «Ta-Ta y El Dorado» en su idioma.
+  const enLista = (cosas: string[]) => new Intl.ListFormat(i18n.language || "es", { type: "conjunction" }).format(cosas);
+  const avisoGenerales = perfil && soloGenerales(campanas, perfil)
+    ? perfil.cadenas.length
+      ? t("miCompetencia.soloGenerales", "{{cadenas}} no tienen nada de {{secciones}}. Estas son para toda la tienda.", {
+          cadenas: enLista(perfil.cadenas), secciones: enLista(perfil.secciones.map(seccionDicha)), count: perfil.cadenas.length,
+        })
+      : t("miCompetencia.soloGeneralesTodas", "Ninguna cadena tiene nada de {{secciones}}. Estas son para toda la tienda.", {
+          secciones: enLista(perfil.secciones.map(seccionDicha)),
+        })
+    : null;
+  // La corrida puede ser de ayer (o del viernes): entonces no es «de hoy».
+  const deHoy = fecha === hoyUy();
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4">
@@ -107,7 +121,7 @@ function VistaDeMiCompetencia() {
         <div className="min-w-0">
           <h1 className="page-header">{t("miCompetencia.titulo", "Mi competencia")}</h1>
           <p className="page-sub">
-            {t("miCompetencia.bajada", "Las campañas de la competencia de hoy que tienen que ver con lo tuyo, la más importante primero.")}
+            {t("miCompetencia.bajada", "Las últimas campañas de la competencia que tienen que ver con lo tuyo, la más importante primero.")}
           </p>
         </div>
         <div className="segmentado" role="group" aria-label={t("miCompetencia.queVer", "Qué ver")}>
@@ -134,7 +148,9 @@ function VistaDeMiCompetencia() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="campanas-de-hoy" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {vista && !vista.sin_corrida
-                ? t("miCompetencia.campanasDel", "Campañas del {{dia}}: {{n}} para vos", { dia: diaCorto(fecha), n: campanas.length })
+                ? deHoy
+                  ? t("miCompetencia.campanasDel", "Campañas del {{dia}}: {{n}} para vos", { dia: diaCorto(fecha), n: campanas.length })
+                  : t("miCompetencia.campanasUltima", "Campañas de la última búsqueda ({{dia}}): {{n}} para vos", { dia: diaCorto(fecha), n: campanas.length })
                 : t("miCompetencia.campanasDeHoy", "Campañas de hoy")}
             </h2>
             <button type="button" onClick={traer} disabled={cargando} className="btn-secondary min-h-[36px] text-xs disabled:opacity-60">
@@ -178,12 +194,19 @@ function VistaDeMiCompetencia() {
                   {t("miCompetencia.nadaParaVos", "Hoy no hay campañas de lo que seguís. Abajo están las demás.")}
                 </p>
               ) : (
+                <>
+                {avisoGenerales && (
+                  <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">
+                    <Info size={16} className="mt-0.5 shrink-0" aria-hidden /> {avisoGenerales}
+                  </p>
+                )}
                 <ul className="grid gap-3 xl:grid-cols-2">
                   {campanas.map((c) => (
                     <TarjetaDeCampana key={c.clave} campana={c} hoy={fecha} soloLectura={ejemplo}
                       oculta={reacciones[c.clave] === "no"} onReaccion={reaccionar} />
                   ))}
                 </ul>
+                </>
               )}
               {vista.ocultas > 0 && (
                 <p className="text-xs text-slate-600 dark:text-slate-400">

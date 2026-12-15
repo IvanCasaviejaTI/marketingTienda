@@ -2180,7 +2180,7 @@
     "noSePudo": "I couldn't get the campaigns. Try again in a while.",
     "noSeGuardo": "Couldn't save. Try again.",
     "titulo": "My competition",
-    "bajada": "Today's competitor campaigns related to what you follow, most important first.",
+    "bajada": "The latest competitor campaigns related to what you follow, most important first.",
     "queVer": "What to see",
     "loMio": "Mine",
     "elEjemplo": "The example",
@@ -2288,6 +2288,10 @@
     "sacarAccion": "Remove this action",
     "detalle": "What it is",
     "detallePista": "What it is (e.g.: holidays, sparkling wines)",
-    "agregarAccion": "Add an action"
+    "agregarAccion": "Add an action",
+    "campanasUltima": "Campaigns from the latest search ({{dia}}): {{n}} for you",
+    "soloGenerales_one": "{{cadenas}} has nothing in {{secciones}}. These are for the whole store.",
+    "soloGenerales_other": "{{cadenas}} have nothing in {{secciones}}. These are for the whole store.",
+    "soloGeneralesTodas": "No chain has anything in {{secciones}}. These are for the whole store."
   }
 }

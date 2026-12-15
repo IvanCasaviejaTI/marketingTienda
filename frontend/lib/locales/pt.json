@@ -2180,7 +2180,7 @@
     "noSePudo": "Não consegui trazer as campanhas. Tente de novo daqui a pouco.",
     "noSeGuardo": "Não foi possível salvar. Tente de novo.",
     "titulo": "Minha concorrência",
-    "bajada": "As campanhas da concorrência de hoje que têm a ver com o seu, a mais importante primeiro.",
+    "bajada": "As últimas campanhas da concorrência que têm a ver com o seu, a mais importante primeiro.",
     "queVer": "O que ver",
     "loMio": "O meu",
     "elEjemplo": "O exemplo",
@@ -2288,6 +2288,10 @@
     "sacarAccion": "Tirar esta ação",
     "detalle": "O que é",
     "detallePista": "O que é (ex.: festas, espumantes)",
-    "agregarAccion": "Adicionar uma ação"
+    "agregarAccion": "Adicionar uma ação",
+    "campanasUltima": "Campanhas da última busca ({{dia}}): {{n}} para você",
+    "soloGenerales_one": "{{cadenas}} não tem nada de {{secciones}}. Estas são para toda a loja.",
+    "soloGenerales_other": "{{cadenas}} não têm nada de {{secciones}}. Estas são para toda a loja.",
+    "soloGeneralesTodas": "Nenhuma rede tem nada de {{secciones}}. Estas são para toda a loja."
   }
 }

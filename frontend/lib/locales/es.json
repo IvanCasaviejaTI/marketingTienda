@@ -2267,7 +2267,7 @@
     "noSePudo": "No pude traer las campañas. Probá de nuevo en un rato.",
     "noSeGuardo": "No se pudo guardar. Probá de nuevo.",
     "titulo": "Mi competencia",
-    "bajada": "Las campañas de la competencia de hoy que tienen que ver con lo tuyo, la más importante primero.",
+    "bajada": "Las últimas campañas de la competencia que tienen que ver con lo tuyo, la más importante primero.",
     "queVer": "Qué ver",
     "loMio": "Lo mío",
     "elEjemplo": "El ejemplo",
@@ -2375,6 +2375,10 @@
     "sacarAccion": "Sacar esta acción",
     "detalle": "Qué es",
     "detallePista": "Qué es (ej.: fiestas, espumantes)",
-    "agregarAccion": "Agregar una acción"
+    "agregarAccion": "Agregar una acción",
+    "campanasUltima": "Campañas de la última búsqueda ({{dia}}): {{n}} para vos",
+    "soloGenerales_one": "{{cadenas}} no tiene nada de {{secciones}}. Estas son para toda la tienda.",
+    "soloGenerales_other": "{{cadenas}} no tienen nada de {{secciones}}. Estas son para toda la tienda.",
+    "soloGeneralesTodas": "Ninguna cadena tiene nada de {{secciones}}. Estas son para toda la tienda."
   }
 }
