@@ -11,7 +11,7 @@ import {
   paletaDe, paletaDeLoQueTiene, shade,
 } from './arte'
 import {
-  ALTO, ANCHO, ARCHIVO, CUADROS, PIZARRA, PRECURSOR, PASEOS, VELOCIDAD, enMovimiento, esDeNoche, esHoraDeAlmorzar, escritorioDe, largoDelCamino, minutosEnMontevideo,
+  ALTO, ANCHO, ARCHIVO, CUADROS, PIZARRA, PRECURSOR, PASEOS, TECHO, VELOCIDAD, enMovimiento, esDeNoche, esHoraDeAlmorzar, escritorioDe, largoDelCamino, minutosEnMontevideo,
   leTocaHablar, pintarOficina, pintarRetrato, quienEstaEn, ubicar,
   type EnLaOficina, type Lugar,
 } from './escena'
@@ -218,9 +218,10 @@ pintarOficina(elegido, HOY, { t: 5000, noche: false, elegido: 'valentina' })
 ok('con quien se habla lleva su marca', huella(elegido) !== huella(a))
 
 // Lo que se mueve en el fondo: las nubes y la lechuza (Ivan: «que se muevan las nubes…»).
+// Las zonas de la sala van en sus coordenadas: la sala está debajo de la galería (TECHO).
 const zona = (l: Lienzo, x: number, y: number, w: number, h: number) => {
   const pixeles: number[] = []
-  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) pixeles.push(...l.leer(i, j))
+  for (let j = y + TECHO; j < y + TECHO + h; j++) for (let i = x; i < x + w; i++) pixeles.push(...l.leer(i, j))
   return pixeles.join(',')
 }
 const nubes0 = new Lienzo(ANCHO, ALTO)
@@ -288,24 +289,24 @@ ok('lo que salió mal: el cartel rojo arriba de su escritorio', zona(cartel, ...
 let rojos = 0
 for (let j = ESCRITORIO_DE_VALENTINA[1]; j < ESCRITORIO_DE_VALENTINA[1] + 26; j++) {
   for (let i = ESCRITORIO_DE_VALENTINA[0]; i < ESCRITORIO_DE_VALENTINA[0] + 16; i++) {
-    const [r, g, bl] = cartel.leer(i, j)
+    const [r, g, bl] = cartel.leer(i, j + TECHO)
     if (r > 200 && g < 90 && bl < 90) rojos++
   }
 }
 ok('…y es rojo', rojos > 10, `${rojos} pixeles rojos`)
-igual('tocar la carpeta abre a quien la dejó', quienEstaEn(cajasEntrega, deValentina.x + 31, deValentina.y - 17), 'valentina')
-igual('tocar el cartel abre a quien le pasó', quienEstaEn(cajasAlerta, deValentina.x + 32, deValentina.y - 28), 'valentina')
-igual('sin carpeta ni cartel, ahí no hay nadie', quienEstaEn(pintarOficina(new Lienzo(ANCHO, ALTO), HOY.map(i => ({ ...i, estado: 'descansando' })), { t: 5000, noche: false }), deValentina.x + 32, deValentina.y - 28), null)
+igual('tocar la carpeta abre a quien la dejó', quienEstaEn(cajasEntrega, deValentina.x + 31, deValentina.y - 17 + TECHO), 'valentina')
+igual('tocar el cartel abre a quien le pasó', quienEstaEn(cajasAlerta, deValentina.x + 32, deValentina.y - 28 + TECHO), 'valentina')
+igual('sin carpeta ni cartel, ahí no hay nadie', quienEstaEn(pintarOficina(new Lienzo(ANCHO, ALTO), HOY.map(i => ({ ...i, estado: 'descansando' })), { t: 5000, noche: false }), deValentina.x + 32, deValentina.y - 28 + TECHO), null)
 
-igual('tocar la biblioteca abre el archivo', quienEstaEn(cajasEntrega, 230, 30), ARCHIVO)
+igual('tocar la biblioteca abre el archivo', quienEstaEn(cajasEntrega, 230, 30 + TECHO), ARCHIVO)
 const conLaBiblioteca = pintarOficina(new Lienzo(ANCHO, ALTO), todos('buscando'), { t: 5000, noche: false })
-igual('…pero si alguien busca adelante, se lo toca a él', quienEstaEn(conLaBiblioteca, 224, 70), 'sofia')
+igual('…pero si alguien busca adelante, se lo toca a él', quienEstaEn(conLaBiblioteca, 224, 70 + TECHO), 'sofia')
 const resaltada = new Lienzo(ANCHO, ALTO)
 pintarOficina(resaltada, HOY, { t: 5000, noche: false, archivoResaltado: true })
 ok('con el mouse encima, la biblioteca se marca', huella(resaltada) !== huella(a))
 
-igual('tocar el pizarrón abre la pizarra', quienEstaEn(cajasEntrega, 275, 25), PIZARRA)
-igual('…y en los que buscan en el pizarrón, se los toca a ellos', quienEstaEn(conLaBiblioteca, 262, 60), 'lucia')
+igual('tocar el pizarrón abre la pizarra', quienEstaEn(cajasEntrega, 275, 25 + TECHO), PIZARRA)
+igual('…y en los que buscan en el pizarrón, se los toca a ellos', quienEstaEn(conLaBiblioteca, 262, 60 + TECHO), 'lucia')
 const pizarraMarcada = new Lienzo(ANCHO, ALTO)
 pintarOficina(pizarraMarcada, HOY, { t: 5000, noche: false, pizarraResaltada: true })
 ok('con el mouse encima, el pizarrón se marca', huella(pizarraMarcada) !== huella(a))
@@ -398,7 +399,7 @@ const tPasillo = martina.empieza * 1000 + ((80 + 78 + 50) / VELOCIDAD) * 1000
 const pasillo = enMovimiento(sentados, tPasillo).martina
 igual('…Martina va por el pasillo de atrás', [pasillo.pose, pasillo.x, pasillo.y], ['caminando', 150, 68 - ALTO_PARADO])
 const cajasCaminando = pintarOficina(new Lienzo(ANCHO, ALTO), HOY, { t: tPasillo, noche: false })
-igual('…y tocarla abre su conversación', quienEstaEn(cajasCaminando, pasillo.x + 6, pasillo.y + 12), 'martina')
+igual('…y tocarla abre su conversación', quienEstaEn(cajasCaminando, pasillo.x + 6, pasillo.y + 12 + TECHO), 'martina')
 
 // Si alguien busca por su cuenta en el lugar adonde iba, no sale.
 const conBuscadores = ubicar(CLAVES.map(clave => ({ clave, estado: clave === 'martina' || clave === 'lucia' ? 'buscando' : 'descansando' })))
@@ -639,9 +640,9 @@ console.log('El cuadro de honor (los precursores)')
   const cajas = pintarOficina(l, HOY, { t: 0, noche: false })
   for (const c of CUADROS) {
     igual(`el cuadro de ${c.clave} cuelga en la pared y se toca`, quienEstaEn(cajas, c.x + 5, c.y + 6), PRECURSOR + c.clave)
-    ok(`…el de ${c.clave}, arriba del zócalo`, c.y + 14 <= 34)
+    ok(`…el de ${c.clave}, en la galería de arriba`, c.y + 18 <= TECHO)
   }
-  ok('los cuadros no se pisan entre sí', CUADROS.every((a, i) => CUADROS.every((b, j) => i === j || Math.abs(a.x - b.x) >= 12 || Math.abs(a.y - b.y) >= 14)))
+  ok('los cuadros no se pisan entre sí', CUADROS.every((a, i) => CUADROS.every((b, j) => i === j || Math.abs(a.x - b.x) >= 16 || Math.abs(a.y - b.y) >= 18)))
 }
 igual('los cuatro, en orden', PRECURSORES.map(p => p.nombre), ['Doña Tina', 'Tinín', 'DogTi', 'CatTi'])
 igual('cada uno con quien sigue lo suyo', PRECURSORES.map(p => p.heredo.nombre), ['Valentina', 'Lucía', 'Valentina', 'Ramiro'])

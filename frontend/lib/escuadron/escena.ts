@@ -41,7 +41,16 @@ import {
 import { Lienzo, anchoDelTexto, escribir, type Grilla, type Paleta, type Rect } from './pintor'
 
 export const ANCHO = 352
-export const ALTO = 200
+/**
+ * La renovación de la oficina (Ivan, 15/12/2026: «quedan como amontonados…
+ * quizás podemos subir más las paredes… ¡renovación de oficina!»): la pared
+ * sube y arriba queda una galería con los cuadros de los precursores. La sala
+ * de siempre (ALTO_SALA) se pinta igual que antes, con sus mismas medidas, y
+ * va debajo de la galería (TECHO).
+ */
+export const TECHO = 30
+const ALTO_SALA = 200
+export const ALTO = ALTO_SALA + TECHO
 
 export const ESTADOS = ['trabajando', 'buscando', 'atento', 'descansando'] as const
 export type EstadoEnLaOficina = (typeof ESTADOS)[number]
@@ -360,39 +369,79 @@ const CAFETERA_EN = { x: 306, y: 20 }
  */
 export const PRECURSOR = '#precursor:'
 export const CUADROS: readonly { clave: 'dona_tina' | 'tinin' | 'dogti' | 'catti'; x: number; y: number }[] = [
+  // En la galería de arriba (coordenadas de toda la oficina), repartidos, con la placa en el medio.
   { clave: 'dona_tina', x: 62, y: 8 },
-  { clave: 'tinin', x: 75, y: 8 },
-  { clave: 'dogti', x: 188, y: 8 },
-  { clave: 'catti', x: 201, y: 8 },
+  { clave: 'tinin', x: 126, y: 8 },
+  { clave: 'dogti', x: 210, y: 8 },
+  { clave: 'catti', x: 274, y: 8 },
 ]
-const CUADRO_ANCHO = 12
-const CUADRO_ALTO = 14
-// Las caras llenan el cuadro (Ivan: «el gato está bien pero el resto están re chiquitos»): 10×10 cada una.
-const CARA_ROBOT = ['oooooooooo', 'oggggggggo', 'ogwwggwwgo', 'ogwwggwwgo', 'oggggggggo', 'oggmmmmggo', 'oggggggggo', 'oooooooooo']
-const ROBOT = { o: '#3730a3', g: '#818cf8', w: '#f8fafc', m: '#3730a3' }
+const CUADRO_ANCHO = 16
+const CUADRO_ALTO = 18
+// Las caras llenan el cuadro (Ivan: «el gato está bien pero el resto están re chiquitos»): 14×14 cada una.
+const CARA_ROBOT = [
+  '.oooooooooooo.', 'oggggggggggggo', 'oggggggggggggo', 'oggwwwggwwwggo', 'oggwkwggwkwggo', 'oggwwwggwwwggo',
+  'oggggggggggggo', 'ogggmmmmmmgggo', 'oggggggggggggo', '.oooooooooooo.', '....oooooo....',
+]
+const ROBOT = { o: '#3730a3', g: '#818cf8', w: '#f8fafc', k: '#1e1b4b', m: '#3730a3' }
 const CARITAS: Record<string, { grilla: Grilla; paleta: Paleta }> = {
   // Doña Tina, con su moño.
-  dona_tina: { grilla: ['..pp..pp..', '...pppp...', ...CARA_ROBOT], paleta: { ...ROBOT, p: '#f472b6' } },
+  dona_tina: { grilla: ['...ppp..ppp...', '...pppppppp...', '...ppp..ppp...', ...CARA_ROBOT], paleta: { ...ROBOT, p: '#f472b6' } },
   // Tinín, con su gorrita.
-  tinin: { grilla: ['..aaaaaa..', '.aaaaaaaaa', ...CARA_ROBOT], paleta: { ...ROBOT, a: '#f59e0b' } },
+  tinin: { grilla: ['....aaaaaa....', '...aaaaaaaa...', '..aaaaaaaaaaaa', ...CARA_ROBOT], paleta: { ...ROBOT, a: '#f59e0b' } },
   // DogTi, el perro.
   dogti: {
-    grilla: ['dd......dd', 'dddbbbbddd', '.dbbbbbbd.', '.bbebbebb.', '.bbbbbbbb.', '.bbbnnbbb.', '..bbnnbb..', '...bttb...', '....tt....', '..........'],
+    grilla: [
+      'dd..........dd', 'ddd........ddd', 'dddbbbbbbbbddd', '.ddbbbbbbbbdd.', '..bbbbbbbbbb..', '..bbebbbbebb..',
+      '..bbbbbbbbbb..', '..bbbbnnbbbb..', '...bbbnnbbb...', '...bbbbbbbb...', '....bbttbb....', '......tt......',
+    ],
     paleta: { d: '#6b4226', b: '#b07a4a', e: '#1f1a17', n: '#1f1a17', t: '#f472b6' },
   },
   // CatTi, la gata.
   catti: {
-    grilla: ['k........k', 'kk......kk', 'kkk....kkk', 'kkkkkkkkkk', 'kvekkkkvek', 'kkkkkkkkkk', 'kkkknnkkkk', '.kkkkkkkk.', '..kkkkkk..', '..........'],
+    grilla: [
+      'k............k', 'kk..........kk', 'kkk........kkk', 'kkkk......kkkk', 'kkkkkkkkkkkkkk', 'kkkkkkkkkkkkkk',
+      'kkvvkkkkkkvvkk', 'kkvekkkkkkvekk', 'kkkkkkkkkkkkkk', 'kkkkkknnkkkkkk', '.kkkkkkkkkkkk.', '..kkkkkkkkkk..',
+      '...kkkkkkkk...',
+    ],
     paleta: { k: '#a78bfa', v: '#34d399', e: '#1f1a17', n: '#f472b6' },
   },
 }
 
 function cuadroColgado(l: Lienzo, clave: string, x: number, y: number): void {
-  l.rect(x + CUADRO_ANCHO / 2 - 1, y - 2, 2, 2, '#5b4636')   // el clavo
+  // La lucecita de galería de arriba (un brazo y la barra de bronce).
+  l.rect(x + CUADRO_ANCHO / 2, y - 4, 1, 2, '#8a6a2a')
+  l.rect(x + 4, y - 3, CUADRO_ANCHO - 8, 2, '#c9a24a')
   l.marco(x, y, CUADRO_ANCHO, CUADRO_ALTO, '#6b4226', '#f4ead8')
   const cara = CARITAS[clave]
   if (cara) l.sprite(cara.grilla, cara.paleta, x + 1, y + 1)
-  l.rect(x + 2, y + CUADRO_ALTO - 2, CUADRO_ANCHO - 4, 1, '#d6b46a')   // la plaquita dorada
+  l.rect(x + 3, y + CUADRO_ALTO - 2, CUADRO_ANCHO - 6, 1, '#d6b46a')   // la plaquita dorada
+}
+
+/** La galería de arriba: la pared que sigue, la moldura del techo, los cuadros y su placa. */
+function galeria(l: Lienzo, op: Opciones): void {
+  l.rect(0, 0, ANCHO, TECHO, C.pared)
+  for (let x = 4; x < ANCHO; x += 8) l.rect(x, 0, 1, TECHO, C.paredRaya)
+  l.rect(0, 0, ANCHO, 3, C.moldura)
+  l.rect(0, 3, ANCHO, 1, C.molduraLuz)
+  for (const c of CUADROS) cuadroColgado(l, c.clave, c.x, c.y)
+  // La placa «PRECURSORES», entre el segundo y el tercero.
+  const texto = 'PRECURSORES'
+  const ancho = anchoDelTexto(texto)
+  const x = Math.floor((CUADROS[1].x + CUADRO_ANCHO + CUADROS[2].x - ancho - 4) / 2)
+  const y = CUADROS[1].y + 5
+  l.marco(x, y, ancho + 4, 8, CONTORNO, C.placa)
+  escribir(l, texto, x + 2, y + 2, C.placaTexto)
+  l.punto(x + 1, y - 1, '#9aa3ad')
+  l.punto(x + ancho + 2, y - 1, '#9aa3ad')
+  // El cuadro con el mouse encima: el borde amarillo de siempre.
+  const marcado = CUADROS.find(c => c.clave === op.cuadroResaltado)
+  if (marcado) {
+    l.rect(marcado.x - 1, marcado.y - 1, CUADRO_ANCHO + 2, 1, C.elegido)
+    l.rect(marcado.x - 1, marcado.y + CUADRO_ALTO, CUADRO_ANCHO + 2, 1, C.elegido)
+    l.rect(marcado.x - 1, marcado.y - 1, 1, CUADRO_ALTO + 2, C.elegido)
+    l.rect(marcado.x + CUADRO_ANCHO, marcado.y - 1, 1, CUADRO_ALTO + 2, C.elegido)
+  }
+  if (op.noche) l.velo(0, 0, ANCHO, TECHO, '#0b123340')
 }
 
 function vidrioDe(v: { x: number; y: number }): Rect {
@@ -430,7 +479,7 @@ function fondoFijo(l: Lienzo, noche: boolean): void {
   for (let x = 15; x < ANCHO; x += 16) l.rect(x, 36, 1, 10, C.zocaloRaya)
   l.rect(0, 46, ANCHO, 2, C.guarda)
   // El piso de tablas, con las juntas corridas fila por fila.
-  for (let y = PARED, fila = 0; y < ALTO; y += 8, fila++) {
+  for (let y = PARED, fila = 0; y < ALTO_SALA; y += 8, fila++) {
     l.rect(0, y, ANCHO, 8, fila % 2 ? C.piso2 : C.piso)
     l.rect(0, y, ANCHO, 1, C.pisoJunta)
     for (let x = (fila * 23) % 40; x < ANCHO; x += 40) l.rect(x, y, 1, 8, C.pisoJunta)
@@ -441,7 +490,6 @@ function fondoFijo(l: Lienzo, noche: boolean): void {
   biblioteca(l, BIBLIOTECA.x, BIBLIOTECA.y)
   placaDelArchivo(l)
   pizarron(l, PIZARRON.x, PIZARRON.y)
-  for (const c of CUADROS) cuadroColgado(l, c.clave, c.x, c.y)
   cafetera(l, CAFETERA_EN.x, CAFETERA_EN.y)
   alfombra(l, 262, 142, 82, 54)
   planta(l, 196, 30, true)
@@ -1236,12 +1284,31 @@ export type Opciones = {
 
 type Pieza = { base: number; pintar: () => void }
 
+let sala: Lienzo | null = null
+
 /**
- * Pinta la oficina con cada integrante en su lugar y devuelve dónde quedó
- * cada uno (en el orden en que se pintaron: el último, adelante). Pura: con
- * los mismos datos y el mismo `t`, el mismo dibujo.
+ * Pinta la oficina entera: la galería de arriba (TECHO) y, debajo, la sala con
+ * cada integrante en su lugar. Devuelve dónde quedó cada cosa que se toca, en
+ * coordenadas de toda la oficina. Pura: con los mismos datos y el mismo `t`,
+ * el mismo dibujo.
  */
 export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op: Opciones): Caja[] {
+  if (!sala) sala = new Lienzo(ANCHO, ALTO_SALA)
+  const cajas = pintarSala(sala, integrantes, op)
+  galeria(l, op)
+  l.datos.set(sala.datos, TECHO * ANCHO * 4)
+  return [
+    ...CUADROS.map(c => ({ clave: PRECURSOR + c.clave, x: c.x - 1, y: c.y - 4, w: CUADRO_ANCHO + 2, h: CUADRO_ALTO + 5 })),
+    ...cajas.map(c => ({ ...c, y: c.y + TECHO })),
+  ]
+}
+
+/**
+ * La sala de siempre (sin la galería), en sus coordenadas, con cada integrante
+ * en su lugar; devuelve dónde quedó cada uno (en el orden en que se pintaron:
+ * el último, adelante).
+ */
+function pintarSala(l: Lienzo, integrantes: readonly EnLaOficina[], op: Opciones): Caja[] {
   const lugares = op.lugares ?? enMovimiento(ubicar(integrantes, op.almuerzo ?? false), op.t)
   const nombres: Record<string, string> = Object.fromEntries(integrantes.map(i => [i.clave, i.nombre ?? i.clave]))
   const de: Record<string, EnLaOficina> = Object.fromEntries(integrantes.map(i => [i.clave, i]))
@@ -1253,8 +1320,6 @@ export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op
     { clave: ARCHIVO, x: BIBLIOTECA.x - 1, y: BIBLIOTECA.y - 10, w: BIBLIOTECA.w + 2, h: BIBLIOTECA.h + 11 },
     // El pizarrón, con la bandeja de los marcadores.
     { clave: PIZARRA, x: PIZARRON.x - 1, y: PIZARRON.y - 1, w: PIZARRON.w + 2, h: PIZARRON.h + 4 },
-    // Los cuadros de los precursores.
-    ...CUADROS.map(c => ({ clave: PRECURSOR + c.clave, x: c.x - 1, y: c.y - 2, w: CUADRO_ANCHO + 2, h: CUADRO_ALTO + 3 })),
   ]
 
   // Los escritorios de todos, ocupados o no, con sus sillas.
@@ -1302,7 +1367,7 @@ export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op
 
   piezas.sort((a, b) => a.base - b.base).forEach(p => p.pintar())
 
-  if (op.noche) l.velo(0, 0, ANCHO, ALTO, '#0b123340')
+  if (op.noche) l.velo(0, 0, ANCHO, ALTO_SALA, '#0b123340')
   else polvo(l, op.t)
 
   // La biblioteca marcada (el mouse encima): el borde amarillo y su nombre.
@@ -1312,14 +1377,6 @@ export function pintarOficina(l: Lienzo, integrantes: readonly EnLaOficina[], op
     l.rect(x - 2, y + h, w + 4, 1, C.elegido)
     l.rect(x - 2, y - 11, 1, h + 12, C.elegido)
     l.rect(x + w + 1, y - 11, 1, h + 12, C.elegido)
-  }
-  // El cuadro de un precursor marcado: el mismo borde amarillo.
-  const cuadro = CUADROS.find(c => c.clave === op.cuadroResaltado)
-  if (cuadro) {
-    l.rect(cuadro.x - 1, cuadro.y - 1, CUADRO_ANCHO + 2, 1, C.elegido)
-    l.rect(cuadro.x - 1, cuadro.y + CUADRO_ALTO, CUADRO_ANCHO + 2, 1, C.elegido)
-    l.rect(cuadro.x - 1, cuadro.y - 1, 1, CUADRO_ALTO + 2, C.elegido)
-    l.rect(cuadro.x + CUADRO_ANCHO, cuadro.y - 1, 1, CUADRO_ALTO + 2, C.elegido)
   }
   // El pizarrón marcado: el mismo borde amarillo.
   if (op.pizarraResaltada) {
