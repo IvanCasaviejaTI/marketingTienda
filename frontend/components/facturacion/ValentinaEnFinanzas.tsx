@@ -11,7 +11,9 @@ import { X, Send } from "lucide-react";
 // ese, acá no se ejecuta ninguna acción real por chat (crear un
 // movimiento/canje solo pasa por el flujo subir->revisar->confirmar del
 // modal de facturas): solo guía y responde con los números del dashboard como
-// contexto (ver backend/app/services/facturacion/chat_finanzas.py). ─────────
+// contexto (ver backend/app/services/facturacion/chat_finanzas.py). En Cuentas
+// (contexto «cuentas», 15/12/2026) arranca con cada cuenta y lo que tiene
+// cargado, y explica qué pasa al crear, renombrar o desactivar una. ─────────
 
 type Msg = { role: "bot" | "user"; text: string; usage?: AiTaskUsage };
 
@@ -84,7 +86,7 @@ export default function ValentinaEnFinanzas({ contexto }: ValentinaEnFinanzasPro
           <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5 bg-slate-50/50 dark:bg-slate-950/40">
             {messages.length === 0 && (
               <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-4">
-                {t("valentinaFinanzas.placeholderInicial")}
+                {contexto === "cuentas" ? t("valentinaFinanzas.placeholderCuentas") : t("valentinaFinanzas.placeholderInicial")}
               </p>
             )}
 

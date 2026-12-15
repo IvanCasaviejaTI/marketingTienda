@@ -4,9 +4,13 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Landmark, Loader2, Pencil, Plus, RotateCcw, Trash2, X, Check, Eye, EyeOff } from "lucide-react";
 import { facturacionCuentasApi, type FacturacionCuenta } from "@/lib/api";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { hasPermission } from "@/lib/permissions";
+import ValentinaEnFinanzas from "@/components/facturacion/ValentinaEnFinanzas";
 
 export default function FacturacionCuentasPage() {
   const { t } = useTranslation();
+  const { user } = useCurrentUser();
   const [cuentas, setCuentas] = useState<FacturacionCuenta[]>([]);
   const [loading, setLoading] = useState(true);
   const [mostrarInactivas, setMostrarInactivas] = useState(false);
@@ -220,6 +224,11 @@ export default function FacturacionCuentasPage() {
           </div>
         )}
       </div>
+
+      {/* Valentina (Ivan, 15/12/2026: «el asistente de cada uno debe ser el que tiene
+          la tarea»): Finanzas es suya. Con el mismo permiso que en el dashboard
+          (ai.finanzas): sin él no hay botón. */}
+      {hasPermission(user, "ai.finanzas") && <ValentinaEnFinanzas contexto="cuentas" />}
     </div>
   );
 }

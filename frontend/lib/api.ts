@@ -1387,9 +1387,11 @@ export const convertidorApi = {
     api.post<UnificarCategoriasIAResponse>("/tools/cenefas/convertidor/categorias/unificar-ia", { rows }),
 };
 
-// "convertidor" o el slug de un mundo de cenefas. No es una unión cerrada
-// porque los mundos se crean desde la UI (ver cenefa_destinos).
-export type ContextoCenefas = "convertidor" | (string & {});
+// "convertidor", "diccionario" (15/12/2026) o el slug de un mundo de cenefas.
+// No es una unión cerrada porque los mundos se crean desde la UI (ver
+// cenefa_destinos). Cada uno le dice a Lucía en qué pantalla está (ver
+// _CONTEXTOS en backend/app/services/cenefas/chat_cenefas.py).
+export type ContextoCenefas = "convertidor" | "diccionario" | (string & {});
 
 /** La respuesta de un chat de la plataforma (Lucía en Cenefas, el de Finanzas). */
 export interface RespuestaDelChat {
@@ -1548,7 +1550,9 @@ export const facturacionCuentasApi = {
     api.patch<FacturacionCuenta>(`/facturacion/cuentas/${id}`, payload),
 };
 
-export type ContextoDeFinanzas = "dashboard";
+// En qué pantalla de Finanzas está Valentina: el dashboard o Cuentas (15/12/2026;
+// ver _CONTEXTOS en backend/app/services/facturacion/chat_finanzas.py).
+export type ContextoDeFinanzas = "dashboard" | "cuentas";
 
 export const finanzasApi = {
   consultar: (

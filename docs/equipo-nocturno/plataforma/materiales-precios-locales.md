@@ -530,7 +530,10 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
   Plurales con su explicación; buscador (SKU o descripción / grupo,
   descripción o SKU); tabla SKU–Descripción con lápiz para editar; en
   Plurales, Grupo–Descripción–SKUs con editar y eliminar; total y paginación de
-  100 en 100.
+  100 en 100. Abajo a la derecha, **Lucía** (con `ai.cenefas`; desde el
+  15/12/2026, no Don Tino): contesta cómo se escribe o se abrevia una
+  descripción, qué códigos faltan y cómo se usa la pantalla, buscando en el
+  Diccionario.
 - **Qué se puede hacer:** `GET /convertidor/descripciones?q=&limit=&offset=`,
   `PATCH /convertidor/descripciones/{sku}`,
   `GET /convertidor/grupos-unificados`, `PATCH|DELETE /convertidor/grupos-unificados/{id}`
@@ -554,9 +557,14 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
 El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
 
 - **Burbuja flotante** abajo a la derecha en `/materiales/cenefas` (contexto =
-  tipo de cenefa) y `/materiales/convertidor` (con las filas de la grilla). Chat
+  tipo de cenefa), `/materiales/convertidor` (con las filas de la grilla) y
+  `/materiales/diccionario` (contexto `diccionario`, 15/12/2026; el botón sale
+  solo con `ai.cenefas`). Chat
   que explica y puede **guardar una descripción en el Diccionario** por pedido
-  ("guardá SKU 12345: …"). `POST /tools/cenefas/convertidor/chat/consultar`. Lee lo aprobado y su memoria.
+  ("guardá SKU 12345: …"). A quien ve el Diccionario (`cenefas.diccionario` o
+  `cenefas.convertidor.view`) le **busca ahí** qué hay, qué códigos de una lista
+  faltan y qué entradas siguen en mayúscula como vienen de gestión
+  (`services/cenefas/diccionario.py`, solo lee). `POST /tools/cenefas/convertidor/chat/consultar`. Lee lo aprobado y su memoria.
   Código: `components/cenefas/LuciaEnCenefas.tsx`, `services/cenefas/chat_cenefas.py`.
   Aprende de: una descripción suya corregida, un grupo o un cartel agrupado distinto de lo que propuso y
   una columna confirmada distinta de la sugerida (`services/cenefas/correcciones.py`).

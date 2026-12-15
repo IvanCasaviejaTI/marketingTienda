@@ -6,11 +6,13 @@ import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import { LUGAR_DEL_AYUDANTE } from "@/lib/chat/conversacion";
 import { X, Send } from "lucide-react";
 
-// ── Lucía en Cenefas y el Convertidor — la diseñadora del Escuadrón Lechuza,
-// con su cara. Además de contestar, puede ejecutar una acción real (guardar
-// una descripción en el catálogo compartido) vía tool-use — ver
-// backend/app/services/cenefas/chat_cenefas.py. No genera cenefas por chat:
-// eso requiere un Excel real subido, así que solo guía y explica. ─────────
+// ── Lucía en Cenefas, el Convertidor y el Diccionario — la diseñadora del
+// Escuadrón Lechuza, con su cara. Además de contestar, puede ejecutar una
+// acción real (guardar una descripción en el catálogo compartido) vía
+// tool-use, y a quien ve el Diccionario le busca ahí qué hay y qué falta —
+// ver backend/app/services/cenefas/chat_cenefas.py. No genera cenefas por
+// chat: eso requiere un Excel real subido, así que solo guía y explica.
+// El `contexto` le dice en qué pantalla está. ───────────────────────────────
 
 type Msg = { role: "bot" | "user"; text: string; usage?: AiTaskUsage };
 
@@ -85,7 +87,7 @@ export default function LuciaEnCenefas({ contexto, filas }: LuciaEnCenefasProps)
           <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5 bg-slate-50/50 dark:bg-slate-950/40">
             {messages.length === 0 && (
               <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-4">
-                {t("lucia.placeholderInicial")}
+                {contexto === "diccionario" ? t("lucia.placeholderDiccionario") : t("lucia.placeholderInicial")}
               </p>
             )}
 

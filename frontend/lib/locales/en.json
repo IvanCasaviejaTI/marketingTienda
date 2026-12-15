@@ -2304,6 +2304,7 @@
     "title": "Lucía",
     "subtitle": "Escuadrón Lechuza designer",
     "placeholderInicial": "Ask me about templates, destinations, or ask me to save a description (e.g. \"save SKU 12345: CAÑUELAS Oil 900ml\").",
+    "placeholderDiccionario": "Ask me how a description is written or abbreviated, which code is missing or how the Dictionary works: “is 608094 there?”, “how is TI written?”, “which ones are still in capitals?”.",
     "inputPlaceholder": "Type your question...",
     "notConfigured": "Lucía isn't set up in this environment.",
     "genericError": "I couldn't process your request — try again in a few minutes."
@@ -2312,6 +2313,7 @@
     "title": "Valentina",
     "subtitle": "Escuadrón Lechuza economist",
     "placeholderInicial": "Ask me about the budget or the trade deals on file.",
+    "placeholderCuentas": "Ask me what happens if you deactivate or rename an account, what each one has on file, or how an invoice's account is chosen.",
     "inputPlaceholder": "Type your question...",
     "notConfigured": "Valentina isn't set up in this environment.",
     "genericError": "I couldn't process your request — try again in a few minutes."

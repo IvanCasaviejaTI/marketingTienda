@@ -5,8 +5,8 @@
  */
 import * as fs from 'fs'
 import {
-  LUGAR_DE_DON_TINO, LUGAR_PARA_LA_BURBUJA, LUGAR_SIN_BURBUJA, esHerramienta, historialParaEnviar, lugarDeAbajo,
-  muestraBurbuja, type MensajeDonTino,
+  LUGAR_DE_DON_TINO, LUGAR_PARA_LA_BURBUJA, LUGAR_SIN_BURBUJA, PANTALLAS_CON_AYUDANTE, esHerramienta, historialParaEnviar,
+  lugarDeAbajo, muestraBurbuja, type MensajeDonTino,
 } from './conversacion'
 
 let fallos = 0
@@ -37,8 +37,27 @@ igual('en Inicio no (ahí el chat está grande)', muestraBurbuja('/home', equipo
 igual('sin el permiso, no', muestraBurbuja('/calendario', { is_superuser: false, permissions: ['calendario.view'] }), false)
 igual('superadmin, sí', muestraBurbuja('/calendario', { is_superuser: true, permissions: [] }), true)
 // Una sola burbuja por pantalla (25/11/2026): donde hay ayudante propio, va ese.
-for (const p of ['/precios', '/materiales/cenefas', '/materiales/convertidor', '/facturacion']) {
+for (const p of ['/precios', '/materiales/cenefas', '/materiales/convertidor', '/materiales/diccionario', '/facturacion',
+  '/facturacion/cuentas']) {
   igual(`en ${p} va su ayudante, no Don Tino`, muestraBurbuja(p, equipo), false)
+}
+{
+  // Cada pantalla de la lista pone de verdad a su ayudante del Escuadrón (<LuciaEnCenefas, <ValentinaEnFinanzas…):
+  // si no, quedaría el lugar de abajo vacío y sin nadie que ayude.
+  const unAyudante = /<(?:Sofia|Martina|Lucia|Tomas|Bruno|Ramiro|Clara|Valentina)En[A-Z]\w*/
+  const sinAyudante = PANTALLAS_CON_AYUDANTE.filter(p => !unAyudante.test(fs.readFileSync(`app/(dashboard)${p}/page.tsx`, 'utf8')))
+  igual('cada pantalla con ayudante lo pone en su página', sinAyudante, [])
+}
+{
+  // Ivan (15/12/2026): «el asistente de cada uno debe ser el que tiene la tarea». El Diccionario (las
+  // descripciones de cenefa) es de Lucía y Cuentas de Finanzas, de Valentina; cada una con su permiso de IA,
+  // el mismo que pide su chat en el servidor (si no, el botón contestaría 403).
+  const diccionario = fs.readFileSync('app/(dashboard)/materiales/diccionario/page.tsx', 'utf8')
+  ok('en el Diccionario está Lucía, con su contexto', diccionario.includes('<LuciaEnCenefas contexto="diccionario"'))
+  ok('…solo con ai.cenefas', diccionario.includes('hasPermission(user, "ai.cenefas") && <LuciaEnCenefas'))
+  const cuentas = fs.readFileSync('app/(dashboard)/facturacion/cuentas/page.tsx', 'utf8')
+  ok('en Cuentas de Finanzas está Valentina, con su contexto', cuentas.includes('<ValentinaEnFinanzas contexto="cuentas"'))
+  ok('…solo con ai.finanzas', cuentas.includes('hasPermission(user, "ai.finanzas") && <ValentinaEnFinanzas'))
 }
 igual('en Clientes VIP está Valentina, no Don Tino (15/12/2026)', muestraBurbuja('/clientes-vip', equipo), false)
 // Don Tino es la guía de la plataforma: en las herramientas no va (Ivan, 15/12/2026).
@@ -79,6 +98,8 @@ const local = { is_superuser: false, permissions: ['ai.don_tino'] }
 igual('en Mi pedido del local, lo de siempre (Don Tino no va en las herramientas)', lugarDeAbajo('/redexpres/mi-pedido', local), LUGAR_SIN_BURBUJA)
 igual('en Validación de RRSS (Ramiro, 15/12/2026), deja lugar a su botón', lugarDeAbajo('/redes-sociales/validacion', equipo), LUGAR_PARA_LA_BURBUJA)
 igual('y ahí no va Don Tino: el ayudante es Ramiro', muestraBurbuja('/redes-sociales/validacion', equipo), false)
+igual('en el Diccionario (Lucía, 15/12/2026), deja lugar a su botón', lugarDeAbajo('/materiales/diccionario', equipo), LUGAR_PARA_LA_BURBUJA)
+igual('en Cuentas de Finanzas (Valentina, 15/12/2026), también', lugarDeAbajo('/facturacion/cuentas', equipo), LUGAR_PARA_LA_BURBUJA)
 // Donde sí hay botón flotante (Don Tino en el calendario, un ayudante en Finanzas), deja lugar.
 const enElCalendario = lugarDeAbajo('/calendario', local)
 igual('en el calendario (Don Tino), deja lugar', enElCalendario, LUGAR_PARA_LA_BURBUJA)

@@ -2304,6 +2304,7 @@
     "title": "Lucía",
     "subtitle": "Designer do Escuadrón Lechuza",
     "placeholderInicial": "Pergunte sobre templates, destinos, ou peça para eu salvar uma descrição (ex.: \"salva SKU 12345: Óleo CAÑUELAS 900ml\").",
+    "placeholderDiccionario": "Pergunte como se escreve ou se abrevia uma descrição, qual código falta ou como se usa o Dicionário: «o 608094 está?», «como fica TI?», «quais ainda estão em maiúsculas?».",
     "inputPlaceholder": "Digite sua pergunta...",
     "notConfigured": "A Lucía não está configurada neste ambiente.",
     "genericError": "Não consegui processar seu pedido — tente novamente em alguns minutos."
@@ -2312,6 +2313,7 @@
     "title": "Valentina",
     "subtitle": "Economista do Escuadrón Lechuza",
     "placeholderInicial": "Pergunte sobre o orçamento ou as permutas cadastradas.",
+    "placeholderCuentas": "Pergunte o que acontece se você desativar ou renomear uma conta, o que cada uma tem registrado ou como se escolhe a conta de uma fatura.",
     "inputPlaceholder": "Digite sua pergunta...",
     "notConfigured": "A Valentina não está configurada neste ambiente.",
     "genericError": "Não consegui processar seu pedido — tente novamente em alguns minutos."

@@ -10,13 +10,21 @@ Mismo patrón de loop de tool-use que el chat de Cenefas (cenefas/chat_cenefas.p
 sigue siendo exclusivo del flujo subir->revisar->confirmar (ver
 documentos.py), nunca por chat. Si algún día Valentina necesita una acción real
 de escritura desde el chat, sumar esa tool acá es un cambio acotado a este
-archivo -- pero hoy es una decisión deliberada, no una limitación técnica."""
+archivo -- pero hoy es una decisión deliberada, no una limitación técnica.
+
+Está en dos pantallas (el `contexto` que manda el botón): el dashboard
+(/facturacion) y, desde el 15/12/2026, Cuentas (/facturacion/cuentas; Ivan: «el
+asistente de cada uno debe ser el que tiene la tarea»). En Cuentas arranca con
+cada cuenta y lo que tiene cargado (cuentas.cuentas_con_uso) en vez del
+resumen del dashboard, y sabe qué pasa al crear, renombrar o desactivar una:
+eso lo hace la persona en la pantalla, no ella."""
 import json
 
 import anthropic
 
 from app.core.config import settings
 from app.services.ai_usage_service import log_ai_usage
+from app.services.facturacion import cuentas as cuentas_service
 from app.services.facturacion import documentos as documentos_service
 from app.services import agentes
 
@@ -25,8 +33,8 @@ _META = ("anthropic", _MODEL)
 _MAX_TOOL_ITERATIONS = 4  # tope duro contra un loop de tool-use que no converge
 
 _CONOCIMIENTO = """
-Finanzas (el módulo antes llamado Facturación) tiene una o más cuentas de presupuesto (ver la lista de cuentas
-si hace falta distinguirlas). Los movimientos (entradas/salidas) y los
+Finanzas (el módulo antes llamado Facturación) tiene una o más cuentas de presupuesto (con listar_cuentas ves
+cuáles hay y su id, si hace falta distinguirlas). Los movimientos (entradas/salidas) y los
 canjes con marcas/proveedores nacen de facturas en PDF: la persona las sube
 desde el botón "Subir factura" del dashboard, vos proponés los
 datos leyendo el PDF, y recién se guardan cuando la persona revisa y
@@ -34,14 +42,52 @@ confirma lo que propusiste. Nunca generás ni confirmás un movimiento o
 canje por chat -- si te piden crear uno, explicá que tienen que subir la
 factura correspondiente desde esa pantalla.
 
-Ya tenés en este mensaje un resumen del estado actual (saldo, totales de
-canjes). Para preguntas más específicas -- un proveedor puntual, un período,
+Ya tenés más abajo un resumen de lo que la persona tiene en pantalla (en el
+dashboard, el saldo y los totales de canjes; en Cuentas, cada cuenta con lo que
+tiene cargado). Para preguntas más específicas -- un proveedor puntual, un período,
 una cuenta distinta a la que ya tenés, el detalle de los canjes -- usá las
 tools disponibles en vez de inventar un número o decir que no sabés.
 """.strip()
 
 # Valentina en Finanzas (ver app/services/agentes.py).
 _SYSTEM_PROMPT = agentes.persona("finanzas", _CONOCIMIENTO, soporte=True)
+
+# Dónde está (el `contexto` que manda ValentinaEnFinanzas.tsx).
+_CONTEXTOS = {
+    "dashboard": "La persona está en el dashboard de Finanzas (/facturacion): el presupuesto, los canjes y la carga "
+                 "de facturas.",
+    "cuentas": "La persona está en Cuentas de Finanzas (/facturacion/cuentas), donde se crean, se renombran, se "
+               "desactivan y se reactivan las cuentas. Ayudala con eso: qué pasa si desactiva o renombra una, qué "
+               "tiene cargado cada una y cómo se elige la cuenta de una factura.",
+}
+_PANTALLAS = {"cuentas": "/facturacion/cuentas"}
+
+# Cómo funciona Cuentas (frontend/app/(dashboard)/facturacion/cuentas/page.tsx, cuentas.py y recomendacion.py).
+_EN_CUENTAS = "\n".join((
+    "LA PANTALLA DE CUENTAS (/facturacion/cuentas, en Herramientas → Finanzas → Cuentas; la ve quien administra "
+    "Finanzas):",
+    "- Cada movimiento y cada canje va a una cuenta: al confirmar una factura se elige a cuál. Acá se administran.",
+    "- Crear: el nombre en «Nombre de la cuenta» y «Crear». No puede haber dos cuentas con el mismo nombre.",
+    "- Renombrar: el lápiz, el nombre nuevo y el tilde (o Enter). Lo cargado sigue en la misma cuenta y se ve con el "
+    "nombre nuevo. Al leer una factura proponés la cuenta entre los nombres de las activas, así que desde ahí reconocés "
+    "el nombre nuevo.",
+    "- Desactivar (el tacho, que pide confirmar en la misma fila) no borra nada: los movimientos y canjes cargados la "
+    "conservan, con su nombre, y siguen sumando en la torta General del dashboard. Deja de aparecer para cargar facturas "
+    "nuevas y en los selectores de Presupuesto y Canjes, y los proveedores que se le recomendaban solos dejan de "
+    "recomendarse (la persona elige la cuenta a mano). Una cuenta nunca se borra del todo.",
+    "- «Ver inactivas» las muestra; la flecha (Reactivar) la vuelve a activar con todo lo que tenía.",
+    "- Al leer una factura proponés la cuenta por lo que dice el PDF; si el proveedor siempre facturó a la misma cuenta, "
+    "la plataforma la recomienda sola y esa gana. En los dos casos la persona revisa y confirma.",
+    "- Lo cargado en cada cuenta lo tenés abajo (LAS CUENTAS AHORA); la plata de una, con consultar_dashboard y su id.",
+    "- Las cuentas no las creás, ni las renombrás ni las desactivás vos: lo hace la persona en esta pantalla. Vos le "
+    "explicás qué pasa y cómo, con los números de cada cuenta.",
+))
+
+
+def pantalla(contexto: str | None) -> str:
+    """La ruta de la pantalla del chat (la pizarra la muestra en un pedido de cambio)."""
+    return _PANTALLAS.get(contexto or "", "/facturacion")
+
 
 _TOOLS = [
     {
@@ -87,6 +133,15 @@ _TOOLS = [
             },
         },
     },
+    {
+        "name": "listar_cuentas",
+        "description": (
+            "Las cuentas de Finanzas, activas e inactivas, con su id y lo que tiene cargado cada una: cuántos "
+            "movimientos y canjes, y cuántos proveedores se le recomiendan solos al subir una factura. Usala para "
+            "saber qué cuentas hay, el id de una para las otras herramientas o qué pasa si se desactiva una."
+        ),
+        "input_schema": {"type": "object", "properties": {}},
+    },
 ]
 
 
@@ -94,6 +149,8 @@ async def _ejecutar_tool(db, name: str, tool_input: dict) -> str:
     """Todas las tools de acá son de solo lectura -- nunca levantan, un error
     de datos (ej. cuenta_id inexistente) se le devuelve a Claude como
     resultado para que pueda reaccionar, no rompe el turno."""
+    if name == "listar_cuentas":
+        return json.dumps(await cuentas_service.cuentas_con_uso(db), ensure_ascii=False, default=str)
     if name == "consultar_dashboard":
         cuenta_id = tool_input.get("cuenta_id")
         resumen = await documentos_service.obtener_dashboard(
@@ -137,6 +194,44 @@ def _resumen_dashboard(resumen: dict | None) -> str:
     )
 
 
+def _bloque_cuentas(datos: dict | None) -> str:
+    """Las cuentas que la persona tiene en pantalla en Cuentas, con lo cargado en cada una (lo de
+    cuentas.cuentas_con_uso): así contesta «¿qué pasa si desactivo X?» con los números de X, sin gastar una
+    vuelta de tool-use. Pura."""
+    if datos is None:
+        return ""
+    lineas = ["LAS CUENTAS AHORA (las de la pantalla, activas e inactivas, con lo que tiene cargado cada una):"]
+    for c in datos.get("cuentas") or []:
+        lineas.append(
+            f"- #{c['id']} {c['nombre']} ({'activa' if c['activa'] else 'inactiva'}): {c['movimientos']} movimientos, "
+            f"{c['canjes']} canjes, {c['proveedores_que_se_le_recomiendan']} proveedores que se le recomiendan solos"
+        )
+    if not datos.get("cuentas"):
+        lineas.append("- Todavía no hay ninguna cuenta: hay que crear la primera para poder confirmar facturas.")
+    sin_cuenta = [f"{datos[clave]} {que}" for clave, que in (("movimientos_sin_cuenta", "movimientos"),
+                                                            ("canjes_sin_cuenta", "canjes")) if datos.get(clave)]
+    if sin_cuenta:
+        lineas.append(f"- Sin cuenta (cargados antes de que hubiera cuentas): {' y '.join(sin_cuenta)}")
+    return "\n".join(lineas)
+
+
+def sistema(contexto: str | None = None, resumen_dashboard: dict | None = None, cuentas: dict | None = None,
+            memoria: str = "", usuario=None) -> str:
+    """Lo que sabe de entrada: quién es (con lo de Finanzas), lo que aprendió en sus rutinas, dónde está la
+    persona (y, en Cuentas, cómo funciona esa pantalla), lo que tiene en pantalla y si puede pedir cambios. Pura."""
+    partes = [
+        _SYSTEM_PROMPT,
+        memoria,
+        _CONTEXTOS.get(contexto or "", ""),
+        _EN_CUENTAS if contexto == "cuentas" else "",
+        _resumen_dashboard(resumen_dashboard).strip(),
+        _bloque_cuentas(cuentas),
+        # Un admin le puede pedir cambios en la plataforma (pedidos de cambios, 15/12/2026).
+        agentes.instruccion_de_cambios(usuario),
+    ]
+    return "\n\n".join(p for p in partes if p)
+
+
 async def consultar(
     mensaje: str,
     historial: list[dict],
@@ -150,13 +245,16 @@ async def consultar(
     user_id) -> {"respuesta": str, "usage_items": [...]}: ValentinaEnFinanzas.tsx
     es un espejo estructural del chat flotante de Cenefas.
     historial: turnos previos como [{"role": "user"|"assistant", "content": str}].
+    En Cuentas (contexto «cuentas») lee cada cuenta con lo cargado; en el
+    dashboard, el resumen viene del caller.
     No commitea -- el caller es dueño de la transacción."""
     if not settings.ANTHROPIC_API_KEY:
         raise RuntimeError("ANTHROPIC_API_KEY no configurado")
 
     client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
-    # Un admin le puede pedir cambios en la plataforma (pedidos de cambios, 15/12/2026).
-    system = _SYSTEM_PROMPT + _resumen_dashboard(resumen_dashboard) + "\n\n" + agentes.instruccion_de_cambios(usuario)
+    cuentas = await cuentas_service.cuentas_con_uso(db) if contexto == "cuentas" else None
+    # Lo que aprendió en sus rutinas (agente_memoria, ámbito «finanzas»), como Lucía y Ramiro en sus pantallas.
+    system = sistema(contexto, resumen_dashboard, cuentas, await agentes.memoria(db, "finanzas"), usuario)
     herramientas = _TOOLS + ([agentes.HERRAMIENTA_PEDIR_CAMBIO] if agentes.puede_pedir_cambios(usuario) else [])
     messages: list[dict] = [{"role": m["role"], "content": m["content"]} for m in historial]
     messages.append({"role": "user", "content": mensaje})
@@ -188,7 +286,7 @@ async def consultar(
             if block.type != "tool_use":
                 continue
             if block.name == agentes.HERRAMIENTA_PEDIR_CAMBIO["name"]:
-                resultado = await agentes.pedir_cambio(db, "valentina", usuario, block.input, "/facturacion")
+                resultado = await agentes.pedir_cambio(db, "valentina", usuario, block.input, pantalla(contexto))
             else:
                 resultado = await _ejecutar_tool(db, block.name, block.input)
             tool_results.append({"type": "tool_result", "tool_use_id": block.id, "content": resultado})
