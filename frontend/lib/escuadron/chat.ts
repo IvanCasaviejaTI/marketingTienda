@@ -202,6 +202,7 @@ export function nombreDePila(nombreCompleto: string | null | undefined): string 
 const QUE_ESTA_HACIENDO: Record<string, string> = {
   trabajando: 'Estoy trabajando',
   buscando: 'Ando investigando por mi cuenta',
+  atento: 'Estoy pendiente del correo',
   descansando: 'Estoy descansando',
 }
 

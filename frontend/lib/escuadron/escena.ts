@@ -43,7 +43,7 @@ import { Lienzo, anchoDelTexto, escribir, type Grilla, type Paleta, type Rect } 
 export const ANCHO = 352
 export const ALTO = 200
 
-export const ESTADOS = ['trabajando', 'buscando', 'descansando'] as const
+export const ESTADOS = ['trabajando', 'buscando', 'atento', 'descansando'] as const
 export type EstadoEnLaOficina = (typeof ESTADOS)[number]
 
 /**

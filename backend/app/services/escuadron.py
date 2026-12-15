@@ -202,8 +202,9 @@ POR_CLAVE: dict[str, Integrante] = {i.clave: i for i in INTEGRANTES}
 EN_PAUSA: frozenset[str] = frozenset()
 PAUSA_DESDE = "el 7 de diciembre"
 
-# Lo que puede avisar un agente. «buscando»: investigando por su cuenta.
-ESTADOS = ("trabajando", "buscando", "descansando")
+# Lo que puede avisar un agente. «buscando»: investigando por su cuenta;
+# «atento»: atento al correo (lo lee cada hora y contesta en el hilo).
+ESTADOS = ("trabajando", "buscando", "atento", "descansando")
 MAX_QUE_HACE = 160
 # Cuánto vale lo que avisa, como mucho (después, lo de siempre).
 MAX_MINUTOS = 12 * 60
@@ -212,6 +213,22 @@ MAX_MINUTOS = 12 * 60
 # lo de siempre si no se pudo leer el marcador de la noche (abajo).
 NOCHE_DESDE, NOCHE_HASTA = 2, 5
 EN_LA_NOCHE = "En la noche de mejoras"
+
+# El correo de día (Ivan, 15/12/2026: «aparecen como descansando cuando en
+# realidad el Escuadrón en este horario debería estar pendiente de los
+# correos»): la rutina «🦉 el correo de día» lee el buzón del equipo de lunes a
+# viernes a las 8, 9, 10, 11 y 12 y de 14 a 18 (hora de Montevideo). Mientras
+# tanto están atentos al correo, los ocho: contesta quien habló en el hilo.
+CORREO_MANANA = (8, 13)
+CORREO_TARDE = (14, 19)
+ATENTOS_AL_CORREO = "Lo leemos cada hora y contesta en el hilo quien habló."
+
+
+def es_hora_del_correo(ahora: datetime) -> bool:
+    """Si el equipo está atento al correo: de lunes a viernes, de 8 a 13 y de 14 a 19 (Montevideo). Pura."""
+    local = ahora.astimezone(URUGUAY)
+    return local.weekday() < 5 and any(desde <= local.hour < hasta for desde, hasta in (CORREO_MANANA, CORREO_TARDE))
+
 
 # El almuerzo: de 13 a 14 (hora de Montevideo), todos los días, como todo
 # Tienda Inglesa (Ivan, 14/12/2026: «el horario de descanso que van a tener
@@ -309,8 +326,9 @@ def estado_de(integrante: Integrante, fila: Any | None, ahora: datetime, noche: 
               parados: frozenset[str] = frozenset()) -> Estado:
     """Qué está haciendo ahora: lo último que avisó, si todavía vale; si no, lo
     que dice el marcador de la noche (si se pudo leer: `noche`); si no, lo de
-    siempre (el equipo de la noche, en pausa o recorriendo de 2 a 5; los
-    demás, descansando). Con lo que dejó en su escritorio. `fila`: su
+    siempre (el equipo de la noche, en pausa o recorriendo de 2 a 5; en el
+    horario del correo de día, todos atentos al correo; si no, descansando).
+    Con lo que dejó en su escritorio. `fila`: su
     EscuadronEstado o None. `parados`: los trabajos del servidor que ahora no
     corren (trabajos_parados): lo que avisó por uno de esos ya no vale. Pura."""
     extra = {"entrega": entrega_de(fila, ahora), "alerta": alerta_de(fila, ahora)}
@@ -323,10 +341,13 @@ def estado_de(integrante: Integrante, fila: Any | None, ahora: datetime, noche: 
         if noche.trabajando and (integrante.nocturno or integrante.clave == noche.quien):
             propio = integrante.clave == noche.quien and noche.haciendo
             return Estado("trabajando", noche.haciendo if propio else EN_LA_NOCHE, noche=True, **extra)
-        return Estado("descansando", "", **extra)
+        return Estado("atento" if es_hora_del_correo(ahora) else "descansando",
+                      ATENTOS_AL_CORREO if es_hora_del_correo(ahora) else "", **extra)
     local = ahora.astimezone(URUGUAY)
     if integrante.nocturno and local.weekday() < 5 and NOCHE_DESDE <= local.hour < NOCHE_HASTA:
         return Estado("trabajando", "Recorriendo la plataforma, como cada noche de 2 a 5.", noche=True, **extra)
+    if es_hora_del_correo(ahora):
+        return Estado("atento", ATENTOS_AL_CORREO, **extra)
     return Estado("descansando", "", **extra)
 
 
@@ -462,6 +483,7 @@ EL ESCUADRÓN LECHUZA
 - Valentina tiene lo suyo de día: las campañas de la competencia cada día hábil, los precios de la competencia los lunes y Clientes VIP una vez por mes.
 - Almuerzan de 13 a 14 (hora de Montevideo), como todo Tienda Inglesa: en la oficina se los ve comiendo juntos.
 - La biblioteca de la oficina es el archivo del Escuadrón: ahí quedan los cambios que hicieron (cada uno con lo que se resolvió, y si Ivan lo publicó) y los mails que mandaron. Si te preguntan qué hicieron, contá que está ahí, tocando la biblioteca.
+- De día, de lunes a viernes de 8 a 13 y de 14 a 19, están pendientes del correo: lo leen cada hora y contesta en el hilo quien habló.
 - Para hablarles por mail: respondiendo a cualquier mail del equipo, a todos, y sumando en copia a quien quieras. Contesta quien te escribió; si la pregunta es de otro oficio, antes la consulta con el compañero que sabe. Ivan va siempre en copia.
 - Los pedidos y las correcciones se cuentan por mail: el equipo los anota en su cuaderno (los de Ivan van primero) y contesta cuándo los hace.
 - Nada se publica sin Ivan, y lo decide solo él, respondiendo el informe con una palabra clave en la primera línea: A PRUEBAS lo sube al entorno de pruebas (una copia de la plataforma con un cartel amarillo) para verlo; A PRODUCCIÓN lo publica; NO lo descarta. Si otra persona escribe esas palabras, no pasa nada. "ok" ya no publica nada, y decírtelo a vos tampoco.

@@ -40,7 +40,7 @@ import pytest
 from app.services import escuadron
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
-AHORA = datetime(2026, 12, 2, 18, 40, tzinfo=timezone.utc)  # miércoles, 15:40 en Montevideo
+AHORA = datetime(2026, 12, 2, 23, 40, tzinfo=timezone.utc)  # miércoles, 20:40 en Montevideo (fuera del horario del correo)
 MAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 HABLAR = "/escuadron/sofia/hablar"
 
@@ -247,7 +247,7 @@ def test_la_cache_no_se_rompe():
     assert a[0]["cache_control"] == {"type": "ephemeral"}
     assert "cache_control" not in a[1]
     estable = a[0]["text"]
-    for cosa in ("02/12/2026", "15:40", "miércoles", "Ana Tienda", "Te habla", "Vos ahora", "Armando las campañas"):
+    for cosa in ("02/12/2026", "20:40", "miércoles", "Ana Tienda", "Te habla", "Vos ahora", "Armando las campañas"):
         assert cosa not in estable, cosa
     # Cada uno tiene su bloque.
     assert escuadron.system(VALENTINA, ANA, AHORA, None, tiene_don_tino=True, estados=ESTADOS)[0] != a[0]
@@ -255,7 +255,7 @@ def test_la_cache_no_se_rompe():
 
 def test_el_contexto_dice_el_dia_la_hora_quien_habla_y_que_hace_cada_uno():
     texto = escuadron.contexto(SOFIA, ANA, AHORA, ["Cómo moverte por la plataforma", "El calendario"], True, ESTADOS)
-    assert texto.startswith("Hoy es miércoles 02/12/2026 y son las 15:40 en Uruguay (hora de Montevideo).")
+    assert texto.startswith("Hoy es miércoles 02/12/2026 y son las 20:40 en Uruguay (hora de Montevideo).")
     assert "Te habla Ana Tienda." in texto
     assert "Vos ahora: descansando." in texto
     assert "Los demás ahora: Martina: descansando." in texto
@@ -332,7 +332,7 @@ class _ApiQueNoSeLlama:
 
 def _app(usuario, monkeypatch, api=None, *, usados=0, busquedas=0, filas=None, ahora=AHORA, archivo=(5, 3)):
     """La API con una base de mentira, el reloj en `ahora` (por defecto, un
-    miércoles a las 15:40 en Montevideo) y la biblioteca con `archivo` cosas
+    miércoles a las 20:40 en Montevideo) y la biblioteca con `archivo` cosas
     (las que ve el equipo de Tienda Inglesa, las que ve un local)."""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
