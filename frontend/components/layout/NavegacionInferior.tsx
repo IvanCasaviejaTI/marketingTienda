@@ -11,7 +11,7 @@ import { esExterno } from "@/lib/externos";
 import { veCalendario } from "@/lib/alcance";
 import { useAvisos } from "@/store/avisos";
 import { usePendientesDeFotos } from "@/lib/colocacion/store";
-import { mundoEfectivo, rutaEnMundo, useMundoElegido } from "@/lib/mundos";
+import { competenciaArriba, mundoEfectivo, rutaEnMundo, useMundoElegido } from "@/lib/mundos";
 
 /**
  * La barra de abajo del teléfono: el calendario, mis tareas, las entregas y
@@ -39,7 +39,7 @@ export default function NavegacionInferior({ onMenu, onAvisos }: { onMenu: () =>
   const conTareas = hasPermission(user, "tareas.view");
   const conTablero = hasPermission(user, "tablero.view");
   // La cuenta de un comercial (15/12/2026): lo suyo es Mi competencia.
-  const conCompetencia = !!user?.es_comercial && hasPermission(user, "mi_competencia.view");
+  const conCompetencia = competenciaArriba(user);
   const puedeVer = conCalendario || conTareas || conTablero || conCompetencia;
   const esLocal = (user?.assigned_locales?.length ?? 0) > 0;
   if (!puedeVer && !esLocal) return null;

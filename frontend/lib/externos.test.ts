@@ -7,7 +7,7 @@
  */
 import { INICIO_DE_EXTERNOS, calendarioVedado, esExterno, rutaDeExterno, ventanaEnPalabras } from './externos'
 import { alcanceDe, veCalendario } from './alcance'
-import { inicioDe } from './mundos'
+import { competenciaArriba, inicioDe } from './mundos'
 import {
   agenciaElegida, agenciasSinRepetir, asignablesPara, claveDeEmpresa, delEquipo, mismaEmpresa, nombreConEmpresa,
   type Persona,
@@ -64,6 +64,13 @@ igual('sin calendario ni local, a Don Tino como siempre', inicioDe(usuario({ per
 igual('un comercial, a Mi competencia', inicioDe(usuario({ es_comercial: true, permissions: ['mi_competencia.view'], calendario_alcance: 'nada' })), '/mi-competencia')
 igual('…aunque vea el calendario', inicioDe(usuario({ es_comercial: true, permissions: ['mi_competencia.view', 'calendario.view'] })), '/mi-competencia')
 igual('con el permiso pero sin ser comercial (un admin), lo de siempre', inicioDe(usuario({ permissions: ['calendario.view', 'mi_competencia.view'] })), '/calendario')
+// H-159: el comercial la tiene arriba en el menú; el admin, en Herramientas.
+ok('Mi competencia arriba: un comercial con el permiso', competenciaArriba(usuario({ es_comercial: true, permissions: ['mi_competencia.view'], calendario_alcance: 'nada' })))
+ok('…también si ve el calendario', competenciaArriba(usuario({ es_comercial: true, permissions: ['mi_competencia.view', 'calendario.view'] })))
+ok('…un admin con el permiso pero sin ser comercial, no', !competenciaArriba(usuario({ permissions: ['calendario.view', 'mi_competencia.view'] })))
+ok('…un comercial sin el permiso, no', !competenciaArriba(usuario({ es_comercial: true, permissions: ['calendario.view'] })))
+ok('…una cuenta externa, no', !competenciaArriba(usuario({ es_externo: true, es_comercial: true, permissions: ['mi_competencia.view'] })))
+ok('…sin sesión, no', !competenciaArriba(null))
 
 igual('la agencia arranca sin calendario', alcanceDe(agencia), 'nada')
 igual('el equipo arranca con todo', alcanceDe(delEquipoUsuario), 'todo')
