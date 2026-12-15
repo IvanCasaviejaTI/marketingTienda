@@ -16,6 +16,8 @@ import { mesLargo } from "@/lib/clientes-vip/tipos";
 import CargarArchivo from "@/components/clientes-vip/CargarArchivo";
 import DescargarExcel from "@/components/clientes-vip/DescargarExcel";
 import ListaClientes from "@/components/clientes-vip/ListaClientes";
+import ValentinaEnClientesVip from "@/components/clientes-vip/ValentinaEnClientesVip";
+import type { FiltroDeValentina } from "@/lib/api";
 import {
   CAJA, Cargas, Dimensiones, GraficoVentas, Indicadores, InformeDelMes, LoQueViene, MemoriaDeValentina, Segmentos,
 } from "@/components/clientes-vip/Piezas";
@@ -31,6 +33,8 @@ export default function ClientesVipPage() {
   // «Descargar Excel» (09/12/2026): para quien ve la pantalla, cuando hay datos.
   const [bajandoExcel, setBajandoExcel] = useState(false);
   const [segmento, setSegmento] = useState<string | null>(null);
+  // Lo que dejó Valentina a la vista: la lista se vuelve a armar con eso (n cambia cada vez).
+  const [deValentina, setDeValentina] = useState<{ n: number; buscar: string; orden: string }>({ n: 0, buscar: "", orden: "riesgo" });
   const lista = useRef<HTMLDivElement>(null);
 
   const traer = useCallback(() => {
@@ -126,9 +130,17 @@ export default function ClientesVipPage() {
           <MemoriaDeValentina cuantas={tablero.memoria} />
           <Segmentos segmentos={tablero.segmentos} elegido={segmento} onElegir={elegirSegmento} />
           <Dimensiones dims={tablero.dimensiones} />
-          <div ref={lista} className="scroll-mt-4"><ListaClientes segmento={segmento} onSegmento={setSegmento} ultimoMes={tablero.ultimo_mes} /></div>
+          <div ref={lista} className="scroll-mt-4"><ListaClientes key={deValentina.n} inicial={deValentina} segmento={segmento} onSegmento={setSegmento} ultimoMes={tablero.ultimo_mes} /></div>
           <Cargas cargas={tablero.cargas} />
         </>
+      )}
+      {/* Valentina (15/12/2026: en vez de Don Tino): contesta sobre su informe y filtra la lista. */}
+      {tablero?.ultimo_mes && (
+        <ValentinaEnClientesVip onFiltro={(f: FiltroDeValentina) => {
+          setSegmento(f.segmento);
+          setDeValentina((v) => ({ n: v.n + 1, buscar: f.buscar, orden: f.orden }));
+          setTimeout(() => lista.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+        }} />
       )}
     </div>
   );

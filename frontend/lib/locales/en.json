@@ -2283,5 +2283,14 @@
     "inputPlaceholder": "Type your question...",
     "notConfigured": "Valentina isn't set up in this environment.",
     "genericError": "I couldn't process your request — try again in a few minutes."
+  },
+  "valentinaVip": {
+    "titulo": "Valentina",
+    "subtitulo": "Escuadrón Lechuza economist · your VIP report",
+    "inicio": "Ask me about the report or ask me to show you customers: “Carrasco at risk”, “the ones that dropped the most”.",
+    "escribi": "Write to Valentina…",
+    "enviar": "Send",
+    "abrir": "Talk to Valentina",
+    "error": "I couldn't answer right now. Try again in a while."
   }
 }

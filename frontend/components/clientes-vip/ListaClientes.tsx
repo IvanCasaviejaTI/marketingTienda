@@ -30,12 +30,14 @@ function Riesgo({ v }: { v: number }) {
   );
 }
 
-export default function ListaClientes({ segmento, onSegmento, ultimoMes }: {
+export default function ListaClientes({ segmento, onSegmento, ultimoMes, inicial }: {
   segmento: string | null; onSegmento: (s: string | null) => void; ultimoMes: string
+  /** Lo que dejó Valentina a la vista (la página la vuelve a armar con esto: ver ValentinaEnClientesVip). */
+  inicial?: { buscar: string; orden: string }
 }) {
-  const [q, setQ] = useState("");
-  const [buscar, setBuscar] = useState("");
-  const [orden, setOrden] = useState("riesgo");
+  const [q, setQ] = useState(inicial?.buscar ?? "");
+  const [buscar, setBuscar] = useState(inicial?.buscar ?? "");
+  const [orden, setOrden] = useState(inicial?.orden ?? "riesgo");
   // La página vale para un filtro: si cambia el filtro, se vuelve a la 1.
   const filtros = `${segmento ?? ""}|${buscar}|${orden}`;
   const [pag, setPag] = useState({ filtros, n: 1 });

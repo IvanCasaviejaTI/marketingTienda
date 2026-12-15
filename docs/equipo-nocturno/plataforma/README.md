@@ -34,7 +34,7 @@ parte acá en el mismo PR.
 | Administración | `/admin` | Admin y superadmin | Entrada |
 | Perfil, conexiones, ayuda | `/perfil`, `/settings`, `/ayuda` | Todos | Entrada |
 | Medios y finanzas | `/dashboard`, `/analytics`, `/campaigns`, `/canales`, `/facturacion…` | Equipo con esos permisos | Entrada |
-| Clientes VIP | `/clientes-vip` | Solo con `clientes_vip.view` (ningún rol lo trae); cargar, con `clientes_vip.cargar`. Solo Tienda Inglesa | — |
+| Clientes VIP | `/clientes-vip` | Solo con `clientes_vip.view` (ningún rol lo trae); cargar, con `clientes_vip.cargar`. Solo Tienda Inglesa. Abajo a la derecha, Valentina (no Don Tino): contesta sobre su informe y deja a la vista en la lista lo que le piden (`POST /clientes-vip/valentina/hablar`, 80 por persona por día; `services/valentina_vip.py`). Confidencial: no se recorre | — |
 | Packaging: Pedido y Tablero | `/packaging/pedido`, `/packaging/tablero` | Equipo con sus permisos de Packaging | Materiales |
 
 Clientes VIP (25/11/2026) son datos confidenciales de clientes: en el entorno

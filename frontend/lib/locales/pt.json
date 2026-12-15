@@ -2283,5 +2283,14 @@
     "inputPlaceholder": "Digite sua pergunta...",
     "notConfigured": "A Valentina não está configurada neste ambiente.",
     "genericError": "Não consegui processar seu pedido — tente novamente em alguns minutos."
+  },
+  "valentinaVip": {
+    "titulo": "Valentina",
+    "subtitulo": "Economista do Escuadrón Lechuza · seu relatório VIP",
+    "inicio": "Pergunte sobre o relatório ou peça para eu mostrar clientes: “Carrasco em risco”, “os que mais caíram”.",
+    "escribi": "Escreva para a Valentina…",
+    "enviar": "Enviar",
+    "abrir": "Falar com a Valentina",
+    "error": "Não consegui responder agora. Tente de novo daqui a pouco."
   }
 }
