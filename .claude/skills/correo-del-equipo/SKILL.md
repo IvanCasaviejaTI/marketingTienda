@@ -249,7 +249,12 @@ Para cada mail de `leer`:
      pruebas rotas o corriendo, o ninguna en verde, no lo publiques y
      contestá eso. Si todo lo demás está en verde, mergeá exigiendo ese mismo
      sha, escrito tal cual (no en una variable, que no pasa de un comando al
-     otro): `gh pr merge <N> --merge --match-head-commit <sha anotado>`. Si
+     otro), y a nombre de Ivan: `gh pr merge <N> --squash --match-head-commit
+     <sha anotado> --author-email <AUTOR_PUBLICA>` (la dirección está en las
+     instrucciones de la rutina). Desde el 14/12/2026 Vercel publica el front
+     solo si el commit de main sale a nombre de la cuenta de Ivan: con un
+     merge común sale a nombre de la cuenta de facturación y el front no se
+     publica, aunque el servidor sí. Si
      el PR cambió mientras tanto, GitHub no lo mergea: volvé a anotar el sha
      y a mirar las pruebas de la versión nueva. Si GitHub no deja mergearlo
      porque cambia workflows, contale a Ivan que ese lo publica él, a mano,
