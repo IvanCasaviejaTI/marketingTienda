@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lienzo } from '@/lib/escuadron/pintor'
 import {
-  ALTO, ANCHO, ARCHIVO, PIZARRA, esDeNoche, esHoraDeAlmorzar, minutosEnMontevideo, pintarOficina, quienEstaEn, ubicar, type Caja,
+  ALTO, ANCHO, ARCHIVO, PIZARRA, PRECURSOR, esDeNoche, esHoraDeAlmorzar, minutosEnMontevideo, pintarOficina, quienEstaEn, ubicar, type Caja,
   type EnLaOficina,
 } from '@/lib/escuadron/escena'
 import { enElMundo, type MundoDe } from '@/lib/escuadron/mundo'
@@ -58,6 +58,7 @@ export default function OficinaPixel({
   onResaltar,
   onArchivo,
   onPizarra,
+  onPrecursor,
 }: {
   integrantes: EnLaOficina[]
   /** Lo que decidió cada uno en el mundo del servidor (sin esto, los paseos de siempre). */
@@ -76,6 +77,8 @@ export default function OficinaPixel({
   onArchivo: () => void
   /** Se tocó el pizarrón: abrir la pizarra. */
   onPizarra: () => void
+  /** Se tocó el cuadro de un precursor colgado en la pared (su clave: «dona_tina»…). */
+  onPrecursor?: (clave: string) => void
 }) {
   const { t } = useTranslation()
   const marcoRef = useRef<HTMLDivElement>(null)
@@ -133,8 +136,9 @@ export default function OficinaPixel({
           : null
         cajasRef.current = pintarOficina(lienzo, d.integrantes, {
           t: cuadro * CUADRO_MS, noche, almuerzo, minutos, elegido: d.elegido, lugares,
-          resaltado: d.resaltado === ARCHIVO || d.resaltado === PIZARRA ? null : d.resaltado,
+          resaltado: d.resaltado === ARCHIVO || d.resaltado === PIZARRA || d.resaltado?.startsWith(PRECURSOR) ? null : d.resaltado,
           archivoResaltado: d.resaltado === ARCHIVO, pizarraResaltada: d.resaltado === PIZARRA,
+          cuadroResaltado: d.resaltado?.startsWith(PRECURSOR) ? d.resaltado.slice(PRECURSOR.length) : null,
         })
         imagen.data.set(lienzo.datos)
         ctx.putImageData(imagen, 0, 0)
@@ -166,12 +170,14 @@ export default function OficinaPixel({
           ? t('escuadron.tocaElArchivo', 'Tocá para abrir el archivo')
           : encima === PIZARRA
             ? t('escuadron.tocaLaPizarra', 'Tocá para ver la pizarra')
-            : encima ? t('escuadron.tocaParaHablar', 'Tocá para hablarle') : undefined}
+            : encima?.startsWith(PRECURSOR)
+              ? t('escuadron.tocaElCuadro', 'Tocá para ver el cuadro')
+              : encima ? t('escuadron.tocaParaHablar', 'Tocá para hablarle') : undefined}
         onPointerMove={e => {
           const quien = aQuien(e)
           if (quien !== encima) {
             setEncima(quien)
-            onResaltar(quien === ARCHIVO || quien === PIZARRA ? null : quien)
+            onResaltar(quien === ARCHIVO || quien === PIZARRA || quien?.startsWith(PRECURSOR) ? null : quien)
           }
         }}
         onPointerLeave={() => {
@@ -182,6 +188,7 @@ export default function OficinaPixel({
           const quien = aQuien(e)
           if (quien === ARCHIVO) onArchivo()
           else if (quien === PIZARRA) onPizarra()
+          else if (quien?.startsWith(PRECURSOR)) onPrecursor?.(quien.slice(PRECURSOR.length))
           else if (quien) onElegir(quien)
         }}
         className={`block rounded-xl border border-slate-200 shadow-sm dark:border-white/10 ${encima ? 'cursor-pointer' : 'cursor-default'}`}

@@ -16,7 +16,7 @@ import Link from "next/link";
 import { AlertTriangle, FolderOpen, Library, MessageCircle, Presentation } from "lucide-react";
 import ArchivoDelEscuadron from "@/components/escuadron/ArchivoDelEscuadron";
 import ChatDelIntegrante from "@/components/escuadron/ChatDelIntegrante";
-import CuadroDeHonor from "@/components/escuadron/CuadroDeHonor";
+import CuadrosParaElTeclado, { PrecursorAbierto } from "@/components/escuadron/CuadroDeHonor";
 import OficinaPixel from "@/components/escuadron/OficinaPixel";
 import PizarraDelEscuadron from "@/components/escuadron/PizarraDelEscuadron";
 import RetratoPixel from "@/components/escuadron/RetratoPixel";
@@ -48,6 +48,8 @@ export default function EscuadronPage() {
   const [elegido, setElegido] = useState<string | null>(null);
   const [resaltado, setResaltado] = useState<string | null>(null);
   const [archivoAbierto, setArchivoAbierto] = useState(false);
+  // El cuadro de un precursor abierto (se tocó en la pared): «dona_tina», «tinin», «dogti» o «catti».
+  const [precursor, setPrecursor] = useState<string | null>(null);
   // Un aviso de un pedido de cambio lleva a /escuadron?pedido=N: la pizarra se abre en ese pedido.
   // (La página se arma solo en el navegador: ClientOnly en el layout.)
   const [pedidoDelAviso] = useState<number | null>(() => {
@@ -205,6 +207,7 @@ export default function EscuadronPage() {
             onResaltar={setResaltado}
             onArchivo={abrirArchivo}
             onPizarra={abrirPizarra}
+            onPrecursor={setPrecursor}
           />
         ) : error ? (
           <div className="flex aspect-[352/200] w-full flex-col items-center justify-center gap-3 rounded-xl bg-slate-50 p-4 text-center dark:bg-slate-800">
@@ -292,8 +295,9 @@ export default function EscuadronPage() {
         </section>
       )}
 
-      {/* Los precursores (15/12/2026): Doña Tina, Tinín, DogTi y CatTi, con su cuadrito. */}
-      <CuadroDeHonor />
+      {/* Los precursores (15/12/2026): sus cuadros cuelgan en la pared del dibujo; para el teclado, también acá. */}
+      <CuadrosParaElTeclado onAbrir={setPrecursor} />
+      {precursor && <PrecursorAbierto clave={precursor} onCerrar={() => setPrecursor(null)} />}
 
       {conQuien && (
         <ChatDelIntegrante
