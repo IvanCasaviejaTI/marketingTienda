@@ -105,6 +105,22 @@ export type MesDeCliente = {
 const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 
+/**
+ * El nombre de un mes en el eje de la gráfica, cuando entran todos (Ivan, 15/12/2026: «la gráfica no
+ * tiene los nombres abreviados de los meses»): «oct», y con el año en enero y en el primero
+ * («ene 26», «dic 24»), así no se repite en cada mes. Pura.
+ */
+export function mesDelEje(mes: string, indice: number): string {
+  const [a, m] = mes.split('-')
+  const corto = MESES_CORTOS[Number(m) - 1] ?? mes
+  return indice === 0 || m === '01' ? `${corto} ${a.slice(2)}` : corto
+}
+
+/** Si en ese ancho (px) entran los nombres de todos los meses, uno por barra. Pura. */
+export function entranTodosLosMeses(ancho: number, barras: number): boolean {
+  return ancho > 0 && barras > 0 && (ancho - 64) / barras >= 30
+}
+
 /** "2026-10" → "oct 26" */
 export function mesCorto(mes: string): string {
   const [a, m] = mes.split('-')

@@ -2,12 +2,12 @@
 // Las piezas del tablero de Clientes VIP. Tranqui y legible (la auditoría del
 // 25/11/2026 pidió menos "hecho con IA"): fondo blanco, un solo color para los
 // datos y el texto en grises.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { clientesVipApi } from "@/lib/api";
 import ReactMarkdown from "react-markdown";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { FilaDimension, Informe, KpiMes, NotaDeMemoria, Prediccion, SegmentoResumen, Segmento, Carga } from "@/lib/clientes-vip/tipos";
-import { QUE_ES, delMes, ejeDePlata, mesCorto, mesLargo, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
+import { QUE_ES, delMes, ejeDePlata, entranTodosLosMeses, mesCorto, mesDelEje, mesLargo, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
 
 export const CAJA = "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900";
 export const TITULO = "text-sm font-semibold text-slate-900 dark:text-slate-100";
@@ -94,17 +94,28 @@ export function GraficoVentas({ meses, prediccion, elegido = null, onElegir }: {
   const datos: Punto[] = meses.slice(-24).map((m) => ({ mes: m.mes, venta: m.venta }));
   if (prediccion?.venta) datos.push({ mes: prediccion.mes, venta: prediccion.venta, esperada: true, desde: prediccion.desde, hasta: prediccion.hasta });
   const eje = ejeDePlata(Math.max(0, ...datos.map((d) => d.venta)));
+  // Si entran, el nombre de cada mes abajo de su barra (15/12/2026); en el celular, los que entren.
+  const caja = useRef<HTMLDivElement>(null);
+  const [ancho, setAncho] = useState(0);
+  useEffect(() => {
+    const el = caja.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => setAncho(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const todos = entranTodosLosMeses(ancho, datos.length);
   return (
     <div className={`${CAJA} p-5`}>
       <div className="flex items-baseline justify-between gap-3">
         <h2 className={TITULO}>Venta por mes</h2>
         <span className="text-xs text-slate-400 hidden sm:inline">sin IVA · la última barra, con borde punteado, es la esperada{onElegir ? " · tocá un mes para verlo" : ""}</span>
       </div>
-      <div className="h-64 mt-4" role="img" aria-label="Venta por mes de los clientes VIP">
+      <div ref={caja} className="h-64 mt-4" role="img" aria-label="Venta por mes de los clientes VIP">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={datos} margin={{ top: 4, right: 4, bottom: 0, left: 4 }} barCategoryGap="22%">
-            <XAxis dataKey="mes" tickFormatter={mesCorto} tickLine={false} axisLine={false}
-                   tick={{ fontSize: 11 }} className="[&_text]:fill-slate-400" interval="preserveStartEnd" minTickGap={8} />
+            <XAxis dataKey="mes" tickFormatter={todos ? (m: string, i: number) => mesDelEje(m, i) : mesCorto} tickLine={false} axisLine={false}
+                   tick={{ fontSize: 11 }} className="[&_text]:fill-slate-400" interval={todos ? 0 : "preserveStartEnd"} minTickGap={todos ? 0 : 8} />
             <YAxis tickFormatter={eje} tickLine={false} axisLine={false}
                    width={56} tick={{ fontSize: 11 }} className="[&_text]:fill-slate-400" />
             <Tooltip content={<Globo />} cursor={{ className: "fill-slate-100 dark:fill-slate-800" }} />

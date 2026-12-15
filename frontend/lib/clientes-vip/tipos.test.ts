@@ -1,6 +1,6 @@
 // Pruebas de cómo se muestran los números en Clientes VIP: npm run test:clientes-vip
 import assert from 'node:assert/strict'
-import { delMes, ejeDePlata, mesesHasta, type FilaDimension, type KpiMes } from './tipos'
+import { delMes, ejeDePlata, entranTodosLosMeses, mesDelEje, mesesHasta, type FilaDimension, type KpiMes } from './tipos'
 
 let pasaron = 0
 function prueba(nombre: string, fn: () => void) {
@@ -48,6 +48,17 @@ prueba('lo de un mes por categoría: solo lo que vendió ese mes, de mayor a men
   const fila = (valor: string, venta_mes: number) => ({ valor, venta_mes, clientes_mes: 1, venta_3m: 9, venta_3m_antes: 9,
     margen_3m: null, contra_3m_antes: null, contra_anio_anterior: null }) as FilaDimension
   assert.deepEqual(delMes([fila('Almacén', 10), fila('Bebidas', 0), fila('Carnes', 30)]).map(f => f.valor), ['Carnes', 'Almacén'])
+})
+
+prueba('cada mes con su nombre abajo de la barra: el año solo en enero y en el primero', () => {
+  const meses = ['2024-12', '2025-01', '2025-02', '2025-10', '2025-11', '2026-01']
+  assert.deepEqual(meses.map((m, i) => mesDelEje(m, i)), ['dic 24', 'ene 25', 'feb', 'oct', 'nov', 'ene 26'])
+})
+
+prueba('en la notebook entran los 25 meses; en el celular, no (van los que entren)', () => {
+  assert.equal(entranTodosLosMeses(1100, 25), true)
+  assert.equal(entranTodosLosMeses(340, 25), false)
+  assert.equal(entranTodosLosMeses(0, 25), false)       // antes de medir, lo de siempre
 })
 
 console.log(`formatos de Clientes VIP: ${pasaron} pruebas en verde`)
