@@ -185,7 +185,7 @@ def test_alcohol_vaso_de_cerveza_es_exceso_aceptado():
 def test_campos_de_entrada_en_camel_case():
     # Regla de la plataforma (Ivan, 2026-08-29): todo el vocabulario visible
     # va en camelCase — incluidos los 12 campos de entrada del Convertidor
-    # que se ofrecen en el panel de Tinín. Un guion bajo acá es una clave
+    # que se ofrecen en el panel de Lucía. Un guion bajo acá es una clave
     # interna filtrándose a la pantalla de nuevo.
     from app.services.cenefas.convertidor import _INPUT_ALIASES
     from app.services.cenefas.convertidor_ai import _CAMPOS_SUGERIBLES

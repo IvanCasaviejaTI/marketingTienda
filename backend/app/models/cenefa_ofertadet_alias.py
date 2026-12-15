@@ -17,7 +17,7 @@ class CenefaOfertadetAlias(Base):
 
     Acá se guarda la respuesta una vez que una persona la confirmó. Desde ese
     momento ese OFERTADET lo resuelve el código, igual que los que están
-    hardcodeados, solo que aprendido -- y no se le vuelve a preguntar a Tinín
+    hardcodeados, solo que aprendido -- y no se le vuelve a preguntar a Lucía
     por el mismo texto nunca más.
 
     "sin_mecanica" es una respuesta tan válida como las otras tres: significa

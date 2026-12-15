@@ -1,9 +1,12 @@
-"""IA aplicada al Convertidor de Excel: genera sugerencias de descripción
-para filas que, después del match con el catálogo y de la columna
+"""Lo que Lucía hace con IA en el Convertidor de Excel: genera sugerencias de
+descripción para filas que, después del match con el catálogo y de la columna
 "Descripción" del propio Excel (ver convertidor.py), siguen sin
 descripción. Nunca escribe en sku_descripciones por su cuenta — solo
 produce sugerencias; la persistencia se hace vía el mismo PATCH que ya usa
-la edición manual, en cenefas_convertidor.py."""
+la edición manual, en cenefas_convertidor.py.
+
+Las claves de consumo de acá (convertidor_descripciones, convertidor_columnas,
+etc. en ai_usage_logs) quedan como siempre: cambiarlas cortaría el historial."""
 import asyncio
 import json
 import logging
@@ -14,10 +17,14 @@ from datetime import datetime, timezone
 from app.services.ai_usage_service import log_ai_usage
 from app.services.cenefas.validation_engine import DESCRIPTION_MAX_CHARS, DESCRIPTION_WARN_CHARS
 from app.services.debate_service import _ASK_CLAUDE_META, _ask_claude
-from app.services.tino_personas import TININ_BASE
+from app.services import agentes
 from app.services.cenefas.convertidor_variables import FAMILIAS_MECANICA
 
 log = logging.getLogger(__name__)
+
+# Lucía en Cenefas y el Convertidor (ver app/services/agentes.py). Cada descripción y cada
+# columna es una tarea automática: va la presentación corta.
+LUCIA_CORTA = agentes.persona_corta("cenefas")
 
 # ---------------------------------------------------------------------------
 # Reglas de estilo — ÚNICO bloque a tocar cuando cambien los lineamientos.
@@ -81,7 +88,7 @@ log = logging.getLogger(__name__)
 # descripción web y nunca se deduce; "TI" es TIENDA INGLESA siempre; TIENDA
 # CASA solo si la fuente lo dice escrito. Si una papelera "TI" en realidad es
 # TIENDA CASA, la corrige una persona a mano, no la IA. Lo que no trae marca
-# no se completa: Tinín lo devuelve sin marca y la pantalla lo lista aparte
+# no se completa: Lucía lo devuelve sin marca y la pantalla lo lista aparte
 # (ver "sinMarca" en _build_prompt).
 # ---------------------------------------------------------------------------
 _STYLE_RULES = f"""\
@@ -104,7 +111,7 @@ _STYLE_RULES = f"""\
 - Si un producto viene marcado "[SE COBRA POR 100 G]" o "[SE COBRA POR KILO]", la descripción TIENE QUE terminar con esa unidad, escrita exactamente "100 g" o "Kg", después del punto que cierra la marca o la variedad: "Muzzarella NATURALACT. 100 g", "Panceta VILLA MARGARITA. Ahumada. 100 g", "Morcilla DON JOAQUIN. Dulce. Kg". Esa marca la pone la plataforma, que sabe con qué unidad se cobra ese producto en la góndola, así que NO cae en "no inventes datos": el nombre del sistema de gestión no la trae y sin ella el cartel no dice por cuánto se está cobrando. "Kg" es la única unidad que va con mayúscula, justamente porque ahí va sola después del punto y no pegada a un número.
 - Con una de esas dos marcas, la unidad de cobro es la ÚNICA que va: no le agregues además un peso de envase ("500 g", "1 kg") ni lo cambies por otra unidad."""
 
-_SYSTEM_PROMPT = f"""{TININ_BASE}
+_SYSTEM_PROMPT = f"""{LUCIA_CORTA}
 
 Te paso productos con su nombre crudo del sistema de gestión y/o una descripción web, y para \
 cada uno tenés que devolver una descripción corta y prolija para el cartel, siguiendo estas \
@@ -124,7 +131,7 @@ _MAX_TOKENS_POR_CHUNK = 4000
 _CHUNK_SIZE = 20               # productos por llamada a Claude — lotes chicos porque cada
                                 # item devuelve texto libre completo, no solo un índice, así
                                 # que hay más superficie de error por chunk que en un batch
-                                # de "elegí cuáles mantener" (ver dona_tina_precios.py).
+                                # de "elegí cuáles mantener" (ver precios_ia.py).
 _ROWS_MAX_PER_REQUEST = 80      # tope duro por request síncrona — por encima, se trunca y se
                                 # avisa "truncated" en la respuesta en vez de encadenar
                                 # decenas de chunks y arriesgar timeout del navegador/proxy.
@@ -151,8 +158,8 @@ def _strip_json_fence(text: str) -> str:
 # Siglas de marca que gestión escribe en el nombre y que en el cartel van
 # enteras. Se expanden ACÁ, en código, además de estar en _STYLE_RULES: una
 # instrucción al modelo es probabilística y Ivan necesita que "MH" salga
-# siempre como MEAT HOUSE (08/10/2026: "tenés que hacer que Tinín mapee el MH
-# como MEAT HOUSE así puedo generar las descripciones"). Se aplica al nombre
+# siempre como MEAT HOUSE (lo pidió el 08/10/2026 para poder generar las
+# descripciones de carnicería). Se aplica al nombre
 # que se le muestra al modelo y a lo que devuelve. Solo siglas inequívocas
 # como palabra entera. "TI" y "T.I." entran desde el 15/10/2026: son TIENDA
 # INGLESA siempre, sea cual sea el producto (Ivan: "TI es tienda inglesa, no
@@ -302,7 +309,7 @@ async def generar_descripciones(items: list[dict], db, user_id: int) -> dict:
     Devuelve {"suggestions": [...], "failed_row_ids": [...], "errores": [...]}. Nunca
     levanta por un chunk que falla — ese chunk se reporta en failed_row_ids y el resto de
     la respuesta sigue siendo utilizable (fail-soft, mismo criterio que _afinar_seleccion
-    en dona_tina_precios.py): un fallo transitorio de red en un chunk no debería tirar
+    en precios_ia.py): un fallo transitorio de red en un chunk no debería tirar
     abajo las sugerencias que ya se generaron en los demás.
 
     `errores` lleva el MOTIVO de cada fallo, sin repetir. Antes la excepción moría en un
@@ -329,6 +336,11 @@ async def generar_descripciones(items: list[dict], db, user_id: int) -> dict:
     suggestions: list[dict] = []
     chunks = list(_chunks(procesables, _CHUNK_SIZE))
     limite = asyncio.Semaphore(_DESCRIPCIONES_CONCURRENCIA)
+    # Lo que Lucía aprendió de las descripciones que la gente le corrigió (agente_memoria,
+    # ámbito «cenefas»; la lee una vez cada 10 minutos). Va al final del sistema: las reglas
+    # de estilo mandan, y lo aprendido las afina.
+    memoria = await agentes.memoria(db, "cenefas")
+    sistema = f"{_SYSTEM_PROMPT}\n\n{memoria}" if memoria else _SYSTEM_PROMPT
 
     async def _pedir(chunk: list[dict]):
         # Acá adentro SOLO la llamada a Claude: la sesión de base (log_ai_usage)
@@ -343,10 +355,10 @@ async def generar_descripciones(items: list[dict], db, user_id: int) -> dict:
             # pedido 3 minutos despues salio bien con 1814-2574. Sin acotar el
             # razonamiento, que un chunk entre bien o mal es una moneda al aire.
             return await _ask_claude(
-                _SYSTEM_PROMPT, _build_prompt(chunk), max_tokens=_MAX_TOKENS_POR_CHUNK, effort="low")
+                sistema, _build_prompt(chunk), max_tokens=_MAX_TOKENS_POR_CHUNK, effort="low")
 
     # Hasta el 16/10/2026 los chunks iban uno atrás de otro y una tanda de 80
-    # tardaba 20 s con Tinín "picando piedra" en pantalla (Ivan: "demora
+    # tardaba 20 s con la pantalla de carga delante (Ivan: "demora
     # mucho"). gather devuelve en el orden de los chunks, así que las
     # sugerencias salen en el mismo orden que antes.
     resultados = await asyncio.gather(*(_pedir(c) for c in chunks), return_exceptions=True)
@@ -382,7 +394,7 @@ async def generar_descripciones(items: list[dict], db, user_id: int) -> dict:
                         "too_long": len(texto) > DESCRIPTION_WARN_CHARS,
                         # Va al listado aparte del modal (Ivan, 15/10/2026: "che,
                         # mirá que tenés estos productos que no tienen marca").
-                        # Lo dice Tinín, que lee las dos columnas, y también el
+                        # Lo dice Lucía, que lee las dos columnas, y también el
                         # texto: si no quedó ninguna palabra en mayúscula, no
                         # hay marca aunque el modelo se haya olvidado de listarla.
                         "sin_marca": str(n) in sin_marca_modelo or not tiene_marca(texto),
@@ -528,7 +540,7 @@ def _armar_tandas(procesables: list[dict]) -> list[list[dict]]:
 # vistazo, y con más la elección deja de ser rápida y se vuelve otra tarea.
 _UNIFY_MAX_OPCIONES = 3
 
-_UNIFY_SYSTEM_PROMPT = f"""{TININ_BASE}
+_UNIFY_SYSTEM_PROMPT = f"""{LUCIA_CORTA}
 
 Hoy también te toca: te paso una lista de productos de un mismo Excel de gestión (su nombre \
 crudo del sistema y, si ya la tiene, su descripción actual de cartel), y tenés que encontrar \
@@ -638,7 +650,7 @@ async def detectar_grupos_unificables(items: list[dict], db, user_id: int) -> di
     Devuelve {"grupos": [{"row_ids", "skus", "grupo", "descripcion", "opciones"}, ...],
     "truncated": bool, "error": bool}. `opciones` son 2 o 3 redacciones alternativas
     ({"texto", "etiqueta"}) ordenadas de la mas segura a la mas riesgosa, para que la
-    persona elija en el modal: Tinin solo ve los productos EN OFERTA, no el surtido
+    persona elija en el modal: Lucía solo ve los productos EN OFERTA, no el surtido
     completo, asi que "todas las variedades" puede ser mentira (ver _UNIFY_SYSTEM_PROMPT).
     `descripcion` es opciones[0]["texto"], la que el modal precarga.
 
@@ -756,7 +768,7 @@ async def detectar_grupos_unificables(items: list[dict], db, user_id: int) -> di
             "row_ids": [m["row_id"] for m in miembros],
             "skus": [m["codigo"] for m in miembros],
             "grupo": c["grupo"],
-            # La primera es la que Tinín puso primera, o sea la más segura (ver
+            # La primera es la que Lucía puso primera, o sea la más segura (ver
             # _UNIFY_SYSTEM_PROMPT). Se manda aparte y no solo dentro de
             # `opciones` porque es la que el modal precarga y la que viaja al
             # PATCH si nadie toca el desplegable.
@@ -768,16 +780,16 @@ async def detectar_grupos_unificables(items: list[dict], db, user_id: int) -> di
 
 
 # ---------------------------------------------------------------------------
-# El precio, como lo tiene que LEER Tinín
+# El precio, como lo tiene que LEER Lucía
 # ---------------------------------------------------------------------------
 #
 # En toda la plataforma el precio viaja partido en dos columnas: el entero en
 # `precioOferta` y la parte decimal en `decimalPrecioOferta`. Mostrarle a
-# Tinín las dos columnas por separado es pedirle que se equivoque -- leyendo
+# Lucía las dos columnas por separado es pedirle que se equivoque -- leyendo
 # solo la entera, $276,75 y $276 son el mismo número, que es exactamente el
 # falso positivo que se quiere evitar.
 #
-# Así que se le arma el precio ya entero antes de mostrárselo. Tinín trabaja
+# Así que se le arma el precio ya entero antes de mostrárselo. Lucía trabaja
 # con un número por precio, escrito como lo lee una persona.
 
 _RE_SOLO_DIGITOS = re.compile(r"^\d+$")
@@ -793,7 +805,7 @@ def _monto(entero, decimal) -> str:
     escribe, no se puede ver.
 
     Un valor que no es un número (una mecánica escrita en la celda, "2x1") se
-    devuelve tal cual: no es un precio, pero es lo que hay en esa fila y Tinín
+    devuelve tal cual: no es un precio, pero es lo que hay en esa fila y Lucía
     tiene que verlo igual.
     """
     txt = str(entero or "").strip()
@@ -881,7 +893,7 @@ def _parsear_opciones(g: dict) -> list[dict]:
 #
 # Ninguna de las dos es obligatoria en el Excel de gestión, y el nombre real
 # de la columna varía entre exports (ver _INPUT_ALIASES en convertidor.py).
-# Cuando el matching por nombre de columna no alcanza, esto le pasa a Tinín
+# Cuando el matching por nombre de columna no alcanza, esto le pasa a Lucía
 # el encabezado + un par de valores de muestra YA confirmados como fechas
 # reales (ver convertidor.py: solo llega acá una columna si sus valores
 # parsean como fecha) para que decida cuál es inicio y cuál es fin de la
@@ -890,7 +902,7 @@ def _parsear_opciones(g: dict) -> list[dict]:
 
 _VALID_DATE_FIELDS = {"fechaInicio", "fechaFin"}
 
-_HEADER_SYSTEM_PROMPT = f"""{TININ_BASE}
+_HEADER_SYSTEM_PROMPT = f"""{LUCIA_CORTA}
 
 Hoy también te toca: te paso encabezados de columna de un Excel de gestión que el sistema no \
 reconoció automáticamente por nombre, junto con valores de ejemplo de esa misma columna (ya \
@@ -973,7 +985,7 @@ async def resolve_date_columns_with_ai(candidates: list[dict], db, user_id: int)
 # devolviendo "no pudimos generar" para todas las filas porque llegaron sin
 # nombre de articulo.
 #
-# Esto lo da vuelta: en vez de que el sistema adivine solo, Tinin mira las
+# Esto lo da vuelta: en vez de que el sistema adivine solo, Lucía mira las
 # columnas que quedaron sin reconocer --el nombre Y los valores-- y PROPONE a
 # que campo corresponden. La persona confirma, y la confirmacion se guarda en
 # ConvertidorHeaderAlias: ese header nunca vuelve a pasar por IA.
@@ -986,7 +998,7 @@ async def resolve_date_columns_with_ai(candidates: list[dict], db, user_id: int)
 # NUNCA aplica nada por su cuenta -- devuelve sugerencias para confirmar. Misma
 # regla que la base de conocimiento: nada se activa solo.
 
-# Que campos se le pueden proponer, con la explicacion que ve Tinin. Es el
+# Que campos se le pueden proponer, con la explicacion que ve Lucía. Es el
 # vocabulario de ENTRADA (ver _INPUT_ALIASES en convertidor.py), no las
 # variables de la cenefa: lo que se mapea es la columna del Excel de gestion.
 _CAMPOS_SUGERIBLES: dict[str, str] = {
@@ -1016,7 +1028,7 @@ _CAMPOS_SUGERIBLES: dict[str, str] = {
     "familiaProducto":   "la familia, un nivel más arriba del tipo (ELECTRO COCINA, AUDIO, TVS MENOS 65\")",
 }
 
-_SUGERIR_SYSTEM_PROMPT = f"""{TININ_BASE}
+_SUGERIR_SYSTEM_PROMPT = f"""{LUCIA_CORTA}
 
 Hoy también te toca: te paso encabezados de columna de un Excel de gestión que el sistema NO \
 reconoció por nombre, cada uno con valores de ejemplo de esa misma columna. Para cada uno tenés \
@@ -1041,7 +1053,7 @@ def _build_sugerir_prompt(candidatos: list[dict], ya_resueltos: list[str] | None
         muestras = ", ".join(f'"{m}"' for m in c["muestras"][:6]) or "(sin valores)"
         lineas.append(f'{n}. Encabezado: "{c["header_display"]}" — valores: {muestras}')
     # Los campos que OTRA columna del mismo archivo ya resuelve. Sin decirle
-    # esto, Tinin propone campos ya tomados: en una prueba real mapeo
+    # esto, Lucía propone campos ya tomados: en una prueba real mapeo
     # "SUBCATEGORIA" -> comprador en un archivo que YA traia la columna
     # COMPRADOR. Confirmar eso aprende un alias que pisa una columna de verdad,
     # y queda aprendido para siempre.
@@ -1084,12 +1096,12 @@ async def sugerir_campos_de_columnas(
     """candidatos: [{"header_norm", "header_display", "muestras": [str, ...]}, ...]
 
     `ya_resueltos` son los campos que otras columnas del MISMO archivo ya
-    resuelven. Se le dicen a Tinin para que no proponga uno tomado.
+    resuelven. Se le dicen a Lucía para que no proponga uno tomado.
 
     Devuelve {"sugerencias": [{header_norm, header_display, campo, motivo}, ...],
               "errores": [str, ...]}.
 
-    `campo` es None cuando Tinin decidio que la columna no corresponde a ningun
+    `campo` es None cuando Lucía decidio que la columna no corresponde a ningun
     campo conocido -- se devuelve igual, porque confirmar un "no es ninguno"
     tambien sirve: se cachea y no se vuelve a preguntar.
 
@@ -1122,7 +1134,7 @@ async def sugerir_campos_de_columnas(
                 f'"{c["header_display"]}": {campo} ya lo resuelve otra columna de este archivo')
             campo = None
         if campo is not None and campo not in _CAMPOS_SUGERIBLES:
-            errores.append(f'Tinin propuso un campo que no existe para "{c["header_display"]}": {campo!r}')
+            errores.append(f'Lucía propuso un campo que no existe para "{c["header_display"]}": {campo!r}')
             continue
         sugerencias.append({
             "header_norm":    c["header_norm"],
@@ -1146,7 +1158,7 @@ async def sugerir_campos_de_columnas(
 # --un "Cerro Paisa" suelto, un "Aperol Spritz"-- y la leyenda es OBLIGATORIA:
 # un cartel de gondola sin ella es una infraccion.
 #
-# Aca entra Tinin, y solo para lo que el detector por tipo NO reconocio. No se
+# Aca entra Lucía, y solo para lo que el detector por tipo NO reconocio. No se
 # le vuelve a preguntar por una cerveza: eso ya esta resuelto por codigo, gratis
 # y sin margen de error.
 #
@@ -1155,7 +1167,7 @@ async def sugerir_campos_de_columnas(
 # donde conviene errar -- aca de mas: una leyenda que sobra no hace dano, una
 # que falta es la infraccion. El prompt lo dice explicito.
 
-_ALCOHOL_SYSTEM_PROMPT = f"""{TININ_BASE}
+_ALCOHOL_SYSTEM_PROMPT = f"""{LUCIA_CORTA}
 
 Hoy también te toca: te paso productos de un listado de supermercado y tenés que decir, para \
 cada uno, si es una BEBIDA CON ALCOHOL.
@@ -1193,7 +1205,7 @@ async def detectar_alcohol(items: list[dict], db, user_id: int) -> dict:
     filtrados por el caller para dejar solo los que `es_alcohol()` NO reconocio.
 
     Devuelve {"alcohol": [{row_id, codigo, texto, motivo}, ...], "errores": [...]}
-    con SOLO los que Tinin marco como bebida alcoholica. No agrega la leyenda:
+    con SOLO los que Lucía marco como bebida alcoholica. No agrega la leyenda:
     eso lo hace la persona al confirmar.
     """
     procesables = [it for it in items if (it.get("descripcion") or it.get("nombreArticulo"))]
@@ -1235,7 +1247,7 @@ async def detectar_alcohol(items: list[dict], db, user_id: int) -> dict:
 # Y vuelve todas las semanas, porque es el mismo listado de gestión: hoy alguien
 # lo arregla a mano y el lunes siguiente está igual.
 #
-# Acá Tinín mira ese OFERTADET junto con lo que trae la columna OFERTA en las
+# Acá Lucía mira ese OFERTADET junto con lo que trae la columna OFERTA en las
 # filas que lo usan --que es lo que de verdad lo explica: "3x2" se lee distinto
 # de "Precio Oferta"-- y dice a qué familia corresponde.
 #
@@ -1254,7 +1266,7 @@ _FAMILIAS_EXPLICADAS: dict[str, str] = {
                     "una etiqueta interna de gestión). NO lleva cocarda",
 }
 
-_MECANICA_SYSTEM_PROMPT = f"""{TININ_BASE}
+_MECANICA_SYSTEM_PROMPT = f"""{LUCIA_CORTA}
 
 Hoy también te toca: te paso un tipo de oferta (la columna OFERTADET del listado de gestión) que el sistema NO reconoce, junto con ejemplos de lo que trae la columna OFERTA en las filas que lo usan. Tenés que decir a qué FAMILIA de mecánica corresponde.
 
@@ -1309,7 +1321,7 @@ async def sugerir_familia_mecanica(candidatos: list[dict], db, user_id: int) -> 
         familia = item.get("familia")
         if familia not in FAMILIAS_MECANICA:
             errores.append(
-                f'Tinin propuso una familia que no existe para "{c["ofertadet_display"]}": {familia!r}')
+                f'Lucía propuso una familia que no existe para "{c["ofertadet_display"]}": {familia!r}')
             continue
         sugerencias.append({
             "ofertadet_norm":    c["ofertadet_norm"],
@@ -1319,4 +1331,4 @@ async def sugerir_familia_mecanica(candidatos: list[dict], db, user_id: int) -> 
         })
     return {"sugerencias": sugerencias, "errores": errores}
 
-# Acá vivía clasificar_categorias, con sus prompts y su validación contra la lista cerrada: se borró el 15/09/2026 junto con la deducción por palabras clave, porque la categoría sale de la columna dsc_subfamilia del listado y no hay nada que adivinarle (Ivan: "no hace falta tinín ni nada de detectar automáticamente").
+# Acá vivía clasificar_categorias, con sus prompts y su validación contra la lista cerrada: se borró el 15/09/2026 junto con la deducción por palabras clave, porque la categoría sale de la columna dsc_subfamilia del listado y no hay nada que adivinarle (Ivan: que no hacía falta detectar nada automáticamente).

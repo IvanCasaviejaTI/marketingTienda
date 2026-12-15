@@ -1,5 +1,5 @@
-"""Lo que se le pide a CatTi y la segunda lectura del lado del MAILING
-(rrss/catti.py y rrss/validador.py). Sin llamar a la API: se prueba el
+"""Lo que se le pide a Ramiro y la segunda lectura del lado del MAILING
+(rrss/lectura_ia.py y rrss/validador.py). Sin llamar a la API: se prueba el
 contrato (la tool, las instrucciones) y el flujo con el modelo reemplazado.
 
 Viene del análisis del 22/09/2026 sobre las 67 placas de producción: la
@@ -13,18 +13,18 @@ import pathlib
 
 from PIL import Image
 
-from app.services.rrss import catti, validador
+from app.services.rrss import lectura_ia, validador
 
 _RRSS = pathlib.Path(__file__).resolve().parents[1] / "app" / "services" / "rrss"
 
 
 # ---------------------------------------------------------------- la tool
 
-def test_todo_lo_que_pide_el_informe_es_obligatorio_para_catti():
-    """CatTi no "decide" si rellena una columna: la tool exige cada campo
+def test_todo_lo_que_pide_el_informe_es_obligatorio_para_ramiro():
+    """Ramiro no "decide" si rellena una columna: la tool exige cada campo
     (tool_choice forzado + required), y el vacío es una respuesta explícita."""
-    props = catti._TOOL_PLACA["input_schema"]["properties"]
-    assert set(catti._TOOL_PLACA["input_schema"]["required"]) >= {
+    props = lectura_ia._TOOL_PLACA["input_schema"]["properties"]
+    assert set(lectura_ia._TOOL_PLACA["input_schema"]["required"]) >= {
         "producto", "fecha", "legal_bases", "legal_alcohol", "cta", "otros_textos",
     }
     assert set(props["producto"]["required"]) == {
@@ -37,14 +37,14 @@ def test_el_logo_de_la_campana_no_es_otro_texto():
     """4 de 67 placas transcribían 'LOS' / 'ROMPE del finde' como "otro texto"
     con logo_campana_presente=true al lado: el mismo dato dos veces, una de
     ellas como texto suelto que iría a la hoja ancha."""
-    desc = catti._TOOL_PLACA["input_schema"]["properties"]["otros_textos"]["description"]
+    desc = lectura_ia._TOOL_PLACA["input_schema"]["properties"]["otros_textos"]["description"]
     assert "logo de la campaña" in desc and "logo_campana_presente" in desc
 
 
 def test_los_digitos_van_una_sola_vez():
     """'$7799' por '$799' y '$1.090' por '$1090' salieron de lecturas reales del
     mismo mailing. Se le dice explícito en los dos campos de precio."""
-    props = catti._PROPIEDADES_PRODUCTO
+    props = lectura_ia._PROPIEDADES_PRODUCTO
     for campo in ("precio_anterior", "oferta_precio"):
         assert "UNA sola vez" in props[campo]["description"], campo
         assert "'$799' no es '$7799'" in props[campo]["description"]
@@ -53,9 +53,9 @@ def test_los_digitos_van_una_sola_vez():
 def test_la_tool_de_un_producto_pide_lo_mismo_que_la_del_mailing():
     """La relectura del recorte tiene que devolver EXACTAMENTE las mismas claves
     que la lectura de la página, si no la comparación campo a campo no cierra."""
-    assert catti._TOOL_PRODUCTO["input_schema"]["properties"] is catti._PROPIEDADES_PRODUCTO
-    assert catti._TOOL_PRODUCTO["input_schema"]["required"] == catti._REQUERIDOS_PRODUCTO
-    assert "confirmar una lectura anterior" in catti._INSTRUCCION_PRODUCTO
+    assert lectura_ia._TOOL_PRODUCTO["input_schema"]["properties"] is lectura_ia._PROPIEDADES_PRODUCTO
+    assert lectura_ia._TOOL_PRODUCTO["input_schema"]["required"] == lectura_ia._REQUERIDOS_PRODUCTO
+    assert "confirmar una lectura anterior" in lectura_ia._INSTRUCCION_PRODUCTO
 
 
 # ---------------------------------------------------------------- el flujo
@@ -74,7 +74,7 @@ def _mailing(precio_anterior: str) -> dict:
 
 
 def _lectura(precio_anterior: str) -> dict:
-    return catti.normalizar_placa({
+    return lectura_ia.normalizar_placa({
         "producto": {
             "descripcion": "Jarra eléctrica INHAUS negra. 1.7 L", "precio_anterior": precio_anterior,
             "precio_anterior_tachado": True, "mecanica": "", "oferta_encabezado": "Oferta",
@@ -106,9 +106,9 @@ def _correr(monkeypatch, mailing: dict, releido: str | None, placa_lee: str = "$
 
     async def leer_producto(recorte):
         llamadas["producto"] += 1
-        # el recorte llega AMPLIADO: de ~460 px CatTi leía '$1.090'; a 1400, '$1090'
+        # el recorte llega AMPLIADO: de ~460 px se leía '$1.090'; a 1400, '$1090'
         assert recorte.width == validador._ANCHO_RELECTURA
-        return catti._producto({
+        return lectura_ia._producto({
             "descripcion": "Jarra eléctrica INHAUS negra. 1.7 L", "precio_anterior": releido,
             "precio_anterior_tachado": True, "mecanica": "", "oferta_encabezado": "Oferta",
             "oferta_precio": "$799", "oferta_pie": "", "es_alcohol": False,
@@ -118,9 +118,9 @@ def _correr(monkeypatch, mailing: dict, releido: str | None, placa_lee: str = "$
         llamadas["localizar"] += 1
         return {}, 0, 0
 
-    monkeypatch.setattr(catti, "leer_placa", leer_placa)
-    monkeypatch.setattr(catti, "leer_producto_del_mailing", leer_producto)
-    monkeypatch.setattr(catti, "localizar_placa", localizar)
+    monkeypatch.setattr(lectura_ia, "leer_placa", leer_placa)
+    monkeypatch.setattr(lectura_ia, "leer_producto_del_mailing", leer_producto)
+    monkeypatch.setattr(lectura_ia, "localizar_placa", localizar)
 
     async def paginas():
         return [Image.new("RGB", (400, 600), "white")]
@@ -202,8 +202,8 @@ def test_un_tachado_que_la_segunda_lectura_desmiente_baja_a_aviso(monkeypatch):
     async def localizar(datos, lectura):
         return {}, 0, 0
 
-    monkeypatch.setattr(catti, "leer_placa", leer_placa)
-    monkeypatch.setattr(catti, "localizar_placa", localizar)
+    monkeypatch.setattr(lectura_ia, "leer_placa", leer_placa)
+    monkeypatch.setattr(lectura_ia, "localizar_placa", localizar)
 
     async def paginas():
         return [Image.new("RGB", (400, 600), "white")]

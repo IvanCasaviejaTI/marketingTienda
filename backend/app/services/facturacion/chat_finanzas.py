@@ -1,13 +1,14 @@
-"""Chat de DogTi -- responde preguntas sobre el presupuesto y los canjes, y
+"""El chat de Finanzas: Valentina (la economista del Escuadrón Lechuza, ver
+app/services/agentes.py) responde preguntas sobre el presupuesto y los canjes, y
 puede consultar datos reales con tools de solo lectura (consultar_dashboard,
 buscar_movimientos, buscar_canjes) cuando el resumen fijo que ya tiene en el
 contexto no alcanza para responder algo puntual (ej. "cuánto gastamos con
 [proveedor] este año").
 
-Mismo patrón de loop de tool-use que tinin_agent.py -- a diferencia de
-Tinín, ninguna de las tools de acá escribe nada: crear un movimiento o canje
+Mismo patrón de loop de tool-use que el chat de Cenefas (cenefas/chat_cenefas.py)
+-- a diferencia de ese, ninguna de las tools de acá escribe nada: crear un movimiento o canje
 sigue siendo exclusivo del flujo subir->revisar->confirmar (ver
-documentos.py), nunca por chat. Si algún día DogTi necesita una acción real
+documentos.py), nunca por chat. Si algún día Valentina necesita una acción real
 de escritura desde el chat, sumar esa tool acá es un cambio acotado a este
 archivo -- pero hoy es una decisión deliberada, no una limitación técnica."""
 import json
@@ -17,7 +18,7 @@ import anthropic
 from app.core.config import settings
 from app.services.ai_usage_service import log_ai_usage
 from app.services.facturacion import documentos as documentos_service
-from app.services.tino_personas import DOGTI_BASE, REGLA_DE_SOPORTE
+from app.services import agentes
 
 _MODEL = settings.MODELO_IA  # el de toda la familia -- ver MODELO_IA en config.py
 _META = ("anthropic", _MODEL)
@@ -27,7 +28,7 @@ _CONOCIMIENTO = """
 Finanzas (el módulo antes llamado Facturación) tiene una o más cuentas de presupuesto (ver la lista de cuentas
 si hace falta distinguirlas). Los movimientos (entradas/salidas) y los
 canjes con marcas/proveedores nacen de facturas en PDF: la persona las sube
-desde el botón "Subir factura" del dashboard, vos (DogTi) proponés los
+desde el botón "Subir factura" del dashboard, vos proponés los
 datos leyendo el PDF, y recién se guardan cuando la persona revisa y
 confirma lo que propusiste. Nunca generás ni confirmás un movimiento o
 canje por chat -- si te piden crear uno, explicá que tienen que subir la
@@ -39,7 +40,8 @@ una cuenta distinta a la que ya tenés, el detalle de los canjes -- usá las
 tools disponibles en vez de inventar un número o decir que no sabés.
 """.strip()
 
-_SYSTEM_PROMPT = f"{DOGTI_BASE}\n\n{_CONOCIMIENTO}\n\n{REGLA_DE_SOPORTE}"
+# Valentina en Finanzas (ver app/services/agentes.py).
+_SYSTEM_PROMPT = agentes.persona("finanzas", _CONOCIMIENTO, soporte=True)
 
 _TOOLS = [
     {
@@ -143,9 +145,9 @@ async def consultar(
     user_id: int,
     resumen_dashboard: dict | None = None,
 ) -> dict:
-    """Mismo contrato que tinin_agent.consultar (mensaje, historial,
-    contexto, db, user_id) -> {"respuesta": str, "usage_items": [...]} para
-    que DogTiFloating.tsx sea un espejo estructural de TininFloating.tsx.
+    """Mismo contrato que el chat de Cenefas (mensaje, historial, contexto, db,
+    user_id) -> {"respuesta": str, "usage_items": [...]}: ValentinaEnFinanzas.tsx
+    es un espejo estructural del chat flotante de Cenefas.
     historial: turnos previos como [{"role": "user"|"assistant", "content": str}].
     No commitea -- el caller es dueño de la transacción."""
     if not settings.ANTHROPIC_API_KEY:
@@ -166,6 +168,7 @@ async def consultar(
             "provider": _META[0], "model": _META[1],
             "input_tokens": response.usage.input_tokens, "output_tokens": response.usage.output_tokens,
         })
+        # "facturacion_dogti": la clave de antes de Valentina, para no partir el histórico.
         await log_ai_usage(
             db, user_id, "facturacion_dogti", _META[0], _META[1],
             response.usage.input_tokens, response.usage.output_tokens,

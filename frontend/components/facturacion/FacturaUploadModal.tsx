@@ -5,13 +5,14 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { AlertTriangle, Check, ChevronLeft, ChevronRight, FileText, Loader2, Trash2, Upload, X } from "lucide-react";
 import { facturacionApi, facturacionCuentasApi, type ConfirmarDocumentoPayload, type FacturacionCuenta, type FacturacionDocumento } from "@/lib/api";
-import { DogTiMascot, DogTiMini } from "@/components/DogTiMascot";
+import RetratoPixel from "@/components/escuadron/RetratoPixel";
+import ValentinaTrabajando from "@/components/ValentinaTrabajando";
 import { fMoneyExact } from "@/lib/format";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 
-// Flujo: subir uno o varios PDFs -> DogTi los lee todos en paralelo
+// Flujo: subir uno o varios PDFs -> Valentina los lee todos en paralelo
 // (extracting) -> revisión paginada, una factura por página, cada una
-// precompletada con lo que DogTi propuso y editable -> confirmar (crea el
+// precompletada con lo que Valentina propuso y editable -> confirmar (crea el
 // movimiento/canje) o descartar, página por página. Mismo criterio que el
 // Convertidor de Excel: nada se guarda hasta que el usuario confirma lo que
 // ve en pantalla, factura por factura.
@@ -72,7 +73,7 @@ const CONFIANZA_BADGE: Record<string, string> = {
 function initDocForm(documento: FacturacionDocumento, cuentas: FacturacionCuenta[]): DocForm {
   const ex = documento.extraccion;
   // La cuenta_recomendada (proveedor recurrente: siempre facturó a la misma
-  // cuenta) pisa a la cuenta_sugerida de DogTi -- historial real le gana a
+  // cuenta) pisa a la cuenta_sugerida de Valentina -- historial real le gana a
   // una lectura del membrete. Si ninguna matchea una cuenta activa (cuenta
   // desactivada entre medio, etc.), no se precompleta y la persona elige.
   const nombreCuenta = ex?.cuenta_recomendada || ex?.cuenta_sugerida;
@@ -85,7 +86,7 @@ function initDocForm(documento: FacturacionDocumento, cuentas: FacturacionCuenta
     pdfLoading: false,
     tipo: ex?.tipo_sugerido === "canje" ? "canje" : "movimiento",
     // Una factura de proveedor recibida es casi siempre una salida (plata
-    // que sale) -- DogTi no adivina esto, el usuario la cambia a mano si
+    // que sale) -- Valentina no adivina esto, el usuario la cambia a mano si
     // hace falta.
     tipoMovimiento: "salida",
     monto: ex?.monto != null ? String(ex.monto) : "",
@@ -376,8 +377,8 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
           )}
 
           {step === "extracting" && (
-            <div className="flex flex-col items-center gap-3 py-10">
-              <DogTiMascot size={72} />
+            <div role="status" className="flex flex-col items-center gap-3 py-10">
+              <ValentinaTrabajando tamano={72} />
               <p className="text-xs text-slate-400">
                 {t("facturacion.upload.processing", { count: files.length })}
               </p>
@@ -405,13 +406,13 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
                 </div>
               )}
 
-              {/* Panel de análisis -- siempre visible cuando DogTi pudo leer
+              {/* Panel de análisis -- siempre visible cuando Valentina pudo leer
                   el PDF (no solo cuando la confianza es baja), para que la
                   persona vea qué entendió antes de mirar el formulario. */}
               {!current.documento.extraction_error && ex && (
                 <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-3 space-y-1.5">
                   <div className="flex items-center gap-2">
-                    <DogTiMini />
+                    <RetratoPixel clave="valentina" tamano={18} />
                     <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t("facturacion.upload.analysisTitle")}</span>
                     <span className={`ml-auto text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded shrink-0 ${CONFIANZA_BADGE[ex.confianza]}`}>
                       {t(`facturacion.upload.confianza.${ex.confianza}`)}

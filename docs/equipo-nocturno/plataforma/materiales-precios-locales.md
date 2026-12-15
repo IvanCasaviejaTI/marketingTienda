@@ -1,6 +1,6 @@
 # Mapa B — Materiales, precios y locales
 
-Zona: cenefas (y todo lo que cuelga de `/materiales`), Tinín, precios y listas de
+Zona: cenefas (y todo lo que cuelga de `/materiales`), Lucía en Cenefas (antes Tinín), precios y listas de
 monitoreo, Redexpres (Mi pedido y Planilla), colocación (fotos de los locales) y
 validación de redes sociales. Cómo lo ve una cuenta de local y cómo cambia según
 el mundo.
@@ -33,18 +33,20 @@ revisión de piezas** (`ia_cliente.cliente_anthropic`). Todo lo de esta zona que
 usa IA llama a la API real con una clave falsa (`sk-ant-simulada-no-es-una-clave`)
 y **va a fallar**:
 
-- Tinín (chat flotante, sugerir columnas, mecánicas, alcohol, generar
-  descripciones, unificar categorías): `services/cenefas/tinin_agent.py`,
+- Lucía en Cenefas y el Convertidor (antes Tinín; chat flotante, sugerir columnas, mecánicas, alcohol, generar
+  descripciones, unificar categorías): `services/cenefas/chat_cenefas.py`,
   `convertidor_ai.py` (usa `debate_service._ask_claude`).
-- Doña Tina en precios (filtro de relevancia, chat, reporte): `services/dona_tina_precios.py`.
-- CatTi en la validación de RRSS (lectura del mailing PDF y de cada placa): `services/rrss/catti.py`.
+- Valentina en Precios (antes Doña Tina: filtro de relevancia, chat, reporte, gemelos): `services/precios_ia.py`.
+- Ramiro en la validación de RRSS (antes CatTi; lectura del mailing PDF y de cada placa): `services/rrss/lectura_ia.py`.
+- Quién es cada uno con la API, su memoria y lo que aprende de lo que la gente corrige:
+  `services/agentes.py` (señales en `agente_senales`, 0115; las revisan en el skill `aprender-de-la-plataforma`).
 
 Sirve para mirar los **estados de error** de esas pantallas, no para juzgar lo
 que contestaría la IA. No reportarlo como "la pantalla no anda".
 
 Otros apagados en pruebas: el chequeo diario de las listas de precios
 (`WATCHLIST_CHECK_INTERVAL_HOURS=0`), la cotización automática del dólar
-(`COTIZACION_AUTO_UPDATE=false`) y la curaduría diaria de lo que aprende Tinín
+(`COTIZACION_AUTO_UPDATE=false`) y la curaduría diaria de lo que aprende Lucía
 (`CENEFAS_CURADURIA=false`). La búsqueda de precios consulta los sitios reales
 de los supermercados: necesita internet y puede venir vacía por bloqueo.
 
@@ -217,7 +219,7 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
     Tipo (A4, 3xA4, 6xA4, A5, Pinchos), Nombre de la acción, Mes, Año, archivo
     .pptx y vista previa del nombre ("Accion-AAAAMM-Tipo"), aviso si ya existe.
   - **Paso 2, revisión del lote**: ver la sección siguiente.
-  - Burbuja de **Tinín** abajo a la derecha (ver "Tinín").
+  - Burbuja de **Lucía** abajo a la derecha, con su cara en pixel art (ver "Lucía en Cenefas").
 - **Qué se puede hacer:**
   - Listar tipos: `GET /tools/cenefas/v2/destinos?mundo=<mundo>`.
   - Crear tipo: `POST /tools/cenefas/v2/destinos`; borrar:
@@ -277,7 +279,7 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
 - **Quién la ve:** quien generó el lote desde Cenefas (`cenefas.generate`).
 - **Qué hay en la pantalla:** "Volver a la carga", resumen "X de N listas",
   "procesando N…", aviso "N cenefas fallaron"; navegación "Anterior / N de M ·
-  K productos / Siguiente"; barra de Tinín "N cosas para revisar antes de
+  K productos / Siguiente"; barra de Lucía "N cosas para revisar antes de
   confirmar" (`TininRevision`); avisos de desborde y de solape; lienzo grande
   (`Canvas`, alto fijo 820 px) con panel de propiedades y de reglas; vista de
   capacidad (cuántas "X" entran por cuadro). Abajo: "Generar las N" y
@@ -415,10 +417,10 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
 - **Puntos a mirar:** sin estado de error con reintento; el botón volver lleva
   al editor y no a Cenefas.
 
-### Lo que aprendió (conocimiento de Tinín) — `/materiales/cenefas/v2/conocimiento`
+### Lo que aprendió (conocimiento de Lucía) — `/materiales/cenefas/v2/conocimiento`
 
 - **Para qué sirve:** aprobar, corregir o descartar lo que el módulo fue
-  aprendiendo (nombres de columnas, avisos, correcciones) antes de que Tinín lo use.
+  aprendiendo (nombres de columnas, avisos, correcciones) antes de que Lucía lo use.
 - **Quién la ve:** solo superadmin (link "Lo que aprendió" visible para todos).
   Decidir exige `cenefas.edit` en el servidor.
 - **Qué hay en la pantalla:** pestañas Esperando / Aprobado / Descartado /
@@ -442,7 +444,7 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
   corregir, y bajarlo o mandarlo directo a Cenefas.
 - **Quién la ve:** `cenefas.convertidor.view` (menú "MATERIALES → Convertidor de Excel"; su casilla
   desde el 03/12/2026, antes colgaba de `cenefas.view`).
-  Mundos Tienda Inglesa y Redexpres. La IA exige `ai.tinin`; confirmar alias
+  Mundos Tienda Inglesa y Redexpres. La IA exige `ai.cenefas`; confirmar alias
   de columnas/mecánicas y guardar grupos, `cenefas.edit`.
 - **Qué hay en la pantalla:**
   - Paso 1 "subir": texto de introducción, campo de archivo (.xlsx/.xlsm/.csv),
@@ -450,14 +452,14 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
   - Si el archivo tiene varias hojas: barra "Hojas" (1, 2, 3… con nombre, filas
     y ✓ cuando ya se convirtió).
   - Paso 2 "Mapeo de columnas": "Tu archivo tiene N filas y M columnas";
-    panel de Tinín con columnas que no reconoció (sugerir/confirmar); "Plantilla
+    panel de Lucía con columnas que no reconoció (sugerir/confirmar); "Plantilla
     de mapeo" guardada (elegir, borrar, guardar con nombre); variables extra:
     para cada una, elegir columna o escribir un texto fijo; banco calculado
     (nombre + multiplicador, guardable); avisos (columna OFERTA con precios,
     formato largo con sucursal); "Volver" / "Convertir".
   - Paso 3 "grilla": "Subir otro archivo", leyenda de colores (falta, tipo
     inválido, aviso), "X de N productos matcheados automáticamente"; bloque de
-    avisos de Tinín (`TininRevision`), en orden:
+    avisos de Lucía (`RevisionConLucia`), en orden:
     sin descripción → "Generar descripciones y confirmar precios con IA";
     posibles duplicados (dos SKU del mismo producto) → unificar;
     mecánicas (OFERTADET) que no reconoce → `TininMecanica`;
@@ -477,7 +479,7 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
   - Modales: IA de descripciones (aprobar, editar, aprobar todas, insignias
     "Fiambre por kg → 100 g", "Sin marca"), unificar productos, unificar
     categorías, descargar dividido (por sucursal y/o por categoría, ZIP).
-  - Burbuja de Tinín con las filas de la grilla como contexto.
+  - Burbuja de Lucía con las filas de la grilla como contexto.
 - **Qué se puede hacer:** `POST /tools/cenefas/convertidor/columnas`,
   `POST /convertidor/preview`, `GET|POST /convertidor/mapeos`,
   `DELETE /convertidor/mapeos/{id}`, `GET|POST /convertidor/bancos`,
@@ -488,7 +490,7 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
   `POST /convertidor/alcohol/detectar-ia`, `POST /convertidor/categorias/unificar-ia`,
   `POST /convertidor/grupos-unificados`, `POST /convertidor/grupos-unificados/buscar`,
   `POST /convertidor/export`, `POST /convertidor/export-dividido`,
-  `POST /convertidor/tinin/consultar`. "Convertir a cenefa" exporta, guarda el
+  `POST /convertidor/chat/consultar`. "Convertir a cenefa" exporta, guarda el
   Excel en `sessionStorage` y navega a `/materiales/cenefas`.
 - **Estados:** "Procesando…" en los botones; errores del servidor en toast;
   IA no configurada: "La generación con IA no está configurada en este
@@ -547,15 +549,17 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
   búsqueda vacía); búsquedas que se pisan sin cancelar la anterior (sospecha);
   en Redexpres no se ve, aunque el Convertidor de Redexpres escribe acá.
 
-### Tinín — dónde vive (no es una pantalla)
+### Lucía en Cenefas — dónde vive (no es una pantalla; antes era Tinín)
 
-El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
+El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
 
 - **Burbuja flotante** abajo a la derecha en `/materiales/cenefas` (contexto =
   tipo de cenefa) y `/materiales/convertidor` (con las filas de la grilla). Chat
   que explica y puede **guardar una descripción en el Diccionario** por pedido
-  ("guardá SKU 12345: …"). `POST /tools/cenefas/convertidor/tinin/consultar`.
-  Código: `components/cenefas/TininFloating.tsx`, `services/cenefas/tinin_agent.py`.
+  ("guardá SKU 12345: …"). `POST /tools/cenefas/convertidor/chat/consultar`. Lee lo aprobado y su memoria.
+  Código: `components/cenefas/LuciaEnCenefas.tsx`, `services/cenefas/chat_cenefas.py`.
+  Aprende de: una descripción suya corregida, un grupo o un cartel agrupado distinto de lo que propuso y
+  una columna confirmada distinta de la sugerida (`services/cenefas/correcciones.py`).
 - **En el Convertidor:** sugerir qué es cada columna (`TininMapeo`), clasificar
   mecánicas (`TininMecanica`), generar descripciones y pasar fiambres de kilo a
   100 g con precio ÷ 10 (`ConvertidorAiModal`), buscar alcohol, unificar
@@ -565,7 +569,7 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
 - **Lo que sabe:** reglas de estilo en `_STYLE_RULES`
   (`services/cenefas/convertidor_ai.py`, no tocar sin pedido de Ivan; "la marca
   nunca se deduce") + lo aprobado en "Lo que aprendió".
-- **Puntos a mirar:** la burbuja se muestra a todos, tengan o no `ai.tinin`;
+- **Puntos a mirar:** la burbuja se muestra a todos, tengan o no `ai.cenefas`;
   sin el permiso la respuesta es 403 y dice "No pude procesar tu consulta —
   probá de nuevo en unos minutos" (engañoso). Sospecha: en el teléfono la
   burbuja (`fixed bottom-5 right-5`) puede quedar encima de la barra de abajo.
@@ -579,14 +583,14 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   sus locales, uno por empresa de Montevideo y Canelones, y cada uno sale como
   una sucursal, «Super Liro 3 (Montevideo)») y Sodimac (hogar y construcción).
 - **Quién la ve:** `precios.search` (menú "COMERCIAL → Buscar precios"). Solo
-  Tienda Inglesa. Doña Tina (chat y reporte) exige `ai.dona_tina`.
+  Tienda Inglesa. Valentina (chat y reporte) exige `ai.precios`.
 - **Qué hay en la pantalla:**
   - Antes de buscar: lupa, "Buscar precios en vivo", buscador ("Ej: arroz 5kg…
     (Enter para buscar)"), botón "Fuentes (N/M)" con panel por categorías
     (Supermercados, Farmacia, Electrónica, Hogar y bazar, Otros), "Restablecer" y
     nota de que LOi queda afuera por defecto; chips de cadenas; "21 cadenas · 140+
     sucursales".
-  - Buscando: "Doña Tina está trabajando para usted…" con mascota.
+  - Buscando: "Valentina está revisando los resultados uno por uno." con su cara en pixel art.
   - Al terminar: modal "Búsqueda lista — Encontramos N producto(s) relevantes,
     agrupados por marca" → "Continuar".
   - Resultados: chips "Todas (N)" y por cadena; "N cadenas sin datos"
@@ -597,40 +601,40 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
     Y"; lista con "mejor precio", "×N sucursales" (modal de sucursales),
     "en realidad es de…", "Ver" (abre la tienda) y estrellita para seguir.
   - Botón "Solo este producto" en cada resultado (en el celular, "Solo este";
-    desde el 03/12/2026): "Doña Tina está buscando «…»" y después solo ese
+    desde el 03/12/2026): "Valentina está buscando «…»" y después solo ese
     producto, con el aviso "Solo: <nombre>", el resumen ("En N cadenas · N por
-    código de barras · N confirmados por Doña Tina · N encontrados buscando de
+    código de barras · N confirmados por Valentina · N encontrados buscando de
     nuevo"), "No está en: …", y los botones "Comparar con Tienda Inglesa" y
     "Volver a todos" (vuelve a la lista de antes sin buscar de nuevo).
   - Botón "Buscar gemelos" en cada resultado (con `precios.listas`; desde el
     03/12/2026, productos relacionados): "¿Cuál es el producto de Tienda
-    Inglesa?" con hasta 6 opciones ("Doña Tina dice que es este", "Mismo
+    Inglesa?" con hasta 6 opciones ("Valentina dice que es este", "Mismo
     código de barras, tamaño y marca" o "El más parecido") y un buscador por
     nombre o SKU; después, lo mismo que desde Productos Tienda Inglesa (ver
     Listas de monitoreo → Relacionadas).
   - "Comparar con Tienda Inglesa": tarjeta con foto, nombre, SKU, precio
     regular y oferta, y cómo se encontró ("Mismo código de barras",
-    "Confirmado por Doña Tina", "Mismo modelo"); en cada fila, "+8 % vs TI"
+    "Confirmado por Valentina", "Mismo modelo"); en cada fila, "+8 % vs TI"
     (verde: la cadena está más cara; rosa: más barata). Con otra moneda
     convierte con la cotización; sin cotización, "— vs TI". El gráfico trae
     "Nuestro precio" cargado ("De Tienda Inglesa (SKU …)"), editable.
   - Modal "Comparar precios": nuestro precio y moneda, moneda del gráfico,
     cotización compra/venta, gráfico de barras con línea punteada de nuestro
-    precio, casillas, estrellita, Doña Tina con reporte.
-  - Burbuja de Doña Tina (chat; puede filtrar la lista y abrir el gráfico).
-  - Si una cadena no respondió (desde el 03/12/2026, Doña Tina como soporte):
+    precio, casillas, estrellita, Valentina con reporte.
+  - Burbuja de Valentina (chat; puede filtrar la lista y abrir el gráfico).
+  - Si una cadena no respondió (desde el 03/12/2026, el chat como soporte; desde el 15/12, Valentina, y la cadena la arregla Bruno):
     aviso ámbar arriba de la lista, "FarmaShop no respondió: no nos dejó
     entrar." + "Ya quedó anotado para el equipo técnico. Cuando FarmaShop
-    vuelva a andar, te aviso en la campanita y Doña Tina completa esta
+    vuelva a andar, te aviso en la campanita y Valentina completa esta
     búsqueda."; lo de afuera (una cadena cuyo dominio ya no existe): "<cadena>
     no está: … No se arregla de nuestro lado; si vuelve, te aviso.". El chat de
-    Doña Tina se abre solo con lo mismo ("Te traje lo de Ta-Ta, … FarmaShop no
+    Valentina se abre solo con lo mismo ("Te traje lo de Ta-Ta, … FarmaShop no
     respondió: … Ya quedó anotado…").
   - En el chat, el reloj de arriba: "Tus conversaciones" (las últimas 30 de
     quien entra, con "Pendiente: …" si quedó alguna cadena sin completar).
     Tocar una, o el aviso de la campanita "Se arregló FarmaShop: volvé a tu
-    consulta «…» y Doña Tina la completa.", lleva a `/precios?conversacion=N`:
-    carga lo hablado, repite esa búsqueda con esas fuentes y Doña Tina dice
+    consulta «…» y Valentina la completa.", lleva a `/precios?conversacion=N`:
+    carga lo hablado, repite esa búsqueda con esas fuentes y Valentina dice
     "¡FarmaShop ya anda! Sumé N productos a la lista." (o "sigue sin
     responder desde…"). Escribirle con la cadena ya andando también la completa
     ahí (los productos se suman a la lista).
@@ -651,33 +655,33 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
 - **Estados:** menos de 2 letras no busca; error: toast "Error al buscar";
   "Sin resultados para '…'" + consejo; "Ningún resultado de X para este término"
   con filtros; sin cotización: aviso en el gráfico. Solo este producto: sin
-  `ai.dona_tina` compara solo por código y modelo y lo dice ("Sin el permiso
-  de Doña Tina…"); si la IA falla, "Doña Tina no respondió…"; las cadenas que
+  `ai.precios` compara solo por código y modelo y lo dice ("Sin el permiso
+  de Valentina…"); si la IA falla, "Valentina no respondió…"; las cadenas que
   tardan más de 45 s salen en "No contestaron a tiempo" y las que no
   respondieron, en "No respondieron: … Quedó anotado para el equipo técnico"
-  (no en "No está en"); error: toast "Doña Tina no pudo buscar ese producto".
+  (no en "No está en"); error: toast "Valentina no pudo buscar ese producto".
   Volver a una conversación que no es tuya o no existe: toast "No encontré esa
-  conversación de Doña Tina". Comparar: "No encontré este producto en
+  conversación de Valentina". Comparar: "No encontré este producto en
   el catálogo de Tienda Inglesa" o "No se pudo traer el catálogo…" + "Probar de nuevo".
 - **Celular:** casi sin clases responsive; lo de "Solo este producto" sí se
   acomoda (botón corto, la fila se parte en dos renglones, la lista con alto
   mínimo para que no quede en cero).
 - **Datos para probarla:** no necesita nada de la base; necesita internet.
-  Doña Tina falla en pruebas → el servidor manda todo sin filtrar y el modal
+  Valentina falla en pruebas → el servidor manda todo sin filtrar y el modal
   dice que no pudo agrupar. Sin cotización (apagada). Para "Solo este
   producto" sirve "coca cola 2 l" (casi todo se junta por código de barras,
-  sin IA) y "televisor lg 50" (sin código: en pruebas sale "Doña Tina no
+  sin IA) y "televisor lg 50" (sin código: en pruebas sale "Valentina no
   respondió" y junta por modelo). "Comparar con Tienda Inglesa" baja el
   catálogo del e-commerce (necesita internet). Una cadena del código que falla
   de verdad abre un pedido al Escuadrón a la media hora
   (`cuaderno/soporte/*-en-vivo.md`, skill `soporte-scrapeo`): en pruebas no
   lo abre (el workflow lee producción).
 - **Código:** `frontend/app/(dashboard)/precios/page.tsx` (1.131 líneas),
-  `components/precios/*`, `components/DonaTinaFloating.tsx`,
+  `components/precios/*`, `components/precios/ValentinaEnPrecios.tsx`,
   `backend/app/api/routes/precios.py`, `services/scraper/live_search.py`,
-  `services/dona_tina_precios.py`, `services/mismo_producto.py` (Solo este
+  `services/precios_ia.py`, `services/mismo_producto.py` (Solo este
   producto y el equivalente de Tienda Inglesa), `services/codigos_de_barras.py`,
-  `services/productos_ti.py`, `frontend/lib/precios/soloEste.ts`. Doña Tina
+  `services/productos_ti.py`, `frontend/lib/precios/soloEste.ts`. Valentina
   como soporte: `services/soporte_cadenas.py` (las fallas, el aviso, el chat
   guardado), `models/soporte.py` (0098), `api/routes/soporte.py` (el estado
   público para el Escuadrón), `frontend/lib/precios/soporte.ts`,
@@ -685,11 +689,11 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   `.github/workflows/pedidos-de-la-plataforma.yml`.
 - **Puntos a mirar:**
   - Sospecha: si la conexión se corta sin el mensaje final ("done"), la
-    pantalla queda en "Doña Tina está trabajando" para siempre (solo se libera
+    pantalla queda en "Valentina está revisando…" para siempre (solo se libera
     con done o con error).
   - Código de barras no encontrado: el servidor manda "Código N no encontrado.
     Probá buscar por nombre", pero la pantalla no lo muestra (solo "Sin resultados").
-  - La burbuja de Doña Tina aparece aunque no se tenga `ai.dona_tina`.
+  - La burbuja de Valentina aparece aunque no se tenga `ai.precios`.
 
 ### Listas de monitoreo — `/precios/listas`
 
@@ -766,30 +770,30 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
     activa; los demás la ven). Cuenta en `lib/precios/canasta.ts`.
   - Productos relacionados (desde el 03/12/2026, pedido de Santiago por
     Ivan): en cada producto de una lista, "Buscar gemelos"; en una lista
-    propia y activa, "Relacionar con Tienda" (Doña Tina busca el de Tienda
+    propia y activa, "Relacionar con Tienda" (Valentina busca el de Tienda
     Inglesa de cada producto, hasta 60, de a 8 por pedido). Una lista con
     relaciones pasa a la pestaña **Relacionadas**: buscador "Buscar por código
     (R-000123), SKU o nombre" (también por `?tab=relacionadas&codigo=`); por
     relación, a la izquierda el de Tienda (foto, código R-…, SKU, precio y
     oferta) con "Actualizar ahora" (como mucho una vez cada 5 minutos, hasta 20
-    productos), "Revisar fotos" (Doña Tina; solo el dueño), "Buscar gemelos"
+    productos), "Revisar fotos" (Valentina; solo el dueño), "Buscar gemelos"
     (sumar cadenas) y "Borrar relación" (pregunta antes; saca también sus
     productos de otras cadenas de la lista); a la derecha, uno por renglón:
     foto, cadena, nombre con link, porcentaje de coincidencia ("por código",
-    "Doña Tina", "por parecido", "a mano", "misma foto", "por la ficha"), "Otra foto", sucursal, último
+    "Valentina", "por parecido", "a mano", "misma foto", "por la ficha"), "Otra foto", sucursal, último
     chequeo, "Antes: … (cambió el …)", precio, "Oferta" y "+8 % vs TI". Los
     que quedaron sin producto de Tienda van abajo, en "Sin producto de Tienda
     Inglesa", cada uno con su "Buscar gemelos".
-  - El modal "Buscar gemelos": "Doña Tina está buscando «…» en las otras
+  - El modal "Buscar gemelos": "Valentina está buscando «…» en las otras
     cadenas y mirando las fotos…" (20 a 45 s); después, por cadena, hasta 3
-    candidatos con foto, porcentaje, "Doña Tina: es el mismo / no es", "Otra
+    candidatos con foto, porcentaje, "Valentina: es el mismo / no es", "Otra
     foto", sucursales y precio; viene tildado el sugerido de cada cadena (uno
     por cadena). Si la ficha (ver Productos Tienda Inglesa) ya tiene el número
     del producto en una cadena, ahí se busca por ese número, viene tildado
-    con "En la ficha" y Doña Tina no mira esa cadena. "Relacionar con Tienda"
+    con "En la ficha" y Valentina no mira esa cadena. "Relacionar con Tienda"
     y el de Tienda para uno de otra cadena también van primero por la ficha
     ("Lo dice la ficha"). "No está en: …", "No contestaron (probá de nuevo en un rato):
-    …", "Doña Tina gastó US$ …". Abajo, "Guardar en" (sus listas activas o
+    …", "Valentina gastó US$ …". Abajo, "Guardar en" (sus listas activas o
     "Nueva lista…") y "Guardar N productos" → toast "Listo: R-000123 guardada
     en «…»" con "Verla".
 - **Qué se puede hacer:** `GET /watchlist?livianas=true` (cada lista sin sus
@@ -822,7 +826,7 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   Relacionadas: `POST /relacionados` (guardar; con `nueva_lista` crea la
   lista), `POST /relacionados/lista/{id}` (Relacionar con Tienda; 3 por
   minuto), `POST /relacionados/{id}/actualizar` (10 por minuto),
-  `POST /relacionados/{id}/fotos` (necesita `ai.dona_tina`), lo que se
+  `POST /relacionados/{id}/fotos` (necesita `ai.precios`), lo que se
   guarda queda también en la ficha (como "Lo confirmó una persona"),
   `DELETE /relacionados/{id}` y `GET /relacionados/foto?url=` (la foto de otra
   cadena, achicada a 384 px y sin guardar: el `img-src` solo deja la de
@@ -835,7 +839,7 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   (nombre 35, marca 15, tamaño 25, código de barras 15, precio 10, con topes
   si el tamaño, la marca o la variante —Zero, Light, retornable…— no
   coinciden); un código de barras que trae más de un producto en una cadena no
-  cuenta. Doña Tina (Claude, `ai.dona_tina`) mira las fotos: ~US$ 0,01 por
+  cuenta. Valentina (Claude, `ai.precios`) mira las fotos: ~US$ 0,01 por
   producto; relacionar una lista: ~US$ 0,01 por cada 8 productos. Sin el
   permiso, solo el porcentaje. El chequeo diario de las listas también pone al
   día el precio de Tienda de cada relación (del feed).
@@ -916,7 +920,7 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   `precios.listas`; ver Listas de monitoreo → Relacionadas) y abajo "En otras
   cadenas": por cadena (GDU es un solo número para Disco, Devoto y Géant), su
   número, el nombre con link y cómo se confirmó ("Lo confirmó una persona",
-  "Doña Tina con las fotos", "Mismo código y misma foto", "Para revisar" en
+  "Valentina con las fotos", "Mismo código y misma foto", "Para revisar" en
   ámbar…), o "Todavía no está relacionado con ninguna cadena". Arriba, "Bajar
   la ficha (Excel)" (hojas "Ficha", una fila por SKU con el número de cada
   cadena como la planilla de pricing, y "Detalle") y, solo con
@@ -1224,7 +1228,7 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
 
 ### Validación de RRSS — `/redes-sociales/validacion`
 
-- **Para qué sirve:** CatTi compara cada placa de redes sociales contra el
+- **Para qué sirve:** Ramiro (del Escuadrón; antes CatTi) compara cada placa de redes sociales contra el
   mailing (PDF/imagen) o la planilla (Excel) de la campaña y marca diferencias
   de precio, descripción, legales, fecha.
 - **Quién la ve:** `rrss.view` (menú "REDES SOCIALES → Validación de RRSS").
@@ -1238,7 +1242,7 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   compactación no traba a nadie: si una tabla está en uso, o lo recién borrado
   quedó retenido por una transacción más vieja, se compacta en la pasada
   siguiente (una por hora), así que el lugar puede tardar una hora en volver.
-  Si una validación vence mientras CatTi mira una placa, esa placa dice que ya
+  Si una validación vence mientras Ramiro mira una placa, esa placa dice que ya
   no está.
 - **Qué hay en la pantalla:** título y subtítulo; pestañas "Nueva validación"
   / "Las de hoy" (o "Volver a las de hoy" / "Nueva validación" al revisar).
@@ -1247,7 +1251,7 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
   campaña"; "Placas" (arrastrar carpeta, "Elegir imágenes", "Elegir carpeta",
   "Quitar todas", JPG/PNG/WebP); "Legales que se exigen" (Bases y condiciones,
   Leyenda de alcohol; vacío = el de siempre); "Validar placas (N)". Mientras lee:
-  "CatTi está leyendo el mailing/la planilla…". Revisión (`ReviewStep`): placa
+  "Ramiro está leyendo el mailing/la planilla…" (con su cara). Revisión (`ReviewStep`): placa
   por placa con estado, campos Coincide / Distinto / Falta en la placa / Sobra,
   recorte del mailing o tira de la planilla, "Siguiente con problemas",
   reintentar las que dieron error, "Descargar Excel de correcciones". Las de
@@ -1272,7 +1276,7 @@ El asistente de cenefas y descripciones. Exige `ai.tinin` en el servidor.
 - **Celular:** pocas clases responsive (algunas en carga y revisión).
 - **Datos para probarla:** `backend/tests/data/planilla_rrss.xlsx` como fuente
   (leer la planilla no usa IA) + cualquier imagen como placa. En pruebas, la
-  validación de cada placa va a dar error (CatTi usa la API real): sirve para
+  validación de cada placa va a dar error (Ramiro usa la API real): sirve para
   ver errores, reintentos y la lista de las de hoy.
 - **Código:** `frontend/app/(dashboard)/redes-sociales/validacion/page.tsx`,
   `components/rrss/*` (ReviewStep 828 líneas, UploadStep 444, Historial = la
@@ -1329,13 +1333,13 @@ Quién: superadmin o `redexpres.manage`, en el mundo Redexpres.
 
 ### C. Del listado de gestión a las cenefas impresas
 
-Quién: el equipo de promo (`cenefas.view`, `cenefas.generate`; IA con `ai.tinin`).
+Quién: el equipo de promo (`cenefas.view`, `cenefas.generate`; IA con `ai.cenefas`).
 
 1. Menú → "Convertidor de Excel". Sube el Excel de gestión → "Continuar".
 2. Si tiene varias hojas, elige cuál. En "Mapeo de columnas" revisa lo que
-   Tinín propone para columnas desconocidas, elige o guarda una plantilla de
+   Lucía propone para columnas desconocidas, elige o guarda una plantilla de
    mapeo, completa variables extra (o texto fijo) → "Convertir".
-3. En la grilla: mira "X de N matcheados" y los avisos de Tinín. Genera
+3. En la grilla: mira "X de N matcheados" y los avisos de Lucía. Genera
    descripciones con IA y las aprueba; pasa a 100 g los que vinieron con precio
    de kilo; corrige marcas guardadas; unifica duplicados; corrige a mano
    descripciones (cada una se guarda en el Diccionario).
@@ -1409,13 +1413,13 @@ Quién: el equipo (`calendario.edit`) y la cuenta del local.
 
 ### G. Seguir el precio de un producto de la competencia
 
-Quién: `precios.search` (Doña Tina: `ai.dona_tina`).
+Quién: `precios.search` (Valentina: `ai.precios`).
 
 1. Menú → "Buscar precios". Opcional: "Fuentes" para sumar o sacar cadenas.
-2. Escribe "aceite 900 ml" + Enter. Ve "Doña Tina está trabajando…", después el
+2. Escribe "aceite 900 ml" + Enter. Ve "Valentina está revisando los resultados uno por uno.", después el
    modal por marcas → "Continuar".
 3. Filtra por cadena, sucursal o producto; ordena; "Ver gráfico", carga
-   "Nuestro precio" y compara; pide el reporte a Doña Tina.
+   "Nuestro precio" y compara; pide el reporte a Valentina.
    En un producto, "Solo este producto" → ve ese producto en todas las
    cadenas elegidas → "Comparar con Tienda Inglesa" → ve el nuestro y "+N % vs
    TI" en cada fila → "Volver a todos".
@@ -1452,7 +1456,7 @@ Quién: `cenefas.diccionario` (Tienda Inglesa).
 1. Menú → "Diccionario" → busca un SKU → lápiz → corrige → guardar.
 2. En Plurales, corrige o elimina un grupo.
 3. Repercute: el próximo Excel convertido con ese SKU trae la descripción
-   nueva; los grupos se ofrecen en la grilla del Convertidor; Tinín puede
+   nueva; los grupos se ofrecen en la grilla del Convertidor; Lucía puede
    leerlas al contestar.
 
 ### J. Llegar a una herramienta desde el mundo equivocado
@@ -1485,9 +1489,9 @@ Quién: alguien con varios mundos (por ejemplo, el superadmin).
    en modo claro; las plantillas creadas en el editor quedan sin tipo y no
    aparecen en ningún selector.
 6. Otros: el local entra al chat de Don Tino (sugerencias de Google Ads) en vez
-   de a lo suyo; Tinín y Doña Tina flotantes sin chequear su permiso de IA (403 →
+   de a lo suyo; Lucía y Valentina flotantes sin chequear su permiso de IA (403 →
    "probá en unos minutos"); "Eliminar lista" de precios sin confirmar; precios
-   puede quedar en "Doña Tina está trabajando" si se corta la conexión; el
+   puede quedar en "Valentina está revisando…" si se corta la conexión; el
    mensaje de código de barras no encontrado no se muestra; Cenefas, Convertidor,
    Diccionario y Precios sin adaptación al teléfono; jerga camelCase en modales
    del Convertidor; "Hablá con Valentina" fijo; Colocación en Tienda Inglesa

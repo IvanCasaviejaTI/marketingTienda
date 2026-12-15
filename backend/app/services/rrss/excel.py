@@ -12,7 +12,7 @@ ejemplo.xlsx» es el molde, y este módulo lo reproduce celda por celda):
   que está mal: lo que dice (en rojo), lo que tiene que decir (en verde) y qué
   hacer, en una frase.
 - «Como la pediste»: la tabla ancha que Ivan pidió primero, UNA FILA POR
-  PLACA con algo para corregir y una columna por cada cosa que CatTi lee de la
+  PLACA con algo para corregir y una columna por cada cosa que Ramiro lee de la
   placa (descripción, precios, mecánica, textos del círculo, fecha, legales).
   Cada celda dice lo que la PLACA dice; la que está mal va en rojo con marco,
   y la última columna junta las correcciones. Esta hoja se había perdido: la

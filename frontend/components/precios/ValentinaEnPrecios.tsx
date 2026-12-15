@@ -1,18 +1,19 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { preciosApi, type AiTaskUsage, type ConversacionTina, type ProductoVivo } from "@/lib/api";
-import { RobotMascot } from "@/components/RobotMascot";
+import { preciosApi, type AiTaskUsage, type ConversacionDePrecios, type ProductoVivo } from "@/lib/api";
+import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import { LUGAR_DEL_AYUDANTE } from "@/lib/chat/conversacion";
 import { comoMensajeDelChat } from "@/lib/precios/soporte";
 import { CADENA_CONFIG } from "@/components/precios/cadenaConfig";
 import { X, Send, BarChart3, Sparkles, History, ArrowLeft } from "lucide-react";
 
-// ── Doña Tina flotante — misma cara en todos lados, pero lo que contesta viene
-// de Claude/ChatGPT por detrás (ver backend/app/services/dona_tina_precios.py).
-// El usuario nunca ve esos nombres, solo a Doña Tina respondiendo. ─────────────
+// ── Valentina en Precios — la economista del Escuadrón Lechuza, con su cara de
+// la oficina. Lo que contesta viene de Claude/ChatGPT por detrás (ver
+// backend/app/services/precios_ia.py): el usuario nunca ve esos nombres, solo a
+// Valentina respondiendo. ─────────────────────────────────────────────────────
 
-type Contexto = "precios" | "comparison" | "analytics";
+type Contexto = "precios" | "comparison";
 
 type Msg = { role: "bot" | "user"; text: string; usage?: AiTaskUsage };
 
@@ -24,14 +25,14 @@ interface ItemConPrecio {
   moneda: string;
 }
 
-/** Lo que la pantalla de Buscar precios le manda al chat (Doña Tina como
+/** Lo que la pantalla de Buscar precios le manda al chat (Valentina como
  *  soporte, 03/12/2026). `n` cambia en cada evento nuevo. */
 export type EventoDelChat =
   | { n: number; tipo: "reiniciar" }                       // una búsqueda nueva: conversación nueva
-  | { n: number; tipo: "tina"; texto: string }             // lo que dice Doña Tina al terminar la búsqueda
-  | { n: number; tipo: "cargar"; conversacion: ConversacionTina }; // se volvió a una conversación guardada
+  | { n: number; tipo: "valentina"; texto: string }        // lo que dice Valentina al terminar la búsqueda
+  | { n: number; tipo: "cargar"; conversacion: ConversacionDePrecios }; // se volvió a una conversación guardada
 
-interface DonaTinaFloatingProps {
+interface ValentinaEnPreciosProps {
   context: Contexto;
   termino?: string;
   items?: ItemConPrecio[];
@@ -42,8 +43,8 @@ interface DonaTinaFloatingProps {
   onApplySeleccion?: (ids: string[]) => void;
   // context="precios": shortcut para abrir el gráfico
   onOpenChart?: () => void;
-  // context="precios": la conversación guardada (el historial) y lo que Doña
-  // Tina completa de las cadenas que no habían contestado.
+  // context="precios": la conversación guardada (el historial) y lo que
+  // Valentina completa de las cadenas que no habían contestado.
   conversacionId?: number | null;
   cadenas?: string[];
   evento?: EventoDelChat | null;
@@ -67,17 +68,17 @@ function cuando(iso: string | null): string {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("es-UY", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
-export default function DonaTinaFloating({
+export default function ValentinaEnPrecios({
   context, termino, items, chartItems, ourPrice, ourCurrency, onApplySeleccion, onOpenChart,
   conversacionId, cadenas, evento, onConversacion, onItemsNuevos,
-}: DonaTinaFloatingProps) {
+}: ValentinaEnPreciosProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mensaje, setMensaje] = useState("");
   const [messages, setMessages] = useState<Msg[]>([]);
   const [loading, setLoading] = useState(false);
   // El historial (solo en Buscar precios): null = cerrado.
-  const [historial, setHistorial] = useState<ConversacionTina[] | "cargando" | "error" | null>(null);
+  const [historial, setHistorial] = useState<ConversacionDePrecios[] | "cargando" | "error" | null>(null);
 
   const hayItems = !!items && items.length > 0;
   const enPrecios = context === "precios";
@@ -88,7 +89,7 @@ export default function DonaTinaFloating({
   const hayParaReporte = !!reporteItems && reporteItems.length > 0;
 
   // Tip proactivo: en /precios, apenas hay resultados y todavía no se habló
-  // con Doña Tina, le avisamos que puede filtrar la lista por pedido — si no,
+  // con Valentina, le avisamos que puede filtrar la lista por pedido — si no,
   // nadie se entera de que existe esta función salvo que la pruebe por las
   // suyas. Solo una vez (mientras no haya mensajes propios todavía).
   useEffect(() => {
@@ -102,7 +103,7 @@ export default function DonaTinaFloating({
   }, [context, hayItems]);
 
   // Lo que manda la pantalla: una búsqueda nueva (conversación nueva), lo que
-  // Doña Tina dice al terminar (se abre sola para que se vea) o una
+  // Valentina dice al terminar (se abre sola para que se vea) o una
   // conversación guardada a la que se volvió.
   // Se aplica al dibujar, una vez por evento (el patrón de React para
   // ajustar el estado cuando cambia una prop, sin un efecto).
@@ -112,7 +113,7 @@ export default function DonaTinaFloating({
     setHistorial(null);
     if (evento.tipo === "reiniciar") {
       setMessages([]);
-    } else if (evento.tipo === "tina") {
+    } else if (evento.tipo === "valentina") {
       setMessages((prev) => [...prev, { role: "bot", text: evento.texto }]);
       setOpen(true);
     } else {
@@ -202,12 +203,9 @@ export default function DonaTinaFloating({
     enviar();
   }
 
-  const placeholderInicial =
-    context === "analytics"
-      ? "Preguntame lo que quieras sobre este análisis desde el chat de Home."
-      : hayItems
-      ? 'Preguntame algo (ej. "¿cuál es el más barato?") o pedime que filtre la lista.'
-      : "Buscá algún producto para que te pueda ayudar.";
+  const placeholderInicial = hayItems
+    ? 'Preguntame algo (ej. "¿cuál es el más barato?") o pedime que filtre la lista.'
+    : "Buscá algún producto para que te pueda ayudar.";
 
   // Arriba de la burbuja de Don Tino y, en el teléfono, de la barra de abajo (25/11/2026).
   return (
@@ -216,13 +214,11 @@ export default function DonaTinaFloating({
         <div className="w-80 max-w-[calc(100vw-2rem)] max-h-[min(70vh,calc(100dvh-17rem))] flex flex-col bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-fade-in">
           {/* Header */}
           <div className="flex items-center gap-2.5 px-4 py-3 bg-brand-600 shrink-0">
-            <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm overflow-visible">
-              <RobotMascot size={30} variant="tina" />
-            </div>
+            <RetratoPixel clave="valentina" tamano={36} />
             <div className="flex-1 min-w-0">
-              <p className="text-white text-xs font-bold leading-none">Doña Tina</p>
+              <p className="text-white text-xs font-bold leading-none">Valentina</p>
               <p className="text-brand-100 text-[10px] mt-0.5">
-                {context === "comparison" ? "Analizando este gráfico" : historial !== null ? "Tus conversaciones" : "Tu asistente"}
+                {context === "comparison" ? "Analizando este gráfico" : historial !== null ? "Tus conversaciones" : "Economista del Escuadrón Lechuza"}
               </p>
             </div>
             {enPrecios && (
@@ -313,7 +309,7 @@ export default function DonaTinaFloating({
           )}
 
           {/* Footer / acciones */}
-          {context !== "analytics" && historial === null && (
+          {historial === null && (
             <div className="border-t border-slate-100 dark:border-slate-800 shrink-0">
               <div className="px-3.5 pt-2.5 flex gap-2">
                 <button
@@ -359,13 +355,13 @@ export default function DonaTinaFloating({
       <button
         onClick={() => setOpen((v) => !v)}
         className="w-16 h-16 rounded-full bg-white dark:bg-slate-800 shadow-lg border border-slate-100 dark:border-slate-700 flex items-center justify-center transition-all hover:scale-105 active:scale-95 relative"
-        title="Doña Tina"
+        title="Valentina"
       >
         {open ? (
           <X size={18} className="text-slate-500" />
         ) : (
           <>
-            <RobotMascot size={44} variant="tina" />
+            <RetratoPixel clave="valentina" tamano={44} />
             <span className="absolute bottom-1 right-1 w-3 h-3 bg-emerald-500 rounded-full border-2 border-white dark:border-slate-800" />
           </>
         )}

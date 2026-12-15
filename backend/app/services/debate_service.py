@@ -327,7 +327,7 @@ async def _ask_claude(
         )
         # resp.content[0] no siempre es el texto: la familia 5 puede devolver
         # un ThinkingBlock adelante aunque acá no se pida `thinking` -- mismo
-        # criterio que ya usa responder_consulta() en dona_tina_precios.py
+        # criterio que ya usa responder_consulta() en precios_ia.py
         # para el mismo caso en un loop de tool-use.
         texto = next((b.text for b in resp.content if b.type == "text"), "")
         return texto, resp.usage.input_tokens, resp.usage.output_tokens

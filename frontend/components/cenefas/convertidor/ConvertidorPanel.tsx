@@ -41,7 +41,7 @@ interface EstadoHoja {
 }
 
 interface Props {
-  /** Se avisa cada vez que cambian las filas, para que Tinin pueda mirarlas. */
+  /** Se avisa cada vez que cambian las filas, para que Lucía pueda mirarlas. */
   onRowsChange?: (rows: ConvertidorRow[] | null) => void;
 }
 
@@ -63,7 +63,7 @@ export default function ConvertidorPanel({ onRowsChange }: Props = {}) {
   const [loading, setLoading] = useState(false);
   // El último mapeo con el que se convirtió cada hoja. Se guarda para poder
   // REHACER la conversión sin volver a pasar por la pantalla de mapeo: hace
-  // falta cuando Tinín aprende algo que cambia cómo se resuelven las filas
+  // falta cuando Lucía aprende algo que cambia cómo se resuelven las filas
   // (una mecánica nueva), porque eso lo resuelve el backend y la grilla que
   // está en pantalla ya no lo refleja.
   const [ultimoMapeo, setUltimoMapeo] = useState<
@@ -78,7 +78,7 @@ export default function ConvertidorPanel({ onRowsChange }: Props = {}) {
   const hoja = hojas.find((h) => h.indice === hojaActual) ?? null;
   const actual = resultados[hojaActual] ?? null;
 
-  // Cada cambio de filas se replica hacia afuera: es lo que le da a Tinin la
+  // Cada cambio de filas se replica hacia afuera: es lo que le da a Lucía la
   // grilla que la persona esta mirando. Sin esto solo puede tirar hipotesis.
   const setRows = useCallback(
     (valor: React.SetStateAction<ConvertidorRow[] | null>) => {
@@ -177,7 +177,7 @@ export default function ConvertidorPanel({ onRowsChange }: Props = {}) {
   }
 
   // Rehace la conversión de la hoja actual con el mismo mapeo. Se usa cuando
-  // Tinín aprende algo que cambia cómo el backend resuelve las filas.
+  // Lucía aprende algo que cambia cómo el backend resuelve las filas.
   //
   // OJO: reconstruye la grilla, así que se pierden las correcciones hechas a
   // mano en ella. Es aceptable porque el aviso que dispara esto (una mecánica

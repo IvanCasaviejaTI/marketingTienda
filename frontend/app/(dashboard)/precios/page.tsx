@@ -2,7 +2,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import * as XLSX from "xlsx";
-import { preciosApi, type CotizacionDolar, type EquivalenteTiResponse, type ConversacionTina, type MismoProductoResponse, type NoRespondio, type ProductoVivo } from "@/lib/api";
+import { preciosApi, type CotizacionDolar, type EquivalenteTiResponse, type ConversacionDePrecios, type MismoProductoResponse, type NoRespondio, type ProductoVivo } from "@/lib/api";
 import { fMoneyByCurrency } from "@/lib/format";
 import {
   candidatosDe, codigosDe, compararPorPrecio, diferenciaConTi, hayOtraMoneda, hayVariasMonedas, listaCorta, precioActualTi, resumenSolo,
@@ -13,9 +13,9 @@ import { toast } from "sonner";
 import ComparisonModal from "@/components/precios/ComparisonModal";
 import TotalesPorMarcaModal from "@/components/precios/TotalesPorMarcaModal";
 import { CADENA_CONFIG, CADENA_CATEGORIA, CadenaBadge } from "@/components/precios/cadenaConfig";
-import DonaTinaFloating, { type EventoDelChat } from "@/components/DonaTinaFloating";
+import ValentinaEnPrecios, { type EventoDelChat } from "@/components/precios/ValentinaEnPrecios";
 import { conversacionDeLaDireccion, listaConY, separarNoRespondieron, sumarSinRepetir } from "@/lib/precios/soporte";
-import { DonaTinaTrabajando } from "@/components/DonaTinaTrabajando";
+import ValentinaTrabajando from "@/components/ValentinaTrabajando";
 import SeguirButton from "@/components/precios/SeguirButton";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
 import { WatchlistsProvider } from "@/components/precios/WatchlistsContext";
@@ -45,7 +45,7 @@ interface GroupedProducto extends ProductoVivo {
   _sucursales: ProductoVivo[];
 }
 
-// «Solo este producto» (Ivan, 03/12/2026): Doña Tina busca el producto
+// «Solo este producto» (Ivan, 03/12/2026): Valentina busca el producto
 // elegido en todas las cadenas elegidas y la lista queda solo con ese.
 // `anterior` es la lista de antes, para «Volver a todos» sin buscar de nuevo.
 interface SoloEste {
@@ -88,8 +88,8 @@ function FotoTi({ src, alt }: { src: string | null; alt: string }) {
   );
 }
 
-// ── Volver a una conversación de Doña Tina ───────────────────────────────────
-// La campanita («Se arregló FarmaShop: volvé a tu consulta») y el historial
+// ── Volver a una conversación con Valentina ──────────────────────────────────
+// La campanita («Bruno, del Escuadrón, arregló FarmaShop: volvé a tu consulta») y el historial
 // del chat llevan a /precios?conversacion=ID. Aparte y en un Suspense, como
 // TarjetaEnLaDireccion en entregas: useSearchParams lo pide.
 function ConversacionEnLaDireccion({ alVolver }: { alVolver: (id: number) => void }) {
@@ -151,13 +151,13 @@ export default function PreciosPage() {
   const [cadenaErrors,   setCadenaErrors]   = useState<Record<string, string>>({});
   const [showChart,      setShowChart]      = useState(false);
   const [showDiagnostico, setShowDiagnostico] = useState(false);
-  // Doña Tina revisa el conjunto completo de resultados una vez que todas las
+  // Valentina revisa el conjunto completo de resultados una vez que todas las
   // cadenas terminaron (ver filtrar_relevancia_automatica en el backend) --
   // filtroListo solo pasa a true cuando el usuario confirma el modal de
   // totales, recién ahí se revela el listado real (ver render más abajo).
   const [filtroListo,    setFiltroListo]    = useState(false);
   const [conteoPorMarca, setConteoPorMarca] = useState<Record<string, number> | null>(null);
-  // true si Doña Tina no pudo terminar de clasificar todo (falla de IA en
+  // true si Valentina no pudo terminar de clasificar todo (falla de IA en
   // alguna tanda, o el filtro entero tiró excepción) -- en ese caso
   // items_filtrados igual trae TODO sin filtrar (fail-open, ver backend) pero
   // conteoPorMarca puede venir incompleto o vacío. El modal usa esto para no
@@ -177,14 +177,14 @@ export default function PreciosPage() {
   const [solo, setSolo] = useState<SoloEste | null>(null);
   const [comparacionTi, setComparacionTi] = useState<ComparacionTi | null>(null);
 
-  // Doña Tina como soporte (Ivan, 03/12/2026): las cadenas que no
+  // Valentina como soporte (Ivan, 03/12/2026): las cadenas que no
   // respondieron en esta búsqueda (con el porqué), la conversación donde
   // quedó anotado y lo que se le manda al chat.
   const [noRespondieron, setNoRespondieron] = useState<NoRespondio[]>([]);
   const [conversacionId, setConversacionId] = useState<number | null>(null);
   const [eventoChat, setEventoChat] = useState<EventoDelChat | null>(null);
   const nEvento = useRef(0);
-  const alChat = useCallback((e: { tipo: "reiniciar" } | { tipo: "tina"; texto: string } | { tipo: "cargar"; conversacion: ConversacionTina }) => {
+  const alChat = useCallback((e: { tipo: "reiniciar" } | { tipo: "valentina"; texto: string } | { tipo: "cargar"; conversacion: ConversacionDePrecios }) => {
     nEvento.current += 1;
     setEventoChat({ ...e, n: nEvento.current } as EventoDelChat);
   }, []);
@@ -194,8 +194,8 @@ export default function PreciosPage() {
   const abortRef = useRef<AbortController | null>(null);
   const fuentesRef = useRef<HTMLDivElement>(null);
 
-  // `opciones.conversacion`: se repite la búsqueda de una conversación de Doña
-  // Tina (al volver por la campanita o el historial): lo pendiente se completa
+  // `opciones.conversacion`: se repite la búsqueda de una conversación con
+  // Valentina (al volver por la campanita o el historial): lo pendiente se completa
   // ahí. Sin ella, es una búsqueda nueva y el chat empieza de cero.
   const buscar = useCallback(async (term: string, opciones?: { cadenas?: string[]; conversacion?: number }) => {
     const termino = term.trim();
@@ -257,7 +257,7 @@ export default function PreciosPage() {
             if (data.done) {
               setLoading(false);
               setStreaming(false);
-              // Doña Tina ya revisó el conjunto completo del lado del backend
+              // Valentina ya revisó el conjunto completo del lado del backend
               // (ver filtrar_relevancia_automatica) -- se reemplazan los
               // resultados acumulados por la lista ya filtrada y se muestra el
               // modal de totales antes de revelar el listado. Si por algún
@@ -272,10 +272,11 @@ export default function PreciosPage() {
                 setFiltroListo(true);
               }
               // Las que no respondieron (no es lo mismo que «no lo tiene») y lo
-              // que dice Doña Tina: qué trajo, qué falló y que quedó anotado.
+              // que dice Valentina: qué trajo, qué falló y que quedó anotado.
               setNoRespondieron((data.no_respondieron ?? []) as NoRespondio[]);
               if (data.conversacion_id) setConversacionId(data.conversacion_id as number);
-              if (data.mensaje_tina) alChat({ tipo: "tina", texto: data.mensaje_tina as string });
+              // «mensaje_tina»: el nombre de antes de Valentina, en lo que manda el servidor.
+              if (data.mensaje_tina) alChat({ tipo: "valentina", texto: data.mensaje_tina as string });
             } else if (data.cadena !== undefined) {
               setStreaming(true);
               setLoading(false);
@@ -304,7 +305,7 @@ export default function PreciosPage() {
 
   // Volver a una conversación (campanita o historial): se carga lo que se
   // habló, se ponen la búsqueda y las fuentes de entonces y se repite, para
-  // que Doña Tina complete lo que había quedado pendiente.
+  // que Valentina complete lo que había quedado pendiente.
   const volverAConversacion = useCallback(async (id: number) => {
     try {
       const { data } = await preciosApi.conversacion(id);
@@ -317,7 +318,7 @@ export default function PreciosPage() {
     }
   }, [buscar, alChat, t]);
 
-  // Lo que Doña Tina completó desde el chat (una cadena que volvió a andar).
+  // Lo que Valentina completó desde el chat (una cadena que volvió a andar).
   const sumarLoCompletado = useCallback((nuevos: ProductoVivo[], completadas: string[]) => {
     setResults((prev) => sumarSinRepetir(prev ?? [], nuevos));
     setNoRespondieron((prev) => prev.filter((c) => !completadas.includes(c.cadena)));
@@ -380,7 +381,7 @@ export default function PreciosPage() {
   }
 
   // ── «Solo este producto» (Ivan, 03/12/2026) ──────────────────────────────
-  // Doña Tina busca el producto de esa fila en las cadenas elegidas en
+  // Valentina busca el producto de esa fila en las cadenas elegidas en
   // «Fuentes» (primero por código de barras, sin IA; si no alcanza, comparando
   // marca, modelo y tamaño) y la lista queda solo con ese producto.
   // useCallback: se pasa a cada fila de la lista.
@@ -431,7 +432,7 @@ export default function PreciosPage() {
   }
 
   // «Comparar con Tienda Inglesa»: el mismo producto en nuestro catálogo, por
-  // los códigos de barras de lo encontrado o, si no, confirmado por Doña Tina.
+  // los códigos de barras de lo encontrado o, si no, confirmado por Valentina.
   async function compararConTi() {
     if (!solo || solo.buscando || !results) return;
     comparacionTi?.ctrl.abort();
@@ -788,9 +789,9 @@ export default function PreciosPage() {
       {/* ── Panel de resultados (ocupa el resto del viewport) ─────────────── */}
       {isActive && !filtroListo && !conteoPorMarca && (
         <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-4 py-10">
-          <DonaTinaTrabajando size={110} />
+          <ValentinaTrabajando tamano={96} />
           <p className="text-sm font-medium text-slate-600 dark:text-slate-300 text-center">
-            {t("precios.donaTina.trabajando")}
+            {t("precios.valentina.trabajando")}
           </p>
         </div>
       )}
@@ -874,7 +875,7 @@ export default function PreciosPage() {
             </div>
           )}
 
-          {/* Las cadenas que no respondieron (Doña Tina como soporte, 03/12/2026):
+          {/* Las cadenas que no respondieron (Valentina como soporte, 03/12/2026):
               no es lo mismo que «no lo tiene». Qué pasó, que quedó anotado para
               el equipo técnico y que avisa en la campanita cuando ande. */}
           {!solo && !streaming && noRespondieron.length > 0 && (() => {
@@ -1443,7 +1444,7 @@ export default function PreciosPage() {
           competía mal con el resto en modo claro). Ahora es un botón en la
           barra de controles que abre esto: más ancho, nombres completos, y
           multi-selección (clickear varios nombres los suma al filtro, como
-          los chips de cadena) — necesario porque Doña Tina también puede
+          los chips de cadena) — necesario porque Valentina también puede
           aplicar varios nombres de una via onApplySeleccion. Unifica por
           nombre EXACTO de producto entre TODAS las cadenas (no por precio ni
           por cadena, a diferencia de la agrupación de la lista de arriba). */}
@@ -1551,7 +1552,7 @@ export default function PreciosPage() {
           superpuestas y el usuario terminaría hablándole a la que NO puede
           tocar la selección (esta, la de /precios, no tiene esa conexión). */}
       {!showChart && (
-        <DonaTinaFloating
+        <ValentinaEnPrecios
           context="precios"
           termino={lastQuery}
           items={visible

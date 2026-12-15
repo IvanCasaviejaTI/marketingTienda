@@ -94,10 +94,10 @@ def frases(monkeypatch):
     """Los avisos que se armaron (el nombre del producto: una frase por cambio,
     la misma para todos los que lo reciben). Es una frase fija: si algo le
     pidiera a la IA, la prueba falla (Ivan, 15/12/2026)."""
-    from app.services import dona_tina_precios
+    from app.services import precios_ia
 
     armadas = []
-    original = dona_tina_precios.aviso_sin_ia
+    original = precios_ia.aviso_sin_ia
 
     def aviso(nombre, *args, **kwargs):
         armadas.append(nombre)
@@ -106,8 +106,8 @@ def frases(monkeypatch):
     async def sin_ia(*a, **kw):
         raise AssertionError("el aviso de un cambio de precio no usa la IA")
 
-    monkeypatch.setattr(dona_tina_precios, "aviso_sin_ia", aviso)
-    monkeypatch.setattr(dona_tina_precios, "_ask_claude", sin_ia)
+    monkeypatch.setattr(precios_ia, "aviso_sin_ia", aviso)
+    monkeypatch.setattr(precios_ia, "_ask_claude", sin_ia)
     return armadas
 
 

@@ -17,7 +17,7 @@ Lo que fija este archivo:
     NO se compara: se avisa, en vez de acusar contra la fecha equivocada;
   - las claves str de la base valen igual que las int.
 """
-from app.services.rrss.catti import vigencias_por_carilla
+from app.services.rrss.lectura_ia import vigencias_por_carilla
 from app.services.rrss import reglas
 from app.services.rrss.comparador import comparar_elementos
 

@@ -29,7 +29,7 @@ class CenefaGrupoUnificado(Base):
     __tablename__ = "cenefa_grupos_unificados"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    # Nombre corto de la línea de producto, como lo redactó Tinín o el equipo.
+    # Nombre corto de la línea de producto, como lo redactó Lucía o el equipo.
     nombre: Mapped[str] = mapped_column(String(150), nullable=False)
     # El texto de cartel que sirve para TODOS los SKU de la lista.
     descripcion: Mapped[str] = mapped_column(String(300), nullable=False)

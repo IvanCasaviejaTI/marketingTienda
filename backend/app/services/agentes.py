@@ -1,0 +1,214 @@
+"""Los agentes del Escuadrón Lechuza cuando trabajan con la API, dentro de la plataforma.
+
+Ivan (15/12/2026): «no quiero que sean dos agentes con el mismo nombre, quiero
+conexión, aprendizaje… que tengan divididas las tareas que llevan con API y
+las que llevan en la nube con mi cuenta». Doña Tina, Tinín, DogTi y CatTi ya
+no están (quedan en el cuadro de honor de la oficina). Sus tareas las heredan
+tres del Escuadrón:
+
+- Valentina: Precios (lo que era de Doña Tina) y Finanzas (lo que era de DogTi).
+- Lucía: Cenefas y el Convertidor (lo que era de Tinín).
+- Ramiro: la validación de Redes Sociales (lo que era de CatTi).
+
+Cada uno es uno solo, con dos maneras de trabajar:
+- con la API, acá: al instante, en la pantalla (este módulo arma quién es);
+- en sus rutinas, con la cuenta de Claude de Ivan: lo de fondo.
+
+Las une la memoria (`agente_memoria`): lo que aprendió en sus rutinas lo usa
+acá, y lo que la gente corrige acá (`agente_senales`) lo revisa en su rutina y,
+si enseña algo, lo vuelve una nota de su memoria. Ver
+.claude/skills/aprender-de-la-plataforma/SKILL.md.
+"""
+from __future__ import annotations
+
+import logging
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import select
+
+from app.services import escuadron
+from app.services.tino_personas import REGLA_DE_SOPORTE
+
+logger = logging.getLogger(__name__)
+
+# Lo de siempre de quien habla con la gente (lo que antes era el tono de la «familia Tino»).
+TONO = (
+    "Hablás en primera persona, en español rioplatense. Nunca mencionás que sos un modelo de lenguaje "
+    "ni cuál: para quien te lee, siempre sos vos, respondiendo directamente."
+)
+
+
+@dataclass(frozen=True)
+class Tarea:
+    """Una de las tareas que un agente hace con la API."""
+    agente: str      # la clave del Escuadrón: «valentina»
+    ambito: str      # el de su memoria y sus señales: «precios»
+    donde: str       # dónde la hace, como lo dice ella: «Precios»
+    que: str         # qué hace ahí, en una línea
+    heredada_de: str  # de quién la heredó (para la oficina y el cuadro de honor)
+
+
+TAREAS: tuple[Tarea, ...] = (
+    Tarea("valentina", "precios", "Precios",
+          "buscás los precios de la competencia, filtrás lo que no es, comparás con Tienda Inglesa, "
+          "decidís qué productos son el mismo (los gemelos) y escribís el reporte de precios",
+          "Doña Tina"),
+    Tarea("valentina", "finanzas", "Finanzas",
+          "leés las facturas en PDF y contestás sobre el presupuesto, los movimientos y los canjes",
+          "DogTi"),
+    Tarea("lucia", "cenefas", "Cenefas y el Convertidor",
+          "escribís las descripciones de los carteles de precio, agrupás categorías, reconocés las columnas "
+          "de los Excel y ayudás con las plantillas de cenefas",
+          "Tinín"),
+    Tarea("ramiro", "rrss", "la validación de Redes Sociales",
+          "revisás letra por letra las placas de redes sociales contra el mailing: precio, descripción, "
+          "legales y fechas; leés lo que hay, tal cual está, sin corregirlo ni completarlo",
+          "CatTi"),
+)
+POR_AMBITO: dict[str, Tarea] = {t.ambito: t for t in TAREAS}
+
+# Los ámbitos de la memoria que existen (clientes_vip es de Valentina y confidencial: no entra acá).
+AMBITOS = tuple(POR_AMBITO) + ("campanas",)
+AGENTES_DE_LA_API = tuple(dict.fromkeys(t.agente for t in TAREAS))
+
+
+def tarea(ambito: str) -> Tarea:
+    return POR_AMBITO[ambito]
+
+
+def persona(ambito: str, memoria: str = "", soporte: bool = False) -> str:
+    """Quién es el agente que hace esa tarea, para el comienzo del prompt: el mismo del
+    Escuadrón (nombre, oficio, manera de ser), lo que hace acá y lo que aprendió. Pura."""
+    t = tarea(ambito)
+    i = escuadron.POR_CLAVE[t.agente]
+    partes = [
+        f"Sos {i.nombre}, {i.oficio} del Escuadrón Lechuza de Core Tienda (la plataforma de marketing de "
+        f"Tienda Inglesa). {i.como_es}",
+        f"Acá, en {t.donde}, trabajás al instante desde la plataforma: {t.que}. Lo de fondo lo hacés en "
+        f"tus rutinas del Escuadrón ({i.que_hace}).",
+        TONO,
+    ]
+    if memoria:
+        partes.append(memoria)
+    if soporte:
+        partes.append(REGLA_DE_SOPORTE)
+    return "\n\n".join(partes)
+
+
+def persona_corta(ambito: str) -> str:
+    """Quién es, en una línea, para las tareas automáticas de mucho volumen (el filtro de cada
+    búsqueda, los gemelos de las 7:10, los sinónimos, cada descripción): la persona entera en
+    cada pedido duplicaba lo que se gasta en Precios (unos 1.400 pedidos por día). Pura."""
+    t = tarea(ambito)
+    i = escuadron.POR_CLAVE[t.agente]
+    return f"Sos {i.nombre}, {i.oficio} del Escuadrón Lechuza de Core Tienda (Tienda Inglesa): {t.que}."
+
+
+# ---------------------------------------------------------------------------
+# La memoria (agente_memoria): lo que aprendió, para usarlo acá
+# ---------------------------------------------------------------------------
+
+MAX_NOTAS = 30
+MAX_MEMORIA_CHARS = 4000
+# La memoria cambia poco (la escriben sus rutinas): se lee una vez cada 10
+# minutos por ámbito. El filtro de cada búsqueda y los gemelos de las 7:10
+# (miles de pedidos) no van a la base cada vez.
+CACHE_S = 600
+_cache: dict[str, tuple[float, str]] = {}
+
+
+def como_texto(notas: list[Any]) -> str:
+    """Las notas activas, como las lee el agente: «- tema: texto». Pura."""
+    if not notas:
+        return ""
+    lineas = []
+    total = 0
+    for n in notas[:MAX_NOTAS]:
+        linea = f"- {n.tema.strip()}: {' '.join(n.texto.split())}"
+        if total + len(linea) > MAX_MEMORIA_CHARS:
+            break
+        lineas.append(linea)
+        total += len(linea)
+    return ("LO QUE APRENDISTE (de tus rutinas y de lo que la gente corrigió). Usalo, pero si un dato de "
+            "ahora lo contradice, manda el dato:\n" + "\n".join(lineas))
+
+
+async def memoria(db, ambito: str) -> str:
+    """El texto de la memoria del agente de ese ámbito (vacío si no hay o si falla: la tarea sigue igual)."""
+    ahora = time.monotonic()
+    guardada = _cache.get(ambito)
+    if guardada and ahora - guardada[0] < CACHE_S:
+        return guardada[1]
+    texto = ""
+    if db is not None:
+        try:
+            from app.models.agente_memoria import AgenteMemoria
+            t = tarea(ambito)
+            filas = (await db.execute(
+                select(AgenteMemoria)
+                .where(AgenteMemoria.agente == t.agente, AgenteMemoria.ambito == ambito, AgenteMemoria.activo.is_(True))
+                .order_by(AgenteMemoria.updated_at.desc().nullslast(), AgenteMemoria.id.desc())
+                .limit(MAX_NOTAS)
+            )).scalars().all()
+            texto = como_texto(list(filas))
+        except Exception:
+            texto = ""
+    _cache[ambito] = (ahora, texto)
+    return texto
+
+
+def olvidar() -> None:
+    """Para las pruebas y cuando una rutina anota algo nuevo: la próxima vez se lee de la base."""
+    _cache.clear()
+
+
+# ---------------------------------------------------------------------------
+# Las señales (agente_senales): lo que la gente corrige, para aprender
+# ---------------------------------------------------------------------------
+
+MAX_DETALLE = 2000
+TIPOS_DE_SENAL = (
+    "no_es_el_mismo",     # Precios: la persona dijo que un gemelo/par no es el mismo producto
+    "es_el_mismo",        # Precios: confirmó uno que se había dudado
+    "descripcion_corregida",  # Cenefas: cambió a mano una descripción que había escrito el agente
+    "categoria_corregida",    # Cenefas: cambió un grupo de categorías
+    "columna_corregida",      # Cenefas: cambió una columna que el agente había reconocido
+    "factura_corregida",      # Finanzas: corrigió un campo leído de una factura
+    "validacion_corregida",   # RRSS: dio por buena (o por mala) una placa que el agente vio distinto
+    "mas_de_esto", "no_me_interesa",  # Mi competencia
+    "comentario",         # lo que alguien le dijo en el chat y vale la pena recordar
+)
+
+
+def _recortar(detalle: dict) -> dict:
+    """El detalle, sin textos larguísimos (cada valor de texto hasta 400 caracteres). Pura."""
+    limpio: dict = {}
+    for clave, valor in (detalle or {}).items():
+        if isinstance(valor, str):
+            valor = " ".join(valor.split())[:400]
+        limpio[str(clave)[:60]] = valor
+    return limpio
+
+
+def _abrir_sesion():
+    from app.core.database import AsyncSessionLocal
+    return AsyncSessionLocal()
+
+
+async def senal(ambito: str, tipo: str, detalle: dict | None = None, user_id: int | None = None) -> None:
+    """Anota algo que la gente corrigió o marcó, para que el agente lo revise en su rutina. Va en
+    una sesión propia (no depende de que el pedido guarde) y nunca rompe lo que se estaba
+    haciendo: si falla, se pierde esa señal y nada más."""
+    if tipo not in TIPOS_DE_SENAL or (ambito not in POR_AMBITO and ambito != "campanas"):
+        return
+    try:
+        from app.models.agente_senal import AgenteSenal
+        agente = POR_AMBITO[ambito].agente if ambito in POR_AMBITO else "valentina"
+        async with _abrir_sesion() as db:
+            db.add(AgenteSenal(agente=agente, ambito=ambito, tipo=tipo, detalle=_recortar(detalle or {}),
+                               user_id=user_id))
+            await db.commit()
+    except Exception as exc:
+        logger.warning("agentes: no se pudo anotar la señal %s/%s (%s)", ambito, tipo, type(exc).__name__)

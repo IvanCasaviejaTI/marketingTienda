@@ -3,7 +3,7 @@
 // Ivan, 03/12/2026, pedido de Santiago de pricing): cada producto de Tienda
 // Inglesa con su código (R-000123) y, al costado, el mismo producto en las
 // otras cadenas: precio, si está de oferta, de cuánto a cuánto cambió, cuánto
-// más caro o barato que Tienda, cuánto coincide y si Doña Tina vio que la
+// más caro o barato que Tienda, cuánto coincide y si Valentina vio que la
 // foto es otra (para reclamarle al proveedor). Lo que la lista tiene sin
 // producto de Tienda queda abajo, para relacionarlo.
 //

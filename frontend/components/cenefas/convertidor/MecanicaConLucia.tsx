@@ -29,7 +29,7 @@ interface Props {
   onAprendido: () => void;
 }
 
-export default function TininMecanica({ rows, onAprendido }: Props) {
+export default function MecanicaConLucia({ rows, onAprendido }: Props) {
   const { t } = useTranslation();
   const [cargando, setCargando] = useState(false);
   const [guardando, setGuardando] = useState(false);

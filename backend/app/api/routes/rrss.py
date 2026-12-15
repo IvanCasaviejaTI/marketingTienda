@@ -1,4 +1,4 @@
-"""Rutas /rrss — Validación de redes sociales con CatTi.
+"""Rutas /rrss — Validación de redes sociales: la hace Ramiro, del Escuadrón Lechuza.
 
 El flujo es de a pasos, no una sola request: se sube el mailing (se lee una
 vez), después las placas de a una y al final se cierra el lote. Una sola
@@ -27,7 +27,7 @@ from app.core.uploads import read_limited
 from app.models.rrss_validacion import RrssValidacion, RrssValidacionImagen, RrssValidacionPagina
 from app.models.user import User
 from app.services.ai_usage_service import log_ai_usage
-from app.services.rrss import archivos, catti, comparador, correccion, excel, imagenes, planilla, validador
+from app.services.rrss import archivos, comparador, correccion, excel, imagenes, lectura_ia, planilla, validador
 from app.services.rrss.hilos import en_hilo
 
 logger = logging.getLogger(__name__)
@@ -115,9 +115,9 @@ async def get_config(_: User = Depends(require_permission("rrss.view"))):
     que usa el backend para aceptar o rechazar, y no de una lista escrita a mano
     en el navegador (ver app/data/rrss_archivos.json)."""
     tipos = json.loads(json.dumps(archivos.TIPOS))  # copia: no se toca el dict compartido
-    # Qué datos busca CatTi en la planilla. Ya no son nombres de columna que
+    # Qué datos busca Ramiro en la planilla. Ya no son nombres de columna que
     # haya que respetar: desde el 22/09/2026 la planilla puede venir de
-    # cualquier forma y qué columna es cada dato lo decide CatTi (ver
+    # cualquier forma y qué columna es cada dato lo decide Ramiro (ver
     # planilla.CAMPOS_DE_LA_PLANILLA). La pantalla dice QUÉ busca, no cómo
     # tiene que llamarse.
     tipos["fuentes"]["planilla"]["columnas"] = planilla.DATOS_QUE_BUSCA
@@ -138,9 +138,9 @@ async def crear_validacion(
     """Sube la fuente contra la que se validan las placas y abre la validación.
 
     Son dos caminos, y el archivo decide cuál (ver services/rrss/archivos.py):
-    - un MAILING (PDF o imagen): se renderiza, CatTi lo lee y ubica cada
+    - un MAILING (PDF o imagen): se renderiza, Ramiro lo lee y ubica cada
       producto. Tarda medio minuto y gasta tokens.
-    - una PLANILLA (.xlsx/.csv): CatTi mira la planilla UNA vez para decidir
+    - una PLANILLA (.xlsx/.csv): Ramiro mira la planilla UNA vez para decidir
       qué es cada columna (puede venir de cualquier forma), y los valores se
       leen de las celdas tal cual. Unos segundos y unos pocos miles de tokens.
       Es lo que pidió Ivan para las campañas que no tienen mailing físico.
@@ -203,7 +203,7 @@ async def crear_validacion(
         raise HTTPException(status_code=400, detail=str(exc))
     except imagenes.ArchivoInvalido as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    except catti.LecturaFallida as exc:
+    except lectura_ia.LecturaFallida as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
@@ -241,7 +241,7 @@ async def crear_validacion(
     # informe con llamadas que no existieron.
     if preparado.tokens_in or preparado.tokens_out:
         await log_ai_usage(
-            db, current_user.id, catti.FEATURE, catti.PROVEEDOR, catti._MODEL,
+            db, current_user.id, lectura_ia.FEATURE, lectura_ia.PROVEEDOR, lectura_ia._MODEL,
             preparado.tokens_in, preparado.tokens_out,
         )
     await db.commit()
@@ -298,7 +298,7 @@ async def validar_imagen(
             detail=f"'{archivo.filename}' supera los {archivos.max_mb('placas')} MB",
         )
 
-    # Lo que sigue tarda: CatTi mira la placa hasta cinco veces. Hasta acá solo
+    # Lo que sigue tarda: Ramiro mira la placa hasta cinco veces. Hasta acá solo
     # se leyó, así que la transacción se cierra: si no, quedaba abierta todo
     # ese rato, con una conexión del pool tomada y las tablas de RRSS en uso, y
     # la purga no podía compactarlas (services/rrss/retencion.py). Lo que se
@@ -312,7 +312,7 @@ async def validar_imagen(
         # cuatro enteras por placa, con tres placas a la vez, tiraba el servidor
         # (ver imagenes.Carillas.desde_jpegs).
         paginas_db = await _paginas(db, v.id)
-        await db.commit()  # lo mismo: después de traerlas, CatTi vuelve a mirar
+        await db.commit()  # lo mismo: después de traerlas, Ramiro vuelve a mirar
         return imagenes.Carillas.desde_jpegs(
             [p.imagen for p in paginas_db], [(p.ancho, p.alto) for p in paginas_db])
 
@@ -321,7 +321,7 @@ async def validar_imagen(
 
     # Que la validación siga estando mientras se guarda la placa: FOR KEY SHARE
     # no deja borrarla hasta el commit, y es la misma traba que pone la clave
-    # foránea al insertar. Si ya no está (venció mientras CatTi miraba, ver
+    # foránea al insertar. Si ya no está (venció mientras Ramiro miraba, ver
     # services/rrss/retencion.py, o la borró quien la creó), la placa no tiene
     # dónde guardarse: se dice por qué, como al abrirla, en vez del 500 de la
     # clave foránea. Los tokens ya se gastaron: se anotan igual.
@@ -330,7 +330,7 @@ async def validar_imagen(
     )
     if sigue is None:
         if r.tokens_in or r.tokens_out:
-            await log_ai_usage(db, current_user.id, catti.FEATURE, catti.PROVEEDOR, catti._MODEL,
+            await log_ai_usage(db, current_user.id, lectura_ia.FEATURE, lectura_ia.PROVEEDOR, lectura_ia._MODEL,
                                r.tokens_in, r.tokens_out)
             await db.commit()
         raise HTTPException(status_code=404, detail=_ya_no_esta())
@@ -348,7 +348,8 @@ async def validar_imagen(
     )
     db.add(fila)
     if r.tokens_in or r.tokens_out:
-        await log_ai_usage(db, current_user.id, catti.FEATURE, catti.PROVEEDOR, catti._MODEL, r.tokens_in, r.tokens_out)
+        await log_ai_usage(db, current_user.id, lectura_ia.FEATURE, lectura_ia.PROVEEDOR, lectura_ia._MODEL,
+                           r.tokens_in, r.tokens_out)
     await db.flush()  # asigna el id; no hace falta releer la fila (incluye la vista y todo el resultado)
     respuesta = _imagen_a_dict(fila)
     await db.commit()

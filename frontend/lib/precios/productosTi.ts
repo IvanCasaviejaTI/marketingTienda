@@ -50,7 +50,7 @@ export function nombreDeGrupo(grupo: string): string {
 /** Cómo se confirmó (lo mismo que COMO_SE_CONFIRMO en fichas.py). */
 export const COMO_EN_LA_FICHA: Record<string, string> = {
   persona: 'Lo confirmó una persona',
-  ia: 'Doña Tina con las fotos',
+  ia: 'Valentina con las fotos',
   foto: 'Mismo código y misma foto',
   codigo: 'Mismo código de barras',
   revisar: 'Para revisar',

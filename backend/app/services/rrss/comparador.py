@@ -1,11 +1,11 @@
-"""Compara, con código, lo que CatTi leyó de cada placa contra lo que leyó del
+"""Compara, con código, lo que Ramiro leyó de cada placa contra lo que leyó del
 mailing. Sin IA y sin base: funciones puras que se pueden probar con datos.
 
 La regla de Ivan es ESTRICTA: lo que dice la placa tiene que ser
 exactamente lo que dice el mailing. Eso quiere decir igualdad de texto
 carácter por carácter -- "kg" no es "Kg", "100g" no es "100 g", una palabra
 de más ("unidad") es una diferencia. Lo único que se normaliza es el corte de
-renglones (ver catti.limpiar_texto): una descripción que en el mailing ocupa
+renglones (ver lectura_ia.limpiar_texto): una descripción que en el mailing ocupa
 cuatro renglones y en la placa dos es el mismo texto.
 
 Emparejar una placa con su producto del mailing es OTRA cosa: ahí sí hay que
@@ -13,7 +13,7 @@ ser tolerante (una placa con la descripción mal escrita tiene que igual
 encontrar su producto para poder mostrar la diferencia), por eso usa
 similitud difusa y no igualdad.
 
-La fuente contra la que se compara puede ser un mailing leído por CatTi o una
+La fuente contra la que se compara puede ser un mailing leído por Ramiro o una
 PLANILLA (ver rrss/planilla.py). Este módulo no sabe de dónde salió el dict:
 lo único que cambia es lo que la fuente PUEDE exigir, y eso viaja en el propio
 dict -- ver `reglas_de_la_fuente`.
@@ -423,8 +423,8 @@ def cola_del_precio(texto: str) -> str:
 # listado real de los rompeprecios (22/09/2026) salió en los cuatro productos de
 # 100 g: el sistema de gestión guarda el fiambre y el queso a precio por kilo
 # (Lomito canadiense 990 / 830) y la publicidad los anuncia por 100 g ($99 /
-# $83). Comparando importe contra importe, CatTi le decía al diseñador "pusiste
-# $99, tiene que decir $990" en cada fiambre de cada campaña.
+# $83). Comparando importe contra importe, la validación le decía al
+# diseñador "pusiste $99, tiene que decir $990" en cada fiambre de cada campaña.
 # No es una tolerancia: es una cuenta exacta. Si la descripción dice la
 # presentación en gramos y el precio por kilo, llevado a esa presentación, da
 # JUSTO el de la placa, la placa está bien. Solo con planilla: un mailing es
@@ -542,7 +542,7 @@ def _vigencia_de_la_carilla(mailing: dict, pagina) -> str:
     """La vigencia que rige donde está el producto, o "" si no se sabe.
 
     Primero la de la promoción a la que pertenece la carilla
-    (vigencia_por_pagina, ver catti.vigencias_por_carilla); si esa pasada no
+    (vigencia_por_pagina, ver lectura_ia.vigencias_por_carilla); si esa pasada no
     corrió, la fecha leída en la carilla. Las claves pueden venir como int o
     como str: al guardarse en la base (JSONB) los int se vuelven str, y por eso
     la fecha por carilla no se aplicó NUNCA en producción hasta el 23/09/2026 --
@@ -605,7 +605,7 @@ def comparar_elementos(placa: dict, mailing: dict, config: dict, es_alcohol: boo
     # La vigencia es de la PROMOCION a la que pertenece el producto, no de la
     # primera página del mailing. Un mailing junta varias promos con fechas
     # distintas y las carillas interiores no la repiten (ver
-    # vigencias_por_carilla en catti). Si no se puede saber a cuál pertenece y
+    # vigencias_por_carilla en lectura_ia). Si no se puede saber a cuál pertenece y
     # el mailing tiene más de una fecha, NO se compara: contra la equivocada
     # salía "Distinto" en placas que estaban perfectas.
     esperada = (config.get("fecha") or "").strip() or _vigencia_del_producto(mailing, item, pagina)
@@ -638,7 +638,7 @@ def comparar_elementos(placa: dict, mailing: dict, config: dict, es_alcohol: boo
     if img["presente"] and not img["coincide_con_descripcion"]:
         filas.append(_fila(
             "imagen_coincide", "La foto es del producto", "placa", img["que_se_ve"], placa["producto"]["descripcion"],
-            "revisar", "aviso", img["motivo"] or "CatTi duda de que la foto sea de este producto",
+            "revisar", "aviso", img["motivo"] or "Ramiro duda de que la foto sea de este producto",
         ))
 
     # Leyendas: bases y condiciones SIEMPRE; alcohol siempre que el producto lo
@@ -813,7 +813,7 @@ def _con_reglas_fijas(filas: list[dict], exigidas: list[dict]) -> list[dict]:
 
 def confirmar_con_segunda_lectura(filas: list[dict], segunda: dict) -> list[dict]:
     """Un error de texto solo se sostiene si una SEGUNDA lectura de la misma
-    placa lee lo mismo. Si CatTi lee distinto la segunda vez, lo que se
+    placa lee lo mismo. Si Ramiro lee distinto la segunda vez, lo que se
     "encontró" pudo ser un error de lectura y no de la placa: se degrada a un
     aviso para que una persona lo mire, en vez de acusar a la placa.
 
@@ -831,7 +831,7 @@ def confirmar_con_segunda_lectura(filas: list[dict], segunda: dict) -> list[dict
                 continue
         fila["estado"] = "revisar"
         fila["severidad"] = "aviso"
-        fila["nota"] = f"CatTi leyó distinto en dos lecturas ({fila['placa']!r} y {leido!r}): confirmalo mirando la placa"
+        fila["nota"] = f"Ramiro leyó distinto en dos lecturas ({fila['placa']!r} y {leido!r}): confirmalo mirando la placa"
     return filas
 
 
@@ -848,7 +848,7 @@ def confirmar_con_relectura_de_la_fuente(filas: list[dict], releido: dict, fuent
     dice.
 
     `releido` es el producto leído POR SEGUNDA VEZ, del recorte ampliado del
-    mailing (ver catti.leer_producto_del_mailing). Para cada fila en error de
+    mailing (ver lectura_ia.leer_producto_del_mailing). Para cada fila en error de
     un campo de texto:
       - si la relectura dice lo mismo que la PLACA, el error cae: la placa se
         leyó dos veces igual y el recorte ampliado del mailing --que se lee
@@ -876,7 +876,7 @@ def confirmar_con_relectura_de_la_fuente(filas: list[dict], releido: dict, fuent
         fila["estado"] = "revisar"
         fila["severidad"] = "aviso"
         fila["nota"] = (
-            f"CatTi leyó distinto {fuente} en dos lecturas ({primera!r} y {segunda!r}): "
+            f"Ramiro leyó distinto {fuente} en dos lecturas ({primera!r} y {segunda!r}): "
             f"confirmalo mirando {fuente}"
         )
     return filas
@@ -927,7 +927,7 @@ def aplicar_avisos_del_lote(filas: list[dict], avisos: list[dict]) -> list[dict]
 def con_comparacion_de_fotos(filas: list[dict], fotos: dict) -> list[dict]:
     """Reemplaza la opinión de la lectura sola ("¿la foto parece del
     producto?") por el resultado de comparar la foto de la placa con la del
-    mismo producto en el mailing (ver catti.comparar_fotos).
+    mismo producto en el mailing (ver lectura_ia.comparar_fotos).
 
     Si NO es el mismo producto, es un ERROR de la placa: la foto es de otra
     cosa. Hasta el 23/09/2026 quedaba como aviso y se pescaba al azar; las
@@ -993,7 +993,7 @@ def chequeos_del_lote(imgs: list[dict], productos_mailing: list[dict]) -> dict:
     """Lo que solo se ve mirando el conjunto.
 
     `imgs`: por placa {"id", "nombre_archivo", "formato", "match_indice",
-    "lectura"} (la lectura normalizada de CatTi). Devuelve los grupos por
+    "lectura"} (la lectura normalizada de Ramiro). Devuelve los grupos por
     producto con sus adaptaciones y los avisos del lote (CTA)."""
     grupos = _agrupar(imgs)
 

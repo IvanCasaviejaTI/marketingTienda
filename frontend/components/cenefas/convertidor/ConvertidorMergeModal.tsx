@@ -4,13 +4,15 @@ import { Loader2, Merge, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { convertidorApi, type ConvertidorRow, type MaPair } from "@/lib/api";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
-import { DonTinoTrabajando } from "@/components/DonTinoTrabajando";
+import LuciaTrabajando from "@/components/cenefas/LuciaTrabajando";
 
 interface Props {
   pair: MaPair;
   rowA: ConvertidorRow;
   rowB: ConvertidorRow;
-  onConfirm: (descripcion: string) => Promise<void>;
+  // `sugerida` es lo que escribió Lucía (vacío si no llegó a escribir nada):
+  // si la persona lo cambió, el backend se lo anota a ella para que aprenda.
+  onConfirm: (descripcion: string, sugerida?: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -21,6 +23,7 @@ export default function ConvertidorMergeModal({ pair, rowA, rowB, onConfirm, onC
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<"not_configured" | "generic" | null>(null);
   const [value, setValue] = useState("");
+  const [sugerida, setSugerida] = useState<string | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
@@ -54,8 +57,10 @@ export default function ConvertidorMergeModal({ pair, rowA, rowB, onConfirm, onC
         },
       ])
       .then(({ data }) => {
-        const sugerida = data.suggestions[0]?.descripcion;
-        if (mountedRef.current) setValue(sugerida || pair.base);
+        const deLucia = data.suggestions[0]?.descripcion;
+        if (!mountedRef.current) return;
+        setValue(deLucia || pair.base);
+        setSugerida(deLucia || undefined);
       })
       .catch((err) => {
         if (!mountedRef.current) return;
@@ -71,7 +76,7 @@ export default function ConvertidorMergeModal({ pair, rowA, rowB, onConfirm, onC
     if (!trimmed) return;
     setConfirming(true);
     try {
-      await onConfirm(trimmed);
+      await onConfirm(trimmed, sugerida);
     } finally {
       if (mountedRef.current) setConfirming(false);
     }
@@ -103,12 +108,7 @@ export default function ConvertidorMergeModal({ pair, rowA, rowB, onConfirm, onC
             {t("convertidor.merge.combinedSkuNotice", { sku: `${pair.sku1}-${pair.sku2}` })}
           </p>
 
-          {loading && (
-            <div className="flex flex-col items-center gap-3 py-8">
-              <DonTinoTrabajando size={72} />
-              <p className="text-xs text-slate-400">{t("convertidor.ai.loading")}</p>
-            </div>
-          )}
+          {loading && <LuciaTrabajando texto={t("convertidor.ai.loading")} />}
 
           {!loading && loadError === "not_configured" && (
             <p className="text-sm text-amber-600 dark:text-amber-400 text-center py-4">

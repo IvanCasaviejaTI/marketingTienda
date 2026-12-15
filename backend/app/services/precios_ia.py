@@ -1,15 +1,14 @@
 """
-dona_tina_precios.py — IA aplicada a los resultados del buscador de precios en
-vivo, presentada bajo la persona de Doña Tina (ver tino_personas.py para el
-reparto vigente: Don Tino es la guía general de la plataforma, Doña Tina es
-la experta en precios). El archivo se llamó don_tino_precios.py hasta que
-este dominio pasó de Don Tino a Doña Tina; el feature string persistido en
-ai_usage_log ("don_tino_precios", ver _log_uso) quedó igual a propósito para
-no partir el histórico de esa tabla.
+precios_ia.py — la IA de Precios: Valentina, la economista del Escuadrón Lechuza,
+trabajando con la API sobre los resultados del buscador de precios en vivo
+(quién es y qué hace: app/services/agentes.py). Don Tino es la guía general de
+la plataforma; lo de precios lo hace ella. El feature string persistido en
+ai_usage_log ("don_tino_precios", ver _log_uso) es de antes de Valentina y
+quedó igual a propósito para no partir el histórico de esa tabla.
 
 Por detrás usa Claude y ChatGPT (mismos helpers _ask_claude/_ask_gpt de
 debate_service.py que ya usa La Triada) pero el usuario nunca ve "Claude" ni
-"ChatGPT" — todo se devuelve en primera persona como Doña Tina. No se reusan
+"ChatGPT" — todo se devuelve en primera persona como Valentina. No se reusan
 CLAUDE_PERSONA/GPT_PERSONA de debate_service.py: esas están armadas para un
 debate adversarial de métricas de campañas, tono equivocado para esto.
 
@@ -31,7 +30,11 @@ import anthropic
 from app.core.config import settings
 from app.services.debate_service import _ask_claude, _ask_gpt, _ASK_CLAUDE_META, _ASK_GPT_META
 from app.services.ai_usage_service import log_ai_usage
-from app.services.tino_personas import DONA_TINA_BASE, REGLA_DE_SOPORTE
+from app.services import agentes
+
+# Quién hace esto: Valentina en Precios (ver app/services/agentes.py). Las tareas
+# automáticas (el filtro de cada búsqueda, los sinónimos) van con la presentación corta.
+VALENTINA_CORTA = agentes.persona_corta("precios")
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +54,7 @@ async def _log_uso(db, user_id, meta: tuple[str, str], input_tokens: int, output
     """db/user_id son opcionales — sin ellos (llamadas sin contexto de request/DB
     a mano) simplemente no se loguea, no se rompe el flujo stateless de este módulo."""
     if db is not None and user_id is not None:
+        # "don_tino_precios": la clave de antes de Valentina, para no partir el histórico.
         await log_ai_usage(db, user_id, "don_tino_precios", meta[0], meta[1], input_tokens, output_tokens)
 
 
@@ -136,14 +140,14 @@ async def _afinar_seleccion(
     )
     usage_items: list[dict] = []
     try:
-        content, in_tok, out_tok = await _ask_claude(DONA_TINA_BASE, prompt, max_tokens=400)
+        content, in_tok, out_tok = await _ask_claude(VALENTINA_CORTA, prompt, max_tokens=400)
         usage_items.append({"provider": _ASK_CLAUDE_META[0], "model": _ASK_CLAUDE_META[1], "input_tokens": in_tok, "output_tokens": out_tok})
         await _log_uso(db, user_id, _ASK_CLAUDE_META, in_tok, out_tok)
         parsed = json.loads(_strip_json_fence(content))
         mantener_local = [i for i in parsed.get("mantener", []) if isinstance(i, int) and 1 <= i <= len(claves)]
         claves_mantener = {claves[i - 1] for i in mantener_local}
     except Exception as exc:
-        log.warning("dona_tina_precios._afinar_seleccion: fallo, uso el filtro de palabras clave sin afinar — %s", exc)
+        log.warning("precios_ia._afinar_seleccion: fallo, uso el filtro de palabras clave sin afinar — %s", exc)
         claves_mantener = set(claves)
 
     return [idx for key in claves if key in claves_mantener for idx in grupos[key]], usage_items
@@ -161,7 +165,7 @@ async def generar_sinonimos_busqueda(termino: str, db=None, user_id=None) -> lis
     coincidencia de texto). O buscar "heladera" no encuentra nada en un catálogo que
     solo usa "Refrigerador".
 
-    Le pide a Doña Tina hasta 3 términos alternativos para la MISMA categoría de
+    Le pide a Valentina hasta 3 términos alternativos para la MISMA categoría de
     producto, con vocabulario distinto (técnico, de marca, o un sinónimo regional)
     al que el término original -- se usan SOLO para ensanchar la búsqueda en las
     cadenas que ya se sabe que no encontraron nada, nunca reemplazan al término
@@ -187,7 +191,7 @@ async def generar_sinonimos_busqueda(termino: str, db=None, user_id=None) -> lis
         'no hace falta ensanchar.'
     )
     try:
-        content, in_tok, out_tok = await _ask_claude(DONA_TINA_BASE, prompt, max_tokens=_SINONIMOS_MAX_TOKENS)
+        content, in_tok, out_tok = await _ask_claude(VALENTINA_CORTA, prompt, max_tokens=_SINONIMOS_MAX_TOKENS)
         await _log_uso(db, user_id, _ASK_CLAUDE_META, in_tok, out_tok)
         parsed = json.loads(_strip_json_fence(content))
         sinonimos = parsed.get("sinonimos")
@@ -195,7 +199,7 @@ async def generar_sinonimos_busqueda(termino: str, db=None, user_id=None) -> lis
             return []
         return [s.strip() for s in sinonimos if isinstance(s, str) and s.strip()][:3]
     except Exception as exc:
-        log.warning("dona_tina_precios.generar_sinonimos_busqueda: fallo — %s", exc)
+        log.warning("precios_ia.generar_sinonimos_busqueda: fallo — %s", exc)
         return []
 
 
@@ -230,7 +234,7 @@ def _norm_marca(marca: str) -> str:
 
 
 async def filtrar_relevancia_automatica(termino: str, items: list[dict], db=None, user_id=None) -> dict:
-    """Reemplazo AUTOMÁTICO (corre siempre, sin que el usuario le pida nada a Doña Tina) del
+    """Reemplazo AUTOMÁTICO (corre siempre, sin que el usuario le pida nada a Valentina) del
     filtro rígido por palabras: trata el término buscado como el pedido implícito ("mostrame
     solo lo que de verdad es esto"), con el mismo criterio real de _afinar_seleccion — no si el
     texto matchea, sino si el tipo de producto y la marca corresponden. Ejemplo real que motivó
@@ -347,19 +351,19 @@ async def _procesar_tanda_relevancia(
     )
     try:
         async with sem:
-            content, in_tok, out_tok = await _ask_claude(DONA_TINA_BASE, prompt, max_tokens=3000)
+            content, in_tok, out_tok = await _ask_claude(VALENTINA_CORTA, prompt, max_tokens=3000)
         parsed = json.loads(_strip_json_fence(content))
         resultado_items = parsed.get("items")
         if not isinstance(resultado_items, dict):
             raise ValueError(f"'items' no es un dict: {resultado_items!r}")
         return resultado_items, in_tok, out_tok
     except Exception as exc:
-        log.warning("dona_tina_precios.filtrar_relevancia_automatica: fallo en una tanda — %s", exc)
+        log.warning("precios_ia.filtrar_relevancia_automatica: fallo en una tanda — %s", exc)
         return None, 0, 0
 
 
 _MAX_TOOL_ITERATIONS = 3  # tope de vueltas de tool-use -- alcanza con "busca -> responde",
-# no hace falta el margen más generoso de Tinín/DogTi acá.
+# no hace falta el margen más generoso del chat de Finanzas o de Cenefas acá.
 
 _TOOLS_CONSULTA = [{
     "name": "buscar_precios",
@@ -384,7 +388,7 @@ _TOOLS_CONSULTA = [{
 
 async def buscar_precios_para_chat(termino: str, db=None, user_id=None, conversacion_id=None,
                                    tope: float = 45.0) -> str:
-    """La búsqueda en vivo de los chats (Doña Tina y Don Tino). Además de los
+    """La búsqueda en vivo de los chats (Valentina en Precios y Don Tino). Además de los
     productos, dice qué cadenas no respondieron y por qué (no es lo mismo que
     «no lo tiene») y, con `db`, las anota para el Escuadrón (soporte_cadenas).
     No hace commit: lo hace la ruta."""
@@ -398,7 +402,7 @@ async def buscar_precios_para_chat(termino: str, db=None, user_id=None, conversa
         resultados, fallas = await asyncio.wait_for(
             asyncio.to_thread(buscar_todas_cached_con_fallas, termino), timeout=tope)
     except Exception as exc:
-        log.warning("dona_tina_precios.buscar_precios_para_chat: error buscando '%s' — %s", termino, exc)
+        log.warning("precios_ia.buscar_precios_para_chat: error buscando '%s' — %s", termino, exc)
         return json.dumps({"error": "La búsqueda no terminó a tiempo: no sé qué cadenas contestaron. "
                                     "Decile que lo vuelva a intentar en un rato o que lo busque en la pantalla."},
                           ensure_ascii=False)
@@ -412,7 +416,7 @@ async def buscar_precios_para_chat(termino: str, db=None, user_id=None, conversa
             await db.flush()
             anotado = bool(fallas)
         except Exception as exc:
-            log.error("dona_tina_precios.buscar_precios_para_chat: no se pudieron anotar las fallas — %s", exc)
+            log.error("precios_ia.buscar_precios_para_chat: no se pudieron anotar las fallas — %s", exc)
     no_respondieron = [
         {"cadena": soporte_cadenas.nombre_de(c), "motivo": f.motivo,
          "de_afuera": f.de_afuera, "anotada_para_el_equipo_tecnico": anotado and not f.de_afuera}
@@ -442,8 +446,8 @@ async def buscar_precios_para_chat(termino: str, db=None, user_id=None, conversa
 
 async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=None, user_id=None,
                              contexto: str = "", conversacion_id: int | None = None) -> dict:
-    """Un único punto de entrada para todo lo que el usuario le escribe a Doña
-    Tina sobre estos resultados: puede ser una instrucción de filtro ("quiero
+    """Un único punto de entrada para todo lo que el usuario le escribe a
+    Valentina sobre estos resultados: puede ser una instrucción de filtro ("quiero
     solo los que sean Galaxy A17") o una pregunta general ("¿cuál es el más
     barato de DIMM?") -- y, a diferencia de antes, también puede disparar una
     búsqueda nueva vía la tool buscar_precios si la pregunta lo requiere (ej.
@@ -469,7 +473,7 @@ async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=N
     falla, se devuelve tipo="respuesta" con un mensaje de error — nunca se
     aplica un filtro por un fallo de parseo.
 
-    `contexto` (soporte_cadenas.contexto_para_tina): qué cadenas no
+    `contexto` (soporte_cadenas.contexto_para_valentina): qué cadenas no
     contestaron en esta conversación y cómo están ahora; `conversacion_id`,
     para que lo que no conteste en la tool quede anotado con esa conversación."""
     muestra = _muestra_nombres(items)
@@ -515,7 +519,7 @@ async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=N
 
     for _ in range(_MAX_TOOL_ITERATIONS):
         response = await client.messages.create(
-            model=settings.MODELO_IA, max_tokens=500, system=f"{DONA_TINA_BASE}\n\n{REGLA_DE_SOPORTE}",
+            model=settings.MODELO_IA, max_tokens=500, system=agentes.persona("precios", await agentes.memoria(db, "precios"), soporte=True),
             tools=_TOOLS_CONSULTA, messages=messages,
         )
         usage_items.append({
@@ -550,7 +554,7 @@ async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=N
         tipo = "seleccion" if _normalizar(str(parsed.get("tipo") or "")) == "seleccion" else "respuesta"
         respuesta = str(parsed.get("respuesta") or "").strip()
     except Exception as exc:
-        log.warning("dona_tina_precios.responder_consulta: fallo parseando respuesta — %s", exc)
+        log.warning("precios_ia.responder_consulta: fallo parseando respuesta — %s", exc)
         return {
             "tipo": "respuesta",
             "mantener": None,
@@ -668,7 +672,7 @@ async def generar_reporte(
 
     Patrón: Claude analiza en frío (lectura de los números) -> ChatGPT analiza
     en frío (lectura estratégica/posicionamiento) -> Claude sintetiza ambos en
-    el texto final, en primera persona como Doña Tina. Los pasos 1 y 2 quedan
+    el texto final, en primera persona como Valentina. Los pasos 1 y 2 quedan
     internos, solo se devuelve el texto final -- sigue siendo el mismo
     pipeline fijo de siempre, ahora devuelve además (texto, usage_items) para
     que el caller pueda mostrar cuánto costó la tarea completa.
@@ -692,8 +696,9 @@ async def generar_reporte(
     )
     usage_items: list[dict] = []
 
+    persona_del_reporte = agentes.persona("precios", await agentes.memoria(db, "precios"))
     analisis_cuantitativo, in_tok, out_tok = await _ask_claude(
-        DONA_TINA_BASE + " Tu tarea ahora: interpretar estadísticas de precios de la competencia.",
+        persona_del_reporte + " Tu tarea ahora: interpretar estadísticas de precios de la competencia.",
         prompt_cuantitativo,
         max_tokens=600,
     )
@@ -707,7 +712,7 @@ async def generar_reporte(
         "conviene sostenerlo, bajarlo o si está bien donde está, y por qué. Concreto — máximo 3 párrafos cortos."
     )
     analisis_estrategico, in_tok, out_tok = await _ask_gpt(
-        DONA_TINA_BASE + " Tu tarea ahora: lectura estratégica de posicionamiento de precios.",
+        persona_del_reporte + " Tu tarea ahora: lectura estratégica de posicionamiento de precios.",
         prompt_estrategico,
         max_tokens=600,
     )
@@ -726,7 +731,7 @@ async def generar_reporte(
         "Máximo 4 párrafos cortos, directo, sin relleno."
     )
     reporte_final, in_tok, out_tok = await _ask_claude(
-        DONA_TINA_BASE + " Tu tarea ahora: redactar el reporte final que va a leer el usuario.",
+        persona_del_reporte + " Tu tarea ahora: redactar el reporte final que va a leer el usuario.",
         prompt_sintesis,
         max_tokens=700,
     )
@@ -753,7 +758,7 @@ def cambio_de_moneda(moneda_anterior: str | None, moneda_nueva: str | None) -> b
 def aviso_sin_ia(nombre: str, tienda: str, precio_anterior: float, moneda_anterior: str | None,
                  precio_nuevo: float, moneda_nueva: str | None) -> str:
     """El aviso de la campanita de un cambio de precio: una frase fija, sin IA
-    (Ivan, 15/12/2026: la frase de Doña Tina costaba ~US$ 15 por mes y no
+    (Ivan, 15/12/2026: la frase con IA costaba ~US$ 15 por mes y no
     agregaba nada). Pura.
 
     Cada precio con su moneda: antes el de antes llevaba el símbolo de la

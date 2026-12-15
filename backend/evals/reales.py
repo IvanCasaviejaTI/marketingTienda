@@ -2,11 +2,11 @@
 
     python -m evals.reales facturas --env <archivo con DATABASE_URL y ANTHROPIC_API_KEY>
     python -m evals.reales entregas --env <archivo>
-    python -m evals.reales historico           # qué tan bien anduvo DogTi en producción, sin gastar API
+    python -m evals.reales historico           # qué tan bien lee Valentina las facturas en producción, sin gastar API
 
 - facturas: las facturas que finanzas ya confirmó. La respuesta correcta es lo
   que quedó confirmado (el movimiento o el canje); `produccion.json` es lo que
-  DogTi leyó en su momento.
+  Valentina leyó en su momento.
 - entregas: las versiones que entregaron las agencias. Las que volvieron con
   cambios traen las marcas que hizo la persona (dónde y qué); las aprobadas
   sin marcas cuentan como sanas. Cada marca se clasifica con el juez: solo
@@ -16,7 +16,7 @@
 La base se abre en una transacción de SOLO LECTURA: no puede escribir nada.
 Todo queda en evals/datos/ (en el .gitignore): son datos de la empresa y
 nunca van al repo. Después se corren con
-`python -m evals.run dogti --datos evals/datos/dogti`.
+`python -m evals.run valentina_finanzas --datos evals/datos/valentina_finanzas`.
 """
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ async def facturas(limite: int) -> int:
                             "moneda": canje.moneda, "fecha": None, "numero_factura": None,
                             "tipo_sugerido": "canje", "vigencia_desde": canje.vigencia_desde,
                             "vigencia_hasta": canje.vigencia_hasta}
-            carpeta = DATOS / "dogti" / f"factura-{doc.id}"
+            carpeta = DATOS / "valentina_finanzas" / f"factura-{doc.id}"
             carpeta.mkdir(parents=True, exist_ok=True)
             (carpeta / "factura.pdf").write_bytes(doc.file_bytes)
             _guardar(carpeta / "esperado.json", esperado)
@@ -116,7 +116,7 @@ def efacturas(carpeta: Path, proveedor: list[str] | None) -> int:
             print(f"  salteada (no es una e-Factura con el formato de la DGI): {pdf.name}")
             continue
         d, mes, a = fecha.group(1).split("/")
-        destino = DATOS / "dogti-reales" / pdf.stem.replace(" ", "-")
+        destino = DATOS / "valentina_finanzas-reales" / pdf.stem.replace(" ", "-")
         destino.mkdir(parents=True, exist_ok=True)
         (destino / "factura.pdf").write_bytes(pdf.read_bytes())
         _guardar(destino / "esperado.json", {
@@ -128,20 +128,20 @@ def efacturas(carpeta: Path, proveedor: list[str] | None) -> int:
 
 
 def historico() -> None:
-    """DogTi en producción: lo que leyó contra lo que confirmó finanzas."""
-    from evals import dogti, metricas
+    """Valentina en producción: lo que leyó de cada factura contra lo que confirmó finanzas."""
+    from evals import metricas, valentina_finanzas
 
     puntajes = []
-    for caso in dogti.cargar(DATOS / "dogti"):
+    for caso in valentina_finanzas.cargar(DATOS / "valentina_finanzas"):
         prod = caso["pdf"].parent / "produccion.json"
         if prod.exists():
-            puntajes.append(dogti.puntuar(caso, json.loads(prod.read_text(encoding="utf-8"))))
+            puntajes.append(valentina_finanzas.puntuar(caso, json.loads(prod.read_text(encoding="utf-8"))))
     if not puntajes:
-        raise SystemExit("No hay facturas con lo que leyó DogTi: corré primero `python -m evals.reales facturas`.")
-    print(f"\nDogTi en producción · {len(puntajes)} facturas reales confirmadas\n")
+        raise SystemExit("No hay facturas con lo que leyó Valentina: corré primero `python -m evals.reales facturas`.")
+    print(f"\nValentina en producción ·{len(puntajes)} facturas reales confirmadas\n")
     for nombre, r in metricas.resumir(puntajes).items():
         print(f"{nombre:<34}{r['porcentaje']:>8}%{r['aciertos']:>6}/{r['casos']}")
-    print("\nOjo: lo confirmado es lo que aceptó finanzas. Si un error de DogTi no se corrigió, cuenta como acierto.")
+    print("\nOjo: lo confirmado es lo que aceptó finanzas. Si un error de Valentina no se corrigió, cuenta como acierto.")
 
 
 # --------------------------------------------------------------------------
@@ -235,7 +235,7 @@ def main() -> None:
         return
     if a.que == "efacturas":
         n = efacturas(Path(a.carpeta), a.proveedor.split("|") if a.proveedor else None)
-        print(f"{n} e-Facturas reales en {DATOS / 'dogti-reales'}")
+        print(f"{n} e-Facturas reales en {DATOS / 'valentina_finanzas-reales'}")
         return
     import os
     if a.env:  # la base de verdad tiene que venir del archivo, no del relleno de las evals
@@ -249,7 +249,7 @@ def main() -> None:
         os.environ["DATABASE_URL"] = "postgresql+asyncpg://" + url.split("://", 1)[1]
     preparar_entorno(a.env)
     n = asyncio.run(facturas(a.limite) if a.que == "facturas" else entregas(a.limite))
-    print(f"{n} casos reales en {DATOS / ('dogti' if a.que == 'facturas' else 'revisor')}")
+    print(f"{n} casos reales en {DATOS / ('valentina_finanzas' if a.que == 'facturas' else 'revisor')}")
 
 
 if __name__ == "__main__":

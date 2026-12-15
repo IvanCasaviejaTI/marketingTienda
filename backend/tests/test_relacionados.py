@@ -3,7 +3,7 @@ un producto de Tienda Inglesa con el mismo producto en las otras cadenas.
 
 Primero el código que compara (sin base ni internet): el tamaño, la
 variante, las palabras que distinguen al producto, el porcentaje, qué se
-busca en las cadenas y cómo se sugiere con y sin Doña Tina. Los casos son
+busca en las cadenas y cómo se sugiere con y sin Valentina. Los casos son
 los de verdad del 03/12/2026 (la Coca-Cola de 2 L y las Bridge, SKU 34888).
 
 Después la API con una base Postgres (TEST_DATABASE_URL; sin eso se
@@ -270,7 +270,7 @@ def _buscador(por_termino: dict, lento: set = frozenset(), llamadas: list | None
 
 @pytest.fixture
 def sin_internet(monkeypatch):
-    """Las fotos y Doña Tina, de mentira."""
+    """Las fotos y Valentina, de mentira."""
     preguntas = []
 
     async def foto(url, sku=None, nombre=None):
@@ -287,15 +287,15 @@ def sin_internet(monkeypatch):
     return preguntas
 
 
-def _doña_tina(monkeypatch, preguntas, respuesta):
+def _valentina(monkeypatch, preguntas, respuesta):
     async def preguntar(bloques, max_tokens):
         preguntas.append(bloques)
         texto = respuesta(bloques) if callable(respuesta) else respuesta
         return texto, 1000, 200
-    monkeypatch.setattr(r, "_preguntar_a_dona_tina", preguntar)
+    monkeypatch.setattr(r, "_preguntar_a_valentina", preguntar)
 
 
-def _mira_como_doña_tina(bloques):
+def _mira_como_valentina(bloques):
     """Dice que es el mismo todo lo que no es Zero; la foto de El Dorado es otra."""
     salida = []
     for t in (b["text"] for b in bloques if b["type"] == "text"):
@@ -306,7 +306,7 @@ def _mira_como_doña_tina(bloques):
     return json.dumps({"resultados": salida})
 
 
-def test_gemelos_con_dona_tina(monkeypatch, sin_internet):
+def test_gemelos_con_valentina(monkeypatch, sin_internet):
     cat = _catalogo()
     coca = cat.por_sku["306915"]
     buscar = _buscador({
@@ -314,7 +314,7 @@ def test_gemelos_con_dona_tina(monkeypatch, sin_internet):
         ("coca cola retornable", "Ta-Ta"): [TATA_COCA, TATA_ZERO],
         ("coca cola retornable", "ElDorado"): [DORADO_COCA],
     })
-    _doña_tina(monkeypatch, sin_internet, _mira_como_doña_tina)
+    _valentina(monkeypatch, sin_internet, _mira_como_valentina)
     res = asyncio.run(r.buscar_gemelos(coca, ["Ta-Ta", "ElDorado", "GDU"], usar_ia=True, cat=cat, buscar=buscar))
     assert res["ia"] == "usada" and len(sin_internet) == 1
     sugeridos = {c["tienda"]: c for c in res["candidatos"] if c["sugerido"]}
@@ -326,12 +326,12 @@ def test_gemelos_con_dona_tina(monkeypatch, sin_internet):
     assert zero["ia"] is False and not zero["sugerido"]
 
 
-def test_gemelos_sin_dona_tina_y_una_cadena_que_no_contesta(monkeypatch, sin_internet):
+def test_gemelos_sin_valentina_y_una_cadena_que_no_contesta(monkeypatch, sin_internet):
     cat = _catalogo()
     coca = cat.por_sku["306915"]
     buscar = _buscador({("coca cola retornable", "Ta-Ta"): [TATA_COCA, TATA_ZERO],
                         ("7730197001377", "Ta-Ta"): [TATA_COCA]}, lento={"FarmaShop"})
-    _doña_tina(monkeypatch, sin_internet, "no se llama")
+    _valentina(monkeypatch, sin_internet, "no se llama")
     res = asyncio.run(r.buscar_gemelos(coca, ["Ta-Ta", "FarmaShop"], usar_ia=False, cat=cat, buscar=buscar,
                                        tope_segundos=0.2))
     assert res["ia"] == "sin_permiso" and sin_internet == []
@@ -354,7 +354,7 @@ def test_una_cadena_caida_no_es_que_no_lo_tenga(monkeypatch, sin_internet):
             raise FallaDeCadena("bloqueo", "403")
         return [TATA_COCA] if cadena == "Ta-Ta" else []
 
-    _doña_tina(monkeypatch, sin_internet, "no se llama")
+    _valentina(monkeypatch, sin_internet, "no se llama")
     res = asyncio.run(r.buscar_gemelos(coca, ["Ta-Ta", "GDU", "ElDorado"], usar_ia=False, cat=cat, buscar=buscar))
     assert res["sin_tiempo"] == ["GDU"]
     assert res["sin_encontrar"] == ["ElDorado"]
@@ -369,10 +369,10 @@ def test_un_codigo_generico_no_se_cree(monkeypatch, sin_internet):
     assert all(c["detalle"]["codigo"] is None for c in res["candidatos"])
 
 
-def test_si_dona_tina_contesta_mal_queda_el_porcentaje(monkeypatch, sin_internet):
+def test_si_valentina_contesta_mal_queda_el_porcentaje(monkeypatch, sin_internet):
     cat = _catalogo()
     buscar = _buscador({("coca cola retornable", "Ta-Ta"): [TATA_COCA]})
-    _doña_tina(monkeypatch, sin_internet, "esto no es JSON")
+    _valentina(monkeypatch, sin_internet, "esto no es JSON")
     res = asyncio.run(r.buscar_gemelos(cat.por_sku["306915"], ["Ta-Ta"], usar_ia=True, cat=cat, buscar=buscar))
     assert res["ia"] == "fallo"
     assert [c["sku"] for c in res["candidatos"] if c["sugerido"]] == ["6087"]
@@ -396,17 +396,17 @@ def test_opciones_ti_y_eleccion_sin_ia():
     assert r._seguro_sin_ia(opciones)  # mismo código, tamaño y marca
     assert r.elegir_ti_sin_ia(opciones).sku == "34888"
     # La Salvaje (otra galleta de la marca, mismo tamaño) queda atrás: la
-    # tiene que descartar Doña Tina, o la persona.
+    # tiene que descartar Valentina, o la persona.
     salvaje = next(pt for p, pt in opciones if p.sku == "34899")
     assert salvaje["total"] < opciones[0][1]["total"] - 8
 
 
-def test_elegir_ti_con_dona_tina(monkeypatch, sin_internet):
+def test_elegir_ti_con_valentina(monkeypatch, sin_internet):
     cat = _catalogo()
-    _doña_tina(monkeypatch, sin_internet, '{"elegidos": {"1": 1, "2": null}}')
+    _valentina(monkeypatch, sin_internet, '{"elegidos": {"1": 1, "2": null}}')
     p1 = {"tienda": "Ta-Ta", "nombre": "Coca Cola Retornable 2 L", "precio": 165}
     p2 = {"tienda": "Ta-Ta", "nombre": "Algo que no está", "precio": 10}
-    skus, usage = asyncio.run(r.elegir_ti_con_dona_tina(
+    skus, usage = asyncio.run(r.elegir_ti_con_valentina(
         [p1, p2], [[cat.por_sku["306915"], cat.por_sku["453094"]], [cat.por_sku["34888"]]],
     ))
     assert skus == ["306915", None] and usage[0]["input_tokens"] == 1000
@@ -477,9 +477,9 @@ async def _sembrar(s) -> Datos:
         s.add(u)
         return u
 
-    d.santi = persona("santiago", ["precios.listas", "precios.search", "ai.dona_tina"])
+    d.santi = persona("santiago", ["precios.listas", "precios.search", "ai.precios"])
     d.sin_ia = persona("sinia", ["precios.listas"])
-    d.sin_listas = persona("sinlistas", ["precios.search", "ai.dona_tina"])
+    d.sin_listas = persona("sinlistas", ["precios.search", "ai.precios"])
     d.admin = persona("admin", ["platform.admin", "precios.listas"])
     # Lo de Tienda (14/12/2026): el catálogo y la ficha entera, con su permiso aparte.
     d.de_tienda = persona("detienda", ["precios.listas", "precios.productos_ti"])
@@ -548,7 +548,7 @@ def cadenas_de_mentira(monkeypatch, sin_internet):
         ("coca cola retornable", "Ta-Ta"): [TATA_COCA, TATA_ZERO],
         ("coca cola retornable", "ElDorado"): [DORADO_COCA],
     }, llamadas=llamadas))
-    _doña_tina(monkeypatch, sin_internet, _mira_como_doña_tina)
+    _valentina(monkeypatch, sin_internet, _mira_como_valentina)
     return llamadas
 
 
@@ -597,7 +597,7 @@ def test_buscar_y_guardar_una_relacion(cadenas_de_mentira, sin_internet):
 
 
 @con_base
-def test_sin_doña_tina_no_se_le_pregunta(cadenas_de_mentira, sin_internet):
+def test_sin_valentina_no_se_le_pregunta(cadenas_de_mentira, sin_internet):
     async def prueba(d):
         res = await Cliente(d.http, d.sin_ia).post("/relacionados/gemelos", json={"ti_sku": "306915",
                                                                                   "cadenas": ["Ta-Ta"]})
@@ -962,8 +962,8 @@ def test_el_de_tienda_para_uno_de_otra_cadena(sin_internet, monkeypatch):
         assert res.status_code == 200, res.text
         assert res.json()["elegido"]["sku"] == "34888" and res.json()["como"] == "codigo"
         assert sin_internet == []
-        # Sin código: elige Doña Tina.
-        _doña_tina(monkeypatch, sin_internet, '{"elegidos": {"1": 1}}')
+        # Sin código: elige Valentina.
+        _valentina(monkeypatch, sin_internet, '{"elegidos": {"1": 1}}')
         res = await santi.post("/relacionados/ti-para", json={"producto": DORADO_COCA})
         assert res.json()["ia"] == "usada" and res.json()["elegido"]["sku"] == res.json()["opciones"][0]["sku"]
         res = await santi.get("/relacionados/ti-buscar", params={"q": "bridge"})
@@ -979,7 +979,7 @@ def test_relacionar_la_lista_entera(sin_internet, monkeypatch):
         numeros = [ln.split(":")[0].split()[-1] for ln in texto.splitlines() if ln.startswith("Producto ")]
         return json.dumps({"elegidos": {n: 1 for n in numeros}})
 
-    _doña_tina(monkeypatch, sin_internet, respuesta)
+    _valentina(monkeypatch, sin_internet, respuesta)
 
     async def prueba(d):
         santi = Cliente(d.http, d.santi)
@@ -992,7 +992,7 @@ def test_relacionar_la_lista_entera(sin_internet, monkeypatch):
         skus = {x["ti_sku"] for x in lista["relaciones"]}
         assert "34888" in skus and len(lista["relaciones"]) == len(datos["relaciones"])
         assert all(it["relacion_id"] for it in lista["items"])
-        # Una segunda vez no hay nada suelto: no se le pregunta a Doña Tina.
+        # Una segunda vez no hay nada suelto: no se le pregunta a Valentina.
         antes = len(sin_internet)
         res = await santi.post(f"/relacionados/lista/{d.monitoreo.id}")
         assert res.json()["relacionados"] == 0 and len(sin_internet) == antes
@@ -1034,8 +1034,8 @@ def test_actualizar_ahora_con_tope_fotos_compartir_y_borrar(cadenas_de_mentira, 
         res = await santi.post(f"/relacionados/{rid}/actualizar")
         assert res.json()["al_dia"] is True and len(chequeos) == 2
 
-        # Las fotos: Doña Tina marca la que es otra.
-        _doña_tina(monkeypatch, sin_internet, '{"resultados": [{"n": 1, "mismo": true, "foto": "distinta", '
+        # Las fotos: Valentina marca la que es otra.
+        _valentina(monkeypatch, sin_internet, '{"resultados": [{"n": 1, "mismo": true, "foto": "distinta", '
                                               '"por_que": "envase viejo"}, {"n": 2, "mismo": true, "foto": "igual"}]}')
         res = await santi.post(f"/relacionados/{rid}/fotos")
         assert res.status_code == 200, res.text
@@ -1241,7 +1241,7 @@ def test_la_foto_de_gdu_sale_de_los_datos_del_producto():
 
 def test_la_foto_de_la_pantalla_pesa_poco():
     """Ivan, 03/12/2026: «que las fotos no pesen nada». De la de 384 px (la de
-    Doña Tina) sale una de 128 px que pesa unos pocos KB."""
+    Valentina) sale una de 128 px que pesa unos pocos KB."""
     from PIL import Image
 
     original = io.BytesIO()
@@ -1279,17 +1279,17 @@ def test_cuanto_esperar_despues_de_un_429():
 
 
 def test_si_cambian_los_octogonos_la_foto_es_otra(monkeypatch, sin_internet):
-    """Doña Tina dice «igual» pero cuenta octógonos distintos: una de las dos
+    """Valentina dice «igual» pero cuenta octógonos distintos: una de las dos
     fotos es vieja (la de Tienda, sin el rotulado)."""
     respuesta = json.dumps({"octogonos_tienda": 0, "resultados": [
         {"n": 1, "mismo": True, "foto": "igual", "octogonos": 2},
         {"n": 2, "mismo": True, "foto": "igual", "octogonos": 0},
         {"n": 3, "mismo": True, "foto": "igual", "octogonos": 3},
     ]})
-    _doña_tina(monkeypatch, sin_internet, respuesta)
+    _valentina(monkeypatch, sin_internet, respuesta)
     ti = {"nombre": "Bridge 140 g", "marca": "El Trigal", "precio": 138}
     candidatos = [{"tienda": t, "nombre": "Bridge 140 g", "precio": 143} for t in ("Disco", "ElDorado", "Ta-Ta")]
-    veredictos, _ = asyncio.run(r.mirar_con_dona_tina(ti, b"ti", candidatos, [b"gdu", b"ed", None]))
+    veredictos, _ = asyncio.run(r.mirar_con_valentina(ti, b"ti", candidatos, [b"gdu", b"ed", None]))
     assert veredictos[0]["foto"] == "distinta" and "octógonos" in veredictos[0]["por_que"]
     assert veredictos[1]["foto"] == "igual"
     assert veredictos[2]["foto"] == "igual"  # sin foto, lo que contó no vale

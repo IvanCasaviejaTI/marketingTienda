@@ -1,5 +1,5 @@
 /**
- * Pruebas de lib/precios/soporte.ts (Doña Tina como soporte, 03/12/2026).
+ * Pruebas de lib/precios/soporte.ts (Valentina como soporte, 03/12/2026).
  *
  *     npm run test:precios
  */
@@ -38,7 +38,7 @@ igual('texto no es una conversación', conversacionDeLaDireccion('17abc'), null)
 igual('sin valor', conversacionDeLaDireccion(null), null)
 
 igual('lo de la persona, a la derecha', comoMensajeDelChat({ rol: 'persona', texto: 'hola' }), { role: 'user', text: 'hola' })
-igual('lo de Doña Tina, a la izquierda', comoMensajeDelChat({ rol: 'tina', texto: 'Te traje lo de Ta-Ta.' }), { role: 'bot', text: 'Te traje lo de Ta-Ta.' })
+igual('lo de Valentina, a la izquierda', comoMensajeDelChat({ rol: 'tina', texto: 'Te traje lo de Ta-Ta.' }), { role: 'bot', text: 'Te traje lo de Ta-Ta.' })
 
 // Lo completado se suma sin repetir lo que ya estaba.
 const fila = (tienda: string, nombre: string, sucursal_id: string | null = null, precio = 100) => ({ tienda, nombre, sucursal_id, precio })

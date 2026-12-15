@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
-import DonaTinaFloating from "@/components/DonaTinaFloating";
 
 const ALL_PLATFORMS = ["meta", "google_ads", "google_analytics", "tiktok", "dv360"];
 
@@ -503,12 +502,13 @@ export default function AnalyticsPage() {
     : [];
   const debateHistory = history.filter((h) => h.analysis_type === "debate");
 
-  // Con dos columnas ocupa lo que le deja la pantalla, que ya descuenta abajo
-  // el lugar de Doña Tina; con una (celular, tablet) va a lo largo, y al final
-  // queda ese mismo lugar. Con «100vh − 140px» el campo y «Enviar» quedaban
-  // debajo de ella (H-025). La fila mide lo que hay (minmax(0,1fr)): en una
-  // notebook de 768 px de alto el panel de la izquierda es más alto y estiraba
-  // el chat hasta abajo de Doña Tina; ahora ese panel se pasa de su lado.
+  // Con dos columnas ocupa lo que le deja la pantalla; con una (celular,
+  // tablet) va a lo largo. Con «100vh − 140px» el campo y «Enviar» quedaban
+  // debajo del botón flotante que había acá (H-025; desde el 15/12/2026 La
+  // Triada no lleva ninguno: tiene su propio chat). La fila mide lo que hay
+  // (minmax(0,1fr)): en una notebook de 768 px de alto el panel de la
+  // izquierda es más alto y estiraba el chat hasta abajo; ahora ese panel se
+  // pasa de su lado.
   return (
     <div className="animate-fade-in flex flex-col xl:h-full">
       <div className="shrink-0 mb-5">
@@ -804,8 +804,6 @@ export default function AnalyticsPage() {
           </div>
         </div>
       </div>
-
-      <DonaTinaFloating context="analytics" />
     </div>
   );
 }

@@ -297,6 +297,12 @@ Los viernes, agregale arriba una nota corta de la semana, con el dato y la
 fuente de cada cosa (ejemplo inventado):
 
 ```markdown
+## 7. Lo que aprendió el Escuadrón en la plataforma
+
+Después del mail, cada día: seguí el skill `aprender-de-la-plataforma`. Revisás vos lo que la gente
+corrigió en Precios y Finanzas (lo heredaste de Doña Tina y de DogTi) y les pasás a Lucía y a Ramiro
+lo de Cenefas y Redes Sociales. Si no hay nada, termina en segundos.
+
 ## Semana del 07/12 al 11/12/2026
 - **Ta-Ta:** martes con BROU las 5 semanas de diciembre; cambia el carrusel los lunes.
 - **Disco, Devoto y Géant:** lunes Santander/HiperMás todo el mes, siempre en el primer lugar.

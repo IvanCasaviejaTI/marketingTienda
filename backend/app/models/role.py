@@ -45,12 +45,12 @@ ALL_PERMISSIONS: dict[str, str] = {
 
     # Facturación
     "facturacion.view":        "Ver el dashboard de Finanzas (presupuesto y canjes)",
-    "facturacion.upload":      "Subir facturas PDF, revisar la extracción de DogTi y confirmar o descartar movimientos y canjes",
+    "facturacion.upload":      "Subir facturas PDF, revisar lo que leyó Valentina y confirmar o descartar movimientos y canjes",
     "facturacion.manage":      "Administrar las cuentas de Finanzas (crear, renombrar, desactivar)",
 
     # Redes sociales
     "rrss.view":               "Ver la Validación de RRSS y las validaciones de hoy (se borran solas a las 24 horas)",
-    "rrss.validate":           "Validar placas de redes sociales contra el mailing con CatTi y borrar las validaciones propias",
+    "rrss.validate":           "Validar placas de redes sociales contra el mailing con Ramiro (Escuadrón Lechuza) y borrar las validaciones propias",
 
     # Calendario
     "calendario.view":         "Entrar al Calendario: el comercial, el de Retail Media y los headers de la home",
@@ -67,12 +67,14 @@ ALL_PERMISSIONS: dict[str, str] = {
     "tablero.view":            "Entrar al Tablero: las tarjetas de las piezas, como en Trello",
     "colocacion.view":         "Entrar a Colocación: cómo van las fotos que mandan los locales",
 
-    # IA — un permiso por agente de la familia "Tino" + La Triada
+    # IA — Don Tino, La Triada y lo que hace el Escuadrón Lechuza con la API
+    # en cada pantalla (15/12/2026, 0115: heredaron lo de Doña Tina, Tinín y
+    # DogTi; ver app/services/agentes.py).
     "ai.don_tino":             "Usar el chat de Don Tino, la guía general de la plataforma",
-    "ai.dona_tina":            "Usar a Doña Tina — consultas y reportes de precios con IA",
-    "ai.tinin":                "Usar a Tinín — generar descripciones con IA en el Convertidor de Excel",
+    "ai.precios":              "Usar a Valentina en Precios — consultas, filtro, gemelos y reportes de precios con IA",
+    "ai.cenefas":              "Usar a Lucía en Cenefas y el Convertidor — descripciones y columnas con IA",
     "ai.triada":               "Usar La Triada — debate y análisis automático de campañas",
-    "ai.dogti":                "Usar a DogTi — lectura de facturas PDF con IA y chat sobre el presupuesto",
+    "ai.finanzas":             "Usar a Valentina en Finanzas — lectura de facturas PDF con IA y chat sobre el presupuesto",
     # La oficina del Escuadrón Lechuza (14/12/2026; antes «ai.clara», la 0112
     # lo cambió): verlos trabajar y hablarles. No es confidencial (no va en
     # SOLO_A_MANO); de entrada la tienen el superadmin y a quien se la tilden
@@ -185,7 +187,7 @@ DEFAULT_ROLES: list[dict] = [
             "precios.search",
             "calendario.view", "calendario.edit", "calendario.pedidos",
             "tareas.view", "tablero.view", "colocacion.view",
-            "ai.don_tino", "ai.dona_tina", "ai.tinin", "ai.triada",
+            "ai.don_tino", "ai.precios", "ai.cenefas", "ai.triada",
         ],
         "is_system":   True,
         "view_only":   False,

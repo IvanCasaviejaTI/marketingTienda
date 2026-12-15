@@ -2,7 +2,7 @@
 
 Pedido de Ivan (18/09/2026): "Hay campañas que no tienen un mailing físico...
 tendríamos que agregar también la opción de que se pueda validar directamente
-con un Excel", y sobre CatTi: "ahí ya directamente ni siquiera tiene que
+con un Excel", y sobre la lectura: "ahí ya directamente ni siquiera tiene que
 hacerlo visual, sino que ya tiene que LEER, porque es un Excel con datos".
 
 Eso es exactamente lo que hace este módulo, y por eso es tan corto para lo que
@@ -219,16 +219,16 @@ _TITULO_POR_DEFECTO = {
 # una tabla de nombres fija eso no se arregla agregando alias: el próximo listado
 # va a traer otros nombres.
 #
-# Así que qué es cada columna lo decide CatTi leyendo la planilla (ver
-# catti.interpretar_planilla), igual que decide qué es cada cosa en un PDF. Lo que
+# Así que qué es cada columna lo decide Ramiro leyendo la planilla (ver
+# lectura_ia.interpretar_planilla), igual que decide qué es cada cosa en un PDF. Lo que
 # NO decide son los valores: esos se copian de las celdas tal cual, acá abajo.
 # Una planilla es dato exacto y tiene que seguir siéndolo -- el modelo elige la
 # columna, no reescribe el contenido.
 #
 # Estos son los datos que se le pide que ubique: la clave es el nombre con el que
-# CatTi los devuelve, el valor es el nombre interno de este módulo (el mismo que
+# Ramiro los devuelve, el valor es el nombre interno de este módulo (el mismo que
 # usa el lector por nombres de columna, así el resto de `leer` no se entera de
-# quién decidió). catti.py arma su herramienta con ESTAS claves y se niega a
+# quién decidió). lectura_ia.py arma su herramienta con ESTAS claves y se niega a
 # arrancar si alguna falta o sobra: la lista vive en un solo lugar.
 CAMPOS_DE_LA_PLANILLA: dict[str, str] = {
     "descripcion": "descripcion",
@@ -246,7 +246,7 @@ CAMPOS_DE_LA_PLANILLA: dict[str, str] = {
 }
 
 # Cómo se le nombra cada dato a una persona cuando se le cuenta qué entendió
-# CatTi ("Descripción ← NOMBRE ARTÍCULO").
+# Ramiro ("Descripción ← NOMBRE ARTÍCULO").
 _NOMBRE_DEL_DATO = {
     "descripcion": "Descripción",
     "precioAnterior": "Precio anterior",
@@ -262,8 +262,8 @@ _NOMBRE_DEL_DATO = {
     "codigo": "Código",
 }
 
-# Lo que la pantalla de carga dice que CatTi busca en una planilla. Sale de la
-# misma lista que usa CatTi (menos sucursal, stock y código, que no se comparan
+# Lo que la pantalla de carga dice que Ramiro busca en una planilla. Sale de la
+# misma lista que usa Ramiro (menos sucursal, stock y código, que no se comparan
 # contra la placa): así la ayuda nunca promete algo que el motor no mira.
 DATOS_QUE_BUSCA: list[str] = [
     _NOMBRE_DEL_DATO[campo].lower()
@@ -271,7 +271,7 @@ DATOS_QUE_BUSCA: list[str] = [
     if campo not in ("sucursal", "stock", "codigo")
 ]
 
-# Cuánto de la planilla se le muestra a CatTi para que decida. No hace falta el
+# Cuánto de la planilla se le muestra a Ramiro para que decida. No hace falta el
 # archivo entero: con el principio (títulos y las primeras filas) y el final (el
 # pie del reporte, si lo hay) alcanza para saber qué es cada columna, y así una
 # campaña de 800 productos cuesta lo mismo que una de 8.
@@ -571,7 +571,7 @@ def _juntar_si_viene_en_formato_largo(filas: list[dict]) -> tuple[list[dict], di
 def _columna_de_descripcion(col_map: dict[int, str]) -> str | None:
     """Cuál de las columnas del archivo es la descripción que va en la placa,
     cuando la planilla se lee por los NOMBRES de sus columnas -- que es el
-    camino de repuesto: el de siempre es que lo decida CatTi (ver
+    camino de repuesto: el de siempre es que lo decida Ramiro (ver
     CAMPOS_DE_LA_PLANILLA).
 
     DESCRIPCION gana sobre DESCRIPCIONWEB, y las dos sobre NOMBREARTICULO. Hasta
@@ -784,7 +784,7 @@ def letra(indice: int) -> str:
 
 def indice_de_letra(texto: str) -> int | None:
     """La inversa de `letra`: 'A' -> 0, 'AA' -> 26. None si no es una letra de
-    columna (CatTi devuelve cadena vacía para "esta planilla no trae ese dato")."""
+    columna (Ramiro devuelve cadena vacía para "esta planilla no trae ese dato")."""
     t = (texto or "").strip().upper()
     if not t or not t.isalpha() or not t.isascii():
         return None
@@ -794,14 +794,14 @@ def indice_de_letra(texto: str) -> int | None:
     return n - 1
 
 
-def _celda_para_catti(valor) -> str:
+def _celda_para_la_ia(valor) -> str:
     t = _texto(valor)
     return t if len(t) <= _MUESTRA_ANCHO_CELDA else t[:_MUESTRA_ANCHO_CELDA - 1] + "…"
 
 
-def _tabla_para_catti(nombre: str, filas: list[tuple]) -> str:
+def _tabla_para_la_ia(nombre: str, filas: list[tuple]) -> str:
     """Una hoja como la ve una persona al abrirla: número de fila de Excel y
-    letra de columna. CatTi contesta con esas mismas coordenadas, así lo que
+    letra de columna. Ramiro contesta con esas mismas coordenadas, así lo que
     decide se puede verificar contra el archivo y mostrarle a la persona."""
     ancho = 0
     for f in filas:
@@ -824,7 +824,7 @@ def _tabla_para_catti(nombre: str, filas: list[tuple]) -> str:
         if i < 0:
             lineas.append("  (… %d filas más con el mismo formato, no se muestran …)" % -i)
             continue
-        celdas = [_celda_para_catti(v) for v in filas[i][:ancho]]
+        celdas = [_celda_para_la_ia(v) for v in filas[i][:ancho]]
         if not any(celdas):
             continue  # un renglón vacío no aporta, y su número de fila igual se ve en el salto
         lineas.append("%4d | " % (i + 1) + " | ".join(celdas + [""] * (ancho - len(celdas))))
@@ -832,7 +832,7 @@ def _tabla_para_catti(nombre: str, filas: list[tuple]) -> str:
 
 
 def muestra(datos: bytes, filename: str = "") -> dict:
-    """SINCRÓNICO (va en un hilo). Lo que se le muestra a CatTi para que decida
+    """SINCRÓNICO (va en un hilo). Lo que se le muestra a Ramiro para que decida
     qué es cada columna: cada hoja (hasta ocho) con sus primeras filas y las
     últimas, en texto. Devuelve {"texto", "hojas": [nombres]}.
 
@@ -845,19 +845,19 @@ def muestra(datos: bytes, filename: str = "") -> dict:
     partes: list[str] = []
     if nombres:
         for n, nombre in enumerate(nombres[:_MUESTRA_HOJAS]):
-            partes.append(_tabla_para_catti(nombre, _filas_de(datos, filename, n)))
+            partes.append(_tabla_para_la_ia(nombre, _filas_de(datos, filename, n)))
         if len(nombres) > _MUESTRA_HOJAS:
             partes.append("(El archivo tiene %d hojas más que no se muestran: %s)" % (
                 len(nombres) - _MUESTRA_HOJAS, ", ".join(nombres[_MUESTRA_HOJAS:])))
     else:
-        partes.append(_tabla_para_catti("", _filas_de(datos, filename, None)))
+        partes.append(_tabla_para_la_ia("", _filas_de(datos, filename, None)))
     return {"texto": "\n\n".join(partes), "hojas": nombres}
 
 
-def _segun_catti(
+def _segun_la_ia(
     datos: bytes, filename: str, hoja: str | int | None, mapeo: dict,
 ) -> tuple[list[tuple], str, list[str], int, dict[int, str], dict]:
-    """Lo que decidió CatTi (catti.interpretar_planilla), verificado contra el
+    """Lo que decidió Ramiro (lectura_ia.interpretar_planilla), verificado contra el
     archivo antes de creerle: la hoja tiene que existir, las columnas tienen que
     estar dentro de la tabla, y la de la descripción tiene que traer texto. Lo
     que no cierra se descarta y se dice; lo único sin lo cual no se puede
@@ -869,7 +869,7 @@ def _segun_catti(
     nombres = _hojas(datos, filename)
 
     if hoja is not None:
-        # La hoja que eligió la persona manda sobre la que eligió CatTi.
+        # La hoja que eligió la persona manda sobre la que eligió Ramiro.
         nombre_hoja = _nombre_de_hoja(nombres, hoja)
         filas = _filas_de(datos, filename, hoja)
     elif nombres:
@@ -879,11 +879,11 @@ def _segun_catti(
         else:
             nombre_hoja = nombres[0]
             if pedida:
-                avisos.append("CatTi nombró una hoja que no está en el archivo («%s»): leí «%s»." % (pedida, nombre_hoja))
+                avisos.append("Ramiro nombró una hoja que no está en el archivo («%s»): leí «%s»." % (pedida, nombre_hoja))
         filas = _filas_de(datos, filename, nombres.index(nombre_hoja))
         if nombre_hoja != nombres[0]:
             saltadas = ", ".join("«%s»" % n for n in nombres[:nombres.index(nombre_hoja)])
-            avisos.append("Leí la hoja «%s»: CatTi vio que ahí están los productos (las de adelante son %s)." % (nombre_hoja, saltadas))
+            avisos.append("Leí la hoja «%s»: Ramiro vio que ahí están los productos (las de adelante son %s)." % (nombre_hoja, saltadas))
     else:
         nombre_hoja = ""
         filas = _filas_de(datos, filename, None)
@@ -900,14 +900,14 @@ def _segun_catti(
         if i is None:
             continue
         if i >= ancho:
-            avisos.append("CatTi ubicó %s en la columna %s, que no existe en la planilla: no lo tuve en cuenta." % (
+            avisos.append("Ramiro ubicó %s en la columna %s, que no existe en la planilla: no lo tuve en cuenta." % (
                 _NOMBRE_DEL_DATO[campo].lower(), texto))
             continue
         if i in usados:
-            # Una columna es UN dato. Si CatTi pone dos en la misma, se queda el
+            # Una columna es UN dato. Si Ramiro pone dos en la misma, se queda el
             # primero (el orden de CAMPOS_DE_LA_PLANILLA va de lo que importa a
             # lo accesorio) y se dice.
-            avisos.append("CatTi puso %s y %s en la misma columna (%s): me quedé con %s." % (
+            avisos.append("Ramiro puso %s y %s en la misma columna (%s): me quedé con %s." % (
                 _NOMBRE_DEL_DATO[usados[i]].lower(), _NOMBRE_DEL_DATO[campo].lower(), letra(i),
                 _NOMBRE_DEL_DATO[usados[i]].lower()))
             continue
@@ -922,7 +922,7 @@ def _segun_catti(
     if not con_texto:
         titulos_vistos = ", ".join(_texto(c) for c in encabezados if _texto(c))[:200]
         raise PlanillaInvalida(
-            "CatTi no encontró en la planilla ninguna columna con la descripción del producto, "
+            "Ramiro no encontró en la planilla ninguna columna con la descripción del producto, "
             "que es lo que amarra cada placa con su fila."
             + (" Los títulos que vio son: %s." % titulos_vistos if titulos_vistos else "")
             + ((" " + mapeo["dudas"]) if mapeo.get("dudas") else "")
@@ -941,7 +941,7 @@ def _segun_catti(
         ],
     }
     if interpretacion["dudas"]:
-        avisos.append("CatTi tuvo una duda al leer la planilla: " + interpretacion["dudas"])
+        avisos.append("Ramiro tuvo una duda al leer la planilla: " + interpretacion["dudas"])
     return filas, nombre_hoja, avisos, idx_headers, col_map, interpretacion
 
 
@@ -958,8 +958,8 @@ def leer(
     """SINCRÓNICO (va en un hilo, ver hilos.py): la planilla entera convertida
     en el mismo dict que devuelve la lectura de un mailing.
 
-    `mapeo` es lo que decidió CatTi sobre qué es cada columna (ver
-    CAMPOS_DE_LA_PLANILLA y catti.interpretar_planilla); es el camino de
+    `mapeo` es lo que decidió Ramiro sobre qué es cada columna (ver
+    CAMPOS_DE_LA_PLANILLA y lectura_ia.interpretar_planilla); es el camino de
     siempre. Sin `mapeo` las columnas se reconocen por su NOMBRE, que es el
     repuesto para cuando no se puede consultar al modelo.
 
@@ -973,7 +973,7 @@ def leer(
 
     interpretacion = None
     if mapeo is not None:
-        filas, nombre_hoja, avisos, idx_headers, col_map, interpretacion = _segun_catti(
+        filas, nombre_hoja, avisos, idx_headers, col_map, interpretacion = _segun_la_ia(
             datos, filename, hoja, mapeo,
         )
         if len(filas) > MAX_FILAS_CRUDAS:  # el atajo no pudo contar: se chequea igual
@@ -1164,7 +1164,7 @@ def leer(
             # entendió el archivo de otra manera que la persona.
             "filas_juntadas": largo["filas"],
             "descripcion_de_gestion": de_gestion,
-            # Qué entendió CatTi de la planilla: qué columna es cada dato, en
+            # Qué entendió Ramiro de la planilla: qué columna es cada dato, en
             # sus palabras. Va a la pantalla y al Excel para que la persona vea
             # CÓMO se leyó su archivo antes de creerle a una sola corrección.
             # None cuando la planilla se leyó por los nombres de las columnas.

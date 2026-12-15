@@ -244,7 +244,7 @@ def process_row(
     # disparar nunca -- una cenefa de Stella Artois salía sin ella.
     #
     # El `not in` y no un append directo: la leyenda puede venir YA escrita en la
-    # celda de legales de la fila, que es lo que pasa cuando Tinín la detectó por
+    # celda de legales de la fila, que es lo que pasa cuando Lucía la detectó por
     # nombre de fantasía y la persona confirmó la sugerencia (ver
     # detectar_alcohol en convertidor_ai.py). Sin el chequeo se imprime dos veces.
     if (LEGAL_ALCOHOL not in texto_legal

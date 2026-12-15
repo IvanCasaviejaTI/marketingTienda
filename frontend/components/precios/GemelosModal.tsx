@@ -4,17 +4,17 @@
 // las otras cadenas, para guardarlos juntos en una lista relacionada.
 //
 // 1. Si se empieza desde otra cadena (Buscar precios o una lista), primero
-//    el producto de Tienda que es ese (Doña Tina lo propone; se puede elegir
+//    el producto de Tienda que es ese (Valentina lo propone; se puede elegir
 //    otro o buscarlo a mano).
 // 2. Se busca en las cadenas: cada candidato con su porcentaje (nombre,
-//    marca, tamaño, código de barras, precio) y lo que vio Doña Tina en las
+//    marca, tamaño, código de barras, precio) y lo que vio Valentina en las
 //    fotos. Vienen tildados los sugeridos, uno por cadena.
 // 3. Se guarda en una lista relacionada; la relación queda con su código
 //    (R-000123). El servidor: backend/app/api/routes/relacionados.py.
 //
 // Antes de buscar se elige qué (Ivan, 09/12/2026, por non food): el mismo
 // producto (lo de siempre, viene marcado) o un «Equivalente de otra marca»
-// (los aires acondicionados), con lo que Doña Tina tiene que tener en cuenta.
+// (los aires acondicionados), con lo que Valentina tiene que tener en cuenta.
 // Los equivalentes se guardan como los de «Buscar parecido»: a mano y sin ir
 // a la ficha de cadenas.
 import { useEffect, useMemo, useState } from "react";
@@ -29,13 +29,13 @@ import {
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import {
-  alternar, claveCandidato, elegidosIniciales, motivos, porTienda, tonoCoincidencia, TOPE_INDICACIONES, veredicto,
-  type CandidatoGemelo, type ModoGemelos,
+  alternar, claveCandidato, elegidosIniciales, motivos, porTienda, propuestosDescartados, tonoCoincidencia,
+  TOPE_INDICACIONES, veredicto, type CandidatoGemelo, type ModoGemelos,
 } from "@/lib/precios/relacionados";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
 import { CadenaBadge } from "@/components/precios/cadenaConfig";
-import { DonaTinaTrabajando } from "@/components/DonaTinaTrabajando";
+import ValentinaTrabajando from "@/components/ValentinaTrabajando";
 import FotoCadena from "@/components/precios/FotoCadena";
 
 export type OrigenGemelos =
@@ -101,7 +101,7 @@ export default function GemelosModal({
 }) {
   const { t } = useTranslation();
   const { user } = useCurrentUser();
-  const puedeIA = hasPermission(user, "ai.dona_tina");
+  const puedeIA = hasPermission(user, "ai.precios");
   const incluir = useMemo<PublicacionGemelo | null>(
     () => (origen.tipo === "competencia" ? origen.producto : origen.tipo === "item" ? publicacionDeItem(origen.item) : null),
     [origen],
@@ -207,6 +207,8 @@ export default function GemelosModal({
         tienda: c.tienda, nombre: c.nombre, precio: c.precio, precio_lista: c.precio_lista, moneda: c.moneda, sku: c.sku,
         barcode: c.barcode, marca: c.marca, url: c.url, sucursal_id: c.sucursal_id, sucursal_nombre: c.sucursal_nombre,
         termino: c.termino, como: equivalentes ? "a_mano" : c.como, imagen: c.imagen, foto: equivalentes ? null : c.foto,
+        // Lo que había dicho Valentina: si la persona lo guarda igual, ella lo aprende.
+        ia: equivalentes ? null : c.ia, por_que: equivalentes ? null : c.por_que,
       }));
     const itemIds = origen.tipo === "item" ? [origen.item.id] : [];
     if (!productos.length && !itemIds.length) {
@@ -215,14 +217,17 @@ export default function GemelosModal({
     }
     setGuardando(true);
     try {
-      const { data } = await relacionadosApi.guardar({
+      const pedido = {
         ti_sku: ti.sku,
         watchlist_id: listaId === NUEVA ? null : listaId,
         nueva_lista: listaId === NUEVA ? nuevaLista.trim() : null,
         productos,
         item_ids: itemIds,
         ...(equivalentes ? { parecido: true } : {}),
-      });
+        // Los que propuso Valentina y la persona destildó (para que aprenda).
+        ...(equivalentes ? {} : { descartados: propuestosDescartados(res.candidatos, elegidos) }),
+      };
+      const { data } = await relacionadosApi.guardar(pedido);
       const codigo = data.relacion.codigo;
       toast.success(t("precios.relacionados.guardada", { codigo, lista: data.lista_nombre }), {
         action: {
@@ -342,7 +347,7 @@ export default function GemelosModal({
           {/* Paso 2: buscando */}
           {paso === "buscando" && !error && (
             <div className="flex flex-col items-center text-center gap-3 py-8">
-              <DonaTinaTrabajando size={84} />
+              <ValentinaTrabajando tamano={72} />
               <p className="text-sm text-slate-700 dark:text-slate-200 max-w-md">
                 {t(equivalentes ? "precios.relacionados.equivalente.buscando" : "precios.relacionados.buscando", { nombre: ti?.nombre ?? "" })}
               </p>
@@ -492,7 +497,7 @@ function OpcionTi({
         <p className="text-sm text-slate-800 dark:text-slate-100 truncate">{p.nombre}</p>
         {propuesta && (
           <p className="text-[11px] font-medium text-brand-600 dark:text-brand-400">
-            {propuesta === "ficha" ? t("precios.relacionados.porLaFicha") : propuesta === "ia" ? t("precios.relacionados.proponeDonaTina") : propuesta === "codigo" ? t("precios.relacionados.mismoCodigo") : t("precios.relacionados.elMasParecido")}
+            {propuesta === "ficha" ? t("precios.relacionados.porLaFicha") : propuesta === "ia" ? t("precios.relacionados.proponeValentina") : propuesta === "codigo" ? t("precios.relacionados.mismoCodigo") : t("precios.relacionados.elMasParecido")}
           </p>
         )}
       </div>
@@ -570,7 +575,7 @@ function ElegirModo({ modo, onModo, indicaciones, onIndicaciones, puedeIA }: {
   onModo: (m: ModoGemelos) => void;
   indicaciones: string;
   onIndicaciones: (texto: string) => void;
-  /** Con Doña Tina, ella arma las búsquedas y dice cuáles sirven; sin ella, se busca con lo que se escriba. */
+  /** Con Valentina, ella arma las búsquedas y dice cuáles sirven; sin ella, se busca con lo que se escriba. */
   puedeIA: boolean;
 }) {
   const { t } = useTranslation();

@@ -12,7 +12,7 @@ import {
   type OfertaConPrecios,
 } from "@/lib/api";
 import { varDef } from "@/lib/cenefaVariables";
-import TininMapeo from "./TininMapeo";
+import MapeoConLucia from "./MapeoConLucia";
 import { preguntar } from "@/store/preguntas";
 
 // Paso previo a convertir: resolver las variables EXTRA, las que el
@@ -87,7 +87,7 @@ interface Props {
   totalFilas: number;
   /**
    * El archivo subido y la hoja que se está mapeando. Van juntos porque el
-   * panel de Tinín vuelve a leer el Excel para mirar las columnas que el
+   * panel de Lucía vuelve a leer el Excel para mirar las columnas que el
    * Convertidor NO reconoció -- que son justo las que no aparecen en esta
    * pantalla, porque acá se mapea al revés (variable -> columna).
    */
@@ -330,7 +330,7 @@ export default function ConvertidorMapeoStep({
 
       {/* Las columnas que el Convertidor NO reconoce no aparecen en esta
           pantalla -- acá se mapea variable -> columna, y esas quedan afuera de
-          las dos puntas. Antes se ignoraban en silencio; ahora Tinín las
+          las dos puntas. Antes se ignoraban en silencio; ahora Lucía las
           levanta acá, que es el único momento del flujo en que alguien está
           mirando las columnas del archivo. */}
       {ofertaConPrecios && (
@@ -351,7 +351,7 @@ export default function ConvertidorMapeoStep({
 
       {formatoLargo && <AvisoFormatoLargo aviso={formatoLargo} />}
 
-      {excel && <TininMapeo excel={excel} hoja={hoja} />}
+      {excel && <MapeoConLucia excel={excel} hoja={hoja} />}
 
       {/* Plantillas guardadas */}
       <div className="card p-5 space-y-3">

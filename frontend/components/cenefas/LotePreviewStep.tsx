@@ -12,7 +12,7 @@ import PropertiesPanel from "@/components/cenefas/editor/PropertiesPanel";
 import RulesPanel from "@/components/cenefas/editor/RulesPanel";
 import AvisosSolape from "@/components/cenefas/AvisosSolape";
 import AvisosDesborde from "@/components/cenefas/AvisosDesborde";
-import TininRevision, { type TemaTinin } from "@/components/cenefas/convertidor/TininRevision";
+import RevisionConLucia, { type TemaRevision } from "@/components/cenefas/convertidor/RevisionConLucia";
 
 // Preview de un lote: se recorren de a una las cenefas que se van a generar,
 // con siguiente/anterior, viendo la primera página de cada una.
@@ -389,9 +389,9 @@ export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps
     return [...unicos].sort((a, b) => (a.nivel === "alto" ? 0 : 1) - (b.nivel === "alto" ? 0 : 1));
   })();
   // Misma puerta "de a uno, con Siguiente" que ya usa el Convertidor para lo
-  // que encuentra Tinín (ver TininRevision) -- acá el hallazgo es de reglas,
-  // no de IA, así que se le pasan textos propios en vez de decir "Tinín".
-  const temasRevision: TemaTinin[] = revision.map((r, i) => ({
+  // que encuentra Lucía (ver RevisionConLucia) -- acá el hallazgo es de reglas,
+  // no de IA, así que se le pasan textos propios en vez de decir "Lucía".
+  const temasRevision: TemaRevision[] = revision.map((r, i) => ({
     id: String(i),
     titulo: r.titulo,
     detalle: r.detalle,
@@ -548,7 +548,7 @@ export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps
               />
               {revision.length > 0 && (
                 <div className="space-y-1.5">
-                  <TininRevision
+                  <RevisionConLucia
                     temas={temasRevision}
                     i18nPrefix="cenefas.lote.revision"
                     icon={AlertTriangle}

@@ -7,10 +7,9 @@ import { toast } from "sonner";
 import { rrssApi, type RrssConfig, type RrssImagen, type RrssTipos, type RrssValidacion } from "@/lib/api";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
-import CatTiBadge from "@/components/rrss/CatTiBadge";
-import { CatTiMascota } from "@/components/rrss/CatTiMascota";
-import { FraseCatTi } from "@/components/rrss/CatTiProgreso";
 import Historial from "@/components/rrss/Historial";
+import RamiroBadge from "@/components/rrss/RamiroBadge";
+import { FraseRamiro } from "@/components/rrss/RamiroProgreso";
 import ReviewStep, { type ItemPendiente, type Progreso } from "@/components/rrss/ReviewStep";
 import UploadStep, { esPlanilla, type PlacaLocal } from "@/components/rrss/UploadStep";
 import { conReintentos, esTransitorio, yaNoEsta } from "@/components/rrss/reintentos";
@@ -240,7 +239,7 @@ export default function ValidacionRrssPage() {
     <div className="animate-fade-in w-full space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-4">
-          <CatTiBadge trabajando={corriendo || creando} size={48} />
+          <RamiroBadge trabajando={corriendo || creando} size={48} />
           <div>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{t("rrss.title")}</h1>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{t("rrss.subtitle")}</p>
@@ -281,10 +280,10 @@ export default function ValidacionRrssPage() {
       {creando && (
         <div className="card p-6 flex items-center gap-5">
           {/* Acá no hay progreso que contar (es una sola lectura del mailing),
-              así que va la gata grande con la lupa y una frase que rota — la
-              barra con CatTi caminando aparece recién en ReviewStep, cuando
-              empiezan las placas y hay un "X de Y" de verdad. */}
-          <CatTiMascota size={72} trabajando />
+              así que va Ramiro grande y una frase que rota — la barra con
+              Ramiro caminando aparece recién en ReviewStep, cuando empiezan
+              las placas y hay un "X de Y" de verdad. */}
+          <RamiroBadge size={72} trabajando />
           <div>
             <p className="text-sm font-medium text-slate-800 dark:text-slate-100 flex items-center gap-2">
               <Loader2 size={14} className="animate-spin text-brand-500" />
@@ -293,7 +292,7 @@ export default function ValidacionRrssPage() {
             <p className="text-xs text-slate-500 mt-0.5">
               {esPlanillaCargada ? t("rrss.leyendoPlanillaHint") : t("rrss.leyendoMailingHint")}
             </p>
-            <FraseCatTi className="text-xs text-slate-400 dark:text-slate-500 mt-1.5" />
+            <FraseRamiro className="text-xs text-slate-400 dark:text-slate-500 mt-1.5" />
           </div>
         </div>
       )}

@@ -44,24 +44,26 @@ export function muestraBurbuja(pathname: string, user: QuienMira | null | undefi
  * dos chats en la misma pantalla es lo que Ivan
  * marcó el 25/11/2026 («una sola por pantalla»). No va en
  * PANTALLAS_CON_AYUDANTE: esa lista además agranda el lugar de abajo para un
- * botón flotante que acá no hay.
+ * botón flotante que acá no hay. Lo mismo La Triada (/analytics), que tiene su
+ * propio chat: el ayudante de adorno que había ahí (no contestaba nada) se sacó
+ * el 15/12/2026.
  */
-export const PANTALLAS_SIN_BURBUJA = ['/escuadron']
+export const PANTALLAS_SIN_BURBUJA = ['/escuadron', '/analytics']
 
 /**
- * Las pantallas que tienen su propio ayudante (Tinín en Materiales, Doña Tina
- * en Precios y Analytics, Dog-Ti en Facturación). Ahí no va la burbuja de Don
+ * Las pantallas que tienen su propio ayudante (Lucía en Materiales, Valentina
+ * en Precios y en Finanzas). Ahí no va la burbuja de Don
  * Tino: quedaban dos burbujas, una arriba de la otra (Ivan, 25/11/2026: "está
  * quedando ambas mascotas, cuidado, eso está mal"). Una sola por pantalla.
  */
-export const PANTALLAS_CON_AYUDANTE = ['/materiales/cenefas', '/materiales/convertidor', '/precios', '/analytics', '/facturacion']
+export const PANTALLAS_CON_AYUDANTE = ['/materiales/cenefas', '/materiales/convertidor', '/precios', '/facturacion']
 
 /**
  * Dónde van los botones flotantes, abajo a la derecha. En el teléfono, arriba
  * de la barra de abajo (56 px más el borde) y del cartel amarillo del entorno
  * de pruebas (que va a 4rem del borde): así no tapan «Más» ni el cartel. Don
- * Tino va abajo; el ayudante de una pantalla (Tinín en Materiales, Doña Tina
- * en Precios y Analytics, Dog-Ti en Facturación) va arriba de él.
+ * Tino va abajo; el ayudante de una pantalla (Lucía en Materiales, Valentina
+ * en Precios y en Finanzas) va arriba de él.
  *
  * El Equipo nocturno (25/11/2026) encontró que en el celular esos ayudantes,
  * a 1,25rem del borde, tapaban «Más»: tocabas «Más» y se abría el chat.

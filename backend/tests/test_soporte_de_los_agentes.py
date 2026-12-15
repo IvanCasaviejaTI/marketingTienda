@@ -1,18 +1,19 @@
-"""Doña Tina (y los demás agentes) como soporte (Ivan, 03/12/2026).
+"""Valentina (y los demás agentes) como soporte (Ivan, 03/12/2026).
 
 «Che, mirá, conseguí estos productos… tengo un error y no pude extraerlos, así
-que voy a comunicarme con el equipo técnico… volver a entrar a ese chat con
-Doña Tina…». Lo que se fija acá:
+que voy a comunicarme con el equipo técnico… volver a entrar a ese chat…».
+Lo que se fija acá (Valentina lo nota y lo dice; la cadena la arregla Bruno,
+del Escuadrón):
 
 1. Cada cadena dice cómo le fue: trajo productos, no lo tiene (contestó sin
    nada) o no respondió, y por qué (live_search.FallaDeCadena).
-2. Doña Tina lo dice en palabras simples (soporte_cadenas.frase_*).
+2. Valentina lo dice en palabras simples (soporte_cadenas.frase_*).
 3. La falla queda anotada (una sola abierta por cadena) y le llega al
    Escuadrón por el estado público, sin datos de nadie; lo de afuera no.
 4. El chat queda guardado por persona; cuando la cadena vuelve a andar, la
-   campanita lleva de vuelta a la conversación y Doña Tina completa ahí.
+   campanita lleva de vuelta a la conversación y Valentina completa ahí.
 5. FarmaShop ya no es «ya conocido» (ver test_veredicto_scrapeo.py).
-6. Don Tino, Tinín, DogTi y Clara tienen la misma regla.
+6. Don Tino, Tinín, Valentina en Finanzas y Clara tienen la misma regla.
 
 Las que usan la base necesitan TEST_DATABASE_URL (como las del tablero);
 sin ella se saltean.
@@ -149,21 +150,21 @@ def test_probar_una_cadena(monkeypatch):
         ls.probar_cadena("NoExiste")
 
 
-# ── 2. Lo que dice Doña Tina ─────────────────────────────────────────────────
+# ── 2. Lo que dice Valentina ─────────────────────────────────────────────────
 
-def test_dona_tina_dice_que_trajo_que_fallo_y_que_quedo_anotado():
+def test_valentina_dice_que_trajo_que_fallo_y_que_quedo_anotado():
     """El ejemplo de Ivan: «Te traigo Ta-Ta, El Dorado y GDU. FarmaShop falló y
     ya se lo pasé al equipo técnico. Cuando lo arreglen te aviso y lo completo acá»."""
     frase = sc.frase_de_la_busqueda(["Ta-Ta", "ElDorado", "GDU"], {"FarmaShop": ls.FallaDeCadena("bloqueo").como_dict()})
     assert frase.startswith("Te traje lo de Ta-Ta, El Dorado y Disco, Devoto y Géant.")
     assert "FarmaShop no respondió: no nos dejó entrar." in frase
-    assert "Ya quedó anotado para el equipo técnico" in frase and "campanita" in frase and "lo completo acá" in frase
+    assert "Ya se lo pasé a Bruno, del Escuadrón" in frase and "campanita" in frase and "lo completo acá" in frase
 
 
 def test_lo_de_afuera_se_explica_y_no_se_promete_un_arreglo():
     frase = sc.frase_de_la_busqueda(["Fama"], {"Electrohogar": ls.FallaDeCadena("no_existe").como_dict()})
     assert "Electrohogar no está: su página no existe" in frase
-    assert "no se arregla de nuestro lado" in frase and "equipo técnico" not in frase
+    assert "no se arregla de nuestro lado" in frase and "Bruno" not in frase
 
 
 def test_al_volver_dice_que_completo_y_que_sigue_faltando():
@@ -172,6 +173,7 @@ def test_al_volver_dice_que_completo_y_que_sigue_faltando():
     assert "¡FarmaShop ya anda! Sumé 12 productos a la lista." in frase
     assert "¡Botiga ya anda! Lo busqué y no tiene lo que buscabas." in frase
     assert "El Dorado sigue sin responder desde el 03/12 a las 14:05" in frase  # hora de Montevideo
+    assert "Bruno, del Escuadrón, ya lo tiene" in frase
 
 
 def test_el_aviso_lleva_a_la_conversacion():
@@ -242,12 +244,12 @@ def test_el_aviso_de_que_se_arreglo_sale_solo_por_la_campanita_y_con_buscar_prec
 def test_todos_los_agentes_que_conversan_tienen_la_regla_de_soporte():
     from app.api.routes import chat
     from app.services import escuadron
-    from app.services.cenefas import tinin_agent
-    from app.services.facturacion import dogti_agent
+    from app.services.cenefas import chat_cenefas
+    from app.services.facturacion import chat_finanzas
     from app.services.tino_personas import REGLA_DE_SOPORTE
 
-    for nombre, prompt in [("Don Tino", chat._SYSTEM_PROMPT), ("Tinín", tinin_agent._SYSTEM_PROMPT),
-                           ("DogTi", dogti_agent._SYSTEM_PROMPT)]:
+    for nombre, prompt in [("Don Tino", chat._SYSTEM_PROMPT), ("Lucía en Cenefas", chat_cenefas._SYSTEM_PROMPT),
+                           ("Valentina en Finanzas", chat_finanzas._SYSTEM_PROMPT)]:
         assert REGLA_DE_SOPORTE in prompt, nombre
     for i in escuadron.INTEGRANTES:
         assert "SI ALGO NO ANDA, SOS EL SOPORTE" in escuadron.armar_prompt(i, "(guía)"), i.nombre
@@ -255,7 +257,7 @@ def test_todos_los_agentes_que_conversan_tienen_la_regla_de_soporte():
 
 
 def test_la_busqueda_de_los_chats_dice_que_no_respondio(monkeypatch):
-    from app.services.dona_tina_precios import buscar_precios_para_chat
+    from app.services.precios_ia import buscar_precios_para_chat
 
     _tareas_falsas(monkeypatch, **{"Ta-Ta": [_producto("Ta-Ta")], "ElDorado": [], "FarmaShop": _http_error(403)})
     salida = json.loads(asyncio.run(buscar_precios_para_chat("leche")))
@@ -351,7 +353,7 @@ if URL:
     from sqlalchemy import select
 
     from app.models.notificacion import Notificacion
-    from app.models.soporte import CadenaConFalla, CadenaConFallaPersona, DonaTinaConversacion
+    from app.models.soporte import CadenaConFalla, CadenaConFallaPersona, ConversacionDePrecios
     from test_tablero_agencia_api import Cliente, _persona, correr
 
 
@@ -395,8 +397,8 @@ def test_cuando_vuelve_a_andar_avisa_en_la_campanita_y_lleva_a_la_conversacion()
         conv_id = r["conversacion_id"]
         assert conv_id and "FarmaShop no respondió" in r["mensaje"]
         async with d.Sesion() as s:
-            conv = await s.get(DonaTinaConversacion, conv_id)
-            assert conv.pendientes == ["FarmaShop"] and conv.mensajes[-1]["rol"] == "tina"
+            conv = await s.get(ConversacionDePrecios, conv_id)
+            assert conv.pendientes == ["FarmaShop"] and conv.mensajes[-1]["rol"] == sc.ROL_VALENTINA
 
         # La plataforma la vuelve a probar: todavía no anda, sigue abierta y sin aviso.
         async with d.Sesion() as s:
@@ -412,9 +414,10 @@ def test_cuando_vuelve_a_andar_avisa_en_la_campanita_y_lleva_a_la_conversacion()
         aviso = avisos[0]
         assert aviso.origen_tipo == sc.ORIGEN and aviso.origen_ref == f"{conv_id}:FarmaShop"
         assert aviso.mail_pendiente is False
-        assert aviso.mensaje == "Se arregló FarmaShop: volvé a tu consulta «leche» y Doña Tina la completa."
+        assert aviso.mensaje == ("Bruno, del Escuadrón, arregló FarmaShop: volvé a tu consulta «leche» "
+                                 "y Valentina la completa.")
 
-        # Vuelve a la conversación (la pantalla repite la búsqueda con ella): Doña Tina completa.
+        # Vuelve a la conversación (la pantalla repite la búsqueda con ella): Valentina completa.
         async with d.Sesion() as s:
             r = await sc.al_terminar_la_busqueda(
                 s, user_id=ana.id, termino="leche", cadenas=["Ta-Ta", "FarmaShop"], encontradas=["Ta-Ta", "FarmaShop"],
@@ -422,7 +425,7 @@ def test_cuando_vuelve_a_andar_avisa_en_la_campanita_y_lleva_a_la_conversacion()
                 items_por_cadena={"Ta-Ta": 5, "FarmaShop": 12})
         assert r == {"conversacion_id": conv_id, "mensaje": "¡FarmaShop ya anda! Sumé 12 productos a la lista."}
         async with d.Sesion() as s:
-            assert (await s.get(DonaTinaConversacion, conv_id)).pendientes == []
+            assert (await s.get(ConversacionDePrecios, conv_id)).pendientes == []
     correr(prueba)
 
 
@@ -437,7 +440,7 @@ def test_una_busqueda_de_cualquiera_que_la_trae_bien_tambien_la_cierra():
             r = await sc.al_terminar_la_busqueda(
                 s, user_id=d.lucia.id, termino="arroz", cadenas=None, encontradas=["GDU"], contestaron=["GDU"],
                 fallas={}, conversacion_id=None, items_por_cadena={"GDU": 3})
-        assert r == {"conversacion_id": None, "mensaje": None}  # sin fallas, Doña Tina no interrumpe
+        assert r == {"conversacion_id": None, "mensaje": None}  # sin fallas, Valentina no interrumpe
         assert await _abiertas(d) == []
         async with d.Sesion() as s:
             aviso = (await s.execute(select(Notificacion).where(Notificacion.user_id == ana.id))).scalar_one()
@@ -498,9 +501,9 @@ def test_el_historial_es_de_cada_uno_y_tiene_tope():
         assert (await Cliente(d.http, sin_precios).get("/precios/ia/conversaciones")).status_code == 403
         # Un mensaje larguísimo se recorta, y la conversación guarda los últimos TOPE_MENSAJES.
         async with d.Sesion() as s:
-            c = await s.get(DonaTinaConversacion, lista[0]["id"])
+            c = await s.get(ConversacionDePrecios, lista[0]["id"])
             for i in range(sc.TOPE_MENSAJES + 5):
-                sc.sumar_mensaje(c, "tina", "x" * (sc.LARGO_DEL_MENSAJE + 10))
+                sc.sumar_mensaje(c, sc.ROL_VALENTINA, "x" * (sc.LARGO_DEL_MENSAJE + 10))
             await s.commit()
             await s.refresh(c)
             assert len(c.mensajes) == sc.TOPE_MENSAJES and len(c.mensajes[-1]["texto"]) == sc.LARGO_DEL_MENSAJE
@@ -508,8 +511,8 @@ def test_el_historial_es_de_cada_uno_y_tiene_tope():
 
 
 @_con_base
-def test_buscar_precios_dice_quien_no_respondio_y_dona_tina_lo_anota(monkeypatch):
-    from app.services import dona_tina_precios
+def test_buscar_precios_dice_quien_no_respondio_y_valentina_lo_anota(monkeypatch):
+    from app.services import precios_ia
 
     async def sin_ia_filtro(termino, items, db=None, user_id=None):
         return {"indices_mantener": list(range(len(items))), "conteo_por_marca": {}, "fallo_parcial": False}
@@ -517,8 +520,8 @@ def test_buscar_precios_dice_quien_no_respondio_y_dona_tina_lo_anota(monkeypatch
     async def sin_sinonimos(*_a, **_k):
         return []
 
-    monkeypatch.setattr(dona_tina_precios, "filtrar_relevancia_automatica", sin_ia_filtro)
-    monkeypatch.setattr(dona_tina_precios, "generar_sinonimos_busqueda", sin_sinonimos)
+    monkeypatch.setattr(precios_ia, "filtrar_relevancia_automatica", sin_ia_filtro)
+    monkeypatch.setattr(precios_ia, "generar_sinonimos_busqueda", sin_sinonimos)
     _tareas_falsas(monkeypatch, **{"Ta-Ta": [_producto("Ta-Ta")], "ElDorado": [], "FarmaShop": _http_error(403)})
 
     async def prueba(d):

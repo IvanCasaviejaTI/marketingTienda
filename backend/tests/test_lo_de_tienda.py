@@ -46,8 +46,8 @@ def test_la_migracion_saca_lo_de_tienda_de_los_roles_y_nada_mas():
     m = _migracion()
     assert (m.revision, m.down_revision) == ("0111", "0110")
     assert set(m.PERMISOS) == LO_DE_TIENDA and m.ROLES == ("Admin", "Usuario")
-    antes = ["precios.search", "precios.listas", "calendario.view", "precios.productos_ti", "ai.dona_tina"]
-    assert m.sin_lo_de_tienda(antes) == ["precios.search", "calendario.view", "ai.dona_tina"]
+    antes = ["precios.search", "precios.listas", "calendario.view", "precios.productos_ti", "ai.precios"]
+    assert m.sin_lo_de_tienda(antes) == ["precios.search", "calendario.view", "ai.precios"]
     assert m.sin_lo_de_tienda(None) == []
     # Para volver atrás: se agregan al final, sin repetir.
     assert m.con_lo_de_tienda(["precios.search"]) == ["precios.search", "precios.productos_ti", "precios.listas"]

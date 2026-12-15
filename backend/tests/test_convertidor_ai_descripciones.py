@@ -1,4 +1,4 @@
-"""Las descripciones de Tinín se piden a Claude en paralelo, no un chunk atrás
+"""Las descripciones de Lucía se piden a Claude en paralelo, no un chunk atrás
 de otro. Medido en producción el 16/10/2026: 20 productos tardan ~5 s y una
 tanda de 80 (4 chunks en serie) tardaba 20,4 s con la pantalla "cargando".
 

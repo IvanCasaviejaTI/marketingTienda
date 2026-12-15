@@ -4,10 +4,9 @@ import { useTranslation } from "react-i18next";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronDown, FileSpreadsheet, Loader2, Radio, SkipForward } from "lucide-react";
 import { clsx } from "clsx";
 import type { RrssFila, RrssGrupo, RrssImagen, RrssPagina, RrssValidacion } from "@/lib/api";
-import CatTiBadge from "./CatTiBadge";
-import { CatTiMascota } from "./CatTiMascota";
-import { BarraCatTi, FraseCatTi } from "./CatTiProgreso";
 import DescargarExcel from "./DescargarExcel";
+import RamiroBadge from "./RamiroBadge";
+import { BarraRamiro, FraseRamiro } from "./RamiroProgreso";
 import { diferenciar, ESTILO_ESTADO, etiquetaImagen, filasConProblema, ordenFormato } from "./rrssUtils";
 
 export interface ItemPendiente {
@@ -570,10 +569,10 @@ export default function ReviewStep({ validacion: v, pendientes, progreso, onRein
 
   return (
     <div className="space-y-4">
-      {/* ── Barra: CatTi + progreso + contadores ─────────────────────────── */}
+      {/* ── Barra: Ramiro + progreso + contadores ────────────────────────── */}
       <div className="card p-4 space-y-3">
         <div className="flex items-center gap-3 flex-wrap">
-          <CatTiBadge trabajando={enVivo} />
+          <RamiroBadge trabajando={enVivo} />
           <div className="flex-1 min-w-[14rem]">
             {pausada ? (
               <>
@@ -598,8 +597,8 @@ export default function ReviewStep({ validacion: v, pendientes, progreso, onRein
                     <span className="font-normal text-slate-500">{t("rrss.revisandoAhora", { count: enVuelo })}</span>
                   )}
                 </p>
-                <BarraCatTi hechas={pasosHechos} total={pasosTotales} enVivo={enVivo} />
-                <FraseCatTi paso={progreso.hechas} className="text-xs text-slate-500 dark:text-slate-400 mt-1.5" />
+                <BarraRamiro hechas={pasosHechos} total={pasosTotales} enVivo={enVivo} />
+                <FraseRamiro paso={progreso.hechas} className="text-xs text-slate-500 dark:text-slate-400 mt-1.5" />
               </>
             ) : (
               <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{t("rrss.terminado", { count: v.imagenes.length })}</p>
@@ -649,7 +648,7 @@ export default function ReviewStep({ validacion: v, pendientes, progreso, onRein
                 </span>
               )}
             </div>
-            {/* Qué entendió CatTi de la planilla. La planilla puede venir de
+            {/* Qué entendió Ramiro de la planilla. La planilla puede venir de
                 cualquier forma y qué columna es cada dato lo decide él: antes de
                 creerle a una sola corrección, la persona tiene que poder ver de
                 qué columna salió la descripción y de cuál los precios. */}
@@ -809,13 +808,13 @@ export default function ReviewStep({ validacion: v, pendientes, progreso, onRein
                   {t(fuenteEsPlanilla(v) ? "rrss.laPlanilla" : "rrss.elMailing")}
                 </p>
                 {/* Mientras esta placa se está revisando no hay nada de la
-                    fuente que mostrar todavía, así que el lugar lo ocupa CatTi
-                    con la lupa: es el momento exacto en el que está trabajando. */}
+                    fuente que mostrar todavía, así que el lugar lo ocupa
+                    Ramiro: es el momento exacto en el que está trabajando. */}
                 {pendienteActual.analizando ? (
                   <div className="flex flex-col items-center gap-2 py-6">
-                    <CatTiMascota size={72} trabajando />
+                    <RamiroBadge size={72} trabajando />
                     <p className="text-sm text-slate-500">{t("rrss.estado.analizando")}</p>
-                    <FraseCatTi className="text-xs text-slate-400 text-center" />
+                    <FraseRamiro className="text-xs text-slate-400 text-center" />
                   </div>
                 ) : (
                   <p className="text-sm text-slate-500">{t("rrss.enEspera")}</p>
@@ -824,9 +823,9 @@ export default function ReviewStep({ validacion: v, pendientes, progreso, onRein
             </div>
           ) : (
             <div className="card p-10 flex flex-col items-center justify-center gap-2 text-center">
-              <CatTiMascota size={88} trabajando />
+              <RamiroBadge size={88} trabajando />
               <p className="text-sm text-slate-500">{t("rrss.esperandoPrimera")}</p>
-              <FraseCatTi className="text-xs text-slate-400" />
+              <FraseRamiro className="text-xs text-slate-400" />
             </div>
           )}
         </main>

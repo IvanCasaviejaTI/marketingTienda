@@ -9,7 +9,7 @@ import {
   vistaCambiada, vistaFiltra, VISTA_DE_SIEMPRE, alternarCadena, cadenasDeLaLista, filtrosActivos, type CandidatoGemelo,
   type VistaRelaciones,
 } from './relacionados'
-import { pedidoDeGemelos, TOPE_INDICACIONES, veredicto } from './relacionados'
+import { pedidoDeGemelos, propuestosDescartados, TOPE_INDICACIONES, veredicto } from './relacionados'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -181,13 +181,13 @@ igual('sin precio en la sucursal', [
   igual('una fila por par, y la relación sin pares también; el suelto no', filas.length, 3)
   igual('el par con todo lo de Tienda y lo de la cadena', [filas[0]['Código'], filas[0]['Link Tienda'], filas[0]['Cadena'],
     filas[0]['Número en la cadena'], filas[0]['Cómo se relacionó'], filas[0]['Otra foto'], filas[0]['Coincidencia %']],
-    ['R-000005', 'https://tienda/.p?555646', 'Disco', '562373', 'Doña Tina con las fotos', 'sí', 78])
+    ['R-000005', 'https://tienda/.p?555646', 'Disco', '562373', 'Valentina con las fotos', 'sí', 78])
   igual('sin datos opcionales, vacío', [filas[1]['Cómo se relacionó'], filas[1]['Otra foto'], filas[1]['Foto cadena']], [null, null, null])
   igual('la relación sin pares, con el precio de oferta de Tienda', [filas[2]['Código'], filas[2]['Cadena'], filas[2]['Precio Tienda']],
     ['R-000006', null, 45])
 }
 
-// «Buscar gemelos» con indicaciones para Doña Tina (non food, 09/12/2026).
+// «Buscar gemelos» con indicaciones para Valentina (non food, 09/12/2026).
 {
   igual('el mismo producto: el pedido de siempre', pedidoDeGemelos('mismo', 'algo'), {})
   igual('sin modo: el pedido de siempre', pedidoDeGemelos(undefined, 'algo'), {})
@@ -205,7 +205,21 @@ igual('sin precio en la sucursal', [
     { tono: 'si', clave: 'precios.relacionados.esElMismo', por_que: null })
   igual('el mismo: con porqué si no es', veredicto({ ia: false, por_que: 'otro tamaño' }, 'mismo'),
     { tono: 'no', clave: 'precios.relacionados.noEsElMismo', por_que: 'otro tamaño' })
-  igual('sin Doña Tina, nada', veredicto({ ia: null, por_que: null }, 'equivalente'), null)
+  igual('sin Valentina, nada', veredicto({ ia: null, por_que: null }, 'equivalente'), null)
+}
+
+// Lo que la persona le corrige a Valentina al guardar (15/12/2026): los que
+// ella propuso y la persona destildó, para que lo revise en su rutina.
+{
+  const propuesto = candidato('Ta-Ta', 'Coca 2 L', { sugerido: true, ia: true, por_que: 'misma foto' })
+  const otroDeTata = candidato('Ta-Ta', 'Coca Zero 2 L', { ia: false })
+  const porLaFicha = candidato('Disco', 'Coca 2 L Disco', { sugerido: true, ia: null, como: 'ficha' })
+  const todos = [propuesto, otroDeTata, porLaFicha]
+  igual('si guarda lo que propuso, nada', propuestosDescartados(todos, elegidosIniciales(todos)), [])
+  igual('si lo destilda, va con lo que dijo ella',
+    propuestosDescartados(todos, new Set([claveCandidato(otroDeTata), claveCandidato(porLaFicha)])),
+    [{ tienda: 'Ta-Ta', nombre: 'Coca 2 L', sku: 'Coca 2 L', por_que: 'misma foto' }])
+  igual('lo que no propuso ella (la ficha) no cuenta', propuestosDescartados([porLaFicha], new Set()), [])
 }
 
 if (fallos) {

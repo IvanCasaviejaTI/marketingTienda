@@ -2,7 +2,7 @@
 cada placa leerla, emparejarla con su producto, compararla y armar los
 recortes que dejan ver cada diferencia sin abrir nada aparte.
 
-La fuente puede ser un MAILING (un PDF que CatTi mira y transcribe) o una
+La fuente puede ser un MAILING (un PDF que Ramiro mira y transcribe) o una
 PLANILLA (un .xlsx/.csv que se lee como datos, sin IA -- ver planilla.py). Las
 dos producen el MISMO dict, y de ahí para abajo el motor es uno solo.
 
@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 import anthropic
 from PIL import Image
 
-from app.services.rrss import catti, comparador, imagenes, planilla, reglas
+from app.services.rrss import comparador, imagenes, lectura_ia, planilla, reglas
 from app.services.rrss.hilos import en_hilo
 
 logger = logging.getLogger(__name__)
@@ -53,9 +53,9 @@ _ANCHO_RECORTE = 640
 # corta una letra no sirve para confirmar nada.
 _MARGEN_PRODUCTO = 0.04
 _MARGEN_CAMPO = 0.03
-# El ancho al que se le manda a CatTi el recorte del producto para RELEER el
+# El ancho al que se le manda a Ramiro el recorte del producto para RELEER el
 # mailing (ver `_releer_producto_del_mailing`). La página se guarda a 1600 px y
-# un producto ocupa un quinto de eso: el recorte sale de ~460 px y así CatTi
+# un producto ocupa un quinto de eso: el recorte sale de ~460 px y así Ramiro
 # leyó '$1.090' dos veces seguidas donde dice '$1090' (probado el 22/09/2026
 # sobre la Jarra INHAUS); AMPLIADO a 1000 o 1400 px leyó '$1090' las cuatro
 # veces. Ampliar no agrega información, pero el modelo lee mejor la letra chica
@@ -137,7 +137,7 @@ async def _preparar_mailing(datos: bytes, content_type: str, filename: str) -> M
     cortes: list[list[list[float]]] = []
     try:
         hojas = await en_hilo(imagenes.hojas_para_mirar, datos, content_type, filename)
-        cortes, ti, to = await catti.imposicion_del_mailing(hojas)
+        cortes, ti, to = await lectura_ia.imposicion_del_mailing(hojas)
         t_in += ti
         t_out += to
     except imagenes.ArchivoInvalido:
@@ -151,11 +151,11 @@ async def _preparar_mailing(datos: bytes, content_type: str, filename: str) -> M
     paginas = await en_hilo(
         lambda: imagenes.Carillas(
             imagenes.paginas_del_mailing(datos, content_type, filename, cortes or None)))
-    mailing, ti, to = await catti.leer_mailing(paginas)
+    mailing, ti, to = await lectura_ia.leer_mailing(paginas)
     t_in += ti
     t_out += to
     try:
-        ti, to = await catti.localizar_mailing(paginas, mailing)
+        ti, to = await lectura_ia.localizar_mailing(paginas, mailing)
         t_in += ti
         t_out += to
     except Exception:
@@ -174,15 +174,15 @@ async def _preparar_mailing(datos: bytes, content_type: str, filename: str) -> M
 async def preparar_planilla(datos: bytes, filename: str, hoja: str | int | None = None) -> MailingPreparado:
     """La misma fuente, leída de una planilla, en dos pasos.
 
-    1) CatTi mira la planilla y decide qué es cada columna (una llamada de
-       texto, ver catti.interpretar_planilla). La planilla puede venir de
+    1) Ramiro mira la planilla y decide qué es cada columna (una llamada de
+       texto, ver lectura_ia.interpretar_planilla). La planilla puede venir de
        cualquier forma -- pedido de Ivan del 22/09/2026, ver
        planilla.CAMPOS_DE_LA_PLANILLA -- y un listado real con la descripción en
        "NOMBRE ARTÍCULO" y la mecánica en "OFERTA" se rechazaba entero.
-    2) Los valores se leen de las celdas, tal cual, con lo que decidió CatTi.
+    2) Los valores se leen de las celdas, tal cual, con lo que decidió Ramiro.
        Sin IA: la planilla es dato exacto y el modelo no reescribe contenido.
 
-    Si CatTi no está disponible (sin clave, o la API caída) la planilla se lee
+    Si Ramiro no está disponible (sin clave, o la API caída) la planilla se lee
     por los NOMBRES de sus columnas, y se avisa: es peor que razonarla, pero
     un listado con los nombres de siempre se sigue pudiendo validar.
 
@@ -198,16 +198,16 @@ async def preparar_planilla(datos: bytes, filename: str, hoja: str | int | None 
     `pl.mailing`: los avisos no llegaban a ningún lado."""
     muestra = await en_hilo(planilla.muestra, datos, filename)
     try:
-        mapeo, t_in, t_out = await catti.interpretar_planilla(muestra["texto"])
+        mapeo, t_in, t_out = await lectura_ia.interpretar_planilla(muestra["texto"])
     except (RuntimeError, anthropic.APIError) as exc:
         # RuntimeError cubre "sin ANTHROPIC_API_KEY" y la LecturaFallida del
         # modelo; APIError, la API caída o saturada. En los dos casos hay una
         # forma peor pero útil de leer la planilla, y no hay por qué frenar la
         # validación entera.
-        logger.warning("rrss: CatTi no pudo interpretar la planilla %s, leo por nombres de columna: %s", filename, exc)
+        logger.warning("rrss: Ramiro no pudo interpretar la planilla %s, leo por nombres de columna: %s", filename, exc)
         pl = await en_hilo(planilla.leer, datos, filename, hoja)
         pl.mailing["planilla"]["avisos"].insert(0, (
-            "CatTi no pudo mirar la planilla en este momento, así que la leí por los nombres "
+            "Ramiro no pudo mirar la planilla en este momento, así que la leí por los nombres "
             "de las columnas. Revisá que la descripción y los precios hayan salido de la "
             "columna correcta."
         ))
@@ -285,7 +285,7 @@ async def validar_placa(
 
     try:
         t = time.perf_counter()
-        prep = await en_hilo(catti.preparar_placa, datos)
+        prep = await en_hilo(lectura_ia.preparar_placa, datos)
         tiempos["preparar"] = _ms(t)
     except imagenes.ArchivoInvalido as exc:
         return await _con_error(str(exc), tiempos, inicio)
@@ -295,7 +295,7 @@ async def validar_placa(
     paginas_relectura: list[Image.Image] = []
     try:
         t = time.perf_counter()
-        lectura, ti, to = await catti.leer_placa(prep)
+        lectura, ti, to = await lectura_ia.leer_placa(prep)
         t_in, t_out = t_in + ti, t_out + to
         tiempos["lectura"] = _ms(t)
 
@@ -306,7 +306,7 @@ async def validar_placa(
         # MISMO producto en el mailing. La pregunta a la lectura sola ("¿la foto
         # parece del producto?") fallaba al azar y dejaba un aviso; una foto de
         # otro producto es un error, y esta comparación lo dice estable (ver
-        # catti.comparar_fotos). Solo contra un mailing: una planilla no tiene
+        # lectura_ia.comparar_fotos). Solo contra un mailing: una planilla no tiene
         # fotos. Cuesta una llamada chica por placa.
         if (
             idx is not None and mailing.get("origen") != "planilla"
@@ -315,7 +315,7 @@ async def validar_placa(
         ):
             t = time.perf_counter()
             try:
-                fotos, ti, to = await catti.comparar_fotos(prep, mailing["productos"][idx]["recorte"])
+                fotos, ti, to = await lectura_ia.comparar_fotos(prep, mailing["productos"][idx]["recorte"])
                 t_in, t_out = t_in + ti, t_out + to
                 filas = comparador.con_comparacion_de_fotos(filas, fotos)
             except Exception:
@@ -339,7 +339,7 @@ async def validar_placa(
         # acusar a una placa de un error que fue de lectura es peor que no ver nada.
         if any(f["severidad"] == "error" and f["campo"] in comparador.CAMPOS_CONFIRMABLES for f in filas):
             t = time.perf_counter()
-            segunda, ti, to = await catti.leer_placa(prep)
+            segunda, ti, to = await lectura_ia.leer_placa(prep)
             t_in, t_out = t_in + ti, t_out + to
             filas = comparador.confirmar_con_segunda_lectura(filas, comparador.campos_leidos(segunda))
             tiempos["segunda_lectura"] = _ms(t)
@@ -368,7 +368,7 @@ async def validar_placa(
         if any(f["severidad"] in ("error", "aviso") and f["caja"] for f in filas):
             t = time.perf_counter()
             try:
-                cajas, ti, to = await catti.localizar_placa(datos, lectura)
+                cajas, ti, to = await lectura_ia.localizar_placa(datos, lectura)
                 t_in, t_out = t_in + ti, t_out + to
             except Exception:
                 logger.warning("rrss: no se pudo ubicar lo marcado en %s", nombre_archivo, exc_info=True)
@@ -389,7 +389,7 @@ async def validar_placa(
         else:
             for f in filas:
                 f["recorte_placa"] = f["recorte_mailing"] = None
-    except catti.LecturaFallida as exc:
+    except lectura_ia.LecturaFallida as exc:
         return await _con_error(str(exc), tiempos, inicio, datos, prep, formato, t_in, t_out)
     except Exception as exc:
         # RuntimeError de configuración (sin API key) o errores del API: se
@@ -463,7 +463,7 @@ async def _releer_producto_del_mailing(item: dict, paginas: list[Image.Image]) -
     if recorte is None:
         return None, 0, 0
     try:
-        return await catti.leer_producto_del_mailing(recorte)
+        return await lectura_ia.leer_producto_del_mailing(recorte)
     except Exception:
         # Es una confirmación, no la validación: si falla, la fila queda como
         # la dejó la primera lectura, y se registra.
@@ -472,7 +472,7 @@ async def _releer_producto_del_mailing(item: dict, paginas: list[Image.Image]) -
 
 
 async def _con_error(motivo: str, tiempos: dict, inicio: float, datos: bytes | None = None,
-                     prep: "catti.PlacaPreparada | None" = None, formato: str = "",
+                     prep: "lectura_ia.PlacaPreparada | None" = None, formato: str = "",
                      t_in: int = 0, t_out: int = 0) -> ResultadoPlaca:
     vista = None
     if datos is not None:

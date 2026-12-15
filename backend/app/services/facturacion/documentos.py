@@ -27,7 +27,7 @@ async def crear_documentos_y_extraer(
     soporta uso concurrente desde varias corutinas a la vez, así que la
     parte que sí toca la base nunca se paraleliza, solo la llamada a Claude.
 
-    Un PDF que DogTi no puede leer (borroso, no es una factura, error de
+    Un PDF que Valentina no puede leer (borroso, no es una factura, error de
     red) NUNCA tira el resto del lote abajo -- esa fila queda con
     extraction_error seteado, para que el usuario la complete a mano en la
     revisión, igual que si fuera la única factura de la carga."""
@@ -108,6 +108,62 @@ def confirmar_documento(db, documento: FacturacionDocumento, tipo: str, payload:
     db.add(registro)
     documento.status = "confirmado"
     return registro
+
+
+# Lo que Valentina lee de la factura y la persona puede corregir en la revisión
+# antes de confirmar (el tipo, lo leyó como «tipo_sugerido»). El concepto no:
+# es una descripción libre y cambiarlo no corrige una lectura.
+CAMPOS_LEIDOS = ("tipo", "proveedor_marca", "monto", "moneda", "fecha", "numero_factura",
+                 "vigencia_desde", "vigencia_hasta")
+_MONEDAS = {"$": "UYU", "$U": "UYU", "UYU": "UYU", "PESOS": "UYU",
+            "U$S": "USD", "US$": "USD", "U$D": "USD", "USD": "USD", "DOLARES": "USD", "DÓLARES": "USD"}
+
+
+def _comparable(campo: str, valor):
+    """El valor de un campo, como para comparar lo leído con lo confirmado: sin
+    espacios de más ni mayúsculas, la moneda por su código y el monto en número. Pura."""
+    if valor is None or (isinstance(valor, str) and not valor.strip()):
+        return None
+    if campo == "monto":
+        try:
+            return round(float(valor), 2)
+        except (TypeError, ValueError):
+            return None
+    if campo == "moneda":
+        texto = " ".join(str(valor).split()).upper()
+        return _MONEDAS.get(texto, texto)
+    if hasattr(valor, "isoformat"):
+        return valor.isoformat()[:10]
+    texto = " ".join(str(valor).split()).casefold()
+    return texto[:10] if campo in ("fecha", "vigencia_desde", "vigencia_hasta") else texto
+
+
+def _como_dato(valor):
+    """Para el detalle de la señal: fechas como texto, montos como número. Pura."""
+    if hasattr(valor, "isoformat"):
+        return valor.isoformat()
+    if isinstance(valor, (int, float)) or valor is None:
+        return valor
+    return str(valor)
+
+
+def campos_corregidos(extraccion: dict | None, confirmado: dict) -> dict:
+    """Los campos que la persona cambió de lo que leyó Valentina antes de
+    confirmar: {campo: {"leyo": ..., "quedo": ...}}. Solo los que ella leyó
+    (uno que dejó vacío y la persona completó no es una corrección). Vacío si
+    no leyó nada. Para su señal «factura_corregida» (app/services/agentes.py). Pura."""
+    if not extraccion:
+        return {}
+    leido = {**extraccion, "tipo": extraccion.get("tipo_sugerido")}
+    cambios: dict = {}
+    for campo in CAMPOS_LEIDOS:
+        antes = _comparable(campo, leido.get(campo))
+        if antes is None:
+            continue
+        despues = _comparable(campo, confirmado.get(campo))
+        if antes != despues:
+            cambios[campo] = {"leyo": _como_dato(leido.get(campo)), "quedo": _como_dato(confirmado.get(campo))}
+    return cambios
 
 
 def descartar_documento(documento: FacturacionDocumento) -> None:
@@ -273,7 +329,7 @@ async def obtener_dashboard(
     }
 
 
-_QUERY_LIMIT = 20  # tope de filas devueltas a DogTi por consulta -- el chat responde
+_QUERY_LIMIT = 20  # tope de filas devueltas a Valentina por consulta -- el chat responde
 # en prosa, no necesita (ni le conviene, por tokens) una lista larga; el total
 # agregado sí se calcula sobre TODAS las filas que matchean, no solo las que se listan.
 
@@ -282,7 +338,7 @@ async def buscar_movimientos_filtrados(
     db, proveedor: str | None = None, desde: str | None = None, hasta: str | None = None,
     tipo: str | None = None, cuenta_id: int | None = None,
 ) -> dict:
-    """Consulta de solo lectura para el chat de DogTi (ver dogti_agent.py) --
+    """Consulta de solo lectura para el chat de Finanzas (ver chat_finanzas.py) --
     nunca escribe nada. proveedor: substring, sin distinguir mayúsculas.
     desde/hasta: fechas YYYY-MM-DD, inclusive. tipo: "entrada" | "salida"."""
     filtros = []
@@ -332,7 +388,7 @@ def _canje_to_dict(c: FacturacionCanje) -> dict:
 
 async def buscar_canjes_filtrados(db, estado: str | None = None, cuenta_id: int | None = None) -> dict:
     """Ídem buscar_movimientos_filtrados pero sobre FacturacionCanje -- solo
-    lectura, para el chat de DogTi."""
+    lectura, para el chat de Finanzas."""
     filtros = []
     if estado in ("pendiente", "activo", "cerrado"):
         filtros.append(FacturacionCanje.estado == estado)

@@ -28,7 +28,7 @@ def _plata(n: float) -> str:
 
 
 # --------------------------------------------------------------------------
-# DogTi: facturas inventadas
+# Valentina en Finanzas: facturas inventadas
 # --------------------------------------------------------------------------
 # (id, proveedor (o [nombres válidos]), rut, numero, fecha visible, fecha ISO, símbolo, moneda,
 #  renglones, tipo, extra)
@@ -73,7 +73,7 @@ def _factura(id_, proveedor, rut, numero, fecha, fecha_iso, simbolo, moneda, ren
     from reportlab.lib.pagesizes import A4
     from reportlab.pdfgen import canvas
 
-    carpeta = AQUI / "dogti" / id_
+    carpeta = AQUI / "valentina_finanzas" / id_
     carpeta.mkdir(parents=True, exist_ok=True)
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
@@ -250,7 +250,7 @@ def _dictados() -> int:
 
 
 # --------------------------------------------------------------------------
-# Imágenes: piezas para el revisor y placas para CatTi
+# Imágenes: piezas para el revisor y placas para Ramiro
 # --------------------------------------------------------------------------
 LEGAL = "Válido del 28/11 al 30/11/2026 o hasta agotar stock. No acumulable con otras promociones."
 
@@ -384,7 +384,7 @@ PLACAS = [
 
 def _placas() -> int:
     for id_, dibujo, esperado in PLACAS:
-        carpeta = AQUI / "catti" / id_
+        carpeta = AQUI / "ramiro_rrss" / id_
         carpeta.mkdir(parents=True, exist_ok=True)
         _pieza(**{"titular": "OFERTA", "legal": LEGAL, **dibujo}).save(carpeta / "placa.png")
         _guardar_json(carpeta / "esperado.json", esperado)

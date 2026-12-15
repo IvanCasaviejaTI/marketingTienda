@@ -627,10 +627,10 @@ def _tools_para(user: User) -> list[dict]:
 
 
 async def _tool_buscar_precio(termino: str, current_user: User, db: AsyncSession) -> str:
-    """La misma búsqueda que usa Doña Tina en su chat: dice qué cadenas no
+    """La misma búsqueda que usa Valentina en el chat de Precios: dice qué cadenas no
     respondieron y por qué, y las deja anotadas para el Escuadrón (el aviso
     llega a la campanita cuando vuelven a andar)."""
-    from app.services.dona_tina_precios import buscar_precios_para_chat
+    from app.services.precios_ia import buscar_precios_para_chat
 
     return await buscar_precios_para_chat(termino, db, current_user.id, tope=60.0)
 

@@ -4,7 +4,7 @@ Inglesa contra el catálogo COMPLETO de cada cadena, sin buscar de a uno.
 Ivan (03/12/2026), sobre lo que pidió Santiago de pricing: «empezar ya
 directamente con los 53.000 productos que tenemos de tienda inglesa… y ya
 formar de una buena vez por todas las listas de monitoreo relacionadas». Y
-sobre cómo: «hace todo el cruce. Doña Tina solo con los dudosos».
+sobre cómo: «hace todo el cruce. Valentina solo con los dudosos».
 
 Los pasos, cada uno con lo del anterior en disco (así una prueba no rebaja
 nada):
@@ -23,13 +23,13 @@ poder relacionarlo con el SKU que tenemos de tienda inglesa». Lo que cambió:
 el código de barras de verdad de Ta-Ta (su catálogo, paso «codigos», ya
 dentro de «bajar»), lo que se contradice no es el mismo (tipo, sabor, uva,
 gas, grasa: relacionados.choques), el desempate por el nombre más parecido,
-la huella de la foto (paso «huellas»: confirma sin Doña Tina lo del mismo
+la huella de la foto (paso «huellas»: confirma sin Valentina lo del mismo
 código, tamaño y variante con la misma foto) y la ficha (paso «ficha»).
 
 El re-piloto (03/12/2026, 500 de food y groceries con stock, todo con
-Doña Tina y las fotos, sucursal de referencia de Montevideo): 71 % con al
+Valentina y las fotos, sucursal de referencia de Montevideo): 71 % con al
 menos una cadena (280 con las dos fotos, 77 solo «para revisar»), 1 error y
-2 dudosos en 60 revisadas a mano, US$ 3,18 de Doña Tina (el modelo de costo
+2 dudosos en 60 revisadas a mano, US$ 3,18 de Valentina (el modelo de costo
 dio 1 % de diferencia con lo real). Proyección de la corrida grande, con
 stock: food US$ 85, non-food estandarizado US$ 29, el resto US$ 10, marca
 propia US$ 2 (US$ 127, ~12 h); los 53.058, US$ 222 (~22 h). Cruzar los
@@ -53,15 +53,15 @@ propia US$ 2 (US$ 127, ~12 h); los 53.058, US$ 222 (~22 h). Cruzar los
    no comparar todo contra todo) y el puntaje de la pestaña
    (relacionados.puntaje). Cada producto y cadena queda «seguro», «dudoso» o
    «nada» (cruce_masivo.clasificar). Deja D/cruce.jsonl.
-3. **mirar**: Doña Tina SOLO con los dudosos, con las fotos lado a lado
-   (relacionados.mirar_con_dona_tina), hasta un tope de gasto y por tandas:
+3. **mirar**: Valentina SOLO con los dudosos, con las fotos lado a lado
+   (relacionados.mirar_con_valentina), hasta un tope de gasto y por tandas:
    food y groceries, non-food estandarizado, el resto y la marca propia al
    final (TANDAS); dice lo que costaría cada una y lo que costó. Deja
    D/ia.jsonl; si se corta, cambia el cruce o se vuelven a bajar las
    cadenas, retoma por candidato (cadena y número de producto).
 4. **propuestas**: junta las dos cosas en D/propuestas.jsonl: las relaciones
    propuestas (SKU de Tienda, cadena, id del producto en la cadena, link,
-   nombre, precio, puntaje y cómo: «ia» si Doña Tina dijo que sí con las dos
+   nombre, precio, puntaje y cómo: «ia» si Valentina dijo que sí con las dos
    fotos, «foto» si lo confirmó la huella, «revisar» si le faltó una). El
    código de barras nunca relaciona solo (Ivan, 03/12/2026). El archivo se
    carga en una lista desde la pestaña Relacionadas, «Cargar relaciones
@@ -96,7 +96,7 @@ log = logging.getLogger("relacionar_todo")
 # scrapeo ya no la mezcla con FarmaShop (cada una por su árbol), y sin ella sus
 # televisores y heladeras se perdían. DIMM, Stienda, Zona Tecno, AMV, Fama y
 # Estación Hogar (también enteras los lunes desde ese día) no van por defecto:
-# suman lo que cuesta la corrida con Doña Tina, y la ficha está en pausa hasta
+# suman lo que cuesta la corrida con Valentina, y la ficha está en pausa hasta
 # que Ivan la libere. Se piden con --cadenas. Super en Casa y Sodimac (del mismo
 # día), tampoco: Super en Casa, además, tiene un precio por local y acá va uno
 # solo por producto (habría que elegir su local de referencia).
@@ -126,7 +126,7 @@ REFERENCIA_GDU = {t: REFERENCIA_POR_DEFECTO[t] for t in MIEMBROS_DE_GDU}
 REFERENCIA_SUCURSAL = {t: REFERENCIA_POR_DEFECTO[t] for t in ("Ta-Ta", "ElDorado")}
 
 # El orden de la corrida grande, por tandas (Ivan, 03/12/2026). No queda nada
-# afuera: Doña Tina mira tanda por tanda y el log dice cuánto costó cada una.
+# afuera: Valentina mira tanda por tanda y el log dice cuánto costó cada una.
 #   1. food y groceries (Coca-Cola, arroz, galletitas, quesos, limpieza,
 #      perfumería): lo que usa el equipo de Santiago;
 #   2. non-food estandarizado: lo de fábrica, igual en cualquier cadena
@@ -142,7 +142,7 @@ SECCIONES_FOOD = {"Almacén", "Bebidas", "Frescos", "Congelados", "Limpieza", "P
 SECCIONES_ESTANDARIZADAS = {"Electro y Tecnología"}
 MARCAS_SIN_MARCA = {"", "otras", "otros", "sin marca", "generico", "generica"}
 
-# Lo que cuesta mirar un producto con Doña Tina (medido en los pilotos del
+# Lo que cuesta mirar un producto con Valentina (medido en los pilotos del
 # 03/12/2026, claude-sonnet-5 a US$ 2 / 10 por millón de tokens): lo fijo de
 # cada consulta más lo de cada candidato (su nombre y su foto).
 COSTO_POR_CONSULTA = 0.0019
@@ -452,10 +452,10 @@ def cruzar(carpeta: Path, muestra: int | None, todos: bool, skus: Path | None = 
     return 0
 
 
-# ── 3. Mirar (Doña Tina, solo los dudosos) ───────────────────────────────────
+# ── 3. Mirar (Valentina, solo los dudosos) ───────────────────────────────────
 
 def _dudosos(fila: dict, vistos: set, resueltos: set = frozenset()) -> list[dict]:
-    """Los candidatos dudosos de un producto que Doña Tina todavía no miró.
+    """Los candidatos dudosos de un producto que Valentina todavía no miró.
     Se reconocen por `ref` (cadena y número de producto), no por su lugar en
     el índice: así lo que ya miró sirve aunque se vuelvan a bajar las cadenas.
     Los de una cadena que ya quedó confirmada (`resueltos`: SKU y cadena; por
@@ -517,7 +517,7 @@ async def _mirar_uno(fila: dict, cat_por_sku: dict, vistos: set, resueltos: set 
         rel.miniatura_de(url_de_foto(p.foto, rel.FOTO_TI_PARA_IA), rel._UA_TIENDA) if p.foto else asyncio.sleep(0),
         *(rel.miniatura_para_ver(link) for link in links),
     )
-    veredictos, usage = await rel.mirar_con_dona_tina(ti, fotos[0], dudosos, list(fotos[1:]))
+    veredictos, usage = await rel.mirar_con_valentina(ti, fotos[0], dudosos, list(fotos[1:]))
     return {
         "sku": fila["sku"],
         "veredictos": [
@@ -540,7 +540,7 @@ def _gasto(r: dict) -> float:
 
 async def _mirar(carpeta: Path, tope_usd: float, paralelo: int, tandas: list[int] | None = None,
                  solo_estimar: bool = False) -> int:
-    """Doña Tina con los dudosos, tanda por tanda (TANDAS), hasta el tope.
+    """Valentina con los dudosos, tanda por tanda (TANDAS), hasta el tope.
     Antes dice lo que costaría cada tanda; al terminar cada una, lo que costó."""
     filas = [json.loads(l) for l in (carpeta / "cruce.jsonl").open(encoding="utf-8")]
     # Se retoma por candidato: si el cruce cambió (otra regla), solo se mira
@@ -588,17 +588,17 @@ async def _mirar(carpeta: Path, tope_usd: float, paralelo: int, tandas: list[int
             log.info("tanda %d (%s): US$ %.3f", t, TANDAS[t], gastado - al_empezar)
             if gastado >= tope_usd:
                 break
-    log.info("Doña Tina: US$ %.3f en %.0f s", gastado, time.time() - t0)
+    log.info("Valentina: US$ %.3f en %.0f s", gastado, time.time() - t0)
     return 0
 
 
-# ── 3a. La huella de la foto (antes de Doña Tina, sin gastar) ────────────────
+# ── 3a. La huella de la foto (antes de Valentina, sin gastar) ────────────────
 
 async def _huella_uno(fila: dict, cat_por_sku: dict, vistos: set, resueltos: set) -> dict | None:
     """Los candidatos de un producto que se pueden confirmar con la huella
     (cruce_masivo.se_confirma_con_huella): baja la foto de Tienda y la de cada
     uno, y devuelve lo que confirmó, como un veredicto más de ia.jsonl (sin
-    costo). Lo que no confirma queda para Doña Tina."""
+    costo). Lo que no confirma queda para Valentina."""
     import cruce_masivo as cm
     from app.services import relacionados as rel
     from app.services.productos_ti import url_de_foto
@@ -624,7 +624,7 @@ async def _huella_uno(fila: dict, cat_por_sku: dict, vistos: set, resueltos: set
 
 
 async def _huellas(carpeta: Path, paralelo: int) -> int:
-    """Confirma con la huella de la foto lo que se puede, antes de Doña Tina,
+    """Confirma con la huella de la foto lo que se puede, antes de Valentina,
     y lo deja en ia.jsonl (sin costo): así «mirar» no lo paga."""
     import cruce_masivo as cm
 
@@ -658,12 +658,12 @@ async def _huellas(carpeta: Path, paralelo: int) -> int:
             if (i // paralelo) % 50 == 0:
                 log.info("  … %s de %s, %s confirmados con la huella (%.0f s)", f"{min(i + paralelo, len(pendientes)):,}",
                          f"{len(pendientes):,}", f"{confirmados:,}", time.time() - t0)
-    log.info("huellas: %s candidatos confirmados sin Doña Tina en %.0f s", f"{confirmados:,}", time.time() - t0)
+    log.info("huellas: %s candidatos confirmados sin Valentina en %.0f s", f"{confirmados:,}", time.time() - t0)
     return 0
 
 
 def propuestas(carpeta: Path) -> int:
-    """Junta el cruce y lo que dijo Doña Tina en las relaciones propuestas."""
+    """Junta el cruce y lo que dijo Valentina en las relaciones propuestas."""
     import cruce_masivo as cm
 
     ia: dict[str, dict] = {}
@@ -698,7 +698,7 @@ COLUMNAS_FICHA = ["GDU", "Ta-Ta", "ElDorado", "FarmaShop", "Botiga", "Pigalle", 
                   "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino"]
 TITULO_COLUMNA = {"GDU": "GDU (Disco, Devoto, Géant)", "ElDorado": "El Dorado",
                   "SanRoque": "San Roque", "ElClon": "El Clon"}
-COMO_SE_CONFIRMO = {"ia": "Doña Tina con las fotos", "foto": "Mismo código y misma foto",
+COMO_SE_CONFIRMO = {"ia": "Valentina con las fotos", "foto": "Mismo código y misma foto",
                     "revisar": "Para revisar", "a_mano": "A mano", "codigo": "Por código"}
 
 

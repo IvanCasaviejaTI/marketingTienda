@@ -5,7 +5,7 @@ Los casos son los errores de verdad de la medición del 07/12/2026 (la crema
 de leche que se confundía con el dulce de leche, la Schofferhofer de pomelo
 con la de piña…): lo que se contradice no puede ser el mismo producto; con el
 mismo puntaje gana el nombre más parecido; el código de barras de verdad de
-Ta-Ta; la huella de la foto, que confirma sin Doña Tina; y la ficha que sale
+Ta-Ta; la huella de la foto, que confirma sin Valentina; y la ficha que sale
 de la corrida (ficha.xlsx y ficha.jsonl). Nada sale a internet.
 """
 import io
@@ -45,7 +45,7 @@ def test_si_choca_no_es_la_misma_variante():
     otro = {"nombre": "Dulce De Leche Colonial 500 G", "marca": "Colonial", "precio": 118}
     detalle = r.puntaje(ti, otro)["detalle"]
     assert detalle["choca"] == ["tipo"] and detalle["variante"] is False
-    # Y no llega a Doña Tina como el mismo.
+    # Y no llega a Valentina como el mismo.
     assert cm._distintos("Crema de Leche COLONIAL 500 g", "Dulce De Leche Colonial 500 G")
 
 

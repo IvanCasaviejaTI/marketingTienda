@@ -1,8 +1,8 @@
-"""Fija cómo ve Tinín los precios al unificar categorías.
+"""Fija cómo ve Lucía los precios al unificar categorías.
 
 Un grupo unificado imprime UN cartel para varios SKU: una descripción y un
 precio. Si dos miembros no están al mismo precio, ese cartel miente para
-alguno. La decisión es de Tinín -- acá se fija que le llegue lo que necesita
+alguno. La decisión es de Lucía -- acá se fija que le llegue lo que necesita
 para tomarla bien.
 
 El punto fino: en toda la plataforma el precio viaja partido en dos columnas
@@ -44,7 +44,7 @@ def test_un_decimal_de_un_digito_se_completa():
 
 def test_lo_que_no_es_un_precio_pasa_tal_cual():
     # Una mecánica escrita en la celda no es un precio, pero es lo que hay en
-    # esa fila y Tinín tiene que verlo igual.
+    # esa fila y Lucía tiene que verlo igual.
     assert _monto("2x1", "") == "2x1"
 
 
@@ -54,7 +54,7 @@ def test_sin_precio_no_inventa_un_cero():
 
 
 # ---------------------------------------------------------------------------
-# La línea que efectivamente lee Tinín
+# La línea que efectivamente lee Lucía
 # ---------------------------------------------------------------------------
 
 def _fila(**extra):
@@ -98,7 +98,7 @@ def test_dolares_se_ven_como_dolares():
 
 
 def test_el_prompt_le_muestra_el_precio_de_cada_producto():
-    # Sin esto Tinin agrupa a ciegas: hasta 09/2026 solo recibia el nombre.
+    # Sin esto Lucía agrupa a ciegas: hasta 09/2026 solo recibia el nombre.
     prompt = _build_unify_prompt([
         _fila(),
         _fila(row_id=2, codigo="1002", nombreArticulo="SALSA TIPTREE BROWN",
@@ -110,7 +110,7 @@ def test_el_prompt_le_muestra_el_precio_de_cada_producto():
 
 
 def test_la_regla_del_precio_esta_en_las_instrucciones():
-    # La decision es de Tinin, asi que la regla tiene que estar escrita donde
+    # La decision es de Lucía, asi que la regla tiene que estar escrita donde
     # la lee, no en un filtro posterior.
     assert "$276,75 NO es $276" in _UNIFY_SYSTEM_PROMPT
     assert "centavos" in _UNIFY_SYSTEM_PROMPT

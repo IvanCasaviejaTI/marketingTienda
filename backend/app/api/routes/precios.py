@@ -3,19 +3,20 @@ precios.py — búsqueda EN VIVO de precios de supermercados uruguayos.
 
   GET  /precios/buscar-vivo        — búsqueda sincrónica (no SSE)
   GET  /precios/buscar-vivo-stream — búsqueda SSE cadena por cadena
-  POST /precios/ia/consultar       — Doña Tina responde preguntas o filtra resultados por lenguaje natural
-  POST /precios/ia/reporte         — Doña Tina genera un reporte escrito del gráfico
+  POST /precios/ia/consultar       — Valentina responde preguntas o filtra resultados por lenguaje natural
+  POST /precios/ia/reporte         — Valentina escribe un reporte del gráfico
   GET  /precios/cotizacion-dolar   — cotización BROU del día, para convertir el gráfico entre UYU/USD
   POST /precios/mismo-producto     — «Solo este producto»: el elegido en todas las cadenas elegidas
   POST /precios/equivalente-ti     — «Comparar con Tienda Inglesa»: el mismo producto en nuestro catálogo
-  GET  /precios/ia/conversaciones  — el historial del chat de Doña Tina de quien entra
+  GET  /precios/ia/conversaciones  — el historial del chat con Valentina de quien entra
   GET  /precios/ia/conversaciones/{id} — una conversación, para volver a ella
 
-Doña Tina como soporte (Ivan, 03/12/2026): cada cadena dice cómo le fue
+Valentina como soporte (Ivan, 03/12/2026): cada cadena dice cómo le fue
 (trajo productos, no lo tiene, o no respondió y por qué); las que no
-respondieron se anotan para el Escuadrón y, cuando vuelven a andar, la
-campanita lleva a la persona de vuelta a su conversación, donde Doña Tina
-completa lo que faltaba (app/services/soporte_cadenas.py).
+respondieron se anotan para el Escuadrón (Bruno las arregla) y, cuando
+vuelven a andar, la campanita lleva a la persona de vuelta a su
+conversación, donde Valentina completa lo que faltaba
+(app/services/soporte_cadenas.py).
 """
 
 import logging
@@ -169,7 +170,7 @@ async def buscar_vivo_stream(
     ),
     conversacion: Optional[int] = Query(
         None,
-        description="La conversación de Doña Tina desde la que se repite la búsqueda (al volver por el aviso de la campanita): lo que estaba pendiente se completa ahí.",
+        description="La conversación con Valentina desde la que se repite la búsqueda (al volver por el aviso de la campanita): lo que estaba pendiente se completa ahí.",
     ),
     current_user: User = Depends(require_permission("precios.search")),
     db: AsyncSession = Depends(get_db),
@@ -180,7 +181,7 @@ async def buscar_vivo_stream(
     cadena termine.
 
     Al margen de esa transmisión progresiva por cadena, el resultado FINAL que se
-    marca como relevante para el frontend pasa por dos pasadas de Doña Tina una vez
+    marca como relevante para el frontend pasa por dos pasadas de Valentina una vez
     que terminaron TODAS las cadenas con el término original:
       1) generar_sinonimos_busqueda + un reintento SOLO en las cadenas que no
          encontraron nada -- score_match no puede arreglar que "perfume" no
@@ -195,7 +196,7 @@ async def buscar_vivo_stream(
 
     Cada cadena dice cómo le fue: con productos, sin productos (no lo tiene) o
     con `falla` (no respondió, y por qué). El evento final trae las que no
-    respondieron, la conversación de Doña Tina donde quedó anotado y lo que
+    respondieron, la conversación con Valentina donde quedó anotado y lo que
     ella dice (ver soporte_cadenas.al_terminar_la_busqueda)."""
     # Se loguea la intención de búsqueda ACA, antes de cualquier ramificación
     # (barcode/stream normal/corte de conexión) -- viaja en el commit
@@ -207,7 +208,7 @@ async def buscar_vivo_stream(
     ))
     import asyncio, json, threading
     from app.services.scraper.live_search import buscar_todas_streaming_cached, _DATA_DIR, _CADENAS_DEFAULT, _CADENAS_TODAS
-    from app.services.dona_tina_precios import filtrar_relevancia_automatica, generar_sinonimos_busqueda
+    from app.services.precios_ia import filtrar_relevancia_automatica, generar_sinonimos_busqueda
 
     # Filtramos contra la lista real de cadenas soportadas — así un valor
     # desconocido o vacío nunca rompe la búsqueda, simplemente se ignora.
@@ -263,7 +264,7 @@ async def buscar_vivo_stream(
                         payload["_falla"] = falla  # para generate(); no viaja
                     # Se manda el dict crudo (no pre-serializado) -- generate() necesita
                     # los items en Python para acumularlos y correr el filtro final de
-                    # Doña Tina antes de mandar el evento "done".
+                    # Valentina antes de mandar el evento "done".
                     loop.call_soon_threadsafe(queue.put_nowait, payload)
                     logger.info("buscar_vivo_stream: %s OK — %d items para '%s'", cadena, len(items), q)
                 except Exception as chain_exc:
@@ -287,7 +288,7 @@ async def buscar_vivo_stream(
         # during the 20-30s gap while El Dorado / Ta-Ta are resolving timeouts.
         deadline = loop.time() + 120.0
         items_totales: list[dict] = []
-        # Cómo le fue a cada cadena (para Doña Tina y el Escuadrón).
+        # Cómo le fue a cada cadena (para Valentina y el Escuadrón).
         fallas: dict = {}
         contestaron: list[str] = []
         items_por_cadena: dict[str, int] = {}
@@ -346,7 +347,7 @@ async def buscar_vivo_stream(
                         for extra in await asyncio.gather(*(_buscar_sinonimo(s) for s in sinonimos)):
                             items_totales.extend(extra)
 
-                # Con el conjunto ya ensanchado, Doña Tina revisa la relevancia real
+                # Con el conjunto ya ensanchado, Valentina revisa la relevancia real
                 # (no cadena por cadena: la decisión de si "Refrigerador JAMES"
                 # corresponde a una búsqueda de lavarropas es la misma sin importar
                 # de qué sitio vino). Fail-open: si la IA falla, se manda todo sin
@@ -359,11 +360,11 @@ async def buscar_vivo_stream(
                     conteo_por_marca = filtro["conteo_por_marca"]
                     fallo_parcial = filtro["fallo_parcial"]
                 except Exception as exc:
-                    logger.error("buscar_vivo_stream: fallo el filtro de Doña Tina para '%s' — %s", q, exc, exc_info=True)
+                    logger.error("buscar_vivo_stream: fallo el filtro de Valentina para '%s' — %s", q, exc, exc_info=True)
                     items_filtrados = items_totales
                     conteo_por_marca = {}
                     fallo_parcial = True
-                # Doña Tina como soporte: anota las que no respondieron, cierra las
+                # Valentina como soporte: anota las que no respondieron, cierra las
                 # que volvieron a andar y, si hace falta, lo dice en su chat.
                 # Nunca rompe la búsqueda.
                 soporte = {"conversacion_id": conversacion, "mensaje": None}
@@ -387,6 +388,7 @@ async def buscar_vivo_stream(
                     "fallo_parcial": fallo_parcial,
                     "no_respondieron": _no_respondieron(fallas),
                     "conversacion_id": soporte.get("conversacion_id"),
+                    # «mensaje_tina»: el nombre de antes de Valentina (lo lee el front).
                     "mensaje_tina": soporte.get("mensaje"),
                 }) + "\n\n"
                 break
@@ -407,7 +409,7 @@ async def buscar_vivo_stream(
 
 
 # ---------------------------------------------------------------------------
-# Doña Tina + IA sobre los resultados — stateless, no persiste nada ni dispara
+# Valentina + IA sobre los resultados — stateless, no persiste nada ni dispara
 # scraping. Opera sobre los items que el frontend ya trajo con la búsqueda en
 # vivo de ese momento.
 # ---------------------------------------------------------------------------
@@ -440,26 +442,26 @@ class ReporteRequest(BaseModel):
 async def ia_consultar(
     request: Request,
     payload: ConsultarRequest,
-    current_user: User = Depends(require_permission("ai.dona_tina")),
+    current_user: User = Depends(require_permission("ai.precios")),
     db: AsyncSession = Depends(get_db),
 ):
-    """Lo que la persona le escribe a Doña Tina. Queda guardado en su
+    """Lo que la persona le escribe a Valentina. Queda guardado en su
     conversación (la que venía o una nueva). Si en esa conversación quedaron
-    cadenas sin responder y ya andan, Doña Tina las vuelve a buscar ahí mismo y
+    cadenas sin responder y ya andan, Valentina las vuelve a buscar ahí mismo y
     devuelve lo que encontró (`items_nuevos`) antes de contestar."""
     from app.services import soporte_cadenas
-    from app.services.dona_tina_precios import responder_consulta
+    from app.services.precios_ia import responder_consulta
 
     conv = await soporte_cadenas.conversacion_de(db, current_user.id, payload.conversacion_id)
     if conv is None:
         conv = await soporte_cadenas.nueva_conversacion(db, current_user.id, payload.termino, payload.cadenas)
-    soporte_cadenas.sumar_mensaje(conv, "persona", payload.mensaje)
+    soporte_cadenas.sumar_mensaje(conv, soporte_cadenas.ROL_PERSONA, payload.mensaje)
 
     completado, items_nuevos, completadas = await _completar_lo_pendiente(db, conv, current_user.id)
 
     if not payload.items and not items_nuevos:
         respuesta = completado or "No hay productos para analizar todavía."
-        soporte_cadenas.sumar_mensaje(conv, "tina", respuesta)
+        soporte_cadenas.sumar_mensaje(conv, soporte_cadenas.ROL_VALENTINA, respuesta)
         await db.commit()
         return {"tipo": "respuesta", "mantener": None, "respuesta": respuesta,
                 "conversacion_id": conv.id, "items_nuevos": [], "completadas": completadas,
@@ -472,7 +474,7 @@ async def ia_consultar(
     try:
         resultado = await responder_consulta(
             payload.termino, items, payload.mensaje, db, current_user.id,
-            contexto=await soporte_cadenas.contexto_para_tina(db, conv), conversacion_id=conv.id,
+            contexto=await soporte_cadenas.contexto_para_valentina(db, conv), conversacion_id=conv.id,
         )
     except Exception as exc:
         logger.error("ia_consultar: error para '%s' — %s", payload.termino, exc, exc_info=True)
@@ -481,7 +483,7 @@ async def ia_consultar(
 
     if completado:
         resultado["respuesta"] = f"{completado}\n\n{resultado['respuesta']}"
-    soporte_cadenas.sumar_mensaje(conv, "tina", resultado["respuesta"])
+    soporte_cadenas.sumar_mensaje(conv, soporte_cadenas.ROL_VALENTINA, resultado["respuesta"])
     await db.commit()
     usage_items = resultado.pop("usage_items", [])
     resultado["usage"] = resumir_usage(usage_items)
@@ -493,7 +495,7 @@ async def ia_consultar(
 
 async def _completar_lo_pendiente(db, conv, user_id: int) -> tuple[str, list[dict], list[str]]:
     """Si la conversación tiene cadenas pendientes que ya no están caídas, las
-    vuelve a buscar con lo que se buscaba y devuelve (lo que dice Doña Tina,
+    vuelve a buscar con lo que se buscaba y devuelve (lo que dice Valentina,
     los productos nuevos, las cadenas que se completaron). Lo que siga sin
     andar queda pendiente."""
     import asyncio
@@ -520,7 +522,7 @@ async def _completar_lo_pendiente(db, conv, user_id: int) -> tuple[str, list[dic
     conv.pendientes = [c for c in pendientes if c not in resultados]
     # El mismo filtro de relevancia que el resto de la lista (fail-open).
     try:
-        from app.services.dona_tina_precios import filtrar_relevancia_automatica
+        from app.services.precios_ia import filtrar_relevancia_automatica
 
         todos = [(c, it) for c, v in items.items() for it in v]
         if todos:
@@ -542,7 +544,7 @@ async def ia_conversaciones(
     current_user: User = Depends(require_permission("precios.search")),
     db: AsyncSession = Depends(get_db),
 ):
-    """El historial de Doña Tina de quien entra (solo lo suyo), lo más nuevo primero."""
+    """El historial del chat con Valentina de quien entra (solo lo suyo), lo más nuevo primero."""
     from app.services import soporte_cadenas
 
     return {"conversaciones": [soporte_cadenas.como_json(c, completa=False)
@@ -555,7 +557,7 @@ async def ia_conversacion(
     current_user: User = Depends(require_permission("precios.search")),
     db: AsyncSession = Depends(get_db),
 ):
-    """Una conversación de Doña Tina, para volver a ella (la de otra persona da 404)."""
+    """Una conversación con Valentina, para volver a ella (la de otra persona da 404)."""
     from app.services import soporte_cadenas
 
     conv = await soporte_cadenas.conversacion_de(db, current_user.id, conversacion_id)
@@ -569,13 +571,13 @@ async def ia_conversacion(
 async def ia_reporte(
     request: Request,
     payload: ReporteRequest,
-    current_user: User = Depends(require_permission("ai.dona_tina")),
+    current_user: User = Depends(require_permission("ai.precios")),
     db: AsyncSession = Depends(get_db),
 ):
     if not payload.items:
         raise HTTPException(status_code=400, detail="No hay productos seleccionados para el reporte")
 
-    from app.services.dona_tina_precios import generar_reporte
+    from app.services.precios_ia import generar_reporte
 
     try:
         reporte, usage_items = await generar_reporte(
@@ -612,8 +614,8 @@ async def cotizacion_dolar(
 # ---------------------------------------------------------------------------
 # «Solo este producto» y «Comparar con Tienda Inglesa» (Ivan, 03/12/2026).
 # Ver app/services/mismo_producto.py. «Solo este producto» pide poder buscar
-# precios; «Comparar con Tienda» además el de los productos de Tienda. Doña
-# Tina (la IA) se usa solo si la persona además tiene ai.dona_tina. Sin ese
+# precios; «Comparar con Tienda» además el de los productos de Tienda.
+# Valentina (la IA) se usa solo si la persona además tiene ai.precios. Sin ese
 # permiso igual anda, por código de barras y por código de modelo.
 # ---------------------------------------------------------------------------
 
@@ -686,7 +688,7 @@ async def mismo_producto(
             payload.producto.model_dump(),
             [c.model_dump() for c in payload.candidatos],
             cadenas,
-            usar_ia=puede_tener(current_user, "ai.dona_tina"),
+            usar_ia=puede_tener(current_user, "ai.precios"),
             buscar=_buscar_en_cadenas,
             db=db, user_id=current_user.id,
         )
@@ -726,7 +728,7 @@ async def equivalente_ti(
     try:
         resultado = await buscar_equivalente(
             cat, payload.nombre, payload.marca, payload.codigos,
-            usar_ia=puede_tener(current_user, "ai.dona_tina"),
+            usar_ia=puede_tener(current_user, "ai.precios"),
             db=db, user_id=current_user.id,
         )
     except Exception as exc:

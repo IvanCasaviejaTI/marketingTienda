@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.routes import auth, connections, metrics, analytics, sfmc, tools, chat, cenefas_v2, cenefas_convertidor, admin, precios, redexpres, watchlist, facturacion, rrss, calendario, mi_agenda, colocacion, ia_brief, entregas, revision_ia, adjuntos, guia, clientes_vip, escuadron, productos_ti, relacionados, soporte, packaging, fichas, campanas, precios_semana, mi_competencia
+from app.api.routes import auth, connections, metrics, analytics, sfmc, tools, chat, cenefas_v2, cenefas_convertidor, admin, precios, redexpres, watchlist, facturacion, rrss, calendario, mi_agenda, colocacion, ia_brief, entregas, revision_ia, adjuntos, guia, clientes_vip, escuadron, productos_ti, relacionados, soporte, packaging, fichas, campanas, precios_semana, mi_competencia, agentes
 
 router = APIRouter()
 router.include_router(auth.router)
@@ -35,3 +35,4 @@ router.include_router(packaging.router)
 router.include_router(campanas.router)
 router.include_router(precios_semana.router)
 router.include_router(mi_competencia.router)
+router.include_router(agentes.router)

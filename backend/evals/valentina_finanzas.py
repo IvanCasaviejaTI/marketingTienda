@@ -1,4 +1,4 @@
-"""Eval de DogTi, el lector de facturas (app/services/facturacion/extraccion.py).
+"""Eval de Valentina leyendo facturas en Finanzas (app/services/facturacion/extraccion.py).
 
 Un caso es una carpeta con `factura.pdf` y `esperado.json` (los valores
 correctos; un campo que no va, null). Se mide el acierto campo por campo.

@@ -201,9 +201,9 @@ _RE_CLAVE_PLURAL = re.compile(r"^\d+(?:\s*[-/]\s*\d+)+$")
 async def upsert_sku_descripcion(db: AsyncSession, sku: str, descripcion: str, user_id: int) -> str:
     """Upsert vía ON CONFLICT DO UPDATE — evita una condición de carrera real
     si dos personas completan el mismo SKU sin match al mismo tiempo.
-    Compartido entre el PATCH manual del Convertidor y la tool de Tinín, para
+    Compartido entre el PATCH manual del Convertidor y la tool del chat de Lucía, para
     no duplicar el statement en dos lugares. No commitea — el caller decide
-    cuándo (el PATCH lo hace solo, Tinín puede encadenar varias llamadas en
+    cuándo (el PATCH lo hace solo, Lucía puede encadenar varias llamadas en
     un mismo turno de tool-use antes de commitear una vez)."""
     sku_norm = normalize_sku(sku)
     if not sku_norm:
@@ -948,10 +948,10 @@ async def parse_input_excel(
     Columnas no reconocidas por _INPUT_ALIASES se resuelven en dos pasos más
     antes de darse por ignoradas -- para CUALQUIERA de los campos, no solo
     fechaInicio/fechaFin como fue al principio: primero
-    contra ConvertidorHeaderAlias (headers que Tinín ya clasificó en un import
+    contra ConvertidorHeaderAlias (headers que Lucía ya clasificó en un import
     anterior — nunca vuelve a gastar una llamada a IA en el mismo nombre de
     columna dos veces), y si sigue sin match y allow_ai=True (el caller decide
-    esto según el permiso ai.tinin del usuario), se le pide a Tinín que
+    esto según el permiso ai.cenefas del usuario), se le pide a Lucía que
     clasifique las columnas no reconocidas cuyos valores de muestra ya
     parsean como fecha real (ver resolve_date_columns_with_ai en
     convertidor_ai.py) — nunca se le pregunta por columnas que no tienen
@@ -984,7 +984,7 @@ async def parse_input_excel(
     exactamente igual que siempre.
 
     Devuelve (filas, learned_aliases_count, headers, juntado) --
-    learned_aliases_count es cuántos headers nuevos aprendió Tinín en esta
+    learned_aliases_count es cuántos headers nuevos aprendió Lucía en esta
     llamada, para que el caller sepa si hace falta commitear; headers son los
     nombres crudos de la fila de encabezados, para poder re-abrir la pantalla de
     mapeo; juntado es el resumen del formato largo, todo en cero cuando no lo
@@ -1051,8 +1051,8 @@ async def parse_input_excel(
     for col_idx, cell_val in enumerate(header_row):
         # `sucursal` y `stock` no llegan acá porque _INPUT_ALIASES las
         # reconoce, y esa es media razón de ser de esos dos alias: una columna
-        # que queda como "no reconocida" se lleva una llamada a Tinín al pedo y
-        # --mucho peor-- lo que Tinín conteste se guarda en
+        # que queda como "no reconocida" se lleva una llamada a Lucía al pedo y
+        # --mucho peor-- lo que Lucía conteste se guarda en
         # ConvertidorHeaderAlias, que es un cache global y permanente. Un alias
         # falso ahí ("sucursal" -> fechaInicio) no se desaprende solo y se lo
         # come todo import futuro que traiga esa columna.
@@ -1089,7 +1089,7 @@ async def parse_input_excel(
             # Al menos dos valores de muestra parseando como fecha real -- uno
             # solo puede ser casualidad (un texto que por azar matchea un
             # formato de fecha), dos ya es señal sólida de que la columna
-            # entera es de fechas y vale la pena preguntarle a Tinín cuál es.
+            # entera es de fechas y vale la pena preguntarle a Lucía cuál es.
             if len(muestras) >= 2:
                 candidates.append({
                     "header_norm": header_norm,
@@ -1316,7 +1316,7 @@ def _es_fiambre_por_kg(comprador: str, nombreArticulo: str, descripcion: str, de
 # ---------------------------------------------------------------------------
 #
 # "MORCILLA DULCE DON JOAQUIN", "MUZZA NATURALACT", "PANCETA AHUMADA VILLA
-# MARGARITA": ninguno de los tres trae la unidad en el nombre. Tinín tiene
+# MARGARITA": ninguno de los tres trae la unidad en el nombre. Lucía tiene
 # PROHIBIDO inventar datos que no estén en la fuente (ver _STYLE_RULES en
 # convertidor_ai.py), así que hacía lo correcto -- escribir la descripción sin
 # gramaje -- y el cartel salía sin decir por cuánto se cobra. No era un problema
@@ -1368,7 +1368,7 @@ def _unidad_de_venta(comprador: str, nombreArticulo: str, descripcion: str,
     """Con qué unidad se cobra el producto, cuando el texto de origen no lo dice.
 
     Devuelve "100g", "kg" o "" (no se sabe, o el texto ya trae su cantidad). Es
-    lo único que le faltaba a Tinín para escribir el gramaje sin inventar nada.
+    lo único que le faltaba a Lucía para escribir el gramaje sin inventar nada.
     No calcula ni toca precios: solo marca la fila."""
     textos = (nombreArticulo, descripcion, descripcionWeb)
     if _tiene_cantidad_propia(*textos):
@@ -1386,7 +1386,7 @@ def _unidad_de_venta(comprador: str, nombreArticulo: str, descripcion: str,
     return ""
 
 
-# Acá vivían CATEGORIAS_PRODUCTO, _RE_CATEGORIAS_PRODUCTO y categoria_de_producto: se borraron el 15/09/2026 porque la categoría sale de la columna dsc_subfamilia del listado y de ningún otro lado (Ivan: "no hace falta tinín ni nada de detectar automáticamente").
+# Acá vivían CATEGORIAS_PRODUCTO, _RE_CATEGORIAS_PRODUCTO y categoria_de_producto: se borraron el 15/09/2026 porque la categoría sale de la columna dsc_subfamilia del listado y de ningún otro lado (Ivan: que no hacía falta detectar nada automáticamente).
 
 
 # ---------------------------------------------------------------------------
@@ -1439,7 +1439,7 @@ def _precio_es_de_kilo_en_100g(precioRaw, *textos: str, unidadVenta: str = "") -
 
     `unidadVenta` ("100g" cuando lo sabemos por línea de producto, ver
     _unidad_de_venta) cuenta igual que si el texto lo dijera. Sin eso, la MUZZA
-    y la PANCETA cuya descripción Tinín recién ahora escribe con "100g" pasarían
+    y la PANCETA cuya descripción Lucía recién ahora escribe con "100g" pasarían
     de largo por este chequeo y saldrían con el precio del kilo -- exactamente el
     error que se imprimió en el Rompe del Finde y que el bloque de arriba cuenta.
     """
@@ -1772,7 +1772,7 @@ async def match_rows(
 
         # Con qué unidad se cobra el producto, cuando el texto de origen no lo
         # dice. Se calcula una vez porque la usan dos cosas distintas: la marca
-        # que va al prompt de Tinín (para que escriba el gramaje) y el chequeo de
+        # que va al prompt de Lucía (para que escriba el gramaje) y el chequeo de
         # precio de acá abajo (para que ese gramaje no quede con el precio del
         # kilo).
         unidadVenta = _unidad_de_venta(

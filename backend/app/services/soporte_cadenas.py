@@ -1,19 +1,20 @@
-"""Doña Tina (y los demás agentes) como soporte: las cadenas que no contestan.
+"""Valentina (y los demás agentes) como soporte: las cadenas que no contestan.
 
 Ivan (03/12/2026): «si se da cuenta de que tiene algún problema… che, mirá,
 conseguí estos productos… tengo un error y no pude extraerlos, así que voy a
-comunicarme con el equipo técnico… volver a entrar a ese chat con Doña Tina…
+comunicarme con el equipo técnico… volver a entrar a ese chat…
 todos los agentes de Core Tienda tienen que tener… esa misma finalidad, ser el
 soporte usuario, poder brindar la solución».
 
 El camino de una falla:
 
-1. Una búsqueda en vivo (Buscar precios, Doña Tina, Don Tino, «Solo este
-   producto») ve que una cadena no contestó (live_search.FallaDeCadena) y la
-   anota acá: una sola fila abierta por cadena, con quién la vio, qué buscaba y
-   desde qué conversación de Doña Tina.
+1. Una búsqueda en vivo (Buscar precios, el chat con Valentina, Don Tino, «Solo
+   este producto») ve que una cadena no contestó (live_search.FallaDeCadena) y
+   la anota acá: una sola fila abierta por cadena, con quién la vio, qué
+   buscaba y desde qué conversación con Valentina.
 2. Si a los MINUTOS_PARA_EL_ESCUADRON sigue sin andar, el pedido le llega al
-   Escuadrón Lechuza: el workflow «Pedidos de la plataforma» lee
+   Escuadrón Lechuza (lo arregla Bruno, en su rutina de soporte del scrapeo):
+   el workflow «Pedidos de la plataforma» lee
    GET /api/v1/soporte/cadenas (sin datos de nadie) y deja el pedido técnico en
    el cuaderno (cuaderno/soporte/), el mismo camino que el veredicto de los
    lunes (skill soporte-scrapeo). Lo de afuera (un dominio que no existe más)
@@ -21,8 +22,9 @@ El camino de una falla:
 3. La plataforma la vuelve a probar sola cada MINUTOS_ENTRE_PRUEBAS (y apenas
    arranca, que es lo que pasa después de publicar un arreglo). También vale
    que una búsqueda de cualquiera la traiga bien. Cuando anda, se cierra y a
-   cada persona que la vio fallar le llega un aviso en la campanita que la
-   lleva de vuelta a su conversación, donde Doña Tina completa lo que faltaba.
+   cada persona que la vio fallar le llega un aviso en la campanita (de parte
+   de Bruno) que la lleva de vuelta a su conversación, donde Valentina completa
+   lo que faltaba.
 """
 from __future__ import annotations
 
@@ -35,7 +37,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.models.notificacion import Notificacion
-from app.models.soporte import CadenaConFalla, CadenaConFallaPersona, DonaTinaConversacion
+from app.models.soporte import CadenaConFalla, CadenaConFallaPersona, ConversacionDePrecios
 
 log = logging.getLogger(__name__)
 
@@ -52,10 +54,14 @@ ESPERA_AL_ARRANCAR = 120
 # Lo que se muestra en el estado público: las abiertas y las arregladas hace poco.
 DIAS_DE_ARREGLADAS = 14
 
-# El chat de Doña Tina, solo texto y con tope (Supabase gratis, 500 MB).
+# El chat con Valentina en Precios, solo texto y con tope (Supabase gratis, 500 MB).
 TOPE_CONVERSACIONES = 30
 TOPE_MENSAJES = 60
 LARGO_DEL_MENSAJE = 4000
+# Quién dijo cada mensaje guardado: «tina» es el rol de antes de Valentina y
+# queda así (hay conversaciones guardadas con él y el front lo lee).
+ROL_VALENTINA = "tina"
+ROL_PERSONA = "persona"
 
 _URUGUAY = ZoneInfo("America/Montevideo")
 
@@ -112,10 +118,10 @@ def _lista(nombres: list[str]) -> str:
     return ", ".join(nombres[:-1]) + " y " + nombres[-1]
 
 
-# ── Lo que dice Doña Tina (sin IA: siempre igual y gratis) ───────────────────
+# ── Lo que dice Valentina (sin IA: siempre igual y gratis) ───────────────────
 
 def frase_de_la_busqueda(encontradas: list[str], fallas: dict[str, dict]) -> str:
-    """Lo que dice Doña Tina cuando una búsqueda termina con alguna cadena que
+    """Lo que dice Valentina cuando una búsqueda termina con alguna cadena que
     no contestó. `fallas`: {cadena: FallaDeCadena.como_dict()}."""
     partes: list[str] = []
     if encontradas:
@@ -127,8 +133,8 @@ def frase_de_la_busqueda(encontradas: list[str], fallas: dict[str, dict]) -> str
     if del_codigo:
         cuales = _lista([nombre_de(c) for c in del_codigo])
         partes.append(
-            f"Ya quedó anotado para el equipo técnico. Cuando {cuales} vuelva a andar te aviso en la "
-            "campanita y, si volvés a esta conversación, lo completo acá mismo."
+            f"Ya se lo pasé a Bruno, del Escuadrón, que es quien arregla las cadenas. Cuando {cuales} "
+            "vuelva a andar te aviso en la campanita y, si volvés a esta conversación, lo completo acá mismo."
         )
     for cadena, falla in de_afuera.items():
         partes.append(
@@ -155,7 +161,7 @@ def frase_de_lo_completado(completadas: dict[str, int], siguen: dict[str, "Caden
             partes.append(f"{nombre_de(cadena)} sigue sin estar{desde}: {_motivo(falla.tipo)}. Si vuelve, te aviso.")
             continue
         partes.append(
-            f"{nombre_de(cadena)} sigue sin responder{desde}. El equipo técnico ya lo tiene; te aviso apenas ande."
+            f"{nombre_de(cadena)} sigue sin responder{desde}. Bruno, del Escuadrón, ya lo tiene; te aviso apenas ande."
         )
     return " ".join(partes)
 
@@ -206,10 +212,11 @@ async def abiertas(db, cadenas: list[str] | None = None) -> dict[str, CadenaConF
 
 
 def _mensaje_del_aviso(cadena: str, termino: str) -> str:
+    """El aviso de la campanita: lo arregló Bruno, del Escuadrón, y la consulta la completa Valentina."""
     if termino:
-        return (f"Se arregló {nombre_de(cadena)}: volvé a tu consulta «{termino[:80]}» "
-                "y Doña Tina la completa.")
-    return f"Se arregló {nombre_de(cadena)}: ya podés volver a buscar ahí."
+        return (f"Bruno, del Escuadrón, arregló {nombre_de(cadena)}: volvé a tu consulta «{termino[:80]}» "
+                "y Valentina la completa.")
+    return f"Bruno, del Escuadrón, arregló {nombre_de(cadena)}: ya podés volver a buscar ahí."
 
 
 def destino_del_aviso(origen_ref: str | None) -> str:
@@ -350,34 +357,34 @@ async def estado_publico(db, ahora: datetime | None = None) -> dict:
     }
 
 
-# ── El chat de Doña Tina ─────────────────────────────────────────────────────
+# ── El chat con Valentina en Precios ─────────────────────────────────────────
 
-async def conversacion_de(db, user_id: int, conversacion_id: int | None) -> DonaTinaConversacion | None:
+async def conversacion_de(db, user_id: int, conversacion_id: int | None) -> ConversacionDePrecios | None:
     if not conversacion_id:
         return None
-    c = await db.get(DonaTinaConversacion, conversacion_id)
+    c = await db.get(ConversacionDePrecios, conversacion_id)
     return c if c is not None and c.user_id == user_id else None
 
 
-async def nueva_conversacion(db, user_id: int, termino: str, cadenas: list[str] | None) -> DonaTinaConversacion:
+async def nueva_conversacion(db, user_id: int, termino: str, cadenas: list[str] | None) -> ConversacionDePrecios:
     """Una conversación nueva; si la persona ya tiene TOPE_CONVERSACIONES, se
     borran las más viejas. Hace flush (para tener el id), no commit."""
     viejas = (await db.execute(
-        select(DonaTinaConversacion.id).where(DonaTinaConversacion.user_id == user_id)
-        .order_by(DonaTinaConversacion.updated_at.desc(), DonaTinaConversacion.id.desc())
+        select(ConversacionDePrecios.id).where(ConversacionDePrecios.user_id == user_id)
+        .order_by(ConversacionDePrecios.updated_at.desc(), ConversacionDePrecios.id.desc())
         .offset(TOPE_CONVERSACIONES - 1)
     )).scalars().all()
     if viejas:
-        await db.execute(delete(DonaTinaConversacion).where(DonaTinaConversacion.id.in_(viejas)))
-    c = DonaTinaConversacion(user_id=user_id, termino=(termino or "")[:200], cadenas=list(cadenas or []),
-                             mensajes=[], pendientes=[], updated_at=_ahora())
+        await db.execute(delete(ConversacionDePrecios).where(ConversacionDePrecios.id.in_(viejas)))
+    c = ConversacionDePrecios(user_id=user_id, termino=(termino or "")[:200], cadenas=list(cadenas or []),
+                              mensajes=[], pendientes=[], updated_at=_ahora())
     db.add(c)
     await db.flush()
     return c
 
 
-def sumar_mensaje(c: DonaTinaConversacion, rol: str, texto: str) -> None:
-    """Suma un mensaje (rol «tina» o «persona»), con tope de largo y de cantidad.
+def sumar_mensaje(c: ConversacionDePrecios, rol: str, texto: str) -> None:
+    """Suma un mensaje (rol ROL_VALENTINA o ROL_PERSONA), con tope de largo y de cantidad.
     Se reasigna la lista para que SQLAlchemy vea el cambio en la columna JSON."""
     texto = (texto or "").strip()
     if not texto:
@@ -387,7 +394,7 @@ def sumar_mensaje(c: DonaTinaConversacion, rol: str, texto: str) -> None:
     c.updated_at = _ahora()
 
 
-def como_json(c: DonaTinaConversacion, completa: bool = True) -> dict:
+def como_json(c: ConversacionDePrecios, completa: bool = True) -> dict:
     d = {
         "id": c.id, "termino": c.termino, "cadenas": list(c.cadenas or []),
         "pendientes": list(c.pendientes or []),
@@ -401,10 +408,10 @@ def como_json(c: DonaTinaConversacion, completa: bool = True) -> dict:
     return d
 
 
-async def conversaciones_de(db, user_id: int) -> list[DonaTinaConversacion]:
+async def conversaciones_de(db, user_id: int) -> list[ConversacionDePrecios]:
     return list((await db.execute(
-        select(DonaTinaConversacion).where(DonaTinaConversacion.user_id == user_id)
-        .order_by(DonaTinaConversacion.updated_at.desc(), DonaTinaConversacion.id.desc())
+        select(ConversacionDePrecios).where(ConversacionDePrecios.user_id == user_id)
+        .order_by(ConversacionDePrecios.updated_at.desc(), ConversacionDePrecios.id.desc())
         .limit(TOPE_CONVERSACIONES)
     )).scalars().all())
 
@@ -415,12 +422,12 @@ async def al_terminar_la_busqueda(db, *, user_id: int, termino: str, cadenas: li
     """Lo que pasa cuando termina una búsqueda de Buscar precios.
 
     - Las cadenas que contestaron cierran sus fallas abiertas (y avisan).
-    - Si alguna no contestó: se anota, y Doña Tina lo dice en una conversación
+    - Si alguna no contestó: se anota, y Valentina lo dice en una conversación
       (la que venía, o una nueva) que queda guardada con lo pendiente.
     - Si se volvió a una conversación con pendientes: lo que ya contestó se
       completa («¡FarmaShop ya anda! Sumé 12 productos») y lo que no, se dice.
 
-    Devuelve {"conversacion_id", "mensaje"} (mensaje: lo que dijo Doña Tina,
+    Devuelve {"conversacion_id", "mensaje"} (mensaje: lo que dijo Valentina,
     o None). Hace commit."""
     from app.services.scraper.live_search import FallaDeCadena
 
@@ -450,13 +457,13 @@ async def al_terminar_la_busqueda(db, *, user_id: int, termino: str, cadenas: li
         )
 
     if conversacion is not None and mensaje:
-        sumar_mensaje(conversacion, "tina", mensaje)
+        sumar_mensaje(conversacion, ROL_VALENTINA, mensaje)
     await db.commit()
     return {"conversacion_id": conversacion.id if conversacion is not None else None, "mensaje": mensaje}
 
 
-async def contexto_para_tina(db, conversacion: DonaTinaConversacion | None) -> str:
-    """Para la IA de Doña Tina: qué quedó pendiente en esta conversación y cómo
+async def contexto_para_valentina(db, conversacion: ConversacionDePrecios | None) -> str:
+    """Para Valentina, en su chat: qué quedó pendiente en esta conversación y cómo
     está cada cadena ahora. Vacío si no hay nada pendiente."""
     if conversacion is None or not conversacion.pendientes:
         return ""
@@ -469,19 +476,19 @@ async def contexto_para_tina(db, conversacion: DonaTinaConversacion | None) -> s
                           "(la pantalla lo hace sola al volver a esta conversación).")
         elif f.tipo == "no_existe":
             lineas.append(f"- {nombre_de(c)}: su página no existe desde el {_hora(f.desde)}; es de afuera, "
-                          "no lo arregla el equipo técnico.")
+                          "no lo arregla Bruno (el del Escuadrón que arregla las cadenas).")
         elif f.tipo in _de_afuera():
             lineas.append(f"- {nombre_de(c)}: {_motivo(f.tipo)} (desde el {_hora(f.desde)}); es de afuera, "
-                          "no lo arregla el equipo técnico.")
+                          "no lo arregla Bruno (el del Escuadrón que arregla las cadenas).")
         else:
-            lineas.append(f"- {nombre_de(c)}: sigue sin responder desde el {_hora(f.desde)}; el equipo "
-                          "técnico ya lo tiene anotado y la plataforma avisa en la campanita cuando ande.")
+            lineas.append(f"- {nombre_de(c)}: sigue sin responder desde el {_hora(f.desde)}; Bruno, del "
+                          "Escuadrón, ya lo tiene anotado y la plataforma avisa en la campanita cuando ande.")
     return "Cadenas que no contestaron en esta búsqueda:\n" + "\n".join(lineas)
 
 
 __all__ = [
     "ORIGEN", "registrar_fallas", "registrar_las_que_andan", "revisar_abiertas", "run_revision_de_cadenas_loop",
     "estado_publico", "al_terminar_la_busqueda", "conversacion_de", "nueva_conversacion", "sumar_mensaje",
-    "como_json", "conversaciones_de", "contexto_para_tina", "frase_de_la_busqueda", "destino_del_aviso",
-    "nombre_de",
+    "como_json", "conversaciones_de", "contexto_para_valentina", "frase_de_la_busqueda", "destino_del_aviso",
+    "nombre_de", "ROL_VALENTINA", "ROL_PERSONA",
 ]

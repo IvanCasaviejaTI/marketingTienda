@@ -1,8 +1,8 @@
 """Todo lo que toca píxeles en la validación de redes sociales: abrir las
-placas, renderizar el mailing, recortar la zona donde CatTi vio algo y
+placas, renderizar el mailing, recortar la zona donde Ramiro vio algo y
 achicar para guardar.
 
-Está separado de catti.py a propósito: acá no hay IA ni base, así que se
+Está separado de lectura_ia.py a propósito: acá no hay IA ni base, así que se
 puede probar con imágenes sintéticas. Y las cajas (`[x0, y0, x1, y1]` como
 fracción 0..1 de la imagen) son un dato que devuelve el modelo: no hay que
 confiar en ellas, `caja_valida` las revisa antes de que alguien recorte.
@@ -216,14 +216,14 @@ def carillas_de(hoja: Image.Image, cuantas: int = 2) -> list[Image.Image]:
     ]
 
 
-# Ancho al que se renderiza una hoja SOLO para preguntarle a CatTi cómo está
+# Ancho al que se renderiza una hoja SOLO para preguntarle a Ramiro cómo está
 # armada. Es una pregunta de estructura, no de lectura: alcanza con ver los
 # bloques, y a este tamaño la hoja pesa poco.
 _ANCHO_PARA_MIRAR = 1100
 
 
 def hojas_para_mirar(data: bytes, content_type: str, filename: str) -> list[Image.Image]:
-    """Las hojas del mailing en chico y ENTERAS, para preguntarle a CatTi cómo
+    """Las hojas del mailing en chico y ENTERAS, para preguntarle a Ramiro cómo
     están impuestas antes de renderizarlas de verdad.
 
     Sin partir: si se le pasara la hoja ya cortada por proporciones, se le
@@ -318,7 +318,7 @@ class Carillas:
 
 
 def _caja_sana(caja) -> tuple[float, float, float, float] | None:
-    """Una caja de CatTi como fracciones ordenadas y dentro de la hoja, o None
+    """Una caja de Ramiro como fracciones ordenadas y dentro de la hoja, o None
     si no sirve (degenerada, incompleta o con basura)."""
     try:
         x0, y0, x1, y1 = (float(v) for v in caja)
@@ -337,7 +337,7 @@ def _columnas(cuantas: int) -> list[tuple[float, float, float, float]]:
 
 
 def recortar_carillas(hoja: Image.Image, cajas: list) -> list[Image.Image]:
-    """Corta una hoja por las cajas que devolvió CatTi, en fracciones."""
+    """Corta una hoja por las cajas que devolvió Ramiro, en fracciones."""
     salida = []
     for caja in cajas:
         sana = _caja_sana(caja)
@@ -357,8 +357,8 @@ def paginas_del_mailing(data: bytes, content_type: str, filename: str,
     que no hay capa de texto que leer: hay que mirarlo). Una imagen suelta se
     toma como un mailing de una sola página.
 
-    `cortes` es, por hoja, la lista de cajas donde CatTi vio cada carilla (ver
-    catti.imposicion_de_la_hoja). Sin eso se parte por proporciones, que es la
+    `cortes` es, por hoja, la lista de cajas donde Ramiro vio cada carilla (ver
+    lectura_ia.imposicion_de_la_hoja). Sin eso se parte por proporciones, que es la
     cuenta de siempre y el plan B cuando la lectura falla."""
     return _render(data, content_type, filename, ancho=_ANCHO_PAGINA_PX, cortes=cortes)
 
@@ -369,7 +369,7 @@ def _render(data: bytes, content_type: str, filename: str,
     es_pdf = content_type == "application/pdf" or nombre.endswith(".pdf") or data[:5] == b"%PDF-"
     if not es_pdf:
         # Un mailing que llega como imagen (una foto o un JPG del pliego) se
-        # parte igual que un PDF: por lo que dijo CatTi si lo miró, y si no por
+        # parte igual que un PDF: por lo que dijo Ramiro si lo miró, y si no por
         # proporciones. Hasta el 23/09/2026 se tomaba siempre como UNA página,
         # y un JPG de un díptico tenía exactamente el problema del PDF.
         im = abrir_imagen(data)
@@ -466,7 +466,7 @@ def tira_inferior(im: Image.Image, fraccion: float = 0.12) -> Image.Image:
 
 def con_grilla(im: Image.Image, paso: float = 0.1) -> Image.Image:
     """Copia de `im` con una grilla rotulada encima, para que el modelo pueda
-    LEER coordenadas en vez de estimarlas a ojo (ver catti.localizar).
+    LEER coordenadas en vez de estimarlas a ojo (ver lectura_ia.localizar).
 
     Líneas fuertes cada `paso` y finas a la mitad; los valores se escriben en
     los cuatro bordes y en el medio, así en una página alta no hace falta

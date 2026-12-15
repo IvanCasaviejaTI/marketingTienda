@@ -1,7 +1,7 @@
 """«Solo este producto» y «Comparar con Tienda Inglesa», en Buscar precios
 (Ivan, 03/12/2026). Ver app/services/mismo_producto.py.
 
-Doña Tina (Claude) y las cadenas están simuladas: la IA contesta con una regla
+Valentina (Claude) y las cadenas están simuladas: la IA contesta con una regla
 fija y «buscar» devuelve lo que trae cada cadena en estas pruebas.
 """
 
@@ -14,15 +14,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services import dona_tina_precios as dt
+from app.services import precios_ia as pia
 from app.services import mismo_producto as mp
 from app.services import productos_ti as ti
 from app.services.codigos_de_barras import codigo_util, es_gtin, normalizar_codigo
 
 
-# ── Doña Tina y las cadenas, simuladas ────────────────────────────────────────
+# ── Valentina y las cadenas, simuladas ────────────────────────────────────────
 
-class DonaTinaSimulada:
+class ValentinaSimulada:
     """Dice que es el mismo producto todo lo que cumple `regla(nombre)`."""
 
     def __init__(self, regla=None, falla=False):
@@ -31,7 +31,7 @@ class DonaTinaSimulada:
         self.preguntas: list[list[str]] = []
 
     async def __call__(self, system, prompt, max_tokens=800, effort=None):
-        assert "Doña Tina" in system
+        assert "Valentina" in system
         listado = re.findall(r"^(\d+)\. (?:\[[^\]]*\] )?(.+?)(?: \(marca: .*\))?(?: \(SKU \d+\))?$", prompt, re.M)
         self.preguntas.append([nombre for _, nombre in listado])
         if self.falla:
@@ -43,17 +43,17 @@ class DonaTinaSimulada:
 
 
 @pytest.fixture
-def dona_tina(monkeypatch):
+def valentina(monkeypatch):
     def poner(regla=None, falla=False):
-        simulada = DonaTinaSimulada(regla, falla)
-        monkeypatch.setattr(dt, "_ask_claude", simulada)
+        simulada = ValentinaSimulada(regla, falla)
+        monkeypatch.setattr(pia, "_ask_claude", simulada)
         return simulada
 
     # Por defecto, si alguien le pregunta sin querer, la prueba falla.
     def no_se_pregunta(*_a, **_k):
         raise AssertionError("No se tenía que usar la IA")
 
-    monkeypatch.setattr(dt, "_ask_claude", no_se_pregunta)
+    monkeypatch.setattr(pia, "_ask_claude", no_se_pregunta)
     return poner
 
 
@@ -154,7 +154,7 @@ def test_con_que_se_lo_busca_en_otra_cadena():
 COCA_LIGHT = "7730197003661"
 
 
-def test_con_el_codigo_de_barras_alcanza_y_no_se_usa_la_ia(dona_tina):
+def test_con_el_codigo_de_barras_alcanza_y_no_se_usa_la_ia(valentina):
     elegido = item("ElDorado", "Refresco Coca Cola Light Retornable 2Lt", 160, COCA_LIGHT, "COCA COLA")
     candidatos = [
         elegido,
@@ -182,8 +182,8 @@ def test_con_el_codigo_de_barras_alcanza_y_no_se_usa_la_ia(dona_tina):
     assert cadenas.busquedas == [(COCA_LIGHT, ("Ta-Ta",))]
 
 
-def test_sin_codigo_dona_tina_compara_marca_modelo_y_tamano(dona_tina):
-    ia = dona_tina(lambda nombre: "50UT7300PSA" in nombre and "Soporte" not in nombre)
+def test_sin_codigo_valentina_compara_marca_modelo_y_tamano(valentina):
+    ia = valentina(lambda nombre: "50UT7300PSA" in nombre and "Soporte" not in nombre)
     elegido = item("FarmaShop", TV, 25039)
     candidatos = [
         elegido,
@@ -207,7 +207,7 @@ def test_sin_codigo_dona_tina_compara_marca_modelo_y_tamano(dona_tina):
     assert r["sin_encontrar"] == ["Estación Hogar"]
     assert r["ia"] == "usada" and r["codigo"] is None
     assert len(r["usage_items"]) == 2  # la lista y lo que trajo la búsqueda nueva
-    # A Doña Tina no se le pregunta por una gaseosa, sí por el de 65".
+    # A Valentina no se le pregunta por una gaseosa, sí por el de 65".
     assert "Refresco Coca Cola 3L" not in ia.preguntas[0]
     assert 'Televisor LG Smart 65UT7300PSA UHD 4K 65"' in ia.preguntas[0]
     assert ia.preguntas[1] == [amv["nombre"], soporte["nombre"]]
@@ -215,7 +215,7 @@ def test_sin_codigo_dona_tina_compara_marca_modelo_y_tamano(dona_tina):
     assert cadenas.busquedas == [("50UT7300PSA", ("AMV", "Estación Hogar"))]
 
 
-def test_sin_el_permiso_de_ia_igual_encuentra_por_modelo(dona_tina):
+def test_sin_el_permiso_de_ia_igual_encuentra_por_modelo(valentina):
     elegido = item("FarmaShop", TV)
     candidatos = [elegido, item("Fama", 'LG Televisor LED Smart 50" 50UT7300PSA 4K'),
                   item("Fama", 'LG Televisor QNED Smart 50" 50QNED73ASA')]
@@ -227,8 +227,8 @@ def test_sin_el_permiso_de_ia_igual_encuentra_por_modelo(dona_tina):
     assert r["ia"] == "sin_permiso"
 
 
-def test_si_dona_tina_falla_sigue_por_modelo_y_no_la_espera_de_nuevo(dona_tina):
-    ia = dona_tina(falla=True)
+def test_si_valentina_falla_sigue_por_modelo_y_no_la_espera_de_nuevo(valentina):
+    ia = valentina(falla=True)
     elegido = item("FarmaShop", TV)
     candidatos = [elegido, item("Fama", 'LG Televisor LED Smart 50" 50UT7300PSA 4K')]
     amv = item("AMV", "Smart Tv LG 50' UHD 4K 50UT7300PSA WebOS")
@@ -239,9 +239,9 @@ def test_si_dona_tina_falla_sigue_por_modelo_y_no_la_espera_de_nuevo(dona_tina):
     assert len(ia.preguntas) == 1
 
 
-def test_el_ean_que_confirma_dona_tina_sirve_para_buscar_en_las_que_faltan(dona_tina):
+def test_el_ean_que_confirma_valentina_sirve_para_buscar_en_las_que_faltan(valentina):
     original = "7730197001377"  # Coca Cola Original Retornable 2 L
-    dona_tina(lambda nombre: "COCA COLA 2 L Retornable" in nombre)
+    valentina(lambda nombre: "COCA COLA 2 L Retornable" in nombre)
     # El Dorado la tiene con un código de balanza, que no sirve.
     elegido = item("ElDorado", "Refresco Coca Cola Retornable 2Lt .", 155, "7771", "COCA COLA")
     disco = item("Disco", "Refresco COCA COLA 2 L Retornable", 150, original)
@@ -260,14 +260,14 @@ def test_el_ean_que_confirma_dona_tina_sirve_para_buscar_en_las_que_faltan(dona_
     assert cadenas.busquedas == [(original, ("Ta-Ta",))]
 
 
-def test_cuenta_solo_lo_de_las_cadenas_elegidas(dona_tina):
+def test_cuenta_solo_lo_de_las_cadenas_elegidas(valentina):
     elegido = item("ElDorado", "Refresco Coca Cola Light Retornable 2Lt", barcode=COCA_LIGHT)
     candidatos = [elegido, item("Disco", "Refresco COCA COLA Light 2 L Retornable", barcode=COCA_LIGHT)]
     r = correr(elegido, candidatos, ["ElDorado"], Cadenas())
     assert coincidencias(r) == {("ElDorado", "Refresco Coca Cola Light Retornable 2Lt"): "elegido"}
 
 
-def test_si_una_cadena_tarda_demasiado_se_corta_y_lo_dice(dona_tina):
+def test_si_una_cadena_tarda_demasiado_se_corta_y_lo_dice(valentina):
     elegido = item("FarmaShop", TV)
     r = correr(elegido, [elegido], ["FarmaShop", "AMV", "Fama"], Cadenas(demora=5), usar_ia=False, tope_segundos=0.2)
     assert r["sin_tiempo"] == ["AMV", "Fama"] and r["sin_encontrar"] == []
@@ -307,13 +307,13 @@ def equivalente(nombre, marca=None, codigos=(), usar_ia=True):
     return asyncio.run(mp.equivalente_ti(_catalogo(), nombre, marca, list(codigos), usar_ia=usar_ia))
 
 
-def test_el_equivalente_por_codigo_de_barras_no_usa_ia(dona_tina):
+def test_el_equivalente_por_codigo_de_barras_no_usa_ia(valentina):
     r = equivalente("Refresco Coca Cola Light Retornable 2Lt", "COCA COLA", ["1000049917", "07730197003661"])
     assert (r["producto"].sku, r["como"], r["ia"]) == ("330287", "codigo", "no_hizo_falta")
 
 
-def test_el_equivalente_por_nombre_lo_confirma_dona_tina(dona_tina):
-    ia = dona_tina(lambda nombre: nombre == "COCA-COLA Original Retornable 2 L")
+def test_el_equivalente_por_nombre_lo_confirma_valentina(valentina):
+    ia = valentina(lambda nombre: nombre == "COCA-COLA Original Retornable 2 L")
     r = equivalente("Refresco Coca Cola Retornable 2Lt .", "COCA COLA", ["7771"])
     assert (r["producto"].sku, r["como"], r["ia"]) == ("306915", "ia", "usada")
     # Le mostró los de la marca, no la leche.
@@ -322,13 +322,13 @@ def test_el_equivalente_por_nombre_lo_confirma_dona_tina(dona_tina):
     assert len(r["usage_items"]) == 1
 
 
-def test_si_dona_tina_dice_que_no_hay_no_se_inventa(dona_tina):
-    dona_tina(lambda nombre: False)
+def test_si_valentina_dice_que_no_hay_no_se_inventa(valentina):
+    valentina(lambda nombre: False)
     r = equivalente("Refresco Coca Cola Retornable 2Lt .", "COCA COLA")
     assert r["producto"] is None and r["ia"] == "usada"
 
 
-def test_el_equivalente_sin_ia_solo_por_el_mismo_modelo(dona_tina):
+def test_el_equivalente_sin_ia_solo_por_el_mismo_modelo(valentina):
     r = equivalente(TV, usar_ia=False)
     assert (r["producto"].sku, r["como"], r["ia"]) == ("900100", "modelo", "sin_permiso")
     r = equivalente("Refresco Coca Cola Retornable 2Lt .", "COCA COLA", usar_ia=False)
@@ -382,7 +382,7 @@ PEDIDO_TV = {
 }
 
 
-def test_la_api_sin_el_permiso_de_ia_usa_codigo_y_modelo(monkeypatch, dona_tina):
+def test_la_api_sin_el_permiso_de_ia_usa_codigo_y_modelo(monkeypatch, valentina):
     amv = item("AMV", "Smart Tv LG 50' UHD 4K 50UT7300PSA WebOS", 655, moneda="USD")
     cadenas = Cadenas({("50UT7300PSA", "AMV"): [amv]})
     cliente, agregados = _api(monkeypatch, ["precios.search"], cadenas)
@@ -399,9 +399,9 @@ def test_la_api_sin_el_permiso_de_ia_usa_codigo_y_modelo(monkeypatch, dona_tina)
     assert agregados[0].details["solo_este_producto"] == TV
 
 
-def test_la_api_con_el_permiso_de_ia_le_pregunta_a_dona_tina(monkeypatch, dona_tina):
-    ia = dona_tina(lambda nombre: "50UT7300PSA" in nombre)
-    cliente, agregados = _api(monkeypatch, ["precios.search", "ai.dona_tina"], Cadenas())
+def test_la_api_con_el_permiso_de_ia_le_pregunta_a_valentina(monkeypatch, valentina):
+    ia = valentina(lambda nombre: "50UT7300PSA" in nombre)
+    cliente, agregados = _api(monkeypatch, ["precios.search", "ai.precios"], Cadenas())
     r = cliente.post("/precios/mismo-producto", json=PEDIDO_TV)
     assert r.status_code == 200, r.text
     assert r.json()["ia"] == "usada" and r.json()["usage"]["input_tokens"] > 0
@@ -410,20 +410,20 @@ def test_la_api_con_el_permiso_de_ia_le_pregunta_a_dona_tina(monkeypatch, dona_t
     assert sorted(type(a).__name__ for a in agregados) == ["AIUsageLog", "AuditLog"]
 
 
-def test_la_api_pide_poder_buscar_precios(monkeypatch, dona_tina):
-    cliente, _ = _api(monkeypatch, ["ai.dona_tina"], Cadenas())
+def test_la_api_pide_poder_buscar_precios(monkeypatch, valentina):
+    cliente, _ = _api(monkeypatch, ["ai.precios"], Cadenas())
     assert cliente.post("/precios/mismo-producto", json=PEDIDO_TV).status_code == 403
     assert cliente.post("/precios/equivalente-ti", json={"nombre": TV}).status_code == 403
 
 
-def test_comparar_con_tienda_pide_el_permiso_de_los_productos_de_tienda(monkeypatch, dona_tina):
+def test_comparar_con_tienda_pide_el_permiso_de_los_productos_de_tienda(monkeypatch, valentina):
     # Lo de Tienda no queda a la vista de cualquiera (Ivan, 14/12/2026): poder
     # buscar precios no alcanza para ver el producto de Tienda con su precio.
-    cliente, _ = _api(monkeypatch, ["precios.search", "ai.dona_tina", "precios.listas"], Cadenas())
+    cliente, _ = _api(monkeypatch, ["precios.search", "ai.precios", "precios.listas"], Cadenas())
     assert cliente.post("/precios/equivalente-ti", json={"nombre": TV}).status_code == 403
 
 
-def test_la_api_compara_con_tienda_inglesa(monkeypatch, dona_tina):
+def test_la_api_compara_con_tienda_inglesa(monkeypatch, valentina):
     ti._olvidar()
     monkeypatch.setattr(ti, "_descargar", _catalogo)
     try:
@@ -441,7 +441,7 @@ def test_la_api_compara_con_tienda_inglesa(monkeypatch, dona_tina):
         ti._olvidar()
 
 
-def test_la_api_avisa_si_el_catalogo_no_responde(monkeypatch, dona_tina):
+def test_la_api_avisa_si_el_catalogo_no_responde(monkeypatch, valentina):
     def falla():
         raise ti.ErrorDeCatalogo("no respondió")
 

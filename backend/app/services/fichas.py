@@ -39,7 +39,7 @@ TITULO_GRUPO = {"GDU": "GDU (Disco, Devoto, Géant)", "ElDorado": "El Dorado",
 RANGO = {"persona": 3, "ia": 2, "foto": 2, "codigo": 2, "revisar": 1, "parecido": 1}
 CONFIRMADA_DESDE = 2   # desde acá se usa para buscar y relacionar sin preguntar
 COMO_SE_CONFIRMO = {
-    "persona": "Lo confirmó una persona", "ia": "Doña Tina con las fotos",
+    "persona": "Lo confirmó una persona", "ia": "Valentina con las fotos",
     "foto": "Mismo código y misma foto", "codigo": "Mismo código de barras",
     "revisar": "Para revisar", "parecido": "Por parecido (sin confirmar)",
 }

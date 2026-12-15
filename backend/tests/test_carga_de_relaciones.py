@@ -660,7 +660,7 @@ def test_en_partes_deja_lo_mismo_y_avisa_una_vez():
     correr(en_partes)
     (entera, foto_entera, avisos_entera), (partes, foto_partes, avisos_partes) = fotos
     assert foto_partes == foto_entera
-    assert avisos_partes == avisos_entera == ["«Piloto relacionados»: 4 relaciones quedaron para revisar: Doña Tina "
+    assert avisos_partes == avisos_entera == ["«Piloto relacionados»: 4 relaciones quedaron para revisar: Valentina "
                                               "no pudo ver las dos fotos. Están marcadas «para revisar» en Listas de "
                                               "monitoreo › Relacionadas."]
     for campo in ("relaciones", "productos", "para_revisar", "invalidas", "cantidad_no_estan", "quitados"):

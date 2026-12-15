@@ -150,8 +150,8 @@ class Settings(BaseSettings):
     # miles de tarjetas viejas.
     OCULTAR_ARCHIVADAS_DIAS: int = 30
 
-    # El modelo de Anthropic que usan TODOS los agentes: Don Tino, Tinín,
-    # Doña Tina, Dogti, la extracción de facturas y la pata de Claude en la
+    # El modelo de Anthropic que usan TODOS los agentes: Don Tino, Lucía (Cenefas),
+    # Valentina (Precios y Finanzas, con la extracción de facturas) y la pata de Claude en la
     # Tríada. Estaba hardcodeado y repetido en seis archivos, cada uno con un
     # comentario que decía "mismo modelo que los otros" — que es justo la forma
     # en que seis copias se separan sin que nadie se entere.

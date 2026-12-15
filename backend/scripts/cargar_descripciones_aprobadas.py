@@ -2,7 +2,7 @@
 Carga en el Diccionario las descripciones aprobadas FUERA de la plataforma.
 
 Por que existe: el 29/09/2026 se quedo sin saldo la API key de Anthropic, asi que
-Tinin no podia generar las descripciones del listado de la Fiesta Alemania fase 2.
+Lucía no podia generar las descripciones del listado de la Fiesta Alemania fase 2.
 Claude las redacto con las mismas reglas (_STYLE_RULES) en un artifact de
 aprobacion, Ivan las aprobo ahi, y este script las pasa al catalogo singular
 (sku_descripciones) por el MISMO PATCH /descripciones/{sku} que usa la pantalla

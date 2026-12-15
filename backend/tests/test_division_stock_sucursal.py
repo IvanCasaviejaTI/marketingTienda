@@ -146,7 +146,7 @@ class _BaseVacia:
 
     conftest.py prohíbe las dos cosas y las dos funciones piden una
     AsyncSession, pero la usan para tres consultas de LECTURA y nada más: los
-    alias de encabezado que Tinín aprendió en imports anteriores, el catálogo de
+    alias de encabezado que Lucía aprendió en imports anteriores, el catálogo de
     descripciones por SKU, y las familias de OFERTADET confirmadas a mano. Con
     las tres vacías el resultado es exactamente el de un import hecho en una
     instalación limpia, que es justo el caso que hay que probar acá: lo que
@@ -701,8 +701,8 @@ def test_la_sucursal_sin_ninguna_fila_no_aparece_en_el_zip():
 # ---------------------------------------------------------------------------
 
 def test_la_categoria_sale_de_la_columna_y_es_el_nombre_del_excel():
-    # De punta a punta, la decisión de Ivan del 15/09/2026: "no hace falta tinín
-    # ni nada de detectar automáticamente". La categoría es el valor de
+    # De punta a punta, la decisión de Ivan del 15/09/2026: no hace falta
+    # detectar nada automáticamente. La categoría es el valor de
     # `dsc_subfamilia` y de ningún otro lado -- la escribió quien carga el
     # producto, y viaja tal cual desde la celda hasta el nombre del archivo del
     # ZIP. Nada la interpreta: "FREIDORA" no se vuelve "Freidoras de aire", que

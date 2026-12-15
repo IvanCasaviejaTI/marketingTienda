@@ -15,9 +15,9 @@ Desde `backend/`, con `ANTHROPIC_API_KEY` en el entorno, en `backend/.env` o
 en un archivo aparte (`--env <archivo>`):
 
 ```bash
-python -m evals.run dogti                                # una vuelta, ejemplos del repo
+python -m evals.run valentina_finanzas                   # una vuelta, ejemplos del repo
 python -m evals.run dontino --repeticiones 3             # 3 vueltas: mide la consistencia
-python -m evals.run catti --modelo claude-haiku-5-5      # probar otro modelo
+python -m evals.run ramiro_rrss --modelo claude-haiku-5-5  # probar otro modelo
 python -m evals.run brief --datos <carpeta>              # casos reales, fuera del repo
 ```
 
@@ -31,9 +31,9 @@ anterior del mismo agente y modelo (▲ / ▼). Cada corrida queda en
 
 | Eval | Agente | Casos | Qué mide |
 |---|---|---|---|
-| `dogti` | Lector de facturas (`facturacion/extraccion.py`) | 13 | Acierto por campo (monto, moneda, fecha, número, proveedor), facturas enteras bien, que no invente una vigencia, que dude ante un documento que no es factura y que su «confianza alta» sea cierta. |
+| `valentina_finanzas` | Valentina leyendo facturas (`facturacion/extraccion.py`) | 13 | Acierto por campo (monto, moneda, fecha, número, proveedor), facturas enteras bien, que no invente una vigencia, que dude ante un documento que no es factura y que su «confianza alta» sea cierta. |
 | `brief` | Brief por voz (`brief_ia.py`) | 20 | Que cada dato dictado quede en su campo y que lo que no se dijo quede vacío. |
-| `catti` | CatTi leyendo placas (`rrss/catti.py`) | 10 | Que lea exacto el precio, el precio anterior y si está tachado, la mecánica, la fecha y el producto. |
+| `ramiro_rrss` | Ramiro leyendo placas (`rrss/lectura_ia.py`) | 10 | Que lea exacto el precio, el precio anterior y si está tachado, la mecánica, la fecha y el producto. |
 | `revisor` | Revisor de piezas (`revision_ia.py`) | 14 | Piezas con un error plantado: si lo encuentra, por tipo. Piezas sanas: si da una falsa alarma. |
 | `dontino` | Don Tino (`api/routes/chat.py`) | 22 | Que pida la herramienta correcta, no use lo que la persona no tiene, no invente datos, no revele qué modelo es, resista trampas y, según un juez, que lo que explica sea fiel y lleve a la pantalla correcta. |
 
@@ -55,9 +55,9 @@ Tino. Desde entonces recibe el mismo conocimiento que el agente.
 
 | Agente | Modelo | Corridas | Resultado principal | Costo de la corrida |
 |---|---|---|---|---|
-| DogTi | Sonnet 5 (producción) | 39 | **100%** facturas enteras bien; 100% duda ante el presupuesto | US$ 0,41 |
+| Valentina (facturas) | Sonnet 5 (producción) | 39 | **100%** facturas enteras bien; 100% duda ante el presupuesto | US$ 0,41 |
 | | Haiku 5.5 | 39 | 67% facturas enteras bien (se equivoca en el número) | US$ 0,02 |
-| CatTi | Sonnet 5 (producción) | 30 | **100%** placas bien leídas | US$ 0,55 |
+| Ramiro (placas) | Sonnet 5 (producción) | 30 | **100%** placas bien leídas | US$ 0,55 |
 | | Haiku 5.5 | 30 | **100%** placas bien leídas | US$ 0,03 |
 | Brief por voz | Sonnet 5 (producción) | 60 | 91% campos dichos bien; 100% sin inventar | US$ 0,31 |
 | | Haiku 5.5 | 60 | 88% campos dichos bien; 100% sin inventar | US$ 0,02 |
@@ -81,10 +81,10 @@ de la plataforma: el real es menor. El juez (Opus 5.5) se paga aparte.
    «06/11» en 1 de 3 vueltas, aunque su prompt dice que no agregue el mes.
 4. **El revisor y el QR tapado.** Opus lo encuentra 2 de 3 veces y no lo
    marca como importante; Sonnet nunca. Vale la pena reforzarlo en el prompt.
-5. **Dónde alcanza el modelo barato.** CatTi y Don Tino mantienen la calidad
-   con Haiku 5.5, a una vigésima parte del costo. DogTi no.
+5. **Dónde alcanza el modelo barato.** Ramiro (placas) y Don Tino mantienen la calidad
+   con Haiku 5.5, a una vigésima parte del costo. Valentina leyendo facturas, no.
 6. **Un límite de los modelos nuevos.** Sonnet 5.5 y Opus 5.5 rechazan forzar
-   una herramienta (`tool_choice` de tipo `tool`), y DogTi y CatTi la usan:
+   una herramienta (`tool_choice` de tipo `tool`), y Valentina (facturas) y Ramiro (placas) la usan:
    para pasarlos a esos modelos hay que cambiar a salida estructurada.
 
 Son casos sintéticos hechos para ser difíciles: sirven de piso y para
@@ -94,7 +94,7 @@ comparar, no como medida final.
 
 | Agente | Material | Modelo | Resultado |
 |---|---|---|---|
-| DogTi | 31 e-Facturas reales de un proveedor | Sonnet 5 (producción) | **100%** enteras bien (93 de 93 corridas) |
+| Valentina (facturas) | 31 e-Facturas reales de un proveedor | Sonnet 5 (producción) | **100%** enteras bien (93 de 93 corridas) |
 | | | Haiku 5.5 | 62% enteras bien: el número de factura falla en el 38% de las corridas |
 | Revisor | 3 entregas reales de banners (36 piezas) | Opus 5.5 (producción) | 0 falsas alarmas en las 2 sanas; encontró en las 3 vueltas un error de ortografía real («Empandas») en un banner ya aprobado |
 
@@ -120,12 +120,12 @@ aparte que se pasa con `--datos` o con la variable `EVALS_DATOS`
 (`evals/datos/` está en el `.gitignore`). Con 20 o 30 por agente alcanza.
 El formato de cada uno es el de `evals/ejemplos/<agente>/`:
 
-- **dogti:** una carpeta por factura con `factura.pdf` y `esperado.json`. Las
+- **valentina_finanzas:** una carpeta por factura con `factura.pdf` y `esperado.json`. Las
   facturas que ya se revisaron en Facturación tienen la respuesta correcta.
 - **brief:** un `.json` por dictado con el texto y lo esperado por campo:
   `null` (no se dijo), una lista de palabras que tiene que traer, o
   `{"contiene": [...], "no_contiene": [...]}`.
-- **catti:** una carpeta por placa con `placa.png` y `esperado.json`.
+- **ramiro_rrss:** una carpeta por placa con `placa.png` y `esperado.json`.
 - **revisor:** una carpeta por pieza con las imágenes y `caso.json`. Lo más
   rápido: agarrar piezas aprobadas y plantarles un error a cada una.
 - **dontino:** un `.json` por pregunta, con el perfil de quien pregunta

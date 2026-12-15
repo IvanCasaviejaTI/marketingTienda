@@ -6,10 +6,10 @@ import { toast } from "sonner";
 import { cenefasV2Api, type CenefaConocimiento } from "@/lib/api";
 import { useSuperuserGuard } from "@/hooks/useSuperuserGuard";
 
-// Lo que el modulo aprendio de como se lo usa, y la decision humana sobre eso.
+// Lo que Lucía aprendio de como se usa el modulo, y la decision humana sobre eso.
 //
 // Nada de lo que aprende se activa solo: nace "propuesto" y alguien aprueba,
-// corrige o descarta. Recien lo aprobado entra al contexto del agente. Un
+// corrige o descarta. Recien lo aprobado entra a lo que sabe Lucía. Un
 // agente que se auto-alimenta sin control aprende tambien los errores y
 // despues los repite con confianza.
 
@@ -84,7 +84,7 @@ export default function ConocimientoPage() {
       }));
       setEditando(null);
       toast.success(
-        estado === "activo" ? "Aprobado: ya es parte de lo que sabe Tinín"
+        estado === "activo" ? "Aprobado: ya es parte de lo que sabe Lucía"
         : estado === "descartado" ? "Descartado: no se vuelve a proponer"
         : "Guardado",
       );
@@ -108,7 +108,7 @@ export default function ConocimientoPage() {
         </Link>
         <div>
           <h1 className="text-lg font-bold text-slate-800 dark:text-slate-100">
-            Lo que aprendió Tinín
+            Lo que aprendió Lucía
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             El módulo va anotando lo que nota trabajando. Nada se usa hasta que vos lo aprobás.
@@ -164,7 +164,7 @@ export default function ConocimientoPage() {
           </p>
           {pestana === "propuesto" && (
             <p className="text-[11px] text-slate-400">
-              Tinín aprende de los mapeos de columnas que guardás y de las revisiones de los Excel.
+              Lucía aprende de los mapeos de columnas que guardás y de las revisiones de los Excel.
             </p>
           )}
         </div>
@@ -255,7 +255,7 @@ export default function ConocimientoPage() {
               disabled={trabajando === item.id}
               className="text-xs text-slate-400 hover:text-rose-600 transition-colors"
             >
-              Sacar de lo que sabe Tinín
+              Sacar de lo que sabe Lucía
             </button>
           )}
           {(item.estado === "descartado" || item.estado === "archivado") && (

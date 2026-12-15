@@ -282,7 +282,7 @@ _RE_CATEGORIA_ALCOHOL = re.compile(r"alcohol", re.IGNORECASE)
 # Va por TIPO de bebida y no por marca a propósito. Una lista de marcas hay que
 # mantenerla para siempre y falla justo con la marca nueva; "cerveza", "whisky" o
 # "fernet" aparecen en el nombre de gestión de todas las marcas de su tipo.
-# Igual queda corto para lo que no se nombra por tipo, y para eso está Tinín --
+# Igual queda corto para lo que no se nombra por tipo, y para eso está Lucía --
 # ver `detectar_alcohol` (pendiente) en convertidor_ai.py.
 #
 # "sin alcohol" NO se excluye: la Stella sin alcohol se vende al lado de la
