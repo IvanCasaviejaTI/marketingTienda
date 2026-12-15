@@ -17,10 +17,10 @@ Cómo se decide que es el mismo producto, con dos controles a la vez:
    código de balanza, para la Coca-Cola retornable) y propios de la cadena
    (Ta-Ta), así que un tamaño o una marca distintos bajan el puntaje aunque
    el código coincida (TOPE_SI_TAMANO_DISTINTO, TOPE_SI_MARCA_DISTINTA).
-2. **Doña Tina** (`mirar_con_dona_tina`), el «par de ojos»: ve la foto de
+2. **Valentina** (`mirar_con_valentina`), el «par de ojos»: ve la foto de
    Tienda y la de cada candidato, con sus datos, y dice si es el mismo y si
    la foto es otra (para reclamarle al proveedor). Solo con el permiso
-   ai.dona_tina; sin él (o si falla) queda el puntaje solo (SUGERIDO_SIN_IA).
+   ai.precios; sin él (o si falla) queda el puntaje solo (SUGERIDO_SIN_IA).
 
 La persona siempre confirma antes de guardar: lo sugerido viene tildado.
 
@@ -55,13 +55,13 @@ from urllib.parse import urlsplit
 from rapidfuzz import fuzz
 
 from app.core.config import settings
-from app.services import dona_tina_precios as dt
+from app.services import precios_ia as pia
 from app.services.codigos_de_barras import codigo_util, es_gtin
 from app.services.mismo_producto import (
     CADENAS_QUE_BUSCAN_POR_CODIGO, MIEMBROS_DE_GDU, TIENDAS_CON_CODIGO_PROPIO, cadena_de, modelos_de, parecido,
 )
 from app.services.productos_ti import FOTO_CHICA, Catalogo, Producto, normalizar, url_de_foto
-from app.services.tino_personas import DONA_TINA_BASE
+from app.services import agentes
 
 log = logging.getLogger(__name__)
 
@@ -76,23 +76,23 @@ TOPE_SI_VARIANTE_DISTINTA = 55  # «Zero» no es «Original», ni «retornable»
 TOPE_SI_FALTA_PALABRA = 70      # «Obleas Salvaje» no es «Obleas Bridge», aunque marca y tamaño coincidan
 RARA_HASTA = 60                 # una palabra en menos productos de Tienda que esto distingue al producto
 MINIMO_PARA_MOSTRAR = 45      # menos que esto no se muestra como candidato
-SUGERIDO_SIN_IA = 85          # sin Doña Tina, desde acá se sugiere (si el tamaño no es distinto)
+SUGERIDO_SIN_IA = 85          # sin Valentina, desde acá se sugiere (si el tamaño no es distinto)
 POR_TIENDA = 3                # candidatos por tienda que se muestran
-TOPE_FOTOS_IA = 16            # fotos de candidatos que mira Doña Tina en un pedido
+TOPE_FOTOS_IA = 16            # fotos de candidatos que mira Valentina en un pedido
 LADO_MINIATURA = 384          # px: cada foto le cuesta a la IA unos 130 tokens; a 256 los octógonos
                               # del rotulado casi no se veían y la foto distinta se le escapaba
 FOTO_TI_PARA_IA = "medium"    # la de Tienda, 600×400 (la chica, 300×200, quedaba más chica que las otras)
 TOPE_SEGUNDOS = 40            # por cadena; la que no contesta queda en «sin_tiempo»
 TOPE_ITEMS_LISTA = 60         # productos de una lista que se relacionan de una vez
-TANDA_LISTA = 8               # productos por pregunta a Doña Tina al relacionar una lista
+TANDA_LISTA = 8               # productos por pregunta a Valentina al relacionar una lista
 OPCIONES_TI = 6               # productos de Tienda que se ofrecen para elegir
-TOKENS_PARA_PENSAR = 2000     # lo que puede pensar Doña Tina antes de contestar (se paga solo lo que usa)
+TOKENS_PARA_PENSAR = 2000     # lo que puede pensar Valentina antes de contestar (se paga solo lo que usa)
 TOPE_CANTIDAD = 1000          # unidades de un producto en el surtido de una lista (más que 0 y hasta esto)
 
-# «revisar»: Doña Tina dijo que es el mismo sin ver alguna de las dos fotos;
+# «revisar»: Valentina dijo que es el mismo sin ver alguna de las dos fotos;
 # lo tiene que mirar una persona (corrida masiva, Ivan 03/12/2026).
 # «foto»: mismo código de barras, tamaño y variante, y la misma foto (la
-# huella, sin Doña Tina; corrida masiva, Ivan 07/12/2026). «ficha»: es el que
+# huella, sin Valentina; corrida masiva, Ivan 07/12/2026). «ficha»: es el que
 # dice la ficha de la cadena (app/services/fichas.py).
 COMO_VALIDOS = {"codigo", "ia", "parecido", "a_mano", "revisar", "foto", "ficha"}
 # El aviso de la campanita a quien cargó un archivo con relaciones «para
@@ -728,7 +728,7 @@ def _turno(url: str) -> asyncio.Semaphore:
 
 # Las fotos (y las páginas de donde salen) se bajan y se achican de a
 # FOTOS_A_LA_VEZ en todo el servidor, y cada una se abre ya chica (_miniatura):
-# el 09/12/2026 «Buscar gemelos» bajaba las 16 de Doña Tina a la vez, de hasta
+# el 09/12/2026 «Buscar gemelos» bajaba las 16 de Valentina a la vez, de hasta
 # 4 MB cada una y abiertas enteras (una de 2000 × 2000 son 12 MB), y el
 # servidor (512 MB) se quedó sin memoria.
 FOTOS_A_LA_VEZ = 2
@@ -1119,7 +1119,7 @@ async def miniatura_para_ver(url: str | None) -> bytes | None:
     Inglesa). Siempre sale una JPEG hecha de nuevo, así que por acá no pasa
     nada que no sea una imagen. Se recuerda un día; las que no se pudieron
     bajar, cinco minutos (el CDN de FarmaShop a veces corta un rato con 429
-    justo después de buscar en su sitio). Doña Tina usa las mismas: así la
+    justo después de buscar en su sitio). Valentina usa las mismas: así la
     pantalla no las vuelve a pedir."""
     if not _es_link_web(url):
         return None
@@ -1135,7 +1135,7 @@ async def miniatura_para_ver(url: str | None) -> bytes | None:
     return jpeg
 
 
-# La foto que se MUESTRA en la pantalla, aparte de la que mira Doña Tina
+# La foto que se MUESTRA en la pantalla, aparte de la que mira Valentina
 # (Ivan, 03/12/2026: «que las fotos no pesen nada»; en la oficina hay
 # conexiones de 200 KB/s). En la pantalla ningún recuadro pasa de 96 px de
 # alto, así que alcanza con 128 px de lado y calidad 55: unos 3 KB en vez de
@@ -1233,9 +1233,9 @@ async def foto_para_pantalla(url: str | None, db=None) -> bytes | None:
     return chica
 
 
-# ── Doña Tina mira ───────────────────────────────────────────────────────────
+# ── Valentina mira ───────────────────────────────────────────────────────────
 
-async def _preguntar_a_dona_tina(bloques: list[dict], max_tokens: int) -> tuple[str, int, int]:
+async def _preguntar_a_valentina(bloques: list[dict], max_tokens: int) -> tuple[str, int, int]:
     """Una pregunta con texto y fotos. Devuelve (texto, tokens de entrada, de
     salida). Se reemplaza en las pruebas.
 
@@ -1251,7 +1251,7 @@ async def _preguntar_a_dona_tina(bloques: list[dict], max_tokens: int) -> tuple[
         raise RuntimeError("ANTHROPIC_API_KEY no configurado")
     cliente = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
     r = await llm_call_with_retry(lambda: cliente.messages.create(
-        model=settings.MODELO_IA, max_tokens=max_tokens, system=DONA_TINA_BASE,
+        model=settings.MODELO_IA, max_tokens=max_tokens, system=agentes.persona_corta("precios"),
         output_config={"effort": "low"},
         messages=[{"role": "user", "content": bloques}],
     ), label="relacionados")
@@ -1263,7 +1263,7 @@ async def _preguntar_a_dona_tina(bloques: list[dict], max_tokens: int) -> tuple[
 
 def _lado_a_lado(izquierda: bytes, derecha: bytes) -> bytes | None:
     """Las dos fotos en una, la de Tienda a la izquierda: con cada una por
-    separado, Doña Tina a veces le adjudicaba a una cadena lo que veía en la
+    separado, Valentina a veces le adjudicaba a una cadena lo que veía en la
     foto de otra (probado el 03/12/2026 con Bridge en GDU y El Dorado)."""
     from PIL import Image
 
@@ -1309,7 +1309,7 @@ _REGLAS = (
 )
 
 
-# «Equivalente de otra marca» (mirar_con_dona_tina con `equivalente`).
+# «Equivalente de otra marca» (mirar_con_valentina con `equivalente`).
 _REGLAS_EQUIVALENTES = (
     "Sirve como equivalente si es el mismo tipo de producto y cumple lo que pide la persona (la capacidad, la "
     "potencia, el tamaño, la tecnología…); la marca puede ser cualquiera. Si el nombre o la foto dicen otra cosa, "
@@ -1321,14 +1321,14 @@ _REGLAS_EQUIVALENTES = (
 
 async def _usar(db, user_id, entrada: int, salida: int, usage: list[dict]) -> None:
     usage.append({"provider": "anthropic", "model": settings.MODELO_IA, "input_tokens": entrada, "output_tokens": salida})
-    await dt._log_uso(db, user_id, ("anthropic", settings.MODELO_IA), entrada, salida)
+    await pia._log_uso(db, user_id, ("anthropic", settings.MODELO_IA), entrada, salida)
 
 
-async def mirar_con_dona_tina(
+async def mirar_con_valentina(
     ti: dict, foto_ti: bytes | None, candidatos: list[dict], fotos: list[bytes | None], *, db=None, user_id=None,
     equivalente: bool = False, indicaciones: str | None = None,
 ) -> tuple[dict[int, dict] | None, list[dict]]:
-    """Doña Tina mira el de Tienda y cada candidato (datos y foto) y dice, de
+    """Valentina mira el de Tienda y cada candidato (datos y foto) y dice, de
     cada uno, si es el mismo producto y si la foto es otra. Devuelve
     ({índice: {"mismo", "foto", "por_que"}}, usage), o (None, usage) si no
     pudo contestar.
@@ -1370,12 +1370,12 @@ async def mirar_con_dona_tina(
     )})
     usage: list[dict] = []
     try:
-        texto, entrada, salida = await _preguntar_a_dona_tina(bloques, max_tokens=TOKENS_PARA_PENSAR + 60 * len(candidatos))
+        texto, entrada, salida = await _preguntar_a_valentina(bloques, max_tokens=TOKENS_PARA_PENSAR + 60 * len(candidatos))
         await _usar(db, user_id, entrada, salida, usage)
-        respuesta = json.loads(dt._strip_json_fence(texto))
+        respuesta = json.loads(pia._strip_json_fence(texto))
         resultados = respuesta.get("resultados") or []
     except Exception as exc:
-        log.warning("relacionados: Doña Tina no pudo mirar — %s", exc)
+        log.warning("relacionados: Valentina no pudo mirar — %s", exc)
         return None, usage
     octogonos_ti = _cuantos(respuesta.get("octogonos_tienda")) if foto_ti else None
     salida_por_n: dict[int, dict] = {}
@@ -1397,7 +1397,7 @@ async def mirar_con_dona_tina(
 
 
 def _cuantos(valor) -> int | None:
-    """Los octógonos que contó Doña Tina, si es un número creíble (0 a 5)."""
+    """Los octógonos que contó Valentina, si es un número creíble (0 a 5)."""
     if isinstance(valor, bool) or not isinstance(valor, (int, float)):
         return None
     return int(valor) if 0 <= valor <= 5 else None
@@ -1514,12 +1514,12 @@ async def buscar_gemelos(
 ) -> dict:
     """Busca el producto de Tienda en las `cadenas` (las de Buscar precios) y
     devuelve los candidatos de cada tienda con su porcentaje y, si se pudo,
-    lo que dijo Doña Tina. `incluir`: un producto de una cadena que ya se
+    lo que dijo Valentina. `incluir`: un producto de una cadena que ya se
     sabe que hay que mirar (el que se eligió en Buscar precios o en una
     lista), aunque la búsqueda no lo traiga. `ficha`: el número del producto
     en cada cadena, si ya se sabe ({grupo, codigo, como}, app/services/
     fichas.py): ahí se busca primero por ese número y, si está confirmado,
-    ese es el sugerido, sin preguntarle a Doña Tina.
+    ese es el sugerido, sin preguntarle a Valentina.
 
     Para no tirar el servidor (09/12/2026): las búsquedas van de a
     live_search.BUSQUEDAS_A_LA_VEZ en todo el servidor (primero la ficha y el
@@ -1601,7 +1601,7 @@ async def buscar_gemelos(
 
     unicas, claves = await _con_fotos(candidatos)
 
-    # Las tiendas donde la ficha ya dice cuál es: Doña Tina no las mira.
+    # Las tiendas donde la ficha ya dice cuál es: Valentina no las mira.
     con_ficha = {c["tienda"] for c in candidatos if fichas.RANGO.get(c["ficha"], 0) >= fichas.CONFIRMADA_DESDE}
     a_mirar = [k for k in claves if any(c["tienda"] not in con_ficha for c in unicas[k])]
     usage: list[dict] = []
@@ -1613,7 +1613,7 @@ async def buscar_gemelos(
             *(miniatura_para_ver(unicas[k][0].get("imagen")) for k in a_mirar),
         )
         representantes = [unicas[k][0] for k in a_mirar]
-        veredictos, usage = await mirar_con_dona_tina(
+        veredictos, usage = await mirar_con_valentina(
             ti, fotos[0], representantes, list(fotos[1:]), db=db, user_id=user_id,
         )
         if veredictos is None:
@@ -1629,7 +1629,7 @@ async def buscar_gemelos(
     elif usar_ia:
         ia = "no_hizo_falta"
 
-    # Lo sugerido: uno por tienda, el que Doña Tina confirmó con más puntaje
+    # Lo sugerido: uno por tienda, el que Valentina confirmó con más puntaje
     # (o, sin ella, el de más puntaje si pasa SUGERIDO_SIN_IA).
     for lista in por_tienda.values():
         for c in lista:
@@ -1673,15 +1673,15 @@ async def buscar_gemelos(
 # Ivan (09/12/2026), por lo que le contaron de non food: «muchas veces van a
 # buscar desde non food productos que no son de la misma marca del que están
 # buscando, pero sí son el mismo producto (…) los aires acondicionados». En
-# «Buscar gemelos» se elige «Equivalente de otra marca» y se le dice a Doña
-# Tina qué tener en cuenta («Split 12.000 BTU inverter frío/calor, cualquier
-# marca»). Con el permiso de Doña Tina, ella arma con eso de 2 a 4 frases de
+# «Buscar gemelos» se elige «Equivalente de otra marca» y se le dice a
+# Valentina qué tener en cuenta («Split 12.000 BTU inverter frío/calor, cualquier
+# marca»). Con el permiso de Valentina, ella arma con eso de 2 a 4 frases de
 # búsqueda genéricas y después dice de cada candidato si sirve y por qué; sin
 # el permiso, las indicaciones son las frases y no hay juicio. Lo que se elige
 # se guarda como lo de «Buscar parecido» (`parecido`): a la lista, «a mano», y
 # NO a la ficha de cadenas, que es de los gemelos exactos.
 
-TOPE_INDICACIONES = 300       # letras de lo que se le dice a Doña Tina
+TOPE_INDICACIONES = 300       # letras de lo que se le dice a Valentina
 FRASES_EQUIVALENTES = 4       # frases de búsqueda, como mucho
 PALABRAS_POR_FRASE = 5        # GDU busca cada palabra aparte: más palabras, más páginas
 # Lo que no es qué buscar: «tiene que ser inverter» → «inverter».
@@ -1716,7 +1716,7 @@ def cuanto_cumple(nombre: str, frases: list[str]) -> int:
 
 
 def frases_de_indicaciones(indicaciones: str | None, nombre: str, marca: str | None) -> list[str]:
-    """Las frases de búsqueda sin Doña Tina: cada parte de las indicaciones
+    """Las frases de búsqueda sin Valentina: cada parte de las indicaciones
     (separadas por coma, punto y coma o renglón) como frase, menos las que
     hablan de la marca («cualquier marca»), y al final lo que es el producto
     de Tienda sin la marca ni el tamaño («aire acondicionado split»):
@@ -1736,9 +1736,9 @@ def frases_de_indicaciones(indicaciones: str | None, nombre: str, marca: str | N
     return frases + ([generico] if generico else [])
 
 
-async def frases_con_dona_tina(ti: dict, indicaciones: str | None, *, db=None,
+async def frases_con_valentina(ti: dict, indicaciones: str | None, *, db=None,
                                user_id=None) -> tuple[list[str] | None, list[dict]]:
-    """Doña Tina pasa el producto y las indicaciones a 2-4 frases de búsqueda
+    """Valentina pasa el producto y las indicaciones a 2-4 frases de búsqueda
     genéricas («aire acondicionado 12000 btu inverter»). (None, usage) si no
     pudo."""
     texto = (
@@ -1752,13 +1752,13 @@ async def frases_con_dona_tina(ti: dict, indicaciones: str | None, *, db=None,
     )
     usage: list[dict] = []
     try:
-        respuesta, entrada, salida = await _preguntar_a_dona_tina(
+        respuesta, entrada, salida = await _preguntar_a_valentina(
             [{"type": "text", "text": texto}], max_tokens=TOKENS_PARA_PENSAR + 200,
         )
         await _usar(db, user_id, entrada, salida, usage)
-        crudas = json.loads(dt._strip_json_fence(respuesta)).get("frases") or []
+        crudas = json.loads(pia._strip_json_fence(respuesta)).get("frases") or []
     except Exception as exc:
-        log.warning("relacionados: Doña Tina no armó las frases — %s", exc)
+        log.warning("relacionados: Valentina no armó las frases — %s", exc)
         return None, usage
     frases = list(dict.fromkeys(_frase(f) for f in crudas if isinstance(f, str)))
     frases = [f for f in frases if any(len(w) >= 3 for w in f.split())][:FRASES_EQUIVALENTES]
@@ -1787,7 +1787,7 @@ async def buscar_equivalentes(
     usage: list[dict] = []
     frases = None
     if usar_ia:
-        frases, usage = await frases_con_dona_tina(ti, indicaciones, db=db, user_id=user_id)
+        frases, usage = await frases_con_valentina(ti, indicaciones, db=db, user_id=user_id)
     fallo_ia = usar_ia and frases is None
     frases = frases or frases_de_indicaciones(indicaciones, ti_producto.nombre, ti_producto.marca)
 
@@ -1829,7 +1829,7 @@ async def buscar_equivalentes(
             miniatura_de(url_de_foto(ti_producto.foto, FOTO_TI_PARA_IA), _UA_TIENDA),
             *(miniatura_para_ver(unicas[k][0].get("imagen")) for k in claves),
         )
-        veredictos, gasto = await mirar_con_dona_tina(
+        veredictos, gasto = await mirar_con_valentina(
             ti, fotos[0], [unicas[k][0] for k in claves], list(fotos[1:]), db=db, user_id=user_id,
             equivalente=True, indicaciones=indicaciones,
         )
@@ -1842,7 +1842,7 @@ async def buscar_equivalentes(
     elif usar_ia:
         ia = "fallo" if fallo_ia else "no_hizo_falta"
 
-    # Lo sugerido: uno por tienda, el que Doña Tina dijo que sirve con más
+    # Lo sugerido: uno por tienda, el que Valentina dijo que sirve con más
     # parecido a lo buscado. Sin ella, ninguno: lo elige la persona.
     for lista in por_tienda.values():
         for c in lista:
@@ -1889,7 +1889,7 @@ def opciones_ti(cat: Catalogo, producto: dict, tope: int = OPCIONES_TI) -> list[
     return [(p, pt) for p, pt in puntuados if pt["total"] >= MINIMO_PARA_MOSTRAR][:tope]
 
 
-async def elegir_ti_con_dona_tina(
+async def elegir_ti_con_valentina(
     productos: list[dict], opciones: list[list[Producto]], *, db=None, user_id=None,
 ) -> tuple[list[str | None] | None, list[dict]]:
     """Para cada producto de otra cadena, cuál de sus opciones de Tienda es el
@@ -1910,13 +1910,13 @@ async def elegir_ti_con_dona_tina(
     )
     usage: list[dict] = []
     try:
-        respuesta, entrada, salida = await _preguntar_a_dona_tina(
+        respuesta, entrada, salida = await _preguntar_a_valentina(
             [{"type": "text", "text": "\n".join(texto)}], max_tokens=TOKENS_PARA_PENSAR + 20 * len(productos),
         )
         await _usar(db, user_id, entrada, salida, usage)
-        elegidos = json.loads(dt._strip_json_fence(respuesta)).get("elegidos") or {}
+        elegidos = json.loads(pia._strip_json_fence(respuesta)).get("elegidos") or {}
     except Exception as exc:
-        log.warning("relacionados: Doña Tina no pudo elegir el de Tienda — %s", exc)
+        log.warning("relacionados: Valentina no pudo elegir el de Tienda — %s", exc)
         return None, usage
     salida_skus: list[str | None] = []
     for i, ops in enumerate(opciones, start=1):
@@ -1926,7 +1926,7 @@ async def elegir_ti_con_dona_tina(
 
 
 def elegir_ti_sin_ia(opciones: list[tuple[Producto, dict]]) -> Producto | None:
-    """Sin Doña Tina: el primero si pasa SUGERIDO_SIN_IA, no tiene un tamaño
+    """Sin Valentina: el primero si pasa SUGERIDO_SIN_IA, no tiene un tamaño
     distinto y le saca ventaja al segundo (si no, no se elige ninguno)."""
     if not opciones:
         return None
@@ -2056,6 +2056,55 @@ def pares_a_quitar(texto: str) -> dict[str, set[tuple[str, str]]]:
         if sku and cadena and codigo:
             por_sku.setdefault(sku, set()).add((cadena, codigo))
     return por_sku
+
+
+# ── Lo que la gente corrige (para que Valentina aprenda) ─────────────────────
+#
+# Ivan (15/12/2026): «quiero conexión, aprendizaje». Cuando una persona
+# confirma o corrige lo que dijo Valentina de un gemelo, queda una señal
+# (agentes.senal) que ella revisa en su rutina y, si enseña algo, vuelve una
+# nota de su memoria. Sin datos de nadie: los dos productos y lo que dijo.
+
+def _lo_que_dijo(mismo: bool, por_que: str | None = None, sin_las_fotos: bool = False) -> str:
+    texto = ("es el mismo" if mismo else "no es el mismo") + (" (sin ver las dos fotos)" if sin_las_fotos else "")
+    return f"{texto}: {por_que}" if por_que else texto
+
+
+def senales_al_guardar(ti_nombre: str, elegidos: list[dict], descartados: list[dict]) -> list[tuple[str, dict]]:
+    """Las señales de un «Buscar gemelos» que se guardó: «es_el_mismo» por cada
+    uno que la persona guardó aunque Valentina había dicho que no (`ia` False),
+    y «no_es_el_mismo» por cada uno que ella había propuesto y la persona
+    destildó (`descartados`), con el que eligió en su lugar en esa tienda si
+    eligió otro. Pura."""
+    senales: list[tuple[str, dict]] = []
+    for p in elegidos:
+        if p.get("ia") is False:
+            senales.append(("es_el_mismo", {
+                "ti": ti_nombre, "tienda": p.get("tienda"), "producto": p.get("nombre"),
+                "valentina_dijo": _lo_que_dijo(False, p.get("por_que")),
+            }))
+    elegido_en = {p.get("tienda"): p.get("nombre") for p in elegidos}
+    for p in descartados:
+        detalle = {"ti": ti_nombre, "tienda": p.get("tienda"), "producto": p.get("nombre"),
+                   "valentina_dijo": _lo_que_dijo(True, p.get("por_que"))}
+        if elegido_en.get(p.get("tienda")):
+            detalle["eligio_en_cambio"] = elegido_en[p.get("tienda")]
+        senales.append(("no_es_el_mismo", detalle))
+    return senales
+
+
+def senal_al_sacar(ti_nombre: str | None, item) -> tuple[str, dict] | None:
+    """Sacar de una relación un producto que Valentina había dado por el mismo
+    («ia»: viendo las dos fotos; «revisar»: sin poder verlas) es decirle que no
+    era: «no_es_el_mismo». Lo demás (por código, por parecido, a mano, la
+    ficha) no lo había dicho ella: None. Pura."""
+    if not getattr(item, "relacion_id", None) or item.como not in ("ia", "revisar"):
+        return None
+    return ("no_es_el_mismo", {
+        "ti": ti_nombre, "tienda": item.tienda, "producto": item.nombre,
+        "valentina_dijo": _lo_que_dijo(True, sin_las_fotos=item.como == "revisar"),
+        "accion": "lo sacó de la relación",
+    })
 
 
 async def guardar_relacion(
@@ -2267,10 +2316,10 @@ def _seguro_sin_ia(opciones: list[tuple[Producto, dict]]) -> bool:
 
 
 async def relacionar_lista(db, lista, cat: Catalogo, *, usar_ia: bool, user_id: int | None = None) -> dict:
-    """«Doña Tina, relacioná esta lista con los productos de Tienda»: para
+    """«Valentina, relacioná esta lista con los productos de Tienda»: para
     cada producto de la lista que todavía no tiene par (hasta
     TOPE_ITEMS_LISTA), el mismo de Tienda Inglesa. Primero por el código de
-    barras (si todo lo demás coincide); el resto se lo pregunta a Doña Tina
+    barras (si todo lo demás coincide); el resto se lo pregunta a Valentina
     de a TANDA_LISTA, con los productos de Tienda más parecidos de cada uno.
     Los que caen en el mismo producto de Tienda quedan en la misma relación.
     Antes que nada, la ficha (app/services/fichas.py)."""
@@ -2312,7 +2361,7 @@ async def relacionar_lista(db, lista, cat: Catalogo, *, usar_ia: bool, user_id: 
         tanda = preguntar[desde:desde + TANDA_LISTA]
         respuesta = None
         if usar_ia:
-            respuesta, u = await elegir_ti_con_dona_tina(
+            respuesta, u = await elegir_ti_con_valentina(
                 [productos[i] for i in tanda], [[p for p, _ in opciones[i]] for i in tanda], db=db, user_id=user_id,
             )
             usage += u
@@ -2349,7 +2398,7 @@ async def relacionar_lista(db, lista, cat: Catalogo, *, usar_ia: bool, user_id: 
 # ── Las fotos de una relación ────────────────────────────────────────────────
 
 async def revisar_fotos(db, rel, items: list, *, user_id: int | None = None) -> tuple[list[dict], str, list[dict]]:
-    """Doña Tina compara la foto de Tienda con la de cada producto de la
+    """Valentina compara la foto de Tienda con la de cada producto de la
     relación (las que falten se buscan): marca las que son otra foto (para
     reclamarle al proveedor) y avisa si alguno no le parece el mismo.
     Devuelve ([{id, mismo, foto, por_que}], estado de la IA, usage)."""
@@ -2370,7 +2419,7 @@ async def revisar_fotos(db, rel, items: list, *, user_id: int | None = None) -> 
     for i, it in enumerate(items):
         unicos.setdefault((_clave_publicacion(item_como_dict(it)), it.imagen), i)
     orden = list(unicos.values())
-    veredictos, usage = await mirar_con_dona_tina(
+    veredictos, usage = await mirar_con_valentina(
         ti, fotos[0], [item_como_dict(items[i]) for i in orden], [fotos[1 + i] for i in orden],
         db=db, user_id=user_id,
     )

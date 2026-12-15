@@ -3,7 +3,7 @@
 El caso real (23/09/2026): el mailing del 24 al 27 de setiembre vino como un
 PDF de 2 hojas de 44 x 32 cm, y cada hoja eran DOS carillas juntas — a la
 izquierda "Rompe Precios" del 23 al 30, a la derecha "Los Rompe del Finde" del
-24 al 27. Leída como una sola página, con una sola fecha, CatTi se quedaba con
+24 al 27. Leída como una sola página, con una sola fecha, Ramiro se quedaba con
 una campaña y descartaba la otra: ninguna placa del finde encontraba su fila y
 todas salían con "no encontré esta placa en el mailing".
 
@@ -261,10 +261,10 @@ def test_la_fecha_escrita_a_mano_le_gana_a_la_carilla():
 
 
 # ---------------------------------------------------------------------------
-# Cuando el corte lo dice CatTi
+# Cuando el corte lo dice Ramiro
 # ---------------------------------------------------------------------------
 # Las proporciones aciertan en lo que se usa, pero dan por sentado que las
-# columnas son iguales y que el corte es vertical. CatTi mira la hoja y lo dice,
+# columnas son iguales y que el corte es vertical. Ramiro mira la hoja y lo dice,
 # así también entra una imposición despareja o en dos hileras. Si falla, se
 # vuelve a las proporciones: el corte nunca depende de la red.
 
@@ -276,7 +276,7 @@ def test_la_hoja_para_mirar_viene_entera():
     assert hojas[0].width > hojas[0].height   # el pliego, sin partir
 
 
-def test_recortar_por_las_cajas_que_dijo_catti():
+def test_recortar_por_las_cajas_que_dijo_ramiro():
     hoja = Image.new("RGB", (1000, 400), "white")
     partes = imagenes.recortar_carillas(hoja, [[0.0, 0.0, 0.4, 1.0], [0.4, 0.0, 1.0, 1.0]])
     assert [p.size for p in partes] == [(400, 400), (600, 400)]
@@ -326,15 +326,15 @@ def test_sin_cajas_devuelve_la_hoja_entera():
     assert imagenes.recortar_carillas(hoja, []) == [hoja]
 
 
-def test_el_corte_de_catti_manda_sobre_las_proporciones():
-    # Proporciones diría 2; CatTi dice 3 y eso es lo que sale.
+def test_el_corte_de_ramiro_manda_sobre_las_proporciones():
+    # Proporciones diría 2; Ramiro dice 3 y eso es lo que sale.
     tres = [[0.0, 0.0, 1 / 3, 1.0], [1 / 3, 0.0, 2 / 3, 1.0], [2 / 3, 0.0, 1.0, 1.0]]
     paginas = imagenes.paginas_del_mailing(
         _pdf_de_una_hoja(1257, 908), "application/pdf", "mailing.pdf", cortes=[tres])
     assert len(paginas) == 3
 
 
-def test_sin_corte_de_catti_se_usan_las_proporciones():
+def test_sin_corte_de_ramiro_se_usan_las_proporciones():
     paginas = imagenes.paginas_del_mailing(
         _pdf_de_una_hoja(1257, 908), "application/pdf", "mailing.pdf", cortes=None)
     assert len(paginas) == 2
@@ -363,7 +363,7 @@ def test_una_imagen_vertical_sigue_siendo_una_pagina():
     assert len(paginas) == 1
 
 
-def test_una_imagen_se_parte_por_donde_dijo_catti():
+def test_una_imagen_se_parte_por_donde_dijo_ramiro():
     tres = [[0.0, 0.0, 1 / 3, 1.0], [1 / 3, 0.0, 2 / 3, 1.0], [2 / 3, 0.0, 1.0, 1.0]]
     paginas = imagenes.paginas_del_mailing(_jpg(2600, 1900), "image/jpeg", "mailing.jpg", cortes=[tres])
     assert len(paginas) == 3

@@ -485,7 +485,7 @@ SECCIONES: tuple[Seccion, ...] = (
             Parte("Convertir", (
                 "Subí el Excel de gestión: las descripciones salen del Diccionario, por código.",
                 "Revisá la grilla: lo marcado es para mirar (precios por 100 g, moneda en dólares, alcohol, "
-                "descripciones que faltan). La IA (Tinín) propone descripciones.",
+                "descripciones que faltan). Lucía, del Escuadrón Lechuza, propone las descripciones con IA.",
                 "Bajalo, o **Convertir a cenefa** para seguir directo en Cenefas.",
             ), numerada=True, permisos=("cenefas.convertidor.view",)),
             Parte("El Diccionario", (
@@ -497,11 +497,11 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion(
         clave="rrss", titulo="Validación de redes sociales", icono="ScanSearch", ruta="/redes-sociales/validacion",
         permisos=("rrss.view",), mundos=("tienda_inglesa",),
-        resumen="CatTi compara las placas de redes con el mailing o la planilla de la campaña.",
+        resumen="Ramiro, del Escuadrón Lechuza, compara las placas de redes con el mailing o la planilla de la campaña.",
         partes=(
             Parte("Cómo", (
                 "Subí la fuente (el mailing en PDF o imagen, o la planilla Excel) y después las placas.",
-                "CatTi marca las diferencias de precio, descripción, legales y fechas.",
+                "Ramiro marca las diferencias de precio, descripción, legales y fechas.",
                 "Al final bajás el Excel con lo encontrado. En **Las de hoy** retomás una si cerraste la "
                 "pestaña: cada validación se borra sola a las 24 horas, así que bajá el Excel antes.",
             ), numerada=True),
@@ -538,19 +538,20 @@ SECCIONES: tuple[Seccion, ...] = (
             ), permisos=("precios.search",)),
             # Desde el 03/12/2026, pedido de Ivan.
             Parte("Un solo producto", (
-                "En un resultado, **Solo este producto**: Doña Tina lo busca en todas las cadenas elegidas (por "
+                "En un resultado, **Solo este producto**: Valentina lo busca en todas las cadenas elegidas (por "
                 "código de barras y, si no hay, por marca y modelo) y deja solo ese. **Volver a todos** trae la "
                 "lista de antes.",
                 "**Comparar con Tienda Inglesa** muestra el nuestro (foto, SKU y precio) y en cada cadena cuánto "
                 "más cara o más barata está. **Ver gráfico** ya trae nuestro precio.",
             ), permisos=("precios.search",)),
-            # Desde el 03/12/2026: Doña Tina como soporte (pedido de Ivan).
+            # Desde el 03/12/2026: el soporte en el chat de Precios (pedido de Ivan); desde el 15/12/2026
+            # lo hace Valentina, que heredó lo de Doña Tina, y la cadena la arregla Bruno.
             Parte("Si una cadena no responde", (
                 "Arriba de la lista se avisa qué cadena **no respondió** y por qué (no es lo mismo que «no lo "
-                "tiene»), y Doña Tina lo dice en su chat: qué trajo y qué no.",
+                "tiene»), y Valentina lo dice en su chat: qué trajo y qué no.",
                 "No hace falta avisar: queda anotado solo para el equipo técnico. Cuando vuelve a andar llega un "
-                "aviso a la campanita («Se arregló…»); tocándolo volvés a esa consulta y Doña Tina la completa.",
-                "Tus conversaciones con Doña Tina quedan guardadas: el reloj, arriba en su chat, las muestra para "
+                "aviso a la campanita («Bruno, del Escuadrón, arregló…»); tocándolo volvés a esa consulta y Valentina la completa.",
+                "Tus conversaciones con Valentina quedan guardadas: el reloj, arriba en su chat, las muestra para "
                 "volver a cualquiera.",
             ), permisos=("precios.search",)),
             Parte("Listas de monitoreo", (
@@ -560,7 +561,7 @@ SECCIONES: tuple[Seccion, ...] = (
             # Desde el 03/12/2026, pedido de Santiago (pricing) por Ivan.
             Parte("Productos relacionados", (
                 "**Buscar gemelos** busca el mismo producto de Tienda Inglesa en las otras cadenas: cada uno con "
-                "cuánto coincide (nombre, marca, tamaño, código de barras y precio) y lo que vio Doña Tina en las "
+                "cuánto coincide (nombre, marca, tamaño, código de barras y precio) y lo que vio Valentina en las "
                 "fotos. Tildás los que son y **Guardar**.",
                 "Está en Productos Tienda Inglesa (al tocar un producto), en Buscar precios (en cada resultado: "
                 "primero elegís cuál es el de Tienda) y en cada producto de una lista. **Relacionar con Tienda** "
@@ -569,7 +570,7 @@ SECCIONES: tuple[Seccion, ...] = (
                 "cadenas al costado (precio, oferta, cuánto cambió y «Otra foto» si la foto no es la nuestra). Cada "
                 "relación tiene su código (R-000123) para buscarla.",
                 "Se chequean solas una vez por día, como las listas. **Actualizar ahora** las vuelve a buscar en el "
-                "momento y **Revisar fotos** le pide a Doña Tina que compare las fotos.",
+                "momento y **Revisar fotos** le pide a Valentina que compare las fotos.",
             ), mundos=("tienda_inglesa",), permisos=("precios.listas",)),
         ),
     ),
@@ -604,7 +605,7 @@ SECCIONES: tuple[Seccion, ...] = (
         partes=(
             Parte("Qué hay", (
                 "El presupuesto (entradas y salidas) y los canjes con marcas y proveedores.",
-                "Subís las facturas en PDF, DogTi las lee y las revisás antes de confirmar.",
+                "Subís las facturas en PDF, Valentina las lee y las revisás antes de confirmar.",
                 "En **Cuentas** (con permiso de gestión) se crean y ordenan las cuentas.",
             )),
         ),

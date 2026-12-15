@@ -59,7 +59,7 @@ def errores(filas):
 def test_los_adornos_no_son_texto():
     """Los puntos rojos de la fecha de la campaña (•) salían como una diferencia
     de fecha en casi todas las placas."""
-    from app.services.rrss.catti import limpiar_texto
+    from app.services.rrss.lectura_ia import limpiar_texto
     assert limpiar_texto("DEL JUEVES 17 AL DOMINGO 20 • DE SETIEMBRE •") == "DEL JUEVES 17 AL DOMINGO 20 DE SETIEMBRE"
     assert limpiar_texto("DEL JUEVES 17 AL DOMINGO 20 DE SETIEMBRE") == "DEL JUEVES 17 AL DOMINGO 20 DE SETIEMBRE"
 
@@ -101,8 +101,8 @@ def test_el_precio_tiene_que_ser_exacto():
 
 
 def test_los_saltos_de_renglon_no_cuentan():
-    # catti.limpiar_texto junta los renglones con un espacio: acá ya llega así
-    from app.services.rrss.catti import limpiar_texto
+    # lectura_ia.limpiar_texto junta los renglones con un espacio: acá ya llega así
+    from app.services.rrss.lectura_ia import limpiar_texto
     assert limpiar_texto("Bola\nde lomo.\n  Kg") == "Bola de lomo. Kg"
 
 

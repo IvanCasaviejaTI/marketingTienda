@@ -98,7 +98,7 @@ export default function ListasMonitoreoPage() {
   // Lo que encontró el servidor para el buscador de Relacionadas.
   const [busqueda, setBusqueda] = useState<BusquedaEnListas | null>(null);
   const [relacionando, setRelacionando] = useState<number | null>(null);
-  const puedeIA = hasPermission(currentUser, "ai.dona_tina");
+  const puedeIA = hasPermission(currentUser, "ai.precios");
   // «Cargar relaciones (archivo)», solo administradores: las propuestas de la
   // corrida masiva (backend/scripts/relacionar_todo.py) entran a una lista.
   const esAdmin = hasPermission(currentUser, "platform.admin");
@@ -408,7 +408,7 @@ export default function ListasMonitoreoPage() {
     return bajados ? { ...lista, items: bajados.items, relaciones: bajados.relaciones } : null;
   }
 
-  // «Doña Tina, relacioná esta lista con los productos de Tienda» (Ivan, 03/12/2026).
+  // «Valentina, relacioná esta lista con los productos de Tienda» (Ivan, 03/12/2026).
   async function relacionarLista(lista: ListaLiviana) {
     setRelacionando(lista.id);
     try {

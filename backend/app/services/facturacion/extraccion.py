@@ -1,4 +1,4 @@
-"""DogTi lee una factura PDF y extrae sus datos. Primer uso de bloques
+"""Valentina lee una factura PDF y extrae sus datos. Primer uso de bloques
 `document` de Claude en este repo -- no había precedente de mandarle un PDF
 directo al modelo. Se fuerza tool_choice a una sola tool para que la
 respuesta sea siempre el JSON estructurado que espera el flujo de revisión
@@ -9,7 +9,7 @@ import anthropic
 
 from app.core.config import settings
 from app.services.ai_usage_service import log_ai_usage
-from app.services.tino_personas import DOGTI_BASE
+from app.services import agentes
 
 _MODEL = settings.MODELO_IA  # el de toda la familia -- ver MODELO_IA en config.py
 _META = ("anthropic", _MODEL)
@@ -61,7 +61,7 @@ _REQUIRED_BASE = ["tipo_sugerido", "proveedor_marca", "concepto", "monto", "mone
 def _construir_tools(cuentas_activas: list[str]) -> list[dict]:
     """cuenta_sugerida como enum de las cuentas activas -- si no hay ninguna
     cuenta creada todavía, se omite el campo entero (un enum vacío no es
-    válido). Nunca va en `required`: DogTi debe poder dejarla sin definir
+    válido). Nunca va en `required`: Valentina debe poder dejarla sin definir
     si no encuentra ninguna señal en el documento (ver instrucción)."""
     properties = dict(_PROPERTIES_BASE)
     if cuentas_activas:
@@ -93,7 +93,7 @@ async def extraer_factura_raw(pdf_bytes: bytes, cuentas_activas: list[str]) -> t
     response = await client.messages.create(
         model=_MODEL,
         max_tokens=1500,
-        system=f"{DOGTI_BASE}\n\n{_INSTRUCCION_EXTRACCION}",
+        system=f"{agentes.persona_corta('finanzas')}\n\n{_INSTRUCCION_EXTRACCION}",
         tools=_construir_tools(cuentas_activas),
         tool_choice={"type": "tool", "name": "registrar_extraccion_factura"},
         messages=[{
@@ -107,9 +107,10 @@ async def extraer_factura_raw(pdf_bytes: bytes, cuentas_activas: list[str]) -> t
 
     tool_block = next((b for b in response.content if b.type == "tool_use"), None)
     if tool_block is None:
-        raise RuntimeError("DogTi no pudo leer el PDF")
+        raise RuntimeError("Valentina no pudo leer el PDF")
     return tool_block.input, response.usage.input_tokens, response.usage.output_tokens
 
 
 async def registrar_uso_extraccion(db, user_id: int, input_tokens: int, output_tokens: int) -> None:
+    # "facturacion_extraccion": la clave de siempre (de antes de Valentina), para no partir el histórico.
     await log_ai_usage(db, user_id, "facturacion_extraccion", _META[0], _META[1], input_tokens, output_tokens)

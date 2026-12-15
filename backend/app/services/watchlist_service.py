@@ -363,9 +363,9 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
     if encontrado.precio == precio_anterior and encontrado.moneda == moneda_anterior:
         return  # sin cambios
 
-    from app.services import dona_tina_precios
+    from app.services import precios_ia
 
-    cambio_de_moneda = dona_tina_precios.cambio_de_moneda(moneda_anterior, encontrado.moneda)
+    cambio_de_moneda = precios_ia.cambio_de_moneda(moneda_anterior, encontrado.moneda)
     tasa = None
     if cambio_de_moneda and (item.tienda in _GDU or item.tienda in _COTIZACION_DEL_SITIO):
         tasa = await asyncio.to_thread(_tasa_del_sitio, item.tienda)
@@ -431,9 +431,9 @@ async def aplicar_chequeo(db, item: WatchlistItem, encontrado: ProductRecord | s
         return
 
     # Una frase fija, sin IA (Ivan, 15/12/2026: eran ~US$ 15 por mes en
-    # frases de Doña Tina). Cada precio con su moneda: si pasó de pesos a
+    # frases con IA). Cada precio con su moneda: si pasó de pesos a
     # dólares, sin «subió» ni «bajó» ni porcentaje.
-    mensaje = dona_tina_precios.aviso_sin_ia(
+    mensaje = precios_ia.aviso_sin_ia(
         item.nombre, item.tienda, precio_anterior, moneda_anterior, encontrado.precio, encontrado.moneda,
     )
 
@@ -641,6 +641,25 @@ async def _hay_otra_corrida_pesada() -> str | None:
     return None
 
 
+async def _en_la_oficina(trabajando: bool, chequeados: int = 0, cambios: int = 0) -> None:
+    """El chequeo de las listas (con sus gemelos y el filtro) es de Valentina desde el 15/12/2026
+    (lo heredó con Precios): mientras corre, en la oficina del Escuadrón se la ve trabajando; al
+    terminar, deja en su escritorio cuántos miró. Nunca frena ni rompe el chequeo."""
+    try:
+        from app.services import escuadron  # noqa: PLC0415
+
+        if trabajando:
+            await escuadron.contar_desde_el_servidor(
+                "valentina", "trabajando", "Revisando los precios y los gemelos de las listas de monitoreo", 180)
+        else:
+            cuanto = f": {chequeados} productos, {cambios} con cambio de precio" if chequeados else ""
+            await escuadron.contar_desde_el_servidor(
+                "valentina", "descansando", "", 1,
+                entrega=f"Revisé los precios de las listas de monitoreo{cuanto}", enlace="/precios/listas")
+    except Exception as exc:  # noqa: BLE001
+        logger.info("watchlist_check: no se pudo contar en la oficina (%s)", type(exc).__name__)
+
+
 async def _execute_check(desde: datetime | None = None) -> bool:
     """El chequeo de las listas activas; con `desde`, solo lo que no se miró
     desde entonces (el turno de hoy: si el servidor se reinició en el medio,
@@ -660,6 +679,8 @@ async def _execute_check(desde: datetime | None = None) -> bool:
     # con todo lo del día cuando termina (avisos_por_mail).
     from app.services import avisos_por_mail
     avisos_por_mail.chequeo_de_precios(True)
+    await _en_la_oficina(True)
+    termino = False
     try:
         async with AsyncSessionLocal() as db:
             hoy = datetime.now(timezone.utc).date()
@@ -741,9 +762,14 @@ async def _execute_check(desde: datetime | None = None) -> bool:
                 await redis.set(_REDIS_LAST_RUN, datetime.now(timezone.utc).isoformat())
             except Exception:
                 pass
+        termino = True
+        await _en_la_oficina(False, chequeados, cambios)
         return True
     finally:
         avisos_por_mail.chequeo_de_precios(False)
+        if not termino:
+            # Se cortó en el medio: que no quede «trabajando» las tres horas.
+            await _en_la_oficina(False)
         if redis_ok:
             try:
                 await redis.delete(_REDIS_LOCK)

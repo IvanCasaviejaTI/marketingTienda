@@ -3,7 +3,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Sparkles, X, Check, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-// Una sola puerta para todo lo que Tinín encontró en la grilla.
+// Una sola puerta para todo lo que Lucía encontró en la grilla.
 //
 // Antes había tres accesos distintos para la misma conversación: el botón
 // "Unificar categorías" (que había que apretar), el cartel de pares parecidos y
@@ -34,7 +34,7 @@ export interface ItemTema {
   descartarEtiqueta?: string;
 }
 
-export interface TemaTinin {
+export interface TemaRevision {
   id: string;
   titulo: string;
   detalle: string;
@@ -50,19 +50,19 @@ export interface TemaTinin {
 }
 
 interface Props {
-  temas: TemaTinin[];
+  temas: TemaRevision[];
   /**
    * Prefijo i18n para los textos de la barra (barra/paso/anterior/siguiente/
-   * cerrar/sinTemas) — por default los de Tinín. Otro llamador que use este
+   * cerrar/sinTemas) — por default los de Lucía. Otro llamador que use este
    * mismo patrón "de a uno, con Siguiente" para algo que NO es una sugerencia
    * de IA (ej. la revisión de reglas de un lote de cenefas) pasa el suyo acá
-   * para no atribuirle a Tinín un hallazgo que no generó.
+   * para no atribuirle a Lucía un hallazgo que no generó.
    */
   i18nPrefix?: string;
   /** Ícono de la barra colapsada — por default el sparkle de IA. */
   icon?: LucideIcon;
   /**
-   * "neutral" (default): la sugerencia tranquila de Tinín, colapsada, se
+   * "neutral" (default): la sugerencia tranquila de Lucía, colapsada, se
    * abre si a la persona le interesa. "alerta": algo que puede arruinar el
    * cartel si nadie lo mira -- arranca ABIERTA y con más peso visual, para
    * que no compita en silencio contra el resto de la pantalla y se pierda.
@@ -83,8 +83,8 @@ const ESTILOS_TONO = {
   },
 } as const;
 
-export default function TininRevision({
-  temas, i18nPrefix = "convertidor.tinin", icon: Icon = Sparkles, tono = "neutral",
+export default function RevisionConLucia({
+  temas, i18nPrefix = "convertidor.lucia", icon: Icon = Sparkles, tono = "neutral",
 }: Props) {
   const { t } = useTranslation();
   const [abierto, setAbierto] = useState(tono === "alerta");

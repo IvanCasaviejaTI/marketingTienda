@@ -1,15 +1,15 @@
-"""Tinín — agente del área de Materiales (cenefas): responde preguntas sobre
-templates, destinos y el flujo de generación, y puede agregar/corregir una
+"""Lucía en el chat de Cenefas y el Convertidor: responde preguntas sobre
+templates, destinos y el flujo de generación, y puede agregar o corregir una
 descripción en el catálogo compartido cuando el usuario se lo pide
-explícitamente. NO genera cenefas él mismo: la API de generación exige un
+explícitamente. NO genera cenefas ella misma: la API de generación exige un
 Excel real subido (`excel: UploadFile = File(...)` en
 `POST /tools/cenefas/v2/jobs`), no hay forma de mandarlo por chat — así que
-Tinín guía y explica, nunca dispara la generación.
+Lucía guía y explica, nunca dispara la generación.
 
-Primer uso de tool-use real en esta plataforma — el resto de la familia
-Tino (`_ask_claude` en debate_service.py) solo genera texto plano. Acá el
-loop es manual (`while stop_reason == "tool_use"`), no el Tool Runner beta:
-es una sola tool, no vale la pena la dependencia beta para esto.
+Quién es sale de app/services/agentes.py (la misma Lucía del Escuadrón, con
+lo que aprendió en sus rutinas). El loop de tool-use es manual
+(`while stop_reason == "tool_use"`), no el Tool Runner beta: es una sola
+tool, no vale la pena la dependencia beta para esto.
 """
 import logging
 
@@ -19,11 +19,11 @@ from app.core.config import settings
 from app.services.ai_usage_service import log_ai_usage
 from app.services.cenefas.convertidor import upsert_sku_descripcion
 from app.services.cenefas.validation_engine import DESCRIPTION_MAX_CHARS, DESCRIPTION_WARN_CHARS
-from app.services.tino_personas import REGLA_DE_SOPORTE, TININ_BASE
+from app.services import agentes
 
 logger = logging.getLogger(__name__)
 
-_MODEL = settings.MODELO_IA  # el de toda la familia -- ver MODELO_IA en config.py
+_MODEL = settings.MODELO_IA  # el de todos los agentes -- ver MODELO_IA en config.py
 _META = ("anthropic", _MODEL)
 _MAX_TOOL_ITERATIONS = 4  # tope duro contra un loop de tool-use que no converge
 
@@ -116,12 +116,13 @@ CÓMO SE GENERA UNA CENEFA (siempre así, nunca instantáneo):
 1. En /materiales/cenefas se elige el mundo, la plantilla y se sube el Excel.
 2. Preview: el sistema valida y muestra cuántos productos matcheó y qué variables faltan.
 3. Confirmar: recién ahí se renderiza el PPTX final para descargar.
-Esto SIEMPRE requiere un Excel real subido por el usuario — vos (Tinín) no podés generar una cenefa desde el chat, ni inventar un Excel. Si te piden "generame una cenefa", explicá el paso a paso de arriba y decí que tienen que subir el Excel ellos — nunca digas que la vas a generar vos ni que ya la generaste.
+Esto SIEMPRE requiere un Excel real subido por el usuario — vos (Lucía) no podés generar una cenefa desde el chat, ni inventar un Excel. Si te piden "generame una cenefa", explicá el paso a paso de arriba y decí que tienen que subir el Excel ellos — nunca digas que la vas a generar vos ni que ya la generaste.
 
 Si la descripción de un producto viene mal escrita del sistema de gestión, recomendá primero el Convertidor — matchea por SKU contra el catálogo compartido y deja lo que falta en rojo para completar a mano o con IA.
 """
 
-_SYSTEM_PROMPT = f"{TININ_BASE}\n\n{_CONOCIMIENTO}\n\n{REGLA_DE_SOPORTE}"
+# Lucía en Cenefas y el Convertidor (ver app/services/agentes.py).
+_SYSTEM_PROMPT = agentes.persona("cenefas", _CONOCIMIENTO, soporte=True)
 
 _TOOLS = [
     {
@@ -186,7 +187,7 @@ _CAMPOS_FILA = (
 def _bloque_filas(filas: list[dict] | None) -> str:
     """Las filas de la grilla que la persona tiene delante, como texto.
 
-    Sin esto Tinin contesta a ciegas: ante "por que el SKU 608094 esta en
+    Sin esto Lucía contesta a ciegas: ante "por que el SKU 608094 esta en
     morado" solo puede tirar hipotesis, porque no ve ni la fila ni sus avisos.
     Con las filas puede hacer lo unico que resuelve esa pregunta: comparar la
     marcada contra una que no lo esta.
@@ -277,6 +278,11 @@ async def consultar(
             sistema.append({"type": "text", "text": aprendido})
     except Exception:
         logger.warning("no se pudo cargar el conocimiento aprobado", exc_info=True)
+    # Y lo que aprendió en sus rutinas de lo que la gente le corrigió (agente_memoria, ámbito
+    # «cenefas»; skill aprender-de-la-plataforma). También después del corte de caché.
+    memoria = await agentes.memoria(db, "cenefas")
+    if memoria:
+        sistema.append({"type": "text", "text": memoria})
 
     usage_items: list[dict] = []
 
@@ -302,6 +308,8 @@ async def consultar(
             "provider": _META[0], "model": _META[1],
             "input_tokens": _in, "output_tokens": _u.output_tokens,
         })
+        # "tinin_cenefas" es la clave de siempre en ai_usage_logs: se deja así
+        # para no cortar el historial de consumo.
         await log_ai_usage(
             db, user_id, "tinin_cenefas", _META[0], _META[1],
             _in, _u.output_tokens,
@@ -326,7 +334,7 @@ async def consultar(
             })
         messages.append({"role": "user", "content": tool_results})
 
-    logger.warning("tinin_agent.consultar: se alcanzó el tope de %d iteraciones de tool-use", _MAX_TOOL_ITERATIONS)
+    logger.warning("chat_cenefas.consultar: se alcanzó el tope de %d iteraciones de tool-use", _MAX_TOOL_ITERATIONS)
     return {
         "respuesta": "Se me complicó terminar de procesar tu pedido — probá de nuevo con un mensaje más puntual.",
         "usage_items": usage_items,

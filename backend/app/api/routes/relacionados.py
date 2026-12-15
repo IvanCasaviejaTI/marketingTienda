@@ -4,8 +4,8 @@ Santiago de pricing): un producto de Tienda Inglesa con el mismo producto en
 las otras cadenas, guardado en una lista de monitoreo «relacionada» (ver
 app/services/relacionados.py y app/models/relacion.py).
 
-Todo es parte de Listas de monitoreo (permiso precios.listas). Doña Tina
-mira solo si la persona tiene ai.dona_tina; si no, queda el porcentaje.
+Todo es parte de Listas de monitoreo (permiso precios.listas). Valentina
+mira solo si la persona tiene ai.precios; si no, queda el porcentaje.
 
   POST   /relacionados/gemelos            — «Buscar gemelos»: el de Tienda en las otras cadenas (o, con
                                             `modo` «equivalente», uno de otra marca que sirve igual)
@@ -13,9 +13,9 @@ mira solo si la persona tiene ai.dona_tina; si no, queda el porcentaje.
   GET    /relacionados/ti-buscar?q=       — buscar a mano en el catálogo de Tienda
   GET    /relacionados/foto?url=          — la foto de una publicación de otra cadena, achicada
   POST   /relacionados                    — guardar la relación en una lista (o en una nueva)
-  POST   /relacionados/lista/{id}         — «Relacionar la lista con Tienda» (Doña Tina, la lista entera)
+  POST   /relacionados/lista/{id}         — «Relacionar la lista con Tienda» (Valentina, la lista entera)
   POST   /relacionados/{id}/actualizar    — «Actualizar ahora» (con tope)
-  POST   /relacionados/{id}/fotos         — «Revisar fotos» (Doña Tina)
+  POST   /relacionados/{id}/fotos         — «Revisar fotos» (Valentina)
   PUT    /relacionados/{id}/avisos        — prender o apagar mis avisos de ese producto
   PUT    /relacionados/{id}/cantidad      — cuántas unidades lleva el surtido de la lista (solo el dueño)
   POST   /relacionados/{id}/parecidos     — «Buscar parecido» en una cadena (Mi surtido; se guarda con
@@ -51,7 +51,7 @@ from app.models.user import User
 from app.models.watchlist import Watchlist
 from app.models.watchlist_item import WatchlistItem
 from app.models.watchlist_share import WatchlistShare
-from app.services import avisos_de_listas, carga_de_relaciones, fichas, productos_ti
+from app.services import agentes, avisos_de_listas, carga_de_relaciones, fichas, productos_ti
 from app.services import relacionados as rel_svc
 from app.services.ai_usage_service import resumir_usage
 
@@ -103,11 +103,23 @@ class Elegido(Publicacion):
     como: Optional[str] = Field(None, max_length=20)
     imagen: Optional[str] = Field(None, max_length=500)
     foto: Optional[str] = Field(None, max_length=20)
+    # Lo que había dicho Valentina de este (None: no lo miró), para que aprenda
+    # si la persona lo guarda igual (rel_svc.senales_al_guardar).
+    ia: Optional[bool] = None
+    por_que: Optional[str] = Field(None, max_length=500)
 
     @field_validator("imagen")
     @classmethod
     def _imagen_web(cls, v: Optional[str]) -> Optional[str]:
         return _solo_web(v)
+
+
+class Descartado(BaseModel):
+    """Uno que Valentina había propuesto y la persona destildó antes de guardar."""
+    tienda: str = Field(min_length=1, max_length=50)
+    nombre: str = Field(min_length=1, max_length=300)
+    sku: Optional[str] = Field(None, max_length=120)
+    por_que: Optional[str] = Field(None, max_length=500)
 
 
 class AvisosRequest(BaseModel):
@@ -128,8 +140,8 @@ class GemelosRequest(BaseModel):
     incluir: Optional[Publicacion] = None
     cadenas: list[str] = Field(default_factory=list, max_length=30)
     # «Equivalente de otra marca» (non food, Ivan 09/12/2026): no el mismo
-    # producto sino uno que sirve igual, con lo que la persona le dice a Doña
-    # Tina que tenga en cuenta (rel_svc.buscar_equivalentes).
+    # producto sino uno que sirve igual, con lo que la persona le dice a
+    # Valentina que tenga en cuenta (rel_svc.buscar_equivalentes).
     modo: Literal["mismo", "equivalente"] = "mismo"
     indicaciones: Optional[str] = Field(None, max_length=rel_svc.TOPE_INDICACIONES)
 
@@ -148,6 +160,8 @@ class GuardarRequest(BaseModel):
     # mismo producto. Entra a la lista «a mano», pero NO a la ficha de cadenas.
     # Igual los «Equivalente de otra marca» de «Buscar gemelos».
     parecido: bool = False
+    # Los que propuso Valentina y la persona no quiso (para que aprenda).
+    descartados: list[Descartado] = Field(default_factory=list, max_length=TOPE_PRODUCTOS)
 
 
 class ParecidosRequest(BaseModel):
@@ -251,14 +265,14 @@ async def buscar_gemelos(
     try:
         if equivalente:
             resultado = await rel_svc.buscar_equivalentes(
-                p, cadenas, indicaciones=payload.indicaciones, usar_ia=puede_tener(current_user, "ai.dona_tina"),
+                p, cadenas, indicaciones=payload.indicaciones, usar_ia=puede_tener(current_user, "ai.precios"),
                 db=db, user_id=current_user.id,
             )
         else:
             ficha = [{"grupo": f.grupo, "codigo": f.codigo, "como": f.como}
                      for f in (await fichas.de_skus(db, [p.sku])).get(p.sku, [])]
             resultado = await rel_svc.buscar_gemelos(
-                p, cadenas, usar_ia=puede_tener(current_user, "ai.dona_tina"), cat=cat,
+                p, cadenas, usar_ia=puede_tener(current_user, "ai.precios"), cat=cat,
                 incluir=payload.incluir.model_dump() if payload.incluir else None,
                 db=db, user_id=current_user.id, ficha=ficha,
             )
@@ -284,13 +298,13 @@ async def ti_para(
 ):
     """El producto de Tienda Inglesa que es `producto` (de otra cadena): el
     que dice la ficha (su número en la cadena ya está relacionado); si no, el
-    del mismo código si todo coincide; si no, el que elige Doña Tina entre
+    del mismo código si todo coincide; si no, el que elige Valentina entre
     los más parecidos (o, sin ella, el primero si está claro). Siempre con
     las opciones, para elegir otro."""
     cat = await _catalogo()
     producto = payload.producto.model_dump()
     opciones = await asyncio.to_thread(rel_svc.opciones_ti, cat, producto)
-    usar_ia = puede_tener(current_user, "ai.dona_tina")
+    usar_ia = puede_tener(current_user, "ai.precios")
     elegido, como, ia, usage = None, None, "sin_permiso" if not usar_ia else "no_hizo_falta", []
     de_ficha = await fichas.sku_de(db, producto["tienda"], producto.get("sku"))
     if de_ficha and de_ficha.ti_sku in cat.por_sku:
@@ -300,7 +314,7 @@ async def ti_para(
     elif rel_svc._seguro_sin_ia(opciones):
         elegido, como = opciones[0][0], "codigo"
     elif opciones and usar_ia:
-        skus, usage = await rel_svc.elegir_ti_con_dona_tina(
+        skus, usage = await rel_svc.elegir_ti_con_valentina(
             [producto], [[p for p, _ in opciones]], db=db, user_id=current_user.id,
         )
         ia = "fallo" if skus is None else "usada"
@@ -398,6 +412,13 @@ async def guardar(
                                           **({"parecido": True} if payload.parecido else {})})
     await db.commit()
     await db.refresh(rel)
+    # Lo que la persona confirmó o corrigió de lo que dijo Valentina, para que
+    # lo revise en su rutina. Un parecido no: ahí no se juzga si es el mismo.
+    if not payload.parecido:
+        for tipo, detalle in rel_svc.senales_al_guardar(
+            p.nombre, [e.model_dump() for e in payload.productos], [d.model_dump() for d in payload.descartados],
+        ):
+            await agentes.senal("precios", tipo, detalle, current_user.id)
     return {"watchlist_id": lista.id, "lista_nombre": lista.nombre, **(await _respuesta(db, rel))}
 
 
@@ -417,7 +438,7 @@ async def cargar_archivo(
     masiva (scripts/relacionar_todo.py, propuestas.jsonl) entran a una lista
     del administrador con las mismas reglas que guarda el botón, así que
     cargar dos veces el mismo archivo no duplica nada. Las «para revisar»
-    (Doña Tina dijo que sí sin ver las dos fotos) quedan marcadas así. Las
+    (Valentina dijo que sí sin ver las dos fotos) quedan marcadas así. Las
     líneas «quitar» sacan de la lista (y de la ficha) los pares que una
     revisión con las fotos dijo que están mal (rel_svc.pares_a_quitar). Si
     una línea trae `cantidad`, son las unidades de ese producto de Tienda en
@@ -486,7 +507,7 @@ async def cargar_archivo(
             origen_ref=str(lista_db.id),
             mensaje=(f"«{lista_db.nombre}»: {para_revisar} "
                      + ("relación quedó" if para_revisar == 1 else "relaciones quedaron")
-                     + " para revisar: Doña Tina no pudo ver las dos fotos. Están marcadas «para revisar» "
+                     + " para revisar: Valentina no pudo ver las dos fotos. Están marcadas «para revisar» "
                        "en Listas de monitoreo › Relacionadas."),
         ))
     _auditar(db, request, current_user, {"cargar_archivo": lista_db.id, "relaciones": plan.relaciones,
@@ -515,7 +536,7 @@ async def relacionar_lista(
     cat = await _catalogo()
     try:
         resultado = await rel_svc.relacionar_lista(
-            db, lista, cat, usar_ia=puede_tener(current_user, "ai.dona_tina"), user_id=current_user.id,
+            db, lista, cat, usar_ia=puede_tener(current_user, "ai.precios"), user_id=current_user.id,
         )
     except Exception as exc:
         logger.error("relacionados: error relacionando la lista %s — %s", lista.id, exc, exc_info=True)
@@ -569,8 +590,8 @@ async def revisar_fotos(
     current_user: User = Depends(require_permission(PERMISO)),
     db: AsyncSession = Depends(get_db),
 ):
-    if not puede_tener(current_user, "ai.dona_tina"):
-        raise HTTPException(status_code=403, detail="Revisar las fotos lo hace Doña Tina: pedí el permiso de Doña Tina.")
+    if not puede_tener(current_user, "ai.precios"):
+        raise HTTPException(status_code=403, detail="Revisar las fotos lo hace Valentina: pedí el permiso de Valentina en Precios.")
     rel, _ = await _relacion(db, relacion_id, current_user.id, solo_dueno=True)
     items = await _items_de(db, rel.id)
     if not items:

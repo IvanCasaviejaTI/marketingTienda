@@ -1,8 +1,8 @@
-// Doña Tina como soporte en Buscar precios (Ivan, 03/12/2026): lo que no es
+// Valentina como soporte en Buscar precios (Ivan, 03/12/2026): lo que no es
 // pantalla. Cada cadena dice cómo le fue (trajo productos, no lo tiene, o no
-// respondió y por qué); las que no respondieron quedan anotadas para el
-// equipo técnico y, cuando vuelven a andar, la campanita lleva de vuelta a la
-// conversación. Ver backend/app/services/soporte_cadenas.py.
+// respondió y por qué); las que no respondieron le llegan a Bruno, del
+// Escuadrón, que las arregla y, cuando vuelven a andar, la campanita lleva de
+// vuelta a la conversación. Ver backend/app/services/soporte_cadenas.py.
 
 /** Lo mínimo de una cadena que no contestó (NoRespondio en lib/api.ts). */
 export interface CadenaSinRespuesta {
@@ -12,7 +12,7 @@ export interface CadenaSinRespuesta {
   de_afuera: boolean
 }
 
-/** Las que no contestaron, separadas: las que arregla el equipo técnico y
+/** Las que no contestaron, separadas: las que arregla Bruno, del Escuadrón, y
  *  las de afuera (un sitio que no existe más), que se explican y nada más. */
 export function separarNoRespondieron<T extends CadenaSinRespuesta>(lista: T[] | null | undefined): {
   delCodigo: T[]
@@ -31,7 +31,7 @@ export function listaConY(nombres: string[]): string {
   return `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
 }
 
-/** A dónde lleva el aviso «Se arregló…» de la campanita: la conversación, si
+/** A dónde lleva el aviso «Bruno arregló…» de la campanita: la conversación, si
  *  la hay (lo mismo que destino_del_aviso en el backend). La referencia es
  *  «<conversación o vacío>:<cadena>». */
 export function destinoDeCadenaArreglada(origenRef: string | null | undefined): string {
@@ -46,12 +46,13 @@ export function conversacionDeLaDireccion(valor: string | null | undefined): num
   return n > 0 ? n : null
 }
 
-/** Un mensaje guardado, como lo muestra el chat flotante. */
+/** Un mensaje guardado, como lo muestra el chat flotante (el rol de Valentina
+ *  se guarda como «tina», el de antes de ella; todo lo que no es «persona» es suyo). */
 export function comoMensajeDelChat(m: { rol: string; texto: string }): { role: 'bot' | 'user'; text: string } {
   return { role: m.rol === 'persona' ? 'user' : 'bot', text: m.texto }
 }
 
-/** Lo que Doña Tina trajo al completar una cadena que volvió a andar, sumado
+/** Lo que Valentina trajo al completar una cadena que volvió a andar, sumado
  *  a la lista sin repetir lo que ya estaba (misma tienda, nombre, sucursal y
  *  precio). */
 export function sumarSinRepetir<T extends { tienda: string; nombre: string | null; sucursal_id: string | null; precio: number | null }>(

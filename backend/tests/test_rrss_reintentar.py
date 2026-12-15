@@ -1,6 +1,6 @@
 """«Reintentar las que fallaron» en la Validación de RRSS (H-122, 27/11/2026).
 
-Cuando CatTi no podía leer una placa, el lote se cerraba igual y el botón
+Cuando Ramiro no podía leer una placa, el lote se cerraba igual y el botón
 «Reintentar las que fallaron» mandaba de nuevo esas placas: el servidor las
 rechazaba todas con «Esta validación ya está cerrada» y la única salida era
 rehacer la validación entera. Lo que se fija acá, contra Postgres:
@@ -9,7 +9,7 @@ rehacer la validación entera. Lo que se fija acá, contra Postgres:
   nueva reemplaza a la anterior y, al volver a cerrar, el resumen queda al día;
 - una placa nueva no se suma a un lote cerrado (400);
 - una placa que ya salió bien no se reenvía (400), así no se gastan tokens
-  de nuevo, y CatTi ni se entera.
+  de nuevo, y Ramiro ni se entera.
 
 La validación sigue durando 24 horas y no se guarda historial: si venció
 mientras tanto, la placa dice que ya no está (test_rrss_retencion_sin_trabar).
@@ -38,7 +38,7 @@ def _placa(http, cabeza, vid, orden: int):
 def test_con_el_lote_cerrado_se_reintentan_solo_las_que_fallaron(monkeypatch):
     from app.services.rrss import validador
 
-    # Lo que va a decir CatTi de cada placa, en orden de llamada.
+    # Lo que va a decir Ramiro de cada placa, en orden de llamada.
     respuestas = ["error", "ok", "ok"]
     llamadas = []
 
@@ -81,7 +81,7 @@ def test_con_el_lote_cerrado_se_reintentan_solo_las_que_fallaron(monkeypatch):
         for fuera in (2**40, -1):
             r = await _placa(http, cabeza, vid, fuera)
             assert r.status_code == 422, (fuera, r.status_code, r.text)
-        assert llamadas == ["placa0.jpg", "placa1.jpg", "placa0.jpg"], "CatTi miró placas que no tocaba"
+        assert llamadas == ["placa0.jpg", "placa1.jpg", "placa0.jpg"], "Ramiro miró placas que no tocaba"
 
     asyncio.run(_con_la_app(prueba))
 

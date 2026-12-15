@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { convertidorApi, type ConvertidorRow, type DescripcionSugerencia } from "@/lib/api";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { preciosDeFila } from "@/lib/cenefas/preciosDeFila";
-import { DonTinoTrabajando } from "@/components/DonTinoTrabajando";
+import LuciaTrabajando from "@/components/cenefas/LuciaTrabajando";
 
 interface PrecioOverride {
   precio?: number;
@@ -16,12 +16,16 @@ interface Props {
   // ya filtradas y ordenadas por el caller: fiambres por kg primero, después
   // el resto de las que faltan descripción
   rows: ConvertidorRow[];
-  onApprove: (rowId: number, sku: string, descripcion: string, precioOverride?: PrecioOverride) => Promise<void>;
+  // `sugerida` es lo que escribió Lucía: si la persona lo cambió antes de
+  // aprobar, el backend se lo anota a ella para que aprenda.
+  onApprove: (rowId: number, sku: string, descripcion: string, precioOverride?: PrecioOverride, sugerida?: string) => Promise<void>;
   onClose: () => void;
 }
 
 type RowState = {
   value: string;
+  // Lo que propuso Lucía, tal cual. `value` es lo que la persona va editando.
+  sugerida: string;
   // Solo se usan cuando la fila es esFiambreKg — precargados con el
   // precio÷10 de la fila original, editables antes de aprobar. El precio
   // NUNCA se persiste en el catálogo compartido (solo la descripción va por
@@ -105,7 +109,7 @@ export default function ConvertidorAiModal({ rows, onApprove, onClose }: Props) 
       descripcionWeb: r.descripcionWeb,
       esFiambreKg: r.esFiambreKg,
       // Sin esto el nombre de gestión llega pelado ("MUZZA NATURALACT") y
-      // Tinín escribe la descripción sin gramaje, porque tiene prohibido
+      // Lucía escribe la descripción sin gramaje, porque tiene prohibido
       // inventar lo que no está en la fuente.
       unidadVenta: r.unidadVenta ?? "",
     };
@@ -118,6 +122,7 @@ export default function ConvertidorAiModal({ rows, onApprove, onClose }: Props) 
         const row = chunkRows.find((r) => r.row_id === s.row_id);
         next.set(s.row_id, {
           value: s.descripcion,
+          sugerida: s.descripcion,
           precio: row?.esFiambreKg ? precioDividido(row.precioOferta, row.decimalPrecioOferta) : "",
           precioAnterior: row?.esFiambreKg ? precioDividido(row.precioRegular, row.decimalPrecioRegular) : "",
           status: "pending",
@@ -151,7 +156,7 @@ export default function ConvertidorAiModal({ rows, onApprove, onClose }: Props) 
   }
 
   useEffect(() => {
-    // Piso mínimo para la pantalla de Tinín picando piedra — esto NUNCA
+    // Piso mínimo para la pantalla de Lucía trabajando — esto NUNCA
     // corta la animación antes de que la IA real termine (Math.max abajo:
     // si Claude tarda más que el piso, se espera lo que Claude tarde, sin
     // techo). El piso solo entra a jugar cuando la respuesta llega rápido
@@ -236,7 +241,7 @@ export default function ConvertidorAiModal({ rows, onApprove, onClose }: Props) 
         }
       : undefined;
     try {
-      await onApprove(rowId, sku, row.value, precioOverride);
+      await onApprove(rowId, sku, row.value, precioOverride, row.sugerida);
       if (mountedRef.current) {
         setState((prev) => new Map(prev).set(rowId, { ...row, status: "approved", yaAprobado: true }));
       }
@@ -429,12 +434,7 @@ export default function ConvertidorAiModal({ rows, onApprove, onClose }: Props) 
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
-          {loading && (
-            <div className="flex flex-col items-center gap-3 py-8">
-              <DonTinoTrabajando size={72} />
-              <p className="text-xs text-slate-400">{t("convertidor.ai.loading")}</p>
-            </div>
-          )}
+          {loading && <LuciaTrabajando texto={t("convertidor.ai.loading")} />}
 
           {loadError === "not_configured" && (
             <p className="text-sm text-amber-600 dark:text-amber-400 text-center py-8">
@@ -472,7 +472,7 @@ export default function ConvertidorAiModal({ rows, onApprove, onClose }: Props) 
           {!loading && !loadError && filasConMarca.map(renderFila)}
 
           {/* El listado aparte (Ivan, 15/10/2026): lo que no trae marca ni en el
-              nombre de artículo ni en la descripción web. Tinín no le pone
+              nombre de artículo ni en la descripción web. Lucía no le pone
               ninguna; la pone una persona si la tiene. */}
           {!loading && !loadError && filasSinMarca.length > 0 && (
             <div className="space-y-3 pt-2">

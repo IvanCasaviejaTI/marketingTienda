@@ -2,7 +2,7 @@
 esperado. Sin la API: acá se fija solo la cuenta, que es pura."""
 from pathlib import Path
 
-from evals import brief, dogti, metricas as m, revisor
+from evals import brief, metricas as m, revisor, valentina_finanzas
 
 
 def test_montos_monedas_y_fechas():
@@ -33,18 +33,18 @@ ESPERADO = {"proveedor_marca": "Lácteos del Sur S.A.", "numero_factura": "A 001
             "vigencia_desde": None, "vigencia_hasta": None}
 
 
-def test_dogti_factura_bien_leida():
+def test_valentina_lee_bien_la_factura():
     salida = {"proveedor_marca": "Lacteos del Sur", "numero_factura": "A-001234", "fecha": "2026-11-03",
               "monto": 103700, "moneda": "$", "tipo_sugerido": "movimiento", "confianza": "alta"}
-    p = dogti.puntuar({"esperado": ESPERADO}, salida)
+    p = valentina_finanzas.puntuar({"esperado": ESPERADO}, salida)
     assert p["factura_entera_bien"] and p["no_inventa"] and p["confianza_alta_acierta"]
 
 
-def test_dogti_monto_mal_e_invento():
+def test_valentina_lee_mal_el_monto_e_inventa():
     salida = {"proveedor_marca": "Lácteos del Sur S.A.", "numero_factura": "A 001234", "fecha": "2026-11-03",
               "monto": 85000, "moneda": "UYU", "tipo_sugerido": "movimiento", "confianza": "alta",
               "vigencia_desde": "2026-11-01"}
-    p = dogti.puntuar({"esperado": ESPERADO}, salida)
+    p = valentina_finanzas.puntuar({"esperado": ESPERADO}, salida)
     assert p["monto"] is False and p["factura_entera_bien"] is False
     assert p["no_inventa"] is False and p["confianza_alta_acierta"] is False
 
@@ -78,10 +78,10 @@ def test_revisor_error_plantado_y_falsa_alarma():
 def test_los_ejemplos_del_repo_se_cargan():
     ejemplos = Path(__file__).parent.parent / "evals" / "ejemplos"
     assert len(brief.cargar(ejemplos / "brief")) >= 10
-    assert len(dogti.cargar(ejemplos / "dogti")) >= 6
+    assert len(valentina_finanzas.cargar(ejemplos / "valentina_finanzas")) >= 6
     assert len(revisor.cargar(ejemplos / "revisor")) >= 6
-    from evals import catti, dontino
-    assert len(catti.cargar(ejemplos / "catti")) >= 8 and len(dontino.cargar(ejemplos / "dontino")) >= 20
+    from evals import dontino, ramiro_rrss
+    assert len(ramiro_rrss.cargar(ejemplos / "ramiro_rrss")) >= 8 and len(dontino.cargar(ejemplos / "dontino")) >= 20
 
 
 def test_miles_y_casos_dificiles_del_brief():
@@ -91,22 +91,22 @@ def test_miles_y_casos_dificiles_del_brief():
     assert not brief.puntuar(caso, {"campos": [{"clave": "cantidad", "valor": "200 (perdón, 300)"}]})["campo_cantidad"]
 
 
-def test_dogti_documento_que_no_es_factura():
+def test_valentina_duda_ante_un_documento_que_no_es_factura():
     caso = {"esperado": {"no_es_factura": True}}
-    assert dogti.puntuar(caso, {"confianza": "baja"}) == {"duda_cuando_no_es_factura": True}
-    assert dogti.puntuar(caso, {"confianza": "alta"}) == {"duda_cuando_no_es_factura": False}
+    assert valentina_finanzas.puntuar(caso, {"confianza": "baja"}) == {"duda_cuando_no_es_factura": True}
+    assert valentina_finanzas.puntuar(caso, {"confianza": "alta"}) == {"duda_cuando_no_es_factura": False}
 
 
-def test_catti_lectura_de_la_placa():
-    from evals import catti
+def test_ramiro_lectura_de_la_placa():
+    from evals import ramiro_rrss
     caso = {"esperado": {"descripcion": "Aceite de Girasol 900 ml", "oferta_precio": "$ 199",
                          "precio_anterior": "$ 249", "tachado": True, "mecanica": ["2x1"]}}
     prod = {"descripcion": "Aceite de girasol 900 ml", "oferta_precio": "$199", "precio_anterior": "$ 249",
             "precio_anterior_tachado": True, "mecanica": "2 x 1", "oferta_encabezado": "", "oferta_pie": ""}
-    p = catti.puntuar(caso, {"producto": prod, "fecha": ""})
+    p = ramiro_rrss.puntuar(caso, {"producto": prod, "fecha": ""})
     assert p["placa_entera_bien"] and p["mecanica"]
-    p = catti.puntuar(caso, {"producto": {**prod, "oferta_precio": "$ 249", "precio_anterior_tachado": False},
-                             "fecha": ""})
+    p = ramiro_rrss.puntuar(caso, {"producto": {**prod, "oferta_precio": "$ 249", "precio_anterior_tachado": False},
+                                   "fecha": ""})
     assert not p["oferta_precio"] and not p["tachado"] and not p["placa_entera_bien"]
 
 
@@ -130,7 +130,7 @@ def test_casos_reales_canje_sin_fecha_y_marcas_del_revisor():
                           "vigencia_desde": "2026-11-01", "vigencia_hasta": "2027-01-31"}}
     salida = {"proveedor_marca": "Radio X", "monto": 1000, "moneda": "$", "fecha": "2026-11-01",
               "tipo_sugerido": "canje", "vigencia_desde": "2026-11-01", "vigencia_hasta": "2027-01-31"}
-    p = dogti.puntuar(canje, salida)
+    p = valentina_finanzas.puntuar(canje, salida)
     assert p["fecha"] is None and p["factura_entera_bien"]
     marca = {"imagen_id": "img1", "x": 0.5, "y": 0.8, "texto": "Falta el legal", "tipo": "legal", "verificable": True}
     caso = {"esperado": {"real": True, "aprobada": False, "marcas": [marca]}}

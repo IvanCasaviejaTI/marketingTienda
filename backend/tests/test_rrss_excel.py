@@ -400,7 +400,7 @@ def test_las_placas_van_en_orden_natural_y_no_en_el_de_subida():
 
 def test_como_la_pediste_una_fila_por_placa_con_lo_que_dice_la_placa():
     """La tabla ancha del molde: una fila por placa con algo para corregir, una
-    columna por cosa que CatTi lee; la celda con error va en rojo con marco y la
+    columna por cosa que Ramiro lee; la celda con error va en rojo con marco y la
     última columna junta las correcciones."""
     stella = _con_lectura(_placa("16", "1:1", "diferencias", 1, [PUNTO, _fila_falta("oferta_pie", "unidad")], 1))
     bien = _placa("10", "1:1", "ok", 2, [], 2)
@@ -507,8 +507,8 @@ def test_que_hacer_no_manda_a_agregar_debe_estar():
         == "Falta: agregalo"
     assert c.que_hacer({"campo": "precio_anterior_tachado", "estado": "diferente", "placa": "sin tachar", "mailing": "tachado"}) \
         == "Tiene que ir tachado"
-    assert c.que_hacer({"campo": "descripcion", "estado": "revisar", "placa": "a", "mailing": "b", "nota": "CatTi leyó distinto"}) \
-        == "Miralo a mano contra el mailing: CatTi leyó distinto"
+    assert c.que_hacer({"campo": "descripcion", "estado": "revisar", "placa": "a", "mailing": "b", "nota": "Ramiro leyó distinto"}) \
+        == "Miralo a mano contra el mailing: Ramiro leyó distinto"
     assert c.que_hacer(KG) == "Va en minúscula: «kg»"
 
 

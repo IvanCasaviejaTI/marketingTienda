@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 AQUI = Path(__file__).parent
-AGENTES = ["dogti", "brief", "revisor", "catti", "dontino"]
+AGENTES = ["valentina_finanzas", "brief", "revisor", "ramiro_rrss", "dontino"]
 
 
 def preparar_entorno(archivo_env: str | None = None) -> None:

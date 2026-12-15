@@ -1,14 +1,14 @@
-"""«Buscar gemelos» con indicaciones para Doña Tina (Ivan, 09/12/2026, por non
+"""«Buscar gemelos» con indicaciones para Valentina (Ivan, 09/12/2026, por non
 food): además del mismo producto, un «Equivalente de otra marca» (los aires
-acondicionados), con lo que Doña Tina tiene que tener en cuenta.
+acondicionados), con lo que Valentina tiene que tener en cuenta.
 
-- Sin el permiso de Doña Tina, las indicaciones son las frases de búsqueda y
+- Sin el permiso de Valentina, las indicaciones son las frases de búsqueda y
   nadie juzga: no viene nada sugerido.
-- Con el permiso, Doña Tina arma las frases y dice de cada candidato si sirve
+- Con el permiso, Valentina arma las frases y dice de cada candidato si sirve
   y por qué. Si no contesta, se busca con las indicaciones.
 - Lo que se elige se guarda como un «parecido»: a mano y sin ir a la ficha.
 
-Doña Tina y las cadenas son de mentira: nada sale a internet. La API, con
+Valentina y las cadenas son de mentira: nada sale a internet. La API, con
 una base Postgres (TEST_DATABASE_URL; sin eso se saltea).
 """
 import asyncio
@@ -73,8 +73,8 @@ def sin_internet(monkeypatch):
     monkeypatch.setattr(r, "_lado_a_lado", lambda izquierda, derecha: b"junta")
 
 
-def _dona_tina(monkeypatch, frases=None, falla=False):
-    """Doña Tina de mentira: arma `frases` y dice que no sirve lo de 9000 BTU."""
+def _valentina(monkeypatch, frases=None, falla=False):
+    """Valentina de mentira: arma `frases` y dice que no sirve lo de 9000 BTU."""
     preguntas = []
 
     async def preguntar(bloques, max_tokens):
@@ -92,13 +92,13 @@ def _dona_tina(monkeypatch, frases=None, falla=False):
                                    "por_que": "es de 9000 BTU" if no else "12000 BTU inverter, frío y calor"})
         return json.dumps({"resultados": resultados}), 1500, 120
 
-    monkeypatch.setattr(r, "_preguntar_a_dona_tina", preguntar)
+    monkeypatch.setattr(r, "_preguntar_a_valentina", preguntar)
     return preguntas
 
 
 # ── Las frases ───────────────────────────────────────────────────────────────
 
-def test_las_frases_sin_dona_tina_salen_de_las_indicaciones():
+def test_las_frases_sin_valentina_salen_de_las_indicaciones():
     assert r.frases_de_indicaciones(INDICACIONES, NOMBRE, "Midea") == FRASES_SIN_IA
     # El relleno no se busca; lo que habla de la marca, tampoco.
     assert r.frases_de_indicaciones("tiene que ser inverter; de 12.000 BTU\nno importa la marca", NOMBRE, "Midea") == [
@@ -112,7 +112,7 @@ def test_las_frases_sin_dona_tina_salen_de_las_indicaciones():
 
 # ── Buscar equivalentes ──────────────────────────────────────────────────────
 
-def test_equivalentes_sin_dona_tina(sin_internet):
+def test_equivalentes_sin_valentina(sin_internet):
     cat = _catalogo()
     llamadas = []
     res = asyncio.run(r.buscar_equivalentes(
@@ -131,8 +131,8 @@ def test_equivalentes_sin_dona_tina(sin_internet):
     assert res["sin_encontrar"] == ["GDU"] and res["sin_tiempo"] == []
 
 
-def test_equivalentes_con_dona_tina(monkeypatch, sin_internet):
-    preguntas = _dona_tina(monkeypatch, frases=["Aire acondicionado 12.000 BTU inverter", "split inverter 12000", "x"])
+def test_equivalentes_con_valentina(monkeypatch, sin_internet):
+    preguntas = _valentina(monkeypatch, frases=["Aire acondicionado 12.000 BTU inverter", "split inverter 12000", "x"])
     cat = _catalogo()
     res = asyncio.run(r.buscar_equivalentes(
         cat.por_sku["625999"], ["Fama", "Estación Hogar"], indicaciones=INDICACIONES, usar_ia=True,
@@ -150,8 +150,8 @@ def test_equivalentes_con_dona_tina(monkeypatch, sin_internet):
     assert "EQUIVALENTE" in juicio and INDICACIONES in juicio and "EXACTAMENTE" not in juicio
 
 
-def test_si_dona_tina_no_contesta_se_busca_con_las_indicaciones(monkeypatch, sin_internet):
-    _dona_tina(monkeypatch, falla=True)
+def test_si_valentina_no_contesta_se_busca_con_las_indicaciones(monkeypatch, sin_internet):
+    _valentina(monkeypatch, falla=True)
     cat = _catalogo()
     res = asyncio.run(r.buscar_equivalentes(
         cat.por_sku["625999"], ["Fama"], indicaciones=INDICACIONES, usar_ia=True,
@@ -162,15 +162,15 @@ def test_si_dona_tina_no_contesta_se_busca_con_las_indicaciones(monkeypatch, sin
 
 
 def test_el_mismo_producto_sigue_igual(monkeypatch, sin_internet):
-    """Mirar con Doña Tina sin `equivalente` pregunta lo de siempre."""
+    """Mirar con Valentina sin `equivalente` pregunta lo de siempre."""
     preguntas = []
 
     async def preguntar(bloques, max_tokens):
         preguntas.append(bloques)
         return json.dumps({"resultados": [{"n": 1, "mismo": True, "foto": "igual"}]}), 10, 10
 
-    monkeypatch.setattr(r, "_preguntar_a_dona_tina", preguntar)
-    veredictos, _ = asyncio.run(r.mirar_con_dona_tina({"nombre": NOMBRE}, None, [SAMSUNG], [None]))
+    monkeypatch.setattr(r, "_preguntar_a_valentina", preguntar)
+    veredictos, _ = asyncio.run(r.mirar_con_valentina({"nombre": NOMBRE}, None, [SAMSUNG], [None]))
     assert veredictos == {0: {"mismo": True, "foto": "igual", "por_que": None}}
     texto = " ".join(b["text"] for b in preguntas[0] if b["type"] == "text")
     assert "EXACTAMENTE el mismo producto" in texto and "EQUIVALENTE" not in texto
@@ -233,7 +233,7 @@ def test_buscar_y_guardar_equivalentes_sin_tocar_la_ficha(monkeypatch, sin_inter
                 })
                 assert res.status_code == 200, res.text
                 datos = res.json()
-                # Sin el permiso de Doña Tina: con las indicaciones y sin juicio.
+                # Sin el permiso de Valentina: con las indicaciones y sin juicio.
                 assert datos["modo"] == "equivalente" and datos["ia"] == "sin_permiso" and datos["frases"] == FRASES_SIN_IA
                 assert {c["sku"] for c in datos["candidatos"]} == {"1", "2", "3"}
                 assert {f for f, _ in llamadas} == set(FRASES_SIN_IA)

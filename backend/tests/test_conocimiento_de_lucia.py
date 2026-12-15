@@ -1,8 +1,8 @@
-"""Lo que Tinín le enseña a la gente tiene que coincidir con lo que el motor hace.
+"""Lo que Lucía le enseña a la gente tiene que coincidir con lo que el motor hace.
 
 Por qué existe: el 2026-08-29 se corrigió la regla del combo en el motor
 (tipoOferta pasó de "2x$299" a "2x") y en M x N se movió el literal de
-precioOferta a promoOferta. El motor quedó bien; el conocimiento de Tinín no.
+precioOferta a promoOferta. El motor quedó bien; el conocimiento del chat no.
 Durante días contestó con seguridad la regla vieja, y es —según el propio
 archivo— "la que más se pregunta".
 
@@ -15,7 +15,7 @@ import re
 import pytest
 
 from app.services.cenefas.convertidor_variables import resolver_mecanica
-from app.services.cenefas.tinin_agent import _CONOCIMIENTO
+from app.services.cenefas.chat_cenefas import _CONOCIMIENTO
 
 
 # ---------------------------------------------------------------------------
@@ -76,7 +76,7 @@ def test_precio_oferta_se_declara_siempre_como_precio():
 
 
 # ---------------------------------------------------------------------------
-# Las mecánicas que Tinín nombra tienen que existir de verdad
+# Las mecánicas que Lucía nombra tienen que existir de verdad
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize(
@@ -107,7 +107,7 @@ def test_el_orden_de_la_descripcion_es_producto_marca_variedad_gramaje():
     arrancando en mayúscula: "Vino TIENDA INGLESA. Blanco. 500 ml". Tiene que estar escrito, con el orden enunciado y no solo
     ejemplificado, en las reglas que ve el modelo cuando genera (_STYLE_RULES,
     que comparten las descripciones sueltas y las de grupos unificados) y en
-    lo que Tinín explica. Y los ejemplos viejos con la variedad delante de la
+    lo que Lucía explica. Y los ejemplos viejos con la variedad delante de la
     marca no pueden seguir ahí, porque contradicen la regla."""
     from app.services.cenefas.convertidor_ai import _STYLE_RULES, _SYSTEM_PROMPT, _UNIFY_SYSTEM_PROMPT
 
@@ -157,7 +157,7 @@ def test_las_variedades_van_con_o_y_mas_de_tres_son_distintas_variedades():
     tres no se enumera ninguna: va "Distintas variedades" en su lugar.
 
     Tienen que estar en las reglas que ve el modelo (_STYLE_RULES, que llegan
-    a las descripciones sueltas y a los grupos) y en lo que Tinín explica. Y
+    a las descripciones sueltas y a los grupos) y en lo que Lucía explica. Y
     el ejemplo del unificador no puede seguir enseñando lo contrario: hasta
     ese día decía "Chocolate, tradicional y vainilla"."""
     from app.services.cenefas.convertidor_ai import _STYLE_RULES, _UNIFY_SYSTEM_PROMPT
@@ -317,7 +317,7 @@ def test_sin_marca_en_la_fuente_va_sin_marca_y_se_lista_aparte(monkeypatch):
     sug = {s["row_id"]: s for s in asyncio.run(c.generar_descripciones(items, None, 1))["suggestions"]}
     assert (sug[0]["descripcion"], sug[0]["sin_marca"]) == ("Papelera. 12 L", True)       # lo dice el texto
     assert (sug[1]["descripcion"], sug[1]["sin_marca"]) == ("Sartén TRAMONTINA. 24 cm", False)
-    assert sug[2]["sin_marca"] is True                                                      # lo dice Tinín ("LED" no es marca)
+    assert sug[2]["sin_marca"] is True                                                      # lo dice Lucía ("LED" no es marca)
     assert (sug[3]["descripcion"], sug[3]["sin_marca"]) == ("Harina 0000 TIENDA INGLESA. 1 kg", False)
 
 

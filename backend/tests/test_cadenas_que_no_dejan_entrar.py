@@ -1,6 +1,6 @@
 """Electrohogar y Super en Casa en la búsqueda en vivo (10/12/2026).
 
-Ivan vio en Doña Tina «Electrohogar no respondió: cambió cómo muestra los
+Ivan vio en el chat de Precios «Electrohogar no respondió: cambió cómo muestra los
 productos» y «Super en Casa no respondió: no nos dejó entrar. Ya quedó anotado
 para el equipo técnico». Ninguno de los dos era un cambio del sitio:
 
@@ -8,7 +8,7 @@ para el equipo técnico». Ninguno de los dos era un cambio del sitio:
   con su verificación anti-robots (un 202 con una página) en vez de los
   productos: es «no nos dejó entrar», y el detalle dice qué llegó.
 - Super en Casa no deja entrar a servidores de fuera de Uruguay (403 de Apache
-  desde 14 países, 200 desde Uruguay): es de afuera; Doña Tina no promete un
+  desde 14 países, 200 desde Uruguay): es de afuera; Valentina no promete un
   arreglo. Y su buscador estaba caído para todos (30 s hasta el error): con los
   8 s de la búsqueda en vivo nunca llegaba al listado de antes.
 
@@ -108,10 +108,10 @@ def test_super_en_casa_desde_fuera_de_uruguay_es_de_afuera(monkeypatch):
     assert r["anda"] is False and r["tipo"] == "pais" and r["de_afuera"] is True
     assert r["motivo"] == "no deja entrar a servidores de fuera de Uruguay, como el de la plataforma"
     assert len(pedidos) == 7  # la lista de locales y una búsqueda por local, como siempre: no insiste
-    # Doña Tina no promete un arreglo ni dice que lo anotó para el equipo técnico.
+    # Valentina no promete un arreglo ni dice que se lo pasó a Bruno.
     frase = sc.frase_de_la_busqueda(["Ta-Ta"], {ls.SUPERENCASA: {k: r[k] for k in ("tipo", "motivo", "de_afuera")}})
     assert "Super en Casa no está: no deja entrar a servidores de fuera de Uruguay" in frase
-    assert "equipo técnico" not in frase and "no se arregla de nuestro lado" in frase
+    assert "Bruno" not in frase and "no se arregla de nuestro lado" in frase
 
 
 def test_un_403_cualquiera_de_super_en_casa_sigue_siendo_un_bloqueo(monkeypatch):
@@ -192,4 +192,4 @@ def test_super_en_casa_no_se_busca_en_vivo_pero_se_puede_probar(monkeypatch):
 def test_al_volver_a_la_conversacion_no_promete_un_arreglo():
     frase = sc.frase_de_lo_completado({}, {ls.SUPERENCASA: _falla("pais")})
     assert frase.startswith("Super en Casa sigue sin estar desde el ")
-    assert "no deja entrar a servidores de fuera de Uruguay" in frase and "equipo técnico" not in frase
+    assert "no deja entrar a servidores de fuera de Uruguay" in frase and "Bruno" not in frase

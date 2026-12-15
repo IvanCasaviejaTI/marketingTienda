@@ -12,7 +12,7 @@ import { convertidorApi, type SugerenciaColumna, type SugerirColumnasIAResponse 
 // simplemente no existía para el resto del proceso, y nadie se enteraba hasta
 // ver la cenefa sin ese dato.
 //
-// Acá Tinín las mira y dice qué cree que es cada una. No aplica nada solo:
+// Acá Lucía las mira y dice qué cree que es cada una. No aplica nada solo:
 // propone, la persona confirma o corrige, y recién ahí se guarda. Lo que se
 // confirma queda APRENDIDO para siempre -- de ahí en adelante esa columna la
 // resuelve el código, sin gastar una llamada a IA nunca más.
@@ -29,12 +29,12 @@ interface Props {
 
 const NINGUNO = "__ninguno__";
 
-export default function TininMapeo({ excel, hoja }: Props) {
+export default function MapeoConLucia({ excel, hoja }: Props) {
   const { t } = useTranslation();
   const [cargando, setCargando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [datos, setDatos] = useState<SugerirColumnasIAResponse | null>(null);
-  // Lo que va a quedar guardado: arranca en lo que propuso Tinín y la persona
+  // Lo que va a quedar guardado: arranca en lo que propuso Lucía y la persona
   // lo corrige. La clave es el header, así una corrección pisa la propuesta.
   const [elegido, setElegido] = useState<Record<string, string>>({});
   const [descartados, setDescartados] = useState<Set<string>>(new Set());
@@ -43,7 +43,7 @@ export default function TininMapeo({ excel, hoja }: Props) {
   const [recienConfirmado, setRecienConfirmado] = useState(false);
   const pedidoRef = useRef(false);
 
-  // Automático (2026-08-29, pedido de Ivan): Tinín mira las columnas solo,
+  // Automático (2026-08-29, pedido de Ivan): Lucía mira las columnas sola,
   // al entrar al mapeo, en vez de esperar a que alguien aprete un botón.
   // Si no hay nada que preguntar, el panel directamente no aparece.
   useEffect(() => {
@@ -73,11 +73,17 @@ export default function TininMapeo({ excel, hoja }: Props) {
   }
 
   async function confirmar() {
+    // Lo que propuso Lucía va junto con lo confirmado: si la persona eligió otra
+    // cosa, el backend se lo anota a ella para que aprenda (columna_corregida).
+    const propuesto = new Map(
+      (datos?.sugerencias ?? []).map((s) => [s.header_norm, s.campo ?? null] as const),
+    );
     const aliases = Object.entries(elegido)
       .filter(([header]) => !descartados.has(header))
       .map(([header_norm, campo]) => ({
         header_norm,
         campo: campo === NINGUNO ? null : campo,
+        ...(propuesto.has(header_norm) ? { sugerido: propuesto.get(header_norm) ?? null } : {}),
       }));
     if (aliases.length === 0) return;
     setGuardando(true);

@@ -700,8 +700,22 @@ async def eliminar_item(
     if not item:
         raise HTTPException(status_code=404, detail="Producto no encontrado en tus listas")
 
+    # Sacar de una relación un gemelo que Valentina había dado por el mismo:
+    # se lo dice, para que lo revise en su rutina (agentes.senal).
+    senal = None
+    if item.relacion_id and item.como in ("ia", "revisar"):
+        from app.models.relacion import Relacion
+        from app.services import relacionados as rel_svc
+
+        rel = await db.get(Relacion, item.relacion_id)
+        senal = rel_svc.senal_al_sacar(rel.ti_nombre if rel else None, item)
+
     await db.delete(item)
     await db.commit()
+    if senal:
+        from app.services import agentes
+
+        await agentes.senal("precios", senal[0], senal[1], current_user.id)
 
 
 @router.get("/watchlist/{watchlist_id}/historial")
@@ -843,7 +857,7 @@ def _notif_visible(user: User, n: Notificacion, es_sucursal: bool = False) -> bo
     # A quien pidió las fotos: el tablero pide poder editar el calendario.
     if n.origen_tipo == ORIGEN_COMPLETA:
         return "calendario.edit" in perms
-    # «Se arregló FarmaShop: volvé a tu consulta» (app/services/soporte_cadenas.py):
+    # «Bruno, del Escuadrón, arregló FarmaShop: volvé a tu consulta» (app/services/soporte_cadenas.py):
     # lleva a Buscar precios, así que llega con esa pantalla (sin la regla caía
     # en la de las Listas, que es otra casilla).
     if n.origen_tipo == "cadena_arreglada":

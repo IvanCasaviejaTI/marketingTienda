@@ -1,7 +1,7 @@
 """«Solo este producto» y «Comparar con Tienda Inglesa», en Buscar precios.
 
 Ivan (03/12/2026): buscar «televisor LG 50 pulgadas», elegir uno de todos esos
-y decirle a Doña Tina «quiero que filtres por este producto»: que lo busque en
+y decirle a Valentina «quiero que filtres por este producto»: que lo busque en
 todas las cadenas elegidas en ese momento y traiga solo ese. Y «darle la opción
 también de compararlo con el de Tienda Inglesa».
 
@@ -16,9 +16,9 @@ lo menos:
    nada; en Farmacity, el 07/12/2026). Super en Casa trae el EAN (el de su
    catálogo o el de la foto, 09/12/2026), pero su buscador no encuentra por
    código: se le busca el nombre, y el código sirve para juntar lo que trae.
-2. **Doña Tina** (Claude) compara marca, modelo y tamaño de lo que el código no
+2. **Valentina** (Claude) compara marca, modelo y tamaño de lo que el código no
    resolvió, con la lista ya achicada (prefiltrar: hasta TOPE_IA productos).
-   Solo si la persona tiene el permiso ai.dona_tina, y solo para las cadenas
+   Solo si la persona tiene el permiso ai.precios, y solo para las cadenas
    donde el código no encontró nada: si alcanza con el código, no se gasta IA.
 3. **El código de modelo** («50UT7300PSA») en el nombre: lo que se usa sin IA
    (sin el permiso, o si Claude falla). En electrodomésticos es casi siempre
@@ -39,7 +39,7 @@ from typing import Awaitable, Callable
 
 from rapidfuzz import fuzz, process
 
-from app.services import dona_tina_precios as dt
+from app.services import precios_ia as pia
 from app.services.codigos_de_barras import codigo_util, es_gtin
 from app.services.productos_ti import Catalogo, Producto, normalizar
 
@@ -54,11 +54,11 @@ CADENAS_QUE_BUSCAN_POR_CODIGO = {"Ta-Ta", "ElDorado", "GDU", "Farmacity"}
 # reconocer sus sucursales, nunca para buscar en otra cadena.
 TIENDAS_CON_CODIGO_PROPIO = {"Ta-Ta"}
 
-TOPE_IA = 60          # productos por pregunta a Doña Tina (mismo criterio que _REFINAR_MAX)
-PARECIDO_MINIMO = 60  # 0-100: menos que esto no se le pregunta a Doña Tina (lo que es el
+TOPE_IA = 60          # productos por pregunta a Valentina (mismo criterio que _REFINAR_MAX)
+PARECIDO_MINIMO = 60  # 0-100: menos que esto no se le pregunta a Valentina (lo que es el
                       # mismo producto da 70 o más; «Cartuchera Coca Cola» contra una
                       # Coca Cola de 2 L, 50)
-TOPE_TI = 15          # productos de Tienda Inglesa que se le muestran a Doña Tina
+TOPE_TI = 15          # productos de Tienda Inglesa que se le muestran a Valentina
 TOPE_SEGUNDOS = 45    # para buscar en las cadenas que faltaban
 
 # Un código de modelo tiene letras y números mezclados («50UT7300PSA»,
@@ -108,7 +108,7 @@ def parecido(a: str, b: str) -> float:
 
 
 def prefiltrar(elegido: Publicacion, candidatos: list[Publicacion], tope: int = TOPE_IA) -> list[Publicacion]:
-    """Los que vale la pena mostrarle a Doña Tina: los más parecidos al elegido,
+    """Los que vale la pena mostrarle a Valentina: los más parecidos al elegido,
     hasta `tope`. Un televisor de 65" se parece bastante a uno de 50" (y por eso
     pasa: lo descarta ella); una gaseosa a un televisor, no."""
     puntuados = [(parecido(elegido["nombre"], c["nombre"]), c) for c in candidatos]
@@ -143,7 +143,7 @@ _INSTRUCCIONES_MISMO = (
 async def confirmar_con_ia(
     elegido: Publicacion, candidatos: list[Publicacion], db=None, user_id=None,
 ) -> tuple[list[Publicacion] | None, list[dict]]:
-    """Doña Tina dice cuáles son el mismo producto que el elegido. Devuelve
+    """Valentina dice cuáles son el mismo producto que el elegido. Devuelve
     (los que sí, usage) o (None, usage) si no pudo contestar."""
     if not candidatos:
         return [], []
@@ -157,14 +157,14 @@ async def confirmar_con_ia(
     )
     usage: list[dict] = []
     try:
-        texto, entrada, salida = await dt._ask_claude(dt.DONA_TINA_BASE, prompt, max_tokens=400)
-        usage.append({"provider": dt._ASK_CLAUDE_META[0], "model": dt._ASK_CLAUDE_META[1],
+        texto, entrada, salida = await pia._ask_claude(pia.VALENTINA_CORTA, prompt, max_tokens=400)
+        usage.append({"provider": pia._ASK_CLAUDE_META[0], "model": pia._ASK_CLAUDE_META[1],
                       "input_tokens": entrada, "output_tokens": salida})
-        await dt._log_uso(db, user_id, dt._ASK_CLAUDE_META, entrada, salida)
-        numeros = json.loads(dt._strip_json_fence(texto)).get("mismos", [])
+        await pia._log_uso(db, user_id, pia._ASK_CLAUDE_META, entrada, salida)
+        numeros = json.loads(pia._strip_json_fence(texto)).get("mismos", [])
         return [candidatos[n - 1] for n in numeros if isinstance(n, int) and 1 <= n <= len(candidatos)], usage
     except Exception as exc:
-        log.warning("mismo_producto: Doña Tina no pudo comparar — %s", exc)
+        log.warning("mismo_producto: Valentina no pudo comparar — %s", exc)
         return None, usage
 
 
@@ -209,11 +209,11 @@ class _Estado:
         return None
 
     async def comparar(self, candidatos: list[Publicacion]) -> None:
-        """Doña Tina (o, sin ella, el código de modelo) sobre lo que el código no resolvió."""
+        """Valentina (o, sin ella, el código de modelo) sobre lo que el código no resolvió."""
         if not candidatos:
             return
         mismos = None
-        # Si Doña Tina ya falló una vez en este pedido, no se la espera de nuevo.
+        # Si Valentina ya falló una vez en este pedido, no se la espera de nuevo.
         if self.usar_ia and self.ia != "fallo":
             elegibles = prefiltrar(self.elegido, candidatos)
             if elegibles:
@@ -358,7 +358,7 @@ async def buscar_mismo_producto(
                 for p in publicaciones.values():
                     estado.sumar(p, "codigo")
             else:
-                # Lo que ya estaba en la lista lo mira Doña Tina en el paso siguiente.
+                # Lo que ya estaba en la lista lo mira Valentina en el paso siguiente.
                 a_comparar += [p for clave, p in publicaciones.items() if clave not in originales]
         await estado.comparar(a_comparar)
 
@@ -366,7 +366,7 @@ async def buscar_mismo_producto(
     _por_codigo(estado, originales)
     # 2) El EAN, en las cadenas elegidas que no lo mostraron.
     await por_codigo_en_las_que_faltan()
-    # 3) Doña Tina, con lo que había en la lista de las cadenas que siguen sin él.
+    # 3) Valentina, con lo que había en la lista de las cadenas que siguen sin él.
     encontradas = estado.cadenas_encontradas()
     await estado.comparar([c for c in originales.values() if cadena_de(c["tienda"]) not in encontradas])
     # Lo que confirmó trae códigos: con ellos, el resto de la lista y otra
@@ -447,7 +447,7 @@ async def equivalente_ti(
     user_id=None,
 ) -> dict:
     """El mismo producto en el catálogo de Tienda Inglesa: por código de barras
-    y, si no, el que Doña Tina confirme entre los más parecidos."""
+    y, si no, el que Valentina confirme entre los más parecidos."""
     for codigo in codigos:
         n = codigo_util(codigo)
         if n and n in cat.por_gtin:
@@ -469,15 +469,15 @@ async def equivalente_ti(
             'o {"mismo": null} si ninguno lo es.'
         )
         try:
-            texto, entrada, salida = await dt._ask_claude(dt.DONA_TINA_BASE, prompt, max_tokens=200)
-            usage.append({"provider": dt._ASK_CLAUDE_META[0], "model": dt._ASK_CLAUDE_META[1],
+            texto, entrada, salida = await pia._ask_claude(pia.VALENTINA_CORTA, prompt, max_tokens=200)
+            usage.append({"provider": pia._ASK_CLAUDE_META[0], "model": pia._ASK_CLAUDE_META[1],
                           "input_tokens": entrada, "output_tokens": salida})
-            await dt._log_uso(db, user_id, dt._ASK_CLAUDE_META, entrada, salida)
-            n = json.loads(dt._strip_json_fence(texto)).get("mismo")
+            await pia._log_uso(db, user_id, pia._ASK_CLAUDE_META, entrada, salida)
+            n = json.loads(pia._strip_json_fence(texto)).get("mismo")
             elegido = candidatos[n - 1] if isinstance(n, int) and 1 <= n <= len(candidatos) else None
             return {"producto": elegido, "como": "ia" if elegido else None, "ia": "usada", "usage_items": usage}
         except Exception as exc:
-            log.warning("mismo_producto: Doña Tina no pudo comparar con Tienda Inglesa — %s", exc)
+            log.warning("mismo_producto: Valentina no pudo comparar con Tienda Inglesa — %s", exc)
             ia = "fallo"
     else:
         ia = "sin_permiso"

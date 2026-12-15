@@ -3,8 +3,8 @@
 //
 // Sirven para corroborar una fila SIN salir del modal que la está tocando:
 // en «Unificar categorías» (varios SKU que van a compartir UN precio) y en las
-// sugerencias de descripción de Tinín (Ivan, 07/10/2026: "en todas las
-// sugerencias de descripciones nuevas que genera Tinín tenés que traer el
+// sugerencias de descripción de Lucía (Ivan, 07/10/2026: "en todas las
+// sugerencias de descripciones nuevas que genera [la IA] tenés que traer el
 // precio regular y el precio oferta para confirmar").
 //
 // `precioRegular` es el anterior (el tachado) y `precioOferta` el vigente. El

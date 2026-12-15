@@ -3,12 +3,12 @@ import { useState } from "react";
 import { FileSpreadsheet } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import ConvertidorPanel from "@/components/cenefas/convertidor/ConvertidorPanel";
-import TininFloating from "@/components/cenefas/TininFloating";
+import LuciaEnCenefas from "@/components/cenefas/LuciaEnCenefas";
 import type { ConvertidorRow } from "@/lib/api";
 
 export default function ConvertidorPage() {
   const { t } = useTranslation();
-  // Las filas que se estan viendo, para que Tinin pueda mirarlas al contestar.
+  // Las filas que se estan viendo, para que Lucía pueda mirarlas al contestar.
   const [filas, setFilas] = useState<ConvertidorRow[] | null>(null);
 
   return (
@@ -25,7 +25,7 @@ export default function ConvertidorPage() {
 
       <ConvertidorPanel onRowsChange={setFilas} />
 
-      <TininFloating contexto="convertidor" filas={filas ?? undefined} />
+      <LuciaEnCenefas contexto="convertidor" filas={filas ?? undefined} />
     </div>
   );
 }

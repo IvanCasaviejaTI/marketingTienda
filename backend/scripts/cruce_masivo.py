@@ -14,11 +14,11 @@ Un producto de Tienda contra el catálogo entero de cada cadena:
    comparar 53.000 contra 67.000.
 3. **El puntaje** de la pestaña Relacionadas (relacionados.puntaje): nombre,
    marca, tamaño, variante (también el color), código y precio, con sus topes.
-4. **Clasificar** (`clasificar`), por cadena: «dudoso» va a Doña Tina con sus
+4. **Clasificar** (`clasificar`), por cadena: «dudoso» va a Valentina con sus
    mejores candidatos; «nada», nada. Nada se relaciona solo: Ivan
    (03/12/2026), «el código de barras NUNCA decide solo», porque muchas
    veces es genérico o está mal. El código sirve para encontrar al candidato
-   y suma al puntaje; quien confirma es Doña Tina mirando las fotos, y sin
+   y suma al puntaje; quien confirma es Valentina mirando las fotos, y sin
    las dos fotos su «sí» queda «para revisar» por una persona.
 
 GDU (Disco, Devoto, Géant) es un solo catálogo: se cruza una vez por su
@@ -34,20 +34,20 @@ from app.services.codigos_de_barras import codigo_util, es_gtin
 from app.services.mismo_producto import MIEMBROS_DE_GDU, TIENDAS_CON_CODIGO_PROPIO, parecido
 from app.services.productos_ti import normalizar
 
-# Desde acá le pregunta a Doña Tina. En el piloto, de 60 a 69 casi todo era
+# Desde acá le pregunta a Valentina. En el piloto, de 60 a 69 casi todo era
 # otro producto (otra variedad de la misma marca). Y ni con 92 o más se
 # relaciona solo: de 68 así, unas 7 eran otro sabor, fragancia o color
 # (Sauvignon Blanc por Pinot Noir, Poett Bebé por Poett Lavanda).
 DUDOSO_DESDE = 70
 # Con el mismo código pero tamaño o marca distintos (el puntaje queda topeado
-# en 45 o 55): también lo mira Doña Tina, porque el código dice que puede ser.
+# en 45 o 55): también lo mira Valentina, porque el código dice que puede ser.
 DUDOSO_CON_CODIGO_DESDE = 45
 # Sin el mismo código, el nombre tiene que parecerse al menos esto: con la
 # marca y el precio iguales se llega a 70 con un nombre que no tiene nada
 # que ver («Vestido … Celeste» y la botella de la marca Celeste).
 NOMBRE_MINIMO = 60
 CANDIDATOS = 40          # publicaciones por cadena que se puntúan
-DUDOSOS_POR_CADENA = 2   # las que ve Doña Tina de cada cadena
+DUDOSOS_POR_CADENA = 2   # las que ve Valentina de cada cadena
 LISTA_LARGA = 3000       # una palabra en más publicaciones que esto no sirve para encontrar
 
 
@@ -200,9 +200,9 @@ class Indice:
 # ── Clasificar ───────────────────────────────────────────────────────────────
 
 def clasificar(puntuados: list[dict]) -> tuple[str, list[dict]]:
-    """«dudoso» (los mejores candidatos, para Doña Tina) o «nada» (con el
+    """«dudoso» (los mejores candidatos, para Valentina) o «nada» (con el
     mejor descartado, para revisar lo que se pierde). El del mismo código va
-    primero: es el que más chances tiene, pero también lo mira Doña Tina.
+    primero: es el que más chances tiene, pero también lo mira Valentina.
     `puntuados`: cada uno con «total» y «detalle» (relacionados.puntaje)."""
     if not puntuados:
         return "nada", []
@@ -268,14 +268,14 @@ def _publicacion(pub: dict, i: int) -> dict:
     }
 
 
-# ── La huella de la foto (sin Doña Tina) ─────────────────────────────────────
+# ── La huella de la foto (sin Valentina) ─────────────────────────────────────
 
 def se_confirma_con_huella(c: dict) -> bool:
-    """Si un candidato puede confirmarse con la huella de la foto, sin Doña
-    Tina: el mismo código de barras (que no es genérico), el mismo tamaño (o
+    """Si un candidato puede confirmarse con la huella de la foto, sin
+    Valentina: el mismo código de barras (que no es genérico), el mismo tamaño (o
     uno no lo dice), la misma variante y nada que se contradiga. Ivan
     (03/12/2026): «el código de barras nunca decide solo»; acá decide junto
-    con la foto, que es lo que mira Doña Tina."""
+    con la foto, que es lo que mira Valentina."""
     d = c.get("detalle") or {}
     return (d.get("codigo") is True and d.get("tamano") is not False and d.get("variante") is True
             and d.get("color") is not False and not d.get("choca"))
@@ -295,7 +295,7 @@ def confirmar_con_huella(candidatos: list[dict], huella_ti: int | None, huellas:
 # ── Lo que se propone relacionar ─────────────────────────────────────────────
 
 def _con_las_dos_fotos(v: dict) -> bool:
-    """Si Doña Tina vio la foto de Tienda y la de la cadena."""
+    """Si Valentina vio la foto de Tienda y la de la cadena."""
     return v.get("foto") in ("igual", "distinta") and v.get("foto_ti", True) and v.get("foto_cadena", True)
 
 
@@ -303,7 +303,7 @@ def relaciones_de(fila: dict, ia: dict | None) -> list[dict]:
     """Las relaciones propuestas de un producto, una por cadena (y una por
     cada cadena de GDU que lo vende):
 
-    - «ia»: Doña Tina dijo que es el mismo viendo las dos fotos (si dijo que
+    - «ia»: Valentina dijo que es el mismo viendo las dos fotos (si dijo que
       sí a dos, la de más puntaje).
     - «revisar»: sin las dos fotos su respuesta no es definitiva, diga que sí
       o que no: el mejor candidato de esa cadena queda para que lo mire una
@@ -324,7 +324,7 @@ def relaciones_de(fila: dict, ia: dict | None) -> list[dict]:
         if con_fotos:
             elegido, v = max(con_fotos, key=lambda cv: (cv[0]["total"], rel.parecido_del_nombre(cv[0])))
             # «foto»: mismo código, tamaño y variante, y la misma foto (la
-            # huella, sin Doña Tina: confirmar_con_huella).
+            # huella, sin Valentina: confirmar_con_huella).
             como = "foto" if v.get("huella") else "ia"
         elif sin_fotos:
             elegido, v = max(sin_fotos, key=lambda cv: (bool(cv[1].get("mismo")), cv[0]["total"]))

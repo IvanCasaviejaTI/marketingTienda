@@ -1,9 +1,11 @@
-"""Lo que el modulo de cenefas aprende de como se lo usa.
+"""Lo que Lucía aprende de como se usa el modulo de cenefas: lo aprobado entra
+al chat de Cenefas y el Convertidor (ver chat_cenefas.py) como parte de lo que
+ella sabe.
 
 Tres reglas que no se negocian:
 
 1. **Nada se activa solo.** Todo nace `propuesto`. Una persona aprueba. Un
-   agente que se auto-alimenta sin control aprende tambien los errores, y
+   agente que se auto-alimenta sin control (Lucía incluida) aprende tambien los errores, y
    despues los repite con confianza.
 2. **Registrar lo mismo dos veces no duplica: suma.** La unicidad es
    (tipo, clave), asi que la repeticion se vuelve evidencia. Una columna que se
@@ -129,10 +131,10 @@ async def decidir(
 
 
 async def contexto_para_el_agente(db: AsyncSession, limite: int = 60) -> str:
-    """Lo aprobado, como texto para meter en el prompt del agente.
+    """Lo aprobado, como texto para meter en el prompt de Lucía.
 
     Solo lo `activo`: lo propuesto todavía no lo miró nadie y lo descartado se
-    rechazó. Vacío si no hay nada aprobado -- el agente funciona igual, esto
+    rechazó. Vacío si no hay nada aprobado -- Lucía contesta igual, esto
     suma contexto, no lo reemplaza.
     """
     items = await listar(db, estado="activo", limite=limite)
@@ -233,7 +235,7 @@ async def aprender_de_plantilla(
 #
 # Una base de conocimiento que solo crece se vuelve inservible: junta la misma
 # cosa escrita de cinco formas, deja activo lo que ya no aplica, y termina
-# metiendole al agente un contexto largo donde no se distingue lo importante.
+# metiendole a Lucía un contexto largo donde no se distingue lo importante.
 #
 # Que hace y que NO hace:
 #
@@ -329,8 +331,8 @@ async def curar(db: AsyncSession) -> dict[str, Any]:
             tipo="preferencia",
             clave=f"resumir:{tipo}",
             contenido=f'Hay {n} cosas aprendidas de tipo «{tipo}». '
-                      f'Conviene resumirlas en unas pocas frases para que el contexto '
-                      f'del agente no se llene de ruido.',
+                      f'Conviene resumirlas en unas pocas frases para que lo que sabe '
+                      f'Lucía no se llene de ruido.',
             origen="manual",
             detalle={"tipo_a_resumir": tipo, "cantidad": n},
         )

@@ -1,8 +1,8 @@
-"""Los pedidos técnicos que abre la plataforma (Doña Tina como soporte).
+"""Los pedidos técnicos que abre la plataforma (Valentina como soporte).
 
 Ivan (03/12/2026): cuando una cadena no contesta en la búsqueda en vivo,
-Doña Tina «se comunica con el equipo del Escuadrón Lechuza» y, cuando se
-arregla, avisa. Este script es ese «se comunica»: lee el estado público de
+Valentina «se comunica con el equipo del Escuadrón Lechuza» (Bruno la
+arregla) y, cuando se arregla, avisa. Este script es ese «se comunica»: lee el estado público de
 la plataforma (GET /api/v1/soporte/cadenas, sin datos de nadie) y deja el
 pedido en el cuaderno, en el mismo lugar y con el mismo formato que los del
 veredicto de los lunes, para que lo tome la rutina de soporte de las 7:30
@@ -101,10 +101,10 @@ def texto_del_pedido(c: dict, hoy: datetime, archivo: str) -> str:
     lineas = [
         f"# 🔧 {nombre} · búsqueda en vivo · {hoy:%d/%m/%Y}", "",
         "- **Estado:** abierto", "- **Vueltas:** 0 de 3", "- **Rama:** —", "- **PR:** —",
-        "- **Lo abrió:** la plataforma (Doña Tina), porque la cadena no contesta en la búsqueda en vivo",
+        "- **Lo abrió:** la plataforma (lo notó Valentina), porque la cadena no contesta en la búsqueda en vivo",
         f"- **Visto:** {hoy:%d/%m}", "",
         "## Qué pasa",
-        f"{nombre} no contesta en la búsqueda en vivo de la plataforma (Buscar precios, el chat de Doña Tina, "
+        f"{nombre} no contesta en la búsqueda en vivo de la plataforma (Buscar precios, el chat con Valentina, "
         "Don Tino y «Solo este producto»). A las personas les dice qué cadenas trajo y que esta quedó "
         "anotada para el equipo técnico; cuando vuelva a andar, les llega un aviso en la campanita que las "
         "lleva de vuelta a su consulta.", "",

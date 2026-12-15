@@ -62,16 +62,18 @@ mismo criterio: [CRITERIO.md](CRITERIO.md).
 |---|---|---|
 | Sofía | Analista (Forward Deployed Engineer + investigación de usuarios + producto): recorre, mantiene el cuaderno y elige | `.claude/agents/sofia-analista.md` |
 | Martina | Usuaria a ciegas: hace de persona nueva, solo ve capturas y toca por coordenadas | `.claude/agents/martina-usuaria.md` |
-| Lucía | Diseñadora de producto: revisa todas las capturas con ojo de persona y hace la parte visual con antes/después | `.claude/agents/lucia-diseno.md` |
+| Lucía | Diseñadora de producto: revisa todas las capturas con ojo de persona y hace la parte visual con antes/después. De día, con la API, en Cenefas y el Convertidor (las descripciones, las columnas, las categorías: lo que era de Tinín) | `.claude/agents/lucia-diseno.md` |
 | Tomás | Líder técnico: decide si sigue, arma el plan y los riesgos | `.claude/agents/tomas-logica.md` |
 | Bruno | Desarrollador: programa con pruebas, textos en 3 idiomas y permisos en el servidor. En el soporte del scrapeo, encuentra por qué una cadena no salió completa y la arregla | `.claude/agents/bruno-desarrollo.md` |
-| Ramiro | QA: pruebas con base, punta a punta en el navegador, barrido antes/después, intenta romperla. En el soporte del scrapeo, prueba el arreglo con una corrida real y el veredicto | `.claude/agents/ramiro-tester.md` |
+| Ramiro | QA: pruebas con base, punta a punta en el navegador, barrido antes/después, intenta romperla. En el soporte del scrapeo, prueba el arreglo con una corrida real y el veredicto. De día, con la API, valida las placas de Redes Sociales contra el mailing (lo que era de CatTi) | `.claude/agents/ramiro-tester.md` |
 | Clara | Informe: lo cuenta en criollo, con imágenes | `.claude/agents/clara-informe.md` |
-| Valentina | Economista y estadística de retail, parte del equipo en todo: Clientes VIP (el informe del mes, el día después de la carga, las predicciones y la conversación por mail con quienes tienen acceso, que sigue siendo confidencial), los precios de la competencia de cada lunes (el informe a pricing, el veredicto de cada cadena y los pedidos técnicos; en el soporte del scrapeo, valida los números del arreglo) y todo lo que tenga números: el equipo la consulta cuando hay datos, métricas o estadística | `.claude/agents/valentina-economista.md` |
+| Valentina | Economista y estadística de retail, parte del equipo en todo: Clientes VIP (el informe del mes, el día después de la carga, las predicciones y la conversación por mail con quienes tienen acceso, que sigue siendo confidencial), los precios de la competencia de cada lunes (el informe a pricing, el veredicto de cada cadena y los pedidos técnicos; en el soporte del scrapeo, valida los números del arreglo) y todo lo que tenga números: el equipo la consulta cuando hay datos, métricas o estadística. De día, con la API, en Precios (buscar, filtrar, los gemelos de las 7:10, el reporte: lo que era de Doña Tina) y en Finanzas (las facturas y el presupuesto: lo que era de DogTi). Al final de su rutina de campañas junta lo que la gente corrigió de los tres y cada uno lo vuelve lecciones (skill `aprender-de-la-plataforma`) | `.claude/agents/valentina-economista.md` |
 
 Si esto cambia (quiénes son, sus oficios, los horarios o cómo se les habla),
-cambiá también lo que sabe Clara en `backend/app/services/clara.py`: es la
-cara del Escuadrón en la plataforma (`/clara`) y lo cuenta en voz alta.
+cambiá también lo que sabe el Escuadrón en `backend/app/services/escuadron.py`
+(la oficina, `/escuadron`, donde se les habla) y, si es lo que hacen con la API,
+`backend/app/services/agentes.py`. Los precursores (Doña Tina, Tinín, DogTi y CatTi,
+los primeros agentes de la plataforma) tienen su cuadro de honor en la oficina.
 
 La sesión de la rutina es la que coordina: lanza a cada uno, les pasa lo que
 hizo el anterior (resumido, con las rutas a capturas y archivos) y sube el
@@ -293,11 +295,11 @@ por vuelta. El manual es el skill `soporte-scrapeo`.
    frena, sin pedirle ningún ok.
 
 Desde el 03/12/2026 también los abre la plataforma: si una cadena no contesta
-en la búsqueda en vivo (Buscar precios, Doña Tina, Don Tino) durante más de
+en la búsqueda en vivo (Buscar precios, Valentina en su chat, Don Tino) durante más de
 media hora, el workflow «Pedidos de la plataforma» deja
 `cuaderno/soporte/AAAA-MM-DD-<cadena>-en-vivo.md` y lo cierra solo cuando
 vuelve a andar (Ivan: los agentes son el soporte de quien usa la plataforma;
-Doña Tina le dice a la persona qué trajo y qué no, y la campanita le avisa
+Valentina le dice a la persona qué trajo y qué no, y la campanita le avisa
 cuando se arregla). Se atienden igual, con la prueba en vivo en lugar de la
 corrida del lunes (skill `soporte-scrapeo`, *Los pedidos de la plataforma*).
 FarmaShop dejó de ser «ya conocido»: su 403 desde la nube abre pedido.

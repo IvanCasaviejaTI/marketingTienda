@@ -379,7 +379,7 @@ export default function ConvertidorDividirModal({
             )}
           </div>
 
-          {/* Acá estaba el botón "Clasificar con Tinín" (con su prop onCategorias): se sacó el 15/09/2026 porque la categoría sale de dsc_subfamilia y lo que falte se corrige a mano en la columna de la grilla. */}
+          {/* Acá estaba el botón para clasificar con IA (con su prop onCategorias): se sacó el 15/09/2026 porque la categoría sale de dsc_subfamilia y lo que falte se corrige a mano en la columna de la grilla. */}
         </div>
 
         <div className="flex justify-end px-5 py-4 border-t border-slate-100 dark:border-slate-800">

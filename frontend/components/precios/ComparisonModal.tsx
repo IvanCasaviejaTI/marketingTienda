@@ -8,7 +8,7 @@ import { X, BarChart3, Store } from "lucide-react";
 import { preciosApi, type ProductoVivo, type CotizacionDolar } from "@/lib/api";
 import { fMoneyByCurrency } from "@/lib/format";
 import { CADENA_CONFIG, CadenaBadge } from "@/components/precios/cadenaConfig";
-import DonaTinaFloating from "@/components/DonaTinaFloating";
+import ValentinaEnPrecios from "@/components/precios/ValentinaEnPrecios";
 import SeguirButton from "@/components/precios/SeguirButton";
 import SearchableChecklist from "@/components/ui/SearchableChecklist";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
@@ -214,7 +214,7 @@ export default function ComparisonModal({
   const ourPriceNum = ourPriceRaw !== null && Number.isFinite(ourPriceRaw) ? ourPriceRaw : null;
   const ourPriceConvertido = ourPriceNum !== null ? convertir(ourPriceNum, ourCurrency, monedaVista, cotizacion) : null;
 
-  // Para Doña Tina: el pool completo con precio (preguntas + filtro) y los
+  // Para Valentina: el pool completo con precio (preguntas + filtro) y los
   // tildados (reporte). Los que no tienen precio quedan afuera — no se les
   // puede preguntar nada numérico ni entran en un reporte.
   const itemsParaDonTino = useMemo(
@@ -513,7 +513,7 @@ export default function ComparisonModal({
         </div>
       )}
 
-      <DonaTinaFloating
+      <ValentinaEnPrecios
         context="comparison"
         termino={termino ?? ""}
         items={itemsParaDonTino}

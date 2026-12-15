@@ -16,7 +16,7 @@ export default function TotalesPorMarcaModal({ conteoPorMarca, totalReal, falloP
 
   const marcas = Object.entries(conteoPorMarca).sort((a, b) => b[1] - a[1]);
   // El total mostrado es SIEMPRE la cantidad real de productos que vas a ver
-  // al tocar Continuar, nunca la suma de conteoPorMarca -- si Doña Tina no
+  // al tocar Continuar, nunca la suma de conteoPorMarca -- si Valentina no
   // pudo clasificar algunas tandas (falloParcial), esa suma queda por debajo
   // de la realidad y decir "0 relevantes" con resultados de sobra es peor
   // que no decir nada.
@@ -33,22 +33,22 @@ export default function TotalesPorMarcaModal({ conteoPorMarca, totalReal, falloP
         <div className="flex items-center gap-1.5 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
           <PackageCheck size={15} className="text-brand-500" />
           <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-            {t("precios.donaTina.modalTitle")}
+            {t("precios.valentina.modalTitle")}
           </p>
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-2">
           <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
-            {t("precios.donaTina.modalSubtitle", { total })}
+            {t("precios.valentina.modalSubtitle", { total })}
           </p>
           {marcas.length === 0 && (
             <p className="text-sm text-slate-400 text-center py-4">
-              {t(falloParcial ? "precios.donaTina.falloParcial" : "precios.donaTina.sinMarcas")}
+              {t(falloParcial ? "precios.valentina.falloParcial" : "precios.valentina.sinMarcas")}
             </p>
           )}
           {marcas.length > 0 && falloParcial && (
             <p className="text-xs text-amber-600 dark:text-amber-400 -mt-1 mb-2">
-              {t("precios.donaTina.falloParcial")}
+              {t("precios.valentina.falloParcial")}
             </p>
           )}
           {marcas.map(([marca, count]) => (
@@ -64,7 +64,7 @@ export default function TotalesPorMarcaModal({ conteoPorMarca, totalReal, falloP
 
         <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800">
           <button onClick={onContinuar} className="btn-primary w-full text-xs">
-            {t("precios.donaTina.continuar")}
+            {t("precios.valentina.continuar")}
           </button>
         </div>
       </div>

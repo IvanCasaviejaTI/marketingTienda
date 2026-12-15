@@ -141,8 +141,8 @@ function resolverDestino(n: Notificacion, user?: CurrentUser | null): string | n
     const tarea = n.origen_ref.split(":")[1];
     return tarea ? `/entregas?tarea=${encodeURIComponent(tarea)}` : "/entregas";
   }
-  // «Se arregló FarmaShop: volvé a tu consulta» (Doña Tina como soporte,
-  // 03/12/2026): a la conversación, donde Doña Tina completa lo que faltaba.
+  // «Bruno, del Escuadrón, arregló FarmaShop: volvé a tu consulta» (Valentina
+  // como soporte, 03/12/2026): a la conversación, donde Valentina completa lo que faltaba.
   if (n.origen_tipo === "cadena_arreglada") return destinoDeCadenaArreglada(n.origen_ref);
   // La carga de un archivo de relaciones trajo algunas «para revisar». La
   // referencia es la lista: llega abierta (las listas arrancan plegadas,

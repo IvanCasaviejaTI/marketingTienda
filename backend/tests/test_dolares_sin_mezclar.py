@@ -19,7 +19,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services import dona_tina_precios as dt
+from app.services import precios_ia as pia
 from app.services import relacionados
 from app.services import watchlist_service as ws
 from app.services.scraper import live_search as ls
@@ -30,18 +30,18 @@ from app.services.scraper.adapters import ProductRecord
 # ── El aviso ────────────────────────────────────────────────────────────────
 
 def test_cada_precio_con_su_moneda():
-    assert dt.precio_con_moneda(22099, "UYU") == "$22099.00"
-    assert dt.precio_con_moneda(539, "USD") == "U$S539.00"
-    assert dt.precio_con_moneda(10, None) == "$10.00"
-    assert dt.cambio_de_moneda("UYU", "USD") and not dt.cambio_de_moneda(None, "UYU")
+    assert pia.precio_con_moneda(22099, "UYU") == "$22099.00"
+    assert pia.precio_con_moneda(539, "USD") == "U$S539.00"
+    assert pia.precio_con_moneda(10, None) == "$10.00"
+    assert pia.cambio_de_moneda("UYU", "USD") and not pia.cambio_de_moneda(None, "UYU")
 
 
 def test_el_aviso_sin_ia_no_le_pone_el_simbolo_nuevo_al_precio_viejo():
-    msg = dt.aviso_sin_ia("Monitor", "Ta-Ta", 22099.0, "UYU", 539.0, "USD")
+    msg = pia.aviso_sin_ia("Monitor", "Ta-Ta", 22099.0, "UYU", 539.0, "USD")
     assert msg == "Monitor (Ta-Ta) cambió de moneda: estaba a $22099.00 y ahora está a U$S539.00 (en dólares)."
     assert "U$S22099" not in msg and "%" not in msg
     # En la misma moneda, como siempre.
-    assert dt.aviso_sin_ia("Coca", "Disco", 100.0, "UYU", 90.0, "UYU") == "Coca (Disco) cambió de $100.00 a $90.00."
+    assert pia.aviso_sin_ia("Coca", "Disco", 100.0, "UYU", 90.0, "UYU") == "Coca (Disco) cambió de $100.00 a $90.00."
 
 
 class _Base:
@@ -80,7 +80,7 @@ def sin_ia(monkeypatch):
     async def ask(*a, **kw):
         raise AssertionError("el aviso de un cambio de precio no usa la IA")
 
-    monkeypatch.setattr(dt, "_ask_claude", ask)
+    monkeypatch.setattr(pia, "_ask_claude", ask)
 
 
 def test_el_aviso_de_un_cambio_de_moneda_es_la_frase_fija(monkeypatch, sin_ia):

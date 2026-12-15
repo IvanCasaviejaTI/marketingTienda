@@ -1,5 +1,5 @@
-"""CatTi lee el mailing original y las placas de redes sociales, y devuelve lo
-que VE, literal. No decide si algo está bien o mal: eso lo hace comparador.py
+"""Ramiro (el tester del Escuadrón Lechuza) lee con la API el mailing original
+y las placas de redes sociales, y devuelve lo que VE, literal. No decide si algo está bien o mal: eso lo hace comparador.py
 con código. Un precio tiene que ser exactamente igual al del mailing, y una
 opinión del modelo ("me parece que coincide") no es una comparación.
 
@@ -24,11 +24,13 @@ from app.core.config import settings
 from app.services.rrss import imagenes
 from app.services.rrss.hilos import en_hilo
 from app.services.rrss.planilla import CAMPOS_DE_LA_PLANILLA
-from app.services.tino_personas import CATTI_BASE
+from app.services import agentes
 
 logger = logging.getLogger(__name__)
 
 _MODEL = settings.MODELO_IA  # el de toda la familia -- ver MODELO_IA en config.py
+# La clave del uso de IA (ai_usage_logs) queda como estaba: es la del historial,
+# de cuando esta tarea era de CatTi.
 FEATURE = "rrss_catti"
 PROVEEDOR = "anthropic"
 
@@ -336,13 +338,13 @@ sobrar poco. Si un elemento no aparece en la imagen, omitilo de la respuesta.
 """.strip()
 
 # --------------------------------------------------------------------------
-# La imposición: CatTi mira la hoja y dice cómo está armada
+# La imposición: Ramiro mira la hoja y dice cómo está armada
 # --------------------------------------------------------------------------
 # Un mailing se disena en carillas verticales pero se entrega IMPUESTO: una
 # hoja del PDF puede traer una carilla, dos al lado, tres... Mirarlo por
 # proporciones (imagenes.carillas_en) acierta en lo que se usa, pero da por
 # sentado que las columnas son iguales y que el corte es vertical. Preguntarle
-# a CatTi saca esa suposicion: ve la hoja y dice donde empieza y termina cada
+# a Ramiro saca esa suposicion: ve la hoja y dice donde empieza y termina cada
 # carilla. Si la lectura falla, se vuelve a las proporciones.
 _TOOL_IMPOSICION = {
     "name": "registrar_imposicion",
@@ -434,10 +436,10 @@ async def imposicion_del_mailing(hojas: list) -> tuple[list[list[list[float]]], 
 
 
 # --------------------------------------------------------------------------
-# La planilla: CatTi decide qué es cada columna
+# La planilla: Ramiro decide qué es cada columna
 # --------------------------------------------------------------------------
 # Ver el comentario de CAMPOS_DE_LA_PLANILLA en planilla.py: la planilla puede
-# venir de cualquier forma, y qué columna es cada dato lo razona CatTi en el
+# venir de cualquier forma, y qué columna es cada dato lo razona Ramiro en el
 # momento, mirando los títulos Y los valores. Lo que devuelve son COORDENADAS
 # (hoja, fila de títulos, letra de columna), no datos: los valores se copian de
 # las celdas tal cual, así una planilla sigue siendo dato exacto.
@@ -492,7 +494,7 @@ _DATOS_DE_LA_PLANILLA = {
 # La lista de datos vive en planilla.py (CAMPOS_DE_LA_PLANILLA): si alguien
 # agrega uno allá y no le escribe acá cómo reconocerlo, esto no arranca.
 assert set(_DATOS_DE_LA_PLANILLA) == set(CAMPOS_DE_LA_PLANILLA), (
-    "catti._DATOS_DE_LA_PLANILLA y planilla.CAMPOS_DE_LA_PLANILLA tienen que traer los mismos datos"
+    "lectura_ia._DATOS_DE_LA_PLANILLA y planilla.CAMPOS_DE_LA_PLANILLA tienen que traer los mismos datos"
 )
 
 _TOOL_COLUMNAS = {
@@ -562,10 +564,10 @@ columna equivocada.
 
 
 async def interpretar_planilla(texto_planilla: str) -> tuple[dict, int, int]:
-    """Le muestra la planilla a CatTi y le pide qué es cada columna. Una sola
+    """Le muestra la planilla a Ramiro y le pide qué es cada columna. Una sola
     llamada de texto, sin imágenes, que cuesta lo mismo con 8 productos que
     con 800 (ver planilla._MUESTRA_FILAS). Devuelve (mapeo, tokens_in,
-    tokens_out); el mapeo lo verifica `planilla._segun_catti` contra el archivo
+    tokens_out); el mapeo lo verifica `planilla._segun_la_ia` contra el archivo
     antes de usarlo."""
     raw, t_in, t_out = await _llamar(
         _TOOL_COLUMNAS, _INSTRUCCION_COLUMNAS, [],
@@ -587,7 +589,7 @@ async def interpretar_planilla(texto_planilla: str) -> tuple[dict, int, int]:
 
 _SISTEMA = [{
     "type": "text",
-    "text": CATTI_BASE,
+    "text": agentes.persona("rrss"),
     "cache_control": {"type": "ephemeral"},
 }]
 
@@ -703,11 +705,11 @@ async def _llamar(tool: dict, instruccion: str, bloques: list[dict], texto: str,
         raise LecturaCortada("La lectura quedó cortada: hay demasiado contenido para leer de una vez")
     bloque = next((b for b in response.content if b.type == "tool_use"), None)
     if bloque is None:
-        raise LecturaFallida("CatTi no pudo leer la imagen")
+        raise LecturaFallida("Ramiro no pudo leer la imagen")
 
     u = response.usage
     # Con caché, input_tokens deja de traer el prompt fijo: lo leído del caché
-    # viaja aparte. Se suman los tres (mismo criterio que tinin_agent.py) para
+    # viaja aparte. Se suman los tres (mismo criterio que chat_cenefas.py) para
     # que el informe de consumo no muestre una caída que no ocurrió.
     entrada = (
         (u.input_tokens or 0)

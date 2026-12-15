@@ -24,9 +24,9 @@ class FacturacionDocumento(Base):
     file_bytes: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     # pendiente_revision | confirmado | descartado
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pendiente_revision")
-    # Lo que DogTi extrajo tal cual, sin las ediciones del usuario -- auditoría.
+    # Lo que Valentina extrajo tal cual, sin las ediciones del usuario -- auditoría.
     extraction_raw: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
-    # Si DogTi no pudo leer el PDF, la fila igual se crea (nunca un 500 por un
+    # Si Valentina no pudo leer el PDF, la fila igual se crea (nunca un 500 por un
     # PDF raro) y el usuario completa el resto a mano en la revisión.
     extraction_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     uploaded_by_id: Mapped[int | None] = mapped_column(

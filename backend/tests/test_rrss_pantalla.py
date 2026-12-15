@@ -5,14 +5,15 @@ con las reglas de medición, y por el mismo motivo: no necesita Node, ni build,
 ni que el frontend esté instalado, y corre con el resto de la suite del backend
 (el frontend no tiene suite de JS).
 
-Los cuatro casos que fija:
+Los casos que fija:
   - la zona de arrastrar la FUENTE valida, como la de las placas;
   - ningún texto que se muestra en las dos fuentes nombra al mailing;
-  - la punta de la cola de CatTi contrasta también sobre fondo claro;
   - el progreso dice el mismo número que marca la barra, y no llega a 100 %
     antes de que el cierre conteste.
 Y desde el 26/11/2026: la lista es «Las de hoy» (no hay historial: cada
 validación se borra sola a las 24 horas) y una que ya se borró dice por qué.
+Y desde el 15/12/2026: las placas las revisa Ramiro, del Escuadrón Lechuza (con
+su cara de la oficina); la mascota de antes ya no está en la pantalla.
 
 SI UN TEST DE ACÁ FALLA no hay que "arreglar el test": volvió el bug.
 """
@@ -32,7 +33,8 @@ _LOCALES = _FRONT / "lib" / "locales"
 
 _UPLOAD = _RRSS / "UploadStep.tsx"
 _REVIEW = _RRSS / "ReviewStep.tsx"
-_MASCOTA = _RRSS / "CatTiMascota.tsx"
+_BADGE = _RRSS / "RamiroBadge.tsx"
+_PROGRESO = _RRSS / "RamiroProgreso.tsx"
 _PAGINA = _FRONT / "app" / "(dashboard)" / "redes-sociales" / "validacion" / "page.tsx"
 
 _IDIOMAS = ("es", "en", "pt")
@@ -80,11 +82,12 @@ def test_el_tamano_maximo_no_esta_escrito_en_la_pantalla():
 
 # ---------------------------------------------------------------- (8) hablar del mailing
 
-def test_ninguna_frase_de_catti_nombra_al_mailing():
-    """Las frases rotan en las DOS fuentes: "CatTi está revisando el mailing sin
+def test_ninguna_frase_de_ramiro_nombra_al_mailing():
+    """Las frases rotan en las DOS fuentes: "... está revisando el mailing sin
     apurarse" aparecía mientras leía una planilla."""
     for idioma in _IDIOMAS:
-        for frase in _rrss(idioma)["catti"]["frases"]:
+        assert _rrss(idioma)["ramiro"]["frases"], idioma
+        for frase in _rrss(idioma)["ramiro"]["frases"]:
             assert "mailing" not in frase.lower(), (idioma, frase)
 
 
@@ -117,16 +120,27 @@ def test_la_columna_de_la_fuente_se_llama_como_la_fuente():
     assert src.count('fuenteEsPlanilla(v) ? "rrss.laPlanilla" : "rrss.elMailing"') >= 2
 
 
-# ---------------------------------------------------------------- (14) la punta de la cola
+# ---------------------------------------------------------------- (15/12) quien revisa es Ramiro
 
-def test_la_punta_de_la_cola_se_ve_sobre_fondo_claro():
-    """#ede9fe sin contorno, sobre la tarjeta blanca, no contrastaba con nada:
-    de lejos parecía un mordisco en la cola. En oscuro se veía bien, y por eso
-    no saltaba a la vista."""
-    src = _texto(_MASCOTA)
-    punta = next(ln for ln in src.splitlines() if 'cx="14"' in ln and 'cy="45"' in ln)
-    assert "stroke=" in punta, "la punta de la cola volvió a quedar sin contorno"
-    assert "#ede9fe" not in punta
+def test_las_placas_las_revisa_ramiro():
+    """Ivan (15/12/2026): CatTi ya no está; la validación la heredó Ramiro, el
+    tester del Escuadrón Lechuza, y los viejos se borran. En la pantalla va su
+    cara de la oficina (la misma que en el Escuadrón), y ni el código ni los
+    textos vuelven a nombrar a la mascota de antes."""
+    assert not (_RRSS / "CatTiMascota.tsx").exists(), "volvió la mascota de antes"
+    assert 'clave="ramiro"' in _texto(_BADGE) and 'clave="ramiro"' in _texto(_PROGRESO)
+    for ruta in (*sorted(_RRSS.glob("*.ts*")), _PAGINA):
+        assert "catti" not in _texto(ruta).lower(), ruta.name
+    for idioma in _IDIOMAS:
+        assert "catti" not in json.dumps(_rrss(idioma), ensure_ascii=False).lower(), idioma
+
+
+def test_ramiro_trabajando_respeta_el_movimiento_reducido():
+    """Mientras trabaja, su baldosita late y en la barra trota; si la persona
+    pidió menos movimiento, las dos cosas se quedan quietas."""
+    badge = _texto(_BADGE)
+    assert "animate-pulse" in badge and "motion-reduce:animate-none" in badge
+    assert "prefers-reduced-motion: reduce" in _texto(_PROGRESO)
 
 
 # ---------------------------------------------------------------- (15) el progreso
@@ -149,8 +163,8 @@ def test_la_barra_no_llega_a_cien_antes_de_que_el_cierre_conteste():
     terminó."""
     src = _texto(_REVIEW)
     assert "progreso.total + 1" in src
-    assert "<BarraCatTi hechas={pasosHechos} total={pasosTotales}" in src
-    assert "<BarraCatTi hechas={progreso.hechas} total={progreso.total}" not in src
+    assert "<BarraRamiro hechas={pasosHechos} total={pasosTotales}" in src
+    assert "<BarraRamiro hechas={progreso.hechas} total={progreso.total}" not in src
 
 
 @pytest.mark.parametrize("fase, hechas, total, tope", [
@@ -268,9 +282,9 @@ def test_la_fuente_se_contrae_adentro_de_las_frases():
     assert "fuente: fuenteEnFrase, dictados:" in src
 
 
-def test_la_pantalla_dice_que_busca_catti_en_la_planilla():
+def test_la_pantalla_dice_que_busca_ramiro_en_la_planilla():
     """La planilla puede venir de cualquier forma (22/09/2026): la pantalla dice
-    QUÉ datos busca CatTi, sacados de la misma lista que usa él, no nombres de
+    QUÉ datos busca Ramiro, sacados de la misma lista que usa él, no nombres de
     columna que haya que respetar."""
     src = _texto(_UPLOAD)
     assert 't("rrss.planillaColumnasNombres"' in src and "tipos.fuentes.planilla.columnas" in src
@@ -280,7 +294,7 @@ def test_la_pantalla_dice_que_busca_catti_en_la_planilla():
     assert "planilla.DATOS_QUE_BUSCA" in _texto(ruta)
 
 
-def test_la_pantalla_muestra_como_leyo_catti_la_planilla():
+def test_la_pantalla_muestra_como_leyo_ramiro_la_planilla():
     src = _texto(_RAIZ / "frontend" / "components" / "rrss" / "ReviewStep.tsx")
     assert "planilla.interpretacion" in src and 't("rrss.planillaEntendio")' in src
     for idioma in _IDIOMAS:

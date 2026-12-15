@@ -63,8 +63,10 @@ from app.services.cenefas.convertidor_ai import (
     sugerir_campos_de_columnas,
     generar_descripciones,
 )
-from app.services.cenefas import tinin_agent
+from app.services import agentes
+from app.services.cenefas import chat_cenefas
 from app.services.cenefas import conocimiento as saber
+from app.services.cenefas import correcciones
 from app.services.cenefas.convertidor_variables import VARIABLES_MAPEABLES
 from app.services.cenefas.variables import ORDEN_EXPORT
 from app.services.ai_usage_service import resumir_usage
@@ -72,7 +74,7 @@ from app.services.ai_usage_service import resumir_usage
 logger = logging.getLogger(__name__)
 
 # Cuántas filas se leen para juntar valores de muestra de cada columna cuando
-# se le pregunta a Tinín qué es cada una. Son más que las 5 que muestra
+# se le pregunta a Lucía qué es cada una. Son más que las 5 que muestra
 # /columnas porque acá se quieren hasta 6 valores NO VACÍOS por columna, y en un
 # export de gestión real las celdas vienen salteadas: con 5 filas una columna
 # medio vacía llegaría sin un solo ejemplo, que es justo el dato que permite
@@ -123,13 +125,13 @@ async def preview(
     # Las dos formas son excluyentes por variable: si llegaran las dos, gana
     # el valor escrito a mano, que es lo explícito para esta corrida.
     mapeo = {k: v for k, v in mapeo.items() if not str(valores.get(k, "")).strip()}
-    # Tinín solo entra a clasificar columnas de fecha sin alias reconocido si
-    # el usuario tiene el permiso de ese agente específico (misma separación
-    # ai.don_tino/ai.dona_tina/ai.tinin/ai.triada que el resto de la IA acá) —
+    # Lucía solo entra a clasificar columnas de fecha sin alias reconocido si
+    # el usuario tiene el permiso de su tarea específica (misma separación
+    # ai.don_tino/ai.precios/ai.cenefas/ai.triada que el resto de la IA acá) —
     # sin el permiso, esas columnas simplemente quedan sin reconocer, como si
     # no hubiera IA disponible en este ambiente.
     allow_ai = bool(settings.ANTHROPIC_API_KEY) and (
-        current_user.is_superuser or "ai.tinin" in (current_user.permissions or [])
+        current_user.is_superuser or "ai.cenefas" in (current_user.permissions or [])
     )
     try:
         # El cuarto valor es el resumen del juntado: los listados con stock por
@@ -179,7 +181,7 @@ async def listar_descripciones(
     db: AsyncSession = Depends(get_db),
 ):
     """Diccionario — vista de consulta/búsqueda sobre el catálogo compartido
-    que alimentan el Convertidor y Tinín. No hay alta manual acá: las
+    que alimentan el Convertidor y Lucía. No hay alta manual acá: las
     entradas nacen de un import del Convertidor o de una corrección puntual
     (esta misma pantalla reusa el PATCH de descripciones para editar)."""
     stmt = select(SkuDescripcion)
@@ -206,6 +208,10 @@ async def listar_descripciones(
 
 class DescripcionUpdate(BaseModel):
     descripcion: str = Field(min_length=1, max_length=300)
+    # Lo que había escrito Lucía, cuando se guarda encima de eso: su sugerencia en
+    # el modal de IA, o una descripción suya que ahora se corrige (la marca que el
+    # listado no dice). Si lo guardado es otra cosa, ella lo revisa para aprender.
+    sugerida: str | None = Field(default=None, max_length=300)
 
     @field_validator("descripcion")
     @classmethod
@@ -225,6 +231,9 @@ async def update_descripcion(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     await db.commit()
+    detalle = correcciones.descripcion_corregida(sku_norm, payload.sugerida, payload.descripcion)
+    if detalle:
+        await agentes.senal("cenefas", "descripcion_corregida", detalle, current_user.id)
     return {"sku": sku_norm, "descripcion": payload.descripcion}
 
 
@@ -482,7 +491,7 @@ class GenerarDescripcionItem(BaseModel):
     esFiambreKg: bool = False
     # "100g" | "kg" | "" — con qué unidad se cobra el producto cuando el nombre
     # de gestión no lo dice (ver _unidad_de_venta en convertidor.py). Es lo que
-    # le permite a Tinín escribir el gramaje sin inventarlo.
+    # le permite a Lucía escribir el gramaje sin inventarlo.
     unidadVenta: str = ""
 
 
@@ -496,12 +505,12 @@ class GenerarDescripcionesRequest(BaseModel):
 # personas. Con los chunks en paralelo una tanda de 80 tarda ~6 s y una sola
 # pantalla manda hasta 10 pedidos por minuto; con 5, al sexto el modal pegaba
 # 429 y se quedaba 60 s "cargando" en silencio (RATE_LIMIT_RETRY_MS). El gasto
-# sigue acotado por _ROWS_MAX_PER_REQUEST y por el permiso ai.tinin.
+# sigue acotado por _ROWS_MAX_PER_REQUEST y por el permiso ai.cenefas.
 @limiter.limit("30/minute")
 async def generar_descripciones_ia(
     request: Request,
     payload: GenerarDescripcionesRequest,
-    current_user: User = Depends(require_permission("ai.tinin")),
+    current_user: User = Depends(require_permission("ai.cenefas")),
     db: AsyncSession = Depends(get_db),
 ):
     """Genera sugerencias de descripción con Claude para filas sin match —
@@ -550,7 +559,7 @@ class UnificarCategoriasItem(BaseModel):
     nombreArticulo: str = ""
     descripcion: str = ""
 
-    # Los precios NO se le muestran a Tinín: no los necesita para reconocer
+    # Los precios NO se le muestran a Lucía: no los necesita para reconocer
     # que dos productos son variantes de la misma línea, que es lo suyo. Se
     # usan después, en un filtro exacto que descarta del grupo lo que no esté
     # al mismo precio (ver _filtrar_por_precio). Antes ni llegaban acá, y por
@@ -580,17 +589,16 @@ class UnificarCategoriasRequest(BaseModel):
 async def unificar_categorias_ia(
     request: Request,
     payload: UnificarCategoriasRequest,
-    current_user: User = Depends(require_permission("ai.tinin")),
+    current_user: User = Depends(require_permission("ai.cenefas")),
     db: AsyncSession = Depends(get_db),
 ):
-    """Le pide a Tinín que agrupe variantes de la misma línea de producto (distinto
+    """Le pide a Lucía que agrupe variantes de la misma línea de producto (distinto
     peso, sabor, al agua/al aceite, etc.) entre TODAS las filas del Excel cargado, y
     proponga una descripción de cartel unificada por grupo. Nunca escribe nada -- al
     aprobar un grupo puntual desde el modal, el frontend combina esas filas en una sola
-    (código = todos los SKUs unidos con " - ") y guarda vía el mismo PATCH
-    /descripciones/{sku} que ya usa la edición manual y la fusión M/A (ver
-    ConvertidorGrid.tsx: commitUnificacion) -- no hace falta un endpoint de confirmación
-    aparte, mismo criterio que commitMerge."""
+    (código = todos los SKUs unidos con " - ") y lo guarda en POST /grupos-unificados,
+    junto con lo que ella había propuesto (ver ConvertidorGrid.tsx: commitUnificacion)
+    -- no hace falta un endpoint de confirmación aparte, mismo criterio que commitMerge."""
     if not settings.ANTHROPIC_API_KEY:
         raise HTTPException(status_code=503, detail="La generación con IA no está configurada en este ambiente")
     if not payload.rows:
@@ -611,37 +619,38 @@ async def unificar_categorias_ia(
     return result
 
 
-class TininHistorialItem(BaseModel):
+class TurnoDelChat(BaseModel):
     role: str
     content: str
 
 
-class TininConsultarRequest(BaseModel):
+class ConsultaALucia(BaseModel):
     mensaje: str = Field(min_length=1, max_length=2000)
     contexto: str | None = None
-    historial: list[TininHistorialItem] = []
-    # Las filas que la persona tiene en pantalla. Sin esto Tinín contesta a
+    historial: list[TurnoDelChat] = []
+    # Las filas que la persona tiene en pantalla. Sin esto Lucía contesta a
     # ciegas: ante "por qué esta fila está marcada" solo puede tirar hipótesis.
     # Se acotan acá y se recortan de nuevo en el agente (ver _bloque_filas).
     filas: list[dict] = Field(default_factory=list, max_length=200)
 
 
-@router.post("/tinin/consultar")
+@router.post("/chat/consultar")
 @limiter.limit("15/minute")
-async def tinin_consultar(
+async def consultar_a_lucia(
     request: Request,
-    payload: TininConsultarRequest,
-    current_user: User = Depends(require_permission("ai.tinin")),
+    payload: ConsultaALucia,
+    current_user: User = Depends(require_permission("ai.cenefas")),
     db: AsyncSession = Depends(get_db),
 ):
-    """Chat de Tinín — guía sobre templates/destinos/flujo de generación, y
-    puede guardar una descripción en el catálogo compartido si se lo piden
-    explícitamente. No dispara generación de cenefas (ver tinin_agent.py)."""
+    """El chat de Lucía en Cenefas y el Convertidor — guía sobre templates,
+    destinos y el flujo de generación, y puede guardar una descripción en el
+    catálogo compartido si se lo piden explícitamente. No dispara generación de
+    cenefas (ver chat_cenefas.py)."""
     if not settings.ANTHROPIC_API_KEY:
         raise HTTPException(status_code=503, detail="El asistente no está configurado en este ambiente")
 
     try:
-        result = await tinin_agent.consultar(
+        result = await chat_cenefas.consultar(
             payload.mensaje,
             [h.model_dump() for h in payload.historial],
             payload.contexto,
@@ -652,7 +661,7 @@ async def tinin_consultar(
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     except Exception as exc:
-        logger.error("tinin_consultar: error — %s", exc, exc_info=True)
+        logger.error("consultar_a_lucia: error — %s", exc, exc_info=True)
         raise HTTPException(status_code=502, detail="No pude procesar tu consulta en este momento")
 
     await db.commit()  # persiste el ai_usage_log acumulado + cualquier descripción guardada por la tool
@@ -913,7 +922,7 @@ async def columnas(
         # hoja va en `hojas`), mismo criterio que la línea de arriba.
         "formato_largo": sugerida.get("formato_largo"),
         # Los campos a los que se puede reasignar una columna, con su explicación.
-        # Salen del mismo diccionario que usa Tinín para clasificar columnas, así
+        # Salen del mismo diccionario que usa Lucía para clasificar columnas, así
         # la lista no se duplica en el frontend.
         "campos_asignables": _CAMPOS_SUGERIBLES,
         # Qué variable mapeable deja de pedirse cuando tal campo de entrada ya
@@ -945,13 +954,13 @@ class SugerirMecanicaRequest(BaseModel):
 async def sugerir_mecanica_ia(
     request: Request,
     payload: SugerirMecanicaRequest,
-    current_user: User = Depends(require_permission("ai.tinin")),
+    current_user: User = Depends(require_permission("ai.cenefas")),
     db: AsyncSession = Depends(get_db),
 ):
-    """Los OFERTADET que el motor no reconoce, con la propuesta de Tinín.
+    """Los OFERTADET que el motor no reconoce, con la propuesta de Lucía.
 
     Se agrupa por tipo, no por fila: un listado puede traer cuarenta filas con
-    el mismo OFERTADET nuevo y es UNA sola pregunta. A Tinín se le pasan los
+    el mismo OFERTADET nuevo y es UNA sola pregunta. A Lucía se le pasan los
     ejemplos de la columna OFERTA de esas filas, que es lo que de verdad
     explica la mecánica.
 
@@ -1078,7 +1087,7 @@ class DetectarAlcoholRequest(BaseModel):
 async def detectar_alcohol_ia(
     request: Request,
     payload: DetectarAlcoholRequest,
-    current_user: User = Depends(require_permission("ai.tinin")),
+    current_user: User = Depends(require_permission("ai.cenefas")),
     db: AsyncSession = Depends(get_db),
 ):
     """Bebidas con alcohol entre las filas que el chequeo por TIPO no reconoció.
@@ -1121,10 +1130,21 @@ async def detectar_alcohol_ia(
 # ---------------------------------------------------------------------------
 
 
+class PropuestaDeLucia(BaseModel):
+    """El grupo tal como lo propuso Lucía, antes de que la persona lo tocara."""
+    skus: list[str] = Field(default_factory=list, max_length=200)
+    # Las redacciones que ofreció para el cartel (2 o 3, o la única que hubo).
+    opciones: list[str] = Field(default_factory=list, max_length=5)
+
+
 class GrupoUnificadoIn(BaseModel):
     nombre: str = Field(min_length=1, max_length=150)
     descripcion: str = Field(min_length=1, max_length=300)
     skus: list[str] = Field(min_length=2)
+    # Solo cuando el grupo sale de una propuesta de Lucía (unificar variantes, o
+    # la descripción de un par M/A): si la persona sacó o sumó productos, o
+    # reescribió el cartel, ella lo revisa para aprender.
+    propuesta: PropuestaDeLucia | None = None
 
 
 @router.post("/grupos-unificados", status_code=201)
@@ -1144,6 +1164,12 @@ async def crear_grupo_unificado(
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     await db.commit()
+    if payload.propuesta is not None:
+        for tipo, detalle in correcciones.grupo_corregido(
+            payload.nombre, payload.skus, payload.descripcion,
+            payload.propuesta.skus, payload.propuesta.opciones,
+        ):
+            await agentes.senal("cenefas", tipo, detalle, current_user.id)
     return {"id": str(grupo.id), "nombre": grupo.nombre, "skus": grupo.skus}
 
 
@@ -1358,7 +1384,7 @@ async def export_descripciones(
 
 
 # ---------------------------------------------------------------------------
-# Columnas sin reconocer: Tinín propone, la persona confirma
+# Columnas sin reconocer: Lucía propone, la persona confirma
 # ---------------------------------------------------------------------------
 #
 # Agregar un alias a mano cada vez que gestión inventa un nombre nuevo es una
@@ -1376,10 +1402,10 @@ async def sugerir_columnas_ia(
     request: Request,
     excel: UploadFile = File(...),
     hoja: str | None = Form(default=None),
-    current_user: User = Depends(require_permission("ai.tinin")),
+    current_user: User = Depends(require_permission("ai.cenefas")),
     db: AsyncSession = Depends(get_db),
 ):
-    """Las columnas que el sistema no reconoció, con la propuesta de Tinín.
+    """Las columnas que el sistema no reconoció, con la propuesta de Lucía.
 
     No aplica nada: devuelve sugerencias para confirmar. Lo que ya está
     aprendido en ConvertidorHeaderAlias no se vuelve a preguntar.
@@ -1407,7 +1433,7 @@ async def sugerir_columnas_ia(
     # tienen nada que preguntar.
     candidatos: list[dict] = []
     # Los campos que OTRAS columnas de este mismo archivo ya resuelven. Se le
-    # dicen a Tinín para que no proponga uno tomado: en una prueba real mapeó
+    # dicen a Lucía para que no proponga uno tomado: en una prueba real mapeó
     # "SUBCATEGORIA" -> comprador en un archivo que YA traía la columna
     # COMPRADOR, y confirmar eso aprende un alias que pisa una columna de
     # verdad, para siempre.
@@ -1471,6 +1497,9 @@ class AliasConfirmado(BaseModel):
     # None = "esta columna no es ninguno de los campos". Se guarda igual: es una
     # respuesta valida y evita volver a preguntar por ese header.
     campo: str | None = None
+    # Lo que había propuesto Lucía para esa columna (None también: «ninguno»).
+    # Solo cuenta si vino: si la persona eligió otra cosa, ella lo revisa.
+    sugerido: str | None = Field(default=None, max_length=60)
 
     @field_validator("campo")
     @classmethod
@@ -1504,6 +1533,12 @@ async def confirmar_alias_columnas(
         set_={"field_name": stmt.excluded.field_name},
     ))
     await db.commit()
+    for a in payload.aliases:
+        if "sugerido" not in a.model_fields_set:
+            continue
+        detalle = correcciones.columna_corregida(a.header_norm, a.sugerido, a.campo)
+        if detalle:
+            await agentes.senal("cenefas", "columna_corregida", detalle, current_user.id)
     return {"guardados": len(payload.aliases)}
 
 

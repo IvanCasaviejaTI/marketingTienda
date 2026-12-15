@@ -36,7 +36,7 @@ muestran en la web»): el código de cada producto y su precio salen de lo mismo
 que lee el scrapeo de los lunes (scripts/scrapeo_total.py), y cada lunes un
 control compara los dos (scripts/verificar_precios.py).
 
-«No lo tiene» no es lo mismo que «falló» (Ivan, 03/12/2026: Doña Tina tiene
+«No lo tiene» no es lo mismo que «falló» (Ivan, 03/12/2026: Valentina tiene
 que darse cuenta de que tuvo un error y decirlo). Desde ese día, una cadena
 que no contestó levanta FallaDeCadena (con el porqué) en vez de devolver una
 lista vacía: una lista vacía quiere decir que el sitio contestó y no tiene el
@@ -75,7 +75,7 @@ _DATA_DIR = Path(os.environ.get("SCRAPER_DATA_DIR", "/tmp/scraper"))
 
 # ── Cuando una cadena no contesta ─────────────────────────────────────────────
 
-# El porqué, en palabras de la pantalla (lo dicen Doña Tina, Don Tino y la
+# El porqué, en palabras de la pantalla (lo dicen Valentina, Don Tino y la
 # lista de Buscar precios: «FarmaShop no respondió: no contestó a tiempo»).
 MOTIVOS = {
     "no_existe": "su página no existe (el sitio está caído para todos)",
@@ -89,7 +89,7 @@ MOTIVOS = {
 }
 # Lo que no se arregla desde el código: un dominio que no existe más, o un sitio
 # que no deja entrar desde fuera de Uruguay (Super en Casa, el 10/12/2026). No
-# abre pedido al Escuadrón; Doña Tina lo explica y no promete un arreglo.
+# abre pedido al Escuadrón; Valentina lo explica y no promete un arreglo.
 DE_AFUERA = frozenset({"no_existe", "pais"})
 
 _SIN_RESOLVER = ("nameresolution", "name or service not known", "getaddrinfo failed",
@@ -178,7 +178,7 @@ _MIN_SCORE     = 55.0  # threshold mínimo de relevancia (0-100)
 # abiertas juntas. Desde ese día:
 # - Nunca hay más de BUSQUEDAS_A_LA_VEZ búsquedas de una cadena andando en todo
 #   el proceso (una búsqueda = un término en una cadena), vengan de donde vengan
-#   (gemelos, Buscar precios, Doña Tina, parecidos): las demás esperan su turno.
+#   (gemelos, Buscar precios, el chat con Valentina, parecidos): las demás esperan su turno.
 # - La búsqueda «liviana» (la de gemelos) usa pocos hilos adentro de cada cadena
 #   (HILOS_LIVIANA) y en GDU junta enseguida las 72 sucursales de un producto en
 #   un registro (ver buscar_gdu). Buscar precios sigue con todas las sucursales.
@@ -533,7 +533,7 @@ def buscar_gdu(term: str, cache_dir: Path = _DATA_DIR) -> list[ProductRecord]:
             _registrar_item(r.json())
         except Exception:
             pass
-        # Ivan (03/12/2026), «Solo este producto»: Doña Tina busca el EAN en
+        # Ivan (03/12/2026), «Solo este producto»: Valentina busca el EAN en
         # cada cadena, y como ID de GDU no aparece nunca. La API filtra por
         # código de barras con «Barcodes» (comprobado: 7730197003661 → «Refresco
         # COCA COLA Light 2 L Retornable»; «Barcode», en singular, lo ignora y
@@ -2230,7 +2230,7 @@ def articulos_de_local(local: dict, pagina: int, por_pagina: int, descripcion: s
 # inicio daban 403 con la página de Apache «You don't have permission to access this
 # resource», y desde Uruguay, 200. El servidor de la plataforma (Render) está en Estados Unidos:
 # desde que se publicó (09/12/2026, 15:48) nunca la pudo leer. No se esquiva (skill
-# soporte-scrapeo): es de afuera, y Doña Tina lo dice así, sin prometer un arreglo.
+# soporte-scrapeo): es de afuera, y Valentina lo dice así, sin prometer un arreglo.
 _SUPERENCASA_FUERA_DE_URUGUAY = "permission to access this resource"
 
 

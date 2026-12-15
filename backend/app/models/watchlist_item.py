@@ -48,7 +48,7 @@ class WatchlistItem(Base):
     # Productos relacionados (03/12/2026): a qué producto de Tienda Inglesa
     # corresponde (relaciones.id), cuánto coincide (0-100), cómo se encontró
     # («codigo», «ia», «parecido», «a_mano») y la foto de la cadena, para
-    # verla al lado de la nuestra. `foto_distinta` la dice Doña Tina al mirar
+    # verla al lado de la nuestra. `foto_distinta` la dice Valentina al mirar
     # las dos fotos (None: no las miró): si es otra, se le reclama al proveedor.
     relacion_id: Mapped[int | None] = mapped_column(
         ForeignKey("relaciones.id", ondelete="SET NULL"), nullable=True, index=True,

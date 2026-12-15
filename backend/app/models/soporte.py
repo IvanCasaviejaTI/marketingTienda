@@ -1,14 +1,16 @@
-"""Doña Tina y los agentes como soporte (Ivan, 03/12/2026: «que se dé cuenta
+"""Valentina y los agentes como soporte (Ivan, 03/12/2026: «que se dé cuenta
 de que tiene algún problema… que se comunique con el equipo del Escuadrón
-Lechuza y que resuelvan el problema… guardar en el historial de Doña Tina la
+Lechuza y que resuelvan el problema… guardar en el historial la
 conversación… volver a entrar a ese chat… para que literalmente funcione como
-un chat de soporte»). Ver app/services/soporte_cadenas.py.
+un chat de soporte»). Valentina lo nota en Precios y lo dice en su chat; la
+cadena la arregla Bruno, del Escuadrón. Ver app/services/soporte_cadenas.py.
 
 - `fallas_de_cadenas`: una cadena que no contestó en la búsqueda en vivo. Una
   sola abierta por cadena; se cierra sola cuando vuelve a andar.
 - `fallas_de_cadenas_personas`: a quién avisarle cuando ande (con qué buscaba
   y desde qué conversación), una fila por persona.
-- `dona_tina_conversaciones`: el chat de Doña Tina de cada persona, solo texto.
+- `dona_tina_conversaciones`: el chat con Valentina en Precios de cada persona,
+  solo texto (el nombre de la tabla es de antes de Valentina y queda así).
 """
 from datetime import datetime
 
@@ -54,7 +56,9 @@ class CadenaConFallaPersona(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-class DonaTinaConversacion(Base):
+class ConversacionDePrecios(Base):
+    """El chat con Valentina en Precios. La tabla se llama como antes de Valentina:
+    es historia (conversaciones guardadas), no se renombra."""
     __tablename__ = "dona_tina_conversaciones"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -62,7 +66,8 @@ class DonaTinaConversacion(Base):
     termino: Mapped[str] = mapped_column(String(200), nullable=False)
     # Las fuentes de esa búsqueda (para repetirla igual al volver).
     cadenas: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    # [{"rol": "tina"|"persona", "texto": "...", "en": ISO}], solo texto.
+    # [{"rol": "tina"|"persona", "texto": "...", "en": ISO}], solo texto. «tina» es
+    # Valentina (el rol de antes; ver soporte_cadenas.ROL_VALENTINA).
     mensajes: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     # Las cadenas que no contestaron y todavía no se completaron acá.
     pendientes: Mapped[list] = mapped_column(JSON, nullable=False, default=list)

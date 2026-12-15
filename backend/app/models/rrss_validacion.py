@@ -31,7 +31,7 @@ class RrssValidacion(Base):
     estado: Mapped[str] = mapped_column(String(20), nullable=False, default="en_proceso")
     # Los legales que se exigieron en esta corrida (ver validador.CONFIG_DEFECTO).
     config: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
-    # Lo que CatTi leyó del mailing: productos, cajas y recortes.
+    # Lo que Ramiro leyó del mailing: productos, cajas y recortes.
     mailing: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     # Lo que solo se ve mirando el lote entero (adaptaciones, CTA); se completa al cerrar.
     resumen: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
@@ -57,7 +57,7 @@ class RrssValidacionPagina(Base):
 
 
 class RrssValidacionImagen(Base):
-    """Una placa validada: qué leyó CatTi, contra qué producto se comparó y
+    """Una placa validada: qué leyó Ramiro, contra qué producto se comparó y
     cada diferencia con sus recortes."""
 
     __tablename__ = "rrss_validacion_imagenes"

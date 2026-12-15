@@ -32,7 +32,7 @@ igual('en Inicio no (ahí el chat está grande)', muestraBurbuja('/home', equipo
 igual('sin el permiso, no', muestraBurbuja('/calendario', { is_superuser: false, permissions: ['calendario.view'] }), false)
 igual('superadmin, sí', muestraBurbuja('/calendario', { is_superuser: true, permissions: [] }), true)
 // Una sola burbuja por pantalla (25/11/2026): donde hay ayudante propio, va ese.
-for (const p of ['/precios', '/materiales/cenefas', '/materiales/convertidor', '/facturacion', '/analytics']) {
+for (const p of ['/precios', '/materiales/cenefas', '/materiales/convertidor', '/facturacion']) {
   igual(`en ${p} va su ayudante, no Don Tino`, muestraBurbuja(p, equipo), false)
 }
 igual('en una subpantalla sin ayudante, Don Tino sí', muestraBurbuja('/materiales/cenefas/v2/generar', equipo), true)
@@ -41,6 +41,8 @@ igual('en la oficina no va la burbuja', muestraBurbuja('/escuadron', equipo), fa
 igual('…ni el superadmin', muestraBurbuja('/escuadron', { is_superuser: true, permissions: [] }), false)
 igual('…y la pantalla no deja lugar para un botón flotante', lugarDeAbajo('/escuadron', equipo), LUGAR_SIN_BURBUJA)
 igual('una ruta que empieza igual no se confunde', muestraBurbuja('/escuadronazo', equipo), true)
+// La Triada tiene su propio chat (15/12/2026: se sacó el ayudante de adorno que había ahí).
+igual('en La Triada no va la burbuja', muestraBurbuja('/analytics', equipo), false)
 igual('la agencia, no', muestraBurbuja('/entregas', { ...equipo, es_externo: true }), false)
 igual('sin usuario, no', muestraBurbuja('/calendario', null), false)
 
@@ -52,7 +54,7 @@ const local = { is_superuser: false, permissions: ['ai.don_tino'] }
 const enMiPedido = lugarDeAbajo('/redexpres/mi-pedido', local)
 igual('en Mi pedido del local (Don Tino), deja lugar', enMiPedido, LUGAR_PARA_LA_BURBUJA)
 igual('en Validación de RRSS, también', lugarDeAbajo('/redes-sociales/validacion', equipo), LUGAR_PARA_LA_BURBUJA)
-igual('en La Triada, con el ayudante de la pantalla, también', lugarDeAbajo('/analytics', equipo), LUGAR_PARA_LA_BURBUJA)
+igual('en La Triada, sin botón flotante, lo de siempre', lugarDeAbajo('/analytics', equipo), LUGAR_SIN_BURBUJA)
 igual('en Inicio, sin burbuja, lo de siempre', lugarDeAbajo('/home', equipo), LUGAR_SIN_BURBUJA)
 igual('la agencia, sin burbuja, lo de siempre', lugarDeAbajo('/entregas', { ...equipo, es_externo: true }), LUGAR_SIN_BURBUJA)
 

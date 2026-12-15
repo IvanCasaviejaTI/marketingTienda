@@ -76,7 +76,7 @@ _HEADER_SCAN_ROWS = 10       # mismo barrido que detectar_fila_headers en conver
 _RE_CLAVE_PLURAL = re.compile(r"^\d+(?:\s*[-/]\s*\d+)+$")
 
 # Solo `descripcion`. NO se acepta `descripcion web` como respaldo: en la app esa
-# columna mapea a descripcionWeb, que es contexto para el prompt de Tinin y no el
+# columna mapea a descripcionWeb, que es contexto para el prompt de Lucía y no el
 # texto del cartel -- y viene larga, asi que cargarla dejaria esos SKU con el
 # warning descripcion_larga en todos los listados futuros.
 _COL_CODIGO = ("idproducto", "codigo")

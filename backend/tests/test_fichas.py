@@ -23,7 +23,7 @@ from app.services import relacionados as r
 from app.services.scraper.adapters import ProductRecord
 from app.services.scraper.live_search import solo_el_del_numero
 from test_relacionados import (
-    DORADO_COCA, TATA_COCA, TATA_ZERO, Cliente, _buscador, _catalogo, _doña_tina, _mira_como_doña_tina, con_base,
+    DORADO_COCA, TATA_COCA, TATA_ZERO, Cliente, _buscador, _catalogo, _valentina, _mira_como_valentina, con_base,
     correr, frecuencias_de_verdad, sin_internet,  # noqa: F401 (fixtures)
 )
 
@@ -62,7 +62,7 @@ def test_buscar_un_numero_trae_solo_ese():
 
 def test_gemelos_con_la_ficha(monkeypatch, sin_internet):
     """Con la ficha, en Ta-Ta se busca primero por su número y ese es el
-    sugerido, sin preguntarle a Doña Tina (que mira solo El Dorado)."""
+    sugerido, sin preguntarle a Valentina (que mira solo El Dorado)."""
     cat = _catalogo()
     coca = cat.por_sku["306915"]
     llamadas = []
@@ -71,7 +71,7 @@ def test_gemelos_con_la_ficha(monkeypatch, sin_internet):
         ("coca cola retornable", "Ta-Ta"): [TATA_ZERO],
         ("coca cola retornable", "ElDorado"): [DORADO_COCA],
     }, llamadas=llamadas)
-    _doña_tina(monkeypatch, sin_internet, _mira_como_doña_tina)
+    _valentina(monkeypatch, sin_internet, _mira_como_valentina)
     ficha = [{"grupo": "Ta-Ta", "codigo": "6087", "como": "ia"}, {"grupo": "GDU", "codigo": "1", "como": "ia"}]
     res = asyncio.run(r.buscar_gemelos(coca, ["Ta-Ta", "ElDorado"], usar_ia=True, cat=cat, buscar=buscar,
                                        ficha=ficha))
@@ -79,7 +79,7 @@ def test_gemelos_con_la_ficha(monkeypatch, sin_internet):
     sugeridos = {c["tienda"]: c for c in res["candidatos"] if c["sugerido"]}
     assert sugeridos["Ta-Ta"]["sku"] == "6087" and sugeridos["Ta-Ta"]["como"] == "ficha"
     assert "60871" not in {c["sku"] for c in res["candidatos"]}
-    # A Doña Tina le llegó solo El Dorado.
+    # A Valentina le llegó solo El Dorado.
     textos = " ".join(b["text"] for b in sin_internet[0] if b["type"] == "text")
     assert "ElDorado" in textos and "Ta-Ta" not in textos
     # Lo «para revisar» de la ficha se busca, pero no decide.
@@ -112,7 +112,7 @@ def test_la_ficha_de_punta_a_punta(sin_internet, monkeypatch):
         assert [(f["grupo"], f["codigo"], f["como"]) for f in res.json()["fichas"]["306915"]] == [
             ("ElDorado", "27540", "persona")]
 
-        # La corrida: Ta-Ta por Doña Tina, GDU en sus tres cadenas, una que
+        # La corrida: Ta-Ta por Valentina, GDU en sus tres cadenas, una que
         # quiere pisar lo de Santiago y una que no se puede leer.
         archivo = "\n".join([
             _linea(),
@@ -171,8 +171,8 @@ def test_la_ficha_de_punta_a_punta(sin_internet, monkeypatch):
 @con_base
 def test_relacionar_la_lista_usa_la_ficha(sin_internet, monkeypatch):
     """Los productos de la lista cuyo número ya está en la ficha van directo,
-    sin preguntarle a Doña Tina."""
-    _doña_tina(monkeypatch, sin_internet, lambda bloques: json.dumps({"elegidos": {}}))
+    sin preguntarle a Valentina."""
+    _valentina(monkeypatch, sin_internet, lambda bloques: json.dumps({"elegidos": {}}))
 
     async def prueba(d):
         async with d.Sesion() as s:
@@ -184,7 +184,7 @@ def test_relacionar_la_lista_usa_la_ficha(sin_internet, monkeypatch):
         lista = (await Cliente(d.http, d.santi).get(f"/watchlist/{d.monitoreo.id}")).json()
         por_tienda = {it["tienda"]: it for it in lista["items"] if it["sku"] in ("6087", "27540")}
         assert {it["como"] for it in por_tienda.values()} == {"ficha"}
-        # La pregunta a Doña Tina (si hubo) no llevó la Coca-Cola.
+        # La pregunta a Valentina (si hubo) no llevó la Coca-Cola.
         for bloques in sin_internet:
             assert "Coca Cola Retornable 2 L - Incluye Envase" not in " ".join(
                 b["text"] for b in bloques if b["type"] == "text")

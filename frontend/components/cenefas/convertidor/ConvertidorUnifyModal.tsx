@@ -5,14 +5,16 @@ import { useTranslation } from "react-i18next";
 import { convertidorApi, type ConvertidorRow, type UnificarGrupoItem } from "@/lib/api";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { preciosDeFila as preciosDe } from "@/lib/cenefas/preciosDeFila";
-import { DonTinoTrabajando } from "@/components/DonTinoTrabajando";
+import LuciaTrabajando from "@/components/cenefas/LuciaTrabajando";
 
 interface Props {
   // TODAS las filas de la grilla (matcheadas o no) -- a diferencia de
   // ConvertidorAiModal, acá importa el nombre crudo de cada una, no si ya
   // tiene descripción resuelta.
   rows: ConvertidorRow[];
-  onApprove: (grupo: UnificarGrupoItem) => Promise<void>;
+  // `propuesta` es el grupo tal como lo armó Lucía: si la persona sacó o sumó
+  // productos, o reescribió el cartel, el backend se lo anota para que aprenda.
+  onApprove: (grupo: UnificarGrupoItem, propuesta?: { skus: string[]; opciones: string[] }) => Promise<void>;
   onClose: () => void;
 }
 
@@ -23,6 +25,8 @@ type GrupoState = UnificarGrupoItem & {
   // vez de "Aprobar", y que NO se vuelva a mostrar el aviso de "al aprobar estas
   // N filas se combinan en una sola" -- ya están combinadas, repetirlo mentiría.
   yaAprobado: boolean;
+  // Lo que propuso Lucía, sin tocar: los SKU y las redacciones que ofreció.
+  propuesta: { skus: string[]; opciones: string[] };
 };
 
 // Mismo umbral que ConvertidorAiModal.tsx / DESCRIPTION_WARN_CHARS en
@@ -41,7 +45,7 @@ export default function ConvertidorUnifyModal({ rows, onApprove, onClose }: Prop
   const [truncated, setTruncated] = useState(false);
   const [grupos, setGrupos] = useState<GrupoState[]>([]);
   // "error" es distinto de un vacío legítimo -- data.error=true significa que el
-  // análisis en sí falló (red, JSON cortado, etc.), no que Tinín ya revisó todo
+  // análisis en sí falló (red, JSON cortado, etc.), no que Lucía ya revisó todo
   // y no encontró nada para unificar (ver detectar_grupos_unificables).
   const [analysisError, setAnalysisError] = useState(false);
   // Índice del grupo con el buscador de "agregar producto" abierto (uno a la
@@ -74,7 +78,7 @@ export default function ConvertidorUnifyModal({ rows, onApprove, onClose }: Prop
           codigo: r.codigo,
           nombreArticulo: r.nombreArticulo,
           descripcion: r.descripcion,
-          // Los precios no se le muestran a Tinín: los usa el backend para
+          // Los precios no se le muestran a Lucía: los usa el backend para
           // descartar del grupo lo que no esté al mismo precio. Cada uno va
           // partido en sus dos columnas, porque comparar solo la entera da
           // $276,75 == $276 (ver _filtrar_por_precio).
@@ -93,7 +97,13 @@ export default function ConvertidorUnifyModal({ rows, onApprove, onClose }: Prop
       )
       .then(({ data }) => {
         if (!mountedRef.current) return;
-        setGrupos(data.grupos.map((g) => ({ ...g, status: "pending" as const, yaAprobado: false })));
+        setGrupos(data.grupos.map((g) => ({
+          ...g, status: "pending" as const, yaAprobado: false,
+          propuesta: {
+            skus: [...g.skus],
+            opciones: g.opciones?.length ? g.opciones.map((op) => op.texto) : [g.descripcion],
+          },
+        })));
         setTruncated(data.truncated);
         setAnalysisError(data.error);
       })
@@ -115,7 +125,7 @@ export default function ConvertidorUnifyModal({ rows, onApprove, onClose }: Prop
     if (!g.grupo.trim() || !g.descripcion.trim()) return;
     updateGrupo(idx, { status: "approving" });
     try {
-      await onApprove(g);
+      await onApprove(g, g.propuesta);
       if (mountedRef.current) updateGrupo(idx, { status: "approved", yaAprobado: true });
     } catch {
       if (mountedRef.current) updateGrupo(idx, { status: "error" });
@@ -144,7 +154,7 @@ export default function ConvertidorUnifyModal({ rows, onApprove, onClose }: Prop
         if (!g.grupo.trim() || !g.descripcion.trim()) continue;
         updateGrupo(idx, { status: "approving" });
         try {
-          await onApprove(g);
+          await onApprove(g, g.propuesta);
           if (mountedRef.current) updateGrupo(idx, { status: "approved", yaAprobado: true });
         } catch {
           if (mountedRef.current) updateGrupo(idx, { status: "error" });
@@ -178,7 +188,7 @@ export default function ConvertidorUnifyModal({ rows, onApprove, onClose }: Prop
   // descripción y UN precio para varios SKU, así que si dos miembros no están
   // al mismo precio el grupo está mal armado y hay que verlo acá, antes de
   // aprobar -- después las filas ya se combinaron. El armado vive en
-  // lib/cenefas/preciosDeFila.ts, compartido con las sugerencias de Tinín.
+  // lib/cenefas/preciosDeFila.ts, compartido con las sugerencias de Lucía.
   function preciosDeFila(rowId: number): { anterior: string; oferta: string } | null {
     const r = rows.find((x) => x.row_id === rowId);
     return r ? preciosDe(r) : null;
@@ -202,7 +212,7 @@ export default function ConvertidorUnifyModal({ rows, onApprove, onClose }: Prop
   }
 
   // Suma al grupo un producto que el análisis dejó afuera. El caso que lo
-  // motivó: una "infusión" quedó fuera del grupo de los "té" porque Tinín
+  // motivó: una "infusión" quedó fuera del grupo de los "té" porque Lucía
   // agrupa por el nombre y ese no decía "té". Sin esto había que descartar el
   // grupo y rehacerlo a mano.
   function agregarMiembro(idx: number, row: ConvertidorRow) {
@@ -214,7 +224,7 @@ export default function ConvertidorUnifyModal({ rows, onApprove, onClose }: Prop
     });
   }
 
-  // Saca UN producto de un grupo propuesto antes de aprobar -- Tinín agrupa
+  // Saca UN producto de un grupo propuesto antes de aprobar -- Lucía agrupa
   // por nombre y a veces se cuela un SKU que en realidad no corresponde, o
   // el grupo entero queda muy largo para el cartel y hay que partirlo. El
   // que se saca no se borra ni se toca: simplemente no
@@ -277,12 +287,7 @@ export default function ConvertidorUnifyModal({ rows, onApprove, onClose }: Prop
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-          {loading && (
-            <div className="flex flex-col items-center gap-3 py-8">
-              <DonTinoTrabajando size={72} />
-              <p className="text-xs text-slate-400">{t("convertidor.unificar.loading")}</p>
-            </div>
-          )}
+          {loading && <LuciaTrabajando texto={t("convertidor.unificar.loading")} />}
 
           {!loading && loadError === "not_configured" && (
             <p className="text-sm text-amber-600 dark:text-amber-400 text-center py-8">
@@ -442,7 +447,7 @@ export default function ConvertidorUnifyModal({ rows, onApprove, onClose }: Prop
                     {t("convertidor.unificar.descripcionUnificada")}
                   </label>
                   {/* El desplegable elige el ÁNGULO; el campo de abajo sigue
-                      editable para ajustarlo. Tinín no sabe si el surtido de la
+                      editable para ajustarlo. Lucía no sabe si el surtido de la
                       góndola está completo -- solo ve lo que está en oferta --
                       así que "todas las variedades" es una opción, no la
                       respuesta, y la elección es de la persona. */}

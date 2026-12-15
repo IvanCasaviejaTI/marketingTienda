@@ -871,11 +871,11 @@ async def confirm_job(
 
 
 # ---------------------------------------------------------------------------
-# Conocimiento del agente
+# Lo que sabe Lucía (el conocimiento aprobado de cenefas)
 # ---------------------------------------------------------------------------
 
 class DecidirConocimiento(BaseModel):
-    # activo = aprobado y entra al contexto del agente
+    # activo = aprobado y entra a lo que sabe Lucía
     # descartado = rechazado, y no vuelve a proponerse
     # archivado = fue cierto pero ya no aplica
     estado: str
@@ -890,7 +890,7 @@ async def listar_conocimiento(
     _: User = Depends(require_permission("cenefas.view")),
     db: AsyncSession = Depends(get_db),
 ):
-    """Lo que el modulo aprendio de como se lo usa.
+    """Lo que Lucía aprendio de como se usa el modulo.
 
     Nada de esto esta activo hasta que una persona lo aprueba: lo `propuesto`
     es lo que el sistema noto y todavia no miro nadie.
@@ -920,9 +920,9 @@ async def decidir_conocimiento(
     current_user: User = Depends(require_permission("cenefas.edit")),
     db: AsyncSession = Depends(get_db),
 ):
-    """Aprueba, descarta o archiva algo que el modulo aprendio.
+    """Aprueba, descarta o archiva algo que Lucía aprendio.
 
-    Aprobar hace que entre al contexto del agente. Descartar es definitivo en
+    Aprobar hace que entre a lo que sabe Lucía (su chat de cenefas). Descartar es definitivo en
     el sentido de que no vuelve a proponerse solo, aunque se siga contando
     cuantas veces reaparece.
     """

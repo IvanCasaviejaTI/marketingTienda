@@ -45,7 +45,7 @@ def test_la_descripcion_es_el_respaldo():
 
 def test_una_fila_sin_ningun_texto_sigue_quedando_afuera():
     # No es lo mismo que el bug: acá de verdad no hay con qué reconocer nada,
-    # y mandársela a Tinín es pedirle que invente.
+    # y mandársela a Lucía es pedirle que invente.
     assert nombre_para_agrupar(VACIA) == ""
 
 
@@ -66,7 +66,7 @@ def test_el_orden_por_marca_tambien_usa_el_respaldo():
 
 def test_el_prompt_no_le_muestra_un_nombre_vacio():
     """Aunque el filtro dejara pasar la fila, el prompt armaba
-    'nombre ERP: ""' y Tinín no tenía con qué agrupar."""
+    'nombre ERP: ""' y Lucía no tenía con qué agrupar."""
     prompt = _build_unify_prompt([SIN_NOMBRE_ERP, CON_NOMBRE_ERP])
     assert 'nombre ERP: ""' not in prompt
     assert 'nombre ERP: "Helado CRUFI Vainilla 1 L"' in prompt

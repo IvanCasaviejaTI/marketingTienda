@@ -35,7 +35,7 @@ def mailing() -> dict:
 
 
 def placa_de(**kw) -> dict:
-    """Una lectura de placa como la que devuelve CatTi, con lo mínimo."""
+    """Una lectura de placa como la que devuelve Ramiro, con lo mínimo."""
     producto = dict(
         descripcion="", precio_anterior="", precio_anterior_tachado=True, mecanica="",
         oferta_encabezado="Oferta", oferta_precio="", oferta_pie="", es_alcohol=False, cajas={},
@@ -134,7 +134,7 @@ def test_sin_ninguna_columna_de_descripcion_no_se_valida_nada():
     assert "descripción" in str(exc.value)
 
 
-# ---------------------------------------------------------------- CatTi decide las columnas
+# ---------------------------------------------------------------- Ramiro decide las columnas
 
 # El listado REAL que subió Ivan el 22/09/2026, con su forma: la descripción en
 # NOMBRE ARTÍCULO y la mecánica en una columna que se llama OFERTA.
@@ -151,7 +151,7 @@ def _listado_real() -> bytes:
     return buf.getvalue()
 
 
-# Lo que contestó CatTi de verdad sobre ese listado (corrida con la API del
+# Lo que contestó Ramiro de verdad sobre ese listado (corrida con la API del
 # 22/09/2026), para no depender del modelo en los tests.
 MAPEO_REAL = {
     "hoja": "mbdelcerro_Mailing_13316",
@@ -166,7 +166,7 @@ MAPEO_REAL = {
 }
 
 
-def test_con_lo_que_decidio_catti_se_lee_el_listado_real():
+def test_con_lo_que_decidio_ramiro_se_lee_el_listado_real():
     m = planilla.leer(_listado_real(), "LISTADO FINAL.xlsx", mapeo=MAPEO_REAL).mailing
     arvejas = m["productos"][1]
     assert arvejas["descripcion"] == "Arvejas TIENDA INGLESA. 300 g"
@@ -177,7 +177,7 @@ def test_con_lo_que_decidio_catti_se_lee_el_listado_real():
     assert arvejas["fila"]["numero"] == 3
 
 
-def test_la_interpretacion_de_catti_queda_a_la_vista():
+def test_la_interpretacion_de_ramiro_queda_a_la_vista():
     """La persona tiene que poder ver CÓMO se leyó su archivo antes de creerle
     a una corrección: qué columna tomó para cada dato, con el título real."""
     it = planilla.leer(_listado_real(), "x.xlsx", mapeo=MAPEO_REAL).mailing["planilla"]["interpretacion"]
@@ -186,8 +186,8 @@ def test_la_interpretacion_de_catti_queda_a_la_vista():
     assert {"dato": "Mecánica", "letra": "F", "titulo": "OFERTA"} in it["columnas"]
 
 
-def test_los_valores_salen_de_las_celdas_no_de_catti():
-    """CatTi decide COORDENADAS; el contenido se copia de la celda tal cual. Una
+def test_los_valores_salen_de_las_celdas_no_de_ramiro():
+    """Ramiro decide COORDENADAS; el contenido se copia de la celda tal cual. Una
     planilla es dato exacto y tiene que seguir siéndolo."""
     m = planilla.leer(_listado_real(), "x.xlsx", mapeo=MAPEO_REAL).mailing
     assert [p["descripcion"] for p in m["productos"]] == [
@@ -197,7 +197,7 @@ def test_los_valores_salen_de_las_celdas_no_de_catti():
 
 
 def test_sin_fila_de_titulos_tambien_se_lee():
-    """Una planilla sin títulos: CatTi contesta fila_encabezados=0 y los datos
+    """Una planilla sin títulos: Ramiro contesta fila_encabezados=0 y los datos
     arrancan en la fila 1. Los títulos que se muestran son "columna B"."""
     wb = Workbook()
     ws = wb.active
@@ -214,7 +214,7 @@ def test_sin_fila_de_titulos_tambien_se_lee():
     assert m["planilla"]["titulos"]["descripcion"] == "columna A"
 
 
-def test_si_catti_no_encuentra_la_descripcion_se_dice():
+def test_si_ramiro_no_encuentra_la_descripcion_se_dice():
     mapeo = {**MAPEO_REAL, "columnas": {**MAPEO_REAL["columnas"], "descripcion": ""}, "dudas": "No hay nombres."}
     with pytest.raises(planilla.PlanillaInvalida) as exc:
         planilla.leer(_listado_real(), "x.xlsx", mapeo=mapeo)
@@ -237,38 +237,38 @@ def test_letras_de_columna_ida_y_vuelta():
     assert planilla.indice_de_letra("") is None and planilla.indice_de_letra("3") is None
 
 
-def test_lo_que_ve_catti_tiene_fila_y_letra():
+def test_lo_que_ve_ramiro_tiene_fila_y_letra():
     texto = planilla.muestra(_listado_real(), "x.xlsx")["texto"]
     assert "Hoja «mbdelcerro_Mailing_13316»" in texto
     assert "fila | A | B | C | D | E | F" in texto
     assert "   3 | 478352 | Arvejas TIENDA INGLESA. 300 g | $ | 48 | 37,5 | 2x$75" in texto
 
 
-def test_preparar_planilla_usa_lo_que_decide_catti(monkeypatch):
+def test_preparar_planilla_usa_lo_que_decide_ramiro(monkeypatch):
     import asyncio
-    from app.services.rrss import catti, validador
+    from app.services.rrss import lectura_ia, validador
 
     async def interpretar(texto):
         assert "NOMBRE ARTÍCULO" in texto
         return MAPEO_REAL, 5600, 400
 
-    monkeypatch.setattr(catti, "interpretar_planilla", interpretar)
+    monkeypatch.setattr(lectura_ia, "interpretar_planilla", interpretar)
     prep = asyncio.run(validador.preparar_planilla(_listado_real(), "LISTADO FINAL.xlsx"))
     assert prep.mailing["productos"][1]["mecanica"] == "2x$75"
     assert (prep.tokens_in, prep.tokens_out) == (5600, 400)
 
 
-def test_si_catti_no_esta_se_lee_por_nombres_y_se_avisa(monkeypatch):
+def test_si_ramiro_no_esta_se_lee_por_nombres_y_se_avisa(monkeypatch):
     import asyncio
-    from app.services.rrss import catti, validador
+    from app.services.rrss import lectura_ia, validador
 
     async def caido(texto):
         raise RuntimeError("ANTHROPIC_API_KEY no configurado")
 
-    monkeypatch.setattr(catti, "interpretar_planilla", caido)
+    monkeypatch.setattr(lectura_ia, "interpretar_planilla", caido)
     prep = asyncio.run(validador.preparar_planilla(_listado_real(), "LISTADO FINAL.xlsx"))
     assert prep.mailing["productos"][1]["descripcion"] == "Arvejas TIENDA INGLESA. 300 g"
-    assert "CatTi no pudo mirar la planilla" in prep.mailing["planilla"]["avisos"][0]
+    assert "Ramiro no pudo mirar la planilla" in prep.mailing["planilla"]["avisos"][0]
     assert prep.mailing["planilla"]["interpretacion"] is None
 
 
@@ -279,9 +279,9 @@ def test_la_planilla_deja_las_carillas_con_la_misma_forma_que_el_mailing(monkeyp
     tiene `.jpegs`: toda validación por planilla salía como "Internal server
     error" desde el 23/09/2026, y CI seguía verde porque los tests prueban el
     servicio y no la ruta. Acá se fija que las dos fuentes dejen un Carillas,
-    aunque el de la planilla esté vacío, por los dos caminos: con CatTi y sin."""
+    aunque el de la planilla esté vacío, por los dos caminos: con Ramiro y sin."""
     import asyncio
-    from app.services.rrss import catti, imagenes, validador
+    from app.services.rrss import imagenes, lectura_ia, validador
 
     async def interpretar(texto):
         return MAPEO_REAL, 5600, 400
@@ -290,7 +290,7 @@ def test_la_planilla_deja_las_carillas_con_la_misma_forma_que_el_mailing(monkeyp
         raise RuntimeError("ANTHROPIC_API_KEY no configurado")
 
     for lector in (interpretar, caido):
-        monkeypatch.setattr(catti, "interpretar_planilla", lector)
+        monkeypatch.setattr(lectura_ia, "interpretar_planilla", lector)
         prep = asyncio.run(validador.preparar_planilla(_listado_real(), "LISTADO FINAL.xlsx"))
         assert isinstance(prep.paginas, imagenes.Carillas)
         assert len(prep.paginas) == 0

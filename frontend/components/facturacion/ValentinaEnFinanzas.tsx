@@ -1,21 +1,22 @@
 "use client";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { dogtiApi, type AiTaskUsage, type DogtiContexto } from "@/lib/api";
-import { DogTiMascot } from "@/components/DogTiMascot";
+import { finanzasApi, type AiTaskUsage, type ContextoDeFinanzas } from "@/lib/api";
+import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import { LUGAR_DEL_AYUDANTE } from "@/lib/chat/conversacion";
 import { X, Send } from "lucide-react";
 
-// ── DogTi flotante — espejo estructural de TininFloating.tsx. A diferencia
-// de Tinín, DogTi no ejecuta ninguna acción real por chat (crear un
+// ── Valentina en Finanzas — la economista del Escuadrón Lechuza, con su cara de
+// la oficina. Espejo estructural del chat flotante de Cenefas; a diferencia de
+// ese, acá no se ejecuta ninguna acción real por chat (crear un
 // movimiento/canje solo pasa por el flujo subir->revisar->confirmar del
-// modal de facturas) — acá solo guía y responde con los números del
-// dashboard como contexto (ver backend/app/services/facturacion/dogti_agent.py). ─
+// modal de facturas): solo guía y responde con los números del dashboard como
+// contexto (ver backend/app/services/facturacion/chat_finanzas.py). ─────────
 
 type Msg = { role: "bot" | "user"; text: string; usage?: AiTaskUsage };
 
-interface DogTiFloatingProps {
-  contexto?: DogtiContexto;
+interface ValentinaEnFinanzasProps {
+  contexto?: ContextoDeFinanzas;
 }
 
 function TypingDots() {
@@ -28,7 +29,7 @@ function TypingDots() {
   );
 }
 
-export default function DogTiFloating({ contexto }: DogTiFloatingProps) {
+export default function ValentinaEnFinanzas({ contexto }: ValentinaEnFinanzasProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [mensaje, setMensaje] = useState("");
@@ -46,11 +47,11 @@ export default function DogTiFloating({ contexto }: DogTiFloatingProps) {
     setMessages((prev) => [...prev, { role: "user", text: texto }]);
     setLoading(true);
     try {
-      const { data } = await dogtiApi.consultar(texto, historial, contexto);
+      const { data } = await finanzasApi.consultar(texto, historial, contexto);
       setMessages((prev) => [...prev, { role: "bot", text: data.respuesta, usage: data.usage }]);
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
-      const text = status === 503 ? t("dogti.notConfigured") : t("dogti.genericError");
+      const text = status === 503 ? t("valentinaFinanzas.notConfigured") : t("valentinaFinanzas.genericError");
       setMessages((prev) => [...prev, { role: "bot", text }]);
     } finally {
       setLoading(false);
@@ -69,12 +70,10 @@ export default function DogTiFloating({ contexto }: DogTiFloatingProps) {
         <div className="w-80 max-w-[calc(100vw-2rem)] max-h-[min(70vh,calc(100dvh-17rem))] flex flex-col bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-fade-in">
           {/* Header */}
           <div className="flex items-center gap-2.5 px-4 py-3 bg-brand-600 shrink-0">
-            <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm overflow-visible">
-              <DogTiMascot size={30} />
-            </div>
+            <RetratoPixel clave="valentina" tamano={36} />
             <div className="flex-1 min-w-0">
-              <p className="text-white text-xs font-bold leading-none">{t("dogti.title")}</p>
-              <p className="text-brand-100 text-[10px] mt-0.5">{t("dogti.subtitle")}</p>
+              <p className="text-white text-xs font-bold leading-none">{t("valentinaFinanzas.title")}</p>
+              <p className="text-brand-100 text-[10px] mt-0.5">{t("valentinaFinanzas.subtitle")}</p>
             </div>
             <button onClick={() => setOpen(false)} className="text-white/70 hover:text-white shrink-0">
               <X size={15} />
@@ -85,7 +84,7 @@ export default function DogTiFloating({ contexto }: DogTiFloatingProps) {
           <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5 bg-slate-50/50 dark:bg-slate-950/40">
             {messages.length === 0 && (
               <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-4">
-                {t("dogti.placeholderInicial")}
+                {t("valentinaFinanzas.placeholderInicial")}
               </p>
             )}
 
@@ -121,7 +120,7 @@ export default function DogTiFloating({ contexto }: DogTiFloatingProps) {
             <input
               value={mensaje}
               onChange={(e) => setMensaje(e.target.value)}
-              placeholder={t("dogti.inputPlaceholder")}
+              placeholder={t("valentinaFinanzas.inputPlaceholder")}
               disabled={loading}
               className="flex-1 text-xs bg-slate-100 dark:bg-slate-800 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/30 transition-all disabled:opacity-50"
             />
@@ -140,13 +139,13 @@ export default function DogTiFloating({ contexto }: DogTiFloatingProps) {
       <button
         onClick={() => setOpen((v) => !v)}
         className="w-16 h-16 rounded-full bg-white dark:bg-slate-800 shadow-lg border border-slate-100 dark:border-slate-700 flex items-center justify-center transition-all hover:scale-105 active:scale-95 relative"
-        title={t("dogti.title")}
+        title={t("valentinaFinanzas.title")}
       >
         {open ? (
           <X size={18} className="text-slate-500" />
         ) : (
           <>
-            <DogTiMascot size={44} />
+            <RetratoPixel clave="valentina" tamano={44} />
             <span className="absolute bottom-1 right-1 w-3 h-3 bg-emerald-500 rounded-full border-2 border-white dark:border-slate-800" />
           </>
         )}

@@ -12,7 +12,7 @@
    mitades y se juntan, sin contar dos veces lo que cae en el solape.
 """
 from app.services.rrss import reglas
-from app.services.rrss.catti import (
+from app.services.rrss.lectura_ia import (
     _fusionar_lecturas, _mismo_producto, vigencias_por_promocion,
 )
 from app.services.rrss.comparador import _vigencia_por_nombre, comparar_elementos

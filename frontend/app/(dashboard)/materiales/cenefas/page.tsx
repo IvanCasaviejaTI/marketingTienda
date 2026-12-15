@@ -12,7 +12,7 @@ import { hasPermission } from "@/lib/permissions";
 import DestinoModal from "@/components/cenefas/DestinoModal";
 import CenefaPanel from "@/components/cenefas/CenefaPanel";
 import { tomarExcelConvertido } from "@/lib/cenefaHandoff";
-import TininFloating from "@/components/cenefas/TininFloating";
+import LuciaEnCenefas from "@/components/cenefas/LuciaEnCenefas";
 import { mundoEfectivo, useMundoElegido } from "@/lib/mundos";
 
 // Host: primero pregunta qué tipo de cenefa se va a hacer, después renderiza
@@ -159,7 +159,7 @@ function CenefasHost() {
         />
       )}
 
-      <TininFloating contexto={destino ?? undefined} />
+      <LuciaEnCenefas contexto={destino ?? undefined} />
     </div>
   );
 }

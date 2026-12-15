@@ -70,7 +70,7 @@ _PAUSA_ENTRE_MAILS = 0.6
 _LARGO_DEL_ASUNTO = 90
 
 # Los avisos que NUNCA salen por mail, solo en la campanita: los del tablero
-# (app/services/entregas.py, ORIGEN) y «se arregló tal cadena» (Doña Tina
+# (app/services/entregas.py, ORIGEN) y «Bruno arregló tal cadena» (Valentina
 # como soporte, app/services/soporte_cadenas.py: es para volver a una consulta
 # en la pantalla). Ya nacen sin mail pendiente (ver entregas.avisar y
 # soporte_cadenas.marcar_arreglada); esto es el freno por si alguno quedara.

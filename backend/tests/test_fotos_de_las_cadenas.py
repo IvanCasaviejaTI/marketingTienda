@@ -1,6 +1,6 @@
 """La foto de una publicación de Electrohogar, Cover Company y Ta-Ta
 (relacionados.foto_de_publicacion), medido el 09/12/2026: sin la foto, la
-revisión de pares con las dos fotos (Doña Tina, la corrida masiva) no anda.
+revisión de pares con las dos fotos (Valentina, la corrida masiva) no anda.
 
 - Electrohogar: su firewall corta la conexión al agente de Chrome (la página,
   su API y hasta las fotos). La foto sale de su API, con el agente de la
@@ -145,7 +145,7 @@ def test_electrohogar_sin_foto_en_la_api_o_sin_su_numero(red):
 
 def test_las_fotos_de_electrohogar_tambien_se_bajan_con_ese_agente(red):
     """La foto misma también: con el agente de Chrome, su servidor corta la
-    conexión y Doña Tina se quedaba sin la foto aunque se supiera el link."""
+    conexión y Valentina se quedaba sin la foto aunque se supiera el link."""
     red.contesta(FOTO_ELECTROHOGAR, (200, b"\xff\xd8\xff jpeg"))
     assert asyncio.run(r._bajar(FOTO_ELECTROHOGAR, 4_000_000)) == b"\xff\xd8\xff jpeg"
     assert red.pedidos == [(FOTO_ELECTROHOGAR, r._UA_NEUTRO)]

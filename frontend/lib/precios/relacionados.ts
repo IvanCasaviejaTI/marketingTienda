@@ -53,6 +53,18 @@ export function elegidosIniciales(candidatos: CandidatoGemelo[]): Set<string> {
   return new Set(candidatos.filter((c) => c.sugerido).map(claveCandidato))
 }
 
+/** Lo que la persona le corrige a Valentina al guardar los gemelos (para que
+ *  aprenda, 15/12/2026): los que ella propuso (dijo que es el mismo) y la
+ *  persona destildó. Van al servidor con lo que se guarda. */
+export function propuestosDescartados(
+  candidatos: CandidatoGemelo[],
+  elegidos: Set<string>,
+): { tienda: string; nombre: string; sku: string | null; por_que: string | null }[] {
+  return candidatos
+    .filter((c) => c.sugerido && c.ia === true && !elegidos.has(claveCandidato(c)))
+    .map((c) => ({ tienda: c.tienda, nombre: c.nombre, sku: c.sku, por_que: c.por_que }))
+}
+
 /** Tildar uno deja uno solo por tienda: la misma tienda no vende dos veces
  *  el mismo producto. Destildar lo saca. */
 export function alternar(elegidos: Set<string>, candidatos: CandidatoGemelo[], clave: string): Set<string> {
@@ -319,7 +331,7 @@ export interface ItemParaExportar {
 }
 
 const COMO_EXPORTADO: Record<string, string> = {
-  codigo: 'Por código', ia: 'Doña Tina con las fotos', parecido: 'Por parecido', a_mano: 'A mano',
+  codigo: 'Por código', ia: 'Valentina con las fotos', parecido: 'Por parecido', a_mano: 'A mano',
   revisar: 'Para revisar', foto: 'Mismo código y misma foto', ficha: 'Por la ficha',
 }
 
@@ -392,15 +404,15 @@ export function cambio(it: {
   return it.precio_actual > it.antes.precio ? 'sube' : 'baja'
 }
 
-// «Buscar gemelos» con indicaciones para Doña Tina (Ivan, 09/12/2026, por
+// «Buscar gemelos» con indicaciones para Valentina (Ivan, 09/12/2026, por
 // non food): además del mismo producto, uno de otra marca que sirve igual
-// (los aires acondicionados), con lo que Doña Tina tiene que tener en cuenta.
+// (los aires acondicionados), con lo que Valentina tiene que tener en cuenta.
 
 /** Qué busca «Buscar gemelos»: el mismo producto (lo de siempre) o uno de
  *  otra marca que sirve igual. */
 export type ModoGemelos = 'mismo' | 'equivalente'
 
-/** Letras de las indicaciones para Doña Tina (las mismas que acepta el servidor). */
+/** Letras de las indicaciones para Valentina (las mismas que acepta el servidor). */
 export const TOPE_INDICACIONES = 300
 
 /** Lo que se suma al pedido de gemelos: nada para el mismo producto (el pedido
@@ -415,7 +427,7 @@ export function pedidoDeGemelos(
   return { modo, indicaciones: texto || null }
 }
 
-/** Lo que dijo Doña Tina de un candidato, para la fila: en «equivalente»,
+/** Lo que dijo Valentina de un candidato, para la fila: en «equivalente»,
  *  si sirve o no (con el porqué); en el mismo producto, si es el mismo. */
 export function veredicto(
   c: Pick<CandidatoGemelo, 'ia' | 'por_que'>,

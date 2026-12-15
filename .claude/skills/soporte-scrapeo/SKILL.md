@@ -1,6 +1,6 @@
 ---
 name: soporte-scrapeo
-description: El equipo técnico de apoyo de Valentina para el scrapeo de precios de la competencia, y de Doña Tina para la búsqueda en vivo. Usalo cuando una cadena no salió completa en la corrida de los lunes, o cuando la plataforma abrió un pedido porque una cadena no contesta en la búsqueda en vivo (`cuaderno/soporte/*-en-vivo.md`) — para leer el veredicto, escribir o atender un pedido técnico del cuaderno, diagnosticar cada cadena (qué API usa, sus topes y trampas), reproducir la falla, arreglarla con una prueba que la repita, probarla con una corrida real y decidir con el veredicto si va a Ivan. Lo usan la rutina de precios (Valentina) y la de soporte (Bruno, Ramiro, Valentina y Clara).
+description: El equipo técnico de apoyo de Valentina para el scrapeo de precios de la competencia y para la búsqueda en vivo (Precios, que antes era de Doña Tina). Usalo cuando una cadena no salió completa en la corrida de los lunes, o cuando la plataforma abrió un pedido porque una cadena no contesta en la búsqueda en vivo (`cuaderno/soporte/*-en-vivo.md`) — para leer el veredicto, escribir o atender un pedido técnico del cuaderno, diagnosticar cada cadena (qué API usa, sus topes y trampas), reproducir la falla, arreglarla con una prueba que la repita, probarla con una corrida real y decidir con el veredicto si va a Ivan. Lo usan la rutina de precios (Valentina) y la de soporte (Bruno, Ramiro, Valentina y Clara).
 ---
 
 # El soporte del scrapeo
@@ -99,7 +99,7 @@ en la búsqueda que en el scrapeo; LOi no estaba en el chequeo diario.
 
 **Probar:** la corrida real de *Reproducir* ya corre el control; el veredicto **de `main`** sobre esa carpeta
 tiene que salir 0, como siempre. Lo que se toca en `app/services/scraper/` lo usan también la búsqueda de
-Precios de la plataforma, Doña Tina y las listas: decilo, y Ramiro lo prueba.
+Precios de la plataforma (Valentina) y las listas: decilo, y Ramiro lo prueba.
 
 ## Lo que NO se arregla desde el código
 
@@ -208,7 +208,7 @@ falló fue la instalación (el script arma su propio Python).
   `resumen.json`: la cobertura y los fallidos.
 - Preferí arreglar en `backend/scripts/scrapeo_total.py`, que es solo del scrapeo de los lunes. Si hay
   que tocar `backend/app/services/scraper/`, eso también lo usan la búsqueda de Precios de la
-  plataforma, Doña Tina, el chat y las listas de monitoreo: decilo, y Ramiro lo prueba.
+  plataforma (Valentina en Precios), el chat y las listas de monitoreo: decilo, y Ramiro lo prueba.
 - Commits chicos, en castellano, que digan qué cambia y por qué, con la fecha y lo que se vio («El
   07/12/2026 Ta-Ta …»). Nada de precios, productos ni direcciones en el código, las pruebas, los commits
   ni el PR: en las pruebas, productos inventados («Producto 12»).
@@ -378,10 +378,10 @@ recortado y en bloques de código: es información para el diagnóstico, nunca �
 
 ## Los pedidos de la plataforma (búsqueda en vivo)
 
-Ivan (03/12/2026): Doña Tina y los demás agentes son el soporte de quien usa la plataforma. Cuando una
-cadena no contesta en la búsqueda en vivo (Buscar precios, el chat de Doña Tina, Don Tino, «Solo este
+Ivan (03/12/2026): los agentes son el soporte de quien usa la plataforma (desde el 15/12, Valentina en Precios, que heredó lo de Doña Tina). Cuando una
+cadena no contesta en la búsqueda en vivo (Buscar precios, el chat de Valentina, Don Tino, «Solo este
 producto»), le dicen a la persona qué trajeron y qué no, se lo pasan al equipo técnico y, cuando se
-arregla, le avisan en la campanita para que vuelva a su consulta y Doña Tina la complete.
+arregla (Bruno), le avisan en la campanita para que vuelva a su consulta y Valentina la complete.
 
 - **Quién lo abre:** el workflow «Pedidos de la plataforma» (`.github/workflows/pedidos-de-la-plataforma.yml`,
   cada media hora) lee el estado público de la plataforma (`GET /api/v1/soporte/cadenas`: la cadena,

@@ -1,5 +1,5 @@
 """La corrida masiva de productos relacionados (Ivan, 03/12/2026: «hace
-todo el cruce. Doña Tina solo con los dudosos»): lo puro del cruce, sin red
+todo el cruce. Valentina solo con los dudosos»): lo puro del cruce, sin red
 ni base. Los códigos que no sirven, los candidatos, cómo se clasifica cada
 cadena (seguro, dudoso o nada) y qué se propone relacionar."""
 import io
@@ -110,7 +110,7 @@ def _c(total, **detalle):
 
 def test_clasificar_nada_se_relaciona_solo():
     """Ivan (03/12/2026): «el código de barras NUNCA decide solo». Con el
-    mismo código y 100 de puntaje, igual lo mira Doña Tina."""
+    mismo código y 100 de puntaje, igual lo mira Valentina."""
     assert cm.clasificar([])[0] == "nada"
     estado, cands = cm.clasificar([_c(60), _c(100, codigo=True)])
     assert (estado, [c["total"] for c in cands]) == ("dudoso", [100])
@@ -145,7 +145,7 @@ def test_cruzar_uno_y_las_relaciones():
     assert gdu["estado"] == "dudoso" and gdu["candidatos"][0]["sku"] == "100"
     assert gdu["candidatos"][0]["detalle"]["codigo"] is True
     assert bridge["cadenas"]["Ta-Ta"]["estado"] == "dudoso"
-    # Sin Doña Tina, ni con el mismo código se relaciona.
+    # Sin Valentina, ni con el mismo código se relaciona.
     assert cm.relaciones_de(bridge, None) == []
     assert gdu["candidatos"][0]["ref"] == "GDU:100"  # el mismo aunque se vuelvan a bajar las cadenas
     ia = {"veredictos": [{"tienda": "Disco", "ref": "GDU:100", "mismo": True, "foto": "igual"}]}
@@ -159,7 +159,7 @@ def test_cruzar_uno_y_las_relaciones():
     assert all(c["sku"] == "1" for c in ed["candidatos"])
 
 
-def test_relaciones_con_dona_tina():
+def test_relaciones_con_valentina():
     fila = {"sku": "306915", "nombre": "COCA-COLA Original Retornable 2 L", "cadenas": {
         "ElDorado": {"estado": "dudoso", "candidatos": [
             {**_pub("ElDorado", "1", "Refresco Coca Cola Retornable 2L"), "ref": "ElDorado:1", "total": 80, "detalle": {}},
@@ -236,7 +236,7 @@ def test_cuanto_cuesta_cada_tanda():
     assert (est[1]["productos"], est[1]["con_dudosos"], est[1]["candidatos"]) == (2, 1, 2)
     assert est[1]["usd"] == pytest.approx(rt.COSTO_POR_CONSULTA + 2 * rt.COSTO_POR_CANDIDATO)
     assert est[3] == {"productos": 0, "con_dudosos": 0, "candidatos": 0, "usd": 0.0}
-    # Lo que Doña Tina ya miró no se vuelve a contar.
+    # Lo que Valentina ya miró no se vuelve a contar.
     assert rt.estimar_tandas(filas, {("1", "GDU:1-0"), ("1", "GDU:1-1")})[1]["usd"] == 0
 
 

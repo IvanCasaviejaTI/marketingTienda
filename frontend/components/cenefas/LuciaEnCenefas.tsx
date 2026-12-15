@@ -1,21 +1,21 @@
 "use client";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { tininApi, type AiTaskUsage, type TininContexto } from "@/lib/api";
-import { RobotMascot } from "@/components/RobotMascot";
+import { chatCenefasApi, type AiTaskUsage, type ContextoCenefas } from "@/lib/api";
+import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import { LUGAR_DEL_AYUDANTE } from "@/lib/chat/conversacion";
 import { X, Send } from "lucide-react";
 
-// ── Tinín flotante — agente del área de Materiales. A diferencia de Doña
-// Tina (precios), acá el modelo puede ejecutar una acción real (guardar una
-// descripción en el catálogo compartido) vía tool-use — ver
-// backend/app/services/cenefas/tinin_agent.py. No genera cenefas por chat:
+// ── Lucía en Cenefas y el Convertidor — la diseñadora del Escuadrón Lechuza,
+// con su cara. Además de contestar, puede ejecutar una acción real (guardar
+// una descripción en el catálogo compartido) vía tool-use — ver
+// backend/app/services/cenefas/chat_cenefas.py. No genera cenefas por chat:
 // eso requiere un Excel real subido, así que solo guía y explica. ─────────
 
 type Msg = { role: "bot" | "user"; text: string; usage?: AiTaskUsage };
 
-interface TininFloatingProps {
-  contexto?: TininContexto;
+interface LuciaEnCenefasProps {
+  contexto?: ContextoCenefas;
   /** Las filas de la grilla que se estan viendo, para que pueda mirarlas. */
   filas?: object[];
 }
@@ -30,7 +30,7 @@ function TypingDots() {
   );
 }
 
-export default function TininFloating({ contexto, filas }: TininFloatingProps) {
+export default function LuciaEnCenefas({ contexto, filas }: LuciaEnCenefasProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [mensaje, setMensaje] = useState("");
@@ -48,11 +48,11 @@ export default function TininFloating({ contexto, filas }: TininFloatingProps) {
     setMessages((prev) => [...prev, { role: "user", text: texto }]);
     setLoading(true);
     try {
-      const { data } = await tininApi.consultar(texto, historial, contexto, filas);
+      const { data } = await chatCenefasApi.consultar(texto, historial, contexto, filas);
       setMessages((prev) => [...prev, { role: "bot", text: data.respuesta, usage: data.usage }]);
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
-      const text = status === 503 ? t("tinin.notConfigured") : t("tinin.genericError");
+      const text = status === 503 ? t("lucia.notConfigured") : t("lucia.genericError");
       setMessages((prev) => [...prev, { role: "bot", text }]);
     } finally {
       setLoading(false);
@@ -71,12 +71,10 @@ export default function TininFloating({ contexto, filas }: TininFloatingProps) {
         <div className="w-80 max-w-[calc(100vw-2rem)] max-h-[min(70vh,calc(100dvh-17rem))] flex flex-col bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-fade-in">
           {/* Header */}
           <div className="flex items-center gap-2.5 px-4 py-3 bg-brand-600 shrink-0">
-            <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm overflow-visible">
-              <RobotMascot size={30} variant="tinin" />
-            </div>
+            <RetratoPixel clave="lucia" tamano={36} />
             <div className="flex-1 min-w-0">
-              <p className="text-white text-xs font-bold leading-none">{t("tinin.title")}</p>
-              <p className="text-brand-100 text-[10px] mt-0.5">{t("tinin.subtitle")}</p>
+              <p className="text-white text-xs font-bold leading-none">{t("lucia.title")}</p>
+              <p className="text-brand-100 text-[10px] mt-0.5">{t("lucia.subtitle")}</p>
             </div>
             <button onClick={() => setOpen(false)} className="text-white/70 hover:text-white shrink-0">
               <X size={15} />
@@ -87,7 +85,7 @@ export default function TininFloating({ contexto, filas }: TininFloatingProps) {
           <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5 bg-slate-50/50 dark:bg-slate-950/40">
             {messages.length === 0 && (
               <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-4">
-                {t("tinin.placeholderInicial")}
+                {t("lucia.placeholderInicial")}
               </p>
             )}
 
@@ -123,7 +121,7 @@ export default function TininFloating({ contexto, filas }: TininFloatingProps) {
             <input
               value={mensaje}
               onChange={(e) => setMensaje(e.target.value)}
-              placeholder={t("tinin.inputPlaceholder")}
+              placeholder={t("lucia.inputPlaceholder")}
               disabled={loading}
               className="flex-1 text-xs bg-slate-100 dark:bg-slate-800 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/30 transition-all disabled:opacity-50"
             />
@@ -142,13 +140,13 @@ export default function TininFloating({ contexto, filas }: TininFloatingProps) {
       <button
         onClick={() => setOpen((v) => !v)}
         className="w-16 h-16 rounded-full bg-white dark:bg-slate-800 shadow-lg border border-slate-100 dark:border-slate-700 flex items-center justify-center transition-all hover:scale-105 active:scale-95 relative"
-        title={t("tinin.title")}
+        title={t("lucia.title")}
       >
         {open ? (
           <X size={18} className="text-slate-500" />
         ) : (
           <>
-            <RobotMascot size={44} variant="tinin" />
+            <RetratoPixel clave="lucia" tamano={44} />
             <span className="absolute bottom-1 right-1 w-3 h-3 bg-emerald-500 rounded-full border-2 border-white dark:border-slate-800" />
           </>
         )}

@@ -19,7 +19,7 @@ from app.models.relacion import Relacion
 from app.models.preferencia_de_aviso import PreferenciaDeAviso
 from app.models.foto_de_cadena import FotoDeCadena
 from app.models.notificacion import Notificacion
-from app.models.soporte import CadenaConFalla, CadenaConFallaPersona, DonaTinaConversacion
+from app.models.soporte import CadenaConFalla, CadenaConFallaPersona, ConversacionDePrecios
 from app.models.cotizacion_dolar import CotizacionDolar
 from app.models.ai_usage_log import AIUsageLog
 from app.models.sku_descripcion import SkuDescripcion
@@ -51,6 +51,7 @@ from app.models.clientes_vip import (
     VipCarga, VipCliente, VipClienteMes, VipClienteValentina, VipDetalle, VipInforme, VipMesDimension,
 )
 from app.models.agente_memoria import AgenteMemoria
+from app.models.agente_senal import AgenteSenal
 from app.models.escuadron_estado import EscuadronEstado
 from app.models.escuadron_archivo import EscuadronArchivo
 from app.models.pizarra_escuadron import PizarraEscuadron
@@ -70,7 +71,7 @@ __all__ = [
     "FacturacionProveedorCuenta",
     "RrssValidacion", "RrssValidacionPagina", "RrssValidacionImagen",
     "CalendarioMes",
-    "CadenaConFalla", "CadenaConFallaPersona", "DonaTinaConversacion", "FotoDeCadena",
+    "CadenaConFalla", "CadenaConFallaPersona", "ConversacionDePrecios", "FotoDeCadena",
     "CalendarioBarra", "CalendarioPieza", "CalendarioAviso", "CalendarioPosicionesRM", "CalendarioRevision", "CalendarioRevisionMundo",
     "CalendarioTarea",
     "ColocacionPedido", "ColocacionLocal", "ColocacionFoto",
@@ -78,7 +79,7 @@ __all__ = [
     "CalendarioVersionArchivo",
     "CalendarioDecision", "CalendarioRevisionIA", "CalendarioComentario", "CalendarioAdjunto",
     "AgendaExterna",
-    "VipCarga", "VipCliente", "VipClienteMes", "VipInforme", "VipMesDimension", "AgenteMemoria", "EscuadronEstado", "EscuadronArchivo", "PizarraEscuadron", "PerfilComercial", "VipDetalle", "VipClienteValentina",
+    "VipCarga", "VipCliente", "VipClienteMes", "VipInforme", "VipMesDimension", "AgenteMemoria", "AgenteSenal", "EscuadronEstado", "EscuadronArchivo", "PizarraEscuadron", "PerfilComercial", "VipDetalle", "VipClienteValentina",
     "PackagingSolicitud",
     "FichaCadena", "PreferenciaDeAviso",
 ]

@@ -6,7 +6,7 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
 import FacturacionDashboard from "@/components/facturacion/FacturacionDashboard";
 import FacturaUploadModal from "@/components/facturacion/FacturaUploadModal";
-import DogTiFloating from "@/components/facturacion/DogTiFloating";
+import ValentinaEnFinanzas from "@/components/facturacion/ValentinaEnFinanzas";
 
 export default function FacturacionPage() {
   const { t } = useTranslation();
@@ -42,7 +42,7 @@ export default function FacturacionPage() {
         />
       )}
 
-      {hasPermission(user, "ai.dogti") && <DogTiFloating contexto="dashboard" />}
+      {hasPermission(user, "ai.finanzas") && <ValentinaEnFinanzas contexto="dashboard" />}
     </div>
   );
 }

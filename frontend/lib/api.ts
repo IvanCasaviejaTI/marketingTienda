@@ -654,7 +654,7 @@ export interface ConvertidorRow {
   /**
    * "100g" | "kg" | "" — con qué unidad se cobra el producto, cuando el nombre
    * de gestión no lo dice (morcilla por kilo, queso de corte y panceta por
-   * 100 g). Es lo que le permite a Tinín escribir el gramaje sin inventarlo.
+   * 100 g). Es lo que le permite a Lucía escribir el gramaje sin inventarlo.
    * Ver _unidad_de_venta en backend/app/services/cenefas/convertidor.py.
    */
   unidadVenta: string;
@@ -686,7 +686,7 @@ export interface ConvertidorRow {
    * Categoría deducida del NOMBRE del producto ("Freidoras de aire",
    * "Heladeras"), porque los listados casi nunca traen una columna de categoría.
    * La resuelve primero una tabla de palabras clave en el backend y solo lo que
-   * queda sin clasificar se le manda a Tinín — el mismo reparto que ya usa la
+   * queda sin clasificar se le manda a Lucía — el mismo reparto que ya usa la
    * detección de alcohol, que es lo que evita gastar IA en lo obvio.
    *
    * Ojo con el nombre: no tiene nada que ver con "Unificar categorías" (agrupar
@@ -758,7 +758,7 @@ export interface BuscarGruposResponse {
   parciales: GrupoUnificado[];
 }
 
-/** Un OFERTADET que el motor no reconoce, con la familia que propone Tinín. */
+/** Un OFERTADET que el motor no reconoce, con la familia que propone Lucía. */
 export interface SugerenciaMecanica {
   ofertadet_norm: string;
   ofertadet_display: string;
@@ -781,12 +781,12 @@ export interface SugerirMecanicaIAResponse {
   familias: Record<string, string>;
 }
 
-/** Una columna del archivo que el Convertidor no reconoció, con la propuesta de Tinín. */
+/** Una columna del archivo que el Convertidor no reconoció, con la propuesta de Lucía. */
 export interface SugerenciaColumna {
   header_norm: string;
   header_display: string;
   muestras: string[];
-  /** El campo que Tinín propone. null = "esto no es ninguno de los campos". */
+  /** El campo que Lucía propone. null = "esto no es ninguno de los campos". */
   campo: string | null;
   motivo: string;
 }
@@ -905,11 +905,11 @@ export interface ConvertidorHoja {
   error: string | null;
 }
 
-/** Lo que Tinin marco como bebida con alcohol, para confirmar. */
+/** Lo que Lucía marcó como bebida con alcohol, para confirmar. */
 export interface DetectarAlcoholIAResponse {
   alcohol: { row_id: number; codigo: string; texto: string; motivo: string }[];
   errores: string[];
-  /** Cuantas filas se le pasaron a Tinin (las que el chequeo por tipo no vio). */
+  /** Cuantas filas se le pasaron a Lucía (las que el chequeo por tipo no vio). */
   revisadas: number;
   /** Cuantas ya estaban reconocidas por codigo, sin gastar IA. */
   ya_reconocidas: number;
@@ -1120,7 +1120,7 @@ export interface DescripcionSugerencia {
   codigo: string;
   descripcion: string;
   too_long: boolean;
-  /** Ni el nombre de artículo ni la descripción web traen marca: Tinín la deja
+  /** Ni el nombre de artículo ni la descripción web traen marca: Lucía la deja
    * sin marca y el modal la muestra aparte (Ivan, 15/10/2026). Opcional por si
    * el backend desplegado todavía no lo manda. */
   sin_marca?: boolean;
@@ -1157,7 +1157,7 @@ export interface GrupoUnificadoItem {
 }
 
 // Grupo de variantes de la misma línea de producto ("Unificar categorías") que
-// Tinín propuso a partir del nombre crudo de TODAS las filas cargadas -- distinto
+// Lucía propuso a partir del nombre crudo de TODAS las filas cargadas -- distinto
 // de MaPair (que son pares exactos "mismo SKU, sufijo M/A" detectados sin IA sin
 // necesitar ver todas las filas a la vez). Al aprobar un grupo, el frontend lo
 // combina en una sola fila (mismo criterio que un MaPair, ver commitUnificacion
@@ -1172,7 +1172,7 @@ export interface OpcionDescripcion {
 /**
  * Lo que se le manda al analisis de unificacion por cada fila de la grilla.
  *
- * El nombre y la descripcion son lo que MIRA Tinin para reconocer variantes de
+ * El nombre y la descripcion son lo que MIRA Lucía para reconocer variantes de
  * la misma linea de producto. Los precios no: los usa el backend para
  * descartar del grupo lo que no este exactamente al mismo precio, porque un
  * grupo unificado imprime UN precio para todos sus SKU. Van partidos en sus
@@ -1204,7 +1204,7 @@ export interface UnificarGrupoItem {
   descripcion: string;
   /**
    * 2 o 3 redacciones alternativas, ordenadas de la más segura a la más
-   * riesgosa: Tinín solo ve los productos EN OFERTA, no el surtido completo, así
+   * riesgosa: Lucía solo ve los productos EN OFERTA, no el surtido completo, así
    * que "todas las variedades" puede ser mentira. La persona elige. Puede venir
    * vacío si el análisis degradó a una sola opción (ver _parsear_opciones en
    * backend/app/services/cenefas/convertidor_ai.py).
@@ -1248,10 +1248,15 @@ export const convertidorApi = {
     api.post<BancoPreset>("/tools/cenefas/convertidor/bancos", payload),
   borrarBanco: (id: string) =>
     api.delete(`/tools/cenefas/convertidor/bancos/${id}`),
-  updateDescripcion: (sku: string, descripcion: string) =>
+  /**
+   * `sugerida`: lo que había escrito Lucía, cuando se guarda encima de eso (su
+   * sugerencia del modal, o una descripción suya que se corrige). Si lo guardado
+   * es otra cosa, el backend se lo anota para que aprenda (descripcion_corregida).
+   */
+  updateDescripcion: (sku: string, descripcion: string, sugerida?: string) =>
     api.patch<{ sku: string; descripcion: string }>(
       `/tools/cenefas/convertidor/descripciones/${encodeURIComponent(sku)}`,
-      { descripcion }
+      { descripcion, sugerida }
     ),
   listarDescripciones: (q?: string, limit = 100, offset = 0) =>
     api.get<{ items: SkuDescripcionItem[]; total: number }>("/tools/cenefas/convertidor/descripciones", {
@@ -1295,18 +1300,18 @@ export const convertidorApi = {
     api.post<GenerarDescripcionesIAResponse>("/tools/cenefas/convertidor/descripciones/generar-ia", { rows }),
   /**
    * Bebidas con alcohol entre las filas que el chequeo por TIPO no reconocio
-   * ("cerveza", "whisky", "fernet"...). Se le pregunta a Tinin solo por las que
+   * ("cerveza", "whisky", "fernet"...). Se le pregunta a Lucía solo por las que
    * quedan: una cerveza ya esta resuelta por codigo y no vale gastar una
    * llamada. El filtro lo aplica el backend, que usa la MISMA funcion que
    * despues decide la leyenda al generar -- asi no hay dos criterios.
    */
   /**
-   * Le pide a Tinín que diga qué es cada columna que el Convertidor no
+   * Le pide a Lucía que diga qué es cada columna que el Convertidor no
    * reconoció. NO aplica nada: devuelve propuestas para confirmar. Lo que ya
    * está aprendido no se vuelve a preguntar (ni se gasta una llamada en él).
    */
   /**
-   * Le pide a Tinín la familia de mecánica de los OFERTADET que el motor no
+   * Le pide a Lucía la familia de mecánica de los OFERTADET que el motor no
    * reconoce. Se agrupa por tipo, no por fila: cuarenta filas con el mismo
    * OFERTADET nuevo son UNA pregunta.
    */
@@ -1314,10 +1319,17 @@ export const convertidorApi = {
    * Recuerda un grupo por su CONJUNTO de SKU. Las descripciones individuales de
    * cada SKU no se tocan: son las que permiten rearmar el texto cuando mañana
    * venga solo una parte del grupo.
+   *
+   * `propuesta`: el grupo tal como lo armó Lucía (sus SKU y las redacciones que
+   * ofreció), solo cuando sale de ella. Si la persona lo cambió, el backend se
+   * lo anota para que aprenda (categoria_corregida / descripcion_corregida).
    */
-  guardarGrupoUnificado: (nombre: string, descripcion: string, skus: string[]) =>
+  guardarGrupoUnificado: (
+    nombre: string, descripcion: string, skus: string[],
+    propuesta?: { skus: string[]; opciones: string[] },
+  ) =>
     api.post<{ id: string; nombre: string; skus: string[] }>(
-      "/tools/cenefas/convertidor/grupos-unificados", { nombre, descripcion, skus }),
+      "/tools/cenefas/convertidor/grupos-unificados", { nombre, descripcion, skus, propuesta }),
   /** Grupos guardados que tocan los SKU de este listado. */
   buscarGruposUnificados: (skus: string[]) =>
     api.post<BuscarGruposResponse>(
@@ -1377,23 +1389,25 @@ export const convertidorApi = {
 
 // "convertidor" o el slug de un mundo de cenefas. No es una unión cerrada
 // porque los mundos se crean desde la UI (ver cenefa_destinos).
-export type TininContexto = "convertidor" | (string & {});
+export type ContextoCenefas = "convertidor" | (string & {});
 
-export interface TininConsultarResponse {
+/** La respuesta de un chat de la plataforma (Lucía en Cenefas, el de Finanzas). */
+export interface RespuestaDelChat {
   respuesta: string;
   usage?: AiTaskUsage;
 }
 
-export const tininApi = {
+/** El chat de Lucía en Cenefas y el Convertidor. */
+export const chatCenefasApi = {
   consultar: (
     mensaje: string,
     historial: { role: "user" | "assistant"; content: string }[],
-    contexto?: TininContexto,
-    // Las filas que la persona tiene en pantalla. Sin esto Tinin no puede
+    contexto?: ContextoCenefas,
+    // Las filas que la persona tiene en pantalla. Sin esto Lucía no puede
     // contestar "por que esta fila esta marcada" y solo tira hipotesis.
     filas?: object[],
   ) =>
-    api.post<TininConsultarResponse>("/tools/cenefas/convertidor/tinin/consultar", {
+    api.post<RespuestaDelChat>("/tools/cenefas/convertidor/chat/consultar", {
       mensaje,
       historial,
       filas: filas ?? [],
@@ -1402,10 +1416,10 @@ export const tininApi = {
 };
 
 // ---------------------------------------------------------------------------
-// Facturación — presupuesto y canjes, extraídos por DogTi de facturas PDF
+// Facturación — presupuesto y canjes, extraídos por Valentina (antes DogTi) de facturas PDF
 // ---------------------------------------------------------------------------
 
-// Tal cual la tool registrar_extraccion_factura de DogTi (ver
+// Tal cual la tool registrar_extraccion_factura de Valentina en Finanzas (ver
 // backend/app/services/facturacion/extraccion.py) -- lo que propone antes de
 // que el usuario lo revise y edite.
 export interface FacturacionExtraccion {
@@ -1534,15 +1548,15 @@ export const facturacionCuentasApi = {
     api.patch<FacturacionCuenta>(`/facturacion/cuentas/${id}`, payload),
 };
 
-export type DogtiContexto = "dashboard";
+export type ContextoDeFinanzas = "dashboard";
 
-export const dogtiApi = {
+export const finanzasApi = {
   consultar: (
     mensaje: string,
     historial: { role: "user" | "assistant"; content: string }[],
-    contexto?: DogtiContexto
+    contexto?: ContextoDeFinanzas
   ) =>
-    api.post<TininConsultarResponse>("/facturacion/dogti/consultar", {
+    api.post<RespuestaDelChat>("/facturacion/chat/consultar", {
       mensaje,
       historial,
       contexto,
@@ -1550,7 +1564,7 @@ export const dogtiApi = {
 };
 
 // ---------------------------------------------------------------------------
-// Redes sociales — Validación de RRSS: CatTi compara las placas contra el
+// Redes sociales — Validación de RRSS: Ramiro (antes CatTi) compara las placas contra el
 // mailing original (ver backend/app/services/rrss/)
 // ---------------------------------------------------------------------------
 
@@ -1602,10 +1616,10 @@ export interface RrssPlanilla {
    *  se contó como producto, una columna en el vocabulario de gestión. Se
    *  muestran: el motor avisa cuando no entendió, no adivina en silencio. */
   avisos?: string[];
-  /** Qué entendió CatTi de la planilla: la planilla puede venir de cualquier
+  /** Qué entendió Ramiro de la planilla: la planilla puede venir de cualquier
    *  forma y qué columna es cada dato lo razona él (ver
    *  planilla.CAMPOS_DE_LA_PLANILLA en el backend). null si se leyó por los
-   *  nombres de las columnas porque CatTi no estaba disponible. */
+   *  nombres de las columnas porque Ramiro (la IA) no estaba disponible. */
   interpretacion?: {
     explicacion: string;
     dudas: string;
@@ -1789,7 +1803,7 @@ const _MULTIPART = { headers: { "Content-Type": "multipart/form-data" } };
 
 export const rrssApi = {
   config: () => api.get<RrssConfigRespuesta>("/rrss/config"),
-  // La fuente puede ser un mailing (PDF: CatTi lo lee y ubica cada producto,
+  // La fuente puede ser un mailing (PDF: Ramiro lo lee y ubica cada producto,
   // tarda medio minuto) o una planilla (.xlsx/.csv: se lee como datos, es
   // instantáneo). El backend decide cuál por el archivo.
   crear: (mailing: File, config: RrssConfig) => {
@@ -1856,23 +1870,23 @@ export interface NoRespondio {
   detalle?: string;
 }
 
-/** Un mensaje guardado del chat de Doña Tina (solo texto). */
-export interface MensajeTina {
+/** Un mensaje guardado del chat de Valentina en Precios (solo texto). */
+export interface MensajeDePrecios {
   rol: "tina" | "persona";
   texto: string;
   en: string;
 }
 
-/** Una conversación de Doña Tina (Ivan, 03/12/2026: el chat queda guardado
+/** Una conversación de Valentina en Precios (Ivan, 03/12/2026: el chat queda guardado
  *  por persona para volver a él). `pendientes`: las cadenas que no
  *  contestaron y todavía no se completaron. */
-export interface ConversacionTina {
+export interface ConversacionDePrecios {
   id: number;
   termino: string;
   cadenas: string[];
   pendientes: string[];
   actualizada: string | null;
-  mensajes?: MensajeTina[];
+  mensajes?: MensajeDePrecios[];
   ultimo?: string;
 }
 
@@ -1882,7 +1896,7 @@ export interface ConsultarIAResponse {
   respuesta: string;
   usage?: AiTaskUsage;
   // En Buscar precios: la conversación donde quedó guardado y lo que Doña
-  // Tina completó de las cadenas que no habían contestado.
+  // Valentina completó de las cadenas que no habían contestado.
   conversacion_id?: number;
   items_nuevos?: ProductoVivo[];
   completadas?: string[];
@@ -1897,7 +1911,7 @@ export const preciosApi = {
   buscarVivo: (q: string) =>
     api.get<BuscarVivoResponse>("/precios/buscar-vivo", { params: { q } }),
 
-  // `conversacion`: al volver a una conversación de Doña Tina (el aviso de
+  // `conversacion`: al volver a una conversación de Valentina (el aviso de
   // la campanita), lo que estaba pendiente se completa ahí.
   buscarVivoStream: async (q: string, signal?: AbortSignal, cadenas?: string[], conversacion?: number | null): Promise<Response> => {
     const doFetch = () => {
@@ -1945,11 +1959,11 @@ export const preciosApi = {
       { timeout: 90_000 },
     ),
 
-  // El historial de Doña Tina de quien entra, y una conversación entera.
+  // El historial de Valentina en Precios de quien entra, y una conversación entera.
   conversaciones: () =>
-    api.get<{ conversaciones: ConversacionTina[] }>("/precios/ia/conversaciones"),
+    api.get<{ conversaciones: ConversacionDePrecios[] }>("/precios/ia/conversaciones"),
   conversacion: (id: number) =>
-    api.get<ConversacionTina>(`/precios/ia/conversaciones/${id}`),
+    api.get<ConversacionDePrecios>(`/precios/ia/conversaciones/${id}`),
 
   generarReporteIA: (
     items: { tienda: string; nombre: string; precio: number; moneda: string }[],
@@ -1960,7 +1974,7 @@ export const preciosApi = {
 
   cotizacionDolar: () => api.get<CotizacionDolar>("/precios/cotizacion-dolar"),
 
-  // «Solo este producto» (Ivan, 03/12/2026): Doña Tina busca el elegido en
+  // «Solo este producto» (Ivan, 03/12/2026): Valentina busca el elegido en
   // las cadenas elegidas. Puede tener que buscar de nuevo en las que no lo
   // trajeron: el servidor corta a los 45 s.
   mismoProducto: (
@@ -1987,7 +2001,7 @@ export interface PublicacionPrecio {
 /** Cómo se supo que es el mismo producto. */
 export type ComoCoincide = "elegido" | "codigo" | "ia" | "modelo";
 
-/** Si se usó a Doña Tina: no hizo falta (alcanzó el código), la persona no
+/** Si se usó a Valentina (la IA): no hizo falta (alcanzó el código), la persona no
  *  tiene el permiso, la usó, o falló (y se siguió por código de modelo). */
 export type EstadoIA = "no_hizo_falta" | "sin_permiso" | "usada" | "fallo";
 
@@ -2126,11 +2140,11 @@ export interface WatchlistItem {
   relacion_id?: number | null;
   /** 0-100: cuánto coincide con el de Tienda. */
   coincidencia?: number | null;
-  /** «revisar»: Doña Tina dijo que es el mismo sin ver las dos fotos; lo tiene que mirar una persona.
+  /** «revisar»: Valentina dijo que es el mismo sin ver las dos fotos; lo tiene que mirar una persona.
    *  «foto»: mismo código y la misma foto (sin IA); «ficha»: el que dice la ficha de la cadena. */
   como?: "codigo" | "ia" | "parecido" | "a_mano" | "revisar" | "foto" | "ficha" | null;
   imagen?: string | null;
-  /** Doña Tina vio que la foto es otra (para reclamarle al proveedor); null: no la miró. */
+  /** Valentina vio que la foto es otra (para reclamarle al proveedor); null: no la miró. */
   foto_distinta?: boolean | null;
   /** El precio de antes del último cambio. */
   antes?: { precio: number; moneda: string; desde: string | null } | null;
@@ -2341,7 +2355,7 @@ export interface GemelosResponse {
   consultas: string[];
   /** «equivalente»: otra marca que sirve igual (non food, 09/12/2026); sin el dato, el mismo producto. */
   modo?: import("./precios/relacionados").ModoGemelos;
-  /** Con «equivalente», las frases con que se buscó (las armó Doña Tina o salieron de las indicaciones). */
+  /** Con «equivalente», las frases con que se buscó (las armó Valentina o salieron de las indicaciones). */
   frases?: string[];
   sin_encontrar: string[];
   sin_tiempo: string[];
@@ -2420,9 +2434,9 @@ export interface CargaDeArchivo {
 }
 
 export const relacionadosApi = {
-  // Busca en las cadenas y Doña Tina mira las fotos: puede tardar ~45 s. Con
+  // Busca en las cadenas y Valentina mira las fotos: puede tardar ~45 s. Con
   // `modo` «equivalente», uno de otra marca que sirve igual, con las
-  // `indicaciones` para Doña Tina (09/12/2026).
+  // `indicaciones` para Valentina (09/12/2026).
   gemelos: (
     ti_sku: string, incluir?: PublicacionGemelo | null, cadenas: string[] = [],
     opciones: { modo?: import("./precios/relacionados").ModoGemelos; indicaciones?: string | null } = {},
@@ -2437,7 +2451,10 @@ export const relacionadosApi = {
     ti_sku: string;
     watchlist_id?: number | null;
     nueva_lista?: string | null;
-    productos: (PublicacionGemelo & { como?: string | null; imagen?: string | null; foto?: string | null })[];
+    /** `ia` / `por_que`: lo que había dicho Valentina de ese producto (para aprender si la persona la corrige). */
+    productos: (PublicacionGemelo & { como?: string | null; imagen?: string | null; foto?: string | null; ia?: boolean | null; por_que?: string | null })[];
+    /** Los que Valentina propuso y la persona destildó (para que aprenda: «no es el mismo»). */
+    descartados?: { tienda: string; nombre: string; sku?: string | null; por_que?: string | null }[];
     item_ids?: number[];
     /** Un parecido de «Mi surtido» (otra marca u otro envase): entra «a mano» y no va a la ficha de cadenas. */
     parecido?: boolean;

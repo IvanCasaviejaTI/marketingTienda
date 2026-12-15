@@ -15,7 +15,7 @@ from app.services.rrss.comparador import con_comparacion_de_fotos, estado_de_la_
 
 def _aviso_de_la_lectura_sola():
     return _fila("imagen_coincide", "La foto es del producto", "placa",
-                 "hervidor", "Freidora sin Aceite INHAUS", "revisar", "aviso", "CatTi duda")
+                 "hervidor", "Freidora sin Aceite INHAUS", "revisar", "aviso", "Ramiro duda")
 
 
 def _otra_fila_ok():

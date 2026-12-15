@@ -1,5 +1,5 @@
 """Rutas /facturacion — dashboard de presupuesto/canjes y el flujo de subir
-una factura PDF, dejar que DogTi la lea, y revisar/confirmar antes de que
+una factura PDF, dejar que Valentina la lea, y revisar/confirmar antes de que
 se guarde (ver app/services/facturacion/)."""
 import logging
 from datetime import date
@@ -17,10 +17,11 @@ from app.core.uploads import read_limited
 from app.models.facturacion_cuenta import FacturacionCuenta
 from app.models.facturacion_documento import FacturacionDocumento
 from app.models.user import User
+from app.services import agentes
 from app.services.ai_usage_service import resumir_usage
 from app.services.facturacion import cuentas as cuentas_service
 from app.services.facturacion import documentos as documentos_service
-from app.services.facturacion import dogti_agent
+from app.services.facturacion import chat_finanzas
 
 logger = logging.getLogger(__name__)
 
@@ -192,13 +193,21 @@ async def confirmar_documento(
 ):
     documento = await _get_documento_or_404(db, documento_id)
     await _get_cuenta_or_404(db, payload.cuenta_id)  # 404 claro en vez de un IntegrityError de la FK
+    datos = payload.model_dump()
     try:
         registro = documentos_service.confirmar_documento(
-            db, documento, payload.tipo, payload.model_dump(), current_user.id,
+            db, documento, payload.tipo, datos, current_user.id,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    # Lo que la persona corrigió de lo que leyó Valentina, para que lo revise en su rutina.
+    corregidos = documentos_service.campos_corregidos(documento.extraction_raw, datos)
+    confianza = (documento.extraction_raw or {}).get("confianza")
     await db.commit()
+    if corregidos:
+        await agentes.senal("finanzas", "factura_corregida",
+                            {"documento_id": documento_id, "confianza": confianza, "campos": corregidos},
+                            current_user.id)
     return {"tipo": payload.tipo, "id": registro.id}
 
 
@@ -231,28 +240,31 @@ async def dashboard(
     )
 
 
-class DogtiHistorialItem(BaseModel):
+class HistorialDelChatItem(BaseModel):
     role: str
     content: str
 
 
-class DogtiConsultarRequest(BaseModel):
+class ChatFinanzasRequest(BaseModel):
     mensaje: str = Field(min_length=1, max_length=2000)
     contexto: str | None = None
-    historial: list[DogtiHistorialItem] = []
+    historial: list[HistorialDelChatItem] = []
 
 
-@router.post("/dogti/consultar")
+# El chat de Valentina en Finanzas. «/dogti/consultar» es la ruta de antes de
+# Valentina: queda mientras el front publicado la siga usando (lib/api.ts).
+@router.post("/chat/consultar")
+@router.post("/dogti/consultar", include_in_schema=False)
 @limiter.limit("15/minute")
-async def dogti_consultar(
+async def chat_consultar(
     request: Request,
-    payload: DogtiConsultarRequest,
-    current_user: User = Depends(require_permission("ai.dogti")),
+    payload: ChatFinanzasRequest,
+    current_user: User = Depends(require_permission("ai.finanzas")),
     db: AsyncSession = Depends(get_db),
 ):
     try:
         resumen = await documentos_service.obtener_dashboard(db, limit=1, offset=0)
-        result = await dogti_agent.consultar(
+        result = await chat_finanzas.consultar(
             payload.mensaje,
             [h.model_dump() for h in payload.historial],
             payload.contexto,
@@ -263,7 +275,7 @@ async def dogti_consultar(
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     except Exception as exc:
-        logger.error("dogti_consultar: error — %s", exc, exc_info=True)
+        logger.error("chat_consultar: error — %s", exc, exc_info=True)
         raise HTTPException(status_code=502, detail="No pude procesar tu consulta en este momento")
 
     await db.commit()

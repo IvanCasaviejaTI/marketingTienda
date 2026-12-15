@@ -78,7 +78,7 @@ def test_quien_tenia_el_de_antes_recibe_los_nuevos():
 
 def test_quien_no_tenia_nada_de_eso_queda_igual():
     m = _migracion()
-    assert m.con_los_nuevos(["facturacion.view", "ai.dogti"]) == ["facturacion.view", "ai.dogti"]
+    assert m.con_los_nuevos(["facturacion.view", "ai.finanzas"]) == ["facturacion.view", "ai.finanzas"]
     assert m.con_los_nuevos([]) == []
     assert m.con_los_nuevos(None) == []
 

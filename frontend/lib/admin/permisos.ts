@@ -37,7 +37,7 @@ export const SECCIONES: Seccion[] = [
     titulo: 'Materiales',
     pantallas: [
       { nombre: 'Cenefas', permisos: ['cenefas.view', 'cenefas.generate', 'cenefas.edit', 'cenefas.import', 'cenefas.delete'] },
-      { nombre: 'Convertidor', permisos: ['cenefas.convertidor.view', 'ai.tinin'] },
+      { nombre: 'Convertidor', permisos: ['cenefas.convertidor.view', 'ai.cenefas'] },
       { nombre: 'Diccionario', permisos: ['cenefas.diccionario'] },
     ],
   },
@@ -72,14 +72,14 @@ export const SECCIONES: Seccion[] = [
   {
     titulo: 'Finanzas',
     pantallas: [
-      { nombre: 'Dashboard de Finanzas', permisos: ['facturacion.view', 'facturacion.upload', 'ai.dogti'] },
+      { nombre: 'Dashboard de Finanzas', permisos: ['facturacion.view', 'facturacion.upload', 'ai.finanzas'] },
       { nombre: 'Cuentas', permisos: ['facturacion.manage'] },
     ],
   },
   {
     titulo: 'Comercial',
     pantallas: [
-      { nombre: 'Buscar precios', permisos: ['precios.search', 'ai.dona_tina'] },
+      { nombre: 'Buscar precios', permisos: ['precios.search', 'ai.precios'] },
       { nombre: 'Listas de monitoreo', permisos: ['precios.listas'] },
       { nombre: 'Productos Tienda Inglesa', permisos: ['precios.productos_ti'] },
       { nombre: 'Mi competencia', permisos: ['mi_competencia.view'] },

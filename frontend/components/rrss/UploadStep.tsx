@@ -168,7 +168,7 @@ interface Props {
  * fuente correcta para esas placas.
  *
  * La fuente es UNA sola y puede ser de dos clases: el mailing original (PDF o
- * imagen, que CatTi mira y transcribe) o la PLANILLA de la campaña (.xlsx/.csv,
+ * imagen, que Ramiro mira y transcribe) o la PLANILLA de la campaña (.xlsx/.csv,
  * que se lee como datos). Se cargan por el mismo lugar a propósito --pedido de
  * Ivan: "en esta misma pantallita que tenemos para arrastrar el archivo"-- y
  * cargar una reemplaza a la otra: no se valida contra las dos a la vez.

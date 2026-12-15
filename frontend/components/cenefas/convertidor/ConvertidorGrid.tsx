@@ -18,8 +18,8 @@ import ConvertidorAiModal from "./ConvertidorAiModal";
 import ConvertidorDividirModal from "./ConvertidorDividirModal";
 import ConvertidorMergeModal from "./ConvertidorMergeModal";
 import ConvertidorUnifyModal from "./ConvertidorUnifyModal";
-import TininMecanica from "./TininMecanica";
-import TininRevision, { type TemaTinin } from "./TininRevision";
+import MecanicaConLucia from "./MecanicaConLucia";
+import RevisionConLucia, { type TemaRevision } from "./RevisionConLucia";
 
 // Virtualización manual (sin librería nueva): solo se renderizan las filas
 // visibles ± un buffer, con dos <tr> espaciadores para mantener el alto de
@@ -255,7 +255,7 @@ interface Props {
   juntado?: ConvertidorJuntado | null;
   onReset: () => void;
   /**
-   * Rehace la conversión con el mismo mapeo. Hace falta cuando Tinín aprende
+   * Rehace la conversión con el mismo mapeo. Hace falta cuando Lucía aprende
    * una mecánica nueva: eso lo resuelve el backend, así que la grilla que está
    * en pantalla no lo refleja hasta volver a pedirla.
    */
@@ -358,7 +358,7 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
   const [unifyModalRows, setUnifyModalRows] = useState<ConvertidorRow[] | null>(null);
   // Un booleano y no un snapshot de filas como los dos de arriba: el modal
   // de dividir muestra un resumen en vivo (cuántos archivos van a salir) y
-  // "Clasificar con Tinín" completa categorías mientras está abierto, así que
+  // la categoría se completa a mano mientras está abierto, así que
   // congelar las filas dejaría el resumen mintiendo justo después de
   // clasificar.
   const [dividirAbierto, setDividirAbierto] = useState(false);
@@ -395,7 +395,7 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
   // Se cobran por 100 g o por kilo y la descripción no lo dice. Mismo criterio
   // de filtro aparte que rowsFiambresKg de arriba: una descripción que ya vino
   // del catálogo escrita sin gramaje no tiene ningún warning, así que sin esto
-  // nunca volvía a pasar por Tinín y el cartel salía sin decir por cuánto se
+  // nunca volvía a pasar por Lucía y el cartel salía sin decir por cuánto se
   // cobra. Las que NO tienen descripción ya entran por missing_description, y
   // las que alguien escribió a mano en el Excel quedan afuera: esas no se
   // reescriben (decisión de 2026-08-24, ver match_rows en convertidor.py).
@@ -479,7 +479,7 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
         warnings: (r.warnings ?? []).filter((w) => w !== "precioDeKiloEn100g"),
       };
     }));
-    toast.success(t("convertidor.tinin.cienGramosAplicado", { count: ids.size }));
+    toast.success(t("convertidor.lucia.cienGramosAplicado", { count: ids.size }));
   }
 
   // "Está bien así" (Ivan, 24/11/2026: "debería dejarnos elegir cuál sí y cuál
@@ -490,7 +490,7 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
         ? { ...x, precioDeKiloEn100g: false,
             warnings: (x.warnings ?? []).filter((w) => w !== "precioDeKiloEn100g") }
         : x));
-    toast.success(t("convertidor.tinin.cienGramosDejado", { sku: r.codigo }));
+    toast.success(t("convertidor.lucia.cienGramosDejado", { sku: r.codigo }));
   }
 
   // Descripciones GUARDADAS que nombran TIENDA INGLESA o TIENDA CASA sin que el
@@ -518,7 +518,9 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
         const propuesta = (r.descripcionMarcaCorregida ?? "").trim();
         if (!propuesta) continue;
         try {
-          await convertidorApi.updateDescripcion(r.codigo, propuesta);
+          // r.descripcion la había escrito Lucía con una marca que el listado
+          // no dice: va como «sugerida» para que aprenda de la corrección.
+          await convertidorApi.updateDescripcion(r.codigo, propuesta, r.descripcion);
           hechas.set(r.row_id, propuesta);
         } catch {
           fallidas++;
@@ -538,9 +540,9 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
           warnings: computeDescripcionWarnings(r.warnings, propuesta),
         };
       }));
-      toast.success(t("convertidor.tinin.marcaCorregida", { count: hechas.size }));
+      toast.success(t("convertidor.lucia.marcaCorregida", { count: hechas.size }));
     }
-    if (fallidas > 0) toast.error(t("convertidor.tinin.marcaError", { count: fallidas }));
+    if (fallidas > 0) toast.error(t("convertidor.lucia.marcaError", { count: fallidas }));
   }
 
   // "Está bien así": la marca se queda. Se vuelve a guardar la MISMA
@@ -551,7 +553,7 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
     try {
       await convertidorApi.updateDescripcion(r.codigo, r.descripcion);
     } catch {
-      toast.error(t("convertidor.tinin.marcaError", { count: 1 }));
+      toast.error(t("convertidor.lucia.marcaError", { count: 1 }));
       return;
     }
     setRows((prev) => (prev ?? []).map((x) =>
@@ -559,7 +561,7 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
         ? { ...x, descripcionMarcaCorregida: "",
             warnings: x.warnings.filter((w) => w !== "marca_no_dicha") }
         : x));
-    toast.success(t("convertidor.tinin.marcaDejada", { sku: r.codigo }));
+    toast.success(t("convertidor.lucia.marcaDejada", { sku: r.codigo }));
   }
 
   // Combinado para el modal de IA, en orden de urgencia y sin repetir una fila
@@ -594,10 +596,15 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
   // más recibe claves combinadas -- ahí cada SKU lleva la descripción de ESE
   // producto, y lo grupal vive aparte. El código combinado queda solo en la
   // grilla y en el Excel de salida, como texto.
-  async function commitMerge(pair: MaPair, descripcion: string) {
+  async function commitMerge(pair: MaPair, descripcion: string, sugerida?: string) {
     const skuCombinado = `${pair.sku1} - ${pair.sku2}`;
     try {
-      await convertidorApi.guardarGrupoUnificado(descripcion, descripcion, [pair.sku1, pair.sku2]);
+      // Con lo que había escrito Lucía (si llegó a escribir algo): si la
+      // persona lo cambió, el backend se lo anota para que aprenda.
+      await convertidorApi.guardarGrupoUnificado(
+        descripcion, descripcion, [pair.sku1, pair.sku2],
+        sugerida ? { skus: [pair.sku1, pair.sku2], opciones: [sugerida] } : undefined,
+      );
     } catch (err: any) {
       // Única persistencia del grupo: si falla, no hay nada guardado y
       // unificar la grilla igual sería mentirle al usuario.
@@ -643,14 +650,19 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
   // se persiste únicamente en cenefa_grupos_unificados -- el catálogo singular
   // no recibe más claves combinadas. La primera fila del grupo sobrevive con
   // el código y la descripción combinados; el resto se saca de la grilla.
-  async function commitUnificacion(grupo: UnificarGrupoItem) {
+  // `propuesta` viene solo del modal de unificar: el grupo tal como lo armó
+  // Lucía, para que el backend le anote lo que la persona cambió.
+  async function commitUnificacion(
+    grupo: UnificarGrupoItem,
+    propuesta?: { skus: string[]; opciones: string[] },
+  ) {
     const skusOrdenados = [...grupo.skus].sort();
     const codigoCombinado = skusOrdenados.join(" - ");
     // Única persistencia del grupo (por su CONJUNTO de SKU, no por el código
     // combinado: así mañana se detecta que vinieron 2 de los 3). Si falla, no
     // se unifica nada -- unificar la grilla sin guardar sería mentir.
     try {
-      await convertidorApi.guardarGrupoUnificado(grupo.grupo, grupo.descripcion, skusOrdenados);
+      await convertidorApi.guardarGrupoUnificado(grupo.grupo, grupo.descripcion, skusOrdenados, propuesta);
     } catch (err: any) {
       toast.error(err?.response?.data?.detail ?? t("convertidor.grupos.noSeGuardo"));
       throw err;
@@ -715,10 +727,10 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
   // como única señal. commitDescripcion (usado por el modal de IA) sí
   // necesita saber el resultado real para no marcar "aprobado" un guardado
   // que en realidad falló -- ver ahí abajo.
-  async function flushSave(rowId: number, sku: string, descripcion: string): Promise<boolean> {
+  async function flushSave(rowId: number, sku: string, descripcion: string, sugerida?: string): Promise<boolean> {
     setSavingRowId(rowId);
     try {
-      await convertidorApi.updateDescripcion(sku, descripcion);
+      await convertidorApi.updateDescripcion(sku, descripcion, sugerida);
       toast.success(t("convertidor.savedToCatalog", { sku }));
       return true;
     } catch {
@@ -781,7 +793,10 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
     rowId: number,
     sku: string,
     value: string,
-    precioOverride?: { precio?: number; precioAnterior?: number }
+    precioOverride?: { precio?: number; precioAnterior?: number },
+    // Lo que había escrito Lucía en el modal: el backend compara y, si la
+    // persona lo cambió, se lo anota para que aprenda.
+    sugerida?: string,
   ) {
     const trimmed = value.trim();
     if (!trimmed || !HAS_LETTER_RE.test(trimmed)) {
@@ -815,7 +830,7 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
           : r
       )
     );
-    const ok = await flushSave(rowId, sku, value);
+    const ok = await flushSave(rowId, sku, value, sugerida);
     if (!ok) throw new Error("No se pudo guardar la descripción");
   }
 
@@ -867,7 +882,7 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
   }
 
   // Acá estaba aplicarCategorias, que escribía en la grilla lo que proponía
-  // Tinín: se fue el 15/09/2026 con la deducción de categorías, porque la
+  // Lucía: se fue el 15/09/2026 con la deducción de categorías, porque la
   // categoría sale de la columna dsc_subfamilia del listado. La columna
   // categoriaProducto sigue siendo editable y es la única forma de corregirla.
 
@@ -893,7 +908,7 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
       descripcion_larga:   `${valor.length} caracteres: no entra en el cartel.`,
       descripcion_algo_larga: `${valor.length} caracteres: puede no entrar, conviene acortarla.`,
       marca_no_dicha:      "La descripción guardada nombra una marca que este listado no dice. " +
-                           "Fijate si corresponde: en los avisos de Tinín la podés quitar o dejar.",
+                           "Fijate si corresponde: en los avisos de Lucía la podés quitar o dejar.",
       missing_price:       "Falta el precio.",
       precio_invalido:     `«${valor}» no es un precio.`,
       missing_precio_anterior: "Falta el precio anterior.",
@@ -937,7 +952,7 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
       );
       if (data.errores.length) toast.error(data.errores[0]);
       if (data.alcohol.length === 0) {
-        toast.success(t("convertidor.tinin.alcoholNinguna", { count: data.revisadas }));
+        toast.success(t("convertidor.lucia.alcoholNinguna", { count: data.revisadas }));
         return;
       }
       const marcadas = new Set(data.alcohol.map((a) => a.row_id));
@@ -947,7 +962,7 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
           return { ...r, legales: `${r.legales} ${data.leyenda}`.trim() };
         })
       );
-      toast.success(t("convertidor.tinin.alcoholAplicada", { count: data.alcohol.length }));
+      toast.success(t("convertidor.lucia.alcoholAplicada", { count: data.alcohol.length }));
     } catch (err: any) {
       toast.error(err?.response?.data?.detail ?? t("convertidor.unknownError"));
     } finally {
@@ -955,18 +970,18 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
     }
   }
 
-  // Todo lo que Tinín tiene para decir, en un solo lugar y en orden de
+  // Todo lo que Lucía tiene para decir, en un solo lugar y en orden de
   // impacto: primero lo que impide generar (falta el dato), después lo que
   // conviene revisar (dos filas que parecen el mismo cartel), al final lo
   // opcional. Cada tema desaparece solo cuando se resuelve.
-  const temasTinin = useMemo<TemaTinin[]>(() => {
-    const out: TemaTinin[] = [];
+  const temasRevision = useMemo<TemaRevision[]>(() => {
+    const out: TemaRevision[] = [];
 
     if (rowsParaIA.length > 0) {
       out.push({
         id: "sin-descripcion",
-        titulo: t("convertidor.tinin.sinDescripcionTitulo", { count: rowsParaIA.length }),
-        detalle: t("convertidor.tinin.sinDescripcionDetalle"),
+        titulo: t("convertidor.lucia.sinDescripcionTitulo", { count: rowsParaIA.length }),
+        detalle: t("convertidor.lucia.sinDescripcionDetalle"),
         accion: {
           etiqueta: t("convertidor.ai.button"),
           onClick: () => setAiModalRows(rowsParaIA),
@@ -982,8 +997,8 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
     if (visiblePairs.length > 0) {
       out.push({
         id: "pares",
-        titulo: t("convertidor.tinin.paresTitulo", { count: visiblePairs.length }),
-        detalle: t("convertidor.tinin.paresDetalle"),
+        titulo: t("convertidor.lucia.paresTitulo", { count: visiblePairs.length }),
+        detalle: t("convertidor.lucia.paresDetalle"),
         items: visiblePairs.map((pair) => ({
           clave: maPairKey(pair.sku1, pair.sku2),
           texto: `${pair.sku1} · ${pair.nombre1} / ${pair.sku2} · ${pair.nombre2}`,
@@ -1000,10 +1015,10 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
     if (detDesconocido.length > 0) {
       out.push({
         id: "ofertadet",
-        titulo: t("convertidor.tinin.ofertadetTitulo", { count: detDesconocido.length }),
-        detalle: t("convertidor.tinin.ofertadetDetalle"),
+        titulo: t("convertidor.lucia.ofertadetTitulo", { count: detDesconocido.length }),
+        detalle: t("convertidor.lucia.ofertadetDetalle"),
         panel: (
-          <TininMecanica
+          <MecanicaConLucia
             rows={detDesconocido.map((r) => ({
               ofertaDet: r.ofertaDet, ofertaOrigen: r.ofertaOrigen,
             }))}
@@ -1021,10 +1036,10 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
     if (rowsPrecioDeKilo.length > 0) {
       out.push({
         id: "cien-gramos",
-        titulo: t("convertidor.tinin.cienGramosTitulo", { count: rowsPrecioDeKilo.length }),
-        detalle: t("convertidor.tinin.cienGramosDetalle"),
+        titulo: t("convertidor.lucia.cienGramosTitulo", { count: rowsPrecioDeKilo.length }),
+        detalle: t("convertidor.lucia.cienGramosDetalle"),
         accion: {
-          etiqueta: t("convertidor.tinin.cienGramosBoton", { count: rowsPrecioDeKilo.length }),
+          etiqueta: t("convertidor.lucia.cienGramosBoton", { count: rowsPrecioDeKilo.length }),
           onClick: () => pasarPreciosA100g(new Set(rowsPrecioDeKilo.map((r) => r.row_id))),
         },
         // Uno por uno: pasarlo a 100 g o dejarlo con el precio del listado.
@@ -1035,9 +1050,9 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
                + `$${precioA100g(row.precioOferta, row.decimalPrecioOferta)}`,
           onIr: () => scrollToRow(row.row_id),
           onRevisar: () => pasarPreciosA100g(new Set([row.row_id])),
-          revisarEtiqueta: t("convertidor.tinin.cienGramosUno"),
+          revisarEtiqueta: t("convertidor.lucia.cienGramosUno"),
           onDescartar: () => dejarPrecioDelListado(row),
-          descartarEtiqueta: t("convertidor.tinin.cienGramosDejar"),
+          descartarEtiqueta: t("convertidor.lucia.cienGramosDejar"),
         })),
       });
     }
@@ -1045,39 +1060,39 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
     if (rowsMarcaNoDicha.length > 0) {
       out.push({
         id: "marca-no-dicha",
-        titulo: t("convertidor.tinin.marcaTitulo", { count: rowsMarcaNoDicha.length }),
-        detalle: t("convertidor.tinin.marcaDetalle"),
+        titulo: t("convertidor.lucia.marcaTitulo", { count: rowsMarcaNoDicha.length }),
+        detalle: t("convertidor.lucia.marcaDetalle"),
         accion: {
           etiqueta: corrigiendoMarca
-            ? t("convertidor.tinin.marcaCorrigiendo")
-            : t("convertidor.tinin.marcaBotonTodas", { count: rowsMarcaNoDicha.length }),
+            ? t("convertidor.lucia.marcaCorrigiendo")
+            : t("convertidor.lucia.marcaBotonTodas", { count: rowsMarcaNoDicha.length }),
           onClick: () => { void corregirMarca(rowsMarcaNoDicha); },
         },
         items: rowsMarcaNoDicha.slice(0, 40).map((row) => ({
           clave: String(row.row_id),
           texto: `${row.codigo} · ${row.descripcion}`,
-          subtexto: t("convertidor.tinin.marcaQuedaria", { texto: row.descripcionMarcaCorregida }),
+          subtexto: t("convertidor.lucia.marcaQuedaria", { texto: row.descripcionMarcaCorregida }),
           onIr: () => scrollToRow(row.row_id),
           onRevisar: () => { void corregirMarca([row]); },
           // La fuente puede decir OTRA marca propia ("TI" con una guardada como
           // TIENDA CASA): ahí no se quita, se cambia.
           revisarEtiqueta: /TIENDA (?:INGLESA|CASA)/i.test(row.descripcionMarcaCorregida ?? "")
-            ? t("convertidor.tinin.marcaCambiar")
-            : t("convertidor.tinin.marcaQuitar"),
+            ? t("convertidor.lucia.marcaCambiar")
+            : t("convertidor.lucia.marcaQuitar"),
           onDescartar: () => { void dejarMarca(row); },
-          descartarEtiqueta: t("convertidor.tinin.marcaDejar"),
+          descartarEtiqueta: t("convertidor.lucia.marcaDejar"),
         })),
       });
     }
 
     out.push({
       id: "alcohol",
-      titulo: t("convertidor.tinin.alcoholTitulo"),
-      detalle: t("convertidor.tinin.alcoholDetalle"),
+      titulo: t("convertidor.lucia.alcoholTitulo"),
+      detalle: t("convertidor.lucia.alcoholDetalle"),
       accion: {
         etiqueta: buscandoAlcohol
-          ? t("convertidor.tinin.alcoholBuscando")
-          : t("convertidor.tinin.alcoholBoton"),
+          ? t("convertidor.lucia.alcoholBuscando")
+          : t("convertidor.lucia.alcoholBoton"),
         onClick: buscarAlcoholConIA,
       },
     });
@@ -1128,8 +1143,8 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
 
     out.push({
       id: "unificar",
-      titulo: t("convertidor.tinin.unificarTitulo"),
-      detalle: t("convertidor.tinin.unificarDetalle"),
+      titulo: t("convertidor.lucia.unificarTitulo"),
+      detalle: t("convertidor.lucia.unificarDetalle"),
       accion: {
         etiqueta: t("convertidor.unificar.button"),
         onClick: () => setUnifyModalRows(rows),
@@ -1169,7 +1184,7 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
         </div>
       </div>
 
-      <TininRevision temas={temasTinin} />
+      <RevisionConLucia temas={temasRevision} />
 
       {/* De dónde salió esta grilla. Es la ÚNICA señal de que el archivo traía
           4.773 filas y acá hay 274: sin la línea, el total de la grilla no
@@ -1364,7 +1379,7 @@ export default function ConvertidorGrid({ rows, setRows, maPairs, juntado, onRes
             pair={mergePair}
             rowA={rowA}
             rowB={rowB}
-            onConfirm={(descripcion) => commitMerge(mergePair, descripcion)}
+            onConfirm={(descripcion, sugerida) => commitMerge(mergePair, descripcion, sugerida)}
             onClose={() => setMergePair(null)}
           />
         );

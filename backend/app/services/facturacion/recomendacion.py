@@ -2,7 +2,7 @@
 
 La regla nace del historial 2026: si un proveedor facturo en 2+ meses y
 siempre a la misma cuenta, esa cuenta se recomienda sola al subir un PDF
-suyo. Es la version deterministica de la cuenta_sugerida que DogTi adivina
+suyo. Es la version deterministica de la cuenta_sugerida que Valentina adivina
 leyendo el PDF -- cuando las dos existen, la recomendacion pisa a la
 sugerencia, porque historial real le gana a una lectura del membrete.
 

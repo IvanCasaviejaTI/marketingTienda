@@ -16,6 +16,7 @@ import Link from "next/link";
 import { AlertTriangle, FolderOpen, Library, MessageCircle, Presentation } from "lucide-react";
 import ArchivoDelEscuadron from "@/components/escuadron/ArchivoDelEscuadron";
 import ChatDelIntegrante from "@/components/escuadron/ChatDelIntegrante";
+import CuadroDeHonor from "@/components/escuadron/CuadroDeHonor";
 import OficinaPixel from "@/components/escuadron/OficinaPixel";
 import PizarraDelEscuadron from "@/components/escuadron/PizarraDelEscuadron";
 import RetratoPixel from "@/components/escuadron/RetratoPixel";
@@ -284,6 +285,9 @@ export default function EscuadronPage() {
           </ul>
         </section>
       )}
+
+      {/* Los precursores (15/12/2026): Doña Tina, Tinín, DogTi y CatTi, con su cuadrito. */}
+      <CuadroDeHonor />
 
       {conQuien && (
         <ChatDelIntegrante

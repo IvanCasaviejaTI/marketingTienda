@@ -1,6 +1,6 @@
 """
 Standalone script -- usa asyncpg + anthropic directo, sin dependencias de la app.
-Re-castea, vía Tinín (Claude), las filas de sku_descripciones que el heurístico
+Re-castea, vía Lucía (Claude), las filas de sku_descripciones que el heurístico
 puro de fix_sku_descripciones_casing.py no supo clasificar (ninguna palabra en
 MAYÚSCULA COMPLETA que sirva de señal de marca) -- ver ese script para la regla
 de estilo completa y para _should_reformat, que se reusa acá tal cual para
@@ -11,10 +11,10 @@ heurístico no puede distinguir con texto plano -- (a) genuinamente no tienen
 marca (ej. "Acolchado Fantasía. Varios Colores.") y alcanza con bajar todo a
 minúscula, o (b) tienen una marca real pero en Formato De Título en vez de
 MAYÚSCULA COMPLETA (ej. "Pine", "Quebec" en árboles de navidad), que hay que
-detectar por significado, no por may/min existente. Tinín decide caso por
+detectar por significado, no por may/min existente. Lucía decide caso por
 caso cuál es cuál.
 
-Guardrail: Tinín NUNCA debería reescribir contenido, solo mayúsculas/minúsculas.
+Guardrail: Lucía NUNCA debería reescribir contenido, solo mayúsculas/minúsculas.
 Cada respuesta se valida comparando original.lower() == propuesta.lower() -- si
 no coinciden letra por letra (agregó, sacó o cambió algo más que el casing), la
 fila se descarta y queda en "rechazadas" para revisión manual en vez de
@@ -23,7 +23,7 @@ bien.
 
 A diferencia de fix_sku_descripciones_casing.py, el --dry-run de ESTE script
 sí gasta tokens reales de la API de Claude (para poder mostrar qué propondría
-Tinín) -- lo único que evita es el UPDATE final a la base.
+Lucía) -- lo único que evita es el UPDATE final a la base.
 
 Uso:
   DATABASE_URL=... ANTHROPIC_API_KEY=... python backend/scripts/fix_sku_descripciones_casing_ai.py --dry-run
@@ -61,7 +61,7 @@ _PRICE_OUT_PER_TOKEN = 15.00 / 1_000_000
 _CHUNK_SIZE = 20
 
 _SYSTEM_PROMPT = """\
-Sos Tinín, el asistente de estilo del Convertidor de Excel de Tienda Inglesa.
+Sos Lucía, la diseñadora del Escuadrón Lechuza que cuida el estilo de las descripciones del Convertidor de Excel de Tienda Inglesa.
 
 Te paso descripciones de producto que ya están en el catálogo, y para cada una \
 tenés que decidir si tiene una marca (nombre propio de fabricante o de línea de \
@@ -190,7 +190,7 @@ async def run(dry_run: bool, limit: int | None, sample_size: int) -> None:
         costo = (total_in * _PRICE_IN_PER_TOKEN) + (total_out * _PRICE_OUT_PER_TOKEN)
         print(f"\nTokens: {total_in} in / {total_out} out -- costo estimado ${costo:.4f}")
         print(f"A actualizar: {len(to_update)}")
-        print(f"Sin cambios (Tinín no encontró nada para recastear): {unchanged}")
+        print(f"Sin cambios (Lucía no encontró nada para recastear): {unchanged}")
         print(f"Rechazadas por el guardrail (cambió algo más que mayúsculas): {len(rejected)}")
         print(f"Fallidas (chunk con error o respuesta faltante): {len(failed_ids)}")
 

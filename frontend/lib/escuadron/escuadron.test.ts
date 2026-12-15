@@ -21,6 +21,7 @@ import {
   nombreDePila, saludo, sinMarkdown, type LectorDeBytes, type Mensaje,
 } from './chat'
 import { enlaceInterno, enlaceSeguro, estadoDelPr, faltan, fechaCorta, haceCuanto, horaCorta, imagenPermitida } from './archivo'
+import { PRECURSORES, mesDicho, periodoDicho, vecesDicho } from './precursores'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -630,6 +631,17 @@ async function laLecturaDeLaRespuesta() {
   try { await leerRespuesta(lectorDe(entero, [10, 20], 1), () => {}) } catch { abortado = true }
   ok('si se aborta el pedido, tira (lo resuelve quien llama)', abortado)
 }
+
+console.log('El cuadro de honor (los precursores)')
+igual('los cuatro, en orden', PRECURSORES.map(p => p.nombre), ['Doña Tina', 'Tinín', 'DogTi', 'CatTi'])
+igual('cada uno con quien sigue lo suyo', PRECURSORES.map(p => p.heredo.nombre), ['Valentina', 'Lucía', 'Valentina', 'Ramiro'])
+ok('quien lo sigue es del Escuadrón', PRECURSORES.every(p => CLAVES.includes(p.heredo.clave)))
+ok('todos trabajaron hasta el 15/12/2026 y empezaron antes', PRECURSORES.every(p => p.hasta === '2026-12-15' && p.desde < p.hasta))
+igual('el mes dicho', mesDicho('2026-07-10'), 'julio de 2026')
+igual('el período del mismo año', periodoDicho('2026-07-10', '2026-12-15'), 'De julio a diciembre de 2026')
+igual('…de años distintos', periodoDicho('2025-11-02', '2026-12-15'), 'De noviembre de 2025 a diciembre de 2026')
+igual('…del mismo mes', periodoDicho('2026-12-01', '2026-12-15'), 'En diciembre de 2026')
+igual('las veces, como se escriben en Uruguay', vecesDicho({ veces: 10094, enQue: 'consultas de precios' }), '10.094 consultas de precios')
 
 laLecturaDeLaRespuesta().then(() => {
   if (fallos) {

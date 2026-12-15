@@ -38,14 +38,30 @@ const FEATURE_COLORS: Record<string, string> = {
   escuadron_busqueda:        "#38bdf8",
   clara:                     "#94a3b8",
 };
+// Las claves quedan como estaban (son el historial): desde el 15/12/2026 lo de
+// Doña Tina y DogTi lo hace Valentina, lo de Tinín, Lucía, y lo de CatTi,
+// Ramiro (backend/app/services/agentes.py).
 const FEATURE_LABELS: Record<string, string> = {
-  debate:                    "La Triada (debate)",
-  don_tino_home:             "Don Tino (home)",
-  don_tino_precios:          "Doña Tina (precios)",
-  convertidor_descripciones: "Tinín (convertidor)",
-  escuadron:                 "El Escuadrón (chat)",
-  escuadron_busqueda:        "El Escuadrón (búsquedas en internet)",
-  clara:                     "Clara (hasta el 14/12/2026)",
+  debate:                          "La Triada (debate)",
+  don_tino_home:                   "Don Tino (home)",
+  don_tino_precios:                "Valentina en Precios (antes Doña Tina)",
+  convertidor_descripciones:       "Lucía: descripciones (antes Tinín)",
+  convertidor_unificar_categorias: "Lucía: agrupar categorías (antes Tinín)",
+  convertidor_columnas:            "Lucía: columnas del Excel (antes Tinín)",
+  convertidor_columnas_fecha:      "Lucía: columnas de fecha (antes Tinín)",
+  convertidor_alcohol:             "Lucía: bebidas con alcohol (antes Tinín)",
+  convertidor_mecanica:            "Lucía: mecánica de la promo (antes Tinín)",
+  tinin_cenefas:                   "Lucía en Cenefas, chat (antes Tinín)",
+  facturacion_dogti:               "Valentina en Finanzas, chat (antes DogTi)",
+  facturacion_extraccion:          "Valentina: lectura de facturas (antes DogTi)",
+  rrss_catti:                      "Ramiro en Redes Sociales (antes CatTi)",
+  revision_piezas:                 "Revisión de piezas con IA",
+  brief_dictado:                   "Pedido dictado",
+  mi_competencia:                  "Mi competencia",
+  clientes_vip_informe:            "Clientes VIP (informe)",
+  escuadron:                       "El Escuadrón (chat)",
+  escuadron_busqueda:              "El Escuadrón (búsquedas en internet)",
+  clara:                           "Clara (hasta el 14/12/2026)",
 };
 
 // Los formatters de lib/format.ts están pensados para montos en pesos — acá

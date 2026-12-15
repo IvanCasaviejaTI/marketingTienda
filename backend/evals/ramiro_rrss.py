@@ -1,6 +1,6 @@
-"""Eval de CatTi leyendo placas de redes (app/services/rrss/catti.py).
+"""Eval de Ramiro leyendo placas de redes (app/services/rrss/lectura_ia.py).
 
-CatTi solo LEE; si un precio coincide con el mailing lo decide el código
+Ramiro solo LEE; si un precio coincide con el mailing lo decide el código
 (comparador.py). Por eso acá se mide la lectura: ¿leyó exactamente el precio,
 el precio anterior, si está tachado, la mecánica y el producto?
 
@@ -28,18 +28,18 @@ def cargar(carpeta: Path) -> list[dict]:
 
 
 def fijar_modelo(modelo: str) -> None:
-    from app.services.rrss import catti
-    catti._MODEL = modelo
+    from app.services.rrss import lectura_ia
+    lectura_ia._MODEL = modelo
 
 
 def modelo_actual() -> str:
-    from app.services.rrss import catti
-    return catti._MODEL
+    from app.services.rrss import lectura_ia
+    return lectura_ia._MODEL
 
 
 async def correr(caso: dict, cliente) -> tuple[dict, int, int]:
-    from app.services.rrss import catti
-    return await catti.leer_placa(catti.preparar_placa(caso["placa"].read_bytes()))
+    from app.services.rrss import lectura_ia
+    return await lectura_ia.leer_placa(lectura_ia.preparar_placa(caso["placa"].read_bytes()))
 
 
 def _todo_el_texto(producto: dict) -> str:

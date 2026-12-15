@@ -16,10 +16,10 @@ contra Postgres:
   lo recién borrado y el lugar no volvía;
 - el lazo arranca con las tres tablas por compactar, por si el proceso
   anterior no llegó;
-- una placa no tiene la base tomada mientras CatTi la mira (hasta cinco
+- una placa no tiene la base tomada mientras Ramiro la mira (hasta cinco
   llamadas): la transacción quedaba abierta todo ese rato, con las tablas de
   RRSS en uso, y la purga no podía compactarlas mientras alguien validaba;
-- si la validación se borra mientras CatTi mira una placa (venció, o la
+- si la validación se borra mientras Ramiro mira una placa (venció, o la
   borró quien la creó), la placa dice que ya no está en vez de «Internal
   server error».
 """
@@ -49,7 +49,7 @@ async def _que_hizo(coro, segundos: float):
 
 @con_base
 def test_compactar_no_hace_fila_detras_de_una_placa_a_medio_validar(monkeypatch):
-    """Una placa a medio validar tiene la tabla en uso mientras CatTi la mira.
+    """Una placa a medio validar tiene la tabla en uso mientras Ramiro la mira.
     VACUUM FULL esperaba a que terminara y, mientras esperaba, frenaba a
     todos los que llegaban después, hasta un SELECT. Ahora no espera: avisa
     TablaEnUso al instante, nadie queda trabado y, cuando la tabla se libera,
@@ -80,7 +80,7 @@ def test_compactar_no_hace_fila_detras_de_una_placa_a_medio_validar(monkeypatch)
             finally:
                 await placa.rollback()
                 await placa.close()
-            # CatTi terminó: ahora sí se compacta.
+            # Ramiro terminó: ahora sí se compacta.
             antes, despues = await asyncio.wait_for(espacio.compactar(tabla), timeout=30)
             assert despues <= antes
         finally:
@@ -297,7 +297,7 @@ def test_el_lugar_vuelve_aunque_hubiera_una_transaccion_abierta_al_borrar(monkey
     asyncio.run(prueba())
 
 
-# ---------------------------------------------------------------- la placa, mientras CatTi la mira
+# ---------------------------------------------------------------- la placa, mientras Ramiro la mira
 
 def _jpeg() -> bytes:
     import io
@@ -404,11 +404,11 @@ def _placa_ok():
 
 
 @con_base
-def test_mientras_catti_mira_la_placa_la_base_queda_libre(monkeypatch):
+def test_mientras_ramiro_mira_la_placa_la_base_queda_libre(monkeypatch):
     """La ruta de cada placa leía la validación, dejaba la transacción abierta
-    y llamaba a CatTi (hasta cinco veces): todo ese rato tenía una conexión
+    y llamaba a Ramiro (hasta cinco veces): todo ese rato tenía una conexión
     del pool y las tablas de RRSS en uso, y la purga no podía compactarlas.
-    Ahora, mientras CatTi mira la placa (antes y después de traer las páginas
+    Ahora, mientras Ramiro mira la placa (antes y después de traer las páginas
     del mailing), nadie tiene las tablas tomadas; y la placa se guarda igual."""
     from sqlalchemy import func, select
 
@@ -433,7 +433,7 @@ def test_mientras_catti_mira_la_placa_la_base_queda_libre(monkeypatch):
         r = await http.post(f"/api/v1/rrss/validaciones/{vid}/imagenes", headers=cabeza,
                             files={"archivo": ("placa.jpg", _jpeg(), "image/jpeg")}, data={"orden": "0"})
         assert r.status_code == 200, r.text
-        assert libres == [True, True], "mientras CatTi miraba la placa, las tablas de RRSS seguían tomadas"
+        assert libres == [True, True], "mientras Ramiro miraba la placa, las tablas de RRSS seguían tomadas"
         async with sesiones() as db:
             assert await db.scalar(select(func.count()).select_from(RrssValidacionImagen)
                                    .where(RrssValidacionImagen.validacion_id == vid)) == 1
@@ -444,9 +444,9 @@ def test_mientras_catti_mira_la_placa_la_base_queda_libre(monkeypatch):
 
 
 @con_base
-def test_si_la_validacion_se_borra_mientras_catti_mira_la_placa_dice_que_ya_no_esta(monkeypatch):
+def test_si_la_validacion_se_borra_mientras_ramiro_mira_la_placa_dice_que_ya_no_esta(monkeypatch):
     """La validación vence (o la borra quien la creó, desde otra pestaña)
-    mientras CatTi mira una de sus placas. Al guardarla fallaba la clave
+    mientras Ramiro mira una de sus placas. Al guardarla fallaba la clave
     foránea y la placa quedaba marcada con «Internal server error». Ahora dice
     por qué, con el mismo 404 que al abrirla, no queda nada suelto y los
     tokens que ya se gastaron se anotan igual."""
@@ -459,7 +459,7 @@ def test_si_la_validacion_se_borra_mientras_catti_mira_la_placa_dice_que_ya_no_e
     estado = {}
 
     async def validar_placa(datos, nombre, mailing, cargar_paginas, config):
-        # Mientras CatTi mira la placa, pasa la purga.
+        # Mientras Ramiro mira la placa, pasa la purga.
         async with estado["sesiones"]() as db:
             await db.execute(delete(RrssValidacion).where(RrssValidacion.id == estado["vid"]))
             await db.commit()

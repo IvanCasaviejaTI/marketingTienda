@@ -1,7 +1,7 @@
-# Pedidos de la plataforma: Doña Tina le pasa al Escuadrón lo que no anda.
+# Pedidos de la plataforma: Valentina le pasa al Escuadrón lo que no anda (lo arregla Bruno).
 #
 # Ivan (03/12/2026): cuando una cadena no contesta en la búsqueda en vivo,
-# Doña Tina se lo dice a la persona y «se comunica con el equipo del
+# Valentina se lo dice a la persona y «se comunica con el equipo del
 # Escuadrón Lechuza». La plataforma (Render) no tiene ninguna clave de GitHub
 # ni hace falta darle una: este workflow lee su estado público
 # (GET /api/v1/soporte/cadenas: la cadena, cómo falla y desde cuándo; nada de
