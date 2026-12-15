@@ -210,12 +210,12 @@ export default function EscuadronPage() {
             onPrecursor={setPrecursor}
           />
         ) : error ? (
-          <div className="flex aspect-[352/200] w-full flex-col items-center justify-center gap-3 rounded-xl bg-slate-50 p-4 text-center dark:bg-slate-800">
+          <div className="flex aspect-[352/230] w-full flex-col items-center justify-center gap-3 rounded-xl bg-slate-50 p-4 text-center dark:bg-slate-800">
             <p className="text-sm text-slate-700 dark:text-slate-300">{error}</p>
             <button type="button" onClick={traer} className="btn-secondary">{t("escuadron.reintentar", "Probar de nuevo")}</button>
           </div>
         ) : (
-          <div aria-hidden className="aspect-[352/200] w-full animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none dark:bg-slate-800" />
+          <div aria-hidden className="aspect-[352/230] w-full animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none dark:bg-slate-800" />
         )}
         {oficina && error && (
           <p className="mt-2 text-xs text-amber-800 dark:text-amber-300">{t("escuadron.desactualizada", "No pude actualizar la oficina: se ve lo último que supe.")}</p>
