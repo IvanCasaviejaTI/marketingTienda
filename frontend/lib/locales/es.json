@@ -2106,6 +2106,7 @@
       "filaDe": "Fila {{fila}} de {{archivo}}",
       "motivo": {
         "sinCliente": "no tiene número de cliente.",
+        "clienteNoNumero": "«{{dato}}» no es un número de cliente (¿es la columna del número de cliente?).",
         "sinFecha": "no tiene fecha.",
         "fechaIlegible": "la fecha «{{dato}}» no se entiende.",
         "mesInexistente": "la fecha «{{dato}}» tiene un mes que no existe.",

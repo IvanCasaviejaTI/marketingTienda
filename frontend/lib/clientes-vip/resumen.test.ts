@@ -1,6 +1,6 @@
 // Pruebas del resumen de Clientes VIP: npm run test:clientes-vip
 import assert from 'node:assert/strict'
-import { ArchivoInvalido, mesDe, numero, problemaDelMes, Resumidor } from './resumen'
+import { ArchivoInvalido, HayQueElegirColumnas, mesDe, numero, problemaDelMes, Resumidor } from './resumen'
 
 const CAB = '﻿id_cliente;id_ticket;fecha;sucursal;canal;SKU;producto;categoria;subcategoria;marca;marca_propia;unidades;venta_neta_sin_IVA;margen_neto_sin_IVA\r\n'
 const fila = (c: number, t: number, fecha: string, suc: string, canal: string, cat: string, mp: string, u: string, v: string, m: string) =>
@@ -38,7 +38,8 @@ prueba('resume por cliente y mes, cuenta tickets y días, y arma los totales', (
   const res = r.terminar()
   assert.equal(res.filasArchivo, 6)
   assert.equal(res.descartadas, 1)
-  assert.deepEqual(res.primerasDescartadas, [{ fila: 7, archivo: '', motivo: 'sinCliente', dato: 'basura' }])
+  // «basura» no es un número de cliente (casi siempre, la columna mal elegida: lo dice así).
+  assert.deepEqual(res.primerasDescartadas, [{ fila: 7, archivo: '', motivo: 'clienteNoNumero', dato: 'basura' }])
   assert.deepEqual(res.meses, ['2026-01', '2026-02'])
   assert.equal(res.clientes, 2)
   assert.equal(res.venta, 571)
@@ -138,10 +139,24 @@ prueba('de las filas que no entran muestra las primeras 5 y cuenta todas; si no 
   assert.equal(res.filas.length, 0)
 })
 
-prueba('un archivo sin las columnas dice cuáles faltan', () => {
+prueba('un archivo sin las columnas no se rechaza: pide elegirlas (y uno vacío dice que no tiene filas)', () => {
   const r = new Resumidor()
-  assert.throws(() => r.agregarTexto('a;b;c\nd;e;f\n'), (e: unknown) => e instanceof ArchivoInvalido && /id_cliente/.test((e as Error).message))
-  assert.throws(() => new Resumidor().terminar(), ArchivoInvalido)
+  r.agregarTexto('a;b;c\nd;e;f\n')
+  assert.throws(() => r.terminar(), (e: unknown) => e instanceof HayQueElegirColumnas && e.pedido.sinCabecera
+    && e.pedido.columnas.map(c => c.nombre).join() === 'a,b,c' && e.pedido.columnas[0].ejemplo === 'd')
+  // Con algunas columnas conocidas, se pregunta por las que faltan antes de leer el resto (con la
+  // primera fila de ejemplo) y lo que se reconoció viene elegido.
+  const otro = new Resumidor()
+  assert.throws(() => otro.agregarTexto('Cliente;Fecha;Total\n12;2026-01-03;100\n13;2026-01-04;200\n'), (e: unknown) => {
+    if (!(e instanceof HayQueElegirColumnas)) return false
+    const p = e.pedido
+    assert.deepEqual(p.sugerido, { id_cliente: 'cliente', fecha: 'fecha', venta_neta_sin_iva: 'total' })
+    assert.deepEqual(p.faltan, ['id_ticket', 'sucursal', 'canal', 'categoria', 'unidades', 'margen_neto_sin_iva'])
+    assert.deepEqual(p.dudas, { id_cliente: 'dudosa', venta_neta_sin_iva: 'dudosa' })
+    assert.deepEqual(p.columnas.map(c => c.ejemplo), ['12', '2026-01-03', '100'])
+    return true
+  })
+  assert.throws(() => new Resumidor().terminar(), (e: unknown) => e instanceof ArchivoInvalido && !(e instanceof HayQueElegirColumnas))
 })
 
 prueba('arma el detalle para Valentina: categoría por mes, subcategoría con sus meses, productos', () => {
