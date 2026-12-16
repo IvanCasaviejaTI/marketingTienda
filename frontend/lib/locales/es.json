@@ -778,8 +778,8 @@
     "errorGuardarLocal": "Error al guardar {{local}}",
     "pedidoConfirmado": "Pedido confirmado",
     "errorConfirmar": "Error al confirmar",
-    "pedidoDesconfirmado": "Pedido desconfirmado",
-    "errorDesconfirmar": "Error al desconfirmar",
+    "pedidoDesconfirmado": "Pedido abierto de nuevo",
+    "errorDesconfirmar": "No se pudo volver a abrir el pedido",
     "errorCrearMes": "Error al crear mes",
     "errorCargarMeses": "Error al cargar meses",
     "errorCargarPlanilla": "Error al cargar la planilla",
@@ -826,6 +826,10 @@
       "hojasAmarillas": "Hojas Amarillas"
     },
     "miPedido": {
+      "guardado": "Guardado",
+      "noSeGuardo": "No se guardó",
+      "reintentar": "Reintentar",
+      "revisaLaCantidad": "No se guardó: revisá la cantidad",
       "title": "Mi pedido",
       "subtitle": "Cargá las cantidades de material que vas a necesitar este mes para tu sucursal.",
       "noLocalAssigned": "Todavía no tenés una sucursal asignada. Hablá con Valentina para que te la asigne.",

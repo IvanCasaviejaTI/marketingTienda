@@ -259,7 +259,7 @@ Depende del caso de uso:
 Ir a [Buscar precios]({_BASE_URL}/precios), escribir el nombre del producto (o pegar un código de barras) y presionar Enter. Los resultados de las 22 cadenas soportadas (supermercados, farmacias, electrodomésticos, hogar y papelería) van apareciendo en vivo a medida que cada una responde. También podés preguntarme el precio de un producto directo acá en el chat y lo busco por vos.
 
 **Caso 12 — "¿Cómo cargo el pedido de mi local?"**
-Un local lo carga en [Mi pedido]({_BASE_URL}/redexpres/mi-pedido): elige el mes, completa las cantidades (se guarda solo) y toca "Confirmar pedido". Confirmado, ya no se cambia: si hace falta, marketing lo desconfirma desde la [Planilla de pedidos]({_BASE_URL}/redexpres/planilla). Si no ve su local, se lo tiene que asignar quien administra la plataforma.
+Un local lo carga en [Mi pedido]({_BASE_URL}/redexpres/mi-pedido): elige el mes, completa las cantidades (se guarda solo) y toca "Confirmar pedido". Confirmado, ya no se cambia: si hace falta, marketing lo vuelve a abrir desde la [Planilla de pedidos]({_BASE_URL}/redexpres/planilla). Si no ve su local, se lo tiene que asignar quien administra la plataforma.
 
 **Caso 13 — "¿Cómo cambio el idioma de la plataforma?"**
 Abajo del todo en el menú lateral hay un selector con bandera + nombre de idioma. Click ahí y elegís Español, English o Português.
@@ -336,7 +336,7 @@ RESOLUCIÓN DE PROBLEMAS COMUNES
 | No tengo acceso a una sección | El rol o los permisos individuales asignados no incluyen esa función | Contactar a un Admin o Super Admin para que revise tus permisos en el Panel de Admin |
 | No encuentro resultados en Buscar precios | El producto no existe en las cadenas soportadas o el nombre no matchea | Probar con un nombre más genérico, o pegar el código de barras del producto |
 | No veo mi local en Mi pedido | No tenés un local asignado todavía | Pedirle a quien administra la plataforma que te asigne el local |
-| No puedo cambiar el pedido de mi local | Ya está confirmado | Pedirle a marketing que lo desconfirme desde la Planilla de pedidos |"""
+| No puedo cambiar el pedido de mi local | Ya está confirmado | Pedirle a marketing que lo vuelva a abrir desde la Planilla de pedidos |"""
 
 
 class _Msg(BaseModel):

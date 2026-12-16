@@ -778,8 +778,8 @@
     "errorGuardarLocal": "Error saving {{local}}",
     "pedidoConfirmado": "Order confirmed",
     "errorConfirmar": "Error confirming",
-    "pedidoDesconfirmado": "Order unconfirmed",
-    "errorDesconfirmar": "Error unconfirming",
+    "pedidoDesconfirmado": "Order reopened",
+    "errorDesconfirmar": "Couldn't reopen the order",
     "errorCrearMes": "Error creating month",
     "errorCargarMeses": "Error loading months",
     "errorCargarPlanilla": "Error loading the sheet",
@@ -826,6 +826,10 @@
       "hojasAmarillas": "Yellow sheets"
     },
     "miPedido": {
+      "guardado": "Saved",
+      "noSeGuardo": "Not saved",
+      "reintentar": "Retry",
+      "revisaLaCantidad": "Not saved: check the quantity",
       "title": "My order",
       "subtitle": "Enter the quantities of material your store needs this month.",
       "noLocalAssigned": "You don't have a store assigned yet. Ask Valentina to assign you one.",

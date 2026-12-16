@@ -46,7 +46,7 @@ def test_confirmado_no_se_cambia_ni_siendo_gestor():
     with pytest.raises(HTTPException) as e:
         _patch(db, PlanillaRowUpdate(pinchos=3))
     assert e.value.status_code == 409
-    assert "desconfirmarlo" in e.value.detail
+    assert "volver a abrirlo" in e.value.detail
     assert fila.pinchos == 45
     assert not db.commit_llamado
 

@@ -778,8 +778,8 @@
     "errorGuardarLocal": "Erro ao salvar {{local}}",
     "pedidoConfirmado": "Pedido confirmado",
     "errorConfirmar": "Erro ao confirmar",
-    "pedidoDesconfirmado": "Pedido desconfirmado",
-    "errorDesconfirmar": "Erro ao desconfirmar",
+    "pedidoDesconfirmado": "Pedido reaberto",
+    "errorDesconfirmar": "Não foi possível reabrir o pedido",
     "errorCrearMes": "Erro ao criar mês",
     "errorCargarMeses": "Erro ao carregar meses",
     "errorCargarPlanilla": "Erro ao carregar a planilha",
@@ -826,6 +826,10 @@
       "hojasAmarillas": "Folhas Amarelas"
     },
     "miPedido": {
+      "guardado": "Salvo",
+      "noSeGuardo": "Não foi salvo",
+      "reintentar": "Tentar novamente",
+      "revisaLaCantidad": "Não foi salvo: verifique a quantidade",
       "title": "Meu pedido",
       "subtitle": "Informe as quantidades de material que sua loja vai precisar este mês.",
       "noLocalAssigned": "Você ainda não tem uma loja atribuída. Peça para a Valentina te atribuir uma.",

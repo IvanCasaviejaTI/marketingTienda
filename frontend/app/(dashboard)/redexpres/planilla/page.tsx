@@ -446,7 +446,10 @@ export default function PlanillaPedidosPage() {
                   <th className="border-b border-slate-200 dark:border-slate-800 px-2 py-1.5 text-center font-semibold text-[10px] uppercase tracking-wider bg-slate-100 dark:bg-slate-900 text-slate-500">
                     {t("redexpres.otrosNotas")}
                   </th>
-                  <th className="border-b border-slate-200 dark:border-slate-800 px-2 py-1.5 text-center font-semibold text-[10px] uppercase tracking-wider bg-slate-100 dark:bg-slate-900 text-slate-500">
+                  {/* H-162: Estado queda fijo a la derecha (como Local a la izquierda)
+                      para que «Confirmado · Volver a abrir» se vea sin scrollear de lado.
+                      En celular no: con la pantalla angosta taparía casi toda la fila. */}
+                  <th className="md:sticky md:right-0 z-30 border-l border-slate-200 dark:border-slate-800 shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)] border-b px-2 py-1.5 text-center font-semibold text-[10px] uppercase tracking-wider bg-slate-100 dark:bg-slate-900 text-slate-500">
                     {t("redexpres.estado")}
                   </th>
                 </tr>
@@ -465,7 +468,7 @@ export default function PlanillaPedidosPage() {
                   <th className="border-b border-slate-100 dark:border-slate-800 px-2 py-1.5 text-center font-medium text-slate-500 dark:text-slate-400" style={{ minWidth: 140 }}>
                     {t("redexpres.notasLibres")}
                   </th>
-                  <th className="border-b border-slate-100 dark:border-slate-800 px-2 py-1.5" style={{ minWidth: 120 }} />
+                  <th className="md:sticky md:right-0 z-30 border-l border-slate-200 dark:border-slate-800 shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)] bg-white dark:bg-slate-900 border-b px-2 py-1.5" style={{ minWidth: 120 }} />
                 </tr>
               </thead>
               <tbody>
@@ -473,16 +476,20 @@ export default function PlanillaPedidosPage() {
                   const isSaving = savingRow === row.local_nombre;
                   const isConfirming = confirmingRow === row.local_nombre;
                   const hasEdits = !!edits[row.local_nombre];
+                  // H-162: las celdas fijas (Local y Estado) heredan el fondo de la
+                  // fila, así que tiene que ser opaco: con uno translúcido se veían
+                  // las cantidades pasando por debajo al scrollear de lado.
+                  const fondoFijo = row.confirmado
+                    ? "bg-emerald-50 dark:bg-emerald-950"
+                    : row.can_edit
+                    ? "bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    : "bg-slate-50 dark:bg-slate-900";
                   return (
                     <tr
                       key={row.local_nombre}
                       className={clsx(
                         "border-b border-slate-100 dark:border-slate-800 transition-colors",
-                        row.confirmado
-                          ? "bg-emerald-50/60 dark:bg-emerald-500/10"
-                          : row.can_edit
-                          ? "bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                          : "bg-slate-50/50 dark:bg-slate-900/30"
+                        fondoFijo
                       )}
                     >
                       {/* Local name */}
@@ -554,7 +561,7 @@ export default function PlanillaPedidosPage() {
                       </td>
 
                       {/* Estado + confirmar */}
-                      <td className="px-2 py-1 text-center">
+                      <td className="md:sticky md:right-0 z-10 bg-inherit border-l border-slate-200 dark:border-slate-800 shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)] px-2 py-1 text-center">
                         {row.confirmado ? (
                           <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
                             <span className="badge badge-green flex items-center gap-1 text-[10px]">

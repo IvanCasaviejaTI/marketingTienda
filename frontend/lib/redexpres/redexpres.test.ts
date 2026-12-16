@@ -6,12 +6,15 @@
  *
  * Y el buscador de locales de la Planilla (lib/redexpres/buscar.ts).
  *
+ * Y qué ve el local debajo de la casilla al guardar (lib/redexpres/guardado.ts).
+ *
  *     npm run test:redexpres
  */
 import { conEdicion, sinLoGuardado, type Ediciones } from './ediciones'
 import { esMesPasado, estadoDelPedido, mesExiste, mesParaAbrir } from './estado'
 import { limpiarCantidad, teclaEnCantidad } from './cantidades'
 import { filtrarLocales, normalizarParaBuscar } from './buscar'
+import { estadoDelGuardado } from './guardado'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -118,6 +121,16 @@ igual('el número del local', nombres('545'), ['ALTOSUR 4 (545)'])
 igual('«altosur» trae los dos, en el mismo orden', nombres('altosur'), ['ALTOSUR 4 (545)', 'ALTOSUR 1 (425)'])
 igual('nada coincide: vacío', nombres('pocitos'), [])
 igual('normalizar saca tildes y mayúsculas', normalizarParaBuscar('Ñandú ÁÉÍÓÚ'), 'nandu aeiou')
+
+console.log('Lo que ve debajo de la casilla (H-057)')
+const nada = { pendiente: false, guardando: false, fallo: false, guardoAlgo: false }
+igual('todavía no escribió: nada', estadoDelGuardado(nada), null)
+igual('escribió y espera: Guardando', estadoDelGuardado({ ...nada, pendiente: true }), 'guardando')
+igual('va en camino: Guardando', estadoDelGuardado({ ...nada, guardando: true }), 'guardando')
+igual('salió bien: Guardado', estadoDelGuardado({ ...nada, guardoAlgo: true }), 'guardado')
+igual('falló con lo escrito pendiente: el error gana', estadoDelGuardado({ ...nada, pendiente: true, fallo: true, guardoAlgo: true }), 'error')
+// Al escribir de nuevo el fallo se borra y queda pendiente.
+igual('escribe después de un fallo: Guardando', estadoDelGuardado({ ...nada, pendiente: true, guardoAlgo: true }), 'guardando')
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

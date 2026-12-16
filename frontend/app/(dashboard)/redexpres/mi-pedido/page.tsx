@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useState, useRef, useMemo } from "react";
 import { redexpresApi, PlanillaRow } from "@/lib/api";
-import { CalendarX, CheckCircle2, Clock, Lock, RefreshCw, Store } from "lucide-react";
+import { AlertTriangle, CalendarX, CheckCircle2, Clock, Lock, RefreshCw, Store } from "lucide-react";
 import { toast } from "sonner";
 import { clsx } from "clsx";
 import { useTranslation } from "react-i18next";
@@ -13,6 +13,7 @@ import { useEstructura, valorDeColumna, payloadDeEdicion } from "@/lib/redexpres
 import { conEdicion, sinLoGuardado, type Ediciones } from "@/lib/redexpres/ediciones";
 import { limpiarCantidad, teclaEnCantidad } from "@/lib/redexpres/cantidades";
 import { esMesPasado, estadoDelPedido, mesParaAbrir } from "@/lib/redexpres/estado";
+import { estadoDelGuardado } from "@/lib/redexpres/guardado";
 
 // Misma lógica de datos/guardado que planilla/page.tsx (la de Valentina),
 // pero con una sola fila — la del local asignado al usuario logueado — en
@@ -65,6 +66,11 @@ export default function MiPedidoPage() {
     setEdits(next);
   }
   const pendingSaves = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // H-057: el local escribía y no veía ningún «Guardado», y si fallaba la red
+  // nada lo decía. Debajo de la última casilla que tocó se ve cómo va.
+  const [ultimaCasilla, setUltimaCasilla] = useState<string | null>(null);
+  const [fallo, setFallo] = useState<null | "red" | "cantidades">(null);
+  const [guardoAlgo, setGuardoAlgo] = useState(false);
 
   // Local "activo": para sucursales es la propia (fija), para superadmin es
   // la que elija en el selector (arranca vacío = pantalla general sin datos).
@@ -117,6 +123,9 @@ export default function MiPedidoPage() {
   async function loadPlanilla(year: number, month: number, local: string) {
     setLoading(true);
     ponerEdits({});
+    setUltimaCasilla(null);
+    setFallo(null);
+    setGuardoAlgo(false);
     try {
       const { data } = await redexpresApi.getMiPlanilla(year, month, isSuperuser ? local : undefined);
       setRows(data);
@@ -147,6 +156,8 @@ export default function MiPedidoPage() {
       // Sale de pendientes solo lo que se mandó: lo que se siguió escribiendo
       // mientras se guardaba queda para el próximo guardado.
       ponerEdits(sinLoGuardado(editsRef.current, localNombre, rowEdits));
+      setFallo(null);
+      setGuardoAlgo(true);
     } catch (e: any) {
       // 409: el pedido se confirmó mientras tanto (otra pestaña, o marketing).
       // Se dice por qué y se recarga, así se ve bloqueado y sin lo que no entró.
@@ -158,8 +169,12 @@ export default function MiPedidoPage() {
         // casilla vuelve a lo guardado, así no queda mostrando algo que no entró.
         ponerEdits(sinLoGuardado(editsRef.current, localNombre, rowEdits));
         toast.error(t("redexpres.revisaCantidades"), { id: "cantidades" });
+        setFallo("cantidades");
       } else {
+        // Sin red (o el servidor no contestó): lo escrito sigue pendiente y
+        // debajo de la casilla aparece «Reintentar».
         toast.error(t("redexpres.errorGuardarLocal", { local: localNombre }));
+        setFallo("red");
       }
     } finally {
       setSavingRow(null);
@@ -190,6 +205,8 @@ export default function MiPedidoPage() {
       else if (aviso) toast.warning(t("redexpres.soloEnteros"), { id: "cantidades" });
     }
     ponerEdits(conEdicion(editsRef.current, localNombre, colKey, value));
+    setUltimaCasilla(colKey);
+    setFallo(null);
     scheduleRowSave(localNombre);
   }
 
@@ -222,6 +239,46 @@ export default function MiPedidoPage() {
   const hasEdits = miRow ? !!edits[miRow.local_nombre] : false;
   const isSaving = miRow ? savingRow === miRow.local_nombre : false;
   const isEditable = !!miRow?.can_edit && !miRow?.confirmado;
+  const guardado = estadoDelGuardado({ pendiente: hasEdits, guardando: isSaving, fallo: fallo !== null, guardoAlgo });
+
+  // Lo que se ve debajo de la casilla. El <p aria-live> está siempre (vacío
+  // en las demás casillas) para que el lector de pantalla lo anuncie al
+  // aparecer. «Guardado» queda hasta la próxima tecla, sin temporizadores.
+  function estadoDeCasilla(colKey: string) {
+    const contenido = ultimaCasilla !== colKey || !isEditable || !guardado ? null
+      : guardado === "guardando" ? (
+        <span className="flex items-center gap-1 text-slate-600 dark:text-slate-300">
+          <RefreshCw size={12} className="animate-spin" aria-hidden /> {t("redexpres.guardandoEstado")}
+        </span>
+      ) : guardado === "guardado" ? (
+        <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+          <CheckCircle2 size={12} aria-hidden /> {t("redexpres.miPedido.guardado")}
+        </span>
+      ) : fallo === "cantidades" ? (
+        <span className="flex items-center gap-1 text-amber-800 dark:text-amber-300">
+          <AlertTriangle size={12} aria-hidden /> {t("redexpres.miPedido.revisaLaCantidad")}
+        </span>
+      ) : (
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-amber-800 dark:text-amber-300">
+          <span className="flex items-center gap-1">
+            <AlertTriangle size={12} aria-hidden /> {t("redexpres.miPedido.noSeGuardo")}
+          </span>
+          <button
+            type="button"
+            onClick={() => miRow && flushRowSave(miRow.local_nombre)}
+            disabled={isSaving}
+            className="min-h-[44px] rounded-lg border border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950 px-3 text-xs font-semibold text-amber-900 dark:text-amber-100 hover:bg-amber-100 dark:hover:bg-amber-900 disabled:opacity-50"
+          >
+            {t("redexpres.miPedido.reintentar")}
+          </button>
+        </span>
+      );
+    return (
+      <p aria-live="polite" className={clsx("text-xs font-medium", contenido && "mt-1")}>
+        {contenido}
+      </p>
+    );
+  }
   // Si mientras pregunta vuelve a escribir, la pregunta se va: se confirma
   // recién cuando lo escrito ya está guardado.
   useEffect(() => { if (hasEdits) setPreguntando(false); }, [hasEdits]);
@@ -373,6 +430,7 @@ export default function MiPedidoPage() {
                           className="input text-sm w-full disabled:bg-transparent dark:disabled:bg-transparent disabled:border-dashed disabled:border-slate-300 dark:disabled:border-slate-600 disabled:text-slate-700 dark:disabled:text-slate-200 disabled:cursor-not-allowed"
                           placeholder="—"
                         />
+                        {estadoDeCasilla(col.key)}
                       </div>
                     ))}
                   </div>
@@ -391,6 +449,7 @@ export default function MiPedidoPage() {
                   className="input text-sm w-full disabled:bg-transparent dark:disabled:bg-transparent disabled:border-dashed disabled:border-slate-300 dark:disabled:border-slate-600 disabled:text-slate-700 dark:disabled:text-slate-200 disabled:cursor-not-allowed"
                   placeholder={t("redexpres.notasPlaceholder")}
                 />
+                {estadoDeCasilla("otros")}
               </div>
 
               {preguntando && !miRow.confirmado ? (
