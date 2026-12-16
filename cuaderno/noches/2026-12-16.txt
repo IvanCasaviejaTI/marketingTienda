@@ -1,5 +1,5 @@
 empezo=2026-12-16T05:00Z
-latido=2026-12-16T05:04Z
-trabajado_min=4
-quien=sofia
-haciendo=Recorriendo Locales y Redexpres como un local y como el equipo
+latido=2026-12-16T05:20Z
+trabajado_min=20
+quien=martina
+haciendo=Probando Redexpres a ciegas como un local en el celular
