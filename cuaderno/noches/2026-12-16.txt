@@ -1,5 +1,5 @@
 empezo=2026-12-16T05:00Z
-latido=2026-12-16T05:25Z
-trabajado_min=25
-quien=bruno
-haciendo=Programando que al local le llegue el aviso de su pedido del mes
+latido=2026-12-16T05:28Z
+trabajado_min=28
+quien=ramiro
+haciendo=Probando el aviso al local del pedido del mes
