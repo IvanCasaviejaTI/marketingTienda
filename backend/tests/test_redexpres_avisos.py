@@ -86,6 +86,16 @@ async def _local(d, nombre, locales, *, tipo="redex", activo=True):
     return u
 
 
+async def _campanita(d, usuario):
+    """Lo que el local ve en la campanita: la lista y el número (H-161)."""
+    c = Cliente(d.http, usuario)
+    r = await c.get("/notificaciones")
+    assert r.status_code == 200, r.text
+    n = await c.get("/notificaciones/no-leidas/count")
+    assert n.status_code == 200, n.text
+    return r.json(), n.json()["count"]
+
+
 async def _avisos_del_mes(d, usuario, ref):
     async with d.Sesion() as s:
         return (await s.execute(
@@ -117,6 +127,12 @@ def test_abrir_el_mes_le_avisa_a_cada_local_una_vez():
             assert len(avisos) == 1, quien.full_name
             assert avisos[0].mensaje == ra.mensaje(2099, 3)
             assert avisos[0].mail_pendiente
+            # Y lo ve en la campanita, con número (H-161). Estos locales solo
+            # tienen avisos de Mi pedido, ninguna foto de colocación.
+            lista, cuantos = await _campanita(d, quien)
+            assert [(a["origen_tipo"], a["origen_ref"]) for a in lista] == [(ra.ORIGEN, "2099-03")], quien.full_name
+            assert cuantos >= 1, quien.full_name
+        assert await _campanita(d, gestora) == ([], 0)
         # Ni al que está de baja, ni a un local que no es de Redexpres, ni a quien abrió el mes.
         for quien in (baja, tienda, gestora):
             assert await _avisos_del_mes(d, quien, "2099-03") == [], quien.full_name
@@ -156,6 +172,12 @@ def test_volver_a_abrir_un_pedido_confirmado_le_avisa_a_ese_local():
             assert [(a.origen_ref, a.mensaje) for a in avisos] == [(ref, ra.mensaje_reabierto(2099, 5))]
             # Al de otro local, no.
             assert (await s.execute(de(otro))).scalars().all() == []
+
+        # El local lo ve en la campanita (H-161), junto con el de mes abierto.
+        lista, cuantos = await _campanita(d, florida)
+        assert (ra.ORIGEN_REABIERTO, ref) in [(a["origen_tipo"], a["origen_ref"]) for a in lista]
+        assert cuantos == 2
+        assert await _campanita(d, gestora) == ([], 0)
 
         # Desconfirmar lo que ya está abierto no vuelve a avisar.
         assert (await g.post(f"/redexpres/planilla/2099/5/{local}/desconfirmar")).status_code == 200

@@ -12,6 +12,7 @@ import pytest
 
 from app.api.routes.watchlist import _notif_visible
 from app.services.calendario_avisos import ORIGEN as ORIGEN_RECORDATORIO
+from app.services.redexpres_avisos import ORIGEN_REABIERTO, ORIGEN as ORIGEN_MES_ABIERTO
 
 
 def _usuario(*permisos, super_=False):
@@ -75,5 +76,18 @@ def test_lo_de_las_tarjetas_llega_con_cualquiera_de_las_tres_pantallas():
 
 
 def test_el_superadmin_ve_todo():
-    for origen in ("calendario_aviso", "campaign_alert", None):
+    for origen in ("calendario_aviso", "campaign_alert", None, ORIGEN_MES_ABIERTO, ORIGEN_REABIERTO):
         assert _notif_visible(_usuario(super_=True), _aviso(origen))
+
+
+@pytest.mark.parametrize("origen", [ORIGEN_MES_ABIERTO, ORIGEN_REABIERTO])
+def test_el_aviso_de_mi_pedido_le_llega_al_local(origen):
+    """H-161 (16/12/2026): «abrieron el pedido de diciembre» y «volvieron a
+    abrir tu pedido» se le mandan solo a logins de locales, que no tienen
+    permisos: caían en la regla de las Listas y el local no los veía nunca,
+    aunque al equipo le decía «le llegó el aviso a 1 encargado»."""
+    assert _notif_visible(_usuario(), _aviso(origen), es_sucursal=True)
+    # Sin local asignado deja de verlos, como las fotos de colocación.
+    assert not _notif_visible(_usuario(), _aviso(origen), es_sucursal=False)
+    # Y no alcanza con la casilla de las Listas.
+    assert not _notif_visible(_usuario("precios.listas"), _aviso(origen))

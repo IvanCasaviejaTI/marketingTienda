@@ -52,6 +52,7 @@ from app.models.local_asignacion import LocalAsignacion
 from app.models.user import User
 from app.services import entregas as entregas_reglas
 from app.services.colocacion import ORIGEN_COMPLETA, ORIGENES_DEL_LOCAL
+from app.services.redexpres_avisos import ORIGENES as ORIGENES_DE_MI_PEDIDO
 from app.models.watchlist import Watchlist
 from app.models.watchlist_item import WatchlistItem
 from app.models.watchlist_share import WatchlistShare
@@ -823,6 +824,12 @@ async def dejar_de_compartir(
 
 # ── Notificaciones ────────────────────────────────────────────────────────────
 
+# Los avisos que llegan por tener un local asignado: las fotos de colocación
+# y los de Mi pedido. Aparte de ORIGENES_DEL_LOCAL porque esa tupla también
+# se usa para borrar los avisos de fotos (colocacion.py, calendario.py).
+ORIGENES_DE_SUCURSAL = ORIGENES_DEL_LOCAL + ORIGENES_DE_MI_PEDIDO
+
+
 def _notif_visible(user: User, n: Notificacion, es_sucursal: bool = False) -> bool:
     """Re-chequea el permiso al leer, no solo al crear — si a un usuario le
     sacan analytics.view después de que ya se le generaron alertas de
@@ -852,7 +859,11 @@ def _notif_visible(user: User, n: Notificacion, es_sucursal: bool = False) -> bo
     # asignado: un login de sucursal no tiene ningún permiso que mirar (solo
     # Don Tino), y sin esta regla caía en la de precios y no veía que le
     # pidieron una foto. Si le sacan el local, deja de verlos.
-    if n.origen_tipo in ORIGENES_DEL_LOCAL:
+    # Lo mismo «abrieron el pedido del mes» y «volvieron a abrir tu pedido»
+    # (H-161, 16/12/2026): redexpres_avisos.destinatarios los manda solo a
+    # logins de locales, y caían en la regla de las Listas: el local no los
+    # veía nunca. Sin local asignado deja de verlos, como las fotos.
+    if n.origen_tipo in ORIGENES_DE_SUCURSAL:
         return es_sucursal
     # A quien pidió las fotos: el tablero pide poder editar el calendario.
     if n.origen_tipo == ORIGEN_COMPLETA:
@@ -966,7 +977,7 @@ async def _es_sucursal_si_hace_falta(db: AsyncSession, user: User, notifs) -> bo
     """Si la persona tiene un local asignado, preguntado solo si entre sus
     avisos hay alguno del local: la campanita se cuenta cada minuto y casi
     nadie los tiene."""
-    if user.is_superuser or not any(n.origen_tipo in ORIGENES_DEL_LOCAL for n in notifs):
+    if user.is_superuser or not any(n.origen_tipo in ORIGENES_DE_SUCURSAL for n in notifs):
         return False
     return (await db.execute(
         select(LocalAsignacion.id).where(LocalAsignacion.user_id == user.id).limit(1)
