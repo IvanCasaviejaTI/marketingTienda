@@ -20,6 +20,8 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 
 **Noche del 15/12** (rama `nocturno/2026-12-15`, informe enviado, PR #198; las tres en VERDE con Ramiro, solo front + un texto de la Guía, sin migraciones): 1) H-154 + H-158 (la agencia ve «Le toca al equipo», «Sumar archivos» destacado solo si faltó algo, el cuadro sube a la vista, el renglón que explica los dos botones; turno en es/en/pt también en Packaging; la ✕ al lado del título en el celular); 2) H-159 + H-160 + H-155 + H-156 (el comercial tiene Mi competencia arriba con `competenciaArriba`; aviso «Ta-Ta y El Dorado no tienen nada de Perfumería»; «Campañas de la última búsqueda (14/12)»; tarjetas con su alto; nada de 11 px en la página); 3) H-005 (soltar en Finalizado desde Esperando abre la revisión, desde otra columna pregunta; la Guía lo cuenta). Afuera: H-142 (qué cuenta como «falta» entre envíos) y renombrar «Suave/Media/Fuerte» (escala de Valentina). Menores que vio Ramiro: el aviso al desarchivar dice «Le avisamos a quien la hizo» y no avisa; la Guía dice «desde otra columna pregunta» y desde Archivado aprobada pasa directo.
 
+**Noche del 16/12** (rama `nocturno/2026-12-16`, propuesta de Sofía, tope de tres, falta el OK de Tomás): 1) H-161: los avisos de Mi pedido (mes abierto y pedido reabierto) le aparecen al local en la campanita y en el número; 2) H-162: en la Planilla el Estado y «Volver a abrir» a la vista, y una sola palabra («Volver a abrir» / «Pedido abierto de nuevo», no «desconfirmado»); 3) H-057 (parte del guardado): Mi pedido del local dice «Guardado» junto a lo que escribe. Reservas: H-163 (medida equivocada en la revisión; espera al PR #198 porque toca `VistaEntregas.tsx`) y H-003 + H-165 (cartel de /calendario del local y el mail cortado en Mi perfil).
+
 Nada en curso (15/12, antes de elegir la noche).
 
 **Puesta al día (16/12, Sofía, con `main` en a69166e3; 22 commits desde 77eaec82, casi todos de la oficina, pedidos de cambios, Clientes VIP y Mi competencia):**
@@ -92,7 +94,25 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Cómo repetirlo:** equipo en Redexpres → Planilla de pedidos → tocar un mes punteado → «Abrir el mes». Local de prueba (celular) → Avisos. Después: el local confirma, el equipo toca «Volver a abrir» en esa fila → el local recarga → Avisos.
 - **Evidencia:** ![H-161](recorridos/2026-12-16/H-161.jpg) (arriba lo que lee el equipo; abajo la campanita del local después de abrir el mes, reabrirle el pedido y pedirle una foto). Los dos avisos están guardados para el local (`redexpres_mes_abierto` y `redexpres_pedido_reabierto`, sin leer), pero la lista de avisos los filtra: `_notif_visible` en `backend/app/api/routes/watchlist.py` deja pasar los del local solo si están en `ORIGENES_DEL_LOCAL` (`backend/app/services/colocacion.py`), que tiene solo los de las fotos; los de Mi pedido caen en la regla final (`precios.listas`), que el local no tiene. Lo mismo para el número de la campanita.
 - **Idea de arreglo:** que los dos avisos de Mi pedido cuenten como avisos del local (igual que los de las fotos), con una prueba de que el local los ve.
-- **Visto:** 16/12 (Sofía)
+- **Visto:** 16/12 (Sofía) · 16/12 (Martina a ciegas, local en el celular, pedido reabierto: lo logró, 5/7 y 9 pasos, pero ningún aviso ni cartel le dijo que marketing se lo había reabierto; lo supo solo por la consigna)
+
+### H-162 · En la Planilla, «Estado» y «Volver a abrir» quedan fuera de la pantalla a la derecha, sin nada que diga que la tabla sigue
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo de Redexpres · **Dónde:** Planilla `/redexpres/planilla`, notebook 1366
+- **Qué ve una persona:** la tabla muestra Local, Ofertas, VDS y Bombas y se corta en «Sticker Carn…». No hay barra ni flecha que diga que sigue; la ruedita del mouse no la corre de costado. El estado de cada local («Confirmado») y el botón «Volver a abrir» están al final, detrás de 25 columnas; solo se ve que un local confirmó por el tilde verde al lado del nombre.
+- **Por qué importa:** para destrabar a un local que confirmó con un error (lo que pide el local, H-020) hay que saber que el botón existe y cómo llegar a él.
+- **Cómo repetirlo:** equipo en Redexpres → Planilla de pedidos → Diciembre con un pedido confirmado → buscar el local → mirar la fila.
+- **Evidencia:** ![H-162](recorridos/2026-12-16/H-162.jpg) (arriba lo que se ve; abajo la misma fila corrida hasta el final). Ya lo había anotado Lucía el 26/11 dentro de H-044 (captura 060).
+- **Idea de arreglo:** que la columna Estado quede fija a la derecha (como Local a la izquierda), o el estado al lado del nombre.
+- **Visto:** 26/11 (Lucía, dentro de H-044) · 16/12 (Sofía) · 16/12 (Martina a ciegas, equipo en notebook: con dificultad, 5/7, 8 pasos, 2 toques en vano y un desvío por «Editar planilla»; «Volver a abrir» apareció solo al correr la tabla a la derecha. Además, al tocarlo el aviso dice «Pedido desconfirmado» y el botón «Volver a abrir»: dos palabras para lo mismo; y las filas sin confirmar muestran 59 botones violeta «Confirmar pedido» en la columna Estado, captura 017 de Martina)
+
+### H-057 · Mi pedido: tres casilleros se llaman «cenefa»
+- **Gravedad:** 🟡 Desprolijo · **Quién:** local · **Dónde:** `/redexpres/mi-pedido`, celular
+- **Qué ve una persona:** «Cenefa Oferta x3», «Cenefas 3xA4 Preciazos», «Cenefas A4 Preciazos»; ¿«x3» es que vienen de a tres?
+- **Por qué importa:** el encargado pide «40 cenefas» y no sabe dónde ponerlo.
+- **Cómo repetirlo:** local → Mi pedido → Diciembre.
+- **Evidencia:** captura 044 de Martina.
+- **Procesos 26/11:** son cinco casilleros que dicen cenefa (Oferta x3, Valle del Sol, Supremo Hogar, 3xA4 Preciazos, A4 Preciazos), y «se guardan automáticamente» está solo abajo de todo, sin «Guardado» al lado de lo que se escribe (captura 070 de Martina) · proceso P40
+- **Visto:** 25/11 (Martina a ciegas) · 26/11 (amplía) · 16/12 (Martina a ciegas, local en el celular: dudó entre «Pinchos» (Ofertas) y «Pinchos Días Expres» (abajo, en Otros items); escribió 10 y no vio ningún «Guardado» junto a la casilla, solo el texto gris del final «se guardan automáticamente…»)
 
 ### H-154 · Agencia en el celular: «Sumar archivos» abre el cuadro fuera de la pantalla y parece que no hizo nada
 - **Gravedad:** 🟠 Traba (sube 15/12: Martina a ciegas se trabó ahí) · **Quién:** agencia · **Dónde:** Mi tablero `/entregas` → ficha de una tarjeta en «Esperando feedback», celular claro
@@ -313,15 +333,6 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Evidencia:** ![H-163](recorridos/2026-12-16/H-163.jpg) (arriba la agencia; abajo quien revisa).
 - **Idea de arreglo:** el mismo «No es de ninguna medida del pedido» junto a la imagen, en la revisión.
 - **Visto:** 16/12 (Sofía)
-
-### H-162 · En la Planilla, «Estado» y «Volver a abrir» quedan fuera de la pantalla a la derecha, sin nada que diga que la tabla sigue
-- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo de Redexpres · **Dónde:** Planilla `/redexpres/planilla`, notebook 1366
-- **Qué ve una persona:** la tabla muestra Local, Ofertas, VDS y Bombas y se corta en «Sticker Carn…». No hay barra ni flecha que diga que sigue; la ruedita del mouse no la corre de costado. El estado de cada local («Confirmado») y el botón «Volver a abrir» están al final, detrás de 25 columnas; solo se ve que un local confirmó por el tilde verde al lado del nombre.
-- **Por qué importa:** para destrabar a un local que confirmó con un error (lo que pide el local, H-020) hay que saber que el botón existe y cómo llegar a él.
-- **Cómo repetirlo:** equipo en Redexpres → Planilla de pedidos → Diciembre con un pedido confirmado → buscar el local → mirar la fila.
-- **Evidencia:** ![H-162](recorridos/2026-12-16/H-162.jpg) (arriba lo que se ve; abajo la misma fila corrida hasta el final). Ya lo había anotado Lucía el 26/11 dentro de H-044 (captura 060).
-- **Idea de arreglo:** que la columna Estado quede fija a la derecha (como Local a la izquierda), o el estado al lado del nombre.
-- **Visto:** 26/11 (Lucía, dentro de H-044) · 16/12 (Sofía)
 
 ### H-164 · En una notebook de 1366 toda la letra se achica al 80% y lo más chico queda en 8–10 px
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (notebooks de oficina), sobre todo en la Planilla y Mis tareas · **Dónde:** todas las pantallas con mouse, notebook 1366×768
@@ -700,15 +711,6 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Evidencia:** captura C/010 de la noche (Sofía).
 - **Procesos 26/11:** además «Olvidé mi contraseña» dice que la recuperación por mail no está activada (puede ser solo del entorno) · proceso P02
 - **Visto:** 25/11 · 26/11 (sigue) · 27/11 (sigue: «La recuperación por mail todavía no está activada», en el celular)
-
-### H-057 · Mi pedido: tres casilleros se llaman «cenefa»
-- **Gravedad:** 🟡 Desprolijo · **Quién:** local · **Dónde:** `/redexpres/mi-pedido`, celular
-- **Qué ve una persona:** «Cenefa Oferta x3», «Cenefas 3xA4 Preciazos», «Cenefas A4 Preciazos»; ¿«x3» es que vienen de a tres?
-- **Por qué importa:** el encargado pide «40 cenefas» y no sabe dónde ponerlo.
-- **Cómo repetirlo:** local → Mi pedido → Diciembre.
-- **Evidencia:** captura 044 de Martina.
-- **Procesos 26/11:** son cinco casilleros que dicen cenefa (Oferta x3, Valle del Sol, Supremo Hogar, 3xA4 Preciazos, A4 Preciazos), y «se guardan automáticamente» está solo abajo de todo, sin «Guardado» al lado de lo que se escribe (captura 070 de Martina) · proceso P40
-- **Visto:** 25/11 (Martina a ciegas) · 26/11 (amplía)
 
 ### H-067 · Finanzas muestra el total como «$-1.250»
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo, jefatura · **Dónde:** `/facturacion`, notebook y celular
