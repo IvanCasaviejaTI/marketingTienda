@@ -1,5 +1,6 @@
 empezo=2026-12-16T05:00Z
-latido=2026-12-16T05:58Z
-trabajado_min=58
+latido=2026-12-16T05:59Z
+trabajado_min=59
 quien=clara
-haciendo=Escribiendo el informe para Ivan
+haciendo=Informe enviado: noche terminada
+termino=2026-12-16T05:59Z
