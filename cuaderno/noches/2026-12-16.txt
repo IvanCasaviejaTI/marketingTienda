@@ -1,3 +1,5 @@
 empezo=2026-12-16T05:00Z
 latido=2026-12-16T05:01Z
-trabajado_min=0
+trabajado_min=8
+quien=sofia
+haciendo=Preparando la plataforma para el recorrido
