@@ -826,6 +826,10 @@
       "hojasAmarillas": "Hojas Amarillas"
     },
     "miPedido": {
+      "guardado": "Guardado",
+      "noSeGuardo": "No se guardó",
+      "reintentar": "Reintentar",
+      "revisaLaCantidad": "No se guardó: revisá la cantidad",
       "title": "Mi pedido",
       "subtitle": "Cargá las cantidades de material que vas a necesitar este mes para tu sucursal.",
       "noLocalAssigned": "Todavía no tenés una sucursal asignada. Hablá con Valentina para que te la asigne.",

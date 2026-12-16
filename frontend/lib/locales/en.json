@@ -826,6 +826,10 @@
       "hojasAmarillas": "Yellow sheets"
     },
     "miPedido": {
+      "guardado": "Saved",
+      "noSeGuardo": "Not saved",
+      "reintentar": "Retry",
+      "revisaLaCantidad": "Not saved: check the quantity",
       "title": "My order",
       "subtitle": "Enter the quantities of material your store needs this month.",
       "noLocalAssigned": "You don't have a store assigned yet. Ask Valentina to assign you one.",
