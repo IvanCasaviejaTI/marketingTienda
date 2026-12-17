@@ -15,7 +15,7 @@ import { es } from "date-fns/locale";
 const STATUS_CONFIG = {
   pending: { label: "En espera",   color: "text-slate-400",   bg: "bg-slate-100",   icon: <Clock      size={12} /> },
   running: { label: "Generando…",  color: "text-blue-600",    bg: "bg-blue-50",     icon: <Loader2    size={12} className="animate-spin" /> },
-  preview: { label: "Esperando confirmación", color: "text-amber-600", bg: "bg-amber-50", icon: <Clock size={12} /> },
+  preview: { label: "Esperando confirmación", color: "text-amber-700", bg: "bg-amber-50", icon: <Clock size={12} /> },
   done:    { label: "Listo",       color: "text-emerald-600", bg: "bg-emerald-50",  icon: <CheckCircle2 size={12} /> },
   error:   { label: "Error",       color: "text-red-600",     bg: "bg-red-50",      icon: <AlertCircle size={12} /> },
 };
@@ -254,7 +254,7 @@ export default function JobsPage() {
                         {t("cenefas.historial.problemas")}: {job.error_count}
                       </button>
                     ) : (
-                      <span className="text-slate-400 dark:text-slate-500">{t("cenefas.historial.problemas")}: 0</span>
+                      <span className="text-slate-500 dark:text-slate-400">{t("cenefas.historial.problemas")}: 0</span>
                     )}
                   </div>
                   {job.status === "done" && (

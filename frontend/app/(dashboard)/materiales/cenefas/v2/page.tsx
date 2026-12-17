@@ -217,8 +217,11 @@ export default function EditorPage() {
 
   if (!allowed) return null;
 
+  // El margen negativo tapa el padding del <main> del layout (px-3 / sm:px-5 /
+  // lg:px-6): con -m-8 fijo, en el celular el editor se salía 20 px por lado
+  // (Ramiro, 17/12/2026). La notebook (lg) queda con el -m-8 de siempre.
   return (
-    <div className="flex flex-col h-[calc(100vh-2rem)] -m-8 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-card bg-white dark:bg-slate-900">
+    <div className="flex flex-col h-[calc(100vh-2rem)] -m-3 sm:-m-5 lg:-m-8 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-card bg-white dark:bg-slate-900">
 
       {/* Modal de referencia de variables */}
       {varModalOpen && (
