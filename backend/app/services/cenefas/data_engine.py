@@ -224,9 +224,21 @@ def process_row(
         valor = celda(campo)
         internos[campo] = "" if valor is None else str(valor).strip()
 
-    # -- Vigencia: la fila gana, el campo global es el fallback -----------
-    if not result["vigencia"]:
-        result["vigencia"] = vigencia
+    # -- Vigencia: lo escrito en la pantalla gana -------------------------
+    # Hasta el 17/12/2026 ganaba la fila y lo escrito era solo el respaldo:
+    # una persona escribió «Del 18 al 24/12» y las cenefas salieron con
+    # «Válido del 24.8 al 27.9», que traía la plantilla de ejemplo (H-167).
+    # Lo escrito es lo último que decidió la persona para ESTA tanda, así que
+    # va en todas las filas. Vacío (el campo no es obligatorio, Ivan 26/11)
+    # sigue valiendo la de cada fila. La del Excel que se tapa queda en
+    # `vigenciaExcel` para que la revisión previa lo avise; no es una variable
+    # de la plantilla y no se imprime.
+    escrita = (vigencia or "").strip()
+    if escrita:
+        de_la_fila = result["vigencia"]
+        if de_la_fila and de_la_fila != escrita:
+            result["vigenciaExcel"] = de_la_fila
+        result["vigencia"] = escrita
 
     # -- Legales ----------------------------------------------------------
     # El texto OPCIONAL solo se sustituye si la persona lo habilitó: muchas

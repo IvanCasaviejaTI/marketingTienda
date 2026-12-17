@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { cenefasV2Api } from "@/lib/api";
 import { useSuperuserGuard } from "@/hooks/useSuperuserGuard";
 import type { CenefaJob, CenefaJobIssue } from "@/types/cenefas";
@@ -17,7 +18,7 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 const STATUS_CONFIG = {
   pending: { label: "En espera",   color: "text-slate-400",   bg: "bg-slate-100",   icon: <Clock      size={12} /> },
   running: { label: "Generando…",  color: "text-blue-600",    bg: "bg-blue-50",     icon: <Loader2    size={12} className="animate-spin" /> },
-  preview: { label: "Esperando confirmación", color: "text-amber-600", bg: "bg-amber-50", icon: <Clock size={12} /> },
+  preview: { label: "Esperando confirmación", color: "text-amber-700", bg: "bg-amber-50", icon: <Clock size={12} /> },
   done:    { label: "Listo",       color: "text-emerald-600", bg: "bg-emerald-50",  icon: <CheckCircle2 size={12} /> },
   error:   { label: "Error",       color: "text-red-600",     bg: "bg-red-50",      icon: <AlertCircle size={12} /> },
 };
@@ -50,6 +51,7 @@ export default function JobsPage() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const dlRef   = useRef<HTMLAnchorElement>(null);
+  const { t } = useTranslation();
 
   useEffect(() => {
     loadJobs();
@@ -191,7 +193,8 @@ export default function JobsPage() {
 
       <div className="flex items-center gap-3">
         <a href="/materiales/cenefas/v2/generar"
-          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors">
+          aria-label="Volver"
+          className="shrink-0 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors">
           <ChevronLeft size={18} />
         </a>
         <div>
@@ -199,7 +202,8 @@ export default function JobsPage() {
           <p className="text-sm text-slate-500 dark:text-slate-400">Últimos 20 trabajos generados · El archivo de cada corrida se borra a las 24 horas: bajalo antes si lo necesitás</p>
         </div>
         <button onClick={loadJobs}
-          className="ml-auto p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+          aria-label="Actualizar"
+          className="ml-auto shrink-0 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
           title="Actualizar">
           <RefreshCw size={15} />
         </button>
@@ -223,11 +227,66 @@ export default function JobsPage() {
             </a>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* En el celular, una tarjeta por corrida: la tabla de seis columnas
+              no entraba y «Descargar» quedaba fuera de la pantalla (H-138,
+              17/12/2026). Mismos datos y mismo botón que la tabla. */}
+          <ul className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {jobs.map((job) => {
+              const st     = STATUS_CONFIG[job.status] ?? STATUS_CONFIG.error;
+              const active = job.status === "pending" || job.status === "running";
+              const hasIssues = job.error_count > 0;
+              return (
+                <li key={job.id} className="p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-slate-500 dark:text-slate-400">{fDate(job.created_at)}</span>
+                    <span className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full ${st.bg} ${st.color}`}>
+                      {st.icon} {st.label}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-4 text-sm text-slate-600 dark:text-slate-400">
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">
+                      {FORMAT_LABELS[job.format] ?? job.format.toUpperCase()}
+                    </span>
+                    <span>{job.row_count ?? "—"} filas</span>
+                    {hasIssues ? (
+                      <button
+                        onClick={() => handleOpenDetail(job)}
+                        disabled={loadingDetail}
+                        className="min-h-[44px] inline-flex items-center gap-1 text-amber-600 font-semibold hover:underline disabled:opacity-50"
+                      >
+                        {loadingDetail ? <Loader2 size={11} className="animate-spin" /> : <AlertCircle size={11} />}
+                        {t("cenefas.historial.problemas")}: {job.error_count}
+                      </button>
+                    ) : (
+                      <span className="text-slate-500 dark:text-slate-400">{t("cenefas.historial.problemas")}: 0</span>
+                    )}
+                  </div>
+                  {job.status === "done" && (
+                    <button
+                      onClick={() => handleDownload(job)}
+                      disabled={downloading === job.id}
+                      className="btn-primary w-full min-h-[44px] disabled:opacity-50"
+                    >
+                      {downloading === job.id
+                        ? <Loader2 size={14} className="animate-spin" />
+                        : <Download size={14} />
+                      }
+                      {t("cenefas.historial.descargar")}
+                    </button>
+                  )}
+                  {active && (
+                    <p className="text-xs text-slate-400 dark:text-slate-500">procesando…</p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden sm:block overflow-x-auto">
           <table className="w-full min-w-[520px]">
             <thead>
               <tr className="border-b border-slate-100 dark:border-slate-800">
-                {["Fecha", "Formato", "Estado", "Filas", "Issues", ""].map((h) => (
+                {["Fecha", "Formato", "Estado", "Filas", t("cenefas.historial.problemas"), ""].map((h) => (
                   <th key={h} className="table-th">{h}</th>
                 ))}
               </tr>
@@ -281,7 +340,7 @@ export default function JobsPage() {
                             ? <Loader2 size={12} className="animate-spin" />
                             : <Download size={12} />
                           }
-                          Descargar
+                          {t("cenefas.historial.descargar")}
                         </button>
                       )}
                       {active && (
@@ -294,6 +353,7 @@ export default function JobsPage() {
             </tbody>
           </table>
           </div>
+          </>
         )}
       </div>
 

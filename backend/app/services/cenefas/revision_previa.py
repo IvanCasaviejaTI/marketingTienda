@@ -278,6 +278,24 @@ def revisar(
             "sugerencia": 'Si es una mecánica (2x1) está bien; si no, dejá solo el número.',
         })
 
+    # ── 5. La vigencia escrita tapó la del Excel ─────────────────────────
+    # Lo escrito en la pantalla gana (H-167, 17/12/2026; ver process_row). Si
+    # el Excel traía otra, se dice: puede ser justo lo que la persona quería
+    # (la plantilla de ejemplo trae una vieja) o puede que se haya olvidado
+    # el campo lleno de una tanda anterior. Va primero entre los «medio»: es
+    # la consecuencia directa de lo que la persona acaba de escribir, y al
+    # final de la fila quedaba noveno de diez, detrás de nueve «Siguiente».
+    tapadas = [str(p["vigenciaExcel"]) for p in productos if p.get("vigenciaExcel")]
+    if tapadas:
+        hallazgos.insert(0, {
+            "nivel":      "medio",
+            "tipo":       "vigencia_escrita",
+            "titulo":     f"Se usa la vigencia que escribiste en las {n} cenefas",
+            "detalle":    f"{len(tapadas)} de {n} filas traían otra en el Excel, "
+                          f"por ejemplo «{tapadas[0]}».",
+            "sugerencia": "Si querés la del Excel, volvé y dejá la vigencia vacía.",
+        })
+
     # Primero lo grave.
     orden = {"alto": 0, "medio": 1, "info": 2}
     hallazgos.sort(key=lambda h: orden.get(h["nivel"], 9))
