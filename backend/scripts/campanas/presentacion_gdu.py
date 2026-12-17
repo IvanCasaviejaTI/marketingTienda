@@ -15,26 +15,33 @@ plataforma, pero en una PPT… que solo lo mande los lunes».
 - Una campaña, una lámina: lo que es la misma campaña va junto aunque cada cadena suba su propio
   recorte del banner o la promo esté en un banner y en unas bases (juntar: la misma imagen, el mismo
   texto, la misma lectura de Valentina, el mismo destino del link o la misma colección, el mismo nombre
-  de banner, productos en común, el banner y las únicas bases que lo nombran, o el catálogo de una cadena
-  con el banner de esa cadena de las mismas fechas; nunca con fechas que no coinciden, ni por un nombre que
-  no dice nada como «catalogo», ni lo que lleva a lugares distintos). Arriba, las cadenas donde está; en
-  «Dónde está», el lugar en cada una.
+  de banner, productos en común, el banner y las únicas bases de su cadena que lo nombran (con un nombre
+  que diga cuál es: «Visa» sola, no), o el catálogo de una cadena con el banner de esa cadena de las mismas
+  fechas; nunca con fechas que no coinciden, ni por un nombre que no dice nada como «catalogo», ni lo que
+  lleva a lugares distintos). Arriba, las cadenas donde está; en «Dónde está», el lugar en cada una (y el
+  catálogo que se le sumó, con su nombre, si no es el de la campaña: si se juntó mal, se ve).
 - El orden: primero lo que está en las tres cadenas, después lo que está en dos y lo de cada una sola
   (Disco, Devoto, Géant), cada parte con su índice (si no entra en una lámina, sigue en otra; la parte de
   una o dos campañas va directo, con la parte en la cabecera), y en cada parte la más fuerte primero.
   Antes, la tapa, el resumen de la semana (cuántas por cadena, qué arrancó y qué terminó en la semana) y
-  lo que más se destaca (las de fuerza media o fuerte y las que terminan en los próximos 7 días).
+  lo que más se destaca (las de fuerza media o fuerte y las que terminan en los próximos 7 días); sin nada
+  con qué comparar, el resumen del día y lo que más se destaca van en una sola lámina, si entran.
 - La semana: la reunión es semanal, así que «arrancó», «terminó» y la insignia «Nueva» son contra la
-  corrida de hace una semana (el lunes anterior) o la del día más cercano a esa fecha en el que se leyó
-  GDU, del historial ($S/historial, lo baja plataforma_campanas.py). Si no está la de hace una semana (o
-  no leyó GDU), la lámina lo dice y usa la que haya; la cadena que ese día no se leyó, «no se pudo
-  comparar». Sin historial, la corrida anterior del día.
+  corrida de hace una semana (el lunes anterior) o, cerca de esa fecha, la del día en el que se leyeron
+  las tres de GDU (o alguna), del historial ($S/historial, lo baja plataforma_campanas.py); si no es la de
+  hace una semana, la lámina lo dice y las listas dicen desde cuándo. Se compara cada cadena con lo suyo:
+  lo que GDU extiende de una cadena a otra también arrancó, en esa («Disco y Devoto · Juguetes», la
+  insignia «Nueva en Disco y Devoto»), y lo que se fue de una cadena terminó en esa. La cadena que ese día
+  no se leyó, «no se pudo comparar»; la que no se pudo leer hoy, «no se pudo leer hoy». Sin historial, la
+  corrida anterior del día.
 - Para proyectar: los datos en 18 pt, el título en 28, los productos en 16 (a lo sumo 4; el precio de
   antes en 15 y el descuento en 16) y el banner lo más grande que entra. Los muy anchos (casi todos los de
   GDU) van arriba, a lo ancho; los medianos con productos, arriba a la izquierda con los productos abajo
-  en dos columnas; los demás, al costado. Sin imagen (unas bases, un catálogo), la tarjeta grande con la
-  cifra de la oferta («Sin imagen»). Las fechas de otro año llevan el año. Las imágenes van en JPEG de
-  hasta 1280 px: si el archivo pasa de 15 MB, se rehace más liviano.
+  en dos columnas; los demás, al costado. El catálogo sin banner, con su tapa (se baja del CDN de GDU).
+  Sin imagen (unas bases), la tarjeta grande con la cifra de la oferta («Sin imagen»). Las fechas de otro
+  año llevan el año. En las listas del resumen, el título en dos renglones si entra toda la lista y su
+  dato en 16. Las imágenes van en JPEG de hasta 1280 px: si el archivo pasa de 15 MB, se rehace más
+  liviano. Los links, con los espacios escapados.
 - Los textos que no entran se cortan con «…» (el texto entero queda en las notas de la lámina): el título
   largo sigue en «Detalle» desde donde se cortó, y al nombre de un producto se le saca lo del medio (lo
   que lo distingue de los otros está al final). En el índice y en las listas, el nombre sin «(lleva a: …)».
@@ -59,6 +66,8 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
+import importlib.util
 import io
 import json
 import math
@@ -135,6 +144,13 @@ def limpio(texto) -> str:
     return _NO_VAN.sub("", texto if isinstance(texto, str) else str(texto or ""))
 
 
+def url_para_link(url) -> str:
+    """El link de un botón o de un texto, con los espacios (y lo demás que no va en una URL) escapados: Géant
+    publica «…utmi_pc=mujer -textil_b4» y algún visor no abre un link con un espacio. Lo que ya viene escapado
+    («%20») queda igual; en las notas va el link tal cual."""
+    return urllib.parse.quote(limpio(url).strip(), safe=":/?#[]@!$&'()*+,;=%~")
+
+
 def sin_caracteres_rotos(x):
     """Lo mismo, con los textos sacados de esos caracteres (en todo el árbol: dicts, listas y textos)."""
     if isinstance(x, str):
@@ -166,6 +182,23 @@ _OTRAS = {"…": 1000, "–": 556, "—": 1000, "«": 556, "»": 556, "·": 278,
           "×": 584, "’": 222, "‘": 222, "“": 333, "”": 333, "•": 350, "ª": 370, "º": 365, "›": 333, "‹": 333}
 HOLGURA = 0.97  # un poco de aire: mejor que sobre lugar a que el texto se pase del cuadro
 ROUNDED = 1.05  # Arial Rounded MT Bold es un poco más ancha que Arial en negrita
+
+
+def _reglas_de_medicion():
+    """Las reglas de medición de las cenefas (app/services/cenefas/reglas_medicion.py, que lee el único
+    archivo donde viven: app/data/reglas_de_medicion.json). El alto de un renglón es la misma regla de
+    PowerPoint, y test_factor_voladita.py no deja escribirla a mano. Se carga el archivo del módulo y no el
+    paquete: el paquete trae el motor de cenefas entero (sqlalchemy, la configuración de la app), que el
+    venv de la rutina no tiene."""
+    ruta = BACKEND / "app" / "services" / "cenefas" / "reglas_medicion.py"
+    spec = importlib.util.spec_from_file_location("_reglas_de_medicion_gdu", ruta)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo.REGLAS
+
+
+# Cuánto ocupa de alto un renglón, en múltiplos del tamaño de la letra (el interlineado de PowerPoint).
+ALTO_DE_LINEA = _reglas_de_medicion().alto_de_linea
 
 
 def _letra(ch: str, tabla: dict[str, int], negrita: bool) -> int:
@@ -231,6 +264,12 @@ def recortar(texto: str, ancho: float, tam: float, max_lineas: int, negrita: boo
     while ultima and ancho_pt(ultima + "…", tam, negrita, factor) > limite:
         ultima = ultima.rsplit(" ", 1)[0] if " " in ultima else ultima[:-1]
     ultima = re.sub(r"[\s,;:.–-]+$", "", ultima)
+    # Que no corte en una palabra que no dice nada («15% de…», «30% de descuento los…»): el corte queda en
+    # la última que sí («15%…»), y lo que sigue, en el resto (recortar_y_resto).
+    palabras = ultima.split(" ")
+    while len(palabras) > 1 and _norm(palabras[-1]) in VACIAS:
+        palabras.pop()
+    ultima = re.sub(r"[\s,;:.–-]+$", "", " ".join(palabras))
     return "\n".join(partes[:max_lineas - 1] + [ultima + "…"]), max_lineas
 
 
@@ -280,7 +319,7 @@ def entra(texto: str, ancho: float, tam: float, negrita: bool = False) -> bool:
 
 def alto_linea(tam: float) -> float:
     """La altura de una línea (en pulgadas) con el interlineado fijo que se usa en todo el mazo."""
-    return tam * 1.2 / 72
+    return tam * ALTO_DE_LINEA / 72
 
 
 # --------------------------------------------------------------------------- lo que muestra la plataforma
@@ -297,6 +336,8 @@ ETIQUETA = re.compile(r"^\[([^\]]{1,30})\]\s*")
 # «(lleva a: /product/cerveza-…)», «(lleva a: https://…)»: una ruta o una URL, no un nombre.
 LLEVA_A_RUTA = re.compile(r"\s*\(lleva a:\s*(?:/|https?://|www\.)[^)]*\)", re.I)
 LLEVA_A = re.compile(r"\(lleva a:\s*([^)]*)\)", re.I)
+# «Catálogo «Catálogo de Fidelidad»»: GDU ya le puso «Catálogo» al nombre; el título es «Catálogo de Fidelidad».
+CATALOGO_DOBLE = re.compile(r"^Cat[aá]logo\s+«\s*(Cat[aá]logo\b[^»]*?)\s*»$", re.I)
 
 
 def _gritado(texto: str) -> bool:
@@ -314,7 +355,7 @@ def _titulo_y_detalle(promo: str, cortar: bool = True) -> tuple[str, str | None,
     etiqueta = None
     if (m := ETIQUETA.match(texto)):
         etiqueta, texto = m.group(1).strip(), texto[m.end():]
-    texto = LLEVA_A_RUTA.sub("", texto).strip()
+    texto = CATALOGO_DOBLE.sub(r"\1", LLEVA_A_RUTA.sub("", texto).strip())
     detalle = ""
     if len(texto) > LARGO_TITULO:
         dos = texto.find(":")
@@ -356,12 +397,14 @@ def titulo_corto(titulo: str) -> str:
 
 
 # Lo que va antes de un mínimo de compra: «mínimo de compra: $600», «compra mínima de», «compras mayores a»,
-# «superiores o iguales a», «que superen los», «compras desde», «a partir de», «por cada compra de»…
+# «superiores o iguales a», «que superen los», «compras desde», «compras web a partir de», «por cada compra
+# de»… «A partir de» solo si habla de la compra (o de lo que se gasta): «Canastas navideñas a partir de
+# $ 990» es el precio, la oferta.
 _MINIMO = re.compile(
     r"(m[ií]nim[oa]s?(\s+de(\s+compras?)?)?|compras?\s+m[ií]nimas?(\s+de)?"
     r"|(mayor|superior)(es)?(\s+o\s+iguales?)?\s+(a|de)(\s+los)?|iguales?\s+o\s+(mayor|superior)(es)?\s+(a|de)(\s+los)?"
-    r"|(que\s+)?super(en|e|ando)(\s+los)?|compras?\s+desde|a\s+partir\s+de|m[aá]s\s+de"
-    r"|por\s+cada\s+compra(\s+de)?|por\s+compras?\s+de)\s*:?\s*$", re.I)
+    r"|(que\s+)?super(en|e|ando)(\s+los)?|compras?\s+desde|(compras?|gast\w*)(\s+\S+){0,3}?\s+a\s+partir\s+de"
+    r"|m[aá]s\s+de|por\s+cada\s+compra(\s+de)?|por\s+compras?\s+de)\s*:?\s*$", re.I)
 # Y lo que va después: «$ 1.000 o más», «$ 1.000 en adelante».
 _MINIMO_DESPUES = re.compile(r"^\s*(o\s+m[aá]s|en\s+adelante|o\s+superiores?)\b", re.I)
 
@@ -389,13 +432,14 @@ def cifra_de(*textos: str) -> str | None:
 
 def donde_dicho(posicion: str, junto: bool = False) -> str:
     """«Carrusel principal 1/8; Banner de portada 3» → «Carrusel principal, lugar 1 de 8 · Banner de portada 3».
-    `junto` (cuando va al lado de otras cadenas): «… lugar 1 de 8 y banner de portada 3», para que el
-    « · » quede solo entre cadena y cadena."""
+    `junto` (cuando va al lado de otras cadenas): «… lugar 1 de 8 y banner de portada 3» (con tres: «…, … y
+    …»), para que el « · » quede solo entre cadena y cadena."""
     partes = [re.sub(r"^(.*?)\s+(\d+)/(\d+)$", r"\1, lugar \2 de \3", p.strip())
               for p in (posicion or "").split(";") if p.strip()]
-    if not junto:
+    if not junto or len(partes) < 2:
         return " · ".join(partes)
-    return " y ".join(p if i == 0 else p[:1].lower() + p[1:] for i, p in enumerate(partes))
+    partes = [p if i == 0 else p[:1].lower() + p[1:] for i, p in enumerate(partes)]
+    return ", ".join(partes[:-1]) + " y " + partes[-1]
 
 
 def seccion_dicha(s: str) -> str:
@@ -550,6 +594,12 @@ def _palabras_del_nombre(f: dict) -> set[str]:
     return _palabras(nombre_de(f.get("promo"))) - GENERICOS
 
 
+def _dice_cual(palabras: set[str]) -> bool:
+    """Si esas palabras del nombre alcanzan para reconocer la campaña: dos o más, o una de cinco letras o
+    más («Mastercard» sí; «Visa», «OCA» o «Día» solas, no: las nombran promos distintas)."""
+    return bool(palabras) and (len(palabras) > 1 or len(next(iter(palabras))) >= 5)
+
+
 def _lleva_a(f: dict) -> str:
     """El nombre de a dónde lleva («Mercado de Carnes»), si no es una ruta."""
     m = LLEVA_A.search(str(f.get("promo") or ""))
@@ -633,6 +683,33 @@ def _con_catalogo(f: dict) -> bool:
     return "catálogo" in (f.get("origen") or "").lower()
 
 
+def nombre_del_catalogo(f: dict) -> str:
+    """«Compartí el sabor de las fiestas» de «Catálogo «Compartí el sabor de las fiestas»»."""
+    promo = str(f.get("promo") or "")
+    if (m := re.search(r"«([^»]+)»", promo)):
+        return " ".join(m.group(1).split())
+    return re.sub(r"^Cat[aá]logo\s*", "", titulo_de(promo)[0]).strip()
+
+
+def clave_de_tapa(f: dict) -> str:
+    """La tapa de un catálogo: la imagen que trae la fila (en el CDN de GDU), que no tiene huella porque no
+    es un banner de la portada y la plataforma no la guarda. Una clave por su URL, para bajarla y ponerla en
+    la lámina («Catálogo de Fidelidad» y «Puntaje Extra» salían con el recuadro vacío). "" si no tiene."""
+    if not es_catalogo(f) or HUELLA.match(f.get("imagen_hash") or ""):
+        return ""
+    url = str(f.get("imagen") or "")
+    partes = urllib.parse.urlsplit(url)
+    if partes.scheme != "https" or partes.hostname not in HOSTS_DE_IMAGENES:
+        return ""
+    return "tapa-" + hashlib.sha1(url.encode("utf-8")).hexdigest()
+
+
+def clave_de_imagen(f: dict) -> str:
+    """La imagen de la fila: su huella (un banner) o la clave de la tapa (un catálogo). "" si no tiene."""
+    h = f.get("imagen_hash") or ""
+    return h if HUELLA.match(h) else clave_de_tapa(f)
+
+
 def juntar(filas: list[dict], lecturas: dict | None = None) -> list[list[int]]:
     """Qué filas son la misma campaña: grupos de índices de `filas`, en el orden de la primera de cada uno.
     Se juntan (de más a menos seguro): la misma imagen; el mismo texto o la misma lectura de Valentina (si
@@ -640,9 +717,11 @@ def juntar(filas: list[dict], lecturas: dict | None = None) -> list[list[int]]:
     GDU dicen «catalogo»); el mismo destino (la colección GR_COL, el catálogo, la ruta en el sitio); el mismo
     nombre de banner (y, si los dos dicen a dónde llevan, el mismo); productos en común (3 o más, la mitad
     de los de la más chica, y una palabra del nombre en común); un banner con las únicas bases o el único
-    catálogo que lo nombran; y el catálogo de una cadena con el único banner de esa cadena de las mismas
-    fechas exactas, si lo dice el banner (lo que leyó Valentina) o si en las otras cadenas la corrida ya le
-    sumó su catálogo. Todo menos la misma imagen, solo si las fechas coinciden (o una no las tiene)."""
+    catálogo de su cadena que lo nombran (si el nombre dice cuál es); y el catálogo de una cadena con el
+    único banner de esa cadena de las mismas fechas exactas, si lo dice el banner (lo que leyó Valentina) o
+    si en las otras cadenas la corrida ya le sumó su catálogo (esto último no prueba que sea ESE catálogo:
+    la lámina lo nombra en «Dónde está»). Todo menos la misma imagen, solo si las fechas coinciden (o una
+    no las tiene)."""
     lecturas = lecturas or {}
     n = len(filas)
     g = _Grupos(filas)
@@ -683,10 +762,7 @@ def juntar(filas: list[dict], lecturas: dict | None = None) -> list[list[int]]:
         return {t} if len(t) >= 8 and (_palabras(t) - GENERICOS) else set()
 
     def nombre(f):
-        if not es_banner(f):
-            return set()
-        pal = _palabras_del_nombre(f)
-        if not pal or (len(pal) == 1 and len(next(iter(pal))) < 5):
+        if not es_banner(f) or not _dice_cual(_palabras_del_nombre(f)):
             return set()
         return {_norm(nombre_de(f.get("promo")))}
 
@@ -703,12 +779,17 @@ def juntar(filas: list[dict], lecturas: dict | None = None) -> list[list[int]]:
             comunes = len(a & b)
             if comunes >= 3 and comunes * 2 >= min(len(a), len(b)) and pals[i] & pals[j]:
                 g.unir(i, j)
-    # 7. Un banner y las bases (o el catálogo) de la misma promo: las únicas que lo nombran en su título.
+    # 7. Un banner y las bases (o el catálogo) de la misma promo: las únicas que lo nombran en su título, que
+    #    sean de la cadena del banner (o estén con las de esa cadena: las mismas bases en las tres) y con un
+    #    nombre que diga cuál es. Un «[Banner] Mastercard» de Disco no va con unas bases solo de Géant, ni un
+    #    «[Banner] Visa» con «Envío gratis con Santander HiperMás Visa»: «Visa» sola la nombran promos distintas.
     titulos = [_palabras(titulo_de(f.get("promo") or "")[0]) for f in filas]
     for i, f in enumerate(filas):
-        if not es_banner(f) or not pals[i]:
+        if not es_banner(f) or not _dice_cual(pals[i]):
             continue
         candidatos = {g.raiz(j) for j, b in enumerate(filas) if not es_banner(b) and pals[i] <= titulos[j]}
+        candidatos = {r for r in candidatos
+                      if any(filas[k].get("cadena") == f.get("cadena") for k in range(n) if g.raiz(k) == r)}
         if len(candidatos) == 1:
             g.unir(i, candidatos.pop())
     # 8. El catálogo de una cadena y el banner de la misma campaña en esa cadena, cuando el nombre no los
@@ -763,14 +844,18 @@ def _fecha_de(d: dict) -> dt.date | None:
         return None
 
 
+VENTANA = 3  # días alrededor de hace una semana en los que un día con las tres leídas gana al más cercano
+
+
 def comparacion(datos: dict, historial: list[dict] | None) -> dict:
     """Contra qué corrida se compara: {como: «semana» | «dia» | None, ref (el día), fecha, objetivo (hace
     siete días), exacta (si es la de hace siete días), dias (los del historial después de ref, para saber
     cuándo apareció o se fue cada una), sin_comparar (las cadenas de GDU que no se leyeron ese día: lo suyo
-    no se compara), descartada (la de hace siete días está pero no leyó GDU)}. Del historial, la del día más
-    cercano a hace una semana en el que se leyeron las tres; si no hay, en el que se leyó alguna. Un día que
-    no leyó ninguna (las tres en error, o vacío o roto) no sirve. Sin historial, la corrida anterior del día
-    (comparado_con)."""
+    no se compara), descartada (la de hace siete días está pero no leyó GDU)}. Del historial: hasta VENTANA
+    días de hace una semana, el más cercano en el que se leyeron las tres y, si no hay, el más cercano en el
+    que se leyó alguna (con el 14/12 sin Géant y el 07/12 completo, el 14/12: mejor Disco y Devoto contra
+    hace una semana que las tres contra hace dos); más lejos, el más cercano. Un día que no leyó ninguna (las
+    tres en error, o vacío o roto) no sirve. Sin historial, la corrida anterior del día (comparado_con)."""
     hoy = dt.date.fromisoformat(datos["fecha"])
     objetivo = hoy - dt.timedelta(days=7)
     por_fecha: dict[dt.date, dict] = {}
@@ -783,8 +868,10 @@ def comparacion(datos: dict, historial: list[dict] | None) -> dict:
     base = {"hoy": hoy.isoformat(), "objetivo": objetivo.isoformat(), "exacta": False, "dias": [], "ref": None,
             "fecha": None, "sin_comparar": [], "descartada": objetivo in por_fecha and objetivo not in completas}
     if sirven:
-        elegir = completas or sirven
-        f = min(elegir, key=lambda x: (abs((x - objetivo).days), x))
+        def preferencia(x):
+            lejos = abs((x - objetivo).days)
+            return (lejos > VENTANA, lejos if lejos > VENTANA else 0, x not in completas, lejos, x)
+        f = min(sirven, key=preferencia)
         return {**base, "como": "semana", "ref": sirven[f], "fecha": f.isoformat(), "exacta": f == objetivo,
                 "dias": [sirven[x] for x in sorted(sirven) if x > f],
                 "sin_comparar": [c for c in GDU if c not in leidas[f]]}
@@ -814,30 +901,35 @@ def gdu_leidas(dia: dict) -> set[str]:
     return con_filas if bien is None else con_filas & bien
 
 
-def _marcas(f: dict) -> set[str]:
-    """Cómo se reconoce una fila otro día: su clave, su imagen y, en un banner, su nombre en esa cadena
-    (si la corrida cambió un detalle del texto, la clave cambia pero la campaña es la misma)."""
-    out = {"c:" + str(f.get("clave") or "")}
+def _marcas(f: dict) -> set[tuple[str, str]]:
+    """Cómo se reconoce una fila otro día, EN SU CADENA: su clave, su imagen y, en un banner, su nombre (si
+    la corrida cambió un detalle del texto, la clave cambia pero la campaña es la misma). Cada marca va con
+    la cadena: que Géant ya tuviera el banner de Juguetes no hace vieja la campaña que llegó a Disco en la
+    semana (GDU extiende una promo de una cadena a otra, y eso también arrancó)."""
+    cadena = f.get("cadena")
+    out = {(cadena, "c:" + str(f.get("clave") or ""))}
     if HUELLA.match(f.get("imagen_hash") or ""):
-        out.add("h:" + f["imagen_hash"])
-    pal = _palabras_del_nombre(f)
-    if es_banner(f) and pal and (len(pal) > 1 or len(next(iter(pal))) >= 5):
-        out.add(f"n:{f.get('cadena')}:{_norm(nombre_de(f.get('promo')))}")
+        out.add((cadena, "h:" + f["imagen_hash"]))
+    if es_banner(f) and _dice_cual(_palabras_del_nombre(f)):
+        out.add((cadena, "n:" + _norm(nombre_de(f.get("promo")))))
     return out
 
 
+def _todas_las_marcas(filas: list[dict]) -> set[tuple[str, str]]:
+    return set().union(*(_marcas(f) for f in filas)) if filas else set()
+
+
 def estado_en_la_semana(comp: dict, datos: dict):
-    """Una función fila → «nueva» (no estaba en la corrida contra la que se compara), «estaba» o None (no
-    se sabe: su cadena no se pudo leer ese día, o no hay contra qué comparar)."""
+    """Una función fila → «nueva» (en su cadena no estaba en la corrida contra la que se compara), «estaba»
+    o None (no se sabe: su cadena no se pudo leer ese día, o no hay contra qué comparar)."""
     sin = set(comp.get("sin_comparar") or [])
     if comp["como"] == "semana":
-        filas_ref = filas_de_gdu(comp["ref"])
-        vistas = set().union(*(_marcas(f) for f in filas_ref)) if filas_ref else set()
+        vistas = _todas_las_marcas(filas_de_gdu(comp["ref"]))
 
         def estado(f):
-            if _marcas(f) & vistas:
-                return "estaba"
-            return None if f.get("cadena") in sin else "nueva"
+            if f.get("cadena") in sin:
+                return None
+            return "estaba" if _marcas(f) & vistas else "nueva"
         return estado
     if comp["como"] == "dia":
         nuevas = set(datos.get("nuevas_hoy") or [])
@@ -850,8 +942,8 @@ def estado_en_la_semana(comp: dict, datos: dict):
     return lambda f: None
 
 
-def _cuando(dias: list[dict], marcas: set[str], ultima: bool) -> str | None:
-    """El primer (o el último) día del historial en que se vio alguna de esas marcas."""
+def _cuando(dias: list[dict], marcas: set[tuple[str, str]], ultima: bool) -> str | None:
+    """El primer (o el último) día del historial en que se vio alguna de esas marcas (en su cadena)."""
     for d in (reversed(dias) if ultima else dias):
         if any(_marcas(f) & marcas for f in filas_de_gdu(d)):
             return str(d.get("fecha"))[:10]
@@ -859,12 +951,13 @@ def _cuando(dias: list[dict], marcas: set[str], ultima: bool) -> str | None:
 
 
 def terminaron(comp: dict, datos: dict, filas_hoy: list[dict]) -> list[dict] | None:
-    """Las campañas que estaban hace una semana y hoy no (solo de cadenas leídas los dos días), juntas como
-    las de hoy, la más fuerte primero, con el último día que se vieron. None si no hay contra qué comparar."""
+    """Las campañas que estaban hace una semana en una cadena y hoy ya no están en esa cadena (solo de
+    cadenas leídas los dos días), juntas como las de hoy, la más fuerte primero, con las cadenas donde
+    terminaron y el último día que se vieron. None si no hay contra qué comparar."""
     if comp["como"] != "semana":
         return None
     ref = comp["ref"]
-    hoy = set().union(*(_marcas(f) for f in filas_hoy)) if filas_hoy else set()
+    hoy = _todas_las_marcas(filas_hoy)
     sin, bien_hoy = set(comp.get("sin_comparar") or []), _leidas_bien(datos)
     idas = [f for f in filas_de_gdu(ref) if not (_marcas(f) & hoy)
             and f["cadena"] not in sin and (bien_hoy is None or f["cadena"] in bien_hoy)]
@@ -950,11 +1043,32 @@ def _de_donde_el_titulo(miembros: list[tuple[dict, dict]]) -> dict:
     return t0
 
 
+def estado_por_cadena(miembros: list[tuple[dict, dict]], estado) -> dict[str, str | None]:
+    """Cadena → «nueva» (arrancó en la semana en esa cadena: ninguna de sus filas estaba), «estaba» o None
+    (esa cadena no se pudo comparar)."""
+    por: dict[str, list] = {}
+    for t, f in miembros:
+        por.setdefault(t["cadena"], []).append(estado(f))
+    out = {}
+    for c, es in por.items():
+        out[c] = None if None in es else "estaba" if "estaba" in es else "nueva"
+    return out
+
+
+def insignia_nueva(c: dict) -> str:
+    """«Nueva» si arrancó en la semana en todas sus cadenas; «Nueva en Disco y Devoto» si arrancó solo en
+    esas (en las otras ya estaba o no se pudo comparar); "" si no."""
+    if not c.get("nueva_en"):
+        return ""
+    return "Nueva" if c.get("nueva") else f"Nueva en {cadenas_dichas(c['nueva_en'])}"
+
+
 def agrupar(tarjetas: list[dict], filas: list[dict], lecturas: dict | None = None, estado=None,
             comp: dict | None = None) -> list[dict]:
     """Una campaña por lámina (juntar). La principal es la más fuerte (a igualdad, la primera cadena): de
     ahí salen los datos, los productos y el link, completados con los de las otras; «dónde está» dice el
-    lugar en cada cadena. Es «nueva» si alguna fila es nueva en la semana y ninguna estaba."""
+    lugar en cada cadena (y el catálogo que se le sumó, si su nombre no es el de la campaña). Arrancó en la
+    semana en las cadenas donde todas sus filas son nuevas (nueva_en); es «nueva» si arrancó en todas."""
     estado = estado or (lambda f: None)
     por_clave = {f["clave"]: f for f in filas}
     pares = [(t, por_clave.get(t["clave"]) or {"clave": t["clave"], "cadena": t["cadena"]}) for t in tarjetas]
@@ -978,19 +1092,32 @@ def agrupar(tarjetas: list[dict], filas: list[dict], lecturas: dict | None = Non
             o = (f.get("origen") or "").split(" + ")[0].split(" (")[0]
             if o and t["cadena"] not in origen:
                 origen[t["cadena"]] = o
-        estados = [estado(f) for _, f in miembros]
-        nueva = "nueva" in estados and "estaba" not in estados
+        por_cadena = estado_por_cadena(miembros, estado)
+        nueva_en = [c for c in cadenas if por_cadena.get(c) == "nueva"]
+        nueva = bool(nueva_en) and len(nueva_en) == len(cadenas)
         huellas = list(dict.fromkeys(f["imagen_hash"] for _, f in miembros if HUELLA.match(f.get("imagen_hash") or "")))
+        tapas = list(dict.fromkeys(k for _, f in miembros if (k := clave_de_tapa(f))))
         desde = None
-        if nueva and comp and comp.get("como") == "semana":
-            desde = _cuando(comp["dias"], set().union(*(_marcas(f) for _, f in miembros)), ultima=False) or comp["hoy"]
+        if nueva_en and comp and comp.get("como") == "semana":
+            marcas = _todas_las_marcas([f for t, f in miembros if t["cadena"] in nueva_en])
+            desde = _cuando(comp["dias"], marcas, ultima=False) or comp["hoy"]
+        # El catálogo que se sumó a la campaña y no le da el nombre («Comidas de fin de año» con el catálogo
+        # «Compartí el sabor de las fiestas» en Géant): que se vea en «Dónde está» (si se juntó mal, se nota).
+        en_el_titulo = _palabras(entero)
+        catalogos: dict[str, list[str]] = {}
+        for t, f in miembros:
+            nombre_cat = nombre_del_catalogo(f) if es_catalogo(f) else ""
+            if nombre_cat and not ((_palabras(nombre_cat) - GENERICOS) <= en_el_titulo):
+                if nombre_cat not in catalogos.setdefault(t["cadena"], []):
+                    catalogos[t["cadena"]].append(nombre_cat)
         out.append({
             "tarjeta": tarjeta, "fila": miembros[0][1], "cadenas": cadenas, "titulo": titulo, "etiqueta": etiqueta,
             "detalle": detalle, "titulo_entero": entero, "detalle_dos_puntos": detalle_dos_puntos,
-            "promo_del_titulo": fuente.get("promo") or "", "nueva": nueva, "desde_cuando": desde,
+            "promo_del_titulo": fuente.get("promo") or "", "nueva": nueva, "nueva_en": nueva_en,
+            "estado_por_cadena": por_cadena, "desde_cuando": desde,
             "puntos": t0["fuerza"]["puntos"], "huellas": huellas, "huella": huellas[0] if huellas else "",
-            "orden": min(f.get("orden", 999) for _, f in miembros),
-            "donde": {c: "; ".join(v) for c, v in donde.items() if v}, "origen": origen,
+            "tapas": tapas, "orden": min(f.get("orden", 999) for _, f in miembros),
+            "donde": {c: "; ".join(v) for c, v in donde.items() if v}, "origen": origen, "catalogos": catalogos,
             "filas": [f for _, f in miembros], "tarjetas": [t for t, _ in miembros],
         })
     return out
@@ -1007,16 +1134,18 @@ def partes_de_la_presentacion(campanas: list[dict]) -> list[dict]:
         grupos.setdefault((0, 0) if n >= 3 else (1, 0) if n == 2 else (2, GDU.index(c["cadenas"][0])), []).append(c)
     out = []
     for clave in sorted(grupos):
-        lista = sorted(grupos[clave], key=lambda c: (-c["puntos"], not c["nueva"], GDU.index(c["cadenas"][0]),
+        lista = sorted(grupos[clave], key=lambda c: (-c["puntos"], not c.get("nueva_en"), GDU.index(c["cadenas"][0]),
                                                      c["orden"], c["titulo"].lower()))
         cadenas = tuple(sorted({x for c in lista for x in c["cadenas"]}, key=GDU.index))
         if clave[0] == 0:
-            nombre, sub = cadenas_dichas(list(cadenas)), "La misma campaña en las tres cadenas"
+            nombre, sub, corto = cadenas_dichas(list(cadenas)), "La misma campaña en las tres cadenas", "En las tres"
         elif clave[0] == 1:
-            nombre, sub = "En dos cadenas", "La misma campaña en dos de las tres"
+            nombre, sub, corto = "En dos cadenas", "La misma campaña en dos de las tres", "En dos cadenas"
         else:
             nombre, sub = cadenas[0], f"Solo en {cadenas[0]}"
-        out.append({"cadenas": cadenas, "nombre": nombre, "sub": sub, "lista": lista, "con_cadenas": clave[0] == 1})
+            corto = sub
+        out.append({"cadenas": cadenas, "nombre": nombre, "sub": sub, "corto": corto, "lista": lista,
+                    "con_cadenas": clave[0] == 1})
     return out
 
 
@@ -1056,15 +1185,44 @@ def _no_se_pudo(cadenas) -> str:
     return "no se pudo" if len(list(cadenas)) == 1 else "no se pudieron"
 
 
-def textos_de_la_semana(comp: dict) -> dict:
+def en_que_lapso(comp: dict, corto: bool = False) -> str:
+    """« en la semana» si se compara con la corrida de hace siete días; si no, desde cuándo de verdad
+    (« desde el miércoles 16/12»; `corto`: « desde el 16/12»): con otra corrida, «en la semana» no sería
+    cierto (con la de hace dos semanas, lo que arrancó es de dos semanas)."""
+    if comp.get("como") == "semana" and comp.get("exacta"):
+        return " en la semana"
+    if not comp.get("fecha"):
+        return ""
+    return f" desde el {dia_corto(comp['fecha']) if corto else dia_dicho(comp['fecha'])}"
+
+
+def sin_leer_hoy(datos: dict) -> list[str]:
+    """Las cadenas de GDU que hoy no se pudieron leer (lo suyo sale de las otras fuentes: bancos, bases)."""
+    estados = datos.get("cadenas") if isinstance(datos.get("cadenas"), dict) else {}
+    out = []
+    for c in GDU:
+        e = next((v for k, v in estados.items() if cadena_gdu(k) == c), None)
+        if isinstance(e, dict) and e.get("estado", "ok") != "ok":
+            out.append(c)
+    return out
+
+
+def textos_de_la_semana(comp: dict, hoy_no: list[str] | tuple = ()) -> dict:
     """Lo que dicen las listas de «Arrancaron» y «Terminaron» cuando no hay ninguna o no se sabe, según con
-    qué cadenas se pudo comparar."""
+    qué cadenas se pudo comparar: las que no se leyeron el día con el que se compara y las que no se
+    pudieron leer hoy (`hoy_no`) no entran en «Nada nuevo» ni en «No se fue ninguna», y se dice por qué."""
     sin = [c for c in GDU if c in (comp.get("sin_comparar") or [])]
-    con = [c for c in GDU if c not in sin]
-    aparte = f" ({cadenas_dichas(sin)} {_no_se_pudo(sin)} comparar)" if sin and con else ""
+    hoy_no = [c for c in GDU if c in hoy_no and c not in sin]
+    con = [c for c in GDU if c not in sin and c not in hoy_no]
+    motivos = ([f"{cadenas_dichas(sin)} {_no_se_pudo(sin)} comparar"] if sin else []) + (
+        [f"{cadenas_dichas(hoy_no)} {_no_se_pudo(hoy_no)} leer hoy"] if hoy_no else [])
+    aparte = f" ({'; '.join(motivos)})" if motivos and con else ""
     if not con:
-        cuando = f"la corrida del {dia_dicho(comp['fecha'])}" if comp.get("fecha") else "la corrida anterior"
-        no_se = f"GDU no se pudo comparar con {cuando}: no se sabe qué"
+        if hoy_no:
+            no_se = f"{'; '.join(motivos)[:1].upper()}{'; '.join(motivos)[1:]}: no se sabe qué"
+        else:
+            cuando = f"la corrida del {dia_dicho(comp['fecha'])}" if comp.get("fecha") else "la corrida anterior"
+            no_se = f"GDU no se pudo comparar con {cuando}: no se sabe qué"
         return {"vacio_arranco": "", "vacio_termino": "", "sin_arranco": f"{no_se} arrancó.",
                 "sin_termino": f"{no_se} terminó.", "nada": True}
     return {"vacio_arranco": f"Nada nuevo en {_ni(con)}{aparte}.", "vacio_termino": f"No se fue ninguna{aparte}.",
@@ -1074,9 +1232,10 @@ def textos_de_la_semana(comp: dict) -> dict:
 
 def resumen_de_gdu(datos: dict, campanas: list[dict], comp: dict | None = None, idas: list[dict] | None = None,
                    con_imagen: set[str] | None = None) -> dict:
-    """Lo de las láminas de resumen: cuántas por cadena (cada campaña cuenta en cada cadena donde está),
-    qué arrancó y qué terminó en la semana, las que se destacan (fuerza media o fuerte: el mismo criterio
-    en la cifra de cada cadena y en la lista) y las que terminan en los próximos 7 días."""
+    """Lo de las láminas de resumen: cuántas por cadena (cada campaña cuenta en cada cadena donde está; es
+    nueva en las cadenas donde arrancó en la semana), qué arrancó (en qué cadenas) y qué terminó en la
+    semana, las que se destacan (fuerza media o fuerte: el mismo criterio en la cifra de cada cadena y en la
+    lista) y las que terminan en los próximos 7 días."""
     comp = comp or comparacion(datos, None)
     fecha = datos["fecha"]
     con_imagen = con_imagen if con_imagen is not None else {h for c in campanas for h in c["huellas"]}
@@ -1085,7 +1244,7 @@ def resumen_de_gdu(datos: dict, campanas: list[dict], comp: dict | None = None, 
         for c in camp["cadenas"]:
             x = por_cadena[c]
             x["campanas"] += 1
-            x["nuevas"] += int(camp["nueva"])
+            x["nuevas"] += int(c in camp.get("nueva_en", []))
             x["destacan"] += int(camp["puntos"] >= DESTACA)
             x["con_banner"] += int(any(h in con_imagen for h in camp["huellas"]))
     estados = datos.get("cadenas") or {}
@@ -1099,14 +1258,18 @@ def resumen_de_gdu(datos: dict, campanas: list[dict], comp: dict | None = None, 
         faltan = dias_que_faltan(camp["tarjeta"].get("hasta"), fecha)
         if faltan is not None and 0 <= faltan <= 6:
             terminan.append((faltan, -camp["puntos"], camp))
-    semana = textos_de_la_semana(comp)
+    hoy_no = sin_leer_hoy(datos)
+    semana = textos_de_la_semana(comp, hoy_no)
     se_compara = bool(comp["como"]) and not semana["nada"]
+    sin_comparar = [c for c in GDU if c in (comp.get("sin_comparar") or [])] if se_compara else []
     return {
         "por_cadena": por_cadena,
         "en_las_tres": sum(1 for c in campanas if len(c["cadenas"]) == 3),
-        "comparacion": comp, "nota": nota_de_la_comparacion(comp), "semana": semana,
-        "sin_comparar": [c for c in GDU if c in (comp.get("sin_comparar") or [])] if se_compara else [],
-        "arrancaron": (sorted((c for c in campanas if c["nueva"]), key=lambda c: (-c["puntos"], c["orden"]))
+        "fecha": fecha, "comparacion": comp, "nota": nota_de_la_comparacion(comp), "semana": semana,
+        "lapso": en_que_lapso(comp), "lapso_corto": en_que_lapso(comp, corto=True),
+        "sin_comparar": sin_comparar,
+        "sin_leer_hoy": [c for c in hoy_no if c not in sin_comparar] if se_compara else [],
+        "arrancaron": (sorted((c for c in campanas if c.get("nueva_en")), key=lambda c: (-c["puntos"], c["orden"]))
                        if se_compara else None),
         "terminaron": idas if comp["como"] == "semana" and se_compara else None,
         "destacan": sorted((c for c in campanas if c["puntos"] >= DESTACA), key=lambda c: (-c["puntos"], c["orden"])),
@@ -1119,12 +1282,12 @@ def resumen_de_gdu(datos: dict, campanas: list[dict], comp: dict | None = None, 
 # --------------------------------------------------------------------------- las imágenes
 
 def buscar_banners(filas: list[dict], carpetas: list[Path]) -> dict[str, Path]:
-    """La imagen de cada huella: la que bajó de la plataforma (<huella>.jpg en las carpetas) o, en lo
-    completado desde la nube, su archivo (imagen_local)."""
+    """La imagen de cada huella (o de cada tapa de catálogo, clave_de_tapa): la que bajó de la plataforma
+    (<huella>.jpg en las carpetas) o, en lo completado desde la nube, su archivo (imagen_local)."""
     out: dict[str, Path] = {}
     for f in filas:
-        h = f.get("imagen_hash") or ""
-        if not HUELLA.match(h) or h in out:
+        h = clave_de_imagen(f)
+        if not h or h in out:
             continue
         candidatos = [Path(c) / f"{h}.jpg" for c in carpetas] + ([Path(f["imagen_local"])] if f.get("imagen_local") else [])
         for c in candidatos:
@@ -1137,13 +1300,14 @@ def buscar_banners(filas: list[dict], carpetas: list[Path]) -> dict[str, Path]:
 def bajar_de_la_cadena(filas: list[dict], carpeta: Path, ya: dict[str, Path], *, abrir=urllib.request.urlopen,
                        plazo_s: float = 15, tope_s: float = 120, max_fallas: int = 3,
                        reloj=time.monotonic) -> dict[str, Path]:
-    """Los banners que faltan, desde la cadena (la URL de la imagen en la fila, solo de los hosts de GDU):
-    con poco plazo, hasta `tope_s` en total y, después de `max_fallas` seguidas, no insiste."""
+    """Los banners que faltan (y las tapas de los catálogos, que la plataforma no guarda), desde la cadena
+    (la URL de la imagen en la fila, solo de los hosts de GDU): con poco plazo, hasta `tope_s` en total y,
+    después de `max_fallas` seguidas, no insiste."""
     out: dict[str, Path] = {}
     hasta, seguidas = reloj() + tope_s, 0
     for f in filas:
-        h, url = f.get("imagen_hash") or "", str(f.get("imagen") or "")
-        if not HUELLA.match(h) or h in ya or h in out:
+        h, url = clave_de_imagen(f), str(f.get("imagen") or "")
+        if not h or h in ya or h in out:
             continue
         partes = urllib.parse.urlsplit(url)
         if partes.scheme != "https" or partes.hostname not in HOSTS_DE_IMAGENES:
@@ -1215,7 +1379,9 @@ TAM_TITULO = 28
 # El precio de antes y el descuento también se comentan en la reunión: casi del tamaño del precio.
 TAM_PRODUCTO, TAM_ANTES, TAM_DESCUENTO = 16, 15, 16
 ENTRE_COLUMNAS = 0.5          # entre las dos columnas de productos de la grilla
-TAM_LISTA, TAM_LISTA_2 = 18, 14
+# En las listas del resumen, el título en 18 y su dato («Hasta el 20/12», «Media · lunes con Santander») en
+# 16: lo que se comenta en la reunión se lee desde el fondo de la sala.
+TAM_LISTA, TAM_LISTA_2 = 18, 16
 TAM_PASTILLA, TAM_BOTON = 15, 15
 ETIQUETA_W = 1.75             # la columna de «Vigencia», «Dónde está»…
 SEPARA = 0.1                  # entre dato y dato
@@ -1238,6 +1404,129 @@ def paginas_del_indice(n: int) -> int:
         return 0
     primera = lugares_del_indice(True)
     return 1 if n <= primera else 1 + math.ceil((n - primera) / lugares_del_indice(False))
+
+
+# --------------------------------------------------------------------------- las listas del resumen
+# Cada renglón: «Las tres · Juguetes y regalos», con el dato al lado (desde o hasta cuándo) o abajo (la
+# fuerza, hasta cuándo va). El título en un renglón; en dos si se cortaba y entra toda la lista igual (así
+# no queda «Lunes de diciembre: 15%…» cuando hay lugar para leerlo entero).
+
+ALTO_MAS = alto_linea(TAM_LISTA_2) + 0.05  # el renglón de «y N más»
+CABEZA_DE_LISTA = 0.62  # la raya, el título de la lista y el aire hasta el primer renglón
+EXPLICA_DESTACA = ("Se destacan las de fuerza media o fuerte en Mi competencia: lugar 1 o 2 del carrusel, un día fijo "
+                   "con un banco o un descuento grande.")
+
+
+def renglones_de_la_lista(lista: list[dict], w: float, que: str, fecha: str) -> list[dict]:
+    """Los renglones de una lista del resumen, medidos: {item, cabeza, uno (título en un renglón), dos (en
+    dos, si en uno se corta; None si no), dato, rojo, nota (para las notas de la lámina), alto1, alto2}.
+    `que`: «nueva» (dice en qué cadenas arrancó), «termino», «fuerza» o «hasta» (estas dos con el dato abajo)."""
+    abajo = que in ("fuerza", "hasta")
+    alto1 = alto_linea(TAM_LISTA) + (alto_linea(TAM_LISTA_2) + 0.16 if abajo else 0.1)  # (entre renglón y renglón)
+    out = []
+    for item in lista:
+        cadenas = (item.get("nueva_en") or item["cadenas"]) if que == "nueva" else item["cadenas"]
+        quien = quien_dicho(cadenas)
+        cabeza = f"{quien} · "
+        aparte = []
+        if que == "nueva":
+            d = item.get("desde_cuando")
+            extra = ("  desde hoy" if d == fecha else f"  desde el {dia_dicho(d)}") if d else ""
+            ya = [c for c, e in (item.get("estado_por_cadena") or {}).items() if e == "estaba"]
+            if ya:  # en las notas: en cuál ya estaba («llegó a Disco y Devoto; en Géant ya estaba»)
+                aparte.append(f"ya estaba en {cadenas_dichas(sorted(ya, key=GDU.index))}")
+        elif que == "termino":
+            extra = f"  hasta el {dia_dicho(item['ultima'])}" if item.get("ultima") else ""
+        else:
+            extra = ""
+        dato, rojo = "", False
+        if que == "fuerza":
+            f = item["tarjeta"]["fuerza"]
+            dato = NIVELES.get(f["nivel"], f["nivel"]) + (f" · {f['por_que']}" if f.get("por_que") else "")
+        elif que == "hasta":
+            dato, rojo = hasta_dicho(item["tarjeta"].get("hasta"), fecha, item["tarjeta"].get("desde"))
+            dato = dato or ""
+        entre = "; ".join(([extra.strip()] if extra else []) + aparte)
+        nota = f"- {quien} · {item['titulo']}" + (f" ({entre})" if entre else "") + (f" — {dato}" if dato else "")
+        disponible = w - ancho_in(cabeza, TAM_LISTA, True) - 0.02
+        nombre = " ".join(titulo_corto(item["titulo"]).split())  # sin «(lleva a: …)»: en la lista alcanza
+        w_extra = ancho_in(extra, TAM_LISTA_2) + 0.05 if extra else 0
+        extra1 = extra if extra and entra(nombre, disponible - w_extra, TAM_LISTA) else ""  # solo si no corta
+        uno, _ = recortar(nombre, disponible - (w_extra if extra1 else 0), TAM_LISTA, 1)
+        dos = None
+        if not entra(nombre, disponible, TAM_LISTA):
+            palabras = nombre.split()
+            primera = lineas(nombre, disponible, TAM_LISTA)[0]
+            k = len(primera.split())
+            if " ".join(palabras[:k]) == primera and k < len(palabras):  # (si partió una palabra, no)
+                segunda, _ = recortar(" ".join(palabras[k:]), w, TAM_LISTA, 1)
+                extra2 = extra if extra and (ancho_in(segunda, TAM_LISTA) + w_extra) <= w * HOLGURA else ""
+                dos = {"titulo": f"{primera}\n{segunda}", "extra": extra2}
+        out.append({"item": item, "cabeza": cabeza, "uno": {"titulo": uno, "extra": extra1}, "dos": dos,
+                    "dato": dato, "rojo": rojo, "nota": nota, "alto1": alto1, "alto2": alto1 + alto_linea(TAM_LISTA)})
+    return out
+
+
+def elegir_renglones(renglones: list[dict], disponible: float) -> tuple[list[bool], int]:
+    """(cuáles van con el título en dos renglones, cuántos entran). Si entran todos, se pasan a dos
+    renglones los que se cortaban, en orden, mientras siga entrando todo; si no entran todos, ninguno en dos
+    y los que entran (dejando lugar para «y N más»)."""
+    total = sum(r["alto1"] for r in renglones)
+    if total > disponible + 1e-9:
+        y, n = 0.0, 0
+        for k, r in enumerate(renglones):
+            if y + r["alto1"] > disponible - (ALTO_MAS if len(renglones) - k > 1 else 0):
+                break
+            y, n = y + r["alto1"], n + 1
+        return [False] * len(renglones), n
+    dobles = []
+    for r in renglones:
+        mas = r["alto2"] - r["alto1"]
+        dobles.append(bool(r["dos"]) and total + mas <= disponible + 1e-9)
+        total += mas if dobles[-1] else 0
+    return dobles, len(renglones)
+
+
+def partes_de_la_tarjeta(r: dict, cadena: str) -> list[str]:
+    """Lo que dice abajo del número la tarjeta de una cadena en el resumen: las nuevas (o por qué no se
+    sabe) y cuántas se destacan."""
+    x = r["por_cadena"][cadena]
+    if r["arrancaron"] is None:
+        partes = []
+    elif cadena in r["sin_comparar"]:  # no se leyó el día con el que se compara: no se sabe qué es nuevo
+        partes = ["no se pudo comparar"]
+    elif cadena in r["sin_leer_hoy"]:  # hoy no se leyó: lo suyo sale de las otras fuentes
+        partes = ["no se pudo leer hoy"]
+    else:
+        semana = r["lapso_corto"] if r["comparacion"]["como"] == "semana" else ""
+        partes = [f"{x['nuevas']} nueva" + ("s" if x["nuevas"] != 1 else "") + semana]
+    return partes + [f"{x['destacan']} se destaca" + ("n" if x["destacan"] != 1 else "")]
+
+
+def geometria_del_resumen(r: dict, junto: bool) -> dict:
+    """Dónde va cada cosa en la lámina del resumen: la nota de arriba (con lo que es «se destaca», si van
+    juntas), las tarjetas de cada cadena (de un renglón o dos abajo del número) y las dos listas."""
+    nota, nn = recortar(r["nota"] + (" " + EXPLICA_DESTACA if junto else ""), W_UTIL, 14, 2)
+    y_cifras = 1.0 + alto_linea(14) * nn + 0.25
+    renglones = max(len(partes_de_la_tarjeta(r, c)) for c in GDU)
+    alto_tarjeta = 1.25 + renglones * alto_linea(15) + 0.12
+    return {"nota": nota, "nn": nn, "y_cifras": y_cifras, "alto_tarjeta": alto_tarjeta,
+            "y_listas": y_cifras + alto_tarjeta + 0.3, "fin": 6.85 - (0.45 if r["no_leidas"] else 0)}
+
+
+def resumen_en_una_lamina(r: dict) -> bool:
+    """Sin nada con qué comparar, «Arrancaron» y «Terminaron» solo dirían «no se sabe»: la lámina del
+    resumen lleva entonces lo que más se destaca y lo que termina esta semana (una lámina menos), si entran
+    enteras abajo de las tarjetas. Si no entran, van en su lámina, como siempre."""
+    if r["arrancaron"] is not None or r["terminaron"] is not None:
+        return False
+    g = geometria_del_resumen(r, True)
+    w = (W_UTIL - 0.5) / 2
+    disponible = g["fin"] - (g["y_listas"] + CABEZA_DE_LISTA)
+    for lista, que in ((r["destacan"], "fuerza"), (r["terminan"], "hasta")):
+        if lista and elegir_renglones(renglones_de_la_lista(lista, w, que, r["fecha"]), disponible)[1] < len(lista):
+            return False
+    return True
 
 
 class _Mazo:
@@ -1292,7 +1581,7 @@ class _Mazo:
             c.line.fill.background()
         c.shadow.inherit = False
         if link:
-            c.click_action.hyperlink.address = limpio(link)
+            c.click_action.hyperlink.address = url_para_link(link)
         return c
 
     def texto(self, s, x, y, w, h, parrafos, alinear="izq", ancla="arriba", en=None):
@@ -1314,7 +1603,8 @@ class _Mazo:
         for i, runs in enumerate(parrafos):
             p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
             p.alignment = {"izq": PP_ALIGN.LEFT, "der": PP_ALIGN.RIGHT, "centro": PP_ALIGN.CENTER}[alinear]
-            p.line_spacing = Pt(max((r[1] for r in runs), default=12) * 1.2)
+            if runs:  # (un párrafo vacío no tiene letra: queda con el interlineado del cuadro)
+                p.line_spacing = Pt(max(r[1] for r in runs) * ALTO_DE_LINEA)
             p.space_before = p.space_after = Pt(0)
             for r in runs:
                 texto, tam, negrita, color = r[:4]
@@ -1337,7 +1627,7 @@ class _Mazo:
                     if tachado:
                         rpr.set("strike", "sngStrike")
                     if link:
-                        run.hyperlink.address = limpio(link)
+                        run.hyperlink.address = url_para_link(link)
         return cuadro
 
     def pastilla(self, s, x, y, texto, fondo, color, tam=TAM_PASTILLA) -> float:
@@ -1389,12 +1679,16 @@ class _Mazo:
         if r["arrancaron"] is not None:
             nuevas = len(r["arrancaron"])
             if r["comparacion"]["como"] == "semana":
-                linea += f" · {nuevas} arrancaron en la semana" if nuevas != 1 else " · 1 arrancó en la semana"
+                linea += (f" · {nuevas} arrancaron" if nuevas != 1 else " · 1 arrancó") + r["lapso"]
             else:
                 linea += (f" · {nuevas} nueva" + ("s" if nuevas != 1 else "") +
                           f" desde el {dia_dicho(r['comparacion']['fecha'])}")
-            if r["sin_comparar"]:
-                linea += f" (sin contar {cadenas_dichas(r['sin_comparar'])}, que {_no_se_pudo(r['sin_comparar'])} comparar)"
+            sin = [f"{cadenas_dichas(r['sin_comparar'])}, que {_no_se_pudo(r['sin_comparar'])} comparar"
+                   ] if r["sin_comparar"] else []
+            if r["sin_leer_hoy"]:
+                sin.append(f"{cadenas_dichas(r['sin_leer_hoy'])}, que {_no_se_pudo(r['sin_leer_hoy'])} leer hoy")
+            if sin:
+                linea += f" (sin contar {' ni '.join(sin)})"
         tam = 24
         while tam > 20 and not entra(linea, W_UTIL - 0.2, tam):
             tam -= 1
@@ -1409,112 +1703,90 @@ class _Mazo:
 
     def _lista(self, s, x, y, w, fin, titulo, color, lista, que, vacio, sin_dato) -> list[str]:
         """Una lista del resumen: el título con cuántas son y una campaña por renglón («Las tres · Juguetes y
-        regalos»), con su dato abajo en las de dos renglones. Si no entran todas, «y N más» (la lista entera
-        va en las notas de la lámina). Devuelve los renglones para las notas."""
+        regalos»; en «Arrancaron», las cadenas donde arrancó), con su dato abajo en las de dos renglones y el
+        título en dos si se cortaba y entra todo (renglones_de_la_lista, elegir_renglones). Si no entran
+        todas, «y N más» (la lista entera va en las notas de la lámina). Devuelve los renglones para las
+        notas."""
         self.caja(s, x, y, w, 0.05, color)
         cuantas = f"  {len(lista)}" if lista else ""
         self.texto(s, x, y + 0.14, w, 0.4, [[(titulo, 20, True, color), (cuantas, 20, False, GRIS)]])
-        y += 0.68
+        y += CABEZA_DE_LISTA
         if lista is None:
             self.texto(s, x, y, w, 1.0, [[(recortar(sin_dato, w, 16, 3)[0], 16, False, GRIS)]])
             return [f"{titulo}: {sin_dato}"]
         if not lista:
             self.texto(s, x, y, w, 1.0, [[(recortar(vacio, w, 16, 3)[0], 16, False, GRIS)]])
             return [f"{titulo}: {vacio}"]
-        notas = [f"{titulo} ({len(lista)}):"]
-        dos = que in ("fuerza", "hasta")
-        alto = alto_linea(TAM_LISTA) + (alto_linea(TAM_LISTA_2) if dos else 0) + 0.16
-        lh_mas = alto_linea(14) + 0.05
-        for k, item in enumerate(lista):
-            es_camp = "tarjeta" in item
-            quien = quien_dicho(item["cadenas"])
-            cabeza = f"{quien} · "
-            if que == "nueva":
-                d = item.get("desde_cuando")
-                extra = ("  desde hoy" if d == self.fecha else f"  desde el {dia_dicho(d)}") if d else ""
-            elif que == "termino":
-                extra = f"  hasta el {dia_dicho(item['ultima'])}" if item.get("ultima") else ""
-            else:
-                extra = ""
-            dato, rojo = "", False
-            if que == "fuerza":
-                f = item["tarjeta"]["fuerza"]
-                dato = NIVELES.get(f["nivel"], f["nivel"]) + (f" · {f['por_que']}" if f.get("por_que") else "")
-            elif que == "hasta":
-                dato, rojo = hasta_dicho(item["tarjeta"].get("hasta"), self.fecha, item["tarjeta"].get("desde"))
-                dato = dato or ""
-            notas.append(f"- {quien} · {item['titulo']}" + (f" ({extra.strip()})" if extra else "")
-                         + (f" — {dato}" if dato else ""))
-            queda = len(lista) - k
-            if y + alto > fin - (lh_mas if queda > 1 else 0):
-                self.texto(s, x, y, w, lh_mas, [[(f"y {queda} más (la lista entera, en las notas de esta lámina)",
-                                                   14, False, GRIS)]])
-                break
-            w_cab = ancho_in(cabeza, TAM_LISTA, True)
-            disponible = w - w_cab - 0.02
-            nombre = titulo_corto(item["titulo"])  # sin «(lleva a: …)»: en la lista alcanza con el nombre
-            # El dato de al lado (desde cuándo, hasta cuándo) solo si no corta el título.
-            if extra and not entra(nombre, disponible - ancho_in(extra, TAM_LISTA_2) - 0.05, TAM_LISTA):
-                extra = ""
-            titulo_c, _ = recortar(nombre, disponible - (ancho_in(extra, TAM_LISTA_2) + 0.05 if extra else 0),
-                                   TAM_LISTA, 1)
-            runs = [(cabeza, TAM_LISTA, True, AZUL if color == TINTA else color), (titulo_c, TAM_LISTA, False, TINTA)]
-            if extra:
-                runs.append((extra, TAM_LISTA_2, False, GRIS))
+        renglones = renglones_de_la_lista(lista, w, que, self.fecha)
+        dobles, entran = elegir_renglones(renglones, fin - y)
+        for k, rr in enumerate(renglones[:entran]):
+            v = rr["dos"] if dobles[k] else rr["uno"]
+            runs = [(rr["cabeza"], TAM_LISTA, True, AZUL if color == TINTA else color), (v["titulo"], TAM_LISTA, False, TINTA)]
+            if v["extra"]:
+                runs.append((v["extra"], TAM_LISTA_2, False, GRIS))
             parrafos = [runs]
-            if dos and dato:
-                parrafos.append([(recortar(dato, w, TAM_LISTA_2, 1)[0], TAM_LISTA_2, rojo, ROJO if rojo else GRIS)])
-            cuadro = self.texto(s, x, y, w, alto - 0.12, parrafos)
-            if es_camp:
-                self.saltar(cuadro, item)
+            if que in ("fuerza", "hasta") and rr["dato"]:
+                parrafos.append([(recortar(rr["dato"], w, TAM_LISTA_2, 1)[0], TAM_LISTA_2, rr["rojo"],
+                                  ROJO if rr["rojo"] else GRIS)])
+            alto = rr["alto2"] if dobles[k] else rr["alto1"]
+            cuadro = self.texto(s, x, y, w, alto - 0.06, parrafos)
+            if "tarjeta" in rr["item"]:
+                self.saltar(cuadro, rr["item"])
             y += alto
-        return notas
+        if entran < len(renglones):
+            self.texto(s, x, y, w, ALTO_MAS, [[(f"y {len(renglones) - entran} más (la lista entera, en las notas de "
+                                                "esta lámina)", TAM_LISTA_2, False, GRIS)]])
+        return [f"{titulo} ({len(lista)}):"] + [rr["nota"] for rr in renglones]
 
-    def resumen(self, r: dict):
-        """La lámina de la semana: cuántas por cadena y qué arrancó y qué terminó."""
+    def resumen(self, r: dict, junto: bool = False):
+        """La lámina de la semana: cuántas por cadena y qué arrancó y qué terminó. `junto` (sin nada con qué
+        comparar, resumen_en_una_lamina): la del día, con lo que más se destaca y lo que termina esta semana
+        en lugar de «Arrancaron» y «Terminaron», que solo dirían «no se sabe»."""
         s = self.lamina()
-        self.texto(s, M, 0.3, W_UTIL, 0.62, [[("Resumen de la semana", 32, False, AZUL, LETRA_TITULOS)]])
-        nota, nn = recortar(r["nota"], W_UTIL, 14, 2)
-        self.texto(s, M, 0.95, W_UTIL, alto_linea(14) * nn + 0.05, [[(nota, 14, False, GRIS)]])
-        y_cifras = 1.0 + alto_linea(14) * nn + 0.25
+        g = geometria_del_resumen(r, junto)
+        titulo = "Resumen del día" if junto else "Resumen de la semana"
+        self.texto(s, M, 0.3, W_UTIL, 0.62, [[(titulo, 32, False, AZUL, LETRA_TITULOS)]])
+        self.texto(s, M, 0.95, W_UTIL, alto_linea(14) * g["nn"] + 0.05, [[(g["nota"], 14, False, GRIS)]])
+        y_cifras, alto_tarjeta = g["y_cifras"], g["alto_tarjeta"]
         w = (W_UTIL - 3 * 0.25) / 4
-        renglones = 2  # qué arrancó (si se puede comparar) y cuántas se destacan; con banner, en la tapa
-        alto_tarjeta = 1.25 + renglones * alto_linea(15) + 0.12
         for i, c in enumerate(GDU + ("En las tres",)):
             x = M + i * (w + 0.25)
             if c in TONOS:
                 fondo, tinta = TONOS[c]
-                x_ = r["por_cadena"][c]
-                numero, que = x_["campanas"], "campañas"
-                semana = " en la semana" if r["comparacion"]["como"] == "semana" else ""
-                if r["arrancaron"] is None:
-                    partes = []
-                elif c in r["sin_comparar"]:  # no se leyó el día con el que se compara: no se sabe qué es nuevo
-                    partes = ["no se pudo comparar"]
-                else:
-                    partes = [f"{x_['nuevas']} nueva" + ("s" if x_["nuevas"] != 1 else "") + semana]
-                partes += [f"{x_['destacan']} se destaca" + ("n" if x_["destacan"] != 1 else "")]
+                numero, partes = r["por_cadena"][c]["campanas"], partes_de_la_tarjeta(r, c)
             else:
                 fondo, tinta = FONDO, AZUL
-                numero, que, partes = r["en_las_tres"], "campañas", ["una lámina cada una"]
+                numero = r["en_las_tres"]
+                partes = ["en una lámina" if numero == 1 else "una lámina cada una"]
+            que = "campaña" if numero == 1 else "campañas"
             self.caja(s, x, y_cifras, w, alto_tarjeta, fondo, redondeo=0.08)
             self.texto(s, x + 0.2, y_cifras + 0.12, w - 0.4, 0.34, [[(c, 18, True, tinta)]])
             self.texto(s, x + 0.2, y_cifras + 0.45, w - 0.4, 0.66, [[(str(numero), 40, False, tinta, LETRA_TITULOS),
                                                                     (f"  {que}", 16, False, tinta)]], ancla="abajo")
             parrafos = [[(recortar(p, w - 0.4, 15, 1)[0], 15, False, tinta)] for p in partes]
             self.texto(s, x + 0.2, y_cifras + 1.2, w - 0.4, alto_linea(15) * len(partes) + 0.04, parrafos)
-        y = y_cifras + alto_tarjeta + 0.3
-        fin = 6.85 - (0.45 if r["no_leidas"] else 0)
+        y, fin = g["y_listas"], g["fin"]
         w = (W_UTIL - 0.5) / 2
         notas = [r["nota"]]
         comp = r["comparacion"]
-        titulo = ("Arrancaron en la semana" if comp["como"] != "dia"
-                  else f"Nuevas desde el {dia_dicho(comp['fecha'])}")
-        semana = r["semana"]
-        notas += self._lista(s, M, y, w, fin, titulo, ROJO, r["arrancaron"], "nueva",
-                             semana["vacio_arranco"], semana["sin_arranco"])
-        notas += self._lista(s, M + w + 0.5, y, w, fin, "Terminaron en la semana", TINTA, r["terminaron"], "termino",
-                             semana["vacio_termino"], semana["sin_termino"])
+        if junto:
+            notas.append(EXPLICA_DESTACA)
+            notas += self._lista(s, M, y, w, fin, "Las que más se destacan", AZUL, r["destacan"], "fuerza",
+                                 "Ninguna se destaca hoy.", "")
+            notas += self._lista(s, M + w + 0.5, y, w, fin, "Terminan esta semana", TINTA, r["terminan"], "hasta",
+                                 "Ninguna dice que termina en los próximos 7 días.", "")
+        else:
+            if comp["como"] == "dia":
+                titulo, titulo_t = f"Nuevas desde el {dia_dicho(comp['fecha'])}", "Terminaron en la semana"
+            elif comp["como"] == "semana":
+                titulo, titulo_t = "Arrancaron" + r["lapso"], "Terminaron" + r["lapso"]
+            else:
+                titulo, titulo_t = "Arrancaron en la semana", "Terminaron en la semana"
+            semana = r["semana"]
+            notas += self._lista(s, M, y, w, fin, titulo, ROJO, r["arrancaron"], "nueva",
+                                 semana["vacio_arranco"], semana["sin_arranco"])
+            notas += self._lista(s, M + w + 0.5, y, w, fin, titulo_t, TINTA, r["terminaron"], "termino",
+                                 semana["vacio_termino"], semana["sin_termino"])
         if r["no_leidas"]:
             texto, _ = recortar("No se pudo leer hoy: " + ", ".join(r["no_leidas"]) +
                                 ". Lo de esa cadena sale de las otras fuentes (bancos, bases).", W_UTIL, 16, 1)
@@ -1526,9 +1798,7 @@ class _Mazo:
         """La lámina de lo que más se destaca y lo que termina en los próximos 7 días."""
         s = self.lamina()
         self.texto(s, M, 0.3, W_UTIL, 0.62, [[("Lo que más se destaca", 32, False, AZUL, LETRA_TITULOS)]])
-        self.texto(s, M, 0.95, W_UTIL, 0.3, [[(
-            "Se destacan las de fuerza media o fuerte en Mi competencia: lugar 1 o 2 del carrusel, un día fijo con un "
-            "banco o un descuento grande.", 14, False, GRIS)]])
+        self.texto(s, M, 0.95, W_UTIL, 0.3, [[(EXPLICA_DESTACA, 14, False, GRIS)]])
         w = (W_UTIL - 0.5) / 2
         notas = self._lista(s, M, 1.55, w, 6.85, "Las que más se destacan", AZUL, r["destacan"], "fuerza",
                             "Ninguna se destaca hoy.", "")
@@ -1553,7 +1823,7 @@ class _Mazo:
                 tam -= 2
             self.texto(s, M, 1.0, W_UTIL, 0.8, [[(nombre, tam, False, AZUL, LETRA_TITULOS)]])
             self.caja(s, M, 1.95, 1.5, 0.08, ROJO)
-            n, nuevas = len(lista), sum(c["nueva"] for c in lista)
+            n, nuevas = len(lista), sum(bool(insignia_nueva(c)) for c in lista)  # las que dicen «Nueva…» abajo
             destacan = sum(c["puntos"] >= DESTACA for c in lista)
             cifras = [f"{n} campaña" + ("s" if n != 1 else "")]
             if nuevas:
@@ -1577,7 +1847,7 @@ class _Mazo:
             self.caja(s, x, y + PASO_INDICE - 0.08, w, 0.008, "E2E8F0")
             self.rayitas(s, x, y + 0.04, c["tarjeta"]["fuerza"]["nivel"], escala=1.1)
             numero = str(self.numeros.get(id(c), ""))
-            antes = [("Nueva · ", tam, True, ROJO)] if c["nueva"] else []
+            antes = [(f"{insignia_nueva(c)} · ", tam, True, ROJO)] if insignia_nueva(c) else []
             if parte["con_cadenas"]:  # en «En dos cadenas», de cuáles es cada una
                 antes.append((f"{cadenas_dichas(c['cadenas'])} · ", tam, True, AZUL))
             ancho_t = w - 0.35 - 0.55 - sum(ancho_in(r[0], tam, True) for r in antes)
@@ -1587,9 +1857,10 @@ class _Mazo:
 
     # ---- la lámina de cada campaña
 
-    def campana(self, c: dict, parte: str = ""):
+    def campana(self, c: dict, parte: str = "", parte_corta: str = ""):
         """La lámina de una campaña. `parte`: «Solo en Devoto», cuando su parte no tiene índice (una o dos
-        campañas): va en la cabecera, para que se sepa dónde está."""
+        campañas): va en la cabecera, para que se sepa dónde está (`parte_corta`, «En las tres», si la larga
+        no entra al lado de la insignia y el botón)."""
         s = self.lamina()
         t = c["tarjeta"]
         huella, img = self._imagen_de(c)
@@ -1603,8 +1874,8 @@ class _Mazo:
         x = M
         for cad in c["cadenas"]:
             x = self.pastilla(s, x, 0.28, cad, *TONOS[cad]) + 0.1
-        if c["nueva"]:
-            x = self.pastilla(s, x, 0.28, "Nueva", ROJO, BLANCO) + 0.1
+        if insignia_nueva(c):  # «Nueva», o «Nueva en Disco y Devoto» si en las otras ya estaba
+            x = self.pastilla(s, x, 0.28, insignia_nueva(c), ROJO, BLANCO) + 0.1
         hasta, pronto = hasta_dicho(t.get("hasta"), self.fecha, t.get("desde"))
         w_hasta = ancho_in(hasta, 18, True) / HOLGURA + 0.1 if hasta else 0
         boton_arriba = (ancha or grilla is not None) and bool(self._url(c)[0])
@@ -1621,9 +1892,13 @@ class _Mazo:
                            [[(hasta, 18, True, ROJO if pronto else GRIS)]], alinear="der")
             fin_etiqueta = ANCHO - M - w_hasta - 0.2
         etiqueta = c["etiqueta"] if c["etiqueta"] and c["etiqueta"].strip().lower() != "banner" else ""  # «Banner» ya lo dice la imagen
-        etiqueta = " · ".join(e for e in (parte, etiqueta) if e)
-        if etiqueta:
-            etiqueta, _ = recortar(etiqueta, fin_etiqueta - x - 0.2, 14, 1)
+        # La parte entera, la corta o ninguna (las pastillas ya dicen en cuántas cadenas está: cortada no sirve);
+        # la etiqueta («Bases», «Catálogo»), cortada si hace falta.
+        lugar = fin_etiqueta - x - 0.2
+        opciones = [" · ".join(e for e in (p, etiqueta) if e) for p in dict.fromkeys((parte, parte_corta or parte, ""))]
+        etiqueta = next((e for e in opciones if entra(e, lugar, 14)), opciones[-1])
+        if etiqueta and lugar >= 0.8:  # (con «Nueva en Disco y Devoto» y el botón puede no quedar lugar)
+            etiqueta, _ = recortar(etiqueta, lugar, 14, 1)
             self.texto(s, x + 0.1, 0.36, max(0.1, fin_etiqueta - x - 0.1), 0.3, [[(etiqueta, 14, False, GRIS)]])
         if ancha:
             self._ancha(s, c, huella, img)
@@ -1635,8 +1910,8 @@ class _Mazo:
 
     def _imagen_de(self, c) -> tuple[str, tuple | None]:
         """El banner de la lámina: el de la principal; si no es de los anchos y otra cadena subió un recorte
-        ancho de la misma campaña, ese (se ve más grande)."""
-        con = [(h, self.imagenes[h]) for h in c["huellas"] if h in self.imagenes]
+        ancho de la misma campaña, ese (se ve más grande). Sin banner, la tapa del catálogo."""
+        con = [(h, self.imagenes[h]) for h in c["huellas"] + c.get("tapas", []) if h in self.imagenes]
         if not con:
             return "", None
         anchos = [x for x in con if x[1][1] / x[1][2] >= ANCHA]
@@ -1686,19 +1961,30 @@ class _Mazo:
 
     @staticmethod
     def _donde(c) -> list[str]:
-        """Un renglón por cadena con su lugar; la que no está en la portada, de dónde sale."""
+        """Un renglón por cadena con su lugar; la que no está en la portada, de dónde sale. El catálogo que se
+        le sumó en una cadena y no le da el nombre va en su propio renglón, con su nombre («Géant: catálogo
+        «Compartí el sabor de las fiestas»»): si se juntó mal, se ve en la lámina (y no se corta con el lugar)."""
+        def catalogos(cad):
+            return [f"catálogo «{x}»" for x in (c.get("catalogos") or {}).get(cad, [])]
+
         if not c["donde"]:
             origen = next(iter(c["origen"].values()), "")
+            cats = [x for cad in c["cadenas"] for x in catalogos(cad)]
+            if cats:
+                return [f"No está en la portada: {cadenas_dichas(cats)}"]
             return [f"No está en la portada: sale de {origen[:1].lower() + origen[1:]}" if origen
                     else "No está en la portada"]
         if len(c["cadenas"]) == 1:
-            return [donde_dicho(c["donde"][c["cadenas"][0]])]
+            cats = catalogos(c["cadenas"][0])
+            return [donde_dicho(c["donde"][c["cadenas"][0]])] + [x[:1].upper() + x[1:] for x in cats]
         out = []
         for cad in c["cadenas"]:
+            cats = catalogos(cad)
             if c["donde"].get(cad):
                 out.append(f"{cad}: {donde_dicho(c['donde'][cad], junto=True)}")
+                out += [f"{cad}: {x}" for x in cats]
             else:
-                origen = c["origen"].get(cad, "")
+                origen = cadenas_dichas(cats) if cats else c["origen"].get(cad, "")
                 out.append(f"{cad}: no está en la portada" + (f" ({origen[:1].lower() + origen[1:]})" if origen else ""))
         return out
 
@@ -2071,10 +2357,10 @@ class _Mazo:
 
 # --------------------------------------------------------------------------- armar
 
-def _numeros(partes) -> dict[int, int]:
-    """En qué lámina queda cada campaña (la tapa es la 1 y el resumen, la 2 y la 3; cada parte abre con su
-    índice, de una o más láminas)."""
-    out, n = {}, 3
+def _numeros(partes, antes: int = 3) -> dict[int, int]:
+    """En qué lámina queda cada campaña (`antes`: las de adelante, la tapa y el resumen, que son una o dos;
+    cada parte abre con su índice, de una o más láminas)."""
+    out, n = {}, antes
     for parte in partes:
         n += paginas_del_indice(len(parte["lista"]))
         for c in parte["lista"]:
@@ -2090,11 +2376,14 @@ def _armar(datos: dict, campanas: list[dict], partes, comp: dict, idas, rutas: d
         if (x := preparar_imagen(p, ancho, calidad)) is not None:
             imagenes[h] = x
     r = resumen_de_gdu(datos, campanas, comp, idas, con_imagen=set(imagenes))
-    laminas = 3 + sum(paginas_del_indice(len(p["lista"])) for p in partes) + len(campanas)
-    mazo = _Mazo(datos["fecha"], laminas, imagenes, _numeros(partes))
+    junto = resumen_en_una_lamina(r)  # sin nada con qué comparar, el resumen y lo que se destaca, juntos
+    antes = 2 if junto else 3
+    laminas = antes + sum(paginas_del_indice(len(p["lista"])) for p in partes) + len(campanas)
+    mazo = _Mazo(datos["fecha"], laminas, imagenes, _numeros(partes, antes))
     mazo.tapa(r, len(campanas))
-    mazo.resumen(r)
-    mazo.destacan(r)
+    mazo.resumen(r, junto)
+    if not junto:
+        mazo.destacan(r)
     for parte in partes:
         n = len(parte["lista"])
         paginas = paginas_del_indice(n)
@@ -2104,7 +2393,8 @@ def _armar(datos: dict, campanas: list[dict], partes, comp: dict, idas, rutas: d
             mazo.indice(parte, pagina, paginas, desde, min(hasta, n))
             desde = hasta
         for c in parte["lista"]:
-            mazo.campana(c, parte="" if paginas else parte["sub"])  # sin índice, la cabecera dice de qué parte es
+            # Sin índice, la cabecera dice de qué parte es.
+            mazo.campana(c, parte="" if paginas else parte["sub"], parte_corta="" if paginas else parte["corto"])
     mazo.cerrar()
     tmp = ruta.with_name(f".{ruta.name}.armando")
     mazo.prs.save(tmp)
@@ -2128,7 +2418,8 @@ def presentacion_desde_datos(datos: dict, ruta: Path, *, banners: list[Path] = (
     rutas = buscar_banners(filas, [Path(b) for b in banners])
     if bajar is not None:
         rutas.update(bajar(filas, Path(cache or ruta.parent / "banners_de_la_cadena"), rutas))
-    tarjetas = tarjetas_de_gdu(datos, filas, sin_caracteres_rotos(secciones or {}), lecturas, set(rutas))
+    tarjetas = tarjetas_de_gdu(datos, filas, sin_caracteres_rotos(secciones or {}), lecturas,
+                               {h for h in rutas if HUELLA.match(h)})  # los banners (no las tapas)
     comp = comparacion(datos, sin_caracteres_rotos(historial or []))
     campanas = agrupar(tarjetas, filas, lecturas, estado_en_la_semana(comp, datos), comp)
     partes = partes_de_la_presentacion(campanas)
