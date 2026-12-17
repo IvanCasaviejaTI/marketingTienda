@@ -136,7 +136,7 @@ export function ComboField({
   return (
     <div ref={ref} className="relative flex flex-col gap-1.5">
       <label htmlFor={inputId} className="text-sm font-medium text-slate-700 dark:text-slate-300">{label}</label>
-      <div className="flex gap-1 items-stretch">
+      <div className="flex flex-wrap gap-1 items-stretch">
         <input
           id={inputId}
           className="input text-sm flex-1 min-w-0"
@@ -150,10 +150,11 @@ export function ComboField({
           <button
             type="button"
             onClick={handleSaveCurrent}
-            className="shrink-0 px-2.5 text-xs rounded-lg border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/40 dark:text-brand-300 dark:hover:bg-brand-900/40 transition-colors"
+            className="order-last basis-full py-2 sm:order-none sm:basis-auto sm:py-0 shrink-0 px-2.5 text-xs rounded-lg border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/40 dark:text-brand-300 dark:hover:bg-brand-900/40 transition-colors"
           >
             {/* Guardar es solo para tenerla a mano la próxima vez: lo escrito
-                se usa igual aunque no se guarde (H-115). */}
+                se usa igual aunque no se guarde (H-115). En el celular baja a
+                su propia línea para no dejar el campo angosto. */}
             {t("cenefas.combo.guardar")}
           </button>
         )}

@@ -335,7 +335,10 @@ export default function CenefaPanel({ category, categoryLabel, excelInicial }: C
             {totalCenefas > 0
               // Cuenta pares Excel×plantilla (un archivo cada uno), no productos:
               // el texto dice «archivos» para no prometer «2 cenefas» con 40 filas (H-112).
-              ? t("cenefas.lote.seVanAGenerar", { count: totalCenefas, excels: emparejadas.length })
+              ? t("cenefas.lote.seVanAGenerar", {
+                  count: totalCenefas,
+                  excels: t("cenefas.lote.cantidadExcels", { count: emparejadas.length }),
+                })
               : t("cenefas.lote.faltaEmparejar")}
           </p>
           <button
