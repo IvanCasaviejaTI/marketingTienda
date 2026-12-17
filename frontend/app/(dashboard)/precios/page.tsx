@@ -22,6 +22,7 @@ import { WatchlistsProvider } from "@/components/precios/WatchlistsContext";
 import { useTranslation } from "react-i18next";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
+import { agruparEnFilas, masBarato } from "@/lib/precios/masBarato";
 
 const CATEGORIA_KEYS: Record<string, string> = {
   "Supermercados": "precios.categorias.supermercados",
@@ -548,22 +549,10 @@ export default function PreciosPage() {
   //
   // Filas sin precio (precio === null) NUNCA se agrupan entre sí — "mismo
   // precio" no aplica ahí, agruparlas mezclaría productos sin relación.
-  const visibleGrouped: GroupedProducto[] = (() => {
-    const porGrupo = new Map<string, GroupedProducto>();
-    let sinPrecioIdx = 0;
-    for (const r of visible) {
-      const key = r.precio !== null && r.nombre
-        ? `${r.tienda}::${r.nombre}::${r.precio}::${r.moneda ?? "UYU"}`
-        : `__sin_precio_${sinPrecioIdx++}`;
-      const existente = porGrupo.get(key);
-      if (existente) {
-        existente._sucursales.push(r);
-      } else {
-        porGrupo.set(key, { ...r, _sucursales: [r] });
-      }
-    }
-    return Array.from(porGrupo.values());
-  })();
+  const visibleGrouped: GroupedProducto[] = agruparEnFilas(visible);
+  // Lo que dicen «Todas (N)» y el cartel de las marcas: filas, como la lista,
+  // no sucursales sueltas (decía 5244 para unas 47 filas, H-168).
+  const filasDeResultados = results ? agruparEnFilas(results).length : 0;
 
   // Índice de nombres de producto únicos, para el panel lateral — se arma
   // sobre `results` crudo (no `visible`) a propósito, así siempre muestra el
@@ -616,20 +605,9 @@ export default function PreciosPage() {
     XLSX.writeFile(wb, `precios_${nombreQuery}_${fecha}.xlsx`);
   }
 
-  // "Más barato" solo compara resultados en la misma moneda que el más relevante —
-  // comparar USD contra UYU crudo daría un ganador sin sentido.
-  const cheapest = results
-    ? (() => {
-        const conPrecio = results.filter(r => r.precio !== null);
-        if (conPrecio.length === 0) return undefined;
-        const monedaRef = [...conPrecio].sort((a, b) => b.relevancia - a.relevancia)[0].moneda;
-        return conPrecio
-          .filter(r => r.moneda === monedaRef)
-          .reduce<ProductoVivo | null>(
-            (min, r) => !min || (r.precio ?? Infinity) < (min.precio ?? Infinity) ? r : min, null
-          ) ?? undefined;
-      })()
-    : undefined;
+  // "Más barato": de lo que se ve, en la misma moneda que el más relevante y,
+  // si la búsqueda dice un tamaño, de ese tamaño (H-168, ver lib/precios/masBarato.ts).
+  const cheapest = results ? masBarato(visible, lastQuery) : undefined;
   const hasResults = results !== null && results.length > 0;
   const hasSearched = results !== null; // true aunque haya 0 resultados
   const isActive   = hasSearched || loading || streaming;
@@ -799,7 +777,7 @@ export default function PreciosPage() {
       {conteoPorMarca && !filtroListo && (
         <TotalesPorMarcaModal
           conteoPorMarca={conteoPorMarca}
-          totalReal={results?.length ?? 0}
+          totalReal={filasDeResultados}
           falloParcial={filtroFalloParcial}
           onContinuar={() => { setFiltroListo(true); setConteoPorMarca(null); }}
         />
@@ -970,7 +948,7 @@ export default function PreciosPage() {
                     : "bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700"
                 }`}
               >
-                {t("precios.all")} {results && `(${results.length})`}
+                {t("precios.all")} {results && `(${filasDeResultados})`}
               </button>
 
               {cadenasPorCategoria.map(({ categoria, items: chips }) => (
@@ -1191,7 +1169,7 @@ export default function PreciosPage() {
                   ) : visibleGrouped.map((p, i) => {
                     const hasDesc = p.precio_lista !== null && p.precio_lista > (p.precio ?? 0);
                     const pct     = hasDesc ? Math.round((1 - (p.precio ?? 0) / p.precio_lista!) * 100) : 0;
-                    // `cheapest` viene de `results` crudo — con la agrupación, puede
+                    // `cheapest` es una sucursal de `visible` — con la agrupación, puede
                     // haber terminado adentro de cualquier fila (no necesariamente la
                     // primera _sucursal), por eso se busca con .includes() en vez de
                     // comparar referencia directa contra `p`.
