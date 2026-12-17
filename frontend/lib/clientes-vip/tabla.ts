@@ -7,10 +7,11 @@
 // archivos sin chistar, así que llegan como si fueran un Excel; leídos como
 // texto daban basura. Acá cada <tr> (o <Row>) es una fila y cada <td>/<th> (o
 // <Cell>) una celda. Las tablas de una página van seguidas (Excel las muestra
-// en una sola hoja: los números de fila siguen); cada <Worksheet> del XML es
-// una hoja, como en un .xlsx. Sin librerías y de a pedazos, como xlsx.ts.
+// en una sola hoja: los números de fila siguen, también los de las filas
+// vacías); cada <Worksheet> del XML es una hoja, como en un .xlsx. Sin
+// librerías y de a pedazos, como xlsx.ts.
 // ---------------------------------------------------------------------------
-import { desescapar } from './xlsx'
+import { desescapar, numeroDeExcel } from './xlsx'
 
 /** Los nombres de HTML que no son de XML (los que salen en una planilla en castellano). */
 const DE_HTML: Record<string, string> = {
@@ -26,14 +27,15 @@ export function textoDeCelda(html: string): string {
   return t.replace(/\s+/g, ' ').trim()
 }
 
-const PEDAZO = /<(tr|row)\b[^>]*>([\s\S]*?)<\/(?:tr|row)\s*>|<worksheet\b([^>]*)>/gi
+// Una fila sin nada adentro («<tr/>», «<Row/>»), una fila con sus celdas, o una hoja del XML de Excel.
+const PEDAZO = /<(?:tr|row)\b([^>]*?)\/>|<(?:tr|row)\b([^>]*)>([\s\S]*?)<\/(?:tr|row)\s*>|<worksheet\b([^>]*)>/gi
 const CELDA = /<(td|th|cell)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:td|th|cell)\s*>)/gi
 
 /** Lo que necesita del Resumidor (resumen.ts). */
 export type DestinoDeTabla = {
   nuevoArchivo(nombre?: string): void
   continuarEn(nombre: string): void
-  agregarFila(celdas: string[]): void
+  agregarFila(celdas: string[], fila?: number): void
 }
 
 /** Lee una tabla HTML o un XML de Excel 2003 de a pedazos (pueden cortar una fila por la mitad). */
@@ -49,10 +51,11 @@ export class LectorDeTabla {
     PEDAZO.lastIndex = 0
     for (let m = PEDAZO.exec(buf); m; m = PEDAZO.exec(buf)) {
       hecho = PEDAZO.lastIndex
-      if (m[2] !== undefined) { this.fila(m[2]); continue }
+      if (m[1] !== undefined) { this.destino.agregarFila([], indiceDeFila(m[1])); continue }
+      if (m[3] !== undefined) { this.fila(m[3], indiceDeFila(m[2])); continue }
       // Una hoja del XML de Excel 2003: la primera abre el archivo y las otras siguen.
       this.hojas++
-      const nombre = desescapar(/\bss:name="([^"]*)"/i.exec(m[3])?.[1] ?? `Hoja ${this.hojas}`)
+      const nombre = desescapar(/\bss:name="([^"]*)"/i.exec(m[4])?.[1] ?? `Hoja ${this.hojas}`)
       if (this.hojas === 1) this.destino.nuevoArchivo(nombre)
       else this.destino.continuarEn(nombre)
     }
@@ -61,7 +64,8 @@ export class LectorDeTabla {
     if (this.resto.length > 1 << 23) this.resto = this.resto.slice(Math.max(0, this.resto.lastIndexOf('<')))
   }
 
-  private fila(html: string): void {
+  /** Una fila (vacía, si no tiene celdas: también cuenta para el número de las siguientes). */
+  private fila(html: string, numero: number | undefined): void {
     const celdas: string[] = []
     CELDA.lastIndex = 0
     for (let m = CELDA.exec(html); m; m = CELDA.exec(html)) {
@@ -69,10 +73,19 @@ export class LectorDeTabla {
       // En el XML de Excel una celda puede saltar a otra columna («ss:Index», desde 1).
       const indice = /\bss:index="(\d+)"/i.exec(atributos)?.[1]
       if (indice) while (celdas.length < Math.min(Number(indice), 16_384) - 1) celdas.push('')
-      celdas.push(textoDeCelda(m[3] ?? ''))
+      const adentro = m[3] ?? ''
+      const texto = textoDeCelda(adentro)
+      // Un número del XML de Excel está como lo guarda Excel: «1.235» es uno coma doscientos treinta y cinco.
+      celdas.push(/\bss:type="number"/i.test(adentro) ? numeroDeExcel(texto) : texto)
       const ancho = Number(/\bcolspan="?(\d+)/i.exec(atributos)?.[1] ?? 1)
       for (let k = 1; k < ancho && k < 100; k++) celdas.push('')
     }
-    if (celdas.length) this.destino.agregarFila(celdas)
+    this.destino.agregarFila(celdas, numero)
   }
+}
+
+/** El número de una fila del XML de Excel 2003 («<Row ss:Index="5">», desde 1), si lo dice. */
+function indiceDeFila(atributos: string): number | undefined {
+  const n = /\bss:index="(\d+)"/i.exec(atributos)?.[1]
+  return n ? Number(n) : undefined
 }

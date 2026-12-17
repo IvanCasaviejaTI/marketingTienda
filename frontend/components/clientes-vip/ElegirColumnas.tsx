@@ -48,6 +48,8 @@ const DUDOSA: Partial<Record<Campo, string>> = {
   id_cliente: "¿Es el número del cliente? Tiene que ser un número, no el nombre.",
   fecha: "¿Es la fecha de la compra? Si es solo el día del mes, no sirve.",
   venta_neta_sin_iva: "No dice si es con o sin IVA: confirmá que es sin IVA.",
+  // «Departamento» (revisión del 15/12/2026): puede ser Montevideo o Canelones, no la categoría.
+  categoria: "¿Es la categoría de los productos? Si es el departamento del país (Montevideo, Canelones…), elegí «No la tengo».",
 };
 
 function textoDeDuda(campo: Campo, duda: Duda): string {

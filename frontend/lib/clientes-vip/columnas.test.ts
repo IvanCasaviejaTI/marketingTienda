@@ -2,7 +2,10 @@
 // 15/12/2026: «lo ideal es que pueda venir alguien con el formato que quiera y subir el excel, el
 // csv o lo que sea que tenga»): npm run test:clientes-vip. Con datos inventados.
 import assert from 'node:assert/strict'
-import { adivinarColumnas, hayQuePreguntar, nombresRepetidos, reconocer, type Campo, type Mapa } from './columnas'
+import {
+  adivinarColumnas, esColumnaDeIva, hayQuePreguntar, ivaDeLaVenta, nombresRepetidos, paraRecordar, reconocer, type Campo,
+  type Lectura, type Mapa,
+} from './columnas'
 import { ArchivoInvalido, HayQueElegirColumnas, Resumidor } from './resumen'
 
 let pasaron = 0
@@ -34,7 +37,7 @@ prueba('ningún nombre quedó en dos datos a la vez', () => {
 prueba('los nombres más comunes de cada dato, escritos de cualquier forma', () => {
   const casos: Record<string, string[]> = {
     id_cliente: ['id_cliente', 'Cliente', 'Nro cliente', 'Nro. de cliente', 'Número de cliente', 'N° cliente', 'Nº de Cliente',
-      'Cod cliente', 'Código de cliente', 'Cod. Cliente', 'IdCliente', 'ID Socio', 'Tarjeta', 'Nro. tarjeta'],
+      'Cod cliente', 'Código de cliente', 'Cod. Cliente', 'IdCliente', 'ID Socio', 'Nro. tarjeta', 'Tarjeta de cliente'],
     id_ticket: ['id_ticket', 'Ticket', 'Nro ticket', 'Nº Ticket', 'Comprobante', 'Nro. comprobante', 'Factura', 'Transacción'],
     fecha: ['Fecha', 'Día', 'Fecha de compra', 'Fecha de venta', 'Fecha Vta.', 'FECHA', 'Fecha (dd/mm/aaaa)'],
     venta_neta_sin_iva: ['venta_neta_sin_IVA', 'Venta neta s/IVA', 'Venta neta sin IVA', 'Importe sin IVA', 'Importe s/IVA ($U)',
@@ -270,6 +273,64 @@ prueba('el mapa sirve igual en un Excel y en cada CSV de un zip, aunque las colu
   const res = r.terminar()
   assert.deepEqual(res.meses, ['2026-01', '2026-02'])
   assert.equal(res.venta, 170)
+})
+
+// --- Revisión del 15/12/2026 ---
+
+prueba('«Neto» y «Subtotal» le ganan a «Total»; con una columna «IVA», «Total» es con IVA', () => {
+  const venta = (nombres: string[]) => {
+    const a = adivinarColumnas(['Cliente', 'Fecha', ...nombres])
+    return [a.mapa.venta_neta_sin_iva, a.dudas.venta_neta_sin_iva]
+  }
+  assert.deepEqual(venta(['Neto', 'IVA', 'Total']), ['neto', undefined])
+  assert.deepEqual(venta(['Total', 'Neto']), ['neto', undefined])
+  assert.deepEqual(venta(['Subtotal', 'Total']), ['subtotal', undefined])
+  assert.deepEqual(venta(['Subtotal', 'IVA']), ['subtotal', undefined])
+  // Solo «Total» con el IVA al lado: es con IVA, se usa y se avisa.
+  assert.deepEqual(venta(['Total', 'IVA']), ['total', 'conIva'])
+  // La columna del IVA no es la venta.
+  assert.equal(reconocer('Monto IVA'), null)
+  assert.equal(esColumnaDeIva('IVA 22%'), true)
+  assert.equal(esColumnaDeIva('Venta c/IVA'), false)
+  // Y la pantalla dice de qué columna sale la venta y si es con o sin IVA.
+  assert.equal(ivaDeLaVenta(['Neto', 'IVA', 'Total'], 0), 'sin')
+  assert.equal(ivaDeLaVenta(['Neto', 'IVA', 'Total'], 2), 'con')
+  assert.equal(ivaDeLaVenta(['Importe s/IVA'], 0), 'sin')
+  assert.equal(ivaDeLaVenta(['Importe'], 0), 'noDice')
+  const r = new Resumidor(HOY)
+  r.agregarTexto('id_cliente;id_ticket;fecha;sucursal;canal;categoria;unidades;margen;Neto;IVA;Total\n1;1;2026-11-01;A;Smart;X;1;1;100;22;122\n')
+  const res = r.terminar()
+  assert.equal(res.venta, 100)
+  assert.deepEqual(res.lectura?.venta, { columna: 'Neto', iva: 'sin' })
+})
+
+prueba('lo que adivinaba mal sin preguntar: «Departamento», «Tarjeta», «Documento» y «Es …»', () => {
+  // «Departamento» puede ser Montevideo o Canelones: se usa como categoría, pero se pregunta.
+  assert.deepEqual(reconocer('Departamento'), { campo: 'categoria', orden: 6, dudosa: true, conIva: false })
+  // «Tarjeta» sola es la de pago (VISA, OCA): no es el cliente. «Nro. tarjeta» puede serlo: se pregunta.
+  assert.equal(reconocer('Tarjeta'), null)
+  assert.equal(reconocer('Nro. tarjeta')?.dudosa, true)
+  // «Documento» puede ser la cédula del cliente: no es el ticket.
+  assert.equal(reconocer('Documento'), null)
+  assert.equal(reconocer('Nro. documento')?.dudosa, true)
+  // «es» no es de relleno: «Es socio» es un sí o no, no el número de socio.
+  assert.equal(reconocer('Es socio'), null)
+  assert.equal(reconocer('Socio')?.campo, 'id_cliente')
+  const a = adivinarColumnas(['Tarjeta', 'Fecha', 'Importe neto', 'Departamento'])
+  assert.deepEqual(a.faltan.includes('id_cliente'), true)
+  assert.equal(a.dudas.categoria, 'dudosa')
+})
+
+prueba('lo elegido se recuerda solo si con eso entró alguna compra', () => {
+  const lectura: Lectura = {
+    archivo: '', columnas: [], mapa: { id_cliente: 'cliente', fecha: 'dia', venta_neta_sin_iva: 'importe' }, firma: 'cliente|dia|importe',
+    elegidas: true, sinCabecera: false, venta: { columna: 'Importe', iva: 'noDice' },
+  }
+  assert.equal(paraRecordar(lectura, 0), null) // con ninguna compra, seguro está mal elegido
+  assert.deepEqual(paraRecordar(lectura, 3), { firma: 'cliente|dia|importe', mapa: lectura.mapa })
+  assert.equal(paraRecordar({ ...lectura, elegidas: false }, 3), null) // lo reconoció solo: no hace falta
+  assert.equal(paraRecordar({ ...lectura, sinCabecera: true }, 3), null) // por lugar: no se reconoce la próxima
+  assert.equal(paraRecordar(null, 3), null)
 })
 
 console.log(`columnas de Clientes VIP: ${pasaron} pruebas en verde`)

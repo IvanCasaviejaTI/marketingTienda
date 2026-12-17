@@ -2,9 +2,12 @@
 // como venga (Ivan, 15/12/2026: «lo ideal es que pueda venir alguien con el formato que quiera»):
 // npm run test:clientes-vip. Con datos inventados.
 import assert from 'node:assert/strict'
-import { detectarSeparador, leerFecha, mesDe, numero, pareceDeDatos, partirLinea } from './formatos'
+import {
+  ColumnaDeNumeros, detectarSeparador, HayQueReleer, leerFecha, mesDe, numero, ordenDeLaFecha, pareceDeDatos, partirLinea,
+  type Separador,
+} from './formatos'
 import { ArchivoInvalido, Resumidor } from './resumen'
-import { codificacionDe, leerTexto, tipoDeArchivo } from './texto'
+import { codificacionDe, ES_XLSB, leerTexto, tipoDeArchivo } from './texto'
 
 let pasaron = 0
 function prueba(nombre: string, fn: () => void) {
@@ -34,10 +37,72 @@ prueba('números con coma o punto decimal, con separador de miles, con moneda y 
   assert.equal(numero('(12,5)'), -12.5)
   assert.equal(numero('12,5-'), -12.5)
   assert.equal(numero(' 7 '), 7)
-  // Con un solo separador es el decimal, como se escribe acá (y como hasta hoy).
-  assert.equal(numero('1,234'), 1.234)
-  assert.equal(numero('1.234'), 1.234)
+  // Con una o dos cifras (o más de tres) después de un solo separador, es el decimal.
+  assert.equal(numero('1,5'), 1.5)
+  assert.equal(numero('0,420'), 0.42)
+  assert.equal(numero('1234,567'), 1234.567)
+  // Suelto, sin su columna, lo ambiguo («1.234»: tres cifras) es de miles, como se escriben los montos
+  // acá y en inglés. En el archivo lo decide toda la columna (ColumnaDeNumeros).
+  assert.equal(numero('1,234'), 1234)
+  assert.equal(numero('1.234'), 1234)
   for (const nada of ['', 'x', '-', 'n/a', undefined]) assert.equal(numero(nada), 0)
+})
+
+/** Lee una columna entera de números (como el Resumidor, fila por fila). */
+function columna(valores: string[], forzado: Separador | null = null, archivo: { decimal: Separador | null } = { decimal: null },
+                 campo: 'venta_neta_sin_iva' | 'unidades' = 'venta_neta_sin_iva') {
+  const c = new ColumnaDeNumeros(campo, forzado, archivo)
+  return { leidos: valores.map(v => c.leer(v)), c }
+}
+
+// Revisión del 15/12/2026: «15.000» daba 15, «1.235» daba 1,235 y «1.234.567» daba 1.234.567, todo en
+// la misma columna (escalas mezcladas).
+prueba('los números de una columna se leen todos igual: el separador lo decide la columna, no cada número', () => {
+  // Montos enteros con separador de miles (acá y en inglés): sin nada que diga otra cosa, de miles.
+  assert.deepEqual(columna(['15.000', '1.235', '1.234.567', '980']).leidos, [15000, 1235, 1234567, 980])
+  assert.deepEqual(columna(['15,000', '1,235', '980']).leidos, [15000, 1235, 980])
+  // Un número con los dos separadores dice cuál es el decimal (el de la derecha): «15,000» es quince.
+  assert.deepEqual(columna(['1.234,56', '15,000', '1.235']).leidos, [1234.56, 15, 1235])
+  // Uno o dos dígitos después (o un cero adelante) es decimal: «1.235» es uno coma doscientos treinta y cinco.
+  assert.deepEqual(columna(['335.79', '1.235', '0.420']).leidos, [335.79, 1.235, 0.42])
+  // En las unidades, lo que dijo otra columna del archivo sirve para sus ambiguos («2.500» kilos en un
+  // archivo con «335.79»); un monto que sigue ambiguo es de miles aunque otra columna diga otra cosa.
+  assert.deepEqual(columna(['1.235', '2.500'], null, { decimal: '.' }, 'unidades').leidos, [1.235, 2.5])
+  assert.deepEqual(columna(['1.235', '15.000'], null, { decimal: '.' }).leidos, [1235, 15000])
+  // Lo que eligió quien carga (o se supo en una lectura anterior) manda.
+  assert.deepEqual(columna(['1.235', '15.000'], '.').leidos, [1.235, 15])
+})
+
+prueba('si la columna aclara después que un ambiguo se leyó mal, se lee de nuevo (nunca dos escalas)', () => {
+  const c = new ColumnaDeNumeros('unidades', null, { decimal: null })
+  assert.equal(c.leer('1.235'), 1235) // todavía nada lo aclara: de miles
+  assert.throws(() => c.leer('0.5'), (e: unknown) => e instanceof HayQueReleer && e.ajustes.decimales?.unidades === '.')
+  // Si lo que aclara coincide con lo leído, sigue sin volver a leer.
+  const bien = new ColumnaDeNumeros('venta_neta_sin_iva', null, { decimal: null })
+  assert.deepEqual(['1.235', '15.000', '1.234.567'].map(v => bien.leer(v)), [1235, 15000, 1234567])
+})
+
+prueba('lo ambiguo que nada aclaró se muestra (con cómo se leyó y por qué) y lo aclarado no', () => {
+  assert.deepEqual(columna(['15.000', '1.235']).c.dudoso(),
+    { campo: 'venta_neta_sin_iva', ejemplo: '15.000', decimal: false, cuantos: 2, por: 'costumbre' })
+  assert.deepEqual(columna(['1.235'], null, { decimal: '.' }, 'unidades').c.dudoso()?.por, 'archivo')
+  assert.deepEqual(columna(['1.235'], null, { decimal: '.' }).c.dudoso()?.por, 'costumbre')
+  assert.deepEqual(columna(['1.235'], '.').c.dudoso(), { campo: 'venta_neta_sin_iva', ejemplo: '1.235', decimal: true, cuantos: 1, por: 'elegido' })
+  assert.equal(columna(['1.235', '1.234.567']).c.dudoso(), null) // «1.234.567» lo aclaró
+  assert.equal(columna(['335.79', '12']).c.dudoso(), null) // nada ambiguo
+  // Una columna que mezcla formatos lo dice.
+  assert.equal(columna(['1.234,56', '335.79']).c.mezcla, '335.79')
+})
+
+prueba('las fechas «11/02/2026» dicen si el día o el mes va primero', () => {
+  assert.equal(ordenDeLaFecha('15/11/2026'), 'dia')
+  assert.equal(ordenDeLaFecha('11/15/2026'), 'mes')
+  assert.equal(ordenDeLaFecha('11/02/2026 10:30'), 'ambigua')
+  assert.equal(ordenDeLaFecha('30/13/2026'), null) // ninguna parte puede ser el mes
+  assert.equal(ordenDeLaFecha('2026-11-02'), null)
+  assert.equal(leerFecha('11/02/2026'), 20260211)
+  assert.equal(leerFecha('11/02/2026', true), 20261102)
+  assert.equal(leerFecha('2026-11-02', true), 20261102) // al derecho no cambia
 })
 
 prueba('fechas al derecho, al revés, con dos cifras de año, con hora, con el mes en letras y la serie de Excel', () => {
@@ -90,6 +155,10 @@ prueba('una fila de datos no se confunde con los nombres de las columnas', () =>
   assert.equal(pareceDeDatos(['101', '08/11/2026', '1.234,50', 'Carrasco']), true)
   assert.equal(pareceDeDatos(['Cliente', 'Fecha', 'Importe']), false)
   assert.equal(pareceDeDatos(['', '', '']), false)
+  // Una compra con muchos textos (sucursal, canal, producto, marca…) también es de datos.
+  assert.equal(pareceDeDatos(['1001', 'T1', '46329', 'Carrasco', 'Salón', 'Almacén', '2', '1234.56', '200.5',
+    'Almacén varios', 'Producto de Almacén', 'Marca X', 'No']), true)
+  assert.equal(pareceDeDatos(['Generado: 15/12/2026', '', '']), false) // un título con una fecha no
 })
 
 const CABECERA = 'id_cliente;id_ticket;fecha;sucursal;canal;Categoría;unidades;venta_neta_sin_IVA;margen_neto_sin_IVA\n'
@@ -145,6 +214,23 @@ function enUtf16(texto: string): Uint8Array {
     await assert.rejects(tipoDeArchivo(viejo, 'compras.xls'), (e: unknown) => e instanceof ArchivoInvalido && /Excel viejo/.test((e as Error).message))
     await assert.rejects(tipoDeArchivo(new Blob(['%PDF-1.7']), 'compras.pdf'), ArchivoInvalido)
     await assert.rejects(tipoDeArchivo(zip, 'compras.ods'), (e: unknown) => /LibreOffice/.test((e as Error).message))
+    // Un .xlsb con su nombre dice qué hacer (antes recibía el mensaje del zip).
+    await assert.rejects(tipoDeArchivo(zip, 'compras.xlsb'), (e: unknown) => e instanceof ArchivoInvalido && (e as Error).message === ES_XLSB)
+  })
+
+  await pruebaAsync('un CSV en Windows-1252 con las tildes recién después del primer mega no queda con «�»', async () => {
+    // Revisión del 15/12/2026: la codificación salía del primer mega y «Almacén» quedaba «Almac�n».
+    let texto = 'id_cliente;id_ticket;fecha;sucursal;canal;categoria;unidades;venta_neta_sin_IVA;margen_neto_sin_IVA\n'
+    for (let k = 0; k < 30_000; k++) texto += `1;${k};2026-11-01;Carrasco;Smart;Basico;1;10;1\n`
+    const bytes = enWindows1252(`${texto}2;x;2026-11-01;Carrasco;Smart;Almacén;1;10;1\n`)
+    assert.ok(bytes.length > 1 << 20)
+    const flujo = () => new ReadableStream<Uint8Array>({ start(c) { for (let k = 0; k < bytes.length; k += 65536) c.enqueue(bytes.slice(k, k + 65536)); c.close() } })
+    await assert.rejects(leerTexto(flujo(), new Resumidor(HOY)),
+      (e: unknown) => e instanceof HayQueReleer && e.ajustes.codificacion?.[''] === 'windows-1252')
+    const r = new Resumidor(HOY)
+    await leerTexto(flujo(), r, () => {}, '', 'windows-1252')
+    const res = r.terminar()
+    assert.deepEqual(res.dimensiones.filter(d => d.dimension === 'categoria').map(d => d.valor), ['Basico', 'Almacén'])
   })
 
   console.log(`números, fechas y texto de Clientes VIP, vengan como vengan: ${pasaron} pruebas en verde`)

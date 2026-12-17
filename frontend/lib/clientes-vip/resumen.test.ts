@@ -1,6 +1,9 @@
 // Pruebas del resumen de Clientes VIP: npm run test:clientes-vip
 import assert from 'node:assert/strict'
-import { ArchivoInvalido, HayQueElegirColumnas, mesDe, numero, problemaDelMes, Resumidor } from './resumen'
+import {
+  ArchivoInvalido, FILAS_PARA_BUSCAR_CABECERA, HayQueElegirColumnas, HayQueReleer, mesDe, numero, problemaDelMes, Resumidor,
+  type OpcionesDeLectura, type ParteLeida, type Resumen,
+} from './resumen'
 
 const CAB = '﻿id_cliente;id_ticket;fecha;sucursal;canal;SKU;producto;categoria;subcategoria;marca;marca_propia;unidades;venta_neta_sin_IVA;margen_neto_sin_IVA\r\n'
 const fila = (c: number, t: number, fecha: string, suc: string, canal: string, cat: string, mp: string, u: string, v: string, m: string) =>
@@ -130,7 +133,8 @@ prueba('la fila es la de Excel (cuenta la cabecera y las líneas vacías) y, en 
 prueba('de las filas que no entran muestra las primeras 5 y cuenta todas; si no entra ninguna, no hay meses', () => {
   const r = new Resumidor(HOY)
   let texto = CAB
-  for (let k = 0; k < 8; k++) texto += fila(1, k, `01/13/2026`, 'A', 'Tienda Inglesa', 'X', 'No', '1', '10', '1')
+  // «30/13»: ni el día ni el mes pueden ser 13 y 30 (con «01/13» el archivo diría que el mes va primero).
+  for (let k = 0; k < 8; k++) texto += fila(1, k, `30/13/2026`, 'A', 'Tienda Inglesa', 'X', 'No', '1', '10', '1')
   r.agregarTexto(texto)
   const res = r.terminar()
   assert.equal(res.descartadas, 8)
@@ -193,6 +197,144 @@ prueba('sin las columnas opcionales, no hay detalle de subcategoría ni de produ
   assert.equal(r.tieneDetalle('cliente_subcategoria'), false)
   assert.equal(r.tieneDetalle('productos'), false)
   assert.equal([...r.lineasDeDetalle('cliente_mes_categoria')].length, 2)
+})
+
+// --- Revisión del 15/12/2026: nada se pierde ni cambia sin decirlo (datos inventados) ---
+
+const HOY_DIC = new Date('2026-12-15T12:00:00Z')
+const NOMBRES = 'id_cliente;id_ticket;fecha;sucursal;canal;categoria;unidades;venta_neta_sin_iva;margen_neto_sin_iva\n'
+
+/** Lee un texto como lo hace lector.worker.ts: si hay que leerlo de nuevo, con lo que se supo. */
+function leerTodo(texto: string, opciones: OpcionesDeLectura = {}): { res: Resumen; vueltas: number } {
+  let ajustes: OpcionesDeLectura = { ...opciones }
+  for (let vueltas = 1; ; vueltas++) {
+    const r = new Resumidor(HOY_DIC, ajustes)
+    try {
+      r.agregarTexto(texto)
+      return { res: r.terminar(), vueltas }
+    } catch (e) {
+      if (!(e instanceof HayQueReleer) || vueltas > 5) throw e
+      ajustes = { ...ajustes, ...e.ajustes, decimales: { ...ajustes.decimales, ...e.ajustes.decimales } }
+    }
+  }
+}
+
+/** Cada fila de cada parte está en algún lado (nada desaparece). */
+function cuadra(p: ParteLeida): boolean {
+  return p.lineas === p.cabeceras + p.arriba + p.vacias + p.compras + p.descartadas
+}
+
+prueba('la cédula con puntos y dígito («1.234.567-8») es el número de cliente: solo los dígitos', () => {
+  const { res } = leerTodo(NOMBRES + '1.234.567-8;T1;2026-11-03;A;Smart;X;1;100;10\n4321765-2;T2;2026-11-03;A;Smart;X;1;50;5\n')
+  assert.equal(res.descartadas, 0)
+  assert.deepEqual(res.filas.map(f => f[0]).sort(), [12345678, 43217652])
+})
+
+prueba('el pie con los totales, un título en el medio y una fila vacía dicen qué son (y se cuentan)', () => {
+  const { res } = leerTodo(NOMBRES + '7;1;2026-11-03;A;Smart;X;1;100;10\nVentas del local B\n;;;;;;;;\n' +
+    'Total;;;;;;1;100;10\n')
+  assert.equal(res.venta, 100)
+  assert.equal(res.filasArchivo, 4)
+  assert.deepEqual(res.primerasDescartadas.map(d => [d.fila, d.motivo, d.dato]), [
+    [3, 'titulo', 'Ventas del local B'], [4, 'filaVacia', ''], [5, 'filaDeTotales', 'Total']])
+  assert.ok(res.partes.every(cuadra))
+})
+
+prueba('en un CSV, una fila con más columnas que los nombres (una coma sin comillas) no entra y lo dice', () => {
+  const nombres = NOMBRES.replace(/;/g, ',')
+  const { res } = leerTodo(nombres + '1,T1,2026-11-03,Carrasco,Smart,Almacén,1,100,10\n' +
+    '2,T2,2026-11-03,Carrasco,Smart,Lácteos, quesos,1,250,25\n' + // «Lácteos, quesos» sin comillas: corre todo
+    '3,T3,2026-11-03,Carrasco,Smart,Almacén,1,1234,56,10\n' + // coma decimal sin comillas
+    '4,T4,2026-11-03,Carrasco,Smart,Almacén,1,80,8,\n') // una coma de más al final, vacía: entra
+  assert.equal(res.venta, 180)
+  assert.deepEqual(res.primerasDescartadas.map(d => [d.fila, d.motivo, d.dato]), [
+    [3, 'columnasDeMas', '10:9'], [4, 'columnasDeMas', '10:9']])
+  assert.equal(res.partes[0].motivos.columnasDeMas, 2)
+})
+
+prueba('un CSV de Mac (solo «\\r» al final de cada línea) se lee', () => {
+  const { res } = leerTodo((NOMBRES + '1;T1;2026-11-03;A;Smart;X;1;100;10\n2;T2;2026-11-04;A;Smart;X;1;50;5\n').replace(/\n/g, '\r'))
+  assert.equal(res.filasArchivo, 2)
+  assert.equal(res.venta, 150)
+  assert.equal(res.partes[0].lineas, 3)
+})
+
+prueba('con más de 30 líneas arriba de los nombres se los encuentra; si no aparecen, lo dice claro', () => {
+  const arriba = Array.from({ length: 35 }, (_, k) => `Filtro ${k + 1}: valor ${k + 1}`).join('\n') + '\n'
+  const { res } = leerTodo(arriba + NOMBRES + '1;T1;2026-11-03;A;Smart;X;1;100;10\n')
+  assert.equal(res.venta, 100)
+  assert.equal(res.partes[0].arriba, 35)
+  assert.ok(res.partes.every(cuadra))
+  // Muchas líneas de una sola columna: no tiene sentido preguntar con una «columna»; se dice qué hacer.
+  const muchas = Array.from({ length: FILAS_PARA_BUSCAR_CABECERA + 10 }, (_, k) => `Filtro ${k}`).join('\n') + '\n'
+  assert.throws(() => leerTodo(muchas + NOMBRES + '1;T1;2026-11-03;A;Smart;X;1;100;10\n'),
+    (e: unknown) => e instanceof HayQueElegirColumnas && e.inutil && /No encontré los nombres de las columnas/.test((e as Error).message))
+})
+
+prueba('las compras se cuentan exactas aunque sus filas no vengan juntas (con ticket y sin ticket)', () => {
+  // El cliente 5 compra dos veces el 3 (en A y en B) y una el 4; las filas vienen ordenadas por categoría.
+  const filas = [
+    '5;T1;2026-11-03;A;Smart;Almacén;1;10;1', '5;T2;2026-11-03;B;Smart;Almacén;1;20;2', '5;T3;2026-11-04;A;Smart;Almacén;1;30;3',
+    '5;T1;2026-11-03;A;Smart;Bebidas;1;40;4', '5;T3;2026-11-04;A;Smart;Bebidas;1;50;5']
+  for (const sinTicket of [false, true]) {
+    const texto = sinTicket
+      ? NOMBRES.replace('id_ticket;', '') + filas.map(f => f.replace(/;T\d/, '')).join('\n') + '\n'
+      : NOMBRES + filas.join('\n') + '\n'
+    const { res, vueltas } = leerTodo(texto, sinTicket ? { mapa: {
+      id_cliente: 'id_cliente', fecha: 'fecha', sucursal: 'sucursal', canal: 'canal', categoria: 'categoria',
+      unidades: 'unidades', venta_neta_sin_iva: 'venta_neta_sin_iva', margen_neto_sin_iva: 'margen_neto_sin_iva' } } : {})
+    assert.equal(vueltas, 2, 'se lee de nuevo guardando cada compra')
+    assert.equal(res.desordenado, true)
+    const f = res.filas[0]
+    assert.equal(f[5], 3, `compras ${sinTicket ? 'sin' : 'con'} ticket`)
+    const dim = (d: string, v: string) => res.dimensiones.find(x => x.dimension === d && x.valor === v)!.tickets
+    assert.equal(dim('categoria', 'Almacén'), 3)
+    assert.equal(dim('categoria', 'Bebidas'), 2)
+    assert.equal(dim('sucursal', 'A'), 2)
+    assert.equal(dim('canal', 'Smart'), 3)
+  }
+  // Con las filas de cada compra juntas (lo de siempre) no se lee de nuevo ni se guarda nada.
+  const juntas = leerTodo(NOMBRES + '5;T1;2026-11-03;A;Smart;Almacén;1;10;1\n5;T1;2026-11-03;A;Smart;Bebidas;1;40;4\n5;T2;2026-11-04;A;Smart;Almacén;1;30;3\n')
+  assert.equal(juntas.vueltas, 1)
+  assert.equal(juntas.res.desordenado, false)
+  assert.equal(juntas.res.filas[0][5], 2)
+})
+
+prueba('las fechas con el mes primero («11/15/2026») se leen así en todo el archivo; mezcladas, se dice', () => {
+  // La primera es ambigua (se lee con el día primero) y la segunda dice que el mes va primero: se lee de nuevo.
+  const { res, vueltas } = leerTodo(NOMBRES + '1;T1;11/02/2026;A;Smart;X;1;100;10\n2;T2;11/15/2026;A;Smart;X;1;50;5\n')
+  assert.equal(vueltas, 2)
+  assert.deepEqual(res.meses, ['2026-11'])
+  // Lo aclaró el archivo: no hay nada que preguntar, pero se dice (al revés de como se escriben acá).
+  assert.deepEqual(res.fechas, { orden: 'mes', por: 'archivo', ejemplo: '11/02/2026', aclara: '11/15/2026' })
+  assert.throws(() => leerTodo(NOMBRES + '1;T1;15/11/2026;A;Smart;X;1;100;10\n2;T2;11/15/2026;A;Smart;X;1;50;5\n'),
+    (e: unknown) => e instanceof ArchivoInvalido && /«15\/11\/2026» tiene el día primero y «11\/15\/2026» el mes primero/.test((e as Error).message))
+})
+
+prueba('si ninguna fecha lo aclara, el día va primero, y se dice con los meses y filas que quedan', () => {
+  const texto = NOMBRES + '1;T1;03/11/2026;A;Smart;X;1;100;10\n1;T2;04/11/2026;A;Smart;X;1;50;5\n2;T3;05/10/2026;A;Smart;X;1;70;7\n'
+  const { res } = leerTodo(texto)
+  assert.deepEqual(res.meses, ['2026-10', '2026-11'])
+  assert.deepEqual(res.fechas, { orden: 'dia', por: 'costumbre', ejemplo: '03/11/2026' })
+  assert.deepEqual(res.filasPorMes, { '2026-11': 2, '2026-10': 1 })
+  // Quien carga dice que el mes va primero: marzo, abril y mayo.
+  const otra = leerTodo(texto, { fechas: 'mes' }).res
+  assert.deepEqual(otra.meses, ['2026-03', '2026-04', '2026-05'])
+  assert.deepEqual(otra.fechas, { orden: 'mes', por: 'elegido', ejemplo: '03/11/2026' })
+})
+
+prueba('cada parte cuenta todas sus filas: los nombres, lo de arriba, las vacías, las compras y las que no entran', () => {
+  const r = new Resumidor(HOY_DIC)
+  r.nuevoArchivo('enero.csv')
+  r.agregarTexto('Compras de enero\n\n' + NOMBRES + '1;T1;2026-01-03;A;Smart;X;1;100;10\n\n9;T2;sin fecha;A;Smart;X;1;5;1\n')
+  r.nuevoArchivo('febrero.csv')
+  r.agregarTexto(NOMBRES + '2;T3;2026-02-03;A;Smart;X;1;50;5\n' + NOMBRES + '3;T4;2026-02-04;A;Smart;X;1;20;2\n')
+  const res = r.terminar()
+  assert.deepEqual(res.partes, [
+    { nombre: 'enero.csv', lineas: 6, compras: 1, descartadas: 1, motivos: { fechaIlegible: 1 }, cabeceras: 1, arriba: 1, vacias: 2, sinLeer: null, cortada: false },
+    { nombre: 'febrero.csv', lineas: 4, compras: 2, descartadas: 0, motivos: {}, cabeceras: 2, arriba: 0, vacias: 0, sinLeer: null, cortada: false },
+  ])
+  assert.ok(res.partes.every(cuadra))
 })
 
 console.log(`resumen de Clientes VIP: ${pasaron} pruebas en verde`)

@@ -58,6 +58,9 @@ export type PedidoDeColumnas = {
   sinCabecera: boolean
 }
 
+/** Si la venta es con o sin IVA, por el nombre de su columna y las otras del archivo. */
+export type IvaDeLaVenta = 'sin' | 'con' | 'noDice'
+
 /** Cómo se leyó el archivo: para mostrarlo, cambiarlo y acordarse la próxima vez. */
 export type Lectura = {
   archivo: string
@@ -68,6 +71,15 @@ export type Lectura = {
   /** Las eligió alguien (en la pantalla, o las que se acordaba de la vez anterior). */
   elegidas: boolean
   sinCabecera: boolean
+  /** De qué columna sale la venta y si es con o sin IVA (la pantalla lo dice antes de cargar). */
+  venta: { columna: string; iva: IvaDeLaVenta } | null
+}
+
+/** El mapa para acordarse la próxima vez que venga el mismo formato: solo si lo eligió quien carga,
+ *  las columnas tienen nombre y con él entró alguna compra (con ninguna, seguro está mal). Pura. */
+export function paraRecordar(lectura: Lectura | null, compras: number): { firma: string; mapa: Mapa } | null {
+  if (!lectura || !lectura.elegidas || lectura.sinCabecera || compras <= 0) return null
+  return { firma: lectura.firma, mapa: lectura.mapa }
 }
 
 /**
@@ -104,19 +116,23 @@ export const esPorPosicion = (mapa: Mapa) => Object.values(mapa).some(k => k?.st
 // trae dos que sirven, gana el que está antes. Se comparan sin espacios ni
 // palabras de relleno («Número de cliente» = «nro cliente» = «NroCliente»).
 // Con «?» al final: el nombre puede ser otra cosa (el nombre del cliente, el
-// día del mes): se usa, pero se pregunta. La venta y el margen van aparte del
-// IVA: «Importe s/IVA» es «importe» sin IVA (ver reconocer).
+// día del mes, el departamento del país): se usa, pero se pregunta. La venta y
+// el margen van aparte del IVA: «Importe s/IVA» es «importe» sin IVA (ver
+// reconocer). Lo que adivinaba mal sin preguntar (revisión del 15/12/2026):
+// «Tarjeta» sola es la de pago (VISA, OCA), no el cliente; «Documento» puede
+// ser la cédula del cliente, no el ticket; «Departamento», Montevideo o
+// Canelones; y «Neto» o «Subtotal» le ganan a «Total» (que suele traer IVA).
 const NOMBRES: Record<Campo, string[]> = {
   id_cliente: [
     'id cliente', 'nro cliente', 'cod cliente', 'cliente id', 'cliente nro', 'cliente cod', 'id socio', 'nro socio',
-    'cod socio', 'socio', 'nro tarjeta', 'tarjeta', 'tarjeta cliente', 'nro tarjeta cliente', 'customer id',
-    'cliente?', 'customer?', 'cedula?', 'ci?',
+    'cod socio', 'socio', 'tarjeta cliente', 'nro tarjeta cliente', 'customer id',
+    'nro tarjeta?', 'cliente?', 'customer?', 'cedula?', 'ci?',
   ],
   id_ticket: [
     'id ticket', 'nro ticket', 'ticket', 'ticket id', 'ticket nro', 'id comprobante', 'nro comprobante', 'comprobante',
     'id factura', 'nro factura', 'factura', 'id transaccion', 'nro transaccion', 'transaccion', 'nro operacion',
-    'operacion', 'id venta', 'nro venta', 'nro boleta', 'boleta', 'id pedido', 'nro pedido', 'pedido', 'nro documento',
-    'documento', 'receipt', 'transaction id', 'invoice',
+    'operacion', 'id venta', 'nro venta', 'nro boleta', 'boleta', 'id pedido', 'nro pedido', 'pedido',
+    'receipt', 'transaction id', 'invoice', 'nro documento?',
   ],
   fecha: [
     'fecha', 'fecha compra', 'fecha venta', 'fecha ticket', 'fecha factura', 'fecha comprobante', 'fecha emision',
@@ -127,12 +143,12 @@ const NOMBRES: Record<Campo, string[]> = {
     'cod sucursal', 'id sucursal', 'nro sucursal', 'sucursal id', 'cod local', 'nro local',
   ],
   canal: ['canal', 'canal venta', 'canal compra', 'medio venta', 'channel'],
-  categoria: ['categoria', 'nombre categoria', 'seccion', 'rubro', 'familia', 'departamento', 'category'],
+  categoria: ['categoria', 'nombre categoria', 'seccion', 'rubro', 'familia', 'category', 'departamento?'],
   unidades: [
     'unidades', 'cantidad', 'cantidad unidades', 'unidades vendidas', 'cantidad vendida', 'qty', 'quantity', 'units',
   ],
   venta_neta_sin_iva: [
-    'venta neto', 'importe neto', 'monto neto', 'valor neto', 'venta', 'importe', 'monto', 'total', 'neto', 'subtotal',
+    'venta neto', 'importe neto', 'monto neto', 'valor neto', 'neto', 'venta', 'importe', 'monto', 'subtotal', 'total',
     'facturacion', 'facturado', 'valor', 'importe linea', 'total linea', 'net sales', 'sales', 'amount', 'revenue',
   ],
   margen_neto_sin_iva: ['margen neto', 'margen', 'ganancia', 'utilidad', 'contribucion', 'margen bruto', 'margin', 'profit'],
@@ -146,7 +162,7 @@ const NOMBRES: Record<Campo, string[]> = {
   ],
   subcategoria: ['subcategoria', 'subseccion', 'subrubro', 'subfamilia', 'subdepartamento', 'subcategory'],
   marca: ['marca', 'nombre marca', 'brand'],
-  marca_propia: ['marca propia', 'propia', 'private label'],
+  marca_propia: ['marca propia', 'es marca propia', 'propia', 'private label'],
 }
 
 // Las palabras que se escriben de varias formas, a una sola.
@@ -170,8 +186,8 @@ const IGUALES: Record<string, string> = {
   mgn: 'margen', pto: 'punto', secc: 'seccion', depto: 'departamento', dpto: 'departamento', fam: 'familia',
   oper: 'operacion', doc: 'documento', tarj: 'tarjeta',
 }
-// Las que no dicen nada del dato («Fecha de la venta», «Venta en pesos»).
-const RELLENO = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'en', 'por', 'al', 'es', 'u', 'uyu', 'uy', 'pesos', 'peso',
+// Las que no dicen nada del dato («Fecha de la venta», «Venta en pesos»). «es» no: «Es socio» es un sí o no.
+const RELLENO = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'en', 'por', 'al', 'u', 'uyu', 'uy', 'pesos', 'peso',
   'mn', 'usd', 'dolares'])
 // «Venta total» es «venta»; «Total», solo, se queda.
 const TOTAL = new Set(['total', 'totales'])
@@ -235,9 +251,58 @@ export function nombresRepetidos(): string[] {
   return repetidos
 }
 
-/** Qué dato es una columna por su nombre, y cuánto lo es: `orden` más bajo gana. Pura. */
-export function reconocer(nombre: string): { campo: Campo; orden: number; dudosa: boolean; conIva: boolean } | null {
-  const todas = normalizarColumna(nombre).split('_').filter(Boolean)
+/** Lo que dicen las otras columnas del archivo sobre el IVA de la venta: si hay una del IVA o un «Total». */
+export type Contexto = { hayIva: boolean; hayTotal: boolean }
+
+// Lo que puede acompañar a «IVA» en el nombre de la columna del impuesto («Monto IVA», «IVA 22%»).
+const DEL_IVA = new Set(['importe', 'monto', 'valor', 'total', 'totales', 'tasa', 'impuesto', 'imp'])
+
+function palabrasDe(nombre: string): string[] {
+  return normalizarColumna(nombre).split('_').filter(Boolean)
+}
+
+/** Si es la columna del IVA («IVA», «Monto IVA», «IVA 22%»): no es la venta ni el margen. Pura. */
+export function esColumnaDeIva(nombre: string): boolean {
+  const p = palabrasDe(nombre).filter(x => !RELLENO.has(x) && !PORCENTAJE.has(x) && !/^\d+$/.test(x))
+  return p.includes('iva') && p.every(x => x === 'iva' || DEL_IVA.has(x))
+}
+
+/** Lo que dicen todas las columnas del archivo sobre el IVA de la venta. Pura. */
+export function contextoDe(nombres: readonly string[]): Contexto {
+  let hayIva = false
+  let hayTotal = false
+  for (const n of nombres) {
+    if (esColumnaDeIva(n)) hayIva = true
+    else if (palabrasDe(n).some(p => TOTAL.has(p))) hayTotal = true
+  }
+  return { hayIva, hayTotal }
+}
+
+/** El IVA de una venta que su nombre no lo dice: «Neto» es sin IVA; «Subtotal» también si hay un
+ *  «Total» o una columna del IVA; «Total», con una columna del IVA al lado, es con IVA. */
+function ivaEnContexto(todas: readonly string[], ctx: Contexto | undefined): 'sin' | 'nada' | 'con' {
+  if (todas.some(p => p === 'neto' || p === 'neta' || p === 'net')) return 'sin'
+  if (!ctx) return 'nada'
+  if (todas.includes('subtotal') && (ctx.hayIva || ctx.hayTotal)) return 'sin'
+  if (todas.some(p => TOTAL.has(p)) && ctx.hayIva) return 'con'
+  return 'nada'
+}
+
+/** Si la venta de esa columna es con o sin IVA, por su nombre y los de las demás. Pura. */
+export function ivaDeLaVenta(nombres: readonly string[], k: number): IvaDeLaVenta {
+  const todas = palabrasDe(nombres[k] ?? '')
+  const { iva } = sinElIva(todas)
+  const final = iva !== 'nada' ? iva : ivaEnContexto(todas, contextoDe(nombres))
+  return final === 'nada' ? 'noDice' : final
+}
+
+/**
+ * Qué dato es una columna por su nombre, y cuánto lo es: `orden` más bajo gana.
+ * `ctx`: lo que dicen las otras columnas del archivo del IVA (ver contextoDe). Pura.
+ */
+export function reconocer(nombre: string, ctx?: Contexto): { campo: Campo; orden: number; dudosa: boolean; conIva: boolean } | null {
+  if (esColumnaDeIva(nombre)) return null
+  const todas = palabrasDe(nombre)
   const { iva, resto } = sinElIva(todas)
   const porcentaje = todas.some(p => PORCENTAJE.has(p))
   // Primero el nombre entero; si no, sin lo que esté entre paréntesis («Fecha (dd/mm/aaaa)»).
@@ -251,11 +316,15 @@ export function reconocer(nombre: string): { campo: Campo; orden: number; dudosa
   // Un porcentaje («Margen %») no es la plata ni las unidades.
   if (porcentaje && (plata || c.campo === 'unidades')) return null
   if (!plata) return { campo: c.campo, orden: c.rango, dudosa: c.dudosa, conIva: false }
-  // Sin IVA, después lo que no dice nada y al final con IVA: nunca una con IVA si hay una sin.
-  const orden = (iva === 'sin' ? 0 : iva === 'nada' ? 1 : 2) * 100 + c.rango
-  // Una venta que no dice «sin IVA» ni «neta» puede tener IVA: se pregunta.
-  const dudosa = c.campo === 'venta_neta_sin_iva' && iva === 'nada' && !claveDePalabras(resto).includes('neto')
-  return { campo: c.campo, orden, dudosa, conIva: iva === 'con' }
+  if (c.campo === 'margen_neto_sin_iva') {
+    return { campo: c.campo, orden: (iva === 'sin' ? 0 : iva === 'nada' ? 1 : 2) * 100 + c.rango, dudosa: false, conIva: iva === 'con' }
+  }
+  // La venta: sin IVA dicho en el nombre, sin IVA por lo que es («Neto», «Subtotal» al lado de un
+  // «Total»), lo que no dice nada y al final con IVA: nunca una con IVA si hay una sin.
+  const final = iva !== 'nada' ? iva : ivaEnContexto(todas, ctx)
+  const nivel = iva === 'sin' ? 0 : final === 'sin' ? 1 : final === 'nada' ? 2 : 3
+  // Una venta que no dice si tiene IVA puede tenerlo: se pregunta.
+  return { campo: c.campo, orden: nivel * 100 + c.rango, dudosa: final === 'nada', conIva: final === 'con' }
 }
 
 export type Adivinanza = {
@@ -270,9 +339,10 @@ export type Adivinanza = {
 /** La mejor suposición de qué columna es cada dato, con lo que falta y lo que da dudas. Pura. */
 export function adivinarColumnas(nombres: readonly string[]): Adivinanza {
   const claves = clavesDeColumnas(nombres)
+  const ctx = contextoDe(nombres)
   const mejor = new Map<Campo, { k: number; orden: number; dudosa: boolean; conIva: boolean; empate: boolean }>()
   nombres.forEach((nombre, k) => {
-    const r = reconocer(nombre)
+    const r = reconocer(nombre, ctx)
     if (!r) return
     const m = mejor.get(r.campo)
     if (!m || r.orden < m.orden) mejor.set(r.campo, { k, ...r, empate: false })
