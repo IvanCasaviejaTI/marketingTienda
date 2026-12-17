@@ -9,7 +9,7 @@ Sin base ni red: la base es de mentira y el modelo, simulado.
 """
 import asyncio
 import json
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -169,6 +169,214 @@ def test_una_herramienta_que_no_le_dieron_no_se_usa():
     r = asyncio.run(vlt._herramienta(_BaseVacia(), "buscar_en_tienda", {"texto": "leche"}, DE_LISTAS, "listas",
                                      {h["name"] for h in vlt.herramientas_de(DE_LISTAS)}))
     assert "desconocida" in r
+
+
+# ── Nunca la fila entera de un producto (16/12/2026) ─────────────────────────
+#
+# Con la «Piloto relacionados» (32.740 productos), «¿qué bajó esta semana?» leía todos con select(WatchlistItem):
+# ~32 mil objetos, 62 MB y 1,5 s de CPU; en Render (512 MB, CPU chica) el servidor dejaba de contestar unos 15 s.
+
+class _Filas(list):
+    """Lo que devuelve execute: filas con nombre, como las Row de SQLAlchemy."""
+
+    def all(self):
+        return list(self)
+
+    def scalars(self):
+        return SimpleNamespace(all=lambda: [f[0] for f in self])
+
+    def scalar_one_or_none(self):
+        return self[0][0] if self else None
+
+
+class _BaseDeLaPiloto:
+    """Las listas y sus productos, de mentira. Anota lo que se pide de los productos: si se pidió la fila entera
+    (select(WatchlistItem)), qué columnas y de cuántos productos se leyó el nombre. Contesta con esas columnas;
+    si la consulta trae una lista de números (los ids, o los productos de Tienda de una relacionada), solo de
+    esos."""
+
+    def __init__(self, productos, listas, abierta=None):
+        from collections import namedtuple
+
+        self.productos, self.listas, self.abierta = productos, listas, abierta
+        self.enteras = 0
+        self.listas_enteras = 0
+        self.columnas: list[set[str]] = []
+        self.leidos: list[int] = []
+        self.con_nombre = 0
+        self._fila = lambda nombres: namedtuple("Fila", nombres)
+
+    async def scalar(self, _consulta):
+        return len(self.productos)
+
+    async def execute(self, consulta):
+        from sqlalchemy.dialects import postgresql
+
+        from app.models.watchlist import Watchlist
+        from app.models.watchlist_item import WatchlistItem
+
+        desc = consulta.column_descriptions
+        if any(d["expr"] is Watchlist for d in desc):
+            if len(desc) == 1:                                  # la lista que se abre: _lista (una sola fila)
+                return _Filas([(self.abierta,)])
+            self.listas_enteras += len(self.listas)             # cada lista entera, con su dueño
+            return _Filas([(l, "Ana") for l in self.listas])
+        if desc[0].get("entity") is Watchlist:                  # columnas de las listas: _listas, _activas
+            Fila = self._fila([d["name"] for d in desc])
+            return _Filas([Fila(*[getattr(l, d["name"], "Ana") for d in desc]) for l in self.listas])
+        if any(d["expr"] is WatchlistItem for d in desc):      # la fila entera de cada producto
+            self.enteras += len(self.productos)
+            return _Filas([(SimpleNamespace(**p),) for p in self.productos])
+        if any(d.get("entity") is not WatchlistItem for d in desc):     # los conteos del encabezado
+            return _Filas([])
+        nombres = [d["name"] for d in desc]
+        pedidos = {k: v for k, v in consulta.compile(dialect=postgresql.dialect()).params.items() if isinstance(v, list)}
+        elegidos = self.productos
+        for clave, valores in pedidos.items():
+            campo = "relacion_id" if clave.startswith("relacion_id") else "id"
+            elegidos = [p for p in elegidos if p[campo] in valores]
+        self.columnas.append(set(nombres))
+        self.leidos.append(len(elegidos))
+        if "nombre" in nombres:
+            self.con_nombre += len(elegidos)
+        Fila = self._fila(nombres)
+        return _Filas([Fila(*[p[n] for n in nombres]) for p in elegidos])
+
+
+_UTC = timezone.utc
+_PILOTO = SimpleNamespace(id=15, user_id=99, nombre="Piloto relacionados", tipo="relacionada", estado="activa",
+                          fecha_fin=None)
+_LACTEOS = SimpleNamespace(id=12, user_id=7, nombre="Lácteos", tipo="monitoreo", estado="activa",
+                           fecha_fin=date(2026, 12, 31))
+
+
+def _producto(i, **extra):
+    return {"id": i, "watchlist_id": 15, "relacion_id": i // 3, "tienda": "Disco", "sku": f"{1000 + i}",
+            "nombre": f"Leche entera Conaprole 1 L ({i})", "sucursal_id": "103", "sucursal_nombre": "Disco Pocitos",
+            "termino_busqueda": "leche", "url": f"https://www.disco.com.uy/{i}/p", "precio_actual": 100.0,
+            "moneda": "UYU", "ultimo_chequeo": datetime(2026, 12, 15, 10, 0, tzinfo=_UTC), "precio_lista": None,
+            "barcode": None, "coincidencia": 92, "como": "ia", "imagen": None, "foto_distinta": None,
+            "corregir_sin_aviso": False, "created_at": datetime(2026, 12, 7, tzinfo=_UTC), **extra}
+
+
+def _anteriores():
+    """Lo que devuelve ultimos_dos_precios de la Piloto: (precio y moneda de antes, desde cuándo rige el de hoy).
+    Hoy todos están a $ 100 (el 200, sin precio en su sucursal)."""
+    a = {}
+    for i in range(1, 61):       # bajaron el miércoles
+        a[i] = (120.0, "UYU", datetime(2026, 12, 9, 10, 0, tzinfo=_UTC) + timedelta(minutes=i))
+    for i in range(61, 91):      # subieron el jueves
+        a[i] = (80.0, "UYU", datetime(2026, 12, 10, 10, 0, tzinfo=_UTC) + timedelta(minutes=i - 60))
+    for i in range(91, 101):     # volvieron al precio de antes: no cambiaron
+        a[i] = (100.0, "UYU", datetime(2026, 12, 11, 10, 0, tzinfo=_UTC))
+    a[101] = (3.0, "USD", datetime(2026, 12, 14, 10, 0, tzinfo=_UTC))      # pasó de dólares a pesos el lunes
+    for i in range(102, 151):    # cambiaron hace un mes: no es de esta semana
+        a[i] = (120.0, "UYU", datetime(2026, 11, 15, 10, 0, tzinfo=_UTC))
+    a[200] = (100.0, "UYU", datetime(2026, 12, 12, 10, 0, tzinfo=_UTC))    # hoy sin precio
+    return a                     # del 151 al 199, un solo precio: no tienen «antes»
+
+
+def test_que_bajo_esta_semana_no_lee_los_productos_enteros(monkeypatch):
+    from app.services import relacionados
+
+    async def ultimos_dos_precios(_db, *_condiciones):
+        return _anteriores()
+
+    armados = []
+    un_cambio = vlt.un_cambio
+    monkeypatch.setattr(relacionados, "ultimos_dos_precios", ultimos_dos_precios)
+    monkeypatch.setattr(vlt, "un_cambio", lambda *a: armados.append(a[0].id) or un_cambio(*a))
+    productos = [_producto(i) for i in range(1, 200)] + [_producto(200, precio_actual=None)]
+    db = _BaseDeLaPiloto(productos, [_LACTEOS, _PILOTO])
+    r = asyncio.run(vlt.cambios_de_precio(db, 7, date(2026, 12, 8)))
+
+    # Nunca la fila entera: solo las columnas que se usan, y el nombre (lo más pesado) solo de lo que se muestra.
+    assert db.enteras == 0
+    assert set().union(*db.columnas) <= {"id", "watchlist_id", "tienda", "nombre", "sucursal_nombre",
+                                         "precio_actual", "moneda"}
+    assert db.con_nombre == vlt.MAX_CAMBIOS and armados == [x for x in armados][:vlt.MAX_CAMBIOS]
+    assert len(armados) == vlt.MAX_CAMBIOS
+    # Lo que no pudo cambiar esta semana (el cambio de hace un mes, los que tienen un solo precio) ni se lee.
+    assert db.leidos[0] == 102
+    # Lo mismo que contaba antes: 60 bajaron, 30 subieron y uno cambió de moneda; lo más nuevo primero.
+    assert (r["desde"], r["total"], r["bajaron"], r["subieron"]) == ("2026-12-08", 91, 60, 30)
+    assert len(r["cambios"]) == vlt.MAX_CAMBIOS
+    primero = r["cambios"][0]
+    assert primero == {"lista": "Piloto relacionados", "cadena": "Disco", "nombre": "Leche entera Conaprole 1 L (101)",
+                       "antes": 3.0, "moneda_antes": "USD", "ahora": 100.0, "moneda": "UYU", "el": "2026-12-14",
+                       "sentido": "cambió de moneda", "sucursal": "Disco Pocitos"}
+    assert [c["nombre"] for c in r["cambios"][1:3]] == ["Leche entera Conaprole 1 L (90)",
+                                                        "Leche entera Conaprole 1 L (89)"]
+    assert {c["sentido"] for c in r["cambios"][1:]} == {"subió"} and r["cambios"][1]["antes"] == 80.0
+
+
+def test_sin_cambios_en_la_semana_no_lee_ningun_producto(monkeypatch):
+    from app.services import relacionados
+
+    async def nada(_db, *_condiciones):
+        return {7: (120.0, "UYU", datetime(2026, 11, 15, tzinfo=_UTC))}      # solo uno de hace un mes
+
+    monkeypatch.setattr(relacionados, "ultimos_dos_precios", nada)
+    db = _BaseDeLaPiloto([_producto(7)], [_PILOTO])
+    r = asyncio.run(vlt.cambios_de_precio(db, 7, date(2026, 12, 8)))
+    assert r == {"desde": "2026-12-08", "total": 0, "bajaron": 0, "subieron": 0, "cambios": []}
+    assert db.columnas == [] and db.enteras == 0
+    # Una lista que no es de las activas de quien escribe.
+    assert "no está entre las activas" in asyncio.run(vlt.cambios_de_precio(_BaseVacia(), 7, date(2026, 12, 8), 99))["error"]
+
+
+def test_ver_una_lista_tampoco_lee_los_productos_enteros(monkeypatch):
+    from app.services import lista_por_paginas, relacionados
+
+    async def sin_antes(_db, _ids):
+        return {}
+
+    async def la_pagina(_db, _lista_id, _user_id, _vista, _pagina, _por_pagina):
+        return [33], 1, None
+
+    async def las_relaciones(_db, ids):
+        return [{"id": 33, "codigo": "R-000033", "ti_sku": "370", "ti_nombre": "Leche entera Conaprole 1 L",
+                 "ti_precio": 54.0, "ti_moneda": "UYU"}]
+
+    monkeypatch.setattr(relacionados, "precios_anteriores", sin_antes)
+    monkeypatch.setattr(lista_por_paginas, "ids_de_la_pagina", la_pagina)
+    monkeypatch.setattr(lista_por_paginas, "relaciones_por_id", las_relaciones)
+    productos = [_producto(i) for i in range(90, 120)]
+    usadas = {"id", "relacion_id", "tienda", "nombre", "sucursal_nombre", "precio_actual", "moneda",
+              "ultimo_chequeo", "coincidencia", "como"}
+    # Una relacionada: los gemelos de los productos de Tienda de la página.
+    db = _BaseDeLaPiloto(productos, [_PILOTO], abierta=_PILOTO)
+    r = asyncio.run(vlt.ver_lista(db, 7, 15))
+    assert db.enteras == 0 and set().union(*db.columnas) <= usadas
+    assert r["productos_de_tienda"] == 1 and len(r["productos"][0]["gemelos"]) == 3        # el 99, el 100 y el 101
+    assert r["productos"][0]["gemelos"][0] == {"cadena": "Disco", "nombre": "Leche entera Conaprole 1 L (99)",
+                                               "precio": 100.0, "moneda": "UYU", "sucursal": "Disco Pocitos",
+                                               "ultimo_chequeo": "2026-12-15", "coincidencia": 92,
+                                               "como": "vos, con las fotos"}
+    # Una de monitoreo.
+    db = _BaseDeLaPiloto(productos, [_LACTEOS], abierta=_LACTEOS)
+    r = asyncio.run(vlt.ver_lista(db, 7, 12))
+    assert db.enteras == 0 and set().union(*db.columnas) <= usadas
+    assert r["productos_total"] == 30 and r["productos"][0]["nombre"] == "Leche entera Conaprole 1 L (90)"
+
+
+def test_las_listas_de_quien_escribe_sin_la_fila_entera(monkeypatch):
+    from app.services import listas_livianas
+
+    async def resumen(_db, ids):
+        assert ids == [12, 15]
+        return {12: {"cantidad_items": 14}, 15: {"cantidad_items": 32740, "cantidad_relaciones": 11722}}
+
+    monkeypatch.setattr(listas_livianas, "resumen", resumen)
+    db = _BaseDeLaPiloto([], [_LACTEOS, _PILOTO])
+    listas = asyncio.run(vlt._listas(db, 7))
+    assert db.listas_enteras == 0
+    assert listas == [
+        {"id": 12, "nombre": "Lácteos", "tipo": "monitoreo", "estado": "activa", "propia": True,
+         "compartida_por": None, "hasta": "2026-12-31", "productos": 14, "de_tienda": 0},
+        {"id": 15, "nombre": "Piloto relacionados", "tipo": "relacionada", "estado": "activa", "propia": False,
+         "compartida_por": "Ana", "hasta": None, "productos": 32740, "de_tienda": 11722},
+    ]
 
 
 # ── El catálogo, simulado ─────────────────────────────────────────────────────
