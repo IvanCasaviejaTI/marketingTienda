@@ -263,6 +263,8 @@ export default function CenefaPanel({ category, categoryLabel, excelInicial }: C
             value={vigencia}
             onChange={setVigencia}
             storageKey={`cenefas.vigencia.${category}`}
+            placeholder={t("cenefas.vigenciaPlaceholder")}
+            ayuda={t("cenefas.vigenciaAyuda")}
           />
 
           {/* Legales apagados por defecto: muchas plantillas ya los traen
@@ -329,7 +331,9 @@ export default function CenefaPanel({ category, categoryLabel, excelInicial }: C
         <div className="card p-5 space-y-3">
           <p className="text-sm text-slate-600 dark:text-slate-300">
             {totalCenefas > 0
-              ? t("cenefas.lote.seVanAGenerar", { n: totalCenefas, excels: emparejadas.length })
+              // Cuenta pares Excel×plantilla (un archivo cada uno), no productos:
+              // el texto dice «archivos» para no prometer «2 cenefas» con 40 filas (H-112).
+              ? t("cenefas.lote.seVanAGenerar", { count: totalCenefas, excels: emparejadas.length })
               : t("cenefas.lote.faltaEmparejar")}
           </p>
           <button
