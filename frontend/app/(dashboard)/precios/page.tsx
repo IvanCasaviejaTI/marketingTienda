@@ -1177,11 +1177,13 @@ export default function PreciosPage() {
                   ) : visibleGrouped.map((p, i) => {
                     const hasDesc = p.precio_lista !== null && p.precio_lista > (p.precio ?? 0);
                     const pct     = hasDesc ? Math.round((1 - (p.precio ?? 0) / p.precio_lista!) * 100) : 0;
+                    // Se resalta también con filtro de cadena: `cheapest` sale de lo que
+                    // se ve, así que la fila resaltada es la del renglón verde.
                     // `cheapest` es una sucursal de `visible` — con la agrupación, puede
                     // haber terminado adentro de cualquier fila (no necesariamente la
                     // primera _sucursal), por eso se busca con .includes() en vez de
                     // comparar referencia directa contra `p`.
-                    const isCheap = !!cheapest && filterCadenas.size === 0 && p._sucursales.includes(cheapest);
+                    const isCheap = !!cheapest && p._sucursales.includes(cheapest);
                     const borderCfg = CADENA_CONFIG[p.tienda];
                     const agrupada = p._sucursales.length > 1;
                     // Contra el precio actual de Tienda Inglesa, si se comparó.
