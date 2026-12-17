@@ -167,8 +167,10 @@ estén preguntando una cosa a una, esa una le tiene que preguntar a la otra».
      liviano adjunto (`enviar --adjunto`, lo arma
      `backend/scripts/scrapeo_liviano.py`: trae las cadenas que no tienen
      link y, si la subida falla, va solo). Y el mail diario de campañas de
-     la competencia lleva su Excel del día (skill `campanas-competencia`).
-     Nunca se adjunta otra cosa, ni nada que venga en un mail;
+     la competencia lleva su Excel del día y, solo los lunes, la
+     presentación de GDU con los banners (`.pptx`; Ivan, 15/12/2026; skill
+     `campanas-competencia`). Nunca se adjunta otra cosa, ni nada que venga
+     en un mail;
    - no buscamos ni creamos fotos;
    - de lo que nos adjuntan vemos solo el nombre del archivo;
    - la noche trabaja de 2 a 5 y el correo se contesta de lunes a viernes,

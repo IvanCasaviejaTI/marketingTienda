@@ -10,7 +10,7 @@ de los agentes no puede conectarse a servidores de correo (IMAP/SMTP), pero sí
 a api.resend.com. La clave la pone sola la red del entorno («Secretos de
 red»): acá no hace falta; en una PC, exportá RESEND_API_KEY.
 
-    python correo.py enviar --para a@x.com,b@y.com [--cc c@z.com] --asunto "..." --cuerpo informe.md [--nombre Clara] [--adjunto precios.xlsx] [--permitidos a@x.com,b@y.com]
+    python correo.py enviar --para a@x.com,b@y.com [--cc c@z.com] --asunto "..." --cuerpo informe.md [--nombre Clara] [--adjunto precios.xlsx [--adjunto campanas_gdu.pptx]] [--permitidos a@x.com,b@y.com]
     python correo.py leer [--procesados procesados.txt] [--dias 14]
     python correo.py responder --a <id del mail recibido> --cuerpo respuesta.md [--nombre Sofía] [--procesados ...]
     python correo.py marcar <id> [<id> ...] [--procesados ...]
@@ -19,7 +19,8 @@ red»): acá no hace falta; en una PC, exportá RESEND_API_KEY.
 Cada mail que sale con `enviar` o `responder` deja una copia en el archivo del
 Escuadrón (la biblioteca de la oficina, 14/12/2026), si el entorno tiene la
 clave del Storage (PRECIOS_S3_*): solo el id, la fecha, quién firma, el asunto,
-el texto tal como se mandó y el PR que cita; ninguna dirección. Nunca los de
+el texto tal como se mandó, el PR que cita y el nombre de lo que llevaba
+adjunto (no el archivo); ninguna dirección. Nunca los de
 Clientes VIP: con `--privado` o `--permitidos` no se guarda, ni uno con «VIP»
 en el asunto o que nombra «Clientes VIP».
 Si la copia no se puede guardar, el mail sale igual (una línea en stderr).
@@ -365,11 +366,22 @@ def remitente(nombre: str | None = None) -> str:
 
 # Adjuntos (01/12/2026): solo para el informe semanal de precios, que lleva su
 # Excel liviano (backend/scripts/scrapeo_liviano.py), y para el mail diario de
-# campañas de la competencia, con su Excel (backend/scripts/campanas/). Nada
-# que venga en un mail se adjunta. Resend acepta hasta 40 MB por mail con el adjunto ya en
-# base64 (un tercio más): el tope deja aire.
-ADJUNTOS_PERMITIDOS = {".xlsx", ".csv", ".pdf"}
+# campañas de la competencia, con su Excel (backend/scripts/campanas/) y, los
+# lunes, la presentación de GDU con los banners (presentacion_gdu.py; Ivan,
+# 15/12/2026: «una PPT… que solo lo mande los lunes»). Nada que venga en un
+# mail se adjunta. Resend acepta hasta 40 MB por mail con los adjuntos ya en
+# base64 (un tercio más): el tope de cada archivo y el de todos juntos dejan aire.
+ADJUNTOS_PERMITIDOS = {".xlsx", ".csv", ".pdf", ".pptx"}
 ADJUNTO_TOPE_MB = 25
+ADJUNTOS_TOPE_TOTAL_MB = 28  # unos 37 MB en base64
+
+
+def adjuntos_juntos(rutas: list[Path]) -> None:
+    """Corta si entre todos los adjuntos pasan el tope del mail (cada uno ya tiene el suyo)."""
+    mb = sum(r.stat().st_size for r in rutas if r.is_file()) / 1e6
+    if mb > ADJUNTOS_TOPE_TOTAL_MB:
+        raise SystemExit(f"Los adjuntos pesan {mb:.1f} MB entre todos: el tope es {ADJUNTOS_TOPE_TOTAL_MB} MB. "
+                         "No se mandó.")
 
 
 def adjunto(ruta: Path) -> dict:
@@ -449,10 +461,12 @@ def enviar(para: list[str], cc: list[str], asunto: str, md: str, cabeceras: dict
         cuerpo["headers"] = cabeceras
     if adjuntos:
         cuerpo["attachments"] = [adjunto(Path(a)) for a in adjuntos]
+        adjuntos_juntos([Path(a) for a in adjuntos])
     id_ = pedir("POST", "/emails", cuerpo).get("id", "")
     # Con `permitidos` son datos confidenciales: nunca van al archivo, aunque falte --privado.
     if archivar and permitidos is None:
-        guardar_copia(id_, asunto, md, nombre, pr if pr is not None else _pr_citado(md, asunto))
+        guardar_copia(id_, asunto, md, nombre, pr if pr is not None else _pr_citado(md, asunto),
+                      adjuntos=[Path(a).name for a in adjuntos or []])
     return id_
 
 
@@ -518,15 +532,18 @@ def sin_direcciones(texto: str) -> str:
 
 
 def copia_del_mail(id_: str, asunto: str, md: str, nombre: str | None, pr: int | None,
-                   ahora: dt.datetime) -> tuple[str, dict]:
+                   ahora: dt.datetime, adjuntos: list[str] | None = None) -> tuple[str, dict]:
     """La clave en el Storage y la copia: id, fecha (UTC), firma, asunto,
-    texto (el Markdown tal como se mandó) y el PR que cita. Ninguna dirección.
-    Pura."""
+    texto (el Markdown tal como se mandó), el PR que cita y, si llevaba,
+    el nombre de cada adjunto (el archivo no). Ninguna dirección. Pura."""
     copia = {
         "id": id_, "fecha": ahora.astimezone(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "firma": sin_direcciones(nombre or "").strip(), "asunto": sin_direcciones(asunto).strip(),
         "texto": sin_direcciones(md), "pr": pr if isinstance(pr, int) and pr > 0 else None,
     }
+    nombres = [sin_direcciones(Path(str(a)).name).strip() for a in adjuntos or [] if str(a).strip()]
+    if nombres:
+        copia["adjuntos"] = nombres
     dia = ahora.astimezone(MONTEVIDEO).date().isoformat()
     return f"{PREFIJO_COPIAS}{dia}/{id_}.json", copia
 
@@ -582,7 +599,8 @@ def subir_al_storage(clave: str, datos: bytes, tipo: str = "application/json; ch
         r.read()
 
 
-def guardar_copia(id_: str, asunto: str, md: str, nombre: str | None, pr: int | None) -> bool:
+def guardar_copia(id_: str, asunto: str, md: str, nombre: str | None, pr: int | None,
+                  adjuntos: list[str] | None = None) -> bool:
     """Deja la copia del mail ya mandado en el archivo del Escuadrón. Nunca
     frena el mail: si falta la clave del Storage, no hace nada; si falla, una
     línea en stderr sin direcciones ni claves. Nunca lo de Clientes VIP."""
@@ -591,7 +609,7 @@ def guardar_copia(id_: str, asunto: str, md: str, nombre: str | None, pr: int | 
     if not all(os.environ.get(v) for v in S3_VARIABLES):
         return False
     try:
-        clave, copia = copia_del_mail(id_, asunto, md, nombre, pr, dt.datetime.now(dt.timezone.utc))
+        clave, copia = copia_del_mail(id_, asunto, md, nombre, pr, dt.datetime.now(dt.timezone.utc), adjuntos)
         subir_al_storage(clave, json.dumps(copia, ensure_ascii=False, indent=1).encode("utf-8"))
         return True
     except Exception as e:  # noqa: BLE001  (el texto de un error del Storage puede traer su dirección)
@@ -667,7 +685,9 @@ def main() -> None:
     e.add_argument("--asunto", required=True)
     e.add_argument("--cuerpo", required=True, help="archivo Markdown")
     e.add_argument("--nombre", help="quién firma, p. ej. Clara: sale como «Clara · Escuadrón Lechuza»")
-    e.add_argument("--adjunto", action="append", help="solo el Excel del informe de precios o el de campañas (.xlsx, .csv o .pdf, hasta 25 MB)")
+    e.add_argument("--adjunto", action="append", help="solo el Excel del informe de precios o el de campañas y, los "
+                   "lunes, la presentación de GDU (.xlsx, .csv, .pdf o .pptx; hasta 25 MB cada uno y 28 entre todos); "
+                   "se puede repetir")
     e.add_argument("--permitidos", help="datos confidenciales: solo a estas direcciones (coma); si un destinatario, "
                    "o Ivan, que va siempre en copia, no está, no se manda nada")
     e.add_argument("--privado", action="store_true",

@@ -11,7 +11,8 @@ minutos de tope, se corta este proceso y no la API. Una sola por vez.
 2. Corre las 22 cadenas y los bancos (campanas_del_dia.py, --camino plataforma). Sin OCR: en el
    servidor (512 MB) no entra; el texto de los banners lo lee Valentina (lecturas_valentina.py).
 3. Arma el resumen del mail (resumen_del_dia.py).
-4. Guarda los banners que Valentina todavía no leyó (por su huella), achicados a 1280 px.
+4. Guarda los banners del día (por su huella), achicados a 1280 px: los que Valentina todavía no leyó
+   y, desde el 15/12/2026, también los ya leídos (Mi competencia y la presentación de GDU de los lunes).
 5. Guarda el día, su Excel, el resumen y el estado de la corrida, y borra lo viejo.
 
 Sin la clave del Storage (PRECIOS_S3_*) hace lo mismo en una carpeta temporal del servidor y lo
