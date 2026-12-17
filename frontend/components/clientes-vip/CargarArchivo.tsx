@@ -28,7 +28,7 @@ import type { MensajeDelLector, PedidoAlLector } from "@/lib/clientes-vip/lector
 import type { Eleccion } from "@/lib/clientes-vip/leer";
 import { COLUMNAS, paraRecordar, type Lectura, type Mapa, type PedidoDeColumnas } from "@/lib/clientes-vip/columnas";
 import {
-  avisoDeColumnasCorridas, confirmarLectura, deDondeLaVenta, fechasLeidas, leidoComo, soloNoSonCompras,
+  avisoDeColumnasCorridas, confirmarLectura, deDondeLaVenta, fechasLeidas, leidoComo, soloNoSonCompras, todoBien,
 } from "@/lib/clientes-vip/confirmar";
 import { mesLargo, numero, plata } from "@/lib/clientes-vip/tipos";
 import ElegirColumnas, { SIN_LA_COLUMNA } from "./ElegirColumnas";
@@ -84,13 +84,14 @@ const ROTULO_BOTON = "rounded-lg border border-slate-300 dark:border-slate-600 b
 /** La confirmación de que se leyó todo el libro (o todo el CSV), antes de «Cargar». */
 function SeLeyoTodo({ r }: { r: Resumen }) {
   const c = confirmarLectura(r);
-  const color = c.completo
+  const bien = todoBien(r);
+  const color = bien
     ? "border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40"
     : "border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/40";
   return (
     <div className={`rounded-xl border p-4 ${color}`} role="status">
-      <p className={`flex items-start gap-2 text-base font-semibold ${c.completo ? "text-emerald-900 dark:text-emerald-200" : "text-amber-900 dark:text-amber-200"}`}>
-        {c.completo ? <CheckCircle2 size={20} className="mt-0.5 shrink-0" /> : <AlertTriangle size={20} className="mt-0.5 shrink-0" />}
+      <p className={`flex items-start gap-2 text-base font-semibold ${bien ? "text-emerald-900 dark:text-emerald-200" : "text-amber-900 dark:text-amber-200"}`}>
+        {bien ? <CheckCircle2 size={20} className="mt-0.5 shrink-0" /> : <AlertTriangle size={20} className="mt-0.5 shrink-0" />}
         <span>{c.titulo}</span>
       </p>
       {c.partes.length > 0 && (
