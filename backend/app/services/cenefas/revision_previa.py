@@ -282,10 +282,12 @@ def revisar(
     # Lo escrito en la pantalla gana (H-167, 17/12/2026; ver process_row). Si
     # el Excel traía otra, se dice: puede ser justo lo que la persona quería
     # (la plantilla de ejemplo trae una vieja) o puede que se haya olvidado
-    # el campo lleno de una tanda anterior.
+    # el campo lleno de una tanda anterior. Va primero entre los «medio»: es
+    # la consecuencia directa de lo que la persona acaba de escribir, y al
+    # final de la fila quedaba noveno de diez, detrás de nueve «Siguiente».
     tapadas = [str(p["vigenciaExcel"]) for p in productos if p.get("vigenciaExcel")]
     if tapadas:
-        hallazgos.append({
+        hallazgos.insert(0, {
             "nivel":      "medio",
             "tipo":       "vigencia_escrita",
             "titulo":     f"Se usa la vigencia que escribiste en las {n} cenefas",

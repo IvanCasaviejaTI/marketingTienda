@@ -93,3 +93,16 @@ def test_la_vigencia_del_excel_no_aparece_como_columna_sin_cuadro():
     )
     hallazgos = revisar(headers, productos, {"codigo", "descripcion", "precioOferta", "vigencia"})
     assert not any("vigenciaExcel" in (h["titulo"] + h["detalle"]) for h in hallazgos)
+
+
+def test_el_aviso_va_primero_entre_los_de_revisar():
+    # Con la plantilla de ejemplo y una plantilla que no imprime casi nada, la
+    # revisión trae varios «medio»: el de la vigencia tiene que ser el primero
+    # (la pantalla los muestra de a uno, con «Siguiente»).
+    productos, headers = load_products_con_headers(
+        generate_template_bytes(), vigencia="Del 18 al 24/12",
+    )
+    hallazgos = revisar(headers, productos, {"descripcion", "precioOferta", "vigencia"})
+    medios = [h["tipo"] for h in hallazgos if h["nivel"] == "medio"]
+    assert len(medios) > 1
+    assert medios[0] == "vigencia_escrita"
