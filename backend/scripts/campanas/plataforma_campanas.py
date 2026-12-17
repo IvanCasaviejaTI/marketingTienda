@@ -15,10 +15,16 @@ Las pone la rutina en cada comando; no van en el repo (es público) y nunca se m
     python plataforma_campanas.py bajar-archivo aprendizajes.md $S/aprendizajes.md
     python plataforma_campanas.py subir-archivo $S/aprendizajes.md aprendizajes.md
     python plataforma_campanas.py entregar ["Mandé las campañas de hoy a marketing"] [--alerta "Falta Ta-Ta"]
+    python plataforma_campanas.py presentacion --dia $S/campanas_F.json --destino $S [--fecha F]   # los lunes
 
 «bajar» deja en $S: campanas_F.json y .xlsx (si la corrida del día está), historial/ (los días
 anteriores), lecturas.json (lo que ya leyó), banners_para_leer/<huella>.jpg (los que no leyó) y
 plataforma.json (qué se bajó y si el historial anduvo). Sin dependencias: solo la biblioteca estándar.
+
+«presentacion» (los lunes, 15/12/2026) baja lo que necesita presentacion_gdu.py: secciones.json (la
+sección de cada campaña, la que calcula la plataforma con el catálogo de Tienda) y en banners_gdu/ los
+banners de TODAS las campañas de Disco, Devoto y Géant del día, también los que Valentina ya leyó. Con
+poco plazo y sin reintentos: si la plataforma no contesta, la presentación sale con lo que haya.
 
 «esperar», «bajar» y «subir-dia» además le cuentan a la oficina del Escuadrón Lechuza qué está
 haciendo Valentina (EN_LA_OFICINA), para que la vean trabajando. Si la plataforma no lo acepta, el
@@ -34,8 +40,10 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -53,6 +61,9 @@ EN_LA_OFICINA = {
 # Lo que deja en su escritorio con «entregar», si no se dice otra cosa.
 ENTREGA = "Mandé las campañas de hoy a marketing"
 UY = dt.timezone(dt.timedelta(hours=-3))
+# Las cadenas de la presentación de los lunes (presentacion_gdu.GDU, sin tildes ni mayúsculas).
+GDU_PRESENTACION = ("disco", "devoto", "geant")
+HUELLA = re.compile(r"^[0-9a-f]{40}$")
 
 
 class ErrorDePlataforma(Exception):
@@ -184,6 +195,56 @@ class Plataforma:
         (destino / "plataforma.json").write_text(json.dumps(resumen, ensure_ascii=False, indent=1), encoding="utf-8")
         return resumen
 
+    def para_la_presentacion(self, fecha: str, dia: Path, destino: Path, plazo: int = 20, max_fallas: int = 3) -> dict:
+        """Lo que necesita la presentación de GDU de los lunes (presentacion_gdu.py): las secciones del día
+        y los banners de todas las campañas de Disco, Devoto y Géant («bajar» trae solo los que Valentina no
+        leyó). No pide lo que ya está (en banners_gdu/, en banners_para_leer/ o, en lo completado desde la
+        nube, en su archivo). Con `plazo` segundos y sin reintentos; después de `max_fallas` seguidas no
+        insiste (Render a veces se cae): la presentación sale con lo que haya."""
+        r = {"secciones": False, "banners_bajados": 0, "ya_estaban": 0, "no_guardados": 0, "fallaron": 0}
+        try:
+            if self.token is None:
+                self.entrar()  # si no se puede entrar, no se pide nada más
+            secciones = self.pedir("GET", f"/campanas/secciones?fecha={fecha}", timeout=plazo, intentos=1)
+        except ErrorDePlataforma as e:
+            if self.token is None:
+                r["error"] = str(e)
+                return r
+            secciones = None
+        if isinstance(secciones, dict):
+            (destino / "secciones.json").write_text(json.dumps(secciones, ensure_ascii=False), encoding="utf-8")
+            r["secciones"] = True
+        carpeta = destino / "banners_gdu"
+        carpeta.mkdir(parents=True, exist_ok=True)
+        ya = (carpeta, destino / "banners_para_leer")
+        huellas: dict[str, str] = {}
+        for f in json.loads(dia.read_text(encoding="utf-8")).get("promos") or []:
+            cadena = unicodedata.normalize("NFKD", str(f.get("cadena") or "")).encode("ascii", "ignore").decode().lower()
+            h = str(f.get("imagen_hash") or "")
+            if cadena in GDU_PRESENTACION and HUELLA.match(h):
+                huellas.setdefault(h, str(f.get("imagen_local") or ""))
+        seguidas = 0
+        for h, local in huellas.items():
+            if any((c / f"{h}.jpg").is_file() for c in ya) or (local and Path(local).is_file()):
+                r["ya_estaban"] += 1
+                continue
+            if seguidas >= max_fallas:
+                r["fallaron"] += 1
+                continue
+            try:
+                img = self.pedir("GET", f"/campanas/banners/{h}", crudo=True, timeout=plazo, intentos=1)
+            except ErrorDePlataforma:
+                seguidas += 1
+                r["fallaron"] += 1
+                continue
+            seguidas = 0
+            if img:
+                (carpeta / f"{h}.jpg").write_bytes(img)
+                r["banners_bajados"] += 1
+            else:
+                r["no_guardados"] += 1
+        return r
+
     def _bajar_historial(self, fecha: str, carpeta: Path, dias: int) -> None:
         guardados = self.pedir("GET", "/campanas/dias")
         if guardados is None:
@@ -244,6 +305,10 @@ def main(argv=None, plataforma: Plataforma | None = None) -> int:
     en = sub.add_parser("entregar")
     en.add_argument("titulo", nargs="?", default=ENTREGA)
     en.add_argument("--alerta", help="un cartel en su escritorio si algo faltó («» lo saca)")
+    pr = sub.add_parser("presentacion", help="los lunes: las secciones y todos los banners de GDU del día")
+    pr.add_argument("--fecha", help="AAAA-MM-DD; por defecto, hoy en Uruguay")
+    pr.add_argument("--dia", required=True, help="el campanas_F.json del día")
+    pr.add_argument("--destino", required=True, help="la carpeta del día ($S)")
     a = ap.parse_args(argv)
     try:
         sys.stdout.reconfigure(encoding="utf-8")
@@ -271,6 +336,8 @@ def main(argv=None, plataforma: Plataforma | None = None) -> int:
                 print(f"En la oficina: {a.titulo}" + (f" (con el cartel: {a.alerta})" if a.alerta else ""))
             else:
                 print("La oficina no lo tomó (el trabajo sigue igual).")
+        elif a.cmd == "presentacion":  # nunca frena: la presentación sale con lo que haya
+            print(json.dumps(p.para_la_presentacion(fecha, Path(a.dia), Path(a.destino)), ensure_ascii=False))
         elif a.cmd == "bajar-archivo":
             print(f"Bajado {a.nombre}" if p.bajar_archivo(a.nombre, Path(a.destino))
                   else f"Todavía no hay {a.nombre} en la plataforma")

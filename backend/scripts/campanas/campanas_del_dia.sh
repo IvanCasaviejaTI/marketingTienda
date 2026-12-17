@@ -19,6 +19,9 @@
 #      bloquean la nube.
 #   4. Rehace DIR/resumen.json y deja DIR/pendientes.json: los banners que Valentina tiene que
 #      mirar (lecturas_valentina.py).
+#   5. Los lunes (por FECHA), lo de la presentación de GDU que va en el mail (presentacion_gdu.py):
+#      python-pptx en el venv, las secciones del día y todos los banners de Disco, Devoto y Géant
+#      (también los ya leídos) en DIR/banners_gdu. No frena nada: sin eso, sale con lo que haya.
 #
 # Variables:
 #   VIP_API, VIP_EMAIL, VIP_CLAVE  la cuenta de Valentina en la plataforma (las pone la rutina; sin
@@ -55,6 +58,7 @@ echo "=== Campañas del $FECHA $(date +%H:%M:%S)"
 
 # 2. La corrida de la plataforma
 HISTORIAL="sin la cuenta de la plataforma"
+BAJADO=0
 if [ -n "${VIP_API:-}" ] && [ -n "${VIP_EMAIL:-}" ] && [ -n "${VIP_CLAVE:-}" ]; then
   "$PY" "$P" esperar --fecha "$FECHA" --minutos "${ESPERA_MIN:-30}" > "$DIR/estado_plataforma.json"
   case $? in
@@ -63,6 +67,7 @@ if [ -n "${VIP_API:-}" ] && [ -n "${VIP_EMAIL:-}" ] && [ -n "${VIP_CLAVE:-}" ]; 
     *) echo "!!! No se pudo preguntar a la plataforma: $(tail -1 "$DIR/estado_plataforma.json")" ;;
   esac
   if "$PY" "$P" bajar --fecha "$FECHA" --destino "$DIR" --tope "${TOPE_BANNERS:-150}" > "$DIR/bajada.json"; then
+    BAJADO=1
     HISTORIAL="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["historial"])' "$DIR/plataforma.json")"
     echo "=== Bajado de la plataforma: $(cat "$DIR/bajada.json")"
   else
@@ -104,6 +109,22 @@ if [ -f "$DIA" ]; then
     || echo "!!! no se pudo armar la lista de banners para leer"
 else
   echo "!!! No hay resultado del día: ni la plataforma ni la nube"
+fi
+
+# 5. Los lunes, lo de la presentación de GDU (Ivan, 15/12/2026: «una PPT… que solo lo mande los lunes»)
+LUNES="$("$PY" -c 'import datetime,sys; print(int(datetime.date.fromisoformat(sys.argv[1]).weekday() == 0))' "$FECHA" 2>/dev/null)"
+if [ "$LUNES" = "1" ] && [ -f "$DIA" ]; then
+  if [ -z "${PYTHON:-}" ]; then
+    "$PY" -m pip install -q --prefer-binary python-pptx tzdata >> "$DIR/pip.log" 2>&1 \
+      || echo "!!! no se pudo instalar python-pptx: hoy el mail sale sin la presentación de GDU"
+  fi
+  if [ "$BAJADO" = "1" ]; then
+    if timeout 5m "$PY" "$P" presentacion --fecha "$FECHA" --dia "$DIA" --destino "$DIR" > "$DIR/presentacion.json"; then
+      echo "=== Para la presentación de GDU: $(cat "$DIR/presentacion.json")"
+    else
+      echo "!!! no se pudieron bajar los banners de GDU: la presentación sale con los que haya"
+    fi
+  fi
 fi
 date +%H:%M:%S > "$DIR/LISTO"
 echo "=== Listo $(cat "$DIR/LISTO")"

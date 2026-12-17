@@ -83,7 +83,8 @@ def rutas():
 
 
 def test_cada_ruta_pide_el_permiso_de_valentina_menos_correr_y_el_estado(rutas):
-    assert len(rutas) == 13
+    assert len(rutas) == 14
+    assert ("GET", "/campanas/secciones") in rutas  # la de la presentación de GDU de los lunes (15/12/2026)
     for (metodo, ruta), permisos in rutas.items():
         if ruta.endswith("/correr"):
             assert permisos == {"platform.admin"}
@@ -142,7 +143,8 @@ def test_sin_el_permiso_no_se_ve_nada(storage):
         async with _cliente(app, ["calendario.view", "precios.search"]) as c:
             for ruta in ("/campanas/estado", "/campanas/dias", f"/campanas/dia?fecha={FECHA}", "/campanas/lecturas",
                          f"/campanas/banners?fecha={FECHA}", f"/campanas/banners/{H1}", "/campanas/archivos/aprendizajes.md",
-                         f"/campanas/excel?fecha={FECHA}", f"/campanas/resumen?fecha={FECHA}"):
+                         f"/campanas/excel?fecha={FECHA}", f"/campanas/resumen?fecha={FECHA}",
+                         f"/campanas/secciones?fecha={FECHA}"):
                 assert (await c.get(ruta)).status_code == 403, ruta
             assert (await c.put(f"/campanas/dia?fecha={FECHA}", json={"dia": _dia()})).status_code == 403
             assert (await c.put("/campanas/lecturas", json={})).status_code == 403
@@ -166,6 +168,13 @@ def test_valentina_sube_el_dia_baja_el_excel_los_banners_y_guarda_lecturas_y_arc
             assert (await c.get(f"/campanas/resumen?fecha={FECHA}")).json() == {"fecha": FECHA}
             x = await c.get(f"/campanas/excel?fecha={FECHA}")
             assert x.status_code == 200 and x.content[:2] == b"PK" and "campanas_2026-12-07.xlsx" in x.headers["content-disposition"]
+            # Las secciones que guardó Mi competencia (para la presentación de GDU de los lunes).
+            assert (await c.get(f"/campanas/secciones?fecha={FECHA}")).status_code == 404
+            storage.guardar(alm.clave_dia(FECHA, "secciones"),
+                            json.dumps({"c1": {"secciones": ["Bebidas"], "fuente": "productos"}}).encode())
+            assert (await c.get(f"/campanas/secciones?fecha={FECHA}")).json() == {
+                "c1": {"secciones": ["Bebidas"], "fuente": "productos"}}
+            assert (await c.get("/campanas/secciones?fecha=../x")).status_code == 422
             # Los banners del día: con su fila, si está guardado y si ya lo leyó.
             b = (await c.get(f"/campanas/banners?fecha={FECHA}")).json()
             assert b == [{"huella": H1, "cadena": "Disco", "posicion": "Carrusel principal 1/5", "orden": 1,

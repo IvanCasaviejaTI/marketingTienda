@@ -1,6 +1,6 @@
 ---
 name: campanas-competencia
-description: Las campañas de la competencia de cada día hábil, el oficio de Valentina (Escuadrón Lechuza) de lunes a viernes a las 8 (hora de Montevideo) — bajar de la plataforma la corrida del día (el servidor scrapea las 22 cadenas a las 7:30), completar desde la nube lo que faltó, leer los banners nuevos (las pautas de las marcas solo están en la imagen), chequear que esté todo antes de mandar, mandarle a marketing (Lucía) qué arrancó hoy, qué sigue y qué hay para mirar, con el Excel adjunto, contestar en el hilo de campañas con criterio propio y llevar lo que aprende de cada competidor. Usalo en cada vuelta de la rutina de campañas y cuando alguien pregunte por las promos de la competencia.
+description: Las campañas de la competencia de cada día hábil, el oficio de Valentina (Escuadrón Lechuza) de lunes a viernes a las 8 (hora de Montevideo) — bajar de la plataforma la corrida del día (el servidor scrapea las 22 cadenas a las 7:30), completar desde la nube lo que faltó, leer los banners nuevos (las pautas de las marcas solo están en la imagen), chequear que esté todo antes de mandar, mandarle a marketing (Lucía) qué arrancó hoy, qué sigue y qué hay para mirar, con el Excel adjunto (y los lunes la presentación de GDU con los banners) y el link a Mi competencia, contestar en el hilo de campañas con criterio propio y llevar lo que aprende de cada competidor. Usalo en cada vuelta de la rutina de campañas y cuando alguien pregunte por las promos de la competencia.
 ---
 
 # Las campañas de la competencia
@@ -8,7 +8,8 @@ description: Las campañas de la competencia de cada día hábil, el oficio de V
 Cada día hábil, a eso de las 8 (hora de Montevideo), le contás al equipo de
 marketing de Tienda Inglesa (Lucía) qué está haciendo la competencia en
 promos: lo que **arrancó hoy**, lo que **sigue vigente** y lo que **hay para
-mirar**, con el Excel del día adjunto. Ivan va siempre en copia. Después
+mirar**, con el Excel del día adjunto; los **lunes**, además, la presentación
+de GDU (Disco, Devoto y Géant) con el banner de cada campaña. Ivan va siempre en copia. Después
 contestás en el hilo lo que te respondan, como Valentina: datos primero, y
 decís lo que no sabés.
 
@@ -71,7 +72,10 @@ de la plataforma (hasta 30 minutos) y baja el día, su Excel, el historial
 (si falla, lo intenta una vez más), tus lecturas y los banners que te faltan
 leer. Lo que no salió en la plataforma (o todo, si la corrida falló) lo
 corre directo desde la nube y lo suma; FarmaShop y Botiga desde la nube no se
-pueden. Al final arma el resumen y la lista de banners para leer.
+pueden. Al final arma el resumen y la lista de banners para leer. Los lunes
+deja además lo de la presentación de GDU (paso 4): python-pptx en su venv, las
+secciones del día y los banners de todas las campañas de Disco, Devoto y Géant
+(también los que ya leíste).
 
 | Archivo | Qué es |
 |---|---|
@@ -81,6 +85,7 @@ pueden. Al final arma el resumen y la lista de banners para leer.
 | `$S/pendientes.json` | los banners que tenés que mirar hoy |
 | `$S/historial.estado` | `ok`, o por qué el historial no anduvo |
 | `$S/lecturas.json` | lo que ya leíste de cada banner, por su huella |
+| `$S/banners_gdu/`, `$S/secciones.json` | solo los lunes: los banners de GDU y la sección de cada campaña, para la presentación |
 
 `resumen.json` trae: `arrancaron_hoy` (las nuevas, por cadena, la más fuerte
 primero, con `por_que`: lugar 1 o 2 del carrusel, día de banco, descuento
@@ -193,6 +198,8 @@ corto, la conclusión primero, sin tablas ni nombres de archivos. La forma
 - Samsung pauta en el carrusel de Disco y de Géant la misma semana.
 
 El detalle de todas, con los links, las imágenes y los productos de cada promo, está en el Excel adjunto.
+
+¿Querés ver primero lo tuyo? Armá tu perfil en [Mi competencia](https://core-tienda.vercel.app/mi-competencia): ahí elegís qué secciones, cadenas y marcas seguís, y eso te aparece primero.
 ```
 
 - **🆕 Arrancaron hoy:** de `arrancaron_hoy`, agrupadas por cadena y la más
@@ -211,7 +218,46 @@ El detalle de todas, con los links, las imágenes y los productos de cada promo,
   categoría en el carrusel). Separá lo que muestran los datos de lo que
   inferís («puede ser una respuesta a…»). Si no hay nada que valga la pena,
   no rellenes.
+- **Los lunes**, abajo de la línea del Excel, una que nombre la presentación
+  (sin el nombre del archivo): «Como todos los lunes, va también la
+  presentación de GDU: una lámina por cada campaña de Disco, Devoto y Géant,
+  con su banner.» Si hoy no se pudo armar (ver abajo), en su lugar: «Hoy no
+  va la presentación de GDU: no se pudo armar. Todas las campañas están en el
+  Excel.» Los otros días, nada de presentación.
+- **Al final del mail de campañas, todos los días** (no solo los lunes), la
+  línea del link a Mi competencia, tal cual el ejemplo (Ivan, 15/12/2026: que
+  cada uno se vaya armando su perfil). Siempre ese link, nunca otra dirección
+  de la plataforma. En el aviso a Ivan y en las respuestas del hilo, no.
 - Nunca nada de Clientes VIP.
+
+### Los lunes, la presentación de GDU
+
+Ivan (15/12/2026): «Lo que se presenta todos los lunes es un reporte de GDU
+entero de todas las campañas: una PPT en la que se ponen los pantallazos de
+todas las acciones, de los banners, de las promociones… pero que solo lo mande
+los lunes». La arma un script, con las mismas filas del Excel (por eso va
+**después** de `aplicar`, paso 2), y va en el mismo mail, junto al Excel:
+
+```bash
+$S/venv/bin/python $D/presentacion_gdu.py --dia $S/campanas_$F.json; echo "sale con $?"
+```
+
+- Correlo todos los días: decide solo, por la fecha del día. Si no es lunes
+  dice «Hoy no es lunes: sin presentación» y no deja archivo.
+- El lunes deja `$S/campanas_gdu_$F.pptx`: la tapa, un resumen (cuántas por
+  cadena, las que arrancaron hoy, las más fuertes, las que terminan esta
+  semana), un índice por parte y una lámina por campaña con su banner y lo
+  mismo que muestra Mi competencia (vigencia, tipo, dónde está, sección, qué
+  tan fuerte, medio de pago, días, productos con precio y el link). La misma
+  campaña en las tres cadenas va en una sola lámina. Pesa menos de 15 MB.
+- Una campaña sin banner (unas bases, un catálogo) o con el banner que no se
+  pudo bajar sale igual, con el recuadro «Sin imagen».
+- **Sale con 1** (dice `!!! No se pudo armar la presentación de GDU…`): no
+  deja archivo. El mail sale igual, sin ella, con la línea de que hoy no va.
+  No la armes a mano ni la reintentes más de una vez.
+
+El adjunto se suma solo si el archivo está y es lunes (en el mismo comando
+del mail: las variables no pasan de un comando al otro).
 
 Si el chequeo salió con 1, primero el aviso a Ivan, solo a él:
 
@@ -225,10 +271,12 @@ CORREO_RESPONDER_A=<casilla de campañas> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C
 Después, el de marketing:
 
 ```bash
+ADJ=(--adjunto $S/campanas_$F.xlsx)
+[ "$(date -d "$F" +%u)" = 1 ] && [ -f $S/campanas_gdu_$F.pptx ] && ADJ+=(--adjunto $S/campanas_gdu_$F.pptx)
 CORREO_RESPONDER_A=<casilla de campañas> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar \
   --para <los de la rutina> --permitidos <los de la rutina, Ivan incluido> \
   --asunto "🏷️ Campañas de la competencia · 08/12" --cuerpo $S/mail.md --nombre Valentina \
-  --adjunto $S/campanas_$F.xlsx
+  "${ADJ[@]}"
 ```
 
 Ya mandado, que se vea en tu escritorio de la oficina (si el chequeo salió
@@ -338,7 +386,9 @@ La red del entorno de la rutina solo deja pasar los dominios de su lista
 («Allowed domains»). Un día normal la rutina solo habla con **la API de la
 plataforma** (el dominio de `VIP_API`, el mismo de la rutina de Clientes VIP),
 con `api.resend.com` (el correo) y con `pypi.org` y `files.pythonhosted.org`
-(para instalar). Los sitios de las cadenas siguen en la lista para completar
+(para instalar; los lunes también python-pptx). Los lunes, la presentación de
+GDU baja de la cadena (`admincms.blob.core.windows.net`) un banner que la
+plataforma no tenga. Los sitios de las cadenas siguen en la lista para completar
 desde la nube lo que la plataforma no trajo: si falta uno, esa cadena (o sus
 imágenes) sale como «no se pudo leer hoy» cuando hay que ir por la nube. El
 JSON anota en `hosts_nube` cada sitio que se contactó desde la nube y cómo le
@@ -376,6 +426,9 @@ fue: si aparece uno nuevo, sumalo acá y avisale a Ivan.
 | `!!! no se pudieron instalar las dependencias` | no hay Excel: mail solo a Ivan, con las últimas líneas de `pip.log` |
 | `!!! No hay resultado del día` | ni la plataforma ni la nube: mail solo a Ivan con las líneas `!!!` del log |
 | una cadena en `faltan` del chequeo | una línea en el mail con su motivo, y antes el aviso a Ivan |
+| `!!! no se pudo instalar python-pptx` o `!!! No se pudo armar la presentación de GDU` (los lunes) | el mail sale igual, sin la presentación, con la línea de que hoy no va |
+| `!!! no se pudieron bajar los banners de GDU` (los lunes) | nada: la presentación sale con los que haya y los demás con «Sin imagen» |
+| `Los adjuntos pesan … entre todos` (al mandar) | mandalo de nuevo solo con el Excel y la línea de que hoy no va la presentación |
 
 ## El programa
 
@@ -387,7 +440,8 @@ servidor, la lanza `backend/app/services/campanas_competencia.py`),
 `almacen_campanas.py` (el Storage: un año los días y las lecturas, 7 días las
 imágenes), `plataforma_campanas.py` (tu lado: bajar y subir),
 `completar_desde_la_nube.py`, `lecturas_valentina.py`,
-`chequeo_antes_de_mandar.py`, `resumen_del_dia.py` y `campanas_del_dia.sh`.
+`chequeo_antes_de_mandar.py`, `resumen_del_dia.py`, `campanas_del_dia.sh` y
+`presentacion_gdu.py` (la presentación de GDU de los lunes).
 Para probar una cadena sola: `python backend/scripts/campanas/cadenas/probar.py
 farmashop`. Una cadena nueva es un archivo nuevo en `cadenas/` con `CADENA`,
 `BASE` y `recolectar(web, hoy)`, y sus dominios en la lista de arriba (una

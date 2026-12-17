@@ -129,3 +129,20 @@ def test_si_la_corrida_de_la_plataforma_fallo_lo_dice_y_sigue(tmp_path):
     assert r.returncode == 0, r.stderr
     assert "!!! La corrida de la plataforma no terminó bien" in r.stdout
     assert "=== Desde la nube: Fama" in r.stdout and (datos / "LISTO").exists()
+
+
+@necesita_bash
+def test_los_lunes_baja_lo_de_la_presentacion_de_gdu_y_los_otros_dias_no(tmp_path):
+    """Ivan (15/12/2026): la presentación de GDU va solo en el mail de los lunes. El lunes (por FECHA),
+    después de dejar todo lo demás, baja las secciones y todos los banners de GDU; otro día, nada."""
+    r, datos, llamadas = _correr(tmp_path, **CUENTA)  # el 07/12/2026 es lunes
+    assert r.returncode == 0, r.stderr
+    (pres,) = [x for x in llamadas if "plataforma_campanas.py presentacion" in x]
+    assert "--fecha 2026-12-07" in pres and f"--destino {datos.as_posix()}" in pres
+    assert _indice(llamadas, "plataforma_campanas.py presentacion") > _indice(llamadas, "lecturas_valentina.py pendientes")
+    assert "=== Para la presentación de GDU" in r.stdout and (datos / "LISTO").exists()
+    r, _, llamadas = _correr(tmp_path, FECHA="2026-12-08", **CUENTA)  # martes
+    assert r.returncode == 0 and not any("presentacion" in x for x in llamadas)
+    # Sin la cuenta de la plataforma no hay de dónde bajarlos: la presentación sale con lo de la nube.
+    r, _, llamadas = _correr(tmp_path, FALTAN="Disco,Devoto")
+    assert r.returncode == 0 and not any("presentacion" in x for x in llamadas)

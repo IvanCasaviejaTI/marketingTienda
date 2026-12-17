@@ -8,6 +8,8 @@ campanas.py — las campañas de la competencia que corre el servidor (app/servi
   PUT  /campanas/dia?fecha=              — el día enriquecido por Valentina (y su resumen); el Excel se rehace acá
   GET  /campanas/resumen?fecha=          — lo que usa para el mail
   GET  /campanas/excel?fecha=            — el Excel del día
+  GET  /campanas/secciones?fecha=        — la sección de Tienda de cada campaña (la de Mi competencia), por clave:
+                                           la usa la presentación de GDU de los lunes
   GET  /campanas/banners?fecha=          — los banners del día, con sus filas y si ya los leyó
   GET  /campanas/banners/{huella}        — la imagen de un banner (achicada; 7 días, o mientras siga en la portada)
   GET  /campanas/lecturas                — lo que leyó en cada banner, por huella
@@ -168,6 +170,18 @@ async def excel(fecha: str | None = Query(None, pattern=_FECHA), _: User = Depen
         raise HTTPException(status_code=404, detail="No hay Excel de ese día")
     return Response(content=datos, media_type=_XLSX,
                     headers={"Content-Disposition": f'attachment; filename="campanas_{fecha}.xlsx"'})
+
+
+@router.get("/secciones")
+async def secciones(fecha: str | None = Query(None, pattern=_FECHA), _: User = Depends(puede_leer)):
+    """Las secciones de las campañas del día, como las guardó Mi competencia después de la corrida (con el
+    catálogo de Tienda): {clave: {secciones, subsecciones, fuente}}. Valentina las usa en la presentación
+    de GDU de los lunes, para que cada lámina diga la misma sección que la plataforma."""
+    alm, _, _ = cc.modulos()
+    datos = await _leer(alm.clave_dia(_fecha(fecha), "secciones"))
+    if datos is None:
+        raise HTTPException(status_code=404, detail="Todavía no hay secciones de ese día")
+    return Response(content=datos, media_type="application/json")
 
 
 # --------------------------------------------------------------------------- banners y lecturas

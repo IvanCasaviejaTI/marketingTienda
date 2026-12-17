@@ -178,6 +178,48 @@ def test_si_la_copia_falla_el_mail_sale_igual_y_lo_dice_sin_datos(correo, con_st
     assert correo.guardar_copia("../x", "a", "b", None, None) is False
 
 
+def test_los_lunes_va_la_presentacion_de_gdu_y_la_copia_nombra_los_adjuntos(correo, con_storage, monkeypatch,
+                                                                            tmp_path):
+    """El mail de campañas de los lunes lleva el Excel y la presentación de GDU (.pptx; Ivan,
+    15/12/2026). La copia en el archivo dice qué llevaba adjunto (el nombre, no el archivo)."""
+    mandados = _con_resend(correo, monkeypatch)
+    copias = []
+    monkeypatch.setattr(correo, "subir_al_storage", lambda clave, datos, **_k: copias.append(json.loads(datos)))
+    excel, ppt = tmp_path / "campanas_2026-12-21.xlsx", tmp_path / "campanas_gdu_2026-12-21.pptx"
+    excel.write_bytes(b"PK excel")
+    ppt.write_bytes(b"PK presentacion")
+    assert ".pptx" in correo.ADJUNTOS_PERMITIDOS
+    assert correo.adjunto(ppt) == {"filename": ppt.name, "content": "UEsgcHJlc2VudGFjaW9u"}
+    assert correo.enviar(["a@ejemplo.test"], [], "🏷️ Campañas de la competencia · 21/12", "Hola",
+                         adjuntos=[str(excel), str(ppt)], archivar=True) == "abc-1"
+    assert [a["filename"] for a in mandados[0]["attachments"]] == [excel.name, ppt.name]
+    assert copias[0]["adjuntos"] == [excel.name, ppt.name]
+    # Sin adjuntos, la copia es la de siempre (sin la clave).
+    correo.enviar(["a@ejemplo.test"], [], "🌙 Algo", "Hola", archivar=True)
+    assert "adjuntos" not in copias[1]
+    # Otra cosa no se adjunta, ni lo que no existe.
+    for nombre in ("presentacion.ppt", "macro.pptm", "doc.docx", "programa.exe"):
+        (tmp_path / nombre).write_bytes(b"x")
+        with pytest.raises(SystemExit):
+            correo.adjunto(tmp_path / nombre)
+    with pytest.raises(SystemExit):
+        correo.adjunto(tmp_path / "no_esta.pptx")
+
+
+def test_entre_todos_los_adjuntos_no_pasan_el_tope_del_mail(correo, monkeypatch, tmp_path):
+    # Resend acepta 40 MB por mail con los adjuntos en base64 (un tercio más): el tope de todos juntos entra.
+    assert correo.ADJUNTOS_TOPE_TOTAL_MB * 4 / 3 < 40
+    mandados = _con_resend(correo, monkeypatch)
+    excel, ppt = tmp_path / "a.xlsx", tmp_path / "b.pptx"
+    excel.write_bytes(b"x" * 600)
+    ppt.write_bytes(b"x" * 600)
+    monkeypatch.setattr(correo, "ADJUNTOS_TOPE_TOTAL_MB", 0.001)  # 1000 bytes: cada uno entra, los dos no
+    with pytest.raises(SystemExit, match="entre todos"):
+        correo.enviar(["a@ejemplo.test"], [], "🏷️ Campañas", "Hola", adjuntos=[str(excel), str(ppt)])
+    assert mandados == []
+    assert correo.enviar(["a@ejemplo.test"], [], "🏷️ Campañas", "Hola", adjuntos=[str(excel)]) == "abc-1"
+
+
 def test_responder_guarda_la_copia_con_el_pr_del_hilo(correo, con_storage, monkeypatch):
     _con_resend(correo, monkeypatch, id_="resp-1")
     monkeypatch.setattr(correo, "detalle", lambda _id: {
