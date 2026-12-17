@@ -9,9 +9,12 @@ description: Los pedidos de cambios que un admin le hace a un agente del Escuadr
 
 Ivan (15/12/2026): «viene Emi y le pide quiero hacer cambios en la plataforma (esto solo puede pedirlo un administrador) y ahí Valentina escucha y sugiere; si no se puede con lo que hay, recomienda desarrollo, le pide al Escuadrón, se arma un plan y manda mensaje en el chat con el plan… Emi dice che me parece ok… y desde ahí yo doy el ok a pruebas o a producción o el no, como siempre».
 
-En la plataforma, un admin le habla a un agente en su chat:
-- Valentina, en Clientes VIP o en Finanzas.
-- Lucía, en Cenefas y el Convertidor.
+En la plataforma, un admin le habla al agente de abajo a la derecha de cada herramienta (el que tiene esa
+tarea, `backend/app/services/ayudantes.py`):
+- Valentina, en Listas de monitoreo, Productos Tienda Inglesa, Mi competencia, Finanzas, Cuentas de Finanzas y
+  Clientes VIP (en Buscar precios no: ese chat no anota pedidos).
+- Lucía, en Cenefas, el motor v2 de cenefas, el Convertidor y el Diccionario.
+- Ramiro, en la Validación de Redes Sociales.
 
 Si lo que pide no se puede con lo que hay, el agente lo anota en la pizarra de la oficina como **pedido de cambio** y a Ivan le llega a la campanita.
 

@@ -360,7 +360,7 @@ def test_sin_el_permiso_de_la_pagina_no(cliente):
 
 def test_tope_por_dia_bajo(cliente):
     c, estado, rutas = cliente
-    assert rutas.VALENTINA_POR_DIA < 80          # más bajo que donde se pide un permiso de IA
+    assert rutas.VALENTINA_POR_DIA < 80          # más bajo que el de los otros ayudantes (80)
     estado["usados"] = rutas.VALENTINA_POR_DIA
     r = c.post("/mi-competencia/valentina/hablar", json={"mensaje": "hola"})
     assert r.status_code == 429 and "Mañana seguimos" in r.json()["detail"]
@@ -373,3 +373,22 @@ def test_lo_que_manda_la_pagina_se_controla(cliente):
     assert c.post("/mi-competencia/valentina/hablar",
                   json={"mensaje": "hola", "pantalla": {"filtro": "todo"}}).status_code == 422
     assert c.post("/mi-competencia/valentina/hablar", json={"mensaje": "h"}).status_code == 422
+
+
+def test_lo_que_dice_el_tope_es_cierto():
+    """El comentario del tope (16/12/2026) decía «una pregunta usa de 1 a 3» (son hasta MAX_VUELTAS, 4) y
+    comparaba con «las pantallas que piden un permiso de IA», entre ellas Ramiro y Clientes VIP, que piden el de
+    su página como esta."""
+    import inspect
+
+    from app.api.routes import clientes_vip, mi_competencia, precios, rrss
+    from app.services import valentina_competencia as vc
+
+    fuente = inspect.getsource(mi_competencia)
+    comentario = fuente[fuente.rindex("\n\n", 0, fuente.index("VALENTINA_POR_DIA = ")):fuente.index("VALENTINA_POR_DIA = ")]
+    assert f"de 1 a vc.MAX_VUELTAS, {vc.MAX_VUELTAS})" in comentario
+    assert "1 a 3" not in comentario and "piden un permiso de IA" not in comentario
+    assert "contra 80" in comentario and rrss.RAMIRO_POR_DIA == clientes_vip.VALENTINA_POR_DIA == precios.VALENTINA_POR_DIA == 80
+    # Ramiro y Clientes VIP piden el permiso de su página, no uno de IA (por eso «como Ramiro… que tampoco»).
+    assert 'require_permission("rrss.view")' in inspect.getsource(rrss.hablar_con_ramiro)
+    assert "vip.PERMISO_VER" in inspect.getsource(clientes_vip)
