@@ -226,8 +226,16 @@ El detalle de todas, con los links, las imágenes y los productos de cada promo,
   «Los lunes, la presentación de GDU» (la misma que suma el adjunto: nunca
   digas que va si no va):
   - `VA`: «Va también la presentación de GDU para la reunión de hoy: una
-    lámina por campaña de Disco, Devoto y Géant, con su banner, y lo que
-    arrancó y terminó en la semana.»
+    lámina por campaña de Disco, Devoto y Géant, con su banner» y el final
+    según la línea `=== Presentación de GDU: …` del script (no prometas lo
+    que la presentación no trae):
+    - «comparada con el AAAA-MM-DD» sola: «, y lo que arrancó y terminó en
+      la semana.»
+    - «(sin el historial de la semana)»: «, y lo nuevo desde la corrida
+      anterior (sin el historial, no se sabe qué terminó).»
+    - «sin corrida anterior para comparar»: «.» (nada de la semana).
+    - Si además dice «(sin comparar: Géant)», antes del punto: «(menos
+      Géant, que no se pudo comparar)».
   - `NO VA` y el script dijo «Hoy no hay campañas de Disco, Devoto ni Géant»
     (salió con 0 sin archivo: ninguna de las tres trajo filas, casi siempre
     porque no se pudieron leer): «Hoy no va la presentación de GDU: no hay
@@ -260,15 +268,18 @@ $S/venv/bin/python $D/presentacion_gdu.py --dia $S/campanas_$F.json; echo "sale 
 - El lunes deja `$S/campanas_gdu_$F.pptx`, para proyectar en la reunión: la
   tapa, el resumen de la semana (cuántas por cadena, qué arrancó y qué
   terminó contra la corrida del lunes anterior, de `$S/historial`), lo que
-  más se destaca y lo que termina esta semana, un índice por parte y una
+  más se destaca y lo que termina esta semana, un índice por parte (salvo
+  las de una o dos campañas, que van directo) y una
   lámina por campaña con su banner y lo mismo que muestra Mi competencia
   (vigencia, tipo, dónde está en cada cadena, sección, qué tan fuerte, medio
   de pago, días, productos con precio y el link). La misma campaña va en una
   sola lámina aunque cada cadena suba su propio recorte del banner o esté en
   un banner y en unas bases. Pesa menos de 15 MB.
-- Si en el historial no está la corrida de hace una semana, usa la más
-  cercana y la lámina lo dice; sin historial, compara con la corrida anterior
-  y dice que no se sabe qué terminó.
+- Si en el historial no está la corrida de hace una semana (o ese día no se
+  pudo leer GDU), usa la más cercana en la que se leyó y la lámina lo dice;
+  si una cadena no se leyó ese día, dice que esa no se pudo comparar. Sin
+  historial, compara con la corrida anterior y dice que no se sabe qué
+  terminó.
 - Una campaña sin banner (unas bases, un catálogo) o con el banner que no se
   pudo bajar sale igual, con la tarjeta «Sin imagen».
 - **Sale con 1** (dice `!!! No se pudo armar la presentación de GDU…`): no
@@ -459,7 +470,7 @@ fue: si aparece uno nuevo, sumalo acá y avisale a Ivan.
 | una cadena en `faltan` del chequeo | una línea en el mail con su motivo, y antes el aviso a Ivan |
 | `!!! no se pudo instalar python-pptx` o `!!! No se pudo armar la presentación de GDU` (los lunes) | el mail sale igual, sin la presentación, con la línea de que hoy no va |
 | `!!! no se pudieron bajar los banners de GDU` (los lunes) | nada: la presentación sale con los que haya y los demás con «Sin imagen» |
-| `Los adjuntos pesan … entre todos` (al mandar) | mandalo de nuevo solo con el Excel y la línea de que hoy no va la presentación |
+| `Los adjuntos pesan … entre todos` (al mandar) | primero sacá la presentación (`mv $S/campanas_gdu_$F.pptx $S/no_va_campanas_gdu_$F.pptx`: si queda, el mismo bloque la vuelve a sumar y el asunto la nombra), cambiá en `mail.md` la línea de la presentación por «Hoy no va la presentación de GDU: pesaba demasiado para el mail. Todas las campañas están en el Excel.» y corré el mismo bloque del mail: sale solo con el Excel |
 
 ## El programa
 
