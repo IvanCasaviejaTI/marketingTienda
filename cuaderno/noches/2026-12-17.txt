@@ -1,5 +1,5 @@
 empezo=2026-12-17T05:00Z
-latido=2026-12-17T05:11Z
-trabajado_min=11
-quien=sofia
-haciendo=Recorriendo materiales, precios y cenefas
+latido=2026-12-17T05:22Z
+trabajado_min=22
+quien=martina
+haciendo=Probando a ciegas cenefas y Buscar precios
