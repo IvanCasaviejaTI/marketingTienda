@@ -283,6 +283,12 @@ export function soloNoSonCompras(r: Pick<Resumen, 'partes'>): boolean {
   return r.partes.every(p => (Object.keys(p.motivos) as Motivo[]).every(m => NO_SON_COMPRAS.includes(m)))
 }
 
+/** El recuadro de «se leyó todo» va en verde solo si se leyó todo Y no hay un aviso rojo de filas que no
+ *  entran: un tilde verde al lado de 34 filas que se pierden tranquiliza de más (revisión del 17/12). Pura. */
+export function todoBien(r: Resumen): boolean {
+  return confirmarLectura(r).completo && avisoDeColumnasCorridas(r) === null
+}
+
 /** Si muchas filas de un CSV tienen más columnas que los nombres (una coma sin comillas), el aviso
  *  bien visible antes de cargar; con pocas alcanza con la lista de las que no entran. Pura. */
 export function avisoDeColumnasCorridas(r: Pick<Resumen, 'partes' | 'filasArchivo'>): string | null {

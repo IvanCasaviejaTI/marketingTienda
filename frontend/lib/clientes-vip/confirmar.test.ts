@@ -2,7 +2,7 @@
 // si se leyó todo, antes de darle a cargar»): npm run test:clientes-vip. Con datos inventados.
 import assert from 'node:assert/strict'
 import {
-  avisoDeColumnasCorridas, confirmarLectura, deDondeLaVenta, enPalabras, fechasLeidas, leidoComo,
+  avisoDeColumnasCorridas, confirmarLectura, deDondeLaVenta, enPalabras, fechasLeidas, leidoComo, todoBien,
 } from './confirmar'
 import { Resumidor, type ParteLeida } from './resumen'
 
@@ -120,6 +120,19 @@ prueba('muchas filas con más columnas que los nombres: un aviso bien visible; p
   assert.equal(con(2, 1000), null)
   assert.match(con(30, 1000)!, /^30 filas tienen más columnas que los nombres de arriba y no se van a cargar: casi siempre es una coma sin comillas/)
   assert.ok(con(6, 100)) // más de una de cada veinte
+})
+
+prueba('el recuadro va en verde solo si, además de leerse todo, no hay muchas filas que no entran', () => {
+  const r = new Resumidor(new Date('2026-12-15T12:00:00Z'))
+  r.agregarTexto('id_cliente;id_ticket;fecha;sucursal;canal;categoria;unidades;venta_neta_sin_iva;margen_neto_sin_iva\n'
+    + '1;1;2026-11-01;A;Smart;X;1;100;10\n2;2;2026-11-02;A;Smart;X;1;50;5\n')
+  const res = r.terminar()
+  res.origen = 'texto'
+  assert.equal(todoBien(res), true)
+  assert.ok(res.partes.length > 0)
+  const conCorridas = { ...res, partes: res.partes.map(p => ({ ...p, motivos: { ...p.motivos, columnasDeMas: 30 } })) }
+  assert.equal(confirmarLectura(conCorridas).completo, true) // el archivo se leyó entero…
+  assert.equal(todoBien(conCorridas), false) // …pero no va en verde: abajo está el aviso rojo
 })
 
 console.log(`lo que se confirma antes de cargar: ${pasaron} pruebas en verde`)
