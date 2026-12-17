@@ -1,5 +1,5 @@
 empezo=2026-12-17T05:00Z
-latido=2026-12-17T06:25Z
-trabajado_min=85
-quien=bruno
-haciendo=Arreglando lo que vio Valentina en los números de Buscar precios
+latido=2026-12-17T06:29Z
+trabajado_min=89
+quien=ramiro
+haciendo=Volviendo a probar «Más barato» con los arreglos
