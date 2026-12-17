@@ -4,7 +4,7 @@
  *
  *     npm run test:precios
  */
-import { agruparEnFilas, masBarato, type FilaDePrecio } from './masBarato'
+import { agruparEnFilas, etiquetaDelTamano, masBarato, type FilaDePrecio } from './masBarato'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -58,6 +58,16 @@ igual('monedas mezcladas no se mezclan (la de la fila más relevante)', masBarat
 // La pantalla le pasa lo que se ve: con el filtro de cadena, la de afuera no gana.
 const soloTaTa = ARROZ.filter((r) => r.tienda === 'Ta-Ta')
 igual('con filtro de cadena, la filtrada no gana', masBarato(soloTaTa, 'arroz saman 1kg')?.tienda, 'Ta-Ta')
+
+console.log('El tamaño en el renglón')
+igual('«arroz saman 1kg» → «1 kg»', etiquetaDelTamano('arroz saman 1kg'), '1 kg')
+igual('«1,5 kg» → «1,5 kg»', etiquetaDelTamano('azucar 1,5 kg'), '1,5 kg')
+igual('«1500 g» → «1,5 kg»', etiquetaDelTamano('azucar 1500 g'), '1,5 kg')
+igual('«500 g» → «500 g»', etiquetaDelTamano('arroz 500 g'), '500 g')
+igual('«6 x 500 ml» → «3 L»', etiquetaDelTamano('agua salus 6 x 500 ml'), '3 L')
+igual('«750 ml» → «750 ml»', etiquetaDelTamano('vino 750 ml'), '750 ml')
+igual('sin tamaño: nada', etiquetaDelTamano('arroz saman'), null)
+igual('«arroz kg» no es un tamaño: nada', etiquetaDelTamano('arroz kg'), null)
 
 console.log('Filas de la lista')
 const sucursales = Array.from({ length: 20 }, (_, i) =>

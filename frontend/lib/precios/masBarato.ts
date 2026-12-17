@@ -25,6 +25,30 @@ export interface FilaDePrecio {
 // Medio gramo o medio mililitro: «1.5kg» y «1500 g» son lo mismo.
 const MISMO_TAMANO = 0.5
 
+/** El peso o el volumen que dice la búsqueda, si dice uno: es el que filtra
+ *  «Más barato». «arroz kg» no es un tamaño, es cómo se vende: null. */
+export function tamanoBuscado(termino: string): { dimension: 'g' | 'ml'; cantidad: number } | null {
+  const buscado = leerTamano(termino ?? '', '')
+  if (buscado.porKilo) return null
+  if (buscado.g !== undefined) return { dimension: 'g', cantidad: buscado.g }
+  if (buscado.ml !== undefined) return { dimension: 'ml', cantidad: buscado.ml }
+  return null
+}
+
+/** El tamaño buscado como se escribe en el renglón: «1 kg», «500 g»,
+ *  «1,5 kg», «3 L», «750 ml». null si la búsqueda no dice uno (el renglón
+ *  queda como siempre). */
+export function etiquetaDelTamano(termino: string): string | null {
+  const t = tamanoBuscado(termino)
+  if (!t) return null
+  const [grande, chica] = t.dimension === 'g' ? ['kg', 'g'] : ['L', 'ml']
+  if (t.cantidad >= 1000) {
+    const n = Math.round((t.cantidad / 1000) * 100) / 100
+    return `${String(n).replace('.', ',')} ${grande}`
+  }
+  return `${Math.round(t.cantidad)} ${chica}`
+}
+
 /** El más barato de lo que se ve (`visibles`, ya filtrado).
  *  - En la misma moneda que la fila más relevante: U$S 539 no es más barato
  *    que $ 600 (como ya era).
@@ -38,17 +62,12 @@ export function masBarato<T extends FilaDePrecio>(visibles: T[], termino: string
   const monedaRef = [...conPrecio].sort((a, b) => b.relevancia - a.relevancia)[0].moneda
   let candidatas = conPrecio.filter((r) => r.moneda === monedaRef)
 
-  const buscado = leerTamano(termino ?? '', '')
-  // «arroz kg» no es un tamaño: es cómo se vende. Ahí no se filtra.
-  if (!buscado.porKilo) {
-    const dimension = buscado.g !== undefined ? 'g' : buscado.ml !== undefined ? 'ml' : null
-    if (dimension) {
-      const quiero = buscado[dimension] as number
-      candidatas = candidatas.filter((r) => {
-        const tiene = leerTamano(r.nombre ?? '', r.tienda)[dimension]
-        return tiene !== undefined && Math.abs(tiene - quiero) <= MISMO_TAMANO
-      })
-    }
+  const buscado = tamanoBuscado(termino)
+  if (buscado) {
+    candidatas = candidatas.filter((r) => {
+      const tiene = leerTamano(r.nombre ?? '', r.tienda)[buscado.dimension]
+      return tiene !== undefined && Math.abs(tiene - buscado.cantidad) <= MISMO_TAMANO
+    })
   }
 
   let gana: T | undefined

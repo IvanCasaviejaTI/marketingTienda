@@ -22,7 +22,7 @@ import { WatchlistsProvider } from "@/components/precios/WatchlistsContext";
 import { useTranslation } from "react-i18next";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
-import { agruparEnFilas, masBarato } from "@/lib/precios/masBarato";
+import { agruparEnFilas, etiquetaDelTamano, masBarato } from "@/lib/precios/masBarato";
 
 const CATEGORIA_KEYS: Record<string, string> = {
   "Supermercados": "precios.categorias.supermercados",
@@ -611,6 +611,8 @@ export default function PreciosPage() {
   // "Más barato": de lo que se ve, en la misma moneda que el más relevante y,
   // si la búsqueda dice un tamaño, de ese tamaño (H-168, ver lib/precios/masBarato.ts).
   const cheapest = results ? masBarato(visible, lastQuery) : undefined;
+  // Si se filtró por tamaño, el renglón lo dice: «Más barato en 1 kg».
+  const tamanoDelMasBarato = etiquetaDelTamano(lastQuery);
   const hasResults = results !== null && results.length > 0;
   const hasSearched = results !== null; // true aunque haya 0 resultados
   const isActive   = hasSearched || loading || streaming;
@@ -1103,7 +1105,7 @@ export default function PreciosPage() {
             <div className="shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900 text-sm">
               <Store size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span className="text-emerald-700 dark:text-emerald-400 text-xs">
-                {t("precios.cheapest")}: <strong>{cheapest.nombre}</strong> {t("precios.at")}{" "}
+                {tamanoDelMasBarato ? t("precios.cheapestMismoTamano", { tamano: tamanoDelMasBarato }) : t("precios.cheapest")}: <strong>{cheapest.nombre}</strong> {t("precios.at")}{" "}
                 <strong>{CADENA_CONFIG[cheapest.tienda]?.label ?? cheapest.tienda}</strong>
                 {cheapest.sucursal_nombre && ` (${cheapest.sucursal_nombre})`} —{" "}
                 <strong>{fMoneyByCurrency(cheapest.precio!, cheapest.moneda)}</strong>

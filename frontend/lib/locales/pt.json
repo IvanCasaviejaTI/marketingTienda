@@ -1431,6 +1431,7 @@
     "viewChart": "Ver gráfico",
     "downloadExcel": "Baixar Excel",
     "cheapest": "Mais barato",
+    "cheapestMismoTamano": "Mais barato em {{tamano}}",
     "valentinaMensajeNuevo": "Valentina tem uma mensagem nova",
     "at": "em",
     "noResultsFor": "Sem resultados para",
