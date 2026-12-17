@@ -469,8 +469,14 @@ export default function PreciosPage() {
   // Conteo por cadena una sola vez — se reusa para ordenar los chips (más
   // resultados primero, mucho más útil que orden alfabético con 13 cadenas) y
   // para pintar el número en cada chip sin recalcular un .filter() por chip.
+  //
+  // Cuenta filas como las de la lista (las sucursales con el mismo precio son
+  // una), igual que «Todas (N)»: contaban sucursales sueltas y decían
+  // «Devoto · 3313» con «Todas (524)» (H-168).
+  const filasDeTodo = results ? agruparEnFilas(results) : [];
+  const filasDeResultados = filasDeTodo.length;
   const cadenaCounts = results
-    ? results.reduce<Record<string, number>>((acc, r) => {
+    ? filasDeTodo.reduce<Record<string, number>>((acc, r) => {
         acc[r.tienda] = (acc[r.tienda] ?? 0) + 1;
         return acc;
       }, {})
@@ -550,9 +556,6 @@ export default function PreciosPage() {
   // Filas sin precio (precio === null) NUNCA se agrupan entre sí — "mismo
   // precio" no aplica ahí, agruparlas mezclaría productos sin relación.
   const visibleGrouped: GroupedProducto[] = agruparEnFilas(visible);
-  // Lo que dicen «Todas (N)» y el cartel de las marcas: filas, como la lista,
-  // no sucursales sueltas (decía 5244 para unas 47 filas, H-168).
-  const filasDeResultados = results ? agruparEnFilas(results).length : 0;
 
   // Índice de nombres de producto únicos, para el panel lateral — se arma
   // sobre `results` crudo (no `visible`) a propósito, así siempre muestra el
