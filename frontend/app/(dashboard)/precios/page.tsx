@@ -127,6 +127,8 @@ export default function PreciosPage() {
   // Tienda (Ivan, 14/12/2026: lo de Tienda no queda a la vista de cualquiera).
   const { user } = useCurrentUser();
   const puedeVerTi = hasPermission(user, "precios.productos_ti");
+  // Valentina contesta con ai.precios (el que piden /precios/ia/…): sin él, su botón contestaba 403.
+  const conValentina = hasPermission(user, "ai.precios");
   const [q,            setQ]            = useState("");
   const [loading,      setLoading]      = useState(false);
   const [streaming,    setStreaming]     = useState(false);
@@ -1539,6 +1541,7 @@ export default function PreciosPage() {
       {showChart && (
         <ComparisonModal
           items={visible}
+          conValentina={conValentina}
           onClose={() => setShowChart(false)}
           termino={lastQuery}
           // Con «Comparar con Tienda Inglesa», «Nuestro precio» ya viene puesto.
@@ -1551,7 +1554,7 @@ export default function PreciosPage() {
           lugar de la pantalla — si esta también se mostrara, quedarían dos
           superpuestas y el usuario terminaría hablándole a la que NO puede
           tocar la selección (esta, la de /precios, no tiene esa conexión). */}
-      {!showChart && (
+      {!showChart && conValentina && (
         <ValentinaEnPrecios
           context="precios"
           termino={lastQuery}

@@ -1549,8 +1549,9 @@ Quién: alguien con varios mundos (por ejemplo, el superadmin).
    en modo claro; las plantillas creadas en el editor quedan sin tipo y no
    aparecen en ningún selector.
 6. Otros: el local entra al chat de Don Tino (sugerencias de Google Ads) en vez
-   de a lo suyo; Lucía y Valentina flotantes sin chequear su permiso de IA (403 →
-   "probá en unos minutos"); "Eliminar lista" de precios sin confirmar; precios
+   de a lo suyo; (resuelto el 16/12/2026: Lucía en Cenefas y en el Convertidor
+   y Valentina en Buscar precios salen solo con su permiso de IA; una prueba de
+   test:chat lo cuida en todas las pantallas); "Eliminar lista" de precios sin confirmar; precios
    puede quedar en "Valentina está revisando…" si se corta la conexión; el
    mensaje de código de barras no encontrado no se muestra; Cenefas, Convertidor,
    Diccionario y Precios sin adaptación al teléfono; jerga camelCase en modales

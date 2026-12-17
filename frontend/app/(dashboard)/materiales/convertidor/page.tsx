@@ -4,10 +4,13 @@ import { FileSpreadsheet } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import ConvertidorPanel from "@/components/cenefas/convertidor/ConvertidorPanel";
 import LuciaEnCenefas from "@/components/cenefas/LuciaEnCenefas";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { hasPermission } from "@/lib/permissions";
 import type { ConvertidorRow } from "@/lib/api";
 
 export default function ConvertidorPage() {
   const { t } = useTranslation();
+  const { user } = useCurrentUser();
   // Las filas que se estan viendo, para que Lucía pueda mirarlas al contestar.
   const [filas, setFilas] = useState<ConvertidorRow[] | null>(null);
 
@@ -25,7 +28,8 @@ export default function ConvertidorPage() {
 
       <ConvertidorPanel onRowsChange={setFilas} />
 
-      <LuciaEnCenefas contexto="convertidor" filas={filas ?? undefined} />
+      {/* Con ai.cenefas, el permiso que pide su chat en el servidor (sin él, el botón contestaba 403). */}
+      {hasPermission(user, "ai.cenefas") && <LuciaEnCenefas contexto="convertidor" filas={filas ?? undefined} />}
     </div>
   );
 }

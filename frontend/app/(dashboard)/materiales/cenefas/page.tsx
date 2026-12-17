@@ -159,7 +159,8 @@ function CenefasHost() {
         />
       )}
 
-      <LuciaEnCenefas contexto={destino ?? undefined} />
+      {/* Con ai.cenefas, el permiso que pide su chat en el servidor (sin él, el botón contestaba 403). */}
+      {hasPermission(user, "ai.cenefas") && <LuciaEnCenefas contexto={destino ?? undefined} />}
     </div>
   );
 }

@@ -62,17 +62,47 @@ export function esHerramienta(pathname: string): boolean {
  * Cenefas, el Convertidor y el Diccionario; Valentina en Precios, Finanzas,
  * Cuentas de Finanzas y Clientes VIP; Ramiro en la Validación de RRSS; desde
  * el 15/12/2026 también Valentina en Listas de monitoreo, en Productos Tienda
- * Inglesa y en Mi competencia, las campañas que sigue ella): el botón flotante
- * es el suyo (Ivan, 25/11/2026: una sola burbuja por pantalla). Va la ruta
- * exacta: una subpantalla con ayudante se suma aparte (el Diccionario y
- * Cuentas, 15/12/2026: «el asistente de cada uno debe ser el que tiene la
- * tarea»).
+ * Inglesa y en Mi competencia, las campañas que sigue ella; desde el
+ * 16/12/2026, Lucía en las del motor v2 de cenefas: el editor, generar, el
+ * informe, las corridas y lo que aprendió): el botón flotante es el suyo
+ * (Ivan, 25/11/2026: una sola burbuja por pantalla). Va la ruta exacta: una
+ * subpantalla con ayudante se suma aparte (el Diccionario y Cuentas,
+ * 15/12/2026: «el asistente de cada uno debe ser el que tiene la tarea»).
+ * Quién atiende cada una lo dice también la oficina
+ * (backend/app/services/ayudantes.py, con las mismas rutas).
  */
 export const PANTALLAS_CON_AYUDANTE = [
   '/materiales/cenefas', '/materiales/convertidor', '/materiales/diccionario', '/precios', '/facturacion',
   '/facturacion/cuentas', '/clientes-vip', '/redes-sociales/validacion',
   '/precios/listas', '/precios/tienda-inglesa', '/mi-competencia',
+  '/materiales/cenefas/v2', '/materiales/cenefas/v2/generar', '/materiales/cenefas/v2/informe',
+  '/materiales/cenefas/v2/jobs', '/materiales/cenefas/v2/conocimiento',
 ]
+
+/**
+ * Lo que acepta la ruta de un ayudante con cada pregunta (Ramiro, Valentina en
+ * Clientes VIP, en las Listas, en Productos Tienda Inglesa y en Mi
+ * competencia): hasta 20 turnos de hasta 4.000 caracteres. Con más, el
+ * servidor contesta 422 y el chat decía «No pude contestar» desde la pregunta
+ * 12 (11 preguntas y 11 respuestas son 22 turnos).
+ */
+export const MAX_TURNOS_DEL_AYUDANTE = 20
+export const MAX_LARGO_DEL_TURNO = 4000
+
+/**
+ * El historial que viaja con la pregunta a un ayudante: lo último de la
+ * conversación (MAX_TURNOS_DEL_AYUDANTE), arrancando por una pregunta de la
+ * persona, sin turnos vacíos y cada uno recortado a MAX_LARGO_DEL_TURNO. Pura.
+ */
+export function historialDelAyudante(
+  mensajes: { role: 'bot' | 'user'; text: string }[],
+): { role: 'assistant' | 'user'; content: string }[] {
+  const turnos = mensajes
+    .filter(m => m.text.trim())
+    .map(m => ({ role: m.role === 'bot' ? 'assistant' as const : 'user' as const, content: m.text.slice(0, MAX_LARGO_DEL_TURNO) }))
+    .slice(-MAX_TURNOS_DEL_AYUDANTE)
+  return turnos[0]?.role === 'assistant' ? turnos.slice(1) : turnos
+}
 
 /**
  * Dónde van los botones flotantes, abajo a la derecha. En el teléfono, arriba

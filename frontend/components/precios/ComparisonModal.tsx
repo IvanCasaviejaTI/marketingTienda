@@ -79,7 +79,7 @@ const ChartTooltip = ({ active, payload }: any) => {
 };
 
 export default function ComparisonModal({
-  items, onClose, termino, nuestroPrecio,
+  items, onClose, termino, nuestroPrecio, conValentina = false,
 }: {
   items: ProductoVivo[];
   onClose: () => void;
@@ -88,6 +88,8 @@ export default function ComparisonModal({
   // «Nuestro precio» viene puesto con el de Tienda Inglesa (la oferta si hay).
   // Se puede cambiar a mano igual.
   nuestroPrecio?: { precio: number; moneda: string; sku?: string } | null;
+  /** Si va Valentina abajo a la derecha: con ai.precios, el permiso que pide su chat (sin él, contestaba 403). */
+  conValentina?: boolean;
 }) {
   const withIds: ItemConId[] = useMemo(
     () => items.map((it, idx) => ({ ...it, _id: `${it.tienda}-${it.sucursal_id ?? "x"}-${it.sku ?? "x"}-${idx}` })),
@@ -513,15 +515,17 @@ export default function ComparisonModal({
         </div>
       )}
 
-      <ValentinaEnPrecios
-        context="comparison"
-        termino={termino ?? ""}
-        items={itemsParaValentina}
-        chartItems={chartItemsParaReporte}
-        ourPrice={ourPriceNum}
-        ourCurrency={ourCurrency}
-        onApplySeleccion={(ids) => setSelected(new Set(ids))}
-      />
+      {conValentina && (
+        <ValentinaEnPrecios
+          context="comparison"
+          termino={termino ?? ""}
+          items={itemsParaValentina}
+          chartItems={chartItemsParaReporte}
+          ourPrice={ourPriceNum}
+          ourCurrency={ourCurrency}
+          onApplySeleccion={(ids) => setSelected(new Set(ids))}
+        />
+      )}
     </div>
   );
 }

@@ -5,8 +5,9 @@
  */
 import * as fs from 'fs'
 import {
-  LUGAR_DE_DON_TINO, LUGAR_PARA_LA_BURBUJA, LUGAR_SIN_BURBUJA, PANTALLAS_CON_AYUDANTE, esHerramienta, historialParaEnviar,
-  lugarDeAbajo, muestraBurbuja, type MensajeDonTino,
+  LUGAR_DE_DON_TINO, LUGAR_PARA_LA_BURBUJA, LUGAR_SIN_BURBUJA, MAX_LARGO_DEL_TURNO, MAX_TURNOS_DEL_AYUDANTE,
+  PANTALLAS_CON_AYUDANTE, esHerramienta, historialDelAyudante, historialParaEnviar, lugarDeAbajo, muestraBurbuja,
+  type MensajeDonTino,
 } from './conversacion'
 
 let fallos = 0
@@ -29,6 +30,33 @@ igual('la primera pregunta va sola', historialParaEnviar([m('bot', 'Hola'), m('u
 const larga = [m('bot', 'Hola'), ...Array.from({ length: 30 }, (_, i) => m(i % 2 ? 'bot' : 'user', `${i}`))]
 igual('hasta 10 mensajes, los últimos', historialParaEnviar(larga).map(x => x.content),
   ['19', '20', '21', '22', '23', '24', '25', '26', '27', '28'])
+
+console.log('Lo que viaja con cada pregunta a un ayudante (Lucía, Valentina, Ramiro)')
+{
+  // 16/12/2026: el historial iba entero y la ruta acepta 20 turnos: desde la pregunta 12 contestaba 422.
+  const charla = Array.from({ length: 30 }, (_, i) => ({ role: (i % 2 ? 'bot' : 'user') as 'bot' | 'user', text: `${i}` }))
+  const h = historialDelAyudante(charla)
+  igual('hasta 20 turnos, los últimos', h.map(x => x.content), Array.from({ length: 20 }, (_, i) => `${i + 10}`))
+  igual('el tope es el de las rutas', MAX_TURNOS_DEL_AYUDANTE, 20)
+  igual('arranca por una pregunta de la persona', h[0].role, 'user')
+  igual('roles de la API', [...new Set(h.map(x => x.role))].sort(), ['assistant', 'user'])
+  // Si quedara impar, no arranca con lo que contestó el ayudante.
+  const impar = historialDelAyudante(charla.slice(0, 21))
+  igual('…aunque recortar deje primero una respuesta', [impar.length, impar[0].role, impar[0].content], [19, 'user', '2'])
+  igual('11 preguntas y 11 respuestas: viajan 20', historialDelAyudante(charla.slice(0, 22)).length, 20)
+  // Un turno vacío o larguísimo también daba 422 (content: de 1 a 4.000 caracteres).
+  const raros = historialDelAyudante([{ role: 'user', text: 'hola' }, { role: 'bot', text: '  ' },
+    { role: 'bot', text: 'x'.repeat(5000) }])
+  igual('sin turnos vacíos y cada uno hasta 4.000 caracteres', raros.map(x => x.content.length), [4, MAX_LARGO_DEL_TURNO])
+  igual('la primera pregunta va sola', historialDelAyudante([]), [])
+  // Los chats que llaman a esas rutas lo usan (el de Ramiro, el de cada pantalla y el de Clientes VIP).
+  for (const f of ['components/escuadron/AyudanteDeLaPantalla.tsx', 'components/rrss/RamiroEnRrss.tsx',
+    'components/clientes-vip/ValentinaEnClientesVip.tsx']) {
+    const fuente = fs.readFileSync(f, 'utf8')
+    ok(`${f} recorta el historial`, fuente.includes('const historial = historialDelAyudante(mensajes);')
+      && !/const historial = mensajes\.map/.test(fuente))
+  }
+}
 
 console.log('Dónde va la burbuja')
 const equipo = { is_superuser: false, permissions: ['calendario.view', 'ai.don_tino'] }
@@ -58,6 +86,54 @@ for (const p of ['/precios', '/materiales/cenefas', '/materiales/convertidor', '
   const cuentas = fs.readFileSync('app/(dashboard)/facturacion/cuentas/page.tsx', 'utf8')
   ok('en Cuentas de Finanzas está Valentina, con su contexto', cuentas.includes('<ValentinaEnFinanzas contexto="cuentas"'))
   ok('…solo con ai.finanzas', cuentas.includes('hasPermission(user, "ai.finanzas") && <ValentinaEnFinanzas'))
+}
+{
+  // 16/12/2026: el motor v2 de cenefas (el editor, generar, el informe, las corridas y lo aprendido) es de Lucía.
+  const V2: [string, string][] = [['/materiales/cenefas/v2', 'cenefas_v2'], ['/materiales/cenefas/v2/generar', 'cenefas_v2_generar'],
+    ['/materiales/cenefas/v2/informe', 'cenefas_v2_informe'], ['/materiales/cenefas/v2/jobs', 'cenefas_v2_jobs'],
+    ['/materiales/cenefas/v2/conocimiento', 'cenefas_v2_conocimiento']]
+  for (const [ruta, contexto] of V2) {
+    ok(`${ruta} tiene ayudante`, PANTALLAS_CON_AYUDANTE.includes(ruta))
+    igual(`…y deja lugar a su botón en ${ruta}`, lugarDeAbajo(ruta, equipo), LUGAR_PARA_LA_BURBUJA)
+    const fuente = fs.readFileSync(`app/(dashboard)${ruta}/page.tsx`, 'utf8')
+    ok(`…es Lucía, con su contexto y con ai.cenefas, en ${ruta}`,
+      fuente.includes(`hasPermission(user, "ai.cenefas") && <LuciaEnCenefas contexto="${contexto}" />`))
+  }
+}
+{
+  // Ningún botón que conteste 403: cada ayudante sale solo con el permiso que pide su chat en el servidor.
+  // (Lucía en Cenefas y en el Convertidor y Valentina en Buscar precios salían sin mirarlo, 16/12/2026.)
+  const archivos: string[] = []
+  const recorrer = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const ruta = `${dir}/${e.name}`
+      if (e.isDirectory()) recorrer(ruta)
+      else if (/\.tsx$/.test(e.name)) archivos.push(ruta)
+    }
+  }
+  recorrer('app')
+  recorrer('components')
+  const PIDE: [RegExp, RegExp][] = [
+    [/<LuciaEnCenefas\b/g, /hasPermission\(user, "ai\.cenefas"\) && $/],
+    [/<ValentinaEnFinanzas\b/g, /hasPermission\(user, "ai\.finanzas"\) && $/],
+    [/<ValentinaEnPrecios\b/g, /conValentina && \(\s*$/],
+  ]
+  const sueltos: string[] = []
+  let cuantos = 0
+  for (const f of archivos) {
+    const fuente = fs.readFileSync(f, 'utf8')
+    for (const [boton, permiso] of PIDE) {
+      for (const m of fuente.matchAll(boton)) {
+        cuantos++
+        if (!permiso.test(fuente.slice(Math.max(0, (m.index ?? 0) - 80), m.index))) sueltos.push(`${f}: ${m[0]}`)
+      }
+    }
+  }
+  ok('se encontraron los botones de Lucía y de Valentina', cuantos >= 12)
+  igual('cada botón de Lucía y de Valentina mira su permiso de IA', sueltos, [])
+  const precios = fs.readFileSync('app/(dashboard)/precios/page.tsx', 'utf8')
+  ok('en Buscar precios, conValentina es ai.precios', precios.includes('const conValentina = hasPermission(user, "ai.precios");'))
+  ok('…y el gráfico también lo sabe', precios.includes('conValentina={conValentina}'))
 }
 igual('en Clientes VIP está Valentina, no Don Tino (15/12/2026)', muestraBurbuja('/clientes-vip', equipo), false)
 // Don Tino es la guía de la plataforma: en las herramientas no va (Ivan, 15/12/2026).

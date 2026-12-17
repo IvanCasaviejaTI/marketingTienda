@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Send, X } from "lucide-react";
 import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import type { AiTaskUsage } from "@/lib/api";
-import { LUGAR_DEL_AYUDANTE } from "@/lib/chat/conversacion";
+import { LUGAR_DEL_AYUDANTE, historialDelAyudante } from "@/lib/chat/conversacion";
 
 // ── El ayudante de una pantalla: el botón de abajo a la derecha con la cara de
 // quien del Escuadrón tiene esa tarea, y su chat (Ivan, 15/12/2026: «el
@@ -53,10 +53,8 @@ export default function AyudanteDeLaPantalla({ clave, nombre, subtitulo, inicio,
     const texto = mensaje.trim();
     if (texto.length < 2 || pensando) return;
     setMensaje("");
-    const historial = mensajes.map((m) => ({
-      role: (m.role === "bot" ? "assistant" : "user") as TurnoDelChat["role"],
-      content: m.text,
-    }));
+    // Lo último de la conversación: la ruta acepta hasta 20 turnos (con más, 422).
+    const historial = historialDelAyudante(mensajes);
     setMensajes((prev) => [...prev, { role: "user", text: texto }]);
     setPensando(true);
     try {
