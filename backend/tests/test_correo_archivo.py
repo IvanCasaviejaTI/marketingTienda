@@ -178,10 +178,9 @@ def test_si_la_copia_falla_el_mail_sale_igual_y_lo_dice_sin_datos(correo, con_st
     assert correo.guardar_copia("../x", "a", "b", None, None) is False
 
 
-def test_los_lunes_va_la_presentacion_de_gdu_y_la_copia_nombra_los_adjuntos(correo, con_storage, monkeypatch,
-                                                                            tmp_path):
+def test_los_lunes_va_la_presentacion_de_gdu_junto_al_excel(correo, con_storage, monkeypatch, tmp_path):
     """El mail de campañas de los lunes lleva el Excel y la presentación de GDU (.pptx; Ivan,
-    15/12/2026). La copia en el archivo dice qué llevaba adjunto (el nombre, no el archivo)."""
+    15/12/2026). La copia del archivo es la de siempre: no nombra los adjuntos."""
     mandados = _con_resend(correo, monkeypatch)
     copias = []
     monkeypatch.setattr(correo, "subir_al_storage", lambda clave, datos, **_k: copias.append(json.loads(datos)))
@@ -193,10 +192,7 @@ def test_los_lunes_va_la_presentacion_de_gdu_y_la_copia_nombra_los_adjuntos(corr
     assert correo.enviar(["a@ejemplo.test"], [], "🏷️ Campañas de la competencia · 21/12", "Hola",
                          adjuntos=[str(excel), str(ppt)], archivar=True) == "abc-1"
     assert [a["filename"] for a in mandados[0]["attachments"]] == [excel.name, ppt.name]
-    assert copias[0]["adjuntos"] == [excel.name, ppt.name]
-    # Sin adjuntos, la copia es la de siempre (sin la clave).
-    correo.enviar(["a@ejemplo.test"], [], "🌙 Algo", "Hola", archivar=True)
-    assert "adjuntos" not in copias[1]
+    assert set(copias[0]) == {"id", "fecha", "firma", "asunto", "texto", "pr"}
     # Otra cosa no se adjunta, ni lo que no existe.
     for nombre in ("presentacion.ppt", "macro.pptm", "doc.docx", "programa.exe"):
         (tmp_path / nombre).write_bytes(b"x")
