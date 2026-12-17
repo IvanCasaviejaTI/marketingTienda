@@ -3,19 +3,27 @@
 armás en la plataforma… que solo lo mande los lunes»). Sin red: un día inventado, con banners dibujados
 con PIL. Lo que se cuida:
 
-- salen solo Disco, Devoto y Géant, de las mismas filas del Excel, y la misma campaña en varias
-  cadenas va en una sola lámina (con dónde está en cada una);
+- salen solo Disco, Devoto y Géant, de las mismas filas del Excel, y la misma campaña va en una sola
+  lámina aunque cada cadena suba su propio recorte o esté en un banner y en unas bases (los casos del
+  15/12), sin juntar cosas distintas;
 - cuántas láminas, los textos de la tapa, del resumen y de cada campaña (lo de la tarjeta de Mi
-  competencia: vigencia, tipo, dónde está, sección, fuerza, productos con su precio y el link);
-- una campaña sin imagen (o con la imagen rota) sale igual, con «Sin imagen» y el link;
-- los textos largos se cortan con «…»; las imágenes van en JPEG y el archivo pesa poco (con 60
-  campañas, menos de 15 MB); si se pasa del tope se rehace más liviano;
+  competencia: vigencia, tipo, dónde está en cada cadena, sección, fuerza, productos con su precio y
+  el link);
+- para proyectar: la letra grande (datos en 18 pt), un solo criterio para «se destaca», la semana
+  (lo que arrancó y terminó contra el lunes anterior), los índices que siguen en otra lámina;
+- una campaña sin imagen (o con la imagen rota) sale igual, con la tarjeta grande y la cifra de la
+  oferta (nunca un mínimo de compra);
+- los textos largos se cortan con «…»; los caracteres que no van en un XML se sacan; las imágenes van
+  en JPEG y el archivo pesa poco (con 60 campañas, menos de 15 MB);
 - solo los lunes (por la fecha del día), y lo que baja de la plataforma y de la cadena para armarla.
 """
 import datetime as dt
+import http.client
 import io
 import json
 import random
+import shutil
+import subprocess
 import sys
 import urllib.error
 import zipfile
@@ -35,6 +43,8 @@ LUNES, VIERNES = "2026-12-21", "2026-12-18"
 H_TRES, H_COCA, H_VINO, H_TELE, H_TEXTIL, H_CANASTA, H_LARGO, H_SIN_ARCHIVO, H_TATA = (
     f"{i:x}" * 40 for i in range(1, 10))
 TOPE_DE_LA_PRUEBA = 15.0
+SKILL = Path(__file__).resolve().parents[2] / ".claude" / "skills" / "campanas-competencia" / "SKILL.md"
+PULGADA = 914400
 
 
 # ── Un día inventado ──────────────────────────────────────────────────────────
@@ -73,6 +83,20 @@ def _fila(cadena, clave, promo, **kw):
     return f
 
 
+def _cadenas_ok(*cadenas):
+    return {c: {"filas": 1, "nuevas": 0, "estado": "ok", "detalle": "", "sitio": cd.SITIO[c], "camino": "plataforma"}
+            for c in cadenas}
+
+
+TRES = dict(dias="Martes", medio_condicion="Santander", tipo="Banco o medio de pago", desde="2026-12-15",
+            hasta="2026-12-29", imagen_hash=H_TRES, productos_total=48,
+            promo="[Banner] Juguetes: 30% de descuento los martes con Santander")
+BASE_LUNES = dict(dias="Lunes", medio_condicion="Santander / HiperMás", tipo="Banco o medio de pago",
+                  desde="2026-12-01", hasta="2026-12-31", origen="Bases y condiciones")
+TEXTO_LUNES = ("Lunes de diciembre: 15% de descuento con tarjetas de crédito Santander y 20% de descuento con "
+               "tarjetas de crédito Hipermás.")
+
+
 def dia_inventado(carpeta: Path, fecha: str = LUNES) -> dict:
     """Un lunes de GDU con todo lo que se puede ver: un banner en las tres cadenas, unas bases en las tres
     sin imagen, una pauta, banners anchos, uno vertical y uno cuadrado, productos con descuento y en
@@ -96,13 +120,7 @@ def dia_inventado(carpeta: Path, fecha: str = LUNES) -> dict:
                 _prod("Pista de autos con loop doble y lanzador a pila, incluye dos autos", 2290),
                 _prod("Peluche oso 40 cm", 590, 690), _prod("Pelota de fútbol N.º 5", 490),
                 _prod("Rompecabezas 1000 piezas", 650), _prod("Auto a control remoto", 1490, 1990)]
-    tres = dict(dias="Martes", medio_condicion="Santander", tipo="Banco o medio de pago", desde="2026-12-15",
-                hasta="2026-12-29", imagen_hash=H_TRES, productos=juguetes, productos_total=48,
-                promo="[Banner] Juguetes: 30% de descuento los martes con Santander")
-    base_lunes = dict(dias="Lunes", medio_condicion="Santander / HiperMás", tipo="Banco o medio de pago",
-                      desde="2026-12-01", hasta="2026-12-31", origen="Bases y condiciones")
-    texto_lunes = ("Lunes de diciembre: 15% de descuento con tarjetas de crédito Santander y 20% de descuento con "
-                   "tarjetas de crédito Hipermás.")
+    tres = {**TRES, "productos": juguetes}
     largo = ("[Banner] Black Friday extendido: hasta 50% de descuento en electrodomésticos, tecnología, hogar, "
              "textil y juguetes seleccionados, con todas las tarjetas, en 12 cuotas sin recargo con OCA, Visa y "
              "Mastercard, más envío gratis en compras web de más de $ 2.500 a todo el país y retiro en sucursal; "
@@ -115,9 +133,9 @@ def dia_inventado(carpeta: Path, fecha: str = LUNES) -> dict:
               posicion="Carrusel principal 2/9; Banner de portada 3", orden=2, **tres),
         _fila("Géant", "g1", link="https://www.geant.com.uy/productos/landing/GR_COL_1", posicion="Carrusel principal 1/12",
               orden=1, **tres),
-        _fila("Disco", "d2", texto_lunes, fuente="https://www.disco.com.uy/bases-de-promociones", **base_lunes),
-        _fila("Devoto", "v2", texto_lunes, fuente="https://www.devoto.com.uy/bases-de-promociones", **base_lunes),
-        _fila("Géant", "g2", texto_lunes, fuente="https://www.geant.com.uy/bases-de-promociones", **base_lunes),
+        _fila("Disco", "d2", TEXTO_LUNES, fuente="https://www.disco.com.uy/bases-de-promociones", **BASE_LUNES),
+        _fila("Devoto", "v2", TEXTO_LUNES, fuente="https://www.devoto.com.uy/bases-de-promociones", **BASE_LUNES),
+        _fila("Géant", "g2", TEXTO_LUNES, fuente="https://www.geant.com.uy/bases-de-promociones", **BASE_LUNES),
         _fila("Disco", "d3", "[Banner] Coca-Cola: 2,25 L a $129", tipo="Pauta de una marca: Coca-Cola",
               hasta="2026-12-22", posicion="Banner de portada 2", orden=102, imagen_hash=H_COCA,
               link="https://www.disco.com.uy/productos/landing/GR_COL_2", productos_total=3,
@@ -166,6 +184,30 @@ def dia_inventado(carpeta: Path, fecha: str = LUNES) -> dict:
     return datos
 
 
+def semana_inventada(carpeta: Path) -> None:
+    """El historial de la semana (carpeta/historial, como lo baja plataforma_campanas.py): el lunes anterior
+    (14/12), el miércoles y el viernes. Hace una semana ya estaban los juguetes en Géant, las bases de los
+    lunes, el vino, la tele, el distintivo y el catálogo; las canastas aparecieron el miércoles y la
+    Coca-Cola el viernes. «Black Week» (Disco y Devoto) se vio hasta el miércoles y «Cyber Lunes» (Géant)
+    solo el 14/12: terminaron en la semana."""
+    hoy = {f["clave"]: f for f in dia_inventado(carpeta / "_hoy")["promos"]}
+    shutil.rmtree(carpeta / "_hoy")
+    black = [_fila("Disco", "bw-d", "[Banner] Black Week: hasta 40% en tecnología", imagen_hash="c1" * 20,
+                   posicion="Carrusel principal 1/8", orden=1),
+             _fila("Devoto", "bw-v", "[Banner] Black Week: hasta 40% en tecnología", imagen_hash="c1" * 20,
+                   posicion="Carrusel principal 1/9", orden=1)]
+    cyber = [_fila("Géant", "cl-g", "[Banner] Cyber Lunes en Géant", imagen_hash="c2" * 20,
+                   posicion="Carrusel principal 2/12", orden=2)]
+    dias = {"2026-12-14": ["g1", "d2", "v2", "g2", "v3", "g3", "g8", "g9", "t1"], "2026-12-16": ["g1", "d1", "d5", "v5"],
+            "2026-12-18": ["g1", "d1", "v1", "d3", "d5", "v5"]}
+    extra = {"2026-12-14": black + cyber, "2026-12-16": black, "2026-12-18": []}
+    (carpeta / "historial").mkdir(exist_ok=True)
+    for fecha, claves in dias.items():
+        d = {"fecha": fecha, "promos": [hoy[k] for k in claves] + extra[fecha],
+             "cadenas": _cadenas_ok("Disco", "Devoto", "Géant", "Ta-Ta")}
+        (carpeta / "historial" / f"{fecha}.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+
+
 def armar(tmp_path, datos=None, **kw):
     datos = datos or dia_inventado(tmp_path)
     ruta = tmp_path / f"campanas_gdu_{datos['fecha']}.pptx"
@@ -173,7 +215,7 @@ def armar(tmp_path, datos=None, **kw):
         datos, ruta, banners=[tmp_path / "banners_gdu", tmp_path / "banners_para_leer"],
         lecturas=json.loads((tmp_path / "lecturas.json").read_text(encoding="utf-8")) if (tmp_path / "lecturas.json").exists() else {},
         secciones=json.loads((tmp_path / "secciones.json").read_text(encoding="utf-8")) if (tmp_path / "secciones.json").exists() else {},
-        **kw)
+        historial=pg.leer_historial(tmp_path / "historial"), **kw)
     return r, ruta
 
 
@@ -195,6 +237,31 @@ def campana(laminas: list[str], texto: str) -> str:
     return next(x for x in laminas if "Qué tan fuerte" in x and texto in x)
 
 
+def lamina_de(ruta: Path, texto: str):
+    """La lámina (de python-pptx) de la campaña que dice `texto`."""
+    for s in Presentation(str(ruta)).slides:
+        todo = " ".join(f.text_frame.text for f in s.shapes if f.has_text_frame)
+        if "Qué tan fuerte" in todo and texto in todo.replace("\v", " ").replace("\n", " "):
+            return s
+    raise AssertionError(texto)
+
+
+def corridas(s) -> list[tuple[str, float, bool]]:
+    """(texto, tamaño en pt, negrita) de cada pedazo de texto de la lámina."""
+    out = []
+    for f in s.shapes:
+        if f.has_text_frame:
+            for p in f.text_frame.paragraphs:
+                for r in p.runs:
+                    if r.text.strip():
+                        out.append((r.text, r.font.size.pt, bool(r.font.bold)))
+    return out
+
+
+def notas(ruta: Path) -> list[str]:
+    return [s.notes_slide.notes_text_frame.text if s.has_notes_slide else "" for s in Presentation(str(ruta)).slides]
+
+
 # ── La presentación ───────────────────────────────────────────────────────────
 
 def test_arma_la_presentacion_de_gdu_con_las_filas_del_excel(tmp_path):
@@ -203,31 +270,40 @@ def test_arma_la_presentacion_de_gdu_con_las_filas_del_excel(tmp_path):
     # El banner de las tres cadenas, las bases de las tres y las canastas de Disco y Devoto: una lámina cada una.
     assert r["campanas"] == 11 and r["con_banner"] == 7 and r["sin_banner"] == 4
     laminas = textos(ruta)
-    assert r["laminas"] == len(laminas) == 2 + 5 + 11  # tapa, resumen, 5 partes (las tres, Disco y Devoto, y cada una)
+    # Tapa, resumen de la semana, lo que más se destaca, 5 partes (las tres, Disco y Devoto, y cada una).
+    assert r["laminas"] == len(laminas) == 3 + 5 + 11
     assert "Campañas de GDU · lunes 21/12/2026" in laminas[0]
-    assert "11 campañas, 7 con banner · 3 arrancaron hoy" in laminas[0]
+    # Sin el historial de la semana, contra la corrida anterior: los juguetes ya estaban en Géant el viernes.
+    assert "11 campañas, 7 con banner · 2 nuevas desde el viernes 18/12" in laminas[0]
     todo = " ".join(laminas)
     assert "Ta-Ta" not in todo and "El Dorado" not in todo and "BROU" not in todo
-    # El resumen: cuántas por cadena, las que arrancaron, las más fuertes y las que terminan esta semana.
-    resumen = laminas[1]
-    for texto in ("Resumen del día", "«Nueva» es contra la corrida del viernes 18/12/2026", "Arrancaron hoy",
-                  "Las más fuertes", "Terminan esta semana", "Termina hoy", "Termina mañana", "En las tres",
-                  "Juguetes: 30% de descuento"):
+    resumen, destaca = laminas[1], laminas[2]
+    for texto in ("Resumen de la semana", "Sin el historial de la semana", "corrida del viernes 18/12/2026",
+                  "Nuevas desde el viernes 18/12", "Coca-Cola: 2,25 L a $129", "Terminaron en la semana",
+                  "no se sabe qué terminó", "En las tres | 2"):
         assert texto in resumen, texto
+    for texto in ("Lo que más se destaca", "Las que más se destacan", "Terminan esta semana", "Termina hoy",
+                  "Termina mañana", "Juguetes: 30% de descuento"):
+        assert texto in destaca, texto
     # Primero la parte de las tres cadenas, con su índice; la más fuerte primero.
-    assert "Disco, Devoto y Géant" in laminas[2] and "La misma campaña en las tres cadenas" in laminas[2]
-    assert laminas[2].index("Juguetes: 30%") < laminas[2].index("Lunes de diciembre")
-    juguetes = laminas[3]
+    assert "Disco, Devoto y Géant" in laminas[3] and "La misma campaña en las tres cadenas" in laminas[3]
+    assert laminas[3].index("Juguetes: 30%") < laminas[3].index("Lunes de diciembre")
+    juguetes = laminas[4]
     assert juguetes == campana(laminas, "Juguetes: 30% de descuento los martes con Santander")
-    for texto in ("| Disco | Devoto | Géant | Nueva | Banner | Hasta el 29/12",
-                  "Juguetes: 30% de descuento los martes con Santander", "15/12 – 29/12", "Martes", "Santander",
+    for texto in ("| Disco | Devoto | Géant | Ir a la promo en Disco  › | Hasta el 29/12 |",
+                  "Juguetes: 30% de descuento los martes con Santander", "15/12 – 29/12", "Martes · con Santander",
                   "Banco o medio de pago", "Disco: Carrusel principal, lugar 1 de 8",
                   "Devoto: Carrusel principal, lugar 2 de 9 y banner de portada 3",
-                  "Géant: Carrusel principal, lugar 1 de 12", "Juguetes (Juguetería) · según sus productos",
+                  "Géant: Carrusel principal, lugar 1 de 12", "Sección | Juguetes (Juguetería)",
                   "Fuerte", "carrusel principal, lugar 1", "Productos en Disco (", "de 48)",
-                  "$ 1.990", "$ 2.490", "-20%", "Ir a la promo en Disco", "disco.com.uy/productos/landing/GR_COL_1"):
+                  "$ 1.990", "$ 2.490", "-20%", "Ir a la promo en Disco"):
         assert texto in juguetes, texto
-    # Las bases de las tres, sin imagen: el recuadro, la cifra y el link a las bases.
+    assert "Nueva" not in juguetes  # en Géant ya estaba: no arrancó, se sumaron Disco y Devoto
+    # El botón lleva a la promo (el link entero, en las notas).
+    s = lamina_de(ruta, "Juguetes: 30% de descuento los martes")
+    assert "https://www.disco.com.uy/productos/landing/GR_COL_1" in [
+        f.click_action.hyperlink.address for f in s.shapes if f.click_action.hyperlink.address]
+    # Las bases de las tres, sin imagen: la tarjeta, la cifra y el botón a las bases.
     lunes = campana(laminas, "Lunes de diciembre")
     assert "| Disco | Devoto | Géant |" in lunes and "Sin imagen" in lunes and "20%" in lunes
     assert "Ver la página en Disco" in lunes and "No está en la portada: sale de bases y condiciones" in lunes
@@ -256,6 +332,18 @@ def test_una_campana_sin_imagen_o_con_la_imagen_rota_sale_igual(tmp_path):
     assert r["sin_banner"] == 5  # bases, distintivo, catálogo, carnes (sin archivo) y la Coca-Cola rota
     distintivo = campana(laminas, "Precio Insuperable")
     assert "Sin imagen" in distintivo and "No está en la portada" in distintivo
+    # Sin imagen, con productos: van igual, a la derecha.
+    assert "Refresco Coca-Cola Sabor Original 2,25 L" in campana(laminas, "Coca-Cola: 2,25 L a $129")
+
+
+def test_sin_imagen_la_tarjeta_ocupa_la_lamina(tmp_path):
+    """Las láminas sin imagen no quedan a media lámina: la tarjeta va de arriba hasta el botón y la cifra
+    es grande."""
+    r, ruta = armar(tmp_path)
+    s = lamina_de(ruta, "Lunes de diciembre")
+    tarjetas = [f for f in s.shapes if f.shape_type == 1 and f.height / PULGADA >= 4.5 and f.width / PULGADA >= 5.5]
+    assert tarjetas, "la tarjeta «Sin imagen» tendría que ir de arriba hasta el botón"
+    assert max(t for x, t, _ in corridas(s) if x == "20%") >= 80
 
 
 def test_los_textos_largos_se_cortan_y_entran(tmp_path):
@@ -266,9 +354,7 @@ def test_los_textos_largos_se_cortan_y_entran(tmp_path):
     assert "| Black Friday extendido |" in largo and "Detalle" in largo
     assert "hasta 50% de descuento en electrodomésticos" in largo
     assert "…" in largo and "48 horas hábiles" not in largo
-    notas = next(s.notes_slide.notes_text_frame.text for s in Presentation(str(ruta)).slides
-                 if s.has_notes_slide and "Black Friday" in s.notes_slide.notes_text_frame.text)
-    assert "48 horas hábiles" in notas
+    assert any("48 horas hábiles" in n for n in notas(ruta))
     assert pg.detalle_de("[Banner] Coca-Cola 2x1") == ""
     assert pg.detalle_de("Promo de verano: " + "letra chica " * 30).startswith("letra chica")
     texto, n = pg.recortar("palabra " * 80, 3.0, 12, 2)
@@ -281,6 +367,19 @@ def test_los_textos_largos_se_cortan_y_entran(tmp_path):
     # Una palabra más larga que la línea (un link) se parte.
     texto, n = pg.recortar("disco.com.uy/" + "x" * 200, 2.0, 10, 1)
     assert n == 1 and texto.endswith("…")
+
+
+def test_si_el_titulo_se_corta_por_largo_el_detalle_no_lo_repite():
+    """Sin dos puntos donde cortar, el título se corta por largo y el detalle sigue desde ahí (con «…»), sin
+    repetir lo que ya dice el título."""
+    texto = ("Promoción de retiro en sucursal válida solo para retiro en Géant Parque Roosevelt y Nuevocentro "
+             "con compras web realizadas entre el lunes y el viernes de cada semana del mes de diciembre con "
+             "cualquier medio de pago habilitado en el sitio")
+    titulo, _, completo = pg.titulo_de(texto)
+    detalle = pg.detalle_de(texto)
+    assert not completo and titulo.endswith("…") and detalle.startswith("…")
+    assert titulo[:30] not in detalle
+    assert f"{titulo[:-1]} {detalle[1:]}" == texto  # entre los dos, el texto entero, una sola vez
 
 
 def test_solo_entran_las_cadenas_de_gdu():
@@ -302,13 +401,387 @@ def test_sin_campanas_de_gdu_no_hay_presentacion(tmp_path):
 def test_una_cadena_que_no_se_pudo_leer_lo_dice_el_resumen(tmp_path):
     datos = dia_inventado(tmp_path)
     datos["cadenas"]["Devoto"].update(estado=cd.NO_SE_PUDO, detalle="su sitio no contestó")
-    datos["comparado_con"] = None  # y sin comparar: no hay «Nueva» ni «Arrancaron hoy»
+    datos["comparado_con"] = None  # y sin comparar: no hay «Nueva» ni «Arrancaron»
     r, ruta = armar(tmp_path, datos)
     laminas = textos(ruta)
     assert "No se pudo leer hoy: Devoto (su sitio no contestó)" in laminas[1]
-    assert "sin corrida anterior para comparar" in laminas[1]
+    assert "Sin corridas anteriores para comparar" in laminas[1]
+    assert "Sin una corrida anterior no se sabe qué arrancó" in laminas[1]
     assert all("Nueva" not in x for x in laminas[2:])
-    assert "arrancaron hoy" not in laminas[0]
+    assert "arrancaron" not in laminas[0] and "nuevas" not in laminas[0]
+
+
+# ── La misma campaña, en una sola lámina ──────────────────────────────────────
+
+def dia_como_el_15(fecha: str = LUNES) -> dict:
+    """Los casos del 15/12/2026, cuando cada cadena subió su propio recorte o la promo estaba en un banner y
+    en unas bases: Juguetes y regalos (dos banners en Disco, uno en Devoto, otro en Géant), el 3x2 de vinos
+    (banner y bases), Comidas de fin de año (otra colección en Géant, los mismos productos), Canastas
+    navideñas (otro recorte en Devoto), Imprecionantes y Plan UTE (otro recorte, la misma colección), el
+    envío gratis con Mastercard (banner y bases) y el catálogo con su banner. Y lo que NO es lo mismo: el
+    envío gratis de Santander, «mujer» y «hombre» que llevan a «Novedades Verano», y dos «Martes» de Disco
+    que llevan a lugares distintos."""
+    def h(x):
+        return (x * 40)[:40]
+
+    gdu = "https://www.{}.com.uy"
+    sitio = {"Disco": gdu.format("disco"), "Devoto": gdu.format("devoto"), "Géant": gdu.format("geant")}
+    juguetes = [_prod("Calendario de Adviento Squishies + Slimes Sorpresa", 1290), _prod("Squishy Manteca", 699),
+                _prod("Squishy Pato", 899)]
+    bicis = [_prod("Bicicleta BMD R 26 Acero 21 Vel Gris/Azul", 3990), _prod("Monitor Gamer 25 GIGABYTE", 109, None, "U$S")]
+    comidas = [_prod("Pavita SADIA al vacío x 3,5 kg", 209, 249), _prod("Pulpa de bondiola x 500g aprox.", 159, 229),
+               _prod("Lechón medio x 6 kg aprox.", 399, 559)]
+    vinos = "Vinos y Espumantes: 3x2 con tarjetas de crédito Hipermas en Vinos y Espumantes."
+    mastercard = ("Envio Gratis con Mastercard: Envío gratis en compras web realizadas con pago online y contra entrega "
+                  "utilizando tarjetas Mastercard (crédito, débito e HiperMás). Mínimo de compra: $600. El beneficio se "
+                  "aplicará automáticamente al momento de la compra.")
+    santander = ("Envio Gratis con Santander HiperMás Visa: Envío gratis en compras web realizadas con pago online y pagos "
+                 "contra entrega con tarjetas Santander HiperMás Visa. Mínimo de compra: $450. El beneficio se aplicará "
+                 "automáticamente.")
+    jug = dict(desde="2026-12-07", hasta="2027-01-06")
+    com = dict(desde="2026-12-11", hasta="2026-12-31")
+    can = dict(desde="2026-11-09", hasta="2027-01-06")
+    imp = dict(desde="2026-11-01", hasta="2027-01-03")
+    vin = dict(desde="2026-12-07", hasta="2026-12-28", tipo="Banco o medio de pago", medio_condicion="Santander / HiperMás")
+    env = dict(desde="2026-11-13", hasta="2026-12-31", tipo="Campaña de la cadena", medio_condicion="Mastercard",
+               dias="Todos los días", origen="Bases y condiciones + banco")
+    san = dict(desde="2026-11-17", hasta="2026-12-31", tipo="Campaña de la cadena", origen="Bases y condiciones")
+
+    def col(cadena, n):
+        return f"{sitio[cadena]}/productos/landing/GR_COL_{n}"
+
+    promos = [
+        _fila("Disco", "j1", "[Banner] Juguetes y Regalos", posicion="Carrusel principal 1/9", orden=1, imagen_hash=h("a"),
+              link=col("Disco", 12607), productos_de=[col("Disco", 12607)], productos=juguetes, productos_total=22, **jug),
+        _fila("Devoto", "j2", "[Banner] Juguetes y regalos", posicion="Carrusel principal 1/10; Banner de portada 2",
+              orden=1, imagen_hash=h("a"), link=col("Devoto", 12607), **jug),
+        _fila("Géant", "j3", "[Banner] Juguetes y regalos", posicion="Carrusel principal 1/13; Banner de portada 1",
+              orden=1, imagen_hash=h("b"), link=sitio["Géant"] + "/landing/juguetes-y-regalos?utmi_cp=interno"),
+        _fila("Disco", "j4", "[Banner] Juguetes y regalos", posicion="Banner de portada 2", orden=102, imagen_hash=h("c"),
+              link=col("Disco", 12692), productos=bicis),
+        _fila("Disco", "v1", vinos, posicion="Carrusel principal 2/9", orden=2, imagen_hash=h("d"), link=col("Disco", 12666),
+              origen="Bases y condiciones (publicadas por Santander) + banner", **vin),
+        _fila("Devoto", "v2", vinos, posicion="Carrusel principal 2/10", orden=2, imagen_hash=h("d"),
+              link=col("Devoto", 12666), origen="Bases y condiciones (publicadas por Santander) + banner", **vin),
+        _fila("Géant", "v3", "[Banner] 3x2 (lleva a: 3x2 Hipermas)", posicion="Carrusel principal 2/13", orden=2,
+              imagen_hash=h("d"), link=col("Géant", 12666)),
+        _fila("Géant", "v4", vinos, origen="Bases y condiciones (publicadas por Santander)", **vin),
+        _fila("Disco", "c1", "[Banner] Comidas de Fin de año", posicion="Banner de portada 1", orden=101,
+              imagen_hash=h("e"), link=col("Disco", 12667), productos=comidas, **com),
+        _fila("Devoto", "c2", "[Banner] Comidas de fin de año", posicion="Banner de portada 1", orden=101,
+              imagen_hash=h("e"), link=col("Devoto", 12667), productos=comidas, **com),
+        _fila("Géant", "c3", "[Banner] Comidas de Fin de año", posicion="Carrusel principal 4/13; Banner de portada 6",
+              orden=4, imagen_hash=h("f"), link=col("Géant", 12613), productos=comidas),
+        _fila("Disco", "k1", "[Banner] Canastas Navideñas", posicion="Banner de portada 6", orden=106, imagen_hash=h("ab"),
+              link=sitio["Disco"] + "/landing/canastas-navidenas?utmi_cp=interno", **can),
+        _fila("Géant", "k2", "[Banner] Canastas Navideñas", posicion="Banner de portada 8", orden=108, imagen_hash=h("ab"),
+              link=sitio["Géant"] + "/landing/canastas-navidenas?utmi_cp=interno", **can),
+        _fila("Devoto", "k3", "[Banner] Canastas Navideñas", posicion="Banner de portada 3", orden=103, imagen_hash=h("ac"),
+              link=sitio["Devoto"] + "/landing/canastas-navidenas?utmi_cp=interno", **can),
+        _fila("Disco", "i1", "[Banner] Imprecionantes Noviembre - Enero (lleva a: Precios ImPRECIOnantes)",
+              posicion="Banner de portada 3", orden=103, imagen_hash=h("ad"), link=col("Disco", 12311), **imp),
+        _fila("Devoto", "i2", "[Banner] Imprecionantes Noviembre (lleva a: Precios ImPRECIOnantes)",
+              posicion="Carrusel principal 4/10; Banner de portada 4", orden=4, imagen_hash=h("ae"),
+              link=col("Devoto", 12311), **imp),
+        _fila("Géant", "i3", "[Banner] Imprecionantes Noviembre (lleva a: Precios ImPRECIOnantes)",
+              posicion="Carrusel principal 9/13; Banner de portada 7", orden=9, imagen_hash=h("ae"),
+              link=col("Géant", 12311), **imp),
+        _fila("Disco", "u1", "[Banner] Plan UTE (lleva a: Plan UTE 2026 / 2027)", posicion="Carrusel principal 7/9",
+              orden=7, imagen_hash=h("af"), link=col("Disco", 12038)),
+        _fila("Devoto", "u2", "[Banner] Plan UTE (lleva a: Plan UTE 2026 / 2027)", posicion="Carrusel principal 6/10",
+              orden=6, imagen_hash=h("af"), link=col("Devoto", 12038)),
+        _fila("Géant", "u3", "[Banner] UTE (lleva a: Plan UTE 2026 / 2027)", posicion="Banner de portada 14", orden=114,
+              imagen_hash=h("ba"), link=col("Géant", 12038)),
+        *[_fila(c, f"m{i}", "[Banner] Mastercard", posicion=p, orden=o, imagen_hash=h("bc"))
+          for i, (c, p, o) in enumerate((("Disco", "Carrusel principal 3/9", 3), ("Devoto", "Carrusel principal 3/10", 3),
+                                         ("Géant", "Carrusel principal 5/13", 5)))],
+        *[_fila(c, f"me{i}", mastercard, fuente=sitio[c] + "/bases-de-promociones", **env)
+          for i, c in enumerate(pg.GDU)],
+        *[_fila(c, f"s{i}", santander, fuente=sitio[c] + "/bases-de-promociones", **san) for i, c in enumerate(pg.GDU)],
+        _fila("Géant", "h1", "[Banner] mujer (lleva a: Novedades Verano)", posicion="Banner de portada 4", orden=104,
+              imagen_hash=h("bd"), link=sitio["Géant"] + "/textiles/productos/landing/GR_COL_12441",
+              productos=[_prod("Camiseta Manga Corta ARKITECT", 299), _prod("Camiseta Estampada ARKITECT Rosado", 299)]),
+        _fila("Géant", "h2", "[Banner] hombre (lleva a: Novedades Verano)", posicion="Banner de portada 5", orden=105,
+              imagen_hash=h("be"), link=sitio["Géant"] + "/textiles/productos/landing/GR_COL_12446",
+              productos=[_prod("Short Deportivo Modal BRONZINI", 499), _prod("Camiseta Textura ARKITECT", 299)]),
+        _fila("Disco", "t1", "[Banner] Martes (lleva a: Mercado de Carnes)", posicion="Banner de portada 8", orden=108,
+              imagen_hash=h("bf"), link=col("Disco", 10056)),
+        _fila("Disco", "t2", "[Banner] Martes (lleva a: Frutas y verduras)", posicion="Banner de portada 9", orden=109,
+              imagen_hash=h("ca"), link=col("Disco", 10099)),
+        _fila("Géant", "g1", "[Banner] catalogo (lleva a: /index.html)", posicion="Banner de portada 2", orden=102,
+              imagen_hash=h("cb"), link="https://player.flipsnack.com/index.html?hash=MUNDO"),
+        _fila("Géant", "g2", "Catálogo «Un mundo de regalos»", tipo="Campaña de la cadena", desde="2026-11-30",
+              hasta="2027-01-06", origen="Catálogo / folleto", fuente="https://player.flipsnack.com/?hash=MUNDO"),
+    ]
+    return {"fecha": fecha, "comparado_con": None, "promos": promos, "nuevas_hoy": [],
+            "cadenas": _cadenas_ok("Disco", "Devoto", "Géant")}
+
+
+def _grupos(filas) -> set[frozenset]:
+    return {frozenset(filas[i]["clave"] for i in idx) for idx in pg.juntar(filas)}
+
+
+def test_la_misma_campana_va_en_una_sola_lamina():
+    """Los casos del 15/12: cada uno, una sola campaña con todas sus cadenas."""
+    grupos = _grupos(pg.filas_de_gdu(dia_como_el_15()))
+    for juntas in ({"j1", "j2", "j3", "j4"},           # juguetes: el mismo nombre (dos en Disco, otro recorte en Géant)
+                   {"v1", "v2", "v3", "v4"},           # 3x2: el mismo banner y las mismas bases en Géant
+                   {"c1", "c2", "c3"},                 # comidas: otra colección en Géant, el mismo nombre y productos
+                   {"k1", "k2", "k3"},                 # canastas: otro recorte en Devoto, el mismo destino
+                   {"i1", "i2", "i3"},                 # imprecionantes: la misma colección
+                   {"u1", "u2", "u3"},                 # Plan UTE: la misma colección
+                   {"m0", "m1", "m2", "me0", "me1", "me2"},  # el banner de Mastercard y sus bases
+                   {"g1", "g2"}):                      # el banner «catalogo» y el catálogo al que lleva
+        assert frozenset(juntas) in grupos, juntas
+
+
+def test_no_junta_cosas_distintas():
+    grupos = _grupos(pg.filas_de_gdu(dia_como_el_15()))
+    assert frozenset({"s0", "s1", "s2"}) in grupos      # el envío gratis de Santander no es el de Mastercard
+    for sola in ("h1", "h2", "t1", "t2"):               # «mujer» y «hombre»; dos «Martes» a lugares distintos
+        assert frozenset({sola}) in grupos, sola
+    # El mismo nombre con fechas que no coinciden: dos campañas.
+    a = _fila("Disco", "a", "[Banner] Super Sale", imagen_hash="1a" * 20, desde="2026-12-07", hasta="2026-12-20")
+    b = _fila("Géant", "b", "[Banner] Super Sale", imagen_hash="1b" * 20, desde="2027-01-05", hasta="2027-01-20")
+    assert _grupos([a, b]) == {frozenset({"a"}), frozenset({"b"})}
+    # Un banner que nombran dos bases distintas: no se sabe de cuál es, queda solo.
+    m = _fila("Disco", "m", "[Banner] Mastercard", imagen_hash="1c" * 20)
+    e1 = _fila("Disco", "e1", "Envío gratis con Mastercard", origen="Bases y condiciones")
+    e2 = _fila("Disco", "e2", "Jueves 20% con Mastercard", origen="Bases y condiciones")
+    assert frozenset({"m"}) in _grupos([m, e1, e2])
+    # Productos en común sin nada del nombre en común (la cepa del mes y el 3x2 de vinos): separadas.
+    vinos = [_prod(f"Vino Blanco Chardonnay {x} 750 ml", 390) for x in ("Singular", "Doña Paula", "Reserva", "Roble")]
+    cepa = _fila("Disco", "cepa", "[Banner] Cepa del mes Chardonnay", imagen_hash="1d" * 20, productos=vinos)
+    tres = _fila("Disco", "3x2", "[Banner] 3x2 en vinos y espumantes", imagen_hash="1e" * 20, productos=vinos)
+    assert _grupos([cepa, tres]) == {frozenset({"cepa"}), frozenset({"3x2"})}
+
+
+def test_en_la_lamina_estan_todas_sus_cadenas_y_el_resumen_cuenta_bien(tmp_path):
+    datos = dia_como_el_15()
+    r, ruta = armar(tmp_path, datos)
+    laminas = textos(ruta)
+    # 8 en las tres (juguetes, vinos, comidas, canastas, imprecionantes, UTE, Mastercard y Santander),
+    # mujer, hombre y el catálogo en Géant, los dos «Martes» en Disco.
+    assert r["campanas"] == 13
+    assert "En las tres | 8" in laminas[1].replace("  ", " ") or "En las tres | 8 campañas" in laminas[1]
+    jug = campana(laminas, "Juguetes y Regalos")
+    for texto in ("| Disco | Devoto | Géant |", "Disco: Carrusel principal, lugar 1 de 9 y banner de portada 2",
+                  "Devoto: Carrusel principal, lugar 1 de 10 y banner de portada 2",
+                  "Géant: Carrusel principal, lugar 1 de 13 y banner de portada 1", "07/12 – 06/01"):
+        assert texto in jug, texto
+    vinos = campana(laminas, "Vinos y Espumantes: 3x2")
+    assert "Géant: Carrusel principal, lugar 2 de 13" in vinos and "Santander / HiperMás" in vinos
+    # El banner de Mastercard con sus bases: el título de las bases, la vigencia de las bases y el lugar del banner.
+    master = campana(laminas, "Envio Gratis con Mastercard")
+    for texto in ("13/11 – 31/12", "Todos los días", "Disco: Carrusel principal, lugar 3 de 9",
+                  "Géant: Carrusel principal, lugar 5 de 13"):
+        assert texto in master, texto
+    catalogo = campana(laminas, "Un mundo de regalos")
+    assert "| Géant |" in catalogo and "Ver el catálogo" in catalogo
+    # Ninguna campaña aparece dos veces.
+    titulos = [x for x in laminas if "Qué tan fuerte" in x]
+    assert len(titulos) == 13
+    assert sum("Juguetes y" in x for x in titulos) == 1 and sum("Mastercard" in x for x in titulos) == 1
+
+
+# ── Para proyectar ────────────────────────────────────────────────────────────
+
+def test_el_resumen_cuenta_con_un_solo_criterio(tmp_path):
+    """«Se destaca» es lo mismo en la cifra de cada cadena, en la lista y en el índice: fuerza media o
+    fuerte (mi_competencia.MEDIA). Nunca «0 fuertes» al lado de una lista de «las más fuertes»."""
+    from app.services import mi_competencia as mc
+
+    assert pg.DESTACA == mc.MEDIA
+    datos = dia_inventado(tmp_path)
+    filas = pg.filas_de_gdu(datos)
+    tarjetas = pg.tarjetas_de_gdu(datos, filas, {}, {}, set())
+    campanas = pg.agrupar(tarjetas, filas)
+    r = pg.resumen_de_gdu(datos, campanas)
+    for c in pg.GDU:
+        assert r["por_cadena"][c]["destacan"] == sum(c in x["cadenas"] for x in r["destacan"])
+    assert all(x["puntos"] >= pg.DESTACA for x in r["destacan"])
+    _, ruta = armar(tmp_path, datos)
+    todo = " ".join(textos(ruta))
+    assert "fuertes" not in todo and "Las más fuertes" not in todo
+    assert "Las que más se destacan" in todo and "se destacan" in textos(ruta)[1]
+
+
+def test_la_letra_se_lee_desde_el_fondo_de_la_sala(tmp_path):
+    """Los datos en 18 pt, sus nombres en 14, el título en 28, los productos en 16; nada de letra chica
+    (lo más chico, el pie y el precio de antes tachado)."""
+    r, ruta = armar(tmp_path)
+    s = lamina_de(ruta, "Juguetes: 30% de descuento los martes")
+    tam = {}
+    for texto, t, _ in corridas(s):
+        tam.setdefault(texto, t)
+    assert tam["15/12 – 29/12"] == 18 and tam["Vigencia"] == 14 and tam["Martes · con Santander"] == 18
+    assert any(t == 28 and x.startswith("Juguetes: 30%") for x, t, _ in corridas(s))  # el título
+    assert tam["$ 1.990"] == 16 and any(t == 16 and "Bicicleta" in x for x, t, _ in corridas(s))
+    assert min(t for _, t, _ in corridas(s)) >= 11
+    # A lo sumo 4 productos por lámina.
+    assert sum("Bicicleta" in x or "Muñeca" in x or "Pista" in x or "Peluche" in x or "Pelota" in x
+               for x, _, _ in corridas(s)) <= 4
+    for i, x in enumerate(Presentation(str(ruta)).slides):
+        assert min((t for _, t, _ in corridas(x)), default=11) >= 11, i
+
+
+def test_en_el_banner_ancho_los_productos_no_quedan_iguales(tmp_path):
+    """Los nombres de los productos usan dos renglones si hace falta: los que solo cambian al final
+    («… Yellow 75+80 ml», «… Purple 75+80 ml») no quedan iguales."""
+    banner(tmp_path / "banners_gdu" / f"{'7' * 40}.jpg", 1920, 400, (220, 80, 140), "Super Look")
+    packs = [_prod(f"Pack CASAPUEBLO Wild Edt + Deo Splash {color} 75+80 ml", 769, 799)
+             for color in ("Yellow", "Purple", "Pink", "Black")]
+    promos = [_fila(c, f"sl{i}", "[Banner] Super Look", imagen_hash="7" * 40, posicion=f"Banner de portada {i + 4}",
+                    orden=104 + i, desde="2026-12-07", hasta="2026-12-20", productos=packs, productos_total=16,
+                    link=f"https://www.disco.com.uy/productos/landing/GR_COL_12604")
+              for i, c in enumerate(pg.GDU)]
+    datos = {"fecha": LUNES, "comparado_con": None, "promos": promos, "cadenas": {}}
+    r, ruta = armar(tmp_path, datos)
+    s = lamina_de(ruta, "Super Look")
+    nombres = [f.text_frame.text.replace("\v", " ").replace("\n", " ") for f in s.shapes
+               if f.has_text_frame and "CASAPUEBLO" in f.text_frame.text]
+    assert len(nombres) >= 2 and len(set(nombres)) == len(nombres)
+    assert "Yellow" in " ".join(nombres) and "Purple" in " ".join(nombres)
+    assert all(not x.endswith("…") for x in nombres)  # enteros, en dos renglones
+
+
+def test_el_titulo_sin_la_ruta_de_la_web():
+    assert pg.titulo_de("[Banner] Stella Artois (lleva a: /product/cerveza-stella-artois-pure-gold-330-ml/750183)")[0] \
+        == "Stella Artois"
+    assert pg.titulo_de("[Banner] Textil (lleva a: /textiles)")[0] == "Textil"
+    assert pg.titulo_de("[Banner] Catalogo (lleva a: https://player.flipsnack.com/index.html?hash=x)")[0] == "Catalogo"
+    # Cuando es un nombre, queda: dice a qué colección lleva.
+    assert pg.titulo_de("[Banner] Martes (lleva a: Mercado de Carnes)")[0] == "Martes (lleva a: Mercado de Carnes)"
+
+
+def test_la_cifra_grande_es_la_oferta_y_nunca_un_minimo_de_compra(tmp_path):
+    assert pg.cifra_de("Envío gratis en compras web con Mastercard. Mínimo de compra: $600.") == "Envío gratis"
+    assert pg.cifra_de("Envío gratis en compras mayores a $ 2.500") == "Envío gratis"
+    assert pg.cifra_de("Sorteo de una moto en compras superiores a $1.000") == "Sorteo"
+    assert pg.cifra_de("Canastas desde $990") == "$ 990" and pg.cifra_de("Coca-Cola 2,25 L a $129") == "$ 129"
+    datos = dia_como_el_15()
+    datos["promos"] = [f for f in datos["promos"] if f["clave"].startswith("s")]  # el de Santander: sin banner
+    r, ruta = armar(tmp_path, datos)
+    s = lamina_de(ruta, "Envio Gratis con Santander")
+    grandes = [x for x, t, _ in corridas(s) if t >= 40]
+    assert grandes == ["Envío gratis"]
+
+
+def test_hasta_cuando_con_el_anio_cuando_hace_falta():
+    # El catálogo del 01/06/2026 al 01/06/2027: la cabecera no puede decir «Hasta el 01/06».
+    assert pg.hasta_dicho("2027-06-01", "2026-12-15", "2026-06-01") == ("Hasta el 01/06/2027", False)
+    assert pg.hasta_dicho("2027-06-01", "2026-12-15") == ("Hasta el 01/06/2027", False)
+    assert pg.vigencia_dicha({"desde": "2026-11-30", "hasta": "2027-06-01"}, "2026-12-15") == "30/11/2026 – 01/06/2027"
+    # Lo de las próximas semanas, sin el año.
+    assert pg.hasta_dicho("2027-01-06", LUNES) == ("Hasta el 06/01", False)
+    assert pg.vigencia_dicha({"desde": "2026-12-07", "hasta": "2027-01-06"}, LUNES) == "07/12 – 06/01"
+
+
+def test_sin_la_palabra_banner_suelta(tmp_path):
+    r, ruta = armar(tmp_path)
+    for s in Presentation(str(ruta)).slides:
+        assert all(f.text_frame.text.strip() != "Banner" for f in s.shapes if f.has_text_frame)
+
+
+# ── La semana ─────────────────────────────────────────────────────────────────
+
+def test_lo_que_arranco_y_termino_en_la_semana(tmp_path):
+    """La reunión es semanal: «Nueva», lo que arrancó y lo que terminó son contra el lunes anterior (del
+    historial), no contra el viernes."""
+    datos = dia_inventado(tmp_path)
+    semana_inventada(tmp_path)
+    r, ruta = armar(tmp_path, datos)
+    assert r["comparacion"] == "semana" and r["comparado_con"] == "2026-12-14"
+    laminas = textos(ruta)
+    assert "· 5 arrancaron en la semana" in laminas[0]
+    resumen = laminas[1]
+    assert "contra la corrida del lunes 14/12/2026 (hace una semana)" in resumen
+    for texto in ("Arrancaron en la semana", "Coca-Cola: 2,25 L a $129", "Canastas navideñas desde $990",
+                  "Textil verano: 40% en remeras", "Terminaron en la semana", "Disco y Devoto · Black Week",
+                  "Géant · Cyber Lunes en Géant", "3 nuevas en la semana"):
+        assert texto in resumen, texto
+    # Desde y hasta qué día: al lado, si entra sin cortar el título; siempre en las notas de la lámina.
+    nota = notas(ruta)[1]
+    for texto in ("Coca-Cola: 2,25 L a $129 (desde el viernes 18/12)", "Canastas navideñas desde $990 (desde el "
+                  "miércoles 16/12)", "Textil verano: 40% en remeras (desde hoy)",
+                  "Black Week: hasta 40% en tecnología (hasta el miércoles 16/12)",
+                  "Cyber Lunes en Géant (hasta el lunes 14/12)"):
+        assert texto in nota, texto
+    # La insignia, con el mismo criterio: la Coca-Cola arrancó en la semana; los juguetes ya estaban en Géant.
+    assert "Nueva" in campana(laminas, "Coca-Cola: 2,25 L a $129")
+    assert "Nueva" not in campana(laminas, "Juguetes: 30% de descuento")
+    assert "Nueva" not in campana(laminas, "Vinos de la semana")
+
+
+def test_sin_la_corrida_de_hace_una_semana_lo_dice_y_usa_la_mas_cercana(tmp_path):
+    datos = dia_inventado(tmp_path)
+    semana_inventada(tmp_path)
+    (tmp_path / "historial" / "2026-12-14.json").unlink()
+    r, ruta = armar(tmp_path, datos)
+    assert r["comparado_con"] == "2026-12-16"
+    resumen = textos(ruta)[1]
+    assert "No está la corrida de hace una semana (lunes 14/12/2026)" in resumen
+    assert "la del miércoles 16/12/2026, la más cercana que hay" in resumen
+    # Cyber Lunes no estaba el miércoles: no aparece como que terminó; Black Week sí.
+    assert "Black Week" in resumen and "Cyber Lunes" not in resumen
+
+
+def test_contra_que_corrida_se_compara():
+    hoy = {"fecha": LUNES, "comparado_con": VIERNES}
+    dias = [{"fecha": f} for f in ("2026-12-11", "2026-12-15", "2026-12-18", "2026-12-21")]
+    c = pg.comparacion(hoy, dias)
+    assert c["como"] == "semana" and c["fecha"] == "2026-12-15" and not c["exacta"]  # la más cercana al 14
+    assert [d["fecha"] for d in c["dias"]] == ["2026-12-18"]  # el de hoy no cuenta
+    c = pg.comparacion(hoy, dias + [{"fecha": "2026-12-14"}])
+    assert c["fecha"] == "2026-12-14" and c["exacta"]
+    assert pg.comparacion(hoy, [{"fecha": "2026-12-13"}, {"fecha": "2026-12-15"}])["fecha"] == "2026-12-13"  # a igual distancia, la de antes
+    assert pg.comparacion(hoy, [])["como"] == "dia"
+    assert pg.comparacion({"fecha": LUNES}, None)["como"] is None
+
+
+# ── Los índices ───────────────────────────────────────────────────────────────
+
+def test_un_indice_largo_sigue_en_otra_lamina(tmp_path):
+    """Nunca «y N más» sin dónde verlas: las que no entran siguen en otra lámina de índice, y cada renglón
+    lleva a la lámina de su campaña."""
+    promos = [_fila("Géant", f"g{i}", f"[Banner] Campaña número {i:02d}", posicion=f"Banner de portada {i + 1}",
+                    orden=100 + i, imagen_hash=f"{i + 1:040x}") for i in range(40)]
+    datos = {"fecha": LUNES, "comparado_con": None, "promos": promos, "cadenas": {}}
+    r, ruta = armar(tmp_path, datos)
+    laminas = textos(ruta)
+    paginas = pg.paginas_del_indice(40)
+    assert paginas == 3 and r["laminas"] == len(laminas) == 3 + paginas + 40
+    indices = laminas[3:3 + paginas]
+    assert "Géant · sigue el índice (2 de 3)" in indices[1] and "Géant · sigue el índice (3 de 3)" in indices[2]
+    for i in range(40):
+        assert sum(f"Campaña número {i:02d}" in x for x in indices) == 1, i
+    assert not any("más" in x for x in indices)
+    prs = Presentation(str(ruta))
+    for s in list(prs.slides)[3:3 + paginas]:
+        for f in s.shapes:
+            if f.has_text_frame and "Campaña número" in f.text_frame.text:
+                destino = f.click_action.target_slide
+                assert f.text_frame.text.strip() in " ".join(x.text_frame.text for x in destino.shapes if x.has_text_frame)
+
+
+# ── Textos raros ──────────────────────────────────────────────────────────────
+
+def test_los_caracteres_que_no_van_en_un_xml_no_tiran_la_presentacion(tmp_path):
+    """U+FFFE, U+FFFF y un surrogate suelto (un JSON con «\\ud83c» sin su pareja) no van en un XML: antes
+    tiraban la presentación entera. Se sacan y la lámina sale igual."""
+    datos = dia_inventado(tmp_path)
+    datos["promos"][0]["promo"] = "[Banner] Juguetes\ufffe: 30%\uffff de descuento \ud83c los martes"
+    datos["promos"][0]["productos"][0]["nombre"] = "Bicicleta \ud83c\ufffe rodado 12"
+    datos["promos"][6]["tipo"] = "Pauta \uffff de una marca"
+    r, ruta = armar(tmp_path, datos)
+    with zipfile.ZipFile(ruta) as z:
+        for n in z.namelist():
+            if n.endswith(".xml"):
+                texto = z.read(n).decode("utf-8")
+                assert "\ufffe" not in texto and "\uffff" not in texto
+    todo = " ".join(textos(ruta))
+    assert "Juguetes: 30% de descuento los martes" in todo and "Bicicleta rodado 12" in todo
+    assert "Pauta de una marca" in todo
 
 
 # ── Las imágenes y el peso ────────────────────────────────────────────────────
@@ -405,10 +878,12 @@ def test_solo_los_lunes_por_la_fecha_del_dia(tmp_path, capsys):
 
 def test_el_lunes_la_deja_al_lado_del_dia_con_lo_que_hay_en_la_carpeta(tmp_path, capsys):
     dia_inventado(tmp_path)
+    semana_inventada(tmp_path)
     assert pg.es_lunes(LUNES) and not pg.es_lunes(VIERNES)
     assert pg.main(["--dia", str(tmp_path / f"campanas_{LUNES}.json"), "--sin-red"]) == 0
     salida = capsys.readouterr().out
-    assert salida.startswith("=== Presentación de GDU: 11 campañas (7 con banner, 16 filas del Excel) en 18 láminas")
+    assert salida.startswith("=== Presentación de GDU: 11 campañas (7 con banner, 16 filas del Excel) en 19 láminas")
+    assert "comparada con el 2026-12-14" in salida  # leyó historial/ de la carpeta
     ruta = tmp_path / f"campanas_gdu_{LUNES}.pptx"
     assert ruta.is_file() and not list(tmp_path.glob(".*armando"))
     assert "Electro y Tecnología" in " ".join(textos(ruta))  # leyó lecturas.json de la carpeta
@@ -446,15 +921,12 @@ def test_como_lo_escribe_mi_competencia():
     assert pg.precio_dicho("$", None) == "" and pg.descuento_dicho(75, 100) == "-25%" and pg.descuento_dicho(100, 90) == ""
     assert pg.hasta_dicho("2026-12-21", LUNES) == ("Termina hoy", True)
     assert pg.hasta_dicho("2026-12-22", LUNES) == ("Termina mañana", True)
-    assert pg.hasta_dicho("2027-01-06", LUNES) == ("Hasta el 06/01", False)
     assert pg.hasta_dicho(None, LUNES) == (None, False)
     assert pg.fecha_dicha(LUNES) == "lunes 21/12/2026"
     assert pg.titulo_de("[Banner] mujer (lleva a: Novedades Verano)")[0] == "Mujer (lleva a: Novedades Verano)"
     # En la misma cadena, «y»; el « · » queda para separar una cadena de otra.
     assert pg.donde_dicho("Carrusel principal 2/9; Banner de portada 3", junto=True) == \
         "Carrusel principal, lugar 2 de 9 y banner de portada 3"
-    # Lo que está a más de medio año va con el año (si no, un catálogo de un año dice «01/06 – 01/06»).
-    assert pg.vigencia_dicha({"desde": "2026-12-07", "hasta": "2027-01-06"}, LUNES) == "07/12 – 06/01"
     assert pg.vigencia_dicha({"desde": "2026-06-01", "hasta": "2027-06-01"}, LUNES) == "01/06/2026 – 01/06/2027"
     assert pg.vigencia_dicha({"vigencia": "No indicada"}, LUNES) == "No indicada"
 
@@ -522,19 +994,77 @@ def test_si_la_plataforma_no_contesta_no_insiste(tmp_path):
                     "--destino", str(tmp_path)], plataforma=p) == 0
 
 
+def test_un_banner_lento_o_cortado_no_corta_la_bajada(tmp_path):
+    """urllib no envuelve en URLError un TimeoutError, un RemoteDisconnected o un IncompleteRead: cada uno
+    cuenta como una falla y la bajada sigue (hasta tres seguidas)."""
+    from test_campanas_plataforma import _cliente
+
+    dia_inventado(tmp_path)
+    for h in (H_TRES, H_COCA, H_VINO, H_TELE, H_CANASTA, H_LARGO):
+        (tmp_path / "banners_gdu" / f"{h}.jpg").unlink()
+    p, falsa = _cliente({
+        ("GET", f"/campanas/secciones?fecha={LUNES}"): TimeoutError("lento"),
+        ("GET", f"/campanas/banners/{H_TRES}"): TimeoutError("lento"),
+        ("GET", f"/campanas/banners/{H_COCA}"): b"coca",
+        ("GET", f"/campanas/banners/{H_VINO}"): http.client.RemoteDisconnected("cortó"),
+        ("GET", f"/campanas/banners/{H_TELE}"): ConnectionResetError("cortó"),
+        ("GET", f"/campanas/banners/{H_CANASTA}"): http.client.IncompleteRead(b"")})
+    r = p.para_la_presentacion(LUNES, tmp_path / f"campanas_{LUNES}.json", tmp_path)
+    assert r["secciones"] is False and r["banners_bajados"] == 1 and r["fallaron"] == 6
+    assert (tmp_path / "banners_gdu" / f"{H_COCA}.jpg").read_bytes() == b"coca"
+    banners = [x[1] for x in falsa.pedidos if x[1].startswith("/campanas/banners/")]
+    assert len(banners) == 5 and f"/campanas/banners/{H_LARGO}" not in banners  # tres seguidas: no insiste
+
+
 # ── La skill ──────────────────────────────────────────────────────────────────
 
 def test_la_skill_arma_la_presentacion_los_lunes_y_manda_el_link_de_mi_competencia():
-    raiz = Path(__file__).resolve().parents[2]
-    skill = (raiz / ".claude" / "skills" / "campanas-competencia" / "SKILL.md").read_text(encoding="utf-8")
+    skill = SKILL.read_text(encoding="utf-8")
     antes_de_los_dominios = skill.split("## Los dominios de la nube", 1)[0]
     assert "presentacion_gdu.py" in antes_de_los_dominios
     assert "$S/venv/bin/python $D/presentacion_gdu.py" in skill
     assert "campanas_gdu_$F.pptx" in skill and '"${ADJ[@]}"' in skill
     assert "https://core-tienda.vercel.app/mi-competencia" in skill
     assert "marketing-tienda.vercel.app" not in skill
+    # El 21/12 es la primera vez: nada de «como todos los lunes».
+    assert "Como todos los lunes" not in skill and "como todos los lunes" not in skill
+    # La línea de Mi competencia nombra el botón y dice qué hacer si no puede entrar.
+    linea = next(x for x in skill.splitlines() if "core-tienda.vercel.app/mi-competencia" in x)
+    assert "«Armar mi perfil»" in linea and "pedíselo a Ivan" in linea
+    # La línea del mail depende de la misma prueba que el adjunto, y el caso de «sale con 0 sin archivo».
+    assert '[ -f $S/campanas_gdu_$F.pptx ] && echo "VA" || echo "NO VA"' in skill
+    assert "Hoy no hay campañas de Disco, Devoto ni Géant" in skill and "Sale con 0 sin archivo" in skill
+    assert "con la presentación de GDU" in skill
     # El paso nuevo no quedó adentro del bloque de ejemplo de los aprendizajes.
     bloques = antes_de_los_dominios.split("```")
     assert not any("presentacion_gdu.py" in b for b in bloques[1::2] if b.startswith("markdown"))
     sh = (CAMPANAS / "campanas_del_dia.sh").read_text(encoding="utf-8")
     assert "python-pptx" in sh and " presentacion " in sh
+
+
+def _bash() -> str | None:
+    bash = shutil.which("bash")
+    return None if not bash or "system32" in bash.lower() else bash
+
+
+@pytest.mark.skipif(_bash() is None, reason="sin bash")
+@pytest.mark.parametrize("fecha,archivo,va", [("2026-12-21", True, True), ("2026-12-21", False, False),
+                                               ("2026-12-22", True, False)])
+def test_el_asunto_y_el_adjunto_salen_de_la_misma_prueba(tmp_path, fecha, archivo, va):
+    """El bloque del mail de la skill, corrido tal cual (hasta antes de mandar): el lunes con la
+    presentación, el asunto la nombra y va adjunta; sin el archivo o otro día, ninguna de las dos."""
+    skill = SKILL.read_text(encoding="utf-8")
+    bloque = next(b for b in skill.split("```")[1::2] if "ADJ=(--adjunto" in b)
+    lineas = bloque.split("\n")[1:]
+    calculo = "\n".join(lineas[:next(i for i, x in enumerate(lineas) if x.strip() == "fi") + 1])
+    (tmp_path / "s").mkdir()
+    if archivo:
+        (tmp_path / "s" / f"campanas_gdu_{fecha}.pptx").write_bytes(b"PK")
+    guion = tmp_path / "mail.sh"
+    guion.write_text(f'S="{(tmp_path / "s").as_posix()}"; F="{fecha}"\n{calculo}\nprintf "%s\\n" "$ASUNTO" "${{ADJ[@]}}"\n',
+                     encoding="utf-8", newline="\n")
+    r = subprocess.run([_bash(), str(guion)], capture_output=True, encoding="utf-8", timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert ("con la presentación de GDU" in r.stdout) == va
+    assert ("campanas_gdu_" in r.stdout) == va
+    assert f"campanas_{fecha}.xlsx" in r.stdout

@@ -175,7 +175,10 @@ Y antes de escribir, mirá:
 
 ## 4. Los mails
 
-Asunto: `🏷️ Campañas de la competencia · DD/MM`. Para leer en el celular:
+Asunto: `🏷️ Campañas de la competencia · DD/MM`; los lunes que va la
+presentación de GDU, `🏷️ Campañas de la competencia · DD/MM · con la
+presentación de GDU` (con la misma prueba del adjunto, ver «Los lunes, la
+presentación de GDU»). Para leer en el celular:
 corto, la conclusión primero, sin tablas ni nombres de archivos. La forma
 (los datos de este ejemplo son inventados):
 
@@ -199,7 +202,7 @@ corto, la conclusión primero, sin tablas ni nombres de archivos. La forma
 
 El detalle de todas, con los links, las imágenes y los productos de cada promo, está en el Excel adjunto.
 
-¿Querés ver primero lo tuyo? Armá tu perfil en [Mi competencia](https://core-tienda.vercel.app/mi-competencia): ahí elegís qué secciones, cadenas y marcas seguís, y eso te aparece primero.
+¿Querés ver primero lo tuyo? Entrá a [Mi competencia](https://core-tienda.vercel.app/mi-competencia) y tocá «Armar mi perfil»: elegís qué secciones, cadenas y marcas seguís, y eso te aparece primero. Si no podés entrar, pedíselo a Ivan.
 ```
 
 - **🆕 Arrancaron hoy:** de `arrancaron_hoy`, agrupadas por cadena y la más
@@ -218,12 +221,22 @@ El detalle de todas, con los links, las imágenes y los productos de cada promo,
   categoría en el carrusel). Separá lo que muestran los datos de lo que
   inferís («puede ser una respuesta a…»). Si no hay nada que valga la pena,
   no rellenes.
-- **Los lunes**, abajo de la línea del Excel, una que nombre la presentación
-  (sin el nombre del archivo): «Como todos los lunes, va también la
-  presentación de GDU: una lámina por cada campaña de Disco, Devoto y Géant,
-  con su banner.» Si hoy no se pudo armar (ver abajo), en su lugar: «Hoy no
-  va la presentación de GDU: no se pudo armar. Todas las campañas están en el
-  Excel.» Los otros días, nada de presentación.
+- **Los lunes**, abajo de la línea del Excel, una sola línea sobre la
+  presentación (sin el nombre del archivo), según lo que dice la prueba de
+  «Los lunes, la presentación de GDU» (la misma que suma el adjunto: nunca
+  digas que va si no va):
+  - `VA`: «Va también la presentación de GDU para la reunión de hoy: una
+    lámina por campaña de Disco, Devoto y Géant, con su banner, y lo que
+    arrancó y terminó en la semana.»
+  - `NO VA` y el script dijo «Hoy no hay campañas de Disco, Devoto ni Géant»
+    (salió con 0 sin archivo: ninguna de las tres trajo filas, casi siempre
+    porque no se pudieron leer): «Hoy no va la presentación de GDU: no hay
+    campañas de Disco, Devoto ni Géant en la corrida de hoy (ver arriba qué
+    no se pudo leer).»
+  - `NO VA` y salió con 1 (o no se pudo instalar python-pptx): «Hoy no va la
+    presentación de GDU: no se pudo armar. Todas las campañas están en el
+    Excel.»
+  Los otros días, nada de presentación.
 - **Al final del mail de campañas, todos los días** (no solo los lunes), la
   línea del link a Mi competencia, tal cual el ejemplo (Ivan, 15/12/2026: que
   cada uno se vaya armando su perfil). Siempre ese link, nunca otra dirección
@@ -244,20 +257,36 @@ $S/venv/bin/python $D/presentacion_gdu.py --dia $S/campanas_$F.json; echo "sale 
 
 - Correlo todos los días: decide solo, por la fecha del día. Si no es lunes
   dice «Hoy no es lunes: sin presentación» y no deja archivo.
-- El lunes deja `$S/campanas_gdu_$F.pptx`: la tapa, un resumen (cuántas por
-  cadena, las que arrancaron hoy, las más fuertes, las que terminan esta
-  semana), un índice por parte y una lámina por campaña con su banner y lo
-  mismo que muestra Mi competencia (vigencia, tipo, dónde está, sección, qué
-  tan fuerte, medio de pago, días, productos con precio y el link). La misma
-  campaña en las tres cadenas va en una sola lámina. Pesa menos de 15 MB.
+- El lunes deja `$S/campanas_gdu_$F.pptx`, para proyectar en la reunión: la
+  tapa, el resumen de la semana (cuántas por cadena, qué arrancó y qué
+  terminó contra la corrida del lunes anterior, de `$S/historial`), lo que
+  más se destaca y lo que termina esta semana, un índice por parte y una
+  lámina por campaña con su banner y lo mismo que muestra Mi competencia
+  (vigencia, tipo, dónde está en cada cadena, sección, qué tan fuerte, medio
+  de pago, días, productos con precio y el link). La misma campaña va en una
+  sola lámina aunque cada cadena suba su propio recorte del banner o esté en
+  un banner y en unas bases. Pesa menos de 15 MB.
+- Si en el historial no está la corrida de hace una semana, usa la más
+  cercana y la lámina lo dice; sin historial, compara con la corrida anterior
+  y dice que no se sabe qué terminó.
 - Una campaña sin banner (unas bases, un catálogo) o con el banner que no se
-  pudo bajar sale igual, con el recuadro «Sin imagen».
+  pudo bajar sale igual, con la tarjeta «Sin imagen».
 - **Sale con 1** (dice `!!! No se pudo armar la presentación de GDU…`): no
   deja archivo. El mail sale igual, sin ella, con la línea de que hoy no va.
   No la armes a mano ni la reintentes más de una vez.
+- **Sale con 0 sin archivo** (dice «Hoy no hay campañas de Disco, Devoto ni
+  Géant»): no hay qué presentar; el mail lleva la línea de ese caso.
 
-El adjunto se suma solo si el archivo está y es lunes (en el mismo comando
-del mail: las variables no pasan de un comando al otro).
+Antes de escribir el mail, los lunes, fijate si va, con la misma prueba que
+después suma el adjunto (el archivo no se toca entre una y otra):
+
+```bash
+[ "$(date -d "$F" +%u)" = 1 ] && { [ -f $S/campanas_gdu_$F.pptx ] && echo "VA" || echo "NO VA"; }
+```
+
+Con eso elegís el asunto y la línea del mail (paso 4). El adjunto se suma
+solo si el archivo está y es lunes (en el mismo comando del mail: las
+variables no pasan de un comando al otro).
 
 Si el chequeo salió con 1, primero el aviso a Ivan, solo a él:
 
@@ -271,11 +300,13 @@ CORREO_RESPONDER_A=<casilla de campañas> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C
 Después, el de marketing:
 
 ```bash
-ADJ=(--adjunto $S/campanas_$F.xlsx)
-[ "$(date -d "$F" +%u)" = 1 ] && [ -f $S/campanas_gdu_$F.pptx ] && ADJ+=(--adjunto $S/campanas_gdu_$F.pptx)
+ADJ=(--adjunto $S/campanas_$F.xlsx); ASUNTO="🏷️ Campañas de la competencia · 08/12"
+if [ "$(date -d "$F" +%u)" = 1 ] && [ -f $S/campanas_gdu_$F.pptx ]; then
+  ADJ+=(--adjunto $S/campanas_gdu_$F.pptx); ASUNTO="$ASUNTO · con la presentación de GDU"
+fi
 CORREO_RESPONDER_A=<casilla de campañas> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar \
   --para <los de la rutina> --permitidos <los de la rutina, Ivan incluido> \
-  --asunto "🏷️ Campañas de la competencia · 08/12" --cuerpo $S/mail.md --nombre Valentina \
+  --asunto "$ASUNTO" --cuerpo $S/mail.md --nombre Valentina \
   "${ADJ[@]}"
 ```
 

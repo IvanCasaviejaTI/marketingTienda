@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import http.client
 import json
 import os
 import re
@@ -68,6 +69,12 @@ HUELLA = re.compile(r"^[0-9a-f]{40}$")
 
 class ErrorDePlataforma(Exception):
     pass
+
+
+# Lo que puede tirar un pedido lento o cortado y urllib no envuelve en URLError (TimeoutError,
+# ConnectionResetError, RemoteDisconnected, IncompleteRead) o una respuesta que no es JSON: en la bajada
+# de la presentación de los lunes cuenta como una falla y no corta lo demás.
+FALLAS_DE_LA_BAJADA = (ErrorDePlataforma, OSError, http.client.HTTPException, ValueError)
 
 
 def hoy_uy() -> str:
@@ -200,15 +207,16 @@ class Plataforma:
         y los banners de todas las campañas de Disco, Devoto y Géant («bajar» trae solo los que Valentina no
         leyó). No pide lo que ya está (en banners_gdu/, en banners_para_leer/ o, en lo completado desde la
         nube, en su archivo). Con `plazo` segundos y sin reintentos; después de `max_fallas` seguidas no
-        insiste (Render a veces se cae): la presentación sale con lo que haya."""
+        insiste (Render a veces se cae): la presentación sale con lo que haya. Un banner que tarda más que el
+        plazo o una conexión que se corta (FALLAS_DE_LA_BAJADA) es una falla más, no corta la bajada."""
         r = {"secciones": False, "banners_bajados": 0, "ya_estaban": 0, "no_guardados": 0, "fallaron": 0}
         try:
             if self.token is None:
                 self.entrar()  # si no se puede entrar, no se pide nada más
             secciones = self.pedir("GET", f"/campanas/secciones?fecha={fecha}", timeout=plazo, intentos=1)
-        except ErrorDePlataforma as e:
+        except FALLAS_DE_LA_BAJADA as e:
             if self.token is None:
-                r["error"] = str(e)
+                r["error"] = f"{type(e).__name__}: {str(e)[:200]}"
                 return r
             secciones = None
         if isinstance(secciones, dict):
@@ -233,7 +241,7 @@ class Plataforma:
                 continue
             try:
                 img = self.pedir("GET", f"/campanas/banners/{h}", crudo=True, timeout=plazo, intentos=1)
-            except ErrorDePlataforma:
+            except FALLAS_DE_LA_BAJADA:
                 seguidas += 1
                 r["fallaron"] += 1
                 continue
