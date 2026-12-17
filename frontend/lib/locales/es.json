@@ -585,6 +585,10 @@
     },
     "conocimiento": {
       "link": "Lo que aprendió"
+    },
+    "historial": {
+      "problemas": "Problemas",
+      "descargar": "Descargar"
     }
   },
   "admin": {
