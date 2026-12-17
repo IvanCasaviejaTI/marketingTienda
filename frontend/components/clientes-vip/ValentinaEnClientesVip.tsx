@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Send, X } from "lucide-react";
 import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import { clientesVipApi, type AiTaskUsage, type FiltroDeValentina } from "@/lib/api";
-import { LUGAR_DEL_AYUDANTE } from "@/lib/chat/conversacion";
+import { LUGAR_DEL_AYUDANTE, historialDelAyudante } from "@/lib/chat/conversacion";
 
 // ── Valentina en Clientes VIP (Ivan, 15/12/2026: «debería manejar Valentina lo
 // que es el informe VIP, acá no sé por qué está Don Tino»). La economista del
@@ -36,10 +36,8 @@ export default function ValentinaEnClientesVip({ onFiltro }: { onFiltro: (f: Fil
     const texto = mensaje.trim();
     if (texto.length < 2 || pensando) return;
     setMensaje("");
-    const historial = mensajes.map((m) => ({
-      role: (m.role === "bot" ? "assistant" : "user") as "user" | "assistant",
-      content: m.text,
-    }));
+    // Lo último de la conversación: la ruta acepta hasta 20 turnos (con más, 422).
+    const historial = historialDelAyudante(mensajes);
     setMensajes((prev) => [...prev, { role: "user", text: texto }]);
     setPensando(true);
     try {
