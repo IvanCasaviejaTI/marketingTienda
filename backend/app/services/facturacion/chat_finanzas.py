@@ -23,6 +23,7 @@ import json
 import anthropic
 
 from app.core.config import settings
+from app.core.externos import puede_alguno
 from app.services.ai_usage_service import log_ai_usage
 from app.services.facturacion import cuentas as cuentas_service
 from app.services.facturacion import documentos as documentos_service
@@ -89,6 +90,27 @@ def pantalla(contexto: str | None) -> str:
     return _PANTALLAS.get(contexto or "", "/facturacion")
 
 
+# Lo que gasta en cada pantalla, en ai_usage_logs. «facturacion_dogti» es la clave de antes de Valentina (el
+# dashboard): queda así para no partir el histórico. Cuentas (15/12/2026) tiene la suya, con un tope por persona
+# por día (routes/facturacion.VALENTINA_EN_CUENTAS_POR_DIA), como los otros ayudantes.
+FEATURE_DE_SIEMPRE = "facturacion_dogti"
+FEATURES = {"cuentas": "valentina_cuentas"}
+
+# Quién puede ver las cuentas: los mismos de GET /facturacion/cuentas (facturacion.view) o de la pantalla Cuentas
+# (facturacion.manage), como la búsqueda de Lucía en el Diccionario pide los del Diccionario. Sin uno de los dos,
+# ni listar_cuentas ni el contexto «cuentas» (la ruta contesta 403).
+PERMISOS_CUENTAS = ("facturacion.view", "facturacion.manage")
+
+
+def feature(contexto: str | None) -> str:
+    """La clave de ai_usage_logs de lo que gasta Valentina en esa pantalla. Pura."""
+    return FEATURES.get(contexto or "", FEATURE_DE_SIEMPRE)
+
+
+def puede_ver_cuentas(usuario) -> bool:
+    return usuario is not None and puede_alguno(usuario, PERMISOS_CUENTAS)
+
+
 _TOOLS = [
     {
         "name": "consultar_dashboard",
@@ -145,11 +167,21 @@ _TOOLS = [
 ]
 
 
-async def _ejecutar_tool(db, name: str, tool_input: dict) -> str:
+def herramientas_para(usuario) -> list[dict]:
+    """Las que se le ofrecen a esa persona: listar_cuentas solo si puede ver las cuentas (PERMISOS_CUENTAS) y
+    pedir un cambio si es admin. Pura."""
+    return ([h for h in _TOOLS if h["name"] != "listar_cuentas" or puede_ver_cuentas(usuario)]
+            + ([agentes.HERRAMIENTA_PEDIR_CAMBIO] if agentes.puede_pedir_cambios(usuario) else []))
+
+
+async def _ejecutar_tool(db, name: str, tool_input: dict, usuario=None) -> str:
     """Todas las tools de acá son de solo lectura -- nunca levantan, un error
     de datos (ej. cuenta_id inexistente) se le devuelve a Claude como
     resultado para que pueda reaccionar, no rompe el turno."""
     if name == "listar_cuentas":
+        if not puede_ver_cuentas(usuario):
+            return json.dumps({"error": "La cuenta de quien te escribe no ve las cuentas de Finanzas."},
+                              ensure_ascii=False)
         return json.dumps(await cuentas_service.cuentas_con_uso(db), ensure_ascii=False, default=str)
     if name == "consultar_dashboard":
         cuenta_id = tool_input.get("cuenta_id")
@@ -252,10 +284,12 @@ async def consultar(
         raise RuntimeError("ANTHROPIC_API_KEY no configurado")
 
     client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
-    cuentas = await cuentas_service.cuentas_con_uso(db) if contexto == "cuentas" else None
+    # Las cuentas, solo a quien las puede ver (la ruta ya contesta 403 si no: esto es por las dudas).
+    cuentas = (await cuentas_service.cuentas_con_uso(db)
+               if contexto == "cuentas" and puede_ver_cuentas(usuario) else None)
     # Lo que aprendió en sus rutinas (agente_memoria, ámbito «finanzas»), como Lucía y Ramiro en sus pantallas.
     system = sistema(contexto, resumen_dashboard, cuentas, await agentes.memoria(db, "finanzas"), usuario)
-    herramientas = _TOOLS + ([agentes.HERRAMIENTA_PEDIR_CAMBIO] if agentes.puede_pedir_cambios(usuario) else [])
+    herramientas = herramientas_para(usuario)
     messages: list[dict] = [{"role": m["role"], "content": m["content"]} for m in historial]
     messages.append({"role": "user", "content": mensaje})
 
@@ -269,9 +303,9 @@ async def consultar(
             "provider": _META[0], "model": _META[1],
             "input_tokens": response.usage.input_tokens, "output_tokens": response.usage.output_tokens,
         })
-        # "facturacion_dogti": la clave de antes de Valentina, para no partir el histórico.
+        # En el dashboard, "facturacion_dogti" (la clave de antes de Valentina); en Cuentas, la suya.
         await log_ai_usage(
-            db, user_id, "facturacion_dogti", _META[0], _META[1],
+            db, user_id, feature(contexto), _META[0], _META[1],
             response.usage.input_tokens, response.usage.output_tokens,
         )
 
@@ -288,7 +322,7 @@ async def consultar(
             if block.name == agentes.HERRAMIENTA_PEDIR_CAMBIO["name"]:
                 resultado = await agentes.pedir_cambio(db, "valentina", usuario, block.input, pantalla(contexto))
             else:
-                resultado = await _ejecutar_tool(db, block.name, block.input)
+                resultado = await _ejecutar_tool(db, block.name, block.input, usuario)
             tool_results.append({"type": "tool_result", "tool_use_id": block.id, "content": resultado})
         messages.append({"role": "user", "content": tool_results})
 

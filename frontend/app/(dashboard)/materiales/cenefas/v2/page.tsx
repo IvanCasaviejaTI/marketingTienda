@@ -19,6 +19,8 @@ import VariablesPanel  from "@/components/cenefas/editor/VariablesPanel";
 import FormatSelector  from "@/components/cenefas/editor/FormatSelector";
 import ImportPanel     from "@/components/cenefas/editor/ImportPanel";
 import { CENEFA_VARIABLES } from "@/lib/cenefaVariables";
+import LuciaEnCenefas from "@/components/cenefas/LuciaEnCenefas";
+import { hasPermission } from "@/lib/permissions";
 
 const Canvas = dynamic(
   () => import("@/components/cenefas/editor/Canvas"),
@@ -486,6 +488,8 @@ export default function EditorPage() {
           </aside>
         )}
       </div>
+      {/* Lucía, la de Cenefas (16/12/2026): con ai.cenefas, el permiso que pide su chat. */}
+      {hasPermission(user, "ai.cenefas") && <LuciaEnCenefas contexto="cenefas_v2" />}
     </div>
   );
 }

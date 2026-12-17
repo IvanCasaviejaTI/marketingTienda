@@ -3,7 +3,9 @@ templates, destinos y el flujo de generación, y puede agregar o corregir una
 descripción en el catálogo compartido cuando el usuario se lo pide
 explícitamente. A quien puede ver el Diccionario, además, le busca ahí qué hay
 y qué falta (ver diccionario.py); desde el 15/12/2026 el Diccionario es una
-pantalla suya más (contexto «diccionario»). NO genera cenefas ella misma: la API
+pantalla suya más (contexto «diccionario»), y desde el 16/12/2026 también las
+del motor v2: el editor, generar, el informe, las corridas y lo aprendido
+(contextos «cenefas_v2…», ver PROPIAS). NO genera cenefas ella misma: la API
 de generación exige un Excel real subido (`excel: UploadFile = File(...)` en
 `POST /tools/cenefas/v2/jobs`), no hay forma de mandarlo por chat — así que
 Lucía guía y explica, nunca dispara la generación.
@@ -15,6 +17,7 @@ tools, no vale la pena la dependencia beta para esto.
 """
 import json
 import logging
+from dataclasses import dataclass
 
 import anthropic
 
@@ -167,8 +170,9 @@ _TOOLS = [
 ]
 
 # Los mundos de cenefas se crean desde la UI (ver cenefa_destinos), así que
-# no se pueden enumerar acá. El Convertidor y el Diccionario tienen una línea
-# propia; para cualquier destino se arma con su slug (ver _contexto_line).
+# no se pueden enumerar acá. El Convertidor, el Diccionario y las pantallas
+# del motor v2 tienen una línea propia; para cualquier destino se arma con su
+# slug (ver _contexto_line).
 _CONTEXTOS = {
     "convertidor": "El usuario está en el Convertidor de Excel.",
     # Ivan, 15/12/2026: «el asistente de cada uno debe ser el que tiene la tarea».
@@ -177,10 +181,72 @@ _CONTEXTOS = {
         "una descripción, qué entrada falta o está mal escrita, y cómo se usa la pantalla. Para saber qué hay, "
         "buscalo en el Diccionario: no supongas."
     ),
+    # Las del motor v2 (16/12/2026): también son tuyas, y ahí tampoco va Don Tino.
+    "cenefas_v2": (
+        "El usuario está en el editor de plantillas (/materiales/cenefas/v2): arma una plantilla desde cero o "
+        "importando un PPTX, con componentes (texto, imagen, forma) atados a las variables, sus reglas y el formato "
+        "de hoja. Ayudalo con eso: qué variable va en cada componente, cómo se importa un PPTX y por qué un texto no "
+        "entra (el motor no agranda, no achica ni mueve nada solo)."
+    ),
+    "cenefas_v2_generar": (
+        "El usuario está en Generar cenefas del motor v2 (/materiales/cenefas/v2/generar): elige la plantilla y el "
+        "formato, sube el Excel, mira la vista previa y recién ahí confirma. Ayudalo a entender lo que marca la "
+        "revisión y qué le falta al Excel; la generación la dispara él con el botón, vos no."
+    ),
+    "cenefas_v2_informe": (
+        "El usuario está en el Informe de producción (/materiales/cenefas/v2/informe): cuántas cenefas se hicieron "
+        "por mes, cuántas salieron correctas y cuánto valen. Vale el número real (las filas del listado por los "
+        "formatos distintos, sin contar de nuevo lo reprocesado); el bruto queda solo de referencia. Solo entran las "
+        "corridas confirmadas, y la plata es el real por el costo de cada cenefa. Ayudalo a leerlo; no lo cambiás."
+    ),
+    "cenefas_v2_jobs": (
+        "El usuario está en el Historial de generaciones (/materiales/cenefas/v2/jobs): cada corrida con su formato, "
+        "sus filas, su estado y los avisos y errores de cada fila (se abren en cada una). Ayudalo a entender por qué "
+        "una salió con errores y dónde se corrige: en el Excel, en el Convertidor o en la plantilla."
+    ),
+    "cenefas_v2_conocimiento": (
+        "El usuario está en Lo que aprendió Lucía (/materiales/cenefas/v2/conocimiento): lo que fuiste anotando "
+        "trabajando (nombres de columna, plantillas, avisos, correcciones, preferencias) y cuántas veces lo viste. "
+        "Nada se usa hasta que una persona lo aprueba (puede corregir el texto al aprobarlo), lo descarta o lo "
+        "archiva. Explicale qué es cada cosa y si conviene aprobarla; decidirlo lo hace la persona, no vos."
+    ),
 }
 
 # Dónde estaba cuando un admin pide un cambio (la pizarra lo muestra en el pedido).
-_PANTALLAS = {"convertidor": "/materiales/convertidor", "diccionario": "/materiales/diccionario"}
+_PANTALLAS = {"convertidor": "/materiales/convertidor", "diccionario": "/materiales/diccionario",
+              "cenefas_v2": "/materiales/cenefas/v2", "cenefas_v2_generar": "/materiales/cenefas/v2/generar",
+              "cenefas_v2_informe": "/materiales/cenefas/v2/informe", "cenefas_v2_jobs": "/materiales/cenefas/v2/jobs",
+              "cenefas_v2_conocimiento": "/materiales/cenefas/v2/conocimiento"}
+
+
+@dataclass(frozen=True)
+class Propia:
+    """Una pantalla de Lucía con su propia clave en ai_usage_logs."""
+    feature: str                 # lo que gasta ahí, y el tope por persona por día de la ruta
+    permisos: tuple[str, ...]    # los de la pantalla (alcanza con uno), además de ai.cenefas
+
+
+# «tinin_cenefas» es la clave de siempre (Cenefas y el Convertidor): se deja así para no cortar el historial de
+# consumo. Las pantallas que se sumaron desde el 15/12/2026 llevan la suya, con un tope por persona por día
+# (routes/cenefas_convertidor.LUCIA_POR_DIA, como los otros ayudantes) y el permiso de la pantalla, el mismo que
+# piden sus rutas: el Diccionario, con los de sus GET (diccionario.PERMISOS); el editor, cenefas.edit; generar,
+# cenefas.generate (POST /v2/jobs); el informe, las corridas y lo aprendido, cenefas.view.
+FEATURE_DE_SIEMPRE = "tinin_cenefas"
+_V2 = "lucia_cenefas_v2"
+PROPIAS: dict[str, Propia] = {
+    "diccionario": Propia("lucia_diccionario", diccionario.PERMISOS),
+    "cenefas_v2": Propia(_V2, ("cenefas.edit",)),
+    "cenefas_v2_generar": Propia(_V2, ("cenefas.generate",)),
+    "cenefas_v2_informe": Propia(_V2, ("cenefas.view",)),
+    "cenefas_v2_jobs": Propia(_V2, ("cenefas.view",)),
+    "cenefas_v2_conocimiento": Propia(_V2, ("cenefas.view",)),
+}
+
+
+def feature(contexto: str | None) -> str:
+    """La clave de ai_usage_logs de lo que gasta Lucía en esa pantalla. Pura."""
+    propia = PROPIAS.get(contexto or "")
+    return propia.feature if propia else FEATURE_DE_SIEMPRE
 
 
 def _contexto_line(contexto: str | None) -> str:
@@ -354,10 +420,10 @@ async def consultar(
             "provider": _META[0], "model": _META[1],
             "input_tokens": _in, "output_tokens": _u.output_tokens,
         })
-        # "tinin_cenefas" es la clave de siempre en ai_usage_logs: se deja así
-        # para no cortar el historial de consumo.
+        # En Cenefas y el Convertidor, "tinin_cenefas" (la clave de siempre);
+        # en el Diccionario y el motor v2, la suya (ver PROPIAS).
         await log_ai_usage(
-            db, user_id, "tinin_cenefas", _META[0], _META[1],
+            db, user_id, feature(contexto), _META[0], _META[1],
             _in, _u.output_tokens,
         )
 

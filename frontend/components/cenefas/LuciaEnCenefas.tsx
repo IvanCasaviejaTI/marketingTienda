@@ -53,8 +53,10 @@ export default function LuciaEnCenefas({ contexto, filas }: LuciaEnCenefasProps)
       const { data } = await chatCenefasApi.consultar(texto, historial, contexto, filas);
       setMessages((prev) => [...prev, { role: "bot", text: data.respuesta, usage: data.usage }]);
     } catch (err: unknown) {
-      const status = (err as { response?: { status?: number } })?.response?.status;
-      const text = status === 503 ? t("lucia.notConfigured") : t("lucia.genericError");
+      const r = (err as { response?: { status?: number; data?: { detail?: string } } })?.response;
+      // El tope del día (429) y el permiso de la pantalla (403) los explica el servidor.
+      const text = r?.status === 503 ? t("lucia.notConfigured")
+        : (r?.status === 429 || r?.status === 403) && r.data?.detail ? r.data.detail : t("lucia.genericError");
       setMessages((prev) => [...prev, { role: "bot", text }]);
     } finally {
       setLoading(false);

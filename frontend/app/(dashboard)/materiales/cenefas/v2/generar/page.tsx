@@ -14,6 +14,9 @@ import type { CenefaFormat, CenefaTemplate, CenefaTemplateRecord } from "@/types
 type Step     = 1 | 2 | 3;
 type TmplMode = "v2" | "builtin";
 import { CENEFA_VARIABLES } from "@/lib/cenefaVariables";
+import LuciaEnCenefas from "@/components/cenefas/LuciaEnCenefas";
+import { hasPermission } from "@/lib/permissions";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 const VARIABLES_REFERENCE = CENEFA_VARIABLES;
 
@@ -29,6 +32,8 @@ const BUILTINS = [
 
 export default function GenerarPage() {
   const allowed = useSuperuserGuard();
+  // Lucía (16/12/2026: «el asistente de cada uno debe ser el que tiene la tarea»), con ai.cenefas.
+  const { user } = useCurrentUser();
   const [step, setStep] = useState<Step>(1);
 
   // Configuración
@@ -571,6 +576,8 @@ export default function GenerarPage() {
           onBack={() => { setJobId(null); setStep(tmplMode === "v2" && validation ? 2 : 1); }}
         />
       )}
+      {/* Lucía, la de Cenefas (16/12/2026): con ai.cenefas, el permiso que pide su chat. */}
+      {hasPermission(user, "ai.cenefas") && <LuciaEnCenefas contexto="cenefas_v2_generar" />}
     </div>
   );
 }

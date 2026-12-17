@@ -40,7 +40,8 @@ const FEATURE_COLORS: Record<string, string> = {
 };
 // Las claves quedan como estaban (son el historial): desde el 15/12/2026 lo de
 // Doña Tina y DogTi lo hace Valentina, lo de Tinín, Lucía, y lo de CatTi,
-// Ramiro (backend/app/services/agentes.py).
+// Ramiro (backend/app/services/agentes.py). Los chats de cada pantalla que se
+// sumaron desde entonces tienen su propia clave (y su tope por día).
 const FEATURE_LABELS: Record<string, string> = {
   debate:                          "La Triada (debate)",
   don_tino_home:                   "Don Tino (home)",
@@ -52,7 +53,10 @@ const FEATURE_LABELS: Record<string, string> = {
   convertidor_alcohol:             "Lucía: bebidas con alcohol (antes Tinín)",
   convertidor_mecanica:            "Lucía: mecánica de la promo (antes Tinín)",
   tinin_cenefas:                   "Lucía en Cenefas, chat (antes Tinín)",
+  lucia_diccionario:               "Lucía en el Diccionario, chat",
+  lucia_cenefas_v2:                "Lucía en el motor v2 de cenefas, chat",
   facturacion_dogti:               "Valentina en Finanzas, chat (antes DogTi)",
+  valentina_cuentas:               "Valentina en Cuentas de Finanzas, chat",
   facturacion_extraccion:          "Valentina: lectura de facturas (antes DogTi)",
   rrss_catti:                      "Ramiro en Redes Sociales (antes CatTi)",
   rrss_ramiro:                     "Ramiro en Redes Sociales, chat",
@@ -63,6 +67,7 @@ const FEATURE_LABELS: Record<string, string> = {
   brief_dictado:                   "Pedido dictado",
   mi_competencia:                  "Mi competencia",
   clientes_vip_informe:            "Clientes VIP (informe)",
+  clientes_vip_valentina:          "Valentina en Clientes VIP, chat",
   escuadron:                       "El Escuadrón (chat)",
   escuadron_busqueda:              "El Escuadrón (búsquedas en internet)",
   clara:                           "Clara (hasta el 14/12/2026)",

@@ -5,6 +5,9 @@ import { Check, ChevronLeft, Loader2, Pencil, X } from "lucide-react";
 import { toast } from "sonner";
 import { cenefasV2Api, type CenefaConocimiento } from "@/lib/api";
 import { useSuperuserGuard } from "@/hooks/useSuperuserGuard";
+import LuciaEnCenefas from "@/components/cenefas/LuciaEnCenefas";
+import { hasPermission } from "@/lib/permissions";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 // Lo que Lucía aprendio de como se usa el modulo, y la decision humana sobre eso.
 //
@@ -41,6 +44,8 @@ const TIPO_TEXTO: Record<string, string> = {
 
 export default function ConocimientoPage() {
   const allowed = useSuperuserGuard();
+  // Lucía (16/12/2026: «el asistente de cada uno debe ser el que tiene la tarea»), con ai.cenefas.
+  const { user } = useCurrentUser();
   const [items, setItems] = useState<CenefaConocimiento[]>([]);
   const [conteos, setConteos] = useState<Record<string, number>>({});
   const [pestana, setPestana] = useState<string>("propuesto");
@@ -283,6 +288,8 @@ export default function ConocimientoPage() {
           más evidencia: algo que pasó una sola vez puede ser el error de ese día.
         </p>
       )}
+      {/* Lucía, la de Cenefas (16/12/2026): con ai.cenefas, el permiso que pide su chat. */}
+      {hasPermission(user, "ai.cenefas") && <LuciaEnCenefas contexto="cenefas_v2_conocimiento" />}
     </div>
   );
 }

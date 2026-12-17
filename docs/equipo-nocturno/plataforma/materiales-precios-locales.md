@@ -559,9 +559,18 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
 El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
 
 - **Burbuja flotante** abajo a la derecha en `/materiales/cenefas` (contexto =
-  tipo de cenefa), `/materiales/convertidor` (con las filas de la grilla) y
-  `/materiales/diccionario` (contexto `diccionario`, 15/12/2026; el botón sale
-  solo con `ai.cenefas`). Chat
+  tipo de cenefa), `/materiales/convertidor` (con las filas de la grilla),
+  `/materiales/diccionario` (contexto `diccionario`, 15/12/2026) y, desde el
+  16/12/2026, las del motor v2: el editor (`cenefas_v2`), generar
+  (`cenefas_v2_generar`), el informe (`cenefas_v2_informe`), las corridas
+  (`cenefas_v2_jobs`) y lo que aprendió (`cenefas_v2_conocimiento`). El botón
+  sale solo con `ai.cenefas` en todas. En el Diccionario y en el motor v2 el
+  servidor pide además el permiso de la pantalla (el de sus rutas: los del
+  Diccionario; `cenefas.edit` el editor, `cenefas.generate` generar,
+  `cenefas.view` las otras), anota con su propia clave (`lucia_diccionario`,
+  `lucia_cenefas_v2`) y tiene tope: 80 pedidos a la IA por persona por día
+  (`chat_cenefas.PROPIAS`). Cenefas y el Convertidor siguen con
+  `tinin_cenefas`, sin tope. Chat
   que explica y puede **guardar una descripción en el Diccionario** por pedido
   ("guardá SKU 12345: …"). A quien ve el Diccionario (`cenefas.diccionario` o
   `cenefas.convertidor.view`) le **busca ahí** qué hay, qué códigos de una lista
@@ -1528,6 +1537,7 @@ Quién: alguien con varios mundos (por ejemplo, el superadmin).
    "Error en la generación — Error desconocido" y la pantalla consulta sin fin.
 2. `/materiales/cenefas`: links "Informe" y "Lo que aprendió" para todos, pero
    las páginas son solo superadmin: a los demás los devuelve sin explicación.
+   (Desde el 16/12/2026 esas pantallas tienen a Lucía abajo a la derecha.)
 3. Redexpres (Mi pedido y Planilla): cambiar de mes antes de 800 ms pierde lo
    escrito; un guardado fallido deja "Guardando..." trabado; sin meses la
    pantalla del local queda vacía sin mensaje; el Excel dice "Confirmar pedido"
