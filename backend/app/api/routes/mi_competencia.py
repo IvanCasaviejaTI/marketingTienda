@@ -318,9 +318,10 @@ async def perfiles(
 # ---------------------------------------------------------------------------
 
 # El permiso es el de la página y no uno de IA: los comerciales entran con una cuenta que trae solo
-# mi_competencia.view (routes/admin.PERMISOS_DE_COMERCIAL) y Valentina es la que les cuenta las campañas. Por
-# eso el tope por persona y por día es bajo: 30 pedidos a la IA (una pregunta usa de 1 a 3), contra los 80 de
-# las pantallas que piden un permiso de IA (Ramiro en RRSS, Valentina en Clientes VIP y en Precios).
+# mi_competencia.view (routes/admin.PERMISOS_DE_COMERCIAL) y Valentina es la que les cuenta las campañas (como
+# Ramiro en RRSS con rrss.view y Valentina en Clientes VIP con clientes_vip.view, que tampoco piden uno de IA).
+# Como la página la abren todos los comerciales, el tope por persona y por día es más bajo que el de los otros
+# ayudantes: 30 pedidos a la IA (una pregunta usa de 1 a vc.MAX_VUELTAS, 4), contra 80 en las demás pantallas.
 VALENTINA_POR_DIA = 30
 
 

@@ -33,6 +33,8 @@ from dataclasses import dataclass, replace
 
 from sqlalchemy import select
 
+from app.services import ayudantes
+
 EQUIPO, AGENCIA, LOCAL = "equipo", "agencia", "local"
 TODOS = frozenset({EQUIPO, AGENCIA, LOCAL})
 
@@ -664,15 +666,17 @@ SECCIONES: tuple[Seccion, ...] = (
             Parte("Qué hace cada uno", (
                 "Cada uno habla de su oficio: Sofía de lo que vio recorriendo la plataforma, Lucía de diseño, "
                 "Ramiro de pruebas, Valentina de números…",
+                "En cada herramienta, abajo a la derecha, está quien tiene esa tarea (no Don Tino): "
+                f"{ayudantes.en_una_linea()}.",
                 "Además te ayudan con el trabajo: un texto, ideas, una fórmula de Excel, una cuenta, una "
                 "traducción. Lo que es para copiar te lo dejan aparte, con **Copiar**.",
                 "Si hace falta un dato de hoy, lo buscan en internet y te muestran de dónde lo sacaron.",
             )),
             Parte("Qué no hacen", (
                 "No consultan tus tareas ni el calendario (eso, Don Tino), no cambian nada de la plataforma y acá no "
-                "toman pedidos: los pedidos van por mail al equipo o, si sos admin, al agente en su pantalla "
-                "(Valentina en Clientes VIP o en Finanzas, Lucía en Cenefas): lo anota en la pizarra, el Escuadrón arma "
-                "el plan, lo aprobás con un botón y después Ivan decide si se publica.",
+                "toman pedidos: los pedidos van por mail al equipo o, si sos admin, al de abajo a la derecha de la "
+                f"herramienta (en todas menos en {ayudantes.sin_pedidos_de_cambios()}): lo anota en la pizarra, el "
+                "Escuadrón arma el plan, lo aprobás con un botón y después Ivan decide si se publica.",
                 "Clientes VIP es confidencial: Valentina no da esos datos en el chat de la oficina (sí en la pantalla de "
                 "Clientes VIP, a quien tiene acceso).",
                 "La conversación no se guarda: se borra al salir de la pantalla.",

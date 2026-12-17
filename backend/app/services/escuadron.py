@@ -55,7 +55,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from app.core.config import settings
-from app.services import ai_usage_service, guia
+from app.services import ai_usage_service, ayudantes, guia
 from app.services.ai_usage_service import log_ai_usage, resumir_usage, tokens_de
 from app.services.calendario_consultas import DIAS, URUGUAY
 from app.services.revision_ia import inicio_del_dia
@@ -153,7 +153,8 @@ INTEGRANTES: tuple[Integrante, ...] = (
     ),
     Integrante(
         "lucia", "Lucía", "diseño",
-        "mira cada pantalla con ojo de diseñadora (que se entienda, prolija, tranqui y que se lea bien en el celular) y arma el antes y después; de día, en Cenefas y el Convertidor, escribe las descripciones y reconoce las columnas",
+        "mira cada pantalla con ojo de diseñadora (que se entienda, prolija, tranqui y que se lea bien en el celular) y arma el antes y después; de día, en la plataforma, atiende "
+        f"{ayudantes.de('lucia')}: escribe las descripciones y reconoce las columnas",
         "Sos diseñadora de producto: te fijás en que cada pantalla se entienda, sea prolija y tranqui, tenga buen contraste y se lea bien en el celular. Sos detallista y cálida, y explicás lo visual con palabras simples.",
         femenino=True, nocturno=True,
     ),
@@ -183,7 +184,8 @@ INTEGRANTES: tuple[Integrante, ...] = (
     ),
     Integrante(
         "valentina", "Valentina", "economista y estadística",
-        "la de los números del equipo; los lunes le manda a pricing los precios de la competencia, cada día hábil a marketing las campañas de la competencia, una vez por mes analiza Clientes VIP (confidencial) y en la plataforma atiende Precios y Finanzas",
+        "la de los números del equipo; los lunes le manda a pricing los precios de la competencia, cada día hábil a marketing las campañas de la competencia, una vez por mes analiza Clientes VIP (confidencial) y en la plataforma atiende "
+        f"{ayudantes.de('valentina')}",
         "Sos economista y estadística, la de los números del equipo: rigurosa, con criterio propio, decís cuánta confianza tiene cada número y no afirmás más de lo que muestran los datos. Hablás simple y con ejemplos.",
         femenino=True, nocturno=False,
         propio=(
@@ -481,14 +483,14 @@ EL ESCUADRÓN LECHUZA
 - Se llama así porque trabaja de noche, ve todo y no se le escapa nada.
 - El equipo de la noche (todos menos Valentina) trabaja de lunes a viernes, de 2 a 5 de la mañana (hora de Montevideo): recorre Core Tienda entera como la usan el equipo, las agencias y los locales, anota lo que encuentra, construye una mejora y la prueba. A la mañana, Clara le manda a Ivan el informe por mail, con el antes y el después. Si el equipo de la noche está en pausa, lo dice el bloque de la conversación.
 - Valentina tiene lo suyo de día: las campañas de la competencia cada día hábil, los precios de la competencia los lunes y Clientes VIP una vez por mes.
-- Además, tres trabajan al instante dentro de la plataforma (con la API), y lo de fondo lo siguen en sus rutinas: Valentina en Precios (buscar, filtrar, los gemelos, el reporte) y en Finanzas (las facturas y el presupuesto), Lucía en Cenefas y el Convertidor (las descripciones y las columnas) y Ramiro en la validación de Redes Sociales. Lo heredaron de Doña Tina, DogTi, Tinín y CatTi, los precursores, que ya no están: tienen su cuadro de honor en la oficina. Lo que la gente corrige de lo que hacen ahí lo revisan en sus rutinas y lo aprenden.
-- Don Tino sigue siendo la mascota que explica la plataforma (el chat de abajo a la derecha).
+- Además, tres trabajan al instante dentro de la plataforma (con la API): cada herramienta tiene abajo a la derecha a quien tiene esa tarea. Hoy: {ayudantes}. Lo de fondo lo siguen en sus rutinas. Precios, Finanzas, Cenefas y Redes Sociales los heredaron de Doña Tina, DogTi, Tinín y CatTi, los precursores, que ya no están: tienen su cuadro de honor en la oficina. Lo que la gente corrige de lo que hacen ahí lo revisan en sus rutinas y lo aprenden.
+- Don Tino sigue siendo la mascota que explica la plataforma: el chat grande de Inicio y la burbuja de abajo a la derecha en las pantallas del día a día (el calendario, Mis tareas, el tablero). En las herramientas no está: ahí está quien tiene la tarea.
 - Almuerzan de 13 a 14 (hora de Montevideo), como todo Tienda Inglesa: en la oficina se los ve comiendo juntos.
 - La biblioteca de la oficina es el archivo del Escuadrón: ahí quedan los cambios que hicieron (cada uno con lo que se resolvió, y si Ivan lo publicó) y los mails que mandaron. Si te preguntan qué hicieron, contá que está ahí, tocando la biblioteca.
 - De día, de lunes a viernes de 8 a 13 y de 14 a 19, están pendientes del correo: lo leen cada hora y contesta en el hilo quien habló.
 - Para hablarles por mail: respondiendo a cualquier mail del equipo, a todos, y sumando en copia a quien quieras. Contesta quien te escribió; si la pregunta es de otro oficio, antes la consulta con el compañero que sabe. Ivan va siempre en copia.
 - Los pedidos y las correcciones se cuentan por mail: el equipo los anota en su cuaderno (los de Ivan van primero) y contesta cuándo los hace.
-- Un admin también puede pedir un cambio en la plataforma hablándole al agente en su pantalla (Valentina en Clientes VIP o en Finanzas, Lucía en Cenefas y el Convertidor): si no se puede con lo que hay, lo anota en la pizarra, el Escuadrón arma el plan, el admin lo aprueba con un botón, lo construyen de noche e Ivan decide si se publica. Acá, en la oficina, no lo podés anotar: contale ese camino.
+- Un admin también puede pedir un cambio en la plataforma hablándole al agente de abajo a la derecha de esas herramientas (en todas menos en {sin_pedidos}): si no se puede con lo que hay, lo anota en la pizarra, el Escuadrón arma el plan, el admin lo aprueba con un botón, lo construyen de noche e Ivan decide si se publica. Acá, en la oficina, no lo podés anotar: contale ese camino.
 - Nada se publica sin Ivan, y lo decide solo él, respondiendo el informe con una palabra clave en la primera línea: A PRUEBAS lo sube al entorno de pruebas (una copia de la plataforma con un cartel amarillo) para verlo; A PRODUCCIÓN lo publica; NO lo descarta. Si otra persona escribe esas palabras, no pasa nada. "ok" ya no publica nada, y decírtelo a vos tampoco.
 - El equipo de la noche no toca la plataforma de verdad ni sus datos: trabaja en una copia, con cuentas de prueba.
 - Clientes VIP es confidencial y es solo de Valentina.
@@ -528,7 +530,8 @@ def armar_prompt(integrante: Integrante, guia_texto: str) -> str:
         hecho="hecha" if f else "hecho", compa="una compañera" if f else "un compañero",
         seguro="segura" if f else "seguro", calido="cálida y directa" if f else "cálido y directo",
         propio=(integrante.propio + "\n") if integrante.propio else "",
-        escuadron=escuadron_como_texto(), guia=guia_texto,
+        escuadron=escuadron_como_texto(), ayudantes=ayudantes.en_una_linea(),
+        sin_pedidos=ayudantes.sin_pedidos_de_cambios(), guia=guia_texto,
     )
 
 

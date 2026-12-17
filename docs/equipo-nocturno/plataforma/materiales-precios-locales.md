@@ -1041,9 +1041,11 @@ El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
     filtro y el orden. Usa su memoria de campañas (`agente_memoria`, ámbito
     `campanas`: `agentes.TAREAS_PROPIAS`). Solo lee; un admin le puede pedir
     cambios. **El permiso es el de la página** (`mi_competencia.view`): la
-    cuenta de comercial no trae ninguno de IA. Por eso el tope es bajo: 30
-    pedidos a la IA por persona por día (una pregunta usa de 1 a 3), contra 80
-    donde se pide un permiso de IA. `POST /mi-competencia/valentina/hablar`;
+    cuenta de comercial no trae ninguno de IA (como Ramiro en RRSS y Valentina
+    en Clientes VIP, que piden el de su página). Como la abren todos los
+    comerciales, el tope es más bajo que en los otros ayudantes: 30 pedidos a
+    la IA por persona por día (una pregunta usa de 1 a 4), contra 80.
+    `POST /mi-competencia/valentina/hablar`;
     `components/mi-competencia/ValentinaEnMiCompetencia.tsx`,
     `services/valentina_competencia.py`. La tapan la tarjeta abierta y las
     ventanas del perfil.
