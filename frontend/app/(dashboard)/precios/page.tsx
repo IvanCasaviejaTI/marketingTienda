@@ -780,7 +780,10 @@ export default function PreciosPage() {
       {conteoPorMarca && !filtroListo && (
         <TotalesPorMarcaModal
           conteoPorMarca={conteoPorMarca}
-          totalReal={filasDeResultados}
+          // Sucursales sueltas, como el número de cada marca que manda el
+          // servidor (precios_ia.py cuenta por (cadena, nombre) cada sucursal):
+          // con filas decía «524» al lado de «SAMAN 3000» (Valentina, 17/12).
+          totalReal={results?.length ?? 0}
           falloParcial={filtroFalloParcial}
           onContinuar={() => { setFiltroListo(true); setConteoPorMarca(null); }}
         />
