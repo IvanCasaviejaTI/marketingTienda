@@ -11,11 +11,13 @@
 // Un .xlsx es un zip: se lee el índice (zip.ts), los textos compartidos
 // (sharedStrings.xml, chico) y cada hoja de a pedazos con el
 // DecompressionStream del navegador. Cada fila se pasa al Resumidor ya en
-// celdas: él busca los nombres de las columnas (puede haber un título arriba)
-// y lee las fechas, también las de Excel (formatos.ts). Una hoja sin los
-// nombres antes de los datos (instrucciones, un resumen) se saltea.
+// celdas y con su número (el «r» de la fila: Excel no guarda las vacías): él
+// busca los nombres de las columnas (puede haber un título arriba) y lee las
+// fechas, también las de Excel (formatos.ts). Una hoja sin los nombres antes
+// de los datos (instrucciones, un resumen) se saltea y se dice. La lista de
+// hojas sale del libro (xl/workbook.xml): si una no se pudo leer, se nota.
 // ---------------------------------------------------------------------------
-import { HayQueElegirColumnas } from './resumen'
+import { HayQueElegirColumnas, type HojaDelLibro, type MotivoSinLeer } from './resumen'
 import { entradasDelZip, type EntradaZip } from './zip'
 
 export class XlsxInvalido extends Error {}
@@ -60,21 +62,22 @@ export function columnaDe(ref: string): number {
   return n - 1
 }
 
-/** Las hojas, en el orden del libro, con la ruta de su XML adentro del zip. Pura. */
-export function hojasEnOrden(libro: string, relaciones: string): { nombre: string; ruta: string }[] {
+/** Las hojas, en el orden del libro, con la ruta de su XML adentro del zip y si están ocultas. Pura. */
+export function hojasEnOrden(libro: string, relaciones: string): { nombre: string; ruta: string; oculta: boolean }[] {
   const destino = new Map<string, string>()
   for (const m of relaciones.matchAll(/<Relationship\b([^>]*)\/?>/g)) {
     const id = /\bId="([^"]+)"/.exec(m[1])?.[1]
     const target = /\bTarget="([^"]+)"/.exec(m[1])?.[1]
     if (id && target) destino.set(id, target.startsWith('/') ? target.slice(1) : `xl/${target}`)
   }
-  const hojas: { nombre: string; ruta: string }[] = []
+  const hojas: { nombre: string; ruta: string; oculta: boolean }[] = []
   let n = 0
   for (const m of libro.matchAll(/<sheet\b([^>]*)\/?>/g)) {
     n++
     const nombre = desescapar(/\bname="([^"]*)"/.exec(m[1])?.[1] ?? `Hoja ${n}`)
     const rid = /\br:id="([^"]+)"/.exec(m[1])?.[1]
-    hojas.push({ nombre, ruta: (rid && destino.get(rid)) || `xl/worksheets/sheet${n}.xml` })
+    const oculta = /\bstate="(hidden|veryHidden)"/.test(m[1])
+    hojas.push({ nombre, ruta: (rid && destino.get(rid)) || `xl/worksheets/sheet${n}.xml`, oculta })
   }
   return hojas
 }
@@ -82,14 +85,37 @@ export function hojasEnOrden(libro: string, relaciones: string): { nombre: strin
 const CELDA = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g
 
 /**
+ * Un número como lo guarda Excel (punto decimal, sin separador de miles) en
+ * texto para el Resumidor: «1.235» sería ambiguo (¿mil doscientos treinta y
+ * cinco?) y va con un cero más («1.2350», el mismo número). Pura.
+ */
+export function numeroDeExcel(v: string): string {
+  return v.length >= 5 && v.charCodeAt(v.length - 4) === 46 && /^-?[1-9]\d{0,2}\.\d{3}$/.test(v) ? `${v}0` : v
+}
+
+/** El número de una fila de su etiqueta (`<row r="10" …>`), o undefined si no lo dice. */
+function numeroDeFila(buf: string, desde: number, hasta: number): number | undefined {
+  const p = buf.indexOf(' r="', desde)
+  if (p < 0 || p > hasta) return undefined
+  let n = 0
+  for (let k = p + 4; ; k++) {
+    const c = buf.charCodeAt(k) - 48
+    if (c < 0 || c > 9) return k > p + 4 ? n : undefined
+    n = n * 10 + c
+  }
+}
+
+/**
  * Lee el XML de una hoja de a pedazos y devuelve cada fila como una lista de
- * textos (las celdas que faltan, vacías). Los pedazos pueden cortar una fila
- * por la mitad: lo que queda se guarda para el próximo.
+ * textos (las celdas que faltan, vacías) con su número en la hoja. Los
+ * pedazos pueden cortar una fila por la mitad: lo que queda se guarda para el
+ * próximo. Una fila sin celdas («<row r="3"/>») va vacía.
  */
 export class LectorDeHoja {
   private resto = ''
 
-  constructor(private readonly compartidos: readonly string[], private readonly onFila: (celdas: string[]) => void) {}
+  constructor(private readonly compartidos: readonly string[],
+              private readonly onFila: (celdas: string[], fila: number | undefined) => void) {}
 
   agregar(texto: string): void {
     const buf = this.resto + texto
@@ -105,15 +131,19 @@ export class LectorDeHoja {
       if (finEtiqueta < 0) { this.resto = buf.slice(i); return }
       const siguiente = buf[i + 4]
       if (siguiente !== ' ' && siguiente !== '>' && siguiente !== '/') { desde = i + 4; continue } // <rowBreaks…
-      if (buf[finEtiqueta - 1] === '/') { desde = finEtiqueta + 1; continue } // una fila vacía
+      if (buf[finEtiqueta - 1] === '/') { // una fila vacía
+        this.onFila([], numeroDeFila(buf, i, finEtiqueta))
+        desde = finEtiqueta + 1
+        continue
+      }
       const j = buf.indexOf('</row>', finEtiqueta)
       if (j < 0) { this.resto = buf.slice(i); return }
-      this.fila(buf.slice(finEtiqueta + 1, j))
+      this.fila(buf.slice(finEtiqueta + 1, j), numeroDeFila(buf, i, finEtiqueta))
       desde = j + 6
     }
   }
 
-  private fila(xml: string): void {
+  private fila(xml: string, numero: number | undefined): void {
     const celdas: string[] = []
     let siguiente = 0
     CELDA.lastIndex = 0
@@ -130,12 +160,13 @@ export class LectorDeHoja {
         valor = desescapar(valor)
       } else {
         const v = /<v>([\s\S]*?)<\/v>/.exec(adentro)?.[1] ?? ''
-        valor = tipo === 's' ? (this.compartidos[Number(v)] ?? '') : desescapar(v)
+        valor = tipo === 's' ? (this.compartidos[Number(v)] ?? '')
+          : tipo === undefined || tipo === 'n' ? numeroDeExcel(v) : desescapar(v)
       }
       while (celdas.length < col) celdas.push('')
       celdas[col] = valor
     }
-    if (celdas.length) this.onFila(celdas)
+    this.onFila(celdas, numero)
   }
 }
 
@@ -143,8 +174,12 @@ export class LectorDeHoja {
 export type DestinoDelExcel = {
   nuevoArchivo(nombre?: string): void
   continuarEn(nombre: string): void
-  agregarFila(celdas: string[]): void
+  agregarFila(celdas: string[], fila?: number): void
   readonly leyoAlgunaCabecera: boolean
+  /** Las hojas como las lista el libro (para confirmar que se leyeron todas). */
+  libro?(hojas: HojaDelLibro[]): void
+  /** Una hoja que no se puede leer (un gráfico, o no está adentro del archivo). */
+  hojaSinLeer?(nombre: string, motivo: MotivoSinLeer): void
 }
 
 /** Cuánto se reconoció de una hoja: los datos que se encontraron y, si empatan, cuántas columnas tiene. */
@@ -187,16 +222,21 @@ export async function leerExcel(archivo: Blob, destino: DestinoDelExcel, leidos:
   const rels = por.get('xl/_rels/workbook.xml.rels')
   const compartidos = por.has('xl/sharedStrings.xml') ? textosCompartidos(await texto(archivo, por.get('xl/sharedStrings.xml')!)) : []
   const hojas = hojasEnOrden(await texto(archivo, libro), rels ? await texto(archivo, rels) : '')
+  destino.libro?.(hojas.map(h => ({ nombre: h.nombre, oculta: h.oculta })))
 
   let primera = true
   let sinNombres: HayQueElegirColumnas | null = null
   for (const hoja of hojas) {
     const e = por.get(hoja.ruta)
-    if (!e) continue
+    if (!e) {
+      // Una hoja de gráfico, o una que no está adentro del archivo: no tiene filas, pero se dice.
+      destino.hojaSinLeer?.(hoja.nombre, /chartsheets\//i.test(hoja.ruta) ? 'grafico' : 'noEncontrada')
+      continue
+    }
     if (primera) destino.nuevoArchivo(hoja.nombre)
     else destino.continuarEn(hoja.nombre)
     primera = false
-    const lector = new LectorDeHoja(compartidos, celdas => destino.agregarFila(celdas))
+    const lector = new LectorDeHoja(compartidos, (celdas, fila) => destino.agregarFila(celdas, fila))
     let flujo: ReadableStream<Uint8Array> = archivo.slice(e.inicio, e.inicio + e.tamano).stream().pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
       transform(trozo, control) { leidos(trozo.byteLength); control.enqueue(trozo) },
     }))
@@ -210,11 +250,11 @@ export async function leerExcel(archivo: Blob, destino: DestinoDelExcel, leidos:
         avisar()
       }
     } catch (err) {
+      await lector2.cancel().catch(() => {})
       // Una hoja sin los nombres de las columnas (con cliente, fecha y venta): se sigue con la
       // próxima y, si ninguna los tiene, se pregunta con la hoja que más datos reconoció.
       if (!(err instanceof HayQueElegirColumnas && err.buscando)) throw err
       if (!sinNombres || cuanto(err) > cuanto(sinNombres)) sinNombres = err
-      await lector2.cancel().catch(() => {})
     }
   }
   if (sinNombres && !destino.leyoAlgunaCabecera) throw sinNombres

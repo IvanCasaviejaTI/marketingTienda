@@ -2024,7 +2024,11 @@
         "fechaIlegible": "não dá para entender a data “{{dato}}”.",
         "mesInexistente": "a data “{{dato}}” tem um mês que não existe.",
         "fechaVieja": "a data “{{dato}}” é anterior a 2000: confira o ano.",
-        "fechaFutura": "a data “{{dato}}” ainda não chegou."
+        "fechaFutura": "a data “{{dato}}” ainda não chegou.",
+        "filaDeTotales": "é a linha de totais (“{{dato}}”), não uma compra.",
+        "filaVacia": "está vazia.",
+        "titulo": "“{{dato}}” é um título, não uma compra.",
+        "columnasDeMas": "tem {{n}} colunas e em cima há {{de}} nomes: uma vírgula sem aspas?"
       },
       "yMas_one": "E mais {{n}} linha.",
       "yMas_other": "E mais {{n}} linhas.",

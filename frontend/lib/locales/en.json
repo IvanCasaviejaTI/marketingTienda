@@ -2024,7 +2024,11 @@
         "fechaIlegible": "the date \"{{dato}}\" can't be read.",
         "mesInexistente": "the date \"{{dato}}\" has a month that doesn't exist.",
         "fechaVieja": "the date \"{{dato}}\" is before 2000: check the year.",
-        "fechaFutura": "the date \"{{dato}}\" hasn't come yet."
+        "fechaFutura": "the date \"{{dato}}\" hasn't come yet.",
+        "filaDeTotales": "it's the totals row (\"{{dato}}\"), not a purchase.",
+        "filaVacia": "it's empty.",
+        "titulo": "\"{{dato}}\" is a title, not a purchase.",
+        "columnasDeMas": "it has {{n}} columns but there are {{de}} names above: a comma without quotes?"
       },
       "yMas_one": "And {{n}} more row.",
       "yMas_other": "And {{n}} more rows.",

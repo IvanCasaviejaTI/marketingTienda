@@ -2111,7 +2111,11 @@
         "fechaIlegible": "la fecha «{{dato}}» no se entiende.",
         "mesInexistente": "la fecha «{{dato}}» tiene un mes que no existe.",
         "fechaVieja": "la fecha «{{dato}}» es de antes del 2000: revisá el año.",
-        "fechaFutura": "la fecha «{{dato}}» todavía no llegó."
+        "fechaFutura": "la fecha «{{dato}}» todavía no llegó.",
+        "filaDeTotales": "es la fila de totales («{{dato}}»), no una compra.",
+        "filaVacia": "está vacía.",
+        "titulo": "«{{dato}}» es un título, no una compra.",
+        "columnasDeMas": "tiene {{n}} columnas y arriba hay {{de}} nombres: ¿una coma sin comillas?"
       },
       "yMas_one": "Y {{n}} fila más.",
       "yMas_other": "Y {{n}} filas más.",
