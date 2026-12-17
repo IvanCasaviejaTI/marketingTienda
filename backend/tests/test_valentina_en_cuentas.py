@@ -112,7 +112,7 @@ def test_listar_cuentas_es_de_solo_lectura(monkeypatch):
         return {"cuentas": [{"id": 1, "nombre": "Marketing"}]}
 
     monkeypatch.setattr(cf.cuentas_service, "cuentas_con_uso", cuentas_con_uso)
-    assert json.loads(asyncio.run(cf._ejecutar_tool(object(), "listar_cuentas", {}))) == {
+    assert json.loads(asyncio.run(cf._ejecutar_tool(object(), "listar_cuentas", {}, COMUN))) == {
         "cuentas": [{"id": 1, "nombre": "Marketing"}]}
     # Ninguna herramienta de acá escribe: crear, renombrar o desactivar lo hace la persona en la pantalla.
     for h in cf._TOOLS:
@@ -178,7 +178,8 @@ def test_en_cuentas_contesta_con_las_cuentas_y_su_memoria(monkeypatch):
     assert [h["name"] for h in primero["tools"]] == [
         "consultar_dashboard", "buscar_movimientos", "buscar_canjes", "listar_cuentas", "pedir_cambio_al_escuadron"]
     assert cambios == [("valentina", "/facturacion/cuentas")]
-    assert usos == [(7, "facturacion_dogti"), (7, "facturacion_dogti")]   # la clave de siempre en ai_usage_logs
+    # Su propia clave en ai_usage_logs (16/12/2026: antes iba a «facturacion_dogti», la del dashboard, sin tope).
+    assert usos == [(7, "valentina_cuentas"), (7, "valentina_cuentas")]
 
 
 # ---------------------------------------------------------------------------
@@ -197,11 +198,17 @@ def cliente(monkeypatch):
     from app.core.deps import get_current_user
     from app.core.rate_limit import limiter
 
-    estado = {"usuario": _usuario("ai.finanzas", "facturacion.manage"), "llamadas": [], "dashboards": 0}
+    estado = {"usuario": _usuario("ai.finanzas", "facturacion.manage"), "llamadas": [], "dashboards": 0,
+              "usados": 0, "contados": []}
 
     class Base:
         async def commit(self):
             pass
+
+        async def scalar(self, consulta):
+            # El tope del día: cuántos pedidos a la IA hizo hoy con esa clave (ai_usage_service.usos_de_hoy).
+            estado["contados"].append(consulta.compile().params.get("feature_1"))
+            return estado["usados"]
 
     async def base():
         yield Base()
@@ -240,3 +247,89 @@ def test_sin_ai_finanzas_no_hay_valentina(cliente):
     c, estado = cliente
     estado["usuario"] = _usuario("facturacion.manage")
     assert c.post("/facturacion/chat/consultar", json={"mensaje": "hola", "contexto": "cuentas"}).status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Su clave en ai_usage_logs y su tope por día (16/12/2026), como los otros ayudantes
+# ---------------------------------------------------------------------------
+
+def test_en_cuentas_anota_con_su_clave():
+    assert cf.feature("cuentas") == "valentina_cuentas"
+    assert cf.feature("dashboard") == cf.feature(None) == "facturacion_dogti"   # el dashboard, como siempre
+
+
+def test_en_cuentas_tiene_tope_por_dia(cliente):
+    from app.api.routes import facturacion as rutas
+
+    c, estado = cliente
+    estado["usados"] = rutas.VALENTINA_EN_CUENTAS_POR_DIA
+    r = c.post("/facturacion/chat/consultar", json={"mensaje": "¿qué cuentas hay?", "contexto": "cuentas"})
+    assert r.status_code == 429 and "Mañana seguimos" in r.json()["detail"]
+    assert estado["llamadas"] == [] and estado["contados"] == ["valentina_cuentas"]
+    estado["usados"] = rutas.VALENTINA_EN_CUENTAS_POR_DIA - 1
+    assert c.post("/facturacion/chat/consultar", json={"mensaje": "hola", "contexto": "cuentas"}).status_code == 200
+    # En el dashboard no se cuenta (sigue como estaba).
+    estado["usados"], estado["contados"] = 10_000, []
+    assert c.post("/facturacion/chat/consultar", json={"mensaje": "hola", "contexto": "dashboard"}).status_code == 200
+    assert estado["contados"] == []
+
+
+# ---------------------------------------------------------------------------
+# Las cuentas, solo a quien las puede ver (16/12/2026): además de ai.finanzas, facturacion.view o
+# facturacion.manage (los de GET /facturacion/cuentas y de la pantalla), como Lucía y el Diccionario
+# ---------------------------------------------------------------------------
+
+SOLO_IA = _usuario("ai.finanzas")
+QUE_VE = _usuario("ai.finanzas", "facturacion.view")
+
+
+def test_listar_cuentas_solo_a_quien_ve_las_cuentas(monkeypatch):
+    nombres = lambda u: [h["name"] for h in cf.herramientas_para(u)]  # noqa: E731
+    assert "listar_cuentas" not in nombres(SOLO_IA) and "listar_cuentas" not in nombres(None)
+    assert "listar_cuentas" in nombres(QUE_VE) and "listar_cuentas" in nombres(COMUN)
+    assert nombres(SOLO_IA) == ["consultar_dashboard", "buscar_movimientos", "buscar_canjes"]
+    assert cf.PERMISOS_CUENTAS == ("facturacion.view", "facturacion.manage")
+    # Aunque la pidiera igual, no lee nada.
+    leidas = []
+
+    async def cuentas_con_uso(_db):
+        leidas.append(1)
+        return {"cuentas": []}
+
+    monkeypatch.setattr(cf.cuentas_service, "cuentas_con_uso", cuentas_con_uso)
+    r = json.loads(asyncio.run(cf._ejecutar_tool(object(), "listar_cuentas", {}, SOLO_IA)))
+    assert "no ve las cuentas" in r["error"] and leidas == []
+
+
+def test_en_cuentas_sin_poder_verlas_no_hay_cuentas(cliente):
+    c, estado = cliente
+    estado["usuario"] = SOLO_IA
+    r = c.post("/facturacion/chat/consultar", json={"mensaje": "¿qué cuentas hay?", "contexto": "cuentas"})
+    assert r.status_code == 403 and "facturacion.view o facturacion.manage" in r.json()["detail"]
+    assert estado["llamadas"] == []
+    # En el dashboard, con ai.finanzas alcanza (como siempre).
+    assert c.post("/facturacion/chat/consultar", json={"mensaje": "¿saldo?", "contexto": "dashboard"}).status_code == 200
+    estado["usuario"] = QUE_VE
+    assert c.post("/facturacion/chat/consultar", json={"mensaje": "hola", "contexto": "cuentas"}).status_code == 200
+
+
+def test_el_chat_no_lee_las_cuentas_sin_el_permiso(monkeypatch):
+    _ClienteSimulado.pedidos = []
+    monkeypatch.setattr(cf.settings, "ANTHROPIC_API_KEY", "x")
+    monkeypatch.setattr(cf.anthropic, "AsyncAnthropic", _ClienteSimulado)
+    leidas = []
+
+    async def nada(*_a, **_k):
+        return ""
+
+    async def cuentas_con_uso(_db):
+        leidas.append(1)
+        return {"cuentas": []}
+
+    monkeypatch.setattr(cf, "log_ai_usage", nada)
+    monkeypatch.setattr(cf.agentes, "memoria", nada)
+    monkeypatch.setattr(cf.cuentas_service, "cuentas_con_uso", cuentas_con_uso)
+    asyncio.run(cf.consultar("hola", [], "cuentas", object(), 7, usuario=SOLO_IA))
+    primero = _ClienteSimulado.pedidos[0]
+    assert leidas == [] and "LAS CUENTAS AHORA (las de la pantalla" not in primero["system"]
+    assert "listar_cuentas" not in [h["name"] for h in primero["tools"]]

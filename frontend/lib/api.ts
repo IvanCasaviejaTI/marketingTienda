@@ -1393,7 +1393,9 @@ export const convertidorApi = {
 // No es una unión cerrada porque los mundos se crean desde la UI (ver
 // cenefa_destinos). Cada uno le dice a Lucía en qué pantalla está (ver
 // _CONTEXTOS en backend/app/services/cenefas/chat_cenefas.py).
-export type ContextoCenefas = "convertidor" | "diccionario" | (string & {});
+// Las pantallas del motor v2 (16/12/2026) también son de Lucía: cada una con su contexto.
+export type ContextoCenefas = "convertidor" | "diccionario" | "cenefas_v2" | "cenefas_v2_generar"
+  | "cenefas_v2_informe" | "cenefas_v2_jobs" | "cenefas_v2_conocimiento" | (string & {});
 
 /** La respuesta de un chat de la plataforma (Lucía en Cenefas, el de Finanzas). */
 export interface RespuestaDelChat {

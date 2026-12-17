@@ -246,7 +246,8 @@ def test_en_el_diccionario_busca_y_contesta(monkeypatch):
     assert json.loads(resultados[0]["content"]) == {"codigos_sin_descripcion": ["608094"]}
     assert resultados[0]["is_error"] is False
     assert cambios == [("lucia", "/materiales/diccionario")]    # la pizarra sabe de qué pantalla vino
-    assert usos == [(7, "tinin_cenefas"), (7, "tinin_cenefas")]   # la clave de siempre en ai_usage_logs
+    # Su propia clave en ai_usage_logs (16/12/2026: antes iba a «tinin_cenefas», la de Cenefas, sin tope).
+    assert usos == [(7, "lucia_diccionario"), (7, "lucia_diccionario")]
 
 
 # ---------------------------------------------------------------------------
@@ -265,11 +266,16 @@ def cliente(monkeypatch):
     from app.core.deps import get_current_user
     from app.core.rate_limit import limiter
 
-    estado = {"usuario": _usuario("ai.cenefas", "cenefas.diccionario"), "contextos": []}
+    estado = {"usuario": _usuario("ai.cenefas", "cenefas.diccionario"), "contextos": [], "usados": 0, "contados": []}
 
     class Base:
         async def commit(self):
             pass
+
+        async def scalar(self, consulta):
+            # El tope del día: cuántos pedidos a la IA hizo hoy con esa clave (ai_usage_service.usos_de_hoy).
+            estado["contados"].append(consulta.compile().params.get("feature_1"))
+            return estado["usados"]
 
     async def base():
         yield Base()
@@ -303,3 +309,91 @@ def test_sin_ai_cenefas_no_hay_lucia(cliente):
     estado["usuario"] = _usuario("cenefas.diccionario")
     r = c.post("/tools/cenefas/convertidor/chat/consultar", json={"mensaje": "hola", "contexto": "diccionario"})
     assert r.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Su clave en ai_usage_logs y su tope por día (16/12/2026): como los otros ayudantes
+# ---------------------------------------------------------------------------
+
+def test_cada_pantalla_nueva_anota_con_su_clave():
+    assert cc.feature("diccionario") == "lucia_diccionario"
+    for v2 in ("cenefas_v2", "cenefas_v2_generar", "cenefas_v2_informe", "cenefas_v2_jobs", "cenefas_v2_conocimiento"):
+        assert cc.feature(v2) == "lucia_cenefas_v2", v2
+    # Cenefas y el Convertidor, con la de siempre (el historial de consumo no se corta).
+    assert cc.feature("convertidor") == cc.feature("rompe_precios") == cc.feature(None) == "tinin_cenefas"
+
+
+def test_en_el_diccionario_tiene_tope_por_dia(cliente):
+    from app.api.routes import cenefas_convertidor as rutas
+
+    c, estado = cliente
+    estado["usados"] = rutas.LUCIA_POR_DIA
+    r = c.post("/tools/cenefas/convertidor/chat/consultar", json={"mensaje": "hola", "contexto": "diccionario"})
+    assert r.status_code == 429 and "Mañana seguimos" in r.json()["detail"]
+    assert estado["contextos"] == [] and estado["contados"] == ["lucia_diccionario"]
+    estado["usados"] = rutas.LUCIA_POR_DIA - 1
+    assert c.post("/tools/cenefas/convertidor/chat/consultar",
+                  json={"mensaje": "hola", "contexto": "diccionario"}).status_code == 200
+    # En Cenefas y el Convertidor no se cuenta nada (siguen como estaban).
+    estado["usados"], estado["contados"] = 10_000, []
+    assert c.post("/tools/cenefas/convertidor/chat/consultar",
+                  json={"mensaje": "hola", "contexto": "convertidor"}).status_code == 200
+    assert estado["contados"] == []
+
+
+def test_en_el_diccionario_pide_tambien_el_permiso_del_diccionario(cliente):
+    c, estado = cliente
+    estado["usuario"] = _usuario("ai.cenefas", "cenefas.view")
+    r = c.post("/tools/cenefas/convertidor/chat/consultar", json={"mensaje": "hola", "contexto": "diccionario"})
+    assert r.status_code == 403 and "cenefas.diccionario" in r.json()["detail"]
+    # Con el del Convertidor alcanza (los mismos que las rutas GET del Diccionario).
+    estado["usuario"] = _usuario("ai.cenefas", "cenefas.convertidor.view")
+    assert c.post("/tools/cenefas/convertidor/chat/consultar",
+                  json={"mensaje": "hola", "contexto": "diccionario"}).status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Lucía en el motor v2 de cenefas (16/12/2026): el editor, generar, el informe, las corridas y lo aprendido
+# ---------------------------------------------------------------------------
+
+V2 = {"cenefas_v2": ("/materiales/cenefas/v2", "el editor de plantillas", "cenefas.edit"),
+      "cenefas_v2_generar": ("/materiales/cenefas/v2/generar", "Generar cenefas", "cenefas.generate"),
+      "cenefas_v2_informe": ("/materiales/cenefas/v2/informe", "Informe de producción", "cenefas.view"),
+      "cenefas_v2_jobs": ("/materiales/cenefas/v2/jobs", "Historial de generaciones", "cenefas.view"),
+      "cenefas_v2_conocimiento": ("/materiales/cenefas/v2/conocimiento", "Lo que aprendió Lucía", "cenefas.view")}
+
+
+def test_en_el_motor_v2_sabe_en_que_pantalla_esta():
+    for contexto, (ruta, nombre, permiso) in V2.items():
+        linea = cc._contexto_line(contexto)
+        assert f"({ruta})" in linea and nombre in linea, contexto
+        assert "mundo" not in linea, contexto            # antes: «generando cenefas del mundo cenefas v2 …»
+        assert cc.pantalla(contexto) == ruta              # un pedido de cambio dice de qué pantalla vino
+        assert cc.PROPIAS[contexto].permisos == (permiso,), contexto
+    # Las mismas pantallas que ponen a Lucía en el front, cada una con su contexto.
+    from pathlib import Path
+
+    front = Path(__file__).resolve().parents[2] / "frontend" / "app" / "(dashboard)"
+    for contexto, (ruta, _n, _p) in V2.items():
+        pagina = (front / ruta.lstrip("/") / "page.tsx").read_text(encoding="utf-8")
+        assert f'<LuciaEnCenefas contexto="{contexto}"' in pagina, ruta
+
+
+def test_en_el_motor_v2_pide_el_permiso_de_cada_pantalla(cliente):
+    c, estado = cliente
+    estado["usuario"] = _usuario("ai.cenefas", "cenefas.view")
+    for contexto in ("cenefas_v2_informe", "cenefas_v2_jobs", "cenefas_v2_conocimiento"):
+        assert c.post("/tools/cenefas/convertidor/chat/consultar",
+                      json={"mensaje": "¿qué es esto?", "contexto": contexto}).status_code == 200, contexto
+    # El editor pide cenefas.edit y generar, cenefas.generate (los de sus rutas): sin ellos, 403.
+    for contexto, permiso in (("cenefas_v2", "cenefas.edit"), ("cenefas_v2_generar", "cenefas.generate")):
+        r = c.post("/tools/cenefas/convertidor/chat/consultar", json={"mensaje": "hola", "contexto": contexto})
+        assert r.status_code == 403 and permiso in r.json()["detail"], contexto
+    assert estado["contextos"] == ["cenefas_v2_informe", "cenefas_v2_jobs", "cenefas_v2_conocimiento"]
+    # Y el tope, compartido entre las cinco.
+    from app.api.routes import cenefas_convertidor as rutas
+
+    estado["usuario"], estado["usados"], estado["contados"] = _usuario("ai.cenefas", "cenefas.edit"), rutas.LUCIA_POR_DIA, []
+    assert c.post("/tools/cenefas/convertidor/chat/consultar",
+                  json={"mensaje": "hola", "contexto": "cenefas_v2"}).status_code == 429
+    assert estado["contados"] == ["lucia_cenefas_v2"]

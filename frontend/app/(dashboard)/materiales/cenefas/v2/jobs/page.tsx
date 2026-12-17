@@ -10,6 +10,9 @@ import {
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
+import LuciaEnCenefas from "@/components/cenefas/LuciaEnCenefas";
+import { hasPermission } from "@/lib/permissions";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 const STATUS_CONFIG = {
   pending: { label: "En espera",   color: "text-slate-400",   bg: "bg-slate-100",   icon: <Clock      size={12} /> },
@@ -38,6 +41,8 @@ const ISSUE_TYPE_LABELS: Record<string, string> = {
 
 export default function JobsPage() {
   const allowed = useSuperuserGuard();
+  // Lucía (16/12/2026: «el asistente de cada uno debe ser el que tiene la tarea»), con ai.cenefas.
+  const { user } = useCurrentUser();
   const [jobs,     setJobs]     = useState<CenefaJob[]>([]);
   const [loading,  setLoading]  = useState(true);
   const [downloading, setDownloading] = useState<string | null>(null);
@@ -293,6 +298,8 @@ export default function JobsPage() {
       </div>
 
       <a ref={dlRef} className="hidden" />
+      {/* Lucía, la de Cenefas (16/12/2026): con ai.cenefas, el permiso que pide su chat. */}
+      {hasPermission(user, "ai.cenefas") && <LuciaEnCenefas contexto="cenefas_v2_jobs" />}
     </div>
   );
 }

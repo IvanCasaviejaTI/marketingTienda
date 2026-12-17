@@ -52,8 +52,10 @@ export default function ValentinaEnFinanzas({ contexto }: ValentinaEnFinanzasPro
       const { data } = await finanzasApi.consultar(texto, historial, contexto);
       setMessages((prev) => [...prev, { role: "bot", text: data.respuesta, usage: data.usage }]);
     } catch (err: unknown) {
-      const status = (err as { response?: { status?: number } })?.response?.status;
-      const text = status === 503 ? t("valentinaFinanzas.notConfigured") : t("valentinaFinanzas.genericError");
+      const r = (err as { response?: { status?: number; data?: { detail?: string } } })?.response;
+      // El tope del día (429) y el permiso de ver las cuentas (403) los explica el servidor.
+      const text = r?.status === 503 ? t("valentinaFinanzas.notConfigured")
+        : (r?.status === 429 || r?.status === 403) && r.data?.detail ? r.data.detail : t("valentinaFinanzas.genericError");
       setMessages((prev) => [...prev, { role: "bot", text }]);
     } finally {
       setLoading(false);

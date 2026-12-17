@@ -19,6 +19,10 @@ class AIUsageLog(Base):
     # "debate" | "don_tino_home" | "don_tino_precios" | "escuadron" (antes "clara") | ...
     # "don_tino_precios", "facturacion_dogti" y "facturacion_extraccion" son de Valentina
     # (Precios y Finanzas): las claves son de antes de ella y quedan así por el histórico.
+    # Los chats de cada pantalla que se sumaron desde el 15/12/2026 llevan la suya, con su
+    # tope por persona por día: "lucia_diccionario", "lucia_cenefas_v2", "valentina_cuentas",
+    # "precios_valentina_listas", "precios_valentina_productos_ti", "mi_competencia_valentina",
+    # "clientes_vip_valentina" y "rrss_ramiro" (los nombres, en AiUsageTab.tsx).
     feature: Mapped[str] = mapped_column(String(50), nullable=False)
     provider: Mapped[str] = mapped_column(String(20), nullable=False)  # "anthropic" | "openai" | "groq"
     model: Mapped[str] = mapped_column(String(100), nullable=False)

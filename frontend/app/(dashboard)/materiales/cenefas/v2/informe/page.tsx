@@ -6,6 +6,9 @@ import { toast } from "sonner";
 import { cenefasV2Api, type CenefaInforme } from "@/lib/api";
 import { useSuperuserGuard } from "@/hooks/useSuperuserGuard";
 import { preguntar } from "@/store/preguntas";
+import LuciaEnCenefas from "@/components/cenefas/LuciaEnCenefas";
+import { hasPermission } from "@/lib/permissions";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 // Informe de produccion de cenefas.
 //
@@ -37,6 +40,8 @@ function nombreDeMes(ym: string) {
 
 export default function InformePage() {
   const allowed = useSuperuserGuard();
+  // Lucía (16/12/2026: «el asistente de cada uno debe ser el que tiene la tarea»), con ai.cenefas.
+  const { user } = useCurrentUser();
   const [data, setData] = useState<CenefaInforme | null>(null);
   const [cargando, setCargando] = useState(true);
   const [bajando, setBajando] = useState(false);
@@ -576,6 +581,8 @@ export default function InformePage() {
           </p>
         </>
       )}
+      {/* Lucía, la de Cenefas (16/12/2026): con ai.cenefas, el permiso que pide su chat. */}
+      {hasPermission(user, "ai.cenefas") && <LuciaEnCenefas contexto="cenefas_v2_informe" />}
     </div>
   );
 }

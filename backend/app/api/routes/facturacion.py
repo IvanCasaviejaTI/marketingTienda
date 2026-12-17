@@ -251,10 +251,17 @@ class ChatFinanzasRequest(BaseModel):
     historial: list[HistorialDelChatItem] = []
 
 
+# Lo que puede hablar cada persona por día con Valentina en Cuentas (su clave propia,
+# chat_finanzas.FEATURES), como Ramiro en RRSS y Valentina en Clientes VIP: cuenta
+# los pedidos a la IA (una pregunta usa de 1 a 4). El dashboard sigue como estaba.
+VALENTINA_EN_CUENTAS_POR_DIA = 80
+
+
 # El chat de Valentina en Finanzas. «/dogti/consultar» es la ruta de antes de
 # Valentina: queda mientras el front publicado la siga usando (lib/api.ts).
 # Está en el dashboard y en Cuentas (contexto «cuentas», 15/12/2026): ahí no
-# hace falta el resumen del dashboard, lee las cuentas (ver chat_finanzas.py).
+# hace falta el resumen del dashboard, lee las cuentas (ver chat_finanzas.py),
+# y además de ai.finanzas pide poder ver las cuentas (PERMISOS_CUENTAS).
 @router.post("/chat/consultar")
 @router.post("/dogti/consultar", include_in_schema=False)
 @limiter.limit("15/minute")
@@ -264,6 +271,18 @@ async def chat_consultar(
     current_user: User = Depends(require_permission("ai.finanzas")),
     db: AsyncSession = Depends(get_db),
 ):
+    from datetime import datetime, time as hora  # noqa: PLC0415
+
+    from app.core.alcance import URUGUAY, hoy_en_uruguay  # noqa: PLC0415
+    from app.services.ai_usage_service import usos_de_hoy  # noqa: PLC0415
+
+    if payload.contexto == "cuentas":
+        if not chat_finanzas.puede_ver_cuentas(current_user):
+            raise HTTPException(status_code=403,
+                                detail=f"Permiso requerido: {' o '.join(chat_finanzas.PERMISOS_CUENTAS)}")
+        desde = datetime.combine(hoy_en_uruguay(), hora.min, tzinfo=URUGUAY)
+        if await usos_de_hoy(db, current_user.id, chat_finanzas.feature("cuentas"), desde) >= VALENTINA_EN_CUENTAS_POR_DIA:
+            raise HTTPException(status_code=429, detail="Por hoy ya hablamos un montón. Mañana seguimos.")
     try:
         resumen = (None if payload.contexto == "cuentas"
                    else await documentos_service.obtener_dashboard(db, limit=1, offset=0))

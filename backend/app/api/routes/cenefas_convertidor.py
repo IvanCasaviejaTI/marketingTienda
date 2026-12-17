@@ -634,6 +634,12 @@ class ConsultaALucia(BaseModel):
     filas: list[dict] = Field(default_factory=list, max_length=200)
 
 
+# Lo que puede hablar cada persona por día con Lucía en las pantallas que tienen su propia clave (el Diccionario
+# y las del motor v2: chat_cenefas.PROPIAS), como Ramiro en RRSS y Valentina en Clientes VIP: cuenta los pedidos
+# a la IA (una pregunta usa de 1 a 4). Cenefas y el Convertidor siguen como estaban.
+LUCIA_POR_DIA = 80
+
+
 @router.post("/chat/consultar")
 @limiter.limit("15/minute")
 async def consultar_a_lucia(
@@ -642,12 +648,26 @@ async def consultar_a_lucia(
     current_user: User = Depends(require_permission("ai.cenefas")),
     db: AsyncSession = Depends(get_db),
 ):
-    """El chat de Lucía en Cenefas y el Convertidor — guía sobre templates,
-    destinos y el flujo de generación, y puede guardar una descripción en el
-    catálogo compartido si se lo piden explícitamente. No dispara generación de
-    cenefas (ver chat_cenefas.py)."""
+    """El chat de Lucía en Cenefas, el Convertidor, el Diccionario y el motor v2
+    — guía sobre templates, destinos y el flujo de generación, y puede guardar
+    una descripción en el catálogo compartido si se lo piden explícitamente. No
+    dispara generación de cenefas (ver chat_cenefas.py)."""
+    from datetime import datetime, time as hora  # noqa: PLC0415
+
+    from app.core.alcance import URUGUAY, hoy_en_uruguay  # noqa: PLC0415
+    from app.core.externos import puede_alguno  # noqa: PLC0415
+    from app.services.ai_usage_service import usos_de_hoy  # noqa: PLC0415
+
+    propia = chat_cenefas.PROPIAS.get(payload.contexto or "")
+    # En una pantalla suya con permiso propio, también el de la pantalla: el botón sale solo ahí.
+    if propia and not puede_alguno(current_user, propia.permisos):
+        raise HTTPException(status_code=403, detail=f"Permiso requerido: {' o '.join(propia.permisos)}")
     if not settings.ANTHROPIC_API_KEY:
         raise HTTPException(status_code=503, detail="El asistente no está configurado en este ambiente")
+    if propia:
+        desde = datetime.combine(hoy_en_uruguay(), hora.min, tzinfo=URUGUAY)
+        if await usos_de_hoy(db, current_user.id, propia.feature, desde) >= LUCIA_POR_DIA:
+            raise HTTPException(status_code=429, detail="Por hoy ya hablamos un montón. Mañana seguimos.")
 
     try:
         result = await chat_cenefas.consultar(
