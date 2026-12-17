@@ -22,14 +22,16 @@ búsqueda de la pantalla, la filtra y guarda la conversación. Esta no guarda na
 """
 from __future__ import annotations
 
+import heapq
 import json
 import logging
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 
 import anthropic
-from sqlalchemy import and_, exists, func, select
+from sqlalchemy import Integer, and_, bindparam, exists, func, select
+from sqlalchemy.dialects.postgresql import ARRAY
 
 from app.core.alcance import hoy_en_uruguay
 from app.core.config import settings
@@ -74,6 +76,18 @@ MAX_CATALOGO = 15        # productos del catálogo por búsqueda
 MAX_A_LA_VISTA = 15      # productos del catálogo que se ven en la pantalla, de entrada
 DIAS_DE_CAMBIOS = 7      # «¿qué cambió?» sin decir desde cuándo
 TOPE_EN_VIVO = 40.0      # segundos de la búsqueda en vivo (la pantalla espera hasta 2 minutos)
+
+# Lo que se lee de cada producto: nunca la fila entera. Un producto de una lista tiene 22 columnas (la url, el
+# término de búsqueda, la foto, el código de barras…) y acá se usan pocas. Con la «Piloto relacionados» (32.740
+# productos), «¿qué bajó esta semana?» los leía todos con select(WatchlistItem): ~32 mil objetos, unos 60 MB y
+# 1,5 s de CPU en una PC de la oficina; en Render (512 MB, CPU chica) el servidor dejaba de contestar unos 15 s.
+# Ahora, como listas_livianas.cambios_desde, se piden solo las columnas que se usan.
+DE_UN_PRODUCTO = (WatchlistItem.id, WatchlistItem.relacion_id, WatchlistItem.tienda, WatchlistItem.nombre,
+                  WatchlistItem.sucursal_nombre, WatchlistItem.precio_actual, WatchlistItem.moneda,
+                  WatchlistItem.ultimo_chequeo, WatchlistItem.coincidencia, WatchlistItem.como)   # item_resumido
+SI_CAMBIO = (WatchlistItem.id, WatchlistItem.precio_actual, WatchlistItem.moneda)               # cambio_desde
+DE_UN_CAMBIO = (WatchlistItem.id, WatchlistItem.watchlist_id, WatchlistItem.tienda, WatchlistItem.nombre,
+                WatchlistItem.sucursal_nombre, WatchlistItem.precio_actual, WatchlistItem.moneda)   # un_cambio
 
 PESTANAS = {"mias": "Mis listas", "compartidas": "Compartidas conmigo", "relacionadas": "Relacionadas",
             "finalizadas": "Finalizadas"}
@@ -358,15 +372,29 @@ def _accesibles(user_id: int):
 
 
 async def _listas(db, user_id: int) -> list[dict]:
-    """Las listas de la persona, sin sus productos, las más viejas primero (como la pantalla)."""
+    """Las listas de la persona, sin sus productos, las más viejas primero (como la pantalla). Solo lo de su
+    encabezado: no la fila entera (las sucursales de referencia de cada una no se usan acá)."""
     from app.services import listas_livianas
 
     filas = (await db.execute(
-        select(Watchlist, User.full_name).join(User, User.id == Watchlist.user_id)
-        .where(_accesibles(user_id)).order_by(Watchlist.created_at)
+        select(Watchlist.id, Watchlist.user_id, Watchlist.nombre, Watchlist.tipo, Watchlist.estado,
+               Watchlist.fecha_fin, User.full_name)
+        .join(User, User.id == Watchlist.user_id).where(_accesibles(user_id)).order_by(Watchlist.created_at)
     )).all()
-    resumen = await listas_livianas.resumen(db, [l.id for l, _ in filas])
-    return [lista_resumida(l, dueno, l.user_id == user_id, resumen.get(l.id, {})) for l, dueno in filas]
+    resumen = await listas_livianas.resumen(db, [f.id for f in filas])
+    return [lista_resumida(f, f.full_name, f.user_id == user_id, resumen.get(f.id, {})) for f in filas]
+
+
+async def _activas(db, user_id: int, lista_id: int | None = None) -> dict[int, str]:
+    """Las listas activas de la persona (propias o compartidas) con su nombre, las más viejas primero: lo único
+    que hace falta para contar los cambios (sin los conteos de cada una que arma _listas)."""
+    condiciones = [_accesibles(user_id), Watchlist.estado == "activa"]
+    if lista_id is not None:
+        condiciones.append(Watchlist.id == lista_id)
+    filas = (await db.execute(
+        select(Watchlist.id, Watchlist.nombre).where(*condiciones).order_by(Watchlist.created_at)
+    )).all()
+    return {i: _corto(nombre, 120) for i, nombre in filas}
 
 
 async def _lista(db, lista_id: int, user_id: int):
@@ -396,9 +424,9 @@ async def ver_lista(db, user_id: int, lista_id, buscar: str = "") -> dict:
         ids, total, _ = await lista_por_paginas.ids_de_la_pagina(db, lista.id, user_id, vista, 1, MAX_RELACIONES)
         relaciones = await lista_por_paginas.relaciones_por_id(db, ids)
         items = (await db.execute(
-            select(WatchlistItem).where(WatchlistItem.watchlist_id == lista.id, WatchlistItem.relacion_id.in_(ids))
+            select(*DE_UN_PRODUCTO).where(WatchlistItem.watchlist_id == lista.id, WatchlistItem.relacion_id.in_(ids))
             .order_by(WatchlistItem.id)
-        )).scalars().all() if ids else []
+        )).all() if ids else []
         antes = await relacionados.precios_anteriores(db, [it.id for it in items])
         por_relacion: dict[int, list[dict]] = defaultdict(list)
         for it in items:
@@ -411,8 +439,8 @@ async def ver_lista(db, user_id: int, lista_id, buscar: str = "") -> dict:
         condiciones.append(and_(*[func.strpos(WatchlistItem.busqueda, p) > 0 for p in palabras]))
     total = await db.scalar(select(func.count()).select_from(WatchlistItem).where(*condiciones))
     items = (await db.execute(
-        select(WatchlistItem).where(*condiciones).order_by(WatchlistItem.id).limit(MAX_PRODUCTOS)
-    )).scalars().all()
+        select(*DE_UN_PRODUCTO).where(*condiciones).order_by(WatchlistItem.id).limit(MAX_PRODUCTOS)
+    )).all()
     antes = await relacionados.precios_anteriores(db, [it.id for it in items])
     return {**encabezado, "productos_total": int(total or 0), "se_muestran": len(items),
             "productos": [item_resumido(it, antes.get(it.id)) for it in items]}
@@ -427,48 +455,71 @@ def desde_cuando(texto, hoy: date) -> date:
         return hoy - timedelta(days=DIAS_DE_CAMBIOS)
 
 
+def sentido(precio_actual: float, moneda: str | None, anterior: tuple) -> str:
+    """«bajó», «subió» o «cambió de moneda» (ahí no se comparan los números). `anterior`: (precio y moneda de
+    antes, desde cuándo rige el de ahora), de relacionados.ultimos_dos_precios. Pura."""
+    precio_antes, moneda_antes, _ = anterior
+    if moneda_antes != moneda:
+        return "cambió de moneda"
+    return "bajó" if precio_actual < precio_antes else "subió"
+
+
 def un_cambio(item, anterior: tuple, lista: str | None) -> dict:
-    """Un cambio de precio de un producto: `anterior` es (precio y moneda de antes, desde cuándo rige el de
-    ahora), de relacionados.ultimos_dos_precios. Pura."""
+    """Un cambio de precio de un producto (`item`: lo de DE_UN_CAMBIO). Pura."""
     precio_antes, moneda_antes, rige = anterior
-    if moneda_antes != item.moneda:
-        sentido = "cambió de moneda"
-    else:
-        sentido = "bajó" if item.precio_actual < precio_antes else "subió"
     d = {"lista": lista, "cadena": item.tienda, "nombre": _corto(item.nombre, 140), "antes": precio_antes,
          "moneda_antes": moneda_antes, "ahora": item.precio_actual, "moneda": item.moneda, "el": _dia(rige),
-         "sentido": sentido}
+         "sentido": sentido(item.precio_actual, item.moneda, anterior)}
     if getattr(item, "sucursal_nombre", None):
         d["sucursal"] = item.sucursal_nombre
     return d
 
 
+def _entre(columna, ids):
+    """`columna IN (SELECT unnest(ids))`: miles de números en un solo parámetro (como
+    carga_de_relaciones._entre; uno por número pasaría el tope de 32.767 de Postgres)."""
+    return columna.in_(select(func.unnest(bindparam(None, list(ids), type_=ARRAY(Integer)))))
+
+
 async def cambios_de_precio(db, user_id: int, desde: date, lista_id: int | None = None) -> dict:
     """Lo que cambió de precio desde ese día (de Uruguay) en las listas activas de la persona, como lo cuenta
-    listas_livianas.cambios_desde (sin mirar sus campanitas: acá se pregunta por todo lo que cambió)."""
+    listas_livianas.cambios_desde (sin mirar sus campanitas: acá se pregunta por todo lo que cambió), lo más
+    nuevo primero.
+
+    Liviano aunque la lista sea enorme (la «Piloto relacionados», 32.740 productos): de cada producto que
+    pudo cambiar se leen solo el precio y la moneda de hoy (SI_CAMBIO), y el nombre, la cadena y la sucursal
+    solo de los MAX_CAMBIOS que se muestran (DE_UN_CAMBIO). Nunca la fila entera."""
     from app.services import listas_livianas, relacionados
 
-    listas = [l for l in await _listas(db, user_id) if l["estado"] == "activa"
-              and (lista_id is None or l["id"] == lista_id)]
-    if lista_id is not None and not listas:
+    activas = await _activas(db, user_id, lista_id)
+    if lista_id is not None and not activas:
         return {"error": "Esa lista no está entre las activas de quien te escribe."}
-    if not listas:
-        return {"desde": desde.isoformat(), "total": 0, "cambios": []}
-    nombres = {l["id"]: l["nombre"] for l in listas}
+    nada = {"desde": desde.isoformat(), "total": 0, "bajaron": 0, "subieron": 0, "cambios": []}
+    if not activas:
+        return nada
     inicio = listas_livianas.inicio_del_dia(desde)
     H = WatchlistPrecioHistorial
     recientes = (select(H.watchlist_item_id).join(WatchlistItem, WatchlistItem.id == H.watchlist_item_id)
-                 .where(WatchlistItem.watchlist_id.in_(list(nombres)), H.checked_at >= inicio))
+                 .where(WatchlistItem.watchlist_id.in_(list(activas)), H.checked_at >= inicio))
     anteriores = await relacionados.ultimos_dos_precios(db, WatchlistItem.id.in_(recientes))
-    if not anteriores:
-        return {"desde": desde.isoformat(), "total": 0, "cambios": []}
-    items = (await db.execute(select(WatchlistItem).where(WatchlistItem.id.in_(recientes)))).scalars().all()
-    cambios = [un_cambio(it, anteriores[it.id], nombres.get(it.watchlist_id)) for it in items
-               if listas_livianas.cambio_desde(it.precio_actual, it.moneda, anteriores.get(it.id), inicio)]
-    cambios.sort(key=lambda c: (c["el"] or "", c["nombre"]), reverse=True)
-    return {"desde": desde.isoformat(), "total": len(cambios),
-            "bajaron": sum(c["sentido"] == "bajó" for c in cambios),
-            "subieron": sum(c["sentido"] == "subió" for c in cambios), "cambios": cambios[:MAX_CAMBIOS]}
+    # Solo pudo cambiar desde ese día lo que tiene un precio de antes y uno que rige desde entonces: lo demás ni se
+    # lee (en una lista recién relacionada, casi todo tiene un solo precio).
+    pudieron = [i for i, (_p, _m, rige) in anteriores.items() if rige is not None and rige >= inicio]
+    if not pudieron:
+        return nada
+    filas = (await db.execute(select(*SI_CAMBIO).where(_entre(WatchlistItem.id, pudieron)))).all()
+    cambiaron = [(i, precio, moneda) for i, precio, moneda in filas
+                 if listas_livianas.cambio_desde(precio, moneda, anteriores[i], inicio)]
+    cuantos = Counter(sentido(precio, moneda, anteriores[i]) for i, precio, moneda in cambiaron)
+    # Lo más nuevo primero: desde cuándo rige el precio de hoy (y, si es el mismo momento, el producto más nuevo).
+    primeros = heapq.nlargest(MAX_CAMBIOS, (i for i, _p, _m in cambiaron), key=lambda i: (anteriores[i][2], i))
+    detalle = {f.id: f for f in (await db.execute(
+        select(*DE_UN_CAMBIO).where(WatchlistItem.id.in_(primeros))
+    )).all()} if primeros else {}
+    return {"desde": desde.isoformat(), "total": len(cambiaron), "bajaron": cuantos["bajó"],
+            "subieron": cuantos["subió"],
+            "cambios": [un_cambio(detalle[i], anteriores[i], activas.get(detalle[i].watchlist_id))
+                        for i in primeros if i in detalle]}
 
 
 async def buscar_en_tienda(texto: str) -> dict:
