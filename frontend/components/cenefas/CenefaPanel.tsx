@@ -158,7 +158,9 @@ export default function CenefaPanel({ category, categoryLabel, excelInicial }: C
   }
 
   return (
-    <div className="grid grid-cols-2 gap-6 items-start">
+    // Una columna hasta lg: en el celular las dos columnas dejaban el campo de
+    // vigencia sin ancho al lado de «Guardar para la próxima» (17/12/2026).
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
       {/* Izquierda: cada Excel con sus plantillas */}
       <div className="flex flex-col gap-5">
         <div className="card p-6 space-y-4">

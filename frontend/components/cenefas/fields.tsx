@@ -150,7 +150,7 @@ export function ComboField({
           <button
             type="button"
             onClick={handleSaveCurrent}
-            className="shrink-0 px-2.5 text-xs rounded-lg border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 transition-colors"
+            className="shrink-0 px-2.5 text-xs rounded-lg border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/40 dark:text-brand-300 dark:hover:bg-brand-900/40 transition-colors"
           >
             {/* Guardar es solo para tenerla a mano la próxima vez: lo escrito
                 se usa igual aunque no se guarde (H-115). */}
