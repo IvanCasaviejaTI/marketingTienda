@@ -1,5 +1,5 @@
 empezo=2026-12-17T05:00Z
-latido=2026-12-17T05:06Z
-trabajado_min=6
+latido=2026-12-17T05:11Z
+trabajado_min=11
 quien=sofia
-haciendo=Preparando el recorrido de los jueves: materiales, precios y cenefas
+haciendo=Recorriendo materiales, precios y cenefas
