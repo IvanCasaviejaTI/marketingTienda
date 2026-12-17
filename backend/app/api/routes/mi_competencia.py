@@ -321,7 +321,7 @@ async def perfiles(
 # mi_competencia.view (routes/admin.PERMISOS_DE_COMERCIAL) y Valentina es la que les cuenta las campañas (como
 # Ramiro en RRSS con rrss.view y Valentina en Clientes VIP con clientes_vip.view, que tampoco piden uno de IA).
 # Como la página la abren todos los comerciales, el tope por persona y por día es más bajo que el de los otros
-# ayudantes: 30 pedidos a la IA (una pregunta usa de 1 a vc.MAX_VUELTAS, 4), contra 80 en las demás pantallas.
+# ayudantes: 30 pedidos a la IA (una pregunta usa de 1 a vc.MAX_VUELTAS, 4), contra 80 en los demás ayudantes que tienen tope.
 VALENTINA_POR_DIA = 30
 
 

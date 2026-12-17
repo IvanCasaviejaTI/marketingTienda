@@ -72,7 +72,7 @@ ALL_PERMISSIONS: dict[str, str] = {
     # DogTi; ver app/services/agentes.py).
     "ai.don_tino":             "Usar el chat de Don Tino, la guía general de la plataforma",
     "ai.precios":              "Usar a Valentina en Precios — consultas, filtro, gemelos y reportes de precios con IA",
-    "ai.cenefas":              "Usar a Lucía en Cenefas y el Convertidor — descripciones y columnas con IA",
+    "ai.cenefas":              "Usar a Lucía en Cenefas, el Convertidor, el Diccionario y el motor v2 — descripciones y columnas con IA",
     "ai.triada":               "Usar La Triada — debate y análisis automático de campañas",
     "ai.finanzas":             "Usar a Valentina en Finanzas — lectura de facturas PDF con IA y chat sobre el presupuesto",
     # La oficina del Escuadrón Lechuza (14/12/2026; antes «ai.clara», la 0112
