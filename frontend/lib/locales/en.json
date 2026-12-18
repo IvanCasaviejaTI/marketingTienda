@@ -97,19 +97,19 @@
     "tooManyAttempts": "Too many attempts from this connection. Wait a minute and try again.",
     "serverDown": "Can't reach the server. Try again in a moment.",
     "forgotPassword": "Forgot your password?",
-    "tagline": "Marketing, pricing intelligence and creative — all in one place.",
-    "taglineSub": "Analyze campaigns with AI, compare competitor prices live, and generate price tags in seconds.",
+    "tagline": "Calendar, requests and deliveries in one place.",
+    "taglineSub": "Plan each world's actions, ask agencies for the pieces and approve them without leaving.",
     "mascotName": "Don Tino",
     "mascotGreeting": "Hi! I'm Don Tino",
     "features": {
-      "realtime": "Cross-platform analytics",
-      "realtimeDesc": "Meta, Google, TikTok, DV360 and GA4 unified",
-      "ai": "AI Analysis",
-      "aiDesc": "Claude turns your data into decisions",
-      "precios": "Live pricing",
-      "preciosDesc": "Real-time comparison across 10+ retail chains",
-      "cenefas": "AI-generated price tags",
-      "cenefasDesc": "Generate price tags in seconds"
+      "calendario": "Actions calendar",
+      "calendarioDesc": "What goes out, when and in which world",
+      "entregas": "Tasks and deliveries",
+      "entregasDesc": "Ask agencies for pieces and approve them",
+      "precios": "Competitor prices",
+      "preciosDesc": "Compare prices across other chains",
+      "cenefas": "Price tags for stores",
+      "cenefasDesc": "Make the price tags for each store"
     }
   },
   "forgotPassword": {

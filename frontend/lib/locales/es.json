@@ -97,19 +97,19 @@
     "tooManyAttempts": "Demasiados intentos seguidos desde esta conexión. Esperá un minuto y probá de nuevo.",
     "serverDown": "No hay conexión con el servidor. Probá de nuevo en un momento.",
     "forgotPassword": "¿Olvidaste tu contraseña?",
-    "tagline": "Marketing, precios y creatividad en un solo lugar.",
-    "taglineSub": "Analizá campañas con IA, comparé precios de la competencia en vivo y generá cenefas en segundos.",
+    "tagline": "Calendario, pedidos y entregas en un solo lugar.",
+    "taglineSub": "Armá las acciones de cada mundo, pedile las piezas a las agencias y aprobalas sin salir de acá.",
     "mascotName": "Don Tino",
     "mascotGreeting": "¡Hola! Soy Don Tino",
     "features": {
-      "realtime": "Analytics multiplataforma",
-      "realtimeDesc": "Meta, Google, TikTok, DV360 y GA4 unificados",
-      "ai": "Análisis con IA",
-      "aiDesc": "Claude convierte tus datos en decisiones",
-      "precios": "Precios en vivo",
-      "preciosDesc": "Comparación en tiempo real en más de 10 cadenas",
-      "cenefas": "Cenefas con IA",
-      "cenefasDesc": "Generá carteles de precio en segundos"
+      "calendario": "Calendario de acciones",
+      "calendarioDesc": "Qué sale, cuándo y en qué mundo",
+      "entregas": "Tareas y entregas",
+      "entregasDesc": "Pedí piezas a las agencias y aprobalas",
+      "precios": "Precios de la competencia",
+      "preciosDesc": "Compará precios de otras cadenas",
+      "cenefas": "Cenefas para los locales",
+      "cenefasDesc": "Armá los carteles de precio de cada local"
     }
   },
   "forgotPassword": {

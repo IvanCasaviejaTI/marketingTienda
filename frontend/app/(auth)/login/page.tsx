@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { authApi } from "@/lib/api";
 import { toast } from "sonner";
 import Link from "next/link";
-import { Eye, EyeOff, Loader2, BarChart3, Brain, Tag, Presentation } from "lucide-react";
+import { Eye, EyeOff, Loader2, BarChart3, CalendarDays, ListChecks, Tag, Presentation } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { usePaginaLista } from "@/hooks/usePaginaLista";
 import { RobotMascot, RobotMini } from "@/components/RobotMascot";
@@ -26,11 +26,13 @@ export default function LoginPage() {
   // de direcciones (H-141, 04/12/2026). Por las dudas, el form va por POST.
   const listo = usePaginaLista();
 
+  // Lo que la gente hace de verdad acá, con los mismos íconos del menú
+  // (H-014: antes prometía analytics de Meta y Google que nadie usa al entrar).
   const features = [
-    { icon: BarChart3,   label: t("login.features.realtime"), desc: t("login.features.realtimeDesc") },
-    { icon: Brain,       label: t("login.features.ai"),       desc: t("login.features.aiDesc") },
-    { icon: Tag,         label: t("login.features.precios"),  desc: t("login.features.preciosDesc") },
-    { icon: Presentation,label: t("login.features.cenefas"),  desc: t("login.features.cenefasDesc") },
+    { icon: CalendarDays, label: t("login.features.calendario"), desc: t("login.features.calendarioDesc") },
+    { icon: ListChecks,   label: t("login.features.entregas"),   desc: t("login.features.entregasDesc") },
+    { icon: Tag,          label: t("login.features.precios"),    desc: t("login.features.preciosDesc") },
+    { icon: Presentation, label: t("login.features.cenefas"),    desc: t("login.features.cenefasDesc") },
   ];
 
   async function handleLogin(e: React.FormEvent<HTMLFormElement>) {
@@ -122,7 +124,7 @@ export default function LoginPage() {
           <h1 className="text-4xl font-bold text-white leading-tight mb-4">
             {t("login.tagline")}
           </h1>
-          <p className="text-slate-400 text-base leading-relaxed max-w-sm">
+          <p className="text-slate-300 text-base leading-relaxed max-w-sm">
             {t("login.taglineSub")}
           </p>
         </div>
@@ -134,7 +136,7 @@ export default function LoginPage() {
                 <Icon size={16} className="text-brand-400" />
               </div>
               <p className="text-white text-sm font-semibold mb-0.5">{label}</p>
-              <p className="text-slate-500 text-xs leading-snug">{desc}</p>
+              <p className="text-slate-300 text-sm leading-snug">{desc}</p>
             </div>
           ))}
         </div>
@@ -205,18 +207,20 @@ export default function LoginPage() {
               </p>
             )}
 
+            {/* Quien no puede entrar busca esto primero (H-173): se lee y se
+                toca fácil, subrayado para que no dependa solo del color. */}
             <div className="text-center pt-1">
               <Link
                 href="/forgot-password"
-                className="text-xs text-slate-400 hover:text-brand-600 transition-colors"
+                className="inline-block py-2 text-sm font-medium text-brand-600 underline underline-offset-2 hover:text-brand-700 dark:text-brand-300 dark:hover:text-brand-200 transition-colors"
               >
                 {t("login.forgotPassword")}
               </Link>
             </div>
           </form>
 
-          <p className="text-center text-xs text-slate-400 dark:text-slate-500 mt-8">
-            Marketing Intelligence Platform · {new Date().getFullYear()}
+          <p className="text-center text-xs text-slate-600 dark:text-slate-400 mt-8">
+            Core Tienda · {new Date().getFullYear()}
           </p>
         </div>
       </div>
