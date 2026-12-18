@@ -1,0 +1,5 @@
+empezo=2026-12-18T05:00Z
+latido=2026-12-18T05:01Z
+trabajado_min=0
+quien=sofia
+haciendo=Preparando la plataforma para el recorrido
