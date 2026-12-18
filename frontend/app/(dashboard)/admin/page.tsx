@@ -1397,7 +1397,9 @@ export default function AdminPage() {
               </p>
             )}
             {usuariosVisibles.map((u) => (
-              <div key={u.id} className={`flex items-center gap-4 px-5 py-3 ${elegidas.has(u.id) ? "bg-rose-50/60 dark:bg-rose-500/[.06]" : ""}`}>
+              // En el celular, las acciones bajan a otro renglón (18/12/2026:
+              // con cinco botones el nombre quedaba en una letra).
+              <div key={u.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 sm:flex-nowrap ${elegidas.has(u.id) ? "bg-rose-50/60 dark:bg-rose-500/[.06]" : ""}`}>
                 {seleccionables.length > 0 && (
                   seleccionable(u, yo?.id) ? (
                     <input
@@ -1418,7 +1420,7 @@ export default function AdminPage() {
                   {u.full_name.charAt(0).toUpperCase()}
                 </div>
 
-                <div className="flex-1 min-w-0">
+                <div className="min-w-0 flex-1 basis-48 sm:basis-auto">
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">{u.full_name}</p>
                     {u.role_name && (
