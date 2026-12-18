@@ -1955,6 +1955,8 @@
       "tambienMiro": "It also checked {{lista}}.",
       "noMira": "It doesn't check anything that isn't an image or a PDF: {{lista}}.",
       "noVino": "Not in this delivery:",
+      "vinieronAntes": "Already sent earlier:",
+      "fueraDeMedida": "Wrong size:",
       "vinieronTodas": "All the pieces in the request came.",
       "verTodas": "See all ({{n}})",
       "verMenos": "See less",

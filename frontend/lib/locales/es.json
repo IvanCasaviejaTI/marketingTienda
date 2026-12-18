@@ -2042,6 +2042,8 @@
       "tambienMiro": "También miró {{lista}}.",
       "noMira": "No mira lo que no es imagen ni PDF: {{lista}}.",
       "noVino": "No vino en este envío:",
+      "vinieronAntes": "Ya vinieron antes:",
+      "fueraDeMedida": "Fuera de medida:",
       "vinieronTodas": "Vinieron todas las piezas del pedido.",
       "verTodas": "Ver todas ({{n}})",
       "verMenos": "Ver menos",

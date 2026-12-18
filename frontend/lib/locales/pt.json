@@ -1955,6 +1955,8 @@
       "tambienMiro": "Também olhou {{lista}}.",
       "noMira": "Não olha o que não é imagem nem PDF: {{lista}}.",
       "noVino": "Não veio neste envio:",
+      "vinieronAntes": "Já vieram antes:",
+      "fueraDeMedida": "Fora de medida:",
       "vinieronTodas": "Vieram todas as peças do pedido.",
       "verTodas": "Ver todas ({{n}})",
       "verMenos": "Ver menos",

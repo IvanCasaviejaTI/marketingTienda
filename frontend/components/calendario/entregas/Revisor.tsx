@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ExternalLink, ListChecks, Trash2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ExternalLink, ListChecks, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { entregasApi } from '@/lib/api'
 import { conQueComparar, mismaMedida, type Eleccion } from '@/lib/calendario/comparar'
@@ -11,7 +11,9 @@ import {
   nombreDeFase, preguntarSinAbrir, textoDeAprobar, versionConLoPedido,
   type DetalleEntregas, type Marca, type TipoDecision, type Version,
 } from '@/lib/calendario/entregas'
-import { listaParaElRevisor, piezasDelEnvio, type Hallazgo } from '@/lib/calendario/para-revisar'
+import {
+  faltanEnLaFase, fueraDeMedida, listaParaElRevisor, piezasDelEnvio, type Hallazgo,
+} from '@/lib/calendario/para-revisar'
 import { rotuloDeArchivo } from '@/lib/calendario/nombres'
 import {
   marcaDesdeObservacion, textoConArchivo, tieneLugar, type ObservacionIA, type RevisionIA,
@@ -335,8 +337,13 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
   const respaldoDe = detalle.puedo.comoRespaldo ? detalle.resumen.aprobadorDeTurno : null
   // Lo que no vino en este envío: un dato, no una alarma.
   const piezas = piezasDelEnvio(version.faltan, version.porQueFaltan, detalle.tarea.piezas?.length ?? 0)
+  // Lo que falta mirando los envíos anteriores de la fase (H-142, 18/12/2026:
+  // preguntaba por los Header que ya habían llegado en el envío de antes).
+  const enLaFase = faltanEnLaFase(detalle.fases, version)
+  // Lo que vino fuera de medida (H-163): el dato que la agencia ya veía.
+  const fuera = fueraDeMedida(version.archivos, version.imagenes)
   // Lo que falta, para la pregunta antes de aprobar (H-023).
-  const faltanSiAprueba = faltanAlAprobar('aprobada', version.faltan)
+  const faltanSiAprueba = faltanAlAprobar('aprobada', enLaFase?.faltan)
   // El botón grande (25/11/2026): Avanzar, salvo que ya estén todas las piezas.
   const grande = botonGrandeAlRevisar(
     detalle.tarea.piezas?.length ?? 0, version.imagenes.length, version.faltan, detalle.limites.imagenes,
@@ -478,7 +485,7 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
       setSinAbrirPara(decision)
       return
     }
-    if (faltanAlAprobar(decision, version.faltan)) {
+    if (faltanAlAprobar(decision, enLaFase?.faltan)) {
       setConfirmandoAprobar(true)
       return
     }
@@ -620,6 +627,13 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
             {/* La imagen que se mira, por su nombre (02/12/2026). */}
             {rotulo && (
               <p className={`break-words text-sm font-semibold ${TEXTO}`} title={archivoActivo?.original}>{rotulo}</p>
+            )}
+            {/* Si no es de ninguna medida del pedido (H-163), como lo ve la agencia al mandar. */}
+            {archivoActivo?.coincide === false && (
+              <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                {t('calendario.entrega.noCoincide')}
+              </p>
             )}
             {(version.comentario || version.link) && (
               <p className="mt-1 whitespace-pre-line break-words text-sm text-slate-300">
@@ -794,7 +808,7 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
             />
 
             {/* Lo que no vino en este envío: un dato, sin alarma. */}
-            <PiezasQueNoVinieron piezas={piezas} quien={quienLoMando} />
+            <PiezasQueNoVinieron piezas={piezas} quien={quienLoMando} vinieronAntes={enLaFase?.vinieronAntes} fueraDeMedida={fuera} />
 
             {/* Marcas que ya trae este mismo envío: solo pasa con envíos de
                 antes del 19/11/2026, cuando un aprobador de la cadena podía
