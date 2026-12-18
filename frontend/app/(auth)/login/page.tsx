@@ -70,6 +70,10 @@ export default function LoginPage() {
           duration: 10_000,
           action: { label: t("login.forgotPassword"), onClick: () => router.push("/forgot-password") },
         });
+      } else if (estado === 403) {
+        // Solo con la clave correcta (H-049): la cuenta existe y está
+        // desactivada. Pedir otra clave no sirve: sin «¿Olvidaste…?».
+        toast.error(t("login.accountDisabled"), { duration: 10_000 });
       } else if (estado === 429) {
         toast.error(t("login.tooManyAttempts"));
       } else {
