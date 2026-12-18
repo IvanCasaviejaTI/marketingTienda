@@ -1,5 +1,5 @@
 empezo=2026-12-18T05:00Z
-latido=2026-12-18T05:05Z
-trabajado_min=5
-quien=sofia
-haciendo=Recorriendo la plataforma: administración, perfil, ayuda y Don Tino
+latido=2026-12-18T05:18Z
+trabajado_min=18
+quien=lucia
+haciendo=Preparando los datos de la prueba a ciegas
