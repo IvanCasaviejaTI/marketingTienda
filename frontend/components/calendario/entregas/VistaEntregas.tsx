@@ -1318,7 +1318,8 @@ function Archivos({ detalle, onRecargar }: { detalle: DetalleEntregas; onRecarga
         // imágenes). Lo mandado está en el Historial, si ya hay envíos.
         <p className={`px-4 py-4 text-sm ${TEXTO_SUAVE}`}>
           Tienda no adjuntó archivos a este pedido.
-          {detalle.fases.some(f => f.versiones.length > 0) && ' Lo que mandaron está en «Historial».'} ({AYUDA}.)
+          {detalle.fases.some(f => f.versiones.length > 0) && ' Lo que mandaron está en «Historial».'}
+          <span className="mt-1 block">{AYUDA}.</span>
         </p>
       )}
       {avisos.length > 0 && (

@@ -677,8 +677,8 @@ Acá se escriben sin el prefijo.
     texto del servidor (`pedidoDesdeTexto`), no un párrafo con todo y el CTA como si fuera una pieza.
   - 2) **«Archivos del pedido»** (clip; hasta el 18/12/2026, «Archivos»), con la cantidad y
     **«Adjuntar»** a la derecha para quien puede: cada archivo con «Bajar» y, quien puede, el tacho.
-    Vacío: "Tienda no adjuntó archivos a este pedido. Lo que mandaron está en «Historial». (Excel,
-    CSV…)" (la segunda frase, solo si ya hay envíos; H-176). A la agencia, sin archivos, no le aparece.
+    Vacío: "Tienda no adjuntó archivos a este pedido. Lo que mandaron está en «Historial»." (la segunda
+    frase, solo si ya hay envíos; H-176) y abajo "Excel, CSV, PDF… por tarea.". A la agencia, sin archivos, no le aparece.
   - 3) **«Lo que sigue»** (círculo con punto): "Volvió con cambios" (rojo, si volvió), el **próximo
     paso**, sin números ("Te toca: mandar a aprobar", "Te toca: corregir y volver a mandar", "Te dieron
     el OK: mandá lo que falta", "Te toca: revisar lo que mandó Publicis", "Le toca a Lucía: revisar lo que
@@ -838,7 +838,8 @@ Acá se escriben sin el prefijo.
     una»). Mientras mira: "La IA está mirando lo que mandaron…". Un solo descargo al pie.
   - "No vino en este envío: …" (o "Vinieron todas las piezas del pedido."), como dato, sin alarma.
     Abajo (18/12/2026): "Ya vinieron antes: Header (web), Header (mobile)" (lo que no está en este
-    envío pero llegó en otro de la fase sin marca pendiente; H-142) y "Fuera de medida: Banners
+    envío pero llegó en otro de la fase sin marca pendiente; un envío al que le pidieron cambios solo
+    con un comentario, sin marcas, no cuenta; H-142) y "Fuera de medida: Banners
     1000x500 (imagen 3)" (H-163). La pregunta al aprobar ("Faltan 2 piezas… ¿Aprobar igual?") cuenta
     solo lo que no llegó en ningún envío de la fase (`faltanEnLaFase`, `lib/calendario/para-revisar.ts`);
     el servidor y la IA siguen mirando el envío solo. Arriba, bajo el nombre de la imagen, la pastilla
