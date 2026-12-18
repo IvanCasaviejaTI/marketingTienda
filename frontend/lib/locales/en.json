@@ -132,10 +132,12 @@
     "save": "Save password",
     "saving": "Saving...",
     "mismatch": "Passwords do not match",
-    "invalidLink": "The recovery link is invalid. Please request a new one.",
     "successTitle": "Password updated",
     "successSub": "Your password was changed successfully. Redirecting to login...",
-    "errorToast": "Invalid or expired token"
+    "errorToast": "Invalid or expired token",
+    "expiredTitle": "This link no longer works",
+    "expiredText": "Links last a short time and work only once. Ask for another one and check your email.",
+    "askAnother": "Ask for another link"
   },
   "changePassword": {
     "currentPassword": "Current password",

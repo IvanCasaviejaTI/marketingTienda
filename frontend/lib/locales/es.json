@@ -132,10 +132,12 @@
     "save": "Guardar contraseña",
     "saving": "Guardando...",
     "mismatch": "Las contraseñas no coinciden",
-    "invalidLink": "El link de recuperación es inválido. Solicitá uno nuevo.",
     "successTitle": "Contraseña actualizada",
     "successSub": "Tu contraseña fue cambiada correctamente. Redirigiendo al login...",
-    "errorToast": "Token inválido o expirado"
+    "errorToast": "Token inválido o expirado",
+    "expiredTitle": "Este link ya no sirve",
+    "expiredText": "Los links duran poco y sirven una sola vez. Pedí otro y revisá tu mail.",
+    "askAnother": "Pedir otro link"
   },
   "changePassword": {
     "currentPassword": "Contraseña actual",

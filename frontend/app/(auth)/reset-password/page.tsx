@@ -5,7 +5,7 @@ import Link from "next/link";
 import { authApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { toast } from "sonner";
-import { BarChart3, Loader2, Eye, EyeOff, CheckCircle2 } from "lucide-react";
+import { BarChart3, Loader2, Eye, EyeOff, CheckCircle2, ArrowLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { usePaginaLista } from "@/hooks/usePaginaLista";
 
@@ -21,6 +21,9 @@ function ResetForm() {
   const [loading, setLoading]   = useState(false);
   const [done, setDone]         = useState(false);
   const [error, setError]       = useState("");
+  // El link venció o ya se usó (H-174): en vez de «Token inválido» se le
+  // explica qué pasó y se le da el botón para pedir otro.
+  const [vencido, setVencido]   = useState(false);
   // Hasta que la página no terminó de cargar, el botón espera: si se envía
   // antes, el navegador manda el formulario solo, deja la clave en la barra
   // de direcciones y pierde el ?token= del link (H-141, 04/12/2026). Por las
@@ -40,6 +43,13 @@ function ResetForm() {
       setDone(true);
       setTimeout(() => router.push("/login"), 3000);
     } catch (err) {
+      // El único 400 de /auth/reset-password es «Token inválido o expirado»
+      // (la clave corta o larga da 422). Sin servidor o con un 5xx, el error de siempre.
+      const estado = (err as { response?: { status?: number } })?.response?.status;
+      if (estado === 400) {
+        setVencido(true);
+        return;
+      }
       const detail = extractErrorDetail(err, t("resetPassword.errorToast"));
       setError(detail);
       toast.error(detail);
@@ -48,14 +58,25 @@ function ResetForm() {
     }
   }
 
-  if (!token) {
+  // Sin token (el link llegó cortado) o vencido: la misma tarjeta, armada
+  // como la de «Olvidaste tu contraseña».
+  if (!token || vencido) {
     return (
-      <div className="text-center space-y-3">
-        <p className="text-sm text-red-500">{t("resetPassword.invalidLink")}</p>
-        <Link href="/forgot-password" className="text-sm text-brand-600 hover:text-brand-700 font-medium">
-          {t("forgotPassword.send")}
+      <>
+        <h2 className="text-2xl font-bold text-slate-900 mb-1">{t("resetPassword.expiredTitle")}</h2>
+        <p className="text-slate-600 text-sm mb-8">{t("resetPassword.expiredText")}</p>
+        <Link href="/forgot-password" className="btn-primary w-full">
+          {t("resetPassword.askAnother")}
         </Link>
-      </div>
+        <div className="text-center mt-6">
+          <Link
+            href="/login"
+            className="text-sm text-slate-500 hover:text-slate-700 inline-flex items-center gap-1 transition-colors"
+          >
+            <ArrowLeft size={14} /> {t("forgotPassword.backToLogin")}
+          </Link>
+        </div>
+      </>
     );
   }
 
