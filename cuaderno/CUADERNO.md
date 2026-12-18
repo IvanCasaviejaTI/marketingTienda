@@ -18,6 +18,8 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 
 ## En curso
 
+**Noche del 18/12** (rama `nocturno/2026-12-18`, propuesta de Sofía, las tres SIGUEN con Tomás; sin migraciones): 1) H-163 + H-142 + H-176: al revisar se ve qué falta y qué sobra (la pregunta al aprobar cuenta lo que vino en envíos anteriores de la fase; «Fuera de medida» en la revisión; «Archivos del pedido»); 2) H-049 + íconos de H-061 + H-011: dar de baja sin sorpresas (pregunta, aviso con Deshacer, palabras en la fila, «Tu cuenta está desactivada» solo con la clave correcta, nadie se desactiva a sí mismo); 3) H-173 + H-174 + login de H-014: la entrada ayuda a quien no puede entrar.
+
 **Puesta al día (18/12, Sofía, con `main` en 1fc36f9f):**
 - Desde e923446f entraron 18 commits, todos de día (GDU, Clientes VIP, Mi competencia, ayudantes, la oficina): **ningún PR nocturno**. **#223** (17/12) y **#198** (15/12) siguen abiertos esperando a Ivan: lo que tocan no se propone.
 - **Ningún hallazgo pasa a Hechos esta noche** (nada nuevo en `main` que toque lo anotado, y lo recorrido sigue igual).
