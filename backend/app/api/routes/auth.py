@@ -101,6 +101,12 @@ def _user_response(
     )
 
 
+# Solo a quien puso la clave correcta (H-049, 18/12/2026): antes una cuenta
+# desactivada leía «Email o contraseña incorrectos… se bloquea 15 minutos» y
+# la persona probaba claves y pedía otra sin entender. Con la clave mala, o
+# bloqueada, lee lo mismo que un mail que no existe: no delata la cuenta.
+_CUENTA_DESACTIVADA = "Tu cuenta está desactivada: hablá con quien administra Core Tienda."
+
 _LOGIN_FAIL_LIMIT = 5
 _LOGIN_LOCKOUT_MINUTES = 15
 # Contra esta se compara cuando el mail no existe, para tardar lo mismo.
@@ -116,7 +122,10 @@ async def login(payload: UserLogin, request: Request, response: Response, db: As
     request (uvicorn confía en ese header por default). Esto no depende de
     la IP en absoluto ni de que Redis esté arriba: a la cuenta objetivo se la
     protege igual, y queda visible/reseteable desde el panel de admin."""
-    result = await db.execute(select(User).where(User.email == payload.email, User.is_active == True))
+    # También las desactivadas: pasan por el mismo conteo, bloqueo y
+    # comparación que las activas (mismo tiempo, mismas respuestas), y recién
+    # con la clave correcta se les dice que están desactivadas (H-049).
+    result = await db.execute(select(User).where(User.email == payload.email))
     user = result.scalar_one_or_none()
 
     now = datetime.now(timezone.utc)
@@ -160,6 +169,16 @@ async def login(payload: UserLogin, request: Request, response: Response, db: As
             )
             await db.commit()
         raise HTTPException(status_code=401, detail=_CREDENCIALES_INVALIDAS)
+    if not user.is_active:
+        # Sin pase, sin cookies y sin «user.login»: no entró. El contador
+        # vuelve a 0, como con cualquier clave correcta.
+        await db.execute(
+            update(User).where(User.id == user.id)
+            .values(failed_login_attempts=0, locked_until=None)
+            .execution_options(synchronize_session=False)
+        )
+        await db.commit()
+        raise HTTPException(status_code=403, detail=_CUENTA_DESACTIVADA)
     await db.refresh(user)
 
     user.failed_login_attempts = 0
