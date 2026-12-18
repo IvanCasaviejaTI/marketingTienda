@@ -257,6 +257,18 @@ igual('con marcas y sin saber qué pieza es cada imagen: no cuenta', faltanEnLaF
   ['Header (web)', 'Header (mobile)'])
 igual('sin marcas, aunque no se sepa qué pieza es cada imagen: cuenta',
   faltanEnLaFase([fase([{ ...sinArchivos, marcas: [] }, segundo])], segundo)?.faltan, [])
+// ROTO de Ramiro (18/12): el equipo pidió rehacer el Header solo con un comentario, sin marcas.
+const cambio = (comentario: string | null, notaInterna: string | null = null) => ({
+  aprobador: 1, decididoPor: 1, orden: 1, decision: 'cambios' as const, comentario, notaInterna, fecha: null,
+})
+const soloComentario = { ...primero, marcas: [], decisiones: [cambio('El Header web está mal, rehacelo')] }
+igual('le pidieron cambios solo por escrito: ese envío no cuenta', faltanEnLaFase([fase([soloComentario, segundo])], segundo),
+  { faltan: ['Header (web)', 'Header (mobile)'], vinieronAntes: [] })
+igual('la nota interna sola no cuenta como pedido (la agencia no la ve)',
+  faltanEnLaFase([fase([{ ...soloComentario, decisiones: [cambio(null, 'ojo')] }, segundo])], segundo)?.faltan, [])
+igual('con marcas, el comentario no anula lo que dicen las marcas',
+  faltanEnLaFase([fase([{ ...primero, decisiones: [cambio('Sacá la 1000x500')] }, segundo])], segundo)?.faltan, [])
+
 // Si este envío no se midió, no se sabe: no se pregunta (como hasta hoy).
 igual('este envío sin medir: null', faltanEnLaFase([fase([primero, { ...segundo, faltan: null }])], { ...segundo, faltan: null }), null)
 igual('los nombres se comparan en una línea', faltanEnLaFase([fase([primero, segundo])], { ...segundo, faltan: ['Header  (web)', ' Header (mobile)'] }),

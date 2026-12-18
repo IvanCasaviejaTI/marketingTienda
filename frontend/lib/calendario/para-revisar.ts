@@ -321,7 +321,9 @@ export type FaltanEnLaFase = { faltan: string[]; vinieronAntes: string[] }
  * la tildaron tampoco trajo esa pieza (o no se midió). Si a ese envío le
  * pidieron cambios con marcas y no se sabe de qué pieza es la imagen marcada
  * (los envíos de antes del 02/12/2026 no tienen `archivos`), el envío no
- * cuenta: es mejor preguntar de más que aprobar algo que falta. Lo que lee el
+ * cuenta: es mejor preguntar de más que aprobar algo que falta. Tampoco
+ * cuenta si le pidieron cambios solo con un comentario, sin marcas: no se
+ * sabe de qué pieza habla. Lo que lee el
  * servidor (la IA y reglas.vinieron_todas) sigue mirando el envío solo. Pura.
  */
 export function faltanEnLaFase(fases: readonly FaseDetalle[], version: Version): FaltanEnLaFase | null {
@@ -335,6 +337,10 @@ export function faltanEnLaFase(fases: readonly FaseDetalle[], version: Version):
   const vinieron = new Set<string>()
   for (const envio of anteriores) {
     if (envio.faltan == null) continue
+    // Le pidieron cambios solo por escrito («El Header web está mal,
+    // rehacelo»): no se sabe a qué pieza va, así que ese envío no aporta nada
+    // (ROTO de Ramiro, 18/12/2026: aprobaba sin preguntar con el Header rechazado).
+    if (envio.marcas.length === 0 && pidieronCambiosPorEscrito(envio)) continue
     const piezaDe = piezasDeLasImagenes(envio.imagenes, envio.archivos ?? [])
     const pendientes = new Set<string>()
     let sinSaber = false
@@ -349,6 +355,12 @@ export function faltanEnLaFase(fases: readonly FaseDetalle[], version: Version):
     }
   }
   return { faltan: faltan.filter(p => !vinieron.has(p)), vinieronAntes: faltan.filter(p => vinieron.has(p)) }
+}
+
+/** Si a un envío le pidieron cambios con un comentario para quien lo hace
+ *  (la nota interna no cuenta: quien lo hace no la ve). */
+function pidieronCambiosPorEscrito(envio: Version): boolean {
+  return envio.decisiones.some(d => d.decision === 'cambios' && !!d.comentario?.trim())
 }
 
 /** Qué pieza del pedido es cada imagen de un envío: su nombre, o null si se
