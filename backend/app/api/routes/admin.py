@@ -1172,9 +1172,15 @@ async def toggle_active(
     user = result.scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    activar = bool(payload.get("is_active", True))
+    # Nadie se deja afuera a sí mismo (H-049, 18/12/2026): la pantalla no
+    # ofrece el botón en la fila propia, y acá se frena igual (antes que la
+    # regla entre administradores, para que el mensaje diga lo que pasa).
+    if not activar and user.id == current_user.id:
+        raise HTTPException(status_code=403, detail="No podés desactivar tu propia cuenta")
     await _check_not_protected_admin(current_user, user, db)
 
-    user.is_active = bool(payload.get("is_active", True))
+    user.is_active = activar
     db.add(user)
     db.add(AuditLog(
         user_id=current_user.id,

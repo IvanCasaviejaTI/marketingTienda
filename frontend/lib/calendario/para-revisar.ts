@@ -23,7 +23,8 @@
 // ---------------------------------------------------------------------------
 
 import type { ControlPrevio, EstadoDeControl, VeredictoIA } from './control-previo'
-import type { Marca } from './entregas'
+import type { ArchivoDeVersion, FaseDetalle, ImagenDeVersion, Marca, Version } from './entregas'
+import { rotuloDeArchivo } from './nombres'
 import { archivoDe, cambiosPorMarca, ordenarObservaciones, puntosParaMostrar, type RevisionIA } from './revision-ia'
 
 /** «corregir»: lo pedido no está, o un error seguro. «revisar»: no se sabe,
@@ -298,4 +299,100 @@ export function piezasDelEnvio(
   const nombres = [...new Set(faltan.map(enUnaLinea).filter(Boolean))]
   if (nombres.length === 0) return piezasPedidas > 0 ? { todas: true } : null
   return { todas: false, faltan: nombres, porQue: enUnaLinea(porQue) || null }
+}
+
+/** Lo que no vino en un envío, mirando toda la fase: `faltan`, lo que no llegó
+ *  en ningún envío (para la pregunta antes de aprobar); `vinieronAntes`, lo
+ *  que no está en este pero ya había llegado antes. */
+export type FaltanEnLaFase = { faltan: string[]; vinieronAntes: string[] }
+
+/**
+ * Lo que falta del pedido mirando los envíos anteriores de la misma fase, no
+ * solo este (H-142, 18/12/2026: la agencia mandó los Header y después el
+ * Carrito, y «Aprobar y terminar» preguntaba «Faltan 2 piezas: Header (web),
+ * Header (mobile)», que ya estaban). Null si no se sabe qué faltó en este
+ * envío (`faltan` sin medir): como hasta hoy, no se pregunta.
+ *
+ * Cuentan los mismos envíos que `versionConLoPedido`: de la misma fase, de
+ * antes y sin los que la agencia reemplazó antes de que los revisaran. Una
+ * pieza «vino» en uno de ellos si ese envío se midió (`faltan` no null), no
+ * está entre sus faltantes y no le quedó una marca pendiente encima. Una marca
+ * queda pendiente si nadie la tildó como corregida, o si el envío en el que
+ * la tildaron tampoco trajo esa pieza (o no se midió). Si a ese envío le
+ * pidieron cambios con marcas y no se sabe de qué pieza es la imagen marcada
+ * (los envíos de antes del 02/12/2026 no tienen `archivos`), el envío no
+ * cuenta: es mejor preguntar de más que aprobar algo que falta. Tampoco
+ * cuenta si le pidieron cambios solo con un comentario, sin marcas: no se
+ * sabe de qué pieza habla. Lo que lee el
+ * servidor (la IA y reglas.vinieron_todas) sigue mirando el envío solo. Pura.
+ */
+export function faltanEnLaFase(fases: readonly FaseDetalle[], version: Version): FaltanEnLaFase | null {
+  if (version.faltan == null) return null
+  const faltan = [...new Set(version.faltan.map(enUnaLinea).filter(Boolean))]
+  const fase = fases.find(f => f.id === version.faseId)
+  const anteriores = (fase?.versiones ?? []).filter(v => v.ronda < version.ronda && v.estado !== 'reemplazada')
+  const deLaFase = new Map((fase?.versiones ?? []).map(v => [v.id, v]))
+  const noTrajo = (v: Version | undefined, pieza: string): boolean =>
+    v?.faltan == null || v.faltan.some(f => enUnaLinea(f) === pieza)
+  const vinieron = new Set<string>()
+  for (const envio of anteriores) {
+    if (envio.faltan == null) continue
+    // Le pidieron cambios solo por escrito («El Header web está mal,
+    // rehacelo»): no se sabe a qué pieza va, así que ese envío no aporta nada
+    // (ROTO de Ramiro, 18/12/2026: aprobaba sin preguntar con el Header rechazado).
+    if (envio.marcas.length === 0 && pidieronCambiosPorEscrito(envio)) continue
+    const piezaDe = piezasDeLasImagenes(envio.imagenes, envio.archivos ?? [])
+    const pendientes = new Set<string>()
+    let sinSaber = false
+    for (const m of envio.marcas) {
+      const pieza = piezaDe.get(m.imagenId)
+      if (pieza === undefined) { sinSaber = true; break }
+      if (pieza && (!m.corregida || noTrajo(m.corregidaEn ? deLaFase.get(m.corregidaEn) : undefined, pieza))) pendientes.add(pieza)
+    }
+    if (sinSaber) continue
+    for (const p of faltan) {
+      if (!noTrajo(envio, p) && !pendientes.has(p)) vinieron.add(p)
+    }
+  }
+  return { faltan: faltan.filter(p => !vinieron.has(p)), vinieronAntes: faltan.filter(p => vinieron.has(p)) }
+}
+
+/** Si a un envío le pidieron cambios con un comentario para quien lo hace
+ *  (la nota interna no cuenta: quien lo hace no la ve). */
+function pidieronCambiosPorEscrito(envio: Version): boolean {
+  return envio.decisiones.some(d => d.decision === 'cambios' && !!d.comentario?.trim())
+}
+
+/** Qué pieza del pedido es cada imagen de un envío: su nombre, o null si se
+ *  sabe que no es ninguna (una medida que no se pidió). Sin entrada: no se
+ *  sabe (envío de antes del 02/12/2026, sin `archivos`). */
+function piezasDeLasImagenes(
+  imagenes: readonly ImagenDeVersion[], archivos: readonly ArchivoDeVersion[],
+): Map<string, string | null> {
+  const porId = new Map(archivos.map(a => [a.id, a]))
+  const piezas = new Map<string, string | null>()
+  for (const im of imagenes) {
+    const archivo = im.archivo ? porId.get(im.archivo) : undefined
+    if (archivo) piezas.set(im.id, enUnaLinea(archivo.pieza) || null)
+  }
+  return piezas
+}
+
+/** Un archivo del envío que no es de ninguna medida del pedido. `imagen`: su
+ *  número en el envío (el de la tira, «imagen 3»), si tiene imagen. */
+export type FueraDeMedida = { nombre: string; imagen: number | null }
+
+/**
+ * Lo que vino fuera de medida (H-163, 16/12/2026: la agencia ve «No es de
+ * ninguna medida del pedido» antes de mandar, pero quien revisa no se
+ * enteraba). Solo lo que se sabe que no coincide (`coincide` en false); sin
+ * medir (null, un PDF o un envío de antes) no dice nada. Pura.
+ */
+export function fueraDeMedida(
+  archivos: readonly ArchivoDeVersion[] | null | undefined, imagenes: readonly ImagenDeVersion[] = [],
+): FueraDeMedida[] {
+  return (archivos ?? []).filter(a => a.coincide === false).map(a => {
+    const i = imagenes.findIndex(im => im.archivo === a.id)
+    return { nombre: rotuloDeArchivo(a.nombre, a.sku), imagen: i === -1 ? null : i + 1 }
+  })
 }
