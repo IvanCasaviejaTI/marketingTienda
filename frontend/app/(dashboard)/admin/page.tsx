@@ -6,7 +6,7 @@ import { usePermissionGuard } from "@/hooks/usePermissionGuard";
 import { useCurrentUserStore } from "@/store/currentUser";
 import {
   Users, UserPlus, KeyRound, ShieldAlert, ShieldCheck,
-  Loader2, CheckCircle2, XCircle, ChevronDown,
+  Loader2, XCircle, ChevronDown, UserCheck, UserX,
   Plus, Trash2, Pencil, X, Shield, History, Cpu, Store, Building2, Bot, Dices, Copy, Binoculars,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -88,6 +88,9 @@ function MarcaComercial() {
 }
 
 /** La opción de la lista para agregar una agencia que todavía no existe. */
+/** Los botones de la fila de cada persona: el ícono y, desde lg, su palabra. */
+const BOTON_DE_FILA = "inline-flex items-center gap-1 rounded-lg p-1.5 text-xs font-medium transition-all lg:px-2";
+
 const AGENCIA_NUEVA = "__nueva__";
 
 /**
@@ -947,12 +950,37 @@ export default function AdminPage() {
     }
   }
 
-  async function handleToggleActive(user: AdminUser) {
+  async function cambiarActiva(user: AdminUser, activa: boolean): Promise<boolean> {
     try {
-      await api.patch(`/admin/users/${user.id}/activate`, { is_active: !user.is_active });
-      setUsers((prev) => prev.map((u) => u.id === user.id ? { ...u, is_active: !user.is_active } : u));
+      await api.patch(`/admin/users/${user.id}/activate`, { is_active: activa });
+      setUsers((prev) => prev.map((u) => u.id === user.id ? { ...u, is_active: activa } : u));
+      return true;
     } catch (err: any) {
       toast.error(err?.response?.data?.detail ?? t("admin.toggleActiveError"));
+      return false;
+    }
+  }
+
+  // Desactivar pregunta antes y avisa con «Deshacer» (H-049, 18/12/2026:
+  // Martina desactivó a Carla con un toque, sin pregunta ni aviso, y el
+  // ícono verde no decía qué hacía). Activar no pregunta: no deja a nadie afuera.
+  async function handleToggleActive(user: AdminUser) {
+    const quien = user.full_name || user.email;
+    const reactivar = async () => {
+      if (await cambiarActiva(user, true)) toast.success(t("admin.reactivated", { quien }));
+    };
+    if (!user.is_active) { await reactivar(); return; }
+    if (!(await preguntar({
+      texto: t("admin.deactivateAsk", { quien }),
+      detalle: t("admin.deactivateDetail"),
+      si: t("admin.rowDeactivate"),
+      peligro: true,
+    }))) return;
+    if (await cambiarActiva(user, false)) {
+      toast.success(t("admin.deactivated", { quien }), {
+        duration: 10_000,
+        action: { label: t("admin.undo"), onClick: () => void reactivar() },
+      });
     }
   }
 
@@ -1414,7 +1442,9 @@ export default function AdminPage() {
                       </span>
                     )}
                     {!u.is_active && (
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500">{t("admin.inactive")}</span>
+                      <span className="inline-flex items-center rounded-full bg-rose-50 px-1.5 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                        {t("admin.inactive")}
+                      </span>
                     )}
                   </div>
                   <p className="text-xs text-slate-400 dark:text-slate-500 truncate">{u.email}</p>
@@ -1430,9 +1460,15 @@ export default function AdminPage() {
                   </p>
                 </div>
 
+                {/* Cada acción con su palabra desde la notebook grande (H-061,
+                    18/12/2026: eran cinco íconos sin nombre, y el de activar
+                    era un tilde verde que desactivaba). En el celular, el
+                    ícono con su aria-label. */}
                 <button onClick={() => setActivityUser(u)} title={t("admin.viewActivity")}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 transition-all shrink-0">
-                  <History size={15} />
+                  aria-label={`${t("admin.viewActivity")}: ${u.full_name || u.email}`}
+                  className={`${BOTON_DE_FILA} shrink-0 text-slate-500 hover:text-brand-600 hover:bg-brand-50 dark:text-slate-400`}>
+                  <History size={15} aria-hidden />
+                  <span className="hidden lg:inline">{t("admin.rowActivity")}</span>
                 </button>
 
                 {/* Role selector — el Super Admin no se reasigna desde acá, y
@@ -1456,29 +1492,39 @@ export default function AdminPage() {
                 )}
 
                 <button onClick={() => setEditingUser(u)} title={t("admin.editUser")}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 transition-all">
-                  <Pencil size={15} />
+                  aria-label={`${t("admin.editUser")}: ${u.full_name || u.email}`}
+                  className={`${BOTON_DE_FILA} text-slate-500 hover:text-brand-600 hover:bg-brand-50 dark:text-slate-400`}>
+                  <Pencil size={15} aria-hidden />
+                  <span className="hidden lg:inline">{t("admin.rowEdit")}</span>
                 </button>
 
                 <button onClick={() => handleResetPassword(u.id)} title={t("admin.resetPasswordTitle")}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-all">
-                  <KeyRound size={15} />
+                  aria-label={`${t("admin.resetPasswordTitle")}: ${u.full_name || u.email}`}
+                  className={`${BOTON_DE_FILA} text-slate-500 hover:text-amber-700 hover:bg-amber-50 dark:text-slate-400`}>
+                  <KeyRound size={15} aria-hidden />
+                  <span className="hidden lg:inline">{t("admin.rowPassword")}</span>
                 </button>
 
-                <button onClick={() => handleToggleActive(u)}
-                  title={u.is_active ? t("admin.deactivateUser") : t("admin.activateUser")}
-                  className={`p-1.5 rounded-lg transition-all ${
-                    u.is_active ? "text-emerald-500 hover:text-rose-500 hover:bg-rose-50" : "text-slate-300 hover:text-emerald-500 hover:bg-emerald-50"
-                  }`}>
-                  {u.is_active ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
-                </button>
+                {/* La propia no se desactiva (lo mismo exige el servidor). */}
+                {u.id !== yo?.id && (
+                  <button onClick={() => handleToggleActive(u)}
+                    title={u.is_active ? t("admin.deactivateUser") : t("admin.activateUser")}
+                    aria-label={`${u.is_active ? t("admin.deactivateUser") : t("admin.activateUser")}: ${u.full_name || u.email}`}
+                    className={`${BOTON_DE_FILA} ${
+                      u.is_active ? "text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-400" : "text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400"
+                    }`}>
+                    {u.is_active ? <UserX size={15} aria-hidden /> : <UserCheck size={15} aria-hidden />}
+                    <span className="hidden lg:inline">{u.is_active ? t("admin.rowDeactivate") : t("admin.rowActivate")}</span>
+                  </button>
+                )}
 
                 {/* Ni la propia ni la del Super Admin (lo mismo exige el servidor). */}
                 {!u.is_superuser && u.id !== yo?.id && (
                   <button onClick={() => handleDeleteUser(u)}
                     title="Eliminar la cuenta" aria-label={`Eliminar la cuenta de ${u.full_name || u.email}`}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-all">
-                    <Trash2 size={15} />
+                    className={`${BOTON_DE_FILA} text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-400`}>
+                    <Trash2 size={15} aria-hidden />
+                    <span className="hidden lg:inline">{t("admin.rowDelete")}</span>
                   </button>
                 )}
               </div>
