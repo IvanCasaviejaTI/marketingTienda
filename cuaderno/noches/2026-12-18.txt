@@ -1,5 +1,5 @@
 empezo=2026-12-18T05:00Z
-latido=2026-12-18T05:44Z
-trabajado_min=44
-quien=ramiro
-haciendo=Probando la mejora 1; Bruno programa la 2
+latido=2026-12-18T06:00Z
+trabajado_min=60
+quien=bruno
+haciendo=Programando la mejora 2 (dar de baja sin sorpresas) y el arreglo de la 1
