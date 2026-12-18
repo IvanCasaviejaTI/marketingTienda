@@ -97,6 +97,8 @@
     "tooManyAttempts": "Demasiados intentos seguidos desde esta conexión. Esperá un minuto y probá de nuevo.",
     "serverDown": "No hay conexión con el servidor. Probá de nuevo en un momento.",
     "forgotPassword": "¿Olvidaste tu contraseña?",
+    "showPassword": "Mostrar contraseña",
+    "hidePassword": "Ocultar contraseña",
     "tagline": "Calendario, pedidos y entregas en un solo lugar.",
     "taglineSub": "Armá las acciones de cada mundo, pedile las piezas a las agencias y aprobalas sin salir de acá.",
     "mascotName": "Don Tino",

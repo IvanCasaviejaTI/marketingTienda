@@ -97,6 +97,8 @@
     "tooManyAttempts": "Too many attempts from this connection. Wait a minute and try again.",
     "serverDown": "Can't reach the server. Try again in a moment.",
     "forgotPassword": "Forgot your password?",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "tagline": "Calendar, requests and deliveries in one place.",
     "taglineSub": "Plan each world's actions, ask agencies for the pieces and approve them without leaving.",
     "mascotName": "Don Tino",

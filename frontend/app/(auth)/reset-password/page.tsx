@@ -99,11 +99,12 @@ function ResetForm() {
 
       <form method="post" onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1.5">
+          <label htmlFor="clave-nueva" className="block text-sm font-medium text-slate-700 mb-1.5">
             {t("resetPassword.newPassword")}
           </label>
           <div className="relative">
             <input
+              id="clave-nueva"
               type={showPwd ? "text" : "password"}
               required
               autoFocus
@@ -115,6 +116,7 @@ function ResetForm() {
             <button
               type="button"
               onClick={() => setShowPwd(!showPwd)}
+              aria-label={showPwd ? t("login.hidePassword") : t("login.showPassword")}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
             >
               {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -124,10 +126,11 @@ function ResetForm() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1.5">
+          <label htmlFor="clave-repetida" className="block text-sm font-medium text-slate-700 mb-1.5">
             {t("resetPassword.confirmPassword")}
           </label>
           <input
+            id="clave-repetida"
             type={showPwd ? "text" : "password"}
             required
             value={confirm}

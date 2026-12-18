@@ -156,11 +156,12 @@ export default function LoginPage() {
 
           <form method="post" onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label htmlFor="login-email" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 {t("login.email")}
               </label>
               <input
                 type="text"
+                id="login-email"
                 name="email"
                 autoComplete="email"
                 required
@@ -172,12 +173,13 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label htmlFor="login-password" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 {t("login.password")}
               </label>
               <div className="relative">
                 <input
                   type={showPwd ? "text" : "password"}
+                  id="login-password"
                   name="password"
                   autoComplete="current-password"
                   required
@@ -189,6 +191,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPwd(!showPwd)}
+                  aria-label={showPwd ? t("login.hidePassword") : t("login.showPassword")}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                 >
                   {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
