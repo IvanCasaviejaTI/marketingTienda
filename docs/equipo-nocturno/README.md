@@ -121,7 +121,9 @@ minutos como mucho): mientras el latido tenga menos de 70 minutos y no haya
    de los pedidos, a la hora siguiente de aprobarlos; a la noche llegan los
    aprobados después de las 17 o los que el día no terminó (si el archivo
    tiene `en_construccion:` de hace menos de 3 horas, lo está haciendo el día:
-   no lo toques). El primero va esta noche, con su plan; el PR se titula
+   no lo toques; si dice `lo_construye: Claude con Ivan`, lo hace Ivan con
+   Claude: tampoco). Desde el 20/12/2026 también entran los que llegan por
+   mail (skill `correo-del-equipo`): se construyen igual. El primero va esta noche, con su plan; el PR se titula
    `🌙 Pedido #N: …` y al abrirlo se agrega `hecho: <fecha>` al archivo. Si no
    hay, sigue lo de siempre. Le pasás lo de Martina y
    Lucía. Lo suma al cuaderno, ordena y propone el trabajo de la noche (un

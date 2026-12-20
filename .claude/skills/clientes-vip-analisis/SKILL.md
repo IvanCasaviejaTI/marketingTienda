@@ -158,6 +158,19 @@ Para cada mail de `leer`:
    el diseño, las pruebas) lo responde el compañero que sabe, respondiendo un
    mail del Escuadrón. En Clientes VIP no consultás a compañeros: sos la
    especialista.
+   - **Un pedido de cambio en la plataforma** (que la pantalla de Clientes VIP
+     u otra muestre algo nuevo, se ordene distinto, sume un filtro o una
+     exportación; un rediseño): no lo contestes con «eso lo responde el
+     Escuadrón». Va a la pizarra de la oficina (Ivan, 20/12/2026: «si a
+     Valentina le llega algo así… lo sumen al tablero»): seguí el skill
+     `correo-del-equipo`, «Cuando alguien responde», punto 3, con
+     `--agente valentina` y `--casilla` tu casilla (CORREO_RESPONDER_A). En
+     la pizarra va lo que pide, **sin datos de clientes ni números del
+     informe**. Si en el mismo mail hay preguntas sobre los datos o tu
+     informe, contestalas vos como siempre, en la misma respuesta.
+   - **La respuesta a un plan** (`pedido_citado` trae el número): el punto 4
+     de ese mismo skill. La aprobación la pasás a la pizarra; no construís
+     nada vos.
 3. **Pensá antes de contestar.**
    - ¿Lo que dice es un dato, una opinión, una corrección o un pedido?
    - Verificalo con los datos (bajalos si hace falta) o con una búsqueda.
