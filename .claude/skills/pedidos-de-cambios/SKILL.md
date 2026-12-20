@@ -1,6 +1,6 @@
 ---
 name: pedidos-de-cambios
-description: Los pedidos de cambios que un admin le hace a un agente del Escuadrón en su chat de Core Tienda (queda en la pizarra de la oficina). Armar el plan con Sofía y Tomás, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide. Lo usan la rutina de los pedidos (cada hora de 8 a 17:55) y las de Valentina (8, 9 y 15).
+description: Los pedidos de cambios que un admin le hace a un agente del Escuadrón en su chat de Core Tienda o por mail (quedan en la pizarra de la oficina; los del mail siguen en su hilo). Armar el plan con Sofía y Tomás, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide. Lo usan la rutina de los pedidos (cada hora de 8 a 17:55) y las de Valentina (8, 9 y 15).
 ---
 
 # Los pedidos de cambios
@@ -17,6 +17,16 @@ tarea, `backend/app/services/ayudantes.py`):
 - Ramiro, en la Validación de Redes Sociales.
 
 Si lo que pide no se puede con lo que hay, el agente lo anota en la pizarra de la oficina como **pedido de cambio** y a Ivan le llega a la campanita.
+
+**También por mail** (Ivan, 20/12/2026: «si a Valentina le llega algo así, o a quien le llegue algo así, lo
+sumen al tablero… que evalúen, recomienden, planifiquen y esperen el ok de la persona… me lo mandan a mí
+para aprobar, aparece en la pizarra y por mail todo lo que hicieron, yo puedo aprobarlos por ambos medios»).
+La rutina del agente que recibió el mail lo anota con `pedidos.py anotar-de-correo` (skill
+`correo-del-equipo`, «Cuando alguien responde», punto 3): queda igual que los del chat, a nombre de quien
+escribió (tiene que ser admin), y además con el mail (`correo_id`) y la casilla que lo recibió
+(`correo_casilla`). Con eso, el plan se manda en ese mismo hilo (paso 2) y la respuesta de la persona
+(«me parece bien», o qué cambiaría) la lee la rutina de esa casilla y la pasa a la pizarra con
+`pedidos.py responder-por-correo`, igual que los botones.
 
 ## Quién los lleva
 
@@ -38,6 +48,10 @@ En este orden. Si `lista` no trae nada, terminá en segundos: no gastes.
 
 1. **El estado.** `python3 .claude/skills/pedidos-de-cambios/scripts/pedidos.py lista`. Primero que
    nada, lo que Ivan ya decidió (paso 6): es lo que él está esperando ver.
+   - **Los que construye Claude con Ivan.** Si `cuaderno/pedidos/N.md` dice `lo_construye: Claude con Ivan`,
+     ese pedido lo está construyendo Ivan con Claude, por su lado (el primero: el rediseño de Clientes VIP,
+     20/12/2026). No le armes plan, no lo construyas, no le cambies el estado ni lo vuelvas a «aprobado»:
+     solo hacé lo que Ivan decida en la pizarra (paso 6) y el paso 5. Lo mismo la noche.
 
 2. **«anotado»: armá el plan.**
    - Antes que nada, que se vea en la oficina: `pedidos.py contar sofia "Armando el plan del pedido #N" --minutos 30`.
@@ -55,6 +69,21 @@ En este orden. Si `lista` no trae nada, terminá en segundos: no gastes.
    - Sin datos de clientes y sin nombres.
    - Ponelo con `pedidos.py plan N --archivo plan.md`. A quien lo pidió le llega a la campanita (y al mail si lo tiene prendido) con «Me parece bien» y «Quiero cambiar algo».
    - Si no conviene hacerlo, explicalo en el plan igual: que lo decida la persona con Ivan.
+   - **Si el pedido llegó por mail** (`lista` trae `correo_id`): mandale el plan en ese mismo hilo, firmado
+     por Sofía. Es parte del aviso del plan, como la campanita (Ivan, 20/12/2026: «aparece en la pizarra y
+     por mail»): no es un mensaje aparte. La casilla del hilo es la del pedido (`correo_casilla`), no la de
+     esta rutina, así la respuesta le vuelve al agente que lo recibió:
+     ```bash
+     CORREO_RESPONDER_A=<correo_casilla del pedido> python3 .claude/skills/correo-del-equipo/scripts/correo.py \
+       responder --a <correo_id> --cuerpo $S/plan_mail.md --nombre Sofía --procesados $S/plan_mail_procesados.txt [--privado]
+     ```
+     (con las otras variables de correo de la rutina en el mismo comando; `--privado` si la pantalla es
+     `/clientes-vip`). `plan_mail.md` empieza con **«Plan del pedido #N · <título>»** en la primera línea (así
+     la rutina que lee la respuesta sabe de qué plan es), sigue con el plan tal cual y termina con:
+     «Para aprobarlo, respondé este mail con *Me parece bien*. Si querés cambiar algo, contestá qué. También
+     podés hacerlo en la pizarra de la oficina: https://core-tienda.vercel.app/escuadron?pedido=N. Lo que se
+     publica lo decide Ivan, después de verlo construido.» Si el mail no sale, el plan igual quedó en la
+     pizarra y en la campanita: no lo reintentes en loop.
 
 3. **«aprobado»: construilo ahora.** De a uno por vuelta, el más viejo primero.
    - Traé el cuaderno (skill `cuaderno-de-hallazgos`). Si `cuaderno/pedidos/N.md` tiene `en_construccion:`
@@ -157,6 +186,8 @@ Lo que se publica lo sigue decidiendo solo Ivan.
 
 ## Qué no hacer
 
-- No anotes pedidos acá: los anota el agente cuando un admin se lo pide en su chat. Los que llegan por mail siguen como siempre (`correo-del-equipo`).
-- No apruebes ningún plan vos: lo aprueba quien lo pidió (o un admin) en la plataforma.
+- No anotes pedidos acá: los anota el agente cuando un admin se lo pide en su chat, o la rutina que recibió
+  el mail (`correo-del-equipo`, «Cuando alguien responde», punto 3).
+- No apruebes ningún plan vos: lo aprueba quien lo pidió (o un admin), en la plataforma o contestando el
+  mail del plan (eso lo pasa a la pizarra la rutina de esa casilla, con `responder-por-correo`).
 - Nada de datos de clientes, nombres ni mails en el cuaderno ni en el PR.

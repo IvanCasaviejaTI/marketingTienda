@@ -18,6 +18,15 @@ el estado. Las credenciales las pone la rutina, no van en el repo.
     python3 pedidos.py decidido 12 --resultado hecha --estado hecho --nota "Publicado: ya está en la plataforma."
     python3 pedidos.py decidido 12 --resultado no_se_pudo --nota "No se publicó: hay pruebas en rojo."
 
+Los pedidos que llegan por mail (20/12/2026), con el id del mail que da `correo.py leer` y la casilla que
+lo recibió (CORREO_RESPONDER_A de la rutina):
+
+    python3 pedidos.py anotar-de-correo --agente valentina --de <mail de quien escribió> --titulo "..."
+        --archivo que_pide.md [--por-que "..."] [--pantalla /clientes-vip] --correo-id <id> --casilla <casilla>
+    python3 pedidos.py responder-por-correo 12 --de <mail de quien contestó> --ok
+    python3 pedidos.py responder-por-correo 12 --de <mail de quien contestó> --cambiar "También por categoría"
+    python3 pedidos.py vincular-correo 12 --correo-id <id> --casilla <casilla>   # ya estaba en la pizarra
+
 Sin dependencias: solo la biblioteca estándar.
 """
 from __future__ import annotations
@@ -108,6 +117,15 @@ def main(argv: list[str]) -> None:
     ct = sub.add_parser("contar"); ct.add_argument("agente", choices=AGENTES); ct.add_argument("que_hace")
     ct.add_argument("--minutos", type=int, default=60)
     ct.add_argument("--estado", choices=("trabajando", "buscando", "atento", "descansando"), default="trabajando")
+    ac = sub.add_parser("anotar-de-correo"); ac.add_argument("--agente", required=True, choices=AGENTES)
+    ac.add_argument("--de", required=True); ac.add_argument("--titulo", required=True)
+    g = ac.add_mutually_exclusive_group(required=True); g.add_argument("--texto"); g.add_argument("--archivo")
+    ac.add_argument("--por-que", default=""); ac.add_argument("--pantalla")
+    ac.add_argument("--correo-id", required=True); ac.add_argument("--casilla", required=True)
+    rc = sub.add_parser("responder-por-correo"); rc.add_argument("id", type=int); rc.add_argument("--de", required=True)
+    g = rc.add_mutually_exclusive_group(required=True); g.add_argument("--ok", action="store_true"); g.add_argument("--cambiar")
+    vc = sub.add_parser("vincular-correo"); vc.add_argument("id", type=int)
+    vc.add_argument("--correo-id", required=True); vc.add_argument("--casilla", required=True)
     args = p.parse_args(argv)
     _entrar()
     if args.orden == "lista":
@@ -117,7 +135,8 @@ def main(argv: list[str]) -> None:
         for x in pedidos:
             por_estado.setdefault(x["estado"], []).append(
                 {k: x.get(k) for k in ("id", "titulo", "detalle", "agente", "pantalla", "plan", "respuesta", "pr",
-                                       "decision", "decision_pendiente", "decision_nota")})
+                                       "decision", "decision_pendiente", "decision_nota", "creado",
+                                       "correo_id", "correo_casilla")})
         print(json.dumps(por_estado, ensure_ascii=False, indent=1))
     elif args.orden == "decisiones":
         # Lo que Ivan decidió con su botón (0117) y todavía no se hizo. Solo él puede decidir: la
@@ -135,6 +154,22 @@ def main(argv: list[str]) -> None:
     elif args.orden == "contar":
         print("Contado en la oficina." if contar(args.agente, args.que_hace, args.minutos, args.estado)
               else "No se pudo contar en la oficina (el trabajo sigue igual).")
+    elif args.orden == "anotar-de-correo":
+        texto = args.texto if args.texto is not None else Path(args.archivo).read_text(encoding="utf-8")
+        cuerpo = {"agente": args.agente, "de": args.de, "titulo": args.titulo, "que_pide": texto.strip()[:2000],
+                  "por_que": args.por_que, "pantalla": args.pantalla, "correo_id": args.correo_id,
+                  "casilla": args.casilla}
+        r = _pedir("POST", "/escuadron/pizarra/pedidos-por-correo", cuerpo)
+        print(json.dumps({"id": r.get("id"), "nuevo": r.get("nuevo"), "estado": r.get("estado"),
+                          "titulo": r.get("titulo")}, ensure_ascii=False))
+    elif args.orden == "responder-por-correo":
+        cuerpo = {"de": args.de, "ok": bool(args.ok), "comentario": (args.cambiar or "").strip()[:1000]}
+        r = _pedir("POST", f"/escuadron/pizarra/{args.id}/respuesta-por-correo", cuerpo)
+        print(f"Pedido {r.get('id')}: {r.get('estado')}.")
+    elif args.orden == "vincular-correo":
+        r = _pedir("PATCH", f"/escuadron/pizarra/{args.id}", {"correo_id": args.correo_id,
+                                                             "correo_casilla": args.casilla})
+        print(f"Pedido {r.get('id')}: ahora sigue en el hilo de ese mail.")
     elif args.orden == "plan":
         texto = args.texto if args.texto is not None else Path(args.archivo).read_text(encoding="utf-8")
         r = _pedir("PATCH", f"/escuadron/pizarra/{args.id}", {"plan": texto.strip(), "estado": "plan_listo"})

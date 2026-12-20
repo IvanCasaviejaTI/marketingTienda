@@ -243,6 +243,18 @@ def _pr_citado(texto: str, asunto: str) -> int | None:
     return prs[0] if len(prs) == 1 else None
 
 
+# El mail del plan de un pedido de cambio empieza con «Plan del pedido #N» (skill pedidos-de-cambios,
+# 20/12/2026) y viene citado en la respuesta de quien lo pidió.
+_PEDIDO = re.compile(r"[Pp]lan del pedido #(\d+)")
+
+
+def _pedido_citado(texto: str, asunto: str) -> int | None:
+    """El pedido de cambio cuyo plan contestan («me parece bien», o qué cambiarían). Si en el hilo se nombran
+    planes de dos pedidos distintos, None: un OK no se aplica a un plan adivinado (como `_pr_citado`)."""
+    vistos = {int(m.group(1)) for m in _PEDIDO.finditer(f"{asunto}\n{texto}")}
+    return vistos.pop() if len(vistos) == 1 else None
+
+
 def _direccion(valor: str) -> str:
     """La dirección de «Nombre <a@b>» o «a@b», en minúsculas. Vacía si no hay
     exactamente una, o si el nombre visible trae una dirección o «<» «>»: así
@@ -312,6 +324,7 @@ def detalle(id_: str) -> dict:
         "en_respuesta_a": h.get("in-reply-to", ""),
         "pr_citado": _pr_citado(d.get("text") or "", d.get("subject") or ""),
         "prs_citados": _prs_citados(d.get("text") or "", d.get("subject") or ""),
+        "pedido_citado": _pedido_citado(d.get("text") or "", d.get("subject") or ""),
         "texto_nuevo": texto_nuevo(d.get("text") or ""),
         "responde_a": responde_a(d.get("text") or ""),
         "verificado": verificado,

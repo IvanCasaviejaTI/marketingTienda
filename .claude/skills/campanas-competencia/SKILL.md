@@ -365,6 +365,13 @@ Para cada mail:
      Ivan). Si no cierra, decí por qué, con el dato.
    - Si piden algo nuevo (otra cadena, otro banco), decí si se puede y qué
      haría falta; no prometas cambios del programa.
+   - Si piden un **cambio en la plataforma** (que Mi competencia o el mail
+     muestren algo nuevo, un filtro, otra forma de verlo), va a la pizarra
+     de la oficina (Ivan, 20/12/2026: «si a Valentina le llega algo así… lo
+     sumen al tablero»): skill `correo-del-equipo`, «Cuando alguien
+     responde», punto 3, con `--agente valentina` y `--casilla` la casilla de
+     campañas. Si contestan un plan (`pedido_citado` trae el número), el
+     punto 4 de ese skill.
 4. `CORREO_RESPONDER_A=<casilla de campañas> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C responder
    --a <id> --cuerpo $S/respuesta.md --nombre Valentina --permitidos <los de la rutina, Ivan incluido>
    --procesados $S/procesados.txt`
@@ -396,7 +403,7 @@ lo de Cenefas y Redes Sociales. Si no hay nada, termina en segundos.
 
 ## 8. Los pedidos de cambios
 
-Después del paso 7: seguí el skill `pedidos-de-cambios` (los que un admin le pidió a un agente en su chat:
+Después del paso 7: seguí el skill `pedidos-de-cambios` (los que un admin le pidió a un agente en su chat o por mail:
 el plan con Sofía y Tomás, lo aprobado a la noche, el PR y lo que decidió Ivan). Si no hay ninguno abierto,
 termina en segundos.
 

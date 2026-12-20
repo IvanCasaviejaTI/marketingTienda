@@ -66,6 +66,10 @@ def como_json(fila: PizarraEscuadron, ve_nombres: bool, usuario=None) -> dict:
         "decision_pendiente": bool(getattr(fila, "decision", None)) and getattr(fila, "decision_hecha_at", None) is None,
         "decision_nota": getattr(fila, "decision_nota", "") or "",
         "puede_decidir": puede_decidir(fila, usuario),
+        # Los pedidos que llegan por mail (0118): de qué mail salieron y a qué casilla llegaron, para que la
+        # rutina mande el plan en ese hilo. No dicen quién escribió (eso es `quien`, solo para el equipo).
+        "correo_id": getattr(fila, "correo_id", None),
+        "correo_casilla": getattr(fila, "correo_casilla", None),
     }
 
 
@@ -137,6 +141,15 @@ async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
         fila.detalle = _texto(campos["detalle"], MAX_DETALLE)
     if campos.get("quien") is not None:
         fila.quien = _texto(campos["quien"], MAX_QUIEN) or None
+    if campos.get("correo_id") is not None:
+        # Un pedido que ya estaba (del chat, o anotado a mano) y después llegó también por mail: se le
+        # engancha ese mail, para mandarle el plan en el hilo. Un mail, un pedido.
+        correo_id = str(campos["correo_id"]).strip()[:MAX_CORREO_ID] or None
+        if correo_id and (otro := await _pedido_de_correo(db, correo_id)) is not None and otro.id != fila.id:
+            raise ValueError(f"Ese mail ya es el pedido #{otro.id}.")
+        fila.correo_id = correo_id
+    if campos.get("correo_casilla") is not None:
+        fila.correo_casilla = _correo(campos["correo_casilla"])[:MAX_CASILLA] or None
     await db.flush()
     await db.refresh(fila)
     if fila.estado != antes and fila.pedido_por_id:
@@ -270,3 +283,77 @@ async def decidir(db, fila_id: int, usuario, decision: str) -> PizarraEscuadron 
         db.add(_aviso(fila.pedido_por_id, f"Ivan decidió «{DICHO[decision]}» para tu pedido «{fila.titulo}».", fila.id))
         await db.flush()
     return fila
+
+
+# ---------------------------------------------------------------------------
+# Los pedidos que llegan por mail (0118)
+# ---------------------------------------------------------------------------
+# Ivan (20/12/2026): «si a Valentina le llega algo así, o a quien le llegue algo así, lo sumen al tablero…
+# que evalúen, recomienden, planifiquen y esperen el ok de la persona… lo desarrollan en sus procesos de la
+# noche, me lo mandan a mí para aprobar, aparece en la pizarra y por mail… yo puedo aprobarlos por ambos
+# medios». Lo anota la rutina del agente que recibió el mail (con su cuenta de agente), solo si el mail vino
+# verificado (DMARC) de alguien del equipo: eso lo mira la rutina, con correo.py. Acá se mira que quien
+# escribió tenga cuenta y sea admin, igual que en el chat.
+
+MAX_CORREO_ID = 100
+MAX_CASILLA = 200
+NO_ES_ADMIN = ("Quien escribió no es admin de Core Tienda: los cambios en la plataforma los pide un admin. "
+               "Contestale eso (Ivan lo ve en copia) y anotalo en el cuaderno como hallazgo.")
+SIN_CUENTA = "Quien escribió no tiene una cuenta activa en Core Tienda con ese mail."
+
+
+def _correo(texto: str | None) -> str:
+    return "".join(str(texto or "").split()).lower()
+
+
+async def usuario_por_correo(db, correo: str | None):
+    """La cuenta activa con ese mail (sin mayúsculas ni espacios), o None."""
+    from sqlalchemy import func as sql
+    from app.models.user import User
+
+    c = _correo(correo)
+    if c.count("@") != 1 or len(c) > 255:
+        return None
+    return (await db.execute(
+        select(User).where(sql.lower(User.email) == c, User.is_active.is_(True)).limit(1)
+    )).scalars().first()
+
+
+async def _pedido_de_correo(db, correo_id: str) -> PizarraEscuadron | None:
+    return (await db.execute(
+        select(PizarraEscuadron).where(PizarraEscuadron.correo_id == correo_id).limit(1)
+    )).scalars().first()
+
+
+async def pedir_cambio_por_correo(db, agente: str, de: str, titulo: str, que_pide: str, por_que: str = "",
+                                  pantalla: str | None = None, correo_id: str = "",
+                                  casilla: str = "") -> tuple[PizarraEscuadron, bool]:
+    """Anota en la pizarra el pedido que llegó por mail, como si lo hubiera pedido en el chat: a nombre de
+    quien escribió (tiene que ser admin), con el mail y la casilla para seguir en ese hilo. Devuelve la fila y
+    si es nueva: el mismo mail (la rutina lo volvió a leer) no se anota dos veces."""
+    correo_id = str(correo_id or "").strip()[:MAX_CORREO_ID]
+    if not correo_id:
+        raise ValueError("falta el id del mail")
+    if (ya := await _pedido_de_correo(db, correo_id)) is not None:
+        return ya, False
+    usuario = await usuario_por_correo(db, de)
+    if usuario is None:
+        raise PermissionError(SIN_CUENTA)
+    if not es_admin(usuario):
+        raise PermissionError(NO_ES_ADMIN)
+    fila = await pedir_cambio(db, agente, usuario, titulo, que_pide, por_que, pantalla)
+    fila.correo_id = correo_id
+    fila.correo_casilla = _correo(casilla)[:MAX_CASILLA] or None
+    await db.flush()
+    await db.refresh(fila)
+    return fila, True
+
+
+async def responder_plan_por_correo(db, fila_id: int, de: str, ok: bool,
+                                    comentario: str = "") -> PizarraEscuadron | None:
+    """Quien pidió el cambio (o un admin) contestó el mail del plan: «me parece bien» o qué cambiaría. Lo
+    mismo que los botones de la pizarra (responder_plan), a nombre de quien escribió."""
+    usuario = await usuario_por_correo(db, de)
+    if usuario is None:
+        raise PermissionError(SIN_CUENTA)
+    return await responder_plan(db, fila_id, usuario, ok, comentario)
