@@ -127,6 +127,28 @@ def test_las_campanas_avisan_antes_de_cada_paso_largo(tmp_path):
     assert rutas.index(AVISO[1]) < rutas.index(f"/campanas/estado?fecha={FECHA}")
 
 
+def test_el_turno_de_correo_baja_el_dia_sin_contarle_a_la_oficina(tmp_path):
+    """El turno de correo baja el día solo para contestar una respuesta a las campañas (21/12/2026): con
+    --sin-oficina no pone a Valentina «Leyendo las campañas de la competencia de hoy» una hora y media, y con
+    --tope 0 no baja banners para leer (eso es de la rutina de las 8). Lo demás, igual."""
+    p, falsa = _cliente(pc.Plataforma, {
+        AVISO: {}, ("GET", f"/campanas/dia?fecha={FECHA}"): {"fecha": FECHA, "promos": []},
+        ("GET", "/campanas/dias"): ["2026-12-11", FECHA], ("GET", "/campanas/dia?fecha=2026-12-11"): {"fecha": "2026-12-11"},
+        ("GET", "/campanas/lecturas"): {}, ("GET", f"/campanas/estado?fecha={FECHA}"): {"estado": "terminada"},
+        ("GET", f"/campanas/banners?fecha={FECHA}"): [{"huella": "a" * 40, "leida": False, "guardada": True}],
+        ("GET", f"/campanas/banners/{'a' * 40}"): b"jpg"})
+    assert pc.main(["bajar", "--destino", str(tmp_path), "--fecha", FECHA, "--tope", "0", "--sin-oficina"],
+                   plataforma=p) == 0
+    assert pc.main(["estado", "--fecha", FECHA, "--sin-oficina"], plataforma=p) == 0
+    assert pc.main(["esperar", "--fecha", FECHA, "--minutos", "0", "--sin-oficina"], plataforma=p) == 0
+    assert _avisos(falsa) == []
+    assert not any(r.startswith("/campanas/banners/") for _, r, *_ in falsa.pedidos)  # ningún banner
+    assert (tmp_path / f"campanas_{FECHA}.json").is_file() and (tmp_path / "historial" / "2026-12-11.json").is_file()
+    # Sin el modificador, como siempre: avisa.
+    assert pc.main(["bajar", "--destino", str(tmp_path), "--fecha", FECHA, "--tope", "0"], plataforma=p) == 0
+    assert [c["que_hace"] for c, _ in _avisos(falsa)] == [pc.EN_LA_OFICINA["bajar"][0]]
+
+
 def test_los_precios_de_los_lunes_tambien_avisan(tmp_path):
     p, falsa = _cliente(pp.PlataformaPrecios, {AVISO: {},
                                                 ("GET", f"/precios-semana/estado?fecha={FECHA}"): {"estado": "terminada"}})

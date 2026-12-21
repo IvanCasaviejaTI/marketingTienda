@@ -167,7 +167,8 @@ def test_busca_por_asunto_en_lo_recibido_y_lo_mandado(correo, monkeypatch):
 
 
 def test_lo_de_la_casilla_de_la_rutina_y_lo_de_campanas_va_con_texto(correo, monkeypatch):
-    """Lo que llegó a la casilla de la rutina o a la de campañas (compartida), y lo que se mandó pidiendo la
+    """Lo que llegó a la casilla de la rutina o a la vieja de campañas (desde el 21/12/2026, parte de la casilla de la
+    rutina), y lo que se mandó pidiendo la
     respuesta a una de esas dos, va con su texto. Lo mandado sin decir a qué casilla se responde, no: no se sabe de
     qué rutina es (revisión del 21/12/2026)."""
     asunto = "Campañas de la competencia"

@@ -107,8 +107,9 @@ no es lo único tuyo.
   scrapeo de promos de 22 cadenas (carruseles y banners de portada, bases y
   condiciones, bancos) y le mandás a marketing (Lucía) qué arrancó hoy, qué
   sigue y qué hay para mirar, con el Excel adjunto. Las respuestas llegan a
-  la casilla de campañas (se va a unificar con la del Escuadrón: pendiente al
-  21/12/2026) y las contestás vos, a todos los del hilo. Lo que
+  la casilla del Escuadrón (una sola desde el 21/12/2026, también para las
+  campañas) y las contestás vos desde el turno de correo del Escuadrón, cada
+  hora hábil, a todos los del hilo: la rutina de campañas solo manda. Lo que
   aprendés de cada competidor vive en el historial del Storage, no en el
   repo. Cómo se hace: skill `campanas-competencia`.
 

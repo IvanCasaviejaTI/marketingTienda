@@ -188,8 +188,9 @@ Escuadrón: el dominio de antes (tenovastudio.com) venció y de ahí no sale má
 nada. Las rutinas van a mandar a través de la plataforma (el buzón de salida,
 `POST /escuadron/correo/enviar` con `CORREO_ENVIO=plataforma`, entra con su
 propio PR) y Resend queda solo para recibir: hay **una sola casilla del
-equipo, la del Escuadrón** (la de Valentina queda para hilos viejos; la de
-campañas se va a unificar). Se contesta a todos los que están en el hilo,
+equipo, la del Escuadrón** (la de Valentina queda para hilos viejos; las
+respuestas al mail de campañas también llegan ahí y las contesta el turno de
+correo, como Valentina). Se contesta a todos los que están en el hilo,
 como una persona: quien se suma recibe y quien se saca no, sin listas de
 acceso (Ivan, 21/12/2026). De lunes
 a viernes, de 8 a 18 (hora de Montevideo), una rutina de día lee el correo
@@ -295,9 +296,10 @@ Valentina corre a las 8 (hora de Montevideo)
 (carrusel y banners de portada con su lugar, bases y condiciones, páginas de
 bancos), en un Excel con la hoja «Nuevas hoy» contra el día hábil anterior. Le
 manda a marketing qué arrancó hoy, qué sigue y qué hay para mirar, con el
-Excel adjunto e Ivan en copia. Las respuestas llegan a la casilla de
-campañas (se va a unificar con la del Escuadrón: pendiente al 21/12/2026) y
-las contesta ella, a todos los del hilo. El historial de cada
+Excel adjunto e Ivan en copia. Las respuestas llegan a la casilla del
+Escuadrón (una sola desde el 21/12/2026) y las contesta ella desde el turno
+de correo, cada hora hábil, a todos los del hilo: la rutina de campañas solo
+manda. El historial de cada
 día y lo que aprende de cada competidor van al Storage, en un bucket propio
 (el de los precios se borra cada lunes). Cómo se hace y qué dominios necesita
 la red del entorno: skill `campanas-competencia`.

@@ -144,7 +144,10 @@ en `.claude/skills/recorrido-humano/criterios.md`.
   mandar a través de la plataforma (buzón de salida, en un PR aparte). Resend
   queda solo para recibir. La contraseña de Gmail vive solo en Render.
 - **Una sola casilla del equipo, la del Escuadrón.** La de Valentina queda
-  para hilos viejos; la de campañas se va a unificar (pendiente).
+  para hilos viejos. La de campañas también se unificó: el mail diario de
+  campañas pide la respuesta a la del Escuadrón y lo que contesten lo
+  contesta el turno de correo, como Valentina (la rutina de campañas solo
+  manda); lo que llegue a la vieja de campañas lo lee igual.
 - **Se contesta a todos los que están en el hilo**, como una persona: quien se
   suma recibe y quien se saca no, sin listas de acceso (Ivan, 21/12/2026). Lo
   de Clientes VIP lo contesta Valentina; el turno de correo del Escuadrón no.

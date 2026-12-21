@@ -9,7 +9,7 @@ Las pone la rutina en cada comando; no van en el repo (es público) y nunca se m
 
     python plataforma_campanas.py estado [--fecha AAAA-MM-DD]
     python plataforma_campanas.py esperar [--fecha F] [--minutos 30]    # hasta que la corrida termine
-    python plataforma_campanas.py bajar --destino $S [--fecha F] [--dias 10] [--tope 150]
+    python plataforma_campanas.py bajar --destino $S [--fecha F] [--dias 10] [--tope 150] [--sin-oficina]
     python plataforma_campanas.py subir-dia --dia $S/campanas_F.json [--resumen $S/resumen.json]
     python plataforma_campanas.py subir-lecturas $S/mis_lecturas.json
     python plataforma_campanas.py bajar-archivo aprendizajes.md $S/aprendizajes.md
@@ -28,7 +28,9 @@ poco plazo y sin reintentos: si la plataforma no contesta, la presentación sale
 
 «esperar», «bajar» y «subir-dia» además le cuentan a la oficina del Escuadrón Lechuza qué está
 haciendo Valentina (EN_LA_OFICINA), para que la vean trabajando. Si la plataforma no lo acepta, el
-comando sigue igual.
+comando sigue igual. Con --sin-oficina («estado», «esperar» y «bajar») no le cuentan nada: el turno de
+correo baja el día solo para contestar una respuesta a las campañas (21/12/2026), y la oficina no tiene que
+mostrar a Valentina «Leyendo las campañas de la competencia de hoy» una hora y media.
 
 «entregar» (después del mail a marketing, 14/12/2026) deja en su escritorio de la oficina lo que
 entregó hoy y, con --alerta, un cartel si algo faltó («» lo saca; sin --alerta, la entrega lo saca
@@ -299,6 +301,9 @@ def main(argv=None, plataforma: Plataforma | None = None) -> int:
             p.add_argument("--destino", required=True)
             p.add_argument("--dias", type=int, default=10)
             p.add_argument("--tope", type=int, default=150)
+        p.add_argument("--sin-oficina", action="store_true",
+                       help="no le cuenta a la oficina qué hace Valentina (el turno de correo, que solo lee para "
+                            "contestar)")
     s = sub.add_parser("subir-dia")
     s.add_argument("--dia", required=True)
     s.add_argument("--resumen")
@@ -325,7 +330,7 @@ def main(argv=None, plataforma: Plataforma | None = None) -> int:
     try:
         p = plataforma or Plataforma.desde_el_entorno()
         fecha = getattr(a, "fecha", None) or hoy_uy()
-        if a.cmd in EN_LA_OFICINA:
+        if a.cmd in EN_LA_OFICINA and not getattr(a, "sin_oficina", False):
             p.contar(*EN_LA_OFICINA[a.cmd])
         if a.cmd == "estado":
             print(json.dumps(p.estado(fecha), ensure_ascii=False, indent=1))
