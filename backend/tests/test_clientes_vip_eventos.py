@@ -164,11 +164,76 @@ def test_la_venta_de_los_dias_de_la_accion_contra_los_dias_sin_ella_del_mismo_di
     m = ev.estimar_venta(venta, {_d(13), _d(14)}, set())       # viernes y sábado
     assert m == {"dias": 2, "dias_base": 28, "venta_dia": 2000, "esperada_dia": 1500, "diferencia": 1000,
                  "variacion": 33.3}
-    # Sin el día de la semana en la base, contra todos los días sin la acción.
+    # Sin el día de la semana en la base (una acción de todos los lunes), no se compara con los otros días: no se
+    # estima.
     lunes = {d for d in venta if d.weekday() == 0}
-    m = ev.estimar_venta(venta, lunes, set())
-    assert m["dias"] == 5 and m["dias_base"] == 25
-    assert m["esperada_dia"] == round((21 * 1000 + 4 * 2000 - 2000 + 3000) / 25)
+    assert ev.estimar_venta(venta, lunes, set()) is None
+
+
+# Ventas inventadas que dependen solo del día de la semana (de lunes a domingo): ninguna acción cambia nada.
+POR_DIA_DE_LA_SEMANA = (900, 1000, 1025, 1050, 1100, 1800, 1400)
+LUNES = {_d(k) for k in (2, 9, 16, 23, 30)}
+MARTES = {_d(k) for k in (3, 10, 17, 24)}
+
+
+def _segun_el_dia() -> dict[date, float]:
+    return {d: POR_DIA_DE_LA_SEMANA[d.weekday()] for d in _mes_parejo()}
+
+
+def test_una_accion_de_todos_los_lunes_no_se_compara_con_otros_dias_de_la_semana():
+    """«P&C 30%» cae los 5 lunes de noviembre en el Calendario. Comparada con el promedio de martes a domingo
+    (sábados incluidos) daba «$ 900 por día contra $ 1.239 esperados (-27,4%)», que era solo el efecto del lunes."""
+    venta = _segun_el_dia()
+    assert ev.dias_de_la_semana_sin_base(venta, LUNES, set()) == [0]
+    assert ev.estimar_venta(venta, LUNES, set()) is None
+    a = ev.agrupar([("ACTIVIDADES TACTICAS", "P&C 30%", d, d) for d in sorted(LUNES)], NOV, CATEGORIAS)
+    ev.medir(a, venta, {})
+    pyc = a["grupos"][0]["eventos"][0]
+    assert pyc["dias"] == 5 and pyc["medicion"] is None
+    assert pyc["sin_medir"] == "Se repite todos los lunes del mes: no quedan lunes sin ella para comparar."
+    # Con lunes sin la acción para comparar, la misma venta da 0%: el número es de la acción, no del día.
+    m = ev.estimar_venta(venta, {_d(2), _d(9)}, set())
+    assert (m["venta_dia"], m["esperada_dia"], m["diferencia"], m["variacion"]) == (900, 900, 0, 0.0)
+    m = ev.estimar_venta(venta, {_d(k) for k in range(5, 9)}, set())          # de jueves a domingo
+    assert (m["diferencia"], m["variacion"]) == (0, 0.0)
+
+
+def test_la_de_todos_los_martes_sin_venta_de_su_categoria_y_la_de_dos_dias_de_la_semana():
+    venta = _segun_el_dia()
+    barras = [("ACTIVIDADES TACTICAS", "FyV 30%", d, d) for d in sorted(MARTES)]
+    barras += [("ACTIVIDADES TACTICAS", "Lunes y martes inventado", d, d) for d in sorted(LUNES | MARTES)]
+    a = ev.agrupar(barras, NOV, CATEGORIAS)
+    # Sin la venta por día de Frutas y verduras se mediría con la venta VIP: no quedan martes sin ella.
+    ev.medir(a, venta, {})
+    por_nombre = {e["nombre"]: e for e in a["grupos"][0]["eventos"]}
+    assert por_nombre["FyV 30%"]["medicion"] is None
+    assert por_nombre["FyV 30%"]["sin_medir"] == "Se repite todos los martes del mes: no quedan martes sin ella para comparar."
+    assert por_nombre["Lunes y martes inventado"]["sin_medir"] == (
+        "Se repite todos los lunes y martes del mes: no quedan lunes ni martes sin ella para comparar.")
+    # Con la venta por día de la categoría, se mide por su peso (no depende del día de la semana).
+    fyv = {d: 0.10 * v for d, v in venta.items()}
+    ev.medir(a, venta, {"FRUTAS Y VERDURAS": fyv})
+    por_nombre = {e["nombre"]: e for e in a["grupos"][0]["eventos"]}
+    assert (por_nombre["FyV 30%"]["medicion"]["de"], por_nombre["FyV 30%"]["medicion"]["variacion"]) == ("categoria", 0.0)
+
+
+def test_sin_lunes_para_comparar_porque_los_otros_son_de_un_mega_evento_o_no_tienen_venta():
+    venta = _segun_el_dia()
+    cuatro = LUNES - {_d(30)}
+    # El último lunes es de un Mega evento.
+    assert ev.estimar_venta(venta, cuatro, {_d(28), _d(29), _d(30)}) is None
+    motivo = ("No quedan lunes sin esta acción (ni un Mega evento) con venta cargada para comparar: contra otros días "
+              "de la semana, la diferencia sería del día y no de la acción.")
+    assert ev.motivo_sin_medir(venta, cuatro, {_d(28), _d(29), _d(30)}) == motivo
+    # El último lunes no tiene venta cargada.
+    del venta[_d(30)]
+    assert ev.estimar_venta(venta, cuatro, set()) is None
+    assert ev.motivo_sin_medir(venta, cuatro, set()) == motivo
+    a = ev.agrupar([("MEGA EVENTO", "Mega inventado", _d(28), _d(30))]
+                   + [("ACTIVIDADES TACTICAS", "Lunes inventado", d, d) for d in sorted(cuatro)], NOV)
+    ev.medir(a, _segun_el_dia(), {})
+    lunes = a["grupos"][1]["eventos"][0]
+    assert lunes["medicion"] is None and lunes["sin_medir"] == motivo
 
 
 def test_los_dias_de_un_mega_evento_no_entran_en_la_base_y_los_dias_sin_dato_no_son_cero():
@@ -184,7 +249,7 @@ def test_los_dias_de_un_mega_evento_no_entran_en_la_base_y_los_dias_sin_dato_no_
 
 
 def test_con_menos_de_tres_dias_para_comparar_no_se_estima():
-    venta = _mes_parejo(dias=4)
+    venta = {_d(k): 1000 for k in (1, 2, 3, 8)}               # domingo, lunes, martes y el domingo siguiente
     assert ev.estimar_venta(venta, {_d(1), _d(2)}, set()) is None
     assert ev.estimar_venta(venta, {_d(1)}, set())["dias_base"] == 3
 
@@ -260,6 +325,8 @@ def test_el_bloque_del_informe_con_el_anio_anterior_y_lo_que_falta():
     assert e["falta"] is None
     assert e["venta_por_dia"] == {"dias": 30, "venta": 30_000, "cubre": 75.0, "con_categoria": False}
     assert e["regla"] == ev.REGLA_VENTA and "Mega evento" in e["regla"] and "día de la semana" in e["regla"]
+    # La regla no promete comparar contra otros días de la semana.
+    assert "todos esos días" not in e["regla"] and "todos los lunes), no se estima" in e["regla"]
 
 
 # ---------------------------------------------------------------------------
