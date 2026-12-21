@@ -1,5 +1,6 @@
 empezo=2026-12-21T05:00Z
-latido=2026-12-21T07:13Z
-trabajado_min=133
+latido=2026-12-21T07:15Z
+trabajado_min=135
 quien=clara
-haciendo=Escribiendo el informe de la noche
+haciendo=Informe enviado
+termino=2026-12-21T07:15Z
