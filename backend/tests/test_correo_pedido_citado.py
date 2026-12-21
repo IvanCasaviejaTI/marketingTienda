@@ -89,8 +89,8 @@ def _hilo(correo, monkeypatch, **mas):
 
 
 def test_el_plan_va_solo_a_quien_pidio_con_el_asunto_del_cuerpo(correo, monkeypatch):
-    """--solo-remitente y --asunto-del-cuerpo: el plan no le llega al resto del hilo (puede haber alguien sin
-    acceso, por ejemplo en uno de Clientes VIP), va con su propio asunto (una palabra clave de Ivan en la
+    """--solo-remitente y --asunto-del-cuerpo: solo a quien escribió (lo que queda para un plan en un hilo de
+    Clientes VIP fuera de la rutina de Valentina; si no, el plan va a todos los del hilo), con su propio asunto (una palabra clave de Ivan en la
     respuesta no se confunde con la del informe del hilo) y el título no pasa por la consola."""
     _original, mandados = _hilo(correo, monkeypatch)
     md = "**Plan del pedido #12 · Que el botón diga 'Ver detalle' $(no se ejecuta)**\n\n1. …"

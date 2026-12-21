@@ -17,7 +17,6 @@ las pone la rutina en variables de entorno; no van en el repo (es público).
     python3 vip_api.py clientes --mes 2026-10 --csv clientes.csv
     python3 vip_api.py procesados $S/procesados.txt     # bajar los ids de mails ya contestados
     python3 vip_api.py guardar-procesados $S/procesados.txt  # guardarlos de vuelta
-    PERMITIDOS=$(python3 vip_api.py quienes)          # a quiénes se les contesta: quienes ven Clientes VIP, más Ivan
 
 `clientes.csv` (separado por ;): id_cliente;riesgo_abandono;proxima_categoria;
 probabilidad_proxima;potencial_mensual;descubrio;dejo;frecuencia;mix;accion
@@ -180,21 +179,6 @@ def clientes(mes: str, ruta: str) -> int:
     return len(filas)
 
 
-def quienes() -> str:
-    """Los mails de quienes hoy ven Clientes VIP (GET /clientes-vip/quienes), más Ivan (CORREO_COPIA_SIEMPRE, que va
-    siempre en copia), separados por coma: lo que va en --permitidos (21/12/2026: antes la lista estaba escrita a
-    mano en la rutina y quedaba afuera gente con acceso). Sin nadie, corta: mejor no mandar que mandar a ciegas."""
-    correos = [str(c).strip().lower() for c in (_pedir("GET", "/clientes-vip/quienes").get("correos") or [])]
-    copia = [c.strip().lower() for c in os.environ.get("CORREO_COPIA_SIEMPRE", "").split(",") if c.strip()]
-    salida = []
-    for c in correos + copia:
-        if "@" in c and c not in salida:
-            salida.append(c)
-    if not correos:
-        raise SystemExit("La plataforma no devolvió a nadie con acceso a Clientes VIP: no se arma la lista.")
-    return ",".join(salida)
-
-
 TEMA_PROCESADOS = "_correo_procesado"
 
 
@@ -237,7 +221,6 @@ def main() -> None:
     c = sub.add_parser("clientes"); c.add_argument("--mes", required=True); c.add_argument("--csv", required=True)
     pr = sub.add_parser("procesados"); pr.add_argument("archivo")
     gp = sub.add_parser("guardar-procesados"); gp.add_argument("archivo")
-    sub.add_parser("quienes", help="los mails de quienes ven Clientes VIP, más Ivan (para --permitidos)")
     args = ap.parse_args()
 
     entrar()
@@ -263,8 +246,6 @@ def main() -> None:
         print(f"{procesados(args.archivo)} mails ya contestados")
     elif args.cmd == "guardar-procesados":
         print(f"{guardar_procesados(args.archivo)} guardados")
-    elif args.cmd == "quienes":
-        print(quienes())
 
 
 if __name__ == "__main__":

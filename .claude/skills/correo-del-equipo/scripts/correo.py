@@ -548,10 +548,17 @@ def _de_lo_privado_del_equipo(d: dict) -> bool:
     """En la rutina de Valentina (VE_PRIVADO): un mail de Clientes VIP (privado) que llegó a otra casilla del equipo,
     de alguien de confianza. Lo contesta ella, aunque no le hayan escrito a su casilla: es parte del Escuadrón
     (Ivan, 21/12/2026, cuando sumó al Escuadrón a un hilo de Clientes VIP: «si copio al escuadrón debería de contestar»).
-    Fuera de su rutina, siempre False. `d` como lo devuelve detalle. Pura."""
-    if not VE_PRIVADO or not d.get("privado") or not d.get("de_confianza"):
+    Fuera de su rutina, siempre False. `d` como lo devuelve detalle. Pura.
+
+    No cuentan (revisión del 21/12/2026): lo que llegó solo a una casilla compartida (la de campañas: lo contesta su
+    rutina, y serían dos respuestas) ni la respuesta a un plan (`pedido_citado`: la atiende la rutina de la casilla
+    a la que llegó, como dice el skill correo-del-equipo)."""
+    if not VE_PRIVADO or not d.get("privado") or not d.get("de_confianza") or d.get("pedido_citado"):
         return False
-    return _llego_al_equipo(_como_lista(d.get("recibido_en")) + _como_lista(d.get("para")) + _como_lista(d.get("cc")))
+    dominio, compartidas = _dominio_del_equipo(), _casillas_compartidas()
+    llego = _como_lista(d.get("recibido_en")) + _como_lista(d.get("para")) + _como_lista(d.get("cc"))
+    casillas = {_direccion(x) or str(x).strip().lower() for x in llego}
+    return bool(dominio) and any(c.endswith("@" + dominio) and c not in compartidas for c in casillas)
 
 
 def leer(procesados: str, dias: int, pausa_s: float = 0.6, del_equipo: bool = False) -> list[dict]:
@@ -769,11 +776,14 @@ def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str
     `archivar`, la copia va con el PR del hilo si la respuesta no nombra uno).
 
     Solo un mail que llegó a la casilla de esta rutina (como `ver`): uno de otra casilla lo contesta la rutina de
-    esa casilla. Un mail privado (Clientes VIP) no se contesta a todo el hilo: hace falta `permitidos` (la rutina
-    de Valentina) o `solo_remitente` (revisión del 21/12/2026). Fuera de la rutina de Valentina (VE_PRIVADO), si
-    en el hilo está otra casilla del equipo, `permitidos` no vale: lo contesta la rutina de esa casilla (cualquier
-    lista que armara otra rutina podría sumar a quien no tiene acceso). `solo_dominio` (un resumen hecho con
-    `buscar`) deja afuera a quien no es de CORREO_DOMINIOS (Ivan va siempre) y lo dice en stderr. `privado`
+    esa casilla (salvo lo de Clientes VIP en la de Valentina: _de_lo_privado_del_equipo).
+
+    A quién (Ivan, 21/12/2026): «si lo copiamos en el hilo, se le contesta a todos los copiados en el hilo y punto…
+    como una persona normal; luego, que cada uno se quede con las tareas que le corresponden». Un mail privado
+    (Clientes VIP) lo contesta Valentina (VE_PRIVADO), a todos los del hilo. Las demás rutinas no lo contestan: con
+    otra casilla del equipo en el hilo, nunca; si no, solo con `solo_remitente` (la palabra clave de Ivan o la
+    respuesta a un plan) o con `permitidos` (la lista de la rutina de campañas). `solo_dominio` (un resumen hecho
+    con `buscar`) deja afuera a quien no es de CORREO_DOMINIOS (Ivan va siempre) y lo dice en stderr. `privado`
     (--privado) pone el pie de Clientes VIP (ver `enviar`).
 
     `solo_remitente` (el plan de un pedido de cambio, 20/12/2026): solo a quien escribió el mail, más Ivan
@@ -788,17 +798,13 @@ def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str
     if not _llego_a_mi_casilla(m) and not _de_lo_privado_del_equipo(m):
         raise SystemExit("Ese mail no llegó a tu casilla (CORREO_RESPONDER_A): lo contesta la rutina de la casilla "
                          "a la que llegó. No se mandó.")
-    if (m.get("privado") or es_privado(m.get("asunto") or "")) and not solo_remitente:
-        if not VE_PRIVADO and m.get("otras_casillas"):
+    if (m.get("privado") or es_privado(m.get("asunto") or "")) and not solo_remitente and not VE_PRIVADO:
+        if m.get("otras_casillas"):
             raise SystemExit("Es de Clientes VIP (privado) y en el hilo está otra casilla del equipo: no se contesta "
                              "desde esta rutina. Lo contesta Valentina desde la suya. Marcalo y seguí. No se mandó.")
         if permitidos is None:
-            raise SystemExit(
-                "Es de Clientes VIP (privado): no se contesta a todo el hilo. "
-                + ("Va con --permitidos (tu lista: solo quienes tienen acceso). " if VE_PRIVADO else
-                   "Lo contesta Valentina; si tenés que avisarle algo a quien escribió, sin ningún dato, va con "
-                   "--solo-remitente. ")
-                + "No se mandó.")
+            raise SystemExit("Es de Clientes VIP (privado): lo contesta Valentina, desde su rutina, a todos los del "
+                             "hilo. Marcalo y seguí. No se mandó.")
     destino = a_quienes(m, permitidos)
     if solo_dominio:
         afuera = [d for d in destino if d.rsplit("@", 1)[-1] not in DOMINIOS]
@@ -809,7 +815,7 @@ def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str
     if solo_remitente:
         destino = destino[:1] if destino and destino[0] == m["de"] else []
     if not destino:
-        raise SystemExit("Nadie del hilo puede recibir esta respuesta (ver --permitidos): no se mandó.")
+        raise SystemExit("Nadie del hilo puede recibir esta respuesta: no se mandó.")
     propio = asunto is not None or asunto_del_cuerpo
     if asunto_del_cuerpo:
         asunto = _primer_renglon(md)
