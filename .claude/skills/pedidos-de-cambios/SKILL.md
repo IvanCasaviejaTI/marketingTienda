@@ -1,6 +1,6 @@
 ---
 name: pedidos-de-cambios
-description: Los pedidos de cambios que un admin le hace a un agente del Escuadrón en su chat de Core Tienda o por mail (quedan en la pizarra de la oficina; los del mail siguen en su hilo). Armar el plan con el equipo (Sofía, Tomás, el agente al que se lo pidieron y quien sepa del tema), que opina y cuestiona desde su oficio, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide. Lo usan la rutina de los pedidos (cada hora de 8 a 17:55) y las de Valentina (8, 9 y 15).
+description: Los pedidos de cambios que alguien con el permiso «Pedirle cambios al Escuadrón» (los admins lo tienen) le hace a un agente del Escuadrón en su chat de Core Tienda o por mail (quedan en la pizarra de la oficina; los del mail siguen en su hilo). Armar el plan con el equipo (Sofía, Tomás, el agente al que se lo pidieron y quien sepa del tema), que opina y cuestiona desde su oficio, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide. Lo usan la rutina de los pedidos (cada hora de 8 a 17:55) y las de Valentina (8, 9 y 15).
 ---
 
 # Los pedidos de cambios
@@ -9,7 +9,11 @@ description: Los pedidos de cambios que un admin le hace a un agente del Escuadr
 
 Ivan (15/12/2026): «viene Emi y le pide quiero hacer cambios en la plataforma (esto solo puede pedirlo un administrador) y ahí Valentina escucha y sugiere; si no se puede con lo que hay, recomienda desarrollo, le pide al Escuadrón, se arma un plan y manda mensaje en el chat con el plan… Emi dice che me parece ok… y desde ahí yo doy el ok a pruebas o a producción o el no, como siempre».
 
-En la plataforma, un admin le habla al agente de abajo a la derecha de cada herramienta (el que tiene esa
+Desde el 21/12/2026 puede pedir cambios quien tiene el permiso «Pedirle cambios al Escuadrón» (`escuadron.pedir`;
+lo tienen los admins y se lo da Ivan a quien quiera en Administración; la lista está en la oficina). Ivan
+(20/12/2026): «mañana serán otras personas, esas otras personas deberán estar registradas… con algún permiso».
+
+En la plataforma, quien tiene ese permiso le habla al agente de abajo a la derecha de cada herramienta (el que tiene esa
 tarea, `backend/app/services/ayudantes.py`):
 - Valentina, en Listas de monitoreo, Productos Tienda Inglesa, Mi competencia, Finanzas, Cuentas de Finanzas y
   Clientes VIP (en Buscar precios no: ese chat no anota pedidos).
@@ -23,7 +27,7 @@ sumen al tablero… que evalúen, recomienden, planifiquen y esperen el ok de la
 para aprobar, aparece en la pizarra y por mail todo lo que hicieron, yo puedo aprobarlos por ambos medios»).
 La rutina del agente que recibió el mail lo anota con `pedidos.py anotar-de-correo` (skill
 `correo-del-equipo`, «Cuando alguien responde», punto 3): queda igual que los del chat, a nombre de quien
-escribió (tiene que ser admin), y además con el mail (`correo_id`) y la casilla que lo recibió
+escribió (tiene que tener el permiso), y además con el mail (`correo_id`) y la casilla que lo recibió
 (`correo_casilla`). Con eso, el plan le llega también por mail, en un mail aparte «Plan del pedido #N · …»
 (paso 2), y su respuesta («me parece bien», o qué cambiaría) vuelve a esa casilla: la pasa a la pizarra con
 `pedidos.py responder-por-correo` la rutina de esa casilla, o, en la del Escuadrón (su rutina del correo no
@@ -260,7 +264,7 @@ Lo que se publica lo sigue decidiendo solo Ivan.
 
 ## Qué no hacer
 
-- No anotes pedidos acá: los anota el agente cuando un admin se lo pide en su chat, o la rutina que recibió
+- No anotes pedidos acá: los anota el agente cuando alguien con el permiso se lo pide en su chat, o la rutina que recibió
   el mail (`correo-del-equipo`, «Cuando alguien responde», punto 3).
 - No apruebes ningún plan vos: lo aprueba quien lo pidió (o un admin), en la plataforma o contestando el
   mail del plan (eso lo pasa a la pizarra la rutina de esa casilla, con `responder-por-correo`).

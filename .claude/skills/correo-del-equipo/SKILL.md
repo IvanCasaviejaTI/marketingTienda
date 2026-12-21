@@ -342,9 +342,11 @@ Para cada mail de `leer`:
      dijimos: <lo que te hizo ruido, en una frase, sin datos de clientes>»,
      así el plan lo retoma. Si vuelve `"nuevo": false`, ese mail ya estaba
      anotado: contestá en qué estado está.
-   - Si la plataforma dice que **no es admin** o que **no tiene cuenta**: no
-     lo anotes en la pizarra. Contestale, con palabras, que los cambios en la
-     plataforma los pide un admin y que Ivan, que va en copia, lo ve.
+   - Si la plataforma dice que **no tiene el permiso** de pedir cambios o que
+     **no tiene cuenta**: no lo anotes en la pizarra. Contestale, con palabras,
+     que para pedirle cambios al Escuadrón hace falta el permiso «Pedirle
+     cambios al Escuadrón», que lo da Ivan en Administración (en la oficina
+     está la lista de quiénes lo tienen), y que Ivan, que va en copia, lo ve.
    - Si lo anotaste o lo enganchaste vos, contestá en el hilo **razonando, no
      solo acusando recibo** (Ivan, 20/12/2026: «un equipo… que los piensa, los
      razona, contesta con el razonamiento y cuestiona las decisiones, no
@@ -370,8 +372,8 @@ Para cada mail de `leer`:
          en palabras>.»;
        - si lo construye Claude con Ivan: «Lo arma Ivan con Claude, por etapas:
          no va a haber mail de plan; las etapas las decide Ivan.»;
-       - si no es admin: sin cierre (solo lo de arriba y que los cambios los
-         pide un admin).
+       - si no tiene el permiso: sin cierre (solo lo de arriba y cómo se
+         consigue el permiso).
      Ninguna línea de tu respuesta empieza con «Plan del pedido»: eso es solo
      del mail del plan.
    - Un ajuste a un PR que ya está abierto, una corrección («esto no es un
