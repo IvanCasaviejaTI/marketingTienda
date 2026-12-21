@@ -140,8 +140,10 @@ def armar_plan(cargas: list[Carga], indice: dict[tuple[int, str], tuple[int, int
     fuente = {t: {m: c for m, c in dn[t].items() if rangos[t][0] <= m <= rangos[t][1]} for t in TABLAS}
     usadas = {t: sorted(set(fuente[t].values())) for t in TABLAS}
     usadas[PRODUCTOS] = [c for c in usadas[PM] if (c, PRODUCTOS) in indice]
+    # Las partes que vio el plan (cantidad y la última): si al leer no son esas, cambiaron los datos (código 98).
+    partes = {f"{c}|{t}": list(indice[(c, t)]) for t in (*TABLAS, PRODUCTOS) for c in usadas[t] if (c, t) in indice}
     plan.update({
-        "base": base, "M": ultimo - base + 1, "rangos": rangos, "fuente": fuente, "usadas": usadas,
+        "base": base, "M": ultimo - base + 1, "rangos": rangos, "fuente": fuente, "usadas": usadas, "partes": partes,
         "cargas": {c.id: {"meses": list(c.meses), "estado": c.estado} for c in cargas},
         "cortadas": sorted(c.id for c in cargas if c.estado != "lista"
                            and any(base <= mes_abs(m) <= ultimo for m in c.meses)),

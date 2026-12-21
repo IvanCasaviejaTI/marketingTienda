@@ -237,7 +237,9 @@ def test_rearmar_arranca_o_dice_que_ya_se_esta_armando(armado, monkeypatch):
 
     async def sin_lanzar(motivo, **kw):
         lanzadas.append((motivo, kw))
+        servicio._estado["corriendo"] = True    # como si la revisión siguiera andando
     monkeypatch.setattr(servicio, "_revisar_sin_romper", sin_lanzar)
+    monkeypatch.setattr(servicio, "_estado", {"corriendo": False, "otra_vez": False})
 
     async def prueba(d):
         emi = Cliente(d.http, await _persona(d, "Emi rearma", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))

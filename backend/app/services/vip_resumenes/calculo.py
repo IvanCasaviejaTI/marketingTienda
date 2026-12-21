@@ -24,6 +24,7 @@ import gzip
 import json
 import os
 import time
+from array import array
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -222,10 +223,20 @@ class Datos:
 # Leer las partes de una tabla de una carga
 # ---------------------------------------------------------------------------
 
-async def _partes(fuente, carga: int, nombre: str):
+async def _listar(d: "Datos", fuente, carga: int, nombre: str) -> list:
+    """Las partes de una tabla de una carga. Si no son las que vio el plan (otra carga terminó y tapó esta, o la
+    reemplazó), cambiaron los datos: el trabajo termina con 98 y se vuelve a revisar con el plan nuevo."""
+    partes = await fuente.partes(carga, nombre)
+    esperado = (d.plan.get("partes") or {}).get(f"{carga}|{nombre}")
+    if esperado is not None and [len(partes), max((x[0] for x in partes), default=0)] != list(esperado):
+        raise CambiaronLosDatos(f"las partes de {nombre} de la carga {carga} cambiaron mientras se leía")
+    return partes
+
+
+async def _partes(d: "Datos", fuente, carga: int, nombre: str):
     """(parte, crudo, cabecera) de cada parte, en orden. La cabecera sale de la parte 0."""
     cab = None
-    for id_parte, parte, _filas in await fuente.partes(carga, nombre):
+    for id_parte, parte, _filas in await _listar(d, fuente, carga, nombre):
         datos = await fuente.datos(id_parte)
         if datos is None:
             raise CambiaronLosDatos(f"la parte {parte} de {nombre} de la carga {carga} ya no está")
@@ -309,7 +320,7 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor, primer_mes: 
     B0, M = d.B0, d.M
     fte = p["fuente"][CMC]
     usadas = p["usadas"][CMC]
-    metas = {c: await fuente.partes(c, CMC) for c in usadas}
+    metas = {c: await _listar(d, fuente, c, CMC) for c in usadas}
     n = sum(f for c in usadas for _i, _p, f in metas[c])
     cli_raw = np.empty(n, np.int32)
     mes = np.empty(n, np.uint8)
@@ -323,7 +334,7 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor, primer_mes: 
     i = 0
     pedidas = {"id_cliente": "texto", "mes": "texto", "categoria": "texto", "venta": "entero", "tickets": "entero"}
     for carga in usadas:
-        async for _parte, crudo, cab in _partes(fuente, carga, CMC):
+        async for _parte, crudo, cab in _partes(d, fuente, carga, CMC):
             cols = lector.leer_parte(crudo, _parte == 0, cab, pedidas,
                                      {"id_cliente": d_cli, "mes": d_mes, "categoria": d_cat})
             del crudo
@@ -532,7 +543,7 @@ async def fase_subcategorias(d: Datos, fuente, cm: dict, ca: dict, med: Medidor)
             pedidas["venta"] = "entero"
         acum_v: dict[int, float] = {}
         acum_n: dict[int, int] = {}
-        async for parte, crudo, cab in _partes(fuente, carga, CS):
+        async for parte, crudo, cab in _partes(d, fuente, carga, CS):
             cols = lector.leer_parte(crudo, parte == 0, cab, pedidas,
                                      {"id_cliente": d_cli, "categoria": d_cat, "subcategoria": d_sub},
                                      base_mes=B0, cache_meses=cache_meses, raros=raros)
@@ -642,11 +653,12 @@ async def fase_articulos(d: Datos, fuente, med: Medidor) -> dict:
     d_sku: dict[bytes, int] = {}
     nombre: list[str] = []
     marca: list[str] = []
-    sub_de: dict[int, list[int]] = {}   # carga → sub de cada sku (−1 si no está en ese catálogo)
-    mp_de: dict[int, list[int]] = {}    # carga → marca propia de cada sku (−1 si no está)
+    # De cada carga, su catálogo en tres arrays chicos (sku, subcategoría y marca propia), no listas de Python:
+    # con muchas cargas mensuales, las listas eran decenas de MB.
+    catalogos: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
     for carga in sorted(p["usadas"][PRODUCTOS], reverse=True):  # de la más nueva a la más vieja: la nueva pone el nombre
-        subs, mps = sub_de.setdefault(carga, []), mp_de.setdefault(carga, [])
-        async for parte, crudo, cab in _partes(fuente, carga, PRODUCTOS):
+        cods, subs, mps = array("i"), array("i"), array("b")
+        async for parte, crudo, cab in _partes(d, fuente, carga, PRODUCTOS):
             texto = crudo.decode("utf-8", "replace")
             del crudo
             filas = csv.reader(io.StringIO(texto, newline=""), delimiter=";")
@@ -667,18 +679,19 @@ async def fase_articulos(d: Datos, fuente, med: Medidor) -> dict:
                     k = d_sku[kb] = len(nombre)
                     nombre.append(prod)
                     marca.append(mar)
-                s = d.nombres.subcategoria(cat, sub, carga)
-                while len(subs) <= k:
-                    subs.append(-1)
-                    mps.append(-1)
-                subs[k], mps[k] = s, _mp(mp)
+                cods.append(k)
+                subs.append(d.nombres.subcategoria(cat, sub, carga))
+                mps.append(_mp(mp))
             del texto, filas
+        catalogos[carga] = (np.frombuffer(cods, np.int32).copy(), np.frombuffer(subs, np.int32).copy(),
+                            np.frombuffer(mps, np.int8).copy())
+        del cods, subs, mps
     n_catalogo = len(nombre)
     med.fase("3a catálogos de productos")
 
     fte = p["fuente"][PM]
     usadas = p["usadas"][PM]
-    metas = {c: await fuente.partes(c, PM) for c in usadas}
+    metas = {c: await _listar(d, fuente, c, PM) for c in usadas}
     n = sum(f for c in usadas for _i, _p, f in metas[c])
     p_sku = np.empty(n, np.int32)
     p_mes = np.empty(n, np.uint8)
@@ -689,7 +702,7 @@ async def fase_articulos(d: Datos, fuente, med: Medidor) -> dict:
     i = 0
     pedidas = {"sku": "texto", "mes": "texto", "venta": "entero", "unidades": "decimal", "tickets": "entero"}
     for carga in usadas:
-        async for parte, crudo, cab in _partes(fuente, carga, PM):
+        async for parte, crudo, cab in _partes(d, fuente, carga, PM):
             cols = lector.leer_parte(crudo, parte == 0, cab, pedidas, {"sku": d_sku, "mes": d_mes})
             del crudo
             tabla = _tabla_de_meses(d_mes, carga, fte, B0)
@@ -729,46 +742,60 @@ async def fase_articulos(d: Datos, fuente, med: Medidor) -> dict:
     hay = np.zeros(M, bool)
     for a in fte:
         hay[a - B0] = True
-    sub_arr = {c: np.pad(np.asarray(v, np.int32), (0, NS - len(v)), constant_values=-1) for c, v in sub_de.items()}
-    mp_arr = {c: np.pad(np.asarray(v, np.int8), (0, NS - len(v)), constant_values=-1) for c, v in mp_de.items()}
-    del sub_de, mp_de
     med.fase("3b producto_mes leída (venta por artículo y mes)")
     return {"skus": skus, "nombre": nombre, "marca": marca, "venta": venta, "compras": compras, "unid": unid,
-            "hay": hay, "sub_arr": sub_arr, "mp_arr": mp_arr, "NS": NS, "n_catalogo": n_catalogo}
+            "hay": hay, "catalogos": catalogos, "NS": NS, "n_catalogo": n_catalogo}
+
+
+def _de_la_carga(ar: dict, c: int, cual: int, vacio) -> np.ndarray:
+    """El catálogo de la carga `c` en un array por artículo: la subcategoría (cual=1) o la marca propia (cual=2),
+    con `vacio` donde el artículo no está en ese catálogo (si un sku vino dos veces, vale la última)."""
+    cods, *datos = ar["catalogos"][c]
+    x = np.full(ar["NS"], vacio, np.int32 if cual == 1 else np.int8)
+    x[cods] = datos[cual - 1]
+    return x
 
 
 def catalogo_del_mes(a: int, ar: dict, fte_pm: dict[int, int], cache: dict) -> np.ndarray:
     """La subcategoría de cada artículo en el mes `a`: la del catálogo de la carga que manda en su producto_mes;
     si no está ahí, la del catálogo más nuevo, dentro de los 24 meses hasta `a`, que lo tenga; si no, −1."""
-    candidatas = sorted({c for m, c in fte_pm.items() if a - reglas.VENTANA_MESES < m <= a and c in ar["sub_arr"]},
+    candidatas = sorted({c for m, c in fte_pm.items() if a - reglas.VENTANA_MESES < m <= a and c in ar["catalogos"]},
                         reverse=True)
     duena = fte_pm.get(a)
-    orden = ([duena] if duena in ar["sub_arr"] else []) + [c for c in candidatas if c != duena]
+    orden = ([duena] if duena in ar["catalogos"] else []) + [c for c in candidatas if c != duena]
     llave = tuple(orden)
     if llave not in cache:
         s = np.full(ar["NS"], -1, np.int32)
         for c in orden:
             falta = s < 0
-            s[falta] = ar["sub_arr"][c][falta]
-        cache[llave] = s
+            s[falta] = _de_la_carga(ar, c, 1, -1)[falta]
+        _guardar_poco(cache, llave, s)
     return cache[llave]
+
+
+def _guardar_poco(cache: dict, llave, valor, tope: int = 8) -> None:
+    """Guarda en `cache` y, si pasa de `tope`, suelta lo más viejo (con muchas cargas mensuales, cada mes tiene
+    su combinación de catálogos: guardarlas todas son decenas de MB)."""
+    cache[llave] = valor
+    while len(cache) > tope:
+        cache.pop(next(iter(cache)))
 
 
 def marca_propia_del_mes(a: int, ar: dict, fte_pm: dict[int, int], cache: dict) -> np.ndarray:
     """La marca propia de cada artículo (0 propia, 1 otras, 2 sin dato): la de la carga más nueva, dentro de los
     24 meses hasta `a`, que no diga «Sin dato» (la carga de noviembre 2026 dice «Sin dato» en todo)."""
-    candidatas = sorted({c for m, c in fte_pm.items() if a - reglas.VENTANA_MESES < m <= a and c in ar["mp_arr"]},
+    candidatas = sorted({c for m, c in fte_pm.items() if a - reglas.VENTANA_MESES < m <= a and c in ar["catalogos"]},
                         reverse=True)
     llave = ("mp", tuple(candidatas))
     if llave not in cache:
         x = np.full(ar["NS"], 2, np.int8)
         listo = np.zeros(ar["NS"], bool)
         for c in candidatas:
-            v = ar["mp_arr"][c]
+            v = _de_la_carga(ar, c, 2, -1)
             toma = ~listo & (v >= 0) & (v != 2)
             x[toma] = v[toma]
             listo |= toma
-        cache[llave] = x
+        _guardar_poco(cache, llave, x)
     return cache[llave]
 
 
@@ -975,7 +1002,7 @@ def comparacion(cx: Contexto, a: int, c: int, sub_T: np.ndarray, sub_C: np.ndarr
             comp_sub_por_cat[kcat] += vc_aj
             ef = None
             if nt is not None and nc is not None:
-                e = lmdi((nt, nt, vt), (nc, nc, f * VS_C[s]))
+                e = lmdi((nt, nt, vt), (nc, nc, vc_aj))
                 if e:
                     x = {y["factor"]: y["efecto"] for y in e["factores"]}
                     ef = (x["clientes"], x["gasto_por_compra"] + x["compras_por_cliente"])
@@ -1227,7 +1254,9 @@ def donde(cx: Contexto, a: int, cache_cat: dict, cat_de_sub) -> dict:
     con_cs_3 = T >= 2 and all(hay_cs[m] for m in range(T - 2, T + 1))
     dias3 = sum(dias(a - j) for j in range(3))
     dias3a = sum(dias(a - j) for j in range(3, 6))
-    dim = {clave(v): x for v, x in cx.dims.get(a, {}).items()}
+    dim: dict[str, int] = {}
+    for v, x in cx.dims.get(a, {}).items():
+        dim[clave(v)] = dim.get(clave(v), 0) + x
     venta_cat = np.array([dim.get(d.nombres.cat_clave[k], cx.ca["V"][T, k] if k < cx.ca["K"] else 0) for k in range(K)],
                          np.float64)
     filas = []
