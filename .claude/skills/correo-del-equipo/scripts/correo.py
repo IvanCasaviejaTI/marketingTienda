@@ -103,11 +103,17 @@ def pedir(metodo: str, ruta: str, cuerpo: dict | None = None) -> dict:
     if clave:  # en la nube la pone la red; en una PC, la variable
         req.add_header("Authorization", f"Bearer {clave}")
     datos = json.dumps(cuerpo).encode() if cuerpo is not None else None
-    try:
-        with urllib.request.urlopen(req, datos, timeout=60) as r:
-            return json.loads(r.read() or b"{}")
-    except urllib.error.HTTPError as e:
-        raise SystemExit(f"Resend respondió {e.code}: {e.read().decode(errors='replace')[:300]}")
+    for intento in range(3):
+        try:
+            with urllib.request.urlopen(req, datos, timeout=60) as r:
+                return json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            # Resend deja 2 pedidos por segundo: un 429 se espera y se reintenta (no se procesó nada).
+            if e.code == 429 and intento < 2:
+                time.sleep(1.5 * (intento + 1))
+                continue
+            raise SystemExit(f"Resend respondió {e.code}: {e.read().decode(errors='replace')[:300]}")
+    raise SystemExit("Resend no contestó.")
 
 
 # ---------------------------------------------------------------------------
@@ -243,15 +249,33 @@ def _pr_citado(texto: str, asunto: str) -> int | None:
     return prs[0] if len(prs) == 1 else None
 
 
-# El mail del plan de un pedido de cambio empieza con «Plan del pedido #N» (skill pedidos-de-cambios,
-# 20/12/2026) y viene citado en la respuesta de quien lo pidió.
-_PEDIDO = re.compile(r"[Pp]lan del pedido #(\d+)")
+# El mail del plan de un pedido de cambio tiene por asunto «Plan del pedido #N · …» y empieza con esa misma
+# línea (skill pedidos-de-cambios, 20/12/2026); viene citado en la respuesta de quien lo pidió. Solo cuenta al
+# principio de una línea (después de las marcas de cita o de Markdown, sin importar mayúsculas): un acuse que
+# dice «rehacemos el plan del pedido #12» o un informe que lo nombra no son el plan (revisión del 20/12).
+_PEDIDO = re.compile(r"^[^\w\n]*plan del pedido #(\d+)\s*·", re.I | re.M)
+# Lo que los programas de correo ponen adelante del asunto: «Re:», «RV:», «Fwd:» y etiquetas como «[EXTERNO]».
+_PREFIJO_RESPUESTA = re.compile(r"^\s*(?:(?:re|rv|fw|fwd)\s*:\s*|\[[^\]\n]{1,40}\]\s*)+", re.I)
+_ASUNTO_DE_PLAN = re.compile(r"^plan del (pedido #\d+)", re.I)
 
 
-def _pedido_citado(texto: str, asunto: str) -> int | None:
-    """El pedido de cambio cuyo plan contestan («me parece bien», o qué cambiarían). Si en el hilo se nombran
-    planes de dos pedidos distintos, None: un OK no se aplica a un plan adivinado (como `_pr_citado`)."""
-    vistos = {int(m.group(1)) for m in _PEDIDO.finditer(f"{asunto}\n{texto}")}
+def _sin_etiquetas(html_: str) -> str:
+    """El texto de un mail que llegó solo en HTML (sin la parte de texto): sin etiquetas, un renglón por bloque.
+    Los saltos de renglón del HTML no cuentan (un renglón se puede partir en el fuente); los bloques, sí."""
+    t = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", html_ or "")
+    t = re.sub(r"\s+", " ", t)
+    t = re.sub(r"(?i)<br\s*/?>|</(?:p|div|li|tr|h[1-6]|blockquote)>", "\n", t)
+    return html.unescape(re.sub(r"<[^>]+>", "", t))
+
+
+def _pedido_citado(texto: str, asunto: str, html_: str = "") -> int | None:
+    """El pedido de cambio cuyo plan contestan («me parece bien», o qué cambiarían). El plan empieza con
+    «Plan del pedido #N · …» y ese es su asunto. Si en el hilo se nombran planes de dos pedidos distintos, None:
+    un OK no se aplica a un plan adivinado (como `_pr_citado`). Si el mail vino solo en HTML, se busca en el
+    HTML sin etiquetas."""
+    fuente = texto if (texto or "").strip() else _sin_etiquetas(html_)
+    asunto = _PREFIJO_RESPUESTA.sub("", asunto or "")
+    vistos = {int(m.group(1)) for m in _PEDIDO.finditer(f"{asunto}\n{fuente}")}
     return vistos.pop() if len(vistos) == 1 else None
 
 
@@ -324,7 +348,7 @@ def detalle(id_: str) -> dict:
         "en_respuesta_a": h.get("in-reply-to", ""),
         "pr_citado": _pr_citado(d.get("text") or "", d.get("subject") or ""),
         "prs_citados": _prs_citados(d.get("text") or "", d.get("subject") or ""),
-        "pedido_citado": _pedido_citado(d.get("text") or "", d.get("subject") or ""),
+        "pedido_citado": _pedido_citado(d.get("text") or "", d.get("subject") or "", d.get("html") or ""),
         "texto_nuevo": texto_nuevo(d.get("text") or ""),
         "responde_a": responde_a(d.get("text") or ""),
         "verificado": verificado,
@@ -497,21 +521,66 @@ def a_quienes(m: dict, permitidos: list[str] | None = None) -> list[str]:
     return destino
 
 
+def _primer_renglon(md: str) -> str:
+    """El primer renglón con texto, sin las marcas de Markdown: el asunto del mail del plan."""
+    for linea in (md or "").splitlines():
+        t = re.sub(r"^[\s#>*_-]+|[\s*_]+$", "", linea)
+        if t:
+            return t[:200]
+    return ""
+
+
 def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str] | None = None,
-              archivar: bool = False) -> str:
+              archivar: bool = False, solo_remitente: bool = False, asunto: str | None = None,
+              asunto_del_cuerpo: bool = False) -> str:
     """Contesta a todos los del mail recibido, en el mismo hilo (con
-    `archivar`, la copia va con el PR del hilo si la respuesta no nombra uno)."""
+    `archivar`, la copia va con el PR del hilo si la respuesta no nombra uno).
+
+    `solo_remitente` (el plan de un pedido de cambio, 20/12/2026): solo a quien escribió el mail, más Ivan
+    en copia como siempre; el resto del hilo queda afuera (puede haber alguien sin acceso a lo que se habla).
+    `asunto` o `asunto_del_cuerpo` (el primer renglón del cuerpo) reemplazan el «Re: …»: el plan va con
+    «Plan del pedido #N · …», así una palabra clave de Ivan en la respuesta no se confunde con la del informe
+    del hilo. Con `asunto_del_cuerpo` el título del pedido no pasa por la consola (revisión del 20/12/2026).
+    Las cabeceras siguen el hilo, aunque los programas de correo lo muestren como una conversación aparte.
+    Contestarle a un plan no es mandar otro: el acuse va con «Re: Pedido #N · …», sin «Plan del»."""
     m = detalle(id_)
     destino = a_quienes(m, permitidos)
+    if solo_remitente:
+        destino = destino[:1] if destino and destino[0] == m["de"] else []
     if not destino:
         raise SystemExit("Nadie del hilo puede recibir esta respuesta (ver --permitidos): no se mandó.")
-    asunto = m["asunto"] if m["asunto"].lower().startswith(("re:", "rv:")) else f"Re: {m['asunto']}"
+    propio = asunto is not None or asunto_del_cuerpo
+    if asunto_del_cuerpo:
+        asunto = _primer_renglon(md)
+        if not asunto:
+            raise SystemExit("El cuerpo no tiene un primer renglón para el asunto: no se mandó.")
+    if asunto is None:
+        base = _PREFIJO_RESPUESTA.sub("", m["asunto"] or "")
+        if _ASUNTO_DE_PLAN.match(base):
+            asunto = "Re: " + _ASUNTO_DE_PLAN.sub(lambda x: x.group(1).capitalize(), base, count=1)
+        else:
+            asunto = m["asunto"] if m["asunto"].lower().startswith(("re:", "rv:")) else f"Re: {m['asunto']}"
     cabeceras = {}
     if m["message_id"]:
         cabeceras = {"In-Reply-To": m["message_id"],
                      "References": f"{m['references']} {m['message_id']}".strip()}
+    # Con asunto propio (el plan) la copia no se cuelga del PR del informe del hilo.
+    pr = _pr_citado(md, asunto) if propio else (_pr_citado(md, asunto) or m.get("pr_citado"))
     return enviar(destino[:1], destino[1:], asunto, md, cabeceras, nombre, permitidos=permitidos,
-                  archivar=archivar, pr=_pr_citado(md, asunto) or m.get("pr_citado"))
+                  archivar=archivar, pr=pr)
+
+
+def ver(id_: str) -> dict:
+    """Un solo mail recibido, por su id (para los pedidos que dejó anotados la rutina del correo): un pedido a
+    Resend en vez de bajar todos los de dos semanas. Solo si llegó a la casilla de esta rutina."""
+    if not _ID_DE_MAIL.fullmatch(id_ or ""):
+        raise SystemExit("El id del mail son letras, números y guiones.")
+    d = detalle(id_)
+    casilla = AGENTES_RESPONDER_A.lower()
+    llego = [x.lower() for x in (d.get("recibido_en") or []) + [_direccion(y) for y in d["para"] + d["cc"]]]
+    if not casilla or casilla not in llego:
+        raise SystemExit("Ese mail no llegó a tu casilla (CORREO_RESPONDER_A): no se muestra.")
+    return d
 
 
 # ---------------------------------------------------------------------------
@@ -711,6 +780,13 @@ def main() -> None:
     r.add_argument("--procesados", default="procesados.txt")
     r.add_argument("--privado", action="store_true",
                    help="no deja la copia en el archivo del Escuadrón (siempre en lo de Clientes VIP)")
+    r.add_argument("--solo-remitente", action="store_true",
+                   help="solo a quien escribió el mail (más Ivan en copia): el plan de un pedido de cambio")
+    r.add_argument("--asunto", help="otro asunto en el mismo hilo, p. ej. «Plan del pedido #12 · Un filtro»")
+    r.add_argument("--asunto-del-cuerpo", action="store_true",
+                   help="el asunto es el primer renglón del cuerpo (el plan: así el título no pasa por la consola)")
+    vr = sub.add_parser("ver", help="un solo mail recibido en tu casilla, por su id (JSON, como leer)")
+    vr.add_argument("id")
     k = sub.add_parser("marcar")
     k.add_argument("ids", nargs="+")
     k.add_argument("--procesados", default="procesados.txt")
@@ -727,8 +803,12 @@ def main() -> None:
         print()
     elif a.cmd == "responder":
         print(responder(a.a, Path(a.cuerpo).read_text(encoding="utf-8"), a.nombre, _permitidos(a.permitidos),
-                        archivar=not a.privado))
+                        archivar=not a.privado, solo_remitente=a.solo_remitente, asunto=a.asunto,
+                        asunto_del_cuerpo=a.asunto_del_cuerpo))
         _marcar(a.procesados, [a.a])
+    elif a.cmd == "ver":
+        json.dump(ver(a.id), sys.stdout, ensure_ascii=False, indent=1)
+        print()
     elif a.cmd == "marcar":
         _marcar(a.procesados, a.ids)
     elif a.cmd == "archivar-historial":

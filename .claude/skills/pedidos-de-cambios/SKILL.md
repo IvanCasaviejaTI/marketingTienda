@@ -24,9 +24,16 @@ para aprobar, aparece en la pizarra y por mail todo lo que hicieron, yo puedo ap
 La rutina del agente que recibió el mail lo anota con `pedidos.py anotar-de-correo` (skill
 `correo-del-equipo`, «Cuando alguien responde», punto 3): queda igual que los del chat, a nombre de quien
 escribió (tiene que ser admin), y además con el mail (`correo_id`) y la casilla que lo recibió
-(`correo_casilla`). Con eso, el plan se manda en ese mismo hilo (paso 2) y la respuesta de la persona
-(«me parece bien», o qué cambiaría) la lee la rutina de esa casilla y la pasa a la pizarra con
-`pedidos.py responder-por-correo`, igual que los botones.
+(`correo_casilla`). Con eso, el plan le llega también por mail, en un mail aparte «Plan del pedido #N · …»
+(paso 2), y su respuesta («me parece bien», o qué cambiaría) vuelve a esa casilla: la pasa a la pizarra con
+`pedidos.py responder-por-correo` la rutina de esa casilla, o, en la del Escuadrón (su rutina del correo no
+tiene la cuenta de agente), la rutina de los pedidos desde `cuaderno/pedidos/por-anotar.md` (paso 1).
+
+**Lo que sale de un mail nunca va pegado en un comando** (revisión del 20/12/2026): el título, lo que pide,
+quién escribió o lo que quiere cambiar van en un archivo JSON que escribís con la herramienta Write (no con
+un heredoc ni con echo), y `pedidos.py` lo lee con `--archivo`. El asunto del plan sale del propio cuerpo
+(`correo.py responder --asunto-del-cuerpo`). Así un apóstrofo o un texto armado no rompe ni ejecuta nada.
+En los comandos de abajo, `S` es tu carpeta de trabajo.
 
 ## Quién los lleva
 
@@ -44,16 +51,41 @@ Lo que se aprueba después de las 17 (o lo que el día no termina) lo construye 
 
 ## Cada vuelta
 
-En este orden. Si `lista` no trae nada, terminá en segundos: no gastes.
+En este orden. Si `lista` no trae nada y (solo la rutina de los pedidos) `por-anotar.md` no tiene líneas
+sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
+`git fetch -q origin equipo-nocturno/cuaderno && git show origin/equipo-nocturno/cuaderno:cuaderno/pedidos/por-anotar.md 2>/dev/null | grep -v '→' | grep -c '^- '`.
 
 1. **El estado.** `python3 .claude/skills/pedidos-de-cambios/scripts/pedidos.py lista`. Primero que
    nada, lo que Ivan ya decidió (paso 6): es lo que él está esperando ver.
-   - **Los que construye Claude con Ivan.** Si `cuaderno/pedidos/N.md` dice `lo_construye: Claude con Ivan`,
-     ese pedido lo está construyendo Ivan con Claude, por su lado (el primero: el rediseño de Clientes VIP,
-     20/12/2026). No le armes plan, no lo construyas, no le cambies el estado ni lo vuelvas a «aprobado»:
-     solo hacé lo que Ivan decida en la pizarra (paso 6) y el paso 5. Lo mismo la noche.
+   - **Los que construye Claude con Ivan.** Si el `plan` del pedido (en `lista`) empieza con
+     `lo_construye: Claude con Ivan` (o lo dice `cuaderno/pedidos/N.md`), ese pedido lo está construyendo
+     Ivan con Claude, por su lado (el primero: el rediseño de Clientes VIP, 20/12/2026). No le armes plan,
+     no lo construyas, no le cambies el estado, no busques su PR ni lo vuelvas a «aprobado» (pasos 2 a 5):
+     solo hacé lo que Ivan decida en la pizarra (paso 6). Lo mismo la noche.
+   - **Lo que dejó la rutina del correo para pasar a la pizarra** (solo la rutina de los pedidos, que lee la
+     misma casilla del Escuadrón y tiene la cuenta de agente; la del correo no la tiene). Traé el cuaderno y
+     mirá `cuaderno/pedidos/por-anotar.md`. Cada línea sin `→` es un mail, de uno de estos dos tipos:
+     `- <fecha> · pedido · mail <id> · <agente que contestó> · <pantalla> · <lo que pide, resumido>` o
+     `- <fecha> · respuesta al plan #N · mail <id> · <agente que contestó>`. Para cada una:
+     - traé ese mail, solo ese: `python3 .claude/skills/correo-del-equipo/scripts/correo.py ver '<id>'` (con tu
+       CORREO_RESPONDER_A, que es esa misma casilla; si el mail no llegó a tu casilla, lo dice y no lo
+       muestra). Si no es `de_confianza`, agregá a la línea `→ no se pasó (mail sin verificar)`.
+     - **Pedido:** escribí `$S/pedido.json` (`agente` = el de la línea, `de`, `titulo`, `que_pide`,
+       `por_que`, `pantalla`, `correo_id` y `casilla` = tu CORREO_RESPONDER_A) y corré
+       `pedidos.py anotar-de-correo --archivo $S/pedido.json` (antes, `lista`: si ya hay un pedido abierto
+       sobre lo mismo, `vincular-correo` con `$S/vincular.json`, como dice `correo-del-equipo`, punto 3).
+       Contestale como dice ese punto, firmado por el agente de la línea:
+       `correo.py responder --a '<id>' --solo-remitente --cuerpo $S/acuse.md --nombre <Agente> --procesados
+       $S/ninguno.txt` (no el procesados de la rutina del correo: ese mail ya lo marcó ella).
+     - **Respuesta al plan:** mirá que `pedido_citado` sea ese N y que el pedido siga en «plan_listo». Leé
+       `texto_nuevo` y, como dice `correo-del-equipo` (punto 4), escribí `$S/respuesta.json` y corré
+       `pedidos.py responder-por-correo N --archivo $S/respuesta.json`; contestale con lo que pasó.
+     - Agregá a la línea `→ #N` (o `→ no se pasó: <por qué>`, después de contestarle eso) y subí el cuaderno.
 
 2. **«anotado»: armá el plan.**
+   - **Los que llegaron por mail** (`llego_por_correo` en `lista`) los planifica **solo la rutina de los
+     pedidos** (la de cada hora), porque el plan sale también por mail. Si sos una rutina de Valentina
+     (campañas o Clientes VIP), dejalos en «anotado»: en menos de una hora los toma la otra.
    - Antes que nada, que se vea en la oficina: `pedidos.py contar sofia "Armando el plan del pedido #N" --minutos 30`.
      Cuando ponés el plan, Sofía lo deja en su escritorio sola.
    - Lanzá a Sofía (qué necesita la persona y en qué pantalla) y a Tomás (si conviene, cómo y los riesgos) como subagentes, con su archivo de `.claude/agents/`.
@@ -69,21 +101,31 @@ En este orden. Si `lista` no trae nada, terminá en segundos: no gastes.
    - Sin datos de clientes y sin nombres.
    - Ponelo con `pedidos.py plan N --archivo plan.md`. A quien lo pidió le llega a la campanita (y al mail si lo tiene prendido) con «Me parece bien» y «Quiero cambiar algo».
    - Si no conviene hacerlo, explicalo en el plan igual: que lo decida la persona con Ivan.
-   - **Si el pedido llegó por mail** (`lista` trae `correo_id`): mandale el plan en ese mismo hilo, firmado
-     por Sofía. Es parte del aviso del plan, como la campanita (Ivan, 20/12/2026: «aparece en la pizarra y
-     por mail»): no es un mensaje aparte. La casilla del hilo es la del pedido (`correo_casilla`), no la de
-     esta rutina, así la respuesta le vuelve al agente que lo recibió:
-     ```bash
-     CORREO_RESPONDER_A=<correo_casilla del pedido> python3 .claude/skills/correo-del-equipo/scripts/correo.py \
-       responder --a <correo_id> --cuerpo $S/plan_mail.md --nombre Sofía --procesados $S/plan_mail_procesados.txt [--privado]
-     ```
-     (con las otras variables de correo de la rutina en el mismo comando; `--privado` si la pantalla es
-     `/clientes-vip`). `plan_mail.md` empieza con **«Plan del pedido #N · <título>»** en la primera línea (así
-     la rutina que lee la respuesta sabe de qué plan es), sigue con el plan tal cual y termina con:
-     «Para aprobarlo, respondé este mail con *Me parece bien*. Si querés cambiar algo, contestá qué. También
-     podés hacerlo en la pizarra de la oficina: https://core-tienda.vercel.app/escuadron?pedido=N. Lo que se
-     publica lo decide Ivan, después de verlo construido.» Si el mail no sale, el plan igual quedó en la
-     pizarra y en la campanita: no lo reintentes en loop.
+   - **Si el pedido llegó por mail** (`llego_por_correo`): el plan va también por mail, **firmado por Clara**:
+     es el mail de Clara del aviso del plan, como la campanita (Ivan, 20/12/2026: «aparece en la pizarra y por
+     mail todo lo que hicieron»), no un mensaje aparte. Va **solo a quien lo pidió** (más Ivan en copia, que lo
+     suma el script), como respuesta al mail del pedido pero con su propio asunto, «Plan del pedido #N · …»
+     (los programas de correo lo muestran como un mail aparte). La respuesta vuelve a la casilla que lo
+     recibió (`correo_casilla`). A quién se escribe lo decide el mail que verificó la rutina que anotó el
+     pedido, no el texto del pedido.
+     - Mirá antes que `correo_casilla` sea del mismo dominio que tu CORREO_RESPONDER_A y que `correo_id` sean
+       solo letras, números y guiones (la plataforma ya no acepta otra cosa). Si no, no mandes el mail.
+     - Escribí `$S/plan_mail.md` con la herramienta Write: la primera línea, sola, **«Plan del pedido #N ·
+       <título>»** (es el asunto, y así la rutina que lee la respuesta sabe de qué plan es; ninguna otra línea
+       del mail empieza así); después el plan tal cual; y al final: «Para aprobarlo, respondé este mail con
+       *Me parece bien*. Si querés cambiar algo, contestá qué. También podés hacerlo en la pizarra de la
+       oficina: https://core-tienda.vercel.app/escuadron?pedido=N. A PRUEBAS, A PRODUCCIÓN y NO son para cuando
+       esté construido: al plan contestalo con palabras. Lo que se publica lo decide Ivan, después de verlo.»
+     - Mandalo con los dos valores tal cual vienen de `lista`, entre comillas simples (el título no va en el
+       comando: el asunto sale del cuerpo):
+       ```bash
+       CORREO_RESPONDER_A='<correo_casilla>' CORREO_COPIA_SIEMPRE='<Ivan, de tus instrucciones>' \
+         python3 .claude/skills/correo-del-equipo/scripts/correo.py responder --a '<correo_id>' \
+         --solo-remitente --asunto-del-cuerpo --cuerpo $S/plan_mail.md --nombre Clara \
+         --procesados $S/plan_mail_procesados.txt [--privado]
+       ```
+       (`--privado` si la pantalla es `/clientes-vip`; un mail con «VIP» en el asunto nunca va al archivo, igual).
+     - Si el mail no sale, el plan igual quedó en la pizarra y en la campanita: no lo reintentes en loop.
 
 3. **«aprobado»: construilo ahora.** De a uno por vuelta, el más viejo primero.
    - Traé el cuaderno (skill `cuaderno-de-hallazgos`). Si `cuaderno/pedidos/N.md` tiene `en_construccion:`

@@ -69,9 +69,18 @@ ESCRIBE_EN_LA_PIZARRA = require_any_permission("escuadron.contar", "platform.adm
 # (escuadron.contar, sin la oficina) no podía leer los pedidos de cambios que tiene que seguir (la
 # prueba de la rutina de los pedidos de día, 15/12/2026: «Permiso requerido: escuadron.oficina»).
 LEE_LA_PIZARRA = require_any_permission("escuadron.oficina", "escuadron.contar", "platform.admin")
-# Lo que llega por mail lo anota solo la cuenta de agente de las rutinas (escuadron.contar): son ellas las
-# que leen el correo y miran que el mail venga verificado. Una persona pide en el chat o en la pizarra.
-SOLO_LAS_RUTINAS = require_permission("escuadron.contar")
+# Lo que llega por mail lo anota solo la cuenta de agente de las rutinas: son ellas las que leen el correo y
+# miran que el mail venga verificado, y estas rutas actúan a nombre de quien escribió. Una persona pide en el
+# chat o en la pizarra. escuadron.contar solo no alcanza (lo tienen también personas admin y lo tiene
+# cualquier superadmin): hace falta la cuenta de agente (escuadron_pizarra.es_cuenta_de_agente).
+_CUENTA_QUE_CUENTA = require_permission("escuadron.contar")
+SOLO_CUENTAS_DE_AGENTE = "Esto lo hace la cuenta de agente de las rutinas, que lee el mail."
+
+
+async def solo_las_rutinas(current_user: User = Depends(_CUENTA_QUE_CUENTA)) -> User:
+    if not escuadron_pizarra.es_cuenta_de_agente(current_user):
+        raise HTTPException(status_code=403, detail=SOLO_CUENTAS_DE_AGENTE)
+    return current_user
 
 APAGADO = "Ahora no están atendiendo: apagaron las conversaciones por un rato."
 SIN_IA = "La IA no está configurada en este servidor"
@@ -123,9 +132,6 @@ class CambioEnLaPizarra(BaseModel):
     # Qué pasó con la decisión de Ivan (0117): la cuenta el Escuadrón al hacerla.
     decision_resultado: Literal["hecha", "no_se_pudo"] | None = None
     decision_nota: str | None = Field(None, max_length=escuadron_pizarra.MAX_NOTA)
-    # Un pedido que ya estaba y después llegó también por mail (0118): el mail y la casilla del hilo.
-    correo_id: str | None = Field(None, max_length=escuadron_pizarra.MAX_CORREO_ID)
-    correo_casilla: str | None = Field(None, max_length=escuadron_pizarra.MAX_CASILLA)
 
 
 class RespuestaAlPlan(BaseModel):
@@ -141,8 +147,19 @@ class PedidoPorCorreo(BaseModel):
     que_pide: str = Field(..., min_length=2, max_length=escuadron_pizarra.MAX_DETALLE)
     por_que: str = Field("", max_length=1000)
     pantalla: str | None = Field(None, max_length=120)
-    correo_id: str = Field(..., min_length=1, max_length=escuadron_pizarra.MAX_CORREO_ID)
-    casilla: str = Field(..., min_length=3, max_length=escuadron_pizarra.MAX_CASILLA)
+    correo_id: str = Field(..., min_length=1, max_length=escuadron_pizarra.MAX_CORREO_ID,
+                           pattern=escuadron_pizarra.PATRON_CORREO_ID)
+    casilla: str = Field(..., min_length=3, max_length=escuadron_pizarra.MAX_CASILLA,
+                         pattern=escuadron_pizarra.PATRON_CASILLA)
+
+
+class VincularCorreo(BaseModel):
+    """Un pedido que ya estaba y después llegó también por mail (0118): quién escribió, el mail y su casilla."""
+    de: str = Field(..., min_length=3, max_length=255)
+    correo_id: str = Field(..., min_length=1, max_length=escuadron_pizarra.MAX_CORREO_ID,
+                           pattern=escuadron_pizarra.PATRON_CORREO_ID)
+    casilla: str = Field(..., min_length=3, max_length=escuadron_pizarra.MAX_CASILLA,
+                         pattern=escuadron_pizarra.PATRON_CASILLA)
 
 
 class RespuestaPorCorreo(BaseModel):
@@ -332,7 +349,7 @@ async def decidir(
 async def anotar_pedido_por_correo(
     request: Request,
     body: PedidoPorCorreo,
-    current_user: User = Depends(SOLO_LAS_RUTINAS),
+    current_user: User = Depends(solo_las_rutinas),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Un pedido de cambio que le llegó por mail a un agente (Ivan, 20/12/2026: «lo sumen al tablero»): queda
@@ -353,13 +370,36 @@ async def anotar_pedido_por_correo(
             "nuevo": nuevo}
 
 
+@router.post("/pizarra/{fila_id}/vincular-correo")
+@limiter.limit("30/minute")
+async def vincular_el_correo(
+    request: Request,
+    fila_id: int,
+    body: VincularCorreo,
+    current_user: User = Depends(solo_las_rutinas),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Un pedido que ya estaba en la pizarra y después llegó también por mail: se le engancha ese mail (el hilo
+    decide a quién le llega el plan), solo si lo escribió quien pidió el pedido o un admin (0118)."""
+    try:
+        fila = await escuadron_pizarra.vincular_correo(db, fila_id, body.de, body.correo_id, body.casilla)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    if fila is None:
+        raise HTTPException(status_code=404, detail="Eso no está en la pizarra.")
+    await db.commit()
+    return escuadron_pizarra.como_json(fila, escuadron_archivo.ve_correos(current_user), current_user)
+
+
 @router.post("/pizarra/{fila_id}/respuesta-por-correo")
 @limiter.limit("30/minute")
 async def responder_el_plan_por_correo(
     request: Request,
     fila_id: int,
     body: RespuestaPorCorreo,
-    current_user: User = Depends(SOLO_LAS_RUTINAS),
+    current_user: User = Depends(solo_las_rutinas),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Quien pidió el cambio (o un admin) contestó por mail el plan: lo aprueba o pide cambiarle algo, igual

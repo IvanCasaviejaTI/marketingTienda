@@ -394,6 +394,17 @@ Los viernes, agregale arriba una nota corta de la semana, con el dato y la
 fuente de cada cosa (ejemplo inventado):
 
 ```markdown
+## Semana del 07/12 al 11/12/2026
+- **Ta-Ta:** martes con BROU las 5 semanas de diciembre; cambia el carrusel los lunes.
+- **Disco, Devoto y Géant:** lunes Santander/HiperMás todo el mes, siempre en el primer lugar.
+- **Pautas:** Samsung en el carrusel de Disco y Géant toda la semana.
+- Me enseñaron: (mail de Lucía del 09/12) «…».
+- No sé todavía: …
+```
+
+Si algo dejó de ser cierto, tachalo con la fecha en vez de borrarlo. Si la
+plataforma no contesta, esa semana no hay nota: decilo en el mail del viernes.
+
 ## 7. Lo que aprendió el Escuadrón en la plataforma
 
 Después del mail, cada día: seguí el skill `aprender-de-la-plataforma`. Revisás vos lo que la gente
@@ -406,17 +417,6 @@ lo de Cenefas y Redes Sociales. Si no hay nada, termina en segundos.
 Después del paso 7: seguí el skill `pedidos-de-cambios` (los que un admin le pidió a un agente en su chat o por mail:
 el plan con Sofía y Tomás, lo aprobado a la noche, el PR y lo que decidió Ivan). Si no hay ninguno abierto,
 termina en segundos.
-
-## Semana del 07/12 al 11/12/2026
-- **Ta-Ta:** martes con BROU las 5 semanas de diciembre; cambia el carrusel los lunes.
-- **Disco, Devoto y Géant:** lunes Santander/HiperMás todo el mes, siempre en el primer lugar.
-- **Pautas:** Samsung en el carrusel de Disco y Géant toda la semana.
-- Me enseñaron: (mail de Lucía del 09/12) «…».
-- No sé todavía: …
-```
-
-Si algo dejó de ser cierto, tachalo con la fecha en vez de borrarlo. Si la
-plataforma no contesta, esa semana no hay nota: decilo en el mail del viernes.
 
 ## Reglas
 
