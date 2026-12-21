@@ -145,6 +145,8 @@ class CambioEnLaPizarra(BaseModel):
     # Qué pasó con la decisión de Ivan (0117): la cuenta el Escuadrón al hacerla.
     decision_resultado: Literal["hecha", "no_se_pudo"] | None = None
     decision_nota: str | None = Field(None, max_length=escuadron_pizarra.MAX_NOTA)
+    # La decisión que hizo (el `decision_at` que leyó en la pizarra): si ya no es la vigente, 409 y no se marca.
+    decision_at: datetime | None = None
 
 
 class RespuestaAlPlan(BaseModel):
@@ -339,6 +341,8 @@ async def cambiar_en_la_pizarra(
 ) -> dict:
     try:
         fila = await escuadron_pizarra.cambiar(db, fila_id, **body.model_dump(exclude_unset=True))
+    except escuadron_pizarra.DecisionCambiada as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     if fila is None:
