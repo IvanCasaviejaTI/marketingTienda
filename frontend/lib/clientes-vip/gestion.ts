@@ -21,8 +21,10 @@ export type Aporte = {
   factores?: Efectos | null
 }
 
-/** Una categoría o sucursal que pesaba algo el año anterior y no vino en el archivo de este mes. */
-export type Ausente = { valor: string; venta_antes: number }
+/** Una categoría o sucursal que pesaba algo el año anterior y no vino en el archivo de este mes; o, al revés (revisión
+ *  final del 21/12/2026), una categoría de este mes que no vino en el archivo del año anterior. No es venta perdida ni
+ *  ganada. `falta_en`: el mes de cuyo archivo faltó (sin él, un servidor de antes: este mes); la venta es la del otro. */
+export type Ausente = { valor: string; venta_antes: number | null; falta_en?: string; venta?: number | null }
 
 /** Un canal o la marca propia contra el mismo mes del año anterior. */
 export type Reparto = {
@@ -224,15 +226,24 @@ export function dondeCambio(total: number | null | undefined): string {
   return total < 0 ? '¿Dónde se perdió la venta?' : '¿Dónde se ganó la venta?'
 }
 
-/** Las categorías (o sucursales) que no vinieron en el archivo del mes, dichas como tales y no como pérdida. */
+/** Las categorías (o sucursales) que no vinieron en el archivo del mes, dichas como tales y no como pérdida; y las
+ *  categorías de este mes que no vinieron en el archivo del año anterior, que no son venta ganada. */
 export function ausentesEnPalabras(g: Gestion, dimension: 'categoria' | 'sucursal' = 'categoria'): string | null {
   const lista = g.ausentes?.[dimension] ?? []
   if (!lista.length) return null
   const una = dimension === 'categoria' ? ['La categoría', 'Las categorías'] : ['La sucursal', 'Las sucursales']
-  const nombres = lista.map((a) => `${a.valor} (${plata(a.venta_antes)} en ${mesLargo(g.anterior)})`)
-  return lista.length === 1
-    ? `${una[0]} ${nombres[0]} no vino en el archivo de ${mesLargo(g.mes)}: no se cuenta como venta perdida.`
-    : `${una[1]} ${enumerar(nombres)} no vinieron en el archivo de ${mesLargo(g.mes)}: no se cuentan como venta perdida.`
+  const frase = (faltaEn: string, vinoEn: string, cuales: Ausente[], que: string) => {
+    if (!cuales.length) return null
+    const nombres = cuales.map((a) => `${a.valor} (${plata(a.venta ?? a.venta_antes)} en ${mesLargo(vinoEn)})`)
+    return cuales.length === 1
+      ? `${una[0]} ${nombres[0]} no vino en el archivo de ${mesLargo(faltaEn)}: no se cuenta como venta ${que}.`
+      : `${una[1]} ${enumerar(nombres)} no vinieron en el archivo de ${mesLargo(faltaEn)}: no se cuentan como venta ${que}.`
+  }
+  const antes = lista.filter((a) => a.falta_en === g.anterior)
+  return [
+    frase(g.mes, g.anterior, lista.filter((a) => a.falta_en !== g.anterior), 'perdida'),
+    frase(g.anterior, g.mes, antes, 'ganada'),
+  ].filter(Boolean).join(' ')
 }
 
 /** «a, b y c». */
@@ -302,17 +313,31 @@ export function fraseComoNosFue(g: Gestion): string {
   const dia = g.por_dia && g.hay_anterior
     ? `, por día (${mesSinAnio(g.mes)} tuvo ${g.dias.mes} días y ${mesLargo(g.anterior)}, ${g.dias.anterior})` : ''
   const total = g.resumen.venta.diferencia ?? 0
-  let frase = `${base}${dia}. ${comoNosFue(g)}`
-  const mismas = g.sucursales.filter((s) => total < 0 ? (s.diferencia ?? 0) < 0 : (s.diferencia ?? 0) > 0)
-  const suma = mismas.slice(0, 5).reduce((s, x) => s + (x.diferencia ?? 0), 0)
-  if (total && mismas.length) {
-    const k = Math.min(5, mismas.length)
-    const quien = k === 1
-      ? `La sucursal que más ${total < 0 ? 'perdió' : 'ganó'} explica`
-      : `Las ${k} sucursales que más ${total < 0 ? 'perdieron' : 'ganaron'} explican`
-    frase += ` ${quien} ${plata(Math.abs(suma))} de la ${total < 0 ? 'caída' : 'suba'}.`
+  const frase = `${base}${dia}. ${comoNosFue(g)}`
+  if (!total) return frase
+  const baja = total < 0
+  // Las que más se movieron para el lado de la variación (no las primeras de la lista: vienen de la que más restó).
+  const movieron = lasQueMasMovieron(g.sucursales, 5)
+  const mismas = baja ? movieron.restaron : movieron.sumaron
+  if (!mismas.length) return frase
+  const lado = (s: Aporte) => Math.sign(s.diferencia ?? 0) * Math.sign(total)
+  const todas = g.sucursales.filter((s) => lado(s) > 0).length
+  const contra = g.sucursales.filter((s) => lado(s) < 0)
+  const suma = Math.abs(mismas.reduce((s, x) => s + (x.diferencia ?? 0), 0))
+  const k = mismas.length
+  const [uno, varios] = baja ? ['perdió', 'perdieron'] : ['ganó', 'ganaron']
+  if (suma <= Math.abs(total)) {
+    const quien = k === 1 ? `La sucursal que más ${uno} explica` : `Las ${k} sucursales que más ${varios} explican`
+    return `${frase} ${quien} ${plata(suma)} de la ${baja ? 'caída' : 'suba'}.`
   }
-  return frase
+  // Revisión final del 21/12/2026: si otras fueron para el otro lado, las que más se movieron suman más que toda la
+  // variación, y «explican $ X de la caída» diría que una parte es más grande que el todo.
+  const quien = k === 1 ? `La sucursal que ${uno} vendió` : `Las ${k} sucursales que ${k < todas ? 'más ' : ''}${varios} vendieron`
+  const compensaron = Math.abs(contra.reduce((s, x) => s + (x.diferencia ?? 0), 0))
+  const otras = baja
+    ? (contra.length === 1 ? 'la que ganó compensó' : 'las que ganaron compensaron')
+    : (contra.length === 1 ? 'la que perdió restó' : 'las que perdieron restaron')
+  return `${frase} ${quien} ${plata(suma)} ${baja ? 'menos' : 'más'}${compensaron ? `; ${otras} ${plata(compensaron)}` : ''}.`
 }
 
 /** La frase que abre «¿Qué lo explica?». */
@@ -329,6 +354,36 @@ export function fraseQueHacemos(g: Gestion): string {
   const base = queHacemos(g)
   if (!v.mes) return base
   return `${base} Los montos son estimaciones, del análisis de Valentina de ${mesLargo(v.mes)} y de las compras de cada cliente.`
+}
+
+// ---------------------------------------------------------------------------
+// La pantalla: qué informe se muestra mientras llegan /gestion y /tablero (revisión final del 21/12/2026)
+// ---------------------------------------------------------------------------
+
+/** El pedido del informe: el mes elegido (null: el último) y la vuelta (sube con cada carga y con «Reintentar»). */
+export function claveDelInforme(mes: string | null, version: number): string {
+  return `${mes ?? ''}|${version}`
+}
+
+/** Qué informe va en la pantalla, con el pedido de ahora (`clave`), la última respuesta buena (`ok`), el último error
+ *  (`fallo`; `sinDatos`: un 404 pedido sin mes) y el último mes del tablero (undefined: el tablero no llegó o falló).
+ *  - El informe que llegó se muestra aunque falte el tablero.
+ *  - Mientras llega el de otro mes, el de antes queda, pero no `alDia` (más tenue y sin la banda de calidad).
+ *  - Si el pedido de ahora falló, solo el error: no el informe de otro mes bajo el título de este.
+ *  - Un 404 sin mes es «no hay datos» solo si el tablero lo confirma; si el tablero tiene datos (la API de antes, sin
+ *    /gestion, mientras se publica; o se borró todo entre un pedido y otro), es un error que se puede reintentar.
+ *  Pura. */
+export function informeAMostrar(
+  clave: string,
+  ok: { clave: string; g: Gestion } | null,
+  fallo: { clave: string; texto: string; sinDatos: boolean } | null,
+  ultimoMes: string | null | undefined,
+): { g: Gestion | null; alDia: boolean; error: string | null } {
+  if (fallo && fallo.clave === clave) {
+    if (!fallo.sinDatos) return { g: null, alDia: false, error: fallo.texto }
+    return { g: null, alDia: false, error: ultimoMes ? 'No se pudo armar el informe del mes.' : null }
+  }
+  return { g: ok?.g ?? null, alDia: !!ok && ok.clave === clave, error: null }
 }
 
 // ---------------------------------------------------------------------------

@@ -201,6 +201,9 @@ def alertas_de(filas: list[dict]) -> list[str]:
         if f.get("desborde"):
             anotar("🟠", f, "desborde", f"se sale de costado ({f['anchoPagina']}px en {f['ancho']}px): "
                                        f"{'; '.join(f.get('anchos', [])[:2])}")
+        if f.get("seCorre"):
+            anotar("🟠", f, "se corre", f"la página entera se corre ({f['alto']}px en {f['altoPantalla']}px de alto): "
+                                       f"{'; '.join(f.get('escapados', [])[:2])}")
         if (f.get("segundos") or 0) > 6:
             anotar("🟡", f, "lenta", f"tardó {f['segundos']} s en quedarse quieta")
         if f.get("bajos"):

@@ -19,7 +19,7 @@ import { hasPermission } from "@/lib/permissions";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import type { Tablero } from "@/lib/clientes-vip/tipos";
-import type { Gestion } from "@/lib/clientes-vip/gestion";
+import { claveDelInforme, informeAMostrar, type Gestion } from "@/lib/clientes-vip/gestion";
 import { mesLargo, mesesHasta, numero } from "@/lib/clientes-vip/tipos";
 import CargarArchivo from "@/components/clientes-vip/CargarArchivo";
 import DescargarExcel from "@/components/clientes-vip/DescargarExcel";
@@ -58,9 +58,11 @@ export default function ClientesVipPage() {
   const [deValentina, setDeValentina] = useState<{ n: number; buscar: string; orden: string }>({ n: 0, buscar: "", orden: "riesgo" });
   const lista = useRef<HTMLDivElement>(null);
   // El informe del mes (20/12/2026). Se pide a la vez que el tablero, sin esperarlo (revisión del 21/12/2026: uno
-  // detrás del otro, la pantalla tardaba los dos pedidos sumados). `version` sube con cada carga, para volver a pedirlo.
-  const [gestion, setGestion] = useState<Gestion | null>(null);
-  const [errorGestion, setErrorGestion] = useState<string | null>(null);
+  // detrás del otro, la pantalla tardaba los dos pedidos sumados). `version` sube con cada carga y con «Reintentar»,
+  // para volver a pedirlo. Cada respuesta queda con el pedido que contesta (revisión final del 21/12/2026: si fallaba
+  // octubre, quedaba noviembre bajo el título de octubre); qué se muestra: `informeAMostrar`.
+  const [ok, setOk] = useState<{ clave: string; g: Gestion } | null>(null);
+  const [fallo, setFallo] = useState<{ clave: string; texto: string; sinDatos: boolean } | null>(null);
   const [version, setVersion] = useState(0);
   const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set());
   const [ficha, setFicha] = useState<number | null>(null);
@@ -77,17 +79,14 @@ export default function ClientesVipPage() {
   useEffect(() => {
     if (!ve) return;
     let vigente = true;
+    const pedido = claveDelInforme(mes, version);
     clientesVipApi.gestion(mes)
-      .then(({ data }) => { if (vigente) { setGestion(data); setErrorGestion(null); } })
+      .then(({ data }) => { if (vigente) { setOk({ clave: pedido, g: data }); setFallo(null); } })
       .catch((e) => {
         if (!vigente) return;
-        // Sin nada cargado no hay informe (404): eso lo dice el tablero («Todavía no hay datos cargados»).
-        if (!mes && (e as { response?: { status?: number } } | null)?.response?.status === 404) {
-          setGestion(null);
-          setErrorGestion(null);
-          return;
-        }
-        setErrorGestion(extractErrorDetail(e, "No se pudo armar el informe del mes."));
+        // Un 404 sin mes puede ser «no hay nada cargado» (eso lo dice el tablero) o no: lo decide `informeAMostrar`.
+        const sinDatos = !mes && (e as { response?: { status?: number } } | null)?.response?.status === 404;
+        setFallo({ clave: pedido, texto: extractErrorDetail(e, "No se pudo armar el informe del mes."), sinDatos });
       });
     return () => { vigente = false; };
   }, [ve, mes, version]);
@@ -129,9 +128,22 @@ export default function ClientesVipPage() {
     setSegmento(s);
     if (s) abrir("detalle-clientes", () => lista.current);
   };
-  // Mientras llega el informe de otro mes, el de antes queda a la vista, más tenue.
-  const g = gestion;
-  const viendo = !!g && g.mes === (mes ?? tablero?.ultimo_mes);
+  // Mientras llega el informe de otro mes, el de antes queda a la vista, más tenue (`viendo`: llegó el que se pidió).
+  // Si el que se pidió falló, solo el error. Sin el tablero (falló o tarda), el informe que llegó se muestra igual.
+  const { g, alDia: viendo, error: errorGestion } =
+    informeAMostrar(claveDelInforme(mes, version), ok, fallo, tablero ? tablero.ultimo_mes : undefined);
+  const ultimoMes = tablero?.ultimo_mes ?? g?.ultimo_mes ?? null;
+  // Vuelve a pedir lo que falta: el tablero si no llegó y el informe si falló o no llegó.
+  const reintentar = () => {
+    if (!tablero) {
+      setError(null);
+      traer();
+    }
+    if (errorGestion || !g) setVersion((v) => v + 1);
+  };
+  const botonReintentar = (
+    <button type="button" onClick={reintentar} className="font-medium underline underline-offset-2">Reintentar</button>
+  );
   const informe = tablero?.informe ?? null;
   const prediccion = { suya: tablero?.prediccion_valentina ?? null, rapida: tablero?.prediccion ?? null };
   // Lo del Detalle que sale del informe del mes, mientras llega o si no se pudo armar.
@@ -149,8 +161,8 @@ export default function ClientesVipPage() {
           <div className="min-w-0">
             <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Clientes VIP</h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              {tablero?.ultimo_mes
-                ? `Informe de ${mesLargo(mes ?? tablero.ultimo_mes)} para la gerencia${mes ? ` (hay datos hasta ${mesLargo(tablero.ultimo_mes)})` : ""}. Confidencial.`
+              {ultimoMes
+                ? `Informe de ${mesLargo(mes ?? ultimoMes)} para la gerencia${mes ? ` (hay datos hasta ${mesLargo(ultimoMes)})` : ""}. Confidencial.`
                 : "Sus compras mes a mes. Confidencial."}
             </p>
           </div>
@@ -197,8 +209,16 @@ export default function ClientesVipPage() {
         />
       )}
 
-      {error && <p className="text-sm text-red-700 dark:text-red-400">{error}</p>}
-      {!tablero && !error && <div className="py-20 flex justify-center"><Loader2 className="animate-spin text-slate-400" size={22} /></div>}
+      {/* Si el tablero falla, el informe del mes que ya llegó se ve igual (revisión final del 21/12/2026: quedaba solo
+          esta línea, sin forma de reintentar); lo que falta es el Detalle, que sale del tablero. */}
+      {error && (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+          {error}
+          {!tablero && g && " El informe del mes está abajo; el Detalle (la lista de clientes, la ficha de cada uno y las cargas) vuelve cuando se pueda traer."}
+          {!tablero && <> {botonReintentar}</>}
+        </p>
+      )}
+      {!tablero && !error && !g && <div className="py-20 flex justify-center"><Loader2 className="animate-spin text-slate-400" size={22} /></div>}
 
       {tablero && !tablero.ultimo_mes && !cargando && (
         <div className={`${CAJA} p-8 text-center`}>
@@ -218,14 +238,15 @@ export default function ClientesVipPage() {
         </div>
       )}
 
-      {tablero?.ultimo_mes && (
+      {(tablero?.ultimo_mes || g) && (
         <>
-          {g && <BandaDeCalidad g={g} onVer={() => abrir("detalle-calidad")} />}
+          {/* Solo la del mes que se mira: mientras llega otro, sus avisos se leerían como de ese. */}
+          {g && viendo && <BandaDeCalidad g={g} onVer={tablero ? () => abrir("detalle-calidad") : undefined} />}
 
           {g && (
             <nav aria-label="Partes del informe"
                  className="sticky top-0 z-20 -mx-3 flex gap-1.5 overflow-x-auto bg-slate-50/90 px-3 py-2 backdrop-blur dark:bg-slate-950/90 sm:-mx-5 sm:px-5 lg:-mx-6 lg:px-6">
-              {PARTES.map(([id, nombre]) => (
+              {PARTES.filter(([id]) => tablero || id !== "detalle").map(([id, nombre]) => (
                 <a key={id} href={`#${id}`}
                    className="shrink-0 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
                   {nombre}
@@ -237,7 +258,7 @@ export default function ClientesVipPage() {
           {/* Si el informe del mes no llega (tarda o falla), el Detalle de abajo sigue: la lista, la ficha, el informe de Valentina y las cargas salen del tablero. */}
           {errorGestion && (
             <div role="alert" className="rounded-xl border border-red-200 bg-red-50/60 px-4 py-3 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
-              {errorGestion} El Detalle de abajo (la lista de clientes, la ficha de cada uno, el informe de Valentina y las cargas) sigue disponible.
+              {errorGestion}{tablero ? " El Detalle de abajo (la lista de clientes, la ficha de cada uno, el informe de Valentina y las cargas) sigue disponible." : ""} {botonReintentar}
             </div>
           )}
           {!g && !errorGestion && <div className="py-16 flex justify-center"><Loader2 className="animate-spin text-slate-400" size={22} /></div>}
@@ -246,90 +267,92 @@ export default function ClientesVipPage() {
             {g && (
               <div className={`space-y-10 transition-opacity ${viendo ? "" : "opacity-60"}`} aria-busy={!viendo}>
                 <Resumen g={g} />
-                <ComoNosFue g={g} onVerSucursales={() => abrir("detalle-sucursales")}
+                <ComoNosFue g={g} onVerSucursales={tablero ? () => abrir("detalle-sucursales") : undefined}
                             esperada={prediccion.suya?.venta ? prediccion.suya : prediccion.rapida} />
                 <QueLoExplica g={g} />
                 <QueHacemos g={g} informe={informe} prediccion={prediccion} onAbrirCliente={setFicha} />
               </div>
             )}
 
-            <Seccion id="detalle" titulo="Detalle" frase="Lo demás, cerrado: abrí lo que necesites.">
-              <div className="space-y-3">
-                <Desplegable id="detalle-sucursales" titulo="Todas las sucursales" resumen={g ? `${numero(g.sucursales.length)} sucursales` : undefined}
-                             abierto={abiertos.has("detalle-sucursales")} onCambio={cambiar("detalle-sucursales")}>
-                  <div className={`${CAJA} p-5`}>{g ? <TodasLasSucursales g={g} /> : sinInforme}</div>
-                </Desplegable>
+            {tablero?.ultimo_mes && (
+              <Seccion id="detalle" titulo="Detalle" frase="Lo demás, cerrado: abrí lo que necesites.">
+                <div className="space-y-3">
+                  <Desplegable id="detalle-sucursales" titulo="Todas las sucursales" resumen={g ? `${numero(g.sucursales.length)} sucursales` : undefined}
+                               abierto={abiertos.has("detalle-sucursales")} onCambio={cambiar("detalle-sucursales")}>
+                    <div className={`${CAJA} p-5`}>{g ? <TodasLasSucursales g={g} /> : sinInforme}</div>
+                  </Desplegable>
 
-                {/* Lo que antes estaba a la vista (pestañas Categorías, Sucursales, Canales y Marca propia), con su propio título. */}
-                <Desplegable id="detalle-donde" titulo="Dónde compran: categorías, sucursales, canales y marca propia"
-                             resumen={mes ? `en ${mesLargo(mes)}` : "los últimos 3 meses contra los 3 de antes y el año anterior"}
-                             abierto={abiertos.has("detalle-donde")} onCambio={cambiar("detalle-donde")}>
-                  <Dimensiones dims={mes && delMes?.mes === mes ? delMes.dimensiones : tablero.dimensiones} mes={mes}
-                               cargando={!!mes && delMes?.mes !== mes} />
-                </Desplegable>
+                  {/* Lo que antes estaba a la vista (pestañas Categorías, Sucursales, Canales y Marca propia), con su propio título. */}
+                  <Desplegable id="detalle-donde" titulo="Dónde compran: categorías, sucursales, canales y marca propia"
+                               resumen={mes ? `en ${mesLargo(mes)}` : "los últimos 3 meses contra los 3 de antes y el año anterior"}
+                               abierto={abiertos.has("detalle-donde")} onCambio={cambiar("detalle-donde")}>
+                    <Dimensiones dims={mes && delMes?.mes === mes ? delMes.dimensiones : tablero.dimensiones} mes={mes}
+                                 cargando={!!mes && delMes?.mes !== mes} />
+                  </Desplegable>
 
-                <Desplegable id="detalle-indicadores" titulo="Indicadores del mes" resumen="contra el mes anterior y el año anterior"
-                             abierto={abiertos.has("detalle-indicadores")} onCambio={cambiar("detalle-indicadores")}>
-                  <Indicadores meses={mesesHasta(tablero.meses, mes)} totalClientes={tablero.clientes} />
-                </Desplegable>
+                  <Desplegable id="detalle-indicadores" titulo="Indicadores del mes" resumen="contra el mes anterior y el año anterior"
+                               abierto={abiertos.has("detalle-indicadores")} onCambio={cambiar("detalle-indicadores")}>
+                    <Indicadores meses={mesesHasta(tablero.meses, mes)} totalClientes={tablero.clientes} />
+                  </Desplegable>
 
-                <Desplegable id="detalle-microsegmentos" titulo="Microsegmentos, tendencia, edad y sucursal principal"
-                             resumen={`${numero(tablero.clientes)} clientes`}
-                             abierto={abiertos.has("detalle-microsegmentos")} onCambio={cambiar("detalle-microsegmentos")}>
-                  <div>
-                    <Segmentos segmentos={tablero.segmentos} elegido={segmento} onElegir={elegirSegmento} />
-                    <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">El estado de hoy de cada cliente y cómo vienen sus últimos 3 meses contra los 3 de antes. Tocá uno para ver sus clientes.</p>
-                  </div>
-                  <div className={`${CAJA} p-5`}>{g ? <SucursalPrincipal g={g} /> : sinInforme}</div>
-                  <AcaVa titulo="Edad y sexo, y el filtro de todo el informe" falta="el sexo y la fecha de nacimiento de cada cliente"
-                         quien="el CRM (Loyalty)"
-                         cuando="Con eso llegan el perfil por edad y sexo, el filtro de todo el informe (sexo, edad, sucursal principal, canal, estado, nivel de gasto y tipo de cliente) y comparar dos grupos lado a lado." />
-                </Desplegable>
-
-                <Desplegable id="detalle-clientes" titulo="Clientes con más venta expuesta"
-                             resumen={g?.expuestos.length ? `los ${g.expuestos.length} primeros y la lista completa` : "la lista completa"}
-                             abierto={abiertos.has("detalle-clientes")} onCambio={cambiar("detalle-clientes")}>
-                  <div className={`${CAJA} p-5`}>
-                    <div className="mb-3 flex items-start justify-between gap-3">
-                      <p className="text-xs text-slate-500 dark:text-slate-400">Lo que compran por trimestre × su probabilidad de abandono. Tocá un número de cliente para ver su ficha.</p>
-                      <Estimacion />
+                  <Desplegable id="detalle-microsegmentos" titulo="Microsegmentos, tendencia, edad y sucursal principal"
+                               resumen={`${numero(tablero.clientes)} clientes`}
+                               abierto={abiertos.has("detalle-microsegmentos")} onCambio={cambiar("detalle-microsegmentos")}>
+                    <div>
+                      <Segmentos segmentos={tablero.segmentos} elegido={segmento} onElegir={elegirSegmento} />
+                      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">El estado de hoy de cada cliente y cómo vienen sus últimos 3 meses contra los 3 de antes. Tocá uno para ver sus clientes.</p>
                     </div>
-                    {!g ? sinInforme : g.expuestos.length
-                      ? <TablaDeExpuestos filas={g.expuestos} onAbrir={setFicha} primeros={10} />
-                      : <p className="text-sm text-slate-500">Falta que Valentina publique la probabilidad de abandono de cada cliente.</p>}
-                  </div>
-                  <div ref={lista} className="scroll-mt-20">
-                    <ListaClientes key={deValentina.n} inicial={deValentina} segmento={segmento} onSegmento={setSegmento}
-                                   ultimoMes={tablero.ultimo_mes} mes={mes} queMideElRiesgo={g?.definiciones.riesgo} />
-                  </div>
-                </Desplegable>
+                    <div className={`${CAJA} p-5`}>{g ? <SucursalPrincipal g={g} /> : sinInforme}</div>
+                    <AcaVa titulo="Edad y sexo, y el filtro de todo el informe" falta="el sexo y la fecha de nacimiento de cada cliente"
+                           quien="el CRM (Loyalty)"
+                           cuando="Con eso llegan el perfil por edad y sexo, el filtro de todo el informe (sexo, edad, sucursal principal, canal, estado, nivel de gasto y tipo de cliente) y comparar dos grupos lado a lado." />
+                  </Desplegable>
 
-                <Desplegable id="detalle-informe" titulo="El informe de Valentina"
-                             resumen={informe ? `completo, de ${mesLargo(informe.mes)}` : "todavía no publicó"}
-                             abierto={abiertos.has("detalle-informe")} onCambio={cambiar("detalle-informe")}>
-                  <InformeDelMes informe={tablero.informe} ultimoMes={tablero.ultimo_mes} />
-                  <MemoriaDeValentina cuantas={tablero.memoria} />
-                </Desplegable>
+                  <Desplegable id="detalle-clientes" titulo="Clientes con más venta expuesta"
+                               resumen={g?.expuestos.length ? `los ${g.expuestos.length} primeros y la lista completa` : "la lista completa"}
+                               abierto={abiertos.has("detalle-clientes")} onCambio={cambiar("detalle-clientes")}>
+                    <div className={`${CAJA} p-5`}>
+                      <div className="mb-3 flex items-start justify-between gap-3">
+                        <p className="text-xs text-slate-500 dark:text-slate-400">Lo que compran por trimestre × su probabilidad de abandono. Tocá un número de cliente para ver su ficha.</p>
+                        <Estimacion />
+                      </div>
+                      {!g ? sinInforme : g.expuestos.length
+                        ? <TablaDeExpuestos filas={g.expuestos} onAbrir={setFicha} primeros={10} />
+                        : <p className="text-sm text-slate-500">Falta que Valentina publique la probabilidad de abandono de cada cliente.</p>}
+                    </div>
+                    <div ref={lista} className="scroll-mt-20">
+                      <ListaClientes key={deValentina.n} inicial={deValentina} segmento={segmento} onSegmento={setSegmento}
+                                     ultimoMes={tablero.ultimo_mes} mes={mes} queMideElRiesgo={g?.definiciones.riesgo} />
+                    </div>
+                  </Desplegable>
 
-                <Desplegable id="detalle-definiciones" titulo="Definiciones" resumen="qué quiere decir cada cosa y cada regla"
-                             abierto={abiertos.has("detalle-definiciones")} onCambio={cambiar("detalle-definiciones")}>
-                  <div className={`${CAJA} p-5`}>{g ? <Glosario g={g} /> : sinInforme}</div>
-                </Desplegable>
+                  <Desplegable id="detalle-informe" titulo="El informe de Valentina"
+                               resumen={informe ? `completo, de ${mesLargo(informe.mes)}` : "todavía no publicó"}
+                               abierto={abiertos.has("detalle-informe")} onCambio={cambiar("detalle-informe")}>
+                    <InformeDelMes informe={tablero.informe} ultimoMes={tablero.ultimo_mes} />
+                    <MemoriaDeValentina cuantas={tablero.memoria} />
+                  </Desplegable>
 
-                <Desplegable id="detalle-calidad" titulo="Calidad de los datos"
-                             resumen={g ? (g.calidad.avisos.length ? `${g.calidad.avisos.length} ${g.calidad.avisos.length === 1 ? "aviso" : "avisos"}` : "sin avisos") : "las cargas"}
-                             abierto={abiertos.has("detalle-calidad")} onCambio={cambiar("detalle-calidad")}>
-                  <div className={`${CAJA} p-5`}>{g ? <PanelDeCalidad g={g} informe={informe} /> : sinInforme}</div>
-                  <Cargas cargas={tablero.cargas} />
-                </Desplegable>
-              </div>
-            </Seccion>
+                  <Desplegable id="detalle-definiciones" titulo="Definiciones" resumen="qué quiere decir cada cosa y cada regla"
+                               abierto={abiertos.has("detalle-definiciones")} onCambio={cambiar("detalle-definiciones")}>
+                    <div className={`${CAJA} p-5`}>{g ? <Glosario g={g} /> : sinInforme}</div>
+                  </Desplegable>
+
+                  <Desplegable id="detalle-calidad" titulo="Calidad de los datos"
+                               resumen={g ? (g.calidad.avisos.length ? `${g.calidad.avisos.length} ${g.calidad.avisos.length === 1 ? "aviso" : "avisos"}` : "sin avisos") : "las cargas"}
+                               abierto={abiertos.has("detalle-calidad")} onCambio={cambiar("detalle-calidad")}>
+                    <div className={`${CAJA} p-5`}>{g ? <PanelDeCalidad g={g} informe={informe} /> : sinInforme}</div>
+                    <Cargas cargas={tablero.cargas} />
+                  </Desplegable>
+                </div>
+              </Seccion>
+            )}
           </div>
         </>
       )}
 
-      {ficha !== null && tablero?.ultimo_mes && (
-        <FichaCliente id={ficha} ultimoMes={tablero.ultimo_mes} queMideElRiesgo={g?.definiciones.riesgo} onCerrar={() => setFicha(null)} />
+      {ficha !== null && ultimoMes && (
+        <FichaCliente id={ficha} ultimoMes={ultimoMes} queMideElRiesgo={g?.definiciones.riesgo} onCerrar={() => setFicha(null)} />
       )}
       {/* Valentina (15/12/2026: en vez de Don Tino): contesta sobre su informe y filtra la lista. */}
       {tablero?.ultimo_mes && (
