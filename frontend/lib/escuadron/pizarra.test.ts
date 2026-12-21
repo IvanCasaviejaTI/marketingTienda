@@ -5,9 +5,9 @@
  * biblioteca y el aviso de un pedido que ya terminó. Sin navegador: `npm run test:escuadron`.
  */
 import {
-  cajaDeDecision, comoTermino, conElResaltado, decisionDemorada, enPartes, estaTerminada, hayDecisionPendiente, parteDe,
-  pedidoEnLaBiblioteca, pedidoParaMostrar, queSigue, seFueronALaBiblioteca, separarLoConstruye, sinNovedadesDesde,
-  sinRenglonesEnBlanco, type ParaQueSigue,
+  avisoEnLaLectura, cajaDeDecision, comoTermino, conElResaltado, decisionDemorada, enPartes, estaTerminada, hayDecisionPendiente,
+  leTocaAQuienMira, parteDe, pedidoEnLaBiblioteca, pedidoParaMostrar, queSigue, seFueronALaBiblioteca, separarLoConstruye,
+  sinNovedadesDesde, sinRenglonesEnBlanco, type ParaQueSigue,
 } from './pizarra'
 
 let fallos = 0
@@ -213,6 +213,32 @@ console.log('Las tres partes de cada columna (21/12/2026: «deberían de estar c
 }
 
 // ---------------------------------------------------------------------------
+console.log('«Te toca a vos»: lo que tiene que hacer quien mira va arriba (la revisión del 21/12/2026)')
+{
+  const n = (id: number, estado: string, extra: Partial<ParaQueSigue> = {}) => ({ id, titulo: `#${id}`, ...pedido(estado, extra) })
+  igual('el plan listo que te toca aprobar va en «Te toca a vos», no en «A desarrollar»',
+    [parteDe(pedido('plan_listo', { puede_responder: true })), parteDe(pedido('plan_listo', { puede_responder: false }))],
+    ['teToca', 'aDesarrollar'])
+  igual('la tarjeta y la parte dicen lo mismo: «Te toca a vos» adentro y afuera',
+    [pedido('plan_listo', { puede_responder: true }), pedido('para_ivan', { puede_decidir: true })]
+      .map(c => [parteDe(c), queSigue(c)?.teToca]),
+    [['teToca', true], ['teToca', true]])
+  igual('le toca a quien mira: decidir (Ivan) o aprobar su plan; lo demás, no',
+    [leTocaAQuienMira(pedido('para_ivan', { puede_decidir: true })), leTocaAQuienMira(pedido('plan_listo', { puede_responder: true })),
+      leTocaAQuienMira(pedido('para_ivan', { puede_decidir: false })), leTocaAQuienMira(pedido('plan_listo')),
+      leTocaAQuienMira(pedido('anotado')), leTocaAQuienMira(pedido('en_curso'))],
+    [true, true, false, false, false, false])
+  igual('ya decidió («Publicando…»): no le toca de nuevo',
+    leTocaAQuienMira(pedido('para_ivan', { puede_decidir: true, decision: 'a_produccion', decision_pendiente: true })), false)
+  // Lo que ve Ivan (superadmin: aprueba cualquier plan y decide): arriba, todo lo que espera de él.
+  const deIvan = [n(1, 'anotado'), n(2, 'plan_listo', { puede_responder: true }), n(3, 'para_ivan', { puede_decidir: true }),
+    n(4, 'en_curso')]
+  igual('Ivan: arriba lo que decide y lo que aprueba; abajo, lo anotado',
+    enPartes(deIvan).map(g => [g.parte, g.cosas.map(c => c.id)]),
+    [['teToca', [2, 3]], ['enCurso', [4]], ['aDesarrollar', [1]]])
+}
+
+// ---------------------------------------------------------------------------
 console.log('Lo que pasa a la biblioteca (21/12/2026: «deberían desaparecer de la pizarra»)')
 {
   const n = (id: number, estado: string, extra: Partial<ParaQueSigue> = {}) => ({ id, titulo: `Pedido ${id}`, ...pedido(estado, extra) })
@@ -253,6 +279,30 @@ console.log('El aviso de un pedido terminado (/escuadron?pedido=N) abre la bibli
   igual('sin cargar o sin aviso, nada',
     [pedidoEnLaBiblioteca(20, false, abierta), pedidoEnLaBiblioteca(null, true, abierta), pedidoEnLaBiblioteca(0, true, [])],
     [false, false, false])
+  // Con cada lectura de la pizarra (la primera y las de cada 30 segundos), qué hace el aviso: se mira una sola vez.
+  const lecturas = (pedidoDelAviso: number | null, cuales: ({ id: number } & ParaQueSigue)[][]) => {
+    let atendido = false
+    return cuales.map(l => {
+      const r = avisoEnLaLectura(pedidoDelAviso, atendido, l)
+      atendido = r.atendido
+      return r.aLaBiblioteca
+    })
+  }
+  const para42 = { id: 42, titulo: 'Pedido 42', ...pedido('para_ivan', { puede_decidir: true }) }
+  const publicando42 = { id: 42, titulo: 'Pedido 42', ...pedido('para_ivan', { puede_decidir: true, decision: 'a_produccion', decision_pendiente: true }) }
+  igual('el aviso del 42, que estaba: Ivan decide, el publicador lo marca y la pizarra no se cierra sola',
+    lecturas(42, [[para42, ...abierta], [publicando42, ...abierta], abierta, abierta]), [false, false, false, false])
+  igual('y la línea «Publicado: pasó a la biblioteca» sale en esa misma lectura',
+    seFueronALaBiblioteca([publicando42], abierta, [{ id: 42, estado: 'hecho' }]).map(s => [s.id, s.como]), [[42, 'publicado']])
+  igual('el aviso de uno que ya había terminado: a la biblioteca con la primera lectura, y una sola vez',
+    lecturas(20, [abierta, abierta, abierta]), [true, false, false])
+  igual('mientras la pizarra no cargó, el aviso espera (no cuenta como atendido)',
+    [avisoEnLaLectura(20, false, null), avisoEnLaLectura(20, false, undefined)],
+    [{ atendido: false, aLaBiblioteca: false }, { atendido: false, aLaBiblioteca: false }])
+  igual('cerrada y vuelta a abrir con «La pizarra» (la página borra el aviso al cerrarla): no salta',
+    lecturas(null, [abierta, abierta]), [false, false])
+  igual('un número que la base no puede tener: a la biblioteca, que dice que no lo encontró',
+    lecturas(3_000_000_000, [abierta]), [true])
   const items = [{ id: 3 }, { id: 5 }, { id: 8 }]
   igual('en la biblioteca, el del aviso primero', conElResaltado(items, { id: 9 }).map(i => i.id), [9, 3, 5, 8])
   igual('una sola vez, aunque también esté en la página', conElResaltado(items, { id: 5 }).map(i => i.id), [5, 3, 8])

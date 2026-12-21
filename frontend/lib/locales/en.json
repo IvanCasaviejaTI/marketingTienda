@@ -2221,7 +2221,7 @@
     "parteEsperaAIvan": "Waiting for Ivan's decision",
     "parteEnCurso": "In progress",
     "parteADesarrollar": "To build",
-    "parteADesarrollarBajada": "What's noted for later and plans waiting for approval.",
+    "parteADesarrollarBajada": "What's noted for later and plans waiting for someone's approval.",
     "terminadosEnLaBiblioteca_one": "{{count}} finished in the library",
     "terminadosEnLaBiblioteca_other": "{{count}} finished in the library",
     "pasoPublicado": "Published: moved to the library.",

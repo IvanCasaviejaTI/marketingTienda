@@ -7,8 +7,9 @@ import { useTranslation } from 'react-i18next'
 import { escuadronApi, type DecisionDeIvan, type EnLaPizarra, type EstadoEnLaPizarra, type LaPizarra } from '@/lib/api'
 import { fechaCorta } from '@/lib/escuadron/archivo'
 import {
-  cajaDeDecision, decisionDemorada, enPartes, hayDecisionPendiente, pedidoEnLaBiblioteca, pedidoParaMostrar, queSigue, seFueronALaBiblioteca,
-  separarLoConstruye, sinRenglonesEnBlanco, type ClaveDeQueSigue, type ComoTermino, type ParteDeLaPizarra, type QueSigue, type SeFue,
+  avisoEnLaLectura, cajaDeDecision, decisionDemorada, enPartes, hayDecisionPendiente, leTocaAQuienMira, pedidoParaMostrar, queSigue,
+  seFueronALaBiblioteca, separarLoConstruye, sinRenglonesEnBlanco, type ClaveDeQueSigue, type ComoTermino, type ParteDeLaPizarra,
+  type QueSigue, type SeFue,
 } from '@/lib/escuadron/pizarra'
 import { extractErrorDetail } from '@/lib/errors'
 
@@ -189,13 +190,15 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
     document.getElementById(`pedido-${mostrar}`)?.scrollIntoView({ block: 'start' })
   }, [pedido, cargada])
 
-  // El aviso de un pedido que ya terminó: no está en la pizarra, así que se abre la biblioteca resaltándolo (una vez).
-  const mandadoALaBiblioteca = useRef(false)
+  // El aviso de un pedido que ya terminó: no está en la pizarra, así que se abre la biblioteca resaltándolo. Se mira
+  // solo con la primera lectura: si el pedido estaba y termina con la pizarra abierta, se queda la pizarra, con la
+  // línea «Publicado: pasó a la biblioteca» (avisoEnLaLectura).
+  const avisoAtendido = useRef(false)
   useEffect(() => {
-    if (mandadoALaBiblioteca.current || !onAbrirTerminados || !pizarra || !pedido) return
-    if (!pedidoEnLaBiblioteca(pedido, true, [...pizarra.pedido, ...pizarra.plan])) return
-    mandadoALaBiblioteca.current = true
-    onAbrirTerminados(pedido)
+    const lectura = pizarra ? [...pizarra.pedido, ...pizarra.plan] : null
+    const { atendido, aLaBiblioteca } = avisoEnLaLectura(pedido, avisoAtendido.current, lectura)
+    avisoAtendido.current = atendido
+    if (aLaBiblioteca && pedido && onAbrirTerminados) onAbrirTerminados(pedido)
   }, [pedido, pizarra, onAbrirTerminados])
 
   useEffect(() => { cerrarRef.current?.focus() }, [])
@@ -407,9 +410,9 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
     )
   }
 
-  // «Te toca a vos» es de quien decide (Ivan): los demás ven que espera su decisión.
+  // «Te toca a vos» es de quien decide (Ivan) o aprueba un plan (quien lo pidió): los demás ven que espera a Ivan.
   const tituloDeParte = (parte: ParteDeLaPizarra, cosas: EnLaPizarra[]) => ({
-    teToca: () => (cosas.some(c => c.puede_decidir)
+    teToca: () => (cosas.some(leTocaAQuienMira)
       ? t('escuadron.parteTeToca', 'Te toca a vos')
       : t('escuadron.parteEsperaAIvan', 'Espera la decisión de Ivan')),
     enCurso: () => t('escuadron.parteEnCurso', 'En curso'),
@@ -442,7 +445,7 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
           <div className="space-y-4 overflow-y-auto p-3">
             {partes.map(({ parte, cosas: deLaParte }) => {
               const IconoDeParte = ICONO_DE_PARTE[parte]
-              const teToca = parte === 'teToca' && deLaParte.some(c => c.puede_decidir)
+              const teToca = parte === 'teToca' && deLaParte.some(leTocaAQuienMira)
               return (
                 <section key={parte} aria-labelledby={`${id}-${parte}`}>
                   <h4 id={`${id}-${parte}`} className={`flex items-center gap-1.5 px-1 text-xs font-semibold ${
@@ -453,7 +456,7 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
                   </h4>
                   {parte === 'aDesarrollar' && (
                     <p className="mt-0.5 px-1 text-[11px] text-slate-500 dark:text-slate-400">
-                      {t('escuadron.parteADesarrollarBajada', 'Lo anotado para más adelante y los planes por aprobar.')}
+                      {t('escuadron.parteADesarrollarBajada', 'Lo anotado para más adelante y los planes que esperan aprobación.')}
                     </p>
                   )}
                   <ul className="mt-2 space-y-2">{deLaParte.map(tarjeta)}</ul>
