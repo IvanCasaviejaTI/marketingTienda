@@ -47,7 +47,11 @@ archivo, un commit, un PR o el cuaderno, y nunca muestres las claves.
   de correo, como Valentina (paso 5). La casilla de campañas que se usaba
   antes (`campanas@`) no se usa más para nada nuevo: lo que todavía llegue
   ahí, de hilos viejos, también lo lee el turno de correo (es parte de la
-  casilla del Escuadrón: no hace falta ninguna variable).
+  casilla del Escuadrón: no hace falta ninguna variable). Con la casilla
+  vieja de campañas en `CORREO_RESPONDER_A`, `leer` y `responder` frenan
+  (esa casilla ya no lee ni contesta): si las instrucciones de tu rutina
+  todavía la dan, o te piden contestar las respuestas, son de antes del
+  cambio; mandá el mail del día con la del Escuadrón y no leas respuestas.
 
 Las variables no pasan de un comando al otro: **cada** comando de esta
 rutina empieza con estas líneas (los valores de `VIP_*`, de la rutina; nunca

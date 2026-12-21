@@ -189,7 +189,9 @@ pongas en otra rutina**):
 - `responder` no contesta un mail privado: lo contesta Valentina, desde su
   rutina, a todos los del hilo. Fuera de su rutina sale solo con
   `--solo-remitente` (la palabra clave de Ivan o la respuesta a un plan,
-  abajo), y nunca si en el hilo está otra casilla del equipo;
+  abajo), y nunca si en el hilo está otra casilla del equipo; `--permitidos`
+  no lo destraba (si no, el mismo mail tendría dos respuestas: la tuya y la
+  de Valentina);
 - ninguna rutina contesta un mail que no llegó a su casilla (la vieja de
   campañas cuenta como la tuya), salvo la de
   Valentina con lo de Clientes VIP: lee y contesta lo de VIP que alguien de
@@ -605,6 +607,11 @@ falta algo`) llega a la casilla del Escuadrón y lo contestás vos, en el turno
 de correo. La rutina de campañas ya no lee respuestas: si no lo contestás
 vos, no lo contesta nadie. Lo que todavía llegue a la casilla vieja de
 campañas (hilos viejos) también: `leer` te lo trae como lo de tu casilla.
+Lo que llegó solo ahí antes de la última vuelta de la rutina de campañas
+que contestaba (21/12/2026, a las 8) ya lo contestó ella, con su propia
+lista: `leer` no lo trae. Esa lista se suma una sola vez a la tuya y a la de
+Clientes VIP, con `marcar --de <su lista> --procesados <la tuya>` (lo hace
+quien pasa el cambio, antes del primer turno con él: no es de cada vuelta).
 
 `leer` lo marca con `de_campanas` true. Entonces:
 
