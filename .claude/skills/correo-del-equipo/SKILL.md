@@ -454,9 +454,9 @@ todo lo que sigue. Si `de_campanas` es true, *Las respuestas a las campañas*
    y pasáselo a `pedidos.py` con `--archivo`. Un apóstrofo o un texto armado en
    un comando lo rompe o lo ejecuta (revisión del 20/12/2026).
    - Si tu rutina **no tiene la cuenta de agente** (`VIP_EMAIL` y `VIP_CLAVE`;
-     la del correo de día no la tiene), no lo podés anotar vos: agregá una
-     línea a `cuaderno/pedidos/por-anotar.md` (`- <fecha> · pedido · mail <id>
-     · <tu nombre> · <pantalla> · <lo que pide, resumido, sin datos de
+     la del correo de día la tiene desde el 21/12/2026), no lo podés anotar
+     vos: agregá una línea a `cuaderno/pedidos/por-anotar.md` (`- <fecha> ·
+     pedido · mail <id> · <tu nombre> · <pantalla> · <lo que pide, resumido, sin datos de
      clientes, nombres ni direcciones>`), subí el cuaderno y contestale: «Lo
      paso a la pizarra de la oficina: en la próxima vuelta de la rutina de los
      pedidos (de lunes a viernes, de 8 a 18; si es más tarde, al otro día
@@ -540,7 +540,11 @@ todo lo que sigue. Si `de_campanas` es true, *Las respuestas a las campañas*
 4. **La respuesta a un plan** (`pedido_citado` trae el número: el mail del
    plan tiene por asunto y por primera línea «Plan del pedido #N · …», y
    viene citado). Si el pedido está «plan_listo» en `pedidos.py lista`:
-   - Si tu rutina **no tiene la cuenta de agente** (la del correo de día):
+   - Desde el 21/12/2026 la rutina del correo de día **tiene la cuenta de
+     agente** (`VIP_API`, `VIP_EMAIL` y `VIP_CLAVE`, en sus instrucciones: la
+     misma con la que manda por la plataforma), así que la respuesta la pasás
+     vos a la pizarra, como dicen los puntos de abajo. Solo si tu rutina no
+     tiene esas tres (`pedidos.py` dice «Faltan VIP_EMAIL y VIP_CLAVE»):
      agregá a `cuaderno/pedidos/por-anotar.md` `- <fecha> · respuesta al plan
      #N · mail <id> · <tu nombre>`, subí el cuaderno y contestale: «Lo paso a
      la pizarra en la próxima vuelta de la rutina de los pedidos (de lunes a

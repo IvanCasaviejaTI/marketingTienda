@@ -456,6 +456,7 @@ async def ia_consultar(
     conv = await soporte_cadenas.conversacion_de(db, current_user.id, payload.conversacion_id)
     if conv is None:
         conv = await soporte_cadenas.nueva_conversacion(db, current_user.id, payload.termino, payload.cadenas)
+    anteriores = list(conv.mensajes or [])  # lo de antes de este mensaje (para entender un «sí, pedilo»)
     soporte_cadenas.sumar_mensaje(conv, soporte_cadenas.ROL_PERSONA, payload.mensaje)
 
     completado, items_nuevos, completadas = await _completar_lo_pendiente(db, conv, current_user.id)
@@ -473,9 +474,11 @@ async def ia_consultar(
         for it in items_nuevos
     ]
     try:
+        # Con quien escribe: si puede pedirle cambios al Escuadrón, Valentina se los anota acá (21/12/2026).
         resultado = await responder_consulta(
             payload.termino, items, payload.mensaje, db, current_user.id,
             contexto=await soporte_cadenas.contexto_para_valentina(db, conv), conversacion_id=conv.id,
+            usuario=current_user, anteriores=anteriores,
         )
     except Exception as exc:
         logger.error("ia_consultar: error para '%s' — %s", payload.termino, exc, exc_info=True)

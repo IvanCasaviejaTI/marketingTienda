@@ -45,17 +45,22 @@ def test_en_una_linea():
     assert linea.startswith("Lucía en Cenefas, el motor v2 de cenefas")
     assert "el Convertidor y el Diccionario; Valentina en Buscar precios" in linea
     assert linea.endswith("; y Ramiro en la Validación de Redes Sociales")
-    assert ayudantes.sin_pedidos_de_cambios() == "Buscar precios"
 
 
-def test_en_buscar_precios_de_verdad_no_se_piden_cambios():
-    """La oficina y la guía dicen «en todas menos en Buscar precios»: el chat de ahí (precios_ia) no tiene la
-    herramienta. Si se la suman, que se cambie también ayudantes.PANTALLAS (pide_cambios)."""
-    import inspect
+def test_en_buscar_precios_tambien_se_piden_cambios():
+    """Hasta el 21/12/2026 el chat de Buscar precios (precios_ia) no tenía la herramienta y la oficina y la guía
+    decían «no en Buscar precios». Ahora la tiene, como el resto: ya no hay pantallas sin pedidos."""
+    from types import SimpleNamespace
 
-    from app.services import precios_ia
+    from app.services import agentes, precios_ia
 
-    assert "HERRAMIENTA_PEDIR_CAMBIO" not in inspect.getsource(precios_ia)
+    con_permiso = SimpleNamespace(id=7, permissions=["ai.precios", "escuadron.pedir"], is_superuser=False,
+                                  clave_fija=False, es_externo=False)
+    sin_permiso = SimpleNamespace(id=8, permissions=["ai.precios"], is_superuser=False, clave_fija=False,
+                                  es_externo=False)
+    assert agentes.HERRAMIENTA_PEDIR_CAMBIO in precios_ia.herramientas_de_consulta(con_permiso)
+    assert agentes.HERRAMIENTA_PEDIR_CAMBIO not in precios_ia.herramientas_de_consulta(sin_permiso)
+    assert not hasattr(ayudantes, "sin_pedidos_de_cambios")
 
 
 def test_la_oficina_dice_quien_atiende_cada_pantalla_hoy():
@@ -63,10 +68,11 @@ def test_la_oficina_dice_quien_atiende_cada_pantalla_hoy():
               "Lucía en Cenefas y el Convertidor (las descripciones y las columnas)")
     for clave, prompt in escuadron.SYSTEM_PROMPTS.items():
         assert f"Hoy: {ayudantes.en_una_linea()}." in prompt, clave
-        # Solo las herramientas que tienen un agente abajo a la derecha, y no Buscar precios (la revisión del
-        # 21/12/2026: «en todas menos en Buscar precios» no era cierto; la mayoría no tiene, y ahí se pide en
-        # «Tus pedidos», a Clara).
-        assert "de las herramientas que lo tienen (no en Buscar precios)" in prompt, clave
+        # Solo las herramientas que tienen un agente abajo a la derecha (la revisión del 21/12/2026: «en todas
+        # menos en Buscar precios» no era cierto; la mayoría no tiene, y ahí se pide en «Tus pedidos», a Clara).
+        # Desde el 21/12/2026 también en Buscar precios.
+        assert "de las herramientas que lo tienen (también en Buscar precios)" in prompt, clave
+        assert "no en Buscar precios" not in prompt, clave
         assert "en todas menos en" not in prompt and "a Clara en «Tus pedidos»" in prompt, clave
         for viejo in viejos:
             assert viejo not in prompt, (clave, viejo)
@@ -83,7 +89,8 @@ def test_la_guia_de_la_oficina_tambien():
     texto = guia.como_texto(base_url="https://core.example")
     assert ayudantes.en_una_linea() in texto
     assert "(Valentina en Clientes VIP o en Finanzas, Lucía en Cenefas)" not in texto
-    assert "(no en Buscar precios)" in texto and "en todas menos en" not in texto
+    assert "(también en Buscar precios)" in texto and "en todas menos en" not in texto
+    assert "no en Buscar precios" not in texto
 
 
 def test_lo_que_gasta_cada_ayudante_tiene_su_nombre_en_el_informe_de_ia():

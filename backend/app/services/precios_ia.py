@@ -17,6 +17,12 @@ su chat abierto SÍ puede disparar una búsqueda nueva (tool buscar_precios) si
 la pregunta del usuario lo requiere -- es la única función de este archivo con
 un loop de tool-use real, ver su docstring. El resto sigue siendo pipelines
 fijos que solo operan sobre los resultados que ya trajo la búsqueda en vivo.
+
+Como en el chat de cada herramienta, quien puede pedirle cambios al Escuadrón
+(un admin o escuadron.pedir: agentes.puede_pedir_cambios) se los pide acá
+(agentes.HERRAMIENTA_PEDIR_CAMBIO): queda en la pizarra, a nombre de Valentina
+y con la pantalla /precios. A quien no puede, Valentina le dice qué permiso
+falta (agentes.INSTRUCCION_NO_PUEDE_PEDIR), sin mandarlo al mail.
 """
 import asyncio
 import json
@@ -385,6 +391,34 @@ _TOOLS_CONSULTA = [{
     },
 }]
 
+# Los pedidos de cambios (Ivan, 21/12/2026: se piden en cualquier chat de un agente): la pantalla con la que
+# quedan en la pizarra, y lo último de la conversación que ve Valentina para entender un «sí, pedilo» (este chat
+# no le manda la conversación al modelo: cada mensaje es sobre la búsqueda de la pantalla).
+PANTALLA = "/precios"
+_LO_ULTIMO_MENSAJES = 4
+_LO_ULTIMO_LARGO = 600
+
+
+def herramientas_de_consulta(usuario) -> list[dict]:
+    """buscar_precios y, a quien puede pedirle cambios al Escuadrón (agentes.puede_pedir_cambios), la de pedir
+    un cambio. Pura."""
+    return _TOOLS_CONSULTA + ([agentes.HERRAMIENTA_PEDIR_CAMBIO] if agentes.puede_pedir_cambios(usuario) else [])
+
+
+def _lo_ultimo(anteriores: list[dict] | None) -> str:
+    """Los últimos mensajes de la conversación guardada (soporte_cadenas.sumar_mensaje), cortos. Pura."""
+    from app.services.soporte_cadenas import ROL_VALENTINA
+
+    lineas = []
+    for m in (anteriores or [])[-_LO_ULTIMO_MENSAJES:]:
+        texto = " ".join(str(m.get("texto") or "").split())[:_LO_ULTIMO_LARGO]
+        if texto:
+            quien = "Vos" if m.get("rol") == ROL_VALENTINA else "La persona"
+            lineas.append(f"- {quien}: {texto}")
+    if not lineas:
+        return ""
+    return "Lo último que hablaron en esta conversación (para entender a qué responde):\n" + "\n".join(lineas)
+
 
 async def buscar_precios_para_chat(termino: str, db=None, user_id=None, conversacion_id=None,
                                    tope: float = 45.0) -> str:
@@ -445,7 +479,8 @@ async def buscar_precios_para_chat(termino: str, db=None, user_id=None, conversa
 
 
 async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=None, user_id=None,
-                             contexto: str = "", conversacion_id: int | None = None) -> dict:
+                             contexto: str = "", conversacion_id: int | None = None, usuario=None,
+                             anteriores: list[dict] | None = None) -> dict:
     """Un único punto de entrada para todo lo que el usuario le escribe a
     Valentina sobre estos resultados: puede ser una instrucción de filtro ("quiero
     solo los que sean Galaxy A17") o una pregunta general ("¿cuál es el más
@@ -475,11 +510,21 @@ async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=N
 
     `contexto` (soporte_cadenas.contexto_para_valentina): qué cadenas no
     contestaron en esta conversación y cómo están ahora; `conversacion_id`,
-    para que lo que no conteste en la tool quede anotado con esa conversación."""
+    para que lo que no conteste en la tool quede anotado con esa conversación.
+
+    `usuario` (el de la ruta): si puede pedirle cambios al Escuadrón
+    (agentes.puede_pedir_cambios), se le ofrece también pedir_cambio_al_escuadron
+    y lo anotado queda en la pizarra a nombre de Valentina, con la pantalla
+    /precios; si no, Valentina le dice qué permiso falta. `anteriores`: los
+    mensajes guardados antes de este; solo a quien puede pedir cambios se le
+    pasan los últimos, para que un «sí, pedilo» sepa qué pedir."""
+    puede_pedir = agentes.puede_pedir_cambios(usuario)
+    previo = _lo_ultimo(anteriores) if puede_pedir else ""
     muestra = _muestra_nombres(items)
     prompt = (
         f'El usuario buscó "{termino}" en el comparador de precios de la competencia y ahora te escribió: '
         f'"{mensaje}"\n\n'
+        + (f"{previo}\n\n" if previo else "")
         + (f"{contexto}\n\n" if contexto else "")
         + f"Ejemplos reales de productos encontrados (hay {len(items)} en total, esto es solo una muestra):\n{muestra}\n\n"
         'Primero decidí qué tipo de pedido es:\n'
@@ -488,8 +533,10 @@ async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=N
         'dejarme solo los Galaxy?", "che, quedate solo con...") — cualquier variante de "mostrame/'
         'dejame/filtrá esto" cuenta como "seleccion".\n'
         '- "respuesta" únicamente si es una pregunta general sobre los datos, sin pedir que cambies '
-        'lo que se ve (ej. "¿cuál es el más barato?"), o si necesitaste usar buscar_precios para '
-        'responder (una búsqueda nueva nunca produce una "seleccion" sobre la lista original).\n\n'
+        'lo que se ve (ej. "¿cuál es el más barato?"), si necesitaste usar buscar_precios para '
+        'responder (una búsqueda nueva nunca produce una "seleccion" sobre la lista original), o si te '
+        'pide un cambio en la plataforma (algo que esta pantalla hoy no hace): para eso seguí lo que te '
+        'dicen sobre pedirle cambios al Escuadrón.\n\n'
         'IMPORTANTE: el campo "tipo" tiene que ser EXACTAMENTE el string "seleccion" (así, sin tilde) o '
         '"respuesta" — nada más. Y el campo "respuesta" tiene que ser consistente con "tipo": si "tipo" '
         'es "respuesta", no digas frases como "filtré" o "dejé solo" porque no vas a aplicar ningún '
@@ -516,11 +563,18 @@ async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=N
     client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
     messages: list[dict] = [{"role": "user", "content": prompt}]
     contenido_final: str | None = None
+    # Lo que contestó pedir_cambio si lo anotó: si después el modelo no devuelve el JSON, igual se le dice a la
+    # persona que quedó anotado (y no «probá reformulándolo», que la haría pedirlo de nuevo).
+    anotado: str | None = None
+    system = (agentes.persona("precios", await agentes.memoria(db, "precios"), soporte=True)
+              + "\n\n" + agentes.instruccion_de_cambios(usuario))
+    # Un pedido trae título y detalle: con la herramienta, más lugar para escribirlo entero.
+    max_tokens = 900 if puede_pedir else 500
 
     for _ in range(_MAX_TOOL_ITERATIONS):
         response = await client.messages.create(
-            model=settings.MODELO_IA, max_tokens=500, system=agentes.persona("precios", await agentes.memoria(db, "precios"), soporte=True),
-            tools=_TOOLS_CONSULTA, messages=messages,
+            model=settings.MODELO_IA, max_tokens=max_tokens, system=system,
+            tools=herramientas_de_consulta(usuario), messages=messages,
         )
         usage_items.append({
             "provider": "anthropic", "model": settings.MODELO_IA,
@@ -538,14 +592,20 @@ async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=N
         for block in response.content:
             if block.type != "tool_use":
                 continue
-            resultado = await buscar_precios_para_chat(block.input.get("termino", ""), db, user_id, conversacion_id)
+            if block.name == agentes.HERRAMIENTA_PEDIR_CAMBIO["name"]:
+                # agentes.pedir_cambio vuelve a mirar el permiso: sin él no anota nada.
+                resultado = await agentes.pedir_cambio(db, "valentina", usuario, block.input or {}, PANTALLA)
+                if resultado.startswith(agentes.ANOTADO):
+                    anotado = resultado
+            else:
+                resultado = await buscar_precios_para_chat(block.input.get("termino", ""), db, user_id, conversacion_id)
             tool_results.append({"type": "tool_result", "tool_use_id": block.id, "content": resultado})
         messages.append({"role": "user", "content": tool_results})
 
     if contenido_final is None:
         return {
             "tipo": "respuesta", "mantener": None,
-            "respuesta": "No pude terminar de procesar tu pedido — probá reformulándolo.",
+            "respuesta": anotado or "No pude terminar de procesar tu pedido — probá reformulándolo.",
             "usage_items": usage_items,
         }
 
@@ -554,6 +614,9 @@ async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=N
         tipo = "seleccion" if _normalizar(str(parsed.get("tipo") or "")) == "seleccion" else "respuesta"
         respuesta = str(parsed.get("respuesta") or "").strip()
     except Exception as exc:
+        if anotado:
+            return {"tipo": "respuesta", "mantener": None, "respuesta": contenido_final.strip() or anotado,
+                    "usage_items": usage_items}
         log.warning("precios_ia.responder_consulta: fallo parseando respuesta — %s", exc)
         return {
             "tipo": "respuesta",
