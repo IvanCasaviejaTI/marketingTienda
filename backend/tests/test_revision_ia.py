@@ -269,7 +269,7 @@ def test_lo_que_no_es_imagen_no_pasa():
 
 def test_una_imagen_de_demasiados_pixeles_no_se_abre():
     """Un PNG plano de 2 MB puede medir 8.000 x 8.000: abierto ocuparía ~190 MB
-    (el servidor tiene 512). Se corta antes de descomprimirlo."""
+    (el servidor tenía 512). Se corta antes de descomprimirlo."""
     buf = io.BytesIO()
     Image.new("1", (8000, 8000)).save(buf, "PNG")
     assert len(buf.getvalue()) < 2 * 1024 * 1024

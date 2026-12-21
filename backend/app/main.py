@@ -242,7 +242,9 @@ async def lifespan(app: FastAPI):
         curaduria_task = asyncio.create_task(run_curaduria_loop())
         logger.info("cenefas_curaduria: loop iniciado (diario)")
 
-    # Que Render no lo duerma y Supabase no pause la base (21/11/2026): cada
+    # Que Supabase no pause la base y que Render no duerma el servidor de
+    # pruebas (21/11/2026; producción, en un plan pago desde el 14/12/2026,
+    # no se duerme): cada
     # MANTENER_DESPIERTO_MIN minutos se pide /health a sí mismo por la
     # dirección pública. Ver app/services/despierto.py.
     despierto_task = None
@@ -456,7 +458,8 @@ async def health():
             content={"status": "degraded", "db": "ok", "migraciones": "error", "commit": commit},
         )
     respuesta = {"status": "ok", "db": "ok", "migraciones": migraciones["estado"], "commit": commit}
-    # Cuánta memoria tiene la API (de 512 en Render) y qué trabajo pesado corre
+    # Cuánta memoria usa la API (el servidor de Render tiene 2 GB desde el
+    # 14/12/2026; antes, 512 MB) y qué trabajo pesado corre
     # aparte en este momento (app/core/aparte.py): para ver de afuera que,
     # terminado cada trabajo, la API vuelve a lo suyo.
     from app.core import aparte, memoria

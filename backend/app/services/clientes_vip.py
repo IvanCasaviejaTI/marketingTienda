@@ -609,7 +609,7 @@ def _celda(v) -> str:
 
 
 # Lo mismo que _celda, elegido una vez por columna y no preguntado en cada
-# celda (09/12/2026). El servidor tiene 0,1 de CPU: 1,5 millones de filas de
+# celda (09/12/2026). El servidor tenía 0,1 de CPU (1 desde el 14/12/2026): 1,5 millones de filas de
 # clientes_mes eran ~60 s de CPU (unos 10 minutos allá); así, ~15 s. Lo cuida
 # test_el_csv_rapido_es_igual_al_de_siempre.
 

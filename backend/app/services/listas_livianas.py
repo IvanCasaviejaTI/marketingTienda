@@ -232,8 +232,8 @@ async def cambios_desde(db: AsyncSession, listas: list[Watchlist], user_id: int,
 #
 # La estrellita y el Excel de una lista finalizada bajan todo lo de la lista
 # (09/12/2026, con una relacionada de 32.740 productos: la estrellita subía el
-# servidor 26 MB por pedido y el Excel, 72 MB y 4,3 s; Render da 512 MB y 0,1
-# de CPU). Se leen de la base de a POR_PARTE filas y cada parte se manda apenas
+# servidor 26 MB por pedido y el Excel, 72 MB y 4,3 s; Render daba 512 MB y 0,1
+# de CPU; desde el 14/12/2026, 2 GB y 1 CPU). Se leen de la base de a POR_PARTE filas y cada parte se manda apenas
 # está (routes/watchlist._json_por_partes): el servidor nunca las tiene todas
 # juntas. Y cada parte la arma la base, ya en JSON (row_to_json), como un solo
 # texto «{...},{...}»: en Python, convertir cada fila en un objeto era lo que

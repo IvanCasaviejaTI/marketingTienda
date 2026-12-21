@@ -18,7 +18,8 @@ que comparte lo suyo con la búsqueda en vivo). Cada producto da:
 - sin respuesta: la cadena no contestó (no dice nada del precio).
 
 La muestra la arma el scrapeo mientras escribe (Muestra: muestra_<cadena>.json, al lado del JSONL), así
-no se vuelve a leer el JSONL (GDU son ~5 millones de filas, y el servidor de la plataforma tiene 0,1 CPU).
+no se vuelve a leer el JSONL (GDU son ~5 millones de filas, y el servidor de la plataforma tenía 0,1 CPU
+hasta el 14/12/2026).
 Si no está (una carpeta de antes) o se piden más productos de los que tiene, se lee el JSONL.
 
     python scripts/verificar_precios.py --dir DIR [--n 15] [--cadenas GDU SanRoque] [--salida F.json]

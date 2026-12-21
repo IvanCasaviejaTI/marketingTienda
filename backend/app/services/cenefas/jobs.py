@@ -477,7 +477,7 @@ async def confirm_generation_job(
 ) -> None:
     """Etapa B, en cola de a uno (ver _UN_TRABAJO_A_LA_VEZ): dos lotes
     confirmados juntos se renderizan uno atrás del otro en vez de pelearse
-    los 512 MB del proceso. La ruta ya dejó el job en "running"."""
+    la memoria del proceso (512 MB entonces; 2 GB desde el 14/12/2026). La ruta ya dejó el job en "running"."""
     async with _UN_TRABAJO_A_LA_VEZ:
         await _confirm_generation_job(
             job_id=job_id, position_overrides=position_overrides, rules_override=rules_override,

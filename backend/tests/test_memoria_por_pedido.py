@@ -1,6 +1,6 @@
 """Que la memoria del servidor no se acumule hasta tirarlo (09/12/2026).
 
-Render da 512 MB: después de un reinicio el servidor arrancaba en 224 MB y
+Render daba 512 MB: después de un reinicio el servidor arrancaba en 224 MB y
 subía escalonado hasta 485 MB, y una vez lo mató por memoria. El middleware
 DevolverDespuesDeLosPesados (app/core/memoria.py, en app/main.py) mira la
 memoria del proceso antes y después de cada pedido; si subió el umbral o más,

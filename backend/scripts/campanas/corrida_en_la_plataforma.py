@@ -9,7 +9,7 @@ minutos de tope, se corta este proceso y no la API. Una sola por vez.
 
 1. Baja del Storage los JSON de los últimos 10 días (el último es «el anterior», para «Nuevas hoy»).
 2. Corre las 22 cadenas y los bancos (campanas_del_dia.py, --camino plataforma). Sin OCR: en el
-   servidor (512 MB) no entra; el texto de los banners lo lee Valentina (lecturas_valentina.py).
+   servidor (512 MB hasta el 14/12/2026) no entraba; el texto de los banners lo lee Valentina (lecturas_valentina.py).
 3. Arma el resumen del mail (resumen_del_dia.py).
 4. Guarda los banners del día (por su huella), achicados a 1280 px: los que Valentina todavía no leyó
    y, desde el 15/12/2026, también los ya leídos (Mi competencia y la presentación de GDU de los lunes).
@@ -213,5 +213,5 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     if hasattr(os, "nice"):
-        os.nice(10)  # en el servidor (0,1 CPU) la API va primero: /health y los pedidos no esperan al scrapeo
+        os.nice(10)  # en el servidor la API va primero: /health y los pedidos no esperan al scrapeo
     sys.exit(main())

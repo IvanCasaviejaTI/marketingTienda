@@ -2,7 +2,7 @@
 
 El 23/09/2026 Render mató el servicio por memoria: "exceeded its memory limit".
 Medido sobre el mailing del 24 al 27 (un PDF de 22 MB, 2 hojas, 4 carillas),
-prepararlo subía 276 MB con picos de 418, y el servicio tiene 512. Una carilla
+prepararlo subía 276 MB con picos de 418, y el servicio tenía 512. Una carilla
 de 1600 px son 11 MB en crudo y unos 600 KB en JPEG.
 
 Lo que fija este archivo: que las carillas se guarden comprimidas, que abrirlas

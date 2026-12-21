@@ -18,7 +18,8 @@ proveedor falla se reintenta (hasta MAX_INTENTOS veces).
 No se mandan:
 - los del tablero (tarjeta nueva, entregas, cambios pedidos, aprobaciones y
   comentarios de las tarjetas): quedan solo en la campanita. Ivan, 19/11/2026:
-  hay un tope de 3.000 mails por mes y el tablero solo se lo comería
+  había un tope de 3.000 mails por mes (el de Resend, por donde salían
+  hasta el 21/12/2026) y el tablero solo se lo comería
   (SOLO_CAMPANITA). Menos uno: cuando a alguien lo mencionan con @ o le
   responden un comentario (01/12/2026), que va dirigido a esa persona y son
   pocos (ver va_por_mail);
@@ -65,7 +66,8 @@ _CHEQUEO_COLGADO = timedelta(hours=3)
 _chequeo_desde: datetime | None = None  # ver chequeo_de_precios
 _LISTAS_EN_EL_MAIL = 8
 _UY = ZoneInfo("America/Montevideo")
-# Resend deja 2 pedidos por segundo en el plan gratis.
+# Era el tope de Resend (2 pedidos por segundo), por donde salían los mails
+# hasta el 21/12/2026; desde ese día salen por SMTP (Gmail) y la pausa queda.
 _PAUSA_ENTRE_MAILS = 0.6
 _LARGO_DEL_ASUNTO = 90
 

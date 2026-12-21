@@ -177,9 +177,9 @@ async def buscar_vivo_stream(
     db: AsyncSession = Depends(get_db),
 ):
     """Búsqueda EN VIVO con SSE — devuelve resultados cadena por cadena en cuanto
-    cada una termina. Evita el timeout de 30s de Render free tier porque los headers
-    HTTP (incluyendo CORS) se envían con el primer byte, antes de que cualquier
-    cadena termine.
+    cada una termina. Evita que la conexión se corte por esperar (un proxy en el medio
+    puede cortarla si no le llega nada) porque los headers HTTP (incluyendo CORS) se
+    envían con el primer byte, antes de que cualquier cadena termine.
 
     Al margen de esa transmisión progresiva por cadena, el resultado FINAL que se
     marca como relevante para el frontend pasa por dos pasadas de Valentina una vez

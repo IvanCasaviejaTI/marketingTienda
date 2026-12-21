@@ -162,7 +162,7 @@ class Salida:
         self.cadena = cadena
         # Comprimido en el servidor de la plataforma (SCRAPEO_JSONL_GZ=1, jsonl_scrapeo.py): GDU
         # solo son ~1,8 GB sin comprimir. El nivel 1 comprime casi lo mismo y gasta mucho menos
-        # procesador (el servidor tiene 0,1 CPU).
+        # procesador (el servidor tenía 0,1 CPU hasta el 14/12/2026; ahora, 1).
         gz = jsonl_scrapeo.comprimir()
         nombre = cadena.replace('/', '_')
         self.muestra = verificar_precios.Muestra(refs=verificar_precios.referencias())
@@ -605,7 +605,7 @@ def bajar_tata(salida: Salida, limite_paginas: int | None = None) -> None:
 # ── El Dorado ─────────────────────────────────────────────────────────────
 
 # De a 4 departamentos a la vez. Cada página de 100 trae mucho JSON: con 8 llegaba a 228 MB
-# aun escribiendo página por página (14/12/2026), y el servidor tiene 512 con la API adentro.
+# aun escribiendo página por página (14/12/2026), y el servidor tenía 512 con la API adentro.
 # Con 4 tarda unos minutos más y le pega más suave al sitio.
 _ELDORADO_HILOS = 4
 
@@ -672,7 +672,7 @@ def bajar_eldorado(salida: Salida, limite_paginas: int | None = None) -> None:
         # el buscador contesta HTTP 400 a una página recortada (from 1000, to 1008).
         # Cada página se escribe apenas llega y de ella queda solo el productId: juntar
         # el JSON de un departamento entero (hasta 5.000 productos, 8 a la vez) llegaba
-        # a 470 MB y el servidor de la plataforma tiene 512 (corrida del 14/12/2026).
+        # a 470 MB y el servidor de la plataforma tenía 512 (corrida del 14/12/2026).
         distintos: set = set()
 
         def tomar(pagina: list[dict]) -> None:
@@ -1652,7 +1652,8 @@ def bajar_fenicio(salida: Salida, cadena: str, base: str, limite_paginas: int | 
 # Desde una PC, el 09/12/2026: Fama en 291 s y Estación Hogar en 328 s, ~1,5 ms
 # de procesador por página. Cada hilo lee su página y se queda solo con el
 # producto: con el HTML entero (~170 KB) esperando su turno, una página lenta
-# juntaba cientos en memoria, y en el servidor hay 512 MB compartidos con la API.
+# juntaba cientos en memoria, y en el servidor había 512 MB compartidos con la API
+# (2 GB desde el 14/12/2026).
 #
 # Se mide en páginas: lo que el sitio publica son las páginas del sitemap que
 # existen (las que contestan 404 o 410 ya no están, y van en extra.sin_pagina) y

@@ -114,7 +114,7 @@ def _recortes_de_productos(paginas, mailing: dict) -> None:
 
 # Una sola preparación de mailing a la vez. Cada una levanta las carillas en
 # memoria (200 MB medidos sobre un pliego de 2 hojas), y dos personas subiendo
-# un mailing al mismo tiempo duplicaban ese pico: el servicio tiene 512 MB y se
+# un mailing al mismo tiempo duplicaban ese pico: el servicio tenía 512 MB y se
 # reiniciaba solo. Esperar unos segundos es mejor que caerse.
 _UN_MAILING_A_LA_VEZ = asyncio.Semaphore(1)
 

@@ -5,7 +5,8 @@ FarmaShop y Botiga le contestan 403 a esas IP (desde el servidor contestan bien)
 
 - Los lunes a las 0:00 (hora de Montevideo; PRECIOS_SEMANA_HORA), o cuando un admin la pide, corre
   backend/scripts/precios_en_la_plataforma.py en un **proceso aparte**, con prioridad baja: en
-  Render (512 MB, 0,1 CPU) si algo se pasa de memoria o de las 3 horas de tope
+  Render (1 CPU y 2 GB desde el 14/12/2026; antes, 0,1 CPU y 512 MB) si algo se pasa de memoria
+  o de las 6 horas de tope
   (PRECIOS_SEMANA_TOPE_MIN), se corta ese proceso y no la API. Una corrida por vez, y nunca junto con la de las campañas (las dos son pesadas: la
   que llega segunda espera).
 - Usa los mismos scripts que la nube (scrapeo_total, scrapeo_liviano, scrapeo_por_sucursal,

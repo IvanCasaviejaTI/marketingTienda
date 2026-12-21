@@ -1,11 +1,14 @@
 """Que el servidor no se duerma (Ivan, 21/11/2026).
 
-Render, en el plan gratis, apaga el servidor después de 15 minutos sin que
-le llegue ningún pedido de afuera, y el primero que entra después espera
-casi un minuto a que se despierte (el login quedaba "Ingresando..." sin
-contestar). Ivan: "que cada tanto le mandes una señal para que el servidor
-parezca que está en línea en todo momento, lo mismo con la base de Supabase,
-para evitar que se vuelva a pausar".
+Hasta el 14/12/2026, Render apagaba el servidor después de 15 minutos sin
+que le llegara ningún pedido de afuera, y el primero que entraba después
+esperaba casi un minuto a que se despertara (el login quedaba "Ingresando..."
+sin contestar). Desde ese día producción (core-tienda-api) está en un plan
+pago de Render, de 1 CPU y 2 GB, que no se duerme; el servidor de pruebas
+(core-tienda-api-pruebas) sí se duerme (visto el 21/12/2026). Ivan: "que
+cada tanto le mandes una señal para que el servidor parezca que está en
+línea en todo momento, lo mismo con la base de Supabase, para evitar que se
+vuelva a pausar".
 
 Cada MANTENER_DESPIERTO_MIN minutos (10: menos que los 15 de Render) el
 servidor se pide a sí mismo /health por su dirección pública. Tiene que ser
@@ -18,12 +21,8 @@ una semana sin actividad).
 La dirección la pone Render solo en RENDER_EXTERNAL_URL; en otro lado (Azure,
 más adelante) se configura URL_PUBLICA. Sin ninguna de las dos, no hace nada.
 
-Ojo con las horas: el plan gratis de Render da 750 horas por mes para todos
-los servicios gratis de la cuenta, y uno despierto todo el mes usa unas 744.
-Alcanza para este solo.
-
-Si el servidor llegara a dormirse igual (un reinicio de Render, las horas del
-mes agotadas), se despierta con el primer pedido que entre, y desde ahí este
+Si el servidor llegara a dormirse igual (el de pruebas, un reinicio de
+Render), se despierta con el primer pedido que entre, y desde ahí este
 loop lo vuelve a mantener despierto. Nunca levanta: un pedido que falla se
 anota y se prueba en la vuelta siguiente.
 """

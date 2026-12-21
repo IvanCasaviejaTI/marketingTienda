@@ -3,7 +3,7 @@ PyMuPDF o una imagen grande decodificada.
 
 PyMuPDF no se puede usar desde dos hilos a la vez (su documentación avisa
 que puede tirar abajo el proceso), y dos imágenes grandes juntas en los 512
-MB del servidor son demasiado. Por eso todo el que abre un PDF con PyMuPDF
+MB que tenía el servidor (hasta el 14/12/2026; ahora, 2 GB) eran demasiado. Por eso todo el que abre un PDF con PyMuPDF
 toma `DE_A_UNO` mientras lo usa, y lo suelta después de vaciar su depósito
 (`TOOLS.store_shrink`):
 

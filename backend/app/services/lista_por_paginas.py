@@ -3,8 +3,8 @@
 Al abrir «Piloto relacionados» (11.722 productos de Tienda y 32.740 de las
 cadenas) se cayó la API entera: GET /watchlist/{id} la armaba entera en
 memoria (25 MB de JSON y, con los objetos de Python, unos 125 MB de más en el
-proceso, medido en una PC rápida) y Render tiene 512 MB y 0,1 de CPU para
-todo. Desde acá la pantalla la pide de a páginas: lo que filtraba y ordenaba
+proceso, medido en una PC rápida) y Render tenía 512 MB y 0,1 de CPU para
+todo (desde el 14/12/2026, 2 GB y 1 CPU). Desde acá la pantalla la pide de a páginas: lo que filtraba y ordenaba
 el navegador con la lista entera (relacionesALaVista de
 frontend/lib/precios/relacionados.ts) lo hace la base, y a Python llega solo
 la página. Lo que usa un pedido ya no depende del tamaño de la lista.

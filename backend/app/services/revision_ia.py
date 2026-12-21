@@ -640,7 +640,8 @@ def preparar_imagen(
     except (UnidentifiedImageError, OSError) as exc:
         raise ValueError(f"No se pudo leer la imagen {cual}") from exc
     # Una imagen de 2 MB puede decir que mide 10.000 x 10.000 (un PNG plano):
-    # abierta ocuparía cientos de MB y el servidor tiene 512. Del navegador
+    # abierta ocuparía cientos de MB y el servidor tenía 512 (2 GB desde el
+    # 14/12/2026). Del navegador
     # nunca llega algo así.
     if img.width * img.height > MAX_PIXELES:
         raise ValueError(f"La imagen {cual} es demasiado grande ({img.width} x {img.height})")
@@ -1696,7 +1697,7 @@ _CANDADO = 2026_11_16
 
 # Una revisión a la vez en todo el proceso: no hay apuro (corre en segundo
 # plano) y así nunca hay varias imágenes abiertas a la vez en la memoria del
-# servidor (512 MB en Render).
+# servidor (512 MB en Render cuando se puso; 2 GB desde el 14/12/2026).
 _UNA_A_LA_VEZ = asyncio.Semaphore(1)
 
 
@@ -2267,7 +2268,7 @@ async def revisar_version(
 # 'no-disponible' y entrega igual (la pantalla además deja mandar sin esperar).
 ESPERA_DEL_CONTROL = 100
 # Dos controles a la vez como mucho: cada uno tiene hasta 4 imágenes de 1600 px
-# en memoria (el servidor tiene 512 MB). Aparte de _UNA_A_LA_VEZ: la persona
+# en memoria (el servidor tenía 512 MB; 2 GB desde el 14/12/2026). Aparte de _UNA_A_LA_VEZ: la persona
 # está esperando, no puede quedar detrás de las revisiones en segundo plano.
 _CONTROLES_A_LA_VEZ = asyncio.Semaphore(2)
 
