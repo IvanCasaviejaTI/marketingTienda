@@ -337,6 +337,66 @@ def test_no_avisa_lo_chiquito_ni_cada_mes_lo_que_el_archivo_nunca_trae():
     assert [a["texto"].split(",")[0] for a in _avisos(serie, ventas)] == ["Este mes no vino la categoría FARMACIA"]
 
 
+# --- La misma sucursal o categoría escrita distinto (Ivan, 21/12/2026) -------------------------------------------
+# En producción el panel decía «Este mes no vinieron 4 sucursales…: 192, 414, Atlantico, Punta del Este Shopping» y
+# «Aparecieron 5 sucursales…: ATLANTICO, …, Punta Shopping…». Atlantico y ATLANTICO son la misma; «Punta del Este
+# Shopping» y «Punta Shopping» no se juntan (no se inventan equivalencias).
+
+def test_la_clave_del_nombre_sin_tildes_mayusculas_ni_espacios_de_mas():
+    assert g.clave_de_nombre("Atlantico") == g.clave_de_nombre("ATLANTICO") == g.clave_de_nombre(" Atlántico ")
+    assert g.clave_de_nombre("Punta  del Este   Shopping") == g.clave_de_nombre("punta del este shopping")
+    assert g.clave_de_nombre("Punta del Este Shopping") != g.clave_de_nombre("Punta Shopping")
+    assert g.clave_de_nombre("ALMACÉN") == g.clave_de_nombre("Almacen")
+    assert g.clave_de_nombre("192") == "192" and g.clave_de_nombre(None) == ""
+    # Sin letras ni números, cada uno queda como vino (no se juntan dos distintos).
+    assert g.clave_de_nombre("—") != g.clave_de_nombre("···")
+
+
+def test_unir_nombres_junta_la_misma_escrita_distinto_con_el_nombre_del_mes_mas_nuevo():
+    D = g.Dim
+    por_valor = {
+        "Atlantico": {NOV25: D(30_000, 9_000, 30, 10), OCT26: D(28_000, 8_000, 28, 9)},
+        "ATLANTICO": {NOV: D(31_000, 9_500, 31, 10)},
+        "Punta del Este Shopping": {NOV25: D(20_000, 6_000, 20, 7), OCT26: D(19_000, 5_000, 19, 7)},
+        "Punta Shopping": {NOV: D(21_000, 6_500, 21, 7)},
+        "Centro": {NOV25: D(10_000, 3_000, 10, 4), NOV: D(11_000, 3_000, 11, 4)},
+    }
+    unidos = g.unir_nombres(por_valor)
+    assert set(unidos) == {"ATLANTICO", "Punta del Este Shopping", "Punta Shopping", "Centro"}
+    assert unidos["ATLANTICO"] == {NOV25: D(30_000, 9_000, 30, 10), OCT26: D(28_000, 8_000, 28, 9),
+                                   NOV: D(31_000, 9_500, 31, 10)}
+    assert unidos["Centro"] is por_valor["Centro"]
+    # El mismo mes con las dos formas: se suman, y el nombre es el de más venta.
+    mismo_mes = g.unir_nombres({"Atlantico": {NOV: D(1_000, 300, 2, 1)}, "ATLÁNTICO": {NOV: D(5_000, 1_500, 6, 3)}})
+    assert mismo_mes == {"ATLÁNTICO": {NOV: D(6_000, 1_800, 8, 4)}}
+    assert g.unir_nombres({}) == {}
+
+
+def test_los_avisos_no_dicen_que_no_vino_ni_que_aparecio_la_misma_sucursal_escrita_distinto():
+    serie = _serie_continua(NOV25, NOV)
+    D = g.Dim
+    dims = g.unir_nombres({
+        "Atlantico": {NOV25: D(100_000, 0, 0, 0), OCT26: D(96_000, 0, 0, 0)},
+        "ATLANTICO": {NOV: D(98_000, 0, 0, 0)},
+        "Centro": {NOV25: D(109_700_000, 0, 0, 0), OCT26: D(104_904_000, 0, 0, 0), NOV: D(109_502_000, 0, 0, 0)},
+    })
+    ventas = {"sucursal": {m: {v: x[m].venta for v, x in dims.items() if m in x} for m in (NOV25, OCT26, NOV)}}
+    textos = [a["texto"] for a in _avisos(serie, ventas)]
+    assert not any("Atlantico" in x or "ATLANTICO" in x for x in textos), textos
+
+
+def test_la_sucursal_principal_escrita_distinto_va_en_una_fila():
+    filas = [("Centro", 500, 90_000_000, 40), ("ATLANTICO", 120, 30_000_000, 10), ("Atlantico", 30, 6_000_000, 4),
+             ("Punta Shopping", 80, 20_000_000, 6), ("Punta del Este Shopping", 10, 1_000_000, 1)]
+    assert g.unir_sucursales_principales(filas) == [
+        ("Centro", 500, 90_000_000, 40), ("ATLANTICO", 150, 36_000_000, 14),
+        ("Punta Shopping", 80, 20_000_000, 6), ("Punta del Este Shopping", 10, 1_000_000, 1)]
+    # Si la forma que vende más viene después, el nombre es el de ella; y queda ordenado por venta.
+    assert g.unir_sucursales_principales([("atlantico", 1, 100, 0), ("Centro", 5, 500, 1), ("ATLANTICO", 2, 300, 1)]) == [
+        ("Centro", 5, 500, 1), ("ATLANTICO", 3, 400, 1)]
+    assert g.unir_sucursales_principales([]) == []
+
+
 def test_avisa_la_categoria_que_no_vino_en_el_archivo_del_anio_anterior():
     # Revisión final del 21/12/2026 (el bloqueante 8 al revés): FARMACIA vino en octubre y noviembre 2026 y no en el
     # archivo de noviembre 2025. No es venta ganada, y la calidad lo dice aunque haya estado el mes anterior.
@@ -1115,4 +1175,28 @@ def test_si_no_se_puede_guardar_o_buscar_el_informe_sale_igual(compactaciones, m
         monkeypatch.setattr(g, "_BUSCAR", g._BUSCAR.replace("vip_gestion_guardada", "vip_no_existe"))
         assert (await pedir())[0] == esperado
         assert (await emi.get("/clientes-vip/gestion", params={"mes": "2024-01"})).status_code == 404
+    correr(prueba)
+
+
+@_con_base
+def test_la_misma_sucursal_escrita_distinto_no_es_una_que_falta_y_otra_nueva(compactaciones):
+    """Ivan (21/12/2026): en el archivo de noviembre 2026 la sucursal vino como «ATLANTICO» y antes como «Atlantico».
+    El panel decía que no vino una y que apareció otra, y la comparación contaba toda su venta de los dos lados."""
+    async def prueba(d):
+        emi = Cliente(d.http, await _persona(d, "Emi Nombres", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        todos = _meses(date(2025, 9, 1), NOV)
+        filas = [_f(k, m, 10_000, 4, "Centro") for k in (1, 2) for m in todos]
+        filas += [_f(k, m, 10_000, 4, "Atlantico" if m < "2026-11" else "ATLANTICO") for k in (3, 4) for m in todos]
+        dims = []
+        for m in ("2025-11", "2026-10", "2026-11"):
+            atl = "Atlantico" if m < "2026-11" else "ATLANTICO"
+            dims += [_dim(m, "sucursal", "Centro", 20_000, 2), _dim(m, "sucursal", atl, 20_000, 2),
+                     _dim(m, "categoria", "ALMACEN", 40_000, 4)]
+        await _cargar(emi, filas, dims)
+        x = (await emi.get("/clientes-vip/gestion")).json()
+        # Una sola sucursal, con el nombre de noviembre 2026, comparada contra noviembre 2025: no cambió.
+        assert sorted((s["valor"], s["diferencia"]) for s in x["sucursales"]) == [("ATLANTICO", 0), ("Centro", 0)]
+        assert x["ausentes"]["sucursal"] == []
+        assert not any("Atlantico" in a["texto"] or "ATLANTICO" in a["texto"] for a in x["calidad"]["avisos"])
+        assert x["cuadra"]["sucursal"] is True
     correr(prueba)

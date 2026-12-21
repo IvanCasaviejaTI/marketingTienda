@@ -541,6 +541,59 @@ PROPORCIONES = {
 }
 
 
+def clave_de_nombre(valor: str | None) -> str:
+    """El nombre de una sucursal o categoría para comparar entre meses: sin tildes, sin mayúsculas y sin espacios de
+    más («Atlántico», «ATLANTICO» y «Atlantico » son la misma). Nada más: no se inventan equivalencias («Punta del
+    Este Shopping» y «Punta Shopping» siguen siendo dos). Un nombre que no tiene letras ni números se queda como
+    vino, así dos distintos no se juntan. Pura."""
+    texto = str(valor if valor is not None else "")
+    simple = " ".join(unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().casefold().split())
+    return simple if any(ch.isalnum() for ch in simple) else texto
+
+
+def unir_nombres(por_valor: dict[str | None, dict[date, Dim]]) -> dict[str | None, dict[date, Dim]]:
+    """Las sucursales o categorías que son la misma escrita distinto en distintos archivos (Ivan, 21/12/2026: el panel
+    decía que no vino «Atlantico» y que apareció «ATLANTICO»), juntas: un solo nombre, el del mes más nuevo en que
+    vino (si ese mes vinieron las dos formas, la de más venta), con la venta, el margen, las compras y los clientes de
+    cada mes sumados (un cliente anotado con las dos formas el mismo mes cuenta dos veces: pasa poco). Las que no
+    se repiten quedan tal cual. Pura."""
+    grupos: dict[str, list[str | None]] = {}
+    for valor in por_valor:
+        grupos.setdefault(clave_de_nombre(valor), []).append(valor)
+    salida: dict[str | None, dict[date, Dim]] = {}
+    for valores in grupos.values():
+        if len(valores) == 1:
+            salida[valores[0]] = por_valor[valores[0]]
+            continue
+        nombre = max(valores, key=lambda v: (max(por_valor[v]), por_valor[v][max(por_valor[v])].venta, str(v)))
+        juntos: dict[date, Dim] = {}
+        for v in valores:
+            for m, d in por_valor[v].items():
+                a = juntos.get(m)
+                juntos[m] = d if a is None else Dim(a.venta + d.venta, a.margen + d.margen, a.tickets + d.tickets,
+                                                    a.clientes + d.clientes)
+        salida[nombre] = juntos
+    return salida
+
+
+def unir_sucursales_principales(filas) -> list[tuple]:
+    """La tabla de la sucursal principal de cada cliente (sucursal, clientes, venta de 12 meses, bajando), con la
+    misma sucursal escrita distinto en una sola fila (clave_de_nombre): el nombre de la que más vende, los números
+    sumados (cada cliente tiene una sola sucursal principal: no se cuenta dos veces) y de más a menos venta. Pura."""
+    juntas: dict[str, list] = {}
+    for s, n, v12, b in filas:
+        fila = juntas.get(clave_de_nombre(s))
+        if fila is None:
+            juntas[clave_de_nombre(s)] = [s, int(n or 0), int(v12 or 0), int(b or 0), int(v12 or 0)]
+            continue
+        if int(v12 or 0) > fila[4]:
+            fila[0], fila[4] = s, int(v12 or 0)
+        fila[1] += int(n or 0)
+        fila[2] += int(v12 or 0)
+        fila[3] += int(b or 0)
+    return [tuple(f[:4]) for f in sorted(juntas.values(), key=lambda f: -f[2])]
+
+
 def faltantes(por_mes: dict[date, dict[str, int]], mes: date, contra: list[date],
               totales: dict[date, int]) -> dict[str, list[date]]:
     """Las sucursales o categorías que tenían venta en alguno de los meses
@@ -1057,6 +1110,9 @@ async def _leer(db: AsyncSession, mes: date, previo: date, anterior: date) -> di
         if dimension in dims:
             dims[dimension].setdefault(valor, {})[date.fromisoformat(m)] = Dim(
                 int(venta or 0), int(margen or 0), int(tickets or 0), int(clientes or 0))
+    # La misma sucursal o categoría escrita distinto en distintos archivos va junta (unir_nombres): si no, el panel
+    # dice que una no vino y otra apareció, y la comparación cuenta toda su venta de los dos lados.
+    dims = {dimension: unir_nombres(por_valor) for dimension, por_valor in dims.items()}
     valentina = t["valentina"]
     valentina[1] = date.fromisoformat(valentina[1]) if valentina[1] else None
     cat_meses = t["cat_meses"] or []
@@ -1348,8 +1404,8 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
         },
         "aciertos": aciertos(list(informes), {m: s["venta"] for m, s in serie.items()}, ultimo),
         "recuperar": {"clientes": int(recuperar[0]), "venta": int(recuperar[1])},
-        "sucursal_principal": [{"sucursal": s, "clientes": int(n), "venta_12m": int(v12), "bajando": int(b)}
-                               for s, n, v12, b in sucursal_principal],
+        "sucursal_principal": [{"sucursal": s, "clientes": n, "venta_12m": v12, "bajando": b}
+                               for s, n, v12, b in unir_sucursales_principales(sucursal_principal)],
         "calidad": {
             "ultima_carga": {"archivo": lista["archivo"], "meses": lista["meses"],
                              "fecha": (lista["terminada"] or lista["creada"]).isoformat()
