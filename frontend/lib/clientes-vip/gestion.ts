@@ -11,9 +11,32 @@
 // ---------------------------------------------------------------------------
 import { mesLargo, numero, plata } from './tipos'
 
+/** Lo que vino de cada uno de los tres efectos (LMDI), en pesos. */
+export type Efectos = { clientes: number; compras_por_cliente: number; gasto_por_compra: number }
+
 export type Aporte = {
   valor: string; venta: number; venta_antes: number | null; diferencia: number | null
   variacion: number | null; puntos: number | null; clientes: number
+  /** Solo en las categorías: la diferencia repartida en clientes × compras por cliente × gasto por compra. */
+  factores?: Efectos | null
+}
+
+/** Una categoría o sucursal que pesaba algo el año anterior y no vino en el archivo de este mes. */
+export type Ausente = { valor: string; venta_antes: number }
+
+/** Un canal o la marca propia contra el mismo mes del año anterior. */
+export type Reparto = {
+  valor: string; venta: number; venta_antes: number | null; diferencia: number | null; variacion: number | null
+  peso: number | null; peso_antes: number | null; margen_pct: number | null; margen_pct_antes: number | null
+  clientes: number; clientes_antes: number | null
+}
+
+/** Por qué cambió el margen: volumen, mezcla de categorías y el margen de cada una. */
+export type MargenPorCategoria = {
+  venta: number; venta_antes: number; margen: number; margen_antes: number; total: number; pct: number; pct_antes: number
+  efectos: { efecto: 'volumen' | 'mezcla' | 'tasa'; pesos: number }[]
+  categorias: { valor: string; mezcla: number; tasa: number; peso: number; peso_antes: number
+                margen_pct: number | null; margen_pct_antes: number | null }[]
 }
 
 export type Factor = {
@@ -42,13 +65,19 @@ export type Acierto = { mes: string; predicho: number; real: number; error: numb
 
 export type Aviso = { tipo: string; texto: string }
 
+// Lo que sumó la revisión del 21/12/2026 va opcional (con «?»): si la pantalla nueva llega antes que el
+// servidor nuevo, se ve lo de antes en vez de romperse.
 export type Gestion = {
   mes: string; ultimo_mes: string; primer_mes: string; anterior: string; hay_anterior: boolean
   dias: { mes: number; anterior: number }; por_dia: boolean
   serie: { mes: string; venta: number; margen: number; clientes: number; tickets: number }[]
   resumen: {
     venta: { ahora: number; antes: number | null; diferencia: number | null; variacion: number | null }
-    margen: { ahora: number; antes: number | null; variacion: number | null; pct: number | null; pct_antes: number | null }
+    margen: {
+      ahora: number; antes: number | null; variacion: number | null; pct: number | null; pct_antes: number | null
+      /** El cambio del margen sobre la venta, en puntos, sacado de los pesos (no de dos porcentajes redondeados). */
+      puntos?: number | null
+    }
     clientes: { ahora: number; antes: number | null; variacion: number | null }
     acumulado: {
       desde: string | null; hasta: string; meses: number; meses_comparados: number
@@ -60,6 +89,13 @@ export type Gestion = {
   descomposicion: Descomposicion | null
   sucursales: Aporte[]
   categorias: Aporte[]
+  /** Las que pesaban algo el año anterior y este mes no vinieron en el archivo: no son venta perdida. */
+  ausentes?: { categoria: Ausente[]; sucursal: Ausente[] }
+  /** Si las categorías y las sucursales suman la venta del mes (y la del año anterior): si no, los puntos no suman la variación. */
+  cuadra?: { categoria: boolean; sucursal: boolean }
+  canales?: Reparto[]
+  marca_propia?: Reparto[]
+  margen_por_categoria?: MargenPorCategoria | null
   segmentos: VentaPorSegmento[]
   grupos: Grupo[]
   expuestos: Expuesto[]
@@ -68,19 +104,25 @@ export type Gestion = {
     riesgo_alto: { clientes: number; venta_3m: number }
     potencial: { clientes: number; mensual: number }
     proxima: { categoria: string; clientes: number; potencial_mensual: number; probabilidad: number | null }[]
+    /** Clientes distintos (quien dejó dos categorías cuenta una vez) y los que tienen algo que no es una categoría del archivo. */
+    dejaron?: { clientes: number; sin_clasificar: number }
+    descubrieron?: { clientes: number; sin_clasificar: number }
   }
   aciertos: Acierto[]
   recuperar: { clientes: number; venta: number }
   sucursal_principal: { sucursal: string | null; clientes: number; venta_12m: number; bajando: number }[]
   calidad: {
     ultima_carga: { archivo: string; meses: string[]; fecha: string | null } | null
-    cargas_cortadas: number
     avisos: Aviso[]
-    cobertura: { campo: string; con_dato: number | null; total: number }[]
+    /** Cuántos clientes traen cada dato (null: no viene en el archivo). */
+    cobertura: { campo: string; con_dato: number | null; total: number; nota?: string | null }[]
+    /** Lo que hicieron los clientes este mes (no es un dato que falte). */
+    controles?: { control: string; clientes: number; de: number }[]
   }
   definiciones: {
     segmentos: { segmento: string; regla: string }[]; riesgo: string
     riesgo_alto: number; menos_dias_por_mes: number; meses_frecuencia: number; salto_puntos: number
+    peso_minimo?: number
   }
 }
 
@@ -154,6 +196,12 @@ export function titular(g: Gestion): string {
   return `${frase}.`
 }
 
+/** El cambio del margen sobre la venta, en puntos: el que manda el servidor (sale de los pesos); si no lo manda, la resta. */
+export function puntosDelMargen(m: Gestion['resumen']['margen']): number | null {
+  if (m.puntos !== undefined) return m.puntos
+  return m.pct !== null && m.pct_antes !== null ? m.pct - m.pct_antes : null
+}
+
 /** 1. ¿Cómo nos fue? En una o dos líneas. */
 export function comoNosFue(g: Gestion): string {
   const { venta, clientes, margen } = g.resumen
@@ -163,10 +211,33 @@ export function comoNosFue(g: Gestion): string {
   const partes = [`La venta ${cambio(venta.variacion)} (${plataConSigno(venta.diferencia)}) contra ${mesLargo(g.anterior)}`]
   if (clientes.variacion !== null) partes.push(`compraron ${numero(clientes.ahora)} clientes (${porcentaje(clientes.variacion)})`)
   let frase = partes.join(' y ') + '.'
-  if (margen.pct !== null && margen.pct_antes !== null) {
-    frase += ` El margen fue ${numero(margen.pct, 1)}% de la venta (${puntos(margen.pct - margen.pct_antes)}).`
+  const cambioDelMargen = puntosDelMargen(margen)
+  if (margen.pct !== null && cambioDelMargen !== null) {
+    frase += ` El margen fue ${numero(margen.pct, 1)}% de la venta (${puntos(cambioDelMargen)}).`
   }
   return frase
+}
+
+/** «¿Dónde se perdió la venta?» solo si se perdió: el título va con el signo de la variación. */
+export function dondeCambio(total: number | null | undefined): string {
+  if (total === null || total === undefined || total === 0) return '¿Dónde cambió la venta?'
+  return total < 0 ? '¿Dónde se perdió la venta?' : '¿Dónde se ganó la venta?'
+}
+
+/** Las categorías (o sucursales) que no vinieron en el archivo del mes, dichas como tales y no como pérdida. */
+export function ausentesEnPalabras(g: Gestion, dimension: 'categoria' | 'sucursal' = 'categoria'): string | null {
+  const lista = g.ausentes?.[dimension] ?? []
+  if (!lista.length) return null
+  const una = dimension === 'categoria' ? ['La categoría', 'Las categorías'] : ['La sucursal', 'Las sucursales']
+  const nombres = lista.map((a) => `${a.valor} (${plata(a.venta_antes)} en ${mesLargo(g.anterior)})`)
+  return lista.length === 1
+    ? `${una[0]} ${nombres[0]} no vino en el archivo de ${mesLargo(g.mes)}: no se cuenta como venta perdida.`
+    : `${una[1]} ${enumerar(nombres)} no vinieron en el archivo de ${mesLargo(g.mes)}: no se cuentan como venta perdida.`
+}
+
+/** «a, b y c». */
+export function enumerar(partes: string[]): string {
+  return partes.length <= 1 ? (partes[0] ?? '') : `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`
 }
 
 /** El efecto que más pesa de la descomposición, y el que fue para el otro lado. */
@@ -187,38 +258,59 @@ export function queLoExplica(g: Gestion): string {
     : `Sobre todo, ${EN_LA_FRASE[mayor.factor][mayor.efecto < 0 ? 0 : 1]} (${puntos(mayor.puntos)})`
   if (contra) frase += `; ${EN_LA_FRASE[contra.factor][contra.efecto < 0 ? 0 : 1]} compensó ${numero(Math.abs(contra.puntos), 1)} puntos`
   if (Math.abs(mayor.puntos) >= 0.05) frase += '.'
-  const sucursal = g.sucursales.find((s) => (s.diferencia ?? 0) < 0)
-  const categoria = g.categorias.find((c) => (c.diferencia ?? 0) < 0)
+  // Lo que no vino en el archivo no es lo que más restó (el servidor ya lo saca; esto cuida a uno viejo).
+  const noVino = new Set([...(g.ausentes?.sucursal ?? []), ...(g.ausentes?.categoria ?? [])].map((a) => a.valor))
+  const sucursal = g.sucursales.find((s) => (s.diferencia ?? 0) < 0 && !noVino.has(s.valor))
+  const categoria = g.categorias.find((c) => (c.diferencia ?? 0) < 0 && !noVino.has(c.valor))
   const donde = [sucursal && `la sucursal ${sucursal.valor}`, categoria && `la categoría ${categoria.valor}`].filter(Boolean)
   if (donde.length && (d.total ?? 0) < 0) frase += ` Lo que más restó: ${donde.join(' y ')}.`
   return frase
 }
 
-/** 3. ¿Qué podemos hacer? */
+/** 3. ¿Qué podemos hacer? Los grupos de Valentina son los de hoy (su último análisis); el de la frecuencia, del mes
+ *  elegido: si no es el último, la frase dice de cuándo es cada uno. */
 export function queHacemos(g: Gestion): string {
   const riesgo = g.grupos.find((x) => x.clave === 'riesgo')
   const frecuencia = g.grupos.find((x) => x.clave === 'frecuencia')
-  const partes: string[] = []
-  if (riesgo?.clientes) partes.push(`${numero(riesgo.clientes)} clientes con alto riesgo de abandono (${plata(riesgo.venta_en_juego)} por trimestre en juego)`)
-  if (frecuencia?.clientes) partes.push(`${numero(frecuencia.clientes)} que vienen menos que hace un año`)
-  const dejaron = g.grupos.filter((x) => x.clave.startsWith('dejaron:') && x.clientes)
-  if (dejaron.length) partes.push(`${numero(dejaron.reduce((s, x) => s + (x.clientes ?? 0), 0))} que dejaron alguna categoría`)
-  if (!partes.length) return 'Cuando Valentina publique su análisis de cada cliente, acá van los grupos para accionar.'
+  // Clientes distintos: el que dejó dos categorías cuenta una vez (no la suma de los grupos).
+  const dejaron = g.valentina.dejaron?.clientes ?? 0
+  const deHoy: string[] = []
+  if (riesgo?.clientes) deHoy.push(`${numero(riesgo.clientes)} clientes con alto riesgo de abandono (${plata(riesgo.venta_en_juego)} por trimestre en juego)`)
+  const frec = frecuencia?.clientes ? numero(frecuencia.clientes) : null
   const n = Math.min(10, g.expuestos.length)
   const empezar = n > 1 ? ` Empezar por los ${n} con más venta expuesta.` : n === 1 ? ' Empezar por el cliente con más venta expuesta.' : ''
-  return `Hay ${partes.join(', ')}.${empezar}`
+  if (g.mes === g.ultimo_mes) {
+    const partes = [...deHoy]
+    if (frec) partes.push(`${frec} que vienen menos que hace un año`)
+    if (dejaron) partes.push(`${numero(dejaron)} que dejaron alguna categoría`)
+    if (!partes.length) return 'Cuando Valentina publique su análisis de cada cliente, acá van los grupos para accionar.'
+    return `Hay ${enumerar(partes)}.${empezar}`
+  }
+  if (dejaron) deHoy.push(`${numero(dejaron)} que dejaron alguna categoría`)
+  const frases: string[] = []
+  if (deHoy.length) {
+    frases.push(`Hoy${g.valentina.mes ? ` (análisis de Valentina de ${mesLargo(g.valentina.mes)})` : ''} hay ${enumerar(deHoy)}.`)
+  }
+  if (frec) frases.push(`En ${mesLargo(g.mes)}, ${frec} venían menos que un año antes.`)
+  if (!frases.length) return 'Cuando Valentina publique su análisis de cada cliente, acá van los grupos para accionar.'
+  return `${frases.join(' ')}${deHoy.length ? empezar : ''}`
 }
 
 /** La frase que abre «¿Cómo nos fue?». */
 export function fraseComoNosFue(g: Gestion): string {
   const base = 'Mismos clientes contra el mismo mes del año anterior, sin IVA'
-  const dia = g.por_dia ? `, por día (${mesSinAnio(g.mes)} tuvo ${g.dias.mes} días y ${mesLargo(g.anterior)}, ${g.dias.anterior})` : ''
-  const perdio = g.sucursales.filter((s) => (s.diferencia ?? 0) < 0)
-  const restan = perdio.slice(0, 5).reduce((s, x) => s + (x.diferencia ?? 0), 0)
+  const dia = g.por_dia && g.hay_anterior
+    ? `, por día (${mesSinAnio(g.mes)} tuvo ${g.dias.mes} días y ${mesLargo(g.anterior)}, ${g.dias.anterior})` : ''
   const total = g.resumen.venta.diferencia ?? 0
   let frase = `${base}${dia}. ${comoNosFue(g)}`
-  if (total < 0 && perdio.length) {
-    frase += ` Las ${Math.min(5, perdio.length)} sucursales que más perdieron explican ${plata(Math.abs(restan))} de la caída.`
+  const mismas = g.sucursales.filter((s) => total < 0 ? (s.diferencia ?? 0) < 0 : (s.diferencia ?? 0) > 0)
+  const suma = mismas.slice(0, 5).reduce((s, x) => s + (x.diferencia ?? 0), 0)
+  if (total && mismas.length) {
+    const k = Math.min(5, mismas.length)
+    const quien = k === 1
+      ? `La sucursal que más ${total < 0 ? 'perdió' : 'ganó'} explica`
+      : `Las ${k} sucursales que más ${total < 0 ? 'perdieron' : 'ganaron'} explican`
+    frase += ` ${quien} ${plata(Math.abs(suma))} de la ${total < 0 ? 'caída' : 'suba'}.`
   }
   return frase
 }
@@ -296,6 +388,12 @@ export function lecturaDelRiesgo(segmento: string | null | undefined, riesgo: nu
       ? `Por sus últimos meses está «${segmento}» (puntaje ${riesgo ?? '—'} de 100). Valentina todavía no le calculó la probabilidad de abandono.`
       : `Por sus últimos meses está «${segmento}». Valentina todavía no le calculó la probabilidad de abandono.`
   }
+  // Un «Perdido» ya no compra hace 3 meses o más: no se puede decir que «siga comprando» (revisión del 21/12/2026).
+  if (segmento === 'Perdido') {
+    return alto
+      ? `No compra hace 3 meses o más (está «Perdido», puntaje ${riesgo ?? '—'} de 100) y el modelo de Valentina le da ${pct} de probabilidad de abandono: lo más probable es que no vuelva sin una acción.`
+      : `No compra hace 3 meses o más (está «Perdido», puntaje ${riesgo ?? '—'} de 100), pero el modelo de Valentina le da ${pct} de probabilidad de abandono: puede que vuelva, conviene contactarlo.`
+  }
   if (malo && !alto) {
     return `Compró menos (está «${segmento}», puntaje ${riesgo ?? '—'} de 100), pero el modelo de Valentina le da ${pct} de probabilidad de dejar: lo más probable es que siga comprando.`
   }
@@ -314,7 +412,133 @@ export function lecturaDelRiesgo(segmento: string | null | undefined, riesgo: nu
 
 const CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 
-export type PuntoAnual = { mes: string; nombre: string; este: number | null; anterior: number | null }
+export type PuntoAnual = {
+  mes: string; nombre: string; este: number | null; anterior: number | null
+  /** La venta esperada (estimación): el último mes real y el que viene, para el tramo punteado; con su rango. */
+  esperada?: number | null; rango?: [number, number] | null
+}
+
+type Esperada = { mes: string; venta: number; desde?: number; hasta?: number }
+
+/** Suma a los 12 meses del gráfico la venta esperada del mes que viene, si es de ese año: un tramo punteado desde el
+ *  último mes cargado, con su rango. Así hay un solo gráfico de la venta por mes (revisión del 21/12/2026). Pura. */
+export function conEsperada(puntos: PuntoAnual[], p: Esperada | null | undefined, ultimoMes: string): PuntoAnual[] {
+  const i = puntos.findIndex((x) => x.mes === ultimoMes)
+  const j = p?.venta ? puntos.findIndex((x) => x.mes === p.mes) : -1
+  if (!p?.venta || i < 0 || j !== i + 1 || puntos[i].este === null) return puntos
+  return puntos.map((x, k) => k === i ? { ...x, esperada: x.este }
+    : k === j ? { ...x, esperada: p.venta,
+                  rango: p.desde !== undefined && p.hasta !== undefined ? [p.venta - p.desde, p.hasta - p.venta] : null }
+    : x)
+}
+
+function diasDelMes(anio: number, mes: number): number {
+  return new Date(anio, mes, 0).getDate()
+}
+
+/** La variación de un mes contra el mismo del año anterior como la cuenta la tarjeta: por día si los dos meses
+ *  tienen distinta cantidad de días (un febrero bisiesto). Pura. */
+export function variacionDelMes(mes: string, este: number, anterior: number): { variacion: number | null; porDia: boolean } {
+  const [a, m] = mes.split('-').map(Number)
+  const factor = diasDelMes(a, m) / diasDelMes(a - 1, m)
+  const antes = anterior * factor
+  return { variacion: antes > 0 ? 100 * (este / antes - 1) : null, porDia: Math.abs(factor - 1) > 1e-9 }
+}
+
+/** Las rayas de un eje que no arranca en cero (el margen): en números redondos, cada 0,5, 1, 2 o 5 puntos, con el
+ *  dominio justo en la primera y la última. Pura. */
+export function ejeRedondo(valores: number[]): { dominio: [number, number]; rayas: number[] } | null {
+  if (!valores.length) return null
+  const bajo = Math.floor(Math.min(...valores) - 0.5)
+  const alto = Math.ceil(Math.max(...valores) + 0.5)
+  const rango = alto - bajo
+  const paso = rango <= 3 ? 0.5 : rango <= 6 ? 1 : rango <= 12 ? 2 : 5
+  const desde = Math.floor(bajo / paso) * paso
+  const hasta = Math.ceil(alto / paso) * paso
+  const rayas: number[] = []
+  for (let v = desde; v <= hasta + 1e-9; v += paso) rayas.push(Math.round(v * 10) / 10)
+  return { dominio: [desde, hasta], rayas }
+}
+
+/** Qué parte de la variación total es la de una sucursal o categoría (la medida de la especificación: su diferencia
+ *  sobre la variación total), en palabras. null si la variación total es casi cero (ahí esa cuenta explota). Pura. */
+export function parteDeLaVariacion(diferencia: number | null, total: number | null | undefined,
+                                   base: number | null | undefined): string | null {
+  if (diferencia === null || total === null || total === undefined || !base || Math.abs(total) < 0.005 * base) return null
+  const parte = Math.round((100 * diferencia) / total)
+  const sentido = total < 0 ? 'caída' : 'suba'
+  return parte >= 0 ? `Es el ${numero(parte)}% de la ${sentido} total` : `Compensó el ${numero(-parte)}% de la ${sentido} total`
+}
+
+/** De cuándo son las predicciones ya cumplidas: «septiembre a noviembre 2026 (3 meses)». */
+export function periodoDePrueba(aciertos: Acierto[]): string | null {
+  if (!aciertos.length) return null
+  const desde = aciertos[0].mes
+  const hasta = aciertos[aciertos.length - 1].mes
+  if (aciertos.length === 1) return `${mesLargo(desde)} (1 mes)`
+  const inicio = desde.slice(0, 4) === hasta.slice(0, 4) ? mesSinAnio(desde) : mesLargo(desde)
+  return `${inicio} a ${mesLargo(hasta)} (${aciertos.length} meses)`
+}
+
+export type Cierre = {
+  anio: number; vendido: number; esperado: number; total: number
+  total_desde: number | null; total_hasta: number | null
+  anterior: number | null; variacion: number | null
+  /** Los meses que se estiman con la tendencia del año (los que vienen después del que se predijo). */
+  con_tendencia: string[]
+}
+
+/** El cierre del año (estimación, sin acciones): lo vendido en el año más la venta esperada del mes que viene (la
+ *  predicción, con su rango) y, si faltan más meses, esos con la tendencia del año (el mismo mes del año anterior ×
+ *  lo que va el año contra el anterior). Contra el año anterior entero. null si el año ya cerró, si la predicción no
+ *  es del mes que sigue al último cargado o si falta algún mes para la cuenta. Pura. */
+export function cierreDelAnio(serie: { mes: string; venta: number }[], p: Esperada | null | undefined,
+                              ultimoMes: string): Cierre | null {
+  if (!p?.venta) return null
+  const anio = Number(ultimoMes.slice(0, 4))
+  const ultimo = Number(ultimoMes.slice(5, 7))
+  const mm = (a: number, k: number) => `${a}-${String(k).padStart(2, '0')}`
+  if (ultimo === 12 || p.mes !== mm(anio, ultimo + 1)) return null
+  const por = new Map(serie.map((s) => [s.mes, s.venta]))
+  let vendido = 0
+  let mismosAntes = 0
+  let hayAntes = true
+  for (let k = 1; k <= ultimo; k++) {
+    const v = por.get(mm(anio, k))
+    if (v === undefined) return null
+    vendido += v
+    const b = por.get(mm(anio - 1, k))
+    if (b === undefined) hayAntes = false
+    else mismosAntes += b
+  }
+  const restantes: number[] = []
+  for (let k = ultimo + 2; k <= 12; k++) restantes.push(k)
+  let resto = 0
+  if (restantes.length) {
+    if (!hayAntes || mismosAntes <= 0) return null
+    const tendencia = vendido / mismosAntes
+    for (const k of restantes) {
+      const b = por.get(mm(anio - 1, k))
+      if (b === undefined) return null
+      resto += b * tendencia
+    }
+  }
+  const total = vendido + p.venta + resto
+  // El rango de la predicción, en proporción, también para los meses que se estiman con la tendencia.
+  const extremo = (x: number | undefined) => x === undefined ? null : Math.round(vendido + x + resto * (x / p.venta))
+  let anterior: number | null = 0
+  for (let k = 1; k <= 12; k++) {
+    const b = por.get(mm(anio - 1, k))
+    if (b === undefined) { anterior = null; break }
+    anterior += b
+  }
+  return {
+    anio, vendido, esperado: Math.round(p.venta + resto), total: Math.round(total),
+    total_desde: extremo(p.desde), total_hasta: extremo(p.hasta),
+    anterior, variacion: anterior ? 100 * (total / anterior - 1) : null,
+    con_tendencia: restantes.map((k) => mm(anio, k)),
+  }
+}
 
 /** Los 12 meses del año del mes elegido, con este año y el anterior (null donde no hay dato), de una medida. Pura. */
 export function serieAnual(serie: Gestion['serie'], mes: string,
@@ -329,9 +553,10 @@ export function serieAnual(serie: Gestion['serie'], mes: string,
   })
 }
 
-/** El margen como % de la venta de un mes (null si no hubo venta). */
+/** El margen como % de la venta de un mes (null si no hubo venta). Sin redondear: se redondea al mostrarlo, así el
+ *  cambio en puntos no sale de restar dos números ya redondeados. */
 export function margenPct(m: { venta: number; margen: number }): number | null {
-  return m.venta > 0 ? Math.round((1000 * m.margen) / m.venta) / 10 : null
+  return m.venta > 0 ? (100 * m.margen) / m.venta : null
 }
 
 export type Barra = { inicio: number; ancho: number; negativa: boolean }
