@@ -13,10 +13,13 @@ import { extractErrorDetail } from "@/lib/errors";
 import type { ClienteVip, LoQueVeValentina, MesDeCliente, Segmento } from "@/lib/clientes-vip/tipos";
 import { QUE_MIDE_EL_ESTADO, QUE_MIDE_LA_PROBABILIDAD, lecturaDelRiesgo } from "@/lib/clientes-vip/gestion";
 import { QUE_ES, mesCorto, mesLargo, mesesEntre, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
+import { AcaVaEnLinea, Estimacion } from "./Gestion";
 import { CAJA, Cambio, PuntoSegmento, TITULO } from "./Piezas";
 
+// El «riesgo» de la lista es el puntaje de la plataforma (0 a 100), no una probabilidad: se llama igual que en la
+// ficha y en el glosario (revisión del 21/12/2026).
 const ORDENES = [
-  { clave: "riesgo", nombre: "Más riesgo primero" },
+  { clave: "riesgo", nombre: "Mayor puntaje de riesgo primero" },
   { clave: "caida", nombre: "Los que más bajaron" },
   { clave: "venta", nombre: "Los que más compran" },
   { clave: "esperada", nombre: "Los que más van a comprar" },
@@ -26,7 +29,7 @@ const ORDENES = [
 function Riesgo({ v }: { v: number }) {
   const color = v >= 70 ? "bg-red-600" : v >= 40 ? "bg-amber-500" : "bg-slate-300 dark:bg-slate-600";
   return (
-    <span className="inline-flex items-center gap-2" title={`Riesgo de dejar de comprar: ${v} de 100`}>
+    <span className="inline-flex items-center gap-2" title={`Puntaje de riesgo: ${v} de 100 (no es una probabilidad)`}>
       <span className="w-14 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
         <span className={`block h-full ${color}`} style={{ width: `${v}%` }} />
       </span>
@@ -82,7 +85,7 @@ export default function ListaClientes({ segmento, onSegmento, ultimoMes, inicial
             {mes ? `Clientes que compraron en ${mesLargo(mes)}` : "Clientes"}{" "}
             {segmento ? <span className="font-normal text-slate-500">· {segmento}</span> : null}
           </h2>
-          {mes && datos && !cargando && <p className="text-xs text-slate-500 mt-0.5">{numero(datos.total)} {datos.total === 1 ? "cliente" : "clientes"} · el segmento y el riesgo son los de hoy</p>}
+          {mes && datos && !cargando && <p className="text-xs text-slate-500 mt-0.5">{numero(datos.total)} {datos.total === 1 ? "cliente" : "clientes"} · el segmento y el puntaje de riesgo son los de hoy</p>}
           {segmento && <p className="text-xs text-slate-500 mt-0.5">{QUE_ES[segmento as Segmento]} · <button className="underline" onClick={() => onSegmento(null)}>ver todos</button></p>}
         </div>
         <div className="flex gap-2 flex-wrap">
@@ -111,14 +114,14 @@ export default function ListaClientes({ segmento, onSegmento, ultimoMes, inicial
               <th className="py-2 font-normal text-right">Margen</th>
               <th className="py-2 font-normal text-right">Compras</th>
               <th className="py-2 font-normal text-right hidden md:table-cell">Días</th>
-              <th className="py-2 font-normal hidden md:table-cell pl-4">Riesgo hoy</th>
+              <th className="py-2 font-normal hidden md:table-cell pl-4">Puntaje de riesgo hoy</th>
               <th className="py-2 font-normal hidden lg:table-cell">Sucursal</th>
             </tr>
             ) : (
             <tr className="text-left text-xs text-slate-400">
               <th className="py-2 font-normal">Cliente</th>
               <th className="py-2 font-normal">Segmento</th>
-              <th className="py-2 font-normal">Riesgo</th>
+              <th className="py-2 font-normal">Puntaje de riesgo</th>
               <th className="py-2 font-normal text-right">12 meses</th>
               <th className="py-2 font-normal text-right">Últimos 3 vs antes</th>
               <th className="py-2 font-normal text-right hidden md:table-cell">Esperado próximo mes</th>
@@ -224,11 +227,16 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
                 <div><dt className="text-xs text-slate-500">12 meses</dt><dd className="font-medium tabular-nums">{plata(c.venta_12m)}</dd></div>
                 <div><dt className="text-xs text-slate-500">Margen</dt><dd className="font-medium tabular-nums">{c.venta_12m ? `${numero((100 * c.margen_12m) / c.venta_12m, 1)}%` : "—"}</dd></div>
                 <div><dt className="text-xs text-slate-500">Puntaje de riesgo</dt><dd className="font-medium tabular-nums">{c.riesgo} de 100</dd></div>
-                <div><dt className="text-xs text-slate-500">Esperado próximo mes</dt><dd className="font-medium tabular-nums">{plata(c.venta_esperada)}</dd></div>
+                <div>
+                  <dt className="text-xs text-slate-500">Esperado próximo mes</dt>
+                  <dd className="font-medium tabular-nums">{plata(c.venta_esperada)}</dd>
+                  <dd className="mt-0.5"><Estimacion /></dd>
+                </div>
                 <div><dt className="text-xs text-slate-500">Compras en 12 meses</dt><dd className="font-medium tabular-nums">{numero(c.tickets_12m)}</dd></div>
                 <div><dt className="text-xs text-slate-500">Meses con compra</dt><dd className="font-medium tabular-nums">{c.meses_con_compra} de 12</dd></div>
                 <div><dt className="text-xs text-slate-500">Compra online</dt><dd className="font-medium tabular-nums">{c.parte_ecommerce}%</dd></div>
                 <div><dt className="text-xs text-slate-500">Última compra</dt><dd className="font-medium">{c.ultimo_mes ? mesLargo(c.ultimo_mes) : "—"}</dd></div>
+                <div className="col-span-2"><dt className="text-xs text-slate-500">Sucursal principal</dt><dd className="font-medium">{c.sucursal ?? "—"}</dd></div>
               </dl>
             )}
             {c && <ComoLeerElRiesgo c={c} v={datos.valentina} queMideElRiesgo={queMideElRiesgo} />}
@@ -246,7 +254,7 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
             {datos.valentina && <LoQueVe v={datos.valentina} />}
             {top.length > 0 && (
               <div className="mt-5">
-                <p className="text-xs text-slate-500 mb-2">Lo que más compra (12 meses)</p>
+                <p className="text-xs text-slate-500 mb-2">Lo que más compra (12 meses, de sus 3 categorías principales de cada mes)</p>
                 <ul className="text-sm space-y-1">
                   {top.map(([n, v]) => (
                     <li key={n} className="flex justify-between gap-3"><span className="text-slate-700 dark:text-slate-300">{n}</span><span className="tabular-nums text-slate-500">{plata(v)}</span></li>
@@ -254,6 +262,10 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
                 </ul>
               </div>
             )}
+            <p className="mt-5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+              <AcaVaEnLinea />los 10 artículos que más compra (llegan con el detalle de productos que ya se carga), su sexo y edad
+              (cuando el CRM los pase) y las acciones que recibió (con el registro de acciones de Salesforce).
+            </p>
           </>
         )}
       </div>

@@ -2,8 +2,9 @@
 // Todos los números son inventados.
 import assert from 'node:assert/strict'
 import {
-  barrasDivergentes, comoNosFue, errorPromedio, fraseComoNosFue, fraseQueLoExplica, lasQueMasMovieron, lecturaDelRiesgo,
-  margenPct, plataConSigno, porcentaje, puntos, queHacemos, queLoExplica, seccionDelInforme, serieAnual, titular,
+  ausentesEnPalabras, barrasDivergentes, cierreDelAnio, comoNosFue, conEsperada, dondeCambio, ejeRedondo, errorPromedio,
+  fraseComoNosFue, fraseQueLoExplica, lasQueMasMovieron, lecturaDelRiesgo, margenPct, parteDeLaVariacion, periodoDePrueba,
+  plataConSigno, porcentaje, puntos, queHacemos, queLoExplica, seccionDelInforme, serieAnual, titular, variacionDelMes,
   type Aporte, type Gestion,
 } from './gestion'
 
@@ -55,10 +56,11 @@ function gestion(cambios: Partial<Gestion> = {}): Gestion {
       { clave: 'dejaron:BEBIDAS', nombre: 'Dejaron BEBIDAS', regla: '', accion: '', clientes: 80, venta_en_juego: 500_000, falta: null },
     ],
     expuestos: [{ id_cliente: 500_123, segmento: 'Bajando', riesgo: 40, riesgo_abandono: 0.6, venta_trimestral: 90_000, venta_expuesta: 54_000, accion: null }],
+    // 122 + 80 en los grupos, pero 150 clientes distintos: 52 dejaron las dos.
     valentina: { mes: '2026-11', clientes: 10_000, con_probabilidad: 10_000, riesgo_alto: { clientes: 2_368, venta_3m: 136_500_000 },
-                 potencial: { clientes: 6_000, mensual: 28_000_000 }, proxima: [] },
+                 potencial: { clientes: 6_000, mensual: 28_000_000 }, proxima: [], dejaron: { clientes: 150, sin_clasificar: 3 } },
     aciertos: [], recuperar: { clientes: 2_000, venta: 30_000_000 }, sucursal_principal: [],
-    calidad: { ultima_carga: null, cargas_cortadas: 0, avisos: [], cobertura: [] },
+    calidad: { ultima_carga: null, avisos: [], cobertura: [] },
     definiciones: { segmentos: [], riesgo: '', riesgo_alto: 0.3, menos_dias_por_mes: 2, meses_frecuencia: 3, salto_puntos: 5 },
     ...cambios,
   }
@@ -116,11 +118,111 @@ prueba('la frase de ¿Cómo nos fue? avisa cuando se compara por día', () => {
   assert.match(fraseComoNosFue(gestion()), /Las 2 sucursales que más perdieron explican \$ 8 M de la caída\.$/)
 })
 
-prueba('¿Qué podemos hacer? suma los grupos y dice por dónde empezar', () => {
+prueba('¿Qué podemos hacer? cuenta clientes distintos y dice por dónde empezar (bloqueante del 21/12/2026)', () => {
+  // Los grupos suman 122 + 80 = 202, pero el que dejó dos categorías es un cliente: son 150.
   assert.equal(queHacemos(gestion()),
-    'Hay 2.368 clientes con alto riesgo de abandono ($ 136,5 M por trimestre en juego), 1.839 que vienen menos que hace un año, 202 que dejaron alguna categoría. Empezar por el cliente con más venta expuesta.')
+    'Hay 2.368 clientes con alto riesgo de abandono ($ 136,5 M por trimestre en juego), 1.839 que vienen menos que hace un año y 150 que dejaron alguna categoría. Empezar por el cliente con más venta expuesta.')
   const sin = gestion({ grupos: [{ clave: 'riesgo', nombre: '', regla: '', accion: '', clientes: null, venta_en_juego: null, falta: 'x' }], expuestos: [] })
+  sin.valentina = { ...sin.valentina, dejaron: { clientes: 0, sin_clasificar: 0 } }
   assert.equal(queHacemos(sin), 'Cuando Valentina publique su análisis de cada cliente, acá van los grupos para accionar.')
+})
+
+prueba('en un mes que no es el último, ¿Qué podemos hacer? dice de cuándo es cada grupo', () => {
+  const g = gestion({ mes: '2026-03', anterior: '2025-03' })
+  assert.equal(queHacemos(g),
+    'Hoy (análisis de Valentina de noviembre 2026) hay 2.368 clientes con alto riesgo de abandono ($ 136,5 M por trimestre en juego) y 150 que dejaron alguna categoría. En marzo 2026, 1.839 venían menos que un año antes. Empezar por el cliente con más venta expuesta.')
+})
+
+prueba('lo que más restó no es una categoría que no vino en el archivo (bloqueante del 21/12/2026)', () => {
+  const g = gestion({
+    categorias: [aporte('MASCOTAS', -11_100_000), aporte('FRUTAS Y VERDURAS', -1_300_000)],
+    ausentes: { categoria: [{ valor: 'MASCOTAS', venta_antes: 11_100_000 }], sucursal: [] },
+  })
+  assert.match(queLoExplica(g), /Lo que más restó: la sucursal Sucursal 03 y la categoría FRUTAS Y VERDURAS\.$/)
+  assert.equal(ausentesEnPalabras(g),
+    'La categoría MASCOTAS ($ 11,1 M en noviembre 2025) no vino en el archivo de noviembre 2026: no se cuenta como venta perdida.')
+  assert.equal(ausentesEnPalabras(gestion()), null)
+})
+
+prueba('los títulos van con el signo de la variación', () => {
+  assert.equal(dondeCambio(-5), '¿Dónde se perdió la venta?')
+  assert.equal(dondeCambio(5), '¿Dónde se ganó la venta?')
+  assert.equal(dondeCambio(0), '¿Dónde cambió la venta?')
+  const sube = gestion({ sucursales: [aporte('Sucursal 01', 3_000_000), aporte('Sucursal 02', -1_000_000)] })
+  sube.resumen.venta = { ahora: 210_000_000, antes: 200_000_000, diferencia: 10_000_000, variacion: 5 }
+  assert.match(fraseComoNosFue(sube), /La sucursal que más ganó explica \$ 3 M de la suba\.$/)
+})
+
+prueba('el margen en puntos sale de los pesos, no de dos porcentajes redondeados', () => {
+  // 24,96% → 25,04%: +0,08 puntos, que se muestra +0,1 (y no 25,0 − 25,0 = 0,0).
+  const g = gestion()
+  g.resumen.margen = { ahora: 25_040, antes: 24_960, variacion: 0.3, pct: 25, pct_antes: 25, puntos: 0.1 }
+  assert.match(comoNosFue(g), /El margen fue 25,0% de la venta \(\+0,1 puntos\)\.$/)
+  assert.equal(margenPct({ venta: 100_000, margen: 25_040 }), 25.04)
+})
+
+prueba('la ficha de un «Perdido» no dice que va a seguir comprando', () => {
+  assert.equal(lecturaDelRiesgo('Perdido', 100, 0.05),
+    'No compra hace 3 meses o más (está «Perdido», puntaje 100 de 100), pero el modelo de Valentina le da 5% de probabilidad de abandono: puede que vuelva, conviene contactarlo.')
+  assert.match(lecturaDelRiesgo('Perdido', 92, 0.8), /lo más probable es que no vuelva sin una acción\.$/)
+  assert.doesNotMatch(lecturaDelRiesgo('Perdido', 92, 0.2), /siga comprando/)
+})
+
+prueba('el cierre del año: lo vendido más lo esperado, contra el año anterior', () => {
+  const serie = Array.from({ length: 23 }, (_, k) => ({
+    mes: `${2025 + Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`, venta: k < 12 ? 100 : 90,
+  }))
+  // Con datos hasta noviembre 2026: 11 × 90 vendidos más diciembre esperado (90, entre 85 y 95), contra 12 × 100.
+  const c = cierreDelAnio(serie, { mes: '2026-12', venta: 90, desde: 85, hasta: 95 }, '2026-11')
+  assert.deepEqual(c && [c.anio, c.vendido, c.total, c.total_desde, c.total_hasta, c.anterior, c.con_tendencia],
+                   [2026, 990, 1_080, 1_075, 1_085, 1_200, []])
+  assert.equal(Math.round(c!.variacion! * 10) / 10, -10)
+  // Con datos hasta setiembre: octubre es la predicción y noviembre y diciembre van con la tendencia del año (−10%).
+  const c2 = cierreDelAnio(serie.slice(0, 21), { mes: '2026-10', venta: 90 }, '2026-09')
+  assert.deepEqual(c2 && [c2.vendido, c2.esperado, c2.con_tendencia], [810, 270, ['2026-11', '2026-12']])
+  // El año ya cerró, o la predicción no es del mes que sigue: no hay cierre.
+  assert.equal(cierreDelAnio(serie, { mes: '2027-01', venta: 90 }, '2026-12'), null)
+  assert.equal(cierreDelAnio(serie, { mes: '2027-01', venta: 90 }, '2026-11'), null)
+})
+
+prueba('las dos medidas del error de la predicción dicen de qué período son', () => {
+  const a = (mes: string, error: number) => ({ mes, predicho: 1, real: 1, error, dentro_del_rango: null })
+  assert.equal(periodoDePrueba([a('2026-09', 1), a('2026-10', -5.7), a('2026-11', -2.1)]), 'septiembre a noviembre 2026 (3 meses)')
+  assert.equal(periodoDePrueba([a('2025-12', 1), a('2026-01', 2)]), 'diciembre 2025 a enero 2026 (2 meses)')
+  assert.equal(periodoDePrueba([]), null)
+})
+
+prueba('el eje del margen tiene rayas en números redondos', () => {
+  assert.deepEqual(ejeRedondo([20.6, 22.0, 21.1]), { dominio: [20, 23], rayas: [20, 20.5, 21, 21.5, 22, 22.5, 23] })
+  assert.deepEqual(ejeRedondo([15, 30])?.rayas, [10, 15, 20, 25, 30, 35])
+  assert.equal(ejeRedondo([]), null)
+})
+
+prueba('un febrero bisiesto se compara por día también en la tabla del gráfico', () => {
+  const v = variacionDelMes('2025-02', 673_976, 592_915)
+  assert.equal(v.porDia, true)
+  assert.equal(Math.round(v.variacion! * 10) / 10, 17.7)  // lo mismo que la tarjeta (sin el ajuste daría 13,7%)
+  const comun = variacionDelMes('2026-11', 110, 100)
+  assert.equal(comun.porDia, false)
+  assert.equal(Math.round(comun.variacion! * 10) / 10, 10)
+})
+
+prueba('el aporte también como parte de la variación total (lo que pide la especificación)', () => {
+  assert.equal(parteDeLaVariacion(-16_000, -11_000, 38_000), 'Es el 145% de la caída total')
+  assert.equal(parteDeLaVariacion(5_000, -11_000, 38_000), 'Compensó el 45% de la caída total')
+  assert.equal(parteDeLaVariacion(2_000, 4_000, 100_000), 'Es el 50% de la suba total')
+  assert.equal(parteDeLaVariacion(100, 10, 100_000), null)  // una variación total casi cero: la cuenta explota
+})
+
+prueba('un solo gráfico de la venta por mes, con la esperada punteada y su rango', () => {
+  const s = conEsperada(serieAnual(gestion().serie, '2026-11', (m) => m.venta), { mes: '2026-12', venta: 222_000_000, desde: 211_000_000, hasta: 233_000_000 }, '2026-11')
+  assert.equal(s[10].esperada, 209_600_000)            // arranca en el último mes cargado…
+  assert.equal(s[11].esperada, 222_000_000)            // …y llega a la esperada
+  assert.deepEqual(s[11].rango, [11_000_000, 11_000_000])
+  assert.equal(s[9].esperada, undefined)
+  // Si la esperada es del año que viene, no va en este gráfico.
+  const enero = conEsperada(serieAnual(gestion().serie, '2026-11', (m) => m.venta), { mes: '2027-01', venta: 1 }, '2026-11')
+  assert.ok(enero.every((p) => p.esperada === undefined))
 })
 
 prueba('las secciones del informe de Valentina se encuentran sin mirar emojis ni tildes', () => {

@@ -4,23 +4,25 @@
 // ¿Cómo nos fue? ¿Qué lo explica? ¿Qué podemos hacer? — y lo demás en el
 // Detalle. Carolina: el glosario, el panel de calidad de los datos y el riesgo
 // explicado en la ficha. Lo que la base no tiene va en un recuadro «Acá va»
-// que dice qué falta y quién lo pasa, sin inventar números. Lo estimado lleva
-// la etiqueta «Estimación».
+// que dice qué falta y quién lo pasa, sin inventar números (uno por dato que
+// falta). Lo estimado lleva la etiqueta «Estimación».
 //
 // Los gráficos siguen el método de dataviz: un solo eje, colores en orden fijo
 // y validados en claro y oscuro (azul este año y naranja el anterior; azul lo
 // que suma y rojo lo que resta), leyenda, tooltip, y cada valor también
-// escrito en la tarjeta o en su tabla.
+// escrito en la tarjeta o en su tabla. Las notas van en slate-500 (claro) y
+// slate-400 (oscuro): con el gris más claro no llegaban a 4,5:1.
 import { useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, ErrorBar, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CheckCircle2, Download, Loader2, TriangleAlert } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
-import type { Aporte, Expuesto, Factor, Gestion, Grupo, PuntoAnual } from "@/lib/clientes-vip/gestion";
+import type { Aporte, Efectos, Expuesto, Factor, Gestion, Grupo, PuntoAnual, Reparto } from "@/lib/clientes-vip/gestion";
 import {
-  NOMBRE_DEL_FACTOR, barrasDivergentes, comoNosFue, errorPromedio, fraseComoNosFue, fraseQueHacemos, fraseQueLoExplica,
-  lasQueMasMovieron, margenPct, plataConSigno, porcentaje, puntos, queHacemos, queLoExplica, seccionDelInforme, serieAnual,
-  titular,
+  NOMBRE_DEL_FACTOR, ausentesEnPalabras, barrasDivergentes, cierreDelAnio, comoNosFue, conEsperada, dondeCambio, ejeRedondo,
+  errorPromedio, fraseComoNosFue, fraseQueHacemos, fraseQueLoExplica, lasQueMasMovieron, margenPct, parteDeLaVariacion,
+  periodoDePrueba, plataConSigno, porcentaje, puntos, puntosDelMargen, queHacemos, queLoExplica, seccionDelInforme,
+  serieAnual, titular, variacionDelMes,
 } from "@/lib/clientes-vip/gestion";
 import type { Prediccion } from "@/lib/clientes-vip/tipos";
 import { ejeDePlata, mesCorto, mesLargo, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
@@ -33,6 +35,8 @@ const COLOR = {
 };
 const SUMA = "bg-[#2a78d6] dark:bg-[#3987e5]";
 const RESTA = "bg-[#e34948] dark:bg-[#e66767]";
+// Las notas con contenido (contra qué se compara, de dónde sale un número).
+const NOTA = "text-slate-500 dark:text-slate-400";
 
 /** Si la pantalla está en modo oscuro (la clase `dark` de <html>), para los colores de los gráficos. */
 export function useOscuro(): boolean {
@@ -61,9 +65,9 @@ export function Estimacion({ texto = "Estimación" }: { texto?: string }) {
   );
 }
 
-/** El lugar de un bloque que todavía no tiene datos: qué falta, quién lo pasa y cuándo llega. */
-export function AcaVa({ titulo, falta, quien, etapa, children, compacto = false }: {
-  titulo: string; falta: string; quien?: string; etapa?: string; children?: ReactNode; compacto?: boolean
+/** El lugar de un bloque que todavía no tiene datos: qué falta, quién lo pasa y qué llega con eso. */
+export function AcaVa({ titulo, falta, quien, cuando, children, compacto = false }: {
+  titulo: string; falta: string; quien?: string; cuando?: string; children?: ReactNode; compacto?: boolean
 }) {
   return (
     <div className={`rounded-2xl border-[1.5px] border-dashed border-slate-300 dark:border-slate-700 ${compacto ? "p-4" : "p-5"} min-w-0`}>
@@ -72,8 +76,8 @@ export function AcaVa({ titulo, falta, quien, etapa, children, compacto = false 
       </span>
       <h3 className={`${compacto ? "text-xs font-medium text-slate-600 dark:text-slate-300" : TITULO} mt-2`}>{titulo}</h3>
       {children && <div className="mt-1 text-sm text-slate-600 dark:text-slate-300">{children}</div>}
-      <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-        Falta {falta}.{quien ? ` Lo tiene que pasar ${quien}.` : ""}{etapa ? ` ${etapa}` : ""}
+      <p className={`mt-2 text-xs leading-relaxed ${NOTA}`}>
+        Falta {falta}.{quien ? ` Lo tiene que pasar ${quien}.` : ""}{cuando ? ` ${cuando}` : ""}
       </p>
     </div>
   );
@@ -89,12 +93,12 @@ export function Tarjeta({ titulo, sub, estimacion = false, children, className =
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className={TITULO}>{titulo}</h3>
-          {sub && <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{sub}</p>}
+          {sub && <p className={`mt-0.5 text-xs leading-relaxed ${NOTA}`}>{sub}</p>}
         </div>
         {estimacion && <Estimacion />}
       </div>
       <div className="mt-4 flex-1">{children}</div>
-      {pie && <div className="mt-4 border-t border-slate-100 pt-3 text-xs leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">{pie}</div>}
+      {pie && <div className={`mt-4 space-y-1 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>{pie}</div>}
     </section>
   );
 }
@@ -119,8 +123,17 @@ function Indicador({ titulo, valor, cambio, contra, nota }: {
       <p className="text-xs text-slate-500 dark:text-slate-400">{titulo}</p>
       <p className="mt-1 text-xl font-semibold text-slate-900 dark:text-slate-100 sm:text-2xl">{valor}</p>
       <p className="mt-1"><Cambio v={cambio} contra={contra} /></p>
-      {nota && <p className="mt-1 text-[11px] leading-snug text-slate-400 dark:text-slate-500">{nota}</p>}
+      {nota && <p className={`mt-1 text-[11px] leading-snug ${NOTA}`}>{nota}</p>}
     </div>
+  );
+}
+
+/** La marca «Acá va» adentro de una línea (para lo que falta en una tarjeta que sí tiene datos). */
+export function AcaVaEnLinea() {
+  return (
+    <span className="mr-1.5 inline-block rounded-full border border-dashed border-slate-300 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-600 dark:text-slate-400">
+      Acá va
+    </span>
   );
 }
 
@@ -145,9 +158,10 @@ export function BarrasDeVariacion({ grupos, etiqueta }: {
           {g.filas.map((f) => {
             const b = barras[i++];
             return (
+              // En el celular el nombre va en dos líneas (no se corta) y la ayuda se abre al tocar la fila.
               <div key={f.clave} role="listitem" tabIndex={0} aria-label={f.ayuda.join(". ")}
                    className="group relative grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-md text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#2a78d6] sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto]">
-                <span className="truncate text-slate-700 dark:text-slate-200">{f.nombre}</span>
+                <span className="line-clamp-2 break-words leading-snug text-slate-700 dark:text-slate-200 sm:line-clamp-1">{f.nombre}</span>
                 <span className="relative block h-3">
                   {cero > 0 && cero < 100 && (
                     <span aria-hidden className="absolute -inset-y-1 w-px bg-slate-300 dark:bg-slate-600" style={{ left: `${cero}%` }} />
@@ -157,9 +171,9 @@ export function BarrasDeVariacion({ grupos, etiqueta }: {
                 </span>
                 <span className="whitespace-nowrap text-right tabular-nums text-slate-700 dark:text-slate-200">
                   {f.texto}
-                  {f.detalle && <span className="block text-[11px] text-slate-400 dark:text-slate-500">{f.detalle}</span>}
+                  {f.detalle && <span className={`block text-[11px] ${NOTA}`}>{f.detalle}</span>}
                 </span>
-                <span role="tooltip" className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden w-max max-w-[16rem] -translate-x-1/2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 shadow-pop group-hover:block group-focus-visible:block dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                <span role="tooltip" className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden w-max max-w-[16rem] -translate-x-1/2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 shadow-pop group-hover:block group-focus:block dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
                   {f.ayuda.map((linea, j) => <span key={j} className={`block ${j === 0 ? "font-semibold text-slate-900 dark:text-slate-100" : ""}`}>{linea}</span>)}
                 </span>
               </div>
@@ -171,13 +185,15 @@ export function BarrasDeVariacion({ grupos, etiqueta }: {
   );
 }
 
-function filaDeAporte(a: Aporte, mes: string, anterior: string): FilaDeBarra {
+function filaDeAporte(a: Aporte, g: Gestion): FilaDeBarra {
+  // Las dos medidas: puntos de la variación (lo que se suma) y parte de la variación total (la de la especificación).
+  const parte = parteDeLaVariacion(a.diferencia, g.resumen.venta.diferencia, g.resumen.venta.antes);
   return {
     clave: a.valor, nombre: a.valor, valor: a.diferencia ?? 0, texto: plataConSigno(a.diferencia),
     detalle: a.puntos === null ? undefined : puntos(a.puntos),
-    ayuda: [a.valor, `${mesCorto(mes)}: ${plata(a.venta)} · ${mesCorto(anterior)}: ${plata(a.venta_antes)}`,
+    ayuda: [a.valor, `${mesCorto(g.mes)}: ${plata(a.venta)} · ${mesCorto(g.anterior)}: ${plata(a.venta_antes)}`,
             `Diferencia ${plataConSigno(a.diferencia)} (${porcentaje(a.variacion)})`,
-            `Aporte a la variación total: ${puntos(a.puntos, 2)}`],
+            `Aporte a la variación total: ${puntos(a.puntos, 2)}`, ...(parte ? [`${parte}.`] : [])],
   };
 }
 
@@ -185,12 +201,14 @@ function filaDeAporte(a: Aporte, mes: string, anterior: string): FilaDeBarra {
 // Este año contra el anterior, mes a mes
 // ---------------------------------------------------------------------------
 
-function Leyenda({ items }: { items: { nombre: string; color: string }[] }) {
+function Leyenda({ items }: { items: { nombre: string; color: string; punteada?: boolean }[] }) {
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
       {items.map((x) => (
         <span key={x.nombre} className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="inline-block h-0.5 w-4 rounded-full" style={{ background: x.color }} /> {x.nombre}
+          <span aria-hidden className="inline-block h-0.5 w-4 rounded-full"
+                style={x.punteada ? { backgroundImage: `linear-gradient(90deg, ${x.color} 60%, transparent 60%)`, backgroundSize: "6px 2px" } : { background: x.color }} />
+          {x.nombre}
         </span>
       ))}
     </div>
@@ -204,38 +222,51 @@ function GloboAnual({ active, payload, formato, anio, colores }: {
   if (!active || !payload?.length) return null;
   const p = payload[0].payload;
   const filas: [string, number | null, string][] = [[String(anio), p.este, colores.este], [String(anio - 1), p.anterior, colores.anterior]];
+  const esperada = p.este === null && p.esperada !== null && p.esperada !== undefined ? p.esperada : null;
   return (
     <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-pop dark:border-slate-700 dark:bg-slate-900">
       <p className="mb-1 text-slate-500 dark:text-slate-400">{p.nombre}</p>
-      {filas.map(([n, v, c]) => (
+      {filas.filter(([n, v]) => !(esperada !== null && n === String(anio) && v === null)).map(([n, v, c]) => (
         <p key={n} className="flex items-center gap-2 tabular-nums">
           <span aria-hidden className="inline-block h-0.5 w-3 rounded-full" style={{ background: c }} />
           <strong className="font-semibold text-slate-900 dark:text-slate-100">{v === null ? "—" : formato(v)}</strong>
           <span className="text-slate-500 dark:text-slate-400">{n}</span>
         </p>
       ))}
+      {esperada !== null && (
+        <p className="tabular-nums text-slate-600 dark:text-slate-300">
+          <strong className="font-semibold text-slate-900 dark:text-slate-100">{formato(esperada)}</strong> esperada (estimación)
+          {p.rango ? <span className="block text-slate-500 dark:text-slate-400">entre {formato(esperada - p.rango[0])} y {formato(esperada + p.rango[1])}</span> : null}
+        </p>
+      )}
     </div>
   );
 }
 
-export function GraficoAnual({ puntos: datos, mes, formato, eje, desdeCero, etiqueta, columna }: {
+export function GraficoAnual({ puntos: datosReales, mes, formato, eje, desdeCero, etiqueta, columna, esperada, ultimoMes }: {
   puntos: PuntoAnual[]; mes: string; formato: (v: number) => string; eje: (v: number) => string
   desdeCero: boolean; etiqueta: string; columna: string
+  /** La venta esperada del mes que viene (la predicción): va como un tramo punteado, con su rango. */
+  esperada?: Prediccion | null; ultimoMes?: string
 }) {
   const oscuro = useOscuro();
   const anio = Number(mes.slice(0, 4));
   const colores = { este: oscuro ? COLOR.este.oscuro : COLOR.este.claro, anterior: oscuro ? COLOR.anterior.oscuro : COLOR.anterior.claro };
   const superficie = oscuro ? "#0f172a" : "#ffffff";
+  const datos = esperada && ultimoMes ? conEsperada(datosReales, esperada, ultimoMes) : datosReales;
+  const hayEsperada = datos.some((p) => p.esperada !== undefined && p.esperada !== null);
   // El mes elegido lleva su punto y su valor escrito (la etiqueta directa de la serie que importa).
   const elegido = datos.findIndex((p) => p.mes === mes);
   const [verTabla, setVerTabla] = useState(false);
-  // Sin el cero (el margen), al menos dos puntos de alto: con un rango muy chico las rayas del eje repetían el número.
+  // Sin el cero (el margen): rayas en números redondos (cada 0,5 o 1 punto), con el dominio justo en ellas.
   const valores = datos.flatMap((p) => [p.este, p.anterior]).filter((v): v is number => v !== null);
-  const dominio: [number | "auto", number | "auto"] = desdeCero ? [0, "auto"]
-    : valores.length ? [Math.floor(Math.min(...valores) - 0.5), Math.ceil(Math.max(...valores) + 0.5)] : ["auto", "auto"];
+  const redondo = desdeCero ? null : ejeRedondo(valores);
+  const dominio: [number | "auto", number | "auto"] = desdeCero ? [0, "auto"] : redondo ? redondo.dominio : ["auto", "auto"];
+  const porDia = new Set<string>();
   return (
     <div>
-      <Leyenda items={[{ nombre: String(anio), color: colores.este }, { nombre: String(anio - 1), color: colores.anterior }]} />
+      <Leyenda items={[{ nombre: String(anio), color: colores.este }, { nombre: String(anio - 1), color: colores.anterior },
+                       ...(hayEsperada ? [{ nombre: "Esperada (estimación)", color: colores.este, punteada: true }] : [])]} />
       <div className="mt-2 h-56" role="img" aria-label={etiqueta}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={datos} margin={{ top: 22, right: 14, bottom: 0, left: 0 }}>
@@ -243,11 +274,21 @@ export function GraficoAnual({ puntos: datos, mes, formato, eje, desdeCero, etiq
             <XAxis dataKey="nombre" tickLine={false} axisLine={{ stroke: oscuro ? "#334155" : "#cbd5e1" }} tick={{ fontSize: 11 }}
                    className="[&_text]:fill-slate-400" interval="preserveStartEnd" minTickGap={2} />
             <YAxis tickFormatter={eje} tickLine={false} axisLine={false} width={56} tick={{ fontSize: 11 }}
-                   className="[&_text]:fill-slate-400" domain={dominio} />
+                   className="[&_text]:fill-slate-400" domain={dominio} ticks={redondo?.rayas} interval={redondo ? 0 : "preserveEnd"} />
             <Tooltip content={<GloboAnual formato={formato} anio={anio} colores={colores} />}
                      cursor={{ stroke: oscuro ? "#475569" : "#94a3b8", strokeWidth: 1 }} />
             <Line dataKey="anterior" stroke={colores.anterior} strokeWidth={2} dot={false} isAnimationActive={false}
                   activeDot={{ r: 4, stroke: superficie, strokeWidth: 2 }} strokeLinecap="round" strokeLinejoin="round" />
+            {hayEsperada && (
+              <Line dataKey="esperada" stroke={colores.este} strokeWidth={2} strokeDasharray="5 4" isAnimationActive={false}
+                    connectNulls={false} activeDot={false}
+                    dot={(p: { cx?: number; cy?: number; index?: number; payload?: PuntoAnual }) => (
+                      <circle key={`x${p.index}`} cx={p.cx} cy={p.cy} r={p.payload?.este === null ? 3.5 : 0}
+                              fill={superficie} stroke={colores.este} strokeWidth={2} />
+                    )}>
+                <ErrorBar dataKey="rango" width={6} strokeWidth={1.5} stroke={colores.este} direction="y" />
+              </Line>
+            )}
             <Line dataKey="este" stroke={colores.este} strokeWidth={2} isAnimationActive={false} strokeLinecap="round" strokeLinejoin="round"
                   activeDot={{ r: 4, stroke: superficie, strokeWidth: 2 }}
                   dot={(p: { cx?: number; cy?: number; index?: number }) => (
@@ -263,28 +304,36 @@ export function GraficoAnual({ puntos: datos, mes, formato, eje, desdeCero, etiq
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <button type="button" onClick={() => setVerTabla(!verTabla)} className="mt-2 text-xs text-slate-500 underline-offset-2 hover:underline dark:text-slate-400">
+      <button type="button" onClick={() => setVerTabla(!verTabla)} className={`mt-2 text-xs underline-offset-2 hover:underline ${NOTA}`}>
         {verTabla ? "Ocultar los números" : "Ver los números"}
       </button>
       {verTabla && (
         <div className="mt-2 overflow-x-auto">
           <table className="w-full text-xs tabular-nums">
             <thead>
-              <tr className="text-slate-400"><th className="py-1 text-left font-normal">Mes</th><th className="py-1 text-right font-normal">{anio}</th>
+              <tr className={NOTA}><th className="py-1 text-left font-normal">Mes</th><th className="py-1 text-right font-normal">{anio}</th>
                 <th className="py-1 text-right font-normal">{anio - 1}</th><th className="py-1 text-right font-normal">{columna}</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {datos.filter((p) => p.este !== null || p.anterior !== null).map((p) => (
-                <tr key={p.mes} className="text-slate-600 dark:text-slate-300">
-                  <td className="py-1">{p.nombre}</td>
-                  <td className="py-1 text-right">{p.este === null ? "—" : formato(p.este)}</td>
-                  <td className="py-1 text-right">{p.anterior === null ? "—" : formato(p.anterior)}</td>
-                  <td className="py-1 text-right">{p.este === null || p.anterior === null ? "—"
-                    : desdeCero ? porcentaje(p.anterior ? 100 * (p.este / p.anterior - 1) : null) : puntos(p.este - p.anterior)}</td>
-                </tr>
-              ))}
+              {datosReales.filter((p) => p.este !== null || p.anterior !== null).map((p) => {
+                // La venta, como la tarjeta: por día si los meses tienen distinta cantidad de días (un febrero bisiesto).
+                const v = desdeCero && p.este !== null && p.anterior !== null ? variacionDelMes(p.mes, p.este, p.anterior) : null;
+                if (v?.porDia) porDia.add(p.nombre);
+                return (
+                  <tr key={p.mes} className="text-slate-600 dark:text-slate-300">
+                    <td className="py-1">{p.nombre}</td>
+                    <td className="py-1 text-right">{p.este === null ? "—" : formato(p.este)}</td>
+                    <td className="py-1 text-right">{p.anterior === null ? "—" : formato(p.anterior)}</td>
+                    <td className="py-1 text-right">{p.este === null || p.anterior === null ? "—"
+                      : desdeCero ? `${porcentaje(v?.variacion)}${v?.porDia ? "*" : ""}` : puntos(p.este - p.anterior)}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
+          {porDia.size > 0 && (
+            <p className={`mt-1 text-[11px] ${NOTA}`}>* {[...porDia].join(", ")}: por día (los dos años tienen distinta cantidad de días).</p>
+          )}
         </div>
       )}
     </div>
@@ -295,12 +344,17 @@ export function GraficoAnual({ puntos: datos, mes, formato, eje, desdeCero, etiq
 // Resumen
 // ---------------------------------------------------------------------------
 
-function Respuesta({ n, pregunta, href, children }: { n: number; pregunta: string; href: string; children: ReactNode }) {
+function Respuesta({ n, pregunta, href, children, estimacion = false }: {
+  n: number; pregunta: string; href: string; children: ReactNode; estimacion?: boolean
+}) {
   return (
     <div className={`${CAJA} p-4 min-w-0 flex flex-col`}>
-      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{n}. {pregunta}</h3>
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{n}. {pregunta}</h3>
+        {estimacion && <Estimacion />}
+      </div>
       <p className="mt-1.5 text-sm leading-relaxed text-slate-700 dark:text-slate-300">{children}</p>
-      <a href={href} className="mt-auto pt-2 text-xs text-slate-500 underline-offset-2 hover:underline dark:text-slate-400">Ver el detalle</a>
+      <a href={href} className={`mt-auto pt-2 text-xs underline-offset-2 hover:underline ${NOTA}`}>Ver el detalle</a>
     </div>
   );
 }
@@ -321,15 +375,17 @@ export function Resumen({ g }: { g: Gestion }) {
         <Indicador titulo={`Venta acumulada ${anio}`} valor={plata(a.venta)} cambio={a.variacion} contra={`vs ${anio - 1}`} nota={notaAcum} />
         <Indicador titulo={`Margen ${anio}, en pesos`} valor={plata(a.margen)} cambio={a.variacion_margen} contra={`vs ${anio - 1}`}
                    nota={pctMargen === null ? undefined : `${numero(pctMargen, 1)}% de la venta, sin IVA.`} />
-        <AcaVa compacto titulo="Peso de los VIP en la venta de la tienda" falta="la venta total de la tienda por mes"
-               quien="inteligencia comercial" />
+        {/* El único «Acá va» de la venta de la tienda (también para el peso de los VIP en cada categoría). */}
+        <AcaVa compacto titulo="Peso de los VIP en la venta de la tienda" falta="la venta total de la tienda, por mes y por categoría"
+               quien="inteligencia comercial (Power BI)" />
         <Indicador titulo={`Clientes activos · ${mesCorto(g.mes)}`} valor={numero(r.clientes.ahora)} cambio={r.clientes.variacion}
                    contra={`vs ${mesCorto(g.anterior)}`} nota="Los VIP que compraron al menos una vez en el mes." />
       </div>
       <div className="grid gap-3 lg:grid-cols-3">
         <Respuesta n={1} pregunta="¿Cómo nos fue?" href="#como-nos-fue">{comoNosFue(g)}</Respuesta>
         <Respuesta n={2} pregunta="¿Qué lo explica?" href="#que-lo-explica">{queLoExplica(g)}</Respuesta>
-        <Respuesta n={3} pregunta="¿Qué podemos hacer?" href="#que-hacemos">{queHacemos(g)}</Respuesta>
+        {/* Sale del modelo de Valentina y de cuentas de la plataforma: es una estimación, y lo dice. */}
+        <Respuesta n={3} pregunta="¿Qué podemos hacer?" href="#que-hacemos" estimacion>{queHacemos(g)}</Respuesta>
       </div>
     </Seccion>
   );
@@ -339,106 +395,165 @@ export function Resumen({ g }: { g: Gestion }) {
 // ¿Cómo nos fue?
 // ---------------------------------------------------------------------------
 
-/** La marca «Acá va» adentro de una línea (para lo que falta en una tarjeta que sí tiene datos). */
-export function AcaVaEnLinea() {
+function CanalYMarcaPropia({ g }: { g: Gestion }) {
+  const bloques: [string, Reparto[]][] = [["Canal", g.canales ?? []], ["Marca", g.marca_propia ?? []]];
+  const hay = bloques.some(([, filas]) => filas.length);
   return (
-    <span className="mr-1.5 inline-block rounded-full border border-dashed border-slate-300 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-600 dark:text-slate-400">
-      Acá va
-    </span>
+    <Tarjeta titulo="Canal y marca propia" sub={`${mesLargo(g.mes)} contra ${mesLargo(g.anterior)}${g.por_dia ? ", por día" : ""}: cuánto vendió cada uno, qué parte de la venta es y su margen.`}>
+      {hay ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className={`text-xs ${NOTA}`}>
+                <th className="py-1.5 text-left font-normal" />
+                <th className="py-1.5 pl-2 text-right font-normal">{mesCorto(g.mes)}</th>
+                <th className="py-1.5 pl-2 text-right font-normal">Variación</th>
+                <th className="py-1.5 pl-2 text-right font-normal">Parte</th>
+                <th className="hidden py-1.5 pl-2 text-right font-normal sm:table-cell">Margen</th>
+              </tr>
+            </thead>
+            {bloques.filter(([, filas]) => filas.length).map(([titulo, filas]) => (
+              <tbody key={titulo} className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tr><td colSpan={5} className="pt-3 pb-1 text-xs font-medium text-slate-500 dark:text-slate-400">{titulo}</td></tr>
+                {filas.map((f) => (
+                  <tr key={f.valor}>
+                    <td className="py-2 pr-2 text-slate-700 dark:text-slate-200">{f.valor}</td>
+                    <td className="whitespace-nowrap py-2 pl-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(f.venta)}</td>
+                    <td className="whitespace-nowrap py-2 pl-2 text-right"><Cambio v={f.variacion} /></td>
+                    <td className="whitespace-nowrap py-2 pl-2 text-right tabular-nums text-slate-700 dark:text-slate-300">
+                      {f.peso === null ? "—" : `${numero(f.peso, 1)}%`}
+                      {f.peso !== null && f.peso_antes !== null && <span className={`block text-[11px] ${NOTA}`}>{puntos(f.peso - f.peso_antes)}</span>}
+                    </td>
+                    <td className="hidden whitespace-nowrap py-2 pl-2 text-right tabular-nums text-slate-700 dark:text-slate-300 sm:table-cell">
+                      {f.margen_pct === null ? "—" : `${numero(f.margen_pct, 1)}%`}
+                      {f.margen_pct !== null && f.margen_pct_antes !== null && <span className={`block text-[11px] ${NOTA}`}>{puntos(f.margen_pct - f.margen_pct_antes)}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+          </table>
+        </div>
+      ) : (
+        <p className="text-sm text-slate-500">Los archivos de estos meses no traen el canal ni la marca propia de cada compra.</p>
+      )}
+    </Tarjeta>
   );
 }
 
-export function ComoNosFue({ g, onVerSucursales }: { g: Gestion; onVerSucursales?: () => void }) {
+export function ComoNosFue({ g, onVerSucursales, esperada }: {
+  g: Gestion; onVerSucursales?: () => void
+  /** La venta esperada del mes que viene (la predicción), para el tramo punteado del gráfico. */
+  esperada?: Prediccion | null
+}) {
   const v = g.resumen.venta;
   const anio = Number(g.mes.slice(0, 4));
   const venta = serieAnual(g.serie, g.mes, (m) => m.venta);
   const margen = serieAnual(g.serie, g.mes, margenPct);
   const m = g.resumen.margen;
-  const sucursales = lasQueMasMovieron(g.sucursales, 5).restaron;
+  const cambioDelMargen = puntosDelMargen(m);
+  const total = v.diferencia ?? 0;
+  const movieron = lasQueMasMovieron(g.sucursales, 5);
+  const sucursales = total >= 0 && movieron.sumaron.length ? movieron.sumaron : movieron.restaron;
   const categorias = lasQueMasMovieron(g.categorias, 5);
-  const ejeVenta = ejeDePlata(Math.max(0, ...g.serie.map((s) => s.venta)));
+  const ejeVenta = ejeDePlata(Math.max(0, ...g.serie.map((s) => s.venta), esperada?.hasta ?? 0));
   const perdieron = g.sucursales.filter((s) => (s.diferencia ?? 0) < 0).length;
   const ganaron = g.sucursales.filter((s) => (s.diferencia ?? 0) > 0).length;
   const acum = g.resumen.acumulado;
+  const anteriorDeLaTabla = `${mesCorto(g.anterior)}${g.por_dia ? `, a ${g.dias.mes} días` : ""}`;
+  const noVinoCategoria = ausentesEnPalabras(g, "categoria");
+  const noVinoSucursal = ausentesEnPalabras(g, "sucursal");
+  const fila = (nombre: string, ahora: number | null, antes: number | null, cambioV: number | null, formato: (x: number | null) => string) => (
+    <tr key={nombre}>
+      <td className="py-2 pr-2 font-medium text-slate-800 dark:text-slate-200">{nombre}</td>
+      <td className="whitespace-nowrap py-2 pl-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{formato(ahora)}</td>
+      <td className="whitespace-nowrap py-2 pl-2 text-right tabular-nums text-slate-500">{formato(antes)}</td>
+      <td className="whitespace-nowrap py-2 pl-2 text-right"><Cambio v={cambioV} /></td>
+    </tr>
+  );
   return (
     <Seccion id="como-nos-fue" titulo="¿Cómo nos fue?" frase={fraseComoNosFue(g)}>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Tarjeta titulo="Variación de la venta contra el año anterior"
-                 sub={`${mesLargo(g.mes)} contra ${mesLargo(g.anterior)}, mismos clientes, sin IVA${g.por_dia ? ", por día" : ""}.`}
+        <Tarjeta titulo="La venta contra el año anterior"
+                 sub={`${mesLargo(g.mes)} contra ${mesLargo(g.anterior)}, mismos clientes, sin IVA${g.por_dia ? `; lo de ${mesLargo(g.anterior)}, llevado a los ${g.dias.mes} días de ahora` : ""}.`}
                  pie={acum.variacion === null ? undefined
                    : `En el año (${acum.meses_comparados} ${acum.meses_comparados === 1 ? "mes comparable" : "meses comparables"}): ${plata(acum.venta_comparable)} contra ${plata(acum.venta_antes)} (${porcentaje(acum.variacion)}).`}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-xs text-slate-400">
-                  <th className="py-1.5 text-left font-normal" />
+                <tr className={`text-xs ${NOTA}`}>
+                  <th className="py-1.5 text-left font-normal">Clientes VIP</th>
                   <th className="py-1.5 pl-2 text-right font-normal">{mesCorto(g.mes)}</th>
-                  <th className="py-1.5 pl-2 text-right font-normal">{mesCorto(g.anterior)}</th>
+                  <th className="py-1.5 pl-2 text-right font-normal">{anteriorDeLaTabla}</th>
                   <th className="py-1.5 pl-2 text-right font-normal">Variación</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {fila("Venta", v.ahora, v.antes, v.variacion, plata)}
+                {fila("Margen", m.ahora, m.antes, m.variacion, plata)}
+                {fila("Clientes activos", g.resumen.clientes.ahora, g.resumen.clientes.antes, g.resumen.clientes.variacion, (x) => numero(x))}
                 <tr>
-                  <td className="py-2 pr-2 font-medium text-slate-800 dark:text-slate-200">Clientes VIP</td>
-                  <td className="whitespace-nowrap py-2 pl-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(v.ahora)}</td>
-                  <td className="whitespace-nowrap py-2 pl-2 text-right tabular-nums text-slate-500">{plata(v.antes)}</td>
-                  <td className="whitespace-nowrap py-2 pl-2 text-right"><Cambio v={v.variacion} /></td>
+                  <td className="py-2 pr-2 text-slate-500 dark:text-slate-400">Total de la tienda</td>
+                  <td colSpan={3} className={`py-2 pl-2 text-right text-xs ${NOTA}`}>— (falta la venta de la tienda: ver el Resumen)</td>
                 </tr>
-                {["Total de la tienda", "Resto (sin los VIP)"].map((n) => (
-                  <tr key={n}>
-                    <td className="py-2 pr-2 text-slate-600 dark:text-slate-300">{n}</td>
-                    <td colSpan={3} className="py-2 pl-2 text-right text-xs text-slate-400"><AcaVaEnLinea />falta la venta total de la tienda</td>
-                  </tr>
-                ))}
               </tbody>
             </table>
           </div>
         </Tarjeta>
 
-        <AcaVa titulo="Peso de los VIP en la venta de la tienda" falta="la venta total de la tienda por mes (y por categoría, para ver el peso en cada una)"
-               quien="inteligencia comercial (Power BI)">
-          Con ese dato, acá va cuánto de lo que vende la tienda le venden a los VIP, mes a mes, contra el año anterior.
-        </AcaVa>
-
         <Tarjeta titulo={`Venta VIP por mes, ${anio - 1} y ${anio}`} sub="Sin IVA. Pasá o tocá un mes para ver los dos años.">
           <GraficoAnual puntos={venta} mes={g.mes} formato={plata} eje={ejeVenta} desdeCero columna="Variación"
+                        esperada={esperada} ultimoMes={g.ultimo_mes}
                         etiqueta={`Venta de los clientes VIP por mes, ${anio} contra ${anio - 1}`} />
         </Tarjeta>
 
         <Tarjeta titulo="Margen porcentual: cambio contra el año anterior"
-                 sub={m.pct === null ? "Margen sobre la venta, sin IVA." : `En ${mesLargo(g.mes)} fue ${numero(m.pct, 1)}% de la venta${m.pct_antes === null ? "" : ` (${puntos(m.pct - m.pct_antes)} contra ${mesCorto(g.anterior)})`}.`}>
+                 sub={m.pct === null ? "Margen sobre la venta, sin IVA." : `En ${mesLargo(g.mes)} fue ${numero(m.pct, 1)}% de la venta${cambioDelMargen === null ? "" : ` (${puntos(cambioDelMargen)} contra ${mesCorto(g.anterior)})`}.`}>
           <GraficoAnual puntos={margen} mes={g.mes} formato={(x) => `${numero(x, 1)}%`} eje={(x) => `${numero(x, 1)}%`} desdeCero={false}
                         columna="Cambio" etiqueta={`Margen sobre la venta por mes, ${anio} contra ${anio - 1}`} />
         </Tarjeta>
 
-        <Tarjeta titulo="¿Dónde se perdió la venta? Por sucursal"
-                 sub={`Las ${sucursales.length || 5} sucursales con más venta perdida contra ${mesLargo(g.anterior)}, en pesos y en puntos de la variación total.`}
+        <Tarjeta titulo={`${dondeCambio(total)} Por sucursal`}
+                 sub={total >= 0 && movieron.sumaron.length
+                   ? `Las ${sucursales.length} sucursales que más sumaron contra ${mesLargo(g.anterior)}, en pesos y en puntos de la variación total.`
+                   : `Las ${sucursales.length || 5} sucursales con más venta perdida contra ${mesLargo(g.anterior)}, en pesos y en puntos de la variación total.`}
                  pie={g.hay_anterior && g.sucursales.length ? (
-                   <span>
-                     De {g.sucursales.length} sucursales, {perdieron} vendieron menos y {ganaron} más.{" "}
-                     {onVerSucursales && <button type="button" onClick={onVerSucursales} className="underline underline-offset-2">Ver todas</button>}
-                   </span>
+                   <>
+                     <span className="block">
+                       De {g.sucursales.length} sucursales, {perdieron} vendieron menos y {ganaron} más.{" "}
+                       {onVerSucursales && <button type="button" onClick={onVerSucursales} className="underline underline-offset-2">Ver todas</button>}
+                     </span>
+                     {noVinoSucursal && <span className="block">{noVinoSucursal}</span>}
+                     {g.cuadra && !g.cuadra.sucursal && <span className="block">Las sucursales no suman la venta del mes: los puntos de cada una no suman la variación total.</span>}
+                   </>
                  ) : undefined}>
           {sucursales.length ? (
-            <BarrasDeVariacion etiqueta="Las sucursales que más venta perdieron"
-                               grupos={[{ filas: sucursales.map((s) => filaDeAporte(s, g.mes, g.anterior)) }]} />
+            <BarrasDeVariacion etiqueta={total >= 0 ? "Las sucursales que más venta sumaron" : "Las sucursales que más venta perdieron"}
+                               grupos={[{ filas: sucursales.map((s) => filaDeAporte(s, g)) }]} />
           ) : (
-            <p className="text-sm text-slate-500">{g.hay_anterior ? "Ninguna sucursal perdió venta." : `Falta ${mesLargo(g.anterior)} para comparar.`}</p>
+            <p className="text-sm text-slate-500">{g.hay_anterior ? "Ninguna sucursal cambió su venta." : `Falta ${mesLargo(g.anterior)} para comparar.`}</p>
           )}
         </Tarjeta>
 
-        <Tarjeta titulo="¿Dónde se perdió la venta? Por categoría"
+        <Tarjeta titulo={`${dondeCambio(total)} Por categoría`}
                  sub="Las 5 que más restaron y las 5 que más sumaron, en pesos y en puntos de la variación total."
-                 pie={<span><AcaVaEnLinea />la variación de la tienda en cada categoría: falta la venta total por categoría.</span>}>
+                 pie={noVinoCategoria || (g.cuadra && !g.cuadra.categoria) ? (
+                   <>
+                     {noVinoCategoria && <span className="block">{noVinoCategoria}</span>}
+                     {g.cuadra && !g.cuadra.categoria && <span className="block">Las categorías no suman la venta del mes: los puntos de cada una no suman la variación total.</span>}
+                   </>
+                 ) : undefined}>
           {categorias.restaron.length || categorias.sumaron.length ? (
             <BarrasDeVariacion etiqueta="Las categorías que más restaron y más sumaron" grupos={[
-              { titulo: "Restaron", filas: categorias.restaron.map((c) => filaDeAporte(c, g.mes, g.anterior)) },
-              { titulo: "Sumaron", filas: categorias.sumaron.map((c) => filaDeAporte(c, g.mes, g.anterior)) },
+              { titulo: "Restaron", filas: categorias.restaron.map((c) => filaDeAporte(c, g)) },
+              { titulo: "Sumaron", filas: categorias.sumaron.map((c) => filaDeAporte(c, g)) },
             ].filter((x) => x.filas.length)} />
           ) : (
             <p className="text-sm text-slate-500">{g.hay_anterior ? "No hay categorías cargadas para este mes." : `Falta ${mesLargo(g.anterior)} para comparar.`}</p>
           )}
         </Tarjeta>
+
+        {(g.canales || g.marca_propia) && <CanalYMarcaPropia g={g} />}
       </div>
     </Seccion>
   );
@@ -451,6 +566,105 @@ export function ComoNosFue({ g, onVerSucursales }: { g: Gestion; onVerSucursales
 function valorDelFactor(f: Factor, ahora: boolean) {
   const x = ahora ? f.ahora : f.antes;
   return f.factor === "gasto_por_compra" ? plata(x) : numero(x, f.factor === "compras_por_cliente" ? 2 : 0);
+}
+
+const NOMBRE_CORTO: Record<keyof Efectos, string> = { clientes: "Clientes", compras_por_cliente: "Compras", gasto_por_compra: "Gasto" };
+
+/** La misma descomposición para las categorías que más se movieron: ¿la compran menos clientes, menos veces o gastan menos? */
+function PorCategoria({ g }: { g: Gestion }) {
+  const total = g.resumen.venta.diferencia ?? 0;
+  const { restaron, sumaron } = lasQueMasMovieron(g.categorias.filter((c) => c.factores), 5);
+  const filas = total >= 0 ? [...sumaron, ...restaron].slice(0, 6) : [...restaron, ...sumaron].slice(0, 6);
+  const claves: (keyof Efectos)[] = ["clientes", "compras_por_cliente", "gasto_por_compra"];
+  const columnas = "md:grid-cols-[minmax(0,1.4fr)_6rem_6rem_6rem_6rem]";
+  return (
+    <Tarjeta titulo="Por categoría: ¿menos clientes, menos compras o menos gasto?"
+             sub="Las que más se movieron, con la misma descomposición: clientes que la compraron, cuántas veces la compró cada uno y cuánto gastó en ella cada vez. En negrita, lo que más pesó.">
+      {filas.length ? (
+        <div role="table" aria-label="La variación de cada categoría, repartida en clientes, compras y gasto" className="text-sm">
+          <div role="row" className={`hidden gap-3 pb-1.5 text-xs md:grid ${columnas} ${NOTA}`}>
+            <span role="columnheader">Categoría</span>
+            <span role="columnheader" className="text-right">Diferencia</span>
+            {claves.map((k) => <span key={k} role="columnheader" className="text-right">{NOMBRE_CORTO[k]}</span>)}
+          </div>
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {filas.map((c) => {
+              const f = c.factores as Efectos;
+              const mayor = claves.reduce((a, b) => (Math.abs(f[b]) > Math.abs(f[a]) ? b : a));
+              return (
+                <div key={c.valor} role="row" className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 py-2 md:items-center ${columnas}`}>
+                  <span role="cell" className="min-w-0 break-words text-slate-700 dark:text-slate-200">{c.valor}</span>
+                  <span role="cell" className="whitespace-nowrap text-right tabular-nums font-medium text-slate-800 dark:text-slate-100">{plataConSigno(c.diferencia)}</span>
+                  {/* En el celular, los tres efectos van en una línea abajo del nombre. */}
+                  <span className={`col-span-2 flex flex-wrap gap-x-3 text-xs md:contents md:text-sm ${NOTA}`}>
+                    {claves.map((k) => (
+                      <span key={k} role="cell" className={`whitespace-nowrap tabular-nums md:text-right ${k === mayor ? "font-semibold text-slate-800 dark:text-slate-100" : ""}`}>
+                        <span className="md:hidden">{NOMBRE_CORTO[k]} </span>{plataConSigno(f[k])}
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <p className="text-sm text-slate-500">{g.hay_anterior ? "Faltan los clientes y las compras de cada categoría en los totales del mes." : `Falta ${mesLargo(g.anterior)} para comparar.`}</p>
+      )}
+    </Tarjeta>
+  );
+}
+
+const NOMBRE_DEL_EFECTO = { volumen: "Volumen de venta", mezcla: "Mezcla de categorías", tasa: "Margen de cada categoría" } as const;
+const QUE_ES_EL_EFECTO = {
+  volumen: "Se vendió más o menos, con el margen y la mezcla de antes.",
+  mezcla: "Se vendió más de las categorías que dejan más margen, o de las que dejan menos.",
+  tasa: "Cada categoría dejó más o menos margen por peso vendido.",
+} as const;
+
+/** Por qué cambió el margen en pesos, con lo que hay por categoría (precio y promociones por separado necesitan cada línea). */
+function MargenPorCategoria({ g }: { g: Gestion }) {
+  const mc = g.margen_por_categoria;
+  const tasa = mc ? [...mc.categorias].filter((c) => c.margen_pct !== null && c.margen_pct_antes !== null && c.tasa)
+    .sort((a, b) => Math.abs(b.tasa) - Math.abs(a.tasa)).slice(0, 3) : [];
+  const parcial = mc && Math.abs(mc.venta - g.resumen.venta.ahora) > 0.01 * g.resumen.venta.ahora;
+  return (
+    <Tarjeta titulo="Margen: ¿por qué cambió?"
+             sub={mc ? `El margen de las categorías pasó de ${numero(mc.pct_antes, 1)}% a ${numero(mc.pct, 1)}% de la venta (${plataConSigno(mc.total)}). Volumen, mezcla y el margen de cada categoría suman esa diferencia.`
+               : "El margen en pesos, repartido en volumen, mezcla de categorías y el margen de cada una."}
+             pie={<span><AcaVaEnLinea />precio, costo y promociones por separado: falta la marca de promoción y el precio de lista en cada línea del ticket.</span>}>
+      {mc ? (
+        <>
+          <BarrasDeVariacion etiqueta="Lo que explica la diferencia del margen" grupos={[{
+            filas: mc.efectos.map((e) => ({
+              clave: e.efecto, nombre: NOMBRE_DEL_EFECTO[e.efecto], valor: e.pesos, texto: plataConSigno(e.pesos),
+              ayuda: [NOMBRE_DEL_EFECTO[e.efecto], QUE_ES_EL_EFECTO[e.efecto], `Efecto en el margen: ${plataConSigno(e.pesos)}`],
+            })),
+          }]} />
+          {tasa.length > 0 && (
+            <div className="mt-4">
+              <p className={`text-xs ${NOTA}`}>Donde más cambió el margen de la categoría</p>
+              <ul className="mt-1.5 divide-y divide-slate-100 text-sm dark:divide-slate-800">
+                {tasa.map((c) => (
+                  <li key={c.valor} className="flex flex-wrap justify-between gap-x-3 py-1.5">
+                    <span className="text-slate-700 dark:text-slate-300">{c.valor}</span>
+                    <span className="whitespace-nowrap tabular-nums text-slate-600 dark:text-slate-300">
+                      de {numero(c.margen_pct_antes, 1)}% a {numero(c.margen_pct, 1)}% · {plataConSigno(c.tasa)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {parcial && (
+            <p className={`mt-3 text-xs ${NOTA}`}>La cuenta es con lo que suman las categorías del archivo ({plata(mc.venta)} de {plata(g.resumen.venta.ahora)}; sin las que no vinieron).</p>
+          )}
+        </>
+      ) : (
+        <p className="text-sm text-slate-500">{g.hay_anterior ? "Faltan las categorías en los totales del mes." : `Falta ${mesLargo(g.anterior)} para comparar.`}</p>
+      )}
+    </Tarjeta>
+  );
 }
 
 export function QueLoExplica({ g }: { g: Gestion }) {
@@ -474,7 +688,7 @@ export function QueLoExplica({ g }: { g: Gestion }) {
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full text-xs tabular-nums">
                   <thead>
-                    <tr className="text-slate-400">
+                    <tr className={NOTA}>
                       <th className="py-1 text-left font-normal">Factor</th>
                       <th className="py-1 text-right font-normal">{mesCorto(g.mes)}</th>
                       <th className="py-1 text-right font-normal">{mesCorto(g.anterior)}</th>
@@ -505,8 +719,14 @@ export function QueLoExplica({ g }: { g: Gestion }) {
           )}
         </Tarjeta>
 
-        <Tarjeta titulo="Venta por tipo de cliente: quién explica la caída"
-                 sub="Por el estado de cada cliente hoy (las reglas, en Definiciones). Diferencia contra el mismo mes del año anterior, en pesos y en puntos.">
+        {/* Con un servidor de antes (durante un despliegue) estas dos no tienen datos: no se muestran. */}
+        {g.categorias.some((c) => c.factores !== undefined) && <PorCategoria g={g} />}
+
+        {g.margen_por_categoria !== undefined && <MargenPorCategoria g={g} />}
+
+        <Tarjeta titulo="Venta por estado del cliente (hoy)"
+                 sub="Cada cliente con su estado de hoy (las reglas, en Definiciones). El estado sale de cómo viene comprando cada uno: muestra quién bajó, no por qué. Diferencia contra el mismo mes del año anterior, en pesos y en puntos."
+                 pie={<span><AcaVaEnLinea />los tipos de cliente por lo que compran (frescos, rotisería, almacén y limpieza, electro, mixto): llegan con el detalle de productos y subcategorías que ya se carga.</span>}>
           {conVariacion.length ? (
             <BarrasDeVariacion etiqueta="La diferencia de venta por estado del cliente" grupos={[{
               filas: conVariacion.map((s) => ({
@@ -519,21 +739,18 @@ export function QueLoExplica({ g }: { g: Gestion }) {
           ) : (
             <p className="text-sm text-slate-500">Falta {mesLargo(g.anterior)} para comparar.</p>
           )}
-          <p className="mt-4 text-xs text-slate-400 dark:text-slate-500">
-            <span className="mr-1.5 rounded-full border border-dashed border-slate-300 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide dark:border-slate-600">Acá va</span>
-            los tipos de cliente por lo que compran (frescos, rotisería, almacén y limpieza, electro, mixto): llegan en la etapa 2, con el detalle por categoría de cada cliente.
-          </p>
         </Tarjeta>
 
         <AcaVa titulo="Eventos comerciales: ¿valieron la pena?"
-               falta="la venta por día y el calendario promocional (cada promo con sus fechas, mecánica, descuento y lo que incluye)"
-               quien="inteligencia comercial y el equipo de promociones">
+               falta="el calendario promocional (cada promo con sus fechas, mecánica, descuento y lo que incluye) y guardar la venta por día, que ya viene en cada archivo que se carga"
+               quien="el equipo de promociones (el calendario)">
           Con eso, para cada evento: la venta extra contra el ritmo del resto del mes y contra la misma semana del año anterior, el margen extra y lo que se adelantó de los días siguientes.
         </AcaVa>
 
         <AcaVa titulo="Qué productos y promociones explican la variación"
-               falta="para las promociones, la marca de promo en cada línea del ticket y el calendario promocional"
-               quien="inteligencia comercial" etapa="Los productos y las subcategorías que sumaron y restaron llegan en la etapa 2, con el detalle que ya se carga.">
+               falta="para separar el efecto de las promociones, la marca de promoción en cada línea del ticket"
+               quien="inteligencia comercial"
+               cuando="Los artículos y subcategorías que más sumaron y restaron llegan con el detalle de productos que ya se carga.">
           Los artículos que más sumaron y restaron, los que empezaron y dejaron de comprarse, y cuánto de la variación es efecto de una promo.
         </AcaVa>
       </div>
@@ -556,7 +773,7 @@ export function TablaDeExpuestos({ filas: todas, onAbrir, compacta = false, prim
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-left text-xs text-slate-400">
+          <tr className={`text-left text-xs ${NOTA}`}>
             <th className="py-2 font-normal">Cliente</th>
             <th className="py-2 text-right font-normal">Venta expuesta</th>
             {!compacta && <th className="hidden py-2 text-right font-normal sm:table-cell">Compra por trimestre</th>}
@@ -572,8 +789,8 @@ export function TablaDeExpuestos({ filas: todas, onAbrir, compacta = false, prim
                   {e.id_cliente}
                 </button>
               </td>
-              <td className="py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(e.venta_expuesta)}</td>
-              {!compacta && <td className="hidden py-2 text-right tabular-nums text-slate-500 sm:table-cell">{plata(e.venta_trimestral)}</td>}
+              <td className="whitespace-nowrap py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(e.venta_expuesta)}</td>
+              {!compacta && <td className="hidden whitespace-nowrap py-2 text-right tabular-nums text-slate-500 sm:table-cell">{plata(e.venta_trimestral)}</td>}
               {!compacta && <td className="hidden py-2 text-right tabular-nums text-slate-500 sm:table-cell">{Math.round(e.riesgo_abandono * 100)}%</td>}
               <td className="py-2 pl-4 text-slate-600 dark:text-slate-300">{e.accion || accionPorEstado(e.segmento)}</td>
             </tr>
@@ -581,7 +798,7 @@ export function TablaDeExpuestos({ filas: todas, onAbrir, compacta = false, prim
         </tbody>
       </table>
       {primeros && todas.length > primeros && (
-        <button type="button" onClick={() => setTodos(!todos)} className="mt-2 text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
+        <button type="button" onClick={() => setTodos(!todos)} className={`mt-2 text-xs hover:text-slate-800 dark:hover:text-slate-200 ${NOTA}`}>
           {todos ? "Ver menos" : `Ver los ${todas.length}`}
         </button>
       )}
@@ -595,33 +812,34 @@ function accionPorEstado(segmento: string): string {
   return "Un beneficio en lo que más compra.";
 }
 
-export function QueHacemos({ g, informe, prediccion, onAbrirCliente, grafico }: {
+export function QueHacemos({ g, informe, prediccion, onAbrirCliente }: {
   g: Gestion
   informe: { mes: string; analisis: string } | null
   prediccion: { suya: Prediccion | null; rapida: Prediccion | null }
   onAbrirCliente: (id: number) => void
-  grafico: ReactNode
 }) {
   const queHaria = informe ? seccionDelInforme(informe.analisis, "Qué haría") : null;
   const p = prediccion.suya?.venta ? prediccion.suya : prediccion.rapida;
   const errorMedio = errorPromedio(g.aciertos);
+  const periodo = periodoDePrueba(g.aciertos);
   // La proyección es del mes que sigue al último cargado: se compara con ese.
   const ultimo = g.serie.find((s) => s.mes === g.ultimo_mes);
+  const cierre = cierreDelAnio(g.serie, p, g.ultimo_mes);
   return (
-    <Seccion id="que-hacemos" titulo="¿Qué podemos hacer para revertirlo?" frase={fraseQueHacemos(g)}>
+    <Seccion id="que-hacemos" titulo="¿Qué podemos hacer?" frase={fraseQueHacemos(g)}>
       <div className="grid gap-4 lg:grid-cols-2">
         <Tarjeta titulo="Qué haría" estimacion
                  sub="Los clientes con más venta expuesta: lo que compran por trimestre × su probabilidad de abandono (de Valentina).">
           {queHaria && (
             <div className="mb-4 rounded-xl bg-slate-50 p-3 text-sm leading-relaxed text-slate-700 dark:bg-slate-800/60 dark:text-slate-300 [&_li]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1 [&_strong]:text-slate-900 dark:[&_strong]:text-slate-100 [&_ul]:list-disc [&_ul]:pl-5">
-              <p className="mb-1 text-xs text-slate-500 dark:text-slate-400">Valentina, en su informe de {mesLargo(informe!.mes)}:</p>
+              <p className={`mb-1 text-xs ${NOTA}`}>Valentina, en su informe de {mesLargo(informe!.mes)}:</p>
               <ReactMarkdown>{queHaria}</ReactMarkdown>
             </div>
           )}
           {g.expuestos.length ? (
             <>
               <TablaDeExpuestos filas={g.expuestos.slice(0, 5)} onAbrir={onAbrirCliente} compacta />
-              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              <p className={`mt-2 text-xs ${NOTA}`}>
                 Entre los {g.expuestos.length}: {plata(g.expuestos.reduce((s, e) => s + e.venta_expuesta, 0))} por trimestre expuestos. La lista entera, en el Detalle.
               </p>
             </>
@@ -631,58 +849,77 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, grafico }: 
         </Tarjeta>
 
         <Tarjeta titulo="Predicción" estimacion
-                 sub={prediccion.suya?.venta ? "De Valentina, con su margen de error." : "Cálculo rápido de la plataforma: Valentina todavía no analizó este mes."}>
+                 sub={prediccion.suya?.venta ? "De Valentina, con su margen de error. Sin acciones: la tendencia de hoy." : "Cálculo rápido de la plataforma: Valentina todavía no analizó este mes."}>
           {p?.venta ? (
             <>
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <p className="text-xs text-slate-500">Venta esperada de {mesLargo(p.mes)}</p>
+                  <p className={`text-xs ${NOTA}`}>Venta esperada de {mesLargo(p.mes)}</p>
                   <p className="text-2xl font-semibold text-slate-900 dark:text-slate-100">{plata(p.venta)}</p>
-                  {p.desde && p.hasta ? <p className="text-xs tabular-nums text-slate-500">entre {plata(p.desde)} y {plata(p.hasta)}</p> : null}
+                  {p.desde && p.hasta ? <p className={`text-xs tabular-nums ${NOTA}`}>entre {plata(p.desde)} y {plata(p.hasta)}</p> : null}
                 </div>
                 <div className="flex flex-col items-end gap-0.5">
                   {ultimo && <Cambio v={variacion(p.venta, ultimo.venta)} contra={`vs ${mesCorto(ultimo.mes)}`} />}
                   {p.contra_anio_anterior !== undefined && <Cambio v={p.contra_anio_anterior ?? null} contra="vs el mismo mes del año pasado" />}
                 </div>
               </div>
-              {p.como && (
-                <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
-                  Cómo: {p.como}.{p.margen_error ? ` Se equivoca en promedio un ${numero(p.margen_error, 1)}%.` : ""}
+              {(p.como || p.margen_error) && (
+                <p className={`mt-2 text-xs ${NOTA}`}>
+                  {p.como ? `Cómo: ${p.como}.` : ""}{p.margen_error ? ` Valentina estima que su método erra un ${numero(p.margen_error, 1)}% en promedio.` : ""}
                 </p>
               )}
+              {cierre && (
+                <div className="mt-4 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+                  <p className={`text-xs ${NOTA}`}>Cierre de {cierre.anio}</p>
+                  <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+                    <span className="text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">{plata(cierre.total)}</span>
+                    {cierre.variacion !== null && <Cambio v={Math.round(cierre.variacion * 10) / 10} contra={`vs ${cierre.anio - 1}`} />}
+                  </p>
+                  <p className={`text-xs leading-relaxed ${NOTA}`}>
+                    {cierre.total_desde !== null && cierre.total_hasta !== null ? `Entre ${plata(cierre.total_desde)} y ${plata(cierre.total_hasta)}. ` : ""}
+                    Lo vendido hasta {mesLargo(g.ultimo_mes)} ({plata(cierre.vendido)}) más {mesLargo(p.mes)} esperado
+                    {cierre.con_tendencia.length ? ` y ${cierre.con_tendencia.length === 1 ? "el mes que falta" : `los ${cierre.con_tendencia.length} meses que faltan`}, con la tendencia del año` : ""}.
+                    {cierre.anterior !== null ? ` ${cierre.anio - 1} cerró en ${plata(cierre.anterior)}.` : ""}
+                  </p>
+                </div>
+              )}
+              <p className={`mt-3 text-xs leading-relaxed ${NOTA}`}>
+                <AcaVaEnLinea />el escenario con acción: cuánto se recuperaría con las acciones de los grupos, según lo que rindieron las anteriores. Falta el registro de acciones de Salesforce.
+              </p>
             </>
           ) : (
             <p className="text-sm text-slate-500">Hace falta al menos un mes cargado.</p>
           )}
           <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
             <div className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
-              <dt className="text-xs text-slate-500">Clientes en riesgo de abandono</dt>
+              <dt className={`text-xs ${NOTA}`}>Clientes en riesgo de abandono</dt>
               <dd className="mt-0.5 font-semibold text-slate-900 dark:text-slate-100">
                 {g.valentina.con_probabilidad ? numero(g.valentina.riesgo_alto.clientes) : "—"}
               </dd>
-              <dd className="text-xs text-slate-500">
+              <dd className={`text-xs ${NOTA}`}>
                 {g.valentina.con_probabilidad
                   ? `${Math.round(100 * g.definiciones.riesgo_alto)}% o más de probabilidad · ${plata(g.valentina.riesgo_alto.venta_3m)} en los últimos 3 meses`
                   : "Valentina todavía no la publicó"}
               </dd>
             </div>
             <div className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
-              <dt className="text-xs text-slate-500">Cuánto acertó</dt>
+              <dt className={`text-xs ${NOTA}`}>Cuánto acertó (predicciones ya cumplidas)</dt>
               <dd className="mt-0.5 font-semibold text-slate-900 dark:text-slate-100">
-                {errorMedio === null ? "—" : `se equivocó ${numero(errorMedio, 1)}% en promedio`}
+                {errorMedio === null ? "—" : `erró ${numero(errorMedio, 1)}% en promedio`}
               </dd>
-              <dd className="text-xs text-slate-500">
-                {g.aciertos.length ? g.aciertos.slice(-3).map((a) => `${mesCorto(a.mes)}: ${porcentaje(a.error)}`).join(" · ") : "Todavía no hay predicciones cumplidas para comparar"}
+              <dd className={`text-xs ${NOTA}`}>
+                {periodo ? `De ${periodo}. ${g.aciertos.slice(-3).map((a) => `${mesCorto(a.mes)}: ${porcentaje(a.error)}`).join(" · ")}`
+                  : "Todavía no hay predicciones cumplidas para comparar"}
               </dd>
             </div>
           </dl>
           {g.valentina.proxima.length > 0 && (
             <div className="mt-4">
-              <p className="text-xs text-slate-500">Próxima categoría que van a comprar (según Valentina)</p>
+              <p className={`text-xs ${NOTA}`}>Próxima categoría que van a comprar (según Valentina)</p>
               <ul className="mt-1.5 divide-y divide-slate-100 text-sm dark:divide-slate-800">
                 {g.valentina.proxima.slice(0, 4).map((x) => (
                   <li key={x.categoria} className="flex justify-between gap-3 py-1.5">
-                    <span className="truncate text-slate-700 dark:text-slate-300">{x.categoria}</span>
+                    <span className="min-w-0 break-words text-slate-700 dark:text-slate-300">{x.categoria}</span>
                     <span className="whitespace-nowrap tabular-nums text-slate-500">{numero(x.clientes)} clientes · {plata(x.potencial_mensual)}/mes</span>
                   </li>
                 ))}
@@ -691,29 +928,27 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, grafico }: 
           )}
         </Tarjeta>
 
-        <div className="lg:col-span-2">{grafico}</div>
-
         <GruposParaAccionar g={g} />
 
         <Tarjeta className="lg:col-span-2" titulo="Oportunidades de crecimiento y recuperación" estimacion
                  sub="Con lo que hay hoy: lo que Valentina ve que cada cliente podría sumar y lo que bajaron los que compran menos.">
           <dl className="grid grid-cols-1 gap-3 text-sm md:grid-cols-3">
             <div className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
-              <dt className="text-xs text-slate-500">Para crecer, por mes</dt>
+              <dt className={`text-xs ${NOTA}`}>Para crecer, por mes</dt>
               <dd className="mt-0.5 text-xl font-semibold text-slate-900 dark:text-slate-100">{g.valentina.potencial.clientes ? plata(g.valentina.potencial.mensual) : "—"}</dd>
-              <dd className="text-xs text-slate-500">
+              <dd className={`text-xs ${NOTA}`}>
                 {g.valentina.potencial.clientes ? `${numero(g.valentina.potencial.clientes)} clientes que podrían comprar más (la brecha contra clientes parecidos)` : "Valentina todavía no publicó el potencial de cada cliente"}
               </dd>
             </div>
             <div className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
-              <dt className="text-xs text-slate-500">Para recuperar, por trimestre</dt>
+              <dt className={`text-xs ${NOTA}`}>Para recuperar, por trimestre</dt>
               <dd className="mt-0.5 text-xl font-semibold text-slate-900 dark:text-slate-100">{plata(g.recuperar.venta)}</dd>
-              <dd className="text-xs text-slate-500">{numero(g.recuperar.clientes)} clientes «Bajando» o «En riesgo»: lo que compraban de más en los 3 meses anteriores</dd>
+              <dd className={`text-xs ${NOTA}`}>{numero(g.recuperar.clientes)} clientes «Bajando» o «En riesgo»: lo que compraban de más en los 3 meses anteriores</dd>
             </div>
-            <div className="rounded-xl border-[1.5px] border-dashed border-slate-300 p-3 text-xs leading-relaxed text-slate-500 dark:border-slate-700 dark:text-slate-400">
+            <div className={`rounded-xl border-[1.5px] border-dashed border-slate-300 p-3 text-xs leading-relaxed dark:border-slate-700 ${NOTA}`}>
               <AcaVaEnLinea />
-              cuánto dejamos sobre la mesa (gasto estimado fuera de la tienda), las categorías que compran de menos contra clientes parecidos, la primera compra y los productos puente.
-              Llegan con los productos y subcategorías (etapa 2) y un supuesto del gasto del hogar, con su fuente.
+              cuánto dejamos sobre la mesa (el gasto estimado fuera de la tienda), las categorías que compran de menos contra clientes parecidos, la primera compra y los productos puente.
+              Llegan con el detalle de productos que ya se carga y un supuesto del gasto del hogar, con su fuente.
             </div>
           </dl>
         </Tarjeta>
@@ -722,13 +957,59 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, grafico }: 
   );
 }
 
+const DE_CATEGORIA = (clave: string) => clave.startsWith("dejaron:") || clave.startsWith("descubrieron:");
+
+function FilasDeGrupos({ grupos, bajando, onBajar }: { grupos: Grupo[]; bajando: string | null; onBajar: (gr: Grupo) => void }) {
+  return (
+    <>
+      {grupos.map((gr) => (
+        <div key={gr.clave} role="row"
+             className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 py-3 md:grid-cols-[minmax(0,1.3fr)_5.5rem_7.5rem_minmax(0,1fr)_7.5rem] md:items-start">
+          <div role="cell" className="min-w-0">
+            <p className="font-medium text-slate-800 dark:text-slate-200">{gr.nombre}</p>
+            {/* La regla, debajo de los grupos fijos; la de las categorías va una sola vez, al pie. */}
+            {(gr.falta || !DE_CATEGORIA(gr.clave)) && (
+              <p className={`mt-0.5 text-xs leading-snug ${NOTA}`}>{gr.falta ?? gr.regla}</p>
+            )}
+          </div>
+          <div className="flex flex-col items-end gap-0.5 md:contents">
+            <div role="cell" className="whitespace-nowrap text-right tabular-nums text-slate-700 dark:text-slate-300">
+              <span className={`text-xs md:hidden ${NOTA}`}>Clientes </span>{gr.clientes === null ? "—" : numero(gr.clientes)}
+            </div>
+            <div role="cell" className="whitespace-nowrap text-right tabular-nums text-slate-700 dark:text-slate-300">
+              <span className={`text-xs md:hidden ${NOTA}`}>{gr.clave.startsWith("descubrieron:") ? "Ganado " : "En juego "}</span>
+              {gr.venta_en_juego === null ? (gr.clientes ? <span className={`text-xs ${NOTA}`}>sin dato</span> : "—") : plata(gr.venta_en_juego)}
+            </div>
+          </div>
+          <p role="cell" className="col-span-2 text-xs leading-snug text-slate-600 dark:text-slate-300 md:col-span-1 md:text-sm">
+            {gr.accion}
+          </p>
+          <div role="cell" className="col-span-2 md:col-span-1 md:text-right">
+            {gr.clientes ? (
+              <button type="button" onClick={() => onBajar(gr)} disabled={bajando !== null} title="Bajar la lista para Salesforce"
+                      aria-label={`Bajar la lista de ${gr.nombre}`}
+                      className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                {bajando === gr.clave ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+                Bajar lista
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
 function GruposParaAccionar({ g }: { g: Gestion }) {
-  const [todos, setTodos] = useState(false);
+  const [todos, setTodos] = useState<{ dejaron: boolean; descubrieron: boolean }>({ dejaron: false, descubrieron: false });
   const [bajando, setBajando] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const fijos = g.grupos.filter((x) => !x.clave.startsWith("dejaron:"));
+  const fijos = g.grupos.filter((x) => !DE_CATEGORIA(x.clave));
   const dejaron = g.grupos.filter((x) => x.clave.startsWith("dejaron:"));
-  const visibles = [...fijos, ...(todos ? dejaron : dejaron.slice(0, 4))];
+  const descubrieron = g.grupos.filter((x) => x.clave.startsWith("descubrieron:"));
+  const sinClasificar = g.valentina.dejaron?.sin_clasificar ?? 0;
+  const sinClasificarDescubrieron = g.valentina.descubrieron?.sin_clasificar ?? 0;
+  const deHoy = g.mes !== g.ultimo_mes;
 
   async function bajar(gr: Grupo) {
     setBajando(gr.clave);
@@ -753,71 +1034,68 @@ function GruposParaAccionar({ g }: { g: Gestion }) {
     }
   }
 
+  const encabezado = (titulo: string, juego: string) => (
+    <div role="row" className={`hidden grid-cols-[minmax(0,1.3fr)_5.5rem_7.5rem_minmax(0,1fr)_7.5rem] gap-4 pb-2 pt-1 text-xs md:grid ${NOTA}`}>
+      <span role="columnheader">{titulo}</span>
+      <span role="columnheader" className="text-right">Clientes</span>
+      <span role="columnheader" className="text-right">{juego}</span>
+      <span role="columnheader">Acción posible</span>
+      <span role="columnheader" className="sr-only">Lista</span>
+    </div>
+  );
+  const verMas = (lista: Grupo[], clave: "dejaron" | "descubrieron", texto: string) => lista.length > 4 && (
+    <button type="button" onClick={() => setTodos({ ...todos, [clave]: !todos[clave] })}
+            className={`mt-1 text-xs hover:text-slate-800 dark:hover:text-slate-200 ${NOTA}`}>
+      {todos[clave] ? "Ver menos" : `Ver los ${lista.length} grupos de ${texto}`}
+    </button>
+  );
+
   return (
     <Tarjeta className="lg:col-span-2" titulo="Grupos para accionar" estimacion
-             sub="Con reglas simples. La venta en juego es una estimación. Un cliente puede estar en más de un grupo.">
+             sub={`Con reglas simples. La venta en juego es una estimación. Un cliente puede estar en más de un grupo.${deHoy ? ` Los grupos de Valentina son los de hoy (su análisis de ${g.valentina.mes ? mesLargo(g.valentina.mes) : "este mes"}); «Bajaron la frecuencia», de ${mesLargo(g.mes)}.` : ""}`}>
       {/* En la notebook, una tabla; en el celular, cada grupo en su bloque (los montos no se parten). */}
       <div role="table" aria-label="Grupos para accionar" className="text-sm">
-        <div role="row" className="hidden grid-cols-[minmax(0,1.3fr)_5.5rem_7.5rem_minmax(0,1fr)_7.5rem] gap-4 pb-2 text-xs text-slate-400 md:grid">
-          <span role="columnheader">Grupo</span>
-          <span role="columnheader" className="text-right">Clientes</span>
-          <span role="columnheader" className="text-right">Venta en juego</span>
-          <span role="columnheader">Acción posible</span>
-          <span role="columnheader" className="sr-only">Lista</span>
-        </div>
+        {encabezado("Grupo", "Venta en juego")}
         <div className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800 md:border-t-0">
-          {visibles.map((gr) => (
-            <div key={gr.clave} role="row"
-                 className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 py-3 md:grid-cols-[minmax(0,1.3fr)_5.5rem_7.5rem_minmax(0,1fr)_7.5rem] md:items-start">
-              <div role="cell" className="min-w-0">
-                <p className="font-medium text-slate-800 dark:text-slate-200">{gr.nombre}</p>
-                {(gr.falta || !gr.clave.startsWith("dejaron:")) && (
-                  <p className="mt-0.5 text-xs leading-snug text-slate-500 dark:text-slate-400">{gr.falta ?? gr.regla}</p>
-                )}
-              </div>
-              <div className="flex flex-col items-end gap-0.5 md:contents">
-                <div role="cell" className="whitespace-nowrap text-right tabular-nums text-slate-700 dark:text-slate-300">
-                  <span className="text-xs text-slate-400 md:hidden">Clientes </span>{gr.clientes === null ? "—" : numero(gr.clientes)}
-                </div>
-                <div role="cell" className="whitespace-nowrap text-right tabular-nums text-slate-700 dark:text-slate-300">
-                  <span className="text-xs text-slate-400 md:hidden">En juego </span>{gr.venta_en_juego === null ? "—" : plata(gr.venta_en_juego)}
-                </div>
-              </div>
-              <p role="cell" className="col-span-2 text-xs leading-snug text-slate-600 dark:text-slate-300 md:col-span-1 md:text-sm">
-                {gr.accion}
-              </p>
-              <div role="cell" className="col-span-2 md:col-span-1 md:text-right">
-                {gr.clientes ? (
-                  <button type="button" onClick={() => bajar(gr)} disabled={bajando !== null} title="Bajar la lista para Salesforce"
-                          aria-label={`Bajar la lista de ${gr.nombre}`}
-                          className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-                    {bajando === gr.clave ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
-                    Bajar lista
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          ))}
+          <FilasDeGrupos grupos={[...fijos, ...(todos.dejaron ? dejaron : dejaron.slice(0, 4))]} bajando={bajando} onBajar={bajar} />
         </div>
       </div>
-      {dejaron.length > 4 && (
-        <button type="button" onClick={() => setTodos(!todos)} className="mt-2 text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
-          {todos ? "Ver menos" : `Ver los ${dejaron.length} grupos de categorías dejadas`}
-        </button>
-      )}
-      {error && <p className="mt-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
-      {dejaron.some((x) => !x.falta) && (
-        <p className="mt-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-          <strong className="font-semibold text-slate-700 dark:text-slate-200">Dejaron una categoría:</strong> {dejaron.find((x) => !x.falta)?.regla}
+      {verMas(dejaron, "dejaron", "categorías dejadas")}
+      {sinClasificar > 0 && (
+        <p className={`mt-2 text-xs leading-relaxed ${NOTA}`}>
+          Otros {numero(sinClasificar)} {sinClasificar === 1 ? "cliente tiene" : "clientes tienen"} en «dejó» algo que no es una categoría del archivo (una subcategoría, un producto): no arman grupo y se ven en la ficha de cada uno.
         </p>
       )}
-      <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-        Cada lista trae el id de cliente, el grupo y la columna «control»: 1 para la mitad que no recibe la acción (elegida siempre igual, por un sorteo fijo), 0 para el resto.
-        Al mes siguiente se compara cuánto compraron unos y otros: así se sabe si la acción rindió. Queda anotado quién bajó cada lista.
-      </p>
-      <p className="mt-2 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
-        <AcaVaEnLinea />el resultado de cada acción contra su grupo de control: falta el registro de acciones de Salesforce (a quién se le mandó qué y cuándo).
-      </p>
+
+      {descubrieron.length > 0 && (
+        <div role="table" aria-label="Categorías que descubrieron" className="mt-5 text-sm">
+          {encabezado("Categorías que descubrieron", "Venta ganada")}
+          <div className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800 md:border-t-0">
+            <FilasDeGrupos grupos={todos.descubrieron ? descubrieron : descubrieron.slice(0, 4)} bajando={bajando} onBajar={bajar} />
+          </div>
+        </div>
+      )}
+      {verMas(descubrieron, "descubrieron", "categorías descubiertas")}
+      {sinClasificarDescubrieron > 0 && (
+        <p className={`mt-2 text-xs leading-relaxed ${NOTA}`}>
+          Otros {numero(sinClasificarDescubrieron)} {sinClasificarDescubrieron === 1 ? "cliente tiene" : "clientes tienen"} en «descubrió» algo que no es una categoría del archivo: no arman grupo.
+        </p>
+      )}
+
+      {error && <p className="mt-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
+      <div className={`mt-4 space-y-2 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
+        {dejaron.some((x) => !x.falta) && (
+          <p><strong className="font-semibold text-slate-700 dark:text-slate-200">Dejaron una categoría:</strong> {dejaron.find((x) => !x.falta)?.regla}</p>
+        )}
+        {descubrieron.some((x) => !x.falta) && (
+          <p><strong className="font-semibold text-slate-700 dark:text-slate-200">Descubrieron una categoría:</strong> {descubrieron.find((x) => !x.falta)?.regla}</p>
+        )}
+        <p>
+          Cada lista trae el id de cliente, el grupo y la columna «control»: 1 para los que no reciben la acción (más o menos la mitad: cada cliente cae siempre del mismo lado, por un sorteo fijo con su número), 0 para el resto.
+          Al mes siguiente se compara cuánto compraron unos y otros: así se sabe si la acción rindió. Queda anotado quién bajó cada lista.
+        </p>
+        <p><AcaVaEnLinea />el resultado de cada acción contra su grupo de control: falta el registro de acciones de Salesforce (a quién se le mandó qué y cuándo).</p>
+      </div>
     </Tarjeta>
   );
 }
@@ -834,7 +1112,7 @@ export function Desplegable({ id, titulo, resumen, abierto, onCambio, children }
     <details id={id} open={abierto} onToggle={(e) => { if (e.currentTarget.open !== abierto) onCambio(e.currentTarget.open); }}
              className="scroll-mt-20 overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
       <summary className="cursor-pointer px-5 py-4 text-sm font-semibold text-slate-900 dark:text-slate-100">
-        {titulo}{resumen ? <span className="font-normal text-slate-400"> · {resumen}</span> : null}
+        {titulo}{resumen ? <span className={`font-normal ${NOTA}`}> · {resumen}</span> : null}
       </summary>
       {abierto && (
         <div className="space-y-4 border-t border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40 sm:p-4">{children}</div>
@@ -845,11 +1123,12 @@ export function Desplegable({ id, titulo, resumen, abierto, onCambio, children }
 
 export function TodasLasSucursales({ g }: { g: Gestion }) {
   const filas = [...g.sucursales].sort((a, b) => (a.diferencia ?? 0) - (b.diferencia ?? 0));
+  const noVino = ausentesEnPalabras(g, "sucursal");
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-left text-xs text-slate-400">
+          <tr className={`text-left text-xs ${NOTA}`}>
             <th className="py-2 font-normal">Sucursal</th>
             <th className="py-2 text-right font-normal">{mesCorto(g.mes)}</th>
             <th className="hidden py-2 text-right font-normal sm:table-cell">{mesCorto(g.anterior)}</th>
@@ -863,9 +1142,9 @@ export function TodasLasSucursales({ g }: { g: Gestion }) {
           {filas.map((s) => (
             <tr key={s.valor}>
               <td className="py-2 pr-3 text-slate-800 dark:text-slate-200">{s.valor}</td>
-              <td className="py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(s.venta)}</td>
-              <td className="hidden py-2 text-right tabular-nums text-slate-500 sm:table-cell">{plata(s.venta_antes)}</td>
-              <td className="py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plataConSigno(s.diferencia)}</td>
+              <td className="whitespace-nowrap py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(s.venta)}</td>
+              <td className="hidden whitespace-nowrap py-2 text-right tabular-nums text-slate-500 sm:table-cell">{plata(s.venta_antes)}</td>
+              <td className="whitespace-nowrap py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plataConSigno(s.diferencia)}</td>
               <td className="hidden py-2 text-right md:table-cell"><Cambio v={s.variacion} /></td>
               <td className="hidden py-2 text-right tabular-nums text-slate-500 md:table-cell">{s.puntos === null ? "—" : numero(s.puntos, 2)}</td>
               <td className="hidden py-2 text-right tabular-nums text-slate-500 lg:table-cell">{numero(s.clientes)}</td>
@@ -874,6 +1153,7 @@ export function TodasLasSucursales({ g }: { g: Gestion }) {
           {!filas.length && <tr><td colSpan={7} className="py-6 text-center text-slate-500">No hay sucursales cargadas para este mes.</td></tr>}
         </tbody>
       </table>
+      {noVino && <p className={`mt-2 text-xs ${NOTA}`}>{noVino}</p>}
     </div>
   );
 }
@@ -884,7 +1164,7 @@ export function SucursalPrincipal({ g }: { g: Gestion }) {
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-left text-xs text-slate-400">
+          <tr className={`text-left text-xs ${NOTA}`}>
             <th className="py-2 font-normal">Sucursal principal</th>
             <th className="py-2 text-right font-normal">Clientes</th>
             <th className="hidden py-2 text-right font-normal sm:table-cell">Parte</th>
@@ -898,7 +1178,7 @@ export function SucursalPrincipal({ g }: { g: Gestion }) {
               <td className="py-2 pr-3 text-slate-800 dark:text-slate-200">{s.sucursal ?? "Sin dato"}</td>
               <td className="py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{numero(s.clientes)}</td>
               <td className="hidden py-2 text-right tabular-nums text-slate-500 sm:table-cell">{numero((100 * s.clientes) / total, 1)}%</td>
-              <td className="py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(s.venta_12m)}</td>
+              <td className="whitespace-nowrap py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(s.venta_12m)}</td>
               <td className="hidden py-2 text-right tabular-nums text-slate-500 md:table-cell">{numero(s.bajando)} ({numero((100 * s.bajando) / (s.clientes || 1), 0)}%)</td>
             </tr>
           ))}
@@ -910,23 +1190,27 @@ export function SucursalPrincipal({ g }: { g: Gestion }) {
 
 export function Glosario({ g }: { g: Gestion }) {
   const d = g.definiciones;
+  const pesoMinimo = d.peso_minimo ?? 0.005;
   const terminos: [string, string][] = [
-    ["Clientes VIP", "Los 10.000 clientes con más venta del año anterior (sin cuentas atípicas). Siempre se comparan los mismos clientes."],
+    ["Clientes VIP", "Los 10.000 clientes con más venta del año anterior (sin cuentas atípicas). Se comparan los mismos clientes; si las cargas de cada año traen listas distintas, lo avisa la calidad de los datos."],
     ["Venta y margen", "Sin IVA, como vienen en el archivo. El margen en % es margen sobre venta."],
     ["Contra el año anterior", "El mismo mes del año anterior. Si los meses tienen distinta cantidad de días (un febrero bisiesto), se compara la venta por día."],
     ["Clientes activos", "Los VIP que compraron al menos una vez en el mes."],
     ["Compras por cliente y gasto por compra", "Compras (tickets) del mes sobre clientes activos, y venta sobre compras."],
-    ["Descomposición (LMDI)", "Reparte la variación de la venta en clientes activos, compras por cliente y gasto por compra; los tres efectos suman exactamente la variación total."],
-    ["Puntos de la variación", "La diferencia de una sucursal, categoría o factor sobre la venta del año anterior × 100: los puntos de todas suman la variación total en %."],
+    ["Descomposición (LMDI)", "Reparte la variación de la venta en clientes activos, compras por cliente y gasto por compra; los tres efectos suman exactamente la variación total. Para cada categoría, lo mismo con los clientes que la compraron, cuántas compras la incluyeron y cuánto se gastó en ella."],
+    ["Puntos de la variación", "La diferencia de una sucursal, categoría o factor sobre la venta del año anterior × 100. Si las sucursales o las categorías suman la venta del mes, sus puntos suman la variación total en %; si no la suman (una que no vino en el archivo), la tarjeta lo avisa."],
+    ["Parte de la variación", "La diferencia de una sucursal o categoría sobre la variación total (la medida de la especificación: «es el 145% de la caída»). Va en la ayuda de cada barra; no se muestra cuando la variación total es casi cero, porque ahí la cuenta explota."],
+    ["No vino en el archivo", `Una categoría o sucursal que pesaba ${numero(100 * pesoMinimo, 1)}% o más de la venta VIP y este mes no tiene venta. No se cuenta como venta perdida: puede faltar en el archivo.`],
+    ["Margen: volumen, mezcla y margen de cada categoría", "Volumen: se vendió más o menos. Mezcla: se vendió más de las categorías que dejan más margen o de las que dejan menos. Margen de cada categoría: cada una dejó más o menos por peso vendido. Los tres suman la diferencia del margen."],
     ["Puntaje de riesgo (0 a 100)", d.riesgo],
     ["Probabilidad de abandono", "La estima el modelo de Valentina para cada cliente: qué tan probable es que deje de comprar en los próximos meses. No es lo mismo que el puntaje ni que el estado."],
     ["Venta expuesta", "Lo que el cliente compra por trimestre (el mayor de los últimos 3 meses y los 3 anteriores) × su probabilidad de abandono. Es una estimación."],
     ["Alto riesgo de abandono", `Probabilidad de abandono de ${Math.round(100 * d.riesgo_alto)}% o más.`],
-    ["Bajaron la frecuencia", `Vienen ${d.menos_dias_por_mes} días o más por mes menos que hace un año, en promedio de los últimos ${d.meses_frecuencia} meses contra los mismos del año anterior.`],
-    ["Categoría dejada", "Según el análisis de Valentina: la compraba seguido y hace 3 meses que no la compra. La venta en juego es lo que compraba de ella por trimestre (de sus 3 categorías principales de cada mes: es un piso)."],
-    ["Categoría descubierta", "Según el análisis de Valentina: la compra desde hace poco y antes no la compraba."],
-    ["Grupo de control", "La mitad de cada lista, elegida siempre igual, que no recibe la acción: sirve para medir si la acción rindió."],
-    ["Estimación", "Lo que no es un dato del archivo sino un cálculo o un modelo (la proyección, la venta expuesta, la venta en juego, el potencial)."],
+    ["Bajaron la frecuencia", `Vienen ${d.menos_dias_por_mes} días o más por mes menos que hace un año, en promedio de los últimos ${d.meses_frecuencia} meses contra los mismos del año anterior. Necesita los ${2 * d.meses_frecuencia} meses cargados.`],
+    ["Categoría dejada", "Según el último análisis de Valentina: la compraba seguido y hace 3 meses que no la compra. Cuenta solo si nombra una categoría del archivo (lo demás, como una subcategoría, se ve en la ficha). La venta en juego es lo que compraba de ella por trimestre (de sus 3 categorías principales de cada mes: es un piso)."],
+    ["Categoría descubierta", "Según el último análisis de Valentina: la compra desde hace poco y antes no la compraba. Cuenta solo si nombra una categoría del archivo. La venta ganada es lo que compra de ella por trimestre (un piso)."],
+    ["Grupo de control", "Más o menos la mitad de cada lista, que no recibe la acción: cada cliente cae siempre del mismo lado, por un sorteo fijo con su número (si la lista cambia, nadie cambia de lado). Sirve para medir si la acción rindió."],
+    ["Estimación", "Lo que no es un dato del archivo sino un cálculo o un modelo (la proyección y el cierre del año, la venta expuesta, la venta en juego, el potencial)."],
   ];
   return (
     <div className="space-y-5 text-sm">
@@ -987,6 +1271,7 @@ export function BandaDeCalidad({ g, onVer }: { g: Gestion; onVer: () => void }) 
 export function PanelDeCalidad({ g, informe }: { g: Gestion; informe: { mes: string; analisis: string } | null }) {
   const noSe = informe ? seccionDelInforme(informe.analisis, "Lo que no sé todavía") : null;
   const carga = g.calidad.ultima_carga;
+  const controles = g.calidad.controles ?? [];
   return (
     <div className="space-y-5 text-sm">
       <div>
@@ -1000,32 +1285,49 @@ export function PanelDeCalidad({ g, informe }: { g: Gestion; informe: { mes: str
             ))}
           </ul>
         ) : (
-          <p className="mt-2 flex items-center gap-2 text-slate-600 dark:text-slate-300"><CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" /> Nada raro: están las categorías y sucursales de siempre, ningún campo vino vacío y no hay saltos.</p>
+          <p className="mt-2 flex items-center gap-2 text-slate-600 dark:text-slate-300"><CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" /> Nada raro: están las categorías y sucursales de siempre, el mes vino entero, ningún campo vino vacío y no hay saltos.</p>
         )}
       </div>
       <div>
-        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Cobertura de cada dato en {mesLargo(g.mes)}</p>
+        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Cobertura de cada dato en {mesLargo(g.mes)}: cuántos clientes lo traen</p>
         <table className="mt-2 w-full text-sm">
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {g.calidad.cobertura.map((c) => (
               <tr key={c.campo}>
                 <td className="py-1.5 pr-3 text-slate-700 dark:text-slate-300">{c.campo}</td>
                 <td className="py-1.5 text-right tabular-nums text-slate-500">
-                  {c.con_dato === null ? "no viene en el archivo" : `${numero(c.con_dato)} de ${numero(c.total)} (${c.total ? numero((100 * c.con_dato) / c.total, 0) : 0}%)`}
+                  {c.con_dato === null ? (c.nota ?? "no viene en el archivo") : `${numero(c.con_dato)} de ${numero(c.total)} (${c.total ? numero((100 * c.con_dato) / c.total, 0) : 0}%)`}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-slate-500 dark:text-slate-400">
+      {controles.length > 0 && (
+        <div>
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Controles del mes: lo que hicieron los clientes (no es un dato que falte)</p>
+          <table className="mt-2 w-full text-sm">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {controles.map((c) => (
+                <tr key={c.control}>
+                  <td className="py-1.5 pr-3 text-slate-700 dark:text-slate-300">{c.control}</td>
+                  <td className="py-1.5 text-right tabular-nums text-slate-500">{numero(c.clientes)} de {numero(c.de)} ({c.de ? numero((100 * c.clientes) / c.de, 0) : 0}%)</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className={`text-xs leading-relaxed ${NOTA}`}>
+        <AcaVaEnLinea />las cuentas excluidas (las atípicas), las diferencias contra Power BI y los días sin venta: faltan la lista de cuentas excluidas y el total de Power BI (inteligencia comercial), y guardar la venta por día, que ya viene en el archivo.
+      </p>
+      <p className={`text-xs ${NOTA}`}>
         {carga ? `Última carga: ${carga.archivo}${carga.fecha ? `, el ${new Date(carga.fecha).toLocaleDateString("es-UY")}` : ""}. ` : ""}
-        Datos de {mesLargo(g.primer_mes)} a {mesLargo(g.ultimo_mes)}.
-        {g.calidad.cargas_cortadas ? ` ${g.calidad.cargas_cortadas} ${g.calidad.cargas_cortadas === 1 ? "carga quedó cortada" : "cargas quedaron cortadas"} a la mitad (ver Archivos cargados).` : ""}
+        Datos de {mesLargo(g.primer_mes)} a {mesLargo(g.ultimo_mes)}. Las cargas, abajo.
       </p>
       {noSe && (
         <div className="rounded-xl bg-slate-50 p-3 text-slate-700 dark:bg-slate-800/60 dark:text-slate-300 [&_li]:my-0.5 [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5">
-          <p className="mb-1 text-xs text-slate-500 dark:text-slate-400">Lo que Valentina dice que todavía no sabe ({mesLargo(informe!.mes)}):</p>
+          <p className={`mb-1 text-xs ${NOTA}`}>Lo que Valentina dice que todavía no sabe ({mesLargo(informe!.mes)}):</p>
           <ReactMarkdown>{noSe}</ReactMarkdown>
         </div>
       )}
