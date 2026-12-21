@@ -6,8 +6,10 @@ admins; la ve todo el que entra a la oficina. Quién pidió cada cosa, solo el
 equipo de Tienda (escuadron_archivo.ve_correos).
 
 Quién le puede pedir cambios al Escuadrón (0119): el superadmin, un admin o
-quien tiene `escuadron.pedir` y entra a la oficina (`escuadron.oficina`: ahí
-ve y aprueba su plan) (puede_pedir_cambios). La oficina muestra la lista
+quien tiene `escuadron.pedir` (puede_pedir_cambios). Desde el 21/12/2026 el
+permiso alcanza solo: quien pidió ve y aprueba su plan en «Tus pedidos»
+(/escuadron sin la oficina: solo los suyos, leer(..., solo_de=) y
+leer_abierta(..., solo_de=)). La oficina muestra la lista
 (quienes_pueden_pedir).
 
 Lo terminado va a la biblioteca (Ivan, 21/12/2026: «todas las tareas
@@ -43,39 +45,39 @@ def es_admin(usuario) -> bool:
     return bool(getattr(usuario, "is_superuser", False)) or "platform.admin" in (getattr(usuario, "permissions", None) or [])
 
 
-# Pedirle cambios al Escuadrón (0119): el permiso que da Ivan (o un admin) en Administración. Va con el de
-# entrar a la oficina: el plan se ve y se aprueba ahí (la pizarra y POST /escuadron/pizarra/{id}/respuesta).
+# Pedirle cambios al Escuadrón (0119): el permiso que da Ivan (o un admin) en Administración. Alcanza solo (Ivan,
+# 21/12/2026: «cualquier usuario que tenga el permiso habilitado para poder pedir cambios dentro de la
+# plataforma»): sin la oficina, quien pidió ve y aprueba su plan en «Tus pedidos» (GET /escuadron/pizarra y POST
+# /escuadron/pizarra/{id}/respuesta, solo los suyos).
 PERMISO_PEDIR = "escuadron.pedir"
-PERMISO_OFICINA = "escuadron.oficina"
 
 
 def puede_pedir_cambios(usuario) -> bool:
-    """Quién le puede pedir cambios al Escuadrón, en el chat de un agente o por mail: el superadmin, un admin o
-    quien tiene escuadron.pedir y entra a la oficina (Ivan, 20/12/2026: «Ahora es Emi, o Carolina, o Lucía, o
-    Santiago los que hablan con el team; mañana serán otras personas»; hasta ese día, solo un admin). Es la única
-    regla: la usan el chat de cada agente (agentes.puede_pedir_cambios), lo que llega por mail y la lista de la
-    oficina. Sin escuadron.oficina no alcanza (la revisión del 21/12/2026): pedía en el chat, le llegaba «Miralo
-    en la pizarra de la oficina» y la oficina le daba 403, así que no veía ni aprobaba su plan y el pedido quedaba
-    trabado. Una cuenta externa nunca; una automática (clave fija, como la de agente de las rutinas) no pide por
-    el permiso aunque se lo tilden. Pura."""
+    """Quién le puede pedir cambios al Escuadrón, en cualquier chat de un agente (el de cada herramienta o el de la
+    oficina) o por mail: el superadmin, un admin o quien tiene escuadron.pedir (Ivan, 20/12/2026: «Ahora es Emi, o
+    Carolina, o Lucía, o Santiago los que hablan con el team; mañana serán otras personas»; hasta ese día, solo un
+    admin). Es la única regla: la usan los chats (agentes.puede_pedir_cambios), lo que llega por mail y la lista de
+    la oficina. El permiso alcanza solo (Ivan, 21/12/2026): quien pidió ve y aprueba su plan en «Tus pedidos», sin
+    la oficina (antes hacía falta también escuadron.oficina, porque el plan solo se veía ahí). Una cuenta externa
+    nunca; una automática (clave fija, como la de agente de las rutinas) no pide por el permiso aunque se lo
+    tilden. Pura."""
     if usuario is None or es_externo(usuario):
         return False
     if es_admin(usuario):
         return True
     permisos = getattr(usuario, "permissions", None) or []
-    return (PERMISO_PEDIR in permisos and PERMISO_OFICINA in permisos
-            and not getattr(usuario, "clave_fija", False))
+    return PERMISO_PEDIR in permisos and not getattr(usuario, "clave_fija", False)
 
 
 def puede_sumar_a_quien_pide(usuario) -> bool:
     """Si esa persona puede habilitar a otra en Administración: el superadmin, o quien entra al panel, gestiona
-    usuarios (platform.admin y platform.users.manage) y tiene los dos permisos que se dan juntos, pedir y entrar a
-    la oficina (nadie da un permiso que no tiene). Pura."""
+    usuarios (platform.admin y platform.users.manage) y tiene el permiso de pedir (nadie da un permiso que no
+    tiene). Pura."""
     if usuario is None or es_externo(usuario):
         return False
     if getattr(usuario, "is_superuser", False):
         return True
-    return ({"platform.admin", "platform.users.manage", PERMISO_PEDIR, PERMISO_OFICINA}
+    return ({"platform.admin", "platform.users.manage", PERMISO_PEDIR}
             <= set(getattr(usuario, "permissions", None) or []))
 
 
@@ -137,11 +139,20 @@ def como_json(fila: PizarraEscuadron, ve_nombres: bool, usuario=None) -> dict:
     }
 
 
-async def leer(db, ve_nombres: bool, usuario=None) -> dict:
+def _solo_los_de(solo_de: int | None) -> list:
+    """Los filtros de «Tus pedidos»: solo los pedidos de cambio de esa persona. Sin nadie (None), ninguno."""
+    if solo_de is None:
+        return []
+    return [PizarraEscuadron.pedido_por_id == solo_de, PizarraEscuadron.lado == "pedido"]
+
+
+async def leer(db, ve_nombres: bool, usuario=None, solo_de: int | None = None) -> dict:
     """Toda la pizarra, lo terminado también: así la leen las rutinas (pedidos.py) y el publicador. La pantalla
-    usa leer_abierta."""
+    usa leer_abierta. Con `solo_de`, solo los pedidos de cambio de esa persona («Tus pedidos»: quien pidió y no
+    entra a la oficina ve y aprueba su plan sin ver los de los demás; el plan grande, vacío)."""
     filas = (await db.execute(
-        select(PizarraEscuadron).order_by(_ORDEN_ESTADO, PizarraEscuadron.orden, PizarraEscuadron.id)
+        select(PizarraEscuadron).where(*_solo_los_de(solo_de))
+        .order_by(_ORDEN_ESTADO, PizarraEscuadron.orden, PizarraEscuadron.id)
     )).scalars().all()
     return {lado: [como_json(f, ve_nombres, usuario) for f in filas if f.lado == lado] for lado in LADOS}
 
@@ -174,16 +185,18 @@ def _terminada():
                 or_(P.decision.is_(None), P.decision == "", P.decision_hecha_at.is_not(None)))
 
 
-async def leer_abierta(db, ve_nombres: bool, usuario=None) -> dict:
+async def leer_abierta(db, ve_nombres: bool, usuario=None, solo_de: int | None = None) -> dict:
     """La pizarra de la pantalla: solo lo abierto (esta_abierta), cuántas cosas terminadas hay en la biblioteca y
-    las últimas que terminaron, con cómo terminaron (hecho o descartado)."""
+    las últimas que terminaron, con cómo terminaron (hecho o descartado). Con `solo_de`, todo eso solo de los
+    pedidos de esa persona («Tus pedidos»: sin la oficina no ve los de los demás)."""
     P = PizarraEscuadron
+    suyos = _solo_los_de(solo_de)
     filas = (await db.execute(
-        select(P).where(not_(_terminada())).order_by(_ORDEN_ESTADO, P.orden, P.id)
+        select(P).where(not_(_terminada()), *suyos).order_by(_ORDEN_ESTADO, P.orden, P.id)
     )).scalars().all()
-    total = int(await db.scalar(select(func.count(P.id)).where(_terminada())) or 0)
+    total = int(await db.scalar(select(func.count(P.id)).where(_terminada(), *suyos)) or 0)
     recien = (await db.execute(
-        select(P.id, P.estado).where(_terminada()).order_by(P.actualizado_at.desc(), P.id.desc())
+        select(P.id, P.estado).where(_terminada(), *suyos).order_by(P.actualizado_at.desc(), P.id.desc())
         .limit(RECIEN_TERMINADOS)
     )).all()
     return {
@@ -352,7 +365,7 @@ async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
 
 # ---------------------------------------------------------------------------
 # Los pedidos de cambios (0116): alguien que puede pedir cambios (un admin o quien tiene escuadron.pedir,
-# 0119) le pide algo a un agente en su chat
+# 0119) le pide algo a un agente en cualquiera de sus chats (el de cada herramienta o el de la oficina)
 # ---------------------------------------------------------------------------
 
 MAX_PLAN = 6000
@@ -362,7 +375,8 @@ AVISO = "pedido_escuadron"
 
 # Lo que le llega a quien lo pidió (la campanita, y el mail si lo tiene prendido) en cada paso.
 _PASOS = {
-    "plan_listo": "El Escuadrón armó el plan de tu pedido «{t}». Miralo en la pizarra de la oficina y decí si te parece bien.",
+    # Lleva a /escuadron?pedido=N: la pizarra, o «Tus pedidos» a quien no entra a la oficina.
+    "plan_listo": "El Escuadrón armó el plan de tu pedido «{t}»: miralo (tocando este aviso) y decí si te parece bien.",
     "en_curso": "El Escuadrón está construyendo tu pedido «{t}».",
     "para_ivan": "Tu pedido «{t}» está hecho: ahora Ivan lo revisa y decide si va a pruebas o a producción.",
     "hecho": "Tu pedido «{t}» ya está publicado.",
@@ -402,9 +416,8 @@ async def _avisar_a_los_superadmin(db, mensaje: str, fila_id: int, salvo: int | 
 
 
 # Lo que se le contesta a quien no puede pedir cambios (en el chat, lo lee el agente y se lo dice con palabras).
-NO_PUEDE_PEDIR = ("Para pedirle cambios al Escuadrón hace falta ser admin o tener los permisos «Entrar a la oficina "
-                  "del Escuadrón Lechuza» y «Pedirle cambios al Escuadrón Lechuza» (el plan se aprueba en la "
-                  "oficina): los da Ivan en Administración.")
+NO_PUEDE_PEDIR = ("Para pedirle cambios al Escuadrón hace falta el permiso «Pedirle cambios al Escuadrón Lechuza»: "
+                  "lo da un admin en Administración. No lo anotes; contale lo que se puede hacer hoy con lo que hay.")
 
 
 async def pedir_cambio(db, agente: str, usuario, titulo: str, que_pide: str, por_que: str = "",
@@ -425,11 +438,13 @@ async def pedir_cambio(db, agente: str, usuario, titulo: str, que_pide: str, por
     return fila
 
 
-async def responder_plan(db, fila_id: int, usuario, ok: bool, comentario: str = "") -> PizarraEscuadron | None:
+async def responder_plan(db, fila_id: int, usuario, ok: bool, comentario: str = "",
+                         solo_suyos: bool = False) -> PizarraEscuadron | None:
     """Quien lo pidió (o un admin) aprueba el plan, o pide cambiarle algo (vuelve a anotado con lo que
-    dijo, y el Escuadrón lo rehace)."""
+    dijo, y el Escuadrón lo rehace). Con `solo_suyos` (quien no entra a la oficina: «Tus pedidos»), un pedido de
+    otro es como si no estuviera (None: la ruta dice 404), así no se sabe ni que existe."""
     fila = await db.get(PizarraEscuadron, fila_id)
-    if fila is None:
+    if fila is None or (solo_suyos and fila.pedido_por_id != getattr(usuario, "id", None)):
         return None
     if not puede_responder(fila, usuario):
         raise PermissionError("Ese plan no espera tu respuesta.")
@@ -489,18 +504,19 @@ async def decidir(db, fila_id: int, usuario, decision: str) -> PizarraEscuadron 
 # noche, me lo mandan a mí para aprobar, aparece en la pizarra y por mail… yo puedo aprobarlos por ambos
 # medios». Lo anota la rutina del agente que recibió el mail (con su cuenta de agente), solo si el mail vino
 # verificado (DMARC) de alguien del equipo: eso lo mira la rutina, con correo.py. Acá se mira que quien
-# escribió tenga cuenta y pueda pedir cambios (puede_pedir_cambios: admin, o escuadron.pedir con la oficina),
-# igual que en el chat.
+# escribió tenga cuenta y pueda pedir cambios (puede_pedir_cambios: admin, o escuadron.pedir), igual que en el
+# chat.
 
 MAX_CORREO_ID = 100
 MAX_CASILLA = 200
 NO_PUEDE_PEDIR_POR_CORREO = (
     "Quien escribió no tiene el permiso para pedirle cambios al Escuadrón: los piden los admins y las personas que "
-    "Ivan habilita en Administración (los permisos «Entrar a la oficina del Escuadrón Lechuza» y «Pedirle cambios "
-    "al Escuadrón Lechuza», porque el plan se aprueba en la oficina). Contestale eso, con palabras (Ivan lo ve en "
-    "copia), y no lo anotes en la pizarra.")
+    "tienen el permiso «Pedirle cambios al Escuadrón Lechuza», que lo da un admin en Administración. Contestale "
+    "eso, con palabras (Ivan lo ve en copia), y lo que se puede hacer hoy con lo que hay; no lo anotes en la "
+    "pizarra.")
 SIN_CUENTA = "Quien escribió no tiene una cuenta activa en Core Tienda con ese mail."
-NO_LLEGO_POR_CORREO = "Ese pedido no llegó por mail: su plan se aprueba en la pizarra de la oficina."
+NO_LLEGO_POR_CORREO = ("Ese pedido no llegó por mail: su plan se aprueba en la plataforma (en la pizarra o, sin la "
+                       "oficina, en «Tus pedidos»).")
 # El id del mail y la casilla terminan en un comando de la rutina (el mail del plan, skill pedidos-de-cambios):
 # solo letras, números y guiones en el id (como los de Resend) y una dirección simple en la casilla, sin
 # nada que una consola pueda interpretar (revisión del 20/12/2026).

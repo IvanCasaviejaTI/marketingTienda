@@ -67,12 +67,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import externos
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.deps import require_any_permission, require_permission
+from app.core.deps import get_current_user, require_any_permission, require_permission
 from app.core.rate_limit import ip_de_quien_pide, limiter
 from app.models.audit_log import AuditLog
 from app.models.user import User
 from app.services import (
-    email_service, escuadron, escuadron_archivo, escuadron_mundo, escuadron_pizarra, guia, ia_cliente,
+    agentes, email_service, escuadron, escuadron_archivo, escuadron_mundo, escuadron_pizarra, guia, ia_cliente,
 )
 
 logger = logging.getLogger(__name__)
@@ -84,7 +84,24 @@ ESCRIBE_EN_LA_PIZARRA = require_any_permission("escuadron.contar", "platform.adm
 # Y la leen quienes entran a la oficina y quienes la escriben: la cuenta de agente de las rutinas
 # (escuadron.contar, sin la oficina) no podía leer los pedidos de cambios que tiene que seguir (la
 # prueba de la rutina de los pedidos de día, 15/12/2026: «Permiso requerido: escuadron.oficina»).
-LEE_LA_PIZARRA = require_any_permission("escuadron.oficina", "escuadron.contar", "platform.admin")
+PERMISOS_DE_TODA_LA_PIZARRA = ("escuadron.oficina", "escuadron.contar", "platform.admin")
+LEE_LA_PIZARRA = require_any_permission(*PERMISOS_DE_TODA_LA_PIZARRA)
+SIN_LA_PIZARRA = "Permiso requerido: escuadron.oficina o escuadron.pedir"
+
+
+def lee_toda_la_pizarra(usuario) -> bool:
+    """Si ve la pizarra entera: quien entra a la oficina, la cuenta de agente de las rutinas o un admin. Pura."""
+    return externos.puede_alguno(usuario, PERMISOS_DE_TODA_LA_PIZARRA)
+
+
+async def la_pizarra_o_sus_pedidos(current_user: User = Depends(get_current_user)) -> User:
+    """Quien ve la pizarra entera o quien puede pedirle cambios al Escuadrón (Ivan, 21/12/2026: el permiso alcanza
+    solo): sin la oficina, ve y responde solo sus pedidos («Tus pedidos»)."""
+    if lee_toda_la_pizarra(current_user) or escuadron_pizarra.puede_pedir_cambios(current_user):
+        return current_user
+    raise HTTPException(status_code=403, detail=SIN_LA_PIZARRA)
+
+
 # Lo que llega por mail lo anota solo la cuenta de agente de las rutinas: son ellas las que leen el correo y
 # miran que el mail venga verificado, y estas rutas actúan a nombre de quien escribió. Una persona pide en el
 # chat o en la pizarra. escuadron.contar solo no alcanza (lo tienen también personas admin y lo tiene
@@ -300,16 +317,21 @@ async def avisar(
 @router.get("/pizarra")
 async def pizarra(
     vista: Literal["todo", "abierta"] = "todo",
-    current_user: User = Depends(LEE_LA_PIZARRA),
+    mios: bool = False,
+    current_user: User = Depends(la_pizarra_o_sus_pedidos),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """La pizarra de la oficina: lo que nos pidieron y el plan. Sin `vista`, todo (lo terminado también), como la
     leen las rutinas (pedidos.py) y el publicador. Con `vista=abierta`, la de la pantalla: solo lo abierto, y
-    cuántas cosas terminadas hay en la biblioteca (Ivan, 21/12/2026: lo terminado «ocupa espacio al pedo»)."""
-    ve = escuadron_archivo.ve_correos(current_user)
+    cuántas cosas terminadas hay en la biblioteca (Ivan, 21/12/2026: lo terminado «ocupa espacio al pedo»).
+    Quien no entra a la oficina y puede pedir cambios (Ivan, 21/12/2026: el permiso alcanza solo) ve solo sus
+    pedidos, con su plan, cómo van y los botones para aprobarlo («Tus pedidos»), con `vista` o sin ella; con `mios`,
+    cualquiera ve solo los suyos."""
+    ve_nombres = escuadron_archivo.ve_correos(current_user)
+    solo_de = current_user.id if mios or not lee_toda_la_pizarra(current_user) else None
     if vista == "abierta":
-        return await escuadron_pizarra.leer_abierta(db, ve, current_user)
-    return await escuadron_pizarra.leer(db, ve, current_user)
+        return await escuadron_pizarra.leer_abierta(db, ve_nombres, current_user, solo_de=solo_de)
+    return await escuadron_pizarra.leer(db, ve_nombres, current_user, solo_de=solo_de)
 
 
 @router.get("/pizarra/terminados")
@@ -322,7 +344,8 @@ async def pizarra_terminados(
 ) -> dict:
     """Lo terminado de la pizarra (hecho o descartado), para la biblioteca: «Pedidos terminados», del más reciente
     al más viejo. Con `resaltar`, ese pedido aparte: el aviso de la campanita (/escuadron?pedido=N) de un pedido
-    que ya terminó abre la biblioteca en él."""
+    que ya terminó abre la biblioteca en él. Es de la oficina: en «Tus pedidos», lo terminado de quien pidió viene
+    con sus pedidos (GET /escuadron/pizarra?mios=true)."""
     return await escuadron_pizarra.terminados(db, escuadron_archivo.ve_correos(current_user), current_user,
                                               pagina=pagina, q=q, resaltar=resaltar)
 
@@ -381,13 +404,15 @@ async def responder_el_plan(
     request: Request,
     fila_id: int,
     body: RespuestaAlPlan,
-    current_user: User = Depends(PUEDE_ENTRAR),
+    current_user: User = Depends(la_pizarra_o_sus_pedidos),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Quien pidió el cambio (o un admin) aprueba el plan del Escuadrón o pide cambiarle algo
-    (Ivan, 15/12/2026: «ahí Emi dice che, me parece ok…»). Lo que se publica lo sigue decidiendo Ivan."""
+    (Ivan, 15/12/2026: «ahí Emi dice che, me parece ok…»). Quien no entra a la oficina responde solo los suyos (un
+    pedido de otro, 404). Lo que se publica lo sigue decidiendo Ivan."""
     try:
-        fila = await escuadron_pizarra.responder_plan(db, fila_id, current_user, body.ok, body.comentario)
+        fila = await escuadron_pizarra.responder_plan(db, fila_id, current_user, body.ok, body.comentario,
+                                                      solo_suyos=not lee_toda_la_pizarra(current_user))
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from None
     if fila is None:
@@ -428,7 +453,7 @@ async def anotar_pedido_por_correo(
     """Un pedido de cambio que le llegó por mail a un agente (Ivan, 20/12/2026: «lo sumen al tablero»): queda
     en la pizarra a nombre de quien escribió, como los del chat. Si es el mismo mail, devuelve el que ya estaba
     («nuevo»: false). 403 si quien escribió no tiene cuenta o no puede pedir cambios (ni admin ni el permiso
-    escuadron.pedir con la oficina, 0119; el detalle dice qué hacer)."""
+    escuadron.pedir, 0119; el detalle dice qué hacer)."""
     if body.agente not in escuadron.POR_CLAVE:
         raise HTTPException(status_code=422, detail=NO_ESTA)
     try:
@@ -678,13 +703,16 @@ async def hablar(
     tope_de_busquedas = settings.ESCUADRON_BUSQUEDAS_POR_DIA
     if tope_de_busquedas > 0 and escuadron.con_busqueda():
         restantes = tope_de_busquedas - await escuadron.busquedas_de_hoy(db, current_user.id)
-    herramientas = escuadron.herramientas(restantes)
+    busqueda = escuadron.herramientas(restantes)
+    # Y a quien puede pedirle cambios al Escuadrón, la herramienta para anotarlo en la pizarra (Ivan, 21/12/2026:
+    # «cualquier agente, una Clara, lo que sea»; antes la oficina mandaba a la gente al mail).
+    herramientas = busqueda + escuadron.herramientas_de_cambios(current_user)
     ahora = escuadron.hora_de_ahora()
     estados = await escuadron.leer_estados(db, ahora)
     system = escuadron.system(
         integrante, current_user, ahora, secciones,
         tiene_don_tino=externos.puede_tener(current_user, "ai.don_tino"), estados=estados,
-        busca=bool(herramientas),
+        busca=bool(busqueda),
     )
     mensajes = escuadron.mensajes([t.model_dump() for t in body.historial], texto)
     # La sesión del pedido (Depends(get_db)) vive hasta que se termina de
@@ -694,8 +722,12 @@ async def hablar(
     # pool; `current_user` se sigue pudiendo usar (expire_on_commit=False) y
     # el uso se registra con una sesión propia (escuadron.registrar_uso).
     await db.commit()
+
+    async def al_pedir(entrada: dict) -> str:
+        return await escuadron.anotar_pedido(integrante, current_user, entrada)
+
     return StreamingResponse(
-        _respuesta(system, mensajes, current_user.id, herramientas),
+        _respuesta(system, mensajes, current_user.id, herramientas, al_pedir=al_pedir),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
@@ -710,7 +742,30 @@ def _sin_la_busqueda(system: list[dict]) -> list[dict]:
     return [*system[:-1], {**system[-1], "text": nuevo}]
 
 
-async def _respuesta(system: list[dict], mensajes: list[dict], user_id: int, herramientas: list[dict] | None = None):
+def _es_la_busqueda(herramienta: dict) -> bool:
+    return herramienta.get("name") == escuadron.BUSQUEDA_WEB["name"]
+
+
+async def _usar_herramientas(contenido, al_pedir, ya_anoto: bool) -> tuple[list[dict], bool]:
+    """Lo que pidió usar en una vuelta que terminó en tool_use: anotar el pedido en la pizarra (al_pedir). Un
+    pedido por respuesta: si vuelve a pedirlo, se le dice que ya está. Devuelve los tool_result y si ya anotó."""
+    resultados = []
+    for bloque in contenido or []:
+        if getattr(bloque, "type", None) != "tool_use":
+            continue
+        if bloque.name != agentes.HERRAMIENTA_PEDIR_CAMBIO["name"]:
+            texto = f"Esa herramienta no está: {bloque.name}."
+        elif ya_anoto:
+            texto = escuadron.YA_ANOTADO
+        else:
+            texto = await al_pedir(dict(bloque.input or {}))
+            ya_anoto = texto.startswith(agentes.ANOTADO)
+        resultados.append({"type": "tool_result", "tool_use_id": bloque.id, "content": texto})
+    return resultados, ya_anoto
+
+
+async def _respuesta(system: list[dict], mensajes: list[dict], user_id: int, herramientas: list[dict] | None = None,
+                     *, al_pedir=None):
     """El stream de Claude, pasado a nuestros eventos.
 
     - Reintentos: los hace el SDK (max_retries=1) si el pedido falla antes de
@@ -721,6 +776,10 @@ async def _respuesta(system: list[dict], mensajes: list[dict], user_id: int, her
       se ofrece (si tampoco anda, era otra cosa y la búsqueda sigue).
       Si la API pausa el turno (pause_turn, una búsqueda larga), se le
       devuelve lo que llegó para que siga, hasta escuadron.MAX_VUELTAS.
+    - Anotar un pedido en la pizarra (pedir_cambio_al_escuadron, a quien puede
+      pedir cambios, 21/12/2026): si la vuelta termina en tool_use, `al_pedir`
+      lo anota y la respuesta sigue con lo que pasó, hasta
+      escuadron.MAX_VUELTAS_CON_PEDIDO veces (un pedido por respuesta).
     - El tiempo máximo (escuadron.TIEMPO_MAXIMO_S) se pone en la espera de cada
       evento y nunca alrededor de un `yield`: así corre también mientras el
       modelo razona o busca, cuando no llega nada (el razonamiento viene
@@ -739,6 +798,8 @@ async def _respuesta(system: list[dict], mensajes: list[dict], user_id: int, her
     fuentes: list[dict] = []
     dijo_algo = False
     cortada = False
+    pausas = vueltas_con_pedido = 0
+    ya_anoto = separar = False
     try:
         cliente = ia_cliente.cliente_anthropic().with_options(
             timeout=anthropic.Timeout(escuadron.TIEMPO_POR_LECTURA_S, connect=5.0), max_retries=1,
@@ -754,17 +815,22 @@ async def _respuesta(system: list[dict], mensajes: list[dict], user_id: int, her
         }
         if herramientas:
             pedido["tools"] = herramientas
-        for _vuelta in range(escuadron.MAX_VUELTAS):
+        # Cada vuelta que sigue suma a un contador con tope (las pausas o los pedidos): siempre termina.
+        while True:
             final = None
             async with contextlib.AsyncExitStack() as pila:
                 try:
                     stream = await pila.enter_async_context(cliente.messages.stream(**pedido))
                 except _RECHAZOS_DE_LA_HERRAMIENTA as exc:
-                    if "tools" not in pedido or dijo_algo:
+                    if not any(_es_la_busqueda(h) for h in pedido.get("tools") or []) or dijo_algo:
                         raise
                     logger.warning("escuadron: la API rechazó el pedido con la búsqueda web (%s); pruebo sin ella",
                                    type(exc).__name__)
+                    # Sin la búsqueda; la de anotar el pedido, si estaba, queda.
+                    resto = [h for h in pedido["tools"] if not _es_la_busqueda(h)]
                     pedido = {k: v for k, v in pedido.items() if k != "tools"}
+                    if resto:
+                        pedido["tools"] = resto
                     pedido["system"] = _sin_la_busqueda(pedido["system"])
                     # Si sin la herramienta también falla, el problema es otro:
                     # el error sigue de largo y la búsqueda no se toca.
@@ -787,8 +853,12 @@ async def _respuesta(system: list[dict], mensajes: list[dict], user_id: int, her
                         cortada = True
                         break
                     if evento.type == "content_block_delta" and evento.delta.type == "text_delta" and evento.delta.text:
+                        texto = evento.delta.text
+                        if separar:
+                            # Lo que dice después de anotar el pedido va en otro párrafo.
+                            texto, separar = "\n\n" + texto.lstrip(), False
                         dijo_algo = True
-                        yield _evento({"tipo": "texto", "texto": evento.delta.text})
+                        yield _evento({"tipo": "texto", "texto": texto})
                 if not cortada:
                     final = await stream.get_final_message()
             # La vuelta terminó: su uso ya se sabe (entero o lo que llegó).
@@ -798,18 +868,33 @@ async def _respuesta(system: list[dict], mensajes: list[dict], user_id: int, her
             stream = None
             if final is not None:
                 fuentes += [f for f in escuadron.fuentes_de(final.content) if f["url"] not in {x["url"] for x in fuentes}]
-            if cortada or final is None or final.stop_reason != "pause_turn":
+            if cortada or final is None:
                 break
-            # La API pausó el turno (una búsqueda larga): se le devuelve lo que
-            # llegó, tal cual, y sigue donde quedó.
-            pedido = {**pedido, "messages": [*pedido["messages"], {"role": "assistant", "content": final.content}]}
+            if final.stop_reason == "pause_turn" and pausas + 1 < escuadron.MAX_VUELTAS:
+                # La API pausó el turno (una búsqueda larga): se le devuelve lo que
+                # llegó, tal cual, y sigue donde quedó.
+                pausas += 1
+                pedido = {**pedido, "messages": [*pedido["messages"], {"role": "assistant", "content": final.content}]}
+                continue
+            if (final.stop_reason == "tool_use" and al_pedir is not None
+                    and vueltas_con_pedido < escuadron.MAX_VUELTAS_CON_PEDIDO):
+                # Pidió anotar el pedido en la pizarra: se anota y sigue con lo que pasó.
+                resultados, ya_anoto = await _usar_herramientas(final.content, al_pedir, ya_anoto)
+                if resultados:
+                    vueltas_con_pedido += 1
+                    separar = dijo_algo
+                    pedido = {**pedido, "messages": [*pedido["messages"],
+                                                     {"role": "assistant", "content": final.content},
+                                                     {"role": "user", "content": resultados}]}
+                    continue
+            break
 
         if final is not None and final.stop_reason == "refusal" and not dijo_algo:
             yield _evento({"tipo": "texto", "texto": escuadron.SI_SE_NIEGA})
         motivo = final.stop_reason if final is not None else "tiempo"
         fin = {
             "tipo": "fin", "motivo": motivo,
-            "cortada": cortada or motivo in ("max_tokens", "pause_turn"),
+            "cortada": cortada or motivo in ("max_tokens", "pause_turn", "tool_use"),
             "uso": escuadron.resumen_de_uso(escuadron.uso_sumado(usos)),
         }
         if fuentes:

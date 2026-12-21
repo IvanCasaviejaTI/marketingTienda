@@ -257,7 +257,7 @@ def test_el_circuito_de_un_pedido_que_llega_por_mail(monkeypatch):
         r = await agente.post("/escuadron/pizarra/pedidos-por-correo", json={**pedido, "de": comun_u.email,
                                                                                "correo_id": "mail-2"})
         assert r.status_code == 403 and "no tiene el permiso" in r.json()["detail"]
-        assert "Ivan habilita en Administración" in r.json()["detail"]
+        assert "lo da un admin en Administración" in r.json()["detail"]
         r = await agente.post("/escuadron/pizarra/pedidos-por-correo", json={**pedido, "de": "nadie@afuera.test",
                                                                                "correo_id": "mail-3"})
         assert r.status_code == 403 and "cuenta activa" in r.json()["detail"]

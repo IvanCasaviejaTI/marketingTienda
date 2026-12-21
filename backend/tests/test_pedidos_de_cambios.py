@@ -1,5 +1,5 @@
 """Los pedidos de cambios (Ivan, 15/12/2026): alguien habilitado (un admin o, desde la 0119, quien tiene
-escuadron.pedir y entra a la oficina) le pide algo a un agente en su chat, el Escuadrón arma el plan, quien lo pidió lo aprueba, lo
+escuadron.pedir: desde el 21/12/2026 alcanza solo) le pide algo a un agente en cualquiera de sus chats, el Escuadrón arma el plan, quien lo pidió lo aprueba, lo
 construyen (de día o a la noche) e Ivan decide en la pizarra (0116, 0117). El permiso, la lista de la oficina y
 la 0119, en test_permiso_pedir.py.
 
@@ -38,12 +38,15 @@ def test_pide_cambios_un_admin_o_quien_tiene_el_permiso():
     assert not agentes.puede_pedir_cambios(None)
     carolina = _usuario(10, "calendario.view", "escuadron.oficina", "escuadron.pedir", nombre="Carolina")
     assert agentes.puede_pedir_cambios(carolina) and not ep.es_admin(carolina)
+    # El permiso alcanza solo, sin la oficina (21/12/2026).
+    sole = _usuario(11, "calendario.view", "escuadron.pedir", nombre="Sole")
+    assert agentes.puede_pedir_cambios(sole) and agentes.instruccion_de_cambios(sole) == agentes.INSTRUCCION_PUEDE_PEDIR
     assert agentes.instruccion_de_cambios(EMI) == agentes.INSTRUCCION_PUEDE_PEDIR
     assert agentes.instruccion_de_cambios(carolina) == agentes.INSTRUCCION_PUEDE_PEDIR
     assert agentes.instruccion_de_cambios(COMUN) == agentes.INSTRUCCION_NO_PUEDE_PEDIR
     # Al que no puede, ni se le ofrece la herramienta: y si igual llegara, no anota nada y dice qué hace falta.
     r = asyncio.run(agentes.pedir_cambio(None, "valentina", COMUN, {"titulo": "Algo", "que_pide": "Algo más"}))
-    assert r == ep.NO_PUEDE_PEDIR and "los da Ivan en Administración" in r
+    assert r == ep.NO_PUEDE_PEDIR and "lo da un admin en Administración" in r
 
 
 def test_el_plan_lo_responde_quien_lo_pidio_o_un_admin_y_solo_con_el_plan_listo():

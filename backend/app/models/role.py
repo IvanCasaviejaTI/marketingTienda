@@ -84,13 +84,14 @@ ALL_PERMISSIONS: dict[str, str] = {
     # Carolina, o Lucía, o Santiago los que hablan con el team; mañana serán
     # otras personas. Esas personas deberán estar registradas, con algún
     # permiso»). Pueden el superadmin, un admin y quien tiene este permiso
-    # y el de la oficina, donde ve y aprueba su plan (revisión del
-    # 21/12/2026; escuadron_pizarra.puede_pedir_cambios; Administración
-    # tilda la oficina sola al tildar este). No es confidencial (no va en
+    # (escuadron_pizarra.puede_pedir_cambios). Desde el 21/12/2026 alcanza
+    # solo (Ivan: «cualquier usuario que tenga el permiso habilitado para
+    # poder pedir cambios dentro de la plataforma»): quien pidió ve y aprueba
+    # su plan en «Tus pedidos», sin la oficina. No es confidencial (no va en
     # SOLO_A_MANO): viene con el rol Admin, que igual puede pedir, así un
     # admin lo puede dar; a los demás se lo tilda Ivan o un admin en
     # Administración. La 0119 se lo dio a los admins que ya estaban.
-    "escuadron.pedir":         "Pedirle cambios al Escuadrón Lechuza (en el chat de cada agente o por mail; va con entrar a la oficina, donde se aprueba el plan): quedan en la pizarra, el Escuadrón arma el plan y lo construye; lo que se publica lo decide Ivan",
+    "escuadron.pedir":         "Pedirle cambios al Escuadrón Lechuza: lo que pida en cualquier chat de un agente o por mail se anota en la pizarra; el Escuadrón lo evalúa, lo planifica y le presenta el plan, que aprueba sin necesitar la oficina; lo que se publica lo decide Ivan",
     # Lo usan las cuentas de agente (la de Valentina, 0112) para avisar desde
     # la nube qué están haciendo. No viene con ningún rol (SOLO_A_MANO).
     "escuadron.contar":        "Avisar qué está haciendo un integrante del Escuadrón Lechuza (cuentas de agente)",
