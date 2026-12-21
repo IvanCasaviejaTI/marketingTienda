@@ -16,6 +16,9 @@
   (0119; los nombres, solo el equipo de Tienda Inglesa). Ver
   app/services/escuadron_pizarra.py.
 - POST /escuadron/{agente}/hablar: se le escribe a uno.
+- POST /escuadron/correo/enviar: el «buzón de salida» del Escuadrón (21/12/2026). Las rutinas (solo la
+  cuenta de agente) le pasan un mail ya armado y sale con el proveedor de la plataforma
+  (app/services/email_service.py, enviar_mail): su dominio de envío venció y su nube no llega a un SMTP.
 
 Quiénes son, qué está haciendo cada uno y cómo se arma cada conversación está
 en app/services/escuadron.py; la oficina, en
@@ -41,9 +44,12 @@ En el log nunca va lo que dijo la persona ni lo que contestó el integrante:
 solo quién y qué tipo de error.
 """
 import asyncio
+import base64
+import binascii
 import contextlib
 import json
 import logging
+import re
 from datetime import datetime
 from typing import Literal
 
@@ -58,9 +64,12 @@ from app.core import externos
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import require_any_permission, require_permission
-from app.core.rate_limit import limiter
+from app.core.rate_limit import ip_de_quien_pide, limiter
+from app.models.audit_log import AuditLog
 from app.models.user import User
-from app.services import escuadron, escuadron_archivo, escuadron_mundo, escuadron_pizarra, guia, ia_cliente
+from app.services import (
+    email_service, escuadron, escuadron_archivo, escuadron_mundo, escuadron_pizarra, guia, ia_cliente,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/escuadron", tags=["escuadron"])
@@ -170,6 +179,27 @@ class RespuestaPorCorreo(BaseModel):
     de: str = Field(..., min_length=3, max_length=255)
     ok: bool
     comentario: str = Field("", max_length=escuadron_pizarra.MAX_RESPUESTA)
+
+
+class AdjuntoDelCorreo(BaseModel):
+    nombre: str = Field(..., min_length=1, max_length=email_service.MAX_NOMBRE_ADJUNTO)
+    # El archivo en base64: el tope de todos juntos (TOPE_ADJUNTOS_BYTES) en base64, con aire.
+    contenido: str = Field(..., min_length=1, max_length=(email_service.TOPE_ADJUNTOS_BYTES * 4) // 3 + 1_000)
+
+
+class CorreoDelEscuadron(BaseModel):
+    """Un mail del Escuadrón, ya armado (21/12/2026). La dirección del remitente no viene: es la de la
+    plataforma; `nombre` es solo el nombre que se ve («Clara · Escuadrón Lechuza»)."""
+    nombre: str | None = Field(None, max_length=email_service.MAX_NOMBRE)
+    para: list[str] = Field(..., min_length=1, max_length=email_service.MAX_DESTINATARIOS)
+    cc: list[str] = Field(default_factory=list, max_length=email_service.MAX_DESTINATARIOS)
+    asunto: str = Field(..., min_length=1, max_length=email_service.MAX_ASUNTO)
+    texto: str = Field(..., min_length=1, max_length=email_service.MAX_TEXTO_BYTES)
+    html: str | None = Field(None, max_length=email_service.MAX_HTML_BYTES)
+    reply_to: list[str] = Field(default_factory=list, max_length=email_service.MAX_RESPONDER_A)
+    # Solo In-Reply-To y References (las del hilo): cualquier otra, 422.
+    cabeceras: dict[str, str] = Field(default_factory=dict, max_length=2)
+    adjuntos: list[AdjuntoDelCorreo] = Field(default_factory=list, max_length=10)
 
 
 class DecisionDeIvan(BaseModel):
@@ -427,6 +457,80 @@ async def responder_el_plan_por_correo(
         raise HTTPException(status_code=404, detail="Eso no está en la pizarra.")
     await db.commit()
     return escuadron_pizarra.como_json(fila, escuadron_archivo.ve_correos(current_user), current_user)
+
+
+SIN_SERVICIO_DE_MAIL = ("La plataforma no tiene un servicio de mail configurado (EMAIL_PROVIDER y los datos de "
+                        "SMTP o de Resend en Render): no se mandó.")
+_UNA_DIRECCION = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+# Lo que pesan los adjuntos en base64 como mucho (el tope, un tercio más, con aire): se mira antes de decodificarlos.
+_TOPE_BASE64 = (email_service.TOPE_ADJUNTOS_BYTES * 4) // 3 + 10_000
+
+
+def _sin_direcciones(texto: str) -> str:
+    return _UNA_DIRECCION.sub("[dirección]", texto or "")
+
+
+@router.post("/correo/enviar")
+@limiter.limit("120/hour")
+async def enviar_correo(
+    request: Request,
+    body: CorreoDelEscuadron,
+    current_user: User = Depends(solo_las_rutinas),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """El «buzón de salida» del Escuadrón (21/12/2026): una rutina pasa el mail ya armado (para, cc, asunto, texto,
+    HTML, responder a, las cabeceras del hilo y los adjuntos en base64) y sale con el proveedor de la plataforma.
+    Sale de la dirección de la plataforma: de la rutina, solo el nombre que se ve. Solo la cuenta de agente.
+
+    Devuelve {"id", "message_id", "proveedor"}: `id` es el que va al archivo del Escuadrón (letras, números y
+    guiones); `message_id`, el Message-ID que se le puso (por SMTP). 503 sin servicio de mail; 422 si el mail no
+    sirve así; 413 si los adjuntos pesan de más; 502 si el proveedor no lo aceptó. En el AuditLog queda cuántos
+    destinatarios y el asunto recortado, sin direcciones."""
+    if not email_service.email_configurado():
+        raise HTTPException(status_code=503, detail=SIN_SERVICIO_DE_MAIL)
+    if sum(len(a.contenido) for a in body.adjuntos) > _TOPE_BASE64:
+        raise HTTPException(status_code=413, detail=(
+            f"Los adjuntos pesan más de {email_service.TOPE_ADJUNTOS_BYTES // 1_000_000} MB entre todos "
+            "(Gmail corta en 25): no se mandó."))
+    adjuntos = []
+    for a in body.adjuntos:
+        try:
+            contenido = base64.b64decode(a.contenido, validate=True)
+        except (binascii.Error, ValueError):
+            raise HTTPException(status_code=422, detail=f"El adjunto «{a.nombre[:80]}» no viene en base64.") from None
+        adjuntos.append(email_service.Adjunto(a.nombre, contenido))
+    try:
+        id_ = await email_service.enviar_mail(
+            body.para, body.asunto, body.texto, body.html, nombre=body.nombre, cc=body.cc,
+            reply_to=body.reply_to, cabeceras=body.cabeceras, adjuntos=adjuntos)
+    except email_service.AdjuntosMuyPesados as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from None
+    except email_service.MailInvalido as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except Exception as exc:  # noqa: BLE001  (SMTP, Resend o SendGrid: cualquiera es «no salió»)
+        if str(exc) == email_service.SIN_PROVEEDOR:
+            raise HTTPException(status_code=503, detail=SIN_SERVICIO_DE_MAIL) from None
+        logger.warning("escuadron: el mail del Escuadrón no salió (%s)", type(exc).__name__)
+        raise HTTPException(status_code=502, detail=(
+            f"El servicio de mail no lo aceptó ({type(exc).__name__}): "
+            f"{_sin_direcciones(str(exc))[:300]}. No se mandó.")) from None
+    cual = email_service.proveedor()
+    id_archivo = email_service.id_para_el_archivo(id_)
+    # El mail ya salió: si el registro falla, se avisa en el log y se contesta igual (si no, la rutina lo
+    # mandaría de nuevo).
+    try:
+        db.add(AuditLog(
+            user_id=current_user.id, action="escuadron.correo.enviado", resource="correo",
+            resource_id=id_archivo[:255] or None, ip_address=(ip_de_quien_pide(request) or "")[:45] or None,
+            details={"destinatarios": len({d.strip().lower() for d in body.para + body.cc}),
+                     "asunto": _sin_direcciones(body.asunto)[:80], "adjuntos": len(adjuntos), "proveedor": cual},
+        ))
+        await db.commit()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("escuadron: el mail salió, pero no quedó en el AuditLog (%s)", type(exc).__name__)
+        with contextlib.suppress(Exception):
+            await db.rollback()
+    return {"id": id_archivo, "message_id": id_ if id_.startswith("<") else None, "proveedor": cual}
 
 
 @router.get("/archivo")

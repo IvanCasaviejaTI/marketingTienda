@@ -299,18 +299,20 @@ class Settings(BaseSettings):
     SFMC_SUBDOMAIN: str = ""
     SFMC_ACCOUNT_ID: str = ""
 
-    # Mails (hoy: recuperar la contraseña). Ver app/services/email_service.py
+    # Mails (recuperar la contraseña, los avisos y los del Escuadrón, que pasan
+    # por POST /escuadron/correo/enviar). Ver app/services/email_service.py
     # y docs/AZURE.md, "Mails". EMAIL_PROVIDER: "resend", "smtp", "sendgrid" o vacío
     # (Resend si hay clave; si no SMTP si hay SMTP_HOST; si no SendGrid).
     EMAIL_PROVIDER: str = ""
     # Cuántos proxies propios agregan su eslabón al final de X-Forwarded-For
     # (ver app/core/rate_limit.py::ip_de_la_cadena). 0 = el primero, como antes.
     PROXY_SALTOS_DE_CONFIANZA: int = 0
-    # Resend (API web, la que usa Tuki): la recomendada en Render gratis, que
-    # no deja salir SMTP. Remitente de un dominio verificado en Resend.
+    # Resend (API web, la que usa Tuki). Remitente de un dominio verificado en Resend.
     RESEND_API_KEY: str = ""
-    # SMTP: Zoho Mail (smtppro.zoho.com, 465 con "ssl"), Azure Communication
-    # Services Email o Microsoft 365.
+    # SMTP: Gmail (smtp.gmail.com, 587 con "starttls" y una contraseña de
+    # aplicación; desde el 21/12/2026), Zoho Mail (smtppro.zoho.com, 465 con
+    # "ssl"), Azure Communication Services Email o Microsoft 365. El plan pago
+    # de Render deja salir SMTP.
     # SMTP_SEGURIDAD: "starttls" (puerto 587), "ssl" (465) o "ninguna".
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
