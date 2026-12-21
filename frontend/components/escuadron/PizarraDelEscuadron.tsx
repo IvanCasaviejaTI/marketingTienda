@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, CheckCircle2, ChevronDown, ChevronUp, CircleDashed, ClipboardList, ExternalLink, FlaskConical, Hammer, Handshake, Inbox, Map as MapaIcono, Presentation, Rocket, ThumbsUp, Timer, UserCheck, X } from 'lucide-react'
+import { Ban, CheckCircle2, ChevronDown, ChevronUp, CircleDashed, ClipboardList, ExternalLink, FlaskConical, Hammer, Handshake, Inbox, Loader2, Map as MapaIcono, Presentation, Rocket, ThumbsUp, Timer, UserCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { escuadronApi, type DecisionDeIvan, type EnLaPizarra, type EstadoEnLaPizarra, type LaPizarra } from '@/lib/api'
 import { fechaCorta } from '@/lib/escuadron/archivo'
-import { cajaDeDecision, queSigue, separarLoConstruye, sinRenglonesEnBlanco, type ClaveDeQueSigue, type QueSigue } from '@/lib/escuadron/pizarra'
+import { cajaDeDecision, decisionDemorada, hayDecisionPendiente, queSigue, separarLoConstruye, sinRenglonesEnBlanco, type ClaveDeQueSigue, type QueSigue } from '@/lib/escuadron/pizarra'
 import { extractErrorDetail } from '@/lib/errors'
 
 const CHIP: Record<EstadoEnLaPizarra, string> = {
@@ -64,6 +64,15 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
     no: t('escuadron.no', 'No'),
   }[d])
 
+  // Lo que se está haciendo con la decisión de Ivan: lo hace solo el publicador, cada 5 minutos (Ivan, 21/12/2026:
+  // «doy OK a producción, confirmo y no se hace nada»). Si tarda más de lo normal, se dice (decisionDemorada).
+  const enCamino = (d: DecisionDeIvan) => ({
+    a_pruebas: t('escuadron.enCaminoPruebas', 'Subiendo a pruebas… se sube solo en unos 5 minutos.'),
+    a_produccion: t('escuadron.enCaminoProduccion', 'Publicando… se publica solo en unos 5 minutos, si las pruebas están en verde.'),
+    no: t('escuadron.enCaminoNo', 'Descartando… se cierra solo en unos 5 minutos.'),
+  }[d])
+  const demorada = () => t('escuadron.decisionDemorada', 'Está tardando más de lo normal (por ejemplo, las pruebas del cambio siguen corriendo). Si no se puede, acá se cuenta por qué.')
+
   const queHace = (d: DecisionDeIvan) => ({
     a_pruebas: t('escuadron.aPruebasQueHace', 'Lo suben al entorno de pruebas para que lo mires antes. Después decidís A producción o No.'),
     a_produccion: t('escuadron.aProduccionQueHace', 'Se publica en la plataforma para todos, si las pruebas están en verde.'),
@@ -85,13 +94,15 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
       loConstruyeAparte: () => t('escuadron.sigueLoConstruyeAparte', 'Lo construye {{quien}}, por etapas. Cuando esté listo, acá aparecen los botones para que Ivan decida si va a pruebas, a producción o no.', { quien: q.quien }),
       decidiVos: () => t('escuadron.sigueDecidiVos', 'Está listo y espera tu decisión. Decidí acá abajo si va a pruebas, a producción o no.'),
       decideIvan: () => t('escuadron.sigueDecideIvan', 'Está listo. Ivan decide si se publica.'),
-      decisionPendiente: () => t('escuadron.decisionPendiente', 'Ivan decidió «{{decision}}»: el Escuadrón lo está haciendo.', { decision: q.decision ? decisionDicha(q.decision) : '' }),
+      decisionPendiente: () => `${t('escuadron.ivanDecidio', 'Ivan decidió «{{decision}}».', { decision: q.decision ? decisionDicha(q.decision) : '' })} ${
+        q.demorada || !q.decision ? demorada() : enCamino(q.decision)}`,
       publicado: () => t('escuadron.siguePublicado', 'Ya está publicado en la plataforma.'),
       descartado: () => t('escuadron.sigueDescartado', 'Quedó descartado: no se publica.'),
       simpleAnotado: () => t('escuadron.sigueSimpleAnotado', 'Está anotado para más adelante.'),
       simpleEnCurso: () => t('escuadron.sigueSimpleEnCurso', 'Se está haciendo ahora.'),
       simpleHecho: () => t('escuadron.sigueSimpleHecho', 'Ya está hecho.'),
       simpleDescartado: () => t('escuadron.sigueSimpleDescartado', 'Quedó descartado.'),
+      sinNovedades: () => t('escuadron.sigueSinNovedades', 'Sin novedades desde el {{fecha}}.', { fecha: q.desde ?? '' }),
     }
     return frases[q.clave]()
   }
@@ -105,7 +116,7 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
         setEligiendo(null)
         // La confirmación queda en la tarjeta («Decidiste…», cajaDeDecision); el aviso de arriba, por si no se ve.
         setCambiandoDecision(null)
-        setAviso(t('escuadron.decisionAnotada', 'Listo: el Escuadrón lo hace en unos minutos (de lunes a viernes, de 8 a 18) y te avisa en la campanita.'))
+        setAviso(t('escuadron.decisionAnotada', 'Listo: se hace solo en unos 5 minutos y te avisa en la campanita. La pizarra se actualiza sola.'))
       })
       .catch(e => setAviso(extractErrorDetail(e, t('escuadron.decisionNoSePudo', 'No pude guardar tu decisión. Probá de nuevo.'))))
       .finally(() => setDecidiendo(null))
@@ -142,6 +153,19 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
     return () => { vale = false }
   }, [t])
 
+  // Mientras una decisión de Ivan está sin hacer, la pizarra se vuelve a leer cada 30 segundos: así la tarjeta pasa sola
+  // a «hecho» (o vuelven los botones, con el porqué) apenas el publicador la marca, sin recargar la página.
+  const esperandoAlPublicador = hayDecisionPendiente(pizarra?.pedido)
+  useEffect(() => {
+    if (!esperandoAlPublicador) return
+    let vale = true
+    const cada = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      escuadronApi.pizarra().then(({ data }) => { if (vale) setPizarra(data) }).catch(() => { /* la próxima vez */ })
+    }, 30_000)
+    return () => { vale = false; window.clearInterval(cada) }
+  }, [esperandoAlPublicador])
+
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') onCerrar() }
     window.addEventListener('keydown', alTeclear)
@@ -177,6 +201,9 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
             const IconoEstado = ICONO[c.estado] ?? CircleDashed
             // Qué sigue, con lo que pasó con la decisión de Ivan (cuando ya se hizo).
             const sigue = queSigue(c)
+            const caja = cajaDeDecision(c, eligiendo?.id === c.id, cambiandoDecision === c.id)
+            // Si la caja «Tu decisión» ya dice qué se está haciendo, «Qué sigue» no lo repite.
+            const sigueRepite = c.puede_decidir && caja === 'decidida' && sigue?.clave === 'decisionPendiente'
             // El renglón técnico `lo_construye: Claude con Ivan` no se lee como texto: va como etiqueta y el plan, sin él.
             const { plan, loConstruye } = separarLoConstruye(c.plan)
             // Si no se sabe qué sigue (un estado nuevo), la nota igual se ve, como antes.
@@ -199,7 +226,7 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
                     <span className="min-w-0 truncate">{t('escuadron.loConstruye', 'Lo construye {{quien}}', { quien: loConstruye })}</span>
                   </p>
                 )}
-                {sigue ? (
+                {sigue && !sigueRepite ? (
                   <div className={`mt-2 rounded-lg px-2.5 py-2 ring-1 ring-inset ${sigue.teToca ? SIGUE_TE_TOCA : SIGUE}`}>
                     <p className="text-[11px] font-semibold">{sigue.termino ? t('escuadron.quePaso', 'Qué pasó') : t('escuadron.queSigue', 'Qué sigue')}</p>
                     <p className={`mt-0.5 break-words text-xs leading-relaxed ${sigue.teToca ? 'font-semibold' : ''}`}>
@@ -242,13 +269,16 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
                 {c.puede_decidir && (
                   <div className="mt-2 rounded-lg border border-violet-200 bg-violet-50/70 px-2.5 py-2 dark:border-violet-900 dark:bg-violet-950/30">
                     <p className="text-[11px] font-semibold text-violet-900 dark:text-violet-200">{t('escuadron.tuDecision', 'Tu decisión')}</p>
-                    {cajaDeDecision(c, eligiendo?.id === c.id, cambiandoDecision === c.id) === 'decidida' && c.decision ? (
+                    {caja === 'decidida' && c.decision ? (
                       <div className="mt-1.5 space-y-1.5" role="status">
                         <p className="flex items-start gap-1.5 text-xs text-slate-800 dark:text-slate-100">
-                          <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                          {decisionDemorada(c, new Date())
+                            ? <Timer size={14} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+                            : <Loader2 size={14} className="mt-0.5 shrink-0 animate-spin text-violet-700 motion-reduce:animate-none dark:text-violet-300" aria-hidden />}
                           <span>
                             <strong>{t('escuadron.decidiste', 'Decidiste «{{decision}}».', { decision: decisionDicha(c.decision) })}</strong>{' '}
-                            {t('escuadron.seEstaHaciendo', 'Se está haciendo: el Escuadrón lo hace en unos minutos (de lunes a viernes, de 8 a 18) y te avisa en la campanita.')}
+                            {decisionDemorada(c, new Date()) ? demorada() : enCamino(c.decision)}{' '}
+                            {t('escuadron.teAvisa', 'Te avisa en la campanita.')}
                           </span>
                         </p>
                         <button type="button" onClick={() => setCambiandoDecision(c.id)}
