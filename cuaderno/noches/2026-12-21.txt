@@ -1,3 +1,5 @@
 empezo=2026-12-21T05:00Z
-latido=2026-12-21T05:00Z
-trabajado_min=0
+latido=2026-12-21T05:05Z
+trabajado_min=15
+quien=sofia
+haciendo=Recorriendo la plataforma: el ciclo con la agencia y la zona del lunes
