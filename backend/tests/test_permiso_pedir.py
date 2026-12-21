@@ -735,6 +735,12 @@ def test_quien_pide_sin_la_oficina_ve_y_aprueba_solo_sus_pedidos(monkeypatch):
         assert {f["id"] for f in r.json()["pedido"]} == {n, m} and r.json()["plan"] == []
         suyo = next(f for f in r.json()["pedido"] if f["id"] == n)
         assert suyo["puede_responder"] and suyo["plan"] == plan and not suyo["puede_decidir"]
+        # Con la vista de la pantalla (la pizarra abierta), también solo lo suyo; la biblioteca es de la oficina.
+        r = await sole.get("/escuadron/pizarra", params={"vista": "abierta"})
+        assert r.status_code == 200, r.text
+        assert {f["id"] for f in r.json()["pedido"]} == {n, m} and r.json()["plan"] == []
+        assert r.json()["terminados"] == 0 and r.json()["recien_terminados"] == []
+        assert (await sole.get("/escuadron/pizarra/terminados")).status_code == 403
         # Lo de los demás ni lo responde (ni se sabe que existe); a la oficina y a su lista no entra.
         assert (await sole.post(f"/escuadron/pizarra/{ajeno}/respuesta", json={"ok": True})).status_code == 404
         assert (await sole.get("/escuadron")).status_code == 403
@@ -756,6 +762,15 @@ def test_quien_pide_sin_la_oficina_ve_y_aprueba_solo_sus_pedidos(monkeypatch):
         assert (await ivan.post(url, json={"decision": "a_produccion"})).status_code == 200
         mio = next(f for f in (await sole.get("/escuadron/pizarra")).json()["pedido"] if f["id"] == n)
         assert mio["decision"] == "a_produccion" and mio["decision_pendiente"] and not mio["puede_decidir"]
+
+        # Uno de los suyos termina (lo descartan): sale de la vista abierta, contado entre sus terminados, y en «Tus
+        # pedidos» (sin `vista`) lo sigue viendo, porque no tiene la biblioteca. Lo terminado de otros no se cuenta.
+        r = await agente.patch(f"/escuadron/pizarra/{m}", json={"estado": "descartado"})
+        assert r.status_code == 200, r.text
+        abierta = (await sole.get("/escuadron/pizarra", params={"vista": "abierta"})).json()
+        assert [f["id"] for f in abierta["pedido"]] == [n] and abierta["terminados"] == 1
+        assert abierta["recien_terminados"] == [{"id": m, "estado": "descartado"}]
+        assert {f["id"] for f in (await sole.get("/escuadron/pizarra")).json()["pedido"]} == {n, m}
 
         # Quien no puede pedir ni entra a la oficina: nada.
         assert (await comun.get("/escuadron/pizarra")).status_code == 403

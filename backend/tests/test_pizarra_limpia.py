@@ -87,12 +87,12 @@ def _app(monkeypatch, usuario):
     async def base():
         yield SimpleNamespace()
 
-    async def leer(_db, ve, _usuario):
-        llamadas.append(("leer", ve))
+    async def leer(_db, ve, _usuario, solo_de=None):
+        llamadas.append(("leer", ve, solo_de))
         return {"pedido": [], "plan": []}
 
-    async def leer_abierta(_db, ve, _usuario):
-        llamadas.append(("leer_abierta", ve))
+    async def leer_abierta(_db, ve, _usuario, solo_de=None):
+        llamadas.append(("leer_abierta", ve, solo_de))
         return {"pedido": [], "plan": [], "terminados": 3, "recien_terminados": []}
 
     async def terminados(_db, ve, _usuario, **kw):
@@ -120,15 +120,31 @@ def test_sin_vista_la_pizarra_trae_todo_como_siempre(monkeypatch):
     c, pre, llamadas = _app(monkeypatch, _usuario("escuadron.contar"))
     assert c.get(f"{pre}/pizarra").status_code == 200
     assert c.get(f"{pre}/pizarra", params={"vista": "todo"}).status_code == 200
-    assert llamadas == [("leer", True), ("leer", True)]
+    assert llamadas == [("leer", True, None), ("leer", True, None)]
 
 
 def test_la_pantalla_pide_solo_lo_abierto(monkeypatch):
     c, pre, llamadas = _app(monkeypatch, _usuario("escuadron.oficina"))
     r = c.get(f"{pre}/pizarra", params={"vista": "abierta"})
     assert r.status_code == 200 and r.json()["terminados"] == 3
-    assert llamadas == [("leer_abierta", True)]
+    assert llamadas == [("leer_abierta", True, None)]
     assert c.get(f"{pre}/pizarra", params={"vista": "cualquiera"}).status_code == 422
+
+
+def test_sin_la_oficina_la_vista_abierta_tambien_trae_solo_lo_suyo(monkeypatch):
+    """La pizarra abierta y «Tus pedidos» (el permiso de pedir alcanza solo), juntas: quien puede pedir cambios y no
+    entra a la oficina recibe solo sus pedidos con `vista=abierta` también, no la pizarra de todos. Lo terminado de
+    la biblioteca sigue siendo de la oficina: en «Tus pedidos» viene con sus pedidos (sin `vista`)."""
+    c, pre, llamadas = _app(monkeypatch, _usuario("calendario.view", "escuadron.pedir"))
+    assert c.get(f"{pre}/pizarra", params={"vista": "abierta"}).status_code == 200
+    assert c.get(f"{pre}/pizarra", params={"mios": "true"}).status_code == 200
+    assert llamadas == [("leer_abierta", True, 165), ("leer", True, 165)]
+    assert c.get(f"{pre}/pizarra/terminados").status_code == 403
+    # La oficina ve todo; con «mios», solo lo suyo, con la vista abierta o sin ella.
+    c, pre, llamadas = _app(monkeypatch, _usuario("escuadron.oficina"))
+    for params in ({"vista": "abierta"}, {"vista": "abierta", "mios": "true"}, {"mios": "true"}):
+        assert c.get(f"{pre}/pizarra", params=params).status_code == 200
+    assert llamadas == [("leer_abierta", True, None), ("leer_abierta", True, 165), ("leer", True, 165)]
 
 
 def test_lo_terminado_lo_lee_quien_lee_la_pizarra(monkeypatch):
