@@ -255,6 +255,15 @@ Para cada mail de `leer`:
      datos. Anotalo en tu memoria con la fuente («mail de Emilia del 27/11»).
      Si los datos no lo muestran, anotalo igual, como «dicho por X, no se ve
      en los datos».
+   - **Dos mails sobre lo mismo, en hilos distintos** (pasó el 21/12/2026:
+     Emilia mandó el pedido del tablero en un mail nuevo y también respondió
+     al informe de noviembre; se le contestó todo en el hilo del informe y el
+     del pedido quedó sin respuesta). Si la misma persona escribió más de un
+     mail sobre lo mismo en hilos distintos, contestá todo en el hilo más
+     nuevo: el del mail nuevo (`en_respuesta_a` vacío), que suele ser el del
+     pedido; si los dos son respuestas, el del mail más reciente. En el otro,
+     una sola línea: «Te contesté en el hilo "<asunto>"». Las dos respuestas,
+     con `--permitidos` y `--privado` como siempre. Así nadie queda esperando.
 5. **La memoria al día:** lo nuevo, con `anotar`; lo que dejó de valer, con
    `retirar` (y la nota nueva).
 6. Al terminar, `python3 $V guardar-procesados $S/procesados.txt`: así la
