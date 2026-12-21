@@ -13,7 +13,8 @@ el estado. Las credenciales las pone la rutina, no van en el repo.
     python3 pedidos.py estado 12 en_curso              # lo construye la noche
     python3 pedidos.py estado 12 para_ivan --pr https://github.com/IvanCasaviejaTI/marketingTienda/pull/210
     python3 pedidos.py estado 12 hecho                 # (o descartado)
-    python3 pedidos.py decisiones                     # lo que Ivan decidió en la pizarra y falta hacer (JSON)
+    python3 pedidos.py decisiones                     # lo que Ivan decidió en la pizarra y falta hacer (JSON); lo
+                                                      # hace solo el publicador cada 5 minutos (.github/scripts/publicar_decisiones.py)
     python3 pedidos.py contar sofia "Armando el plan del pedido #12" --minutos 30   # que se vea en la oficina
     python3 pedidos.py decidido 12 --resultado hecha --estado hecho --nota "Publicado: ya está en la plataforma."
     python3 pedidos.py decidido 12 --resultado no_se_pudo --nota "No se publicó: hay pruebas en rojo."
@@ -104,6 +105,24 @@ def _titulo(pedido_id: int) -> str:
     return ""
 
 
+def decisiones_pendientes() -> list[dict]:
+    """Lo que Ivan decidió con su botón (0117) y todavía no se hizo. Solo él puede decidir: la plataforma no deja
+    a nadie más (ni a las cuentas de los agentes). Lo usan `decisiones` y el publicador
+    (.github/scripts/publicar_decisiones.py)."""
+    return [{k: x.get(k) for k in ("id", "titulo", "pr", "decision", "decision_at")}
+            for x in _pedir("GET", "/escuadron/pizarra").get("pedido", [])
+            if x.get("es_pedido_de_cambio") and x.get("estado") == "para_ivan" and x.get("decision_pendiente")]
+
+
+def marcar_decidido(pedido_id: int, resultado: str, nota: str, estado: str | None = None) -> dict:
+    """Cuenta qué pasó con la decisión de Ivan: «hecha» (y el estado que sigue) o «no_se_pudo» (la decisión se
+    borra y vuelven los botones, con el porqué). A Ivan le llega a la campanita."""
+    cuerpo = {"decision_resultado": resultado, "decision_nota": nota.strip()[:300]}
+    if estado:
+        cuerpo["estado"] = estado
+    return _pedir("PATCH", f"/escuadron/pizarra/{pedido_id}", cuerpo)
+
+
 def _json(ruta: str, obligatorios: tuple[str, ...]) -> dict:
     """Lo que sale de un mail, desde un archivo JSON (nunca pegado en el comando)."""
     try:
@@ -153,17 +172,9 @@ def main(argv: list[str]) -> None:
                                        "llego_por_correo", "correo_id", "correo_casilla")})
         print(json.dumps(por_estado, ensure_ascii=False, indent=1))
     elif args.orden == "decisiones":
-        # Lo que Ivan decidió con su botón (0117) y todavía no se hizo. Solo él puede decidir: la
-        # plataforma no deja a nadie más (ni a las cuentas de los agentes).
-        pendientes = [{k: x.get(k) for k in ("id", "titulo", "pr", "decision", "decision_at")}
-                      for x in _pedir("GET", "/escuadron/pizarra").get("pedido", [])
-                      if x.get("es_pedido_de_cambio") and x.get("estado") == "para_ivan" and x.get("decision_pendiente")]
-        print(json.dumps(pendientes, ensure_ascii=False, indent=1))
+        print(json.dumps(decisiones_pendientes(), ensure_ascii=False, indent=1))
     elif args.orden == "decidido":
-        cuerpo = {"decision_resultado": args.resultado, "decision_nota": args.nota.strip()[:300]}
-        if args.estado:
-            cuerpo["estado"] = args.estado
-        r = _pedir("PATCH", f"/escuadron/pizarra/{args.id}", cuerpo)
+        r = marcar_decidido(args.id, args.resultado, args.nota, args.estado)
         print(f"Pedido {r.get('id')}: {r.get('estado')} · {r.get('decision_nota')}")
     elif args.orden == "contar":
         print("Contado en la oficina." if contar(args.agente, args.que_hace, args.minutos, args.estado)

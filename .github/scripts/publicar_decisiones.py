@@ -1,0 +1,625 @@
+#!/usr/bin/env python3
+"""El publicador: hace lo que Ivan decidió en la pizarra de la oficina (21/12/2026).
+
+Ivan (21/12/2026): «doy OK a producción, confirmo y no se hace nada… vuelve el mismo botón». Hasta hoy la
+decisión (A pruebas, A producción o No) solo se guardaba y la hacía la rutina de los pedidos, una vez por hora y
+solo de día. Ahora la hace este script cada 5 minutos (.github/workflows/publicar-decisiones.yml), con el
+GITHUB_TOKEN del workflow y la cuenta de agente de la plataforma (VIP_API, VIP_EMAIL, VIP_CLAVE). Las reglas son
+las del paso 6 del skill pedidos-de-cambios:
+
+- **A producción**: el PR abierto, con las pruebas en verde y sin choques con main, se publica (`gh pr merge
+  --rebase`). Si es borrador, lo pasa a listo y sigue. Si las pruebas siguen corriendo, espera a la próxima vuelta
+  (hasta 40 minutos). Si están en rojo, choca con main o cambia los workflows, no lo publica y lo cuenta.
+- **A pruebas**: le pone la etiqueta `a-pruebas`, lanza «Armar pruebas» (lo que hace el GITHUB_TOKEN no dispara
+  otros workflows) y espera a que entre a la rama `pruebas`.
+- **No**: le saca la etiqueta, cierra el PR con un comentario y lo marca descartado.
+
+Después cuenta qué pasó con `decidido` (pedidos.py): a Ivan le llega a la campanita y la tarjeta cambia sola.
+
+**A nombre de Ivan.** Vercel publica la web solo si el commit que queda arriba de main es de la cuenta de Ivan
+(desde el 14/12/2026; el skill lo resolvía con `--author-email`). El GITHUB_TOKEN no puede firmar a nombre de
+otro, pero «rebase» conserva el autor de cada commit. Si el último commit del PR no es de Ivan (los que arman
+las rutinas son de Claude) o el PR trae merges, antes de publicarlo lo junta en un solo commit con el mismo
+contenido exacto (el mismo árbol que pasó las pruebas) a nombre de AUTOR_PUBLICA, como hacía el squash del
+skill, y publica ese.
+
+Sin dependencias: solo la biblioteca estándar y `gh`. Nunca imprime los secretos.
+
+    GITHUB_REPOSITORY=IvanCasaviejaTI/marketingTienda GH_TOKEN=... VIP_API=... VIP_EMAIL=... VIP_CLAVE=... \\
+      AUTOR_PUBLICA=... python3 .github/scripts/publicar_decisiones.py [--en-seco]
+
+`--en-seco` mira todo y dice qué haría, sin tocar GitHub ni la pizarra.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import quote
+
+RAIZ = Path(__file__).resolve().parents[2]
+PEDIDOS = RAIZ / ".claude" / "skills" / "pedidos-de-cambios" / "scripts" / "pedidos.py"
+
+# Los checks de «Armar pruebas» (armar, soltar) y del aviso por GitHub (avisar, cerrar) no prueban el PR.
+NO_SON_PRUEBAS = {"armar", "soltar", "avisar", "cerrar"}
+ETIQUETA = "a-pruebas"
+# Cuánto se espera a que terminen las pruebas (o el armado de pruebas) antes de decir que no se pudo.
+PACIENCIA_MIN = 40
+# Dentro de una vuelta, cuánto se espera a que el PR entre a la rama pruebas.
+ESPERA_PRUEBAS_S = 240
+CADA_S = 15
+
+NOTA_PUBLICADO = "Publicado: ya está en la plataforma (Render y Vercel tardan unos minutos)."
+NOTA_YA_PUBLICADO = "Ya estaba publicado."
+NOTA_EN_PRUEBAS = ("Está en el entorno de pruebas: https://core-tienda-pruebas.vercel.app (Render y Vercel tardan "
+                   "unos minutos más). Después decidí A producción o No.")
+NOTA_DESCARTADO = "Descartado: no se publica."
+COMENTARIO_NO = ("Ivan dijo **No** en la pizarra de la oficina: este cambio no se publica. La rama queda, así se sabe "
+                 "que ya se propuso.")
+
+
+# ---------------------------------------------------------------------------
+# Lo que pasó con cada decisión
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Hecha:
+    nota: str
+    estado: str | None = None  # «hecho» o «descartado»; None: sigue para Ivan (A pruebas)
+
+
+@dataclass
+class NoSePudo:
+    nota: str
+
+
+@dataclass
+class Esperar:
+    """Todavía no: queda para la próxima vuelta (no se marca nada). Pasados PACIENCIA_MIN desde que Ivan decidió, se
+    cuenta como «no se pudo» con el motivo (así nada queda «Publicando…» para siempre), salvo que Ivan haya cambiado
+    la decisión: esa ya no es la suya (`sin_plazo`)."""
+    motivo: str
+    sin_plazo: bool = False
+
+
+class ErrorDeGitHub(Exception):
+    pass
+
+
+class EnSeco(Exception):
+    """En seco: acá tocaría GitHub (o la pizarra), y no lo hace."""
+
+
+# ---------------------------------------------------------------------------
+# La pizarra (con pedidos.py)
+# ---------------------------------------------------------------------------
+
+def _cargar_pedidos():
+    # Un VIP_API vacío (el secreto sin cargar) no pisa la dirección de siempre.
+    if not os.environ.get("VIP_API", "").strip():
+        os.environ.pop("VIP_API", None)
+    spec = importlib.util.spec_from_file_location("pedidos", PEDIDOS)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+class Plataforma:
+    """La pizarra de la oficina, con la cuenta de agente: las decisiones pendientes y contar qué pasó."""
+
+    def __init__(self, pedidos=None, seco: bool = False):
+        self.p = pedidos or _cargar_pedidos()
+        self.seco = seco
+        self.p._entrar()
+
+    def decisiones(self) -> list[dict]:
+        return self.p.decisiones_pendientes()
+
+    def sigue_pendiente(self, dec: dict) -> bool:
+        """Justo antes de tocar GitHub: que Ivan no la haya cambiado («Cambiar mi decisión») en el medio."""
+        return any(x.get("id") == dec.get("id") and x.get("decision") == dec.get("decision")
+                   and x.get("decision_at") == dec.get("decision_at") for x in self.decisiones())
+
+    def decidido(self, pedido_id: int, resultado: str, nota: str, estado: str | None = None) -> None:
+        if self.seco:
+            raise EnSeco(f"marcaría el pedido #{pedido_id} como {resultado}: {nota}")
+        self.p.marcar_decidido(pedido_id, resultado, nota, estado)
+
+
+# ---------------------------------------------------------------------------
+# GitHub (con gh y el GITHUB_TOKEN)
+# ---------------------------------------------------------------------------
+
+def _correr_gh(args: list[str], entrada: str | None = None) -> tuple[int, str, str]:
+    # gh habla UTF-8: así también en una PC con Windows (si no, los títulos llegan con «Ã³»).
+    r = subprocess.run(["gh", *args], input=entrada, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=180)
+    return r.returncode, r.stdout, r.stderr
+
+
+def _valores_json(texto: str) -> list:
+    """Los valores JSON de una salida de gh: uno solo, o uno por página (con --paginate)."""
+    texto = texto.strip()
+    valores, i, dec = [], 0, json.JSONDecoder()
+    while i < len(texto):
+        valor, fin = dec.raw_decode(texto, i)
+        valores.append(valor)
+        i = fin
+        while i < len(texto) and texto[i].isspace():
+            i += 1
+    return valores
+
+
+class GitHub:
+    def __init__(self, repo: str, correr=None, seco: bool = False):
+        self.repo = repo
+        self.correr = correr or _correr_gh
+        self.seco = seco
+
+    def _gh(self, *args: str, entrada: str | None = None) -> str:
+        codigo, salida, error = self.correr(list(args), entrada)
+        if codigo != 0:
+            raise ErrorDeGitHub(" ".join((error or salida or f"gh salió con {codigo}").split())[:200])
+        return salida
+
+    def _cambia(self, que: str, *args: str, entrada: str | None = None) -> str:
+        """Lo que cambia algo en GitHub: en seco, no se hace."""
+        if self.seco:
+            raise EnSeco(que)
+        return self._gh(*args, entrada=entrada)
+
+    # Lo que se mira
+    def pr(self, n: int) -> dict:
+        return json.loads(self._gh("pr", "view", str(n), "--repo", self.repo, "--json",
+                                   "state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,"
+                                   "isCrossRepository,statusCheckRollup,labels,title"))
+
+    def archivos(self, n: int) -> list[str]:
+        salida = self._gh("api", f"repos/{self.repo}/pulls/{n}/files", "--paginate", "--jq", ".[].filename")
+        return [x for x in salida.splitlines() if x.strip()]
+
+    def commits(self, n: int) -> list[dict]:
+        salida = self._gh("api", f"repos/{self.repo}/pulls/{n}/commits", "--paginate", "--jq",
+                          "[.[] | {sha, padres: [.parents[].sha], email: .commit.author.email, "
+                          "nombre: .commit.author.name, login: (.author.login // \"\"), mensaje: .commit.message}]")
+        commits: list[dict] = []
+        for pagina in _valores_json(salida):
+            commits.extend(pagina if isinstance(pagina, list) else [pagina])
+        return commits
+
+    def esta_en_pruebas(self, sha: str) -> bool:
+        """Si la rama pruebas ya tiene ese commit («ahead» o «identical»)."""
+        try:
+            estado = self._gh("api", f"repos/{self.repo}/compare/{sha}...pruebas", "--jq", ".status").strip()
+        except ErrorDeGitHub:
+            return False
+        return estado in ("ahead", "identical")
+
+    def armados_de_pruebas(self) -> list[dict]:
+        return json.loads(self._gh("run", "list", "--repo", self.repo, "--workflow", "armar-pruebas.yml",
+                                   "--limit", "5", "--json", "status,conclusion,createdAt") or "[]")
+
+    def base_comun(self, sha: str) -> str:
+        return self._gh("api", f"repos/{self.repo}/compare/main...{sha}", "--jq", ".merge_base_commit.sha").strip()
+
+    def arbol(self, sha: str) -> str:
+        return self._gh("api", f"repos/{self.repo}/git/commits/{sha}", "--jq", ".tree.sha").strip()
+
+    def rama_apunta_a(self, rama: str) -> str:
+        return self._gh("api", f"repos/{self.repo}/git/ref/heads/{quote(rama, safe='/')}", "--jq", ".object.sha").strip()
+
+    # Lo que cambia algo
+    def listo(self, n: int) -> None:
+        self._cambia(f"pasaría el PR #{n} de borrador a listo", "pr", "ready", str(n), "--repo", self.repo)
+
+    def etiquetar(self, n: int) -> None:
+        self._cambia("crearía la etiqueta a-pruebas", "label", "create", ETIQUETA, "--repo", self.repo, "--force",
+                     "--color", "f9d65c", "--description", "Ivan lo mandó al entorno de pruebas")
+        self._cambia(f"le pondría la etiqueta a-pruebas al PR #{n}", "pr", "edit", str(n), "--repo", self.repo,
+                     "--add-label", ETIQUETA)
+
+    def desetiquetar(self, n: int) -> None:
+        self._cambia(f"le sacaría la etiqueta a-pruebas al PR #{n}", "pr", "edit", str(n), "--repo", self.repo,
+                     "--remove-label", ETIQUETA)
+
+    def cerrar(self, n: int) -> None:
+        self._cambia(f"cerraría el PR #{n}", "pr", "close", str(n), "--repo", self.repo, "--comment", COMENTARIO_NO)
+
+    def armar_pruebas(self) -> None:
+        self._cambia("lanzaría «Armar pruebas»", "workflow", "run", "armar-pruebas.yml", "--repo", self.repo,
+                     "--ref", "main")
+
+    def crear_commit(self, arbol: str, padre: str, mensaje: str, nombre: str, email: str) -> str:
+        cuerpo = json.dumps({"message": mensaje, "tree": arbol, "parents": [padre],
+                             "author": {"name": nombre, "email": email}})
+        return self._cambia("juntaría el PR en un commit a nombre de Ivan", "api", "-X", "POST",
+                            f"repos/{self.repo}/git/commits", "--input", "-", "--jq", ".sha", entrada=cuerpo).strip()
+
+    def mover_rama(self, rama: str, sha: str) -> None:
+        self._cambia(f"movería la rama {rama}", "api", "-X", "PATCH",
+                     f"repos/{self.repo}/git/refs/heads/{quote(rama, safe='/')}", "-f", f"sha={sha}", "-F", "force=true")
+
+    def mergear(self, n: int, sha: str) -> None:
+        self._cambia(f"publicaría el PR #{n}", "pr", "merge", str(n), "--repo", self.repo, "--rebase",
+                     "--match-head-commit", sha)
+
+
+# ---------------------------------------------------------------------------
+# Las reglas (puras)
+# ---------------------------------------------------------------------------
+
+def numero_de_pr(url: str | None, repo: str) -> int | None:
+    """El número del PR, solo si el link es de ESTE repo (el repo es público: nada de PR de otro lado)."""
+    m = re.match(r"^https://github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)(?:/[a-z]+)?/?(?:[?#]\S*)?$", (url or "").strip())
+    if not m or m.group(1).lower() != repo.lower():
+        return None
+    return int(m.group(2))
+
+
+def mirar_pruebas(rollup: list[dict] | None) -> tuple[list[str], list[str], int]:
+    """Las pruebas del PR: (las rojas, las que siguen corriendo, cuántas en verde). Como ok-por-mail.yml."""
+    rojas, corriendo, verdes = [], [], 0
+    for c in rollup or []:
+        if c.get("__typename") == "StatusContext" or ("context" in c and "state" in c):
+            nombre, estado = c.get("context") or "?", (c.get("state") or "").upper()
+            if estado in ("FAILURE", "ERROR"):
+                rojas.append(nombre)
+            elif estado in ("PENDING", "EXPECTED", ""):
+                corriendo.append(nombre)
+            elif estado == "SUCCESS":
+                verdes += 1
+            continue
+        nombre = c.get("name") or "?"
+        if nombre in NO_SON_PRUEBAS:
+            continue
+        if (c.get("status") or "").upper() != "COMPLETED":
+            corriendo.append(nombre)
+        elif (c.get("conclusion") or "").upper() == "SUCCESS":
+            verdes += 1
+        elif (c.get("conclusion") or "").upper() not in ("SKIPPED", "NEUTRAL"):
+            rojas.append(nombre)
+    return rojas, corriendo, verdes
+
+
+def cambia_workflows(archivos: list[str]) -> bool:
+    return any(a.startswith(".github/workflows/") for a in archivos)
+
+
+def minutos_desde(iso: str | None, ahora: datetime) -> float:
+    if not iso:
+        return 0.0
+    try:
+        t = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    except ValueError:
+        return 0.0
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return (ahora - t).total_seconds() / 60
+
+
+@dataclass
+class Autor:
+    """A nombre de quién queda lo que se publica (AUTOR_PUBLICA): la cuenta de Ivan que Vercel publica."""
+    email: str = ""
+    nombre: str = "Ivan"
+    logins: set[str] = field(default_factory=set)
+
+    @classmethod
+    def del_entorno(cls) -> "Autor":
+        email = os.environ.get("AUTOR_PUBLICA", "").strip()
+        logins = {x.strip().lower() for x in os.environ.get("PUBLICA_COMO", "").split(",") if x.strip()}
+        # La dirección de GitHub sin el mail («123+usuario@users.noreply.github.com») dice cuál es la cuenta.
+        m = re.match(r"^(?:\d+\+)?([A-Za-z0-9-]+)@users\.noreply\.github\.com$", email, re.I)
+        if m:
+            logins.add(m.group(1).lower())
+        return cls(email=email, nombre=os.environ.get("AUTOR_PUBLICA_NOMBRE", "").strip() or "Ivan", logins=logins)
+
+    def es_suyo(self, commit: dict) -> bool:
+        email = (commit.get("email") or "").lower()
+        return (bool(self.email) and email == self.email.lower()) or (commit.get("login") or "").lower() in self.logins
+
+
+def hay_que_firmar(commits: list[dict], autor: Autor) -> bool:
+    """Si hay que juntar el PR en un commit a nombre de Ivan antes de publicarlo: el último commit no es suyo
+    (Vercel no publicaría la web) o el PR trae merges (el rebase de GitHub no los lleva bien)."""
+    if not commits:
+        return False
+    return any(len(c.get("padres") or []) > 1 for c in commits) or not autor.es_suyo(commits[-1])
+
+
+def mensaje_del_commit(titulo: str, n: int, commits: list[dict], autor: Autor) -> str:
+    """Como el squash de GitHub: el título del PR con su número, lo que traía cada commit y quiénes lo hicieron."""
+    renglones = [f"{titulo.strip() or 'Pedido de la pizarra'} (#{n})", ""]
+    for c in commits:
+        if len(c.get("padres") or []) > 1:
+            continue
+        primera = (c.get("mensaje") or "").strip().splitlines()
+        if primera:
+            renglones.append(f"* {primera[0][:120]}")
+    renglones += ["", "Publicado desde la pizarra de la oficina: Ivan tocó «A producción»."]
+    coautores: dict[str, str] = {}
+    for c in commits:
+        if c.get("email") and not autor.es_suyo(c):
+            coautores.setdefault(c["email"].lower(), f"{c.get('nombre') or c['email']} <{c['email']}>")
+        for m in re.finditer(r"^Co-Authored-By:\s*(.+?<([^>]+)>)\s*$", c.get("mensaje") or "", re.I | re.M):
+            if m.group(2).lower() != autor.email.lower():
+                coautores.setdefault(m.group(2).lower(), m.group(1).strip())
+    if coautores:
+        renglones.append("")
+        renglones += [f"Co-Authored-By: {x}" for x in coautores.values()]
+    return "\n".join(renglones)
+
+
+def _corto(texto: str, tope: int = 120) -> str:
+    texto = " ".join(str(texto).split())
+    return texto if len(texto) <= tope else texto[: tope - 1] + "…"
+
+
+# ---------------------------------------------------------------------------
+# Cada decisión
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Vuelta:
+    plataforma: Plataforma
+    gh: GitHub
+    autor: Autor
+    ahora: datetime
+    dormir: object = time.sleep
+    reloj: object = time.monotonic
+    ahora_real: object = lambda: datetime.now(timezone.utc)  # noqa: E731
+
+
+def a_produccion(dec: dict, n: int, v: Vuelta) -> Hecha | NoSePudo | Esperar:
+    pr = v.gh.pr(n)
+    if pr.get("state") == "MERGED":
+        return Hecha(NOTA_YA_PUBLICADO, "hecho")
+    if pr.get("state") != "OPEN":
+        return NoSePudo("No se publicó: el PR está cerrado. Si va, hay que reabrirlo (pedíselo a Claude).")
+    if cambia_workflows(v.gh.archivos(n)):
+        return NoSePudo("Este lo publicás vos en GitHub: cambia los workflows y el publicador no tiene permiso para eso.")
+    if pr.get("isDraft"):
+        v.gh.listo(n)
+    rojas, corriendo, verdes = mirar_pruebas(pr.get("statusCheckRollup"))
+    if rojas:
+        return NoSePudo(f"No se publicó: las pruebas del PR están en rojo ({_corto(', '.join(rojas))}). "
+                        "Hay que arreglarlas; después decidí de nuevo.")
+    if pr.get("mergeable") == "CONFLICTING" or pr.get("mergeStateStatus") == "DIRTY":
+        return NoSePudo("No se publicó: el PR choca con main. Hay que actualizarlo; después decidí de nuevo.")
+    if corriendo or not verdes or pr.get("mergeable") != "MERGEABLE":
+        return Esperar(f"las pruebas siguen corriendo ({_corto(', '.join(corriendo))})" if corriendo
+                       else "no terminó ninguna prueba del PR" if not verdes
+                       else "GitHub no terminó de ver si choca con main")
+
+    sha = pr["headRefOid"]
+    commits = v.gh.commits(n)
+    firmar = hay_que_firmar(commits, v.autor)
+    if firmar and not v.autor.email:
+        return NoSePudo("No se publicó: los cambios no están a nombre de Ivan y así la web (Vercel) no se publica. "
+                        "Falta configurar el publicador (AUTOR_PUBLICA): avisale a Claude.")
+    if firmar and pr.get("isCrossRepository"):
+        return NoSePudo("No se publicó: el PR viene de otro repositorio. Ese lo publicás vos en GitHub.")
+    if not v.plataforma.sigue_pendiente(dec):
+        return Esperar("Ivan cambió la decisión", sin_plazo=True)
+    if not firmar:
+        return _mergear(n, sha, v)
+
+    # Un solo commit a nombre de Ivan, con el mismo árbol que pasó las pruebas, sobre la base del PR.
+    rama = pr["headRefName"]
+    base = v.gh.base_comun(sha)
+    nuevo = v.gh.crear_commit(v.gh.arbol(sha), base, mensaje_del_commit(pr.get("title") or "", n, commits, v.autor),
+                              v.autor.nombre, v.autor.email)
+    if v.gh.rama_apunta_a(rama) != sha:
+        return Esperar("la rama del PR cambió mientras se publicaba")
+    v.gh.mover_rama(rama, nuevo)
+    resultado = _mergear(n, nuevo, v)
+    if not isinstance(resultado, Hecha):
+        # No entró: la rama vuelve a como estaba (con sus commits y sus pruebas), para la próxima vuelta.
+        try:
+            if v.gh.pr(n).get("state") == "MERGED":
+                return Hecha(NOTA_PUBLICADO, "hecho")
+            if v.gh.rama_apunta_a(rama) == nuevo:
+                v.gh.mover_rama(rama, sha)
+        except ErrorDeGitHub as e:
+            print(f"  No pude dejar la rama {rama} como estaba: {e}")
+    return resultado
+
+
+# Lo que GitHub dice mientras todavía no vio el commit nuevo de la rama: se reintenta.
+_REINTENTAR = re.compile(r"head branch was modified|not mergeable|base branch was modified|try again|"
+                         r"timed? ?out|502|503|something went wrong|expected head", re.I)
+
+
+def _mergear(n: int, sha: str, v: Vuelta) -> Hecha | NoSePudo | Esperar:
+    ultimo = ""
+    for intento in range(6):
+        try:
+            v.gh.mergear(n, sha)
+            break
+        except ErrorDeGitHub as e:
+            ultimo = str(e)
+            if not _REINTENTAR.search(ultimo):
+                return NoSePudo(f"No se publicó: GitHub dijo «{_corto(ultimo)}». Decidí de nuevo o avisale a Claude.")
+            v.dormir(10)
+    else:
+        return Esperar(f"GitHub no lo dejó publicar ({_corto(ultimo)})")
+    try:
+        # Lo que hace el GITHUB_TOKEN no dispara otros workflows: el entorno de pruebas se rearma a mano.
+        v.gh.armar_pruebas()
+    except ErrorDeGitHub as e:
+        print(f"  Publicado, pero no pude rearmar pruebas: {e}")
+    return Hecha(NOTA_PUBLICADO, "hecho")
+
+
+def a_pruebas(dec: dict, n: int, v: Vuelta) -> Hecha | NoSePudo | Esperar:
+    pr = v.gh.pr(n)
+    if pr.get("state") == "MERGED":
+        return Hecha("Ya estaba publicado en la plataforma (y por eso también en pruebas).", "hecho")
+    if pr.get("state") != "OPEN":
+        return NoSePudo("No se subió a pruebas: el PR está cerrado.")
+    if pr.get("isCrossRepository"):
+        return NoSePudo("No se subió a pruebas: el PR viene de otro repositorio y a pruebas solo entra lo de este.")
+    if cambia_workflows(v.gh.archivos(n)):
+        return NoSePudo("No se subió a pruebas: cambia los workflows de GitHub y el entorno de pruebas no lo puede "
+                        "armar. Miralo en el PR; si va, lo publicás vos en GitHub.")
+    sha = pr["headRefOid"]
+    tiene = any((x or {}).get("name") == ETIQUETA for x in pr.get("labels") or [])
+    if tiene and v.gh.esta_en_pruebas(sha):
+        return Hecha(NOTA_EN_PRUEBAS)
+    if not v.plataforma.sigue_pendiente(dec):
+        return Esperar("Ivan cambió la decisión", sin_plazo=True)
+    if pr.get("isDraft"):
+        v.gh.listo(n)  # «Armar pruebas» no junta borradores
+    if not tiene:
+        v.gh.etiquetar(n)
+    # Siempre se lanza: «Armar pruebas» cancela el armado que estaba corriendo y arma con las etiquetas de ahora.
+    lanzado = v.ahora_real()
+    v.gh.armar_pruebas()
+    empezo = v.reloj()
+    while v.reloj() - empezo < ESPERA_PRUEBAS_S:
+        v.dormir(CADA_S)
+        if v.gh.esta_en_pruebas(sha):
+            return Hecha(NOTA_EN_PRUEBAS)
+        if armado_termino(v.gh.armados_de_pruebas(), lanzado):
+            break
+    if v.gh.esta_en_pruebas(sha):
+        return Hecha(NOTA_EN_PRUEBAS)
+    if armado_termino(v.gh.armados_de_pruebas(), lanzado):
+        return NoSePudo("No entró a pruebas: choca con otro PR que ya está en pruebas o su migración se cruza con la "
+                        "de otro. El resumen de «Armar pruebas» dice por qué: "
+                        f"https://github.com/{v.gh.repo}/actions/workflows/armar-pruebas.yml")
+    return Esperar("el entorno de pruebas no terminó de armarse")
+
+
+def armado_termino(armados: list[dict], lanzado: datetime) -> bool:
+    """Si ya terminó (sin que lo cancelara otro) un «Armar pruebas» lanzado desde que se puso la etiqueta, y no hay
+    otro corriendo. Con 30 segundos de margen por la diferencia de relojes."""
+    if any(r.get("status") != "completed" for r in armados):
+        return False
+    return any(r.get("conclusion") != "cancelled" and minutos_desde(r.get("createdAt"), lanzado) < 0.5
+               for r in armados)
+
+
+def no(dec: dict, n: int, v: Vuelta) -> Hecha | NoSePudo | Esperar:
+    pr = v.gh.pr(n)
+    if pr.get("state") == "MERGED":
+        return NoSePudo("Ya estaba publicado: para sacarlo hay que revertirlo, pedíselo a Claude.")
+    if pr.get("state") != "OPEN":
+        return Hecha(NOTA_DESCARTADO, "descartado")
+    if not v.plataforma.sigue_pendiente(dec):
+        return Esperar("Ivan cambió la decisión", sin_plazo=True)
+    tenia = any((x or {}).get("name") == ETIQUETA for x in pr.get("labels") or [])
+    if tenia:
+        try:
+            v.gh.desetiquetar(n)
+        except ErrorDeGitHub as e:
+            print(f"  No pude sacarle la etiqueta: {e}")
+    v.gh.cerrar(n)
+    if tenia:
+        try:
+            v.gh.armar_pruebas()  # que salga del entorno de pruebas
+        except ErrorDeGitHub as e:
+            print(f"  Descartado, pero no pude rearmar pruebas: {e}")
+    return Hecha(NOTA_DESCARTADO, "descartado")
+
+
+HACER = {"a_produccion": a_produccion, "a_pruebas": a_pruebas, "no": no}
+NO_SE = {"a_produccion": "No se publicó", "a_pruebas": "No entró a pruebas", "no": "No se descartó"}
+
+
+def procesar(dec: dict, v: Vuelta) -> Hecha | NoSePudo | Esperar:
+    n = numero_de_pr(dec.get("pr"), v.gh.repo)
+    if n is None:
+        return NoSePudo("No se hizo nada: el link del cambio no es un PR de este repositorio. Avisale a Claude.")
+    hacer = HACER.get(dec.get("decision") or "")
+    if hacer is None:
+        return Esperar(f"no conozco la decisión «{dec.get('decision')}»", sin_plazo=True)
+    try:
+        r = hacer(dec, n, v)
+    except EnSeco:
+        raise
+    except ErrorDeGitHub as e:
+        r = Esperar(f"GitHub respondió con un error ({_corto(str(e))})")
+    except Exception as e:  # noqa: BLE001 — una respuesta rara de GitHub no frena las demás decisiones
+        r = Esperar(f"algo falló ({type(e).__name__}: {_corto(str(e), 80)})")
+    if isinstance(r, Esperar) and not r.sin_plazo and minutos_desde(dec.get("decision_at"), v.ahora) > PACIENCIA_MIN:
+        return NoSePudo(f"{NO_SE[dec['decision']]}: en {PACIENCIA_MIN} minutos {r.motivo}. Decidí de nuevo en un rato "
+                        "o avisale a Claude.")
+    return r
+
+
+def vuelta(v: Vuelta) -> int:
+    """Una vuelta: cada decisión pendiente, una vez. Devuelve cuántas se marcaron."""
+    pendientes = v.plataforma.decisiones()
+    if not pendientes:
+        print("Nada que publicar: no hay decisiones de Ivan pendientes.")
+        return 0
+    marcadas = 0
+    for dec in pendientes:
+        cabeza = f"Pedido #{dec.get('id')} · {dec.get('decision')}"
+        try:
+            r = procesar(dec, v)
+        except EnSeco as e:
+            print(f"{cabeza}: en seco, acá {e}.")
+            continue
+        try:
+            if isinstance(r, Hecha):
+                v.plataforma.decidido(dec["id"], "hecha", r.nota, r.estado)
+                marcadas += 1
+                print(f"{cabeza}: hecho. {r.nota}")
+            elif isinstance(r, NoSePudo):
+                v.plataforma.decidido(dec["id"], "no_se_pudo", r.nota)
+                marcadas += 1
+                print(f"{cabeza}: no se pudo. {r.nota}")
+            else:
+                print(f"{cabeza}: queda para la próxima vuelta ({r.motivo}).")
+        except EnSeco as e:
+            print(f"{cabeza}: en seco, acá {e}.")
+        except SystemExit as e:
+            # La pizarra no contestó: la decisión sigue pendiente y la próxima vuelta la vuelve a ver (lo ya hecho en
+            # GitHub se reconoce: el PR publicado, cerrado o en pruebas).
+            print(f"{cabeza}: no lo pude contar en la pizarra ({e}); lo cuenta la próxima vuelta.")
+    return marcadas
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--en-seco", action="store_true", help="mira todo y dice qué haría, sin tocar GitHub ni la pizarra")
+    args = p.parse_args(argv)
+    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not repo:
+        print("Falta GITHUB_REPOSITORY (dueño/repo).", file=sys.stderr)
+        return 2
+    if not os.environ.get("VIP_EMAIL", "").strip() or not os.environ.get("VIP_CLAVE", "").strip():
+        # Sin la cuenta de agente cargada no hay nada que hacer (no es una falla de cada 5 minutos).
+        print("::warning::Faltan los secretos VIP_EMAIL y VIP_CLAVE: el publicador no puede leer la pizarra.")
+        return 0
+    try:
+        plataforma = Plataforma(seco=args.en_seco)
+    except SystemExit as e:
+        texto = str(e)
+        if re.search(r"respondió (401|403)", texto):
+            print(f"::error::La plataforma no dejó entrar a la cuenta de agente: {texto}")
+            return 1
+        # Una caída de la plataforma la avisa el monitor: acá no se hace nada y se reintenta en 5 minutos.
+        print(f"::warning::No llegué a la plataforma: {texto}")
+        return 0
+    v = Vuelta(plataforma=plataforma, gh=GitHub(repo, seco=args.en_seco), autor=Autor.del_entorno(),
+               ahora=datetime.now(timezone.utc))
+    try:
+        vuelta(v)
+    except SystemExit as e:
+        print(f"::warning::La pizarra no contestó: {e}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
