@@ -1,5 +1,5 @@
 empezo=2026-12-21T05:00Z
-latido=2026-12-21T05:05Z
-trabajado_min=15
-quien=sofia
-haciendo=Recorriendo la plataforma: el ciclo con la agencia y la zona del lunes
+latido=2026-12-21T05:19Z
+trabajado_min=55
+quien=martina
+haciendo=Probando a ciegas el calendario y el aviso de la agencia
