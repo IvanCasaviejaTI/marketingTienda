@@ -13,12 +13,16 @@ en copia**.
 
 - **Sale por la plataforma** (desde el 21/12/2026), con la cuenta de Gmail
   del Escuadrón y el nombre de quien escribe: «Clara · Escuadrón Lechuza».
-  La rutina no manda directo: le pasa el mail al buzón de salida de la
-  plataforma (`POST /escuadron/correo/enviar`, con `CORREO_ENVIO=plataforma`
-  en las instrucciones de la rutina) y la plataforma lo manda por SMTP desde
-  Render. La contraseña de Gmail vive solo en Render: no la busques ni la
-  pidas. Antes salía de una casilla de `tenovastudio.com`: ese dominio venció
-  y quedó suspendido el 21/12/2026, y de ahí ya no sale nada.
+  La rutina no manda directo: con `CORREO_ENVIO=plataforma` en sus
+  instrucciones, el script le pasa el mail ya armado al buzón de salida de
+  la plataforma (`POST /escuadron/correo/enviar`, con la cuenta de agente:
+  `VIP_API`, `VIP_EMAIL` y `VIP_CLAVE`) y la plataforma lo manda por Gmail
+  desde Render. En `CORREO_CASILLA` va la dirección de Gmail del Escuadrón.
+  La contraseña de Gmail vive solo en Render: no la busques ni la pidas.
+  Antes salía de una casilla de `tenovastudio.com`: ese dominio venció y
+  quedó suspendido el 21/12/2026, y de ahí ya no sale nada. Leer sigue
+  siendo por Resend.
+- Arriba de cada mail va el logo del Escuadrón (lo pone el script).
 - Las respuestas van a una dirección de recepción de Resend (el «responder
   a» de cada mail) que se lee por su API: Resend queda solo para recibir.
   Está en las instrucciones de la rutina: exportala como `CORREO_RESPONDER_A`
@@ -44,7 +48,9 @@ python3 $C enviar --para <dirección>[,<otra>] [--cc <dirección>,...] \
 
 El cuerpo es Markdown (títulos `###`, listas, **negrita**, imágenes y links):
 sale como un mail lindo para el celular, con un pie que invita a responder a
-todos. Devuelve el id del mail.
+todos. Devuelve el id del mail (el que le puso la plataforma).
+Los adjuntos (`.xlsx`, `.csv`, `.pdf`, `.pptx`) pueden pesar hasta 24 MB
+entre todos (Gmail corta en 25).
 
 **Ivan va siempre en copia** (01/12/2026: «el escuadrón lechuza debería de
 copiarme a mí automáticamente con las cosas»): `enviar` y `responder` lo
