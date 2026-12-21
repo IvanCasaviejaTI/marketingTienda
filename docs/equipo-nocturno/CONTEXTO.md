@@ -157,8 +157,11 @@ en `.claude/skills/recorrido-humano/criterios.md`.
   tiene las acciones comerciales de 2025 y 2026: lo que falta es la venta por
   día (la carga guarda solo totales por mes).
 - **Pedirle cambios al Escuadrón:** un admin, o quien tiene `escuadron.pedir`
-  y `escuadron.oficina` (PR #231). Los pedidos se aprueban en la pizarra de
-  la oficina y lo que se publica lo decide Ivan.
+  (PR #231; desde el 21/12/2026 alcanza solo, sin `escuadron.oficina`). Se
+  piden en cualquier chat de un agente (también el de la oficina) o por mail,
+  nunca se manda a nadie al mail; los planes se aprueban en la pizarra de la
+  oficina o, sin la oficina, en «Tus pedidos» (`/escuadron`), y lo que se
+  publica lo decide Ivan.
 
 ## Cambios recientes que hay que conocer (24/11/2026)
 

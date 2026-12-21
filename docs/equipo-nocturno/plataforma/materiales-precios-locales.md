@@ -823,7 +823,7 @@ El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
     cambios; lee los productos de una lista (en una relacionada, cada producto
     de Tienda con sus gemelos), lo que cambió de precio desde un día, la ficha
     y, si hace falta, busca en vivo en las cadenas. Solo lee. Quien está
-    habilitado (un admin, o quien tiene `escuadron.pedir` y `escuadron.oficina`) le puede pedir cambios (van a
+    habilitado (un admin, o quien tiene `escuadron.pedir`, que alcanza solo) le puede pedir cambios (van a
     la pizarra). Hasta 80 pedidos a la IA por
     persona por día. `POST /precios/valentina/hablar` (`pantalla: "listas"`);
     `components/precios/ValentinaEnListasYProductos.tsx`,
