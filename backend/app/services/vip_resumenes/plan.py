@@ -1,0 +1,157 @@
+"""Qué carga manda en cada mes, la huella de cada mes y qué hay que rearmar. Puro: lo usan la API (el estado,
+la revisión de cada hora) y el trabajo (que vuelve a armar el plan: el que manda es el suyo).
+
+Qué carga manda (`duenos`): para cada mes y cada tabla del detalle, la carga en estado «lista» de id más alto
+que trae ese mes y tiene partes de esa tabla. Así:
+- de dos cargas «lista» con los mismos meses (la 1 y la 3) manda la más nueva y la vieja no se lee;
+- de una carga que pisa en parte a otra, se toman solo los meses en los que manda;
+- una carga «cargando» (cortada) no manda nunca, pero entra en la huella de sus meses: ya pisó vip_cliente_mes;
+- una carga sin sku o sin subcategoría no tiene esa tabla: no manda en ella;
+- una carga de más de 31 meses no manda en cliente_subcategoria (el navegador guarda los meses en 31 bits).
+`productos` va con `producto_mes`: el catálogo de un mes es el de la carga que manda en su producto_mes.
+
+La huella del mes T (`huella_del_mes`) cambia con todo lo que cambia su informe: la versión y las reglas, las
+cuentas excluidas, el primer mes con datos (el estado «Nuevo» lo usa) y, para cada mes de T−23 a T, el dueño de
+cada tabla (con su cantidad de partes y la última parte) y todas las cargas, en cualquier estado, que traen ese
+mes. Llega un mes nuevo: cambia solo la suya. Se vuelve a cargar el mes m: cambian m a m+23. Cambia una regla:
+cambian todas.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+
+from app.services.vip_resumenes import reglas
+
+CMC, CS, PM, PRODUCTOS = "cliente_mes_categoria", "cliente_subcategoria", "producto_mes", "productos"
+TABLAS = (CMC, CS, PM)
+
+
+def mes_abs(t: str) -> int:
+    """'2026-03' → 2026 * 12 + 2."""
+    return int(t[:4]) * 12 + int(t[5:7]) - 1
+
+
+def mes_txt(a: int) -> str:
+    return f"{a // 12:04d}-{a % 12 + 1:02d}"
+
+
+@dataclass(frozen=True)
+class Carga:
+    id: int
+    meses: tuple[str, ...]
+    estado: str
+
+
+def cargas_de(filas) -> list[Carga]:
+    """De las filas de vip_cargas (id, meses, estado) a Cargas. `meses` puede venir como lista o como JSON."""
+    salida = []
+    for i, meses, estado in filas:
+        if isinstance(meses, (bytes, str)):
+            meses = json.loads(meses)
+        salida.append(Carga(int(i), tuple(str(m) for m in (meses or [])), str(estado)))
+    return salida
+
+
+def duenos(cargas: list[Carga], indice: dict[tuple[int, str], tuple[int, int]]) -> dict[str, dict[int, int]]:
+    """{tabla: {mes: carga que manda}} para cliente_mes_categoria, cliente_subcategoria y producto_mes.
+    `indice`: (carga, tabla) → (cantidad de partes, id de la última parte), sin los datos."""
+    salida: dict[str, dict[int, int]] = {t: {} for t in TABLAS}
+    for c in sorted((c for c in cargas if c.estado == "lista"), key=lambda c: c.id):
+        for tabla in TABLAS:
+            if (c.id, tabla) not in indice:
+                continue
+            if tabla == CS and len(c.meses) > reglas.MAX_MESES_SUBCATEGORIA:
+                continue
+            for m in c.meses:
+                salida[tabla][mes_abs(m)] = c.id
+    return salida
+
+
+def cargas_por_mes(cargas: list[Carga]) -> dict[int, list[int]]:
+    """Todas las cargas, en cualquier estado, que traen cada mes."""
+    salida: dict[int, list[int]] = {}
+    for c in cargas:
+        for m in c.meses:
+            salida.setdefault(mes_abs(m), []).append(c.id)
+    return {m: sorted(v) for m, v in salida.items()}
+
+
+def huella_del_mes(T: int, dn: dict[str, dict[int, int]], indice: dict, por_mes: dict[int, list[int]],
+                   base: list) -> str:
+    """16 hexadecimales. `base`: [huella de las reglas, excluidos, primer mes]. Es la misma en cualquier proceso
+    (no usa el hash de Python)."""
+    meses = []
+    for m in range(T - reglas.VENTANA_MESES + 1, T + 1):
+        tablas = []
+        for tabla in TABLAS:
+            c = dn[tabla].get(m)
+            tablas.append(None if c is None else [c, *indice[(c, tabla)]])
+        c = dn[PM].get(m)
+        tablas.append(None if c is None or (c, PRODUCTOS) not in indice else [c, *indice[(c, PRODUCTOS)]])
+        meses.append([m, tablas, por_mes.get(m, [])])
+    texto = json.dumps([base, meses], separators=(",", ":"))
+    return hashlib.sha256(texto.encode("utf-8")).hexdigest()[:16]
+
+
+def armar_plan(cargas: list[Carga], indice: dict[tuple[int, str], tuple[int, int]], guardadas: dict[int, str],
+               excluidos=(), forzar: bool = False, huella_reglas: str | None = None) -> dict:
+    """Qué hay que rearmar y qué hay que leer para eso.
+
+    `guardadas`: mes → huella del informe guardado. Devuelve un dict con:
+    - vacio: no hay ningún mes con detalle;
+    - ultimo: el último mes con cliente_mes_categoria; meses: los meses con informe (los últimos 24 con detalle);
+    - huellas: mes → huella; objetivo: los que hay que (re)armar; borrar: informes guardados que ya no van
+      (un mes sin detalle o que quedó fuera de los últimos 24);
+    - sin_detalle: meses cargados (en una carga «lista») sin cliente_mes_categoria;
+    - si hay objetivo: base y M (los meses que se leen, de base a ultimo), fuente (tabla → mes → carga, solo
+      los meses que se leen), usadas (tabla → cargas a leer) y huella (la de la corrida)."""
+    dn = duenos(cargas, indice)
+    con_detalle = sorted(dn[CMC])
+    listas = [c for c in cargas if c.estado == "lista"]
+    cargados = sorted({mes_abs(m) for c in listas for m in c.meses})
+    if not con_detalle:
+        return {"vacio": True, "objetivo": [], "borrar": sorted(guardadas), "huellas": {}, "meses": [],
+                "sin_detalle": cargados, "duenos": dn, "ultimo": None}
+    ultimo = con_detalle[-1]
+    primero = min(cargados) if cargados else con_detalle[0]
+    base_huella = [huella_reglas or reglas.huella_de_reglas(), sorted(int(x) for x in excluidos), primero]
+    por_mes = cargas_por_mes(cargas)
+    desde_informes = ultimo - reglas.MESES_CON_INFORME + 1
+    meses = [m for m in con_detalle if m >= desde_informes]
+    huellas = {T: huella_del_mes(T, dn, indice, por_mes, base_huella) for T in meses}
+    objetivo = [T for T in meses if forzar or guardadas.get(T) != huellas[T]]
+    borrar = sorted(m for m in guardadas if m not in huellas)
+    sin_detalle = [m for m in cargados if m not in dn[CMC] and m >= desde_informes]
+    plan = {"vacio": False, "ultimo": ultimo, "primero": primero, "meses": meses, "huellas": huellas,
+            "objetivo": objetivo, "borrar": borrar, "sin_detalle": sin_detalle, "duenos": dn,
+            "al_dia": not objetivo}
+    if not objetivo:
+        return plan
+    # Lo que se lee: las tablas por cliente desde 23 meses antes del primer mes a rearmar hasta el último a
+    # rearmar; los artículos, además, los últimos 36 meses (los cortes se rehacen en cada corrida).
+    desde_clientes = max(primero, min(objetivo) - reglas.VENTANA_MESES + 1)
+    hasta_clientes = max(objetivo)
+    desde_articulos = max(primero, min(desde_clientes, ultimo - reglas.RETENCION_CORTES + 1))
+    base = min(desde_clientes, desde_articulos)
+    rangos = {CMC: (desde_clientes, hasta_clientes), CS: (desde_clientes, hasta_clientes),
+              PM: (desde_articulos, ultimo)}
+    fuente = {t: {m: c for m, c in dn[t].items() if rangos[t][0] <= m <= rangos[t][1]} for t in TABLAS}
+    usadas = {t: sorted(set(fuente[t].values())) for t in TABLAS}
+    usadas[PRODUCTOS] = [c for c in usadas[PM] if (c, PRODUCTOS) in indice]
+    plan.update({
+        "base": base, "M": ultimo - base + 1, "rangos": rangos, "fuente": fuente, "usadas": usadas,
+        "cargas": {c.id: {"meses": list(c.meses), "estado": c.estado} for c in cargas},
+        "cortadas": sorted(c.id for c in cargas if c.estado != "lista"
+                           and any(base <= mes_abs(m) <= ultimo for m in c.meses)),
+        "largas": sorted(c.id for c in listas if len(c.meses) > reglas.MAX_MESES_SUBCATEGORIA),
+        "huella": hashlib.sha256(json.dumps(sorted(huellas[T] for T in objetivo)).encode()).hexdigest()[:16],
+    })
+    return plan
+
+
+def para_el_trabajo(plan: dict) -> dict:
+    """El plan con las claves en texto (para mandarlo como JSON y para la calidad)."""
+    return {**{k: v for k, v in plan.items() if k not in ("duenos", "fuente", "huellas", "rangos")},
+            "duenos": {t: {mes_txt(m): c for m, c in sorted(d.items())} for t, d in plan["duenos"].items()}}

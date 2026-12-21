@@ -1,0 +1,467 @@
+"""Las cuentas de la etapa 2 de Clientes VIP (app/services/vip_resumenes/calculo.py) contra un oráculo.
+
+Datos INVENTADOS y chicos (30 clientes, ene 2025 a mar 2026, con trampas: una carga vieja que sigue «lista», un
+febrero incompleto que pisa otra carga, «Almacén» con tilde, el pollo que pasa a rotisería y una carga cortada).
+Lo esperado sale de las líneas de ticket con pandas, nunca del código del trabajo. Sin base.
+"""
+from __future__ import annotations
+
+import asyncio
+import calendar
+import gzip
+import json
+from datetime import date
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import vip_detalle_inventado as vi
+from app.services.clientes_vip_reglas import clave, perfil
+from app.services.vip_resumenes import calculo, lectura, reglas
+from app.services.vip_resumenes import plan as pl
+
+CALCULADO = "2026-12-21T10:00:00-03:00"
+
+
+def _correr(cargas, guardadas=None, forzar=False, sin_dato_mp=(4,)):
+    f = vi.FuenteEnMemoria(cargas, sin_dato_mp=sin_dato_mp)
+    p = pl.armar_plan(pl.cargas_de(f.filas_cargas()), f.indice(), guardadas or {}, forzar=forzar)
+    r = asyncio.run(calculo.calcular(p, f, corrida=1, calculado=CALCULADO))
+    salida = {"plan": p, "fuente": f, "informes": {}, "cortes": {}, "catalogo": {}, "huellas": p["huellas"]}
+    for c, _m, bloque, datos, _h in r["filas"]:
+        if bloque == "informe":
+            salida["informes"][c.split(":")[1]] = json.loads(gzip.decompress(datos))
+        elif bloque == "articulos":
+            salida["cortes"][c.split(":")[1]] = datos
+        elif bloque == "catalogo":
+            salida["catalogo"][c.split(":", 1)[1]] = json.loads(gzip.decompress(datos))
+        elif bloque == "diccionario":
+            salida["diccionario"] = json.loads(gzip.decompress(datos))
+        elif bloque == "calidad":
+            salida["calidad"] = json.loads(gzip.decompress(datos))
+    return salida
+
+
+def _lineas_que_valen(cargas) -> pd.DataFrame:
+    """Cada mes, las líneas de la carga «lista» más nueva que lo trae."""
+    duena = {}
+    for cid in sorted(c for c in cargas if cargas[c][2] == "lista"):
+        for m in cargas[cid][1]:
+            duena[m] = cid
+    L = pd.DataFrame([dict(ln, carga=cid) for cid in sorted(cargas) for ln in cargas[cid][3]
+                      if cargas[cid][2] == "lista" and duena.get(ln["fecha"][:7]) == cid])
+    L["mes"] = L["fecha"].str[:7]
+    L["cat"] = L["categoria"].map(lambda c: clave((c.strip() or "Sin categoría").replace("=", "-")))
+    L["sub"] = L["subcategoria"].map(lambda s: clave((s.strip() or "Sin subcategoría")[:120]) or "SIN SUBCATEGORIA")
+    L["compra"] = L["ticket"] + "|" + L["fecha"]
+    return L
+
+
+def _catalogo_de_la_carga(cargas, cid) -> dict[str, tuple[str, str]]:
+    """sku → (categoría, subcategoría) del catálogo de una carga: la primera línea de cada sku en el archivo."""
+    cat = {}
+    for ln in cargas[cid][3]:
+        if ln["sku"] and ln["sku"] not in cat:
+            cat[ln["sku"]] = (clave(ln["categoria"]), clave((ln["subcategoria"] or "Sin subcategoría")[:120]))
+    return cat
+
+
+@pytest.fixture(scope="module")
+def corrida():
+    por_mes = vi.verdad()
+    cargas = vi.cargas_de_prueba(por_mes)
+    r = _correr(cargas)
+    r["cargas"] = cargas
+    r["L"] = _lineas_que_valen(cargas)
+    r["cm"] = vi.cliente_mes(cargas)
+    return r
+
+
+def dias(m: str) -> int:
+    return calendar.monthrange(int(m[:4]), int(m[5:]))[1]
+
+
+def _vt(r, m) -> int:
+    return sum(v for v, _t in r["cm"][m].values())
+
+
+def _cat(inf, i) -> str:
+    return inf["categorias"][i][0]
+
+
+def _sub(inf, i) -> tuple[str, str]:
+    c, s, _n = inf["subcategorias"][i]
+    return inf["categorias"][c][0], s
+
+
+def _filas(bloque) -> list[dict]:
+    return [dict(zip(bloque["columnas"], f)) for f in bloque["filas"]]
+
+
+# ---------------------------------------------------------------------------
+# Qué se lee
+# ---------------------------------------------------------------------------
+
+def test_cada_mes_sale_de_la_carga_que_manda(corrida):
+    d = corrida["calidad"]["duenos"]
+    assert d["cliente_mes_categoria"]["2025-06"] == 2           # la 1 (vieja) no se usa
+    assert d["cliente_mes_categoria"]["2026-01"] == 3
+    assert d["cliente_mes_categoria"]["2026-02"] == 4           # la 4 pisa el febrero incompleto de la 3
+    assert d["cliente_mes_categoria"]["2026-03"] == 4           # la 5 («cargando») no manda
+    assert corrida["informes"]["2026-02"]["fuentes"]["producto_mes"]["2026-02"] == 4
+    assert corrida["plan"]["usadas"]["cliente_mes_categoria"] == [2, 3, 4]
+
+
+def test_si_una_parte_desaparece_mientras_lee_son_datos_que_cambiaron():
+    cargas = vi.cargas_de_prueba(vi.verdad())
+    f = vi.FuenteEnMemoria(cargas)
+    p = pl.armar_plan(pl.cargas_de(f.filas_cargas()), f.indice(), {})
+    f.borradas = {max(i for i, x in f.detalle.items() if x[0] == 4 and x[1] == "producto_mes")}
+    with pytest.raises(calculo.CambiaronLosDatos):
+        asyncio.run(calculo.calcular(p, f))
+
+
+# ---------------------------------------------------------------------------
+# La cascada y el LMDI por categoría
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("T,nombre,C", [("2026-02", "mes_anterior", "2026-01"), ("2026-02", "anio_anterior", "2025-02"),
+                                        ("2025-07", "mes_anterior", "2025-06")])
+def test_cascada_por_categoria_cierra_con_las_tarjetas(corrida, T, nombre, C):
+    inf = corrida["informes"][T]
+    comp = inf["comparaciones"][nombre]
+    assert comp["disponible"] and comp["mes"] == C
+    f = dias(T) / dias(C)
+    assert comp["factor_dias"] == pytest.approx(f, abs=1e-4)
+    L = corrida["L"]
+    por = L.groupby(["mes", "cliente", "cat"]).agg(v=("venta", "sum"), tk=("compra", "nunique")).reset_index()
+    por["v"] = por["v"].round()
+    t, c = por[por.mes == T], por[por.mes == C]
+    vt, vc = t.groupby("cat")["v"].sum(), c.groupby("cat")["v"].sum()
+    filas = {_cat(inf, x["cat"]): x for x in _filas(comp["categorias"])}
+    assert set(filas) == set(vt.index) | set(vc.index)
+    base = round(f * _vt(corrida, C))
+    assert comp["total"]["base"] == base and comp["total"]["venta"] == _vt(corrida, T)
+    for k, x in filas.items():
+        assert x["venta"] == round(vt.get(k, 0)) and x["venta_comp"] == round(vc.get(k, 0))
+        assert x["venta_comp_por_dia"] == round(f * vc.get(k, 0))
+        assert x["aporte"] == x["venta"] - x["venta_comp_por_dia"]
+        assert x["puntos"] == round(100 * x["aporte"] / base, 2)
+        assert x["clientes"] == int((t[t.cat == k].v > 0).sum()) and x["clientes_comp"] == int((c[c.cat == k].v > 0).sum())
+        assert x["compras"] == int(t[t.cat == k].tk.sum())
+        if x["ef_clientes"] is not None:   # LMDI: los tres efectos suman el aporte, al peso
+            assert x["ef_clientes"] + x["ef_compras_por_cliente"] + x["ef_gasto_por_compra"] == x["aporte"]
+    # La cascada cierra exacto: base + aportes + diferencia = la venta del mes (la de las tarjetas de la etapa 1).
+    total = comp["total"]
+    assert base + sum(x["aporte"] for x in filas.values()) + total["diferencia_con_el_total"] == total["venta"]
+    assert total["diferencia_con_el_total"] == 0        # sin cargas cortadas en estos meses, cierra al peso
+    assert sum(x["puntos"] for x in filas.values()) == pytest.approx(total["variacion_pct"], abs=0.1)
+    # De la que más restó a la que más sumó.
+    aportes = [x["aporte"] for x in _filas(comp["categorias"])]
+    assert aportes == sorted(aportes)
+
+
+def test_la_parte_de_la_variacion_no_se_muestra_si_la_variacion_es_casi_cero(corrida):
+    comp = corrida["informes"]["2026-02"]["comparaciones"]["mes_anterior"]
+    assert comp["total"]["parte_disponible"]
+    fila = _filas(comp["categorias"])[0]
+    assert fila["parte"] == round(100 * fila["aporte"] / comp["total"]["variacion"], 1)
+
+
+def test_sin_el_mes_de_comparacion_dice_por_que(corrida):
+    inf = corrida["informes"]["2025-01"]
+    for nombre in ("mes_anterior", "anio_anterior"):
+        comp = inf["comparaciones"][nombre]
+        assert comp["disponible"] is False and "No hay datos de" in comp["motivo"]
+    assert corrida["informes"]["2025-07"]["comparaciones"]["anio_anterior"]["disponible"] is False
+
+
+def test_una_carga_cortada_que_piso_el_mes_aparece_como_diferencia_y_aviso(corrida):
+    inf = corrida["informes"]["2026-03"]
+    assert inf["calidad"]["cargas_cortadas"] == [5]
+    comp = inf["comparaciones"]["mes_anterior"]
+    assert comp["total"]["diferencia_con_el_total"] != 0
+    assert any("carga cortada" in a for a in inf["avisos"])
+
+
+# ---------------------------------------------------------------------------
+# Subcategorías
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("T,C", [("2026-03", "2026-02"), ("2026-02", "2026-01")])
+def test_subcategorias_con_el_catalogo_de_cada_mes(corrida, T, C):
+    inf = corrida["informes"][T]
+    comp = inf["comparaciones"]["mes_anterior"]
+    sc = comp["subcategorias"]
+    assert sc["disponible"] and sc["fuente"] == "estimada"
+    f = dias(T) / dias(C)
+    cargas, L = corrida["cargas"], corrida["L"]
+    duena = corrida["plan"]["duenos"]["producto_mes"]
+    cat_T = _catalogo_de_la_carga(cargas, duena[pl.mes_abs(T)])
+    cat_C = _catalogo_de_la_carga(cargas, duena[pl.mes_abs(C)])
+    con_sku = L[L.sku != ""]
+    v_t = con_sku[con_sku.mes == T].groupby("sku")["venta"].sum()
+    v_c = con_sku[con_sku.mes == C].groupby("sku")["venta"].sum()
+    esperado_t: dict = {}
+    esperado_c: dict = {}
+    for sku, v in v_t.items():
+        esperado_t[cat_T[sku]] = esperado_t.get(cat_T[sku], 0) + v
+    for sku, v in v_c.items():
+        esperado_c[cat_C[sku]] = esperado_c.get(cat_C[sku], 0) + round(f * v)
+    clientes = L[L.mes == T].groupby(["cat", "sub"])["cliente"].nunique()
+    filas = {_sub(inf, x["sub"]): x for x in _filas(sc)}
+    for k, x in filas.items():
+        assert x["venta"] == round(esperado_t.get(k, 0)) and x["venta_comp_por_dia"] == esperado_c.get(k, 0)
+        assert x["aporte"] == x["venta"] - x["venta_comp_por_dia"]
+        assert x["clientes"] == clientes.get(k, 0)
+        if x["ef_clientes"] is not None:
+            assert x["ef_clientes"] + x["ef_venta_por_cliente"] == x["aporte"]
+    # Las subcategorías más «Sin asignar» dan la categoría.
+    por_cat = {_cat(inf, x["cat"]): x["aporte"] for x in _filas(comp["categorias"])}
+    sin = {_cat(inf, x[0]): x[3] for x in sc["sin_asignar"]["filas"]}
+    for k, ap in por_cat.items():
+        assert sum(x["aporte"] for (c, _s), x in filas.items() if c == k) + sin.get(k, 0) == ap
+    # El pollo: en la carga 4 pasó a rotisería; la subcategoría se mueve igual que la categoría.
+    assert abs(sin.get("ROTISERIA", 0)) <= 2   # solo el redondeo de llevar cada artículo a los días
+    if T == "2026-02":
+        assert ("ROTISERIA", "POLLO ASADO") in filas and filas[("CARNICERIA", "AVES")]["venta"] == 0
+        pollo = next(a for a in comp["articulos"]["restan"] + comp["articulos"]["suman"] if a[0] == "556")
+        assert pollo[-1] is True   # reclasificado
+
+
+def test_con_dos_cargas_de_un_mes_la_subcategoria_es_exacta():
+    por_mes = vi.verdad()
+    cargas = vi.cargas_de_prueba(por_mes)
+    cargas = {2: cargas[2], 6: ("ene", ["2026-01"], "lista", [dict(x) for x in por_mes["2026-01"]]),
+              7: ("feb", ["2026-02"], "lista", [dict(x) for x in por_mes["2026-02"]])}
+    r = _correr(cargas, sin_dato_mp=())
+    inf = r["informes"]["2026-02"]
+    sc = inf["comparaciones"]["mes_anterior"]["subcategorias"]
+    assert sc["fuente"] == "exacta"
+    assert inf["comparaciones"]["anio_anterior"]["subcategorias"]["fuente"] == "estimada"
+    L = _lineas_que_valen(cargas)
+    f = 28 / 31
+    por = L.groupby(["mes", "cat", "sub", "cliente"])["venta"].sum().reset_index()
+    vt = por[por.mes == "2026-02"].groupby(["cat", "sub"])["venta"].sum()
+    vc = por[por.mes == "2026-01"].groupby(["cat", "sub"])["venta"].sum()
+    n = por[(por.mes == "2026-02") & (por.venta > 0)].groupby(["cat", "sub"])["cliente"].nunique()
+    for x in _filas(sc):
+        k = _sub(inf, x["sub"])
+        assert x["venta"] == round(vt.get(k, 0)) and x["venta_comp_por_dia"] == round(f * vc.get(k, 0))
+        assert x["clientes"] == n.get(k, 0)
+
+
+# ---------------------------------------------------------------------------
+# Artículos
+# ---------------------------------------------------------------------------
+
+def test_los_15_que_suman_y_los_15_que_restan(corrida):
+    T, C = "2026-02", "2026-01"
+    comp = corrida["informes"][T]["comparaciones"]["mes_anterior"]
+    L = corrida["L"]
+    f = dias(T) / dias(C)
+    vt = L[(L.mes == T) & (L.sku != "")].groupby("sku")["venta"].sum()
+    vc = L[(L.mes == C) & (L.sku != "")].groupby("sku")["venta"].sum()
+    ap = {s: round(vt.get(s, 0)) - round(f * vc.get(s, 0)) for s in set(vt.index) | set(vc.index)}
+    art = comp["articulos"]
+    col = art["columnas"]
+    suman = {x[0]: x[col.index("aporte")] for x in art["suman"]}
+    restan = {x[0]: x[col.index("aporte")] for x in art["restan"]}
+    assert suman == {s: a for s, a in ap.items() if a > 0}
+    assert restan == {s: a for s, a in ap.items() if a < 0}
+    assert "000123" in suman or "000123" in restan     # el cero de adelante queda
+    assert art["cobertura_pct"] == round(100 * vt.sum() / _vt(corrida, T), 1)
+
+
+def test_la_marca_propia_sin_dato_se_toma_de_la_carga_anterior(corrida):
+    """La carga 4 dice «Sin dato» en todo (como la de noviembre 2026): se usa la de la carga anterior."""
+    comp = corrida["informes"]["2026-03"]["comparaciones"]["mes_anterior"]
+    col = comp["articulos"]["columnas"]
+    filas = {x[0]: x[col.index("marca_propia")] for x in comp["articulos"]["suman"] + comp["articulos"]["restan"]}
+    assert filas.get("000123", "Marca propia") == "Marca propia"
+    assert filas.get("901", "Marca propia") == "Marca propia"
+
+
+def test_nuevos_y_dejados():
+    por_mes = vi.verdad()
+    cargas = vi.cargas_de_prueba(por_mes)
+    # Un artículo nuevo en marzo 2026 (no se vendió en todo el año anterior) y otro que se deja en marzo.
+    for ln in por_mes["2026-03"][:3]:
+        ln2 = dict(ln, sku="999", producto="YERBA NUEVA 1KG", categoria="ALMACEN", subcategoria="YERBA", venta=500.0)
+        cargas[4][3].append(ln2)
+    cargas[4] = (cargas[4][0], cargas[4][1], cargas[4][2], [ln for ln in cargas[4][3]
+                                                            if not (ln["sku"] == "900" and ln["fecha"] >= "2026-03")])
+    r = _correr(cargas)
+    comp = r["informes"]["2026-03"]["comparaciones"]["mes_anterior"]
+    nuevos = {x[0]: dict(zip(comp["nuevos"]["columnas"], x)) for x in comp["nuevos"]["lista"]}
+    dejados = {x[0]: dict(zip(comp["dejados"]["columnas"], x)) for x in comp["dejados"]["lista"]}
+    assert "999" in nuevos and nuevos["999"]["venta"] == 1500 and nuevos["999"]["sin_venta_12m_antes"] is True
+    assert "900" in dejados and comp["dejados"]["cantidad"] == len(dejados)
+    assert comp["nuevos"]["venta"] == sum(x["venta"] for x in nuevos.values())
+
+
+# ---------------------------------------------------------------------------
+# Tipo de cliente y estado
+# ---------------------------------------------------------------------------
+
+def _tipos_oraculo(L, T: str) -> dict[int, str]:
+    desde = pl.mes_txt(pl.mes_abs(T) - 11)
+    ventana = L[L.mes.between(desde, T)]
+    g = ventana.assign(g=ventana.cat.map(reglas.grupo_de)).groupby(["cliente", "g"])["venta"].sum().unstack(fill_value=0)
+    g = g.clip(lower=0)
+    total = g.sum(1)
+    tipos = {}
+    for cli in g.index:
+        if total[cli] <= 0:
+            tipos[cli] = reglas.SIN_COMPRAS
+            continue
+        partes = [(g.loc[cli].get(gr, 0) / total[cli], -i, gr) for i, gr in enumerate(reglas.GRUPOS)]
+        mejor = max(partes)
+        tipos[cli] = mejor[2] if mejor[0] >= reglas.UMBRAL_TIPO else reglas.MIXTO
+    return tipos
+
+
+def test_tipo_de_cliente_por_lo_que_compra(corrida):
+    T = "2026-03"
+    inf = corrida["informes"][T]
+    tipos = _tipos_oraculo(corrida["L"], T)
+    filas = {x["tipo"]: x for x in _filas(inf["tipos"])}
+    for t in reglas.TIPOS:
+        assert filas[t]["clientes"] == sum(1 for x in tipos.values() if x == t)
+    # La venta de cada tipo sale de vip_cliente_mes: los tipos suman la venta del mes.
+    assert sum(x["venta"] for x in filas.values()) == _vt(corrida, T)
+    assert inf["tipos"]["meses_de_la_ventana"] == 12
+    # La migración cuenta a todos los clientes del panel.
+    mig = inf["comparaciones"]["mes_anterior"]["tipos"]["migracion"]
+    assert sum(map(sum, mig)) == inf["panel"]["clientes"] == 30
+
+
+def test_el_estado_de_cada_cliente_es_el_de_perfil(corrida):
+    T = "2026-02"
+    cm = corrida["cm"]
+    ultimo = date(2026, 2, 1)
+    primero = date(2025, 1, 1)
+    esperado = {}
+    for cli in range(1000, 1030):
+        hist = {}
+        for k in range(15):
+            m = pl.mes_txt(pl.mes_abs(T) - k)
+            if m in cm and cli in cm[m]:
+                hist[date(int(m[:4]), int(m[5:]), 1)] = cm[m][cli]
+        esperado[cli] = perfil(hist, ultimo, primero)["segmento"] if hist else reglas.SIN_DATOS
+    inf = corrida["informes"][T]
+    por_estado = np.array(inf["tipos"]["por_estado"]["clientes"]).sum(0)
+    tipos = _tipos_oraculo(corrida["L"], T)
+    for j, e in enumerate(reglas.ESTADOS):
+        assert por_estado[j] == sum(1 for c, x in esperado.items() if x == e and tipos.get(c) != reglas.SIN_COMPRAS)
+
+
+# ---------------------------------------------------------------------------
+# Dejadas, descubiertas y alerta
+# ---------------------------------------------------------------------------
+
+def _con_compra(L) -> pd.DataFrame:
+    x = L.groupby(["cliente", "cat", "mes"])["venta"].sum()
+    return x[x > 0].reset_index()
+
+
+def test_categorias_dejadas_y_descubiertas(corrida):
+    L = corrida["L"]
+    inf = corrida["informes"]["2025-12"]
+    pm_ = _con_compra(L)
+    antes = set(map(tuple, pm_[pm_.mes.between("2025-01", "2025-09")][["cliente", "cat"]].values))
+    ahora = set(map(tuple, pm_[pm_.mes.between("2025-10", "2025-12")][["cliente", "cat"]].values))
+    esperado = pd.Series([c for (_, c) in antes - ahora]).value_counts().to_dict()
+    dej = {_cat(inf, x["cat"]): x for x in _filas(inf["dejadas"])}
+    assert {k: v["clientes"] for k, v in dej.items()} == esperado
+    assert "ROTISERIA" in dej                                    # el 1015
+    # Venta trimestral en juego: lo de esos clientes en la categoría de T−11 a T−3, × 3 / 9.
+    quienes = {(cl, c) for cl, c in antes - ahora}
+    v = L[L.mes.between("2025-01", "2025-09")].groupby(["cliente", "cat"])["venta"].sum()
+    plata = {}
+    for (cl, c), x in v.items():
+        if (cl, c) in quienes:
+            plata[c] = plata.get(c, 0) + x
+    for k, x in dej.items():
+        assert x["venta_trimestral"] == round(plata[k] * 3 / 9)
+        assert sum(x["por_tipo"]) == x["clientes"] == sum(x["por_estado"]) and x["accion"]
+    assert inf["descubiertas"]["disponible"] is False                  # sin 13 meses no hay
+    inf = corrida["informes"]["2026-02"]
+    desc = {_cat(inf, x["cat"]): x for x in _filas(inf["descubiertas"])}
+    ahora = set(map(tuple, pm_[pm_.mes == "2026-02"][["cliente", "cat"]].values))
+    antes = set(map(tuple, pm_[pm_.mes.between("2025-02", "2026-01")][["cliente", "cat"]].values))
+    assert {k: v["clientes"] for k, v in desc.items()} == pd.Series([c for (_, c) in ahora - antes]).value_counts().to_dict()
+    assert (1020, "ELECTRO") in ahora - antes
+    assert corrida["informes"]["2025-11"]["dejadas"]["disponible"] is False
+
+
+def test_alerta_temprana(corrida):
+    T = "2026-03"
+    inf = corrida["informes"][T]
+    L = corrida["L"]
+    al = inf["alerta"]
+    ventana = L[L.mes.between("2025-04", T)]
+    meses = ventana.groupby(["cat", "sub", "cliente"])["mes"].nunique()
+    regulares = (meses >= reglas.MESES_REGULAR).groupby(level=["cat", "sub"]).sum()
+    base = _con_compra(L)
+    base = base[base.mes.between("2025-04", T)].cliente.nunique()
+    assert al["base_clientes"] == base
+    filas = {_sub(inf, x["sub"]): x for x in _filas(al["subcategorias"])}
+    esperado = {k: v for k, v in regulares.items() if v / base >= reglas.UMBRAL_ALERTA}
+    assert {k: x["regulares"] for k, x in filas.items()} == esperado and ("ALMACEN", "ARROZ") in filas
+    arroz = filas[("ALMACEN", "ARROZ")]
+    compradores = L[L["sub"] == "ARROZ"].groupby("mes")["cliente"].nunique()
+    assert arroz["compradores"] == compradores[T] and arroz["compradores_anio_anterior"] == compradores["2025-03"]
+    assert len(arroz["serie"]) == 24 and arroz["serie"][:9] == [None] * 9 and arroz["serie"][-1] == compradores[T]
+    assert corrida["informes"]["2025-11"]["alerta"]["disponible"] is False     # faltan meses de la ventana
+
+
+# ---------------------------------------------------------------------------
+# Dónde compraron y los cortes
+# ---------------------------------------------------------------------------
+
+def test_donde_compraron_no_suma_ventanas_a_medias(corrida):
+    temprano = corrida["informes"]["2025-02"]["donde"]
+    assert temprano["ventanas"] == {"3m": False, "3m_antes": False} and temprano["motivo_ventanas"]
+    assert all(x["venta_3m"] is None and x["venta_3m_antes"] is None for x in _filas(temprano))
+    inf = corrida["informes"]["2026-03"]
+    d = inf["donde"]
+    assert d["ventanas"] == {"3m": True, "3m_antes": True}
+    # Las subcategorías más «Sin subcategoría ni artículo» dan la categoría.
+    filas = _filas(d)
+    for k, venta, sin in d["categorias"]["filas"]:
+        assert sum(x["venta_mes"] for x in filas if inf["subcategorias"][x["sub"]][0] == k) + sin == venta
+
+
+def test_los_cortes_decodificados_dan_producto_mes(corrida):
+    T = "2026-02"
+    filas = lectura.leer_corte(corrida["cortes"][T])
+    codigos = {c: sku for cat in corrida["catalogo"].values() for c, sku, *_ in cat}
+    L = corrida["L"]
+    esperado = L[(L.mes == T) & (L.sku != "")].groupby("sku")["venta"].sum()
+    assert {codigos[c]: x[0] for c, x in filas.items()} == {k: round(v) for k, v in esperado.items()}
+    dic = corrida["diccionario"]
+    assert dic["meses"][T]["venta_total"] == _vt(corrida, T) and dic["meses"][T]["dias"] == 28
+
+
+# ---------------------------------------------------------------------------
+# Incremental = completo
+# ---------------------------------------------------------------------------
+
+def test_lo_incremental_da_lo_mismo_que_rearmar_todo():
+    meses = [f"2024-{m:02d}" for m in range(1, 13)] + vi.MESES
+    por_mes = vi.verdad(semilla=5, meses=meses)
+    base = vi.cargas_de_prueba(por_mes)
+    cargas = {1: ("2024", meses[:12], "lista", [dict(x) for m in meses[:12] for x in por_mes[m]]),
+              2: base[2], 3: base[3]}
+    primera = _correr(cargas)
+    guardadas = dict(primera["huellas"])
+    cargas[4] = base[4]
+    incremental = _correr(cargas, guardadas=guardadas)
+    assert sorted(incremental["informes"]) == ["2026-02", "2026-03"]
+    assert incremental["plan"]["rangos"]["cliente_mes_categoria"][0] > pl.mes_abs("2024-01")  # leyó menos meses
+    completa = _correr(cargas, forzar=True)
+    for mes in ("2026-02", "2026-03"):
+        a, b = incremental["informes"][mes], completa["informes"][mes]
+        assert a == b

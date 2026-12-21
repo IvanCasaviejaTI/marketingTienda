@@ -31,7 +31,6 @@ nunca van al repo.
 from __future__ import annotations
 
 import logging
-import re
 from collections import defaultdict
 from collections.abc import Callable
 from datetime import date, datetime, timezone
@@ -42,17 +41,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.clientes_vip import VipCarga, VipCliente, VipClienteMes, VipInforme, VipMesDimension
 from app.models.user import User
+# Lo puro que comparten las dos etapas (y el trabajo aparte de la etapa 2): vive en clientes_vip_reglas y se
+# vuelve a exportar acá con el mismo nombre, así el resto del código y las pruebas siguen iguales.
+from app.services.clientes_vip_reglas import (  # noqa: F401
+    MESES_ES, SEGMENTOS, dias_del_mes, mes_de, meses_entre, nombre_mes, perfil, sumar_meses,
+)
 
 logger = logging.getLogger(__name__)
 
 PERMISO_VER = "clientes_vip.view"
 PERMISO_CARGAR = "clientes_vip.cargar"
 
-# El orden en que se muestran.
-SEGMENTOS = ["Creciendo", "Estable", "Nuevo", "Bajando", "En riesgo", "Perdido"]
 DIMENSIONES = ("categoria", "sucursal", "canal", "marca_propia")
-MESES_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
-            "octubre", "noviembre", "diciembre"]
 
 # Lo que se trae para la foto de cada cliente: 12 meses + 3 para ver hace
 # cuánto que no compra quien dejó.
@@ -64,25 +64,6 @@ _INT32 = 2_147_483_647
 # ---------------------------------------------------------------------------
 # Meses
 # ---------------------------------------------------------------------------
-
-def sumar_meses(d: date, n: int) -> date:
-    i = d.year * 12 + (d.month - 1) + n
-    return date(i // 12, i % 12 + 1, 1)
-
-
-def meses_entre(desde: date, hasta: date) -> int:
-    return (hasta.year - desde.year) * 12 + hasta.month - desde.month
-
-
-def mes_de(texto: str) -> date:
-    """'2026-03' → date(2026, 3, 1). ValueError si no es un mes."""
-    if not re.fullmatch(r"\d{4}-\d{2}", texto or ""):
-        raise ValueError(f"Mes inválido: {texto!r}")
-    a, m = int(texto[:4]), int(texto[5:])
-    if not (2000 <= a <= 2100 and 1 <= m <= 12):
-        raise ValueError(f"Mes inválido: {texto!r}")
-    return date(a, m, 1)
-
 
 def meses_de_carga(textos: list[str], hoy: date) -> list[date]:
     """Los meses que trae un archivo, ordenados. Pura.
@@ -136,10 +117,6 @@ def fila_de_dia_categoria(f: list, meses: dict[str, date]) -> dict:
             "margen": entero(f[3], -2**62, 2**62), "tickets": entero(f[4], 0)}
 
 
-def nombre_mes(d: date, con_anio: bool = True) -> str:
-    return f"{MESES_ES[d.month - 1]} {d.year}" if con_anio else MESES_ES[d.month - 1]
-
-
 def entero(valor, minimo: int = -_INT32, maximo: int = _INT32) -> int:
     try:
         n = int(round(float(valor)))
@@ -162,58 +139,6 @@ def factor_estacional(serie: dict[date, int], ultimo: date) -> float:
         return 1.0
     ponderado = 0.5 * base[0] + 0.3 * base[1] + 0.2 * base[2]
     return max(0.7, min(1.4, objetivo / ponderado)) if ponderado > 0 else 1.0
-
-
-def perfil(historial: dict[date, tuple[int, int]], ultimo: date, primer_mes_datos: date,
-           estacional: float = 1.0) -> dict:
-    """Segmento, riesgo (0-100) y venta esperada del mes que viene de UN
-    cliente. `historial`: mes → (venta, tickets). Pura.
-
-    - Perdido: no compra hace 3 meses o más.
-    - Nuevo: su primera compra es de los últimos 3 meses y hay al menos 3
-      meses de datos antes (si no, no se puede saber si es nuevo).
-    - En riesgo: no compró el último mes (o los dos últimos), o sus últimos 3
-      meses cayeron más de 40% contra los 3 de antes.
-    - Bajando: cayeron entre 10% y 40%. Creciendo: subieron más de 10%.
-      Estable: el resto.
-    """
-    def venta(k: int) -> int:
-        return historial.get(sumar_meses(ultimo, -k), (0, 0))[0]
-
-    def tickets(k: int) -> int:
-        return historial.get(sumar_meses(ultimo, -k), (0, 0))[1]
-
-    con_compra = sorted(m for m, (v, _) in historial.items() if v > 0 and m <= ultimo)
-    if not con_compra:
-        return {"segmento": "Perdido", "riesgo": 100, "venta_esperada": 0}
-    recencia = meses_entre(con_compra[-1], ultimo)
-    v3, v3a = sum(venta(k) for k in range(3)), sum(venta(k) for k in range(3, 6))
-    t3, t3a = sum(tickets(k) for k in range(3)), sum(tickets(k) for k in range(3, 6))
-    razon = v3 / v3a if v3a > 0 else (2.0 if v3 > 0 else 1.0)
-    nuevo = con_compra[0] >= sumar_meses(ultimo, -2) and meses_entre(primer_mes_datos, con_compra[0]) >= 3
-
-    if recencia >= 3:
-        segmento = "Perdido"
-    elif nuevo:
-        segmento = "Nuevo"
-    elif recencia >= 1 or (v3a > 0 and razon < 0.6):
-        segmento = "En riesgo"
-    elif razon < 0.9:
-        segmento = "Bajando"
-    elif razon > 1.1:
-        segmento = "Creciendo"
-    else:
-        segmento = "Estable"
-
-    if recencia >= 3:
-        riesgo = 100
-    else:
-        caida = max(0.0, min(1.0, 1 - razon))
-        caida_frecuencia = max(0.0, min(1.0, 1 - t3 / t3a)) if t3a > 0 else 0.0
-        riesgo = round(100 * (0.45 * min(recencia, 3) / 3 + 0.35 * caida + 0.20 * caida_frecuencia))
-
-    base = 0.5 * venta(0) + 0.3 * venta(1) + 0.2 * venta(2)
-    return {"segmento": segmento, "riesgo": int(riesgo), "venta_esperada": max(0, round(base * estacional))}
 
 
 # Las reglas de `perfil`, dichas como las aplica (el glosario del informe de
@@ -386,10 +311,21 @@ async def kpis_por_mes(db: AsyncSession) -> list[dict]:
     return salida
 
 
+def variacion_por_dia(ahora: float, dias_ahora: int, antes: float, dias_antes: int) -> float | None:
+    """La variación de la venta por día, en %, con un decimal (dos ventanas con distinta cantidad de días: los 3
+    meses hasta el último contra los 3 de antes). None si no hay con qué comparar. Pura."""
+    if not antes or antes <= 0 or not dias_ahora or not dias_antes:
+        return None
+    return round(100 * ((ahora / dias_ahora) / (antes / dias_antes) - 1), 1)
+
+
 async def dimensiones(db: AsyncSession, ultimo: date) -> dict[str, list[dict]]:
     """Por categoría, sucursal, canal y marca propia: la venta del último mes y
-    de los últimos 3, cómo cambió contra los 3 de antes y contra el año
+    de los últimos 3, cómo cambió contra los 3 de antes (por día: las dos
+    ventanas pueden tener distinta cantidad de días) y contra el año
     anterior, y el margen."""
+    dias_3m = sum(dias_del_mes(sumar_meses(ultimo, -k)) for k in range(3))
+    dias_3m_antes = sum(dias_del_mes(sumar_meses(ultimo, -k)) for k in range(3, 6))
     desde = sumar_meses(ultimo, -14)
     filas = await db.execute(select(VipMesDimension).where(VipMesDimension.mes >= desde))
     acum: dict[tuple[str, str], dict] = {}
@@ -414,7 +350,7 @@ async def dimensiones(db: AsyncSession, ultimo: date) -> dict[str, list[dict]]:
             "valor": valor, "venta_mes": a["venta_mes"], "clientes_mes": a["clientes_mes"],
             "venta_3m": a["venta_3m"], "venta_3m_antes": a["venta_3m_antes"],
             "margen_3m": round(100 * a["margen_3m"] / a["venta_3m"], 1) if a["venta_3m"] else None,
-            "contra_3m_antes": _variacion(a["venta_3m"], a["venta_3m_antes"]),
+            "contra_3m_antes": variacion_por_dia(a["venta_3m"], dias_3m, a["venta_3m_antes"], dias_3m_antes),
             "contra_anio_anterior": _variacion(a["venta_3m"], a["venta_3m_anio_anterior"]),
         })
     for lista in salida.values():

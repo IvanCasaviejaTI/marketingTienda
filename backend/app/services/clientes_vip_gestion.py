@@ -46,11 +46,9 @@ comparar), y el informe ya armado queda guardado en la base
 """
 from __future__ import annotations
 
-import calendar
 import hashlib
 import json
 import logging
-import math
 import re
 import unicodedata
 from datetime import date, datetime, timezone
@@ -73,6 +71,10 @@ from app.models.clientes_vip import (
 )
 from app.services import clientes_vip as vip
 from app.services import clientes_vip_eventos as ev
+from app.services import clientes_vip_reglas as reglas
+# El LMDI y lo de los meses viven en clientes_vip_reglas (los usa también el trabajo de la etapa 2): se vuelven a
+# exportar acá con el mismo nombre.
+from app.services.clientes_vip_reglas import _cerrar_al_peso, _media_log, dias_del_mes, lmdi, variacion  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
@@ -115,65 +117,6 @@ class Dim(NamedTuple):
 # ---------------------------------------------------------------------------
 # Lo puro
 # ---------------------------------------------------------------------------
-
-def dias_del_mes(d: date) -> int:
-    return calendar.monthrange(d.year, d.month)[1]
-
-
-def variacion(ahora: float | None, antes: float | None) -> float | None:
-    """En %, con un decimal. None si no hay con qué comparar."""
-    if ahora is None or not antes or antes <= 0:
-        return None
-    return round(100 * (ahora / antes - 1), 1)
-
-
-def _media_log(a: float, b: float) -> float:
-    return a if math.isclose(a, b, rel_tol=1e-12) else (a - b) / (math.log(a) - math.log(b))
-
-
-def _cerrar_al_peso(efectos: dict[str, float], total: int) -> dict[str, int]:
-    """Redondea cada efecto a pesos; lo que se pierde al redondear va al más grande, así la suma cierra."""
-    redondeados = {k: round(x) for k, x in efectos.items()}
-    resto = total - sum(redondeados.values())
-    if resto:
-        redondeados[max(efectos, key=lambda k: abs(efectos[k]))] += resto
-    return redondeados
-
-
-def lmdi(ahora: tuple[float, float, float], antes: tuple[float, float, float]) -> dict | None:
-    """La variación de la venta repartida en tres efectos con LMDI aditivo
-    (Ang, 2004): clientes activos × compras por cliente × gasto por compra.
-
-    `ahora` y `antes`: (clientes que compraron, compras, venta). Cada efecto
-    es L(V1, V0) × ln(X1 / X0), con L la media logarítmica; los tres suman
-    exactamente V1 − V0. Redondeados a pesos, lo que se pierde al redondear va
-    al efecto más grande, así la suma cierra al peso. None si falta algo (un
-    cero: no hay logaritmo). Pura."""
-    c1, t1, v1 = ahora
-    c0, t0, v0 = antes
-    if min(c1, t1, v1, c0, t0, v0) <= 0:
-        return None
-    f1, f0 = t1 / c1, t0 / c0
-    g1, g0 = v1 / t1, v0 / t0
-    peso = _media_log(v1, v0)
-    efectos = {
-        "clientes": peso * math.log(c1 / c0),
-        "compras_por_cliente": peso * math.log(f1 / f0),
-        "gasto_por_compra": peso * math.log(g1 / g0),
-    }
-    total = round(v1) - round(v0)
-    redondeados = _cerrar_al_peso(efectos, total)
-    valores = {"clientes": (c1, c0, round(c1), round(c0)), "compras_por_cliente": (f1, f0, round(f1, 2), round(f0, 2)),
-               "gasto_por_compra": (g1, g0, round(g1), round(g0))}
-    return {
-        "venta": round(v1), "venta_antes": round(v0), "total": total, "variacion": variacion(v1, v0),
-        "factores": [
-            {"factor": k, "ahora": valores[k][2], "antes": valores[k][3], "variacion": variacion(valores[k][0], valores[k][1]),
-             "efecto": redondeados[k], "puntos": round(100 * redondeados[k] / v0, 2)}
-            for k in ("clientes", "compras_por_cliente", "gasto_por_compra")
-        ],
-    }
-
 
 def puntos_de_margen(margen: float, venta: float, margen_antes: float, venta_antes: float) -> float | None:
     """Cuánto cambió el margen sobre la venta, en puntos, con un decimal: sale de los pesos (restar dos
@@ -1490,10 +1433,10 @@ TOPE_GUARDADOS = 12
 
 
 def _huella_del_codigo() -> str:
-    """El código que arma el informe: con otra versión de este archivo, de clientes_vip.py o de
-    clientes_vip_eventos.py, lo guardado antes no vale (se vuelve a armar)."""
+    """El código que arma el informe: con otra versión de este archivo, de clientes_vip.py, de
+    clientes_vip_eventos.py o de clientes_vip_reglas.py, lo guardado antes no vale (se vuelve a armar)."""
     h = hashlib.sha256()
-    for archivo in (__file__, vip.__file__, ev.__file__):
+    for archivo in (__file__, vip.__file__, ev.__file__, reglas.__file__):
         try:
             h.update(Path(archivo).read_bytes())
         except OSError:  # sin el código a mano, que no valga nada de lo guardado antes de este arranque
