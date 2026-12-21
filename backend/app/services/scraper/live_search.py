@@ -1952,7 +1952,7 @@ _SUPERENCASA_EN_VIVO_POR_PAGINA = 50  # lo que pide la app al buscar
 # Los locales de la búsqueda en vivo (Buscar precios y Buscar gemelos): uno por empresa, de
 # Montevideo y Canelones, los de más artículos (contados el 09/12/2026). Buscar en los 59
 # habilitados serían 59 pedidos por frase, y «Buscar gemelos» manda tres frases por producto:
-# demasiado para el servidor (Render: 512 MB y 0,1 de CPU). Con 6 son 6 pedidos de ~50 KB, en
+# demasiado para el servidor (Render tenía entonces 512 MB y 0,1 de CPU). Con 6 son 6 pedidos de ~50 KB, en
 # paralelo. Si uno no está habilitado o está cerrado hasta nuevo aviso, va el siguiente de la
 # lista. Los demás locales salen en el scrapeo de los lunes (scrapeo_total.bajar_superencasa).
 SUPERENCASA_EN_VIVO = (

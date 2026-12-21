@@ -1225,7 +1225,7 @@ async def bajar_zip(
     pieza sin lanzar no queda abierta a quien tenga un link.
 
     Con un tope por persona y por minuto: un ZIP pesa hasta 40 MB y cada
-    bajada sale de la base (el plan gratis tiene un tope de transferencia por
+    bajada sale de la base (Supabase gratis tiene un tope de transferencia por
     mes); una pantalla que reintentara sola no tiene que poder gastarlo.
 
     Se manda de a partes (`_partes_del_zip`), con lo que pesa en el
@@ -1381,7 +1381,8 @@ async def _hay_lugar_para_el_zip(db: AsyncSession, peso: int, bytes_imagenes: in
 # Guardar el ZIP de una entrega, de a uno en todo el proceso (revisión del
 # 19/11/2026): mandarle a la base un ZIP de 40 MB arma copias del pedido en
 # memoria (el pico sube unos 120 MB además del ZIP), y dos entregas grandes a
-# la vez no entran en los 512 MB del servidor. Adentro solo se mira si hay
+# la vez no entraban en los 512 MB que tenía el servidor (2 GB desde el
+# 14/12/2026). Adentro solo se mira si hay
 # lugar (dos lecturas) y se manda el ZIP: no se espera ningún candado de la
 # base, así que no se traba con otra entrega.
 _UN_ZIP_POR_VEZ = asyncio.Semaphore(1)

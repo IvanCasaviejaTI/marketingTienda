@@ -1,7 +1,7 @@
 """La estrellita de Buscar precios y el Excel de una lista finalizada, de a
 partes (09/12/2026). Con una relacionada de 32.740 productos, armadas enteras,
 subían el servidor 26 MB (la estrellita, cada vez que se abre Buscar precios)
-y 72 MB y 4,3 s (el Excel); Render da 512 MB. Ahora se leen de la base de a
+y 72 MB y 4,3 s (el Excel); Render daba 512 MB. Ahora se leen de la base de a
 listas_livianas.POR_PARTE filas, la base arma el JSON de cada parte y cada
 una se manda apenas está (routes/watchlist._json_por_partes).
 

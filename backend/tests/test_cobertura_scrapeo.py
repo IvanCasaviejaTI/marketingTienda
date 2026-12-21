@@ -179,7 +179,7 @@ def test_eldorado_cuenta_productos_no_skus_y_anota_el_departamento_que_no_salio(
 
 def test_eldorado_escribe_cada_pagina_apenas_llega(tmp_path, monkeypatch):
     """Juntar el JSON de un departamento entero (hasta 5.000 productos, 8 a la vez) llegaba a 470 MB
-    en la corrida del 14/12/2026, y el servidor de la plataforma tiene 512: cada página se escribe
+    en la corrida del 14/12/2026, y el servidor de la plataforma tenía 512: cada página se escribe
     cuando llega. Si una página falla, lo de antes ya quedó escrito y el reintento no lo repite."""
     productos = [_producto_eldorado(i) for i in range(1, 251)]   # 3 páginas de 100
     salida = st.Salida(tmp_path, "ElDorado")

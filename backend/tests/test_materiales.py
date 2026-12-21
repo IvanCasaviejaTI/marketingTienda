@@ -1441,7 +1441,7 @@ def test_lo_que_no_se_puede_pasar_a_la_ronda_se_anota_y_sigue_con_lo_proximo():
 
 
 def test_las_paginas_se_dibujan_de_a_una_y_se_suelta_la_memoria(monkeypatch):
-    """El servidor tiene 512 MB: PyMuPDF guarda lo que decodifica (hasta 256
+    """El servidor tenía 512 MB (2 GB desde el 14/12/2026): PyMuPDF guarda lo que decodifica (hasta 256
     MB) y se vacía después de cada página y al cerrar el PDF. Y un PDF por
     vez en todo el proceso: PyMuPDF no se puede usar desde dos hilos a la vez
     (el candado es el común, app/services/de_a_uno.py, desde la revisión del

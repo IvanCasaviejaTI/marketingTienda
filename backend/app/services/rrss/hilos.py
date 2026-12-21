@@ -7,8 +7,9 @@ en una instancia chica cada ráfaga dura segundos, no milisegundos.
 
 `en_hilo` lo manda a un hilo (PIL suelta el GIL en decodificar/achicar/codificar)
 y además deja pasar UN trabajo de estos a la vez: cada uno decodifica una imagen
-entera (15 a 30 MB) y varios a la vez, en una instancia de 512 MB, es lo que
-mata el proceso por falta de memoria. Las llamadas a la IA, que son la parte
+entera (15 a 30 MB) y varios a la vez, en la instancia de 512 MB que había
+hasta el 14/12/2026 (ahora, 2 GB), es lo que mataba el proceso por falta de
+memoria. Las llamadas a la IA, que son la parte
 lenta, siguen corriendo todas en paralelo: esto solo ordena el trabajo de CPU.
 """
 import asyncio

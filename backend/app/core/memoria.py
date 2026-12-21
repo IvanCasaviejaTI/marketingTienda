@@ -1,6 +1,6 @@
 """Devolver la memoria después de un pedido pesado.
 
-Render da 512 MB. Python no le devuelve al sistema lo que libera: lo guarda
+Render daba 512 MB (desde el 14/12/2026, 2 GB). Python no le devuelve al sistema lo que libera: lo guarda
 para volver a usarlo, y en Linux el malloc de glibc lo deja repartido en sus
 «arenas» (una por hilo). Después de un pedido pesado («Buscar gemelos»:
 cientos de respuestas de las cadenas, 09/12/2026), `devolver()` junta la

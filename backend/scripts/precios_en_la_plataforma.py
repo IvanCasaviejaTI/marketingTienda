@@ -31,7 +31,7 @@ su propio proceso (la memoria de uno se devuelve antes de arrancar el siguiente)
 8. Guarda el resumen, el veredicto, los links, el bloque y el Excel liviano en el Storage
    (almacen_precios.py) y el estado de la corrida, y borra la carpeta de trabajo.
 
-Para que entre en Render (512 MB compartidos con la API, poco disco), los JSONL se escriben
+Para que entrara en Render (512 MB compartidos con la API hasta el 14/12/2026; poco disco), los JSONL se escriben
 comprimidos (SCRAPEO_JSONL_GZ=1; GDU son ~5 millones de filas: ~1,8 GB sin comprimir).
 
 Sin la clave del Storage (PRECIOS_S3_*), no sube los Excel por cadena y guarda lo demás en una
@@ -63,7 +63,7 @@ from veredicto_scrapeo import DEL_LUNES  # noqa: E402  (solo biblioteca estánda
 
 UY = dt.timezone(dt.timedelta(hours=-3))  # Montevideo: UTC-3 todo el año
 # Los topes de cada cadena, en minutos: los de precios_de_la_semana.sh (tope()), salvo GDU, que en
-# el servidor (0,1 CPU) tarda más que en la nube: además de esperar la red, espera el procesador
+# el servidor (0,1 CPU hasta el 14/12/2026) tardaba más que en la nube: además de esperar la red, espera el procesador
 # (medido el 08/12/2026 en una PC: 24 minutos y 2,4 minutos de procesador para ~4,85 millones de
 # filas; con 0,1 CPU son ~24 minutos más).
 # tests/test_precios_en_la_plataforma.py controla que estén todas las del .sh.
@@ -84,7 +84,7 @@ EN_PARALELO = ("FarmaShop", "ElClon", "SanRoque", "Botiga", "DIMM", "Stienda", "
                "EstacionHogar", "SuperEnCasa", "Sodimac")
 TOPE_MIN = 170  # la corrida entera; la API le pasa el suyo (PRECIOS_SEMANA_TOPE_MIN, menos 10)
 # Lo que se guarda para después de bajar (el liviano, los Excel por sucursal, la subida y el
-# veredicto), como parte del tope: con 0,1 CPU, armar ~5 millones de filas en Excel lleva casi tanto
+# veredicto), como parte del tope: con 0,1 CPU, armar ~5 millones de filas en Excel llevaba casi tanto
 # como bajarlas (medido el 08/12/2026, ver el PR). Las cadenas que no arrancan antes, no corren.
 RESERVA = 0.45
 # El control de precios: unos 225 productos, casi todos en lote; en una PC, con la red lenta del
@@ -394,7 +394,7 @@ def main(argv=None) -> int:
 
 
 def _prioridad_baja() -> None:
-    """En el servidor (0,1 CPU, 512 MB compartidos con la API): la API va primero, y si falta memoria
+    """En el servidor (1 CPU y 2 GB compartidos con la API desde el 14/12/2026): la API va primero, y si falta memoria
     el sistema corta primero esta corrida (y sus pasos, que lo heredan), no la API."""
     if hasattr(os, "nice"):
         os.nice(10)

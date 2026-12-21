@@ -4,8 +4,8 @@ Por qué (09/12/2026, «Buscar gemelos» tiró el servidor dos veces): requests
 arma un contexto TLS nuevo para CADA conexión y httpx uno para cada cliente,
 y cada contexto vuelve a leer los ~150 certificados de certifi. Medido en una
 PC de la oficina: ~0,7 MB y ~0,7 s de CPU por contexto (en Linux, con OpenSSL
-3, unos 20-30 ms; en Render, con 0,1 de CPU, ~0,25 s en los que el servidor
-no contesta). Un pedido de gemelos abre unas 200 conexiones (las 15 sucursales
+3, unos 20-30 ms; en Render, con la 0,1 de CPU de entonces, ~0,25 s en los
+que el servidor no contestaba). Un pedido de gemelos abre unas 200 conexiones (las 15 sucursales
 de Ta-Ta, las 17 de El Dorado, las fichas de cada cadena, las fotos…): eran
 segundos de CPU sin contestar /health y decenas de MB. requests lo hacía una
 sola vez entre la 2.32.0 y la 2.32.2 y lo sacó.

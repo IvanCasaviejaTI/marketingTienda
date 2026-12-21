@@ -1892,8 +1892,8 @@ def test_el_zip_se_guarda_tal_cual_y_lo_bajan_el_equipo_y_su_agencia(monkeypatch
 
 def test_el_zip_va_a_la_base_de_a_uno_en_todo_el_proceso(monkeypatch):
     """Revisión del 19/11/2026: mandarle a la base un ZIP de 40 MB arma copias
-    en memoria (unos 120 MB más), y dos entregas grandes a la vez no entran en
-    los 512 MB del servidor. El INSERT del ZIP sale con el semáforo tomado, y
+    en memoria (unos 120 MB más), y dos entregas grandes a la vez no entraban en
+    los 512 MB que tenía el servidor. El INSERT del ZIP sale con el semáforo tomado, y
     adentro no pasa nada más (no espera candados de la base: no se traba).
     Desde el 21/11/2026 también va adentro, justo antes, el control del tope
     (ver test_dos_entregas_con_zip_a_la_vez_no_pasan_el_tope_de_los_zip): dos

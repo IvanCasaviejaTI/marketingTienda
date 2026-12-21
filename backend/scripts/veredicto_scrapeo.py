@@ -431,7 +431,7 @@ def _normalizar(texto: str) -> str:
 # Las huellas de (sucursal, SKU), para contar las filas repetidas, van en tiras de enteros de 8
 # bytes (una por los últimos bits de la huella) y se cuentan al final, de a una tira: un set con
 # las ~5 millones de GDU ocupaba ~300 MB, y en el servidor de la plataforma (512 MB compartidos con
-# la API, 08/12/2026) no entra. Así son ~40 MB, y el resultado es el mismo.
+# la API, 08/12/2026) no entraba. Así son ~40 MB, y el resultado es el mismo.
 _TIRAS = 64
 
 

@@ -44,8 +44,9 @@ class Settings(BaseSettings):
     # aparte, con los mismos scripts que la nube. Sube los Excel por cadena y
     # guarda lo demás en el Storage con la clave de los precios (PRECIOS_S3_*).
     # En el entorno de pruebas no corre sola. La hora (de Uruguay) y el tope de la
-    # corrida entera, en minutos: con 0,1 CPU, armar los Excel de ~5 millones de
-    # filas lleva casi tanto como bajarlas (ver el PR de los precios en la plataforma).
+    # corrida entera, en minutos: con la 0,1 CPU que tuvo el servidor hasta el
+    # 14/12/2026, armar los Excel de ~5 millones de filas llevaba casi tanto como
+    # bajarlas (ver el PR de los precios en la plataforma).
     PRECIOS_SEMANA_AUTO: bool = True
     # A las 0 y con 6 horas de tope (08/12/2026): con 0,1 CPU, a las 4 y con 3 horas
     # podía no llegar al mail de las 7; así termina, como mucho, a las 6.
@@ -64,9 +65,11 @@ class Settings(BaseSettings):
 
     # Que el servidor no se duerma (21/11/2026, app/services/despierto.py):
     # cada tantos minutos se pide a sí mismo /health por su dirección pública
-    # (Render lo duerme a los 15 sin pedidos de afuera; /health además toca la
-    # base, y así Supabase no pausa el proyecto). 0 = no. URL_PUBLICA: la
-    # dirección, si no es Render (Render la da sola en RENDER_EXTERNAL_URL).
+    # (producción, en un plan pago de Render desde el 14/12/2026, ya no se
+    # duerme; el servidor de pruebas sí, a los 15 sin pedidos de afuera;
+    # /health además toca la base, y así Supabase no pausa el proyecto).
+    # 0 = no. URL_PUBLICA: la dirección, si no es Render (Render la da sola en
+    # RENDER_EXTERNAL_URL).
     MANTENER_DESPIERTO_MIN: int = 10
     URL_PUBLICA: str = ""
 
@@ -242,7 +245,8 @@ class Settings(BaseSettings):
     # Un pedido que deja al proceso con esta cantidad de MB de más (o más):
     # se devuelve la memoria aparte, sin demorar la respuesta, y queda una
     # línea «memoria: ...» en el registro con la ruta. 0 = apagado. Ver
-    # app/core/memoria.py (09/12/2026: Render da 512 MB y se iba acumulando).
+    # app/core/memoria.py (09/12/2026: Render daba 512 MB y se iba acumulando;
+    # desde el 14/12/2026, 2 GB).
     MEMORIA_UMBRAL_MB: int = 20
 
     # Database

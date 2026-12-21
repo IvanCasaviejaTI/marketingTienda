@@ -622,8 +622,8 @@ def _pixmap_de_pagina(pagina, lado: int):
 
 def _soltar_memoria_del_pdf() -> None:
     """PyMuPDF guarda lo que decodifica (las fotos de adentro de un PDF) en
-    un depósito que puede llegar a 256 MB, y el servidor tiene 512: se vacía
-    después de cada página."""
+    un depósito que puede llegar a 256 MB, y el servidor tenía 512 (2 GB
+    desde el 14/12/2026): se vacía después de cada página."""
     import pymupdf
 
     try:
@@ -668,7 +668,8 @@ def paginas_de_pdf(
 # de los PDF. Quedan guardadas como cualquier imagen de la ronda, con su
 # miniatura, achicadas igual que en el navegador (LADO_MAYOR, LADO_MINIATURA y
 # CALIDAD_JPEG en app/services/entregas.py), así quien aprueba las ve y las
-# marca. Una cosa por vez y una página por vez: el servidor tiene 512 MB.
+# marca. Una cosa por vez y una página por vez: el servidor tenía 512 MB
+# (2 GB desde el 14/12/2026).
 
 @dataclass
 class ImagenDeLaRonda:

@@ -4,9 +4,10 @@ Hasta el 07/12/2026 lo corría la rutina de Valentina desde la nube de Claude, y
 BBVA bloquean las IP de la nube. Ahora:
 
 - De lunes a viernes a las 7:30 (hora de Montevideo), o cuando un admin la pide, corre
-  backend/scripts/campanas/corrida_en_la_plataforma.py en un **proceso aparte**: en Render (512 MB)
-  si algo se pasa de memoria o de los 30 minutos de tope, se corta ese proceso y no la API. Una
-  corrida por vez. Sin OCR (no entra en la memoria): los banners los lee Valentina.
+  backend/scripts/campanas/corrida_en_la_plataforma.py en un **proceso aparte**: en Render (2 GB
+  desde el 14/12/2026; antes, 512 MB) si algo se pasa de memoria o de los 30 minutos de tope, se
+  corta ese proceso y no la API. Una corrida por vez. Sin OCR (no entraba en los 512 MB de antes):
+  los banners los lee Valentina.
 - Lo que deja (el día, su Excel, el resumen, el estado, los banners nuevos) va al Storage con la
   clave de los precios (PRECIOS_S3_*); sin ella, a una carpeta temporal, «sin historial». La base
   no se toca: está casi llena.
@@ -14,8 +15,8 @@ BBVA bloquean las IP de la nube. Ahora:
   app/api/routes/campanas.py), lee los banners y sube el día enriquecido.
 
 Nunca junto con la de los precios de los lunes (app/services/precios_semana.py): las dos son
-pesadas y juntas no entran en la memoria del servidor. Si a las 7:30 está corriendo esa, espera a
-que termine.
+pesadas y juntas no entraban en la memoria del servidor (512 MB hasta el 14/12/2026). Si a las
+7:30 está corriendo esa, espera a que termine.
 
 En la oficina del Escuadrón se ve (14/12/2026): mientras corre, Valentina está trabajando; al
 terminar, deja en su escritorio lo que bajó y, si alguna cadena no se pudo leer, un cartel

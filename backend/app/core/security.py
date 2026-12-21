@@ -8,7 +8,7 @@ from app.core.config import settings
 
 # 10 rondas de bcrypt (25/11/2026; antes, las 12 por defecto). Ivan: "está
 # como lenta la plataforma… cuando creo un usuario no me muestra que esté
-# cargando y demora". En el servidor de Render (una décima de procesador)
+# cargando y demora". En el servidor de Render (entonces, una décima de procesador)
 # cifrar o verificar con 12 tardaba ~2,5 s y, como corría en el mismo hilo
 # que atiende todo, frenaba a todos mientras alguien entraba. Con 10 es
 # 4 veces menos trabajo y sigue siendo lo recomendado (OWASP: 10 o más). Las

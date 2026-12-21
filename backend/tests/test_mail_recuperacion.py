@@ -197,8 +197,9 @@ def test_el_mensaje_tiene_remitente_destino_y_asunto(config):
 
 
 # --- Por Resend (la API web que usa Tuki) -----------------------------------------
-# 15/11/2026: el plan gratis de Render no deja salir SMTP (Zoho se colgaba) y la
-# cuenta de SendGrid se quedó sin crédito. Resend va por HTTPS y no tiene ese problema.
+# 15/11/2026: Zoho por SMTP se colgaba desde Render (con el plan de entonces) y la
+# cuenta de SendGrid se quedó sin crédito: se pasó a Resend, que va por HTTPS. Desde el
+# 21/12/2026 la plataforma manda por SMTP con Gmail (EMAIL_PROVIDER=smtp en Render).
 
 def test_con_clave_de_resend_va_por_resend_aunque_haya_smtp(config):
     config.setattr(settings, "RESEND_API_KEY", "re_x")
