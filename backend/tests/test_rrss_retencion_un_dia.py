@@ -155,6 +155,7 @@ def test_solo_se_pueden_compactar_las_tablas_permitidas():
     assert espacio.TABLAS_COMPACTABLES == {
         "cenefa_jobs", "cenefa_templates_v2", *retencion.TABLAS,
         "vip_cliente_mes", "vip_clientes", "vip_mes_dimension", "vip_detalle",
+        "vip_resumen",  # la etapa 2 de Clientes VIP: cada corrida reescribe lo que arma
     }
     for tabla in ("users", "entrega_imagenes", 'rrss_validaciones"; DROP TABLE users; --'):
         with pytest.raises(ValueError):

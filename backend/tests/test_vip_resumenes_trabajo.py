@@ -97,6 +97,9 @@ def base(monkeypatch):
         compactadas.append(tablas)
     monkeypatch.setattr(espacio, "compactar_en_segundo_plano", compactar)
     monkeypatch.setattr(servicio, "_estado", {"corriendo": False, "otra_vez": False})
+    # La «API» acá es el proceso de pytest, que con toda la batería de pruebas pasa los 600 MB: sin esto, cada
+    # prueba esperaría 10 minutos a que «baje» (pasó en CI). El caso de la API alta tiene su propia prueba.
+    monkeypatch.setattr(servicio, "API_ALTA_MB", 10**6)
     aparte._ocupado.clear()
 
     async def consultar(sql, *args):
@@ -305,6 +308,25 @@ def test_una_corrida_colgada_de_antes_no_traba_rearmar(base, monkeypatch):
 def _despues():
     """Un arranque «más tarde»: así las corridas de la prueba cuentan como de un proceso anterior."""
     return datetime.now(timezone.utc) + timedelta(minutes=5)
+
+
+def test_con_la_api_alta_no_se_lanza_y_queda_para_la_proxima_revision(base, monkeypatch):
+    from app.core import aparte
+
+    lanzadas = []
+
+    async def correr(*a, **k):
+        lanzadas.append(a)
+        return {"ok": True, "codigo": 0, "resultado": {"resultado": "lista"}, "segundos": 1}
+    monkeypatch.setattr(aparte, "correr", correr)
+    monkeypatch.setattr(base.servicio, "API_ALTA_MB", 0)
+    monkeypatch.setattr(base.servicio, "ESPERA_API_MAX_S", 0)
+    assert _revisar(base) == "pendiente" and not lanzadas
+    c = base.q("SELECT estado, cortes, error FROM vip_resumen_corridas")[0]
+    assert c["estado"] == "cortada" and c["cortes"] == 0 and "próxima revisión" in c["error"]
+    # La revisión siguiente, con la API normal, la arma.
+    monkeypatch.setattr(base.servicio, "API_ALTA_MB", 10**6)
+    assert _revisar(base) == "lista" and len(lanzadas) == 1
 
 
 def test_con_la_base_casi_llena_no_se_guarda_nada(base):
