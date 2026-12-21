@@ -411,7 +411,7 @@ function EfectosPorCategoria({ inf, comp }: { inf: Explicacion; comp: Comparacio
              pie={<p>Los efectos por categoría no suman los del total: un cliente o una compra cuentan en varias categorías. Solo suman los aportes. Si una categoría no se compró en uno de los dos meses, no se puede repartir.</p>}>
       <div className="mb-3"><Rotulos textos={["Mismos clientes"]} /></div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[40rem] text-sm tabular-nums">
+        <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 min-w-[40rem] text-sm tabular-nums">
           <thead>
             <tr className={`text-left text-xs ${NOTA}`}>
               <th className="py-2 font-normal">Categoría</th>
@@ -455,7 +455,7 @@ function EfectosPorCategoria({ inf, comp }: { inf: Explicacion; comp: Comparacio
                             <span className={`text-xs ${NOTA}`}>Dos efectos: clientes que la compraron y venta por cliente.
                               {subs.fuente !== "exacta" ? " Estimación: la venta es de todos los VIP del archivo y los clientes son los del panel." : ""}</span>
                           </div>
-                          <table className="w-full text-xs">
+                          <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 text-xs">
                             <thead><tr className={`text-left ${NOTA}`}>
                               <th className="py-1 font-normal">Subcategoría</th><th className="py-1 text-right font-normal">Aporte</th>
                               <th className="py-1 text-right font-normal">Clientes</th><th className="py-1 text-right font-normal">Venta por cliente</th>
@@ -499,7 +499,7 @@ function NuevosYDejados({ inf, comp }: { inf: Explicacion; comp: Comparacion }) 
   }
   const tabla = (lista: Record<string, unknown>[], venta: "venta" | "venta_comp", compras: "compras" | "compras_comp", conHistoria: boolean) => (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 text-sm">
         <thead><tr className={`text-left text-xs ${NOTA}`}>
           <th className="py-1.5 font-normal">Artículo</th><th className="py-1.5 text-right font-normal">Venta</th>
           <th className="hidden py-1.5 text-right font-normal sm:table-cell">Compras</th>
@@ -594,7 +594,7 @@ export function TiposPorLoQueCompran({ v }: { v: VistaDeLaExplicacion }) {
           })),
         }]} />
       ) : null}
-      <table className="w-full text-sm tabular-nums">
+      <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 text-sm tabular-nums">
         <thead><tr className={`text-left text-xs ${NOTA}`}>
           <th className="py-1.5 font-normal">Tipo</th><th className="py-1.5 text-right font-normal">Clientes</th>
           <th className="py-1.5 text-right font-normal">Venta de {mesCorto(inf.mes)}</th><th className="py-1.5 text-right font-normal">Peso</th>
@@ -650,7 +650,7 @@ function Alerta({ inf }: { inf: Explicacion }) {
       <div className="overflow-x-auto">
         {pestana === "subcategorias" ? (
           subs.length ? (
-            <table className="w-full min-w-[36rem] text-sm tabular-nums">
+            <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 min-w-[36rem] text-sm tabular-nums">
               <thead><tr className={`text-left text-xs ${NOTA}`}>
                 <th className="py-1.5 font-normal">Subcategoría</th><th className="py-1.5 text-right font-normal">La compran casi siempre</th>
                 <th className="py-1.5 text-right font-normal">Compradores</th><th className="py-1.5 text-right font-normal">vs año anterior</th>
@@ -675,7 +675,7 @@ function Alerta({ inf }: { inf: Explicacion }) {
             </table>
           ) : <SinDatos>Ninguna subcategoría la compran {numero(100 * inf.reglas.umbral_alerta)}% o más de los VIP casi todos los meses.</SinDatos>
         ) : !disponible(al.articulos) ? <SinDatos>{motivo(al.articulos)}</SinDatos> : (
-          <table className="w-full min-w-[34rem] text-sm tabular-nums">
+          <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 min-w-[34rem] text-sm tabular-nums">
             <thead><tr className={`text-left text-xs ${NOTA}`}>
               <th className="py-1.5 font-normal">Artículo</th><th className="py-1.5 text-right font-normal">Meses con venta</th>
               <th className="py-1.5 text-right font-normal">Compras</th><th className="py-1.5 text-right font-normal">vs año anterior</th>
@@ -718,7 +718,7 @@ function DejadasYDescubiertas({ inf }: { inf: Explicacion }) {
         </div>
         <p className={`mt-0.5 text-xs ${NOTA}`}>{x.regla}</p>
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[30rem] text-sm tabular-nums">
+          <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 min-w-[30rem] text-sm tabular-nums">
             <thead><tr className={`text-left text-xs ${NOTA}`}>
               <th className="py-1.5 font-normal">Categoría</th><th className="py-1.5 text-right font-normal">Clientes</th>
               <th className="py-1.5 text-right font-normal">{plata_}</th><th className="py-1.5 pl-3 font-normal">Acción posible</th>
@@ -801,7 +801,7 @@ export function MicrosegmentosPorTipo({ v }: { v: VistaDeLaExplicacion }) {
           </div>
         </div>
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[40rem] text-xs tabular-nums">
+          <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 min-w-[40rem] text-xs tabular-nums">
             <thead><tr className={`text-left ${NOTA}`}><th className="py-1 font-normal">Tipo</th>{t.estados.map((e) => <th key={e} className="py-1 text-right font-normal">{e}</th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {tipos.map((tipo, i) => (
@@ -817,7 +817,7 @@ export function MicrosegmentosPorTipo({ v }: { v: VistaDeLaExplicacion }) {
         <div>
           <p className="text-sm font-medium text-slate-800 dark:text-slate-100">Cómo cambió el tipo: {mesLargo(comp.mes)} → {mesLargo(inf.mes)}</p>
           <div className="mt-2 overflow-x-auto">
-            <table className="w-full min-w-[36rem] text-xs tabular-nums">
+            <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 min-w-[36rem] text-xs tabular-nums">
               <thead><tr className={`text-left ${NOTA}`}><th className="py-1 font-normal">Antes \ Ahora</th>{t.tipos.map((x) => <th key={x} className="py-1 text-right font-normal">{x}</th>)}</tr></thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {comp.tipos.migracion.map((fila, i) => (
@@ -850,7 +850,7 @@ function ProductosDeLaSubcategoria({ mes, categoria, subcategoria }: { mes: stri
   return (
     <div className="py-1">
       <div className="mb-1"><Rotulos textos={["Todos los VIP del archivo", "Compras (tickets), no clientes"]} /></div>
-      <table className="w-full text-xs tabular-nums">
+      <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 text-xs tabular-nums">
         <thead><tr className={`text-left ${NOTA}`}>
           <th className="py-1 font-normal">Producto</th><th className="py-1 text-right font-normal">{mesCorto(mes)}</th><th className="py-1 text-right font-normal">Parte</th>
           <th className="hidden py-1 text-right font-normal sm:table-cell">Compras</th><th className="hidden py-1 text-right font-normal md:table-cell">3 meses</th>
@@ -891,7 +891,7 @@ export function SubcategoriasDeDonde({ v, categoria }: { v: VistaDeLaExplicacion
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-2"><Rotulos textos={["Todos los VIP del archivo"]} estimacion /></div>
-      <table className="w-full text-xs tabular-nums">
+      <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 text-xs tabular-nums">
         <thead><tr className={`text-left ${NOTA}`}>
           <th className="py-1 font-normal">Subcategoría</th><th className="py-1 text-right font-normal">{mesCorto(inf.mes)}</th>
           <th className="py-1 text-right font-normal">Parte</th><th className="py-1 text-right font-normal">Clientes</th>
