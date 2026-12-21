@@ -159,8 +159,9 @@ PIE_SIEMPRE = (
 )
 # Lo que se manda con --privado (Clientes VIP) lleva este renglón al pie (revisión del 21/12/2026): así es_privado
 # lo reconoce aunque el texto no diga VIP («Re: Cambios en el tablero», con montos), y también cualquier respuesta
-# que lo cite.
-PIE_PRIVADO = "🔒 Clientes VIP · confidencial, solo para quienes tienen acceso."
+# que lo cite. Desde el 21/12/2026 no dice «solo para quienes tienen acceso»: se contesta a todos los del hilo
+# (Ivan: «nada de permisos y si tiene acceso o no tiene acceso»); lo confidencial es el contenido.
+PIE_PRIVADO = "🔒 Clientes VIP · confidencial: los datos de clientes quedan en el tablero."
 
 
 # ---------------------------------------------------------------------------

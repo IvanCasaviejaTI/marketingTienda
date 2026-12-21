@@ -363,7 +363,6 @@ Para cada mail de `leer`:
 - A quién le llega no lo decidís vos: las respuestas van a todos los del
   hilo (quien está en el hilo lo sumó alguien de Tienda). Lo que cuidás es
   qué va en el mail: totales, nunca listas ni datos de un cliente.
-- `--privado` (siempre) pone al pie «🔒 Clientes VIP · confidencial, solo
-  para quienes tienen acceso»: así, lo que te contesten se reconoce como
+- `--privado` (siempre) pone al pie «🔒 Clientes VIP · confidencial: los datos de clientes quedan en el tablero»: así, lo que te contesten se reconoce como
   privado en las demás rutinas aunque no diga VIP.
 - `CORREO_VE_PRIVADO=1` es solo de esta rutina: nunca en otra.
