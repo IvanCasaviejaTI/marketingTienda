@@ -1,5 +1,5 @@
 empezo=2026-12-21T05:00Z
 latido=2026-12-21T05:21Z
-trabajado_min=30
-quien=martina
-haciendo=Probando a ciegas el calendario y el aviso de la agencia
+trabajado_min=40
+quien=sofia
+haciendo=Juntando lo de Martina y Lucía y eligiendo las mejoras de la noche
