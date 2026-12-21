@@ -3228,8 +3228,12 @@ export const escuadronApi = {
       body: JSON.stringify(cuerpo),
       signal,
     }),
-  /** La pizarra de la oficina (el pizarrón): lo que nos pidieron y el plan. */
-  pizarra: () => api.get<LaPizarra>("/escuadron/pizarra", ESPERA),
+  /** La pizarra de la oficina (el pizarrón): lo que nos pidieron y el plan, solo lo abierto. Lo terminado está en la
+   * biblioteca (pizarraTerminados). Sin `vista`, el servidor trae todo: así la leen las rutinas y el publicador. */
+  pizarra: () => api.get<LaPizarra>("/escuadron/pizarra", { params: { vista: "abierta" }, ...ESPERA }),
+  /** Lo terminado de la pizarra, en la biblioteca («Pedidos terminados»), con el pedido del aviso aparte. */
+  pizarraTerminados: (params: { pagina?: number; q?: string; resaltar?: number }) =>
+    api.get<PedidosTerminados>("/escuadron/pizarra/terminados", { params, ...ESPERA }),
   /** Quien pidió el cambio (o un admin) aprueba el plan del Escuadrón o pide cambiarle algo. */
   responderPlan: (id: number, ok: boolean, comentario = "") =>
     api.post<EnLaPizarra>(`/escuadron/pizarra/${id}/respuesta`, { ok, comentario }, ESPERA),
@@ -3289,10 +3293,30 @@ export interface EnLaPizarra {
   llego_por_correo?: boolean;
 }
 
-/** La pizarra: lo que nos pidieron y el plan (lo en curso primero). */
+/** La pizarra: lo que nos pidieron y el plan (lo en curso primero), sin lo terminado. */
 export interface LaPizarra {
   pedido: EnLaPizarra[];
   plan: EnLaPizarra[];
+  /** Cuántas cosas terminadas hay en la biblioteca. */
+  terminados?: number;
+  /** Las últimas que terminaron y cómo: para decir «Publicado: pasó a la biblioteca» cuando se va una tarjeta. */
+  recien_terminados?: { id: number; estado: EstadoEnLaPizarra }[];
+}
+
+/** Algo de la pizarra que ya terminó (hecho o descartado), en la biblioteca. */
+export interface TerminadoDeLaPizarra extends EnLaPizarra {
+  /** Cuándo terminó. */
+  terminado: string | null;
+}
+
+/** Una página de lo terminado de la pizarra, del más reciente al más viejo. */
+export interface PedidosTerminados {
+  items: TerminadoDeLaPizarra[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  /** El pedido del aviso de la campanita, si ya terminó; null si no existe o sigue en la pizarra. */
+  resaltado: TerminadoDeLaPizarra | null;
 }
 
 // ── Mi competencia (15/12/2026): la página de cada comercial ────────────────

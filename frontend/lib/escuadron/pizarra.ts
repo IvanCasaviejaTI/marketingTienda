@@ -10,6 +10,10 @@
  * Honesta (Ivan, 21/12/2026: «¿lo estás haciendo de verdad? ¿por qué no veo a los agentes laburando?»): lo que Ivan
  * decide lo hace solo el publicador cada 5 minutos (.github/workflows/publicar-decisiones.yml), y si tarda más de lo
  * normal la tarjeta lo dice; algo «en curso» que no se movió en días dice desde cuándo, no «se está haciendo ahora».
+ *
+ * Sin lo terminado (Ivan, 21/12/2026: «deberían de estar como a futuro o a desarrollar… todas las tareas completadas
+ * deberían estar archivadas en la biblioteca»): cada columna va en tres partes (Te toca a vos, En curso, A
+ * desarrollar) y lo hecho o descartado pasa a la biblioteca, salvo lo que Ivan decidió y el publicador todavía no hizo.
  */
 
 import { fechaCorta } from './archivo'
@@ -197,4 +201,106 @@ export function cajaDeDecision(c: Pick<ParaQueSigue, 'decision' | 'decision_pend
  */
 export function sinRenglonesEnBlanco(texto: string): string {
   return texto.replace(/\r\n?/g, '\n').replace(/\n\s*\n/g, '\n').trim()
+}
+
+// ---------------------------------------------------------------------------
+// Las tres partes de cada columna y lo que pasa a la biblioteca (21/12/2026)
+// ---------------------------------------------------------------------------
+
+/** Las partes de cada columna, en el orden en que se ven: lo que le toca a quien mira, lo que se está haciendo y lo
+ * que falta (lo anotado para más adelante y los planes por aprobar). */
+export type ParteDeLaPizarra = 'teToca' | 'enCurso' | 'aDesarrollar'
+export const PARTES: readonly ParteDeLaPizarra[] = ['teToca', 'enCurso', 'aDesarrollar']
+
+type ConDecision = Pick<ParaQueSigue, 'estado' | 'decision' | 'decision_pendiente'>
+
+/** Ivan ya decidió y el publicador todavía no lo hizo («Publicando…»). Pura. */
+function publicando(c: ConDecision): boolean {
+  return !!c.decision && !!c.decision_pendiente
+}
+
+/**
+ * Si ya terminó y va a la biblioteca: hecho o descartado, salvo que tenga una decisión de Ivan sin hacer (sigue a la
+ * vista hasta que el publicador la marca). Lo mismo que esta_abierta del servidor. Pura.
+ */
+export function estaTerminada(c: ConDecision): boolean {
+  return (c.estado === 'hecho' || c.estado === 'descartado') && !publicando(c)
+}
+
+/**
+ * En qué parte de la columna va. «Te toca a vos»: listo para que Ivan decida. «En curso»: aprobado, construyéndose o
+ * publicándose (Ivan ya decidió: no le toca). «A desarrollar»: anotado o con el plan listo. null si terminó (va a la
+ * biblioteca). Un estado nuevo va a «A desarrollar», para que no se pierda. Pura.
+ */
+export function parteDe(c: ConDecision): ParteDeLaPizarra | null {
+  if (estaTerminada(c)) return null
+  if (publicando(c)) return 'enCurso'
+  switch (c.estado) {
+    case 'para_ivan': return 'teToca'
+    case 'aprobado':
+    case 'en_curso': return 'enCurso'
+    default: return 'aDesarrollar'
+  }
+}
+
+/** La columna en sus partes, en orden y sin las vacías; adentro de cada una, en el orden en que vino. Pura. */
+export function enPartes<T extends ConDecision>(cosas: readonly T[] | null | undefined): { parte: ParteDeLaPizarra; cosas: T[] }[] {
+  const grupos: Record<ParteDeLaPizarra, T[]> = { teToca: [], enCurso: [], aDesarrollar: [] }
+  for (const c of cosas ?? []) {
+    const parte = parteDe(c)
+    if (parte) grupos[parte].push(c)
+  }
+  return PARTES.map(parte => ({ parte, cosas: grupos[parte] })).filter(g => g.cosas.length > 0)
+}
+
+export type ComoTermino = 'publicado' | 'hecho' | 'descartado'
+
+/** Cómo terminó algo, para la biblioteca: un pedido de cambio hecho está publicado; lo del plan (o anotado a mano),
+ * hecho. Pura. */
+export function comoTermino(c: { estado: string; es_pedido_de_cambio?: boolean }): ComoTermino {
+  if (c.estado === 'descartado') return 'descartado'
+  return c.es_pedido_de_cambio ? 'publicado' : 'hecho'
+}
+
+type EnLaColumna = ConDecision & { id: number; titulo: string; es_pedido_de_cambio?: boolean }
+
+/** Una tarjeta que estaba «Publicando…» y ya no está en la pizarra: pasó a la biblioteca. */
+export type SeFue = { id: number; titulo: string; como: ComoTermino }
+
+/**
+ * Las tarjetas que estaban «Publicando…» (Ivan decidió) y en la nueva lectura ya no están, o vienen terminadas (un
+ * servidor que todavía trae todo): el publicador las marcó y pasaron a la biblioteca. Cómo terminaron lo dice el
+ * servidor (`recien`, las últimas que terminaron, o la tarjeta misma); si no, lo que decidió Ivan («No»: descartado;
+ * si no, hecho). Pura.
+ */
+export function seFueronALaBiblioteca(
+  antes: readonly EnLaColumna[] | null | undefined,
+  ahora: readonly (ConDecision & { id: number })[],
+  recien: readonly { id: number; estado: string }[] | null | undefined,
+): SeFue[] {
+  const enLaLectura = new Map(ahora.map(c => [c.id, c]))
+  return (antes ?? []).filter(c => {
+    const nueva = enLaLectura.get(c.id)
+    return publicando(c) && (!nueva || estaTerminada(nueva))
+  }).map(c => {
+    const estado = recien?.find(r => r.id === c.id)?.estado ?? enLaLectura.get(c.id)?.estado
+      ?? (c.decision === 'no' ? 'descartado' : 'hecho')
+    return { id: c.id, titulo: c.titulo, como: comoTermino({ estado, es_pedido_de_cambio: c.es_pedido_de_cambio }) }
+  })
+}
+
+/**
+ * El pedido del aviso (/escuadron?pedido=N) que no está en la pizarra: ya terminó (o no existe), y se abre la
+ * biblioteca resaltándolo. Solo con la pizarra cargada. Pura.
+ */
+export function pedidoEnLaBiblioteca(pedido: number | null | undefined, cargada: boolean,
+  enLaPizarra: readonly (ConDecision & { id: number })[]): boolean {
+  if (!pedido || !cargada) return false
+  return !enLaPizarra.some(c => c.id === pedido && parteDe(c) !== null)
+}
+
+/** La lista de la biblioteca con el pedido del aviso primero (una sola vez, aunque también esté en la página). Pura. */
+export function conElResaltado<T extends { id: number }>(items: readonly T[], resaltado: T | null | undefined): T[] {
+  if (!resaltado) return [...items]
+  return [resaltado, ...items.filter(i => i.id !== resaltado.id)]
 }

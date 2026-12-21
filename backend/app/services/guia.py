@@ -660,8 +660,9 @@ SECCIONES: tuple[Seccion, ...] = (
                 "escritorio si está trabajando, en la biblioteca si está buscando algo por su cuenta, y en el "
                 "rincón de descanso si está descansando.",
                 "Tocá a cualquiera (en la oficina o en la lista de abajo) y escribile: te contesta en el chat.",
-                "El pizarrón de la pared (o **La pizarra**, arriba) muestra lo que nos pidieron y el plan, con cómo "
-                "va cada cosa. La biblioteca (o **El archivo**) guarda todo lo que hicieron.",
+                "El pizarrón de la pared (o **La pizarra**, arriba) muestra lo que nos pidieron y el plan que sigue "
+                "abierto, en tres partes: lo que te toca, lo que está en curso y lo que falta desarrollar. La "
+                "biblioteca (o **El archivo**) guarda todo lo que hicieron, con los pedidos terminados.",
                 "Abajo de la lista, **Quiénes le pueden pedir cambios**: las personas habilitadas para pedirle "
                 "cambios en la plataforma al Escuadrón.",
             )),

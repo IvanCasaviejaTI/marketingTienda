@@ -9,7 +9,8 @@
 // su escritorio (con el link a dónde verlo) y la biblioteca abre el archivo
 // de todo lo que hizo el Escuadrón (PR, commits y mails).
 // La pizarra (15/12/2026): el pizarrón de la pared abre lo que nos pidieron y
-// el plan (components/escuadron/PizarraDelEscuadron.tsx).
+// el plan (components/escuadron/PizarraDelEscuadron.tsx). Lo terminado pasa a
+// la biblioteca, en «Pedidos terminados» (21/12/2026).
 // Quiénes le pueden pedir cambios (0119, 20/12/2026): abajo de «Quién es
 // quién» (components/escuadron/QuienesPuedenPedir.tsx).
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -50,12 +51,13 @@ export default function EscuadronPage() {
   const [error, setError] = useState<string | null>(null);
   const [elegido, setElegido] = useState<string | null>(null);
   const [resaltado, setResaltado] = useState<string | null>(null);
-  const [archivoAbierto, setArchivoAbierto] = useState(false);
+  // La biblioteca abierta: en «Pedidos terminados» (lo que salió de la pizarra) y con un pedido resaltado, si se dice.
+  const [archivoEn, setArchivoEn] = useState<{ terminados: boolean; resaltar: number | null } | null>(null);
   // El cuadro de un precursor abierto (se tocó en la pared): «dona_tina», «tinin», «dogti» o «catti».
   const [precursor, setPrecursor] = useState<string | null>(null);
-  // Un aviso de un pedido de cambio lleva a /escuadron?pedido=N: la pizarra se abre en ese pedido.
-  // (La página se arma solo en el navegador: ClientOnly en el layout.)
-  const [pedidoDelAviso] = useState<number | null>(() => {
+  // Un aviso de un pedido de cambio lleva a /escuadron?pedido=N: la pizarra se abre en ese pedido. Si ya terminó, la
+  // pizarra abre la biblioteca resaltándolo. (La página se arma solo en el navegador: ClientOnly en el layout.)
+  const [pedidoDelAviso, setPedidoDelAviso] = useState<number | null>(() => {
     const n = typeof window === "undefined" ? NaN : Number(new URLSearchParams(window.location.search).get("pedido"));
     return Number.isInteger(n) && n > 0 ? n : null;
   });
@@ -123,11 +125,19 @@ export default function EscuadronPage() {
 
   const abrirArchivo = useCallback(() => {
     setElegido(null);
-    setArchivoAbierto(true);
+    setArchivoEn({ terminados: false, resaltar: null });
+  }, []);
+
+  // Desde la pizarra: «N terminados en la biblioteca», «Verlo en la biblioteca» o el aviso de un pedido que ya terminó.
+  const abrirTerminados = useCallback((resaltar?: number) => {
+    setPizarraAbierta(false);
+    // El aviso ya se atendió: si después se abre la pizarra, no vuelve a mandar a la biblioteca.
+    if (resaltar) setPedidoDelAviso((antes) => (antes === resaltar ? null : antes));
+    setArchivoEn({ terminados: true, resaltar: resaltar ?? null });
   }, []);
 
   const cerrarArchivo = useCallback(() => {
-    setArchivoAbierto(false);
+    setArchivoEn(null);
     setTimeout(() => botonDelArchivo.current?.focus(), 0);
   }, []);
 
@@ -324,8 +334,12 @@ export default function EscuadronPage() {
         />
       )}
 
-      {archivoAbierto && <ArchivoDelEscuadron onCerrar={cerrarArchivo} />}
-      {pizarraAbierta && <PizarraDelEscuadron onCerrar={cerrarPizarra} pedido={pedidoDelAviso} />}
+      {archivoEn && (
+        <ArchivoDelEscuadron onCerrar={cerrarArchivo} terminados={archivoEn.terminados} resaltar={archivoEn.resaltar} />
+      )}
+      {pizarraAbierta && (
+        <PizarraDelEscuadron onCerrar={cerrarPizarra} pedido={pedidoDelAviso} onAbrirTerminados={abrirTerminados} />
+      )}
     </div>
   );
 }

@@ -1,12 +1,15 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, CheckCircle2, ChevronDown, ChevronUp, CircleDashed, ClipboardList, ExternalLink, FlaskConical, Hammer, Handshake, Inbox, Loader2, Map as MapaIcono, Presentation, Rocket, ThumbsUp, Timer, UserCheck, X } from 'lucide-react'
+import { ArrowRight, Ban, CheckCircle2, ChevronDown, ChevronUp, CircleDashed, ClipboardList, ExternalLink, FlaskConical, Hammer, Handshake, Inbox, Library, Loader2, Map as MapaIcono, Presentation, Rocket, ThumbsUp, Timer, UserCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { escuadronApi, type DecisionDeIvan, type EnLaPizarra, type EstadoEnLaPizarra, type LaPizarra } from '@/lib/api'
 import { fechaCorta } from '@/lib/escuadron/archivo'
-import { cajaDeDecision, decisionDemorada, hayDecisionPendiente, pedidoParaMostrar, queSigue, separarLoConstruye, sinRenglonesEnBlanco, type ClaveDeQueSigue, type QueSigue } from '@/lib/escuadron/pizarra'
+import {
+  cajaDeDecision, decisionDemorada, enPartes, hayDecisionPendiente, pedidoEnLaBiblioteca, pedidoParaMostrar, queSigue, seFueronALaBiblioteca,
+  separarLoConstruye, sinRenglonesEnBlanco, type ClaveDeQueSigue, type ComoTermino, type ParteDeLaPizarra, type QueSigue, type SeFue,
+} from '@/lib/escuadron/pizarra'
 import { extractErrorDetail } from '@/lib/errors'
 
 const CHIP: Record<EstadoEnLaPizarra, string> = {
@@ -28,6 +31,16 @@ const ICONO: Record<EstadoEnLaPizarra, typeof Timer> = {
 const SIGUE_TE_TOCA = 'bg-brand-50 text-brand-900 ring-brand-300 dark:bg-brand-950/60 dark:text-brand-100 dark:ring-brand-700'
 const SIGUE = 'bg-slate-50 text-slate-700 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-200 dark:ring-slate-700'
 
+/** El ícono de cada parte de la columna (los mismos que el estado de cada tarjeta). */
+const ICONO_DE_PARTE: Record<ParteDeLaPizarra, typeof Timer> = { teToca: UserCheck, enCurso: Hammer, aDesarrollar: CircleDashed }
+
+/** La línea de lo que pasó a la biblioteca: verde si se publicó o se hizo, gris si se descartó. */
+const PASO: Record<ComoTermino, string> = {
+  publicado: 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200',
+  hecho: 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200',
+  descartado: 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200',
+}
+
 /**
  * La pizarra de la oficina (Ivan, 15/12/2026: «La pizarra es un pizarrón que
  * yo te pido que armes dentro de la oficina del escuadrón lechuza»): se abre
@@ -35,13 +48,22 @@ const SIGUE = 'bg-slate-50 text-slate-700 ring-slate-200 dark:bg-slate-800/60 da
  * pidieron y el plan grande, cada cosa con cómo va. La escriben los agentes
  * (Valentina anota lo que le piden por mail); acá se lee.
  *
+ * Solo lo abierto (Ivan, 21/12/2026: «deberían de estar como a futuro o a
+ * desarrollar… todas las tareas completadas deberían estar archivadas en la
+ * biblioteca»): cada columna en tres partes (Te toca a vos, En curso, A
+ * desarrollar) y, al pie, cuántas terminadas hay en la biblioteca. Lo que Ivan
+ * decidió sigue a la vista hasta que el publicador lo hace; ahí se va, con una
+ * línea que lo dice.
+ *
  * Es un diálogo: se cierra con la X, con Escape o tocando afuera, y el foco
  * vuelve a donde estaba (lo resuelve la página).
  */
-export default function PizarraDelEscuadron({ onCerrar, pedido }: {
+export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminados }: {
   onCerrar: () => void
   /** El pedido que se abre resaltado (el aviso de la campanita lleva a /escuadron?pedido=N). */
   pedido?: number | null
+  /** Abre la biblioteca en «Pedidos terminados» (resaltando uno, si se dice cuál): la pizarra se cierra. */
+  onAbrirTerminados?: (resaltar?: number) => void
 }) {
   const { t } = useTranslation()
   const [pizarra, setPizarra] = useState<LaPizarra | null>(null)
@@ -57,6 +79,24 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
   const [decidiendo, setDecidiendo] = useState<number | null>(null)
   // «Cambiar mi decisión»: la tarjeta en la que Ivan quiere volver a ver los tres botones (21/12/2026).
   const [cambiandoDecision, setCambiandoDecision] = useState<number | null>(null)
+  // Las tarjetas que estaban «Publicando…» y el publicador ya marcó: pasaron a la biblioteca (21/12/2026).
+  const [seFueron, setSeFueron] = useState<SeFue[]>([])
+  // Lo último que se ve (con lo que cambió en la pantalla, como una decisión recién tomada): con eso se compara cada
+  // lectura nueva para saber qué se fue.
+  const vista = useRef<LaPizarra | null>(null)
+  useEffect(() => { vista.current = pizarra }, [pizarra])
+
+  const recibir = useCallback((data: LaPizarra) => {
+    const antes = vista.current
+    setPizarra(data)
+    if (!antes) return
+    const se = seFueronALaBiblioteca([...antes.pedido, ...antes.plan], [...data.pedido, ...data.plan], data.recien_terminados)
+    if (se.length) {
+      setSeFueron(se)
+      // «Listo: se hace solo en unos 5 minutos…» ya pasó.
+      setAviso(null)
+    }
+  }, [])
 
   const decisionDicha = (d: DecisionDeIvan) => ({
     a_pruebas: t('escuadron.aPruebas', 'A pruebas'),
@@ -149,28 +189,37 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
     document.getElementById(`pedido-${mostrar}`)?.scrollIntoView({ block: 'start' })
   }, [pedido, cargada])
 
+  // El aviso de un pedido que ya terminó: no está en la pizarra, así que se abre la biblioteca resaltándolo (una vez).
+  const mandadoALaBiblioteca = useRef(false)
+  useEffect(() => {
+    if (mandadoALaBiblioteca.current || !onAbrirTerminados || !pizarra || !pedido) return
+    if (!pedidoEnLaBiblioteca(pedido, true, [...pizarra.pedido, ...pizarra.plan])) return
+    mandadoALaBiblioteca.current = true
+    onAbrirTerminados(pedido)
+  }, [pedido, pizarra, onAbrirTerminados])
+
   useEffect(() => { cerrarRef.current?.focus() }, [])
 
   useEffect(() => {
     let vale = true
     escuadronApi.pizarra()
-      .then(({ data }) => { if (vale) setPizarra(data) })
+      .then(({ data }) => { if (vale) recibir(data) })
       .catch(e => { if (vale) setError(extractErrorDetail(e, t('escuadron.pizarraNoSePudo', 'No pude leer la pizarra. Probá de nuevo en un rato.'))) })
     return () => { vale = false }
-  }, [t])
+  }, [t, recibir])
 
   // Mientras una decisión de Ivan está sin hacer, la pizarra se vuelve a leer cada 30 segundos: así la tarjeta pasa sola
-  // a «hecho» (o vuelven los botones, con el porqué) apenas el publicador la marca, sin recargar la página.
+  // a la biblioteca (o vuelven los botones, con el porqué) apenas el publicador la marca, sin recargar la página.
   const esperandoAlPublicador = hayDecisionPendiente(pizarra?.pedido)
   useEffect(() => {
     if (!esperandoAlPublicador) return
     let vale = true
     const cada = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return
-      escuadronApi.pizarra().then(({ data }) => { if (vale) setPizarra(data) }).catch(() => { /* la próxima vez */ })
+      escuadronApi.pizarra().then(({ data }) => { if (vale) recibir(data) }).catch(() => { /* la próxima vez */ })
     }, 30_000)
     return () => { vale = false; window.clearInterval(cada) }
-  }, [esperandoAlPublicador])
+  }, [esperandoAlPublicador, recibir])
 
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') onCerrar() }
@@ -188,193 +237,236 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
     descartado: t('escuadron.pizarraDescartado', 'Descartado'),
   }[estado] ?? estado)
 
-  const columna = (id: string, titulo: string, bajada: string, Icono: typeof Inbox, cosas: EnLaPizarra[] | undefined, vacio: string) => (
-    <section aria-labelledby={id} className="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-slate-50/60 dark:border-slate-700 dark:bg-slate-800/40">
-      <header className="flex items-start gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
-        <Icono size={18} className="mt-0.5 shrink-0 text-brand-600 dark:text-brand-300" aria-hidden />
-        <div className="min-w-0">
-          <h3 id={id} className="text-sm font-semibold text-slate-900 dark:text-slate-100">{titulo}</h3>
-          <p className="text-xs text-slate-600 dark:text-slate-400">{bajada}</p>
+  // Una tarjeta (una función, no un componente adentro de otro: así no se vuelve a armar entera en cada cambio).
+  const tarjeta = (c: EnLaPizarra) => {
+    const IconoEstado = ICONO[c.estado] ?? CircleDashed
+    // Qué sigue, con lo que pasó con la decisión de Ivan (cuando ya se hizo).
+    const sigue = queSigue(c)
+    const caja = cajaDeDecision(c, eligiendo?.id === c.id, cambiandoDecision === c.id)
+    // Si la caja «Tu decisión» ya dice qué se está haciendo, «Qué sigue» no lo repite.
+    const sigueRepite = c.puede_decidir && caja === 'decidida' && sigue?.clave === 'decisionPendiente'
+    // El renglón técnico `lo_construye: Claude con Ivan` no se lee como texto: va como etiqueta y el plan, sin él.
+    const { plan, loConstruye } = separarLoConstruye(c.plan)
+    // Si no se sabe qué sigue (un estado nuevo), la nota igual se ve, como antes.
+    const notaSuelta = !sigue && c.decision_nota && !c.decision_pendiente ? c.decision_nota : ''
+    // El pedido del aviso se abre entero.
+    const resaltado = c.lado === 'pedido' && c.id === pedido
+    return (
+      <li key={c.id} id={`${c.lado}-${c.id}`} className={`scroll-mt-3 rounded-xl border bg-white px-3 py-2.5 shadow-sm dark:bg-slate-900 ${
+        resaltado ? 'border-brand-500 ring-2 ring-brand-500/30' : 'border-slate-200 dark:border-slate-700'
+      }`}>
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{c.titulo}</p>
+          <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${CHIP[c.estado] ?? CHIP.anotado}`}>
+            <IconoEstado size={12} aria-hidden /> {estadoDicho(c.estado)}
+          </span>
         </div>
-      </header>
-      {!cosas ? (
-        <div aria-hidden className="m-4 h-24 animate-pulse rounded-xl bg-slate-200/70 motion-reduce:animate-none dark:bg-slate-700/60" />
-      ) : cosas.length === 0 ? (
-        <p className="px-4 py-6 text-center text-sm text-slate-600 dark:text-slate-400">{vacio}</p>
-      ) : (
-        <ul className="space-y-2 overflow-y-auto p-3">
-          {cosas.map(c => {
-            const IconoEstado = ICONO[c.estado] ?? CircleDashed
-            // Qué sigue, con lo que pasó con la decisión de Ivan (cuando ya se hizo).
-            const sigue = queSigue(c)
-            const caja = cajaDeDecision(c, eligiendo?.id === c.id, cambiandoDecision === c.id)
-            // Si la caja «Tu decisión» ya dice qué se está haciendo, «Qué sigue» no lo repite.
-            const sigueRepite = c.puede_decidir && caja === 'decidida' && sigue?.clave === 'decisionPendiente'
-            // El renglón técnico `lo_construye: Claude con Ivan` no se lee como texto: va como etiqueta y el plan, sin él.
-            const { plan, loConstruye } = separarLoConstruye(c.plan)
-            // Si no se sabe qué sigue (un estado nuevo), la nota igual se ve, como antes.
-            const notaSuelta = !sigue && c.decision_nota && !c.decision_pendiente ? c.decision_nota : ''
-            // El pedido del aviso se abre entero.
-            const resaltado = c.lado === 'pedido' && c.id === pedido
-            return (
-              <li key={c.id} id={`${c.lado}-${c.id}`} className={`scroll-mt-3 rounded-xl border bg-white px-3 py-2.5 shadow-sm dark:bg-slate-900 ${
-                resaltado ? 'border-brand-500 ring-2 ring-brand-500/30' : 'border-slate-200 dark:border-slate-700'
-              } ${c.estado === 'hecho' || c.estado === 'descartado' ? 'opacity-75' : ''}`}>
-                <div className="flex items-start justify-between gap-2">
-                  <p className={`text-sm font-medium text-slate-900 dark:text-slate-100 ${c.estado === 'hecho' ? 'line-through decoration-slate-400' : ''}`}>{c.titulo}</p>
-                  <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${CHIP[c.estado] ?? CHIP.anotado}`}>
-                    <IconoEstado size={12} aria-hidden /> {estadoDicho(c.estado)}
+        {loConstruye && (
+          <p className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200">
+            <Handshake size={12} className="shrink-0" aria-hidden />
+            <span className="min-w-0 truncate">{t('escuadron.loConstruye', 'Lo construye {{quien}}', { quien: loConstruye })}</span>
+          </p>
+        )}
+        {sigue && !sigueRepite ? (
+          <div className={`mt-2 rounded-lg px-2.5 py-2 ring-1 ring-inset ${sigue.teToca ? SIGUE_TE_TOCA : SIGUE}`}>
+            <p className="text-[11px] font-semibold">{sigue.termino ? t('escuadron.quePaso', 'Qué pasó') : t('escuadron.queSigue', 'Qué sigue')}</p>
+            <p className={`mt-0.5 break-words text-xs leading-relaxed ${sigue.teToca ? 'font-semibold' : ''}`}>
+              {sigue.soloLaNota ? sigue.nota : queSigueDicho(sigue)}
+            </p>
+            {sigue.nota && !sigue.soloLaNota && <p className="mt-1 break-words text-[11px] leading-relaxed">{sigue.nota}</p>}
+          </div>
+        ) : notaSuelta ? (
+          <p className="mt-1.5 break-words text-[11px] text-slate-700 dark:text-slate-300">{notaSuelta}</p>
+        ) : null}
+        {c.detalle && (
+          <TextoQueSeAbre id={`detalle-${c.lado}-${c.id}`} texto={c.detalle} renglones={3} abierto={resaltado}
+            nombres={{ abrir: t('escuadron.verTodoElDetalle', 'Ver todo el detalle'), cerrar: t('escuadron.verMenosDelDetalle', 'Ver menos del detalle') }}
+            className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400" />
+        )}
+        {c.es_pedido_de_cambio && c.agente && (
+          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+            {t('escuadron.pedidoA', 'Se lo pidieron a {{agente}}', { agente: c.agente.charAt(0).toUpperCase() + c.agente.slice(1) })}
+            {c.pantalla ? ` · ${c.pantalla}` : ''}
+          </p>
+        )}
+        {plan && (
+          <div className="mt-2 rounded-lg bg-sky-50 px-2.5 py-2 dark:bg-sky-950/30">
+            <p className="text-[11px] font-semibold text-sky-900 dark:text-sky-200">{t('escuadron.elPlan', 'El plan del Escuadrón')}</p>
+            <TextoQueSeAbre id={`plan-${c.lado}-${c.id}`} texto={plan} renglones={4} abierto={resaltado}
+              nombres={{ abrir: t('escuadron.verTodoElPlan', 'Ver todo el plan'), cerrar: t('escuadron.verMenosDelPlan', 'Ver menos del plan') }}
+              className="mt-0.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300" />
+          </div>
+        )}
+        {c.respuesta && c.estado === 'anotado' && (
+          <p className="mt-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+            {t('escuadron.pidioCambiar', 'Pidió cambiar: {{que}}', { que: c.respuesta })}
+          </p>
+        )}
+        {c.pr && (
+          <a href={c.pr} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
+            {t('escuadron.verElCambio', 'Ver el cambio')} <ExternalLink size={12} aria-hidden />
+          </a>
+        )}
+        {c.puede_decidir && (
+          <div className="mt-2 rounded-lg border border-violet-200 bg-violet-50/70 px-2.5 py-2 dark:border-violet-900 dark:bg-violet-950/30">
+            <p className="text-[11px] font-semibold text-violet-900 dark:text-violet-200">{t('escuadron.tuDecision', 'Tu decisión')}</p>
+            {caja === 'decidida' && c.decision ? (
+              <div className="mt-1.5 space-y-1.5" role="status">
+                <p className="flex items-start gap-1.5 text-xs text-slate-800 dark:text-slate-100">
+                  {decisionDemorada(c, new Date())
+                    ? <Timer size={14} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+                    : <Loader2 size={14} className="mt-0.5 shrink-0 animate-spin text-violet-700 motion-reduce:animate-none dark:text-violet-300" aria-hidden />}
+                  <span>
+                    <strong>{t('escuadron.decidiste', 'Decidiste «{{decision}}».', { decision: decisionDicha(c.decision) })}</strong>{' '}
+                    {decisionDemorada(c, new Date()) ? demorada() : enCamino(c.decision)}{' '}
+                    {t('escuadron.teAvisa', 'Te avisa en la campanita.')}
                   </span>
+                </p>
+                <button type="button" onClick={() => setCambiandoDecision(c.id)}
+                  className="inline-flex min-h-[28px] items-center rounded-md px-1.5 text-[11px] font-medium text-violet-800 underline-offset-2 hover:underline dark:text-violet-300">
+                  {t('escuadron.cambiarDecision', 'Cambiar mi decisión')}
+                </button>
+              </div>
+            ) : eligiendo?.id === c.id ? (
+              <div className="mt-1.5 space-y-2">
+                <p className="text-xs text-slate-700 dark:text-slate-300">
+                  <strong>{decisionDicha(eligiendo.decision)}</strong>: {queHace(eligiendo.decision)}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={decidiendo === c.id} onClick={() => decidir(c, eligiendo.decision)}
+                    className="inline-flex min-h-[32px] items-center rounded-lg bg-violet-700 px-3 text-xs font-semibold text-white transition hover:bg-violet-800 disabled:opacity-50">
+                    {t('escuadron.confirmarDecision', 'Confirmar «{{decision}}»', { decision: decisionDicha(eligiendo.decision) })}
+                  </button>
+                  <button type="button" onClick={() => setEligiendo(null)}
+                    className="inline-flex min-h-[32px] items-center rounded-lg px-3 text-xs font-medium text-slate-700 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-800">
+                    {t('common.cancel', 'Cancelar')}
+                  </button>
                 </div>
-                {loConstruye && (
-                  <p className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200">
-                    <Handshake size={12} className="shrink-0" aria-hidden />
-                    <span className="min-w-0 truncate">{t('escuadron.loConstruye', 'Lo construye {{quien}}', { quien: loConstruye })}</span>
-                  </p>
-                )}
-                {sigue && !sigueRepite ? (
-                  <div className={`mt-2 rounded-lg px-2.5 py-2 ring-1 ring-inset ${sigue.teToca ? SIGUE_TE_TOCA : SIGUE}`}>
-                    <p className="text-[11px] font-semibold">{sigue.termino ? t('escuadron.quePaso', 'Qué pasó') : t('escuadron.queSigue', 'Qué sigue')}</p>
-                    <p className={`mt-0.5 break-words text-xs leading-relaxed ${sigue.teToca ? 'font-semibold' : ''}`}>
-                      {sigue.soloLaNota ? sigue.nota : queSigueDicho(sigue)}
+              </div>
+            ) : (
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                {(['a_pruebas', 'a_produccion', 'no'] as const).map(d => {
+                  const IconoDecision = d === 'a_pruebas' ? FlaskConical : d === 'a_produccion' ? Rocket : Ban
+                  const elegida = c.decision === d && c.decision_pendiente
+                  return (
+                    <button key={d} type="button" aria-pressed={elegida} disabled={decidiendo === c.id} onClick={() => setEligiendo({ id: c.id, decision: d })}
+                      className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition disabled:opacity-50 ${
+                        d === 'a_produccion'
+                          ? 'bg-violet-700 text-white hover:bg-violet-800'
+                          : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800'
+                      } ${elegida ? 'ring-2 ring-violet-500 ring-offset-1 dark:ring-offset-slate-900' : ''}`}>
+                      <IconoDecision size={13} aria-hidden /> {decisionDicha(d)}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
+        {c.puede_responder && (
+          <div className="mt-2 space-y-2">
+            {cambiando === c.id ? (
+              <>
+                <label className="sr-only" htmlFor={`cambiar-${c.id}`}>{t('escuadron.queCambiar', '¿Qué le cambiarías?')}</label>
+                <textarea id={`cambiar-${c.id}`} value={comentario} onChange={e => setComentario(e.target.value)} rows={3} maxLength={1000}
+                  placeholder={t('escuadron.queCambiar', '¿Qué le cambiarías?')}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100" />
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={respondiendo === c.id || comentario.trim().length < 3} onClick={() => responder(c, false)}
+                    className="inline-flex min-h-[32px] items-center rounded-lg bg-slate-900 px-3 text-xs font-medium text-white transition hover:bg-slate-700 disabled:opacity-50 dark:bg-white dark:text-slate-900">
+                    {t('escuadron.mandarCambio', 'Mandar al Escuadrón')}
+                  </button>
+                  <button type="button" onClick={() => { setCambiando(null); setComentario('') }}
+                    className="inline-flex min-h-[32px] items-center rounded-lg px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+                    {t('common.cancel', 'Cancelar')}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={respondiendo === c.id} onClick={() => responder(c, true)}
+                  className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-xs font-semibold text-white transition hover:bg-brand-700 disabled:opacity-50">
+                  <ThumbsUp size={13} aria-hidden /> {t('escuadron.meParecebien', 'Me parece bien')}
+                </button>
+                <button type="button" disabled={respondiendo === c.id} onClick={() => setCambiando(c.id)}
+                  className="inline-flex min-h-[32px] items-center rounded-lg border border-slate-300 px-3 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                  {t('escuadron.quieroCambiar', 'Quiero cambiar algo')}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        {(c.quien || c.actualizado) && (
+          <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            {c.quien ? t('escuadron.pizarraLoPidio', 'Lo pidió {{quien}}', { quien: c.quien }) : null}
+            {c.quien && c.actualizado ? ' · ' : null}
+            {c.actualizado ? fechaCorta(c.actualizado) : null}
+          </p>
+        )}
+      </li>
+    )
+  }
+
+  // «Te toca a vos» es de quien decide (Ivan): los demás ven que espera su decisión.
+  const tituloDeParte = (parte: ParteDeLaPizarra, cosas: EnLaPizarra[]) => ({
+    teToca: () => (cosas.some(c => c.puede_decidir)
+      ? t('escuadron.parteTeToca', 'Te toca a vos')
+      : t('escuadron.parteEsperaAIvan', 'Espera la decisión de Ivan')),
+    enCurso: () => t('escuadron.parteEnCurso', 'En curso'),
+    aDesarrollar: () => t('escuadron.parteADesarrollar', 'A desarrollar'),
+  }[parte]())
+
+  const pasoDicho = (como: ComoTermino) => ({
+    publicado: t('escuadron.pasoPublicado', 'Publicado: pasó a la biblioteca.'),
+    hecho: t('escuadron.pasoHecho', 'Hecho: pasó a la biblioteca.'),
+    descartado: t('escuadron.pasoDescartado', 'Descartado: pasó a la biblioteca.'),
+  }[como])
+
+  // Cada columna, en tres partes (Te toca a vos, En curso, A desarrollar); la que no tiene nada no se muestra.
+  const columna = (id: string, titulo: string, bajada: string, Icono: typeof Inbox, cosas: EnLaPizarra[] | undefined, vacio: string) => {
+    const partes = enPartes(cosas)
+    return (
+      <section aria-labelledby={id} className="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-slate-50/60 dark:border-slate-700 dark:bg-slate-800/40">
+        <header className="flex items-start gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
+          <Icono size={18} className="mt-0.5 shrink-0 text-brand-600 dark:text-brand-300" aria-hidden />
+          <div className="min-w-0">
+            <h3 id={id} className="text-sm font-semibold text-slate-900 dark:text-slate-100">{titulo}</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400">{bajada}</p>
+          </div>
+        </header>
+        {!cosas ? (
+          <div aria-hidden className="m-4 h-24 animate-pulse rounded-xl bg-slate-200/70 motion-reduce:animate-none dark:bg-slate-700/60" />
+        ) : partes.length === 0 ? (
+          <p className="px-4 py-6 text-center text-sm text-slate-600 dark:text-slate-400">{vacio}</p>
+        ) : (
+          <div className="space-y-4 overflow-y-auto p-3">
+            {partes.map(({ parte, cosas: deLaParte }) => {
+              const IconoDeParte = ICONO_DE_PARTE[parte]
+              const teToca = parte === 'teToca' && deLaParte.some(c => c.puede_decidir)
+              return (
+                <section key={parte} aria-labelledby={`${id}-${parte}`}>
+                  <h4 id={`${id}-${parte}`} className={`flex items-center gap-1.5 px-1 text-xs font-semibold ${
+                    teToca ? 'text-brand-800 dark:text-brand-200' : 'text-slate-700 dark:text-slate-300'}`}>
+                    <IconoDeParte size={14} className="shrink-0" aria-hidden />
+                    {tituloDeParte(parte, deLaParte)}
+                    <span className="rounded-full bg-slate-200/80 px-1.5 text-[11px] tabular-nums text-slate-700 dark:bg-slate-700 dark:text-slate-200">{deLaParte.length}</span>
+                  </h4>
+                  {parte === 'aDesarrollar' && (
+                    <p className="mt-0.5 px-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      {t('escuadron.parteADesarrollarBajada', 'Lo anotado para más adelante y los planes por aprobar.')}
                     </p>
-                    {sigue.nota && !sigue.soloLaNota && <p className="mt-1 break-words text-[11px] leading-relaxed">{sigue.nota}</p>}
-                  </div>
-                ) : notaSuelta ? (
-                  <p className="mt-1.5 break-words text-[11px] text-slate-700 dark:text-slate-300">{notaSuelta}</p>
-                ) : null}
-                {c.detalle && (
-                  <TextoQueSeAbre id={`detalle-${c.lado}-${c.id}`} texto={c.detalle} renglones={3} abierto={resaltado}
-                    nombres={{ abrir: t('escuadron.verTodoElDetalle', 'Ver todo el detalle'), cerrar: t('escuadron.verMenosDelDetalle', 'Ver menos del detalle') }}
-                    className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400" />
-                )}
-                {c.es_pedido_de_cambio && c.agente && (
-                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    {t('escuadron.pedidoA', 'Se lo pidieron a {{agente}}', { agente: c.agente.charAt(0).toUpperCase() + c.agente.slice(1) })}
-                    {c.pantalla ? ` · ${c.pantalla}` : ''}
-                  </p>
-                )}
-                {plan && (
-                  <div className="mt-2 rounded-lg bg-sky-50 px-2.5 py-2 dark:bg-sky-950/30">
-                    <p className="text-[11px] font-semibold text-sky-900 dark:text-sky-200">{t('escuadron.elPlan', 'El plan del Escuadrón')}</p>
-                    <TextoQueSeAbre id={`plan-${c.lado}-${c.id}`} texto={plan} renglones={4} abierto={resaltado}
-                      nombres={{ abrir: t('escuadron.verTodoElPlan', 'Ver todo el plan'), cerrar: t('escuadron.verMenosDelPlan', 'Ver menos del plan') }}
-                      className="mt-0.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300" />
-                  </div>
-                )}
-                {c.respuesta && c.estado === 'anotado' && (
-                  <p className="mt-1.5 text-[11px] text-slate-600 dark:text-slate-400">
-                    {t('escuadron.pidioCambiar', 'Pidió cambiar: {{que}}', { que: c.respuesta })}
-                  </p>
-                )}
-                {c.pr && (
-                  <a href={c.pr} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
-                    {t('escuadron.verElCambio', 'Ver el cambio')} <ExternalLink size={12} aria-hidden />
-                  </a>
-                )}
-                {c.puede_decidir && (
-                  <div className="mt-2 rounded-lg border border-violet-200 bg-violet-50/70 px-2.5 py-2 dark:border-violet-900 dark:bg-violet-950/30">
-                    <p className="text-[11px] font-semibold text-violet-900 dark:text-violet-200">{t('escuadron.tuDecision', 'Tu decisión')}</p>
-                    {caja === 'decidida' && c.decision ? (
-                      <div className="mt-1.5 space-y-1.5" role="status">
-                        <p className="flex items-start gap-1.5 text-xs text-slate-800 dark:text-slate-100">
-                          {decisionDemorada(c, new Date())
-                            ? <Timer size={14} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
-                            : <Loader2 size={14} className="mt-0.5 shrink-0 animate-spin text-violet-700 motion-reduce:animate-none dark:text-violet-300" aria-hidden />}
-                          <span>
-                            <strong>{t('escuadron.decidiste', 'Decidiste «{{decision}}».', { decision: decisionDicha(c.decision) })}</strong>{' '}
-                            {decisionDemorada(c, new Date()) ? demorada() : enCamino(c.decision)}{' '}
-                            {t('escuadron.teAvisa', 'Te avisa en la campanita.')}
-                          </span>
-                        </p>
-                        <button type="button" onClick={() => setCambiandoDecision(c.id)}
-                          className="inline-flex min-h-[28px] items-center rounded-md px-1.5 text-[11px] font-medium text-violet-800 underline-offset-2 hover:underline dark:text-violet-300">
-                          {t('escuadron.cambiarDecision', 'Cambiar mi decisión')}
-                        </button>
-                      </div>
-                    ) : eligiendo?.id === c.id ? (
-                      <div className="mt-1.5 space-y-2">
-                        <p className="text-xs text-slate-700 dark:text-slate-300">
-                          <strong>{decisionDicha(eligiendo.decision)}</strong>: {queHace(eligiendo.decision)}
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                          <button type="button" disabled={decidiendo === c.id} onClick={() => decidir(c, eligiendo.decision)}
-                            className="inline-flex min-h-[32px] items-center rounded-lg bg-violet-700 px-3 text-xs font-semibold text-white transition hover:bg-violet-800 disabled:opacity-50">
-                            {t('escuadron.confirmarDecision', 'Confirmar «{{decision}}»', { decision: decisionDicha(eligiendo.decision) })}
-                          </button>
-                          <button type="button" onClick={() => setEligiendo(null)}
-                            className="inline-flex min-h-[32px] items-center rounded-lg px-3 text-xs font-medium text-slate-700 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-800">
-                            {t('common.cancel', 'Cancelar')}
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="mt-1.5 flex flex-wrap gap-2">
-                        {(['a_pruebas', 'a_produccion', 'no'] as const).map(d => {
-                          const IconoDecision = d === 'a_pruebas' ? FlaskConical : d === 'a_produccion' ? Rocket : Ban
-                          const elegida = c.decision === d && c.decision_pendiente
-                          return (
-                            <button key={d} type="button" aria-pressed={elegida} disabled={decidiendo === c.id} onClick={() => setEligiendo({ id: c.id, decision: d })}
-                              className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition disabled:opacity-50 ${
-                                d === 'a_produccion'
-                                  ? 'bg-violet-700 text-white hover:bg-violet-800'
-                                  : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800'
-                              } ${elegida ? 'ring-2 ring-violet-500 ring-offset-1 dark:ring-offset-slate-900' : ''}`}>
-                              <IconoDecision size={13} aria-hidden /> {decisionDicha(d)}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-                {c.puede_responder && (
-                  <div className="mt-2 space-y-2">
-                    {cambiando === c.id ? (
-                      <>
-                        <label className="sr-only" htmlFor={`cambiar-${c.id}`}>{t('escuadron.queCambiar', '¿Qué le cambiarías?')}</label>
-                        <textarea id={`cambiar-${c.id}`} value={comentario} onChange={e => setComentario(e.target.value)} rows={3} maxLength={1000}
-                          placeholder={t('escuadron.queCambiar', '¿Qué le cambiarías?')}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100" />
-                        <div className="flex flex-wrap gap-2">
-                          <button type="button" disabled={respondiendo === c.id || comentario.trim().length < 3} onClick={() => responder(c, false)}
-                            className="inline-flex min-h-[32px] items-center rounded-lg bg-slate-900 px-3 text-xs font-medium text-white transition hover:bg-slate-700 disabled:opacity-50 dark:bg-white dark:text-slate-900">
-                            {t('escuadron.mandarCambio', 'Mandar al Escuadrón')}
-                          </button>
-                          <button type="button" onClick={() => { setCambiando(null); setComentario('') }}
-                            className="inline-flex min-h-[32px] items-center rounded-lg px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-                            {t('common.cancel', 'Cancelar')}
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="flex flex-wrap gap-2">
-                        <button type="button" disabled={respondiendo === c.id} onClick={() => responder(c, true)}
-                          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-xs font-semibold text-white transition hover:bg-brand-700 disabled:opacity-50">
-                          <ThumbsUp size={13} aria-hidden /> {t('escuadron.meParecebien', 'Me parece bien')}
-                        </button>
-                        <button type="button" disabled={respondiendo === c.id} onClick={() => setCambiando(c.id)}
-                          className="inline-flex min-h-[32px] items-center rounded-lg border border-slate-300 px-3 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-                          {t('escuadron.quieroCambiar', 'Quiero cambiar algo')}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-                {(c.quien || c.actualizado) && (
-                  <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    {c.quien ? t('escuadron.pizarraLoPidio', 'Lo pidió {{quien}}', { quien: c.quien }) : null}
-                    {c.quien && c.actualizado ? ' · ' : null}
-                    {c.actualizado ? fechaCorta(c.actualizado) : null}
-                  </p>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </section>
-  )
+                  )}
+                  <ul className="mt-2 space-y-2">{deLaParte.map(tarjeta)}</ul>
+                </section>
+              )
+            })}
+          </div>
+        )}
+      </section>
+    )
+  }
+
+  const terminados = pizarra?.terminados ?? 0
 
   // Directo en el body y sobre el menú (z-50): adentro de la página, el velo no tapaba el menú.
   return createPortal(
@@ -394,7 +486,7 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
               {t('escuadron.pizarraTitulo', 'La pizarra del Escuadrón')}
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              {t('escuadron.pizarraBajada', 'Lo que nos pidieron y el plan: qué está en curso, qué está anotado y qué ya se hizo.')}
+              {t('escuadron.pizarraBajada', 'Lo que nos pidieron y el plan: qué te toca, qué está en curso y qué falta desarrollar. Lo terminado pasa a la biblioteca.')}
             </p>
           </div>
           <button ref={cerrarRef} type="button" onClick={onCerrar} aria-label={t('common.close', 'Cerrar')}
@@ -406,19 +498,44 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
           {aviso && (
             <p role="status" className="mb-3 rounded-xl bg-sky-50 px-3 py-2.5 text-sm text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">{aviso}</p>
           )}
+          {seFueron.map(s => (
+            <p key={s.id} role="status" className={`mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl px-3 py-2.5 text-sm ${PASO[s.como]}`}>
+              {s.como === 'descartado'
+                ? <Ban size={16} className="shrink-0" aria-hidden />
+                : <CheckCircle2 size={16} className="shrink-0" aria-hidden />}
+              <span className="min-w-0 break-words"><strong>{pasoDicho(s.como)}</strong> «{s.titulo}»</span>
+              {onAbrirTerminados && (
+                <button type="button" onClick={() => onAbrirTerminados(s.id)}
+                  className="inline-flex min-h-[32px] items-center gap-1 text-sm font-semibold underline underline-offset-2">
+                  {t('escuadron.verEnLaBiblioteca', 'Verlo en la biblioteca')} <ArrowRight size={14} aria-hidden />
+                </button>
+              )}
+            </p>
+          ))}
           {error ? (
             <p role="alert" className="rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-300">{error}</p>
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
               {columna('pizarra-pedidos', t('escuadron.pizarraPedidos', 'Lo que nos pidieron'),
                 t('escuadron.pizarraPedidosBajada', 'Los pedidos que llegan (por mail o a un agente en su chat), con su plan y cómo van.'),
-                Inbox, pizarra?.pedido, t('escuadron.pizarraSinPedidos', 'Por ahora no hay pedidos anotados.'))}
+                Inbox, pizarra?.pedido, t('escuadron.pizarraSinPedidos', 'No hay pedidos abiertos.'))}
               {columna('pizarra-plan', t('escuadron.pizarraPlan', 'El plan'),
                 t('escuadron.pizarraPlanBajada', 'Lo grande que se viene armando, paso por paso.'),
-                MapaIcono, pizarra?.plan, t('escuadron.pizarraSinPlan', 'El plan todavía está en blanco.'))}
+                MapaIcono, pizarra?.plan, t('escuadron.pizarraSinPlan', 'No hay nada abierto en el plan.'))}
             </div>
           )}
         </div>
+        {/* Lo terminado, en la biblioteca (Ivan, 21/12/2026: «ocupan espacio al pedo»). */}
+        {onAbrirTerminados && terminados > 0 && (
+          <div className="shrink-0 border-t border-slate-200 px-4 py-2 dark:border-slate-700">
+            <button type="button" onClick={() => onAbrirTerminados()}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-1 text-sm font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300">
+              <Library size={16} className="shrink-0" aria-hidden />
+              {t('escuadron.terminadosEnLaBiblioteca', '{{count}} terminados en la biblioteca', { count: terminados })}
+              <ArrowRight size={14} className="shrink-0" aria-hidden />
+            </button>
+          </div>
+        )}
       </div>
     </div>,
     document.body,

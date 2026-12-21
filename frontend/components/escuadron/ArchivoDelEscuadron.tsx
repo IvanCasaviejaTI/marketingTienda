@@ -5,12 +5,14 @@ import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ArrowLeft, ExternalLink, GitCommitHorizontal, GitPullRequest, Library, Mail, Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import PedidosTerminados from '@/components/escuadron/PedidosTerminados'
 import RetratoPixel from '@/components/escuadron/RetratoPixel'
 import { escuadronApi, type CosaDelArchivo, type CosaDelArchivoEntera, type PaginaDelArchivo, type TipoDelArchivo } from '@/lib/api'
 import { enlaceSeguro, estadoDelPr, faltan, fechaCorta, haceCuanto, imagenPermitida } from '@/lib/escuadron/archivo'
 import { extractErrorDetail } from '@/lib/errors'
 
-type Filtro = TipoDelArchivo | 'todo'
+/** Lo que se ve: el archivo (todo o un tipo) o «Pedidos terminados», lo que salió de la pizarra (21/12/2026). */
+type Filtro = TipoDelArchivo | 'todo' | 'terminados'
 
 const ICONO: Record<TipoDelArchivo, typeof GitPullRequest> = { pr: GitPullRequest, commit: GitCommitHorizontal, correo: Mail }
 
@@ -82,12 +84,24 @@ function Autores({ claves }: { claves: string[] }) {
  * (lo que se resolvió) y los mails que mandaron. Se busca, se filtra y se abre
  * cada cosa entera, con sus commits y sus mails si es un PR.
  *
+ * «Pedidos terminados» (21/12/2026): lo que se publicó, se hizo o se descartó
+ * en la pizarra, que ya no se ve ahí (components/escuadron/PedidosTerminados.tsx).
+ * La pizarra abre la biblioteca directo en esa sección.
+ *
  * Es un diálogo: se cierra con la X o con Escape y el foco vuelve a donde
  * estaba (lo resuelve la página).
  */
-export default function ArchivoDelEscuadron({ onCerrar }: { onCerrar: () => void }) {
+export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados = false, resaltar = null }: {
+  onCerrar: () => void
+  /** Se abre en «Pedidos terminados». */
+  terminados?: boolean
+  /** El pedido terminado que se abre resaltado (el aviso de la campanita, o el que acaba de salir de la pizarra). */
+  resaltar?: number | null
+}) {
   const { t } = useTranslation()
-  const [filtro, setFiltro] = useState<Filtro>('todo')
+  const [filtro, setFiltro] = useState<Filtro>(enTerminados ? 'terminados' : 'todo')
+  // Cuántos pedidos terminados hay: lo cuenta la sección cuando se abre.
+  const [totalTerminados, setTotalTerminados] = useState<number | undefined>(undefined)
   const [buscar, setBuscar] = useState('')
   const [q, setQ] = useState('')
   const [pagina, setPagina] = useState<PaginaDelArchivo | null>(null)
@@ -110,6 +124,8 @@ export default function ArchivoDelEscuadron({ onCerrar }: { onCerrar: () => void
 
   const traer = useCallback((numero: number) => {
     const este = ++pedido.current
+    // Los pedidos terminados los trae su sección (PedidosTerminados).
+    if (filtro === 'terminados') return
     // El «cargando» se prende un instante después (no en medio del efecto que lo pide).
     Promise.resolve()
       .then(() => {
@@ -187,7 +203,9 @@ export default function ArchivoDelEscuadron({ onCerrar }: { onCerrar: () => void
     { cual: 'pr', dicho: t('escuadron.archivoCambios', 'Cambios'), cuantos: pagina?.resumen.prs },
     { cual: 'correo', dicho: t('escuadron.archivoCorreos', 'Correos'), cuantos: pagina?.resumen.correos },
     { cual: 'commit', dicho: t('escuadron.archivoCommits', 'Commits'), cuantos: pagina?.resumen.cambios },
+    { cual: 'terminados', dicho: t('escuadron.archivoTerminados', 'Pedidos terminados'), cuantos: totalTerminados },
   ]
+  const enLosTerminados = filtro === 'terminados'
 
   // Una función (no un componente adentro de otro): así la lista no se vuelve a armar entera en cada cambio.
   const fila = (cosa: CosaDelArchivo) => {
@@ -295,7 +313,7 @@ export default function ArchivoDelEscuadron({ onCerrar }: { onCerrar: () => void
         ) : (
           <>
             <div className="shrink-0 space-y-3 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
-              {pagina && (
+              {pagina && !enLosTerminados && (
                 <p className="text-xs text-slate-600 dark:text-slate-400">
                   {t('escuadron.archivoResumen', '{{prs}} cambios propuestos · {{publicados}} publicados · {{correos}} mails · {{cambios}} commits', pagina.resumen)}
                 </p>
@@ -329,37 +347,43 @@ export default function ArchivoDelEscuadron({ onCerrar }: { onCerrar: () => void
               </label>
             </div>
 
-            <div ref={cuerpoRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-2" aria-busy={cargando}>
-              {error && (
-                <div className="m-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
-                  <span>{error}</span>
-                  <button type="button" onClick={() => traer(1)} className="btn-secondary min-h-[36px] text-sm">{t('escuadron.reintentar', 'Probar de nuevo')}</button>
-                </div>
-              )}
-              {!error && !cargando && items.length === 0 && (
-                <p className="px-3 py-8 text-center text-sm text-slate-600 dark:text-slate-400">
-                  {q
-                    ? t('escuadron.archivoNadaConEso', 'No encontré nada con «{{q}}».', { q })
-                    : t('escuadron.archivoVacio', 'Todavía no hay nada guardado acá. Lo que haga el Escuadrón (cada cambio, cada commit, cada mail) va a ir apareciendo solo.')}
-                </p>
-              )}
-              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                {items.map(fila)}
-              </ul>
-              {cargando && (
-                <div className="space-y-2 px-3 py-3" aria-hidden>
-                  {[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none dark:bg-slate-800" />)}
-                </div>
-              )}
-              {!cargando && quedan > 0 && (
-                <div className="flex justify-center py-3">
-                  <button type="button" onClick={() => traer((pagina?.pagina ?? 1) + 1)} className="btn-secondary min-h-[40px] text-sm">
-                    {t('escuadron.archivoVerMas', 'Ver más ({{n}})', { n: quedan })}
-                  </button>
-                </div>
-              )}
-            </div>
-            {alDia && <p className="shrink-0 border-t border-slate-200 px-4 py-2 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400">{alDia}</p>}
+            {enLosTerminados ? (
+              <div ref={cuerpoRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+                <PedidosTerminados q={q} resaltar={resaltar} onTotal={setTotalTerminados} />
+              </div>
+            ) : (
+              <div ref={cuerpoRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-2" aria-busy={cargando}>
+                {error && (
+                  <div className="m-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+                    <span>{error}</span>
+                    <button type="button" onClick={() => traer(1)} className="btn-secondary min-h-[36px] text-sm">{t('escuadron.reintentar', 'Probar de nuevo')}</button>
+                  </div>
+                )}
+                {!error && !cargando && items.length === 0 && (
+                  <p className="px-3 py-8 text-center text-sm text-slate-600 dark:text-slate-400">
+                    {q
+                      ? t('escuadron.archivoNadaConEso', 'No encontré nada con «{{q}}».', { q })
+                      : t('escuadron.archivoVacio', 'Todavía no hay nada guardado acá. Lo que haga el Escuadrón (cada cambio, cada commit, cada mail) va a ir apareciendo solo.')}
+                  </p>
+                )}
+                <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {items.map(fila)}
+                </ul>
+                {cargando && (
+                  <div className="space-y-2 px-3 py-3" aria-hidden>
+                    {[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none dark:bg-slate-800" />)}
+                  </div>
+                )}
+                {!cargando && quedan > 0 && (
+                  <div className="flex justify-center py-3">
+                    <button type="button" onClick={() => traer((pagina?.pagina ?? 1) + 1)} className="btn-secondary min-h-[40px] text-sm">
+                      {t('escuadron.archivoVerMas', 'Ver más ({{n}})', { n: quedan })}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+            {alDia && !enLosTerminados && <p className="shrink-0 border-t border-slate-200 px-4 py-2 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400">{alDia}</p>}
           </>
         )}
       </div>
