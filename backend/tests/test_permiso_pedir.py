@@ -196,6 +196,7 @@ def _nombres(herramientas):
 
 
 def test_cada_chat_le_ofrece_la_herramienta_a_quien_tiene_el_permiso():
+    from app.services import precios_ia
     from app.services import valentina_listas_y_tienda as vlt
     from app.services.cenefas import chat_cenefas
     from app.services.facturacion import chat_finanzas
@@ -205,7 +206,9 @@ def test_cada_chat_le_ofrece_la_herramienta_a_quien_tiene_el_permiso():
     carolina = _cuenta("ai.cenefas", "ai.finanzas", "ai.precios", "rrss.view", "precios.listas", "escuadron.oficina",
                        PERMISO)
     comun = _cuenta("ai.cenefas", "ai.finanzas", "ai.precios", "rrss.view", "precios.listas")
-    for armar in (chat_cenefas.herramientas_para, chat_finanzas.herramientas_para, vlt.herramientas_de):
+    # También Buscar precios (desde el 21/12/2026).
+    for armar in (chat_cenefas.herramientas_para, chat_finanzas.herramientas_para, vlt.herramientas_de,
+                  precios_ia.herramientas_de_consulta):
         assert pedir in _nombres(armar(carolina)), armar.__module__
         assert pedir not in _nombres(armar(comun)), armar.__module__
     # Y lo que sabe de entrada: cómo se pide, o que a esta persona no se lo puede anotar.

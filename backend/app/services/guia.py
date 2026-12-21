@@ -680,13 +680,13 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Si hace falta un dato de hoy, lo buscan en internet y te muestran de dónde lo sacaron.",
             ), permisos=("escuadron.oficina",)),
             # Quien no entra a la oficina pide en «Tus pedidos», a Clara (la revisión del 21/12/2026: con el permiso
-            # solo y sin un ayudante en sus pantallas, la guía lo mandaba al mail).
+            # solo y sin un ayudante en sus pantallas, la guía lo mandaba al mail). Desde el 21/12/2026 el agente de
+            # abajo a la derecha los anota en todas las herramientas que lo tienen, también en Buscar precios.
             Parte("Pedirles un cambio", (
                 "Son el soporte de la plataforma: un cambio, algo nuevo o algo que no anda se lo pedís al Escuadrón "
                 "en la plataforma. Si no entrás a la oficina, en **Herramientas → Escuadrón Lechuza → Tus pedidos**, "
                 "con **Hablar con Clara**, uses la pantalla que uses. Si entrás, a cualquiera de los ocho. Y en las "
-                "herramientas que tienen un agente abajo a la derecha, también a él (no en "
-                f"{ayudantes.sin_pedidos_de_cambios()}).",
+                "herramientas que tienen un agente abajo a la derecha, también a él (también en Buscar precios).",
                 "Lo pide quien está habilitado: los admins y las personas con el permiso «Pedirle cambios al "
                 "Escuadrón Lechuza», que da un admin en Administración (alcanza solo, sin la oficina).",
                 "Queda en la pizarra: el Escuadrón lo evalúa, lo discute y arma el plan. Te llega a la campanita: "

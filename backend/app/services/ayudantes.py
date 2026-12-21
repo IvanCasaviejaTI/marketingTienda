@@ -14,13 +14,13 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class EnPantalla:
-    """Una pantalla (o un grupo de pantallas que se nombran juntas) con su ayudante."""
+    """Una pantalla (o un grupo de pantallas que se nombran juntas) con su ayudante. En todas, quien puede
+    pedirle cambios al Escuadrón (un admin o escuadron.pedir) se los pide al ayudante
+    (agentes.HERRAMIENTA_PEDIR_CAMBIO); desde el 21/12/2026 también en Buscar precios
+    (precios_ia.responder_consulta)."""
     agente: str               # la clave del Escuadrón: «valentina»
     nombre: str               # como se dice: «Listas de monitoreo»
     rutas: tuple[str, ...]    # las del front, exactas
-    # Si ahí quien puede pedirle cambios al Escuadrón (un admin o escuadron.pedir) se los puede pedir
-    # (agentes.HERRAMIENTA_PEDIR_CAMBIO). En Buscar precios no: ese chat es el de siempre (precios_ia.responder_consulta) y no tiene la herramienta.
-    pide_cambios: bool = True
 
 
 NOMBRES = {"lucia": "Lucía", "valentina": "Valentina", "ramiro": "Ramiro"}
@@ -32,7 +32,7 @@ PANTALLAS: tuple[EnPantalla, ...] = (
                 "/materiales/cenefas/v2/jobs", "/materiales/cenefas/v2/conocimiento")),
     EnPantalla("lucia", "el Convertidor", ("/materiales/convertidor",)),
     EnPantalla("lucia", "el Diccionario", ("/materiales/diccionario",)),
-    EnPantalla("valentina", "Buscar precios", ("/precios",), pide_cambios=False),
+    EnPantalla("valentina", "Buscar precios", ("/precios",)),
     EnPantalla("valentina", "Listas de monitoreo", ("/precios/listas",)),
     EnPantalla("valentina", "Productos Tienda Inglesa", ("/precios/tienda-inglesa",)),
     EnPantalla("valentina", "Mi competencia", ("/mi-competencia",)),
@@ -53,11 +53,6 @@ def _enumerar(cosas: list[str]) -> str:
 def de(agente: str) -> str:
     """Las pantallas de uno, en una frase: «Buscar precios, Listas de monitoreo… y Clientes VIP». Pura."""
     return _enumerar([p.nombre for p in PANTALLAS if p.agente == agente])
-
-
-def sin_pedidos_de_cambios() -> str:
-    """Las pantallas donde el ayudante no anota pedidos de cambios: «Buscar precios». Pura."""
-    return _enumerar([p.nombre for p in PANTALLAS if not p.pide_cambios])
 
 
 def en_una_linea() -> str:

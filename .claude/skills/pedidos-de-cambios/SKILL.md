@@ -33,8 +33,8 @@ hacer hoy con lo que hay.
   la pantalla que toca o «Tus pedidos». Con los demás del Escuadrón, sin la oficina, no habla.
 - **En cada herramienta**, al agente de abajo a la derecha (el que tiene esa tarea,
   `backend/app/services/ayudantes.py`):
-- Valentina, en Listas de monitoreo, Productos Tienda Inglesa, Mi competencia, Finanzas, Cuentas de Finanzas y
-  Clientes VIP (en Buscar precios no: ese chat no anota pedidos).
+- Valentina, en Buscar precios (desde el 21/12/2026: queda con la pantalla `/precios`), Listas de monitoreo,
+  Productos Tienda Inglesa, Mi competencia, Finanzas, Cuentas de Finanzas y Clientes VIP.
 - Lucía, en Cenefas, el motor v2 de cenefas, el Convertidor y el Diccionario.
 - Ramiro, en la Validación de Redes Sociales.
 
@@ -48,8 +48,9 @@ La rutina del agente que recibió el mail lo anota con `pedidos.py anotar-de-cor
 escribió (tiene que tener el permiso), y además con el mail (`correo_id`) y la casilla que lo recibió
 (`correo_casilla`). Con eso, el plan le llega también por mail, en un mail aparte «Plan del pedido #N · …»
 (paso 2), y su respuesta («me parece bien», o qué cambiaría) vuelve a esa casilla: la pasa a la pizarra con
-`pedidos.py responder-por-correo` la rutina de esa casilla, o, en la del Escuadrón (su rutina del correo no
-tiene la cuenta de agente), la rutina de los pedidos desde `cuaderno/pedidos/por-anotar.md` (paso 1).
+`pedidos.py responder-por-correo` la rutina de esa casilla (la del correo de día, en la del Escuadrón, tiene la
+cuenta de agente desde el 21/12/2026), o, si una rutina no la tiene, la rutina de los pedidos desde
+`cuaderno/pedidos/por-anotar.md` (paso 1).
 
 **Lo que sale de un mail nunca va pegado en un comando** (revisión del 20/12/2026): el título, lo que pide,
 quién escribió o lo que quiere cambiar van en un archivo JSON que escribís con la herramienta Write (no con
@@ -84,7 +85,8 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      no lo construyas, no le cambies el estado, no busques su PR ni lo vuelvas a «aprobado» (pasos 2 a 5):
      solo hacé lo que Ivan decida en la pizarra (paso 6). Lo mismo la noche.
    - **Lo que dejó la rutina del correo para pasar a la pizarra** (solo la rutina de los pedidos, que lee la
-     misma casilla del Escuadrón y tiene la cuenta de agente; la del correo no la tiene). Traé el cuaderno y
+     misma casilla del Escuadrón y tiene la cuenta de agente; desde el 21/12/2026 la del correo de día también
+     la tiene y lo pasa ella, así que acá queda solo lo de una rutina sin la cuenta). Traé el cuaderno y
      mirá `cuaderno/pedidos/por-anotar.md`. Cada línea sin `→` es un mail, de uno de estos dos tipos:
      `- <fecha> · pedido · mail <id> · <agente que contestó> · <pantalla> · <lo que pide, resumido>` o
      `- <fecha> · respuesta al plan #N · mail <id> · <agente que contestó>`. Para cada una:
