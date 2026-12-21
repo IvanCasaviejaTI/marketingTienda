@@ -2,7 +2,7 @@
 // Las piezas del tablero de Clientes VIP. Tranqui y legible (la auditoría del
 // 25/11/2026 pidió menos "hecho con IA"): fondo blanco, un solo color para los
 // datos y el texto en grises.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { clientesVipApi } from "@/lib/api";
 import ReactMarkdown from "react-markdown";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -86,10 +86,12 @@ function Globo({ active, payload }: { active?: boolean; payload?: { payload: Pun
   );
 }
 
-export function GraficoVentas({ meses, prediccion, elegido = null, onElegir }: {
+export function GraficoVentas({ meses, prediccion, elegido = null, onElegir, titulo = "Venta por mes", aviso }: {
   meses: KpiMes[]; prediccion: Prediccion | null
   /** El mes elegido arriba: su barra queda marcada y las demás más suaves. Tocar una barra elige ese mes. */
   elegido?: string | null; onElegir?: (mes: string) => void
+  /** En el informe de gestión (20/12/2026) va en «Predicción», con la etiqueta «Estimación». */
+  titulo?: string; aviso?: ReactNode
 }) {
   const datos: Punto[] = meses.slice(-24).map((m) => ({ mes: m.mes, venta: m.venta }));
   if (prediccion?.venta) datos.push({ mes: prediccion.mes, venta: prediccion.venta, esperada: true, desde: prediccion.desde, hasta: prediccion.hasta });
@@ -107,9 +109,12 @@ export function GraficoVentas({ meses, prediccion, elegido = null, onElegir }: {
   const todos = entranTodosLosMeses(ancho, datos.length);
   return (
     <div className={`${CAJA} p-5`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className={TITULO}>Venta por mes</h2>
-        <span className="text-xs text-slate-400 hidden sm:inline">sin IVA · la última barra, con borde punteado, es la esperada{onElegir ? " · tocá un mes para verlo" : ""}</span>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className={TITULO}>{titulo}</h2>
+          <p className="mt-0.5 text-xs text-slate-400">sin IVA · la última barra, con borde punteado, es la esperada{onElegir ? " · tocá un mes para verlo" : ""}</p>
+        </div>
+        {aviso}
       </div>
       <div ref={caja} className="h-64 mt-4" role="img" aria-label="Venta por mes de los clientes VIP">
         <ResponsiveContainer width="100%" height="100%">
@@ -131,38 +136,6 @@ export function GraficoVentas({ meses, prediccion, elegido = null, onElegir }: {
           </BarChart>
         </ResponsiveContainer>
       </div>
-    </div>
-  );
-}
-
-/** «Lo que viene»: la predicción de Valentina si ya analizó el último mes;
- *  si no, el cálculo rápido de la plataforma, dicho como tal. */
-export function LoQueViene({ suya, rapida, ultimo }: { suya: Prediccion | null; rapida: Prediccion | null; ultimo: KpiMes }) {
-  const p = suya?.venta ? suya : rapida;
-  return (
-    <div className={`${CAJA} p-5 flex flex-col`}>
-      <h2 className={TITULO}>Lo que viene</h2>
-      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-        {suya?.venta ? "Por Valentina, economista del Escuadrón Lechuza" : "Cálculo rápido de la plataforma: Valentina todavía no analizó este mes"}
-      </p>
-      {p?.venta ? (
-        <>
-          <p className="mt-4 text-xs text-slate-500">Venta esperada de {mesLargo(p.mes)}</p>
-          <p className="text-3xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">{plata(p.venta)}</p>
-          {p.desde && p.hasta ? <p className="text-sm text-slate-500 tabular-nums">entre {plata(p.desde)} y {plata(p.hasta)}</p> : null}
-          <div className="mt-3 flex flex-col gap-1">
-            <Cambio v={variacion(p.venta, ultimo.venta)} contra={`vs ${mesCorto(ultimo.mes)}`} />
-            {p.contra_anio_anterior !== undefined && <Cambio v={p.contra_anio_anterior} contra="vs el mismo mes del año pasado" />}
-          </div>
-          {p.como && (
-            <p className="mt-auto pt-4 text-xs text-slate-400">
-              Cómo: {p.como}.{p.margen_error ? ` Se equivoca en promedio un ${numero(p.margen_error, 1)}%.` : ""}
-            </p>
-          )}
-        </>
-      ) : (
-        <p className="mt-4 text-sm text-slate-500">Hace falta al menos un mes cargado.</p>
-      )}
     </div>
   );
 }
