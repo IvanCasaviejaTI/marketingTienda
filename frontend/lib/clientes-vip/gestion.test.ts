@@ -2,8 +2,8 @@
 // Todos los números son inventados.
 import assert from 'node:assert/strict'
 import {
-  ausentesEnPalabras, barrasDivergentes, cierreDelAnio, claveDelInforme, comoNosFue, conEsperada, dondeCambio, ejeRedondo,
-  errorPromedio, fraseComoNosFue, fraseQueLoExplica, informeAMostrar, lasQueMasMovieron, lecturaDelRiesgo, margenPct,
+  ausentesEnPalabras, bandaPlegada, barrasDivergentes, cierreDelAnio, claveDelInforme, comoNosFue, conEsperada, dondeCambio, ejeRedondo,
+  errorPromedio, firmaDeAvisos, fraseComoNosFue, fraseQueLoExplica, informeAMostrar, lasQueMasMovieron, lecturaDelRiesgo, margenPct,
   parteDeLaVariacion, periodoDePrueba, plataConSigno, porcentaje, puntos, queHacemos, queLoExplica, seccionDelInforme,
   serieAnual, titular, variacionDelMes,
   type Aporte, type Gestion,
@@ -350,6 +350,20 @@ prueba('el error promedio de la predicción, sin el signo', () => {
     { mes: '2026-10', predicho: 1, real: 1, error: -5, dentro_del_rango: null },
     { mes: '2026-11', predicho: 1, real: 1, error: 10, dentro_del_rango: null },
   ]), 7.5)
+})
+
+prueba('la banda de calidad plegada se recuerda con la firma de sus avisos y se abre sola si cambian', () => {
+  const avisos = [{ tipo: 'sucursal', texto: 'Este mes no vino la sucursal Centro.' }, { tipo: 'categoria', texto: 'Apareció FARMACIA.' }]
+  const firma = firmaDeAvisos('2026-11', avisos)
+  assert.equal(bandaPlegada(null, '2026-11', avisos), false)
+  assert.equal(bandaPlegada(firma, '2026-11', avisos), true)
+  // Otro mes, un aviso más, uno menos u otro texto: se vuelve a abrir.
+  assert.equal(bandaPlegada(firma, '2026-12', avisos), false)
+  assert.equal(bandaPlegada(firma, '2026-11', [...avisos, { tipo: 'carga', texto: 'Falta la farmacia.' }]), false)
+  assert.equal(bandaPlegada(firma, '2026-11', avisos.slice(0, 1)), false)
+  assert.equal(bandaPlegada(firma, '2026-11', [avisos[0], { tipo: 'categoria', texto: 'Apareció MASCOTAS.' }]), false)
+  // Sin avisos, no hay nada que plegar.
+  assert.equal(bandaPlegada(firmaDeAvisos('2026-11', []), '2026-11', []), false)
 })
 
 console.log(`gestion: ${pasaron} pruebas OK`)
