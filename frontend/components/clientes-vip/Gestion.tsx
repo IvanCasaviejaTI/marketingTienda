@@ -12,15 +12,15 @@
 // que suma y rojo lo que resta), leyenda, tooltip, y cada valor también
 // escrito en la tarjeta o en su tabla. Las notas van en slate-500 (claro) y
 // slate-400 (oscuro): con el gris más claro no llegaban a 4,5:1.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import { CartesianGrid, ErrorBar, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CheckCircle2, Download, Loader2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, Download, Loader2, TriangleAlert } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import type { Aporte, Efectos, Expuesto, Factor, Gestion, Grupo, PuntoAnual, Reparto } from "@/lib/clientes-vip/gestion";
 import {
-  NOMBRE_DEL_FACTOR, ausentesEnPalabras, barrasDivergentes, cierreDelAnio, comoNosFue, conEsperada, dondeCambio, ejeRedondo,
-  errorPromedio, fraseComoNosFue, fraseQueHacemos, fraseQueLoExplica, lasQueMasMovieron, margenPct, parteDeLaVariacion,
+  NOMBRE_DEL_FACTOR, ausentesEnPalabras, bandaPlegada, barrasDivergentes, cierreDelAnio, comoNosFue, conEsperada, dondeCambio, ejeRedondo,
+  errorPromedio, firmaDeAvisos, fraseComoNosFue, fraseQueHacemos, fraseQueLoExplica, lasQueMasMovieron, margenPct, parteDeLaVariacion,
   periodoDePrueba, plataConSigno, porcentaje, puntos, puntosDelMargen, queHacemos, queLoExplica, seccionDelInforme,
   serieAnual, titular, variacionDelMes,
 } from "@/lib/clientes-vip/gestion";
@@ -1240,6 +1240,27 @@ export function Glosario({ g }: { g: Gestion }) {
   );
 }
 
+/** Dónde se recuerda, en este navegador, que la banda de calidad quedó minimizada (con la firma de sus avisos). */
+const BANDA_PLEGADA = "clientes-vip:banda-de-calidad-plegada";
+// Si el navegador no deja guardar (modo privado, almacenamiento bloqueado), se recuerda mientras la página está abierta.
+let bandaEnMemoria: string | null = null;
+const oyentesDeLaBanda = new Set<() => void>();
+function suscribirBanda(avisar: () => void) {
+  oyentesDeLaBanda.add(avisar);
+  return () => { oyentesDeLaBanda.delete(avisar); };
+}
+function leerBanda(): string | null {
+  try { return localStorage.getItem(BANDA_PLEGADA); } catch { return bandaEnMemoria; }
+}
+function guardarBanda(firma: string | null) {
+  bandaEnMemoria = firma;
+  try {
+    if (firma) localStorage.setItem(BANDA_PLEGADA, firma);
+    else localStorage.removeItem(BANDA_PLEGADA);
+  } catch { /* sin almacenamiento: queda en memoria */ }
+  oyentesDeLaBanda.forEach((avisar) => avisar());
+}
+
 /** La banda de arriba (siempre a la vista): hasta cuándo hay datos y si algo vino mal. */
 /** `onVer`: abre el panel del Detalle; sin él (el Detalle no está, porque no llegó el tablero), no va el botón. */
 export function BandaDeCalidad({ g, onVer }: { g: Gestion; onVer?: () => void }) {
@@ -1247,6 +1268,11 @@ export function BandaDeCalidad({ g, onVer }: { g: Gestion; onVer?: () => void })
   const carga = g.calidad.ultima_carga;
   const fecha = carga?.fecha ? new Date(carga.fecha).toLocaleDateString("es-UY", { day: "numeric", month: "numeric", year: "numeric" }) : null;
   const hay = avisos.length > 0;
+  // Minimizar la banda (Ivan, 21/12/2026). Se recuerda en este navegador con la firma de los avisos: si cambian, se
+  // abre sola. Si el navegador no deja guardar, se pliega igual mientras se mira la página.
+  const guardada = useSyncExternalStore(suscribirBanda, leerBanda, () => null);
+  const plegada = bandaPlegada(guardada, g.mes, avisos);
+  const plegar = (si: boolean) => guardarBanda(si ? firmaDeAvisos(g.mes, avisos) : null);
   return (
     <div role="status" className={`rounded-2xl border px-4 py-3 text-sm ${hay
       ? "border-amber-300 bg-amber-50/70 dark:border-amber-700/60 dark:bg-amber-900/20"
@@ -1260,10 +1286,19 @@ export function BandaDeCalidad({ g, onVer }: { g: Gestion; onVer?: () => void })
             {fecha ? ` · última carga ${fecha}` : ""}
           </span>
         </p>
-        {onVer && <button type="button" onClick={onVer} className="text-xs text-slate-600 underline underline-offset-2 dark:text-slate-300">Ver el panel</button>}
+        <span className="flex items-center gap-3">
+          {onVer && <button type="button" onClick={onVer} className="text-xs text-slate-600 underline underline-offset-2 dark:text-slate-300">Ver el panel</button>}
+          {hay && (
+            <button type="button" onClick={() => plegar(!plegada)} aria-expanded={!plegada} aria-controls="vip-avisos-de-calidad"
+              className="inline-flex min-h-[28px] items-center gap-1 rounded-md px-1.5 text-xs font-medium text-slate-700 hover:bg-amber-100/70 dark:text-slate-200 dark:hover:bg-amber-900/40">
+              {plegada ? <ChevronDown size={14} aria-hidden /> : <ChevronUp size={14} aria-hidden />}
+              {plegada ? "Ver avisos" : "Minimizar"}
+            </button>
+          )}
+        </span>
       </div>
-      {hay && (
-        <ul className="mt-2 space-y-1 pl-6 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+      {hay && !plegada && (
+        <ul id="vip-avisos-de-calidad" className="mt-2 space-y-1 pl-6 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
           {avisos.slice(0, 3).map((a, i) => <li key={i} className="list-disc">{a.texto}</li>)}
           {avisos.length > 3 && <li className="list-none text-slate-500">y {avisos.length - 3} más en el panel.</li>}
         </ul>

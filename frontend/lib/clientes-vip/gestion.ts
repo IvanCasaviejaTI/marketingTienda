@@ -646,3 +646,17 @@ export function errorPromedio(aciertos: Acierto[]): number | null {
   if (!aciertos.length) return null
   return Math.round((10 * aciertos.reduce((s, a) => s + Math.abs(a.error), 0)) / aciertos.length) / 10
 }
+
+/**
+ * La firma de los avisos de la banda de calidad: el mes, cuántos son y el texto de cada uno. Ivan (21/12/2026): «me
+ * gusta esto pero debería tener un botón para minimizar la alerta». La banda plegada se recuerda en el navegador
+ * con esta firma: si cambian los avisos (otro mes, uno nuevo, otro texto), se vuelve a abrir sola.
+ */
+export function firmaDeAvisos(mes: string, avisos: Aviso[]): string {
+  return [mes, String(avisos.length), ...avisos.map((a) => `${a.tipo}:${a.texto}`)].join('\n')
+}
+
+/** Si la banda va plegada: hay avisos y lo que quedó guardado al minimizarla es la firma de estos mismos avisos. */
+export function bandaPlegada(guardada: string | null, mes: string, avisos: Aviso[]): boolean {
+  return avisos.length > 0 && guardada === firmaDeAvisos(mes, avisos)
+}
