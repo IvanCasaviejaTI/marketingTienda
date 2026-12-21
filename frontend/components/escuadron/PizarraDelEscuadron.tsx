@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, CheckCircle2, CircleDashed, ClipboardList, ExternalLink, FlaskConical, Hammer, Inbox, Map as MapaIcono, Presentation, Rocket, ThumbsUp, Timer, UserCheck, X } from 'lucide-react'
+import { Ban, CheckCircle2, ChevronDown, ChevronUp, CircleDashed, ClipboardList, ExternalLink, FlaskConical, Hammer, Handshake, Inbox, Map as MapaIcono, Presentation, Rocket, ThumbsUp, Timer, UserCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { escuadronApi, type DecisionDeIvan, type EnLaPizarra, type EstadoEnLaPizarra, type LaPizarra } from '@/lib/api'
 import { fechaCorta } from '@/lib/escuadron/archivo'
+import { queSigue, separarLoConstruye, sinRenglonesEnBlanco, type ClaveDeQueSigue, type QueSigue } from '@/lib/escuadron/pizarra'
 import { extractErrorDetail } from '@/lib/errors'
 
 const CHIP: Record<EstadoEnLaPizarra, string> = {
@@ -22,6 +23,10 @@ const ICONO: Record<EstadoEnLaPizarra, typeof Timer> = {
   en_curso: Hammer, anotado: CircleDashed, plan_listo: ClipboardList, aprobado: ThumbsUp, para_ivan: UserCheck,
   hecho: CheckCircle2, descartado: Ban,
 }
+
+/** «Qué sigue»: resaltado cuando le toca a quien mira (aprobar el plan o decidir), neutro si no. */
+const SIGUE_TE_TOCA = 'bg-brand-50 text-brand-900 ring-brand-300 dark:bg-brand-950/60 dark:text-brand-100 dark:ring-brand-700'
+const SIGUE = 'bg-slate-50 text-slate-700 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-200 dark:ring-slate-700'
 
 /**
  * La pizarra de la oficina (Ivan, 15/12/2026: «La pizarra es un pizarrón que
@@ -63,6 +68,32 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
     no: t('escuadron.noQueHace', 'Se descarta: el cambio no se publica.'),
   }[d])
 
+  // Qué sigue con cada cosa y a quién le toca (Ivan, 20/12/2026: «la pizarra literal no se entiende»). Cuál frase va
+  // lo decide lib/escuadron/pizarra.ts.
+  const queSigueDicho = (q: QueSigue) => {
+    const frases: Record<ClaveDeQueSigue, () => string> = {
+      armaElPlan: () => t('escuadron.sigueArmaElPlan', 'El Escuadrón arma el plan (de lunes a viernes, en la próxima hora hábil).'),
+      rehaceElPlan: () => t('escuadron.sigueRehaceElPlan', 'El Escuadrón rehace el plan con lo que se pidió cambiar (de lunes a viernes, en la próxima hora hábil).'),
+      apruebaVos: () => t('escuadron.sigueApruebaVos', 'Te toca a vos: leé el plan y tocá «Me parece bien» o «Quiero cambiar algo», acá abajo.'),
+      apruebaVosOMail: () => t('escuadron.sigueApruebaVosOMail', 'Te toca a vos: leé el plan y tocá «Me parece bien» o «Quiero cambiar algo», acá abajo, o respondé el mail del plan.'),
+      apruebaQuienPidio: () => t('escuadron.sigueApruebaQuienPidio', 'Espera que lo apruebe quien lo pidió, acá en la pizarra.'),
+      apruebaQuienPidioOMail: () => t('escuadron.sigueApruebaQuienPidioOMail', 'Espera que lo apruebe quien lo pidió, acá en la pizarra o respondiendo el mail del plan.'),
+      loConstruyeElEscuadron: () => t('escuadron.sigueLoConstruyeElEscuadron', 'El Escuadrón lo construye (de día o a la noche) y después le llega a Ivan para que decida si se publica.'),
+      loEstaConstruyendo: () => t('escuadron.sigueLoEstaConstruyendo', 'El Escuadrón lo está construyendo. Cuando esté listo, acá aparecen los botones para que Ivan decida si va a pruebas, a producción o no.'),
+      loConstruyeAparte: () => t('escuadron.sigueLoConstruyeAparte', 'Lo construye {{quien}}, por etapas. Cuando esté listo, acá aparecen los botones para que Ivan decida si va a pruebas, a producción o no.', { quien: q.quien }),
+      decidiVos: () => t('escuadron.sigueDecidiVos', 'Está listo y espera tu decisión. Decidí acá abajo si va a pruebas, a producción o no.'),
+      decideIvan: () => t('escuadron.sigueDecideIvan', 'Está listo. Ivan decide si se publica.'),
+      decisionPendiente: () => t('escuadron.decisionPendiente', 'Ivan decidió «{{decision}}»: el Escuadrón lo está haciendo.', { decision: q.decision ? decisionDicha(q.decision) : '' }),
+      publicado: () => t('escuadron.siguePublicado', 'Ya está publicado en la plataforma.'),
+      descartado: () => t('escuadron.sigueDescartado', 'Quedó descartado: no se publica.'),
+      simpleAnotado: () => t('escuadron.sigueSimpleAnotado', 'Está anotado para más adelante.'),
+      simpleEnCurso: () => t('escuadron.sigueSimpleEnCurso', 'Se está haciendo ahora.'),
+      simpleHecho: () => t('escuadron.sigueSimpleHecho', 'Ya está hecho.'),
+      simpleDescartado: () => t('escuadron.sigueSimpleDescartado', 'Quedó descartado.'),
+    }
+    return frases[q.clave]()
+  }
+
   const decidir = (c: EnLaPizarra, decision: DecisionDeIvan) => {
     setDecidiendo(c.id)
     setAviso(null)
@@ -92,9 +123,9 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
       .finally(() => setRespondiendo(null))
   }
 
-  // El pedido del aviso, a la vista.
+  // El pedido del aviso, a la vista desde arriba: se abre entero y puede ser más alto que la pantalla.
   useEffect(() => {
-    if (pedido && pizarra) document.getElementById(`pedido-${pedido}`)?.scrollIntoView({ block: 'center' })
+    if (pedido && pizarra) document.getElementById(`pedido-${pedido}`)?.scrollIntoView({ block: 'start' })
   }, [pedido, pizarra])
 
   useEffect(() => { cerrarRef.current?.focus() }, [])
@@ -140,9 +171,17 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
         <ul className="space-y-2 overflow-y-auto p-3">
           {cosas.map(c => {
             const IconoEstado = ICONO[c.estado] ?? CircleDashed
+            // Qué sigue, con lo que pasó con la decisión de Ivan (cuando ya se hizo).
+            const sigue = queSigue(c)
+            // El renglón técnico `lo_construye: Claude con Ivan` no se lee como texto: va como etiqueta y el plan, sin él.
+            const { plan, loConstruye } = separarLoConstruye(c.plan)
+            // Si no se sabe qué sigue (un estado nuevo), la nota igual se ve, como antes.
+            const notaSuelta = !sigue && c.decision_nota && !c.decision_pendiente ? c.decision_nota : ''
+            // El pedido del aviso se abre entero.
+            const resaltado = c.lado === 'pedido' && c.id === pedido
             return (
-              <li key={c.id} id={`${c.lado}-${c.id}`} className={`rounded-xl border bg-white px-3 py-2.5 shadow-sm dark:bg-slate-900 ${
-                c.lado === 'pedido' && c.id === pedido ? 'border-brand-500 ring-2 ring-brand-500/30' : 'border-slate-200 dark:border-slate-700'
+              <li key={c.id} id={`${c.lado}-${c.id}`} className={`scroll-mt-3 rounded-xl border bg-white px-3 py-2.5 shadow-sm dark:bg-slate-900 ${
+                resaltado ? 'border-brand-500 ring-2 ring-brand-500/30' : 'border-slate-200 dark:border-slate-700'
               } ${c.estado === 'hecho' || c.estado === 'descartado' ? 'opacity-75' : ''}`}>
                 <div className="flex items-start justify-between gap-2">
                   <p className={`text-sm font-medium text-slate-900 dark:text-slate-100 ${c.estado === 'hecho' ? 'line-through decoration-slate-400' : ''}`}>{c.titulo}</p>
@@ -150,17 +189,40 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
                     <IconoEstado size={12} aria-hidden /> {estadoDicho(c.estado)}
                   </span>
                 </div>
-                {c.detalle && <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-600 dark:text-slate-400">{c.detalle}</p>}
+                {loConstruye && (
+                  <p className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200">
+                    <Handshake size={12} className="shrink-0" aria-hidden />
+                    <span className="min-w-0 truncate">{t('escuadron.loConstruye', 'Lo construye {{quien}}', { quien: loConstruye })}</span>
+                  </p>
+                )}
+                {sigue ? (
+                  <div className={`mt-2 rounded-lg px-2.5 py-2 ring-1 ring-inset ${sigue.teToca ? SIGUE_TE_TOCA : SIGUE}`}>
+                    <p className="text-[11px] font-semibold">{sigue.termino ? t('escuadron.quePaso', 'Qué pasó') : t('escuadron.queSigue', 'Qué sigue')}</p>
+                    <p className={`mt-0.5 break-words text-xs leading-relaxed ${sigue.teToca ? 'font-semibold' : ''}`}>
+                      {sigue.soloLaNota ? sigue.nota : queSigueDicho(sigue)}
+                    </p>
+                    {sigue.nota && !sigue.soloLaNota && <p className="mt-1 break-words text-[11px] leading-relaxed">{sigue.nota}</p>}
+                  </div>
+                ) : notaSuelta ? (
+                  <p className="mt-1.5 break-words text-[11px] text-slate-700 dark:text-slate-300">{notaSuelta}</p>
+                ) : null}
+                {c.detalle && (
+                  <TextoQueSeAbre id={`detalle-${c.lado}-${c.id}`} texto={c.detalle} renglones={3} abierto={resaltado}
+                    nombres={{ abrir: t('escuadron.verTodoElDetalle', 'Ver todo el detalle'), cerrar: t('escuadron.verMenosDelDetalle', 'Ver menos del detalle') }}
+                    className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400" />
+                )}
                 {c.es_pedido_de_cambio && c.agente && (
                   <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                     {t('escuadron.pedidoA', 'Se lo pidieron a {{agente}}', { agente: c.agente.charAt(0).toUpperCase() + c.agente.slice(1) })}
                     {c.pantalla ? ` · ${c.pantalla}` : ''}
                   </p>
                 )}
-                {c.plan && (
+                {plan && (
                   <div className="mt-2 rounded-lg bg-sky-50 px-2.5 py-2 dark:bg-sky-950/30">
                     <p className="text-[11px] font-semibold text-sky-900 dark:text-sky-200">{t('escuadron.elPlan', 'El plan del Escuadrón')}</p>
-                    <p className="mt-0.5 whitespace-pre-line text-xs leading-relaxed text-slate-700 dark:text-slate-300">{c.plan}</p>
+                    <TextoQueSeAbre id={`plan-${c.lado}-${c.id}`} texto={plan} renglones={4} abierto={resaltado}
+                      nombres={{ abrir: t('escuadron.verTodoElPlan', 'Ver todo el plan'), cerrar: t('escuadron.verMenosDelPlan', 'Ver menos del plan') }}
+                      className="mt-0.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300" />
                   </div>
                 )}
                 {c.respuesta && c.estado === 'anotado' && (
@@ -172,14 +234,6 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
                   <a href={c.pr} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
                     {t('escuadron.verElCambio', 'Ver el cambio')} <ExternalLink size={12} aria-hidden />
                   </a>
-                )}
-                {c.decision && c.decision_pendiente && (
-                  <p className="mt-1.5 text-[11px] font-medium text-violet-800 dark:text-violet-300">
-                    {t('escuadron.decisionPendiente', 'Ivan decidió «{{decision}}»: el Escuadrón lo está haciendo.', { decision: decisionDicha(c.decision) })}
-                  </p>
-                )}
-                {c.decision_nota && !c.decision_pendiente && (
-                  <p className="mt-1.5 text-[11px] text-slate-700 dark:text-slate-300">{c.decision_nota}</p>
                 )}
                 {c.puede_decidir && (
                   <div className="mt-2 rounded-lg border border-violet-200 bg-violet-50/70 px-2.5 py-2 dark:border-violet-900 dark:bg-violet-950/30">
@@ -314,5 +368,65 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
       </div>
     </div>,
     document.body,
+  )
+}
+
+/** Cada corte, con la clase entera (así Tailwind la encuentra). */
+const CORTE = { 3: 'line-clamp-3', 4: 'line-clamp-4' } as const
+
+/**
+ * Un texto largo de la tarjeta (el detalle, el plan) que se ve corto, con «Ver todo» para abrirlo entero y sin
+ * perder los saltos de línea (Ivan, 20/12/2026: había tarjetas con un párrafo enorme y no se leían). El botón
+ * aparece solo si el texto de verdad no entra, y eso depende del ancho (en el celular corta antes): se vuelve a
+ * medir cada vez que cambia el tamaño.
+ */
+function TextoQueSeAbre({ id, texto, renglones, abierto: abiertoAlEmpezar, nombres, className }: {
+  id: string
+  texto: string
+  renglones: keyof typeof CORTE
+  /** Si arranca abierto (el pedido del aviso). */
+  abierto: boolean
+  /** Para el lector de pantalla, de qué es el botón: en una tarjeta puede haber dos (el detalle y el plan). */
+  nombres: { abrir: string; cerrar: string }
+  className: string
+}) {
+  const { t } = useTranslation()
+  const [abierto, setAbierto] = useState(abiertoAlEmpezar)
+  const [noEntra, setNoEntra] = useState(false)
+  const ref = useRef<HTMLParagraphElement>(null)
+
+  useEffect(() => {
+    const p = ref.current
+    if (!p) return
+    const medir = () => {
+      const estilo = getComputedStyle(p)
+      const renglon = parseFloat(estilo.lineHeight) || parseFloat(estilo.fontSize) * 1.625
+      // scrollHeight es lo que mide entero, aunque se vea cortado (un pixel de margen por el redondeo).
+      setNoEntra(p.scrollHeight > renglon * renglones + 1)
+    }
+    if (typeof ResizeObserver === 'undefined') {
+      const cuadro = requestAnimationFrame(medir)
+      return () => cancelAnimationFrame(cuadro)
+    }
+    // Mide al empezar y cuando cambia el tamaño: el ancho de la pantalla, o al abrirlo y cerrarlo.
+    const mirando = new ResizeObserver(medir)
+    mirando.observe(p)
+    return () => mirando.disconnect()
+  }, [texto, renglones])
+
+  return (
+    <>
+      <p ref={ref} id={id} className={`whitespace-pre-line break-words ${abierto ? '' : CORTE[renglones]} ${className}`}>
+        {abierto ? texto : sinRenglonesEnBlanco(texto)}
+      </p>
+      {noEntra && (
+        <button type="button" onClick={() => setAbierto(a => !a)} aria-expanded={abierto} aria-controls={id}
+          aria-label={abierto ? nombres.cerrar : nombres.abrir}
+          className="inline-flex min-h-[28px] items-center gap-1 text-xs font-semibold text-brand-700 underline-offset-2 hover:underline dark:text-brand-300">
+          {abierto ? t('escuadron.verMenos', 'Ver menos') : t('escuadron.verTodo', 'Ver todo')}
+          {abierto ? <ChevronUp size={13} aria-hidden /> : <ChevronDown size={13} aria-hidden />}
+        </button>
+      )}
+    </>
   )
 }
