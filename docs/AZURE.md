@@ -39,41 +39,39 @@ Tres cosas más, en una línea cada una:
 | Deploy automático de Vercel y Render | **GitHub Actions** + **Azure Container Registry** | `.github/workflows/deploy-azure.yml` |
 | Logs en los paneles de Render y Vercel | **Log Analytics** | Los contenedores escriben a stdout y Azure lo recoge |
 | Variables de entorno en Render | **Secretos de la Container App** | Se cargan una vez con el Bicep |
-| Mail de recuperar la contraseña por SendGrid | **Azure Communication Services Email** (por SMTP) | Opcional: SendGrid sigue andando igual. Ver "Mails" abajo |
+| Mails de la plataforma por SMTP de Gmail (desde el 21/12/2026) | **Azure Communication Services Email** (por SMTP) | Opcional: Gmail sigue andando igual. Ver "Mails" abajo |
 
 ### Mails
 
-La plataforma manda un solo mail: el de **recuperar la contraseña** ("Olvidé
-mi contraseña" en el login). Sale por SMTP o por SendGrid, según lo que esté
-configurado (`backend/app/services/email_service.py`). Sin ninguno, la pantalla
-avisa que la recuperación por mail no está activada y que hay que pedirle a
-quien administra una contraseña nueva.
+La plataforma manda el mail de **recuperar la contraseña** ("Olvidé mi
+contraseña" en el login) y, desde el 18/11/2026, los **avisos de la
+campanita** por mail (con el resumen de los cambios de precio;
+`backend/app/services/avisos_por_mail.py`). Salen por el proveedor que esté
+configurado (`backend/app/services/email_service.py`: Resend, SMTP o
+SendGrid; `EMAIL_PROVIDER` fuerza uno). Sin ninguno, la pantalla avisa que la
+recuperación por mail no está activada y que hay que pedirle a quien
+administra una contraseña nueva, y los avisos quedan solo en la campanita.
 
-**En Render, por Resend.** El servidor gratis de Render no dejaba salir conexiones
-SMTP (15/11/2026: Zoho respondía desde una PC y desde Render se colgaba; desde
-el 14/12/2026 el servidor es pago y se podría, pero Resend anda) y la
-cuenta de SendGrid se quedó sin crédito. Resend manda por su API web, igual
-que Tuki: `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` (secreto) y `EMAIL_FROM`
-con una dirección de un dominio verificado en Resend. Gratis hasta 3.000
-mails por mes.
-
-**La casilla de Zoho Mail** también está configurada, por SMTP, para cuando el
-backend esté donde se pueda usar SMTP (Azure o un plan pago de Render). Datos de
-Zoho para una casilla con dominio propio (a confirmar en la configuración de
-Zoho; las cuentas del centro de datos europeo usan `smtppro.zoho.eu`):
+**En Render, por Gmail (desde el 21/12/2026).** Render es pago (1 CPU y 2 GB)
+y deja salir SMTP. Antes salía por Resend desde un dominio propio
+(tenovastudio.com), que venció y quedó suspendido el 21/12/2026: de ahí ya no
+sale nada (ni por Resend ni por Zoho). Hoy, en las variables del servicio
+`core-tienda-api` (verificado en Render el 21/12/2026):
 
 | Variable | Valor |
 | --- | --- |
-| `EMAIL_PROVIDER` | `smtp` |
-| `SMTP_HOST` | `smtppro.zoho.com` |
-| `SMTP_PORT` | `465` |
-| `SMTP_SEGURIDAD` | `ssl` |
-| `SMTP_USER` | la dirección completa de la casilla |
-| `SMTP_PASSWORD` | su contraseña, o una "contraseña de aplicación" de Zoho si la casilla tiene verificación en dos pasos (**secreto**) |
-| `EMAIL_FROM` | vacío (sale de la casilla) o `Core Tienda <la misma casilla>`: Zoho rechaza otro remitente |
+| `EMAIL_PROVIDER` | `smtp` (fuerza Gmail aunque estén `RESEND_API_KEY` o `SENDGRID_API_KEY`) |
+| `SMTP_HOST` | `smtp.gmail.com` |
+| `SMTP_PORT` | `587` |
+| `SMTP_SEGURIDAD` | `starttls` |
+| `SMTP_USER` | la cuenta de Gmail del Escuadrón |
+| `SMTP_PASSWORD` | una "contraseña de aplicación" de Google (la cuenta tiene verificación en dos pasos). **Secreto: vive solo en Render, nunca en el repo** |
+| `EMAIL_FROM` | `Core Tienda <la misma cuenta de Gmail>`: Gmail pone como remitente la cuenta que se conecta |
 
-Para que no caiga en spam, el dominio de la casilla tiene que tener SPF y DKIM
-configurados en Zoho.
+Resend sigue solo para **recibir** (la casilla del Escuadrón, en un dominio de
+recepción de Resend). Las rutinas del Escuadrón van a mandar a través de la
+plataforma (buzón de salida `POST /escuadron/correo/enviar`, con
+`CORREO_ENVIO=plataforma`; entra con su propio PR).
 
 En Azure no cambia nada: es la misma casilla y las mismas variables, con el
 secreto en la Container App. Si más adelante se quiere mandar desde el tenant
@@ -94,8 +92,7 @@ Microsoft 365 también tiene SMTP (`smtp.office365.com`), pero Microsoft viene
 retirando el login con usuario y contraseña para SMTP en Exchange Online: no
 conviene depender de eso.
 
-Hasta que eso exista, si en Render está `SENDGRID_API_KEY`, se sigue usando
-SendGrid sin tocar nada.
+Hasta que eso exista, se sigue usando Gmail sin tocar nada.
 
 ### Por qué Container Apps también para el frontend (y no Static Web Apps)
 
@@ -160,7 +157,7 @@ Para copiar y pegar en el mail:
 4. **Un app registration en Entra ID para GitHub Actions**, con una
    **credencial federada**:
    - Emisor: `https://token.actions.githubusercontent.com`
-   - Sujeto: `repo:IvanCasavieja/marketingTienda:ref:refs/heads/main`
+   - Sujeto: `repo:IvanCasaviejaTI/marketingTienda:ref:refs/heads/main`
    - Audiencia: `api://AzureADTokenExchange`
    - Sin *client secret*: no hay contraseña que guardar ni que rotar.
 5. **Permisos para ese app registration**: `Contributor` sobre el resource group
@@ -182,7 +179,7 @@ Para copiar y pegar en el mail:
     y secreto SMTP para la plataforma. Es para el mail de recuperar la
     contraseña; ver "Mails" en la sección 2.
 11. **Una definición sobre el repositorio.** Hoy está en una cuenta personal de
-    GitHub (`IvanCasavieja/marketingTienda`). Si IT quiere pasarlo a una
+    GitHub (`IvanCasaviejaTI/marketingTienda`). Si IT quiere pasarlo a una
     organización de la empresa, conviene hacerlo **antes**: la credencial
     federada del punto 4 lleva el nombre del repositorio.
 
@@ -411,7 +408,7 @@ TikTok por cambiar de dirección.
 
 **Lo que sí apunta a Render y hay que actualizar después del corte:**
 
-- `backend/scripts/cargar_calendario_desde_excel.py:62` y
+- `backend/scripts/cargar_calendario_desde_excel.py:81` y
   `backend/scripts/cargar_descripciones_aprobadas.py:36` usan por defecto
   `https://marketingtienda.onrender.com/api/v1` (se puede pisar con la variable
   `MKTG_API_URL`).

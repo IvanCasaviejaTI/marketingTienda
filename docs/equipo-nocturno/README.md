@@ -67,7 +67,7 @@ mismo criterio: [CRITERIO.md](CRITERIO.md).
 | Bruno | Desarrollador: programa con pruebas, textos en 3 idiomas y permisos en el servidor. En el soporte del scrapeo, encuentra por qué una cadena no salió completa y la arregla | `.claude/agents/bruno-desarrollo.md` |
 | Ramiro | QA: pruebas con base, punta a punta en el navegador, barrido antes/después, intenta romperla. En el soporte del scrapeo, prueba el arreglo con una corrida real y el veredicto. De día, con la API, valida las placas de Redes Sociales contra el mailing (lo que era de CatTi) | `.claude/agents/ramiro-tester.md` |
 | Clara | Informe: lo cuenta en criollo, con imágenes | `.claude/agents/clara-informe.md` |
-| Valentina | Economista y estadística de retail, parte del equipo en todo: Clientes VIP (el informe del mes, el día después de la carga, las predicciones y la conversación por mail con quienes tienen acceso, que sigue siendo confidencial), los precios de la competencia de cada lunes (el informe a pricing, el veredicto de cada cadena y los pedidos técnicos; en el soporte del scrapeo, valida los números del arreglo) y todo lo que tenga números: el equipo la consulta cuando hay datos, métricas o estadística. De día, con la API, en Precios (buscar, filtrar, los gemelos de las 7:10, el reporte: lo que era de Doña Tina) y en Finanzas (las facturas y el presupuesto: lo que era de DogTi). Al final de su rutina de campañas junta lo que la gente corrigió de los tres y cada uno lo vuelve lecciones (skill `aprender-de-la-plataforma`) | `.claude/agents/valentina-economista.md` |
+| Valentina | Economista y estadística de retail, parte del equipo en todo: Clientes VIP (el informe del mes, el día después de la carga, las predicciones y la conversación por mail con todos los del hilo, que sigue siendo confidencial), los precios de la competencia de cada lunes (el informe a pricing, el veredicto de cada cadena y los pedidos técnicos; en el soporte del scrapeo, valida los números del arreglo) y todo lo que tenga números: el equipo la consulta cuando hay datos, métricas o estadística. De día, con la API, en Precios (buscar, filtrar, los gemelos de las 7:10, el reporte: lo que era de Doña Tina) y en Finanzas (las facturas y el presupuesto: lo que era de DogTi). Al final de su rutina de campañas junta lo que la gente corrigió de los tres y cada uno lo vuelve lecciones (skill `aprender-de-la-plataforma`) | `.claude/agents/valentina-economista.md` |
 
 Si esto cambia (quiénes son, sus oficios, los horarios o cómo se les habla),
 cambiá también lo que sabe el Escuadrón en `backend/app/services/escuadron.py`
@@ -117,7 +117,8 @@ minutos como mucho): mientras el latido tenga menos de 70 minutos y no haya
 3. **Consolidar y proponer — Sofía** (15 min). **Antes que nada, los pedidos
    de cambios aprobados** que quedaron sin hacer (`cuaderno/pedidos/N.md` sin
    `hecho:`): los pidió a un agente en su chat alguien habilitado (un admin o
-   quien tiene `escuadron.pedir`, desde el 20/12/2026) y ya aprobó el plan
+   quien tiene `escuadron.pedir`, desde el 20/12/2026, y `escuadron.oficina`,
+   desde el 21/12/2026) y ya aprobó el plan
    (skill `pedidos-de-cambios`). Casi siempre los construye de día la rutina
    de los pedidos, a la hora siguiente de aprobarlos; a la noche llegan los
    aprobados después de las 17 o los que el día no terminó (si el archivo
@@ -180,9 +181,17 @@ el informe contando qué pasó y mandalo igual por mail.
 ## Hablar con el equipo
 
 Por mail, como con cualquier compañero (Ivan, 25/11/2026: «la idea es que
-empiecen a formar parte de nuestro equipo»). El informe sale de
-`agentes.tienda@tenovastudio.com` con el nombre de quien escribe, y quien
-quiera le responde **a todos**, sumando en copia a quien haga falta. De lunes
+empiecen a formar parte de nuestro equipo»). El informe sale con el nombre
+de quien escribe y quien quiera le responde **a todos**, sumando en copia a
+quien haga falta. Desde el 21/12/2026 sale por Gmail, con la cuenta del
+Escuadrón: el dominio de antes (tenovastudio.com) venció y de ahí no sale más
+nada. Las rutinas van a mandar a través de la plataforma (el buzón de salida,
+`POST /escuadron/correo/enviar` con `CORREO_ENVIO=plataforma`, entra con su
+propio PR) y Resend queda solo para recibir: hay **una sola casilla del
+equipo, la del Escuadrón** (la de Valentina queda para hilos viejos; la de
+campañas se va a unificar). Se contesta a todos los que están en el hilo,
+como una persona: quien se suma recibe y quien se saca no, sin listas de
+acceso (Ivan, 21/12/2026). De lunes
 a viernes, de 8 a 18 (hora de Montevideo), una rutina de día lee el correo
 cada hora y contesta en el mismo hilo, a todos los que estén en copia:
 
@@ -211,10 +220,13 @@ cerebro común (`cuaderno/CEREBRO.md`): es lo que leen todos antes de
 contestar. Cómo se lee y se contesta: skill `correo-del-equipo`.
 
 **Valentina** es parte del equipo en todo (Ivan, 01/12/2026: «son 8 agentes,
-no son 7»). Lo de clientes VIP es confidencial y solo suyo, con su rutina y
-su casilla: el día después de que se cargan los datos del mes manda el
-informe a quienes tienen acceso, y dos veces por día (9 y 15) mira si le
-respondieron; en Clientes VIP no consulta a nadie (es la especialista). Los
+no son 7»). Lo de clientes VIP es confidencial y solo suyo, con su rutina
+(desde el 21/12/2026 lee la casilla del Escuadrón, la única del equipo): el
+día después de que se cargan los datos del mes manda el informe a quienes
+dice su rutina, y dos veces por día (9 y 15) mira si le respondieron y
+contesta a todos los del hilo; el turno de correo del Escuadrón no contesta
+lo de Clientes VIP, se lo deja a ella. En Clientes VIP no consulta a nadie
+(es la especialista). Los
 precios de la competencia y los números también son suyos: las respuestas
 al mail de precios llegan a la casilla del Escuadrón y las contesta ella
 (`--nombre Valentina`), y el equipo la consulta cuando hay datos, métricas o
@@ -253,7 +265,7 @@ los sube al Storage de la plataforma con un link de 7 días cada uno.
 `plataforma/entrada-admin-diseno.md`). Debajo de ese link, el mail lleva tal
 cual el aviso de `links.json` (`aviso_descargar_todo`): cada «Descargar todo»
 baja unos 160 MB del Storage del proyecto de producción, que en el plan
-gratis tiene un tope de 5 GB de transferencia por mes compartido con la base,
+gratis de Supabase tiene un tope de 5 GB de transferencia por mes compartido con la base,
 así que conviene bajarlo una vez y compartir el archivo, no el link. Al
 terminar, Valentina corre el
 veredicto (`backend/scripts/veredicto_scrapeo.py`): cada cadena sale
@@ -283,8 +295,9 @@ Valentina corre a las 8 (hora de Montevideo)
 (carrusel y banners de portada con su lugar, bases y condiciones, páginas de
 bancos), en un Excel con la hoja «Nuevas hoy» contra el día hábil anterior. Le
 manda a marketing qué arrancó hoy, qué sigue y qué hay para mirar, con el
-Excel adjunto e Ivan en copia. Las respuestas llegan a su propia casilla (no
-se mezclan con las de Clientes VIP) y las contesta ella. El historial de cada
+Excel adjunto e Ivan en copia. Las respuestas llegan a la casilla de
+campañas (se va a unificar con la del Escuadrón: pendiente al 21/12/2026) y
+las contesta ella, a todos los del hilo. El historial de cada
 día y lo que aprende de cada competidor van al Storage, en un bucket propio
 (el de los precios se borra cada lunes). Cómo se hace y qué dominios necesita
 la red del entorno: skill `campanas-competencia`.
@@ -462,8 +475,10 @@ antes de dar el ok, hay además un entorno de pruebas que queda andando:
   que diría Claude. Lo que necesita otras claves (Meta, Google) acá no anda.
 - **No manda mails** (no tiene servicio de correo): los avisos quedan en la
   campanita.
-- **Se duerme:** el servidor es gratis, en un espacio de Render aparte del de
-  producción (que es pago desde el 14/12/2026). A los 15 minutos sin uso se duerme y
+- **Se duerme:** solo este servidor de pruebas (`core-tienda-api-pruebas`) está
+  en el plan gratis de Render, en un espacio de trabajo aparte. Producción
+  (`core-tienda-api`) es paga desde el 14/12/2026 (1 CPU y 2 GB) y no se duerme;
+  Vercel también es pago. A los 15 minutos sin uso este de pruebas se duerme y
   la primera vez tarda ~1 minuto en contestar. Para eso lleva
   `MANTENER_DESPIERTO_MIN=0`: sin esa variable, el servidor se pide `/health`
   cada 10 minutos y no se duerme nunca. Supabase pausa un proyecto gratis

@@ -132,6 +132,31 @@ en `.claude/skills/recorrido-humano/criterios.md`.
 - Mejoras inventadas que no le sirven a nadie. Cada propuesta responde a una
   necesidad concreta de alguien que usa la plataforma.
 
+## Cambios recientes que hay que conocer (21/12/2026)
+
+- **Planes:** Supabase es lo único gratis. Render (la API, 1 CPU y 2 GB) y
+  Vercel son pagos: nada de límites de plan gratis en producción (que se
+  duerme, 512 MB, que no deja salir SMTP).
+- **El correo sale por Gmail.** El dominio de envío de antes
+  (tenovastudio.com) venció y quedó suspendido el 21/12/2026: de ahí no sale
+  nada más. La plataforma manda sus mails (contraseñas, avisos, cambios de
+  precio) por SMTP de Gmail desde Render, y las rutinas del Escuadrón van a
+  mandar a través de la plataforma (buzón de salida, en un PR aparte). Resend
+  queda solo para recibir. La contraseña de Gmail vive solo en Render.
+- **Una sola casilla del equipo, la del Escuadrón.** La de Valentina queda
+  para hilos viejos; la de campañas se va a unificar (pendiente).
+- **Se contesta a todos los que están en el hilo**, como una persona: quien se
+  suma recibe y quien se saca no, sin listas de acceso (Ivan, 21/12/2026). Lo
+  de Clientes VIP lo contesta Valentina; el turno de correo del Escuadrón no.
+- **Clientes VIP:** la etapa 1 del rediseño se publicó el 21/12/2026 (PR #227,
+  el informe del mes en tres preguntas); la etapa 2 (productos, subcategorías
+  y eventos del Calendario) está en diseño. El Calendario de la plataforma ya
+  tiene las acciones comerciales de 2025 y 2026: lo que falta es la venta por
+  día (la carga guarda solo totales por mes).
+- **Pedirle cambios al Escuadrón:** un admin, o quien tiene `escuadron.pedir`
+  y `escuadron.oficina` (PR #231). Los pedidos se aprueban en la pizarra de
+  la oficina y lo que se publica lo decide Ivan.
+
 ## Cambios recientes que hay que conocer (24/11/2026)
 
 - **Una tarea = un pedido** (migración 0090): todo en un solo nivel, con su
