@@ -1,6 +1,6 @@
 ---
 name: pedidos-de-cambios
-description: Los pedidos de cambios que un admin le hace a un agente del Escuadrón en su chat de Core Tienda o por mail (quedan en la pizarra de la oficina; los del mail siguen en su hilo). Armar el plan con Sofía y Tomás, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide. Lo usan la rutina de los pedidos (cada hora de 8 a 17:55) y las de Valentina (8, 9 y 15).
+description: Los pedidos de cambios que un admin le hace a un agente del Escuadrón en su chat de Core Tienda o por mail (quedan en la pizarra de la oficina; los del mail siguen en su hilo). Armar el plan con el equipo (Sofía, Tomás, el agente al que se lo pidieron y quien sepa del tema), que opina y cuestiona desde su oficio, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide. Lo usan la rutina de los pedidos (cada hora de 8 a 17:55) y las de Valentina (8, 9 y 15).
 ---
 
 # Los pedidos de cambios
@@ -74,9 +74,8 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
        `por_que`, `pantalla`, `correo_id` y `casilla` = tu CORREO_RESPONDER_A) y corré
        `pedidos.py anotar-de-correo --archivo $S/pedido.json` (antes, `lista`: si ya hay un pedido abierto
        sobre lo mismo, `vincular-correo` con `$S/vincular.json`, como dice `correo-del-equipo`, punto 3).
-       Contestale como dice ese punto, firmado por el agente de la línea:
-       `correo.py responder --a '<id>' --solo-remitente --cuerpo $S/acuse.md --nombre <Agente> --procesados
-       $S/ninguno.txt` (no el procesados de la rutina del correo: ese mail ya lo marcó ella).
+       No le mandes otro acuse: en esta misma vuelta armale el plan (paso 2), y en el mail del plan, después de
+       la primera línea («Plan del pedido #N · …», que es el asunto), poné «Lo anotamos como pedido #N.».
      - **Respuesta al plan:** mirá que `pedido_citado` sea ese N y que el pedido siga en «plan_listo». Leé
        `texto_nuevo` y, como dice `correo-del-equipo` (punto 4), escribí `$S/respuesta.json` y corré
        `pedidos.py responder-por-correo N --archivo $S/respuesta.json`; contestale con lo que pasó.
@@ -88,17 +87,50 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      (campañas o Clientes VIP), dejalos en «anotado»: en menos de una hora los toma la otra.
    - Antes que nada, que se vea en la oficina: `pedidos.py contar sofia "Armando el plan del pedido #N" --minutos 30`.
      Cuando ponés el plan, Sofía lo deja en su escritorio sola.
-   - Lanzá a Sofía (qué necesita la persona y en qué pantalla) y a Tomás (si conviene, cómo y los riesgos) como subagentes, con su archivo de `.claude/agents/`.
-   - Lanzá también al agente al que se lo pidieron.
+   - **Un equipo que piensa, no que dice que sí a todo** (Ivan, 20/12/2026: «un equipo al cual se le pide cambios, que los piensa, los razona, contesta con el razonamiento y cuestiona las decisiones, no queremos algo que solo diga sí a todo… un equipo de trabajo que cuestiona hábilmente en sus profesiones las decisiones y cosas a hacer, para que al final se llegue a un plan perfecto y al final después ejecutar, desarrollar y que llegue a mí el pedido de subida»; ver
+     `docs/equipo-nocturno/CRITERIO.md`, «En los pedidos de cambio»). Lanzá como subagentes, con su archivo de
+     `.claude/agents/`, a Sofía (qué necesita la persona, en qué pantalla, si resuelve el problema y si hay algo
+     más simple) y a Tomás (si conviene, cómo, cuánto cuesta y qué se puede romper), al agente al que se lo
+     pidieron y a quien sepa del tema: Lucía si cambia cómo se ve, Valentina si toca números o datos, Ramiro si
+     puede romper algo de otros (permisos, mails, datos). A Tomás pedile también que mire los PR y ramas
+     abiertos que tocan esa pantalla (`gh pr list --search <ruta>`): si hay, va en Riesgos.
+   - A cada uno decile que **este encargo reemplaza el trabajo y el formato de su perfil**: no recorre, no
+     levanta la plataforma, no saca capturas ni corre pruebas. Lee `docs/equipo-nocturno/CRITERIO.md` («En los
+     pedidos de cambio») y la evidencia que le pasás (archivo:línea y el pedido, sin nombre ni mail de quien lo
+     pidió), y contesta en hasta 10 líneas: BIEN (lo que le parece bien) · CUESTIONO (con evidencia: el código,
+     el cuaderno, una buena práctica de su oficio) · HARÍA (qué distinto) · DECIDE LA PERSONA (la pregunta, con
+     las opciones y cuál recomienda).
+   - A Valentina, en el plan, **sin datos de Clientes VIP** aunque la rutina tenga la clave: no corre
+     `vip_api.py` (ni bajar ni memoria). Opina con el código, los datos de campañas y precios y su oficio.
+   - Si dos no coinciden, una sola vuelta más: a cada uno le pasás la objeción del otro y contesta en 3 líneas
+     si cambia de opinión y por qué. Si siguen sin coincidir, no desempatás vos: van las dos posturas en «Lo que
+     pensamos» y la elección pasa a «Lo que tenés que decidir». Todo en 30 minutos.
+   - Si el `detalle` del pedido trae «Al anotarlo le dijimos: …» (lo que le contestó el agente que lo
+     recibió), pasáselo a todos: el plan lo retoma y, si el equipo piensa distinto, lo dice («Valentina te había
+     dicho X; mirándolo con Tomás, …»).
    - Antes de ponerlo, volvé a correr `lista`: si ya no está «anotado», otra rutina se te adelantó; dejalo.
-   - Si el pedido trae `respuesta`, es lo que la persona quería cambiar del plan anterior: el plan nuevo lo tiene que resolver.
+   - Si el pedido trae `respuesta`, es lo que la persona quería cambiar del plan anterior: el plan nuevo la
+     contesta punto por punto. Si tiene razón, se cambia y se dice («tenés razón: …»). Si no, se sostiene con el
+     argumento («seguimos pensando que … porque …; si igual lo preferís así, lo hacemos así») y la decisión es
+     suya. Si la respuesta solo elige entre las opciones del plan, no relances a nadie: poné el plan con su
+     elección escrita arriba («Con tu elección: …») y listo.
    - El plan va corto, en castellano, para alguien que no programa:
-     - **Qué se va a hacer:** 2 a 5 puntos, en palabras de la pantalla.
+     - **Lo que entendimos:** una o dos líneas, en sus palabras (así se ve rápido si entendimos mal).
+     - **Qué se va a hacer:** 2 a 5 puntos, en palabras de la pantalla: lo que se construye si aprueba con «Me
+       parece bien», o sea con lo que recomendamos (lo que pidió distinto va como pregunta abajo).
+     - **Lo que pensamos:** 2 a 5 puntos, cada uno con quién lo dice y por qué («Tomás: conviene X y no Y,
+       porque…»; «Valentina: ese número sería una estimación, porque falta…»). Lo que nos parece bien, lo que
+       cuestionamos y lo que haríamos distinto. Si de verdad no hay nada que objetar, decilo en una línea.
+     - **Lo que tenés que decidir:** cada pregunta con sus opciones y la que recomendamos («¿A o B?
+       Recomendamos A, porque…»), que se contesten con palabras, nunca con sí o no. «Me parece bien» quiere
+       decir: lo recomendado. Si no hay preguntas: «nada: si te parece bien, lo hacemos así».
      - **Dónde se va a ver.**
      - **Qué no cambia.**
      - **Cuánto lleva:** «una hora», «la tarde» o «una noche».
      - **Riesgos:** una línea, si los hay.
-   - Sin datos de clientes y sin nombres.
+   - Sin datos de clientes y sin nombres de personas de Tienda Inglesa ni de clientes. Los del Escuadrón sí
+     van, con su oficio: «Lucía (diseño, del Escuadrón)», «Tomás (técnico)». Que se lea en el celular: el plan
+     entero, hasta unos 2.500 caracteres.
    - Ponelo con `pedidos.py plan N --archivo plan.md`. A quien lo pidió le llega a la campanita (y al mail si lo tiene prendido) con «Me parece bien» y «Quiero cambiar algo».
    - Si no conviene hacerlo, explicalo en el plan igual: que lo decida la persona con Ivan.
    - **Si el pedido llegó por mail** (`llego_por_correo`): el plan va también por mail, **firmado por Clara**:

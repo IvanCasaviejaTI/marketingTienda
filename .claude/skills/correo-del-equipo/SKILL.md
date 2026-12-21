@@ -312,8 +312,9 @@ Para cada mail de `leer`:
      paso a la pizarra de la oficina: en la próxima vuelta de la rutina de los
      pedidos (de lunes a viernes, de 8 a 18; si es más tarde, al otro día
      hábil) te llega el número del pedido, y después el plan en un mail
-     aparte». La rutina de los pedidos, que lee esta misma casilla y tiene la
-     cuenta, lo anota y le contesta (skill `pedidos-de-cambios`, paso 1).
+     aparte». Esa respuesta no razona: el razonamiento llega con el plan. La
+     rutina de los pedidos, que lee esta misma casilla y tiene la cuenta, lo
+     anota y le manda el plan (skill `pedidos-de-cambios`, paso 1).
    - Primero `pedidos.py lista`: si ya hay un pedido abierto sobre lo mismo
      (la misma pantalla y lo mismo pedido: lo pidió también en el chat, ya
      estaba anotado, o es uno que dice `lo_construye: Claude con Ivan`), no lo
@@ -337,17 +338,42 @@ Para cada mail de `leer`:
      especificación), decilo ahí («mandó un ejemplo en HTML y una
      especificación por bloque, en el mail»): la rutina no lo puede abrir, así
      que el plan va a pedir los puntos clave en el cuerpo del mail (o lo toma
-     Ivan con Claude). Si vuelve `"nuevo": false`, ese mail ya estaba
+     Ivan con Claude). Al final de `por_que`, una línea: «Al anotarlo le
+     dijimos: <lo que te hizo ruido, en una frase, sin datos de clientes>»,
+     así el plan lo retoma. Si vuelve `"nuevo": false`, ese mail ya estaba
      anotado: contestá en qué estado está.
    - Si la plataforma dice que **no es admin** o que **no tiene cuenta**: no
      lo anotes en la pizarra. Contestale, con palabras, que los cambios en la
      plataforma los pide un admin y que Ivan, que va en copia, lo ve.
-   - Contestá en el hilo: «Lo anoté en la pizarra de la oficina como pedido
-     #N. El Escuadrón arma el plan y te lo manda en un mail aparte, «Plan del
-     pedido #N» (de lunes a viernes, en la próxima hora hábil); lo aprobás
-     respondiendo ese mail o en la pizarra. Después lo construimos y le llega
-     a Ivan, que decide si se publica.» Ninguna línea de tu respuesta empieza
-     con «Plan del pedido»: eso es solo del mail del plan.
+   - Si lo anotaste o lo enganchaste vos, contestá en el hilo **razonando, no
+     solo acusando recibo** (Ivan, 20/12/2026: «un equipo… que los piensa, los
+     razona, contesta con el razonamiento y cuestiona las decisiones, no
+     queremos algo que solo diga sí a todo»; ver
+     `docs/equipo-nocturno/CRITERIO.md`). Corto, para el celular (hasta unos
+     800 caracteres sin el pie):
+     - qué entendiste, en una línea;
+     - lo que pensás desde tu oficio: qué te parece bien y qué te hace ruido,
+       con el porqué (si algo no conviene o tiene un costo, decilo y proponé
+       otra cosa; si te falta un dato para opinar, decilo). Si lo importante
+       vino en un adjunto, decí que no lo podés abrir y que opinás sobre lo que
+       escribió (si quiere, que pegue lo clave en el mail);
+     - si hay algo para decidir, que va en el plan como pregunta, con lo que
+       recomendamos (acá no preguntes: el plan sale antes de que conteste). Y
+       nunca una pregunta de sí o no en el hilo de un informe: un «no» de Ivan
+       descarta el PR (punto 1);
+     - y al final, según el caso:
+       - si lo anotaste recién: «Quedó en la pizarra como pedido #N. En la
+         próxima hora hábil te llega el plan, con lo que pensamos cada uno, en
+         un mail aparte; lo aprobás o lo discutís respondiendo ese mail. Lo que
+         se publica lo decide Ivan.»;
+       - si ya estaba: «Ya estaba en la pizarra como pedido #N: <el estado,
+         en palabras>.»;
+       - si lo construye Claude con Ivan: «Lo arma Ivan con Claude, por etapas:
+         no va a haber mail de plan; las etapas las decide Ivan.»;
+       - si no es admin: sin cierre (solo lo de arriba y que los cambios los
+         pide un admin).
+     Ninguna línea de tu respuesta empieza con «Plan del pedido»: eso es solo
+     del mail del plan.
    - Un ajuste a un PR que ya está abierto, una corrección («esto no es un
      problema») o algo que les enseñan sigue como antes, en el cuaderno con
      fecha y sus palabras: decisiones en `cuaderno/DECISIONES.md`; lo que dice
@@ -369,8 +395,15 @@ Para cada mail de `leer`:
    - Lo aprueba («me parece bien», «dale», «ok», «sí, hacelo»): escribí
      `$S/respuesta.json` con `{"de": "<de>", "ok": true}` y corré
      `pedidos.py responder-por-correo <N> --archivo $S/respuesta.json`.
-     Contestá «Listo, quedó aprobado: lo construimos y le llega a Ivan para
-     decidir si se publica».
+     «Me parece bien» quiere decir lo que el plan recomienda. Contestá «Listo,
+     quedó aprobado: lo construimos y le llega a Ivan para decidir si se
+     publica».
+   - Lo aprueba eligiendo entre las opciones del plan («me parece bien, pero
+     en la 3 la B»): primero escribí el mismo plan con su elección arriba
+     («Con tu elección: …») en `$S/plan_con_eleccion.md` y corré `pedidos.py
+     plan <N> --archivo $S/plan_con_eleccion.md` (no le cambia el estado ni le
+     avisa de nuevo); después, el OK de arriba. Así quien construye sabe qué
+     eligió.
    - Pide cambiar algo: `{"de": "<de>", "ok": false, "comentario": "<lo que
      pide, resumido>"}` en el mismo archivo, **sin datos de clientes, nombres
      ni números confidenciales** (la pizarra la ve toda la oficina). El
