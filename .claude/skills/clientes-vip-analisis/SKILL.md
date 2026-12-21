@@ -32,7 +32,12 @@ pip install -q pandas numpy scipy statsmodels scikit-learn matplotlib 2>/dev/nul
      en esta rutina** (lo contesta el Escuadrón en su turno de correo): lo
      marcás en tu lista y seguís, sin contestar. Lo de Clientes VIP
      (`privado` true) lo contestás vos, a todos los del hilo: el turno de
-     correo del Escuadrón lo marca y te lo deja.
+     correo del Escuadrón lo marca y te lo deja. Desde el 21/12/2026 también
+     llegan ahí las respuestas al mail diario de campañas de la competencia
+     (`de_campanas`): las contesta el turno de correo, como Valentina; no son
+     tuyas en esta rutina, salvo que nombren Clientes VIP (`privado`): esas
+     las contestás vos, todo junto, y para la parte de campañas seguí el skill
+     `campanas-competencia`, paso 5 (cómo bajar la corrida del día).
    - `CORREO_VE_PRIVADO=1` va solo en tu rutina de Clientes VIP (en `leer`,
      `ver`, `responder` y `buscar`): así ves lo citado y el texto de los
      mails de Clientes VIP. Las demás rutinas del equipo no lo ven: les llega

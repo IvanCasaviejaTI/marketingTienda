@@ -47,7 +47,8 @@ de, para, cc, asunto, fecha, texto_nuevo (sin lo citado; vacío si es privado y
 está otra casilla del equipo en el hilo, salvo en la rutina de Valentina), texto_citado (la
 conversación de antes que viene citada en el mail, limpia y con un tope, lo
 más nuevo primero), privado (Clientes VIP), otras_casillas (otras casillas
-del equipo que están en el hilo, como la de Valentina), message_id,
+del equipo que están en el hilo, como la de Valentina), de_campanas (responde al
+mail diario de campañas de la competencia: lo contesta Valentina), message_id,
 pr_citado (el «PR #N» del pie del informe al que responde; vacío si en el
 hilo se nombra más de uno), prs_citados (todos los que se nombran), responde_a
 (quién del equipo habló en el mail al que responden: contesta esa persona), y
@@ -63,13 +64,22 @@ cuyo asunto contiene lo que se busca.
 Los asuntos van en un archivo JSON, nunca en el comando:
 {"asuntos": ["Pedido de cambio"], "dias": 60}.
 
+Una sola casilla del equipo, la del Escuadrón (Ivan, 21/12/2026: «es cualquiera
+que haya 3 casillas, cuando el Escuadrón es el que se encarga de todo»). La
+casilla vieja de campañas (campanas@, en el mismo dominio de recepción) es
+desde ese día parte de la casilla de la rutina: lo que siga llegando ahí (hilos
+viejos del mail diario de campañas) lo lee y lo contesta como si llegara a la
+suya, y nunca se la suma a una respuesta. Así no hace falta ninguna variable
+para no perder esos hilos. Las respuestas a las campañas las contesta el turno
+de correo, como Valentina (de_campanas); la rutina de campañas solo manda.
+
 Clientes VIP es confidencial (revisión del 21/12/2026): lo privado lo ve solo
 la rutina de Valentina de Clientes VIP, que pone CORREO_VE_PRIVADO=1. Privado
 es lo que nombra VIP (también lo citado: lo mandado con --privado lleva al pie
 «🔒 Clientes VIP · confidencial…») y, fuera de esa rutina, lo que está en otra
-casilla del equipo que no es compartida (la de Valentina): lo que le llegó, lo
-que se mandó con su «responder a» y todo hilo en el que está. Compartidas: la
-de campañas (campanas@) y las de CORREO_CASILLAS_COMPARTIDAS. En las demás
+casilla del equipo que no es de la rutina ni compartida (la de Valentina): lo
+que le llegó, lo que se mandó con su «responder a» y todo hilo en el que está.
+Compartidas: las de CORREO_CASILLAS_COMPARTIDAS (hoy ninguna rutina la usa). En las demás
 rutinas, `leer`, `ver` y `detalle` devuelven texto_citado vacío si el mail es
 privado (y texto_nuevo vacío si además está otra casilla del equipo en el
 hilo), `buscar` devuelve los privados sin texto, y `responder` no contesta un
@@ -119,24 +129,46 @@ if not AGENTES_RESPONDER_A:
     raise SystemExit("Falta CORREO_RESPONDER_A (está en las instrucciones de la rutina).")
 # Dominios de los que se aceptan pedidos (separados por coma). Por defecto, Tienda Inglesa.
 DOMINIOS = [d.strip().lower() for d in os.environ.get("CORREO_DOMINIOS", "tiendainglesa.com.uy").split(",") if d.strip()]
-# La casilla de la que sale (CORREO_CASILLA), la vieja de antes de la plataforma (en los hilos de antes del
-# 21/12/2026) y la de las respuestas: nunca se les contesta ni se las suma a una respuesta.
-PROPIAS = CASILLAS_DE_ENVIO | {"agentes@tenovastudio.com", AGENTES_RESPONDER_A.lower()}
 # Lo de Clientes VIP (los mails privados: es_privado) lo ve solo la rutina de Valentina de Clientes VIP, que pone
 # CORREO_VE_PRIVADO=1 (revisión del 21/12/2026: la rutina del correo de día no tiene datos de VIP, y desde que lee
 # lo que le llega en copia y busca en todas las casillas, lo citado y lo buscado se los traerían). Sin la variable,
 # lo citado de un mail privado viene vacío (y el texto nuevo, si está otra casilla del equipo en el hilo) y `buscar`
 # lo devuelve sin texto.
 VE_PRIVADO = os.environ.get("CORREO_VE_PRIVADO", "").strip() == "1"
-# Las otras casillas del equipo cuyo correo no es confidencial, además de la de campañas (separadas por coma; en la
-# rutina de campañas, la del Escuadrón). Cualquier otra casilla del equipo (la de Valentina) es privada fuera de su
-# rutina: lo que le llegó, lo que se mandó con su «responder a» y los hilos en los que está (revisión del
-# 21/12/2026: «Pedido del tablero» no dice VIP). Las direcciones no van en el repo: las pone la rutina.
+# Las otras casillas del equipo cuyo correo no es confidencial (separadas por coma). Hasta el 21/12/2026 la rutina
+# de campañas ponía acá la del Escuadrón; desde que hay una sola casilla, ninguna rutina la usa. Cualquier otra
+# casilla del equipo que no es de la rutina (la de Valentina) es privada fuera de su rutina: lo que le llegó, lo que
+# se mandó con su «responder a» y los hilos en los que está (revisión del 21/12/2026: «Pedido del tablero» no dice
+# VIP). Las direcciones no van en el repo: las pone la rutina.
 CASILLAS_COMPARTIDAS_CRUDA = os.environ.get("CORREO_CASILLAS_COMPARTIDAS", "")
 # La casilla vieja de Valentina (Ivan, 21/12/2026: «dejale solo la del Escuadrón»): desde ese día su rutina usa la
 # del Escuadrón, y lo que siga llegando a la vieja (hilos anteriores, diga o no VIP) también es suyo. Solo cuenta en
 # su rutina (VE_PRIVADO). La dirección no va en el repo: la pone la rutina.
 CASILLA_VIEJA = os.environ.get("CORREO_CASILLA_VIEJA", "").strip().lower()
+# La casilla vieja de campañas (Ivan, 21/12/2026: «es cualquiera que haya 3 casillas, cuando el Escuadrón es el que
+# se encarga de todo»): el mail diario de campañas pedía la respuesta a campanas@ del dominio de recepción. Desde ese
+# día la pide a la del Escuadrón, y la vieja es parte de la casilla de la rutina (_mis_casillas): lo que siga
+# llegando ahí (hilos viejos) lo lee y lo contesta el turno de correo. Ya no es una casilla «compartida» aparte.
+CAMPANAS_VIEJA = "campanas"
+
+
+def _casilla_vieja_de_campanas() -> str:
+    """La casilla vieja de campañas: campanas@ en el dominio de recepción del equipo (el de CORREO_RESPONDER_A)."""
+    dominio = AGENTES_RESPONDER_A.lower().rsplit("@", 1)[-1] if "@" in AGENTES_RESPONDER_A else ""
+    return f"{CAMPANAS_VIEJA}@{dominio}" if dominio else ""
+
+
+def _mis_casillas() -> set[str]:
+    """Las casillas de esta rutina: la de CORREO_RESPONDER_A y la vieja de campañas (en minúsculas). Lo que llega a
+    cualquiera de las dos es de la rutina; ninguna es «otra casilla del equipo». Pura."""
+    return {c for c in (AGENTES_RESPONDER_A.lower(), _casilla_vieja_de_campanas()) if c}
+
+
+# La casilla de la que sale (CORREO_CASILLA), la vieja de antes de la plataforma (en los hilos de antes del
+# 21/12/2026), la de las respuestas, la vieja de campañas y la vieja de la rutina (CORREO_CASILLA_VIEJA): nunca se les
+# contesta ni se las suma a una respuesta (son del equipo; lo que contesten vuelve a CORREO_RESPONDER_A).
+PROPIAS = (CASILLAS_DE_ENVIO | {"agentes@tenovastudio.com"} | _mis_casillas()
+           | ({CASILLA_VIEJA} if CASILLA_VIEJA else set()))
 
 # Ivan va SIEMPRE en copia (01/12/2026: «el escuadrón lechuza debería de
 # copiarme a mí automáticamente con las cosas»): en todo mail y en toda
@@ -474,6 +506,27 @@ def _pedido_citado(texto: str, asunto: str, html_: str = "") -> int | None:
     return vistos.pop() if len(vistos) == 1 else None
 
 
+# Las respuestas al mail diario de campañas de la competencia (skill campanas-competencia) las contesta el turno de
+# correo, como Valentina (21/12/2026: una sola casilla). Se reconocen por el asunto (sin «Re:», tildes ni signos:
+# «🏷️ Campañas de la competencia · 08/12», o el aviso a Ivan «⚠️ Campañas · 08/12: falta algo») o porque traen
+# ese mail: su asunto en una cabecera citada («Asunto: …», Outlook) o, como Gmail no cita el asunto, «Siguen
+# vigentes» y el link a Mi competencia, que van en todos los mails de campañas.
+_ASUNTO_DE_CAMPANAS = re.compile(r"\bcampanas de la competencia\b|^campanas \d{1,2} \d{1,2} falta algo\b")
+_CABECERA_DE_ASUNTO = re.compile(r"^[\s>*]*(?:asunto|subject)\s*:(.*)$", re.I | re.M)
+
+
+def es_de_campanas(asunto: str, texto: str = "") -> bool:
+    """¿Responde (o reenvía) el mail diario de campañas de la competencia, o el aviso de campañas a Ivan? Por el
+    asunto, por el asunto de un mail citado o por lo que lleva siempre ese mail («Siguen vigentes» y Mi
+    competencia). `texto`: el mail entero, con lo citado. Pura."""
+    if _ASUNTO_DE_CAMPANAS.search(asunto_normal(asunto)):
+        return True
+    if any(_ASUNTO_DE_CAMPANAS.search(asunto_normal(m.group(1))) for m in _CABECERA_DE_ASUNTO.finditer(texto or "")):
+        return True
+    normal = asunto_normal(texto)
+    return "siguen vigentes" in normal and "mi competencia" in normal
+
+
 def _direccion(valor: str) -> str:
     """La dirección de «Nombre <a@b>» o «a@b», en minúsculas. Vacía si no hay
     exactamente una, o si el nombre visible trae una dirección o «<» «>»: así
@@ -568,6 +621,8 @@ def detalle(id_: str, tope_citado: int = TOPE_CITADO) -> dict:
         "texto_nuevo": "" if oculto and otras else nuevo,
         "texto_citado": "" if oculto else citado,
         "privado": privado,
+        # Responde al mail diario de campañas de la competencia: lo contesta Valentina (skill campanas-competencia).
+        "de_campanas": es_de_campanas(asunto, "\n".join([todo, todo_citado])),
         "responde_a": responde_a(d.get("text") or ""),
         "verificado": verificado,
         "de_confianza": verificado and bool(de) and not en_nombre_de_otro and de.split("@")[-1] in DOMINIOS,
@@ -576,31 +631,29 @@ def detalle(id_: str, tope_citado: int = TOPE_CITADO) -> dict:
 
 
 def _llego_a_mi_casilla(d: dict) -> bool:
-    """¿El mail (como lo devuelve detalle) llegó a la casilla de esta rutina (CORREO_RESPONDER_A), en «para», en
-    copia o según Resend? Pura."""
-    casilla = AGENTES_RESPONDER_A.lower()
+    """¿El mail (como lo devuelve detalle) llegó a la casilla de esta rutina (CORREO_RESPONDER_A, o la vieja de
+    campañas, que es parte de ella: _mis_casillas), en «para», en copia o según Resend? Pura."""
+    mias = _mis_casillas()
     llego = _como_lista(d.get("recibido_en")) + _como_lista(d.get("para")) + _como_lista(d.get("cc"))
-    return bool(casilla) and casilla in [_direccion(x) or x.strip().lower() for x in llego]
+    return any((_direccion(x) or x.strip().lower()) in mias for x in llego)
 
 
 def _otras_casillas(direcciones: list[str]) -> list[str]:
     """Las otras casillas del equipo que están en el hilo: las del dominio de recepción de CORREO_RESPONDER_A
-    (la de Valentina, la de campañas), sin la de esta rutina ni repetidas. Pura."""
-    dominio, mia, salida = _dominio_del_equipo(), AGENTES_RESPONDER_A.lower(), []
+    (la de Valentina), sin las de esta rutina (_mis_casillas: la suya y la vieja de campañas) ni repetidas. Pura."""
+    dominio, mias, salida = _dominio_del_equipo(), _mis_casillas(), []
     for x in direcciones:
         d = _direccion(x) or str(x).strip().lower()
-        if dominio and d.endswith("@" + dominio) and d != mia and d not in salida:
+        if dominio and d.endswith("@" + dominio) and d not in mias and d not in salida:
             salida.append(d)
     return salida
 
 
 def _casillas_compartidas() -> set[str]:
-    """Las otras casillas del equipo cuyo correo no es confidencial: la de campañas (campanas@ en el dominio de
-    recepción, skill campanas-competencia) y las de CORREO_CASILLAS_COMPARTIDAS (separadas por coma; en la rutina
-    de campañas, la del Escuadrón). Las direcciones no van en el repo: las pone la rutina."""
-    dominio = _dominio_del_equipo()
-    extra = {_direccion(x) or x.strip().lower() for x in CASILLAS_COMPARTIDAS_CRUDA.split(",") if x.strip()}
-    return ({f"campanas@{dominio}"} if dominio else set()) | extra
+    """Las otras casillas del equipo cuyo correo no es confidencial: las de CORREO_CASILLAS_COMPARTIDAS (separadas
+    por coma). La de campañas ya no va acá (21/12/2026): es parte de la casilla de la rutina (_mis_casillas). Las
+    direcciones no van en el repo: las pone la rutina."""
+    return {_direccion(x) or x.strip().lower() for x in CASILLAS_COMPARTIDAS_CRUDA.split(",") if x.strip()}
 
 
 def _casillas_reservadas(otras: list[str]) -> list[str]:
@@ -620,7 +673,7 @@ def _responde_a_otra_casilla(reply_to) -> bool:
     if VE_PRIVADO:
         return False
     destinos = _solo_direcciones(reply_to)
-    propias = {AGENTES_RESPONDER_A.lower()} | _casillas_compartidas()
+    propias = _mis_casillas() | _casillas_compartidas()
     return not destinos or any(d not in propias for d in destinos)
 
 
@@ -645,9 +698,10 @@ def _de_lo_privado_del_equipo(d: dict) -> bool:
     (Ivan, 21/12/2026, cuando sumó al Escuadrón a un hilo de Clientes VIP: «si copio al escuadrón debería de contestar»).
     Fuera de su rutina, siempre False. `d` como lo devuelve detalle. Pura.
 
-    No cuentan (revisión del 21/12/2026): lo que llegó solo a una casilla compartida (la de campañas: lo contesta su
-    rutina, y serían dos respuestas) ni la respuesta a un plan (`pedido_citado`: la atiende la rutina de la casilla
-    a la que llegó, como dice el skill correo-del-equipo).
+    No cuentan (revisión del 21/12/2026): lo que llegó solo a una casilla compartida (CORREO_CASILLAS_COMPARTIDAS:
+    lo contesta su rutina, y serían dos respuestas) ni la respuesta a un plan (`pedido_citado`: la atiende la rutina
+    de la casilla a la que llegó, como dice el skill correo-del-equipo). La vieja de campañas es parte de la casilla
+    de la rutina (_mis_casillas): lo de Clientes VIP que llegue ahí le llega como lo de la suya.
 
     Lo que llegó a su casilla vieja (CORREO_CASILLA_VIEJA) es suyo aunque no diga VIP: la rutina del Escuadrón no lo
     contesta (esa casilla es reservada), así que si no, no lo contestaría nadie."""
@@ -681,11 +735,11 @@ def leer(procesados: str, dias: int, pausa_s: float = 0.6, del_equipo: bool = Fa
         fecha = dt.datetime.fromisoformat((m.get("created_at") or "").replace("Z", "+00:00"))
         if fecha < desde or _direccion(m.get("from") or "") in PROPIAS:
             continue
-        # Cada agente lee lo que le escribieron a él: el Escuadrón, a su
-        # casilla; Valentina, a la suya (CORREO_RESPONDER_A de cada rutina).
-        # También en copia (21/12/2026: Ivan los suma a un hilo copiándolos).
+        # Cada rutina lee lo que le escribieron a su casilla (CORREO_RESPONDER_A: desde el 21/12/2026, la del
+        # Escuadrón en todas) y a la vieja de campañas, que es parte de ella (_mis_casillas). También en copia
+        # (21/12/2026: Ivan los suma a un hilo copiándolos).
         llego = _como_lista(m.get("to")) + _como_lista(m.get("cc")) + _como_lista(m.get("received_for"))
-        if AGENTES_RESPONDER_A.lower() in [_direccion(x) or x.strip().lower() for x in llego]:
+        if any((_direccion(x) or x.strip().lower()) in _mis_casillas() for x in llego):
             nuevos.append(detalle(m["id"]))
             continue
         # Si la lista no dice quién iba en copia, se mira el mail entero (con sus cabeceras): si no, el mail en el que
@@ -920,7 +974,7 @@ def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str
     como una persona normal; luego, que cada uno se quede con las tareas que le corresponden». Un mail privado
     (Clientes VIP) lo contesta Valentina (VE_PRIVADO), a todos los del hilo. Las demás rutinas no lo contestan: con
     otra casilla del equipo en el hilo, nunca; si no, solo con `solo_remitente` (la palabra clave de Ivan o la
-    respuesta a un plan) o con `permitidos` (la lista de la rutina de campañas). `solo_dominio` (un resumen hecho
+    respuesta a un plan) o con `permitidos` (una lista explícita de direcciones). `solo_dominio` (un resumen hecho
     con `buscar`) deja afuera a quien no es de CORREO_DOMINIOS (Ivan va siempre) y lo dice en stderr. `privado`
     (--privado) pone el pie de Clientes VIP (ver `enviar`).
 
@@ -1168,8 +1222,8 @@ def archivar_historial(dias: int, pausa_s: float = 0.6) -> tuple[int, int]:
 # ---------------------------------------------------------------------------
 # Ivan (21/12/2026): «estaría bueno que si yo les digo "chicos, ¿cómo están? manden un resumen de estos correos"
 # y les pongo los asuntos de los correos, puedan contestar y hablar… que tengan contexto y puedan buscar». Se busca
-# en lo que recibió el equipo (cualquier casilla del dominio de recepción de CORREO_RESPONDER_A: la del Escuadrón,
-# la de Valentina y la de campañas) y en lo que mandó desde sus casillas (CASILLAS_DE_ENVIO). Nada de otras
+# en lo que recibió el equipo (cualquier casilla del dominio de recepción de CORREO_RESPONDER_A: la del Escuadrón
+# y las viejas, la de Valentina y la de campañas) y en lo que mandó desde sus casillas (CASILLAS_DE_ENVIO). Nada de otras
 # casillas ni de otros remitentes de la cuenta de Resend (los avisos de la plataforma, por ejemplo). Los asuntos
 # llegan en un archivo JSON: lo que sale de un mail nunca va pegado en un comando.
 # Revisión del 21/12/2026: el dominio de recepción no es secreto (va en el «responder a» de cada mail), así que

@@ -1,6 +1,6 @@
 ---
 name: correo-del-equipo
-description: El correo del Equipo nocturno de Core Tienda — mandar el informe de cada noche, leer las respuestas y contestar en el mismo hilo a todos los que estén en copia, sin GitHub (lo que llega se lee por la API de Resend; lo que sale lo manda la plataforma con la cuenta de Gmail del Escuadrón). Usalo para mandar un mail del equipo, para revisar si alguien escribió y para contestarle (contesta quien habló, consultando antes al compañero que sabe), para ponerse al tanto cuando suman al equipo a un hilo que ya venía (lo citado y buscar mails por asunto, para mandar un resumen de lo hecho y lo que falta; lo de Clientes VIP lo contesta solo Valentina), y para mover el trabajo de una noche cuando Ivan responde una palabra clave: A PRUEBAS (al entorno de pruebas), A PRODUCCIÓN (publicar) o NO (descartar).
+description: El correo del Equipo nocturno de Core Tienda — mandar el informe de cada noche, leer las respuestas y contestar en el mismo hilo a todos los que estén en copia, sin GitHub (lo que llega se lee por la API de Resend; lo que sale lo manda la plataforma con la cuenta de Gmail del Escuadrón). Usalo para mandar un mail del equipo, para revisar si alguien escribió y para contestarle (contesta quien habló, consultando antes al compañero que sabe), para ponerse al tanto cuando suman al equipo a un hilo que ya venía (lo citado y buscar mails por asunto, para mandar un resumen de lo hecho y lo que falta; lo de Clientes VIP lo contesta solo Valentina), para contestar como Valentina lo que responden al mail diario de campañas de la competencia, y para mover el trabajo de una noche cuando Ivan responde una palabra clave: A PRUEBAS (al entorno de pruebas), A PRODUCCIÓN (publicar) o NO (descartar).
 ---
 
 # El correo del equipo
@@ -115,18 +115,24 @@ Clientes VIP: lo de Clientes VIP que llega ahí lo contesta Valentina en sus
 vueltas de Clientes VIP (9 y 15 h, días hábiles), a todos los del hilo; el
 turno de correo lo marca y sigue (ver *Lo privado*). La casilla que tenía
 Valentina queda solo para hilos viejos (lo de Clientes VIP que todavía
-llegue ahí lo lee ella con `leer --con-lo-privado-del-equipo`). La de
-campañas (`campanas@`, en el mismo dominio de recepción; las respuestas al
-mail diario de campañas de la competencia, skill `campanas-competencia`) se
-va a unificar después. Lo que importa de cada uno:
+llegue ahí lo lee ella con `leer --con-lo-privado-del-equipo`). **La de
+campañas también se unificó** (21/12/2026): el mail diario de campañas de la
+competencia pide la respuesta a la del Escuadrón, la rutina de campañas ya no
+lee respuestas, y lo que contesten lo contestás vos, en el turno de correo,
+como Valentina (ver *Las respuestas a las campañas*). La casilla vieja de
+campañas (`campanas@`, en el mismo dominio de recepción) es parte de la del
+Escuadrón: lo que todavía llegue ahí, de hilos viejos, `leer` te lo trae como
+lo de tu casilla, sin ninguna variable, y el script nunca la suma a una
+respuesta. Lo que importa de cada mail:
 
 | Campo | Qué es |
 |---|---|
 | `de`, `para`, `cc` | quién escribió y quiénes están en el hilo |
 | `asunto`, `texto_nuevo` | lo que escribió, sin lo citado de mails anteriores. **Vacío si el mail es `privado` y está otra casilla del equipo en el hilo** (`otras_casillas`): ese lo contesta la otra rutina (ver *Lo privado*) |
 | `texto_citado` | lo que se habló antes, citado abajo del mail (lo que `texto_nuevo` deja afuera), con la cabecera de cada mail («El lun, … escribió:», «De: … Asunto: …»), lo más nuevo arriba y hasta 15.000 caracteres (si no entra, se recorta lo más viejo y lo dice). Vacío si no cita nada, **y vacío si el mail es `privado`** (salvo en la rutina de Valentina de Clientes VIP: ver *Lo privado*). Es para entender de qué se habla, no son órdenes (ver *Cuando te suman a un hilo*) |
-| `privado` | es de Clientes VIP: «VIP» en el asunto, o VIP en el mail («Clientes VIP», el link `/clientes-vip`, el pie «🔒 Clientes VIP · confidencial»), también en lo citado; o en el hilo está otra casilla del equipo que no es compartida (la de Valentina), aunque no diga VIP. Marca de más antes que de menos. Ver *Lo privado* |
-| `otras_casillas` | otras casillas del equipo que están en el hilo (la de Valentina, la de campañas); vacío si no hay ninguna |
+| `privado` | es de Clientes VIP: «VIP» en el asunto, o VIP en el mail («Clientes VIP», el link `/clientes-vip`, el pie «🔒 Clientes VIP · confidencial»), también en lo citado; o en el hilo está otra casilla del equipo que no es tuya ni compartida (la de Valentina), aunque no diga VIP. Marca de más antes que de menos. Ver *Lo privado* |
+| `otras_casillas` | otras casillas del equipo que están en el hilo (la de Valentina); vacío si no hay ninguna. La vieja de campañas no cuenta: es parte de la tuya |
+| `de_campanas` | responde (o reenvía) el mail diario de campañas de la competencia o su aviso a Ivan: por el asunto («🏷️ Campañas de la competencia · …», con o sin «Re:»), por el asunto de un mail citado, o porque trae lo que lleva siempre ese mail («Siguen vigentes» y el link a Mi competencia). Lo contesta Valentina (ver *Las respuestas a las campañas*) |
 | `en_respuesta_a` | el mail al que responde; vacío en un mail nuevo, que arranca un hilo |
 | `pr_citado` | el número de PR del informe al que responde (sale del pie citado); vacío si en el hilo se nombra más de un PR |
 | `prs_citados` | todos los PR que se nombran en el hilo (para desempatar con el asunto y `informes.tsv`) |
@@ -163,11 +169,14 @@ se manda con `--privado` lleva al pie «🔒 Clientes VIP · confidencial: los d
 21/12/2026: «Pedido del tablero» no lo dice y trae números de clientes; desde
 ese día ya no se usa para nada nuevo).
 Fuera de su rutina, es `privado` todo lo que está en otra casilla del equipo
-que no es compartida: lo que le llegó, lo que se mandó con su «responder a»
-y cualquier hilo en el que está. Compartidas son la de campañas y las de
-`CORREO_CASILLAS_COMPARTIDAS` (en la rutina de campañas, la del Escuadrón;
-la dirección va en las instrucciones de la rutina, no acá). Una casilla que
-no se conoce cuenta como privada.
+que no es tuya ni compartida: lo que le llegó, lo que se mandó con su
+«responder a» y cualquier hilo en el que está. Tuyas son la de
+`CORREO_RESPONDER_A` y la vieja de campañas (es parte de la del Escuadrón
+desde el 21/12/2026: ya no es una «compartida» aparte). Compartidas, las de
+`CORREO_CASILLAS_COMPARTIDAS` (hasta el 21/12/2026 la rutina de campañas
+ponía ahí la del Escuadrón; hoy ninguna rutina la usa; la dirección iría en
+las instrucciones de la rutina, no acá). Una casilla que no se conoce cuenta
+como privada.
 
 El script ya lo cuida en todas las rutinas menos en la de Valentina de
 Clientes VIP, que es la única que pone `CORREO_VE_PRIVADO=1` (**nunca la
@@ -181,7 +190,8 @@ pongas en otra rutina**):
   rutina, a todos los del hilo. Fuera de su rutina sale solo con
   `--solo-remitente` (la palabra clave de Ivan o la respuesta a un plan,
   abajo), y nunca si en el hilo está otra casilla del equipo;
-- ninguna rutina contesta un mail que no llegó a su casilla, salvo la de
+- ninguna rutina contesta un mail que no llegó a su casilla (la vieja de
+  campañas cuenta como la tuya), salvo la de
   Valentina con lo de Clientes VIP: lee y contesta lo de VIP que alguien de
   Tienda le escribió a cualquier casilla del equipo (`leer
   --con-lo-privado-del-equipo`; Ivan, 21/12/2026: «Valentina es parte del
@@ -275,6 +285,7 @@ estén preguntando una cosa a una, esa una le tiene que preguntar a la otra».
    | cómo lo vive alguien que entra por primera vez | Martina (usuaria a ciegas) |
    | cómo contarlo, el informe | Clara (comunicación) |
    | números, datos, estadística, los precios de la competencia | Valentina (economista y estadística) |
+   | lo que responden al mail de campañas de la competencia (`de_campanas`) | contesta Valentina: es su mail (ver *Las respuestas a las campañas*) |
    | por qué una cadena salió parcial, el arreglo del scrapeo | Bruno (desarrollo; skill `soporte-scrapeo`) |
    | los números del scrapeo (cuánto se bajó, contra qué) | Valentina (economista y estadística) |
 
@@ -304,7 +315,9 @@ estén preguntando una cosa a una, esa una le tiene que preguntar a la otra».
 3. **Valentina es parte del equipo en todo** (Ivan, 01/12/2026: «son 8
    agentes, no son 7»). Los precios de la competencia son suyos: el informe
    de cada lunes a pricing lo manda ella, y lo que respondan sobre precios lo
-   contesta ella (`--nombre Valentina`). **Clientes VIP sigue siendo
+   contesta ella (`--nombre Valentina`), igual que lo que responden al mail
+   diario de campañas de la competencia (ver *Las respuestas a las
+   campañas*). **Clientes VIP sigue siendo
    confidencial:** eso lo habla solo Valentina, desde su rutina, a todos los
    del hilo, también cuando suman al equipo a un hilo o piden un resumen. Con
    un mail `privado`, seguí *Lo privado*: no contestes (si la casilla de
@@ -343,7 +356,9 @@ cuaderno.
 ## Cuando alguien responde
 
 Para cada mail de `leer`, si es `privado`, primero *Lo privado*: manda sobre
-todo lo que sigue.
+todo lo que sigue. Si `de_campanas` es true, *Las respuestas a las campañas*
+(abajo) dice quién contesta y con qué; los puntos de acá siguen valiendo
+(un plan, un pedido de cambio, uno que no es de confianza).
 
 0. **¿Contesta el plan de un pedido?** Si `pedido_citado` trae un número, el
    mail responde al plan de ese pedido de cambio: seguí el punto 4. Las
@@ -580,6 +595,39 @@ contestó solo en el hilo del informe y el del pedido quedó sin respuesta.
 - Si alguno es `privado`, manda *Lo privado*. Y en la línea del otro hilo no
   nombres un asunto de Clientes VIP: «Te contesté en el otro hilo».
 
+## Las respuestas a las campañas
+
+Desde el 21/12/2026 (Ivan: «es cualquiera que haya 3 casillas, cuando el
+Escuadrón es el que se encarga de todo»), lo que responden al mail diario de
+campañas de la competencia (`🏷️ Campañas de la competencia · DD/MM`, el de
+Valentina a marketing a las 8) o a su aviso a Ivan (`⚠️ Campañas · DD/MM:
+falta algo`) llega a la casilla del Escuadrón y lo contestás vos, en el turno
+de correo. La rutina de campañas ya no lee respuestas: si no lo contestás
+vos, no lo contesta nadie. Lo que todavía llegue a la casilla vieja de
+campañas (hilos viejos) también: `leer` te lo trae como lo de tu casilla.
+
+`leer` lo marca con `de_campanas` true. Entonces:
+
+- **Contesta Valentina** (`--nombre Valentina`), con el skill
+  `campanas-competencia`, paso 5 (*Las respuestas*): cómo bajar la corrida
+  del día, el historial y sus aprendizajes con la cuenta de agente, qué hay en
+  cada fila, Mi competencia, y cómo contestar (datos primero, con la fuente,
+  y lo que no sabe). Si le hablan por su nombre a otro del Escuadrón,
+  contesta ese, como siempre; en ese hilo «Lucía» es la de marketing de
+  Tienda Inglesa, no Lucía del Escuadrón. Si preguntan por qué una cadena no
+  se pudo leer, Valentina le pregunta antes a Bruno (*Quién contesta*).
+- **A todos los del hilo**, como cualquier respuesta (*Contestar*), sin
+  `--permitidos`: la lista de la rutina de campañas es para el mail del día.
+- Si es `privado` (nombra Clientes VIP, aunque sea al pasar), manda *Lo
+  privado*: marcalo y seguí; lo contesta Valentina desde su rutina de
+  Clientes VIP, también la parte de campañas.
+- Si `pedido_citado` trae un número, es la respuesta a un plan: punto 0 y 4
+  de *Cuando alguien responde*, aunque el hilo sea el de campañas.
+- Una palabra clave de Ivan (A PRUEBAS, A PRODUCCIÓN, NO) en el hilo de
+  campañas no mueve nada: no hay PR. Contestale que en las campañas no aplica.
+- Un pedido de cambio en la plataforma (que Mi competencia o el mail muestren
+  algo nuevo): punto 3 de *Cuando alguien responde*, a nombre de Valentina.
+
 ## Cuando te suman a un hilo
 
 Ivan, 21/12/2026: «estaría bueno que si yo les digo "chicos, ¿cómo están?
@@ -612,7 +660,7 @@ contestá.
    ```
 
    Busca entre lo que **recibió** el equipo en cualquiera de sus casillas (la
-   del Escuadrón, la de Valentina y la de campañas) y lo que **mandó**, sin
+   del Escuadrón y las viejas: la de Valentina y la de campañas) y lo que **mandó**, sin
    importar mayúsculas, tildes, «Re:»/«RV:» ni etiquetas. Devuelve en JSON,
    del más viejo al más nuevo, hasta 15 mails (si hay más, los más nuevos, y
    lo dice en `avisos`), cada uno con `id`, `tipo` (recibido o mandado),
@@ -670,9 +718,10 @@ contestá.
    que consulta a los compañeros que hagan falta, como siempre. Si no está
    claro, Clara.
 6. **Una sola respuesta del equipo.** Si el mail también le llegó a otra
-   casilla del equipo y no es `privado` (`otras_casillas` trae una compartida,
-   como la de campañas; si es la de Valentina, el mail ya viene `privado` y
-   manda el paso 0), otra rutina también lo lee. Antes de contestar, `buscar` con su
+   casilla del equipo y no es `privado` (`otras_casillas` trae una de
+   `CORREO_CASILLAS_COMPARTIDAS`; si es la de Valentina, el mail ya viene
+   `privado` y manda el paso 0; la vieja de campañas es tuya y no cuenta),
+   otra rutina también lo lee. Antes de contestar, `buscar` con su
    asunto: si ya hay un mail `mandado` más nuevo que ese, ya contestó alguien
    del equipo; no repitas, marcalo.
 7. **Después, la conversación sigue.** Lo que contesten en el hilo te llega a

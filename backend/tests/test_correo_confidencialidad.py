@@ -21,7 +21,8 @@ Segunda revisión (21/12/2026), un caso por hallazgo:
 
 13. leer y ver no traen el texto nuevo de un mail privado si está otra casilla del equipo en el hilo;
 14. lo de la casilla de Valentina es privado aunque no diga VIP (lo que le llegó, lo que se mandó con su
-    «responder a» y los hilos en los que está); la de campañas es compartida;
+    «responder a» y los hilos en los que está); la vieja de campañas es parte de la casilla del Escuadrón (desde
+    el 21/12/2026: ya no es una «compartida» aparte) y CORREO_CASILLAS_COMPARTIDAS sigue andando;
 15. fuera de la rutina de Valentina, --permitidos no saltea el freno si está otra casilla en el hilo; en la
     de ella, contesta a todos los del hilo;
 16. lo mandado con --privado lleva el pie «🔒 Clientes VIP · confidencial» y se reconoce, también citado;
@@ -283,10 +284,10 @@ def test_4_detalle_lo_marca_y_no_trae_lo_citado(escuadron, monkeypatch):
 def test_5_no_se_contesta_un_mail_que_llego_a_otra_casilla(escuadron, monkeypatch, opciones):
     listas, detalles = _hilo_vip()
     detalles["/emails/receiving/rc1"] = _recibido(
-        "rc1", "Ana <ana@ejemplo.test>", ["campanas@recibe.test"], None, "Re: 🏷️ Campañas · 21/12", 0.1,
-        "¿Y Ta-Ta?", {"to": "campanas@recibe.test"})
+        "rc1", "Ana <ana@ejemplo.test>", ["otra@recibe.test"], None, "Re: Cenefas de enero", 0.1,
+        "¿Y las cenefas?", {"to": "otra@recibe.test"})
     enviados, _ = _resend(escuadron, monkeypatch, listas, detalles)
-    for id_ in ("rv1", "rc1"):  # uno privado en la casilla de Valentina y uno común en la de campañas
+    for id_ in ("rv1", "rc1"):  # uno privado en la casilla de Valentina y uno común en otra casilla del equipo
         with pytest.raises(SystemExit, match="no llegó a tu casilla"):
             escuadron.responder(id_, "Te contesté en el otro hilo.", "Clara", **opciones)
         with pytest.raises(SystemExit, match="no llegó a tu casilla"):
@@ -642,32 +643,45 @@ def _hilo_de_campanas():
     return {}, {"/emails/receiving/rc2": mail}
 
 
-def test_14_la_casilla_de_campanas_es_compartida(escuadron, monkeypatch):
+def test_14_la_casilla_vieja_de_campanas_es_del_escuadron(escuadron, monkeypatch):
+    """Una sola casilla (Ivan, 21/12/2026): la vieja de campañas es parte de la del Escuadrón. No es «otra casilla»
+    del hilo, no lo vuelve privado y no va en la respuesta (lo que contesten vuelve a la del Escuadrón)."""
     enviados, _ = _resend(escuadron, monkeypatch, *_hilo_de_campanas())
     d = escuadron.ver("rc2")
-    assert d["privado"] is False and d["otras_casillas"] == [CAMPANAS]
+    assert d["privado"] is False and d["otras_casillas"] == []
     assert "2x1 de Ta-Ta" in d["texto_citado"] and d["texto_nuevo"] == "Chicos, manden un resumen."
-    escuadron.responder("rc2", "Resumen: …", "Clara", solo_dominio=True)
+    escuadron.responder("rc2", "Resumen: …", "Valentina")
     assert enviados[-1]["to"] == ["ivan@ejemplo.test"] and enviados[-1]["cc"] == ["lucia@ejemplo.test"]
+    assert enviados[-1]["reply_to"] == [ESCUADRON]
+    # Solo en la vieja de campañas (sin la del Escuadrón en el hilo): también es de la rutina.
+    solo = _recibido("rc4", "Lucía <lucia@ejemplo.test>", [CAMPANAS], None, "Re: 🏷️ Campañas de la competencia · 12/12",
+                     0.1, "¿Sigue?", {"to": CAMPANAS, "cc": "ivan@ejemplo.test"})
+    _resend(escuadron, monkeypatch, {"/emails/receiving?limit=100": {"data": [solo]}}, {"/emails/receiving/rc4": solo})
+    (m,) = escuadron.leer("no-existe.txt", 14)
+    assert m["id"] == "rc4" and m["de_campanas"] is True and m["privado"] is False
 
 
-def test_14_en_la_rutina_de_campanas_la_del_escuadron_se_comparte_con_la_variable(monkeypatch):
-    """En la rutina de campañas, la casilla del Escuadrón es otra casilla del equipo: sin CORREO_CASILLAS_COMPARTIDAS
-    cuenta como privada (mejor de más); con la variable, no."""
-    campanas = _modulo(monkeypatch, CAMPANAS, None)
-    enviados, _ = _resend(campanas, monkeypatch, *_hilo_de_campanas())
-    d = campanas.ver("rc2")
-    assert d["privado"] is True and d["otras_casillas"] == [ESCUADRON] and d["texto_nuevo"] == ""
+def test_14_una_casilla_compartida_por_variable_sigue_andando(monkeypatch):
+    """Otra casilla del equipo en el hilo cuenta como privada (mejor de más); con CORREO_CASILLAS_COMPARTIDAS, no.
+    Hoy ninguna rutina la usa (hasta el 21/12/2026 la de campañas ponía ahí la del Escuadrón)."""
+    otra = "otra@recibe.test"
+    mail = _recibido("rc5", "Ivan <ivan@ejemplo.test>", [otra], [ESCUADRON], "Re: Cenefas de enero", 0.1,
+                     "Chicos, manden un resumen.\n\nEl lun, Lucía <lucia@ejemplo.test> escribió:\n> Van las cenefas.",
+                     {"to": otra, "cc": f"{ESCUADRON}, lucia@ejemplo.test"})
+    escuadron = _modulo(monkeypatch, ESCUADRON, None)
+    enviados, _ = _resend(escuadron, monkeypatch, {}, {"/emails/receiving/rc5": mail})
+    d = escuadron.ver("rc5")
+    assert d["privado"] is True and d["otras_casillas"] == [otra] and d["texto_nuevo"] == ""
     with pytest.raises(SystemExit, match="otra casilla del equipo"):
-        campanas.responder("rc2", "Hoy…", "Valentina", permitidos=["ivan@ejemplo.test", "lucia@ejemplo.test"])
+        escuadron.responder("rc5", "Resumen…", "Clara")
     assert enviados == []
-    monkeypatch.setenv("CORREO_CASILLAS_COMPARTIDAS", f"Escuadrón <{ESCUADRON}>")
-    campanas = _modulo(monkeypatch, CAMPANAS, None)
-    enviados, _ = _resend(campanas, monkeypatch, *_hilo_de_campanas())
-    d = campanas.ver("rc2")
-    assert d["privado"] is False and "2x1 de Ta-Ta" in d["texto_citado"]
-    campanas.responder("rc2", "Hoy…", "Valentina", permitidos=["ivan@ejemplo.test", "lucia@ejemplo.test"])
-    assert enviados[-1]["to"] == ["ivan@ejemplo.test"] and enviados[-1]["cc"] == ["lucia@ejemplo.test"]
+    monkeypatch.setenv("CORREO_CASILLAS_COMPARTIDAS", f"Otra <{otra}>")
+    escuadron = _modulo(monkeypatch, ESCUADRON, None)
+    enviados, _ = _resend(escuadron, monkeypatch, {}, {"/emails/receiving/rc5": mail})
+    d = escuadron.ver("rc5")
+    assert d["privado"] is False and "Van las cenefas" in d["texto_citado"]
+    escuadron.responder("rc5", "Resumen…", "Clara")
+    assert enviados[-1]["to"] == ["ivan@ejemplo.test"] and enviados[-1]["cc"] == [otra, "lucia@ejemplo.test"]
 
 
 # --- 15. Fuera de la rutina de Valentina, --permitidos no saltea el freno ---------------------------------
@@ -698,15 +712,23 @@ def test_15_en_la_rutina_de_valentina_contesta_a_todos_los_del_hilo(valentina, m
     assert enviados[-1]["to"] == ["ivan@ejemplo.test"] and enviados[-1]["cc"] == [ESCUADRON, "carolina@ejemplo.test"]
 
 
-def test_15_la_rutina_de_campanas_sigue_contestando_con_su_lista(monkeypatch):
-    """Un mail de campañas que nombra Clientes VIP al pasar, sin otra casilla del equipo en el hilo: --permitidos
-    sigue andando, como siempre."""
-    campanas = _modulo(monkeypatch, CAMPANAS, None)
-    mail = _recibido("rc3", "Lucía <lucia@ejemplo.test>", [CAMPANAS], None, "Re: 🏷️ Campañas · 21/12", 0.1,
-                     "¿Se puede bajar a Excel, como en Clientes VIP?", {"to": CAMPANAS, "cc": "ivan@ejemplo.test"})
-    enviados, _ = _resend(campanas, monkeypatch, {}, {"/emails/receiving/rc3": mail})
-    campanas.responder("rc3", "Sí: el Excel va adjunto todos los días.", "Valentina",
-                       permitidos=["lucia@ejemplo.test", "ivan@ejemplo.test"])
+def test_15_una_respuesta_a_campanas_que_nombra_vip_la_contesta_valentina(monkeypatch):
+    """Una respuesta al mail de campañas que nombra Clientes VIP al pasar (desde el 21/12/2026 llega a la casilla
+    del Escuadrón): el turno de correo no la contesta; la contesta Valentina desde su rutina, a todos los del hilo.
+    Una lista explícita (--permitidos), sin otra casilla del equipo en el hilo, sigue andando como siempre."""
+    mail = _recibido("rc3", "Lucía <lucia@ejemplo.test>", [ESCUADRON], None, "Re: 🏷️ Campañas · 21/12", 0.1,
+                     "¿Se puede bajar a Excel, como en Clientes VIP?", {"to": ESCUADRON, "cc": "ivan@ejemplo.test"})
+    escuadron = _modulo(monkeypatch, ESCUADRON, None)
+    enviados, _ = _resend(escuadron, monkeypatch, {}, {"/emails/receiving/rc3": mail})
+    with pytest.raises(SystemExit, match="lo contesta Valentina"):
+        escuadron.responder("rc3", "Sí: el Excel va adjunto todos los días.", "Valentina")
+    assert enviados == []
+    escuadron.responder("rc3", "Sí: el Excel va adjunto todos los días.", "Valentina",
+                        permitidos=["lucia@ejemplo.test", "ivan@ejemplo.test"])
+    assert enviados[-1]["to"] == ["lucia@ejemplo.test"] and enviados[-1]["cc"] == ["ivan@ejemplo.test"]
+    valentina = _modulo(monkeypatch, ESCUADRON, "1")
+    enviados, _ = _resend(valentina, monkeypatch, {}, {"/emails/receiving/rc3": mail})
+    valentina.responder("rc3", "Sí: el Excel va adjunto todos los días.", "Valentina", privado=True)
     assert enviados[-1]["to"] == ["lucia@ejemplo.test"] and enviados[-1]["cc"] == ["ivan@ejemplo.test"]
 
 
@@ -735,8 +757,9 @@ def test_16_lo_mandado_con_privado_lleva_el_pie_y_se_reconoce_citado(monkeypatch
     _resend(escuadron, monkeypatch, {}, {"/emails/receiving/fw1": reenvio})
     d = escuadron.ver("fw1")
     assert d["privado"] is True and d["otras_casillas"] == [] and d["texto_citado"] == "" and _sin_datos(d)
-    # Sin --privado (el mail de campañas, que también va con --permitidos), no lleva el pie.
-    campanas = _modulo(monkeypatch, CAMPANAS, None)
+    # Sin --privado (el mail de campañas, que también va con --permitidos y, desde el 21/12/2026, con la casilla
+    # del Escuadrón), no lleva el pie.
+    campanas = _modulo(monkeypatch, ESCUADRON, None)
     enviados, _ = _resend(campanas, monkeypatch, {}, {})
     campanas.enviar(["lucia@ejemplo.test"], [], "🏷️ Campañas · 21/12", "Hoy arrancó el 2x1.", nombre="Valentina",
                     permitidos=["lucia@ejemplo.test", "ivan@ejemplo.test"])
