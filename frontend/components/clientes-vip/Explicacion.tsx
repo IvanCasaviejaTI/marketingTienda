@@ -70,7 +70,7 @@ export function useExplicacion(mes: string | null, version: number): VistaDeLaEx
         // Se vuelve a pedir el mes cuando llegó (o llegó su versión nueva), o cuando dejó de armarse sin llegar
         // (falló): así se ve el mensaje nuevo. Si no, se sigue mirando.
         const llego = data.listos.includes(mes) && (!esInforme(dato) || !!estado?.desactualizados.includes(mes));
-        const termino = !esInforme(dato) && !hayQueEsperar(dato, data);
+        const termino = !esInforme(dato) && !hayQueEsperar(null, data);
         if (llego || termino) setVuelta((v) => v + 1);
         setEstado(data);
       }).catch(() => setVuelta((v) => v + 1));
@@ -305,7 +305,7 @@ function ArticulosAPedido({ inf, comp, contra, ruta }: { inf: Explicacion; comp:
 
 function BloqueCascada({ inf, comp, contra }: { inf: Explicacion; comp: Comparacion; contra: Contra }) {
   // La bajada vuelve al total al cambiar de mes o de comparación.
-  const donde = `${inf.mes}|${contra}`;
+  const donde = `${inf.mes}|${contra}|${inf.huella}|${inf.corrida}`;
   const [guardada, setGuardada] = useState<{ donde: string; ruta: Ruta }>({ donde, ruta: {} });
   const ruta = guardada.donde === donde ? guardada.ruta : {};
   const setRuta = (r: Ruta) => setGuardada({ donde, ruta: r });
@@ -398,7 +398,8 @@ function QuinceYQuince({ inf, comp }: { inf: Explicacion; comp: Comparacion }) {
 // ---------------------------------------------------------------------------
 
 function EfectosPorCategoria({ inf, comp }: { inf: Explicacion; comp: Comparacion }) {
-  const [abierta, setAbierta] = useState<number | null>(null);
+  const [abiertaClave, setAbierta] = useState<string | null>(null);
+  const abierta = abiertaClave === null ? null : inf.categorias.findIndex((c) => c[0] === abiertaClave);
   const cats = filas<Record<string, number | null>>(comp.categorias);
   const mayor = cats.filter((c) => c.ef_clientes !== null).sort((a, b) => Math.abs(Number(b.aporte)) - Math.abs(Number(a.aporte)))[0];
   const frase = mayor ? fraseDeLosEfectos(nombreDeCategoria(inf, Number(mayor.cat)), mayor) : null;
@@ -431,7 +432,7 @@ function EfectosPorCategoria({ inf, comp }: { inf: Explicacion; comp: Comparacio
               return [
                 <tr key={k}>
                   <td className="py-1.5 pr-3">
-                    <button type="button" onClick={() => setAbierta(abierta === k ? null : k)} aria-expanded={abierta === k}
+                    <button type="button" onClick={() => setAbierta(abierta === k ? null : inf.categorias[k][0])} aria-expanded={abierta === k}
                             className="flex items-center gap-1 text-left text-slate-800 dark:text-slate-200">
                       {abierta === k ? <ChevronDown size={13} aria-hidden /> : <ChevronRight size={13} aria-hidden />}{nombreDeCategoria(inf, k)}
                     </button>
@@ -878,13 +879,14 @@ function ProductosDeLaSubcategoria({ mes, categoria, subcategoria }: { mes: stri
 /** «Dónde compran» por categoría: sus subcategorías y, en cada una, sus productos (Carolina). */
 export function SubcategoriasDeDonde({ v, categoria }: { v: VistaDeLaExplicacion; categoria: string }) {
   const inf = v.informe;
-  const [abierta, setAbierta] = useState<number | null>(null);
+  const [abiertaClave, setAbierta] = useState<string | null>(null);
   const k = useMemo(() => (inf ? categoriaPorNombre(inf, categoria) : null), [inf, categoria]);
   if (!inf) return <p className={`text-xs ${NOTA}`}>{v.cargando ? "Trayendo las subcategorías…" : v.error ?? v.enCamino?.mensaje ?? "Todavía no están."}</p>;
   const d = inf.donde;
   if (!disponible(d)) return <p className={`text-xs ${NOTA}`}>{motivo(d)}</p>;
   if (k === null) return <p className={`text-xs ${NOTA}`}>Esta categoría no está en el detalle de productos de {mesLargo(inf.mes)}.</p>;
   const subs = filas<Record<string, number | null>>(d).filter((s) => inf.subcategorias[Number(s.sub)]?.[0] === k);
+  const abierta = abiertaClave === null ? null : inf.subcategorias.findIndex((x) => x[0] === k && x[1] === abiertaClave);
   const sin = d.categorias.filas.find((f) => f[0] === k);
   return (
     <div className="space-y-1">
@@ -901,7 +903,7 @@ export function SubcategoriasDeDonde({ v, categoria }: { v: VistaDeLaExplicacion
             return [
               <tr key={i}>
                 <td className="py-1 pr-2">
-                  <button type="button" onClick={() => setAbierta(abierta === i ? null : i)} aria-expanded={abierta === i}
+                  <button type="button" onClick={() => setAbierta(abierta === i ? null : inf.subcategorias[i][1])} aria-expanded={abierta === i}
                           className="flex items-center gap-1 text-left text-slate-700 dark:text-slate-300">
                     {abierta === i ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}{nombreDeSubcategoria(inf, i)}
                   </button>

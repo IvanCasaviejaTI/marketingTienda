@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import date
+from datetime import date, datetime, timezone
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,6 +48,8 @@ ENV = {"MALLOC_ARENA_MAX": "2", "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": 
 
 _tareas: set[asyncio.Task] = set()
 _estado: dict = {"corriendo": False, "otra_vez": False}
+# Cuándo arrancó este proceso: lo que quedó «pendiente» o «corriendo» de antes es de un proceso que ya no existe.
+_ARRANQUE = datetime.now(timezone.utc)
 
 
 def _settings():
@@ -132,7 +134,8 @@ async def pedir(corrida_id: int, forzar: bool = False) -> str:
         if mb is None or mb <= API_ALTA_MB:
             break
         if esperado >= ESPERA_API_MAX_S:
-            await _anotar(corrida_id, error=f"la API estaba en {mb:.0f} MB: queda para la próxima revisión")
+            await _anotar(corrida_id, estado="cortada", termino_at=_ahora(),
+                          error=f"la API estaba en {mb:.0f} MB: queda para la próxima revisión (o Rearmar)")
             logger.warning("vip_resumenes: la API sigue en %.0f MB: la corrida %d queda pendiente", mb, corrida_id)
             return "pendiente"
         await asyncio.sleep(ESPERA_API_S)
@@ -159,7 +162,7 @@ async def pedir(corrida_id: int, forzar: bool = False) -> str:
         await _anotar(corrida_id, estado="cortada", codigo=98, termino_at=_ahora(),
                       error="cambiaron los datos mientras se leían: se vuelve a revisar")
         return "otra_vez"
-    if codigo in (99, -9, 137) or (codigo is not None and codigo < 0):
+    if codigo in (99, 137) or (codigo is not None and codigo < 0):
         error = "memoria: el trabajo pasó su tope de memoria y se cortó (la API siguió)"
     elif codigo is None:
         error = f"tiempo: pasó de {TOPE_S // 60} minutos y se cortó"
@@ -167,10 +170,10 @@ async def pedir(corrida_id: int, forzar: bool = False) -> str:
         error = "la base está casi llena: no se guardó nada (BASE_TOPE_MB)"
     else:
         error = f"el trabajo terminó con error (código {codigo})"
-    if codigo not in (97, 99, None) and not (codigo is not None and codigo < 0):
+    if codigo not in (97, 99, 137, None) and not (codigo is not None and codigo < 0):
         c = await _leer(corrida_id)
         if c is not None and c.intento < 2:
-            await _anotar(corrida_id, estado="fallo", codigo=codigo, termino_at=_ahora(), error=error + ": se reintenta")
+            await _anotar(corrida_id, estado="pendiente", codigo=codigo, error=error + ": se reintenta en un minuto")
             return "reintentar"
     await _anotar(corrida_id, estado="fallo", codigo=codigo, termino_at=_ahora(), error=error)
     logger.error("vip_resumenes: la corrida %d falló: %s", corrida_id, error)
@@ -203,17 +206,35 @@ async def revisar(motivo: str, forzar: bool = False, corrida_id: int | None = No
         return "en_cola"
     _estado["corriendo"] = True
     try:
-        resultado = await _revisar_una_vez(motivo, forzar, corrida_id, dormir)
+        resultado = await _sin_colgar(motivo, forzar, corrida_id, dormir)
         while _estado["otra_vez"]:
             _estado["otra_vez"] = False
             pendientes = _estado.pop("forzar", None) or []
             if pendientes:
-                resultado = await _revisar_una_vez("rearmar a mano", True, pendientes[-1], dormir)
+                resultado = await _sin_colgar("rearmar a mano", True, pendientes[-1], dormir)
             else:
-                resultado = await _revisar_una_vez("otra vez al terminar", False, None, dormir)
+                resultado = await _sin_colgar("otra vez al terminar", False, None, dormir)
         return resultado
     finally:
         _estado["corriendo"] = False
+        _estado.pop("actual", None)
+
+
+async def _sin_colgar(motivo: str, forzar: bool, corrida_id: int | None, dormir) -> str:
+    """Una revisión; si se rompe en el medio (la base no contesta, no se pudo lanzar el proceso), la corrida en
+    curso queda «falló» con el motivo, en vez de quedar «pendiente» o «corriendo» para siempre."""
+    try:
+        return await _revisar_una_vez(motivo, forzar, corrida_id, dormir)
+    except Exception as exc:
+        actual = _estado.get("actual") or corrida_id
+        logger.error("vip_resumenes: la revisión (%s) no terminó: %s", motivo, type(exc).__name__)
+        if actual is not None:
+            try:
+                await _anotar(actual, estado="fallo", termino_at=_ahora(),
+                              error=f"no terminó ({type(exc).__name__}): se puede apretar Rearmar")
+            except Exception:  # noqa: BLE001  (si la base no contesta, la marca la revisión al arrancar)
+                pass
+        return "fallo"
 
 
 async def _revisar_una_vez(motivo: str, forzar: bool, corrida_id: int | None, dormir) -> str:
@@ -249,21 +270,16 @@ async def _revisar_una_vez(motivo: str, forzar: bool, corrida_id: int | None, do
             else:
                 await _anotar(corrida_id, huella=plan["huella"], meses=meses, intento=intento)
         logger.info("vip_resumenes: %s: %d meses a armar (corrida %d)", motivo, len(meses), corrida_id)
+        _estado["actual"] = corrida_id
         r = await pedir(corrida_id, forzar)
         if r == "otra_vez" and vueltas < 4:
             corrida_id = None
             continue
-        if r == "reintentar":
+        if r == "reintentar":   # la misma corrida, con el intento 2
             await dormir(ESPERA_REINTENTO_S)
             intento = 2
-            corrida_id = (await _nueva_sin_sesion(motivo, plan["huella"], meses, intento)).id
             continue
         return r
-
-
-async def _nueva_sin_sesion(motivo, huella, meses, intento):
-    async with _sesion() as db:
-        return await _nueva(db, motivo, huella, meses, intento)
 
 
 async def despues_de_una_carga(motivo: str) -> None:
@@ -283,15 +299,15 @@ async def _revisar_sin_romper(motivo: str, **kw) -> None:
         logger.error("vip_resumenes: la revisión (%s) no terminó: %s", motivo, exc)
 
 
-async def marcar_cortadas() -> int:
-    """Al arrancar: lo que quedó «corriendo» o «pendiente» es de un proceso que ya no existe. «corriendo» cuenta
-    un corte (la relanza la revisión una vez); «pendiente» solo se vuelve a pedir."""
+async def marcar_cortadas(antes_de: datetime | None = None) -> int:
+    """Al arrancar: lo que quedó «corriendo» o «pendiente» de antes de este arranque es de un proceso que ya no
+    existe. «corriendo» cuenta un corte (la relanza la revisión una vez); «pendiente» solo se vuelve a pedir."""
     async with _sesion() as db:
         r = await db.execute(text(
             "UPDATE vip_resumen_corridas SET estado = 'cortada', termino_at = now(), "
             "cortes = cortes + CASE WHEN estado = 'corriendo' THEN 1 ELSE 0 END, "
             "error = CASE WHEN estado = 'corriendo' THEN 'se cortó: el servidor se reinició' ELSE error END "
-            "WHERE estado IN ('corriendo', 'pendiente')"))
+            "WHERE estado IN ('corriendo', 'pendiente') AND pedida_at < :antes"), {"antes": antes_de or _ARRANQUE})
         await db.commit()
         return r.rowcount or 0
 
@@ -300,7 +316,11 @@ async def rearmar(db: AsyncSession, usuario_id: int | None) -> VipResumenCorrida
     """«Rearmar los bloques»: arma todos los meses otra vez. None si ya hay una corrida pendiente o corriendo."""
     ultima = await _ultima(db)
     if ultima is not None and ultima.estado in ("pendiente", "corriendo"):
-        return None
+        if _estado["corriendo"]:
+            return None
+        # Nadie la está corriendo (quedó colgada): se da por cortada y se arranca otra.
+        ultima.estado, ultima.termino_at = "cortada", _ahora()
+        ultima.error = ultima.error or "quedó sin terminar: se volvió a pedir"
     c = await _nueva(db, "rearmar a mano", None, [], 1, 0, usuario_id)
     tarea = asyncio.get_running_loop().create_task(_revisar_sin_romper("rearmar a mano", forzar=True,
                                                                        corrida_id=c.id))
@@ -312,13 +332,13 @@ async def rearmar(db: AsyncSession, usuario_id: int | None) -> VipResumenCorrida
 async def run_resumenes_vip_loop() -> None:
     """Arranca con la API (después de migrar). A los 3 minutos, marca lo que cortó el reinicio y revisa; después,
     cada hora."""
-    await asyncio.sleep(ESPERA_ARRANQUE_S)
     try:
         n = await marcar_cortadas()
         if n:
             logger.info("vip_resumenes: %d corridas quedaron cortadas por el reinicio", n)
     except Exception as exc:  # noqa: BLE001
         logger.error("vip_resumenes: no se pudieron marcar las cortadas: %s", exc)
+    await asyncio.sleep(ESPERA_ARRANQUE_S)
     motivo = "arranque"
     while True:
         await _revisar_sin_romper(motivo)

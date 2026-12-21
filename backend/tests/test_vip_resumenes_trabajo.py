@@ -13,7 +13,7 @@ import asyncio
 import gzip
 import json
 import os
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -213,7 +213,7 @@ def test_un_corte_a_la_mitad_deja_lo_anterior_y_se_relanza_una_vez(base):
     assert _informes(base) == antes                         # lo anterior quedó entero
     assert base.q("SELECT estado FROM vip_resumen_corridas WHERE id = $1", corrida)[0]["estado"] == "corriendo"
     # Al arrancar, la revisión la marca cortada y la relanza una vez.
-    assert asyncio.run(base.servicio.marcar_cortadas()) == 1
+    assert asyncio.run(base.servicio.marcar_cortadas(_despues())) == 1
     assert base.q("SELECT estado, cortes FROM vip_resumen_corridas WHERE id = $1", corrida)[0]["cortes"] == 1
     # La relanza (una vez) y termina bien: marzo cambió, los meses de antes quedan como estaban.
     base.env.clear()
@@ -232,7 +232,7 @@ def test_dos_cortes_seguidos_del_servidor_quedan_fallo(base):
             plan = await base.servicio.leer_plan(db)
             c = await base.servicio._nueva(db, "carga", plan["huella"], [], cortes=1)
         await base.servicio._anotar(c.id, estado="corriendo")
-        await base.servicio.marcar_cortadas()
+        await base.servicio.marcar_cortadas(_despues())
         return c.id
     corrida = asyncio.run(cortadas_dos_veces())
     assert base.q("SELECT cortes FROM vip_resumen_corridas WHERE id = $1", corrida)[0]["cortes"] == 2
@@ -265,9 +265,46 @@ def test_un_error_se_reintenta_una_vez_y_si_cambiaron_los_datos_se_vuelve_a_revi
     monkeypatch.setattr(aparte, "correr", correr)
     assert _revisar(base) == "fallo"
     corridas = base.q("SELECT estado, intento, codigo, error FROM vip_resumen_corridas ORDER BY id")
-    assert [(c["estado"], c["intento"], c["codigo"]) for c in corridas] == [
-        ("cortada", 1, 98), ("fallo", 1, 1), ("fallo", 2, 1)]
-    assert "se reintenta" in corridas[1]["error"] and len(llamadas) == 3
+    # El primer error no queda «falló»: la misma corrida se reintenta (intento 2) y recién ahí falla.
+    assert [(c["estado"], c["intento"], c["codigo"]) for c in corridas] == [("cortada", 1, 98), ("fallo", 2, 1)]
+    assert len(llamadas) == 3 and llamadas[1]["corrida"] == llamadas[2]["corrida"]
+
+
+def test_si_algo_se_rompe_en_el_medio_la_corrida_no_queda_colgada(base, monkeypatch):
+    """Si no se pudo lanzar el proceso (o la base no contestó), la corrida queda «falló» con el motivo y
+    «Rearmar» no queda trabado."""
+    from app.core import aparte
+
+    async def no_arranca(*_a, **_k):
+        raise OSError("no se pudo lanzar")
+    monkeypatch.setattr(aparte, "correr", no_arranca)
+    assert _revisar(base) == "fallo"
+    c = base.q("SELECT estado, error FROM vip_resumen_corridas")[0]
+    assert c["estado"] == "fallo" and "OSError" in c["error"]
+
+    async def rearmar():
+        async with base.servicio._sesion() as db:
+            return await base.servicio.rearmar(db, None)
+    monkeypatch.setattr(base.servicio, "_revisar_sin_romper", lambda *a, **k: asyncio.sleep(0))
+    assert asyncio.run(rearmar()) is not None
+
+
+def test_una_corrida_colgada_de_antes_no_traba_rearmar(base, monkeypatch):
+    async def prueba():
+        async with base.servicio._sesion() as db:
+            vieja = await base.servicio._nueva(db, "carga", None, [])
+            await base.servicio._anotar(vieja.id, estado="corriendo")
+            nueva = await base.servicio.rearmar(db, None)
+            return vieja.id, nueva
+    monkeypatch.setattr(base.servicio, "_revisar_sin_romper", lambda *a, **k: asyncio.sleep(0))
+    vieja, nueva = asyncio.run(prueba())
+    assert nueva is not None
+    assert base.q("SELECT estado FROM vip_resumen_corridas WHERE id = $1", vieja)[0]["estado"] == "cortada"
+
+
+def _despues():
+    """Un arranque «más tarde»: así las corridas de la prueba cuentan como de un proceso anterior."""
+    return datetime.now(timezone.utc) + timedelta(minutes=5)
 
 
 def test_con_la_base_casi_llena_no_se_guarda_nada(base):

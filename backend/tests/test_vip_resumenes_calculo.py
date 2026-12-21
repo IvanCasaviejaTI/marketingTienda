@@ -122,6 +122,18 @@ def test_si_una_parte_desaparece_mientras_lee_son_datos_que_cambiaron():
         asyncio.run(calculo.calcular(p, f))
 
 
+def test_si_otra_carga_cambio_las_partes_despues_del_plan_son_datos_que_cambiaron():
+    """terminar_carga de otra carga borró el detalle tapado entre el plan y la lectura: no se arma un mes sin esa
+    tabla, se vuelve a revisar."""
+    cargas = vi.cargas_de_prueba(vi.verdad())
+    f = vi.FuenteEnMemoria(cargas)
+    p = pl.armar_plan(pl.cargas_de(f.filas_cargas()), f.indice(), {})
+    for i in [i for i, x in f.detalle.items() if x[0] == 3 and x[1] == "cliente_subcategoria"]:
+        del f.detalle[i]
+    with pytest.raises(calculo.CambiaronLosDatos):
+        asyncio.run(calculo.calcular(p, f))
+
+
 # ---------------------------------------------------------------------------
 # La cascada y el LMDI por categoría
 # ---------------------------------------------------------------------------

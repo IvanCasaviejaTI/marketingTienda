@@ -615,7 +615,7 @@ _CLAVE_MAX = 160
 
 # En una consulta: si el mes está cargado y su informe guardado (si hay).
 _EXPLICACION = """
-SELECT EXISTS (SELECT 1 FROM vip_cliente_mes WHERE mes = :mes), r.datos, r.huella, r.version
+SELECT EXISTS (SELECT 1 FROM vip_cliente_mes WHERE mes = :mes), r.datos, r.huella, r.version, r.corrida_id
 FROM (SELECT 1) x LEFT JOIN vip_resumen r ON r.clave = :clave
 """
 
@@ -645,11 +645,12 @@ async def explicacion(request: Request, mes: str = Query(..., max_length=7), db:
     tal cual (Content-Encoding: gzip), con ETag. Si el mes todavía no está armado, dice en qué está."""
     elegido = _mes_pedido(mes)
     fila = (await db.execute(text(_EXPLICACION), {"mes": elegido, "clave": f"informe:{mes}"})).one()
-    cargado, datos, huella, version = fila
+    cargado, datos, huella, version, corrida = fila
     if not cargado:
         raise HTTPException(404, "No hay datos de ese mes")
     if datos is not None:
-        etag = f'"{huella}-{version}"'
+        # Con la corrida: un «Rearmar» con los mismos datos y la misma versión también cambia la ETag.
+        etag = f'"{huella}-{version}-{corrida or 0}"'
         cabeceras = {"ETag": etag, "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"}
         if request.headers.get("if-none-match") == etag:
             return Response(status_code=304, headers=cabeceras)
