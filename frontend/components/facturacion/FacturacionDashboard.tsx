@@ -69,7 +69,7 @@ export default function FacturacionDashboard({ refreshToken }: FacturacionDashbo
   // se veía IGUAL que "todavía no hay datos", sin ninguna pista de qué
   // falló realmente. Guarda el detalle tal cual lo manda el backend cuando
   // lo tiene (403 "Permiso requerido: ...", etc.), o un mensaje genérico si
-  // ni siquiera hubo respuesta (backend caído/dormido, red).
+  // ni siquiera hubo respuesta (backend caído o reiniciándose, red).
   const [error, setError] = useState<string | null>(null);
 
   async function refetch(overrides?: { presupuesto_cuenta_id?: number; canjes_cuenta_id?: number }) {

@@ -18,8 +18,9 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPwd, setShowPwd]   = useState(false);
   const [loading, setLoading]   = useState(false);
-  // El servidor gratis se duerme: el primer pedido tarda hasta un minuto en
-  // contestar. Si tarda más de unos segundos, se dice por qué (21/11/2026).
+  // Si el servidor tarda más de unos segundos en contestar (por ejemplo,
+  // mientras se reinicia), se dice por qué (21/11/2026). Producción ya no se
+  // duerme: desde el 14/12/2026 está en un plan pago de Render.
   const [despertando, setDespertando] = useState(false);
   // Hasta que la página no terminó de cargar, el botón espera: si se envía
   // antes, el navegador manda el formulario solo y deja los datos en la barra

@@ -357,9 +357,12 @@ evento y cómo se dice) y `components/calendario/MiAgenda.tsx`.
   Afiche bombas se ofrecen solo en sus acciones (`mundos` en el catálogo).
 - **La campanita, arriba a la derecha** (`components/layout/Campanita.tsx`),
   con su nombre y el número. En el teléfono la abre "Avisos", abajo.
-- **Los avisos, también por mail (0079).** Todo lo que llega a la campanita sale
-  por mail al minuto, uno por aviso (`backend/app/services/avisos_por_mail.py`).
-  Cada uno lo apaga en "Mi perfil". No se mandan avisos de hace más de un día.
+- **Los avisos, también por mail (0079).** Lo que llega a la campanita sale
+  por mail al minuto, uno por aviso (`backend/app/services/avisos_por_mail.py`),
+  menos lo del tablero de entregas, que queda solo en la campanita (salvo una
+  mención o una respuesta a un comentario), y los cambios de precio, que van
+  en un resumen por persona. Cada uno lo apaga en "Mi perfil". No se mandan
+  avisos de hace más de un día. Desde el 21/12/2026 salen por Gmail.
 
 ## Las tres secciones
 
