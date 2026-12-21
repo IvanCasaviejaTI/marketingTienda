@@ -60,8 +60,13 @@ def _pedir(**entrada):
     return _respuesta_ia(_Bloque(type="tool_use", id="t1", name=PEDIR, input=entrada), parar="tool_use")
 
 
+class _ApiCaida(Exception):
+    """Lo que tira el SDK cuando la API sigue sobrecargada después de sus reintentos."""
+
+
 def _modelo(monkeypatch, *respuestas):
-    """El modelo simulado: devuelve las respuestas en orden y guarda cada pedido que le hacen."""
+    """El modelo simulado: devuelve las respuestas en orden (si una es un error, lo tira) y guarda cada pedido
+    que le hacen."""
     pedidos = []
     cola = list(respuestas)
 
@@ -71,7 +76,10 @@ def _modelo(monkeypatch, *respuestas):
 
         async def create(self, **pedido):
             pedidos.append({**pedido, "messages": list(pedido["messages"])})
-            return cola.pop(0)
+            siguiente = cola.pop(0)
+            if isinstance(siguiente, BaseException):
+                raise siguiente
+            return siguiente
 
     async def sin_memoria(_db, _ambito):
         return ""
@@ -162,6 +170,42 @@ def test_si_despues_de_anotarlo_no_contesta_el_json_igual_dice_que_quedo(monkeyp
     assert len(anotados) == 1
     assert r == {"tipo": "respuesta", "mantener": None, "usage_items": r["usage_items"],
                  "respuesta": "Listo, lo anoté: te llega el plan a la campanita."}
+
+
+def test_si_el_modelo_falla_despues_de_anotarlo_dice_que_quedo_y_no_tira_el_error(monkeypatch):
+    """Revisión del 21/12/2026: si el error saliera, la ruta guardaría el pedido igual y mostraría «probá de nuevo»,
+    y al repetir «sí, pedilo» quedaría anotado dos veces (con dos avisos a Ivan)."""
+    pedidos = _modelo(monkeypatch, _pedir(titulo="Un filtro por marca", que_pide="Filtrar por marca"),
+                      _ApiCaida("la API está sobrecargada"))
+    anotados, avisos = _pizarra(monkeypatch)
+    r = asyncio.run(precios_ia.responder_consulta("celular", ITEMS, "sí, pedilo", _Base(), CAROLINA.id,
+                                                  usuario=CAROLINA))
+    assert len(pedidos) == 2  # la segunda llamada es la que falló
+    assert len(anotados) == 1 and len(avisos) == 1
+    assert r["tipo"] == "respuesta" and r["mantener"] is None
+    assert r["respuesta"].startswith(agentes.ANOTADO + "31: «Un filtro por marca»")
+    assert len(r["usage_items"]) == 1
+
+
+@pytest.mark.parametrize("usuario", [CAROLINA, PEPE], ids=["con-el-permiso", "sin-el-permiso"])
+def test_si_el_modelo_falla_sin_haber_anotado_nada_el_error_sigue_saliendo(monkeypatch, usuario):
+    """Sin pedido anotado no hay nada a medias: la ruta contesta el error como siempre (502)."""
+    _modelo(monkeypatch, _ApiCaida("la API está sobrecargada"))
+    anotados, _ = _pizarra(monkeypatch)
+    with pytest.raises(_ApiCaida):
+        asyncio.run(precios_ia.responder_consulta("celular", ITEMS, "¿cuál es el más barato?", _Base(),
+                                                  usuario.id, usuario=usuario))
+    assert anotados == []
+
+
+def test_si_no_lo_anoto_por_el_permiso_y_despues_falla_el_error_sigue_saliendo(monkeypatch):
+    """Un pedido que no se anotó (sin el permiso) no cuenta como anotado: el error sale igual."""
+    _modelo(monkeypatch, _pedir(titulo="Un filtro por marca", que_pide="Filtrar por marca"),
+            _ApiCaida("la API está sobrecargada"))
+    anotados, avisos = _pizarra(monkeypatch)
+    with pytest.raises(_ApiCaida):
+        asyncio.run(precios_ia.responder_consulta("celular", ITEMS, "pedilo", _Base(), PEPE.id, usuario=PEPE))
+    assert anotados == [] and avisos == []
 
 
 # ---------------------------------------------------------------------------
@@ -270,4 +314,29 @@ def test_la_ruta_le_pasa_quien_escribe_y_el_pedido_queda_en_la_pizarra(monkeypat
                 PizarraEscuadron.pedido_por_id.in_((sole.id, pepe.id))))).scalars().all()
         assert [(f.pedido_por_id, f.agente, f.pantalla, f.titulo) for f in filas] == [
             (sole.id, "valentina", "/precios", f"Filtro por marca {sole.id}")]
+    correr(prueba)
+
+
+@_con_base
+def test_la_ruta_si_el_modelo_falla_despues_de_anotarlo_contesta_que_quedo_y_queda_uno_solo(monkeypatch):
+    """Revisión del 21/12/2026: antes la ruta hacía commit del pedido y devolvía 502; la persona repetía «sí,
+    pedilo» y quedaba anotado dos veces. Ahora contesta que quedó anotado y la conversación guarda esa respuesta."""
+    from app.models.soporte import ConversacionDePrecios
+    from app.services.soporte_cadenas import ROL_PERSONA, ROL_VALENTINA
+
+    async def prueba(d):
+        sole = await _persona(d, "Sole Caida", permisos=("ai.precios", "escuadron.pedir"))
+        _modelo(monkeypatch, _pedir(titulo=f"Filtro por marca {sole.id}", que_pide="Filtrar por marca"),
+                _ApiCaida("la API está sobrecargada"))
+        cuerpo = {"termino": "celular", "items": ITEMS, "mensaje": "sí, pedilo"}
+        r = await Cliente(d.http, sole).post("/precios/ia/consultar", json=cuerpo)
+        assert r.status_code == 200, r.text
+        assert r.json()["respuesta"].startswith(agentes.ANOTADO)
+        async with d.Sesion() as s:
+            filas = (await s.execute(select(PizarraEscuadron).where(
+                PizarraEscuadron.pedido_por_id == sole.id))).scalars().all()
+            conv = await s.get(ConversacionDePrecios, r.json()["conversacion_id"])
+        assert len(filas) == 1 and r.json()["respuesta"].startswith(f"{agentes.ANOTADO}{filas[0].id}:")
+        assert [(m["rol"], m["texto"]) for m in conv.mensajes] == [
+            (ROL_PERSONA, "sí, pedilo"), (ROL_VALENTINA, r.json()["respuesta"])]
     correr(prueba)

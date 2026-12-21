@@ -571,36 +571,47 @@ async def responder_consulta(termino: str, items: list[dict], mensaje: str, db=N
     # Un pedido trae título y detalle: con la herramienta, más lugar para escribirlo entero.
     max_tokens = 900 if puede_pedir else 500
 
-    for _ in range(_MAX_TOOL_ITERATIONS):
-        response = await client.messages.create(
-            model=settings.MODELO_IA, max_tokens=max_tokens, system=system,
-            tools=herramientas_de_consulta(usuario), messages=messages,
-        )
-        usage_items.append({
-            "provider": "anthropic", "model": settings.MODELO_IA,
-            "input_tokens": response.usage.input_tokens, "output_tokens": response.usage.output_tokens,
-        })
-        await _log_uso(db, user_id, _ASK_CLAUDE_META, response.usage.input_tokens, response.usage.output_tokens)
+    try:
+        for _ in range(_MAX_TOOL_ITERATIONS):
+            response = await client.messages.create(
+                model=settings.MODELO_IA, max_tokens=max_tokens, system=system,
+                tools=herramientas_de_consulta(usuario), messages=messages,
+            )
+            usage_items.append({
+                "provider": "anthropic", "model": settings.MODELO_IA,
+                "input_tokens": response.usage.input_tokens, "output_tokens": response.usage.output_tokens,
+            })
+            await _log_uso(db, user_id, _ASK_CLAUDE_META, response.usage.input_tokens, response.usage.output_tokens)
 
-        messages.append({"role": "assistant", "content": response.content})
+            messages.append({"role": "assistant", "content": response.content})
 
-        if response.stop_reason != "tool_use":
-            contenido_final = next((b.text for b in response.content if b.type == "text"), "")
-            break
+            if response.stop_reason != "tool_use":
+                contenido_final = next((b.text for b in response.content if b.type == "text"), "")
+                break
 
-        tool_results = []
-        for block in response.content:
-            if block.type != "tool_use":
-                continue
-            if block.name == agentes.HERRAMIENTA_PEDIR_CAMBIO["name"]:
-                # agentes.pedir_cambio vuelve a mirar el permiso: sin él no anota nada.
-                resultado = await agentes.pedir_cambio(db, "valentina", usuario, block.input or {}, PANTALLA)
-                if resultado.startswith(agentes.ANOTADO):
-                    anotado = resultado
-            else:
-                resultado = await buscar_precios_para_chat(block.input.get("termino", ""), db, user_id, conversacion_id)
-            tool_results.append({"type": "tool_result", "tool_use_id": block.id, "content": resultado})
-        messages.append({"role": "user", "content": tool_results})
+            tool_results = []
+            for block in response.content:
+                if block.type != "tool_use":
+                    continue
+                if block.name == agentes.HERRAMIENTA_PEDIR_CAMBIO["name"]:
+                    # agentes.pedir_cambio vuelve a mirar el permiso: sin él no anota nada.
+                    resultado = await agentes.pedir_cambio(db, "valentina", usuario, block.input or {}, PANTALLA)
+                    if resultado.startswith(agentes.ANOTADO):
+                        anotado = resultado
+                else:
+                    resultado = await buscar_precios_para_chat(block.input.get("termino", ""), db, user_id,
+                                                               conversacion_id)
+                tool_results.append({"type": "tool_result", "tool_use_id": block.id, "content": resultado})
+            messages.append({"role": "user", "content": tool_results})
+    except Exception as exc:
+        if not anotado:
+            raise
+        # El pedido ya quedó en la pizarra (y Ivan, avisado): si después falla el modelo (por ejemplo, la API
+        # sobrecargada), se le dice a la persona que quedó anotado. Si el error saliera de acá, la ruta guardaría
+        # el pedido igual y le mostraría «probá de nuevo», y al repetir «sí, pedilo» quedaría anotado dos veces
+        # (revisión del 21/12/2026).
+        log.warning("precios_ia.responder_consulta: falló el modelo después de anotar el pedido — %s", exc)
+        return {"tipo": "respuesta", "mantener": None, "respuesta": anotado, "usage_items": usage_items}
 
     if contenido_final is None:
         return {
