@@ -250,6 +250,23 @@ def _en_linea(t: str) -> str:
     return t
 
 
+# El logo del Escuadrón arriba de cada mail (Ivan, 21/12/2026: «tenés que ponerle un loguito al cuerpo del mail»):
+# el cuadrado, servido por la plataforma (frontend/public/escuadron/logo-mail.png), así Gmail y Outlook lo muestran
+# sin adjuntarlo. CORREO_LOGO_URL lo cambia; vacía, el mail sale sin logo.
+LOGO_URL = os.environ.get("CORREO_LOGO_URL", "https://core-tienda.vercel.app/escuadron/logo-mail.png").strip()
+
+
+def _encabezado() -> str:
+    """La banda de arriba con el logo, del color de fondo del logo. Vacía sin LOGO_URL."""
+    if not LOGO_URL:
+        return ""
+    return (
+        '<div style="background:#2b1a10;border-radius:12px;padding:14px 0;margin:0 0 18px;text-align:center">'
+        f'<img src="{html.escape(LOGO_URL, quote=True)}" width="120" height="120" alt="Escuadrón Lechuza" '
+        'style="display:inline-block;width:120px;height:120px;border:0;image-rendering:pixelated"></div>'
+    )
+
+
 def a_html(md: str) -> str:
     """Markdown simple (títulos, listas, negrita, imágenes, links) a HTML con estilos en línea."""
     partes, lista = [], None
@@ -281,7 +298,7 @@ def a_html(md: str) -> str:
     cuerpo = "\n".join(partes)
     return (
         '<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:15px;'
-        f'color:#1e293b;max-width:620px;margin:0 auto;padding:8px 4px">{cuerpo}'
+        f'color:#1e293b;max-width:620px;margin:0 auto;padding:8px 4px">{_encabezado()}{cuerpo}'
         '<p style="margin-top:28px;font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:10px">'
         "🦉 Escuadrón Lechuza, el equipo de agentes de Core Tienda. Respondé este mail (a todos) para hablar con nosotros.</p></div>"
     )
