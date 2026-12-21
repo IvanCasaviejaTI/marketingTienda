@@ -223,6 +223,16 @@ Para cada mail de `leer`:
    - Un pedido de cambio de **otra pantalla**: contestá en una línea que lo
      pida respondiendo un mail del Escuadrón o en el chat del agente de esa
      pantalla (abajo a la derecha), donde queda en la pizarra.
+   - **Un hilo en el que también está la casilla del Escuadrón** (por
+     ejemplo, Ivan los sumó y pide un resumen de unos mails): la rutina del
+     Escuadrón también lo lee. Antes de contestar, buscá ese asunto
+     (`CORREO_RESPONDER_A=<tu casilla> python3 $C buscar --archivo
+     $S/buscar.json`, con el asunto escrito en el JSON; skill
+     `correo-del-equipo`, «Cuando te suman a un hilo»): si ya hay un mail
+     `mandado` más nuevo que ese, ya contestó alguien del equipo; no lo
+     repitas, marcalo. Si no, contestá vos como dice esa sección (el
+     resumen de lo hecho y lo que falta, sin datos de clientes), con
+     `--permitidos` y `--privado` como siempre.
    - **La respuesta a un plan** (`pedido_citado` trae el número): el punto 4
      de ese mismo skill. La aprobación la pasás a la pizarra; lo que quiera
      cambiar va resumido, sin datos de clientes. No construís ni planificás
