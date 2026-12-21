@@ -2,7 +2,8 @@
 // Las piezas del tablero de Clientes VIP. Tranqui y legible (la auditoría del
 // 25/11/2026 pidió menos "hecho con IA"): fondo blanco, un solo color para los
 // datos y el texto en grises.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import ReactMarkdown from "react-markdown";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -254,13 +255,26 @@ const PESTANAS = [
   { clave: "canal", nombre: "Canales" }, { clave: "marca_propia", nombre: "Marca propia" },
 ] as const;
 
-export function Dimensiones({ dims, mes = null, cargando = false }: {
+export function Dimensiones({ dims, mes = null, cargando = false, subcategorias }: {
   dims: Record<string, FilaDimension[]>
   /** Un mes elegido (AAAA-MM): lo de ese mes, con los 3 meses hasta él al lado. */
   mes?: string | null; cargando?: boolean
+  /** Carolina (21/12/2026): cada categoría se abre en sus subcategorías y cada una en sus productos. */
+  subcategorias?: (categoria: string) => ReactNode
 }) {
   const [pestana, setPestana] = useState<(typeof PESTANAS)[number]["clave"]>("categoria");
   const [todas, setTodas] = useState(false);
+  const [abierta, setAbierta] = useState<string | null>(null);
+  const abre = !!subcategorias && pestana === "categoria";
+  const nombre = (valor: string) => abre ? (
+    <button type="button" onClick={() => setAbierta(abierta === valor ? null : valor)} aria-expanded={abierta === valor}
+            className="flex items-center gap-1 text-left">
+      {abierta === valor ? <ChevronDown size={13} aria-hidden /> : <ChevronRight size={13} aria-hidden />}{valor}
+    </button>
+  ) : valor;
+  const abiertaDe = (valor: string) => abre && abierta === valor && (
+    <tr><td colSpan={6} className="bg-slate-50/70 px-3 py-2 dark:bg-slate-800/40">{subcategorias!(valor)}</td></tr>
+  );
   const filas = mes ? delMes(dims[pestana] ?? []) : dims[pestana] ?? [];
   const total = filas.reduce((a, f) => a + (mes ? f.venta_mes : f.venta_3m), 0);
   const visibles = todas ? filas : filas.slice(0, 10);
@@ -290,16 +304,17 @@ export function Dimensiones({ dims, mes = null, cargando = false }: {
             </tr>
           </thead>
           <tbody className={`divide-y divide-slate-100 dark:divide-slate-800 ${cargando ? "opacity-60" : ""}`}>
-            {visibles.map((f) => (
+            {visibles.map((f) => [
               <tr key={f.valor}>
-                <td className="py-2 pr-3 text-slate-800 dark:text-slate-200">{f.valor}</td>
+                <td className="py-2 pr-3 text-slate-800 dark:text-slate-200">{nombre(f.valor)}</td>
                 <td className="py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(f.venta_mes)}</td>
                 <td className="py-2 text-right tabular-nums text-slate-500 hidden sm:table-cell">{total ? `${numero((100 * f.venta_mes) / total, 1)}%` : "—"}</td>
                 <td className="py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">{numero(f.clientes_mes)}</td>
                 <td className="py-2 text-right tabular-nums text-slate-500 hidden md:table-cell">{plata(f.venta_3m)}</td>
                 <td className="py-2 text-right hidden md:table-cell"><Cambio v={f.contra_3m_antes} /></td>
-              </tr>
-            ))}
+              </tr>,
+              <Fragment key={`${f.valor}-sub`}>{abiertaDe(f.valor)}</Fragment>,
+            ])}
             {!cargando && !filas.length && (
               <tr><td colSpan={6} className="py-6 text-center text-slate-500">Sin datos de {mesLargo(mes)} para esto.</td></tr>
             )}
@@ -339,16 +354,17 @@ export function Dimensiones({ dims, mes = null, cargando = false }: {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-            {visibles.map((f) => (
+            {visibles.map((f) => [
               <tr key={f.valor}>
-                <td className="py-2 pr-3 text-slate-800 dark:text-slate-200">{f.valor}</td>
+                <td className="py-2 pr-3 text-slate-800 dark:text-slate-200">{nombre(f.valor)}</td>
                 <td className="py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(f.venta_3m)}</td>
                 <td className="py-2 text-right tabular-nums text-slate-500 hidden sm:table-cell">{total ? `${numero((100 * f.venta_3m) / total, 1)}%` : "—"}</td>
                 <td className="py-2 text-right"><Cambio v={f.contra_3m_antes} /></td>
                 <td className="py-2 text-right hidden md:table-cell"><Cambio v={f.contra_anio_anterior} /></td>
                 <td className="py-2 text-right tabular-nums text-slate-500 hidden md:table-cell">{f.margen_3m === null ? "—" : `${numero(f.margen_3m, 1)}%`}</td>
-              </tr>
-            ))}
+              </tr>,
+              <Fragment key={`${f.valor}-sub`}>{abiertaDe(f.valor)}</Fragment>,
+            ])}
           </tbody>
         </table>
         {filas.length > 10 && (

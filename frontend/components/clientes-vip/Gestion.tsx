@@ -730,9 +730,17 @@ export function EventosComerciales({ e }: { e: Eventos }) {
   );
 }
 
-export function QueLoExplica({ g }: { g: Gestion }) {
+export function QueLoExplica({ g, etapa2, porTipo }: {
+  g: Gestion
+  /** La etapa 2 (productos y subcategorías, components/clientes-vip/Explicacion.tsx): la cascada, los artículos, el
+   *  LMDI por categoría y los nuevos y dejados. */
+  etapa2?: ReactNode
+  /** La pestaña «Por lo que compran» de la venta por tipo de cliente (también de la etapa 2). */
+  porTipo?: ReactNode
+}) {
   const d = g.descomposicion;
   const conVariacion = g.segmentos.filter((s) => s.diferencia !== null);
+  const [pestanaTipo, setPestanaTipo] = useState<"estado" | "compran">("estado");
   return (
     <Seccion id="que-lo-explica" titulo="¿Qué lo explica?" frase={fraseQueLoExplica(g)}>
       <div className="grid gap-4 lg:grid-cols-2">
@@ -787,10 +795,19 @@ export function QueLoExplica({ g }: { g: Gestion }) {
 
         {g.margen_por_categoria !== undefined && <MargenPorCategoria g={g} />}
 
-        <Tarjeta titulo="Venta por estado del cliente (hoy)"
-                 sub="Cada cliente con su estado de hoy (las reglas, en Definiciones). El estado sale de cómo viene comprando cada uno: muestra quién bajó, no por qué. Diferencia contra el mismo mes del año anterior, en pesos y en puntos."
-                 pie={<span><AcaVaEnLinea />los tipos de cliente por lo que compran (frescos, rotisería, almacén y limpieza, electro, mixto): llegan con el detalle de productos y subcategorías que ya se carga.</span>}>
-          {conVariacion.length ? (
+        <Tarjeta titulo="Venta por tipo de cliente"
+                 sub={pestanaTipo === "estado"
+                   ? "Cada cliente con su estado de hoy (las reglas, en Definiciones). El estado sale de cómo viene comprando cada uno: muestra quién bajó, no por qué. Diferencia contra el mismo mes del año anterior, en pesos y en puntos."
+                   : "Cada cliente según en qué gasta: frescos, rotisería, almacén y limpieza, electro y no alimentos, o mixto. Los mismos clientes, agrupados por su tipo de este mes."}>
+          {porTipo && (
+            <div className="mb-3 inline-flex gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800" role="tablist" aria-label="Venta por tipo de cliente">
+              {([["estado", "Por estado"], ["compran", "Por lo que compran"]] as const).map(([k, n]) => (
+                <button key={k} type="button" role="tab" aria-selected={pestanaTipo === k} onClick={() => setPestanaTipo(k)}
+                        className={`rounded-md px-2.5 py-1 text-xs ${pestanaTipo === k ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100" : "text-slate-600 dark:text-slate-300"}`}>{n}</button>
+              ))}
+            </div>
+          )}
+          {porTipo && pestanaTipo === "compran" ? porTipo : conVariacion.length ? (
             <BarrasDeVariacion etiqueta="La diferencia de venta por estado del cliente" grupos={[{
               filas: conVariacion.map((s) => ({
                 clave: s.segmento, nombre: s.segmento, valor: s.diferencia ?? 0, texto: plataConSigno(s.diferencia),
@@ -811,12 +828,7 @@ export function QueLoExplica({ g }: { g: Gestion }) {
                  quien="la carga del archivo del mes" />
         )}
 
-        <AcaVa titulo="Qué productos y promociones explican la variación"
-               falta="para separar el efecto de las promociones, la marca de promoción en cada línea del ticket"
-               quien="inteligencia comercial"
-               cuando="Los artículos y subcategorías que más sumaron y restaron llegan con el detalle de productos que ya se carga.">
-          Los artículos que más sumaron y restaron, los que empezaron y dejaron de comprarse, y cuánto de la variación es efecto de una promo.
-        </AcaVa>
+        {etapa2}
       </div>
     </Seccion>
   );
@@ -876,8 +888,10 @@ function accionPorEstado(segmento: string): string {
   return "Un beneficio en lo que más compra.";
 }
 
-export function QueHacemos({ g, informe, prediccion, onAbrirCliente }: {
+export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2 }: {
   g: Gestion
+  /** La etapa 2: lo que casi todos los VIP compran todos los meses y las categorías dejadas y descubiertas. */
+  etapa2?: ReactNode
   informe: { mes: string; analisis: string } | null
   prediccion: { suya: Prediccion | null; rapida: Prediccion | null }
   onAbrirCliente: (id: number) => void
@@ -993,6 +1007,8 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente }: {
         </Tarjeta>
 
         <GruposParaAccionar g={g} />
+
+        {etapa2}
 
         <Tarjeta className="lg:col-span-2" titulo="Oportunidades de crecimiento y recuperación" estimacion
                  sub="Con lo que hay hoy: lo que Valentina ve que cada cliente podría sumar y lo que bajaron los que compran menos.">
@@ -1152,10 +1168,10 @@ function GruposParaAccionar({ g }: { g: Gestion }) {
       {error && <p className="mt-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
       <div className={`mt-4 space-y-2 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
         {dejaron.some((x) => !x.falta) && (
-          <p><strong className="font-semibold text-slate-700 dark:text-slate-200">Dejaron una categoría:</strong> {dejaron.find((x) => !x.falta)?.regla}</p>
+          <p><strong className="font-semibold text-slate-700 dark:text-slate-200">Dejaron una categoría (según Valentina):</strong> {dejaron.find((x) => !x.falta)?.regla}</p>
         )}
         {descubrieron.some((x) => !x.falta) && (
-          <p><strong className="font-semibold text-slate-700 dark:text-slate-200">Descubrieron una categoría:</strong> {descubrieron.find((x) => !x.falta)?.regla}</p>
+          <p><strong className="font-semibold text-slate-700 dark:text-slate-200">Descubrieron una categoría (según Valentina):</strong> {descubrieron.find((x) => !x.falta)?.regla}</p>
         )}
         <p>
           Cada lista trae el id de cliente, el grupo y la columna «control»: 1 para los que no reciben la acción (más o menos la mitad: cada cliente cae siempre del mismo lado, por un sorteo fijo con su número), 0 para el resto.

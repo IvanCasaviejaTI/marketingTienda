@@ -22,6 +22,10 @@ import type {
 } from "@/lib/clientes-vip/resumen";
 import type { ParteDetalle } from "@/lib/clientes-vip/detalle";
 import type { Gestion as GestionVip } from "@/lib/clientes-vip/gestion";
+import type {
+  Articulos as ArticulosVip, DondeProductos as DondeProductosVip, EstadoDeLaExplicacion as EstadoExplicacionVip,
+  Explicacion as ExplicacionVip, ExplicacionEnCamino as ExplicacionEnCaminoVip,
+} from "@/lib/clientes-vip/explicacion";
 import type { SolicitudPackaging, SolicitudPackagingInput, UsuarioAsignablePackaging } from "@/lib/packaging";
 import type { SurtidoEnLaZona, Zona } from "@/lib/precios/canasta";
 import type { PaginaDeRelaciones, PedidoDePagina } from "@/lib/precios/paginas";
@@ -3395,6 +3399,20 @@ export const clientesVipApi = {
   /** El informe del mes para la gerencia (Emilia y Carolina, 20/12/2026). Sin mes, el último cargado. */
   gestion: (mes?: string | null) =>
     api.get<GestionVip>("/clientes-vip/gestion", { params: mes ? { mes } : undefined, timeout: 60_000 }),
+  /** La etapa 2 del mes (productos y subcategorías, 21/12/2026): ya armada en el servidor; si todavía se arma,
+   *  dice en qué está. */
+  explicacion: (mes: string) =>
+    api.get<ExplicacionVip | ExplicacionEnCaminoVip>("/clientes-vip/gestion/explicacion", { params: { mes }, timeout: 60_000 }),
+  explicacionEstado: () => api.get<EstadoExplicacionVip>("/clientes-vip/gestion/explicacion/estado", { timeout: 30_000 }),
+  /** Volver a armar todos los meses (quien carga). */
+  rearmar: () => api.post<{ corrida: number; estado: string }>("/clientes-vip/gestion/explicacion/rearmar", {}, { timeout: 30_000 }),
+  /** Bajar a artículo: los 15 que más sumaron y los 15 que más restaron de una subcategoría o una categoría. */
+  articulos: (p: { mes: string; contra: string; categoria: string; subcategoria?: string | null }) =>
+    api.get<ArticulosVip>("/clientes-vip/gestion/articulos", {
+      params: p.subcategoria ? p : { mes: p.mes, contra: p.contra, categoria: p.categoria }, timeout: 30_000 }),
+  /** «Dónde compraron», de subcategoría a producto (Carolina). */
+  donde: (p: { mes: string; categoria: string; subcategoria: string }) =>
+    api.get<DondeProductosVip>("/clientes-vip/gestion/donde", { params: p, timeout: 30_000 }),
   /** La lista de un grupo para accionar (CSV para Salesforce, con la columna de control). */
   grupo: (clave: string, mes?: string | null) =>
     fetchConSesion(`/clientes-vip/gestion/grupo?${new URLSearchParams(mes ? { clave, mes } : { clave })}`, { cache: "no-store" }),

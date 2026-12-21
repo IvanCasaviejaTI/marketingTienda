@@ -11,6 +11,11 @@
 // de cada cliente, el informe completo de Valentina, las definiciones y la
 // calidad de los datos, que además avisa arriba de todo). Los números del
 // informe: /clientes-vip/gestion (backend/app/services/clientes_vip_gestion.py).
+//
+// Desde el 21/12/2026, la etapa 2 (productos y subcategorías): se pide a la vez,
+// ya armada por el servidor (/clientes-vip/gestion/explicacion), y se reparte en
+// «¿Qué lo explica?», «¿Qué podemos hacer?» y el Detalle. Mientras se arma, lo
+// de la etapa 1 se ve igual y arriba se avisa. Ver components/clientes-vip/Explicacion.tsx.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Download, FileUp, Loader2, Lock, Star } from "lucide-react";
@@ -33,6 +38,10 @@ import {
   AcaVa, BandaDeCalidad, ComoNosFue, Desplegable, Estimacion, Glosario, PanelDeCalidad, QueHacemos, QueLoExplica, Resumen,
   Seccion, SucursalPrincipal, TablaDeExpuestos, TodasLasSucursales,
 } from "@/components/clientes-vip/Gestion";
+import {
+  AvisoDeLaExplicacion, BloquesQueHacemos, BloquesQueLoExplica, CalidadEtapa2, DefinicionesEtapa2, MicrosegmentosPorTipo,
+  SubcategoriasDeDonde, TiposPorLoQueCompran, useExplicacion,
+} from "@/components/clientes-vip/Explicacion";
 
 // Un solo nombre para cada parte (en la barra, en el Resumen y en la sección).
 const PARTES = [
@@ -113,6 +122,9 @@ export default function ClientesVipPage() {
     setAbiertos((antes) => new Set(antes).add(id));
     setTimeout(() => (hasta?.() ?? document.getElementById(id))?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
   }, []);
+
+  // La etapa 2 (productos y subcategorías) del mes que se mira: el elegido o el último cargado.
+  const exp = useExplicacion(ve ? (mes ?? tablero?.ultimo_mes ?? ok?.g.ultimo_mes ?? null) : null, version);
 
   if (user && !ve) {
     return (
@@ -242,6 +254,7 @@ export default function ClientesVipPage() {
         <>
           {/* Solo la del mes que se mira: mientras llega otro, sus avisos se leerían como de ese. */}
           {g && viendo && <BandaDeCalidad g={g} onVer={tablero ? () => abrir("detalle-calidad") : undefined} />}
+          {g && viendo && <AvisoDeLaExplicacion v={exp} />}
 
           {g && (
             <nav aria-label="Partes del informe"
@@ -269,8 +282,9 @@ export default function ClientesVipPage() {
                 <Resumen g={g} />
                 <ComoNosFue g={g} onVerSucursales={tablero ? () => abrir("detalle-sucursales") : undefined}
                             esperada={prediccion.suya?.venta ? prediccion.suya : prediccion.rapida} />
-                <QueLoExplica g={g} />
-                <QueHacemos g={g} informe={informe} prediccion={prediccion} onAbrirCliente={setFicha} />
+                <QueLoExplica g={g} etapa2={<BloquesQueLoExplica v={exp} />} porTipo={<TiposPorLoQueCompran v={exp} />} />
+                <QueHacemos g={g} informe={informe} prediccion={prediccion} onAbrirCliente={setFicha}
+                            etapa2={<BloquesQueHacemos v={exp} />} />
               </div>
             )}
 
@@ -287,7 +301,8 @@ export default function ClientesVipPage() {
                                resumen={mes ? `en ${mesLargo(mes)}` : "los últimos 3 meses contra los 3 de antes y el año anterior"}
                                abierto={abiertos.has("detalle-donde")} onCambio={cambiar("detalle-donde")}>
                     <Dimensiones dims={mes && delMes?.mes === mes ? delMes.dimensiones : tablero.dimensiones} mes={mes}
-                                 cargando={!!mes && delMes?.mes !== mes} />
+                                 cargando={!!mes && delMes?.mes !== mes}
+                                 subcategorias={(categoria) => <SubcategoriasDeDonde v={exp} categoria={categoria} />} />
                   </Desplegable>
 
                   <Desplegable id="detalle-indicadores" titulo="Indicadores del mes" resumen="contra el mes anterior y el año anterior"
@@ -303,6 +318,7 @@ export default function ClientesVipPage() {
                       <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">El estado de hoy de cada cliente y cómo vienen sus últimos 3 meses contra los 3 de antes. Tocá uno para ver sus clientes.</p>
                     </div>
                     <div className={`${CAJA} p-5`}>{g ? <SucursalPrincipal g={g} /> : sinInforme}</div>
+                    <div className={`${CAJA} p-5`}><MicrosegmentosPorTipo v={exp} /></div>
                     <AcaVa titulo="Edad y sexo, y el filtro de todo el informe" falta="el sexo y la fecha de nacimiento de cada cliente"
                            quien="el CRM (Loyalty)"
                            cuando="Con eso llegan el perfil por edad y sexo, el filtro de todo el informe (sexo, edad, sucursal principal, canal, estado, nivel de gasto y tipo de cliente) y comparar dos grupos lado a lado." />
@@ -336,12 +352,14 @@ export default function ClientesVipPage() {
                   <Desplegable id="detalle-definiciones" titulo="Definiciones" resumen="qué quiere decir cada cosa y cada regla"
                                abierto={abiertos.has("detalle-definiciones")} onCambio={cambiar("detalle-definiciones")}>
                     <div className={`${CAJA} p-5`}>{g ? <Glosario g={g} /> : sinInforme}</div>
+                    {exp.informe && <div className={`${CAJA} p-5`}><DefinicionesEtapa2 v={exp} /></div>}
                   </Desplegable>
 
                   <Desplegable id="detalle-calidad" titulo="Calidad de los datos"
                                resumen={g ? (g.calidad.avisos.length ? `${g.calidad.avisos.length} ${g.calidad.avisos.length === 1 ? "aviso" : "avisos"}` : "sin avisos") : "las cargas"}
                                abierto={abiertos.has("detalle-calidad")} onCambio={cambiar("detalle-calidad")}>
                     <div className={`${CAJA} p-5`}>{g ? <PanelDeCalidad g={g} informe={informe} /> : sinInforme}</div>
+                    <div className={`${CAJA} p-5`}><CalidadEtapa2 v={exp} puedeRearmar={carga} /></div>
                     <Cargas cargas={tablero.cargas} />
                   </Desplegable>
                 </div>
