@@ -165,6 +165,17 @@ export function hayDecisionPendiente(cosas: ReadonlyArray<Pick<ParaQueSigue, 'de
   return (cosas ?? []).some(c => !!c.decision && !!c.decision_pendiente)
 }
 
+/**
+ * El pedido del aviso (/escuadron?pedido=N) al que hay que llevar la pantalla: una sola vez, cuando la pizarra carga.
+ * Mientras hay una decisión sin hacer la pizarra se vuelve a leer cada 30 segundos, y antes cada lectura volvía a
+ * llevar la pantalla a esa tarjeta: Ivan decidía, seguía leyendo más abajo y lo subía de nuevo (la revisión del
+ * 21/12/2026). null si no hay que mover nada. Pura.
+ */
+export function pedidoParaMostrar(pedido: number | null | undefined, cargada: boolean, yaMostrado: number | null): number | null {
+  if (!pedido || !cargada || yaMostrado === pedido) return null
+  return pedido
+}
+
 /** Qué muestra la caja «Tu decisión» de una tarjeta: confirmar lo que eligió, lo que ya decidió o los tres botones. */
 export type CajaDeDecision = 'confirmar' | 'decidida' | 'botones'
 
