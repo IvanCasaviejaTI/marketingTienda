@@ -1,0 +1,1017 @@
+"use client";
+// La etapa 2 del informe de Clientes VIP (Emilia y Carolina, Fidelidad de Clientes, 21/12/2026): los productos y
+// las subcategorías. Qué categoría, subcategoría y artículo sumó o restó; clientes, visitas y gasto por categoría;
+// los artículos nuevos y dejados; lo que casi todos los VIP compran todos los meses; el tipo de cliente por lo que
+// compra; las categorías que dejaron y descubrieron; y en «Dónde compran», bajar a subcategoría y a producto.
+//
+// Lo arma un trabajo aparte en el servidor después de cada carga (unos minutos) y la pantalla lo pide ya armado
+// (backend/app/services/vip_resumenes/). Mientras se arma, lo dice. Cada bloque dice de dónde sale cada número
+// («Mismos clientes», «Todos los VIP del archivo», «Compras (tickets), no clientes») y lo estimado lleva la
+// etiqueta «Estimación». Sin promociones (Emilia, 21/12/2026). Lo puro y probado: lib/clientes-vip/explicacion.ts.
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
+import { clientesVipApi } from "@/lib/api";
+import { extractErrorDetail } from "@/lib/errors";
+import {
+  avisoDelMes, calculadoEl, cascadaPorCategoria, cascadaPorSubcategoria, categoriaPorNombre, contraPorDefecto, disponible,
+  esInforme, filas, fraseDeLaExplicacion, fraseDeLosEfectos, hayQueEsperar, motivo, nombreDeCategoria, nombreDeSubcategoria,
+  textoPorDia, type Articulos, type BarraDeCascada, type Comparacion, type Contra, type DondeProductos, type EstadoDeLaExplicacion,
+  type Explicacion, type ExplicacionEnCamino,
+} from "@/lib/clientes-vip/explicacion";
+import { plataConSigno, porcentaje, puntos } from "@/lib/clientes-vip/gestion";
+import { mesCorto, mesLargo, numero, plata } from "@/lib/clientes-vip/tipos";
+import { AcaVaEnLinea, BarrasDeVariacion, Estimacion, Tarjeta } from "./Gestion";
+
+const NOTA = "text-slate-500 dark:text-slate-400";
+const SUMA = "bg-[#2a78d6] dark:bg-[#3987e5]";
+const RESTA = "bg-[#e34948] dark:bg-[#e66767]";
+const PUNTA = "bg-slate-300 dark:bg-slate-600";
+const MEDIO = "bg-slate-400/70 dark:bg-slate-500/70";
+const ESPERA_MS = 20_000;
+
+// ---------------------------------------------------------------------------
+// Pedirla al servidor (y esperar mientras se arma)
+// ---------------------------------------------------------------------------
+
+export type VistaDeLaExplicacion = {
+  mes: string | null
+  informe: Explicacion | null
+  enCamino: ExplicacionEnCamino | null
+  estado: EstadoDeLaExplicacion | null
+  error: string | null
+  cargando: boolean
+  recargar: () => void
+}
+
+/** La etapa 2 del mes `mes`. Si todavía se arma, mira el estado cada 20 segundos y la vuelve a pedir cuando está. */
+export function useExplicacion(mes: string | null, version: number): VistaDeLaExplicacion {
+  const [x, setX] = useState<{ mes: string; dato: Explicacion | ExplicacionEnCamino } | null>(null);
+  const [estado, setEstado] = useState<EstadoDeLaExplicacion | null>(null);
+  const [error, setError] = useState<{ mes: string; texto: string } | null>(null);
+  const [vuelta, setVuelta] = useState(0);
+  const recargar = useCallback(() => setVuelta((v) => v + 1), []);
+
+  useEffect(() => {
+    if (!mes) return;
+    let vigente = true;
+    clientesVipApi.explicacion(mes)
+      .then(({ data }) => { if (vigente) { setX({ mes, dato: data }); setError(null); } })
+      .catch((e) => { if (vigente) setError({ mes, texto: extractErrorDetail(e, "No se pudieron traer los productos y las subcategorías.") }); });
+    clientesVipApi.explicacionEstado().then(({ data }) => { if (vigente) setEstado(data); }).catch(() => undefined);
+    return () => { vigente = false; };
+  }, [mes, version, vuelta]);
+
+  const dato = x && x.mes === mes ? x.dato : null;
+  const esperar = hayQueEsperar(dato, estado);
+  useEffect(() => {
+    if (!mes || !esperar) return;
+    const t = setTimeout(() => {
+      clientesVipApi.explicacionEstado().then(({ data }) => {
+        // Se vuelve a pedir el mes cuando llegó (o llegó su versión nueva), o cuando dejó de armarse sin llegar
+        // (falló): así se ve el mensaje nuevo. Si no, se sigue mirando.
+        const llego = data.listos.includes(mes) && (!esInforme(dato) || !!estado?.desactualizados.includes(mes));
+        const termino = !esInforme(dato) && !hayQueEsperar(dato, data);
+        if (llego || termino) setVuelta((v) => v + 1);
+        setEstado(data);
+      }).catch(() => setVuelta((v) => v + 1));
+    }, ESPERA_MS);
+    return () => clearTimeout(t);
+  }, [mes, esperar, estado, dato]);
+
+  return {
+    mes, informe: esInforme(dato) ? dato : null, enCamino: dato && !esInforme(dato) ? dato : null, estado,
+    error: error && error.mes === mes ? error.texto : null, cargando: !!mes && !dato && !error, recargar,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Las piezas
+// ---------------------------------------------------------------------------
+
+/** De dónde sale el número: «Mismos clientes», «Todos los VIP del archivo», «Compras (tickets), no clientes». */
+export function Rotulo({ texto }: { texto: string }) {
+  return (
+    <span className="inline-flex shrink-0 items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+      {texto}
+    </span>
+  );
+}
+
+function Rotulos({ textos, estimacion = false }: { textos: string[]; estimacion?: boolean }) {
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      {textos.map((t) => <Rotulo key={t} texto={t} />)}
+      {estimacion && <Estimacion />}
+    </span>
+  );
+}
+
+function SinDatos({ children }: { children: ReactNode }) {
+  return <p className="text-sm text-slate-500 dark:text-slate-400">{children}</p>;
+}
+
+/** El aviso de arriba: se está armando, se está recalculando o falló. */
+export function AvisoDeLaExplicacion({ v }: { v: VistaDeLaExplicacion }) {
+  if (!v.mes) return null;
+  const texto = v.error ? `${v.error} Lo de la etapa 1 de arriba ya está.` : avisoDelMes(v.mes, v.informe ?? v.enCamino, v.estado);
+  if (!texto) return null;
+  const armando = v.enCamino && ["armandose", "esperando_turno", "pendiente"].includes(v.enCamino.estado);
+  return (
+    <div role="status" className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50/70 px-4 py-2.5 text-sm text-slate-700 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-slate-200">
+      {armando ? <Loader2 size={16} className="mt-0.5 shrink-0 animate-spin text-amber-600" aria-hidden /> : <TriangleAlert size={16} className="mt-0.5 shrink-0 text-amber-600" aria-hidden />}
+      <span>{texto}</span>
+    </div>
+  );
+}
+
+function EnCamino({ v, titulo }: { v: VistaDeLaExplicacion; titulo: string }) {
+  return (
+    <Tarjeta titulo={titulo} className="lg:col-span-2">
+      {v.cargando ? (
+        <p className={`flex items-center gap-2 text-sm ${NOTA}`}><Loader2 size={14} className="animate-spin" aria-hidden /> Trayendo los productos y las subcategorías…</p>
+      ) : (
+        <SinDatos>{v.error ?? v.enCamino?.mensaje ?? "Todavía no está."}</SinDatos>
+      )}
+    </Tarjeta>
+  );
+}
+
+/** «Contra el año anterior | Contra el mes anterior»: vale para todos los bloques. */
+function ElegirContra({ inf, contra, onCambio }: { inf: Explicacion; contra: Contra; onCambio: (c: Contra) => void }) {
+  const opciones: [Contra, string][] = [["anio_anterior", "Contra el año anterior"], ["mes_anterior", "Contra el mes anterior"]];
+  return (
+    <div className="inline-flex gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800" role="tablist" aria-label="Contra qué se compara">
+      {opciones.map(([c, nombre]) => {
+        const comp = inf.comparaciones[c];
+        return (
+          <button key={c} type="button" role="tab" aria-selected={contra === c} disabled={!disponible(comp)}
+                  title={disponible(comp) ? undefined : motivo(comp)}
+                  onClick={() => onCambio(c)}
+                  className={`rounded-md px-2.5 py-1 text-xs disabled:opacity-40 ${contra === c ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100" : "text-slate-600 dark:text-slate-300"}`}>
+            {nombre}{disponible(comp) ? ` (${mesCorto(comp.mes)})` : ""}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Una línea chica con la serie de los últimos meses (los meses sin datos, cortados). */
+function Serie({ valores, etiqueta }: { valores: (number | null)[]; etiqueta: string }) {
+  const nums = valores.filter((x): x is number => x !== null);
+  if (nums.length < 2) return <span className={`text-xs ${NOTA}`}>—</span>;
+  const max = Math.max(...nums), min = Math.min(...nums);
+  const w = 84, h = 22;
+  const x = (i: number) => (i / (valores.length - 1)) * w;
+  const y = (v: number) => (max === min ? h / 2 : h - 2 - ((v - min) / (max - min)) * (h - 4));
+  const tramos: string[] = [];
+  let actual = "";
+  valores.forEach((v, i) => {
+    if (v === null) { if (actual) tramos.push(actual); actual = ""; return; }
+    actual += `${actual ? " L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+  });
+  if (actual) tramos.push(actual);
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${etiqueta}: de ${numero(nums[0])} a ${numero(nums[nums.length - 1])}`} className="overflow-visible">
+      {tramos.map((d, i) => <path key={i} d={d} fill="none" strokeWidth={1.5} className="stroke-[#2a78d6] dark:stroke-[#3987e5]" />)}
+    </svg>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// La cascada
+// ---------------------------------------------------------------------------
+
+function Cascada({ barras, etiqueta, onBajar }: {
+  barras: BarraDeCascada[]; etiqueta: string; onBajar?: (b: BarraDeCascada) => void
+}) {
+  const valores = barras.flatMap((b) => (b.tipo === "inicio" || b.tipo === "fin" ? [b.valor] : [b.desde, b.hasta]));
+  let lo = Math.min(...valores), hi = Math.max(...valores);
+  const margen = (hi - lo) * 0.1 || Math.abs(hi) * 0.02 || 1;
+  lo = Math.max(Math.min(0, lo), lo - margen);
+  hi = hi + margen / 2;
+  const pos = (v: number) => (100 * (v - lo)) / (hi - lo || 1);
+  return (
+    <div className="space-y-1.5" role="list" aria-label={etiqueta}>
+      {barras.map((b) => {
+        const punta = b.tipo === "inicio" || b.tipo === "fin";
+        const a = punta ? lo : Math.min(b.desde, b.hasta), z = punta ? b.valor : Math.max(b.desde, b.hasta);
+        const color = punta ? PUNTA : b.tipo === "aporte" ? (b.valor < 0 ? RESTA : SUMA) : MEDIO;
+        const baja = onBajar && b.indice !== undefined && b.tipo === "aporte";
+        const texto = punta ? plata(b.valor) : plataConSigno(b.valor);
+        const contenido = (
+          <>
+            <span className={`flex min-w-0 items-center gap-1 leading-snug ${punta ? "font-medium text-slate-900 dark:text-slate-100" : "text-slate-700 dark:text-slate-200"}`}>
+              {baja && <ChevronRight size={13} className="shrink-0 text-slate-400" aria-hidden />}
+              <span className="line-clamp-2 break-words sm:line-clamp-1">{b.nombre}</span>
+            </span>
+            <span className="relative block h-3.5">
+              <span aria-hidden className={`absolute inset-y-0 rounded-sm ${color}`}
+                    style={{ left: `${pos(a)}%`, width: `${Math.max(pos(z) - pos(a), Math.abs(b.valor) > 0 ? 0.6 : 0)}%` }} />
+            </span>
+            <span className="whitespace-nowrap text-right tabular-nums text-slate-700 dark:text-slate-200">
+              {texto}
+              {b.puntos !== undefined && b.puntos !== null && <span className={`block text-[11px] ${NOTA}`}>{puntos(b.puntos, 2)}</span>}
+            </span>
+          </>
+        );
+        const clases = "grid w-full grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-md text-left text-sm sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto]";
+        const ayuda = `${b.nombre}: ${texto}${b.puntos !== undefined && b.puntos !== null ? ` (${puntos(b.puntos, 2)})` : ""}`;
+        return baja ? (
+          <button key={b.clave} type="button" role="listitem" onClick={() => onBajar!(b)} title={`${ayuda}. Tocá para ver de qué está hecho.`}
+                  aria-label={`${ayuda}. Ver de qué está hecho`}
+                  className={`${clases} hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2a78d6] dark:hover:bg-slate-800/60`}>
+            {contenido}
+          </button>
+        ) : (
+          <div key={b.clave} role="listitem" title={ayuda} aria-label={ayuda} className={clases}>{contenido}</div>
+        );
+      })}
+      {lo > 0 && <p className={`pt-1 text-[11px] ${NOTA}`}>Las barras no arrancan en cero: así se ve lo que movió cada una.</p>}
+    </div>
+  );
+}
+
+type Ruta = { cat?: number; sub?: number; todaLaCategoria?: boolean }
+
+function Migas({ inf, ruta, onIr }: { inf: Explicacion; ruta: Ruta; onIr: (r: Ruta) => void }) {
+  const partes: { nombre: string; r: Ruta }[] = [{ nombre: "Total", r: {} }];
+  if (ruta.cat !== undefined) partes.push({ nombre: nombreDeCategoria(inf, ruta.cat), r: { cat: ruta.cat } });
+  if (ruta.sub !== undefined) partes.push({ nombre: nombreDeSubcategoria(inf, ruta.sub), r: ruta });
+  if (ruta.todaLaCategoria) partes.push({ nombre: "Artículos", r: ruta });
+  return (
+    <nav aria-label="Dónde estás" className="flex flex-wrap items-center gap-1 text-xs">
+      {partes.map((p, i) => (
+        <span key={i} className="flex items-center gap-1">
+          {i > 0 && <span className={NOTA}>›</span>}
+          {i < partes.length - 1 ? (
+            <button type="button" onClick={() => onIr(p.r)} className="text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">{p.nombre}</button>
+          ) : (
+            <span className="font-medium text-slate-800 dark:text-slate-100">{p.nombre}</span>
+          )}
+        </span>
+      ))}
+    </nav>
+  );
+}
+
+function ArticulosAPedido({ inf, comp, contra, ruta }: { inf: Explicacion; comp: Comparacion; contra: Contra; ruta: Ruta }) {
+  const [r, setR] = useState<{ clave: string; a: Articulos | null; error: string | null } | null>(null);
+  const cat = inf.categorias[ruta.cat!];
+  const sub = ruta.sub !== undefined ? inf.subcategorias[ruta.sub] : null;
+  const clave = `${inf.mes}|${contra}|${cat?.[0]}|${sub?.[1] ?? ""}`;
+  useEffect(() => {
+    if (!cat) return;
+    let vigente = true;
+    clientesVipApi.articulos({ mes: inf.mes, contra, categoria: cat[0], subcategoria: sub?.[1] ?? null })
+      .then(({ data }) => { if (vigente) setR({ clave, a: data, error: null }); })
+      .catch((e) => { if (vigente) setR({ clave, a: null, error: extractErrorDetail(e, "No se pudieron traer los artículos.") }); });
+    return () => { vigente = false; };
+  }, [clave, cat, sub, contra, inf.mes]);
+  if (!r || r.clave !== clave) return <p className={`flex items-center gap-2 text-sm ${NOTA}`}><Loader2 size={14} className="animate-spin" aria-hidden /> Armando los artículos…</p>;
+  if (r.error) return <p className="text-sm text-red-700 dark:text-red-400">{r.error}</p>;
+  const a = r.a!;
+  if (!disponible(a)) return <SinDatos>{motivo(a)}</SinDatos>;
+  const fila = (x: unknown[]) => Object.fromEntries(a.columnas.map((c, i) => [c, x[i]])) as Record<string, string | number | boolean | null>;
+  const barra = (x: unknown[]) => {
+    const f = fila(x);
+    return {
+      clave: String(f.sku), nombre: <span>{String(f.producto) || String(f.sku)}{f.reclasificado ? <span className={`ml-1 text-[11px] ${NOTA}`}>(cambió de subcategoría)</span> : null}</span>,
+      valor: Number(f.aporte), texto: plataConSigno(Number(f.aporte)), detalle: f.puntos === null ? undefined : puntos(Number(f.puntos), 2),
+      ayuda: [String(f.producto), `Código ${f.sku}${f.marca ? ` · ${f.marca}` : ""} · ${f.marca_propia}`,
+        `${mesCorto(a.mes)}: ${plata(Number(f.venta))} · ${mesCorto(a.comparacion)} por día: ${plata(Number(f.venta_comp_por_dia))}`,
+        `Compras: ${numero(Number(f.compras))} contra ${numero(Number(f.compras_comp))}`],
+    };
+  };
+  return (
+    <div className="space-y-3">
+      <Rotulos textos={["Todos los VIP del archivo", "Compras (tickets), no clientes"]} />
+      <div className="grid gap-4 md:grid-cols-2">
+        <div><p className={`mb-2 text-xs ${NOTA}`}>Los que más restaron</p>
+          {a.restan.length ? <BarrasDeVariacion etiqueta="Artículos que más restaron" grupos={[{ filas: a.restan.map(barra) }]} /> : <SinDatos>Ninguno restó.</SinDatos>}</div>
+        <div><p className={`mb-2 text-xs ${NOTA}`}>Los que más sumaron</p>
+          {a.suman.length ? <BarrasDeVariacion etiqueta="Artículos que más sumaron" grupos={[{ filas: a.suman.map(barra) }]} /> : <SinDatos>Ninguno sumó.</SinDatos>}</div>
+      </div>
+      <p className={`text-xs ${NOTA}`}>
+        El resto ({numero(a.resto.articulos)} artículos): {plataConSigno(a.resto.aporte)}. Entre todos: {plataConSigno(a.total.aporte)}
+        {sub ? `, lo mismo que suma ${sub[2]} arriba` : ""}.
+      </p>
+      {comp.subcategorias && disponible(comp.subcategorias) && comp.subcategorias.fuente === "exacta" && (
+        <p className={`text-xs ${NOTA}`}>Arriba la subcategoría es de los mismos clientes; los artículos son de todos los VIP del archivo: pueden no sumar lo mismo.</p>
+      )}
+    </div>
+  );
+}
+
+function BloqueCascada({ inf, comp, contra }: { inf: Explicacion; comp: Comparacion; contra: Contra }) {
+  // La bajada vuelve al total al cambiar de mes o de comparación.
+  const donde = `${inf.mes}|${contra}`;
+  const [guardada, setGuardada] = useState<{ donde: string; ruta: Ruta }>({ donde, ruta: {} });
+  const ruta = guardada.donde === donde ? guardada.ruta : {};
+  const setRuta = (r: Ruta) => setGuardada({ donde, ruta: r });
+  const subs = comp.subcategorias;
+  const exacta = disponible(subs) && subs.fuente === "exacta";
+  let contenido: ReactNode;
+  let rotulos: ReactNode = <Rotulos textos={["Mismos clientes"]} />;
+  if (ruta.cat === undefined) {
+    contenido = <Cascada barras={cascadaPorCategoria(inf, comp)} etiqueta="Lo que aportó cada categoría a la variación"
+                         onBajar={(b) => setRuta({ cat: b.indice })} />;
+  } else if (ruta.sub === undefined && !ruta.todaLaCategoria) {
+    const barras = cascadaPorSubcategoria(inf, comp, ruta.cat);
+    rotulos = <Rotulos textos={[exacta ? "Mismos clientes" : "Todos los VIP del archivo"]} estimacion={!exacta} />;
+    contenido = barras ? (
+      <>
+        <Cascada barras={barras} etiqueta={`Lo que aportó cada subcategoría de ${nombreDeCategoria(inf, ruta.cat)}`}
+                 onBajar={(b) => setRuta({ cat: ruta.cat, sub: b.indice })} />
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className={`max-w-2xl text-xs leading-relaxed ${NOTA}`}>
+            «Sin asignar»: líneas sin código de artículo, artículos sin catálogo o que ese mes estaban en otra categoría, y redondeos
+            {exacta ? "" : "; como la venta de las subcategorías es de todos los VIP del archivo, también la diferencia con los mismos clientes"}.
+          </p>
+          <button type="button" onClick={() => setRuta({ cat: ruta.cat, todaLaCategoria: true })}
+                  className="text-xs font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">Ver los artículos de la categoría</button>
+        </div>
+      </>
+    ) : <SinDatos>{motivo(disponible(subs) ? null : subs, "No hay subcategorías de esta categoría.")}</SinDatos>;
+  } else {
+    rotulos = null;
+    contenido = <ArticulosAPedido inf={inf} comp={comp} contra={contra} ruta={ruta} />;
+  }
+  const porDia = textoPorDia(inf, comp);
+  return (
+    <Tarjeta className="lg:col-span-2" titulo="Aporte de cada categoría a la variación"
+             sub={<>De la venta de {mesLargo(comp.mes)} a la de {mesLargo(inf.mes)}: cuánto sumó o restó cada categoría. Tocá una barra para bajar a subcategoría y después a artículo.</>}
+             pie={<>
+               {porDia && <p>{porDia}</p>}
+               <p>Puntos: cuánto movió la variación total (sobre la venta VIP de {mesLargo(comp.mes)}{porDia ? ", por día" : ""}). «Diferencia con el total del mes»: lo que la suma de las categorías del detalle no llega a explicar de la venta de las tarjetas.</p>
+               <p>{calculadoEl(inf.calculado)} con el detalle de productos y subcategorías de cada carga.</p>
+             </>}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <Migas inf={inf} ruta={ruta} onIr={setRuta} />
+        {rotulos}
+      </div>
+      {contenido}
+    </Tarjeta>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Qué sumó y qué restó: artículos (15 y 15)
+// ---------------------------------------------------------------------------
+
+function QuinceYQuince({ inf, comp }: { inf: Explicacion; comp: Comparacion }) {
+  const a = comp.articulos;
+  if (!disponible(a)) {
+    return <Tarjeta titulo="Qué sumó y qué restó: artículos"><SinDatos>{motivo(a)}</SinDatos></Tarjeta>;
+  }
+  const barra = (x: unknown[]) => {
+    const f = Object.fromEntries(a.columnas.map((c, i) => [c, x[i]])) as Record<string, string | number | boolean | null>;
+    const donde = `${nombreDeCategoria(inf, f.cat as number | null)} › ${nombreDeSubcategoria(inf, f.sub as number | null)}`;
+    return {
+      clave: String(f.sku), nombre: String(f.producto) || String(f.sku), valor: Number(f.aporte), texto: plataConSigno(Number(f.aporte)),
+      detalle: f.puntos === null ? undefined : puntos(Number(f.puntos), 2),
+      ayuda: [String(f.producto), `${donde}${f.reclasificado ? " (cambió de subcategoría)" : ""}`, `Código ${f.sku} · ${f.marca_propia}`,
+        `${mesCorto(inf.mes)}: ${plata(Number(f.venta))} · ${mesCorto(comp.mes)} por día: ${plata(Number(f.venta_comp_por_dia))}`,
+        `Compras: ${numero(Number(f.compras))} contra ${numero(Number(f.compras_comp))}`],
+    };
+  };
+  return (
+    <Tarjeta className="lg:col-span-2" titulo="Qué sumó y qué restó: artículos"
+             sub={`Los ${a.restan.length} artículos que más restaron y los ${a.suman.length} que más sumaron contra ${mesLargo(comp.mes)}.`}
+             pie={<>
+               <p>Los artículos cubren el {numero(a.cobertura_pct, 1)}% de la venta del mes; el resto son líneas sin código de artículo.</p>
+               <p><AcaVaEnLinea />cuántos clientes compraron cada artículo: el detalle de productos no trae el cliente.</p>
+             </>}>
+      <div className="mb-3"><Rotulos textos={["Todos los VIP del archivo", "Compras (tickets), no clientes"]} /></div>
+      <div className="grid gap-5 md:grid-cols-2">
+        <div><p className={`mb-2 text-xs ${NOTA}`}>Restaron</p>
+          {a.restan.length ? <BarrasDeVariacion etiqueta="Artículos que más restaron" grupos={[{ filas: a.restan.map(barra) }]} /> : <SinDatos>Ninguno restó.</SinDatos>}</div>
+        <div><p className={`mb-2 text-xs ${NOTA}`}>Sumaron</p>
+          {a.suman.length ? <BarrasDeVariacion etiqueta="Artículos que más sumaron" grupos={[{ filas: a.suman.map(barra) }]} /> : <SinDatos>Ninguno sumó.</SinDatos>}</div>
+      </div>
+    </Tarjeta>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Clientes, visitas y gasto por categoría (LMDI)
+// ---------------------------------------------------------------------------
+
+function EfectosPorCategoria({ inf, comp }: { inf: Explicacion; comp: Comparacion }) {
+  const [abierta, setAbierta] = useState<number | null>(null);
+  const cats = filas<Record<string, number | null>>(comp.categorias);
+  const mayor = cats.filter((c) => c.ef_clientes !== null).sort((a, b) => Math.abs(Number(b.aporte)) - Math.abs(Number(a.aporte)))[0];
+  const frase = mayor ? fraseDeLosEfectos(nombreDeCategoria(inf, Number(mayor.cat)), mayor) : null;
+  const subs = disponible(comp.subcategorias) ? comp.subcategorias : null;
+  const efectos = ["ef_clientes", "ef_compras_por_cliente", "ef_gasto_por_compra"];
+  return (
+    <Tarjeta className="lg:col-span-2" titulo="Clientes, visitas y gasto por categoría"
+             sub={`${frase ? `${frase} ` : ""}Cada categoría repartida en: cuántos clientes la compraron, cuántas veces la compró cada uno y cuánto gastaron cada vez. Los tres suman el aporte de la categoría. Tocá una para ver sus subcategorías.`}
+             pie={<p>Los efectos por categoría no suman los del total: un cliente o una compra cuentan en varias categorías. Solo suman los aportes. Si una categoría no se compró en uno de los dos meses, no se puede repartir.</p>}>
+      <div className="mb-3"><Rotulos textos={["Mismos clientes"]} /></div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[40rem] text-sm tabular-nums">
+          <thead>
+            <tr className={`text-left text-xs ${NOTA}`}>
+              <th className="py-2 font-normal">Categoría</th>
+              <th className="py-2 text-right font-normal">Aporte</th>
+              <th className="py-2 text-right font-normal">Clientes</th>
+              <th className="py-2 text-right font-normal">Visitas</th>
+              <th className="py-2 text-right font-normal">Gasto</th>
+              <th className="py-2 text-right font-normal">Clientes {mesCorto(inf.mes)} / {mesCorto(comp.mes)}</th>
+              <th className="py-2 text-right font-normal">Compras por cliente</th>
+              <th className="py-2 text-right font-normal">Gasto por compra</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {cats.map((c) => {
+              const k = Number(c.cat);
+              const grande = efectos.reduce((a, b) => (Math.abs(Number(c[b] ?? 0)) > Math.abs(Number(c[a] ?? 0)) ? b : a));
+              const susSubs = subs ? filas<Record<string, number | null>>(subs).filter((s) => inf.subcategorias[Number(s.sub)]?.[0] === k) : [];
+              return [
+                <tr key={k}>
+                  <td className="py-1.5 pr-3">
+                    <button type="button" onClick={() => setAbierta(abierta === k ? null : k)} aria-expanded={abierta === k}
+                            className="flex items-center gap-1 text-left text-slate-800 dark:text-slate-200">
+                      {abierta === k ? <ChevronDown size={13} aria-hidden /> : <ChevronRight size={13} aria-hidden />}{nombreDeCategoria(inf, k)}
+                    </button>
+                  </td>
+                  <td className="py-1.5 text-right font-medium text-slate-800 dark:text-slate-100">{plataConSigno(c.aporte)}</td>
+                  {efectos.map((e) => (
+                    <td key={e} className={`py-1.5 text-right ${e === grande && c[e] !== null ? "font-semibold text-slate-800 dark:text-slate-100" : NOTA}`}>{c[e] === null ? "—" : plataConSigno(c[e])}</td>
+                  ))}
+                  <td className={`py-1.5 text-right ${NOTA}`}>{numero(c.clientes)} / {numero(c.clientes_comp)}</td>
+                  <td className={`py-1.5 text-right ${NOTA}`}>{numero(c.compras_por_cliente, 2)} / {numero(c.compras_por_cliente_comp, 2)}</td>
+                  <td className={`py-1.5 text-right ${NOTA}`}>{plata(c.gasto_por_compra)} / {plata(c.gasto_por_compra_comp)}</td>
+                </tr>,
+                abierta === k && (
+                  <tr key={`${k}-subs`}>
+                    <td colSpan={8} className="bg-slate-50/70 px-3 py-2 dark:bg-slate-800/40">
+                      {!subs ? <SinDatos>{motivo(comp.subcategorias as { motivo?: string })}</SinDatos> : (
+                        <>
+                          <div className="mb-2 flex flex-wrap items-center gap-2">
+                            <Rotulos textos={[subs.fuente === "exacta" ? "Mismos clientes" : "Todos los VIP del archivo"]} estimacion={subs.fuente !== "exacta"} />
+                            <span className={`text-xs ${NOTA}`}>Dos efectos: clientes que la compraron y venta por cliente.
+                              {subs.fuente !== "exacta" ? " Estimación: la venta es de todos los VIP del archivo y los clientes son los del panel." : ""}</span>
+                          </div>
+                          <table className="w-full text-xs">
+                            <thead><tr className={`text-left ${NOTA}`}>
+                              <th className="py-1 font-normal">Subcategoría</th><th className="py-1 text-right font-normal">Aporte</th>
+                              <th className="py-1 text-right font-normal">Clientes</th><th className="py-1 text-right font-normal">Venta por cliente</th>
+                              <th className="py-1 text-right font-normal">Clientes {mesCorto(inf.mes)} / {mesCorto(comp.mes)}</th>
+                            </tr></thead>
+                            <tbody>
+                              {susSubs.map((s) => (
+                                <tr key={String(s.sub)}>
+                                  <td className="py-1 pr-2 text-slate-700 dark:text-slate-300">{nombreDeSubcategoria(inf, Number(s.sub))}</td>
+                                  <td className="py-1 text-right">{plataConSigno(s.aporte)}</td>
+                                  <td className="py-1 text-right">{s.ef_clientes === null ? "—" : plataConSigno(s.ef_clientes)}</td>
+                                  <td className="py-1 text-right">{s.ef_venta_por_cliente === null ? "—" : plataConSigno(s.ef_venta_por_cliente)}</td>
+                                  <td className={`py-1 text-right ${NOTA}`}>{numero(s.clientes)} / {numero(s.clientes_comp)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                          <p className={`mt-1 text-[11px] ${NOTA}`}><AcaVaEnLinea />el tercer efecto (compras por cliente) por subcategoría: el detalle no trae las compras de cada subcategoría.</p>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ),
+              ];
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Tarjeta>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Artículos que empezaron y que dejaron de comprarse
+// ---------------------------------------------------------------------------
+
+function NuevosYDejados({ inf, comp }: { inf: Explicacion; comp: Comparacion }) {
+  const n = comp.nuevos, d = comp.dejados;
+  if (!disponible(n) || !disponible(d)) {
+    return <Tarjeta titulo="Artículos que empezaron y que dejaron de comprarse"><SinDatos>{motivo((disponible(n) ? d : n) as { motivo?: string })}</SinDatos></Tarjeta>;
+  }
+  const tabla = (lista: Record<string, unknown>[], venta: "venta" | "venta_comp", compras: "compras" | "compras_comp", conHistoria: boolean) => (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead><tr className={`text-left text-xs ${NOTA}`}>
+          <th className="py-1.5 font-normal">Artículo</th><th className="py-1.5 text-right font-normal">Venta</th>
+          <th className="hidden py-1.5 text-right font-normal sm:table-cell">Compras</th>
+        </tr></thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+          {lista.slice(0, 10).map((x) => (
+            <tr key={String(x.sku)}>
+              <td className="py-1.5 pr-3">
+                <span className="text-slate-800 dark:text-slate-200">{String(x.producto) || String(x.sku)}</span>
+                <span className={`block text-[11px] ${NOTA}`}>{nombreDeSubcategoria(inf, x.sub as number | null)} · {String(x.marca_propia)}
+                  {conHistoria && x.sin_venta_12m_antes === false ? " · volvió (se vendía en el año anterior)" : ""}
+                  {conHistoria && x.sin_venta_12m_antes === true ? " · nuevo de verdad (sin venta en 12 meses)" : ""}</span>
+              </td>
+              <td className="whitespace-nowrap py-1.5 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(Number(x[venta]))}</td>
+              <td className={`hidden py-1.5 text-right tabular-nums sm:table-cell ${NOTA}`}>{numero(Number(x[compras]))}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+  const nuevos = filas<Record<string, unknown>>({ columnas: n.columnas, filas: n.lista });
+  const dejados = filas<Record<string, unknown>>({ columnas: d.columnas, filas: d.lista });
+  return (
+    <Tarjeta className="lg:col-span-2" titulo="Artículos que empezaron y que dejaron de comprarse"
+             sub={`Contra ${mesLargo(comp.mes)}: ${numero(n.cantidad)} artículos se vendieron este mes y no antes (${plata(n.venta)}); ${numero(d.cantidad)} se vendían y este mes no (${plata(d.venta_comp_por_dia)} por día).`}
+             pie={<p><AcaVaEnLinea />si un artículo dejado salió de surtido: falta el maestro de surtido (comercial).</p>}>
+      <div className="mb-3"><Rotulos textos={["Todos los VIP del archivo", "Compras (tickets), no clientes"]} /></div>
+      <div className="grid gap-5 md:grid-cols-2">
+        <div><p className={`mb-1 text-xs ${NOTA}`}>Empezaron a comprarse (los de más venta)</p>{nuevos.length ? tabla(nuevos, "venta", "compras", true) : <SinDatos>Ninguno.</SinDatos>}</div>
+        <div><p className={`mb-1 text-xs ${NOTA}`}>Dejaron de comprarse (los de más venta antes)</p>{dejados.length ? tabla(dejados, "venta_comp", "compras_comp", false) : <SinDatos>Ninguno.</SinDatos>}</div>
+      </div>
+      {comp.posibles_cambios_de_codigo.length > 0 && (
+        <p className={`mt-3 text-xs ${NOTA}`}>
+          Pueden ser el mismo artículo con otro código (misma subcategoría y nombre casi igual): {comp.posibles_cambios_de_codigo.slice(0, 5).map(([a, b]) => `${a} ↔ ${b}`).join(", ")}.
+        </p>
+      )}
+    </Tarjeta>
+  );
+}
+
+/** «¿Qué lo explica?», la etapa 2: el selector y los cuatro bloques. */
+export function BloquesQueLoExplica({ v }: { v: VistaDeLaExplicacion }) {
+  const inf = v.informe;
+  // La comparación elegida vale para el mes en que se eligió.
+  const [elegidaEn, setElegidaEn] = useState<{ mes: string; contra: Contra } | null>(null);
+  if (!inf) return <EnCamino v={v} titulo="Productos y subcategorías" />;
+  const elegida = elegidaEn && elegidaEn.mes === inf.mes ? elegidaEn.contra : contraPorDefecto(inf);
+  const setContra = (c: Contra) => setElegidaEn({ mes: inf.mes, contra: c });
+  const comp = inf.comparaciones[elegida];
+  const frase = fraseDeLaExplicacion(inf, elegida);
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3 lg:col-span-2">
+        <p className="max-w-3xl text-sm leading-relaxed text-slate-700 dark:text-slate-200">{frase ?? "Los productos y las subcategorías del mes."}</p>
+        <ElegirContra inf={inf} contra={elegida} onCambio={setContra} />
+      </div>
+      {disponible(comp) ? (
+        <>
+          <BloqueCascada inf={inf} comp={comp} contra={elegida} />
+          <QuinceYQuince inf={inf} comp={comp} />
+          <EfectosPorCategoria inf={inf} comp={comp} />
+          <NuevosYDejados inf={inf} comp={comp} />
+        </>
+      ) : (
+        <Tarjeta titulo="Aporte de cada categoría a la variación" className="lg:col-span-2"><SinDatos>{motivo(comp)}</SinDatos></Tarjeta>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// El tipo de cliente por lo que compra
+// ---------------------------------------------------------------------------
+
+/** La pestaña «Por lo que compran» de «Venta por tipo de cliente». */
+export function TiposPorLoQueCompran({ v }: { v: VistaDeLaExplicacion }) {
+  const inf = v.informe;
+  if (!inf) return <SinDatos>{v.cargando ? "Trayendo los tipos de cliente…" : v.error ?? v.enCamino?.mensaje ?? "Todavía no está."}</SinDatos>;
+  const contra = contraPorDefecto(inf);
+  const comp = inf.comparaciones[contra];
+  const t = filas<{ tipo: string; clientes: number; parte_de_los_clientes: number | null; venta: number; peso_en_la_venta: number | null }>(inf.tipos);
+  const variacion = disponible(comp) ? filas<{ tipo: string; aporte: number; puntos: number | null; venta_comp_por_dia: number; variacion_pct: number | null }>(comp.tipos) : [];
+  return (
+    <div className="space-y-3">
+      <Rotulos textos={["Mismos clientes"]} />
+      {variacion.some((x) => x.aporte) ? (
+        <BarrasDeVariacion etiqueta="La diferencia de venta por tipo de cliente" grupos={[{
+          filas: variacion.filter((x) => x.aporte || x.venta_comp_por_dia).map((x) => ({
+            clave: x.tipo, nombre: x.tipo, valor: x.aporte, texto: plataConSigno(x.aporte), detalle: x.puntos === null ? undefined : puntos(x.puntos, 2),
+            ayuda: [x.tipo, `Variación ${porcentaje(x.variacion_pct)} contra ${disponible(comp) ? mesLargo(comp.mes) : ""}`],
+          })),
+        }]} />
+      ) : null}
+      <table className="w-full text-sm tabular-nums">
+        <thead><tr className={`text-left text-xs ${NOTA}`}>
+          <th className="py-1.5 font-normal">Tipo</th><th className="py-1.5 text-right font-normal">Clientes</th>
+          <th className="py-1.5 text-right font-normal">Venta de {mesCorto(inf.mes)}</th><th className="py-1.5 text-right font-normal">Peso</th>
+        </tr></thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+          {t.map((x) => (
+            <tr key={x.tipo}>
+              <td className="py-1.5 text-slate-800 dark:text-slate-200">{x.tipo}</td>
+              <td className={`py-1.5 text-right ${NOTA}`}>{numero(x.clientes)} ({numero(x.parte_de_los_clientes, 1)}%)</td>
+              <td className="py-1.5 text-right text-slate-700 dark:text-slate-300">{plata(x.venta)}</td>
+              <td className={`py-1.5 text-right ${NOTA}`}>{numero(x.peso_en_la_venta, 1)}%</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className={`text-xs leading-relaxed ${NOTA}`}>
+        El tipo sale de lo que cada cliente compró en los últimos 12 meses{inf.tipos.meses_de_la_ventana < 12 ? ` (acá, ${inf.tipos.meses_de_la_ventana}: no hay más cargados)` : ""}:
+        el grupo de categorías donde gastó {numero(100 * inf.reglas.umbral_tipo)}% o más; si ninguno llega, «Mixto». La regla y los grupos, en Definiciones.
+      </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// ¿Qué podemos hacer?: la alerta y las categorías dejadas y descubiertas
+// ---------------------------------------------------------------------------
+
+function Alerta({ inf }: { inf: Explicacion }) {
+  const [pestana, setPestana] = useState<"subcategorias" | "articulos">("subcategorias");
+  const al = inf.alerta;
+  if (!disponible(al)) {
+    return <Tarjeta titulo="Lo que casi todos los VIP compran todos los meses" className="lg:col-span-2"><SinDatos>{motivo(al)}</SinDatos></Tarjeta>;
+  }
+  const subs = filas<Record<string, unknown>>(al.subcategorias);
+  const arts = disponible(al.articulos) ? filas<Record<string, unknown>>(al.articulos) : [];
+  const alertas = subs.filter((s) => s.alerta).length;
+  return (
+    <Tarjeta className="lg:col-span-2" titulo="Lo que casi todos los VIP compran todos los meses"
+             sub={`Las subcategorías que ${numero(100 * inf.reglas.umbral_alerta)}% o más de los VIP que compraron compran en ${inf.reglas.meses_regular} de los últimos 12 meses. Si los compradores caen ${numero(Math.abs(inf.reglas.caida_alerta))}% o más contra el mismo mes del año anterior, se marca la alerta.${alertas ? ` Hay ${alertas} con alerta.` : ""}`}
+             pie={<>
+               <p>«Habituales que no compraron»: los que la compraron en {inf.reglas.meses_regular} o más de los 12 meses anteriores y este mes no. Es el aviso más temprano.</p>
+               {pestana === "articulos" && <p><AcaVaEnLinea />qué parte de los VIP compra cada artículo: el detalle de productos no trae el cliente.</p>}
+             </>}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800" role="tablist">
+          {([["subcategorias", "Subcategorías"], ["articulos", "Artículos"]] as const).map(([k, n]) => (
+            <button key={k} type="button" role="tab" aria-selected={pestana === k} onClick={() => setPestana(k)}
+                    className={`rounded-md px-2.5 py-1 text-xs ${pestana === k ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100" : "text-slate-600 dark:text-slate-300"}`}>{n}</button>
+          ))}
+        </div>
+        <Rotulos textos={pestana === "subcategorias" ? ["Mismos clientes"] : ["Todos los VIP del archivo", "Compras (tickets), no clientes"]} />
+      </div>
+      <div className="overflow-x-auto">
+        {pestana === "subcategorias" ? (
+          subs.length ? (
+            <table className="w-full min-w-[36rem] text-sm tabular-nums">
+              <thead><tr className={`text-left text-xs ${NOTA}`}>
+                <th className="py-1.5 font-normal">Subcategoría</th><th className="py-1.5 text-right font-normal">La compran casi siempre</th>
+                <th className="py-1.5 text-right font-normal">Compradores</th><th className="py-1.5 text-right font-normal">vs año anterior</th>
+                <th className="py-1.5 text-right font-normal">Habituales que no compraron</th><th className="py-1.5 pl-3 font-normal">24 meses</th>
+              </tr></thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {subs.map((s) => (
+                  <tr key={String(s.sub)}>
+                    <td className="py-1.5 pr-3">
+                      <span className="text-slate-800 dark:text-slate-200">{nombreDeSubcategoria(inf, s.sub as number)}</span>
+                      {Boolean(s.alerta) && <span className="ml-2 rounded-full bg-red-100 px-1.5 py-px text-[10px] font-semibold uppercase text-red-700 dark:bg-red-900/40 dark:text-red-300">Alerta</span>}
+                      <span className={`block text-[11px] ${NOTA}`}>{nombreDeCategoria(inf, inf.subcategorias[s.sub as number]?.[0])}</span>
+                    </td>
+                    <td className="py-1.5 text-right">{numero(100 * Number(s.parte), 0)}% ({numero(Number(s.regulares))})</td>
+                    <td className="py-1.5 text-right">{numero(Number(s.compradores))}</td>
+                    <td className="py-1.5 text-right">{porcentaje(s.variacion_pct as number | null)}</td>
+                    <td className="py-1.5 text-right">{s.habituales_sin_compra === null ? "—" : numero(Number(s.habituales_sin_compra))}</td>
+                    <td className="py-1.5 pl-3"><Serie valores={s.serie as (number | null)[]} etiqueta={`Compradores de ${nombreDeSubcategoria(inf, s.sub as number)}`} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : <SinDatos>Ninguna subcategoría la compran {numero(100 * inf.reglas.umbral_alerta)}% o más de los VIP casi todos los meses.</SinDatos>
+        ) : !disponible(al.articulos) ? <SinDatos>{motivo(al.articulos)}</SinDatos> : (
+          <table className="w-full min-w-[34rem] text-sm tabular-nums">
+            <thead><tr className={`text-left text-xs ${NOTA}`}>
+              <th className="py-1.5 font-normal">Artículo</th><th className="py-1.5 text-right font-normal">Meses con venta</th>
+              <th className="py-1.5 text-right font-normal">Compras</th><th className="py-1.5 text-right font-normal">vs año anterior</th>
+              <th className="py-1.5 pl-3 font-normal">24 meses</th>
+            </tr></thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {arts.map((a) => (
+                <tr key={String(a.sku)}>
+                  <td className="py-1.5 pr-3"><span className="text-slate-800 dark:text-slate-200">{String(a.producto) || String(a.sku)}</span>
+                    <span className={`block text-[11px] ${NOTA}`}>{nombreDeSubcategoria(inf, a.sub as number | null)}</span></td>
+                  <td className="py-1.5 text-right">{numero(Number(a.meses_con_venta))} de 12</td>
+                  <td className="py-1.5 text-right">{numero(Number(a.compras))}</td>
+                  <td className="py-1.5 text-right">{porcentaje(a.variacion_pct as number | null)}</td>
+                  <td className="py-1.5 pl-3"><Serie valores={a.serie as (number | null)[]} etiqueta={`Compras de ${String(a.producto)}`} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </Tarjeta>
+  );
+}
+
+function resumenDeConteos(nombres: string[], cuantos: number[], n = 3): string {
+  return nombres.map((nombre, i) => [nombre, cuantos[i] ?? 0] as [string, number]).filter(([, c]) => c > 0)
+    .sort((a, b) => b[1] - a[1]).slice(0, n).map(([nombre, c]) => `${nombre} ${numero(c)}`).join(" · ");
+}
+
+function DejadasYDescubiertas({ inf }: { inf: Explicacion }) {
+  const tabla = (titulo: string, x: Explicacion["dejadas"], plata_: string, estimada: boolean) => {
+    if (!disponible(x)) return <div><p className="text-sm font-medium text-slate-800 dark:text-slate-100">{titulo}</p><SinDatos>{motivo(x)}</SinDatos></div>;
+    const fs = filas<Record<string, unknown>>(x);
+    const subs = disponible(x.subcategorias) ? filas<Record<string, unknown>>(x.subcategorias) : [];
+    return (
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{titulo}</p>
+          {estimada && <Estimacion texto="Estimación (un mes × 3)" />}
+        </div>
+        <p className={`mt-0.5 text-xs ${NOTA}`}>{x.regla}</p>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[30rem] text-sm tabular-nums">
+            <thead><tr className={`text-left text-xs ${NOTA}`}>
+              <th className="py-1.5 font-normal">Categoría</th><th className="py-1.5 text-right font-normal">Clientes</th>
+              <th className="py-1.5 text-right font-normal">{plata_}</th><th className="py-1.5 pl-3 font-normal">Acción posible</th>
+            </tr></thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {fs.slice(0, 12).map((f) => (
+                <tr key={String(f.cat)}>
+                  <td className="py-1.5 pr-3">
+                    <span className="text-slate-800 dark:text-slate-200">{nombreDeCategoria(inf, f.cat as number)}</span>
+                    <span className={`block text-[11px] ${NOTA}`}>{resumenDeConteos(inf.tipos.tipos, f.por_tipo as number[])}</span>
+                    <span className={`block text-[11px] ${NOTA}`}>{resumenDeConteos(inf.tipos.estados, f.por_estado as number[])}</span>
+                  </td>
+                  <td className="py-1.5 text-right align-top">{numero(Number(f.clientes))}</td>
+                  <td className="py-1.5 text-right align-top">{plata(Number(f.venta_trimestral ?? f.venta_trimestral_estimada))}</td>
+                  <td className="py-1.5 pl-3 align-top text-xs text-slate-600 dark:text-slate-300">{String(f.accion)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {subs.length > 0 && (
+          <details className="mt-2 text-xs">
+            <summary className={`cursor-pointer ${NOTA}`}>Por subcategoría (las {subs.length} con más clientes)</summary>
+            <ul className="mt-1 grid gap-x-4 sm:grid-cols-2">
+              {subs.map((s) => <li key={String(s.sub)} className="flex justify-between gap-2 py-0.5"><span className="truncate">{nombreDeSubcategoria(inf, s.sub as number)}</span><span className="tabular-nums">{numero(Number(s.clientes))}</span></li>)}
+            </ul>
+          </details>
+        )}
+      </div>
+    );
+  };
+  return (
+    <Tarjeta className="lg:col-span-2" titulo="Categorías que dejaron y que descubrieron"
+             sub="Según el detalle de compras de cada cliente (los mismos clientes), con cuántos son de cada tipo y de cada estado. Los grupos «Dejaron…» de arriba son según Valentina: pueden no coincidir."
+             pie={<p><AcaVaEnLinea />sexo y edad de quienes dejaron o descubrieron, y bajar la lista para Salesforce: llegan con la etapa 3 (el CRM).</p>}>
+      <div className="mb-3"><Rotulos textos={["Mismos clientes"]} /></div>
+      <div className="grid gap-6 lg:grid-cols-2">
+        {tabla("Dejaron", inf.dejadas, "En juego por trimestre", false)}
+        {tabla("Descubrieron", inf.descubiertas, "Ganado por trimestre", true)}
+      </div>
+    </Tarjeta>
+  );
+}
+
+/** «¿Qué podemos hacer?», la etapa 2. */
+export function BloquesQueHacemos({ v }: { v: VistaDeLaExplicacion }) {
+  if (!v.informe) return null;
+  return (
+    <>
+      <Alerta inf={v.informe} />
+      <DejadasYDescubiertas inf={v.informe} />
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Detalle: microsegmentos, «Dónde compran», definiciones y calidad
+// ---------------------------------------------------------------------------
+
+export function MicrosegmentosPorTipo({ v }: { v: VistaDeLaExplicacion }) {
+  const inf = v.informe;
+  const [que, setQue] = useState<"clientes" | "venta">("clientes");
+  if (!inf) return <SinDatos>{v.cargando ? "Trayendo los tipos de cliente…" : v.error ?? v.enCamino?.mensaje ?? "Todavía no está."}</SinDatos>;
+  const t = inf.tipos;
+  const mat = t.por_estado[que];
+  const tipos = t.tipos.slice(0, mat.length);
+  const contra = contraPorDefecto(inf);
+  const comp = inf.comparaciones[contra];
+  const fmt = (x: number) => (que === "venta" ? plata(x) : numero(x));
+  return (
+    <div className="space-y-5">
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-medium text-slate-800 dark:text-slate-100">Tipo de cliente × estado, en {mesLargo(inf.mes)}</p>
+          <div className="inline-flex gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800" role="tablist">
+            {(["clientes", "venta"] as const).map((k) => (
+              <button key={k} type="button" role="tab" aria-selected={que === k} onClick={() => setQue(k)}
+                      className={`rounded-md px-2.5 py-1 text-xs ${que === k ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100" : "text-slate-600 dark:text-slate-300"}`}>{k === "clientes" ? "Clientes" : "Venta"}</button>
+            ))}
+          </div>
+        </div>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[40rem] text-xs tabular-nums">
+            <thead><tr className={`text-left ${NOTA}`}><th className="py-1 font-normal">Tipo</th>{t.estados.map((e) => <th key={e} className="py-1 text-right font-normal">{e}</th>)}</tr></thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {tipos.map((tipo, i) => (
+                <tr key={tipo}><td className="py-1 pr-2 text-slate-700 dark:text-slate-300">{tipo}</td>
+                  {mat[i].map((x, j) => <td key={j} className="py-1 text-right">{x ? fmt(x) : "·"}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className={`mt-1 text-xs ${NOTA}`}>El estado es el mismo de la lista de clientes (las reglas, en Definiciones), calculado para {mesLargo(inf.mes)}. Sin los que no compraron nada en 12 meses.</p>
+      </div>
+      {disponible(comp) && (
+        <div>
+          <p className="text-sm font-medium text-slate-800 dark:text-slate-100">Cómo cambió el tipo: {mesLargo(comp.mes)} → {mesLargo(inf.mes)}</p>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full min-w-[36rem] text-xs tabular-nums">
+              <thead><tr className={`text-left ${NOTA}`}><th className="py-1 font-normal">Antes \ Ahora</th>{t.tipos.map((x) => <th key={x} className="py-1 text-right font-normal">{x}</th>)}</tr></thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {comp.tipos.migracion.map((fila, i) => (
+                  <tr key={i}><td className="py-1 pr-2 text-slate-700 dark:text-slate-300">{t.tipos[i]}</td>
+                    {fila.map((x, j) => <td key={j} className={`py-1 text-right ${i === j ? "font-semibold" : ""}`}>{x ? numero(x) : "·"}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProductosDeLaSubcategoria({ mes, categoria, subcategoria }: { mes: string; categoria: string; subcategoria: string }) {
+  const [r, setR] = useState<{ d: DondeProductos | null; error: string | null } | null>(null);
+  useEffect(() => {
+    let vigente = true;
+    clientesVipApi.donde({ mes, categoria, subcategoria })
+      .then(({ data }) => { if (vigente) setR({ d: data, error: null }); })
+      .catch((e) => { if (vigente) setR({ d: null, error: extractErrorDetail(e, "No se pudieron traer los productos.") }); });
+    return () => { vigente = false; };
+  }, [mes, categoria, subcategoria]);
+  if (!r) return <p className={`flex items-center gap-2 py-1 text-xs ${NOTA}`}><Loader2 size={12} className="animate-spin" aria-hidden /> Trayendo los productos…</p>;
+  if (r.error || !r.d) return <p className="text-xs text-red-700 dark:text-red-400">{r.error}</p>;
+  const d = r.d;
+  if (!disponible(d)) return <p className={`text-xs ${NOTA}`}>{motivo(d)}</p>;
+  const fs = filas<Record<string, unknown>>(d);
+  return (
+    <div className="py-1">
+      <div className="mb-1"><Rotulos textos={["Todos los VIP del archivo", "Compras (tickets), no clientes"]} /></div>
+      <table className="w-full text-xs tabular-nums">
+        <thead><tr className={`text-left ${NOTA}`}>
+          <th className="py-1 font-normal">Producto</th><th className="py-1 text-right font-normal">{mesCorto(mes)}</th><th className="py-1 text-right font-normal">Parte</th>
+          <th className="hidden py-1 text-right font-normal sm:table-cell">Compras</th><th className="hidden py-1 text-right font-normal md:table-cell">3 meses</th>
+          <th className="hidden py-1 text-right font-normal md:table-cell">vs 3 antes</th>
+        </tr></thead>
+        <tbody>
+          {fs.slice(0, 50).map((f) => (
+            <tr key={String(f.sku)}>
+              <td className="py-0.5 pr-2 text-slate-700 dark:text-slate-300">{String(f.producto) || String(f.sku)}</td>
+              <td className="py-0.5 text-right">{plata(Number(f.venta_mes))}</td>
+              <td className={`py-0.5 text-right ${NOTA}`}>{f.parte === null ? "—" : `${numero(Number(f.parte), 1)}%`}</td>
+              <td className={`hidden py-0.5 text-right sm:table-cell ${NOTA}`}>{numero(Number(f.compras_mes))}</td>
+              <td className={`hidden py-0.5 text-right md:table-cell ${NOTA}`}>{f.venta_3m === null ? "—" : plata(Number(f.venta_3m))}</td>
+              <td className={`hidden py-0.5 text-right md:table-cell ${NOTA}`}>{porcentaje(f.contra_3m_antes as number | null)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {fs.length > 50 && <p className={`mt-1 ${NOTA}`}>Y {fs.length - 50} productos más{d.resto.articulos ? ` (más ${d.resto.articulos} chicos: ${plata(d.resto.venta_mes)})` : ""}.</p>}
+      {d.motivo_ventanas && <p className={`mt-1 ${NOTA}`}>{d.motivo_ventanas}</p>}
+      <p className={`mt-1 ${NOTA}`}>Las unidades mezclan piezas y kilos: no se suman entre productos.</p>
+    </div>
+  );
+}
+
+/** «Dónde compran» por categoría: sus subcategorías y, en cada una, sus productos (Carolina). */
+export function SubcategoriasDeDonde({ v, categoria }: { v: VistaDeLaExplicacion; categoria: string }) {
+  const inf = v.informe;
+  const [abierta, setAbierta] = useState<number | null>(null);
+  const k = useMemo(() => (inf ? categoriaPorNombre(inf, categoria) : null), [inf, categoria]);
+  if (!inf) return <p className={`text-xs ${NOTA}`}>{v.cargando ? "Trayendo las subcategorías…" : v.error ?? v.enCamino?.mensaje ?? "Todavía no están."}</p>;
+  const d = inf.donde;
+  if (!disponible(d)) return <p className={`text-xs ${NOTA}`}>{motivo(d)}</p>;
+  if (k === null) return <p className={`text-xs ${NOTA}`}>Esta categoría no está en el detalle de productos de {mesLargo(inf.mes)}.</p>;
+  const subs = filas<Record<string, number | null>>(d).filter((s) => inf.subcategorias[Number(s.sub)]?.[0] === k);
+  const sin = d.categorias.filas.find((f) => f[0] === k);
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-center gap-2"><Rotulos textos={["Todos los VIP del archivo"]} estimacion /></div>
+      <table className="w-full text-xs tabular-nums">
+        <thead><tr className={`text-left ${NOTA}`}>
+          <th className="py-1 font-normal">Subcategoría</th><th className="py-1 text-right font-normal">{mesCorto(inf.mes)}</th>
+          <th className="py-1 text-right font-normal">Parte</th><th className="py-1 text-right font-normal">Clientes</th>
+          <th className="hidden py-1 text-right font-normal md:table-cell">3 meses</th><th className="hidden py-1 text-right font-normal md:table-cell">vs 3 antes</th>
+        </tr></thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+          {subs.map((s) => {
+            const i = Number(s.sub);
+            return [
+              <tr key={i}>
+                <td className="py-1 pr-2">
+                  <button type="button" onClick={() => setAbierta(abierta === i ? null : i)} aria-expanded={abierta === i}
+                          className="flex items-center gap-1 text-left text-slate-700 dark:text-slate-300">
+                    {abierta === i ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}{nombreDeSubcategoria(inf, i)}
+                  </button>
+                </td>
+                <td className="py-1 text-right">{plata(s.venta_mes)}</td>
+                <td className={`py-1 text-right ${NOTA}`}>{s.parte === null ? "—" : `${numero(s.parte, 1)}%`}</td>
+                <td className={`py-1 text-right ${NOTA}`}>{numero(s.clientes_mes)}</td>
+                <td className={`hidden py-1 text-right md:table-cell ${NOTA}`}>{s.venta_3m === null ? "—" : plata(s.venta_3m)}</td>
+                <td className={`hidden py-1 text-right md:table-cell ${NOTA}`}>{porcentaje(s.contra_3m_antes)}</td>
+              </tr>,
+              abierta === i && (
+                <tr key={`${i}-p`}><td colSpan={6} className="pl-4">
+                  <ProductosDeLaSubcategoria mes={inf.mes} categoria={inf.categorias[k][0]} subcategoria={inf.subcategorias[i][1]} />
+                </td></tr>
+              ),
+            ];
+          })}
+          {sin && Number(sin[2]) !== 0 && (
+            <tr><td className={`py-1 pr-2 ${NOTA}`}>Sin subcategoría ni artículo</td><td className={`py-1 text-right ${NOTA}`}>{plata(Number(sin[2]))}</td>
+              <td colSpan={4} /></tr>
+          )}
+        </tbody>
+      </table>
+      {d.motivo_ventanas && <p className={`text-xs ${NOTA}`}>{d.motivo_ventanas}</p>}
+      <p className={`text-xs ${NOTA}`}>Clientes: los VIP que compraron algo de la subcategoría. La venta es de todos los VIP del archivo; la parte, sobre la venta de la categoría de arriba.<span className="ml-1"><AcaVaEnLinea />el margen por subcategoría y por producto: el detalle no lo trae.</span></p>
+    </div>
+  );
+}
+
+export function DefinicionesEtapa2({ v }: { v: VistaDeLaExplicacion }) {
+  const r = v.informe?.reglas;
+  if (!r) return null;
+  const palabras = r.palabras_grupo ?? {};
+  const terminos: [string, string][] = [
+    ["Mismos clientes (etapa 2)", `${v.informe!.panel.regla} Así la cascada arranca y termina en la venta de las tarjetas de arriba.`],
+    ["Todos los VIP del archivo", "Lo que sale del detalle de productos: no tiene el cliente, así que es la venta de todos los VIP que vinieron en el archivo de ese mes."],
+    ["Compras (tickets), no clientes", "Por artículo se cuentan las compras que lo incluyeron, no los clientes distintos."],
+    ["Aporte", "Venta de este mes menos la del mes con que se compara, llevada a los días de este mes (por día). Las barras de la cascada suman la variación total."],
+    ["Puntos y parte de la variación", `Puntos: el aporte sobre la venta del mes con que se compara × 100 (suman la variación %). Parte: el aporte sobre la variación total; no se muestra si la variación es menos de ${numero(100 * r.parte_minima_de_la_variacion, 1)}% de la venta.`],
+    ["Sin asignar", "Lo de una categoría que no cae en ninguna subcategoría: líneas sin código de artículo, artículos sin catálogo o que ese mes estaban en otra categoría, y redondeos."],
+    ["Subcategoría exacta o estimada", "Exacta: los dos meses vienen de cargas de un solo mes y se usan los mismos clientes. Estimada: la venta es de todos los VIP del archivo."],
+    ["Tipo de cliente", `El grupo donde gastó ${numero(100 * r.umbral_tipo)}% o más de lo que compró en los últimos 12 meses (las devoluciones no restan); si ninguno llega, «Mixto»; sin compras en 12 meses, «Sin compras». Grupos: ${Object.entries(palabras).map(([g, p]) => `${g} (${p.slice(0, 5).join(", ").toLowerCase()}…)`).join("; ")}.${r.sin_grupo.length ? ` Sin grupo: ${r.sin_grupo.join(", ")}.` : ""}`],
+    ["Lo que casi todos compran", `Subcategorías que ${numero(100 * r.umbral_alerta)}% o más de los VIP que compraron algo compran en ${r.meses_regular} de los últimos 12 meses. Alerta: los compradores caen ${numero(Math.abs(r.caida_alerta))}% o más contra el mismo mes del año anterior.`],
+    ["Categoría dejada (según el detalle)", "La compró en algún mes entre 11 y 3 meses atrás y no la compró en los últimos 3. En juego: lo que compraba de ella en esos 9 meses, llevado a un trimestre."],
+    ["Categoría descubierta (según el detalle)", "La compró este mes y no la había comprado en los 12 anteriores. Ganado: lo de este mes × 3 (una estimación)."],
+    ["Artículo nuevo o dejado", "Nuevo: se vendió este mes y no el mes con que se compara. Dejado: al revés. «Nuevo de verdad»: sin venta en los 12 meses anteriores."],
+  ];
+  return (
+    <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+      {terminos.map(([t, x]) => (
+        <div key={t} className="grid gap-1 py-2 sm:grid-cols-[13rem_1fr]">
+          <dt className="font-medium text-slate-800 dark:text-slate-200">{t}</dt>
+          <dd className="text-slate-600 dark:text-slate-300">{x}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function CalidadEtapa2({ v, puedeRearmar }: { v: VistaDeLaExplicacion; puedeRearmar: boolean }) {
+  const [rearmando, setRearmando] = useState<"no" | "pidiendo" | "listo" | string>("no");
+  const inf = v.informe;
+  const c = inf?.calidad;
+  const corrida = v.estado?.corrida ?? v.enCamino?.corrida ?? null;
+  async function rearmar() {
+    setRearmando("pidiendo");
+    try {
+      await clientesVipApi.rearmar();
+      setRearmando("listo");
+      v.recargar();
+    } catch (e) {
+      setRearmando(extractErrorDetail(e, "No se pudo pedir que se rearmen."));
+    }
+  }
+  const lineas: string[] = [];
+  if (c) {
+    if (c.cobertura_articulos_pct !== null) lineas.push(`Los artículos cubren el ${numero(c.cobertura_articulos_pct, 1)}% de la venta del mes (el resto, líneas sin código).`);
+    if (c.sin_catalogo.articulos) lineas.push(`${numero(c.sin_catalogo.articulos)} artículos sin catálogo (${plata(c.sin_catalogo.venta)}): van a «Sin asignar».`);
+    const reclas = Object.values(c.reclasificados).filter((x): x is number => !!x);
+    if (reclas.length) lineas.push(`${numero(Math.max(...reclas))} artículos cambiaron de subcategoría entre los meses que se comparan.`);
+    if (c.diferencia_con_dimension_pct !== null) lineas.push(`Las categorías del detalle y las del resumen del mes difieren ${numero(Math.abs(c.diferencia_con_dimension_pct), 2)}%.`);
+    if (c.clientes_que_entraron !== null) lineas.push(`${numero(c.clientes_que_entraron)} clientes compraron solo en los últimos 12 meses y ${numero(c.clientes_que_salieron)} solo en los 12 de antes.`);
+    if (c.tablas_de_distinta_carga.length) lineas.push(`En ${c.tablas_de_distinta_carga.map(mesLargo).join(", ")} las tablas del detalle salen de cargas distintas.`);
+  }
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Productos y subcategorías{inf ? ` de ${mesLargo(inf.mes)}` : ""}</p>
+      {inf && inf.avisos.length > 0 && (
+        <ul className="space-y-1.5">
+          {inf.avisos.map((a, i) => <li key={i} className="flex gap-2 text-slate-700 dark:text-slate-300"><TriangleAlert size={14} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />{a}</li>)}
+        </ul>
+      )}
+      {lineas.length > 0 && <ul className={`list-disc space-y-1 pl-5 text-xs ${NOTA}`}>{lineas.map((l) => <li key={l}>{l}</li>)}</ul>}
+      <p className={`text-xs ${NOTA}`}>
+        {corrida ? `Última vez que se armaron: ${corrida.termino ? new Date(corrida.termino).toLocaleString("es-UY", { timeZone: "America/Montevideo" }) : "en curso"}`
+          + `${corrida.segundos !== null ? `, en ${numero(corrida.segundos)} s` : ""} (${corrida.motivo}).`
+          + `${corrida.estado === "fallo" ? ` No se pudieron armar: ${corrida.error ?? "error"}.` : ""}` : "Todavía no se armaron."}
+        {inf ? ` ${calculadoEl(inf.calculado)}` : ""}
+      </p>
+      {puedeRearmar && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={rearmar} disabled={rearmando === "pidiendo"} className="btn-secondary flex items-center gap-2 text-xs">
+            <RefreshCw size={13} className={rearmando === "pidiendo" ? "animate-spin" : ""} aria-hidden /> Rearmar los bloques
+          </button>
+          <span className={`text-xs ${NOTA}`}>
+            {rearmando === "listo" ? "Listo: se están armando de nuevo (unos minutos)." : rearmando === "pidiendo" ? "Pidiendo…"
+              : rearmando !== "no" ? rearmando : "Vuelve a armar todos los meses con el detalle de cada carga. No hace falta volver a cargar archivos."}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
