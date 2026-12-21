@@ -117,7 +117,9 @@ def descuento_del_nombre(nombre: str | None) -> str | None:
     piezas: list[tuple[int, str]] = []
     usado: list[tuple[int, int]] = []
     for m in _SEGUNDA.finditer(t):
-        piezas.append((m.start(), f"{m.group(1)}da al {re.sub(r'\s+', '', m.group(2))}"))
+        # Sin «\» adentro de la f-string: el servidor corre Python 3.11, que no lo acepta.
+        porcentajes = re.sub(r"\s+", "", m.group(2))
+        piezas.append((m.start(), f"{m.group(1)}da al {porcentajes}"))
         usado.append(m.span())
     for m in _LLEVA_PAGA.finditer(t):
         if int(m.group(1)) > int(m.group(2)):
