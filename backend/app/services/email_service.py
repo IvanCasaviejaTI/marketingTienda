@@ -201,7 +201,10 @@ ADJUNTOS_PERMITIDOS = {
     ".pptx": ("application", "vnd.openxmlformats-officedocument.presentationml.presentation"),
 }
 TOPE_ADJUNTOS_BYTES = 24 * 1_000_000
-MAX_DESTINATARIOS = 40  # entre «para» y «cc»
+# Entre «para» y «cc», Ivan incluido: lo que de verdad usan las rutinas. Gmail cuenta los destinatarios del día y,
+# si se pasa, deja la casilla sin mandar hasta 24 horas (también la contraseña y los avisos): un hilo con 39 en copia
+# no sale (revisión del 21/12/2026). El tope del día está en la ruta (ESCUADRON_CORREO_TOPE_DIARIO).
+MAX_DESTINATARIOS = 15
 MAX_RESPONDER_A = 5
 MAX_ASUNTO = 300
 MAX_TEXTO_BYTES = 200 * 1024
@@ -209,8 +212,11 @@ MAX_HTML_BYTES = 1_000_000
 MAX_NOMBRE = 120
 MAX_NOMBRE_ADJUNTO = 200
 MAX_CABECERA = 8_000
+# Cada id de las cabeceras del hilo va entero en un renglón, y SMTP corta los renglones en 998 caracteres.
+MAX_ID_DEL_HILO = 900
 # Las únicas cabeceras que se aceptan: las del hilo, para que la respuesta quede en la misma conversación.
 CABECERAS_DEL_HILO = {"in-reply-to": "In-Reply-To", "references": "References"}
+_ASCII_VISIBLE = re.compile(r"[\x21-\x7e]+")
 
 _DIRECCION_SIMPLE = re.compile(r"[^@\s<>,;\"'()\[\]\\\x00-\x1f\x7f]+@[^@\s<>,;\"'()\[\]\\\x00-\x1f\x7f]+"
                                r"\.[^@\s<>,;\"'()\[\]\\\x00-\x1f\x7f]+")
@@ -265,12 +271,49 @@ def _cabeceras_del_hilo(cabeceras: dict | None) -> dict[str, str]:
         nombre = CABECERAS_DEL_HILO.get(str(clave).strip().lower())
         if nombre is None:
             raise MailInvalido("Solo se aceptan las cabeceras In-Reply-To y References.")
-        valor = " ".join(str(valor or "").split())
-        if _CONTROL.search(valor) or len(valor) > MAX_CABECERA:
-            raise MailInvalido(f"La cabecera {nombre} no sirve (caracteres de control o más de {MAX_CABECERA}).")
+        partes = str(valor or "").split()
+        valor = " ".join(partes)
+        # Un Message-ID es ASCII (RFC 5322): así se dobla entre un id y otro, sin palabras codificadas
+        # (_CabeceraDelHilo). Lo demás no se manda.
+        if (_CONTROL.search(valor) or len(valor) > MAX_CABECERA
+                or not all(_ASCII_VISIBLE.fullmatch(p) and len(p) <= MAX_ID_DEL_HILO for p in partes)):
+            raise MailInvalido(f"La cabecera {nombre} no sirve: van ids en ASCII, de hasta {MAX_ID_DEL_HILO} "
+                               f"caracteres cada uno y {MAX_CABECERA} entre todos, sin caracteres de control.")
         if valor:
             salida[nombre] = valor
     return salida
+
+
+class _CabeceraDelHilo(str):
+    """In-Reply-To o References ya lista para el mail: ids «<…>» separados por un espacio.
+
+    Con la política por defecto, esas cabeceras son texto libre y un id de más de 77 caracteres (los de Outlook/M365
+    y los de Resend/SES: «<0100019b…@email.amazonses.com>») salía como palabra codificada
+    («=?utf-8?q?=3C…=3E?=»). Python la vuelve a leer bien, pero Gmail, Outlook, Apple Mail y Thunderbird buscan el
+    «<…>» literal y la respuesta quedaba en una conversación aparte (revisión del 21/12/2026). Esta se dobla solo
+    en los espacios entre un id y otro (RFC 5322, 3.6.4), sin codificar nada: un id largo queda entero en su
+    renglón. Va ya validada (_cabeceras_del_hilo: ASCII, sin controles, cada id hasta MAX_ID_DEL_HILO).
+
+    EmailMessage la guarda tal cual porque tiene `name` (policy.header_store_parse) y, al armar el mail, usa su
+    `fold` (policy._fold)."""
+
+    name: str
+
+    def __new__(cls, nombre: str, valor: str) -> "_CabeceraDelHilo":
+        cabecera = super().__new__(cls, valor)
+        cabecera.name = nombre
+        return cabecera
+
+    def fold(self, *, policy) -> str:
+        tope = policy.max_line_length or 998
+        partes = self.split()
+        renglones = [f"{self.name}: {partes[0]}" if partes else f"{self.name}:"]
+        for parte in partes[1:]:
+            if len(renglones[-1]) + 1 + len(parte) > tope:
+                renglones.append(" " + parte)
+            else:
+                renglones[-1] += " " + parte
+        return policy.linesep.join(renglones) + policy.linesep
 
 
 def _adjuntos_validos(adjuntos: list[Adjunto] | None) -> list[Adjunto]:
@@ -336,7 +379,7 @@ def _armar_mail_general(m: _Mail, message_id: str) -> EmailMessage:
     msg["Date"] = formatdate(usegmt=True)
     msg["Message-ID"] = message_id
     for nombre, valor in m.cabeceras.items():
-        msg[nombre] = valor
+        msg[nombre] = _CabeceraDelHilo(nombre, valor)
     msg.set_content(m.texto)
     if m.html:
         msg.add_alternative(m.html, subtype="html")

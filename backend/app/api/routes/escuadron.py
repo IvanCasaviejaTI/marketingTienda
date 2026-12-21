@@ -50,7 +50,7 @@ import contextlib
 import json
 import logging
 import re
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 import anthropic
@@ -58,6 +58,7 @@ import anyio
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import externos
@@ -470,6 +471,29 @@ def _sin_direcciones(texto: str) -> str:
     return _UNA_DIRECCION.sub("[dirección]", texto or "")
 
 
+CORREO_ENVIADO = "escuadron.correo.enviado"
+NO_SE_PUDO_MIRAR_EL_TOPE = ("No se pudo mirar cuántos mails del Escuadrón salieron en las últimas 24 horas (la base "
+                            "no contestó). No se mandó: probá de nuevo en un rato.")
+
+
+def _cuantos(details) -> int:
+    """Los destinatarios de una fila del AuditLog; 0 si no se entiende. Pura."""
+    try:
+        return max(0, int((details or {}).get("destinatarios") or 0))
+    except (AttributeError, TypeError, ValueError):
+        return 0
+
+
+async def destinatarios_en_24_horas(db: AsyncSession, ahora: datetime | None = None) -> int:
+    """Cuántos destinatarios tuvieron los mails del Escuadrón de las últimas 24 horas, según el AuditLog: los de
+    todas las cuentas de agente, porque el cupo de Gmail es uno solo, el de la casilla de la plataforma."""
+    desde = (ahora or datetime.now(timezone.utc)) - timedelta(hours=24)
+    filas = (await db.execute(
+        select(AuditLog.details).where(AuditLog.action == CORREO_ENVIADO, AuditLog.created_at >= desde)
+    )).scalars().all()
+    return sum(_cuantos(d) for d in filas)
+
+
 @router.post("/correo/enviar")
 @limiter.limit("120/hour")
 async def enviar_correo(
@@ -484,8 +508,13 @@ async def enviar_correo(
 
     Devuelve {"id", "message_id", "proveedor"}: `id` es el que va al archivo del Escuadrón (letras, números y
     guiones); `message_id`, el Message-ID que se le puso (por SMTP). 503 sin servicio de mail; 422 si el mail no
-    sirve así; 413 si los adjuntos pesan de más; 502 si el proveedor no lo aceptó. En el AuditLog queda cuántos
-    destinatarios y el asunto recortado, sin direcciones."""
+    sirve así; 413 si los adjuntos pesan de más; 429 si con este mail se pasa el tope del día; 502 si el proveedor
+    no lo aceptó. En el AuditLog queda cuántos destinatarios y el asunto recortado, sin direcciones.
+
+    El tope del día (revisión del 21/12/2026): Gmail cuenta los destinatarios en una ventana de 24 horas y, si se
+    pasa, deja la casilla sin mandar hasta un día, y de esa casilla salen también la contraseña olvidada y los
+    avisos. El freno por hora vive en memoria y vuelve a cero con cada deploy; este se suma del AuditLog (los
+    destinatarios de las últimas 24 horas) y deja aire para lo demás: ESCUADRON_CORREO_TOPE_DIARIO."""
     if not email_service.email_configurado():
         raise HTTPException(status_code=503, detail=SIN_SERVICIO_DE_MAIL)
     if sum(len(a.contenido) for a in body.adjuntos) > _TOPE_BASE64:
@@ -499,6 +528,22 @@ async def enviar_correo(
         except (binascii.Error, ValueError):
             raise HTTPException(status_code=422, detail=f"El adjunto «{a.nombre[:80]}» no viene en base64.") from None
         adjuntos.append(email_service.Adjunto(a.nombre, contenido))
+    destinatarios = len({d.strip().lower() for d in body.para + body.cc})
+    try:
+        ya_salieron = await destinatarios_en_24_horas(db)
+        # Se suelta la conexión mientras se manda (con adjuntos, Gmail tarda). Commit y no rollback: el rollback
+        # vencería a current_user, que se usa después para el AuditLog.
+        await db.commit()
+    except Exception as exc:  # noqa: BLE001  (sin poder contar, mejor no mandar que agotar el cupo de Gmail)
+        logger.warning("escuadron: no se pudo mirar el tope del día del correo (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail=NO_SE_PUDO_MIRAR_EL_TOPE) from None
+    tope = settings.ESCUADRON_CORREO_TOPE_DIARIO
+    if ya_salieron + destinatarios > tope:
+        raise HTTPException(status_code=429, detail=(
+            f"En las últimas 24 horas los mails del Escuadrón ya fueron a {ya_salieron} destinatarios y este va a "
+            f"{destinatarios}: el tope es {tope} por día (ESCUADRON_CORREO_TOPE_DIARIO), para que Gmail no deje a la "
+            "plataforma sin la contraseña olvidada ni los avisos. No se mandó: se libera a medida que pasan las 24 "
+            "horas de los anteriores."))
     try:
         id_ = await email_service.enviar_mail(
             body.para, body.asunto, body.texto, body.html, nombre=body.nombre, cc=body.cc,
@@ -520,9 +565,9 @@ async def enviar_correo(
     # mandaría de nuevo).
     try:
         db.add(AuditLog(
-            user_id=current_user.id, action="escuadron.correo.enviado", resource="correo",
+            user_id=current_user.id, action=CORREO_ENVIADO, resource="correo",
             resource_id=id_archivo[:255] or None, ip_address=(ip_de_quien_pide(request) or "")[:45] or None,
-            details={"destinatarios": len({d.strip().lower() for d in body.para + body.cc}),
+            details={"destinatarios": destinatarios,
                      "asunto": _sin_direcciones(body.asunto)[:80], "adjuntos": len(adjuntos), "proveedor": cual},
         ))
         await db.commit()

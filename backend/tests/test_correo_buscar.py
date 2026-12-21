@@ -333,3 +333,65 @@ def test_la_linea_de_comandos_solo_acepta_el_archivo(correo, monkeypatch, tmp_pa
     correo.main()
     assert llamadas == [(["Informe de noviembre"], 7)]
     assert json.loads(capsys.readouterr().out) == {"mails": []}
+
+
+# --- Con la casilla de Gmail (CORREO_ENVIO=plataforma, 21/12/2026) ------------------------------------------
+# Revisión del 21/12/2026: lo de antes salió de la casilla vieja y lo nuevo no pasa por Resend. Mirando solo
+# CORREO_CASILLA, `buscar` no traía nada de lo que dijo el equipo, y no avisaba.
+
+VIEJA = "agentes.tienda@tenovastudio.com"
+
+
+@pytest.fixture
+def con_gmail(monkeypatch):
+    monkeypatch.setenv("CORREO_RESPONDER_A", "agentes@recibe.test")
+    monkeypatch.setenv("CORREO_CASILLA", "escuadron@gmail.test")
+    monkeypatch.setenv("CORREO_ENVIO", "plataforma")
+    monkeypatch.setenv("CORREO_DOMINIOS", "ejemplo.test")
+    monkeypatch.setenv("CORREO_COPIA_SIEMPRE", "ivan@ejemplo.test")
+    import correo as modulo
+    yield importlib.reload(modulo)
+    monkeypatch.delenv("CORREO_ENVIO")
+    monkeypatch.delenv("CORREO_CASILLA")
+    importlib.reload(modulo)
+
+
+def _lo_que_mando_la_casilla_vieja(correo):
+    asunto = "Informe de noviembre"
+    valentina = f"Valentina · Escuadrón Lechuza <{VIEJA}>"
+    recibidos = {"/emails/receiving?limit=100": {"has_more": False, "data": []}}
+    mandados = {"/emails?limit=100": {"has_more": False, "data": [
+        {"id": "s1", "from": valentina, "subject": "Re: " + asunto, "created_at": hace(2)},
+        # Otro remitente de la cuenta de Resend (los avisos de la plataforma): sigue sin ir.
+        {"id": "s2", "from": "Core Tienda <avisos@plataforma.test>", "subject": asunto, "created_at": hace(1)},
+    ]}}
+    detalles = {"/emails/s1": {"id": "s1", "from": valentina, "to": ["emilia@ejemplo.test"],
+                               "cc": ["ivan@ejemplo.test"], "reply_to": ["agentes@recibe.test"],
+                               "subject": "Re: " + asunto, "text": "Emilia, va el informe." + correo.PIE_SIEMPRE}}
+    return recibidos, mandados, detalles
+
+
+def test_con_la_casilla_de_gmail_trae_lo_que_el_equipo_mando_antes(con_gmail, monkeypatch):
+    correo = con_gmail
+    pedidos, _ = _resend(correo, monkeypatch, *_lo_que_mando_la_casilla_vieja(correo))
+    r = correo.buscar(["Informe de noviembre"])
+    assert [(m["id"], m["tipo"]) for m in r["mails"]] == [("s1", "mandado")]
+    s1 = r["mails"][0]
+    assert (s1["de"], s1["firma"], s1["privado"]) == (VIEJA, "Valentina", False)
+    assert s1["texto_nuevo"] == "Emilia, va el informe."
+    assert "/emails/s2" not in pedidos
+
+
+def test_por_la_plataforma_avisa_que_lo_mandado_despues_no_esta_en_resend(con_gmail, monkeypatch):
+    correo = con_gmail
+    _resend(correo, monkeypatch, *_lo_que_mando_la_casilla_vieja(correo))
+    avisos = correo.buscar(["Informe de noviembre"])["avisos"]
+    assert len(avisos) == 1 and "21/12/2026" in avisos[0] and "plataforma" in avisos[0]
+    assert "texto_citado" in avisos[0]  # dónde está lo que dijo el equipo después: citado en las respuestas
+
+
+def test_por_resend_no_hay_aviso_de_la_plataforma(correo, monkeypatch):
+    _resend(correo, monkeypatch, *_lo_que_mando_la_casilla_vieja(correo))
+    r = correo.buscar(["Informe de noviembre"])
+    assert [m["id"] for m in r["mails"]] == ["s1"]  # la casilla vieja es del equipo también por Resend
+    assert r["avisos"] == []

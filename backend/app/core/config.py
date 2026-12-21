@@ -323,6 +323,12 @@ class Settings(BaseSettings):
     # dominio propio (ver EMAIL_FROM)
     SENDGRID_API_KEY: str = ""
     EMAIL_FROM: str = "Core Tienda <onboarding@example.com>"
+    # Cuántos destinatarios por día (las últimas 24 horas, según el AuditLog)
+    # pueden tener entre todos los mails del Escuadrón que pasan por POST
+    # /escuadron/correo/enviar. Gmail corta una cuenta personal cerca de los
+    # 500 por día y la deja sin mandar hasta 24 horas, también la contraseña
+    # olvidada y los avisos: 250 les deja aire. 0 no deja mandar ninguno.
+    ESCUADRON_CORREO_TOPE_DIARIO: int = 250
 
     @field_validator("ENCRYPTION_KEY", mode="after")
     @classmethod

@@ -289,3 +289,25 @@ def test_archivar_historial_sin_storage_no_empieza(correo, monkeypatch):
     monkeypatch.setattr(correo, "pedir", lambda *a, **k: pytest.fail("no tenía que llamar a Resend"))
     with pytest.raises(SystemExit, match="Falta la clave del Storage"):
         correo.archivar_historial(7)
+
+
+def test_archivar_historial_con_la_casilla_de_gmail_sube_los_de_la_vieja(correo, con_storage, monkeypatch):
+    """Revisión del 21/12/2026: desde ese día la rutina pone en CORREO_CASILLA la de Gmail (sale por la
+    plataforma), pero lo de antes salió de la vieja y sigue siendo del equipo. Otro remitente de la cuenta de Resend,
+    no (aunque la casilla aparezca en su nombre)."""
+    monkeypatch.setenv("CORREO_CASILLA", "escuadron@gmail.test")
+    import correo as modulo
+    correo = importlib.reload(modulo)
+    hace = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=2)).isoformat()
+    vieja = "Clara · Escuadrón Lechuza <agentes.tienda@tenovastudio.com>"
+    disfrazado = '"agentes.tienda@tenovastudio.com" <otro@afuera.test>'
+    paginas = {"/emails?limit=100": {"has_more": False, "data": [
+        {"id": "m1", "from": vieja, "subject": "🌙 Informe", "created_at": hace},
+        {"id": "m2", "from": disfrazado, "subject": "🌙 Otro", "created_at": hace},
+    ]}}
+    detalles = {"/emails/m1": {"id": "m1", "from": vieja, "subject": "🌙 Informe", "text": "Hola Ivan."}}
+    copias = []
+    monkeypatch.setattr(correo, "pedir", lambda metodo, ruta, cuerpo=None: paginas.get(ruta) or detalles[ruta])
+    monkeypatch.setattr(correo, "subir_al_storage", lambda clave, datos, **_k: copias.append(json.loads(datos)))
+    assert correo.archivar_historial(30, pausa_s=0) == (1, 1)
+    assert [(c["id"], c["firma"]) for c in copias] == [("m1", "Clara")]
