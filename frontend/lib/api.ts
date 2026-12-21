@@ -3271,6 +3271,8 @@ export interface EnLaPizarra {
   decision_nota?: string;
   /** Si quien mira es Ivan y el cambio está hecho: ve los botones. */
   puede_decidir?: boolean;
+  /** Si llegó por mail (0118): el plan también se aprueba respondiendo el mail del plan. */
+  llego_por_correo?: boolean;
 }
 
 /** La pizarra: lo que nos pidieron y el plan (lo en curso primero). */
