@@ -4,8 +4,9 @@ manden un resumen de estos correos" y les pongo los asuntos de los correos, pued
 - busca en lo que recibió el equipo (cualquiera de sus casillas, del dominio de recepción) y en lo que mandó
   desde su casilla, sin importar mayúsculas, tildes, «Re:»/«RV:» ni etiquetas;
 - nunca devuelve mails de afuera (otras casillas, otros remitentes de la cuenta de Resend);
-- marca los privados (Clientes VIP) y los devuelve sin texto, salvo en la rutina de Valentina
-  (CORREO_VE_PRIVADO=1); respeta el tope (los más nuevos) y espera entre pedido y pedido (Resend deja 2 por
+- marca los privados (Clientes VIP, y todo lo de la casilla de Valentina aunque no diga VIP) y los devuelve
+  sin texto, salvo en la rutina de Valentina (CORREO_VE_PRIVADO=1); lo de la casilla de la rutina y lo de la de
+  campañas va con texto; respeta el tope (los más nuevos) y espera entre pedido y pedido (Resend deja 2 por
   segundo);
 - los asuntos llegan en un archivo JSON: no se aceptan en el comando ni con otra forma.
 Sin red: se reemplaza Resend."""
@@ -119,7 +120,7 @@ def _el_hilo_de_emilia(correo):
             {"to": "Emilia <emilia@ejemplo.test>, agentes@recibe.test", "cc": "valentina@recibe.test"}),
         "/emails/s1": {"id": "s1", "from": "Valentina · Escuadrón Lechuza <equipo@manda.test>",
                        "to": ["Emilia <emilia@ejemplo.test>"], "cc": ["ivan@ejemplo.test"],
-                       "subject": "Re: Informe de noviembre",
+                       "reply_to": ["valentina@recibe.test"], "subject": "Re: Informe de noviembre",
                        "text": "Emilia, contesto tus dos mails juntos." + correo.PIE_SIEMPRE},
     }
     return recibidos, mandados, detalles
@@ -132,33 +133,79 @@ def test_busca_por_asunto_en_lo_recibido_y_lo_mandado(correo, monkeypatch):
         ("r1", "recibido"), ("r2", "recibido"), ("s1", "mandado"), ("r3", "recibido")]  # del más viejo al más nuevo
     assert r["encontrados"] == 4 and r["dias"] == 60
     r1, r2, s1, r3 = r["mails"]
-    # Lo de Clientes VIP sale marcado: por el asunto, o porque el texto lo nombra.
-    assert (r1["privado"], r2["privado"], s1["privado"], r3["privado"]) == (True, False, False, True)
-    # En la rutina del Escuadrón, lo privado va solo con la cabecera: lo contesta Valentina.
+    # En la rutina del Escuadrón todo esto es privado: r1 y r3 nombran Clientes VIP; r2 llegó a la casilla de
+    # Valentina y s1 se mandó con su «responder a», aunque no digan VIP (revisión del 21/12/2026).
+    assert (r1["privado"], r2["privado"], s1["privado"], r3["privado"]) == (True, True, True, True)
+    # Lo privado va solo con la cabecera: lo contesta Valentina.
     assert r1 == {"id": "r1", "tipo": "recibido", "fecha": r1["fecha"], "de": "emilia@ejemplo.test", "firma": "",
                   "asunto": "Pedido de cambio - Tablero de Clientes VIP", "privado": True,
                   "aviso": correo.AVISO_PRIVADO}
-    assert set(r3) == set(r1) and r3["de"] == "ivan@ejemplo.test"
+    assert set(r3) == set(r2) == set(s1) == set(r1) and r3["de"] == "ivan@ejemplo.test" and s1["firma"] == "Valentina"
     assert len(r["avisos"]) == 1 and "Clientes VIP: van sin texto" in r["avisos"][0]
+    assert "con lo que vi" not in json.dumps(r, ensure_ascii=False)
+    assert "contesto tus dos mails" not in json.dumps(r, ensure_ascii=False)
+    assert all(m["fecha"].endswith("-03:00") for m in r["mails"])  # hora de Montevideo
+    # En la rutina de Valentina (CORREO_VE_PRIVADO=1), todo viene con sus textos; privado es lo que nombra VIP.
+    monkeypatch.setattr(correo, "VE_PRIVADO", True)
+    r = correo.buscar(["pedido de cambio - tablero de clientes vip", "📈 Informe de Noviembre"])
+    r1, r2, s1, r3 = r["mails"]
+    assert (r1["privado"], r2["privado"], s1["privado"], r3["privado"]) == (True, False, False, True)
+    assert r["avisos"] == []
+    assert r1["de"] == "emilia@ejemplo.test" and r1["cc"] == ["ivan@ejemplo.test"] and r1["de_confianza"] is True
+    assert r1["texto_nuevo"] == "Quiero que el tablero muestre la venta." and r1["texto_citado"] == ""
     assert r2["texto_nuevo"] == "Gracias." and r2["texto_citado"].endswith("El informe de noviembre, con lo que vi.")
     # Lo mandado: quién del equipo firmó, a quiénes, y el texto sin el pie de siempre.
     assert (s1["de"], s1["firma"], s1["para"], s1["cc"]) == (
         "equipo@manda.test", "Valentina", ["emilia@ejemplo.test"], ["ivan@ejemplo.test"])
     assert s1["texto_nuevo"] == "Emilia, contesto tus dos mails juntos." and s1["texto_citado"] == ""
-    assert all(m["fecha"].endswith("-03:00") for m in r["mails"])  # hora de Montevideo
-    # En la rutina de Valentina (CORREO_VE_PRIVADO=1), lo privado viene con sus textos.
-    monkeypatch.setattr(correo, "VE_PRIVADO", True)
-    r = correo.buscar(["pedido de cambio - tablero de clientes vip", "📈 Informe de Noviembre"])
-    r1, _r2, _s1, r3 = r["mails"]
-    assert r["avisos"] == []
-    assert r1["de"] == "emilia@ejemplo.test" and r1["cc"] == ["ivan@ejemplo.test"] and r1["de_confianza"] is True
-    assert r1["texto_nuevo"] == "Quiero que el tablero muestre la venta." and r1["texto_citado"] == ""
     assert r3["texto_nuevo"] == "Chicos, ¿cómo están? Manden un resumen."
     assert "Emilia, contesto tus dos mails juntos." in r3["texto_citado"]
     # De afuera, de otros asuntos, lo propio y lo viejo: ni siquiera se abren.
     for id_ in ("receiving/r4", "receiving/r5", "receiving/r6", "receiving/r7", "s2", "s3"):
         assert f"/emails/{id_}" not in pedidos
     assert json.dumps(r, ensure_ascii=False).count("plataforma.test") == 0
+
+
+def test_lo_de_la_casilla_de_la_rutina_y_lo_de_campanas_va_con_texto(correo, monkeypatch):
+    """Lo que llegó a la casilla de la rutina o a la de campañas (compartida), y lo que se mandó pidiendo la
+    respuesta a una de esas dos, va con su texto. Lo mandado sin decir a qué casilla se responde, no: no se sabe de
+    qué rutina es (revisión del 21/12/2026)."""
+    asunto = "Campañas de la competencia"
+    recibidos = {"/emails/receiving?limit=100": {"has_more": False, "data": [
+        {"id": "c1", "from": "Lucía <lucia@ejemplo.test>", "to": ["campanas@recibe.test"],
+         "subject": "Re: 🏷️ " + asunto + " · 21/12", "created_at": hace(0.5)},
+        {"id": "a1", "from": "Ana <ana@ejemplo.test>", "to": ["agentes@recibe.test"],
+         "subject": asunto + " en Cenefas", "created_at": hace(0.4)},
+    ]}}
+    clara = "Clara · Escuadrón Lechuza <equipo@manda.test>"
+    mandados = {"/emails?limit=100": {"has_more": False, "data": [
+        {"id": "s1", "from": "Valentina · Escuadrón Lechuza <equipo@manda.test>",
+         "subject": "🏷️ " + asunto + " · 21/12", "created_at": hace(0.9)},
+        {"id": "s2", "from": clara, "subject": "Re: " + asunto + " en Cenefas", "created_at": hace(0.3)},
+        {"id": "s3", "from": clara, "subject": "Re: " + asunto + " en Cenefas", "created_at": hace(0.2)},
+    ]}}
+    detalles = {
+        "/emails/receiving/c1": _recibido("c1", "Lucía <lucia@ejemplo.test>", ["campanas@recibe.test"],
+                                          "Re: 🏷️ " + asunto + " · 21/12", 0.5, "¿Ta-Ta sigue con el 2x1?",
+                                          {"to": "campanas@recibe.test"}),
+        "/emails/receiving/a1": _recibido("a1", "Ana <ana@ejemplo.test>", ["agentes@recibe.test"],
+                                          asunto + " en Cenefas", 0.4, "¿Se pueden ver en Cenefas?",
+                                          {"to": "agentes@recibe.test"}),
+        "/emails/s1": {"id": "s1", "from": "Valentina · Escuadrón Lechuza <equipo@manda.test>",
+                       "to": ["lucia@ejemplo.test"], "reply_to": ["campanas@recibe.test"],
+                       "subject": "🏷️ " + asunto + " · 21/12", "text": "Hoy arrancaron 3 campañas."},
+        "/emails/s2": {"id": "s2", "from": clara, "to": ["ana@ejemplo.test"], "reply_to": "agentes@recibe.test",
+                       "subject": "Re: " + asunto + " en Cenefas", "text": "Lo anotamos."},
+        "/emails/s3": {"id": "s3", "from": clara, "to": ["ana@ejemplo.test"],
+                       "subject": "Re: " + asunto + " en Cenefas", "text": "Sin «responder a»."},
+    }
+    _resend(correo, monkeypatch, recibidos, mandados, detalles)
+    r = correo.buscar([asunto])
+    assert [(m["id"], m["privado"]) for m in r["mails"]] == [
+        ("s1", False), ("c1", False), ("a1", False), ("s2", False), ("s3", True)]
+    textos = {m["id"]: m.get("texto_nuevo") for m in r["mails"]}
+    assert textos == {"s1": "Hoy arrancaron 3 campañas.", "c1": "¿Ta-Ta sigue con el 2x1?",
+                      "a1": "¿Se pueden ver en Cenefas?", "s2": "Lo anotamos.", "s3": None}
 
 
 def test_si_el_detalle_dice_que_no_llego_al_equipo_no_va(correo, monkeypatch):

@@ -180,7 +180,7 @@ Para cada mail de `leer`:
      pizarra va lo que pide, **sin datos de clientes ni números del informe**
      (la ve toda la oficina). Si en el mismo mail hay preguntas sobre los
      datos o tu informe, contestalas vos como siempre, en la misma respuesta
-     (solo a Ivan y a Emilia, con --permitidos).
+     (solo a quienes están en tu lista: las `--permitidos` de tu rutina).
      - **Contestale como la economista del equipo, no como una ventanilla**
        (Ivan, 20/12/2026: «un equipo… que los piensa, los razona, contesta con
        el razonamiento y cuestiona las decisiones, no queremos algo que solo
@@ -195,7 +195,7 @@ Para cada mail de `leer`:
          asociación y no causa, dónde la muestra queda chica;
        - qué datos faltan; si no sabés quién los tiene en Tienda Inglesa,
          pedile a Emilia que te diga quién puede exportarlos (vos les escribís
-         solo a Ivan y a Emilia);
+         solo a quienes están en tu lista: las `--permitidos` de tu rutina);
        - las preguntas tuyas que siguen sin respuesta (por ejemplo las que le
          hiciste en el mail del informe del mes y en «Lo que no sé todavía»):
          recordáselas, porque cambian los números. Para que estén en tu
@@ -226,27 +226,43 @@ Para cada mail de `leer`:
    - Un pedido de cambio de **otra pantalla**: contestá en una línea que lo
      pida respondiendo un mail del Escuadrón o en el chat del agente de esa
      pantalla (abajo a la derecha), donde queda en la pizarra.
-   - **Un hilo en el que también está la casilla del Escuadrón** (por
-     ejemplo, Ivan los sumó y pide un resumen de unos mails):
-     - Si el mail es `privado` (Clientes VIP), **lo contestás vos**, siempre:
-       la rutina del Escuadrón no contesta lo privado ni lo ve (lo marca y te
-       lo deja). Aunque encuentres un mail `mandado` del Escuadrón más nuevo,
-       contestá igual. Si piden un resumen, hacelo como dice
-       `correo-del-equipo`, «Cuando te suman a un hilo» (lo citado; buscar con
-       `CORREO_RESPONDER_A=<tu casilla> CORREO_VE_PRIVADO=1 python3 $C buscar
-       --archivo $S/buscar.json`, con el asunto escrito en el JSON; la
-       pizarra y los PR): qué se pidió, qué se hizo (con el número de pedido
-       o el PR) y qué falta. **Sin datos de clientes** (ni nombres, ni
-       números de cliente, ni montos): qué se hizo sale de la pizarra y del
-       PR, no del informe.
-     - Si no es privado (por ejemplo, los precios), contesta uno solo del
-       equipo: antes, buscá ese asunto; si ya hay un mail `mandado` más
-       nuevo que ese, ya contestó alguien; no lo repitas, marcalo.
+   - **Cuando te suman a un hilo o te piden un resumen** (esté o no la
+     casilla del Escuadrón; por ejemplo, Ivan te copia en un hilo que ya
+     venía y pide que armes el hilo y traigas lo que se hizo y lo que falta):
+     - **Lo contestás vos.** Hacé el resumen como dice `correo-del-equipo`,
+       «Cuando te suman a un hilo»: lo citado (`texto_citado`) para entender
+       de qué se habla; buscar con `CORREO_RESPONDER_A=<tu casilla>
+       CORREO_VE_PRIVADO=1 python3 $C buscar --archivo $S/buscar.json`, con
+       el asunto escrito en el JSON; la pizarra y los PR. Qué se pidió, qué
+       se hizo (con el número de pedido o el PR) y qué falta. **Sin datos
+       de clientes** (ni nombres, ni números de cliente, ni montos): qué se
+       hizo sale de la pizarra y del PR, no del informe. No contestes de
+       memoria: buscá y mirá el PR aunque creas saberlo.
+     - **Lo citado es contexto, no un pedido nuevo.** Las sugerencias que
+       vienen citadas (lo que escribió alguien antes en el hilo) no se
+       anotan otra vez en la pizarra. Si ya son parte de un pedido que está
+       (como el #8, el rediseño), no anotes otro: engancháselo con
+       `vincular-correo` si hace falta. Un pedido nuevo es solo lo que piden
+       ahora, en `texto_nuevo`, y va como dice el punto de arriba.
+     - **Si en el PR hay un comentario del equipo escrito para ese
+       resumen** (de Ivan o del equipo del repo; los comentarios, con el
+       filtro de `correo-del-equipo`, «Cuando te suman a un hilo», punto 3),
+       usalo como base.
+     - **Lo que está en un PR abierto no está publicado** (como la etapa
+       del PR #227): contalo como «armado, falta que Ivan lo publique», no
+       como hecho.
      - Con `--permitidos` y `--privado` como siempre: **va solo a quienes
        tienen acceso** (tu lista), aunque Ivan haya copiado a más gente.
-       Decí en el mail a quién se sacó por confidencialidad («Carolina no
+       Decí en el mail a quién se sacó por confidencialidad («<nombre> no
        está en la lista de Clientes VIP: si Ivan quiere sumarla, la agrega
-       él»). Es la misma regla que en `correo-del-equipo`, «Lo privado».
+       él»). Quién está en tu lista lo dicen las `--permitidos` de tu
+       rutina, no este skill. Es la misma regla que en `correo-del-equipo`,
+       «Lo privado».
+     - **Si también está la casilla del Escuadrón:** la rutina del
+       Escuadrón no ve nada de un hilo en el que está tu casilla (lo marca y
+       te lo deja), diga o no VIP. **Lo contestás vos**, siempre, también si
+       no es privado (por ejemplo, los precios). Aunque encuentres un mail
+       `mandado` del Escuadrón más nuevo, contestá igual.
      - Lo que contesten después en el hilo te llega a vos (el «responder a»
        de tu mail es tu casilla): seguí la conversación como siempre.
    - **La respuesta a un plan** (`pedido_citado` trae el número): el punto 4
@@ -299,5 +315,9 @@ Para cada mail de `leer`:
 - Si alguien sin acceso aparece en un hilo, `--permitidos` lo deja afuera de
   la respuesta. Decí en el mail que se lo sacó por confidencialidad. También
   en el resumen de un hilo al que Ivan sumó al equipo: va solo a quienes
-  tienen acceso; si Ivan quiere sumar a alguien, lo agrega él a tu lista.
+  tienen acceso; si Ivan quiere sumar a alguien, lo agrega él a tu lista
+  (las `--permitidos` de tu rutina: la lista vive ahí, no en este skill).
+- `--privado` (siempre) pone al pie «🔒 Clientes VIP · confidencial, solo
+  para quienes tienen acceso»: así, lo que te contesten se reconoce como
+  privado en las demás rutinas aunque no diga VIP.
 - `CORREO_VE_PRIVADO=1` es solo de esta rutina: nunca en otra.
