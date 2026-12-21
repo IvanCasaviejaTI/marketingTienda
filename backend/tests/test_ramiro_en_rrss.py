@@ -24,8 +24,8 @@ def test_es_ramiro_con_como_valida_y_los_legales():
     assert "- Combos: ojo con «unidad»." in s                          # su memoria de RRSS
     for viejo in ("Tinín", "CatTi", "Don Tino"):
         assert viejo not in s.split("CÓMO VALIDÁS")[0], viejo
-    assert agentes.INSTRUCCION_NO_ADMIN in s
-    assert agentes.INSTRUCCION_ADMIN in rc.sistema("", ADMIN)
+    assert agentes.INSTRUCCION_NO_PUEDE_PEDIR in s
+    assert agentes.INSTRUCCION_PUEDE_PEDIR in rc.sistema("", ADMIN)
 
 
 def test_cada_placa_dice_que_no_coincide():

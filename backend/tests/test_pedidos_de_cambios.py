@@ -1,6 +1,7 @@
-"""Los pedidos de cambios (Ivan, 15/12/2026): un admin le pide algo a un agente en su chat, el
-Escuadrón arma el plan, el admin lo aprueba, lo construyen (de día o a la noche) e Ivan decide en la pizarra
-(0116, 0117).
+"""Los pedidos de cambios (Ivan, 15/12/2026): alguien habilitado (un admin o, desde la 0119, quien tiene
+escuadron.pedir) le pide algo a un agente en su chat, el Escuadrón arma el plan, quien lo pidió lo aprueba, lo
+construyen (de día o a la noche) e Ivan decide en la pizarra (0116, 0117). El permiso, la lista de la oficina y
+la 0119, en test_permiso_pedir.py.
 
 Las reglas van sin base; el circuito entero, con una base Postgres (TEST_DATABASE_URL).
 """
@@ -31,15 +32,18 @@ def _fila(estado="plan_listo", pedido_por_id=7):
                            agente="valentina", pantalla="/clientes-vip", plan="1. …", pr="", respuesta="")
 
 
-def test_solo_un_admin_pide_cambios():
+def test_pide_cambios_un_admin_o_quien_tiene_el_permiso():
     assert ep.es_admin(EMI) and ep.es_admin(_usuario(1, super_=True)) and not ep.es_admin(COMUN)
     assert agentes.puede_pedir_cambios(EMI) and not agentes.puede_pedir_cambios(COMUN)
     assert not agentes.puede_pedir_cambios(None)
-    assert agentes.instruccion_de_cambios(EMI) == agentes.INSTRUCCION_ADMIN
-    assert agentes.instruccion_de_cambios(COMUN) == agentes.INSTRUCCION_NO_ADMIN
-    # Al que no es admin, ni se le ofrece la herramienta: y si igual llegara, no anota nada.
+    carolina = _usuario(10, "calendario.view", "escuadron.pedir", nombre="Carolina")
+    assert agentes.puede_pedir_cambios(carolina) and not ep.es_admin(carolina)
+    assert agentes.instruccion_de_cambios(EMI) == agentes.INSTRUCCION_PUEDE_PEDIR
+    assert agentes.instruccion_de_cambios(carolina) == agentes.INSTRUCCION_PUEDE_PEDIR
+    assert agentes.instruccion_de_cambios(COMUN) == agentes.INSTRUCCION_NO_PUEDE_PEDIR
+    # Al que no puede, ni se le ofrece la herramienta: y si igual llegara, no anota nada y dice qué hace falta.
     r = asyncio.run(agentes.pedir_cambio(None, "valentina", COMUN, {"titulo": "Algo", "que_pide": "Algo más"}))
-    assert "Solo un admin" in r
+    assert r == ep.NO_PUEDE_PEDIR and "lo da Ivan en Administración" in r
 
 
 def test_el_plan_lo_responde_quien_lo_pidio_o_un_admin_y_solo_con_el_plan_listo():

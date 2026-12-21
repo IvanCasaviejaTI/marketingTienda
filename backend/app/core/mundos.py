@@ -34,8 +34,10 @@ MUNDO_POR_DEFECTO = "tienda_inglesa"
 # de sucursal de Redexpres tienen solo el de Don Tino (visto en una copia de
 # producción el 15/11/2026): sin esto la 0060 los dejaba también en Tienda
 # Inglesa. Y a un local al que le tilden la oficina no lo vuelve "del equipo".
+# Lo mismo pedirle cambios al Escuadrón (escuadron.pedir, 0119, 20/12/2026):
+# no hace a nadie del equipo ni le muestra lo que es solo del equipo.
 # La 0060 tiene su propia copia, congelada: no se toca.
-PERMISOS_DE_TODOS_LOS_MUNDOS = frozenset({"ai.don_tino", "escuadron.oficina"})
+PERMISOS_DE_TODOS_LOS_MUNDOS = frozenset({"ai.don_tino", "escuadron.oficina", "escuadron.pedir"})
 
 
 def es_del_equipo_de_tienda_inglesa(permisos) -> bool:

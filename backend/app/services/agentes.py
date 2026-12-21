@@ -232,18 +232,20 @@ async def senal(ambito: str, tipo: str, detalle: dict | None = None, user_id: in
 
 
 # ---------------------------------------------------------------------------
-# Los pedidos de cambios (Ivan, 15/12/2026): un admin le pide algo a un agente en su chat
+# Los pedidos de cambios (Ivan, 15/12/2026): quien puede pedir cambios le pide algo a un agente en su chat.
+# Hasta el 20/12/2026, solo un admin; desde la 0119, también quien tiene escuadron.pedir (lo da Ivan en
+# Administración). La regla es una sola: escuadron_pizarra.puede_pedir_cambios.
 # ---------------------------------------------------------------------------
 
 HERRAMIENTA_PEDIR_CAMBIO = {
     "name": "pedir_cambio_al_escuadron",
     "description": (
-        "Anota en la pizarra de la oficina un cambio en la plataforma que pide quien te escribe (es admin): "
-        "un control nuevo, un filtro, un dato que no está, algo que no se puede hacer con lo que hay. Antes de "
-        "usarla, decile si ya se puede con lo que hay y cómo; usala solo si hace falta programar y la persona "
-        "está de acuerdo en pedirlo. El Escuadrón arma un plan, se lo manda a la campanita para que lo apruebe, "
-        "lo construye apenas está aprobado (en el horario de trabajo, a la hora siguiente; si no, a la noche) y "
-        "después Ivan decide si se publica."
+        "Anota en la pizarra de la oficina un cambio en la plataforma que pide quien te escribe (puede pedirle "
+        "cambios al Escuadrón: es admin o tiene el permiso): un control nuevo, un filtro, un dato que no está, algo "
+        "que no se puede hacer con lo que hay. Antes de usarla, decile si ya se puede con lo que hay y cómo; usala "
+        "solo si hace falta programar y la persona está de acuerdo en pedirlo. El Escuadrón arma un plan, se lo "
+        "manda a la campanita para que lo apruebe, lo construye apenas está aprobado (en el horario de trabajo, a "
+        "la hora siguiente; si no, a la noche) y después Ivan decide si se publica."
     ),
     "input_schema": {
         "type": "object",
@@ -256,27 +258,31 @@ HERRAMIENTA_PEDIR_CAMBIO = {
     },
 }
 
-INSTRUCCION_ADMIN = (
-    "QUIEN TE ESCRIBE ES ADMIN: si te pide un cambio en la plataforma (un control, un filtro, un dato nuevo), "
-    "primero fijate si ya se puede con lo que hay y decíselo concreto. Si no se puede, recomendá desarrollarlo, "
-    "contá en una frase cómo lo harías y preguntale si querés que se lo pidas al Escuadrón; si dice que sí, usá "
-    "pedir_cambio_al_escuadron. Después contale cómo sigue: el Escuadrón arma el plan, le llega a la campanita "
-    "para aprobarlo y, apenas lo aprueba, lo construyen (de lunes a viernes de 8 a 18, en la hora siguiente; "
-    "si no, a la noche); Ivan decide si se publica y, si dice A PRODUCCIÓN, en unos minutos se ve en la plataforma."
+INSTRUCCION_PUEDE_PEDIR = (
+    "QUIEN TE ESCRIBE PUEDE PEDIRLE CAMBIOS AL ESCUADRÓN (es admin o tiene el permiso): si te pide un cambio en "
+    "la plataforma (un control, un filtro, un dato nuevo), primero fijate si ya se puede con lo que hay y decíselo "
+    "concreto. Si no se puede, recomendá desarrollarlo, contá en una frase cómo lo harías y preguntale si querés "
+    "que se lo pidas al Escuadrón; si dice que sí, usá pedir_cambio_al_escuadron. Después contale cómo sigue: el "
+    "Escuadrón arma el plan, le llega a la campanita para aprobarlo y, apenas lo aprueba, lo construyen (de lunes "
+    "a viernes de 8 a 18, en la hora siguiente; si no, a la noche); Ivan decide si se publica y, si dice A "
+    "PRODUCCIÓN, en unos minutos se ve en la plataforma."
 )
-INSTRUCCION_NO_ADMIN = (
-    "Si te piden un cambio en la plataforma (algo que hoy no se puede hacer), decí que lo tiene que pedir un "
-    "admin (en tu chat, a vos) o Ivan: vos no lo podés anotar."
+INSTRUCCION_NO_PUEDE_PEDIR = (
+    "Si te piden un cambio en la plataforma (algo que hoy no se puede hacer), decí que a esta persona no se lo "
+    "podés anotar: le piden cambios al Escuadrón los admins y quienes tienen el permiso «Pedirle cambios al "
+    "Escuadrón Lechuza», que da Ivan en Administración. Si lo necesita, que le pida ese permiso a Ivan o que se lo "
+    "pida a alguien que ya lo tiene."
 )
 
 
 def puede_pedir_cambios(usuario) -> bool:
-    from app.services.escuadron_pizarra import es_admin
-    return usuario is not None and es_admin(usuario)
+    """Si a esa persona se le ofrece la herramienta: la regla de escuadron_pizarra (admin o escuadron.pedir)."""
+    from app.services.escuadron_pizarra import puede_pedir_cambios as regla
+    return regla(usuario)
 
 
 def instruccion_de_cambios(usuario) -> str:
-    return INSTRUCCION_ADMIN if puede_pedir_cambios(usuario) else INSTRUCCION_NO_ADMIN
+    return INSTRUCCION_PUEDE_PEDIR if puede_pedir_cambios(usuario) else INSTRUCCION_NO_PUEDE_PEDIR
 
 
 async def pedir_cambio(db, agente: str, usuario, entrada: dict, pantalla: str | None = None) -> str:

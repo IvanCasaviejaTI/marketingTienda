@@ -212,7 +212,8 @@ async def hablar(mensaje: str, historial: list[dict], db, user_id: int,
     tablero = await vip.tablero(db)
     notas = await vip.memoria(db)
     meses = [m.get("mes") for m in tablero.get("meses") or [] if m.get("mes")]
-    # Un admin le puede pedir cambios en la plataforma (pedidos de cambios, 15/12/2026).
+    # Quien puede pedirle cambios al Escuadrón (un admin o escuadron.pedir, 0119) se los pide acá (pedidos de
+    # cambios, 15/12/2026).
     system = sistema(tablero, notas) + "\n\n" + agentes.instruccion_de_cambios(usuario)
     herramientas = HERRAMIENTAS + ([agentes.HERRAMIENTA_PEDIR_CAMBIO] if agentes.puede_pedir_cambios(usuario) else [])
     cliente = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)

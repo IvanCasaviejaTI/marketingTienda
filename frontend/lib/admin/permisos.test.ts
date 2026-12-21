@@ -66,6 +66,10 @@ ok('Packaging / Pedido: se entra con su permiso',
 ok('Packaging / Tablero: se entra con su permiso',
   pantallaDe('Packaging', 'Tablero')?.permisos[0] === 'packaging.tablero.view',
   pantallaDe('Packaging', 'Tablero')?.permisos[0])
+// Ivan (20/12/2026): «en los permisos de la oficina, agregar el listado de personas habilitadas».
+ok('pedirle cambios al Escuadrón va en los permisos de la oficina, abajo de entrar',
+  pantallaDe('Escuadrón Lechuza', 'La oficina del Escuadrón')?.permisos.join() === 'escuadron.oficina,escuadron.pedir',
+  pantallaDe('Escuadrón Lechuza', 'La oficina del Escuadrón')?.permisos.join())
 
 console.log('En el orden del menú')
 const titulos = SECCIONES.map(s => s.titulo)

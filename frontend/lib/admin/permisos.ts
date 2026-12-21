@@ -95,7 +95,10 @@ export const SECCIONES: Seccion[] = [
   {
     titulo: 'Escuadrón Lechuza',
     pantallas: [
-      { nombre: 'La oficina del Escuadrón', permisos: ['escuadron.oficina'] },
+      // Pedirle cambios al Escuadrón (0119; Ivan, 20/12/2026: «en los permisos
+      // de la oficina, agregar el listado de personas habilitadas»): se tilda
+      // por persona; la lista de quiénes lo tienen se ve en la oficina.
+      { nombre: 'La oficina del Escuadrón', permisos: ['escuadron.oficina', 'escuadron.pedir'] },
       { nombre: 'Campañas de la competencia (Valentina)', permisos: ['campanas_competencia.leer'] },
       { nombre: 'Precios de la semana (Valentina)', permisos: ['precios_semana.leer'] },
       { nombre: 'Avisar qué está haciendo (cuentas de agente)', permisos: ['escuadron.contar'] },

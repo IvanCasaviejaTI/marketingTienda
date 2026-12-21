@@ -60,8 +60,8 @@ def test_es_la_valentina_de_precios_con_lo_de_cada_pantalla():
     assert "- #12 «Lácteos» (de monitoreo, activa, tuya, hasta 2026-12-31): 14 productos" in s
     assert "- #15 «Piloto relacionados» (relacionada, activa, compartida por Ana): 11722 productos de Tienda" in s
     assert "LO QUE TIENE A LA VISTA AHORA: la pestaña «Mis listas»." in s
-    assert "nunca inventes un precio" in s and agentes.INSTRUCCION_NO_ADMIN in s
-    assert agentes.INSTRUCCION_ADMIN in vlt.sistema("listas", "", ADMIN, LISTAS, "")
+    assert "nunca inventes un precio" in s and agentes.INSTRUCCION_NO_PUEDE_PEDIR in s
+    assert agentes.INSTRUCCION_PUEDE_PEDIR in vlt.sistema("listas", "", ADMIN, LISTAS, "")
     t = vlt.sistema("productos_ti", "", DE_TIENDA, [], "")
     assert "Ahora estás en Productos Tienda Inglesa" in t and vlt.COMO_ES_EL_CATALOGO in t
     assert "LAS LISTAS DE QUIEN TE ESCRIBE" not in t

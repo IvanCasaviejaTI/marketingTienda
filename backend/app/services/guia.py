@@ -662,6 +662,8 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Tocá a cualquiera (en la oficina o en la lista de abajo) y escribile: te contesta en el chat.",
                 "El pizarrón de la pared (o **La pizarra**, arriba) muestra lo que nos pidieron y el plan, con cómo "
                 "va cada cosa. La biblioteca (o **El archivo**) guarda todo lo que hicieron.",
+                "Abajo de la lista, **Quiénes le pueden pedir cambios**: las personas habilitadas para pedirle "
+                "cambios en la plataforma al Escuadrón.",
             )),
             Parte("Qué hace cada uno", (
                 "Cada uno habla de su oficio: Sofía de lo que vio recorriendo la plataforma, Lucía de diseño, "
@@ -674,9 +676,10 @@ SECCIONES: tuple[Seccion, ...] = (
             )),
             Parte("Qué no hacen", (
                 "No consultan tus tareas ni el calendario (eso, Don Tino), no cambian nada de la plataforma y acá no "
-                "toman pedidos: los pedidos van por mail al equipo o, si sos admin, al de abajo a la derecha de la "
-                f"herramienta (en todas menos en {ayudantes.sin_pedidos_de_cambios()}): lo anota en la pizarra, el "
-                "Escuadrón arma el plan, lo aprobás con un botón y después Ivan decide si se publica.",
+                "toman pedidos: los pedidos van por mail al equipo. Un cambio en la plataforma lo pide quien está "
+                "habilitado (los admins y las personas que Ivan habilita en Administración), por mail o al de abajo a "
+                f"la derecha de la herramienta (en todas menos en {ayudantes.sin_pedidos_de_cambios()}): lo anota en "
+                "la pizarra, el Escuadrón arma el plan, lo aprobás con un botón y después Ivan decide si se publica.",
                 "Clientes VIP es confidencial: Valentina no da esos datos en el chat de la oficina (sí en la pantalla de "
                 "Clientes VIP, a quien tiene acceso).",
                 "La conversación no se guarda: se borra al salir de la pantalla.",

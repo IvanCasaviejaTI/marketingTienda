@@ -179,8 +179,8 @@ def test_sabe_lo_que_sigue_las_cifras_del_dia_y_lo_que_tiene_a_la_vista():
     assert "En su página: 2; quedaron fuera de lo que sigue 2." in s
     assert "LO QUE TIENE A LA VISTA AHORA: lo suyo; solo la cadena Disco; solo las de «Fuertes»; ordenadas: las que " \
            "terminan antes primero." in s
-    assert agentes.INSTRUCCION_NO_ADMIN in s
-    assert agentes.INSTRUCCION_ADMIN in vc.sistema("", ADMIN, perfil, "Ana", False, {}, dia, HOY)
+    assert agentes.INSTRUCCION_NO_PUEDE_PEDIR in s
+    assert agentes.INSTRUCCION_PUEDE_PEDIR in vc.sistema("", ADMIN, perfil, "Ana", False, {}, dia, HOY)
     # El ejemplo y un día que no es hoy.
     ejemplo = mc.ejemplo(HOY)
     nombre = ejemplo.pop("nombre")

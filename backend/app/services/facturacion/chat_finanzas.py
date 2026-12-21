@@ -169,7 +169,7 @@ _TOOLS = [
 
 def herramientas_para(usuario) -> list[dict]:
     """Las que se le ofrecen a esa persona: listar_cuentas solo si puede ver las cuentas (PERMISOS_CUENTAS) y
-    pedir un cambio si es admin. Pura."""
+    pedir un cambio si puede pedirle cambios al Escuadrón (un admin o escuadron.pedir). Pura."""
     return ([h for h in _TOOLS if h["name"] != "listar_cuentas" or puede_ver_cuentas(usuario)]
             + ([agentes.HERRAMIENTA_PEDIR_CAMBIO] if agentes.puede_pedir_cambios(usuario) else []))
 
@@ -258,7 +258,8 @@ def sistema(contexto: str | None = None, resumen_dashboard: dict | None = None, 
         _EN_CUENTAS if contexto == "cuentas" else "",
         _resumen_dashboard(resumen_dashboard).strip(),
         _bloque_cuentas(cuentas),
-        # Un admin le puede pedir cambios en la plataforma (pedidos de cambios, 15/12/2026).
+        # Quien puede pedirle cambios al Escuadrón (un admin o escuadron.pedir, 0119) se los pide acá (pedidos de
+        # cambios, 15/12/2026).
         agentes.instruccion_de_cambios(usuario),
     ]
     return "\n\n".join(p for p in partes if p)

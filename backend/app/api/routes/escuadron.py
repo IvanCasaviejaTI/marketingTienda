@@ -12,6 +12,9 @@
 - GET /escuadron/archivo y /escuadron/archivo/item: la biblioteca (el
   archivo del Escuadrón: sus PR, sus cambios y sus mails; los mails, solo el
   equipo de Tienda Inglesa). Ver app/services/escuadron_archivo.py.
+- GET /escuadron/pueden-pedir: quiénes le pueden pedir cambios al Escuadrón
+  (0119; los nombres, solo el equipo de Tienda Inglesa). Ver
+  app/services/escuadron_pizarra.py.
 - POST /escuadron/{agente}/hablar: se le escribe a uno.
 
 Quiénes son, qué está haciendo cada uno y cómo se arma cada conversación está
@@ -267,6 +270,17 @@ async def pizarra(
     return await escuadron_pizarra.leer(db, escuadron_archivo.ve_correos(current_user), current_user)
 
 
+@router.get("/pueden-pedir")
+async def pueden_pedir(
+    current_user: User = Depends(LEE_LA_PIZARRA),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Quiénes le pueden pedir cambios al Escuadrón (0119; Ivan, 20/12/2026: «agregar el listado de personas
+    habilitadas»): {total, nombres, puede_pedir, puede_sumar}. Los nombres los ve solo el equipo de Tienda, como
+    quién pidió cada cosa en la pizarra; a los demás les llega `nombres: null` y cuántos son."""
+    return await escuadron_pizarra.quienes_pueden_pedir(db, escuadron_archivo.ve_correos(current_user), current_user)
+
+
 @router.post("/pizarra", status_code=201)
 @limiter.limit("30/minute")
 async def anotar_en_la_pizarra(
@@ -354,7 +368,8 @@ async def anotar_pedido_por_correo(
 ) -> dict:
     """Un pedido de cambio que le llegó por mail a un agente (Ivan, 20/12/2026: «lo sumen al tablero»): queda
     en la pizarra a nombre de quien escribió, como los del chat. Si es el mismo mail, devuelve el que ya estaba
-    («nuevo»: false). 403 si quien escribió no tiene cuenta o no es admin (el detalle dice qué hacer)."""
+    («nuevo»: false). 403 si quien escribió no tiene cuenta o no puede pedir cambios (ni admin ni el permiso
+    escuadron.pedir, 0119; el detalle dice qué hacer)."""
     if body.agente not in escuadron.POR_CLAVE:
         raise HTTPException(status_code=422, detail=NO_ESTA)
     try:

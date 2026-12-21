@@ -4,7 +4,7 @@ del nuevo agente… el asistente de cada uno debe ser el que tiene la tarea»).
 El chat de la pantalla. Ramiro es el que valida las placas (heredó lo de CatTi, ver agentes.TAREAS): acá
 contesta al instante sobre cómo valida (los legales, los combos, el mailing o la planilla) y sobre lo que
 encontró en las validaciones de hoy, con su memoria de RRSS. Solo lee: no valida de nuevo ni cambia nada.
-Un admin le puede pedir cambios en la plataforma (pedidos de cambios).
+Quien puede pedirle cambios al Escuadrón (un admin o escuadron.pedir, 0119) se los pide acá (pedidos de cambios).
 """
 from __future__ import annotations
 
