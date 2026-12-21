@@ -177,6 +177,114 @@ def test_cuando_esta_hecho_a_ivan_le_llega_para_decidir(monkeypatch):
     assert [u for u, _ in db.avisos] == [1]
 
 
+def _decidido(decision="a_produccion", **mas):
+    from datetime import datetime, timezone
+    f = _hecho(decision=decision, decision_por_id=1, **mas)
+    f.decision_at = datetime(2026, 12, 21, 15, 58, 0, 123456, tzinfo=timezone.utc)
+    return f
+
+
+def test_lo_que_cuenta_el_escuadron_es_de_la_decision_vigente(monkeypatch):
+    """La revisión del 21/12/2026: Ivan pasa de «A pruebas» a «A producción» mientras el publicador arma pruebas, y
+    el publicador marcaba la nueva como hecha (con la nota de pruebas) sin publicar. Ahora manda el decision_at de
+    la que hizo: si ya no es la vigente (o ya estaba contada), no se marca nada."""
+    from datetime import datetime, timezone
+    monkeypatch.setattr(ep.settings, "QUIEN_PUBLICA_ID", 1)
+    f = _decidido()
+    db = _Base(f)
+    vieja = datetime(2026, 12, 21, 15, 50, tzinfo=timezone.utc)
+    for resultado in ("hecha", "no_se_pudo"):
+        with pytest.raises(ep.DecisionCambiada):
+            asyncio.run(ep.cambiar(db, 1, decision_resultado=resultado, decision_nota="Está en pruebas", decision_at=vieja))
+        assert f.decision == "a_produccion" and f.decision_hecha_at is None and f.decision_nota == "" and db.avisos == []
+    # La vigente, como la trae la pizarra (texto ISO) o ya leída (fecha): se marca.
+    asyncio.run(ep.cambiar(db, 1, decision_resultado="hecha", estado="hecho", decision_nota="Publicado.",
+                           decision_at="2026-12-21T15:58:00.123456+00:00"))
+    assert f.decision_hecha_at is not None and f.estado == "hecho"
+    # Ya contada: otra vuelta (o la corrida a mano) no la vuelve a marcar.
+    with pytest.raises(ep.DecisionCambiada):
+        asyncio.run(ep.cambiar(db, 1, decision_resultado="hecha", decision_nota="Ya estaba publicado.",
+                               decision_at=f.decision_at))
+    assert f.decision_nota == "Publicado."
+    # Borrada por «no se pudo»: tampoco.
+    f2 = _decidido()
+    asyncio.run(ep.cambiar(_Base(f2), 1, decision_resultado="no_se_pudo", decision_nota="Rojo.", decision_at=f2.decision_at))
+    with pytest.raises(ep.DecisionCambiada):
+        asyncio.run(ep.cambiar(_Base(f2), 1, decision_resultado="no_se_pudo", decision_nota="Rojo.",
+                               decision_at="2026-12-21T15:58:00.123456Z"))
+    # Sin decision_at (como antes, a mano), igual que siempre.
+    f3 = _decidido()
+    asyncio.run(ep.cambiar(_Base(f3), 1, decision_resultado="hecha", decision_nota="Listo."))
+    assert f3.decision_hecha_at is not None
+
+
+def test_la_decision_pendiente_queda_sin_efecto_si_cambia_el_pr_o_vuelve_a_construirse(monkeypatch):
+    """La revisión del 21/12/2026: la tarjeta pasaba a otro PR (pedidos.py estado N para_ivan --pr …/pull/99) con la
+    decisión pendiente, y el publicador publicaba el 99, que Ivan nunca decidió."""
+    monkeypatch.setattr(ep.settings, "QUIEN_PUBLICA_ID", 1)
+    # El mismo PR (la rutina lo vuelve a poner): la decisión sigue.
+    f = _decidido()
+    db = _Base(f)
+    asyncio.run(ep.cambiar(db, 1, estado="para_ivan", pr=f.pr))
+    assert f.decision == "a_produccion" and f.decision_at is not None and db.avisos == []
+    # Otro PR: queda sin efecto, vuelven los botones con el porqué y a Ivan le llega a la campanita.
+    asyncio.run(ep.cambiar(db, 1, estado="para_ivan", pr="https://github.com/IvanCasaviejaTI/marketingTienda/pull/99"))
+    assert f.decision is None and f.decision_at is None and f.pr.endswith("/pull/99")
+    assert f.decision_nota.startswith("Tu decisión «A producción» quedó sin efecto")
+    assert ep.puede_decidir(f, IVAN) and not ep.como_json(f, True, IVAN)["decision_pendiente"]
+    assert db.avisos == [(1, f"«Un filtro por sucursal»: {f.decision_nota}")]
+    # Sale de «para_ivan» (vuelve a construirse): también.
+    f = _decidido("a_pruebas")
+    asyncio.run(ep.cambiar(_Base(f), 1, estado="en_curso"))
+    assert f.decision is None and f.estado == "en_curso" and "«A pruebas» quedó sin efecto" in f.decision_nota
+    # Una decisión ya hecha (está en pruebas) no se toca; y la que el Escuadrón cuenta al hacerla, tampoco.
+    from datetime import datetime, timezone
+    f = _decidido("a_pruebas", decision_hecha_at=datetime.now(timezone.utc), decision_nota="Está en pruebas")
+    asyncio.run(ep.cambiar(_Base(f), 1, pr="https://github.com/IvanCasaviejaTI/marketingTienda/pull/98"))
+    assert f.decision == "a_pruebas" and f.decision_nota == "Está en pruebas"
+    f = _decidido()
+    asyncio.run(ep.cambiar(_Base(f), 1, decision_resultado="hecha", estado="hecho", decision_nota="Publicado.",
+                           decision_at=f.decision_at))
+    assert f.decision == "a_produccion" and f.decision_nota == "Publicado." and f.estado == "hecho"
+
+
+def test_la_ruta_responde_409_si_la_decision_cambio(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.routes import escuadron as rutas
+    from app.core.database import get_db
+    from app.core.deps import get_current_user
+
+    monkeypatch.setattr(ep.settings, "QUIEN_PUBLICA_ID", 1)
+    f = _decidido()
+
+    class Base(_Base):
+        async def commit(self):
+            pass
+
+    async def base():
+        yield Base(f)
+
+    monkeypatch.setattr(rutas.escuadron_archivo, "ve_correos", lambda _u: False)
+    app = FastAPI()
+    app.include_router(rutas.router)
+    app.dependency_overrides[get_db] = base
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=165, full_name="Agente", permissions=["escuadron.contar"], is_superuser=False, es_externo=False,
+        mundos=["tienda_inglesa"], calendario_alcance="todo", is_active=True, clave_fija=True)
+    c = TestClient(app)
+    url = f"{rutas.router.prefix}/pizarra/1"
+    r = c.patch(url, json={"decision_resultado": "hecha", "decision_nota": "Está en pruebas",
+                           "decision_at": "2026-12-21T15:50:00+00:00"})
+    assert r.status_code == 409 and "cambió la decisión" in r.json()["detail"]
+    assert f.decision_hecha_at is None
+    r = c.patch(url, json={"decision_resultado": "hecha", "estado": "hecho", "decision_nota": "Publicado.",
+                           "decision_at": f.decision_at.isoformat()})
+    assert r.status_code == 200, r.text
+    assert r.json()["estado"] == "hecho" and not r.json()["decision_pendiente"]
+
+
 if URL:
     from app.models.notificacion import Notificacion
     from app.models.pizarra_escuadron import PizarraEscuadron

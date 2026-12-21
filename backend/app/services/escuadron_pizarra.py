@@ -159,6 +159,38 @@ async def anotar(db, lado: str, titulo: str, detalle: str = "", quien: str | Non
     return fila
 
 
+class DecisionCambiada(Exception):
+    """Lo que el Escuadrón cuenta es de una decisión de Ivan que ya no es la vigente (la cambió con «Cambiar mi
+    decisión» mientras se hacía, o ya estaba contada): no se marca nada (la ruta responde 409)."""
+
+
+DECISION_CAMBIADA = ("Ivan cambió la decisión mientras se hacía (o ya estaba contada): no se marca nada. La que vale "
+                     "es la nueva, y se hace en la vuelta siguiente.")
+
+
+def _momento(valor) -> datetime | None:
+    if valor is None or valor == "":
+        return None
+    if isinstance(valor, str):
+        try:
+            valor = datetime.fromisoformat(valor.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    return valor if valor.tzinfo is not None else valor.replace(tzinfo=timezone.utc)
+
+
+def es_la_decision_vigente(fila: PizarraEscuadron, decision_at) -> bool:
+    """Si la decisión que hizo el Escuadrón (su `decision_at`, el que leyó en la pizarra) es la que vale ahora y
+    sigue sin hacerse. Pura."""
+    vista, vigente = _momento(decision_at), _momento(getattr(fila, "decision_at", None))
+    return (bool(getattr(fila, "decision", None)) and getattr(fila, "decision_hecha_at", None) is None
+            and vista is not None and vigente is not None and abs((vista - vigente).total_seconds()) < 0.001)
+
+
+SIN_EFECTO = ("Tu decisión «{d}» quedó sin efecto: el cambio ya no es el que viste (otro PR, o volvió a "
+              "construirse). Miralo y decidí de nuevo.")
+
+
 async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
     fila = await db.get(PizarraEscuadron, fila_id)
     if fila is None:
@@ -170,6 +202,10 @@ async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
     if resultado is not None:
         if resultado not in ("hecha", "no_se_pudo"):
             raise ValueError("el resultado de la decisión es hecha o no_se_pudo")
+        # Con la decisión que hizo (el publicador la manda siempre): si Ivan la cambió en el medio, no se marca la
+        # nueva como hecha sin haberla hecho (la revisión del 21/12/2026).
+        if campos.get("decision_at") is not None and not es_la_decision_vigente(fila, campos["decision_at"]):
+            raise DecisionCambiada(DECISION_CAMBIADA)
         if not getattr(fila, "decision", None):
             raise ValueError("ese pedido no tiene una decisión de Ivan para hacer")
         fila.decision_nota = str(campos.get("decision_nota") or "").strip()[:MAX_NOTA]
@@ -179,17 +215,29 @@ async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
             fila.decision = None
             fila.decision_at = None
             fila.decision_hecha_at = None
+    if campos.get("estado") is not None and campos["estado"] not in ESTADOS:
+        raise ValueError("ese estado no existe en la pizarra")
+    pr = str(campos["pr"]).strip()[:300] if campos.get("pr") is not None else None
+    if pr and not pr.startswith("https://github.com/"):
+        raise ValueError("el PR es un link de GitHub")
+    # Una decisión de Ivan sin hacer es sobre el cambio que vio: si la tarjeta pasa a otro PR o sale de «para_ivan»
+    # (vuelve a construirse), queda sin efecto. Si no, el publicador haría lo que Ivan decidió sobre otra cosa.
+    pendiente = bool(getattr(fila, "decision", None)) and getattr(fila, "decision_hecha_at", None) is None
+    otro_pr = pr is not None and pr != (getattr(fila, "pr", "") or "")
+    sale = campos.get("estado") is not None and campos["estado"] != "para_ivan" and fila.estado == "para_ivan"
+    sin_efecto = None
+    if pendiente and (otro_pr or sale):
+        sin_efecto = SIN_EFECTO.format(d=DICHO.get(fila.decision, fila.decision))
+        fila.decision = None
+        fila.decision_at = None
+        fila.decision_hecha_at = None
+        fila.decision_nota = sin_efecto[:MAX_NOTA]
     if campos.get("estado") is not None:
-        if campos["estado"] not in ESTADOS:
-            raise ValueError("ese estado no existe en la pizarra")
         fila.estado = campos["estado"]
     if campos.get("plan") is not None:
         fila.plan = str(campos["plan"]).strip()[:MAX_PLAN]
-    if campos.get("pr") is not None:
-        pr = str(campos["pr"]).strip()
-        if pr and not pr.startswith("https://github.com/"):
-            raise ValueError("el PR es un link de GitHub")
-        fila.pr = pr[:300]
+    if pr is not None:
+        fila.pr = pr
     if campos.get("titulo") is not None:
         titulo = _texto(campos["titulo"], MAX_TITULO)
         if not titulo:
@@ -204,8 +252,8 @@ async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
     if fila.estado != antes and fila.pedido_por_id:
         # Si lo hizo por una decisión de Ivan, a él le llega la nota (abajo), no el paso.
         await _avisar_a_quien_pidio(db, fila, salvo=fila.decision_por_id if resultado is not None else None)
-    if resultado is not None and fila.decision_por_id:
-        # A Ivan le llega a la campanita qué pasó con lo que decidió.
+    if (resultado is not None or sin_efecto) and fila.decision_por_id:
+        # A Ivan le llega a la campanita qué pasó con lo que decidió (o que quedó sin efecto).
         db.add(_aviso(fila.decision_por_id, f"«{fila.titulo}»: {fila.decision_nota or 'listo.'}", fila.id))
         await db.flush()
     return fila
