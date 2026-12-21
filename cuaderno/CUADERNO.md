@@ -18,7 +18,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 
 ## En curso
 
-**Noche del 21/12** (rama `nocturno/2026-12-21`, propuesta de Sofía, a confirmar por Tomás): 1) el mes entero a la vista y el zoom que responde (H-177 + lo del celular de H-051); 2) copiar y usar plantillas sin sorpresas (H-178 + H-091); 3) la vista Equipo no muestra un mes que no es (H-053). Reservas: Mi pedido del local marca el mes de hoy (H-181); un solo cartel de «sin acceso» (H-003).
+**Noche del 21/12** (rama `nocturno/2026-12-21`, PR por abrir, propuesta de Sofía; las tres SIGUEN con Tomás, la de H-177 recortada; sin migraciones): 1) H-053: la vista Equipo muestra las semanas del mes elegido («Semanas de enero 2027», celda «Hasta el 27/12», semanas con año); 2) H-178 + H-091: los avisos llevan el año cuando la fecha es de otro año, «Copiar a otra fecha» dice a quién le llega el aviso, la plantilla avisa cuántas tareas nacerían vencidas; 3) H-177 + H-051 (recortada): el zoom que elige la persona manda en las tres secciones (alineadas, nombre con «…» y completo al pasar el mouse), el % y la tecla 0 vuelven al automático, «Hoy» anda en el mes actual y al abrir se ve hoy. El ancho por nombres por defecto (pedido de Ivan del 06/12) NO cambió: queda como pregunta a Ivan. Ramiro: las tres VERDE en la primera vuelta.
 
 ### H-178 · Copiar al año que viene le manda ya a la agencia un pedido «para el 22/12», sin año y con el mismo nombre de la pieza que acaba de aprobar
 - **Gravedad:** 🟠 Traba · **Quién:** agencia (y equipo, que copia) · **Dónde:** ficha de la acción → «Copiar a otra fecha»; campanita y tablero de la agencia, celular
