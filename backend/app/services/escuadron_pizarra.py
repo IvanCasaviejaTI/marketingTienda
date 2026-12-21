@@ -155,6 +155,9 @@ POR_PAGINA_TERMINADOS = 20
 # Las últimas que terminaron, para que la pantalla diga «Publicado: pasó a la biblioteca» cuando se va una tarjeta.
 RECIEN_TERMINADOS = 5
 _ESCAPE = "!"
+# El id de la pizarra es un integer de Postgres: un número más grande (un link mal copiado,
+# /escuadron?pedido=3000000000) no se busca. La base lo rechazaba y se caía la lista entera (revisión del 21/12/2026).
+MAX_ID = 2_147_483_647
 
 
 def esta_abierta(fila) -> bool:
@@ -200,7 +203,8 @@ async def terminados(db, ve_nombres: bool, usuario=None, *, pagina: int = 1, q: 
                      resaltar: int | None = None) -> dict:
     """Lo terminado de la pizarra, para la biblioteca: del más reciente al más viejo, de a POR_PAGINA_TERMINADOS
     (`q` busca en el título, el detalle y el plan). Con `resaltar` (el pedido del aviso de la campanita, ya
-    terminado), ese pedido aparte, esté en la página que esté; None si no existe o sigue abierto."""
+    terminado), ese pedido aparte, esté en la página que esté; None si no existe (o no puede existir: más que
+    MAX_ID) o sigue abierto."""
     P = PizarraEscuadron
     filtros = [_terminada()]
     q = " ".join((q or "").split())
@@ -215,7 +219,7 @@ async def terminados(db, ve_nombres: bool, usuario=None, *, pagina: int = 1, q: 
         .offset((pagina - 1) * POR_PAGINA_TERMINADOS).limit(POR_PAGINA_TERMINADOS)
     )).scalars().all()
     resaltado = None
-    if resaltar:
+    if resaltar and 0 < resaltar <= MAX_ID:
         fila = await db.get(P, resaltar)
         if fila is not None and not esta_abierta(fila):
             resaltado = _como_terminado(fila, ve_nombres, usuario)

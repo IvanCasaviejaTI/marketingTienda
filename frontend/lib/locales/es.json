@@ -2308,7 +2308,7 @@
     "parteEsperaAIvan": "Espera la decisión de Ivan",
     "parteEnCurso": "En curso",
     "parteADesarrollar": "A desarrollar",
-    "parteADesarrollarBajada": "Lo anotado para más adelante y los planes por aprobar.",
+    "parteADesarrollarBajada": "Lo anotado para más adelante y los planes que esperan aprobación.",
     "terminadosEnLaBiblioteca_one": "{{count}} terminado en la biblioteca",
     "terminadosEnLaBiblioteca_other": "{{count}} terminados en la biblioteca",
     "pasoPublicado": "Publicado: pasó a la biblioteca.",

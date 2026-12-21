@@ -132,7 +132,7 @@ export default function EscuadronPage() {
   const abrirTerminados = useCallback((resaltar?: number) => {
     setPizarraAbierta(false);
     // El aviso ya se atendió: si después se abre la pizarra, no vuelve a mandar a la biblioteca.
-    if (resaltar) setPedidoDelAviso((antes) => (antes === resaltar ? null : antes));
+    setPedidoDelAviso(null);
     setArchivoEn({ terminados: true, resaltar: resaltar ?? null });
   }, []);
 
@@ -148,6 +148,9 @@ export default function EscuadronPage() {
 
   const cerrarPizarra = useCallback(() => {
     setPizarraAbierta(false);
+    // El aviso de la campanita se atendió al abrirla: si se vuelve a abrir con «La pizarra», abre como siempre (sin
+    // saltar a la biblioteca porque ese pedido terminó mientras tanto: la revisión del 21/12/2026).
+    setPedidoDelAviso(null);
     setTimeout(() => botonDeLaPizarra.current?.focus(), 0);
   }, []);
 

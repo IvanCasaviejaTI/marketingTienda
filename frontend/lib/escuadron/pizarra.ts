@@ -212,11 +212,20 @@ export function sinRenglonesEnBlanco(texto: string): string {
 export type ParteDeLaPizarra = 'teToca' | 'enCurso' | 'aDesarrollar'
 export const PARTES: readonly ParteDeLaPizarra[] = ['teToca', 'enCurso', 'aDesarrollar']
 
-type ConDecision = Pick<ParaQueSigue, 'estado' | 'decision' | 'decision_pendiente'>
+type ConDecision = Pick<ParaQueSigue, 'estado' | 'decision' | 'decision_pendiente' | 'puede_decidir' | 'puede_responder'>
 
 /** Ivan ya decidió y el publicador todavía no lo hizo («Publicando…»). Pura. */
 function publicando(c: ConDecision): boolean {
   return !!c.decision && !!c.decision_pendiente
+}
+
+/**
+ * Si le toca hacer algo a quien mira: decidir (Ivan, con el cambio listo) o aprobar el plan (quien lo pidió, o un
+ * admin). El servidor dice quién puede (puede_decidir, puede_responder). Pura.
+ */
+export function leTocaAQuienMira(c: ConDecision): boolean {
+  if (publicando(c)) return false
+  return (c.estado === 'para_ivan' && !!c.puede_decidir) || (c.estado === 'plan_listo' && !!c.puede_responder)
 }
 
 /**
@@ -228,15 +237,18 @@ export function estaTerminada(c: ConDecision): boolean {
 }
 
 /**
- * En qué parte de la columna va. «Te toca a vos»: listo para que Ivan decida. «En curso»: aprobado, construyéndose o
- * publicándose (Ivan ya decidió: no le toca). «A desarrollar»: anotado o con el plan listo. null si terminó (va a la
- * biblioteca). Un estado nuevo va a «A desarrollar», para que no se pierda. Pura.
+ * En qué parte de la columna va. «Te toca a vos»: listo para que Ivan decida, y el plan listo que le toca aprobar a
+ * quien mira (la revisión del 21/12/2026: Ivan veía «Te toca a vos» adentro de una tarjeta de «A desarrollar»). «En
+ * curso»: aprobado, construyéndose o publicándose (Ivan ya decidió: no le toca). «A desarrollar»: anotado, o con el
+ * plan listo esperando que lo apruebe otra persona. null si terminó (va a la biblioteca). Un estado nuevo va a «A
+ * desarrollar», para que no se pierda. Pura.
  */
 export function parteDe(c: ConDecision): ParteDeLaPizarra | null {
   if (estaTerminada(c)) return null
   if (publicando(c)) return 'enCurso'
   switch (c.estado) {
     case 'para_ivan': return 'teToca'
+    case 'plan_listo': return c.puede_responder ? 'teToca' : 'aDesarrollar'
     case 'aprobado':
     case 'en_curso': return 'enCurso'
     default: return 'aDesarrollar'
@@ -297,6 +309,20 @@ export function pedidoEnLaBiblioteca(pedido: number | null | undefined, cargada:
   enLaPizarra: readonly (ConDecision & { id: number })[]): boolean {
   if (!pedido || !cargada) return false
   return !enLaPizarra.some(c => c.id === pedido && parteDe(c) !== null)
+}
+
+/**
+ * El aviso de la campanita (/escuadron?pedido=N) con cada lectura de la pizarra: se mira una sola vez, con la primera
+ * lectura. Si N no está (ya terminó, o no existe), se abre la biblioteca resaltándolo. Si está, queda atendido: si
+ * después termina con la pizarra abierta (Ivan decidió y el publicador lo marcó), la tarjeta se va con «Publicado: pasó
+ * a la biblioteca» y la pizarra no se cierra sola. Antes se miraba en cada lectura de los 30 segundos, y la pizarra se
+ * cerraba en medio de lo que Ivan estaba escribiendo en otra tarjeta (la revisión del 21/12/2026). `lectura` es null
+ * mientras la pizarra no cargó. Pura.
+ */
+export function avisoEnLaLectura(pedido: number | null | undefined, yaAtendido: boolean,
+  lectura: readonly (ConDecision & { id: number })[] | null | undefined): { atendido: boolean; aLaBiblioteca: boolean } {
+  if (yaAtendido || !lectura) return { atendido: yaAtendido, aLaBiblioteca: false }
+  return { atendido: true, aLaBiblioteca: pedidoEnLaBiblioteca(pedido, true, lectura) }
 }
 
 /** La lista de la biblioteca con el pedido del aviso primero (una sola vez, aunque también esté en la página). Pura. */

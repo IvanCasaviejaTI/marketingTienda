@@ -7,6 +7,7 @@ trayendo todo: lo leen la rutina de los pedidos (pedidos.py) y el publicador (pu
 
 Las reglas y las rutas van sin base; el circuito entero, con una base Postgres (TEST_DATABASE_URL).
 """
+import asyncio
 import importlib.util
 import os
 import re
@@ -37,6 +38,36 @@ def test_lo_abierto_va_en_la_pizarra_y_lo_terminado_no():
     assert not ep.esta_abierta(_fila("hecho", "a_produccion", hecha=datetime.now(timezone.utc)))
     assert not ep.esta_abierta(_fila("descartado", ""))
     assert ep.TERMINADOS == ("hecho", "descartado")
+
+
+class _BaseDeMentira:
+    """Lo justo para terminados(): ninguna fila, y anota qué pedido se buscó por id."""
+
+    def __init__(self):
+        self.buscados = []
+
+    async def scalar(self, _consulta):
+        return 0
+
+    async def execute(self, _consulta):
+        return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: []))
+
+    async def get(self, _modelo, id_):
+        self.buscados.append(id_)
+        return None
+
+
+def test_un_pedido_que_la_base_no_puede_tener_no_rompe_la_lista():
+    """/escuadron?pedido=3000000000 (un link mal copiado): el id es un integer de Postgres, y buscarlo hacía que
+    asyncpg tirara DataError (un 500 que se llevaba la lista entera de terminados). Ahora no se busca: no hay
+    resaltado y la biblioteca dice «No encontré el pedido #N»."""
+    base = _BaseDeMentira()
+    r = asyncio.run(ep.terminados(base, True, None, resaltar=3_000_000_000))
+    assert r["resaltado"] is None and r["items"] == [] and r["total"] == 0
+    assert base.buscados == []
+    # El más grande que puede haber sí se busca.
+    asyncio.run(ep.terminados(base, True, None, resaltar=ep.MAX_ID))
+    assert base.buscados == [2_147_483_647]
 
 
 # ---------------------------------------------------------------------------
@@ -106,6 +137,10 @@ def test_lo_terminado_lo_lee_quien_lee_la_pizarra(monkeypatch):
     assert r.status_code == 200, r.text
     assert llamadas == [("terminados", {"pagina": 2, "q": "sucursal", "resaltar": 12})]
     assert c.get(f"{pre}/pizarra/terminados", params={"resaltar": 0}).status_code == 422
+    # Un número enorme no es un error del pedido: la lista sale igual (sin resaltado, lo resuelve terminados()).
+    llamadas.clear()
+    assert c.get(f"{pre}/pizarra/terminados", params={"resaltar": 3_000_000_000}).status_code == 200
+    assert llamadas == [("terminados", {"pagina": 1, "q": "", "resaltar": 3_000_000_000})]
     assert c.get(f"{pre}/pizarra/terminados", params={"pagina": 0}).status_code == 422
     # La cuenta de agente de las rutinas también (como la pizarra); quien no entra a la oficina, no.
     c, pre, _ = _app(monkeypatch, _usuario("escuadron.contar"))
@@ -203,17 +238,19 @@ def test_lo_terminado_pasa_a_la_biblioteca_y_las_decisiones_no_se_pierden(monkey
         assert publicado["estado"] == "hecho" and publicado["plan"] == "1. Un filtro por sucursal"
         assert publicado["pr"].endswith("/pull/900") and publicado["decision_nota"].startswith("Publicado")
         assert publicado["terminado"] and publicado["quien"] == "Emi Admin"
-        # Busca en el título, el detalle y el plan; «%» es una letra, no un comodín.
+        # Busca en el título, el detalle y el plan, sin importar mayúsculas (los comodines, en su propia prueba).
         r = await ivan.get("/escuadron/pizarra/terminados", params={"q": "filtro por SUCURSAL"})
         assert [x["id"] for x in r.json()["items"]] == [viejo.id]
-        assert (await ivan.get("/escuadron/pizarra/terminados", params={"q": "100%"})).json()["total"] == 0
 
         # El aviso de un pedido terminado (/escuadron?pedido=N): la biblioteca lo trae aparte.
         r = await ivan.get("/escuadron/pizarra/terminados", params={"resaltar": viejo.id, "q": "nada que ver"})
         assert r.json()["resaltado"]["id"] == viejo.id and r.json()["items"] == []
         # Uno abierto (o que no existe) no se resalta en la biblioteca: está en la pizarra.
-        for n in (ids["en_curso"], 999_999):
-            assert (await ivan.get("/escuadron/pizarra/terminados", params={"resaltar": n})).json()["resaltado"] is None
+        # Ni uno que la base no puede tener (un link mal copiado): la lista sale igual, sin un 500.
+        for n in (ids["en_curso"], 999_999, 3_000_000_000):
+            r = await ivan.get("/escuadron/pizarra/terminados", params={"resaltar": n})
+            assert r.status_code == 200, r.text
+            assert r.json()["resaltado"] is None and r.json()["total"] == terminados_antes + 3
 
         # Ivan decide «A producción»: mientras el publicador no la marca, sigue en la pizarra («Publicando…»).
         pedido = ids["para_ivan"]
@@ -269,4 +306,31 @@ def test_lo_terminado_pasa_a_la_biblioteca_y_las_decisiones_no_se_pierden(monkey
         async with d.Sesion() as s:
             filas = (await s.execute(select(PizarraEscuadron.id).where(PizarraEscuadron.id.in_(ids_terminados)))).all()
             assert len(filas) == 3   # nada se borra: lo terminado solo cambia de lugar
+    correr(prueba)
+
+
+@_con_base
+def test_buscar_en_lo_terminado_toma_el_porcentaje_y_el_guion_bajo_como_letras():
+    """«100%» busca eso, letra por letra: no encuentra «1000 productos». Sin el escape, el «%» sería un comodín
+    (cualquier cosa) y la búsqueda traería las dos. Lo mismo con «_», que en SQL es «una letra cualquiera»."""
+    async def prueba(d):
+        ivan = Cliente(d.http, await _persona(d, "Ivan Busca", permisos=("escuadron.oficina",)))
+        async with d.Sesion() as s:
+            mil = await ep.anotar(s, "pedido", "Revisar los 1000 productos más vendidos", "", None, "hecho")
+            cien = await ep.anotar(s, "pedido", "Bajar 100% el costo de envío", "", None, "hecho")
+            guion = await ep.anotar(s, "plan", "Un filtro por sub_categoria", "", None, "hecho")
+            letra = await ep.anotar(s, "plan", "Un filtro por subXcategoria", "", None, "descartado")
+            await s.commit()
+
+        async def encontrados(q):
+            r = await ivan.get("/escuadron/pizarra/terminados", params={"q": q})
+            assert r.status_code == 200, r.text
+            return {x["id"] for x in r.json()["items"]}
+
+        assert {mil.id, cien.id} <= await encontrados("100")
+        con_porcentaje = await encontrados("100%")
+        assert cien.id in con_porcentaje and mil.id not in con_porcentaje
+        assert {guion.id, letra.id} <= await encontrados("filtro por sub")
+        con_guion = await encontrados("sub_cat")
+        assert guion.id in con_guion and letra.id not in con_guion
     correr(prueba)
