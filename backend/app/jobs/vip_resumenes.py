@@ -176,7 +176,7 @@ async def _hacer(entrada: dict) -> dict:
     from app.services.vip_resumenes import calculo  # noqa: PLC0415  (numpy: solo acá)
     from app.services.vip_resumenes.plan import mes_txt  # noqa: PLC0415
 
-    med = calculo.Medidor(memoria.memoria_mb)
+    med = calculo.Medidor(memoria.memoria_mb, memoria.devolver_ya)
     excluidos = tuple(int(x) for x in entrada.get("excluidos") or ())
     corrida = entrada.get("corrida")
     conn = await asyncpg.connect(_url(), statement_cache_size=0)

@@ -37,7 +37,8 @@ SIN_SUB = "SIN SUBCATEGORIA"
 MP_NOMBRE = ["Marca propia", "Otras marcas", "Sin dato"]
 _MP_COD = {"marca propia": 0, "otras marcas": 1}
 FORMATO_CORTE = 1
-NIVEL_GZIP = 6
+# Nivel 4: un tercio del tiempo del 6 y apenas 4% más grande (medido con datos inventados de tamaño real).
+NIVEL_GZIP = 4
 
 # Por si una carga no tiene la parte 0 (la de la cabecera): la cabecera que arma hoy el navegador.
 CABECERAS = {
@@ -125,13 +126,15 @@ def quizas_fallar(donde: str) -> None:
 class Medidor:
     """CPU y memoria de cada fase (para el registro y la medición de la sección 11)."""
 
-    def __init__(self, rss=None):
+    def __init__(self, rss=None, soltar=None):
         self.rss = rss or (lambda: None)
+        self.soltar = soltar or gc.collect
         self.t0, self.c0 = time.perf_counter(), time.process_time()
         self.ultimo = self.c0
         self.fases: list[dict] = []
 
     def fase(self, nombre: str) -> None:
+        self.soltar()
         c = time.process_time()
         r = self.rss()
         self.fases.append({"fase": nombre, "cpu_s": round(c - self.ultimo, 2),
@@ -155,30 +158,41 @@ class Nombres:
     sub_cat: list[int] = field(default_factory=list)
     sub_clave: list[str] = field(default_factory=list)
     sub_crudos: list[dict[str, set]] = field(default_factory=list)
+    # Los nombres crudos que ya vinieron: sacar la clave (sin acentos, en mayúsculas) es lo caro.
+    vistos_cat: dict[str, int] = field(default_factory=dict)
+    vistos_sub: dict[tuple[str, str], tuple[int, int, str]] = field(default_factory=dict)
 
     def categoria(self, crudo: str, carga: int | None = None) -> int:
-        k = clave(crudo) or "SIN CATEGORIA"
-        i = self.cat_idx.get(k)
+        i = self.vistos_cat.get(crudo)
         if i is None:
-            i = self.cat_idx[k] = len(self.cat_clave)
-            self.cat_clave.append(k)
-            self.cat_crudos.append({})
+            k = clave(crudo) or "SIN CATEGORIA"
+            i = self.cat_idx.get(k)
+            if i is None:
+                i = self.cat_idx[k] = len(self.cat_clave)
+                self.cat_clave.append(k)
+                self.cat_crudos.append({})
+            self.vistos_cat[crudo] = i
         if carga is not None:
             self.cat_crudos[i].setdefault(crudo, set()).add(carga)
         return i
 
     def subcategoria(self, cat_crudo: str, sub_crudo: str, carga: int | None = None) -> int:
-        c = self.categoria(cat_crudo, carga)
-        sk = clave(sub_crudo[:120]) or SIN_SUB
-        par = (self.cat_clave[c], sk)
-        i = self.sub_idx.get(par)
-        if i is None:
-            i = self.sub_idx[par] = len(self.sub_clave)
-            self.sub_cat.append(c)
-            self.sub_clave.append(sk)
-            self.sub_crudos.append({})
+        x = self.vistos_sub.get((cat_crudo, sub_crudo))
+        if x is None:
+            c = self.categoria(cat_crudo)
+            sk = clave(sub_crudo[:120]) or SIN_SUB
+            par = (self.cat_clave[c], sk)
+            i = self.sub_idx.get(par)
+            if i is None:
+                i = self.sub_idx[par] = len(self.sub_clave)
+                self.sub_cat.append(c)
+                self.sub_clave.append(sk)
+                self.sub_crudos.append({})
+            x = self.vistos_sub[(cat_crudo, sub_crudo)] = (c, i, sub_crudo.strip() or "Sin subcategoría")
+        c, i, nombre = x
         if carga is not None:
-            self.sub_crudos[i].setdefault(sub_crudo.strip() or "Sin subcategoría", set()).add(carga)
+            self.cat_crudos[c].setdefault(cat_crudo, set()).add(carga)
+            self.sub_crudos[i].setdefault(nombre, set()).add(carga)
         return i
 
     @staticmethod
@@ -290,7 +304,7 @@ def estados_del_mes(T: int, B0: int, vcm, tcm, pres, primer_mes: int) -> np.ndar
 # 1. cliente_mes_categoria
 # ---------------------------------------------------------------------------
 
-async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor) -> dict:
+async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor, primer_mes: int) -> dict:
     p = d.plan
     B0, M = d.B0, d.M
     fte = p["fuente"][CMC]
@@ -413,7 +427,19 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor) -> dict:
     gc.collect()
     med.fase("1b totales por categoría, bits y tipo de cliente")
 
-    # Las dejadas y las descubiertas de cada mes a rearmar (por categoría), y la base de la alerta.
+    # El estado de cada cliente en cada mes a rearmar (la perfil() de la etapa 1).
+    cm["estados"] = {a: estados_del_mes(a, B0, cm["vcm"], cm["tcm"], cm["pres"], primer_mes) for a in p["objetivo"]}
+    med.fase("1c estado de cada cliente")
+
+    # Las dejadas y las descubiertas de cada mes a rearmar (por categoría), y la base de la alerta. De cada una
+    # queda lo que se muestra (clientes, plata y cuántos de cada tipo y estado), no quién es quién.
+    nt, ne = len(reglas.TIPOS), len(reglas.ESTADOS)
+
+    def contar(es: np.ndarray, plata: np.ndarray, T: int, a: int) -> dict:
+        tipo_T, estado_T = tipo[:, T], cm["estados"][a]
+        return {"clientes": es.sum(0), "plata": plata,
+                "por_tipo": np.stack([(es & (tipo_T == t)[:, None]).sum(0) for t in range(nt)], 1),
+                "por_estado": np.stack([(es & (estado_T == e)[:, None]).sum(0) for e in range(ne)], 1)}
     celdas = Bm.reshape(NC, K)
     dd: dict[int, dict] = {}
     base_alerta: dict[int, int] = {}
@@ -433,10 +459,16 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor) -> dict:
         else:
             es = (((celdas & tipo_bits(bits(T - 11, T - 3, M))) != 0) & ((celdas & tipo_bits(bits(T - 2, T, M))) == 0)
                   & panel[:, None])
-            sel = np.flatnonzero((mes >= T - 11) & (mes <= T - 3))
-            w = es.ravel()[cli[sel].astype(np.int64) * K + cat[sel]]
-            plata = np.bincount(cat[sel], weights=venta[sel] * w, minlength=K) * 3 / 9
-            dd[a]["dejadas"] = {"es": es, "plata": plata}
+            # La plata en juego, de a un mes (así no se arman índices sobre todas las filas de una vez).
+            plata = np.zeros(K)
+            for m in range(T - 11, T - 2):
+                sel = np.flatnonzero(mes == m)
+                w = es.ravel()[cli[sel].astype(np.int64) * K + cat[sel]]
+                plata += np.bincount(cat[sel], weights=venta[sel] * w, minlength=K)
+                del sel, w
+            plata = plata * 3 / 9
+            dd[a]["dejadas"] = contar(es, plata, T, a)
+            del es
         if falta_desc:
             dd[a]["descubiertas"] = {"falta": falta_desc}
         else:
@@ -445,10 +477,11 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor) -> dict:
             sel = np.flatnonzero(mes == T)
             w = es.ravel()[cli[sel].astype(np.int64) * K + cat[sel]]
             plata = np.bincount(cat[sel], weights=venta[sel] * w, minlength=K) * 3
-            dd[a]["descubiertas"] = {"es": es, "plata": plata}
+            dd[a]["descubiertas"] = contar(es, plata, T, a)
+            del es, sel, w
     del cli, mes, cat, venta, tk, Bm, celdas
     gc.collect()
-    med.fase("1c dejadas y descubiertas")
+    med.fase("1d dejadas y descubiertas")
     quizas_fallar("categorias_calculo")
     return {"d_cli": d_cli, "raw_a_cli": raw_a_cli, "NC": NC, "K": K, "V": V, "KK": KK, "N": N, "hay": hay,
             "tipo": tipo, "meses_tipo": meses_tipo, "grupos": grupos, "dd": dd, "base_alerta": base_alerta,
@@ -494,6 +527,8 @@ async def fase_subcategorias(d: Datos, fuente, cm: dict, ca: dict, med: Medidor)
         mascara = sum(1 << (a - B0) for a, c in fte.items() if c == carga)
         pedidas = {"id_cliente": "texto", "categoria": "texto", "subcategoria": "texto", "meses": "meses"}
         if de_un_mes:
+            # Sus meses son ese mes: no hace falta leerlos (es la tabla más grande de una carga mensual).
+            del pedidas["meses"]
             pedidas["venta"] = "entero"
         acum_v: dict[int, float] = {}
         acum_n: dict[int, int] = {}
@@ -519,7 +554,10 @@ async def fase_subcategorias(d: Datos, fuente, cm: dict, ca: dict, med: Medidor)
                 tabla[j] = d.nombres.subcategoria(inv_cat[x // 1_000_000].decode("utf-8", "replace"),
                                                   inv_sub[x % 1_000_000].decode("utf-8", "replace"), carga)
             s_cod = tabla[inv.ravel()]
-            b = (cols["meses"] & np.uint64(mascara)).astype(tipo_bits)
+            if de_un_mes:
+                b = np.full(len(s_cod), mascara, tipo_bits)
+            else:
+                b = (cols["meses"] & np.uint64(mascara)).astype(tipo_bits)
             sel = ok & (b != 0)
             S_ahora = len(d.nombres.sub_clave)
             while len(bloques) * BLOQUE_SUB < S_ahora:
@@ -547,32 +585,45 @@ async def fase_subcategorias(d: Datos, fuente, cm: dict, ca: dict, med: Medidor)
     S = len(d.nombres.sub_clave)
     med.fase("2a cliente_subcategoria leída (bits por cliente y subcategoría)")
 
-    compradores = np.zeros((M, S), np.int32)
-    objetivo = [a - B0 for a in p["objetivo"]]
-    por_T = {T: {"regulares": np.zeros(S, np.int32), "habituales": np.zeros(S, np.int32),
-                 "clientes_3m": np.zeros(S, np.int32), "dejadas": np.zeros(S, np.int32),
-                 "descubiertas": np.zeros(S, np.int32)} for T in objetivo}
-    for blq, X in enumerate(bloques):
-        s0, s1 = blq * BLOQUE_SUB, min((blq + 1) * BLOQUE_SUB, S)
-        ancho = s1 - s0
-        Xp = X[panel, :ancho]
-        for m in range(M):
-            if hay[m]:
-                compradores[m, s0:s1] = ((Xp >> tipo_bits(m)) & tipo_bits(1)).sum(0)
-        for T in objetivo:
-            r = por_T[T]
-            r["clientes_3m"][s0:s1] = ((Xp & tipo_bits(bits(T - 2, T, M))) != 0).sum(0)
-            if T >= 11:
-                r["regulares"][s0:s1] = (popcount(Xp & tipo_bits(bits(T - 11, T, M))) >= reglas.MESES_REGULAR).sum(0)
-                r["dejadas"][s0:s1] = (((Xp & tipo_bits(bits(T - 11, T - 3, M))) != 0)
-                                       & ((Xp & tipo_bits(bits(T - 2, T, M))) == 0)).sum(0)
-            if T >= 12:
-                r["habituales"][s0:s1] = ((popcount(Xp & tipo_bits(bits(T - 12, T - 1, M))) >= reglas.MESES_REGULAR)
-                                          & ((Xp & tipo_bits(1 << T)) == 0)).sum(0)
-                r["descubiertas"][s0:s1] = (((Xp & tipo_bits(1 << T)) != 0)
-                                            & ((Xp & tipo_bits(bits(T - 12, T - 1, M))) == 0)).sum(0)
-        del Xp
+    # De las matrices a una lista de (subcategoría, meses) de los clientes del panel que la compraron: son
+    # muchas menos celdas que cliente × subcategoría y las cuentas de cada mes van más rápido.
+    subs_l, bits_l = [], []
+    for blq in range(len(bloques)):
+        X = bloques[blq]
+        bloques[blq] = None
+        X[~panel] = 0
+        nz = np.flatnonzero(X.ravel())
+        subs_l.append((blq * BLOQUE_SUB + nz % BLOQUE_SUB).astype(np.int32))
+        bits_l.append(X.ravel()[nz])
+        del X, nz
     del bloques
+    sub_de = np.concatenate(subs_l) if subs_l else np.zeros(0, np.int32)
+    bits_de = np.concatenate(bits_l) if bits_l else np.zeros(0, tipo_bits)
+    del subs_l, bits_l
+    gc.collect()
+
+    def contar(cuales: np.ndarray) -> np.ndarray:
+        return np.bincount(sub_de[cuales], minlength=S).astype(np.int32)
+
+    compradores = np.zeros((M, S), np.int32)
+    for m in range(M):
+        if hay[m]:
+            compradores[m] = contar((bits_de & tipo_bits(1 << m)) != 0)
+    objetivo = [a - B0 for a in p["objetivo"]]
+    vacio = np.zeros(S, np.int32)
+    por_T = {}
+    for T in objetivo:
+        r = por_T[T] = {"regulares": vacio, "habituales": vacio, "dejadas": vacio, "descubiertas": vacio,
+                        "clientes_3m": contar((bits_de & tipo_bits(bits(T - 2, T, M))) != 0)}
+        if T >= 11:
+            r["regulares"] = contar(popcount(bits_de & tipo_bits(bits(T - 11, T, M))) >= reglas.MESES_REGULAR)
+            r["dejadas"] = contar(((bits_de & tipo_bits(bits(T - 11, T - 3, M))) != 0)
+                                  & ((bits_de & tipo_bits(bits(T - 2, T, M))) == 0))
+        if T >= 12:
+            r["habituales"] = contar((popcount(bits_de & tipo_bits(bits(T - 12, T - 1, M))) >= reglas.MESES_REGULAR)
+                                     & ((bits_de & tipo_bits(1 << T)) == 0))
+            r["descubiertas"] = contar(((bits_de & tipo_bits(1 << T)) != 0)
+                                       & ((bits_de & tipo_bits(bits(T - 12, T - 1, M))) == 0))
     gc.collect()
     med.fase("2b clientes por subcategoría, alerta y dejadas")
     return {"compradores": compradores, "por_T": por_T, "hay": hay, "exacta": exacta}
@@ -787,6 +838,10 @@ def _reindexar(inf: dict, nombres: Nombres, nombres_cat: list[str], nombres_sub:
     cats: set[int] = set()
     subs: set[int] = set()
 
+    def de_numeros(x: list) -> bool:
+        # Una serie o una fila de conteos (empieza con un número o un vacío): no tiene marcas.
+        return bool(x) and (x[0] is None or type(x[0]) in (int, float, bool))
+
     def juntar(x):
         if isinstance(x, _S):
             subs.add(x.i)
@@ -795,7 +850,7 @@ def _reindexar(inf: dict, nombres: Nombres, nombres_cat: list[str], nombres_sub:
         elif isinstance(x, dict):
             for v in x.values():
                 juntar(v)
-        elif isinstance(x, list):
+        elif isinstance(x, list) and not de_numeros(x):
             for v in x:
                 juntar(v)
     juntar(inf)
@@ -813,7 +868,7 @@ def _reindexar(inf: dict, nombres: Nombres, nombres_cat: list[str], nombres_sub:
         if isinstance(x, dict):
             return {k: cambiar(v) for k, v in x.items()}
         if isinstance(x, list):
-            return [cambiar(v) for v in x]
+            return x if de_numeros(x) else [cambiar(v) for v in x]
         return x
     for k in list(inf):
         inf[k] = cambiar(inf[k])
@@ -1059,17 +1114,13 @@ def dejadas_descubiertas(cx: Contexto, a: int, nombre_cat, que: str) -> dict:
         return {"disponible": False, "motivo": "no disponible: falta " + ", ".join(nombre_mes(m) for m in falta[:3])
                 + (" y otros" if len(falta) > 3 else "") if falta else "no disponible"}
     T = a - cx.d.B0
-    es, plata = x["es"], x["plata"]
-    tipo = ca["tipo"][:, T]
-    estado = cx.estados[a]
+    plata, clientes = x["plata"], x["clientes"]
     filas = []
-    clientes = es.sum(0)
     for k in np.argsort(-clientes, kind="stable").tolist():
         if not clientes[k]:
             continue
-        col = es[:, k]
-        por_tipo = np.bincount(tipo[col], minlength=len(reglas.TIPOS)).tolist()
-        por_estado = np.bincount(estado[col], minlength=len(reglas.ESTADOS)).tolist()
+        por_tipo = x["por_tipo"][k].tolist()
+        por_estado = x["por_estado"][k].tolist()
         filas.append([_C(k), int(clientes[k]), round(float(plata[k])), por_tipo, por_estado,
                       reglas.accion_de(cx.d.nombres.cat_clave[k], nombre_cat(k))])
     r = cx.cs["por_T"].get(T)
@@ -1413,9 +1464,8 @@ async def calcular(plan: dict, fuente, *, excluidos=(), corrida: int = 0, calcul
     primer = await fuente.primer_mes()
     primer_mes = primer if primer is not None else plan["primero"]
     med.fase("0 vip_cliente_mes")
-    ca = await fase_categorias(d, fuente, cm, med)
-    estados = {a: estados_del_mes(a, d.B0, cm["vcm"], cm["tcm"], cm["pres"], primer_mes) for a in plan["objetivo"]}
-    med.fase("0b estado de cada cliente")
+    ca = await fase_categorias(d, fuente, cm, med, primer_mes)
+    estados = cm["estados"]
     cs = await fase_subcategorias(d, fuente, cm, ca, med)
     ar = await fase_articulos(d, fuente, med)
     VT = await fuente.totales_por_mes(excluidos)
@@ -1435,9 +1485,11 @@ async def calcular(plan: dict, fuente, *, excluidos=(), corrida: int = 0, calcul
             ca[k] = np.pad(ca[k], ((0, 0), (0, extra)))
         for a, x in ca["dd"].items():
             for q in ("dejadas", "descubiertas"):
-                if x[q] and "es" in x[q]:
-                    x[q]["es"] = np.pad(x[q]["es"], ((0, 0), (0, extra)))
-                    x[q]["plata"] = np.pad(x[q]["plata"], (0, extra))
+                if x[q] and "clientes" in x[q]:
+                    for k in ("clientes", "plata"):
+                        x[q][k] = np.pad(x[q][k], (0, extra))
+                    for k in ("por_tipo", "por_estado"):
+                        x[q][k] = np.pad(x[q][k], ((0, extra), (0, 0)))
         ca["K"] = K
     filas = []
     for a in plan["objetivo"]:
