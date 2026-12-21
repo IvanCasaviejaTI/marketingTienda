@@ -75,9 +75,11 @@ async def _anotar_acceso(db: AsyncSession, usuario: User, request: Request, acci
     """Queda anotado quién miró o bajó datos de Clientes VIP, cuándo y desde
     dónde (revisión de seguridad, 03/12/2026: antes una descarga entera no
     dejaba rastro), y con qué filtro. Se guarda ya, porque las descargas
-    siguen en streaming."""
+    siguen en streaming. También desde qué navegador (revisión del
+    21/12/2026)."""
     db.add(AuditLog(user_id=usuario.id, action=accion, resource="clientes_vip", resource_id=que,
-                    details=detalle, ip_address=client_ip(request)))
+                    details=detalle, ip_address=client_ip(request),
+                    user_agent=(request.headers.get("user-agent") or "")[:500] or None))
     await db.commit()
 
 
@@ -119,14 +121,18 @@ async def bajar_grupo(request: Request, clave: str = Query(..., min_length=3, ma
                       mes: str | None = Query(None, max_length=7), db: AsyncSession = Depends(get_db),
                       usuario: User = Depends(require_permission(vip.PERMISO_VER))):
     """La lista de un grupo para accionar, para cargar en Salesforce: id de
-    cliente, el grupo y si es de control (la mitad, siempre la misma). Queda
-    anotado quién la bajó, como las otras descargas."""
+    cliente, el grupo y si es de control (más o menos la mitad, cada cliente
+    siempre del mismo lado). Queda anotado quién la bajó, como las otras
+    descargas, con lo que se usó para armarla (el mes de la frecuencia o el
+    análisis de Valentina) y una huella de la lista: así después se puede
+    saber si un cliente estaba en una lista que se llevó a Salesforce, sin
+    guardar otra copia de los números de cliente."""
     try:
-        nombre, ids = await gestion_vip.ids_del_grupo(db, clave, _mes_pedido(mes))
+        nombre, ids, usado = await gestion_vip.ids_del_grupo(db, clave, _mes_pedido(mes))
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
-    await _anotar_acceso(db, usuario, request, "clientes_vip.grupo.bajar", clave[:120],
-                         {"clientes": len(ids), **({"mes": mes} if mes else {})})
+    await _anotar_acceso(db, usuario, request, "clientes_vip.grupo.bajar", clave,
+                         {"clientes": len(ids), **usado, "huella": gestion_vip.huella(ids)})
     return StreamingResponse(gestion_vip.csv_del_grupo(nombre, clave, ids), media_type="text/csv; charset=utf-8",
                              headers={"Content-Disposition": f'attachment; filename="{gestion_vip.nombre_de_archivo(nombre)}"',
                                       "Cache-Control": "no-store"})

@@ -101,6 +101,12 @@ Mínimo, todos los meses:
    Aparece en la ficha de cada cliente del tablero. Textos cortos y concretos
    («Empezó Vinos en setiembre», «Bajó de 6 a 3 compras por mes»). La acción,
    una línea que alguien pueda hacer.
+   En `dejo` y `descubrio`, primero las **categorías enteras con el nombre
+   exacto con que vienen en el archivo** (las de `dimensiones.csv`), separadas
+   por coma: «PERFUMERIA, BEBIDAS CON ALCOHOL (octubre)». Con eso la pantalla
+   arma los grupos «Dejaron…» y «Descubrieron…» para Salesforce. Las
+   subcategorías («Yogures»), lo que sigue comprando y las aclaraciones entre
+   paréntesis no arman grupo; si no dejó nada, dejá el campo vacío.
 2. **El informe** (Markdown) → `python3 $V publicar --mes AAAA-MM --informe
    $S/informe.md --prediccion $S/prediccion.json`. La predicción es un JSON con
    `mes` (el que viene), `venta`, `desde`, `hasta`, `margen_error` (%),
