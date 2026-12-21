@@ -1,6 +1,8 @@
 """clientes_vip.py — el tablero de Clientes VIP (0091).
 
   GET  /clientes-vip/tablero               — todo lo de la pantalla de una vez
+  GET  /clientes-vip/gestion?mes=AAAA-MM   — el informe del mes para la gerencia (por defecto, el último)
+  GET  /clientes-vip/gestion/grupo?clave=… — la lista de un grupo para accionar (CSV, con grupo de control)
   GET  /clientes-vip/clientes              — la lista (segmento, búsqueda, orden, página)
   GET  /clientes-vip/clientes/{id}         — un cliente, mes a mes
   GET  /clientes-vip/informes              — los informes de Valentina
@@ -47,6 +49,7 @@ from app.models.clientes_vip import (
 from app.models.audit_log import AuditLog
 from app.models.user import User
 from app.services import clientes_vip as vip
+from app.services import clientes_vip_gestion as gestion_vip
 from app.services.espacio import compactar_en_segundo_plano, hay_lugar, transaccion_actual
 
 logger = logging.getLogger(__name__)
@@ -94,6 +97,39 @@ def _mes_pedido(mes: str | None):
         return vip.mes_de(mes)
     except ValueError:
         raise HTTPException(400, "Ese mes no es válido (va AAAA-MM)") from None
+
+
+@router.get("/gestion")
+async def gestion(mes: str | None = Query(None, max_length=7), db: AsyncSession = Depends(get_db),
+                  _: User = Depends(require_permission(vip.PERMISO_VER))):
+    """El informe del mes para la gerencia (Emilia y Carolina, 20/12/2026): ¿cómo
+    nos fue?, ¿qué lo explica?, ¿qué podemos hacer? y la calidad de los datos.
+    Sin `mes`, el último cargado. Ver app/services/clientes_vip_gestion.py."""
+    try:
+        datos = await gestion_vip.gestion(db, _mes_pedido(mes))
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    if datos is None:
+        raise HTTPException(404, "Todavía no hay datos cargados")
+    return datos
+
+
+@router.get("/gestion/grupo")
+async def bajar_grupo(request: Request, clave: str = Query(..., min_length=3, max_length=140),
+                      mes: str | None = Query(None, max_length=7), db: AsyncSession = Depends(get_db),
+                      usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """La lista de un grupo para accionar, para cargar en Salesforce: id de
+    cliente, el grupo y si es de control (la mitad, siempre la misma). Queda
+    anotado quién la bajó, como las otras descargas."""
+    try:
+        nombre, ids = await gestion_vip.ids_del_grupo(db, clave, _mes_pedido(mes))
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    await _anotar_acceso(db, usuario, request, "clientes_vip.grupo.bajar", clave[:120],
+                         {"clientes": len(ids), **({"mes": mes} if mes else {})})
+    return StreamingResponse(gestion_vip.csv_del_grupo(nombre, clave, ids), media_type="text/csv; charset=utf-8",
+                             headers={"Content-Disposition": f'attachment; filename="{gestion_vip.nombre_de_archivo(nombre)}"',
+                                      "Cache-Control": "no-store"})
 
 
 @router.get("/clientes")
