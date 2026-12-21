@@ -6,8 +6,9 @@ admins; la ve todo el que entra a la oficina. Quién pidió cada cosa, solo el
 equipo de Tienda (escuadron_archivo.ve_correos).
 
 Quién le puede pedir cambios al Escuadrón (0119): el superadmin, un admin o
-quien tiene `escuadron.pedir` (puede_pedir_cambios). La oficina muestra la
-lista (quienes_pueden_pedir).
+quien tiene `escuadron.pedir` y entra a la oficina (`escuadron.oficina`: ahí
+ve y aprueba su plan) (puede_pedir_cambios). La oficina muestra la lista
+(quienes_pueden_pedir).
 """
 from __future__ import annotations
 
@@ -36,33 +37,40 @@ def es_admin(usuario) -> bool:
     return bool(getattr(usuario, "is_superuser", False)) or "platform.admin" in (getattr(usuario, "permissions", None) or [])
 
 
-# Pedirle cambios al Escuadrón (0119): el permiso que da Ivan (o un admin) en Administración.
+# Pedirle cambios al Escuadrón (0119): el permiso que da Ivan (o un admin) en Administración. Va con el de
+# entrar a la oficina: el plan se ve y se aprueba ahí (la pizarra y POST /escuadron/pizarra/{id}/respuesta).
 PERMISO_PEDIR = "escuadron.pedir"
+PERMISO_OFICINA = "escuadron.oficina"
 
 
 def puede_pedir_cambios(usuario) -> bool:
     """Quién le puede pedir cambios al Escuadrón, en el chat de un agente o por mail: el superadmin, un admin o
-    quien tiene escuadron.pedir (Ivan, 20/12/2026: «Ahora es Emi, o Carolina, o Lucía, o Santiago los que hablan
-    con el team; mañana serán otras personas»; hasta ese día, solo un admin). Es la única regla: la usan el chat
-    de cada agente (agentes.puede_pedir_cambios), lo que llega por mail y la lista de la oficina. Una cuenta
-    externa nunca; una automática (clave fija, como la de agente de las rutinas) no pide por el permiso aunque
-    se lo tilden. Pura."""
+    quien tiene escuadron.pedir y entra a la oficina (Ivan, 20/12/2026: «Ahora es Emi, o Carolina, o Lucía, o
+    Santiago los que hablan con el team; mañana serán otras personas»; hasta ese día, solo un admin). Es la única
+    regla: la usan el chat de cada agente (agentes.puede_pedir_cambios), lo que llega por mail y la lista de la
+    oficina. Sin escuadron.oficina no alcanza (la revisión del 21/12/2026): pedía en el chat, le llegaba «Miralo
+    en la pizarra de la oficina» y la oficina le daba 403, así que no veía ni aprobaba su plan y el pedido quedaba
+    trabado. Una cuenta externa nunca; una automática (clave fija, como la de agente de las rutinas) no pide por
+    el permiso aunque se lo tilden. Pura."""
     if usuario is None or es_externo(usuario):
         return False
     if es_admin(usuario):
         return True
-    return (PERMISO_PEDIR in (getattr(usuario, "permissions", None) or [])
+    permisos = getattr(usuario, "permissions", None) or []
+    return (PERMISO_PEDIR in permisos and PERMISO_OFICINA in permisos
             and not getattr(usuario, "clave_fija", False))
 
 
 def puede_sumar_a_quien_pide(usuario) -> bool:
-    """Si esa persona le puede dar el permiso a otra en Administración: el superadmin, o quien entra al panel,
-    gestiona usuarios (platform.admin y platform.users.manage) y lo tiene (nadie da un permiso que no tiene). Pura."""
+    """Si esa persona puede habilitar a otra en Administración: el superadmin, o quien entra al panel, gestiona
+    usuarios (platform.admin y platform.users.manage) y tiene los dos permisos que se dan juntos, pedir y entrar a
+    la oficina (nadie da un permiso que no tiene). Pura."""
     if usuario is None or es_externo(usuario):
         return False
     if getattr(usuario, "is_superuser", False):
         return True
-    return {"platform.admin", "platform.users.manage", PERMISO_PEDIR} <= set(getattr(usuario, "permissions", None) or [])
+    return ({"platform.admin", "platform.users.manage", PERMISO_PEDIR, PERMISO_OFICINA}
+            <= set(getattr(usuario, "permissions", None) or []))
 
 
 def puede_responder(fila: PizarraEscuadron, usuario) -> bool:
@@ -255,8 +263,9 @@ async def _avisar_a_los_superadmin(db, mensaje: str, fila_id: int, salvo: int | 
 
 
 # Lo que se le contesta a quien no puede pedir cambios (en el chat, lo lee el agente y se lo dice con palabras).
-NO_PUEDE_PEDIR = ("Para pedirle cambios al Escuadrón hace falta ser admin o tener el permiso «Pedirle cambios al "
-                  "Escuadrón Lechuza»: lo da Ivan en Administración.")
+NO_PUEDE_PEDIR = ("Para pedirle cambios al Escuadrón hace falta ser admin o tener los permisos «Entrar a la oficina "
+                  "del Escuadrón Lechuza» y «Pedirle cambios al Escuadrón Lechuza» (el plan se aprueba en la "
+                  "oficina): los da Ivan en Administración.")
 
 
 async def pedir_cambio(db, agente: str, usuario, titulo: str, que_pide: str, por_que: str = "",
@@ -341,14 +350,16 @@ async def decidir(db, fila_id: int, usuario, decision: str) -> PizarraEscuadron 
 # noche, me lo mandan a mí para aprobar, aparece en la pizarra y por mail… yo puedo aprobarlos por ambos
 # medios». Lo anota la rutina del agente que recibió el mail (con su cuenta de agente), solo si el mail vino
 # verificado (DMARC) de alguien del equipo: eso lo mira la rutina, con correo.py. Acá se mira que quien
-# escribió tenga cuenta y pueda pedir cambios (puede_pedir_cambios: admin o escuadron.pedir), igual que en el chat.
+# escribió tenga cuenta y pueda pedir cambios (puede_pedir_cambios: admin, o escuadron.pedir con la oficina),
+# igual que en el chat.
 
 MAX_CORREO_ID = 100
 MAX_CASILLA = 200
 NO_PUEDE_PEDIR_POR_CORREO = (
     "Quien escribió no tiene el permiso para pedirle cambios al Escuadrón: los piden los admins y las personas que "
-    "Ivan habilita en Administración (el permiso «Pedirle cambios al Escuadrón Lechuza»). Contestale eso, con "
-    "palabras (Ivan lo ve en copia), y no lo anotes en la pizarra.")
+    "Ivan habilita en Administración (los permisos «Entrar a la oficina del Escuadrón Lechuza» y «Pedirle cambios "
+    "al Escuadrón Lechuza», porque el plan se aprueba en la oficina). Contestale eso, con palabras (Ivan lo ve en "
+    "copia), y no lo anotes en la pizarra.")
 SIN_CUENTA = "Quien escribió no tiene una cuenta activa en Core Tienda con ese mail."
 NO_LLEGO_POR_CORREO = "Ese pedido no llegó por mail: su plan se aprueba en la pizarra de la oficina."
 # El id del mail y la casilla terminan en un comando de la rutina (el mail del plan, skill pedidos-de-cambios):

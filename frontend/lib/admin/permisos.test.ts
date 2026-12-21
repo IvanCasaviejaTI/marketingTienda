@@ -6,7 +6,7 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
-import { SECCIONES, armarSecciones, clavesConLugar } from './permisos'
+import { NECESITA, SECCIONES, alternarPermiso, armarSecciones, clavesConLugar } from './permisos'
 
 let fallos = 0
 function ok(nombre: string, cond: boolean, detalle = '') {
@@ -90,6 +90,31 @@ ok('solo lectura: del Calendario, solo entrar',
 const conUnoNuevo = armarSecciones([...defs, { key: 'algo.nuevo', description: 'Algo nuevo' }])
 ok('uno sin lugar sale al final, en «Otros»', conUnoNuevo[conUnoNuevo.length - 1].titulo === 'Otros' &&
   conUnoNuevo[conUnoNuevo.length - 1].pantallas[0].permisos[0].key === 'algo.nuevo')
+
+// La revisión del 21/12/2026: con «Pedirle cambios…» y sin «Entrar a la oficina…» la persona pedía en el chat y
+// después no podía ver ni aprobar su plan (se aprueba en la oficina). Las dos casillas van juntas.
+console.log('Pedirle cambios va con entrar a la oficina')
+const lista = (s: Set<string>) => [...s].sort().join()
+const soloCalendario = new Set(['calendario.view'])
+const conPedir = alternarPermiso(soloCalendario, 'escuadron.pedir')
+ok('tildar «Pedirle cambios…» tilda también la oficina',
+  lista(conPedir) === 'calendario.view,escuadron.oficina,escuadron.pedir', lista(conPedir))
+ok('no toca lo que recibe', lista(soloCalendario) === 'calendario.view', lista(soloCalendario))
+const sinOficina = alternarPermiso(conPedir, 'escuadron.oficina')
+ok('destildar la oficina destilda también pedir', lista(sinOficina) === 'calendario.view', lista(sinOficina))
+const sinPedir = alternarPermiso(conPedir, 'escuadron.pedir')
+ok('destildar pedir deja la oficina', lista(sinPedir) === 'calendario.view,escuadron.oficina', lista(sinPedir))
+const soloOficina = alternarPermiso(soloCalendario, 'escuadron.oficina')
+ok('tildar la oficina no tilda pedir', lista(soloOficina) === 'calendario.view,escuadron.oficina', lista(soloOficina))
+ok('los demás se alternan solos', lista(alternarPermiso(soloCalendario, 'calendario.edit')) === 'calendario.edit,calendario.view'
+  && lista(alternarPermiso(soloCalendario, 'calendario.view')) === '')
+ok('una clave del prototipo no suma nada raro', lista(alternarPermiso(new Set(), 'constructor')) === 'constructor',
+  lista(alternarPermiso(new Set(), 'constructor')))
+// Lo mismo que pide el servidor (escuadron_pizarra.puede_pedir_cambios): sin la oficina no se pide.
+ok('pedir necesita la oficina, como en el servidor', NECESITA['escuadron.pedir'] === 'escuadron.oficina')
+for (const [permiso, necesita] of Object.entries(NECESITA)) {
+  ok(`${permiso} y ${necesita} existen en el servidor`, delServidor.includes(permiso) && delServidor.includes(necesita))
+}
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

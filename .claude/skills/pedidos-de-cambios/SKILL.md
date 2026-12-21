@@ -10,7 +10,8 @@ description: Los pedidos de cambios que alguien con el permiso «Pedirle cambios
 Ivan (15/12/2026): «viene Emi y le pide quiero hacer cambios en la plataforma (esto solo puede pedirlo un administrador) y ahí Valentina escucha y sugiere; si no se puede con lo que hay, recomienda desarrollo, le pide al Escuadrón, se arma un plan y manda mensaje en el chat con el plan… Emi dice che me parece ok… y desde ahí yo doy el ok a pruebas o a producción o el no, como siempre».
 
 Desde el 21/12/2026 puede pedir cambios quien tiene el permiso «Pedirle cambios al Escuadrón» (`escuadron.pedir`;
-lo tienen los admins y se lo da Ivan a quien quiera en Administración; la lista está en la oficina). Ivan
+lo tienen los admins y se lo da Ivan a quien quiera en Administración; la lista está en la oficina), junto con el de
+entrar a la oficina (`escuadron.oficina`): el plan se ve y se aprueba ahí, así que sin la oficina no se anota. Ivan
 (20/12/2026): «mañana serán otras personas, esas otras personas deberán estar registradas… con algún permiso».
 
 En la plataforma, quien tiene ese permiso le habla al agente de abajo a la derecha de cada herramienta (el que tiene esa

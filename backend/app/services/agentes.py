@@ -233,8 +233,9 @@ async def senal(ambito: str, tipo: str, detalle: dict | None = None, user_id: in
 
 # ---------------------------------------------------------------------------
 # Los pedidos de cambios (Ivan, 15/12/2026): quien puede pedir cambios le pide algo a un agente en su chat.
-# Hasta el 20/12/2026, solo un admin; desde la 0119, también quien tiene escuadron.pedir (lo da Ivan en
-# Administración). La regla es una sola: escuadron_pizarra.puede_pedir_cambios.
+# Hasta el 20/12/2026, solo un admin; desde la 0119, también quien tiene escuadron.pedir y entra a la oficina
+# (escuadron.oficina, donde aprueba el plan; los da Ivan en Administración). La regla es una sola:
+# escuadron_pizarra.puede_pedir_cambios.
 # ---------------------------------------------------------------------------
 
 HERRAMIENTA_PEDIR_CAMBIO = {
@@ -269,14 +270,16 @@ INSTRUCCION_PUEDE_PEDIR = (
 )
 INSTRUCCION_NO_PUEDE_PEDIR = (
     "Si te piden un cambio en la plataforma (algo que hoy no se puede hacer), decí que a esta persona no se lo "
-    "podés anotar: le piden cambios al Escuadrón los admins y quienes tienen el permiso «Pedirle cambios al "
-    "Escuadrón Lechuza», que da Ivan en Administración. Si lo necesita, que le pida ese permiso a Ivan o que se lo "
-    "pida a alguien que ya lo tiene."
+    "podés anotar: le piden cambios al Escuadrón los admins y quienes tienen los permisos «Entrar a la oficina del "
+    "Escuadrón Lechuza» y «Pedirle cambios al Escuadrón Lechuza» (el plan se aprueba en la oficina), que da Ivan "
+    "en Administración. Si lo necesita, que le pida esos permisos a Ivan o que se lo pida a alguien que ya los "
+    "tiene."
 )
 
 
 def puede_pedir_cambios(usuario) -> bool:
-    """Si a esa persona se le ofrece la herramienta: la regla de escuadron_pizarra (admin o escuadron.pedir)."""
+    """Si a esa persona se le ofrece la herramienta: la regla de escuadron_pizarra (admin, o escuadron.pedir con la
+    oficina)."""
     from app.services.escuadron_pizarra import puede_pedir_cambios as regla
     return regla(usuario)
 
