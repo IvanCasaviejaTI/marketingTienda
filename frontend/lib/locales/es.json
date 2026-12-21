@@ -81,6 +81,7 @@
     "usuariosYPermisos": "Usuarios y permisos",
     "verMasMenu": "Ver más del menú",
     "oficina": "La oficina",
+    "tusPedidos": "Tus pedidos",
     "escuadron": "ESCUADRÓN LECHUZA",
     "miCompetencia": "Mi competencia"
   },
@@ -2324,7 +2325,14 @@
     "terminadoDelPlan": "Del plan",
     "terminadoCuando": "Terminó el {{fecha}}",
     "terminadoVerPlan": "Ver el plan",
-    "terminadoVerDetalle": "Ver el detalle"
+    "terminadoVerDetalle": "Ver el detalle",
+    "loPensaron": "Lo pensaron: {{quienes}}",
+    "tusPedidos": "Tus pedidos",
+    "tusPedidosTitulo": "Tus pedidos al Escuadrón",
+    "tusPedidosPagina": "Lo que le pediste al Escuadrón Lechuza: el plan que armaron entre todos, cómo va y qué sigue.",
+    "tusPedidosBajada": "Cada pedido con su plan. Cuando el plan está listo, lo aprobás acá o pedís cambiarle algo.",
+    "tusPedidosVacio": "Todavía no le pediste nada al Escuadrón. Pedíselo al agente de abajo a la derecha de cualquier herramienta: queda acá, con su plan.",
+    "tusPedidosNoSePudo": "No pude traer tus pedidos. Probá de nuevo en un rato."
   },
   "perfil": {
     "claveDelLocalTitulo": "La contraseña del local",

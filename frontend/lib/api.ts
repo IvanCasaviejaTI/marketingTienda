@@ -3230,9 +3230,14 @@ export const escuadronApi = {
       body: JSON.stringify(cuerpo),
       signal,
     }),
-  /** La pizarra de la oficina (el pizarrón): lo que nos pidieron y el plan, solo lo abierto. Lo terminado está en la
-   * biblioteca (pizarraTerminados). Sin `vista`, el servidor trae todo: así la leen las rutinas y el publicador. */
-  pizarra: () => api.get<LaPizarra>("/escuadron/pizarra", { params: { vista: "abierta" }, ...ESPERA }),
+  /**
+   * La pizarra de la oficina (el pizarrón): lo que nos pidieron y el plan, solo lo abierto. Lo terminado está en la
+   * biblioteca (pizarraTerminados). Sin `vista`, el servidor trae todo: así la leen las rutinas y el publicador.
+   * Con `mios`, solo los pedidos de quien mira, con lo terminado («Tus pedidos», 21/12/2026: quien puede pedir
+   * cambios y no entra a la oficina ve y aprueba los suyos, y no tiene la biblioteca).
+   */
+  pizarra: (mios = false) =>
+    api.get<LaPizarra>("/escuadron/pizarra", { params: mios ? { mios: true } : { vista: "abierta" }, ...ESPERA }),
   /** Lo terminado de la pizarra, en la biblioteca («Pedidos terminados»), con el pedido del aviso aparte. */
   pizarraTerminados: (params: { pagina?: number; q?: string; resaltar?: number }) =>
     api.get<PedidosTerminados>("/escuadron/pizarra/terminados", { params, ...ESPERA }),

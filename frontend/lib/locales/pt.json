@@ -81,6 +81,7 @@
     "usuariosYPermisos": "Usuários e permissões",
     "verMasMenu": "Ver mais do menu",
     "oficina": "O escritório",
+    "tusPedidos": "Seus pedidos",
     "escuadron": "ESCUADRÓN LECHUZA",
     "miCompetencia": "Minha concorrência"
   },
@@ -2237,7 +2238,14 @@
     "terminadoDelPlan": "Do plano",
     "terminadoCuando": "Concluído em {{fecha}}",
     "terminadoVerPlan": "Ver o plano",
-    "terminadoVerDetalle": "Ver o detalhe"
+    "terminadoVerDetalle": "Ver o detalhe",
+    "loPensaron": "Pensaram nisso: {{quienes}}",
+    "tusPedidos": "Seus pedidos",
+    "tusPedidosTitulo": "Seus pedidos ao Esquadrão",
+    "tusPedidosPagina": "O que você pediu ao Escuadrón Lechuza: o plano que montaram, como está e o que vem depois.",
+    "tusPedidosBajada": "Cada pedido com seu plano. Quando o plano estiver pronto, aprove aqui ou peça para mudar algo.",
+    "tusPedidosVacio": "Você ainda não pediu nada ao Esquadrão. Peça ao agente no canto inferior direito de qualquer ferramenta: aparece aqui, com o plano.",
+    "tusPedidosNoSePudo": "Não consegui trazer seus pedidos. Tente de novo daqui a pouco."
   },
   "perfil": {
     "claveDelLocalTitulo": "A senha da loja",

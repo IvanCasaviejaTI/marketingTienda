@@ -8,7 +8,7 @@ import {
   Sun, Moon, ClipboardList, Star, Activity, Check,
   FileSpreadsheet, BookOpen, Receipt, Landmark, ScanSearch, CalendarDays,
   ListChecks, Wrench, ChevronDown, ArrowLeftRight, MessageCircle, Camera, Layers, PanelLeftClose, PanelLeftOpen, Crown,
-  Building2, PackageSearch, Binoculars,
+  Building2, PackageSearch, Binoculars, Inbox,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { ES, GB, BR } from "country-flag-icons/react/3x2";
@@ -18,6 +18,7 @@ import { LANGUAGES, setLanguage, type LangCode } from "@/lib/i18n";
 import { useTheme } from "@/hooks/useTheme";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
+import { veTusPedidos } from "@/lib/acceso";
 import { esExterno } from "@/lib/externos";
 import { veCalendario } from "@/lib/alcance";
 import { MARCA, MARCA_BAJADA, inicioDe, mundoEfectivo, mundosDe, rutaEnMundo, useMundoElegido } from "@/lib/mundos";
@@ -199,6 +200,11 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     // La oficina del Escuadrón Lechuza (14/12/2026; antes, Clara): en
     // Herramientas, como Don Tino. Está en todos los mundos.
     { href: "/escuadron",               label: t("sidebar.oficina", "La oficina"), icon: Building2, section: t("sidebar.escuadron", "ESCUADRÓN LECHUZA"), perm: "escuadron.oficina" },
+    // Quien le pide cambios sin entrar a la oficina (el permiso solo, o un admin; 21/12/2026): ahí ve y aprueba sus
+    // pedidos (lib/acceso.ts, veTusPedidos).
+    ...(veTusPedidos(currentUser)
+      ? [{ href: "/escuadron", label: t("sidebar.tusPedidos", "Tus pedidos"), icon: Inbox, section: t("sidebar.escuadron", "ESCUADRÓN LECHUZA") }]
+      : []),
     { href: "/home",                    label: t("sidebar.asistente", "Don Tino, el asistente"), icon: MessageCircle, section: t("sidebar.guia"), perm: "ai.don_tino" },
     { href: "/ayuda",                   label: t("sidebar.guiaUso"),   icon: HelpCircle,      section: t("sidebar.guia") },
   ];

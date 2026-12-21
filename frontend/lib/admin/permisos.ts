@@ -97,8 +97,8 @@ export const SECCIONES: Seccion[] = [
     pantallas: [
       // Pedirle cambios al Escuadrón (0119; Ivan, 20/12/2026: «en los permisos
       // de la oficina, agregar el listado de personas habilitadas»): se tilda
-      // por persona, junto con entrar a la oficina (NECESITA); la lista de
-      // quiénes lo tienen se ve en la oficina.
+      // por persona y alcanza solo (21/12/2026: sin la oficina ve y aprueba su
+      // plan en «Tus pedidos»); la lista de quiénes lo tienen se ve en la oficina.
       { nombre: 'La oficina del Escuadrón', permisos: ['escuadron.oficina', 'escuadron.pedir'] },
       { nombre: 'Campañas de la competencia (Valentina)', permisos: ['campanas_competencia.leer'] },
       { nombre: 'Precios de la semana (Valentina)', permisos: ['precios_semana.leer'] },
@@ -155,15 +155,14 @@ export function clavesConLugar(): string[] {
 
 /**
  * Los permisos que no sirven solos: el de la izquierda necesita el de la
- * derecha. Pedirle cambios al Escuadrón va con entrar a la oficina, porque el
- * plan se ve y se aprueba ahí (revisión del 21/12/2026: con uno solo, la
- * persona pedía en el chat y después la oficina le daba «No tenés acceso», así
- * que el pedido quedaba trabado). El servidor pide los dos
+ * derecha. Hoy ninguno. Pedirle cambios al Escuadrón iba con entrar a la
+ * oficina (la revisión de la mañana del 21/12/2026), porque el plan solo se
+ * veía ahí; desde esa tarde alcanza solo (Ivan: «cualquier usuario que tenga
+ * el permiso habilitado para poder pedir cambios dentro de la plataforma»):
+ * quien pide sin la oficina ve y aprueba su plan en «Tus pedidos»
  * (backend/app/services/escuadron_pizarra.py, puede_pedir_cambios).
  */
-export const NECESITA: Record<string, string> = {
-  'escuadron.pedir': 'escuadron.oficina',
-}
+export const NECESITA: Record<string, string> = {}
 
 /**
  * Tilda o destilda una casilla. Al tildar un permiso se tilda también el que

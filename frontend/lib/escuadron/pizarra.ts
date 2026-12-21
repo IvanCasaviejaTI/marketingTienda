@@ -93,6 +93,31 @@ export function separarLoConstruye(plan: string | null | undefined): { plan: str
 }
 
 /**
+ * El renglón con que termina el plan: quiénes del Escuadrón lo pensaron (Ivan, 21/12/2026: «los agentes tienen que
+ * comunicarse entre sí… planificar, gestionar, cuestionar»; skill pedidos-de-cambios, «Armar el plan»):
+ * `Lo pensaron: Sofía (producto), Tomás (técnico), Lucía (diseño)`. Con negrita, viñeta o punto final, también.
+ */
+const LO_PENSARON = /^[-•*_\s]*lo pensaron[*_\s]*:[*_\s]*(.*?)[*_\s.]*$/i
+
+/**
+ * El plan sin el renglón «Lo pensaron: …» y quiénes lo pensaron, para mostrarlo arriba del plan. Si hay más de uno,
+ * vale el último (el plan termina con él). Si no hay, o está vacío, el plan vuelve tal cual y `loPensaron` es null.
+ * Pura.
+ */
+export function separarLoPensaron(plan: string | null | undefined): { plan: string; loPensaron: string | null } {
+  const texto = plan ?? ''
+  const renglones = texto.split('\n')
+  for (let i = renglones.length - 1; i >= 0; i--) {
+    const marca = LO_PENSARON.exec(renglones[i].trim())
+    if (!marca) continue
+    const quienes = marca[1].trim()
+    if (!quienes) break
+    return { plan: [...renglones.slice(0, i), ...renglones.slice(i + 1)].join('\n').trim(), loPensaron: quienes }
+  }
+  return { plan: texto, loPensaron: null }
+}
+
+/**
  * Qué sigue con algo de la pizarra y a quién le toca. Un pedido de cambio va de «anotado» (el Escuadrón arma el
  * plan) a «plan_listo» (lo aprueba quien lo pidió, acá o por mail si llegó por mail), «aprobado» y «en_curso» (lo
  * construye el Escuadrón, o Claude con Ivan si el plan lo dice) y «para_ivan» (Ivan decide: A pruebas, A

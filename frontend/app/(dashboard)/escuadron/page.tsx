@@ -13,10 +13,14 @@
 // la biblioteca, en «Pedidos terminados» (21/12/2026).
 // Quiénes le pueden pedir cambios (0119, 20/12/2026): abajo de «Quién es
 // quién» (components/escuadron/QuienesPuedenPedir.tsx).
+// «Tus pedidos» (21/12/2026): quien puede pedirle cambios al Escuadrón y no
+// entra a la oficina ve acá solo lo que pidió, con el plan para aprobar (la
+// campanita lo trae a /escuadron?pedido=N). Ivan: «cualquier usuario que
+// tenga el permiso habilitado para poder pedir cambios dentro de la plataforma».
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { AlertTriangle, FolderOpen, Library, MessageCircle, Presentation } from "lucide-react";
+import { AlertTriangle, FolderOpen, Inbox, Library, MessageCircle, Presentation } from "lucide-react";
 import ArchivoDelEscuadron from "@/components/escuadron/ArchivoDelEscuadron";
 import ChatDelIntegrante from "@/components/escuadron/ChatDelIntegrante";
 import CuadrosParaElTeclado, { PrecursorAbierto } from "@/components/escuadron/CuadroDeHonor";
@@ -31,6 +35,7 @@ import { enlaceInterno, horaCorta } from "@/lib/escuadron/archivo";
 import { esHoraDeAlmorzar, ubicar } from "@/lib/escuadron/escena";
 import { enElMundo, queHace, type MundoDe } from "@/lib/escuadron/mundo";
 import { extractErrorDetail } from "@/lib/errors";
+import { hasPermission } from "@/lib/permissions";
 import { useEscuadron } from "@/store/escuadron";
 
 const ES_PRUEBAS = process.env.NEXT_PUBLIC_ENTORNO === "pruebas";
@@ -44,7 +49,46 @@ const PUNTO: Record<string, string> = {
   descansando: "bg-slate-400",
 };
 
+/** El pedido del aviso de la campanita (/escuadron?pedido=N), o null. Solo en el navegador. */
+function pedidoDeLaDireccion(): number | null {
+  const n = typeof window === "undefined" ? NaN : Number(new URLSearchParams(window.location.search).get("pedido"));
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 export default function EscuadronPage() {
+  const { user, loading } = useCurrentUser();
+  // Mientras se sabe quién es, nada: así no se pide la oficina a quien no entra.
+  if (!user && loading) {
+    return <div aria-hidden className="mx-auto h-64 w-full max-w-6xl animate-pulse rounded-2xl bg-slate-100 motion-reduce:animate-none dark:bg-slate-800" />;
+  }
+  // Sin la oficina (pide cambios con el permiso solo): sus pedidos.
+  if (user && !hasPermission(user, "escuadron.oficina")) return <TusPedidos />;
+  return <LaOficinaDelEscuadron />;
+}
+
+/** «Tus pedidos»: lo que pidió quien mira, con el plan, cómo va y los botones para aprobarlo. */
+function TusPedidos() {
+  const { t } = useTranslation();
+  const [pedidoDelAviso] = useState<number | null>(pedidoDeLaDireccion);
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-4">
+      <header className="flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300">
+          <Inbox size={20} aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <h1 className="page-header">{t("escuadron.tusPedidosTitulo", "Tus pedidos al Escuadrón")}</h1>
+          <p className="page-sub">
+            {t("escuadron.tusPedidosPagina", "Lo que le pediste al Escuadrón Lechuza: el plan que armaron entre todos, cómo va y qué sigue.")}
+          </p>
+        </div>
+      </header>
+      <PizarraDelEscuadron soloTuyos pedido={pedidoDelAviso} />
+    </div>
+  );
+}
+
+function LaOficinaDelEscuadron() {
   const { t } = useTranslation();
   const { user } = useCurrentUser();
   const [oficina, setOficina] = useState<LaOficina | null>(null);
@@ -57,10 +101,7 @@ export default function EscuadronPage() {
   const [precursor, setPrecursor] = useState<string | null>(null);
   // Un aviso de un pedido de cambio lleva a /escuadron?pedido=N: la pizarra se abre en ese pedido. Si ya terminó, la
   // pizarra abre la biblioteca resaltándolo. (La página se arma solo en el navegador: ClientOnly en el layout.)
-  const [pedidoDelAviso, setPedidoDelAviso] = useState<number | null>(() => {
-    const n = typeof window === "undefined" ? NaN : Number(new URLSearchParams(window.location.search).get("pedido"));
-    return Number.isInteger(n) && n > 0 ? n : null;
-  });
+  const [pedidoDelAviso, setPedidoDelAviso] = useState<number | null>(pedidoDeLaDireccion);
   const [pizarraAbierta, setPizarraAbierta] = useState(() => pedidoDelAviso !== null);
   // Cuánto va adelantado el reloj del servidor respecto del de acá (para el mundo de la oficina).
   const [desfase, setDesfase] = useState(0);

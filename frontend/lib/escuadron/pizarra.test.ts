@@ -7,6 +7,7 @@
 import {
   avisoEnLaLectura, cajaDeDecision, comoTermino, conElResaltado, decisionDemorada, enPartes, estaTerminada, hayDecisionPendiente,
   leTocaAQuienMira, parteDe, pedidoEnLaBiblioteca, pedidoParaMostrar, queSigue, seFueronALaBiblioteca, separarLoConstruye,
+  separarLoPensaron,
   sinNovedadesDesde, sinRenglonesEnBlanco, type ParaQueSigue,
 } from './pizarra'
 
@@ -307,6 +308,37 @@ console.log('El aviso de un pedido terminado (/escuadron?pedido=N) abre la bibli
   igual('en la biblioteca, el del aviso primero', conElResaltado(items, { id: 9 }).map(i => i.id), [9, 3, 5, 8])
   igual('una sola vez, aunque también esté en la página', conElResaltado(items, { id: 5 }).map(i => i.id), [5, 3, 8])
   igual('sin aviso, la lista tal cual', conElResaltado(items, null).map(i => i.id), [3, 5, 8])
+}
+
+// ---------------------------------------------------------------------------
+console.log('Quiénes lo pensaron (21/12/2026: el equipo que se ve discutiendo)')
+{
+  const PLAN = 'Lo que entendimos: un filtro por marca.\n\nQué se va a hacer:\n- Un filtro\n\nLo pensaron: Sofía (producto), Tomás (técnico), Lucía (diseño)'
+  igual('el último renglón se saca del plan y queda quiénes', separarLoPensaron(PLAN), {
+    plan: 'Lo que entendimos: un filtro por marca.\n\nQué se va a hacer:\n- Un filtro',
+    loPensaron: 'Sofía (producto), Tomás (técnico), Lucía (diseño)',
+  })
+  igual('un plan sin el renglón vuelve tal cual', separarLoPensaron('1. Un filtro\n\n2. Un botón\n'),
+    { plan: '1. Un filtro\n\n2. Un botón\n', loPensaron: null })
+  igual('sin plan, nada', [separarLoPensaron(''), separarLoPensaron(undefined), separarLoPensaron(null)],
+    [{ plan: '', loPensaron: null }, { plan: '', loPensaron: null }, { plan: '', loPensaron: null }])
+  igual('en negrita, con viñeta, con punto final, con \\r\\n o en mayúsculas, también',
+    [separarLoPensaron('Paso 1\n**Lo pensaron:** Sofía, Tomás.').loPensaron,
+      separarLoPensaron('Paso 1\r\n- Lo pensaron: Sofía, Tomás\r\n').loPensaron,
+      separarLoPensaron('Paso 1\nLO PENSARON : Sofía, Tomás').loPensaron],
+    ['Sofía, Tomás', 'Sofía, Tomás', 'Sofía, Tomás'])
+  igual('con renglones en blanco al final, sigue siendo el último', separarLoPensaron('Paso 1\nLo pensaron: Sofía\n\n'),
+    { plan: 'Paso 1', loPensaron: 'Sofía' })
+  igual('si hay dos, vale el último y el otro queda en el plan',
+    separarLoPensaron('Lo pensaron: antes\nPaso 1\nLo pensaron: Sofía, Tomás'),
+    { plan: 'Lo pensaron: antes\nPaso 1', loPensaron: 'Sofía, Tomás' })
+  igual('vacío no cuenta: el plan queda tal cual', separarLoPensaron('Paso 1\nLo pensaron:'),
+    { plan: 'Paso 1\nLo pensaron:', loPensaron: null })
+  igual('una frase que lo menciona en el medio no es el renglón',
+    separarLoPensaron('Paso 1: lo pensaron: Sofía y Tomás').loPensaron, null)
+  // Con el renglón lo_construye arriba: primero se saca ese, después este (como la tarjeta).
+  const conLosDos = separarLoPensaron(separarLoConstruye(`lo_construye: Claude con Ivan\n${PLAN}`).plan)
+  igual('con lo_construye arriba, también', conLosDos.loPensaron, 'Sofía (producto), Tomás (técnico), Lucía (diseño)')
 }
 
 if (fallos) {
