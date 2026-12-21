@@ -28,10 +28,12 @@ desde el celular: lo concreto que pide suele estar al final del mensaje.
 
 - **Nada entra a `main` sin el OK de Ivan.** `main` tiene candado: todo va por
   PR. Mergear sin su OK explícito, nunca.
-- **Producción no se toca sin OK:** API en Render
-  (`https://marketingtienda.onrender.com/health` dice qué commit corre y si la
-  base y las migraciones están bien), front en Vercel, base Postgres en
-  Supabase (plan gratis, 500 MB).
+- **Producción no se toca sin OK:** API en Render, **pago** (servicio
+  `core-tienda-api`, 1 CPU y 2 GB; `https://core-tienda-api.onrender.com/health`
+  dice qué commit corre y si la base y las migraciones están bien), front en
+  Vercel, **pago**, y base Postgres en Supabase, que es lo único gratis (500 MB).
+  Nunca supongas límites de plan gratis en Render o Vercel (que se duerme, 512
+  MB, que no deja SMTP): eso ya no corre.
 - **Mergear con «Rebase and merge»** (`gh pr merge <N> --rebase`), no con
   un merge commit. Vercel publica a nombre del autor del último commit de
   `main`: los commits de la PC de Ivan salen a nombre de la cuenta de GitHub
@@ -55,9 +57,14 @@ de pruebas con cuentas propias), anotan lo que encuentran en un cuaderno,
 construyen y prueban la mejora que más vale la pena y abren un PR `🌙 ...`;
 la octava, Valentina (economista), entra cuando hay números y tiene lo suyo
 de día: Clientes VIP (confidencial) y los precios de la competencia de los
-lunes. El informe le llega a Ivan por mail (Resend, sin GitHub), con el
+lunes. El informe le llega a Ivan por mail (sin GitHub), con el
 antes y después en imágenes, e Ivan va en copia de todo mail del equipo.
-Quien quiera responde a todos y el equipo contesta en el hilo. Nada se
+Desde el 21/12/2026 el correo sale por Gmail (venció el dominio
+tenovastudio.com): la plataforma manda lo suyo por SMTP desde Render y las
+rutinas van a mandar a través de ella (buzón de salida, en un PR aparte);
+Resend queda solo para recibir, en una sola casilla del Escuadrón. Quien
+quiera responde a todos y el equipo contesta en el hilo, a todos los que
+estén en él, sin listas de acceso (Ivan, 21/12/2026). Nada se
 publica sin una palabra de Ivan (solo de él, con el mail verificado): **A
 PRODUCCIÓN** lo mergea y publica de una; **A PRUEBAS**, si quiere verlo
 antes, lo sube al entorno de pruebas (etiqueta `a-pruebas`); **NO** lo

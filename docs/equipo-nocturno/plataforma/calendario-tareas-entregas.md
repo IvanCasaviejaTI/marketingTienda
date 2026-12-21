@@ -889,7 +889,8 @@ Acá se escriben sin el prefijo.
   - **Sí por mail:** `calendario_tarea`, `calendario_aviso`, `calendario_header`. El botón del mail lleva
     al mismo lugar que la campanita.
   - **Nunca por mail (solo campanita):** todo lo del tablero, `calendario_entrega` (decisión de Ivan,
-    19/11/2026, por el tope de 3.000 mails/mes). O sea: **la agencia no recibe mail** cuando le piden una
+    19/11/2026, por el tope de 3.000 mails/mes de entonces; desde el 21/12/2026 los mails salen por Gmail,
+    que tiene su propio tope por día, y la decisión sigue). O sea: **la agencia no recibe mail** cuando le piden una
     pieza o le piden cambios; se entera solo si entra.
 - **Estados:** cargando: esqueleto; vacío: "Todavía no tenés notificaciones"; falla al marcar todas:
   toast "No se pudieron marcar como leídas".
