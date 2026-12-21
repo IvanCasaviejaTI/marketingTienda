@@ -3,7 +3,10 @@
  * nota de lo que pasó con la decisión de Ivan, el renglón `lo_construye:` del plan, que va como etiqueta, y la vista
  * corta de los textos largos. Sin navegador: `npm run test:escuadron`.
  */
-import { cajaDeDecision, queSigue, separarLoConstruye, sinRenglonesEnBlanco, type ParaQueSigue } from './pizarra'
+import {
+  cajaDeDecision, decisionDemorada, hayDecisionPendiente, queSigue, separarLoConstruye, sinNovedadesDesde, sinRenglonesEnBlanco,
+  type ParaQueSigue,
+} from './pizarra'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -60,7 +63,7 @@ igual('para Ivan, visto por Ivan: le toca decidir acá abajo', queSigue(pedido('
 igual('para Ivan, visto por otro: Ivan decide', queSigue(pedido('para_ivan')), { clave: 'decideIvan', teToca: false, termino: false })
 igual('Ivan ya decidió y falta que el Escuadrón lo haga: eso, y ya no le toca',
   queSigue(pedido('para_ivan', { puede_decidir: true, decision: 'a_produccion', decision_pendiente: true })),
-  { clave: 'decisionPendiente', teToca: false, termino: false, decision: 'a_produccion' })
+  { clave: 'decisionPendiente', teToca: false, termino: false, decision: 'a_produccion', demorada: false })
 igual('…una decisión que ya se hizo no está pendiente', clave(pedido('para_ivan', { puede_decidir: true, decision: 'a_pruebas', decision_pendiente: false })),
   'decidiVos')
 igual('hecho: publicado (lo que pasó)', queSigue(pedido('hecho')), { clave: 'publicado', teToca: false, termino: true })
@@ -97,6 +100,49 @@ igual('lo que no se pudo hacer también se cuenta (los botones vuelven)',
 igual('mientras la decisión está pendiente, la nota vieja no va', queSigue(pedido('para_ivan', { decision: 'a_produccion', decision_pendiente: true, decision_nota: 'vieja' }))?.nota,
   undefined)
 igual('sin nota (o en blanco), nada', [queSigue(pedido('hecho'))?.nota, queSigue(pedido('hecho', { decision_nota: '  ' }))?.nota], [undefined, undefined])
+
+// ---------------------------------------------------------------------------
+console.log('«En curso» honesto (21/12/2026: «¿lo estás haciendo de verdad?»)')
+// El lunes 21/12/2026 a las 13:00 de Montevideo (16:00 en UTC).
+const LUNES = new Date('2026-12-21T16:00:00Z')
+const HACE = (horas: number) => new Date(LUNES.getTime() - horas * 3600_000).toISOString()
+igual('una tarjeta en curso cargada el 15/12 que nadie tocó: sin novedades desde esa fecha',
+  queSigue({ estado: 'en_curso', actualizado: '2026-12-15T14:00:00+00:00' }, LUNES),
+  { clave: 'sinNovedades', teToca: false, termino: false, desde: '15/12/2026' })
+igual('…la fecha es la de Montevideo (las 1:00 del 16 en UTC son el 15 acá)',
+  queSigue({ estado: 'en_curso', actualizado: '2026-12-16T01:00:00Z' }, LUNES)?.desde, '15/12/2026')
+igual('un pedido de cambio en curso o aprobado, también (aunque lo construya Claude con Ivan)',
+  [queSigue(pedido('en_curso', { actualizado: HACE(72) }), LUNES)?.clave, queSigue(pedido('aprobado', { actualizado: HACE(72) }), LUNES)?.clave,
+    queSigue(pedido('en_curso', { actualizado: HACE(72), plan: PLAN_DE_CLAUDE }), LUNES)?.clave],
+  ['sinNovedades', 'sinNovedades', 'sinNovedades'])
+igual('con un cambio en los últimos 2 días, sigue diciendo que se está haciendo',
+  [queSigue({ estado: 'en_curso', actualizado: HACE(47) }, LUNES)?.clave, queSigue(pedido('en_curso', { actualizado: HACE(1) }), LUNES)?.clave],
+  ['simpleEnCurso', 'loEstaConstruyendo'])
+igual('lo anotado, para Ivan, hecho o descartado no cambia aunque sea viejo',
+  ['anotado', 'para_ivan', 'hecho', 'descartado'].map(estado => queSigue(pedido(estado, { actualizado: HACE(500) }), LUNES)?.clave),
+  ['armaElPlan', 'decideIvan', 'publicado', 'descartado'])
+igual('sin fecha (o una que no se entiende), como antes',
+  [queSigue({ estado: 'en_curso' }, LUNES)?.clave, queSigue({ estado: 'en_curso', actualizado: 'ayer' }, LUNES)?.clave],
+  ['simpleEnCurso', 'simpleEnCurso'])
+igual('sinNovedadesDesde: más de 2 días, la fecha; si no, nada',
+  [sinNovedadesDesde(HACE(49), LUNES), sinNovedadesDesde(HACE(48), LUNES), sinNovedadesDesde(null, LUNES), sinNovedadesDesde('', LUNES)],
+  ['19/12/2026', null, null, null])
+
+// ---------------------------------------------------------------------------
+console.log('La decisión de Ivan, mientras el publicador la hace (cada 5 minutos)')
+const decidida = (minutos: number, extra: Partial<ParaQueSigue> = {}) =>
+  pedido('para_ivan', { puede_decidir: true, decision: 'a_produccion', decision_pendiente: true,
+    decision_at: new Date(LUNES.getTime() - minutos * 60_000).toISOString(), ...extra })
+igual('recién decidida: no está demorada', [queSigue(decidida(1), LUNES)?.demorada, decisionDemorada(decidida(14), LUNES)], [false, false])
+igual('más de 15 minutos sin hacerse: demorada (la tarjeta no promete «en unos minutos»)',
+  [queSigue(decidida(16), LUNES)?.demorada, decisionDemorada(decidida(90), LUNES)], [true, true])
+igual('una decisión ya hecha, o sin fecha, nunca está demorada',
+  [decisionDemorada(decidida(90, { decision_pendiente: false }), LUNES), decisionDemorada(decidida(90, { decision_at: null }), LUNES)],
+  [false, false])
+igual('la pizarra se vuelve a leer sola mientras haya alguna decisión sin hacer',
+  [hayDecisionPendiente([pedido('en_curso'), decidida(1)]), hayDecisionPendiente([decidida(1, { decision_pendiente: false })]),
+    hayDecisionPendiente([pedido('para_ivan', { decision_pendiente: true })]), hayDecisionPendiente([]), hayDecisionPendiente(undefined)],
+  [true, false, false, false, false])
 
 // ---------------------------------------------------------------------------
 console.log('La vista corta de un texto largo')

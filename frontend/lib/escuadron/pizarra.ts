@@ -6,7 +6,13 @@
  *
  * Puro, sin React ni `window`: lo prueba `npm run test:escuadron`. Acá se decide qué frase va; las palabras las pone
  * la pantalla con t() (components/escuadron/PizarraDelEscuadron.tsx).
+ *
+ * Honesta (Ivan, 21/12/2026: «¿lo estás haciendo de verdad? ¿por qué no veo a los agentes laburando?»): lo que Ivan
+ * decide lo hace solo el publicador cada 5 minutos (.github/workflows/publicar-decisiones.yml), y si tarda más de lo
+ * normal la tarjeta lo dice; algo «en curso» que no se movió en días dice desde cuándo, no «se está haciendo ahora».
  */
+
+import { fechaCorta } from './archivo'
 
 /** Lo que decide Ivan de un pedido hecho (DecisionDeIvan, en lib/api). */
 export type Decision = 'a_pruebas' | 'a_produccion' | 'no'
@@ -21,9 +27,17 @@ export type ParaQueSigue = {
   llego_por_correo?: boolean
   puede_decidir?: boolean
   decision?: Decision | null
+  decision_at?: string | null
   decision_pendiente?: boolean
   decision_nota?: string
+  /** La última vez que cambió (el servidor lo pone solo en cada cambio). */
+  actualizado?: string | null
 }
+
+/** Pasados estos días sin cambios, algo «en curso» o «aprobado» dice «Sin novedades desde…». */
+export const DIAS_SIN_NOVEDADES = 2
+/** El publicador pasa cada 5 minutos: pasados estos minutos con la decisión sin hacer, la tarjeta dice que tarda. */
+export const MINUTOS_DE_DEMORA = 15
 
 /** Cuál frase va. Las de los pedidos de cambio siguen el circuito; las «simple…», lo anotado a mano y el plan grande. */
 export type ClaveDeQueSigue =
@@ -32,6 +46,7 @@ export type ClaveDeQueSigue =
   | 'loConstruyeElEscuadron' | 'loEstaConstruyendo' | 'loConstruyeAparte'
   | 'decidiVos' | 'decideIvan' | 'decisionPendiente'
   | 'publicado' | 'descartado'
+  | 'sinNovedades'
   | 'simpleAnotado' | 'simpleEnCurso' | 'simpleHecho' | 'simpleDescartado'
 
 export type QueSigue = {
@@ -42,8 +57,12 @@ export type QueSigue = {
   termino: boolean
   /** Quién lo construye, si el plan lo dice (`lo_construye: Claude con Ivan`). */
   quien?: string
-  /** Lo que decidió Ivan, mientras el Escuadrón lo hace. */
+  /** Lo que decidió Ivan, mientras el publicador lo hace. */
   decision?: Decision
+  /** La decisión lleva más de MINUTOS_DE_DEMORA sin hacerse: la tarjeta lo dice, no promete «en unos minutos». */
+  demorada?: boolean
+  /** Desde cuándo no hay novedades («15/12/2026», en la hora de Montevideo). */
+  desde?: string
   /** Lo que contó el Escuadrón de la decisión de Ivan, ya hecha: va con la frase. */
   nota?: string
   /** La nota cuenta justo lo que dice la frase (publicado por «A producción», descartado por «No»): va sola. */
@@ -77,8 +96,8 @@ export function separarLoConstruye(plan: string | null | undefined): { plan: str
  * va. Con la nota del Escuadrón de lo que pasó con la decisión de Ivan, si la hay. null si el estado no se
  * conoce. Pura.
  */
-export function queSigue(c: ParaQueSigue): QueSigue | null {
-  const q = sinLaNota(c)
+export function queSigue(c: ParaQueSigue, ahora: Date = new Date()): QueSigue | null {
+  const q = sinLaNota(c, ahora)
   const nota = c.decision_pendiente ? '' : (c.decision_nota ?? '').trim()
   if (!q || !nota) return q
   // «Ya está publicado» y «Publicado: ya está en la plataforma» dicen lo mismo: si la nota es de la decisión que
@@ -87,12 +106,15 @@ export function queSigue(c: ParaQueSigue): QueSigue | null {
   return { ...q, nota, soloLaNota }
 }
 
-function sinLaNota(c: ParaQueSigue): QueSigue | null {
+function sinLaNota(c: ParaQueSigue, ahora: Date): QueSigue | null {
   const es = (clave: ClaveDeQueSigue, extra: Partial<QueSigue> = {}): QueSigue => ({ clave, teToca: false, termino: false, ...extra })
-  // Ivan ya decidió y el Escuadrón lo está haciendo (lo que la pizarra decía antes, igual).
-  if (c.decision_pendiente && c.decision) return es('decisionPendiente', { decision: c.decision })
+  // Ivan ya decidió y el publicador lo hace solo (cada 5 minutos); si tarda más de lo normal, se dice.
+  if (c.decision_pendiente && c.decision) return es('decisionPendiente', { decision: c.decision, demorada: decisionDemorada(c, ahora) })
   // Listo para que decida Ivan: los botones los ve solo él (el servidor dice a quién, con puede_decidir).
   if (c.estado === 'para_ivan') return c.puede_decidir ? es('decidiVos', { teToca: true }) : es('decideIvan')
+  // «En curso» (o aprobado) sin un cambio en días: desde cuándo, no «se está haciendo ahora».
+  const desde = (c.estado === 'en_curso' || c.estado === 'aprobado') ? sinNovedadesDesde(c.actualizado, ahora) : null
+  if (desde) return es('sinNovedades', { desde })
   if (!c.es_pedido_de_cambio) {
     switch (c.estado) {
       case 'anotado': return es('simpleAnotado')
@@ -117,6 +139,30 @@ function sinLaNota(c: ParaQueSigue): QueSigue | null {
     case 'descartado': return es('descartado', { termino: true })
     default: return null
   }
+}
+
+/**
+ * Si algo lleva más de DIAS_SIN_NOVEDADES sin cambios, desde cuándo («15/12/2026», en la hora de Montevideo); si no
+ * (o sin fecha), null. Pura.
+ */
+export function sinNovedadesDesde(actualizado: string | null | undefined, ahora: Date): string | null {
+  const t = Date.parse(actualizado ?? '')
+  if (Number.isNaN(t) || ahora.getTime() - t <= DIAS_SIN_NOVEDADES * 86_400_000) return null
+  return fechaCorta(actualizado) || null
+}
+
+/** Si la decisión de Ivan lleva más de MINUTOS_DE_DEMORA sin hacerse (el publicador pasa cada 5). Pura. */
+export function decisionDemorada(c: Pick<ParaQueSigue, 'decision' | 'decision_pendiente' | 'decision_at'>, ahora: Date): boolean {
+  const t = Date.parse(c.decision_at ?? '')
+  return !!c.decision && !!c.decision_pendiente && !Number.isNaN(t) && ahora.getTime() - t > MINUTOS_DE_DEMORA * 60_000
+}
+
+/**
+ * Si la pizarra tiene que volver a leerse sola: mientras alguna decisión de Ivan esté sin hacer, cada 30 segundos, así
+ * la tarjeta pasa sola a «hecho» (o vuelven los botones, con el porqué) apenas el publicador la marca. Pura.
+ */
+export function hayDecisionPendiente(cosas: ReadonlyArray<Pick<ParaQueSigue, 'decision' | 'decision_pendiente'>> | null | undefined): boolean {
+  return (cosas ?? []).some(c => !!c.decision && !!c.decision_pendiente)
 }
 
 /** Qué muestra la caja «Tu decisión» de una tarjeta: confirmar lo que eligió, lo que ya decidió o los tres botones. */
