@@ -229,6 +229,10 @@ export function GraficoAnual({ puntos: datos, mes, formato, eje, desdeCero, etiq
   // El mes elegido lleva su punto y su valor escrito (la etiqueta directa de la serie que importa).
   const elegido = datos.findIndex((p) => p.mes === mes);
   const [verTabla, setVerTabla] = useState(false);
+  // Sin el cero (el margen), al menos dos puntos de alto: con un rango muy chico las rayas del eje repetían el número.
+  const valores = datos.flatMap((p) => [p.este, p.anterior]).filter((v): v is number => v !== null);
+  const dominio: [number | "auto", number | "auto"] = desdeCero ? [0, "auto"]
+    : valores.length ? [Math.floor(Math.min(...valores) - 0.5), Math.ceil(Math.max(...valores) + 0.5)] : ["auto", "auto"];
   return (
     <div>
       <Leyenda items={[{ nombre: String(anio), color: colores.este }, { nombre: String(anio - 1), color: colores.anterior }]} />
@@ -239,7 +243,7 @@ export function GraficoAnual({ puntos: datos, mes, formato, eje, desdeCero, etiq
             <XAxis dataKey="nombre" tickLine={false} axisLine={{ stroke: oscuro ? "#334155" : "#cbd5e1" }} tick={{ fontSize: 11 }}
                    className="[&_text]:fill-slate-400" interval="preserveStartEnd" minTickGap={2} />
             <YAxis tickFormatter={eje} tickLine={false} axisLine={false} width={56} tick={{ fontSize: 11 }}
-                   className="[&_text]:fill-slate-400" domain={desdeCero ? [0, "auto"] : ["auto", "auto"]} />
+                   className="[&_text]:fill-slate-400" domain={dominio} />
             <Tooltip content={<GloboAnual formato={formato} anio={anio} colores={colores} />}
                      cursor={{ stroke: oscuro ? "#475569" : "#94a3b8", strokeWidth: 1 }} />
             <Line dataKey="anterior" stroke={colores.anterior} strokeWidth={2} dot={false} isAnimationActive={false}
