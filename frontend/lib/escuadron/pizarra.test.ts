@@ -1,10 +1,12 @@
 /**
  * Las pruebas de la pizarra en palabras (20/12/2026): qué sigue con cada cosa según cómo va y a quién le toca, la
  * nota de lo que pasó con la decisión de Ivan, el renglón `lo_construye:` del plan, que va como etiqueta, y la vista
- * corta de los textos largos. Sin navegador: `npm run test:escuadron`.
+ * corta de los textos largos. Y sin lo terminado (21/12/2026): las tres partes de cada columna, lo que pasa a la
+ * biblioteca y el aviso de un pedido que ya terminó. Sin navegador: `npm run test:escuadron`.
  */
 import {
-  cajaDeDecision, decisionDemorada, hayDecisionPendiente, pedidoParaMostrar, queSigue, separarLoConstruye, sinNovedadesDesde,
+  cajaDeDecision, comoTermino, conElResaltado, decisionDemorada, enPartes, estaTerminada, hayDecisionPendiente, parteDe,
+  pedidoEnLaBiblioteca, pedidoParaMostrar, queSigue, seFueronALaBiblioteca, separarLoConstruye, sinNovedadesDesde,
   sinRenglonesEnBlanco, type ParaQueSigue,
 } from './pizarra'
 
@@ -178,6 +180,83 @@ console.log('El pedido del aviso, a la vista una sola vez (21/12/2026: cada 30 s
   igual('otro aviso (otro pedido) sí se muestra', pedidoParaMostrar(15, true, 12), 15)
   igual('sin pedido del aviso, nada', [pedidoParaMostrar(null, true, null), pedidoParaMostrar(undefined, true, null), pedidoParaMostrar(0, true, null)],
     [null, null, null])
+}
+
+// ---------------------------------------------------------------------------
+console.log('Las tres partes de cada columna (21/12/2026: «deberían de estar como a futuro o a desarrollar»)')
+{
+  const n = (id: number, estado: string, extra: Partial<ParaQueSigue> = {}) => ({ id, titulo: `#${id}`, ...pedido(estado, extra) })
+  igual('cada estado abierto en su parte',
+    ['para_ivan', 'aprobado', 'en_curso', 'anotado', 'plan_listo'].map(e => parteDe(pedido(e))),
+    ['teToca', 'enCurso', 'enCurso', 'aDesarrollar', 'aDesarrollar'])
+  igual('lo terminado no va en ninguna (pasa a la biblioteca)', [parteDe(pedido('hecho')), parteDe(pedido('descartado'))], [null, null])
+  igual('«Publicando…»: Ivan ya decidió, así que no le toca; está en curso hasta que el publicador lo marca',
+    [parteDe(pedido('para_ivan', { decision: 'a_produccion', decision_pendiente: true })),
+      parteDe(pedido('hecho', { decision: 'no', decision_pendiente: true }))],
+    ['enCurso', 'enCurso'])
+  igual('ya en pruebas (la decisión se hizo): le toca de nuevo decidir',
+    parteDe(pedido('para_ivan', { decision: 'a_pruebas', decision_pendiente: false })), 'teToca')
+  igual('un estado nuevo no se pierde: va a «A desarrollar»', parteDe(pedido('en_revision')), 'aDesarrollar')
+  igual('lo del plan grande también', [parteDe({ estado: 'anotado' }), parteDe({ estado: 'en_curso' }), parteDe({ estado: 'hecho' })],
+    ['aDesarrollar', 'enCurso', null])
+  const columna = [n(1, 'anotado'), n(2, 'hecho'), n(3, 'en_curso'), n(4, 'para_ivan'), n(5, 'plan_listo'), n(6, 'descartado'),
+    n(7, 'para_ivan', { decision: 'a_produccion', decision_pendiente: true })]
+  igual('en orden: te toca, en curso, a desarrollar; adentro, como vino; sin lo terminado',
+    enPartes(columna).map(g => [g.parte, g.cosas.map(c => c.id)]),
+    [['teToca', [4]], ['enCurso', [3, 7]], ['aDesarrollar', [1, 5]]])
+  igual('la parte que no tiene nada no se muestra', enPartes([n(1, 'anotado'), n(2, 'hecho')]).map(g => g.parte), ['aDesarrollar'])
+  igual('sin nada abierto (o sin leer), ninguna', [enPartes([n(2, 'hecho')]).length, enPartes(undefined).length, enPartes(null).length], [0, 0, 0])
+  igual('terminada: hecho o descartado, sin una decisión por hacer',
+    [estaTerminada(pedido('hecho')), estaTerminada(pedido('descartado')), estaTerminada(pedido('para_ivan')),
+      estaTerminada(pedido('hecho', { decision: 'a_produccion', decision_pendiente: true }))],
+    [true, true, false, false])
+}
+
+// ---------------------------------------------------------------------------
+console.log('Lo que pasa a la biblioteca (21/12/2026: «deberían desaparecer de la pizarra»)')
+{
+  const n = (id: number, estado: string, extra: Partial<ParaQueSigue> = {}) => ({ id, titulo: `Pedido ${id}`, ...pedido(estado, extra) })
+  const publicando = n(7, 'para_ivan', { decision: 'a_produccion', decision_pendiente: true })
+  const descartando = n(8, 'para_ivan', { decision: 'no', decision_pendiente: true })
+  const enCurso = n(9, 'en_curso')
+  igual('el publicador la marcó: se fue de la pizarra y dice cómo terminó (lo dice el servidor)',
+    seFueronALaBiblioteca([publicando, enCurso], [enCurso], [{ id: 7, estado: 'hecho' }]),
+    [{ id: 7, titulo: 'Pedido 7', como: 'publicado' }])
+  igual('descartada', seFueronALaBiblioteca([descartando], [], [{ id: 8, estado: 'descartado' }]),
+    [{ id: 8, titulo: 'Pedido 8', como: 'descartado' }])
+  igual('si el servidor no la nombra, por lo que decidió Ivan',
+    seFueronALaBiblioteca([publicando, descartando], [], []).map(s => s.como), ['publicado', 'descartado'])
+  igual('mientras sigue «Publicando…», nada', seFueronALaBiblioteca([publicando], [publicando], []), [])
+  igual('si no se pudo (vuelven los botones), sigue en la pizarra: nada',
+    seFueronALaBiblioteca([publicando], [n(7, 'para_ivan', { decision: null, decision_pendiente: false })], []), [])
+  igual('una que no esperaba al publicador no cuenta (no se fue por una decisión de Ivan)',
+    seFueronALaBiblioteca([enCurso], [], [{ id: 9, estado: 'hecho' }]), [])
+  igual('la primera lectura no compara con nada', seFueronALaBiblioteca(null, [], []), [])
+  igual('un servidor que todavía trae todo: la tarjeta viene terminada, y se fue igual',
+    seFueronALaBiblioteca([publicando, descartando], [n(7, 'hecho', { decision: 'a_produccion', decision_pendiente: false }),
+      n(8, 'descartado', { decision: 'no', decision_pendiente: false })], undefined).map(s => [s.id, s.como]),
+    [[7, 'publicado'], [8, 'descartado']])
+  igual('cómo terminó, para la biblioteca',
+    [comoTermino({ estado: 'hecho', es_pedido_de_cambio: true }), comoTermino({ estado: 'hecho', es_pedido_de_cambio: false }),
+      comoTermino({ estado: 'descartado', es_pedido_de_cambio: true }), comoTermino({ estado: 'descartado' })],
+    ['publicado', 'hecho', 'descartado', 'descartado'])
+}
+
+// ---------------------------------------------------------------------------
+console.log('El aviso de un pedido terminado (/escuadron?pedido=N) abre la biblioteca')
+{
+  const abierta = [{ id: 12, ...pedido('en_curso') }, { id: 13, ...pedido('para_ivan', { decision: 'a_produccion', decision_pendiente: true }) }]
+  igual('si está en la pizarra, se queda ahí', [pedidoEnLaBiblioteca(12, true, abierta), pedidoEnLaBiblioteca(13, true, abierta)], [false, false])
+  igual('si no está (terminó), a la biblioteca', pedidoEnLaBiblioteca(20, true, abierta), true)
+  igual('si llegó todo (el servidor de antes) y está terminado, también a la biblioteca',
+    pedidoEnLaBiblioteca(20, true, [...abierta, { id: 20, ...pedido('hecho') }]), true)
+  igual('sin cargar o sin aviso, nada',
+    [pedidoEnLaBiblioteca(20, false, abierta), pedidoEnLaBiblioteca(null, true, abierta), pedidoEnLaBiblioteca(0, true, [])],
+    [false, false, false])
+  const items = [{ id: 3 }, { id: 5 }, { id: 8 }]
+  igual('en la biblioteca, el del aviso primero', conElResaltado(items, { id: 9 }).map(i => i.id), [9, 3, 5, 8])
+  igual('una sola vez, aunque también esté en la página', conElResaltado(items, { id: 5 }).map(i => i.id), [5, 3, 8])
+  igual('sin aviso, la lista tal cual', conElResaltado(items, null).map(i => i.id), [3, 5, 8])
 }
 
 if (fallos) {

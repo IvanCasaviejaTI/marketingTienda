@@ -12,6 +12,9 @@
 - GET /escuadron/archivo y /escuadron/archivo/item: la biblioteca (el
   archivo del Escuadrón: sus PR, sus cambios y sus mails; los mails, solo el
   equipo de Tienda Inglesa). Ver app/services/escuadron_archivo.py.
+- GET /escuadron/pizarra (con `vista=abierta`, la de la pantalla: sin lo
+  terminado) y /escuadron/pizarra/terminados (lo terminado, en la biblioteca).
+  Ver app/services/escuadron_pizarra.py.
 - GET /escuadron/pueden-pedir: quiénes le pueden pedir cambios al Escuadrón
   (0119; los nombres, solo el equipo de Tienda Inglesa). Ver
   app/services/escuadron_pizarra.py.
@@ -296,11 +299,32 @@ async def avisar(
 
 @router.get("/pizarra")
 async def pizarra(
+    vista: Literal["todo", "abierta"] = "todo",
     current_user: User = Depends(LEE_LA_PIZARRA),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    """La pizarra de la oficina: lo que nos pidieron y el plan."""
-    return await escuadron_pizarra.leer(db, escuadron_archivo.ve_correos(current_user), current_user)
+    """La pizarra de la oficina: lo que nos pidieron y el plan. Sin `vista`, todo (lo terminado también), como la
+    leen las rutinas (pedidos.py) y el publicador. Con `vista=abierta`, la de la pantalla: solo lo abierto, y
+    cuántas cosas terminadas hay en la biblioteca (Ivan, 21/12/2026: lo terminado «ocupa espacio al pedo»)."""
+    ve = escuadron_archivo.ve_correos(current_user)
+    if vista == "abierta":
+        return await escuadron_pizarra.leer_abierta(db, ve, current_user)
+    return await escuadron_pizarra.leer(db, ve, current_user)
+
+
+@router.get("/pizarra/terminados")
+async def pizarra_terminados(
+    pagina: int = Query(1, ge=1, le=1_000),
+    q: str = Query("", max_length=100),
+    resaltar: int | None = Query(None, ge=1),
+    current_user: User = Depends(LEE_LA_PIZARRA),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Lo terminado de la pizarra (hecho o descartado), para la biblioteca: «Pedidos terminados», del más reciente
+    al más viejo. Con `resaltar`, ese pedido aparte: el aviso de la campanita (/escuadron?pedido=N) de un pedido
+    que ya terminó abre la biblioteca en él."""
+    return await escuadron_pizarra.terminados(db, escuadron_archivo.ve_correos(current_user), current_user,
+                                              pagina=pagina, q=q, resaltar=resaltar)
 
 
 @router.get("/pueden-pedir")

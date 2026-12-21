@@ -9,6 +9,12 @@ Quién le puede pedir cambios al Escuadrón (0119): el superadmin, un admin o
 quien tiene `escuadron.pedir` y entra a la oficina (`escuadron.oficina`: ahí
 ve y aprueba su plan) (puede_pedir_cambios). La oficina muestra la lista
 (quienes_pueden_pedir).
+
+Lo terminado va a la biblioteca (Ivan, 21/12/2026: «todas las tareas
+completadas deberían estar archivadas en la biblioteca, deberían desaparecer
+de la pizarra, porque ocupan espacio al pedo»): la pantalla lee solo lo
+abierto (leer_abierta) y la biblioteca, lo terminado (terminados). `leer`
+sigue trayendo todo: lo usan las rutinas (pedidos.py) y el publicador.
 """
 from __future__ import annotations
 
@@ -17,7 +23,7 @@ import unicodedata
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from sqlalchemy import case, select
+from sqlalchemy import and_, case, func, not_, or_, select
 
 from app.core.config import settings
 from app.core.externos import es_externo
@@ -132,10 +138,91 @@ def como_json(fila: PizarraEscuadron, ve_nombres: bool, usuario=None) -> dict:
 
 
 async def leer(db, ve_nombres: bool, usuario=None) -> dict:
+    """Toda la pizarra, lo terminado también: así la leen las rutinas (pedidos.py) y el publicador. La pantalla
+    usa leer_abierta."""
     filas = (await db.execute(
         select(PizarraEscuadron).order_by(_ORDEN_ESTADO, PizarraEscuadron.orden, PizarraEscuadron.id)
     )).scalars().all()
     return {lado: [como_json(f, ve_nombres, usuario) for f in filas if f.lado == lado] for lado in LADOS}
+
+
+# ---------------------------------------------------------------------------
+# Lo terminado, a la biblioteca (Ivan, 21/12/2026)
+# ---------------------------------------------------------------------------
+
+TERMINADOS = ("hecho", "descartado")
+POR_PAGINA_TERMINADOS = 20
+# Las últimas que terminaron, para que la pantalla diga «Publicado: pasó a la biblioteca» cuando se va una tarjeta.
+RECIEN_TERMINADOS = 5
+_ESCAPE = "!"
+
+
+def esta_abierta(fila) -> bool:
+    """Si va en la pizarra: lo que no terminó y, aunque esté terminado, lo que tiene una decisión de Ivan sin hacer
+    («Publicando…»: se ve hasta que el publicador la marca). Lo demás va a la biblioteca. Pura."""
+    pendiente = bool(getattr(fila, "decision", None)) and getattr(fila, "decision_hecha_at", None) is None
+    return fila.estado not in TERMINADOS or pendiente
+
+
+def _terminada():
+    """Lo contrario de esta_abierta, en SQL (sin nulos en el medio: se puede negar)."""
+    P = PizarraEscuadron
+    return and_(P.estado.in_(TERMINADOS),
+                or_(P.decision.is_(None), P.decision == "", P.decision_hecha_at.is_not(None)))
+
+
+async def leer_abierta(db, ve_nombres: bool, usuario=None) -> dict:
+    """La pizarra de la pantalla: solo lo abierto (esta_abierta), cuántas cosas terminadas hay en la biblioteca y
+    las últimas que terminaron, con cómo terminaron (hecho o descartado)."""
+    P = PizarraEscuadron
+    filas = (await db.execute(
+        select(P).where(not_(_terminada())).order_by(_ORDEN_ESTADO, P.orden, P.id)
+    )).scalars().all()
+    total = int(await db.scalar(select(func.count(P.id)).where(_terminada())) or 0)
+    recien = (await db.execute(
+        select(P.id, P.estado).where(_terminada()).order_by(P.actualizado_at.desc(), P.id.desc())
+        .limit(RECIEN_TERMINADOS)
+    )).all()
+    return {
+        **{lado: [como_json(f, ve_nombres, usuario) for f in filas if f.lado == lado] for lado in LADOS},
+        "terminados": total,
+        "recien_terminados": [{"id": i, "estado": e} for i, e in recien],
+    }
+
+
+def _como_terminado(fila: PizarraEscuadron, ve_nombres: bool, usuario=None) -> dict:
+    # Cuándo terminó: la última vez que cambió (después de terminar, nada lo vuelve a tocar).
+    return {**como_json(fila, ve_nombres, usuario),
+            "terminado": fila.actualizado_at.isoformat() if fila.actualizado_at else None}
+
+
+async def terminados(db, ve_nombres: bool, usuario=None, *, pagina: int = 1, q: str = "",
+                     resaltar: int | None = None) -> dict:
+    """Lo terminado de la pizarra, para la biblioteca: del más reciente al más viejo, de a POR_PAGINA_TERMINADOS
+    (`q` busca en el título, el detalle y el plan). Con `resaltar` (el pedido del aviso de la campanita, ya
+    terminado), ese pedido aparte, esté en la página que esté; None si no existe o sigue abierto."""
+    P = PizarraEscuadron
+    filtros = [_terminada()]
+    q = " ".join((q or "").split())
+    if q:
+        patron = "%" + q.replace(_ESCAPE, _ESCAPE * 2).replace("%", _ESCAPE + "%").replace("_", _ESCAPE + "_") + "%"
+        filtros.append(or_(P.titulo.ilike(patron, escape=_ESCAPE), P.detalle.ilike(patron, escape=_ESCAPE),
+                           P.plan.ilike(patron, escape=_ESCAPE)))
+    pagina = max(1, int(pagina))
+    total = int(await db.scalar(select(func.count(P.id)).where(*filtros)) or 0)
+    filas = (await db.execute(
+        select(P).where(*filtros).order_by(P.actualizado_at.desc(), P.id.desc())
+        .offset((pagina - 1) * POR_PAGINA_TERMINADOS).limit(POR_PAGINA_TERMINADOS)
+    )).scalars().all()
+    resaltado = None
+    if resaltar:
+        fila = await db.get(P, resaltar)
+        if fila is not None and not esta_abierta(fila):
+            resaltado = _como_terminado(fila, ve_nombres, usuario)
+    return {
+        "items": [_como_terminado(f, ve_nombres, usuario) for f in filas],
+        "total": total, "pagina": pagina, "por_pagina": POR_PAGINA_TERMINADOS, "resaltado": resaltado,
+    }
 
 
 def _texto(valor: str | None, tope: int) -> str:
