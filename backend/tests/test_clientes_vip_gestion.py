@@ -846,3 +846,191 @@ def test_febrero_bisiesto_contra_uno_comun_compara_la_venta_por_dia(compactacion
         x = (await emi.get("/clientes-vip/gestion", params={"mes": "2024-02"})).json()
         assert not x["hay_anterior"] and not x["por_dia"]
     correr(prueba)
+
+
+# ---------------------------------------------------------------------------
+# Rápido (revisión de rendimiento del 21/12/2026): pocas consultas y el informe guardado ya armado
+# ---------------------------------------------------------------------------
+
+def test_la_0120_engancha_despues_de_la_0119_y_cierra_la_tabla_por_fuera():
+    import importlib.util
+    import pathlib
+
+    ruta = pathlib.Path(__file__).resolve().parents[1] / "migrations" / "versions" / "0120_informe_vip_guardado.py"
+    spec = importlib.util.spec_from_file_location("m0120", ruta)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    assert (m.revision, m.down_revision) == ("0120", "0119")
+    texto = ruta.read_text(encoding="utf-8")
+    # Es un derivado de los datos VIP: como en la 0102, nada para la API de datos de Supabase.
+    assert "ENABLE ROW LEVEL SECURITY" in texto and "REVOKE ALL ON public.vip_gestion_guardada FROM anon, authenticated" in texto
+    from app.models.clientes_vip import VipGestionGuardada
+    assert [c.name for c in VipGestionGuardada.__table__.primary_key] == ["version", "mes"]
+
+
+class _Consultas:
+    """Cuenta las consultas a las tablas de Clientes VIP mientras está prendido (las de la sesión no cuentan)."""
+
+    def __init__(self):
+        self.vistas: list[str] = []
+
+    def _ver(self, conn, cursor, statement, *_):
+        if "vip_" in statement:
+            self.vistas.append(statement)
+
+    def __enter__(self):
+        from sqlalchemy import event
+        from sqlalchemy.engine import Engine
+        event.listen(Engine, "before_cursor_execute", self._ver)
+        return self
+
+    def __exit__(self, *_):
+        from sqlalchemy import event
+        from sqlalchemy.engine import Engine
+        event.remove(Engine, "before_cursor_execute", self._ver)
+
+
+def _ayudas(d, cliente):
+    """Para las pruebas del informe guardado: pedirlo (cuerpo y cuántas consultas VIP), armarlo de nuevo sin lo
+    guardado y ver qué quedó guardado."""
+    from sqlalchemy import text
+
+    async def pedir(params=None):
+        with _Consultas() as c:
+            r = await cliente.get("/clientes-vip/gestion", params=params)
+        assert r.status_code == 200, r.text
+        return r.content, len(c.vistas)
+
+    async def armado_de_nuevo(mes=None):
+        async with d.Sesion() as s:
+            return g.a_json(await g.gestion(s, mes))
+
+    async def guardados():
+        async with d.Sesion() as s:
+            return [m.strftime("%Y-%m") for m in (await s.execute(
+                text("SELECT mes FROM vip_gestion_guardada ORDER BY creado"))).scalars().all()]
+
+    return pedir, armado_de_nuevo, guardados
+
+
+@_con_base
+def test_el_informe_armado_queda_guardado_hasta_que_cambian_los_datos(compactaciones, monkeypatch):
+    """Revisión de rendimiento del 21/12/2026: el informe se armaba en cada pedido con 17 consultas (1,5 a 2,3 s
+    con la base en Supabase). Ahora se arma con 2 o 3 y queda guardado: mientras los datos no cambian, traerlo es
+    una consulta. Lo guardado es lo mismo, byte por byte, que armarlo de nuevo, y deja de valer con cada cosa
+    que cambia el informe: una carga (al empezar, en cada tanda y al terminar), lo que publica Valentina, el mes
+    de hoy y otra versión del código."""
+    import json
+
+    from sqlalchemy import text
+
+    async def prueba(d):
+        emi = Cliente(d.http, await _persona(d, "Emi Guardado", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        todos = _meses(date(2025, 9, 1), NOV)
+        filas = [_f(k, m, 10_000 * k, 6 if m < "2026-09" else 2, "Centro", "PERFUMERIA=4000;ALMACEN=6000")
+                 for k in (1, 2, 3) for m in todos]
+        dims = [_dim(m, "categoria", c, v, 3) for m in ("2025-11", "2026-10", "2026-11")
+                for c, v in (("ALMACEN", 36_000), ("PERFUMERIA", 24_000))]
+        await _cargar(emi, filas, dims)
+        pedir, armado_de_nuevo, guardados = _ayudas(d, emi)
+
+        # La primera vez se arma con pocas consultas (buscarlo, todo junto y guardarlo; antes eran 17) y queda guardado.
+        primero, consultas = await pedir()
+        assert consultas <= 4
+        assert primero == await armado_de_nuevo()
+        assert await guardados() == ["2026-11"]
+        # Las siguientes: una consulta y lo mismo byte por byte. Pedir el último mes por su nombre es el mismo informe.
+        assert await pedir() == (primero, 1)
+        assert await pedir({"mes": "2026-11"}) == (primero, 1)
+        octubre, consultas = await pedir({"mes": "2026-10"})
+        assert consultas > 1 and octubre == await armado_de_nuevo(date(2026, 10, 1))
+        assert await pedir({"mes": "2026-10"}) == (octubre, 1)
+        assert await guardados() == ["2026-11", "2026-10"]
+        async with d.Sesion() as s:  # derivado de los datos VIP: cerrada para la API de datos de Supabase
+            assert (await s.execute(text("SELECT relrowsecurity FROM pg_class WHERE relname = 'vip_gestion_guardada'"))).scalar()
+
+        # Valentina publica lo de cada cliente: se arma de nuevo y lo de antes se borra.
+        r = await emi.post("/clientes-vip/valentina/clientes", json={"mes": "2026-11", "filas": [
+            {"id_cliente": 3, "riesgo_abandono": 0.6, "dejo": "Perfumería"}]})
+        assert r.status_code == 200, r.text
+        con_valentina, consultas = await pedir()
+        assert consultas > 1 and con_valentina == await armado_de_nuevo()
+        assert json.loads(con_valentina)["valentina"]["riesgo_alto"]["clientes"] == 1
+        assert await guardados() == ["2026-11"]
+        # Su informe (con la predicción que se compara con lo que se vendió).
+        r = await emi.post("/clientes-vip/informes", json={
+            "mes": "2026-10", "analisis": "### Qué haría\n- Llamar a los que más bajaron (texto inventado de prueba).",
+            "prediccion": {"mes": "2026-11", "venta": 50_000, "desde": 40_000, "hasta": 70_000}})
+        assert r.status_code == 200, r.text
+        con_informe, consultas = await pedir()
+        assert consultas > 1 and json.loads(con_informe)["aciertos"][0]["predicho"] == 50_000
+
+        # Una carga: al empezarla, con cada tanda (lo de una carga que no terminó se avisa) y al terminarla.
+        r = await emi.post("/clientes-vip/cargas", json={"archivo": "noviembre otra vez.csv", "meses": ["2026-11"], "filas": 3})
+        carga = r.json()["id"]
+        assert (await pedir())[1] > 1
+        r = await emi.post(f"/clientes-vip/cargas/{carga}/filas", json={"filas": [_f(1, "2026-11", 90_000, 6, "Centro")]})
+        assert r.status_code == 200, r.text
+        x = json.loads((await pedir())[0])
+        assert x["resumen"]["venta"]["ahora"] == 90_000 + 20_000 + 30_000
+        assert [a["tipo"] for a in x["calidad"]["avisos"]].count("carga_cortada") == 1
+        nov = [_f(k, "2026-11", 10_000 * k, 2, "Centro", "PERFUMERIA=4000;ALMACEN=6000") for k in (2, 3)]
+        assert (await emi.post(f"/clientes-vip/cargas/{carga}/filas", json={"filas": nov})).status_code == 200
+        r = await emi.post(f"/clientes-vip/cargas/{carga}/terminar",
+                           json={"dimensiones": [_dim("2026-11", "categoria", "ALMACEN", 80_000, 3)]})
+        assert r.status_code == 200, r.text
+        terminada, consultas = await pedir()
+        assert consultas > 1 and terminada == await armado_de_nuevo()
+        assert "carga_cortada" not in [a["tipo"] for a in json.loads(terminada)["calidad"]["avisos"]]
+
+        # El mes de hoy: si el último mes cargado es el de hoy, avisa que no terminó, aunque los datos sean los mismos.
+        hoy = g.hoy_en_uruguay
+        monkeypatch.setattr(g, "hoy_en_uruguay", lambda: date(2026, 11, 20))
+        x = json.loads((await pedir())[0])
+        assert "mes_incompleto" in [a["tipo"] for a in x["calidad"]["avisos"]]
+        monkeypatch.setattr(g, "hoy_en_uruguay", hoy)
+        assert (await pedir())[0] == terminada  # (el de noviembre borró al de hoy: era de otra versión)
+        assert await pedir() == (terminada, 1)
+        # Otra versión del código que arma el informe: lo guardado no vale.
+        monkeypatch.setattr(g, "HUELLA_DEL_CODIGO", "otra-version")
+        assert (await pedir())[1] > 1
+
+        # Con tope: quedan los últimos que se armaron.
+        monkeypatch.setattr(g, "TOPE_GUARDADOS", 2)
+        for mes in ("2026-07", "2026-08", "2026-09"):
+            await pedir({"mes": mes})
+        assert await guardados() == ["2026-08", "2026-09"]
+        # Un mes que no está no arma nada ni se guarda.
+        assert (await emi.get("/clientes-vip/gestion", params={"mes": "2024-01"})).status_code == 404
+        assert await guardados() == ["2026-08", "2026-09"]
+    correr(prueba)
+
+
+@_con_base
+def test_si_no_se_puede_guardar_o_buscar_el_informe_sale_igual(compactaciones, monkeypatch):
+    """Lo guardado es para ir más rápido: si guardar falla (por ejemplo, la base llena y en solo lectura) o si la
+    tabla todavía no existe (la migración corre con el servidor ya atendiendo), el informe sale igual, armado en el
+    momento."""
+    async def prueba(d):
+        emi = Cliente(d.http, await _persona(d, "Emi Sin Guardar", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        await _cargar(emi, [_f(k, m, 10_000, 4, "Centro") for k in (1, 2) for m in _meses(date(2025, 9, 1), NOV)],
+                      [_dim("2026-11", "sucursal", "Centro", 20_000, 2)])
+        pedir, armado_de_nuevo, guardados = _ayudas(d, emi)
+        esperado = await armado_de_nuevo()
+        assert (await pedir())[0] == esperado
+        assert await guardados() == ["2026-11"]
+        assert await pedir() == (esperado, 1)
+
+        # Guardar falla: sale igual, y el pedido sigue sano (lo que viene después en la misma sesión anda).
+        monkeypatch.setattr(g, "HUELLA_DEL_CODIGO", "otra-version")
+        monkeypatch.setattr(g, "_GUARDAR", g._GUARDAR.replace("INSERT INTO vip_gestion_guardada", "INSERT INTO vip_no_existe"))
+        assert (await pedir())[0] == esperado
+        assert (await pedir({"mes": "2026-10"}))[0] == await armado_de_nuevo(date(2026, 10, 1))
+        assert await guardados() == ["2026-11"]  # el de la versión anterior: nada lo reemplazó
+
+        # Todavía no está la tabla: se arma sin guardar, y lo que no está sigue siendo un 404.
+        monkeypatch.setattr(g, "_HAY_TABLA", {"vista": False})
+        monkeypatch.setattr(g, "_BUSCAR", g._BUSCAR.replace("vip_gestion_guardada", "vip_no_existe"))
+        assert (await pedir())[0] == esperado
+        assert (await emi.get("/clientes-vip/gestion", params={"mes": "2024-01"})).status_code == 404
+    correr(prueba)
