@@ -23,5 +23,5 @@ def test_el_pr_de_dia_es_de_clara_si_no_nombra_a_nadie():
 
 
 def test_el_agente_cuenta_que_se_construye_en_el_dia():
-    assert "de 8 a 18" in agentes.INSTRUCCION_ADMIN and "a la noche" in agentes.INSTRUCCION_ADMIN
+    assert "de 8 a 18" in agentes.INSTRUCCION_PUEDE_PEDIR and "a la noche" in agentes.INSTRUCCION_PUEDE_PEDIR
     assert "horario de trabajo" in agentes.HERRAMIENTA_PEDIR_CAMBIO["description"]

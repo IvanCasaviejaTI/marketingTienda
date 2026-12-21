@@ -84,8 +84,8 @@ def test_en_cuentas_sabe_donde_esta_y_que_pasa_con_cada_una():
     assert "Sin cuenta (cargados antes de que hubiera cuentas): 3 movimientos" in s
     assert "- Proveedor X: va a Marketing." in s                 # su memoria de Finanzas
     assert "ESTADO ACTUAL DEL PRESUPUESTO" not in s               # en Cuentas no hace falta el dashboard
-    assert agentes.INSTRUCCION_NO_ADMIN in s and agentes.INSTRUCCION_ADMIN in cf.sistema("cuentas", None, datos,
-                                                                                         "", ADMIN)
+    assert agentes.INSTRUCCION_NO_PUEDE_PEDIR in s
+    assert agentes.INSTRUCCION_PUEDE_PEDIR in cf.sistema("cuentas", None, datos, "", ADMIN)
     sin_cuentas = cf.sistema("cuentas", None, {"cuentas": []})
     assert "Todavía no hay ninguna cuenta" in sin_cuentas
 

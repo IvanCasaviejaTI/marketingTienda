@@ -133,7 +133,7 @@ def test_solo_la_cuenta_de_agente_anota_y_responde_por_mail(monkeypatch):
     async def anotar(_db, agente, de, titulo, que, por_que, pantalla, correo_id, casilla):
         llamadas.append(("anotar", agente, de, correo_id, casilla))
         if de == "comun@ejemplo.test":
-            raise PermissionError(ep.NO_ES_ADMIN)
+            raise PermissionError(ep.NO_PUEDE_PEDIR_POR_CORREO)
         return _fila(correo_id=correo_id, correo_casilla=casilla), True
 
     async def responder(_db, fila_id, de, ok, comentario):
@@ -204,10 +204,10 @@ def test_solo_la_cuenta_de_agente_anota_y_responde_por_mail(monkeypatch):
     assert r.status_code == 200 and ("vincular", 3, "ana@ejemplo.test", "abc-123", "valentina@buzon.test") in llamadas
     r = c.post(f"{pre}/pizarra/3/vincular-correo", json={**vincular, "de": "otra@ejemplo.test"})
     assert r.status_code == 403 and "quien pidió" in r.json()["detail"]
-    # Un agente que no existe, 422; quien no es admin, 403 con qué hacer.
+    # Un agente que no existe, 422; quien no puede pedir cambios, 403 con qué hacer.
     assert c.post(f"{pre}/pizarra/pedidos-por-correo", json={**pedido, "agente": "don_tino"}).status_code == 422
     r = c.post(f"{pre}/pizarra/pedidos-por-correo", json={**pedido, "de": "comun@ejemplo.test"})
-    assert r.status_code == 403 and "no es admin" in r.json()["detail"]
+    assert r.status_code == 403 and "no tiene el permiso" in r.json()["detail"]
     r = c.post(f"{pre}/pizarra/3/respuesta-por-correo", json={**respuesta, "ok": False, "comentario": "Más corto"})
     assert r.status_code == 200 and r.json()["estado"] == "anotado"
     assert ("responder", 3, "ana@ejemplo.test", False, "Más corto") in llamadas
@@ -253,10 +253,11 @@ def test_el_circuito_de_un_pedido_que_llega_por_mail(monkeypatch):
         # La vuelta siguiente lee el mismo mail: no se anota dos veces.
         r = await agente.post("/escuadron/pizarra/pedidos-por-correo", json=pedido)
         assert r.status_code == 201 and r.json()["nuevo"] is False and r.json()["id"] == n
-        # Quien no es admin, o no tiene cuenta, no pide cambios por mail.
+        # Quien no es admin ni tiene el permiso, o no tiene cuenta, no pide cambios por mail.
         r = await agente.post("/escuadron/pizarra/pedidos-por-correo", json={**pedido, "de": comun_u.email,
                                                                                "correo_id": "mail-2"})
-        assert r.status_code == 403 and "no es admin" in r.json()["detail"]
+        assert r.status_code == 403 and "no tiene el permiso" in r.json()["detail"]
+        assert "Ivan habilita en Administración" in r.json()["detail"]
         r = await agente.post("/escuadron/pizarra/pedidos-por-correo", json={**pedido, "de": "nadie@afuera.test",
                                                                                "correo_id": "mail-3"})
         assert r.status_code == 403 and "cuenta activa" in r.json()["detail"]

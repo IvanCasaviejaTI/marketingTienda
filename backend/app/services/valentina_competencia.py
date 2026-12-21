@@ -6,7 +6,8 @@ Valentina (la corrida de las 7:30, lo que lee en los banners, el mail de campañ
 sobre las que ve quien le escribe (por qué le aparece cada una, qué hace cada cadena, qué tan fuerte es una),
 con lo que aprendió de las campañas (agente_memoria, ámbito «campanas»: la tarea propia de
 agentes.TAREAS_PROPIAS). Solo lee: el perfil, la planificación, «Más de esto» y «No me interesa» los cambia la
-persona en la pantalla. Un admin le puede pedir cambios en la plataforma (agentes.HERRAMIENTA_PEDIR_CAMBIO).
+persona en la pantalla. Quien puede pedirle cambios al Escuadrón (un admin o escuadron.pedir, 0119) se los pide
+acá (agentes.HERRAMIENTA_PEDIR_CAMBIO).
 
 Lo que mira es lo mismo que la página: mi_competencia.armar con el día de mi_competencia.el_dia y el perfil de
 quien escribe (o el del ejemplo, si está mirando «El ejemplo»); para «qué hace tal cadena», todas las del día

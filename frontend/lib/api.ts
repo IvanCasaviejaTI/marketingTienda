@@ -3235,7 +3235,20 @@ export const escuadronApi = {
   /** Ivan decide un pedido hecho (0117): A PRUEBAS, A PRODUCCIÓN o NO. Lo hace el Escuadrón. */
   decidir: (id: number, decision: DecisionDeIvan) =>
     api.post<EnLaPizarra>(`/escuadron/pizarra/${id}/decision`, { decision }, ESPERA),
+  /** Quiénes le pueden pedir cambios al Escuadrón (0119): los nombres, solo para el equipo de Tienda. */
+  puedenPedir: () => api.get<QuienesPuedenPedir>("/escuadron/pueden-pedir", ESPERA),
 };
+
+/** Quiénes le pueden pedir cambios al Escuadrón (0119): los admins y quienes tienen escuadron.pedir. */
+export interface QuienesPuedenPedir {
+  total: number;
+  /** En orden alfabético. null para quien no es del equipo de Tienda (ve solo cuántos son). */
+  nombres: string[] | null;
+  /** Si quien mira puede pedirle cambios. */
+  puede_pedir: boolean;
+  /** Si quien mira puede sumar a alguien (Administración → Usuarios → el permiso). */
+  puede_sumar: boolean;
+}
 
 /** Lo que Ivan decide de un pedido hecho (0117). */
 export type DecisionDeIvan = "a_pruebas" | "a_produccion" | "no";

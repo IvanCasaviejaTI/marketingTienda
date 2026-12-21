@@ -4,15 +4,22 @@ pidieron y el plan grande. Ver app/models/pizarra_escuadron.py.
 La escriben los agentes (Valentina anota lo que le piden por mail) y los
 admins; la ve todo el que entra a la oficina. Quién pidió cada cosa, solo el
 equipo de Tienda (escuadron_archivo.ve_correos).
+
+Quién le puede pedir cambios al Escuadrón (0119): el superadmin, un admin o
+quien tiene `escuadron.pedir` (puede_pedir_cambios). La oficina muestra la
+lista (quienes_pueden_pedir).
 """
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 from sqlalchemy import case, select
 
 from app.core.config import settings
+from app.core.externos import es_externo
 from app.models.pizarra_escuadron import DECISIONES, ESTADOS, LADOS, PizarraEscuadron
 
 MAX_TITULO = 200
@@ -24,9 +31,38 @@ _ORDEN_ESTADO = case((PizarraEscuadron.estado.in_(("plan_listo", "aprobado", "en
 
 
 def es_admin(usuario) -> bool:
-    """Quien puede pedir cambios y aprobar planes: un admin (Ivan: «esto solo puede pedirlo un
-    administrador»). Pura."""
+    """Un admin (o el superadmin): aprueba cualquier plan, engancha cualquier mail a un pedido y pide cambios
+    (como quien tiene escuadron.pedir: puede_pedir_cambios). Pura."""
     return bool(getattr(usuario, "is_superuser", False)) or "platform.admin" in (getattr(usuario, "permissions", None) or [])
+
+
+# Pedirle cambios al Escuadrón (0119): el permiso que da Ivan (o un admin) en Administración.
+PERMISO_PEDIR = "escuadron.pedir"
+
+
+def puede_pedir_cambios(usuario) -> bool:
+    """Quién le puede pedir cambios al Escuadrón, en el chat de un agente o por mail: el superadmin, un admin o
+    quien tiene escuadron.pedir (Ivan, 20/12/2026: «Ahora es Emi, o Carolina, o Lucía, o Santiago los que hablan
+    con el team; mañana serán otras personas»; hasta ese día, solo un admin). Es la única regla: la usan el chat
+    de cada agente (agentes.puede_pedir_cambios), lo que llega por mail y la lista de la oficina. Una cuenta
+    externa nunca; una automática (clave fija, como la de agente de las rutinas) no pide por el permiso aunque
+    se lo tilden. Pura."""
+    if usuario is None or es_externo(usuario):
+        return False
+    if es_admin(usuario):
+        return True
+    return (PERMISO_PEDIR in (getattr(usuario, "permissions", None) or [])
+            and not getattr(usuario, "clave_fija", False))
+
+
+def puede_sumar_a_quien_pide(usuario) -> bool:
+    """Si esa persona le puede dar el permiso a otra en Administración: el superadmin, o quien entra al panel,
+    gestiona usuarios (platform.admin y platform.users.manage) y lo tiene (nadie da un permiso que no tiene). Pura."""
+    if usuario is None or es_externo(usuario):
+        return False
+    if getattr(usuario, "is_superuser", False):
+        return True
+    return {"platform.admin", "platform.users.manage", PERMISO_PEDIR} <= set(getattr(usuario, "permissions", None) or [])
 
 
 def puede_responder(fila: PizarraEscuadron, usuario) -> bool:
@@ -168,7 +204,8 @@ async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
 
 
 # ---------------------------------------------------------------------------
-# Los pedidos de cambios (0116): un admin le pide algo a un agente en su chat
+# Los pedidos de cambios (0116): alguien que puede pedir cambios (un admin o quien tiene escuadron.pedir,
+# 0119) le pide algo a un agente en su chat
 # ---------------------------------------------------------------------------
 
 MAX_PLAN = 6000
@@ -217,18 +254,24 @@ async def _avisar_a_los_superadmin(db, mensaje: str, fila_id: int, salvo: int | 
     await db.flush()
 
 
+# Lo que se le contesta a quien no puede pedir cambios (en el chat, lo lee el agente y se lo dice con palabras).
+NO_PUEDE_PEDIR = ("Para pedirle cambios al Escuadrón hace falta ser admin o tener el permiso «Pedirle cambios al "
+                  "Escuadrón Lechuza»: lo da Ivan en Administración.")
+
+
 async def pedir_cambio(db, agente: str, usuario, titulo: str, que_pide: str, por_que: str = "",
                        pantalla: str | None = None) -> PizarraEscuadron:
-    """Lo anota en la pizarra como pedido de cambio (solo un admin). Avisa a Ivan (los superadmin)."""
-    if not es_admin(usuario):
-        raise PermissionError("Solo un admin puede pedir cambios en la plataforma.")
+    """Lo anota en la pizarra como pedido de cambio (solo quien puede pedir cambios: puede_pedir_cambios). Avisa
+    a Ivan (los superadmin)."""
+    if not puede_pedir_cambios(usuario):
+        raise PermissionError(NO_PUEDE_PEDIR)
     detalle = que_pide.strip() + (f"\n\nPor qué: {por_que.strip()}" if por_que.strip() else "")
     fila = await anotar(db, "pedido", titulo, detalle, getattr(usuario, "full_name", None), "anotado")
     fila.pedido_por_id = usuario.id
     fila.agente = agente
     fila.pantalla = (pantalla or "")[:120] or None
     await db.flush()
-    nombre = getattr(usuario, "full_name", None) or "Un admin"
+    nombre = getattr(usuario, "full_name", None) or "Alguien"
     await _avisar_a_los_superadmin(db, f"{nombre} le pidió un cambio a {agente.capitalize()}: «{fila.titulo}». "
                                        "El Escuadrón arma el plan.", fila.id, salvo=usuario.id)
     return fila
@@ -242,7 +285,7 @@ async def responder_plan(db, fila_id: int, usuario, ok: bool, comentario: str = 
         return None
     if not puede_responder(fila, usuario):
         raise PermissionError("Ese plan no espera tu respuesta.")
-    nombre = getattr(usuario, "full_name", None) or "Un admin"
+    nombre = getattr(usuario, "full_name", None) or "Alguien"
     if ok:
         fila.estado = "aprobado"
         fila.aprobado_por_id = usuario.id
@@ -298,12 +341,14 @@ async def decidir(db, fila_id: int, usuario, decision: str) -> PizarraEscuadron 
 # noche, me lo mandan a mí para aprobar, aparece en la pizarra y por mail… yo puedo aprobarlos por ambos
 # medios». Lo anota la rutina del agente que recibió el mail (con su cuenta de agente), solo si el mail vino
 # verificado (DMARC) de alguien del equipo: eso lo mira la rutina, con correo.py. Acá se mira que quien
-# escribió tenga cuenta y sea admin, igual que en el chat.
+# escribió tenga cuenta y pueda pedir cambios (puede_pedir_cambios: admin o escuadron.pedir), igual que en el chat.
 
 MAX_CORREO_ID = 100
 MAX_CASILLA = 200
-NO_ES_ADMIN = ("Quien escribió no es admin de Core Tienda: los cambios en la plataforma los pide un admin. "
-               "Contestale eso, con palabras (Ivan lo ve en copia), y no lo anotes en la pizarra.")
+NO_PUEDE_PEDIR_POR_CORREO = (
+    "Quien escribió no tiene el permiso para pedirle cambios al Escuadrón: los piden los admins y las personas que "
+    "Ivan habilita en Administración (el permiso «Pedirle cambios al Escuadrón Lechuza»). Contestale eso, con "
+    "palabras (Ivan lo ve en copia), y no lo anotes en la pizarra.")
 SIN_CUENTA = "Quien escribió no tiene una cuenta activa en Core Tienda con ese mail."
 NO_LLEGO_POR_CORREO = "Ese pedido no llegó por mail: su plan se aprueba en la pizarra de la oficina."
 # El id del mail y la casilla terminan en un comando de la rutina (el mail del plan, skill pedidos-de-cambios):
@@ -356,8 +401,8 @@ async def pedir_cambio_por_correo(db, agente: str, de: str, titulo: str, que_pid
                                   pantalla: str | None = None, correo_id: str = "",
                                   casilla: str = "") -> tuple[PizarraEscuadron, bool]:
     """Anota en la pizarra el pedido que llegó por mail, como si lo hubiera pedido en el chat: a nombre de
-    quien escribió (tiene que ser admin), con el mail y la casilla para seguir en ese hilo. Devuelve la fila y
-    si es nueva: el mismo mail (la rutina lo volvió a leer) no se anota dos veces."""
+    quien escribió (tiene que poder pedir cambios: puede_pedir_cambios), con el mail y la casilla para seguir en
+    ese hilo. Devuelve la fila y si es nueva: el mismo mail (la rutina lo volvió a leer) no se anota dos veces."""
     if not str(correo_id or "").strip():
         raise ValueError("falta el id del mail")
     correo_id = validar_correo_id(correo_id)
@@ -367,8 +412,8 @@ async def pedir_cambio_por_correo(db, agente: str, de: str, titulo: str, que_pid
     usuario = await usuario_por_correo(db, de)
     if usuario is None:
         raise PermissionError(SIN_CUENTA)
-    if not es_admin(usuario):
-        raise PermissionError(NO_ES_ADMIN)
+    if not puede_pedir_cambios(usuario):
+        raise PermissionError(NO_PUEDE_PEDIR_POR_CORREO)
     fila = await pedir_cambio(db, agente, usuario, titulo, que_pide, por_que, pantalla)
     fila.correo_id = correo_id
     fila.correo_casilla = casilla
@@ -426,3 +471,56 @@ async def responder_plan_por_correo(db, fila_id: int, de: str, ok: bool,
     if usuario is None:
         raise PermissionError(SIN_CUENTA)
     return await responder_plan(db, fila_id, usuario, ok, comentario)
+
+
+# ---------------------------------------------------------------------------
+# Quiénes le pueden pedir cambios (0119), para la oficina
+# ---------------------------------------------------------------------------
+# Ivan (20/12/2026): «en los permisos de la oficina, agregar el listado de personas habilitadas».
+
+
+def _para_ordenar(nombre: str) -> str:
+    """El nombre sin tildes ni mayúsculas, para ordenar y no repetir: «Álvaro» va con la A. Pura."""
+    sin_tildes = unicodedata.normalize("NFKD", nombre).encode("ascii", "ignore").decode().casefold()
+    return sin_tildes or nombre.casefold()
+
+
+def nombres_de_quienes_piden(cuentas) -> list[str]:
+    """De las cuentas activas del equipo, los nombres de las que pueden pedir cambios (puede_pedir_cambios), sin
+    las automáticas (clave fija: las de agente) ni las de prueba del entorno de pruebas, cada nombre una vez y
+    en orden alfabético. Cada cuenta trae full_name, email, permissions, is_superuser y clave_fija. Pura."""
+    from app.services.cuentas_de_prueba import CUENTAS
+
+    de_prueba = {_correo(c.email) for c in CUENTAS}
+    nombres: dict[str, str] = {}
+    for c in cuentas:
+        if (getattr(c, "clave_fija", False) or _correo(getattr(c, "email", "")) in de_prueba
+                or not puede_pedir_cambios(c)):
+            continue
+        nombre = " ".join(str(getattr(c, "full_name", "") or "").split())
+        if nombre:
+            nombres.setdefault(_para_ordenar(nombre), nombre)
+    return [nombres[k] for k in sorted(nombres)]
+
+
+async def quienes_pueden_pedir(db, ve_nombres: bool, usuario=None) -> dict:
+    """Quiénes le pueden pedir cambios al Escuadrón, para la oficina: los nombres solo para el equipo de Tienda
+    (`ve_nombres`, como quién pidió cada cosa en la pizarra); a los demás, cuántos son. Y si quien mira puede
+    pedir y si puede sumar a alguien en Administración."""
+    from app.models.user import User
+
+    filas = (await db.execute(
+        select(User.full_name, User.email, User.permissions, User.is_superuser, User.clave_fija)
+        .where(User.is_active.is_(True), User.es_externo.is_(False))
+    )).all()
+    nombres = nombres_de_quienes_piden(
+        SimpleNamespace(full_name=nombre, email=correo, permissions=permisos or [], is_superuser=bool(superusuario),
+                        clave_fija=bool(clave_fija), es_externo=False)
+        for nombre, correo, permisos, superusuario, clave_fija in filas
+    )
+    return {
+        "total": len(nombres),
+        "nombres": nombres if ve_nombres else None,
+        "puede_pedir": puede_pedir_cambios(usuario),
+        "puede_sumar": puede_sumar_a_quien_pide(usuario),
+    }

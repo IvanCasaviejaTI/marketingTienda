@@ -80,6 +80,15 @@ ALL_PERMISSIONS: dict[str, str] = {
     # SOLO_A_MANO); de entrada la tienen el superadmin y a quien se la tilden
     # en Administración.
     "escuadron.oficina":       "Entrar a la oficina del Escuadrón Lechuza: ver qué hace cada uno y hablarles",
+    # Pedirle cambios al Escuadrón (0119; Ivan, 20/12/2026: «Ahora es Emi, o
+    # Carolina, o Lucía, o Santiago los que hablan con el team; mañana serán
+    # otras personas. Esas personas deberán estar registradas, con algún
+    # permiso»). Pueden el superadmin, un admin y quien tiene este permiso
+    # (escuadron_pizarra.puede_pedir_cambios). No es confidencial (no va en
+    # SOLO_A_MANO): viene con el rol Admin, que igual puede pedir, así un
+    # admin lo puede dar; a los demás se lo tilda Ivan o un admin en
+    # Administración. La 0119 se lo dio a los admins que ya estaban.
+    "escuadron.pedir":         "Pedirle cambios al Escuadrón Lechuza (en el chat de cada agente o por mail): quedan en la pizarra, el Escuadrón arma el plan y lo construye; lo que se publica lo decide Ivan",
     # Lo usan las cuentas de agente (la de Valentina, 0112) para avisar desde
     # la nube qué están haciendo. No viene con ningún rol (SOLO_A_MANO).
     "escuadron.contar":        "Avisar qué está haciendo un integrante del Escuadrón Lechuza (cuentas de agente)",

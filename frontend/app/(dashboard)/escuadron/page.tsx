@@ -10,6 +10,8 @@
 // de todo lo que hizo el Escuadrón (PR, commits y mails).
 // La pizarra (15/12/2026): el pizarrón de la pared abre lo que nos pidieron y
 // el plan (components/escuadron/PizarraDelEscuadron.tsx).
+// Quiénes le pueden pedir cambios (0119, 20/12/2026): abajo de «Quién es
+// quién» (components/escuadron/QuienesPuedenPedir.tsx).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
@@ -19,6 +21,7 @@ import ChatDelIntegrante from "@/components/escuadron/ChatDelIntegrante";
 import CuadrosParaElTeclado, { PrecursorAbierto } from "@/components/escuadron/CuadroDeHonor";
 import OficinaPixel from "@/components/escuadron/OficinaPixel";
 import PizarraDelEscuadron from "@/components/escuadron/PizarraDelEscuadron";
+import QuienesPuedenPedir from "@/components/escuadron/QuienesPuedenPedir";
 import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { escuadronApi, type IntegranteEnLaOficina, type LaOficina } from "@/lib/api";
@@ -294,6 +297,8 @@ export default function EscuadronPage() {
           </ul>
         </section>
       )}
+
+      <QuienesPuedenPedir />
 
       {/* Los precursores (15/12/2026): sus cuadros cuelgan en la pared del dibujo; para el teclado, también acá. */}
       <CuadrosParaElTeclado onAbrir={setPrecursor} />

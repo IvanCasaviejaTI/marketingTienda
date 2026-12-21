@@ -212,7 +212,7 @@ _CONTEXTOS = {
     ),
 }
 
-# Dónde estaba cuando un admin pide un cambio (la pizarra lo muestra en el pedido).
+# Dónde estaba cuando alguien habilitado pide un cambio (la pizarra lo muestra en el pedido).
 _PANTALLAS = {"convertidor": "/materiales/convertidor", "diccionario": "/materiales/diccionario",
               "cenefas_v2": "/materiales/cenefas/v2", "cenefas_v2_generar": "/materiales/cenefas/v2/generar",
               "cenefas_v2_informe": "/materiales/cenefas/v2/informe", "cenefas_v2_jobs": "/materiales/cenefas/v2/jobs",
@@ -265,7 +265,8 @@ def pantalla(contexto: str | None) -> str:
 
 def herramientas_para(usuario) -> list[dict]:
     """Las que se le ofrecen a esa persona: guardar una descripción (la de siempre), buscar en el Diccionario si
-    lo puede ver (con los mismos permisos que la pantalla) y pedir un cambio si es admin."""
+    lo puede ver (con los mismos permisos que la pantalla) y pedir un cambio si puede pedirle cambios al
+    Escuadrón (un admin o quien tiene escuadron.pedir: agentes.puede_pedir_cambios)."""
     return (_TOOLS
             + ([diccionario.HERRAMIENTA] if diccionario.puede_verlo(usuario) else [])
             + ([agentes.HERRAMIENTA_PEDIR_CAMBIO] if agentes.puede_pedir_cambios(usuario) else []))
@@ -392,7 +393,8 @@ async def consultar(
     memoria = await agentes.memoria(db, "cenefas")
     if memoria:
         sistema.append({"type": "text", "text": memoria})
-    # Un admin le puede pedir cambios en la plataforma (pedidos de cambios, 15/12/2026).
+    # Quien puede pedirle cambios al Escuadrón (un admin o escuadron.pedir, 0119) se los pide acá (pedidos de
+    # cambios, 15/12/2026).
     sistema.append({"type": "text", "text": agentes.instruccion_de_cambios(usuario)})
     herramientas = herramientas_para(usuario)
 

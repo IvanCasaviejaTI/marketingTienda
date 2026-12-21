@@ -116,7 +116,8 @@ minutos como mucho): mientras el latido tenga menos de 70 minutos y no haya
    - **Lucía** hace la revisión visual del barrido (`$S/recorrido`).
 3. **Consolidar y proponer — Sofía** (15 min). **Antes que nada, los pedidos
    de cambios aprobados** que quedaron sin hacer (`cuaderno/pedidos/N.md` sin
-   `hecho:`): los pidió un admin a un agente en su chat y ya aprobó el plan
+   `hecho:`): los pidió a un agente en su chat alguien habilitado (un admin o
+   quien tiene `escuadron.pedir`, desde el 20/12/2026) y ya aprobó el plan
    (skill `pedidos-de-cambios`). Casi siempre los construye de día la rutina
    de los pedidos, a la hora siguiente de aprobarlos; a la noche llegan los
    aprobados después de las 17 o los que el día no terminó (si el archivo
@@ -196,8 +197,10 @@ cada hora y contesta en el mismo hilo, a todos los que estén en copia:
   palabras, se lo pregunta a Bruno.
 - **Correcciones** de alguien de Tienda Inglesa: se anotan en el cuaderno
   (las de Ivan van primero) y se contesta cuándo se hacen.
-- **Pedidos de cambio en la plataforma** de un admin (desde el 20/12/2026):
-  van a la pizarra de la oficina, como los del chat (skill `correo-del-equipo`,
+- **Pedidos de cambio en la plataforma** de alguien habilitado (desde el
+  20/12/2026): un admin o quien tiene el permiso `escuadron.pedir`, que Ivan
+  tilda por persona en Administración (la lista está en la oficina). Van a la
+  pizarra de la oficina, como los del chat (skill `correo-del-equipo`,
   punto 3). El plan le llega en un mail aparte («Plan del pedido #N»), lo aprueba respondiendo o con
   el botón, se construye de día o de noche e Ivan decide si se publica.
 

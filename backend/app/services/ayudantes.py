@@ -18,8 +18,8 @@ class EnPantalla:
     agente: str               # la clave del Escuadrón: «valentina»
     nombre: str               # como se dice: «Listas de monitoreo»
     rutas: tuple[str, ...]    # las del front, exactas
-    # Si ahí un admin le puede pedir un cambio en la plataforma (agentes.HERRAMIENTA_PEDIR_CAMBIO). En Buscar
-    # precios no: ese chat es el de siempre (precios_ia.responder_consulta) y no tiene la herramienta.
+    # Si ahí quien puede pedirle cambios al Escuadrón (un admin o escuadron.pedir) se los puede pedir
+    # (agentes.HERRAMIENTA_PEDIR_CAMBIO). En Buscar precios no: ese chat es el de siempre (precios_ia.responder_consulta) y no tiene la herramienta.
     pide_cambios: bool = True
 
 

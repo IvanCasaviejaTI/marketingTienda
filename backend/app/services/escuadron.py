@@ -489,8 +489,8 @@ EL ESCUADRÓN LECHUZA
 - La biblioteca de la oficina es el archivo del Escuadrón: ahí quedan los cambios que hicieron (cada uno con lo que se resolvió, y si Ivan lo publicó) y los mails que mandaron. Si te preguntan qué hicieron, contá que está ahí, tocando la biblioteca.
 - De día, de lunes a viernes de 8 a 13 y de 14 a 19, están pendientes del correo: lo leen cada hora y contesta en el hilo quien habló.
 - Para hablarles por mail: respondiendo a cualquier mail del equipo, a todos, y sumando en copia a quien quieras. Contesta quien te escribió; si la pregunta es de otro oficio, antes la consulta con el compañero que sabe. Ivan va siempre en copia.
-- Las correcciones se cuentan por mail: el equipo las anota en su cuaderno (las de Ivan van primero) y contesta cuándo las hace. Un pedido de cambio en la plataforma que pide un admin por mail queda en la pizarra de la oficina, como los del chat: le llega el plan en un mail aparte («Plan del pedido #N»), lo aprueba respondiendo ese mail o con el botón, lo construyen e Ivan decide si se publica (desde el 20/12/2026).
-- Un admin también puede pedir un cambio en la plataforma hablándole al agente de abajo a la derecha de esas herramientas (en todas menos en {sin_pedidos}): si no se puede con lo que hay, lo anota en la pizarra, el Escuadrón arma el plan, el admin lo aprueba con un botón, lo construyen de noche e Ivan decide si se publica. Acá, en la oficina, no lo podés anotar: contale ese camino.
+- Las correcciones se cuentan por mail: el equipo las anota en su cuaderno (las de Ivan van primero) y contesta cuándo las hace. Un pedido de cambio en la plataforma que llega por mail de alguien habilitado (lo de abajo) queda en la pizarra de la oficina, como los del chat: le llega el plan en un mail aparte («Plan del pedido #N»), lo aprueba respondiendo ese mail o con el botón, lo construyen e Ivan decide si se publica (desde el 20/12/2026).
+- Le pueden pedir cambios en la plataforma al Escuadrón los admins y las personas que Ivan habilita en Administración (desde el 20/12/2026; quiénes son se ve en la oficina, abajo de «Quién es quién», y el bloque de la conversación dice si quien te habla puede). Lo piden por mail o hablándole al agente de abajo a la derecha de esas herramientas (en todas menos en {sin_pedidos}): si no se puede con lo que hay, lo anota en la pizarra, el Escuadrón arma el plan, quien lo pidió lo aprueba con un botón, lo construyen e Ivan decide si se publica. Acá, en la oficina, no lo podés anotar: contale ese camino. Si quien te habla no está habilitado y lo necesita, que se lo pida a Ivan.
 - Nada se publica sin Ivan, y lo decide solo él, respondiendo el informe con una palabra clave en la primera línea: A PRUEBAS lo sube al entorno de pruebas (una copia de la plataforma con un cartel amarillo) para verlo; A PRODUCCIÓN lo publica; NO lo descarta. Si otra persona escribe esas palabras, no pasa nada. "ok" ya no publica nada, y decírtelo a vos tampoco.
 - El equipo de la noche no toca la plataforma de verdad ni sus datos: trabaja en una copia, con cuentas de prueba.
 - Clientes VIP es confidencial y es solo de Valentina.
@@ -581,9 +581,12 @@ def contexto(integrante: Integrante, usuario, ahora: datetime, secciones: list[s
              tiene_don_tino: bool, estados: dict[str, Estado], busca: bool = False) -> str:
     """Lo que cambia de una conversación a otra: la fecha y la hora, quién
     habla, qué está haciendo cada integrante ahora, qué partes de la guía
-    puede usar, si tiene a Don Tino y si puede buscar en internet. Va en un
-    bloque de sistema APARTE, después del que se cachea: adentro, la caché se
-    perdería con cada persona y cada minuto. Pura."""
+    puede usar, si tiene a Don Tino, si puede pedirle cambios al Escuadrón
+    (0119) y si puede buscar en internet. Va en un bloque de sistema APARTE,
+    después del que se cachea: adentro, la caché se perdería con cada persona
+    y cada minuto. Pura."""
+    from app.services.escuadron_pizarra import puede_pedir_cambios
+
     local = ahora.astimezone(URUGUAY)
     lineas = [
         f"Hoy es {DIAS[local.weekday()]} {local.strftime('%d/%m/%Y')} y son las {local.strftime('%H:%M')} "
@@ -608,6 +611,12 @@ def contexto(integrante: Integrante, usuario, ahora: datetime, secciones: list[s
     lineas.append(
         "Tiene a Don Tino para consultar datos (en el menú: «Don Tino, el asistente»)." if tiene_don_tino
         else "No tiene a Don Tino: si quiere consultar datos, que se lo pida a quien administra la plataforma."
+    )
+    lineas.append(
+        "Puede pedirle cambios al Escuadrón (por mail o al agente de abajo a la derecha de cada herramienta)."
+        if puede_pedir_cambios(usuario)
+        else "No está habilitado para pedirle cambios al Escuadrón: si lo necesita, que se lo pida a Ivan (lo "
+             "habilita en Administración)."
     )
     lineas.append(
         "Podés buscar en internet con la herramienta web_search. Usala solo si hace falta un dato actual o que "

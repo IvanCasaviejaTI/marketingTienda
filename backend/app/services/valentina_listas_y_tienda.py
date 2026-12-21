@@ -6,8 +6,8 @@ El chat de abajo a la derecha de esas dos pantallas de Precios. Es la Valentina 
 catálogo de Tienda Inglesa, con lo que ya hace en Precios: lee el precio de hoy y el de antes de cada
 producto, los gemelos de las otras cadenas, la ficha de cada SKU y, si hace falta, busca en vivo en las
 cadenas (precios_ia.buscar_precios_para_chat, la misma búsqueda de Buscar precios). Solo lee: agregar, sacar,
-compartir o relacionar lo hace la persona con los botones. Un admin le puede pedir cambios en la plataforma
-(agentes.HERRAMIENTA_PEDIR_CAMBIO).
+compartir o relacionar lo hace la persona con los botones. Quien puede pedirle cambios al Escuadrón (un admin o
+escuadron.pedir, 0119) se los pide acá (agentes.HERRAMIENTA_PEDIR_CAMBIO).
 
 Cómo sabe dónde está y qué tiene a la vista: la pantalla manda `pantalla` («listas» o «productos_ti») y lo
 que se ve (`contexto`): en las listas, la pestaña, las listas abiertas, lo buscado en Relacionadas y el día
