@@ -157,8 +157,7 @@ de Clientes VIP, y contesta a todos los del hilo, como cualquier respuesta
 (ver *Contestar*: la regla de Ivan). También cuando suman al equipo a un
 hilo o piden un resumen. Un mail es `privado` si tiene «VIP» en el asunto o nombra VIP en el
 texto («Clientes VIP», el link `/clientes-vip`), también en lo citado. Lo que
-se manda con `--privado` lleva al pie «🔒 Clientes VIP · confidencial, solo
-para quienes tienen acceso»: así se reconoce también la respuesta que lo cita.
+se manda con `--privado` lleva al pie «🔒 Clientes VIP · confidencial: los datos de clientes quedan en el tablero»: así se reconoce también la respuesta que lo cita.
 
 **La casilla vieja de Valentina es de Clientes VIP, diga o no VIP** (pasó el
 21/12/2026: «Pedido del tablero» no lo dice y trae números de clientes; desde
