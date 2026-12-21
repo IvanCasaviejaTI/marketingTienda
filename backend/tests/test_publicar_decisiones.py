@@ -45,8 +45,11 @@ class Pizarra:
     def __init__(self):
         self.pedidos: list[dict] = []
         self.marcas: list[dict] = []
+        self.intentos = 0            # cuántas veces se intentó marcar (aunque la plataforma dijera que no)
+        self.vistas: list = []       # el decision_at que mandó el publicador en cada marca
         self.lecturas = 0
         self.al_leer = None          # (pizarra, número de lectura) -> None: para cambiar algo en el medio
+        self.antes_de_marcar = None  # (pizarra) -> None: Ivan cambia la decisión justo antes de que se marque
         self.falla_al_marcar = None  # (código, cuerpo)
 
     def decision(self, id_=7, decision="a_produccion", pr=f"https://github.com/{REPO}/pull/12", hace_min=2):
@@ -98,9 +101,17 @@ def _servidor(pizarra: Pizarra):
             if not m or not self._con_permiso():
                 return
             d = self._cuerpo()
+            pizarra.intentos += 1
             if pizarra.falla_al_marcar:
                 return self._responder(*pizarra.falla_al_marcar)
+            if pizarra.antes_de_marcar:
+                pizarra.antes_de_marcar(pizarra)
             p = next(x for x in pizarra.pedidos if x["id"] == int(m.group(1)))
+            # Como la plataforma (escuadron_pizarra.cambiar): con la decisión que hizo, si ya no es la vigente, 409.
+            vista = d.pop("decision_at", None)
+            pizarra.vistas.append(vista)
+            if vista is not None and (vista != p["decision_at"] or not p["decision_pendiente"]):
+                return self._responder(409, {"detail": "Ivan cambió la decisión mientras se hacía"})
             pizarra.marcas.append({"id": p["id"], **d})
             p["decision_nota"] = d.get("decision_nota", "")
             if d.get("decision_resultado") == "hecha":
@@ -154,6 +165,9 @@ class GhFalso:
         self.cerrados: dict[int, str] = {}
         self.al_armar = "entra"       # «entra», «no_entra» o «tarda»
         self.falla_merge: str | None = None
+        self.al_armar_hook = None     # () -> None: algo que pasa mientras se arma pruebas
+        # Cuándo llegó cada commit (el primer workflow que lanzó): por defecto, una hora antes de que Ivan decidiera.
+        self.llegadas: dict[str, str] = {}
 
     def pr(self, n=12, **extra):
         datos = {"state": "OPEN", "isDraft": False, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN",
@@ -200,6 +214,8 @@ class GhFalso:
             if self.al_armar == "entra":
                 self.pruebas |= {p["headRefOid"] for p in self.prs.values() if p["state"] == "OPEN" and not p["isDraft"]
                                  and any(x["name"] == "a-pruebas" for x in p["labels"])}
+            if self.al_armar_hook:
+                self.al_armar_hook()
             return ok()
         if args[:2] == ["run", "list"]:
             return ok(json.dumps(self.armados))
@@ -223,6 +239,10 @@ class GhFalso:
             return ok("\n".join(self.prs[int(m.group(1))]["archivos"]) + "\n")
         if m := re.fullmatch(r"pulls/(\d+)/commits", resto):
             return ok(json.dumps(self.prs[int(m.group(1))]["commits"]) + "\n")
+        if m := re.fullmatch(r"actions/runs\?head_sha=(\w+)&per_page=100", resto):
+            # Lo que da el --jq: la primera fecha, o nada si ese commit no lanzó ningún workflow.
+            llegada = self.llegadas.get(m.group(1), (AHORA - timedelta(hours=1)).isoformat())
+            return ok(f"{llegada}\n" if llegada else "")
         if m := re.fullmatch(r"compare/([^.]+)\.\.\.pruebas", resto):
             return ok("ahead\n" if m.group(1) in self.pruebas else "diverged\n")
         if re.fullmatch(r"compare/main\.\.\.\w+", resto):
@@ -392,13 +412,50 @@ def test_a_produccion_un_pr_con_merges_tambien_se_junta(pizarra):
     assert gh.prs[12]["state"] == "MERGED"
 
 
-def test_a_produccion_de_claude_sin_autor_configurado_no_se_publica(pizarra):
-    pizarra.decision()
+def test_a_produccion_de_claude_sin_autor_configurado_no_se_publica_ni_se_marca(pizarra):
+    # Es de la configuración, no del PR: la decisión de Ivan queda (aunque pasen los 40 minutos) y se publica
+    # apenas se carga el secreto. Antes volvían los botones con «Falta configurar el publicador» (21/12/2026).
+    pizarra.decision(hace_min=50)
     gh = GhFalso().pr(commits=[_commit("cabeza1", email="noreply@anthropic.com", login="claude")])
-    _vuelta(gh, autor=pub.Autor())
+    assert _vuelta(gh, autor=pub.Autor()) == 0
     assert not gh.hizo("pr", "merge") and not gh.creados
-    assert pizarra.marcas[0]["decision_resultado"] == "no_se_pudo"
-    assert "AUTOR_PUBLICA" in pizarra.marcas[0]["decision_nota"]
+    assert pizarra.marcas == [] and pizarra.pedidos[0]["decision_pendiente"] is True
+    # Con el secreto cargado, la vuelta siguiente lo publica.
+    _vuelta(gh)
+    assert gh.prs[12]["state"] == "MERGED" and pizarra.marcas[0]["decision_resultado"] == "hecha"
+
+
+def test_sin_autor_publica_avisa_una_sola_vez_en_rojo_y_lo_demas_se_hace(pizarra, monkeypatch, capsys):
+    # El hallazgo del 21/12/2026: el secreto no estaba cargado y cada «A producción» de un PR de las rutinas
+    # terminaba en «no se pudo». Ahora: un ::error:: por corrida, en rojo, y lo que no lo necesita se hace igual.
+    monkeypatch.delenv("AUTOR_PUBLICA", raising=False)
+    monkeypatch.delenv("PUBLICA_COMO", raising=False)
+    pizarra.decision(id_=7, pr=f"https://github.com/{REPO}/pull/12")
+    pizarra.decision(id_=8, pr=f"https://github.com/{REPO}/pull/13")
+    pizarra.decision(id_=9, decision="no", pr=f"https://github.com/{REPO}/pull/14")
+    claude = [_commit("cabeza1", email="noreply@anthropic.com", login="claude")]
+    gh = (GhFalso().pr(12, commits=claude)
+          .pr(13, headRefName="dia/otra", commits=claude)
+          .pr(14, headRefName="dia/tercera"))
+    monkeypatch.setattr(pub, "_correr_gh", gh)
+    assert pub.main([]) == 1
+    salida = capsys.readouterr().out
+    assert salida.count("::error::") == 1 and "AUTOR_PUBLICA" in salida
+    assert not gh.hizo("pr", "merge") and not gh.creados
+    assert [m["id"] for m in pizarra.marcas] == [9] and gh.prs[14]["state"] == "CLOSED"
+    assert all(p["decision_pendiente"] for p in pizarra.pedidos if p["id"] in (7, 8))
+
+
+def test_sin_autor_publica_y_nada_trabado_la_corrida_no_queda_en_rojo(pizarra, monkeypatch, capsys):
+    monkeypatch.delenv("AUTOR_PUBLICA", raising=False)
+    # Un PR que ya es de Ivan (su cuenta, por PUBLICA_COMO): no hace falta juntarlo a su nombre.
+    monkeypatch.setenv("PUBLICA_COMO", "ivan-cuenta")
+    pizarra.decision()
+    gh = GhFalso().pr()
+    monkeypatch.setattr(pub, "_correr_gh", gh)
+    assert pub.main([]) == 0
+    assert gh.prs[12]["state"] == "MERGED"
+    assert capsys.readouterr().out.count("::error::") == 1
 
 
 def test_a_produccion_si_github_no_lo_deja_la_rama_vuelve_a_como_estaba(pizarra):
@@ -434,6 +491,139 @@ def test_una_decision_vieja_que_ivan_cambio_no_se_marca_aunque_pase_el_plazo(piz
     gh = GhFalso().pr()
     _vuelta(gh)
     assert pizarra.marcas == [] and pizarra.pedidos[0]["decision"] == "a_pruebas"
+
+
+@pytest.mark.parametrize("nueva", ["a_produccion", "no"])
+@pytest.mark.parametrize("al_armar", ["entra", "no_entra"])
+def test_si_ivan_cambia_la_decision_mientras_se_arma_pruebas_no_se_marca_la_nueva(pizarra, nueva, al_armar):
+    # La revisión del 21/12/2026: «A pruebas» y, con «Cambiar mi decisión», «A producción» (o «No») mientras el
+    # publicador espera el armado (hasta 240 s). Antes se marcaba la nueva como hecha con la nota de pruebas (o
+    # el «no se pudo» la borraba), sin publicar ni cerrar nada.
+    pizarra.decision(decision="a_pruebas")
+    gh = GhFalso().pr()
+    gh.al_armar = al_armar
+    gh.al_armar_hook = lambda: pizarra.pedidos[0].update(decision=nueva, decision_at=AHORA.isoformat())
+    assert _vuelta(gh) == 0
+    assert pizarra.intentos == 0 and pizarra.marcas == []
+    assert pizarra.pedidos[0]["decision"] == nueva and pizarra.pedidos[0]["decision_pendiente"] is True
+    # La vuelta siguiente hace la nueva.
+    gh.al_armar_hook = None
+    _vuelta(gh)
+    marca = pizarra.marcas[0]
+    if nueva == "a_produccion":
+        assert gh.prs[12]["state"] == "MERGED" and marca["estado"] == "hecho"
+    else:
+        assert gh.prs[12]["state"] == "CLOSED" and marca["estado"] == "descartado"
+    assert pizarra.vistas == [AHORA.isoformat()]
+
+
+def test_si_ivan_la_cambia_justo_antes_de_marcar_la_plataforma_no_la_marca(pizarra, capsys):
+    # Entre la última lectura y la marca: la plataforma compara el decision_at (409) y no marca nada.
+    pizarra.decision(id_=7, decision="a_pruebas")
+    pizarra.decision(id_=8, decision="no", pr=f"https://github.com/{REPO}/pull/13")
+    gh = GhFalso().pr(12).pr(13, headRefName="dia/otra", headRefOid="cabeza2")
+
+    def cambia(p):
+        if p.intentos == 1:
+            p.pedidos[0].update(decision="a_produccion", decision_at=AHORA.isoformat())
+    pizarra.antes_de_marcar = cambia
+    assert _vuelta(gh) == 1
+    assert [m["id"] for m in pizarra.marcas] == [8]  # la otra se marcó igual
+    assert pizarra.pedidos[0]["decision"] == "a_produccion" and pizarra.pedidos[0]["decision_pendiente"] is True
+    assert "Ivan cambió la decisión mientras se hacía" in capsys.readouterr().out
+
+
+def test_marcar_manda_la_decision_que_hizo():
+    llamadas = []
+
+    class P:
+        def marcar_decidido(self, *args):
+            llamadas.append(args)
+
+        def _entrar(self):
+            pass
+
+    pub.Plataforma(pedidos=P()).decidido({"id": 7, "decision_at": "2026-12-21T15:58:00+00:00"}, "hecha", "Listo.", "hecho")
+    assert llamadas == [(7, "hecha", "Listo.", "hecho", "2026-12-21T15:58:00+00:00")]
+
+
+# ---------------------------------------------------------------------------
+# Se publica lo que Ivan vio
+# ---------------------------------------------------------------------------
+
+def test_a_produccion_si_llego_un_commit_despues_de_la_decision_no_se_publica(pizarra):
+    # La revisión del 21/12/2026: Ivan decide con la cabeza X y las pruebas corriendo; una rutina sube Y; con Y en
+    # verde se publicaba Y, que Ivan nunca vio.
+    pizarra.decision(hace_min=10)
+    gh = GhFalso().pr(headRefOid="cabeza2", commits=[_commit("cabeza2")])
+    gh.llegadas["cabeza2"] = (AHORA - timedelta(minutes=7)).isoformat()
+    _vuelta(gh)
+    assert not gh.hizo("pr", "merge") and gh.prs[12]["state"] == "OPEN"
+    assert pizarra.marcas[0]["decision_resultado"] == "no_se_pudo"
+    assert pizarra.marcas[0]["decision_nota"] == "No se publicó: el PR cambió después de tu decisión. Miralo y decidí de nuevo."
+
+
+def test_a_produccion_si_las_pruebas_del_commit_arrancaron_despues_de_la_decision_no_se_publica(pizarra):
+    # Sin workflows de ese commit a la vista, alcanza con que la primera prueba haya arrancado después.
+    pizarra.decision(hace_min=10)
+    despues = (AHORA - timedelta(minutes=5)).isoformat()
+    verde = [dict(c, startedAt=despues) for c in VERDE]
+    gh = GhFalso().pr(statusCheckRollup=verde)
+    gh.llegadas["cabeza1"] = ""
+    _vuelta(gh)
+    assert not gh.hizo("pr", "merge")
+    assert pizarra.marcas[0]["decision_nota"].startswith("No se publicó: el PR cambió después de tu decisión")
+
+
+def test_a_produccion_con_las_pruebas_corriendo_desde_antes_de_la_decision_se_publica_cuando_terminan(pizarra):
+    pizarra.decision(hace_min=10)
+    antes = (AHORA - timedelta(minutes=12)).isoformat()
+    gh = GhFalso().pr(statusCheckRollup=[dict(c, startedAt=antes) for c in VERDE])
+    gh.llegadas["cabeza1"] = (AHORA - timedelta(minutes=13)).isoformat()
+    _vuelta(gh)
+    assert gh.prs[12]["state"] == "MERGED"
+
+
+def test_cuando_llego_la_cabeza_del_pr():
+    decidio = (AHORA - timedelta(minutes=10)).isoformat()
+    antes, despues = (AHORA - timedelta(minutes=12)).isoformat(), (AHORA - timedelta(minutes=5)).isoformat()
+    assert pub.llego_despues(decidio, [], despues)
+    assert not pub.llego_despues(decidio, [], antes)
+    # Lo más temprano que se sabe: alcanza con una prueba que arrancó antes.
+    assert not pub.llego_despues(decidio, [{"name": "Backend", "startedAt": antes}], despues)
+    # «armar» y «soltar» corren por la etiqueta, después: no dicen cuándo llegó el commit.
+    assert pub.llego_despues(decidio, [{"name": "soltar", "startedAt": antes}], despues)
+    # Lo que gh da a lo que no arrancó («0001-01-01») no cuenta; sin datos, no se sabe.
+    assert pub.llego_despues(decidio, [{"name": "Backend", "startedAt": "0001-01-01T00:00:00Z"}], despues)
+    assert not pub.llego_despues(decidio, [{"name": "Backend", "startedAt": "0001-01-01T00:00:00Z"}], "")
+    assert not pub.llego_despues(None, [], despues)
+    assert pub.llego_despues(decidio, [{"__typename": "StatusContext", "context": "Vercel", "createdAt": despues}], "")
+
+
+def test_si_la_tarjeta_paso_a_otro_pr_no_se_publica_ese(pizarra):
+    # La revisión del 21/12/2026: la tarjeta cambia de PR después de la decisión (pedidos.py estado N para_ivan
+    # --pr …/pull/99) y se publicaba el 99, que Ivan nunca decidió.
+    pizarra.decision()
+
+    def cambia(p, lectura):
+        if lectura == 2:
+            p.pedidos[0]["pr"] = f"https://github.com/{REPO}/pull/99"
+    pizarra.al_leer = cambia
+    gh = GhFalso().pr(12).pr(99, headRefName="dia/otro", headRefOid="cabeza9")
+    _vuelta(gh)
+    assert not gh.hizo("pr", "merge") and pizarra.marcas == []
+    assert gh.prs[99]["state"] == "OPEN" and gh.prs[12]["state"] == "OPEN"
+
+
+def test_a_produccion_un_pr_de_otro_repositorio_nunca_se_publica(pizarra):
+    # Aunque sus commits digan ser de Ivan (su mail ya es público en el historial de main): lo que su dueño suba
+    # después de la decisión se publicaría. Como A pruebas.
+    pizarra.decision()
+    gh = GhFalso().pr(isCrossRepository=True)
+    _vuelta(gh)
+    assert not gh.hizo("pr", "merge") and not gh.creados
+    assert pizarra.marcas[0]["decision_resultado"] == "no_se_pudo"
+    assert pizarra.marcas[0]["decision_nota"] == "No se publicó: el PR viene de otro repositorio. Ese lo publicás vos en GitHub."
 
 
 def test_si_github_no_lo_deja_publicar_por_40_minutos_se_cuenta_y_no_se_reintenta_para_siempre(pizarra):

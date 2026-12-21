@@ -9,12 +9,15 @@ las del paso 6 del skill pedidos-de-cambios:
 
 - **A producción**: el PR abierto, con las pruebas en verde y sin choques con main, se publica (`gh pr merge
   --rebase`). Si es borrador, lo pasa a listo y sigue. Si las pruebas siguen corriendo, espera a la próxima vuelta
-  (hasta 40 minutos). Si están en rojo, choca con main o cambia los workflows, no lo publica y lo cuenta.
+  (hasta 40 minutos). Si están en rojo, choca con main, cambia los workflows, viene de otro repositorio o el PR
+  cambió después de que Ivan decidió (lo nuevo Ivan no lo vio), no lo publica y lo cuenta.
 - **A pruebas**: le pone la etiqueta `a-pruebas`, lanza «Armar pruebas» (lo que hace el GITHUB_TOKEN no dispara
   otros workflows) y espera a que entre a la rama `pruebas`.
 - **No**: le saca la etiqueta, cierra el PR con un comentario y lo marca descartado.
 
-Después cuenta qué pasó con `decidido` (pedidos.py): a Ivan le llega a la campanita y la tarjeta cambia sola.
+Después cuenta qué pasó con `decidido` (pedidos.py), con el `decision_at` de la decisión que hizo: si Ivan la
+cambió en el medio («Cambiar mi decisión»), no marca nada y la vuelta siguiente hace la nueva. A Ivan le llega a la
+campanita y la tarjeta cambia sola.
 
 **A nombre de Ivan.** Vercel publica la web solo si el commit que queda arriba de main es de la cuenta de Ivan
 (desde el 14/12/2026; el skill lo resolvía con `--author-email`). El GITHUB_TOKEN no puede firmar a nombre de
@@ -62,6 +65,10 @@ NOTA_YA_PUBLICADO = "Ya estaba publicado."
 NOTA_EN_PRUEBAS = ("Está en el entorno de pruebas: https://core-tienda-pruebas.vercel.app (Render y Vercel tardan "
                    "unos minutos más). Después decidí A producción o No.")
 NOTA_DESCARTADO = "Descartado: no se publica."
+NOTA_CAMBIO = "No se publicó: el PR cambió después de tu decisión. Miralo y decidí de nuevo."
+NOTA_FORK = "No se publicó: el PR viene de otro repositorio. Ese lo publicás vos en GitHub."
+FALTA_AUTOR = ("Falta el secreto AUTOR_PUBLICA (la cuenta de Ivan a cuyo nombre se publica): sin él no se publica "
+               "ningún PR armado por las rutinas. Cargalo con `gh secret set AUTOR_PUBLICA`.")
 COMENTARIO_NO = ("Ivan dijo **No** en la pizarra de la oficina: este cambio no se publica. La rama queda, así se sabe "
                  "que ya se propuso.")
 
@@ -85,9 +92,11 @@ class NoSePudo:
 class Esperar:
     """Todavía no: queda para la próxima vuelta (no se marca nada). Pasados PACIENCIA_MIN desde que Ivan decidió, se
     cuenta como «no se pudo» con el motivo (así nada queda «Publicando…» para siempre), salvo que Ivan haya cambiado
-    la decisión: esa ya no es la suya (`sin_plazo`)."""
+    la decisión (esa ya no es la suya) o falte configurar el publicador: eso no es del PR (`sin_plazo`)."""
     motivo: str
     sin_plazo: bool = False
+    # Falta configurar el publicador (AUTOR_PUBLICA): la corrida queda en rojo, para que se vea.
+    por_configuracion: bool = False
 
 
 class ErrorDeGitHub(Exception):
@@ -96,6 +105,10 @@ class ErrorDeGitHub(Exception):
 
 class EnSeco(Exception):
     """En seco: acá tocaría GitHub (o la pizarra), y no lo hace."""
+
+
+class DecisionCambiada(Exception):
+    """La plataforma no la marcó (409): Ivan la cambió mientras se hacía, o ya estaba contada."""
 
 
 # ---------------------------------------------------------------------------
@@ -124,14 +137,23 @@ class Plataforma:
         return self.p.decisiones_pendientes()
 
     def sigue_pendiente(self, dec: dict) -> bool:
-        """Justo antes de tocar GitHub: que Ivan no la haya cambiado («Cambiar mi decisión») en el medio."""
+        """Justo antes de tocar GitHub, y otra vez antes de contarlo: que Ivan no la haya cambiado («Cambiar mi
+        decisión») y que la tarjeta siga con el mismo PR."""
         return any(x.get("id") == dec.get("id") and x.get("decision") == dec.get("decision")
-                   and x.get("decision_at") == dec.get("decision_at") for x in self.decisiones())
+                   and x.get("decision_at") == dec.get("decision_at") and x.get("pr") == dec.get("pr")
+                   for x in self.decisiones())
 
-    def decidido(self, pedido_id: int, resultado: str, nota: str, estado: str | None = None) -> None:
+    def decidido(self, dec: dict, resultado: str, nota: str, estado: str | None = None) -> None:
+        """Lo cuenta en la pizarra, con el `decision_at` de la decisión que hizo: si ya no es la vigente, la
+        plataforma responde 409 y no marca nada (DecisionCambiada)."""
         if self.seco:
-            raise EnSeco(f"marcaría el pedido #{pedido_id} como {resultado}: {nota}")
-        self.p.marcar_decidido(pedido_id, resultado, nota, estado)
+            raise EnSeco(f"marcaría el pedido #{dec['id']} como {resultado}: {nota}")
+        try:
+            self.p.marcar_decidido(dec["id"], resultado, nota, estado, dec.get("decision_at"))
+        except SystemExit as e:
+            if re.search(r"respondió 409", str(e)):
+                raise DecisionCambiada() from None
+            raise
 
 
 # ---------------------------------------------------------------------------
@@ -194,6 +216,11 @@ class GitHub:
         for pagina in _valores_json(salida):
             commits.extend(pagina if isinstance(pagina, list) else [pagina])
         return commits
+
+    def llegada(self, sha: str) -> str:
+        """Cuándo llegó ese commit: el primer workflow que lanzó (GitHub lo crea al recibirlo). Vacío si ninguno."""
+        return self._gh("api", f"repos/{self.repo}/actions/runs?head_sha={sha}&per_page=100", "--jq",
+                        "[.workflow_runs[].created_at] | min // empty").strip()
 
     def esta_en_pruebas(self, sha: str) -> bool:
         """Si la rama pruebas ya tiene ese commit («ahead» o «identical»)."""
@@ -293,16 +320,34 @@ def cambia_workflows(archivos: list[str]) -> bool:
     return any(a.startswith(".github/workflows/") for a in archivos)
 
 
-def minutos_desde(iso: str | None, ahora: datetime) -> float:
+def _fecha(iso: str | None) -> datetime | None:
     if not iso:
-        return 0.0
+        return None
     try:
-        t = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+        t = datetime.fromisoformat(str(iso).strip().replace("Z", "+00:00"))
     except ValueError:
-        return 0.0
-    if t.tzinfo is None:
-        t = t.replace(tzinfo=timezone.utc)
-    return (ahora - t).total_seconds() / 60
+        return None
+    return t if t.tzinfo is not None else t.replace(tzinfo=timezone.utc)
+
+
+def minutos_desde(iso: str | None, ahora: datetime) -> float:
+    t = _fecha(iso)
+    return 0.0 if t is None else (ahora - t).total_seconds() / 60
+
+
+def llego_despues(decision_at: str | None, rollup: list[dict] | None, llegada: str | None) -> bool:
+    """Si la cabeza del PR llegó después de que Ivan decidió (la revisión del 21/12/2026: una rutina sube un commit
+    mientras las pruebas corren y, sin esto, se publicaba eso, que Ivan nunca vio). Lo más temprano que se sabe de
+    ese commit: el primer workflow que lanzó o la primera prueba que arrancó (un commit no se prueba antes de
+    llegar). Sin datos, no se sabe: False (sin pruebas en verde, igual no se publica). gh da «0001-01-01» a lo que
+    todavía no arrancó: no cuenta. Pura."""
+    decidio = _fecha(decision_at)
+    if decidio is None:
+        return False
+    momentos = [_fecha(llegada)] + [_fecha(c.get("startedAt") or c.get("createdAt")) for c in rollup or []
+                                    if (c.get("name") or c.get("context")) not in NO_SON_PRUEBAS]
+    momentos = [m for m in momentos if m is not None and m.year >= 2000]
+    return bool(momentos) and min(momentos) > decidio
 
 
 @dataclass
@@ -376,6 +421,8 @@ class Vuelta:
     dormir: object = time.sleep
     reloj: object = time.monotonic
     ahora_real: object = lambda: datetime.now(timezone.utc)  # noqa: E731
+    # Las decisiones que quedaron esperando porque falta configurar el publicador (la corrida queda en rojo).
+    trabadas_por_configuracion: int = 0
 
 
 def a_produccion(dec: dict, n: int, v: Vuelta) -> Hecha | NoSePudo | Esperar:
@@ -384,8 +431,14 @@ def a_produccion(dec: dict, n: int, v: Vuelta) -> Hecha | NoSePudo | Esperar:
         return Hecha(NOTA_YA_PUBLICADO, "hecho")
     if pr.get("state") != "OPEN":
         return NoSePudo("No se publicó: el PR está cerrado. Si va, hay que reabrirlo (pedíselo a Claude).")
+    # De otro repositorio, nunca (como A pruebas): lo que su dueño suba después de la decisión se publicaría.
+    if pr.get("isCrossRepository"):
+        return NoSePudo(NOTA_FORK)
     if cambia_workflows(v.gh.archivos(n)):
         return NoSePudo("Este lo publicás vos en GitHub: cambia los workflows y el publicador no tiene permiso para eso.")
+    # Se publica lo que Ivan vio: si la cabeza llegó después de su decisión, que lo mire y decida de nuevo.
+    if llego_despues(dec.get("decision_at"), pr.get("statusCheckRollup"), v.gh.llegada(pr["headRefOid"])):
+        return NoSePudo(NOTA_CAMBIO)
     if pr.get("isDraft"):
         v.gh.listo(n)
     rojas, corriendo, verdes = mirar_pruebas(pr.get("statusCheckRollup"))
@@ -403,10 +456,8 @@ def a_produccion(dec: dict, n: int, v: Vuelta) -> Hecha | NoSePudo | Esperar:
     commits = v.gh.commits(n)
     firmar = hay_que_firmar(commits, v.autor)
     if firmar and not v.autor.email:
-        return NoSePudo("No se publicó: los cambios no están a nombre de Ivan y así la web (Vercel) no se publica. "
-                        "Falta configurar el publicador (AUTOR_PUBLICA): avisale a Claude.")
-    if firmar and pr.get("isCrossRepository"):
-        return NoSePudo("No se publicó: el PR viene de otro repositorio. Ese lo publicás vos en GitHub.")
+        # Es de la configuración, no del PR: no se marca «no se pudo» (la corrida queda en rojo, con un solo aviso).
+        return Esperar("falta configurar el publicador (AUTOR_PUBLICA)", sin_plazo=True, por_configuracion=True)
     if not v.plataforma.sigue_pendiente(dec):
         return Esperar("Ivan cambió la decisión", sin_plazo=True)
     if not firmar:
@@ -556,6 +607,9 @@ def procesar(dec: dict, v: Vuelta) -> Hecha | NoSePudo | Esperar:
     return r
 
 
+CAMBIADA = "Ivan cambió la decisión mientras se hacía: no se marca nada; la vuelta siguiente hace la nueva."
+
+
 def vuelta(v: Vuelta) -> int:
     """Una vuelta: cada decisión pendiente, una vez. Devuelve cuántas se marcaron."""
     pendientes = v.plataforma.decisiones()
@@ -571,16 +625,26 @@ def vuelta(v: Vuelta) -> int:
             print(f"{cabeza}: en seco, acá {e}.")
             continue
         try:
+            if isinstance(r, Esperar):
+                v.trabadas_por_configuracion += int(r.por_configuracion)
+                print(f"{cabeza}: queda para la próxima vuelta ({r.motivo}).")
+                continue
+            # Lo que se hizo (puede llevar minutos, como el armado de pruebas) era lo que Ivan decidió: si en el
+            # medio la cambió («Cambiar mi decisión»), no se marca la nueva como hecha. La plataforma lo vuelve a
+            # mirar (409), por si cambia entre esta lectura y la marca.
+            if not v.plataforma.sigue_pendiente(dec):
+                print(f"{cabeza}: {CAMBIADA}")
+                continue
             if isinstance(r, Hecha):
-                v.plataforma.decidido(dec["id"], "hecha", r.nota, r.estado)
+                v.plataforma.decidido(dec, "hecha", r.nota, r.estado)
                 marcadas += 1
                 print(f"{cabeza}: hecho. {r.nota}")
-            elif isinstance(r, NoSePudo):
-                v.plataforma.decidido(dec["id"], "no_se_pudo", r.nota)
+            else:
+                v.plataforma.decidido(dec, "no_se_pudo", r.nota)
                 marcadas += 1
                 print(f"{cabeza}: no se pudo. {r.nota}")
-            else:
-                print(f"{cabeza}: queda para la próxima vuelta ({r.motivo}).")
+        except DecisionCambiada:
+            print(f"{cabeza}: {CAMBIADA}")
         except EnSeco as e:
             print(f"{cabeza}: en seco, acá {e}.")
         except SystemExit as e:
@@ -612,13 +676,18 @@ def main(argv: list[str] | None = None) -> int:
         # Una caída de la plataforma la avisa el monitor: acá no se hace nada y se reintenta en 5 minutos.
         print(f"::warning::No llegué a la plataforma: {texto}")
         return 0
-    v = Vuelta(plataforma=plataforma, gh=GitHub(repo, seco=args.en_seco), autor=Autor.del_entorno(),
+    autor = Autor.del_entorno()
+    if not autor.email:
+        # Un solo aviso por corrida, no un «no se pudo» en cada decisión (es de la configuración, no del PR).
+        print(f"::error::{FALTA_AUTOR}")
+    v = Vuelta(plataforma=plataforma, gh=GitHub(repo, seco=args.en_seco), autor=autor,
                ahora=datetime.now(timezone.utc))
     try:
         vuelta(v)
     except SystemExit as e:
         print(f"::warning::La pizarra no contestó: {e}")
-    return 0
+    # En rojo solo si una decisión de Ivan quedó trabada por eso: lo que no la necesita se hizo igual.
+    return 1 if v.trabadas_por_configuracion else 0
 
 
 if __name__ == "__main__":

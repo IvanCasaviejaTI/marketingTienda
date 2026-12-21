@@ -19,6 +19,8 @@
 #   Vercel publica la web solo si el commit de arriba de main es suyo; si el PR
 #   es de Claude (las rutinas), el script lo junta en un commit a su nombre con
 #   el mismo contenido que pasó las pruebas, como hacía el squash del skill.
+#   Sin el secreto, esas decisiones esperan (no vuelven a los botones) y la
+#   corrida queda en rojo con un solo aviso: hay que cargarlo.
 # - Lo que hace el GITHUB_TOKEN no dispara otros workflows: por eso el script
 #   lanza «Armar pruebas» a mano (actions: write). Render y Vercel publican igual:
 #   escuchan a GitHub, no a Actions.
