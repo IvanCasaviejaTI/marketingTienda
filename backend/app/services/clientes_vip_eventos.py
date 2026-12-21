@@ -42,10 +42,13 @@ ORDEN_DE_BANDAS = ("MEGA EVENTO", "EVENTO NF", "ESPECIALES", "MAILING GRAL", "MA
 
 REGLA_VENTA = (
     "La venta VIP de cada día de la acción contra el promedio de los días del mismo mes sin esa acción (ni un Mega "
-    "evento), del mismo día de la semana; si no hay ninguno de ese día, contra todos esos días. Con menos de "
-    f"{MINIMO_DIAS_BASE} días para comparar no se estima. Es un orden de magnitud: no separa lo que hicieron las otras "
-    "acciones de esos días ni lo que se adelantó de los días siguientes."
+    "evento) del mismo día de la semana. Si a un día de la acción no le queda ninguno de su día de la semana (una "
+    "acción de todos los lunes), no se estima: contra otros días de la semana, la diferencia sería del día y no de la "
+    f"acción. Con menos de {MINIMO_DIAS_BASE} días para comparar tampoco se estima. Es un orden de magnitud: no separa "
+    "lo que hicieron las otras acciones de esos días ni lo que se adelantó de los días siguientes."
 )
+# Los días de la semana (0 = lunes), en plural, para decir por qué una acción no se midió.
+DIAS_DE_LA_SEMANA = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábados", "domingos")
 REGLA_CATEGORIA = (
     "En las acciones de una categoría (por ejemplo, «FyV 30%» → Frutas y verduras), la venta VIP de esa categoría esos "
     "días contra la que tendría con el peso que tiene en la venta VIP los días del mes sin una acción de esa categoría. "
@@ -272,25 +275,62 @@ def agrupar(barras, mes: date, categorias=()) -> dict:
 # Lo que vendieron los VIP esos días (con la venta por día de la carga)
 # ---------------------------------------------------------------------------
 
+def _dias_y_base(venta: dict[date, float], dias_evento: set[date], fuera: set[date]) -> tuple[list[date], list[date]]:
+    """Los días de la acción con dato y los días con dato para comparar (sin la acción ni los de `fuera`). Pura."""
+    con_dato = set(venta)
+    return sorted(dias_evento & con_dato), sorted(con_dato - dias_evento - fuera)
+
+
+def dias_de_la_semana_sin_base(venta: dict[date, float], dias_evento: set[date], fuera: set[date]) -> list[int]:
+    """Los días de la semana (0 = lunes) de los días de la acción con dato a los que no les queda ningún día del mismo
+    día de la semana para comparar: los de una acción de todos los lunes del mes (o cuyos otros lunes son de un Mega
+    evento o no tienen venta cargada). Pura."""
+    en_evento, base = _dias_y_base(venta, dias_evento, fuera)
+    return sorted({d.weekday() for d in en_evento} - {d.weekday() for d in base})
+
+
 def estimar_venta(venta: dict[date, float], dias_evento: set[date], fuera: set[date]) -> dict | None:
     """La venta VIP de los días de una acción contra la esperada (REGLA_VENTA): para cada día, el promedio de los
-    días del mes con dato, sin la acción y sin los de `fuera` (los de un Mega evento), del mismo día de la semana;
-    si no hay ninguno de ese día, el de todos esos días. Solo cuentan los días con dato (uno sin venta cargada no es
-    un cero). None si la acción no tiene días con dato o si quedan menos de MINIMO_DIAS_BASE para comparar. Pura."""
-    con_dato = set(venta)
-    en_evento = sorted(dias_evento & con_dato)
-    base = sorted(con_dato - dias_evento - fuera)
+    días del mes con dato, sin la acción y sin los de `fuera` (los de un Mega evento), del mismo día de la semana.
+    Solo cuentan los días con dato (uno sin venta cargada no es un cero). None si la acción no tiene días con dato,
+    si quedan menos de MINIMO_DIAS_BASE para comparar o si a algún día de la acción no le queda ninguno de su día de
+    la semana (`dias_de_la_semana_sin_base`): contra otros días de la semana, la diferencia sería del día (un lunes
+    contra un sábado) y no de la acción. Pura."""
+    en_evento, base = _dias_y_base(venta, dias_evento, fuera)
     if not en_evento or len(base) < MINIMO_DIAS_BASE:
         return None
     por_dia_de_semana: dict[int, list[float]] = defaultdict(list)
     for d in base:
         por_dia_de_semana[d.weekday()].append(venta[d])
-    promedio = sum(venta[d] for d in base) / len(base)
-    esperada = sum((sum(x) / len(x)) if (x := por_dia_de_semana.get(d.weekday())) else promedio for d in en_evento)
+    if any(d.weekday() not in por_dia_de_semana for d in en_evento):
+        return None
+    esperada = sum(sum(x) / len(x) for x in (por_dia_de_semana[d.weekday()] for d in en_evento))
     real = sum(venta[d] for d in en_evento)
     n = len(en_evento)
     return {"dias": n, "dias_base": len(base), "venta_dia": round(real / n), "esperada_dia": round(esperada / n),
             "diferencia": round(real - esperada), "variacion": _variacion(real, esperada)}
+
+
+def _lista(palabras: list[str], conector: str) -> str:
+    return palabras[0] if len(palabras) == 1 else f"{', '.join(palabras[:-1])} {conector} {palabras[-1]}"
+
+
+def motivo_sin_medir(venta: dict[date, float], dias_evento: set[date], fuera: set[date]) -> str:
+    """Por qué `estimar_venta` no estimó una acción, para decirlo en la pantalla. Pura."""
+    en_evento, base = _dias_y_base(venta, dias_evento, fuera)
+    if not en_evento:
+        return "Sin venta cargada de esos días."
+    if len(base) < MINIMO_DIAS_BASE:
+        return f"Quedan menos de {MINIMO_DIAS_BASE} días del mes sin esta acción para comparar."
+    faltan = dias_de_la_semana_sin_base(venta, dias_evento, fuera)
+    nombres = [DIAS_DE_LA_SEMANA[w] for w in faltan]
+    mes = en_evento[0].replace(day=1)
+    del_mes = [mes + timedelta(days=k) for k in range(fin_de_mes(mes).day)]
+    if all({d for d in del_mes if d.weekday() == w} <= dias_evento for w in faltan):
+        return (f"Se repite todos los {_lista(nombres, 'y')} del mes: no quedan {_lista(nombres, 'ni')} sin ella para "
+                f"comparar.")
+    return (f"No quedan {_lista(nombres, 'ni')} sin esta acción (ni un Mega evento) con venta cargada para comparar: "
+            f"contra otros días de la semana, la diferencia sería del día y no de la acción.")
 
 
 def estimar_categoria(total: dict[date, float], categoria: dict[date, float], dias_evento: set[date],
@@ -341,10 +381,8 @@ def medir(agrupado: dict, venta: dict[date, float], por_categoria: dict[str, dic
             m = estimar_venta(venta, e["_dias"], mega)
             if m:
                 e["medicion"] = {"de": "venta", **m}
-            elif not e["_dias"] & set(venta):
-                e["sin_medir"] = "Sin venta cargada de esos días."
             else:
-                e["sin_medir"] = f"Quedan menos de {MINIMO_DIAS_BASE} días del mes sin esta acción para comparar."
+                e["sin_medir"] = motivo_sin_medir(venta, e["_dias"], mega)
 
 
 def sin_internos(agrupado: dict) -> dict:
