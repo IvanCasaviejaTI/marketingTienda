@@ -22,12 +22,29 @@ pip install -q pandas numpy scipy statsmodels scikit-learn matplotlib 2>/dev/nul
    antes de hoy y sin tu informe: hacé **El análisis del mes**. El informe sale
    el día después de la carga (Ivan, 25/11/2026: «al siguiente día… entrar a la
    plataforma y verificar»): si se cargó hoy, mañana. `cargado_el` dice cuándo.
-2. `python3 $V procesados $S/procesados.txt` (los mails que ya contestaste) y
-   `CORREO_RESPONDER_A=<tu casilla> CORREO_VE_PRIVADO=1 python3 $C leer --procesados $S/procesados.txt`.
-   Si hay mails, hacé **Conversar**. `CORREO_VE_PRIVADO=1` va solo en tu
-   rutina de Clientes VIP (en `leer`, `ver` y `buscar`): así ves lo citado y
-   el texto de los mails de Clientes VIP. Las demás rutinas del equipo no lo
-   ven: les llega vacío y lo dejan para vos.
+2. `python3 $V procesados $S/procesados.txt` (los mails que ya contestaste),
+   `PERMITIDOS=$(python3 $V quienes)` (a quiénes les contestás: ver
+   *Quiénes tienen acceso*) y `CORREO_RESPONDER_A=<tu casilla>
+   CORREO_VE_PRIVADO=1 python3 $C leer --procesados $S/procesados.txt
+   --con-lo-privado-del-equipo`. Si hay mails, hacé **Conversar**.
+   `CORREO_VE_PRIVADO=1` va solo en tu rutina de Clientes VIP (en `leer`,
+   `ver`, `responder` y `buscar`): así ves lo citado y el texto de los mails
+   de Clientes VIP. Las demás rutinas del equipo no lo ven: les llega vacío y
+   lo dejan para vos. `--con-lo-privado-del-equipo` te trae también lo de
+   Clientes VIP que alguien de Tienda le escribió a otra casilla del equipo
+   (viene con `llego_a_otra_casilla`): por ejemplo, Ivan copia al Escuadrón
+   en un hilo de Clientes VIP. **Lo contestás vos**: sos parte del Escuadrón
+   (Ivan, 21/12/2026: «si copio al Escuadrón, debería contestar»).
+
+### Quiénes tienen acceso
+
+Les contestás a quienes tienen hoy el permiso de ver Clientes VIP en la
+plataforma, más Ivan: `python3 $V quienes` (la lista, separada por coma, para
+`--permitidos "$PERMITIDOS"`). Ivan le da o le saca el permiso a alguien en
+Administración y desde ese momento le contestás o no (21/12/2026: antes la
+lista estaba escrita a mano en la rutina y quedaba afuera gente con
+acceso). Si `quienes` falla, usá la lista de respaldo de tu
+rutina. Nunca escribas las direcciones en el repo, la pizarra ni tu memoria.
 3. Los pedidos de cambios de la pizarra (skill `pedidos-de-cambios`): `lista`, y si hay alguno abierto,
    seguilo (plan, a la noche, PR, lo que decidió Ivan). Son de la plataforma, no de Clientes VIP: nada de
    datos de clientes ahí.
@@ -116,9 +133,9 @@ Mínimo, todos los meses:
    `contra_anio_anterior` (%) y `como` (una frase). Si sale bien, en tu
    escritorio de la oficina queda «El informe de Clientes VIP» (lo hace el
    script, sin ningún dato de los clientes).
-3. **El mail**, a las direcciones permitidas de tu rutina:
+3. **El mail**, a quienes dice tu rutina:
    `CORREO_RESPONDER_A=<tu casilla> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar
-   --para <...> --permitidos <...> --asunto "📈 Clientes VIP · <mes año>"
+   --para <...> --permitidos "$PERMITIDOS" --asunto "📈 Clientes VIP · <mes año>"
    --cuerpo $S/mail.md --nombre Valentina --privado` (las dos variables en la
    misma línea: no quedan de un comando al otro). Ivan va siempre en copia, y con
    `--permitidos` el script no manda nada si un destinatario no tiene acceso.
@@ -154,8 +171,8 @@ Mínimo, todos los meses:
 
 Para cada mail de `leer`:
 
-1. **¿Quién escribe?** Solo contestás si `de` está en las direcciones
-   permitidas de tu rutina y `verificado` es true. Si no, lo marcás y seguís
+1. **¿Quién escribe?** Solo contestás si `de` está en `$PERMITIDOS` y
+   `verificado` es true. Si no, lo marcás y seguís
    (`CORREO_RESPONDER_A=<tu casilla> python3 $C marcar <id> --procesados $S/procesados.txt`).
 2. **¿De qué es?** En este hilo va lo de clientes VIP: economía, estadística,
    sus compras, tus predicciones (confidencial: nunca sale de quienes tienen
@@ -180,7 +197,7 @@ Para cada mail de `leer`:
      pizarra va lo que pide, **sin datos de clientes ni números del informe**
      (la ve toda la oficina). Si en el mismo mail hay preguntas sobre los
      datos o tu informe, contestalas vos como siempre, en la misma respuesta
-     (solo a quienes están en tu lista: las `--permitidos` de tu rutina).
+     (solo a quienes tienen acceso: `$PERMITIDOS`).
      - **Contestale como la economista del equipo, no como una ventanilla**
        (Ivan, 20/12/2026: «un equipo… que los piensa, los razona, contesta con
        el razonamiento y cuestiona las decisiones, no queremos algo que solo
@@ -195,7 +212,7 @@ Para cada mail de `leer`:
          asociación y no causa, dónde la muestra queda chica;
        - qué datos faltan; si no sabés quién los tiene en Tienda Inglesa,
          pedile a Emilia que te diga quién puede exportarlos (vos les escribís
-         solo a quienes están en tu lista: las `--permitidos` de tu rutina);
+         solo a quienes tienen acceso: `$PERMITIDOS`);
        - las preguntas tuyas que siguen sin respuesta (por ejemplo las que le
          hiciste en el mail del informe del mes y en «Lo que no sé todavía»):
          recordáselas, porque cambian los números. Para que estén en tu
@@ -252,17 +269,28 @@ Para cada mail de `leer`:
        del PR #227): contalo como «armado, falta que Ivan lo publique», no
        como hecho.
      - Con `--permitidos` y `--privado` como siempre: **va solo a quienes
-       tienen acceso** (tu lista), aunque Ivan haya copiado a más gente.
-       Decí en el mail a quién se sacó por confidencialidad («<nombre> no
-       está en la lista de Clientes VIP: si Ivan quiere sumarla, la agrega
-       él»). Quién está en tu lista lo dicen las `--permitidos` de tu
-       rutina, no este skill. Es la misma regla que en `correo-del-equipo`,
-       «Lo privado».
+       tienen acceso** (`$PERMITIDOS`), aunque Ivan haya copiado a más
+       gente. Decí en el mail a quién se sacó por confidencialidad
+       («<nombre> no tiene acceso a Clientes VIP: si Ivan quiere sumarla, le
+       da el permiso en Administración»). Es la misma regla que en
+       `correo-del-equipo`, «Lo privado».
      - **Si también está la casilla del Escuadrón:** la rutina del
        Escuadrón no ve nada de un hilo en el que está tu casilla (lo marca y
        te lo deja), diga o no VIP. **Lo contestás vos**, siempre, también si
        no es privado (por ejemplo, los precios). Aunque encuentres un mail
        `mandado` del Escuadrón más nuevo, contestá igual.
+     - **Si llegó solo a la casilla del Escuadrón** (`llego_a_otra_casilla`:
+       Ivan copió al Escuadrón y no a vos): es de Clientes VIP, así que lo
+       contestás vos, con `responder` como siempre. La rutina del Escuadrón
+       no lo contesta: te lo deja. Tu respuesta sale con tu «responder a»:
+       lo que contesten después te llega a vos.
+     - **Si además pide algo que no es de Clientes VIP** (por ejemplo, el
+       resumen de otro hilo): contestalo también vos, en la misma respuesta,
+       sin mezclar datos de VIP en esa parte (buscá ese hilo con `buscar`
+       como cualquiera del equipo). La respuesta va solo a quienes tienen
+       acceso: si alguien del hilo que quedó afuera necesita esa parte, decí
+       que se la pida al Escuadrón en un mail aparte (nuevo, no como
+       respuesta a este), sin nombrar VIP.
      - Lo que contesten después en el hilo te llega a vos (el «responder a»
        de tu mail es tu casilla): seguí la conversación como siempre.
    - **La respuesta a un plan** (`pedido_citado` trae el número): el punto 4
@@ -274,7 +302,7 @@ Para cada mail de `leer`:
    - Verificalo con los datos (bajalos si hace falta) o con una búsqueda.
 4. **Contestá con criterio**, a todos los del hilo que tengan acceso:
    `CORREO_RESPONDER_A=<tu casilla> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C responder
-   --a <id> --cuerpo $S/respuesta.md --nombre Valentina --permitidos <...>
+   --a <id> --cuerpo $S/respuesta.md --nombre Valentina --permitidos "$PERMITIDOS"
    --procesados $S/procesados.txt --privado` (`--privado` siempre, como el
    mail del informe).
    - Si tiene razón: «es verdad, lo corroboré: …» y qué cambia.
@@ -296,9 +324,9 @@ Para cada mail de `leer`:
      pedido; si los dos son respuestas, el del mail más reciente. En el otro,
      una sola línea: «Te contesté en el hilo "<asunto>"». Las dos respuestas,
      con `--permitidos` y `--privado` como siempre. Así nadie queda esperando.
-     Si uno de los dos llegó solo a otra casilla (la del Escuadrón), ese lo
-     contesta la rutina de esa casilla: el script no te deja contestar un
-     mail que no llegó a la tuya.
+     Si uno de los dos llegó solo a la casilla del Escuadrón y es de
+     Clientes VIP, también es tuyo (`llego_a_otra_casilla`); si no es de
+     Clientes VIP, lo contesta el Escuadrón (no te llega).
 5. **La memoria al día:** lo nuevo, con `anotar`; lo que dejó de valer, con
    `retirar` (y la nota nueva).
 6. Al terminar, `python3 $V guardar-procesados $S/procesados.txt`: así la
@@ -315,8 +343,8 @@ Para cada mail de `leer`:
 - Si alguien sin acceso aparece en un hilo, `--permitidos` lo deja afuera de
   la respuesta. Decí en el mail que se lo sacó por confidencialidad. También
   en el resumen de un hilo al que Ivan sumó al equipo: va solo a quienes
-  tienen acceso; si Ivan quiere sumar a alguien, lo agrega él a tu lista
-  (las `--permitidos` de tu rutina: la lista vive ahí, no en este skill).
+  tienen acceso; si Ivan quiere sumar a alguien, le da el permiso de ver
+  Clientes VIP en Administración (`quienes` lo trae desde ese momento).
 - `--privado` (siempre) pone al pie «🔒 Clientes VIP · confidencial, solo
   para quienes tienen acceso»: así, lo que te contesten se reconoce como
   privado en las demás rutinas aunque no diga VIP.

@@ -116,8 +116,9 @@ persona, tampoco.
 ## Lo privado (Clientes VIP)
 
 Clientes VIP es confidencial: lo habla **solo Valentina**, desde su rutina de
-Clientes VIP y su casilla, y solo con quienes tienen acceso (`--permitidos`,
-la lista de su rutina). También cuando suman al equipo a un hilo o piden un
+Clientes VIP, y solo con quienes tienen acceso (`--permitidos`: quienes
+tienen hoy el permiso de ver Clientes VIP en la plataforma, que da `vip_api.py
+quienes`, más Ivan). También cuando suman al equipo a un hilo o piden un
 resumen. Un mail es `privado` si tiene «VIP» en el asunto o nombra VIP en el
 texto («Clientes VIP», el link `/clientes-vip`), también en lo citado. Lo que
 se manda con `--privado` lleva al pie «🔒 Clientes VIP · confidencial, solo
@@ -143,7 +144,11 @@ pongas en otra rutina**):
 - `responder` no contesta un mail privado a todo el hilo: pide
   `--solo-remitente`. Si en el hilo está otra casilla del equipo, tampoco
   con `--permitidos`: lo contesta Valentina desde la suya;
-- ninguna rutina contesta un mail que no llegó a su casilla.
+- ninguna rutina contesta un mail que no llegó a su casilla, salvo la de
+  Valentina con lo de Clientes VIP: lee y contesta lo de VIP que alguien de
+  Tienda le escribió a cualquier casilla del equipo (`leer
+  --con-lo-privado-del-equipo`; Ivan, 21/12/2026: «Valentina es parte del
+  Escuadrón: si copio al Escuadrón, debería contestar»).
 
 Con un mail `privado`, esto va **antes de cualquier otro paso** (*Cuando
 alguien responde* y *Cuando te suman a un hilo*):
@@ -163,19 +168,21 @@ alguien responde* y *Cuando te suman a un hilo*):
      --privado`;
    - cualquier otra cosa (una pregunta, un pedido de cambio, un resumen,
      también si es un pedido mixto o nombra Clientes VIP al pasar): no la
-     contestes vos ni la anotes, ni la parte que no es de VIP. Una sola
-     línea, sin ningún dato, con `--solo-remitente --privado`: «Este hilo
-     nombra Clientes VIP: eso lo cuenta Valentina, si copiás su casilla acá.
-     Lo otro pedímelo en un mail aparte (nuevo, no como respuesta a este),
-     sin nombrar VIP, y te lo resumo».
+     contestes vos ni la anotes, ni la parte que no es de VIP. Marcalo y
+     seguí: lo lee y lo contesta **Valentina** en su próxima vuelta de
+     Clientes VIP (9 y 15 h, días hábiles), que mira también lo de VIP que
+     llega a la casilla del Escuadrón, y contesta a todos los del hilo que
+     tienen acceso (también la parte que no es de VIP). No mandes ninguna
+     línea: la respuesta es la de ella.
 3. **Nada de un mail privado va** a `cuaderno/pedidos/por-anotar.md`, al
    cuaderno, al cerebro común ni a la pizarra, salvo lo que anota Valentina,
    sin datos de clientes (skill `clientes-vip-analisis`), y la línea de una
    respuesta a un plan (punto 4), que no lleva nada del mail.
 
-**El resumen de un hilo de Clientes VIP va solo a quienes tienen acceso** (la
-lista de la rutina de Valentina) y dice a quién se sacó por
-confidencialidad. Si Ivan quiere sumar a alguien, lo agrega él a esa lista.
+**El resumen de un hilo de Clientes VIP va solo a quienes tienen acceso** (los
+que tienen hoy el permiso de ver Clientes VIP: `vip_api.py quienes`) y dice a
+quién se sacó por confidencialidad. Para sumar a alguien, Ivan le da el
+permiso en Administración y desde ese momento Valentina le contesta.
 
 ## Contestar
 

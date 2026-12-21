@@ -21,6 +21,7 @@
   GET  /clientes-vip/detalle               — qué detalle hay (por carga y tabla)
   GET  /clientes-vip/detalle/{carga}/{tabla} — bajarlo (gzip)
   POST /clientes-vip/valentina/clientes    — lo que Valentina predice de cada cliente (tandas)
+  GET  /clientes-vip/quienes               — los mails de quienes ven Clientes VIP (a ellos contesta Valentina)
 
 Ver app/services/clientes_vip.py. Ver: `clientes_vip.view`. Cargar, publicar
 y escribir la memoria: `clientes_vip.cargar` (y ver). Valentina (la
@@ -201,6 +202,14 @@ async def cliente(id_cliente: int, request: Request, db: AsyncSession = Depends(
             for m in meses
         ],
     }
+
+
+@router.get("/quienes")
+async def quienes(db: AsyncSession = Depends(get_db), usuario: User = Depends(puede_cargar)):
+    """Los mails de quienes hoy ven Clientes VIP: a ellos (y a nadie más del hilo) les contesta Valentina (21/12/2026:
+    su lista estaba escrita a mano y quedaba afuera gente con acceso). Solo para quien carga (la cuenta de
+    Valentina): es una lista de personas, no de clientes."""
+    return {"correos": await vip.quienes_ven(db, usuario.email)}
 
 
 @router.get("/informes")

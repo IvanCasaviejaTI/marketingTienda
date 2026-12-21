@@ -539,7 +539,28 @@ def _lista_sin_copia(m: dict) -> bool:
     return not to or _llego_al_equipo(to)
 
 
-def leer(procesados: str, dias: int, pausa_s: float = 0.6) -> list[dict]:
+def _de_un_dominio(remitente: str) -> bool:
+    """¿Lo mandó alguien de CORREO_DOMINIOS (Tienda Inglesa)? Por la dirección, sin verificar todavía. Pura."""
+    return _direccion(remitente or "").rsplit("@", 1)[-1] in DOMINIOS
+
+
+def _de_lo_privado_del_equipo(d: dict) -> bool:
+    """En la rutina de Valentina (VE_PRIVADO): un mail de Clientes VIP (privado) que llegó a otra casilla del equipo,
+    de alguien de confianza. Lo contesta ella, aunque no le hayan escrito a su casilla: es parte del Escuadrón
+    (Ivan, 21/12/2026, cuando sumó al Escuadrón a un hilo de Clientes VIP: «si copio al escuadrón debería de contestar»).
+    Fuera de su rutina, siempre False. `d` como lo devuelve detalle. Pura."""
+    if not VE_PRIVADO or not d.get("privado") or not d.get("de_confianza"):
+        return False
+    return _llego_al_equipo(_como_lista(d.get("recibido_en")) + _como_lista(d.get("para")) + _como_lista(d.get("cc")))
+
+
+def leer(procesados: str, dias: int, pausa_s: float = 0.6, del_equipo: bool = False) -> list[dict]:
+    """Los mails nuevos que llegaron a la casilla de esta rutina (en «para» o en copia). Con `del_equipo`
+    (--con-lo-privado-del-equipo, solo en la rutina de Valentina: VE_PRIVADO), también los de Clientes VIP que
+    llegaron a otra casilla del equipo (_de_lo_privado_del_equipo), con "llego_a_otra_casilla": true."""
+    if del_equipo and not VE_PRIVADO:
+        raise SystemExit("--con-lo-privado-del-equipo es solo para la rutina de Valentina de Clientes VIP "
+                         "(CORREO_VE_PRIVADO=1).")
     desde = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=dias)
     ya = _procesados(procesados)
     nuevos = []
@@ -557,17 +578,24 @@ def leer(procesados: str, dias: int, pausa_s: float = 0.6) -> list[dict]:
         llego = _como_lista(m.get("to")) + _como_lista(m.get("cc")) + _como_lista(m.get("received_for"))
         if AGENTES_RESPONDER_A.lower() in [_direccion(x) or x.strip().lower() for x in llego]:
             nuevos.append(detalle(m["id"]))
-        elif _lista_sin_copia(m) and _ID_DE_MAIL.fullmatch(str(m.get("id") or "")):
-            # Si la lista no dice quién iba en copia, se mira el mail entero (con sus cabeceras): si no, el mail en
-            # el que Ivan copió la casilla no aparecería nunca, sin ningún aviso (revisión del 21/12/2026).
+            continue
+        # Si la lista no dice quién iba en copia, se mira el mail entero (con sus cabeceras): si no, el mail en el que
+        # Ivan copió la casilla no aparecería nunca, sin ningún aviso (revisión del 21/12/2026). En la rutina de
+        # Valentina, con del_equipo, también lo que alguien de Tienda le escribió a otra casilla del equipo, por si es
+        # de Clientes VIP.
+        mirar = _lista_sin_copia(m) or (del_equipo and _llego_al_equipo(llego) and _de_un_dominio(m.get("from")))
+        if mirar and _ID_DE_MAIL.fullmatch(str(m.get("id") or "")):
             time.sleep(pausa_s)  # Resend deja 2 pedidos por segundo
             abiertos += 1
             d = detalle(m["id"])
             if _llego_a_mi_casilla(d):
                 nuevos.append(d)
+            elif del_equipo and _de_lo_privado_del_equipo(d):
+                d["llego_a_otra_casilla"] = True
+                nuevos.append(d)
     if abiertos:
-        print(f"(La lista de Resend no dice quién iba en copia: abrí {abiertos} mails de otras casillas del equipo "
-              "para ver si te copiaron.)", file=sys.stderr)
+        print(f"(Abrí {abiertos} mails de otras casillas del equipo para ver si te copiaron"
+              + (" o si son de Clientes VIP.)" if del_equipo else ".)"), file=sys.stderr)
     return sorted(nuevos, key=lambda x: x["fecha"] or "")
 
 
@@ -754,7 +782,8 @@ def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str
     Las cabeceras siguen el hilo, aunque los programas de correo lo muestren como una conversación aparte.
     Contestarle a un plan no es mandar otro: el acuse va con «Re: Pedido #N · …», sin «Plan del»."""
     m = detalle(id_)
-    if not _llego_a_mi_casilla(m):
+    # Uno de Clientes VIP que llegó a otra casilla del equipo lo contesta Valentina (_de_lo_privado_del_equipo).
+    if not _llego_a_mi_casilla(m) and not _de_lo_privado_del_equipo(m):
         raise SystemExit("Ese mail no llegó a tu casilla (CORREO_RESPONDER_A): lo contesta la rutina de la casilla "
                          "a la que llegó. No se mandó.")
     if (m.get("privado") or es_privado(m.get("asunto") or "")) and not solo_remitente:
@@ -806,7 +835,7 @@ def ver(id_: str) -> dict:
     if not _ID_DE_MAIL.fullmatch(id_ or ""):
         raise SystemExit("El id del mail son letras, números y guiones.")
     d = detalle(id_)
-    if not _llego_a_mi_casilla(d):
+    if not _llego_a_mi_casilla(d) and not _de_lo_privado_del_equipo(d):
         raise SystemExit("Ese mail no llegó a tu casilla (CORREO_RESPONDER_A): no se muestra.")
     return d
 
@@ -1244,6 +1273,9 @@ def main() -> None:
     l = sub.add_parser("leer")
     l.add_argument("--procesados", default="procesados.txt")
     l.add_argument("--dias", type=int, default=14)
+    l.add_argument("--con-lo-privado-del-equipo", action="store_true",
+                   help="solo la rutina de Valentina (CORREO_VE_PRIVADO=1): también lo de Clientes VIP que alguien de "
+                   "Tienda le escribió a otra casilla del equipo (viene con llego_a_otra_casilla)")
     r = sub.add_parser("responder")
     r.add_argument("--a", required=True, help="id del mail recibido")
     r.add_argument("--cuerpo", required=True)
@@ -1278,7 +1310,8 @@ def main() -> None:
                      nombre=a.nombre, adjuntos=a.adjunto, permitidos=_permitidos(a.permitidos),
                      archivar=not a.privado, privado=a.privado))
     elif a.cmd == "leer":
-        json.dump(leer(a.procesados, a.dias), sys.stdout, ensure_ascii=False, indent=1)
+        json.dump(leer(a.procesados, a.dias, del_equipo=a.con_lo_privado_del_equipo), sys.stdout, ensure_ascii=False,
+                  indent=1)
         print()
     elif a.cmd == "responder":
         print(responder(a.a, Path(a.cuerpo).read_text(encoding="utf-8"), a.nombre, _permitidos(a.permitidos),
