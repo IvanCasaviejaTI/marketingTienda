@@ -1,6 +1,6 @@
 ---
 name: correo-del-equipo
-description: El correo del Equipo nocturno de Core Tienda — mandar el informe de cada noche, leer las respuestas y contestar en el mismo hilo a todos los que estén en copia, por la API de Resend (sin GitHub). Usalo para mandar un mail del equipo, para revisar si alguien escribió y para contestarle (contesta quien habló, consultando antes al compañero que sabe), para ponerse al tanto cuando suman al equipo a un hilo que ya venía (lo citado y buscar mails por asunto, para mandar un resumen de lo hecho y lo que falta; lo de Clientes VIP lo contesta solo Valentina), y para mover el trabajo de una noche cuando Ivan responde una palabra clave: A PRUEBAS (al entorno de pruebas), A PRODUCCIÓN (publicar) o NO (descartar).
+description: El correo del Equipo nocturno de Core Tienda — mandar el informe de cada noche, leer las respuestas y contestar en el mismo hilo a todos los que estén en copia, sin GitHub (lo que llega se lee por la API de Resend; lo que sale lo manda la plataforma con la cuenta de Gmail del Escuadrón). Usalo para mandar un mail del equipo, para revisar si alguien escribió y para contestarle (contesta quien habló, consultando antes al compañero que sabe), para ponerse al tanto cuando suman al equipo a un hilo que ya venía (lo citado y buscar mails por asunto, para mandar un resumen de lo hecho y lo que falta; lo de Clientes VIP lo contesta solo Valentina), y para mover el trabajo de una noche cuando Ivan responde una palabra clave: A PRUEBAS (al entorno de pruebas), A PRODUCCIÓN (publicar) o NO (descartar).
 ---
 
 # El correo del equipo
@@ -11,13 +11,20 @@ equipo». El equipo habla por mail como cualquier compañero: manda el informe,
 lee lo que le contestan y responde **en el mismo hilo, a todos los que estén
 en copia**.
 
-- Sale de **`agentes.tienda@tenovastudio.com`**, con el nombre de quien
-  escribe: «Clara · Escuadrón Lechuza».
+- **Sale por la plataforma** (desde el 21/12/2026), con la cuenta de Gmail
+  del Escuadrón y el nombre de quien escribe: «Clara · Escuadrón Lechuza».
+  La rutina no manda directo: le pasa el mail al buzón de salida de la
+  plataforma (`POST /escuadron/correo/enviar`, con `CORREO_ENVIO=plataforma`
+  en las instrucciones de la rutina) y la plataforma lo manda por SMTP desde
+  Render. La contraseña de Gmail vive solo en Render: no la busques ni la
+  pidas. Antes salía de una casilla de `tenovastudio.com`: ese dominio venció
+  y quedó suspendido el 21/12/2026, y de ahí ya no sale nada.
 - Las respuestas van a una dirección de recepción de Resend (el «responder
-  a» de cada mail) que se lee por su API. Está en las instrucciones de la
-  rutina: exportala como `CORREO_RESPONDER_A` antes de usar el script. La
-  nube no puede usar IMAP ni SMTP, pero sí `api.resend.com`, y la clave la
-  pone sola la red del entorno: no la busques ni la pidas.
+  a» de cada mail) que se lee por su API: Resend queda solo para recibir.
+  Está en las instrucciones de la rutina: exportala como `CORREO_RESPONDER_A`
+  antes de usar el script. La nube no puede usar IMAP ni SMTP, pero sí
+  `api.resend.com`, y la clave la pone sola la red del entorno: no la
+  busques ni la pidas.
 - Todo con `scripts/correo.py` (solo Python, sin instalar nada).
 
 ## Las direcciones no van al repo
@@ -37,7 +44,7 @@ python3 $C enviar --para <dirección>[,<otra>] [--cc <dirección>,...] \
 
 El cuerpo es Markdown (títulos `###`, listas, **negrita**, imágenes y links):
 sale como un mail lindo para el celular, con un pie que invita a responder a
-todos. Devuelve el id del mail en Resend.
+todos. Devuelve el id del mail.
 
 **Ivan va siempre en copia** (01/12/2026: «el escuadrón lechuza debería de
 copiarme a mí automáticamente con las cosas»): `enviar` y `responder` lo
@@ -67,7 +74,9 @@ dirección**. En la oficina la ve solo el equipo de Tienda Inglesa.
 - Los mails de antes: `python3 $C archivar-historial --dias 30` sube la copia
   de los que salieron de la casilla del equipo en esos días (salvo los de
   Clientes VIP). Necesita una clave de Resend que deje listar los mails
-  mandados; si no deja, lo dice y sale con error, sin tocar nada.
+  mandados; si no deja, lo dice y sale con error, sin tocar nada. Resend
+  tiene solo los que salieron por ahí, hasta el 21/12/2026: los que manda
+  la plataforma con Gmail no están en esa lista.
 
 ## Leer
 
@@ -310,7 +319,7 @@ Sin cambios esa noche, el pie es: `Si querés pedirnos algo, respondé este
 mail.`
 
 Después de mandarlo, anotalo en `$S/cuaderno/cuaderno/correo/informes.tsv`
-(una línea: fecha, id de Resend, número de PR o `-`, rama, asunto) y subí el
+(una línea: fecha, id del mail, número de PR o `-`, rama, asunto) y subí el
 cuaderno.
 
 ## Cuando alguien responde

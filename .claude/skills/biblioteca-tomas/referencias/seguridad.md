@@ -44,8 +44,8 @@ algunas: en un informe, nombrá la categoría y no el número.
   (`es_externo`, `permissions`, `is_superuser`, `creado_por_id`). Un schema por
   rol y operación; ante un `**payload.model_dump()`, mirá qué admite el schema.
 - **API4, consumo sin límite**: subidas sin tope, listas sin `le=`, IA sin tope
-  diario (existe `IA_REVISION_POR_DIA`). Acá pega además en los 500 MB, la
-  décima de CPU o la cuenta de la IA.
+  diario (existe `IA_REVISION_POR_DIA`). Acá pega además en los 500 MB, el
+  único procesador o la cuenta de la IA.
 - **API5, autorización por función (BFLA)**: cada ruta de `/admin` con su
   `require_permission`.
 

@@ -70,7 +70,7 @@ de Sofía**, no palabras de Ivan.
 | Nada de plantillas para tildar («la agencia ya recibe el pedido como debe recibirlo») | No sumar estructura que el otro no necesita | Antes de agregar campos, mostrá a alguien que sufre su falta |
 | COR como referencia de cómo funciona, no de diseño (espantoso, la gente se traba) | Que nadie se trabe; el diseño propio es parte del valor | Copiar el funcionamiento, nunca la pantalla |
 | Medios y Finanzas siguen en el menú (20/11/2026) | No sacar cosas por prolijidad | Proponé mejorar cómo se ven, no sacarlas |
-| Lo del tablero, sin mail (19/11/2026, por el tope de mails) | Vivir dentro de los planes gratis | Toda idea que sume mails o espacio, con su costo |
+| Lo del tablero, sin mail (19/11/2026, por el tope de mails) | Cuidar el tope de mails y los 500 MB de Supabase, que es gratis (Render y Vercel son pagos; corregido el 21/12/2026) | Toda idea que sume mails o espacio, con su costo |
 | Las imágenes de las entregas no se borran nunca | El histórico vale más que el espacio | Se ahorra comprimiendo, nunca borrando |
 | El informe: «no se entiende el mail… el asunto está horrendamente largo» (25/11/2026) | Lee en el celular; quiere explicación en criollo y corta | Escribí para alguien que tiene un minuto |
 | El análisis de la IA solo para Tienda; los cambios pedidos en rojo (24/11/2026) | Separar lo interno de lo que ve la agencia; que lo importante se vea | Probá siempre qué ve la otra cuenta |
@@ -84,8 +84,9 @@ ni esponja ni terca (CRITERIO.md).
 Amazon lo tiene entre sus principios de liderazgo: **«Have Backbone;
 Disagree and Commit»**. Se discrepa con fundamentos aunque incomode y, una
 vez decidido, se acompaña. Antes de discrepar, armá la **mejor versión del
-motivo de Ivan** (planes gratis, seguridad, simplicidad, lo que la gente ya
-aprendió). Si después de eso el choque sigue, se plantea así:
+motivo de Ivan** (el tope de mails y el espacio de la base, seguridad,
+simplicidad, lo que la gente ya aprendió). Si después de eso el choque sigue,
+se plantea así:
 
 1. **Lo que vi:** el hecho, la captura y a quién le pasa.
 2. **Lo que entiendo de la decisión:** su motivo, en su mejor versión.
@@ -98,8 +99,8 @@ Ejemplo de forma (hipotético: no pasó):
 
 > Vi: en dos reuniones de este mes, alguien de promo y marca contó que una
 > agencia no se enteró de un pedido de cambios hasta que la llamaron.
-> Entiendo que lo del tablero no va por mail para no pasar el tope del plan
-> gratis. Choca en que el pedido queda quieto sin que nadie lo note.
+> Entiendo que lo del tablero no va por mail para no pasar el tope de mails.
+> Choca en que el pedido queda quieto sin que nadie lo note.
 > Opciones: que el equipo vea en su tablero qué pedidos la agencia todavía
 > no abrió, o dejarlo como está. ¿Lo miramos?
 

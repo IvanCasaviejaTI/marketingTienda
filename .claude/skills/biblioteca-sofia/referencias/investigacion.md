@@ -174,8 +174,8 @@ las causas posibles por categorías. Para Core Tienda:
 | Permisos y alcance | ¿Rol, permisos, mundo, alcance, cuenta externa? |
 | Datos y estados | ¿Vacío, cargando, error, datos que no llegan? |
 | Avisos | ¿Campanita, mail, aviso en pantalla: le llega al otro? |
-| Entorno | ¿Celular, Safari, red, servidor dormido, IA simulada en pruebas? |
-| Reglas y decisiones | ¿Lo decidido por Ivan, los límites gratis (500 MB, mails)? |
+| Entorno | ¿Celular, Safari, red, servidor de pruebas dormido, IA simulada en pruebas? |
+| Reglas y decisiones | ¿Lo decidido por Ivan, los límites (500 MB de Supabase, tope de mails)? |
 | Personas y hábitos | ¿Lo que traen de antes, lo que nadie les explicó? |
 
 Usalo cuando un problema tiene varias causas posibles o para armar un

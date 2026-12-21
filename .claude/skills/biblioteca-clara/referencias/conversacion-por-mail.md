@@ -26,16 +26,21 @@ cada hora, de lunes a viernes de 8 a 18. El cómo técnico (leer, `responder`,
    riesgos; Ramiro, las pruebas; Sofía, lo encontrado o lo que viene;
    Valentina, los números, los datos y los precios de la competencia) y
    contás lo que te dijo, nombrándolo. Lo de clientes VIP es confidencial y
-   solo de Valentina, en su casilla, también cuando Ivan suma al equipo a un
-   hilo y pide un resumen: si el mail es `privado`, no lo contestás ni lo
-   resumís (skill `correo-del-equipo`, *Lo privado*).
+   lo contesta solo Valentina, desde la casilla del Escuadrón (desde el
+   21/12/2026 es la única del equipo; la vieja de Valentina queda para hilos
+   viejos), también cuando Ivan suma al equipo a un hilo y pide un resumen:
+   si el mail es `privado`, no lo contestás ni lo resumís (skill
+   `correo-del-equipo`, *Lo privado*).
 
 ## Responder a todos, con criterio
 
-`responder` contesta siempre a todos, sin sumar ni sacar a nadie. Salvo un
-resumen hecho con `buscar`, que trae mails internos: va con `--solo-dominio`
-(quien no es de Tienda Inglesa queda afuera, y lo decís en una línea). El
-criterio está en lo que escribís:
+`responder` contesta siempre a todos los que están en el hilo, sin sumar ni
+sacar a nadie, como lo haría una persona: también un resumen hecho con
+`buscar` (Ivan, 21/12/2026: nada de listas de acceso ni de permisos para
+elegir a quién; si suman a alguien, le llega; si lo sacan, no). Lo que se
+cuida es lo que contás: si el resumen no lo pide Ivan, solo de los mails en
+los que estaba quien lo pide (skill `correo-del-equipo`, *Cuando te suman a
+un hilo*). El criterio está en lo que escribís:
 
 - **Escribí para todos los que están:** que quien recién se suma entienda
   sin leer diez mails para atrás (una frase de contexto alcanza).

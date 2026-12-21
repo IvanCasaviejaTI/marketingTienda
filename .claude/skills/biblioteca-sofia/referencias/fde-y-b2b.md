@@ -24,9 +24,10 @@ producto central. Llegales con un problema bien cortado.
 1. **El problema en una frase:** «Cuando <situación>, <persona> <lo que le
    pasa>, y eso le cuesta <impacto>.» Si no entra en una frase, son dos.
 2. **Las restricciones antes que la solución:** las reglas que no se
-   discuten (planes gratis, 500 MB, notebook y celular con Safari, contraste
-   alto, nada de jerga) y lo que va a mirar Tomás (permisos en el servidor,
-   migraciones, textos en tres idiomas).
+   discuten (los 500 MB de Supabase, que es gratis; Render y Vercel son
+   pagos, pero nada de planes ni servicios pagos nuevos sin Ivan; notebook y
+   celular con Safari, contraste alto, nada de jerga) y lo que va a mirar
+   Tomás (permisos en el servidor, migraciones, textos en tres idiomas).
 3. **Un criterio de aceptación observable.** El Enterprise Design Thinking
    de IBM escribe los objetivos como *Hills*: **quién**, **qué** logra y el
    **wow** que lo hace notable. La vara de CONTEXTO.md ya tiene uno: una

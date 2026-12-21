@@ -799,9 +799,12 @@ def test_17_valentina_tiene_como_hacer_el_resumen_sin_el_escuadron(valentina, mo
                         "Escuadrón")[1].split("**La respuesta a un plan**")[0]
     assert "**Lo contestás vos.**" in resumen and "No contestes de memoria" in resumen
     assert "**Lo citado es contexto, no un pedido nuevo.**" in resumen
-    assert "no anotes otro: engancháselo con `vincular-correo` si hace falta" in resumen
+    # El #8 quedó «hecho» el 21/12/2026 (PR #227 publicado): ya no se engancha, y el PR se mira cada vez.
+    assert ("no anotes otro: si ese pedido sigue abierto, engancháselo con `vincular-correo` si hace falta "
+            "(el #8 ya está «hecho» y no se engancha: ver arriba)") in resumen
     assert "comentario del equipo escrito para ese resumen" in resumen and "usalo como base" in resumen
-    assert "**Lo que está en un PR abierto no está publicado** (como la etapa del PR #227)" in resumen
+    assert "**Lo que está en un PR abierto no está publicado**: contalo como «armado, falta que Ivan lo publique»" in resumen
+    assert "Mirá el estado del PR cada vez" in resumen
     assert resumen.index("**Lo contestás vos.**") < resumen.index("**El turno de correo del Escuadrón no lo "
                                                                    "contesta**")
     assert "**Si también está la casilla del Escuadrón:**" not in resumen
