@@ -27,7 +27,13 @@ Segunda revisión (21/12/2026), un caso por hallazgo:
     y en el skill, quién puede pedir un resumen;
 17. el skill de Valentina dice cómo hacer el resumen esté o no la casilla del Escuadrón;
 18. la lista de Clientes VIP vive en la rutina, no en el skill;
-19. un pedido mixto (o una mención de VIP al pasar) se contesta con una línea que dice qué hacer.
+19. un pedido mixto (o una mención de VIP al pasar) en la casilla del Escuadrón lo contesta Valentina.
+
+Valentina es parte del Escuadrón (Ivan, 21/12/2026: «si copio al Escuadrón, debería contestar»):
+
+20. con --con-lo-privado-del-equipo, Valentina lee lo de Clientes VIP que llegó a la casilla del Escuadrón (de
+    alguien de confianza), y nada más de esa casilla; sin la variable de su rutina, el modificador no vale;
+21. lo contesta ella, solo a quienes tienen acceso, con su «responder a»; el Escuadrón no.
 
 Datos inventados (casillas de prueba, montos y números de cliente falsos). Sin red: se reemplaza Resend."""
 import datetime as dt
@@ -407,9 +413,10 @@ def test_9_despues_del_resumen_la_conversacion_sigue_con_valentina(monkeypatch):
 def test_10_el_resumen_de_un_hilo_vip_va_solo_a_quienes_tienen_acceso_en_los_dos_skills():
     escuadron, vip = _texto(SKILL), _texto(SKILL_VIP)
     assert "El resumen de un hilo de Clientes VIP va solo a quienes tienen acceso" in escuadron
-    assert "va solo a quienes tienen acceso** (tu lista), aunque Ivan haya copiado a más gente" in vip
+    assert "va solo a quienes tienen acceso** (`$PERMITIDOS`), aunque Ivan haya copiado a más gente" in vip
     for skill in (escuadron, vip):
-        assert "lo agrega él" in skill and "a quién se sacó por confidencialidad" in skill
+        assert "le da el permiso" in skill and "a quién se sacó por confidencialidad" in skill
+        assert "lo agrega él" not in skill
     # Valentina contesta lo privado aunque haya un mail del Escuadrón más nuevo (el Escuadrón no lo contesta).
     assert "Aunque encuentres un mail `mandado` del Escuadrón más nuevo, contestá igual" in vip
     assert "CORREO_VE_PRIVADO=1 python3 $C leer" in vip and "CORREO_VE_PRIVADO=1 python3 $C buscar" in vip
@@ -476,7 +483,7 @@ def test_12_si_la_lista_no_trae_cc_leer_abre_el_mail_para_ver_si_copiaron_la_cas
     _, pedidos = _resend(escuadron, monkeypatch, {"/emails/receiving?limit=100": {"data": lista}}, detalles)
     assert [m["id"] for m in escuadron.leer("no-existe.txt", 14)] == ["f3", "f1"]  # del más viejo al más nuevo
     assert "/emails/receiving/f2" in pedidos and "/emails/receiving/f4" not in pedidos
-    assert "abrí 2 mails de otras casillas" in capsys.readouterr().err
+    assert "Abrí 2 mails de otras casillas del equipo para ver si te copiaron.)" in capsys.readouterr().err
     # Si la lista sí dice quién iba en copia (aunque sea vacío), no se abre nada de más.
     for m in lista:
         m["cc"] = None
@@ -797,13 +804,16 @@ def test_17_valentina_tiene_como_hacer_el_resumen_sin_el_escuadron(valentina, mo
     assert resumen.index("**Lo contestás vos.**") < resumen.index("**Si también está la casilla del Escuadrón:**")
 
 
-# --- 18. La lista de Clientes VIP vive en la rutina --------------------------------------------------------
+# --- 18. La lista de Clientes VIP sale de la plataforma, no del skill ---------------------------------------
 
 def test_18_el_skill_no_escribe_la_lista_a_mano():
     vip = _texto(SKILL_VIP)
     assert "solo a Ivan y a Emilia" not in vip and "Carolina" not in vip and "Delfina" not in vip
-    assert vip.count("las `--permitidos` de tu rutina") >= 3
-    assert "(«<nombre> no está en la lista de Clientes VIP: si Ivan quiere sumarla, la agrega él»)" in vip
+    assert "las `--permitidos` de tu rutina" not in vip and vip.count("`$PERMITIDOS`") >= 4
+    assert "`PERMITIDOS=$(python3 $V quienes)`" in vip and '--permitidos "$PERMITIDOS"' in vip
+    assert ("(«<nombre> no tiene acceso a Clientes VIP: si Ivan quiere sumarla, le da el permiso en "
+            "Administración»)") in vip
+    assert "Si `quienes` falla, usá la lista de respaldo de tu rutina" in vip
 
 
 @pytest.mark.parametrize("lista, copia", [
@@ -824,15 +834,16 @@ def test_18_el_resumen_va_a_la_lista_de_la_rutina(valentina, monkeypatch, lista,
     assert valentina.PIE_PRIVADO in enviados[-1]["text"]
 
 
-# --- 19. Un pedido mixto se contesta con una línea que dice qué hacer --------------------------------------
+# --- 19. Un pedido mixto en la casilla del Escuadrón lo contesta Valentina -----------------------------------
 
-def test_19_un_pedido_mixto_se_contesta_con_una_linea_que_dice_que_hacer(monkeypatch):
-    skill = _texto(SKILL)
-    assert "respondé a un mail de ella y le llega" not in skill
-    linea = re.search(r"«(Este hilo nombra Clientes VIP:[^»]+)»", skill).group(1)
-    assert "si copiás su casilla acá" in linea and "en un mail aparte" in linea and "sin nombrar VIP" in linea
+def test_19_un_pedido_mixto_en_la_casilla_del_escuadron_lo_contesta_valentina(monkeypatch):
+    skill, vip = _texto(SKILL), _texto(SKILL_VIP)
+    assert "Este hilo nombra Clientes VIP" not in skill and "si copiás su casilla acá" not in skill
+    assert "lo lee y lo contesta **Valentina** en su próxima vuelta de Clientes VIP" in skill
+    assert "No mandes ninguna línea: la respuesta es la de ella." in skill
+    assert "**Si además pide algo que no es de Clientes VIP**" in vip and "sin nombrar VIP" in vip
     # El mail falso: Ivan, en un hilo de Cenefas (con alguien de afuera en copia), pide el resumen de un asunto de
-    # Clientes VIP y de uno del Convertidor.
+    # Clientes VIP y de uno del Convertidor. Solo copia al Escuadrón.
     asunto = "RE: Cenefas de enero"
     pedido = ('Chicos, ¿cómo están? Manden un resumen de estos correos: "Feedback plataforma Clientes VIP" y '
               '"Convertidor: error con el Excel"')
@@ -845,51 +856,122 @@ def test_19_un_pedido_mixto_se_contesta_con_una_linea_que_dice_que_hacer(monkeyp
     assert m["privado"] is True and m["otras_casillas"] == [] and "Convertidor" in m["texto_nuevo"]
     with pytest.raises(SystemExit, match="Clientes VIP"):
         escuadron.responder("rm1", "Resumen del Convertidor: …", "Bruno", solo_dominio=True)
-    escuadron.responder("rm1", linea, "Clara", solo_remitente=True, privado=True)
-    assert enviados[-1]["to"] == ["ivan@ejemplo.test"] and "cc" not in enviados[-1]
-    assert linea in enviados[-1]["text"] and escuadron.PIE_PRIVADO in enviados[-1]["text"]
-
-    # Ivan hace lo que dice la línea. (a) Copia la casilla de Valentina en el hilo: le llega a ella, y el Escuadrón
-    # no ve nada ni lo contesta.
-    rm2 = _recibido("rm2", "Ivan <ivan@ejemplo.test>", [ESCUADRON, VALENTINA], None, asunto, 0.02,
-                    "Valentina, ¿nos contás lo de «Feedback plataforma Clientes VIP»?\n\nEl lun, Clara · Escuadrón "
-                    "Lechuza <equipo@manda.test> escribió:\n> " + linea,
-                    {"to": "Ana <ana@ejemplo.test>", "cc": f"{ESCUADRON}, {VALENTINA}"})
+    assert enviados == []
+    # Valentina lo lee desde su rutina y lo contesta, solo a quienes tienen acceso (Ana y Pepe quedan afuera).
     valentina = _modulo(monkeypatch, VALENTINA, "1")
-    _resend(valentina, monkeypatch, {"/emails/receiving?limit=100": {"data": [rm2]}}, {"/emails/receiving/rm2": rm2})
-    (v,) = valentina.leer("no-existe.txt", 14)
-    assert v["id"] == "rm2" and "¿nos contás" in v["texto_nuevo"]
-    escuadron = _modulo(monkeypatch, ESCUADRON, None)
-    enviados, _ = _resend(escuadron, monkeypatch, {"/emails/receiving?limit=100": {"data": [rm2]}},
-                          {"/emails/receiving/rm2": rm2})
-    (e,) = escuadron.leer("no-existe.txt", 14)
-    assert e["privado"] is True and e["otras_casillas"] == [VALENTINA] and e["texto_nuevo"] == ""
-    with pytest.raises(SystemExit, match="otra casilla del equipo"):
-        escuadron.responder("rm2", "Resumen: …", "Clara", solo_dominio=True)
+    enviados, _ = _resend(valentina, monkeypatch, {"/emails/receiving?limit=100": {"data": [rm1]}},
+                          {"/emails/receiving/rm1": rm1})
+    (v,) = valentina.leer("no-existe.txt", 14, del_equipo=True)
+    assert v["id"] == "rm1" and v["llego_a_otra_casilla"] is True and "Convertidor" in v["texto_nuevo"]
+    valentina.responder("rm1", "El resumen de los dos hilos.", "Valentina",
+                        permitidos=["ivan@ejemplo.test", "emilia@ejemplo.test"], privado=True)
+    assert enviados[-1]["to"] == ["ivan@ejemplo.test"] and "cc" not in enviados[-1]
+    assert enviados[-1]["reply_to"] == [VALENTINA] and valentina.PIE_PRIVADO in enviados[-1]["text"]
 
-    # (b) Pide lo otro en un mail nuevo, sin nombrar VIP: el Escuadrón lo busca y lo resume.
-    rm3 = _recibido("rm3", "Ivan <ivan@ejemplo.test>", [ESCUADRON], None, "Resumen del Convertidor", 0.01,
-                    'Chicos, manden un resumen de "Convertidor: error con el Excel".',
-                    {"to": ESCUADRON, "cc": "Ana <ana@ejemplo.test>"})
-    rb = _recibido("rb", "Ivan <ivan@ejemplo.test>", [ESCUADRON], None, "Convertidor: error con el Excel", 2,
-                   "El convertidor tira error con el Excel de Disco.", {"to": ESCUADRON})
-    listas = {
-        "/emails/receiving?limit=100": {"has_more": False, "data": [rm3, rb]},
-        "/emails?limit=100": {"has_more": False, "data": [
-            {"id": "sb", "from": "Bruno · Escuadrón Lechuza <equipo@manda.test>",
-             "subject": "Re: Convertidor: error con el Excel", "created_at": hace(1.5)}]},
-    }
-    detalles = {"/emails/receiving/rm3": rm3, "/emails/receiving/rb": rb,
-                "/emails/sb": {"id": "sb", "from": "Bruno · Escuadrón Lechuza <equipo@manda.test>",
-                               "to": ["ivan@ejemplo.test"], "reply_to": [ESCUADRON],
-                               "subject": "Re: Convertidor: error con el Excel",
-                               "text": "Ya está arreglado en el PR #240."}}
-    enviados, _ = _resend(escuadron, monkeypatch, listas, detalles)
-    nuevo = [x for x in escuadron.leer("no-existe.txt", 14) if x["id"] == "rm3"][0]
-    assert nuevo["privado"] is False and "Convertidor" in nuevo["texto_nuevo"]
-    r = escuadron.buscar(["Convertidor: error con el Excel"])
-    assert [(x["id"], x["privado"]) for x in r["mails"]] == [("rb", False), ("sb", False)]
-    assert r["mails"][1]["texto_nuevo"] == "Ya está arreglado en el PR #240."
-    escuadron.responder("rm3", "Resumen: el error del Convertidor ya está arreglado (PR #240).", "Bruno",
-                        solo_dominio=True)
-    assert enviados[-1]["to"] == ["ivan@ejemplo.test"] and enviados[-1]["cc"] == ["ana@ejemplo.test"]
+
+# --- 20. Valentina lee lo de Clientes VIP que llega a la casilla del Escuadrón --------------------------------
+
+def _feedback(id_="fb1", dmarc="pass", asunto="RE: Feedback plataforma Clientes VIP", de="Ivan <ivan@ejemplo.test>"):
+    """Ivan responde el hilo de una persona con acceso y copia al Escuadrón (no a Valentina)."""
+    citado = "\n\nEl vie, Carla <carla@ejemplo.test> escribió:\n> Sugiero sumar el detalle por sucursal."
+    return _recibido(id_, de, ["emilia@ejemplo.test"], None, asunto, 0.1,
+                     "Chicos, ¿cómo están? Manden un resumen de lo que se hizo y lo que falta." + citado,
+                     {"to": "Emilia <emilia@ejemplo.test>, Carla <carla@ejemplo.test>",
+                      "cc": f"Delia <delia@ejemplo.test>, {ESCUADRON}"}, dmarc=dmarc)
+
+
+def test_20_valentina_lee_lo_de_vip_que_llego_a_la_casilla_del_escuadron(monkeypatch, capsys):
+    fb = _feedback()
+    otro = _recibido("ot1", "Ana <ana@ejemplo.test>", [ESCUADRON], None, "Cenefas de enero", 0.2, "Hola",
+                     {"to": ESCUADRON})
+    falso = _feedback("fb2", dmarc="fail")
+    de_afuera = _recibido("ex1", "Pepe <pepe@agencia.test>", [ESCUADRON], None, "Clientes VIP", 0.3, "Hola",
+                          {"to": ESCUADRON})
+    lista = [{**x, "to": [ESCUADRON], "cc": None} for x in (fb, otro, falso, de_afuera)]
+    detalles = {f"/emails/receiving/{x['id']}": x for x in (fb, otro, falso, de_afuera)}
+    valentina = _modulo(monkeypatch, VALENTINA, "1")
+    _, pedidos = _resend(valentina, monkeypatch, {"/emails/receiving?limit=100": {"data": lista}}, detalles)
+    # Sin el modificador, nada: no le escribieron a su casilla (y la lista dice quién iba en copia).
+    assert valentina.leer("no-existe.txt", 14) == []
+    assert pedidos == ["/emails/receiving?limit=100"]
+    # Con el modificador: solo el de Clientes VIP, de alguien de confianza, con lo citado (su rutina lo ve).
+    pedidos.clear()
+    (m,) = valentina.leer("no-existe.txt", 14, del_equipo=True)
+    assert m["id"] == "fb1" and m["llego_a_otra_casilla"] is True and m["privado"] is True
+    assert "detalle por sucursal" in m["texto_citado"] and m["otras_casillas"] == [ESCUADRON]
+    # Lo de alguien de afuera ni se abre.
+    assert "/emails/receiving/ex1" not in pedidos and "/emails/receiving/ot1" in pedidos
+    assert "o si son de Clientes VIP.)" in capsys.readouterr().err
+
+
+def test_20_el_modificador_es_solo_de_la_rutina_de_valentina(monkeypatch, tmp_path):
+    escuadron = _modulo(monkeypatch, ESCUADRON, None)
+    with pytest.raises(SystemExit, match="solo para la rutina de Valentina"):
+        escuadron.leer(str(tmp_path / "p.txt"), 14, del_equipo=True)
+    # La rutina del Escuadrón lo ve como siempre: privado, sin lo citado.
+    fb = _feedback()
+    _resend(escuadron, monkeypatch, {"/emails/receiving?limit=100": {"data": [{**fb, "to": [ESCUADRON]}]}},
+            {"/emails/receiving/fb1": fb})
+    (m,) = escuadron.leer(str(tmp_path / "p.txt"), 14)
+    assert m["privado"] is True and m["texto_citado"] == "" and "llego_a_otra_casilla" not in m
+
+
+def test_20_lo_procesado_no_vuelve(monkeypatch, tmp_path):
+    fb = _feedback()
+    valentina = _modulo(monkeypatch, VALENTINA, "1")
+    _resend(valentina, monkeypatch, {"/emails/receiving?limit=100": {"data": [{**fb, "to": [ESCUADRON]}]}},
+            {"/emails/receiving/fb1": fb})
+    procesados = tmp_path / "procesados.txt"
+    procesados.write_text("fb1\n", encoding="utf-8")
+    assert valentina.leer(str(procesados), 14, del_equipo=True) == []
+
+
+# --- 21. Lo contesta Valentina, solo a quienes tienen acceso; el Escuadrón no ---------------------------------
+
+def test_21_valentina_contesta_a_quienes_tienen_acceso_y_el_escuadron_no(monkeypatch):
+    fb = _feedback()
+    acceso = ["emilia@ejemplo.test", "carla@ejemplo.test", "delia@ejemplo.test", "ivan@ejemplo.test"]
+    valentina = _modulo(monkeypatch, VALENTINA, "1")
+    enviados, _ = _resend(valentina, monkeypatch, {}, {"/emails/receiving/fb1": fb})
+    assert valentina.ver("fb1")["id"] == "fb1"
+    valentina.responder("fb1", "Lo que se hizo y lo que falta.", "Valentina", permitidos=acceso, privado=True)
+    e = enviados[-1]
+    # A todos los del hilo con acceso (Ivan primero: escribió él), sin la casilla del Escuadrón, y con el
+    # «responder a» de Valentina: lo que sigue le llega a ella.
+    assert e["to"] == ["ivan@ejemplo.test"]
+    assert e["cc"] == ["emilia@ejemplo.test", "carla@ejemplo.test", "delia@ejemplo.test"]
+    assert ESCUADRON not in json.dumps(e) and e["reply_to"] == [VALENTINA]
+    assert e["headers"]["In-Reply-To"] == "<fb1@x>" and e["subject"] == "RE: Feedback plataforma Clientes VIP"
+    # Sin la lista, no (es privado); sin acceso, afuera.
+    with pytest.raises(SystemExit, match="--permitidos"):
+        valentina.responder("fb1", "Hola", "Valentina", privado=True)
+    valentina.responder("fb1", "Hola", "Valentina", permitidos=["ivan@ejemplo.test", "emilia@ejemplo.test"],
+                        privado=True)
+    assert enviados[-1]["cc"] == ["emilia@ejemplo.test"]
+    # Uno falso (sin DMARC) que llegó al Escuadrón no lo contesta ni lo ve.
+    falso = _feedback("fb2", dmarc="fail")
+    _resend(valentina, monkeypatch, {}, {"/emails/receiving/fb2": falso})
+    with pytest.raises(SystemExit, match="no llegó a tu casilla"):
+        valentina.responder("fb2", "Hola", "Valentina", permitidos=acceso, privado=True)
+    with pytest.raises(SystemExit, match="no llegó a tu casilla"):
+        valentina.ver("fb2")
+    # Uno que no es de Clientes VIP y llegó al Escuadrón, tampoco: es del Escuadrón.
+    otro = _recibido("ot1", "Ivan <ivan@ejemplo.test>", [ESCUADRON], None, "Cenefas de enero", 0.2, "Hola",
+                     {"to": ESCUADRON})
+    _resend(valentina, monkeypatch, {}, {"/emails/receiving/ot1": otro})
+    with pytest.raises(SystemExit, match="no llegó a tu casilla"):
+        valentina.responder("ot1", "Hola", "Valentina", permitidos=acceso, privado=True)
+    # El Escuadrón no lo contesta: es de Clientes VIP.
+    escuadron = _modulo(monkeypatch, ESCUADRON, None)
+    enviados, _ = _resend(escuadron, monkeypatch, {}, {"/emails/receiving/fb1": fb})
+    with pytest.raises(SystemExit, match="Clientes VIP"):
+        escuadron.responder("fb1", "Resumen", "Clara", solo_dominio=True)
+    assert enviados == []
+
+
+def test_21_los_skills_dicen_que_lo_contesta_valentina():
+    skill, vip = _texto(SKILL), _texto(SKILL_VIP)
+    assert "salvo la de Valentina con lo de Clientes VIP" in skill and "--con-lo-privado-del-equipo" in skill
+    assert "leer --procesados $S/procesados.txt --con-lo-privado-del-equipo" in vip
+    assert "**Si llegó solo a la casilla del Escuadrón** (`llego_a_otra_casilla`" in vip
+    assert "el script no te deja contestar un mail que no llegó a la tuya" not in vip
