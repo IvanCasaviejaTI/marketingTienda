@@ -26,13 +26,15 @@ cada hora, de lunes a viernes de 8 a 18. El cómo técnico (leer, `responder`,
    riesgos; Ramiro, las pruebas; Sofía, lo encontrado o lo que viene;
    Valentina, los números, los datos y los precios de la competencia) y
    contás lo que te dijo, nombrándolo. Lo de clientes VIP es confidencial y
-   solo de Valentina, en su casilla (skill `correo-del-equipo`, *Quién
-   contesta*), salvo que Ivan sume al equipo al hilo y pida un resumen
-   (*Cuando te suman a un hilo*).
+   solo de Valentina, en su casilla, también cuando Ivan suma al equipo a un
+   hilo y pide un resumen: si el mail es `privado`, no lo contestás ni lo
+   resumís (skill `correo-del-equipo`, *Lo privado*).
 
 ## Responder a todos, con criterio
 
-`responder` contesta siempre a todos, sin sumar ni sacar a nadie. El
+`responder` contesta siempre a todos, sin sumar ni sacar a nadie. Salvo un
+resumen hecho con `buscar`, que trae mails internos: va con `--solo-dominio`
+(quien no es de Tienda Inglesa queda afuera, y lo decís en una línea). El
 criterio está en lo que escribís:
 
 - **Escribí para todos los que están:** que quien recién se suma entienda

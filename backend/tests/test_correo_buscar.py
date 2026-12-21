@@ -4,8 +4,9 @@ manden un resumen de estos correos" y les pongo los asuntos de los correos, pued
 - busca en lo que recibió el equipo (cualquiera de sus casillas, del dominio de recepción) y en lo que mandó
   desde su casilla, sin importar mayúsculas, tildes, «Re:»/«RV:» ni etiquetas;
 - nunca devuelve mails de afuera (otras casillas, otros remitentes de la cuenta de Resend);
-- marca los privados (Clientes VIP), respeta el tope (los más nuevos) y espera entre pedido y pedido (Resend
-  deja 2 por segundo);
+- marca los privados (Clientes VIP) y los devuelve sin texto, salvo en la rutina de Valentina
+  (CORREO_VE_PRIVADO=1); respeta el tope (los más nuevos) y espera entre pedido y pedido (Resend deja 2 por
+  segundo);
 - los asuntos llegan en un archivo JSON: no se aceptan en el comando ni con otra forma.
 Sin red: se reemplaza Resend."""
 import datetime as dt
@@ -129,20 +130,31 @@ def test_busca_por_asunto_en_lo_recibido_y_lo_mandado(correo, monkeypatch):
     r = correo.buscar(["pedido de cambio - tablero de clientes vip", "📈 Informe de Noviembre"])
     assert [(m["id"], m["tipo"]) for m in r["mails"]] == [
         ("r1", "recibido"), ("r2", "recibido"), ("s1", "mandado"), ("r3", "recibido")]  # del más viejo al más nuevo
-    assert r["encontrados"] == 4 and r["avisos"] == [] and r["dias"] == 60
+    assert r["encontrados"] == 4 and r["dias"] == 60
     r1, r2, s1, r3 = r["mails"]
     # Lo de Clientes VIP sale marcado: por el asunto, o porque el texto lo nombra.
     assert (r1["privado"], r2["privado"], s1["privado"], r3["privado"]) == (True, False, False, True)
-    assert r1["de"] == "emilia@ejemplo.test" and r1["cc"] == ["ivan@ejemplo.test"] and r1["de_confianza"] is True
-    assert r1["texto_nuevo"] == "Quiero que el tablero muestre la venta." and r1["texto_citado"] == ""
+    # En la rutina del Escuadrón, lo privado va solo con la cabecera: lo contesta Valentina.
+    assert r1 == {"id": "r1", "tipo": "recibido", "fecha": r1["fecha"], "de": "emilia@ejemplo.test", "firma": "",
+                  "asunto": "Pedido de cambio - Tablero de Clientes VIP", "privado": True,
+                  "aviso": correo.AVISO_PRIVADO}
+    assert set(r3) == set(r1) and r3["de"] == "ivan@ejemplo.test"
+    assert len(r["avisos"]) == 1 and "Clientes VIP: van sin texto" in r["avisos"][0]
     assert r2["texto_nuevo"] == "Gracias." and r2["texto_citado"].endswith("El informe de noviembre, con lo que vi.")
     # Lo mandado: quién del equipo firmó, a quiénes, y el texto sin el pie de siempre.
     assert (s1["de"], s1["firma"], s1["para"], s1["cc"]) == (
         "equipo@manda.test", "Valentina", ["emilia@ejemplo.test"], ["ivan@ejemplo.test"])
     assert s1["texto_nuevo"] == "Emilia, contesto tus dos mails juntos." and s1["texto_citado"] == ""
+    assert all(m["fecha"].endswith("-03:00") for m in r["mails"])  # hora de Montevideo
+    # En la rutina de Valentina (CORREO_VE_PRIVADO=1), lo privado viene con sus textos.
+    monkeypatch.setattr(correo, "VE_PRIVADO", True)
+    r = correo.buscar(["pedido de cambio - tablero de clientes vip", "📈 Informe de Noviembre"])
+    r1, _r2, _s1, r3 = r["mails"]
+    assert r["avisos"] == []
+    assert r1["de"] == "emilia@ejemplo.test" and r1["cc"] == ["ivan@ejemplo.test"] and r1["de_confianza"] is True
+    assert r1["texto_nuevo"] == "Quiero que el tablero muestre la venta." and r1["texto_citado"] == ""
     assert r3["texto_nuevo"] == "Chicos, ¿cómo están? Manden un resumen."
     assert "Emilia, contesto tus dos mails juntos." in r3["texto_citado"]
-    assert all(m["fecha"].endswith("-03:00") for m in r["mails"])  # hora de Montevideo
     # De afuera, de otros asuntos, lo propio y lo viejo: ni siquiera se abren.
     for id_ in ("receiving/r4", "receiving/r5", "receiving/r6", "receiving/r7", "s2", "s3"):
         assert f"/emails/{id_}" not in pedidos

@@ -219,7 +219,8 @@ def test_entre_todos_los_adjuntos_no_pasan_el_tope_del_mail(correo, monkeypatch,
 def test_responder_guarda_la_copia_con_el_pr_del_hilo(correo, con_storage, monkeypatch):
     _con_resend(correo, monkeypatch, id_="resp-1")
     monkeypatch.setattr(correo, "detalle", lambda _id: {
-        "de": "ana@ejemplo.test", "para": [], "cc": [], "asunto": "🌙 Algo · 14/12", "message_id": "<m@x>",
+        "de": "ana@ejemplo.test", "para": ["respuestas@ejemplo.test"], "cc": [], "asunto": "🌙 Algo · 14/12",
+        "message_id": "<m@x>",
         "references": "", "pr_citado": 190})
     copias = []
     monkeypatch.setattr(correo, "subir_al_storage", lambda clave, datos, **_k: copias.append(json.loads(datos)))
