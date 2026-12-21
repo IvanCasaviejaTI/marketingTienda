@@ -2,9 +2,9 @@
 // si se leyó todo, antes de darle a cargar»): npm run test:clientes-vip. Con datos inventados.
 import assert from 'node:assert/strict'
 import {
-  avisoDeColumnasCorridas, confirmarLectura, deDondeLaVenta, enPalabras, fechasLeidas, leidoComo, todoBien,
+  avisoDeColumnasCorridas, confirmarLectura, deDondeLaVenta, enPalabras, fechasLeidas, laVentaDeCadaDia, leidoComo, todoBien,
 } from './confirmar'
-import { Resumidor, type ParteLeida } from './resumen'
+import { Resumidor, type FilaDia, type ParteLeida } from './resumen'
 
 let pasaron = 0
 function prueba(nombre: string, fn: () => void) {
@@ -133,6 +133,14 @@ prueba('el recuadro va en verde solo si, además de leerse todo, no hay muchas f
   const conCorridas = { ...res, partes: res.partes.map(p => ({ ...p, motivos: { ...p.motivos, columnasDeMas: 30 } })) }
   assert.equal(confirmarLectura(conCorridas).completo, true) // el archivo se leyó entero…
   assert.equal(todoBien(conCorridas), false) // …pero no va en verde: abajo está el aviso rojo
+})
+
+prueba('antes de cargar dice si el archivo trae la venta de cada día (para medir los eventos del Calendario)', () => {
+  assert.equal(laVentaDeCadaDia({ dias: [], sinDia: 40 }),
+    'Las fechas no traen el día de cada compra (solo el mes): se carga el mes, pero el informe no va a poder medir los eventos del Calendario día por día.')
+  const dia: FilaDia = ['2026-11-03', 100, 10, 1, 1]
+  assert.equal(laVentaDeCadaDia({ dias: [dia], sinDia: 0 }), 'Trae la venta de cada día (1 día): con eso el informe mide los eventos del Calendario.')
+  assert.match(laVentaDeCadaDia({ dias: [dia, dia], sinDia: 3 }), /\(2 días\).*3 filas no traen el día en la fecha: cuentan para el mes, no para los días\.$/)
 })
 
 console.log(`lo que se confirma antes de cargar: ${pasaron} pruebas en verde`)

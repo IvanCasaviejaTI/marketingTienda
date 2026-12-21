@@ -100,6 +100,42 @@ def meses_de_carga(textos: list[str], hoy: date) -> list[date]:
     return meses
 
 
+# La venta por día (0121): [fecha, venta, margen, compras, clientes] y [fecha, categoría, venta, margen, compras],
+# como los arma el navegador (`dias` y `diasCategoria` en frontend/lib/clientes-vip/resumen.ts). Un año de 365
+# días son unas 365 filas y, con 40 categorías, unas 15.000: entran en el cierre de la carga.
+DIAS_POR_CARGA = 36 * 31
+DIAS_CATEGORIA_POR_CARGA = 36 * 31 * 64
+
+
+def _fecha_de_la_carga(texto, meses: dict[str, date]) -> date:
+    try:
+        fecha = date.fromisoformat(str(texto))
+    except ValueError:
+        raise ValueError(f"la fecha {texto!r} no es AAAA-MM-DD") from None
+    if fecha.strftime("%Y-%m") not in meses:
+        raise ValueError(f"el día {texto} no es de un mes de esta carga")
+    return fecha
+
+
+def fila_de_dia(f: list, meses: dict[str, date]) -> dict:
+    """[fecha, venta, margen, compras, clientes] → la fila de vip_dia. ValueError con el motivo. Pura."""
+    if len(f) != 5:
+        raise ValueError("cada día tiene 5 datos")
+    return {"fecha": _fecha_de_la_carga(f[0], meses), "venta": entero(f[1], -2**62, 2**62),
+            "margen": entero(f[2], -2**62, 2**62), "tickets": entero(f[3], 0), "clientes": entero(f[4], 0)}
+
+
+def fila_de_dia_categoria(f: list, meses: dict[str, date]) -> dict:
+    """[fecha, categoría, venta, margen, compras] → la fila de vip_dia_categoria. ValueError con el motivo. Pura."""
+    if len(f) != 5:
+        raise ValueError("cada día y categoría tiene 5 datos")
+    categoria = str(f[1] or "").strip()[:120]
+    if not categoria:
+        raise ValueError("falta la categoría de un día")
+    return {"fecha": _fecha_de_la_carga(f[0], meses), "categoria": categoria, "venta": entero(f[2], -2**62, 2**62),
+            "margen": entero(f[3], -2**62, 2**62), "tickets": entero(f[4], 0)}
+
+
 def nombre_mes(d: date, con_anio: bool = True) -> str:
     return f"{MESES_ES[d.month - 1]} {d.year}" if con_anio else MESES_ES[d.month - 1]
 

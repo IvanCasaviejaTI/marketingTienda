@@ -17,12 +17,12 @@ import ReactMarkdown from "react-markdown";
 import { CartesianGrid, ErrorBar, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CheckCircle2, ChevronDown, ChevronUp, Download, Loader2, TriangleAlert } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
-import type { Aporte, Efectos, Expuesto, Factor, Gestion, Grupo, PuntoAnual, Reparto } from "@/lib/clientes-vip/gestion";
+import type { Aporte, Efectos, Eventos, Expuesto, Factor, Gestion, Grupo, PuntoAnual, Reparto } from "@/lib/clientes-vip/gestion";
 import {
   NOMBRE_DEL_FACTOR, ausentesEnPalabras, bandaPlegada, barrasDivergentes, cierreDelAnio, comoNosFue, conEsperada, dondeCambio, ejeRedondo,
-  errorPromedio, firmaDeAvisos, fraseComoNosFue, fraseQueHacemos, fraseQueLoExplica, lasQueMasMovieron, margenPct, parteDeLaVariacion,
-  periodoDePrueba, plataConSigno, porcentaje, puntos, puntosDelMargen, queHacemos, queLoExplica, seccionDelInforme,
-  serieAnual, titular, variacionDelMes,
+  errorPromedio, fechasDelEvento, firmaDeAvisos, fraseComoNosFue, fraseDeEventos, fraseQueHacemos, fraseQueLoExplica, lasQueMasMovieron,
+  margenPct, medicionEnPalabras, parteDeLaVariacion, periodoDePrueba, plataConSigno, porcentaje, puntos, puntosDelMargen, queHacemos,
+  queLoExplica, resumenDelGrupo, seccionDelInforme, serieAnual, titular, variacionDelMes,
 } from "@/lib/clientes-vip/gestion";
 import type { Prediccion } from "@/lib/clientes-vip/tipos";
 import { ejeDePlata, mesCorto, mesLargo, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
@@ -667,6 +667,69 @@ function MargenPorCategoria({ g }: { g: Gestion }) {
   );
 }
 
+/** Las acciones comerciales de Tienda Inglesa que el Calendario tiene en el mes (Ivan, 21/12/2026: «se supone que la
+ *  aplicación debe conectarse con todo»), por tipo, con el descuento que dice cada nombre y, si se cargó la venta por
+ *  día, lo que vendieron los VIP esos días contra lo esperado (una estimación, con la regla al pie). */
+export function EventosComerciales({ e }: { e: Eventos }) {
+  const medidas = e.grupos.some((gr) => gr.eventos.some((ev) => ev.medicion));
+  const cubre = e.venta_por_dia?.cubre;
+  // Abiertos, los dos primeros tipos con acciones (los más grandes); los demás, a un clic.
+  const abiertos = new Set(e.grupos.filter((gr) => gr.eventos.length > 0).slice(0, 2).map((gr) => gr.clave));
+  return (
+    <Tarjeta id="eventos-comerciales" titulo="Eventos comerciales: ¿valieron la pena?" className="lg:col-span-2" estimacion={medidas}
+             sub={fraseDeEventos(e)}
+             pie={e.falta ? <p><AcaVaEnLinea />{e.falta}</p> : (
+               <>
+                 <p><span className="font-medium text-slate-600 dark:text-slate-300">Cómo se estima.</span> {e.regla}</p>
+                 <p>{e.regla_categoria}</p>
+                 {cubre !== null && cubre !== undefined && cubre < 99 && (
+                   <p>La venta por día suma el {numero(cubre, 1)}% de la venta VIP del mes: el resto son compras sin el día en la fecha.</p>
+                 )}
+               </>
+             )}>
+      {e.grupos.length ? (
+        <div className="space-y-2">
+          {e.grupos.map((gr) => {
+            return (
+              <details key={gr.clave} open={abiertos.has(gr.clave)} className="group rounded-xl border border-slate-200 dark:border-slate-800">
+                <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm [&::-webkit-details-marker]:hidden">
+                  <ChevronDown size={14} className="shrink-0 text-slate-500 transition group-open:rotate-180" aria-hidden />
+                  <span className="min-w-0 flex-1 font-medium text-slate-800 dark:text-slate-100">{gr.banda}</span>
+                  <span className={`shrink-0 text-right text-xs ${NOTA}`}>{resumenDelGrupo(gr, e.anterior.mes)}</span>
+                </summary>
+                {gr.eventos.length > 0 && (
+                  <ul className="divide-y divide-slate-100 border-t border-slate-100 px-3 text-sm dark:divide-slate-800 dark:border-slate-800">
+                    {gr.eventos.map((ev) => (
+                      <li key={ev.nombre} className="py-2">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                          <span className="min-w-0 break-words text-slate-800 dark:text-slate-100">
+                            {ev.nombre}
+                            {ev.categoria && <span className={`ml-2 text-xs ${NOTA}`}>→ {ev.categoria}</span>}
+                          </span>
+                          {ev.descuento && (
+                            <span className="whitespace-nowrap rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                              {ev.descuento}
+                            </span>
+                          )}
+                        </div>
+                        <p className={`mt-0.5 text-xs ${NOTA}`}>{fechasDelEvento(ev.tramos)}</p>
+                        {ev.medicion && <p className="mt-1 text-xs text-slate-700 dark:text-slate-200">{medicionEnPalabras(ev.medicion, ev.categoria)}</p>}
+                        {!ev.medicion && ev.sin_medir && <p className={`mt-1 text-xs ${NOTA}`}>{ev.sin_medir}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </details>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="text-sm text-slate-500">Cuando el Calendario tenga acciones comerciales en este mes, van acá.</p>
+      )}
+    </Tarjeta>
+  );
+}
+
 export function QueLoExplica({ g }: { g: Gestion }) {
   const d = g.descomposicion;
   const conVariacion = g.segmentos.filter((s) => s.diferencia !== null);
@@ -741,11 +804,12 @@ export function QueLoExplica({ g }: { g: Gestion }) {
           )}
         </Tarjeta>
 
-        <AcaVa titulo="Eventos comerciales: ¿valieron la pena?"
-               falta="el calendario promocional (cada promo con sus fechas, mecánica, descuento y lo que incluye) y guardar la venta por día, que ya viene en cada archivo que se carga"
-               quien="el equipo de promociones (el calendario)">
-          Con eso, para cada evento: la venta extra contra el ritmo del resto del mes y contra la misma semana del año anterior, el margen extra y lo que se adelantó de los días siguientes.
-        </AcaVa>
+        {/* Con un servidor de antes (durante un despliegue), lo que faltaba. */}
+        {g.eventos ? <EventosComerciales e={g.eventos} /> : (
+          <AcaVa titulo="Eventos comerciales: ¿valieron la pena?"
+                 falta="la venta por día para medir cada acción del Calendario"
+                 quien="la carga del archivo del mes" />
+        )}
 
         <AcaVa titulo="Qué productos y promociones explican la variación"
                falta="para separar el efecto de las promociones, la marca de promoción en cada línea del ticket"
@@ -1358,7 +1422,8 @@ export function PanelDeCalidad({ g, informe }: { g: Gestion; informe: { mes: str
         </div>
       )}
       <p className={`text-xs leading-relaxed ${NOTA}`}>
-        <AcaVaEnLinea />las cuentas excluidas (las atípicas), las diferencias contra Power BI y los días sin venta: faltan la lista de cuentas excluidas y el total de Power BI (inteligencia comercial), y guardar la venta por día, que ya viene en el archivo.
+        <AcaVaEnLinea />las cuentas excluidas (las atípicas) y las diferencias contra Power BI: faltan la lista de cuentas excluidas y el total de Power BI (inteligencia comercial).
+        {g.eventos && !g.eventos.venta_por_dia && " Y la venta por día de este mes: la carga la guarda desde el 21/12/2026; hay que volver a cargar el archivo del mes."}
       </p>
       <p className={`text-xs ${NOTA}`}>
         {carga ? `Última carga: ${carga.archivo}${carga.fecha ? `, el ${new Date(carga.fecha).toLocaleDateString("es-UY")}` : ""}. ` : ""}

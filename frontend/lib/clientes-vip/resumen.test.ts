@@ -1,7 +1,7 @@
 // Pruebas del resumen de Clientes VIP: npm run test:clientes-vip
 import assert from 'node:assert/strict'
 import {
-  ArchivoInvalido, FILAS_PARA_BUSCAR_CABECERA, HayQueElegirColumnas, HayQueReleer, mesDe, numero, problemaDelMes, Resumidor,
+  ArchivoInvalido, diasDelMes, FILAS_PARA_BUSCAR_CABECERA, HayQueElegirColumnas, HayQueReleer, mesDe, numero, problemaDelMes, Resumidor,
   type OpcionesDeLectura, type ParteLeida, type Resumen,
 } from './resumen'
 
@@ -335,6 +335,64 @@ prueba('cada parte cuenta todas sus filas: los nombres, lo de arriba, las vacía
     { nombre: 'febrero.csv', lineas: 4, compras: 2, descartadas: 0, motivos: {}, cabeceras: 2, arriba: 0, vacias: 0, sinLeer: null, cortada: false },
   ])
   assert.ok(res.partes.every(cuadra))
+})
+
+// --- La venta de cada día (21/12/2026: para medir los eventos del Calendario; datos inventados) ---
+
+prueba('los días que tiene cada mes', () => {
+  assert.equal(diasDelMes('2026-11'), 30)
+  assert.equal(diasDelMes('2026-12'), 31)
+  assert.equal(diasDelMes('2026-02'), 28)
+  assert.equal(diasDelMes('2028-02'), 29)
+})
+
+prueba('suma la venta de cada día y de cada día y categoría, con las compras y los clientes distintos', () => {
+  const texto = NOMBRES
+    + '1;10;2026-11-03;A;Salón;FRUTAS Y VERDURAS;1;100;30\n'
+    + '1;10;2026-11-03;A;Salón;ALMACEN;1;50;10\n'
+    + '1;10;2026-11-03;A;Salón;FRUTAS Y VERDURAS;1;20;5\n'
+    + '2;11;2026-11-03;B;Salón;ALMACEN;2;80;20\n'
+    + '1;12;2026-11-03;A;Salón;ALMACEN;1;10;2\n'      // otra compra del mismo cliente el mismo día
+    + '2;13;04/11/2026;B;Salón;FRUTAS Y VERDURAS;1;40;12\n'
+    + '3;14;2026-11;C;Salón;ALMACEN;1;70;7\n'           // sin el día: cuenta para el mes, no para los días
+    + '3;15;2026-12-01;C;Salón;ALMACEN;1;5;1\n'
+  const { res } = leerTodo(texto)
+  assert.deepEqual(res.dias, [
+    ['2026-11-03', 260, 67, 3, 2],
+    ['2026-11-04', 40, 12, 1, 1],
+    ['2026-12-01', 5, 1, 1, 1],
+  ])
+  assert.deepEqual(res.diasCategoria, [
+    ['2026-11-03', 'ALMACEN', 140, 32, 3],
+    ['2026-11-03', 'FRUTAS Y VERDURAS', 120, 35, 1],
+    ['2026-11-04', 'FRUTAS Y VERDURAS', 40, 12, 1],
+    ['2026-12-01', 'ALMACEN', 5, 1, 1],
+  ])
+  assert.equal(res.sinDia, 1)
+  // Los días suman la venta del mes menos lo que vino sin el día.
+  const nov = res.filas.filter(f => f[1] === '2026-11').reduce((s, f) => s + f[2], 0)
+  assert.equal(nov - 70, 260 + 40)
+})
+
+prueba('la venta de cada día sale igual con las filas de una compra desordenadas', () => {
+  const texto = NOMBRES
+    + '1;10;2026-11-03;A;Salón;ALMACEN;1;50;10\n'
+    + '2;11;2026-11-03;B;Salón;ALMACEN;2;80;20\n'
+    + '1;10;2026-11-03;A;Salón;FRUTAS Y VERDURAS;1;100;30\n'
+  const { res, vueltas } = leerTodo(texto)
+  assert.equal(vueltas, 2)
+  assert.equal(res.desordenado, true)
+  assert.deepEqual(res.dias, [['2026-11-03', 230, 60, 2, 2]])
+  assert.deepEqual(res.diasCategoria, [
+    ['2026-11-03', 'ALMACEN', 130, 30, 2],
+    ['2026-11-03', 'FRUTAS Y VERDURAS', 100, 30, 1],
+  ])
+})
+
+prueba('un día que el mes no tiene no es un día: cuenta para el mes', () => {
+  const { res } = leerTodo(NOMBRES + '1;1;2026-02-30;A;Salón;ALMACEN;1;10;1\n' + '1;2;2026-02-27;A;Salón;ALMACEN;1;5;1\n')
+  assert.deepEqual(res.dias, [['2026-02-27', 5, 1, 1, 1]])
+  assert.equal(res.sinDia, 1)
 })
 
 console.log(`resumen de Clientes VIP: ${pasaron} pruebas en verde`)

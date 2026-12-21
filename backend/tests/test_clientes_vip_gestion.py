@@ -1200,3 +1200,180 @@ def test_la_misma_sucursal_escrita_distinto_no_es_una_que_falta_y_otra_nueva(com
         assert not any("Atlantico" in a["texto"] or "ATLANTICO" in a["texto"] for a in x["calidad"]["avisos"])
         assert x["cuadra"]["sucursal"] is True
     correr(prueba)
+
+
+# ---------------------------------------------------------------------------
+# Los eventos comerciales del Calendario, medidos con la venta por día (21/12/2026)
+# ---------------------------------------------------------------------------
+
+def _venta_por_dia_de_noviembre() -> tuple[list[list], list[list]]:
+    """Noviembre 2026 inventado (empieza un domingo): $ 1.000 por día y $ 2.000 los días del mega evento (10 al 14).
+    FRUTAS Y VERDURAS es 10% de la venta del día, y 20% los martes de «FyV 30%» (3, 10, 17 y 24)."""
+    dias, por_categoria = [], []
+    for k in range(1, 31):
+        fecha = f"2026-11-{k:02d}"
+        total = 2000 if 10 <= k <= 14 else 1000
+        fyv = total * (20 if k in (3, 10, 17, 24) else 10) // 100
+        dias.append([fecha, total, total // 4, 10, 8])
+        por_categoria += [[fecha, "FRUTAS Y VERDURAS", fyv, fyv // 4, 5], [fecha, "ALMACEN", total - fyv, 0, 9]]
+    return dias, por_categoria
+
+
+async def _cargar_con_dias(cliente, filas: list[list], dims: list[dict], dias: list[list], dias_cat: list[list]) -> None:
+    meses = sorted({f[1] for f in filas})
+    r = await cliente.post("/clientes-vip/cargas", json={"archivo": "con dias inventado.csv", "meses": meses, "filas": len(filas)})
+    assert r.status_code == 200, r.text
+    carga_id = r.json()["id"]
+    assert (await cliente.post(f"/clientes-vip/cargas/{carga_id}/filas", json={"filas": filas})).status_code == 200
+    r = await cliente.post(f"/clientes-vip/cargas/{carga_id}/terminar",
+                           json={"dimensiones": dims, "dias": dias, "dias_categoria": dias_cat})
+    assert r.status_code == 200, r.text
+
+
+@_con_base
+def test_los_eventos_del_mes_salen_del_calendario_y_se_miden_con_la_venta_por_dia(compactaciones):
+    """Ivan: «¿esto no podés extraerlo del calendario? Se supone que la aplicación debe conectarse con todo». El
+    bloque «Eventos comerciales» lista las acciones comerciales de Tienda Inglesa del Calendario que tocan el mes (no
+    las de otro negocio ni las de Retail Media), con el descuento del nombre, agrupadas por tipo, con el mismo mes del
+    año anterior; con la venta por día de la carga, cada una medida. Un cambio en el Calendario de esos meses vuelve a
+    armar el informe guardado; lo que se planifica para después del último mes cargado, no."""
+    import json
+
+    from sqlalchemy import delete as borrar, func, text, update
+
+    from app.models.calendario import CalendarioBarra
+    from app.models.clientes_vip import VipDia, VipDiaCategoria
+
+    async def prueba(d):
+        emi = Cliente(d.http, await _persona(d, "Emi Eventos", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        todos = _meses(date(2025, 9, 1), NOV)
+        filas = [_f(k, m, 10_000 + 5_000 * k if m == "2026-11" else 10_000, 4, "Centro",
+                    "FRUTAS Y VERDURAS=3000;ALMACEN=7000") for k in (1, 2) for m in todos]
+        dims = [_dim(m, "categoria", c, v, 2) for m in ("2025-11", "2026-10", "2026-11")
+                for c, v in (("ALMACEN", 30_000), ("FRUTAS Y VERDURAS", 5_000))]
+        dias, dias_cat = _venta_por_dia_de_noviembre()
+        await _cargar_con_dias(emi, filas, dims, dias, dias_cat)
+        async with d.Sesion() as s:
+            assert await s.scalar(select(func.count()).select_from(VipDia)) == 30
+            assert await s.scalar(select(func.count()).select_from(VipDiaCategoria)) == 60
+
+        def barra(clave, banda, nombre, desde, hasta, mundo="tienda_inglesa", seccion="comercial"):
+            return CalendarioBarra(id=f"br-vip-{clave}", mundo=mundo, seccion=seccion, banda=banda, carril=0, nombre=nombre,
+                                   desde=desde, hasta=hasta)
+
+        async with d.Sesion() as s:
+            s.add_all([
+                barra("mega", "MEGA EVENTO", "Gran evento inventado hasta 20% + 10% CCC", date(2026, 11, 10), date(2026, 11, 14)),
+                *(barra(f"fyv{k}", "ACTIVIDADES TACTICAS", "FyV 30%", date(2026, 11, k), date(2026, 11, k)) for k in (3, 10, 17, 24)),
+                barra("mailing", "Mailing GRAL", "Mailing inventado + 15% CCC", date(2026, 10, 28), date(2026, 11, 9)),
+                # Lo que no es una acción comercial de Tienda Inglesa no va.
+                barra("otro", "MEGA EVENTO", "De otro negocio", date(2026, 11, 5), date(2026, 11, 6), mundo="redexpres"),
+                barra("retail", "CARRUSEL", "Campaña de Retail Media", date(2026, 11, 5), date(2026, 11, 6), seccion="retail"),
+                # El mismo mes del año anterior.
+                barra("viejo", "MEGA EVENTO", "Evento viejo inventado", date(2025, 11, 11), date(2025, 11, 16)),
+                barra("fyv-viejo", "ACTIVIDADES TACTICAS", "FyV 30%", date(2025, 11, 4), date(2025, 11, 4)),
+            ])
+            await s.commit()
+        pedir, armado_de_nuevo, _ = _ayudas(d, emi)
+
+        cuerpo, _ = await pedir()
+        assert cuerpo == await armado_de_nuevo()
+        e = json.loads(cuerpo)["eventos"]
+        assert (e["mes"], e["acciones"], e["dias"]) == ("2026-11", 6, 30)
+        assert e["dias_con_accion"] == 14 + 2                   # del 1 al 14 (mailing, mega y martes) y los martes 17 y 24
+        assert e["anterior"] == {"mes": "2025-11", "acciones": 2, "dias_con_accion": 7, "dias": 30}
+        assert [gr["banda"] for gr in e["grupos"]] == ["MEGA EVENTO", "Mailing GRAL", "ACTIVIDADES TACTICAS"]
+        assert "De otro negocio" not in cuerpo.decode() and "Retail Media" not in cuerpo.decode()
+        mega, mailing, tacticas = e["grupos"]
+        assert (mega["acciones"], mega["acciones_antes"], mega["dias"], mega["dias_antes"]) == (1, 1, 5, 6)
+        gran = mega["eventos"][0]
+        assert gran["tramos"] == [["2026-11-10", "2026-11-14"]] and gran["descuento"] == "hasta 20% +10% CCC"
+        assert gran["medicion"] == {"de": "venta", "dias": 5, "dias_base": 25, "venta_dia": 2000, "esperada_dia": 1000,
+                                    "diferencia": 5000, "variacion": 100.0}
+        assert mailing["eventos"][0]["tramos"] == [["2026-10-28", "2026-11-09"]]
+        assert mailing["eventos"][0]["medicion"]["variacion"] == 0.0     # contra los días sin mailing ni mega evento
+        fyv = tacticas["eventos"][0]
+        assert (fyv["nombre"], fyv["dias"], fyv["descuento"], fyv["categoria"]) == ("FyV 30%", 4, "30%", "FRUTAS Y VERDURAS")
+        assert (tacticas["acciones"], tacticas["acciones_antes"]) == (4, 1)
+        assert fyv["medicion"] == {"de": "categoria", "dias": 4, "dias_base": 26, "venta_dia": 250, "esperada_dia": 125,
+                                   "diferencia": 500, "variacion": 100.0, "peso": 20.0, "peso_base": 10.0}
+        assert e["falta"] is None
+        assert e["venta_por_dia"] == {"dias": 30, "venta": 35_000, "cubre": 100.0, "con_categoria": True}
+        assert "Mega evento" in e["regla"] and "categoría" in e["regla_categoria"]
+        # Sin un dato de un cliente.
+        assert "id_cliente" not in json.dumps(e)
+
+        # Lo guardado: mientras el Calendario no cambie, una consulta.
+        assert await pedir() == (cuerpo, 1)
+        # Lo que se planifica para después del último mes cargado no lo cambia.
+        async with d.Sesion() as s:
+            s.add(barra("diciembre", "MEGA EVENTO", "Navidad inventada", date(2026, 12, 5), date(2026, 12, 8)))
+            await s.commit()
+        assert await pedir() == (cuerpo, 1)
+        # Cambiar una acción del mes (el nombre, las fechas), agregar una o borrarla vuelve a armar el informe.
+        async with d.Sesion() as s:
+            await s.execute(update(CalendarioBarra).where(CalendarioBarra.id == "br-vip-mega")
+                            .values(nombre="Gran evento inventado 2x1"))
+            await s.commit()
+        cambiado, consultas = await pedir()
+        assert consultas > 1 and cambiado == await armado_de_nuevo()
+        assert json.loads(cambiado)["eventos"]["grupos"][0]["eventos"][0]["descuento"] == "2x1"
+        async with d.Sesion() as s:
+            await s.execute(update(CalendarioBarra).where(CalendarioBarra.id == "br-vip-viejo")
+                            .values(hasta=date(2025, 11, 12)))
+            await s.commit()
+        x, consultas = await pedir()
+        assert consultas > 1 and json.loads(x)["eventos"]["anterior"]["dias_con_accion"] == 3
+        async with d.Sesion() as s:
+            await s.execute(borrar(CalendarioBarra).where(CalendarioBarra.id == "br-vip-fyv24"))
+            await s.commit()
+        x, consultas = await pedir()
+        assert consultas > 1 and json.loads(x)["eventos"]["acciones"] == 5
+        assert await pedir() == (x, 1)
+
+        # Un día que no es de un mes de la carga: no se carga nada.
+        r = await emi.post("/clientes-vip/cargas", json={"archivo": "mal.csv", "meses": ["2026-11"], "filas": 1})
+        carga = r.json()["id"]
+        r = await emi.post(f"/clientes-vip/cargas/{carga}/terminar", json={"dias": [["2026-10-31", 1, 1, 1, 1]]})
+        assert r.status_code == 400 and "no es de un mes de esta carga" in r.json()["detail"]
+
+        # Volver a cargar noviembre con un archivo sin el día de cada compra: los días de antes se van (no se mezclan
+        # con los del archivo nuevo) y el bloque dice qué falta.
+        nov = [f for f in filas if f[1] == "2026-11"]
+        r = await emi.post(f"/clientes-vip/cargas/{carga}/filas", json={"filas": nov})
+        assert r.status_code == 200, r.text
+        solo_nov = [x for x in dims if x["mes"] == "2026-11"]
+        r = await emi.post(f"/clientes-vip/cargas/{carga}/terminar", json={"dimensiones": solo_nov})
+        assert r.status_code == 200, r.text
+        async with d.Sesion() as s:
+            assert await s.scalar(select(func.count()).select_from(VipDia)) == 0
+            assert await s.scalar(select(func.count()).select_from(VipDiaCategoria)) == 0
+        e = json.loads((await pedir())[0])["eventos"]
+        assert e["venta_por_dia"] is None and e["acciones"] == 5
+        assert e["falta"].startswith("Para medir si cada evento valió la pena falta la venta por día de noviembre 2026")
+        assert all(a["medicion"] is None for gr in e["grupos"] for a in gr["eventos"])
+        async with d.Sesion() as s:  # derivado de los datos VIP: cerrado para la API de datos de Supabase
+            for tabla in ("vip_dia", "vip_dia_categoria"):
+                assert (await s.execute(text("SELECT relrowsecurity FROM pg_class WHERE relname = :t"), {"t": tabla})).scalar()
+    correr(prueba)
+
+
+@_con_base
+def test_sin_la_tabla_de_la_venta_por_dia_el_informe_sale_igual(compactaciones, monkeypatch):
+    """La 0121 corre en Render con el servidor ya atendiendo: mientras la tabla no existe, el informe se arma sin la
+    venta por día (y dice que falta), en vez de fallar."""
+    async def prueba(d):
+        emi = Cliente(d.http, await _persona(d, "Emi Sin Dias", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        await _cargar(emi, [_f(k, m, 10_000, 4, "Centro") for k in (1, 2) for m in _meses(date(2025, 9, 1), NOV)],
+                      [_dim("2026-11", "sucursal", "Centro", 20_000, 2)])
+        monkeypatch.setattr(g, "_HAY_DIAS", {"vista": False})
+        monkeypatch.setattr(g, "_TODO", g._TODO.replace("FROM vip_dia\n", "FROM vip_dia_que_no_existe\n"))
+        monkeypatch.setattr(g, "HUELLA_DEL_CODIGO", "sin-la-tabla")
+        r = await emi.get("/clientes-vip/gestion")
+        assert r.status_code == 200, r.text
+        e = r.json()["eventos"]
+        assert e["venta_por_dia"] is None and e["falta"]
+        assert g._HAY_DIAS == {"vista": False}
+        # Y el pedido sigue sano: otro mes, en la misma sesión.
+        assert (await emi.get("/clientes-vip/gestion", params={"mes": "2026-10"})).status_code == 200
+    correr(prueba)

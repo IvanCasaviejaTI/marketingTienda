@@ -48,7 +48,8 @@ from app.models.adjuntos import CalendarioAdjunto
 from app.models.agenda import AgendaExterna
 from app.models.ficha_cadena import FichaCadena
 from app.models.clientes_vip import (
-    VipCarga, VipCliente, VipClienteMes, VipClienteValentina, VipDetalle, VipGestionGuardada, VipInforme, VipMesDimension,
+    VipCarga, VipCliente, VipClienteMes, VipClienteValentina, VipDetalle, VipDia, VipDiaCategoria, VipGestionGuardada,
+    VipInforme, VipMesDimension,
 )
 from app.models.agente_memoria import AgenteMemoria
 from app.models.agente_senal import AgenteSenal
@@ -79,7 +80,7 @@ __all__ = [
     "CalendarioVersionArchivo",
     "CalendarioDecision", "CalendarioRevisionIA", "CalendarioComentario", "CalendarioAdjunto",
     "AgendaExterna",
-    "VipCarga", "VipCliente", "VipClienteMes", "VipInforme", "VipMesDimension", "AgenteMemoria", "AgenteSenal", "EscuadronEstado", "EscuadronArchivo", "PizarraEscuadron", "PerfilComercial", "VipDetalle", "VipClienteValentina", "VipGestionGuardada",
+    "VipCarga", "VipCliente", "VipClienteMes", "VipInforme", "VipMesDimension", "AgenteMemoria", "AgenteSenal", "EscuadronEstado", "EscuadronArchivo", "PizarraEscuadron", "PerfilComercial", "VipDetalle", "VipClienteValentina", "VipGestionGuardada", "VipDia", "VipDiaCategoria",
     "PackagingSolicitud",
     "FichaCadena", "PreferenciaDeAviso",
 ]

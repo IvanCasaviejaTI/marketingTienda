@@ -296,3 +296,15 @@ export function avisoDeColumnasCorridas(r: Pick<Resumen, 'partes' | 'filasArchiv
   if (!n || (n < 20 && n * 20 < r.filasArchivo)) return null
   return `${cuantas(n, 'fila tiene', 'filas tienen')} más columnas que los nombres de arriba y no se ${n === 1 ? 'va' : 'van'} a cargar: casi siempre es una coma sin comillas, en un texto («Lácteos, quesos») o en un número («1234,56»). Guardá el archivo de nuevo separado por punto y coma (o con los textos entre comillas) y cargalo otra vez.`
 }
+
+/** Qué se dice antes de cargar de la venta de cada día (21/12/2026: con ella el informe mide los eventos del
+ *  Calendario). Sin el día en las fechas, se carga igual el mes, pero se dice qué no se va a poder hacer. Pura. */
+export function laVentaDeCadaDia(r: Pick<Resumen, 'dias' | 'sinDia'>): string {
+  if (!r.dias.length) {
+    return 'Las fechas no traen el día de cada compra (solo el mes): se carga el mes, pero el informe no va a poder medir los eventos del Calendario día por día.'
+  }
+  const texto = `Trae la venta de cada día (${cuantas(r.dias.length, 'día', 'días')}): con eso el informe mide los eventos del Calendario.`
+  return r.sinDia > 0
+    ? `${texto} ${cuantas(r.sinDia, 'fila no trae', 'filas no traen')} el día en la fecha: ${r.sinDia === 1 ? 'cuenta' : 'cuentan'} para el mes, no para los días.`
+    : texto
+}

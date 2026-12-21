@@ -28,7 +28,7 @@ import type { MensajeDelLector, PedidoAlLector } from "@/lib/clientes-vip/lector
 import type { Eleccion } from "@/lib/clientes-vip/leer";
 import { COLUMNAS, paraRecordar, type Lectura, type Mapa, type PedidoDeColumnas } from "@/lib/clientes-vip/columnas";
 import {
-  avisoDeColumnasCorridas, confirmarLectura, deDondeLaVenta, fechasLeidas, leidoComo, soloNoSonCompras, todoBien,
+  avisoDeColumnasCorridas, confirmarLectura, deDondeLaVenta, fechasLeidas, laVentaDeCadaDia, leidoComo, soloNoSonCompras, todoBien,
 } from "@/lib/clientes-vip/confirmar";
 import { mesLargo, numero, plata } from "@/lib/clientes-vip/tipos";
 import ElegirColumnas, { SIN_LA_COLUMNA } from "./ElegirColumnas";
@@ -265,7 +265,7 @@ export default function CargarArchivo({
         setPaso({ tipo: "subiendo", hecho: base + i + 1, total });
       }
       const { data } = await conReintento(() => clientesVipApi.terminar(carga.id, {
-        dimensiones: r.dimensiones, clientes: r.clientes, venta: r.venta,
+        dimensiones: r.dimensiones, clientes: r.clientes, venta: r.venta, dias: r.dias, dias_categoria: r.diasCategoria,
       }));
       setPaso({ tipo: "listo", clientes: data.clientes, meses: r.meses });
       onCargado();
@@ -355,6 +355,7 @@ export default function CargarArchivo({
               <div><dt className="text-slate-500">Filas de compras</dt><dd className="font-medium text-slate-900 dark:text-slate-100">{numero(r.filasArchivo - r.descartadas)}</dd></div>
             </dl>}
             {venta && <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{venta}</p>}
+            {hayFilas && <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{laVentaDeCadaDia(r)}</p>}
             <LoQuePodiaSerOtraCosa r={r} onCambiar={cambiar} />
             {r.descartadas > 0 && <FilasQueNoEntran r={r} />}
             {r.lectura && <LoQueNoTrae l={r.lectura} />}

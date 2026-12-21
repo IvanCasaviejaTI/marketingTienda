@@ -142,3 +142,29 @@ class VipGestionGuardada(Base):
     mes: Mapped[date] = mapped_column(Date, primary_key=True)
     cuerpo: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class VipDia(Base):
+    """La venta VIP de cada día (0121): los totales del día, sin clientes, para
+    medir los eventos del Calendario (ver app/services/clientes_vip_gestion.py,
+    `medir_eventos`). La carga los rehace para los meses que trae."""
+    __tablename__ = "vip_dia"
+
+    fecha: Mapped[date] = mapped_column(Date, primary_key=True)
+    venta: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    margen: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    tickets: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Clientes distintos que compraron ese día.
+    clientes: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class VipDiaCategoria(Base):
+    """La venta VIP de cada día y categoría (0121), sin clientes: para los
+    eventos de una categoría («FyV 30%»). `tickets`: las compras que la incluyeron."""
+    __tablename__ = "vip_dia_categoria"
+
+    fecha: Mapped[date] = mapped_column(Date, primary_key=True)
+    categoria: Mapped[str] = mapped_column(String(120), primary_key=True)
+    venta: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    margen: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    tickets: Mapped[int] = mapped_column(Integer, nullable=False)

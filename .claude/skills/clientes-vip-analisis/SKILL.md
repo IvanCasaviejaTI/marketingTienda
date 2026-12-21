@@ -78,9 +78,14 @@ mes, vale la más nueva. Montos en pesos sin IVA.
 - **El producto por cliente**: no está, por espacio. Lo de «qué productos
   incorporó» se ve a nivel subcategoría por cliente, y a nivel producto en el
   total VIP.
-- **La venta por día**: la carga guarda solo totales por mes. El calendario
-  promocional, en cambio, no falta: las acciones comerciales de 2025 y 2026
-  están en el Calendario de la plataforma (21/12/2026).
+- **La venta por día**: desde el 21/12/2026 (migración 0121) la carga guarda
+  también los totales de cada día y de cada día y categoría (`vip_dia` y
+  `vip_dia_categoria`, sin clientes), si el archivo trae la fecha con el día.
+  Los meses cargados antes no la tienen hasta que se vuelvan a cargar. El
+  calendario promocional no falta: el informe del mes ya lista las acciones
+  comerciales del Calendario de la plataforma («Eventos comerciales», con el
+  descuento de cada una y el mismo mes del año anterior) y, con la venta por
+  día, mide cada una (una estimación, con la regla escrita al pie).
 
 Antes de analizar, chequeá:
 - que los totales cierren con `numeros.json`;

@@ -29,6 +29,12 @@
 // Las compras se cuentan exactas aunque las filas de una no vengan juntas: si
 // una vuelve a aparecer más abajo, se lee de nuevo guardando cada compra
 // (HayQueReleer). Lo de siempre (las filas de un ticket juntas) no guarda nada.
+//
+// La venta de cada día (21/12/2026, para medir los eventos del Calendario en el
+// informe): el archivo trae la fecha de cada compra, y además de los totales
+// del mes se suben los de cada día y los de cada día y categoría (`dias` y
+// `diasCategoria`), sin clientes. Una fecha sin el día («2026-11») cuenta para
+// el mes y no para los días (`sinDia`).
 // ---------------------------------------------------------------------------
 import {
   adivinarColumnas, clavePorPosicion, clavesDeColumnas, COLUMNAS, esPorPosicion, hayQuePreguntar, IMPRESCINDIBLES,
@@ -47,6 +53,11 @@ export type { Ajustes, NumeroDudoso, OrdenDeFecha } from './formatos'
 /** [id_cliente, "AAAA-MM", venta, margen, unidades, tickets, dias, venta_ecommerce,
  *  venta_smart, venta_marca_propia, sucursal, categorias] — el orden que espera el servidor. */
 export type FilaResumen = [number, string, number, number, number, number, number, number, number, number, string | null, string | null]
+
+/** [fecha "AAAA-MM-DD", venta, margen, compras, clientes distintos]: los totales de un día (sin clientes). */
+export type FilaDia = [string, number, number, number, number]
+/** [fecha "AAAA-MM-DD", categoría, venta, margen, compras que la incluyeron]: los de un día y una categoría. */
+export type FilaDiaCategoria = [string, string, number, number, number]
 
 export type Dimension = 'categoria' | 'sucursal' | 'canal' | 'marca_propia'
 
@@ -132,6 +143,11 @@ export type Resumen = {
   filasPorMes: Record<string, number>
   /** Las filas de una compra no venían juntas (se contaron igual, exactas). */
   desordenado: boolean
+  /** La venta de cada día y la de cada día y categoría, en orden (vacías si las fechas no traen el día). */
+  dias: FilaDia[]
+  diasCategoria: FilaDiaCategoria[]
+  /** Las filas que entran sin un día de verdad en la fecha («2026-11», «31/02/2026»): cuentan para el mes, no para los días. */
+  sinDia: number
 }
 
 /** Las tablas de detalle que van comprimidas a Valentina. */
@@ -159,6 +175,8 @@ type Acum = {
 }
 
 type AcumDim = { venta: number; margen: number; unidades: number; tickets: number; ultimoTicket: number }
+/** Lo de un día, o de un día y una categoría. */
+type AcumDia = { venta: number; margen: number; tickets: number }
 type AcumSub = { cliente: number; cat: number; sub: string; meses: number; venta: number; unidades: number }
 type AcumSku = { venta: number; unidades: number; tickets: number; ultimoTicket: number }
 /** Una compra, cuando sus filas no vienen juntas: qué se contó ya de ella. */
@@ -227,6 +245,11 @@ export function problemaDelMes(mes: string, mesActual: string): Motivo | null {
   if (mes < '2000-01') return 'fechaVieja'
   if (mes > mesActual) return 'fechaFutura'
   return null
+}
+
+/** Los días que tiene el mes "AAAA-MM". Pura. */
+export function diasDelMes(mes: string): number {
+  return new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).getUTCDate()
 }
 
 function contarBits(n: number): number {
@@ -372,6 +395,13 @@ export class Resumidor {
   private diaFecha = 0
   private problemaFecha: Motivo | null = null
   private canales = new Map<string, number>()
+  // La venta de cada día: la clave es un número (mes × 32 + día; y × 64 + categoría), para no armar un texto por
+  // fila. `claveDia`: la del día de la fecha que se está leyendo (-1 si la fecha no trae un día de verdad).
+  private porDia = new Map<number, AcumDia>()
+  private porDiaCat = new Map<number, AcumDia>()
+  private claveDia = -1
+  private acumDia: AcumDia | null = null
+  private sinDia = 0
   // Las compras cuyas filas no vienen juntas (con `desordenado`): cada una con lo que ya se contó.
   private readonly desordenado: boolean
   private compras = new Map<string, EstadoDeCompra>()
@@ -911,6 +941,8 @@ export class Resumidor {
    *  mismo ticket repiten. */
   private leerLaFecha(fecha: string): void {
     this.fechaAnterior = fecha
+    this.claveDia = -1
+    this.acumDia = null
     const orden = ordenDeLaFecha(fecha)
     if (orden) this.verOrden(orden, fecha)
     const n = leerFecha(fecha, this.mesPrimero)
@@ -924,6 +956,19 @@ export class Resumidor {
     if (!this.problemaFecha) this.iMes = this.indiceMes(this.mesFecha)
     const d = n % 100
     this.diaFecha = d >= 1 && d <= 31 ? d : 0
+    // Para la venta de cada día, solo un día que el mes tiene («31/02» no).
+    this.claveDia = !this.problemaFecha && d >= 1 && d <= diasDelMes(crudo) ? this.iMes * 32 + d : -1
+    this.acumDia = null
+  }
+
+  /** Lo acumulado de un día (o de un día y una categoría): se crea la primera vez. */
+  private delDia(mapa: Map<number, AcumDia>, clave: number): AcumDia {
+    let a = mapa.get(clave)
+    if (!a) {
+      a = { venta: 0, margen: 0, tickets: 0 }
+      mapa.set(clave, a)
+    }
+    return a
   }
 
   /** Lo que dice una fecha «11/02/2026» del orden de todas: si una dice que el mes va primero y otra
@@ -1036,6 +1081,19 @@ export class Resumidor {
     a.categoria[ic] += venta
     a.catUnidades[ic] += unidades
     const nombreCat = this.categorias[ic]
+    // La venta del día y la del día y la categoría (las compras se cuentan abajo, como las del mes).
+    let enDia: AcumDia | null = null
+    let enDiaCat: AcumDia | null = null
+    if (this.claveDia >= 0) {
+      enDia = this.acumDia ??= this.delDia(this.porDia, this.claveDia)
+      enDiaCat = this.delDia(this.porDiaCat, this.claveDia * MAX_CATEGORIAS + ic)
+      enDia.venta += venta
+      enDia.margen += margen
+      enDiaCat.venta += venta
+      enDiaCat.margen += margen
+    } else {
+      this.sinDia++
+    }
 
     if (this.desordenado) {
       // Cada compra con lo que ya se contó de ella: se cuenta una vez venga donde venga cada fila.
@@ -1045,6 +1103,7 @@ export class Resumidor {
         compra = { c0: 0, c1: 0, mp: 0, canales: 0, sucursales: [], skus: null }
         this.compras.set(copia(id), compra)
         a.tickets++
+        if (enDia) enDia.tickets++
       }
       const bit = 1 << (ic % 32)
       const nuevaCat = ic < 32 ? !(compra.c0 & bit) : !(compra.c1 & bit)
@@ -1052,6 +1111,7 @@ export class Resumidor {
         if (ic < 32) compra.c0 |= bit
         else compra.c1 |= bit
         a.catTickets[ic]++
+        if (enDiaCat) enDiaCat.tickets++
       }
       const nuevaSuc = !compra.sucursales.includes(sucursal)
       if (nuevaSuc) compra.sucursales.push(sucursal)
@@ -1073,6 +1133,7 @@ export class Resumidor {
         throw new HayQueReleer({ desordenado: true }, `las filas de una compra no vienen juntas (fila ${this.lineaDelArchivo})`)
       }
       a.tickets++
+      if (enDia) enDia.tickets++
       this.idTicket++
       this.ultimoTicket = ticket
       this.ultimoAcum = a
@@ -1084,6 +1145,7 @@ export class Resumidor {
     if (!(this.mascaraTicket[mitad] & bit)) {
       this.mascaraTicket[mitad] |= bit
       a.catTickets[ic]++
+      if (enDiaCat) enDiaCat.tickets++
     }
     this.sumarDetalle(c, cliente, mes, ic, null, venta, unidades, mp)
 
@@ -1146,6 +1208,7 @@ export class Resumidor {
       })
     }
     const meses = [...new Set(filas.map(f => f[1]))].sort()
+    const { dias, diasCategoria } = this.losDias()
     const filasPorMes: Record<string, number> = {}
     this.meses.forEach((m, k) => { if (this.filasMes[k]) filasPorMes[m] = this.filasMes[k] })
     const columnas = [this.nVenta, this.nMargen, this.nUnidades]
@@ -1162,7 +1225,31 @@ export class Resumidor {
           // Al revés de como se escribe acá: no hay nada que elegir, pero se dice (y qué meses quedan).
           ? { orden: 'mes', por: 'archivo', ejemplo: this.ejemploAmbiguo || this.ejemploDeOrden.mes, aclara: this.ejemploDeOrden.mes }
           : null,
-      filasPorMes, desordenado: this.desordenado,
+      filasPorMes, desordenado: this.desordenado, dias, diasCategoria, sinDia: this.sinDia,
     }
+  }
+
+  /** La venta de cada día y de cada día y categoría, en orden. Los clientes distintos de cada día salen de los
+   *  días en que compró cada cliente en el mes (los bits de `dias`): no hace falta guardar nada más por fila. */
+  private losDias(): { dias: FilaDia[]; diasCategoria: FilaDiaCategoria[] } {
+    const fecha = (clave: number) => `${this.meses[Math.floor(clave / 32)]}-${String(clave % 32).padStart(2, '0')}`
+    const clientes = new Map<number, number>()
+    for (const a of this.porClienteMes.values()) {
+      const im = this.idxMes.get(a.mes)
+      if (im === undefined) continue
+      for (let x = a.dias >>> 0; x; x &= x - 1) {
+        const clave = im * 32 + 32 - Math.clz32(x & -x)
+        if (this.porDia.has(clave)) clientes.set(clave, (clientes.get(clave) ?? 0) + 1)
+      }
+    }
+    const dias: FilaDia[] = [...this.porDia].map(([clave, d]): FilaDia =>
+      [fecha(clave), Math.round(d.venta), Math.round(d.margen), d.tickets, clientes.get(clave) ?? 0])
+    const diasCategoria: FilaDiaCategoria[] = [...this.porDiaCat].map(([clave, d]): FilaDiaCategoria => [
+      fecha(Math.floor(clave / MAX_CATEGORIAS)), (this.categorias[clave % MAX_CATEGORIAS] ?? 'Otras').slice(0, 120),
+      Math.round(d.venta), Math.round(d.margen), d.tickets,
+    ])
+    dias.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))
+    diasCategoria.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0))
+    return { dias, diasCategoria }
   }
 }
