@@ -27,6 +27,10 @@ hacer hoy con lo que hay.
 
 - **En la oficina**, a cualquiera de los ocho (`backend/app/services/escuadron.py`): queda como pedido a ese
   integrante (`agente`) y con la pantalla que toca, como aparece en el menú (o «La oficina del Escuadrón»).
+- **En «Tus pedidos»** (`/escuadron` sin la oficina), a Clara: ahí pide quien tiene el permiso y no entra a la
+  oficina, aunque las pantallas que usa no tengan un agente abajo a la derecha (Packaging, Medios, Redexpres, el
+  Calendario, el Tablero; la revisión del 21/12/2026: sin eso no tenía dónde pedir). Queda como pedido a `clara`, con
+  la pantalla que toca o «Tus pedidos». Con los demás del Escuadrón, sin la oficina, no habla.
 - **En cada herramienta**, al agente de abajo a la derecha (el que tiene esa tarea,
   `backend/app/services/ayudantes.py`):
 - Valentina, en Listas de monitoreo, Productos Tienda Inglesa, Mi competencia, Finanzas, Cuentas de Finanzas y
@@ -304,7 +308,7 @@ Lo que se publica lo sigue decidiendo solo Ivan.
 ## Qué no hacer
 
 - No anotes pedidos acá: los anota el agente cuando alguien con el permiso se lo pide en cualquier chat (el de una
-  herramienta o el de la oficina), o la rutina que recibió el mail (`correo-del-equipo`, «Cuando alguien responde»,
+  herramienta, el de la oficina o el de Clara en «Tus pedidos»), o la rutina que recibió el mail (`correo-del-equipo`, «Cuando alguien responde»,
   punto 3).
 - No apruebes ningún plan vos: lo aprueba quien lo pidió (o un admin), en la plataforma (la pizarra o «Tus pedidos»)
   o contestando el mail del plan (eso lo pasa a la pizarra la rutina de esa casilla, con `responder-por-correo`).

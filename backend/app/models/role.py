@@ -91,7 +91,7 @@ ALL_PERMISSIONS: dict[str, str] = {
     # SOLO_A_MANO): viene con el rol Admin, que igual puede pedir, así un
     # admin lo puede dar; a los demás se lo tilda Ivan o un admin en
     # Administración. La 0119 se lo dio a los admins que ya estaban.
-    "escuadron.pedir":         "Pedirle cambios al Escuadrón Lechuza: lo que pida en cualquier chat de un agente o por mail se anota en la pizarra; el Escuadrón lo evalúa, lo planifica y le presenta el plan, que aprueba sin necesitar la oficina; lo que se publica lo decide Ivan",
+    "escuadron.pedir":         "Pedirle cambios al Escuadrón Lechuza: lo que pida en cualquier chat de un agente (sin la oficina, a Clara en «Tus pedidos») o por mail se anota en la pizarra; el Escuadrón lo evalúa, lo planifica y le presenta el plan, que aprueba sin necesitar la oficina; lo que se publica lo decide Ivan",
     # Lo usan las cuentas de agente (la de Valentina, 0112) para avisar desde
     # la nube qué están haciendo. No viene con ningún rol (SOLO_A_MANO).
     "escuadron.contar":        "Avisar qué está haciendo un integrante del Escuadrón Lechuza (cuentas de agente)",

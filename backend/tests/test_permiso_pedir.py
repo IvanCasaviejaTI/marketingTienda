@@ -287,9 +287,19 @@ def test_la_guia_ya_no_dice_que_solo_un_admin():
     assert "**Quiénes le pueden pedir cambios**" in texto
     # Cualquier agente, también en la oficina; nada al mail; el plan se aprueba sin la oficina.
     assert "los pedidos van por mail" not in texto and "acá no toman pedidos" not in texto
-    assert "en cualquier chat: al de abajo a la derecha de cada herramienta" in texto
-    assert "en la oficina si entrás" in texto and "alcanza solo, sin la oficina" in texto
-    assert "**Tus pedidos**" in texto
+    assert "alcanza solo, sin la oficina" in texto and "**Tus pedidos**" in texto
+    # Quien no entra a la oficina pide en «Tus pedidos», a Clara, use la pantalla que use (la revisión del 21/12/2026:
+    # con el permiso solo y sin un ayudante en sus pantallas, la guía, que lee Don Tino, lo mandaba al mail).
+    (oficina,) = [s for s in guia.SECCIONES if s.clave == "escuadron"]
+    (pedir,) = [p for p in oficina.partes if p.titulo == "Pedirles un cambio"]
+    dicho = " ".join(pedir.puntos)
+    assert not pedir.permisos  # la lee también quien tiene solo el permiso de pedir
+    assert ("Si no entrás a la oficina, en **Herramientas → Escuadrón Lechuza → Tus pedidos**, con **Hablar con "
+            "Clara**, uses la pantalla que uses") in dicho
+    assert "Si entrás, a cualquiera de los ocho" in dicho
+    assert "en todas menos en" not in dicho and "o por mail" not in dicho
+    # El mail queda como una forma más, después de la plataforma.
+    assert dicho.index("Tus pedidos") < dicho.index("mail")
 
 
 # ---------------------------------------------------------------------------
@@ -751,4 +761,69 @@ def test_quien_pide_sin_la_oficina_ve_y_aprueba_solo_sus_pedidos(monkeypatch):
         assert {n, m, ajeno} <= {f["id"] for f in j["pedido"]} and grande in {f["id"] for f in j["plan"]}
         j = (await admin.get("/escuadron/pizarra", params={"mios": "true"})).json()
         assert [f["id"] for f in j["pedido"]] == [ajeno] and j["plan"] == []
+    correr(prueba)
+
+
+@_con_base
+def test_con_solo_el_calendario_y_el_permiso_pide_en_tus_pedidos_y_lo_ve_ahi(monkeypatch):
+    """La revisión del 21/12/2026: un admin le da solo «Pedirle cambios…» a alguien que usa el Calendario (o
+    Packaging, Medios, Redexpres, el Tablero: pantallas sin un ayudante abajo a la derecha). Antes la oficina le
+    daba 403 y no tenía dónde pedir. Ahora, en «Tus pedidos», le habla a Clara, ella lo anota y el pedido aparece
+    ahí mismo, con su estado; con los demás del Escuadrón no habla y la oficina sigue cerrada."""
+    import ia_simulada as sim
+
+    from app.services import ia_cliente
+
+    async def prueba(d):
+        sole_u = await _persona(d, "Sole Calendario", permisos=("calendario.view", PERMISO))
+        sole = Cliente(d.http, sole_u)
+        api = sim.ApiGrabada([
+            sim.mensaje([sim.texto("Eso hoy no se puede: te lo anoto."), sim.herramienta(
+                "pedir_cambio_al_escuadron", {"titulo": "Un filtro por agencia en el calendario",
+                                              "que_pide": "Filtrar las tareas del calendario por agencia",
+                                              "por_que": "Para ver lo de cada agencia de un vistazo"})],
+                        "tool_use"),
+            sim.mensaje([sim.texto("Listo: lo vas a ver acá, en «Tus pedidos».")]),
+        ])
+
+        async def sin_registrar(*_a, **_k):
+            return None
+
+        monkeypatch.setattr(escuadron.settings, "ANTHROPIC_API_KEY", "sk-ant-simulada")
+        monkeypatch.setattr(escuadron.settings, "ESCUADRON_CHAT_ACTIVO", True)
+        monkeypatch.setattr(escuadron.settings, "ESCUADRON_BUSQUEDA_WEB", False)
+        monkeypatch.setattr(ia_cliente, "cliente_anthropic", api.cliente)
+        monkeypatch.setattr(escuadron, "registrar_uso", sin_registrar)
+        # Lo anota con una sesión propia: la de esta base de prueba.
+        monkeypatch.setattr(escuadron, "_abrir_sesion", d.Sesion)
+
+        # Sin la oficina y sin pedidos todavía.
+        assert (await sole.get("/escuadron")).status_code == 403
+        r = await sole.get("/escuadron/pizarra")
+        assert r.status_code == 200 and r.json()["pedido"] == [], r.text
+        # Con quién pide: Clara.
+        r = await sole.get("/escuadron/para-pedir")
+        assert r.status_code == 200, r.text
+        assert r.json()["integrante"]["clave"] == "clara" and r.json()["chat"]["activo"] is True
+        # Con los demás no habla (y no se llama a la IA).
+        assert (await sole.post("/escuadron/sofia/hablar", json={"mensaje": "Hola", "historial": []})).status_code == 403
+        assert api.pedidos == []
+
+        # Le cuenta a Clara lo que necesita: lo anota.
+        r = await sole.post("/escuadron/clara/hablar", json={"mensaje": "Quiero filtrar el calendario por agencia",
+                                                             "historial": []})
+        assert r.status_code == 200, r.text
+        from test_escuadron import _dicho, _eventos
+        assert _dicho(_eventos(r)) == "Eso hoy no se puede: te lo anoto.\n\nListo: lo vas a ver acá, en «Tus pedidos»."
+        assert [t["name"] for t in api.pedidos[0]["tools"]] == ["pedir_cambio_al_escuadron"]
+
+        # Y lo ve ahí: a su nombre, pedido a Clara, desde «Tus pedidos», esperando el plan.
+        r = await sole.get("/escuadron/pizarra")
+        assert r.status_code == 200, r.text
+        (suyo,) = r.json()["pedido"]
+        assert (suyo["titulo"], suyo["agente"], suyo["pantalla"], suyo["estado"], suyo["es_pedido_de_cambio"]) == (
+            "Un filtro por agencia en el calendario", "clara", escuadron.PANTALLA_DE_TUS_PEDIDOS, "anotado", True)
+        async with d.Sesion() as s:
+            fila = await s.get(PizarraEscuadron, suyo["id"])
+            assert fila.pedido_por_id == sole_u.id and fila.quien == "Sole Calendario"
     correr(prueba)

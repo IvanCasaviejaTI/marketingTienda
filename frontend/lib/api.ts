@@ -3167,6 +3167,15 @@ export interface LaOficina {
   archivo_total?: number;
 }
 
+/**
+ * Con quién habla quien pide un cambio desde «Tus pedidos» (Clara) y si se le puede hablar ahora (21/12/2026: sin la
+ * oficina y sin un ayudante en sus pantallas, no tenía dónde pedir). Sin lo que dejó hoy ni su cartel.
+ */
+export interface ParaPedir {
+  integrante: IntegranteEnLaOficina;
+  chat: LaOficina["chat"];
+}
+
 /** Lo que guarda el archivo del Escuadrón: un PR, un commit o un mail. */
 export type TipoDelArchivo = "pr" | "commit" | "correo";
 
@@ -3218,6 +3227,8 @@ export interface PedidoAlIntegrante {
  */
 export const escuadronApi = {
   ver: () => api.get<LaOficina>("/escuadron", ESPERA),
+  /** «Tus pedidos»: con quién se habla para pedir un cambio (Clara) y si se le puede hablar ahora. */
+  paraPedir: () => api.get<ParaPedir>("/escuadron/para-pedir", ESPERA),
   /** El archivo (la biblioteca): la primera vez del rato se pone al día con GitHub, por eso espera más. */
   archivo: (params: { tipo?: TipoDelArchivo | "todo"; q?: string; pagina?: number }) =>
     api.get<PaginaDelArchivo>("/escuadron/archivo", { params, timeout: 45_000 }),

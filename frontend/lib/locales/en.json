@@ -2244,7 +2244,10 @@
     "tusPedidosTitulo": "Your requests to the Squad",
     "tusPedidosPagina": "What you asked the Escuadrón Lechuza for: the plan they put together, how it's going and what's next.",
     "tusPedidosBajada": "Each request with its plan. When the plan is ready, approve it here or ask to change something.",
-    "tusPedidosVacio": "You haven't asked the Squad for anything yet. Ask the agent at the bottom right of any tool: it shows up here, with its plan.",
+    "tusPedidosVacio": "You haven't asked the Squad for anything yet. Tell Clara, up here, in “Ask for a change”: it shows up here, with its plan.",
+    "pedirUnCambio": "Ask for a change",
+    "pedirUnCambioBajada": "Tell {{nombre}}: she tells you whether it can already be done with what's there and, if not, she writes it down here and the Squad thinks it through as a team and drafts the plan.",
+    "paraPedirNoSePudo": "I couldn't open the chat to ask. Try again in a while.",
     "tusPedidosNoSePudo": "I couldn't load your requests. Try again in a while."
   },
   "perfil": {

@@ -17,6 +17,8 @@
 // entra a la oficina ve acá solo lo que pidió, con el plan para aprobar (la
 // campanita lo trae a /escuadron?pedido=N). Ivan: «cualquier usuario que
 // tenga el permiso habilitado para poder pedir cambios dentro de la plataforma».
+// Ahí mismo pide, hablándole a Clara (la revisión del 21/12/2026: sin la
+// oficina y sin un ayudante en sus pantallas, no tenía dónde pedir).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
@@ -29,8 +31,8 @@ import PizarraDelEscuadron from "@/components/escuadron/PizarraDelEscuadron";
 import QuienesPuedenPedir from "@/components/escuadron/QuienesPuedenPedir";
 import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { escuadronApi, type IntegranteEnLaOficina, type LaOficina } from "@/lib/api";
-import { DICHOS, nombreDePila, saludo } from "@/lib/escuadron/chat";
+import { escuadronApi, type IntegranteEnLaOficina, type LaOficina, type ParaPedir } from "@/lib/api";
+import { DICHOS, nombreDePila, porQueNoSePuedeHablar, saludo, saludoParaPedir } from "@/lib/escuadron/chat";
 import { enlaceInterno, horaCorta } from "@/lib/escuadron/archivo";
 import { esHoraDeAlmorzar, ubicar } from "@/lib/escuadron/escena";
 import { enElMundo, queHace, type MundoDe } from "@/lib/escuadron/mundo";
@@ -66,10 +68,55 @@ export default function EscuadronPage() {
   return <LaOficinaDelEscuadron />;
 }
 
-/** «Tus pedidos»: lo que pidió quien mira, con el plan, cómo va y los botones para aprobarlo. */
+/**
+ * «Tus pedidos»: pedirle un cambio a Clara (en el chat, como en la oficina) y lo que pidió quien mira, con el plan,
+ * cómo va y los botones para aprobarlo.
+ */
 function TusPedidos() {
   const { t } = useTranslation();
+  const { user } = useCurrentUser();
   const [pedidoDelAviso] = useState<number | null>(pedidoDeLaDireccion);
+  // Con quién se pide (Clara) y si se le puede hablar ahora.
+  const [paraPedir, setParaPedir] = useState<ParaPedir | null>(null);
+  const [sinChat, setSinChat] = useState<string | null>(null);
+  const [hablando, setHablando] = useState(false);
+  // Cuando contesta se vuelven a leer los pedidos: puede haber anotado uno.
+  const [recargar, setRecargar] = useState(0);
+  const botonDeHablar = useRef<HTMLButtonElement>(null);
+
+  const conversaciones = useEscuadron((s) => s.conversaciones);
+  const enviandoA = useEscuadron((s) => s.enviandoA);
+  const decirLocal = useEscuadron((s) => s.decirLocal);
+  const enviar = useEscuadron((s) => s.enviar);
+  const cortar = useEscuadron((s) => s.cortar);
+  const borrar = useEscuadron((s) => s.borrar);
+
+  const traer = useCallback(() => {
+    escuadronApi.paraPedir()
+      .then(({ data }) => { setParaPedir(data); setSinChat(null); })
+      .catch((e) => setSinChat(extractErrorDetail(e, t("escuadron.paraPedirNoSePudo", "No pude abrir el chat para pedir. Probá de nuevo en un rato."))));
+  }, [t]);
+  useEffect(() => { traer(); }, [traer]);
+
+  const quien = paraPedir?.integrante ?? null;
+  const nombre = quien?.nombre ?? "Clara";
+  const dePila = nombreDePila(user?.full_name);
+  const abrir = useCallback(() => {
+    if (!quien) return;
+    // La primera vez, saluda y dice a qué viene (lo dice la pantalla, sin la IA).
+    if (!(useEscuadron.getState().conversaciones[quien.clave]?.length)) decirLocal(quien.clave, saludoParaPedir(dePila, quien));
+    setHablando(true);
+  }, [quien, decirLocal, dePila]);
+  const cerrar = useCallback(() => {
+    setHablando(false);
+    setTimeout(() => botonDeHablar.current?.focus(), 0);
+  }, []);
+
+  const motivo = porQueNoSePuedeHablar(paraPedir?.chat);
+  const aviso = motivo === "apagado"
+    ? DICHOS.apagado
+    : motivo === "tope" ? t("escuadron.tope", "Por hoy ya hablamos un montón. Mañana seguimos.") : null;
+
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4">
       <header className="flex items-start gap-3">
@@ -83,7 +130,61 @@ function TusPedidos() {
           </p>
         </div>
       </header>
-      <PizarraDelEscuadron soloTuyos pedido={pedidoDelAviso} />
+      <section
+        aria-labelledby="pedir-un-cambio"
+        className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-navy-900 sm:flex-row sm:items-center"
+      >
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          {quien
+            ? <RetratoPixel clave={quien.clave} tamano={44} />
+            : <span aria-hidden className="h-11 w-11 shrink-0 animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none dark:bg-slate-800" />}
+          <div className="min-w-0">
+            <h2 id="pedir-un-cambio" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {t("escuadron.pedirUnCambio", "Pedir un cambio")}
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              {t("escuadron.pedirUnCambioBajada", "Contáselo a {{nombre}}: te dice si ya se puede con lo que hay y, si no, lo anota acá y el Escuadrón lo piensa en equipo y arma el plan.", { nombre })}
+            </p>
+            {sinChat && <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">{sinChat}</p>}
+          </div>
+        </div>
+        <button
+          ref={botonDeHablar}
+          type="button"
+          onClick={sinChat ? traer : abrir}
+          disabled={!quien && !sinChat}
+          className="btn-primary min-h-[40px] justify-center"
+        >
+          <MessageCircle size={16} aria-hidden />
+          {sinChat ? t("escuadron.reintentar", "Probar de nuevo") : t("escuadron.hablarCon", "Hablar con {{nombre}}", { nombre })}
+        </button>
+      </section>
+
+      <PizarraDelEscuadron soloTuyos pedido={pedidoDelAviso} recargar={recargar} />
+
+      {hablando && quien && (
+        <ChatDelIntegrante
+          integrante={quien}
+          mensajes={conversaciones[quien.clave] ?? []}
+          enviando={enviandoA === quien.clave}
+          puedeEnviar={!enviandoA && !!paraPedir?.chat.activo}
+          aviso={aviso}
+          nota={ES_PRUEBAS ? t("escuadron.notaPruebas", "En pruebas contestan con frases armadas, sin la IA de verdad.") : null}
+          onEnviar={(texto) => {
+            enviar(quien.clave, texto).then((contesto) => {
+              if (!contesto) return;
+              setRecargar((n) => n + 1);
+              traer();
+            });
+          }}
+          onParar={cortar}
+          onBorrar={() => {
+            borrar(quien.clave);
+            decirLocal(quien.clave, saludoParaPedir(dePila, quien));
+          }}
+          onCerrar={cerrar}
+        />
+      )}
     </div>
   );
 }
@@ -216,12 +317,10 @@ function LaOficinaDelEscuadron() {
     })
     : t("escuadron.titulo", "La oficina del Escuadrón");
 
-  const sinTope = !chat || chat.tope_por_dia <= 0;
-  const aviso = !chat?.activo
+  const motivo = porQueNoSePuedeHablar(chat);
+  const aviso = motivo === "apagado"
     ? DICHOS.apagado
-    : !sinTope && chat.usados_hoy >= chat.tope_por_dia
-      ? t("escuadron.tope", "Por hoy ya hablamos un montón. Mañana seguimos.")
-      : null;
+    : motivo === "tope" ? t("escuadron.tope", "Por hoy ya hablamos un montón. Mañana seguimos.") : null;
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4">

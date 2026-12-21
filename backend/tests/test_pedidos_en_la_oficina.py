@@ -10,6 +10,9 @@ herramienta. Ahora:
 - Un pedido por respuesta: si vuelve a pedirlo, se le dice que ya está.
 - A quien no puede, no se le ofrece; si igual llegara a pedirlo, no se anota y lo que vuelve no menciona el mail.
 - Si la API rechaza la búsqueda web, se repite sin ella y la herramienta de los pedidos queda.
+- Quien pide sin la oficina (el permiso solo) le habla a Clara desde «Tus pedidos», aunque sus pantallas no tengan
+  un ayudante (la revisión del 21/12/2026: con el Calendario, Packaging o Medios no tenía dónde pedir y terminaba
+  mandado al mail). Con los demás del Escuadrón se habla en la oficina.
 
 Sin base y con la API simulada (tests/ia_simulada.py); el circuito con la base, en test_permiso_pedir.py.
 """
@@ -86,6 +89,8 @@ def test_a_quien_puede_pedir_la_oficina_le_ofrece_la_herramienta_y_lo_anota(monk
     # Y sabe que acá se anota, sin mandarla al mail.
     contexto = primero["system"][1]["text"]
     assert agentes.INSTRUCCION_PUEDE_PEDIR in contexto and escuadron.EN_LA_OFICINA_SE_ANOTA in contexto
+    # Entra a la oficina: no le habla desde «Tus pedidos».
+    assert escuadron.DESDE_TUS_PEDIDOS not in contexto
     # La segunda vuelta lleva lo que pasó.
     (resultado,) = _resultados(segundo)
     assert resultado["content"].startswith(agentes.ANOTADO + "41")
@@ -216,3 +221,94 @@ def test_si_la_api_rechaza_la_busqueda_la_herramienta_de_los_pedidos_queda(monke
     # El contexto sin la búsqueda sigue diciendo cómo se anota.
     assert escuadron.EN_LA_OFICINA_SE_ANOTA in pedidos[1]["system"][1]["text"]
     assert "Ahora no podés buscar en internet" in pedidos[1]["system"][1]["text"]
+
+
+# ---------------------------------------------------------------------------
+# «Tus pedidos»: quien pide sin la oficina le habla a Clara
+# ---------------------------------------------------------------------------
+
+# Solo el Calendario (que no tiene un ayudante abajo a la derecha) y «Pedirle cambios al Escuadrón», sin la oficina.
+SOLE = _usuario("calendario.view", "escuadron.pedir", uid=33, nombre="Sole Calendario")
+DEL_CALENDARIO = {"titulo": "Un filtro por agencia", "que_pide": "Filtrar el calendario por agencia"}
+
+
+def test_quien_pide_sin_la_oficina_le_habla_a_clara_desde_tus_pedidos_y_lo_anota(monkeypatch):
+    """La revisión del 21/12/2026: con el permiso solo y sin un ayudante en sus pantallas, la oficina le daba 403
+    («Permiso requerido: escuadron.oficina») y Don Tino la mandaba al mail. Ahora, en «Tus pedidos», le habla a
+    Clara: le ofrece la herramienta, sabe que le habla desde ahí y lo anota a su nombre."""
+    import ia_simulada as sim
+
+    from app.services import ayudantes
+
+    anotados, commits = _pizarra_de_mentira(monkeypatch)
+    # El Calendario no tiene ayudante: la oficina era su única puerta, y no la tiene.
+    assert not any("/calendario".startswith(r) or r.startswith("/calendario")
+                   for p in ayudantes.PANTALLAS for r in p.rutas)
+    assert not escuadron.entra_a_la_oficina(SOLE) and ep.puede_pedir_cambios(SOLE)
+    api = sim.ApiGrabada([
+        sim.mensaje([sim.texto("Eso hoy no se puede: te lo anoto."),
+                     sim.herramienta("pedir_cambio_al_escuadron", DEL_CALENDARIO)], "tool_use"),
+        sim.mensaje([sim.texto("Listo: lo vas a ver acá, en «Tus pedidos».")]),
+    ])
+    app = _app(SOLE, monkeypatch, api)
+    # Con quién pide y si se le puede hablar ahora (sin lo que dejó hoy ni su cartel: eso es de la oficina).
+    r = app.cliente.get("/escuadron/para-pedir")
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["integrante"]["clave"] == escuadron.QUIEN_TOMA_LOS_PEDIDOS == "clara"
+    assert j["integrante"]["nombre"] == "Clara" and j["integrante"]["entrega"] is None
+    assert j["integrante"]["alerta"] is None
+    assert j["chat"] == {"activo": True, "tope_por_dia": 150, "usados_hoy": 0, "busqueda_web": True}
+
+    r = app.cliente.post(CLARA, json={"mensaje": "Quiero filtrar el calendario por agencia", "historial": []})
+    assert r.status_code == 200, r.text
+    assert _dicho(_eventos(r)) == "Eso hoy no se puede: te lo anoto.\n\nListo: lo vas a ver acá, en «Tus pedidos»."
+    # Anotado una vez, a su nombre, como pedido a Clara y desde «Tus pedidos» (no dijo la pantalla).
+    assert anotados == [{"agente": "clara", "quien": SOLE.id, "titulo": "Un filtro por agencia",
+                         "pantalla": escuadron.PANTALLA_DE_TUS_PEDIDOS}]
+    assert commits == [True]
+    primero = api.pedidos[0]
+    assert [t["name"] for t in primero["tools"]] == ["web_search", "pedir_cambio_al_escuadron"]
+    contexto = primero["system"][1]["text"]
+    assert agentes.INSTRUCCION_PUEDE_PEDIR in contexto and escuadron.DESDE_TUS_PEDIDOS in contexto
+    # Va antes de la búsqueda: si la API la rechaza, el contexto se corta desde ahí y esto queda.
+    assert contexto.index(escuadron.DESDE_TUS_PEDIDOS) < contexto.index("Podés buscar en internet")
+    # Nada que la mande al mail.
+    assert "mail" not in escuadron.DESDE_TUS_PEDIDOS.lower() and "correo" not in escuadron.DESDE_TUS_PEDIDOS.lower()
+    assert "por mail" not in contexto.lower()
+
+
+def test_sin_la_oficina_con_los_demas_del_escuadron_no_habla(monkeypatch):
+    app = _app(SOLE, monkeypatch)
+    for agente in ("sofia", "valentina", "tomas"):
+        r = app.cliente.post(f"/escuadron/{agente}/hablar", json=PEDIDO)
+        assert r.status_code == 403, agente
+        assert r.json()["detail"] == "Sin entrar a la oficina, tu pedido se lo contás a Clara, en «Tus pedidos»."
+    # Ni ve la oficina (el dibujo, la biblioteca).
+    assert app.cliente.get("/escuadron").status_code == 403
+    assert app.cliente.get("/escuadron/archivo").status_code == 403
+    assert app.api.llamadas == 0
+
+
+def test_sin_el_permiso_y_sin_la_oficina_no_le_habla_ni_a_clara(monkeypatch):
+    agencia = _usuario("calendario.view", "escuadron.pedir", uid=35, nombre="Agencia", externo=True)
+    cuenta_de_agente = SimpleNamespace(**{**vars(_usuario("escuadron.contar", "escuadron.pedir", uid=36,
+                                                          nombre="Valentina")), "clave_fija": True})
+    for quien in (_usuario("calendario.view", uid=34, nombre="Pepe Comun"), agencia, cuenta_de_agente):
+        app = _app(quien, monkeypatch)
+        assert app.cliente.get("/escuadron/para-pedir").status_code == 403, quien.full_name
+        r = app.cliente.post(CLARA, json=PEDIDO)
+        assert r.status_code == 403 and r.json()["detail"] == "Permiso requerido: escuadron.oficina", quien.full_name
+        assert app.api.llamadas == 0
+        assert not escuadron.puede_hablarle(escuadron.POR_CLAVE["clara"], quien)
+
+
+def test_quien_entra_a_la_oficina_le_habla_a_cualquiera():
+    for clave in escuadron.POR_CLAVE:
+        assert escuadron.puede_hablarle(escuadron.POR_CLAVE[clave], ANA)
+        assert escuadron.puede_hablarle(escuadron.POR_CLAVE[clave], EMI)
+        assert escuadron.puede_hablarle(escuadron.POR_CLAVE[clave], SOLE) is (clave == "clara")
+    # Un admin sin la oficina también pide (la regla de siempre): desde «Tus pedidos», a Clara.
+    admin = _usuario("platform.admin", uid=37, nombre="Admin Sinoficina")
+    assert escuadron.puede_hablarle(escuadron.POR_CLAVE["clara"], admin)
+    assert not escuadron.puede_hablarle(escuadron.POR_CLAVE["sofia"], admin)
