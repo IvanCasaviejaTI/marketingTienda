@@ -111,7 +111,9 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      `pedidos.py contar <clave> "Pensando el pedido #N" --minutos 30` (por ejemplo `contar sofia`, `contar tomas`,
      `contar lucia`, y el agente al que se lo pidieron). Así Ivan los ve trabajando en el pedido mientras lo discuten.
      Cuando ponés el plan (abajo, con `--consultados`), Sofía lo deja en su escritorio y los demás dejan de estar
-     «Pensando el pedido #N» en ese momento, no 30 minutos después.
+     «Pensando el pedido #N» en ese momento, no 30 minutos después. Escribilo tal cual, «Pensando el pedido #N»
+     (después podés sumar «: <título>»): el plan saca de la oficina solo a quien sigue con eso, y al que ya está
+     con otra cosa (otro pedido, la noche) no lo toca.
    - **Un equipo que piensa, no que dice que sí a todo** (Ivan, 20/12/2026: «un equipo al cual se le pide cambios, que los piensa, los razona, contesta con el razonamiento y cuestiona las decisiones, no queremos algo que solo diga sí a todo… un equipo de trabajo que cuestiona hábilmente en sus profesiones las decisiones y cosas a hacer, para que al final se llegue a un plan perfecto y al final después ejecutar, desarrollar y que llegue a mí el pedido de subida»; ver
      `docs/equipo-nocturno/CRITERIO.md`, «En los pedidos de cambio»). Lanzá como subagentes, con su archivo de
      `.claude/agents/`, a Sofía (qué necesita la persona, en qué pantalla, si resuelve el problema y si hay algo
@@ -170,8 +172,9 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
    - Ponelo con `pedidos.py plan N --archivo plan.md --consultados <claves>`, con las claves de todos los que
      contaste como «Pensando el pedido #N», separadas por coma (por ejemplo `--consultados tomas,lucia,valentina`;
      Sofía va siempre). Al ponerlo, en la oficina Sofía deja el plan en su escritorio y los demás dejan de estar
-     pensándolo; también los que nombra el renglón «Lo pensaron» y el agente al que se lo pidieron, por si te
-     olvidaste de alguno. Un nombre que no es del Escuadrón frena antes de poner el plan: corregilo y volvé a
+     pensándolo; también los que nombra el renglón «Lo pensaron» (el nombre con que empieza cada parte, no lo que
+     va entre paréntesis) y el agente al que se lo pidieron, por si te olvidaste de alguno. A todos ellos, solo si
+     siguen «Pensando el pedido #N» de este pedido. Un nombre que no es del Escuadrón frena antes de poner el plan: corregilo y volvé a
      correrlo. A quien lo pidió le llega a la campanita (y al mail si lo tiene prendido); tocando el aviso ve el plan con «Me parece bien» y «Quiero cambiar algo», en la pizarra o, si no entra a la oficina, en «Tus pedidos».
    - Si no conviene hacerlo, explicalo en el plan igual: que lo decida la persona con Ivan.
    - **Si el pedido llegó por mail** (`llego_por_correo`): el plan va también por mail, **firmado por Clara**:

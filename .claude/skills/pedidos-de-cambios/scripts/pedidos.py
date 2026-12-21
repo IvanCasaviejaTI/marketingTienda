@@ -11,7 +11,8 @@ el estado. Las credenciales las pone la rutina, no van en el repo.
     python3 pedidos.py lista                          # los pedidos de cambios abiertos, por estado (JSON)
     python3 pedidos.py plan 12 --archivo plan.md --consultados tomas,lucia,valentina
         # le pone el plan y lo pasa a «plan listo» (avisa a quien lo pidió); en la oficina, Sofía deja el plan en
-        # su escritorio y los que lo pensaron dejan de estar «Pensando el pedido #12» (ver liberar_a_los_que_lo_pensaron)
+        # su escritorio y los que lo pensaron dejan de estar «Pensando el pedido #12»; al que ya está con otra cosa
+        # no se lo toca (ver liberar_a_los_que_lo_pensaron)
     python3 pedidos.py estado 12 en_curso              # lo construye la noche
     python3 pedidos.py estado 12 para_ivan --pr https://github.com/IvanCasaviejaTI/marketingTienda/pull/210
     python3 pedidos.py estado 12 hecho                 # (o descartado)
@@ -86,13 +87,16 @@ AGENTES = ("sofia", "martina", "lucia", "tomas", "bruno", "ramiro", "clara", "va
 
 
 def contar(agente: str, que_hace: str, minutos: int = 60, estado: str = "trabajando", entrega: str | None = None,
-           enlace: str | None = None) -> bool:
-    """Le cuenta a la oficina qué está haciendo un agente. Nunca frena el trabajo: si falla, sigue."""
+           enlace: str | None = None, si_hace: str | None = None) -> bool:
+    """Le cuenta a la oficina qué está haciendo un agente. Nunca frena el trabajo: si falla, sigue. Con `si_hace`,
+    solo si ahora está haciendo eso (si no, la plataforma no toca nada y da False)."""
     cuerpo = {"estado": estado, "que_hace": que_hace[:160], "minutos": max(1, min(int(minutos), 720))}
     if entrega is not None:
         cuerpo["entrega"] = entrega[:200]
     if enlace is not None:
         cuerpo["enlace"] = enlace
+    if si_hace is not None:
+        cuerpo["si_hace"] = si_hace[:160]
     try:
         _pedir("PUT", f"/escuadron/estado/{agente}", cuerpo, timeout=15)
         return True
@@ -122,25 +126,38 @@ _LO_PENSARON = re.compile(r"^[-•*_`«»\"“”\s]*lo pensaron[*_`«»\"“”
 
 def quienes_lo_pensaron(plan: str | None) -> list[str]:
     """Las claves de los del Escuadrón que nombra el último renglón «Lo pensaron: …» del plan, en su orden y sin
-    repetir (vacío si no hay renglón). Pura."""
+    repetir (vacío si no hay renglón). Cuenta el nombre con que empieza cada parte (separadas por coma, punto y coma
+    o «y»), no lo que va entre paréntesis: en «Lucía (que la tabla quede clara)», «clara» no es Clara (la revisión
+    del 21/12/2026). Pura."""
     for renglon in reversed((plan or "").split("\n")):
         marca = _LO_PENSARON.match(renglon.strip())
         if marca is None:
             continue
+        # Sin lo que va entre paréntesis (aunque falte el que cierra).
+        nombres = re.sub(r"\([^)]*(?:\)|$)", " ", _sin_tildes(marca.group(1)))
         claves: list[str] = []
-        for palabra in re.findall(r"[a-z]+", _sin_tildes(marca.group(1))):
-            if palabra in AGENTES and palabra not in claves:
-                claves.append(palabra)
+        for parte in re.split(r"[,;/]|\s+[ye]\s+", nombres):
+            primera = re.match(r"[^a-z]*([a-z]+)", parte)
+            if primera and primera.group(1) in AGENTES and primera.group(1) not in claves:
+                claves.append(primera.group(1))
         return claves
     return []
+
+
+def pensando(pedido_id: int) -> str:
+    """Lo que se cuenta en la oficina mientras uno piensa un pedido (skill pedidos-de-cambios, paso 2)."""
+    return f"Pensando el pedido #{pedido_id}"
 
 
 def liberar_a_los_que_lo_pensaron(pedido_id: int, plan: str, consultados=(), agente: str | None = None) -> list[str]:
     """Con el plan puesto, los que lo pensaron dejan de estar «Pensando el pedido #N» en la oficina (la revisión del
     21/12/2026: solo se liberaba a Sofía y los demás seguían así hasta 30 minutos después). Sofía deja el plan en su
-    escritorio; los demás vuelven a lo suyo. Son Sofía, los de `--consultados`, los que nombra el renglón «Lo
-    pensaron» y el agente al que se lo pidieron: si la rutina se olvida de uno, lo cubre otro. Devuelve a quiénes
-    se pudo contar (las claves, Sofía primero). Nunca frena: si la oficina no contesta, el plan igual quedó."""
+    escritorio, como siempre; los demás vuelven a lo suyo. Son los de `--consultados`, los que nombra el renglón «Lo
+    pensaron» y el agente al que se lo pidieron (si la rutina se olvida de uno, lo cubre otro), pero solo si ahora
+    están «Pensando el pedido #N» de este N: al que ya está con otra cosa (otro pedido, la noche) la plataforma no lo
+    toca. Así reescribir el plan de un pedido ya pensado (con la elección de quien lo pidió, skill correo-del-equipo)
+    no saca a nadie de lo suyo. Devuelve a quiénes se liberó (las claves, Sofía primero). Nunca frena: si la oficina
+    no contesta, el plan igual quedó."""
     quienes = ["sofia"]
     for clave in [*consultados, *quienes_lo_pensaron(plan), agente or ""]:
         if clave in AGENTES and clave not in quienes:
@@ -151,7 +168,7 @@ def liberar_a_los_que_lo_pensaron(pedido_id: int, plan: str, consultados=(), age
             ok = contar("sofia", "", 1, "descansando", entrega=f"El plan del pedido #{pedido_id}",
                         enlace=f"/escuadron?pedido={pedido_id}")
         else:
-            ok = contar(clave, "", 1, "descansando")
+            ok = contar(clave, "", 1, "descansando", si_hace=pensando(pedido_id))
         if ok:
             liberados.append(clave)
     return liberados

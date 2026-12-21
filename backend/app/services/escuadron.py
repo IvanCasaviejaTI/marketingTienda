@@ -889,17 +889,43 @@ async def leer_estados(db, ahora: datetime) -> dict[str, Estado]:
     return {i.clave: estado_de(i, filas.get(i.clave), ahora, noche, parados) for i in INTEGRANTES}
 
 
+def sigue_haciendo(fila: Any | None, que_hace: str, ahora: datetime) -> bool:
+    """Si lo último que avisó todavía vale y es `que_hace` (sin distinguir
+    mayúsculas, y con lo que siga después): «Pensando el pedido #12» vale para
+    «Pensando el pedido #12: un filtro», no para «Pensando el pedido #123» ni
+    para lo que avisó y ya venció. `fila`: su EscuadronEstado o None. Pura."""
+    if fila is None or fila.estado not in ESTADOS or (fila.hasta is not None and fila.hasta <= ahora):
+        return False
+    buscado = una_linea(que_hace, MAX_QUE_HACE).lower()
+    actual = una_linea(fila.que_hace, MAX_QUE_HACE).lower()
+    if not buscado or not actual.startswith(buscado):
+        return False
+    return len(actual) == len(buscado) or not actual[len(buscado)].isalnum()
+
+
 async def avisar(db, integrante: Integrante, estado: str, que_hace: str, minutos: int, ahora: datetime,
                  user_id: int | None, *, entrega: str | None = None, enlace: str | None = None,
-                 alerta: str | None = None) -> Estado:
+                 alerta: str | None = None, si_hace: str | None = None) -> Estado | None:
     """Lo que avisa un agente: reemplaza lo que había avisado antes. Con
     `entrega`, deja eso en su escritorio (con su enlace; «» la saca) y saca el
     cartel, salvo que en el mismo aviso venga `alerta` («» lo saca). Hace
-    commit. ValueError si el enlace no es una ruta de la plataforma."""
+    commit. ValueError si el enlace no es una ruta de la plataforma.
+
+    Con `si_hace`, solo si ahora está haciendo eso (sigue_haciendo); si no, no
+    toca nada y devuelve None. Así una rutina saca a alguien de «Pensando el
+    pedido #12» sin pisarle otra cosa (la revisión del 21/12/2026: al poner un
+    plan se sacaba de lo suyo a quien estaba pensando otro pedido). La fila se
+    lee bloqueada hasta el final del pedido: si en el medio otro le cuenta algo
+    nuevo, espera y queda lo nuevo."""
     from app.models.escuadron_estado import EscuadronEstado
 
     enlace = enlace_valido(enlace)
-    fila = await db.get(EscuadronEstado, integrante.clave)
+    if si_hace is None:
+        fila = await db.get(EscuadronEstado, integrante.clave)
+    else:
+        fila = await db.get(EscuadronEstado, integrante.clave, with_for_update=True)
+        if not sigue_haciendo(fila, si_hace, ahora):
+            return None
     if fila is None:
         fila = EscuadronEstado(agente=integrante.clave)
         db.add(fila)

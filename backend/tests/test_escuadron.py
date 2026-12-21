@@ -355,6 +355,8 @@ def _app(usuario, monkeypatch, api=None, *, usados=0, busquedas=0, filas=None, a
     # Lo que avisaron los agentes (EscuadronEstado), por clave. Dos apps de
     # una misma prueba pueden compartirlo.
     filas = {} if filas is None else filas
+    # Las filas que se leyeron bloqueadas (SELECT … FOR UPDATE).
+    bloqueadas: list = []
 
     class SesionFalsa:
         async def scalar(self, consulta, *_a, **_k):
@@ -367,7 +369,10 @@ def _app(usuario, monkeypatch, api=None, *, usados=0, busquedas=0, filas=None, a
             return SimpleNamespace(first=lambda: None,
                                    scalars=lambda: SimpleNamespace(all=lambda: list(filas.values())))
 
-        async def get(self, _modelo, clave):
+        async def get(self, _modelo, clave, **opciones):
+            # Con si_hace, la fila se pide bloqueada (escuadron.avisar).
+            if opciones.get("with_for_update"):
+                bloqueadas.append(clave)
             return filas.get(clave)
 
         def add(self, fila):
@@ -413,7 +418,7 @@ def _app(usuario, monkeypatch, api=None, *, usados=0, busquedas=0, filas=None, a
     app.dependency_overrides[get_db] = db_falsa
     app.dependency_overrides[get_current_user] = usuario_actual
     return SimpleNamespace(cliente=TestClient(app), registrados=registrados, consultas=consultas, api=api,
-                           orden=orden, filas=filas)
+                           orden=orden, filas=filas, bloqueadas=bloqueadas)
 
 
 PEDIDO = {"mensaje": "¿Quiénes son?", "historial": []}
@@ -1305,6 +1310,52 @@ def test_un_agente_avisa_que_esta_haciendo_y_la_oficina_lo_muestra(monkeypatch):
     fila = filas["valentina"]
     assert (fila.estado, fila.que_hace, fila.hasta - fila.desde) == ("descansando", "", timedelta(minutes=60))
     assert list(filas) == ["valentina"]
+
+
+def test_con_si_hace_solo_cambia_si_esta_haciendo_eso(monkeypatch):
+    """`pedidos.py plan` saca de «Pensando el pedido #12» solo a quien sigue con eso (la revisión del 21/12/2026: al
+    reescribir el plan del #5 se sacaba a Tomás del #8 que estaba pensando)."""
+    filas = {"tomas": _fila_de("tomas", "trabajando", "Pensando el pedido #8: un aviso por mail", AHORA, 30),
+             "lucia": _fila_de("lucia", "trabajando", "Pensando el pedido #12", AHORA, 30),
+             "ramiro": _fila_de("ramiro", "trabajando", "Pensando el pedido #12", AHORA - timedelta(minutes=40), 30)}
+    agente = _app(AGENTE, monkeypatch, filas=filas)
+    liberar = {"estado": "descansando", "que_hace": "", "minutos": 1, "si_hace": "Pensando el pedido #12"}
+    # Lucía sigue pensando el #12: deja de pensarlo, con la fila leída bloqueada.
+    r = agente.cliente.put("/escuadron/estado/lucia", json=liberar)
+    assert r.status_code == 200, r.text
+    assert (r.json()["estado"], r.json()["que_hace"]) == ("descansando", "")
+    assert (filas["lucia"].estado, filas["lucia"].que_hace) == ("descansando", "")
+    assert agente.bloqueadas == ["lucia"] and agente.orden == ["commit"]
+    # Tomás está con el #8, a Ramiro ya se le venció y Clara no avisó nada: 409 y quedan como estaban.
+    for clave in ("tomas", "ramiro", "clara"):
+        r = agente.cliente.put(f"/escuadron/estado/{clave}", json=liberar)
+        assert r.status_code == 409 and r.json()["detail"] == "Ahora no está haciendo eso: no se cambió nada.", clave
+    assert (filas["tomas"].estado, filas["tomas"].que_hace) == ("trabajando", "Pensando el pedido #8: un aviso por mail")
+    assert filas["ramiro"].hasta == AHORA - timedelta(minutes=10) and "clara" not in filas
+    assert agente.orden == ["commit"]
+    # Sin si_hace, como siempre: sin bloquear y pisando lo que había.
+    assert agente.cliente.put("/escuadron/estado/tomas", json={"estado": "descansando"}).status_code == 200
+    assert filas["tomas"].estado == "descansando" and agente.bloqueadas == ["lucia", "tomas", "ramiro", "clara"]
+    # Vacío no se acepta (no diría qué tiene que estar haciendo).
+    assert agente.cliente.put("/escuadron/estado/tomas", json={**liberar, "si_hace": ""}).status_code == 422
+
+
+def test_sigue_haciendo_es_eso_y_lo_que_siga():
+    pensando = escuadron.sigue_haciendo
+    fila = _fila_de("lucia", "trabajando", "Pensando el pedido #12: un filtro", AHORA, 30)
+    assert pensando(fila, "Pensando el pedido #12", AHORA)
+    assert pensando(fila, "  pensando  el pedido #12 ", AHORA)            # como lo guarda: una línea, sin mayúsculas
+    assert pensando(fila, "Pensando el pedido #12: un filtro", AHORA)
+    assert not pensando(fila, "Pensando el pedido #1", AHORA)             # #1 no es #12
+    assert not pensando(fila, "Pensando el pedido #12: otro", AHORA)
+    assert not pensando(fila, "Pensando el pedido #12", AHORA + timedelta(minutes=30))   # ya venció
+    assert not pensando(None, "Pensando el pedido #12", AHORA)
+    assert not pensando(fila, "", AHORA)
+    assert not pensando(_fila_de("lucia", "jugando", "Pensando el pedido #12", AHORA, 30), "Pensando el pedido #12",
+                        AHORA)
+    sin_hasta = _fila_de("lucia", "trabajando", "Pensando el pedido #12", AHORA, 30)
+    sin_hasta.hasta = None
+    assert pensando(sin_hasta, "Pensando el pedido #12", AHORA + timedelta(days=1))
 
 
 def test_avisar_es_solo_de_las_cuentas_de_agente(monkeypatch):

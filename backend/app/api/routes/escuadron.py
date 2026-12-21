@@ -253,6 +253,13 @@ class Aviso(BaseModel):
     # El cartel de algo que se trabó («» lo saca). Una entrega nueva lo saca
     # solo, salvo que venga en el mismo aviso.
     alerta: str | None = Field(None, max_length=escuadron.MAX_ALERTA)
+    # Solo si ahora está haciendo esto («Pensando el pedido #12»); si no, 409 y
+    # no se toca nada (escuadron.sigue_haciendo). Lo usa `pedidos.py plan` para
+    # que dejen de pensar ese pedido sin pisarles otro.
+    si_hace: str | None = Field(None, min_length=1, max_length=escuadron.MAX_QUE_HACE)
+
+
+NO_HACE_ESO = "Ahora no está haciendo eso: no se cambió nada."
 
 
 def _evento(datos: dict) -> str:
@@ -335,15 +342,19 @@ async def avisar(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Un agente avisa qué está haciendo, por cuántos minutos (y, si quiere, lo
-    que entregó o un cartel)."""
+    que entregó o un cartel). Con `si_hace`, solo si ahora está haciendo eso:
+    si no, 409 y queda como estaba."""
     integrante = _integrante_o_404(agente)
     try:
         # El enlace se mira antes de tocar nada: si es un link de afuera, 422 con el porqué.
         estado = await escuadron.avisar(db, integrante, body.estado, body.que_hace, body.minutos,
                                         escuadron.hora_de_ahora(), current_user.id,
-                                        entrega=body.entrega, enlace=body.enlace, alerta=body.alerta)
+                                        entrega=body.entrega, enlace=body.enlace, alerta=body.alerta,
+                                        si_hace=body.si_hace)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+    if estado is None:
+        raise HTTPException(status_code=409, detail=NO_HACE_ESO)
     return _como_json(integrante, estado)
 
 

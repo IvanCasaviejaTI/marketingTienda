@@ -556,7 +556,8 @@ todo lo que sigue. Si `de_campanas` es true, *Las respuestas a las campañas*
      en la 3 la B»): primero escribí el mismo plan con su elección arriba
      («Con tu elección: …») en `$S/plan_con_eleccion.md` y corré `pedidos.py
      plan <N> --archivo $S/plan_con_eleccion.md` (no le cambia el estado ni le
-     avisa de nuevo); después, el OK de arriba. Así quien construye sabe qué
+     avisa de nuevo, y en la oficina no saca a nadie de otro pedido que esté
+     pensando); después, el OK de arriba. Así quien construye sabe qué
      eligió.
    - Pide cambiar algo: `{"de": "<de>", "ok": false, "comentario": "<lo que
      pide, resumido>"}` en el mismo archivo, **sin datos de clientes, nombres
