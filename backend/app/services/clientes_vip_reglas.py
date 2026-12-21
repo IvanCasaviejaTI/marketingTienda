@@ -15,6 +15,7 @@ import math
 import re
 import unicodedata
 from datetime import date
+from functools import lru_cache
 
 # El orden en que se muestran los estados del cliente (microsegmentos).
 SEGMENTOS = ["Creciendo", "Estable", "Nuevo", "Bajando", "En riesgo", "Perdido"]
@@ -30,6 +31,7 @@ EXCLUIDOS: frozenset[int] = frozenset()
 # Meses
 # ---------------------------------------------------------------------------
 
+@lru_cache(maxsize=8192)  # perfil() la llama 14 veces por cliente: guardada, el trabajo de la etapa 2 tarda la mitad
 def sumar_meses(d: date, n: int) -> date:
     i = d.year * 12 + (d.month - 1) + n
     return date(i // 12, i % 12 + 1, 1)

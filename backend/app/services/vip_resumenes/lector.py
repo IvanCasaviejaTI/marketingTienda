@@ -152,7 +152,9 @@ def _codigos(b, ini, fin, dic: dict[bytes, int]) -> np.ndarray:
     if n == 0:
         return np.zeros(0, np.int32)
     largo = (fin - ini).astype(np.int64)
-    orden = np.argsort(-largo, kind="stable")
+    # Ordenadas de la más larga a la más corta (así cada vuelta toma las primeras). Si todas tienen el mismo largo
+    # (los meses, muchos ids), no hace falta ordenar.
+    orden = np.arange(n) if largo.min() == largo.max() else np.argsort(-largo, kind="stable")
     l_ord = largo[orden]
     i_ord = ini.astype(np.int64)[orden]
     h = np.full(n, _FNV_OFFSET, np.uint64)
