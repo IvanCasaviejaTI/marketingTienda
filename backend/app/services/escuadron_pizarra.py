@@ -111,14 +111,26 @@ def puede_decidir(fila: PizarraEscuadron, usuario) -> bool:
     return fila.estado == "para_ivan" and bool(getattr(fila, "pr", "") or "") and es_quien_publica(usuario)
 
 
+def nombre_del_agente(clave: str | None) -> str | None:
+    """El nombre de verdad de un agente del Escuadrón, con su tilde («Tomás», «Lucía», «Sofía»), el de
+    escuadron.POR_CLAVE (la revisión del 21/12/2026: con `clave.capitalize()` salía «Tomas»). Una clave que no es de
+    los ocho, con mayúscula; sin clave, None. Pura."""
+    if not clave:
+        return None
+    from app.services.escuadron import POR_CLAVE  # noqa: PLC0415 (escuadron ya importa este módulo adentro)
+    integrante = POR_CLAVE.get(clave)
+    return integrante.nombre if integrante is not None else clave[:1].upper() + clave[1:]
+
+
 def como_json(fila: PizarraEscuadron, ve_nombres: bool, usuario=None) -> dict:
     return {
         "id": fila.id, "lado": fila.lado, "titulo": fila.titulo, "detalle": fila.detalle or "",
         "estado": fila.estado, "quien": (fila.quien or None) if ve_nombres else None,
         "creado": fila.creado_at.isoformat() if fila.creado_at else None,
         "actualizado": fila.actualizado_at.isoformat() if fila.actualizado_at else None,
-        # Los pedidos de cambios (0116).
-        "agente": getattr(fila, "agente", None), "pantalla": getattr(fila, "pantalla", None),
+        # Los pedidos de cambios (0116). Con el nombre del agente, para que la tarjeta diga «Tomás» y no «Tomas».
+        "agente": getattr(fila, "agente", None), "agente_nombre": nombre_del_agente(getattr(fila, "agente", None)),
+        "pantalla": getattr(fila, "pantalla", None),
         "plan": getattr(fila, "plan", "") or "", "pr": getattr(fila, "pr", "") or "",
         "respuesta": getattr(fila, "respuesta", "") or "",
         "es_pedido_de_cambio": getattr(fila, "pedido_por_id", None) is not None,
@@ -433,7 +445,7 @@ async def pedir_cambio(db, agente: str, usuario, titulo: str, que_pide: str, por
     fila.pantalla = (pantalla or "")[:120] or None
     await db.flush()
     nombre = getattr(usuario, "full_name", None) or "Alguien"
-    await _avisar_a_los_superadmin(db, f"{nombre} le pidió un cambio a {agente.capitalize()}: «{fila.titulo}». "
+    await _avisar_a_los_superadmin(db, f"{nombre} le pidió un cambio a {nombre_del_agente(agente)}: «{fila.titulo}». "
                                        "El Escuadrón arma el plan.", fila.id, salvo=usuario.id)
     return fila
 
