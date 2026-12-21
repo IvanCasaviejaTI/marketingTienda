@@ -116,9 +116,10 @@ minutos como mucho): mientras el latido tenga menos de 70 minutos y no haya
    - **Lucía** hace la revisión visual del barrido (`$S/recorrido`).
 3. **Consolidar y proponer — Sofía** (15 min). **Antes que nada, los pedidos
    de cambios aprobados** que quedaron sin hacer (`cuaderno/pedidos/N.md` sin
-   `hecho:`): los pidió a un agente en su chat alguien habilitado (un admin o
-   quien tiene `escuadron.pedir`, desde el 20/12/2026, y `escuadron.oficina`,
-   desde el 21/12/2026) y ya aprobó el plan
+   `hecho:`): los pidió a un agente en cualquiera de sus chats (el de una
+   herramienta o el de la oficina) o por mail alguien habilitado (un admin o
+   quien tiene `escuadron.pedir`, desde el 20/12/2026; desde el 21/12/2026
+   alcanza solo, sin la oficina) y ya aprobó el plan
    (skill `pedidos-de-cambios`). Casi siempre los construye de día la rutina
    de los pedidos, a la hora siguiente de aprobarlos; a la noche llegan los
    aprobados después de las 17 o los que el día no terminó (si el archivo
@@ -208,12 +209,24 @@ cada hora y contesta en el mismo hilo, a todos los que estén en copia:
 - **Correcciones** de alguien de Tienda Inglesa: se anotan en el cuaderno
   (las de Ivan van primero) y se contesta cuándo se hacen.
 - **Pedidos de cambio en la plataforma** de alguien habilitado (desde el
-  20/12/2026): un admin o quien tiene el permiso `escuadron.pedir` y entra a
-  la oficina (donde aprueba el plan), que Ivan tilda por persona en
-  Administración (la lista está en la oficina). Van a la
+  20/12/2026): un admin o quien tiene el permiso «Pedirle cambios al
+  Escuadrón Lechuza» (`escuadron.pedir`), que da un admin por persona en
+  Administración (la lista está en la oficina). Desde el 21/12/2026 alcanza
+  solo: sin la oficina, ve y aprueba su plan en «Tus pedidos». Van a la
   pizarra de la oficina, como los del chat (skill `correo-del-equipo`,
   punto 3). El plan le llega en un mail aparte («Plan del pedido #N»), lo aprueba respondiendo o con
   el botón, se construye de día o de noche e Ivan decide si se publica.
+- **El Escuadrón es el soporte de la plataforma** (Ivan, 21/12/2026: «recibir
+  todo cambio, todo pedido, absolutamente todo lo que la gente le vaya a
+  pedir… cualquier agente, una Clara, lo que sea»): un pedido se le hace a
+  cualquiera de los ocho, en cualquier chat de la plataforma (el de cada
+  herramienta o el de la oficina) o por mail, y siempre queda en la pizarra.
+  Ningún chat manda a la persona a escribir un mail: el mail es una forma más
+  de hablar con el equipo. Sin el permiso, el agente no lo anota, dice que
+  hace falta el permiso (lo da un admin en Administración) y contesta lo que
+  se puede hacer hoy. El plan lo piensa el equipo entre sí (skill
+  `pedidos-de-cambios`, paso 2), cada uno se ve en la oficina «Pensando el
+  pedido #N» y el plan termina con «Lo pensaron: …».
 
 La noche siguiente, Sofía pasa lo publicado a Hechos y lo descartado a
 Descartados. Lo que el equipo hace, por qué y lo que aprende queda en el

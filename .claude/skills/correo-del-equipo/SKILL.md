@@ -493,11 +493,12 @@ todo lo que sigue. Si `de_campanas` es true, *Las respuestas a las campañas*
      anotado: contestá en qué estado está.
    - Si la plataforma dice que **no tiene el permiso** de pedir cambios o que
      **no tiene cuenta**: no lo anotes en la pizarra. Contestale, con palabras,
-     que para pedirle cambios al Escuadrón hacen falta los permisos «Entrar a
-     la oficina del Escuadrón Lechuza» y «Pedirle cambios al Escuadrón
-     Lechuza» (van juntos: el plan se aprueba en la oficina), que los da Ivan
-     en Administración (en la oficina está la lista de quiénes pueden), y que
-     Ivan, que va en copia, lo ve.
+     que para pedirle cambios al Escuadrón hace falta el permiso «Pedirle
+     cambios al Escuadrón Lechuza» (alcanza solo: no hace falta la oficina),
+     que lo da un admin en Administración (en la oficina está la lista de
+     quiénes pueden), que Ivan, que va en copia, lo ve, y lo que se puede hacer
+     hoy con lo que hay. Con el permiso, lo puede pedir también en cualquier
+     chat de un agente de la plataforma y aprueba su plan sin la oficina.
    - Si lo anotaste o lo enganchaste vos, contestá en el hilo **razonando, no
      solo acusando recibo** (Ivan, 20/12/2026: «un equipo… que los piensa, los
      razona, contesta con el razonamiento y cuestiona las decisiones, no
@@ -569,8 +570,9 @@ todo lo que sigue. Si `de_campanas` es true, *Las respuestas a las campañas*
      apruebes adivinando.
    - Si la plataforma dice que no puede (403: no es quien lo pidió ni admin,
      el plan ya no espera respuesta, o no llegó por mail), contestá eso en
-     criollo y que lo apruebe en la pizarra:
-     https://core-tienda.vercel.app/escuadron?pedido=N.
+     criollo y que lo apruebe en la plataforma:
+     https://core-tienda.vercel.app/escuadron?pedido=N (si no entra a la
+     oficina, ese link le abre «Tus pedidos», con su plan).
    - Tu respuesta sale con «Re: Pedido #N · …» (el script le saca el «Plan
      del»): así un «dale, gracias» a tu respuesta no se toma como otro OK.
    - Aprobar un plan **no publica nada**: lo que se publica lo decide solo

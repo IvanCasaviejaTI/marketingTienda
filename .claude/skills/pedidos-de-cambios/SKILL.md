@@ -1,6 +1,6 @@
 ---
 name: pedidos-de-cambios
-description: Los pedidos de cambios que alguien con el permiso «Pedirle cambios al Escuadrón» (los admins lo tienen) le hace a un agente del Escuadrón en su chat de Core Tienda o por mail (quedan en la pizarra de la oficina; los del mail siguen en su hilo). Armar el plan con el equipo (Sofía, Tomás, el agente al que se lo pidieron y quien sepa del tema), que opina y cuestiona desde su oficio, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide (lo que decide con los botones lo hace solo el publicador, cada 5 minutos). Lo usan la rutina de los pedidos (cada hora de 8 a 17) y las de Valentina (8, 9 y 15).
+description: Los pedidos de cambios que alguien con el permiso «Pedirle cambios al Escuadrón» (los admins lo tienen; alcanza solo, sin la oficina) le hace a cualquier agente del Escuadrón en cualquier chat de Core Tienda (el de cada herramienta o el de la oficina) o por mail (quedan en la pizarra de la oficina; los del mail siguen en su hilo; quien pidió ve y aprueba su plan en «Tus pedidos»). Armar el plan con el equipo (Sofía, Tomás, el agente al que se lo pidieron y quien sepa del tema), que opina y cuestiona desde su oficio y se ve trabajando en la oficina, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide (lo que decide con los botones lo hace solo el publicador, cada 5 minutos). Lo usan la rutina de los pedidos (cada hora de 8 a 17) y las de Valentina (8, 9 y 15).
 ---
 
 # Los pedidos de cambios
@@ -9,19 +9,32 @@ description: Los pedidos de cambios que alguien con el permiso «Pedirle cambios
 
 Ivan (15/12/2026): «viene Emi y le pide quiero hacer cambios en la plataforma (esto solo puede pedirlo un administrador) y ahí Valentina escucha y sugiere; si no se puede con lo que hay, recomienda desarrollo, le pide al Escuadrón, se arma un plan y manda mensaje en el chat con el plan… Emi dice che me parece ok… y desde ahí yo doy el ok a pruebas o a producción o el no, como siempre».
 
-Desde el 21/12/2026 puede pedir cambios quien tiene el permiso «Pedirle cambios al Escuadrón» (`escuadron.pedir`;
-lo tienen los admins y se lo da Ivan a quien quiera en Administración; la lista está en la oficina), junto con el de
-entrar a la oficina (`escuadron.oficina`): el plan se ve y se aprueba ahí, así que sin la oficina no se anota. Ivan
-(20/12/2026): «mañana serán otras personas, esas otras personas deberán estar registradas… con algún permiso».
+Puede pedir cambios quien tiene el permiso «Pedirle cambios al Escuadrón Lechuza» (`escuadron.pedir`; lo tienen los
+admins y lo da un admin en Administración; la lista está en la oficina). Ivan (20/12/2026): «mañana serán otras
+personas, esas otras personas deberán estar registradas… con algún permiso». **Desde el 21/12/2026 el permiso alcanza
+solo** (Ivan: «cualquier usuario que tenga el permiso habilitado para poder pedir cambios dentro de la plataforma»):
+quien no entra a la oficina ve y aprueba su plan en «Tus pedidos» (`/escuadron`, solo los suyos; la campanita lo lleva
+a `/escuadron?pedido=N`).
 
-En la plataforma, quien tiene ese permiso le habla al agente de abajo a la derecha de cada herramienta (el que tiene esa
-tarea, `backend/app/services/ayudantes.py`):
+**El Escuadrón es el soporte de la plataforma** (Ivan, 21/12/2026: «tenés que tomar a estos 8 agentes… como si fueran
+un soporte técnico que se encarga de recibir todo cambio, todo pedido, absolutamente todo lo que la gente le vaya a
+pedir… cualquier agente, una Clara, lo que sea… los agentes tienen que comunicarse entre sí dentro del Escuadrón y
+empezar a planificar, gestionar, cuestionar también las decisiones y las ideas… para que la planificación se le pueda
+dar un ok rápido»). Se pide en **cualquier chat de un agente**, y ningún chat manda a la persona al mail: el mail
+sigue siendo una forma de hablar con el equipo, pero lo que se pide en la plataforma se anota ahí. Sin el permiso, el
+agente no lo anota: le dice que hace falta el permiso (lo da un admin en Administración) y le contesta lo que se puede
+hacer hoy con lo que hay.
+
+- **En la oficina**, a cualquiera de los ocho (`backend/app/services/escuadron.py`): queda como pedido a ese
+  integrante (`agente`) y con la pantalla que toca, como aparece en el menú (o «La oficina del Escuadrón»).
+- **En cada herramienta**, al agente de abajo a la derecha (el que tiene esa tarea,
+  `backend/app/services/ayudantes.py`):
 - Valentina, en Listas de monitoreo, Productos Tienda Inglesa, Mi competencia, Finanzas, Cuentas de Finanzas y
   Clientes VIP (en Buscar precios no: ese chat no anota pedidos).
 - Lucía, en Cenefas, el motor v2 de cenefas, el Convertidor y el Diccionario.
 - Ramiro, en la Validación de Redes Sociales.
 
-Si lo que pide no se puede con lo que hay, el agente lo anota en la pizarra de la oficina como **pedido de cambio** y a Ivan le llega a la campanita.
+Si lo que pide no se puede con lo que hay, el agente lo anota en la pizarra de la oficina como **pedido de cambio** y a Ivan le llega a la campanita. En `agente` queda a quién se lo pidieron: ese agente va siempre entre los que piensan el plan (paso 2).
 
 **También por mail** (Ivan, 20/12/2026: «si a Valentina le llega algo así, o a quien le llegue algo así, lo
 sumen al tablero… que evalúen, recomienden, planifiquen y esperen el ok de la persona… me lo mandan a mí
@@ -89,8 +102,11 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
    - **Los que llegaron por mail** (`llego_por_correo` en `lista`) los planifica **solo la rutina de los
      pedidos** (la de cada hora), porque el plan sale también por mail. Si sos una rutina de Valentina
      (campañas o Clientes VIP), dejalos en «anotado»: en menos de una hora los toma la otra.
-   - Antes que nada, que se vea en la oficina: `pedidos.py contar sofia "Armando el plan del pedido #N" --minutos 30`.
-     Cuando ponés el plan, Sofía lo deja en su escritorio sola.
+   - **Que se vea al equipo pensándolo** (Ivan, 21/12/2026: «¿por qué no veo a los agentes laburando?»). Antes de
+     lanzar a cada uno de los que consultás (abajo), contalo en la oficina, **a cada uno, no solo a Sofía**:
+     `pedidos.py contar <clave> "Pensando el pedido #N" --minutos 30` (por ejemplo `contar sofia`, `contar tomas`,
+     `contar lucia`, y el agente al que se lo pidieron). Así Ivan los ve trabajando en el pedido mientras lo discuten.
+     Cuando ponés el plan, Sofía lo deja en su escritorio sola; a los demás se les vence solo.
    - **Un equipo que piensa, no que dice que sí a todo** (Ivan, 20/12/2026: «un equipo al cual se le pide cambios, que los piensa, los razona, contesta con el razonamiento y cuestiona las decisiones, no queremos algo que solo diga sí a todo… un equipo de trabajo que cuestiona hábilmente en sus profesiones las decisiones y cosas a hacer, para que al final se llegue a un plan perfecto y al final después ejecutar, desarrollar y que llegue a mí el pedido de subida»; ver
      `docs/equipo-nocturno/CRITERIO.md`, «En los pedidos de cambio»). Lanzá como subagentes, con su archivo de
      `.claude/agents/`, a Sofía (qué necesita la persona, en qué pantalla, si resuelve el problema y si hay algo
@@ -132,10 +148,15 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      - **Qué no cambia.**
      - **Cuánto lleva:** «una hora», «la tarde» o «una noche».
      - **Riesgos:** una línea, si los hay.
+     - Y al final, en un renglón solo: **«Lo pensaron: Sofía (<lo que miró, en dos o tres palabras>), Tomás (…),
+       …»**, con cada uno de los que consultaste y su mirada («Lo pensaron: Sofía (qué necesita), Tomás (técnico y
+       riesgos), Lucía (cómo se ve), Valentina (al que se lo pidieron)»). La tarjeta de la pizarra lo muestra arriba
+       del plan como «Lo pensaron: …» (`frontend/lib/escuadron/pizarra.ts`, `separarLoPensaron`).
    - Sin datos de clientes y sin nombres de personas de Tienda Inglesa ni de clientes. Los del Escuadrón sí
      van, con su oficio: «Lucía (diseño, del Escuadrón)», «Tomás (técnico)». Que se lea en el celular: el plan
-     entero, hasta unos 2.500 caracteres.
-   - Ponelo con `pedidos.py plan N --archivo plan.md`. A quien lo pidió le llega a la campanita (y al mail si lo tiene prendido) con «Me parece bien» y «Quiero cambiar algo».
+     entero, hasta unos 2.500 caracteres. **Corto para aprobar rápido:** si un punto no cambia lo que la persona
+     decide, va afuera; la discusión entera queda en lo que contestó cada uno, no en el plan.
+   - Ponelo con `pedidos.py plan N --archivo plan.md`. A quien lo pidió le llega a la campanita (y al mail si lo tiene prendido); tocando el aviso ve el plan con «Me parece bien» y «Quiero cambiar algo», en la pizarra o, si no entra a la oficina, en «Tus pedidos».
    - Si no conviene hacerlo, explicalo en el plan igual: que lo decida la persona con Ivan.
    - **Si el pedido llegó por mail** (`llego_por_correo`): el plan va también por mail, **firmado por Clara**:
      es el mail de Clara del aviso del plan, como la campanita (Ivan, 20/12/2026: «aparece en la pizarra y por
@@ -282,8 +303,11 @@ Lo que se publica lo sigue decidiendo solo Ivan.
 
 ## Qué no hacer
 
-- No anotes pedidos acá: los anota el agente cuando alguien con el permiso se lo pide en su chat, o la rutina que recibió
-  el mail (`correo-del-equipo`, «Cuando alguien responde», punto 3).
-- No apruebes ningún plan vos: lo aprueba quien lo pidió (o un admin), en la plataforma o contestando el
-  mail del plan (eso lo pasa a la pizarra la rutina de esa casilla, con `responder-por-correo`).
+- No anotes pedidos acá: los anota el agente cuando alguien con el permiso se lo pide en cualquier chat (el de una
+  herramienta o el de la oficina), o la rutina que recibió el mail (`correo-del-equipo`, «Cuando alguien responde»,
+  punto 3).
+- No apruebes ningún plan vos: lo aprueba quien lo pidió (o un admin), en la plataforma (la pizarra o «Tus pedidos»)
+  o contestando el mail del plan (eso lo pasa a la pizarra la rutina de esa casilla, con `responder-por-correo`).
+- No mandes a nadie a pedir por mail lo que pidió en la plataforma, ni le pidas la oficina para aprobar: con el
+  permiso alcanza.
 - Nada de datos de clientes, nombres ni mails en el cuaderno ni en el PR.
