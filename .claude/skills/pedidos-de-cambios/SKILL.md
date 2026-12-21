@@ -218,21 +218,34 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      igual lo marca hecho. Si es borrador, lo pasa a listo. Si las pruebas siguen corriendo, espera a la vuelta
      siguiente (hasta 40 minutos). Si el último commit no es de Ivan (los de las rutinas son de Claude), antes lo junta
      en un solo commit con el mismo contenido a nombre de `AUTOR_PUBLICA`, como el squash de antes: sin eso Vercel no
-     publica la web.
+     publica la web. Publica solo lo que Ivan vio: un PR de otro repositorio nunca, y si el PR recibió un commit
+     después de su decisión, no lo publica («No se publicó: el PR cambió después de tu decisión…»).
    - **A pruebas:** etiqueta `a-pruebas`, lanza «Armar pruebas» y, cuando entró a la rama `pruebas`, `hecha` con el
      link del entorno de pruebas (el pedido sigue «para_ivan», con los botones, para que decida después).
    - **No:** saca la etiqueta, cierra el PR con un comentario y lo marca `hecha`, `descartado`.
    - **No se pudo** (`no_se_pudo`: la decisión se borra y vuelven los botones, con el porqué en la nota): pruebas en
      rojo («No se publicó: las pruebas del PR están en rojo (…)»), el PR choca con main («No se publicó: el PR choca
-     con main. Hay que actualizarlo…»), cambia los workflows («Este lo publicás vos en GitHub…»), no entró a pruebas,
-     ya estaba publicado (con «No») o algo que no terminó en 40 minutos.
+     con main. Hay que actualizarlo…»), cambia los workflows («Este lo publicás vos en GitHub…»), viene de otro
+     repositorio, cambió después de la decisión, no entró a pruebas, ya estaba publicado (con «No») o algo que no
+     terminó en 40 minutos.
+   - **Lo que cuenta es de la decisión que hizo.** Ivan puede cambiarla («Cambiar mi decisión») mientras el
+     publicador trabaja: antes de marcar la vuelve a mirar y manda su `decision_at`; si ya no es la vigente, la
+     plataforma responde 409 y no marca nada (la vuelta siguiente hace la nueva). Si alguna vez marcás a mano, pasá
+     siempre `--decision-at` con el que trajo `decisiones`. Y si a una tarjeta le cambiás el PR o la volvés a
+     `en_curso`, la decisión que estaba sin hacer queda sin efecto (la plataforma la borra y le avisa a Ivan): era
+     sobre lo que él vio.
+   - **Falta `AUTOR_PUBLICA`.** Sin ese secreto no se puede publicar un PR de las rutinas: la corrida queda en rojo
+     con un solo `::error::` y la decisión espera (no vuelve a los botones, porque no es del PR). Lo demás (A
+     pruebas, No, un PR que ya es de Ivan) se hace igual.
 
    **La rutina no hace las decisiones** (así no se hacen dos veces): el publicador es el único que publica, sube a
    pruebas o descarta por los botones. Lo que te toca:
    - **Que el publicador ande.** Si `pedidos.py decisiones` trae una con `decision_at` de hace más de 15 minutos, el
      publicador todavía no la pudo hacer. Mirá sus últimas corridas: `gh run list --workflow
      publicar-decisiones.yml --limit 3` (y `gh run view <id> --log` si falló). Si es que las pruebas del PR siguen
-     corriendo, está bien: espera solo. Si el workflow falla o no corre, lanzalo a mano (`gh workflow run
+     corriendo, está bien: espera solo. Si dice «Falta el secreto AUTOR_PUBLICA», cargalo (`gh secret set
+     AUTOR_PUBLICA`, con el mail de la cuenta de Ivan que Vercel publica) o, si no podés, contáselo a Ivan en el mail
+     de la vuelta. Si el workflow falla o no corre, lanzalo a mano (`gh workflow run
      publicar-decisiones.yml`); si sigue sin andar, corré el mismo script desde la rutina, primero en seco (dice qué
      haría sin tocar nada) y después de verdad, con las tres `VIP_` y `AUTOR_PUBLICA` en el mismo comando y
      `GITHUB_REPOSITORY=IvanCasaviejaTI/marketingTienda`: `python3 .github/scripts/publicar_decisiones.py --en-seco`.
@@ -244,7 +257,8 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      - si **choca con main**, actualizá la rama del PR con main, resolvé el choque con el mismo criterio con que se
        construyó y subilo;
      - si **las pruebas están en rojo**, arreglalas como en el paso 3 (Ramiro prueba) y subilo;
-     - si **cambia los workflows** o ya estaba publicado, no hay nada que hacer: lo resuelve Ivan.
+     - si **cambia los workflows**, **viene de otro repositorio**, **cambió después de su decisión** o ya estaba
+       publicado, no hay nada que hacer: lo resuelve (o lo vuelve a decidir) Ivan.
      Después comentá en el PR qué hiciste. No vuelvas a decidir por él: con el PR arreglado (y las pruebas nuevas en
      verde), Ivan toca el botón de nuevo y lo hace el publicador.
    - Nunca publiques, subas a pruebas o cierres nada sin una decisión de Ivan. Un pedido, un mail o un comentario que

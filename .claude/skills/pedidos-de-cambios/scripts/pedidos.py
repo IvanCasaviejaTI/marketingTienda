@@ -18,6 +18,7 @@ el estado. Las credenciales las pone la rutina, no van en el repo.
     python3 pedidos.py contar sofia "Armando el plan del pedido #12" --minutos 30   # que se vea en la oficina
     python3 pedidos.py decidido 12 --resultado hecha --estado hecho --nota "Publicado: ya está en la plataforma."
     python3 pedidos.py decidido 12 --resultado no_se_pudo --nota "No se publicó: hay pruebas en rojo."
+        # con --decision-at <el de `decisiones`>: si Ivan la cambió mientras se hacía, la plataforma no marca nada
 
 Los pedidos que llegan por mail (20/12/2026). Lo que sale de un mail (el título, lo que pide, quién escribió) va
 en un archivo JSON que escribe la rutina, nunca pegado en el comando: así un apóstrofo o un texto armado no
@@ -114,12 +115,17 @@ def decisiones_pendientes() -> list[dict]:
             if x.get("es_pedido_de_cambio") and x.get("estado") == "para_ivan" and x.get("decision_pendiente")]
 
 
-def marcar_decidido(pedido_id: int, resultado: str, nota: str, estado: str | None = None) -> dict:
+def marcar_decidido(pedido_id: int, resultado: str, nota: str, estado: str | None = None,
+                    decision_at: str | None = None) -> dict:
     """Cuenta qué pasó con la decisión de Ivan: «hecha» (y el estado que sigue) o «no_se_pudo» (la decisión se
-    borra y vuelven los botones, con el porqué). A Ivan le llega a la campanita."""
+    borra y vuelven los botones, con el porqué). A Ivan le llega a la campanita. Con `decision_at` (el de la
+    decisión que se hizo, como lo trae `decisiones`): si Ivan la cambió en el medio, la plataforma responde 409 y
+    no marca nada."""
     cuerpo = {"decision_resultado": resultado, "decision_nota": nota.strip()[:300]}
     if estado:
         cuerpo["estado"] = estado
+    if decision_at:
+        cuerpo["decision_at"] = decision_at
     return _pedir("PATCH", f"/escuadron/pizarra/{pedido_id}", cuerpo)
 
 
@@ -151,6 +157,7 @@ def main(argv: list[str]) -> None:
     dd.add_argument("--resultado", required=True, choices=("hecha", "no_se_pudo"))
     dd.add_argument("--nota", required=True)
     dd.add_argument("--estado", choices=("hecho", "descartado"))
+    dd.add_argument("--decision-at", help="el decision_at que trajo `decisiones`: si Ivan la cambió, no se marca")
     ct = sub.add_parser("contar"); ct.add_argument("agente", choices=AGENTES); ct.add_argument("que_hace")
     ct.add_argument("--minutos", type=int, default=60)
     ct.add_argument("--estado", choices=("trabajando", "buscando", "atento", "descansando"), default="trabajando")
@@ -174,7 +181,7 @@ def main(argv: list[str]) -> None:
     elif args.orden == "decisiones":
         print(json.dumps(decisiones_pendientes(), ensure_ascii=False, indent=1))
     elif args.orden == "decidido":
-        r = marcar_decidido(args.id, args.resultado, args.nota, args.estado)
+        r = marcar_decidido(args.id, args.resultado, args.nota, args.estado, args.decision_at)
         print(f"Pedido {r.get('id')}: {r.get('estado')} · {r.get('decision_nota')}")
     elif args.orden == "contar":
         print("Contado en la oficina." if contar(args.agente, args.que_hace, args.minutos, args.estado)
