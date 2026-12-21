@@ -122,6 +122,18 @@ export function separarLoPensaron(plan: string | null | undefined): { plan: stri
 }
 
 /**
+ * A quién se lo pidieron, con su nombre de verdad («Tomás», no «Tomas»): el que manda el servidor (`agente_nombre`,
+ * de escuadron.POR_CLAVE). Si no viene (un servidor de antes), la clave con mayúscula. null si no se lo pidieron a
+ * nadie. Pura.
+ */
+export function aQuienSeLoPidieron(c: { agente?: string | null; agente_nombre?: string | null }): string | null {
+  const nombre = (c.agente_nombre ?? '').trim()
+  if (nombre) return nombre
+  const clave = (c.agente ?? '').trim()
+  return clave ? clave.charAt(0).toUpperCase() + clave.slice(1) : null
+}
+
+/**
  * Qué sigue con algo de la pizarra y a quién le toca. Un pedido de cambio va de «anotado» (el Escuadrón arma el
  * plan) a «plan_listo» (lo aprueba quien lo pidió, acá o por mail si llegó por mail), «aprobado» y «en_curso» (lo
  * construye el Escuadrón, o Claude con Ivan si el plan lo dice) y «para_ivan» (Ivan decide: A pruebas, A

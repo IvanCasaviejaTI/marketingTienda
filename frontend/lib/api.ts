@@ -3293,6 +3293,8 @@ export interface EnLaPizarra {
   actualizado: string | null;
   /** Los pedidos de cambios (0116): a qué agente, desde qué pantalla, el plan, el PR y lo que dijo quien lo pidió. */
   agente?: string | null;
+  /** El nombre de ese agente, con su tilde («Tomás», «Lucía»): el de escuadron.POR_CLAVE. */
+  agente_nombre?: string | null;
   pantalla?: string | null;
   plan?: string;
   pr?: string;

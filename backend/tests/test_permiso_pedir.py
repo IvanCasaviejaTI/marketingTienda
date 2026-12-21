@@ -240,7 +240,8 @@ def test_el_chat_lo_anota_a_nombre_de_quien_tiene_el_permiso(monkeypatch):
     assert r.startswith("Anotado en la pizarra como pedido #31")
     (fila,) = anotados
     assert fila.quien == "Carolina Prueba" and fila.pedido_por_id == CAROLINA.id and fila.agente == "lucia"
-    assert avisos == [("Carolina Prueba le pidió un cambio a Lucia: «Un filtro por marca». El Escuadrón arma el plan.",
+    # Con su nombre de verdad, con tilde (la revisión del 21/12/2026: con capitalize() salía «Lucia»).
+    assert avisos == [("Carolina Prueba le pidió un cambio a Lucía: «Un filtro por marca». El Escuadrón arma el plan.",
                        31, CAROLINA.id)]
 
 

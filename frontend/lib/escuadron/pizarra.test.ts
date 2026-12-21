@@ -5,8 +5,9 @@
  * biblioteca y el aviso de un pedido que ya terminó. Sin navegador: `npm run test:escuadron`.
  */
 import {
-  avisoEnLaLectura, cajaDeDecision, comoTermino, conElResaltado, decisionDemorada, enPartes, estaTerminada, hayDecisionPendiente,
-  leTocaAQuienMira, parteDe, pedidoEnLaBiblioteca, pedidoParaMostrar, queSigue, seFueronALaBiblioteca, separarLoConstruye,
+  aQuienSeLoPidieron, avisoEnLaLectura, cajaDeDecision, comoTermino, conElResaltado, decisionDemorada, enPartes, estaTerminada,
+  hayDecisionPendiente, leTocaAQuienMira, parteDe, pedidoEnLaBiblioteca, pedidoParaMostrar, queSigue, seFueronALaBiblioteca,
+  separarLoConstruye,
   separarLoPensaron,
   sinNovedadesDesde, sinRenglonesEnBlanco, type ParaQueSigue,
 } from './pizarra'
@@ -358,6 +359,19 @@ console.log('Quiénes lo pensaron (21/12/2026: el equipo que se ve discutiendo)'
   const conLosDos = separarLoPensaron(separarLoConstruye(`lo_construye: Claude con Ivan\n${PLAN}`).plan)
   igual('con lo_construye arriba, también', conLosDos.loPensaron, 'Sofía (producto), Tomás (técnico), Lucía (diseño)')
 }
+
+// ---------------------------------------------------------------------------
+console.log('A quién se lo pidieron, con su nombre de verdad (la revisión del 21/12/2026: «Tomas», sin tilde)')
+igual('el nombre que manda el servidor, con tilde',
+  [aQuienSeLoPidieron({ agente: 'tomas', agente_nombre: 'Tomás' }), aQuienSeLoPidieron({ agente: 'lucia', agente_nombre: 'Lucía' }),
+    aQuienSeLoPidieron({ agente: 'sofia', agente_nombre: 'Sofía' })],
+  ['Tomás', 'Lucía', 'Sofía'])
+igual('sin el nombre (un servidor de antes), la clave con mayúscula',
+  [aQuienSeLoPidieron({ agente: 'bruno' }), aQuienSeLoPidieron({ agente: 'clara', agente_nombre: null }),
+    aQuienSeLoPidieron({ agente: 'ramiro', agente_nombre: '  ' })],
+  ['Bruno', 'Clara', 'Ramiro'])
+igual('sin agente, nadie', [aQuienSeLoPidieron({}), aQuienSeLoPidieron({ agente: null }), aQuienSeLoPidieron({ agente: '' })],
+  [null, null, null])
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) de la pizarra fallaron`)

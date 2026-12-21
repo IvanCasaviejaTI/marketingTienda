@@ -61,6 +61,45 @@ def test_el_plan_lo_responde_quien_lo_pidio_o_un_admin_y_solo_con_el_plan_listo(
     assert ep.como_json(_fila(), False, COMUN)["quien"] is None
 
 
+def test_el_agente_va_con_su_nombre_de_verdad(monkeypatch):
+    """La revisión del 21/12/2026: el aviso a Ivan decía «le pidió un cambio a Tomas» y la tarjeta «Se lo pidieron a
+    Tomas» (capitalize() de la clave). Va el nombre de escuadron.POR_CLAVE, con su tilde, en el aviso y en el JSON
+    (agente_nombre, el que muestra la tarjeta)."""
+    nombres = {"sofia": "Sofía", "lucia": "Lucía", "tomas": "Tomás", "martina": "Martina", "valentina": "Valentina",
+               "ramiro": "Ramiro", "bruno": "Bruno", "clara": "Clara"}
+    for clave, nombre in nombres.items():
+        assert ep.nombre_del_agente(clave) == nombre, clave
+        fila = SimpleNamespace(**{**vars(_fila()), "agente": clave})
+        j = ep.como_json(fila, False, COMUN)
+        assert j["agente"] == clave and j["agente_nombre"] == nombre, clave
+    # Una clave que no es de los ocho, con mayúscula; sin agente (lo anotado a mano), nada.
+    assert ep.nombre_del_agente("otro") == "Otro"
+    assert ep.nombre_del_agente(None) is None and ep.nombre_del_agente("") is None
+    assert ep.como_json(SimpleNamespace(**{**vars(_fila()), "agente": None}), True, EMI)["agente_nombre"] is None
+
+    anotados, avisos = [], []
+
+    async def anotar(db, lado, titulo, detalle="", quien=None, estado="anotado"):
+        fila = SimpleNamespace(id=41, lado=lado, titulo=titulo, detalle=detalle, quien=quien, estado=estado)
+        anotados.append(fila)
+        return fila
+
+    async def avisar(_db, mensaje, fila_id, salvo=None):
+        avisos.append(mensaje)
+
+    class _Base:
+        async def flush(self):
+            pass
+
+    monkeypatch.setattr(ep, "anotar", anotar)
+    monkeypatch.setattr(ep, "_avisar_a_los_superadmin", avisar)
+    for clave in ("tomas", "sofia"):
+        asyncio.run(ep.pedir_cambio(_Base(), clave, EMI, "Un filtro por marca", "Filtrar por marca"))
+    assert avisos == ["Emi Admin le pidió un cambio a Tomás: «Un filtro por marca». El Escuadrón arma el plan.",
+                      "Emi Admin le pidió un cambio a Sofía: «Un filtro por marca». El Escuadrón arma el plan."]
+    assert [f.agente for f in anotados] == ["tomas", "sofia"]
+
+
 def test_la_herramienta_pide_titulo_y_que():
     r = asyncio.run(agentes.pedir_cambio(None, "valentina", EMI, {"titulo": "", "que_pide": "x"}))
     assert r.startswith("Falta el título")

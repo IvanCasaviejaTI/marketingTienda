@@ -7,8 +7,8 @@ import { useTranslation } from 'react-i18next'
 import { escuadronApi, type DecisionDeIvan, type EnLaPizarra, type EstadoEnLaPizarra, type LaPizarra } from '@/lib/api'
 import { fechaCorta } from '@/lib/escuadron/archivo'
 import {
-  avisoEnLaLectura, cajaDeDecision, decisionDemorada, enPartes, estaTerminada, hayDecisionPendiente, leTocaAQuienMira, pedidoParaMostrar,
-  queSigue, seFueronALaBiblioteca, separarLoConstruye, separarLoPensaron, sinRenglonesEnBlanco, type ClaveDeQueSigue, type ComoTermino,
+  aQuienSeLoPidieron, avisoEnLaLectura, cajaDeDecision, decisionDemorada, enPartes, estaTerminada, hayDecisionPendiente, leTocaAQuienMira,
+  pedidoParaMostrar, queSigue, seFueronALaBiblioteca, separarLoConstruye, separarLoPensaron, sinRenglonesEnBlanco, type ClaveDeQueSigue, type ComoTermino,
   type ParteDeLaPizarra, type QueSigue, type SeFue,
 } from '@/lib/escuadron/pizarra'
 import { extractErrorDetail } from '@/lib/errors'
@@ -270,6 +270,8 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
     const loConstruye = sinLoConstruye.loConstruye
     // Y el renglón final «Lo pensaron: Sofía (…), Tomás (…)» va arriba del plan (21/12/2026).
     const { plan, loPensaron } = separarLoPensaron(sinLoConstruye.plan)
+    // Con su nombre de verdad («Tomás», no «Tomas»): el que manda el servidor (agente_nombre).
+    const seLoPidieronA = c.es_pedido_de_cambio ? aQuienSeLoPidieron(c) : null
     // Si no se sabe qué sigue (un estado nuevo), la nota igual se ve, como antes.
     const notaSuelta = !sigue && c.decision_nota && !c.decision_pendiente ? c.decision_nota : ''
     // El pedido del aviso se abre entero.
@@ -306,9 +308,9 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
             nombres={{ abrir: t('escuadron.verTodoElDetalle', 'Ver todo el detalle'), cerrar: t('escuadron.verMenosDelDetalle', 'Ver menos del detalle') }}
             className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400" />
         )}
-        {c.es_pedido_de_cambio && c.agente && (
+        {seLoPidieronA && (
           <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            {t('escuadron.pedidoA', 'Se lo pidieron a {{agente}}', { agente: c.agente.charAt(0).toUpperCase() + c.agente.slice(1) })}
+            {t('escuadron.pedidoA', 'Se lo pidieron a {{agente}}', { agente: seLoPidieronA })}
             {c.pantalla ? ` · ${c.pantalla}` : ''}
           </p>
         )}
