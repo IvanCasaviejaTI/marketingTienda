@@ -107,6 +107,10 @@ VE_PRIVADO = os.environ.get("CORREO_VE_PRIVADO", "").strip() == "1"
 # rutina: lo que le llegó, lo que se mandó con su «responder a» y los hilos en los que está (revisión del
 # 21/12/2026: «Pedido del tablero» no dice VIP). Las direcciones no van en el repo: las pone la rutina.
 CASILLAS_COMPARTIDAS_CRUDA = os.environ.get("CORREO_CASILLAS_COMPARTIDAS", "")
+# La casilla vieja de Valentina (Ivan, 21/12/2026: «dejale solo la del Escuadrón»): desde ese día su rutina usa la
+# del Escuadrón, y lo que siga llegando a la vieja (hilos anteriores, diga o no VIP) también es suyo. Solo cuenta en
+# su rutina (VE_PRIVADO). La dirección no va en el repo: la pone la rutina.
+CASILLA_VIEJA = os.environ.get("CORREO_CASILLA_VIEJA", "").strip().lower()
 
 # Ivan va SIEMPRE en copia (01/12/2026: «el escuadrón lechuza debería de
 # copiarme a mí automáticamente con las cosas»): en todo mail y en toda
@@ -552,12 +556,19 @@ def _de_lo_privado_del_equipo(d: dict) -> bool:
 
     No cuentan (revisión del 21/12/2026): lo que llegó solo a una casilla compartida (la de campañas: lo contesta su
     rutina, y serían dos respuestas) ni la respuesta a un plan (`pedido_citado`: la atiende la rutina de la casilla
-    a la que llegó, como dice el skill correo-del-equipo)."""
-    if not VE_PRIVADO or not d.get("privado") or not d.get("de_confianza") or d.get("pedido_citado"):
+    a la que llegó, como dice el skill correo-del-equipo).
+
+    Lo que llegó a su casilla vieja (CORREO_CASILLA_VIEJA) es suyo aunque no diga VIP: la rutina del Escuadrón no lo
+    contesta (esa casilla es reservada), así que si no, no lo contestaría nadie."""
+    if not VE_PRIVADO or not d.get("de_confianza") or d.get("pedido_citado"):
         return False
-    dominio, compartidas = _dominio_del_equipo(), _casillas_compartidas()
     llego = _como_lista(d.get("recibido_en")) + _como_lista(d.get("para")) + _como_lista(d.get("cc"))
     casillas = {_direccion(x) or str(x).strip().lower() for x in llego}
+    if CASILLA_VIEJA and CASILLA_VIEJA in casillas:
+        return True
+    if not d.get("privado"):
+        return False
+    dominio, compartidas = _dominio_del_equipo(), _casillas_compartidas()
     return bool(dominio) and any(c.endswith("@" + dominio) and c not in compartidas for c in casillas)
 
 
