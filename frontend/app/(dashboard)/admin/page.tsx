@@ -19,6 +19,7 @@ import {
   type FiltroDeRol, type MotivoDeClave, type PaseDeAgencia, type PreguntaDelPase,
 } from "@/lib/admin/usuarios";
 import { claveAleatoria } from "@/lib/admin/clave";
+import { alternarPermiso } from "@/lib/admin/permisos";
 import AuditLogTab from "./AuditLogTab";
 import ListaDePermisos from "./ListaDePermisos";
 import AiUsageTab from "./AiUsageTab";
@@ -286,12 +287,10 @@ function UserEditorModal({
   const visiblePerms = viewOnly ? allPerms.filter((p) => p.key.endsWith(".view")) : allPerms;
 
 
+  // Con lo que necesita (lib/admin/permisos.ts, NECESITA): «Pedirle cambios al
+  // Escuadrón» tilda también la oficina, donde se aprueba el plan.
   function toggle(key: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
-      return next;
-    });
+    setSelected((prev) => alternarPermiso(prev, key));
   }
 
   // Una externa nunca es automática: si se la pasa a externa, deja de serlo.
@@ -672,12 +671,10 @@ function RoleEditorModal({
   const [saving,      setSaving]      = useState(false);
 
 
+  // Con lo que necesita (lib/admin/permisos.ts, NECESITA): «Pedirle cambios al
+  // Escuadrón» tilda también la oficina, donde se aprueba el plan.
   function toggle(key: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
-      return next;
-    });
+    setSelected((prev) => alternarPermiso(prev, key));
   }
 
   async function save() {

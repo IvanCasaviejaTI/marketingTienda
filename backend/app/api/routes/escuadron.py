@@ -369,7 +369,7 @@ async def anotar_pedido_por_correo(
     """Un pedido de cambio que le llegó por mail a un agente (Ivan, 20/12/2026: «lo sumen al tablero»): queda
     en la pizarra a nombre de quien escribió, como los del chat. Si es el mismo mail, devuelve el que ya estaba
     («nuevo»: false). 403 si quien escribió no tiene cuenta o no puede pedir cambios (ni admin ni el permiso
-    escuadron.pedir, 0119; el detalle dice qué hacer)."""
+    escuadron.pedir con la oficina, 0119; el detalle dice qué hacer)."""
     if body.agente not in escuadron.POR_CLAVE:
         raise HTTPException(status_code=422, detail=NO_ESTA)
     try:

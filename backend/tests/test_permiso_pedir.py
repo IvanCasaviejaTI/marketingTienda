@@ -3,7 +3,8 @@ o Santiago los que hablan con el team; mañana serán otras personas. Esas perso
 con algún permiso… en los permisos de la oficina, agregar el listado de personas habilitadas».
 
 - La regla, una sola (escuadron_pizarra.puede_pedir_cambios): el superadmin, un admin o quien tiene
-  escuadron.pedir. Ni las cuentas externas ni las automáticas (las de agente) por el permiso.
+  escuadron.pedir y entra a la oficina (escuadron.oficina: ahí ve y aprueba el plan). Ni las cuentas externas ni
+  las automáticas (las de agente) por el permiso.
 - El chat de cada agente le ofrece la herramienta a quien tiene el permiso; lo que llega por mail, igual.
 - La oficina muestra quiénes pueden (GET /escuadron/pueden-pedir): los nombres, solo el equipo de Tienda.
 - La 0119: el permiso viene con Admin y se lo dio a los admins que ya estaban, así lo pueden dar.
@@ -36,6 +37,9 @@ def _cuenta(*permisos, uid=7, nombre="Carolina Prueba", super_=False, clave_fija
 
 
 CAROLINA = _cuenta("calendario.view", "escuadron.oficina", PERMISO)
+# Con el permiso de pedir y sin el de entrar a la oficina (la revisión del 21/12/2026: pedía en el chat y después
+# no podía ver ni aprobar su plan, que se aprueba en la oficina).
+SOLE = _cuenta("calendario.view", "ai.cenefas", PERMISO, uid=13, nombre="Sole Sinoficina", email="sole@ejemplo.test")
 ADMIN = _cuenta("platform.admin", "platform.users.manage", uid=8, nombre="Emi Admin")
 JEFE = _cuenta(uid=9, nombre="Ivan Jefe", super_=True)
 COMUN = _cuenta("calendario.view", "escuadron.oficina", uid=10, nombre="Pepe Comun")
@@ -73,7 +77,7 @@ def test_el_permiso_viene_con_admin_y_no_es_confidencial():
 # ---------------------------------------------------------------------------
 
 def test_pueden_el_superadmin_un_admin_y_quien_tiene_el_permiso():
-    for quien in (CAROLINA, ADMIN, JEFE, _cuenta(PERMISO)):
+    for quien in (CAROLINA, ADMIN, JEFE, _cuenta("escuadron.oficina", PERMISO)):
         assert ep.puede_pedir_cambios(quien), quien.full_name
         assert agentes.puede_pedir_cambios(quien), quien.full_name  # el chat usa la misma regla
     for quien in (COMUN, AGENTE, None, _cuenta("calendario.view", "escuadron.contar")):
@@ -84,24 +88,26 @@ def test_pueden_el_superadmin_un_admin_y_quien_tiene_el_permiso():
 
 
 def test_ni_las_cuentas_automaticas_ni_las_externas_piden_por_el_permiso():
-    # La cuenta de agente, aunque le tilden el permiso.
-    assert not ep.puede_pedir_cambios(_cuenta("escuadron.contar", PERMISO, clave_fija=True))
-    assert not ep.puede_pedir_cambios(_cuenta(PERMISO, clave_fija=True))
+    # La cuenta de agente, aunque le tilden el permiso (y la oficina).
+    assert not ep.puede_pedir_cambios(_cuenta("escuadron.contar", "escuadron.oficina", PERMISO, clave_fija=True))
+    assert not ep.puede_pedir_cambios(_cuenta("escuadron.oficina", PERMISO, clave_fija=True))
     # Una externa nunca (la base y el panel no la dejan tenerlo; y si lo tuviera, no le sirve).
-    assert not ep.puede_pedir_cambios(_cuenta(PERMISO, externo=True))
+    assert not ep.puede_pedir_cambios(_cuenta("escuadron.oficina", PERMISO, externo=True))
     # Lo de los admins no cambia: una herramienta admin con clave fija pedía y sigue pidiendo.
     assert ep.puede_pedir_cambios(_cuenta("platform.admin", "escuadron.contar", clave_fija=True))
 
 
 def test_quien_puede_sumar_a_alguien():
-    con_todo = _cuenta("platform.admin", "platform.users.manage", PERMISO, uid=12)
+    con_todo = _cuenta("platform.admin", "platform.users.manage", "escuadron.oficina", PERMISO, uid=12)
     assert ep.puede_sumar_a_quien_pide(JEFE) and ep.puede_sumar_a_quien_pide(con_todo)
     # Nadie da un permiso que no tiene; sin el panel o sin gestionar usuarios, tampoco.
     assert not ep.puede_sumar_a_quien_pide(ADMIN)
-    assert not ep.puede_sumar_a_quien_pide(_cuenta("platform.users.manage", PERMISO))
-    assert not ep.puede_sumar_a_quien_pide(_cuenta("platform.admin", PERMISO))
-    for quien in (CAROLINA, COMUN, AGENTE, None, _cuenta("platform.admin", "platform.users.manage", PERMISO,
-                                                          externo=True)):
+    assert not ep.puede_sumar_a_quien_pide(_cuenta("platform.users.manage", "escuadron.oficina", PERMISO))
+    assert not ep.puede_sumar_a_quien_pide(_cuenta("platform.admin", "escuadron.oficina", PERMISO))
+    # Se suman los dos (pedir y entrar a la oficina): sin la oficina no la puede dar.
+    assert not ep.puede_sumar_a_quien_pide(_cuenta("platform.admin", "platform.users.manage", PERMISO))
+    for quien in (CAROLINA, COMUN, AGENTE, None, _cuenta("platform.admin", "platform.users.manage",
+                                                          "escuadron.oficina", PERMISO, externo=True)):
         assert not ep.puede_sumar_a_quien_pide(quien)
 
 
@@ -117,10 +123,52 @@ def test_los_mensajes_dicen_que_hace_falta_el_permiso_y_quien_lo_da():
 
 
 def test_si_no_puede_el_pedido_no_se_anota():
-    with pytest.raises(PermissionError, match="lo da Ivan en Administración"):
+    with pytest.raises(PermissionError, match="los da Ivan en Administración"):
         asyncio.run(ep.pedir_cambio(None, "valentina", COMUN, "Un filtro", "Por marca"))
     with pytest.raises(PermissionError):
         asyncio.run(ep.pedir_cambio(None, "valentina", AGENTE, "Un filtro", "Por marca"))
+
+
+def test_con_el_permiso_de_pedir_y_sin_la_oficina_no_pide(monkeypatch):
+    """La revisión del 21/12/2026: con «Pedirle cambios…» y sin «Entrar a la oficina…» pedía en el chat, pero
+    el plan se ve y se aprueba en la oficina (GET /escuadron/pizarra, POST /pizarra/{id}/respuesta): le daban
+    403 y el pedido quedaba trabado en plan_listo. Ahora los dos van juntos: sin la oficina no pide, ni en el
+    chat ni por mail, no sale en la lista, y lo que se le dice nombra los dos permisos."""
+    from app.services.cenefas import chat_cenefas
+    from app.services.rrss import ramiro_chat
+
+    assert not ep.puede_pedir_cambios(SOLE) and not agentes.puede_pedir_cambios(SOLE)
+    # El chat no le ofrece la herramienta y el agente sabe que no se lo puede anotar.
+    assert agentes.HERRAMIENTA_PEDIR_CAMBIO["name"] not in _nombres(chat_cenefas.herramientas_para(SOLE))
+    assert agentes.INSTRUCCION_NO_PUEDE_PEDIR in ramiro_chat.sistema("", SOLE)
+    # Y si igual llegara a la herramienta, no se anota.
+    with pytest.raises(PermissionError, match="Entrar a la oficina"):
+        asyncio.run(ep.pedir_cambio(None, "lucia", SOLE, "Un filtro", "Por marca"))
+    # La oficina tampoco lo cuenta entre quienes pueden.
+    sofia = escuadron.POR_CLAVE["sofia"]
+    estados = {i.clave: escuadron.estado_de(i, None, AHORA) for i in escuadron.INTEGRANTES}
+    assert "No está habilitado para pedirle cambios" in escuadron.contexto(sofia, SOLE, AHORA, None, True, estados)
+    assert ep.nombres_de_quienes_piden([SOLE, CAROLINA]) == ["Carolina Prueba"]
+    # Los mensajes dicen los dos permisos que hacen falta.
+    for texto in (ep.NO_PUEDE_PEDIR, ep.NO_PUEDE_PEDIR_POR_CORREO, agentes.INSTRUCCION_NO_PUEDE_PEDIR):
+        assert "«Entrar a la oficina del Escuadrón Lechuza»" in texto, texto
+        assert "«Pedirle cambios al Escuadrón Lechuza»" in texto, texto
+    # Por mail, igual: se rechaza con el mensaje que dice qué hace falta.
+
+    async def por_correo(_db, correo):
+        return {"sole@ejemplo.test": SOLE}.get(correo)
+
+    async def ninguno(_db, _correo_id):
+        return None
+
+    monkeypatch.setattr(ep, "usuario_por_correo", por_correo)
+    monkeypatch.setattr(ep, "_pedido_de_correo", ninguno)
+    with pytest.raises(PermissionError) as err:
+        asyncio.run(ep.pedir_cambio_por_correo(None, "lucia", "sole@ejemplo.test", "Un filtro", "Por marca",
+                                               correo_id="mail-s1", casilla="lucia@buzon.test"))
+    assert str(err.value) == ep.NO_PUEDE_PEDIR_POR_CORREO
+    # Quien entra a la oficina y tiene el permiso, sí (el que lo pide también ve y aprueba su plan).
+    assert ep.puede_pedir_cambios(_cuenta("calendario.view", "ai.cenefas", "escuadron.oficina", PERMISO))
 
 
 # ---------------------------------------------------------------------------
@@ -138,7 +186,8 @@ def test_cada_chat_le_ofrece_la_herramienta_a_quien_tiene_el_permiso():
     from app.services.rrss import ramiro_chat
 
     pedir = agentes.HERRAMIENTA_PEDIR_CAMBIO["name"]
-    carolina = _cuenta("ai.cenefas", "ai.finanzas", "ai.precios", "rrss.view", "precios.listas", PERMISO)
+    carolina = _cuenta("ai.cenefas", "ai.finanzas", "ai.precios", "rrss.view", "precios.listas", "escuadron.oficina",
+                       PERMISO)
     comun = _cuenta("ai.cenefas", "ai.finanzas", "ai.precios", "rrss.view", "precios.listas")
     for armar in (chat_cenefas.herramientas_para, chat_finanzas.herramientas_para, vlt.herramientas_de):
         assert pedir in _nombres(armar(carolina)), armar.__module__
@@ -218,8 +267,10 @@ def test_la_lista_tiene_a_quienes_pueden_sin_agentes_ni_cuentas_de_prueba_y_en_o
         _cuenta("platform.admin", nombre="Zoe Admin", email="zoe@ejemplo.test"),
         _cuenta(nombre="Ivan Jefe", super_=True, email="ivan@ejemplo.test"),
         _cuenta(nombre="  Ivan   Jefe ", super_=True, email="ivan.otra@ejemplo.test"),  # otra cuenta suya
-        _cuenta(PERMISO, nombre="Álvaro Pide", email="alvaro@ejemplo.test"),
-        _cuenta(PERMISO, "calendario.view", nombre="carolina prueba", email="carolina@ejemplo.test"),
+        _cuenta("escuadron.oficina", PERMISO, nombre="Álvaro Pide", email="alvaro@ejemplo.test"),
+        _cuenta(PERMISO, "calendario.view", "escuadron.oficina", nombre="carolina prueba",
+                email="carolina@ejemplo.test"),
+        _cuenta(PERMISO, "calendario.view", nombre="Sole Sinoficina", email="sole@ejemplo.test"),  # sin la oficina
         _cuenta("calendario.view", nombre="Pepe Comun", email="pepe@ejemplo.test"),
         _cuenta("escuadron.contar", PERMISO, nombre="Valentina", clave_fija=True, email="v@ejemplo.test"),
         _cuenta("platform.admin", nombre="Herramienta", clave_fija=True, email="h@ejemplo.test"),
@@ -466,4 +517,69 @@ def test_el_circuito_de_alguien_con_el_permiso_que_no_es_admin(monkeypatch):
         assert r.status_code == 200
         r = await agente.post("/escuadron/pizarra/pedidos-por-correo", json={**pedido, "correo_id": "mail-c3"})
         assert r.status_code == 403
+    correr(prueba)
+
+
+@_con_base
+def test_quien_pide_en_el_chat_ve_su_plan_y_lo_aprueba_en_la_oficina(monkeypatch):
+    """La revisión del 21/12/2026: alguien con «Pedirle cambios…» y sin «Entrar a la oficina…» pedía en el chat
+    de Lucía, le llegaba «Miralo en la pizarra de la oficina y decí si te parece bien» y la oficina le daba 403:
+    el pedido quedaba trabado en plan_listo. Ahora sin la oficina no se anota (ni en el chat ni por mail); con
+    los dos permisos, el circuito entero: pide en el chat, ve la pizarra y aprueba su plan."""
+    async def prueba(d):
+        agente_u = await _persona(d, "Valentina Agente", permisos=("escuadron.contar",))
+        admin_u = await _persona(d, "Emi Admin", permisos=("calendario.view", "ai.cenefas", "escuadron.oficina",
+                                                           "platform.admin", "platform.users.view",
+                                                           "platform.users.manage", PERMISO))
+        sole_u = await _persona(d, "Sole Sinoficina", permisos=("calendario.view", "ai.cenefas", PERMISO))
+        async with d.Sesion() as s:
+            (await s.get(User, agente_u.id)).clave_fija = True  # la cuenta de agente de las rutinas
+            await s.commit()
+        agente, sole, admin = Cliente(d.http, agente_u), Cliente(d.http, sole_u), Cliente(d.http, admin_u)
+        pedido = {"agente": "lucia", "de": sole_u.email, "titulo": "Un filtro por marca en Cenefas",
+                  "que_pide": "Filtrar las cenefas por marca", "pantalla": "/materiales/cenefas",
+                  "correo_id": "mail-s1", "casilla": "lucia@buzon.test"}
+
+        # Sin la oficina: el chat no lo anota, ni lo que llega por mail; no sale en la lista.
+        async with d.Sesion() as s:
+            r = await agentes.pedir_cambio(s, "lucia", await s.get(User, sole_u.id),
+                                           {"titulo": "Un filtro por marca", "que_pide": "Filtrar por marca"})
+            assert r == ep.NO_PUEDE_PEDIR
+            assert (await s.execute(select(PizarraEscuadron.id).where(
+                PizarraEscuadron.pedido_por_id == sole_u.id))).first() is None
+        r = await agente.post("/escuadron/pizarra/pedidos-por-correo", json=pedido)
+        assert r.status_code == 403 and r.json()["detail"] == ep.NO_PUEDE_PEDIR_POR_CORREO
+        assert "Sole Sinoficina" not in (await admin.get("/escuadron/pueden-pedir")).json()["nombres"]
+
+        # Con los dos permisos (como los tilda Administración), pide en el chat de Lucía.
+        r = await admin.patch(f"/admin/users/{sole_u.id}/permissions", json={
+            "permissions": ["calendario.view", "ai.cenefas", "escuadron.oficina", PERMISO]})
+        assert r.status_code == 200, r.text
+        async with d.Sesion() as s:
+            r = await agentes.pedir_cambio(s, "lucia", await s.get(User, sole_u.id),
+                                           {"titulo": "Un filtro por marca", "que_pide": "Filtrar por marca"},
+                                           "/materiales/cenefas")
+            await s.commit()
+        assert r.startswith("Anotado en la pizarra como pedido #"), r
+        n = int(r.split("#", 1)[1].split(":", 1)[0])
+        assert "Sole Sinoficina" in (await admin.get("/escuadron/pueden-pedir")).json()["nombres"]
+
+        # El Escuadrón deja el plan listo y a ella le llega a la campanita, con el link a la oficina.
+        r = await agente.patch(f"/escuadron/pizarra/{n}", json={"plan": "1. Un filtro por marca",
+                                                                 "estado": "plan_listo"})
+        assert r.status_code == 200, r.text
+        async with d.Sesion() as s:
+            avisos = (await s.execute(select(Notificacion.mensaje).where(
+                Notificacion.user_id == sole_u.id, Notificacion.origen_ref == str(n)))).scalars().all()
+        assert any("Miralo en la pizarra de la oficina" in a for a in avisos), avisos
+
+        # Ve la pizarra y la lista, y aprueba su plan en la oficina.
+        r = await sole.get("/escuadron/pizarra")
+        assert r.status_code == 200, r.text
+        assert n in [f["id"] for f in r.json()["pedido"]]
+        r = await sole.get("/escuadron/pueden-pedir")
+        assert r.status_code == 200 and r.json()["puede_pedir"] is True
+        r = await sole.post(f"/escuadron/pizarra/{n}/respuesta", json={"ok": True})
+        assert r.status_code == 200, r.text
+        assert r.json()["estado"] == "aprobado"
     correr(prueba)

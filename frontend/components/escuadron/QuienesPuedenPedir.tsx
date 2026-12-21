@@ -11,7 +11,9 @@ import { escuadronApi, type QuienesPuedenPedir as Lista } from '@/lib/api'
  * es Emi, o Carolina, o Lucía, o Santiago los que hablan con el team; mañana
  * serán otras personas… agregar el listado de personas habilitadas»): los
  * admins y quienes tienen el permiso «Pedirle cambios al Escuadrón Lechuza»
- * (backend: escuadron_pizarra.puede_pedir_cambios). Los nombres los ve solo
+ * junto con el de entrar a la oficina, donde se aprueba el plan (backend:
+ * escuadron_pizarra.puede_pedir_cambios; en Administración van juntas,
+ * lib/admin/permisos.ts NECESITA). Los nombres los ve solo
  * el equipo de Tienda, como quién pidió cada cosa en la pizarra; a los demás,
  * cuántos son. A quien puede dar el permiso, cómo sumar a alguien.
  *
@@ -73,7 +75,7 @@ export default function QuienesPuedenPedir() {
               {t('escuadron.puedenPedirAdministracion', 'Administración')}
             </Link>
             {' '}
-            {t('escuadron.puedenPedirComoSumar', '→ Usuarios → editá a la persona y, en Escuadrón Lechuza, tildá «Pedirle cambios al Escuadrón Lechuza».')}
+            {t('escuadron.puedenPedirComoSumar', '→ Usuarios → editá a la persona y, en Escuadrón Lechuza, tildá «Entrar a la oficina…» y «Pedirle cambios al Escuadrón Lechuza» (van juntas: el plan se aprueba acá).')}
           </span>
         </p>
       ) : !lista.puede_pedir ? (

@@ -198,8 +198,9 @@ cada hora y contesta en el mismo hilo, a todos los que estén en copia:
 - **Correcciones** de alguien de Tienda Inglesa: se anotan en el cuaderno
   (las de Ivan van primero) y se contesta cuándo se hacen.
 - **Pedidos de cambio en la plataforma** de alguien habilitado (desde el
-  20/12/2026): un admin o quien tiene el permiso `escuadron.pedir`, que Ivan
-  tilda por persona en Administración (la lista está en la oficina). Van a la
+  20/12/2026): un admin o quien tiene el permiso `escuadron.pedir` y entra a
+  la oficina (donde aprueba el plan), que Ivan tilda por persona en
+  Administración (la lista está en la oficina). Van a la
   pizarra de la oficina, como los del chat (skill `correo-del-equipo`,
   punto 3). El plan le llega en un mail aparte («Plan del pedido #N»), lo aprueba respondiendo o con
   el botón, se construye de día o de noche e Ivan decide si se publica.

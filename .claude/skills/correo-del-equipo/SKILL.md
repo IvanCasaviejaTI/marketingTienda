@@ -344,9 +344,11 @@ Para cada mail de `leer`:
      anotado: contestá en qué estado está.
    - Si la plataforma dice que **no tiene el permiso** de pedir cambios o que
      **no tiene cuenta**: no lo anotes en la pizarra. Contestale, con palabras,
-     que para pedirle cambios al Escuadrón hace falta el permiso «Pedirle
-     cambios al Escuadrón», que lo da Ivan en Administración (en la oficina
-     está la lista de quiénes lo tienen), y que Ivan, que va en copia, lo ve.
+     que para pedirle cambios al Escuadrón hacen falta los permisos «Entrar a
+     la oficina del Escuadrón Lechuza» y «Pedirle cambios al Escuadrón
+     Lechuza» (van juntos: el plan se aprueba en la oficina), que los da Ivan
+     en Administración (en la oficina está la lista de quiénes pueden), y que
+     Ivan, que va en copia, lo ve.
    - Si lo anotaste o lo enganchaste vos, contestá en el hilo **razonando, no
      solo acusando recibo** (Ivan, 20/12/2026: «un equipo… que los piensa, los
      razona, contesta con el razonamiento y cuestiona las decisiones, no
