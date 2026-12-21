@@ -91,7 +91,7 @@
     "password": "Senha",
     "signIn": "Entrar",
     "signingIn": "Entrando...",
-    "wakingUp": "O servidor está acordando: na primeira vez pode levar até um minuto.",
+    "wakingUp": "O servidor está demorando para responder: pode levar até um minuto.",
     "wrongCredentials": "E-mail ou senha incorretos. Após 5 tentativas falhas a conta fica bloqueada por 15 minutos.",
     "tooManyAttempts": "Muitas tentativas seguidas desta conexão. Aguarde um minuto e tente de novo.",
     "serverDown": "Sem conexão com o servidor. Tente de novo em um momento.",

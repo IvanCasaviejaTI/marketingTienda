@@ -212,7 +212,7 @@ api.interceptors.response.use(
         return api(original);
       } catch (errorAlRenovar) {
         // Solo un "no" del servidor cierra la sesión. Si la renovación no
-        // llegó (sin conexión, el servidor despertándose), echar al login
+        // llegó (sin conexión, el servidor reiniciándose), echar al login
         // tiraba lo que se estaba editando: se devuelve ese error, que el
         // calendario trata como "sin conexión" y deja el cambio pendiente.
         const estado = (errorAlRenovar as { response?: { status?: number } })?.response?.status;
