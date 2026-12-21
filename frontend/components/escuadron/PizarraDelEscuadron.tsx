@@ -6,7 +6,7 @@ import { Ban, CheckCircle2, ChevronDown, ChevronUp, CircleDashed, ClipboardList,
 import { useTranslation } from 'react-i18next'
 import { escuadronApi, type DecisionDeIvan, type EnLaPizarra, type EstadoEnLaPizarra, type LaPizarra } from '@/lib/api'
 import { fechaCorta } from '@/lib/escuadron/archivo'
-import { cajaDeDecision, decisionDemorada, hayDecisionPendiente, queSigue, separarLoConstruye, sinRenglonesEnBlanco, type ClaveDeQueSigue, type QueSigue } from '@/lib/escuadron/pizarra'
+import { cajaDeDecision, decisionDemorada, hayDecisionPendiente, pedidoParaMostrar, queSigue, separarLoConstruye, sinRenglonesEnBlanco, type ClaveDeQueSigue, type QueSigue } from '@/lib/escuadron/pizarra'
 import { extractErrorDetail } from '@/lib/errors'
 
 const CHIP: Record<EstadoEnLaPizarra, string> = {
@@ -138,10 +138,16 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
       .finally(() => setRespondiendo(null))
   }
 
-  // El pedido del aviso, a la vista desde arriba: se abre entero y puede ser más alto que la pantalla.
+  // El pedido del aviso, a la vista desde arriba: se abre entero y puede ser más alto que la pantalla. Una sola vez:
+  // la pizarra se vuelve a leer cada 30 segundos mientras hay una decisión sin hacer, y no tiene que mover la pantalla.
+  const pedidoMostrado = useRef<number | null>(null)
+  const cargada = pizarra !== null
   useEffect(() => {
-    if (pedido && pizarra) document.getElementById(`pedido-${pedido}`)?.scrollIntoView({ block: 'start' })
-  }, [pedido, pizarra])
+    const mostrar = pedidoParaMostrar(pedido, cargada, pedidoMostrado.current)
+    if (mostrar === null) return
+    pedidoMostrado.current = mostrar
+    document.getElementById(`pedido-${mostrar}`)?.scrollIntoView({ block: 'start' })
+  }, [pedido, cargada])
 
   useEffect(() => { cerrarRef.current?.focus() }, [])
 

@@ -4,8 +4,8 @@
  * corta de los textos largos. Sin navegador: `npm run test:escuadron`.
  */
 import {
-  cajaDeDecision, decisionDemorada, hayDecisionPendiente, queSigue, separarLoConstruye, sinNovedadesDesde, sinRenglonesEnBlanco,
-  type ParaQueSigue,
+  cajaDeDecision, decisionDemorada, hayDecisionPendiente, pedidoParaMostrar, queSigue, separarLoConstruye, sinNovedadesDesde,
+  sinRenglonesEnBlanco, type ParaQueSigue,
 } from './pizarra'
 
 let fallos = 0
@@ -162,6 +162,23 @@ igual('eligiendo: la confirmación, decidida o no',
   ['confirmar', 'confirmar'])
 igual('una decisión que ya se hizo no está pendiente: los botones (para decidir otra cosa)',
   cajaDeDecision({ decision: 'a_pruebas', decision_pendiente: false }, false, false), 'botones')
+
+// ---------------------------------------------------------------------------
+console.log('El pedido del aviso, a la vista una sola vez (21/12/2026: cada 30 s la pantalla volvía a esa tarjeta)')
+{
+  // Como la pantalla: carga, después cada recarga de 30 s, con el mismo pedido del aviso.
+  let mostrado: number | null = null
+  const movidas: Array<number | null> = []
+  for (const cargada of [false, true, true, true]) {
+    const mostrar = pedidoParaMostrar(12, cargada, mostrado)
+    movidas.push(mostrar)
+    if (mostrar !== null) mostrado = mostrar
+  }
+  igual('se lleva la pantalla al cargar y nunca más en las recargas', movidas, [null, 12, null, null])
+  igual('otro aviso (otro pedido) sí se muestra', pedidoParaMostrar(15, true, 12), 15)
+  igual('sin pedido del aviso, nada', [pedidoParaMostrar(null, true, null), pedidoParaMostrar(undefined, true, null), pedidoParaMostrar(0, true, null)],
+    [null, null, null])
+}
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) de la pizarra fallaron`)
