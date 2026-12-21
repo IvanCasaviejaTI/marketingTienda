@@ -19,6 +19,7 @@ import type {
 } from "@/lib/clientes-vip/tipos";
 import type { FilaResumen as FilaResumenVip, TotalDelMes as TotalDelMesVip } from "@/lib/clientes-vip/resumen";
 import type { ParteDetalle } from "@/lib/clientes-vip/detalle";
+import type { Gestion as GestionVip } from "@/lib/clientes-vip/gestion";
 import type { SolicitudPackaging, SolicitudPackagingInput, UsuarioAsignablePackaging } from "@/lib/packaging";
 import type { SurtidoEnLaZona, Zona } from "@/lib/precios/canasta";
 import type { PaginaDeRelaciones, PedidoDePagina } from "@/lib/precios/paginas";
@@ -3347,6 +3348,12 @@ export const clientesVipApi = {
     api.post<{ respuesta: string; filtro: FiltroDeValentina | null; usage: AiTaskUsage }>(
       "/clientes-vip/valentina/hablar", { mensaje, historial }, { timeout: 90_000 }),
   tablero: () => api.get<TableroVip>("/clientes-vip/tablero", { timeout: 60_000 }),
+  /** El informe del mes para la gerencia (Emilia y Carolina, 20/12/2026). Sin mes, el último cargado. */
+  gestion: (mes?: string | null) =>
+    api.get<GestionVip>("/clientes-vip/gestion", { params: mes ? { mes } : undefined, timeout: 60_000 }),
+  /** La lista de un grupo para accionar (CSV para Salesforce, con la columna de control). */
+  grupo: (clave: string, mes?: string | null) =>
+    fetchConSesion(`/clientes-vip/gestion/grupo?${new URLSearchParams(mes ? { clave, mes } : { clave })}`, { cache: "no-store" }),
   /** Con `mes` (AAAA-MM), solo los que compraron ese mes, cada uno con lo de ese mes (pedido #7, 15/12/2026). */
   clientes: (params: { segmento?: string; q?: string; orden?: string; mes?: string; pagina?: number }) =>
     api.get<{ total: number; pagina: number; por_pagina: number; filas: ClienteVip[] }>(

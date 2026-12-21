@@ -2,12 +2,16 @@
 // La lista de clientes VIP (filtro por segmento, búsqueda, orden y mes) y la
 // ficha de cada uno, mes a mes. Con un mes (pedido #7, 15/12/2026: «ver los
 // datos de enero nomás»), solo los que compraron ese mes y lo que compraron.
+// La ficha explica en una línea qué mide cada riesgo y los lee juntos
+// (Carolina, 20/12/2026: un cliente «En riesgo» con 53/100 y 5% de
+// probabilidad de abandono no se entendía).
 import { useEffect, useState } from "react";
 import { Loader2, Search, X } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import type { ClienteVip, LoQueVeValentina, MesDeCliente, Segmento } from "@/lib/clientes-vip/tipos";
+import { QUE_MIDE_EL_ESTADO, QUE_MIDE_LA_PROBABILIDAD, lecturaDelRiesgo } from "@/lib/clientes-vip/gestion";
 import { QUE_ES, mesCorto, mesLargo, mesesEntre, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
 import { CAJA, Cambio, PuntoSegmento, TITULO } from "./Piezas";
 
@@ -31,8 +35,10 @@ function Riesgo({ v }: { v: number }) {
   );
 }
 
-export default function ListaClientes({ segmento, onSegmento, ultimoMes, inicial, mes = null }: {
+export default function ListaClientes({ segmento, onSegmento, ultimoMes, inicial, mes = null, queMideElRiesgo }: {
   segmento: string | null; onSegmento: (s: string | null) => void; ultimoMes: string
+  /** Qué mide el puntaje de riesgo, como lo dice el servidor (para la ficha). */
+  queMideElRiesgo?: string
   /** Lo que dejó Valentina a la vista (la página la vuelve a armar con esto: ver ValentinaEnClientesVip). */
   inicial?: { buscar: string; orden: string }
   /** El mes elegido arriba (AAAA-MM), o null: todos. */
@@ -166,12 +172,14 @@ export default function ListaClientes({ segmento, onSegmento, ultimoMes, inicial
         </div>
       )}
 
-      {abierto !== null && <FichaCliente id={abierto} ultimoMes={ultimoMes} onCerrar={() => setAbierto(null)} />}
+      {abierto !== null && <FichaCliente id={abierto} ultimoMes={ultimoMes} queMideElRiesgo={queMideElRiesgo} onCerrar={() => setAbierto(null)} />}
     </div>
   );
 }
 
-function FichaCliente({ id, ultimoMes, onCerrar }: { id: number; ultimoMes: string; onCerrar: () => void }) {
+export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
+  id: number; ultimoMes: string; onCerrar: () => void; queMideElRiesgo?: string
+}) {
   const [datos, setDatos] = useState<{ cliente: ClienteVip | null; valentina: LoQueVeValentina | null; meses: MesDeCliente[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -215,7 +223,7 @@ function FichaCliente({ id, ultimoMes, onCerrar }: { id: number; ultimoMes: stri
               <dl className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
                 <div><dt className="text-xs text-slate-500">12 meses</dt><dd className="font-medium tabular-nums">{plata(c.venta_12m)}</dd></div>
                 <div><dt className="text-xs text-slate-500">Margen</dt><dd className="font-medium tabular-nums">{c.venta_12m ? `${numero((100 * c.margen_12m) / c.venta_12m, 1)}%` : "—"}</dd></div>
-                <div><dt className="text-xs text-slate-500">Riesgo</dt><dd className="font-medium tabular-nums">{c.riesgo} de 100</dd></div>
+                <div><dt className="text-xs text-slate-500">Puntaje de riesgo</dt><dd className="font-medium tabular-nums">{c.riesgo} de 100</dd></div>
                 <div><dt className="text-xs text-slate-500">Esperado próximo mes</dt><dd className="font-medium tabular-nums">{plata(c.venta_esperada)}</dd></div>
                 <div><dt className="text-xs text-slate-500">Compras en 12 meses</dt><dd className="font-medium tabular-nums">{numero(c.tickets_12m)}</dd></div>
                 <div><dt className="text-xs text-slate-500">Meses con compra</dt><dd className="font-medium tabular-nums">{c.meses_con_compra} de 12</dd></div>
@@ -223,6 +231,7 @@ function FichaCliente({ id, ultimoMes, onCerrar }: { id: number; ultimoMes: stri
                 <div><dt className="text-xs text-slate-500">Última compra</dt><dd className="font-medium">{c.ultimo_mes ? mesLargo(c.ultimo_mes) : "—"}</dd></div>
               </dl>
             )}
+            {c && <ComoLeerElRiesgo c={c} v={datos.valentina} queMideElRiesgo={queMideElRiesgo} />}
             <div className="h-40 mt-6" role="img" aria-label="Venta del cliente por mes">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={serie} margin={{ top: 4, right: 0, bottom: 0, left: 0 }} barCategoryGap="20%">
@@ -253,11 +262,26 @@ function FichaCliente({ id, ultimoMes, onCerrar }: { id: number; ultimoMes: stri
 }
 
 
+/** El estado, el puntaje y la probabilidad: qué mide cada uno, en una línea, y leídos juntos. */
+function ComoLeerElRiesgo({ c, v, queMideElRiesgo }: { c: ClienteVip; v: LoQueVeValentina | null; queMideElRiesgo?: string }) {
+  const prob = v?.riesgo_abandono ?? null;
+  return (
+    <div className="mt-5 rounded-xl bg-slate-50 p-4 text-sm dark:bg-slate-800/60">
+      <p className="font-medium text-slate-900 dark:text-slate-100">{lecturaDelRiesgo(c.segmento, c.riesgo, prob)}</p>
+      <ul className="mt-2 space-y-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+        <li><strong className="font-semibold">Estado «{c.segmento}».</strong> {QUE_ES[c.segmento]}. {QUE_MIDE_EL_ESTADO}</li>
+        <li><strong className="font-semibold">Puntaje {c.riesgo} de 100.</strong> {queMideElRiesgo ?? "Lo arma la plataforma con cuánto hace que no compra y cuánto bajaron su gasto y sus compras. No es una probabilidad."}</li>
+        <li><strong className="font-semibold">Probabilidad de abandono {prob === null ? "(sin dato)" : `${Math.round(prob * 100)}%`}.</strong> {QUE_MIDE_LA_PROBABILIDAD}</li>
+      </ul>
+    </div>
+  );
+}
+
 /** Lo que Valentina (Escuadrón Lechuza) ve y predice de este cliente. */
 function LoQueVe({ v }: { v: LoQueVeValentina }) {
   const pct = (x: number | null) => (x === null || x === undefined ? "—" : `${Math.round(x * 100)}%`);
   const filas: [string, string | null][] = [
-    ["Riesgo de abandono", v.riesgo_abandono === null ? null : pct(v.riesgo_abandono)],
+    ["Probabilidad de abandono", v.riesgo_abandono === null ? null : pct(v.riesgo_abandono)],
     ["Próxima categoría", v.proxima_categoria ? `${v.proxima_categoria}${v.probabilidad_proxima !== null ? ` (${pct(v.probabilidad_proxima)})` : ""}` : null],
     ["Potencial por mes", v.potencial_mensual !== null ? plata(v.potencial_mensual) : null],
     ["Descubrió", v.descubrio],
