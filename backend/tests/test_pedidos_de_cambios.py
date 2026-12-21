@@ -451,7 +451,7 @@ def test_la_cuenta_de_agente_lee_la_pizarra_que_escribe(monkeypatch):
     async def base():
         yield SimpleNamespace()
 
-    async def leer(_db, _ve, _usuario):
+    async def leer(_db, _ve, _usuario, solo_de=None):
         return {"pedido": [], "plan": []}
 
     monkeypatch.setattr(rutas.escuadron_pizarra, "leer", leer)
