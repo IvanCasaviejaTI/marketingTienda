@@ -9,7 +9,9 @@ el estado. Las credenciales las pone la rutina, no van en el repo.
     export VIP_EMAIL=...  VIP_CLAVE=...
 
     python3 pedidos.py lista                          # los pedidos de cambios abiertos, por estado (JSON)
-    python3 pedidos.py plan 12 --archivo plan.md       # le pone el plan y lo pasa a «plan listo» (avisa a quien lo pidió)
+    python3 pedidos.py plan 12 --archivo plan.md --consultados tomas,lucia,valentina
+        # le pone el plan y lo pasa a «plan listo» (avisa a quien lo pidió); en la oficina, Sofía deja el plan en
+        # su escritorio y los que lo pensaron dejan de estar «Pensando el pedido #12» (ver liberar_a_los_que_lo_pensaron)
     python3 pedidos.py estado 12 en_curso              # lo construye la noche
     python3 pedidos.py estado 12 para_ivan --pr https://github.com/IvanCasaviejaTI/marketingTienda/pull/210
     python3 pedidos.py estado 12 hecho                 # (o descartado)
@@ -40,7 +42,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
+import unicodedata
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -96,6 +100,63 @@ def contar(agente: str, que_hace: str, minutos: int = 60, estado: str = "trabaja
         return False
 
 
+def _sin_tildes(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", texto) if not unicodedata.combining(c)).lower()
+
+
+def _consultados(texto: str) -> list[str]:
+    """`--consultados tomas,lucia,valentina` (con tilde o sin ella, separados por coma o espacio). Un nombre que no
+    es del Escuadrón frena antes de poner el plan: así un error de tipeo no deja a nadie «pensando»."""
+    claves = [_sin_tildes(c) for c in re.split(r"[,\s]+", texto or "") if c]
+    malas = [c for c in claves if c not in AGENTES]
+    if malas:
+        raise argparse.ArgumentTypeError(f"no son del Escuadrón: {', '.join(malas)} (son {', '.join(AGENTES)})")
+    return claves
+
+
+# El renglón con que termina el plan, `Lo pensaron: Sofía (producto), Tomás (técnico)`: con negrita, viñeta, punto
+# final o entre comillas, también. La misma regla que la tarjeta (frontend/lib/escuadron/pizarra.ts, LO_PENSARON).
+_LO_PENSARON = re.compile(r"^[-•*_`«»\"“”\s]*lo pensaron[*_`«»\"“”\s]*:[*_`«»\"“”\s]*(.*?)[*_`«»\"“”\s.]*$",
+                          re.IGNORECASE)
+
+
+def quienes_lo_pensaron(plan: str | None) -> list[str]:
+    """Las claves de los del Escuadrón que nombra el último renglón «Lo pensaron: …» del plan, en su orden y sin
+    repetir (vacío si no hay renglón). Pura."""
+    for renglon in reversed((plan or "").split("\n")):
+        marca = _LO_PENSARON.match(renglon.strip())
+        if marca is None:
+            continue
+        claves: list[str] = []
+        for palabra in re.findall(r"[a-z]+", _sin_tildes(marca.group(1))):
+            if palabra in AGENTES and palabra not in claves:
+                claves.append(palabra)
+        return claves
+    return []
+
+
+def liberar_a_los_que_lo_pensaron(pedido_id: int, plan: str, consultados=(), agente: str | None = None) -> list[str]:
+    """Con el plan puesto, los que lo pensaron dejan de estar «Pensando el pedido #N» en la oficina (la revisión del
+    21/12/2026: solo se liberaba a Sofía y los demás seguían así hasta 30 minutos después). Sofía deja el plan en su
+    escritorio; los demás vuelven a lo suyo. Son Sofía, los de `--consultados`, los que nombra el renglón «Lo
+    pensaron» y el agente al que se lo pidieron: si la rutina se olvida de uno, lo cubre otro. Devuelve a quiénes
+    se pudo contar (las claves, Sofía primero). Nunca frena: si la oficina no contesta, el plan igual quedó."""
+    quienes = ["sofia"]
+    for clave in [*consultados, *quienes_lo_pensaron(plan), agente or ""]:
+        if clave in AGENTES and clave not in quienes:
+            quienes.append(clave)
+    liberados = []
+    for clave in quienes:
+        if clave == "sofia":
+            ok = contar("sofia", "", 1, "descansando", entrega=f"El plan del pedido #{pedido_id}",
+                        enlace=f"/escuadron?pedido={pedido_id}")
+        else:
+            ok = contar(clave, "", 1, "descansando")
+        if ok:
+            liberados.append(clave)
+    return liberados
+
+
 def _titulo(pedido_id: int) -> str:
     try:
         for x in _pedir("GET", "/escuadron/pizarra").get("pedido", []):
@@ -149,6 +210,8 @@ def main(argv: list[str]) -> None:
     sub.add_parser("lista")
     pl = sub.add_parser("plan"); pl.add_argument("id", type=int)
     g = pl.add_mutually_exclusive_group(required=True); g.add_argument("--texto"); g.add_argument("--archivo")
+    pl.add_argument("--consultados", type=_consultados, default=[],
+                    help="los que consultaste para el plan (tomas,lucia,valentina): dejan de estar pensándolo")
     e = sub.add_parser("estado"); e.add_argument("id", type=int)
     e.add_argument("estado", choices=("en_curso", "para_ivan", "hecho", "descartado", "anotado", "aprobado"))
     e.add_argument("--pr")
@@ -216,7 +279,8 @@ def main(argv: list[str]) -> None:
         texto = args.texto if args.texto is not None else Path(args.archivo).read_text(encoding="utf-8")
         r = _pedir("PATCH", f"/escuadron/pizarra/{args.id}", {"plan": texto.strip(), "estado": "plan_listo"})
         print(f"Plan puesto en el pedido {r.get('id')}: le llega a quien lo pidió.")
-        contar("sofia", "", 1, "descansando", entrega=f"El plan del pedido #{args.id}", enlace=f"/escuadron?pedido={args.id}")
+        liberados = liberar_a_los_que_lo_pensaron(args.id, texto, args.consultados, r.get("agente"))
+        print("En la oficina dejaron de pensarlo: " + (", ".join(liberados) or "nadie (la oficina no contestó)") + ".")
     elif args.orden == "estado":
         cuerpo = {"estado": args.estado}
         if args.pr:

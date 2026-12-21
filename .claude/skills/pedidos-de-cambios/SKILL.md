@@ -110,7 +110,8 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      lanzar a cada uno de los que consultás (abajo), contalo en la oficina, **a cada uno, no solo a Sofía**:
      `pedidos.py contar <clave> "Pensando el pedido #N" --minutos 30` (por ejemplo `contar sofia`, `contar tomas`,
      `contar lucia`, y el agente al que se lo pidieron). Así Ivan los ve trabajando en el pedido mientras lo discuten.
-     Cuando ponés el plan, Sofía lo deja en su escritorio sola; a los demás se les vence solo.
+     Cuando ponés el plan (abajo, con `--consultados`), Sofía lo deja en su escritorio y los demás dejan de estar
+     «Pensando el pedido #N» en ese momento, no 30 minutos después.
    - **Un equipo que piensa, no que dice que sí a todo** (Ivan, 20/12/2026: «un equipo al cual se le pide cambios, que los piensa, los razona, contesta con el razonamiento y cuestiona las decisiones, no queremos algo que solo diga sí a todo… un equipo de trabajo que cuestiona hábilmente en sus profesiones las decisiones y cosas a hacer, para que al final se llegue a un plan perfecto y al final después ejecutar, desarrollar y que llegue a mí el pedido de subida»; ver
      `docs/equipo-nocturno/CRITERIO.md`, «En los pedidos de cambio»). Lanzá como subagentes, con su archivo de
      `.claude/agents/`, a Sofía (qué necesita la persona, en qué pantalla, si resuelve el problema y si hay algo
@@ -166,7 +167,12 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      van, con su oficio: «Lucía (diseño, del Escuadrón)», «Tomás (técnico)». Que se lea en el celular: el plan
      entero, hasta unos 2.500 caracteres. **Corto para aprobar rápido:** si un punto no cambia lo que la persona
      decide, va afuera; la discusión entera queda en lo que contestó cada uno, no en el plan.
-   - Ponelo con `pedidos.py plan N --archivo plan.md`. A quien lo pidió le llega a la campanita (y al mail si lo tiene prendido); tocando el aviso ve el plan con «Me parece bien» y «Quiero cambiar algo», en la pizarra o, si no entra a la oficina, en «Tus pedidos».
+   - Ponelo con `pedidos.py plan N --archivo plan.md --consultados <claves>`, con las claves de todos los que
+     contaste como «Pensando el pedido #N», separadas por coma (por ejemplo `--consultados tomas,lucia,valentina`;
+     Sofía va siempre). Al ponerlo, en la oficina Sofía deja el plan en su escritorio y los demás dejan de estar
+     pensándolo; también los que nombra el renglón «Lo pensaron» y el agente al que se lo pidieron, por si te
+     olvidaste de alguno. Un nombre que no es del Escuadrón frena antes de poner el plan: corregilo y volvé a
+     correrlo. A quien lo pidió le llega a la campanita (y al mail si lo tiene prendido); tocando el aviso ve el plan con «Me parece bien» y «Quiero cambiar algo», en la pizarra o, si no entra a la oficina, en «Tus pedidos».
    - Si no conviene hacerlo, explicalo en el plan igual: que lo decida la persona con Ivan.
    - **Si el pedido llegó por mail** (`llego_por_correo`): el plan va también por mail, **firmado por Clara**:
      es el mail de Clara del aviso del plan, como la campanita (Ivan, 20/12/2026: «aparece en la pizarra y por
