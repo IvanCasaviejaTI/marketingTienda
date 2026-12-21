@@ -152,10 +152,16 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      - **Qué no cambia.**
      - **Cuánto lleva:** «una hora», «la tarde» o «una noche».
      - **Riesgos:** una línea, si los hay.
-     - Y al final, en un renglón solo: **«Lo pensaron: Sofía (<lo que miró, en dos o tres palabras>), Tomás (…),
-       …»**, con cada uno de los que consultaste y su mirada («Lo pensaron: Sofía (qué necesita), Tomás (técnico y
-       riesgos), Lucía (cómo se ve), Valentina (al que se lo pidieron)»). La tarjeta de la pizarra lo muestra arriba
-       del plan como «Lo pensaron: …» (`frontend/lib/escuadron/pizarra.ts`, `separarLoPensaron`).
+     - Y al final, en un renglón solo, quiénes lo pensaron: cada uno de los que consultaste y su mirada, en dos o
+       tres palabras. Escribilo así, en texto común (sin comillas ni negrita), como este ejemplo:
+
+       ```text
+       Lo pensaron: Sofía (qué necesita), Tomás (técnico y riesgos), Lucía (cómo se ve), Valentina (al que se lo pidieron)
+       ```
+
+       Va el renglón solo, sin las tres comillas del bloque. La tarjeta de la pizarra lo saca del plan y lo muestra
+       arriba (`frontend/lib/escuadron/pizarra.ts`, `separarLoPensaron`; entre comillas o con negrita también lo
+       reconoce, pero sin nada es lo seguro).
    - Sin datos de clientes y sin nombres de personas de Tienda Inglesa ni de clientes. Los del Escuadrón sí
      van, con su oficio: «Lucía (diseño, del Escuadrón)», «Tomás (técnico)». Que se lea en el celular: el plan
      entero, hasta unos 2.500 caracteres. **Corto para aprobar rápido:** si un punto no cambia lo que la persona

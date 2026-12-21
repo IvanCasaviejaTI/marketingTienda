@@ -95,9 +95,13 @@ export function separarLoConstruye(plan: string | null | undefined): { plan: str
 /**
  * El renglón con que termina el plan: quiénes del Escuadrón lo pensaron (Ivan, 21/12/2026: «los agentes tienen que
  * comunicarse entre sí… planificar, gestionar, cuestionar»; skill pedidos-de-cambios, «Armar el plan»):
- * `Lo pensaron: Sofía (producto), Tomás (técnico), Lucía (diseño)`. Con negrita, viñeta o punto final, también.
+ * `Lo pensaron: Sofía (producto), Tomás (técnico), Lucía (diseño)`. Con negrita, viñeta, punto final o entre
+ * comillas («», "", “”, ``), también: la rutina a veces lo copia como lo vio en el skill (la revisión del
+ * 21/12/2026: `**«Lo pensaron: …»**` no se reconocía y el renglón no salía arriba del plan). La misma regla está en
+ * .claude/skills/pedidos-de-cambios/scripts/pedidos.py (quienes_lo_pensaron), que con ella saca de «Pensando el
+ * pedido» a los que lo pensaron.
  */
-const LO_PENSARON = /^[-•*_\s]*lo pensaron[*_\s]*:[*_\s]*(.*?)[*_\s.]*$/i
+const LO_PENSARON = /^[-•*_`«»"“”\s]*lo pensaron[*_`«»"“”\s]*:[*_`«»"“”\s]*(.*?)[*_`«»"“”\s.]*$/i
 
 /**
  * El plan sin el renglón «Lo pensaron: …» y quiénes lo pensaron, para mostrarlo arriba del plan. Si hay más de uno,
