@@ -129,3 +129,16 @@ class VipClienteValentina(Base):
     mix: Mapped[str | None] = mapped_column(String(400), nullable=True)
     accion: Mapped[str | None] = mapped_column(String(400), nullable=True)
     actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class VipGestionGuardada(Base):
+    """El informe del mes para la gerencia ya armado (0120), en el JSON que
+    manda la API, para no volver a armarlo mientras no cambien los datos
+    (`version`, ver app/services/clientes_vip_gestion.py). Es un derivado de
+    las tablas de arriba: igual de confidencial."""
+    __tablename__ = "vip_gestion_guardada"
+
+    version: Mapped[str] = mapped_column(String(32), primary_key=True)
+    mes: Mapped[date] = mapped_column(Date, primary_key=True)
+    cuerpo: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

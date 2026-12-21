@@ -32,31 +32,43 @@ Lo que corrigió la revisión del 21/12/2026: los grupos «Dejaron…» y
 se cuenta como pérdida; y la calidad avisa lo que pesa (no cada categoría
 chiquita), el mes que no terminó, las cargas cortadas y las listas de clientes
 distintas entre años.
+
+Rápido (21/12/2026): con la base en Supabase cada consulta es un viaje de ida
+y vuelta (25 a 40 ms desde Render), y el informe hacía 17. Ahora lo de la base
+sale de una consulta (y otra si hay grupos de Valentina o listas que
+comparar), y el informe ya armado queda guardado en la base
+(vip_gestion_guardada) hasta que cambian los datos: ver `informe`.
 """
 from __future__ import annotations
 
 import calendar
 import hashlib
+import json
+import logging
 import math
 import re
 import unicodedata
-from datetime import date
+from datetime import date, datetime, timezone
 from functools import lru_cache
+from pathlib import Path
 from typing import NamedTuple
 
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 from sqlalchemy import and_, distinct, func, or_, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.alcance import hoy_en_uruguay
 from app.models.clientes_vip import (
-    VipCarga,
     VipCliente,
     VipClienteMes,
     VipClienteValentina,
-    VipInforme,
     VipMesDimension,
 )
 from app.services import clientes_vip as vip
+
+logger = logging.getLogger(__name__)
 
 # Las reglas de los grupos para accionar y de los avisos de calidad. Se
 # muestran en la pantalla (Definiciones) con estos mismos números.
@@ -727,52 +739,10 @@ def fuentes_por_mes(cargas: list[dict]) -> dict[date, tuple[int, str]]:
 # Lo de la base (todo agregado en Postgres)
 # ---------------------------------------------------------------------------
 
-async def _serie(db: AsyncSession) -> dict[date, dict]:
-    """Los totales de cada mes, con lo que hace falta para la calidad. Una sola
-    pasada por vip_cliente_mes, agrupada en la base."""
-    m = VipClienteMes
-    filas = await db.execute(
-        select(
-            m.mes, func.sum(m.venta), func.sum(m.margen), func.count().filter(m.venta > 0), func.sum(m.tickets),
-            func.sum(m.venta_ecommerce), func.sum(m.venta_smart), func.sum(m.venta_marca_propia), func.count(),
-            func.count().filter(m.venta_ecommerce > 0), func.count().filter(m.venta_smart > 0),
-            func.count().filter(m.venta_marca_propia > 0), func.count(m.sucursal), func.count(m.categorias),
-            func.count().filter((m.venta > 0) & (m.margen <= 0)), func.max(m.dias),
-        ).group_by(m.mes).order_by(m.mes)
-    )
-    claves = ("venta", "margen", "clientes", "tickets", "venta_ecommerce", "venta_smart", "venta_marca_propia", "filas",
-              "con_ecommerce", "con_smart", "con_marca_propia", "con_sucursal", "con_categorias", "margen_no_positivo",
-              "dias_max")
-    return {f[0]: {k: int(v or 0) for k, v in zip(claves, f[1:])} for f in filas.all()}
-
-
-async def _dimensiones(db: AsyncSession, meses: list[date]) -> dict[str, dict[str, dict[date, Dim]]]:
-    """categoria/sucursal/canal/marca_propia → nombre → mes → Dim. Son pocas filas."""
-    d = VipMesDimension
-    filas = await db.execute(select(d.dimension, d.valor, d.mes, d.venta, d.margen, d.tickets, d.clientes)
-                             .where(d.mes.in_(meses)))
-    salida: dict[str, dict[str, dict[date, Dim]]] = {dim: {} for dim in vip.DIMENSIONES}
-    for dimension, valor, mes, venta, margen, tickets, clientes in filas.all():
-        if dimension in salida:
-            salida[dimension].setdefault(valor, {})[mes] = Dim(int(venta or 0), int(margen or 0), int(tickets or 0),
-                                                               int(clientes or 0))
-    return salida
-
-
-async def _segmentos(db: AsyncSession, mes: date, anterior: date) -> list[dict]:
-    """La venta de este mes y la del mismo mes del año anterior, por estado de
-    hoy de cada cliente (el que tiene en la foto del último mes cargado)."""
-    m, c = VipClienteMes, VipCliente
-    filas = await db.execute(
-        select(c.segmento,
-               func.count().filter((m.mes == mes) & (m.venta > 0)), func.count().filter((m.mes == anterior) & (m.venta > 0)),
-               func.sum(m.venta).filter(m.mes == mes), func.sum(m.venta).filter(m.mes == anterior))
-        .select_from(m).outerjoin(c, c.id_cliente == m.id_cliente)
-        .where(m.mes.in_([mes, anterior])).group_by(c.segmento)
-    )
-    return [{"segmento": s or "Sin estado", "clientes": int(n1), "clientes_antes": int(n0), "venta": int(v1 or 0),
-             "venta_antes": int(v0 or 0)} for s, n1, n0, v1, v0 in filas.all()]
-
+# Los totales de cada mes (`serie`), con lo que hace falta para la calidad, en este orden.
+_CLAVES_SERIE = ("venta", "margen", "clientes", "tickets", "venta_ecommerce", "venta_smart", "venta_marca_propia",
+                 "filas", "con_ecommerce", "con_smart", "con_marca_propia", "con_sucursal", "con_categorias",
+                 "margen_no_positivo", "dias_max")
 
 _FRECUENCIA = """
     SELECT id_cliente, v_antes - v_ahora AS perdida FROM (
@@ -794,13 +764,6 @@ def _params_frecuencia(mes: date) -> dict:
     return {"desde": vip.sumar_meses(mes, -(MESES_FRECUENCIA - 1)), "hasta": mes,
             "desde_antes": vip.sumar_meses(anterior, -(MESES_FRECUENCIA - 1)), "hasta_antes": anterior,
             "menos_dias": MENOS_DIAS_POR_MES * MESES_FRECUENCIA}
-
-
-async def _grupo_frecuencia(db: AsyncSession, mes: date) -> tuple[int, int]:
-    fila = (await db.execute(text(
-        f"SELECT COUNT(*), COALESCE(SUM(GREATEST(perdida, 0)), 0) FROM ({_FRECUENCIA}) g"
-    ), _params_frecuencia(mes))).one()
-    return int(fila[0]), int(fila[1])
 
 
 def _falta_para_frecuencia(mes: date, cargados) -> str | None:
@@ -834,6 +797,11 @@ async def _de_valentina(db: AsyncSession, conocidas: list[str]) -> dict[str, tup
         .where(_del_ultimo_analisis(), or_(and_(v.dejo.is_not(None), v.dejo != ""),
                                            and_(v.descubrio.is_not(None), v.descubrio != "")))
     )).all()
+    return _por_categoria(filas, conocidas)
+
+
+def _por_categoria(filas, conocidas: list[str]) -> dict[str, tuple[dict[str, set[int]], int]]:
+    """Lo de `_de_valentina` con las filas (id_cliente, dejo, descubrio) ya traídas. Pura."""
     salida: dict[str, tuple[dict[str, set[int]], int]] = {}
     for k, campo in enumerate(("dejo", "descubrio")):
         por_categoria: dict[str, set[int]] = {}
@@ -858,7 +826,7 @@ _VENTA_POR_CATEGORIA = r"""
         WHERE m.categorias IS NOT NULL
     )
     SELECT campo, categoria, COALESCE(SUM(CAST(substring(split_part(substr(cats, strpos(cats, clave) + length(clave)), ';', 1)
-                                                        from '^\s*(-?[0-9]+)') AS bigint)) FILTER (WHERE strpos(cats, clave) > 0), 0)
+                                                        from '^\s*(-?[0-9]+)') AS bigint)) FILTER (WHERE strpos(cats, clave) > 0), 0) AS venta
     FROM meses GROUP BY campo, categoria
 """
 
@@ -870,12 +838,9 @@ def _ventanas(ref: date) -> dict[str, tuple[date, date]]:
             "descubrio": (vip.sumar_meses(ref, -(MESES_FRECUENCIA - 1)), ref)}
 
 
-async def _venta_por_trimestre(db: AsyncSession, grupos: dict[str, dict[str, set[int]]], ref: date,
-                               meses_cargados: set[date]) -> dict[str, dict[str, int]]:
-    """Lo que esos clientes compraban (o compran) de la categoría por
-    trimestre, en la ventana de cada campo (ver `_ventanas`), de sus 3
-    categorías principales de cada mes, que es lo que trae vip_cliente_mes:
-    es un piso. En la base, de una vez."""
+def _pares_de_venta(grupos: dict[str, dict[str, set[int]]], ref: date) -> dict | None:
+    """Los parámetros de _VENTA_POR_CATEGORIA: cada cliente de cada grupo con la ventana de su campo (ver
+    `_ventanas`). None si no hay ningún cliente."""
     ventanas = _ventanas(ref)
     ids, cats, campos, desdes, hastas = [], [], [], [], []
     for campo, por_categoria in grupos.items():
@@ -886,11 +851,18 @@ async def _venta_por_trimestre(db: AsyncSession, grupos: dict[str, dict[str, set
                 campos.append(campo)
                 desdes.append(ventanas[campo][0])
                 hastas.append(ventanas[campo][1])
+    return {"ids": ids, "cats": cats, "campos": campos, "desdes": desdes, "hastas": hastas} if ids else None
+
+
+def _venta_por_trimestre(filas, grupos: dict[str, dict[str, set[int]]], ref: date,
+                         meses_cargados: set[date]) -> dict[str, dict[str, int]]:
+    """Lo que esos clientes compraban (o compran) de la categoría por
+    trimestre, en la ventana de cada campo (ver `_ventanas`), de sus 3
+    categorías principales de cada mes, que es lo que trae vip_cliente_mes:
+    es un piso. `filas`: (campo, categoría, venta) de _VENTA_POR_CATEGORIA,
+    que lo suma en la base. Pura."""
+    ventanas = _ventanas(ref)
     salida: dict[str, dict[str, int]] = {campo: {} for campo in grupos}
-    if not ids:
-        return salida
-    filas = (await db.execute(text(_VENTA_POR_CATEGORIA), {"ids": ids, "cats": cats, "campos": campos,
-                                                            "desdes": desdes, "hastas": hastas})).all()
     trimestres = {}
     for campo, (desde, hasta) in ventanas.items():
         meses = sum(1 for k in range(vip.meses_entre(desde, hasta) + 1) if vip.sumar_meses(desde, k) in meses_cargados)
@@ -900,38 +872,27 @@ async def _venta_por_trimestre(db: AsyncSession, grupos: dict[str, dict[str, set
     return salida
 
 
-async def _cargas(db: AsyncSession) -> list[dict]:
-    """Las cargas, en el orden en que se hicieron (son pocas)."""
-    c = VipCarga
-    filas = await db.execute(select(c.id, c.archivo, c.meses, c.estado, c.created_at, c.terminada_at).order_by(c.id))
-    return [{"id": i, "archivo": a, "meses": ms or [], "estado": e, "creada": cr, "terminada": t}
-            for i, a, ms, e, cr, t in filas.all()]
-
-
-async def _cortadas(db: AsyncSession, cargas: list[dict], meses: list[date]) -> list[tuple[date, str]]:
-    """(mes, archivo) de los meses mirados que tienen filas de una carga que no terminó. Solo si hay alguna
-    carga así con esos meses (casi nunca): una carga que después se rehízo entera ya no tiene filas."""
+def _cortadas(abiertas_con_filas, cargas: list[dict], meses: list[date]) -> list[tuple[date, str]]:
+    """(mes, archivo) de los meses mirados que tienen filas de una carga que no terminó (casi nunca: una carga
+    que después se rehízo entera ya no tiene filas). `abiertas_con_filas`: (mes, carga) de las filas de esos
+    meses que son de una carga «cargando». Pura."""
     textos = {m.strftime("%Y-%m") for m in meses}
     abiertas = {c["id"]: c["archivo"] for c in cargas if c["estado"] == "cargando" and textos & set(c["meses"])}
-    if not abiertas:
-        return []
-    filas = await db.execute(select(distinct(VipClienteMes.mes), VipClienteMes.carga_id)
-                             .where(VipClienteMes.carga_id.in_(list(abiertas)), VipClienteMes.mes.in_(meses)))
-    return [(m, abiertas[i]) for m, i in filas.all()]
+    return [(m, abiertas[i]) for m, i in abiertas_con_filas if i in abiertas and m in meses]
 
 
 _LISTAS = """
-    SELECT COUNT(*) FILTER (WHERE a0), COUNT(*) FILTER (WHERE a1),
-           COUNT(*) FILTER (WHERE a0 AND NOT a1), COUNT(*) FILTER (WHERE a1 AND NOT a0)
+    SELECT COUNT(*) FILTER (WHERE a0) AS c0, COUNT(*) FILTER (WHERE a1) AS c1,
+           COUNT(*) FILTER (WHERE a0 AND NOT a1) AS solo0, COUNT(*) FILTER (WHERE a1 AND NOT a0) AS solo1
     FROM (SELECT id_cliente, bool_or(mes < :corte) AS a0, bool_or(mes >= :corte) AS a1
           FROM vip_cliente_mes WHERE mes >= :desde AND mes < :hasta GROUP BY id_cliente) x
 """
 
 
-async def _listas(db: AsyncSession, mes: date, serie: dict[date, dict], fuentes: dict[date, tuple[int, str]]) -> dict | None:
-    """Para «mismos clientes»: cuántos clientes tienen compras en el año del mes y ninguna en el anterior, y al
-    revés. Solo si los dos años vienen de cargas distintas (un mismo archivo con los dos años trae una sola
-    lista): en producción, dos cargas del mismo 2025."""
+def _para_listas(mes: date, serie: dict[date, dict], fuentes: dict[date, tuple[int, str]]) -> dict | None:
+    """Para «mismos clientes»: qué hay que contar (los parámetros de _LISTAS y lo que va en el aviso), o None
+    si no hace falta. Solo si los dos años vienen de cargas distintas (un mismo archivo con los dos años trae
+    una sola lista): en producción, dos cargas del mismo 2025. Pura."""
     a1, a0 = mes.year, mes.year - 1
     meses1 = [m for m in serie if m.year == a1]
     meses0 = [m for m in serie if m.year == a0]
@@ -940,26 +901,195 @@ async def _listas(db: AsyncSession, mes: date, serie: dict[date, dict], fuentes:
     de1, de0 = {fuentes.get(m) for m in meses1}, {fuentes.get(m) for m in meses0}
     if de1 == de0 and len(de1) == 1 and None not in de1:
         return None
-    c0, c1, solo0, solo1 = (await db.execute(text(_LISTAS), {
-        "desde": date(a0, 1, 1), "corte": date(a1, 1, 1), "hasta": date(a1 + 1, 1, 1)})).one()
-    return {"anio": a1, "anio_antes": a0, "clientes_ahora": int(c1), "clientes_antes": int(c0),
-            "solo_ahora": int(solo1), "solo_antes": int(solo0), "meses_ahora": len(meses1),
+    return {"params": {"desde": date(a0, 1, 1), "corte": date(a1, 1, 1), "hasta": date(a1 + 1, 1, 1)},
+            "anio": a1, "anio_antes": a0, "meses_ahora": len(meses1),
             "archivos_ahora": sorted({f[1] for f in de1 if f}), "archivos_antes": sorted({f[1] for f in de0 if f})}
+
+
+def _listas(para: dict, contadas) -> dict:
+    """Lo que va en el aviso de «mismos clientes», con lo que contó _LISTAS: (c0, c1, solo0, solo1). Pura."""
+    c0, c1, solo0, solo1 = contadas
+    return {"anio": para["anio"], "anio_antes": para["anio_antes"], "clientes_ahora": int(c1), "clientes_antes": int(c0),
+            "solo_ahora": int(solo1), "solo_antes": int(solo0), "meses_ahora": para["meses_ahora"],
+            "archivos_ahora": para["archivos_ahora"], "archivos_antes": para["archivos_antes"]}
+
+
+# Todo lo que el informe necesita de la base y no depende de leer los textos de Valentina, en UNA consulta (antes
+# eran 15, y cada una era un viaje de ida y vuelta a Supabase). Cada parte es la misma consulta de antes, para que
+# los números no cambien. Lo que lleva decimales (la probabilidad de abandono, la venta expuesta y la probabilidad
+# de la próxima categoría) viene aparte, en listas de la base, sin pasar por texto.
+_ULTIMO_ANALISIS = "(SELECT max(vip_cliente_valentina.mes) FROM vip_cliente_valentina)"
+_EN_ORDEN_EXPUESTOS = "ORDER BY expuesta DESC, id_cliente"
+_EN_ORDEN_PROXIMA = "ORDER BY n DESC, categoria"
+_TODO = f"""
+WITH serie AS (
+    SELECT mes, sum(venta) AS venta, sum(margen) AS margen, count(*) FILTER (WHERE venta > 0) AS clientes,
+           sum(tickets) AS tickets, sum(venta_ecommerce) AS venta_ecommerce, sum(venta_smart) AS venta_smart,
+           sum(venta_marca_propia) AS venta_marca_propia, count(*) AS filas,
+           count(*) FILTER (WHERE venta_ecommerce > 0) AS con_ecommerce, count(*) FILTER (WHERE venta_smart > 0) AS con_smart,
+           count(*) FILTER (WHERE venta_marca_propia > 0) AS con_marca_propia, count(sucursal) AS con_sucursal,
+           count(categorias) AS con_categorias, count(*) FILTER (WHERE venta > 0 AND margen <= 0) AS margen_no_positivo,
+           max(dias) AS dias_max
+    FROM vip_cliente_mes GROUP BY mes
+), expuestos AS (
+    SELECT c.id_cliente, c.segmento, c.riesgo, v.riesgo_abandono, greatest(c.venta_3m, c.venta_3m_antes) AS trimestral,
+           greatest(c.venta_3m, c.venta_3m_antes) * v.riesgo_abandono AS expuesta, v.accion
+    FROM vip_clientes c JOIN vip_cliente_valentina v ON v.id_cliente = c.id_cliente
+    WHERE v.mes = {_ULTIMO_ANALISIS} AND v.riesgo_abandono IS NOT NULL
+    ORDER BY greatest(c.venta_3m, c.venta_3m_antes) * v.riesgo_abandono DESC, c.id_cliente LIMIT :expuestos
+), proxima AS (
+    SELECT v.proxima_categoria AS categoria, count(*) AS n, coalesce(sum(v.potencial_mensual), 0) AS potencial,
+           avg(v.probabilidad_proxima) AS probabilidad
+    FROM vip_cliente_valentina v JOIN vip_clientes c ON c.id_cliente = v.id_cliente
+    WHERE v.mes = {_ULTIMO_ANALISIS} AND v.proxima_categoria IS NOT NULL AND v.proxima_categoria != ''
+    GROUP BY v.proxima_categoria ORDER BY count(*) DESC, v.proxima_categoria LIMIT 6
+)
+SELECT json_build_object(
+  'serie', (SELECT json_agg(json_build_array(mes, venta, margen, clientes, tickets, venta_ecommerce, venta_smart,
+                                             venta_marca_propia, filas, con_ecommerce, con_smart, con_marca_propia,
+                                             con_sucursal, con_categorias, margen_no_positivo, dias_max) ORDER BY mes)
+            FROM serie),
+  'dims', (SELECT json_agg(json_build_array(d.dimension, d.valor, d.mes, d.venta, d.margen, d.tickets, d.clientes))
+           FROM (SELECT dimension, valor, mes, venta, margen, tickets, clientes FROM vip_mes_dimension
+                 WHERE mes IN (:mes, :previo, :anterior)) d),
+  'segmentos', (SELECT json_agg(json_build_array(x.segmento, x.n1, x.n0, x.v1, x.v0)) FROM (
+        SELECT c.segmento, count(*) FILTER (WHERE m.mes = :mes AND m.venta > 0) AS n1,
+               count(*) FILTER (WHERE m.mes = :anterior AND m.venta > 0) AS n0,
+               sum(m.venta) FILTER (WHERE m.mes = :mes) AS v1, sum(m.venta) FILTER (WHERE m.mes = :anterior) AS v0
+        FROM vip_cliente_mes m LEFT OUTER JOIN vip_clientes c ON c.id_cliente = m.id_cliente
+        WHERE m.mes IN (:mes, :anterior) GROUP BY c.segmento) x),
+  'valentina', (SELECT json_build_array(count(*), max(v.mes), count(v.riesgo_abandono),
+                                        count(*) FILTER (WHERE v.potencial_mensual > 0), coalesce(sum(v.potencial_mensual), 0))
+                FROM vip_cliente_valentina v JOIN vip_clientes c ON c.id_cliente = v.id_cliente
+                WHERE v.mes = {_ULTIMO_ANALISIS}),
+  'alto', (SELECT json_build_array(count(*), coalesce(sum(c.venta_3m), 0))
+           FROM vip_cliente_valentina v JOIN vip_clientes c ON c.id_cliente = v.id_cliente
+           WHERE v.mes = {_ULTIMO_ANALISIS} AND v.riesgo_abandono >= :riesgo_alto),
+  'frecuencia', CASE WHEN (SELECT count(*) FROM serie WHERE mes = ANY(CAST(:meses_frecuencia AS date[]))) = :cuantos_frecuencia
+                THEN (SELECT json_build_array(COUNT(*), COALESCE(SUM(GREATEST(perdida, 0)), 0)) FROM ({_FRECUENCIA}) g) END,
+  'cat_meses', (SELECT json_agg(DISTINCT valor) FROM vip_mes_dimension WHERE dimension = 'categoria'),
+  'cat_clientes', (SELECT json_agg(DISTINCT categoria) FROM vip_clientes WHERE categoria IS NOT NULL),
+  'de_valentina', (SELECT json_agg(json_build_array(v.id_cliente, v.dejo, v.descubrio))
+                   FROM vip_cliente_valentina v JOIN vip_clientes c ON c.id_cliente = v.id_cliente
+                   WHERE v.mes = {_ULTIMO_ANALISIS}
+                     AND (v.dejo IS NOT NULL AND v.dejo != '' OR v.descubrio IS NOT NULL AND v.descubrio != '')),
+  'recuperar', (SELECT json_build_array(count(*), coalesce(sum(greatest(venta_3m_antes - venta_3m, 0)), 0))
+                FROM vip_clientes WHERE segmento IN ('Bajando', 'En riesgo')),
+  'sucursal_principal', (SELECT json_agg(json_build_array(s.sucursal, s.n, s.v12, s.b)) FROM (
+        SELECT sucursal, count(*) AS n, coalesce(sum(venta_12m), 0) AS v12,
+               count(*) FILTER (WHERE segmento IN ('Bajando', 'En riesgo', 'Perdido')) AS b
+        FROM vip_clientes GROUP BY sucursal ORDER BY coalesce(sum(venta_12m), 0) DESC) s),
+  'informes', (SELECT json_agg(i.prediccion ORDER BY i.id DESC) FROM (
+        SELECT id, prediccion FROM vip_informes ORDER BY id DESC LIMIT 24) i),
+  'cargas', (SELECT json_agg(json_build_array(id, archivo, meses, estado,
+                                              to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'),
+                                              to_char(terminada_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'))
+                             ORDER BY id) FROM vip_cargas),
+  'abiertas', CASE WHEN EXISTS (SELECT 1 FROM vip_cargas WHERE estado = 'cargando')
+              THEN (SELECT json_agg(json_build_array(x.mes, x.carga_id)) FROM (
+                    SELECT DISTINCT mes, carga_id FROM vip_cliente_mes
+                    WHERE carga_id IN (SELECT id FROM vip_cargas WHERE estado = 'cargando')
+                      AND mes IN (:mes, :previo, :anterior)) x) END
+),
+  (SELECT array_agg(id_cliente {_EN_ORDEN_EXPUESTOS}) FROM expuestos),
+  (SELECT array_agg(segmento {_EN_ORDEN_EXPUESTOS}) FROM expuestos),
+  (SELECT array_agg(riesgo {_EN_ORDEN_EXPUESTOS}) FROM expuestos),
+  (SELECT array_agg(riesgo_abandono {_EN_ORDEN_EXPUESTOS}) FROM expuestos),
+  (SELECT array_agg(trimestral {_EN_ORDEN_EXPUESTOS}) FROM expuestos),
+  (SELECT array_agg(expuesta {_EN_ORDEN_EXPUESTOS}) FROM expuestos),
+  (SELECT array_agg(accion {_EN_ORDEN_EXPUESTOS}) FROM expuestos),
+  (SELECT array_agg(categoria {_EN_ORDEN_PROXIMA}) FROM proxima),
+  (SELECT array_agg(n {_EN_ORDEN_PROXIMA}) FROM proxima),
+  (SELECT array_agg(potencial {_EN_ORDEN_PROXIMA}) FROM proxima),
+  (SELECT array_agg(probabilidad {_EN_ORDEN_PROXIMA}) FROM proxima)
+"""
+
+
+def _de_json(x):
+    """El json de la base: el conector ya lo trae leído (con json.loads); por las dudas, también en texto."""
+    return json.loads(x) if isinstance(x, (str, bytes)) else x
+
+
+def _fecha_hora(texto: str | None) -> datetime | None:
+    return datetime.fromisoformat(texto).replace(tzinfo=timezone.utc) if texto else None
+
+
+async def _leer(db: AsyncSession, mes: date, previo: date, anterior: date) -> dict:
+    """Lo del informe de `mes` que está en la base, de una vez (_TODO), con la misma forma que tenía cuando
+    salía de una consulta por cosa."""
+    para_frecuencia = meses_para_frecuencia(mes)
+    fila = (await db.execute(text(_TODO), {
+        "mes": mes, "previo": previo, "anterior": anterior, "riesgo_alto": RIESGO_ALTO, "expuestos": CLIENTES_EXPUESTOS,
+        "meses_frecuencia": para_frecuencia, "cuantos_frecuencia": len(set(para_frecuencia)), **_params_frecuencia(mes),
+    })).one()
+    t = _de_json(fila[0])
+    serie = {date.fromisoformat(s[0]): {k: int(v or 0) for k, v in zip(_CLAVES_SERIE, s[1:])} for s in t["serie"] or []}
+    dims: dict[str, dict[str, dict[date, Dim]]] = {dim: {} for dim in vip.DIMENSIONES}
+    for dimension, valor, m, venta, margen, tickets, clientes in t["dims"] or []:
+        if dimension in dims:
+            dims[dimension].setdefault(valor, {})[date.fromisoformat(m)] = Dim(
+                int(venta or 0), int(margen or 0), int(tickets or 0), int(clientes or 0))
+    valentina = t["valentina"]
+    valentina[1] = date.fromisoformat(valentina[1]) if valentina[1] else None
+    cat_meses = t["cat_meses"] or []
+    return {
+        "serie": serie,
+        "dims": dims,
+        "segmentos": [{"segmento": s or "Sin estado", "clientes": int(n1), "clientes_antes": int(n0), "venta": int(v1 or 0),
+                       "venta_antes": int(v0 or 0)} for s, n1, n0, v1, v0 in t["segmentos"] or []],
+        "valentina": valentina,
+        "alto": t["alto"],
+        "frecuencia": t["frecuencia"],
+        "conocidas": [*cat_meses, *(c for c in t["cat_clientes"] or [] if c not in set(cat_meses))],
+        "de_valentina": t["de_valentina"] or [],
+        "recuperar": t["recuperar"],
+        "sucursal_principal": t["sucursal_principal"] or [],
+        "informes": t["informes"] or [],
+        "cargas": [{"id": i, "archivo": a, "meses": ms or [], "estado": e, "creada": _fecha_hora(cr),
+                    "terminada": _fecha_hora(te)} for i, a, ms, e, cr, te in t["cargas"] or []],
+        "abiertas": [(date.fromisoformat(m), i) for m, i in t["abiertas"] or []],
+        "expuestos": list(zip(*(x or [] for x in fila[1:8]))),
+        "proxima": list(zip(*(x or [] for x in fila[8:12]))),
+    }
+
+
+async def _lo_que_sigue(db: AsyncSession, venta: dict | None, listas: dict | None) -> tuple[list, list | None]:
+    """Lo que depende de leer los textos de Valentina (la venta de cada grupo, _VENTA_POR_CATEGORIA) y de qué
+    carga vino cada año (_LISTAS), juntos en una consulta; ninguna si no hace falta ninguna de las dos."""
+    partes, params = [], {}
+    if venta:
+        partes.append(f"'venta', (SELECT json_agg(json_build_array(x.campo, x.categoria, x.venta)) "
+                      f"FROM ({_VENTA_POR_CATEGORIA}) x)")
+        params.update(venta)
+    if listas:
+        partes.append(f"'listas', (SELECT json_build_array(y.c0, y.c1, y.solo0, y.solo1) FROM ({_LISTAS}) y)")
+        params.update(listas["params"])
+    if not partes:
+        return [], None
+    t = _de_json((await db.execute(text(f"SELECT json_build_object({', '.join(partes)})"), params)).scalar_one())
+    return t.get("venta") or [], t.get("listas")
 
 
 async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = None) -> dict | None:
     """El informe del mes (por defecto, el último cargado). None si no hay
     datos; ValueError si ese mes no está cargado. `hoy`: para saber si el mes
-    todavía no terminó (por defecto, hoy en Montevideo)."""
-    serie = await _serie(db)
+    todavía no terminó (por defecto, hoy en Montevideo).
+
+    Lo de la base sale de `_leer` (una consulta) y, si hace falta, de
+    `_lo_que_sigue` (otra): ver `informe` para el informe ya armado."""
+    if mes is None:
+        mes = await db.scalar(select(func.max(VipClienteMes.mes)))
+        if mes is None:
+            return None
+    anterior, previo = vip.sumar_meses(mes, -12), vip.sumar_meses(mes, -1)
+    leido = await _leer(db, mes, previo, anterior)
+    serie = leido["serie"]
     if not serie:
         return None
     meses = sorted(serie)
     ultimo = meses[-1]
-    mes = mes or ultimo
     if mes not in serie:
         raise ValueError(f"No hay datos de {vip.nombre_mes(mes)}")
-    anterior, previo = vip.sumar_meses(mes, -12), vip.sumar_meses(mes, -1)
     hay_anterior = anterior in serie
     factor = dias_del_mes(mes) / dias_del_mes(anterior)
     fila, fila_ant = serie[mes], serie.get(anterior)
@@ -1005,7 +1135,7 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
 
     # Sucursales y categorías: este mes, el anterior y el del año anterior. Las que pesaban algo el año
     # anterior y este mes no vinieron en el archivo van aparte («no vino»), no como venta perdida.
-    dims = await _dimensiones(db, [mes, previo, anterior])
+    dims = leido["dims"]
     ventas = {dim: {m: {valor: x[m].venta for valor, x in dims[dim].items() if m in x} for m in (mes, previo, anterior)}
               for dim in ("categoria", "sucursal")}
     totales = {m: serie[m]["venta"] for m in (mes, previo, anterior) if m in serie}
@@ -1045,7 +1175,7 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
                             for v, x in dims["marca_propia"].items() if mes in x or (hay_anterior and anterior in x)}, factor)
 
     segmentos = []
-    for s in await _segmentos(db, mes, anterior):
+    for s in leido["segmentos"]:
         antes = s["venta_antes"] * factor
         segmentos.append({**s, "venta_antes": round(antes) if hay_anterior else None,
                           "diferencia": round(s["venta"] - antes) if hay_anterior else None,
@@ -1055,24 +1185,15 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
     segmentos.sort(key=lambda s: orden_seg.get(s["segmento"], 99))
 
     # Lo de Valentina: su último análisis de cada cliente, solo de los clientes que están en los datos.
-    v, c = VipClienteValentina, VipCliente
-    vigente = _del_ultimo_analisis()
-    resumen_val = (await db.execute(
-        select(func.count(), func.max(v.mes), func.count(v.riesgo_abandono),
-               func.count().filter(v.potencial_mensual > 0), func.coalesce(func.sum(v.potencial_mensual), 0))
-        .select_from(v).join(c, c.id_cliente == v.id_cliente).where(vigente)
-    )).one()
+    resumen_val = leido["valentina"]
     mes_val = resumen_val[1]
-    alto = (await db.execute(
-        select(func.count(), func.coalesce(func.sum(c.venta_3m), 0))
-        .select_from(v).join(c, c.id_cliente == v.id_cliente).where(vigente, v.riesgo_abandono >= RIESGO_ALTO)
-    )).one()
-    proxima = (await db.execute(
-        select(v.proxima_categoria, func.count(), func.coalesce(func.sum(v.potencial_mensual), 0), func.avg(v.probabilidad_proxima))
-        .select_from(v).join(c, c.id_cliente == v.id_cliente)
-        .where(vigente, v.proxima_categoria.is_not(None), v.proxima_categoria != "")
-        .group_by(v.proxima_categoria).order_by(func.count().desc(), v.proxima_categoria).limit(6)
-    )).all()
+    alto = leido["alto"]
+    proxima = leido["proxima"]
+
+    # La calidad de los datos: de qué carga viene cada mes (también para la venta de los grupos de Valentina y
+    # para «mismos clientes», que se cuentan en la misma consulta).
+    cargas = leido["cargas"]
+    para_listas = _para_listas(mes, serie, fuentes_por_mes(cargas)) if hay_anterior else None
 
     # Grupos para accionar.
     grupos: list[dict] = []
@@ -1085,11 +1206,14 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
     if falta_frecuencia:
         grupos.append({"clave": GRUPO_FRECUENCIA, "clientes": None, "venta_en_juego": None, "falta": falta_frecuencia})
     else:
-        n, en_juego = await _grupo_frecuencia(db, mes)
-        grupos.append({"clave": GRUPO_FRECUENCIA, "clientes": n, "venta_en_juego": en_juego})
-    leidos = await _de_valentina(db, await _categorias_conocidas(db)) if mes_val else {}
+        n, en_juego = leido["frecuencia"]
+        grupos.append({"clave": GRUPO_FRECUENCIA, "clientes": int(n), "venta_en_juego": int(en_juego)})
+    leidos = _por_categoria(leido["de_valentina"], leido["conocidas"]) if mes_val else {}
     (dejaron, sin_dejaron), (descubrieron, sin_descubrieron) = leidos.get("dejo", ({}, 0)), leidos.get("descubrio", ({}, 0))
-    plata_val = await _venta_por_trimestre(db, {"dejo": dejaron, "descubrio": descubrieron}, mes_val, set(serie)) \
+    de_valentina = {"dejo": dejaron, "descubrio": descubrieron}
+    venta_val, contadas = await _lo_que_sigue(
+        db, _pares_de_venta(de_valentina, mes_val) if dejaron or descubrieron else None, para_listas)
+    plata_val = _venta_por_trimestre(venta_val, de_valentina, mes_val, set(serie)) \
         if dejaron or descubrieron else {"dejo": {}, "descubrio": {}}
     for prefijo, por_categoria, sin_clasificar, campo, que in (
             (GRUPO_DEJARON, dejaron, sin_dejaron, "dejo", "dejó"),
@@ -1120,31 +1244,15 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
         gr["regla"] = _regla_del_grupo(gr["clave"])
 
     # Los clientes con más venta expuesta: lo que compraban por trimestre × su probabilidad de abandono.
-    trimestral = func.greatest(c.venta_3m, c.venta_3m_antes)
-    expuesta = trimestral * v.riesgo_abandono
-    expuestos = (await db.execute(
-        select(c.id_cliente, c.segmento, c.riesgo, v.riesgo_abandono, trimestral, expuesta, v.accion)
-        .join(v, v.id_cliente == c.id_cliente).where(vigente, v.riesgo_abandono.is_not(None))
-        .order_by(expuesta.desc(), c.id_cliente).limit(CLIENTES_EXPUESTOS)
-    )).all()
-
-    recuperar = (await db.execute(
-        select(func.count(), func.coalesce(func.sum(func.greatest(c.venta_3m_antes - c.venta_3m, 0)), 0))
-        .where(c.segmento.in_(("Bajando", "En riesgo")))
-    )).one()
-    sucursal_principal = (await db.execute(
-        select(c.sucursal, func.count(), func.coalesce(func.sum(c.venta_12m), 0),
-               func.count().filter(c.segmento.in_(("Bajando", "En riesgo", "Perdido"))))
-        .group_by(c.sucursal).order_by(func.coalesce(func.sum(c.venta_12m), 0).desc())
-    )).all()
-
-    informes = (await db.execute(select(VipInforme.prediccion).order_by(VipInforme.id.desc()).limit(24))).scalars().all()
+    expuestos = leido["expuestos"]
+    recuperar = leido["recuperar"]
+    sucursal_principal = leido["sucursal_principal"]
+    informes = leido["informes"]
 
     # La calidad de los datos.
-    cargas = await _cargas(db)
     lista = next((x for x in reversed(cargas) if x["estado"] == "lista"), None)
-    cortadas = await _cortadas(db, cargas, [m for m in (mes, previo, anterior) if m in serie])
-    listas = await _listas(db, mes, serie, fuentes_por_mes(cargas)) if hay_anterior else None
+    cortadas = _cortadas(leido["abiertas"], cargas, [m for m in (mes, previo, anterior) if m in serie])
+    listas = _listas(para_listas, contadas) if para_listas else None
     total_filas = fila["filas"]
     nunca = [campo for campo in ("con_ecommerce", "con_marca_propia", "con_smart") if not any(s[campo] for s in serie.values())]
     cobertura = [
@@ -1221,6 +1329,123 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
             "salto_puntos": SALTO_PUNTOS, "peso_minimo": PESO_MINIMO,
         },
     }
+
+
+# ---------------------------------------------------------------------------
+# El informe ya armado, guardado en la base hasta que cambian los datos
+# ---------------------------------------------------------------------------
+# Armarlo lleva 1 a 2 segundos (dos o tres consultas pesadas a Supabase); traerlo
+# ya armado, una consulta chica. Se guarda en la base y no en la memoria del
+# servidor porque así sobrevive a cada publicación de la API (se reinicia) y no
+# ocupa la memoria, que es poca. Es un derivado de las tablas VIP: igual de
+# confidencial (vip_gestion_guardada, migración 0120).
+
+# Cuántos informes armados se guardan de los datos de hoy (cada uno, unos 50 KB): los últimos que se armaron.
+TOPE_GUARDADOS = 12
+
+
+def _huella_del_codigo() -> str:
+    """El código que arma el informe: con otra versión de este archivo o de clientes_vip.py, lo guardado antes
+    no vale (se vuelve a armar)."""
+    h = hashlib.sha256()
+    for archivo in (__file__, vip.__file__):
+        try:
+            h.update(Path(archivo).read_bytes())
+        except OSError:  # sin el código a mano, que no valga nada de lo guardado antes de este arranque
+            h.update(datetime.now(timezone.utc).isoformat().encode())
+    return h.hexdigest()[:16]
+
+
+HUELLA_DEL_CODIGO = _huella_del_codigo()
+
+# La versión de los datos cambia con todo lo que cambia el informe:
+# - vip_cargas: al empezar una carga (una fila más), con cada tanda (`filas`) y al terminarla (`estado`,
+#   `terminada_at`: ahí se rehacen vip_mes_dimension y vip_clientes);
+# - vip_cliente_valentina: cuando Valentina publica lo de cada cliente (`actualizado`);
+# - vip_informes: cuando publica su informe (la predicción);
+# - alembic_version: una migración que toque los datos.
+# Y en :codigo, el código (HUELLA_DEL_CODIGO) y el mes de hoy (el aviso «todavía no terminó»).
+_VERSION = """md5(concat_ws('|', CAST(:codigo AS text),
+    (SELECT max(version_num) FROM alembic_version),
+    (SELECT concat_ws(',', count(*), max(id), count(*) FILTER (WHERE estado = 'cargando'), sum(filas), max(terminada_at))
+       FROM vip_cargas),
+    (SELECT concat_ws(',', count(*), max(actualizado)) FROM vip_cliente_valentina),
+    (SELECT concat_ws(',', count(*), max(id)) FROM vip_informes)))"""
+# En una consulta: la versión, el último mes cargado, si el mes pedido está y el informe guardado (si hay).
+_BUSCAR = f"""
+SELECT v.version, v.ultimo, EXISTS (SELECT 1 FROM vip_cliente_mes WHERE mes = COALESCE(CAST(:mes AS date), v.ultimo)),
+       g.cuerpo
+FROM (SELECT {_VERSION} AS version, (SELECT max(mes) FROM vip_cliente_mes) AS ultimo) v
+LEFT JOIN vip_gestion_guardada g ON g.version = v.version AND g.mes = COALESCE(CAST(:mes AS date), v.ultimo)
+"""
+# Guarda uno y borra lo de otras versiones y, de esta, lo que pasa del tope (los más viejos): la tabla nunca pasa de
+# TOPE_GUARDADOS informes (unos 600 KB), así que no mira el freno de espacio (`espacio.hay_lugar`: medir la base
+# entera tarda más que armar el informe). Si otro lo guardó a la vez, queda el suyo.
+_GUARDAR = """
+WITH viejos AS (
+    DELETE FROM vip_gestion_guardada
+    WHERE version <> :version
+       OR mes NOT IN (SELECT mes FROM vip_gestion_guardada WHERE version = :version ORDER BY creado DESC LIMIT :quedan)
+)
+INSERT INTO vip_gestion_guardada (version, mes, cuerpo, creado) VALUES (:version, :mes, :cuerpo, clock_timestamp())
+ON CONFLICT (version, mes) DO NOTHING
+"""
+# La tabla la crea la migración 0120, que en Render corre con el servidor ya atendiendo: hasta ver que existe, la
+# búsqueda va en un punto de guardado, así si falla el pedido sigue (armándolo sin guardar).
+_HAY_TABLA = {"vista": False}
+
+
+def a_json(datos: dict) -> bytes:
+    """El informe como lo manda la API: lo mismo que arma FastAPI cuando una ruta devuelve el diccionario."""
+    return JSONResponse(jsonable_encoder(datos)).body
+
+
+async def _buscar(db: AsyncSession, codigo: str, mes: date | None):
+    params = {"codigo": codigo, "mes": mes}
+    if _HAY_TABLA["vista"]:
+        return (await db.execute(text(_BUSCAR), params)).one()
+    try:
+        async with db.begin_nested():
+            fila = (await db.execute(text(_BUSCAR), params)).one()
+    except SQLAlchemyError as exc:
+        logger.warning("clientes_vip: no se pudo buscar el informe guardado (%s); se arma sin guardar", type(exc).__name__)
+        return None
+    _HAY_TABLA["vista"] = True
+    return fila
+
+
+async def _guardar(db: AsyncSession, version: str, mes: date, cuerpo: bytes) -> None:
+    try:
+        async with db.begin_nested():
+            await db.execute(text(_GUARDAR), {"version": version, "mes": mes, "cuerpo": cuerpo,
+                                              "quedan": TOPE_GUARDADOS - 1})
+    except SQLAlchemyError as exc:  # sin guardar (por ejemplo, la base llena y en solo lectura), el informe sale igual
+        logger.warning("clientes_vip: no se pudo guardar el informe armado (%s)", type(exc).__name__)
+
+
+async def informe(db: AsyncSession, mes: date | None = None) -> bytes | None:
+    """El informe del mes (por defecto, el último cargado) en JSON, listo para
+    mandar: el guardado si los datos no cambiaron desde que se armó; si no, lo
+    arma (`gestion`) y lo guarda. Lo mismo que `gestion`, byte por byte. None si
+    no hay datos; ValueError si ese mes no está cargado."""
+    hoy = hoy_en_uruguay()
+    fila = await _buscar(db, f"{HUELLA_DEL_CODIGO}|{hoy:%Y-%m}", mes)
+    if fila is None:
+        datos = await gestion(db, mes, hoy)
+        return None if datos is None else a_json(datos)
+    version, ultimo, esta, cuerpo = fila
+    if ultimo is None:
+        return None
+    if not esta:
+        raise ValueError(f"No hay datos de {vip.nombre_mes(mes)}")
+    if cuerpo is not None:
+        return bytes(cuerpo)
+    datos = await gestion(db, mes or ultimo, hoy)
+    if datos is None:  # se borró todo entre una consulta y la otra
+        return None
+    cuerpo = a_json(datos)
+    await _guardar(db, version, mes or ultimo, cuerpo)
+    return cuerpo
 
 
 def _regla_del_grupo(clave: str) -> str:

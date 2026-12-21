@@ -32,7 +32,7 @@ import logging
 from datetime import datetime, time
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -106,14 +106,16 @@ async def gestion(mes: str | None = Query(None, max_length=7), db: AsyncSession 
                   _: User = Depends(require_permission(vip.PERMISO_VER))):
     """El informe del mes para la gerencia (Emilia y Carolina, 20/12/2026): ¿cómo
     nos fue?, ¿qué lo explica?, ¿qué podemos hacer? y la calidad de los datos.
-    Sin `mes`, el último cargado. Ver app/services/clientes_vip_gestion.py."""
+    Sin `mes`, el último cargado. Ya armado, queda guardado hasta que cambian
+    los datos (21/12/2026: armarlo tarda 1 a 2 segundos; traerlo guardado, una
+    consulta). Ver app/services/clientes_vip_gestion.py."""
     try:
-        datos = await gestion_vip.gestion(db, _mes_pedido(mes))
+        cuerpo = await gestion_vip.informe(db, _mes_pedido(mes))
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
-    if datos is None:
+    if cuerpo is None:
         raise HTTPException(404, "Todavía no hay datos cargados")
-    return datos
+    return Response(cuerpo, media_type="application/json")
 
 
 @router.get("/gestion/grupo")

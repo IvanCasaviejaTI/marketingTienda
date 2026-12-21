@@ -57,7 +57,8 @@ export default function ClientesVipPage() {
   // Lo que dejó Valentina a la vista: la lista se vuelve a armar con eso (n cambia cada vez).
   const [deValentina, setDeValentina] = useState<{ n: number; buscar: string; orden: string }>({ n: 0, buscar: "", orden: "riesgo" });
   const lista = useRef<HTMLDivElement>(null);
-  // El informe del mes (20/12/2026). `version` sube con cada tablero nuevo (una carga), para volver a pedirlo.
+  // El informe del mes (20/12/2026). Se pide a la vez que el tablero, sin esperarlo (revisión del 21/12/2026: uno
+  // detrás del otro, la pantalla tardaba los dos pedidos sumados). `version` sube con cada carga, para volver a pedirlo.
   const [gestion, setGestion] = useState<Gestion | null>(null);
   const [errorGestion, setErrorGestion] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -66,21 +67,30 @@ export default function ClientesVipPage() {
 
   const traer = useCallback(() => {
     clientesVipApi.tablero()
-      .then(({ data }) => { setTablero(data); setError(null); setVersion((v) => v + 1); })
+      .then(({ data }) => { setTablero(data); setError(null); })
       .catch((e) => setError(extractErrorDetail(e, "No se pudo traer el tablero.")));
   }, []);
+  const despuesDeCargar = useCallback(() => { traer(); setVersion((v) => v + 1); }, [traer]);
 
   useEffect(() => { if (ve) traer(); }, [ve, traer]);
 
-  const hayDatos = !!tablero?.ultimo_mes;
   useEffect(() => {
-    if (!hayDatos) return;
+    if (!ve) return;
     let vigente = true;
     clientesVipApi.gestion(mes)
       .then(({ data }) => { if (vigente) { setGestion(data); setErrorGestion(null); } })
-      .catch((e) => { if (vigente) setErrorGestion(extractErrorDetail(e, "No se pudo armar el informe del mes.")); });
+      .catch((e) => {
+        if (!vigente) return;
+        // Sin nada cargado no hay informe (404): eso lo dice el tablero («Todavía no hay datos cargados»).
+        if (!mes && (e as { response?: { status?: number } } | null)?.response?.status === 404) {
+          setGestion(null);
+          setErrorGestion(null);
+          return;
+        }
+        setErrorGestion(extractErrorDetail(e, "No se pudo armar el informe del mes."));
+      });
     return () => { vigente = false; };
-  }, [hayDatos, mes, version]);
+  }, [ve, mes, version]);
 
   // Lo de cada categoría, sucursal… del mes elegido.
   useEffect(() => {
@@ -183,7 +193,7 @@ export default function ClientesVipPage() {
         <CargarArchivo
           mesesCargados={tablero?.meses.map((m) => m.mes) ?? []}
           onCerrar={() => setCargando(false)}
-          onCargado={traer}
+          onCargado={despuesDeCargar}
         />
       )}
 
