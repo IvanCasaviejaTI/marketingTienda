@@ -1032,3 +1032,30 @@ def test_22_valentina_con_la_casilla_del_escuadron(monkeypatch):
     assert "**Hay una sola casilla del equipo: la del Escuadrón**" in skill
     assert "**Tu casilla es la del Escuadrón**" in vip
     assert "**lo que no es de Clientes VIP (`privado` false) no es tuyo en esta rutina**" in vip
+
+
+def test_22_lo_de_la_casilla_vieja_de_valentina_es_suyo_aunque_no_diga_vip(monkeypatch):
+    """Con CORREO_CASILLA_VIEJA, la rutina de Valentina (con la casilla del Escuadrón) trae todo lo que llegue a su
+    casilla vieja, diga o no VIP: el turno de correo no lo contesta (es una casilla reservada) y si no, nadie."""
+    viejo = _recibido("vj1", "Emilia <emilia@ejemplo.test>", [VALENTINA], None, "Pedido del tablero", 0.1,
+                      "¿Cuándo está lo del tablero?", {"to": VALENTINA})
+    falso = _recibido("vj2", "Emilia <emilia@ejemplo.test>", [VALENTINA], None, "Pedido del tablero", 0.2,
+                      "Hola", {"to": VALENTINA}, dmarc="fail")
+    lista = [{**viejo, "to": [VALENTINA]}, {**falso, "to": [VALENTINA]}]
+    detalles = {"/emails/receiving/vj1": viejo, "/emails/receiving/vj2": falso}
+    # Sin la variable, ese mail (no dice VIP) no le llega: era el hueco.
+    valentina = _modulo(monkeypatch, ESCUADRON, "1")
+    _resend(valentina, monkeypatch, {"/emails/receiving?limit=100": {"data": lista}}, detalles)
+    assert valentina.leer("no-existe.txt", 14, del_equipo=True) == []
+    # Con la variable, sí (y el falso no), y lo contesta a todos los del hilo con la casilla del Escuadrón.
+    monkeypatch.setenv("CORREO_CASILLA_VIEJA", VALENTINA.upper())
+    valentina = _modulo(monkeypatch, ESCUADRON, "1")
+    enviados, _ = _resend(valentina, monkeypatch, {"/emails/receiving?limit=100": {"data": lista}}, detalles)
+    (m,) = valentina.leer("no-existe.txt", 14, del_equipo=True)
+    assert m["id"] == "vj1" and m["llego_a_otra_casilla"] is True
+    valentina.responder("vj1", "Sale en la etapa 2.", "Valentina", privado=True)
+    assert enviados[-1]["to"] == ["emilia@ejemplo.test"] and enviados[-1]["reply_to"] == [ESCUADRON]
+    # El turno de correo no la toma (ni con la variable puesta: es solo de la rutina de Valentina).
+    escuadron = _modulo(monkeypatch, ESCUADRON, None)
+    _resend(escuadron, monkeypatch, {"/emails/receiving?limit=100": {"data": lista}}, detalles)
+    assert escuadron.leer("no-existe.txt", 14) == []

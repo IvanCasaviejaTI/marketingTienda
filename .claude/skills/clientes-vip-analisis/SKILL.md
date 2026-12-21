@@ -40,7 +40,10 @@ pip install -q pandas numpy scipy statsmodels scikit-learn matplotlib 2>/dev/nul
    - `--con-lo-privado-del-equipo` te trae también lo de Clientes VIP que
      alguien de Tienda le escribió a otra casilla del equipo (viene con
      `llego_a_otra_casilla`): lo que todavía llegue a tu casilla vieja, de
-     hilos anteriores. También es tuyo.
+     hilos anteriores. También es tuyo. Con `CORREO_CASILLA_VIEJA=<tu casilla
+     vieja>` en el comando (la pone tu rutina), te trae **todo** lo que llegue
+     ahí, diga o no VIP: esa casilla era solo de Clientes VIP y nadie más la
+     contesta.
 3. Los pedidos de cambios de la pizarra (skill `pedidos-de-cambios`): `lista`, y si hay alguno abierto,
    seguilo (plan, a la noche, PR, lo que decidió Ivan). Son de la plataforma, no de Clientes VIP: nada de
    datos de clientes ahí.
