@@ -67,6 +67,38 @@ export type Acierto = { mes: string; predicho: number; real: number; error: numb
 
 export type Aviso = { tipo: string; texto: string }
 
+/** Lo que vendieron los VIP los días de una acción del Calendario contra lo esperado (una estimación: la regla va
+ *  en `Eventos.regla`). `de`: la venta VIP del día o la de la categoría de la acción (con su peso en la venta, en %). */
+export type Medicion = {
+  de: 'venta' | 'categoria'; dias: number; dias_base: number; venta_dia: number; esperada_dia: number
+  diferencia: number; variacion: number | null; peso?: number; peso_base?: number
+}
+
+/** Una acción del Calendario (las que se repiten con el mismo nombre, como «FyV 30%» cada martes, van juntas con
+ *  sus tramos [desde, hasta]). `dias`: los del mes. `descuento`: el que dice el nombre. `categoria`: la del archivo,
+ *  si el nombre la dice con seguridad. */
+export type Evento = {
+  nombre: string; tramos: [string, string][]; dias: number; descuento: string | null; categoria: string | null
+  medicion: Medicion | null; sin_medir: string | null
+}
+
+/** Las acciones de un tipo (la banda del Calendario: Mega evento, Actividades tácticas…) y cuántas hubo el mismo mes
+ *  del año anterior. */
+export type GrupoDeEventos = {
+  clave: string; banda: string; acciones: number; dias: number; acciones_antes: number; dias_antes: number
+  eventos: Evento[]
+}
+
+/** El bloque «Eventos comerciales» (21/12/2026): las acciones comerciales de Tienda Inglesa que el Calendario tiene
+ *  en el mes, medidas con la venta VIP por día si se cargó (si no, `falta` dice qué falta). */
+export type Eventos = {
+  mes: string; acciones: number; dias_con_accion: number; dias: number
+  anterior: { mes: string; acciones: number; dias_con_accion: number; dias: number }
+  grupos: GrupoDeEventos[]
+  venta_por_dia: { dias: number; venta: number; cubre: number | null; con_categoria: boolean } | null
+  regla: string; regla_categoria: string; falta: string | null
+}
+
 // Lo que sumó la revisión del 21/12/2026 va opcional (con «?»): si la pantalla nueva llega antes que el
 // servidor nuevo, se ve lo de antes en vez de romperse.
 export type Gestion = {
@@ -112,6 +144,8 @@ export type Gestion = {
   }
   aciertos: Acierto[]
   recuperar: { clientes: number; venta: number }
+  /** Sin él, un servidor de antes: la pantalla dice lo que faltaba. */
+  eventos?: Eventos
   sucursal_principal: { sucursal: string | null; clientes: number; venta_12m: number; bajando: number }[]
   calidad: {
     ultima_carga: { archivo: string; meses: string[]; fecha: string | null } | null
@@ -659,4 +693,50 @@ export function firmaDeAvisos(mes: string, avisos: Aviso[]): string {
 /** Si la banda va plegada: hay avisos y lo que quedó guardado al minimizarla es la firma de estos mismos avisos. */
 export function bandaPlegada(guardada: string | null, mes: string, avisos: Aviso[]): boolean {
   return avisos.length > 0 && guardada === firmaDeAvisos(mes, avisos)
+}
+
+// ---------------------------------------------------------------------------
+// Los eventos comerciales del Calendario (21/12/2026)
+// ---------------------------------------------------------------------------
+
+/** "2026-11-04" → «04/11». */
+export function fechaCorta(iso: string): string {
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+}
+
+/** Las fechas de una acción: «04/11», «11/11 al 16/11», «04/11, 11/11, 18/11 y 25/11». */
+export function fechasDelEvento(tramos: [string, string][]): string {
+  return enumerar(tramos.map(([d, h]) => (d === h ? fechaCorta(d) : `${fechaCorta(d)} al ${fechaCorta(h)}`)))
+}
+
+function acciones(n: number): string {
+  return `${numero(n)} ${n === 1 ? 'acción comercial' : 'acciones comerciales'}`
+}
+
+/** La frase de arriba del bloque: cuántas acciones y cuántos días con alguna, este mes y el mismo del año anterior. */
+export function fraseDeEventos(e: Eventos): string {
+  const ahora = e.acciones
+    ? `${acciones(e.acciones)} de Tienda Inglesa en el Calendario de ${mesLargo(e.mes)}: ${numero(e.dias_con_accion)} de sus ${numero(e.dias)} días tuvieron alguna.`
+    : `El Calendario no tiene acciones comerciales de Tienda Inglesa en ${mesLargo(e.mes)}.`
+  const a = e.anterior
+  const antes = a.acciones
+    ? `En ${mesLargo(a.mes)} fueron ${numero(a.acciones)}, en ${numero(a.dias_con_accion)} de ${numero(a.dias)} días.`
+    : `En ${mesLargo(a.mes)} no tiene ninguna.`
+  return `${ahora} ${antes}`
+}
+
+/** «2 acciones · 7 días (noviembre 2025: 2)». */
+export function resumenDelGrupo(g: GrupoDeEventos, anterior: string): string {
+  const ahora = g.acciones ? `${numero(g.acciones)} ${g.acciones === 1 ? 'acción' : 'acciones'} · ${numero(g.dias)} ${g.dias === 1 ? 'día' : 'días'}` : 'ninguna'
+  return `${ahora} (${mesLargo(anterior)}: ${numero(g.acciones_antes)})`
+}
+
+/** Lo que vendieron los VIP esos días contra lo esperado: «Venta VIP: $ 1,2 M por día contra $ 1 M esperados
+ *  (+18%)» o, en una de una categoría, «Frutas y verduras: … (pesó 9% de la venta; los otros días, 7,5%)». */
+export function medicionEnPalabras(m: Medicion, categoria: string | null): string {
+  const quien = m.de === 'categoria' && categoria ? categoria : 'Venta VIP'
+  const peso = m.de === 'categoria' && m.peso !== undefined && m.peso_base !== undefined
+    ? ` Pesó ${numero(m.peso, 1)}% de la venta VIP esos días; los otros, ${numero(m.peso_base, 1)}%.`
+    : ''
+  return `${quien}: ${plata(m.venta_dia)} por día contra ${plata(m.esperada_dia)} esperados (${porcentaje(m.variacion)}; ${plataConSigno(m.diferencia)} en ${numero(m.dias)} ${m.dias === 1 ? 'día' : 'días'}).${peso}`
 }

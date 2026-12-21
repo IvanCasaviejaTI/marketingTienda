@@ -17,7 +17,9 @@ import type { Mencionable } from "@/lib/calendario/menciones";
 import type {
   ClienteVip, LoQueVeValentina, MesDeCliente as MesDeClienteVip, NotaDeMemoria, SegmentoResumen as SegmentoVip, Tablero as TableroVip,
 } from "@/lib/clientes-vip/tipos";
-import type { FilaResumen as FilaResumenVip, TotalDelMes as TotalDelMesVip } from "@/lib/clientes-vip/resumen";
+import type {
+  FilaDia as FilaDiaVip, FilaDiaCategoria as FilaDiaCategoriaVip, FilaResumen as FilaResumenVip, TotalDelMes as TotalDelMesVip,
+} from "@/lib/clientes-vip/resumen";
 import type { ParteDetalle } from "@/lib/clientes-vip/detalle";
 import type { Gestion as GestionVip } from "@/lib/clientes-vip/gestion";
 import type { SolicitudPackaging, SolicitudPackagingInput, UsuarioAsignablePackaging } from "@/lib/packaging";
@@ -3376,7 +3378,10 @@ export const clientesVipApi = {
       params: { nombre: p.nombre, parte: p.parte, filas: p.filas },
       headers: { "Content-Type": "application/gzip" }, timeout: 120_000,
     }),
-  terminar: (cargaId: number, body: { dimensiones: TotalDelMesVip[]; clientes: number; venta: number }) =>
+  /** Con la venta de cada día (y de cada día y categoría), para medir los eventos del Calendario (21/12/2026). */
+  terminar: (cargaId: number, body: {
+    dimensiones: TotalDelMesVip[]; clientes: number; venta: number; dias: FilaDiaVip[]; dias_categoria: FilaDiaCategoriaVip[]
+  }) =>
     api.post<{ id: number; clientes: number; filas: number; segmentos: SegmentoVip[] }>(
       `/clientes-vip/cargas/${cargaId}/terminar`, body, { timeout: 180_000 }),
 };

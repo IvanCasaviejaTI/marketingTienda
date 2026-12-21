@@ -15,8 +15,8 @@
   PATCH /clientes-vip/memoria/{id}         — corregir o retirar una nota
   POST /clientes-vip/cargas                — empezar una carga (los meses que trae el archivo)
   POST /clientes-vip/cargas/{id}/filas     — una tanda del resumen (hasta 5.000 filas)
-  POST /clientes-vip/cargas/{id}/terminar  — los totales del mes; rehace la foto de cada cliente
-                                             (y después compacta lo que reemplazó)
+  POST /clientes-vip/cargas/{id}/terminar  — los totales del mes (y de cada día, desde la 0121); rehace la
+                                             foto de cada cliente (y después compacta lo que reemplazó)
   POST /clientes-vip/cargas/{id}/detalle   — una parte (gzip) del detalle para Valentina
   GET  /clientes-vip/detalle               — qué detalle hay (por carga y tabla)
   GET  /clientes-vip/detalle/{carga}/{tabla} — bajarlo (gzip)
@@ -34,7 +34,7 @@ from datetime import datetime, time
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,7 +44,8 @@ from app.core.deps import client_ip, require_permission
 from app.core.rate_limit import limiter
 from app.core.externos import puede_tener
 from app.models.clientes_vip import (
-    VipCarga, VipCliente, VipClienteMes, VipClienteValentina, VipDetalle, VipInforme, VipMesDimension,
+    VipCarga, VipCliente, VipClienteMes, VipClienteValentina, VipDetalle, VipDia, VipDiaCategoria, VipInforme,
+    VipMesDimension,
 )
 from app.models.audit_log import AuditLog
 from app.models.user import User
@@ -515,6 +516,11 @@ class Cierre(BaseModel):
     dimensiones: list[Dimension] = Field(default_factory=list, max_length=20_000)
     clientes: int = Field(0, ge=0)
     venta: float = 0
+    # La venta por día (0121), si el archivo trae el día de cada compra: [fecha, venta, margen, compras, clientes]
+    # y [fecha, categoría, venta, margen, compras]. Una pantalla de antes no los manda: esos meses quedan sin días.
+    dias: list[list[int | float | str | None]] = Field(default_factory=list, max_length=vip.DIAS_POR_CARGA)
+    dias_categoria: list[list[int | float | str | None]] = Field(default_factory=list,
+                                                                 max_length=vip.DIAS_CATEGORIA_POR_CARGA)
 
 
 @router.post("/cargas/{carga_id}/terminar")
@@ -529,6 +535,11 @@ async def terminar_carga(carga_id: int, body: Cierre, tareas: BackgroundTasks, d
         dims.append({"mes": meses[d.mes], "dimension": d.dimension, "valor": d.valor.strip()[:120],
                      "venta": round(d.venta), "margen": round(d.margen), "unidades": round(d.unidades),
                      "tickets": d.tickets, "clientes": d.clientes})
+    try:
+        dias = {f["fecha"]: f for f in (vip.fila_de_dia(x, meses) for x in body.dias)}
+        dias_cat = {(f["fecha"], f["categoria"]): f for f in (vip.fila_de_dia_categoria(x, meses) for x in body.dias_categoria)}
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, f"Un total de un día no se pudo leer: {exc}") from exc
     # Las tablas en las que esta carga reemplazó lo que ya había: Postgres
     # guarda para sí el lugar de las filas viejas (el 26/11/2026, recargar 2025
     # y enero-octubre 2026 dejó 22 MB así). Se compactan después de responder.
@@ -556,6 +567,13 @@ async def terminar_carga(carga_id: int, body: Cierre, tareas: BackgroundTasks, d
             set_={c: stmt.excluded[c] for c in ("venta", "margen", "unidades", "tickets", "clientes")},
         )
         await db.execute(stmt, dims)
+    # La venta por día de estos meses también se rehace (tablas chicas: no hace falta compactarlas). Si este archivo
+    # no trae el día de cada compra, los meses que trae quedan sin días (no se mezclan con los de otro archivo).
+    for tabla, filas in ((VipDia, list(dias.values())), (VipDiaCategoria, list(dias_cat.values()))):
+        await db.execute(delete(tabla).where(or_(*(and_(tabla.fecha >= m, tabla.fecha < vip.sumar_meses(m, 1))
+                                                   for m in meses.values()))))
+        if filas:
+            await db.execute(pg_insert(tabla.__table__), filas)
     # La foto de cada cliente se rehace entera: si había una, queda reemplazada.
     if await db.scalar(select(VipCliente.id_cliente).limit(1)) is not None:
         reemplazadas.add("vip_clientes")

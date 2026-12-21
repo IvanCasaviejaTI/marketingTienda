@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict'
 import {
   ausentesEnPalabras, bandaPlegada, barrasDivergentes, cierreDelAnio, claveDelInforme, comoNosFue, conEsperada, dondeCambio, ejeRedondo,
-  errorPromedio, firmaDeAvisos, fraseComoNosFue, fraseQueLoExplica, informeAMostrar, lasQueMasMovieron, lecturaDelRiesgo, margenPct,
-  parteDeLaVariacion, periodoDePrueba, plataConSigno, porcentaje, puntos, queHacemos, queLoExplica, seccionDelInforme,
-  serieAnual, titular, variacionDelMes,
-  type Aporte, type Gestion,
+  errorPromedio, fechaCorta, fechasDelEvento, firmaDeAvisos, fraseComoNosFue, fraseDeEventos, fraseQueLoExplica, informeAMostrar,
+  lasQueMasMovieron, lecturaDelRiesgo, margenPct, medicionEnPalabras, parteDeLaVariacion, periodoDePrueba, plataConSigno, porcentaje,
+  puntos, queHacemos, queLoExplica, resumenDelGrupo, seccionDelInforme, serieAnual, titular, variacionDelMes,
+  type Aporte, type Eventos, type Gestion,
 } from './gestion'
 
 let pasaron = 0
@@ -364,6 +364,57 @@ prueba('la banda de calidad plegada se recuerda con la firma de sus avisos y se 
   assert.equal(bandaPlegada(firma, '2026-11', [avisos[0], { tipo: 'categoria', texto: 'Apareció MASCOTAS.' }]), false)
   // Sin avisos, no hay nada que plegar.
   assert.equal(bandaPlegada(firmaDeAvisos('2026-11', []), '2026-11', []), false)
+})
+
+// --- Los eventos comerciales del Calendario (21/12/2026; acciones y ventas inventadas) ---
+
+function eventos(cambios: Partial<Eventos> = {}): Eventos {
+  return {
+    mes: '2026-11', acciones: 3, dias_con_accion: 9, dias: 30,
+    anterior: { mes: '2025-11', acciones: 2, dias_con_accion: 6, dias: 30 },
+    grupos: [
+      { clave: 'MEGA EVENTO', banda: 'MEGA EVENTO', acciones: 1, dias: 5, acciones_antes: 1, dias_antes: 6, eventos: [
+        { nombre: 'Gran evento inventado', tramos: [['2026-11-10', '2026-11-14']], dias: 5, descuento: 'hasta 20% +10% CCC',
+          categoria: null, medicion: null, sin_medir: null },
+      ] },
+      { clave: 'ACTIVIDADES TACTICAS', banda: 'ACTIVIDADES TACTICAS', acciones: 2, dias: 2, acciones_antes: 1, dias_antes: 1,
+        eventos: [{ nombre: 'FyV 30%', tramos: [['2026-11-03', '2026-11-03'], ['2026-11-17', '2026-11-17']], dias: 2,
+                    descuento: '30%', categoria: 'FRUTAS Y VERDURAS', medicion: null, sin_medir: null }] },
+    ],
+    venta_por_dia: null, regla: 'regla', regla_categoria: 'regla de la categoría',
+    falta: 'Para medir si cada evento valió la pena falta la venta por día de noviembre 2026.',
+    ...cambios,
+  }
+}
+
+prueba('las fechas de cada acción del Calendario, en dd/mm', () => {
+  assert.equal(fechaCorta('2026-11-04'), '04/11')
+  assert.equal(fechasDelEvento([['2026-11-04', '2026-11-04']]), '04/11')
+  assert.equal(fechasDelEvento([['2026-10-28', '2026-11-09']]), '28/10 al 09/11')
+  assert.equal(fechasDelEvento([['2026-11-03', '2026-11-03'], ['2026-11-10', '2026-11-10'], ['2026-11-20', '2026-11-23']]),
+    '03/11, 10/11 y 20/11 al 23/11')
+})
+
+prueba('la frase de los eventos: cuántas acciones y cuántos días, este mes y el del año anterior', () => {
+  assert.equal(fraseDeEventos(eventos()),
+    '3 acciones comerciales de Tienda Inglesa en el Calendario de noviembre 2026: 9 de sus 30 días tuvieron alguna. En noviembre 2025 fueron 2, en 6 de 30 días.')
+  assert.equal(fraseDeEventos(eventos({ acciones: 1, dias_con_accion: 1, anterior: { mes: '2025-11', acciones: 0, dias_con_accion: 0, dias: 30 } })),
+    '1 acción comercial de Tienda Inglesa en el Calendario de noviembre 2026: 1 de sus 30 días tuvieron alguna. En noviembre 2025 no tiene ninguna.')
+  assert.match(fraseDeEventos(eventos({ acciones: 0, dias_con_accion: 0 })), /^El Calendario no tiene acciones comerciales de Tienda Inglesa en noviembre 2026\./)
+  const [mega, tacticas] = eventos().grupos
+  assert.equal(resumenDelGrupo(mega, '2025-11'), '1 acción · 5 días (noviembre 2025: 1)')
+  assert.equal(resumenDelGrupo(tacticas, '2025-11'), '2 acciones · 2 días (noviembre 2025: 1)')
+  assert.equal(resumenDelGrupo({ ...mega, acciones: 0, dias: 0, eventos: [] }, '2025-11'), 'ninguna (noviembre 2025: 1)')
+})
+
+prueba('lo que vendieron los VIP los días de una acción, contra lo esperado', () => {
+  const venta = { de: 'venta' as const, dias: 5, dias_base: 20, venta_dia: 1_200_000, esperada_dia: 1_000_000,
+                  diferencia: 1_000_000, variacion: 20 }
+  assert.equal(medicionEnPalabras(venta, null), 'Venta VIP: $ 1,2 M por día contra $ 1 M esperados (+20,0%; +$ 1 M en 5 días).')
+  const cat = { de: 'categoria' as const, dias: 2, dias_base: 24, venta_dia: 90_000, esperada_dia: 75_000, diferencia: 30_000,
+                variacion: 20, peso: 9, peso_base: 7.5 }
+  assert.equal(medicionEnPalabras(cat, 'FRUTAS Y VERDURAS'),
+    'FRUTAS Y VERDURAS: $ 90.000 por día contra $ 75.000 esperados (+20,0%; +$ 30.000 en 2 días). Pesó 9,0% de la venta VIP esos días; los otros, 7,5%.')
 })
 
 console.log(`gestion: ${pasaron} pruebas OK`)

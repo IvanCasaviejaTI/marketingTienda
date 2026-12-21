@@ -10,9 +10,14 @@ Todo sale de lo que ya está en la base (vip_cliente_mes, vip_mes_dimension,
 vip_clientes, vip_cliente_valentina, vip_informes y vip_cargas), con SQL
 agregado: el servidor tiene poca memoria, así que nunca se traen a Python las
 filas de cliente × mes (son 230.000). Lo que necesita datos que la base no
-tiene (la venta de la tienda, el calendario promocional, la venta por día,
-sexo y edad) la pantalla lo muestra como «Acá va», sin inventar números. Los
-productos y las subcategorías (el detalle comprimido) llegan después.
+tiene (la venta de la tienda, sexo y edad) la pantalla lo muestra como «Acá
+va», sin inventar números. Los productos y las subcategorías (el detalle
+comprimido) llegan después.
+
+Los eventos comerciales (21/12/2026, Ivan: «se supone que la aplicación debe
+conectarse con todo») salen del Calendario de la plataforma (calendario_barras)
+y se miden con la venta por día que la carga guarda desde la 0121 (vip_dia y
+vip_dia_categoria): ver app/services/clientes_vip_eventos.py.
 
 Cómo se compara:
 - Mismos clientes (la tabla ya es solo de los VIP) contra el mismo mes del año
@@ -67,6 +72,7 @@ from app.models.clientes_vip import (
     VipMesDimension,
 )
 from app.services import clientes_vip as vip
+from app.services import clientes_vip_eventos as ev
 
 logger = logging.getLogger(__name__)
 
@@ -1002,7 +1008,7 @@ def _listas(para: dict, contadas) -> dict:
 _ULTIMO_ANALISIS = "(SELECT max(vip_cliente_valentina.mes) FROM vip_cliente_valentina)"
 _EN_ORDEN_EXPUESTOS = "ORDER BY expuesta DESC, id_cliente"
 _EN_ORDEN_PROXIMA = "ORDER BY n DESC, categoria"
-_TODO = f"""
+_TODO_CON_LUGAR = f"""
 WITH serie AS (
     SELECT mes, sum(venta) AS venta, sum(margen) AS margen, count(*) FILTER (WHERE venta > 0) AS clientes,
            sum(tickets) AS tickets, sum(venta_ecommerce) AS venta_ecommerce, sum(venta_smart) AS venta_smart,
@@ -1048,7 +1054,10 @@ SELECT json_build_object(
            WHERE v.mes = {_ULTIMO_ANALISIS} AND v.riesgo_abandono >= :riesgo_alto),
   'frecuencia', CASE WHEN (SELECT count(*) FROM serie WHERE mes = ANY(CAST(:meses_frecuencia AS date[]))) = :cuantos_frecuencia
                 THEN (SELECT json_build_array(COUNT(*), COALESCE(SUM(GREATEST(perdida, 0)), 0)) FROM ({_FRECUENCIA}) g) END,
-  'cat_meses', (SELECT json_agg(DISTINCT valor) FROM vip_mes_dimension WHERE dimension = 'categoria'),
+  'eventos', (SELECT json_agg(json_build_array(banda, nombre, desde, hasta) ORDER BY desde, hasta, banda, nombre, id)
+              FROM calendario_barras WHERE mundo = :mundo AND seccion = :seccion
+                AND ((desde < :fin_mes AND hasta >= :mes) OR (desde < :fin_anterior AND hasta >= :anterior))),
+@@DIAS@@  'cat_meses', (SELECT json_agg(DISTINCT valor) FROM vip_mes_dimension WHERE dimension = 'categoria'),
   'cat_clientes', (SELECT json_agg(DISTINCT categoria) FROM vip_clientes WHERE categoria IS NOT NULL),
   'de_valentina', (SELECT json_agg(json_build_array(v.id_cliente, v.dejo, v.descubrio))
                    FROM vip_cliente_valentina v JOIN vip_clientes c ON c.id_cliente = v.id_cliente
@@ -1084,6 +1093,30 @@ SELECT json_build_object(
   (SELECT array_agg(potencial {_EN_ORDEN_PROXIMA}) FROM proxima),
   (SELECT array_agg(probabilidad {_EN_ORDEN_PROXIMA}) FROM proxima)
 """
+# La venta por día del mes (0121), para medir los eventos. La tabla la crea la 0121, que en Render corre con el
+# servidor ya atendiendo: hasta ver que existe, el informe se arma también sin ella (ver `_todo`).
+_DIAS = """  'dias', (SELECT json_agg(json_build_array(fecha, venta) ORDER BY fecha) FROM vip_dia
+           WHERE fecha >= :mes AND fecha < :fin_mes),
+  'dias_cat', (SELECT json_agg(json_build_array(fecha, categoria, venta) ORDER BY fecha, categoria)
+               FROM vip_dia_categoria WHERE fecha >= :mes AND fecha < :fin_mes),
+"""
+_TODO = _TODO_CON_LUGAR.replace("@@DIAS@@", _DIAS)
+_TODO_SIN_DIAS = _TODO_CON_LUGAR.replace("@@DIAS@@", "")
+_HAY_DIAS = {"vista": False}
+
+
+async def _todo(db: AsyncSession, params: dict):
+    """_TODO; mientras la tabla de la venta por día no exista (la migración corriendo), sin ella."""
+    if _HAY_DIAS["vista"]:
+        return (await db.execute(text(_TODO), params)).one()
+    try:
+        async with db.begin_nested():
+            fila = (await db.execute(text(_TODO), params)).one()
+    except SQLAlchemyError as exc:
+        logger.warning("clientes_vip: todavía no está la venta por día (%s); el informe sale sin ella", type(exc).__name__)
+        return (await db.execute(text(_TODO_SIN_DIAS), params)).one()
+    _HAY_DIAS["vista"] = True
+    return fila
 
 
 def _de_json(x):
@@ -1099,10 +1132,12 @@ async def _leer(db: AsyncSession, mes: date, previo: date, anterior: date) -> di
     """Lo del informe de `mes` que está en la base, de una vez (_TODO), con la misma forma que tenía cuando
     salía de una consulta por cosa."""
     para_frecuencia = meses_para_frecuencia(mes)
-    fila = (await db.execute(text(_TODO), {
+    fila = await _todo(db, {
         "mes": mes, "previo": previo, "anterior": anterior, "riesgo_alto": RIESGO_ALTO, "expuestos": CLIENTES_EXPUESTOS,
         "meses_frecuencia": para_frecuencia, "cuantos_frecuencia": len(set(para_frecuencia)), **_params_frecuencia(mes),
-    })).one()
+        "mundo": ev.MUNDO, "seccion": ev.SECCION, "fin_mes": vip.sumar_meses(mes, 1),
+        "fin_anterior": vip.sumar_meses(anterior, 1),
+    })
     t = _de_json(fila[0])
     serie = {date.fromisoformat(s[0]): {k: int(v or 0) for k, v in zip(_CLAVES_SERIE, s[1:])} for s in t["serie"] or []}
     dims: dict[str, dict[str, dict[date, Dim]]] = {dim: {} for dim in vip.DIMENSIONES}
@@ -1133,8 +1168,18 @@ async def _leer(db: AsyncSession, mes: date, previo: date, anterior: date) -> di
                     "terminada": _fecha_hora(te)} for i, a, ms, e, cr, te in t["cargas"] or []],
         "abiertas": [(date.fromisoformat(m), i) for m, i in t["abiertas"] or []],
         "expuestos": list(zip(*(x or [] for x in fila[1:8]))),
+        "eventos": [(b, n, date.fromisoformat(d), date.fromisoformat(h)) for b, n, d, h in t["eventos"] or []],
+        "dias": {date.fromisoformat(f): int(v or 0) for f, v in t.get("dias") or []},
+        "dias_cat": _por_dia_y_categoria(t.get("dias_cat") or []),
         "proxima": list(zip(*(x or [] for x in fila[8:12]))),
     }
+
+
+def _por_dia_y_categoria(filas) -> dict[str, dict[date, int]]:
+    salida: dict[str, dict[date, int]] = {}
+    for f, categoria, venta in filas:
+        salida.setdefault(categoria, {})[date.fromisoformat(f)] = int(venta or 0)
+    return salida
 
 
 async def _lo_que_sigue(db: AsyncSession, venta: dict | None, listas: dict | None) -> tuple[list, list | None]:
@@ -1366,6 +1411,12 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
     controles.append({"control": "Compraron con margen cero o negativo", "clientes": fila["margen_no_positivo"],
                       "de": fila["clientes"]})
 
+    # Los eventos comerciales del Calendario que tocan el mes, medidos con la venta por día (si se cargó).
+    eventos = ev.eventos_del_informe(
+        barras=leido["eventos"], mes=mes, anterior=anterior,
+        categorias=[v for v, x in dims["categoria"].items() if mes in x],
+        venta=leido["dias"], por_categoria=leido["dias_cat"], venta_del_mes=fila["venta"])
+
     return {
         "mes": mes.strftime("%Y-%m"), "ultimo_mes": ultimo.strftime("%Y-%m"), "primer_mes": meses[0].strftime("%Y-%m"),
         "anterior": anterior.strftime("%Y-%m"), "hay_anterior": hay_anterior,
@@ -1404,6 +1455,7 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
         },
         "aciertos": aciertos(list(informes), {m: s["venta"] for m, s in serie.items()}, ultimo),
         "recuperar": {"clientes": int(recuperar[0]), "venta": int(recuperar[1])},
+        "eventos": eventos,
         "sucursal_principal": [{"sucursal": s, "clientes": n, "venta_12m": v12, "bajando": b}
                                for s, n, v12, b in unir_sucursales_principales(sucursal_principal)],
         "calidad": {
@@ -1438,10 +1490,10 @@ TOPE_GUARDADOS = 12
 
 
 def _huella_del_codigo() -> str:
-    """El código que arma el informe: con otra versión de este archivo o de clientes_vip.py, lo guardado antes
-    no vale (se vuelve a armar)."""
+    """El código que arma el informe: con otra versión de este archivo, de clientes_vip.py o de
+    clientes_vip_eventos.py, lo guardado antes no vale (se vuelve a armar)."""
     h = hashlib.sha256()
-    for archivo in (__file__, vip.__file__):
+    for archivo in (__file__, vip.__file__, ev.__file__):
         try:
             h.update(Path(archivo).read_bytes())
         except OSError:  # sin el código a mano, que no valga nada de lo guardado antes de este arranque
@@ -1456,14 +1508,20 @@ HUELLA_DEL_CODIGO = _huella_del_codigo()
 #   `terminada_at`: ahí se rehacen vip_mes_dimension y vip_clientes);
 # - vip_cliente_valentina: cuando Valentina publica lo de cada cliente (`actualizado`);
 # - vip_informes: cuando publica su informe (la predicción);
-# - alembic_version: una migración que toque los datos.
+# - alembic_version: una migración que toque los datos;
+# - calendario_barras: las acciones comerciales de Tienda Inglesa hasta el último mes cargado (el bloque «Eventos
+#   comerciales»), con su tipo, nombre y fechas: cualquier cambio, una nueva o una borrada cambia la versión (lo que
+#   se planifica para después del último mes cargado, no). Son unas 1.000 filas: unos milisegundos.
 # Y en :codigo, el código (HUELLA_DEL_CODIGO) y el mes de hoy (el aviso «todavía no terminó»).
-_VERSION = """md5(concat_ws('|', CAST(:codigo AS text),
+_VERSION = f"""md5(concat_ws('|', CAST(:codigo AS text),
     (SELECT max(version_num) FROM alembic_version),
     (SELECT concat_ws(',', count(*), max(id), count(*) FILTER (WHERE estado = 'cargando'), sum(filas), max(terminada_at))
        FROM vip_cargas),
     (SELECT concat_ws(',', count(*), max(actualizado)) FROM vip_cliente_valentina),
-    (SELECT concat_ws(',', count(*), max(id)) FROM vip_informes)))"""
+    (SELECT concat_ws(',', count(*), max(id)) FROM vip_informes),
+    (SELECT md5(coalesce(string_agg(concat_ws('~', id, banda, nombre, desde, hasta), '|' ORDER BY id), ''))
+       FROM calendario_barras WHERE mundo = '{ev.MUNDO}' AND seccion = '{ev.SECCION}'
+         AND desde < (SELECT max(mes) FROM vip_cliente_mes) + interval '1 month')))"""
 # En una consulta: la versión, el último mes cargado, si el mes pedido está y el informe guardado (si hay).
 _BUSCAR = f"""
 SELECT v.version, v.ultimo, EXISTS (SELECT 1 FROM vip_cliente_mes WHERE mes = COALESCE(CAST(:mes AS date), v.ultimo)),
