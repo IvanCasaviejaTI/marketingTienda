@@ -1,32 +1,45 @@
-"""Los mails que manda la plataforma (hoy, el de recuperar la contraseña).
+"""Los mails que manda la plataforma: el de recuperar la contraseña, los
+avisos (app/services/avisos_por_mail.py) y, desde el 21/12/2026, los del
+Escuadrón Lechuza (`enviar_mail`, por POST /escuadron/correo/enviar).
 
 Tres formas de mandarlos, según lo que esté configurado:
 
-- **Resend** (`RESEND_API_KEY`), por su API web (HTTPS). Es lo que usa Tuki
-  y lo recomendado mientras el backend esté en el plan gratis de Render: ese
-  plan no deja salir conexiones SMTP (visto el 15/11/2026: Zoho por SMTP
-  respondía desde una PC y desde Render se colgaba), y una API web no tiene
-  ese problema. Gratis hasta 3.000 mails por mes. El remitente tiene que ser
-  de un dominio verificado en Resend.
+- **Resend** (`RESEND_API_KEY`), por su API web (HTTPS). Es lo que usa Tuki.
+  Gratis hasta 3.000 mails por mes. El remitente tiene que ser de un dominio
+  verificado en Resend: el 21/12/2026 venció tenovastudio.com y Resend
+  empezó a rechazar todo (403 «domain is not verified»).
 - **SMTP** (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`,
-  `SMTP_SEGURIDAD`). Sirve una casilla de Zoho Mail (la que se usa desde el
-  15/11/2026) y es también como se manda desde el tenant de la empresa con
-  Azure Communication Services Email. Ver docs/AZURE.md, "Mails".
-- **SendGrid** (`SENDGRID_API_KEY`), lo que se usaba hasta ahora.
+  `SMTP_SEGURIDAD`). Desde el 21/12/2026, Gmail (smtp.gmail.com, 587 con
+  "starttls", y una contraseña de aplicación de la cuenta). Sirve también una
+  casilla de Zoho Mail o Azure Communication Services Email (docs/AZURE.md,
+  "Mails"). El servicio de Render es de un plan pago, que deja salir SMTP (el
+  15/11/2026 se colgaba porque el plan era el gratis; ya no lo es).
+- **SendGrid** (`SENDGRID_API_KEY`), lo que se usaba antes.
 
 `EMAIL_PROVIDER` fuerza uno ("resend", "smtp" o "sendgrid"); vacío, se usa
 Resend si hay clave, si no SMTP si hay `SMTP_HOST`, y si no SendGrid. Sin ninguno, no hay mails: la
 pantalla de "Olvidé mi contraseña" lo dice y hay que pedirle a quien
 administra que genere una contraseña nueva.
+
+La dirección del remitente es siempre la configurada (`EMAIL_FROM`, o la
+casilla de `SMTP_USER` si EMAIL_FROM no se configuró: `remitente`). Quien
+pide un mail (el Escuadrón) elige solo el nombre que se ve.
 """
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 import html as _html
+import json
 import re
 import smtplib
 import ssl
+import uuid
+from dataclasses import dataclass
+from email.headerregistry import Address
 from email.message import EmailMessage
+from email.utils import formatdate
 
 import httpx
 
@@ -108,15 +121,15 @@ def armar_mensaje(to: str, subject: str, html: str, plain: str) -> EmailMessage:
     return msg
 
 
-def _enviar_por_smtp(msg: EmailMessage) -> None:
+def _enviar_por_smtp(msg: EmailMessage, timeout: float = 15) -> None:
     seguridad = (settings.SMTP_SEGURIDAD or "starttls").strip().lower()
     puerto = settings.SMTP_PORT
     if seguridad == "ssl":
         servidor: smtplib.SMTP = smtplib.SMTP_SSL(
-            settings.SMTP_HOST, puerto, timeout=15, context=ssl.create_default_context(),
+            settings.SMTP_HOST, puerto, timeout=timeout, context=ssl.create_default_context(),
         )
     else:
-        servidor = smtplib.SMTP(settings.SMTP_HOST, puerto, timeout=15)
+        servidor = smtplib.SMTP(settings.SMTP_HOST, puerto, timeout=timeout)
     with servidor:
         if seguridad == "starttls":
             servidor.starttls(context=ssl.create_default_context())
@@ -170,6 +183,286 @@ async def send_email(to: str, subject: str, html: str, plain: str, de: str | Non
         await _enviar_por_sendgrid(to, subject, html, plain)
     else:
         raise RuntimeError("No hay un servicio de mail configurado")
+
+
+# ---------------------------------------------------------------------------
+# Un mail cualquiera, ya armado (21/12/2026): el «buzón de salida» del Escuadrón
+# ---------------------------------------------------------------------------
+# El dominio de envío del Escuadrón venció y su nube no llega a smtp.gmail.com (solo sale HTTPS), pero sí a la API:
+# las rutinas le pasan el mail ya armado a POST /escuadron/correo/enviar y sale con el proveedor de la plataforma.
+
+SIN_PROVEEDOR = "No hay un servicio de mail configurado"
+# Lo que se puede adjuntar: lo mismo que el script del Escuadrón (el Excel de precios y de campañas, la presentación
+# de GDU, un PDF). Gmail corta los mails de más de 25 MB: entre todos los adjuntos, 24 (unos 33 MB en base64).
+ADJUNTOS_PERMITIDOS = {
+    ".xlsx": ("application", "vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    ".csv": ("text", "csv"),
+    ".pdf": ("application", "pdf"),
+    ".pptx": ("application", "vnd.openxmlformats-officedocument.presentationml.presentation"),
+}
+TOPE_ADJUNTOS_BYTES = 24 * 1_000_000
+MAX_DESTINATARIOS = 40  # entre «para» y «cc»
+MAX_RESPONDER_A = 5
+MAX_ASUNTO = 300
+MAX_TEXTO_BYTES = 200 * 1024
+MAX_HTML_BYTES = 1_000_000
+MAX_NOMBRE = 120
+MAX_NOMBRE_ADJUNTO = 200
+MAX_CABECERA = 8_000
+# Las únicas cabeceras que se aceptan: las del hilo, para que la respuesta quede en la misma conversación.
+CABECERAS_DEL_HILO = {"in-reply-to": "In-Reply-To", "references": "References"}
+
+_DIRECCION_SIMPLE = re.compile(r"[^@\s<>,;\"'()\[\]\\\x00-\x1f\x7f]+@[^@\s<>,;\"'()\[\]\\\x00-\x1f\x7f]+"
+                               r"\.[^@\s<>,;\"'()\[\]\\\x00-\x1f\x7f]+")
+_CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")  # todo carácter de control menos el tabulador
+_NO_VA_EN_EL_NOMBRE = re.compile(r"[\x00-\x1f\x7f<>@\"\\]")
+_NOMBRE_DE_ARCHIVO_MALO = re.compile(r"[\x00-\x1f\x7f/\\]")
+_ID_CORTO = re.compile(r"[A-Za-z0-9-]{1,80}")
+_MESSAGE_ID_PROPIO = re.compile(r"<([A-Za-z0-9-]{1,80})@[^<>\s]+>")
+
+
+class MailInvalido(ValueError):
+    """El mail pedido no se puede mandar así (una dirección, el asunto, una cabecera, un adjunto). El texto dice
+    por qué, sin direcciones de nadie."""
+
+
+class AdjuntosMuyPesados(MailInvalido):
+    """Entre todos los adjuntos pasan TOPE_ADJUNTOS_BYTES."""
+
+
+@dataclass(frozen=True)
+class Adjunto:
+    nombre: str
+    contenido: bytes
+
+
+def _direcciones(valores, que: str) -> list[str]:
+    """Las direcciones limpias, sin repetir (sin importar mayúsculas). Corta si alguna no es simple."""
+    salida, vistas = [], set()
+    for v in valores or []:
+        d = str(v or "").strip()
+        if len(d) > 254 or not _DIRECCION_SIMPLE.fullmatch(d):
+            raise MailInvalido(f"Una dirección de «{que}» no es una dirección simple (nombre@dominio).")
+        if d.lower() not in vistas:
+            vistas.add(d.lower())
+            salida.append(d)
+    return salida
+
+
+def _nombre_visible(nombre: str | None) -> str | None:
+    nombre = (nombre or "").strip()
+    if not nombre:
+        return None
+    if len(nombre) > MAX_NOMBRE or _NO_VA_EN_EL_NOMBRE.search(nombre):
+        raise MailInvalido(f"El nombre del remitente no puede tener más de {MAX_NOMBRE} caracteres ni "
+                           "«<», «>», «@», comillas o saltos de línea.")
+    return nombre
+
+
+def _cabeceras_del_hilo(cabeceras: dict | None) -> dict[str, str]:
+    salida = {}
+    for clave, valor in (cabeceras or {}).items():
+        nombre = CABECERAS_DEL_HILO.get(str(clave).strip().lower())
+        if nombre is None:
+            raise MailInvalido("Solo se aceptan las cabeceras In-Reply-To y References.")
+        valor = " ".join(str(valor or "").split())
+        if _CONTROL.search(valor) or len(valor) > MAX_CABECERA:
+            raise MailInvalido(f"La cabecera {nombre} no sirve (caracteres de control o más de {MAX_CABECERA}).")
+        if valor:
+            salida[nombre] = valor
+    return salida
+
+
+def _adjuntos_validos(adjuntos: list[Adjunto] | None) -> list[Adjunto]:
+    total = 0
+    for a in adjuntos or []:
+        nombre = (a.nombre or "").strip()
+        extension = ("." + nombre.rsplit(".", 1)[-1].lower()) if "." in nombre else ""
+        if (not nombre or len(nombre) > MAX_NOMBRE_ADJUNTO or _NOMBRE_DE_ARCHIVO_MALO.search(nombre)
+                or extension not in ADJUNTOS_PERMITIDOS):
+            raise MailInvalido(f"No se adjunta «{nombre[:80]}»: solo {', '.join(sorted(ADJUNTOS_PERMITIDOS))}, "
+                               f"con un nombre de hasta {MAX_NOMBRE_ADJUNTO} caracteres y sin carpetas.")
+        total += len(a.contenido)
+    if total > TOPE_ADJUNTOS_BYTES:
+        raise AdjuntosMuyPesados(f"Los adjuntos pesan {total / 1e6:.1f} MB entre todos: el tope es "
+                                 f"{TOPE_ADJUNTOS_BYTES // 1_000_000} MB (Gmail corta en 25).")
+    return [Adjunto((a.nombre or "").strip(), a.contenido) for a in adjuntos or []]
+
+
+def _direccion_del_remitente() -> str:
+    actual = remitente()
+    match = _FROM_EMAIL_RE.search(actual)
+    direccion = (match.group(1) if match else actual).strip()
+    if not _DIRECCION_SIMPLE.fullmatch(direccion):
+        raise RuntimeError("No hay una dirección de remitente configurada (EMAIL_FROM o la casilla de SMTP_USER)")
+    return direccion
+
+
+def id_para_el_archivo(id_: str | None) -> str:
+    """El id del mail como lo guarda el archivo del Escuadrón (letras, números y guiones; ver correo.py,
+    guardar_copia): el de Resend tal cual; de un Message-ID propio («<uuid@dominio>»), el uuid; de otro, un resumen.
+    Pura."""
+    id_ = (id_ or "").strip()
+    if _ID_CORTO.fullmatch(id_):
+        return id_
+    propio = _MESSAGE_ID_PROPIO.fullmatch(id_)
+    if propio:
+        return propio.group(1)
+    return hashlib.sha256(id_.encode("utf-8")).hexdigest()[:40] if id_ else ""
+
+
+@dataclass(frozen=True)
+class _Mail:
+    de: Address
+    para: list[str]
+    cc: list[str]
+    asunto: str
+    texto: str
+    html: str | None
+    responder_a: list[str]
+    cabeceras: dict[str, str]
+    adjuntos: list[Adjunto]
+
+
+def _armar_mail_general(m: _Mail, message_id: str) -> EmailMessage:
+    msg = EmailMessage()
+    msg["From"] = m.de
+    msg["To"] = ", ".join(m.para)
+    if m.cc:
+        msg["Cc"] = ", ".join(m.cc)
+    if m.responder_a:
+        msg["Reply-To"] = ", ".join(m.responder_a)
+    msg["Subject"] = m.asunto
+    msg["Date"] = formatdate(usegmt=True)
+    msg["Message-ID"] = message_id
+    for nombre, valor in m.cabeceras.items():
+        msg[nombre] = valor
+    msg.set_content(m.texto)
+    if m.html:
+        msg.add_alternative(m.html, subtype="html")
+    for a in m.adjuntos:
+        tipo, subtipo = ADJUNTOS_PERMITIDOS["." + a.nombre.rsplit(".", 1)[-1].lower()]
+        msg.add_attachment(a.contenido, maintype=tipo, subtype=subtipo, filename=a.nombre)
+    return msg
+
+
+async def _general_por_resend(m: _Mail) -> str:
+    payload: dict = {"from": str(m.de), "to": m.para, "subject": m.asunto, "text": m.texto}
+    if m.html:
+        payload["html"] = m.html
+    if m.cc:
+        payload["cc"] = m.cc
+    if m.responder_a:
+        payload["reply_to"] = m.responder_a
+    if m.cabeceras:
+        payload["headers"] = m.cabeceras
+    if m.adjuntos:
+        payload["attachments"] = [{"filename": a.nombre, "content": base64.b64encode(a.contenido).decode()}
+                                  for a in m.adjuntos]
+    async with httpx.AsyncClient(timeout=60) as client:
+        resp = await client.post(
+            "https://api.resend.com/emails",
+            json=payload,
+            headers={"Authorization": f"Bearer {settings.RESEND_API_KEY.strip()}", "User-Agent": "core-tienda"},
+        )
+    if resp.status_code >= 400:
+        raise RuntimeError(f"Resend error {resp.status_code}: {resp.text[:300]}")
+    try:
+        return str(json.loads(resp.text or "{}").get("id") or "")
+    except (ValueError, AttributeError):
+        return ""
+
+
+async def _general_por_sendgrid(m: _Mail) -> str:
+    personalizacion: dict = {"to": [{"email": d} for d in m.para]}
+    if m.cc:
+        personalizacion["cc"] = [{"email": d} for d in m.cc]
+    contenido = [{"type": "text/plain", "value": m.texto}]
+    if m.html:
+        contenido.append({"type": "text/html", "value": m.html})
+    payload: dict = {
+        "personalizations": [personalizacion],
+        "from": {"email": m.de.addr_spec, "name": m.de.display_name or NOMBRE_DE_LA_PLATAFORMA},
+        "subject": m.asunto,
+        "content": contenido,
+    }
+    if m.responder_a:
+        payload["reply_to_list"] = [{"email": d} for d in m.responder_a]
+    if m.cabeceras:
+        payload["headers"] = m.cabeceras
+    if m.adjuntos:
+        payload["attachments"] = [
+            {"content": base64.b64encode(a.contenido).decode(), "filename": a.nombre, "disposition": "attachment",
+             "type": "/".join(ADJUNTOS_PERMITIDOS["." + a.nombre.rsplit(".", 1)[-1].lower()])}
+            for a in m.adjuntos]
+    async with httpx.AsyncClient(timeout=60) as client:
+        resp = await client.post(
+            "https://api.sendgrid.com/v3/mail/send",
+            json=payload,
+            headers={"Authorization": f"Bearer {settings.SENDGRID_API_KEY}"},
+        )
+    if resp.status_code >= 400:
+        raise RuntimeError(f"SendGrid error {resp.status_code}: {resp.text[:300]}")
+    return str((getattr(resp, "headers", None) or {}).get("X-Message-Id") or "")
+
+
+async def enviar_mail(para: list[str], asunto: str, texto: str, html: str | None = None, *,
+                      nombre: str | None = None, cc: list[str] | None = None, reply_to: list[str] | None = None,
+                      cabeceras: dict[str, str] | None = None, adjuntos: list[Adjunto] | None = None) -> str:
+    """Manda un mail ya armado con el proveedor configurado y devuelve su id: el Message-ID que se le puso (SMTP:
+    «<uuid@dominio del remitente>»), el id de Resend o el de SendGrid.
+
+    Sale SIEMPRE de la dirección configurada (`remitente`): de quien pide, solo `nombre`, el nombre que se ve
+    («Clara · Escuadrón Lechuza»). `cabeceras`: solo In-Reply-To y References. `adjuntos`: solo
+    ADJUNTOS_PERMITIDOS, hasta TOPE_ADJUNTOS_BYTES entre todos.
+
+    MailInvalido (ValueError) si el mail no sirve así (AdjuntosMuyPesados si pesa de más); RuntimeError si no
+    hay proveedor (SIN_PROVEEDOR) o el proveedor no lo aceptó."""
+    para = _direcciones(para, "para")
+    if not para:
+        raise MailInvalido("Falta a quién mandarlo («para»).")
+    ya = {d.lower() for d in para}
+    cc = [d for d in _direcciones(cc, "cc") if d.lower() not in ya]
+    if len(para) + len(cc) > MAX_DESTINATARIOS:
+        raise MailInvalido(f"Son {len(para) + len(cc)} destinatarios: el tope es {MAX_DESTINATARIOS} "
+                           "entre «para» y «cc».")
+    responder_a = _direcciones(reply_to, "responder a")
+    if len(responder_a) > MAX_RESPONDER_A:
+        raise MailInvalido(f"«Responder a» admite hasta {MAX_RESPONDER_A} direcciones.")
+    asunto = (asunto or "").strip()
+    if not asunto or len(asunto) > MAX_ASUNTO or _CONTROL.search(asunto):
+        raise MailInvalido(f"El asunto tiene que tener entre 1 y {MAX_ASUNTO} caracteres, sin saltos de línea.")
+    texto = texto or ""
+    if not texto.strip() or len(texto.encode("utf-8")) > MAX_TEXTO_BYTES:
+        raise MailInvalido(f"El texto no puede estar vacío ni pasar de {MAX_TEXTO_BYTES // 1024} KB.")
+    if html is not None and len(html.encode("utf-8")) > MAX_HTML_BYTES:
+        raise MailInvalido(f"El HTML no puede pasar de {MAX_HTML_BYTES // 1_000_000} MB.")
+    visible = _nombre_visible(nombre)
+    hilo = _cabeceras_del_hilo(cabeceras)
+    archivos = _adjuntos_validos(adjuntos)
+
+    cual = proveedor()
+    if cual is None:
+        raise RuntimeError(SIN_PROVEEDOR)
+    direccion = _direccion_del_remitente()
+    if visible is None:
+        configurado = remitente()
+        visible = (configurado.split("<", 1)[0].strip().strip('"').strip() if "<" in configurado else "") \
+            or NOMBRE_DE_LA_PLATAFORMA
+    usuario, dominio = direccion.rsplit("@", 1)
+    m = _Mail(de=Address(display_name=visible, username=usuario, domain=dominio), para=para, cc=cc, asunto=asunto,
+              texto=texto, html=html or None, responder_a=responder_a, cabeceras=hilo, adjuntos=archivos)
+    if cual == "resend":
+        return await _general_por_resend(m)
+    if cual == "sendgrid":
+        return await _general_por_sendgrid(m)
+    message_id = f"<{uuid.uuid4()}@{dominio}>"
+    msg = _armar_mail_general(m, message_id)
+    # Con adjuntos grandes, el envío entero (sendall) tiene que entrar en el tiempo de espera: unos 4 s por MB.
+    pesado = sum(len(a.contenido) for a in archivos) + len(texto) + len(html or "")
+    # smtplib bloquea: va en un hilo para no frenar al resto del backend.
+    await asyncio.to_thread(_enviar_por_smtp, msg, 15 + pesado / 250_000)
+    return message_id
 
 
 def _primer_nombre(nombre: str | None) -> str:
