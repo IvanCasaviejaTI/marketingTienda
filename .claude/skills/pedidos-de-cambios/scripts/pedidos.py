@@ -18,14 +18,18 @@ el estado. Las credenciales las pone la rutina, no van en el repo.
     python3 pedidos.py decidido 12 --resultado hecha --estado hecho --nota "Publicado: ya está en la plataforma."
     python3 pedidos.py decidido 12 --resultado no_se_pudo --nota "No se publicó: hay pruebas en rojo."
 
-Los pedidos que llegan por mail (20/12/2026), con el id del mail que da `correo.py leer` y la casilla que
-lo recibió (CORREO_RESPONDER_A de la rutina):
+Los pedidos que llegan por mail (20/12/2026). Lo que sale de un mail (el título, lo que pide, quién escribió) va
+en un archivo JSON que escribe la rutina, nunca pegado en el comando: así un apóstrofo o un texto armado no
+rompe ni ejecuta nada (revisión del 20/12/2026). El id del mail sale de `correo.py leer` o `correo.py ver`, y la
+casilla es la CORREO_RESPONDER_A de la rutina que lo leyó:
 
-    python3 pedidos.py anotar-de-correo --agente valentina --de <mail de quien escribió> --titulo "..."
-        --archivo que_pide.md [--por-que "..."] [--pantalla /clientes-vip] --correo-id <id> --casilla <casilla>
-    python3 pedidos.py responder-por-correo 12 --de <mail de quien contestó> --ok
-    python3 pedidos.py responder-por-correo 12 --de <mail de quien contestó> --cambiar "También por categoría"
-    python3 pedidos.py vincular-correo 12 --correo-id <id> --casilla <casilla>   # ya estaba en la pizarra
+    python3 pedidos.py anotar-de-correo --archivo pedido.json
+        # {"agente": "valentina", "de": "...", "titulo": "...", "que_pide": "...", "por_que": "...",
+        #  "pantalla": "/clientes-vip", "correo_id": "...", "casilla": "..."}
+    python3 pedidos.py responder-por-correo 12 --archivo respuesta.json
+        # {"de": "...", "ok": true}   o   {"de": "...", "ok": false, "comentario": "También por categoría"}
+    python3 pedidos.py vincular-correo 12 --archivo vincular.json    # ya estaba en la pizarra
+        # {"de": "...", "correo_id": "...", "casilla": "..."}
 
 Sin dependencias: solo la biblioteca estándar.
 """
@@ -100,6 +104,20 @@ def _titulo(pedido_id: int) -> str:
     return ""
 
 
+def _json(ruta: str, obligatorios: tuple[str, ...]) -> dict:
+    """Lo que sale de un mail, desde un archivo JSON (nunca pegado en el comando)."""
+    try:
+        d = json.loads(Path(ruta).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"No pude leer {ruta} como JSON: {e}")
+    if not isinstance(d, dict):
+        raise SystemExit(f"{ruta} tiene que ser un objeto JSON.")
+    faltan = [k for k in obligatorios if d.get(k) in (None, "")]
+    if faltan:
+        raise SystemExit(f"En {ruta} faltan: {', '.join(faltan)}.")
+    return d
+
+
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="orden", required=True)
@@ -107,7 +125,7 @@ def main(argv: list[str]) -> None:
     pl = sub.add_parser("plan"); pl.add_argument("id", type=int)
     g = pl.add_mutually_exclusive_group(required=True); g.add_argument("--texto"); g.add_argument("--archivo")
     e = sub.add_parser("estado"); e.add_argument("id", type=int)
-    e.add_argument("estado", choices=("en_curso", "para_ivan", "hecho", "descartado", "anotado"))
+    e.add_argument("estado", choices=("en_curso", "para_ivan", "hecho", "descartado", "anotado", "aprobado"))
     e.add_argument("--pr")
     sub.add_parser("decisiones")
     dd = sub.add_parser("decidido"); dd.add_argument("id", type=int)
@@ -117,15 +135,11 @@ def main(argv: list[str]) -> None:
     ct = sub.add_parser("contar"); ct.add_argument("agente", choices=AGENTES); ct.add_argument("que_hace")
     ct.add_argument("--minutos", type=int, default=60)
     ct.add_argument("--estado", choices=("trabajando", "buscando", "atento", "descansando"), default="trabajando")
-    ac = sub.add_parser("anotar-de-correo"); ac.add_argument("--agente", required=True, choices=AGENTES)
-    ac.add_argument("--de", required=True); ac.add_argument("--titulo", required=True)
-    g = ac.add_mutually_exclusive_group(required=True); g.add_argument("--texto"); g.add_argument("--archivo")
-    ac.add_argument("--por-que", default=""); ac.add_argument("--pantalla")
-    ac.add_argument("--correo-id", required=True); ac.add_argument("--casilla", required=True)
-    rc = sub.add_parser("responder-por-correo"); rc.add_argument("id", type=int); rc.add_argument("--de", required=True)
-    g = rc.add_mutually_exclusive_group(required=True); g.add_argument("--ok", action="store_true"); g.add_argument("--cambiar")
+    ac = sub.add_parser("anotar-de-correo"); ac.add_argument("--archivo", required=True, help="pedido.json")
+    rc = sub.add_parser("responder-por-correo"); rc.add_argument("id", type=int)
+    rc.add_argument("--archivo", required=True, help="respuesta.json")
     vc = sub.add_parser("vincular-correo"); vc.add_argument("id", type=int)
-    vc.add_argument("--correo-id", required=True); vc.add_argument("--casilla", required=True)
+    vc.add_argument("--archivo", required=True, help="vincular.json")
     args = p.parse_args(argv)
     _entrar()
     if args.orden == "lista":
@@ -135,8 +149,8 @@ def main(argv: list[str]) -> None:
         for x in pedidos:
             por_estado.setdefault(x["estado"], []).append(
                 {k: x.get(k) for k in ("id", "titulo", "detalle", "agente", "pantalla", "plan", "respuesta", "pr",
-                                       "decision", "decision_pendiente", "decision_nota", "creado",
-                                       "correo_id", "correo_casilla")})
+                                       "decision", "decision_pendiente", "decision_nota", "creado", "actualizado",
+                                       "llego_por_correo", "correo_id", "correo_casilla")})
         print(json.dumps(por_estado, ensure_ascii=False, indent=1))
     elif args.orden == "decisiones":
         # Lo que Ivan decidió con su botón (0117) y todavía no se hizo. Solo él puede decidir: la
@@ -155,21 +169,31 @@ def main(argv: list[str]) -> None:
         print("Contado en la oficina." if contar(args.agente, args.que_hace, args.minutos, args.estado)
               else "No se pudo contar en la oficina (el trabajo sigue igual).")
     elif args.orden == "anotar-de-correo":
-        texto = args.texto if args.texto is not None else Path(args.archivo).read_text(encoding="utf-8")
-        cuerpo = {"agente": args.agente, "de": args.de, "titulo": args.titulo, "que_pide": texto.strip()[:2000],
-                  "por_que": args.por_que, "pantalla": args.pantalla, "correo_id": args.correo_id,
-                  "casilla": args.casilla}
+        d = _json(args.archivo, ("agente", "de", "titulo", "que_pide", "correo_id", "casilla"))
+        por_que = str(d.get("por_que") or "").strip()[:1000]
+        # Lo que pide y el porqué entran juntos en las 2.000 letras del detalle de la pizarra.
+        que_pide = str(d["que_pide"]).strip()[:max(200, 2000 - len(por_que) - 12)]
+        cuerpo = {"agente": str(d["agente"]).strip().lower(), "de": str(d["de"]).strip(),
+                  "titulo": " ".join(str(d["titulo"]).split())[:200], "que_pide": que_pide, "por_que": por_que,
+                  "pantalla": (str(d.get("pantalla") or "").strip()[:120] or None),
+                  "correo_id": str(d["correo_id"]).strip(), "casilla": str(d["casilla"]).strip()}
         r = _pedir("POST", "/escuadron/pizarra/pedidos-por-correo", cuerpo)
         print(json.dumps({"id": r.get("id"), "nuevo": r.get("nuevo"), "estado": r.get("estado"),
                           "titulo": r.get("titulo")}, ensure_ascii=False))
     elif args.orden == "responder-por-correo":
-        cuerpo = {"de": args.de, "ok": bool(args.ok), "comentario": (args.cambiar or "").strip()[:1000]}
+        d = _json(args.archivo, ("de", "ok"))
+        if not isinstance(d["ok"], bool):
+            raise SystemExit("En respuesta.json, «ok» es true o false.")
+        cuerpo = {"de": str(d["de"]).strip(), "ok": d["ok"],
+                  "comentario": str(d.get("comentario") or "").strip()[:1000]}
         r = _pedir("POST", f"/escuadron/pizarra/{args.id}/respuesta-por-correo", cuerpo)
         print(f"Pedido {r.get('id')}: {r.get('estado')}.")
     elif args.orden == "vincular-correo":
-        r = _pedir("PATCH", f"/escuadron/pizarra/{args.id}", {"correo_id": args.correo_id,
-                                                             "correo_casilla": args.casilla})
-        print(f"Pedido {r.get('id')}: ahora sigue en el hilo de ese mail.")
+        d = _json(args.archivo, ("de", "correo_id", "casilla"))
+        r = _pedir("POST", f"/escuadron/pizarra/{args.id}/vincular-correo",
+                   {"de": str(d["de"]).strip(), "correo_id": str(d["correo_id"]).strip(),
+                    "casilla": str(d["casilla"]).strip()})
+        print(f"Pedido {r.get('id')}: ahora tiene enganchado ese mail (el plan le llega a quien lo escribió).")
     elif args.orden == "plan":
         texto = args.texto if args.texto is not None else Path(args.archivo).read_text(encoding="utf-8")
         r = _pedir("PATCH", f"/escuadron/pizarra/{args.id}", {"plan": texto.strip(), "estado": "plan_listo"})

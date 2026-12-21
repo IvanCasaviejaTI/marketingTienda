@@ -7,6 +7,7 @@ equipo de Tienda (escuadron_archivo.ve_correos).
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 
 from sqlalchemy import case, select
@@ -34,6 +35,16 @@ def puede_responder(fila: PizarraEscuadron, usuario) -> bool:
     if fila.estado != "plan_listo" or usuario is None:
         return False
     return fila.pedido_por_id == getattr(usuario, "id", None) or es_admin(usuario)
+
+
+def es_cuenta_de_agente(usuario) -> bool:
+    """La cuenta de agente de las rutinas (0118): clave fija (solo la pone el superadmin), escuadron.contar y
+    ni admin ni superadmin. Las rutas de lo que llega por mail son solo para ella: actúan a nombre de quien
+    escribió, y eso solo lo puede hacer quien leyó el mail verificado (revisión del 20/12/2026: dos cuentas
+    de personas admin también tienen escuadron.contar). Pura."""
+    return (usuario is not None and bool(getattr(usuario, "clave_fija", False))
+            and "escuadron.contar" in (getattr(usuario, "permissions", None) or [])
+            and not es_admin(usuario))
 
 
 def es_quien_publica(usuario) -> bool:
@@ -67,9 +78,12 @@ def como_json(fila: PizarraEscuadron, ve_nombres: bool, usuario=None) -> dict:
         "decision_nota": getattr(fila, "decision_nota", "") or "",
         "puede_decidir": puede_decidir(fila, usuario),
         # Los pedidos que llegan por mail (0118): de qué mail salieron y a qué casilla llegaron, para que la
-        # rutina mande el plan en ese hilo. No dicen quién escribió (eso es `quien`, solo para el equipo).
-        "correo_id": getattr(fila, "correo_id", None),
-        "correo_casilla": getattr(fila, "correo_casilla", None),
+        # rutina mande el plan en ese hilo. Las casillas de recepción son privadas: solo para el equipo y la
+        # cuenta de agente (un local de Redexpres con la oficina no las ve).
+        "llego_por_correo": bool(getattr(fila, "correo_id", None)),
+        "correo_id": getattr(fila, "correo_id", None) if (ve_nombres or es_cuenta_de_agente(usuario)) else None,
+        "correo_casilla": (getattr(fila, "correo_casilla", None)
+                           if (ve_nombres or es_cuenta_de_agente(usuario)) else None),
     }
 
 
@@ -141,15 +155,6 @@ async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
         fila.detalle = _texto(campos["detalle"], MAX_DETALLE)
     if campos.get("quien") is not None:
         fila.quien = _texto(campos["quien"], MAX_QUIEN) or None
-    if campos.get("correo_id") is not None:
-        # Un pedido que ya estaba (del chat, o anotado a mano) y después llegó también por mail: se le
-        # engancha ese mail, para mandarle el plan en el hilo. Un mail, un pedido.
-        correo_id = str(campos["correo_id"]).strip()[:MAX_CORREO_ID] or None
-        if correo_id and (otro := await _pedido_de_correo(db, correo_id)) is not None and otro.id != fila.id:
-            raise ValueError(f"Ese mail ya es el pedido #{otro.id}.")
-        fila.correo_id = correo_id
-    if campos.get("correo_casilla") is not None:
-        fila.correo_casilla = _correo(campos["correo_casilla"])[:MAX_CASILLA] or None
     await db.flush()
     await db.refresh(fila)
     if fila.estado != antes and fila.pedido_por_id:
@@ -298,12 +303,34 @@ async def decidir(db, fila_id: int, usuario, decision: str) -> PizarraEscuadron 
 MAX_CORREO_ID = 100
 MAX_CASILLA = 200
 NO_ES_ADMIN = ("Quien escribió no es admin de Core Tienda: los cambios en la plataforma los pide un admin. "
-               "Contestale eso (Ivan lo ve en copia) y anotalo en el cuaderno como hallazgo.")
+               "Contestale eso, con palabras (Ivan lo ve en copia), y no lo anotes en la pizarra.")
 SIN_CUENTA = "Quien escribió no tiene una cuenta activa en Core Tienda con ese mail."
+NO_LLEGO_POR_CORREO = "Ese pedido no llegó por mail: su plan se aprueba en la pizarra de la oficina."
+# El id del mail y la casilla terminan en un comando de la rutina (el mail del plan, skill pedidos-de-cambios):
+# solo letras, números y guiones en el id (como los de Resend) y una dirección simple en la casilla, sin
+# nada que una consola pueda interpretar (revisión del 20/12/2026).
+PATRON_CORREO_ID = r"^[A-Za-z0-9-]{1,100}$"
+PATRON_CASILLA = r"^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,5}$"
+_ID_DE_CORREO = re.compile(PATRON_CORREO_ID)
+_CASILLA = re.compile(PATRON_CASILLA)
 
 
 def _correo(texto: str | None) -> str:
     return "".join(str(texto or "").split()).lower()
+
+
+def validar_correo_id(valor: str | None) -> str:
+    v = str(valor or "").strip()
+    if not _ID_DE_CORREO.fullmatch(v):
+        raise ValueError("El id del mail son letras, números y guiones (el que da correo.py leer).")
+    return v
+
+
+def validar_casilla(valor: str | None) -> str:
+    v = str(valor or "").strip().lower()
+    if len(v) > MAX_CASILLA or not _CASILLA.fullmatch(v):
+        raise ValueError("La casilla es una dirección simple: la CORREO_RESPONDER_A de la rutina que leyó el mail.")
+    return v
 
 
 async def usuario_por_correo(db, correo: str | None):
@@ -331,9 +358,10 @@ async def pedir_cambio_por_correo(db, agente: str, de: str, titulo: str, que_pid
     """Anota en la pizarra el pedido que llegó por mail, como si lo hubiera pedido en el chat: a nombre de
     quien escribió (tiene que ser admin), con el mail y la casilla para seguir en ese hilo. Devuelve la fila y
     si es nueva: el mismo mail (la rutina lo volvió a leer) no se anota dos veces."""
-    correo_id = str(correo_id or "").strip()[:MAX_CORREO_ID]
-    if not correo_id:
+    if not str(correo_id or "").strip():
         raise ValueError("falta el id del mail")
+    correo_id = validar_correo_id(correo_id)
+    casilla = validar_casilla(casilla)
     if (ya := await _pedido_de_correo(db, correo_id)) is not None:
         return ya, False
     usuario = await usuario_por_correo(db, de)
@@ -343,16 +371,57 @@ async def pedir_cambio_por_correo(db, agente: str, de: str, titulo: str, que_pid
         raise PermissionError(NO_ES_ADMIN)
     fila = await pedir_cambio(db, agente, usuario, titulo, que_pide, por_que, pantalla)
     fila.correo_id = correo_id
-    fila.correo_casilla = _correo(casilla)[:MAX_CASILLA] or None
+    fila.correo_casilla = casilla
     await db.flush()
     await db.refresh(fila)
     return fila, True
 
 
+NO_ES_DE_QUIEN_PIDIO = ("Ese mail no es de quien pidió el pedido ni de un admin: no se le engancha. Contestale con el "
+                        "número del pedido y que lo sigue quien lo pidió.")
+YA_TIENE_HILO = "El pedido #{n} ya sigue en el hilo de otro mail: contestale con su número y en qué estado está."
+
+
+async def vincular_correo(db, fila_id: int, de: str, correo_id: str, casilla: str) -> PizarraEscuadron | None:
+    """Un pedido que ya estaba (del chat, o anotado a mano) y después llegó también por mail: se le engancha ese
+    mail y su casilla, para mandarle el plan por mail y que la respuesta vuelva a esa casilla. Solo si el mail es
+    de quien pidió el pedido o de un admin (el plan va solo a quien escribió, y tiene que poder aprobarlo); un
+    mail, un pedido; y un pedido que ya sigue el hilo de otro mail no se pasa a otro (revisión del 20/12/2026)."""
+    correo_id = validar_correo_id(correo_id)
+    casilla = validar_casilla(casilla)
+    fila = await db.get(PizarraEscuadron, fila_id)
+    if fila is None:
+        return None
+    if not fila.pedido_por_id or fila.estado in ("hecho", "descartado"):
+        raise ValueError("Ese no es un pedido de cambio abierto.")
+    if fila.correo_id == correo_id:
+        return fila
+    if fila.correo_id:
+        raise ValueError(YA_TIENE_HILO.format(n=fila.id))
+    if (otro := await _pedido_de_correo(db, correo_id)) is not None:
+        raise ValueError(f"Ese mail ya es el pedido #{otro.id}.")
+    usuario = await usuario_por_correo(db, de)
+    if usuario is None:
+        raise PermissionError(SIN_CUENTA)
+    if usuario.id != fila.pedido_por_id and not es_admin(usuario):
+        raise PermissionError(NO_ES_DE_QUIEN_PIDIO)
+    fila.correo_id = correo_id
+    fila.correo_casilla = casilla
+    await db.flush()
+    await db.refresh(fila)
+    return fila
+
+
 async def responder_plan_por_correo(db, fila_id: int, de: str, ok: bool,
                                     comentario: str = "") -> PizarraEscuadron | None:
     """Quien pidió el cambio (o un admin) contestó el mail del plan: «me parece bien» o qué cambiaría. Lo
-    mismo que los botones de la pizarra (responder_plan), a nombre de quien escribió."""
+    mismo que los botones de la pizarra (responder_plan), a nombre de quien escribió. Solo para los pedidos que
+    llegaron por mail: los del chat se aprueban en la pizarra."""
+    fila = await db.get(PizarraEscuadron, fila_id)
+    if fila is None:
+        return None
+    if not fila.correo_id:
+        raise PermissionError(NO_LLEGO_POR_CORREO)
     usuario = await usuario_por_correo(db, de)
     if usuario is None:
         raise PermissionError(SIN_CUENTA)

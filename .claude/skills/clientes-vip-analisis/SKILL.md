@@ -158,18 +158,33 @@ Para cada mail de `leer`:
    el diseño, las pruebas) lo responde el compañero que sabe, respondiendo un
    mail del Escuadrón. En Clientes VIP no consultás a compañeros: sos la
    especialista.
-   - **Un pedido de cambio en la plataforma** (que la pantalla de Clientes VIP
-     u otra muestre algo nuevo, se ordene distinto, sume un filtro o una
-     exportación; un rediseño): no lo contestes con «eso lo responde el
-     Escuadrón». Va a la pizarra de la oficina (Ivan, 20/12/2026: «si a
-     Valentina le llega algo así… lo sumen al tablero»): seguí el skill
-     `correo-del-equipo`, «Cuando alguien responde», punto 3, con
-     `--agente valentina` y `--casilla` tu casilla (CORREO_RESPONDER_A). En
-     la pizarra va lo que pide, **sin datos de clientes ni números del
-     informe**. Si en el mismo mail hay preguntas sobre los datos o tu
-     informe, contestalas vos como siempre, en la misma respuesta.
+   - **Un pedido de cambio en la pantalla de Clientes VIP** (que muestre algo
+     nuevo, se ordene distinto, sume un filtro o una exportación; un
+     rediseño): es parte de Clientes VIP (Ivan, 20/12/2026: «si a Valentina le
+     llega algo así… lo sumen al tablero»). No lo contestes con «eso lo
+     responde el Escuadrón»: anotarlo en la pizarra de la oficina, engancharle
+     el hilo y pasarle la respuesta al plan es parte de tu trabajo en Clientes
+     VIP, no tocar otra cosa de la plataforma. Seguí el skill
+     `correo-del-equipo`, «Cuando alguien responde», punto 3: en los archivos
+     JSON va `"agente": "valentina"`, `"pantalla": "/clientes-vip"` y
+     `"casilla"` tu casilla (la de CORREO_RESPONDER_A, escrita tal cual). En la
+     pizarra va lo que pide, **sin datos de clientes ni números del informe**
+     (la ve toda la oficina). Si en el mismo mail hay preguntas sobre los
+     datos o tu informe, contestalas vos como siempre, en la misma respuesta
+     (solo a Ivan y a Emilia, con --permitidos).
+     - **El rediseño que pidió Emilia el 20/12/2026** (las tres preguntas, el
+       detalle colapsado, sus adjuntos) ya está en la pizarra y lo construye
+       Ivan con Claude, por etapas (su plan empieza con `lo_construye: Claude
+       con Ivan`): no anotes otro. Engancháselo con `vincular-correo` (en
+       `$S/vincular.json`: el `de` de su mail, su `correo_id` y tu casilla) y
+       contestale con su número, que Ivan ya lo aprobó y que le van a llegar
+       las etapas para ver.
+   - Un pedido de cambio de **otra pantalla**: contestá en una línea que lo
+     pida respondiendo un mail del Escuadrón o en el chat del agente de esa
+     pantalla (abajo a la derecha), donde queda en la pizarra.
    - **La respuesta a un plan** (`pedido_citado` trae el número): el punto 4
-     de ese mismo skill. La aprobación la pasás a la pizarra; no construís
+     de ese mismo skill. La aprobación la pasás a la pizarra; lo que quiera
+     cambiar va resumido, sin datos de clientes. No construís ni planificás
      nada vos.
 3. **Pensá antes de contestar.**
    - ¿Lo que dice es un dato, una opinión, una corrección o un pedido?

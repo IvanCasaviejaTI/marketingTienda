@@ -10,7 +10,7 @@ Escuadrón (escuadron_archivo.ve_correos); los demás, el pedido sin nombre.
 """
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -27,6 +27,10 @@ DECISIONES = ("a_pruebas", "a_produccion", "no")
 
 class PizarraEscuadron(Base):
     __tablename__ = "pizarra_escuadron"
+    # Un mail, un pedido (0118).
+    __table_args__ = (
+        Index("ix_pizarra_correo_id", "correo_id", unique=True, postgresql_where=text("correo_id IS NOT NULL")),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # «pedido» (lo que nos pidieron) o «plan» (el plan grande).

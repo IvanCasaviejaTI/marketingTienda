@@ -121,8 +121,8 @@ minutos como mucho): mientras el latido tenga menos de 70 minutos y no haya
    de los pedidos, a la hora siguiente de aprobarlos; a la noche llegan los
    aprobados después de las 17 o los que el día no terminó (si el archivo
    tiene `en_construccion:` de hace menos de 3 horas, lo está haciendo el día:
-   no lo toques; si dice `lo_construye: Claude con Ivan`, lo hace Ivan con
-   Claude: tampoco). Desde el 20/12/2026 también entran los que llegan por
+   no lo toques; si el archivo o el plan del pedido en la pizarra dicen
+   `lo_construye: Claude con Ivan`, lo hace Ivan con Claude: tampoco). Desde el 20/12/2026 también entran los que llegan por
    mail (skill `correo-del-equipo`): se construyen igual. El primero va esta noche, con su plan; el PR se titula
    `🌙 Pedido #N: …` y al abrirlo se agrega `hecho: <fecha>` al archivo. Si no
    hay, sigue lo de siempre. Le pasás lo de Martina y
@@ -194,8 +194,12 @@ cada hora y contesta en el mismo hilo, a todos los que estén en copia:
   la comunicadora). Si no es de su oficio, antes le pregunta al compañero que
   sabe y cuenta lo que le dijo: Clara no explica un cambio técnico con sus
   palabras, se lo pregunta a Bruno.
-- **Pedidos y correcciones** de alguien de Tienda Inglesa: se anotan en el
-  cuaderno (los de Ivan van primero) y se contesta cuándo se hacen.
+- **Correcciones** de alguien de Tienda Inglesa: se anotan en el cuaderno
+  (las de Ivan van primero) y se contesta cuándo se hacen.
+- **Pedidos de cambio en la plataforma** de un admin (desde el 20/12/2026):
+  van a la pizarra de la oficina, como los del chat (skill `correo-del-equipo`,
+  punto 3). El plan le llega en un mail aparte («Plan del pedido #N»), lo aprueba respondiendo o con
+  el botón, se construye de día o de noche e Ivan decide si se publica.
 
 La noche siguiente, Sofía pasa lo publicado a Hechos y lo descartado a
 Descartados. Lo que el equipo hace, por qué y lo que aprende queda en el
