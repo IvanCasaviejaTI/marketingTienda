@@ -10,6 +10,11 @@ cuando el Escuadrón es el que se encarga de todo»).
   respuesta. Ya no es una casilla «compartida» aparte.
 - Lo de Clientes VIP sigue igual: si una respuesta a las campañas nombra VIP, la contesta Valentina desde su rutina.
 
+Revisión del 21/12/2026:
+- el primer turno de correo no vuelve a contestar lo que ya contestó la rutina de campañas con su lista (el corte
+  de la casilla vieja, y `marcar --de` para sumar esa lista una vez);
+- con la casilla vieja de campañas en CORREO_RESPONDER_A (instrucciones viejas), `leer` y `responder` frenan.
+
 Datos inventados (casillas de prueba). Sin red: se reemplaza el pedido a Resend y a la plataforma."""
 import datetime as dt
 import importlib
@@ -194,3 +199,128 @@ def test_los_skills_dicen_que_las_contesta_el_turno_de_correo():
     for ruta in (SKILL_CAMPANAS, SKILL_CORREO, RAIZ / ".claude" / "agents" / "valentina-economista.md",
                  RAIZ / "docs" / "equipo-nocturno" / "CONTEXTO.md", RAIZ / "docs" / "equipo-nocturno" / "README.md"):
         assert "se va a unificar" not in _texto(ruta), ruta.name
+
+
+# --- Revisión del 21/12/2026 ------------------------------------------------------------------------------------
+
+def _respuestas_viejas(antes_del_corte):
+    """Respuestas a las campañas de 1, 4, 7 y 11 días antes del corte a la casilla vieja (las contestó la rutina de
+    campañas, con SU lista), una de después del corte a la vieja, y una de antes del corte a la del Escuadrón (es de
+    la lista del turno de correo, no de la de campañas)."""
+    def mail(id_, para, cuando, cc="ivan@ejemplo.test"):
+        return {"id": id_, "from": "Lucía <lucia@ejemplo.test>", "to": [para], "cc": [cc],
+                "subject": f"Re: 🏷️ Campañas de la competencia · {cuando:%d/%m}", "created_at": cuando.isoformat(),
+                "text": "¿Sigue el 2x1?", "headers": {"to": para, "cc": cc}, "message_id": f"<{id_}@x>",
+                "authentication": {"dmarc": "pass"}}
+    viejas = [mail(f"c{d}", CAMPANAS, antes_del_corte - dt.timedelta(days=d)) for d in (1, 4, 7, 11)]
+    return viejas + [mail("hoy", CAMPANAS, antes_del_corte + dt.timedelta(hours=1)),
+                     mail("esc", ESCUADRON, antes_del_corte - dt.timedelta(days=2))]
+
+
+def _con_mails(monkeypatch, correo, mails, sin_copia=False):
+    """Resend falso con esos mails. `sin_copia`: la lista no dice a quién llegó (leer abre cada mail)."""
+    recibidos = {m["id"]: m for m in mails}
+    enviados = []
+
+    def pedir(metodo, ruta, cuerpo=None):
+        if ruta.startswith("/emails/receiving?"):
+            if sin_copia:
+                return {"data": [{"id": m["id"], "from": m["from"], "to": [], "subject": m["subject"],
+                                  "created_at": m["created_at"]} for m in recibidos.values()]}
+            return {"data": [{k: m[k] for k in ("id", "from", "to", "cc", "subject", "created_at")}
+                             for m in recibidos.values()]}
+        if ruta.startswith("/emails/receiving/"):
+            return recibidos[ruta.rsplit("/", 1)[1]]
+        enviados.append(cuerpo)
+        return {"id": "nuevo"}
+
+    monkeypatch.setattr(correo, "pedir", pedir)
+    return enviados
+
+
+def test_el_primer_turno_no_vuelve_a_contestar_lo_que_contesto_la_rutina_de_campanas(monkeypatch, tmp_path):
+    """El turno de correo usa su lista (cuaderno/correo/procesados.txt), en la que nunca entró nada de la casilla vieja
+    de campañas: lo que llegó solo ahí antes de la última vuelta de la rutina de campañas que contestaba (la del
+    21/12/2026 a las 8) ya tuvo respuesta y `leer` no lo trae, ni con --dias 3 ni con 14. Lo de después, sí; y lo
+    que llegó a la del Escuadrón, como siempre."""
+    correo, _ = _correo(monkeypatch)
+    assert correo.CAMPANAS_VIEJA_CONTESTADA_HASTA == dt.datetime(2026, 12, 21, 11, 0, tzinfo=dt.timezone.utc)
+    corte = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2)  # la prueba no depende del día en que corre
+    monkeypatch.setattr(correo, "CAMPANAS_VIEJA_CONTESTADA_HASTA", corte)
+    _con_mails(monkeypatch, correo, _respuestas_viejas(corte))
+    vacia = str(tmp_path / "procesados.txt")
+    assert [m["id"] for m in correo.leer(vacia, 3)] == ["esc", "hoy"]
+    assert [m["id"] for m in correo.leer(vacia, 14)] == ["esc", "hoy"]
+    # La rutina de Clientes VIP, que lee 7 días de la casilla del Escuadrón (y la vieja de campañas), tampoco.
+    vip, _ = _correo(monkeypatch, ve_privado=True)
+    monkeypatch.setattr(vip, "CAMPANAS_VIEJA_CONTESTADA_HASTA", corte)
+    _con_mails(monkeypatch, vip, _respuestas_viejas(corte))
+    assert [m["id"] for m in vip.leer(vacia, 7, del_equipo=True)] == ["esc", "hoy"]
+
+
+def test_tampoco_cuando_la_lista_no_dice_a_quien_llego(monkeypatch, tmp_path):
+    """Si la lista de Resend no trae a quién llegó, `leer` abre el mail: lo de la vieja de campañas de antes del corte
+    tampoco entra por ahí (ni como «lo privado del equipo» en la rutina de Clientes VIP)."""
+    corte = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2)
+    mails = _respuestas_viejas(corte)
+    for m in mails:
+        m["text"] = "¿Va también para Clientes VIP?"  # privado: la rutina de Valentina lo miraría
+    for ve_privado, opciones in ((False, {}), (True, {"del_equipo": True})):
+        correo, _ = _correo(monkeypatch, ve_privado=ve_privado)
+        monkeypatch.setattr(correo, "CAMPANAS_VIEJA_CONTESTADA_HASTA", corte)
+        _con_mails(monkeypatch, correo, mails, sin_copia=True)
+        assert [m["id"] for m in correo.leer(str(tmp_path / "p.txt"), 14, **opciones)] == ["esc", "hoy"]
+
+
+def test_marcar_de_suma_la_lista_de_la_rutina_de_campanas(monkeypatch, tmp_path, capsys):
+    """Lo exacto: sumar una vez la lista de la rutina de campañas a la del turno de correo (y a la de Clientes VIP),
+    con `marcar --de`. Sin repetir, solo ids de mail; si la lista no está, no toca nada."""
+    correo, _ = _correo(monkeypatch)
+    # Sin el corte (como si el cambio entrara otro día): la lista sola alcanza.
+    monkeypatch.setattr(correo, "CAMPANAS_VIEJA_CONTESTADA_HASTA", dt.datetime(2000, 1, 1, tzinfo=dt.timezone.utc))
+    corte = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2)
+    _con_mails(monkeypatch, correo, _respuestas_viejas(corte))
+    de_campanas = tmp_path / "procesados_campanas.txt"
+    de_campanas.write_text("c1\nc4\nc7 c11\n\nc4\n../no-es-un-id\n", encoding="utf-8")
+    cuaderno = tmp_path / "cuaderno" / "procesados.txt"
+    cuaderno.parent.mkdir()
+    cuaderno.write_text("esc\nc7\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["correo.py", "marcar", "--de", str(de_campanas), "--procesados", str(cuaderno)])
+    correo.main()
+    assert "Sumé 3 ids a la lista (1 ya estaban)." in capsys.readouterr().out
+    assert cuaderno.read_text(encoding="utf-8").split() == ["esc", "c7", "c1", "c4", "c11"]
+    assert [m["id"] for m in correo.leer(str(cuaderno), 14)] == ["hoy"]
+    # Otra vez: no repite nada.
+    assert correo.unir_procesados(str(cuaderno), [str(de_campanas)]) == (0, 4)
+    # Si una lista no está (no se bajó), frena antes de tocar la del cuaderno.
+    with pytest.raises(SystemExit, match="No está la lista"):
+        correo.unir_procesados(str(cuaderno), [str(de_campanas), str(tmp_path / "no-esta.txt")])
+    assert cuaderno.read_text(encoding="utf-8").split() == ["esc", "c7", "c1", "c4", "c11"]
+    # Sin ids ni --de, no hace nada.
+    monkeypatch.setattr(sys, "argv", ["correo.py", "marcar", "--procesados", str(cuaderno)])
+    with pytest.raises(SystemExit):
+        correo.main()
+
+
+def test_la_casilla_vieja_de_campanas_ya_no_lee_ni_contesta(monkeypatch, tmp_path):
+    """Si las instrucciones de la rutina de campañas siguen dando la casilla vieja para CORREO_RESPONDER_A (o pidiendo
+    contestar las respuestas) cuando esto ya está en main, `leer` y `responder` frenan: si no, esa rutina contestaba
+    con su lista lo mismo que el turno de correo (dos respuestas). El mail del día sale igual."""
+    correo, enviados = _correo(monkeypatch, responder_a=CAMPANAS)
+    with pytest.raises(SystemExit, match="ya no lee ni contesta"):
+        correo.leer(str(tmp_path / "procesados.txt"), 14)
+    with pytest.raises(SystemExit, match="ya no lee ni contesta"):
+        correo.responder("m2", "Terminó el viernes 19.", "Valentina")
+    assert enviados == [] and not (tmp_path / "procesados.txt").exists()
+    correo.enviar(["lucia@ejemplo.test"], [], "🏷️ Campañas de la competencia · 22/12", "Hola", nombre="Valentina",
+                  permitidos=["lucia@ejemplo.test", "ivan@ejemplo.test"])
+    assert len(enviados) == 1
+    # Con la del Escuadrón, como dicen las instrucciones nuevas, todo anda.
+    correo, enviados = _correo(monkeypatch)
+    correo.responder("m2", "Terminó el viernes 19.", "Valentina")
+    assert enviados[-1]["reply_to"] == [ESCUADRON]
+
+
+def test_el_skill_de_campanas_dice_que_la_casilla_vieja_ya_no_lee():
+    campanas = _texto(SKILL_CAMPANAS)
+    assert "Con la casilla vieja de campañas en `CORREO_RESPONDER_A`, `leer` y `responder` frenan" in campanas

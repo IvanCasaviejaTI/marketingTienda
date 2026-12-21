@@ -28,6 +28,7 @@ el archivo al mandarlo.
     python correo.py leer [--procesados procesados.txt] [--dias 14]
     python correo.py responder --a <id del mail recibido> --cuerpo respuesta.md [--nombre Sofía] [--procesados ...] [--solo-dominio]
     python correo.py marcar <id> [<id> ...] [--procesados ...]
+    python correo.py marcar --de otra_lista.txt [--procesados ...]   # suma los ids de otra lista de procesados
     python correo.py buscar --archivo buscar.json
     python correo.py archivar-historial [--dias 30]
 
@@ -72,6 +73,13 @@ viejos del mail diario de campañas) lo lee y lo contesta como si llegara a la
 suya, y nunca se la suma a una respuesta. Así no hace falta ninguna variable
 para no perder esos hilos. Las respuestas a las campañas las contesta el turno
 de correo, como Valentina (de_campanas); la rutina de campañas solo manda.
+Hasta ese día las contestaba la rutina de campañas, con su propia lista de
+procesados: `leer` no trae lo que llegó solo a la casilla vieja de campañas
+antes de su última vuelta que contestaba (CAMPANAS_VIEJA_CONTESTADA_HASTA), y
+esa lista se suma una vez a la de cada rutina (`marcar --de`), que es lo
+exacto. Con la casilla vieja de campañas en CORREO_RESPONDER_A, `leer` y
+`responder` frenan: esa casilla ya no lee ni contesta (así no salen dos
+respuestas si las instrucciones de la rutina de campañas quedaron viejas).
 
 Clientes VIP es confidencial (revisión del 21/12/2026): lo privado lo ve solo
 la rutina de Valentina de Clientes VIP, que pone CORREO_VE_PRIVADO=1. Privado
@@ -83,9 +91,9 @@ Compartidas: las de CORREO_CASILLAS_COMPARTIDAS (hoy ninguna rutina la usa). En 
 rutinas, `leer`, `ver` y `detalle` devuelven texto_citado vacío si el mail es
 privado (y texto_nuevo vacío si además está otra casilla del equipo en el
 hilo), `buscar` devuelve los privados sin texto, y `responder` no contesta un
-mail privado a todo el hilo (pide --solo-remitente; --permitidos solo si no
-está otra casilla del equipo en el hilo). Ninguna rutina contesta un mail que
-no llegó a su casilla.
+mail privado (solo --solo-remitente: una línea a quien escribió, sin datos;
+--permitidos no lo destraba, revisión del 21/12/2026). Ninguna rutina contesta
+un mail que no llegó a su casilla.
 
 Sin dependencias: solo la biblioteca estándar de Python 3.
 """
@@ -150,6 +158,13 @@ CASILLA_VIEJA = os.environ.get("CORREO_CASILLA_VIEJA", "").strip().lower()
 # día la pide a la del Escuadrón, y la vieja es parte de la casilla de la rutina (_mis_casillas): lo que siga
 # llegando ahí (hilos viejos) lo lee y lo contesta el turno de correo. Ya no es una casilla «compartida» aparte.
 CAMPANAS_VIEJA = "campanas"
+# Hasta el 21/12/2026 lo que llegaba a la casilla vieja de campañas lo contestaba la rutina de campañas (a las 8, hora
+# de Montevideo), con su propia lista de procesados (procesados.txt en el Storage de campañas), que el turno de correo
+# no tiene. Lo que llegó solo ahí antes de su última vuelta que todavía contestaba (la de ese día) ya tuvo respuesta:
+# `leer` no lo trae (revisión del 21/12/2026: si no, el primer turno de correo con este cambio, con --dias 14, volvía a
+# contestar dos semanas de respuestas a las campañas, en hilos viejos). El corte por hora es aproximado: lo exacto es
+# sumar una vez esa lista a la de cada rutina que lee la casilla del Escuadrón (`marcar --de`).
+CAMPANAS_VIEJA_CONTESTADA_HASTA = dt.datetime(2026, 12, 21, 8, 0, tzinfo=dt.timezone(dt.timedelta(hours=-3)))
 
 
 def _casilla_vieja_de_campanas() -> str:
@@ -162,6 +177,28 @@ def _mis_casillas() -> set[str]:
     """Las casillas de esta rutina: la de CORREO_RESPONDER_A y la vieja de campañas (en minúsculas). Lo que llega a
     cualquiera de las dos es de la rutina; ninguna es «otra casilla del equipo». Pura."""
     return {c for c in (AGENTES_RESPONDER_A.lower(), _casilla_vieja_de_campanas()) if c}
+
+
+def _no_con_la_casilla_vieja_de_campanas() -> None:
+    """La casilla vieja de campañas ya no lee ni contesta (21/12/2026): las respuestas a las campañas las contesta el
+    turno de correo, como Valentina, y la rutina de campañas solo manda, con la casilla del Escuadrón. Si las
+    instrucciones de esa rutina todavía le dan la vieja para CORREO_RESPONDER_A, `leer` y `responder` frenan: si no,
+    leería y contestaría con su lista lo mismo que el turno de correo, y el mismo mail tendría dos respuestas
+    (revisión del 21/12/2026). `enviar` sigue andando: el mail del día sale igual."""
+    if AGENTES_RESPONDER_A.lower() == _casilla_vieja_de_campanas():
+        raise SystemExit("CORREO_RESPONDER_A es la casilla vieja de campañas, que ya no lee ni contesta: las respuestas "
+                         "a las campañas las contesta el turno de correo, como Valentina (skill campanas-competencia, "
+                         "paso 5). La rutina de campañas solo manda, con la casilla del Escuadrón. No se leyó ni se "
+                         "mandó nada.")
+
+
+def _la_contesto_la_rutina_de_campanas(llego: list, fecha: dt.datetime) -> bool:
+    """¿Llegó solo a la casilla vieja de campañas (de las de esta rutina) antes de CAMPANAS_VIEJA_CONTESTADA_HASTA?
+    Entonces lo contestó la rutina de campañas, con su lista, y no se vuelve a contestar. `llego`: las direcciones
+    a las que llegó (para, copia, según Resend). Pura."""
+    vieja = _casilla_vieja_de_campanas()
+    mias = {_direccion(x) or str(x).strip().lower() for x in llego} & _mis_casillas()
+    return bool(vieja) and mias == {vieja} and fecha < CAMPANAS_VIEJA_CONTESTADA_HASTA
 
 
 # La casilla de la que sale (CORREO_CASILLA), la vieja de antes de la plataforma (en los hilos de antes del
@@ -561,6 +598,23 @@ def _marcar(ruta: str, ids: list[str]) -> None:
                 f.write(i + "\n")
 
 
+def unir_procesados(ruta: str, otras: list[str]) -> tuple[int, int]:
+    """Suma a la lista de procesados `ruta` los ids de otras listas (`marcar --de`), sin repetir: lo que ya contestó
+    otra rutina no se vuelve a contestar. Una sola vez, el 21/12/2026: la lista de la rutina de campañas (las
+    respuestas a la casilla vieja de campañas) a la del turno de correo y a la de Clientes VIP, que desde ese día leen
+    esa casilla. Solo ids de mail (letras, números y guiones); una lista que no está frena antes de tocar nada.
+    Devuelve (sumados, los que ya estaban)."""
+    faltan = [o for o in otras if not Path(o).is_file()]
+    if faltan:
+        raise SystemExit(f"No está la lista {', '.join(faltan)}: no se sumó nada.")
+    ya = _procesados(ruta)
+    ids = list(dict.fromkeys(i for o in otras for i in Path(o).read_text(encoding="utf-8").split()
+                             if _ID_DE_MAIL.fullmatch(i)))
+    nuevos = [i for i in ids if i not in ya]
+    _marcar(ruta, nuevos)
+    return len(nuevos), len(ids) - len(nuevos)
+
+
 def _destinatarios(cabecera, respaldo) -> list[str]:
     """Las direcciones de una cabecera To/Cc («Ana <a@x>, b@y»).
 
@@ -630,12 +684,16 @@ def detalle(id_: str, tope_citado: int = TOPE_CITADO) -> dict:
     }
 
 
+def _a_donde_llego(d: dict) -> list:
+    """Las direcciones a las que llegó el mail (como lo devuelve detalle): según Resend, «para» y copia. Pura."""
+    return _como_lista(d.get("recibido_en")) + _como_lista(d.get("para")) + _como_lista(d.get("cc"))
+
+
 def _llego_a_mi_casilla(d: dict) -> bool:
     """¿El mail (como lo devuelve detalle) llegó a la casilla de esta rutina (CORREO_RESPONDER_A, o la vieja de
     campañas, que es parte de ella: _mis_casillas), en «para», en copia o según Resend? Pura."""
     mias = _mis_casillas()
-    llego = _como_lista(d.get("recibido_en")) + _como_lista(d.get("para")) + _como_lista(d.get("cc"))
-    return any((_direccion(x) or x.strip().lower()) in mias for x in llego)
+    return any((_direccion(x) or x.strip().lower()) in mias for x in _a_donde_llego(d))
 
 
 def _otras_casillas(direcciones: list[str]) -> list[str]:
@@ -724,6 +782,7 @@ def leer(procesados: str, dias: int, pausa_s: float = 0.6, del_equipo: bool = Fa
     if del_equipo and not VE_PRIVADO:
         raise SystemExit("--con-lo-privado-del-equipo es solo para la rutina de Valentina de Clientes VIP "
                          "(CORREO_VE_PRIVADO=1).")
+    _no_con_la_casilla_vieja_de_campanas()
     desde = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=dias)
     ya = _procesados(procesados)
     nuevos = []
@@ -737,10 +796,12 @@ def leer(procesados: str, dias: int, pausa_s: float = 0.6, del_equipo: bool = Fa
             continue
         # Cada rutina lee lo que le escribieron a su casilla (CORREO_RESPONDER_A: desde el 21/12/2026, la del
         # Escuadrón en todas) y a la vieja de campañas, que es parte de ella (_mis_casillas). También en copia
-        # (21/12/2026: Ivan los suma a un hilo copiándolos).
+        # (21/12/2026: Ivan los suma a un hilo copiándolos). Lo que llegó solo a la vieja de campañas antes del
+        # corte ya lo contestó la rutina de campañas (_la_contesto_la_rutina_de_campanas): no se trae.
         llego = _como_lista(m.get("to")) + _como_lista(m.get("cc")) + _como_lista(m.get("received_for"))
         if any((_direccion(x) or x.strip().lower()) in _mis_casillas() for x in llego):
-            nuevos.append(detalle(m["id"]))
+            if not _la_contesto_la_rutina_de_campanas(llego, fecha):
+                nuevos.append(detalle(m["id"]))
             continue
         # Si la lista no dice quién iba en copia, se mira el mail entero (con sus cabeceras): si no, el mail en el que
         # Ivan copió la casilla no aparecería nunca, sin ningún aviso (revisión del 21/12/2026). En la rutina de
@@ -754,7 +815,8 @@ def leer(procesados: str, dias: int, pausa_s: float = 0.6, del_equipo: bool = Fa
             abiertos += 1
             d = detalle(m["id"])
             if _llego_a_mi_casilla(d):
-                nuevos.append(d)
+                if not _la_contesto_la_rutina_de_campanas(_a_donde_llego(d), fecha):
+                    nuevos.append(d)
             elif del_equipo and _de_lo_privado_del_equipo(d):
                 d["llego_a_otra_casilla"] = True
                 nuevos.append(d)
@@ -974,7 +1036,10 @@ def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str
     como una persona normal; luego, que cada uno se quede con las tareas que le corresponden». Un mail privado
     (Clientes VIP) lo contesta Valentina (VE_PRIVADO), a todos los del hilo. Las demás rutinas no lo contestan: con
     otra casilla del equipo en el hilo, nunca; si no, solo con `solo_remitente` (la palabra clave de Ivan o la
-    respuesta a un plan) o con `permitidos` (una lista explícita de direcciones). `solo_dominio` (un resumen hecho
+    respuesta a un plan: una línea a quien escribió). `permitidos` no lo destraba (revisión del 21/12/2026: era la
+    salida de la rutina de campañas, que ya no contesta, y no la usa ninguna rutina; desde que el turno de correo
+    contesta las respuestas a las campañas, dejaba que contestara una que nombra Clientes VIP, y después Valentina
+    la contestaba otra vez desde su rutina). `solo_dominio` (un resumen hecho
     con `buscar`) deja afuera a quien no es de CORREO_DOMINIOS (Ivan va siempre) y lo dice en stderr. `privado`
     (--privado) pone el pie de Clientes VIP (ver `enviar`).
 
@@ -985,6 +1050,7 @@ def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str
     del hilo. Con `asunto_del_cuerpo` el título del pedido no pasa por la consola (revisión del 20/12/2026).
     Las cabeceras siguen el hilo, aunque los programas de correo lo muestren como una conversación aparte.
     Contestarle a un plan no es mandar otro: el acuse va con «Re: Pedido #N · …», sin «Plan del»."""
+    _no_con_la_casilla_vieja_de_campanas()
     m = detalle(id_)
     # Uno de Clientes VIP que llegó a otra casilla del equipo lo contesta Valentina (_de_lo_privado_del_equipo).
     if not _llego_a_mi_casilla(m) and not _de_lo_privado_del_equipo(m):
@@ -994,9 +1060,8 @@ def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str
         if m.get("otras_casillas"):
             raise SystemExit("Es de Clientes VIP (privado) y en el hilo está otra casilla del equipo: no se contesta "
                              "desde esta rutina. Lo contesta Valentina desde la suya. Marcalo y seguí. No se mandó.")
-        if permitidos is None:
-            raise SystemExit("Es de Clientes VIP (privado): lo contesta Valentina, desde su rutina, a todos los del "
-                             "hilo. Marcalo y seguí. No se mandó.")
+        raise SystemExit("Es de Clientes VIP (privado): lo contesta Valentina, desde su rutina, a todos los del "
+                         "hilo. Marcalo y seguí. No se mandó.")
     destino = a_quienes(m, permitidos)
     if solo_dominio:
         afuera = [d for d in destino if d.rsplit("@", 1)[-1] not in DOMINIOS]
@@ -1493,7 +1558,8 @@ def main() -> None:
     r.add_argument("--cuerpo", required=True)
     r.add_argument("--nombre", help="quién contesta, p. ej. Sofía")
     r.add_argument("--permitidos", help="solo a estas direcciones (coma); el resto del hilo queda afuera. "
-                   "Ivan va siempre en copia: tiene que estar en la lista, o no se manda nada")
+                   "Ivan va siempre en copia: tiene que estar en la lista, o no se manda nada. Un mail de Clientes "
+                   "VIP no sale igual: lo contesta Valentina desde su rutina")
     r.add_argument("--procesados", default="procesados.txt")
     r.add_argument("--privado", action="store_true",
                    help="Clientes VIP: no deja la copia en el archivo del Escuadrón y lleva al pie «🔒 Clientes VIP · "
@@ -1508,7 +1574,10 @@ def main() -> None:
     vr = sub.add_parser("ver", help="un solo mail recibido en tu casilla, por su id (JSON, como leer)")
     vr.add_argument("id")
     k = sub.add_parser("marcar")
-    k.add_argument("ids", nargs="+")
+    k.add_argument("ids", nargs="*")
+    k.add_argument("--de", action="append", default=[], metavar="OTRA_LISTA",
+                   help="suma los ids de otra lista de procesados (la de la rutina de campañas, una sola vez: "
+                   "21/12/2026); se puede repetir")
     k.add_argument("--procesados", default="procesados.txt")
     b = sub.add_parser("buscar", help="los mails del equipo por asunto (JSON); los asuntos, solo en el archivo")
     b.add_argument("--archivo", required=True,
@@ -1534,7 +1603,13 @@ def main() -> None:
         json.dump(ver(a.id), sys.stdout, ensure_ascii=False, indent=1)
         print()
     elif a.cmd == "marcar":
-        _marcar(a.procesados, a.ids)
+        if not a.ids and not a.de:
+            ap.error("marcar: pasá ids o --de <otra lista>")
+        if a.de:
+            sumados, ya_estaban = unir_procesados(a.procesados, a.de)
+            print(f"Sumé {sumados} ids a la lista ({ya_estaban} ya estaban).")
+        if a.ids:
+            _marcar(a.procesados, a.ids)
     elif a.cmd == "buscar":
         asuntos, dias = leer_busqueda(a.archivo)
         json.dump(buscar(asuntos, dias), sys.stdout, ensure_ascii=False, indent=1)

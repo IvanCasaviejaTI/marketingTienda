@@ -17,9 +17,13 @@ RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / ".claude" / "skills" / "correo-del-equipo" / "scripts"))
 
 
-def _correo(monkeypatch, copia="ivan@ejemplo.test"):
+def _correo(monkeypatch, copia="ivan@ejemplo.test", ve_privado=False):
     monkeypatch.setenv("CORREO_RESPONDER_A", "respuestas@ejemplo.test")
     monkeypatch.setenv("CORREO_DOMINIOS", "ejemplo.test")
+    if ve_privado:
+        monkeypatch.setenv("CORREO_VE_PRIVADO", "1")
+    else:
+        monkeypatch.delenv("CORREO_VE_PRIVADO", raising=False)
     if copia is None:
         monkeypatch.delenv("CORREO_COPIA_SIEMPRE", raising=False)
     else:
@@ -100,8 +104,9 @@ def test_una_copia_que_no_sirve_no_manda_nada_y_dice_por_que(monkeypatch, copia)
 
 
 def test_con_permitidos_la_copia_no_sale_a_quien_no_tiene_acceso(monkeypatch):
-    # Clientes VIP: si la copia de siempre no está entre los permitidos, no sale nada.
-    correo, enviados = _correo(monkeypatch)
+    # Clientes VIP: si la copia de siempre no está entre los permitidos, no sale nada. Es la rutina de Valentina:
+    # fuera de ella un mail de VIP no se contesta, con --permitidos o sin él (revisión del 21/12/2026).
+    correo, enviados = _correo(monkeypatch, ve_privado=True)
     monkeypatch.setattr(correo, "detalle", lambda _id: {
         "de": "emilia@ejemplo.test", "para": ["respuestas@ejemplo.test"], "cc": [],
         "asunto": "VIP", "message_id": "<m1>", "references": ""})

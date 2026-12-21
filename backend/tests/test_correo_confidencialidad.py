@@ -23,8 +23,8 @@ Segunda revisión (21/12/2026), un caso por hallazgo:
 14. lo de la casilla de Valentina es privado aunque no diga VIP (lo que le llegó, lo que se mandó con su
     «responder a» y los hilos en los que está); la vieja de campañas es parte de la casilla del Escuadrón (desde
     el 21/12/2026: ya no es una «compartida» aparte) y CORREO_CASILLAS_COMPARTIDAS sigue andando;
-15. fuera de la rutina de Valentina, --permitidos no saltea el freno si está otra casilla en el hilo; en la
-    de ella, contesta a todos los del hilo;
+15. fuera de la rutina de Valentina, --permitidos no saltea el freno de lo privado (tampoco sin otra casilla en
+    el hilo: una respuesta a las campañas que nombra VIP); en la de ella, contesta a todos los del hilo;
 16. lo mandado con --privado lleva el pie «🔒 Clientes VIP · confidencial» y se reconoce, también citado;
     y en el skill, quién puede pedir un resumen;
 17. el skill de Valentina dice cómo hacer el resumen esté o no la casilla del Escuadrón;
@@ -686,6 +686,21 @@ def test_14_una_casilla_compartida_por_variable_sigue_andando(monkeypatch):
 
 # --- 15. Fuera de la rutina de Valentina, --permitidos no saltea el freno ---------------------------------
 
+
+def test_15_la_ayuda_de_permitidos_no_ensena_a_pasar_el_freno(escuadron, monkeypatch, capsys):
+    """La ayuda de `responder --permitidos` y el encabezado del script no dicen que con esa lista sale un mail de
+    Clientes VIP (revisión del 21/12/2026: la ayuda decía «solo a estas direcciones; el resto del hilo queda
+    afuera»)."""
+    fuente = " ".join(FUENTE.read_text(encoding="utf-8").split())
+    assert "--permitidos solo si no está otra casilla" not in fuente
+    assert "o con `permitidos` (una lista explícita de direcciones)" not in fuente
+    monkeypatch.setenv("COLUMNS", "200")
+    monkeypatch.setattr(sys, "argv", ["correo.py", "responder", "--help"])
+    with pytest.raises(SystemExit):
+        escuadron.main()
+    ayuda = " ".join(capsys.readouterr().out.split())
+    assert "Un mail de Clientes VIP no sale igual: lo contesta Valentina desde su rutina" in ayuda
+
 def _resumen_vip_con_carolina():
     asunto = "Re: 📈 Clientes VIP · noviembre 2026"
     mail = _recibido("ri3", "Ivan <ivan@ejemplo.test>", [VALENTINA], [ESCUADRON], asunto, 0.1,
@@ -714,18 +729,19 @@ def test_15_en_la_rutina_de_valentina_contesta_a_todos_los_del_hilo(valentina, m
 
 def test_15_una_respuesta_a_campanas_que_nombra_vip_la_contesta_valentina(monkeypatch):
     """Una respuesta al mail de campañas que nombra Clientes VIP al pasar (desde el 21/12/2026 llega a la casilla
-    del Escuadrón): el turno de correo no la contesta; la contesta Valentina desde su rutina, a todos los del hilo.
-    Una lista explícita (--permitidos), sin otra casilla del equipo en el hilo, sigue andando como siempre."""
+    del Escuadrón): el turno de correo no la contesta, ni con --permitidos (revisión del 21/12/2026: si no, el mismo
+    mail tenía dos respuestas, la suya y la de Valentina a las 9 o a las 15); la contesta Valentina desde su rutina,
+    a todos los del hilo."""
     mail = _recibido("rc3", "Lucía <lucia@ejemplo.test>", [ESCUADRON], None, "Re: 🏷️ Campañas · 21/12", 0.1,
                      "¿Se puede bajar a Excel, como en Clientes VIP?", {"to": ESCUADRON, "cc": "ivan@ejemplo.test"})
     escuadron = _modulo(monkeypatch, ESCUADRON, None)
     enviados, _ = _resend(escuadron, monkeypatch, {}, {"/emails/receiving/rc3": mail})
-    with pytest.raises(SystemExit, match="lo contesta Valentina"):
-        escuadron.responder("rc3", "Sí: el Excel va adjunto todos los días.", "Valentina")
+    for opciones in ({}, {"permitidos": ["lucia@ejemplo.test", "ivan@ejemplo.test"]},
+                     {"permitidos": ["lucia@ejemplo.test", "ivan@ejemplo.test"], "privado": True}):
+        with pytest.raises(SystemExit, match="lo contesta Valentina") as e:
+            escuadron.responder("rc3", "Sí: el Excel va adjunto todos los días.", "Valentina", **opciones)
+        assert "--permitidos" not in str(e.value)  # el mensaje no lo sugiere
     assert enviados == []
-    escuadron.responder("rc3", "Sí: el Excel va adjunto todos los días.", "Valentina",
-                        permitidos=["lucia@ejemplo.test", "ivan@ejemplo.test"])
-    assert enviados[-1]["to"] == ["lucia@ejemplo.test"] and enviados[-1]["cc"] == ["ivan@ejemplo.test"]
     valentina = _modulo(monkeypatch, ESCUADRON, "1")
     enviados, _ = _resend(valentina, monkeypatch, {}, {"/emails/receiving/rc3": mail})
     valentina.responder("rc3", "Sí: el Excel va adjunto todos los días.", "Valentina", privado=True)
