@@ -150,12 +150,15 @@ def test_detalle_y_leer_traen_lo_citado_y_si_es_privado(correo, monkeypatch):
     monkeypatch.setattr(correo, "pedir", pedir)
     d = correo.detalle("m1")
     assert d["texto_nuevo"] == "Chicos, manden un resumen."
+    # El asunto no dice VIP, pero lo citado sí: es privado, y lo citado lo ve solo la rutina de Valentina.
+    assert d["privado"] is True and d["texto_citado"] == ""
+    monkeypatch.setattr(correo, "VE_PRIVADO", True)  # la rutina de Valentina (CORREO_VE_PRIVADO=1)
+    d = correo.detalle("m1")
     assert d["texto_citado"] == ("El dom, Emilia <emilia@ejemplo.test> escribió:\n"
                                  "Lo del tablero de Clientes VIP: que muestre la venta.")
-    # El asunto no dice VIP, pero lo citado sí: es privado.
-    assert d["privado"] is True
     (leido,) = correo.leer("no-existe.txt", 14)
     assert leido["texto_citado"] == d["texto_citado"]
+    monkeypatch.setattr(correo, "VE_PRIVADO", False)
     # Un mail que no nombra Clientes VIP no es privado; uno solo en HTML también se lee.
     mail.update(text="", html="<p>Hola</p><blockquote><p>Lo de las campañas</p></blockquote>")
     d = correo.detalle("m1")

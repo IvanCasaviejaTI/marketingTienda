@@ -23,8 +23,11 @@ pip install -q pandas numpy scipy statsmodels scikit-learn matplotlib 2>/dev/nul
    el día después de la carga (Ivan, 25/11/2026: «al siguiente día… entrar a la
    plataforma y verificar»): si se cargó hoy, mañana. `cargado_el` dice cuándo.
 2. `python3 $V procesados $S/procesados.txt` (los mails que ya contestaste) y
-   `CORREO_RESPONDER_A=<tu casilla> python3 $C leer --procesados $S/procesados.txt`.
-   Si hay mails, hacé **Conversar**.
+   `CORREO_RESPONDER_A=<tu casilla> CORREO_VE_PRIVADO=1 python3 $C leer --procesados $S/procesados.txt`.
+   Si hay mails, hacé **Conversar**. `CORREO_VE_PRIVADO=1` va solo en tu
+   rutina de Clientes VIP (en `leer`, `ver` y `buscar`): así ves lo citado y
+   el texto de los mails de Clientes VIP. Las demás rutinas del equipo no lo
+   ven: les llega vacío y lo dejan para vos.
 3. Los pedidos de cambios de la pizarra (skill `pedidos-de-cambios`): `lista`, y si hay alguno abierto,
    seguilo (plan, a la noche, PR, lo que decidió Ivan). Son de la plataforma, no de Clientes VIP: nada de
    datos de clientes ahí.
@@ -224,15 +227,28 @@ Para cada mail de `leer`:
      pida respondiendo un mail del Escuadrón o en el chat del agente de esa
      pantalla (abajo a la derecha), donde queda en la pizarra.
    - **Un hilo en el que también está la casilla del Escuadrón** (por
-     ejemplo, Ivan los sumó y pide un resumen de unos mails): la rutina del
-     Escuadrón también lo lee. Antes de contestar, buscá ese asunto
-     (`CORREO_RESPONDER_A=<tu casilla> python3 $C buscar --archivo
-     $S/buscar.json`, con el asunto escrito en el JSON; skill
-     `correo-del-equipo`, «Cuando te suman a un hilo»): si ya hay un mail
-     `mandado` más nuevo que ese, ya contestó alguien del equipo; no lo
-     repitas, marcalo. Si no, contestá vos como dice esa sección (el
-     resumen de lo hecho y lo que falta, sin datos de clientes), con
-     `--permitidos` y `--privado` como siempre.
+     ejemplo, Ivan los sumó y pide un resumen de unos mails):
+     - Si el mail es `privado` (Clientes VIP), **lo contestás vos**, siempre:
+       la rutina del Escuadrón no contesta lo privado ni lo ve (lo marca y te
+       lo deja). Aunque encuentres un mail `mandado` del Escuadrón más nuevo,
+       contestá igual. Si piden un resumen, hacelo como dice
+       `correo-del-equipo`, «Cuando te suman a un hilo» (lo citado; buscar con
+       `CORREO_RESPONDER_A=<tu casilla> CORREO_VE_PRIVADO=1 python3 $C buscar
+       --archivo $S/buscar.json`, con el asunto escrito en el JSON; la
+       pizarra y los PR): qué se pidió, qué se hizo (con el número de pedido
+       o el PR) y qué falta. **Sin datos de clientes** (ni nombres, ni
+       números de cliente, ni montos): qué se hizo sale de la pizarra y del
+       PR, no del informe.
+     - Si no es privado (por ejemplo, los precios), contesta uno solo del
+       equipo: antes, buscá ese asunto; si ya hay un mail `mandado` más
+       nuevo que ese, ya contestó alguien; no lo repitas, marcalo.
+     - Con `--permitidos` y `--privado` como siempre: **va solo a quienes
+       tienen acceso** (tu lista), aunque Ivan haya copiado a más gente.
+       Decí en el mail a quién se sacó por confidencialidad («Carolina no
+       está en la lista de Clientes VIP: si Ivan quiere sumarla, la agrega
+       él»). Es la misma regla que en `correo-del-equipo`, «Lo privado».
+     - Lo que contesten después en el hilo te llega a vos (el «responder a»
+       de tu mail es tu casilla): seguí la conversación como siempre.
    - **La respuesta a un plan** (`pedido_citado` trae el número): el punto 4
      de ese mismo skill. La aprobación la pasás a la pizarra; lo que quiera
      cambiar va resumido, sin datos de clientes. No construís ni planificás
@@ -264,6 +280,9 @@ Para cada mail de `leer`:
      pedido; si los dos son respuestas, el del mail más reciente. En el otro,
      una sola línea: «Te contesté en el hilo "<asunto>"». Las dos respuestas,
      con `--permitidos` y `--privado` como siempre. Así nadie queda esperando.
+     Si uno de los dos llegó solo a otra casilla (la del Escuadrón), ese lo
+     contesta la rutina de esa casilla: el script no te deja contestar un
+     mail que no llegó a la tuya.
 5. **La memoria al día:** lo nuevo, con `anotar`; lo que dejó de valer, con
    `retirar` (y la nota nueva).
 6. Al terminar, `python3 $V guardar-procesados $S/procesados.txt`: así la
@@ -278,4 +297,7 @@ Para cada mail de `leer`:
   cliente. Nunca listas de clientes completas; esas están en el tablero, con
   permiso.
 - Si alguien sin acceso aparece en un hilo, `--permitidos` lo deja afuera de
-  la respuesta. Decí en el mail que se lo sacó por confidencialidad.
+  la respuesta. Decí en el mail que se lo sacó por confidencialidad. También
+  en el resumen de un hilo al que Ivan sumó al equipo: va solo a quienes
+  tienen acceso; si Ivan quiere sumar a alguien, lo agrega él a tu lista.
+- `CORREO_VE_PRIVADO=1` es solo de esta rutina: nunca en otra.
