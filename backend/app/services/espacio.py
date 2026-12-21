@@ -70,6 +70,8 @@ TABLAS_COMPACTABLES = frozenset({
     "cenefa_jobs", "cenefa_templates_v2",
     "rrss_validaciones", "rrss_validacion_paginas", "rrss_validacion_imagenes",
     "vip_cliente_mes", "vip_clientes", "vip_mes_dimension", "vip_detalle",
+    # La etapa 2 de Clientes VIP: cada corrida reescribe los cortes, el catálogo y los informes que rearma.
+    "vip_resumen",
 })
 
 

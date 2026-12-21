@@ -1,0 +1,117 @@
+"""Las reglas del negocio y los umbrales de la etapa 2 de Clientes VIP.
+
+Son provisorias: las decide Emilia (salvo las de la especificación y el largo de las listas). Entran en la
+huella de cada mes (`huella_de_reglas`), así que cambiar cualquiera rearma todos los meses solo, en la próxima
+revisión. La pantalla las muestra en Definiciones con estos mismos valores (vienen en el informe, `reglas`).
+Puro: sin base, sin configuración y sin numpy.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+
+from app.services.clientes_vip_reglas import SEGMENTOS, clave
+
+# La versión del cálculo: subirla rearma todos los meses (después de publicar, en la revisión de cada hora).
+VERSION = 1
+
+# El tipo de cliente: el grupo con más venta en 12 meses tiene que pasar este peso; si no, «Mixto». (Emilia)
+UMBRAL_TIPO = 0.50
+# «Casi todos los meses»: 10 de los últimos 12. (La especificación.)
+MESES_REGULAR = 10
+# La alerta: subcategorías que compran «casi todos los meses» al menos esta parte de los VIP que compraron. (Emilia)
+UMBRAL_ALERTA = 0.30
+# Y se enciende con esta caída de compradores contra el mismo mes del año anterior, en %. (Emilia)
+CAIDA_ALERTA = -3.0
+# La parte de la variación (aporte / variación total) se muestra solo si la variación pasa este peso de la base.
+PARTE_MINIMA_DE_LA_VARIACION = 0.005
+# Un aviso en la calidad si la barra «Diferencia con el total del mes» pasa este peso de la base.
+DIFERENCIA_MAXIMA = 0.005
+# «Puede haber cambiado la lista VIP»: si los que entraron o salieron entre los dos años pasan esta parte.
+LISTA_DISTINTA = 0.10
+
+# El largo de las listas. (El equipo.)
+TOP_ARTICULOS = 15
+TOP_NUEVOS = 30
+TOP_ALERTA = 40
+TOP_SUBCATEGORIAS_DEJADAS = 30
+TOP_DONDE = 200
+# «¿Cambio de código?»: un nuevo y un dejado de la misma subcategoría con nombres así de parecidos (rapidfuzz).
+PARECIDO_CODIGO = 90
+
+# Los meses que se miran.
+VENTANA_MESES = 24          # lo que usa cada mes: la serie de la alerta y el tipo del año anterior
+MESES_CON_INFORME = 24      # los meses con informe: los últimos 24 (los del selector)
+RETENCION_CORTES = 36       # los meses con «corte» para bajar a artículo
+MAX_MESES_SUBCATEGORIA = 31  # el navegador guarda los meses de cliente×subcategoría en 31 bits
+
+GRUPOS = ["Frescos", "Rotisería", "Almacén y limpieza", "Electro y no alimentos"]
+SIN_GRUPO = "Sin grupo"
+MIXTO, SIN_COMPRAS = "Mixto", "Sin compras"
+TIPOS = GRUPOS + [MIXTO, SIN_COMPRAS]
+SIN_DATOS = "Sin datos"
+ESTADOS = list(SEGMENTOS) + [SIN_DATOS]
+
+# El grupo de cada categoría (Emilia): primero el diccionario exacto (clave de la categoría → grupo), después
+# las palabras del nombre (sin tildes, en mayúsculas). La que no entra en ninguno queda «Sin grupo» y se lista.
+GRUPO_DE_CATEGORIA: dict[str, str] = {}
+PALABRAS_GRUPO: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Rotisería", ("ROTISER", "COMIDAS PREPARADAS", "PLATOS PREPARADOS")),
+    ("Frescos", ("FRUTA", "VERDURA", "CARNIC", "CARNE", "POLLO", "PESCAD", "FIAMBR", "QUESO", "LACTEO",
+                 "PANADER", "PASTAS FRESCAS", "HUEVO", "FRESCO", "CHARCUT")),
+    ("Electro y no alimentos", ("ELECTRO", "BAZAR", "TEXTIL", "HOGAR", "JUGUET", "LIBRER", "JARDIN", "FERRETER",
+                                "AUTOMOT", "DEPORT", "TECNOLOG", "ROPA", "CALZADO", "FARMACIA", "OPTICA")),
+    ("Almacén y limpieza", ("ALMACEN", "BEBIDA", "LIMPIEZA", "PERFUMER", "CONGELAD", "MASCOTA", "DESAYUNO",
+                            "GOLOSINA", "SNACK", "BEBE", "VINO", "DIETETIC", "HELADO", "CERVEZA", "ACEITE",
+                            "CONSERVA", "CEREAL", "INFUSION", "HIGIENE", "PAPEL")),
+)
+
+# Qué hacer con los que dejaron o descubrieron una categoría: un texto por grupo y, si Emilia lo escribe, uno
+# por categoría (clave de la categoría → texto). {categoria} se cambia por el nombre.
+ACCION_POR_GRUPO = {
+    "Frescos": "Degustación o cupón de {categoria} en la próxima compra.",
+    "Rotisería": "Combo o cupón de {categoria} para el fin de semana.",
+    "Almacén y limpieza": "Cupón de {categoria} o recordatorio en la próxima compra online.",
+    "Electro y no alimentos": "Oferta puntual de {categoria} con financiación o envío sin cargo.",
+    SIN_GRUPO: "Recordatorio de {categoria} en la próxima compra.",
+}
+ACCION_POR_CATEGORIA: dict[str, str] = {}
+
+
+def grupo_de(clave_categoria: str) -> str:
+    """El grupo de una categoría, por su clave (`clientes_vip_reglas.clave`)."""
+    if clave_categoria in GRUPO_DE_CATEGORIA:
+        return GRUPO_DE_CATEGORIA[clave_categoria]
+    for grupo, palabras in PALABRAS_GRUPO:
+        if any(p in clave_categoria for p in palabras):
+            return grupo
+    return SIN_GRUPO
+
+
+def accion_de(clave_categoria: str, nombre: str) -> str:
+    texto = ACCION_POR_CATEGORIA.get(clave_categoria) or ACCION_POR_GRUPO[grupo_de(clave_categoria)]
+    return texto.replace("{categoria}", nombre)
+
+
+def reglas_para_la_pantalla(nombres_sin_grupo: list[str]) -> dict:
+    """Lo que la pantalla muestra en Definiciones, con estos mismos valores."""
+    return {
+        "umbral_tipo": UMBRAL_TIPO, "meses_regular": MESES_REGULAR, "umbral_alerta": UMBRAL_ALERTA,
+        "caida_alerta": CAIDA_ALERTA, "parte_minima_de_la_variacion": PARTE_MINIMA_DE_LA_VARIACION,
+        "grupos": {k: v for k, v in sorted(GRUPO_DE_CATEGORIA.items())},
+        "palabras_grupo": {g: list(p) for g, p in PALABRAS_GRUPO},
+        "sin_grupo": sorted(nombres_sin_grupo),
+        "acciones": dict(ACCION_POR_GRUPO), "acciones_por_categoria": dict(ACCION_POR_CATEGORIA),
+        "top_articulos": TOP_ARTICULOS, "top_nuevos": TOP_NUEVOS, "top_alerta": TOP_ALERTA,
+        "parecido_codigo": PARECIDO_CODIGO,
+    }
+
+
+def huella_de_reglas() -> str:
+    """Todo lo de arriba que cambia un informe. Si cambia, cambia la huella de todos los meses."""
+    datos = [VERSION, UMBRAL_TIPO, MESES_REGULAR, UMBRAL_ALERTA, CAIDA_ALERTA, PARTE_MINIMA_DE_LA_VARIACION,
+             DIFERENCIA_MAXIMA, LISTA_DISTINTA, TOP_ARTICULOS, TOP_NUEVOS, TOP_ALERTA, TOP_SUBCATEGORIAS_DEJADAS,
+             PARECIDO_CODIGO, VENTANA_MESES, MESES_CON_INFORME, RETENCION_CORTES, MAX_MESES_SUBCATEGORIA,
+             sorted(GRUPO_DE_CATEGORIA.items()), [[g, list(p)] for g, p in PALABRAS_GRUPO],
+             sorted(ACCION_POR_GRUPO.items()), sorted(ACCION_POR_CATEGORIA.items()), clave("Prueba Á=b")]
+    return hashlib.sha256(json.dumps(datos, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]

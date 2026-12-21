@@ -22,6 +22,9 @@ import pathlib
 os.environ.setdefault("APP_SECRET_KEY", "test-dummy-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost:5432/test_dummy")
 os.environ.setdefault("ENCRYPTION_KEY", "Y2q_vIGd2FgQ4CqY3Fh3du3ZehOWmx4pVHPfpJC44bA=")
+# La etapa 2 de Clientes VIP no se arma sola después de cada carga en las pruebas (lanzaría un proceso aparte
+# en medio de las de la etapa 1): las suyas la prenden a mano (tests/test_vip_resumenes_trabajo.py).
+os.environ.setdefault("VIP_RESUMENES_AUTO", "false")
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 

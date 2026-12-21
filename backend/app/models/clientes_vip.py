@@ -168,3 +168,46 @@ class VipDiaCategoria(Base):
     venta: Mapped[int] = mapped_column(BigInteger, nullable=False)
     margen: Mapped[int] = mapped_column(BigInteger, nullable=False)
     tickets: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class VipResumen(Base):
+    """Lo que arma el trabajo de la etapa 2 (0122) con el detalle de las cargas, ya en gzip: el informe de cada
+    mes (`informe:AAAA-MM`), el corte de cada mes para bajar a artículo (`articulos:AAAA-MM`), el catálogo de
+    cada categoría (`catalogo:<clave>`), el diccionario de categorías y subcategorías y la calidad de la corrida.
+    Todo agregado: sin ningún id de cliente. Ver app/services/vip_resumenes/."""
+    __tablename__ = "vip_resumen"
+
+    clave: Mapped[str] = mapped_column(String(200), primary_key=True)
+    mes: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    bloque: Mapped[str] = mapped_column(String(20), nullable=False)
+    datos: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)  # siempre gzip
+    huella: Mapped[str] = mapped_column(String(16), nullable=False)
+    version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    corrida_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class VipResumenCorrida(Base):
+    """Cada vez que se arman los resúmenes de la etapa 2 (0122): cuándo, por qué, cómo terminó, cuánto tardó y
+    cuánta memoria usó. Sin datos de clientes. Se guardan las últimas 100."""
+    __tablename__ = "vip_resumen_corridas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    huella: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # pendiente → corriendo → lista | al_dia | cortada | fallo
+    estado: Mapped[str] = mapped_column(String(20), nullable=False, default="pendiente")
+    motivo: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    intento: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1)
+    cortes: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    meses: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    pedido_por_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    pedida_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    empezo_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    termino_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    segundos: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cpu_s: Mapped[float | None] = mapped_column(Float, nullable=True)
+    pico_mb: Mapped[float | None] = mapped_column(Float, nullable=True)
+    bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    codigo: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    error: Mapped[str | None] = mapped_column(String(400), nullable=True)

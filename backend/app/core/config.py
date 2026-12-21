@@ -248,6 +248,14 @@ class Settings(BaseSettings):
     # app/core/memoria.py (09/12/2026: Render daba 512 MB y se iba acumulando;
     # desde el 14/12/2026, 2 GB).
     MEMORIA_UMBRAL_MB: int = 20
+    # Clientes VIP, etapa 2 (21/12/2026): los productos y las subcategorías del
+    # informe se arman solos en un proceso aparte después de cada carga y en la
+    # revisión de cada hora (app/services/vip_resumenes/servicio.py). Apagado:
+    # no se arman solos (queda «Rearmar»). El tope es la memoria del proceso
+    # aparte: si la pasa, el vigilante lo corta (la API sigue). Con 250 MB, la
+    # API en reposo más el trabajo quedan por debajo de 512 MB.
+    VIP_RESUMENES_AUTO: bool = True
+    VIP_RESUMENES_TOPE_MB: int = 250
 
     # Database
     DATABASE_URL: str

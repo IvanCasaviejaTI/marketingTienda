@@ -1,0 +1,13 @@
+[
+  ["Almacén", "ALMACEN"],
+  ["ALMACEN", "ALMACEN"],
+  ["  almacen  ", "ALMACEN"],
+  ["Lácteos   y  Quesos", "LACTEOS Y QUESOS"],
+  ["Ñoquis", "NOQUIS"],
+  ["CAFÉ=TÉ", "CAFE-TE"],
+  ["Bebidas con alcohol", "BEBIDAS CON ALCOHOL"],
+  ["Sin subcategoría", "SIN SUBCATEGORIA"],
+  ["", ""],
+  ["Perfumería; hogar", "PERFUMERIA; HOGAR"],
+  ["Pingüino", "PINGUINO"]
+]

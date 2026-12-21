@@ -21,11 +21,14 @@ from app.core import aparte, memoria
 BACKEND = Path(__file__).resolve().parents[1]
 
 _TRABAJO = '''
-import sys, time
+import os, sys, time
 from app.core import aparte
 
 entrada = aparte.leer_entrada()
 modo = entrada.get("modo")
+if modo == "env":
+    aparte.responder({"ok": True, "valor": os.environ.get(entrada["var"]), "path": bool(os.environ.get("PATH"))})
+    sys.exit(0)
 if modo == "falla":
     sys.exit(1)
 if modo == "duerme":
@@ -51,6 +54,14 @@ def test_el_trabajo_termina_y_dice_como_le_fue(trabajo):
     assert r["ok"] is True and r["codigo"] == 0
     assert r["resultado"]["eco"] == {"modo": "ok", "n": 3}
     assert "pico_mb" in r["resultado"]
+
+
+def test_las_variables_de_entorno_llegan_al_trabajo(trabajo):
+    """`env` se suma al entorno de la API (la etapa 2 de Clientes VIP pasa así MALLOC_ARENA_MAX y la base)."""
+    r = asyncio.run(aparte.correr("prueba", trabajo, {"modo": "env", "var": "VARIABLE_DE_PRUEBA_VIP"},
+                                  env={"VARIABLE_DE_PRUEBA_VIP": "llegó"}))
+    assert r["ok"] and r["resultado"]["valor"] == "llegó" and r["resultado"]["path"] is True
+    assert "VARIABLE_DE_PRUEBA_VIP" not in os.environ
 
 
 def test_si_el_trabajo_falla_no_hay_resultado(trabajo):

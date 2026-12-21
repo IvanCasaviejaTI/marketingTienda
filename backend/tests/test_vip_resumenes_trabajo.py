@@ -1,0 +1,278 @@
+"""El trabajo aparte de la etapa 2 de Clientes VIP, con Postgres (TEST_DATABASE_URL) y procesos de verdad.
+
+De punta a punta (pendiente → corriendo → lista), una corrida sin cambios queda «al día», un corte a la mitad
+deja lo anterior entero y se relanza una vez, la memoria (99), un error (1, un reintento), datos que cambian
+mientras lee (98) y la base casi llena (97). Datos INVENTADOS (tests/vip_detalle_inventado.py).
+
+Estas pruebas commitean (el trabajo corre en otro proceso y no ve una transacción abierta): vacían las tablas de
+Clientes VIP antes y después. Nunca contra producción.
+"""
+from __future__ import annotations
+
+import asyncio
+import gzip
+import json
+import os
+from datetime import date
+from types import SimpleNamespace
+
+import pytest
+
+import vip_detalle_inventado as vi
+
+URL = os.environ.get("TEST_DATABASE_URL")
+pytestmark = pytest.mark.skipif(not URL, reason="Sin TEST_DATABASE_URL: estas pruebas necesitan una base Postgres")
+
+TABLAS = ("vip_resumen", "vip_resumen_corridas", "vip_detalle", "vip_cliente_mes", "vip_mes_dimension", "vip_clientes",
+          "vip_informes", "vip_cargas")
+
+
+def _fecha(m: str) -> date:
+    return date(int(m[:4]), int(m[5:7]), 1)
+
+
+async def cargar_en_la_base(conn, cargas: dict, fuente: vi.FuenteEnMemoria) -> None:
+    """Las cargas, su detalle, vip_cliente_mes y vip_mes_dimension, como los deja la plataforma."""
+    for cid, (archivo, meses, estado, _l) in cargas.items():
+        await conn.execute("INSERT INTO vip_cargas (id, archivo, meses, filas_archivo, filas, clientes, venta, estado) "
+                           "VALUES ($1, $2, $3::json, 0, 0, 0, 0, $4)", cid, archivo, json.dumps(meses), estado)
+    await conn.execute("SELECT setval(pg_get_serial_sequence('vip_cargas', 'id'), (SELECT max(id) FROM vip_cargas))")
+    for _i, (cid, nombre, parte, filas, datos) in sorted(fuente.detalle.items()):
+        await conn.execute("INSERT INTO vip_detalle (carga_id, nombre, parte, filas, datos) VALUES ($1, $2, $3, $4, $5)",
+                           cid, nombre, parte, filas, datos)
+    duena = {}
+    for cid in sorted(cargas):
+        for m in cargas[cid][1]:
+            duena[m] = cid
+    filas = [(cli, _fecha(m), v, v // 3, 1, t, t, 0, 0, 0, None, None, duena[m])
+             for m, x in fuente.cm.items() for cli, (v, t) in x.items()]
+    await conn.executemany(
+        "INSERT INTO vip_cliente_mes (id_cliente, mes, venta, margen, unidades, tickets, dias, venta_ecommerce, "
+        "venta_smart, venta_marca_propia, sucursal, categorias, carga_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
+        filas)
+    dims = [(_fecha(m), "categoria", c, v, 0, 0, 0, 0) for m, x in fuente.dim.items() for c, v in x.items()]
+    await conn.executemany("INSERT INTO vip_mes_dimension (mes, dimension, valor, venta, margen, unidades, tickets, "
+                           "clientes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)", dims)
+
+
+async def _vaciar(conn) -> None:
+    await conn.execute("TRUNCATE " + ", ".join(TABLAS) + " RESTART IDENTITY CASCADE")
+
+
+@pytest.fixture
+def base(monkeypatch):
+    """La base de prueba con las cargas inventadas, y el servicio apuntando a ella."""
+    import asyncpg
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from app.core import aparte
+    from app.services import espacio
+    from app.services.vip_resumenes import servicio
+
+    url_pg = URL.replace("postgresql+asyncpg://", "postgresql://")
+    cargas = vi.cargas_de_prueba(vi.verdad())
+    fuente = vi.FuenteEnMemoria(cargas)
+
+    async def preparar():
+        conn = await asyncpg.connect(url_pg, statement_cache_size=0)
+        try:
+            await _vaciar(conn)
+            await cargar_en_la_base(conn, cargas, fuente)
+        finally:
+            await conn.close()
+    asyncio.run(preparar())
+
+    engine = create_async_engine(URL, poolclass=NullPool, connect_args={"statement_cache_size": 0})
+    Sesion = async_sessionmaker(engine, expire_on_commit=False)
+    ajustes = SimpleNamespace(VIP_RESUMENES_AUTO=True, VIP_RESUMENES_TOPE_MB=400, BASE_TOPE_MB=0, DATABASE_URL=URL)
+    extra_env: dict[str, str] = {}
+    monkeypatch.setattr(servicio, "_sesion", Sesion)
+    monkeypatch.setattr(servicio, "_settings", lambda: ajustes)
+    monkeypatch.setattr(servicio, "_env", lambda: {**servicio.ENV, "DATABASE_URL": URL, "PYTHONIOENCODING": "utf-8",
+                                                   **extra_env})
+    compactadas: list = []
+
+    async def compactar(tablas, desde_xid=None):
+        compactadas.append(tablas)
+    monkeypatch.setattr(espacio, "compactar_en_segundo_plano", compactar)
+    monkeypatch.setattr(servicio, "_estado", {"corriendo": False, "otra_vez": False})
+    aparte._ocupado.clear()
+
+    async def consultar(sql, *args):
+        conn = await asyncpg.connect(url_pg, statement_cache_size=0)
+        try:
+            return await conn.fetch(sql, *args)
+        finally:
+            await conn.close()
+
+    def q(sql, *args):
+        return asyncio.run(consultar(sql, *args))
+
+    yield SimpleNamespace(cargas=cargas, fuente=fuente, ajustes=ajustes, env=extra_env, q=q, compactadas=compactadas,
+                          servicio=servicio, url=url_pg)
+
+    async def limpiar():
+        conn = await asyncpg.connect(url_pg, statement_cache_size=0)
+        try:
+            await _vaciar(conn)
+        finally:
+            await conn.close()
+        await engine.dispose()
+    asyncio.run(limpiar())
+
+
+async def _sin_esperar(_s):
+    return None
+
+
+def _revisar(b, motivo="prueba", **kw):
+    return asyncio.run(b.servicio.revisar(motivo, dormir=_sin_esperar, **kw))
+
+
+def _informes(b) -> dict[str, tuple[str, bytes]]:
+    return {r["clave"]: (r["huella"], bytes(r["datos"])) for r in b.q("SELECT clave, huella, datos FROM vip_resumen")}
+
+
+def test_de_punta_a_punta_y_despues_al_dia(base):
+    assert _revisar(base) == "lista"
+    corridas = base.q("SELECT estado, intento, codigo, meses, pico_mb, segundos, bytes FROM vip_resumen_corridas")
+    assert len(corridas) == 1
+    c = corridas[0]
+    assert (c["estado"], c["intento"], c["codigo"]) == ("lista", 1, 0)
+    assert len(json.loads(c["meses"])) == 15 and c["pico_mb"] and c["bytes"] > 0
+    filas = base.q("SELECT bloque, count(*) AS n FROM vip_resumen GROUP BY bloque")
+    por = {r["bloque"]: r["n"] for r in filas}
+    assert por["informe"] == 15 and por["articulos"] == 15 and por["diccionario"] == 1 and por["calidad"] == 1
+    assert por["catalogo"] >= 5
+    # Todo en gzip y sin ningún id de cliente.
+    for r in base.q("SELECT datos FROM vip_resumen"):
+        assert bytes(r["datos"])[:2] == b"\x1f\x8b"
+    informe = json.loads(gzip.decompress(_informes(base)["informe:2026-02"][1]))
+    assert "1000" not in json.dumps(informe)
+    assert base.compactadas == [["vip_resumen"]]
+    # Otra vez sin cambios: no hace nada.
+    assert _revisar(base) == "al_dia"
+    assert len(base.q("SELECT id FROM vip_resumen_corridas")) == 1
+    est = asyncio.run(_estado(base))
+    assert est["estado"] == "al_dia" and len(est["listos"]) == 15 and est["corrida"]["estado"] == "lista"
+
+
+async def _estado(b):
+    async with b.servicio._sesion() as db:
+        return await b.servicio.estado(db)
+
+
+def test_el_estado_del_ultimo_mes_es_el_de_vip_clientes(base):
+    """En el último mes, el estado de cada cliente es el mismo que deja recalcular() en vip_clientes."""
+    from app.services import clientes_vip as vip
+
+    async def recalcular():
+        async with base.servicio._sesion() as db:
+            await vip.recalcular(db)
+            await db.commit()
+    asyncio.run(recalcular())
+    assert _revisar(base) == "lista"
+    informe = json.loads(gzip.decompress(_informes(base)["informe:2026-03"][1]))
+    t = informe["tipos"]
+    por_estado = [sum(fila[j] for fila in t["por_estado"]["clientes"]) for j in range(len(t["estados"]))]
+    segmentos = {r["segmento"]: r["n"] for r in base.q("SELECT segmento, count(*) AS n FROM vip_clientes GROUP BY segmento")}
+    assert {e: n for e, n in zip(t["estados"], por_estado) if n} == segmentos
+
+
+def test_un_corte_a_la_mitad_deja_lo_anterior_y_se_relanza_una_vez(base):
+    from app.core import aparte
+
+    assert _revisar(base) == "lista"
+    antes = _informes(base)
+    # Llega una carga nueva (marzo de nuevo, otra vez «lista») y el servidor se reinicia en medio del trabajo.
+    nueva = {6: ("marzo de nuevo", ["2026-03"], "lista", [dict(x) for x in base.cargas[4][3] if x["fecha"] >= "2026-03"])}
+    fuente6 = vi.FuenteEnMemoria(nueva)
+    fuente6.cm, fuente6.dim = {}, {}
+
+    async def sumar():
+        import asyncpg
+        conn = await asyncpg.connect(base.url, statement_cache_size=0)
+        try:
+            await cargar_en_la_base(conn, nueva, fuente6)
+        finally:
+            await conn.close()
+    asyncio.run(sumar())
+    base.env["FALLAR_EN"] = "subcategorias_lectura"
+
+    async def cortado():
+        async with base.servicio._sesion() as db:
+            plan = await base.servicio.leer_plan(db)
+            c = await base.servicio._nueva(db, "carga 6", plan["huella"], [])
+        await base.servicio._anotar(c.id, estado="corriendo")
+        r = await aparte.correr("prueba", base.servicio.MODULO, base.servicio._entrada(c.id, False),
+                                env=base.servicio._env())
+        return c.id, r
+    corrida, r = asyncio.run(cortado())
+    assert r["codigo"] == 137
+    assert _informes(base) == antes                         # lo anterior quedó entero
+    assert base.q("SELECT estado FROM vip_resumen_corridas WHERE id = $1", corrida)[0]["estado"] == "corriendo"
+    # Al arrancar, la revisión la marca cortada y la relanza una vez.
+    assert asyncio.run(base.servicio.marcar_cortadas()) == 1
+    assert base.q("SELECT estado, cortes FROM vip_resumen_corridas WHERE id = $1", corrida)[0]["cortes"] == 1
+    # La relanza (una vez) y termina bien: marzo cambió, los meses de antes quedan como estaban.
+    base.env.clear()
+    assert _revisar(base) == "lista"
+    ultima = base.q("SELECT estado, cortes, meses FROM vip_resumen_corridas ORDER BY id DESC LIMIT 1")[0]
+    assert ultima["estado"] == "lista" and ultima["cortes"] == 1
+    assert json.loads(ultima["meses"])[0] == "2026-03"
+    despues = _informes(base)
+    assert despues["informe:2026-03"] != antes["informe:2026-03"]
+    assert despues["informe:2026-02"] == antes["informe:2026-02"]
+
+
+def test_dos_cortes_seguidos_del_servidor_quedan_fallo(base):
+    async def cortadas_dos_veces():
+        async with base.servicio._sesion() as db:
+            plan = await base.servicio.leer_plan(db)
+            c = await base.servicio._nueva(db, "carga", plan["huella"], [], cortes=1)
+        await base.servicio._anotar(c.id, estado="corriendo")
+        await base.servicio.marcar_cortadas()
+        return c.id
+    corrida = asyncio.run(cortadas_dos_veces())
+    assert base.q("SELECT cortes FROM vip_resumen_corridas WHERE id = $1", corrida)[0]["cortes"] == 2
+    assert _revisar(base) == "fallo"
+    assert "dos veces" in base.q("SELECT error FROM vip_resumen_corridas WHERE id = $1", corrida)[0]["error"]
+    assert not _informes(base)
+
+
+def test_si_pasa_su_tope_de_memoria_lo_corta_el_vigilante_y_no_se_reintenta(base):
+    base.ajustes.VIP_RESUMENES_TOPE_MB = 35   # numpy y asyncpg solos ya pasan esto
+    assert _revisar(base) == "fallo"
+    corridas = base.q("SELECT estado, codigo, error FROM vip_resumen_corridas")
+    assert len(corridas) == 1 and corridas[0]["codigo"] == 99 and corridas[0]["error"].startswith("memoria")
+    # Queda «falló» hasta que cambien los datos o alguien apriete «Rearmar».
+    assert _revisar(base) == "fallo" and len(base.q("SELECT id FROM vip_resumen_corridas")) == 1
+    assert asyncio.run(_estado(base))["estado"] == "fallo"
+
+
+def test_un_error_se_reintenta_una_vez_y_si_cambiaron_los_datos_se_vuelve_a_revisar(base, monkeypatch):
+    from app.core import aparte
+
+    llamadas = []
+    respuestas = [{"ok": False, "codigo": 98, "resultado": None, "segundos": 1},
+                  {"ok": False, "codigo": 1, "resultado": None, "segundos": 1},
+                  {"ok": False, "codigo": 1, "resultado": None, "segundos": 1}]
+
+    async def correr(nombre, modulo, entrada=None, tope_s=1800, env=None):
+        llamadas.append(entrada)
+        return respuestas.pop(0)
+    monkeypatch.setattr(aparte, "correr", correr)
+    assert _revisar(base) == "fallo"
+    corridas = base.q("SELECT estado, intento, codigo, error FROM vip_resumen_corridas ORDER BY id")
+    assert [(c["estado"], c["intento"], c["codigo"]) for c in corridas] == [
+        ("cortada", 1, 98), ("fallo", 1, 1), ("fallo", 2, 1)]
+    assert "se reintenta" in corridas[1]["error"] and len(llamadas) == 3
+
+
+def test_con_la_base_casi_llena_no_se_guarda_nada(base):
+    base.ajustes.BASE_TOPE_MB = 1
+    assert _revisar(base) == "fallo"
+    c = base.q("SELECT codigo, error FROM vip_resumen_corridas")[0]
+    assert c["codigo"] == 97 and "casi llena" in c["error"]
+    assert not _informes(base)

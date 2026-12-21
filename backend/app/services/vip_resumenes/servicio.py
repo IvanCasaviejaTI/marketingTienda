@@ -1,0 +1,379 @@
+"""La etapa 2 de Clientes VIP del lado de la API: cuándo se arman los resúmenes, el estado y «Rearmar».
+
+- Después de cada carga (`despues_de_una_carga`, una tarea de fondo de /terminar): agenda la revisión y vuelve
+  enseguida, así el pedido termina apenas termina la compactación.
+- La revisión (`revisar`) arma el plan con la base (barato: no lee los datos del detalle). Si hay meses
+  pendientes, lanza el trabajo aparte (`pedir`): devuelve memoria, espera si la API está alta, espera su turno
+  (nunca junto con los precios, las campañas o el chequeo diario) y corre `python -m app.jobs.vip_resumenes`.
+- Cada hora (`run_resumenes_vip_loop`, desde app/main.py) se revisa otra vez: retoma lo pendiente, lo que cortó
+  un reinicio, un cambio de reglas o de versión y una carga que terminó mientras la API se reiniciaba.
+- Qué pasa cuando algo falla: error (código 1), un reintento a los 60 s; memoria (99, o lo mató el sistema),
+  tiempo (más de 30 minutos) o la base casi llena (97): «falló», sin reintento, hasta que cambien los datos o
+  alguien apriete «Rearmar»; cambiaron los datos mientras leía (98): se revisa otra vez sin contar el intento;
+  un deploy a la mitad: la revisión al arrancar la marca «cortada» y la relanza una vez (si se corta dos veces
+  con los mismos datos, «falló»).
+Lo anterior queda siempre entero: el trabajo escribe todo en una sola transacción.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import date
+
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core import aparte, memoria
+from app.models.clientes_vip import VipResumenCorrida
+from app.services.clientes_vip_reglas import EXCLUIDOS, nombre_mes
+from app.services.vip_resumenes import plan as pl
+from app.services.vip_resumenes import reglas
+
+logger = logging.getLogger(__name__)
+
+NOMBRE = "los resúmenes de Clientes VIP"
+MODULO = "app.jobs.vip_resumenes"
+TOPE_S = 1800                 # 30 minutos
+ESPERA_ARRANQUE_S = 180       # la primera revisión, a los 3 minutos de arrancar
+CADA_S = 3600                 # y después, cada hora
+ESPERA_REINTENTO_S = 60
+API_ALTA_MB = 600             # si la API está más arriba, se espera a que baje
+ESPERA_API_S = 30
+ESPERA_API_MAX_S = 600
+CORTES_MAXIMOS = 2
+
+# Lo que le llega al proceso por el entorno (además del de la API): menos arenas de malloc y un solo hilo para
+# numpy. La base va por el entorno, nunca por la entrada ni por la salida.
+ENV = {"MALLOC_ARENA_MAX": "2", "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
+
+_tareas: set[asyncio.Task] = set()
+_estado: dict = {"corriendo": False, "otra_vez": False}
+
+
+def _settings():
+    from app.core.config import settings  # noqa: PLC0415
+
+    return settings
+
+
+def _sesion():
+    from app.core.database import AsyncSessionLocal  # noqa: PLC0415
+
+    return AsyncSessionLocal()
+
+
+def _abs(d: date) -> int:
+    return d.year * 12 + d.month - 1
+
+
+# ---------------------------------------------------------------------------
+# El plan, con la base
+# ---------------------------------------------------------------------------
+
+async def leer_plan(db: AsyncSession, forzar: bool = False) -> dict:
+    """El plan, con lo que hay hoy en la base. No lee los datos del detalle: tres consultas chicas."""
+    cargas = pl.cargas_de((await db.execute(text("SELECT id, meses, estado FROM vip_cargas"))).all())
+    indice = {(int(c), str(n)): (int(p), int(m)) for c, n, p, m in (await db.execute(text(
+        "SELECT carga_id, nombre, count(*), max(id) FROM vip_detalle GROUP BY carga_id, nombre"))).all()}
+    guardadas = {_abs(m): h for m, h in (await db.execute(text(
+        "SELECT mes, huella FROM vip_resumen WHERE bloque = 'informe'"))).all()}
+    return pl.armar_plan(cargas, indice, guardadas, EXCLUIDOS, forzar)
+
+
+async def _ultima(db: AsyncSession) -> VipResumenCorrida | None:
+    return await db.scalar(select(VipResumenCorrida).order_by(VipResumenCorrida.id.desc()).limit(1))
+
+
+async def _nueva(db: AsyncSession, motivo: str, huella: str | None, meses: list[str], intento: int = 1,
+                 cortes: int = 0, pedido_por: int | None = None) -> VipResumenCorrida:
+    c = VipResumenCorrida(motivo=motivo[:80], huella=huella, meses=meses, intento=intento, cortes=cortes,
+                          pedido_por_id=pedido_por, estado="pendiente")
+    db.add(c)
+    await db.commit()
+    await db.refresh(c)
+    return c
+
+
+async def _anotar(corrida_id: int, **campos) -> None:
+    async with _sesion() as db:
+        c = await db.get(VipResumenCorrida, corrida_id)
+        if c is None:
+            return
+        for k, v in campos.items():
+            if k == "error" and v:
+                v = str(v)[:400]
+            setattr(c, k, v)
+        await db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Lanzar el trabajo
+# ---------------------------------------------------------------------------
+
+def _entrada(corrida_id: int, forzar: bool) -> dict:
+    s = _settings()
+    return {"corrida": corrida_id, "forzar": forzar, "tope_mb": int(getattr(s, "VIP_RESUMENES_TOPE_MB", 250)),
+            "base_tope_mb": int(getattr(s, "BASE_TOPE_MB", 400)), "excluidos": sorted(EXCLUIDOS)}
+
+
+def _env() -> dict[str, str]:
+    url = _settings().DATABASE_URL
+    return {**ENV, "DATABASE_URL": url, "PYTHONIOENCODING": "utf-8"}
+
+
+async def pedir(corrida_id: int, forzar: bool = False) -> str:
+    """Corre el trabajo para la corrida `corrida_id` (ya anotada como «pendiente»). Devuelve cómo terminó:
+    «lista», «al_dia», «reintentar» (error, primer intento), «otra_vez» (cambiaron los datos), «fallo» o
+    «pendiente» (la API sigue alta: queda para la revisión de cada hora)."""
+    await memoria.devolver()
+    esperado = 0
+    while True:
+        mb = memoria.memoria_mb()
+        if mb is None or mb <= API_ALTA_MB:
+            break
+        if esperado >= ESPERA_API_MAX_S:
+            await _anotar(corrida_id, error=f"la API estaba en {mb:.0f} MB: queda para la próxima revisión")
+            logger.warning("vip_resumenes: la API sigue en %.0f MB: la corrida %d queda pendiente", mb, corrida_id)
+            return "pendiente"
+        await asyncio.sleep(ESPERA_API_S)
+        esperado += ESPERA_API_S
+        await memoria.devolver()
+    async with aparte.turno(NOMBRE):
+        await _anotar(corrida_id, estado="corriendo", empezo_at=_ahora())
+        r = await aparte.correr(NOMBRE, MODULO, _entrada(corrida_id, forzar), tope_s=TOPE_S, env=_env())
+    codigo, resultado = r["codigo"], r["resultado"] or {}
+    pico = resultado.get("pico_mb")
+    if r["ok"]:
+        estado = resultado.get("resultado") or "lista"
+        await _anotar(corrida_id, codigo=0, segundos=float(r["segundos"]),
+                      **({"pico_mb": float(pico)} if pico is not None else {}))
+        if estado == "lista":
+            # Cada corrida reescribe los cortes, el catálogo y los informes que rearmó: se devuelve ese lugar.
+            from app.services.espacio import compactar_en_segundo_plano  # noqa: PLC0415
+
+            tarea = asyncio.get_running_loop().create_task(compactar_en_segundo_plano(["vip_resumen"]))
+            _tareas.add(tarea)
+            tarea.add_done_callback(_tareas.discard)
+        return estado
+    if codigo == 98:
+        await _anotar(corrida_id, estado="cortada", codigo=98, termino_at=_ahora(),
+                      error="cambiaron los datos mientras se leían: se vuelve a revisar")
+        return "otra_vez"
+    if codigo in (99, -9, 137) or (codigo is not None and codigo < 0):
+        error = "memoria: el trabajo pasó su tope de memoria y se cortó (la API siguió)"
+    elif codigo is None:
+        error = f"tiempo: pasó de {TOPE_S // 60} minutos y se cortó"
+    elif codigo == 97:
+        error = "la base está casi llena: no se guardó nada (BASE_TOPE_MB)"
+    else:
+        error = f"el trabajo terminó con error (código {codigo})"
+    if codigo not in (97, 99, None) and not (codigo is not None and codigo < 0):
+        c = await _leer(corrida_id)
+        if c is not None and c.intento < 2:
+            await _anotar(corrida_id, estado="fallo", codigo=codigo, termino_at=_ahora(), error=error + ": se reintenta")
+            return "reintentar"
+    await _anotar(corrida_id, estado="fallo", codigo=codigo, termino_at=_ahora(), error=error)
+    logger.error("vip_resumenes: la corrida %d falló: %s", corrida_id, error)
+    return "fallo"
+
+
+async def _leer(corrida_id: int) -> VipResumenCorrida | None:
+    async with _sesion() as db:
+        return await db.get(VipResumenCorrida, corrida_id)
+
+
+def _ahora():
+    from datetime import datetime, timezone  # noqa: PLC0415
+
+    return datetime.now(timezone.utc)
+
+
+# ---------------------------------------------------------------------------
+# La revisión
+# ---------------------------------------------------------------------------
+
+async def revisar(motivo: str, forzar: bool = False, corrida_id: int | None = None,
+                  dormir=asyncio.sleep) -> str:
+    """Mira si hay meses por armar y, si hay, corre el trabajo. Si ya hay una revisión andando en este proceso,
+    la anota para «otra vez al terminar» y vuelve. Devuelve cómo quedó."""
+    if _estado["corriendo"]:
+        _estado["otra_vez"] = True
+        if corrida_id is not None:  # un «Rearmar» mientras corre otra: queda pendiente para la vuelta siguiente
+            _estado["forzar"] = (_estado.get("forzar") or []) + [corrida_id]
+        return "en_cola"
+    _estado["corriendo"] = True
+    try:
+        resultado = await _revisar_una_vez(motivo, forzar, corrida_id, dormir)
+        while _estado["otra_vez"]:
+            _estado["otra_vez"] = False
+            pendientes = _estado.pop("forzar", None) or []
+            if pendientes:
+                resultado = await _revisar_una_vez("rearmar a mano", True, pendientes[-1], dormir)
+            else:
+                resultado = await _revisar_una_vez("otra vez al terminar", False, None, dormir)
+        return resultado
+    finally:
+        _estado["corriendo"] = False
+
+
+async def _revisar_una_vez(motivo: str, forzar: bool, corrida_id: int | None, dormir) -> str:
+    vueltas = 0
+    intento = 1
+    while True:
+        vueltas += 1
+        async with _sesion() as db:
+            plan = await leer_plan(db, forzar)
+            if plan.get("borrar") and (plan["vacio"] or not plan["objetivo"]):
+                await db.execute(text("DELETE FROM vip_resumen WHERE bloque = 'informe' AND mes = ANY(:meses)"),
+                                 {"meses": [date(a // 12, a % 12 + 1, 1) for a in plan["borrar"]]})
+                await db.commit()
+            if plan["vacio"] or not plan["objetivo"]:
+                if corrida_id is not None:
+                    await _anotar(corrida_id, estado="al_dia", termino_at=_ahora(), codigo=0)
+                return "al_dia"
+            meses = [pl.mes_txt(a) for a in plan["objetivo"]]
+            if corrida_id is None:
+                ultima = await db.scalar(select(VipResumenCorrida).where(VipResumenCorrida.huella == plan["huella"])
+                                         .order_by(VipResumenCorrida.id.desc()).limit(1))
+                if ultima is not None and ultima.estado == "fallo" and intento == 1:
+                    return "fallo"  # hasta que cambien los datos o alguien apriete «Rearmar»
+                if ultima is not None and ultima.estado in ("pendiente", "corriendo"):
+                    corrida_id = ultima.id
+                else:
+                    cortes = ultima.cortes if ultima is not None and ultima.estado == "cortada" else 0
+                    if cortes >= CORTES_MAXIMOS:
+                        await _anotar(ultima.id, estado="fallo", termino_at=_ahora(),
+                                      error="se cortó dos veces con el servidor: no se vuelve a lanzar solo")
+                        return "fallo"
+                    corrida_id = (await _nueva(db, motivo, plan["huella"], meses, intento, cortes)).id
+            else:
+                await _anotar(corrida_id, huella=plan["huella"], meses=meses, intento=intento)
+        logger.info("vip_resumenes: %s: %d meses a armar (corrida %d)", motivo, len(meses), corrida_id)
+        r = await pedir(corrida_id, forzar)
+        if r == "otra_vez" and vueltas < 4:
+            corrida_id = None
+            continue
+        if r == "reintentar":
+            await dormir(ESPERA_REINTENTO_S)
+            intento = 2
+            corrida_id = (await _nueva_sin_sesion(motivo, plan["huella"], meses, intento)).id
+            continue
+        return r
+
+
+async def _nueva_sin_sesion(motivo, huella, meses, intento):
+    async with _sesion() as db:
+        return await _nueva(db, motivo, huella, meses, intento)
+
+
+async def despues_de_una_carga(motivo: str) -> None:
+    """La tarea de fondo de /terminar: agenda la revisión y vuelve. Tiene que ser async (en un hilo no hay loop
+    para agendar). Guarda la referencia de la tarea, así no se la lleva el recolector."""
+    if not getattr(_settings(), "VIP_RESUMENES_AUTO", True):
+        return
+    tarea = asyncio.get_running_loop().create_task(_revisar_sin_romper(motivo))
+    _tareas.add(tarea)
+    tarea.add_done_callback(_tareas.discard)
+
+
+async def _revisar_sin_romper(motivo: str, **kw) -> None:
+    try:
+        await revisar(motivo, **kw)
+    except Exception as exc:  # noqa: BLE001  (armar los resúmenes nunca rompe nada de la API)
+        logger.error("vip_resumenes: la revisión (%s) no terminó: %s", motivo, exc)
+
+
+async def marcar_cortadas() -> int:
+    """Al arrancar: lo que quedó «corriendo» o «pendiente» es de un proceso que ya no existe. «corriendo» cuenta
+    un corte (la relanza la revisión una vez); «pendiente» solo se vuelve a pedir."""
+    async with _sesion() as db:
+        r = await db.execute(text(
+            "UPDATE vip_resumen_corridas SET estado = 'cortada', termino_at = now(), "
+            "cortes = cortes + CASE WHEN estado = 'corriendo' THEN 1 ELSE 0 END, "
+            "error = CASE WHEN estado = 'corriendo' THEN 'se cortó: el servidor se reinició' ELSE error END "
+            "WHERE estado IN ('corriendo', 'pendiente')"))
+        await db.commit()
+        return r.rowcount or 0
+
+
+async def rearmar(db: AsyncSession, usuario_id: int | None) -> VipResumenCorrida | None:
+    """«Rearmar los bloques»: arma todos los meses otra vez. None si ya hay una corrida pendiente o corriendo."""
+    ultima = await _ultima(db)
+    if ultima is not None and ultima.estado in ("pendiente", "corriendo"):
+        return None
+    c = await _nueva(db, "rearmar a mano", None, [], 1, 0, usuario_id)
+    tarea = asyncio.get_running_loop().create_task(_revisar_sin_romper("rearmar a mano", forzar=True,
+                                                                       corrida_id=c.id))
+    _tareas.add(tarea)
+    tarea.add_done_callback(_tareas.discard)
+    return c
+
+
+async def run_resumenes_vip_loop() -> None:
+    """Arranca con la API (después de migrar). A los 3 minutos, marca lo que cortó el reinicio y revisa; después,
+    cada hora."""
+    await asyncio.sleep(ESPERA_ARRANQUE_S)
+    try:
+        n = await marcar_cortadas()
+        if n:
+            logger.info("vip_resumenes: %d corridas quedaron cortadas por el reinicio", n)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("vip_resumenes: no se pudieron marcar las cortadas: %s", exc)
+    motivo = "arranque"
+    while True:
+        await _revisar_sin_romper(motivo)
+        motivo = "revisión"
+        await asyncio.sleep(CADA_S)
+
+
+# ---------------------------------------------------------------------------
+# El estado, para la pantalla
+# ---------------------------------------------------------------------------
+
+def _iso(x):
+    return x.isoformat() if x is not None else None
+
+
+def fila_corrida(c: VipResumenCorrida | None) -> dict | None:
+    if c is None:
+        return None
+    return {"id": c.id, "estado": c.estado, "motivo": c.motivo, "intento": c.intento, "pedida": _iso(c.pedida_at),
+            "empezo": _iso(c.empezo_at), "termino": _iso(c.termino_at),
+            "segundos": round(c.segundos) if c.segundos is not None else None,
+            "pico_mb": round(c.pico_mb) if c.pico_mb is not None else None, "error": c.error}
+
+
+async def estado(db: AsyncSession) -> dict:
+    """Qué meses están listos, cuáles se están armando y cómo terminó la última corrida. No tiene datos."""
+    plan = await leer_plan(db)
+    guardadas = {_abs(m): h for m, h in (await db.execute(text(
+        "SELECT mes, huella FROM vip_resumen WHERE bloque = 'informe'"))).all()}
+    huellas = plan.get("huellas", {})
+    listos = [m for m in plan.get("meses", []) if guardadas.get(m) == huellas.get(m)]
+    desactualizados = [m for m in plan.get("meses", []) if m in guardadas and guardadas[m] != huellas.get(m)]
+    pendientes = [m for m in plan.get("meses", []) if m not in guardadas]
+    ultima = await _ultima(db)
+    if ultima is not None and ultima.estado == "corriendo":
+        est = "armandose"
+    elif ultima is not None and ultima.estado == "pendiente":
+        otro = aparte.ocupado()
+        est = "esperando_turno" if otro and otro != NOMBRE else "armandose" if otro == NOMBRE else "pendiente"
+    elif ultima is not None and ultima.estado == "fallo" and (desactualizados or pendientes):
+        est = "fallo"
+    elif desactualizados or pendientes:
+        est = "pendiente"
+    else:
+        est = "al_dia"
+    faltan = sorted(set(desactualizados) | set(pendientes))
+    aviso = None
+    if est in ("armandose", "esperando_turno", "pendiente") and faltan:
+        aviso = (f"{nombre_mes(date(faltan[-1] // 12, faltan[-1] % 12 + 1, 1)).capitalize()} se está armando: "
+                 "unos minutos." if len(faltan) == 1 else f"Se están armando {len(faltan)} meses: unos minutos.")
+    elif est == "fallo":
+        aviso = "No se pudieron armar los productos y las subcategorías. Ya quedó anotado; también se puede apretar Rearmar."
+    return {"estado": est, "version": reglas.VERSION,
+            "listos": [pl.mes_txt(m) for m in listos], "desactualizados": [pl.mes_txt(m) for m in desactualizados],
+            "pendientes": [pl.mes_txt(m) for m in pendientes],
+            "sin_detalle": [pl.mes_txt(m) for m in plan.get("sin_detalle", [])],
+            "corrida": fila_corrida(ultima), "aviso": aviso,
+            "meses_con_informe": reglas.MESES_CON_INFORME}

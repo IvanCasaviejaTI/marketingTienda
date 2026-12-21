@@ -1,0 +1,1468 @@
+"""Las cuentas de la etapa 2 de Clientes VIP: del detalle (vip_detalle) a los informes de cada mes, los cortes
+para bajar a artículo, el catálogo y el diccionario. Lo corre solo el trabajo aparte (numpy).
+
+Va en fases que sueltan su memoria antes de la siguiente, con tipos chicos y de a una parte por vez:
+0. vip_cliente_mes: la venta y las compras de cada cliente en cada mes (la de las tarjetas de la etapa 1) y el
+   estado de cada cliente en cada mes a rearmar, con la `perfil()` de la etapa 1.
+1. cliente_mes_categoria: venta, compras y clientes por mes y categoría (la cascada y el LMDI), el tipo de
+   cliente, los meses en que cada cliente compró cada categoría (en bits), las dejadas y las descubiertas.
+2. cliente_subcategoria: los meses en que cada cliente compró cada subcategoría, en bits y en bloques de 64
+   subcategorías: clientes por subcategoría, la alerta temprana y las dejadas por subcategoría. De las cargas
+   de un solo mes, también la venta de cada cliente (la subcategoría «exacta»).
+3. productos y producto_mes: el catálogo de cada carga y la venta de cada artículo en cada mes (matrices
+   artículo × mes): subcategorías «estimadas», los 15 y 15, nuevos y dejados, la alerta por artículo y los cortes.
+
+Las reglas comunes (qué carga manda, «mismos clientes», venta por día, redondeo y cierre) están en el diseño
+y, resumidas, en el docstring de app/services/vip_resumenes/__init__.py. Todo es agregado: no sale ningún id
+de cliente.
+"""
+from __future__ import annotations
+
+import calendar
+import gc
+import gzip
+import json
+import os
+import time
+from dataclasses import dataclass, field
+from datetime import date
+
+import numpy as np
+
+from app.services.clientes_vip_reglas import MESES_ES, clave, lmdi, perfil
+from app.services.vip_resumenes import lector, reglas
+from app.services.vip_resumenes.plan import CMC, CS, PM, PRODUCTOS, mes_txt
+
+SIN_SUB = "SIN SUBCATEGORIA"
+MP_NOMBRE = ["Marca propia", "Otras marcas", "Sin dato"]
+_MP_COD = {"marca propia": 0, "otras marcas": 1}
+FORMATO_CORTE = 1
+NIVEL_GZIP = 6
+
+# Por si una carga no tiene la parte 0 (la de la cabecera): la cabecera que arma hoy el navegador.
+CABECERAS = {
+    CMC: ["id_cliente", "mes", "categoria", "venta", "unidades", "tickets"],
+    CS: ["id_cliente", "categoria", "subcategoria", "meses", "venta", "unidades"],
+    PM: ["sku", "mes", "venta", "unidades", "tickets"],
+    PRODUCTOS: ["sku", "producto", "categoria", "subcategoria", "marca", "marca_propia"],
+}
+
+
+class CambiaronLosDatos(Exception):
+    """Una parte que estaba en el plan ya no está (otra carga tapó la que se leía): código 98."""
+
+
+# ---------------------------------------------------------------------------
+# Utilidades
+# ---------------------------------------------------------------------------
+
+def gz(datos: bytes) -> bytes:
+    return gzip.compress(datos, compresslevel=NIVEL_GZIP, mtime=0)
+
+
+def _numpy_a_python(x):
+    if hasattr(x, "item"):
+        return x.item()
+    raise TypeError(f"no se puede pasar a JSON: {type(x).__name__}")
+
+
+def a_json(x) -> bytes:
+    return json.dumps(x, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
+                      default=_numpy_a_python).encode("utf-8")
+
+
+def dias(a: int) -> int:
+    return calendar.monthrange(a // 12, a % 12 + 1)[1]
+
+
+def fecha(a: int) -> date:
+    return date(a // 12, a % 12 + 1, 1)
+
+
+def nombre_mes(a: int) -> str:
+    return f"{MESES_ES[a % 12]} {a // 12}"
+
+
+def entero(x) -> int | None:
+    return None if x is None else int(round(float(x)))
+
+
+def pct(x: float | None, base: float | None, decimales: int = 1) -> float | None:
+    if x is None or not base:
+        return None
+    return round(100 * float(x) / float(base), decimales)
+
+
+def variacion_pct(ahora: float | None, antes: float | None) -> float | None:
+    if ahora is None or antes is None or antes <= 0:
+        return None
+    return round(100 * (float(ahora) / float(antes) - 1), 1)
+
+
+def popcount(x: np.ndarray) -> np.ndarray:
+    if hasattr(np, "bitwise_count"):
+        return np.bitwise_count(x)
+    tabla = np.array([bin(i).count("1") for i in range(256)], np.uint8)
+    return tabla[x.view(np.uint8)].reshape(*x.shape, x.itemsize).sum(-1)
+
+
+def bits(desde: int, hasta: int, M: int) -> int:
+    """Máscara con los meses desde..hasta (índices desde la base), recortada a 0..M-1."""
+    desde, hasta = max(desde, 0), min(hasta, M - 1)
+    return 0 if hasta < desde else ((1 << (hasta + 1)) - 1) ^ ((1 << desde) - 1)
+
+
+def _mp(texto: str) -> int:
+    return _MP_COD.get((texto or "").strip().lower(), 2)
+
+
+def quizas_fallar(donde: str) -> None:
+    """Para probar un corte a la mitad (como un reinicio del servidor): FALLAR_EN=<fase> mata el proceso."""
+    if os.environ.get("FALLAR_EN") == donde:
+        os._exit(137)
+
+
+class Medidor:
+    """CPU y memoria de cada fase (para el registro y la medición de la sección 11)."""
+
+    def __init__(self, rss=None):
+        self.rss = rss or (lambda: None)
+        self.t0, self.c0 = time.perf_counter(), time.process_time()
+        self.ultimo = self.c0
+        self.fases: list[dict] = []
+
+    def fase(self, nombre: str) -> None:
+        c = time.process_time()
+        r = self.rss()
+        self.fases.append({"fase": nombre, "cpu_s": round(c - self.ultimo, 2),
+                           "rss_mb": None if r is None else round(r, 1)})
+        self.ultimo = c
+
+    def cpu(self) -> float:
+        return round(time.process_time() - self.c0, 2)
+
+    def segundos(self) -> float:
+        return round(time.perf_counter() - self.t0, 2)
+
+
+@dataclass
+class Nombres:
+    """Las categorías y subcategorías por clave, con cada nombre crudo y las cargas en que vino."""
+    cat_idx: dict[str, int] = field(default_factory=dict)
+    cat_clave: list[str] = field(default_factory=list)
+    cat_crudos: list[dict[str, set]] = field(default_factory=list)
+    sub_idx: dict[tuple[str, str], int] = field(default_factory=dict)
+    sub_cat: list[int] = field(default_factory=list)
+    sub_clave: list[str] = field(default_factory=list)
+    sub_crudos: list[dict[str, set]] = field(default_factory=list)
+
+    def categoria(self, crudo: str, carga: int | None = None) -> int:
+        k = clave(crudo) or "SIN CATEGORIA"
+        i = self.cat_idx.get(k)
+        if i is None:
+            i = self.cat_idx[k] = len(self.cat_clave)
+            self.cat_clave.append(k)
+            self.cat_crudos.append({})
+        if carga is not None:
+            self.cat_crudos[i].setdefault(crudo, set()).add(carga)
+        return i
+
+    def subcategoria(self, cat_crudo: str, sub_crudo: str, carga: int | None = None) -> int:
+        c = self.categoria(cat_crudo, carga)
+        sk = clave(sub_crudo[:120]) or SIN_SUB
+        par = (self.cat_clave[c], sk)
+        i = self.sub_idx.get(par)
+        if i is None:
+            i = self.sub_idx[par] = len(self.sub_clave)
+            self.sub_cat.append(c)
+            self.sub_clave.append(sk)
+            self.sub_crudos.append({})
+        if carga is not None:
+            self.sub_crudos[i].setdefault(sub_crudo.strip() or "Sin subcategoría", set()).add(carga)
+        return i
+
+    @staticmethod
+    def elegir(crudos: dict[str, set], elegibles: set | None) -> str:
+        """El nombre de la carga más nueva entre `elegibles` (si ninguna, la más nueva de todas)."""
+        if not crudos:
+            return ""
+        def mejor(cargas):
+            return max(cargas) if cargas else -1
+        con = {n: {c for c in cs if elegibles is None or c in elegibles} for n, cs in crudos.items()}
+        if any(con.values()):
+            return max(con, key=lambda n: (mejor(con[n]), n))
+        return max(crudos, key=lambda n: (mejor(crudos[n]), n))
+
+
+@dataclass
+class Datos:
+    """Lo que dejan las fases para armar los informes."""
+    plan: dict
+    B0: int
+    M: int
+    nombres: Nombres = field(default_factory=Nombres)
+    avisos_lectura: dict = field(default_factory=lambda: {"meses_raros": 0, "filas_sin_cliente": 0})
+
+
+# ---------------------------------------------------------------------------
+# Leer las partes de una tabla de una carga
+# ---------------------------------------------------------------------------
+
+async def _partes(fuente, carga: int, nombre: str):
+    """(parte, crudo, cabecera) de cada parte, en orden. La cabecera sale de la parte 0."""
+    cab = None
+    for id_parte, parte, _filas in await fuente.partes(carga, nombre):
+        datos = await fuente.datos(id_parte)
+        if datos is None:
+            raise CambiaronLosDatos(f"la parte {parte} de {nombre} de la carga {carga} ya no está")
+        crudo = lector.descomprimir(datos)
+        del datos
+        if parte == 0:
+            cab = lector.cabecera(crudo)
+        yield parte, crudo, (cab or CABECERAS[nombre])
+
+
+def _tabla_de_meses(d_mes: dict[bytes, int], carga: int, fuente: dict[int, int], B0: int) -> np.ndarray:
+    """Código de mes (del diccionario de la tabla) → índice desde la base, o 255 si ese mes no es de esta carga
+    (lo manda otra) o no es un mes."""
+    t = np.full(max(len(d_mes), 1), 255, np.uint8)
+    for texto, k in d_mes.items():
+        if lector.es_mes(texto):
+            a = lector.mes_abs(texto)
+            if fuente.get(a) == carga:
+                t[k] = a - B0
+    return t
+
+
+# ---------------------------------------------------------------------------
+# 0. vip_cliente_mes y el estado de cada cliente
+# ---------------------------------------------------------------------------
+
+async def fase_cliente_mes(d: Datos, fuente, excluidos) -> dict:
+    p = d.plan
+    desde, hasta = p["rangos"][CMC]
+    B0, M = d.B0, d.M
+    por_mes = {}
+    todos = []
+    for a in range(desde, hasta + 1):
+        ids, venta, tickets = await fuente.cliente_mes(fecha(a))
+        por_mes[a] = (np.asarray(ids, np.int64), np.asarray(venta, np.int64), np.asarray(tickets, np.int64))
+        todos.append(por_mes[a][0])
+    ids = np.unique(np.concatenate(todos)) if todos else np.zeros(0, np.int64)
+    del todos
+    NC = len(ids)
+    vcm = np.zeros((NC, M), np.int64)
+    tcm = np.zeros((NC, M), np.int32)
+    pres = np.zeros((NC, M), bool)
+    for a, (i, v, t) in por_mes.items():
+        k = np.searchsorted(ids, i)
+        vcm[k, a - B0] = v
+        tcm[k, a - B0] = np.minimum(t, 2**31 - 1)
+        pres[k, a - B0] = True
+    del por_mes
+    excl = np.isin(ids, np.asarray(sorted(int(x) for x in excluidos), np.int64)) if excluidos else np.zeros(NC, bool)
+    return {"ids": ids, "vcm": vcm, "tcm": tcm, "pres": pres, "excl": excl}
+
+
+def estados_del_mes(T: int, B0: int, vcm, tcm, pres, primer_mes: int) -> np.ndarray:
+    """El estado de cada cliente en T (índice de reglas.ESTADOS), con la `perfil()` de la etapa 1 y lo mismo que
+    usa `recalcular()`: su historial de vip_cliente_mes de T−14 a T, `ultimo` = T y el primer mes de la tabla.
+    Sin filas en esa ventana: «Sin datos»."""
+    lo = max(T - 14 - B0, 0)
+    hi = T - B0
+    fechas = [fecha(B0 + j) for j in range(lo, hi + 1)]
+    ultimo, primero = fecha(T), fecha(primer_mes)
+    cod = {s: i for i, s in enumerate(reglas.ESTADOS)}
+    sin = cod[reglas.SIN_DATOS]
+    v_l = vcm[:, lo:hi + 1].tolist()
+    t_l = tcm[:, lo:hi + 1].tolist()
+    p_l = pres[:, lo:hi + 1].tolist()
+    salida = np.full(len(v_l), sin, np.uint8)
+    for c, (vs, ts, ps) in enumerate(zip(v_l, t_l, p_l)):
+        if not any(ps):
+            continue
+        hist = {f: (v, t) for f, v, t, x in zip(fechas, vs, ts, ps) if x}
+        salida[c] = cod[perfil(hist, ultimo, primero)["segmento"]]
+    return salida
+
+
+# ---------------------------------------------------------------------------
+# 1. cliente_mes_categoria
+# ---------------------------------------------------------------------------
+
+async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor) -> dict:
+    p = d.plan
+    B0, M = d.B0, d.M
+    fte = p["fuente"][CMC]
+    usadas = p["usadas"][CMC]
+    metas = {c: await fuente.partes(c, CMC) for c in usadas}
+    n = sum(f for c in usadas for _i, _p, f in metas[c])
+    cli_raw = np.empty(n, np.int32)
+    mes = np.empty(n, np.uint8)
+    cat = np.empty(n, np.uint16)
+    venta = np.empty(n, np.int32)
+    tk = np.empty(n, np.uint16)
+    d_cli: dict[bytes, int] = {}
+    d_mes: dict[bytes, int] = {}
+    d_cat: dict[bytes, int] = {}
+    crudo_a_cat: list[int] = []
+    i = 0
+    pedidas = {"id_cliente": "texto", "mes": "texto", "categoria": "texto", "venta": "entero", "tickets": "entero"}
+    for carga in usadas:
+        async for _parte, crudo, cab in _partes(fuente, carga, CMC):
+            cols = lector.leer_parte(crudo, _parte == 0, cab, pedidas,
+                                     {"id_cliente": d_cli, "mes": d_mes, "categoria": d_cat})
+            del crudo
+            for texto, k in list(d_cat.items())[len(crudo_a_cat):]:
+                crudo_a_cat.append(d.nombres.categoria(texto.decode("utf-8", "replace")))
+            tabla = _tabla_de_meses(d_mes, carga, fte, B0)
+            m = tabla[cols["mes"]]
+            ok = m != 255
+            raros = [k for t, k in d_mes.items() if not lector.es_mes(t)]
+            if raros:
+                d.avisos_lectura["meses_raros"] += int(np.isin(cols["mes"], raros).sum())
+            k = int(ok.sum())
+            if i + k > len(cli_raw):  # más filas que las anotadas en vip_detalle.filas
+                extra = i + k - len(cli_raw)
+                cli_raw, mes, cat, venta, tk = (np.concatenate([x, np.empty(extra, x.dtype)])
+                                                for x in (cli_raw, mes, cat, venta, tk))
+            cli_raw[i:i + k] = cols["id_cliente"][ok]
+            mes[i:i + k] = m[ok]
+            crudo_cat = np.asarray(crudo_a_cat, np.int32)
+            cat[i:i + k] = crudo_cat[cols["categoria"][ok]]
+            usados_cat = np.unique(cols["categoria"][ok]).tolist()
+            inv = {x: t for t, x in d_cat.items()}
+            for kc in usados_cat:
+                d.nombres.categoria(inv[kc].decode("utf-8", "replace"), carga)
+            venta[i:i + k] = np.clip(cols["venta"][ok], -2**31, 2**31 - 1)
+            tk[i:i + k] = np.clip(cols["tickets"][ok], 0, 65535)
+            i += k
+            del cols, m, ok
+            quizas_fallar("categorias_lectura")
+    cli_raw, mes, cat, venta, tk = cli_raw[:i], mes[:i], cat[:i], venta[:i], tk[:i]
+
+    # Los clientes del detalle, a los de vip_cliente_mes (por número). Los que no están ahí se suman al final.
+    ids = cm["ids"]
+    raw_ids = np.array([_id(t) for t in d_cli], np.int64)
+    pos = np.searchsorted(ids, raw_ids)
+    pos_ok = (pos < len(ids)) & (ids[np.minimum(pos, max(len(ids) - 1, 0))] == raw_ids) if len(ids) else np.zeros(len(raw_ids), bool)
+    nuevos = np.unique(raw_ids[~pos_ok])
+    if len(nuevos):
+        cm["ids"] = ids = np.concatenate([ids, nuevos])
+        extra = len(nuevos)
+        cm["vcm"] = np.vstack([cm["vcm"], np.zeros((extra, M), np.int64)])
+        cm["tcm"] = np.vstack([cm["tcm"], np.zeros((extra, M), np.int32)])
+        cm["pres"] = np.vstack([cm["pres"], np.zeros((extra, M), bool)])
+        cm["excl"] = np.concatenate([cm["excl"], np.zeros(extra, bool)])
+    orden = np.argsort(ids, kind="stable")
+    raw_a_cli = orden[np.searchsorted(ids[orden], raw_ids)].astype(np.int32)
+    cli = raw_a_cli[cli_raw] if len(cli_raw) else np.zeros(0, np.int32)
+    del cli_raw
+    NC = len(ids)
+    K = len(d.nombres.cat_clave)
+    panel = ~cm["excl"]
+    med.fase("1a cliente_mes_categoria leída")
+
+    grupos = [reglas.grupo_de(k) for k in d.nombres.cat_clave]
+    G = len(reglas.GRUPOS)
+    grupo_cat = np.array([reglas.GRUPOS.index(g) if g in reglas.GRUPOS else G for g in grupos], np.int64)
+    uno = np.zeros((max(K, 1), G + 1))
+    uno[np.arange(K), grupo_cat] = 1.0
+    tipo_bits = np.uint32 if M <= 32 else np.uint64
+    hay = np.zeros(M, bool)
+    for a in fte:
+        hay[a - B0] = True
+    V = np.zeros((M, K))
+    KK = np.zeros((M, K))
+    N = np.zeros((M, K))
+    Bm = np.zeros(NC * K, tipo_bits)
+    Gm = np.zeros((M, NC, G + 1), np.float32)
+    otras: list[int] = []
+    k_otras = d.nombres.cat_idx.get("OTRAS")
+    for m in range(M):
+        if not hay[m]:
+            continue
+        ix = np.flatnonzero(mes == m)
+        llave = cli[ix].astype(np.int64) * K + cat[ix]
+        vc = np.bincount(llave, weights=venta[ix], minlength=NC * K).reshape(NC, K)
+        tc = np.bincount(llave, weights=tk[ix], minlength=NC * K).reshape(NC, K)
+        V[m] = vc[panel].sum(0)
+        KK[m] = tc[panel].sum(0)
+        pos_v = vc > 0
+        N[m] = pos_v[panel].sum(0)
+        Bm[pos_v.ravel()] |= tipo_bits(1 << m)
+        Gm[m] = vc @ uno
+        if k_otras is not None and V[m, k_otras] != 0:
+            otras.append(B0 + m)
+        del ix, llave, vc, tc, pos_v
+    # El tipo de cliente en cada mes: 12 meses de venta por grupo (los que estén cargados).
+    tipo = np.full((NC, M), reglas.TIPOS.index(reglas.SIN_COMPRAS), np.uint8)
+    meses_tipo = np.zeros(M, np.int64)
+    for T in range(M):
+        lo = max(T - 11, 0)
+        meses_tipo[T] = int(hay[lo:T + 1].sum())
+        g = np.maximum(Gm[lo:T + 1].sum(0, dtype=np.float64), 0.0)
+        total = g.sum(1)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            parte = g[:, :G] / total[:, None]
+        mejor = parte.argmax(1) if G else np.zeros(NC, np.int64)
+        tipo[:, T] = np.where(total <= 0, reglas.TIPOS.index(reglas.SIN_COMPRAS),
+                              np.where(np.nan_to_num(parte[np.arange(NC), mejor]) >= reglas.UMBRAL_TIPO, mejor,
+                                       reglas.TIPOS.index(reglas.MIXTO)))
+    del Gm
+    gc.collect()
+    med.fase("1b totales por categoría, bits y tipo de cliente")
+
+    # Las dejadas y las descubiertas de cada mes a rearmar (por categoría), y la base de la alerta.
+    celdas = Bm.reshape(NC, K)
+    dd: dict[int, dict] = {}
+    base_alerta: dict[int, int] = {}
+    activos: dict[int, np.ndarray] = {}
+    for a in p["objetivo"]:
+        T = a - B0
+        # Los clientes con alguna compra de T−23 a T (con los de vip_cliente_mes, el panel del informe de T): así
+        # el informe de un mes no depende de cuántos meses leyó la corrida.
+        activos[a] = ((celdas & tipo_bits(bits(T - 23, T, M))) != 0).any(1)
+        base_alerta[a] = int(((celdas & tipo_bits(bits(T - 11, T, M))) != 0).any(1)[panel].sum()) \
+            if hay[max(T - 11, 0):T + 1].all() and T >= 11 else None
+        dd[a] = {"dejadas": None, "descubiertas": None}
+        falta_dej = [B0 + m for m in range(T - 11, T + 1) if m < 0 or not hay[m]]
+        falta_desc = [B0 + m for m in range(T - 12, T + 1) if m < 0 or not hay[m]]
+        if falta_dej:
+            dd[a]["dejadas"] = {"falta": falta_dej}
+        else:
+            es = (((celdas & tipo_bits(bits(T - 11, T - 3, M))) != 0) & ((celdas & tipo_bits(bits(T - 2, T, M))) == 0)
+                  & panel[:, None])
+            sel = np.flatnonzero((mes >= T - 11) & (mes <= T - 3))
+            w = es.ravel()[cli[sel].astype(np.int64) * K + cat[sel]]
+            plata = np.bincount(cat[sel], weights=venta[sel] * w, minlength=K) * 3 / 9
+            dd[a]["dejadas"] = {"es": es, "plata": plata}
+        if falta_desc:
+            dd[a]["descubiertas"] = {"falta": falta_desc}
+        else:
+            es = (((celdas & tipo_bits(1 << T)) != 0) & ((celdas & tipo_bits(bits(T - 12, T - 1, M))) == 0)
+                  & panel[:, None])
+            sel = np.flatnonzero(mes == T)
+            w = es.ravel()[cli[sel].astype(np.int64) * K + cat[sel]]
+            plata = np.bincount(cat[sel], weights=venta[sel] * w, minlength=K) * 3
+            dd[a]["descubiertas"] = {"es": es, "plata": plata}
+    del cli, mes, cat, venta, tk, Bm, celdas
+    gc.collect()
+    med.fase("1c dejadas y descubiertas")
+    quizas_fallar("categorias_calculo")
+    return {"d_cli": d_cli, "raw_a_cli": raw_a_cli, "NC": NC, "K": K, "V": V, "KK": KK, "N": N, "hay": hay,
+            "tipo": tipo, "meses_tipo": meses_tipo, "grupos": grupos, "dd": dd, "base_alerta": base_alerta,
+            "otras": otras, "activos": activos}
+
+
+def _id(t: bytes) -> int:
+    try:
+        return int(t)
+    except ValueError:
+        return -1
+
+
+# ---------------------------------------------------------------------------
+# 2. cliente_subcategoria
+# ---------------------------------------------------------------------------
+
+BLOQUE_SUB = 64
+
+
+async def fase_subcategorias(d: Datos, fuente, cm: dict, ca: dict, med: Medidor) -> dict:
+    p = d.plan
+    B0, M = d.B0, d.M
+    fte = p["fuente"][CS]
+    NC = ca["NC"]
+    d_cli, raw_a_cli = ca["d_cli"], list(ca["raw_a_cli"].tolist())
+    por_numero = {int(x): k for k, x in enumerate(cm["ids"].tolist())}
+    panel = ~cm["excl"]
+    tipo_bits = np.uint32 if M <= 32 else np.uint64
+    d_cat: dict[bytes, int] = {}
+    d_sub: dict[bytes, int] = {}
+    bloques: list[np.ndarray] = []
+    cache_meses: dict = {}
+    raros = [0]
+    hay = np.zeros(M, bool)
+    for a in fte:
+        hay[a - B0] = True
+    # La venta de las cargas de un solo mes (la subcategoría «exacta»): mes → (venta, clientes con venta > 0).
+    exacta: dict[int, tuple[dict[int, float], dict[int, int]]] = {}
+    for carga in p["usadas"][CS]:
+        meses_carga = p["cargas"][carga]["meses"]
+        de_un_mes = len(meses_carga) == 1
+        mascara = sum(1 << (a - B0) for a, c in fte.items() if c == carga)
+        pedidas = {"id_cliente": "texto", "categoria": "texto", "subcategoria": "texto", "meses": "meses"}
+        if de_un_mes:
+            pedidas["venta"] = "entero"
+        acum_v: dict[int, float] = {}
+        acum_n: dict[int, int] = {}
+        async for parte, crudo, cab in _partes(fuente, carga, CS):
+            cols = lector.leer_parte(crudo, parte == 0, cab, pedidas,
+                                     {"id_cliente": d_cli, "categoria": d_cat, "subcategoria": d_sub},
+                                     base_mes=B0, cache_meses=cache_meses, raros=raros)
+            del crudo
+            # Los clientes nuevos en el diccionario: a su número en vip_cliente_mes (si no está, la fila no cuenta).
+            for texto, k in list(d_cli.items())[len(raw_a_cli):]:
+                raw_a_cli.append(por_numero.get(_id(texto), -1))
+            tabla_cli = np.asarray(raw_a_cli, np.int64)
+            c = tabla_cli[cols["id_cliente"]]
+            ok = c >= 0
+            d.avisos_lectura["filas_sin_cliente"] += int((~ok).sum())
+            # (categoría, subcategoría) a su código, con los nombres por clave.
+            par = cols["categoria"].astype(np.int64) * 1_000_000 + cols["subcategoria"]
+            u, inv = np.unique(par, return_inverse=True)
+            inv_cat = {v: k for k, v in d_cat.items()}
+            inv_sub = {v: k for k, v in d_sub.items()}
+            tabla = np.empty(len(u), np.int64)
+            for j, x in enumerate(u.tolist()):
+                tabla[j] = d.nombres.subcategoria(inv_cat[x // 1_000_000].decode("utf-8", "replace"),
+                                                  inv_sub[x % 1_000_000].decode("utf-8", "replace"), carga)
+            s_cod = tabla[inv.ravel()]
+            b = (cols["meses"] & np.uint64(mascara)).astype(tipo_bits)
+            sel = ok & (b != 0)
+            S_ahora = len(d.nombres.sub_clave)
+            while len(bloques) * BLOQUE_SUB < S_ahora:
+                bloques.append(np.zeros((NC, BLOQUE_SUB), tipo_bits))
+            cs_, ss_, bs_ = c[sel], s_cod[sel], b[sel]
+            nb = ss_ // BLOQUE_SUB
+            for blq in np.unique(nb).tolist():
+                f = nb == blq
+                np.bitwise_or.at(bloques[blq].ravel(), cs_[f] * BLOQUE_SUB + ss_[f] % BLOQUE_SUB, bs_[f])
+            if de_un_mes and mascara:
+                en_panel = sel & panel[np.maximum(c, 0)]
+                v = cols["venta"][en_panel].astype(np.float64)
+                ss = s_cod[en_panel]
+                sumas = np.bincount(ss, weights=v, minlength=S_ahora)
+                positivos = np.bincount(ss, weights=(v > 0), minlength=S_ahora)
+                for s_ in np.flatnonzero(sumas != 0).tolist():
+                    acum_v[s_] = acum_v.get(s_, 0.0) + float(sumas[s_])
+                for s_ in np.flatnonzero(positivos).tolist():
+                    acum_n[s_] = acum_n.get(s_, 0) + int(positivos[s_])
+            del cols, par, u, inv, s_cod, b, c, ok, sel, cs_, ss_, bs_, nb
+            quizas_fallar("subcategorias_lectura")
+        if de_un_mes and mascara:
+            exacta[lector.mes_abs(meses_carga[0])] = (acum_v, acum_n)
+    d.avisos_lectura["meses_raros"] += raros[0]
+    S = len(d.nombres.sub_clave)
+    med.fase("2a cliente_subcategoria leída (bits por cliente y subcategoría)")
+
+    compradores = np.zeros((M, S), np.int32)
+    objetivo = [a - B0 for a in p["objetivo"]]
+    por_T = {T: {"regulares": np.zeros(S, np.int32), "habituales": np.zeros(S, np.int32),
+                 "clientes_3m": np.zeros(S, np.int32), "dejadas": np.zeros(S, np.int32),
+                 "descubiertas": np.zeros(S, np.int32)} for T in objetivo}
+    for blq, X in enumerate(bloques):
+        s0, s1 = blq * BLOQUE_SUB, min((blq + 1) * BLOQUE_SUB, S)
+        ancho = s1 - s0
+        Xp = X[panel, :ancho]
+        for m in range(M):
+            if hay[m]:
+                compradores[m, s0:s1] = ((Xp >> tipo_bits(m)) & tipo_bits(1)).sum(0)
+        for T in objetivo:
+            r = por_T[T]
+            r["clientes_3m"][s0:s1] = ((Xp & tipo_bits(bits(T - 2, T, M))) != 0).sum(0)
+            if T >= 11:
+                r["regulares"][s0:s1] = (popcount(Xp & tipo_bits(bits(T - 11, T, M))) >= reglas.MESES_REGULAR).sum(0)
+                r["dejadas"][s0:s1] = (((Xp & tipo_bits(bits(T - 11, T - 3, M))) != 0)
+                                       & ((Xp & tipo_bits(bits(T - 2, T, M))) == 0)).sum(0)
+            if T >= 12:
+                r["habituales"][s0:s1] = ((popcount(Xp & tipo_bits(bits(T - 12, T - 1, M))) >= reglas.MESES_REGULAR)
+                                          & ((Xp & tipo_bits(1 << T)) == 0)).sum(0)
+                r["descubiertas"][s0:s1] = (((Xp & tipo_bits(1 << T)) != 0)
+                                            & ((Xp & tipo_bits(bits(T - 12, T - 1, M))) == 0)).sum(0)
+        del Xp
+    del bloques
+    gc.collect()
+    med.fase("2b clientes por subcategoría, alerta y dejadas")
+    return {"compradores": compradores, "por_T": por_T, "hay": hay, "exacta": exacta}
+
+
+# ---------------------------------------------------------------------------
+# 3. productos y producto_mes
+# ---------------------------------------------------------------------------
+
+async def fase_articulos(d: Datos, fuente, med: Medidor) -> dict:
+    import csv  # noqa: PLC0415
+    import io  # noqa: PLC0415
+
+    p = d.plan
+    B0, M = d.B0, d.M
+    d_sku: dict[bytes, int] = {}
+    nombre: list[str] = []
+    marca: list[str] = []
+    sub_de: dict[int, list[int]] = {}   # carga → sub de cada sku (−1 si no está en ese catálogo)
+    mp_de: dict[int, list[int]] = {}    # carga → marca propia de cada sku (−1 si no está)
+    for carga in sorted(p["usadas"][PRODUCTOS], reverse=True):  # de la más nueva a la más vieja: la nueva pone el nombre
+        subs, mps = sub_de.setdefault(carga, []), mp_de.setdefault(carga, [])
+        async for parte, crudo, cab in _partes(fuente, carga, PRODUCTOS):
+            texto = crudo.decode("utf-8", "replace")
+            del crudo
+            filas = csv.reader(io.StringIO(texto, newline=""), delimiter=";")
+            if parte == 0:
+                next(filas, None)
+            pos = {n: j for j, n in enumerate(cab)}
+            try:
+                js = [pos[x] for x in CABECERAS[PRODUCTOS]]
+            except KeyError:
+                js = list(range(6))
+            for fila in filas:
+                if len(fila) < len(cab):
+                    continue
+                sku, prod, cat, sub, mar, mp = (fila[j] for j in js)
+                kb = sku.encode("utf-8")
+                k = d_sku.get(kb)
+                if k is None:
+                    k = d_sku[kb] = len(nombre)
+                    nombre.append(prod)
+                    marca.append(mar)
+                s = d.nombres.subcategoria(cat, sub, carga)
+                while len(subs) <= k:
+                    subs.append(-1)
+                    mps.append(-1)
+                subs[k], mps[k] = s, _mp(mp)
+            del texto, filas
+    n_catalogo = len(nombre)
+    med.fase("3a catálogos de productos")
+
+    fte = p["fuente"][PM]
+    usadas = p["usadas"][PM]
+    metas = {c: await fuente.partes(c, PM) for c in usadas}
+    n = sum(f for c in usadas for _i, _p, f in metas[c])
+    p_sku = np.empty(n, np.int32)
+    p_mes = np.empty(n, np.uint8)
+    p_venta = np.empty(n, np.int64)
+    p_un = np.empty(n, np.float32)
+    p_tk = np.empty(n, np.int32)
+    d_mes: dict[bytes, int] = {}
+    i = 0
+    pedidas = {"sku": "texto", "mes": "texto", "venta": "entero", "unidades": "decimal", "tickets": "entero"}
+    for carga in usadas:
+        async for parte, crudo, cab in _partes(fuente, carga, PM):
+            cols = lector.leer_parte(crudo, parte == 0, cab, pedidas, {"sku": d_sku, "mes": d_mes})
+            del crudo
+            tabla = _tabla_de_meses(d_mes, carga, fte, B0)
+            m = tabla[cols["mes"]]
+            ok = m != 255
+            raros = [k for t, k in d_mes.items() if not lector.es_mes(t)]
+            if raros:
+                d.avisos_lectura["meses_raros"] += int(np.isin(cols["mes"], raros).sum())
+            k = int(ok.sum())
+            if i + k > len(p_sku):
+                extra = i + k - len(p_sku)
+                p_sku, p_mes, p_venta, p_un, p_tk = (np.concatenate([x, np.empty(extra, x.dtype)])
+                                                     for x in (p_sku, p_mes, p_venta, p_un, p_tk))
+            p_sku[i:i + k], p_mes[i:i + k] = cols["sku"][ok], m[ok]
+            p_venta[i:i + k] = cols["venta"][ok]
+            p_un[i:i + k] = cols["unidades"][ok]
+            p_tk[i:i + k] = np.clip(cols["tickets"][ok], 0, 2**31 - 1)
+            i += k
+            del cols, m, ok
+            quizas_fallar("articulos_lectura")
+    NS = len(d_sku)
+    skus = [b"" for _ in range(NS)]
+    for kb, k in d_sku.items():
+        skus[k] = kb
+    skus = [x.decode("utf-8", "replace") for x in skus]
+    del d_sku
+    while len(nombre) < NS:   # artículos que no están en ningún catálogo
+        nombre.append("")
+        marca.append("")
+    venta = np.zeros((NS, M), np.int64)
+    np.add.at(venta, (p_sku[:i], p_mes[:i]), p_venta[:i])
+    compras = np.zeros((NS, M), np.int32)
+    np.add.at(compras, (p_sku[:i], p_mes[:i]), p_tk[:i])
+    unid = np.zeros((NS, M), np.float32)
+    np.add.at(unid, (p_sku[:i], p_mes[:i]), p_un[:i])
+    del p_sku, p_mes, p_venta, p_un, p_tk
+    hay = np.zeros(M, bool)
+    for a in fte:
+        hay[a - B0] = True
+    sub_arr = {c: np.pad(np.asarray(v, np.int32), (0, NS - len(v)), constant_values=-1) for c, v in sub_de.items()}
+    mp_arr = {c: np.pad(np.asarray(v, np.int8), (0, NS - len(v)), constant_values=-1) for c, v in mp_de.items()}
+    del sub_de, mp_de
+    med.fase("3b producto_mes leída (venta por artículo y mes)")
+    return {"skus": skus, "nombre": nombre, "marca": marca, "venta": venta, "compras": compras, "unid": unid,
+            "hay": hay, "sub_arr": sub_arr, "mp_arr": mp_arr, "NS": NS, "n_catalogo": n_catalogo}
+
+
+def catalogo_del_mes(a: int, ar: dict, fte_pm: dict[int, int], cache: dict) -> np.ndarray:
+    """La subcategoría de cada artículo en el mes `a`: la del catálogo de la carga que manda en su producto_mes;
+    si no está ahí, la del catálogo más nuevo, dentro de los 24 meses hasta `a`, que lo tenga; si no, −1."""
+    candidatas = sorted({c for m, c in fte_pm.items() if a - reglas.VENTANA_MESES < m <= a and c in ar["sub_arr"]},
+                        reverse=True)
+    duena = fte_pm.get(a)
+    orden = ([duena] if duena in ar["sub_arr"] else []) + [c for c in candidatas if c != duena]
+    llave = tuple(orden)
+    if llave not in cache:
+        s = np.full(ar["NS"], -1, np.int32)
+        for c in orden:
+            falta = s < 0
+            s[falta] = ar["sub_arr"][c][falta]
+        cache[llave] = s
+    return cache[llave]
+
+
+def marca_propia_del_mes(a: int, ar: dict, fte_pm: dict[int, int], cache: dict) -> np.ndarray:
+    """La marca propia de cada artículo (0 propia, 1 otras, 2 sin dato): la de la carga más nueva, dentro de los
+    24 meses hasta `a`, que no diga «Sin dato» (la carga de noviembre 2026 dice «Sin dato» en todo)."""
+    candidatas = sorted({c for m, c in fte_pm.items() if a - reglas.VENTANA_MESES < m <= a and c in ar["mp_arr"]},
+                        reverse=True)
+    llave = ("mp", tuple(candidatas))
+    if llave not in cache:
+        x = np.full(ar["NS"], 2, np.int8)
+        listo = np.zeros(ar["NS"], bool)
+        for c in candidatas:
+            v = ar["mp_arr"][c]
+            toma = ~listo & (v >= 0) & (v != 2)
+            x[toma] = v[toma]
+            listo |= toma
+        cache[llave] = x
+    return cache[llave]
+
+
+# ---------------------------------------------------------------------------
+# Los informes
+# ---------------------------------------------------------------------------
+
+def _elegibles(p: dict, T: int) -> set[int]:
+    """Las cargas que mandan en algún mes de T−23 a T (para elegir los nombres del informe de T)."""
+    return {c for d in p["duenos"].values() for m, c in d.items() if T - reglas.VENTANA_MESES < m <= T}
+
+
+@dataclass
+class Contexto:
+    d: Datos
+    cm: dict
+    ca: dict
+    cs: dict
+    ar: dict
+    VT: dict[int, int]
+    dims: dict[int, dict[str, int]]
+    primer_mes: int
+    calculado: str
+    corrida: int
+    excluidos: int
+    cache_cat: dict = field(default_factory=dict)
+    estados: dict = field(default_factory=dict)
+    paneles: dict = field(default_factory=dict)
+
+
+def _hay_vt(cx: Contexto, a: int) -> bool:
+    return a in cx.VT
+
+
+class _C:
+    """Una categoría dentro de un informe, mientras se arma: al final pasa a su índice en la lista del informe."""
+    __slots__ = ("i",)
+
+    def __init__(self, i):
+        self.i = int(i)
+
+    def __eq__(self, otro):
+        return type(otro) is type(self) and otro.i == self.i
+
+    def __hash__(self):
+        return hash((type(self).__name__, self.i))
+
+
+class _S(_C):
+    """Una subcategoría dentro de un informe (ver _C)."""
+    __slots__ = ()
+
+
+def panel_del_mes(cx: Contexto, a: int) -> np.ndarray:
+    """Los clientes del panel del informe de `a`: los que tienen datos (en vip_cliente_mes o en el detalle) de
+    a−23 a `a`, menos los excluidos. Quien no compró en un mes cuenta 0 ese mes."""
+    if a not in cx.paneles:
+        T = a - cx.d.B0
+        lo = max(T - reglas.VENTANA_MESES + 1, 0)
+        cx.paneles[a] = (cx.cm["pres"][:, lo:T + 1].any(1) | cx.ca["activos"][a]) & ~cx.cm["excl"]
+    return cx.paneles[a]
+
+
+def _reindexar(inf: dict, nombres: Nombres, nombres_cat: list[str], nombres_sub: list[str]) -> None:
+    """Las categorías y subcategorías que usa el informe, ordenadas por clave, y cada marca a su índice: así el
+    informe de un mes es el mismo aunque la corrida haya leído más o menos meses."""
+    cats: set[int] = set()
+    subs: set[int] = set()
+
+    def juntar(x):
+        if isinstance(x, _S):
+            subs.add(x.i)
+        elif isinstance(x, _C):
+            cats.add(x.i)
+        elif isinstance(x, dict):
+            for v in x.values():
+                juntar(v)
+        elif isinstance(x, list):
+            for v in x:
+                juntar(v)
+    juntar(inf)
+    cats |= {nombres.sub_cat[s] for s in subs}
+    orden_cat = sorted(cats, key=lambda k: nombres.cat_clave[k])
+    nuevo_cat = {k: i for i, k in enumerate(orden_cat)}
+    orden_sub = sorted(subs, key=lambda s: (nombres.cat_clave[nombres.sub_cat[s]], nombres.sub_clave[s]))
+    nuevo_sub = {s: i for i, s in enumerate(orden_sub)}
+
+    def cambiar(x):
+        if isinstance(x, _S):
+            return nuevo_sub[x.i]
+        if isinstance(x, _C):
+            return nuevo_cat[x.i]
+        if isinstance(x, dict):
+            return {k: cambiar(v) for k, v in x.items()}
+        if isinstance(x, list):
+            return [cambiar(v) for v in x]
+        return x
+    for k in list(inf):
+        inf[k] = cambiar(inf[k])
+    inf["categorias"] = [[nombres.cat_clave[k], nombres_cat[k], reglas.grupo_de(nombres.cat_clave[k])]
+                         for k in orden_cat]
+    inf["subcategorias"] = [[nuevo_cat[nombres.sub_cat[s]], nombres.sub_clave[s], nombres_sub[s]] for s in orden_sub]
+
+
+def comparacion(cx: Contexto, a: int, c: int, sub_T: np.ndarray, sub_C: np.ndarray, mp_T: np.ndarray,
+                cat_de_sub: np.ndarray, nombre_de_mes: str) -> dict:
+    d, p, ca, cs, ar = cx.d, cx.d.plan, cx.ca, cx.cs, cx.ar
+    B0 = d.B0
+    T, C = a - B0, c - B0
+    if C < 0 or not ca["hay"][C] or not _hay_vt(cx, c):
+        primero = mes_txt(min(p["duenos"][CMC]))
+        return {"disponible": False, "mes": mes_txt(c),
+                "motivo": f"No hay datos de {nombre_mes(c)} (los datos con productos y subcategorías empiezan en "
+                          f"{nombre_mes(lector.mes_abs(primero))})."}
+    f = dias(a) / dias(c)
+    vt_tot, vc_tot = cx.VT[a], cx.VT[c]
+    base = round(f * vc_tot)
+    llegada = round(vt_tot)
+    delta = llegada - base
+    parte_ok = base > 0 and abs(delta) >= reglas.PARTE_MINIMA_DE_LA_VARIACION * base and delta != 0
+
+    def puntos(x):
+        return round(100 * x / base, 2) if base > 0 else None
+
+    def parte(x):
+        return round(100 * x / delta, 1) if parte_ok else None
+
+    V, KK, N = ca["V"], ca["KK"], ca["N"]
+    K = ca["K"]
+    filas_cat = []
+    aporte_cat = np.zeros(K, np.int64)
+    for k in range(K):
+        vt, vc = V[T, k], V[C, k]
+        if not (vt or vc or N[T, k] or N[C, k] or KK[T, k] or KK[C, k]):
+            continue
+        vc_aj = round(f * vc)
+        ap = round(vt) - vc_aj
+        aporte_cat[k] = ap
+        efectos = lmdi((N[T, k], KK[T, k], vt), (N[C, k], f * KK[C, k], f * vc))
+        ef = {x["factor"]: x["efecto"] for x in efectos["factores"]} if efectos else None
+        filas_cat.append([
+            _C(k), round(vt), round(vc), vc_aj, ap, puntos(ap), parte(ap), int(N[T, k]), int(N[C, k]),
+            int(round(KK[T, k])), round(f * KK[C, k]),
+            ef["clientes"] if ef else None, ef["compras_por_cliente"] if ef else None,
+            ef["gasto_por_compra"] if ef else None,
+            round(KK[T, k] / N[T, k], 2) if N[T, k] else None, round(f * KK[C, k] / N[C, k], 2) if N[C, k] else None,
+            round(vt / KK[T, k]) if KK[T, k] else None, round(vc / KK[C, k]) if KK[C, k] else None,
+        ])
+    filas_cat.sort(key=lambda x: (x[4], d.nombres.cat_clave[x[0].i]))
+    diferencia = int(llegada - base - aporte_cat.sum())
+
+    # Subcategorías: «exacta» (mismos clientes) si las dos cargas que mandan en cliente_subcategoria son de un mes;
+    # si no, «estimada» (la venta de producto_mes, de todos los VIP del archivo; los clientes, los del panel).
+    S = len(d.nombres.sub_clave)
+    dueno_cs = p["duenos"][CS]
+    ex_T, ex_C = cs["exacta"].get(a), cs["exacta"].get(c)
+    exacta = (ex_T is not None and ex_C is not None and dueno_cs.get(a) is not None and dueno_cs.get(c) is not None
+              and len(p["cargas"][dueno_cs[a]]["meses"]) == 1 and len(p["cargas"][dueno_cs[c]]["meses"]) == 1)
+    hay_pm = ar["hay"][T] and C >= 0 and ar["hay"][C]
+    hay_cs = cs["hay"][T] and cs["hay"][C]
+    subcats: dict
+    if exacta or hay_pm:
+        if exacta:
+            VS_T = np.zeros(S)
+            VS_C = np.zeros(S)
+            NS_T = np.zeros(S)
+            NS_C = np.zeros(S)
+            for s, v in ex_T[0].items():
+                VS_T[s] = v
+            for s, v in ex_C[0].items():
+                VS_C[s] = v
+            for s, v in ex_T[1].items():
+                NS_T[s] = v
+            for s, v in ex_C[1].items():
+                NS_C[s] = v
+            VSC_aj = np.round(f * VS_C)
+        else:
+            vT, vC = ar["venta"][:, T], ar["venta"][:, C]
+            okT, okC = sub_T >= 0, sub_C >= 0
+            VS_T = np.bincount(sub_T[okT], weights=vT[okT], minlength=S).astype(np.float64)
+            VS_C = np.bincount(sub_C[okC], weights=vC[okC], minlength=S).astype(np.float64)
+            # Lo de antes, llevado a los días de ahora artículo por artículo: así bajar a artículo suma exacto.
+            VSC_aj = np.bincount(sub_C[okC], weights=np.round(f * vC[okC]), minlength=S)
+            NS_T = cs["compradores"][T].astype(np.float64) if hay_cs else None
+            NS_C = cs["compradores"][C].astype(np.float64) if hay_cs else None
+        filas_sub = []
+        aporte_sub_por_cat = np.zeros(K + 1)
+        venta_sub_por_cat = np.zeros(K + 1)
+        comp_sub_por_cat = np.zeros(K + 1)
+        for s in range(S):
+            vt, vc_aj = VS_T[s], VSC_aj[s]
+            nt = NS_T[s] if NS_T is not None else None
+            nc = NS_C[s] if NS_C is not None else None
+            if not (vt or VS_C[s] or nt or nc):
+                continue
+            ap = int(round(vt) - vc_aj)
+            kcat = int(cat_de_sub[s])
+            aporte_sub_por_cat[kcat] += ap
+            venta_sub_por_cat[kcat] += round(vt)
+            comp_sub_por_cat[kcat] += vc_aj
+            ef = None
+            if nt is not None and nc is not None:
+                e = lmdi((nt, nt, vt), (nc, nc, f * VS_C[s]))
+                if e:
+                    x = {y["factor"]: y["efecto"] for y in e["factores"]}
+                    ef = (x["clientes"], x["gasto_por_compra"] + x["compras_por_cliente"])
+            filas_sub.append([_S(s), round(vt), int(vc_aj), ap, puntos(ap), parte(ap),
+                              None if nt is None else int(nt), None if nc is None else int(nc),
+                              ef[0] if ef else None, ef[1] if ef else None])
+        filas_sub.sort(key=lambda x: (x[3], d.nombres.sub_clave[x[0].i]))
+        sin_asignar = []
+        for k in range(K):
+            if not (V[T, k] or V[C, k]):
+                continue
+            sin_asignar.append([_C(k), int(round(V[T, k]) - venta_sub_por_cat[k]),
+                                int(round(f * V[C, k]) - comp_sub_por_cat[k]), int(aporte_cat[k] - aporte_sub_por_cat[k])])
+        subcats = {"disponible": True, "fuente": "exacta" if exacta else "estimada",
+                   "clientes": "mismos" if exacta else ("panel" if hay_cs else None),
+                   "columnas": ["sub", "venta", "venta_comp_por_dia", "aporte", "puntos", "parte", "clientes",
+                                "clientes_comp", "ef_clientes", "ef_venta_por_cliente"],
+                   "filas": filas_sub,
+                   "sin_asignar": {"columnas": ["cat", "venta", "venta_comp_por_dia", "aporte"], "filas": sin_asignar}}
+    else:
+        falta = c if not (C >= 0 and ar["hay"][C]) else a
+        subcats = {"disponible": False,
+                   "motivo": f"no disponible: {nombre_mes(falta)} se cargó sin código de artículo"}
+
+    # Artículos: los 15 que más sumaron y los 15 que más restaron, nuevos y dejados (todos los VIP del archivo).
+    if hay_pm:
+        vT = ar["venta"][:, T]
+        vC = ar["venta"][:, C]
+        vC_aj = np.round(f * vC).astype(np.int64)
+        ap = vT - vC_aj
+        mp_C = mp_T
+
+        def art(k, *extra):
+            s = int(sub_T[k]) if sub_T[k] >= 0 else int(sub_C[k])
+            return [ar["skus"][k], ar["nombre"][k], _C(cat_de_sub[s]) if s >= 0 else None, _S(s) if s >= 0 else None,
+                    ar["marca"][k], MP_NOMBRE[int(mp_C[k])], *extra]
+
+        def reclas(k):
+            return bool(sub_T[k] >= 0 and sub_C[k] >= 0 and sub_T[k] != sub_C[k])
+
+        def fila_art(k):
+            a_ = int(ap[k])
+            return art(k, int(vT[k]), int(vC[k]), int(vC_aj[k]), a_, puntos(a_), parte(a_), int(ar["compras"][k, T]),
+                       int(ar["compras"][k, C]), None, None, reclas(k))
+        skus_arr = np.asarray(ar["skus"], dtype=object)
+        movidos = np.flatnonzero(ap != 0)
+        orden = movidos[np.lexsort((skus_arr[movidos].astype(str), ap[movidos]))]
+        restan = [fila_art(k) for k in orden[:reglas.TOP_ARTICULOS].tolist() if ap[k] < 0]
+        orden_s = movidos[np.lexsort((skus_arr[movidos].astype(str), -ap[movidos]))]
+        suman = [fila_art(k) for k in orden_s[:reglas.TOP_ARTICULOS].tolist() if ap[k] > 0]
+        cobertura = pct(float(vT.sum()), cx.VT[a], 1)
+        articulos = {"disponible": True, "cobertura_pct": cobertura,
+                     "columnas": ["sku", "producto", "cat", "sub", "marca", "marca_propia", "venta", "venta_comp",
+                                  "venta_comp_por_dia", "aporte", "puntos", "parte", "compras", "compras_comp",
+                                  "clientes", "clientes_comp", "reclasificado"],
+                     "suman": suman, "restan": restan}
+        nuevos_ix = np.flatnonzero((vT > 0) & (vC <= 0))
+        dejados_ix = np.flatnonzero((vC > 0) & (vT <= 0))
+        nuevos_ix = nuevos_ix[np.lexsort((skus_arr[nuevos_ix].astype(str), -vT[nuevos_ix]))]
+        dejados_ix = dejados_ix[np.lexsort((skus_arr[dejados_ix].astype(str), -vC[dejados_ix]))]
+        meses_12 = list(range(T - 12, T))
+        hay_12 = all(m >= 0 and ar["hay"][m] for m in meses_12)
+        antes_12 = (ar["venta"][:, max(T - 12, 0):T] > 0).any(1) if hay_12 else None
+        nuevos = {"cantidad": int(len(nuevos_ix)), "venta": int(vT[nuevos_ix].sum()),
+                  "columnas": ["sku", "producto", "cat", "sub", "marca", "marca_propia", "venta", "compras", "clientes",
+                               "sin_venta_12m_antes"],
+                  "lista": [art(k, int(vT[k]), int(ar["compras"][k, T]), None,
+                                None if antes_12 is None else not bool(antes_12[k]))
+                            for k in nuevos_ix[:reglas.TOP_NUEVOS].tolist()]}
+        dejados = {"cantidad": int(len(dejados_ix)), "venta_comp": int(vC[dejados_ix].sum()),
+                   "venta_comp_por_dia": int(vC_aj[dejados_ix].sum()),
+                   "columnas": ["sku", "producto", "cat", "sub", "marca", "marca_propia", "venta_comp", "compras_comp",
+                                "clientes_comp"],
+                   "lista": [art(k, int(vC[k]), int(ar["compras"][k, C]), None)
+                             for k in dejados_ix[:reglas.TOP_NUEVOS].tolist()]}
+        cambios = posibles_cambios(nuevos["lista"], dejados["lista"])
+        reclasificados = int(((sub_T >= 0) & (sub_C >= 0) & (sub_T != sub_C) & ((vT != 0) | (vC != 0))).sum())
+    else:
+        motivo = {"disponible": False, "motivo": subcats.get("motivo") or "no disponible: falta el código de artículo"}
+        articulos = nuevos = dejados = motivo
+        cambios = []
+        reclasificados = None
+
+    # El tipo de cliente: los mismos clientes, agrupados por su tipo en T.
+    tipo = ca["tipo"]
+    panel = panel_del_mes(cx, a)
+    vcm = cx.cm["vcm"]
+    filas_tipo = []
+    for t, nombre_t in enumerate(reglas.TIPOS):
+        es = panel & (tipo[:, T] == t)
+        v_t, v_c = int(vcm[es, T].sum()), int(vcm[es, C].sum())
+        v_c_aj = round(f * v_c)
+        filas_tipo.append([nombre_t, int(es.sum()), v_t, v_c_aj, v_t - v_c_aj, variacion_pct(v_t, f * v_c),
+                           puntos(v_t - v_c_aj)])
+    migracion = np.zeros((len(reglas.TIPOS), len(reglas.TIPOS)), np.int64)
+    np.add.at(migracion, (tipo[panel, C], tipo[panel, T]), 1)
+    return {
+        "disponible": True, "mes": mes_txt(c), "dias": dias(c), "factor_dias": round(f, 4),
+        "total": {"venta": llegada, "venta_comp": round(vc_tot), "base": base, "variacion": delta,
+                  "variacion_pct": variacion_pct(vt_tot, f * vc_tot), "diferencia_con_el_total": diferencia,
+                  "parte_disponible": parte_ok},
+        "categorias": {"columnas": ["cat", "venta", "venta_comp", "venta_comp_por_dia", "aporte", "puntos", "parte",
+                                    "clientes", "clientes_comp", "compras", "compras_comp_por_dia", "ef_clientes",
+                                    "ef_compras_por_cliente", "ef_gasto_por_compra", "compras_por_cliente",
+                                    "compras_por_cliente_comp", "gasto_por_compra", "gasto_por_compra_comp"],
+                       "filas": filas_cat},
+        "subcategorias": subcats,
+        "articulos": articulos, "nuevos": nuevos, "dejados": dejados,
+        "posibles_cambios_de_codigo": cambios,
+        "reclasificados": reclasificados,
+        "tipos": {"columnas": ["tipo", "clientes", "venta", "venta_comp_por_dia", "aporte", "variacion_pct", "puntos"],
+                  "filas": filas_tipo, "migracion": migracion.tolist()},
+    }
+
+
+def posibles_cambios(nuevos: list, dejados: list) -> list[list[str]]:
+    """Pares (nuevo, dejado) de la misma subcategoría con nombres casi iguales: puede ser un cambio de código."""
+    try:
+        from rapidfuzz import fuzz  # noqa: PLC0415
+    except ImportError:  # pragma: no cover
+        return []
+    pares = []
+    for n in nuevos:
+        for d in dejados:
+            if n[3] is not None and n[3] == d[3] and n[1] and d[1] \
+                    and fuzz.token_sort_ratio(n[1], d[1]) >= reglas.PARECIDO_CODIGO:
+                pares.append([n[0], d[0]])
+    return pares
+
+
+def dejadas_descubiertas(cx: Contexto, a: int, nombre_cat, que: str) -> dict:
+    ca = cx.ca
+    x = ca["dd"][a][que]
+    if x is None or "falta" in x:
+        falta = (x or {}).get("falta") or []
+        return {"disponible": False, "motivo": "no disponible: falta " + ", ".join(nombre_mes(m) for m in falta[:3])
+                + (" y otros" if len(falta) > 3 else "") if falta else "no disponible"}
+    T = a - cx.d.B0
+    es, plata = x["es"], x["plata"]
+    tipo = ca["tipo"][:, T]
+    estado = cx.estados[a]
+    filas = []
+    clientes = es.sum(0)
+    for k in np.argsort(-clientes, kind="stable").tolist():
+        if not clientes[k]:
+            continue
+        col = es[:, k]
+        por_tipo = np.bincount(tipo[col], minlength=len(reglas.TIPOS)).tolist()
+        por_estado = np.bincount(estado[col], minlength=len(reglas.ESTADOS)).tolist()
+        filas.append([_C(k), int(clientes[k]), round(float(plata[k])), por_tipo, por_estado,
+                      reglas.accion_de(cx.d.nombres.cat_clave[k], nombre_cat(k))])
+    r = cx.cs["por_T"].get(T)
+    clave_sub = "dejadas" if que == "dejadas" else "descubiertas"
+    hay_cs = cx.cs["hay"]
+    ventana = range(T - 11, T + 1) if que == "dejadas" else range(T - 12, T + 1)
+    if r is not None and all(m >= 0 and hay_cs[m] for m in ventana):
+        v = r[clave_sub]
+        top = [s for s in np.argsort(-v, kind="stable").tolist()[:reglas.TOP_SUBCATEGORIAS_DEJADAS] if v[s]]
+        subs = {"disponible": True, "columnas": ["sub", "clientes"], "filas": [[_S(s), int(v[s])] for s in top]}
+    else:
+        subs = {"disponible": False, "motivo": "no disponible: faltan meses de subcategorías"}
+    if que == "dejadas":
+        regla = (f"Compraron la categoría entre {nombre_mes(a - 11)} y {nombre_mes(a - 3)} y no la compraron de "
+                 f"{nombre_mes(a - 2)} a {nombre_mes(a)}.")
+        columnas = ["cat", "clientes", "venta_trimestral", "por_tipo", "por_estado", "accion"]
+    else:
+        regla = (f"Compraron la categoría en {nombre_mes(a)} y no la habían comprado de {nombre_mes(a - 12)} a "
+                 f"{nombre_mes(a - 1)}.")
+        columnas = ["cat", "clientes", "venta_trimestral_estimada", "por_tipo", "por_estado", "accion"]
+    return {"disponible": True, "regla": regla, "columnas": columnas, "filas": filas, "subcategorias": subs}
+
+
+def alerta(cx: Contexto, a: int, sub_T, cat_de_sub) -> dict:
+    d, cs, ar = cx.d, cx.cs, cx.ar
+    T = a - d.B0
+    hay_cs = cs["hay"]
+    if T < 11 or not all(hay_cs[m] for m in range(T - 11, T + 1)):
+        falta = [d.B0 + m for m in range(T - 11, T + 1) if m < 0 or not hay_cs[m]]
+        return {"disponible": False, "motivo": "no disponible: hacen falta los 12 meses de subcategorías hasta este"
+                + (f" (falta {nombre_mes(falta[0])})" if falta else "")}
+    base = cx.ca["base_alerta"].get(a)
+    r = cs["por_T"][T]
+    comp = cs["compradores"]
+    desde = max(T - 23, 0)
+    hay_12 = T >= 12 and hay_cs[T - 12]
+    hay_hab = T >= 12 and all(hay_cs[m] for m in range(T - 12, T))
+    filas = []
+    for s in range(len(r["regulares"])):
+        reg = int(r["regulares"][s])
+        if not reg or not base:
+            continue
+        parte = reg / base
+        if parte < reglas.UMBRAL_ALERTA:
+            continue
+        ahora = int(comp[T, s])
+        antes = int(comp[T - 12, s]) if hay_12 else None
+        var = variacion_pct(ahora, antes)
+        serie = [int(comp[m, s]) if m >= 0 and hay_cs[m] else None for m in range(T - 23, T + 1)]
+        filas.append([_S(s), reg, round(parte, 4), ahora, antes, var, int(r["habituales"][s]) if hay_hab else None,
+                      bool(var is not None and var <= reglas.CAIDA_ALERTA), serie])
+    filas.sort(key=lambda x: (-x[2], d.nombres.cat_clave[d.nombres.sub_cat[x[0].i]], d.nombres.sub_clave[x[0].i]))
+    filas = filas[:reglas.TOP_ALERTA]
+    # Por artículo (parcial: compras, no clientes).
+    hay_pm = ar["hay"]
+    if all(m >= 0 and hay_pm[m] for m in range(T - 11, T + 1)):
+        meses_con = (ar["venta"][:, T - 11:T + 1] > 0).sum(1)
+        cand = np.flatnonzero(meses_con >= reglas.MESES_REGULAR)
+        skus_arr = np.asarray(ar["skus"], dtype=object)
+        cand = cand[np.lexsort((skus_arr[cand].astype(str), -ar["compras"][cand, T]))][:reglas.TOP_ALERTA]
+        arts = []
+        for k in cand.tolist():
+            s = int(sub_T[k])
+            ahora = int(ar["compras"][k, T])
+            antes = int(ar["compras"][k, T - 12]) if T >= 12 and hay_pm[T - 12] else None
+            arts.append([ar["skus"][k], ar["nombre"][k], _C(cat_de_sub[s]) if s >= 0 else None, _S(s) if s >= 0 else None,
+                         int(meses_con[k]), ahora, antes, variacion_pct(ahora, antes),
+                         [int(ar["compras"][k, m]) if m >= 0 and hay_pm[m] else None for m in range(T - 23, T + 1)]])
+        articulos = {"disponible": True, "medida": "compras",
+                     "columnas": ["sku", "producto", "cat", "sub", "meses_con_venta", "compras", "compras_anio_anterior",
+                                  "variacion_pct", "serie"], "filas": arts}
+    else:
+        articulos = {"disponible": False, "motivo": "no disponible: hacen falta los 12 meses con código de artículo"}
+    return {"disponible": True, "desde": mes_txt(d.B0 + desde), "serie_desde": mes_txt(a - 23), "base_clientes": base,
+            "subcategorias": {"columnas": ["sub", "regulares", "parte", "compradores", "compradores_anio_anterior",
+                                           "variacion_pct", "habituales_sin_compra", "alerta", "serie"],
+                              "filas": filas},
+            "articulos": articulos}
+
+
+def donde(cx: Contexto, a: int, cache_cat: dict, cat_de_sub) -> dict:
+    d, cs, ar = cx.d, cx.cs, cx.ar
+    B0 = d.B0
+    T = a - B0
+    if not ar["hay"][T]:
+        return {"disponible": False, "motivo": f"no disponible: {nombre_mes(a)} se cargó sin código de artículo"}
+    S = len(d.nombres.sub_clave)
+    K = len(d.nombres.cat_clave)
+    fte_pm = d.plan["fuente"][PM]
+
+    def venta_sub(m):
+        s = catalogo_del_mes(B0 + m, ar, fte_pm, cache_cat)
+        ok = s >= 0
+        return np.bincount(s[ok], weights=ar["venta"][ok, m], minlength=S)
+
+    def ventana(lo, hi):
+        if lo < 0 or not all(ar["hay"][m] for m in range(lo, hi + 1)):
+            return None
+        return sum(venta_sub(m) for m in range(lo, hi + 1))
+
+    vm = venta_sub(T)
+    v3, v3a = ventana(T - 2, T), ventana(T - 5, T - 3)
+    hay_cs = cs["hay"]
+    con_cs_3 = T >= 2 and all(hay_cs[m] for m in range(T - 2, T + 1))
+    dias3 = sum(dias(a - j) for j in range(3))
+    dias3a = sum(dias(a - j) for j in range(3, 6))
+    dim = {clave(v): x for v, x in cx.dims.get(a, {}).items()}
+    venta_cat = np.array([dim.get(d.nombres.cat_clave[k], cx.ca["V"][T, k] if k < cx.ca["K"] else 0) for k in range(K)],
+                         np.float64)
+    filas = []
+    for s in range(S):
+        if not (vm[s] or (v3 is not None and v3[s])):
+            continue
+        k = int(cat_de_sub[s])
+        contra = None
+        if v3 is not None and v3a is not None and v3a[s] > 0:
+            contra = round(100 * ((v3[s] / dias3) / (v3a[s] / dias3a) - 1), 1)
+        filas.append([_S(s), round(vm[s]), pct(vm[s], venta_cat[k]) if venta_cat[k] > 0 else None,
+                      int(cs["compradores"][T, s]) if hay_cs[T] else None,
+                      round(v3[s]) if v3 is not None else None,
+                      None,  # se completa abajo (clientes_3m)
+                      round(v3a[s]) if v3a is not None else None, contra])
+    r = cs["por_T"].get(T)
+    for f_ in filas:
+        f_[5] = int(r["clientes_3m"][f_[0].i]) if (r is not None and con_cs_3) else None
+    filas.sort(key=lambda x: (d.nombres.cat_clave[int(cat_de_sub[x[0].i])], -x[1], d.nombres.sub_clave[x[0].i]))
+    suma = np.bincount(np.asarray(cat_de_sub, np.int64), weights=vm, minlength=K)
+    categorias = [[_C(k), round(venta_cat[k]), round(venta_cat[k] - suma[k])] for k in range(K)
+                  if venta_cat[k] or suma[k]]
+    categorias.sort(key=lambda x: d.nombres.cat_clave[x[0].i])
+    motivo = None
+    if v3 is None or v3a is None:
+        motivo = "Sin los 3 meses enteros con código de artículo, la ventana no se suma (no se muestra una ventana a medias)."
+    return {"disponible": True, "ventanas": {"3m": v3 is not None, "3m_antes": v3a is not None},
+            "motivo_ventanas": motivo,
+            "categorias": {"columnas": ["cat", "venta_mes", "sin_subcategoria_mes"], "filas": categorias},
+            "columnas": ["sub", "venta_mes", "parte", "clientes_mes", "venta_3m", "clientes_3m", "venta_3m_antes",
+                         "contra_3m_antes"],
+            "filas": filas}
+
+
+def tipos_del_mes(cx: Contexto, a: int) -> dict:
+    T = a - cx.d.B0
+    tipo = cx.ca["tipo"][:, T]
+    panel = panel_del_mes(cx, a)
+    vT = cx.cm["vcm"][:, T]
+    estado = cx.estados[a]
+    total_cli = int(panel.sum())
+    VT = cx.VT.get(a) or 0
+    filas = []
+    for t, nombre_t in enumerate(reglas.TIPOS):
+        es = panel & (tipo == t)
+        v = int(vT[es].sum())
+        filas.append([nombre_t, int(es.sum()), pct(int(es.sum()), total_cli), v, pct(v, VT)])
+    nt, ne = len(reglas.TIPOS) - 1, len(reglas.ESTADOS)
+    cli = np.zeros((nt, ne), np.int64)
+    ven = np.zeros((nt, ne), np.int64)
+    sel = panel & (tipo < nt)
+    np.add.at(cli, (tipo[sel], estado[sel]), 1)
+    np.add.at(ven, (tipo[sel], estado[sel]), vT[sel])
+    return {"disponible": True, "meses_de_la_ventana": int(cx.ca["meses_tipo"][T]), "tipos": reglas.TIPOS,
+            "columnas": ["tipo", "clientes", "parte_de_los_clientes", "venta", "peso_en_la_venta"], "filas": filas,
+            "estados": reglas.ESTADOS, "por_estado": {"clientes": cli.tolist(), "venta": ven.tolist()}}
+
+
+def informe_del_mes(cx: Contexto, a: int) -> dict:
+    d, p, ca, ar = cx.d, cx.d.plan, cx.ca, cx.ar
+    B0 = d.B0
+    T = a - B0
+    elegibles = _elegibles(p, a)
+    K, S = len(d.nombres.cat_clave), len(d.nombres.sub_clave)
+    nombres_cat = [Nombres.elegir(d.nombres.cat_crudos[k], elegibles) or d.nombres.cat_clave[k] for k in range(K)]
+    nombres_sub = [Nombres.elegir(d.nombres.sub_crudos[s], elegibles) or d.nombres.sub_clave[s] for s in range(S)]
+    grupos = [reglas.grupo_de(k) for k in d.nombres.cat_clave]
+    cat_de_sub = np.asarray(d.nombres.sub_cat, np.int64)
+    fte_pm = p["fuente"][PM]
+    vacio = np.full(ar["NS"], -1, np.int32)
+    sub_T = catalogo_del_mes(a, ar, fte_pm, cx.cache_cat) if ar["hay"][T] else vacio
+    mp_T = marca_propia_del_mes(a, ar, fte_pm, cx.cache_cat)
+    comparaciones = {}
+    for nombre, c in (("mes_anterior", a - 1), ("anio_anterior", a - 12)):
+        C = c - B0
+        sub_C = catalogo_del_mes(c, ar, fte_pm, cx.cache_cat) if C >= 0 and ar["hay"][C] else vacio
+        comparaciones[nombre] = comparacion(cx, a, c, sub_T, sub_C, mp_T, cat_de_sub, nombre)
+
+    def nombre_cat(k):
+        return nombres_cat[k]
+
+    dejadas = dejadas_descubiertas(cx, a, nombre_cat, "dejadas")
+    descubiertas = dejadas_descubiertas(cx, a, nombre_cat, "descubiertas")
+    # La calidad de este mes.
+    juntadas = [sorted({n for n, cs_ in d.nombres.cat_crudos[k].items() if cs_ & elegibles})
+                for k in range(K)]
+    juntadas = [x for x in juntadas if len(x) > 1]
+    cobertura = pct(float(ar["venta"][:, T].sum()), cx.VT.get(a), 1) if ar["hay"][T] else None
+    sin_cat = (sub_T < 0) & (ar["venta"][:, T] != 0) if ar["hay"][T] else np.zeros(ar["NS"], bool)
+    dn = p["duenos"]
+    distintas = sorted(mes_txt(m) for m in {a, a - 1, a - 12}
+                       if m in dn[CMC] and len({dn[t].get(m) for t in (CMC, CS, PM) if dn[t].get(m) is not None}) > 1)
+    dim_total = sum(cx.dims.get(a, {}).values())
+    diferencia_dim = round(100 * (float(ca["V"][T].sum()) - dim_total) / dim_total, 2) if dim_total else None
+    # Los que entraron y salieron entre los dos años (para «puede haber cambiado la lista VIP»).
+    vcm, pres = cx.cm["vcm"], cx.cm["pres"]
+    entraron = salieron = None
+    if T >= 23:
+        compro_ahora = ((vcm[:, T - 11:T + 1] > 0) & pres[:, T - 11:T + 1]).any(1)
+        compro_antes = ((vcm[:, T - 23:T - 11] > 0) & pres[:, T - 23:T - 11]).any(1)
+        panel = panel_del_mes(cx, a)
+        entraron = int((compro_ahora & ~compro_antes & panel).sum())
+        salieron = int((~compro_ahora & compro_antes & panel).sum())
+    cortadas = [c for c in p.get("cortadas", []) if any(a - 23 <= lector.mes_abs(m) <= a
+                                                         for m in p["cargas"][c]["meses"])]
+    calidad = {
+        "cobertura_articulos_pct": cobertura,
+        "sin_catalogo": {"articulos": int(sin_cat.sum()), "venta": int(ar["venta"][sin_cat, T].sum()) if ar["hay"][T] else 0},
+        "reclasificados": {n: comparaciones[n].get("reclasificados") for n in comparaciones},
+        "categorias_juntadas": juntadas,
+        "otras_en": [mes_txt(m) for m in ca["otras"] if a - 23 <= m <= a],
+        "cargas_cortadas": cortadas, "tablas_de_distinta_carga": distintas,
+        "diferencia_con_dimension_pct": diferencia_dim,
+        "clientes_que_entraron": entraron, "clientes_que_salieron": salieron,
+    }
+    panel_n = int(panel_del_mes(cx, a).sum())
+    avisos = []
+    for nombre in ("anio_anterior", "mes_anterior"):
+        comp = comparaciones[nombre]
+        if comp.get("disponible") and comp["total"]["base"] > 0 and \
+                abs(comp["total"]["diferencia_con_el_total"]) > reglas.DIFERENCIA_MAXIMA * comp["total"]["base"]:
+            avisos.append(f"Contra {nombre_mes(lector.mes_abs(comp['mes']))}, las categorías del detalle no suman la venta "
+                          f"del mes: la diferencia es de $ {abs(comp['total']['diferencia_con_el_total']):,}".replace(",", ".")
+                          + " (barra «Diferencia con el total del mes»).")
+    if diferencia_dim is not None and abs(diferencia_dim) > 100 * reglas.DIFERENCIA_MAXIMA:
+        avisos.append(f"Las categorías del detalle difieren {abs(diferencia_dim):.1f}% de las del resumen del mes.".replace(".", ","))
+    if calidad["otras_en"]:
+        avisos.append("Hay meses con la categoría «Otras» (archivos de más de 63 categorías): cambia de contenido "
+                      "entre archivos.")
+    if cortadas:
+        avisos.append("Hay una carga cortada a la mitad en estos meses: lo que llegó a subir pisó la venta de esos meses.")
+    if entraron is not None and panel_n and max(entraron, salieron) > reglas.LISTA_DISTINTA * panel_n:
+        avisos.append("Puede haber cambiado la lista VIP: la comparación contra el año anterior mezcla listas "
+                      f"({entraron} clientes compraron solo en los últimos 12 meses y {salieron} solo en los 12 de antes).")
+    if juntadas:
+        avisos.append("Algunas categorías vinieron con el nombre escrito distinto y se juntaron: "
+                      + "; ".join(" = ".join(x) for x in juntadas[:4]) + ".")
+    fuentes = {t: {mes_txt(m): dn[t][m] for m in sorted({a, a - 1, a - 12}) if m in dn[t]} for t in (CMC, CS, PM)}
+    inf = {
+        "v": 1, "version": reglas.VERSION, "mes": mes_txt(a), "dias": dias(a), "huella": p["huellas"][a],
+        "calculado": cx.calculado, "corrida": cx.corrida,
+        "panel": {"regla": "Todos los clientes VIP de los datos cargados, con 0 en los meses en que no compraron, "
+                           "menos las cuentas excluidas.", "clientes": panel_n, "excluidos": cx.excluidos},
+        "fuentes": fuentes,
+        "reglas": reglas.reglas_para_la_pantalla([nombres_cat[k] for k in range(K) if grupos[k] == reglas.SIN_GRUPO
+                                                  and ca["V"][max(T - 11, 0):T + 1, k].any()] if K <= ca["K"] else []),
+        "categorias": [], "subcategorias": [],
+        "comparaciones": {n: {k: v for k, v in c.items() if k != "reclasificados"} for n, c in comparaciones.items()},
+        "tipos": tipos_del_mes(cx, a), "dejadas": dejadas, "descubiertas": descubiertas,
+        "alerta": alerta(cx, a, sub_T, cat_de_sub), "donde": donde(cx, a, cx.cache_cat, cat_de_sub),
+        "avisos": avisos, "calidad": calidad,
+    }
+    _reindexar(inf, d.nombres, nombres_cat, nombres_sub)
+    return inf
+
+
+# ---------------------------------------------------------------------------
+# Los cortes, el catálogo y el diccionario
+# ---------------------------------------------------------------------------
+
+def cortes_y_catalogo(cx: Contexto) -> tuple[dict[int, bytes], dict[str, bytes], bytes]:
+    d, p, ar = cx.d, cx.d.plan, cx.ar
+    B0 = d.B0
+    S, K = len(d.nombres.sub_clave), len(d.nombres.cat_clave)
+    fte_pm = p["fuente"][PM]
+    ultimo = p["ultimo"]
+    meses = [a for a in sorted(fte_pm) if a > ultimo - reglas.RETENCION_CORTES]
+    # Los códigos de artículo se numeran en cada corrida por (categoría, subcategoría, sku) del catálogo más nuevo:
+    # dentro de cada subcategoría quedan seguidos y las diferencias son chicas.
+    sub_nuevo = catalogo_del_mes(ultimo, ar, fte_pm, cx.cache_cat) if ar["NS"] else np.zeros(0, np.int32)
+    orden_sub = np.argsort(np.array([f"{d.nombres.cat_clave[d.nombres.sub_cat[s]]}\x00{d.nombres.sub_clave[s]}"
+                                     for s in range(S)], dtype=object), kind="stable") if S else np.zeros(0, np.int64)
+    rango_sub = np.empty(S + 1, np.int64)
+    rango_sub[orden_sub] = np.arange(S)
+    rango_sub[S] = S
+    pos = np.where(sub_nuevo >= 0, sub_nuevo, S)
+    skus_arr = np.asarray(ar["skus"], dtype=object).astype(str)
+    orden = np.lexsort((skus_arr, rango_sub[pos])) if ar["NS"] else np.zeros(0, np.int64)
+    codigo = np.empty(ar["NS"], np.int64)
+    codigo[orden] = np.arange(ar["NS"])
+    cortes = {}
+    en_categoria: dict[int, set[int]] = {}
+    for a in meses:
+        m = a - B0
+        sub_m = catalogo_del_mes(a, ar, fte_pm, cx.cache_cat)
+        ix = np.flatnonzero((ar["venta"][:, m] != 0) | (ar["compras"][:, m] != 0))
+        ranura = np.where(sub_m[ix] >= 0, sub_m[ix], S).astype(np.int64)
+        cod = codigo[ix]
+        o = np.lexsort((cod, ranura))
+        ix, ranura, cod = ix[o], ranura[o], cod[o]
+        comienzos = np.searchsorted(ranura, np.arange(S + 2)).astype(np.int32)
+        delta = np.diff(cod, prepend=0)
+        primeros = comienzos[:-1][comienzos[:-1] < len(cod)]
+        delta[primeros] = cod[primeros]
+        cuerpo = b"".join([
+            np.array([FORMATO_CORTE, S + 1, len(ix), 0], "<i4").tobytes(), comienzos.astype("<i4").tobytes(),
+            delta.astype("<i4").tobytes(), np.clip(ar["venta"][ix, m], -2**31, 2**31 - 1).astype("<i4").tobytes(),
+            ar["compras"][ix, m].astype("<i4").tobytes(),
+            np.clip(np.round(ar["unid"][ix, m].astype(np.float64) * 100), -2**31, 2**31 - 1).astype("<i4").tobytes()])
+        cortes[a] = gz(cuerpo)
+        con = ranura < S
+        for k_, c_ in zip(np.asarray(d.nombres.sub_cat, np.int64)[ranura[con]].tolist() if S else [], ix[con].tolist()):
+            en_categoria.setdefault(k_, set()).add(c_)
+    mp_nuevo = marca_propia_del_mes(ultimo, ar, fte_pm, cx.cache_cat)
+    catalogos = {}
+    for k, arts in en_categoria.items():
+        filas = [[int(codigo[c]), ar["skus"][c], ar["nombre"][c], ar["marca"][c], MP_NOMBRE[int(mp_nuevo[c])]]
+                 for c in sorted(arts, key=lambda c: int(codigo[c]))]
+        catalogos[d.nombres.cat_clave[k]] = gz(a_json(filas))
+    todas = {c for d_ in p["duenos"].values() for c in d_.values()}
+    nombres_cat = [Nombres.elegir(d.nombres.cat_crudos[k], todas) or d.nombres.cat_clave[k] for k in range(K)]
+    nombres_sub = [Nombres.elegir(d.nombres.sub_crudos[s], todas) or d.nombres.sub_clave[s] for s in range(S)]
+    diccionario = {
+        "categorias": [[d.nombres.cat_clave[k], nombres_cat[k]] for k in range(K)],
+        "subcategorias": [[int(d.nombres.sub_cat[s]), d.nombres.sub_clave[s], nombres_sub[s]] for s in range(S)],
+        "meses": {mes_txt(a): {"venta_total": int(cx.VT.get(a, 0)), "dias": dias(a)} for a in meses},
+        "calculado": cx.calculado, "corrida": cx.corrida,
+    }
+    return cortes, catalogos, gz(a_json(diccionario))
+
+
+# ---------------------------------------------------------------------------
+# Todo junto
+# ---------------------------------------------------------------------------
+
+async def calcular(plan: dict, fuente, *, excluidos=(), corrida: int = 0, calculado: str = "",
+                   med: Medidor | None = None) -> dict:
+    """Lee el detalle según el plan y devuelve lo que hay que guardar:
+    {"filas": [(clave, mes | None, bloque, datos gzip, huella)], "borrar_informes": [...], "resumen": {...}}."""
+    med = med or Medidor()
+    d = Datos(plan=plan, B0=plan["base"], M=plan["M"])
+    excluidos = tuple(sorted(int(x) for x in excluidos))
+    cm = await fase_cliente_mes(d, fuente, excluidos)
+    primer = await fuente.primer_mes()
+    primer_mes = primer if primer is not None else plan["primero"]
+    med.fase("0 vip_cliente_mes")
+    ca = await fase_categorias(d, fuente, cm, med)
+    estados = {a: estados_del_mes(a, d.B0, cm["vcm"], cm["tcm"], cm["pres"], primer_mes) for a in plan["objetivo"]}
+    med.fase("0b estado de cada cliente")
+    cs = await fase_subcategorias(d, fuente, cm, ca, med)
+    ar = await fase_articulos(d, fuente, med)
+    VT = await fuente.totales_por_mes(excluidos)
+    dims = await fuente.dimension_categoria(plan["objetivo"])
+    cx = Contexto(d=d, cm=cm, ca=ca, cs=cs, ar=ar, VT=VT, dims=dims, primer_mes=primer_mes, calculado=calculado,
+                  corrida=corrida, excluidos=len(excluidos), estados=estados)
+    # Las subcategorías que aparecieron recién en el catálogo (sin clientes en cliente_subcategoria): en cero.
+    S = len(d.nombres.sub_clave)
+    cs["compradores"] = np.pad(cs["compradores"], ((0, 0), (0, S - cs["compradores"].shape[1])))
+    for r in cs["por_T"].values():
+        for k in list(r):
+            r[k] = np.pad(r[k], (0, S - len(r[k])))
+    K = len(d.nombres.cat_clave)
+    if K > ca["K"]:  # categorías que están solo en el catálogo
+        extra = K - ca["K"]
+        for k in ("V", "KK", "N"):
+            ca[k] = np.pad(ca[k], ((0, 0), (0, extra)))
+        for a, x in ca["dd"].items():
+            for q in ("dejadas", "descubiertas"):
+                if x[q] and "es" in x[q]:
+                    x[q]["es"] = np.pad(x[q]["es"], ((0, 0), (0, extra)))
+                    x[q]["plata"] = np.pad(x[q]["plata"], (0, extra))
+        ca["K"] = K
+    filas = []
+    for a in plan["objetivo"]:
+        inf = informe_del_mes(cx, a)
+        filas.append((f"informe:{mes_txt(a)}", fecha(a), "informe", gz(a_json(inf)), plan["huellas"][a]))
+    med.fase("4a informes armados")
+    cortes, catalogos, diccionario = cortes_y_catalogo(cx)
+    for a, blob in cortes.items():
+        filas.append((f"articulos:{mes_txt(a)}", fecha(a), "articulos", blob, plan["huella"]))
+    for k, blob in catalogos.items():
+        filas.append((f"catalogo:{k}", None, "catalogo", blob, plan["huella"]))
+    filas.append(("diccionario", None, "diccionario", diccionario, plan["huella"]))
+    calidad = {
+        "huella": plan["huella"], "version": reglas.VERSION, "calculado": calculado, "corrida": corrida,
+        "meses_rearmados": [mes_txt(a) for a in plan["objetivo"]],
+        "duenos": {t: {mes_txt(m): c for m, c in sorted(x.items())} for t, x in plan["duenos"].items()},
+        "cargas_leidas": {t: v for t, v in plan["usadas"].items()},
+        "cargas_cortadas": plan.get("cortadas", []), "cargas_largas": plan.get("largas", []),
+        "avisos_de_lectura": d.avisos_lectura,
+        "categorias": K, "subcategorias": S, "articulos": ar["NS"], "clientes": int((~cm["excl"]).sum()),
+    }
+    filas.append(("calidad", None, "calidad", gz(a_json(calidad)), plan["huella"]))
+    med.fase("4b cortes, catálogo y diccionario")
+    quizas_fallar("antes_de_guardar")
+    return {"filas": filas, "resumen": {"meses": [mes_txt(a) for a in plan["objetivo"]],
+                                         "bytes": sum(len(f[3]) for f in filas), "filas": len(filas),
+                                         "categorias": K, "subcategorias": S, "articulos": ar["NS"],
+                                         "clientes": int(len(cm["ids"]))}}

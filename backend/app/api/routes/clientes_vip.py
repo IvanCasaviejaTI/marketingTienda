@@ -3,6 +3,12 @@
   GET  /clientes-vip/tablero               — todo lo de la pantalla de una vez
   GET  /clientes-vip/gestion?mes=AAAA-MM   — el informe del mes para la gerencia (por defecto, el último)
   GET  /clientes-vip/gestion/grupo?clave=… — la lista de un grupo para accionar (CSV, con grupo de control)
+  GET  /clientes-vip/gestion/explicacion?mes=AAAA-MM — la etapa 2 del mes (productos y subcategorías), ya
+                                             armada, en gzip; o en qué está si todavía se arma
+  GET  /clientes-vip/gestion/explicacion/estado — qué meses están listos y cómo terminó la última corrida
+  POST /clientes-vip/gestion/explicacion/rearmar — volver a armar todos los meses (cargar y ver)
+  GET  /clientes-vip/gestion/articulos?mes=&contra=&categoria=&subcategoria= — bajar a artículo
+  GET  /clientes-vip/gestion/donde?mes=&categoria=&subcategoria= — «Dónde compraron» por producto
   GET  /clientes-vip/clientes              — la lista (segmento, búsqueda, orden, página)
   GET  /clientes-vip/clientes/{id}         — un cliente, mes a mes
   GET  /clientes-vip/informes              — los informes de Valentina
@@ -34,7 +40,7 @@ from datetime import datetime, time
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -51,6 +57,8 @@ from app.models.audit_log import AuditLog
 from app.models.user import User
 from app.services import clientes_vip as vip
 from app.services import clientes_vip_gestion as gestion_vip
+from app.services.vip_resumenes import lectura as lectura_vip
+from app.services.vip_resumenes import servicio as resumenes_vip
 from app.services.espacio import compactar_en_segundo_plano, hay_lugar, transaccion_actual
 
 logger = logging.getLogger(__name__)
@@ -590,8 +598,135 @@ async def terminar_carga(carga_id: int, body: Cierre, tareas: BackgroundTasks, d
     await db.commit()
     if reemplazadas:
         tareas.add_task(compactar_en_segundo_plano, sorted(reemplazadas), xid)
+    # La etapa 2 (productos y subcategorías): se agenda el trabajo aparte y se vuelve enseguida. Va después de
+    # compactar, así no se pisan.
+    tareas.add_task(resumenes_vip.despues_de_una_carga, f"carga {carga.id}")
     # El informe lo escribe Valentina desde la nube: en su próxima vuelta ve la carga nueva.
     return {"id": carga.id, "clientes": clientes, "filas": carga.filas, "segmentos": segmentos}
+
+
+# ---------------------------------------------------------------------------
+# La etapa 2: productos y subcategorías (21/12/2026). Lo arma un trabajo aparte
+# (app/services/vip_resumenes/) y la API sirve lo guardado, sin calcular.
+# ---------------------------------------------------------------------------
+
+_CONTRAS = ("mes_anterior", "anio_anterior")
+_CLAVE_MAX = 160
+
+# En una consulta: si el mes está cargado y su informe guardado (si hay).
+_EXPLICACION = """
+SELECT EXISTS (SELECT 1 FROM vip_cliente_mes WHERE mes = :mes), r.datos, r.huella, r.version
+FROM (SELECT 1) x LEFT JOIN vip_resumen r ON r.clave = :clave
+"""
+
+_MENSAJES = {
+    "armandose": "Los productos y las subcategorías de {mes} se están armando (unos minutos). Lo de arriba ya está.",
+    "esperando_turno": "Los productos y las subcategorías de {mes} esperan su turno (corre otro trabajo pesado): "
+                       "unos minutos. Lo de arriba ya está.",
+    "pendiente": "Los productos y las subcategorías de {mes} todavía no están armados: se arman solos en unos "
+                 "minutos (o en la revisión de cada hora).",
+    "fallo": "No se pudieron armar los productos de {mes}. Ya quedó anotado; también podés apretar Rearmar.",
+    "sin_detalle": "{Mes} se cargó sin el detalle de productos y subcategorías: hay que volver a cargar el archivo "
+                   "del mes para tenerlos.",
+    "fuera": "Los productos y las subcategorías se arman para los últimos {n} meses cargados.",
+}
+
+
+async def _mes_cargado(db: AsyncSession, mes) -> bool:
+    return await db.scalar(select(VipClienteMes.mes).where(VipClienteMes.mes == mes).limit(1)) is not None
+
+
+@router.get("/gestion/explicacion")
+async def explicacion(request: Request, mes: str = Query(..., max_length=7), db: AsyncSession = Depends(get_db),
+                      usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """¿Qué lo explica?, la etapa 2 (Emilia y Carolina, 21/12/2026): la cascada por categoría, subcategoría y
+    artículo, los artículos que sumaron y restaron, clientes, visitas y gasto por categoría, nuevos y dejados, la
+    alerta temprana, el tipo de cliente y las categorías dejadas y descubiertas. Ya armado y en gzip: se manda
+    tal cual (Content-Encoding: gzip), con ETag. Si el mes todavía no está armado, dice en qué está."""
+    elegido = _mes_pedido(mes)
+    fila = (await db.execute(text(_EXPLICACION), {"mes": elegido, "clave": f"informe:{mes}"})).one()
+    cargado, datos, huella, version = fila
+    if not cargado:
+        raise HTTPException(404, "No hay datos de ese mes")
+    if datos is not None:
+        etag = f'"{huella}-{version}"'
+        cabeceras = {"ETag": etag, "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"}
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers=cabeceras)
+        await _anotar_acceso(db, usuario, request, "clientes_vip.explicacion.ver", mes)
+        return Response(bytes(datos), media_type="application/json", headers={**cabeceras, "Content-Encoding": "gzip"})
+    est = await resumenes_vip.estado(db)
+    if mes in est["sin_detalle"]:
+        cual = "sin_detalle"
+    elif mes not in est["pendientes"] and mes not in est["desactualizados"]:
+        cual = "fuera"
+    else:
+        cual = est["estado"] if est["estado"] != "al_dia" else "pendiente"
+    nombre = vip.nombre_mes(elegido)
+    return {"estado": cual, "mensaje": _MENSAJES[cual].format(mes=nombre, Mes=nombre.capitalize(),
+                                                              n=est["meses_con_informe"]),
+            "corrida": est["corrida"]}
+
+
+@router.get("/gestion/explicacion/estado")
+async def explicacion_estado(db: AsyncSession = Depends(get_db),
+                             _: User = Depends(require_permission(vip.PERMISO_VER))):
+    """Qué meses están listos, cuáles se están armando y cómo terminó la última corrida (sin datos de clientes)."""
+    return await resumenes_vip.estado(db)
+
+
+@router.post("/gestion/explicacion/rearmar", status_code=202)
+@limiter.limit("6/hour")
+async def explicacion_rearmar(request: Request, db: AsyncSession = Depends(get_db),
+                              usuario: User = Depends(puede_cargar)):
+    """«Rearmar los bloques»: vuelve a armar todos los meses (y borra el «falló»). 409 si ya hay una corrida."""
+    corrida = await resumenes_vip.rearmar(db, usuario.id)
+    if corrida is None:
+        raise HTTPException(409, "Ya se están armando: esperá a que termine.")
+    await _anotar_acceso(db, usuario, request, "clientes_vip.explicacion.rearmar", str(corrida.id))
+    return {"corrida": corrida.id, "estado": "pendiente"}
+
+
+@router.get("/gestion/articulos")
+async def bajar_a_articulos(request: Request, mes: str = Query(..., max_length=7),
+                            contra: str = Query("anio_anterior", max_length=20),
+                            categoria: str = Query(..., min_length=1, max_length=_CLAVE_MAX),
+                            subcategoria: str | None = Query(None, min_length=1, max_length=_CLAVE_MAX),
+                            db: AsyncSession = Depends(get_db),
+                            usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """Los 15 artículos que más sumaron y los 15 que más restaron de una subcategoría (o de toda una categoría),
+    y el resto junto. Se arma a pedido con los cortes de cada mes (milisegundos). Las claves, no los índices."""
+    if contra not in _CONTRAS:
+        raise HTTPException(400, "contra va mes_anterior o anio_anterior")
+    elegido = _mes_pedido(mes)
+    if not await _mes_cargado(db, elegido):
+        raise HTTPException(404, "No hay datos de ese mes")
+    try:
+        datos = await lectura_vip.articulos(db, elegido, contra, categoria, subcategoria)
+    except lectura_vip.NoEsta as exc:
+        raise HTTPException(404, str(exc)) from exc
+    await _anotar_acceso(db, usuario, request, "clientes_vip.articulos.ver", f"{mes}/{categoria}",
+                         {"contra": contra, "subcategoria": subcategoria})
+    return datos
+
+
+@router.get("/gestion/donde")
+async def donde_por_producto(request: Request, mes: str = Query(..., max_length=7),
+                             categoria: str = Query(..., min_length=1, max_length=_CLAVE_MAX),
+                             subcategoria: str = Query(..., min_length=1, max_length=_CLAVE_MAX),
+                             db: AsyncSession = Depends(get_db),
+                             usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """«Dónde compraron», de subcategoría a producto (Carolina): los artículos de una subcategoría, hasta 200."""
+    elegido = _mes_pedido(mes)
+    if not await _mes_cargado(db, elegido):
+        raise HTTPException(404, "No hay datos de ese mes")
+    try:
+        datos = await lectura_vip.donde(db, elegido, categoria, subcategoria)
+    except lectura_vip.NoEsta as exc:
+        raise HTTPException(404, str(exc)) from exc
+    await _anotar_acceso(db, usuario, request, "clientes_vip.donde.ver", f"{mes}/{categoria}",
+                         {"subcategoria": subcategoria})
+    return datos
 
 
 # ---------------------------------------------------------------------------

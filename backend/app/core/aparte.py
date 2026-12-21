@@ -103,9 +103,13 @@ def _resultado(salida: bytes) -> dict | None:
     return None
 
 
-async def correr(nombre: str, modulo: str, entrada: Any = None, tope_s: float = 1800) -> dict:
+async def correr(nombre: str, modulo: str, entrada: Any = None, tope_s: float = 1800,
+                 env: dict[str, str] | None = None) -> dict:
     """Corre `python -m modulo` aparte, con `entrada` (JSON) por la entrada
     estándar, y espera a que termine (si pasa `tope_s`, lo corta).
+
+    `env`: variables de entorno que se suman a las de la API para el proceso
+    (por ejemplo, MALLOC_ARENA_MAX). Lo que va ahí no sale en el registro.
 
     Devuelve {"ok", "codigo", "resultado", "segundos"}: ok si terminó con 0 y
     dejó su resultado. No toma el turno: quien llama lo pide con `turno` (así
@@ -115,6 +119,7 @@ async def correr(nombre: str, modulo: str, entrada: Any = None, tope_s: float = 
     proc = await asyncio.create_subprocess_exec(
         sys.executable, "-m", modulo, cwd=str(BACKEND),
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=None,
+        env={**os.environ, **env} if env else None,
         start_new_session=(os.name == "posix"))
     datos = json.dumps(entrada if entrada is not None else {}).encode("utf-8")
     try:

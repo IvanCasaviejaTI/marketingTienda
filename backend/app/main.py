@@ -174,6 +174,15 @@ async def lifespan(app: FastAPI):
         from app.services.soporte_cadenas import run_revision_de_cadenas_loop
         tareas_post_migracion.append(asyncio.create_task(run_revision_de_cadenas_loop()))
         logger.info("soporte_cadenas: loop iniciado (las cadenas caídas, cada %d min)", 15)
+        # Clientes VIP, etapa 2 (0122): los productos y las subcategorías del
+        # informe. Acá, con la base migrada (la tabla la crea la 0122). La primera
+        # revisión, a los 3 minutos: arma los meses que ya están cargados, sin
+        # volver a cargar archivos; después, cada hora. Corre también en el
+        # entorno de pruebas, porque ahí se prueba.
+        if settings.VIP_RESUMENES_AUTO:
+            from app.services.vip_resumenes.servicio import run_resumenes_vip_loop
+            tareas_post_migracion.append(asyncio.create_task(run_resumenes_vip_loop()))
+            logger.info("vip_resumenes: loop iniciado (a los 3 minutos y cada hora)")
 
     # Lo que _run_migrations arranca al terminar, para poder cancelarlo al apagar.
     tareas_post_migracion: list[asyncio.Task] = []
