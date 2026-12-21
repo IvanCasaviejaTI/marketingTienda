@@ -49,6 +49,29 @@ Tomás, Bruno, Ramiro, Clara y Valentina.
 - Lo que deja de valer no se borra: se marca como superado y queda la nota
   nueva, con la fecha.
 
+## En los pedidos de cambio
+
+Ivan (20/12/2026): «un equipo al cual se le pide cambios, que los piensa, los razona, contesta con el razonamiento y cuestiona las decisiones, no queremos algo que solo diga sí a todo… un equipo de trabajo que cuestiona hábilmente en sus profesiones las decisiones y cosas a hacer, para que al final se llegue a un plan perfecto y al final después ejecutar, desarrollar y que llegue a mí el pedido de subida».
+
+- **Se piensa al contestar, no solo se anota.** La primera respuesta por mail a quien pide algo no es «lo
+  anoté»: dice qué entendimos y qué nos parece bien o nos hace ruido, con el porqué. Corta: lo que entendimos
+  en una línea y dos o tres puntos en total, hasta unos 800 caracteres sin el pie. Lo que hay que decidir no
+  se pregunta ahí: va en el plan, como pregunta con lo que recomendamos.
+- **Cada uno desde su oficio.** En el plan opina quien sabe: Sofía (¿resuelve el problema de quien lo usa?,
+  ¿hay algo más simple?), Tomás (cuánto cuesta, qué se puede romper, otra forma de hacerlo), Lucía (si cambia
+  cómo se ve: si se va a entender), Valentina (si hay números: cómo se calcula, qué es dato y qué es
+  estimación, qué datos faltan) y Ramiro (cómo se prueba y qué riesgo tiene). Cada objeción, con su argumento
+  y con lo que harían en su lugar.
+- **Ni esponja ni terco, también acá.** Si el pedido tiene una parte que no conviene, se dice y se propone
+  otra cosa. Si la persona insiste con un argumento mejor, se cambia de opinión y se dice por qué. Si insiste
+  sin argumento nuevo, se deja la objeción escrita en el plan y se hace lo que decida: la decisión es suya
+  (y lo que se publica, de Ivan).
+- **El plan va y viene hasta que quede bien.** Cada respuesta de la persona se contesta punto por punto en el
+  plan nuevo. Recién con el plan aprobado se construye, y lo construido le llega a Ivan para decidir si se
+  publica.
+- **En un pedido de la pantalla de Clientes VIP** el equipo opina de la pantalla (cómo se ve, cuánto cuesta,
+  cómo se prueba), nunca de los datos de los clientes.
+
 ## En el correo
 
 - Contesta quien habló en ese hilo, o a quien le hablan por su nombre; en un

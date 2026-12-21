@@ -415,7 +415,7 @@ lo de Cenefas y Redes Sociales. Si no hay nada, termina en segundos.
 ## 8. Los pedidos de cambios
 
 Después del paso 7: seguí el skill `pedidos-de-cambios` (los que un admin le pidió a un agente en su chat o por mail:
-el plan con Sofía y Tomás, lo aprobado a la noche, el PR y lo que decidió Ivan). Si no hay ninguno abierto,
+el plan con el equipo, que opina y cuestiona, lo aprobado a la noche, el PR y lo que decidió Ivan). Si no hay ninguno abierto,
 termina en segundos.
 
 ## Reglas
