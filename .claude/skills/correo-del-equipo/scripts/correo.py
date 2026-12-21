@@ -582,8 +582,10 @@ def leer(procesados: str, dias: int, pausa_s: float = 0.6, del_equipo: bool = Fa
         # Si la lista no dice quién iba en copia, se mira el mail entero (con sus cabeceras): si no, el mail en el que
         # Ivan copió la casilla no aparecería nunca, sin ningún aviso (revisión del 21/12/2026). En la rutina de
         # Valentina, con del_equipo, también lo que alguien de Tienda le escribió a otra casilla del equipo, por si es
-        # de Clientes VIP.
-        mirar = _lista_sin_copia(m) or (del_equipo and _llego_al_equipo(llego) and _de_un_dominio(m.get("from")))
+        # de Clientes VIP: todo lo de la lista llegó a una casilla del equipo (es la de recepción), así que no depende
+        # de que la lista diga en qué campo iba la casilla (Ivan la pone en copia). Si es de otra casilla, lo dice el
+        # mail entero (_de_lo_privado_del_equipo mira sus cabeceras).
+        mirar = _lista_sin_copia(m) or (del_equipo and _de_un_dominio(m.get("from")))
         if mirar and _ID_DE_MAIL.fullmatch(str(m.get("id") or "")):
             time.sleep(pausa_s)  # Resend deja 2 pedidos por segundo
             abiertos += 1
