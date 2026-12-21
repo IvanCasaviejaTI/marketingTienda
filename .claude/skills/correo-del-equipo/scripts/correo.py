@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""El correo del Equipo nocturno: mandar, leer y contestar en el hilo, por Resend.
+"""El correo del Equipo nocturno: mandar, leer y contestar en el hilo (se lee por Resend; se manda por Resend o
+por la plataforma).
 
 Ivan (25/11/2026): "quiero que la comunicación de los agentes se pueda
 realizar sin GitHub... la idea es comunicación, no es «le mando mail solo a
@@ -9,6 +10,17 @@ CORREO_RESPONDER_A, una dirección de Resend que se lee por su API web: la nube
 de los agentes no puede conectarse a servidores de correo (IMAP/SMTP), pero sí
 a api.resend.com. La clave la pone sola la red del entorno («Secretos de
 red»): acá no hace falta; en una PC, exportá RESEND_API_KEY.
+
+Por dónde sale (21/12/2026: venció el dominio de envío y Resend rechaza todo lo
+que sale de él). Con `CORREO_ENVIO=plataforma`, `enviar` (y `responder`) le
+pasan el mail ya armado a la plataforma (POST /escuadron/correo/enviar, con la
+cuenta de agente: VIP_API, VIP_EMAIL y VIP_CLAVE, como pedidos.py), que lo
+manda con su proveedor (SMTP de Gmail). Sale de la dirección de la plataforma
+con el nombre de quien escribe («Clara · Escuadrón Lechuza»); la rutina pone
+esa dirección en CORREO_CASILLA, así el script no se contesta a sí mismo ni la
+suma a las respuestas. Lo demás (a quiénes, el pie, la copia a Ivan, el archivo,
+lo privado) es igual. Sin la variable, por Resend como siempre. Leer sigue
+siendo por Resend.
 
     python correo.py enviar --para a@x.com,b@y.com [--cc c@z.com] --asunto "..." --cuerpo informe.md [--nombre Clara] [--adjunto precios.xlsx [--adjunto campanas_gdu.pptx]] [--permitidos a@x.com,b@y.com]
     python correo.py leer [--procesados procesados.txt] [--dias 14]
@@ -85,8 +97,12 @@ from email.utils import getaddresses
 from pathlib import Path
 
 API = "https://api.resend.com"
-# La casilla existe de verdad (Zoho): si alguien le escribe directo, no rebota.
-CASILLA = os.environ.get("CORREO_CASILLA", "agentes.tienda@tenovastudio.com")
+# De dónde sale el mail. Con CORREO_ENVIO=plataforma, la rutina pone acá la dirección con la que manda la
+# plataforma (la de Gmail del Escuadrón): sale de ahí, y así entra en PROPIAS (no se contesta a sí mismo ni se suma
+# a las respuestas). La dirección no va en el repo: la pone la rutina.
+CASILLA = os.environ.get("CORREO_CASILLA", "").strip() or "agentes.tienda@tenovastudio.com"
+# Por dónde sale: «plataforma» (POST /escuadron/correo/enviar, con la cuenta de agente) o vacío (Resend).
+ENVIO = os.environ.get("CORREO_ENVIO", "").strip().lower()
 EQUIPO = "Escuadrón Lechuza"  # el Equipo nocturno de Core Tienda (Ivan, 25/11/2026: "un nombre super cool")
 # Dónde llegan las respuestas: una dirección de recepción de Resend. No va en el
 # repo (es público): la pasa la rutina en la variable CORREO_RESPONDER_A.
@@ -95,7 +111,9 @@ if not AGENTES_RESPONDER_A:
     raise SystemExit("Falta CORREO_RESPONDER_A (está en las instrucciones de la rutina).")
 # Dominios de los que se aceptan pedidos (separados por coma). Por defecto, Tienda Inglesa.
 DOMINIOS = [d.strip().lower() for d in os.environ.get("CORREO_DOMINIOS", "tiendainglesa.com.uy").split(",") if d.strip()]
-PROPIAS = {CASILLA.lower(), "agentes@tenovastudio.com", AGENTES_RESPONDER_A.lower()}
+# La casilla de la que sale (CORREO_CASILLA), la vieja de antes de la plataforma (en los hilos de antes del
+# 21/12/2026) y la de las respuestas: nunca se les contesta ni se las suma a una respuesta.
+PROPIAS = {CASILLA.lower(), "agentes.tienda@tenovastudio.com", "agentes@tenovastudio.com", AGENTES_RESPONDER_A.lower()}
 # Lo de Clientes VIP (los mails privados: es_privado) lo ve solo la rutina de Valentina de Clientes VIP, que pone
 # CORREO_VE_PRIVADO=1 (revisión del 21/12/2026: la rutina del correo de día no tiene datos de VIP, y desde que lee
 # lo que le llega en copia y busca en todas las casillas, lo citado y lo buscado se los traerían). Sin la variable,
@@ -160,6 +178,53 @@ def pedir(metodo: str, ruta: str, cuerpo: dict | None = None) -> dict:
                 continue
             raise SystemExit(f"Resend respondió {e.code}: {e.read().decode(errors='replace')[:300]}")
     raise SystemExit("Resend no contestó.")
+
+
+# ---------------------------------------------------------------------------
+# La plataforma, el buzón de salida (CORREO_ENVIO=plataforma, 21/12/2026)
+# ---------------------------------------------------------------------------
+# La nube de las rutinas no llega a smtp.gmail.com (solo sale HTTPS), pero sí a la API de Core Tienda: le pasa el
+# mail ya armado y la plataforma lo manda con su proveedor. Entra con la cuenta de agente, como pedidos.py.
+
+VARIABLES_DE_LA_PLATAFORMA = ("VIP_API", "VIP_EMAIL", "VIP_CLAVE")
+RUTA_DE_ENVIO = "/escuadron/correo/enviar"
+
+
+def pedir_a_la_plataforma(metodo: str, ruta: str, cuerpo: dict | None = None, token: str | None = None,
+                          timeout: int = 120) -> dict:
+    """Un pedido a la API de Core Tienda (VIP_API). Corta con el detalle si contesta un error (sin reintentar:
+    un mail que quizás salió no se manda dos veces)."""
+    datos = json.dumps(cuerpo).encode() if cuerpo is not None else None
+    req = urllib.request.Request(os.environ["VIP_API"].strip().rstrip("/") + ruta, data=datos, method=metodo)
+    req.add_header("User-Agent", "escuadron-lechuza-correo")
+    if datos is not None:
+        req.add_header("Content-Type", "application/json")
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            contenido = r.read()
+            return json.loads(contenido) if contenido else {}
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f"La plataforma respondió {e.code} en {ruta}: {e.read().decode(errors='replace')[:300]}"
+                         " No se mandó.")
+    except urllib.error.URLError as e:
+        raise SystemExit(f"No llegué a la plataforma ({e.reason}). No se mandó.")
+
+
+def enviar_por_la_plataforma(cuerpo: dict) -> str:
+    """Manda el mail ya armado por POST /escuadron/correo/enviar y devuelve su id (el que va al archivo). Corta si
+    falta alguna de VIP_API, VIP_EMAIL o VIP_CLAVE (están en las instrucciones de la rutina)."""
+    faltan = [v for v in VARIABLES_DE_LA_PLATAFORMA if not os.environ.get(v, "").strip()]
+    if faltan:
+        raise SystemExit(f"CORREO_ENVIO=plataforma necesita {', '.join(VARIABLES_DE_LA_PLATAFORMA)} y falta "
+                         f"{', '.join(faltan)} (están en las instrucciones de la rutina). No se mandó.")
+    token = pedir_a_la_plataforma("POST", "/auth/login", {"email": os.environ["VIP_EMAIL"].strip(),
+                                                          "password": os.environ["VIP_CLAVE"]}).get("access_token")
+    if not token:
+        raise SystemExit("No se pudo entrar a Core Tienda con VIP_EMAIL y VIP_CLAVE. No se mandó.")
+    # Con adjuntos grandes (la presentación de GDU) la subida y el envío por Gmail llevan su rato.
+    return str(pedir_a_la_plataforma("POST", RUTA_DE_ENVIO, cuerpo, token=token, timeout=300).get("id") or "")
 
 
 # ---------------------------------------------------------------------------
@@ -639,8 +704,13 @@ def _permitidos(valor: str | None) -> list[str] | None:
     return lista
 
 
+def nombre_visible(nombre: str | None = None) -> str:
+    """El nombre que se ve en el remitente: «Clara · Escuadrón Lechuza», o el del equipo solo. Pura."""
+    return f"{nombre} · {EQUIPO}" if nombre else EQUIPO
+
+
 def remitente(nombre: str | None = None) -> str:
-    return f"{nombre} · {EQUIPO} <{CASILLA}>" if nombre else f"{EQUIPO} <{CASILLA}>"
+    return f"{nombre_visible(nombre)} <{CASILLA}>"
 
 
 # Adjuntos (01/12/2026): solo para el informe semanal de precios, que lleva su
@@ -653,14 +723,27 @@ def remitente(nombre: str | None = None) -> str:
 ADJUNTOS_PERMITIDOS = {".xlsx", ".csv", ".pdf", ".pptx"}
 ADJUNTO_TOPE_MB = 25
 ADJUNTOS_TOPE_TOTAL_MB = 28  # unos 37 MB en base64
+# Por la plataforma sale por Gmail, que corta en 25 MB: la plataforma acepta hasta 24 entre todos
+# (email_service.TOPE_ADJUNTOS_BYTES). Se mira acá para no subir de balde 30 MB y que vuelva un 413.
+ADJUNTOS_TOPE_TOTAL_MB_PLATAFORMA = 24
+
+
+def por_la_plataforma() -> bool:
+    """¿Sale por la plataforma (CORREO_ENVIO=plataforma)? Vacía o «resend»: por Resend. Otra cosa corta: mejor no
+    mandar que mandar por donde no se pidió."""
+    if ENVIO in ("", "resend"):
+        return False
+    if ENVIO == "plataforma":
+        return True
+    raise SystemExit(f"CORREO_ENVIO no sirve ({ENVIO!r}): «plataforma» o vacía (Resend). No se mandó.")
 
 
 def adjuntos_juntos(rutas: list[Path]) -> None:
     """Corta si entre todos los adjuntos pasan el tope del mail (cada uno ya tiene el suyo)."""
+    tope = ADJUNTOS_TOPE_TOTAL_MB_PLATAFORMA if por_la_plataforma() else ADJUNTOS_TOPE_TOTAL_MB
     mb = sum(r.stat().st_size for r in rutas if r.is_file()) / 1e6
-    if mb > ADJUNTOS_TOPE_TOTAL_MB:
-        raise SystemExit(f"Los adjuntos pesan {mb:.1f} MB entre todos: el tope es {ADJUNTOS_TOPE_TOTAL_MB} MB. "
-                         "No se mandó.")
+    if mb > tope:
+        raise SystemExit(f"Los adjuntos pesan {mb:.1f} MB entre todos: el tope es {tope} MB. No se mandó.")
 
 
 def adjunto(ruta: Path) -> dict:
@@ -724,7 +807,9 @@ def enviar(para: list[str], cc: list[str], asunto: str, md: str, cabeceras: dict
     (guardar_copia), con el PR que cita (`pr` o el del texto). Con `privado`
     (--privado: Clientes VIP), el pie lleva PIE_PRIVADO, así el mail y las
     respuestas que lo citen se reconocen como privados aunque no digan VIP.
-    `permitidos` solo no lo pone: la rutina de campañas también la usa."""
+    `permitidos` solo no lo pone: la rutina de campañas también la usa.
+    Con CORREO_ENVIO=plataforma sale por la plataforma (enviar_por_la_plataforma), con el mismo contenido; si
+    no, por Resend. Devuelve el id del mail (el que va al archivo)."""
     cc = con_copia_siempre(para, cc)
     if permitidos is not None:
         solo = {_direccion(p) for p in permitidos}
@@ -733,22 +818,38 @@ def enviar(para: list[str], cc: list[str], asunto: str, md: str, cabeceras: dict
             raise SystemExit(f"No se mandó: {', '.join(afuera)} no está en --permitidos (datos confidenciales). "
                              "Ivan va siempre en copia: tiene que estar en la lista.")
     md = con_pie(md, privado)
-    cuerpo = {
-        "from": remitente(nombre),
-        "to": para,
-        "subject": asunto,
-        "html": a_html(md),
-        "text": md,
-        "reply_to": [AGENTES_RESPONDER_A],
-    }
-    if cc:
-        cuerpo["cc"] = cc
-    if cabeceras:
-        cuerpo["headers"] = cabeceras
+    archivos = []
     if adjuntos:
-        cuerpo["attachments"] = [adjunto(Path(a)) for a in adjuntos]
+        archivos = [adjunto(Path(a)) for a in adjuntos]
         adjuntos_juntos([Path(a) for a in adjuntos])
-    id_ = pedir("POST", "/emails", cuerpo).get("id", "")
+    if por_la_plataforma():
+        id_ = enviar_por_la_plataforma({
+            "nombre": nombre_visible(nombre),
+            "para": para,
+            "cc": cc,
+            "asunto": asunto,
+            "texto": md,
+            "html": a_html(md),
+            "reply_to": [AGENTES_RESPONDER_A],
+            "cabeceras": cabeceras or {},
+            "adjuntos": [{"nombre": a["filename"], "contenido": a["content"]} for a in archivos],
+        })
+    else:
+        cuerpo = {
+            "from": remitente(nombre),
+            "to": para,
+            "subject": asunto,
+            "html": a_html(md),
+            "text": md,
+            "reply_to": [AGENTES_RESPONDER_A],
+        }
+        if cc:
+            cuerpo["cc"] = cc
+        if cabeceras:
+            cuerpo["headers"] = cabeceras
+        if archivos:
+            cuerpo["attachments"] = archivos
+        id_ = pedir("POST", "/emails", cuerpo).get("id", "")
     # Con `permitidos` son datos confidenciales: nunca van al archivo, aunque falte --privado.
     if archivar and permitidos is None:
         guardar_copia(id_, asunto, md, nombre, pr if pr is not None else _pr_citado(md, asunto))
