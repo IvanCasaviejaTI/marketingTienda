@@ -6,7 +6,7 @@ import { Ban, CheckCircle2, ChevronDown, ChevronUp, CircleDashed, ClipboardList,
 import { useTranslation } from 'react-i18next'
 import { escuadronApi, type DecisionDeIvan, type EnLaPizarra, type EstadoEnLaPizarra, type LaPizarra } from '@/lib/api'
 import { fechaCorta } from '@/lib/escuadron/archivo'
-import { queSigue, separarLoConstruye, sinRenglonesEnBlanco, type ClaveDeQueSigue, type QueSigue } from '@/lib/escuadron/pizarra'
+import { cajaDeDecision, queSigue, separarLoConstruye, sinRenglonesEnBlanco, type ClaveDeQueSigue, type QueSigue } from '@/lib/escuadron/pizarra'
 import { extractErrorDetail } from '@/lib/errors'
 
 const CHIP: Record<EstadoEnLaPizarra, string> = {
@@ -55,6 +55,8 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
   // La decisión de Ivan (0117): primero elige y después confirma, ahí mismo (sin ventanitas del navegador).
   const [eligiendo, setEligiendo] = useState<{ id: number; decision: DecisionDeIvan } | null>(null)
   const [decidiendo, setDecidiendo] = useState<number | null>(null)
+  // «Cambiar mi decisión»: la tarjeta en la que Ivan quiere volver a ver los tres botones (21/12/2026).
+  const [cambiandoDecision, setCambiandoDecision] = useState<number | null>(null)
 
   const decisionDicha = (d: DecisionDeIvan) => ({
     a_pruebas: t('escuadron.aPruebas', 'A pruebas'),
@@ -101,6 +103,8 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
       .then(({ data }) => {
         setPizarra(p => p && { ...p, pedido: p.pedido.map(x => (x.id === data.id ? data : x)) })
         setEligiendo(null)
+        // La confirmación queda en la tarjeta («Decidiste…», cajaDeDecision); el aviso de arriba, por si no se ve.
+        setCambiandoDecision(null)
         setAviso(t('escuadron.decisionAnotada', 'Listo: el Escuadrón lo hace en unos minutos (de lunes a viernes, de 8 a 18) y te avisa en la campanita.'))
       })
       .catch(e => setAviso(extractErrorDetail(e, t('escuadron.decisionNoSePudo', 'No pude guardar tu decisión. Probá de nuevo.'))))
@@ -238,7 +242,21 @@ export default function PizarraDelEscuadron({ onCerrar, pedido }: {
                 {c.puede_decidir && (
                   <div className="mt-2 rounded-lg border border-violet-200 bg-violet-50/70 px-2.5 py-2 dark:border-violet-900 dark:bg-violet-950/30">
                     <p className="text-[11px] font-semibold text-violet-900 dark:text-violet-200">{t('escuadron.tuDecision', 'Tu decisión')}</p>
-                    {eligiendo?.id === c.id ? (
+                    {cajaDeDecision(c, eligiendo?.id === c.id, cambiandoDecision === c.id) === 'decidida' && c.decision ? (
+                      <div className="mt-1.5 space-y-1.5" role="status">
+                        <p className="flex items-start gap-1.5 text-xs text-slate-800 dark:text-slate-100">
+                          <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                          <span>
+                            <strong>{t('escuadron.decidiste', 'Decidiste «{{decision}}».', { decision: decisionDicha(c.decision) })}</strong>{' '}
+                            {t('escuadron.seEstaHaciendo', 'Se está haciendo: el Escuadrón lo hace en unos minutos (de lunes a viernes, de 8 a 18) y te avisa en la campanita.')}
+                          </span>
+                        </p>
+                        <button type="button" onClick={() => setCambiandoDecision(c.id)}
+                          className="inline-flex min-h-[28px] items-center rounded-md px-1.5 text-[11px] font-medium text-violet-800 underline-offset-2 hover:underline dark:text-violet-300">
+                          {t('escuadron.cambiarDecision', 'Cambiar mi decisión')}
+                        </button>
+                      </div>
+                    ) : eligiendo?.id === c.id ? (
                       <div className="mt-1.5 space-y-2">
                         <p className="text-xs text-slate-700 dark:text-slate-300">
                           <strong>{decisionDicha(eligiendo.decision)}</strong>: {queHace(eligiendo.decision)}

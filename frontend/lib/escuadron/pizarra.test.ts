@@ -3,7 +3,7 @@
  * nota de lo que pasó con la decisión de Ivan, el renglón `lo_construye:` del plan, que va como etiqueta, y la vista
  * corta de los textos largos. Sin navegador: `npm run test:escuadron`.
  */
-import { queSigue, separarLoConstruye, sinRenglonesEnBlanco, type ParaQueSigue } from './pizarra'
+import { cajaDeDecision, queSigue, separarLoConstruye, sinRenglonesEnBlanco, type ParaQueSigue } from './pizarra'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -104,6 +104,18 @@ igual('sin renglones en blanco, con los saltos de línea', sinRenglonesEnBlanco(
   'Qué se va a hacer:\n- Uno\nDónde:\nEn la lista')
 igual('con \\r\\n también, y sin blancos al principio ni al final', sinRenglonesEnBlanco('\r\nUno\r\n\r\nDos\r\n'), 'Uno\nDos')
 igual('lo que no tiene renglones en blanco queda igual', sinRenglonesEnBlanco('Uno\nDos'), 'Uno\nDos')
+
+// ---------------------------------------------------------------------------
+console.log('La caja «Tu decisión» (21/12/2026: «apreté a producción y no pasa nada»)')
+igual('sin decidir: los tres botones', cajaDeDecision({ decision: null, decision_pendiente: false }, false, false), 'botones')
+igual('ya decidió y el Escuadrón lo está haciendo: lo que decidió, en palabras (no los botones)',
+  cajaDeDecision({ decision: 'a_produccion', decision_pendiente: true }, false, false), 'decidida')
+igual('con «Cambiar mi decisión»: los botones otra vez', cajaDeDecision({ decision: 'a_produccion', decision_pendiente: true }, false, true), 'botones')
+igual('eligiendo: la confirmación, decidida o no',
+  [cajaDeDecision({ decision: null, decision_pendiente: false }, true, false), cajaDeDecision({ decision: 'no', decision_pendiente: true }, true, true)],
+  ['confirmar', 'confirmar'])
+igual('una decisión que ya se hizo no está pendiente: los botones (para decidir otra cosa)',
+  cajaDeDecision({ decision: 'a_pruebas', decision_pendiente: false }, false, false), 'botones')
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) de la pizarra fallaron`)

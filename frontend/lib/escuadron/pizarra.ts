@@ -119,6 +119,21 @@ function sinLaNota(c: ParaQueSigue): QueSigue | null {
   }
 }
 
+/** Qué muestra la caja «Tu decisión» de una tarjeta: confirmar lo que eligió, lo que ya decidió o los tres botones. */
+export type CajaDeDecision = 'confirmar' | 'decidida' | 'botones'
+
+/**
+ * La caja «Tu decisión» (Ivan, 21/12/2026: «apreté a producción y no pasa nada, vuelven los botones a como
+ * estaban»). Eligiendo, la confirmación. Con una decisión que el Escuadrón todavía no hizo, lo que decidió, dicho en
+ * palabras («Cambiar mi decisión» vuelve a los botones: `cambiando`). Si no, los tres botones. Pura.
+ */
+export function cajaDeDecision(c: Pick<ParaQueSigue, 'decision' | 'decision_pendiente'>, eligiendo: boolean,
+  cambiando: boolean): CajaDeDecision {
+  if (eligiendo) return 'confirmar'
+  if (c.decision && c.decision_pendiente && !cambiando) return 'decidida'
+  return 'botones'
+}
+
 /**
  * La vista corta de un texto largo, sin los renglones en blanco: si no, los «…» del corte pueden quedar solos en un
  * renglón vacío, y entra menos. Los saltos de línea quedan; abierto, el texto se ve tal cual. Pura.
