@@ -180,6 +180,27 @@ def perfil(historial: dict[date, tuple[int, int]], ultimo: date, primer_mes_dato
     return {"segmento": segmento, "riesgo": int(riesgo), "venta_esperada": max(0, round(base * estacional))}
 
 
+# Las reglas de `perfil`, dichas como las aplica (el glosario del informe de
+# gestión, pedido de Carolina, 20/12/2026). Se miran en este orden: la primera
+# que se cumple decide. Si cambia `perfil`, cambian acá (las cuida
+# test_las_reglas_del_glosario_son_las_de_perfil).
+REGLAS_DE_SEGMENTO = [
+    ("Perdido", "No compra hace 3 meses o más (o no compró nada en los últimos 15)."),
+    ("Nuevo", ("Su primera compra es de los últimos 3 meses y hay al menos 3 meses de datos antes de esa compra "
+               "(sin esos meses no se puede saber si es nuevo).")),
+    ("En riesgo", "No compró el último mes, o lo que compró en los últimos 3 meses cayó más de 40% contra los 3 de antes."),
+    ("Bajando", "Lo que compró en los últimos 3 meses cayó entre 10% y 40% contra los 3 de antes."),
+    ("Creciendo", ("Lo que compró en los últimos 3 meses subió más de 10% contra los 3 de antes "
+                   "(o no había comprado en los 3 de antes).")),
+    ("Estable", "El resto: lo que compró en los últimos 3 meses cambió 10% o menos contra los 3 de antes."),
+]
+
+# Qué mide el «riesgo» de la plataforma (la cuenta de `perfil`), en una línea.
+QUE_MIDE_EL_RIESGO = ("Lo arma la plataforma, de 0 a 100, con los últimos 6 meses del cliente: cuánto hace que "
+                      "no compra (pesa 45%), cuánto bajó lo que gasta (35%) y cuánto bajó la cantidad de compras (20%). "
+                      "No es una probabilidad.")
+
+
 def _sumar_categorias(textos: list[str | None]) -> dict[str, int]:
     total: dict[str, int] = defaultdict(int)
     for t in textos:
