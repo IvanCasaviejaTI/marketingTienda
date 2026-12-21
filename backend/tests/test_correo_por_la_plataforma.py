@@ -181,6 +181,31 @@ def test_responder_va_en_el_hilo_y_no_se_contesta_a_si_mismo(correo, plataforma,
     assert PLATAFORMA not in plataforma.gmail.ultimo.a
 
 
+def test_responder_a_alguien_de_outlook_queda_en_el_hilo(correo, plataforma, monkeypatch):
+    # Revisión del 21/12/2026: los Message-ID de Outlook/M365 y los de Resend/SES pasan de 77 caracteres y salían
+    # como =?utf-8?q?=3C...=3E?=: Gmail y Outlook abrían una conversación aparte.
+    from test_escuadron_correo_enviar import OUTLOOK, SES, _cabecera_cruda
+
+    monkeypatch.setattr(correo, "detalle", lambda _id: {
+        "de": "fernanda@ejemplo.test", "para": [RESPUESTAS], "cc": [], "recibido_en": [RESPUESTAS],
+        "asunto": "Re: Informe", "message_id": OUTLOOK, "references": SES})
+    correo.responder("abc", "Lo anotamos.", nombre="Clara")
+    crudo = plataforma.gmail.ultimo.crudo
+    en_respuesta, refs = _cabecera_cruda(crudo, b"In-Reply-To"), _cabecera_cruda(crudo, b"References")
+    assert en_respuesta == b"In-Reply-To: " + OUTLOOK.encode()
+    assert refs == b"References: " + SES.encode() + b"\r\n " + OUTLOOK.encode()
+    assert b"=?" not in en_respuesta + refs
+
+
+def test_si_se_llego_al_tope_del_dia_lo_dice_y_no_sale(correo, plataforma, monkeypatch):
+    monkeypatch.setattr(settings, "ESCUADRON_CORREO_TOPE_DIARIO", 10)
+    plataforma.sesion.previas = [{"destinatarios": 9}]
+    with pytest.raises(SystemExit) as e:
+        correo.enviar(["ana@ejemplo.test"], [], "🌙 Informe · 21/12", "Hola", nombre="Clara")
+    assert "429" in str(e.value) and "No se mandó" in str(e.value) and "24 horas" in str(e.value)
+    assert plataforma.gmail.ultimo is None
+
+
 def test_lo_mandado_queda_en_el_archivo_con_el_id_de_la_plataforma(correo, plataforma, monkeypatch):
     for k, v in STORAGE.items():
         monkeypatch.setenv(k, v)

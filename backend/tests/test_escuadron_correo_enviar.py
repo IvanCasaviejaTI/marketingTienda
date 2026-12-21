@@ -7,17 +7,21 @@ smtp.gmail.com, pero sí a la API. Las rutinas le pasan el mail ya armado y la p
 - que sale SIEMPRE de la dirección de la plataforma (de la rutina, solo el nombre que se ve), con Reply-To, el hilo
   (In-Reply-To y References, solo esas), la copia y los adjuntos, y que el servidor SMTP lo recibe así (se usa la
   lógica de verdad de smtplib.send_message, con un servidor falso que no se conecta);
-- lo que no se acepta (direcciones raras, demasiados destinatarios, otras cabeceras, otros adjuntos, el tope);
+- que el hilo viaja tal cual aunque los ids sean largos (los de Outlook y los de Resend/SES): mirando los bytes que
+  recibe el servidor, sin palabras codificadas (revisión del 21/12/2026);
+- lo que no se acepta (direcciones raras, más de 15 destinatarios, otras cabeceras, otros adjuntos, el tope);
 - que la ruta es solo de la cuenta de agente de las rutinas (ni personas admin, ni el superadmin, ni externas);
 - 503 sin servicio de mail, 502 si el proveedor no lo acepta, y el AuditLog sin direcciones;
+- el tope del día (429), sumado del AuditLog de las últimas 24 horas, para no agotar el cupo de Gmail;
 - que el mail de la contraseña sigue igual.
 
-Sin red ni base. Las direcciones son inventadas.
+Sin red ni base (la prueba del tope contra Postgres, solo con TEST_DATABASE_URL). Las direcciones son inventadas.
 """
 import asyncio
 import base64
 import email
 import email.policy
+import os
 import smtplib
 from types import SimpleNamespace
 
@@ -155,7 +159,7 @@ def test_solo_las_cabeceras_del_hilo(gmail):
     {"cc": ["no es una dirección"]},
     {"reply_to": ["<r@x.test>"]},
     {"reply_to": [f"r{i}@x.test" for i in range(6)]},
-    {"para": [f"p{i}@ejemplo.test" for i in range(30)], "cc": [f"c{i}@ejemplo.test" for i in range(11)]},
+    {"para": [f"p{i}@ejemplo.test" for i in range(10)], "cc": [f"c{i}@ejemplo.test" for i in range(6)]},
     {"asunto": ""},
     {"asunto": "x" * 301},
     {"asunto": "Hola\nBcc: x@y.test"},
@@ -172,9 +176,71 @@ def test_lo_que_no_se_acepta(gmail, campos):
     assert gmail.ultimo is None
 
 
-def test_cuarenta_destinatarios_si(gmail):
-    _mandar(para=[f"p{i}@ejemplo.test" for i in range(30)], cc=[f"c{i}@ejemplo.test" for i in range(10)])
-    assert len(gmail.ultimo.a) == 40
+def test_quince_destinatarios_si_y_dieciseis_no(gmail):
+    # Lo que de verdad usan las rutinas (revisión del 21/12/2026): un hilo con 39 en copia no sale.
+    assert email_service.MAX_DESTINATARIOS == 15
+    _mandar(para=[f"p{i}@ejemplo.test" for i in range(10)], cc=[f"c{i}@ejemplo.test" for i in range(5)])
+    assert len(gmail.ultimo.a) == 15
+    gmail.ultimo = None
+    with pytest.raises(MailInvalido, match="el tope es 15"):
+        _mandar(para=[f"p{i}@ejemplo.test" for i in range(10)], cc=[f"c{i}@ejemplo.test" for i in range(6)])
+    assert gmail.ultimo is None
+
+
+# Message-ID de verdad, largos (inventados con la forma de cada uno): Outlook/M365 (unos 80 caracteres), los que dejó
+# Resend/SES en los hilos viejos y Gmail (73).
+OUTLOOK = "<CP4P284MB2153A1B2C3D4E5F60718293A4B5C6D7E8F90@CP4P284MB2153.BRAP284.PROD.OUTLOOK.COM>"
+SES = "<0100019b2f3e4d5c-6a7b8c9d-1e2f-3a4b-5c6d-7e8f9a0b1c2d-000000@email.amazonses.com>"
+GMAIL_ID = "<CAF1x2y3z4A5b6C7d8E9f0G1h2I3j4K5l6M7n8O9p0Qr1St2@mail.gmail.com>"
+
+
+def _cabecera_cruda(crudo: bytes, nombre: bytes) -> bytes:
+    """La cabecera tal como viaja por SMTP, con sus renglones de continuación (sin desplegar ni decodificar)."""
+    renglones = crudo.split(b"\r\n\r\n", 1)[0].split(b"\r\n")
+    for i, renglon in enumerate(renglones):
+        if renglon.lower().startswith(nombre.lower() + b":"):
+            j = i + 1
+            while j < len(renglones) and renglones[j][:1] in (b" ", b"\t"):
+                j += 1
+            return b"\r\n".join(renglones[i:j])
+    return b""
+
+
+def test_el_hilo_con_ids_largos_viaja_tal_cual(gmail):
+    # Revisión del 21/12/2026: con la política por defecto, un id de más de 77 caracteres salía como
+    # =?utf-8?q?=3C...=3E?= y Gmail, Outlook y Apple Mail abrían una conversación aparte.
+    assert len(OUTLOOK) >= 80 and len(SES) >= 80
+    referencias = f"{SES} {GMAIL_ID} {OUTLOOK}"
+    _mandar(cabeceras={"In-Reply-To": OUTLOOK, "References": referencias})
+    crudo = gmail.ultimo.crudo
+    en_respuesta, refs = _cabecera_cruda(crudo, b"In-Reply-To"), _cabecera_cruda(crudo, b"References")
+    assert en_respuesta == b"In-Reply-To: " + OUTLOOK.encode()
+    assert refs.startswith(b"References: <")
+    assert b"=?" not in en_respuesta and b"=?" not in refs
+    # Se dobla solo entre un id y otro: cada id entero, en su renglón, y ninguno pasa del tope de SMTP.
+    renglones = refs.split(b"\r\n")
+    assert len(renglones) == 3 and all(r.startswith(b" ") for r in renglones[1:])
+    assert [r.split()[-1] for r in renglones] == [SES.encode(), GMAIL_ID.encode(), OUTLOOK.encode()]
+    assert all(len(r) <= 998 for r in renglones)
+    # Y se leen idénticas.
+    m = gmail.ultimo.mensaje
+    assert m["In-Reply-To"] == OUTLOOK and m["References"] == referencias
+    # Lo demás sale como antes: el asunto con emoji, codificado como corresponde.
+    assert m["Subject"] == "🌙 Informe · 21/12"
+
+
+def test_los_ids_cortos_van_en_un_solo_renglon(gmail):
+    _mandar(cabeceras={"In-Reply-To": "<m1@x.test>", "References": "<m0@x.test> <m1@x.test>"})
+    assert _cabecera_cruda(gmail.ultimo.crudo, b"References") == b"References: <m0@x.test> <m1@x.test>"
+
+
+def test_las_cabeceras_del_hilo_son_ascii(gmail):
+    # Un Message-ID es ASCII (RFC 5322): lo demás no se dobla bien, mejor no mandarlo. Y ninguno pasa de un renglón.
+    for malo in ({"In-Reply-To": "<ñandú@x.test>"}, {"References": "<a@x.test> <b@x.​test>"},
+                 {"References": "<" + "a" * 990 + "@x.test>"}):
+        with pytest.raises(MailInvalido):
+            _mandar(cabeceras=malo)
+    assert gmail.ultimo is None
 
 
 def test_entre_todos_los_adjuntos_no_pasan_el_tope(gmail, monkeypatch):
@@ -299,19 +365,36 @@ OTRAS = [
 
 
 class _Sesion:
+    """La base: anota lo que se agrega y contesta la consulta del tope del día con los `details` de los mails del
+    Escuadrón que ya salieron (`previas`, de antes de la prueba, y los que agregó la ruta). La ventana de 24 horas
+    la fija test_el_tope_mira_las_ultimas_24_horas_del_auditlog."""
+
     def __init__(self):
         self.agregados, self.commits, self.falla = [], 0, False
+        self.previas: list[dict] = []
+        self.consultas: list = []
+        self.falla_la_consulta = False
+
+    async def execute(self, consulta):
+        self.consultas.append(consulta)
+        if self.falla_la_consulta:
+            raise RuntimeError("la base no contesta")
+        filas = self.previas + [f.details for f in self.agregados if f.action == "escuadron.correo.enviado"]
+        return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: list(filas)))
 
     def add(self, x):
         self.agregados.append(x)
 
     async def commit(self):
-        if self.falla:
+        # `falla`: no se puede guardar el registro (el commit que suelta la conexión después de leer el tope, sin
+        # nada que guardar, anda).
+        if self.falla and self.agregados:
             raise RuntimeError("la base no contesta")
         self.commits += 1
 
     async def rollback(self):
-        pass
+        # Un rollback vence a la cuenta (current_user) y el AuditLog la usa después: en el camino feliz, nunca.
+        self.rollbacks = getattr(self, "rollbacks", 0) + 1
 
 
 @pytest.fixture
@@ -360,7 +443,8 @@ def test_la_cuenta_de_agente_manda_y_queda_en_el_auditlog_sin_direcciones(ruta):
     assert m["Reply-To"] == RESPUESTAS and m["In-Reply-To"] == "<m1@x.test>" and m["Cc"] == "ivan@ejemplo.test"
     assert [a.get_filename() for a in m.iter_attachments()] == ["precios.xlsx"]
     s = ruta.estado["sesion"]
-    assert s.commits == 1 and len(s.agregados) == 1
+    # Dos commits: el que suelta la conexión después de mirar el tope del día y el del registro.
+    assert s.commits == 2 and len(s.agregados) == 1 and getattr(s, "rollbacks", 0) == 0
     fila = s.agregados[0]
     assert (fila.action, fila.resource, fila.user_id, fila.resource_id) == (
         "escuadron.correo.enviado", "correo", AGENTE.id, j["id"])
@@ -390,8 +474,8 @@ def test_no_se_puede_elegir_la_direccion_del_remitente(ruta):
     {"para": []},
     {"para": ["no es una dirección"]},
     {"cc": ["Ivan <ivan@ejemplo.test>"]},
-    {"para": [f"p{i}@ejemplo.test" for i in range(41)]},
-    {"para": [f"p{i}@ejemplo.test" for i in range(21)], "cc": [f"c{i}@ejemplo.test" for i in range(20)]},
+    {"para": [f"p{i}@ejemplo.test" for i in range(16)]},
+    {"para": [f"p{i}@ejemplo.test" for i in range(8)], "cc": [f"c{i}@ejemplo.test" for i in range(8)]},
     {"asunto": "x" * 301},
     {"asunto": "Hola\r\nBcc: x@y.test"},
     {"texto": ""},
@@ -436,6 +520,110 @@ def test_si_el_auditlog_falla_el_mail_ya_salio_y_se_contesta_igual(ruta):
     r = ruta.c.post(ruta.url, json=MAIL)
     assert r.status_code == 200 and r.json()["id"]  # si no, la rutina lo mandaría de nuevo
     assert ruta.gmail.ultimo is not None
+
+
+# --- El tope del día (revisión del 21/12/2026) ----------------------------------------
+# Gmail cuenta los destinatarios en una ventana de 24 horas y, si se pasa, deja la cuenta sin mandar hasta un día:
+# ni la contraseña olvidada ni los avisos, que salen de la misma casilla. El tope sale del AuditLog (sobrevive a los
+# deploys de Render, al revés del contador por hora, que vive en memoria).
+
+def test_el_tope_del_dia_es_250_destinatarios():
+    assert settings.ESCUADRON_CORREO_TOPE_DIARIO == 250
+
+
+def test_el_mail_que_pasa_el_tope_del_dia_no_sale(ruta, monkeypatch):
+    monkeypatch.setattr(settings, "ESCUADRON_CORREO_TOPE_DIARIO", 5)
+    s = ruta.estado["sesion"]
+    s.previas = [{"destinatarios": 2, "asunto": "a"}, {"destinatarios": 2, "asunto": "b"}]
+    r = ruta.c.post(ruta.url, json=MAIL)  # 2 más (Ana e Ivan): 6, el tope es 5
+    assert r.status_code == 429, r.text
+    detalle = r.json()["detail"]
+    assert "24 horas" in detalle and "5" in detalle and "No se mandó" in detalle
+    assert ruta.gmail.ultimo is None and s.agregados == []
+
+
+def test_justo_en_el_tope_sale_y_el_siguiente_no(ruta, monkeypatch):
+    monkeypatch.setattr(settings, "ESCUADRON_CORREO_TOPE_DIARIO", 6)
+    s = ruta.estado["sesion"]
+    s.previas = [{"destinatarios": 2}]
+    assert ruta.c.post(ruta.url, json=MAIL).status_code == 200   # 4
+    assert ruta.c.post(ruta.url, json=MAIL).status_code == 200   # 6: justo el tope
+    ruta.gmail.ultimo = None
+    assert ruta.c.post(ruta.url, json=MAIL).status_code == 429   # 8
+    assert ruta.gmail.ultimo is None and len(s.agregados) == 2
+
+
+def test_el_tope_aguanta_filas_raras(ruta, monkeypatch):
+    # Un registro viejo sin el número (o con basura) no rompe el envío: cuenta 0.
+    monkeypatch.setattr(settings, "ESCUADRON_CORREO_TOPE_DIARIO", 5)
+    ruta.estado["sesion"].previas = [None, {}, {"destinatarios": "x"}, {"destinatarios": -9}, "texto",
+                                     {"destinatarios": 3}]
+    assert ruta.c.post(ruta.url, json=MAIL).status_code == 200   # 3 + 2
+
+
+def test_si_no_se_puede_mirar_el_tope_no_sale(ruta):
+    ruta.estado["sesion"].falla_la_consulta = True
+    r = ruta.c.post(ruta.url, json=MAIL)
+    assert r.status_code == 503 and "No se mandó" in r.json()["detail"]
+    assert ruta.gmail.ultimo is None
+
+
+def test_el_tope_mira_las_ultimas_24_horas_del_auditlog(ruta):
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy.dialects import postgresql
+
+    antes = datetime.now(timezone.utc)
+    assert ruta.c.post(ruta.url, json=MAIL).status_code == 200
+    (consulta,) = ruta.estado["sesion"].consultas
+    compilada = consulta.compile(dialect=postgresql.dialect())
+    sql = str(compilada)
+    assert "audit_logs.details" in sql and "FROM audit_logs" in sql
+    assert "audit_logs.action = " in sql and "audit_logs.created_at >= " in sql
+    valores = list(compilada.params.values())
+    assert "escuadron.correo.enviado" in valores
+    (desde,) = [v for v in valores if isinstance(v, datetime)]
+    assert abs((antes - timedelta(hours=24)) - desde) < timedelta(minutes=1)
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="Sin TEST_DATABASE_URL: necesita una base Postgres")
+def test_el_tope_contra_la_base_de_verdad():
+    """La consulta del tope contra Postgres: suma los destinatarios de los mails del Escuadrón de las últimas 24
+    horas, de cualquier cuenta de agente, y nada más. Todo adentro de una transacción que se deshace."""
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+    from app.api.routes.escuadron import CORREO_ENVIADO, destinatarios_en_24_horas
+    from app.models.audit_log import AuditLog
+
+    async def prueba():
+        motor = create_async_engine(os.environ["TEST_DATABASE_URL"], connect_args={"statement_cache_size": 0})
+        ahora = datetime.now(timezone.utc)
+        try:
+            async with motor.connect() as conexion:
+                transaccion = await conexion.begin()
+                db = AsyncSession(bind=conexion)
+                try:
+                    antes = await destinatarios_en_24_horas(db, ahora)
+                    for accion, cuantos, hace in [
+                        (CORREO_ENVIADO, 7, timedelta(hours=1)),
+                        (CORREO_ENVIADO, 5, timedelta(hours=23, minutes=50)),
+                        (CORREO_ENVIADO, 40, timedelta(hours=25)),    # ya salió de la ventana
+                        ("user.login", 100, timedelta(minutes=5)),    # otra cosa
+                    ]:
+                        db.add(AuditLog(user_id=None, action=accion, resource="correo", created_at=ahora - hace,
+                                        details={"destinatarios": cuantos}))
+                    db.add(AuditLog(user_id=None, action=CORREO_ENVIADO, created_at=ahora, details=None))
+                    await db.flush()
+                    assert await destinatarios_en_24_horas(db, ahora) - antes == 12
+                finally:
+                    await db.close()
+                    await transaccion.rollback()
+        finally:
+            await motor.dispose()
+
+    asyncio.run(prueba())
 
 
 def test_tiene_su_limite_por_hora():

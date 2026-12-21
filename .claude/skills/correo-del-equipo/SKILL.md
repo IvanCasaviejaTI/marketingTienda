@@ -20,8 +20,20 @@ en copia**.
   desde Render. En `CORREO_CASILLA` va la dirección de Gmail del Escuadrón.
   La contraseña de Gmail vive solo en Render: no la busques ni la pidas.
   Antes salía de una casilla de `tenovastudio.com`: ese dominio venció y
-  quedó suspendido el 21/12/2026, y de ahí ya no sale nada. Leer sigue
-  siendo por Resend.
+  quedó suspendido el 21/12/2026, y de ahí ya no sale nada. A quiénes, el
+  pie, la copia a Ivan, el archivo y lo privado son iguales, y leer sigue
+  siendo por Resend. Lo que cambia por la plataforma:
+  - Lo que sale por ahí no queda en Resend: `buscar` trae lo que mandó el
+    equipo hasta el 21/12 (desde la casilla de antes) y avisa que lo de
+    después no está; lo que dijo el equipo después lo ves citado en las
+    respuestas (`texto_citado`). La copia de cada mail queda igual en el
+    archivo del Escuadrón al mandarlo; `archivar-historial` es solo para lo
+    de antes.
+  - Hasta 15 destinatarios por mail (Ivan incluido) y un tope por día entre
+    todas las rutinas (`ESCUADRON_CORREO_TOPE_DIARIO` en Render, 250
+    destinatarios en 24 horas), para que Gmail no deje a la plataforma sin
+    la contraseña olvidada ni los avisos. Si la plataforma contesta 429, ya
+    se llegó al tope: no reintentes; contalo en tu informe y seguí.
 - Arriba de cada mail va el logo del Escuadrón (lo pone el script).
 - Las respuestas van a una dirección de recepción de Resend (el «responder
   a» de cada mail) que se lee por su API: Resend queda solo para recibir.
@@ -78,7 +90,8 @@ dirección**. En la oficina la ve solo el equipo de Tienda Inglesa.
 - Si la copia no se puede guardar, el mail sale igual y queda una línea en
   stderr (sin direcciones ni claves). No reintentes el mail por eso.
 - Los mails de antes: `python3 $C archivar-historial --dias 30` sube la copia
-  de los que salieron de la casilla del equipo en esos días (salvo los de
+  de los que salieron por Resend de las casillas del equipo (la de ahora y la
+  de antes del 21/12) en esos días (salvo los de
   Clientes VIP). Necesita una clave de Resend que deje listar los mails
   mandados; si no deja, lo dice y sale con error, sin tocar nada. Resend
   tiene solo los que salieron por ahí, hasta el 21/12/2026: los que manda
@@ -614,6 +627,10 @@ contestá.
    «responder a»), aunque no diga VIP. **El asunto nunca va en el
    comando**, siempre en el archivo (como en `pedidos-de-cambios`). Si no
    encuentra nada, probá con un pedazo más corto del asunto.
+   Con `CORREO_ENVIO=plataforma`, lo que **mandó** el equipo desde el 21/12
+   no está (salió por Gmail, no por Resend) y `avisos` lo dice: lo que dijo
+   el equipo después leelo en el `texto_citado` de las respuestas que trae.
+   No lo des por no dicho.
 3. **Mirá cómo está el trabajo de verdad**, no solo lo que dicen los mails.
    Qué se hizo y qué falta sale de la pizarra y de los PR, no de un informe
    con datos:
