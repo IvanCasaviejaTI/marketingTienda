@@ -2,9 +2,10 @@
 // Todos los números son inventados.
 import assert from 'node:assert/strict'
 import {
-  ausentesEnPalabras, barrasDivergentes, cierreDelAnio, comoNosFue, conEsperada, dondeCambio, ejeRedondo, errorPromedio,
-  fraseComoNosFue, fraseQueLoExplica, lasQueMasMovieron, lecturaDelRiesgo, margenPct, parteDeLaVariacion, periodoDePrueba,
-  plataConSigno, porcentaje, puntos, queHacemos, queLoExplica, seccionDelInforme, serieAnual, titular, variacionDelMes,
+  ausentesEnPalabras, barrasDivergentes, cierreDelAnio, claveDelInforme, comoNosFue, conEsperada, dondeCambio, ejeRedondo,
+  errorPromedio, fraseComoNosFue, fraseQueLoExplica, informeAMostrar, lasQueMasMovieron, lecturaDelRiesgo, margenPct,
+  parteDeLaVariacion, periodoDePrueba, plataConSigno, porcentaje, puntos, queHacemos, queLoExplica, seccionDelInforme,
+  serieAnual, titular, variacionDelMes,
   type Aporte, type Gestion,
 } from './gestion'
 
@@ -142,6 +143,73 @@ prueba('lo que más restó no es una categoría que no vino en el archivo (bloqu
   assert.equal(ausentesEnPalabras(g),
     'La categoría MASCOTAS ($ 11,1 M en noviembre 2025) no vino en el archivo de noviembre 2026: no se cuenta como venta perdida.')
   assert.equal(ausentesEnPalabras(gestion()), null)
+})
+
+prueba('una categoría que no vino en el archivo del año anterior se dice, y no como venta ganada (revisión final del 21/12/2026)', () => {
+  const g = gestion({
+    ausentes: { categoria: [
+      { valor: 'FARMACIA', falta_en: '2025-11', venta_antes: null, venta: 2_000 },
+      { valor: 'MASCOTAS', falta_en: '2026-11', venta_antes: 3_000, venta: null },
+    ], sucursal: [] },
+  })
+  assert.equal(ausentesEnPalabras(g),
+    'La categoría MASCOTAS ($ 3.000 en noviembre 2025) no vino en el archivo de noviembre 2026: no se cuenta como venta perdida. '
+    + 'La categoría FARMACIA ($ 2.000 en noviembre 2026) no vino en el archivo de noviembre 2025: no se cuenta como venta ganada.')
+  const dos = gestion({ ausentes: { categoria: [
+    { valor: 'FARMACIA', falta_en: '2025-11', venta_antes: null, venta: 2_000 },
+    { valor: 'BAZAR', falta_en: '2025-11', venta_antes: null, venta: 1_000 },
+  ], sucursal: [] } })
+  assert.equal(ausentesEnPalabras(dos),
+    'Las categorías FARMACIA ($ 2.000 en noviembre 2026) y BAZAR ($ 1.000 en noviembre 2026) no vinieron en el archivo de noviembre 2025: no se cuentan como venta ganada.')
+  // Un servidor de antes (sin `falta_en`): es la que no vino este mes.
+  const vieja = gestion({ ausentes: { categoria: [{ valor: 'MASCOTAS', venta_antes: 3_000 }], sucursal: [] } })
+  assert.equal(ausentesEnPalabras(vieja),
+    'La categoría MASCOTAS ($ 3.000 en noviembre 2025) no vino en el archivo de noviembre 2026: no se cuenta como venta perdida.')
+})
+
+prueba('las sucursales que perdieron no «explican» más plata que toda la caída (revisión final del 21/12/2026)', () => {
+  // Como vienen del servidor: de la que más restó a la que más sumó.
+  const g = gestion({ sucursales: [aporte('Costa', -16_000), aporte('Centro', -1_700), aporte('Pocitos', 5_000)] })
+  g.resumen.venta = { ahora: 34_300, antes: 47_000, diferencia: -12_700, variacion: -27 }
+  assert.match(fraseComoNosFue(g), /\. Las 2 sucursales que perdieron vendieron \$ 17\.700 menos; la que ganó compensó \$ 5\.000\.$/)
+  assert.doesNotMatch(fraseComoNosFue(g), /explican/)
+  // Más de 5 que perdieron y dos que ganaron.
+  const muchas = gestion({ sucursales: [
+    aporte('S1', -9_000), aporte('S2', -8_000), aporte('S3', -7_000), aporte('S4', -6_000), aporte('S5', -5_000),
+    aporte('S6', -1_000), aporte('S7', 4_000), aporte('S8', 26_000)] })
+  muchas.resumen.venta = { ahora: 100_000, antes: 106_000, diferencia: -6_000, variacion: -5.7 }
+  assert.match(fraseComoNosFue(muchas), /Las 5 sucursales que más perdieron vendieron \$ 35\.000 menos; las que ganaron compensaron \$ 30\.000\.$/)
+  // Si sube: lo mismo para el otro lado.
+  const sube = gestion({ sucursales: [aporte('C', -5_000), aporte('B', 4_000), aporte('A', 8_000)] })
+  sube.resumen.venta = { ahora: 107_000, antes: 100_000, diferencia: 7_000, variacion: 7 }
+  assert.match(fraseComoNosFue(sube), /Las 2 sucursales que ganaron vendieron \$ 12\.000 más; la que perdió restó \$ 5\.000\.$/)
+  // Las que más ganaron son las de abajo de la lista, no las primeras que ganaron.
+  const pocas = gestion({ sucursales: [aporte('C', -500), ...Array.from({ length: 6 }, (_, k) => aporte(`S${k}`, 1_000 * (k + 1)))] })
+  pocas.resumen.venta = { ahora: 120_500, antes: 100_000, diferencia: 20_500, variacion: 20.5 }
+  assert.match(fraseComoNosFue(pocas), /Las 5 sucursales que más ganaron explican \$ 20\.000 de la suba\.$/)
+})
+
+prueba('el informe de un mes no queda bajo el título de otro, ni un 404 deja la pantalla girando (revisión final del 21/12/2026)', () => {
+  const nov = gestion()
+  const ultimo = claveDelInforme(null, 0)
+  const ok = { clave: ultimo, g: nov }
+  assert.deepEqual(informeAMostrar(ultimo, ok, null, '2026-11'), { g: nov, alDia: true, error: null })
+  // Sin el tablero (falló o tarda), el informe que ya llegó se muestra igual.
+  assert.deepEqual(informeAMostrar(ultimo, ok, null, undefined), { g: nov, alDia: true, error: null })
+  // Mientras llega octubre, el de noviembre queda a la vista, pero no al día (más tenue y sin la banda de calidad).
+  const octubre = claveDelInforme('2026-10', 0)
+  assert.deepEqual(informeAMostrar(octubre, ok, null, '2026-11'), { g: nov, alDia: false, error: null })
+  // Si octubre falla, no queda noviembre bajo el título de octubre: solo el error (con «Reintentar»).
+  const falla = { clave: octubre, texto: 'Falla de prueba (502)', sinDatos: false }
+  assert.deepEqual(informeAMostrar(octubre, ok, falla, '2026-11'), { g: null, alDia: false, error: 'Falla de prueba (502)' })
+  // Reintentar es otro pedido: el error de antes no queda.
+  assert.equal(informeAMostrar(claveDelInforme('2026-10', 1), ok, falla, '2026-11').error, null)
+  // Un 404 sin mes es «no hay datos» solo si el tablero lo confirma. Si el tablero tiene datos (por ejemplo, la API de
+  // antes, sin /gestion, mientras se publica), es un error; si el tablero todavía no llegó, se espera.
+  const nada = { clave: ultimo, texto: 'Not Found', sinDatos: true }
+  assert.deepEqual(informeAMostrar(ultimo, null, nada, null), { g: null, alDia: false, error: null })
+  assert.deepEqual(informeAMostrar(ultimo, null, nada, '2026-11'), { g: null, alDia: false, error: 'No se pudo armar el informe del mes.' })
+  assert.deepEqual(informeAMostrar(ultimo, null, nada, undefined), { g: null, alDia: false, error: null })
 })
 
 prueba('los títulos van con el signo de la variación', () => {

@@ -1034,8 +1034,11 @@ function GruposParaAccionar({ g }: { g: Gestion }) {
     }
   }
 
+  // `relative`: el «Lista» solo para lectores de pantalla (sr-only) es absoluto; sin un padre posicionado se escapaba
+  // del <main> que corre y estiraba la página entera (revisión final del 21/12/2026: la notebook se corría y quedaba
+  // en blanco al bajar hasta el final).
   const encabezado = (titulo: string, juego: string) => (
-    <div role="row" className={`hidden grid-cols-[minmax(0,1.3fr)_5.5rem_7.5rem_minmax(0,1fr)_7.5rem] gap-4 pb-2 pt-1 text-xs md:grid ${NOTA}`}>
+    <div role="row" className={`relative hidden grid-cols-[minmax(0,1.3fr)_5.5rem_7.5rem_minmax(0,1fr)_7.5rem] gap-4 pb-2 pt-1 text-xs md:grid ${NOTA}`}>
       <span role="columnheader">{titulo}</span>
       <span role="columnheader" className="text-right">Clientes</span>
       <span role="columnheader" className="text-right">{juego}</span>
@@ -1200,13 +1203,13 @@ export function Glosario({ g }: { g: Gestion }) {
     ["Descomposición (LMDI)", "Reparte la variación de la venta en clientes activos, compras por cliente y gasto por compra; los tres efectos suman exactamente la variación total. Para cada categoría, lo mismo con los clientes que la compraron, cuántas compras la incluyeron y cuánto se gastó en ella."],
     ["Puntos de la variación", "La diferencia de una sucursal, categoría o factor sobre la venta del año anterior × 100. Si las sucursales o las categorías suman la venta del mes, sus puntos suman la variación total en %; si no la suman (una que no vino en el archivo), la tarjeta lo avisa."],
     ["Parte de la variación", "La diferencia de una sucursal o categoría sobre la variación total (la medida de la especificación: «es el 145% de la caída»). Va en la ayuda de cada barra; no se muestra cuando la variación total es casi cero, porque ahí la cuenta explota."],
-    ["No vino en el archivo", `Una categoría o sucursal que pesaba ${numero(100 * pesoMinimo, 1)}% o más de la venta VIP y este mes no tiene venta. No se cuenta como venta perdida: puede faltar en el archivo.`],
+    ["No vino en el archivo", `Una categoría o sucursal que pesaba ${numero(100 * pesoMinimo, 1)}% o más de la venta VIP y este mes no tiene venta. No se cuenta como venta perdida: puede faltar en el archivo. Al revés, una categoría que pesa eso este mes y no vino en el archivo del mismo mes del año anterior no se cuenta como venta ganada (una sucursal nueva, sí).`],
     ["Margen: volumen, mezcla y margen de cada categoría", "Volumen: se vendió más o menos. Mezcla: se vendió más de las categorías que dejan más margen o de las que dejan menos. Margen de cada categoría: cada una dejó más o menos por peso vendido. Los tres suman la diferencia del margen."],
     ["Puntaje de riesgo (0 a 100)", d.riesgo],
     ["Probabilidad de abandono", "La estima el modelo de Valentina para cada cliente: qué tan probable es que deje de comprar en los próximos meses. No es lo mismo que el puntaje ni que el estado."],
     ["Venta expuesta", "Lo que el cliente compra por trimestre (el mayor de los últimos 3 meses y los 3 anteriores) × su probabilidad de abandono. Es una estimación."],
     ["Alto riesgo de abandono", `Probabilidad de abandono de ${Math.round(100 * d.riesgo_alto)}% o más.`],
-    ["Bajaron la frecuencia", `Vienen ${d.menos_dias_por_mes} días o más por mes menos que hace un año, en promedio de los últimos ${d.meses_frecuencia} meses contra los mismos del año anterior. Necesita los ${2 * d.meses_frecuencia} meses cargados.`],
+    ["Bajaron la frecuencia", `Vienen ${d.menos_dias_por_mes} días o más por mes menos que hace un año, en promedio de los últimos ${d.meses_frecuencia} meses contra los mismos del año anterior. Necesita los ${2 * d.meses_frecuencia} meses cargados y un mes que ya terminó (el que está en curso trae menos días).`],
     ["Categoría dejada", "Según el último análisis de Valentina: la compraba seguido y hace 3 meses que no la compra. Cuenta solo si nombra una categoría del archivo (lo demás, como una subcategoría, se ve en la ficha). La venta en juego es lo que compraba de ella por trimestre (de sus 3 categorías principales de cada mes: es un piso)."],
     ["Categoría descubierta", "Según el último análisis de Valentina: la compra desde hace poco y antes no la compraba. Cuenta solo si nombra una categoría del archivo. La venta ganada es lo que compra de ella por trimestre (un piso)."],
     ["Grupo de control", "Más o menos la mitad de cada lista, que no recibe la acción: cada cliente cae siempre del mismo lado, por un sorteo fijo con su número (si la lista cambia, nadie cambia de lado). Sirve para medir si la acción rindió."],
@@ -1238,7 +1241,8 @@ export function Glosario({ g }: { g: Gestion }) {
 }
 
 /** La banda de arriba (siempre a la vista): hasta cuándo hay datos y si algo vino mal. */
-export function BandaDeCalidad({ g, onVer }: { g: Gestion; onVer: () => void }) {
+/** `onVer`: abre el panel del Detalle; sin él (el Detalle no está, porque no llegó el tablero), no va el botón. */
+export function BandaDeCalidad({ g, onVer }: { g: Gestion; onVer?: () => void }) {
   const avisos = g.calidad.avisos;
   const carga = g.calidad.ultima_carga;
   const fecha = carga?.fecha ? new Date(carga.fecha).toLocaleDateString("es-UY", { day: "numeric", month: "numeric", year: "numeric" }) : null;
@@ -1256,7 +1260,7 @@ export function BandaDeCalidad({ g, onVer }: { g: Gestion; onVer: () => void }) 
             {fecha ? ` · última carga ${fecha}` : ""}
           </span>
         </p>
-        <button type="button" onClick={onVer} className="text-xs text-slate-600 underline underline-offset-2 dark:text-slate-300">Ver el panel</button>
+        {onVer && <button type="button" onClick={onVer} className="text-xs text-slate-600 underline underline-offset-2 dark:text-slate-300">Ver el panel</button>}
       </div>
       {hay && (
         <ul className="mt-2 space-y-1 pl-6 text-xs leading-relaxed text-slate-700 dark:text-slate-300">

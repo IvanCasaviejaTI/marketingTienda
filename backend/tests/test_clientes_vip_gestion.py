@@ -337,6 +337,26 @@ def test_no_avisa_lo_chiquito_ni_cada_mes_lo_que_el_archivo_nunca_trae():
     assert [a["texto"].split(",")[0] for a in _avisos(serie, ventas)] == ["Este mes no vino la categoría FARMACIA"]
 
 
+def test_avisa_la_categoria_que_no_vino_en_el_archivo_del_anio_anterior():
+    # Revisión final del 21/12/2026 (el bloqueante 8 al revés): FARMACIA vino en octubre y noviembre 2026 y no en el
+    # archivo de noviembre 2025. No es venta ganada, y la calidad lo dice aunque haya estado el mes anterior.
+    serie = _serie_continua(NOV25, NOV)
+    ventas = {"categoria": {NOV25: {"ALMACEN": 100_000}, OCT26: {"ALMACEN": 96_000, "FARMACIA": 4_000},
+                            NOV: {"ALMACEN": 92_000, "FARMACIA": 4_000, "MASCOTAS": 4_000}}}
+    assert [a["texto"] for a in _avisos(serie, ventas)] == [
+        "Apareció la categoría MASCOTAS, que no estaba en octubre 2026 ni en noviembre 2025. "
+        "No se cuenta como venta ganada.",
+        "En el archivo de noviembre 2025 no vino la categoría FARMACIA, que este mes sí vino. "
+        "No se cuenta como venta ganada.",
+    ]
+    # Una sucursal nueva sí suma venta de verdad: el aviso de siempre.
+    ventas = {"sucursal": {NOV25: {"Centro": 100_000}, OCT26: {"Centro": 100_000},
+                           NOV: {"Centro": 90_000, "Pocitos": 10_000}}}
+    assert [a["texto"] for a in _avisos(serie, ventas)] == [
+        "Apareció la sucursal Pocitos, que no estaba en octubre 2026 ni en noviembre 2025. "
+        "Si es una que cambió de nombre, las comparaciones la cuentan como nueva."]
+
+
 def test_avisa_el_mes_que_todavia_no_termino_o_que_vino_corto():
     # Revisión del 21/12/2026: un archivo bajado el 20/12 traía diciembre por la mitad y el informe daba −32%.
     dic = date(2026, 12, 1)
@@ -533,7 +553,8 @@ def test_el_informe_del_mes_con_la_base_y_la_lista_de_un_grupo(compactaciones):
             ("Costa", -16_000, -42.11), ("Centro", 0, 0.0), ("Pocitos", 5_000, 13.16)]
         # PERFUMERIA no vino en el archivo de noviembre 2026: va aparte, no como venta perdida.
         assert [(c["valor"], c["diferencia"]) for c in x["categorias"]] == [("ALMACEN", -6_000)]
-        assert x["ausentes"] == {"categoria": [{"valor": "PERFUMERIA", "venta_antes": 5_000}], "sucursal": []}
+        assert x["ausentes"] == {"categoria": [{"valor": "PERFUMERIA", "falta_en": "2026-11", "venta_antes": 5_000,
+                                                "venta": None}], "sucursal": []}
         assert x["cuadra"] == {"categoria": False, "sucursal": True}
         # Cada categoría con sus tres efectos (en los totales de prueba, una compra por categoría y mes).
         almacen = x["categorias"][0]["factores"]
@@ -679,11 +700,39 @@ def test_una_categoria_que_no_vino_en_el_archivo_no_es_lo_que_mas_resto(compacta
         x = (await emi.get("/clientes-vip/gestion")).json()
         # MASCOTAS no está entre los aportes: está aparte, como «no vino», con lo que vendió antes.
         assert [c["valor"] for c in x["categorias"]] == ["ALMACEN", "BEBIDAS"]
-        assert x["ausentes"]["categoria"] == [{"valor": "MASCOTAS", "venta_antes": 3_000}]
+        assert x["ausentes"]["categoria"] == [{"valor": "MASCOTAS", "falta_en": "2026-11", "venta_antes": 3_000, "venta": None}]
         assert x["ausentes"]["sucursal"] == []
         # Las categorías no cuadran con el total del mes: la pantalla no puede decir que los puntos suman la variación.
         assert x["cuadra"] == {"categoria": False, "sucursal": True}
         assert any("MASCOTAS" in a["texto"] for a in x["calidad"]["avisos"])
+    correr(prueba)
+
+
+@_con_base
+def test_una_categoria_que_no_vino_el_anio_anterior_no_es_venta_ganada(compactaciones):
+    """Revisión final del 21/12/2026 (el bloqueante 8 al revés): FARMACIA no vino en el archivo de noviembre 2025 y sí
+    en octubre y noviembre 2026. Contaba toda su venta de ahora como lo que sumó y encabezaba «¿Dónde se ganó la
+    venta? Por categoría», sin que nada dijera que faltó en el archivo."""
+    async def prueba(d):
+        emi = Cliente(d.http, await _persona(d, "Emi Espejo", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        filas = [_f(k, m, 10_000 if m < "2026-01" else 11_000, 4, "Centro")
+                 for k in range(1, 5) for m in _meses(date(2025, 9, 1), NOV)]
+        dims = [_dim("2025-11", "sucursal", "Centro", 40_000, 4),
+                _dim("2025-11", "categoria", "ALMACEN", 34_000, 4), _dim("2025-11", "categoria", "BEBIDAS", 3_000, 2)]
+        for m in ("2026-10", "2026-11"):
+            dims += [_dim(m, "sucursal", "Centro", 44_000, 4), _dim(m, "categoria", "ALMACEN", 36_000, 4),
+                     _dim(m, "categoria", "BEBIDAS", 4_000, 2), _dim(m, "categoria", "FARMACIA", 4_000, 2)]
+        await _cargar(emi, filas, dims)
+        x = (await emi.get("/clientes-vip/gestion")).json()
+        assert x["resumen"]["venta"]["diferencia"] == 4_000
+        # FARMACIA no está entre los aportes ni en el margen: va aparte, con lo que vendió este mes y de qué archivo faltó.
+        assert [(c["valor"], c["diferencia"]) for c in x["categorias"]] == [("BEBIDAS", 1_000), ("ALMACEN", 2_000)]
+        assert x["ausentes"]["categoria"] == [{"valor": "FARMACIA", "falta_en": "2025-11", "venta_antes": None,
+                                               "venta": 4_000}]
+        assert "FARMACIA" not in [c["valor"] for c in x["margen_por_categoria"]["categorias"]]
+        assert x["cuadra"] == {"categoria": False, "sucursal": True}
+        assert any(a["texto"].startswith("En el archivo de noviembre 2025 no vino la categoría FARMACIA")
+                   for a in x["calidad"]["avisos"])
     correr(prueba)
 
 
@@ -808,6 +857,39 @@ def test_la_frecuencia_pide_los_6_meses_y_nombra_solo_los_que_faltan(compactacio
         x = (await emi.get("/clientes-vip/gestion", params={"mes": "2026-09"})).json()
         frecuencia = next(gr for gr in x["grupos"] if gr["clave"] == "frecuencia")
         assert (frecuencia["clientes"], frecuencia["falta"]) == (2, None)
+    correr(prueba)
+
+
+@_con_base
+def test_la_frecuencia_no_se_mide_con_el_mes_que_todavia_no_termino(compactaciones, monkeypatch):
+    """Revisión final del 21/12/2026: con el mes en curso (un archivo bajado a mitad de mes) sus días salen de menos,
+    los que vienen seguido pasaban la regla sin haber bajado y esa lista se podía bajar para Salesforce."""
+    async def prueba(d):
+        emi = Cliente(d.http, await _persona(d, "Emi Mes En Curso", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        # El 1 y el 2 vienen 8 días por mes; de noviembre 2026 el archivo trae hasta el 20: 2 días.
+        await _cargar(emi, [_f(k, m, 10_000, 2 if m == "2026-11" else 8, "Centro")
+                            for k in (1, 2) for m in _meses(date(2025, 8, 1), NOV)], [])
+        monkeypatch.setattr(g, "hoy_en_uruguay", lambda: date(2026, 11, 20))
+        x = (await emi.get("/clientes-vip/gestion")).json()
+        frecuencia = next(gr for gr in x["grupos"] if gr["clave"] == "frecuencia")
+        assert (frecuencia["clientes"], frecuencia["venta_en_juego"]) == (None, None)
+        assert frecuencia["falta"] == ("Noviembre 2026 todavía no terminó: la frecuencia se compara con meses enteros "
+                                       "(elegí un mes que ya terminó).")
+        for params in ({"clave": "frecuencia"}, {"clave": "frecuencia", "mes": "2026-11"}):
+            r = await emi.get("/clientes-vip/gestion/grupo", params=params)
+            assert r.status_code == 404 and "todavía no terminó" in r.json()["detail"], r.text
+        # Octubre ya terminó: se mide, y nadie vino menos.
+        x = (await emi.get("/clientes-vip/gestion", params={"mes": "2026-10"})).json()
+        frecuencia = next(gr for gr in x["grupos"] if gr["clave"] == "frecuencia")
+        assert (frecuencia["clientes"], frecuencia["falta"]) == (0, None)
+        assert (await emi.get("/clientes-vip/gestion/grupo", params={"clave": "frecuencia", "mes": "2026-10"})).status_code == 200
+        # Con noviembre terminado, esos 2 días son de verdad: los dos bajaron.
+        monkeypatch.setattr(g, "hoy_en_uruguay", lambda: date(2026, 12, 21))
+        x = (await emi.get("/clientes-vip/gestion")).json()
+        frecuencia = next(gr for gr in x["grupos"] if gr["clave"] == "frecuencia")
+        assert (frecuencia["clientes"], frecuencia["falta"]) == (2, None)
+        r = await emi.get("/clientes-vip/gestion/grupo", params={"clave": "frecuencia"})
+        assert r.status_code == 200 and r.text.count("\n") == 3
     correr(prueba)
 
 

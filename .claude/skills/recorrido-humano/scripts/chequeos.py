@@ -15,6 +15,11 @@ algo está mal es cómo se ve en la captura para una persona.
 - Solo ícono: botones sin texto visible (una persona ve un dibujito y tiene
   que adivinar).
 - Campos sin etiqueta visible.
+- La página entera se corre: en las pantallas con el menú, el que corre es el
+  <main>; si el documento mide más que la pantalla, algo absoluto sin un padre
+  posicionado adentro del <main> se escapó (Clientes VIP, 21/12/2026: un
+  «Lista» solo para lectores de pantalla estiraba la página; al bajar hasta el
+  final quedaba en blanco y cada salto corría la barra de arriba y el menú).
 """
 
 # Lo que se puede tocar y está a la vista, con su centro (coordenadas de la captura).
@@ -132,10 +137,25 @@ MEDIDAS_JS = r"""
     }
   }
 
+  // La página entera se corre: con el <main> como el que corre, el documento tiene que medir lo que la pantalla.
+  // Culpables: lo absoluto adentro del <main> cuyo padre posicionado está afuera (no lo recorta ni lo corre el <main>).
+  const main = document.querySelector('main');
+  const altoDoc = document.documentElement.scrollHeight;
+  const seCorre = !!main && ['auto', 'scroll'].includes(getComputedStyle(main).overflowY) && altoDoc > vh + 2;
+  const escapados = [];
+  if (seCorre) {
+    for (const el of main.querySelectorAll('*')) {
+      if (getComputedStyle(el).position !== 'absolute' || !el.getClientRects().length) continue;
+      if (el.offsetParent && main.contains(el.offsetParent)) continue;
+      escapados.push((el.tagName.toLowerCase() + ' «' + (el.textContent || '').trim().slice(0, 30) + '» abajo en ' + Math.round(el.getBoundingClientRect().bottom) + 'px').replace(/\s+/g, ' '));
+      if (escapados.length >= 5) break;
+    }
+  }
+
   const h1 = [...document.querySelectorAll('h1, h2')].filter(e => e.offsetParent).slice(0, 3).map(e => e.innerText.trim().slice(0, 60));
   return {
     ancho: vw, anchoPagina, desborde: anchoPagina > vw + 2, anchos,
-    alto: document.documentElement.scrollHeight, pantallasDeAlto: +(document.documentElement.scrollHeight / vh).toFixed(1),
+    alto: altoDoc, altoPantalla: vh, pantallasDeAlto: +(altoDoc / vh).toFixed(1), seCorre, escapados,
     chicos, ejChicos, bajos, ejBajos, medidos, tocarChico, ejTocar, soloIcono, ejIcono, sinEtiqueta, ejSin, titulos: h1,
     largoTexto: (document.body.innerText || '').trim().length,
   };
@@ -150,6 +170,9 @@ def contar_en_texto(m: dict, celular: bool) -> str:
     if m["desborde"]:
         lineas.append(f"⚠ Se sale de costado: la página mide {m['anchoPagina']}px y la pantalla {m['ancho']}px. "
                       f"Culpables: {'; '.join(m['anchos']) or '?'}")
+    if m.get("seCorre"):
+        lineas.append(f"⚠ La página entera se corre: el documento mide {m['alto']}px y la pantalla {m['altoPantalla']}px "
+                      f"(al bajar hasta el final queda en blanco). Culpables: {'; '.join(m['escapados']) or '?'}")
     if m["chicos"]:
         lineas.append(f"⚠ Letra de menos de 12px: {m['chicos']} textos. Ej.: {'; '.join(m['ejChicos'])}")
     if m["bajos"]:

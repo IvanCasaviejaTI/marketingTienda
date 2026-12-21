@@ -564,6 +564,16 @@ def aparecidas(por_mes: dict[date, dict[str, int]], mes: date, contra: list[date
                   if x > 0 and v not in antes and total > 0 and x >= PESO_MINIMO * total)
 
 
+def sin_comparar(dimension: str, por_mes: dict[date, dict[str, int]], mes: date, anterior: date, total: int) -> list[str]:
+    """Las categorías que vinieron en `mes` (pesando PESO_MINIMO o más) y no en el archivo del mismo mes del año
+    anterior, cuando ese archivo sí trae categorías: no hay contra qué compararlas, así que no son venta ganada (como
+    una que no vino este mes no es venta perdida). Una que cambió de nombre entre los dos años queda de los dos lados.
+    Las sucursales no: una nueva sí suma venta. Pura."""
+    if dimension != "categoria" or not por_mes.get(anterior):
+        return []
+    return aparecidas(por_mes, mes, [anterior], total)
+
+
 def _cuadra(suma: float, total: float) -> bool:
     return total > 0 and abs(suma - total) <= DIFERENCIA_DE_TOTALES * total
 
@@ -583,7 +593,9 @@ def avisos_de_calidad(*, mes: date, meses: list[date], serie: dict[date, dict],
       una carga que no terminó (`cortadas`: (mes, archivo)).
     - Categorías y sucursales que pesaban algo y este mes no vinieron, y las
       que aparecen por primera vez (una sucursal que cambió de nombre se ve
-      como una que falta y otra nueva).
+      como una que falta y otra nueva). Y al revés: las categorías de este mes
+      que no vinieron en el archivo del mismo mes del año anterior (no son
+      venta ganada, ver `sin_comparar`).
     - Campos que este mes vienen vacíos para todos y otros meses no (lo que
       no vino nunca va en la cobertura, no acá).
     - Saltos de 5 puntos o más en una proporción contra el mes anterior.
@@ -636,6 +648,8 @@ def avisos_de_calidad(*, mes: date, meses: list[date], serie: dict[date, dict],
             continue
         faltan = faltantes(por_mes, mes, contra, totales)
         nuevas = aparecidas(por_mes, mes, contra, fila["venta"])
+        # Una categoría que no vino en el archivo del año anterior tampoco entra en la comparación (`sin_comparar`).
+        sin_antes = sin_comparar(dimension, por_mes, mes, anterior, fila["venta"])
         if faltan:
             donde = " y en ".join(vip.nombre_mes(m) for m in contra if any(m in ms for ms in faltan.values()))
             avisos.append({"tipo": dimension, "texto": (
@@ -647,7 +661,16 @@ def avisos_de_calidad(*, mes: date, meses: list[date], serie: dict[date, dict],
             avisos.append({"tipo": dimension, "texto": (
                 f"Apareció {una} {_lista(nuevas)}, que no estaba en {nunca}." if len(nuevas) == 1 else
                 f"Aparecieron {len(nuevas)} {varias} que no estaban en {nunca}: {_lista(nuevas)}.")
-                + " Si es una que cambió de nombre, las comparaciones la cuentan como nueva."})
+                + ((" No se cuenta como venta ganada." if len(nuevas) == 1 else " No se cuentan como venta ganada.")
+                   if sin_antes else " Si es una que cambió de nombre, las comparaciones la cuentan como nueva.")})
+        # Las que estaban el mes anterior y no en el archivo del año anterior: el «Apareció…» no las nombra.
+        sin_antes = [v for v in sin_antes if v not in nuevas]
+        if sin_antes:
+            avisos.append({"tipo": dimension, "texto": (
+                f"En el archivo de {vip.nombre_mes(anterior)} no vino {una} {_lista(sin_antes)}, que este mes sí vino. "
+                "No se cuenta como venta ganada." if len(sin_antes) == 1 else
+                f"En el archivo de {vip.nombre_mes(anterior)} no vinieron {len(sin_antes)} {varias} que este mes sí "
+                f"vinieron: {_lista(sin_antes)}. No se cuentan como venta ganada.")})
 
     for campo, que in CAMPOS.items():
         if fila["filas"] and not fila[campo] and any(s[campo] for s in serie.values()):
@@ -766,8 +789,13 @@ def _params_frecuencia(mes: date) -> dict:
             "menos_dias": MENOS_DIAS_POR_MES * MESES_FRECUENCIA}
 
 
-def _falta_para_frecuencia(mes: date, cargados) -> str | None:
-    """Qué falta cargar para comparar la frecuencia de `mes` (los 6 meses de la regla), o None."""
+def _falta_para_frecuencia(mes: date, cargados, hoy: date) -> str | None:
+    """Por qué no se puede comparar la frecuencia de `mes`, o None: el mes todavía no terminó (revisión final del
+    21/12/2026: sus días salen de menos y los que vienen seguido pasaban la regla sin haber bajado; el mismo control
+    que el aviso «todavía no terminó»), o falta cargar alguno de los 6 meses de la regla."""
+    if mes == hoy.replace(day=1):
+        return (f"{vip.nombre_mes(mes).capitalize()} todavía no terminó: la frecuencia se compara con meses enteros "
+                "(elegí un mes que ya terminó).")
     faltan = [m for m in meses_para_frecuencia(mes) if m not in cargados]
     if not faltan:
         return None
@@ -1081,6 +1109,7 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
         mes = await db.scalar(select(func.max(VipClienteMes.mes)))
         if mes is None:
             return None
+    hoy = hoy or hoy_en_uruguay()
     anterior, previo = vip.sumar_meses(mes, -12), vip.sumar_meses(mes, -1)
     leido = await _leer(db, mes, previo, anterior)
     serie = leido["serie"]
@@ -1134,7 +1163,9 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
     ) if fila_ant else None
 
     # Sucursales y categorías: este mes, el anterior y el del año anterior. Las que pesaban algo el año
-    # anterior y este mes no vinieron en el archivo van aparte («no vino»), no como venta perdida.
+    # anterior y este mes no vinieron en el archivo van aparte («no vino»), no como venta perdida. Y al revés
+    # (revisión final del 21/12/2026): una categoría que vino este mes y no en el archivo del año anterior tampoco
+    # es venta ganada (`sin_comparar`). Una sucursal nueva, sí: suma venta de verdad.
     dims = leido["dims"]
     ventas = {dim: {m: {valor: x[m].venta for valor, x in dims[dim].items() if m in x} for m in (mes, previo, anterior)}
               for dim in ("categoria", "sucursal")}
@@ -1143,20 +1174,26 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
     por_dimension, ausentes, cuadra = {}, {}, {}
     for dimension in ("sucursal", "categoria"):
         no_vino = faltantes(ventas[dimension], mes, [anterior], totales) if hay_anterior else {}
+        no_vino_antes = sin_comparar(dimension, ventas[dimension], mes, anterior, fila["venta"]) if hay_anterior else []
+        # `falta_en`: el mes de cuyo archivo faltó; la venta, la del otro mes (la del año anterior, llevada a estos días).
         ausentes[dimension] = sorted(
-            ({"valor": v, "venta_antes": round(dims[dimension][v][anterior].venta * factor)} for v in no_vino),
-            key=lambda x: (-x["venta_antes"], x["valor"]))
+            [{"valor": v, "falta_en": mes.strftime("%Y-%m"), "venta_antes": round(dims[dimension][v][anterior].venta * factor),
+              "venta": None} for v in no_vino]
+            + [{"valor": v, "falta_en": anterior.strftime("%Y-%m"), "venta_antes": None,
+                "venta": dims[dimension][v][mes].venta} for v in no_vino_antes],
+            key=lambda x: (-(x["venta_antes"] if x["venta"] is None else x["venta"]), x["valor"]))
+        afuera = set(no_vino) | set(no_vino_antes)
         filas = {}
         for valor, por_mes in dims[dimension].items():
             ahora, antes = por_mes.get(mes), por_mes.get(anterior)
-            if valor not in no_vino and ((ahora and ahora.venta) or (antes and antes.venta)):
+            if valor not in afuera and ((ahora and ahora.venta) or (antes and antes.venta)):
                 filas[valor] = (ahora.venta if ahora else 0, antes.venta if antes else 0, ahora.clientes if ahora else 0)
         por_dimension[dimension] = aportes(filas, base, factor) if hay_anterior else [
             {"valor": v, "venta": a, "venta_antes": None, "diferencia": None, "variacion": None, "puntos": None,
              "clientes": n} for v, (a, _, n) in sorted(filas.items(), key=lambda x: -x[1][0])]
         # Si no vino ninguna (un archivo sin esa columna), no hay puntos que digan nada: no se avisa.
         cuadra[dimension] = not ventas[dimension][mes] or (
-            not no_vino and _cuadra(sum(ventas[dimension][mes].values()), fila["venta"])
+            not afuera and _cuadra(sum(ventas[dimension][mes].values()), fila["venta"])
             and (not hay_anterior or _cuadra(sum(ventas[dimension][anterior].values()), fila_ant["venta"])))
     # Cada categoría, también repartida en clientes × compras por cliente × gasto por compra.
     for fila_cat in por_dimension["categoria"]:
@@ -1202,7 +1239,7 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
     else:
         grupos.append({"clave": GRUPO_RIESGO, "clientes": None, "venta_en_juego": None,
                        "falta": "Valentina todavía no publicó la probabilidad de abandono de cada cliente."})
-    falta_frecuencia = _falta_para_frecuencia(mes, serie)
+    falta_frecuencia = _falta_para_frecuencia(mes, serie, hoy)
     if falta_frecuencia:
         grupos.append({"clave": GRUPO_FRECUENCIA, "clientes": None, "venta_en_juego": None, "falta": falta_frecuencia})
     else:
@@ -1318,7 +1355,7 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
                              "fecha": (lista["terminada"] or lista["creada"]).isoformat()
                              if (lista["terminada"] or lista["creada"]) else None} if lista else None,
             "avisos": avisos_de_calidad(mes=mes, meses=meses, serie=serie, ventas=ventas,
-                                        hoy=hoy or hoy_en_uruguay(), cortadas=cortadas, listas=listas),
+                                        hoy=hoy, cortadas=cortadas, listas=listas),
             "cobertura": cobertura,
             "controles": controles,
         },
@@ -1479,7 +1516,7 @@ async def ids_del_grupo(db: AsyncSession, clave: str, mes: date | None = None) -
         mes = mes or max(cargados)
         if mes not in cargados:
             raise ValueError(f"No hay datos de {vip.nombre_mes(mes)}")
-        falta = _falta_para_frecuencia(mes, cargados)
+        falta = _falta_para_frecuencia(mes, cargados, hoy_en_uruguay())
         if falta:
             raise ValueError(falta)
         ids = (await db.execute(text(f"SELECT id_cliente FROM ({_FRECUENCIA}) g"), _params_frecuencia(mes))).scalars().all()
