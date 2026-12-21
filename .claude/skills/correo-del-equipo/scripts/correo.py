@@ -29,7 +29,8 @@ del equipo en los últimos N días (si la clave de Resend deja listarlos).
 
 `leer` devuelve en JSON los mails que todavía no se procesaron (los que
 llegaron a la casilla de la rutina, en «para» o en copia), con:
-de, para, cc, asunto, fecha, texto_nuevo (sin lo citado), texto_citado (la
+de, para, cc, asunto, fecha, texto_nuevo (sin lo citado; vacío si es privado y
+está otra casilla del equipo en el hilo, salvo en la rutina de Valentina), texto_citado (la
 conversación de antes que viene citada en el mail, limpia y con un tope, lo
 más nuevo primero), privado (Clientes VIP), otras_casillas (otras casillas
 del equipo que están en el hilo, como la de Valentina), message_id,
@@ -48,11 +49,18 @@ Los asuntos van en un archivo JSON, nunca en el comando:
 {"asuntos": ["Pedido de cambio"], "dias": 60}.
 
 Clientes VIP es confidencial (revisión del 21/12/2026): lo privado lo ve solo
-la rutina de Valentina de Clientes VIP, que pone CORREO_VE_PRIVADO=1. En las
-demás, `leer`, `ver` y `detalle` devuelven texto_citado vacío si el mail es
-privado, `buscar` devuelve los privados sin texto, y `responder` no contesta
-un mail privado a todo el hilo (pide --permitidos o --solo-remitente). Ninguna
-rutina contesta un mail que no llegó a su casilla.
+la rutina de Valentina de Clientes VIP, que pone CORREO_VE_PRIVADO=1. Privado
+es lo que nombra VIP (también lo citado: lo mandado con --privado lleva al pie
+«🔒 Clientes VIP · confidencial…») y, fuera de esa rutina, lo que está en otra
+casilla del equipo que no es compartida (la de Valentina): lo que le llegó, lo
+que se mandó con su «responder a» y todo hilo en el que está. Compartidas: la
+de campañas (campanas@) y las de CORREO_CASILLAS_COMPARTIDAS. En las demás
+rutinas, `leer`, `ver` y `detalle` devuelven texto_citado vacío si el mail es
+privado (y texto_nuevo vacío si además está otra casilla del equipo en el
+hilo), `buscar` devuelve los privados sin texto, y `responder` no contesta un
+mail privado a todo el hilo (pide --solo-remitente; --permitidos solo si no
+está otra casilla del equipo en el hilo). Ninguna rutina contesta un mail que
+no llegó a su casilla.
 
 Sin dependencias: solo la biblioteca estándar de Python 3.
 """
@@ -91,8 +99,14 @@ PROPIAS = {CASILLA.lower(), "agentes@tenovastudio.com", AGENTES_RESPONDER_A.lowe
 # Lo de Clientes VIP (los mails privados: es_privado) lo ve solo la rutina de Valentina de Clientes VIP, que pone
 # CORREO_VE_PRIVADO=1 (revisión del 21/12/2026: la rutina del correo de día no tiene datos de VIP, y desde que lee
 # lo que le llega en copia y busca en todas las casillas, lo citado y lo buscado se los traerían). Sin la variable,
-# lo citado de un mail privado viene vacío y `buscar` lo devuelve sin texto.
+# lo citado de un mail privado viene vacío (y el texto nuevo, si está otra casilla del equipo en el hilo) y `buscar`
+# lo devuelve sin texto.
 VE_PRIVADO = os.environ.get("CORREO_VE_PRIVADO", "").strip() == "1"
+# Las otras casillas del equipo cuyo correo no es confidencial, además de la de campañas (separadas por coma; en la
+# rutina de campañas, la del Escuadrón). Cualquier otra casilla del equipo (la de Valentina) es privada fuera de su
+# rutina: lo que le llegó, lo que se mandó con su «responder a» y los hilos en los que está (revisión del
+# 21/12/2026: «Pedido del tablero» no dice VIP). Las direcciones no van en el repo: las pone la rutina.
+CASILLAS_COMPARTIDAS_CRUDA = os.environ.get("CORREO_CASILLAS_COMPARTIDAS", "")
 
 # Ivan va SIEMPRE en copia (01/12/2026: «el escuadrón lechuza debería de
 # copiarme a mí automáticamente con las cosas»): en todo mail y en toda
@@ -113,6 +127,10 @@ PIE_SIEMPRE = (
     "**A PRODUCCIÓN** lo publica en la plataforma · "
     "**NO** lo descarta."
 )
+# Lo que se manda con --privado (Clientes VIP) lleva este renglón al pie (revisión del 21/12/2026): así es_privado
+# lo reconoce aunque el texto no diga VIP («Re: Cambios en el tablero», con montos), y también cualquier respuesta
+# que lo cite.
+PIE_PRIVADO = "🔒 Clientes VIP · confidencial, solo para quienes tienen acceso."
 
 
 # ---------------------------------------------------------------------------
@@ -223,7 +241,7 @@ def texto_nuevo(texto: str) -> str:
 # en cada mail), y con un tope. Lo más nuevo va arriba: si no entra, se recorta lo más viejo.
 TOPE_CITADO = 15_000
 _PIES_PROPIOS = ("📎 El Escuadrón Lechuza copia siempre", "🔑 Palabras clave, solo de Ivan",
-                 "🦉 Escuadrón Lechuza, el equipo de agentes")
+                 "🦉 Escuadrón Lechuza, el equipo de agentes", "🔒 Clientes VIP · confidencial")
 _RAYA_DE_OUTLOOK = re.compile(r"^_{8,}$")
 
 
@@ -423,19 +441,23 @@ def detalle(id_: str, tope_citado: int = TOPE_CITADO) -> dict:
     # Clientes VIP es confidencial: se mira el asunto y todo el mail, también lo citado ya limpio y entero (sin las
     # marcas «>», que en Gmail parten «clientes\n> VIP»). Lo citado de un mail privado lo ve solo la rutina de
     # Valentina (VE_PRIVADO): en las demás viene vacío.
-    privado = es_privado(asunto, "\n".join([todo, nuevo, texto_citado(d.get("text") or "", d.get("html") or "",
-                                                                      tope=10**9)]))
-    citado = texto_citado(d.get("text") or "", d.get("html") or "", tope_citado)
+    # Revisión del 21/12/2026 (2): fuera de esa rutina, también es privado un hilo en el que está otra casilla del
+    # equipo que no es compartida (la de Valentina): «Pedido del tablero» no dice VIP y es de Clientes VIP.
     para = _destinatarios(h.get("to"), d.get("to"))
     cc = _destinatarios(h.get("cc"), d.get("cc"))
     recibido_en = [x.lower() for x in _como_lista(d.get("received_for") or d.get("to"))]
+    otras = _otras_casillas(recibido_en + para + cc)
+    todo_citado = texto_citado(d.get("text") or "", d.get("html") or "", tope=10**9)
+    privado = es_privado(asunto, "\n".join([todo, nuevo, todo_citado])) or bool(_casillas_reservadas(otras))
+    citado = texto_citado(d.get("text") or "", d.get("html") or "", tope_citado)
+    oculto = privado and not VE_PRIVADO
     return {
         "id": d.get("id"),
         "de": de,
         "para": para,
         "cc": cc,
         "recibido_en": recibido_en,
-        "otras_casillas": _otras_casillas(recibido_en + para + cc),
+        "otras_casillas": otras,
         "asunto": asunto,
         "fecha": d.get("created_at"),
         "message_id": d.get("message_id"),
@@ -444,8 +466,12 @@ def detalle(id_: str, tope_citado: int = TOPE_CITADO) -> dict:
         "pr_citado": _pr_citado(d.get("text") or "", d.get("subject") or ""),
         "prs_citados": _prs_citados(d.get("text") or "", d.get("subject") or ""),
         "pedido_citado": _pedido_citado(d.get("text") or "", d.get("subject") or "", d.get("html") or ""),
-        "texto_nuevo": nuevo,
-        "texto_citado": "" if privado and not VE_PRIVADO else citado,
+        # Un mail privado con otra casilla del equipo en el hilo no se contesta, no se resume ni se anota acá (lo
+        # contesta la rutina de esa casilla): tampoco su texto nuevo, que trae lo que escribió quien responde a
+        # todos (revisión del 21/12/2026). Sin otra casilla, el texto nuevo sí va: una palabra clave de Ivan o la
+        # respuesta a un plan.
+        "texto_nuevo": "" if oculto and otras else nuevo,
+        "texto_citado": "" if oculto else citado,
         "privado": privado,
         "responde_a": responde_a(d.get("text") or ""),
         "verificado": verificado,
@@ -471,6 +497,36 @@ def _otras_casillas(direcciones: list[str]) -> list[str]:
         if dominio and d.endswith("@" + dominio) and d != mia and d not in salida:
             salida.append(d)
     return salida
+
+
+def _casillas_compartidas() -> set[str]:
+    """Las otras casillas del equipo cuyo correo no es confidencial: la de campañas (campanas@ en el dominio de
+    recepción, skill campanas-competencia) y las de CORREO_CASILLAS_COMPARTIDAS (separadas por coma; en la rutina
+    de campañas, la del Escuadrón). Las direcciones no van en el repo: las pone la rutina."""
+    dominio = _dominio_del_equipo()
+    extra = {_direccion(x) or x.strip().lower() for x in CASILLAS_COMPARTIDAS_CRUDA.split(",") if x.strip()}
+    return ({f"campanas@{dominio}"} if dominio else set()) | extra
+
+
+def _casillas_reservadas(otras: list[str]) -> list[str]:
+    """De las otras casillas del equipo que están en el hilo, las que no son compartidas: la de Valentina de
+    Clientes VIP, o una que no se conoce (mejor de más que de menos). Su correo es privado, salvo en la rutina de
+    Valentina (VE_PRIVADO), que lo ve todo: ahí, vacía (revisión del 21/12/2026)."""
+    if VE_PRIVADO:
+        return []
+    compartidas = _casillas_compartidas()
+    return [c for c in otras if c not in compartidas]
+
+
+def _responde_a_otra_casilla(reply_to) -> bool:
+    """¿Lo que mandó el equipo pide la respuesta («responder a») a una casilla que no es la de esta rutina ni una
+    compartida (la de Valentina), o no se sabe a cuál? Entonces es de esa rutina: privado. Siempre False en la
+    rutina de Valentina (VE_PRIVADO)."""
+    if VE_PRIVADO:
+        return False
+    destinos = _solo_direcciones(reply_to)
+    propias = {AGENTES_RESPONDER_A.lower()} | _casillas_compartidas()
+    return not destinos or any(d not in propias for d in destinos)
 
 
 def _lista_sin_copia(m: dict) -> bool:
@@ -601,19 +657,26 @@ def con_copia_siempre(para: list[str], cc: list[str]) -> list[str]:
     return cc + extra
 
 
-def con_pie(md: str) -> str:
-    """El mail con el pie de siempre, una sola vez. Pura."""
+def con_pie(md: str, privado: bool = False) -> str:
+    """El mail con el pie de siempre, una sola vez; con `privado` (Clientes VIP), antes, el renglón de
+    PIE_PRIVADO, también una sola vez. Pura."""
+    if privado and PIE_PRIVADO not in md:
+        md = md.rstrip() + "\n\n" + PIE_PRIVADO
     return md if PIE_SIEMPRE.strip() in md else md.rstrip() + PIE_SIEMPRE
 
 
 def enviar(para: list[str], cc: list[str], asunto: str, md: str, cabeceras: dict | None = None,
            nombre: str | None = None, adjuntos: list[Path] | None = None,
-           permitidos: list[str] | None = None, archivar: bool = False, pr: int | None = None) -> str:
+           permitidos: list[str] | None = None, archivar: bool = False, pr: int | None = None,
+           privado: bool = False) -> str:
     """Manda el mail. Con `permitidos` (datos confidenciales, como los de
     Clientes VIP), si algún destinatario no está en la lista, incluida la
     copia de siempre a Ivan, no manda nada. Con `archivar` (lo pone main()
     salvo --privado), ya mandado, deja la copia en el archivo del Escuadrón
-    (guardar_copia), con el PR que cita (`pr` o el del texto)."""
+    (guardar_copia), con el PR que cita (`pr` o el del texto). Con `privado`
+    (--privado: Clientes VIP), el pie lleva PIE_PRIVADO, así el mail y las
+    respuestas que lo citen se reconocen como privados aunque no digan VIP.
+    `permitidos` solo no lo pone: la rutina de campañas también la usa."""
     cc = con_copia_siempre(para, cc)
     if permitidos is not None:
         solo = {_direccion(p) for p in permitidos}
@@ -621,7 +684,7 @@ def enviar(para: list[str], cc: list[str], asunto: str, md: str, cabeceras: dict
         if afuera:
             raise SystemExit(f"No se mandó: {', '.join(afuera)} no está en --permitidos (datos confidenciales). "
                              "Ivan va siempre en copia: tiene que estar en la lista.")
-    md = con_pie(md)
+    md = con_pie(md, privado)
     cuerpo = {
         "from": remitente(nombre),
         "to": para,
@@ -671,14 +734,17 @@ def _primer_renglon(md: str) -> str:
 
 def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str] | None = None,
               archivar: bool = False, solo_remitente: bool = False, asunto: str | None = None,
-              asunto_del_cuerpo: bool = False, solo_dominio: bool = False) -> str:
+              asunto_del_cuerpo: bool = False, solo_dominio: bool = False, privado: bool = False) -> str:
     """Contesta a todos los del mail recibido, en el mismo hilo (con
     `archivar`, la copia va con el PR del hilo si la respuesta no nombra uno).
 
     Solo un mail que llegó a la casilla de esta rutina (como `ver`): uno de otra casilla lo contesta la rutina de
     esa casilla. Un mail privado (Clientes VIP) no se contesta a todo el hilo: hace falta `permitidos` (la rutina
-    de Valentina) o `solo_remitente` (revisión del 21/12/2026). `solo_dominio` (un resumen hecho con `buscar`)
-    deja afuera a quien no es de CORREO_DOMINIOS (Ivan va siempre) y lo dice en stderr.
+    de Valentina) o `solo_remitente` (revisión del 21/12/2026). Fuera de la rutina de Valentina (VE_PRIVADO), si
+    en el hilo está otra casilla del equipo, `permitidos` no vale: lo contesta la rutina de esa casilla (cualquier
+    lista que armara otra rutina podría sumar a quien no tiene acceso). `solo_dominio` (un resumen hecho con
+    `buscar`) deja afuera a quien no es de CORREO_DOMINIOS (Ivan va siempre) y lo dice en stderr. `privado`
+    (--privado) pone el pie de Clientes VIP (ver `enviar`).
 
     `solo_remitente` (el plan de un pedido de cambio, 20/12/2026): solo a quien escribió el mail, más Ivan
     en copia como siempre; el resto del hilo queda afuera (puede haber alguien sin acceso a lo que se habla).
@@ -691,10 +757,17 @@ def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str
     if not _llego_a_mi_casilla(m):
         raise SystemExit("Ese mail no llegó a tu casilla (CORREO_RESPONDER_A): lo contesta la rutina de la casilla "
                          "a la que llegó. No se mandó.")
-    if (m.get("privado") or es_privado(m.get("asunto") or "")) and permitidos is None and not solo_remitente:
-        raise SystemExit("Es de Clientes VIP (privado): no se contesta a todo el hilo. Lo contesta Valentina desde "
-                         "su rutina, con --permitidos; si tenés que avisarle algo a quien escribió, sin ningún dato, "
-                         "va con --solo-remitente. No se mandó.")
+    if (m.get("privado") or es_privado(m.get("asunto") or "")) and not solo_remitente:
+        if not VE_PRIVADO and m.get("otras_casillas"):
+            raise SystemExit("Es de Clientes VIP (privado) y en el hilo está otra casilla del equipo: no se contesta "
+                             "desde esta rutina. Lo contesta Valentina desde la suya. Marcalo y seguí. No se mandó.")
+        if permitidos is None:
+            raise SystemExit(
+                "Es de Clientes VIP (privado): no se contesta a todo el hilo. "
+                + ("Va con --permitidos (tu lista: solo quienes tienen acceso). " if VE_PRIVADO else
+                   "Lo contesta Valentina; si tenés que avisarle algo a quien escribió, sin ningún dato, va con "
+                   "--solo-remitente. ")
+                + "No se mandó.")
     destino = a_quienes(m, permitidos)
     if solo_dominio:
         afuera = [d for d in destino if d.rsplit("@", 1)[-1] not in DOMINIOS]
@@ -724,7 +797,7 @@ def responder(id_: str, md: str, nombre: str | None = None, permitidos: list[str
     # Con asunto propio (el plan) la copia no se cuelga del PR del informe del hilo.
     pr = _pr_citado(md, asunto) if propio else (_pr_citado(md, asunto) or m.get("pr_citado"))
     return enviar(destino[:1], destino[1:], asunto, md, cabeceras, nombre, permitidos=permitidos,
-                  archivar=archivar, pr=pr)
+                  archivar=archivar, pr=pr, privado=privado)
 
 
 def ver(id_: str) -> dict:
@@ -1040,8 +1113,10 @@ def buscar(asuntos: list[str], dias: int = 60, tope: int = TOPE_BUSCAR, pausa_s:
     (hora de Montevideo), de, firma (quién del equipo lo mandó), para, cc, asunto, privado (Clientes VIP),
     de_confianza, texto_nuevo y texto_citado. Lo recibido que no es de confianza no va (se cuenta en `avisos`).
     Un privado, salvo en la rutina de Valentina (VE_PRIVADO), va solo con id, tipo, fecha, de, firma, asunto,
-    privado y `aviso`, sin textos. Entre un pedido y otro a Resend espera `pausa_s` (deja 2 por segundo). Si una
-    de las dos listas no se puede leer, sigue con la otra y lo dice en `avisos`."""
+    privado y `aviso`, sin textos: lo que nombra VIP y, fuera de esa rutina, lo que llegó a otra casilla del
+    equipo que no es compartida o se mandó con su «responder a» (la de Valentina), aunque no diga VIP. Entre un
+    pedido y otro a Resend espera `pausa_s` (deja 2 por segundo). Si una de las dos listas no se puede leer, sigue
+    con la otra y lo dice en `avisos`."""
     consultas = [q for q in (asunto_normal(a) for a in asuntos) if q]
     if not consultas:
         raise SystemExit("No hay ningún asunto para buscar.")
@@ -1121,7 +1196,11 @@ def buscar(asuntos: list[str], dias: int = 60, tope: int = TOPE_BUSCAR, pausa_s:
                 para, cc = _solo_direcciones(m.get("to")), _solo_direcciones(m.get("cc"))
                 asunto = m.get("subject") or ""
                 nuevo, citado = _sin_pie_propio(todo), ""
-                privado, confianza = es_privado(asunto, todo), True
+                # Lo que mandó otra rutina con su «responder a» (la de Valentina: CASILLA es la misma para todos) es
+                # de esa rutina, aunque no diga VIP (revisión del 21/12/2026). Si no se sabe a dónde, también.
+                privado = (es_privado(asunto, todo) or _responde_a_otra_casilla(m.get("reply_to"))
+                           or bool(_casillas_reservadas(_otras_casillas(para + cc))))
+                confianza = True
         except SystemExit as e:
             avisos.append(f"No pude abrir un mail {tipo} del {f.astimezone(MONTEVIDEO):%d/%m %H:%M} ({e}).")
             continue
@@ -1160,7 +1239,8 @@ def main() -> None:
     e.add_argument("--permitidos", help="datos confidenciales: solo a estas direcciones (coma); si un destinatario, "
                    "o Ivan, que va siempre en copia, no está, no se manda nada")
     e.add_argument("--privado", action="store_true",
-                   help="no deja la copia en el archivo del Escuadrón (siempre en lo de Clientes VIP)")
+                   help="Clientes VIP: no deja la copia en el archivo del Escuadrón y lleva al pie «🔒 Clientes VIP · "
+                   "confidencial» (así se reconoce también la respuesta que lo cita)")
     l = sub.add_parser("leer")
     l.add_argument("--procesados", default="procesados.txt")
     l.add_argument("--dias", type=int, default=14)
@@ -1172,7 +1252,8 @@ def main() -> None:
                    "Ivan va siempre en copia: tiene que estar en la lista, o no se manda nada")
     r.add_argument("--procesados", default="procesados.txt")
     r.add_argument("--privado", action="store_true",
-                   help="no deja la copia en el archivo del Escuadrón (siempre en lo de Clientes VIP)")
+                   help="Clientes VIP: no deja la copia en el archivo del Escuadrón y lleva al pie «🔒 Clientes VIP · "
+                   "confidencial» (así se reconoce también la respuesta que lo cita)")
     r.add_argument("--solo-remitente", action="store_true",
                    help="solo a quien escribió el mail (más Ivan en copia): el plan de un pedido de cambio")
     r.add_argument("--asunto", help="otro asunto en el mismo hilo, p. ej. «Plan del pedido #12 · Un filtro»")
@@ -1195,14 +1276,14 @@ def main() -> None:
     if a.cmd == "enviar":
         print(enviar(_lista(a.para), _lista(a.cc), a.asunto, Path(a.cuerpo).read_text(encoding="utf-8"),
                      nombre=a.nombre, adjuntos=a.adjunto, permitidos=_permitidos(a.permitidos),
-                     archivar=not a.privado))
+                     archivar=not a.privado, privado=a.privado))
     elif a.cmd == "leer":
         json.dump(leer(a.procesados, a.dias), sys.stdout, ensure_ascii=False, indent=1)
         print()
     elif a.cmd == "responder":
         print(responder(a.a, Path(a.cuerpo).read_text(encoding="utf-8"), a.nombre, _permitidos(a.permitidos),
                         archivar=not a.privado, solo_remitente=a.solo_remitente, asunto=a.asunto,
-                        asunto_del_cuerpo=a.asunto_del_cuerpo, solo_dominio=a.solo_dominio))
+                        asunto_del_cuerpo=a.asunto_del_cuerpo, solo_dominio=a.solo_dominio, privado=a.privado))
         _marcar(a.procesados, [a.a])
     elif a.cmd == "ver":
         json.dump(ver(a.id), sys.stdout, ensure_ascii=False, indent=1)
