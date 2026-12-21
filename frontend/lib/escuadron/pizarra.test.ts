@@ -327,6 +327,24 @@ console.log('Quiénes lo pensaron (21/12/2026: el equipo que se ve discutiendo)'
       separarLoPensaron('Paso 1\r\n- Lo pensaron: Sofía, Tomás\r\n').loPensaron,
       separarLoPensaron('Paso 1\nLO PENSARON : Sofía, Tomás').loPensaron],
     ['Sofía, Tomás', 'Sofía, Tomás', 'Sofía, Tomás'])
+  // La revisión del 21/12/2026: el skill lo mostraba entre « » y en negrita, y la rutina lo copiaba así.
+  igual('entre comillas « », " " o “ ”, con negrita, subrayado o comillas de código alrededor, también',
+    [separarLoPensaron('Paso 1\n**«Lo pensaron: Sofía (qué necesita), Tomás (técnico y riesgos)»**').loPensaron,
+      separarLoPensaron('Paso 1\n«Lo pensaron: Sofía, Tomás».').loPensaron,
+      separarLoPensaron('Paso 1\n"Lo pensaron: Sofía, Tomás"').loPensaron,
+      separarLoPensaron('Paso 1\n“Lo pensaron: Sofía, Tomás”').loPensaron,
+      separarLoPensaron('Paso 1\n_Lo pensaron: Sofía, Tomás_').loPensaron,
+      separarLoPensaron('Paso 1\n*«Lo pensaron»: «Sofía, Tomás»*').loPensaron,
+      separarLoPensaron('Paso 1\n- **"Lo pensaron:"** Sofía, Tomás').loPensaron,
+      separarLoPensaron('Paso 1\n`Lo pensaron: Sofía, Tomás`').loPensaron],
+    ['Sofía (qué necesita), Tomás (técnico y riesgos)', 'Sofía, Tomás', 'Sofía, Tomás', 'Sofía, Tomás', 'Sofía, Tomás',
+      'Sofía, Tomás', 'Sofía, Tomás', 'Sofía, Tomás'])
+  igual('entre comillas y en negrita, el renglón también se saca del plan',
+    separarLoPensaron('Qué se va a hacer:\n- Un filtro\n\n**«Lo pensaron: Sofía (producto), Lucía (diseño)»**'),
+    { plan: 'Qué se va a hacer:\n- Un filtro', loPensaron: 'Sofía (producto), Lucía (diseño)' })
+  igual('entre comillas y vacío, tampoco cuenta', separarLoPensaron('Paso 1\n**«Lo pensaron: »**').loPensaron, null)
+  igual('entre comillas, pero en el medio de una frase, no es el renglón',
+    separarLoPensaron('Paso 1: «lo pensaron: Sofía y Tomás»').loPensaron, null)
   igual('con renglones en blanco al final, sigue siendo el último', separarLoPensaron('Paso 1\nLo pensaron: Sofía\n\n'),
     { plan: 'Paso 1', loPensaron: 'Sofía' })
   igual('si hay dos, vale el último y el otro queda en el plan',
