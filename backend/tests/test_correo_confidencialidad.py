@@ -904,6 +904,21 @@ def test_20_valentina_lee_lo_de_vip_que_llego_a_la_casilla_del_escuadron(monkeyp
     assert "o si son de Clientes VIP.)" in capsys.readouterr().err
 
 
+def test_20_no_depende_de_como_la_lista_anota_la_copia(monkeypatch):
+    """Si la lista de Resend trajera en «to» y «cc» lo que dicen las cabeceras (sin la casilla del Escuadrón, que iba
+    en copia oculta o que la lista no anotó), Valentina lo abre igual: todo lo de la lista llegó al equipo."""
+    fb = _feedback()
+    lista = [{**fb, "to": ["emilia@ejemplo.test"], "cc": ["delia@ejemplo.test"]}]
+    valentina = _modulo(monkeypatch, VALENTINA, "1")
+    _, pedidos = _resend(valentina, monkeypatch, {"/emails/receiving?limit=100": {"data": lista}},
+                         {"/emails/receiving/fb1": fb})
+    (m,) = valentina.leer("no-existe.txt", 14, del_equipo=True)
+    assert m["id"] == "fb1" and m["llego_a_otra_casilla"] is True
+    # Sin el modificador, no lo abre.
+    pedidos.clear()
+    assert valentina.leer("no-existe.txt", 14) == [] and pedidos == ["/emails/receiving?limit=100"]
+
+
 def test_20_el_modificador_es_solo_de_la_rutina_de_valentina(monkeypatch, tmp_path):
     escuadron = _modulo(monkeypatch, ESCUADRON, None)
     with pytest.raises(SystemExit, match="solo para la rutina de Valentina"):
