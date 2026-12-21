@@ -233,8 +233,10 @@ async def senal(ambito: str, tipo: str, detalle: dict | None = None, user_id: in
 
 # ---------------------------------------------------------------------------
 # Los pedidos de cambios (Ivan, 15/12/2026): quien puede pedir cambios le pide algo a un agente en su chat.
-# Hasta el 20/12/2026, solo un admin; desde la 0119, también quien tiene escuadron.pedir y entra a la oficina
-# (escuadron.oficina, donde aprueba el plan; los da Ivan en Administración). La regla es una sola:
+# Hasta el 20/12/2026, solo un admin; desde la 0119, también quien tiene escuadron.pedir (lo da un admin en
+# Administración). Desde el 21/12/2026 el permiso alcanza solo (quien pidió ve y aprueba su plan en «Tus pedidos»,
+# sin la oficina) y se pide en cualquier chat de un agente, también en el de la oficina (Ivan: «cualquier agente,
+# una Clara, lo que sea»); ningún chat manda un pedido al mail. La regla es una sola:
 # escuadron_pizarra.puede_pedir_cambios.
 # ---------------------------------------------------------------------------
 
@@ -261,25 +263,50 @@ HERRAMIENTA_PEDIR_CAMBIO = {
 
 INSTRUCCION_PUEDE_PEDIR = (
     "QUIEN TE ESCRIBE PUEDE PEDIRLE CAMBIOS AL ESCUADRÓN (es admin o tiene el permiso): si te pide un cambio en "
-    "la plataforma (un control, un filtro, un dato nuevo), primero fijate si ya se puede con lo que hay y decíselo "
-    "concreto. Si no se puede, recomendá desarrollarlo, contá en una frase cómo lo harías y preguntale si querés "
-    "que se lo pidas al Escuadrón; si dice que sí, usá pedir_cambio_al_escuadron. Después contale cómo sigue: el "
-    "Escuadrón arma el plan, le llega a la campanita para aprobarlo y, apenas lo aprueba, lo construyen (de lunes "
-    "a viernes de 8 a 18, en la hora siguiente; si no, a la noche); Ivan decide si se publica y, si dice A "
+    "la plataforma (un control, un filtro, un dato nuevo, algo que no anda), primero fijate si ya se puede con lo "
+    "que hay y decíselo concreto. Si no se puede, recomendá desarrollarlo, contá en una frase cómo lo harías y "
+    "preguntale si querés que se lo pidas al Escuadrón; si dice que sí, usá pedir_cambio_al_escuadron. Todo pedido "
+    "que te hacen acá se anota acá, en la pizarra: nunca lo mandes al mail. Después contale cómo sigue: el "
+    "Escuadrón lo piensa en equipo (lo evalúa, lo cuestiona y arma el plan), le llega a la campanita para "
+    "aprobarlo (tocando el aviso ve el plan, aunque no entre a la oficina) y, apenas lo aprueba, lo construyen (de "
+    "lunes a viernes de 8 a 18, en la hora siguiente; si no, a la noche); Ivan decide si se publica y, si dice A "
     "PRODUCCIÓN, en unos minutos se ve en la plataforma."
 )
 INSTRUCCION_NO_PUEDE_PEDIR = (
-    "Si te piden un cambio en la plataforma (algo que hoy no se puede hacer), decí que a esta persona no se lo "
-    "podés anotar: le piden cambios al Escuadrón los admins y quienes tienen los permisos «Entrar a la oficina del "
-    "Escuadrón Lechuza» y «Pedirle cambios al Escuadrón Lechuza» (el plan se aprueba en la oficina), que da Ivan "
-    "en Administración. Si lo necesita, que le pida esos permisos a Ivan o que se lo pida a alguien que ya los "
-    "tiene."
+    "QUIEN TE ESCRIBE NO TIENE EL PERMISO PARA PEDIRLE CAMBIOS AL ESCUADRÓN. Si te pide un cambio en la plataforma "
+    "(algo que hoy no se puede hacer, algo nuevo o algo que no anda), decile sin vueltas que no se lo podés anotar: "
+    "para pedir cambios hace falta el permiso «Pedirle cambios al Escuadrón Lechuza», que lo da un admin en "
+    "Administración (con ese permiso lo pide en cualquier chat de un agente y aprueba su plan sin entrar a la "
+    "oficina). No lo mandes a pedirlo a otro lado: sin el permiso no se anota en ningún lado. Igual ayudalo con lo "
+    "que hay: decile qué se puede hacer hoy y cómo, concreto."
 )
 
 
+# La misma herramienta en el chat de la oficina (Ivan, 21/12/2026): ahí no hay una pantalla, así que dice cuál toca.
+HERRAMIENTA_PEDIR_CAMBIO_EN_LA_OFICINA = {
+    **HERRAMIENTA_PEDIR_CAMBIO,
+    "description": HERRAMIENTA_PEDIR_CAMBIO["description"] + (
+        " En la oficina: queda como pedido a vos (el integrante con el que habla) y la pizarra la ve toda la "
+        "oficina, así que va sin datos de clientes ni números confidenciales."
+    ),
+    "input_schema": {
+        **HERRAMIENTA_PEDIR_CAMBIO["input_schema"],
+        "properties": {
+            **HERRAMIENTA_PEDIR_CAMBIO["input_schema"]["properties"],
+            "pantalla": {"type": "string", "description": (
+                "La pantalla de la plataforma que toca el cambio, como aparece en el menú («Cenefas», «Mi "
+                "competencia»); vacío si es de la oficina o de varias")},
+        },
+    },
+}
+
+
+# Cómo empieza lo que devuelve pedir_cambio cuando lo anotó (la oficina lo mira para no anotarlo dos veces).
+ANOTADO = "Anotado en la pizarra como pedido #"
+
+
 def puede_pedir_cambios(usuario) -> bool:
-    """Si a esa persona se le ofrece la herramienta: la regla de escuadron_pizarra (admin, o escuadron.pedir con la
-    oficina)."""
+    """Si a esa persona se le ofrece la herramienta: la regla de escuadron_pizarra (admin, o escuadron.pedir)."""
     from app.services.escuadron_pizarra import puede_pedir_cambios as regla
     return regla(usuario)
 
@@ -300,5 +327,5 @@ async def pedir_cambio(db, agente: str, usuario, entrada: dict, pantalla: str | 
                                                     pantalla)
     except PermissionError as exc:
         return str(exc)
-    return (f"Anotado en la pizarra como pedido #{fila.id}: «{fila.titulo}». El Escuadrón arma el plan y le llega "
-            "a la campanita para aprobarlo; Ivan ya está avisado.")
+    return (f"{ANOTADO}{fila.id}: «{fila.titulo}». El Escuadrón lo piensa en equipo, arma el plan y le llega a la "
+            "campanita para aprobarlo (tocando el aviso lo ve, aunque no entre a la oficina); Ivan ya está avisado.")

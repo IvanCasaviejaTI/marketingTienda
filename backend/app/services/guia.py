@@ -648,12 +648,15 @@ SECCIONES: tuple[Seccion, ...] = (
     ),
     # La oficina del Escuadrón Lechuza (14/12/2026; antes Clara, 02/12/2026).
     # Va antes de Don Tino; como él, está en todos los mundos (un local al que
-    # se la tilden también ve cómo se usa).
+    # se la tilden también ve cómo se usa). Desde el 21/12/2026 la ve también
+    # quien solo puede pedirle cambios (escuadron.pedir alcanza solo): para él,
+    # solo «Pedirles un cambio» (lo demás es de la oficina).
     Seccion(
         clave="escuadron", titulo="La oficina del Escuadrón Lechuza", icono="Building2", ruta="/escuadron",
-        quienes=frozenset({EQUIPO, LOCAL}), permisos=("escuadron.oficina",),
-        resumen="Mirá qué está haciendo cada uno de los ocho y hablale a cualquiera: te cuenta de su oficio y te "
-                "ayuda con textos, ideas, fórmulas, cuentas y traducciones.",
+        quienes=frozenset({EQUIPO, LOCAL}), permisos=("escuadron.oficina", "escuadron.pedir"),
+        resumen="Los ocho del Escuadrón Lechuza: mirá qué está haciendo cada uno, hablale a cualquiera (te cuenta de "
+                "su oficio y te ayuda con textos, ideas, fórmulas, cuentas y traducciones) y pediles cambios en la "
+                "plataforma.",
         partes=(
             Parte("Cómo se usa", (
                 "En **Herramientas → Escuadrón Lechuza → La oficina**. Cada integrante está en su lugar: en su "
@@ -664,8 +667,9 @@ SECCIONES: tuple[Seccion, ...] = (
                 "abierto, en tres partes: lo que te toca, lo que está en curso y lo que falta desarrollar. La "
                 "biblioteca (o **El archivo**) guarda todo lo que hicieron, con los pedidos terminados.",
                 "Abajo de la lista, **Quiénes le pueden pedir cambios**: las personas habilitadas para pedirle "
-                "cambios en la plataforma al Escuadrón.",
-            )),
+                "cambios en la plataforma al Escuadrón (los admins y quienes tienen el permiso «Pedirle cambios al "
+                "Escuadrón Lechuza», que da un admin en Administración).",
+            ), permisos=("escuadron.oficina",)),
             Parte("Qué hace cada uno", (
                 "Cada uno habla de su oficio: Sofía de lo que vio recorriendo la plataforma, Lucía de diseño, "
                 "Ramiro de pruebas, Valentina de números…",
@@ -674,17 +678,25 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Además te ayudan con el trabajo: un texto, ideas, una fórmula de Excel, una cuenta, una "
                 "traducción. Lo que es para copiar te lo dejan aparte, con **Copiar**.",
                 "Si hace falta un dato de hoy, lo buscan en internet y te muestran de dónde lo sacaron.",
+            ), permisos=("escuadron.oficina",)),
+            Parte("Pedirles un cambio", (
+                "Son el soporte de la plataforma: un cambio, algo nuevo o algo que no anda se lo pedís a cualquiera "
+                "del Escuadrón, en cualquier chat: al de abajo a la derecha de cada herramienta (en todas menos en "
+                f"{ayudantes.sin_pedidos_de_cambios()}), en la oficina si entrás, o por mail. Lo pide quien está "
+                "habilitado: los admins y las personas con el permiso «Pedirle cambios al Escuadrón Lechuza», que da "
+                "un admin en Administración (alcanza solo, sin la oficina).",
+                "Queda en la pizarra: el Escuadrón lo evalúa, lo discute y arma el plan. Te llega a la campanita: "
+                "tocando el aviso ves el plan (aunque no entres a la oficina, en **Tus pedidos**) y lo aprobás con "
+                "**Me parece bien** o pedís **Quiero cambiar algo**. Después lo construyen e Ivan decide si se "
+                "publica.",
             )),
             Parte("Qué no hacen", (
-                "No consultan tus tareas ni el calendario (eso, Don Tino), no cambian nada de la plataforma y acá no "
-                "toman pedidos: los pedidos van por mail al equipo. Un cambio en la plataforma lo pide quien está "
-                "habilitado (los admins y las personas que Ivan habilita en Administración), por mail o al de abajo a "
-                f"la derecha de la herramienta (en todas menos en {ayudantes.sin_pedidos_de_cambios()}): lo anota en "
-                "la pizarra, el Escuadrón arma el plan, lo aprobás con un botón y después Ivan decide si se publica.",
+                "No consultan tus tareas ni el calendario (eso, Don Tino) y no cambian nada de la plataforma por su "
+                "cuenta: lo que hay que cambiar lo anotan como pedido y lo trabaja el Escuadrón.",
                 "Clientes VIP es confidencial: Valentina no da esos datos en el chat de la oficina (sí en la pantalla de "
                 "Clientes VIP, a quien tiene acceso).",
                 "La conversación no se guarda: se borra al salir de la pantalla.",
-            )),
+            ), permisos=("escuadron.oficina",)),
         ),
     ),
     Seccion(

@@ -53,6 +53,23 @@ def test_la_oficina_sale_a_quien_la_tiene():
     assert guia.audiencias_de(local_con_oficina, True) == frozenset({guia.LOCAL})
 
 
+def test_quien_solo_pide_cambios_ve_como_pedirlos_y_no_lo_de_la_oficina():
+    """Desde el 21/12/2026 «Pedirle cambios al Escuadrón» alcanza solo: quien lo tiene sin la oficina ve en la guía
+    cómo pedir y aprobar su plan («Tus pedidos»), y no cómo se usa la oficina, donde no entra."""
+    def partes(usuario):
+        oficina = next(s for s in guia.secciones_para(usuario, False) if s.clave == "escuadron")
+        return [p.titulo for p in oficina.partes], " ".join(x for p in oficina.partes for x in p.puntos)
+
+    titulos, texto = partes(_usuario(*EQUIPO.permissions, "escuadron.pedir"))
+    assert titulos == ["Pedirles un cambio"]
+    assert "**Tus pedidos**" in texto and "alcanza solo, sin la oficina" in texto
+    # Con la oficina, todo.
+    titulos, _ = partes(_usuario(*EQUIPO.permissions, "escuadron.oficina"))
+    assert titulos == ["Cómo se usa", "Qué hace cada uno", "Pedirles un cambio", "Qué no hacen"]
+    # Una cuenta externa con el permiso tildado, no (no le sirve).
+    assert "escuadron" not in _claves(_usuario("calendario.view", "escuadron.pedir", externo=True, alc="nada"))
+
+
 def test_la_agencia_ve_solo_lo_suyo():
     claves = _claves(AGENCIA)
     assert claves == ["primeros-pasos", "tarjeta", "agencia"]
