@@ -41,7 +41,7 @@ El original era SFDPOT; después Bach sumó la I de interfaces.
 | Función | Cada botón, cada cartel de error, cada aviso que sale |
 | Datos | Topes, formatos, unicode; el JSON; el Excel que baja; los 500 MB |
 | Interfaces | Pantalla ↔ API, Excel, campanita, Don Tino leyendo los datos |
-| Plataforma | Chromium y WebKit, iPhone, 1366×768, Render que se duerme, Supabase, Vercel |
+| Plataforma | Chromium y WebKit, iPhone, 1366×768, el servidor de pruebas que se duerme (producción, en Render pago, no), Supabase, Vercel |
 | Operaciones | La agencia a las 19 h con veinte archivos; el local con poca señal; la analista con diez pestañas |
 | Tiempo | Sondeos de 4 y 6 s, esperas, sesión de 30 minutos, fechas, concurrencia |
 

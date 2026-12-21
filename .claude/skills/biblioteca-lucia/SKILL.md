@@ -147,7 +147,8 @@ esta biblioteca las aplica al diseño.
 - Las agencias (Publicis, Another Monday, «Diseñadores», que es una agencia
   externa) ven solo su tablero.
 - Las imágenes de las entregas no se borran nunca: ningún diseño lo ofrece.
-- Nada que exija pagar (planes, fuentes, servicios). Y si algo es feo pero
+- Nada que sume un pago (planes, fuentes, servicios nuevos: Render y Vercel
+  ya son pagos y sumar gasto lo decide Ivan). Y si algo es feo pero
   cambiarlo rompe lo que la gente ya aprendió, va como duda para Ivan.
 
 ## Fuentes (todas públicas)

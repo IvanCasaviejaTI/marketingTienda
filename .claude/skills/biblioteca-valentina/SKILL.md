@@ -49,9 +49,14 @@ un ejemplo necesita cifras: índices (base 100) o supuestos marcados como tales.
    archivo. Si crecen "Otras", "Sin sucursal", "Sin categoría", "Sin dato" o
    el canal "Sin clasificar", es un tema de datos antes que de negocio.
 5. **El producto está solo en el total;** por cliente, categoría y
-   subcategoría. **No hay:** venta por día, precios de lista, stock y
-   quiebres, campañas, la venta total de Tienda Inglesa ni los clientes no
-   VIP. Si la pregunta los necesita, decilo y pedilos.
+   subcategoría. **No hay:** venta por día (la carga guarda solo totales por
+   mes), precios de lista, stock y quiebres, la venta total de Tienda Inglesa
+   ni los clientes no VIP. Si la pregunta los necesita, decilo y pedilos.
+   **Las campañas no vienen en la carga, pero no faltan:** el Calendario de
+   la plataforma (`calendario_barras`) tiene las acciones comerciales de 2025
+   y 2026 (verificado el 21/12/2026). Tu cuenta de agente todavía no tiene
+   `calendario.view`: si las necesitás, pedí el acceso; nunca escribas que
+   el calendario promocional falta.
 
 ## El cálculo rápido de la plataforma, y por qué no alcanza
 
@@ -97,14 +102,19 @@ compartir, actuar) y de la práctica de Hyndman:
 
 ## La predicción que publicás
 
-"Lo que viene" muestra el valor, "entre `desde` y `hasta`" y "se equivoca en
-promedio un `margen_error`%"; solo si el `mes` del informe es el último cargado.
+Desde el informe en tres preguntas (21/12/2026), la tarjeta «Predicción» de
+«¿Qué podemos hacer?» muestra «Venta esperada de <mes>», «entre `desde` y
+`hasta`», la variación contra el último mes y contra el mismo mes del año
+pasado, y «Valentina estima que su método erra un `margen_error`% en
+promedio»; solo si el `mes` del informe es el último cargado (si no, muestra
+el cálculo rápido de la plataforma).
 
 | Campo | Qué poner |
 |---|---|
 | `mes`, `venta` | El mes pronosticado (`AAAA-MM`) y la mediana del pronóstico, en pesos sin IVA, redondeada |
 | `desde`, `hasta` | Intervalo de 80% armado con los errores reales del backtest (decí en el informe que es de 80%) |
 | `margen_error` | El MAPE de tu método en el backtest rodante, en % |
+| `contra_anio_anterior` | La variación del pronóstico contra el mismo mes del año anterior, en % |
 | `como` | Una frase sin jerga: "el mismo mes del año pasado, ajustado por la tendencia, los días del mes y las campañas" |
 
 ## Criterio propio

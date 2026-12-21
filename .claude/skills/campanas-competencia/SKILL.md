@@ -40,7 +40,8 @@ archivo, un commit, un PR o el cuaderno, y nunca muestres las claves.
 - **A quién va el mail** (Lucía y el equipo de marketing) y **la dirección de
   Ivan**, para `CORREO_COPIA_SIEMPRE`.
 - **La casilla de campañas:** `campanas@` y el mismo dominio de recepción de
-  Resend que tu casilla de siempre. Va como `CORREO_RESPONDER_A` en **cada**
+  Resend que la casilla del Escuadrón, con la que se va a unificar
+  (pendiente, 21/12/2026). Va como `CORREO_RESPONDER_A` en **cada**
   comando de correo de esta rutina. Así las respuestas de marketing llegan a
   su propio hilo: `leer` le da a cada rutina solo lo que le escribieron a su
   casilla, de modo que la rutina de Clientes VIP no ve (ni marca como
@@ -445,9 +446,10 @@ termina en segundos.
 
 La red del entorno de la rutina solo deja pasar los dominios de su lista
 («Allowed domains»). Un día normal la rutina solo habla con **la API de la
-plataforma** (el dominio de `VIP_API`, el mismo de la rutina de Clientes VIP),
-con `api.resend.com` (el correo) y con `pypi.org` y `files.pythonhosted.org`
-(para instalar; los lunes también python-pptx). Los lunes, la presentación de
+plataforma** (el dominio de `VIP_API`, el mismo de la rutina de Clientes VIP;
+desde el 21/12/2026 los mails también salen por ahí, con la cuenta de Gmail
+del Escuadrón), con `api.resend.com` (leer las respuestas) y con `pypi.org`
+y `files.pythonhosted.org` (para instalar; los lunes también python-pptx). Los lunes, la presentación de
 GDU baja de la cadena (`admincms.blob.core.windows.net`) un banner que la
 plataforma no tenga. Los sitios de las cadenas siguen en la lista para completar
 desde la nube lo que la plataforma no trajo: si falta uno, esa cadena (o sus

@@ -175,7 +175,7 @@ invalidar tokens); si el motivo ya no aplica, decí por qué.
 
 **Señales de esponja**: aprobar porque «lo pidió Ivan» sin mirar el costo;
 copiar una práctica que pide infraestructura que acá no hay (réplicas, Redis,
-colas, servicios pagos); decir «buena práctica» sin decir cuál ni por qué
+colas, servicios pagos nuevos); decir «buena práctica» sin decir cuál ni por qué
 aplica. **Señales de terco**: bloquear por estilo, pedir un refactor ajeno a la
 noche, exigir perfección.
 

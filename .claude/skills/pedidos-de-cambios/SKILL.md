@@ -229,7 +229,7 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      - `--author-email` (está en las instrucciones de la rutina) deja el commit a nombre de Ivan. Sin
        eso Vercel no publica el front, porque desde el 14/12/2026 publica solo lo que sale a nombre de su
        cuenta.
-     - Después esperá, hasta 10 minutos, que `https://marketingtienda.onrender.com/health` diga ese
+     - Después esperá, hasta 10 minutos, que `https://core-tienda-api.onrender.com/health` diga ese
        commit y que el estado «Vercel» del commit en main dé «success».
      - Entonces: `decidido N --resultado hecha --estado hecho --nota "Publicado: ya está en la
        plataforma."`.

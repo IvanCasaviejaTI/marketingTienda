@@ -35,7 +35,8 @@
   no crece porque «todo vence»; es de antes. Su estimación de uso normal: unos
   18 MB por mes. Margen en meses = (tope − tamaño actual) ÷ crecimiento por mes,
   con el tamaño de `tamano_de_la_base`.
-- Dentro de las reglas (ni purgas de entregas ni planes pagos) queda:
+- Dentro de las reglas (ni purgas de entregas ni pasar Supabase, que es
+  gratis, a un plan pago) queda:
   comprimir mejor, no duplicar, calcular lo derivado en vez de guardarlo, topes
   propios (`ZIP_TOPE_MB`, `ADJUNTOS_TOPE_MB`) y SharePoint más adelante.
 
@@ -132,8 +133,9 @@ Los bloqueos (documentación de PostgreSQL, *Explicit Locking*):
 - **La revisión del calendario** sube en la misma transacción que la escritura:
   un camino nuevo que no la sube es un bug aunque las pruebas pasen.
 - **Transacciones cortas**: el pool (15 + 20 de desborde, `database.py`) lo
-  comparten los pedidos y los loops. Esperar a Claude o a Resend con una
-  transacción abierta es tener una conexión tomada sin hacer nada.
+  comparten los pedidos y los loops. Esperar a Claude o al servidor de correo
+  (desde el 21/12/2026, el SMTP de Gmail) con una transacción abierta es tener
+  una conexión tomada sin hacer nada.
 
 ## Supabase gratis
 

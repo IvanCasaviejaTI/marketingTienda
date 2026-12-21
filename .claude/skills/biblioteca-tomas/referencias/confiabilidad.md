@@ -13,7 +13,7 @@
 
 | SLI | Cómo se mide hoy, sin herramientas pagas |
 |---|---|
-| Disponibilidad | Chequeos del monitor que dan 200 (`.github/workflows/monitor.yml`: cada 30 min, hasta 3 intentos por el sueño de Render) |
+| Disponibilidad | Chequeos del monitor que dan 200 (`.github/workflows/monitor.yml`: cada 30 min, hasta 3 intentos: vienen de cuando producción se dormía; desde el plan pago no se duerme) |
 | Errores | Respuestas 5xx sobre el total, en los logs JSON de Render |
 | Latencia del camino crítico | `/calendario/datos?rev=`, el alta de una tarea y abrir una entrega, medidos en el entorno de pruebas |
 | «Nada se pierde» | Cero escrituras perdidas: cola con reintento y altas idempotentes; Ramiro prueba con la red cortada y doble clic |
@@ -25,8 +25,8 @@
   regresión.**
 - **Las cuatro señales doradas** (cap. *Monitoring Distributed Systems*):
   latencia, tráfico, errores y saturación. La saturación acá: la base contra el
-  tope de 400 MB, el pool de conexiones, la décima de CPU y los 200 pedidos por
-  minuto por persona.
+  tope de 400 MB, el pool de conexiones, el único procesador (1 CPU desde el
+  14/12/2026; antes, una décima) y los 200 pedidos por minuto por persona.
 
 ## DORA, a escala de una noche
 

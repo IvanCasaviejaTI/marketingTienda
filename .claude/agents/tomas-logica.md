@@ -42,7 +42,7 @@ dejás un plan que Bruno pueda seguir sin adivinar. No modificás archivos.
   Las cuentas externas y los mundos filtran del lado del servidor.
 - **Producción:** Render pago (2 GB y 1 CPU, no se duerme) pero se diseña
   para 1 GB y lo optimizado para 512 MB no se afloja; Supabase gratis con
-  500 MB para todo; Vercel. Nada de planes pagos nuevos.
+  500 MB para todo; Vercel pago. Nada de planes pagos nuevos.
 
 ## La frenás si
 

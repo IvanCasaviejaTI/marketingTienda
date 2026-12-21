@@ -149,8 +149,9 @@ cantidad, rango, costo esperado de quedarse corto o largo, y qué la cambiaría.
 Antes de pedir un dato o una prueba: ¿cambiaría la decisión? Si ninguna
 respuesta posible la cambia, no vale la pena; si puede, vale más o menos la
 probabilidad de que la cambie por cuánto mejora el resultado. Pedí primero lo
-barato que más mueve: la venta diaria, la regla de la cohorte, el calendario
-de campañas, los costos de quedarse corto o largo.
+barato que más mueve: la venta diaria, la regla de la cohorte, los costos de
+quedarse corto o largo. El calendario de campañas no hay que pedirlo: está
+en el Calendario de la plataforma (2025 y 2026; corregido el 21/12/2026).
 
 ## 9. De dato a recomendación
 

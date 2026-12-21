@@ -6,7 +6,9 @@ mensual corta de una cohorte fija. Criterio y listas: [SKILL.md](../SKILL.md).
 
 Hyndman: se pronostica mejor cuanto más se entiende lo que lo mueve, más datos
 hay, más se parece el futuro al pasado y menos lo altera el pronóstico. Acá:
-calendario claro, campañas futuras inciertas, 22 meses, cohorte que se gasta.
+calendario claro, campañas futuras inciertas, 23 meses (enero de 2025 a
+noviembre de 2026, al 21/12/2026: suma uno con cada carga, contalos antes de
+usar los números de abajo), cohorte que se gasta.
 
 ## 1. Mirar y ajustar antes de modelar
 
@@ -26,8 +28,8 @@ calendario claro, campañas futuras inciertas, 22 meses, cohorte que se gasta.
 
 - Aditiva `y = T + S + R` o multiplicativa `y = T × S × R` (la de retail; en
   logs se vuelve aditiva). Hyndman recomienda STL (Cleveland y otros).
-- **Con 22 meses no se estima la estacionalidad propia con confianza:** de
-  enero a octubre cada mes aparece dos veces; noviembre y diciembre, una. La
+- **Con 23 meses no se estima la estacionalidad propia con confianza:** de
+  enero a noviembre cada mes aparece dos veces; diciembre, una. La
   descomposición clásica de statsmodels se niega con menos de 24 meses,
   Holt-Winters no puede inicializar los estacionales y STL corre, pero
   inventa.
@@ -53,7 +55,7 @@ La más útil con poca historia: el calendario no hay que pronosticarlo.
 - En diferencias interanuales, para cancelar la estación:
   `z_t = β0 + β1·Δsábados_t + β2·ΔTurismo_t + β3·Δcampaña_t + e_t`, con
   `z_t = log y_t − log y_(t−12)` y Δ la diferencia contra el mismo mes del
-  año anterior. Con 10 datos, no más de 1 o 2 coeficientes estimados.
+  año anterior. Con 11 datos, no más de 1 o 2 coeficientes estimados.
 - Mejor: **fijá los coeficientes de calendario con datos diarios** (la venta
   total del grupo por día, unas 30 filas por mes: pedila) y estimá solo la
   tendencia. Con un peso por día de la semana `w_d` relativo a un día
@@ -89,31 +91,31 @@ sabés por qué empeora y hasta cuándo.
   amortiguada o multiplicativa). El simple: `ℓ_t = α·y_t + (1 − α)·ℓ_(t−1)`;
   α cerca de 1 es memoria corta, cerca de 0 promedio largo. Uno estacional
   mensual estima nivel, tendencia, 11 estacionales y 3 o 4 parámetros, casi
-  tantos como datos: con 22 meses, ETS **sin estacionalidad** sobre z o sobre
+  tantos como datos: con 23 meses, ETS **sin estacionalidad** sobre z o sobre
   la serie desestacionalizada con una estacionalidad prestada.
 - **ARIMA:** la serie diferenciada hasta ser estable, explicada por sus
-  valores y errores pasados. La diferencia estacional deja 10 datos: alcanza
+  valores y errores pasados. La diferencia estacional deja 11 datos: alcanza
   para un parámetro (las variantes de la tabla). Rinde con 60 meses o más, o
   con datos semanales o diarios.
-- **Elegir por AICc o con `auto.arima` entre decenas de modelos con 10 o 22
+- **Elegir por AICc o con `auto.arima` entre decenas de modelos con 11 o 23
   datos es sobreajuste:** elegí por razonamiento y confirmá con backtest.
 - **Prophet** (Meta, "Forecasting at Scale") rinde con datos diarios y varios
-  años; con 22 puntos mensuales no da más que una regresión simple. Los
+  años; con 23 puntos mensuales no da más que una regresión simple. Los
   **árboles** (LightGBM) dominaron la competencia M5 (ventas de Walmart) con
   miles de series diarias: para esta serie, no; por cliente y mes, sí,
   validando por tiempo ([retail-y-clientes.md](retail-y-clientes.md), sección 4).
 
-## 6. Lo honesto con 22 meses
+## 6. Lo honesto con 23 meses
 
 | Se puede | No se puede con esta serie sola | Qué haría falta |
 |---|---|---|
-| Nivel actual y variación interanual de 10 meses | Estacionalidad propia confiable (noviembre y diciembre se vieron una vez) | Venta mensual de la empresa, 3 a 5 años |
-| Ver si la variación interanual empeora o se estabiliza | Separar el efecto de una campaña del ruido de un mes | Calendario de campañas; grupos de control |
+| Nivel actual y variación interanual de 11 meses | Estacionalidad propia confiable (diciembre se vio una vez; los demás meses, dos) | Venta mensual de la empresa, 3 a 5 años |
+| Ver si la variación interanual empeora o se estabiliza | Separar el efecto de una campaña del ruido de un mes | Grupos de control (el calendario de campañas no falta: está en el Calendario de la plataforma, `calendario_barras`, con 2025 y 2026) |
 | Descomponer la caída en clientes, frecuencia y ticket | El efecto de cada día de la semana y de cada feriado | Venta total por día |
 | Comparar métodos simples con 7 a 10 pronósticos fuera de muestra | Intervalos de 95% confiables (10 errores no alcanzan para las colas) | Más meses; mientras tanto, 80% y decirlo |
 | Pronóstico a 1–3 meses con rango | Tendencia de largo plazo, ciclo económico | Series de INE y BCU, más historia |
 
-En el informe alcanza una línea: "Con 22 meses de historia este número tiene
+En el informe alcanza una línea: "Con 23 meses de historia este número tiene
 más incertidumbre de la que parece; el rango es de 80%".
 
 ## 7. Validación: backtesting rodante
@@ -204,9 +206,10 @@ noviembre se porta respecto de octubre igual que el año pasado. No razonó:
 2. **Campañas:** Black Friday cae en noviembre los dos años (28/11/2025 y
    27/11/2026, calculado); el lunes siguiente cayó el 1/12 en 2025 y cae el
    30/11 en 2026: si la acción se extiende a ese lunes, este año queda en
-   noviembre. CyberLunes de Uruguay: verificá las fechas de los dos años. Y
-   preguntale a promo y marca si este año las campañas son más largas, más
-   profundas o en otras categorías.
+   noviembre. CyberLunes de Uruguay: verificá las fechas de los dos años.
+   Mirá en el Calendario de la plataforma qué acciones hubo cada año y
+   preguntale a promo y marca si este año son más largas, más profundas o en
+   otras categorías.
 3. **Cohorte:** si la variación interanual empeora mes a mes por desgaste, una
    tendencia de 3 meses llega tarde y subestima la caída que sigue.
 4. **Precios:** es venta nominal; la inflación de 12 meses, y la de las
@@ -217,9 +220,9 @@ calendario × ajuste de campañas`. La tendencia, limpia de calendario y con
 una regla explícita para el desgaste (sigue o se frena, y por qué); el
 calendario, con pesos de la venta diaria o, sin ella, con un rango de
 supuestos ([fermi.md](fermi.md), el del sábado); las campañas, con días e
-intensidad contra el año anterior según promo y marca. Cada factor con su
-rango; juntos dan el intervalo de 80% y, si la campaña es incierta,
-escenarios. Y la respuesta a Ivan en dos líneas: "Noviembre pierde un sábado
+intensidad contra el año anterior según el Calendario de la plataforma y
+promo y marca. Cada factor con su rango; juntos dan el intervalo de 80% y,
+si la campaña es incierta, escenarios. Y la respuesta a Ivan en dos líneas: "Noviembre pierde un sábado
 que octubre tuvo de más, suma Black Friday y el grupo sigue perdiendo
 clientes. Por eso espero X, entre A y B."
 

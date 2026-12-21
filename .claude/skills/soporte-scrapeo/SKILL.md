@@ -388,8 +388,8 @@ arregla (Bruno), le avisan en la campanita para que vuelva a su consulta y Valen
   cómo falla y desde cuándo; nada de personas, búsquedas ni productos) y corre
   `backend/scripts/pedidos_de_la_plataforma.py`. Una cadena que lleva más de media hora sin contestar
   abre `cuaderno/soporte/AAAA-MM-DD-<cadena>-en-vivo.md`, uno solo por cadena (si ya tiene uno sin
-  cerrar, le suma la fecha en «Visto»). Lo de afuera (un dominio que no existe más) no abre pedido: Doña
-  Tina se lo explica a la persona. La rutina de las 7:30 los toma como a los del lunes (el más viejo
+  cerrar, le suma la fecha en «Visto»). Lo de afuera (un dominio que no existe más) no abre pedido:
+  Valentina se lo explica a la persona. La rutina de las 7:30 los toma como a los del lunes (el más viejo
   primero).
 - **El pedido:** los mismos campos y estados que los del lunes; en vez del veredicto y los números del
   lunes trae «Cómo está ahora» (desde cuándo no contesta, el porqué, el detalle técnico limpio y la última
@@ -475,7 +475,7 @@ unidad, no es este camino sino *Un cambio del veredicto*.
    todo el mail, ningún otro número de PR**: la rutina de día reconoce la respuesta de Ivan por ese
    número (`pr_citado`).
 3. `enviar --para <Ivan> --asunto "<el título del PR>" --nombre Clara`; la línea en
-   `cuaderno/correo/informes.tsv` (fecha, id de Resend, PR, rama, asunto); el pedido pasa a «esperando a
+   `cuaderno/correo/informes.tsv` (fecha, id del mail, PR, rama, asunto); el pedido pasa a «esperando a
    Ivan» con el PR; en el cerebro común, qué hizo cada uno y por qué. Push del cuaderno.
 4. Nunca la etiqueta `a-pruebas`, nunca merge, nunca la rama `pruebas`: eso lo hace la rutina de día
    cuando Ivan contesta.

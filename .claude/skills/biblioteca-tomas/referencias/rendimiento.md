@@ -52,8 +52,8 @@ Además:
 
 ## Navegador o servidor
 
-- El servidor es una décima de procesador para todos; cada navegador tiene un
-  procesador entero para una persona. **La CPU que depende solo de los datos
+- El servidor es un solo procesador para todos (desde el 14/12/2026; antes,
+  una décima); cada navegador tiene un procesador entero para una persona. **La CPU que depende solo de los datos
   de esa persona va al navegador**, como la compresión de imágenes, los ZIP
   (`frontend/lib/calendario/zip.ts`) y el lector de Clientes VIP en un Web
   Worker (`frontend/lib/clientes-vip/lector.worker.ts`).

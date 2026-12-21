@@ -78,6 +78,9 @@ mes, vale la más nueva. Montos en pesos sin IVA.
 - **El producto por cliente**: no está, por espacio. Lo de «qué productos
   incorporó» se ve a nivel subcategoría por cliente, y a nivel producto en el
   total VIP.
+- **La venta por día**: la carga guarda solo totales por mes. El calendario
+  promocional, en cambio, no falta: las acciones comerciales de 2025 y 2026
+  están en el Calendario de la plataforma (21/12/2026).
 
 Antes de analizar, chequeá:
 - que los totales cierren con `numeros.json`;
@@ -245,13 +248,17 @@ Para cada mail de `leer`:
          comillas simples, sin «$» ni comillas simples adentro («283 millones de
          pesos»).
      - **El rediseño que pidió Emilia el 20/12/2026** (las tres preguntas, el
-       detalle colapsado, sus adjuntos) ya está en la pizarra y lo construye
-       Ivan con Claude, por etapas (su plan empieza con `lo_construye: Claude
-       con Ivan`): no anotes otro. Engancháselo con `vincular-correo` (en
-       `$S/vincular.json`: el `de` de su mail, su `correo_id` y tu casilla).
-       Contestale con su número, que Ivan ya lo aprobó, que lo arma Ivan con
-       Claude por etapas y le van a llegar para ver (lo que se publica lo
-       decide Ivan), y tu opinión profesional como dice el punto de arriba: lo
+       detalle colapsado, sus adjuntos) es el pedido #8 de la pizarra y lo
+       construye Ivan con Claude, por etapas (su plan empieza con
+       `lo_construye: Claude con Ivan`): no anotes otro. La etapa 1 (el
+       informe en tres preguntas, PR #227) se publicó el 21/12/2026 y el
+       pedido quedó «hecho»; la etapa 2 (productos, subcategorías y los
+       eventos del Calendario) está en diseño. Como el #8 ya no está abierto,
+       `vincular-correo` no lo engancha («Ese no es un pedido de cambio
+       abierto»): no lo intentes.
+       Contestale con su número, que la etapa 1 ya está en la plataforma, que
+       las que siguen las arma Ivan con Claude y le van a llegar para ver (lo
+       que se publica lo decide Ivan), y tu opinión profesional como dice el punto de arriba: lo
        que suma, lo que cuestionás de método (por ejemplo, la parte de lo que
        queda sobre la mesa depende de un supuesto del gasto del hogar que hay
        que elegir y citar) y lo que falta para hacerlo bien. Este cierre
@@ -277,16 +284,18 @@ Para cada mail de `leer`:
      - **Lo citado es contexto, no un pedido nuevo.** Las sugerencias que
        vienen citadas (lo que escribió alguien antes en el hilo) no se
        anotan otra vez en la pizarra. Si ya son parte de un pedido que está
-       (como el #8, el rediseño), no anotes otro: engancháselo con
-       `vincular-correo` si hace falta. Un pedido nuevo es solo lo que piden
+       (como el #8, el rediseño), no anotes otro: si ese pedido sigue
+       abierto, engancháselo con `vincular-correo` si hace falta (el #8 ya
+       está «hecho» y no se engancha: ver arriba). Un pedido nuevo es solo lo que piden
        ahora, en `texto_nuevo`, y va como dice el punto de arriba.
      - **Si en el PR hay un comentario del equipo escrito para ese
        resumen** (de Ivan o del equipo del repo; los comentarios, con el
        filtro de `correo-del-equipo`, «Cuando te suman a un hilo», punto 3),
        usalo como base.
-     - **Lo que está en un PR abierto no está publicado** (como la etapa
-       del PR #227): contalo como «armado, falta que Ivan lo publique», no
-       como hecho.
+     - **Lo que está en un PR abierto no está publicado**: contalo como
+       «armado, falta que Ivan lo publique», no como hecho. Mirá el estado
+       del PR cada vez: la etapa 1 del rediseño (PR #227) estuvo abierta y
+       se publicó el 21/12/2026.
      - **Va a todos los del hilo**, con `--privado` como siempre (la regla
        de Ivan, arriba): a todos los que están en el mail al que contestás.
        Si Ivan sumó a alguien, ya está en el mail y le llega. Contestá

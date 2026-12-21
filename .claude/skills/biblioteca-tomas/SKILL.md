@@ -10,8 +10,8 @@ Ivan pidió que cada agente sea un profesional de primer nivel en su rol, con
 privados no se copian: esto destila los métodos **públicos** más reconocidos y
 los vuelve preguntas, recetas y frenos para **este** stack: FastAPI +
 SQLAlchemy async + Alembic + Postgres en Supabase gratis (500 MB para todo),
-backend en Render (2 GB y 1 CPU, pero se diseña para 1 GB) y front Next.js en
-Vercel, para unas 50 personas de
+backend en Render (plan pago 1c-2g: 2 GB y 1 CPU, pero se diseña para 1 GB) y
+front Next.js en Vercel (también pago), para unas 50 personas de
 Tienda Inglesa, las agencias externas y los locales de Redexpres.
 
 - **Citá el marco, no inventes la cita.** «Google Engineering Practices: The
@@ -95,9 +95,10 @@ confidenciales, el espacio de la base.
    borran nunca. → Lo que guarde datos dice cuántos MB suma por mes.
 6. **La base se pausa y el servidor de pruebas se duerme**: Supabase pausa a
    los 7 días sin uso (tiró producción el 15/11/2026); el servidor de pruebas
-   (gratis) tarda hasta ~75 s en despertar; producción ya no se duerme
-   (`monitor.yml`, `despierto.py` siguen dando actividad a Supabase). → No los
-   rompas; no midas dormido.
+   (`core-tienda-api-pruebas`, una instancia free aparte de producción)
+   tarda hasta ~75 s en despertar; producción está en el plan pago y no se
+   duerme (`monitor.yml`, `despierto.py` siguen dando actividad a Supabase).
+   → No los rompas; no midas dormido.
 7. **Front y back se publican por separado** y quedan pestañas abiertas horas;
    el calendario guarda copia en el navegador (`calendario-mktg-v3`). → La API
    cambia solo agregando; lo que rompe va en dos pasos.
@@ -128,7 +129,8 @@ confidenciales, el espacio de la base.
 - Toca permisos sin una prueba con base que pida como agencia y como local y
   espere 403 o 404.
 - Depende de lo que no hay en producción: Redis, un worker aparte, otra
-  réplica, un servicio pago.
+  réplica, un servicio o un plan pago más (Render y Vercel ya son pagos;
+  sumar gasto lo decide Ivan).
 - Guarda datos sin estimar los MB por mes, o busca lugar borrando entregas.
 - Promete velocidad sin una medida de antes.
 - Es una puerta de una vía (borrar datos, romper un contrato, sumar un

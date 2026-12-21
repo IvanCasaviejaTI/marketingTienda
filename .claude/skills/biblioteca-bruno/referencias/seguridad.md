@@ -81,8 +81,10 @@ aceptando la cookie en un método que escribe.
 - Ni claves, ni tokens, ni contraseñas, ni mails reales, ni URLs con
   credenciales en el código, las pruebas, los commits, el PR, el informe, las
   capturas o el cuaderno (también es público).
-  Las claves viven en las variables de Render y Vercel; en la nube de la
-  noche no hay claves: no las busques ni las pidas.
+  Las claves viven en las variables de Render y Vercel (también la
+  contraseña del Gmail con que manda la plataforma desde el 21/12/2026: solo
+  en Render); en la nube de la noche no hay claves: no las busques ni las
+  pidas.
 - `NEXT_PUBLIC_*` es público por definición.
 - Datos de prueba con dominios reservados (RFC 2606): `example.com`, `.test`,
   `.invalid`, como `@prueba-tablero.test`. Las contraseñas de prueba se
