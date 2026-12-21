@@ -1,5 +1,5 @@
 empezo=2026-12-21T05:00Z
 latido=2026-12-21T06:22Z
 trabajado_min=82
-quien=bruno
-haciendo=Programando la mejora 3: el zoom del calendario que responde
+quien=ramiro
+haciendo=Probando la mejora 3: el zoom del calendario
