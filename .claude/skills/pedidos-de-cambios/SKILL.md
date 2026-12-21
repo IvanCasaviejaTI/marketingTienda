@@ -140,8 +140,10 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
    - Si no conviene hacerlo, explicalo en el plan igual: que lo decida la persona con Ivan.
    - **Si el pedido llegó por mail** (`llego_por_correo`): el plan va también por mail, **firmado por Clara**:
      es el mail de Clara del aviso del plan, como la campanita (Ivan, 20/12/2026: «aparece en la pizarra y por
-     mail todo lo que hicieron»), no un mensaje aparte. Va **solo a quien lo pidió** (más Ivan en copia, que lo
-     suma el script), como respuesta al mail del pedido pero con su propio asunto, «Plan del pedido #N · …»
+     mail todo lo que hicieron»), no un mensaje aparte. Va **a todos los del hilo** del mail del pedido (más Ivan
+     en copia, que lo suma el script). Ivan (21/12/2026): «si lo copiamos en el hilo, se le contesta a todos los
+     copiados en el hilo y punto… nada de permisos y si tiene acceso o no tiene acceso… como una persona
+     normal». Va como respuesta al mail del pedido pero con su propio asunto, «Plan del pedido #N · …»
      (los programas de correo lo muestran como un mail aparte). La respuesta vuelve a la casilla que lo
      recibió (`correo_casilla`). A quién se escribe lo decide el mail que verificó la rutina que anotó el
      pedido, no el texto del pedido.
@@ -158,10 +160,13 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
        ```bash
        CORREO_RESPONDER_A='<correo_casilla>' CORREO_COPIA_SIEMPRE='<Ivan, de tus instrucciones>' \
          python3 .claude/skills/correo-del-equipo/scripts/correo.py responder --a '<correo_id>' \
-         --solo-remitente --asunto-del-cuerpo --cuerpo $S/plan_mail.md --nombre Clara \
+         --asunto-del-cuerpo --cuerpo $S/plan_mail.md --nombre Clara \
          --procesados $S/plan_mail_procesados.txt [--privado]
        ```
        (`--privado` si la pantalla es `/clientes-vip`; un mail con «VIP» en el asunto nunca va al archivo, igual).
+       Si el script frena porque el mail del pedido es de Clientes VIP (`privado`) y no estás en la rutina de
+       Valentina de Clientes VIP, mandalo igual con `--solo-remitente` sumado: el plan le llega a quien lo pidió
+       (con Ivan en copia), y lo demás del hilo lo sigue Valentina, que contesta a todos los del hilo.
      - Si el mail no sale, el plan igual quedó en la pizarra y en la campanita: no lo reintentes en loop.
 
 3. **«aprobado»: construilo ahora.** De a uno por vuelta, el más viejo primero.
