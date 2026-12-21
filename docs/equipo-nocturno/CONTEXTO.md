@@ -158,7 +158,8 @@ en `.claude/skills/recorrido-humano/criterios.md`.
   día (la carga guarda solo totales por mes).
 - **Pedirle cambios al Escuadrón:** un admin, o quien tiene `escuadron.pedir`
   (PR #231; desde el 21/12/2026 alcanza solo, sin `escuadron.oficina`). Se
-  piden en cualquier chat de un agente (también el de la oficina) o por mail,
+  piden en cualquier chat de un agente (también el de la oficina y, sin la
+  oficina, el de Clara en «Tus pedidos») o por mail,
   nunca se manda a nadie al mail; los planes se aprueban en la pizarra de la
   oficina o, sin la oficina, en «Tus pedidos» (`/escuadron`), y lo que se
   publica lo decide Ivan.

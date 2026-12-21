@@ -220,6 +220,29 @@ export function saludo(nombre: string, integrante: { nombre: string; oficio: str
   return `${hola} Soy ${integrante.nombre}, del Escuadrón Lechuza${oficio}. ${enQue} ¿En qué te ayudo?`
 }
 
+/**
+ * El saludo de quien toma los pedidos en «Tus pedidos» (21/12/2026): a qué viene la conversación (pedir un cambio) y
+ * qué pasa con lo que pida, sin llamar a la IA. Pura.
+ */
+export function saludoParaPedir(nombre: string, integrante: { nombre: string }): string {
+  const hola = nombre ? `¡Hola, ${nombre}!` : '¡Hola!'
+  return `${hola} Soy ${integrante.nombre}, del Escuadrón Lechuza. Contame qué necesitás cambiar en la plataforma `
+    + '(algo nuevo, algo que no anda, algo que te haría el trabajo más fácil): te digo si ya se puede con lo que hay '
+    + 'y, si no, lo anoto para que el equipo lo piense y arme el plan. Lo vas a ver acá, en «Tus pedidos».'
+}
+
+/**
+ * Por qué no se le puede escribir ahora: el chat apagado, el tope del día ya usado, o null si se puede. Lo usan la
+ * oficina y «Tus pedidos». Pura.
+ */
+export function porQueNoSePuedeHablar(
+  chat: { activo: boolean; tope_por_dia: number; usados_hoy: number } | null | undefined,
+): 'apagado' | 'tope' | null {
+  if (!chat?.activo) return 'apagado'
+  if (chat.tope_por_dia > 0 && chat.usados_hoy >= chat.tope_por_dia) return 'tope'
+  return null
+}
+
 export const DICHOS = {
   apagado: 'Ahora no estamos atendiendo el chat. Probá más tarde.',
   noTeEntendi: 'No te entendí bien. ¿Me lo escribís de nuevo?',

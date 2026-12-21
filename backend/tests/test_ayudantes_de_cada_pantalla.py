@@ -63,7 +63,11 @@ def test_la_oficina_dice_quien_atiende_cada_pantalla_hoy():
               "Lucía en Cenefas y el Convertidor (las descripciones y las columnas)")
     for clave, prompt in escuadron.SYSTEM_PROMPTS.items():
         assert f"Hoy: {ayudantes.en_una_linea()}." in prompt, clave
-        assert "(en todas menos en Buscar precios)" in prompt, clave
+        # Solo las herramientas que tienen un agente abajo a la derecha, y no Buscar precios (la revisión del
+        # 21/12/2026: «en todas menos en Buscar precios» no era cierto; la mayoría no tiene, y ahí se pide en
+        # «Tus pedidos», a Clara).
+        assert "de las herramientas que lo tienen (no en Buscar precios)" in prompt, clave
+        assert "en todas menos en" not in prompt and "a Clara en «Tus pedidos»" in prompt, clave
         for viejo in viejos:
             assert viejo not in prompt, (clave, viejo)
     valentina = escuadron.POR_CLAVE["valentina"].que_hace
@@ -79,7 +83,7 @@ def test_la_guia_de_la_oficina_tambien():
     texto = guia.como_texto(base_url="https://core.example")
     assert ayudantes.en_una_linea() in texto
     assert "(Valentina en Clientes VIP o en Finanzas, Lucía en Cenefas)" not in texto
-    assert "(en todas menos en Buscar precios)" in texto
+    assert "(no en Buscar precios)" in texto and "en todas menos en" not in texto
 
 
 def test_lo_que_gasta_cada_ayudante_tiene_su_nombre_en_el_informe_de_ia():

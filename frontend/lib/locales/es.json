@@ -2331,7 +2331,10 @@
     "tusPedidosTitulo": "Tus pedidos al Escuadrón",
     "tusPedidosPagina": "Lo que le pediste al Escuadrón Lechuza: el plan que armaron entre todos, cómo va y qué sigue.",
     "tusPedidosBajada": "Cada pedido con su plan. Cuando el plan está listo, lo aprobás acá o pedís cambiarle algo.",
-    "tusPedidosVacio": "Todavía no le pediste nada al Escuadrón. Pedíselo al agente de abajo a la derecha de cualquier herramienta: queda acá, con su plan.",
+    "tusPedidosVacio": "Todavía no le pediste nada al Escuadrón. Contáselo a Clara, acá arriba, en «Pedir un cambio»: queda acá, con su plan.",
+    "pedirUnCambio": "Pedir un cambio",
+    "pedirUnCambioBajada": "Contáselo a {{nombre}}: te dice si ya se puede con lo que hay y, si no, lo anota acá y el Escuadrón lo piensa en equipo y arma el plan.",
+    "paraPedirNoSePudo": "No pude abrir el chat para pedir. Probá de nuevo en un rato.",
     "tusPedidosNoSePudo": "No pude traer tus pedidos. Probá de nuevo en un rato."
   },
   "perfil": {

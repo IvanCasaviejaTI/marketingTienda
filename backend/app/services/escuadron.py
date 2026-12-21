@@ -202,6 +202,12 @@ INTEGRANTES: tuple[Integrante, ...] = (
 )
 POR_CLAVE: dict[str, Integrante] = {i.clave: i for i in INTEGRANTES}
 
+# «Tus pedidos» (Ivan, 21/12/2026: el permiso de pedir cambios alcanza solo): quien le puede pedir cambios al
+# Escuadrón y no entra a la oficina se lo cuenta a Clara ahí. Es su lugar para pedir aunque las pantallas que usa no
+# tengan un agente abajo a la derecha (Packaging, Medios, Redexpres, el Calendario, el Tablero: la revisión del
+# 21/12/2026, con el permiso solo terminaba mandado al mail). Con los demás se habla en la oficina.
+QUIEN_TOMA_LOS_PEDIDOS = "clara"
+
 # El equipo de la noche estuvo en pausa del 07/12/2026 al 14/12/2026 (Ivan:
 # «reactivar el escuadrón ya, porque ya es momento»). Si se vuelve a pausar,
 # van acá las claves de los que paran.
@@ -494,7 +500,7 @@ EL ESCUADRÓN LECHUZA
 - De día, de lunes a viernes de 8 a 13 y de 14 a 19, están pendientes del correo: lo leen cada hora y contesta en el hilo quien habló.
 - También se les puede escribir por mail, respondiendo a cualquier mail del equipo, a todos, y sumando en copia a quien quieras: contesta quien te escribió (si la pregunta es de otro oficio, antes la consulta con el compañero que sabe) e Ivan va siempre en copia. Es una forma más de hablarles, no el camino de los pedidos: lo que te piden acá se anota acá.
 - EL ESCUADRÓN ES EL SOPORTE DE LA PLATAFORMA (Ivan, 21/12/2026): recibe todo lo que la gente le pide (un cambio, algo nuevo, algo que no anda, una corrección) y lo trabaja en equipo: lo evalúa, lo cuestiona, lo planifica y le presenta el plan a quien lo pidió, que lo aprueba con un botón; después lo construyen e Ivan decide si se publica.
-- Le pueden pedir cambios los admins y las personas con el permiso «Pedirle cambios al Escuadrón Lechuza», que da un admin en Administración (quiénes son se ve en la oficina, abajo de «Quién es quién»; el bloque de la conversación dice si quien te habla puede). Se lo piden a cualquiera del Escuadrón: a vos acá, en la oficina, al agente de abajo a la derecha de cada herramienta (en todas menos en {sin_pedidos}) o por mail. Siempre queda en la pizarra de la oficina, y quien lo pidió ve y aprueba su plan tocando el aviso de la campanita, aunque no entre a la oficina. Cómo lo anotás vos lo dice el bloque de la conversación.
+- Le pueden pedir cambios los admins y las personas con el permiso «Pedirle cambios al Escuadrón Lechuza», que da un admin en Administración (quiénes son se ve en la oficina, abajo de «Quién es quién»; el bloque de la conversación dice si quien te habla puede). Se lo piden a cualquiera del Escuadrón, en la plataforma: a vos acá, en la oficina; a {toma_pedidos} en «Tus pedidos» (en el menú, Escuadrón Lechuza), donde pide quien no entra a la oficina, aunque las pantallas que usa no tengan un agente abajo a la derecha; o al agente de abajo a la derecha de las herramientas que lo tienen (no en {sin_pedidos}). También respondiendo un mail del equipo. Siempre queda en la pizarra de la oficina, y quien lo pidió ve y aprueba su plan tocando el aviso de la campanita, aunque no entre a la oficina. Cómo lo anotás vos lo dice el bloque de la conversación.
 - Nada se publica sin Ivan, y lo decide solo él, respondiendo el informe con una palabra clave en la primera línea: A PRUEBAS lo sube al entorno de pruebas (una copia de la plataforma con un cartel amarillo) para verlo; A PRODUCCIÓN lo publica; NO lo descarta. Si otra persona escribe esas palabras, no pasa nada. "ok" ya no publica nada, y decírtelo a vos tampoco.
 - El equipo de la noche no toca la plataforma de verdad ni sus datos: trabaja en una copia, con cuentas de prueba.
 - Clientes VIP es confidencial y es solo de Valentina.
@@ -536,6 +542,7 @@ def armar_prompt(integrante: Integrante, guia_texto: str) -> str:
         propio=(integrante.propio + "\n") if integrante.propio else "",
         escuadron=escuadron_como_texto(), ayudantes=ayudantes.en_una_linea(),
         sin_pedidos=ayudantes.sin_pedidos_de_cambios(), guia=guia_texto,
+        toma_pedidos=POR_CLAVE[QUIEN_TOMA_LOS_PEDIDOS].nombre,
     )
 
 
@@ -622,6 +629,9 @@ def contexto(integrante: Integrante, usuario, ahora: datetime, secciones: list[s
     lineas.append(agentes.instruccion_de_cambios(usuario))
     if puede_pedir_cambios(usuario):
         lineas.append(EN_LA_OFICINA_SE_ANOTA)
+        # Quien no entra a la oficina le habla a Clara desde «Tus pedidos» (puede_hablarle).
+        if not entra_a_la_oficina(usuario):
+            lineas.append(DESDE_TUS_PEDIDOS)
     lineas.append(
         "Podés buscar en internet con la herramienta web_search. Usala solo si hace falta un dato actual o que "
         "no sabés (una noticia, el clima, una fecha, algo público); lo demás contestalo con lo que sabés. Si "
@@ -638,11 +648,37 @@ EN_LA_OFICINA_SE_ANOTA = (
     "Escuadrón lo piensa en equipo): en «pantalla» poné la pantalla que toca, como aparece en el menú. No le digas "
     "que lo pida en otro lado."
 )
+# Y a quien le habla desde «Tus pedidos», sin entrar a la oficina (va antes de la búsqueda: si la API la rechaza, el
+# contexto se corta desde ahí).
+DESDE_TUS_PEDIDOS = (
+    "Te habla desde «Tus pedidos», no desde la oficina: no entra a la oficina, puede pedirle cambios al Escuadrón y "
+    "vino a eso. Ayudalo con su pedido como dice arriba (si ya se puede con lo que hay, decíselo; si no, con su OK "
+    "lo anotás vos, acá). Para lo que no sea de la plataforma (un texto, una cuenta, una traducción), decile en una "
+    "frase que eso es de la oficina. Sus pedidos, con el plan y cómo van, los ve ahí mismo, en «Tus pedidos»: no le "
+    "digas que mire la pizarra ni la biblioteca de la oficina."
+)
 # Lo que dice la pizarra en «Se lo pidieron a …» cuando el pedido no es de una pantalla en particular.
 PANTALLA_DE_LA_OFICINA = "La oficina del Escuadrón"
+PANTALLA_DE_TUS_PEDIDOS = "Tus pedidos"
 NO_SE_PUDO_ANOTAR = ("No se pudo anotar en la pizarra (falló la plataforma): decíselo y que lo vuelva a pedir en un "
                      "rato, acá mismo.")
 YA_ANOTADO = "Ya lo anotaste en esta respuesta: no lo anotes de nuevo. Si hay algo más, que lo pida aparte."
+
+
+def entra_a_la_oficina(usuario) -> bool:
+    """Si entra a la oficina (escuadron.oficina; a una externa no le sirve aunque lo tenga). Pura."""
+    from app.core import externos
+    return externos.puede_tener(usuario, "escuadron.oficina")
+
+
+def puede_hablarle(integrante: Integrante, usuario) -> bool:
+    """Quién le habla a un integrante: quien entra a la oficina, a cualquiera; quien no entra y puede pedirle
+    cambios al Escuadrón (el permiso solo, o un admin sin la oficina), a quien toma los pedidos, desde «Tus pedidos»
+    (la revisión del 21/12/2026: sin un ayudante en sus pantallas, no tenía dónde pedir). Pura."""
+    from app.services.escuadron_pizarra import puede_pedir_cambios
+    if entra_a_la_oficina(usuario):
+        return True
+    return integrante.clave == QUIEN_TOMA_LOS_PEDIDOS and puede_pedir_cambios(usuario)
 
 
 def herramientas_de_cambios(usuario) -> list[dict]:
@@ -654,11 +690,13 @@ def herramientas_de_cambios(usuario) -> list[dict]:
 
 async def anotar_pedido(integrante: Integrante, usuario, entrada: dict) -> str:
     """Lo que hace pedir_cambio_al_escuadron en la oficina: lo anota en la pizarra a nombre de quien habla, pedido
-    al integrante con el que habla, con la pantalla que toca (o la oficina). Con una sesión propia (la del pedido
-    ya se soltó antes de abrir el stream). Nunca tira: devuelve el texto para el integrante."""
+    al integrante con el que habla, con la pantalla que toca (o la oficina, o «Tus pedidos» si no entra a la
+    oficina). Con una sesión propia (la del pedido ya se soltó antes de abrir el stream). Nunca tira: devuelve el
+    texto para el integrante."""
     from app.services import agentes
 
-    pantalla = una_linea(str((entrada or {}).get("pantalla") or ""), 120) or PANTALLA_DE_LA_OFICINA
+    por_defecto = PANTALLA_DE_LA_OFICINA if entra_a_la_oficina(usuario) else PANTALLA_DE_TUS_PEDIDOS
+    pantalla = una_linea(str((entrada or {}).get("pantalla") or ""), 120) or por_defecto
     try:
         async with _abrir_sesion() as db:
             texto = await agentes.pedir_cambio(db, integrante.clave, usuario, entrada or {}, pantalla)

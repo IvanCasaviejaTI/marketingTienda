@@ -19,7 +19,7 @@ import {
 import { ESPACIOS, PASILLOS, camino, enElMundo, largo, queHace, type MundoDe } from './mundo'
 import {
   DICHOS, MAX_HISTORIAL, MAX_MENSAJE, bloquesDeTexto, dichoDeError, fuentesValidas, historialParaElServidor, leerEventos, leerRespuesta,
-  nombreDePila, saludo, sinMarkdown, type LectorDeBytes, type Mensaje,
+  nombreDePila, porQueNoSePuedeHablar, saludo, saludoParaPedir, sinMarkdown, type LectorDeBytes, type Mensaje,
 } from './chat'
 import { enlaceInterno, enlaceSeguro, estadoDelPr, faltan, fechaCorta, haceCuanto, horaCorta, imagenPermitida } from './archivo'
 import { PRECURSORES, mesDicho, periodoDicho, vecesDicho } from './precursores'
@@ -556,6 +556,21 @@ igual('buscando por su cuenta',
   saludo('Ana', { nombre: 'Bruno', oficio: 'desarrollo', estado: 'buscando', que_hace: 'Leyendo sobre Next 16' }),
   '¡Hola, Ana! Soy Bruno, del Escuadrón Lechuza (desarrollo). Ando investigando por mi cuenta: leyendo sobre Next 16. ¿En qué te ayudo?')
 igual('un estado raro: descansando', saludo('Ana', { nombre: 'Clara', oficio: '', estado: '???', que_hace: '' }).includes('Estoy descansando.'), true)
+// «Tus pedidos» (21/12/2026): quien pide sin la oficina le habla a Clara, que saluda diciendo a qué viene.
+{
+  const conNombre = saludoParaPedir('Sole', { nombre: 'Clara' })
+  ok('el saludo para pedir dice quién es y a qué viene', conNombre.startsWith('¡Hola, Sole! Soy Clara, del Escuadrón Lechuza. Contame qué necesitás cambiar en la plataforma'), conNombre)
+  ok('y que lo ve en «Tus pedidos», sin mandarlo al mail',
+    conNombre.includes('Lo vas a ver acá, en «Tus pedidos».') && !/mail|correo/i.test(conNombre), conNombre)
+  ok('sin nombre de quien pide', saludoParaPedir('', { nombre: 'Clara' }).startsWith('¡Hola! Soy Clara'))
+}
+igual('se puede hablar: prendido y con lugar en el tope (o sin tope)',
+  [porQueNoSePuedeHablar({ activo: true, tope_por_dia: 40, usados_hoy: 3 }), porQueNoSePuedeHablar({ activo: true, tope_por_dia: 0, usados_hoy: 99 })],
+  [null, null])
+igual('no se puede: apagado, sin saber todavía, o con el tope del día usado',
+  [porQueNoSePuedeHablar({ activo: false, tope_por_dia: 40, usados_hoy: 0 }), porQueNoSePuedeHablar(null), porQueNoSePuedeHablar(undefined),
+    porQueNoSePuedeHablar({ activo: true, tope_por_dia: 40, usados_hoy: 40 })],
+  ['apagado', 'apagado', 'apagado', 'tope'])
 igual('los errores', [null, 503, 422, 400, 429, 403, 401, 404, 500].map(e => dichoDeError(e)),
   [DICHOS.sinConexion, DICHOS.apagado, DICHOS.noTeEntendi, DICHOS.noTeEntendi, DICHOS.muyRapido, DICHOS.sinPermiso, DICHOS.sinPermiso, DICHOS.noEsta, DICHOS.algoSalioMal])
 igual('el tope del día trae su frase', dichoDeError(429, ' Ya hablaste mucho hoy. '), 'Ya hablaste mucho hoy.')

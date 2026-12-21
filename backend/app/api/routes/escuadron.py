@@ -102,6 +102,19 @@ async def la_pizarra_o_sus_pedidos(current_user: User = Depends(get_current_user
     raise HTTPException(status_code=403, detail=SIN_LA_PIZARRA)
 
 
+SIN_LA_OFICINA = "Permiso requerido: escuadron.oficina"
+SOLO_A_QUIEN_TOMA_LOS_PEDIDOS = "Sin entrar a la oficina, tu pedido se lo contás a Clara, en «Tus pedidos»."
+
+
+async def la_oficina_o_quien_pide(current_user: User = Depends(get_current_user)) -> User:
+    """Quien entra a la oficina o quien puede pedirle cambios al Escuadrón sin entrar: ese le habla a Clara desde
+    «Tus pedidos» (escuadron.puede_hablarle; la revisión del 21/12/2026: con el permiso solo y sin un ayudante en
+    sus pantallas, no tenía dónde pedir y terminaba mandado al mail)."""
+    if escuadron.entra_a_la_oficina(current_user) or escuadron_pizarra.puede_pedir_cambios(current_user):
+        return current_user
+    raise HTTPException(status_code=403, detail=SIN_LA_OFICINA)
+
+
 # Lo que llega por mail lo anota solo la cuenta de agente de las rutinas: son ellas las que leen el correo y
 # miran que el mail venga verificado, y estas rutas actúan a nombre de quien escribió. Una persona pide en el
 # chat o en la pizarra. escuadron.contar solo no alcanza (lo tienen también personas admin y lo tiene
@@ -277,18 +290,38 @@ async def oficina(
     estados = await escuadron.leer_estados(db, ahora)
     # Lo que decide cada uno cuando no trabaja (dónde está, qué hace y lo que viene): lo dibuja el navegador.
     mundo = escuadron_mundo.mundo_de_ahora(estados, ahora)
-    tope = max(0, settings.ESCUADRON_POR_DIA_Y_PERSONA)
-    usados = await escuadron.usos_de_hoy(db, current_user.id) if tope else 0
     return {
         "integrantes": [{**_como_json(i, estados[i.clave]), "mundo": mundo.get(i.clave)}
                         for i in escuadron.INTEGRANTES],
         "ahora": ahora.isoformat(),
         "almuerzo": escuadron.es_almuerzo(ahora),
         "archivo_total": await escuadron_archivo.total(db, escuadron_archivo.ve_correos(current_user)),
-        "chat": {
-            "activo": escuadron.disponible(), "tope_por_dia": tope, "usados_hoy": usados,
-            "busqueda_web": escuadron.disponible() and escuadron.con_busqueda(),
-        },
+        "chat": await _el_chat(db, current_user),
+    }
+
+
+async def _el_chat(db: AsyncSession, usuario: User) -> dict:
+    """Si se les puede hablar ahora: el chat prendido, el tope del día y lo que ya usó esa persona."""
+    tope = max(0, settings.ESCUADRON_POR_DIA_Y_PERSONA)
+    usados = await escuadron.usos_de_hoy(db, usuario.id) if tope else 0
+    return {
+        "activo": escuadron.disponible(), "tope_por_dia": tope, "usados_hoy": usados,
+        "busqueda_web": escuadron.disponible() and escuadron.con_busqueda(),
+    }
+
+
+@router.get("/para-pedir")
+async def para_pedir(
+    current_user: User = Depends(la_oficina_o_quien_pide),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Con quién habla quien pide un cambio desde «Tus pedidos» (Clara, escuadron.QUIEN_TOMA_LOS_PEDIDOS) y si se
+    le puede hablar ahora. Sin lo que dejó hoy ni su cartel: eso es de la oficina."""
+    integrante = escuadron.POR_CLAVE[escuadron.QUIEN_TOMA_LOS_PEDIDOS]
+    estados = await escuadron.leer_estados(db, escuadron.hora_de_ahora())
+    return {
+        "integrante": {**_como_json(integrante, estados[integrante.clave]), "entrega": None, "alerta": None},
+        "chat": await _el_chat(db, current_user),
     }
 
 
@@ -675,10 +708,13 @@ async def hablar(
     request: Request,
     agente: str,
     body: PedidoAlIntegrante,
-    current_user: User = Depends(PUEDE_ENTRAR),
+    current_user: User = Depends(la_oficina_o_quien_pide),
     db: AsyncSession = Depends(get_db),
 ) -> StreamingResponse:
     integrante = _integrante_o_404(agente)
+    # Sin la oficina, solo a quien toma los pedidos («Tus pedidos»).
+    if not escuadron.puede_hablarle(integrante, current_user):
+        raise HTTPException(status_code=403, detail=SOLO_A_QUIEN_TOMA_LOS_PEDIDOS)
     if not settings.ESCUADRON_CHAT_ACTIVO:
         raise HTTPException(status_code=503, detail=APAGADO)
     if not settings.ANTHROPIC_API_KEY:

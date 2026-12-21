@@ -220,7 +220,9 @@ cada hora y contesta en el mismo hilo, a todos los que estén en copia:
   todo cambio, todo pedido, absolutamente todo lo que la gente le vaya a
   pedir… cualquier agente, una Clara, lo que sea»): un pedido se le hace a
   cualquiera de los ocho, en cualquier chat de la plataforma (el de cada
-  herramienta o el de la oficina) o por mail, y siempre queda en la pizarra.
+  herramienta, el de la oficina o, sin la oficina, el de Clara en «Tus
+  pedidos», que sirve aunque sus pantallas no tengan un agente) o por mail, y
+  siempre queda en la pizarra.
   Ningún chat manda a la persona a escribir un mail: el mail es una forma más
   de hablar con el equipo. Sin el permiso, el agente no lo anota, dice que
   hace falta el permiso (lo da un admin en Administración) y contesta lo que

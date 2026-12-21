@@ -679,16 +679,21 @@ SECCIONES: tuple[Seccion, ...] = (
                 "traducción. Lo que es para copiar te lo dejan aparte, con **Copiar**.",
                 "Si hace falta un dato de hoy, lo buscan en internet y te muestran de dónde lo sacaron.",
             ), permisos=("escuadron.oficina",)),
+            # Quien no entra a la oficina pide en «Tus pedidos», a Clara (la revisión del 21/12/2026: con el permiso
+            # solo y sin un ayudante en sus pantallas, la guía lo mandaba al mail).
             Parte("Pedirles un cambio", (
-                "Son el soporte de la plataforma: un cambio, algo nuevo o algo que no anda se lo pedís a cualquiera "
-                "del Escuadrón, en cualquier chat: al de abajo a la derecha de cada herramienta (en todas menos en "
-                f"{ayudantes.sin_pedidos_de_cambios()}), en la oficina si entrás, o por mail. Lo pide quien está "
-                "habilitado: los admins y las personas con el permiso «Pedirle cambios al Escuadrón Lechuza», que da "
-                "un admin en Administración (alcanza solo, sin la oficina).",
+                "Son el soporte de la plataforma: un cambio, algo nuevo o algo que no anda se lo pedís al Escuadrón "
+                "en la plataforma. Si no entrás a la oficina, en **Herramientas → Escuadrón Lechuza → Tus pedidos**, "
+                "con **Hablar con Clara**, uses la pantalla que uses. Si entrás, a cualquiera de los ocho. Y en las "
+                "herramientas que tienen un agente abajo a la derecha, también a él (no en "
+                f"{ayudantes.sin_pedidos_de_cambios()}).",
+                "Lo pide quien está habilitado: los admins y las personas con el permiso «Pedirle cambios al "
+                "Escuadrón Lechuza», que da un admin en Administración (alcanza solo, sin la oficina).",
                 "Queda en la pizarra: el Escuadrón lo evalúa, lo discute y arma el plan. Te llega a la campanita: "
                 "tocando el aviso ves el plan (aunque no entres a la oficina, en **Tus pedidos**) y lo aprobás con "
                 "**Me parece bien** o pedís **Quiero cambiar algo**. Después lo construyen e Ivan decide si se "
-                "publica.",
+                "publica. Si te llega un mail del equipo, también se lo podés pedir respondiéndolo: queda igual en la "
+                "pizarra.",
             )),
             Parte("Qué no hacen", (
                 "No consultan tus tareas ni el calendario (eso, Don Tino) y no cambian nada de la plataforma por su "

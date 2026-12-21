@@ -66,7 +66,7 @@ const PASO: Record<ComoTermino, string> = {
  * mismas tres partes; lo terminado, abajo, en «Pedidos terminados»: sin la
  * oficina no tiene la biblioteca.
  */
-export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminados, soloTuyos = false }: {
+export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminados, soloTuyos = false, recargar = 0 }: {
   /** Cierra el diálogo (en «Tus pedidos» no hay diálogo). */
   onCerrar?: () => void
   /** El pedido que se abre resaltado (el aviso de la campanita lleva a /escuadron?pedido=N). */
@@ -75,6 +75,8 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
   onAbrirTerminados?: (resaltar?: number) => void
   /** Solo los pedidos de quien mira, en la página y sin el plan grande. */
   soloTuyos?: boolean
+  /** Cuando cambia, se vuelve a leer (en «Tus pedidos», después de que Clara contesta: puede haber anotado uno). */
+  recargar?: number
 }) {
   const { t } = useTranslation()
   const [pizarra, setPizarra] = useState<LaPizarra | null>(null)
@@ -216,14 +218,14 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
   useEffect(() => {
     let vale = true
     escuadronApi.pizarra(soloTuyos)
-      .then(({ data }) => { if (vale) recibir(data) })
+      .then(({ data }) => { if (vale) { recibir(data); setError(null) } })
       .catch(e => {
         if (vale) setError(extractErrorDetail(e, soloTuyos
           ? t('escuadron.tusPedidosNoSePudo', 'No pude traer tus pedidos. Probá de nuevo en un rato.')
           : t('escuadron.pizarraNoSePudo', 'No pude leer la pizarra. Probá de nuevo en un rato.')))
       })
     return () => { vale = false }
-  }, [t, recibir, soloTuyos])
+  }, [t, recibir, soloTuyos, recargar])
 
   // Mientras una decisión de Ivan está sin hacer, la pizarra se vuelve a leer cada 30 segundos: así la tarjeta pasa sola
   // a la biblioteca (o vuelven los botones, con el porqué) apenas el publicador la marca, sin recargar la página.
@@ -514,7 +516,7 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
               Inbox, pizarra?.pedido,
               terminadosTuyos.length > 0
                 ? t('escuadron.pizarraSinPedidos', 'No hay pedidos abiertos.')
-                : t('escuadron.tusPedidosVacio', 'Todavía no le pediste nada al Escuadrón. Pedíselo al agente de abajo a la derecha de cualquier herramienta: queda acá, con su plan.'))}
+                : t('escuadron.tusPedidosVacio', 'Todavía no le pediste nada al Escuadrón. Contáselo a Clara, acá arriba, en «Pedir un cambio»: queda acá, con su plan.'))}
             {terminadosTuyos.length > 0 && (
               <section aria-labelledby="tus-pedidos-terminados" className="rounded-2xl border border-slate-200 bg-slate-50/60 dark:border-slate-700 dark:bg-slate-800/40">
                 <header className="flex items-center gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-700">

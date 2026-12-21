@@ -276,8 +276,8 @@ INSTRUCCION_NO_PUEDE_PEDIR = (
     "QUIEN TE ESCRIBE NO TIENE EL PERMISO PARA PEDIRLE CAMBIOS AL ESCUADRÓN. Si te pide un cambio en la plataforma "
     "(algo que hoy no se puede hacer, algo nuevo o algo que no anda), decile sin vueltas que no se lo podés anotar: "
     "para pedir cambios hace falta el permiso «Pedirle cambios al Escuadrón Lechuza», que lo da un admin en "
-    "Administración (con ese permiso lo pide en cualquier chat de un agente y aprueba su plan sin entrar a la "
-    "oficina). No lo mandes a pedirlo a otro lado: sin el permiso no se anota en ningún lado. Igual ayudalo con lo "
+    "Administración (con ese permiso lo pide en cualquier chat de un agente, o a Clara en «Tus pedidos» si no entra "
+    "a la oficina, y aprueba su plan ahí mismo). No lo mandes a pedirlo a otro lado: sin el permiso no se anota en ningún lado. Igual ayudalo con lo "
     "que hay: decile qué se puede hacer hoy y cómo, concreto."
 )
 
