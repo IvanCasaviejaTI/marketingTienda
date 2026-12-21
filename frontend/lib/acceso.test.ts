@@ -4,7 +4,7 @@
  *
  *     npm run test:acceso
  */
-import { REQUISITOS, aLaHerramienta, puedeEntrar, requisitoDe } from './acceso'
+import { REQUISITOS, aLaHerramienta, puedeEntrar, requisitoDe, veTusPedidos } from './acceso'
 import { RUTAS_DE_MUNDO, rutaEnMundo } from './mundos'
 import type { CurrentUser } from '../types'
 
@@ -64,7 +64,22 @@ ok('Mi competencia: sin el permiso, no', !puedeEntrar('/mi-competencia', ana))
 ok('sin usuario (falló la red) no se le dice que no', puedeEntrar('/facturacion', null))
 
 console.log('La oficina del Escuadrón (14/12/2026; antes Clara): con su permiso, en todos los mundos')
-ok('/escuadron pide escuadron.oficina', requisitoDe('/escuadron')?.permisos.join() === 'escuadron.oficina')
+ok('/escuadron pide escuadron.oficina o escuadron.pedir',
+  requisitoDe('/escuadron')?.permisos.join() === 'escuadron.oficina,escuadron.pedir')
+// Con «Pedirle cambios al Escuadrón» solo (21/12/2026) entra a «Tus pedidos»: ahí ve y aprueba su plan.
+ok('con el permiso de pedir solo, también (ve sus pedidos)', puedeEntrar('/escuadron', usuario({ permissions: ['escuadron.pedir'] })))
+// Un admin pide cambios aunque no tenga ninguno de los dos (como en el servidor): entra a «Tus pedidos».
+ok('un admin sin la oficina ni el permiso, también', puedeEntrar('/escuadron', usuario({ permissions: ['platform.admin'] })))
+
+console.log('«Tus pedidos» (21/12/2026): quien puede pedir cambios y no entra a la oficina')
+ok('con el permiso de pedir y sin la oficina, sí', veTusPedidos(usuario({ permissions: ['calendario.view', 'escuadron.pedir'] })))
+ok('un admin sin la oficina, sí', veTusPedidos(usuario({ permissions: ['platform.admin'] })))
+ok('con la oficina, no (ve la oficina entera)',
+  !veTusPedidos(usuario({ permissions: ['escuadron.oficina', 'escuadron.pedir'] })))
+ok('el superadmin, no (ve la oficina entera)', !veTusPedidos(usuario({ is_superuser: true, permissions: [] })))
+ok('sin poder pedir, no', !veTusPedidos(usuario({ permissions: ['calendario.view', 'escuadron.contar'] })))
+ok('una cuenta externa, nunca', !veTusPedidos(usuario({ es_externo: true, permissions: ['escuadron.pedir'] })))
+ok('sin usuario, no', !veTusPedidos(null))
 ok('se dice «a la oficina del Escuadrón»', aLaHerramienta(requisitoDe('/escuadron')?.nombre ?? '') === 'a la oficina del Escuadrón')
 ok('sin el permiso no entra', !puedeEntrar('/escuadron', usuario({ permissions: ['calendario.view', 'ai.don_tino'] })))
 ok('con el permiso, sí', puedeEntrar('/escuadron', usuario({ permissions: ['escuadron.oficina'] })))

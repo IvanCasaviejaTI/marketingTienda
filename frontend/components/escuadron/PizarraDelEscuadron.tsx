@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRight, Ban, CheckCircle2, ChevronDown, ChevronUp, CircleDashed, ClipboardList, ExternalLink, FlaskConical, Hammer, Handshake, Inbox, Library, Loader2, Map as MapaIcono, Presentation, Rocket, ThumbsUp, Timer, UserCheck, X } from 'lucide-react'
+import { ArrowRight, Ban, CheckCircle2, ChevronDown, ChevronUp, CircleDashed, ClipboardList, ExternalLink, FlaskConical, Hammer, Handshake, Inbox, Library, Loader2, Map as MapaIcono, Presentation, Rocket, ThumbsUp, Timer, UserCheck, Users, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { escuadronApi, type DecisionDeIvan, type EnLaPizarra, type EstadoEnLaPizarra, type LaPizarra } from '@/lib/api'
 import { fechaCorta } from '@/lib/escuadron/archivo'
 import {
-  avisoEnLaLectura, cajaDeDecision, decisionDemorada, enPartes, hayDecisionPendiente, leTocaAQuienMira, pedidoParaMostrar, queSigue,
-  seFueronALaBiblioteca, separarLoConstruye, sinRenglonesEnBlanco, type ClaveDeQueSigue, type ComoTermino, type ParteDeLaPizarra,
-  type QueSigue, type SeFue,
+  avisoEnLaLectura, cajaDeDecision, decisionDemorada, enPartes, estaTerminada, hayDecisionPendiente, leTocaAQuienMira, pedidoParaMostrar,
+  queSigue, seFueronALaBiblioteca, separarLoConstruye, separarLoPensaron, sinRenglonesEnBlanco, type ClaveDeQueSigue, type ComoTermino,
+  type ParteDeLaPizarra, type QueSigue, type SeFue,
 } from '@/lib/escuadron/pizarra'
 import { extractErrorDetail } from '@/lib/errors'
 
@@ -58,13 +58,23 @@ const PASO: Record<ComoTermino, string> = {
  *
  * Es un diálogo: se cierra con la X, con Escape o tocando afuera, y el foco
  * vuelve a donde estaba (lo resuelve la página).
+ *
+ * «Tus pedidos» (`soloTuyos`, 21/12/2026): quien puede pedirle cambios al
+ * Escuadrón y no entra a la oficina ve, en la página, solo lo que pidió, con
+ * el plan, cómo va y «Me parece bien» / «Quiero cambiar algo» (el servidor le
+ * trae solo los suyos: GET /escuadron/pizarra?mios=true). Lo abierto va en las
+ * mismas tres partes; lo terminado, abajo, en «Pedidos terminados»: sin la
+ * oficina no tiene la biblioteca.
  */
-export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminados }: {
-  onCerrar: () => void
+export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminados, soloTuyos = false }: {
+  /** Cierra el diálogo (en «Tus pedidos» no hay diálogo). */
+  onCerrar?: () => void
   /** El pedido que se abre resaltado (el aviso de la campanita lleva a /escuadron?pedido=N). */
   pedido?: number | null
   /** Abre la biblioteca en «Pedidos terminados» (resaltando uno, si se dice cuál): la pizarra se cierra. */
   onAbrirTerminados?: (resaltar?: number) => void
+  /** Solo los pedidos de quien mira, en la página y sin el plan grande. */
+  soloTuyos?: boolean
 }) {
   const { t } = useTranslation()
   const [pizarra, setPizarra] = useState<LaPizarra | null>(null)
@@ -201,15 +211,19 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
     if (aLaBiblioteca && pedido && onAbrirTerminados) onAbrirTerminados(pedido)
   }, [pedido, pizarra, onAbrirTerminados])
 
-  useEffect(() => { cerrarRef.current?.focus() }, [])
+  useEffect(() => { if (!soloTuyos) cerrarRef.current?.focus() }, [soloTuyos])
 
   useEffect(() => {
     let vale = true
-    escuadronApi.pizarra()
+    escuadronApi.pizarra(soloTuyos)
       .then(({ data }) => { if (vale) recibir(data) })
-      .catch(e => { if (vale) setError(extractErrorDetail(e, t('escuadron.pizarraNoSePudo', 'No pude leer la pizarra. Probá de nuevo en un rato.'))) })
+      .catch(e => {
+        if (vale) setError(extractErrorDetail(e, soloTuyos
+          ? t('escuadron.tusPedidosNoSePudo', 'No pude traer tus pedidos. Probá de nuevo en un rato.')
+          : t('escuadron.pizarraNoSePudo', 'No pude leer la pizarra. Probá de nuevo en un rato.')))
+      })
     return () => { vale = false }
-  }, [t, recibir])
+  }, [t, recibir, soloTuyos])
 
   // Mientras una decisión de Ivan está sin hacer, la pizarra se vuelve a leer cada 30 segundos: así la tarjeta pasa sola
   // a la biblioteca (o vuelven los botones, con el porqué) apenas el publicador la marca, sin recargar la página.
@@ -219,16 +233,17 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
     let vale = true
     const cada = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return
-      escuadronApi.pizarra().then(({ data }) => { if (vale) recibir(data) }).catch(() => { /* la próxima vez */ })
+      escuadronApi.pizarra(soloTuyos).then(({ data }) => { if (vale) recibir(data) }).catch(() => { /* la próxima vez */ })
     }, 30_000)
     return () => { vale = false; window.clearInterval(cada) }
-  }, [esperandoAlPublicador, recibir])
+  }, [esperandoAlPublicador, recibir, soloTuyos])
 
   useEffect(() => {
+    if (soloTuyos || !onCerrar) return
     const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') onCerrar() }
     window.addEventListener('keydown', alTeclear)
     return () => window.removeEventListener('keydown', alTeclear)
-  }, [onCerrar])
+  }, [onCerrar, soloTuyos])
 
   const estadoDicho = (estado: EstadoEnLaPizarra) => ({
     en_curso: t('escuadron.pizarraEnCurso', 'En curso'),
@@ -249,7 +264,10 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
     // Si la caja «Tu decisión» ya dice qué se está haciendo, «Qué sigue» no lo repite.
     const sigueRepite = c.puede_decidir && caja === 'decidida' && sigue?.clave === 'decisionPendiente'
     // El renglón técnico `lo_construye: Claude con Ivan` no se lee como texto: va como etiqueta y el plan, sin él.
-    const { plan, loConstruye } = separarLoConstruye(c.plan)
+    const sinLoConstruye = separarLoConstruye(c.plan)
+    const loConstruye = sinLoConstruye.loConstruye
+    // Y el renglón final «Lo pensaron: Sofía (…), Tomás (…)» va arriba del plan (21/12/2026).
+    const { plan, loPensaron } = separarLoPensaron(sinLoConstruye.plan)
     // Si no se sabe qué sigue (un estado nuevo), la nota igual se ve, como antes.
     const notaSuelta = !sigue && c.decision_nota && !c.decision_pendiente ? c.decision_nota : ''
     // El pedido del aviso se abre entero.
@@ -290,6 +308,12 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
           <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
             {t('escuadron.pedidoA', 'Se lo pidieron a {{agente}}', { agente: c.agente.charAt(0).toUpperCase() + c.agente.slice(1) })}
             {c.pantalla ? ` · ${c.pantalla}` : ''}
+          </p>
+        )}
+        {loPensaron && (
+          <p className="mt-2 flex items-start gap-1.5 text-[11px] font-medium text-slate-700 dark:text-slate-300">
+            <Users size={13} className="mt-px shrink-0 text-sky-700 dark:text-sky-300" aria-hidden />
+            <span className="min-w-0 break-words">{t('escuadron.loPensaron', 'Lo pensaron: {{quienes}}', { quienes: loPensaron })}</span>
           </p>
         )}
         {plan && (
@@ -399,10 +423,11 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
             )}
           </div>
         )}
-        {(c.quien || c.actualizado) && (
+        {/* En «Tus pedidos» los pidió quien mira: no se dice quién. */}
+        {((c.quien && !soloTuyos) || c.actualizado) && (
           <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-            {c.quien ? t('escuadron.pizarraLoPidio', 'Lo pidió {{quien}}', { quien: c.quien }) : null}
-            {c.quien && c.actualizado ? ' · ' : null}
+            {c.quien && !soloTuyos ? t('escuadron.pizarraLoPidio', 'Lo pidió {{quien}}', { quien: c.quien }) : null}
+            {c.quien && !soloTuyos && c.actualizado ? ' · ' : null}
             {c.actualizado ? fechaCorta(c.actualizado) : null}
           </p>
         )}
@@ -471,9 +496,46 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
 
   const terminados = pizarra?.terminados ?? 0
 
+  // «Tus pedidos»: en la página, sin diálogo, una sola columna con lo suyo. Lo abierto, en las mismas tres partes; lo
+  // terminado, abajo: sin la oficina no hay biblioteca, y el servidor lo trae con sus pedidos (`mios`).
+  if (soloTuyos) {
+    const terminadosTuyos = (pizarra?.pedido ?? []).filter(estaTerminada)
+    return (
+      <div className="space-y-3">
+        {aviso && (
+          <p role="status" className="rounded-xl bg-sky-50 px-3 py-2.5 text-sm text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">{aviso}</p>
+        )}
+        {error ? (
+          <p role="alert" className="rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-300">{error}</p>
+        ) : (
+          <>
+            {columna('tus-pedidos', t('escuadron.tusPedidos', 'Tus pedidos'),
+              t('escuadron.tusPedidosBajada', 'Cada pedido con su plan. Cuando el plan está listo, lo aprobás acá o pedís cambiarle algo.'),
+              Inbox, pizarra?.pedido,
+              terminadosTuyos.length > 0
+                ? t('escuadron.pizarraSinPedidos', 'No hay pedidos abiertos.')
+                : t('escuadron.tusPedidosVacio', 'Todavía no le pediste nada al Escuadrón. Pedíselo al agente de abajo a la derecha de cualquier herramienta: queda acá, con su plan.'))}
+            {terminadosTuyos.length > 0 && (
+              <section aria-labelledby="tus-pedidos-terminados" className="rounded-2xl border border-slate-200 bg-slate-50/60 dark:border-slate-700 dark:bg-slate-800/40">
+                <header className="flex items-center gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
+                  <Library size={18} className="shrink-0 text-brand-600 dark:text-brand-300" aria-hidden />
+                  <h3 id="tus-pedidos-terminados" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {t('escuadron.archivoTerminados', 'Pedidos terminados')}
+                  </h3>
+                  <span className="rounded-full bg-slate-200/80 px-1.5 text-[11px] tabular-nums text-slate-700 dark:bg-slate-700 dark:text-slate-200">{terminadosTuyos.length}</span>
+                </header>
+                <ul className="space-y-2 p-3">{terminadosTuyos.map(tarjeta)}</ul>
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    )
+  }
+
   // Directo en el body y sobre el menú (z-50): adentro de la página, el velo no tapaba el menú.
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/40 animate-fade-in md:items-center md:p-6" onMouseDown={e => { if (e.target === e.currentTarget) onCerrar() }}>
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/40 animate-fade-in md:items-center md:p-6" onMouseDown={e => { if (e.target === e.currentTarget) onCerrar?.() }}>
       <div
         role="dialog"
         aria-modal="true"

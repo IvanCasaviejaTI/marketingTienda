@@ -287,8 +287,8 @@ function UserEditorModal({
   const visiblePerms = viewOnly ? allPerms.filter((p) => p.key.endsWith(".view")) : allPerms;
 
 
-  // Con lo que necesita (lib/admin/permisos.ts, NECESITA): «Pedirle cambios al
-  // Escuadrón» tilda también la oficina, donde se aprueba el plan.
+  // Con lo que necesita (lib/admin/permisos.ts, NECESITA; hoy nada: «Pedirle
+  // cambios al Escuadrón» alcanza solo desde el 21/12/2026).
   function toggle(key: string) {
     setSelected((prev) => alternarPermiso(prev, key));
   }
@@ -671,8 +671,8 @@ function RoleEditorModal({
   const [saving,      setSaving]      = useState(false);
 
 
-  // Con lo que necesita (lib/admin/permisos.ts, NECESITA): «Pedirle cambios al
-  // Escuadrón» tilda también la oficina, donde se aprueba el plan.
+  // Con lo que necesita (lib/admin/permisos.ts, NECESITA; hoy nada: «Pedirle
+  // cambios al Escuadrón» alcanza solo desde el 21/12/2026).
   function toggle(key: string) {
     setSelected((prev) => alternarPermiso(prev, key));
   }

@@ -10,10 +10,9 @@ import { escuadronApi, type QuienesPuedenPedir as Lista } from '@/lib/api'
  * Quiénes le pueden pedir cambios al Escuadrón (0119; Ivan, 20/12/2026: «Ahora
  * es Emi, o Carolina, o Lucía, o Santiago los que hablan con el team; mañana
  * serán otras personas… agregar el listado de personas habilitadas»): los
- * admins y quienes tienen el permiso «Pedirle cambios al Escuadrón Lechuza»
- * junto con el de entrar a la oficina, donde se aprueba el plan (backend:
- * escuadron_pizarra.puede_pedir_cambios; en Administración van juntas,
- * lib/admin/permisos.ts NECESITA). Los nombres los ve solo
+ * admins y quienes tienen el permiso «Pedirle cambios al Escuadrón Lechuza»,
+ * que alcanza solo desde el 21/12/2026: sin la oficina, ven y aprueban su plan
+ * en «Tus pedidos» (backend: escuadron_pizarra.puede_pedir_cambios). Los nombres los ve solo
  * el equipo de Tienda, como quién pidió cada cosa en la pizarra; a los demás,
  * cuántos son. A quien puede dar el permiso, cómo sumar a alguien.
  *
@@ -42,7 +41,7 @@ export default function QuienesPuedenPedir() {
         {t('escuadron.puedenPedirTitulo', 'Quiénes le pueden pedir cambios')}
       </h2>
       <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-        {t('escuadron.puedenPedirComo', 'Se piden en el chat del agente de cada herramienta (abajo a la derecha) o respondiendo un mail del Escuadrón, y quedan en la pizarra. Lo que se publica lo decide Ivan.')}
+        {t('escuadron.puedenPedirComo', 'Se los piden a cualquiera del Escuadrón: acá en la oficina, al agente de abajo a la derecha de cada herramienta o por mail. Quedan en la pizarra, el Escuadrón arma el plan entre todos y quien lo pidió lo aprueba (aunque no entre a la oficina). Lo que se publica lo decide Ivan.')}
       </p>
       {lista.nombres ? (
         lista.nombres.length > 0 ? (
@@ -75,12 +74,12 @@ export default function QuienesPuedenPedir() {
               {t('escuadron.puedenPedirAdministracion', 'Administración')}
             </Link>
             {' '}
-            {t('escuadron.puedenPedirComoSumar', '→ Usuarios → editá a la persona y, en Escuadrón Lechuza, tildá «Entrar a la oficina…» y «Pedirle cambios al Escuadrón Lechuza» (van juntas: el plan se aprueba acá).')}
+            {t('escuadron.puedenPedirComoSumar', '→ Usuarios → editá a la persona y, en Escuadrón Lechuza, tildá «Pedirle cambios al Escuadrón Lechuza» (alcanza solo: sin la oficina, ve y aprueba su plan en «Tus pedidos»).')}
           </span>
         </p>
       ) : !lista.puede_pedir ? (
         <p className="mt-3 text-xs text-slate-600 dark:text-slate-400">
-          {t('escuadron.puedenPedirSumarte', 'Si necesitás pedirle cambios, pedile a Ivan que te sume.')}
+          {t('escuadron.puedenPedirSumarte', 'Si necesitás pedirle cambios, pedile a un admin que te dé el permiso en Administración.')}
         </p>
       ) : null}
     </section>

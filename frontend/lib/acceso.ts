@@ -60,9 +60,23 @@ export const REQUISITOS: Requisito[] = [
   { prefijo: '/mi-competencia', nombre: 'Mi competencia', permisos: ['mi_competencia.view'] },
   { prefijo: '/packaging/pedido', nombre: 'Pedido de Packaging', permisos: ['packaging.pedido.view'] },
   { prefijo: '/packaging/tablero', nombre: 'Tablero de Packaging', permisos: ['packaging.tablero.view'] },
-  { prefijo: '/escuadron', nombre: 'La oficina del Escuadrón', permisos: ['escuadron.oficina'] },
+  // Con «Pedirle cambios al Escuadrón» solo (21/12/2026), «Tus pedidos»: lo suyo, con el plan para aprobar. Un
+  // admin también pide cambios (veTusPedidos), aunque no tenga ninguno de los dos.
+  { prefijo: '/escuadron', nombre: 'La oficina del Escuadrón', permisos: ['escuadron.oficina', 'escuadron.pedir'], cumple: veTusPedidos },
   { prefijo: '/admin', nombre: 'El panel de administración', permisos: ['platform.admin'] },
 ]
+
+/**
+ * Si /escuadron le muestra «Tus pedidos» (21/12/2026): quien le puede pedir cambios al Escuadrón (un admin o quien
+ * tiene «Pedirle cambios al Escuadrón», como escuadron_pizarra.puede_pedir_cambios en el servidor) y no entra a la
+ * oficina. Ahí ve solo lo que pidió, con el plan para aprobar. Una cuenta externa, nunca. Pura.
+ */
+export function veTusPedidos(user: CurrentUser | null | undefined): boolean {
+  if (!user || user.is_superuser || user.es_externo) return false
+  const propios = user.permissions ?? []
+  return !propios.includes('escuadron.oficina')
+    && (propios.includes('escuadron.pedir') || propios.includes('platform.admin'))
+}
 
 /** "No tenés acceso ___": al diccionario, a la planilla, a Finanzas. Pura. */
 export function aLaHerramienta(nombre: string): string {
