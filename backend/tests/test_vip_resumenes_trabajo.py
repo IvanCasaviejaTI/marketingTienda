@@ -245,7 +245,9 @@ def test_dos_cortes_seguidos_del_servidor_quedan_fallo(base):
 
 
 def test_si_pasa_su_tope_de_memoria_lo_corta_el_vigilante_y_no_se_reintenta(base):
-    base.ajustes.VIP_RESUMENES_TOPE_MB = 35   # numpy y asyncpg solos ya pasan esto
+    # 1 MB: el vigilante lo corta en su primera mirada (en Linux, con datos chicos, el trabajo termina antes de la
+    # segunda, a los 0,5 s).
+    base.ajustes.VIP_RESUMENES_TOPE_MB = 1
     assert _revisar(base) == "fallo"
     corridas = base.q("SELECT estado, codigo, error FROM vip_resumen_corridas")
     assert len(corridas) == 1 and corridas[0]["codigo"] == 99 and corridas[0]["error"].startswith("memoria")
