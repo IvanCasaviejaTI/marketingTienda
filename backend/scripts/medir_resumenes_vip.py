@@ -21,6 +21,11 @@ Etapa 3 (21/12/2026): vip_cliente_mes lleva también la venta online y la sucurs
 su número y del mes: unos 25 nombres, uno escrito de dos formas), así el perfil y el cubo del filtro general salen
 del tamaño real; y al final dice cuánto pesan los cubos (vip_resumen, «cubo:») y los perfiles (vip_cliente_perfil).
 
+Etapa 5 (22/12/2026): producto_mes lleva la columna «margen» (inventada: la venta × una tasa fija por sku) como la
+arma el navegador desde la etapa 5 (--sin-margen, como antes), y la base tiene la venta de cada día y de cada día y canal
+(inventadas, de la venta de cada mes). Al final dice cuánto pesan los bloques de la etapa 5 y las oportunidades de cada
+cliente (vip_cliente_oportunidad).
+
 Se niega a correr si la base no es TEST_DATABASE_URL o si es la de backend/.env (la de producción).
 """
 from __future__ import annotations
@@ -63,6 +68,9 @@ SUBS_POR_CATEGORIA = 20
 TABLAS = ("cliente_mes_categoria", "cliente_subcategoria", "producto_mes", "productos")
 VIP = ("vip_resumen", "vip_resumen_corridas", "vip_detalle", "vip_cliente_mes", "vip_mes_dimension", "vip_clientes",
        "vip_informes", "vip_cargas", "vip_cliente_perfil")
+# Las de la etapa 5 (si la base ya tiene la 0125).
+VIP_E5 = ("vip_cliente_oportunidad", "vip_dia", "vip_dia_canal")
+CON_MARGEN = True
 VERDE = {"primera vuelta": 140, "carga mensual": 140, "al día": 140, "fin de 2027": 170}
 CPU_MAX = 30
 
@@ -251,8 +259,67 @@ def _cambiar_mes(gz: bytes, de: str, a: str) -> bytes:
     return gzip.compress(gzip.decompress(gz).replace(f";{de};".encode(), f";{a};".encode()), 6, mtime=0)
 
 
+def _con_margen(gz: bytes, parte: int) -> bytes:
+    """Una parte de producto_mes con la columna «margen» al final (etapa 5): la venta × una tasa fija por sku (de 10% a
+    35%, inventada)."""
+    if not CON_MARGEN:
+        return gz
+    lineas = gzip.decompress(gz).decode().split("\n")
+    salida = []
+    for k, linea in enumerate(lineas):
+        if not linea:
+            salida.append(linea)
+            continue
+        if parte == 0 and k == 0:
+            salida.append(linea + ";margen")
+            continue
+        sku, _mes, venta, _u, _t = linea.split(";")
+        tasa = 0.10 + (zlib.crc32(sku.encode()) % 26) / 100
+        salida.append(f"{linea};{round(int(venta) * tasa)}")
+    return gzip.compress("\n".join(salida).encode(), 6, mtime=0)
+
+
+async def _hay_tabla(conn, tabla: str) -> bool:
+    return bool(await conn.fetchval("SELECT to_regclass($1) IS NOT NULL", tabla))
+
+
+async def _dias(conn, totales: dict[str, tuple[int, int]]) -> None:
+    """vip_dia y vip_dia_canal (etapa 5) de cada mes: la venta del mes repartida en sus días con un patrón fijo por día
+    de la semana (inventado) y, cada día, en los 4 canales."""
+    import calendar
+    from datetime import timedelta
+
+    if not await _hay_tabla(conn, "vip_dia_canal"):
+        return
+    peso_dia = (1.0, 0.95, 0.97, 1.0, 1.15, 1.35, 0.8)
+    canales = (("Tienda Inglesa", 0.70), ("E-commerce", 0.25), ("Smart", 0.04), ("Sin clasificar", 0.01))
+    dias, por_canal = [], []
+    for mes, (venta, tickets) in totales.items():
+        d0 = _fecha(mes)
+        n = calendar.monthrange(d0.year, d0.month)[1]
+        fechas = [d0 + timedelta(days=k) for k in range(n)]
+        pesos = [peso_dia[f.weekday()] for f in fechas]
+        suma = sum(pesos)
+        for f, w in zip(fechas, pesos):
+            v, tk = round(venta * w / suma), max(1, round(tickets * w / suma))
+            dias.append((f, v, v // 4, tk, max(1, tk * 3 // 4)))
+            for c, parte in canales:
+                por_canal.append((f, c, round(v * parte), round(v * parte) // 4, max(1, round(tk * parte))))
+    fechas_meses = [_fecha(m) for m in totales]
+    for tabla in ("vip_dia", "vip_dia_canal"):
+        await conn.execute(f"DELETE FROM {tabla} WHERE date_trunc('month', fecha)::date = ANY($1::date[])", fechas_meses)
+    await conn.copy_records_to_table("vip_dia", records=dias, columns=["fecha", "venta", "margen", "tickets", "clientes"])
+    await conn.copy_records_to_table("vip_dia_canal", records=por_canal,
+                                     columns=["fecha", "canal", "venta", "margen", "tickets"])
+
+
+async def _vaciar(conn) -> None:
+    tablas = list(VIP) + [t for t in VIP_E5 if await _hay_tabla(conn, t)]
+    await conn.execute("TRUNCATE " + ", ".join(tablas) + " RESTART IDENTITY CASCADE")
+
+
 async def _llenar(conn, d: dict) -> None:
-    await conn.execute("TRUNCATE " + ", ".join(VIP) + " RESTART IDENTITY CASCADE")
+    await _vaciar(conn)
     cargas = [(1, "VIP 2025.xlsx", CARGAS[3]["meses"], "lista"), (2, "VIP ene-oct 2026.xlsx", CARGAS[4]["meses"], "lista"),
               (3, "VIP 2025 (de nuevo).xlsx", CARGAS[3]["meses"], "lista"),
               (4, "VIP ene-oct 2026 (de nuevo).xlsx", CARGAS[4]["meses"], "lista"),
@@ -265,6 +332,8 @@ async def _llenar(conn, d: dict) -> None:
     for c in (3, 4, 5):
         for t in TABLAS:
             for parte, gz in enumerate(d[c][t]):
+                if t == "producto_mes":
+                    gz = _con_margen(gz, parte)
                 filas = gzip.decompress(gz).count(b"\n") - (1 if parte == 0 else 0)
                 await conn.execute("INSERT INTO vip_detalle (carga_id, nombre, parte, filas, datos) VALUES ($1,$2,$3,$4,$5)",
                                    c, t, parte, filas, gz)
@@ -307,6 +376,12 @@ async def _cliente_mes(conn, por_carga: dict[int, list[bytes]], cambio: tuple[st
                 dim[(mes, cat)] = dim.get((mes, cat), 0) + int(v)
     filas = [(i, _fecha(m), v, v // 4, 1, t, min(28, max(1, t // 2)), _online(i, v), 0, 0, _sucursal(i, m), None, c)
              for (i, m), (v, t, c) in venta.items()]
+    totales: dict[str, list[int]] = {}
+    for (_i, m), (v, t, _c) in venta.items():
+        x = totales.setdefault(m, [0, 0])
+        x[0] += v
+        x[1] += t
+    await _dias(conn, {m: (v, t) for m, (v, t) in totales.items()})
     await conn.copy_records_to_table("vip_cliente_mes", records=filas, columns=[
         "id_cliente", "mes", "venta", "margen", "unidades", "tickets", "dias", "venta_ecommerce", "venta_smart",
         "venta_marca_propia", "sucursal", "categorias", "carga_id"])
@@ -322,6 +397,8 @@ async def _sumar_mes(conn, d: dict, mes: str) -> None:
     for t in TABLAS:
         for parte, gz in enumerate(d[5][t]):
             nuevo = gz if t == "productos" else _cambiar_mes(gz, "2026-11", mes)
+            if t == "producto_mes":
+                nuevo = _con_margen(nuevo, parte)
             filas = gzip.decompress(nuevo).count(b"\n") - (1 if parte == 0 else 0)
             await conn.execute("INSERT INTO vip_detalle (carga_id, nombre, parte, filas, datos) VALUES ($1,$2,$3,$4,$5)",
                                carga, t, parte, filas, nuevo)
@@ -378,7 +455,8 @@ async def _correr(url: str, forzar: bool) -> dict:
     return {"ok": r["ok"], "codigo": r["codigo"], "pico_mb": round(v.pico, 1), "pico_propio_mb": res.get("pico_mb"),
             "cpu_s": res.get("cpu_s"), "segundos": r["segundos"], "resultado": res.get("resultado"),
             "meses": len(res.get("meses") or []), "bytes": res.get("bytes"), "bytes_cubos": res.get("bytes_cubos"),
-            "bytes_perfiles": res.get("bytes_perfiles"), "fases": res.get("fases")}
+            "bytes_perfiles": res.get("bytes_perfiles"), "bytes_oportunidades": res.get("bytes_oportunidades"),
+            "fases": res.get("fases")}
 
 
 async def main(args) -> int:
@@ -409,9 +487,17 @@ async def main(args) -> int:
         perfiles = await conn.fetchval("SELECT coalesce(sum(length(datos)), 0) FROM vip_cliente_perfil")
         n_perfiles = await conn.fetchval("SELECT count(*) FROM vip_cliente_perfil")
         tam_perfiles = await conn.fetchval("SELECT pg_total_relation_size('vip_cliente_perfil')")
+        e5 = {r["bloque"]: int(r["b"]) for r in await conn.fetch(
+            "SELECT bloque, sum(length(datos)) AS b FROM vip_resumen WHERE bloque IN ('estados', 'dias', 'margen', "
+            "'oportunidades') GROUP BY bloque")}
+        if await _hay_tabla(conn, "vip_cliente_oportunidad"):
+            e5["vip_cliente_oportunidad"] = int(await conn.fetchval(
+                "SELECT coalesce(sum(length(datos)), 0) FROM vip_cliente_oportunidad"))
+            e5["vip_cliente_oportunidad_tabla"] = int(await conn.fetchval(
+                "SELECT pg_total_relation_size('vip_cliente_oportunidad')"))
     finally:
         if not args.dejar:
-            await conn.execute("TRUNCATE " + ", ".join(VIP) + " RESTART IDENTITY CASCADE")
+            await _vaciar(conn)
         await conn.close()
     verde = True
     print("\nescenario         pico MB  (tope)  CPU s  pared s  meses  resultado")
@@ -423,11 +509,14 @@ async def main(args) -> int:
     print(f"\nvip_resumen: {tam / 2**20:.1f} MB (antes de compactar). Prototipo: 105 MB y 13 a 17 s de CPU.")
     print(f"etapa 3: cubos {cubos / 2**20:.2f} MB (en vip_resumen), perfiles {perfiles / 2**20:.2f} MB en {n_perfiles} "
           f"meses (vip_cliente_perfil: {tam_perfiles / 2**20:.2f} MB con la tabla)")
+    if e5:
+        print("etapa 5: " + ", ".join(f"{k} {v / 2**20:.2f} MB" for k, v in sorted(e5.items())))
     print("RESULTADO:", "VERDE" if verde else "ROJO")
     if args.salida:
         Path(args.salida).write_text(json.dumps({"resultados": resultados, "vip_resumen_bytes": tam, "verde": verde,
                                                  "cubos_bytes": cubos, "perfiles_bytes": perfiles,
-                                                 "perfiles_tabla_bytes": tam_perfiles, "meses_con_perfil": n_perfiles},
+                                                 "perfiles_tabla_bytes": tam_perfiles, "meses_con_perfil": n_perfiles,
+                                                "etapa5_bytes": e5, "con_margen": CON_MARGEN},
                                                 ensure_ascii=False, indent=1), encoding="utf-8")
     return 0 if verde else 1
 
@@ -438,5 +527,7 @@ if __name__ == "__main__":
     p.add_argument("--salida", help="un JSON con los resultados")
     p.add_argument("--sin-2027", action="store_true", help="sin el escenario de fin de 2027")
     p.add_argument("--dejar", action="store_true", help="no vaciar las tablas al terminar")
+    p.add_argument("--sin-margen", action="store_true", help="producto_mes sin la columna «margen» (como antes)")
     a = p.parse_args()
+    CON_MARGEN = not a.sin_margen
     sys.exit(asyncio.run(main(a)))
