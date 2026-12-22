@@ -89,6 +89,30 @@ for (const pagina of ['app/(auth)/login/page.tsx', 'app/(auth)/forgot-password/p
   }
 }
 
+// La entrada ayuda a quien no puede entrar (H-173, H-174 y H-014, 18/12/2026):
+// la pantalla habla de lo que la gente hace acá y el link vencido dice qué hacer.
+console.log('La entrada habla de lo que se hace acá y ayuda a quien no puede entrar')
+const login = fs.readFileSync(path.join(raiz, 'app/(auth)/login/page.tsx'), 'utf8')
+ok('login: sin «Marketing Intelligence»', !/Marketing Intelligence/i.test(login))
+const linkOlvido = etiquetas(login, 'Link').find(l => /href="\/forgot-password"/.test(l.texto))
+ok('login: el «¿Olvidaste…?» se lee (text-sm, subrayado, no gris)',
+  !!linkOlvido && /\btext-sm\b/.test(linkOlvido.texto) && /\bunderline\b/.test(linkOlvido.texto) && !/text-slate-400/.test(linkOlvido.texto),
+  linkOlvido?.texto.split('\n')[0])
+for (const idioma of ['es', 'en', 'pt']) {
+  const textos = fs.readFileSync(path.join(raiz, `lib/locales/${idioma}.json`), 'utf8')
+  ok(`${idioma}.json: sin «Analytics multiplataforma»`, !/Analytics multiplataforma|Cross-platform analytics/i.test(textos))
+  const json = JSON.parse(textos)
+  for (const clave of ['expiredTitle', 'expiredText', 'askAnother']) {
+    ok(`${idioma}.json: resetPassword.${clave}`, typeof json.resetPassword?.[clave] === 'string' && json.resetPassword[clave].length > 0)
+  }
+}
+const reset = fs.readFileSync(path.join(raiz, 'app/(auth)/reset-password/page.tsx'), 'utf8')
+const pedirOtro = etiquetas(reset, 'Link').filter(l => /href="\/forgot-password"/.test(l.texto))
+ok('reset-password: «Pedir otro link» (askAnother) lleva a /forgot-password',
+  pedirOtro.length > 0 && reset.includes('t("resetPassword.askAnother")') &&
+  /href="\/forgot-password"[^>]*>\s*\{t\("resetPassword\.askAnother"\)\}/.test(reset))
+ok('reset-password: solo el 400 lleva a «vencido»', /estado === 400\)\s*\{\s*setVencido\(true\)/.test(reset))
+
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)
   process.exit(1)

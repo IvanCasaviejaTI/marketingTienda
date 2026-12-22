@@ -1291,7 +1291,7 @@ function Archivos({ detalle, onRecargar }: { detalle: DetalleEntregas; onRecarga
       id={`archivos-${detalle.tarea.id}`}
       tono="archivos"
       icono={<Paperclip />}
-      titulo="Archivos"
+      titulo="Archivos del pedido"
       cuenta={adjuntos.length > 0 ? adjuntos.length : null}
       sinRelleno
       accion={puedeSumar && (
@@ -1313,7 +1313,14 @@ function Archivos({ detalle, onRecargar }: { detalle: DetalleEntregas; onRecarga
           conBordes={false}
         />
       ) : (
-        <p className={`px-4 py-4 text-sm ${TEXTO_SUAVE}`}>Todavía no hay archivos ({AYUDA}).</p>
+        // Son los que adjuntó Tienda al pedido, no lo que mandaron (H-176,
+        // 18/12/2026: «Archivos: todavía no hay» en una entrega con tres
+        // imágenes). Lo mandado está en el Historial, si ya hay envíos.
+        <p className={`px-4 py-4 text-sm ${TEXTO_SUAVE}`}>
+          Tienda no adjuntó archivos a este pedido.
+          {detalle.fases.some(f => f.versiones.length > 0) && ' Lo que mandaron está en «Historial».'}
+          <span className="mt-1 block">{AYUDA}.</span>
+        </p>
       )}
       {avisos.length > 0 && (
         <div className={`space-y-2 border-t px-4 py-3 ${LINEA}`}>

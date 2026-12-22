@@ -6,7 +6,7 @@ import { ChevronDown, Loader2 } from 'lucide-react'
 import type { EstadoDeControl } from '@/lib/calendario/control-previo'
 import { primeras } from '@/lib/calendario/piezas'
 import {
-  pideAtencion, porEstado, type Hallazgo, type PiezasDelEnvio,
+  pideAtencion, porEstado, type FueraDeMedida, type Hallazgo, type PiezasDelEnvio,
 } from '@/lib/calendario/para-revisar'
 import {
   TIPO_OBSERVACION, agruparIguales, archivoDe, textoDeImagenes, textoRevisados, tieneLugar,
@@ -422,20 +422,46 @@ function Renglon({
  * recuadro rojo con un triángulo («Faltan 6 piezas del pedido»), y mandar por
  * partes es lo normal (primero el key visual, después las adaptaciones). Lo
  * usan el Revisor y el envío de la agencia.
+ *
+ * Al revisar (18/12/2026), abajo: lo que no vino en este envío pero ya había
+ * llegado antes en la fase («Ya vinieron antes: …», H-142) y lo que no es de
+ * ninguna medida del pedido («Fuera de medida: …», H-163).
  */
-export function PiezasQueNoVinieron({ piezas, quien, enEsteEnvio = true, className = '' }: {
+export function PiezasQueNoVinieron({
+  piezas, quien, enEsteEnvio = true, vinieronAntes = [], fueraDeMedida = [], className = '',
+}: {
   piezas: PiezasDelEnvio | null
   /** Quién lo dice, si dijo por qué («Publicis»). */
   quien?: string | null
   /** Antes de mandar: «No va en este envío». */
   enEsteEnvio?: boolean
+  /** De lo que no vino, lo que ya había llegado en otro envío de la fase. */
+  vinieronAntes?: readonly string[]
+  /** Lo que vino y no es de ninguna medida del pedido. */
+  fueraDeMedida?: readonly FueraDeMedida[]
   className?: string
 }) {
   const { t } = useTranslation()
   const [todas, setTodas] = useState(false)
-  if (!piezas) return null
+  const fuera = fueraDeMedida.length > 0 && (
+    <p className="mt-0.5 break-words">
+      <span className={`font-semibold ${TEXTO}`}>{t('calendario.revisar.fueraDeMedida')}</span>{' '}
+      {fueraDeMedida.map((f, i) => (
+        <Fragment key={`${i}-${f.nombre}`}>
+          {i > 0 && ', '}
+          {f.nombre}{f.imagen != null && ` (${t('calendario.revisar.imagenN', { n: f.imagen })})`}
+        </Fragment>
+      ))}
+    </p>
+  )
+  if (!piezas) return fuera ? <div className={`text-sm leading-relaxed ${TEXTO_SUAVE} ${className}`}>{fuera}</div> : null
   if (piezas.todas) {
-    return <p className={`text-sm ${TEXTO_SUAVE} ${className}`}>{enEsteEnvio ? t('calendario.revisar.vinieronTodas') : t('calendario.entrega.vanTodas')}</p>
+    return (
+      <div className={`text-sm leading-relaxed ${TEXTO_SUAVE} ${className}`}>
+        <p>{enEsteEnvio ? t('calendario.revisar.vinieronTodas') : t('calendario.entrega.vanTodas')}</p>
+        {fuera}
+      </div>
+    )
   }
   const { vistas, resto } = primeras(piezas.faltan)
   const lista = todas ? piezas.faltan : vistas
@@ -469,6 +495,12 @@ export function PiezasQueNoVinieron({ piezas, quien, enEsteEnvio = true, classNa
           <span className={`font-semibold ${TEXTO}`}>{t('calendario.revisar.quienDice', { quien: quien || t('calendario.revisar.laAgencia') })}</span> «{piezas.porQue}»
         </p>
       )}
+      {vinieronAntes.length > 0 && (
+        <p className="mt-0.5 break-words">
+          <span className={`font-semibold ${TEXTO}`}>{t('calendario.revisar.vinieronAntes')}</span> {vinieronAntes.join(', ')}
+        </p>
+      )}
+      {fuera}
     </div>
   )
 }
