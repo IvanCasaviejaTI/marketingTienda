@@ -210,7 +210,9 @@ def sistema(tablero: dict, notas: list[dict]) -> str:
         "sucursal principal o tipo), usá como_viene_un_grupo: de un grupo contestás con totales y porcentajes, sin "
         "nombrar ni dar el número de ningún cliente ni datos de uno solo; si el grupo es chico (menos de 10), solo "
         "cuántos son. «El quintil más alto» es el 5 (el 20% que más gasta). Sexo y edad todavía no están: los sube "
-        "Fidelidad. Si te preguntan cómo rindió una acción («¿cómo rindió la acción X?»), usá acciones_y_resultados y "
+        "Fidelidad. Si te preguntan cómo rindió una acción («¿cómo rindió la acción X?»), usá acciones_y_resultados "
+        "(aunque el nombre de la acción diga una categoría, un canal o un grupo: no es como_viene_un_grupo y no le "
+        "cambies el filtro a la pantalla) y "
         "contá el resultado de la venta con su rango, que es una estimación y, si el grupo era chico, que solo se "
         "vería un efecto grande; nunca datos de un cliente. Contestá corto, en castellano rioplatense.",
         agentes.TONO,

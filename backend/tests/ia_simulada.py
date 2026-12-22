@@ -247,7 +247,8 @@ def es_del_escuadron(cuerpo: dict) -> bool:
 
 
 # El chat de Clientes VIP (app/services/valentina_vip.py) se reconoce por sus herramientas.
-HERRAMIENTAS_DE_VALENTINA_VIP = ("buscar_clientes", "ficha_cliente", "mostrar_en_la_lista", "como_viene_un_grupo")
+HERRAMIENTAS_DE_VALENTINA_VIP = ("buscar_clientes", "ficha_cliente", "mostrar_en_la_lista", "como_viene_un_grupo",
+                                 "acciones_y_resultados")
 
 
 def es_de_valentina_vip(cuerpo: dict) -> bool:
@@ -479,14 +480,20 @@ class SimuladorDeDonTino:
     def _valentina_vip(self, cuerpo: dict) -> dict:
         """Valentina en el chat de Clientes VIP, con reglas: una pregunta por un grupo («¿cómo vienen los de
         Ecommerce del quintil más alto?») pide como_viene_un_grupo; «mostrame…» o «filtrá…», mostrar_en_la_lista;
-        «ficha del 1234», ficha_cliente. Con lo que devuelven arma la respuesta: de un grupo, solo totales y
-        porcentajes (como le pide la consigna al modelo de verdad)."""
+        «ficha del 1234», ficha_cliente; «¿cómo rindió la acción X?» o «¿cómo rindieron las acciones?»,
+        acciones_y_resultados (antes que el grupo: «Cupón de almacén» es el nombre de la acción, no el tipo Almacén, y
+        no cambia el filtro de la pantalla). Con lo que devuelven arma la respuesta: de un grupo y de una acción, solo
+        totales y porcentajes (como le pide la consigna al modelo de verdad)."""
         ultimo = cuerpo["messages"][-1]
         if isinstance(ultimo["content"], str):
             p = _norm(ultimo["content"])
             grupo = grupo_de_la_pregunta(ultimo["content"])
             ficha = re.search(r"\b(?:ficha|cliente)\D{0,12}(\d{3,})", p)
-            if ficha:
+            accion = re.search(r"\baccion(?:es)?\b\s*(.*)", p)
+            if accion:
+                nombre = re.sub(r"[?¿!.]+", " ", accion.group(1)).strip()
+                llamada = ("acciones_y_resultados", {"buscar": nombre} if nombre else {})
+            elif ficha:
                 llamada = ("ficha_cliente", {"id_cliente": int(ficha.group(1))})
             elif re.search(r"\b(mostra|mostrame|filtra|filtrame|poneme|dejame|ver los|ver las)", p):
                 llamada = ("mostrar_en_la_lista", grupo)
@@ -527,6 +534,16 @@ class SimuladorDeDonTino:
             if r:
                 frase += f" En riesgo o perdidos: {str(r['pct']).replace('.', ',')}% del grupo."
             return " ".join([frase, *datos.get("avisos", [])])
+        if nombre == "acciones_y_resultados":
+            acciones = datos.get("acciones") or []
+            if not acciones:
+                return "No encontré ninguna acción registrada con ese nombre."
+            lineas = []
+            for a in acciones[:3]:
+                r = a.get("resultado") or {}
+                que = r.get("texto") or r.get("nota") or a.get("espera") or a.get("estado")
+                lineas.append(f"**{a['nombre']}** ({a['grupo']}, del {a['desde']} al {a['hasta']}): {que}")
+            return "\n".join(lineas + ["Es una estimación: el rango es del 95%."])
         if nombre == "buscar_clientes":
             return f"Hay {datos['total']} clientes{(' (' + datos['sobre'] + ')') if datos.get('sobre') else ''}."
         if nombre == "ficha_cliente":

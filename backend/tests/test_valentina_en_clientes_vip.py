@@ -356,6 +356,53 @@ def test_como_rindio_una_accion_solo_totales_y_sin_montos_de_un_grupo_chico(monk
     assert "¿cómo rindió la acción X?" in vv.sistema(TABLERO, [])
 
 
+def test_en_el_chat_como_rindio_una_accion_con_la_ia_simulada(monkeypatch):
+    """«¿Cómo rindió la acción Cupón de almacén de octubre?» de punta a punta con la IA simulada (la del entorno de
+    pruebas): pide acciones_y_resultados con el nombre, contesta con el resultado y no le cambia el filtro a la
+    pantalla (antes contestaba sobre el tipo «Almacén y limpieza» y filtraba). «¿Cómo rindieron las acciones?», todas."""
+    import ia_simulada
+    from app.services import clientes_vip_acciones as acc
+    from app.services import ia_cliente
+
+    simulada = ia_simulada.cliente_con(ia_simulada.SimuladorDeDonTino())
+    monkeypatch.setattr(ia_cliente, "cliente_anthropic", lambda: simulada)
+    monkeypatch.setattr(vv.settings, "ANTHROPIC_API_KEY", "sk-ant-simulada-no-es-una-clave")
+
+    async def tablero(_db):
+        return TABLERO
+
+    async def memoria(_db):
+        return NOTAS
+
+    async def como_viene(*_a, **_k):
+        raise AssertionError("contestó sobre un grupo en vez de la acción")
+
+    async def listar(_db, *_a, **_k):
+        return {"preparando": False, "rendimiento": {"todas": None, "por_tipo": {}, "medidas": 2},
+                "acciones": [_accion_inventada("Cupón de almacén de octubre", 300, 300),
+                             _accion_inventada("Mail de bebidas", 300, 300)]}
+
+    anotadas = []
+
+    async def anotar(accion, que):
+        anotadas.append((accion, que))
+
+    monkeypatch.setattr(vv.vip, "tablero", tablero)
+    monkeypatch.setattr(vv.vip, "memoria", memoria)
+    monkeypatch.setattr(vv, "log_ai_usage", _nada)
+    monkeypatch.setattr(vv.filtro_vip, "como_viene", como_viene)
+    monkeypatch.setattr(acc, "listar", listar)
+    r = asyncio.run(vv.hablar("¿Cómo rindió la acción Cupón de almacén de octubre?", [], object(), 7, anotar))
+    assert anotadas == [("clientes_vip.valentina.acciones", "cupon de almacen de octubre")]
+    assert "**Cupón de almacén de octubre**" in r["respuesta"] and "No se ve un efecto" in r["respuesta"]
+    assert "Mail de bebidas" not in r["respuesta"] and "estimación" in r["respuesta"]
+    assert not r.get("filtro")
+    r = asyncio.run(vv.hablar("¿Cómo rindieron las acciones?", [], object(), 7, anotar))
+    assert anotadas[-1] == ("clientes_vip.valentina.acciones", "todas")
+    assert "Cupón de almacén de octubre" in r["respuesta"] and "Mail de bebidas" in r["respuesta"]
+    assert "Modo de prueba" not in r["respuesta"]
+
+
 # ---------------------------------------------------------------------------
 # La ruta
 # ---------------------------------------------------------------------------

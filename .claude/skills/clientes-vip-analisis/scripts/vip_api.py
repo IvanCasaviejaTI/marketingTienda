@@ -156,8 +156,9 @@ def bajar(destino: str) -> None:
 
 
 def acciones(buscar: str | None = None) -> dict:
-    """Las acciones de Fidelidad con su grupo de control y cómo rindió cada una (etapa 4): solo totales, hasta 10, y
-    sin montos si un lado tiene menos de 10 clientes. Si la plataforma todavía no la tiene, lo dice y sigue."""
+    """Las acciones de Fidelidad con su grupo de control y cómo rindió cada una (etapa 4): solo totales, hasta 10 de
+    las vigentes (primero las medidas; las anuladas solo se cuentan) y sin montos si un lado tiene menos de 10
+    clientes. Si hay más, `nota` lo dice: se busca por nombre. Si la plataforma todavía no la tiene, lo dice y sigue."""
     ruta = "/clientes-vip/acciones/resumen"
     if buscar:
         ruta += "?" + urllib.parse.urlencode({"buscar": buscar})

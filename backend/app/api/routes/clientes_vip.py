@@ -227,7 +227,8 @@ async def bajar_grupo(request: Request, clave: str = Query(..., min_length=3, ma
                       usuario: User = Depends(require_permission(vip.PERMISO_VER))):
     """La lista de un grupo para accionar, para cargar en Salesforce: id de
     cliente, el grupo y si es de control (más o menos la mitad, cada cliente
-    siempre del mismo lado). Queda anotado quién la bajó, como las otras
+    siempre del mismo lado; desde la etapa 4, con el sorteo de la próxima
+    acción al grupo). Queda anotado quién la bajó, como las otras
     descargas, con lo que se usó para armarla (el mes de la frecuencia o el
     análisis de Valentina) y una huella de la lista: así después se puede
     saber si un cliente estaba en una lista que se llevó a Salesforce, sin
@@ -242,8 +243,10 @@ async def bajar_grupo(request: Request, clave: str = Query(..., min_length=3, ma
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
     # Con el filtro (etapa 3), queda anotado con qué filtro y de qué mes es el grupo (sin copiar los números) y, si
-    # no es la del grupo, la clave del sorteo del control.
-    control = usado.pop("control", None) or clave
+    # no es la del grupo, la clave del sorteo del control. Desde la etapa 4, cada acción nueva a un grupo lleva su
+    # propio sorteo (la segunda arrancaba con los lados desparejos): la lista es la que va a quedar guardada al
+    # registrar la próxima.
+    control = await acciones_vip.sorteo_del_grupo(db, usado.pop("control", None) or clave)
     await _anotar_acceso(db, usuario, request, "clientes_vip.grupo.bajar", clave,
                          {"clientes": len(ids), **usado, **({"control": control} if control != clave else {}),
                           "huella": gestion_vip.huella(ids)})
@@ -1070,18 +1073,20 @@ async def _accion_de(db: AsyncSession, accion_id: int, usuario: User) -> VipAcci
 async def corregir_accion(accion_id: int, body: AccionCorregida, request: Request, db: AsyncSession = Depends(get_db),
                           usuario: User = Depends(require_permission(vip.PERMISO_VER))):
     """Corregir lo que se hizo (nombre, qué, canal y fechas) mientras no tiene resultado. La lista no cambia. 409 si
-    ya está medida (para corregirla, se anula y se registra de nuevo)."""
+    ya está medida (se corrige con /rehacer, que la registra de nuevo con la misma lista)."""
     a = await _accion_de(db, accion_id, usuario)
     if await db.scalar(select(VipAccionResultado.accion_id).where(VipAccionResultado.accion_id == a.id)) is not None:
-        raise HTTPException(409, "Esa acción ya está medida: para corregirla, anulala y registrala de nuevo")
+        raise HTTPException(409, "Esa acción ya está medida: «Corregir» la registra de nuevo con la misma lista")
     cambios = body.model_dump(exclude_none=True)
-    q = acciones_vip.QueSeHizo(nombre=" ".join(cambios.get("nombre", a.nombre).split()),
-                               que=cambios.get("que", a.que).strip(), canal=cambios.get("canal", a.canal),
-                               desde=cambios.get("desde", a.desde), hasta=cambios.get("hasta", a.hasta))
+    q = _lo_corregido(a, cambios)
     try:
         acciones_vip.validar(q)
     except acciones_vip.NoSePuede as exc:
         raise HTTPException(400, str(exc)) from exc
+    # Con otras fechas, la lista guardada tiene que seguir siendo de antes del inicio.
+    malo = acciones_vip.lista_posterior(a.usado or {}, q.desde)
+    if malo is not None:
+        raise HTTPException(400, malo["texto"])
     a.nombre, a.que, a.canal, a.desde, a.hasta = q.nombre, q.que, q.canal, q.desde, q.hasta
     a.editada_por_id, a.editada_at = usuario.id, acciones_vip.ahora()
     await db.flush()
@@ -1089,6 +1094,38 @@ async def corregir_accion(accion_id: int, body: AccionCorregida, request: Reques
     await _anotar_acceso(db, usuario, request, "clientes_vip.accion.corregir", str(a.id),
                          {"campos": sorted(cambios), "medida": medida})
     return {"id": a.id, "medida": medida}
+
+
+def _lo_corregido(a: VipAccion, cambios: dict) -> acciones_vip.QueSeHizo:
+    return acciones_vip.QueSeHizo(nombre=" ".join(cambios.get("nombre", a.nombre).split()),
+                                  que=cambios.get("que", a.que).strip(), canal=cambios.get("canal", a.canal),
+                                  desde=cambios.get("desde", a.desde), hasta=cambios.get("hasta", a.hasta))
+
+
+@router.post("/acciones/{accion_id}/rehacer", status_code=201)
+@limiter.limit("30/hour")
+async def rehacer_accion(accion_id: int, body: AccionCorregida, request: Request, db: AsyncSession = Depends(get_db),
+                         usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """Corregir una acción ya medida (una fecha mal, por ejemplo): se anula y se registra de nuevo con lo corregido y
+    la MISMA lista (los mismos clientes y el mismo sorteo: la que se bajó y se cargó en Salesforce), no con el grupo de
+    hoy, y se mide de nuevo si se puede. 409 si todavía no está medida (esa se corrige directamente)."""
+    a = await _accion_de(db, accion_id, usuario)
+    if await db.scalar(select(VipAccionResultado.accion_id).where(VipAccionResultado.accion_id == a.id)) is None:
+        raise HTTPException(409, "Esa acción todavía no está medida: se corrige directamente")
+    cambios = body.model_dump(exclude_none=True)
+    q = _lo_corregido(a, cambios)
+    try:
+        nueva = await acciones_vip.registrar_de_nuevo(db, usuario.id, a, q)
+    except acciones_vip.NoSePuede as exc:
+        raise HTTPException(400, str(exc)) from exc
+    a.anulada_at, a.anulada_por_id = acciones_vip.ahora(), usuario.id
+    a.motivo_anulacion = f"Corregida: se registró de nuevo como «{q.nombre}», con la misma lista"[:300]
+    await db.flush()
+    medida = await acciones_vip.medir_si_se_puede(db, nueva)
+    await _anotar_acceso(db, usuario, request, "clientes_vip.accion.rehacer", str(nueva.id),
+                         {"de": a.id, "campos": sorted(cambios), "huella": a.huella_lista, "medida": medida})
+    return {"id": nueva.id, "anulada": a.id, "recibieron": nueva.recibieron, "control": nueva.control,
+            "medida": medida}
 
 
 @router.post("/acciones/{accion_id}/anular")

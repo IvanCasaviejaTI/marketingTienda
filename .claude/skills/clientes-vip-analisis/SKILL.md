@@ -71,7 +71,7 @@ pip install -q pandas numpy scipy statsmodels scikit-learn matplotlib 2>/dev/nul
 | `detalle/productos_cargaN.csv.gz` | el catálogo: producto, categoría, subcategoría, marca, marca propia |
 | `numeros.json`, `tablero.json` | el resumen del último mes y lo que muestra la pantalla |
 | `memoria.json` | lo que aprendiste |
-| `acciones.json` | las acciones de Fidelidad con su grupo de control y cómo rindió cada una (solo totales): en el informe, contá el resultado de la venta con su rango, que es una estimación, y si el grupo era chico para ver un efecto |
+| `acciones.json` | las acciones de Fidelidad con su grupo de control y cómo rindió cada una (solo totales): en el informe, contá el resultado de la venta con su rango, que es una estimación, y si el grupo era chico para ver un efecto; trae hasta 10 vigentes (primero las medidas; las anuladas solo se cuentan): si `nota` dice que hay más, pedí la que falta con `acciones --buscar` |
 
 Cada carga trae sus meses (`detalle/indice.json`). Si dos cargas tienen el mismo
 mes, vale la más nueva. Montos en pesos sin IVA.

@@ -14,6 +14,19 @@
   la etapa 2 termina «lista» y en la revisión de cada hora (`medir_pendientes`: lo necesario en tres consultas, una por
   acción y los resultados en una sola escritura), y al registrar o corregir una acción cuyo mes ya está cargado. La
   API después sirve lo guardado.
+- Lo que encontraron la prueba en la plataforma y la revisión (22/12/2026):
+  - Cada acción nueva a un grupo lleva su propio sorteo del control (`sorteo_del_grupo`, que usa también «Bajar lista»
+    del grupo): con el mismo, la segunda arrancaba con los lados desparejos y arrastraba el efecto de la primera. Se
+    avisa si los lados igual quedan desparejos (`ef.desparejos`).
+  - La lista de una acción vieja se arma con el mes de antes de su inicio (`mes_para_la_lista`) y no se registra si
+    sale de datos de después (`lista_posterior`) o si un lado queda con menos de 30 (`bloqueo_muy_chico`).
+  - Una medida se corrige registrándola de nuevo con la misma lista (`registrar_de_nuevo`), no con el grupo de hoy.
+  - No se mide con un mes de después cargado a medias (antes de que terminara o con una carga que no terminó:
+    `carga_a_medias`); el aviso de una recarga sigue en la medida que rearma el perfil (`avisos_de_la_recarga`); el
+    riesgo de un mes sin el detalle de productos dice que hay que volver a cargarlo (`riesgo_que_falta`).
+  - Se pisan las del mismo sorteo que se miden con algún mes en común y tienen clientes en común (`superpuestas`), y
+    en lo que rindieron juntas cuentan una vez; los segmentos van cada uno por su filtro (`rendimiento`).
+  - A Valentina, hasta 10 vigentes (las anuladas solo se cuentan), primero las medidas.
 - Lo que sale de acá hacia una respuesta JSON nunca tiene un id de cliente: solo el CSV para Salesforce
   (`csv_de_la_accion`), que queda anotado con quién lo bajó y su huella. A Valentina, solo totales y nada de montos si
   un lado tiene menos de 10 (`resumen_para_valentina`). En el log, solo cantidades.
@@ -30,15 +43,15 @@ import unicodedata
 from array import array
 from bisect import bisect_left
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.alcance import hoy_en_uruguay
+from app.core.alcance import URUGUAY, hoy_en_uruguay
 from app.models.audit_log import AuditLog
 from app.models.clientes_vip import VipAccion, VipAccionResultado, VipCarga
 from app.models.user import User
@@ -143,24 +156,47 @@ async def cargados(db: AsyncSession, meses) -> set[date]:
 @dataclass
 class Marcas:
     """Con qué datos se mide: de cada mes cargado, la carga más nueva que lo trajo; de cada mes con perfil (etapa 3),
-    su huella y versión. Si cambia algo de lo que usa una acción, cambia la huella de su resultado."""
+    su huella y versión. Si cambia algo de lo que usa una acción, cambia la huella de su resultado. `a_medias`: los
+    meses cuya última carga no sirve para medir (ver `carga_a_medias`)."""
     cargas: dict[date, int]
     perfiles: dict[date, str]
+    a_medias: dict[date, dict] = field(default_factory=dict)
 
 
 _PERFILES = "SELECT mes, huella, version FROM vip_cliente_perfil"
 
 
+def carga_a_medias(mes: date, estado: str, terminada: datetime | None) -> dict | None:
+    """Si la última carga de un mes no sirve para medir: no terminó (se cortó o todavía sube: «cargando») o terminó
+    antes de que el mes terminara, en hora de Montevideo («antes»: el archivo trae solo una parte del mes, como avisa
+    gestion_vip). None si sirve. Una carga «lista» sin hora de fin (de antes de anotarla) se toma como entera. Pura."""
+    if estado != "lista":
+        return {"motivo": "cargando"}
+    if terminada is None:
+        return None
+    dia = terminada.astimezone(URUGUAY).date() if terminada.tzinfo else terminada.date()
+    if dia < sumar_meses(mes, 1):
+        return {"motivo": "antes", "dia": dia.isoformat()}
+    return None
+
+
 async def marcas(db: AsyncSession) -> Marcas:
     """Dos consultas chicas (vip_cargas y la marca de cada perfil, sin los datos)."""
     por_mes: dict[date, int] = {}
-    for i, meses in (await db.execute(select(VipCarga.id, VipCarga.meses).where(VipCarga.estado == "lista"))).all():
+    ultima: dict[date, tuple] = {}
+    for i, meses, estado, terminada in (await db.execute(
+            select(VipCarga.id, VipCarga.meses, VipCarga.estado, VipCarga.terminada_at))).all():
         for m in meses or []:
             try:
                 d = vip.mes_de(str(m))
             except ValueError:
                 continue
-            por_mes[d] = max(por_mes.get(d, 0), int(i))
+            if estado == "lista":
+                por_mes[d] = max(por_mes.get(d, 0), int(i))
+            if d not in ultima or int(i) > ultima[d][0]:
+                ultima[d] = (int(i), estado, terminada)
+    a_medias = {d: x for d, (_i, estado, terminada) in ultima.items()
+                if (x := carga_a_medias(d, estado, terminada)) is not None}
     if filtro_vip.hay_tabla_de_perfiles():
         filas = (await db.execute(text(_PERFILES))).all()
     else:
@@ -169,7 +205,12 @@ async def marcas(db: AsyncSession) -> Marcas:
                 filas = (await db.execute(text(_PERFILES))).all()
         except SQLAlchemyError:
             filas = []
-    return Marcas(cargas=por_mes, perfiles={m: f"{h}.{v}" for m, h, v in filas})
+    return Marcas(cargas=por_mes, perfiles={m: f"{h}.{v}" for m, h, v in filas}, a_medias=a_medias)
+
+
+def a_medias_en(v: ef.Ventanas, m: Marcas) -> list[date]:
+    """Los meses de D (lo de después) cuya última carga no sirve para medir. Pura."""
+    return [x for x in v.despues if x in m.a_medias]
 
 
 def huella_del_resultado(desde: date, hasta: date, m: Marcas) -> str:
@@ -322,6 +363,8 @@ def armar_datos(v: ef.Ventanas, antes: list[date], g: Grupos, riesgo: dict, carg
         avisos.append("antes_en_parte")
     if venta.get("dispar"):
         avisos.append("dispar")
+    if ef.desparejos(nr, nc):
+        avisos.append("desparejos")
     return {"v": ef.VERSION, "mes": f"{v.cierre:%Y-%m}", "k": v.k,
             "despues": [f"{m:%Y-%m}" for m in v.despues], "antes": [f"{m:%Y-%m}" for m in v.antes],
             "antes_cargados": [f"{m:%Y-%m}" for m in antes], "recibieron": nr, "control": nc,
@@ -347,12 +390,58 @@ async def _perfiles_para(db: AsyncSession, meses, perfiles: dict) -> None:
             perfiles[x] = para_riesgo(leidos.get(x))
 
 
+async def sin_detalle(db: AsyncSession, cache: dict) -> set[str]:
+    """Los meses («2026-11») cargados sin el detalle de productos: su perfil no se arma nunca (el trabajo de la etapa 2
+    sale de ahí). Una vez por vuelta (en `cache`) y solo si falta un perfil; si no se puede saber, ninguno."""
+    if "sin_detalle" not in cache:
+        from app.services.vip_resumenes import servicio  # noqa: PLC0415
+
+        try:
+            async with db.begin_nested():
+                cache["sin_detalle"] = set((await servicio.estado(db)).get("sin_detalle") or [])
+        except Exception as exc:  # noqa: BLE001  (el aviso no frena la medida)
+            logger.warning("clientes_vip: no se pudo ver qué meses no tienen detalle: %s", type(exc).__name__)
+            cache["sin_detalle"] = set()
+    return cache["sin_detalle"]
+
+
+def riesgo_que_falta(cierre: date, sin_detalle_: bool) -> dict:
+    """El riesgo cuando no hay perfil del mes de cierre: llega solo cuando se arme o, si el mes se cargó sin el detalle
+    de productos, cuando se vuelva a cargar con el detalle (si no, nunca llega). Pura."""
+    if sin_detalle_:
+        return {"falta": True, "sin_detalle": True, "mes": f"{cierre:%Y-%m}",
+                "texto": (f"{nombre_mes(cierre).capitalize()} se cargó sin el detalle de productos: el riesgo sale del "
+                          "perfil, que se arma con ese detalle, así que se suma cuando se vuelva a cargar el archivo "
+                          "del mes con el detalle.")}
+    return {"falta": True, "mes": f"{cierre:%Y-%m}", "texto": f"Se suma cuando se arme el perfil de {nombre_mes(cierre)}."}
+
+
+def avisos_de_la_recarga(datos: dict, cargas: dict, previo: Previo | None, huella: str) -> None:
+    """«recargado»: se volvió a cargar un mes de la medición y se midió de nuevo, con la fecha de la medida de antes.
+    Después de cada carga, una acción se mide dos veces (al terminar la carga y cuando el trabajo de la etapa 2
+    rearma el perfil del mes): la segunda ya ve las cargas nuevas, así que el aviso (y la fecha de la medida de antes de
+    la recarga) siguen de la medida anterior. Pura."""
+    if previo is None:
+        return
+    antes = previo.datos or {}
+    if antes.get("cargas") not in (None, cargas):
+        datos["avisos"].append("recargado")
+        datos["medida_antes"] = previo.medida_at.isoformat() if previo.medida_at else None
+    elif "recargado" in (antes.get("avisos") or []):
+        datos["avisos"].append("recargado")
+        datos["medida_antes"] = antes.get("medida_antes")
+    elif previo.huella != huella:
+        datos["medida_antes"] = previo.medida_at.isoformat() if previo.medida_at else None
+    elif antes.get("medida_antes"):
+        datos["medida_antes"] = antes["medida_antes"]
+
+
 async def calcular(db: AsyncSession, accion_id: int, desde: date, hasta: date, blob: bytes, hoy: date, m: Marcas,
-                   hay: set[date], previo: Previo | None, perfiles: dict) -> dict | None:
+                   hay: set[date], previo: Previo | None, perfiles: dict, cache: dict | None = None) -> dict | None:
     """El resultado de una acción, sin guardarlo: una consulta (y los perfiles que falten). None si todavía no se
-    puede medir (falta un mes de después o el de cierre no terminó)."""
+    puede medir (falta un mes de después, el de cierre no terminó o un mes de después tiene una carga a medias)."""
     v = ef.ventanas(desde, hasta)
-    if hoy < v.termina or any(x not in hay for x in v.despues):
+    if hoy < v.termina or any(x not in hay for x in v.despues) or a_medias_en(v, m):
         return None
     antes = [x for x in v.antes if x in hay]
     ids, control = leer_lista(blob)
@@ -369,15 +458,11 @@ async def calcular(db: AsyncSession, accion_id: int, desde: date, hasta: date, b
         riesgo["antes"] = ({"mes": f"{v.mes_antes:%Y-%m}", "r": ar["pct"], "c": ac["pct"]}
                            if ar is not None and ac is not None else None)
     else:
-        riesgo = {"falta": True, "mes": f"{v.cierre:%Y-%m}",
-                  "texto": f"Se suma cuando se arme el perfil de {nombre_mes(v.cierre)}."}
+        riesgo = riesgo_que_falta(v.cierre, f"{v.cierre:%Y-%m}" in await sin_detalle(db, {} if cache is None else cache))
     cargas = {f"{x:%Y-%m}": m.cargas.get(x, 0) for x in sorted(set(v.despues) | set(antes))}
     datos = armar_datos(v, antes, g, riesgo, cargas)
     huella = huella_del_resultado(desde, hasta, m)
-    if previo is not None and previo.huella != huella:
-        if (previo.datos or {}).get("cargas") not in (None, cargas):
-            datos["avisos"].append("recargado")
-        datos["medida_antes"] = previo.medida_at.isoformat() if previo.medida_at else None
+    avisos_de_la_recarga(datos, cargas, previo, huella)
     logger.info("clientes_vip: acción %d medida (%d y %d clientes)", accion_id, len(ids_r), len(ids_c))
     return {"accion_id": accion_id, "mes": v.cierre, "datos": datos, "huella": huella, "con_riesgo": not riesgo["falta"]}
 
@@ -491,7 +576,8 @@ async def _una_vuelta(fabrica) -> dict:
                 v = ef.ventanas(desde, hasta)
             except ValueError:
                 continue
-            if ef.se_puede_medir(v, cargados_, hoy) and huella_del_resultado(desde, hasta, m) != h:
+            if (ef.se_puede_medir(v, cargados_, hoy) and not a_medias_en(v, m)
+                    and huella_del_resultado(desde, hasta, m) != h):
                 pendientes.append(i)
         if not pendientes:
             await db.commit()
@@ -507,6 +593,7 @@ async def _una_vuelta(fabrica) -> dict:
         previos = await _previos(db, pendientes)
         resultados = []
         perfiles: dict = {}
+        cache: dict = {}
         # Las lecturas no quedan abiertas mucho tiempo (no frenan la compactación de las tablas): se cierran cada medio
         # segundo.
         ultimo_cierre = time.monotonic()
@@ -520,7 +607,7 @@ async def _una_vuelta(fabrica) -> dict:
             for viejo in [x for x in perfiles if x < v.mes_antes]:
                 del perfiles[viejo]
             try:
-                fila = await calcular(db, i, *fechas[i], listas.pop(i), hoy, m, hay, previos.get(i), perfiles)
+                fila = await calcular(db, i, *fechas[i], listas.pop(i), hoy, m, hay, previos.get(i), perfiles, cache)
             except Exception as exc:  # noqa: BLE001  (una que falla no frena a las demás)
                 await db.rollback()
                 logger.warning("clientes_vip: no se pudo medir la acción %d: %s", i, type(exc).__name__)
@@ -579,18 +666,129 @@ def _mes_del_grupo(usado: dict) -> date | None:
     return None
 
 
+def mes_para_la_lista(mes: date | None, desde: date | None) -> date | None:
+    """El mes con que se arma la lista de una acción: el que se pidió (el de la pantalla) si es de antes del mes de
+    inicio; si no, el mes justo antes del inicio. Así una acción vieja registrada tarde se arma con los datos de cuando
+    empezó y no con los de hoy, que ya pueden traer su efecto. Sin fechas, el que se pidió. Pura."""
+    if desde is None:
+        return mes
+    tope = sumar_meses(desde.replace(day=1), -1)
+    return tope if mes is None or mes > tope else mes
+
+
+_DE_QUE = {"analisis": "el último análisis de Valentina", "mes_del_perfil": "el perfil de los clientes",
+           "mes": "los datos"}
+
+
+def lista_posterior(usado: dict, desde: date) -> dict | None:
+    """Si la lista sale de datos del mes de inicio de la acción o de después: los que la recibieron ya pudieron cambiar
+    (el grupo se arma con lo que hicieron), así que no sirve para medirla. Pasa con los grupos del análisis de Valentina
+    (riesgo, dejaron y descubrieron: siempre con el último, que no se guarda mes a mes) o al corregir las fechas de una
+    acción a antes de su lista. None si sirve. Pura."""
+    inicio = desde.replace(day=1)
+    peor = None
+    for clave in ("analisis", "mes_del_perfil", "mes"):
+        try:
+            m = vip.mes_de(str(usado[clave]))
+        except (KeyError, ValueError):
+            continue
+        if m >= inicio and (peor is None or m > peor[1]):
+            peor = (clave, m)
+    if peor is None:
+        return None
+    clave, m = peor
+    como = ("Una acción a este grupo se registra antes de que Valentina publique el análisis del mes en que empieza."
+            if clave == "analisis" else
+            "Para una acción que empezó antes, registrala desde el grupo: la lista se arma con el mes de antes del "
+            "inicio.")
+    return {"motivo": "lista_posterior", "mes": f"{m:%Y-%m}", "de": clave,
+            "texto": (f"La lista de este grupo sale de {_DE_QUE[clave]}, de {nombre_mes(m)}: es de cuando la acción ya "
+                      f"había empezado (el {desde:%d/%m/%Y}), así que los que la recibieron ya pudieron cambiar y no "
+                      f"sirve para medirla. {como}")}
+
+
+def bloqueo_muy_chico(recibirian: int, control: int) -> dict | None:
+    """Con menos de 30 de un lado (o nadie que reciba, o nadie de control) no se puede medir: no se registra. Pura."""
+    if min(recibirian, control) >= ef.MINIMO_POR_LADO:
+        return None
+    return {"motivo": "muy_chico",
+            "texto": (f"Con {control} de control y {recibirian} que reciben no se puede medir: hace falta al menos "
+                      f"{ef.MINIMO_POR_LADO} de cada lado.")}
+
+
+# ---------------------------------------------------------------------------
+# El sorteo de cada acción
+# ---------------------------------------------------------------------------
+
+SORTEO = " · sorteo "
+
+
+def ronda_de(base: str, clave: str) -> int | None:
+    """De qué sorteo es la clave del control de una acción a ese grupo: 1 si es la del grupo, n si es «<grupo> · sorteo
+    n» y None si es de otro grupo. Pura."""
+    if clave == base:
+        return 1
+    resto = clave[len(base) + len(SORTEO):]
+    if clave.startswith(base + SORTEO) and resto.isdigit():
+        return int(resto)
+    return None
+
+
+def siguiente_sorteo(base: str, claves) -> str:
+    """La clave del sorteo del control para la próxima acción a un grupo, de las claves de las acciones que ya tuvo
+    (también las anuladas: una anulada pudo haberse mandado): la del grupo si no tuvo ninguna; si no, un sorteo nuevo
+    (el siguiente al más alto). Con el mismo sorteo, una segunda acción al grupo arrancaba con los lados desparejos (la
+    primera ya cambió quién está en el grupo: a los que la recibieron, por ejemplo, los sacó del riesgo) y medía
+    también el efecto de la primera. Pura."""
+    rondas = [r for c in claves if (r := ronda_de(base, c)) is not None]
+    n = max(rondas) + 1 if rondas else 1
+    return base if n == 1 else f"{base}{SORTEO}{n}"
+
+
+async def acciones_al_grupo(db: AsyncSession, base: str) -> list[tuple]:
+    """Las acciones a un grupo, de cualquier sorteo (también las anuladas), las más nuevas primero: (id, nombre, desde,
+    hasta, clave del control, anulada). Una consulta chica (sin las listas)."""
+    if not await hay_tablas(db):
+        return []
+    return [tuple(f[:5]) + (f[5] is not None,) for f in (await db.execute(
+        select(VipAccion.id, VipAccion.nombre, VipAccion.desde, VipAccion.hasta, VipAccion.control_clave,
+               VipAccion.anulada_at)
+        .where(or_(VipAccion.control_clave == base, VipAccion.control_clave.startswith(base + SORTEO, autoescape=True)))
+        .order_by(VipAccion.desde.desc(), VipAccion.id.desc())
+    )).all()]
+
+
+async def sorteo_del_grupo(db: AsyncSession, base: str) -> str:
+    """La clave del sorteo del control para la próxima acción a ese grupo. La usa también «Bajar lista» del grupo: la
+    lista que se baja es la que va a quedar guardada al registrar."""
+    return siguiente_sorteo(base, [f[4] for f in await acciones_al_grupo(db, base)])
+
+
+# ---------------------------------------------------------------------------
+# Registrar, corregir una medida, la previa y la última descarga
+# ---------------------------------------------------------------------------
+
 async def registrar(db: AsyncSession, usuario_id: int | None, q: QueSeHizo, clave: str, mes: date | None,
                     filtro: filtro_vip.Filtro | None) -> VipAccion:
-    """Registra una acción: rearma la lista del grupo como «Bajar lista» y la congela con su grupo de control. No
-    commitea. NoSePuede si un dato no va; ValueError, FiltroInvalido o SinPerfil como ids_del_grupo."""
+    """Registra una acción: rearma la lista del grupo como «Bajar lista» (con el mes de antes del inicio, si el que se
+    pidió es posterior) y la congela con su grupo de control. No commitea. NoSePuede si un dato no va, si la lista es
+    de después del inicio o si un lado queda con menos de 30; ValueError, FiltroInvalido o SinPerfil como
+    ids_del_grupo."""
     validar(q)
-    nombre_grupo, ids, usado = await gestion_vip.ids_del_grupo(db, clave, mes, filtro)
+    nombre_grupo, ids, usado = await gestion_vip.ids_del_grupo(db, clave, mes_para_la_lista(mes, q.desde), filtro)
     if not ids:
         raise NoSePuede("Ese grupo no tiene clientes")
     usado = dict(usado)
-    control_clave = usado.pop("control", None) or clave
+    base = usado.pop("control", None) or clave
+    malo = lista_posterior(usado, q.desde)
+    if malo is not None:
+        raise NoSePuede(malo["texto"])
+    control_clave = await sorteo_del_grupo(db, base)
     blob, orden, marcas_ = armar_lista(ids, control_clave)
     n_control = sum(marcas_)
+    chico = bloqueo_muy_chico(len(orden) - n_control, n_control)
+    if chico is not None:
+        raise NoSePuede(chico["texto"])
     a = VipAccion(nombre=q.nombre, que=q.que, canal=q.canal, desde=q.desde, hasta=q.hasta, grupo_clave=clave,
                   filtro=filtro.clave() if filtro is not None and not filtro.vacio() else "",
                   grupo_nombre=nombre_grupo[:240], mes_grupo=_mes_del_grupo(usado), usado=usado,
@@ -602,41 +800,104 @@ async def registrar(db: AsyncSession, usuario_id: int | None, q: QueSeHizo, clav
     return a
 
 
+async def registrar_de_nuevo(db: AsyncSession, usuario_id: int | None, a: VipAccion, q: QueSeHizo) -> VipAccion:
+    """Corregir una acción ya medida: otra acción con lo corregido y la misma lista (los mismos clientes y el mismo
+    sorteo: la que se bajó y se cargó en Salesforce), no la del grupo de hoy. La de antes se anula aparte. No
+    commitea. NoSePuede si un dato no va o si con las fechas nuevas la lista es de después del inicio."""
+    validar(q)
+    malo = lista_posterior(a.usado or {}, q.desde)
+    if malo is not None:
+        raise NoSePuede(malo["texto"])
+    blob = await db.scalar(select(VipAccion.lista).where(VipAccion.id == a.id))
+    nueva = VipAccion(nombre=q.nombre, que=q.que, canal=q.canal, desde=q.desde, hasta=q.hasta, grupo_clave=a.grupo_clave,
+                      filtro=a.filtro, grupo_nombre=a.grupo_nombre, mes_grupo=a.mes_grupo,
+                      usado={**(a.usado or {}), "de_accion": a.id}, control_clave=a.control_clave, lista=blob,
+                      huella_lista=a.huella_lista, recibieron=a.recibieron, control=a.control, creada_por_id=usuario_id)
+    db.add(nueva)
+    await db.flush()
+    _recordar(nueva.id, *leer_lista(blob))
+    return nueva
+
+
 async def ultima_descarga(db: AsyncSession, usuario_id: int, clave: str, filtro_clave: str) -> dict | None:
-    """La última vez que esta persona bajó la lista de ese grupo (con ese filtro), del registro de descargas."""
+    """La última vez que esta persona bajó la lista de ese grupo (con ese filtro), del registro de descargas: la del
+    grupo («Bajar lista») o la de una acción a ese grupo (si la anuló y la registra de nuevo desde el grupo, la lista
+    nueva puede ser otra). Con la huella de la lista y la clave del sorteo con que se bajó."""
+    mejor = None
     filas = (await db.execute(
-        select(AuditLog.details, AuditLog.created_at)
+        select(AuditLog.id, AuditLog.details, AuditLog.created_at)
         .where(AuditLog.user_id == usuario_id, AuditLog.action == "clientes_vip.grupo.bajar",
                AuditLog.resource_id == clave)
         .order_by(AuditLog.id.desc()).limit(10)
     )).all()
-    for detalles, cuando in filas:
+    for i, detalles, cuando in filas:
         detalles = detalles or {}
         if (detalles.get("filtro") or "") == filtro_clave and detalles.get("huella"):
-            return {"huella": detalles["huella"], "clientes": detalles.get("clientes"),
-                    "cuando": cuando.isoformat() if cuando else None}
-    return None
+            mejor = (i, {"huella": detalles["huella"], "clientes": detalles.get("clientes"), "cuando": _iso(cuando),
+                         "control": detalles.get("control") or clave, "accion": None})
+            break
+    if await hay_tablas(db):
+        bajadas = (await db.execute(
+            select(AuditLog.id, AuditLog.resource_id, AuditLog.details, AuditLog.created_at)
+            .where(AuditLog.user_id == usuario_id, AuditLog.action == "clientes_vip.accion.bajar")
+            .order_by(AuditLog.id.desc()).limit(10)
+        )).all()
+        ids = {int(r) for _i, r, _d, _c in bajadas if str(r or "").isdigit()}
+        de = {i: (g, f, cc, n) for i, g, f, cc, n in (await db.execute(
+            select(VipAccion.id, VipAccion.grupo_clave, VipAccion.filtro, VipAccion.control_clave, VipAccion.nombre)
+            .where(VipAccion.id.in_(ids)))).all()} if ids else {}
+        for i, r, detalles, cuando in bajadas:
+            x = de.get(int(r)) if str(r or "").isdigit() else None
+            if x is None or x[0] != clave or (x[1] or "") != filtro_clave or not (detalles or {}).get("huella"):
+                continue
+            if mejor is None or i > mejor[0]:
+                mejor = (i, {"huella": detalles["huella"], "clientes": detalles.get("clientes"), "cuando": _iso(cuando),
+                             "control": x[2], "accion": x[3]})
+            break
+    return mejor[1] if mejor else None
 
 
 async def previa(db: AsyncSession, usuario_id: int, clave: str, mes: date | None, filtro: filtro_vip.Filtro | None,
                  desde: date | None = None, hasta: date | None = None) -> dict:
-    """Antes de registrar: cuántos recibirían y cuántos son de control y, con los últimos meses cargados de esa
-    lista (tantos como dura la medición), el efecto mínimo que se va a poder ver y cuántos harían falta por grupo
-    para ver uno de 5%. Y si la lista cambió desde la última vez que esta persona la bajó. Sin ids."""
-    nombre_grupo, ids, usado = await gestion_vip.ids_del_grupo(db, clave, mes, filtro)
+    """Antes de registrar: cuántos recibirían y cuántos son de control (con el sorteo que le va a tocar) y, con los
+    últimos meses cargados de esa lista (tantos como dura la medición), el efecto mínimo que se va a poder ver y cuántos
+    harían falta por grupo para ver uno de 5%. Si no se va a poder registrar (`bloqueo`: la lista es de después del
+    inicio o un lado queda con menos de 30), si los lados quedaron desparejos, las otras acciones a este grupo que se
+    miden con los mismos meses y si la lista o el sorteo cambiaron desde la última vez que esta persona la bajó. Sin
+    ids."""
+    nombre_grupo, ids, usado = await gestion_vip.ids_del_grupo(db, clave, mes_para_la_lista(mes, desde), filtro)
     usado = dict(usado)
-    control_clave = usado.pop("control", None) or clave
+    base = usado.pop("control", None) or clave
     filtro_clave = filtro.clave() if filtro is not None and not filtro.vacio() else ""
     salida = {"grupo": {"clave": clave, "nombre": nombre_grupo, "tipo": ef.tipo_de_grupo(clave), "filtro": filtro_clave,
                         "mes": usado.get("mes_del_perfil") or usado.get("mes") or usado.get("analisis")},
               "recibirian": 0, "control": 0, "meses": [], "venta": None, "para_5": None, "aviso": None,
-              "cambio": None, "huella": gestion_vip.huella(ids) if ids else None}
+              "cambio": None, "huella": gestion_vip.huella(ids) if ids else None, "bloqueo": None,
+              "desparejos": False, "sorteo": 1, "anteriores": [], "otras": []}
     if not ids:
         salida["aviso"] = "Ese grupo no tiene clientes."
         return salida
+    if desde is not None:
+        salida["bloqueo"] = lista_posterior(usado, desde)
+    todas = await acciones_al_grupo(db, base)
+    control_clave = siguiente_sorteo(base, [f[4] for f in todas])
+    anteriores = [f for f in todas if not f[5]]
+    salida["sorteo"] = ronda_de(base, control_clave) or 1
+    salida["anteriores"] = [{"nombre": n, "desde": d.isoformat(), "hasta": h.isoformat()}
+                            for _i, n, d, h, _c, _a in anteriores[:3]]
+    if desde is not None and hasta is not None:
+        try:
+            mios = set(ef.ventanas(desde, hasta).despues)
+        except ValueError:
+            mios = set()
+        salida["otras"] = [{"nombre": n, "desde": d.isoformat(), "hasta": h.isoformat()}
+                           for _i, n, d, h, _c, _a in anteriores if mios & set(ef.ventanas(d, h).despues)][:3]
     _blob, orden, marcas_ = armar_lista(ids, control_clave)
     salida["control"] = sum(marcas_)
     salida["recibirian"] = len(orden) - salida["control"]
+    salida["desparejos"] = ef.desparejos(salida["recibirian"], salida["control"])
+    if salida["bloqueo"] is None:
+        salida["bloqueo"] = bloqueo_muy_chico(salida["recibirian"], salida["control"])
     k = 2
     if desde is not None and hasta is not None:
         try:
@@ -660,8 +921,9 @@ async def previa(db: AsyncSession, usuario_id: int, clave: str, mes: date | None
                                                     ef.EFECTO_BUSCADO * c.sy / c.n)
         salida["aviso"] = ef.aviso_de_grupo_chico(salida)
     ultima = await ultima_descarga(db, usuario_id, clave, filtro_clave)
-    if ultima is not None and ultima["huella"] != salida["huella"]:
-        salida["cambio"] = {"cuando": ultima["cuando"], "clientes": ultima["clientes"]}
+    if ultima is not None and (ultima["huella"] != salida["huella"] or ultima["control"] != control_clave):
+        salida["cambio"] = {"cuando": ultima["cuando"], "clientes": ultima["clientes"], "accion": ultima["accion"],
+                            "sorteo": ultima["huella"] == salida["huella"]}
     return salida
 
 
@@ -677,47 +939,107 @@ def estado_de(anulada: bool, medida: bool) -> str:
     return "anulada" if anulada else "medida" if medida else "esperando"
 
 
-def espera_de(desde: date, hasta: date, cargados_: set[date], hoy: date) -> dict:
-    """En qué está una que todavía no se midió: el mes que la cierra, si ya terminó y qué meses faltan cargar."""
+def texto_a_medias(meses: list[date], a_medias: dict) -> str:
+    """Por qué espera una cuyo mes ya está cargado, pero a medias. Pura."""
+    partes = []
+    for x in meses:
+        d = a_medias[x]
+        if d.get("motivo") == "antes" and d.get("dia"):
+            dia = date.fromisoformat(d["dia"])
+            partes.append(f"{nombre_mes(x).capitalize()} se cargó el {dia.day}/{dia.month}/{dia.year}, antes de que "
+                          "terminara el mes (el archivo trae solo una parte): se mide cuando se cargue entero.")
+        else:
+            partes.append(f"La carga de {nombre_mes(x)} no terminó (se cortó o todavía está subiendo): se mide cuando "
+                          "termine.")
+    return " ".join(partes)
+
+
+def espera_de(desde: date, hasta: date, cargados_: set[date], hoy: date, a_medias: dict | None = None) -> dict:
+    """En qué está una que todavía no se midió: el mes que la cierra, si ya terminó, qué meses faltan cargar y cuáles
+    se cargaron a medias (antes de que terminara el mes o con una carga que no terminó)."""
     v = ef.ventanas(desde, hasta)
     termino, faltan = ef.lo_que_falta(v, cargados_, hoy)
-    lista = termino and not faltan
+    a_medias = a_medias or {}
+    medias = [x for x in v.despues if x in a_medias and x not in faltan]
+    lista = termino and not faltan and not medias
+    if lista:
+        texto = "Ya se puede medir: se mide sola en unos minutos."
+    elif termino and not faltan:
+        texto = texto_a_medias(medias, a_medias)
+    else:
+        texto = ef.texto_de_espera(v, faltan, termino)
     return {"mes": f"{v.cierre:%Y-%m}", "termino": termino, "faltan": [f"{x:%Y-%m}" for x in faltan],
-            "lista": lista,
-            "texto": ("Ya se puede medir: se mide sola en unos minutos." if lista
-                      else ef.texto_de_espera(v, faltan, termino))}
+            "a_medias": [{"mes": f"{x:%Y-%m}", **a_medias[x]} for x in medias], "lista": lista, "texto": texto}
 
 
-def superpuestas(filas: list[dict]) -> dict[int, list[int]]:
-    """Las acciones (no anuladas) con la misma clave de sorteo y fechas que se pisan: su resultado es el de las dos
-    juntas. Pura."""
+def superpuestas(filas: list[dict], comparten=None) -> dict[int, list[int]]:
+    """Las acciones (no anuladas) con el mismo sorteo (la misma clave del control), algún mes de la medición en común
+    (lo de después: los datos son por mes, así que no importan las fechas exactas) y clientes en común: los que
+    recibieron una recibieron la otra, así que el resultado de cada una es el de las dos juntas. `comparten(a, b)`: si
+    las listas de a y b tienen algún cliente en común (sin él, se supone que sí). Pura."""
     por: dict[str, list[dict]] = {}
     for f in filas:
         if f["estado"] != "anulada":
             por.setdefault(f["_control_clave"], []).append(f)
     salida: dict[int, list[int]] = {}
     for grupo in por.values():
-        for a in grupo:
-            otras = [b["id"] for b in grupo
-                     if b["id"] != a["id"] and a["_desde"] <= b["_hasta"] and b["_desde"] <= a["_hasta"]]
-            if otras:
-                salida[a["id"]] = otras
-    return salida
+        for k, a in enumerate(grupo):
+            for b in grupo[k + 1:]:
+                if a["_despues"] & b["_despues"] and (comparten is None or comparten(a["id"], b["id"])):
+                    salida.setdefault(a["id"], []).append(b["id"])
+                    salida.setdefault(b["id"], []).append(a["id"])
+    return {i: sorted(x) for i, x in salida.items()}
+
+
+def _venta(f: dict) -> tuple:
+    v = f["resultado"]["venta"]
+    return v.get("diferencia"), v.get("ee")
 
 
 def rendimiento(filas: list[dict]) -> dict:
     """Lo que rindieron las acciones medidas y no anuladas, todas juntas y por tipo de grupo (DerSimonian-Laird),
-    sobre la venta por cliente por mes. Pura."""
-    medidas = [f for f in filas if f["estado"] == "medida" and f.get("resultado")]
-    pares = [(f["grupo"]["tipo"], (f["resultado"]["venta"].get("diferencia"), f["resultado"]["venta"].get("ee")))
-             for f in medidas]
+    sobre la venta por cliente por mes. Las que se midieron juntas (`superpuesta`: el mismo sorteo, los mismos meses y
+    clientes en común) son la misma evidencia: cuentan una vez (la primera registrada), si no el rango quedaba más
+    angosto de lo que es. Los segmentos del filtro van además uno por uno (`por_segmento`, por la clave del filtro):
+    lo que rindió en un segmento no dice nada de otro. `medidas`: las que entran (con rango); `sin_rango`: las medidas
+    muy chicas para medir. Pura."""
+    medidas = sorted((f for f in filas if f["estado"] == "medida" and f.get("resultado")), key=lambda f: f["id"])
+    por_id = {f["id"]: f for f in medidas}
+    vistas: set[int] = set()
+    unicas = []
+    for f in medidas:
+        if f["id"] in vistas:
+            continue
+        pila = [f["id"]]
+        while pila:
+            i = pila.pop()
+            if i not in vistas:
+                vistas.add(i)
+                pila.extend(j for j in (por_id[i].get("superpuesta") or []) if j in por_id)
+        unicas.append(f)
+    con_rango = [f for f in unicas if _venta(f)[0] is not None and (_venta(f)[1] or 0) > 0]
+    sin_rango = [f for f in unicas if f not in con_rango]
     por_tipo = {}
     for tipo in ef.TIPOS:
-        x = ef.combinar([p for t, p in pares if t == tipo])
+        x = ef.combinar([_venta(f) for f in con_rango if f["grupo"]["tipo"] == tipo])
         if x is not None:
             por_tipo[tipo] = x
-    return {"todas": ef.combinar([p for _t, p in pares]), "por_tipo": por_tipo, "medidas": len(medidas)}
+    por_segmento = {}
+    for clave in sorted({f["grupo"].get("filtro") or "" for f in con_rango if f["grupo"]["tipo"] == "segmento"}):
+        x = ef.combinar([_venta(f) for f in con_rango
+                         if f["grupo"]["tipo"] == "segmento" and (f["grupo"].get("filtro") or "") == clave])
+        if x is not None:
+            por_segmento[clave] = x
+    sin_rango_por_tipo = {}
+    for f in sin_rango:
+        sin_rango_por_tipo[f["grupo"]["tipo"]] = sin_rango_por_tipo.get(f["grupo"]["tipo"], 0) + 1
+    return {"todas": ef.combinar([_venta(f) for f in con_rango]), "por_tipo": por_tipo, "por_segmento": por_segmento,
+            "medidas": len(con_rango), "sin_rango": len(sin_rango), "sin_rango_por_tipo": sin_rango_por_tipo,
+            "juntas": len(medidas) - len(unicas)}
 
+
+RENDIMIENTO_VACIO = {"todas": None, "por_tipo": {}, "por_segmento": {}, "medidas": 0, "sin_rango": 0,
+                     "sin_rango_por_tipo": {}, "juntas": 0}
 
 _LISTA = (
     select(VipAccion.id, VipAccion.nombre, VipAccion.que, VipAccion.canal, VipAccion.desde, VipAccion.hasta,
@@ -731,13 +1053,42 @@ _LISTA = (
 )
 
 
+# Si dos listas tienen clientes en común: las listas no cambian después de registrar, así que se mira una vez por par
+# (un bool por par: hasta 10.000 pares, unos 1,5 MB).
+_COMPARTEN: "OrderedDict[tuple[int, int], bool]" = OrderedDict()
+TOPE_PARES = 10_000
+
+
+async def _superpuestas(db: AsyncSession, filas: list[dict]) -> dict[int, list[int]]:
+    """Las que se pisan, mirando los clientes en común solo de las candidatas (mismo sorteo y algún mes en común: casi
+    nunca hay, porque cada acción nueva a un grupo lleva su propio sorteo) y una sola vez por par: después, de memoria
+    (con 100 acciones, la lista sigue en unos 7 ms)."""
+    candidatas = superpuestas(filas)
+    if not candidatas:
+        return {}
+    pares = {(min(a, b), max(a, b)) for a, otras in candidatas.items() for b in otras}
+    faltan = sorted({i for par in pares if par not in _COMPARTEN for i in par})
+    if faltan:
+        listas = await _listas(db, faltan)
+        conjuntos: dict[int, set] = {}
+        for a, b in sorted(pares):
+            if (a, b) in _COMPARTEN or a not in listas or b not in listas:
+                continue
+            if a not in conjuntos:
+                conjuntos[a] = set(listas[a][0])
+            _COMPARTEN[(a, b)] = not conjuntos[a].isdisjoint(listas[b][0])
+        while len(_COMPARTEN) > TOPE_PARES:
+            _COMPARTEN.popitem(last=False)
+    return superpuestas(filas, lambda a, b: _COMPARTEN.get((min(a, b), max(a, b)), True))
+
+
 async def listar(db: AsyncSession, usuario_id: int | None = None, puede_cargar: bool = False) -> dict:
     """La sección «Acciones»: cada una con lo que se hizo, el grupo, cuántos recibieron y cuántos de control, el
     estado (esperando el mes, medida o anulada) y el resultado; y lo que rindieron todas juntas. Sin ningún id de
-    cliente, en dos consultas más la de los meses cargados."""
+    cliente, en dos consultas más la de los meses cargados (y, si dos se pisan, sus listas)."""
     if not await hay_tablas(db):
-        return {"preparando": True, "acciones": [], "rendimiento": {"todas": None, "por_tipo": {}, "medidas": 0},
-                "regla": ef.REGLA, "hay_para_medir": False}
+        return {"preparando": True, "acciones": [], "rendimiento": dict(RENDIMIENTO_VACIO), "regla": ef.REGLA,
+                "hay_para_medir": False}
     hoy = hoy_en_uruguay()
     filas = (await db.execute(_LISTA.limit(MAX_LISTA))).all()
     m = await marcas(db)
@@ -756,17 +1107,19 @@ async def listar(db: AsyncSession, usuario_id: int | None = None, puede_cargar: 
             "recibieron": recibieron, "control": control, "huella_lista": huella_lista,
             "creada_por": creador, "creada": _iso(creada), "editada": _iso(editada),
             "estado": estado,
-            "espera": espera_de(desde, hasta, cargados_, hoy) if estado == "esperando" else None,
+            "espera": espera_de(desde, hasta, cargados_, hoy, m.a_medias) if estado == "esperando" else None,
             "anulada": {"cuando": _iso(anulada), "motivo": motivo} if anulada is not None else None,
             "resultado": {**datos, "medida": _iso(medida)} if datos is not None else None,
             "puede_editar": estado == "esperando" and (propia or puede_cargar),
+            # Ya medida: se corrige registrándola de nuevo con la misma lista (/acciones/{id}/rehacer).
+            "puede_rehacer": estado == "medida" and (propia or puede_cargar),
             "puede_anular": estado != "anulada" and (propia or puede_cargar),
-            "_control_clave": control_clave, "_desde": desde, "_hasta": hasta,
+            "_control_clave": control_clave, "_despues": frozenset(ef.ventanas(desde, hasta).despues),
         })
-    pisadas = superpuestas(salida)
+    pisadas = await _superpuestas(db, salida)
     for a in salida:
         a["superpuesta"] = pisadas.get(a["id"], [])
-        for k in ("_control_clave", "_desde", "_hasta"):
+        for k in ("_control_clave", "_despues"):
             a.pop(k)
     return {"preparando": False, "acciones": salida, "rendimiento": rendimiento(salida), "regla": ef.REGLA,
             "hay_para_medir": any((a["espera"] or {}).get("lista") for a in salida),
@@ -782,16 +1135,21 @@ def _normal(texto: str) -> str:
     return " ".join(t.split())
 
 
+AVISO_SUPERPUESTA = ("Hubo otra acción al mismo grupo, con el mismo sorteo y algún mes de la medición en común: el "
+                     "resultado es el de las dos juntas.")
+
+
 def para_valentina(a: dict) -> dict:
-    """Una acción como la ve Valentina. Pura."""
+    """Una acción como la ve Valentina. Una anulada, sin su resultado (no cuenta). Pura."""
     salida = {k: a[k] for k in ("nombre", "que", "canal", "desde", "hasta", "estado", "recibieron", "control")}
     salida["grupo"] = a["grupo"]["nombre"]
     if a.get("espera"):
         salida["espera"] = a["espera"]["texto"]
     if a.get("anulada"):
         salida["anulada"] = a["anulada"].get("motivo")
+        return salida
     if a.get("superpuesta"):
-        salida["aviso"] = "Hubo otra acción al mismo grupo en fechas que se pisan: el resultado es el de las dos juntas."
+        salida["aviso"] = AVISO_SUPERPUESTA
     r = a.get("resultado")
     if r is None:
         return salida
@@ -814,8 +1172,9 @@ def para_valentina(a: dict) -> dict:
 
 
 async def resumen_para_valentina(db: AsyncSession, buscar: str | None = None) -> dict:
-    """Las acciones y sus resultados para Valentina (su herramienta en el chat y su cuenta de agente): hasta 10, las
-    que coinciden con `buscar` por nombre o grupo, solo totales."""
+    """Las acciones y sus resultados para Valentina (su herramienta en el chat y su cuenta de agente): hasta 10 de las
+    vigentes (las anuladas no ocupan lugar: solo se cuentan), primero las medidas y las más nuevas; con `buscar`, las
+    que coinciden por nombre o grupo. Solo totales."""
     datos = await listar(db)
     if datos["preparando"]:
         return {"preparando": True, "acciones": [], "nota": "La sección de acciones se está preparando."}
@@ -823,8 +1182,16 @@ async def resumen_para_valentina(db: AsyncSession, buscar: str | None = None) ->
     if buscar and buscar.strip():
         b = _normal(buscar)
         acciones = [a for a in acciones if b in _normal(a["nombre"]) or b in _normal(a["grupo"]["nombre"])]
-    return {"total": len(acciones), "acciones": [para_valentina(a) for a in acciones[:MAX_PARA_VALENTINA]],
-            "rendimiento": datos["rendimiento"], "regla": ef.REGLA}
+    vigentes = [a for a in acciones if a["estado"] != "anulada"]
+    orden = [a for a in vigentes if a["estado"] == "medida"] + [a for a in vigentes if a["estado"] != "medida"]
+    salida = {"total": len(vigentes), "medidas": sum(a["estado"] == "medida" for a in vigentes),
+              "anuladas": len(acciones) - len(vigentes),
+              "acciones": [para_valentina(a) for a in orden[:MAX_PARA_VALENTINA]],
+              "rendimiento": datos["rendimiento"], "regla": ef.REGLA}
+    if len(orden) > MAX_PARA_VALENTINA:
+        salida["nota"] = (f"Hay {len(orden)} acciones vigentes: van {MAX_PARA_VALENTINA}, primero las medidas y las "
+                          "más nuevas. Para otra, buscala por su nombre o su grupo.")
+    return salida
 
 
 # ---------------------------------------------------------------------------
@@ -856,6 +1223,18 @@ def _recordar(i: int, ids, marcas) -> tuple[array, array]:
     return lista
 
 
+async def _listas(db: AsyncSession, ids) -> dict[int, tuple[array, array]]:
+    """Las listas de esas acciones: las ya leídas, de memoria; las demás, de la base en una consulta (y quedan)."""
+    listas = {i: _LISTAS[i] for i in ids if i in _LISTAS}
+    for i in listas:
+        _LISTAS.move_to_end(i)
+    faltan = [i for i in ids if i not in listas]
+    if faltan:
+        for i, blob in (await db.execute(select(VipAccion.id, VipAccion.lista).where(VipAccion.id.in_(faltan)))).all():
+            listas[i] = _recordar(i, *leer_lista(blob))
+    return listas
+
+
 async def acciones_del_cliente(db: AsyncSession, id_cliente: int) -> list[dict]:
     """Las acciones (no anuladas) en las que estuvo un cliente y de qué lado. Las listas no cambian después de
     registrar, así que las ya leídas quedan en memoria (con tope)."""
@@ -867,13 +1246,7 @@ async def acciones_del_cliente(db: AsyncSession, id_cliente: int) -> list[dict]:
         .outerjoin(VipAccionResultado, VipAccionResultado.accion_id == VipAccion.id)
         .where(VipAccion.anulada_at.is_(None)).order_by(VipAccion.desde.desc(), VipAccion.id.desc()).limit(MAX_LISTA)
     )).all()
-    listas = {i: _LISTAS[i] for i, *_r in filas if i in _LISTAS}
-    for i in listas:
-        _LISTAS.move_to_end(i)
-    faltan = [f[0] for f in filas if f[0] not in listas]
-    if faltan:
-        for i, blob in (await db.execute(select(VipAccion.id, VipAccion.lista).where(VipAccion.id.in_(faltan)))).all():
-            listas[i] = _recordar(i, *leer_lista(blob))
+    listas = await _listas(db, [f[0] for f in filas])
     salida = []
     x = int(id_cliente)
     for i, nombre, canal, desde, hasta, medida in filas:
