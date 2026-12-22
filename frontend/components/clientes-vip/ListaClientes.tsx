@@ -17,7 +17,7 @@
 // Las herramientas (22/12/2026): la lista es la herramienta Clientes. La búsqueda, el orden, la página y las respuestas
 // viven en el proveedor (ProveedorVip): al ir a otra herramienta y volver se ve lo mismo sin pedir de nuevo, y
 // Valentina deja ahí lo que pidió. La ficha va en el marco común de las ventanas (components/ui/Ventana.tsx).
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, Search } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
@@ -46,6 +46,25 @@ const ORDENES = [
   { clave: "esperada", nombre: "Los que más van a comprar" },
   { clave: "cliente", nombre: "Número de cliente" },
 ];
+
+/** El número de cliente es un botón: con el teclado se abre la ficha y, al cerrarla, el foco vuelve acá (la fila sola no
+ *  recibía el foco: con Escape quedaba en el body, prueba del 22/12/2026). */
+function NumeroDeCliente({ id, onAbrir }: { id: number; onAbrir: (id: number) => void }) {
+  const { t } = useTranslation();
+  return (
+    <button type="button" data-ficha onClick={(e) => { e.stopPropagation(); onAbrir(id); }}
+            aria-label={t("clientesVip.herramientas.clientes.abrirFicha", { id })}
+            className="-mx-1 rounded px-1 text-left font-medium tabular-nums underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2a78d6] dark:focus-visible:ring-[#5ea2ee]">
+      {id}
+    </button>
+  );
+}
+
+/** Tocar la fila abre la ficha como si se tocara su número: el foco pasa a ese botón y vuelve ahí al cerrar. */
+function abrirDesdeLaFila(e: MouseEvent<HTMLTableRowElement>, id: number, onAbrir: (id: number) => void) {
+  e.currentTarget.querySelector<HTMLButtonElement>("button[data-ficha]")?.focus({ preventScroll: true });
+  onAbrir(id);
+}
 
 function Riesgo({ v }: { v: number }) {
   const color = v >= 70 ? "bg-red-600" : v >= 40 ? "bg-amber-500" : "bg-slate-300 dark:bg-slate-600";
@@ -105,7 +124,8 @@ export default function ListaClientes({ filtro, onSacarFiltro, mes = null, onAbr
     if (guardada && !guardada.error) return;
     let vigente = true;
     const conFiltro = !esVacio(filtro);
-    clientesVipApi.clientes({ q: buscar || undefined, orden, mes: mes ?? undefined, pagina }, conFiltro ? filtro : null)
+    // Un instante después, como en el proveedor: si el filtro cambia otra vez en el mismo paso, el del medio no sale.
+    const pedir = setTimeout(() => clientesVipApi.clientes({ q: buscar || undefined, orden, mes: mes ?? undefined, pagina }, conFiltro ? filtro : null)
       .then(({ data }) => {
         // Un servidor de antes no conoce el filtro y manda a todos: no se muestran como si fueran del grupo.
         if (conFiltro && !data.filtro) {
@@ -114,13 +134,14 @@ export default function ListaClientes({ filtro, onSacarFiltro, mes = null, onAbr
         }
         guardarPagina(pedido, { datos: data, error: null });
       })
-      .catch((e) => { if (vigente) guardarPagina(pedido, { datos: null, error: extractErrorDetail(e, "No se pudo traer la lista de clientes.") }); });
-    return () => { vigente = false; };
+      .catch((e) => { if (vigente) guardarPagina(pedido, { datos: null, error: extractErrorDetail(e, "No se pudo traer la lista de clientes.") }); }), 0);
+    return () => { vigente = false; clearTimeout(pedir); };
     // El filtro entra por su clave (va en `pedido`); lo guardado se mira al abrir y al cambiar el pedido.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pedido]);
 
   const paginas = datos ? Math.max(1, Math.ceil(datos.total / datos.por_pagina)) : 1;
+  const abrir = (e: MouseEvent<HTMLTableRowElement>, id: number) => abrirDesdeLaFila(e, id, onAbrir);
   const info = !cargando ? datos?.filtro ?? null : null;
   // Solo el estado (tocar un estado en Microsegmentos): qué quiere decir, como antes con el segmento.
   const queEs = filtro.estado && Object.entries(filtro).every(([k, v]) => k === "estado" || v === null)
@@ -190,9 +211,9 @@ export default function ListaClientes({ filtro, onSacarFiltro, mes = null, onAbr
           </thead>
           <tbody className={`divide-y divide-slate-100 dark:divide-slate-800 ${cargando ? "opacity-60" : ""}`}>
             {datos?.filas.map((c) => c.mes ? (
-              <tr key={c.id_cliente} onClick={() => onAbrir(c.id_cliente)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50">
+              <tr key={c.id_cliente} onClick={(e) => abrir(e, c.id_cliente)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50">
                 <td className="py-2 pr-3 tabular-nums font-medium text-slate-800 dark:text-slate-200">
-                  {c.id_cliente}
+                  <NumeroDeCliente id={c.id_cliente} onAbrir={onAbrir} />
                   <span className="block whitespace-nowrap text-[11px] font-normal text-slate-500 sm:hidden"><QuintilYCanal p={c.perfil} /></span>
                 </td>
                 <td className="py-2 pr-3 whitespace-nowrap text-slate-600 dark:text-slate-300">{c.segmento ? <><PuntoSegmento s={c.segmento} /> {c.segmento}</> : "—"}</td>
@@ -206,9 +227,9 @@ export default function ListaClientes({ filtro, onSacarFiltro, mes = null, onAbr
                 <td className="py-2 text-slate-500 hidden lg:table-cell">{c.mes.sucursal ?? c.sucursal ?? "—"}</td>
               </tr>
             ) : (
-              <tr key={c.id_cliente} onClick={() => onAbrir(c.id_cliente)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50">
+              <tr key={c.id_cliente} onClick={(e) => abrir(e, c.id_cliente)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50">
                 <td className="py-2 pr-3 tabular-nums font-medium text-slate-800 dark:text-slate-200">
-                  {c.id_cliente}
+                  <NumeroDeCliente id={c.id_cliente} onAbrir={onAbrir} />
                   <span className="block whitespace-nowrap text-[11px] font-normal text-slate-500 sm:hidden"><QuintilYCanal p={c.perfil} /></span>
                 </td>
                 <td className="py-2 pr-3 whitespace-nowrap text-slate-600 dark:text-slate-300"><PuntoSegmento s={c.segmento} /> {c.segmento}</td>

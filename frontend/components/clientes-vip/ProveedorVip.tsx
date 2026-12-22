@@ -11,7 +11,18 @@
 //  - el periodo de un mes viejo, recién al abrir «Dónde compran» (antes se pedía siempre que había un mes elegido);
 //  - «Comparar» y la lista de clientes guardan sus respuestas por la clave del pedido (hasta 20).
 // Ver lib/clientes-vip/herramientas.ts (lo puro y probado) y la página de cada herramienta.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+//
+// Lo que encontraron la prueba y la revisión (22/12/2026):
+//  - «atrás» (el gesto de Android) cierra la ventana que está abierta (el filtro, la ficha, registrar, el Excel, la
+//    carga y el menú de herramientas), como ya cerraba «Comparar»: cada una suma un paso al historial con su marca
+//    (useVentanasEnElHistorial; lo puro, en lib/ventana.ts). Con una ventana abierta, ir a otra herramienta reemplaza
+//    ese paso (si no, «atrás» después caía en un paso muerto);
+//  - «Comparar Ecommerce contra Salón», adentro de la ventana, ya no cambia el filtro del informe: A cambia solo en la
+//    comparación. Y cierre como se cierre (la X, Escape o «atrás»), el informe queda igual y el grupo B elegido queda
+//    para la próxima vez;
+//  - mientras el perfil del mes se arma (409), el informe y el perfil se vuelven a pedir solos cada 20 segundos;
+//  - después de una carga, la etapa 2 espera el tablero nuevo (antes pedía primero la del mes anterior).
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
@@ -28,8 +39,12 @@ import {
 import { numero } from "@/lib/clientes-vip/tipos";
 import type { AccionesVip } from "@/lib/clientes-vip/acciones";
 import {
-  USAN_LA_EXPLICACION, comparaAbierto, conComparar, guardarRespuesta, herramientaDeLaRuta, linkA, type Herramienta,
+  ESPERA_DEL_PERFIL_MS, USAN_LA_EXPLICACION, busquedaAlAbrirComparar, comparaAbierto, conComparar, faltaElInforme,
+  guardarRespuesta, hayQueVolverAPedir, herramientaDeLaRuta, linkA, mesDeLaExplicacion, type FaltaElInforme, type Herramienta,
 } from "@/lib/clientes-vip/herramientas";
+import {
+  alVolverAtras, conVentana, direccionParaVolver, hayQueVolverAlCerrar, soloLaMarca, ventanasDelHistorial,
+} from "@/lib/ventana";
 import type { GrupoParaRegistrar } from "./RegistrarAccion";
 import { useExplicacion, type VistaDeLaExplicacion } from "./Explicacion";
 
@@ -62,6 +77,11 @@ export type Vip = {
   filtroB: Filtro
   bElegido: boolean
   comparar: boolean
+  /** El grupo A de «Comparar»: el filtro del informe o, si se tocó «Ecommerce contra Salón», ese (solo ahí). */
+  aComparar: Filtro
+  aEsDeLaComparacion: boolean
+  compararCanales: () => void
+  volverAlFiltroEnComparar: () => void
   ignorados: string[]
   setMes: (m: string | null) => void
   setFiltro: (f: Filtro) => void
@@ -81,6 +101,10 @@ export type Vip = {
   errorGestion: string | null
   errorDelFiltroGestion: boolean
   valorQueNoExiste: boolean
+  /** Qué dice una parte que sale del informe cuando el informe no está. */
+  falta: FaltaElInforme
+  /** El perfil del mes se está armando (409): el informe se vuelve a pedir solo. */
+  reintentaSolo: boolean
   /** El informe del grupo, si es el del filtro de ahora. */
   gDelFiltro: Gestion | null
   perfil: Perfil | null
@@ -126,6 +150,18 @@ export type Vip = {
   setBajandoExcel: (si: boolean) => void
   hojaDelFiltro: boolean
   setHojaDelFiltro: (si: boolean) => void
+  /** El menú de las herramientas (en el celular). */
+  hojaHerramientas: boolean
+  setHojaHerramientas: (si: boolean) => void
+  /** Si la carga, el Excel o registrar están trabajando (no se cierran con «atrás»). */
+  cargaOcupada: boolean
+  setCargaOcupada: (si: boolean) => void
+  excelOcupado: boolean
+  setExcelOcupado: (si: boolean) => void
+  registroOcupado: boolean
+  setRegistroOcupado: (si: boolean) => void
+  /** Cuántas veces se intentó cerrar con «atrás» cada ventana mientras trabajaba (la ventana avisa). */
+  intentos: Readonly<Record<string, number>>
   /** Valentina dejó un filtro (y una búsqueda y un orden): a Clientes, en un solo paso. */
   deValentina: (f: FiltroDeValentina) => void
 };
@@ -138,6 +174,19 @@ let ultimoPopstate = 0;
 if (typeof window !== "undefined") window.addEventListener("popstate", () => { ultimoPopstate = Date.now(); });
 export function porElHistorial(): boolean {
   return Date.now() - ultimoPopstate < 700;
+}
+
+/** Lleva a la vista la parte `id` de la herramienta, justo debajo de la barra de las herramientas (que queda fija
+ *  arriba: con scrollIntoView quedaba tapada). El que hace scroll es <main>. */
+export function llevarA(id: string, suave = true) {
+  const el = document.getElementById(id);
+  const main = document.querySelector("main");
+  if (!el || !main) return;
+  const barra = document.querySelector<HTMLElement>("[data-vip-barra]");
+  const alto = barra ? barra.getBoundingClientRect().height : 0;
+  const y = el.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - alto - 12;
+  const quieto = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  main.scrollTo({ top: Math.max(0, y), behavior: suave && !quieto ? "smooth" : "auto" });
 }
 
 /** Lleva a la vista la parte que pide el link (#como-nos-fue, #detalle-informe) cuando la herramienta ya la dibujó
@@ -154,7 +203,7 @@ export function useAncla(listo: boolean) {
     if (!el) return;
     hecho.current = true;
     if (el.tagName === "DETAILS") abrir(id);
-    else setTimeout(() => el.scrollIntoView({ block: "start" }), 80);
+    else setTimeout(() => llevarA(id, false), 80);
   });
 }
 
@@ -165,6 +214,80 @@ export function useVip(): Vip {
 }
 
 const LISTA_INICIAL: EstadoDeLaLista = { buscar: "", orden: "riesgo", pag: { filtros: "", n: 1 } };
+
+type NombreDeVentana = "ficha" | "registrar" | "cargar" | "excel" | "filtro" | "herramientas";
+
+/** «Atrás» cierra la ventana abierta (lo puro en lib/ventana.ts). Al abrir una, un paso más en el historial, con la
+ *  misma dirección y su marca; «atrás» lo saca y la ventana se cierra (si está trabajando, se queda y avisa). Si se
+ *  cierra con la X, Escape o «Listo», se vuelve ese paso. Si adentro cambió el filtro (la hoja del filtro), al volver se
+ *  deja la dirección con el filtro nuevo: si no, «atrás» lo deshacía. */
+function useVentanasEnElHistorial(x: {
+  abiertas: Record<NombreDeVentana, boolean>; cerrar: Record<NombreDeVentana, () => void>
+  trabajando: ReadonlySet<string>; url: string; avisar: (n: NombreDeVentana) => void
+}) {
+  const antes = useRef<Partial<Record<NombreDeVentana, boolean>>>({});
+  const porAtras = useRef(new Set<string>());
+  const volviendo = useRef(false);
+  const ultimo = useRef(x);
+  // La dirección mientras el paso de arriba es el de una ventana. Al volver, Next ya redibujó con la de antes cuando
+  // llega el popstate: la de la ventana hay que tenerla guardada de antes.
+  const urlDeLaVentana = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    ultimo.current = x;
+    if (ventanasDelHistorial(window.history.state).length) urlDeLaVentana.current = x.url;
+  });
+  const nombres = Object.keys(x.abiertas) as NombreDeVentana[];
+  const clave = nombres.map((n) => (x.abiertas[n] ? "1" : "0")).join("");
+  useEffect(() => {
+    const abiertas = ultimo.current.abiertas;
+    for (const n of Object.keys(abiertas) as NombreDeVentana[]) {
+      const era = !!antes.current[n];
+      if (abiertas[n] && !era) {
+        // Con el estado de ahora (lo de Next incluido): la dirección no cambia y Next no tiene nada que hacer.
+        window.history.pushState(conVentana(window.history.state, n), "", window.location.href);
+        urlDeLaVentana.current = window.location.pathname + window.location.search;
+      } else if (!abiertas[n] && era) {
+        if (porAtras.current.delete(n)) continue;
+        if (hayQueVolverAlCerrar(window.history.state, n)) {
+          volviendo.current = true;
+          window.history.back();
+        }
+      }
+    }
+    antes.current = { ...abiertas };
+  }, [clave]);
+  useEffect(() => {
+    const alVolver = () => {
+      const u = ultimo.current;
+      const abiertas = (Object.keys(u.abiertas) as NombreDeVentana[]).filter((n) => u.abiertas[n]);
+      const { cerrar, avisar } = alVolverAtras(abiertas, window.history.state, u.trabajando);
+      for (const n of cerrar) { porAtras.current.add(n); u.cerrar[n as NombreDeVentana](); }
+      for (const n of avisar) u.avisar(n as NombreDeVentana);
+      if (volviendo.current || cerrar.length || avisar.length) {
+        volviendo.current = false;
+        const deLaVentana = urlDeLaVentana.current;
+        urlDeLaVentana.current = null;
+        const volver = deLaVentana ? direccionParaVolver(deLaVentana, window.location.pathname + window.location.search) : null;
+        if (volver) window.history.replaceState(soloLaMarca(window.history.state), "", volver);
+      }
+    };
+    // En la fase de captura: corre antes que el de Next, así Next ya lee la dirección con el filtro nuevo y no se dibuja
+    // (ni se pide) el informe con el filtro de antes por un momento.
+    window.addEventListener("popstate", alVolver, { capture: true });
+    return () => window.removeEventListener("popstate", alVolver, { capture: true });
+  }, []);
+}
+
+/** Sube cada 20 segundos mientras `si`: para volver a pedir lo que espera que el perfil del mes termine de armarse. */
+function useVolverAPedir(si: boolean): number {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!si) return;
+    const t = setTimeout(() => setN((x) => x + 1), ESPERA_DEL_PERFIL_MS);
+    return () => clearTimeout(t);
+  }, [si, n]);
+  return n;
+}
 
 export default function ProveedorVip({ children }: { children: ReactNode }) {
   const { t: t0, i18n } = useTranslation();
@@ -192,8 +315,9 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   // navegador, que Next sincroniza con useSearchParams. Con router.replace/push, después de abrir un link que ya traía
   // la búsqueda (?canal=ecommerce), Next dejaba la URL como estaba y el filtro no cambiaba (pasaba también en la
   // página de antes; lo encontró la prueba en la plataforma del 22/12/2026).
+  // Con una ventana abierta, su marca queda (soloLaMarca; sin ventanas, null, como antes).
   const reemplazar = useCallback((busqueda: string) => {
-    window.history.replaceState(null, "", busqueda ? `${pathname}?${busqueda}` : pathname);
+    window.history.replaceState(soloLaMarca(window.history.state), "", busqueda ? `${pathname}?${busqueda}` : pathname);
   }, [pathname]);
   // Cambiar el mes o el filtro: reemplaza la búsqueda, como antes (no llena el historial).
   const irA = useCallback((cambios: { mes?: string | null; a?: Filtro; b?: Filtro | null }) => {
@@ -201,11 +325,19 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   }, [reemplazar]);
   // Cambiar de herramienta es un paso del historial. A otra ruta, con el router; a la misma (Valentina estando en
   // Clientes), con la historia del navegador (por lo de arriba).
+  // Desde una ventana abierta (registrar → «Ver en Acciones»), el paso de la ventana se reemplaza: si no, quedaba un
+  // paso muerto en el historial y «atrás» no hacía nada la primera vez.
   const irAHerramienta = useCallback((h: Herramienta, x: { cambios?: { mes?: string | null; a?: Filtro }; ancla?: string | null } = {}) => {
     const destino = linkA(h, nuevaBusqueda(window.location.search, x.cambios ?? {}), x.ancla);
-    if (destino.split(/[?#]/)[0] !== window.location.pathname) { router.push(destino, { scroll: false }); return; }
-    window.history.pushState(null, "", destino);
-    if (x.ancla) setTimeout(() => document.getElementById(x.ancla!)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+    const desdeUnaVentana = ventanasDelHistorial(window.history.state).length > 0;
+    if (destino.split(/[?#]/)[0] !== window.location.pathname) {
+      if (desdeUnaVentana) router.replace(destino, { scroll: false });
+      else router.push(destino, { scroll: false });
+      return;
+    }
+    if (desdeUnaVentana) window.history.replaceState(null, "", destino);
+    else window.history.pushState(null, "", destino);
+    if (x.ancla) setTimeout(() => llevarA(x.ancla!), 80);
   }, [router]);
 
   // Lo que el link trae y no existe (quintil=9, canal=telefono): se saca del link y se dice en la fila del filtro.
@@ -217,73 +349,93 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!textoIgnorados) return;
     const busqueda = nuevaBusqueda(window.location.search, {});
-    window.history.replaceState(null, "", busqueda ? `${pathname}?${busqueda}` : pathname);
+    window.history.replaceState(soloLaMarca(window.history.state), "", busqueda ? `${pathname}?${busqueda}` : pathname);
   }, [textoIgnorados, pathname]);
   const setMes = useCallback((m: string | null) => irA({ mes: m }), [irA]);
   const setFiltro = useCallback((f: Filtro) => { setIgnorados([]); irA({ a: f }); }, [irA]);
   const sacarFiltro = useCallback(() => setFiltro(SIN_FILTRO), [setFiltro]);
-  const cambiarB = useCallback((f: Filtro) => irA({ b: f }), [irA]);
-  const volverB = useCallback(() => irA({ b: null }), [irA]);
+  // El grupo B elegido queda para la próxima vez que se abra «Comparar», se cierre como se cierre.
+  const bRecordado = useRef<Filtro | null>(null);
+  const cambiarB = useCallback((f: Filtro) => { bRecordado.current = f; irA({ b: f }); }, [irA]);
+  const volverB = useCallback(() => { bRecordado.current = null; irA({ b: null }); }, [irA]);
 
   // «Comparar» en la URL: abrirla es un paso del historial («atrás» la cierra y el link se comparte abierto). Al
-  // cerrarla, si la abrimos nosotros, se vuelve atrás (y el grupo B elegido adentro queda en el link); si llegó por un
+  // cerrarla con la X o Escape, si la abrimos nosotros, se vuelve ese paso, igual que con «atrás» (antes la X volvía a
+  // poner en el link lo de adentro y «atrás» no: el informe quedaba distinto según cómo se cerrara); si llegó por un
   // link, se saca con replace.
   const laAbrimos = useRef(false);
-  const despuesDeVolver = useRef<string | null>(null);
   const abrirComparar = useCallback(() => {
     if (comparaAbierto(new URLSearchParams(window.location.search))) return;
     laAbrimos.current = true;
-    window.history.pushState(null, "", `${pathname}?${conComparar(window.location.search, true)}`);
+    window.history.pushState(null, "", `${pathname}?${busquedaAlAbrirComparar(window.location.search, bRecordado.current)}`);
   }, [pathname]);
   const cerrarComparar = useCallback(() => {
-    const sin = conComparar(window.location.search, false);
     if (laAbrimos.current) {
       laAbrimos.current = false;
-      despuesDeVolver.current = sin;
       window.history.back();
     } else {
-      reemplazar(sin);
+      reemplazar(conComparar(window.location.search, false));
     }
   }, [reemplazar]);
-  const busquedaDeAhora = params.toString();
-  useEffect(() => {
-    if (comparar) return;
-    laAbrimos.current = false;
-    const pendiente = despuesDeVolver.current;
-    despuesDeVolver.current = null;
-    // El grupo B que se eligió adentro de la ventana (el paso de antes de abrirla no lo tenía).
-    if (pendiente !== null && pendiente !== busquedaDeAhora) reemplazar(pendiente);
-  }, [comparar, busquedaDeAhora, reemplazar]);
+  useEffect(() => { if (!comparar) laAbrimos.current = false; }, [comparar]);
+  // «Comparar Ecommerce contra Salón» cambia A solo en la comparación (el filtro del informe no se toca); al cerrar la
+  // ventana, A vuelve a ser el filtro.
+  const [aDeLaComparacion, setADeLaComparacion] = useState<Filtro | null>(null);
+  if (!comparar && aDeLaComparacion) setADeLaComparacion(null);
+  const compararCanales = useCallback(() => {
+    setADeLaComparacion({ ...SIN_FILTRO, canal: "ecommerce" });
+    bRecordado.current = null;
+    irA({ b: null });
+  }, [irA]);
+  const volverAlFiltroEnComparar = useCallback(() => setADeLaComparacion(null), []);
 
   // ── Lo que se pide al entrar, como antes: el tablero, el informe del mes, el perfil y las acciones ──────────────
   const [tablero, setTablero] = useState<Tablero | null>(null);
   const [errorTablero, setErrorTablero] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
-  const [ok, setOk] = useState<{ clave: string; g: Gestion } | null>(null);
+  const [ok, setOk] = useState<{ clave: string; g: Gestion; version: number } | null>(null);
   const [fallo, setFallo] = useState<{ clave: string; texto: string; sinDatos: boolean; delFiltro: boolean; status: number | null } | null>(null);
   const [acciones, setAcciones] = useState<{ datos: AccionesVip | null; error: string | null }>({ datos: null, error: null });
   const [versionAcciones, setVersionAcciones] = useState(0);
   const recargarAcciones = useCallback(() => setVersionAcciones((v) => v + 1), []);
   const [perfil, setPerfil] = useState<Perfil | null>(null);
   const hayCanalDelMes = perfil?.hayCanal ?? true;
+  const aComparar = aDeLaComparacion ?? filtro;
   const filtroB = useMemo(
-    () => (textoB !== null ? leerFiltro(new URLSearchParams(textoB)) : grupoBPorDefecto(filtro, hayCanalDelMes)),
-    [textoB, filtro, hayCanalDelMes]);
+    () => (textoB !== null ? leerFiltro(new URLSearchParams(textoB)) : grupoBPorDefecto(aComparar, hayCanalDelMes)),
+    [textoB, aComparar, hayCanalDelMes]);
 
+  // Después de una carga, el tablero de antes dice el mes anterior hasta que llega el nuevo (`tableroAlDia`).
+  const [tableroAlDia, setTableroAlDia] = useState(true);
   const traer = useCallback(() => {
     clientesVipApi.tablero()
       .then(({ data }) => { setTablero(data); setErrorTablero(null); })
-      .catch((e) => setErrorTablero(extractErrorDetail(e, "No se pudo traer el tablero.")));
+      .catch((e) => setErrorTablero(extractErrorDetail(e, "No se pudo traer el tablero.")))
+      .finally(() => setTableroAlDia(true));
   }, []);
-  const despuesDeCargar = useCallback(() => { traer(); setVersion((v) => v + 1); }, [traer]);
+  const despuesDeCargar = useCallback(() => { setTableroAlDia(false); traer(); setVersion((v) => v + 1); }, [traer]);
   useEffect(() => { if (ve) traer(); }, [ve, traer]);
 
+  // Mientras el perfil del mes se arma (409), el informe con filtro y el perfil se vuelven a pedir solos.
+  const pedidoPerfil = `${mes ?? ""}|${version}|${claveA}`;
+  const falloAlDia = fallo && fallo.clave === claveDelInforme(mes, version, claveA) ? fallo : null;
+  const perfilAlDia = perfil && perfil.pedido === pedidoPerfil ? perfil : null;
+  const vueltaDelInforme = useVolverAPedir(ve && hayQueVolverAPedir(falloAlDia, false));
+  const vueltaDelPerfil = useVolverAPedir(ve && hayQueVolverAPedir(null, !!perfilAlDia?.espera));
+
+  // Cada pedido sale un instante después (setTimeout 0): si en el mismo paso la dirección cambia otra vez, el del medio
+  // no sale. Pasa al cerrar con «atrás» la hoja del filtro después de cambiarlo: Next dibuja un momento la dirección de
+  // antes y, sin esto, se pedían el informe, el perfil y la etapa 2 con el filtro viejo (8 pedidos de más).
+  // Lo último que llegó, para no volver a pedir lo mismo (el informe y el perfil de este mismo pedido ya están).
+  const yaLlego = useRef({ ok, fallo, perfil });
+  useLayoutEffect(() => { yaLlego.current = { ok, fallo, perfil }; });
   useEffect(() => {
     if (!ve) return;
     let vigente = true;
     const pedido = claveDelInforme(mes, version, claveA);
+    if (yaLlego.current.ok?.clave === pedido && yaLlego.current.fallo?.clave !== pedido) return;
     const conFiltro = !esVacio(filtro);
-    clientesVipApi.gestion(mes, conFiltro ? filtro : null)
+    const pedir = setTimeout(() => clientesVipApi.gestion(mes, conFiltro ? filtro : null)
       .then(({ data }) => {
         if (!vigente) return;
         // Un servidor de antes contesta sin filtrar: no se muestra como si fuera del grupo.
@@ -291,7 +443,7 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
           setFallo({ clave: pedido, texto: t("clientesVip.filtro.servidorViejo"), sinDatos: false, delFiltro: true, status: null });
           return;
         }
-        setOk({ clave: pedido, g: data });
+        setOk({ clave: pedido, g: data, version });
         setFallo(null);
       })
       .catch((e) => {
@@ -300,21 +452,22 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
         const sinDatos = !mes && !conFiltro && status === 404;
         setFallo({ clave: pedido, texto: extractErrorDetail(e, "No se pudo armar el informe del mes."), sinDatos,
                    delFiltro: conFiltro && (status === 400 || status === 409), status: status ?? null });
-      });
-    return () => { vigente = false; };
+      }), 0);
+    return () => { vigente = false; clearTimeout(pedir); };
     // `t` cambia con el idioma; el texto del servidor viejo se arma en el momento.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ve, mes, version, claveA, filtro]);
+  }, [ve, mes, version, claveA, filtro, vueltaDelInforme]);
 
   // El perfil del mes (y del filtro). Si el filtro tiene un valor que ese mes no existe (400), las sucursales para
   // elegir otra salen del perfil sin filtro.
-  const pedidoPerfil = `${mes ?? ""}|${version}|${claveA}`;
   useEffect(() => {
     if (!ve) return;
     let vigente = true;
     const pedido = pedidoPerfil;
+    const llego = yaLlego.current.perfil;
+    if (llego?.pedido === pedido && !llego.error) return;
     const conFiltro = !esVacio(filtro);
-    clientesVipApi.perfil(mes, conFiltro ? filtro : null)
+    const pedir = setTimeout(() => clientesVipApi.perfil(mes, conFiltro ? filtro : null)
       .then(({ data }) => {
         if (vigente) setPerfil({ pedido, datos: data, sucursales: data.sucursales, hayCanal: data.hay_canal, error: null, espera: false });
       })
@@ -332,11 +485,11 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
           setPerfil({ pedido, datos: null, sucursales: sin?.sucursales ?? null, hayCanal: sin?.hay_canal ?? true,
                       error, espera: status === 409 });
         }
-      });
-    return () => { vigente = false; };
+      }), 0);
+    return () => { vigente = false; clearTimeout(pedir); };
     // El filtro entra por su clave (va en `pedidoPerfil`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ve, pedidoPerfil]);
+  }, [ve, pedidoPerfil, vueltaDelPerfil]);
 
   // Las acciones (etapa 4): se piden al entrar (la entrada dice cuántas esperan) y con cada carga o cambio.
   useEffect(() => {
@@ -364,7 +517,7 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   }, []);
   const abrir = useCallback((id: string) => {
     setAbiertos((antes) => (antes.has(id) ? antes : new Set(antes).add(id)));
-    setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+    setTimeout(() => llevarA(id), 80);
   }, []);
 
   // El periodo de un mes viejo («Dónde compran»): recién cuando se abre ese desplegable (con filtro no se muestra).
@@ -381,7 +534,10 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
 
   // ── La etapa 2: recién cuando se abre una herramienta que la usa; después queda ────────────────────────────
   const usaExp = !!herramienta && USAN_LA_EXPLICACION.has(herramienta);
-  const exp = useExplicacion(ve ? (mes ?? tablero?.ultimo_mes ?? ok?.g.ultimo_mes ?? null) : null, version, hay ? filtro : null, usaExp);
+  const mesExp = mesDeLaExplicacion({
+    mes, tablero: tablero?.ultimo_mes ?? null, tableroAlDia, informe: ok?.g.ultimo_mes ?? null, informeAlDia: ok?.version === version,
+  });
+  const exp = useExplicacion(ve ? mesExp : null, version, hay ? filtro : null, usaExp);
 
   // ── Lo guardado de «Comparar» y de la lista de clientes ────────────────────────────────────────────────────
   const [comparaciones, setComparaciones] = useState<ReadonlyMap<string, RespuestaDeComparar>>(() => new Map());
@@ -401,8 +557,13 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   const [cargando, setCargando] = useState(false);
   const [bajandoExcel, setBajandoExcel] = useState(false);
   const [hojaDelFiltro, setHojaDelFiltro] = useState(false);
-  // La ficha, registrar y el Excel se cierran si cambia la herramienta («atrás»); la carga no (sigue subiendo). Se mira
-  // al dibujar (el patrón de React para lo que sale de la URL).
+  const [hojaHerramientas, setHojaHerramientas] = useState(false);
+  const [cargaOcupada, setCargaOcupada] = useState(false);
+  const [excelOcupado, setExcelOcupado] = useState(false);
+  const [registroOcupado, setRegistroOcupado] = useState(false);
+  const [intentos, setIntentos] = useState<Readonly<Record<string, number>>>({});
+  // La ficha, registrar, el Excel y las hojas se cierran si cambia la herramienta; la carga no (sigue subiendo). Se
+  // mira al dibujar (el patrón de React para lo que sale de la URL).
   const [rutaDeLasVentanas, setRutaDeLasVentanas] = useState(pathname);
   if (rutaDeLasVentanas !== pathname) {
     setRutaDeLasVentanas(pathname);
@@ -410,7 +571,22 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
     setRegistrando(null);
     setBajandoExcel(false);
     setHojaDelFiltro(false);
+    setHojaHerramientas(false);
   }
+  const busquedaDeAhora = params.toString();
+  useVentanasEnElHistorial({
+    abiertas: {
+      ficha: ficha !== null, registrar: !!registrando, cargar: cargando, excel: bajandoExcel, filtro: hojaDelFiltro,
+      herramientas: hojaHerramientas,
+    },
+    cerrar: {
+      ficha: () => setFicha(null), registrar: () => setRegistrando(null), cargar: () => setCargando(false),
+      excel: () => setBajandoExcel(false), filtro: () => setHojaDelFiltro(false), herramientas: () => setHojaHerramientas(false),
+    },
+    trabajando: new Set([...(cargaOcupada ? ["cargar"] : []), ...(excelOcupado ? ["excel"] : []), ...(registroOcupado ? ["registrar"] : [])]),
+    url: busquedaDeAhora ? `${pathname}?${busquedaDeAhora}` : pathname,
+    avisar: (n) => setIntentos((x) => ({ ...x, [n]: (x[n] ?? 0) + 1 })),
+  });
 
   const deValentina = useCallback((f: FiltroDeValentina) => {
     setListaEstado((antes) => ({ ...antes, buscar: f.buscar, orden: f.orden }));
@@ -423,6 +599,8 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
     informeAMostrar(claveDelInforme(mes, version, claveA), ok, fallo, tablero ? tablero.ultimo_mes : undefined);
   const errorDelFiltroGestion = !!errorGestion && !!fallo?.delFiltro;
   const valorQueNoExiste = errorDelFiltroGestion && fallo?.status === 400;
+  const falta = faltaElInforme({ error: !!errorGestion, delFiltro: errorDelFiltroGestion, status: falloAlDia?.status ?? null });
+  const reintentaSolo = hayQueVolverAPedir(falloAlDia, false);
   const ultimoMes = tablero?.ultimo_mes ?? g?.ultimo_mes ?? null;
   const reintentar = useCallback(() => {
     if (!tablero) {
@@ -434,7 +612,6 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   const informe = tablero?.informe ?? null;
   const prediccion = useMemo(() => ({ suya: tablero?.prediccion_valentina ?? null, rapida: tablero?.prediccion ?? null }), [tablero]);
   const gDelFiltro = g && viendo && g.filtro ? g : null;
-  const perfilAlDia = perfil && perfil.pedido === pedidoPerfil ? perfil : null;
   const infoDelGrupo = gDelFiltro?.filtro ?? perfilAlDia?.datos?.filtro ?? null;
   const sobre = hay
     ? (infoDelGrupo ? sobreEn(t, idioma, infoDelGrupo, true)
@@ -456,15 +633,17 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
 
   const valor: Vip = {
     user, ve, carga, t, idioma,
-    herramienta, mes, filtro, claveA, hay, filtroB, bElegido, comparar, ignorados,
+    herramienta, mes, filtro, claveA, hay, filtroB, bElegido, comparar, aComparar, aEsDeLaComparacion: !!aDeLaComparacion,
+    compararCanales, volverAlFiltroEnComparar, ignorados,
     setMes, setFiltro, sacarFiltro, cambiarB, volverB, irAHerramienta, abrirComparar, cerrarComparar,
-    tablero, errorTablero, g, viendo, errorGestion, errorDelFiltroGestion, valorQueNoExiste, gDelFiltro,
+    tablero, errorTablero, g, viendo, errorGestion, errorDelFiltroGestion, valorQueNoExiste, falta, reintentaSolo, gDelFiltro,
     perfil, perfilAlDia, acciones, exp, delMes, version, reintentar, despuesDeCargar, recargarAcciones,
     ultimoMes, informe, prediccion, infoDelGrupo, sobre, aviso, sucursalesDelMes, textoDelFiltroActual, soloEstado,
     elegirEstado, abiertos, cambiarAbierto, abrir,
     comparaciones, guardarComparacion, lista, setLista, paginas, guardarPagina,
     ficha, setFicha, registrando, setRegistrando, cargando, setCargando, bajandoExcel, setBajandoExcel,
-    hojaDelFiltro, setHojaDelFiltro, deValentina,
+    hojaDelFiltro, setHojaDelFiltro, hojaHerramientas, setHojaHerramientas, cargaOcupada, setCargaOcupada,
+    excelOcupado, setExcelOcupado, registroOcupado, setRegistroOcupado, intentos, deValentina,
   };
   return <ContextoVip.Provider value={valor}>{children}</ContextoVip.Provider>;
 }

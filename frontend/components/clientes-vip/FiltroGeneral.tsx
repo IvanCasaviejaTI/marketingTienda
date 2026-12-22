@@ -32,7 +32,7 @@ const SIN_ELEGIR = "border-slate-200 text-slate-600 dark:border-slate-700 dark:t
 
 export default function FiltroGeneral({
   filtro, onCambio, sucursales, hayCanal = true, sobre, aviso = null, cargando = false, etiqueta, conLink = true,
-  onLimpiar, textoLimpiar, id = "filtro-general", ignorados = [], onComparar, sinCaja = false,
+  onLimpiar, textoLimpiar, id = "filtro-general", ignorados = [], onComparar, sinCaja = false, sinTitulo = false,
 }: {
   filtro: Filtro
   onCambio: (f: Filtro) => void
@@ -58,6 +58,8 @@ export default function FiltroGeneral({
   onComparar?: () => void
   /** Adentro de una ventana: sin su caja. */
   sinCaja?: boolean
+  /** Sin el título (la hoja del celular ya se llama así: se leía dos veces seguidas). */
+  sinTitulo?: boolean
 }) {
   const { t } = useTranslation();
   const [copiado, setCopiado] = useState<"si" | "no" | null>(null);
@@ -83,10 +85,12 @@ export default function FiltroGeneral({
   const nombre = etiqueta ?? t("clientesVip.filtro.etiqueta");
   return (
     <section id={id} aria-label={nombre} className={sinCaja ? "" : `${CAJA} scroll-mt-20 px-3 py-3 sm:px-4`}>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <span className="flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
-          <Filter size={14} aria-hidden /> {nombre}
-        </span>
+      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${sinTitulo ? "justify-end" : "justify-between"}`}>
+        {!sinTitulo && (
+          <span className="flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
+            <Filter size={14} aria-hidden /> {nombre}
+          </span>
+        )}
         <span className="flex flex-wrap items-center justify-end gap-2">
           {(!vacio || onLimpiar) && (
             <button type="button" onClick={onLimpiar ?? (() => onCambio(SIN_FILTRO))}

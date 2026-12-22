@@ -2350,7 +2350,9 @@
       "compararCanales": "Compare Ecommerce vs. In-store",
       "noSeCalculo": "Couldn't be calculated: the reason is below.",
       "abrir": "Compare with another group",
-      "corto": "Compare"
+      "corto": "Compare",
+      "aSoloAca": "A is {{grupo}} only in this comparison: the report's filter doesn't change.",
+      "volverAlFiltro": "Back to the report's filter"
     },
     "perfil": {
       "titulo": "Profile",
@@ -2572,7 +2574,8 @@
         "acciones": "What Loyalty did to each group, with its control group and its result.",
         "perfil": "Who is in the group: quintile, channel, type, status and store. And compare two groups.",
         "clientes": "The full list, one by one, with each customer's card.",
-        "datos": "Data quality, the uploads and what each thing means."
+        "datos": "Data quality, the uploads and what each thing means.",
+        "resumen": "The month at a glance: the headline, the four indicators and the three answers."
       },
       "estado": {
         "analisisSube": "{{mes}}: {{venta}}, {{pct}}% more than in {{anterior}}",
@@ -2608,8 +2611,65 @@
       "mesViejo": "Viewing the {{mes}} report; the Customers list shows the customers who bought that month.",
       "sinTablero": "The month's report still shows; the customer list, each customer's card and the uploads come back when they can be loaded.",
       "sinInforme": "The customer list and each customer's card (in Customers), Valentina's report (in Analysis) and the uploads (in Data) are still available.",
-      "esperarCarga": "The file is being read or uploaded: wait for it to finish to close.",
-      "esperarExcel": "The Excel file is downloading: to stop it, tap «Cancel»."
+      "esperarCarga": "The file is being uploaded: wait for it to finish before closing.",
+      "esperarExcel": "The Excel file is downloading: to stop it, tap «Cancel».",
+      "abrirMenu": "Switch tool. Now: {{actual}}",
+      "irAlFiltro": "Go to the filter",
+      "partesDe": "Parts of {{herramienta}}",
+      "partes": {
+        "como-nos-fue": "How did we do?",
+        "que-lo-explica": "What explains it?",
+        "mas-del-mes": "More on the month"
+      },
+      "encabezado": {
+        "informe": "{{mes}} report for management. Confidential.",
+        "informeConHasta": "{{mes}} report for management (data up to {{ultimo}}). Confidential.",
+        "sinDatos": "Their purchases month by month. Confidential.",
+        "mes": "Month",
+        "elegirMes": "Choose the report month",
+        "ultimoMes": "Latest month (list with every customer)",
+        "cargar": "Upload file",
+        "volverAlUltimo": "Back to the latest",
+        "reintentar": "Try again"
+      },
+      "sinPermiso": "You don't have permission to see VIP Customers.",
+      "sinPermisoAyuda": "If you need it, ask whoever manages Core Tienda.",
+      "vacio": {
+        "titulo": "No data uploaded yet.",
+        "cargar": "Upload the VIP customers' purchases CSV (or zip): it's read on your computer and only the summary is uploaded.",
+        "esperar": "When someone uploads the month's file, it shows up here."
+      },
+      "cargarTitulo": "Upload the month's file",
+      "cancelarLectura": "Cancel",
+      "reintentaSolo": "It tries again on its own every 20 seconds.",
+      "faltaElInforme": {
+        "armando": "Building the month's report…",
+        "esperaElFiltro": "It arrives when the filter can be used for this month (see the notice above).",
+        "noSePuedeConElFiltro": "It can't be built with this filter (see the notice above).",
+        "fallo": "It comes from the month's report, which couldn't be built."
+      },
+      "datos": {
+        "calidad": "Data quality",
+        "calidadFrase": "Notices ({{n}}), what the file brings and how the products were put together.",
+        "calidadFraseSin": "No notices. What the file brings and how the products were put together.",
+        "cargas": "Uploads",
+        "cargasFrase": "The files that were uploaded, by whom and when.",
+        "ningunaCarga": "No file has been uploaded yet.",
+        "definiciones": "Definitions",
+        "definicionesFrase": "What each thing and each rule means."
+      },
+      "perfil": {
+        "masDelPerfil": "Micro-segments, trend and main store",
+        "masDelPerfilResumen": "how they're doing and how many are dropping in each store",
+        "segmentosNota": "Each customer's status today and how their last 3 months compare with the 3 before."
+      },
+      "clientes": {
+        "expuestos": "Customers with the most sales at risk",
+        "expuestosFrase": "The first {{n}}; the full list, below.",
+        "expuestosNota": "What they buy per quarter × their churn probability. Tap a customer number to see their card.",
+        "sinProbabilidad": "Valentina still has to publish each customer's churn probability.",
+        "abrirFicha": "See customer {{id}}'s card"
+      }
     }
   },
   "escuadron": {

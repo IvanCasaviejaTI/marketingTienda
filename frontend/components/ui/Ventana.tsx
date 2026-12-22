@@ -7,7 +7,11 @@
 //    centrada con un ancho máximo y 8 px de radio;
 //  - el velo es gris liso, sin desenfoque (Lucía), y va arriba de la burbuja de Valentina (CAPA_DE_UNA_VENTANA);
 //  - `bloqueada`: mientras sube o baja algo no se cierra con Escape ni tocando afuera, y la X dice que hay que esperar;
-//  - guarda el botón que la abrió: Safari no le da el foco a un botón al tocarlo, y sin eso el foco no volvía.
+//  - guarda el botón que la abrió: Safari no le da el foco a un botón al tocarlo, y sin eso el foco no volvía;
+//  - en oscuro el velo es negro (el gris de antes, sobre las tarjetas slate-900, quedaba del mismo color que la
+//    ventana: no se separaba de lo de atrás);
+//  - `intentoDeCerrar`: «atrás» (el gesto de Android) mientras trabaja no la cierra; quien la abre suma uno y la
+//    ventana avisa que hay que esperar. Que «atrás» la cierre lo maneja quien la abre (lib/ventana.ts, el historial).
 // Lo puro (qué hace cada tecla, a quién vuelve el foco, la pila) está probado en lib/ventana.test.ts.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
@@ -31,7 +35,7 @@ const pila = pilaDeVentanas<string>()
 const ANCHOS = { chica: 'md:max-w-xl', media: 'md:max-w-2xl', grande: 'md:max-w-4xl' } as const
 
 export default function Ventana({
-  titulo, bajada, onCerrar, children, pie, bloqueada = false, avisoBloqueada, ancho = 'media', inicial,
+  titulo, bajada, onCerrar, children, pie, bloqueada = false, avisoBloqueada, ancho = 'media', inicial, intentoDeCerrar = 0,
 }: {
   titulo: ReactNode
   bajada?: ReactNode
@@ -46,6 +50,8 @@ export default function Ventana({
   ancho?: keyof typeof ANCHOS
   /** Dónde arranca el foco (si no, en la ventana misma: el lector de pantalla lee el título). */
   inicial?: RefObject<HTMLElement | null>
+  /** Sube cuando se intentó cerrar desde afuera (con «atrás») mientras está bloqueada: avisa que hay que esperar. */
+  intentoDeCerrar?: number
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -84,6 +90,11 @@ export default function Ventana({
     setBloqueadaAntes(bloqueada)
     if (!bloqueada) setAvisando(false)
   }
+  const [intentoAntes, setIntentoAntes] = useState(intentoDeCerrar)
+  if (intentoAntes !== intentoDeCerrar) {
+    setIntentoAntes(intentoDeCerrar)
+    if (bloqueada) setAvisando(true)
+  }
 
   const intentarCerrar = () => {
     if (accionDelVelo(bloqueada) === 'cerrar') onCerrar()
@@ -93,7 +104,7 @@ export default function Ventana({
 
   if (typeof document === 'undefined') return null
   return createPortal(
-    <div className={`fixed inset-0 ${CAPA_DE_UNA_VENTANA} flex items-stretch justify-center bg-slate-900/40 motion-safe:animate-[fadeIn_150ms_ease-out] md:items-center md:p-6`}
+    <div className={`fixed inset-0 ${CAPA_DE_UNA_VENTANA} flex items-stretch justify-center bg-slate-900/40 dark:bg-black/70 motion-safe:animate-[fadeIn_150ms_ease-out] md:items-center md:p-6`}
          onMouseDown={(e) => { if (e.target === e.currentTarget) intentarCerrar() }}>
       <div ref={caja} role="dialog" aria-modal="true" aria-labelledby={`${id}-titulo`} aria-describedby={bajada ? `${id}-bajada` : undefined}
            tabIndex={-1} aria-busy={bloqueada || undefined}

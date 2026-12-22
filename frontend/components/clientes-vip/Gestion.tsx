@@ -1028,6 +1028,7 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
    *  servidor («Ciudad de la Costa», no la clave «ciudad de la costa»). */
   sucursales?: string[]
 }) {
+  const { t } = useTranslation();
   // Lo que escribió Valentina es de todos los VIP: con el filtro no va (no es del grupo).
   const queHaria = informe && !g.filtro ? seccionDelInforme(informe.analisis, "Qué haría") : null;
   const p = prediccion.suya?.venta ? prediccion.suya : prediccion.rapida;
@@ -1055,7 +1056,7 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
               <TablaDeExpuestos filas={g.expuestos.slice(0, 5)} onAbrir={onAbrirCliente} compacta />
               <p className={`mt-2 text-xs ${NOTA}`}>
                 Entre los {g.expuestos.length}: {plata(g.expuestos.reduce((s, e) => s + e.venta_expuesta, 0))} por trimestre expuestos. La lista entera, en{" "}
-                <EnlaceVip a="clientes" className="font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">Clientes</EnlaceVip>.
+                <EnlaceVip a="clientes" className="font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">{t("clientesVip.herramientas.nombre.clientes")}</EnlaceVip>.
               </p>
             </>
           ) : (

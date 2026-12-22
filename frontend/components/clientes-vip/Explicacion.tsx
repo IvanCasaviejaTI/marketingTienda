@@ -68,34 +68,43 @@ export function useExplicacion(mes: string | null, version: number, filtro: Filt
   // La comparación elegida vale para el mes en que se eligió.
   const [elegida, setElegida] = useState<{ mes: string; contra: Contra } | null>(null);
   const recargar = useCallback(() => setVuelta((v) => v + 1), []);
-  // El último pedido hecho (con su vuelta): al volver a una herramienta que la usa, si es el mismo, no se repite.
+  // El último pedido hecho (con su vuelta): al volver a una herramienta que la usa, si es el mismo, no se repite. La
+  // respuesta vale si es la del último pedido: salir de la herramienta antes de que conteste no la tira (antes se
+  // descartaba y, al volver, se pedía de nuevo: dos pedidos por ir y venir rápido, revisión del 22/12/2026).
   const hecho = useRef<string | null>(null);
 
   useEffect(() => {
     if (!mes || !pedido || !activo) return;
     const este = `${pedido}|${version}|${vuelta}`;
     if (hecho.current === este) return;
+    const anterior = hecho.current;
     hecho.current = este;
-    let vigente = true;
-    let contesto = false;
-    clientesVipApi.explicacion(mes, filtro)
-      .then(({ data }) => {
-        contesto = true;
-        if (!vigente) return;
-        // Un servidor de antes no conoce el filtro y contesta la de todos: no se muestra como si fuera del grupo.
-        if (filtro && claveFiltro && esInforme(data) && !data.filtro) {
-          setError({ pedido, texto: "El filtro todavía no está en el servidor (se está publicando): se vuelve a probar solo.", reintentar: true });
-          return;
-        }
-        setX({ pedido, mes, dato: data });
-        setError(null);
-      })
-      .catch((e) => { contesto = true; if (vigente) setError({ pedido, ...errorDeLaExplicacion(e) }); });
-    clientesVipApi.explicacionEstado().then(({ data }) => { if (vigente) setEstado(data); }).catch(() => undefined);
+    const vigente = () => hecho.current === este;
+    // Sale un instante después: si en el mismo paso el pedido cambia otra vez (Next dibuja un momento la dirección de
+    // antes al cerrar con «atrás» una ventana en la que cambió el filtro), el del medio no sale.
+    let salio = false;
+    const pedir = setTimeout(() => {
+      salio = true;
+      clientesVipApi.explicacion(mes, filtro)
+        .then(({ data }) => {
+          if (!vigente()) return;
+          // Un servidor de antes no conoce el filtro y contesta la de todos: no se muestra como si fuera del grupo.
+          if (filtro && claveFiltro && esInforme(data) && !data.filtro) {
+            setError({ pedido, texto: "El filtro todavía no está en el servidor (se está publicando): se vuelve a probar solo.", reintentar: true });
+            return;
+          }
+          setX({ pedido, mes, dato: data });
+          setError(null);
+        })
+        .catch((e) => { if (vigente()) setError({ pedido, ...errorDeLaExplicacion(e) }); });
+      clientesVipApi.explicacionEstado().then(({ data }) => { if (vigente()) setEstado(data); }).catch(() => undefined);
+    }, 0);
+    // Una vez que salió, el pedido sigue aunque se salga de la herramienta (el proveedor no se desmonta); si no llegó a
+    // salir, se corta y queda como hecho el de antes (si se vuelve a él en el mismo paso, no se pide de nuevo).
     return () => {
-      vigente = false;
-      // Si se cortó antes de contestar (se cambió de herramienta), al volver se pide de nuevo.
-      if (!contesto && hecho.current === este) hecho.current = null;
+      if (salio) return;
+      clearTimeout(pedir);
+      if (hecho.current === este) hecho.current = anterior;
     };
     // El filtro entra por su clave (`pedido`): el mismo filtro escrito igual no vuelve a pedir.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -165,7 +174,7 @@ function SinDatos({ children }: { children: ReactNode }) {
   return <p className="text-sm text-slate-500 dark:text-slate-400">{children}</p>;
 }
 
-/** El aviso de arriba de Análisis: se está armando, espera a que baje la memoria, se está recalculando o falló. «Rearmar» se
+/** El aviso de arriba de las herramientas que usan la etapa 2 (Análisis, Qué hacer y Perfil; lo pone el marco): se está armando, espera a que baje la memoria, se está recalculando o falló. «Rearmar» se
  *  ofrece solo a quien lo puede apretar (`puedeRearmar`: el permiso de carga). */
 export function AvisoDeLaExplicacion({ v, puedeRearmar = false }: { v: VistaDeLaExplicacion; puedeRearmar?: boolean }) {
   if (!v.mes) return null;
@@ -1078,6 +1087,13 @@ export function CalidadEtapa2({ v, puedeRearmar }: { v: VistaDeLaExplicacion; pu
   return (
     <div className="space-y-3 text-sm">
       <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Productos y subcategorías{inf ? ` de ${mesLargo(inf.mes)}` : ""}</p>
+      {/* En Datos no va el aviso de arriba de las otras herramientas (acá está el panel entero): si no se pudo traer, lo
+          dice acá (antes no lo decía en ningún lado de Datos). */}
+      {v.error && (
+        <p role="alert" className="flex gap-2 text-amber-900 dark:text-amber-200">
+          <TriangleAlert size={14} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />{v.error}
+        </p>
+      )}
       {inf && inf.avisos.length > 0 && (
         <ul className="space-y-1.5">
           {inf.avisos.map((a, i) => <li key={i} className="flex gap-2 text-slate-700 dark:text-slate-300"><TriangleAlert size={14} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />{a}</li>)}

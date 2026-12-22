@@ -37,10 +37,14 @@ function hoy(): string {
 
 export type GrupoParaRegistrar = { clave: string; nombre: string; clientes: number | null; mes: string; filtro: Filtro | null };
 
-export default function RegistrarAccion({ grupo, onCerrar, onRegistrada, onVerAcciones }: {
+export default function RegistrarAccion({ grupo, onCerrar, onRegistrada, onVerAcciones, onOcupado, intentoDeCerrar }: {
   grupo: GrupoParaRegistrar; onCerrar: () => void; onRegistrada: () => void
   /** Lleva a la herramienta Acciones (sin él, ya se está ahí: no va el botón). */
   onVerAcciones?: () => void
+  /** Mientras guarda (no se cierra con «atrás»: la acción quedaría registrada sin que se vea). */
+  onOcupado?: (ocupado: boolean) => void
+  /** Sube si se intentó cerrar con «atrás» mientras guardaba (la ventana avisa). */
+  intentoDeCerrar?: number
 }) {
   const { t: t0, i18n } = useTranslation();
   const t = t0 as unknown as Traducir;
@@ -51,6 +55,8 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada, onVerAc
   const [error, setError] = useState<string | null>(null);
   const [hecha, setHecha] = useState<{ id: number; medida: boolean } | null>(null);
   const [bajando, setBajando] = useState(false);
+  useEffect(() => { onOcupado?.(guardando); }, [guardando, onOcupado]);
+  useEffect(() => () => onOcupado?.(false), [onOcupado]);
   const falta = faltaEnLaAccion(x);
   const v = ventanasDeAccion(x.desde, x.hasta);
   // La previa depende del mes de inicio (la lista se arma con el de antes si la pantalla está en uno posterior) y de
@@ -116,10 +122,35 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada, onVerAc
     ? t("clientesVip.acciones.registrar.otroMes", { inicio: mesEn(v.despues[0], idioma), mes: mesEn(mesDeLaLista, idioma) })
     : null;
 
+  // Los botones van al pie de la ventana (en el celular quedaban al final del formulario, fuera de la primera pantalla:
+  // prueba del 22/12/2026), de 44 px en el celular; el principal ocupa el ancho.
+  const BOTON = "min-h-[44px] px-4 py-2 md:min-h-[40px]";
+  const pie = hecha ? (
+    <>
+      <button type="button" onClick={bajar} disabled={bajando} className={`btn-primary ${BOTON} w-full md:w-auto`}>
+        {bajando ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Download size={14} aria-hidden />}
+        {t("clientesVip.acciones.registrar.bajar")}
+      </button>
+      {onVerAcciones && (
+        <button type="button" onClick={onVerAcciones} className={`btn-secondary ${BOTON} flex-1 md:flex-none`}>{t("clientesVip.acciones.verEnAcciones")}</button>
+      )}
+      <button type="button" onClick={onCerrar} className={`btn-secondary ${BOTON} flex-1 md:flex-none`}>{t("clientesVip.acciones.registrar.cerrar")}</button>
+    </>
+  ) : (
+    <>
+      <button type="button" onClick={onCerrar} className={`btn-secondary ${BOTON} flex-1 md:flex-none`}>{t("clientesVip.acciones.cancelar")}</button>
+      <button type="button" onClick={registrar} disabled={!!falta || !!bloqueo || guardando} className={`btn-primary ${BOTON} flex-1 md:flex-none`}>
+        {guardando && <Loader2 size={14} className="animate-spin" aria-hidden />}
+        {t(guardando ? "clientesVip.acciones.registrar.guardando" : "clientesVip.acciones.registrar.guardar")}
+      </button>
+    </>
+  );
+
   return (
     // Arriba del botón de Valentina (en el celular tapaba el final de la ventana): lo hace el marco común. Mientras
     // guarda no se cierra (la acción quedaría registrada sin que se vea).
-    <Ventana titulo={t("clientesVip.acciones.registrar.titulo")} onCerrar={onCerrar} bloqueada={guardando}
+    <Ventana titulo={t("clientesVip.acciones.registrar.titulo")} onCerrar={onCerrar} bloqueada={guardando} pie={pie}
+             intentoDeCerrar={intentoDeCerrar}
              bajada={<span className="break-words">{t("clientesVip.acciones.registrar.grupo", { grupo: grupo.nombre })}</span>}>
         {hecha ? (
           <div className="space-y-4">
@@ -129,16 +160,6 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada, onVerAc
             </p>
             <p className={`text-xs leading-relaxed ${NOTA}`}>{t("clientesVip.acciones.registrar.aviso")}</p>
             {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={bajar} disabled={bajando} className="btn-primary px-4 py-2">
-                {bajando ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Download size={14} aria-hidden />}
-                {t("clientesVip.acciones.registrar.bajar")}
-              </button>
-              {onVerAcciones && (
-                <button type="button" onClick={onVerAcciones} className="btn-secondary px-4 py-2">{t("clientesVip.acciones.verEnAcciones")}</button>
-              )}
-              <button type="button" onClick={onCerrar} className="btn-secondary px-4 py-2">{t("clientesVip.acciones.registrar.cerrar")}</button>
-            </div>
           </div>
         ) : (
           <div className="space-y-4">
@@ -176,13 +197,6 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada, onVerAc
             )}
             <p className={`text-xs leading-relaxed ${NOTA}`}>{t("clientesVip.acciones.registrar.aviso")}</p>
             {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={registrar} disabled={!!falta || !!bloqueo || guardando} className="btn-primary px-4 py-2">
-                {guardando && <Loader2 size={14} className="animate-spin" aria-hidden />}
-                {t(guardando ? "clientesVip.acciones.registrar.guardando" : "clientesVip.acciones.registrar.guardar")}
-              </button>
-              <button type="button" onClick={onCerrar} className="btn-secondary px-4 py-2">{t("clientesVip.acciones.cancelar")}</button>
-            </div>
           </div>
         )}
     </Ventana>
