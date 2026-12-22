@@ -463,7 +463,8 @@ def compra_de_menos(V: np.ndarray, p: np.ndarray, med: np.ndarray, meses: np.nda
     """Los candidatos «compra de menos»: categorías que compra al menos la mitad de sus parecidos y el cliente no compró
     (o compró menos de un cuarto de la mediana de los que la compran). Devuelve (posición, categoría, brecha $/mes,
     p, mediana $/mes, lo suyo $/mes). Lo suyo es por mes de los meses que lleva comprando (`meses`; sin él, ÷ 12)."""
-    propio = V / (12.0 if meses is None else np.asarray(meses, np.float64)[:, None])
+    # En float32, como V: con los meses de cada cliente no se duplica la matriz cliente × categoría.
+    propio = V / (np.float32(12.0) if meses is None else np.asarray(meses, np.float32)[:, None])
     with np.errstate(invalid="ignore"):
         cand = (p >= reglas.PARTE_PARECIDOS) & ((propio <= 0) | (propio < reglas.PARTE_DE_LA_MEDIANA * med)) & (med > 0)
     pos, cat = np.nonzero(np.nan_to_num(cand, nan=0).astype(bool))
@@ -593,7 +594,9 @@ def sumar_por_grupo(M: np.ndarray, filas: np.ndarray, cortes: np.ndarray) -> np.
 
 
 def _cuentas_de_puentes(K: int, S: int) -> dict:
-    return {"ent": np.zeros((K, S), np.int64), "base": np.zeros((K, S), np.int64), "n_ent": np.zeros(K, np.int64),
+    # En int32 (los clientes de 12 meses entran de sobra): con las de la prueba hacia atrás son dos juegos, y así ocupan
+    # lo mismo que uno solo en int64.
+    return {"ent": np.zeros((K, S), np.int32), "base": np.zeros((K, S), np.int32), "n_ent": np.zeros(K, np.int64),
             "n_base": np.zeros(K, np.int64)}
 
 
