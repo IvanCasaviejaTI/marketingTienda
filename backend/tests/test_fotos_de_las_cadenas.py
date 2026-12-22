@@ -12,7 +12,8 @@ revisión de pares con las dos fotos (Valentina, la corrida masiva) no anda.
 
 Los sitios son de mentira (httpx.MockTransport en materiales.cliente_http,
 como en test_revision_ia.py): se prueba el _bajar de verdad, con su agente, su
-tope y sus reintentos, sin salir a internet. Las esperas, en cero.
+tope y sus reintentos, sin salir a internet. Las esperas, en cero, y nada
+depende del reloj (ver Red.manejar).
 """
 import asyncio
 
@@ -39,13 +40,15 @@ def _pagina(foto: str) -> str:
 class Red:
     """Los sitios de mentira: para cada link, sus respuestas en orden (la
     última se repite); lo que no está, 404. Anota cada pedido con su agente
-    y cuántos hubo a la vez en cada servidor."""
+    y cuántos hubo a la vez en cada servidor y entre todos."""
 
     def __init__(self):
         self.respuestas: dict[str, list[tuple]] = {}
         self.pedidos: list[tuple[str, str]] = []
         self._ahora: dict[str, int] = {}
         self.a_la_vez: dict[str, int] = {}
+        self._ahora_en_total = 0
+        self.a_la_vez_en_total = 0
 
     def contesta(self, url: str, *respuestas: tuple) -> None:
         """Cada respuesta: (estado, cuerpo) o (estado, cuerpo, cabeceras)."""
@@ -59,8 +62,17 @@ class Red:
         self.pedidos.append((url, pedido.headers.get("user-agent")))
         self._ahora[host] = self._ahora.get(host, 0) + 1
         self.a_la_vez[host] = max(self.a_la_vez.get(host, 0), self._ahora[host])
+        self._ahora_en_total += 1
+        self.a_la_vez_en_total = max(self.a_la_vez_en_total, self._ahora_en_total)
         try:
-            await asyncio.sleep(0.01)  # que se pisen, si pueden
+            # Que se pisen, si pueden: el pedido queda abierto mientras el
+            # loop atiende a todos los demás que están listos, así que los que
+            # el código deja pasar juntos entran juntos. Sin reloj: hasta el
+            # 22/12/2026 era una espera de 10 ms, y en Windows (Python 3.12)
+            # el reloj del loop avanza de a 15,6 ms y da por vencida toda
+            # espera más corta en cuanto el loop se despierta (al volver un
+            # hilo): duraba menos de 1 ms y los pedidos casi nunca coincidían.
+            await asyncio.sleep(0)
             cola = self.respuestas.get(url)
             if not cola:
                 return httpx.Response(404, text="no existe")
@@ -73,6 +85,7 @@ class Red:
             return httpx.Response(estado, content=cuerpo, headers=cabeceras)
         finally:
             self._ahora[host] -= 1
+            self._ahora_en_total -= 1
 
 
 @pytest.fixture
@@ -194,31 +207,72 @@ def test_cover_un_link_que_no_es_de_un_producto_se_mira_como_siempre(red):
     assert [u for u, _ in red.pedidos] == [coleccion]
 
 
-# ── De a uno ─────────────────────────────────────────────────────────────────
+# ── De a uno, de a dos y FOTOS_A_LA_VEZ en todo el servidor ─────────────────
+#
+# Son dos topes y cada uno tiene su prueba. El turno de cada servidor
+# (_turno: Electrohogar y Cover de a uno, las demás de a POR_SERVIDOR) y el
+# de todo el servidor (FOTOS_A_LA_VEZ, del 09/12/2026, posterior a la primera
+# prueba). Medidos juntos, que dos de Stienda coincidieran dependía de quién
+# tenía los dos lugares de FOTOS_A_LA_VEZ en ese momento (los toman también
+# las de Cover y Electrohogar que esperan su turno), o sea de cuánto tardaba
+# cada hilo que lee lo que contestó el servidor: la prueba fallaba sola, en
+# Windows 8 de cada 10 veces (22/12/2026).
 
-def test_electrohogar_y_cover_van_de_a_uno_y_las_demas_de_a_dos(red):
-    links = {
-        "covercompany.com.uy": [f"https://covercompany.com.uy/products/funda-{i}" for i in range(4)],
-        "electrohogar.uy": [f"https://electrohogar.uy/tienda/x/producto-{i}/" for i in range(4)],
-        "www.stienda.uy": [f"https://www.stienda.uy/catalogo/producto-{i}" for i in range(4)],
-    }
-    for i, link in enumerate(links["covercompany.com.uy"]):
+def _doce_publicaciones(red: Red) -> list[tuple[str, str | None]]:
+    """Cuatro de Cover Company, cuatro de Electrohogar (con su número) y cuatro
+    de Stienda, con lo que contesta cada sitio."""
+    publicaciones: list[tuple[str, str | None]] = []
+    for i in range(4):
+        link = f"https://covercompany.com.uy/products/funda-{i}"
         red.contesta(link + ".js", (200, {"featured_image": f"//covercompany.com.uy/cdn/{i}.jpg"}))
+        publicaciones.append((link, None))
     for i in range(4):
         red.contesta(f"https://electrohogar.uy/wp-json/wc/store/products/{100 + i}",
                      (200, {"images": [{"src": f"https://electrohogar.uy/wp-content/uploads/{i}.jpg"}]}))
-    for i, link in enumerate(links["www.stienda.uy"]):
+        publicaciones.append((f"https://electrohogar.uy/tienda/x/producto-{i}/", str(100 + i)))
+    for i in range(4):
+        link = f"https://www.stienda.uy/catalogo/producto-{i}"
         red.contesta(link, (200, _pagina(f"https://www.stienda.uy/fotos/{i}.jpg")))
+        publicaciones.append((link, None))
+    return publicaciones
 
+
+def _todas_juntas(publicaciones: list[tuple[str, str | None]]) -> list[str | None]:
     async def todas():
-        return await asyncio.gather(
-            *(r.foto_de_publicacion(u) for u in links["covercompany.com.uy"]),
-            *(r.foto_de_publicacion(u, str(100 + i)) for i, u in enumerate(links["electrohogar.uy"])),
-            *(r.foto_de_publicacion(u) for u in links["www.stienda.uy"]),
-        )
+        return await asyncio.gather(*(r.foto_de_publicacion(u, sku) for u, sku in publicaciones))
 
-    assert all(asyncio.run(todas()))
+    return asyncio.run(todas())
+
+
+def test_electrohogar_y_cover_van_de_a_uno_y_las_demas_de_a_dos(red, monkeypatch):
+    """El turno de cada servidor, solo: sin el tope de todo el servidor, que
+    tiene sus pruebas abajo."""
+    publicaciones = _doce_publicaciones(red)
+    monkeypatch.setattr(r, "FOTOS_A_LA_VEZ", len(publicaciones))
+    assert all(_todas_juntas(publicaciones))
     assert red.a_la_vez == {"covercompany.com.uy": 1, "electrohogar.uy": 1, "www.stienda.uy": r.POR_SERVIDOR}
+
+
+def test_de_cadenas_distintas_se_bajan_de_a_fotos_a_la_vez(red):
+    """El tope de todo el servidor (el 09/12/2026 «Buscar gemelos» bajaba las
+    16 fotos de Valentina a la vez y el servidor se quedó sin memoria): seis
+    cadenas distintas, cada una con lugar de sobra en su turno, y nunca más de
+    FOTOS_A_LA_VEZ juntas, pero tampoco de a una."""
+    links = [f"https://www.cadena-{i}.com.uy/catalogo/producto" for i in range(6)]
+    for i, link in enumerate(links):
+        red.contesta(link, (200, _pagina(f"https://www.cadena-{i}.com.uy/fotos/{i}.jpg")))
+    assert all(_todas_juntas([(link, None) for link in links]))
+    assert red.a_la_vez_en_total == r.FOTOS_A_LA_VEZ < len(links)
+
+
+def test_con_los_dos_topes_ninguno_se_pasa(red):
+    """Como en la plataforma, con los dos topes a la vez: llegan las doce y
+    ninguno se pasa (que dos de Stienda coincidan depende de quién tenga los
+    lugares de FOTOS_A_LA_VEZ, así que acá se mide solo el máximo)."""
+    assert all(_todas_juntas(_doce_publicaciones(red)))
+    assert red.a_la_vez_en_total <= r.FOTOS_A_LA_VEZ
+    assert red.a_la_vez["covercompany.com.uy"] == red.a_la_vez["electrohogar.uy"] == 1
+    assert red.a_la_vez["www.stienda.uy"] <= r.POR_SERVIDOR
 
 
 def test_mientras_se_espera_por_un_corte_nadie_mas_le_pide_nada(red):
