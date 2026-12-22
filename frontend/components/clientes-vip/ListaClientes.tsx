@@ -13,13 +13,17 @@
 //
 // Etapa 4 (22/12/2026): la ficha dice en qué acciones de Fidelidad estuvo el cliente y de qué lado (recibió o
 // control), en vez del «Acá va» del registro de acciones.
+//
+// Las herramientas (22/12/2026): la lista es la herramienta Clientes. La búsqueda, el orden, la página y las respuestas
+// viven en el proveedor (ProveedorVip): al ir a otra herramienta y volver se ve lo mismo sin pedir de nuevo, y
+// Valentina deja ahí lo que pidió. La ficha va en el marco común de las ventanas (components/ui/Ventana.tsx).
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2, Search, X } from "lucide-react";
+import { Loader2, Search } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { clientesVipApi } from "@/lib/api";
-import { CAPA_DE_UNA_VENTANA } from "@/lib/chat/conversacion";
 import { extractErrorDetail } from "@/lib/errors";
+import Ventana from "@/components/ui/Ventana";
 import type { ClienteVip, LoQueVeValentina, MesDeCliente, PerfilDelCliente } from "@/lib/clientes-vip/tipos";
 import { QUE_MIDE_EL_ESTADO, QUE_MIDE_LA_PROBABILIDAD, lecturaDelRiesgo } from "@/lib/clientes-vip/gestion";
 import { QUE_ES, mesCorto, mesLargo, mesesEntre, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
@@ -28,8 +32,10 @@ import {
 } from "@/lib/clientes-vip/filtro";
 import { fechaCorta, type AccionDelCliente } from "@/lib/clientes-vip/acciones";
 import type { Traducir } from "@/lib/clientes-vip/filtro";
+import { claveDeLaLista } from "@/lib/clientes-vip/herramientas";
 import { AcaVaEnLinea, Estimacion } from "./Gestion";
 import { CAJA, Cambio, PuntoSegmento, TITULO } from "./Piezas";
+import { useVip, type RespuestaDeLista } from "./ProveedorVip";
 
 // El «riesgo» de la lista es el puntaje de la plataforma (0 a 100), no una probabilidad: se llama igual que en la
 // ficha y en el glosario (revisión del 21/12/2026).
@@ -59,57 +65,60 @@ function QuintilYCanal({ p }: { p: PerfilDelCliente | null | undefined }) {
   return <>{p.quintil ? `Q${p.quintil}` : "—"} · {p.canal ?? "—"}</>;
 }
 
-export default function ListaClientes({ filtro, onSacarFiltro, ultimoMes, inicial, mes = null, queMideElRiesgo }: {
-  /** El filtro general de arriba (etapa 3): la lista es solo de ese grupo. */
-  filtro: Filtro; onSacarFiltro?: () => void; ultimoMes: string
-  /** Qué mide el puntaje de riesgo, como lo dice el servidor (para la ficha). */
-  queMideElRiesgo?: string
-  /** Lo que dejó Valentina a la vista (la página la vuelve a armar con esto: ver ValentinaEnClientesVip). */
-  inicial?: { buscar: string; orden: string }
+export default function ListaClientes({ filtro, onSacarFiltro, mes = null, onAbrir }: {
+  /** El filtro general (etapa 3): la lista es solo de ese grupo. */
+  filtro: Filtro; onSacarFiltro?: () => void
   /** El mes elegido arriba (AAAA-MM), o null: todos. */
   mes?: string | null
+  /** Abre la ficha de un cliente (la ventana la pone el marco). */
+  onAbrir: (id: number) => void
 }) {
-  const [q, setQ] = useState(inicial?.buscar ?? "");
-  const [buscar, setBuscar] = useState(inicial?.buscar ?? "");
-  const [orden, setOrden] = useState(inicial?.orden ?? "riesgo");
+  const { lista, setLista, paginas: guardadas, guardarPagina, version } = useVip();
+  const { buscar, orden } = lista;
+  const [q, setQ] = useState(buscar);
   const clave = claveDelFiltro(filtro);
   // La página vale para un filtro: si cambia el filtro, se vuelve a la 1.
   const filtros = `${clave}|${buscar}|${orden}|${mes ?? ""}`;
-  const [pag, setPag] = useState({ filtros, n: 1 });
-  const pagina = pag.filtros === filtros ? pag.n : 1;
-  const setPagina = (n: number) => setPag({ filtros, n });
-  const pedido = `${filtros}|${pagina}`;
-  const [datos, setDatos] = useState<{ total: number; por_pagina: number; filas: ClienteVip[]; filtro?: InfoDelFiltro | null } | null>(null);
-  const [listo, setListo] = useState<string | null>(null);
-  const cargando = listo !== pedido;
-  const [error, setError] = useState<string | null>(null);
-  const [abierto, setAbierto] = useState<number | null>(null);
+  const pagina = lista.pag.filtros === filtros ? lista.pag.n : 1;
+  const setPagina = (n: number) => setLista((antes) => ({ ...antes, pag: { filtros, n } }));
+  const setOrden = (o: string) => setLista((antes) => ({ ...antes, orden: o }));
+  const pedido = claveDeLaLista({ filtro: clave, buscar, orden, mes, pagina, version });
+  const guardada = guardadas.get(pedido);
+  // Mientras llega otra página (u otro filtro), la de antes queda a la vista, más tenue (se guarda al leerla, durante
+  // el render: el patrón de React para lo que sale de otra cosa).
+  const [ultima, setUltima] = useState<RespuestaDeLista | null>(null);
+  if (guardada && guardada !== ultima) setUltima(guardada);
+  const r = guardada ?? ultima;
+  const datos = r?.datos ?? null;
+  const error = r?.error ?? null;
+  const cargando = !guardada;
 
+  // Lo que dejó Valentina (o la búsqueda de otra vez): el campo muestra lo que se busca.
+  const [buscado, setBuscado] = useState(buscar);
+  if (buscado !== buscar) { setBuscado(buscar); if (q.trim() !== buscar) setQ(buscar); }
   useEffect(() => {
-    const t = setTimeout(() => setBuscar(q.trim()), 300);
+    const t = setTimeout(() => { if (q.trim() !== buscar) setLista((antes) => ({ ...antes, buscar: q.trim() })); }, 300);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, buscar, setLista]);
   useEffect(() => {
+    // Ya guardada (y sin error): no se pide de nuevo.
+    if (guardada && !guardada.error) return;
     let vigente = true;
     const conFiltro = !esVacio(filtro);
     clientesVipApi.clientes({ q: buscar || undefined, orden, mes: mes ?? undefined, pagina }, conFiltro ? filtro : null)
       .then(({ data }) => {
-        if (!vigente) return;
         // Un servidor de antes no conoce el filtro y manda a todos: no se muestran como si fueran del grupo.
         if (conFiltro && !data.filtro) {
-          setDatos(null);
-          setError("El filtro todavía no está en el servidor (se está publicando): probá en unos minutos o sacá el filtro.");
+          guardarPagina(pedido, { datos: null, error: "El filtro todavía no está en el servidor (se está publicando): probá en unos minutos o sacá el filtro." });
           return;
         }
-        setDatos(data);
-        setError(null);
+        guardarPagina(pedido, { datos: data, error: null });
       })
-      .catch((e) => { if (vigente) setError(extractErrorDetail(e, "No se pudo traer la lista de clientes.")); })
-      .finally(() => { if (vigente) setListo(pedido); });
+      .catch((e) => { if (vigente) guardarPagina(pedido, { datos: null, error: extractErrorDetail(e, "No se pudo traer la lista de clientes.") }); });
     return () => { vigente = false; };
-    // El filtro entra por su clave (va en `pedido`).
+    // El filtro entra por su clave (va en `pedido`); lo guardado se mira al abrir y al cambiar el pedido.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [buscar, orden, mes, pagina, pedido]);
+  }, [pedido]);
 
   const paginas = datos ? Math.max(1, Math.ceil(datos.total / datos.por_pagina)) : 1;
   const info = !cargando ? datos?.filtro ?? null : null;
@@ -181,7 +190,7 @@ export default function ListaClientes({ filtro, onSacarFiltro, ultimoMes, inicia
           </thead>
           <tbody className={`divide-y divide-slate-100 dark:divide-slate-800 ${cargando ? "opacity-60" : ""}`}>
             {datos?.filas.map((c) => c.mes ? (
-              <tr key={c.id_cliente} onClick={() => setAbierto(c.id_cliente)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50">
+              <tr key={c.id_cliente} onClick={() => onAbrir(c.id_cliente)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50">
                 <td className="py-2 pr-3 tabular-nums font-medium text-slate-800 dark:text-slate-200">
                   {c.id_cliente}
                   <span className="block whitespace-nowrap text-[11px] font-normal text-slate-500 sm:hidden"><QuintilYCanal p={c.perfil} /></span>
@@ -197,7 +206,7 @@ export default function ListaClientes({ filtro, onSacarFiltro, ultimoMes, inicia
                 <td className="py-2 text-slate-500 hidden lg:table-cell">{c.mes.sucursal ?? c.sucursal ?? "—"}</td>
               </tr>
             ) : (
-              <tr key={c.id_cliente} onClick={() => setAbierto(c.id_cliente)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50">
+              <tr key={c.id_cliente} onClick={() => onAbrir(c.id_cliente)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50">
                 <td className="py-2 pr-3 tabular-nums font-medium text-slate-800 dark:text-slate-200">
                   {c.id_cliente}
                   <span className="block whitespace-nowrap text-[11px] font-normal text-slate-500 sm:hidden"><QuintilYCanal p={c.perfil} /></span>
@@ -233,8 +242,6 @@ export default function ListaClientes({ filtro, onSacarFiltro, ultimoMes, inicia
           </div>
         </div>
       )}
-
-      {abierto !== null && <FichaCliente id={abierto} ultimoMes={ultimoMes} queMideElRiesgo={queMideElRiesgo} onCerrar={() => setAbierto(null)} />}
     </div>
   );
 }
@@ -252,11 +259,6 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
     clientesVipApi.cliente(id).then(({ data }) => setDatos(data))
       .catch((e) => setError(extractErrorDetail(e, "No se pudo traer el cliente.")));
   }, [id]);
-  useEffect(() => {
-    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") onCerrar(); };
-    window.addEventListener("keydown", tecla);
-    return () => window.removeEventListener("keydown", tecla);
-  }, [onCerrar]);
 
   const c = datos?.cliente;
   const p = datos?.perfil ?? null;
@@ -271,23 +273,15 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
     : [];
 
   return (
-    // Arriba del botón de Valentina (en el celular tapaba el final de la ficha).
-    <div className={`fixed inset-0 ${CAPA_DE_UNA_VENTANA} flex items-center justify-center p-4 bg-slate-900/30`} onClick={onCerrar}>
-      <div role="dialog" aria-modal="true" aria-label={`Cliente ${id}`} onClick={(e) => e.stopPropagation()}
-           className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Cliente {id}</h3>
-            {c && <p className="text-sm text-slate-500 mt-0.5"><PuntoSegmento s={c.segmento} /> {c.segmento} · {QUE_ES[c.segmento]}</p>}
-          </div>
-          <button onClick={onCerrar} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Cerrar"><X size={16} /></button>
-        </div>
-        {error && <p className="mt-4 text-sm text-red-700">{error}</p>}
+    // Arriba del botón de Valentina (en el celular tapaba el final de la ficha): lo hace el marco común.
+    <Ventana titulo={`Cliente ${id}`} onCerrar={onCerrar}
+             bajada={c ? <><PuntoSegmento s={c.segmento} /> {c.segmento} · {QUE_ES[c.segmento]}</> : undefined}>
+        {error && <p className="text-sm text-red-700 dark:text-red-400">{error}</p>}
         {!datos && !error && <div className="py-10 flex justify-center"><Loader2 className="animate-spin text-slate-400" size={20} /></div>}
         {datos && (
           <>
             {c && (
-              <dl className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+              <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
                 <div><dt className="text-xs text-slate-500">12 meses</dt><dd className="font-medium tabular-nums">{plata(c.venta_12m)}</dd></div>
                 <div><dt className="text-xs text-slate-500">Margen</dt><dd className="font-medium tabular-nums">{c.venta_12m ? `${numero((100 * c.margen_12m) / c.venta_12m, 1)}%` : "—"}</dd></div>
                 <div><dt className="text-xs text-slate-500">Puntaje de riesgo</dt><dd className="font-medium tabular-nums">{c.riesgo} de 100</dd></div>
@@ -351,8 +345,7 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
             </p>
           </>
         )}
-      </div>
-    </div>
+    </Ventana>
   );
 }
 

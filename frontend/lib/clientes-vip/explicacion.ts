@@ -399,9 +399,9 @@ export function avisoDelMes(mes: string, x: Explicacion | ExplicacionEnCamino | 
     if (x.estado === 'sin_detalle' || x.estado === 'fuera' || x.estado === 'no_se_puede') return x.mensaje
     if (x.estado === 'esperando_memoria') {
       return `Los productos y las subcategorías de ${nombre} esperan a que baje la memoria del servidor: se vuelve a probar ` +
-        'en la revisión de cada hora. Lo de arriba ya está.'
+        'en la revisión de cada hora. Lo de la etapa 1 ya está.'
     }
-    return `Los productos y las subcategorías de ${nombre} se están armando (unos minutos). Lo de arriba ya está.`
+    return `Los productos y las subcategorías de ${nombre} se están armando (unos minutos). Lo de la etapa 1 ya está.`
   }
   if (esInforme(x) && estado && estado.desactualizados.includes(mes)) {
     const deAntes = `lo de abajo es de la versión anterior (${calculadoEl(x.calculado).toLowerCase()})`

@@ -2296,7 +2296,7 @@
         "navegador": "Este navegador no puede armar el Excel. Probá con Chrome, Edge o Firefox actualizados.",
         "otro": "No se pudo armar el Excel ({{detalle}}). Probá de nuevo."
       },
-      "noSeFiltra": "El Excel trae todos los clientes VIP: no sigue el filtro de arriba."
+      "noSeFiltra": "El Excel trae todos los clientes VIP: no sigue el filtro general."
     },
     "filtro": {
       "etiqueta": "Filtrar todo el informe",
@@ -2327,8 +2327,8 @@
       "sacar": "Sacar el filtro",
       "sinPerfilTitulo": "El filtro todavía no se puede usar en este mes",
       "soloEstadoHoy": "Los números de cada estado son de todos los VIP, con el estado de hoy. Tocá uno para filtrar todo el informe por ese estado.",
-      "estadosConFiltro": "Con el filtro de arriba, estos números serían de todos los VIP: el reparto por estado del grupo está en el Perfil.",
-      "verPerfil": "Ver el Perfil",
+      "estadosConFiltro": "Con el filtro, estos números serían de todos los VIP: el reparto por estado del grupo es el del Perfil, arriba.",
+      "verPerfil": "Ver el reparto del grupo",
       "predicciones": {
         "titulo": "Predicciones del grupo",
         "sub": "{{texto}}: {{n}} clientes. De Valentina y de las compras de cada cliente.",
@@ -2398,7 +2398,11 @@
       "noSePuedeTitulo": "Ese filtro no se puede usar en este mes",
       "sinGrupo": "Sin grupo: {{motivo}}",
       "servidorViejo": "El filtro todavía no está en el servidor (se está publicando): probá en unos minutos o sacá el filtro.",
-      "servidorViejoSinFiltro": "Esta parte todavía no está en el servidor (se está publicando): probá en unos minutos."
+      "servidorViejoSinFiltro": "Esta parte todavía no está en el servidor (se está publicando): probá en unos minutos.",
+      "filtrar": "Filtrar",
+      "listo": "Listo",
+      "enLinea": "Filtro: {{grupo}}",
+      "todos": "todos los VIP"
     },
     "comparar": {
       "titulo": "Comparar dos grupos",
@@ -2406,10 +2410,10 @@
       "fraseSinMes": "Lado a lado, con los mismos clientes un año antes: venta, clientes que compraron, frecuencia, ticket y riesgo, con la variación de cada uno.",
       "grupoA": "A",
       "grupoB": "B",
-      "aEsElFiltro": "El grupo A es el filtro de arriba. El B se elige acá.",
+      "aEsElFiltro": "El grupo A es el del filtro general. El B se elige acá.",
       "bPorDefecto": "Por defecto, B es el canal contrario al de A (Ecommerce contra Salón) o, si A no tiene canal, todos los VIP.",
       "volverAlDeSiempre": "Volver al de siempre",
-      "elegirAlgo": "Sin filtro arriba, A son todos los VIP: elegí el grupo B acá, o compará los dos canales.",
+      "elegirAlgo": "Sin filtro general, A son todos los VIP: elegí el grupo B acá, o compará los dos canales.",
       "iguales": "Los dos grupos son el mismo: cambiá el B.",
       "comparando": "Comparando…",
       "medida": "Medida",
@@ -2429,9 +2433,11 @@
       "esperadaSoloUltimo": "La venta esperada es la del mes que viene: va con el último mes cargado.",
       "porDia": "Lo de hace un año se lleva a los días de este mes (× {{factor}}).",
       "sinDato": "sin dato",
-      "elegirAlgoSinCanal": "Sin filtro arriba, A son todos los VIP: elegí el grupo B acá.",
+      "elegirAlgoSinCanal": "Sin filtro general, A son todos los VIP: elegí el grupo B acá.",
       "compararCanales": "Comparar Ecommerce contra Salón",
-      "noSeCalculo": "No se pudo calcular: el motivo está abajo."
+      "noSeCalculo": "No se pudo calcular: el motivo está abajo.",
+      "abrir": "Comparar con otro grupo",
+      "corto": "Comparar"
     },
     "perfil": {
       "titulo": "Perfil",
@@ -2456,7 +2462,7 @@
       "sexoYEdad": "Sexo y edad",
       "sexoYEdadFalta": "el sexo y la fecha de nacimiento de cada cliente",
       "sexoYEdadQuien": "Fidelidad (tarjeta #14 de la pizarra)",
-      "sexoYEdadCuando": "Con eso, el reparto por sexo y por edad va acá y los dos se suman al filtro de arriba."
+      "sexoYEdadCuando": "Con eso, el reparto por sexo y por edad va acá y los dos se suman al filtro general."
     },
     "acciones": {
       "titulo": "Acciones",
@@ -2629,9 +2635,69 @@
       },
       "corregirMedidaTitulo": "Corregir la acción medida",
       "corregirMedidaAyuda": "Ya está medida: al guardar, se anula y se registra de nuevo con lo corregido y la misma lista (los mismos clientes y el mismo control, los que se cargaron en Salesforce), y se mide otra vez.",
-      "rendimientoJuntas": "{{n}} se midieron junto con otra (el mismo sorteo y los mismos meses): cuentan una vez."
+      "rendimientoJuntas": "{{n}} se midieron junto con otra (el mismo sorteo y los mismos meses): cuentan una vez.",
+      "verEnAcciones": "Ver en Acciones",
+      "paraRegistrar": "Para registrar una nueva, elegí el grupo en"
     },
-    "estimacion": "Estimación"
+    "estimacion": "Estimación",
+    "herramientas": {
+      "navegacion": "Herramientas de Clientes VIP",
+      "titulo": "Herramientas",
+      "frase": "Cada una se abre en su lugar, con el mismo filtro y el mismo mes.",
+      "nombre": {
+        "resumen": "Resumen",
+        "analisis": "Análisis",
+        "que-hacer": "Qué hacer",
+        "acciones": "Acciones",
+        "perfil": "Perfil",
+        "clientes": "Clientes",
+        "datos": "Datos"
+      },
+      "paraQue": {
+        "analisis": "Cómo nos fue y qué lo explica: sucursales, categorías, margen, canal y productos.",
+        "que-hacer": "Los grupos para accionar, las predicciones y los clientes con más venta expuesta.",
+        "acciones": "Lo que hizo Fidelidad a cada grupo, con su grupo de control y su resultado.",
+        "perfil": "Quiénes son los del grupo: quintil, canal, tipo, estado y sucursal. Y comparar dos grupos.",
+        "clientes": "La lista completa, uno por uno, con la ficha de cada cliente.",
+        "datos": "La calidad de los datos, las cargas y qué quiere decir cada cosa."
+      },
+      "estado": {
+        "analisisSube": "{{mes}}: {{venta}}, {{pct}}% más que en {{anterior}}",
+        "analisisBaja": "{{mes}}: {{venta}}, {{pct}}% menos que en {{anterior}}",
+        "analisisSinCambio": "{{mes}}: {{venta}}",
+        "grupo": "{{n}} grupo para accionar",
+        "grupos": "{{n}} grupos para accionar",
+        "expuesto": "{{n}} cliente con venta expuesta",
+        "expuestos": "{{n}} clientes con venta expuesta",
+        "accionesPreparando": "Se está preparando",
+        "accionesNinguna": "Ninguna registrada todavía",
+        "accionesEsperando": "{{n}} esperando",
+        "accionMedida": "{{n}} medida",
+        "accionesMedidas": "{{n}} medidas",
+        "accionAnulada": "{{n}} anulada",
+        "accionesAnuladas": "{{n}} anuladas",
+        "perfilTodos": "Los {{n}} clientes VIP",
+        "perfilTodosUno": "El único cliente VIP",
+        "perfilGrupo": "Los {{n}} del grupo",
+        "perfilGrupoUno": "El único del grupo",
+        "clientes": "{{n}} clientes",
+        "clienteUno": "{{n}} cliente",
+        "primeros": "los {{n}} con más venta expuesta",
+        "datosHasta": "Datos hasta {{mes}}",
+        "aviso": "{{n}} aviso",
+        "avisos": "{{n}} avisos",
+        "sinAvisos": "sin avisos",
+        "carga": "{{n}} carga",
+        "cargas": "{{n}} cargas"
+      },
+      "masDelMes": "Más del mes",
+      "masDelMesFrase": "Cerrado: abrí lo que necesites.",
+      "mesViejo": "Mirando el informe de {{mes}}; la lista de Clientes muestra los clientes que compraron ese mes.",
+      "sinTablero": "El informe del mes se ve igual; la lista de clientes, la ficha de cada uno y las cargas vuelven cuando se puedan traer.",
+      "sinInforme": "La lista de clientes y la ficha de cada uno (en Clientes), el informe de Valentina (en Análisis) y las cargas (en Datos) siguen disponibles.",
+      "esperarCarga": "Se está leyendo o subiendo el archivo: esperá a que termine para cerrar.",
+      "esperarExcel": "Se está bajando el Excel: para cortarlo, tocá «Cancelar»."
+    }
   },
   "escuadron": {
     "titulo": "La oficina del Escuadrón",
@@ -3178,5 +3244,8 @@
     "faltaEstimar": "{{n}} etapas abiertas no tienen fecha estimada: sin ella no se ve si se atrasan.",
     "faltaEstimarEditar": "Tocá la etapa para estimarla; la rutina de pedidos también las carga cada hora.",
     "faltaEstimarRutina": "Las carga la rutina de pedidos del Escuadrón."
+  },
+  "ventana": {
+    "esperar": "Esperá a que termine."
   }
 }

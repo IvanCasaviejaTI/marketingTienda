@@ -35,7 +35,7 @@ type QuienMira = { is_superuser?: boolean; permissions?: string[] | null; es_ext
 export function muestraBurbuja(pathname: string, user: QuienMira | null | undefined): boolean {
   if (!user || user.es_externo) return false
   if (!user.is_superuser && !(user.permissions ?? []).includes('ai.don_tino')) return false
-  if (PANTALLAS_CON_AYUDANTE.includes(pathname)) return false
+  if (tieneAyudante(pathname)) return false
   if (esHerramienta(pathname)) return false
   return pathname !== '/home'
 }
@@ -78,6 +78,20 @@ export const PANTALLAS_CON_AYUDANTE = [
   '/materiales/cenefas/v2', '/materiales/cenefas/v2/generar', '/materiales/cenefas/v2/informe',
   '/materiales/cenefas/v2/jobs', '/materiales/cenefas/v2/conocimiento',
 ]
+
+/**
+ * Las pantallas cuyo ayudante va también en sus sub-rutas, porque lo pone el
+ * marco de su layout: Clientes VIP, desde las herramientas (22/12/2026), con
+ * Valentina en /clientes-vip/analisis, /que-hacer, /acciones… La lista de
+ * arriba queda con la ruta de la pantalla (es la misma que la de la oficina,
+ * backend/app/services/ayudantes.py).
+ */
+export const CON_AYUDANTE_EN_SUS_HERRAMIENTAS = ['/clientes-vip']
+
+/** Si la pantalla tiene su propio ayudante del Escuadrón (la ruta exacta, o una sub-ruta de las de arriba). Pura. */
+export function tieneAyudante(pathname: string): boolean {
+  return PANTALLAS_CON_AYUDANTE.includes(pathname) || CON_AYUDANTE_EN_SUS_HERRAMIENTAS.some(p => pathname.startsWith(p + '/'))
+}
 
 /**
  * Lo que acepta la ruta de un ayudante con cada pregunta (Ramiro, Valentina en
@@ -151,6 +165,6 @@ export const LUGAR_SIN_BURBUJA = 'pb-24 md:pb-5 lg:pb-6'
  *  Don Tino o si la pantalla tiene su propio ayudante. */
 export function lugarDeAbajo(pathname: string, user: QuienMira | null | undefined): string {
   if (!user || user.es_externo) return LUGAR_SIN_BURBUJA
-  const hayBotonFlotante = muestraBurbuja(pathname, user) || PANTALLAS_CON_AYUDANTE.includes(pathname)
+  const hayBotonFlotante = muestraBurbuja(pathname, user) || tieneAyudante(pathname)
   return hayBotonFlotante ? LUGAR_PARA_LA_BURBUJA : LUGAR_SIN_BURBUJA
 }

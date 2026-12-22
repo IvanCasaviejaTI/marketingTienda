@@ -1,0 +1,202 @@
+// Las herramientas de Clientes VIP (22/12/2026). Ivan: «la comparación de dos grupos estaría buena que se abra en un
+// modal, o sea no tiene que estar todo pum para abajo en la misma página… y quizás todo este pedido de loyalty pueda
+// extenderse en un pulpo de otras herramientas». La página larga pasa a ser una entrada (el Resumen) y seis
+// herramientas, cada una en su sub-ruta: la herramienta queda en la URL (el botón «atrás» funciona y el link se
+// comparte) y el filtro general y el mes viajan de una a otra en la búsqueda.
+//
+// Acá va lo puro y probado (lib/clientes-vip/herramientas.test.ts): la lista, el link de cada una conservando el
+// filtro, qué herramienta es una ruta, los links viejos con ancla (#acciones, #detalle-clientes…), abrir y cerrar
+// «Comparar» en la búsqueda y las líneas de estado de la entrada. Los nombres y lo que hace cada una, en
+// clientesVip.herramientas (es, en y pt): cambiarlos es barato.
+import type { AccionesVip } from './acciones'
+import { mesEn, type InfoDelFiltro, type Traducir } from './filtro'
+import { numero, plata } from './tipos'
+
+export const RAIZ = '/clientes-vip'
+
+/** En el orden de la navegación. «resumen» es la entrada (/clientes-vip). */
+export const HERRAMIENTAS = ['resumen', 'analisis', 'que-hacer', 'acciones', 'perfil', 'clientes', 'datos'] as const
+export type Herramienta = (typeof HERRAMIENTAS)[number]
+
+/** Las que usan la etapa 2 (productos y subcategorías): se pide recién cuando se abre una de estas. */
+export const USAN_LA_EXPLICACION: ReadonlySet<Herramienta> = new Set<Herramienta>(['analisis', 'que-hacer', 'perfil', 'datos'])
+
+/** El parámetro de la búsqueda que deja abierta la ventana de «Comparar dos grupos». */
+export const COMPARAR = 'comparar'
+
+/** La ruta de una herramienta. Pura. */
+export function rutaDe(h: Herramienta): string {
+  return h === 'resumen' ? RAIZ : `${RAIZ}/${h}`
+}
+
+/** Qué herramienta es una ruta (null: no es de Clientes VIP o no existe). Pura. */
+export function herramientaDeLaRuta(ruta: string | null | undefined): Herramienta | null {
+  const limpia = (ruta ?? '').split(/[?#]/)[0].replace(/\/+$/, '')
+  if (limpia === RAIZ) return 'resumen'
+  if (!limpia.startsWith(`${RAIZ}/`)) return null
+  const resto = limpia.slice(RAIZ.length + 1)
+  return resto !== 'resumen' && (HERRAMIENTAS as readonly string[]).includes(resto) ? (resto as Herramienta) : null
+}
+
+/** El link a una herramienta con el mes y el filtro de ahora (y el grupo B de «Comparar», para la próxima vez). La
+ *  ventana de «Comparar» no viaja: se abre en la herramienta donde se pidió. Pura. */
+export function linkA(h: Herramienta, busqueda: string, ancla?: string | null): string {
+  const p = new URLSearchParams(busqueda.replace(/^\?/, ''))
+  p.delete(COMPARAR)
+  const q = p.toString()
+  return `${rutaDe(h)}${q ? `?${q}` : ''}${ancla ? `#${ancla}` : ''}`
+}
+
+/** Si la ventana de «Comparar» está abierta en el link. Pura. */
+export function comparaAbierto(params: { get(k: string): string | null }): boolean {
+  return params.get(COMPARAR) === '1'
+}
+
+/** La búsqueda con la ventana de «Comparar» abierta o cerrada; lo demás (el mes, el filtro, el grupo B) queda igual.
+ *  Pura. */
+export function conComparar(busqueda: string, abierta: boolean): string {
+  const p = new URLSearchParams(busqueda.replace(/^\?/, ''))
+  if (abierta) p.set(COMPARAR, '1')
+  else p.delete(COMPARAR)
+  return p.toString()
+}
+
+/** Adónde lleva cada ancla de la página de antes (los links viejos compartidos y los que tenga alguien guardados).
+ *  `ancla`: la parte de adentro de la herramienta; `comparar`: abre la ventana. */
+export const ANCLAS_VIEJAS: Record<string, { herramienta: Herramienta; ancla?: string; comparar?: boolean }> = {
+  'resumen': { herramienta: 'resumen' },
+  'filtro-general': { herramienta: 'resumen' },
+  'como-nos-fue': { herramienta: 'analisis', ancla: 'como-nos-fue' },
+  'que-lo-explica': { herramienta: 'analisis', ancla: 'que-lo-explica' },
+  'que-hacemos': { herramienta: 'que-hacer' },
+  'acciones': { herramienta: 'acciones' },
+  'comparar': { herramienta: 'perfil', comparar: true },
+  'perfil': { herramienta: 'perfil' },
+  'detalle': { herramienta: 'analisis', ancla: 'mas-del-mes' },
+  'detalle-sucursales': { herramienta: 'analisis', ancla: 'detalle-sucursales' },
+  'detalle-donde': { herramienta: 'analisis', ancla: 'detalle-donde' },
+  'detalle-indicadores': { herramienta: 'analisis', ancla: 'detalle-indicadores' },
+  'detalle-informe': { herramienta: 'analisis', ancla: 'detalle-informe' },
+  'detalle-microsegmentos': { herramienta: 'perfil', ancla: 'microsegmentos' },
+  'detalle-clientes': { herramienta: 'clientes' },
+  'detalle-definiciones': { herramienta: 'datos', ancla: 'definiciones' },
+  'detalle-calidad': { herramienta: 'datos', ancla: 'calidad' },
+}
+
+/** El link nuevo para un link viejo con ancla que llega a la entrada (/clientes-vip?canal=ecommerce#acciones →
+ *  /clientes-vip/acciones?canal=ecommerce), con su mes y su filtro. null: se queda en la entrada (sin ancla, una del
+ *  Resumen o una que no existe). Pura. */
+export function deAnclaVieja(hash: string, busqueda: string): string | null {
+  const destino = ANCLAS_VIEJAS[hash.replace(/^#/, '')]
+  if (!destino || destino.herramienta === 'resumen') return null
+  const b = destino.comparar ? conComparar(busqueda, true) : busqueda
+  const p = new URLSearchParams(b.replace(/^\?/, ''))
+  const q = p.toString()
+  return `${rutaDe(destino.herramienta)}${q ? `?${q}` : ''}${destino.ancla ? `#${destino.ancla}` : ''}`
+}
+
+/** Lo que la entrada sabe sin pedir nada nuevo: lo que ya llegó para el encabezado, el filtro y el Resumen. */
+export type LoQueYaLlego = {
+  gestion: {
+    mes: string; anterior: string; ultimo_mes: string; resumen: { venta: { ahora: number; variacion: number | null } }
+    grupos: { clientes: number | null; falta: string | null }[]; expuestos: unknown[]
+    calidad: { avisos: unknown[] }; filtro?: InfoDelFiltro | null
+  } | null
+  acciones: AccionesVip | null
+  /** El total del tablero (todos los VIP) y sus cargas. */
+  tablero: { clientes: number; cargas: unknown[]; ultimo_mes: string | null } | null
+  /** El grupo del filtro (del informe o del perfil), si hay filtro. */
+  grupo: InfoDelFiltro | null
+  hayFiltro: boolean
+}
+
+/** La línea de estado de cada tarjeta de la entrada, en el idioma de la pantalla; null si todavía no llegó lo que la
+ *  arma (la tarjeta va sin línea, no con un número inventado). Pura. */
+export function lineasDeEstado(t: Traducir, idioma: string | undefined, x: LoQueYaLlego): Record<Exclude<Herramienta, 'resumen'>, string | null> {
+  const g = x.gestion
+  const k = (clave: string, valores?: Record<string, unknown>) => t(`clientesVip.herramientas.estado.${clave}`, valores)
+  const cuantos = (n: number, uno: string, varios: string) => k(n === 1 ? uno : varios, { n: numero(n) })
+
+  let analisis: string | null = null
+  if (g) {
+    const v = g.resumen.venta
+    const anterior = mesEn(g.anterior, idioma)
+    // Arranca con el mes: con mayúscula («Noviembre 2026: …»).
+    const mes = mesEn(g.mes, idioma).replace(/^./, (c) => c.toUpperCase())
+    analisis = v.variacion === null
+      ? k('analisisSinCambio', { mes, venta: plata(v.ahora) })
+      : k(v.variacion >= 0 ? 'analisisSube' : 'analisisBaja',
+          { mes, venta: plata(v.ahora), pct: numero(Math.abs(v.variacion), 1), anterior })
+  }
+
+  let queHacer: string | null = null
+  if (g) {
+    const grupos = g.grupos.filter((x) => !x.falta && (x.clientes ?? 0) > 0).length
+    const partes = [cuantos(grupos, 'grupo', 'grupos')]
+    if (g.expuestos.length) partes.push(cuantos(g.expuestos.length, 'expuesto', 'expuestos'))
+    queHacer = partes.join(' · ')
+  }
+
+  let acciones: string | null = null
+  const d = x.acciones
+  if (d) {
+    if (d.preparando) acciones = k('accionesPreparando')
+    else if (!d.acciones.length) acciones = k('accionesNinguna')
+    else {
+      const por = (e: string) => d.acciones.filter((a) => a.estado === e).length
+      const partes: string[] = []
+      if (por('esperando')) partes.push(k('accionesEsperando', { n: numero(por('esperando')) }))
+      if (por('medida')) partes.push(cuantos(por('medida'), 'accionMedida', 'accionesMedidas'))
+      if (por('anulada')) partes.push(cuantos(por('anulada'), 'accionAnulada', 'accionesAnuladas'))
+      acciones = partes.join(' · ')
+    }
+  }
+
+  // Sin filtro, sobre todos los VIP del tablero; con filtro, sobre los del grupo (cuando ya llegó).
+  const clientes = x.hayFiltro ? x.grupo?.clientes ?? null : x.tablero?.clientes ?? null
+  const perfil = clientes === null ? null
+    : x.hayFiltro ? cuantos(clientes, 'perfilGrupoUno', 'perfilGrupo') : cuantos(clientes, 'perfilTodosUno', 'perfilTodos')
+  let lista: string | null = null
+  if (clientes !== null) {
+    lista = cuantos(clientes, 'clienteUno', 'clientes')
+    if (g?.expuestos.length) lista += ` · ${k('primeros', { n: numero(Math.min(10, g.expuestos.length)) })}`
+  }
+
+  let datos: string | null = null
+  const ultimo = x.tablero?.ultimo_mes ?? g?.ultimo_mes ?? null
+  if (ultimo) {
+    const partes = [k('datosHasta', { mes: mesEn(ultimo, idioma) })]
+    if (g) partes.push(g.calidad.avisos.length ? cuantos(g.calidad.avisos.length, 'aviso', 'avisos') : k('sinAvisos'))
+    if (x.tablero?.cargas.length) partes.push(cuantos(x.tablero.cargas.length, 'carga', 'cargas'))
+    datos = partes.join(' · ')
+  }
+
+  return { 'analisis': analisis, 'que-hacer': queHacer, 'acciones': acciones, 'perfil': perfil, 'clientes': lista, 'datos': datos }
+}
+
+/** Cuántas respuestas de «Comparar» y de la lista de clientes se guardan (al ir y volver no se piden de nuevo). */
+export const MAX_GUARDADAS = 20
+
+/** Guarda una respuesta por la clave de su pedido, como la última usada; si pasan de `max`, se van las más viejas.
+ *  Devuelve un mapa nuevo (para el estado de React). Pura. */
+export function guardarRespuesta<T>(mapa: ReadonlyMap<string, T>, clave: string, valor: T, max = MAX_GUARDADAS): Map<string, T> {
+  const nuevo = new Map(mapa)
+  nuevo.delete(clave)
+  nuevo.set(clave, valor)
+  for (const k of nuevo.keys()) {
+    if (nuevo.size <= max) break
+    nuevo.delete(k)
+  }
+  return nuevo
+}
+
+/** La clave de un pedido de la lista de clientes: el filtro, la búsqueda, el orden, el mes, la página y la vuelta
+ *  (`version` sube con cada carga). Pura. */
+export function claveDeLaLista(x: { filtro: string; buscar: string; orden: string; mes: string | null; pagina: number; version: number }): string {
+  return `${x.filtro}|${x.buscar}|${x.orden}|${x.mes ?? ''}|${x.pagina}|${x.version}`
+}
+
+/** La clave de una comparación: el mes, los dos grupos y la vuelta. Pura. */
+export function claveDeLaComparacion(mes: string | null, claveA: string, claveB: string, version: number): string {
+  return `${mes ?? ''}|${claveA}|${claveB}|${version}`
+}

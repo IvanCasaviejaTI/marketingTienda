@@ -8,13 +8,16 @@
 // precios: no se guarda en ningún lado y, al recargar la página, no queda
 // nada. Cada tabla que se baja queda anotada en el registro de accesos, con
 // el filtro.
+//
+// Las herramientas (22/12/2026): es una ventana chica desde el encabezado (components/ui/Ventana.tsx, la pone MarcoVip).
+// Mientras baja avisa que está ocupada: Escape y el velo no la cierran, y se corta solo con «Cancelar», como antes al
+// cerrar el panel. El «guardalo desde acá» sirve mientras la ventana está abierta.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, CheckCircle2, Download, Loader2, X } from "lucide-react";
 import { fetchConSesion } from "@/lib/api";
 import { armarExcelVip, comoErrorDeExcel, mesesDelPedido, problemaDelPedido, type Problema } from "@/lib/clientes-vip/excel";
 import { mesLargo, mesesEntre, numero } from "@/lib/clientes-vip/tipos";
-import { CAJA } from "@/components/clientes-vip/Piezas";
 
 type Estado =
   | { tipo: "elegir" }
@@ -25,11 +28,12 @@ type Estado =
 const MB = 1024 * 1024;
 const SELECT = "input py-2";
 
-export default function DescargarExcel({ meses, ultimoMes, onCerrar, elegido = null, conFiltro = false }: {
+export default function DescargarExcel({ meses, ultimoMes, elegido = null, conFiltro = false, onOcupado }: {
   /** Los meses cargados («AAAA-MM»), en orden. */
   meses: string[];
   ultimoMes: string;
-  onCerrar: () => void;
+  /** Si está bajando (la ventana no se cierra con Escape ni con el velo: se corta con «Cancelar»). */
+  onOcupado?: (ocupado: boolean) => void;
   /** El mes que se está mirando en la pantalla: viene elegido para bajar ese. */
   elegido?: string | null;
   /** Si arriba hay un filtro general (etapa 3): el Excel no lo sigue, y lo dice. */
@@ -58,6 +62,8 @@ export default function DescargarExcel({ meses, ultimoMes, onCerrar, elegido = n
   // «Hasta» no se incluye: se dice cuál queda afuera.
   const aparte = pedido.hasta ? t("clientesVip.excel.noEntra", { mes: mesLargo(pedido.hasta) }) : "";
   const ocupado = estado.tipo === "bajando";
+  useEffect(() => { onOcupado?.(ocupado); }, [ocupado, onOcupado]);
+  useEffect(() => () => onOcupado?.(false), [onOcupado]);
 
   const descargar = async () => {
     soltar();
@@ -98,17 +104,8 @@ export default function DescargarExcel({ meses, ultimoMes, onCerrar, elegido = n
   };
 
   return (
-    <section className={`${CAJA} p-5`} aria-label={t("clientesVip.excel.titulo")}>
-      <div className="flex items-start justify-between gap-4 mb-4">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{t("clientesVip.excel.titulo")}</h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{t("clientesVip.excel.queTrae")}</p>
-        </div>
-        <button onClick={onCerrar} aria-label={t("clientesVip.excel.cerrar")}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800">
-          <X size={16} />
-        </button>
-      </div>
+    <section aria-label={t("clientesVip.excel.titulo")}>
+      <p className="mb-4 text-sm text-slate-600 dark:text-slate-400">{t("clientesVip.excel.queTrae")}</p>
 
       <div className="grid gap-3 sm:grid-cols-2 max-w-xl">
         <label className="block text-sm">

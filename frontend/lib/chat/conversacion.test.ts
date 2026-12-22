@@ -7,7 +7,7 @@ import * as fs from 'fs'
 import {
   LUGAR_DE_DON_TINO, LUGAR_PARA_LA_BURBUJA, LUGAR_SIN_BURBUJA, MAX_LARGO_DEL_TURNO, MAX_TURNOS_DEL_AYUDANTE,
   PANTALLAS_CON_AYUDANTE, esHerramienta, historialDelAyudante, historialParaEnviar, lugarDeAbajo, muestraBurbuja,
-  type MensajeDonTino,
+  tieneAyudante, type MensajeDonTino,
 } from './conversacion'
 
 let fallos = 0
@@ -73,8 +73,22 @@ for (const p of ['/precios', '/materiales/cenefas', '/materiales/convertidor', '
   // Cada pantalla de la lista pone de verdad a su ayudante del Escuadrón (<LuciaEnCenefas, <ValentinaEnFinanzas…):
   // si no, quedaría el lugar de abajo vacío y sin nadie que ayude.
   const unAyudante = /<(?:Sofia|Martina|Lucia|Tomas|Bruno|Ramiro|Clara|Valentina)En[A-Z]\w*/
-  const sinAyudante = PANTALLAS_CON_AYUDANTE.filter(p => !unAyudante.test(fs.readFileSync(`app/(dashboard)${p}/page.tsx`, 'utf8')))
-  igual('cada pantalla con ayudante lo pone en su página', sinAyudante, [])
+  // Lo que pone la pantalla: su página y, si su carpeta tiene layout (Clientes VIP, desde las herramientas del
+  // 22/12/2026), el layout y los componentes que importa (ahí va el marco, que no se vuelve a montar entre sub-rutas).
+  const loQuePone = (p: string) => {
+    const carpeta = `app/(dashboard)${p}`
+    const textos = [fs.readFileSync(`${carpeta}/page.tsx`, 'utf8')]
+    if (fs.existsSync(`${carpeta}/layout.tsx`)) {
+      const layout = fs.readFileSync(`${carpeta}/layout.tsx`, 'utf8')
+      textos.push(layout)
+      for (const m of layout.matchAll(/from "@\/(components\/[^"]+)"/g)) {
+        if (fs.existsSync(`${m[1]}.tsx`)) textos.push(fs.readFileSync(`${m[1]}.tsx`, 'utf8'))
+      }
+    }
+    return textos.join('\n')
+  }
+  const sinAyudante = PANTALLAS_CON_AYUDANTE.filter(p => !unAyudante.test(loQuePone(p)))
+  igual('cada pantalla con ayudante lo pone en su página (o en el marco de su layout)', sinAyudante, [])
 }
 {
   // Ivan (15/12/2026): «el asistente de cada uno debe ser el que tiene la tarea». El Diccionario (las
@@ -136,6 +150,14 @@ for (const p of ['/precios', '/materiales/cenefas', '/materiales/convertidor', '
   ok('…y el gráfico también lo sabe', precios.includes('conValentina={conValentina}'))
 }
 igual('en Clientes VIP está Valentina, no Don Tino (15/12/2026)', muestraBurbuja('/clientes-vip', equipo), false)
+// Las herramientas de Clientes VIP (22/12/2026): Valentina también en cada sub-ruta, y la pantalla le deja lugar.
+for (const p of ['/clientes-vip/analisis', '/clientes-vip/que-hacer', '/clientes-vip/acciones', '/clientes-vip/perfil',
+  '/clientes-vip/clientes', '/clientes-vip/datos']) {
+  igual(`en ${p} está Valentina`, tieneAyudante(p), true)
+  igual(`…y no Don Tino en ${p}`, muestraBurbuja(p, equipo), false)
+  igual(`…y la pantalla deja lugar a su botón en ${p}`, lugarDeAbajo(p, equipo), LUGAR_PARA_LA_BURBUJA)
+}
+igual('una ruta que empieza igual que Clientes VIP no se confunde', tieneAyudante('/clientes-vipx'), false)
 // Don Tino es la guía de la plataforma: en las herramientas no va (Ivan, 15/12/2026).
 for (const p of ['/materiales/diccionario', '/redes-sociales/validacion', '/dashboard', '/canales', '/campaigns', '/settings',
   '/redexpres/planilla', '/redexpres/mi-pedido', '/facturacion/cuentas', '/mi-competencia', '/precios/listas',

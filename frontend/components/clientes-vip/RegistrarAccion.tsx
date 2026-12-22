@@ -10,12 +10,15 @@
 // registra si la lista es de después del inicio o si un lado queda con menos de 30 (el botón se apaga y dice por qué),
 // avisa si los lados quedan desparejos, si ya hay otra acción a este grupo con los mismos meses (por si es la misma) y,
 // si el grupo ya tuvo otra, que esta lleva un sorteo nuevo. La ventana va arriba del botón de Valentina.
+//
+// Las herramientas (22/12/2026): en el marco común de las ventanas (components/ui/Ventana.tsx: el foco queda adentro,
+// Escape cierra, el foco vuelve al botón y en el celular ocupa la pantalla). Al terminar, «Ver en Acciones».
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, Download, Loader2, TriangleAlert, X } from "lucide-react";
+import { CheckCircle2, Download, Loader2, TriangleAlert } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
-import { CAPA_DE_UNA_VENTANA } from "@/lib/chat/conversacion";
+import Ventana from "@/components/ui/Ventana";
 import { aParametros, mesEn, type Filtro, type Traducir } from "@/lib/clientes-vip/filtro";
 import {
   avisoDeLaPrevia, avisosDeLaPrevia, bloqueoDeLaPrevia, faltaEnLaAccion, pesos, tipoDeGrupo, ventanasDeAccion,
@@ -34,8 +37,10 @@ function hoy(): string {
 
 export type GrupoParaRegistrar = { clave: string; nombre: string; clientes: number | null; mes: string; filtro: Filtro | null };
 
-export default function RegistrarAccion({ grupo, onCerrar, onRegistrada }: {
+export default function RegistrarAccion({ grupo, onCerrar, onRegistrada, onVerAcciones }: {
   grupo: GrupoParaRegistrar; onCerrar: () => void; onRegistrada: () => void
+  /** Lleva a la herramienta Acciones (sin él, ya se está ahí: no va el botón). */
+  onVerAcciones?: () => void
 }) {
   const { t: t0, i18n } = useTranslation();
   const t = t0 as unknown as Traducir;
@@ -62,12 +67,6 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada }: {
     // Las fechas entran por la cantidad de meses (va en `pedido`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pedido]);
-
-  useEffect(() => {
-    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") onCerrar(); };
-    window.addEventListener("keydown", tecla);
-    return () => window.removeEventListener("keydown", tecla);
-  }, [onCerrar]);
 
   async function registrar() {
     if (falta) return;
@@ -118,21 +117,12 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada }: {
     : null;
 
   return (
-    // Arriba del botón de Valentina (en el celular tapaba el final de la ventana).
-    <div className={`fixed inset-0 ${CAPA_DE_UNA_VENTANA} flex items-center justify-center bg-slate-900/30 p-4`} onClick={onCerrar}>
-      <div role="dialog" aria-modal="true" aria-labelledby="registrar-accion-titulo" onClick={(e) => e.stopPropagation()}
-           className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:p-6">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 id="registrar-accion-titulo" className="text-lg font-semibold text-slate-900 dark:text-slate-100">{t("clientesVip.acciones.registrar.titulo")}</h3>
-            <p className={`mt-0.5 break-words text-sm ${NOTA}`}>{t("clientesVip.acciones.registrar.grupo", { grupo: grupo.nombre })}</p>
-          </div>
-          <button type="button" onClick={onCerrar} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  aria-label={t("clientesVip.acciones.registrar.cerrar")}><X size={16} /></button>
-        </div>
-
+    // Arriba del botón de Valentina (en el celular tapaba el final de la ventana): lo hace el marco común. Mientras
+    // guarda no se cierra (la acción quedaría registrada sin que se vea).
+    <Ventana titulo={t("clientesVip.acciones.registrar.titulo")} onCerrar={onCerrar} bloqueada={guardando}
+             bajada={<span className="break-words">{t("clientesVip.acciones.registrar.grupo", { grupo: grupo.nombre })}</span>}>
         {hecha ? (
-          <div className="mt-5 space-y-4">
+          <div className="space-y-4">
             <p className="flex items-start gap-2 text-sm text-slate-800 dark:text-slate-100">
               <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-[#2a78d6] dark:text-[#5ea2ee]" aria-hidden />
               {t(hecha.medida ? "clientesVip.acciones.registrar.listoMedida" : "clientesVip.acciones.registrar.listo")}
@@ -144,11 +134,14 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada }: {
                 {bajando ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Download size={14} aria-hidden />}
                 {t("clientesVip.acciones.registrar.bajar")}
               </button>
+              {onVerAcciones && (
+                <button type="button" onClick={onVerAcciones} className="btn-secondary px-4 py-2">{t("clientesVip.acciones.verEnAcciones")}</button>
+              )}
               <button type="button" onClick={onCerrar} className="btn-secondary px-4 py-2">{t("clientesVip.acciones.registrar.cerrar")}</button>
             </div>
           </div>
         ) : (
-          <div className="mt-5 space-y-4">
+          <div className="space-y-4">
             {/* La previa: cuántos reciben, cuántos de control y cuánto efecto se va a poder ver. */}
             <div className="rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60">
               {!p ? (
@@ -192,7 +185,6 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada }: {
             </div>
           </div>
         )}
-      </div>
-    </div>
+    </Ventana>
   );
 }

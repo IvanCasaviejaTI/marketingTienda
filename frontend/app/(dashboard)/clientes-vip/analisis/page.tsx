@@ -1,0 +1,82 @@
+"use client";
+// Clientes VIP · Análisis (22/12/2026): para leer el mes. Arriba, el aviso de la etapa 2; después «¿Cómo nos fue?» y
+// «¿Qué lo explica?» (con los bloques de la etapa 2 y su «Contra el año / el mes anterior»), y al final «Más del mes»,
+// cerrado, con lo que antes estaba en el Detalle: todas las sucursales, dónde compran (el periodo de un mes viejo se
+// pide recién al abrirlo), los indicadores del mes y el informe completo de Valentina con su memoria. Los desplegables
+// abiertos quedan al ir a otra herramienta y volver.
+import { Loader2 } from "lucide-react";
+import { useVip, useAncla } from "@/components/clientes-vip/ProveedorVip";
+import { CAJA, Dimensiones, Indicadores, InformeDelMes, MemoriaDeValentina } from "@/components/clientes-vip/Piezas";
+import { ComoNosFue, Desplegable, NoSeFiltra, QueLoExplica, Seccion, TodasLasSucursales } from "@/components/clientes-vip/Gestion";
+import {
+  AvisoDeLaExplicacion, BloquesQueLoExplica, SubcategoriasDeDonde, TiposPorLoQueCompran,
+} from "@/components/clientes-vip/Explicacion";
+import { indicadoresDeLaSerie } from "@/lib/clientes-vip/filtro";
+import { mesLargo, mesesHasta, numero } from "@/lib/clientes-vip/tipos";
+
+// «Dónde compran» sale de los totales del mes, sin cliente.
+const DONDE_NO_SE_FILTRA = "No se puede filtrar: «Dónde compran» sale de los totales del mes (por categoría, sucursal, canal y marca propia), que vienen sin cliente.";
+const INFORME_NO_SE_FILTRA = "El informe de Valentina es de todos los VIP: no cambia con el filtro.";
+
+export default function AnalisisVip() {
+  const { t, g, viendo, exp, tablero, carga, hay, mes, abiertos, cambiarAbierto, abrir, informe, prediccion, gDelFiltro,
+          delMes, errorGestion } = useVip();
+  useAncla(!!g || !!tablero);
+  const sinInforme = (
+    <p className="text-sm text-slate-500 dark:text-slate-400">
+      {errorGestion ? "Sale del informe del mes, que no se pudo armar." : "Armando el informe del mes…"}
+    </p>
+  );
+
+  return (
+    <div className="space-y-10">
+      {g && viendo && <AvisoDeLaExplicacion v={exp} puedeRearmar={carga} />}
+      {!g && !errorGestion && <div className="py-16 flex justify-center"><Loader2 className="animate-spin text-slate-400" size={22} /></div>}
+      {g && (
+        <div className={`space-y-10 transition-opacity ${viendo && !exp.viejo ? "" : "opacity-60"}`} aria-busy={!viendo || exp.viejo}>
+          {/* La venta esperada (el tramo punteado) es la de todos los VIP: con el filtro no va. */}
+          <ComoNosFue g={g} onVerSucursales={tablero ? () => abrir("detalle-sucursales") : undefined}
+                      esperada={g.filtro ? null : prediccion.suya?.venta ? prediccion.suya : prediccion.rapida} />
+          <QueLoExplica g={g} etapa2={<BloquesQueLoExplica v={exp} />} porTipo={<TiposPorLoQueCompran v={exp} />} />
+        </div>
+      )}
+
+      {tablero?.ultimo_mes && (
+        <Seccion id="mas-del-mes" titulo={t("clientesVip.herramientas.masDelMes")} frase={t("clientesVip.herramientas.masDelMesFrase")}>
+          <div className="space-y-3">
+            <Desplegable id="detalle-sucursales" titulo="Todas las sucursales" resumen={g ? (g.no_se_puede?.sucursales ? "no se filtran" : `${numero(g.sucursales.length)} sucursales`) : undefined}
+                         abierto={abiertos.has("detalle-sucursales")} onCambio={cambiarAbierto("detalle-sucursales")}>
+              <div className={`${CAJA} p-5`}>{g ? <TodasLasSucursales g={g} /> : sinInforme}</div>
+            </Desplegable>
+
+            <Desplegable id="detalle-donde" titulo="Dónde compran: categorías, sucursales, canales y marca propia"
+                         resumen={hay ? "no se filtra" : mes ? `en ${mesLargo(mes)}` : "los últimos 3 meses contra los 3 de antes y el año anterior"}
+                         abierto={abiertos.has("detalle-donde")} onCambio={cambiarAbierto("detalle-donde")}>
+              {hay ? <NoSeFiltra titulo="Dónde compran" motivo={DONDE_NO_SE_FILTRA} /> : (
+                <Dimensiones dims={mes && delMes?.mes === mes ? delMes.dimensiones : tablero.dimensiones} mes={mes}
+                             cargando={!!mes && delMes?.mes !== mes}
+                             subcategorias={(categoria) => <SubcategoriasDeDonde v={exp} categoria={categoria} />} />
+              )}
+            </Desplegable>
+
+            <Desplegable id="detalle-indicadores" titulo="Indicadores del mes" resumen="contra el mes anterior y el año anterior"
+                         abierto={abiertos.has("detalle-indicadores")} onCambio={cambiarAbierto("detalle-indicadores")}>
+              {/* Con el filtro, de la serie del grupo (la del informe filtrado). */}
+              {!hay ? <Indicadores meses={mesesHasta(tablero.meses, mes)} totalClientes={tablero.clientes} />
+                : gDelFiltro?.filtro ? <Indicadores meses={mesesHasta(indicadoresDeLaSerie(gDelFiltro.serie), mes)} totalClientes={gDelFiltro.filtro.clientes} />
+                : <div className={`${CAJA} p-5`}>{sinInforme}</div>}
+            </Desplegable>
+
+            <Desplegable id="detalle-informe" titulo="El informe de Valentina"
+                         resumen={informe ? `completo, de ${mesLargo(informe.mes)}${hay ? " (de todos los VIP)" : ""}` : "todavía no publicó"}
+                         abierto={abiertos.has("detalle-informe")} onCambio={cambiarAbierto("detalle-informe")}>
+              {hay && <NoSeFiltra enLinea motivo={INFORME_NO_SE_FILTRA} />}
+              <InformeDelMes informe={tablero.informe} ultimoMes={tablero.ultimo_mes} />
+              <MemoriaDeValentina cuantas={tablero.memoria} />
+            </Desplegable>
+          </div>
+        </Seccion>
+      )}
+    </div>
+  );
+}

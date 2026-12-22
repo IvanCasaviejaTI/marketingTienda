@@ -9,9 +9,12 @@
 //
 // Lo que manda el servidor (los valores, «sobre cuántos», el mes) va en el idioma de la pantalla (revisión del
 // 22/12/2026). Si el perfil del mes todavía se arma (409), se dice sin rojo: no es un error de nadie.
+//
+// Las herramientas (22/12/2026): es la herramienta Perfil, y en su encabezado está «Comparar con otro grupo», que abre
+// la ventana de comparar con este grupo como A.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2 } from "lucide-react";
+import { GitCompareArrows, Loader2 } from "lucide-react";
 import {
   anchos, esAcaVa, etiquetaEn, mesEn, sobreEn, textoDelGrupo, type PerfilVip, type Reparto, type Traducir,
 } from "@/lib/clientes-vip/filtro";
@@ -76,7 +79,7 @@ function RepartoTarjeta({ titulo, r, primeros, acaVa }: {
   );
 }
 
-export default function Perfil({ datos, cargando, error, filtrado, espera = false }: {
+export default function Perfil({ datos, cargando, error, filtrado, espera = false, onComparar }: {
   /** El perfil del mes y del filtro de ahora (null mientras llega o si falló). */
   datos: PerfilVip | null
   cargando: boolean
@@ -84,6 +87,8 @@ export default function Perfil({ datos, cargando, error, filtrado, espera = fals
   filtrado: boolean
   /** El error es que el perfil del mes todavía se arma (409): va sin rojo. */
   espera?: boolean
+  /** «Comparar con otro grupo» (abre la ventana): sin él, no va el botón. */
+  onComparar?: () => void
 }) {
   const { t: t0, i18n } = useTranslation();
   const t = t0 as unknown as Traducir;
@@ -97,7 +102,15 @@ export default function Perfil({ datos, cargando, error, filtrado, espera = fals
   const colorDelError = espera ? "text-amber-800 dark:text-amber-300" : "text-red-700 dark:text-red-400";
   return (
     <Seccion id="perfil" titulo={t("clientesVip.perfil.titulo")} frase={frase}>
-      {datos && <p className="-mt-2 text-xs font-medium text-slate-600 dark:text-slate-300">{sobreEn(t, i18n.language, datos.filtro, filtrado)}</p>}
+      <div className="-mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        {datos ? <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{sobreEn(t, i18n.language, datos.filtro, filtrado)}</p> : <span />}
+        {onComparar && (
+          <button type="button" onClick={onComparar}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
+            <GitCompareArrows size={15} aria-hidden /> {t("clientesVip.comparar.abrir")}
+          </button>
+        )}
+      </div>
       {!datos && (
         <p className={`flex items-center gap-2 text-sm ${error ? colorDelError : NOTA}`} role={error ? (espera ? "status" : "alert") : "status"}>
           {!error && <Loader2 size={14} className="animate-spin" aria-hidden />}
