@@ -28,6 +28,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.core.config import settings
+from app.services import decision_por_correo as dpc
 from app.services import email_service
 from app.services.email_service import Adjunto, AdjuntosMuyPesados, MailInvalido, enviar_mail
 
@@ -448,9 +449,31 @@ def test_la_cuenta_de_agente_manda_y_queda_en_el_auditlog_sin_direcciones(ruta):
     fila = s.agregados[0]
     assert (fila.action, fila.resource, fila.user_id, fila.resource_id) == (
         "escuadron.correo.enviado", "correo", AGENTE.id, j["id"])
+    # La huella del Message-ID entero (decision_por_correo.huella): sin «@», como todo el registro.
     assert fila.details == {"destinatarios": 2, "asunto": "🌙 Informe de [dirección] · 21/12", "adjuntos": 1,
-                            "proveedor": "smtp"}
+                            "proveedor": "smtp", "mid": dpc.huella(j["message_id"])}
     assert "@" not in str(fila.details)
+
+
+def test_el_pr_del_pie_del_informe_queda_en_el_auditlog(ruta):
+    """Cuando Ivan contesta el informe con una palabra clave (22/12/2026), su In-Reply-To dice a qué mail contesta:
+    el AuditLog guarda el PR del pie de ese mail (decision_por_correo.hilo_del_mail). Nombrar un PR no es el pie."""
+    pie = ("Hola\n\n---\n**¿Qué hacemos?** Respondé **A PRODUCCIÓN** para publicarlo. "
+           "[Ver el detalle (PR #301)](https://github.com/IvanCasaviejaTI/marketingTienda/pull/301)")
+    r = ruta.c.post(ruta.url, json={**MAIL, "texto": pie, "html": None})
+    assert r.status_code == 200, r.text
+    assert ruta.estado["sesion"].agregados[0].details["pr"] == 301
+    r = ruta.c.post(ruta.url, json={**MAIL, "texto": "Listo: el PR #301 ya está publicado.", "html": None})
+    assert r.status_code == 200 and "pr" not in ruta.estado["sesion"].agregados[1].details
+    # Con el HTML (lo que lee Ivan) diciendo el mismo PR, también.
+    html = ('<p>Hola</p><p><a href="https://github.com/IvanCasaviejaTI/marketingTienda/pull/301">Ver el detalle '
+            "(PR #301)</a></p>")
+    r = ruta.c.post(ruta.url, json={**MAIL, "texto": pie, "html": html})
+    assert r.status_code == 200 and ruta.estado["sesion"].agregados[2].details["pr"] == 301
+    # La revisión del 22/12/2026: el texto dice un PR y el HTML otro (Ivan lee el HTML). No se guarda ninguno: su
+    # «A PRODUCCIÓN» no puede publicar uno que no vio.
+    r = ruta.c.post(ruta.url, json={**MAIL, "texto": pie.replace("301", "666"), "html": html})
+    assert r.status_code == 200 and "pr" not in ruta.estado["sesion"].agregados[3].details
 
 
 def test_nadie_mas_la_puede_usar(ruta):

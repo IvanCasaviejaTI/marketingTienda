@@ -22,6 +22,9 @@
 - POST /escuadron/correo/enviar: el «buzón de salida» del Escuadrón (21/12/2026). Las rutinas (solo la
   cuenta de agente) le pasan un mail ya armado y sale con el proveedor de la plataforma
   (app/services/email_service.py, enviar_mail): su dominio de envío venció y su nube no llega a un SMTP.
+- POST /escuadron/pizarra/decision-por-mail: la palabra clave de Ivan por mail (22/12/2026), que vale lo
+  mismo que el botón de la tarjeta. La pasa la rutina del correo (solo la cuenta de agente); el servidor
+  verifica el mail en Resend. Ver app/services/decision_por_correo.py.
 
 Quiénes son, qué está haciendo cada uno y cómo se arma cada conversación está
 en app/services/escuadron.py; la oficina, en
@@ -54,6 +57,7 @@ import json
 import logging
 import re
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import Literal
 
 import anthropic
@@ -72,7 +76,8 @@ from app.core.rate_limit import ip_de_quien_pide, limiter
 from app.models.audit_log import AuditLog
 from app.models.user import User
 from app.services import (
-    agentes, email_service, escuadron, escuadron_archivo, escuadron_mundo, escuadron_pizarra, guia, ia_cliente,
+    agentes, decision_por_correo, email_service, escuadron, escuadron_archivo, escuadron_mundo, escuadron_pizarra, guia,
+    ia_cliente,
 )
 
 logger = logging.getLogger(__name__)
@@ -240,6 +245,16 @@ class CorreoDelEscuadron(BaseModel):
 
 class DecisionDeIvan(BaseModel):
     decision: Literal["a_pruebas", "a_produccion", "no"]
+
+
+class DecisionPorMail(BaseModel):
+    """La palabra clave de Ivan en un mail (22/12/2026): qué mail (el id de Resend, el de `correo.py leer`), qué
+    decisión y de qué PR; con `pedido_id`, la tarjeta de la pizarra. Lo demás lo mira el servidor en el mail."""
+    correo_id: str = Field(..., min_length=1, max_length=escuadron_pizarra.MAX_CORREO_ID,
+                           pattern=escuadron_pizarra.PATRON_CORREO_ID)
+    decision: Literal["a_pruebas", "a_produccion", "no"]
+    pr: int = Field(..., ge=1, le=10_000_000)
+    pedido_id: int | None = Field(None, ge=1, le=escuadron_pizarra.MAX_ID)
 
 
 class Aviso(BaseModel):
@@ -486,6 +501,42 @@ async def decidir(
     return escuadron_pizarra.como_json(fila, escuadron_archivo.ve_correos(current_user), current_user)
 
 
+@router.post("/pizarra/decision-por-mail")
+@limiter.limit("30/minute")
+async def decidir_por_mail(
+    request: Request,
+    body: DecisionPorMail,
+    current_user: User = Depends(solo_las_rutinas),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """La palabra clave de Ivan por mail, como si hubiera tocado el botón (Ivan, 22/12/2026: «NO ENTIENDO POR QUÉ no
+    pueden publicar desde el mail, me parece cualquiera»): la pasa la rutina del correo (solo la cuenta de agente) y
+    la hace el publicador en unos minutos, como la del botón. El servidor lee el mail de Resend y mira él mismo que
+    sea de Ivan, reciente, no un reenvío, con esa palabra clave sola en la primera línea, sobre ese PR y sin otra
+    palabra suya más nueva (app/services/decision_por_correo.py). Si el PR no tiene tarjeta (los de la noche), se
+    arma, solo si el Escuadrón lo mandó por mail.
+
+    Devuelve la tarjeta, con `nueva` (false: ese mail ya se había aplicado y no se volvió a poner) y
+    `tarjeta_nueva`. 422 si el mail no decide eso (el detalle dice por qué; queda en el AuditLog); 503 si falta
+    configurar algo en Render (la clave de Resend, QUIEN_PUBLICA_CORREOS) o la clave es de otra cuenta; 502 si Resend
+    no contestó."""
+    # Antes de cualquier rollback (que vence la cuenta): para anotar lo que no se aplicó.
+    agente = SimpleNamespace(id=current_user.id)
+    try:
+        hecho = await decision_por_correo.aplicar(db, current_user, body.correo_id, body.decision, body.pr,
+                                                  body.pedido_id)
+    except decision_por_correo.NoSeAplica as exc:
+        with contextlib.suppress(Exception):
+            await db.rollback()
+        await decision_por_correo.anotar_rechazo(db, agente, body.correo_id, body.decision, body.pr, exc)
+        raise HTTPException(status_code=exc.codigo, detail=exc.motivo) from None
+    await db.commit()
+    logger.info("decision por mail: aplicada (correo=%s pr=%s decision=%s tarjeta=%s nueva=%s)", body.correo_id,
+                body.pr, body.decision, getattr(hecho.fila, "id", None), hecho.nueva)
+    return {**escuadron_pizarra.como_json(hecho.fila, escuadron_archivo.ve_correos(current_user), current_user),
+            "nueva": hecho.nueva, "tarjeta_nueva": hecho.tarjeta_nueva}
+
+
 @router.post("/pizarra/pedidos-por-correo", status_code=201)
 @limiter.limit("30/minute")
 async def anotar_pedido_por_correo(
@@ -568,7 +619,7 @@ def _sin_direcciones(texto: str) -> str:
     return _UNA_DIRECCION.sub("[dirección]", texto or "")
 
 
-CORREO_ENVIADO = "escuadron.correo.enviado"
+CORREO_ENVIADO = decision_por_correo.CORREO_ENVIADO
 NO_SE_PUDO_MIRAR_EL_TOPE = ("No se pudo mirar cuántos mails del Escuadrón salieron en las últimas 24 horas (la base "
                             "no contestó). No se mandó: probá de nuevo en un rato.")
 
@@ -658,14 +709,22 @@ async def enviar_correo(
             f"{_sin_direcciones(str(exc))[:300]}. No se mandó.")) from None
     cual = email_service.proveedor()
     id_archivo = email_service.id_para_el_archivo(id_)
+    detalles = {"destinatarios": destinatarios, "asunto": _sin_direcciones(body.asunto)[:80],
+                "adjuntos": len(adjuntos), "proveedor": cual}
+    # La huella del Message-ID entero y el PR del pie del informe («Ver el detalle (PR #N)»): cuando Ivan contesta este
+    # mail con una palabra clave, su In-Reply-To dice a qué informe contesta (decision_por_correo.hilo_del_mail). El
+    # PR, solo si el texto y el HTML (lo que lee Ivan) dicen el mismo (decision_por_correo.pr_del_mail_que_sale).
+    if id_.startswith("<") and "@" in id_:
+        detalles["mid"] = decision_por_correo.huella(id_)
+    if (pr := decision_por_correo.pr_del_mail_que_sale(body.texto, body.html)) is not None:
+        detalles["pr"] = pr
     # El mail ya salió: si el registro falla, se avisa en el log y se contesta igual (si no, la rutina lo
     # mandaría de nuevo).
     try:
         db.add(AuditLog(
             user_id=current_user.id, action=CORREO_ENVIADO, resource="correo",
             resource_id=id_archivo[:255] or None, ip_address=(ip_de_quien_pide(request) or "")[:45] or None,
-            details={"destinatarios": destinatarios,
-                     "asunto": _sin_direcciones(body.asunto)[:80], "adjuntos": len(adjuntos), "proveedor": cual},
+            details=detalles,
         ))
         await db.commit()
     except Exception as exc:  # noqa: BLE001

@@ -46,8 +46,14 @@ mismo criterio: [CRITERIO.md](CRITERIO.md).
   - **NO** → se cierra el PR (y sale de pruebas).
   Solo valen si las escribe Ivan, con el mail verificado (que venga de verdad
   de su casilla). Si cualquier otra persona escribe una palabra clave, no se
-  hace nada y se le contesta que eso lo decide Ivan. «ok» ya no publica. Lo
-  hace el equipo de día; la etiqueta y `pruebas` no se tocan a mano.
+  hace nada y se le contesta que eso lo decide Ivan. «ok» ya no publica.
+  Vale igual que el botón de la pizarra, para cualquier PR (Ivan, 22/12/2026:
+  «NO ENTIENDO POR QUÉ no pueden publicar desde el mail»): las rutinas no
+  pueden mergear (su GitHub es de solo lectura), así que la rutina del correo
+  le pasa la palabra a la pizarra (`pedidos.py decidir-por-mail`; la
+  plataforma verifica el mail) y lo hace el **publicador** en unos minutos
+  (skill `pedidos-de-cambios`, paso 6). La etiqueta y `pruebas` no se tocan a
+  mano.
 - **Ivan va siempre en copia** de todo mail y toda respuesta del equipo, y
   todo mail le recuerda las palabras clave: lo agrega solo el script de
   correo (`CORREO_COPIA_SIEMPRE`, de las instrucciones de cada rutina).
@@ -162,7 +168,9 @@ minutos como mucho): mientras el latido tenga menos de 70 minutos y no haya
      del mail y **el detalle** como descripción. Ningún commit empieza con
      `[Nocturno]` (era el aviso viejo por GitHub). El PR **no** entra solo
      al entorno de pruebas: entra cuando Ivan responde **A PRUEBAS** (lo
-     hace el equipo de día). Nunca le pongas vos la etiqueta `a-pruebas`.
+     hace el publicador: la rutina del correo le pasa su palabra a la
+     pizarra con `pedidos.py decidir-por-mail`). Nunca le pongas vos la
+     etiqueta `a-pruebas`.
      Si el PR cambia `.github/workflows/`, decilo en «Cómo verlo»: ese no
      puede entrar a pruebas (el token de GitHub no lo deja) y lo tiene que
      revisar y publicar Ivan, a mano.
@@ -197,10 +205,12 @@ acceso (Ivan, 21/12/2026). De lunes
 a viernes, de 8 a 18 (hora de Montevideo), una rutina de día lee el correo
 cada hora y contesta en el mismo hilo, a todos los que estén en copia:
 
-- **Ivan responde una palabra clave** a un informe (*La regla de oro*):
-  **A PRODUCCIÓN** lo publica, si está en verde (no hace falta pasar antes
-  por pruebas); **A PRUEBAS** lo sube antes al entorno de pruebas, si quiere
-  verlo, y se le avisa cuando está; **NO** lo descarta. Solo cuenta lo de Ivan, verificado (que el mail venga de
+- **Ivan responde una palabra clave** a un informe o a un pedido construido
+  (*La regla de oro*): **A PRODUCCIÓN** lo publica, si está en verde (no hace
+  falta pasar antes por pruebas); **A PRUEBAS** lo sube antes al entorno de
+  pruebas, si quiere verlo; **NO** lo descarta. La rutina se la pasa al
+  publicador (`pedidos.py decidir-por-mail`), le contesta «Recibido» y lo que
+  pasa le llega a la campanita. Solo cuenta lo de Ivan, verificado (que el mail venga de
   verdad de su casilla).
 - **Preguntas**: contesta quien habló en ese hilo (en un mail nuevo, Clara,
   la comunicadora). Si no es de su oficio, antes le pregunta al compañero que
@@ -478,7 +488,9 @@ antes de dar el ok, hay además un entorno de pruebas que queda andando:
 
 - **Qué tiene:** `main` + cada PR abierto contra `main` con la etiqueta
   `a-pruebas` (no borrador, de una rama de este repo). La etiqueta la pone
-  solo el equipo de día cuando Ivan responde **A PRUEBAS**. Lo arma
+  solo el publicador (`.github/workflows/publicar-decisiones.yml`) cuando
+  Ivan decide **A PRUEBAS**, con el botón de la pizarra o contestando el
+  mail. Lo arma
   `.github/workflows/armar-pruebas.yml` cada vez que cambia `main`, un PR o
   una etiqueta; Render y Vercel lo despliegan solos (~5 a 10
   minutos). Un PR que choca con otro, que cambia workflows de GitHub o cuya

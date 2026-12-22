@@ -186,6 +186,12 @@ class Settings(BaseSettings):
     # botones A PRUEBAS / A PRODUCCIÓN / NO de un pedido de cambio hecho, en la pizarra (0117). Va
     # por id porque hay otros superadmin: las cuentas de los agentes.
     QUIEN_PUBLICA_ID: int = 1
+    # Sus palabras clave por mail también deciden (Ivan, 22/12/2026: «NO ENTIENDO POR QUÉ no pueden publicar desde
+    # el mail»; app/services/decision_por_correo.py): el servidor mira que el mail sea suyo con las direcciones de
+    # acá (separadas por coma), y solo con estas: no con la de su cuenta en la base, que un superadmin puede cambiar
+    # (la revisión del 22/12/2026). Vacía, ningún mail decide (503). Las direcciones no van en el repo: se cargan en
+    # Render.
+    QUIEN_PUBLICA_CORREOS: str = ""
     # Cuántos mensajes por día (hora de Uruguay) les puede escribir cada
     # persona, entre los ocho: el freno si algo se dispara. Con
     # claude-sonnet-5, el peor caso son menos de US$1 por persona por día. Las
@@ -325,6 +331,10 @@ class Settings(BaseSettings):
     PROXY_SALTOS_DE_CONFIANZA: int = 0
     # Resend (API web, la que usa Tuki). Remitente de un dominio verificado en Resend.
     RESEND_API_KEY: str = ""
+    # Para leer los mails que recibe el Escuadrón (GET /emails/receiving/{id}: la palabra clave de Ivan,
+    # app/services/decision_por_correo.py). Vacía, se usa RESEND_API_KEY; hace falta una clave con acceso completo
+    # (una «sending access» solo manda).
+    RESEND_RECIBIDOS_API_KEY: str = ""
     # SMTP: Gmail (smtp.gmail.com, 587 con "starttls" y una contraseña de
     # aplicación; desde el 21/12/2026), Zoho Mail (smtppro.zoho.com, 465 con
     # "ssl"), Azure Communication Services Email o Microsoft 365. El plan pago

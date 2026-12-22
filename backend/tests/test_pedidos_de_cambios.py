@@ -159,11 +159,13 @@ class _Base:
     def __init__(self, fila):
         self.fila, self.avisos = fila, []
 
-    async def get(self, modelo, _id):
+    async def get(self, modelo, _id, **_opciones):
+        # La tarjeta se pide trabada (with_for_update, populate_existing): acá da igual.
         return self.fila if modelo.__name__ == "PizarraEscuadron" else SimpleNamespace(id=_id)
 
     def add(self, x):
-        self.avisos.append((x.user_id, x.mensaje))
+        if hasattr(x, "mensaje"):  # los avisos; el AuditLog de un PR que se reemplaza no
+            self.avisos.append((x.user_id, x.mensaje))
 
     async def flush(self):
         pass

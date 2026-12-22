@@ -3339,6 +3339,8 @@ export interface EnLaPizarra {
   /** La decisión de Ivan (0117): pendiente hasta que la hace el Escuadrón, y lo que pasó. */
   decision?: DecisionDeIvan | null;
   decision_at?: string | null;
+  /** Cuándo llegó la decisión a la pizarra (por mail, después de `decision_at`, la hora del mail). */
+  decision_llego?: string | null;
   decision_pendiente?: boolean;
   decision_nota?: string;
   /** Si quien mira es Ivan y el cambio está hecho: ve los botones. */

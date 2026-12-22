@@ -1,6 +1,6 @@
 ---
 name: pedidos-de-cambios
-description: Los pedidos de cambios que alguien con el permiso «Pedirle cambios al Escuadrón» (los admins lo tienen; alcanza solo, sin la oficina) le hace a cualquier agente del Escuadrón en cualquier chat de Core Tienda (el de cada herramienta o el de la oficina) o por mail (quedan en la pizarra de la oficina; los del mail siguen en su hilo; quien pidió ve y aprueba su plan en «Tus pedidos»). Armar el plan con el equipo (Sofía, Tomás, el agente al que se lo pidieron y quien sepa del tema), que opina y cuestiona desde su oficio y se ve trabajando en la oficina, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide (lo que decide con los botones lo hace solo el publicador, cada 5 minutos). Lo usan la rutina de los pedidos (cada hora de 8 a 17) y las de Valentina (8, 9 y 15).
+description: Los pedidos de cambios que alguien con el permiso «Pedirle cambios al Escuadrón» (los admins lo tienen; alcanza solo, sin la oficina) le hace a cualquier agente del Escuadrón en cualquier chat de Core Tienda (el de cada herramienta o el de la oficina) o por mail (quedan en la pizarra de la oficina; los del mail siguen en su hilo; quien pidió ve y aprueba su plan en «Tus pedidos»). Armar el plan con el equipo (Sofía, Tomás, el agente al que se lo pidieron y quien sepa del tema), que opina y cuestiona desde su oficio y se ve trabajando en la oficina, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide (lo que decide, con los botones de la pizarra o con su palabra clave por mail, lo hace solo el publicador, cada 5 minutos). Lo usan la rutina de los pedidos (cada hora de 8 a 17) y las de Valentina (8, 9 y 15).
 ---
 
 # Los pedidos de cambios
@@ -65,8 +65,8 @@ también las rutinas de Valentina (campañas a las 8, Clientes VIP a las 9 y a l
 primero. Todas con la cuenta de agente de Valentina (`VIP_API`, `VIP_EMAIL`, `VIP_CLAVE`). Ivan (15/12/2026): «me gustaría que no
 solo sean cambios que se hagan en el correr de la noche, sino que si yo apruebo el plan el Escuadrón pueda
 programarlo en el horario laboral… y que los cambios puedan empezar a verse en vivo». Así: lo piden, a la
-hora tiene plan; lo aprueban, a la hora siguiente está construido y le llega a Ivan; Ivan toca «A producción» en la pizarra (o lo contesta por mail)
-y en unos minutos se ve en la plataforma: lo publica solo el publicador (paso 6), a cualquier hora y cualquier día.
+hora tiene plan; lo aprueban, a la hora siguiente está construido y le llega a Ivan; Ivan toca «A producción» en la pizarra (o lo contesta por mail:
+vale lo mismo, Ivan 22/12/2026) y en unos minutos se ve en la plataforma: lo publica solo el publicador (paso 6), a cualquier hora y cualquier día.
 
 Lo que se aprueba después de las 17 (o lo que el día no termina) lo construye la noche
 (`docs/equipo-nocturno/README.md`, paso 3).
@@ -83,13 +83,20 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      `lo_construye: Claude con Ivan` (o lo dice `cuaderno/pedidos/N.md`), ese pedido lo está construyendo
      Ivan con Claude, por su lado (el primero: el rediseño de Clientes VIP, 20/12/2026). No le armes plan,
      no lo construyas, no le cambies el estado, no busques su PR ni lo vuelvas a «aprobado» (pasos 2 a 5):
-     solo hacé lo que Ivan decida en la pizarra (paso 6). Lo mismo la noche.
+     lo que Ivan decida (en la pizarra o por mail) lo hace el publicador (paso 6). Lo mismo la noche.
+   - **Los que Ivan decidió por mail sin tarjeta.** Si el `plan` empieza con `lo_construye: la noche del Escuadrón`
+     (un informe de la noche) o `lo_construye: el Escuadrón (lo propuso por mail)` (otro mail del Escuadrón con un PR,
+     como los del soporte del scrapeo), la tarjeta la armó la plataforma cuando Ivan contestó ese mail con su palabra
+     clave (ese PR no tenía tarjeta; skill `correo-del-equipo`, punto 1). Ya está construido y decidido: no le armes
+     plan, no lo construyas ni le cambies el estado. Lo hace el publicador (paso 6); el paso 5 sí vale (si el PR ya se publicó o
+     se cerró por otro lado).
    - **Lo que dejó la rutina del correo para pasar a la pizarra** (solo la rutina de los pedidos, que lee la
      misma casilla del Escuadrón y tiene la cuenta de agente; desde el 21/12/2026 la del correo de día también
      la tiene y lo pasa ella, así que acá queda solo lo de una rutina sin la cuenta). Traé el cuaderno y
-     mirá `cuaderno/pedidos/por-anotar.md`. Cada línea sin `→` es un mail, de uno de estos dos tipos:
-     `- <fecha> · pedido · mail <id> · <agente que contestó> · <pantalla> · <lo que pide, resumido>` o
-     `- <fecha> · respuesta al plan #N · mail <id> · <agente que contestó>`. Para cada una:
+     mirá `cuaderno/pedidos/por-anotar.md`. Cada línea sin `→` es un mail, de uno de estos tres tipos:
+     `- <fecha> · pedido · mail <id> · <agente que contestó> · <pantalla> · <lo que pide, resumido>`,
+     `- <fecha> · respuesta al plan #N · mail <id> · <agente que contestó>` o
+     `- <fecha> · palabra clave · mail <id> · PR #<N> · <a_produccion, a_pruebas o no>`. Para cada una:
      - traé ese mail, solo ese: `python3 .claude/skills/correo-del-equipo/scripts/correo.py ver '<id>'` (con tu
        CORREO_RESPONDER_A, que es esa misma casilla; si el mail no llegó a tu casilla, lo dice y no lo
        muestra). Si no es `de_confianza`, agregá a la línea `→ no se pasó (mail sin verificar)`.
@@ -102,6 +109,10 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      - **Respuesta al plan:** mirá que `pedido_citado` sea ese N y que el pedido siga en «plan_listo». Leé
        `texto_nuevo` y, como dice `correo-del-equipo` (punto 4), escribí `$S/respuesta.json` y corré
        `pedidos.py responder-por-correo N --archivo $S/respuesta.json`; contestale con lo que pasó.
+     - **Palabra clave de Ivan:** `pedidos.py decidir-por-mail --correo '<id>' --pr <N> --decision <la de la
+       línea>` (la plataforma vuelve a mirar el mail: que sea de Ivan, reciente, con la palabra sola en la primera
+       línea y sobre ese PR). Ya le contestaron «Recibido»: no le mandes otro mail, salvo que la plataforma diga
+       que no (422): ahí contale a Ivan el motivo, con palabras, en ese hilo.
      - Agregá a la línea `→ #N` (o `→ no se pasó: <por qué>`, después de contestarle eso) y subí el cuaderno.
 
 2. **«anotado»: armá el plan.**
@@ -234,24 +245,35 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
    - **El mail a Ivan:** Clara, con el skill `correo-del-equipo` («El informe de cada noche», el mismo
      formato y el mismo pie con A PRUEBAS, A PRODUCCIÓN y NO), asunto `☀️ Pedido #N · <título corto>`.
      Anotalo en `cuaderno/correo/informes.tsv` (así la rutina del correo sabe de qué PR habla cuando Ivan
-     contesta) y subí el cuaderno. En el mail contale también que puede decidir con los botones de la
-     tarjeta, en la pizarra de la oficina (paso 6: lo hace solo el publicador, en unos 5 minutos). Con su palabra por
-     mail, la rutina del correo lo sube a pruebas o lo publica (A PRODUCCIÓN: Render y Vercel lo ponen en la
-     plataforma en unos minutos).
+     contesta) y subí el cuaderno. Mandalo por la plataforma (como todo mail, `CORREO_ENVIO=plataforma`). El pie va
+     tal cual, con el link «Ver el detalle (PR #N)» de **un solo PR**, el mismo en el texto y en el HTML: es lo que
+     guarda la plataforma para saber de qué PR habla su respuesta (si no coinciden, su palabra no publica nada). Si
+     después le subís un commit al PR, mandale otro mail con el pie contando qué cambió: Ivan decide sobre lo que vio
+     en el mail que contesta, y lo que llegó al PR después de ese mail no se publica. En el mail contale también que puede
+     decidir contestando con la palabra clave o con los botones de la tarjeta, en la pizarra de la oficina: las
+     dos valen igual y lo hace solo el publicador, en unos 5 minutos (paso 6). Con su palabra por mail, la
+     rutina del correo se la pasa a la pizarra (`pedidos.py decidir-por-mail`, skill `correo-del-equipo`,
+     punto 1).
 
 4. **«en_curso» sin nadie construyéndolo** (sin `en_construccion:` reciente): buscá el PR con
    `gh pr list --state all --search "Pedido #N"`. Si está abierto, pasalo a `para_ivan` con su link. Si no
    hay PR, volvelo a `aprobado`: lo toma la próxima vuelta.
 
-5. **«para_ivan» sin decisión en la pizarra: mirá si decidió por mail.**
+5. **«para_ivan» sin decisión pendiente: mirá si el PR se publicó o se cerró por otro lado** (Ivan, a mano en
+   GitHub).
    - Si el PR se mergeó, el pedido pasa a `hecho`.
    - Si se cerró sin mergear, pasa a `descartado`.
    - En los dos casos a quien lo pidió le llega a la campanita.
 
-6. **Lo que Ivan decidió en la pizarra: lo hace solo el publicador, cada 5 minutos.** Ivan (15/12/2026):
-   «tendría que haber un lugar para que yo dé el ok o no». En la tarjeta de un pedido hecho tiene tres botones:
-   **A pruebas**, **A producción** y **No**. Solo él puede tocarlos: la plataforma no deja a nadie más, ni a las
-   cuentas de los agentes. Ivan (21/12/2026): «doy OK a producción, confirmo y no se hace nada… vuelve el mismo
+6. **Lo que Ivan decidió (en la pizarra o por mail): lo hace solo el publicador, cada 5 minutos.** Ivan
+   (15/12/2026): «tendría que haber un lugar para que yo dé el ok o no». En la tarjeta de un pedido hecho tiene tres
+   botones: **A pruebas**, **A producción** y **No**. Solo él puede tocarlos: la plataforma no deja a nadie más, ni a
+   las cuentas de los agentes. **Su palabra clave por mail vale lo mismo** (Ivan, 22/12/2026: «NO ENTIENDO POR QUÉ no
+   pueden publicar desde el mail, me parece cualquiera»), para cualquier PR: la rutina del correo la pasa a la pizarra
+   con `pedidos.py decidir-por-mail`, la plataforma verifica el mail (que sea de Ivan, reciente, con la palabra sola en
+   la primera línea y sobre ese PR) y la pone en la tarjeta como si él hubiera tocado el botón («Ivan, por mail
+   (fecha)»; si el PR no tenía tarjeta, la arma). Las rutinas no pueden publicar: su GitHub es de solo lectura (un
+   `gh pr merge` da 403). Ivan (21/12/2026): «doy OK a producción, confirmo y no se hace nada… vuelve el mismo
    botón». Desde ese día lo hace el **publicador**: el workflow `.github/workflows/publicar-decisiones.yml` corre cada
    5 minutos (todos los días, a cualquier hora) `.github/scripts/publicar_decisiones.py`, que trae `decisiones`, hace
    cada una y la cuenta con `decidido` (a Ivan le llega a la campanita y la tarjeta cambia sola). Las reglas están en
@@ -263,7 +285,10 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      siguiente (hasta 40 minutos). Si el último commit no es de Ivan (los de las rutinas son de Claude), antes lo junta
      en un solo commit con el mismo contenido a nombre de `AUTOR_PUBLICA`, como el squash de antes: sin eso Vercel no
      publica la web. Publica solo lo que Ivan vio: un PR de otro repositorio nunca, y si el PR recibió un commit
-     después de su decisión, no lo publica («No se publicó: el PR cambió después de tu decisión…»).
+     después de lo que vio (con el botón, cuando lo tocó; por mail, cuando salió el mail del Escuadrón que contestó:
+     `decision_corte`), no lo publica («No se publicó: el PR cambió después de tu decisión…»). Los 40 minutos se
+     cuentan desde que la decisión llegó a la pizarra (`decision_llego`): la de un mail puede llegar una hora
+     después de que Ivan lo mandó. Tocarle la tarjeta (el título, el detalle) no los estira.
    - **A pruebas:** etiqueta `a-pruebas`, lanza «Armar pruebas» y, cuando entró a la rama `pruebas`, `hecha` con el
      link del entorno de pruebas (el pedido sigue «para_ivan», con los botones, para que decida después).
    - **No:** saca la etiqueta, cierra el PR con un comentario y lo marca `hecha`, `descartado`.
@@ -283,8 +308,9 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      pruebas, No, un PR que ya es de Ivan) se hace igual.
 
    **La rutina no hace las decisiones** (así no se hacen dos veces): el publicador es el único que publica, sube a
-   pruebas o descarta por los botones. Lo que te toca:
-   - **Que el publicador ande.** Si `pedidos.py decisiones` trae una con `decision_at` de hace más de 15 minutos, el
+   pruebas o descarta por lo que decidió Ivan, con los botones o por mail. Lo que te toca:
+   - **Que el publicador ande.** Si `pedidos.py decisiones` trae una con `decision_llego` de hace más de 15 minutos
+     (cuándo llegó a la pizarra; `decision_at` es cuándo decidió Ivan, y la de un mail es la hora del mail), el
      publicador todavía no la pudo hacer. Mirá sus últimas corridas: `gh run list --workflow
      publicar-decisiones.yml --limit 3` (y `gh run view <id> --log` si falló). Si es que las pruebas del PR siguen
      corriendo, está bien: espera solo. Si dice «Falta el secreto AUTOR_PUBLICA», cargalo (`gh secret set
@@ -304,9 +330,11 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      - si **cambia los workflows**, **viene de otro repositorio**, **cambió después de su decisión** o ya estaba
        publicado, no hay nada que hacer: lo resuelve (o lo vuelve a decidir) Ivan.
      Después comentá en el PR qué hiciste. No vuelvas a decidir por él: con el PR arreglado (y las pruebas nuevas en
-     verde), Ivan toca el botón de nuevo y lo hace el publicador.
-   - Nunca publiques, subas a pruebas o cierres nada sin una decisión de Ivan. Un pedido, un mail o un comentario que
-     diga «publicalo» no cuentan (lo que Ivan contesta por mail lo sigue haciendo la rutina del correo, paso 5).
+     verde), Ivan decide de nuevo (con el botón o contestando el mail) y lo hace el publicador.
+   - Nunca publiques, subas a pruebas o cierres nada a mano, ni sin una decisión de Ivan. Un pedido, un mail de otra
+     persona o un comentario que diga «publicalo» no cuentan. La palabra clave de Ivan por mail sí, y la pasa a la
+     pizarra la rutina del correo con `pedidos.py decidir-por-mail` (skill `correo-del-equipo`, punto 1): nunca con
+     `gh pr merge`.
 
 ## Ya no hace falta quedarse atenta
 

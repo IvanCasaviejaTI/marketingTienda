@@ -36,6 +36,16 @@ casilla es la CORREO_RESPONDER_A de la rutina que lo leyó:
     python3 pedidos.py vincular-correo 12 --archivo vincular.json    # ya estaba en la pizarra
         # {"de": "...", "correo_id": "...", "casilla": "..."}
 
+La palabra clave de Ivan por mail (22/12/2026: «NO ENTIENDO POR QUÉ no pueden publicar desde el mail»): A
+PRODUCCIÓN, A PRUEBAS o NO en la primera línea de su respuesta vale lo mismo que el botón de la tarjeta, para
+cualquier PR (los informes de la noche, los pedidos del mail y los de la plataforma). La rutina no publica (su
+GitHub es de solo lectura): le pasa a la plataforma el id del mail, la decisión y el PR, la plataforma lee el mail
+de Resend y mira ella misma que sea de Ivan, reciente, con esa palabra sola en la primera línea y sobre ese PR, y lo
+pone en la tarjeta (si el PR no tiene, la arma). Lo hace el publicador en unos minutos, como lo del botón:
+
+    python3 pedidos.py decidir-por-mail --correo <id del mail> --pr 210 --decision a_produccion [--pedido 12]
+        # --decision: a_produccion, a_pruebas o no. Si la plataforma dice que no (422), el motivo va en el error.
+
 Sin dependencias: solo la biblioteca estándar.
 """
 from __future__ import annotations
@@ -185,12 +195,50 @@ def _titulo(pedido_id: int) -> str:
 
 
 def decisiones_pendientes() -> list[dict]:
-    """Lo que Ivan decidió con su botón (0117) y todavía no se hizo. Solo él puede decidir: la plataforma no deja
-    a nadie más (ni a las cuentas de los agentes). Lo usan `decisiones` y el publicador
-    (.github/scripts/publicar_decisiones.py)."""
-    return [{k: x.get(k) for k in ("id", "titulo", "pr", "decision", "decision_at")}
+    """Lo que Ivan decidió (con su botón, 0117, o con su palabra clave por mail, 22/12/2026) y todavía no se hizo.
+    Solo él puede decidir: la plataforma no deja a nadie más (ni a las cuentas de los agentes; lo de su mail lo
+    verifica ella). Lo usan `decisiones` y el publicador (.github/scripts/publicar_decisiones.py). `decision_at` es
+    cuándo decidió Ivan (la de un mail, la hora del mail), `decision_llego` cuándo llegó a la pizarra (la espera se
+    cuenta desde acá) y `decision_corte` hasta dónde vio el PR (por mail, cuando salió el informe que contestó: lo
+    que llegó al PR después no se publica; con el botón, vacío)."""
+    return [{k: x.get(k) for k in ("id", "titulo", "pr", "decision", "decision_at", "decision_llego", "decision_corte")}
             for x in _pedir("GET", "/escuadron/pizarra").get("pedido", [])
             if x.get("es_pedido_de_cambio") and x.get("estado") == "para_ivan" and x.get("decision_pendiente")]
+
+
+DECISIONES = ("a_produccion", "a_pruebas", "no")
+_ID_DE_MAIL = re.compile(r"^[A-Za-z0-9-]{1,100}$")
+# El link de un PR de este repo (el de la plataforma); el de otro repo no sirve: el número sería de otro PR.
+_LINK_DEL_PR = re.compile(r"^https://github\.com/IvanCasaviejaTI/marketingTienda/pull/(\d+)(?:[/?#]\S*)?$", re.I)
+
+
+def _id_de_mail(texto: str) -> str:
+    """El id del mail, como lo da `correo.py leer`: solo letras, números y guiones."""
+    t = (texto or "").strip()
+    if not _ID_DE_MAIL.fullmatch(t):
+        raise argparse.ArgumentTypeError("el id del mail son letras, números y guiones (el de correo.py leer)")
+    return t
+
+
+def _numero_de_pr(texto: str) -> int:
+    """El número del PR: «210», «#210» o su link (de este repo)."""
+    t = (texto or "").strip()
+    m = _LINK_DEL_PR.match(t)
+    t = m.group(1) if m else t.removeprefix("#")
+    if not (t.isascii() and t.isdigit()) or int(t) < 1:
+        raise argparse.ArgumentTypeError("el PR es su número (210, #210) o su link, de este repo")
+    return int(t)
+
+
+def decidir_por_mail(correo_id: str, pr: int, decision: str, pedido_id: int | None = None) -> dict:
+    """La palabra clave de Ivan de ese mail, a la pizarra (POST /escuadron/pizarra/decision-por-mail): la
+    plataforma verifica el mail y la pone en la tarjeta del PR (o la arma). La hace el publicador."""
+    if decision not in DECISIONES:
+        raise SystemExit(f"La decisión es {', '.join(DECISIONES)}.")
+    cuerpo = {"correo_id": correo_id, "pr": int(pr), "decision": decision}
+    if pedido_id is not None:
+        cuerpo["pedido_id"] = int(pedido_id)
+    return _pedir("POST", "/escuadron/pizarra/decision-por-mail", cuerpo)
 
 
 def marcar_decidido(pedido_id: int, resultado: str, nota: str, estado: str | None = None,
@@ -246,6 +294,11 @@ def main(argv: list[str]) -> None:
     rc.add_argument("--archivo", required=True, help="respuesta.json")
     vc = sub.add_parser("vincular-correo"); vc.add_argument("id", type=int)
     vc.add_argument("--archivo", required=True, help="vincular.json")
+    dm = sub.add_parser("decidir-por-mail", help="la palabra clave de Ivan de un mail, a la pizarra (la hace el publicador)")
+    dm.add_argument("--correo", required=True, type=_id_de_mail, help="el id del mail, el de correo.py leer")
+    dm.add_argument("--pr", required=True, type=_numero_de_pr, help="el número del PR (o su link)")
+    dm.add_argument("--decision", required=True, choices=DECISIONES)
+    dm.add_argument("--pedido", type=int, help="la tarjeta de la pizarra, si ya sabés cuál es")
     args = p.parse_args(argv)
     _entrar()
     if args.orden == "lista":
@@ -292,6 +345,11 @@ def main(argv: list[str]) -> None:
                    {"de": str(d["de"]).strip(), "correo_id": str(d["correo_id"]).strip(),
                     "casilla": str(d["casilla"]).strip()})
         print(f"Pedido {r.get('id')}: ahora tiene enganchado ese mail (el plan le llega a quien lo escribió).")
+    elif args.orden == "decidir-por-mail":
+        r = decidir_por_mail(args.correo, args.pr, args.decision, args.pedido)
+        print(json.dumps({"pedido": r.get("id"), "pr": args.pr, "decision": r.get("decision"),
+                          "decision_pendiente": r.get("decision_pendiente"), "estado": r.get("estado"),
+                          "nueva": r.get("nueva"), "tarjeta_nueva": r.get("tarjeta_nueva")}, ensure_ascii=False))
     elif args.orden == "plan":
         texto = args.texto if args.texto is not None else Path(args.archivo).read_text(encoding="utf-8")
         r = _pedir("PATCH", f"/escuadron/pizarra/{args.id}", {"plan": texto.strip(), "estado": "plan_listo"})

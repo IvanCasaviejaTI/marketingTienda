@@ -360,6 +360,66 @@ def test_a_produccion_si_las_pruebas_no_terminan_en_40_minutos_lo_cuenta(pizarra
     assert "40 minutos" in pizarra.marcas[0]["decision_nota"]
 
 
+def test_lo_que_ivan_decidio_por_mail_espera_desde_que_llego_a_la_pizarra(pizarra):
+    """La palabra clave de un mail (22/12/2026) tiene la hora del mail, y la rutina del correo la pasa a la pizarra
+    hasta una hora después (o a la mañana siguiente). Los 40 minutos se cuentan desde que llegó (`decision_llego`):
+    si no, un mail de anoche con GitHub todavía mirando si choca con main volvía enseguida como «no se pudo»."""
+    pizarra.decision(hace_min=12 * 60)
+    pizarra.pedidos[0]["decision_llego"] = (AHORA - timedelta(minutes=3)).isoformat()
+    gh = GhFalso().pr(mergeable="UNKNOWN")
+    gh.llegadas["cabeza1"] = (AHORA - timedelta(hours=13)).isoformat()  # el PR, como lo vio Ivan en el mail
+    assert _vuelta(gh) == 0
+    assert pizarra.marcas == [] and pizarra.pedidos[0]["decision_pendiente"] is True
+    # Pasados los 40 minutos desde que llegó, sí se cuenta.
+    pizarra.pedidos[0]["decision_llego"] = (AHORA - timedelta(minutes=41)).isoformat()
+    _vuelta(gh)
+    assert pizarra.marcas[0]["decision_resultado"] == "no_se_pudo" and "40 minutos" in pizarra.marcas[0]["decision_nota"]
+
+
+def test_cuanto_hace_que_espera_una_decision():
+    dec = {"decision_at": (AHORA - timedelta(minutes=90)).isoformat()}
+    assert pub.minutos_esperando(dec, AHORA) == 90
+    assert pub.minutos_esperando({**dec, "decision_llego": (AHORA - timedelta(minutes=5)).isoformat()}, AHORA) == 5
+    assert pub.minutos_esperando({}, AHORA) == 0 and pub.minutos_esperando({"decision_llego": "x"}, AHORA) == 0
+    # La revisión del 22/12/2026: `actualizado` cambia con cualquier cosa que se le toque a la tarjeta (un título,
+    # el detalle) y estiraba la espera sin fin. Ya no cuenta.
+    assert pub.minutos_esperando({**dec, "actualizado": (AHORA - timedelta(minutes=1)).isoformat()}, AHORA) == 90
+
+
+def test_tocar_la_tarjeta_no_estira_la_espera(pizarra):
+    pizarra.decision(hace_min=41)
+    pizarra.pedidos[0]["decision_llego"] = (AHORA - timedelta(minutes=41)).isoformat()
+    pizarra.pedidos[0]["actualizado"] = (AHORA - timedelta(minutes=1)).isoformat()  # alguien le cambió el título
+    gh = GhFalso().pr(mergeable="UNKNOWN")
+    gh.llegadas["cabeza1"] = (AHORA - timedelta(hours=1)).isoformat()
+    _vuelta(gh)
+    assert pizarra.marcas[0]["decision_resultado"] == "no_se_pudo" and "40 minutos" in pizarra.marcas[0]["decision_nota"]
+
+
+def test_por_mail_se_publica_lo_que_traia_el_informe_que_contesto(pizarra):
+    """La revisión del 22/12/2026: Ivan decide sobre el informe, que salió horas antes que su respuesta. Lo que llegó
+    al PR en el medio (una rutina que lo junta con main) no lo vio: no se publica con su «A PRODUCCIÓN»."""
+    pizarra.decision(hace_min=10)
+    pizarra.pedidos[0]["decision_corte"] = (AHORA - timedelta(hours=8)).isoformat()  # cuando salió el informe
+    gh = GhFalso().pr(headRefOid="cabeza2", commits=[_commit("cabeza2")])
+    gh.llegadas["cabeza2"] = (AHORA - timedelta(hours=2)).isoformat()  # antes del mail, después del informe
+    _vuelta(gh)
+    assert not gh.hizo("pr", "merge") and gh.prs[12]["state"] == "OPEN"
+    assert pizarra.marcas[0]["decision_nota"].startswith("No se publicó: el PR cambió después de tu decisión")
+    # Lo que ya estaba cuando salió el informe, sí.
+    assert pub.corte({"decision_at": "b", "decision_corte": "a"}) == "a" and pub.corte({"decision_at": "b"}) == "b"
+
+
+def test_por_mail_lo_que_ya_estaba_cuando_salio_el_informe_se_publica(pizarra):
+    pizarra.decision(hace_min=10)
+    pizarra.pedidos[0]["decision_corte"] = (AHORA - timedelta(hours=8)).isoformat()
+    antes = (AHORA - timedelta(hours=9)).isoformat()
+    gh = GhFalso().pr(statusCheckRollup=[dict(c, startedAt=antes) for c in VERDE])
+    gh.llegadas["cabeza1"] = antes
+    _vuelta(gh)
+    assert gh.prs[12]["state"] == "MERGED"
+
+
 def test_a_produccion_sin_ninguna_prueba_en_verde_no_se_publica(pizarra):
     pizarra.decision()
     gh = GhFalso().pr(statusCheckRollup=[VERDE[2]])  # solo «armar», que no cuenta
