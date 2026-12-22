@@ -32,7 +32,7 @@ mira solo si la persona tiene ai.precios; si no, queda el porcentaje.
                                             Tienda de los SKU pegados y los que no están
   POST   /relacionados/pares              — «Buscar pares»: UN SKU por pedido a una lista relacionada
                                             (lo que ya se sabe se copia; lo demás, en vivo sin
-                                            Doña Tina: app/services/pares_de_skus.py)
+                                            Valentina: app/services/pares_de_skus.py)
 """
 import asyncio
 import logging
@@ -621,7 +621,7 @@ async def buscar_pares(
 ):
     """«Buscar pares» de UN producto de Tienda a una lista relacionada (ver
     app/services/pares_de_skus.py). `estado`: «copiado» (ya se sabían sus
-    pares), «buscado» (en vivo, sin Doña Tina), «ya_estaba» (la lista ya lo
+    pares), «buscado» (en vivo, sin Valentina), «ya_estaba» (la lista ya lo
     tiene con pares: no se toca) o «no_esta» (no está en el catálogo). Cada
     pedido es su propia transacción: si uno falla, lo de antes queda."""
     from app.services.scraper.live_search import _CADENAS_DEFAULT

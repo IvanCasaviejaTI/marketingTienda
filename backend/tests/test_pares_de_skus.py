@@ -8,7 +8,7 @@ código, tamaño, variante y marca, y 85 % o más), qué queda «para revisar»
 Postgres (TEST_DATABASE_URL; sin eso se saltean): copiar lo que ya se sabe
 (la ficha y las otras relacionadas de la persona) sin buscar, buscar en vivo
 lo demás con las cadenas de mentira (nada sale a internet), el SKU que no
-está, los pedidos de a uno con «Retomar» y que Doña Tina no se llame nunca.
+está, los pedidos de a uno con «Retomar» y que Valentina no se llame nunca.
 """
 import asyncio
 import io
@@ -205,7 +205,7 @@ class Datos:
 
 
 async def _sembrar(s) -> "Datos":
-    """Santiago (con el permiso de Doña Tina, que igual no se tiene que usar),
+    """Santiago (con el permiso de Valentina, que igual no se tiene que usar),
     otra persona con su piloto, alguien sin Listas de monitoreo, y la ficha."""
     d = Datos()
     sufijo = uuid.uuid4().hex[:8]
@@ -219,7 +219,7 @@ async def _sembrar(s) -> "Datos":
         s.add(u)
         return u
 
-    d.santi = persona("santiago", ["precios.listas", "ai.dona_tina"])
+    d.santi = persona("santiago", ["precios.listas", "ai.precios"])
     d.otra = persona("otra", ["precios.listas"])
     d.sin_listas = persona("sinlistas", ["precios.search"])
     await s.flush()
@@ -251,7 +251,7 @@ async def _sembrar(s) -> "Datos":
              ultimo_chequeo=ahora),
         item(d.piloto, rel_bridge, _pub("Ta-Ta", "751", "Galletas Bridge El Trigal 140 G", 115, "tatauyotra"),
              como="codigo"),
-        # Lo de Santiago con la Zero: la de Ta-Ta la confirmó Doña Tina (se
+        # Lo de Santiago con la Zero: la de Ta-Ta la confirmó Valentina (se
         # copia); la de El Dorado está para revisar y la de FarmaShop es un
         # parecido de «Mi surtido» (a mano): esas no.
         item(d.mia, rel_zero, TATA_ZERO, como="ia"),
@@ -320,28 +320,28 @@ async def _correr(prueba):
 
 @pytest.fixture
 def cadenas_de_mentira(monkeypatch):
-    """Las cadenas, las fotos y Doña Tina, de mentira: si alguien llama a Doña
-    Tina, queda anotado (y la prueba falla)."""
-    llamadas, dona_tina = [], []
+    """Las cadenas, las fotos y Valentina, de mentira: si alguien la llama,
+    queda anotado (y la prueba falla)."""
+    llamadas, valentina = [], []
     _DE_TANDA.clear()
 
     async def foto(url, sku=None, nombre=None):
         return f"https://fotos.prueba/{sku}.jpg"
 
     async def preguntar(*a, **kw):
-        dona_tina.append("preguntar")
-        raise AssertionError("Doña Tina no se tiene que llamar")
+        valentina.append("preguntar")
+        raise AssertionError("Valentina no se tiene que llamar")
 
     async def mirar(*a, **kw):
-        dona_tina.append("mirar")
-        raise AssertionError("Doña Tina no se tiene que llamar")
+        valentina.append("mirar")
+        raise AssertionError("Valentina no se tiene que llamar")
 
     monkeypatch.setattr(r, "buscar_en_una", _buscador(llamadas, _DE_TANDA))
     monkeypatch.setattr(r, "foto_de_publicacion", foto)
-    monkeypatch.setattr(r, "_preguntar_a_dona_tina", preguntar)
-    monkeypatch.setattr(r, "mirar_con_dona_tina", mirar)
-    monkeypatch.setattr(r, "elegir_ti_con_dona_tina", mirar)
-    return llamadas, dona_tina
+    monkeypatch.setattr(r, "_preguntar_a_valentina", preguntar)
+    monkeypatch.setattr(r, "mirar_con_valentina", mirar)
+    monkeypatch.setattr(r, "elegir_ti_con_valentina", mirar)
+    return llamadas, valentina
 
 
 async def _pares_de(d, lista_id: int, ti_sku: str) -> dict[str, dict]:
@@ -356,7 +356,7 @@ async def _pares_de(d, lista_id: int, ti_sku: str) -> dict[str, dict]:
 
 @con_base
 def test_busca_en_vivo_confirma_lo_seguro_y_deja_lo_dudoso_para_revisar(cadenas_de_mentira):
-    llamadas, dona_tina = cadenas_de_mentira
+    llamadas, valentina = cadenas_de_mentira
 
     async def prueba(d):
         santi = Cliente(d.http, d.santi)
@@ -394,7 +394,7 @@ def test_busca_en_vivo_confirma_lo_seguro_y_deja_lo_dudoso_para_revisar(cadenas_
         assert res.json()["estado"] == "buscado" and res.json()["confirmados"] == 1
         assert ("7777", "Ta-Ta") in llamadas
         assert (await _pares_de(d, coca["watchlist_id"], "34899"))["Ta-Ta"]["como"] == "ficha"
-        assert dona_tina == []
+        assert valentina == []
         # Todo lo que buscó «Buscar pares» fue como tanda (con sus turnos).
         assert _DE_TANDA and all(_DE_TANDA)
     correr(prueba)
@@ -402,7 +402,7 @@ def test_busca_en_vivo_confirma_lo_seguro_y_deja_lo_dudoso_para_revisar(cadenas_
 
 @con_base
 def test_copia_lo_que_ya_se_sabe_sin_buscar(cadenas_de_mentira):
-    llamadas, dona_tina = cadenas_de_mentira
+    llamadas, valentina = cadenas_de_mentira
 
     async def prueba(d):
         santi = Cliente(d.http, d.santi)
@@ -416,13 +416,13 @@ def test_copia_lo_que_ya_se_sabe_sin_buscar(cadenas_de_mentira):
         copiado = (await _pares_de(d, bridge["watchlist_id"], "34888"))["ElDorado"]
         assert copiado == {"sku": "1234", "como": "ficha", "precio": 143,
                            "imagen": "https://fotos.prueba/dorado-bridge.jpg", "sucursal_id": "eldoradouy2099"}
-        # Lo que Santiago confirmó en otra de sus relacionadas (Doña Tina en Ta-Ta), sí; lo que
+        # Lo que Santiago confirmó en otra de sus relacionadas (Valentina en Ta-Ta), sí; lo que
         # quedó para revisar o fue un parecido a mano, no.
         res = await santi.post("/pares", json={"sku": "453094", "watchlist_id": bridge["watchlist_id"]})
         assert res.json()["estado"] == "copiado"
         assert await _pares_de(d, bridge["watchlist_id"], "453094") == {
             "Ta-Ta": {"sku": "6086", "como": "ia", "precio": 165, "imagen": None, "sucursal_id": "tatauymontevideo"}}
-        assert llamadas == [] and dona_tina == []   # no se buscó nada en las cadenas
+        assert llamadas == [] and valentina == []   # no se buscó nada en las cadenas
 
         # El piloto de la otra persona no cambió.
         assert set(await _pares_de(d, d.piloto.id, "34888")) == {"ElDorado", "Ta-Ta"}
@@ -431,7 +431,7 @@ def test_copia_lo_que_ya_se_sabe_sin_buscar(cadenas_de_mentira):
 
 @con_base
 def test_de_a_uno_con_retomar_el_que_falla(cadenas_de_mentira, monkeypatch):
-    llamadas, dona_tina = cadenas_de_mentira
+    llamadas, valentina = cadenas_de_mentira
     original = r.buscar_gemelos
     falla = {"620576"}
 
@@ -473,7 +473,7 @@ def test_de_a_uno_con_retomar_el_que_falla(cadenas_de_mentira, monkeypatch):
             registros = (await s.execute(select(func.count()).select_from(AuditLog).where(
                 AuditLog.user_id == d.santi.id, AuditLog.action == "precios.relacionados"))).scalar()
         assert relaciones == 2 and registros == 2
-        assert dona_tina == []
+        assert valentina == []
     correr(prueba)
 
 
