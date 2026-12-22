@@ -51,6 +51,7 @@ Sin dependencias: solo la biblioteca estándar.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -269,7 +270,19 @@ def _json(ruta: str, obligatorios: tuple[str, ...]) -> dict:
     return d
 
 
+def _cronograma():
+    """Los comandos del cronograma de proyectos (proyectos.py, al lado de este; 22/12/2026)."""
+    ruta = Path(__file__).resolve().with_name("proyectos.py")
+    spec = importlib.util.spec_from_file_location("proyectos_de_la_oficina", ruta)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
 def main(argv: list[str]) -> None:
+    # El cronograma de proyectos: proyectos, cargar-proyectos, etapa y enganchar (proyectos.COMANDOS).
+    if argv and argv[0] in ("proyectos", "cargar-proyectos", "etapa", "enganchar"):
+        return _cronograma().main(argv, _pedir, _entrar)
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="orden", required=True)
     sub.add_parser("lista")

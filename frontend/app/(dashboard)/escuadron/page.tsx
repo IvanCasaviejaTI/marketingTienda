@@ -19,15 +19,20 @@
 // tenga el permiso habilitado para poder pedir cambios dentro de la plataforma».
 // Ahí mismo pide, hablándole a Clara (la revisión del 21/12/2026: sin la
 // oficina y sin un ayudante en sus pantallas, no tenía dónde pedir).
+// Los proyectos (22/12/2026): el botón «Proyectos» abre el cronograma, cada
+// proyecto con sus etapas en una línea de tiempo
+// (components/escuadron/ProyectosDelEscuadron.tsx; /escuadron?proyecto=clave
+// lo abre en ese proyecto).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { AlertTriangle, FolderOpen, Inbox, Library, MessageCircle, Presentation } from "lucide-react";
+import { AlertTriangle, FolderOpen, GanttChart, Inbox, Library, MessageCircle, Presentation } from "lucide-react";
 import ArchivoDelEscuadron from "@/components/escuadron/ArchivoDelEscuadron";
 import ChatDelIntegrante from "@/components/escuadron/ChatDelIntegrante";
 import CuadrosParaElTeclado, { PrecursorAbierto } from "@/components/escuadron/CuadroDeHonor";
 import OficinaPixel from "@/components/escuadron/OficinaPixel";
 import PizarraDelEscuadron from "@/components/escuadron/PizarraDelEscuadron";
+import ProyectosDelEscuadron from "@/components/escuadron/ProyectosDelEscuadron";
 import QuienesPuedenPedir from "@/components/escuadron/QuienesPuedenPedir";
 import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
@@ -36,6 +41,7 @@ import { DICHOS, nombreDePila, porQueNoSePuedeHablar, saludo, saludoParaPedir } 
 import { enlaceInterno, horaCorta } from "@/lib/escuadron/archivo";
 import { esHoraDeAlmorzar, ubicar } from "@/lib/escuadron/escena";
 import { enElMundo, queHace, type MundoDe } from "@/lib/escuadron/mundo";
+import { puedeVerLosProyectos } from "@/lib/escuadron/proyectos";
 import { extractErrorDetail } from "@/lib/errors";
 import { hasPermission } from "@/lib/permissions";
 import { useEscuadron } from "@/store/escuadron";
@@ -50,6 +56,12 @@ const PUNTO: Record<string, string> = {
   atento: "bg-amber-500",
   descansando: "bg-slate-400",
 };
+
+/** El proyecto de /escuadron?proyecto=clave, o null. Solo en el navegador. */
+function proyectoDeLaDireccion(): string | null {
+  const clave = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("proyecto");
+  return clave && /^[a-z0-9-]{1,60}$/.test(clave) ? clave : null;
+}
 
 /** El pedido del aviso de la campanita (/escuadron?pedido=N), o null. Solo en el navegador. */
 function pedidoDeLaDireccion(): number | null {
@@ -204,6 +216,9 @@ function LaOficinaDelEscuadron() {
   // pizarra abre la biblioteca resaltándolo. (La página se arma solo en el navegador: ClientOnly en el layout.)
   const [pedidoDelAviso, setPedidoDelAviso] = useState<number | null>(pedidoDeLaDireccion);
   const [pizarraAbierta, setPizarraAbierta] = useState(() => pedidoDelAviso !== null);
+  // Los proyectos (22/12/2026): con /escuadron?proyecto=clave se abren en ese proyecto.
+  const [proyectoDelLink] = useState<string | null>(proyectoDeLaDireccion);
+  const [proyectosAbiertos, setProyectosAbiertos] = useState(() => proyectoDelLink !== null && pedidoDelAviso === null);
   // Cuánto va adelantado el reloj del servidor respecto del de acá (para el mundo de la oficina).
   const [desfase, setDesfase] = useState(0);
   // La hora del servidor de la última vez que se trajo la oficina (para la lista, que no anima).
@@ -211,6 +226,7 @@ function LaOficinaDelEscuadron() {
   const botones = useRef<Record<string, HTMLButtonElement | null>>({});
   const botonDelArchivo = useRef<HTMLButtonElement>(null);
   const botonDeLaPizarra = useRef<HTMLButtonElement>(null);
+  const botonDeProyectos = useRef<HTMLButtonElement>(null);
 
   const conversaciones = useEscuadron((s) => s.conversaciones);
   const enviandoA = useEscuadron((s) => s.enviandoA);
@@ -296,6 +312,23 @@ function LaOficinaDelEscuadron() {
     setTimeout(() => botonDeLaPizarra.current?.focus(), 0);
   }, []);
 
+  const abrirProyectos = useCallback(() => {
+    setElegido(null);
+    setProyectosAbiertos(true);
+  }, []);
+
+  const cerrarProyectos = useCallback(() => {
+    setProyectosAbiertos(false);
+    setTimeout(() => botonDeProyectos.current?.focus(), 0);
+  }, []);
+
+  // Desde los proyectos: «Decidir en la pizarra» o «Ver en la pizarra» abre la pizarra en esa tarjeta.
+  const abrirPedidoDesdeProyectos = useCallback((n: number) => {
+    setProyectosAbiertos(false);
+    setPedidoDelAviso(n);
+    setPizarraAbierta(true);
+  }, []);
+
   const cerrar = useCallback(() => {
     const antes = elegido;
     setElegido(null);
@@ -338,6 +371,12 @@ function LaOficinaDelEscuadron() {
             <Presentation size={16} aria-hidden />
             {t("escuadron.abrirPizarra", "La pizarra")}
           </button>
+          {puedeVerLosProyectos(user) && (
+            <button ref={botonDeProyectos} type="button" onClick={abrirProyectos} className="btn-secondary min-h-[40px]">
+              <GanttChart size={16} aria-hidden />
+              {t("proyectos.abrir", "Proyectos")}
+            </button>
+          )}
           <button ref={botonDelArchivo} type="button" onClick={abrirArchivo} className="btn-secondary min-h-[40px]">
             <Library size={16} aria-hidden />
             {oficina?.archivo_total
@@ -482,6 +521,10 @@ function LaOficinaDelEscuadron() {
       )}
       {pizarraAbierta && (
         <PizarraDelEscuadron onCerrar={cerrarPizarra} pedido={pedidoDelAviso} onAbrirTerminados={abrirTerminados} />
+      )}
+      {proyectosAbiertos && (
+        <ProyectosDelEscuadron onCerrar={cerrarProyectos} onAbrirPedido={abrirPedidoDesdeProyectos}
+          esIvan={!!user?.is_superuser} proyecto={proyectoDelLink} />
       )}
     </div>
   );

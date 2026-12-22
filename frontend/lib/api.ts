@@ -3572,3 +3572,125 @@ export const packagingApi = {
     asignado_a_id?: number | null;
   }) => api.patch<SolicitudPackaging>(`/packaging/solicitudes/${id}`, body),
 };
+
+// ---------------------------------------------------------------------------
+// El cronograma de los proyectos de la oficina (0126; Ivan, 22/12/2026: «una línea de tiempo de progreso de cada
+// proyecto que estamos realizando, todo con seguimiento»). Lo puro, en lib/escuadron/proyectos.ts.
+// ---------------------------------------------------------------------------
+
+export type EstadoDeEtapaDelProyecto = "en_fila" | "en_curso" | "para_ivan" | "publicada" | "frenada" | "en_pausa";
+export type TipoDeAtrasoDeEtapa = "a_tiempo" | "tarde" | "atrasada" | "esperando" | "no_arranco" | "sin_fecha" | "en_pausa";
+
+export interface TarjetaDeLaEtapa {
+  id: number;
+  titulo: string;
+  estado: EstadoEnLaPizarra;
+  pr: string | null;
+}
+
+export interface EtapaDelProyecto {
+  id: number;
+  clave: string;
+  orden: number;
+  titulo: string;
+  /** «Etapa 4», «Calendario»: la columna de la línea de tiempo. */
+  nombre_corto: string | null;
+  detalle: string;
+  estado: EstadoDeEtapaDelProyecto;
+  /** Si cuenta para el total y el porcentaje (todas menos las en pausa). */
+  cuenta: boolean;
+  porcentaje: number;
+  peso: number;
+  /** Días de Montevideo, «2026-12-23». */
+  inicio_estimado: string | null;
+  fin_estimado: string | null;
+  inicio_real: string | null;
+  fin_real: string | null;
+  /** En días corridos (hora de Montevideo); lo calcula el servidor con su «hoy». */
+  atraso: { tipo: TipoDeAtrasoDeEtapa; dias: number };
+  esperando_a: string | null;
+  pr: string | null;
+  /** El suyo y el de sus tarjetas, sin repetir. */
+  prs: string[];
+  tarjetas: TarjetaDeLaEtapa[];
+}
+
+export interface ProyectoDelEscuadron {
+  id: number;
+  clave: string;
+  titulo: string;
+  detalle: string;
+  orden: number;
+  archivado: boolean;
+  /** Ponderado por el peso de cada etapa, sin las en pausa. */
+  porcentaje: number;
+  publicadas: number;
+  total: number;
+  estado: "terminado" | "en_curso" | "frenado" | "en_fila" | "en_pausa";
+  inicio: string | null;
+  fin_estimado: string | null;
+  fin_real: string | null;
+  atrasadas: number;
+  atraso_max: number;
+  /** La línea en castellano para las rutinas y los mails (la pantalla arma la suya con i18n). */
+  resumen: string;
+  etapas: EtapaDelProyecto[];
+}
+
+export interface EtapaQueEsperaAIvan {
+  proyecto_id: number;
+  proyecto: string;
+  etapa_id: number;
+  etapa: string;
+  /** La tarjeta que tiene que decidir en la pizarra; si no tiene, el PR. */
+  tarjeta_id: number | null;
+  pr: string | null;
+}
+
+export interface LosProyectosDelEscuadron {
+  /** El día de hoy en Montevideo, del servidor. */
+  hoy: string;
+  puede_editar: boolean;
+  esperando_a_ivan: EtapaQueEsperaAIvan[];
+  proyectos: ProyectoDelEscuadron[];
+}
+
+export interface CambioDeLaEtapa {
+  id: number;
+  cuando: string | null;
+  campo: string;
+  antes: string | null;
+  despues: string | null;
+  motivo: string;
+  origen: "pizarra" | "persona" | "rutina" | "precarga";
+  tarjeta_id: number | null;
+  /** Solo para el equipo de Tienda. */
+  quien: string | null;
+}
+
+export interface EtapaConSuHistorial {
+  hoy: string;
+  puede_editar: boolean;
+  proyecto: { id: number; clave: string; titulo: string };
+  etapa: EtapaDelProyecto;
+  historial: CambioDeLaEtapa[];
+}
+
+export interface CambioDeEtapa {
+  estado?: EstadoDeEtapaDelProyecto;
+  porcentaje?: number;
+  inicio_estimado?: string | null;
+  fin_estimado?: string | null;
+  inicio_real?: string | null;
+  fin_real?: string | null;
+  esperando_a?: string | null;
+  /** Obligatorio al reprogramar (cambiar una fecha que ya estaba o pisar una real). */
+  motivo?: string;
+}
+
+export const proyectosApi = {
+  ver: () => api.get<LosProyectosDelEscuadron>("/escuadron/proyectos", ESPERA),
+  etapa: (id: number) => api.get<EtapaConSuHistorial>(`/escuadron/proyectos/etapas/${id}`, ESPERA),
+  cambiarEtapa: (id: number, cambio: CambioDeEtapa) =>
+    api.patch<EtapaConSuHistorial>(`/escuadron/proyectos/etapas/${id}`, cambio, ESPERA),
+};
