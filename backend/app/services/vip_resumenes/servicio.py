@@ -13,6 +13,8 @@
   un deploy a la mitad: la revisión al arrancar la marca «cortada» y la relanza una vez (si se corta dos veces
   con los mismos datos, «falló»).
 Lo anterior queda siempre entero: el trabajo escribe todo en una sola transacción.
+- Las acciones de la etapa 4 (app/services/clientes_vip_acciones.py) se miden cuando el trabajo termina «lista» (el
+  riesgo sale del perfil del mes nuevo) y en cada revisión de la hora (`medir_acciones`).
 """
 from __future__ import annotations
 
@@ -339,9 +341,25 @@ async def despues_de_una_carga(motivo: str) -> None:
 
 async def _revisar_sin_romper(motivo: str, **kw) -> None:
     try:
-        await revisar(motivo, **kw)
+        resultado = await revisar(motivo, **kw)
     except Exception as exc:  # noqa: BLE001  (armar los resúmenes nunca rompe nada de la API)
         logger.error("vip_resumenes: la revisión (%s) no terminó: %s", motivo, exc)
+        return
+    # El trabajo armó perfiles nuevos: el riesgo de las acciones medidas (etapa 4) se completa con el del mes nuevo.
+    if resultado == "lista":
+        await medir_acciones(motivo)
+
+
+async def medir_acciones(motivo: str) -> None:
+    """Mide las acciones de Clientes VIP (etapa 4) que quedaron listas o cuyos datos cambiaron (una consulta agregada
+    por acción, en su propia sesión). Nunca rompe la revisión. Con VIP_ACCIONES_AUTO apagado, no hace nada."""
+    try:
+        from app.services import clientes_vip_acciones  # noqa: PLC0415
+
+        if clientes_vip_acciones.automatico():
+            await clientes_vip_acciones.medir_pendientes(motivo, fabrica=_sesion)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("vip_resumenes: no se pudieron medir las acciones (%s): %s", motivo, type(exc).__name__)
 
 
 async def marcar_cortadas(antes_de: datetime | None = None) -> int:
@@ -387,6 +405,8 @@ async def run_resumenes_vip_loop() -> None:
     motivo = "arranque"
     while True:
         await _revisar_sin_romper(motivo)
+        # Y las acciones (etapa 4), para ponerse al día después de un reinicio o de un mes que terminó.
+        await medir_acciones(motivo)
         motivo = "revisión"
         await asyncio.sleep(CADA_S)
 

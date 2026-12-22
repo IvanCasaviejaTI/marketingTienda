@@ -310,6 +310,52 @@ def test_cada_ficha_que_mira_queda_anotada(monkeypatch):
     assert "no está en los datos" in r
 
 
+def _accion_inventada(nombre: str, recibieron: int, control: int) -> dict:
+    return {"id": 1, "nombre": nombre, "que": "Un cupón (inventado)", "canal": "cupon", "desde": "2026-10-05",
+            "hasta": "2026-10-20", "estado": "medida", "recibieron": recibieron, "control": control,
+            "grupo": {"nombre": "Alto riesgo de abandono", "tipo": "riesgo"}, "espera": None, "anulada": None,
+            "superpuesta": [], "huella_lista": "abc",
+            "resultado": {"mes": "2026-11", "texto": "No se ve un efecto.", "avisos": [],
+                          "venta": {"veredicto": "sin_efecto", "r": 9_000.0, "c": 8_800.0, "diferencia": 200.0,
+                                    "desde": -2_800.0, "hasta": 3_200.0, "minimo": 4_300.0, "minimo_pct": 48.9,
+                                    "chico": True, "total": None},
+                          "frecuencia": {"r": 3.1, "c": 3.0, "diferencia": 0.1, "desde": -0.4, "hasta": 0.6},
+                          "siguieron": {"r": 90.0, "c": 88.0, "diferencia": 2.0, "desde": -9.0, "hasta": 13.0},
+                          "riesgo": {"falta": True, "texto": "Se suma cuando se arme el perfil de noviembre 2026."}}}
+
+
+def test_como_rindio_una_accion_solo_totales_y_sin_montos_de_un_grupo_chico(monkeypatch):
+    """Etapa 4: «¿cómo rindió la acción X?». La herramienta devuelve solo totales; si un lado tiene menos de 10
+    clientes, ningún monto (lo cumple la herramienta, no solo la consigna). Queda anotado qué buscó."""
+    from app.services import clientes_vip_acciones as acc
+
+    async def listar(_db, *_a, **_k):
+        return {"preparando": False, "rendimiento": {"todas": None, "por_tipo": {}, "medidas": 2},
+                "acciones": [_accion_inventada("Cupón de almacén", 75, 75), _accion_inventada("Cupón chiquito", 12, 6),
+                             _accion_inventada("Mail de bebidas", 300, 300)]}
+
+    monkeypatch.setattr(acc, "listar", listar)
+    anotadas = []
+
+    async def anotar(accion, que):
+        anotadas.append((accion, que))
+
+    r = json.loads(asyncio.run(vv._herramienta(object(), "acciones_y_resultados", {"buscar": "  cupon "}, anotar, {})))
+    assert anotadas == [("clientes_vip.valentina.acciones", "cupon")]
+    assert r["total"] == 2 and [a["nombre"] for a in r["acciones"]] == ["Cupón de almacén", "Cupón chiquito"]
+    grande, chica = r["acciones"]
+    venta = grande["resultado"]["venta_por_cliente_por_mes"]
+    assert (venta["diferencia"], venta["desde"], venta["hasta"]) == (200.0, -2_800.0, 3_200.0)
+    assert grande["resultado"]["grupo_chico"] and grande["resultado"]["veredicto"] == "sin_efecto"
+    assert chica["resultado"] == {"nota": "Un lado tiene menos de 10 clientes: no doy montos."}
+    assert "huella_lista" not in grande and "id" not in grande
+    # Sin buscar, todas (hasta 10); la consigna le dice cuándo usarla.
+    assert json.loads(asyncio.run(vv._herramienta(object(), "acciones_y_resultados", {}, anotar, {})))["total"] == 3
+    assert anotadas[-1] == ("clientes_vip.valentina.acciones", "todas")
+    assert "acciones_y_resultados" in {h["name"] for h in vv.HERRAMIENTAS}
+    assert "¿cómo rindió la acción X?" in vv.sistema(TABLERO, [])
+
+
 # ---------------------------------------------------------------------------
 # La ruta
 # ---------------------------------------------------------------------------

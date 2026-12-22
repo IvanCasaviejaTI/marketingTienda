@@ -242,3 +242,49 @@ class VipClientePerfil(Base):
     clientes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class VipAccion(Base):
+    """Una acción de Fidelidad a un grupo, con su grupo de control (0124, etapa 4): qué se hizo, quién la registró y
+    la lista congelada al registrar (gzip en el formato de la etapa 3: los ids ordenados y, de cada uno, si es de
+    control). Tiene ids: va en su propia tabla, con seguridad por fila. El estado se deduce: anulada si tiene
+    anulada_at, medida si tiene resultado y, si no, esperando el mes. Ver app/services/clientes_vip_acciones.py."""
+    __tablename__ = "vip_acciones"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(120), nullable=False)
+    que: Mapped[str] = mapped_column(String(600), nullable=False)       # qué se mandó o qué se ofreció
+    canal: Mapped[str] = mapped_column(String(12), nullable=False)      # mail | sms | llamada | cupon | otro
+    desde: Mapped[date] = mapped_column(Date, nullable=False)
+    hasta: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    grupo_clave: Mapped[str] = mapped_column(String(140), nullable=False)
+    filtro: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    grupo_nombre: Mapped[str] = mapped_column(String(240), nullable=False)
+    mes_grupo: Mapped[date | None] = mapped_column(Date, nullable=True)
+    usado: Mapped[dict] = mapped_column(JSON, nullable=False)
+    control_clave: Mapped[str] = mapped_column(String(260), nullable=False)
+    lista: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)  # siempre gzip
+    huella_lista: Mapped[str] = mapped_column(String(16), nullable=False)
+    recibieron: Mapped[int] = mapped_column(Integer, nullable=False)
+    control: Mapped[int] = mapped_column(Integer, nullable=False)
+    creada_por_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    creada_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    editada_por_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    editada_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    anulada_por_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    anulada_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    motivo_anulacion: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class VipAccionResultado(Base):
+    """El resultado de una acción medida (0124, etapa 4): solo promedios y totales por grupo, nunca un id. `huella`:
+    la versión del método, la carga de cada mes usado y el perfil de los meses del riesgo (si cambia, se mide de
+    nuevo)."""
+    __tablename__ = "vip_accion_resultados"
+
+    accion_id: Mapped[int] = mapped_column(ForeignKey("vip_acciones.id", ondelete="CASCADE"), primary_key=True)
+    mes: Mapped[date] = mapped_column(Date, nullable=False)  # el mes siguiente al fin: cierra la medición
+    datos: Mapped[dict] = mapped_column(JSON, nullable=False)
+    huella: Mapped[str] = mapped_column(String(32), nullable=False)
+    con_riesgo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    medida_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
