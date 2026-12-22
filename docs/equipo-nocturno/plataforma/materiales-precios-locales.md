@@ -1325,16 +1325,23 @@ El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
   mira ve "Marcada como «Está mal»: …". Cuando la marca no coincide con
   Ramiro, o dice qué estaba mal, queda la señal `validacion_corregida` para
   él (`services/rrss/marcas.py`), que sobrevive al borrado de las 24 horas.
+  "Lo que dijo Ramiro" es lo que leyó en la placa: si quedó "Con
+  diferencias" solo porque a su producto le faltan adaptaciones (regla del
+  lote), "Está bien" coincide con él y debajo dice "Lo de las adaptaciones
+  es del lote entero, no de lo que Ramiro leyó en esta placa.". Al cerrar el
+  lote, la pantalla en vivo muestra el estado definitivo de cada placa.
   Las de hoy: un renglón que dice que se borran solas a las 24 horas y la tabla con
   abrir y borrar, para retomar una si se cerró la pestaña (en el celular la
   tabla se desliza de costado para llegar a "Abrir").
 - **Qué se puede hacer:** `GET /rrss/config`, `POST /rrss/validaciones`
   (fuente + legales, hasta 5 min), `POST /rrss/validaciones/{id}/imagenes` (3
-  placas a la vez, con reintentos), `POST /rrss/validaciones/{id}/cerrar`,
+  placas a la vez, con reintentos), `POST /rrss/validaciones/{id}/cerrar`
+  (el resumen y cómo quedó cada placa: estado y filas del lote),
   `GET /rrss/validaciones`, `GET /rrss/validaciones/{id}`,
   `GET /rrss/validaciones/{id}/excel`, `DELETE /rrss/validaciones/{id}`,
   `PUT /rrss/validaciones/{id}/imagenes/{imagen_id}/marca` (`{correcta,
-  que_estaba_mal}`; 403 si no es suya, 400 en una placa con error).
+  que_estaba_mal}`; 403 si no es suya, 400 en una placa con error o con el
+  lote sin terminar).
 - **Estados:** sin configuración: "No pude cargar la configuración de la
   pantalla. Recargá la página." (la carga no se dibuja); servidor caído: "El
   servidor no responde…"; error de fuente: "No pude leer el archivo…"; error por

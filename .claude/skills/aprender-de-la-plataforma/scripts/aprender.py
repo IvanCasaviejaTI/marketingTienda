@@ -116,6 +116,10 @@ def main(argv: list[str]) -> None:
     elif args.orden == "revisadas":
         r = _pedir("POST", f"/agentes/{_agente(args.agente)}/senales/revisadas", {"ids": args.ids})
         print(f"Revisadas: {r.get('revisadas', 0)}.")
+        # Las que la persona cambió mientras se leían (una marca de RRSS): la nueva llega la próxima vuelta.
+        if r.get("ya_no_estan"):
+            print("Ya no están (la persona las cambió mientras las leías): "
+                  + " ".join(str(i) for i in r["ya_no_estan"]) + ". Si sacaste una nota de alguna, revisala.")
 
 
 if __name__ == "__main__":

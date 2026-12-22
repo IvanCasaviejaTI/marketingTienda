@@ -1673,7 +1673,9 @@ export interface RrssMailing {
 export interface RrssFila {
   campo: string;
   etiqueta: string;
-  grupo: "producto" | "placa";
+  /** "lote": la escribe al cerrar una regla fija sobre el conjunto (faltan o sobran adaptaciones), no es
+   *  algo que Ramiro leyó en la placa. Ver comparador.aplicar_avisos_del_lote y lib/rrss/marca.ts. */
+  grupo: "producto" | "placa" | "lote";
   placa: string | null;
   mailing: string | null;
   estado: "ok" | "diferente" | "falta_en_placa" | "sobra_en_placa" | "revisar" | "info";
@@ -1812,6 +1814,20 @@ export interface RrssConfigRespuesta extends RrssConfig {
   tipos: RrssTipos;
 }
 
+/** Cómo quedó una placa al cerrar el lote: lo único que cambia es su estado y las filas del lote
+ *  (faltan o sobran adaptaciones). Sin las que dieron error. */
+export interface RrssPlacaCerrada {
+  id: number;
+  estado: RrssEstado;
+  filas_del_lote: RrssFila[];
+}
+
+export interface RrssCierre {
+  resumen: RrssResumen;
+  /** Opcional: un servidor anterior no lo manda. */
+  placas?: RrssPlacaCerrada[];
+}
+
 export interface RrssValidacion {
   id: number;
   nombre_mailing: string;
@@ -1822,7 +1838,8 @@ export interface RrssValidacion {
   created_at: string | null;
   usuario: string | null;
   /** Si quien mira puede marcar las placas: quien la hizo (o un superadmin), con rrss.validate. La misma
-   *  regla que reintentar o borrar. Opcional: un servidor anterior no lo manda. */
+   *  regla que reintentar o borrar. Se marca recién con el lote terminado (`estado` «completada»): eso lo
+   *  mira aparte la pantalla (lib/rrss/marca.ts, puedeMarcarAhora). Opcional: un servidor anterior no lo manda. */
   puede_marcar?: boolean;
   paginas: RrssPagina[];
   imagenes: RrssImagen[];
@@ -1869,8 +1886,9 @@ export const rrssApi = {
     fd.append("orden", String(orden));
     return api.post<RrssImagen>(`/rrss/validaciones/${validacionId}/imagenes`, fd, { ..._MULTIPART, timeout: 300_000 });
   },
+  /** Cierra el lote. Devuelve el resumen y cómo quedó cada placa (lib/rrss/cierre.ts, conElCierre). */
   cerrar: (validacionId: number) =>
-    api.post<{ resumen: RrssResumen }>(`/rrss/validaciones/${validacionId}/cerrar`),
+    api.post<RrssCierre>(`/rrss/validaciones/${validacionId}/cerrar`),
   /** «Está bien» o «Está mal» (y qué estaba mal) en una placa. Se puede cambiar: vale la última. */
   marcar: (validacionId: number, imagenId: number, correcta: boolean, queEstabaMal: string) =>
     api.put<{ marca: RrssMarca }>(`/rrss/validaciones/${validacionId}/imagenes/${imagenId}/marca`,

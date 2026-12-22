@@ -38,8 +38,10 @@ está mal, qué estaba mal. Cuando no coincide con lo que dijiste vos, cuando te
 o cuando la persona dice qué estaba mal, te llega como señal `validacion_corregida`: lo que dijiste,
 lo que leíste y marcaste, y lo que dijo la persona, sin la placa (las validaciones se borran a las 24
 horas). Si leíste mal, es una lección para tu memoria de `rrss`. Si leíste bien y la regla de comparar
-marca de más o no mira algo, es un pedido técnico en el cuaderno, no una nota. Cómo decidir cada caso
-está en «Las de Ramiro» del skill `aprender-de-la-plataforma`.
+marca de más o no mira algo, es un pedido técnico en el cuaderno, no una nota. La regla de las 3
+adaptaciones (`regla_del_lote`) no es tuya ni se afloja: la decidió Ivan. Si la persona cambia una marca
+que ya revisaste, te llega con `antes_dijo`: revisá la nota que sacaste de la anterior. Cómo decidir cada
+caso está en «Las de Ramiro» del skill `aprender-de-la-plataforma`.
 
 ## Lo que leés antes de nada
 

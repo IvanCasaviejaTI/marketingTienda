@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronDown, FileSpreadsheet, Loader2, Radio, SkipForward, X } from "lucide-react";
 import { clsx } from "clsx";
 import type { RrssFila, RrssGrupo, RrssImagen, RrssMarca, RrssPagina, RrssValidacion } from "@/lib/api";
-import { marcadas, seMarca } from "@/lib/rrss/marca";
+import { marcadas, puedeMarcarAhora, seMarca } from "@/lib/rrss/marca";
 import DescargarExcel from "./DescargarExcel";
 import MarcaDeLaPlaca from "./MarcaDeLaPlaca";
 import RamiroBadge from "./RamiroBadge";
@@ -567,8 +567,8 @@ export default function ReviewStep({ validacion: v, pendientes, progreso, onRein
 
   const cuenta = (e: RrssImagen["estado"]) => v.imagenes.filter((i) => i.estado === e).length;
   // Marcar «Está bien» o «Está mal»: quien la hizo, con el lote ya terminado (al cerrar, el estado de una
-  // placa puede cambiar y la marca tiene que ser sobre el definitivo).
-  const marcar = v.puede_marcar && !enVivo && onMarca ? onMarca : null;
+  // placa puede cambiar y la marca tiene que ser sobre el definitivo). En pausa todavía falta cerrar.
+  const marcar = onMarca && puedeMarcarAhora(v, progreso?.fase ?? null) ? onMarca : null;
   const yaMarcadas = marcadas(v.imagenes);
   const resumen = v.resumen;
   const sinPlaca = resumen?.productos_sin_placa ?? [];

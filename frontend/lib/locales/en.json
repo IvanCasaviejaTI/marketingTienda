@@ -1076,6 +1076,7 @@
       "guardar": "Save",
       "aprende": "Ramiro will review this to learn from it.",
       "coincide": "Matches what Ramiro said.",
+      "delLote": "The adaptations check is about the whole batch, not what Ramiro read on this post.",
       "marcadaBien": "Marked as right",
       "marcadaMal": "Marked as wrong",
       "contador": "{{hechas}} of {{total}} marked",

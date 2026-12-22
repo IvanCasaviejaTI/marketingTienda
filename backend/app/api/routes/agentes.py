@@ -114,7 +114,12 @@ class Revisadas(BaseModel):
 @router.post("/{agente}/senales/revisadas")
 async def marcar_revisadas(agente: str, body: Revisadas, _: User = Depends(DEL_ESCUADRON),
                            db: AsyncSession = Depends(get_db)) -> dict:
+    """Las da por revisadas. `ya_no_estan`: las que no encontró. Una señal que la persona puede cambiar
+    (la marca de una placa de RRSS) no se edita: se borra y se anota otra. Si eso pasó entre que la
+    rutina las bajó y las marca, la vieja ya no está y la nueva sigue pendiente para la próxima vuelta;
+    lo que se haya sacado de la vieja hay que revisarlo (skill aprender-de-la-plataforma)."""
     r = await db.execute(update(AgenteSenal).where(AgenteSenal.agente == agente, AgenteSenal.id.in_(body.ids))
-                         .values(revisada=True))
+                         .values(revisada=True).returning(AgenteSenal.id))
+    marcadas = set(r.scalars().all())
     await db.commit()
-    return {"revisadas": r.rowcount or 0}
+    return {"revisadas": len(marcadas), "ya_no_estan": sorted(set(body.ids) - marcadas)}
