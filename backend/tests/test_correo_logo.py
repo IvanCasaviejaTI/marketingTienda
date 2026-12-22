@@ -46,3 +46,16 @@ def test_el_logo_esta_en_la_plataforma():
     # La pantalla lo sirve desde frontend/public: PNG chico (Gmail y Outlook no muestran SVG).
     assert LOGO.is_file() and LOGO.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     assert LOGO.stat().st_size < 50_000
+
+
+def test_el_logo_no_tiene_el_cuadrado_marron():
+    # Ivan, 22/12/2026: sin el cuadrado marrón y con las letras oscuras, para que se lea sobre el blanco del mail.
+    from PIL import Image
+
+    im = Image.open(LOGO).convert("RGBA")
+    px = im.load()
+    assert im.size == (380, 380)
+    assert all(px[x, y][3] == 0 for x, y in ((0, 0), (379, 0), (0, 379), (379, 379), (190, 30), (40, 300)))
+    assert sum(im.getchannel("A").histogram()[1:255]) == 0  # pixel art: sin bordes a medio transparentar
+    assert px[84, 305] == (43, 26, 14, 255)  # la «L» de LECHUZA, en el marrón oscuro del fondo viejo
+    assert px[188, 65] == (43, 26, 14, 255)  # los remaches del aro de la lechuza quedan (no tocan el borde)
