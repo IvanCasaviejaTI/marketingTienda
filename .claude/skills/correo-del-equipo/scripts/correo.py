@@ -327,13 +327,20 @@ LOGO_URL = os.environ.get("CORREO_LOGO_URL", "https://core-tienda.vercel.app/esc
 
 
 def _encabezado() -> str:
-    """La banda de arriba con el logo, del color de fondo del logo. Vacía sin LOGO_URL."""
+    """El logo solo, centrado arriba, sobre el fondo del mail. Vacía sin LOGO_URL.
+
+    Sin franja de color (Ivan, 22/12/2026: «¿podrías no ponerle ese fondo marronasi?»): ni background ni bgcolor,
+    así no queda una caja marrón en Outlook y en modo oscuro se ve el fondo del cliente. Va en una tabla con
+    align="center" porque Outlook de escritorio (motor de Word) no centra bien un div ni respeta margin:auto.
+    """
     if not LOGO_URL:
         return ""
     return (
-        '<div style="background:#2b1a10;border-radius:12px;padding:14px 0;margin:0 0 18px;text-align:center">'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+        'style="border-collapse:collapse"><tr><td align="center" style="padding:0 0 14px">'
         f'<img src="{html.escape(LOGO_URL, quote=True)}" width="120" height="120" alt="Escuadrón Lechuza" '
-        'style="display:inline-block;width:120px;height:120px;border:0;image-rendering:pixelated"></div>'
+        'style="display:block;margin:0 auto;width:120px;height:120px;border:0;outline:none;text-decoration:none;'
+        'font-size:16px;font-weight:bold;image-rendering:pixelated"></td></tr></table>'
     )
 
 
