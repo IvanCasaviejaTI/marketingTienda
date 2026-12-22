@@ -1,4 +1,4 @@
-"""La salud de la plataforma (0126): qué anda y qué no, función por función.
+"""La salud de la plataforma (0129): qué anda y qué no, función por función.
 
 - GET /escuadron/salud: lo que muestra el panel «Salud de la plataforma» de la oficina (/escuadron#salud). Lo ven quien
   entra a la oficina, las cuentas de agente, la cuenta de pruebas y los admins.

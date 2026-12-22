@@ -9021,6 +9021,78 @@
    "ia_rotacion": null
   },
   {
+   "clave": "escuadron.proyectos",
+   "area": "escuadron",
+   "tipo": "funcion",
+   "pantalla": "Los proyectos de la oficina y su cronograma (ver)",
+   "ruta": "/escuadron",
+   "api": [
+    "GET /api/v1/escuadron/proyectos",
+    "GET /api/v1/escuadron/proyectos/etapas/{etapa_id}"
+   ],
+   "quien": "Ivan y el equipo de Tienda que entra a la oficina; las rutinas del Escuadrón",
+   "permiso": "Ver: entrar a la oficina y ser del equipo de Tienda, un admin o la cuenta de agente.",
+   "que_hace": "La línea de tiempo de cada proyecto con sus etapas, porcentajes, atrasos, el resumen de una línea y lo que espera a Ivan; cada etapa abre sus tarjetas de la pizarra, sus PR y su historial.",
+   "camino_feliz": "En la oficina, los proyectos se ven con sus etapas en la línea de tiempo; abrir una etapa muestra sus tarjetas y su historial; lo atrasado se ve arriba.",
+   "casos_borde": [
+    "Un proyecto sin etapas o con todas publicadas.",
+    "Una etapa enganchada a una tarjeta que se descartó en la pizarra."
+   ],
+   "como_romperla": [
+    "Pedir /etapas/{id} de una etapa que no existe o de otro proyecto.",
+    "Entrar con una cuenta externa (agencia) o sin la oficina: 403.",
+    "Muchos proyectos y etapas: la línea de tiempo en el celular a 390 px."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Nada.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": 8000,
+   "ia_rotacion": null
+  },
+  {
+   "clave": "escuadron.proyectos-editar",
+   "area": "escuadron",
+   "tipo": "funcion",
+   "pantalla": "Los proyectos: crear, reprogramar y enganchar tarjetas",
+   "ruta": "/escuadron",
+   "api": [
+    "POST /api/v1/escuadron/proyectos",
+    "PATCH /api/v1/escuadron/proyectos/{proyecto_id}",
+    "POST /api/v1/escuadron/proyectos/{proyecto_id}/etapas",
+    "PATCH /api/v1/escuadron/proyectos/etapas/{etapa_id}",
+    "PUT /api/v1/escuadron/proyectos/etapas/{etapa_id}/tarjetas",
+    "POST /api/v1/escuadron/proyectos/cargar"
+   ],
+   "quien": "Ivan, los admins y las rutinas del Escuadrón (pedidos.py cargar-proyectos)",
+   "permiso": "Editar: Ivan o un admin y la cuenta de agente de las rutinas.",
+   "que_hace": "Crear un proyecto, cambiarle el título o el orden o archivarlo; crear o cambiar una etapa (reprogramar exige motivo); con qué tarjetas de la pizarra se engancha; y cargar todo por clave (idempotente, también en seco).",
+   "camino_feliz": "En la copia: cargar un proyecto con dos etapas por /cargar, reprogramar una con motivo y engancharle una tarjeta; el cronograma lo muestra al instante.",
+   "casos_borde": [
+    "Reprogramar sin motivo: lo rechaza.",
+    "Cargar dos veces lo mismo por /cargar: no duplica (idempotente)."
+   ],
+   "como_romperla": [
+    "Una fecha de fin antes que la de inicio.",
+    "Enganchar una tarjeta que no existe o que ya está en otra etapa.",
+    "Editar con una cuenta que solo ve la oficina: 403."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Proyectos y etapas que ve Ivan.",
+    "limpieza": "Solo en la copia: en producción son los de Ivan."
+   },
+   "donde": "solo_copia",
+   "humo": [],
+   "umbral_ms": 8000,
+   "ia_rotacion": null
+  },
+  {
    "clave": "chats.don-tino",
    "area": "chats",
    "tipo": "funcion",

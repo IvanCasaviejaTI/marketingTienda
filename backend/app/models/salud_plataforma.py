@@ -1,4 +1,4 @@
-"""La salud de la plataforma (0126): qué anda, qué no anda y qué no se pudo probar, función por función.
+"""La salud de la plataforma (0129): qué anda, qué no anda y qué no se pudo probar, función por función.
 
 Ivan (22/12/2026): «tienen que probar toda la app… y tener la seguridad de qué anda y qué no anda». Cada función del
 mapa de pruebas (app/data/mapa_de_pruebas.json) tiene una fila por entorno con su último resultado: el de la prueba

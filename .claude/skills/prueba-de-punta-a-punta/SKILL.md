@@ -200,7 +200,7 @@ python $K/salud.py proximas --n 15      # de esas, las que hace más días que n
   `app/main.py`, que va en `trabajos` de una entrada de tipo `fondo`), si el mapa nombra algo que ya no existe o si
   una entrada no tiene sus casos borde.
 - `RUTAS_POR_LLEGAR` (en `backend/scripts/mapa_de_pruebas.py`) tiene las rutas de las ramas que estaban abiertas
-  cuando entró el mapa (el uso del Escuadrón, el cronograma de proyectos, Clientes VIP etapa 6): cuentan como
+  cuando entró el mapa (el uso del Escuadrón y Clientes VIP etapa 6): cuentan como
   cubiertas para que esos PR no se pongan en rojo. Cuando una entra, la noche de su área le escribe su entrada y la
   saca de ahí.
 - Si cambia el camino feliz de un paso diario, se toca `pasos.py` (y su prueba en `backend/tests/test_prueba_de_humo.py`).
