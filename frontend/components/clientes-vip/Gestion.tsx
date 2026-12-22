@@ -11,6 +11,11 @@
 // predicciones) tiene «Registrar acción», y la Predicción muestra el escenario
 // con acción con lo que rindieron las acciones medidas (antes, dos «Acá va»).
 //
+// Las herramientas (22/12/2026): cada parte vive en su herramienta, así que los
+// links de adentro (los «Ver el detalle» del Resumen, «Ver acciones», «La lista
+// entera») llevan a la herramienta con el mes y el filtro (EnlaceVip), no a un
+// ancla de la misma página.
+//
 // Los gráficos siguen el método de dataviz: un solo eje, colores en orden fijo
 // y validados en claro y oscuro (azul este año y naranja el anterior; azul lo
 // que suma y rojo lo que resta), leyenda, tooltip, y cada valor también
@@ -34,6 +39,8 @@ import type { Prediccion } from "@/lib/clientes-vip/tipos";
 import { escenarioConAccion, escenarioEn, nombreDelSegmento, pesos, pesosConSigno, type AccionesVip } from "@/lib/clientes-vip/acciones";
 import { ejeDePlata, mesCorto, mesLargo, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
 import { CAJA, Cambio, TITULO } from "./Piezas";
+import EnlaceVip from "./EnlaceVip";
+import type { Herramienta } from "@/lib/clientes-vip/herramientas";
 
 // Los colores de los datos (paleta de dataviz, validada contra el blanco y el slate-900 de las tarjetas).
 const COLOR = {
@@ -115,9 +122,9 @@ export function EscenarioConAccion({ grupos, acciones }: {
         </>
       )}
       {e.estado !== "listo" && acciones.acciones.length > 0 && (
-        <a href="#acciones" className="mt-1 inline-block text-xs font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">
+        <EnlaceVip a="acciones" className="mt-1 inline-block text-xs font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">
           {t("clientesVip.acciones.verAcciones")}
-        </a>
+        </EnlaceVip>
       )}
     </div>
   );
@@ -439,8 +446,10 @@ export function GraficoAnual({ puntos: datosReales, mes, formato, eje, desdeCero
 // Resumen
 // ---------------------------------------------------------------------------
 
-function Respuesta({ n, pregunta, href, children, estimacion = false }: {
-  n: number; pregunta: string; href: string; children: ReactNode; estimacion?: boolean
+function Respuesta({ n, pregunta, a, ancla, children, estimacion = false }: {
+  n: number; pregunta: string; children: ReactNode; estimacion?: boolean
+  /** La herramienta (y la parte de adentro) donde está el detalle. */
+  a: Herramienta; ancla?: string
 }) {
   return (
     <div className={`${CAJA} p-4 min-w-0 flex flex-col`}>
@@ -449,7 +458,7 @@ function Respuesta({ n, pregunta, href, children, estimacion = false }: {
         {estimacion && <Estimacion />}
       </div>
       <p className="mt-1.5 text-sm leading-relaxed text-slate-700 dark:text-slate-300">{children}</p>
-      <a href={href} className={`mt-auto pt-2 text-xs underline-offset-2 hover:underline ${NOTA}`}>Ver el detalle</a>
+      <EnlaceVip a={a} ancla={ancla} className={`mt-auto pt-2 text-xs underline-offset-2 hover:underline ${NOTA}`}>Ver el detalle</EnlaceVip>
     </div>
   );
 }
@@ -477,10 +486,10 @@ export function Resumen({ g }: { g: Gestion }) {
                    contra={`vs ${mesCorto(g.anterior)}`} nota="Los VIP que compraron al menos una vez en el mes." />
       </div>
       <div className="grid gap-3 lg:grid-cols-3">
-        <Respuesta n={1} pregunta="¿Cómo nos fue?" href="#como-nos-fue">{comoNosFue(g)}</Respuesta>
-        <Respuesta n={2} pregunta="¿Qué lo explica?" href="#que-lo-explica">{queLoExplica(g)}</Respuesta>
+        <Respuesta n={1} pregunta="¿Cómo nos fue?" a="analisis" ancla="como-nos-fue">{comoNosFue(g)}</Respuesta>
+        <Respuesta n={2} pregunta="¿Qué lo explica?" a="analisis" ancla="que-lo-explica">{queLoExplica(g)}</Respuesta>
         {/* Sale del modelo de Valentina y de cuentas de la plataforma: es una estimación, y lo dice. */}
-        <Respuesta n={3} pregunta="¿Qué podemos hacer?" href="#que-hacemos" estimacion>{queHacemos(g)}</Respuesta>
+        <Respuesta n={3} pregunta="¿Qué podemos hacer?" a="que-hacer" estimacion>{queHacemos(g)}</Respuesta>
       </div>
     </Seccion>
   );
@@ -1045,7 +1054,8 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
             <>
               <TablaDeExpuestos filas={g.expuestos.slice(0, 5)} onAbrir={onAbrirCliente} compacta />
               <p className={`mt-2 text-xs ${NOTA}`}>
-                Entre los {g.expuestos.length}: {plata(g.expuestos.reduce((s, e) => s + e.venta_expuesta, 0))} por trimestre expuestos. La lista entera, en el Detalle.
+                Entre los {g.expuestos.length}: {plata(g.expuestos.reduce((s, e) => s + e.venta_expuesta, 0))} por trimestre expuestos. La lista entera, en{" "}
+                <EnlaceVip a="clientes" className="font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">Clientes</EnlaceVip>.
               </p>
             </>
           ) : (
@@ -1434,7 +1444,7 @@ function GruposParaAccionar({ g, filtro = null, onRegistrar }: { g: Gestion; fil
         {/* Etapa 4: el resultado de cada acción ya está (antes, «Acá va»). */}
         <p>
           {t("clientesVip.acciones.enGrupos")}{" "}
-          <a href="#acciones" className="font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">{t("clientesVip.acciones.verAcciones")}</a>
+          <EnlaceVip a="acciones" className="font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">{t("clientesVip.acciones.verAcciones")}</EnlaceVip>
         </p>
       </div>
     </Tarjeta>
@@ -1445,7 +1455,7 @@ function GruposParaAccionar({ g, filtro = null, onRegistrar }: { g: Gestion; fil
 // El Detalle
 // ---------------------------------------------------------------------------
 
-/** Un bloque del Detalle: cerrado de entrada; la página puede abrirlo (Valentina, un segmento, la calidad). */
+/** Un bloque cerrado de entrada («Más del mes», en Análisis); la herramienta puede abrirlo (un link con su ancla). */
 export function Desplegable({ id, titulo, resumen, abierto, onCambio, children }: {
   id: string; titulo: string; resumen?: string; abierto: boolean; onCambio: (abierto: boolean) => void; children: ReactNode
 }) {
@@ -1622,7 +1632,7 @@ function guardarBanda(firma: string | null) {
 }
 
 /** La banda de arriba (siempre a la vista): hasta cuándo hay datos y si algo vino mal. */
-/** `onVer`: abre el panel del Detalle; sin él (el Detalle no está, porque no llegó el tablero), no va el botón. */
+/** `onVer`: lleva al panel, en Datos; sin él (ya se está en Datos, o no llegó el tablero), no va el botón. */
 export function BandaDeCalidad({ g, onVer }: { g: Gestion; onVer?: () => void }) {
   const avisos = g.calidad.avisos;
   const carga = g.calidad.ultima_carga;

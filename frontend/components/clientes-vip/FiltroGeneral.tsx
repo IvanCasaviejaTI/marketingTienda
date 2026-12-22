@@ -12,9 +12,13 @@
 // cinco desplegables y «Sexo y edad». En la notebook (1366 con el menú abierto) los seis entran en una fila; en el
 // celular van de a dos, con el quintil y el tipo a lo ancho (sus nombres son los más largos), y el título y el
 // «Acá va» se ven también ahí.
+//
+// Las herramientas (22/12/2026): al lado de «Copiar link», «Comparar con otro grupo» abre la ventana de comparar (el
+// grupo A es este filtro). En el celular, la fila va en una hoja a pantalla completa (`sinCaja`: sin su caja, que ya
+// está la de la ventana).
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, Filter, Link2, Loader2, X } from "lucide-react";
+import { Check, Filter, GitCompareArrows, Link2, Loader2, X } from "lucide-react";
 import {
   CANALES, ESTADOS, QUINTILES, SIN_FILTRO, TIPOS, claveDeSucursal, esVacio, nombreDelValor, quintilEn, sucursalYOtro,
   type Canal, type Filtro,
@@ -28,7 +32,7 @@ const SIN_ELEGIR = "border-slate-200 text-slate-600 dark:border-slate-700 dark:t
 
 export default function FiltroGeneral({
   filtro, onCambio, sucursales, hayCanal = true, sobre, aviso = null, cargando = false, etiqueta, conLink = true,
-  onLimpiar, textoLimpiar, id = "filtro-general", ignorados = [],
+  onLimpiar, textoLimpiar, id = "filtro-general", ignorados = [], onComparar, sinCaja = false,
 }: {
   filtro: Filtro
   onCambio: (f: Filtro) => void
@@ -50,6 +54,10 @@ export default function FiltroGeneral({
   id?: string
   /** Lo que traía el link y no existe («quintil=9»): se saca del filtro y se dice. */
   ignorados?: string[]
+  /** «Comparar con otro grupo»: abre la ventana de comparar (sin él, no va el botón). */
+  onComparar?: () => void
+  /** Adentro de una ventana: sin su caja. */
+  sinCaja?: boolean
 }) {
   const { t } = useTranslation();
   const [copiado, setCopiado] = useState<"si" | "no" | null>(null);
@@ -74,7 +82,7 @@ export default function FiltroGeneral({
   const clase = (elegido: boolean, ancho = "") => `${CONTROL} ${ancho} ${elegido ? ELEGIDO : SIN_ELEGIR}`;
   const nombre = etiqueta ?? t("clientesVip.filtro.etiqueta");
   return (
-    <section id={id} aria-label={nombre} className={`${CAJA} scroll-mt-20 px-3 py-3 sm:px-4`}>
+    <section id={id} aria-label={nombre} className={sinCaja ? "" : `${CAJA} scroll-mt-20 px-3 py-3 sm:px-4`}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <span className="flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
           <Filter size={14} aria-hidden /> {nombre}
@@ -84,6 +92,12 @@ export default function FiltroGeneral({
             <button type="button" onClick={onLimpiar ?? (() => onCambio(SIN_FILTRO))}
                     className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
               <X size={13} aria-hidden /> {textoLimpiar ?? t("clientesVip.filtro.limpiar")}
+            </button>
+          )}
+          {onComparar && (
+            <button type="button" onClick={onComparar}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+              <GitCompareArrows size={13} aria-hidden /> {t("clientesVip.comparar.abrir")}
             </button>
           )}
           {conLink && (

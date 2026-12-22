@@ -1,48 +1,37 @@
 "use client";
 // Comparar dos grupos lado a lado (etapa 3, Emilia, 21/12/2026: «por ejemplo Ecommerce contra Salón»). El grupo A es
-// el filtro general de arriba; el B se elige acá, con la misma fila (por defecto, el contrario del primer corte). Venta,
+// el filtro general; el B se elige acá, con la misma fila (por defecto, el contrario del primer corte). Venta,
 // clientes que compraron, frecuencia, ticket y riesgo de cada uno, con su variación contra los mismos clientes un año
 // antes; la probabilidad de abandono de Valentina y la venta esperada van como «Estimación», sin variación. Si los
-// grupos comparten clientes, lo dice. Lo arma el servidor en una consulta (/clientes-vip/gestion/comparar, unos 50 ms):
-// se pide recién cuando la parte se ve en la pantalla, y no se guarda.
+// grupos comparten clientes, lo dice. Lo arma el servidor en una consulta (/clientes-vip/gestion/comparar, unos 50 ms).
 //
 // Revisión del 22/12/2026: sin filtro arriba, A son todos los VIP y no se compara nada hasta elegir B (antes B era
 // Salón y se comparaba todos contra Salón); con un botón para comparar los dos canales. Si la comparación falla, la
 // fila del grupo B no se queda «calculando»; un servidor de antes (sin la ruta) no muestra «Not Found»; y lo que manda
 // el servidor (el grupo, «sobre cuántos», los avisos) va en el idioma de la pantalla.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+//
+// Las herramientas (22/12/2026, Ivan: «la comparación de dos grupos estaría buena que se abra en un modal»): va adentro
+// de una ventana (components/ui/Ventana.tsx) que se abre desde la fila del filtro o desde el Perfil, y queda en el link
+// (comparar=1). Se pide al abrirla y la respuesta queda guardada en el proveedor por la clave del pedido: abrir dos
+// veces lo mismo es un solo pedido.
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import {
   avisosDelGrupo, claveDelFiltro, esServidorViejo, estadoDelError, esVacio, mesEn, sobreDelGrupoB, sobreEn, textoDelGrupo,
-  type ComparacionDeGrupos, type Filtro, type LadoComparado, type Medida, type Traducir,
+  type Filtro, type LadoComparado, type Medida, type Traducir,
 } from "@/lib/clientes-vip/filtro";
+import { claveDeLaComparacion } from "@/lib/clientes-vip/herramientas";
 import { puntos } from "@/lib/clientes-vip/gestion";
 import { mesCorto, numero, plata } from "@/lib/clientes-vip/tipos";
-import { Estimacion, Seccion } from "./Gestion";
+import { Estimacion } from "./Gestion";
 import FiltroGeneral from "./FiltroGeneral";
 import { CAJA, Cambio } from "./Piezas";
+import { useVip, type RespuestaDeComparar } from "./ProveedorVip";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
-
-/** Si un elemento ya se vio en la pantalla (una vez visto, queda en true). Sin IntersectionObserver, true. */
-function useVisto<T extends HTMLElement>(): [React.RefObject<T>, boolean] {
-  const ref = useRef<T>(null);
-  const [visto, setVisto] = useState(false);
-  useEffect(() => {
-    if (visto) return;
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver === "undefined") { setVisto(true); return; }
-    const o = new IntersectionObserver((entradas) => {
-      if (entradas.some((e) => e.isIntersecting)) { setVisto(true); o.disconnect(); }
-    }, { rootMargin: "400px 0px" });
-    o.observe(el);
-    return () => o.disconnect();
-  }, [visto]);
-  return [ref, visto];
-}
 
 function Celda({ valor, debajo }: { valor: ReactNode; debajo?: ReactNode }) {
   return (
@@ -74,31 +63,37 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
   const { t: t0, i18n } = useTranslation();
   const t = t0 as unknown as Traducir;
   const idioma = i18n.language;
-  const [ref, visto] = useVisto<HTMLDivElement>();
+  const { comparaciones, guardarComparacion } = useVip();
   const claveA = claveDelFiltro(a);
   const claveB = claveDelFiltro(b);
   const nada = esVacio(a) && esVacio(b);
   const iguales = claveA === claveB;
-  const pedido = `${mes ?? ""}|${claveA}|${claveB}|${version}`;
-  const [r, setR] = useState<{ pedido: string; datos: ComparacionDeGrupos | null; error: string | null; espera: boolean } | null>(null);
+  const pedido = claveDeLaComparacion(mes, claveA, claveB, version);
+  const guardada = comparaciones.get(pedido);
+  // Lo último que se vio queda a la vista (más tenue) mientras llega la comparación con otro grupo B (se guarda al
+  // leerlo, durante el render: el patrón de React para lo que sale de otra cosa).
+  const [ultima, setUltima] = useState<{ pedido: string; r: RespuestaDeComparar } | null>(null);
+  if (guardada && ultima?.r !== guardada) setUltima({ pedido, r: guardada });
+  const r = guardada ? { pedido, ...guardada } : ultima ? { pedido: ultima.pedido, ...ultima.r } : null;
 
   useEffect(() => {
-    if (!visto || nada || iguales) return;
+    // Ya guardada (y sin error): no se pide de nuevo. Con error, al abrir la ventana otra vez se vuelve a probar.
+    if (nada || iguales || (guardada && !guardada.error)) return;
     let vigente = true;
     clientesVipApi.comparar(mes, a, b)
-      .then(({ data }) => { if (vigente) setR({ pedido, datos: data, error: null, espera: false }); })
+      .then(({ data }) => { guardarComparacion(pedido, { datos: data, error: null, espera: false }); })
       .catch((e) => {
         if (!vigente) return;
         // Un servidor de antes (Vercel publica antes que Render): sin la ruta, no «Not Found».
         const error = esServidorViejo(e)
           ? t(esVacio(a) && esVacio(b) ? "clientesVip.filtro.servidorViejoSinFiltro" : "clientesVip.filtro.servidorViejo")
           : extractErrorDetail(e, "No se pudieron comparar los dos grupos.");
-        setR({ pedido, datos: null, error, espera: estadoDelError(e) === 409 });
+        guardarComparacion(pedido, { datos: null, error, espera: estadoDelError(e) === 409 });
       });
     return () => { vigente = false; };
-    // Los grupos entran por su clave (van en `pedido`).
+    // Los grupos entran por su clave (van en `pedido`); lo guardado se mira al abrir y al cambiar el pedido.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visto, nada, iguales, pedido]);
+  }, [nada, iguales, pedido]);
 
   const alDia = r?.pedido === pedido;
   const d = r?.datos ?? null;
@@ -122,9 +117,10 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
   const pct = (x: number | null) => (x === null ? "—" : `${numero(x, 1)}%`);
 
   return (
-    <Seccion id="comparar" titulo={t("clientesVip.comparar.titulo")}
-             frase={d ? t("clientesVip.comparar.frase", { mes: mesEn(d.mes, idioma), anterior: mesEn(d.anterior, idioma) }) : t("clientesVip.comparar.fraseSinMes")}>
-      <div ref={ref} className="space-y-3">
+    <div id="comparar" className="space-y-3">
+        <p className="max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          {d ? t("clientesVip.comparar.frase", { mes: mesEn(d.mes, idioma), anterior: mesEn(d.anterior, idioma) }) : t("clientesVip.comparar.fraseSinMes")}
+        </p>
         <p className={`text-xs ${NOTA}`}>
           {t("clientesVip.comparar.aEsElFiltro")}{!bElegido && !esVacio(a) ? ` ${t("clientesVip.comparar.bPorDefecto")}` : ""}
         </p>
@@ -207,7 +203,6 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
             </div>
           )}
         </div>
-      </div>
-    </Seccion>
+    </div>
   );
 }

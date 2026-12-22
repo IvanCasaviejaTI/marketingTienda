@@ -381,10 +381,10 @@ export function Dimensiones({ dims, mes = null, cargando = false, subcategorias 
 // Las cargas
 // ---------------------------------------------------------------------------
 
-export function Cargas({ cargas }: { cargas: Carga[] }) {
+export function Cargas({ cargas, abierta = false }: { cargas: Carga[]; abierta?: boolean }) {
   if (!cargas.length) return null;
   return (
-    <details className={`${CAJA} p-5`}>
+    <details className={`${CAJA} p-5`} open={abierta || undefined}>
       <summary className={`${TITULO} cursor-pointer`}>Archivos cargados</summary>
       <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800 text-sm">
         {cargas.map((c) => (

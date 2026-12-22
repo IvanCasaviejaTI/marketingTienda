@@ -17,9 +17,13 @@
 // hojas del libro» bien visible (lib/clientes-vip/confirmar.ts). Lo que se
 // leyó de una forma que podía ser otra («15.000», «03/11/2026») se muestra con
 // un ejemplo y se puede cambiar.
+//
+// Las herramientas (22/12/2026): va adentro de una ventana (components/ui/Ventana.tsx, la pone MarcoVip) y avisa
+// cuándo está ocupada (leyendo, preparando el detalle o subiendo) para que la ventana no se cierre a mitad de camino.
+// Elegir las columnas es un paso adentro, nunca otra ventana arriba.
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FileUp, Loader2, X, CheckCircle2, AlertTriangle } from "lucide-react";
+import { FileUp, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import type { FilaDescartada, Resumen } from "@/lib/clientes-vip/resumen";
@@ -209,14 +213,21 @@ async function conReintento<T>(fn: () => Promise<T>, veces = 3): Promise<T> {
 }
 
 export default function CargarArchivo({
-  mesesCargados, onCerrar, onCargado,
-}: { mesesCargados: string[]; onCerrar: () => void; onCargado: () => void }) {
+  mesesCargados, onCerrar, onCargado, onOcupado,
+}: {
+  mesesCargados: string[]; onCerrar: () => void; onCargado: () => void
+  /** Si está leyendo, preparando o subiendo (la ventana no se cierra mientras tanto). */
+  onOcupado?: (ocupado: boolean) => void
+}) {
   const [paso, setPaso] = useState<Paso>({ tipo: "elegir" });
   const [arrastrando, setArrastrando] = useState(false);
   const lector = useRef<Worker | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const ocupado = paso.tipo === "leyendo" || paso.tipo === "comprimiendo" || paso.tipo === "subiendo";
 
   useEffect(() => () => lector.current?.terminate(), []);
+  useEffect(() => { onOcupado?.(ocupado); }, [ocupado, onOcupado]);
+  useEffect(() => () => onOcupado?.(false), [onOcupado]);
 
   /** `eleccion`: lo que eligió quien carga (las columnas; cómo leer los números y las fechas). Sin
    *  columnas elegidas, el lector las reconoce o usa las que se acuerda. */
@@ -274,21 +285,11 @@ export default function CargarArchivo({
     }
   }
 
-  const caja = "rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5";
-
   return (
-    <section className={caja} aria-label="Cargar archivo de clientes VIP">
-      <div className="flex items-start justify-between gap-4 mb-4">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Cargar el archivo del mes</h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Las compras de los clientes VIP como las tengas: el Excel (con todas sus hojas), el CSV o el .txt (separado por punto y coma, coma o tabulación) o el .zip que lo trae. Si no reconozco alguna columna, te pregunto cuál es, y antes de cargar te muestro qué leí de cada hoja. Se lee en tu computadora: solo se sube el resumen.
-          </p>
-        </div>
-        <button onClick={onCerrar} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Cerrar">
-          <X size={16} />
-        </button>
-      </div>
+    <section aria-label="Cargar archivo de clientes VIP">
+      <p className="mb-4 text-sm text-slate-600 dark:text-slate-400">
+        Las compras de los clientes VIP como las tengas: el Excel (con todas sus hojas), el CSV o el .txt (separado por punto y coma, coma o tabulación) o el .zip que lo trae. Si no reconozco alguna columna, te pregunto cuál es, y antes de cargar te muestro qué leí de cada hoja. Se lee en tu computadora: solo se sube el resumen.
+      </p>
 
       {paso.tipo === "elegir" && (
         <div

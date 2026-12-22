@@ -28,12 +28,28 @@ def test_son_las_mismas_pantallas_que_las_del_front():
     assert set(ayudantes.RUTAS) == set(del_front)
 
 
+def _lo_que_pone_la_pantalla(ruta: str) -> str:
+    """Su page.tsx y, si su carpeta tiene layout.tsx (Clientes VIP, desde las herramientas del 22/12/2026: el ayudante
+    va en el marco del layout, que no se vuelve a montar al pasar de una herramienta a otra), el layout y los
+    componentes que importa."""
+    carpeta = FRONT / "app" / "(dashboard)" / ruta.lstrip("/")
+    textos = [(carpeta / "page.tsx").read_text(encoding="utf-8")]
+    layout = carpeta / "layout.tsx"
+    if layout.exists():
+        texto = layout.read_text(encoding="utf-8")
+        textos.append(texto)
+        for importado in re.findall(r'from "@/(components/[^"]+)"', texto):
+            archivo = FRONT / f"{importado}.tsx"
+            if archivo.exists():
+                textos.append(archivo.read_text(encoding="utf-8"))
+    return "\n".join(textos)
+
+
 def test_cada_pantalla_pone_a_su_ayudante():
     componente = {"lucia": "<LuciaEn", "valentina": "<ValentinaEn", "ramiro": "<RamiroEn"}
     for p in ayudantes.PANTALLAS:
         for ruta in p.rutas:
-            pagina = (FRONT / "app" / "(dashboard)" / ruta.lstrip("/") / "page.tsx").read_text(encoding="utf-8")
-            assert componente[p.agente] in pagina, (ruta, p.agente)
+            assert componente[p.agente] in _lo_que_pone_la_pantalla(ruta), (ruta, p.agente)
     assert set(ayudantes.NOMBRES) == {p.agente for p in ayudantes.PANTALLAS}
 
 

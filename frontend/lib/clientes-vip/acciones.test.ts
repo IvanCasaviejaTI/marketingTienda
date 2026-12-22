@@ -327,9 +327,12 @@ prueba('las ventanas (registrar una acción y la ficha) van arriba del botón de
   const conversacion = readFileSync(join(process.cwd(), 'lib/chat/conversacion.ts'), 'utf8')
   const capa = (nombre: string) => Number(new RegExp(`export const ${nombre} = 'z-\\[(\\d+)\\]'`).exec(conversacion)?.[1])
   assert.ok(capa('CAPA_DE_UNA_VENTANA') > capa('CAPA_DEL_AYUDANTE') && capa('CAPA_DEL_AYUDANTE') >= 60)
+  // Desde las herramientas (22/12/2026) van en el marco común de las ventanas, que lleva la capa.
+  const ventana = readFileSync(join(process.cwd(), 'components/ui/Ventana.tsx'), 'utf8')
+  assert.ok(ventana.includes('fixed inset-0 ${CAPA_DE_UNA_VENTANA}') && !ventana.includes('fixed inset-0 z-50'))
   for (const a of ['components/clientes-vip/RegistrarAccion.tsx', 'components/clientes-vip/ListaClientes.tsx']) {
     const texto = readFileSync(join(process.cwd(), a), 'utf8')
-    assert.ok(texto.includes('fixed inset-0 ${CAPA_DE_UNA_VENTANA}') && !texto.includes('fixed inset-0 z-50'), a)
+    assert.ok(texto.includes('<Ventana') && !texto.includes('fixed inset-0 z-50'), a)
   }
   const valentina = readFileSync(join(process.cwd(), 'components/clientes-vip/ValentinaEnClientesVip.tsx'), 'utf8')
   assert.ok(valentina.includes('fixed ${CAPA_DEL_AYUDANTE}'))

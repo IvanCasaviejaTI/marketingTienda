@@ -2209,7 +2209,7 @@
         "navegador": "This browser can't build the Excel. Try an up-to-date Chrome, Edge or Firefox.",
         "otro": "The Excel couldn't be built ({{detalle}}). Try again."
       },
-      "noSeFiltra": "The Excel file has all VIP customers: it doesn't follow the filter above."
+      "noSeFiltra": "The Excel file has all VIP customers: it doesn't follow the general filter."
     },
     "filtro": {
       "etiqueta": "Filter the whole report",
@@ -2240,8 +2240,8 @@
       "sacar": "Remove the filter",
       "sinPerfilTitulo": "The filter can't be used for this month yet",
       "soloEstadoHoy": "Each status's figures are for all VIPs, with today's status. Tap one to filter the whole report by that status.",
-      "estadosConFiltro": "With the filter above, these figures would be for all VIPs: the group's breakdown by status is in the Profile.",
-      "verPerfil": "See the Profile",
+      "estadosConFiltro": "With the filter, these figures would be for all VIPs: the group's breakdown by status is the one in the Profile, above.",
+      "verPerfil": "See the group's breakdown",
       "predicciones": {
         "titulo": "The group's predictions",
         "sub": "{{texto}}: {{n}} customers. From Valentina and from each customer's purchases.",
@@ -2311,7 +2311,11 @@
       "noSePuedeTitulo": "That filter can't be used for this month",
       "sinGrupo": "No group: {{motivo}}",
       "servidorViejo": "The filter isn't on the server yet (it's being published): try again in a few minutes or remove the filter.",
-      "servidorViejoSinFiltro": "This part isn't on the server yet (it's being published): try again in a few minutes."
+      "servidorViejoSinFiltro": "This part isn't on the server yet (it's being published): try again in a few minutes.",
+      "filtrar": "Filter",
+      "listo": "Done",
+      "enLinea": "Filter: {{grupo}}",
+      "todos": "all VIPs"
     },
     "comparar": {
       "titulo": "Compare two groups",
@@ -2319,10 +2323,10 @@
       "fraseSinMes": "Side by side, with the same customers a year earlier: sales, customers who bought, frequency, ticket and risk, with the change of each.",
       "grupoA": "A",
       "grupoB": "B",
-      "aEsElFiltro": "Group A is the filter above. B is chosen here.",
+      "aEsElFiltro": "Group A is the one in the general filter. B is chosen here.",
       "bPorDefecto": "By default, B is the opposite channel to A's (Ecommerce vs. In-store) or, if A has no channel, all VIPs.",
       "volverAlDeSiempre": "Back to the default",
-      "elegirAlgo": "With no filter above, A is all VIPs: choose group B here, or compare the two channels.",
+      "elegirAlgo": "With no general filter, A is all VIPs: choose group B here, or compare the two channels.",
       "iguales": "Both groups are the same: change B.",
       "comparando": "Comparing…",
       "medida": "Measure",
@@ -2342,9 +2346,11 @@
       "esperadaSoloUltimo": "Expected sales are next month's: they show with the last loaded month.",
       "porDia": "A year ago is scaled to this month's days (× {{factor}}).",
       "sinDato": "no data",
-      "elegirAlgoSinCanal": "With no filter above, A is all VIPs: choose group B here.",
+      "elegirAlgoSinCanal": "With no general filter, A is all VIPs: choose group B here.",
       "compararCanales": "Compare Ecommerce vs. In-store",
-      "noSeCalculo": "Couldn't be calculated: the reason is below."
+      "noSeCalculo": "Couldn't be calculated: the reason is below.",
+      "abrir": "Compare with another group",
+      "corto": "Compare"
     },
     "perfil": {
       "titulo": "Profile",
@@ -2369,7 +2375,7 @@
       "sexoYEdad": "Sex and age",
       "sexoYEdadFalta": "each customer's sex and date of birth",
       "sexoYEdadQuien": "Loyalty (card #14 on the board)",
-      "sexoYEdadCuando": "With that, the breakdown by sex and age goes here and both are added to the filter above."
+      "sexoYEdadCuando": "With that, the breakdown by sex and age goes here and both are added to the general filter."
     },
     "acciones": {
       "titulo": "Actions",
@@ -2542,9 +2548,69 @@
       },
       "corregirMedidaTitulo": "Fix the measured action",
       "corregirMedidaAyuda": "It is already measured: when you save, it is voided and registered again with the fix and the same list (the same customers and the same control, the ones loaded in Salesforce), and it is measured again.",
-      "rendimientoJuntas": "{{n}} were measured together with another one (same draw and same months): they count once."
+      "rendimientoJuntas": "{{n}} were measured together with another one (same draw and same months): they count once.",
+      "verEnAcciones": "See in Actions",
+      "paraRegistrar": "To log a new one, pick the group in"
     },
-    "estimacion": "Estimate"
+    "estimacion": "Estimate",
+    "herramientas": {
+      "navegacion": "VIP customer tools",
+      "titulo": "Tools",
+      "frase": "Each one opens in its own space, with the same filter and the same month.",
+      "nombre": {
+        "resumen": "Summary",
+        "analisis": "Analysis",
+        "que-hacer": "What to do",
+        "acciones": "Actions",
+        "perfil": "Profile",
+        "clientes": "Customers",
+        "datos": "Data"
+      },
+      "paraQue": {
+        "analisis": "How we did and what explains it: stores, categories, margin, channel and products.",
+        "que-hacer": "The groups to act on, the predictions and the customers with the most sales at stake.",
+        "acciones": "What Loyalty did to each group, with its control group and its result.",
+        "perfil": "Who is in the group: quintile, channel, type, status and store. And compare two groups.",
+        "clientes": "The full list, one by one, with each customer's card.",
+        "datos": "Data quality, the uploads and what each thing means."
+      },
+      "estado": {
+        "analisisSube": "{{mes}}: {{venta}}, {{pct}}% more than in {{anterior}}",
+        "analisisBaja": "{{mes}}: {{venta}}, {{pct}}% less than in {{anterior}}",
+        "analisisSinCambio": "{{mes}}: {{venta}}",
+        "grupo": "{{n}} group to act on",
+        "grupos": "{{n}} groups to act on",
+        "expuesto": "{{n}} customer with sales at stake",
+        "expuestos": "{{n}} customers with sales at stake",
+        "accionesPreparando": "Being prepared",
+        "accionesNinguna": "None logged yet",
+        "accionesEsperando": "{{n}} waiting",
+        "accionMedida": "{{n}} measured",
+        "accionesMedidas": "{{n}} measured",
+        "accionAnulada": "{{n}} cancelled",
+        "accionesAnuladas": "{{n}} cancelled",
+        "perfilTodos": "The {{n}} VIP customers",
+        "perfilTodosUno": "The only VIP customer",
+        "perfilGrupo": "The {{n}} in the group",
+        "perfilGrupoUno": "The only one in the group",
+        "clientes": "{{n}} customers",
+        "clienteUno": "{{n}} customer",
+        "primeros": "the {{n}} with the most sales at stake",
+        "datosHasta": "Data up to {{mes}}",
+        "aviso": "{{n}} warning",
+        "avisos": "{{n}} warnings",
+        "sinAvisos": "no warnings",
+        "carga": "{{n}} upload",
+        "cargas": "{{n}} uploads"
+      },
+      "masDelMes": "More on the month",
+      "masDelMesFrase": "Closed: open what you need.",
+      "mesViejo": "Viewing the {{mes}} report; the Customers list shows the customers who bought that month.",
+      "sinTablero": "The month's report still shows; the customer list, each customer's card and the uploads come back when they can be loaded.",
+      "sinInforme": "The customer list and each customer's card (in Customers), Valentina's report (in Analysis) and the uploads (in Data) are still available.",
+      "esperarCarga": "The file is being read or uploaded: wait for it to finish to close.",
+      "esperarExcel": "The Excel file is downloading: to stop it, tap «Cancel»."
+    }
   },
   "escuadron": {
     "titulo": "The Squad’s office",
@@ -3091,5 +3157,8 @@
     "faltaEstimar": "{{n}} open stages have no estimated date: without it you can't see if they're late.",
     "faltaEstimarEditar": "Tap the stage to estimate it; the requests routine also adds them every hour.",
     "faltaEstimarRutina": "The Squad's requests routine adds them."
+  },
+  "ventana": {
+    "esperar": "Wait for it to finish."
   }
 }

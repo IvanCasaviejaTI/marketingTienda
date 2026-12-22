@@ -8,7 +8,7 @@
 // (backend/app/services/vip_resumenes/). Mientras se arma, lo dice. Cada bloque dice de dónde sale cada número
 // («Mismos clientes», «Todos los VIP del archivo», «Compras (tickets), no clientes») y lo estimado lleva la
 // etiqueta «Estimación». Sin promociones (Emilia, 21/12/2026). Lo puro y probado: lib/clientes-vip/explicacion.ts.
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
@@ -53,8 +53,12 @@ export type VistaDeLaExplicacion = {
 
 /** La etapa 2 del mes `mes`. Si todavía se arma, mira el estado cada 20 segundos y la vuelve a pedir cuando está. Si
  *  no se pudo traer por algo que pasa solo (la API de antes durante un despliegue, una caída), vuelve a probar. Con
- *  el filtro general (etapa 3), la del grupo: cada respuesta queda con el pedido (mes y filtro) que contesta. */
-export function useExplicacion(mes: string | null, version: number, filtro: Filtro | null = null): VistaDeLaExplicacion {
+ *  el filtro general (etapa 3), la del grupo: cada respuesta queda con el pedido (mes y filtro) que contesta.
+ *
+ *  `activo` (las herramientas, 22/12/2026): la llama el proveedor de Clientes VIP y se pide recién cuando está abierta
+ *  una herramienta que la usa. Mientras no, no pide ni espera, pero lo que llegó queda: al volver, si el pedido es el
+ *  mismo (mes, filtro y vuelta), no se pide de nuevo. */
+export function useExplicacion(mes: string | null, version: number, filtro: Filtro | null = null, activo = true): VistaDeLaExplicacion {
   const claveFiltro = filtro ? claveDelFiltro(filtro) : "";
   const pedido = mes ? `${mes}|${claveFiltro}` : null;
   const [x, setX] = useState<{ pedido: string; mes: string; dato: Explicacion | ExplicacionEnCamino } | null>(null);
@@ -64,12 +68,19 @@ export function useExplicacion(mes: string | null, version: number, filtro: Filt
   // La comparación elegida vale para el mes en que se eligió.
   const [elegida, setElegida] = useState<{ mes: string; contra: Contra } | null>(null);
   const recargar = useCallback(() => setVuelta((v) => v + 1), []);
+  // El último pedido hecho (con su vuelta): al volver a una herramienta que la usa, si es el mismo, no se repite.
+  const hecho = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!mes || !pedido) return;
+    if (!mes || !pedido || !activo) return;
+    const este = `${pedido}|${version}|${vuelta}`;
+    if (hecho.current === este) return;
+    hecho.current = este;
     let vigente = true;
+    let contesto = false;
     clientesVipApi.explicacion(mes, filtro)
       .then(({ data }) => {
+        contesto = true;
         if (!vigente) return;
         // Un servidor de antes no conoce el filtro y contesta la de todos: no se muestra como si fuera del grupo.
         if (filtro && claveFiltro && esInforme(data) && !data.filtro) {
@@ -79,20 +90,24 @@ export function useExplicacion(mes: string | null, version: number, filtro: Filt
         setX({ pedido, mes, dato: data });
         setError(null);
       })
-      .catch((e) => { if (vigente) setError({ pedido, ...errorDeLaExplicacion(e) }); });
+      .catch((e) => { contesto = true; if (vigente) setError({ pedido, ...errorDeLaExplicacion(e) }); });
     clientesVipApi.explicacionEstado().then(({ data }) => { if (vigente) setEstado(data); }).catch(() => undefined);
-    return () => { vigente = false; };
+    return () => {
+      vigente = false;
+      // Si se cortó antes de contestar (se cambió de herramienta), al volver se pide de nuevo.
+      if (!contesto && hecho.current === este) hecho.current = null;
+    };
     // El filtro entra por su clave (`pedido`): el mismo filtro escrito igual no vuelve a pedir.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pedido, version, vuelta]);
+  }, [pedido, version, vuelta, activo]);
 
   // Lo que pasa solo (la API de antes contesta «Not Found», la tabla todavía sin migrar, una caída): se vuelve a probar.
   const reintentar = !!error && error.pedido === pedido && error.reintentar;
   useEffect(() => {
-    if (!mes || !reintentar) return;
+    if (!mes || !reintentar || !activo) return;
     const t = setTimeout(() => setVuelta((v) => v + 1), ESPERA_MS);
     return () => clearTimeout(t);
-  }, [mes, reintentar, vuelta]);
+  }, [mes, reintentar, vuelta, activo]);
 
   // La del pedido de ahora; mientras llega la de otro filtro del mismo mes, la de antes (`viejo`), si no falló.
   const alDia = !!x && x.pedido === pedido;
@@ -101,7 +116,7 @@ export function useExplicacion(mes: string | null, version: number, filtro: Filt
   const viejo = !!dato && !alDia;
   const esperar = !viejo && hayQueEsperar(dato, estado);
   useEffect(() => {
-    if (!mes || !esperar) return;
+    if (!mes || !esperar || !activo) return;
     const t = setTimeout(() => {
       clientesVipApi.explicacionEstado().then(({ data }) => {
         // Se vuelve a pedir el mes cuando llegó (o llegó su versión nueva), o cuando dejó de armarse sin llegar
@@ -113,7 +128,7 @@ export function useExplicacion(mes: string | null, version: number, filtro: Filt
       }).catch(() => setVuelta((v) => v + 1));
     }, ESPERA_MS);
     return () => clearTimeout(t);
-  }, [mes, esperar, estado, dato]);
+  }, [mes, esperar, estado, dato, activo]);
 
   const informe = esInforme(dato) ? dato : null;
   const elegirContra = useCallback((c: Contra) => { if (mes) setElegida({ mes, contra: c }); }, [mes]);
@@ -150,11 +165,11 @@ function SinDatos({ children }: { children: ReactNode }) {
   return <p className="text-sm text-slate-500 dark:text-slate-400">{children}</p>;
 }
 
-/** El aviso de arriba: se está armando, espera a que baje la memoria, se está recalculando o falló. «Rearmar» se
+/** El aviso de arriba de Análisis: se está armando, espera a que baje la memoria, se está recalculando o falló. «Rearmar» se
  *  ofrece solo a quien lo puede apretar (`puedeRearmar`: el permiso de carga). */
 export function AvisoDeLaExplicacion({ v, puedeRearmar = false }: { v: VistaDeLaExplicacion; puedeRearmar?: boolean }) {
   if (!v.mes) return null;
-  const texto = v.error ? `${v.error} Lo de la etapa 1 de arriba ya está.` : avisoDelMes(v.mes, v.informe ?? v.enCamino, v.estado, puedeRearmar);
+  const texto = v.error ? `${v.error} Lo de la etapa 1 ya está.` : avisoDelMes(v.mes, v.informe ?? v.enCamino, v.estado, puedeRearmar);
   if (!texto) return null;
   const armando = v.enCamino && ["armandose", "esperando_turno", "pendiente", "esperando_memoria"].includes(v.enCamino.estado);
   return (
@@ -1009,7 +1024,7 @@ export function DefinicionesEtapa2({ v }: { v: VistaDeLaExplicacion }) {
   if (!r) return null;
   const palabras = r.palabras_grupo ?? {};
   const terminos: [string, string][] = [
-    ["Mismos clientes (etapa 2)", `${v.informe!.panel.regla} Así la cascada arranca y termina en la venta de las tarjetas de arriba.`],
+    ["Mismos clientes (etapa 2)", `${v.informe!.panel.regla} Así la cascada arranca y termina en la venta de las tarjetas del Resumen.`],
     ["Todos los VIP del archivo", "Lo que sale del detalle de productos: no tiene el cliente, así que es la venta de todos los VIP que vinieron en el archivo de ese mes."],
     ["Compras (tickets), no clientes", "Por artículo se cuentan las compras que lo incluyeron, no los clientes distintos."],
     ["Aporte", "Venta de este mes menos la del mes con que se compara, llevada a los días de este mes (por día). Las barras de la cascada suman la variación total."],

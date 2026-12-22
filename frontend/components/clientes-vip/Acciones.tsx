@@ -10,6 +10,9 @@
 // Una ya medida se corrige registrándola de nuevo con la misma lista (/rehacer), no con el grupo de hoy.
 // El escenario «con acción» de la predicción, con lo que rindieron las medidas, está en Gestion.tsx (EscenarioConAccion).
 // Ninguna respuesta trae ids de cliente: solo el CSV de cada acción.
+//
+// Las herramientas (22/12/2026): es la herramienta Acciones (/clientes-vip/acciones). Una acción nueva se registra desde
+// el grupo, en Qué hacer: lo dice con el link.
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Ban, ChevronDown, ChevronUp, Download, Loader2, Pencil } from "lucide-react";
@@ -24,6 +27,7 @@ import {
 import { numero } from "@/lib/clientes-vip/tipos";
 import { Estimacion, NoSeFiltra, Seccion } from "./Gestion";
 import { CAJA, TITULO } from "./Piezas";
+import EnlaceVip from "./EnlaceVip";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
 const BOTON = "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800";
@@ -380,6 +384,12 @@ export default function Acciones({ datos, error, filtrado, onRecargar }: {
   return (
     <Seccion id="acciones" titulo={t("clientesVip.acciones.titulo")} frase={t("clientesVip.acciones.frase")}>
       <p className={`-mt-2 text-xs ${NOTA}`}>{t("clientesVip.acciones.aclaracion")}</p>
+      <p className="text-sm text-slate-700 dark:text-slate-200">
+        {t("clientesVip.acciones.paraRegistrar")}{" "}
+        <EnlaceVip a="que-hacer" className="font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">
+          {t("clientesVip.herramientas.nombre.que-hacer")}
+        </EnlaceVip>.
+      </p>
       {filtrado && <NoSeFiltra enLinea motivo={t("clientesVip.acciones.noSeFiltra")} />}
       {error ? (
         <p role="alert" className="text-sm text-red-700 dark:text-red-400">
