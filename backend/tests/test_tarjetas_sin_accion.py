@@ -48,7 +48,7 @@ def test_el_nombre_para_los_textos():
 
 def test_los_avisos_dicen_sin_accion():
     v = date(2026, 12, 3)
-    assert rutas.mensaje_de_asignacion("Lucía", "Video", None, v) == "Lucía te asignó una tarea sin acción: Video. Vence el 03/12."
+    assert rutas.mensaje_de_asignacion("Lucía", "Video", None, v, hoy=date(2026, 11, 1)) == "Lucía te asignó una tarea sin acción: Video. Vence el 03/12."
     assert rutas.mensaje_de_asignacion("Lucía", "Video", "Ciberlunes", None) == "Lucía te asignó una tarea en Ciberlunes: Video."
     assert rutas.mensaje_de_tarea_hecha("Lucía", "Video", None) == "Lucía terminó la tarea «Video» (sin acción)."
     assert rutas.mensaje_de_responsable("Lucía", "Banners", None, "Publicis", None) == \

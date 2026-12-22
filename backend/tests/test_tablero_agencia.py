@@ -505,13 +505,37 @@ def test_el_aviso_dice_quien_pidio_que():
         "Iván te pidió: Ciberlunes - Banners: Header y Slider."
     assert reglas.mensaje_de_tarjeta_nueva("Iván", "Navidad - Banners: Header, Carrito y 1 más", ["Header", "Carrito", "Checkout"], None) == \
         "Iván te pidió: Navidad - Banners: Header, Carrito y 1 más (Header, Carrito, Checkout)."
-    texto = reglas.mensaje_de_tarjeta_nueva("Iván", "Ciberlunes - Banners", ["Header", "Slider fila fino"], date(2026, 11, 25))
+    texto = reglas.mensaje_de_tarjeta_nueva("Iván", "Ciberlunes - Banners", ["Header", "Slider fila fino"], date(2026, 11, 25),
+                                           hoy=date(2026, 11, 1))
     assert texto == "Iván te pidió: Ciberlunes - Banners (Header, Slider fila fino). Es para el 25/11."
     varias = reglas.mensaje_de_tarjetas_nuevas("Lucía", [
         ("Ciberlunes - Banners", ["Header"], date(2026, 11, 27)),
         ("Ciberlunes - Cenefas", ["A4"], date(2026, 11, 25)),
-    ])
+    ], hoy=date(2026, 11, 1))
     assert varias == "Lucía te pidió 2 tarjetas: Ciberlunes - Banners y Ciberlunes - Cenefas. La primera es para el 25/11."
+
+
+def test_el_aviso_de_otro_anio_lleva_el_anio():
+    # H-178 (21/12/2026): copiar «Al año que viene» le avisaba a la agencia
+    # «Es para el 22/12», y lo leía como para mañana.
+    hoy = date(2026, 12, 21)
+    assert reglas.mensaje_de_tarjeta_nueva("Equipo", "Navidad - Banners", None, date(2027, 12, 22), hoy=hoy) == \
+        "Equipo te pidió: Navidad - Banners. Es para el 22/12/2027."
+    assert reglas.mensaje_de_tarjetas_nuevas("Equipo", [
+        ("Navidad - Banners", None, date(2027, 12, 22)), ("Navidad - Cenefas", None, date(2027, 12, 20)),
+    ], hoy=hoy).endswith("La primera es para el 20/12/2027.")
+    # El borde del año: el 31/12, lo del 02/01 ya es del año que viene.
+    assert reglas.fecha_del_aviso(date(2027, 1, 2), date(2026, 12, 31)) == "02/01/2027"
+    assert reglas.fecha_del_aviso(date(2026, 12, 31), date(2026, 12, 31)) == "31/12"
+    # Un año pasado también lo lleva.
+    assert reglas.fecha_del_aviso(date(2025, 12, 22), hoy) == "22/12/2025"
+
+
+def test_sin_hoy_usa_la_fecha_de_uruguay(monkeypatch):
+    from app.services import calendario_consultas
+    monkeypatch.setattr(calendario_consultas, "hoy_en_uruguay", lambda ahora=None: date(2027, 3, 1))
+    assert reglas.fecha_del_aviso(date(2027, 12, 22)) == "22/12"
+    assert reglas.fecha_del_aviso(date(2026, 12, 22)) == "22/12/2026"
 
 
 # ---------------------------------------------------------------------------

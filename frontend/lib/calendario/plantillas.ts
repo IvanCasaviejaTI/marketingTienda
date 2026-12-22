@@ -165,3 +165,15 @@ export function problemaDePlantilla(p: { nombre: string; tareas: TareaDePlantill
   }
   return null
 }
+
+/**
+ * Cuántas de las tareas de una plantilla nacerían vencidas en esta acción
+ * (H-091, 21/12/2026): si la acción ya arrancó, las anclas «N días antes de
+ * que arranque» caen en el pasado. Se dice antes de usarla, no después.
+ */
+export function vencidasAlUsar(
+  plantilla: Plantilla, accion: Pick<BarraGuardada, 'desde' | 'hasta'>, hoy: string,
+): { vencidas: number; total: number } {
+  const { tareas } = tareasDesdePlantilla(plantilla, accion, () => '')
+  return { vencidas: tareas.filter(t => t.vence != null && t.vence < hoy).length, total: tareas.length }
+}

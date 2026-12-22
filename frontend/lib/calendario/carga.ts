@@ -7,11 +7,17 @@
  * semanas, las de más adelante y las que no tienen fecha. Sale de lo que el
  * calendario ya tiene cargado.
  *
+ * Si se elige un mes que todavía no llegó, las semanas son las de ese mes
+ * (H-053, 21/12/2026: «arriba Febrero 2027, abajo sigue Esta semana»). Lo que
+ * vence entre hoy y ese mes va aparte («Hasta el 27/12»), para que ninguna
+ * tarea quede sin contar. El mes de hoy o uno pasado se ven desde esta semana:
+ * lo de antes ya está en «Vencidas», que siempre es respecto de hoy.
+ *
  * Una tarea que hace una agencia es de quien la lleva por Tienda (su
  * responsable, 0090): Ivan, 25/11/2026, mirando la vista vacía con su tarea de
  * Banners para Publicis: "¿no se supone que yo tengo una tarea ahora?".
  */
-import { sumarDias } from './fechas'
+import { claveDe, primerDiaDe, sumarDias, ultimoDiaDe } from './fechas'
 import type { BarraGuardada } from './tipos'
 
 export type TareaDeLaCarga = {
@@ -25,6 +31,8 @@ export type FilaDeCarga = {
   /** Todas las abiertas. */
   total: number
   vencidas: number
+  /** Las que vencen de hoy hasta el día antes de la primera semana (solo con un mes futuro). */
+  hastaElMes: number
   /** Una por semana, en el orden de `semanas`. */
   porSemana: number[]
   masAdelante: number
@@ -44,12 +52,32 @@ function lunesDe(iso: string): string {
   return sumarDias(iso, -dia)
 }
 
-export function cargaDelEquipo(barras: Iterable<BarraGuardada>, hoy: string, cuantasSemanas = 4): { semanas: Semana[]; filas: FilaDeCarga[] } {
+export type CargaDelEquipo = {
+  semanas: Semana[]
+  filas: FilaDeCarga[]
+  /** De hoy al día antes de la primera semana, si se mira un mes futuro; si no, null. */
+  antes: Semana | null
+}
+
+/** Las semanas (de lunes a domingo) que cubren el mes entero: 5 o 6. */
+function semanasDelMes(mes: string): Semana[] {
+  const ultimo = ultimoDiaDe(mes)
+  const semanas: Semana[] = []
+  for (let desde = lunesDe(primerDiaDe(mes)); desde <= ultimo; desde = sumarDias(desde, 7)) {
+    semanas.push({ desde, hasta: sumarDias(desde, 6) })
+  }
+  return semanas
+}
+
+export function cargaDelEquipo(barras: Iterable<BarraGuardada>, hoy: string, cuantasSemanas = 4, mes?: string): CargaDelEquipo {
+  const mesFuturo = mes != null && mes > claveDe(hoy)
   const primerLunes = lunesDe(hoy)
-  const semanas: Semana[] = Array.from({ length: cuantasSemanas }, (_, i) => {
+  const semanas: Semana[] = mesFuturo ? semanasDelMes(mes) : Array.from({ length: cuantasSemanas }, (_, i) => {
     const desde = sumarDias(primerLunes, 7 * i)
     return { desde, hasta: sumarDias(desde, 6) }
   })
+  // Si el mes empieza la semana que viene o después, lo del medio va aparte.
+  const antes: Semana | null = mesFuturo && hoy < semanas[0].desde ? { desde: hoy, hasta: sumarDias(semanas[0].desde, -1) } : null
   const ultimoDia = semanas[semanas.length - 1].hasta
   const porPersona = new Map<number, FilaDeCarga>()
 
@@ -60,7 +88,7 @@ export function cargaDelEquipo(barras: Iterable<BarraGuardada>, hoy: string, cua
       if (t.estado === 'hecha' || persona == null) continue
       let fila = porPersona.get(persona)
       if (!fila) {
-        fila = { personaId: persona, total: 0, vencidas: 0, porSemana: semanas.map(() => 0), masAdelante: 0, sinFecha: 0, tareas: [] }
+        fila = { personaId: persona, total: 0, vencidas: 0, hastaElMes: 0, porSemana: semanas.map(() => 0), masAdelante: 0, sinFecha: 0, tareas: [] }
         porPersona.set(persona, fila)
       }
       fila.total++
@@ -70,6 +98,7 @@ export function cargaDelEquipo(barras: Iterable<BarraGuardada>, hoy: string, cua
       })
       if (!t.vence) fila.sinFecha++
       else if (t.vence < hoy) fila.vencidas++
+      else if (antes && t.vence <= antes.hasta) fila.hastaElMes++
       else if (t.vence > ultimoDia) fila.masAdelante++
       else fila.porSemana[semanas.findIndex(s => t.vence! >= s.desde && t.vence! <= s.hasta)]++
     }
@@ -82,7 +111,7 @@ export function cargaDelEquipo(barras: Iterable<BarraGuardada>, hoy: string, cua
   }
   // Los más cargados arriba: primero lo vencido, después lo de esta semana.
   filas.sort((a, b) => b.vencidas - a.vencidas || b.porSemana[0] - a.porSemana[0] || b.total - a.total || a.personaId - b.personaId)
-  return { semanas, filas }
+  return { semanas, filas, antes }
 }
 
 export function nivelDeCarga(n: number): 'nada' | 'normal' | 'alta' | 'excesiva' {

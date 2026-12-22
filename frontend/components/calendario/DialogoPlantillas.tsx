@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import {
-  ArrowLeft, CalendarClock, LayoutTemplate, Pencil, Plus, ShieldCheck, Sparkles, Trash2, UserRound, X,
+  AlertTriangle, ArrowLeft, CalendarClock, LayoutTemplate, Pencil, Plus, ShieldCheck, Sparkles, Trash2, UserRound, X,
 } from 'lucide-react'
 import { esSinCategoria, mismaCategoria } from '@/lib/calendario/categorias'
 import { nuevoId } from '@/lib/calendario/derivar'
-import { fechaCorta } from '@/lib/calendario/fechas'
+import { fechaCorta, hoyIso } from '@/lib/calendario/fechas'
 import {
   DIAS_DE_ANCLA, EJEMPLO_DE_PLANTILLA, TAREAS_POR_PLANTILLA, plantillasParaElegir, problemaDePlantilla,
-  textoDeAncla, venceAnclado,
+  textoDeAncla, vencidasAlUsar, venceAnclado,
 } from '@/lib/calendario/plantillas'
 import { usePermisosCalendario } from '@/lib/calendario/permisos'
 import { useCalendario, useCategoriasDelMundo } from '@/lib/calendario/store'
@@ -224,6 +224,7 @@ function TarjetaDePlantilla({ plantilla, accion, onEditar }: {
   const aMostrar = tareas.length > 6 ? tareas.slice(0, 5) : tareas
   const deSuCategoria = !!accion && mismaCategoria(plantilla.categoria, accion.banda)
   const yaUsada = !!accion && (accion.tareas ?? []).some(t => t.plantillaId === plantilla.id)
+  const alUsar = accion ? vencidasAlUsar(plantilla, accion, hoyIso()) : null
 
   return (
     <article className={`rounded-2xl border p-4 transition-colors ${
@@ -247,7 +248,7 @@ function TarjetaDePlantilla({ plantilla, accion, onEditar }: {
             <span className="min-w-0 flex-1 truncate text-slate-700 dark:text-slate-300">{t.titulo}</span>
             <span className="shrink-0 text-xs tabular-nums text-slate-500 dark:text-slate-400">
               {accion && t.ancla
-                ? fechaCorta(venceAnclado(t.ancla, t.dias, accion.desde, accion.hasta))
+                ? fechaCorta(venceAnclado(t.ancla, t.dias, accion.desde, accion.hasta), hoyIso())
                 : textoDeAncla(t.ancla, t.dias)}
             </span>
           </li>
@@ -260,6 +261,19 @@ function TarjetaDePlantilla({ plantilla, accion, onEditar }: {
       {yaUsada && (
         <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">
           Ya la usaste en esta acción: usarla de nuevo crea sus tareas otra vez.
+        </p>
+      )}
+
+      {/* Antes de usarla, no después (H-091): si la acción ya arrancó, las
+          tareas de «N días antes» nacen vencidas. No frena: avisa. */}
+      {alUsar && alUsar.vencidas > 0 && !confirmando && (
+        <p className="mt-2.5 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>
+            {alUsar.vencidas === alUsar.total
+              ? `${alUsar.total === 1 ? 'La tarea nacería vencida' : `Las ${alUsar.total} tareas nacerían vencidas`}`
+              : `${alUsar.vencidas} de ${alUsar.total} tareas nacerían vencidas`}: la acción ya arrancó. Después podés cambiarles la fecha.
+          </span>
         </p>
       )}
 

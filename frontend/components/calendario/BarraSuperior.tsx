@@ -41,6 +41,8 @@ export function BarraSuperior() {
   const zoom = useCalendario(s => s.zoom)
   const zoomElegido = useCalendario(s => s.zoomElegido)
   const setZoom = useCalendario(s => s.setZoom)
+  const volverAlAutomatico = useCalendario(s => s.volverAlAutomatico)
+  const irAHoy = useCalendario(s => s.irAHoy)
   const vista = useCalendario(s => s.vista)
   const setVista = useCalendario(s => s.setVista)
   const filtro = useCalendario(s => s.filtro)
@@ -88,12 +90,13 @@ export function BarraSuperior() {
       if (abierta || edicion) return
       if (e.key === 'ArrowLeft') irAMes(mesSiguiente(mes, -1))
       else if (e.key === 'ArrowRight') irAMes(mesSiguiente(mes, 1))
-      else if (e.key === 't' || e.key === 'T') irAMes(claveDe(hoyIso()))
+      else if (e.key === 't' || e.key === 'T') irAHoy()
       // El zoom es de cada persona (se guarda en su navegador): agrandar no le
       // cambia la vista a nadie más.
       else if (e.key === '+' || e.key === '=') setZoom(siguienteZoom(useCalendario.getState().zoom, 1))
       else if (e.key === '-' || e.key === '_') setZoom(siguienteZoom(useCalendario.getState().zoom, -1))
-      else if (e.key === '0') setZoom(ZOOM_POR_DEFECTO)
+      // 0 vuelve al automático (H-177): el mes al ancho y los nombres enteros.
+      else if (e.key === '0') volverAlAutomatico()
       // Esc saca la fila y la columna marcadas (si no hay ninguna, no hace nada
       // y la tecla sigue su camino).
       else if (e.key === 'Escape' && (useCalendario.getState().diaMarcado || useCalendario.getState().filaMarcada)) {
@@ -106,7 +109,7 @@ export function BarraSuperior() {
     }
     window.addEventListener('keydown', tecla)
     return () => window.removeEventListener('keydown', tecla)
-  }, [irAMes, abrirEditor, editable, setZoom])
+  }, [irAMes, irAHoy, volverAlAutomatico, abrirEditor, editable, setZoom])
 
   const ir = (a: number, m: number) => irAMes(`${a}-${String(m).padStart(2, '0')}`)
 
@@ -261,13 +264,13 @@ export function BarraSuperior() {
           <button type="button" onClick={() => irAMes(mesSiguiente(mesActivo, 1))} className="boton-icono" aria-label="Mes siguiente" title="Mes siguiente (→)" aria-keyshortcuts="ArrowRight">
             <ChevronRight className="h-5 w-5" />
           </button>
-          {/* Fuera de este mes, "Hoy" se ofrece con el color de la marca: es
-              la forma de volver. En este mes se apaga. */}
+          {/* "Hoy" vuelve a este mes y corre los calendarios hasta hoy. En
+              este mes también anda (H-051): si alguien corrió el calendario
+              al 1, lo trae de vuelta al día de hoy. */}
           <button
             type="button"
-            onClick={() => irAMes(esteMes)}
-            disabled={mesActivo === esteMes}
-            title={mesActivo === esteMes ? 'Ya estás en este mes' : 'Volver a este mes (T)'}
+            onClick={irAHoy}
+            title={mesActivo === esteMes ? 'Ver el día de hoy (T)' : 'Volver a este mes (T)'}
             aria-keyshortcuts="T"
             className="h-11 shrink-0 rounded-xl border border-brand-200 bg-brand-50 px-3 text-sm font-semibold text-brand-700 transition hover:border-brand-300 hover:bg-brand-100 active:scale-95 disabled:border-slate-200 disabled:bg-transparent disabled:text-slate-400 disabled:active:scale-100 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200 dark:hover:bg-brand-500/20 dark:disabled:border-slate-700 dark:disabled:bg-transparent dark:disabled:text-slate-500 sm:ml-1 sm:h-9 sm:px-3.5"
           >
@@ -330,8 +333,8 @@ export function BarraSuperior() {
             </button>
             <button
               type="button"
-              onClick={() => setZoom(ZOOM_POR_DEFECTO)}
-              title="Volver al tamaño normal (0)"
+              onClick={volverAlAutomatico}
+              title="Volver al tamaño automático (0)"
               className="h-9 w-12 rounded-lg text-center text-xs font-semibold tabular-nums text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               {porcentajeZoom(zoom)}%

@@ -95,6 +95,11 @@ export const RELLENO_DE_LA_BARRA = 28
  * interno para que se lea completo el nombre de la acción»). Es el zoom más
  * grande: en una notebook se sigue viendo una semana. Un nombre que ni así
  * entra sigue en el renglón de abajo, palabra por palabra: nunca se corta.
+ *
+ * Vale mientras nadie eligió su zoom (H-177, 21/12/2026). Si la persona toca
+ * «−», «+» o «↔», manda su zoom en los tres calendarios, que quedan alineados,
+ * y el nombre que no entra se corta con «…» (entero en el `title`). El % o la
+ * tecla 0 vuelven a esto.
  */
 export const ANCHO_DIA_MAXIMO = ZOOM_MAX
 
@@ -106,12 +111,16 @@ export const ANCHO_DIA_MAXIMO = ZOOM_MAX
  * nombre va en dos renglones. Lo que sí pide siempre es que su palabra más
  * larga entre entera (`palabra`), para no partirla a la mitad. Cada calendario
  * tiene el suyo y scrollea de costado por su cuenta (ver MarcoScroll).
+ * Con `elegido` (la persona tocó el zoom), es `base` y nada más.
  */
 export function zoomParaNombres(
   barras: { ancho: number; palabra: number; dias: number }[],
   base: number,
   tope = ANCHO_DIA_MAXIMO,
+  elegido = false,
 ): number {
+  // La persona eligió su zoom: es el mismo en los tres calendarios.
+  if (elegido) return base
   let pedido = 0
   for (const b of barras) {
     const dias = Math.max(1, b.dias)

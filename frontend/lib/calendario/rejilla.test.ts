@@ -113,6 +113,14 @@ igual('manda la más apretada', zoomParaNombres([{ ancho: 150, palabra: 60, dias
 igual('pasado el tope, el nombre va en dos renglones', zoomParaNombres([{ ancho: 300, palabra: 80, dias: 1 }], 38), ANCHO_DIA_MAXIMO)
 igual('pero la palabra más larga entra entera', zoomParaNombres([{ ancho: 300, palabra: 150, dias: 1 }], 38), 150)
 igual('el zoom de la persona, si es más grande, gana', zoomParaNombres([{ ancho: 90, palabra: 50, dias: 1 }], 120), 120)
+// H-177 (21/12/2026): con «−» ×3 Comercial quedaba en 79 px por día y Envíos
+// y Retail Media en 26. Si la persona eligió su zoom, manda ese en los tres.
+{
+  const ciberlunes = [{ ancho: 170, palabra: 90, dias: 2 }] // «Ciberlunes de diciembre», 2 días
+  igual('con zoom elegido, el de la persona aunque el nombre no entre', zoomParaNombres(ciberlunes, 26, ANCHO_DIA_MAXIMO, true), 26)
+  igual('y el mismo en una sección sin acciones', zoomParaNombres([], 26, ANCHO_DIA_MAXIMO, true), 26)
+  igual('sin elegir, se ensancha como el 06/12', zoomParaNombres(ciberlunes, 26), 85)
+}
 
 console.log('\nlímites y porcentaje')
 igual('recorta por abajo', limitarZoom(5), ZOOM_MIN)

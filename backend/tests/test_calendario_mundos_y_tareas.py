@@ -208,7 +208,8 @@ def test_una_barra_sin_mundo_es_de_tienda_inglesa():
 
 def test_el_aviso_del_responsable_dice_quien_la_hace():
     # 0090: quien la lleva por Tienda no la hace; el aviso lo dice.
-    m = mensaje_de_responsable("Lucía", "Ciberlunes - Banners", "Ciberlunes", "Publicis", date(2026, 11, 26))
+    m = mensaje_de_responsable("Lucía", "Ciberlunes - Banners", "Ciberlunes", "Publicis", date(2026, 11, 26),
+                               hoy=date(2026, 11, 1))
     assert m == "Lucía te dejó de responsable de «Ciberlunes - Banners» en Ciberlunes (la hace Publicis). Vence el 26/11."
     assert mensaje_de_responsable("Lucía", "X", "", None, None) == "Lucía te dejó de responsable de «X» en una acción."
 
@@ -238,7 +239,7 @@ def test_un_estado_que_no_existe_no_se_guarda():
 
 
 def test_el_aviso_de_asignacion_dice_quien_que_y_donde():
-    texto = mensaje_de_asignacion("Ana", "Arte mobile", "Ciberlunes", date(2026, 11, 20))
+    texto = mensaje_de_asignacion("Ana", "Arte mobile", "Ciberlunes", date(2026, 11, 20), hoy=date(2026, 11, 1))
     assert texto == "Ana te asignó una tarea en Ciberlunes: Arte mobile. Vence el 20/11."
     assert "Vence" not in mensaje_de_asignacion("Ana", "Arte mobile", "Ciberlunes", None)
 

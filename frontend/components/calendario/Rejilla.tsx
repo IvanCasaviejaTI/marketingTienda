@@ -121,6 +121,8 @@ function anchoDeSuPalabraMasLarga(b: Barra, conPunto: boolean): number {
  */
 export function useZoomParaNombres(barras: Barra[], { conPunto = false }: { conPunto?: boolean } = {}): number {
   const deLaPersona = useCalendario(s => s.zoom)
+  // Si la persona eligió su zoom, manda ese en los tres calendarios (H-177).
+  const elegido = useCalendario(s => s.zoomElegido)
   const [, setLetraLista] = useState(false)
   useEffect(() => {
     let vivo = true
@@ -139,6 +141,8 @@ export function useZoomParaNombres(barras: Barra[], { conPunto = false }: { conP
       dias: b.hasta - b.desde + 1,
     })),
     deLaPersona,
+    undefined,
+    elegido,
   )
 }
 
@@ -325,6 +329,7 @@ export function FilaRejilla({
 }: FilaProps) {
   const franja = useFranja(mes.dias)
   const zoom = useZoom()
+  const zoomElegido = useCalendario(s => s.zoomElegido)
   const ocupado = new Set<number>()
   fila.forEach(b => { for (let d = b.desde; d <= b.hasta; d++) ocupado.add(d) })
 
@@ -386,6 +391,9 @@ export function FilaRejilla({
           <button
             type="button"
             aria-label={semaforo ? `${titulo}. ${semaforo.texto}` : titulo}
+            // Con el zoom de la persona el nombre puede ir cortado: entero al
+            // pasar el mouse (y en el aria-label, para un lector de pantalla).
+            title={zoomElegido ? b.nombre : undefined}
             onClick={clicable ? () => onBarra!(b) : undefined}
             disabled={!clicable}
             style={{
@@ -419,10 +427,11 @@ export function FilaRejilla({
                   aria-label={semaforo.texto}
                 />
               )}
-              {/* Entero, sin puntos suspensivos: el día ya se ensanchó para
-                  que entre (useZoomParaNombres). Si ni así, sigue abajo,
-                  palabra por palabra. */}
-              <span className="min-w-0 break-words">{b.nombre}</span>
+              {/* En automático, entero y sin puntos suspensivos: el día ya se
+                  ensanchó para que entre (useZoomParaNombres); si ni así,
+                  sigue abajo, palabra por palabra. Con el zoom que eligió la
+                  persona, en un renglón y cortado con «…» (H-177). */}
+              <span className={zoomElegido ? 'min-w-0 truncate' : 'min-w-0 break-words'}>{b.nombre}</span>
             </span>
             <span className="flex-1" aria-hidden />
             {detalle && (

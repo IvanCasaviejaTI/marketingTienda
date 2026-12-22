@@ -55,5 +55,48 @@ console.log('la que hace una agencia es de su responsable (25/11/2026)')
   igual('una de Tienda no dice agencia', g[0].tareas[0].laHace, null)
 }
 
+console.log('la vista Equipo muestra el mes elegido (H-053, 21/12/2026)')
+{
+  // Hoy es lunes 21/12/2026.
+  const HOY2 = '2026-12-21'
+  const lasDeVerano = [accion('Verano', [
+    t(4, '2026-12-10'), // vencida
+    t(4, '2026-12-23'), // antes de enero: «Hasta el 27/12»
+    t(4, '2026-12-27'), // domingo, último día de «Hasta…»
+    t(4, '2026-12-28'), // lunes: ya es la primera semana de enero
+    t(4, '2027-01-05'), // segunda semana (04/01 al 10/01)
+    t(4, '2027-01-31'), // domingo de la última semana
+    t(4, '2027-02-01'), // febrero: «Más adelante»
+    t(4, null),
+  ])]
+  const sinMes = cargaDelEquipo(lasDeVerano, HOY2)
+  const conMesActual = cargaDelEquipo(lasDeVerano, HOY2, 4, '2026-12')
+  const conMesPasado = cargaDelEquipo(lasDeVerano, HOY2, 4, '2026-11')
+  igual('sin mes: cuatro semanas desde esta', sinMes.semanas.map(s => s.desde), ['2026-12-21', '2026-12-28', '2027-01-04', '2027-01-11'])
+  igual('sin mes: nada aparte', [sinMes.antes, sinMes.filas[0].hastaElMes], [null, 0])
+  igual('el mes de hoy se ve igual que sin mes', conMesActual, sinMes)
+  igual('un mes pasado se ve igual que sin mes', conMesPasado, sinMes)
+
+  const enero = cargaDelEquipo(lasDeVerano, HOY2, 4, '2027-01')
+  igual('enero: semanas del lunes 28/12 al domingo 31/01',
+    enero.semanas.map(s => `${s.desde}..${s.hasta}`),
+    ['2026-12-28..2027-01-03', '2027-01-04..2027-01-10', '2027-01-11..2027-01-17', '2027-01-18..2027-01-24', '2027-01-25..2027-01-31'])
+  igual('enero: lo de hoy al 27/12 va aparte', enero.antes, { desde: '2026-12-21', hasta: '2026-12-27' })
+  const f = enero.filas[0]
+  igual('enero: vencidas, hasta el mes, por semana, más adelante y sin fecha',
+    [f.vencidas, f.hastaElMes, f.porSemana, f.masAdelante, f.sinFecha], [1, 2, [1, 1, 0, 0, 1], 1, 1])
+  const suma = (x: typeof f) => x.vencidas + x.hastaElMes + x.porSemana.reduce((a, b) => a + b, 0) + x.masAdelante + x.sinFecha
+  igual('enero: ninguna tarea queda sin contar', suma(f), f.total)
+  igual('sin mes: ninguna tarea queda sin contar', suma(sinMes.filas[0]), sinMes.filas[0].total)
+
+  const mayo = cargaDelEquipo([], HOY2, 4, '2027-05')
+  igual('un mes de seis semanas (mayo 2027 arranca sábado)', [mayo.semanas.length, mayo.semanas[0].desde, mayo.semanas[5].hasta], [6, '2027-04-26', '2027-06-06'])
+  igual('febrero 2027: cuatro semanas justas', cargaDelEquipo([], HOY2, 4, '2027-02').semanas.length, 4)
+
+  // Hoy 30/12: la primera semana de enero ya empezó, no hay nada aparte.
+  const fin = cargaDelEquipo([accion('Fin', [t(5, '2026-12-29'), t(5, '2026-12-30')])], '2026-12-30', 4, '2027-01')
+  igual('si la primera semana ya empezó, no hay «Hasta…»', [fin.antes, fin.filas[0].vencidas, fin.filas[0].porSemana[0]], [null, 1, 1])
+}
+
 if (fallos) { console.log(`\n${fallos} prueba(s) fallaron`); process.exit(1) }
 console.log('\ncarga: todo bien')

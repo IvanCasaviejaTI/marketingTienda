@@ -1553,7 +1553,21 @@ def mensaje_de_aprobada_por_la_cadena(tarea: str) -> str:
     return _corto(f"Se aprobó «{tarea}»: ya lo habían aprobado todos los que quedan en la cadena.")
 
 
-def mensaje_de_tarjeta_nueva(quien: str, tarea: str, opciones: list[str] | None, vence: date | None) -> str:
+def fecha_del_aviso(d: date, hoy: date | None = None) -> str:
+    """'22/12', o '22/12/2027' si no es de este año (hora de Uruguay). La misma
+    regla que fechaCorta(iso, hoy) de la pantalla (H-150): sin el año, copiar
+    al año que viene le avisaba a la agencia «Es para el 22/12» y lo leía como
+    para mañana (H-178, 21/12/2026)."""
+    if hoy is None:
+        # calendario_consultas importa este módulo: se trae acá para no armar un ciclo.
+        from app.services.calendario_consultas import hoy_en_uruguay
+        hoy = hoy_en_uruguay()
+    return f"{d:%d/%m}" if d.year == hoy.year else f"{d:%d/%m/%Y}"
+
+
+def mensaje_de_tarjeta_nueva(
+    quien: str, tarea: str, opciones: list[str] | None, vence: date | None, *, hoy: date | None = None,
+) -> str:
     """A quien la hace, cuando le nace una tarjeta: "Iván te pidió: Ciberlunes
     - Banners (Header, Slider, Checkout). Es para el 25/11." (16/11/2026).
 
@@ -1563,20 +1577,22 @@ def mensaje_de_tarjeta_nueva(quien: str, tarea: str, opciones: list[str] | None,
     from app.services.tipos_de_tarea import resumen_de_opciones
     ya_en_el_nombre = bool(opciones) and len(opciones) <= 2 and tarea.endswith(f": {resumen_de_opciones(opciones)}")
     detalle = f" ({', '.join(opciones)})" if opciones and not ya_en_el_nombre else ""
-    cuando = f" Es para el {vence.strftime('%d/%m')}." if vence else ""
+    cuando = f" Es para el {fecha_del_aviso(vence, hoy)}." if vence else ""
     return _corto(f"{quien or 'El equipo'} te pidió: {tarea}{detalle}.{cuando}")
 
 
-def mensaje_de_tarjetas_nuevas(quien: str, tareas: list[tuple[str, list[str] | None, date | None]]) -> str:
+def mensaje_de_tarjetas_nuevas(
+    quien: str, tareas: list[tuple[str, list[str] | None, date | None]], *, hoy: date | None = None,
+) -> str:
     """Varias tarjetas juntas (las de una plantilla): UN aviso por persona,
     no uno por tarjeta."""
     if len(tareas) == 1:
-        return mensaje_de_tarjeta_nueva(quien, *tareas[0])
+        return mensaje_de_tarjeta_nueva(quien, *tareas[0], hoy=hoy)
     titulos = [t for t, _, _ in tareas]
     lista = (f"{', '.join(titulos[:3])} y {len(titulos) - 3} más" if len(titulos) > 3
              else f"{', '.join(titulos[:-1])} y {titulos[-1]}")
     vences = [v for _, _, v in tareas if v]
-    cuando = f" La primera es para el {min(vences).strftime('%d/%m')}." if vences else ""
+    cuando = f" La primera es para el {fecha_del_aviso(min(vences), hoy)}." if vences else ""
     return _corto(f"{quien or 'El equipo'} te pidió {len(tareas)} tarjetas: {lista}.{cuando}")
 
 

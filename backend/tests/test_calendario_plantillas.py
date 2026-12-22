@@ -258,14 +258,15 @@ def test_el_recorrido_entero():
 # --- El aviso -----------------------------------------------------------------------
 
 def test_con_una_sola_tarea_el_aviso_es_el_de_siempre():
-    assert mensaje_de_asignaciones("Ana", [("Brief", date(2026, 11, 10))], "Ciberlunes") == \
-        mensaje_de_asignacion("Ana", "Brief", "Ciberlunes", date(2026, 11, 10))
+    hoy = date(2026, 11, 1)
+    assert mensaje_de_asignaciones("Ana", [("Brief", date(2026, 11, 10))], "Ciberlunes", hoy=hoy) == \
+        mensaje_de_asignacion("Ana", "Brief", "Ciberlunes", date(2026, 11, 10), hoy=hoy)
 
 
 def test_con_varias_es_un_solo_aviso_con_la_primera_que_vence():
     texto = mensaje_de_asignaciones("Ana", [
         ("Aprobación final", date(2026, 11, 30)), ("Brief", date(2026, 11, 10)), ("Retiro", None),
-    ], "Ciberlunes")
+    ], "Ciberlunes", hoy=date(2026, 11, 1))
     assert texto == ("Ana te asignó 3 tareas en Ciberlunes: Aprobación final, Brief y Retiro. "
                      "La primera vence el 10/11.")
 

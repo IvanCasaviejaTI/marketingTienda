@@ -17,6 +17,7 @@ import { SECCIONES_CON_FICHA, formatosDeCanal } from './tipos'
 import type {
   AnclaTarea, AreaPieza, Aviso, BarraGuardada, EstadoPieza, EstadoTarea, Mes, Persona, Pieza, Plantilla, Seccion, Tarea,
 } from './tipos'
+import { VERSION_GUARDADA, migrarLoGuardado } from './persistencia'
 import { conCambios, moverAncladas, tareasDesdePlantilla, venceAnclado, type CambiosDeTarea } from './plantillas'
 import { conOrden } from './orden'
 import { BANDAS_COMERCIAL, BANDAS_RETAIL, type BandaCatalogo } from './catalogo'
@@ -200,6 +201,11 @@ type Estado = {
   zoom: number
   /** false = nadie toco el zoom: el mes se ajusta solo al ancho de la pantalla. */
   zoomElegido: boolean
+  /**
+   * Sube cada vez que alguien pide ver hoy («Hoy» o la tecla T): cada
+   * calendario corre su scroll hasta hoy (ver MarcoScroll). No se guarda.
+   */
+  pedidoDeHoy: number
   vista: Vista
   filtro: Filtro
   /**
@@ -223,6 +229,10 @@ type Estado = {
   setOcultarVacias: (v: boolean) => void
   /** `elegido` = lo pidio la persona (y entonces ya no se ajusta solo). */
   setZoom: (px: number, elegido?: boolean) => void
+  /** Vuelve al zoom automático: el mes al ancho y cada calendario a lo que pidan sus nombres. */
+  volverAlAutomatico: () => void
+  /** Va al mes de hoy (si hace falta) y corre los calendarios hasta hoy. */
+  irAHoy: () => void
   setVista: (v: Vista) => void
   setFiltro: (f: Filtro) => void
   /** Pasa a otro mundo: tira lo cargado y trae lo de ese. */
@@ -509,6 +519,7 @@ export const useCalendario = create<Estado>()(
         pestanaPedida: null,
         zoom: ZOOM_POR_DEFECTO,
         zoomElegido: false,
+        pedidoDeHoy: 0,
         vista: 'tiempo',
         filtro: 'todo',
         diaMarcado: null,
@@ -529,6 +540,8 @@ export const useCalendario = create<Estado>()(
         irAMes: clave => set({ mesActivo: clave, abierta: null }),
 
         setZoom: (px, elegido = true) => set(s => ({ zoom: limitarZoom(px), zoomElegido: elegido || s.zoomElegido })),
+        volverAlAutomatico: () => set({ zoomElegido: false }),
+        irAHoy: () => set(s => ({ mesActivo: claveDe(hoyIso()), abierta: null, pedidoDeHoy: s.pedidoDeHoy + 1 })),
         setVista: vista => set({ vista }),
         setFiltro: filtro => set({ filtro }),
 
@@ -1027,9 +1040,13 @@ export const useCalendario = create<Estado>()(
           }, barraId).then(r => {
             if (!r || r.yaExistia) return
             const creadas = r.creadas ?? tareas.length
-            const partes = [creadas === 1
-              ? `Se creó 1 tarea de «${plantilla.nombre}».`
-              : `Se crearon ${creadas} tareas de «${plantilla.nombre}».`]
+            // H-091: las que nacieron vencidas se dicen, y el aviso es ámbar.
+            const vencidas = tareas.filter(t => t.vence != null && t.vence < hoyIso()).length
+            const partes = [vencidas > 0
+              ? `Se ${creadas === 1 ? 'creó 1 tarea' : `crearon ${creadas} tareas`} de «${plantilla.nombre}»; ${vencidas === 1 ? '1 ya vencida' : `${vencidas} ya vencidas`}.`
+              : creadas === 1
+                ? `Se creó 1 tarea de «${plantilla.nombre}».`
+                : `Se crearon ${creadas} tareas de «${plantilla.nombre}».`]
             if (r.avisados) {
               partes.push(r.avisados === 1
                 ? 'Le llegó un aviso a la persona responsable.'
@@ -1057,7 +1074,8 @@ export const useCalendario = create<Estado>()(
               toast.warning(`${partes.join(' ')} ${sinCuentas}`, { duration: 12_000 })
               return
             }
-            toast.success(partes.join(' '))
+            if (vencidas > 0) toast.warning(partes.join(' '))
+            else toast.success(partes.join(' '))
           })
         },
       }
@@ -1068,7 +1086,10 @@ export const useCalendario = create<Estado>()(
       // v3: lo guardado ahora es de UN mundo (y dice de cual). La v2 era el
       // unico calendario que habia; se deja como estaba, no se borra.
       name: 'calendario-mktg-v3',
-      version: 1,
+      // v2 (21/12/2026): lo guardado con la v1 vuelve al zoom automático y
+      // conserva todo lo demás (ver migrarLoGuardado).
+      version: VERSION_GUARDADA,
+      migrate: (guardado, version) => migrarLoGuardado(guardado, version) as Estado,
       storage: copiaDelNavegador,
       // El servidor no tiene localStorage: se rehidrata a mano al montar,
       // asi no hay diferencia entre lo que pinta el server y lo que pinta el cliente.
