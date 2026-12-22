@@ -558,19 +558,56 @@ def _a_dict(r) -> dict:
 _busqueda_liviana: contextvars.ContextVar[bool] = contextvars.ContextVar("busqueda_liviana", default=False)
 # «Buscar pares de una lista de SKUs» (09/12/2026): sus gemelos son de una
 # tanda, que usa sus propios turnos (live_search.TANDA_A_LA_VEZ) para no
-# sacárselos a las personas. Lo marca quien la corre (como_tanda) y lo leen
-# _en_vivo y buscar_en_una, así buscar_gemelos no cambia.
+# sacárselos a las personas, y tiene su tiempo. Lo marca quien la corre
+# (como_tanda) y lo leen _en_vivo y buscar_en_una, así buscar_gemelos no cambia.
 _busqueda_de_tanda: contextvars.ContextVar[bool] = contextvars.ContextVar("busqueda_de_tanda", default=False)
+_tanda_hasta: contextvars.ContextVar[float | None] = contextvars.ContextVar("tanda_hasta", default=None)
+
+
+def reloj_de_tanda() -> float:
+    """El reloj de una tanda: no corre mientras está a un lado porque busca
+    una persona (live_search._Turnos.parada)."""
+    from app.services.scraper import live_search
+
+    return time.monotonic() - live_search._turnos.parada()
+
+
+async def a_tiempo(hacer: asyncio.Future | Callable[[], Awaitable], hasta: float,
+                   reloj: Callable[[], float] = time.monotonic):
+    """Lo que trae `hacer` si llega antes de `hasta` en `reloj`; si no,
+    TimeoutError. `hacer`: una tarea (se espera sin cancelarla) o algo que se
+    puede volver a pedir (un acquire). Con el reloj de una tanda, que se para,
+    se espera de nuevo lo que le queda (de a 0,25 s por lo menos: con el
+    reloj parado justo al final, no da vueltas en el lugar)."""
+    es_tarea = isinstance(hacer, asyncio.Future)
+    while True:
+        resta = hasta - reloj()
+        if resta <= 0:
+            raise asyncio.TimeoutError
+        try:
+            return await asyncio.wait_for(asyncio.shield(hacer) if es_tarea else hacer(), timeout=max(resta, 0.25))
+        except asyncio.TimeoutError:
+            if es_tarea and hacer.done():
+                return hacer.result()   # terminó justo, o su propio error
+            if hasta - reloj() <= 0:
+                raise
 
 
 @contextlib.contextmanager
-def como_tanda():
+def como_tanda(segundos: float | None = None):
     """Lo que se busca adentro (buscar_gemelos) es de una tanda: con los
-    turnos de la tanda, sin sacárselos a las personas."""
+    turnos de la tanda, sin sacárselos a las personas, y con el reloj de la
+    tanda (reloj_de_tanda: mientras busca una persona no corre). Con
+    `segundos`, la búsqueda en una cadena que no empezó en ese tiempo no
+    empieza y queda como «no contestó» (sin_tiempo): se guarda lo que sí
+    contestó, en vez de cortar todo (pasa con productos de muchas búsquedas
+    lentas)."""
     marca = _busqueda_de_tanda.set(True)
+    hasta = _tanda_hasta.set(None if segundos is None else reloj_de_tanda() + segundos)
     try:
         yield
     finally:
+        _tanda_hasta.reset(hasta)
         _busqueda_de_tanda.reset(marca)
 
 
@@ -1479,14 +1516,24 @@ async def _en_vivo(termino: str, cadena: str, buscar: Buscador | None, tope_segu
 
     Las de una tanda (como_tanda) esperan con su propio semáforo, de
     live_search.TANDA_A_LA_VEZ: así no ocupan los lugares de las personas
-    mientras esperan turno."""
+    mientras esperan turno, y con el reloj de la tanda: el tope de la cadena
+    no corre mientras la tanda está a un lado porque busca una persona. Si la
+    tanda tiene tiempo y se le acabó antes de tener turno, no empieza: None,
+    como una que no contestó."""
     from app.services.scraper.live_search import BUSQUEDAS_A_LA_VEZ, TANDA_A_LA_VEZ
 
     if _busqueda_de_tanda.get():
-        a_la_vez = _de_a_pocas("en_vivo_tanda", TANDA_A_LA_VEZ)
+        a_la_vez, reloj = _de_a_pocas("en_vivo_tanda", TANDA_A_LA_VEZ), reloj_de_tanda
     else:
-        a_la_vez = _de_a_pocas("en_vivo", BUSQUEDAS_A_LA_VEZ)
-    await a_la_vez.acquire()
+        a_la_vez, reloj = _de_a_pocas("en_vivo", BUSQUEDAS_A_LA_VEZ), time.monotonic
+    hasta = _tanda_hasta.get()
+    if hasta is None:
+        await a_la_vez.acquire()
+    else:
+        try:
+            await a_tiempo(a_la_vez.acquire, hasta, reloj)
+        except asyncio.TimeoutError:
+            return None
     try:
         tarea = asyncio.ensure_future((buscar or buscar_en_una)(termino, cadena))
     except Exception as exc:  # falló antes de empezar: como cualquier falla
@@ -1501,7 +1548,7 @@ async def _en_vivo(termino: str, cadena: str, buscar: Buscador | None, tope_segu
 
     tarea.add_done_callback(soltar_turno)
     try:
-        return await asyncio.wait_for(asyncio.shield(tarea), timeout=tope_segundos)
+        return await a_tiempo(tarea, reloj() + tope_segundos, reloj)
     except asyncio.TimeoutError:
         return None
     except Exception as exc:

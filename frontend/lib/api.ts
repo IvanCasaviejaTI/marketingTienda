@@ -2550,12 +2550,15 @@ export const relacionadosApi = {
   // «Buscar pares de una lista de SKUs» (09/12/2026; lib/precios/pares.ts):
   // los productos de Tienda de los SKU pegados y, de a UNO por pedido, sus
   // pares a una lista relacionada (lo que ya se sabe se copia; lo demás se
-  // busca en vivo en las cadenas, sin Valentina: dos o tres minutos; el
-  // servidor corta a los 240 s, pares_de_skus.TOPE_PEDIDO_SEG).
+  // busca en vivo en las cadenas, sin Valentina: dos o tres minutos; lo que
+  // a los 200 s no empezó queda como «no contestó» y el pedido entero corta a
+  // los 300 s: pares_de_skus.TOPE_BUSQUEDA_SEG y TOPE_PEDIDO_SEG. Sin contar
+  // el rato en que la tanda se corre porque busca una persona: por eso la
+  // espera acá es larga).
   paresProductos: (skus: string[]) =>
     api.post<{ items: ProductoTi[]; no_estan: string[] }>("/relacionados/pares/productos", { skus }, { timeout: 90_000 }),
   pares: (pedido: { sku: string; watchlist_id: number | null; lista: string }) =>
-    api.post<import("./precios/pares").ResultadoDelSku>("/relacionados/pares", pedido, { timeout: 300_000 }),
+    api.post<import("./precios/pares").ResultadoDelSku>("/relacionados/pares", pedido, { timeout: 900_000 }),
   // El selector de sucursal de cada producto relacionado: las sucursales de la
   // cadena y el precio en la elegida, pedido en vivo (no se guarda).
   sucursales: (tienda: string) =>
