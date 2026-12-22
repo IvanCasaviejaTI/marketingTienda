@@ -333,4 +333,23 @@ prueba('lo elegido se recuerda solo si con eso entró alguna compra', () => {
   assert.equal(paraRecordar(null, 3), null)
 })
 
+prueba('el costo de la línea, opcional y solo con nombres exactos (etapa 5)', () => {
+  assert.equal(reconocer('Costo')?.campo, 'costo')
+  assert.equal(reconocer('Costo neto s/IVA')?.campo, 'costo')
+  assert.equal(reconocer('Costo de venta')?.campo, 'costo')
+  assert.equal(reconocer('CMV')?.campo, 'costo')
+  assert.equal(reconocer('Costo c/IVA'), null)         // con IVA: el margen saldría mal
+  assert.equal(reconocer('Costo %'), null)
+  assert.equal(reconocer('Costo unitario'), null)      // por unidad: no es el de la línea
+  assert.equal(reconocer('Costo de envío'), null)
+  // Sin dudas que pregunten: es opcional.
+  const a = adivinarColumnas(['id cliente', 'fecha', 'venta', 'costo'])
+  assert.equal(a.mapa.costo, 'costo')
+  assert.equal(a.dudas.costo, undefined)
+  // Con el costo, el margen no falta (sale de la venta menos el costo); sin él, sí.
+  assert.ok(!a.faltan.includes('margen_neto_sin_iva'))
+  assert.ok(adivinarColumnas(['id cliente', 'fecha', 'venta']).faltan.includes('margen_neto_sin_iva'))
+  assert.deepEqual(nombresRepetidos(), [])
+})
+
 console.log(`columnas de Clientes VIP: ${pasaron} pruebas en verde`)

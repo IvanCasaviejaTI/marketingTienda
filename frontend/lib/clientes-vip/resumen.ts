@@ -35,6 +35,14 @@
 // del mes se suben los de cada día y los de cada día y categoría (`dias` y
 // `diasCategoria`), sin clientes. Una fecha sin el día («2026-11») cuenta para
 // el mes y no para los días (`sinDia`).
+//
+// La etapa 5 (22/12/2026): también la venta de cada día por canal (`diasCanal`,
+// sin clientes) y el margen de cada artículo y mes en producto_mes (la columna
+// «margen», al final: el trabajo de la etapa 2 ubica las columnas por nombre,
+// así que una parte de antes sin ella se lee igual). El margen sale de la
+// columna del margen o, si el archivo no la trae, del costo de la línea
+// (margen = venta − costo); sin ninguna de las dos, producto_mes va sin la
+// columna y ese mes queda «sin margen por artículo».
 // ---------------------------------------------------------------------------
 import {
   adivinarColumnas, clavePorPosicion, clavesDeColumnas, COLUMNAS, esPorPosicion, hayQuePreguntar, IMPRESCINDIBLES,
@@ -58,6 +66,8 @@ export type FilaResumen = [number, string, number, number, number, number, numbe
 export type FilaDia = [string, number, number, number, number]
 /** [fecha "AAAA-MM-DD", categoría, venta, margen, compras que la incluyeron]: los de un día y una categoría. */
 export type FilaDiaCategoria = [string, string, number, number, number]
+/** [fecha "AAAA-MM-DD", canal, venta, margen, compras por ese canal]: los de un día y un canal (etapa 5). */
+export type FilaDiaCanal = [string, string, number, number, number]
 
 export type Dimension = 'categoria' | 'sucursal' | 'canal' | 'marca_propia'
 
@@ -146,8 +156,12 @@ export type Resumen = {
   /** La venta de cada día y la de cada día y categoría, en orden (vacías si las fechas no traen el día). */
   dias: FilaDia[]
   diasCategoria: FilaDiaCategoria[]
+  /** La venta de cada día por canal (etapa 5), en orden (vacía si las fechas no traen el día). */
+  diasCanal: FilaDiaCanal[]
   /** Las filas que entran sin un día de verdad en la fecha («2026-11», «31/02/2026»): cuentan para el mes, no para los días. */
   sinDia: number
+  /** Si producto_mes lleva el margen de cada artículo (el archivo trae el margen o el costo, y el sku). */
+  margenPorArticulo: boolean
 }
 
 /** Las tablas de detalle que van comprimidas a Valentina. */
@@ -178,7 +192,7 @@ type AcumDim = { venta: number; margen: number; unidades: number; tickets: numbe
 /** Lo de un día, o de un día y una categoría. */
 type AcumDia = { venta: number; margen: number; tickets: number }
 type AcumSub = { cliente: number; cat: number; sub: string; meses: number; venta: number; unidades: number }
-type AcumSku = { venta: number; unidades: number; tickets: number; ultimoTicket: number }
+type AcumSku = { venta: number; margen: number; unidades: number; tickets: number; ultimoTicket: number }
 /** Una compra, cuando sus filas no vienen juntas: qué se contó ya de ella. */
 type EstadoDeCompra = { c0: number; c1: number; mp: number; canales: number; sucursales: string[]; skus: Set<string> | null }
 
@@ -382,6 +396,10 @@ export class Resumidor {
   private readonly nVenta: ColumnaDeNumeros
   private readonly nMargen: ColumnaDeNumeros
   private readonly nUnidades: ColumnaDeNumeros
+  /** El costo de la línea (etapa 5): sin la columna del margen, margen = venta − costo. */
+  private readonly nCosto: ColumnaDeNumeros
+  /** Si el archivo trae el margen (o el costo) de cada línea: producto_mes lleva la columna «margen». */
+  private conMargen = false
   // Las fechas: si el día o el mes va primero en «03/11/2026» (ver ordenDeLaFecha).
   private readonly fechasElegidas: OrdenDeFecha | null
   private mesPrimero: boolean
@@ -399,6 +417,10 @@ export class Resumidor {
   // fila. `claveDia`: la del día de la fecha que se está leyendo (-1 si la fecha no trae un día de verdad).
   private porDia = new Map<number, AcumDia>()
   private porDiaCat = new Map<number, AcumDia>()
+  /** La de cada día y canal (etapa 5): día × 4 + canal. */
+  private porDiaCanal = new Map<number, AcumDia>()
+  /** Los canales ya vistos en la compra que se está leyendo (para contar cada compra una vez por canal). */
+  private canalesTicket = 0
   private claveDia = -1
   private acumDia: AcumDia | null = null
   private sinDia = 0
@@ -415,6 +437,7 @@ export class Resumidor {
     this.nVenta = new ColumnaDeNumeros('venta_neta_sin_iva', d.venta_neta_sin_iva ?? null, this.decimalDelArchivo)
     this.nMargen = new ColumnaDeNumeros('margen_neto_sin_iva', d.margen_neto_sin_iva ?? null, this.decimalDelArchivo)
     this.nUnidades = new ColumnaDeNumeros('unidades', d.unidades ?? null, this.decimalDelArchivo)
+    this.nCosto = new ColumnaDeNumeros('costo', d.costo ?? null, this.decimalDelArchivo)
     this.fechasElegidas = opciones.fechas ?? null
     this.mesPrimero = opciones.fechas === 'mes'
     this.desordenado = opciones.desordenado === true
@@ -706,6 +729,7 @@ export class Resumidor {
     this.idx = Object.fromEntries(COLUMNAS.map(c => [c, donde(c)])) as Record<Columna, number>
     this.opc = {}
     for (const o of OPCIONALES) if (donde(o) >= 0) this.opc[o] = donde(o)
+    this.conMargen = this.idx.margen_neto_sin_iva >= 0 || this.opc.costo !== undefined
     this.sinTicket = this.idx.id_ticket < 0
     this.sep = sep
     this.firma = claves.join('|')
@@ -800,7 +824,7 @@ export class Resumidor {
   /** Subcategoría por cliente (con los meses en que la compró), producto por mes y el catálogo.
    *  `compra`: la compra entera, si sus filas no vienen juntas (si no, alcanza con idTicket). */
   private sumarDetalle(c: string[], cliente: number, mes: string, ic: number, compra: EstadoDeCompra | null,
-                       venta: number, unidades: number, mp: 0 | 1 | 2) {
+                       venta: number, unidades: number, mp: 0 | 1 | 2, margen = 0) {
     const o = this.opc
     if (o.subcategoria !== undefined) {
       const sub = this.unico(((c[o.subcategoria] ?? '').trim() || 'Sin subcategoría').slice(0, 120))
@@ -821,10 +845,11 @@ export class Resumidor {
       const clave = `${sku}|${mes}`
       let k = this.porSkuMes.get(clave)
       if (!k) {
-        k = { venta: 0, unidades: 0, tickets: 0, ultimoTicket: 0 }
+        k = { venta: 0, margen: 0, unidades: 0, tickets: 0, ultimoTicket: 0 }
         this.porSkuMes.set(clave, k)
       }
       k.venta += venta
+      k.margen += margen
       k.unidades += unidades
       if (compra) {
         const skus = compra.skus ??= new Set()
@@ -868,10 +893,13 @@ export class Resumidor {
         yield `${s.cliente};${limpio(this.categorias[s.cat] ?? 'Otras')};${limpio(s.sub)};${meses};${Math.round(s.venta)};${Math.round(s.unidades * 100) / 100}`
       }
     } else if (nombre === 'producto_mes') {
-      yield 'sku;mes;venta;unidades;tickets'
+      // El margen va al final y solo si el archivo lo trae (o trae el costo): sin él, el mes queda sin margen por
+      // artículo (no con margen 0).
+      yield this.conMargen ? 'sku;mes;venta;unidades;tickets;margen' : 'sku;mes;venta;unidades;tickets'
       for (const [clave, k] of this.porSkuMes) {
         const [sku, mes] = clave.split('|')
-        yield `${limpio(sku)};${mes};${Math.round(k.venta)};${Math.round(k.unidades * 100) / 100};${k.tickets}`
+        const fila = `${limpio(sku)};${mes};${Math.round(k.venta)};${Math.round(k.unidades * 100) / 100};${k.tickets}`
+        yield this.conMargen ? `${fila};${Math.round(k.margen)}` : fila
       }
     } else {
       yield 'sku;producto;categoria;subcategoria;marca;marca_propia'
@@ -1047,7 +1075,10 @@ export class Resumidor {
     const dia = this.diaFecha
     // La venta y el margen antes que las unidades: si dicen el separador decimal, sirve para ellas.
     const venta = this.nVenta.leer(c[i.venta_neta_sin_iva])
-    const margen = this.nMargen.leer(c[i.margen_neto_sin_iva])
+    // Sin la columna del margen y con la del costo (etapa 5): margen = venta − costo.
+    const margen = i.margen_neto_sin_iva < 0 && this.opc.costo !== undefined
+      ? venta - this.nCosto.leer(c[this.opc.costo])
+      : this.nMargen.leer(c[i.margen_neto_sin_iva])
     const unidades = this.nUnidades.leer(c[i.unidades])
     const sucursal = this.unico((c[i.sucursal] ?? '').trim() || 'Sin sucursal')
     const categoria = this.unico(((c[i.categoria] ?? '').trim() || 'Sin categoría').replace(/=/g, '-'))
@@ -1084,13 +1115,17 @@ export class Resumidor {
     // La venta del día y la del día y la categoría (las compras se cuentan abajo, como las del mes).
     let enDia: AcumDia | null = null
     let enDiaCat: AcumDia | null = null
+    let enDiaCanal: AcumDia | null = null
     if (this.claveDia >= 0) {
       enDia = this.acumDia ??= this.delDia(this.porDia, this.claveDia)
       enDiaCat = this.delDia(this.porDiaCat, this.claveDia * MAX_CATEGORIAS + ic)
+      enDiaCanal = this.delDia(this.porDiaCanal, this.claveDia * CANALES.length + canal)
       enDia.venta += venta
       enDia.margen += margen
       enDiaCat.venta += venta
       enDiaCat.margen += margen
+      enDiaCanal.venta += venta
+      enDiaCanal.margen += margen
     } else {
       this.sinDia++
     }
@@ -1117,9 +1152,10 @@ export class Resumidor {
       if (nuevaSuc) compra.sucursales.push(sucursal)
       const nuevoCanal = !(compra.canales & (1 << canal))
       compra.canales |= 1 << canal
+      if (nuevoCanal && enDiaCanal) enDiaCanal.tickets++
       const nuevaMp = !(compra.mp & (1 << mp))
       compra.mp |= 1 << mp
-      this.sumarDetalle(c, cliente, mes, ic, compra, venta, unidades, mp)
+      this.sumarDetalle(c, cliente, mes, ic, compra, venta, unidades, mp, margen)
       this.sumarDim(mes, 'categoria', nombreCat, venta, margen, unidades, nuevaCat)
       this.sumarDim(mes, 'sucursal', sucursal, venta, margen, unidades, nuevaSuc)
       this.sumarDim(mes, 'canal', CANALES[canal], venta, margen, unidades, nuevoCanal)
@@ -1139,6 +1175,11 @@ export class Resumidor {
       this.ultimoAcum = a
       this.ultimoDia = dia
       this.mascaraTicket = [0, 0]
+      this.canalesTicket = 0
+    }
+    if (!(this.canalesTicket & (1 << canal))) {
+      this.canalesTicket |= 1 << canal
+      if (enDiaCanal) enDiaCanal.tickets++
     }
     const mitad = ic < 32 ? 0 : 1
     const bit = 1 << (ic % 32)
@@ -1147,7 +1188,7 @@ export class Resumidor {
       a.catTickets[ic]++
       if (enDiaCat) enDiaCat.tickets++
     }
-    this.sumarDetalle(c, cliente, mes, ic, null, venta, unidades, mp)
+    this.sumarDetalle(c, cliente, mes, ic, null, venta, unidades, mp, margen)
 
     this.sumarDim(mes, 'categoria', nombreCat, venta, margen, unidades)
     this.sumarDim(mes, 'sucursal', sucursal, venta, margen, unidades)
@@ -1208,7 +1249,7 @@ export class Resumidor {
       })
     }
     const meses = [...new Set(filas.map(f => f[1]))].sort()
-    const { dias, diasCategoria } = this.losDias()
+    const { dias, diasCategoria, diasCanal } = this.losDias()
     const filasPorMes: Record<string, number> = {}
     this.meses.forEach((m, k) => { if (this.filasMes[k]) filasPorMes[m] = this.filasMes[k] })
     const columnas = [this.nVenta, this.nMargen, this.nUnidades]
@@ -1218,20 +1259,21 @@ export class Resumidor {
       lectura: this.lectura, sinLeer: this.partes.filter(p => p.sinLeer).map(p => p.nombre), partes: this.partes,
       libro: this.hojasDelLibro, origen: this.origen,
       numeros: columnas.map(n => n.dudoso()).filter((n): n is NumeroDudoso => n !== null),
-      mezclas: columnas.filter(n => n.mezcla).map(n => ({ campo: n.campo, ejemplo: n.mezcla })),
+      mezclas: columnas.filter(n => n.mezcla).map(n => ({ campo: n.campo as CampoNumerico, ejemplo: n.mezcla })),
       fechas: this.fechasAmbiguas && !this.ordenVisto
         ? { orden: this.mesPrimero ? 'mes' : 'dia', por: this.fechasElegidas ? 'elegido' : 'costumbre', ejemplo: this.ejemploAmbiguo }
         : this.ordenVisto === 'mes'
           // Al revés de como se escribe acá: no hay nada que elegir, pero se dice (y qué meses quedan).
           ? { orden: 'mes', por: 'archivo', ejemplo: this.ejemploAmbiguo || this.ejemploDeOrden.mes, aclara: this.ejemploDeOrden.mes }
           : null,
-      filasPorMes, desordenado: this.desordenado, dias, diasCategoria, sinDia: this.sinDia,
+      filasPorMes, desordenado: this.desordenado, dias, diasCategoria, diasCanal, sinDia: this.sinDia,
+      margenPorArticulo: this.conMargen && this.opc.sku !== undefined,
     }
   }
 
   /** La venta de cada día y de cada día y categoría, en orden. Los clientes distintos de cada día salen de los
    *  días en que compró cada cliente en el mes (los bits de `dias`): no hace falta guardar nada más por fila. */
-  private losDias(): { dias: FilaDia[]; diasCategoria: FilaDiaCategoria[] } {
+  private losDias(): { dias: FilaDia[]; diasCategoria: FilaDiaCategoria[]; diasCanal: FilaDiaCanal[] } {
     const fecha = (clave: number) => `${this.meses[Math.floor(clave / 32)]}-${String(clave % 32).padStart(2, '0')}`
     const clientes = new Map<number, number>()
     for (const a of this.porClienteMes.values()) {
@@ -1248,8 +1290,13 @@ export class Resumidor {
       fecha(Math.floor(clave / MAX_CATEGORIAS)), (this.categorias[clave % MAX_CATEGORIAS] ?? 'Otras').slice(0, 120),
       Math.round(d.venta), Math.round(d.margen), d.tickets,
     ])
+    const diasCanal: FilaDiaCanal[] = [...this.porDiaCanal].map(([clave, d]): FilaDiaCanal => [
+      fecha(Math.floor(clave / CANALES.length)), CANALES[clave % CANALES.length], Math.round(d.venta), Math.round(d.margen),
+      d.tickets,
+    ])
     dias.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))
     diasCategoria.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0))
-    return { dias, diasCategoria }
+    diasCanal.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0))
+    return { dias, diasCategoria, diasCanal }
   }
 }
