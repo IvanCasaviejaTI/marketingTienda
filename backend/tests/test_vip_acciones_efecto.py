@@ -194,12 +194,50 @@ def test_el_percentil_es_el_de_postgres():
 
 def test_la_diferencia_de_proporciones():
     p = ef.proporciones(60, 100, 50, 100)
-    ee = math.sqrt(0.6 * 0.4 / 100 + 0.5 * 0.5 / 100)
+    # El EE con la corrección de Agresti y Caffo (un sí y un no más de cada lado): casi el de Wald.
+    ar, ac = 61 / 102, 51 / 102
+    ee = math.sqrt(ar * (1 - ar) / 102 + ac * (1 - ac) / 102)
+    assert abs(ee - math.sqrt(0.6 * 0.4 / 100 + 0.5 * 0.5 / 100)) < 0.001
     assert (p["r"], p["c"], p["diferencia"]) == (60.0, 50.0, 10.0)
     assert p["ee"] == pytest.approx(100 * ee, abs=0.01)
     assert p["desde"] == pytest.approx(10 - 196 * ee, abs=0.01) and p["hasta"] == pytest.approx(10 + 196 * ee, abs=0.01)
     assert ef.proporciones(3, 10, 4, 12)["muy_chico"] and ef.proporciones(3, 10, 4, 12)["desde"] is None
     assert ef.proporciones(0, 0, 1, 2)["r"] is None
+
+
+def test_con_los_dos_lados_en_100_o_en_0_el_rango_no_es_de_cero_a_cero():
+    # «Muestra de bazar»: compraron todos de los dos lados. No es una certeza: el rango tiene que tener ancho.
+    for kr, nr, kc, nc in ((45, 45, 40, 40), (0, 45, 0, 40), (1_200, 1_200, 300, 300)):
+        p = ef.proporciones(kr, nr, kc, nc)
+        assert p["diferencia"] == 0 and p["ee"] > 0 and p["desde"] < 0 < p["hasta"], p
+    assert ef.proporciones(45, 45, 40, 40)["hasta"] > 1
+
+
+def test_grupo_chico_es_una_regla_fija_que_no_depende_de_los_datos():
+    # Lo que advirtió Valentina: con 75 de control solo se ve un efecto grande. Con 106 por lado también (27%); con
+    # 1.000, no. No depende de los datos: la previa y el resultado dicen lo mismo.
+    assert ef.chico_por_regla(75, 75) and ef.chico_por_regla(106, 106) and ef.chico_por_regla(150, 150)
+    assert not ef.chico_por_regla(250, 250) and not ef.chico_por_regla(1_000, 1_000)
+    assert not ef.chico_por_regla(0, 75)
+    # Datos con mucha correlación con lo de antes (el mínimo con datos da cerca de 10%): igual es chico.
+    rnd = random.Random(5)
+    r, c = [], []
+    for lado, n in ((r, 106), (c, 106)):
+        for _ in range(n):
+            base = rnd.uniform(8_000, 12_000)
+            lado.append((base * rnd.uniform(0.95, 1.05), base))
+    m = ef.comparar(ef.sumas_de(r), ef.sumas_de(c))
+    assert m["minimo_pct"] < 20 and m["chico"]
+    grandes = _como_la_base(*_grupos(100, 1_000, 1_000))
+    assert not grandes["chico"]
+
+
+def test_avisa_si_los_lados_quedaron_desparejos():
+    # Con un sorteo mitad y mitad, 254 y 333 casi nunca pasa (z = 3,3): pasó porque la acción anterior al mismo grupo
+    # sacó del riesgo a los que la recibieron.
+    assert ef.desparejos(254, 333) and ef.desparejos(0, 4) is False
+    assert not ef.desparejos(313, 287) and not ef.desparejos(200, 200) and not ef.desparejos(0, 0)
+    assert ef.desparejos(0, 40)
 
 
 def test_derSimonian_laird_con_una_y_con_tres_acciones():

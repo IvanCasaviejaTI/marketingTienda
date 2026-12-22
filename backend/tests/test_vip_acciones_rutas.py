@@ -64,22 +64,183 @@ def test_el_csv_de_una_accion_es_como_el_de_un_grupo():
 
 
 def _fila(i, estado="medida", clave="riesgo", desde="2026-10-05", hasta="2026-10-20", control_clave=None,
-          diferencia=1_000.0, ee=400.0, r=200, c=200):
-    return {"id": i, "estado": estado, "grupo": {"tipo": ef.tipo_de_grupo(clave), "nombre": "Alto riesgo"},
-            "_control_clave": control_clave or clave, "_desde": date.fromisoformat(desde),
-            "_hasta": date.fromisoformat(hasta), "recibieron": r, "control": c,
+          diferencia=1_000.0, ee=400.0, r=200, c=200, filtro="", superpuesta=()):
+    return {"id": i, "estado": estado, "grupo": {"tipo": ef.tipo_de_grupo(clave), "nombre": "Alto riesgo",
+                                                  "filtro": filtro},
+            "_control_clave": control_clave or clave,
+            "_despues": frozenset(ef.ventanas(date.fromisoformat(desde), date.fromisoformat(hasta)).despues),
+            "recibieron": r, "control": c, "superpuesta": list(superpuesta),
             "resultado": {"venta": {"diferencia": diferencia, "ee": ee}} if estado == "medida" else None}
 
 
-def test_las_que_se_pisan_y_lo_que_rindieron_juntas():
-    filas = [_fila(1), _fila(2, desde="2026-10-15", hasta="2026-11-02"), _fila(3, desde="2026-11-02", hasta="2026-11-10"),
-             _fila(4, estado="anulada", desde="2026-10-01", hasta="2026-10-30"),
-             _fila(5, clave="frecuencia", diferencia=500.0, ee=250.0)]
-    assert acc.superpuestas(filas) == {1: [2], 2: [1, 3], 3: [2]}
+def test_se_pisan_las_del_mismo_sorteo_que_se_miden_con_los_mismos_meses_y_tienen_clientes_en_comun():
+    # El mail del 1 al 15/10 y el SMS del 20 al 30/10 al mismo grupo, con el mismo sorteo: las fechas no se pisan, pero
+    # las dos se miden con octubre y noviembre (los datos son por mes) y su resultado es el de las dos juntas.
+    mail, sms = _fila(1, desde="2026-10-01", hasta="2026-10-15"), _fila(2, desde="2026-10-20", hasta="2026-10-30")
+    assert acc.superpuestas([mail, sms]) == {1: [2], 2: [1]}
+    # Una de noviembre comparte noviembre con las dos (lo de después de las de octubre).
+    nov = _fila(3, desde="2026-11-02", hasta="2026-11-10")
+    assert acc.superpuestas([mail, sms, nov]) == {1: [2, 3], 2: [1, 3], 3: [1, 2]}
+    # Una de diciembre ya no (se mide con diciembre y enero); una anulada, tampoco.
+    dic = _fila(4, desde="2026-12-01", hasta="2026-12-10")
+    anulada = _fila(5, estado="anulada", desde="2026-10-01", hasta="2026-10-30")
+    pisadas = acc.superpuestas([mail, dic, anulada])
+    assert 4 not in pisadas and 5 not in pisadas
+    # Otro sorteo (una acción nueva al mismo grupo lleva el suyo): cada una mide lo suyo.
+    otro = _fila(6, desde="2026-10-20", hasta="2026-10-30", control_clave="riesgo" + acc.SORTEO + "2")
+    assert acc.superpuestas([mail, otro]) == {}
+    # «Alto riesgo (Salón)» y «Alto riesgo (Costa)»: mismo sorteo y mismas fechas, pero ningún cliente en común.
+    salon, costa = _fila(7), _fila(8)
+    assert acc.superpuestas([salon, costa], lambda a, b: False) == {}
+    assert acc.superpuestas([salon, costa], lambda a, b: True) == {7: [8], 8: [7]}
+
+
+def test_lo_que_rindieron_juntas_cuenta_una_vez_la_misma_evidencia():
+    # El mail registrado dos veces (las dos superpuestas): el rango es el de una sola, no el de dos (155/√2).
+    una = acc.rendimiento([_fila(1, diferencia=1_000.0, ee=155.0)])
+    dos = acc.rendimiento([_fila(1, diferencia=1_000.0, ee=155.0, superpuesta=[2]),
+                           _fila(2, diferencia=1_000.0, ee=155.0, superpuesta=[1])])
+    assert una["por_tipo"]["riesgo"]["ee"] == dos["por_tipo"]["riesgo"]["ee"] == 155.0
+    assert dos["todas"]["acciones"] == 1 and dos["medidas"] == 1 and dos["juntas"] == 1
+    # Tres encadenadas (1 con 2, 2 con 3) son una sola; una de otro tipo cuenta aparte.
+    filas = [_fila(1, superpuesta=[2]), _fila(2, superpuesta=[1, 3]), _fila(3, superpuesta=[2]),
+             _fila(4, estado="anulada"), _fila(5, clave="frecuencia", diferencia=500.0, ee=250.0)]
     r = acc.rendimiento(filas)
-    assert r["medidas"] == 4 and r["todas"]["acciones"] == 4
+    assert r["medidas"] == 2 and r["todas"]["acciones"] == 2 and r["juntas"] == 2
     assert set(r["por_tipo"]) == {"riesgo", "frecuencia"} and r["por_tipo"]["riesgo"]["efecto"] == 1_000.0
     assert r["por_tipo"]["frecuencia"] == ef.combinar([(500.0, 250.0)])
+
+
+def test_lo_que_rindio_un_segmento_no_se_traslada_a_otro():
+    filas = [_fila(1, clave="segmento", filtro="sucursal=salon", diferencia=1_800.0, ee=60.0),
+             _fila(2, clave="segmento", filtro="estado=perdido", diferencia=100.0, ee=500.0)]
+    r = acc.rendimiento(filas)
+    assert set(r["por_segmento"]) == {"sucursal=salon", "estado=perdido"}
+    assert r["por_segmento"]["sucursal=salon"]["efecto"] == 1_800.0
+    assert r["por_segmento"]["estado=perdido"]["efecto"] == 100.0
+
+
+def test_una_medida_muy_chica_no_cuenta_como_medida_con_rango():
+    r = acc.rendimiento([_fila(1, diferencia=900.0, ee=None, r=9, c=4)])
+    assert r["medidas"] == 0 and r["sin_rango"] == 1 and r["sin_rango_por_tipo"] == {"riesgo": 1}
+    assert r["todas"] is None and r["por_tipo"] == {}
+
+
+def test_cada_accion_nueva_a_un_grupo_lleva_su_propio_sorteo():
+    base = "riesgo"
+    assert acc.siguiente_sorteo(base, []) == "riesgo"
+    assert acc.siguiente_sorteo(base, ["riesgo"]) == "riesgo · sorteo 2"
+    assert acc.siguiente_sorteo(base, ["riesgo", "riesgo · sorteo 2"]) == "riesgo · sorteo 3"
+    # Cuentan también las anuladas (una anulada pudo haberse mandado): nunca repite un sorteo ya usado.
+    assert acc.siguiente_sorteo(base, ["riesgo · sorteo 2"]) == "riesgo · sorteo 3"
+    # Las de otro grupo no cuentan.
+    assert acc.siguiente_sorteo(base, ["riesgo_x", "dejaron:ALMACEN"]) == "riesgo"
+    assert acc.ronda_de(base, "riesgo · sorteo 12") == 12 and acc.ronda_de(base, "riesgo · sorteo x") is None
+    # Con el sorteo nuevo, cada uno cae de un lado sin importar en qué lado estuvo en la primera: la segunda no
+    # arrastra a los que recibieron la primera.
+    iguales = sum(g.en_control("riesgo", i) == g.en_control("riesgo · sorteo 2", i) for i in IDS)
+    assert 0.4 * len(IDS) < iguales < 0.6 * len(IDS)
+
+
+def test_el_aviso_de_la_recarga_sigue_en_la_medida_que_rearma_el_perfil():
+    from datetime import datetime, timezone
+
+    t0 = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
+    t1 = datetime(2026, 12, 22, 17, 34, 44, tzinfo=timezone.utc)
+    cargas_viejas, cargas_nuevas = {"2026-10": 5, "2026-11": 6}, {"2026-10": 5, "2026-11": 9}
+    # Al terminar la recarga de noviembre: cambió la carga de un mes de la medición.
+    primera = {"avisos": []}
+    acc.avisos_de_la_recarga(primera, cargas_nuevas, acc.Previo("h0", {"cargas": cargas_viejas, "avisos": []}, t0), "h1")
+    assert primera["avisos"] == ["recargado"] and primera["medida_antes"] == t0.isoformat()
+    # Cinco segundos después, el trabajo de la etapa 2 rearma el perfil de noviembre: se mide otra vez, con las mismas
+    # cargas. El aviso sigue, con la medida de antes de la recarga.
+    segunda = {"avisos": []}
+    acc.avisos_de_la_recarga(segunda, cargas_nuevas, acc.Previo("h1", {**primera, "cargas": cargas_nuevas}, t1), "h2")
+    assert segunda["avisos"] == ["recargado"] and segunda["medida_antes"] == t0.isoformat()
+    # Sin recarga (llegó el perfil la primera vez): sin aviso.
+    sin = {"avisos": []}
+    acc.avisos_de_la_recarga(sin, cargas_viejas, acc.Previo("h0", {"cargas": cargas_viejas, "avisos": []}, t0), "h1")
+    assert sin["avisos"] == [] and sin["medida_antes"] == t0.isoformat()
+
+
+def test_un_mes_cargado_antes_de_terminar_o_con_la_carga_cortada_no_sirve_para_medir():
+    from datetime import datetime, timedelta, timezone
+
+    nov = date(2026, 11, 1)
+    uy = timezone(timedelta(hours=-3))
+    assert acc.carga_a_medias(nov, "lista", datetime(2026, 11, 20, 15, 0, tzinfo=uy)) == {"motivo": "antes",
+                                                                                        "dia": "2026-11-20"}
+    # El 30/11 a las 22 de Montevideo ya es 1/12 en UTC, pero el mes no había terminado.
+    assert acc.carga_a_medias(nov, "lista", datetime(2026, 12, 1, 1, 0, tzinfo=timezone.utc))["motivo"] == "antes"
+    assert acc.carga_a_medias(nov, "lista", datetime(2026, 12, 2, 9, 0, tzinfo=uy)) is None
+    assert acc.carga_a_medias(nov, "cargando", None) == {"motivo": "cargando"}
+    assert acc.carga_a_medias(nov, "lista", None) is None             # de antes de anotar la hora de fin
+    a_medias = {nov: {"motivo": "antes", "dia": "2026-11-20"}}
+    e = acc.espera_de(date(2026, 10, 5), date(2026, 10, 20), {date(2026, 10, 1), nov}, HOY, a_medias)
+    assert not e["lista"] and e["a_medias"] == [{"mes": "2026-11", "motivo": "antes", "dia": "2026-11-20"}]
+    assert e["texto"] == ("Noviembre 2026 se cargó el 20/11/2026, antes de que terminara el mes (el archivo trae solo "
+                          "una parte): se mide cuando se cargue entero.")
+    e = acc.espera_de(date(2026, 10, 5), date(2026, 10, 20), {date(2026, 10, 1), nov}, HOY, {nov: {"motivo": "cargando"}})
+    assert "no terminó" in e["texto"] and not e["lista"]
+
+
+def test_la_lista_de_una_accion_vieja_es_la_de_antes_de_su_inicio():
+    # La pantalla está en noviembre y la acción fue del 1 al 31/10: la lista se arma con setiembre.
+    assert acc.mes_para_la_lista(date(2026, 11, 1), date(2026, 10, 1)) == date(2026, 9, 1)
+    assert acc.mes_para_la_lista(date(2026, 11, 1), date(2027, 1, 5)) == date(2026, 11, 1)
+    assert acc.mes_para_la_lista(None, date(2026, 10, 1)) == date(2026, 9, 1)
+    assert acc.mes_para_la_lista(date(2026, 11, 1), None) == date(2026, 11, 1)
+    # Un grupo del análisis de Valentina (siempre el último): si es del mes de inicio o de después, no sirve.
+    malo = acc.lista_posterior({"analisis": "2026-11"}, date(2026, 10, 1))
+    assert malo["motivo"] == "lista_posterior" and malo["mes"] == "2026-11"
+    assert "último análisis de Valentina, de noviembre 2026" in malo["texto"] and "01/10/2026" in malo["texto"]
+    assert acc.lista_posterior({"analisis": "2026-10"}, date(2026, 10, 15))["mes"] == "2026-10"
+    assert acc.lista_posterior({"analisis": "2026-09", "mes_del_perfil": "2026-09"}, date(2026, 10, 1)) is None
+
+
+def test_un_grupo_donde_nadie_recibe_o_un_lado_tiene_menos_de_30_no_se_registra():
+    assert acc.bloqueo_muy_chico(0, 4)["texto"] == ("Con 4 de control y 0 que reciben no se puede medir: hace falta al "
+                                                    "menos 30 de cada lado.")
+    assert acc.bloqueo_muy_chico(40, 0)["motivo"] == "muy_chico"
+    assert acc.bloqueo_muy_chico(26, 24) is not None and acc.bloqueo_muy_chico(30, 30) is None
+
+
+def test_el_riesgo_de_un_mes_cargado_sin_el_detalle_dice_que_hay_que_volver_a_cargarlo():
+    falta = acc.riesgo_que_falta(date(2026, 11, 1), False)
+    assert falta == {"falta": True, "mes": "2026-11", "texto": "Se suma cuando se arme el perfil de noviembre 2026."}
+    sin = acc.riesgo_que_falta(date(2026, 11, 1), True)
+    assert sin["sin_detalle"] and sin["texto"].startswith("Noviembre 2026 se cargó sin el detalle de productos")
+    assert "vuelva a cargar el archivo del mes con el detalle" in sin["texto"]
+
+
+def test_a_valentina_no_le_llegan_las_anuladas_y_el_tope_es_de_las_vigentes(monkeypatch):
+    import asyncio
+
+    def una(i, nombre, estado, desde):
+        return {"id": i, "nombre": nombre, "que": "x", "canal": "mail", "desde": desde, "hasta": desde,
+                "estado": estado, "recibieron": 200, "control": 200, "grupo": {"nombre": "Alto riesgo"}, "espera": None,
+                "anulada": {"cuando": None, "motivo": "Se mandó mal"} if estado == "anulada" else None,
+                "superpuesta": [],
+                "resultado": {"mes": "2026-11", "texto": "Rindió", "avisos": [],
+                              "venta": {"veredicto": "rindio", "diferencia": 900.0, "desde": 100.0, "hasta": 1_700.0},
+                              "frecuencia": {}, "siguieron": {}, "riesgo": {"falta": True, "texto": "x"}}
+                if estado != "esperando" else None}
+
+    anuladas = [una(100 + k, f"Anulada {k} (inventada)", "anulada", "2026-11-20") for k in range(12)]
+    vieja = una(1, "Mail de agosto (inventado)", "medida", "2026-08-03")
+    nuevas = [una(200 + k, f"Esperando {k} (inventada)", "esperando", "2026-12-10") for k in range(10)]
+
+    async def listar(_db, *_a, **_k):
+        return {"preparando": False, "acciones": nuevas + anuladas + [vieja],
+                "rendimiento": dict(acc.RENDIMIENTO_VACIO)}
+
+    monkeypatch.setattr(acc, "listar", listar)
+    r = asyncio.run(acc.resumen_para_valentina(object()))
+    assert r["total"] == 11 and r["anuladas"] == 12 and r["medidas"] == 1 and len(r["acciones"]) == 10
+    assert r["acciones"][0]["nombre"] == "Mail de agosto (inventado)"           # las medidas, primero
+    assert all(a["estado"] != "anulada" for a in r["acciones"]) and "buscala por su nombre" in r["nota"]
+    # Una anulada que ya estaba medida: sin su resultado.
+    assert "resultado" not in acc.para_valentina(anuladas[0]) and acc.para_valentina(anuladas[0])["anulada"]
 
 
 def test_valentina_no_recibe_montos_de_un_grupo_chico():
@@ -112,7 +273,7 @@ def test_la_huella_del_resultado_cambia_con_la_carga_o_el_perfil_de_sus_meses():
 def test_en_que_esta_una_que_todavia_no_se_midio():
     cargados = {date(2026, 10, 1)}
     e = acc.espera_de(date(2026, 10, 5), date(2026, 10, 20), cargados, HOY)
-    assert e == {"mes": "2026-11", "termino": True, "faltan": ["2026-11"], "lista": False,
+    assert e == {"mes": "2026-11", "termino": True, "faltan": ["2026-11"], "a_medias": [], "lista": False,
                  "texto": "Falta cargar noviembre 2026."}
     e = acc.espera_de(date(2026, 11, 10), date(2026, 11, 20), cargados | {date(2026, 11, 1)}, HOY)
     assert not e["termino"] and e["texto"].startswith("Esperando diciembre 2026")
@@ -182,9 +343,11 @@ async def _cargar(cliente, datos, meses: list[str]) -> None:
     assert r.status_code == 200, r.text
 
 
-async def _riesgo_de_valentina(cliente) -> None:
-    filas = [{"id_cliente": i, "riesgo_abandono": 0.6} for i in IDS]
-    r = await cliente.post("/clientes-vip/valentina/clientes", json={"mes": "2026-10", "filas": filas})
+async def _riesgo_de_valentina(cliente, mes: str = "2026-09", ids=IDS) -> None:
+    """El análisis de Valentina de ese mes, con todos en riesgo (o los `ids`). Para una acción de octubre, el de
+    setiembre: el que había cuando empezó."""
+    filas = [{"id_cliente": i, "riesgo_abandono": 0.6 if i in set(ids) else 0.1} for i in IDS]
+    r = await cliente.post("/clientes-vip/valentina/clientes", json={"mes": mes, "filas": filas})
     assert r.status_code == 200, r.text
 
 
@@ -219,6 +382,7 @@ def entorno(monkeypatch):
     monkeypatch.setattr(settings, "VIP_ACCIONES_AUTO", True)
     monkeypatch.setattr(acc, "_LISTAS", type(acc._LISTAS)())
     monkeypatch.setattr(acc, "_EN_MEMORIA", {"ids": 0})
+    monkeypatch.setattr(acc, "_COMPARTEN", type(acc._COMPARTEN)())
     monkeypatch.setattr(acc, "_estado", {"corriendo": False, "otra_vez": False})
     return monkeypatch
 
@@ -261,9 +425,11 @@ def test_registrar_esperar_el_mes_medir_sola_recargar_y_el_riesgo(entorno):
         assert (p["recibirian"], p["control"]) == (len(IDS) - n_control, n_control)
         assert p["meses"] == ["2026-09", "2026-10"] and p["venta"]["minimo"] > 0 and p["para_5"] > 0
         assert p["grupo"] == {"clave": "riesgo", "nombre": "Alto riesgo de abandono", "tipo": "riesgo", "filtro": "",
-                              "mes": "2026-10"}
+                              "mes": "2026-09"}
+        assert p["bloqueo"] is None and p["sorteo"] == 1 and p["anteriores"] == [] and not p["desparejos"]
         # La bajó antes y la lista no cambió: sin aviso.
-        assert (await caro.get("/clientes-vip/gestion/grupo", params={"clave": "riesgo"})).status_code == 200
+        bajada = await caro.get("/clientes-vip/gestion/grupo", params={"clave": "riesgo"})
+        assert bajada.status_code == 200
         assert (await caro.get("/clientes-vip/acciones/previa", params={"clave": "riesgo"})).json()["cambio"] is None
 
         # Registrar: la acción de octubre espera a noviembre (todavía no está cargado).
@@ -281,14 +447,20 @@ def test_registrar_esperar_el_mes_medir_sola_recargar_y_el_riesgo(entorno):
         assert a["creada_por"] == "Caro Acciones" and a["grupo"]["tipo"] == "riesgo"
         assert r.json()["rendimiento"]["todas"] is None
 
-        # El CSV de la acción: los mismos clientes y el mismo control que «Bajar lista» del grupo.
+        # El CSV de la acción: los mismos clientes y el mismo control que la lista del grupo que bajó antes de
+        # registrar (lo que se mandó es lo que queda guardado).
         r = await caro.get(f"/clientes-vip/acciones/{accion}/lista")
         assert r.status_code == 200, r.text
         assert f'filename="vip_accion_{accion}_cupon_de_primavera_inventado.csv"' in r.headers["content-disposition"]
         assert r.headers["access-control-expose-headers"] == "Content-Disposition"
         de_la_accion = [(x.split(";")[0], x.split(";")[2]) for x in r.text.strip().split("\n")[1:]]
+        assert de_la_accion == [(x.split(";")[0], x.split(";")[2]) for x in bajada.text.strip().split("\n")[1:]]
+        # Después de registrarla, «Bajar lista» del grupo trae el sorteo de la próxima acción: los mismos clientes,
+        # otro control.
         grupo = await caro.get("/clientes-vip/gestion/grupo", params={"clave": "riesgo"})
-        assert de_la_accion == [(x.split(";")[0], x.split(";")[2]) for x in grupo.text.strip().split("\n")[1:]]
+        del_grupo = [(x.split(";")[0], x.split(";")[2]) for x in grupo.text.strip().split("\n")[1:]]
+        assert [x for x, _c in del_grupo] == [x for x, _c in de_la_accion] and del_grupo != de_la_accion
+        assert [c for _x, c in del_grupo] == [str(int(g.en_control("riesgo · sorteo 2", int(x)))) for x, _c in del_grupo]
 
         # Corregir antes del resultado: sí.
         r = await caro.patch(f"/clientes-vip/acciones/{accion}", json={"nombre": "Cupón de primavera"})
@@ -310,7 +482,8 @@ def test_registrar_esperar_el_mes_medir_sola_recargar_y_el_riesgo(entorno):
         assert res["venta"]["desde"] < EFECTO < res["venta"]["hasta"] and res["venta"]["veredicto"] == "rindio"
         assert res["texto"].startswith("Rindió: los que recibieron compraron $ ")
         assert res["siguieron"]["r"] > res["siguieron"]["c"]            # el 95% contra el 85%
-        assert res["riesgo"]["falta"] and "noviembre 2026" in res["riesgo"]["texto"]
+        # Estos datos inventados no traen el detalle de productos: el riesgo dice que hay que volver a cargar el mes.
+        assert res["riesgo"]["falta"] and res["riesgo"]["mes"] == "2026-11" and res["riesgo"]["sin_detalle"]
         assert (res["mes"], res["k"], res["antes_cargados"]) == ("2026-11", 2, ["2026-08", "2026-09"])
         assert (res["recibieron"], res["control"]) == (len(IDS) - n_control, n_control)
         assert res["venta"]["total"]["total"] == round(res["venta"]["diferencia"] * (len(IDS) - n_control) * 2)
@@ -326,6 +499,7 @@ def test_registrar_esperar_el_mes_medir_sola_recargar_y_el_riesgo(entorno):
         await _cargar(emi, otros, ["2026-11"])
         a = next(x for x in (await caro.get("/clientes-vip/acciones")).json()["acciones"] if x["id"] == accion)
         assert "recargado" in a["resultado"]["avisos"] and a["resultado"]["medida_antes"]
+        antes_de_recargar = a["resultado"]["medida_antes"]
         venta2, _f = _esperado(otros, ["2026-10", "2026-11"], ["2026-08", "2026-09"])
         assert a["resultado"]["venta"]["diferencia"] == pytest.approx(venta2["diferencia"], abs=0.01)
 
@@ -336,6 +510,9 @@ def test_registrar_esperar_el_mes_medir_sola_recargar_y_el_riesgo(entorno):
         assert (await acc.medir_pendientes("prueba"))["medidas"] == 1
         assert (await acc.medir_pendientes("prueba"))["medidas"] == 0          # al día: no se toca
         a = next(x for x in (await caro.get("/clientes-vip/acciones")).json()["acciones"] if x["id"] == accion)
+        # Se midió de nuevo con el perfil (como cuando el trabajo de la etapa 2 lo rearma después de la recarga): el
+        # aviso de la recarga sigue, con la medida de antes de recargar.
+        assert "recargado" in a["resultado"]["avisos"] and a["resultado"]["medida_antes"] == antes_de_recargar
         riesgo = a["resultado"]["riesgo"]
         recibe = [i for i in IDS if not g.en_control("riesgo", i)]
         control = [i for i in IDS if g.en_control("riesgo", i)]
@@ -390,7 +567,14 @@ def test_una_vieja_registrada_tarde_se_mide_en_el_acto_y_la_de_un_mes_que_no_ter
         entorno.setattr(acc, "_fabrica", d.Sesion)
         emi = Cliente(d.http, await _persona(d, "Emi Vieja", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
         await _cargar(emi, datos, MESES)
-        await _riesgo_de_valentina(emi)
+        # Con el análisis de noviembre, la lista de una acción de agosto saldría de datos de después: no se registra.
+        await _riesgo_de_valentina(emi, "2026-11")
+        r = await emi.get("/clientes-vip/acciones/previa", params={"clave": "riesgo", "mes": "2026-11",
+                                                                    "desde": "2026-08-03", "hasta": "2026-08-25"})
+        assert r.status_code == 200 and r.json()["bloqueo"]["motivo"] == "lista_posterior", r.text
+        r = await emi.post("/clientes-vip/acciones", json=_accion("Mail de agosto (inventado)", "2026-08-03", "2026-08-25"))
+        assert r.status_code == 400 and "noviembre 2026" in r.json()["detail"], r.text
+        await _riesgo_de_valentina(emi, "2026-07")
         # Agosto ya está cargado (y setiembre, que la cierra): se mide al registrarla, y ya no se corrige.
         r = await emi.post("/clientes-vip/acciones", json=_accion("Mail de agosto (inventado)", "2026-08-03", "2026-08-25"))
         assert r.status_code == 201 and r.json()["medida"], r.text
@@ -402,6 +586,7 @@ def test_una_vieja_registrada_tarde_se_mide_en_el_acto_y_la_de_un_mes_que_no_ter
         assert a["resultado"]["antes_cargados"] == ["2026-06", "2026-07"]
 
         # Noviembre: su mes de cierre (diciembre) no terminó. Espera, aunque se pida medir.
+        await _riesgo_de_valentina(emi, "2026-10")
         r = await emi.post("/clientes-vip/acciones", json=_accion("SMS de noviembre (inventado)", "2026-11-10", "2026-11-20"))
         assert r.status_code == 201 and not r.json()["medida"], r.text
         nueva = r.json()["id"]
@@ -410,11 +595,16 @@ def test_una_vieja_registrada_tarde_se_mide_en_el_acto_y_la_de_un_mes_que_no_ter
         assert a["estado"] == "esperando" and not a["espera"]["termino"]
         assert a["espera"]["texto"] == "Esperando diciembre 2026: se mide sola cuando termine y se cargue."
 
-        # Dos al mismo grupo con fechas que se pisan: lo dice.
+        # Otra al mismo grupo que se mide con los mismos meses: la previa la nombra (por si es la misma registrada dos
+        # veces) y la nueva lleva su propio sorteo, así que no se mezclan.
+        r = await emi.get("/clientes-vip/acciones/previa", params={"clave": "riesgo", "mes": "2026-11",
+                                                                    "desde": "2026-11-15", "hasta": "2026-11-30"})
+        assert r.json()["otras"] == [{"nombre": "SMS de noviembre (inventado)", "desde": "2026-11-10", "hasta": "2026-11-20"}]
+        assert r.json()["sorteo"] == 3                      # la de agosto fue el 1 y el SMS el 2
         r = await emi.post("/clientes-vip/acciones", json=_accion("Otro cupón (inventado)", "2026-11-15", "2026-11-30"))
         otra = r.json()["id"]
         todas = {x["id"]: x for x in (await emi.get("/clientes-vip/acciones")).json()["acciones"]}
-        assert todas[nueva]["superpuesta"] == [otra] and todas[otra]["superpuesta"] == [nueva]
+        assert todas[nueva]["superpuesta"] == [] and todas[otra]["superpuesta"] == []
 
         # La ficha de un cliente: las acciones en las que estuvo y de qué lado. Dos veces (la segunda, de memoria).
         uno = IDS[3]
@@ -423,7 +613,8 @@ def test_una_vieja_registrada_tarde_se_mide_en_el_acto_y_la_de_un_mes_que_no_ter
             assert r.status_code == 200, r.text
             suyas = r.json()["acciones"]
             assert {x["id"] for x in suyas} == {vieja, nueva, otra}
-            assert all(x["control"] == g.en_control("riesgo", uno) for x in suyas)
+            sorteo = {vieja: "riesgo", nueva: "riesgo · sorteo 2", otra: "riesgo · sorteo 3"}
+            assert all(x["control"] == g.en_control(sorteo[x["id"]], uno) for x in suyas)
 
         # Validaciones.
         for malo in (_accion(canal="paloma"), _accion(desde="2026-10-20", hasta="2026-10-05"),
@@ -451,6 +642,8 @@ def test_registrar_desde_un_segmento_del_filtro_general(entorno):
                                                                     "canal": "ecommerce"})
         assert r.status_code == 200, r.text
         assert r.json()["grupo"]["filtro"] == "canal=ecommerce" and r.json()["grupo"]["tipo"] == "segmento"
+        grupo = await emi.get("/clientes-vip/gestion/grupo", params={"clave": "segmento", "mes": "2026-11",
+                                                                      "canal": "ecommerce"})
         r = await emi.post("/clientes-vip/acciones", json=cuerpo)
         assert r.status_code == 201, r.text
         accion = r.json()["id"]
@@ -461,9 +654,7 @@ def test_registrar_desde_un_segmento_del_filtro_general(entorno):
         lineas = (await emi.get(f"/clientes-vip/acciones/{accion}/lista")).text.strip().split("\n")[1:]
         assert [int(x.split(";")[0]) for x in lineas] == pares
         assert [x.split(";")[2] for x in lineas] == [str(int(g.en_control(clave, i))) for i in pares]
-        # Lo mismo que «Bajar lista» del segmento.
-        grupo = await emi.get("/clientes-vip/gestion/grupo", params={"clave": "segmento", "mes": "2026-11",
-                                                                      "canal": "ecommerce"})
+        # Lo mismo que «Bajar lista» del segmento antes de registrarla.
         assert [(x.split(";")[0], x.split(";")[2]) for x in grupo.text.strip().split("\n")[1:]] == \
             [(x.split(";")[0], x.split(";")[2]) for x in lineas]
         a = next(x for x in (await emi.get("/clientes-vip/acciones")).json()["acciones"] if x["id"] == accion)
@@ -489,6 +680,7 @@ def test_permisos_y_cuentas_externas(entorno):
         assert r.status_code == 201, r.text
         accion = r.json()["id"]
         for c in (nadie, externo):
+            assert (await c.post(f"/clientes-vip/acciones/{accion}/rehacer", json={"nombre": "x" * 5})).status_code == 403
             assert (await c.get("/clientes-vip/acciones")).status_code == 403
             assert (await c.get("/clientes-vip/acciones/resumen")).status_code == 403
             assert (await c.get("/clientes-vip/acciones/previa", params={"clave": "riesgo"})).status_code == 403
@@ -585,4 +777,179 @@ def test_seguridad_por_fila_y_la_0124():
                             + ("'paloma'" if "paloma" in malo else "'mail'")
                             + ", DATE '2026-10-02', DATE " + ("'2026-10-01'" if "desde - 1" in malo else "'2026-10-03'")
                             + ", 'riesgo', 'x', '{}', 'riesgo', '\\x00', 'x', 0, 0)"))
+    correr(prueba)
+
+
+@_con_base
+def test_una_segunda_accion_al_mismo_grupo_lleva_otro_sorteo_y_arranca_pareja(entorno):
+    """El mail de octubre a «Alto riesgo» sacó del riesgo a muchos de los que lo recibieron. Con el mismo sorteo, la
+    acción siguiente al grupo de noviembre arrancaba con más de control que de los que reciben y arrastraba el efecto
+    del mail. Ahora lleva su propio sorteo: arranca pareja."""
+    datos = _datos()
+
+    async def prueba(d):
+        entorno.setattr(acc, "_fabrica", d.Sesion)
+        emi = Cliente(d.http, await _persona(d, "Emi Segunda", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        await _cargar(emi, datos, MESES)
+        await _riesgo_de_valentina(emi, "2026-09")
+        r = await emi.post("/clientes-vip/acciones", json=_accion("Mail de octubre (inventado)", "2026-10-01", "2026-10-15"))
+        assert r.status_code == 201, r.text
+        # El análisis de noviembre: siguen en riesgo el 40% de los que recibieron el mail y el 80% del control.
+        rnd = random.Random(7)
+        siguen = [i for i in IDS if rnd.random() < (0.8 if g.en_control("riesgo", i) else 0.4)]
+        await _riesgo_de_valentina(emi, "2026-11", siguen)
+        con_el_mismo = sum(g.en_control("riesgo", i) for i in siguen)
+        assert ef.desparejos(len(siguen) - con_el_mismo, con_el_mismo)        # así arrancaba antes
+        params = {"clave": "riesgo", "mes": "2026-11", "desde": "2026-12-01", "hasta": "2026-12-15"}
+        p = (await emi.get("/clientes-vip/acciones/previa", params=params)).json()
+        assert p["sorteo"] == 2 and not p["desparejos"] and p["bloqueo"] is None
+        assert p["anteriores"] == [{"nombre": "Mail de octubre (inventado)", "desde": "2026-10-01", "hasta": "2026-10-15"}]
+        assert p["otras"] == []                       # se mide con diciembre y enero: no comparte meses con el mail
+        r = await emi.post("/clientes-vip/acciones",
+                           json=_accion("Cupón de diciembre (inventado)", "2026-12-01", "2026-12-15", mes="2026-11"))
+        assert r.status_code == 201, r.text
+        nueva = r.json()
+        assert nueva["control"] == sum(g.en_control("riesgo · sorteo 2", i) for i in siguen)
+        assert nueva["recibieron"] + nueva["control"] == len(siguen)
+        assert not ef.desparejos(nueva["recibieron"], nueva["control"])
+    correr(prueba)
+
+
+@_con_base
+def test_corregir_una_medida_la_registra_de_nuevo_con_la_misma_lista(entorno):
+    """Registrada tarde con la fecha mal, se midió en el acto. Para corregirla ya no hay que anularla y registrarla
+    desde el grupo (que arma la lista de hoy, con otros clientes): «Corregir» la registra de nuevo con la misma lista,
+    la que se bajó y se cargó en Salesforce. Y si la registra desde el grupo, la previa avisa que la lista cambió."""
+    datos = _datos()
+
+    async def prueba(d):
+        entorno.setattr(acc, "_fabrica", d.Sesion)
+        caro = Cliente(d.http, await _persona(d, "Caro Rehacer", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        await _cargar(caro, datos, MESES)
+        await _riesgo_de_valentina(caro, "2026-07")
+        r = await caro.post("/clientes-vip/acciones",
+                            json=_accion("Mail con la fecha mal (inventado)", "2026-08-03", "2026-08-20"))
+        assert r.status_code == 201 and r.json()["medida"], r.text
+        vieja = r.json()
+        bajada = await caro.get(f"/clientes-vip/acciones/{vieja['id']}/lista")
+        assert bajada.status_code == 200
+        # Valentina publica otro análisis: la mitad deja de estar en riesgo.
+        await _riesgo_de_valentina(caro, "2026-08", IDS[::2])
+        r = await caro.patch(f"/clientes-vip/acciones/{vieja['id']}", json={"desde": "2026-09-03"})
+        assert r.status_code == 409 and "misma lista" in r.json()["detail"], r.text
+        # Desde el grupo, la lista sería otra: la previa lo dice, nombrando la acción cuya lista bajó.
+        p = (await caro.get("/clientes-vip/acciones/previa", params={
+            "clave": "riesgo", "mes": "2026-08", "desde": "2026-09-03", "hasta": "2026-09-20"})).json()
+        assert p["cambio"]["accion"] == "Mail con la fecha mal (inventado)" and not p["cambio"]["sorteo"]
+        assert p["cambio"]["clientes"] == len(IDS) and p["recibirian"] + p["control"] == len(IDS[::2])
+        # Corregir: la misma lista, con las fechas buenas; la de antes queda anulada.
+        r = await caro.post(f"/clientes-vip/acciones/{vieja['id']}/rehacer",
+                            json={"nombre": "Mail de setiembre (inventado)", "desde": "2026-09-03", "hasta": "2026-09-20"})
+        assert r.status_code == 201, r.text
+        nueva = r.json()
+        assert nueva["anulada"] == vieja["id"] and nueva["medida"]
+        assert (nueva["recibieron"], nueva["control"]) == (vieja["recibieron"], vieja["control"])
+        otra = await caro.get(f"/clientes-vip/acciones/{nueva['id']}/lista")
+        assert [x.split(";")[0::2] for x in otra.text.strip().split("\n")[1:]] == \
+            [x.split(";")[0::2] for x in bajada.text.strip().split("\n")[1:]]
+        todas = {x["id"]: x for x in (await caro.get("/clientes-vip/acciones")).json()["acciones"]}
+        assert todas[vieja["id"]]["estado"] == "anulada" and "misma lista" in todas[vieja["id"]]["anulada"]["motivo"]
+        a = todas[nueva["id"]]
+        assert a["estado"] == "medida" and a["huella_lista"] == todas[vieja["id"]]["huella_lista"]
+        assert a["resultado"]["despues"] == ["2026-09", "2026-10"] and a["puede_rehacer"] and not a["puede_editar"]
+        # Con fechas de antes de su lista (del análisis de julio), no; y una que espera se corrige directamente.
+        r = await caro.post(f"/clientes-vip/acciones/{nueva['id']}/rehacer", json={"desde": "2026-07-01", "hasta": "2026-07-10"})
+        assert r.status_code == 400, r.text
+        await _riesgo_de_valentina(caro, "2026-11")
+        r = await caro.post("/clientes-vip/acciones", json=_accion("Espera (inventada)", "2026-12-01", "2026-12-10"))
+        assert (await caro.post(f"/clientes-vip/acciones/{r.json()['id']}/rehacer", json={"nombre": "Otra"})).status_code == 409
+        # Corregir una que espera a antes de su lista, tampoco.
+        r = await caro.patch(f"/clientes-vip/acciones/{r.json()['id']}", json={"desde": "2026-11-05"})
+        assert r.status_code == 400 and "noviembre 2026" in r.json()["detail"], r.text
+    correr(prueba)
+
+
+@_con_base
+def test_no_se_mide_con_un_mes_cargado_antes_de_terminar_ni_con_una_carga_cortada(entorno):
+    from app.core.config import settings
+    from app.models.clientes_vip import VipCarga
+    from app.services.vip_resumenes import servicio
+
+    datos = _datos()
+
+    async def prueba(d):
+        entorno.setattr(acc, "_fabrica", d.Sesion)
+        emi = Cliente(d.http, await _persona(d, "Emi A Medias", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        await _cargar(emi, datos, MESES[:5])
+        await _riesgo_de_valentina(emi)
+        accion = (await emi.post("/clientes-vip/acciones", json=_accion())).json()["id"]
+
+        async def la_accion():
+            r = await emi.get("/clientes-vip/acciones")
+            return r.json(), next(x for x in r.json()["acciones"] if x["id"] == accion)
+
+        # Noviembre se sube el 20/11 con medio mes (sin medir al terminar, para ponerle la fecha a la carga).
+        entorno.setattr(settings, "VIP_ACCIONES_AUTO", False)
+        await _cargar(emi, {k: (v // 2, dd) for k, (v, dd) in datos.items()}, ["2026-11"])
+        async with d.Sesion() as s:
+            await s.execute(text("UPDATE vip_cargas SET terminada_at = CAST('2026-11-20 15:00:00-03' AS timestamptz) "
+                                 "WHERE id = (SELECT max(id) FROM vip_cargas)"))
+            await s.commit()
+        entorno.setattr(settings, "VIP_ACCIONES_AUTO", True)
+        assert (await acc.medir_pendientes("prueba"))["medidas"] == 0
+        todo, a = await la_accion()
+        assert a["estado"] == "esperando" and not todo["hay_para_medir"]
+        assert a["espera"]["a_medias"] == [{"mes": "2026-11", "motivo": "antes", "dia": "2026-11-20"}]
+        assert a["espera"]["texto"].startswith("Noviembre 2026 se cargó el 20/11/2026, antes de que terminara el mes")
+
+        # Llega noviembre entero, pero después empieza otra carga de noviembre que se corta: tampoco.
+        entorno.setattr(settings, "VIP_ACCIONES_AUTO", False)
+        await _cargar(emi, datos, ["2026-11"])
+        async with d.Sesion() as s:
+            s.add(VipCarga(archivo="cortada.csv", meses=["2026-11"], estado="cargando", filas_archivo=0, filas=0,
+                           clientes=0, venta=0))
+            await s.commit()
+        entorno.setattr(settings, "VIP_ACCIONES_AUTO", True)
+        assert (await acc.medir_pendientes("prueba"))["medidas"] == 0
+        _todo, a = await la_accion()
+        assert a["espera"]["a_medias"] == [{"mes": "2026-11", "motivo": "cargando"}] and "no terminó" in a["espera"]["texto"]
+
+        # Noviembre entero (y sin el detalle de productos): se mide, y el riesgo dice que hay que volver a cargarlo.
+        real = servicio.estado
+
+        async def estado(db):
+            return {**(await real(db)), "sin_detalle": ["2026-11"]}
+
+        entorno.setattr(servicio, "estado", estado)
+        await _cargar(emi, datos, ["2026-11"])
+        _todo, a = await la_accion()
+        assert a["estado"] == "medida", a
+        riesgo = a["resultado"]["riesgo"]
+        assert riesgo["falta"] and riesgo["sin_detalle"] and "sin el detalle de productos" in riesgo["texto"]
+        venta, _f = _esperado(datos, ["2026-10", "2026-11"], ["2026-08", "2026-09"])
+        assert a["resultado"]["venta"]["diferencia"] == pytest.approx(venta["diferencia"], abs=0.01)
+    correr(prueba)
+
+
+@_con_base
+def test_no_se_registra_un_grupo_donde_nadie_recibe(entorno):
+    async def prueba(d):
+        entorno.setattr(acc, "_fabrica", d.Sesion)
+        emi = Cliente(d.http, await _persona(d, "Emi Chiquito", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        # Un segmento con 4 clientes, todos de control (como Atlántico · Electro · Ecommerce).
+        de_control = [i for i in IDS if g.en_control("segmento:canal=ecommerce", i)][:4]
+
+        async def ids_del_grupo(_db, clave, mes=None, filtro=None):
+            return "Segmento inventado", de_control, {"mes_del_perfil": "2026-11", "control": "segmento:canal=ecommerce"}
+
+        entorno.setattr(acc.gestion_vip, "ids_del_grupo", ids_del_grupo)
+        p = await emi.get("/clientes-vip/acciones/previa", params={"clave": "segmento", "mes": "2026-11", "canal": "ecommerce",
+                                                                    "desde": "2026-12-01", "hasta": "2026-12-10"})
+        assert p.status_code == 200, p.text
+        assert (p.json()["recibirian"], p.json()["control"]) == (0, 4) and p.json()["bloqueo"]["motivo"] == "muy_chico"
+        cuerpo = {**_accion("Muestra chiquita (inventada)", "2026-12-01", "2026-12-10", clave="segmento"),
+                  "mes": "2026-11", "filtro": {"canal": "ecommerce"}}
+        r = await emi.post("/clientes-vip/acciones", json=cuerpo)
+        assert r.status_code == 400 and "al menos 30 de cada lado" in r.json()["detail"], r.text
+        assert (await emi.get("/clientes-vip/acciones")).json()["acciones"] == []
     correr(prueba)

@@ -26,6 +26,10 @@ Las medidas: la venta por cliente por mes (la principal), la frecuencia (días c
 ajuste), si siguieron comprando (diferencia de proporciones) y el riesgo (el % En riesgo o Perdido en el perfil del
 mes siguiente). Y, para el escenario «con acción» de la predicción, lo que rindieron todas juntas
 (DerSimonian-Laird: el rango se agranda si rindieron distinto entre sí).
+
+«Grupo chico» (lo que advirtió Valentina: con 75 de control solo se ve un efecto grande) es una regla fija, que depende
+solo de cuántos hay de cada lado (`chico_por_regla`: con menos de unos 200 por lado, el mínimo teórico pasa del 20%):
+así la previa y el resultado dicen lo mismo. También se avisa si, con los datos, el mínimo pasa del 20%.
 """
 from __future__ import annotations
 
@@ -35,22 +39,27 @@ from datetime import date
 
 from app.services.clientes_vip_reglas import nombre_mes, sumar_meses
 
-# La versión del método: si cambia, se vuelve a medir todo (va en la huella del resultado).
-VERSION = 1
+# La versión del método: si cambia, se vuelve a medir todo (va en la huella del resultado). 2 (22/12/2026): el EE de
+# las proporciones con la corrección de Agresti y Caffo y «grupo chico» con la regla fija.
+VERSION = 2
 Z95 = 1.96
 Z_MINIMO = 2.8          # 1,96 + 0,84: el efecto que se ve con 80% de potencia y 5% de error
 PERCENTIL_TOPE = 0.99
 CHICO = 0.20            # efecto mínimo del 20% o más de lo que compra el control: «grupo chico»
 MINIMO_POR_LADO = 30    # con menos de un lado, no se da rango: «muy chico para medir»
 DISPAREJOS = 2.58       # lo de antes difiere en más de 2,58 EE: «los grupos no arrancaron parejos»
+# Con un sorteo mitad y mitad, |recibieron − control| / √n pasa de 3 una vez cada 370: si pasa, los lados quedaron
+# desparejos (otra acción antes al mismo grupo con el mismo sorteo, por ejemplo) y se avisa.
+LADOS_DESPAREJOS = 3.0
 MAX_DIAS = 92           # entre el inicio y el fin de una acción
 EFECTO_BUSCADO = 0.05   # «para ver uno de 5% harían falta unos N por grupo»
 CANALES = ("mail", "sms", "llamada", "cupon", "otro")
 TIPOS = ("riesgo", "frecuencia", "dejaron", "descubrieron", "segmento")
 
-REGLA = ("Estimación. Se compara a los que recibieron contra su grupo de control (el mismo sorteo fijo de la lista), a "
-         "todos aunque a alguno no le haya llegado, descontando lo que cada uno compraba antes. Rango del 95%: si cruza "
-         "el cero, no se puede decir que la acción cambió algo. La principal es la venta; las otras ayudan a entender.")
+REGLA = ("Estimación. Se compara a los que recibieron contra su grupo de control (el sorteo de su lista: uno nuevo para "
+         "cada acción al mismo grupo), a todos aunque a alguno no le haya llegado, descontando lo que cada uno compraba "
+         "antes. Rango del 95%: si cruza el cero, no se puede decir que la acción cambió algo. La principal es la venta; "
+         "las otras ayudan a entender.")
 
 
 def tipo_de_grupo(clave: str) -> str:
@@ -205,7 +214,7 @@ def comparar(r: Sumas, c: Sumas, ajustar: bool = True) -> dict:
     minimo = Z_MINIMO * ee
     salida.update(desde=_r(diferencia - Z95 * ee), hasta=_r(diferencia + Z95 * ee), minimo=_r(minimo),
                   minimo_pct=_r(100 * minimo / yc, 1) if yc > 0 else None)
-    salida["chico"] = yc <= 0 or minimo >= CHICO * yc
+    salida["chico"] = yc <= 0 or minimo >= CHICO * yc or chico_por_regla(r.n, c.n)
     if ajustar:
         ee_antes = math.sqrt(_var(r.sxx, r.sx, r.n) / r.n + _var(c.sxx, c.sx, c.n) / c.n)
         salida["dispar"] = ee_antes > 0 and abs(xr - xc) > DISPAREJOS * ee_antes
@@ -225,13 +234,17 @@ def veredicto(m: dict) -> str:
 
 
 def proporciones(kr: int, nr: int, kc: int, nc: int) -> dict:
-    """Una diferencia de proporciones, en puntos (0 a 100): EE = √(pR(1−pR)/nR + pC(1−pC)/nC)."""
+    """Una diferencia de proporciones, en puntos (0 a 100): la diferencia, y el EE con p = (k + 1) / (n + 2) de cada
+    lado (nunca 0)."""
     if not nr or not nc:
         return {"r": None, "c": None, "diferencia": None, "ee": None, "desde": None, "hasta": None, "minimo": None,
                 "muy_chico": True}
     pr, pc = kr / nr, kc / nc
     muy_chico = min(nr, nc) < MINIMO_POR_LADO
-    ee = math.sqrt(pr * (1 - pr) / nr + pc * (1 - pc) / nc)
+    # El EE con la corrección de Agresti y Caffo (un sí y un no más de cada lado): con los dos lados en 0% o en 100%,
+    # el de Wald da 0 y el rango salía «entre 0,0 y 0,0 puntos», como si fuera una certeza.
+    ar, ac = (kr + 1) / (nr + 2), (kc + 1) / (nc + 2)
+    ee = math.sqrt(ar * (1 - ar) / (nr + 2) + ac * (1 - ac) / (nc + 2))
     d = pr - pc
     return {"r": _r(100 * pr, 1), "c": _r(100 * pc, 1), "diferencia": _r(100 * d, 2),
             "ee": None if muy_chico else _r(100 * ee, 2),
@@ -269,6 +282,19 @@ def minimo_teorico(nr: int, nc: int, cv: float = 1.0, rho: float = 0.7) -> float
     """El efecto mínimo que se puede ver, como parte de lo que compra el control, con una dispersión de gasto `cv`
     y una correlación `rho` con lo de antes. Con 75 por lado, cerca de 33%; con 1.000, cerca de 9%."""
     return Z_MINIMO * cv * math.sqrt(1 - rho * rho) * math.sqrt(1 / nr + 1 / nc)
+
+
+def chico_por_regla(nr: int, nc: int) -> bool:
+    """La regla fija de Valentina: si con una dispersión y una correlación típicas de los VIP (las de
+    `minimo_teorico`) el mínimo que se ve pasa del 20%, el grupo es chico. Pasa con menos de unos 200 por lado (con 75,
+    33%). Solo depende de cuántos hay de cada lado: la previa y el resultado dicen lo mismo."""
+    return nr > 0 and nc > 0 and minimo_teorico(nr, nc) >= CHICO
+
+
+def desparejos(nr: int, nc: int) -> bool:
+    """Si los que reciben y los de control quedaron más desparejos de lo que da un sorteo mitad y mitad (|z| > 3)."""
+    n = nr + nc
+    return n > 0 and abs(nr - nc) / math.sqrt(n) > LADOS_DESPAREJOS
 
 
 # ---------------------------------------------------------------------------
