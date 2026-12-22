@@ -80,7 +80,7 @@ pip install -q pandas numpy scipy statsmodels scikit-learn matplotlib 2>/dev/nul
 | `clientes.csv` | la foto que calcula la plataforma: segmento, riesgo simple, venta esperada |
 | `detalle/cliente_mes_categoria_cargaN.csv.gz` | cliente × mes × categoría: venta, unidades, tickets con esa categoría |
 | `detalle/cliente_subcategoria_cargaN.csv.gz` | cliente × subcategoría: los meses en que la compró (`2026-01\|2026-03…`), venta, unidades |
-| `detalle/producto_mes_cargaN.csv.gz` | producto × mes: venta, unidades, tickets de los VIP |
+| `detalle/producto_mes_cargaN.csv.gz` | producto × mes: venta, unidades, tickets de los VIP y, desde la etapa 5, el margen en la última columna (solo si el archivo traía el margen o el costo de cada línea): leé las columnas por su nombre |
 | `detalle/productos_cargaN.csv.gz` | el catálogo: producto, categoría, subcategoría, marca, marca propia |
 | `numeros.json`, `tablero.json` | el resumen del último mes y lo que muestra la pantalla |
 | `memoria.json` | lo que aprendiste |
