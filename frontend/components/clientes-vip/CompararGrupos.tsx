@@ -5,14 +5,22 @@
 // antes; la probabilidad de abandono de Valentina y la venta esperada van como «Estimación», sin variación. Si los
 // grupos comparten clientes, lo dice. Lo arma el servidor en una consulta (/clientes-vip/gestion/comparar, unos 50 ms):
 // se pide recién cuando la parte se ve en la pantalla, y no se guarda.
+//
+// Revisión del 22/12/2026: sin filtro arriba, A son todos los VIP y no se compara nada hasta elegir B (antes B era
+// Salón y se comparaba todos contra Salón); con un botón para comparar los dos canales. Si la comparación falla, la
+// fila del grupo B no se queda «calculando»; un servidor de antes (sin la ruta) no muestra «Not Found»; y lo que manda
+// el servidor (el grupo, «sobre cuántos», los avisos) va en el idioma de la pantalla.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
-import { claveDelFiltro, esVacio, type ComparacionDeGrupos, type Filtro, type LadoComparado, type Medida } from "@/lib/clientes-vip/filtro";
+import {
+  avisosDelGrupo, claveDelFiltro, esServidorViejo, estadoDelError, esVacio, mesEn, sobreDelGrupoB, sobreEn, textoDelGrupo,
+  type ComparacionDeGrupos, type Filtro, type LadoComparado, type Medida, type Traducir,
+} from "@/lib/clientes-vip/filtro";
 import { puntos } from "@/lib/clientes-vip/gestion";
-import { mesCorto, mesLargo, numero, plata } from "@/lib/clientes-vip/tipos";
+import { mesCorto, numero, plata } from "@/lib/clientes-vip/tipos";
 import { Estimacion, Seccion } from "./Gestion";
 import FiltroGeneral from "./FiltroGeneral";
 import { CAJA, Cambio } from "./Piezas";
@@ -46,7 +54,8 @@ function Celda({ valor, debajo }: { valor: ReactNode; debajo?: ReactNode }) {
   );
 }
 
-export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolverB, sucursales, hayCanal, version }: {
+export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolverB, onCompararCanales, sucursales, hayCanal,
+  version }: {
   /** El mes que se mira (null: el último). */
   mes: string | null
   a: Filtro
@@ -56,25 +65,36 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
   bElegido: boolean
   onCambiarB: (f: Filtro) => void
   onVolverB: () => void
+  /** Sin filtro arriba: pone Ecommerce en el filtro (A) y así B es Salón. */
+  onCompararCanales?: () => void
   sucursales: string[] | null
   hayCanal: boolean
   version: number
 }) {
-  const { t } = useTranslation();
+  const { t: t0, i18n } = useTranslation();
+  const t = t0 as unknown as Traducir;
+  const idioma = i18n.language;
   const [ref, visto] = useVisto<HTMLDivElement>();
   const claveA = claveDelFiltro(a);
   const claveB = claveDelFiltro(b);
   const nada = esVacio(a) && esVacio(b);
   const iguales = claveA === claveB;
   const pedido = `${mes ?? ""}|${claveA}|${claveB}|${version}`;
-  const [r, setR] = useState<{ pedido: string; datos: ComparacionDeGrupos | null; error: string | null } | null>(null);
+  const [r, setR] = useState<{ pedido: string; datos: ComparacionDeGrupos | null; error: string | null; espera: boolean } | null>(null);
 
   useEffect(() => {
     if (!visto || nada || iguales) return;
     let vigente = true;
     clientesVipApi.comparar(mes, a, b)
-      .then(({ data }) => { if (vigente) setR({ pedido, datos: data, error: null }); })
-      .catch((e) => { if (vigente) setR({ pedido, datos: null, error: extractErrorDetail(e, "No se pudieron comparar los dos grupos.") }); });
+      .then(({ data }) => { if (vigente) setR({ pedido, datos: data, error: null, espera: false }); })
+      .catch((e) => {
+        if (!vigente) return;
+        // Un servidor de antes (Vercel publica antes que Render): sin la ruta, no «Not Found».
+        const error = esServidorViejo(e)
+          ? t(esVacio(a) && esVacio(b) ? "clientesVip.filtro.servidorViejoSinFiltro" : "clientesVip.filtro.servidorViejo")
+          : extractErrorDetail(e, "No se pudieron comparar los dos grupos.");
+        setR({ pedido, datos: null, error, espera: estadoDelError(e) === 409 });
+      });
     return () => { vigente = false; };
     // Los grupos entran por su clave (van en `pedido`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -82,6 +102,10 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
 
   const alDia = r?.pedido === pedido;
   const d = r?.datos ?? null;
+  // 409: el perfil del mes todavía se arma (se dice sin rojo: no es un error de nadie).
+  const colorDelError = r?.espera ? "text-amber-800 dark:text-amber-300" : "text-red-700 dark:text-red-400";
+  const sobreB = sobreDelGrupoB({ nada, iguales, alDia, sobre: d && alDia ? sobreEn(t, idioma, d.b, !esVacio(b)) : null,
+                                  error: alDia ? r?.error ?? null : null }, t("clientesVip.comparar.noSeCalculo"));
   const cargando = !nada && !iguales && !alDia;
   const contra = d ? t("clientesVip.comparar.contra", { mes: mesCorto(d.anterior) }) : "";
 
@@ -99,28 +123,37 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
 
   return (
     <Seccion id="comparar" titulo={t("clientesVip.comparar.titulo")}
-             frase={d ? t("clientesVip.comparar.frase", { mes: mesLargo(d.mes), anterior: mesLargo(d.anterior) }) : t("clientesVip.comparar.fraseSinMes")}>
+             frase={d ? t("clientesVip.comparar.frase", { mes: mesEn(d.mes, idioma), anterior: mesEn(d.anterior, idioma) }) : t("clientesVip.comparar.fraseSinMes")}>
       <div ref={ref} className="space-y-3">
         <p className={`text-xs ${NOTA}`}>
-          {t("clientesVip.comparar.aEsElFiltro")}{!bElegido ? ` ${t("clientesVip.comparar.bPorDefecto")}` : ""}
+          {t("clientesVip.comparar.aEsElFiltro")}{!bElegido && !esVacio(a) ? ` ${t("clientesVip.comparar.bPorDefecto")}` : ""}
         </p>
         <FiltroGeneral id="filtro-grupo-b" filtro={b} onCambio={onCambiarB} sucursales={sucursales} hayCanal={hayCanal}
                        etiqueta={t("clientesVip.filtro.grupoB")} conLink={false} cargando={cargando && !!r}
-                       sobre={nada || iguales ? "" : d && alDia ? d.b.sobre : null}
+                       sobre={sobreB}
                        onLimpiar={bElegido ? onVolverB : undefined}
                        textoLimpiar={bElegido ? t("clientesVip.comparar.volverAlDeSiempre") : undefined} />
 
         <div className={`${CAJA} p-4 sm:p-5`}>
           {nada || iguales ? (
-            <p className={`text-sm ${NOTA}`}>{nada ? t("clientesVip.comparar.elegirAlgo") : t("clientesVip.comparar.iguales")}</p>
+            <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 text-sm ${NOTA}`}>
+              <p>{nada ? t(hayCanal && onCompararCanales ? "clientesVip.comparar.elegirAlgo" : "clientesVip.comparar.elegirAlgoSinCanal")
+                       : t("clientesVip.comparar.iguales")}</p>
+              {nada && hayCanal && onCompararCanales && (
+                <button type="button" onClick={onCompararCanales}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                  {t("clientesVip.comparar.compararCanales")}
+                </button>
+              )}
+            </div>
           ) : !d ? (
-            <p className={`flex items-center gap-2 text-sm ${r?.error && alDia ? "text-red-700 dark:text-red-400" : NOTA}`} role={r?.error && alDia ? "alert" : "status"}>
+            <p className={`flex items-center gap-2 text-sm ${r?.error && alDia ? colorDelError : NOTA}`} role={r?.error && alDia ? "alert" : "status"}>
               {!(r?.error && alDia) && <Loader2 size={14} className="animate-spin" aria-hidden />}
               {r?.error && alDia ? r.error : t("clientesVip.comparar.comparando")}
             </p>
           ) : (
             <div className={`transition-opacity ${cargando ? "opacity-60" : ""}`} aria-busy={cargando}>
-              {r?.error && alDia && <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-400">{r.error}</p>}
+              {r?.error && alDia && <p role="alert" className={`mb-3 text-sm ${colorDelError}`}>{r.error}</p>}
               <table className="w-full table-fixed text-sm">
                 <colgroup><col className="w-[34%] sm:w-[30%]" /><col /><col /></colgroup>
                 <thead>
@@ -129,7 +162,7 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
                     {([["A", d.a], ["B", d.b]] as const).map(([lado, info]) => (
                       <th key={lado} scope="col" className="px-2 pb-2 text-right align-bottom">
                         <span className="block text-xs font-semibold text-slate-900 dark:text-slate-100">
-                          {lado === "A" ? t("clientesVip.comparar.grupoA") : t("clientesVip.comparar.grupoB")} · <span className="font-normal break-words">{info.texto}</span>
+                          {lado === "A" ? t("clientesVip.comparar.grupoA") : t("clientesVip.comparar.grupoB")} · <span className="font-normal break-words">{textoDelGrupo(t, info, sucursales ?? [])}</span>
                         </span>
                       </th>
                     ))}
@@ -160,9 +193,12 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
                 </tbody>
               </table>
               <div className={`mt-4 space-y-1 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
-                <p className="font-medium text-slate-600 dark:text-slate-300">A: {d.a.sobre}. B: {d.b.sobre}.</p>
+                <p className="font-medium text-slate-600 dark:text-slate-300">
+                  A: {sobreEn(t, idioma, d.a, !esVacio(a))}. B: {sobreEn(t, idioma, d.b, !esVacio(b))}.
+                </p>
                 {d.aviso_comparten && <p className="text-amber-800 dark:text-amber-300">{d.aviso_comparten}</p>}
-                {d.a.aviso && <p>{d.a.aviso}</p>}
+                {avisosDelGrupo(t, idioma, d.a) && <p>{avisosDelGrupo(t, idioma, d.a)}</p>}
+                {avisosDelGrupo(t, idioma, d.b) && avisosDelGrupo(t, idioma, d.b) !== avisosDelGrupo(t, idioma, d.a) && <p>B: {avisosDelGrupo(t, idioma, d.b)}</p>}
                 {Math.abs(d.factor_dias - 1) > 1e-9 && <p>{t("clientesVip.comparar.porDia", { factor: numero(d.factor_dias, 3) })}</p>}
                 {!d.riesgo_antes_disponible && <p>{t("clientesVip.comparar.sinRiesgoAntes")}</p>}
                 {!d.lados.A.venta_esperada && <p>{t("clientesVip.comparar.esperadaSoloUltimo")}</p>}

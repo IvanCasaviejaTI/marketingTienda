@@ -773,11 +773,13 @@ function DejadasYDescubiertas({ inf }: { inf: Explicacion }) {
           {estimada && <Estimacion texto="Estimación (un mes × 3)" />}
         </div>
         <p className={`mt-0.5 text-xs ${NOTA}`}>{x.regla}</p>
+        {/* En el celular, la acción va debajo de la categoría (en su columna quedaba cortada y había que deslizar
+            dentro de la tabla) y la categoría usa todo el ancho que queda (revisión del 22/12/2026). */}
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 min-w-[30rem] text-sm tabular-nums">
+          <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 sm:min-w-[30rem] text-sm tabular-nums">
             <thead><tr className={`text-left text-xs ${NOTA}`}>
               <th className="py-1.5 font-normal">Categoría</th><th className="py-1.5 text-right font-normal">Clientes</th>
-              <th className="py-1.5 text-right font-normal">{plata_}</th><th className="py-1.5 pl-3 font-normal">Acción posible</th>
+              <th className="py-1.5 text-right font-normal">{plata_}</th><th className="hidden py-1.5 pl-3 font-normal sm:table-cell">Acción posible</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {fs.slice(0, 12).map((f) => (
@@ -786,10 +788,11 @@ function DejadasYDescubiertas({ inf }: { inf: Explicacion }) {
                     <span className="text-slate-800 dark:text-slate-200">{nombreDeCategoria(inf, f.cat as number)}</span>
                     <span className={`block text-[11px] ${NOTA}`}>{resumenDeConteos(inf.tipos.tipos, f.por_tipo as number[])}</span>
                     <span className={`block text-[11px] ${NOTA}`}>{resumenDeConteos(inf.tipos.estados, f.por_estado as number[])}</span>
+                    <span className="mt-1 block text-xs text-slate-600 dark:text-slate-300 sm:hidden">{String(f.accion)}</span>
                   </td>
                   <td className="py-1.5 text-right align-top">{numero(Number(f.clientes))}</td>
                   <td className="py-1.5 text-right align-top">{plata(Number(f.venta_trimestral ?? f.venta_trimestral_estimada))}</td>
-                  <td className="py-1.5 pl-3 align-top text-xs text-slate-600 dark:text-slate-300">{String(f.accion)}</td>
+                  <td className="hidden min-w-[12rem] py-1.5 pl-3 align-top text-xs text-slate-600 sm:table-cell sm:!whitespace-normal dark:text-slate-300">{String(f.accion)}</td>
                 </tr>
               ))}
             </tbody>

@@ -4,10 +4,13 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  CANALES, ESTADOS, SIN_FILTRO, TIPOS, aParametros, anchos, claveDeSucursal, claveDelFiltro, corto, cortes, esAcaVa, esVacio,
-  filtroDeValentina, grupoBPorDefecto, hayGrupoB, indicadoresDeLaSerie, leerFiltro, mesDelLink, nuevaBusqueda,
-  quintilEnPalabras, sobreCuantos, sucursalYOtro, textoDelFiltro, type Filtro,
+  CANALES, ESTADOS, QUINTILES, SIN_FILTRO, TIPOS, aParametros, anchos, avisosDelGrupo, canalDeLaFicha, claveDeSucursal,
+  claveDelFiltro, corto, cortes, esAcaVa, esServidorViejo, esVacio, etiquetaEn, filtroDeValentina, filtroDelInforme,
+  grupoBPorDefecto, hayGrupoB, ignoradosDelLink, indicadoresDeLaSerie, leerFiltro, mesDelLink, mesEn, nombreDeLaLista,
+  nuevaBusqueda, quintilEn, quintilEnPalabras, resumenDeClientes, sobreCuantos, sobreDelGrupoB, sobreEn, sucursalYOtro,
+  textoDelFiltro, textoDelFiltroEn, textoDelGrupo, type Filtro, type InfoDelFiltro, type Traducir,
 } from './filtro'
+import type { PerfilDelCliente } from './tipos'
 
 let pasaron = 0
 function prueba(nombre: string, fn: () => void) {
@@ -38,7 +41,7 @@ prueba('leer el filtro del link: valores cortos, con mayúsculas o con tildes', 
 
 prueba('lo que no existe se ignora (un link viejo o mal copiado no rompe la pantalla)', () => {
   assert.deepEqual(leerFiltro(url('canal=tienda&quintil=6&estado=feliz&tipo=bebidas&sexo=f&edad=40')), SIN_FILTRO)
-  assert.deepEqual(leerFiltro(url('quintil=0&quintil=Q&canal=')), SIN_FILTRO)
+  assert.deepEqual(leerFiltro(url('quintil=7&quintil=Q&canal=')), SIN_FILTRO)
   assert.deepEqual(leerFiltro(url(`sucursal=${'x'.repeat(81)}`)), SIN_FILTRO)
   assert.ok(esVacio(leerFiltro(url(''))))
 })
@@ -108,12 +111,80 @@ prueba('sobre cuántos clientes se calcula', () => {
   assert.equal(sobreCuantos(0, 10000, null, false), 'Sobre los 10.000 clientes VIP')
 })
 
-prueba('el grupo B por defecto es el contrario del primer corte', () => {
+prueba('el grupo B por defecto es el canal contrario al de A, o todos (y sin filtro arriba, nada que comparar)', () => {
   assert.deepEqual(grupoBPorDefecto(f({ canal: 'ecommerce', quintil: 5 })), f({ canal: 'salon', quintil: 5 }))
   assert.deepEqual(grupoBPorDefecto(f({ canal: 'salon' })), f({ canal: 'ecommerce' }))
-  // Sin canal, contra todos los VIP; sin nada, Salón (contra todos).
+  // Sin canal, contra todos los VIP.
   assert.deepEqual(grupoBPorDefecto(f({ quintil: 5 })), SIN_FILTRO)
-  assert.deepEqual(grupoBPorDefecto(SIN_FILTRO), f({ canal: 'salon' }))
+  // Sin filtro arriba, A ya son todos: B también (no se compara nada hasta elegir). Antes era Salón: «todos contra
+  // Salón», con el aviso de que comparten los 451 de Salón, y el texto decía otra cosa.
+  assert.deepEqual(grupoBPorDefecto(SIN_FILTRO), SIN_FILTRO)
+  // En un mes sin el canal en el archivo, no se elige un canal por defecto (daba el «Acá va» en rojo sin que nadie
+  // eligiera nada).
+  assert.deepEqual(grupoBPorDefecto(f({ canal: 'ecommerce', quintil: 5 }), false), SIN_FILTRO)
+})
+
+prueba('la fila del grupo B no se queda «calculando» si la comparación falló', () => {
+  const base = { nada: false, iguales: false, alDia: true, sobre: null, error: null }
+  assert.equal(sobreDelGrupoB({ ...base, error: 'Esa sucursal no es la principal de ningún cliente VIP ese mes' }, 'NO'), 'NO')
+  assert.equal(sobreDelGrupoB({ ...base, sobre: 'Sobre 451 de 600' }, 'NO'), 'Sobre 451 de 600')
+  assert.equal(sobreDelGrupoB({ ...base, alDia: false }, 'NO'), null)          // mientras llega: calculando
+  assert.equal(sobreDelGrupoB({ ...base, nada: true }, 'NO'), '')
+})
+
+prueba('un valor del link que no existe se dice (y el quintil 0 sí existe)', () => {
+  assert.deepEqual(ignoradosDelLink(url('quintil=9&canal=telefono&estado=en_riesgo&mes=2026-11')),
+                   ['canal=telefono', 'quintil=9'])
+  assert.deepEqual(ignoradosDelLink(url('estado=Feliz&tipo=ropa')), ['estado=Feliz', 'tipo=ropa'])
+  assert.deepEqual(ignoradosDelLink(url('vs_quintil=7'), 'vs_'), ['vs_quintil=7'])
+  assert.deepEqual(ignoradosDelLink(url('canal=ecommerce&quintil=Q5&sucursal=Carrasco')), [])
+  // El 0: los que no compraron en 12 meses (se elige en el filtro; si no, quedaban fuera de todo quintil).
+  assert.deepEqual([...QUINTILES], [5, 4, 3, 2, 1, 0])
+  assert.equal(leerFiltro(url('quintil=0')).quintil, 0)
+  assert.equal(esVacio(leerFiltro(url('quintil=0'))), false)
+  assert.equal(textoDelFiltro(f({ quintil: 0 })), 'Sin compras en 12 meses')
+  assert.equal(quintilEnPalabras(0), 'Sin compras en 12 meses')
+  assert.equal(claveDelFiltro(f({ quintil: 0 })), 'quintil=0')
+})
+
+prueba('las listas para Salesforce bajan con el filtro del informe que se ve y cada una con su nombre', () => {
+  // El filtro del informe a la vista (el que mandó el servidor), no el de la URL (que puede ser otro mientras llega).
+  assert.deepEqual(filtroDelInforme({ parametros: { canal: 'ecommerce', quintil: '5' } }), f({ canal: 'ecommerce', quintil: 5 }))
+  assert.equal(filtroDelInforme({ parametros: {} }), null)
+  assert.equal(filtroDelInforme(null), null)
+  const nombres = [nombreDeLaLista('segmento', '2026-11', f({ canal: 'ecommerce', quintil: 5 })),
+                   nombreDeLaLista('riesgo', '2026-11', f({ canal: 'ecommerce', quintil: 5 })),
+                   nombreDeLaLista('dejaron:ROTISERÍA', '2026-11', f({ canal: 'ecommerce', quintil: 5 })),
+                   nombreDeLaLista('riesgo', '2026-11', null)]
+  assert.equal(nombres[0], 'vip_grupo_segmento_canal_ecommerce_quintil_5_2026-11.csv')
+  assert.equal(nombres[2], 'vip_grupo_dejaron_rotiseria_canal_ecommerce_quintil_5_2026-11.csv')
+  assert.equal(new Set(nombres).size, nombres.length)
+  assert.ok(nombres.every((n) => n !== 'vip_grupo.csv' && /^[a-z0-9_.-]+$/.test(n)))
+})
+
+prueba('con filtro, el resumen de un desplegable dice los del grupo, no el total', () => {
+  const info: InfoDelFiltro = { clave: 'canal=ecommerce;quintil=5', texto: 'Ecommerce · Q5', mes_del_perfil: '2026-11',
+                                clientes: 31, de: 600, sobre: '' }
+  assert.equal(resumenDeClientes(600, null, false), '600 clientes')
+  assert.equal(resumenDeClientes(600, info, true), '31 de 600 clientes (el grupo)')
+  assert.equal(resumenDeClientes(600, null, true), 'los del grupo')
+})
+
+prueba('un servidor de antes (sin la ruta) se reconoce', () => {
+  assert.equal(esServidorViejo({ response: { status: 404, data: { detail: 'Not Found' } } }), true)
+  assert.equal(esServidorViejo({ response: { status: 404, data: { detail: 'No hay datos de marzo 2024' } } }), false)
+  assert.equal(esServidorViejo({ response: { status: 409, data: { detail: 'Not Found' } } }), false)
+  assert.equal(esServidorViejo(null), false)
+})
+
+prueba('el canal de la ficha: «Acá va» sin el canal en el archivo y no «0% online»', () => {
+  const p = (cambios: Partial<PerfilDelCliente>): PerfilDelCliente => ({
+    mes: '2026-11', sucursal: 'Carrasco', canal: 'Ecommerce', online_pct: 80, estado: 'Estable', quintil: 5, tipo: 'Frescos',
+    venta_12m: 100, hay_canal: true, ...cambios })
+  assert.equal(canalDeLaFicha(p({}), 80), 'Ecommerce (80% online)')
+  assert.equal(canalDeLaFicha(p({ canal: null, online_pct: null }), 0), 'Sin compras en 15 meses')
+  assert.match(canalDeLaFicha(p({ canal: null, online_pct: null, hay_canal: false }), 0), /^Acá va: .*Fidelidad/)
+  assert.equal(canalDeLaFicha(null, 12), '12% online')                       // un servidor de antes
 })
 
 prueba('la sucursal junto con otro corte (la etapa 2 no se puede así)', () => {
@@ -167,6 +238,50 @@ prueba('los textos nuevos están en es, en y pt, con las mismas claves y sin pro
   assert.ok(!todo.includes('promo'), 'nada de promociones (Emilia, 21/12/2026)')
   // Los «Acá va» dicen qué falta y quién lo pasa.
   assert.match(String(es.filtro.acaVaSexoYEdad), /fecha de nacimiento.*Fidelidad \(tarjeta #14/)
+})
+
+prueba('en inglés y portugués, lo del servidor también va en el idioma de la pantalla', () => {
+  type Nodo = { [k: string]: Nodo | string }
+  const traductor = (idioma: string): Traducir => {
+    const raiz = JSON.parse(readFileSync(join(process.cwd(), `lib/locales/${idioma}.json`), 'utf8')) as Nodo
+    return (clave, valores = {}) => {
+      const x = clave.split('.').reduce<Nodo | string | undefined>((n, k) => (typeof n === 'object' ? n[k] : undefined), raiz)
+      assert.equal(typeof x, 'string', `${idioma}: falta ${clave}`)
+      return String(x).replace(/\{\{(\w+)\}\}/g, (_m, k: string) => String(valores[k]))
+    }
+  }
+  const [es, en, pt] = ['es', 'en', 'pt'].map(traductor)
+  const g = f({ canal: 'ecommerce', quintil: 5, estado: 'en_riesgo', tipo: 'almacen_y_limpieza' })
+  // En castellano, lo mismo que manda el servidor.
+  assert.equal(textoDelFiltroEn(es, g), textoDelFiltro(g))
+  assert.equal(sobreEn(es, 'es', { clientes: 31, de: 600, mes_del_perfil: '2026-11' }, true), sobreCuantos(31, 600, '2026-11'))
+  assert.equal(sobreEn(es, 'es', { clientes: 600, de: 600, mes_del_perfil: '2026-11' }, false), 'Sobre los 600 clientes VIP')
+  // En inglés: nada en castellano.
+  assert.equal(textoDelFiltroEn(en, g), 'Ecommerce · Q5 (top 20% spenders) · At risk · Grocery and cleaning')
+  assert.equal(sobreEn(en, 'en', { clientes: 31, de: 600, mes_del_perfil: '2026-11' }, true),
+               'Based on 31 of 600 VIP customers (5,2%), as they were in November 2026')
+  assert.equal(mesEn('2026-11', 'pt'), 'novembro de 2026')
+  assert.equal(quintilEn(pt, 0), 'Sem compras em 12 meses')
+  assert.equal(etiquetaEn(en, 'En riesgo'), 'At risk')
+  assert.equal(etiquetaEn(pt, 'Salón'), 'Loja física')
+  assert.equal(etiquetaEn(en, 'Sin compras en 12 meses'), 'No purchases in 12 months')
+  assert.equal(etiquetaEn(en, 'Punta Carretas'), 'Punta Carretas')        // una sucursal queda como viene
+  const info: InfoDelFiltro = { clave: 'estado=perdido', parametros: { estado: 'perdido' }, texto: 'Perdido',
+                                mes_del_perfil: '2026-06', clientes: 3, de: 600, sobre: '', aviso: 'Ojo…', mes_viejo: true }
+  const avisoEn = avisosDelGrupo(en, 'en', info) ?? ''
+  assert.match(avisoEn, /«Lost»/)
+  assert.match(avisoEn, /June 2026/)
+  assert.ok(!/Ojo|clientes|compra/.test(avisoEn), avisoEn)
+  assert.equal(avisosDelGrupo(en, 'en', { ...info, mes_viejo: undefined }), 'Ojo…')   // un servidor de antes
+  assert.equal(textoDelGrupo(pt, info), 'Perdido')
+  assert.equal(textoDelGrupo(en, { texto: 'Carrasco', parametros: { sucursal: 'carrasco' } }, ['Carrasco']), 'Carrasco')
+  // Todos los valores de las listas cerradas están en los tres idiomas.
+  for (const t of [es, en, pt]) {
+    for (const c of Object.keys(CANALES)) t(`clientesVip.filtro.valor.canal.${c}`)
+    for (const e of Object.keys(ESTADOS)) t(`clientesVip.filtro.valor.estado.${e}`)
+    for (const k of Object.keys(TIPOS)) t(`clientesVip.filtro.valor.tipo.${k}`)
+    for (const q of QUINTILES) quintilEn(t, q)
+  }
 })
 
 console.log(`filtro: ${pasaron} pruebas OK`)

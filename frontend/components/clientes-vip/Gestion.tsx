@@ -19,7 +19,7 @@ import { CheckCircle2, ChevronDown, ChevronUp, Download, FilterX, Loader2, Trian
 import { useTranslation } from "react-i18next";
 import { clientesVipApi } from "@/lib/api";
 import type { Aporte, Efectos, Eventos, Expuesto, Factor, Gestion, Grupo, PrediccionesDelGrupo, PuntoAnual, Reparto } from "@/lib/clientes-vip/gestion";
-import type { Filtro } from "@/lib/clientes-vip/filtro";
+import { nombreDeLaLista, textoDelGrupo, type Filtro, type Traducir } from "@/lib/clientes-vip/filtro";
 import {
   NOMBRE_DEL_FACTOR, ausentesEnPalabras, noSeFiltra, bandaPlegada, barrasDivergentes, cierreDelAnio, comoNosFue, conEsperada, dondeCambio, ejeRedondo,
   errorPromedio, fechasDelEvento, firmaDeAvisos, fraseComoNosFue, fraseDeEventos, fraseQueHacemos, fraseQueLoExplica, lasQueMasMovieron,
@@ -1091,7 +1091,8 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
 /** Las predicciones de un grupo del filtro general (etapa 3, Emilia): la probabilidad de abandono, la venta esperada
  *  y la próxima categoría, y la lista para Salesforce (con la columna del grupo de control). Todo es estimación. */
 function PrediccionesDelGrupoTarjeta({ g, p, filtro }: { g: Gestion; p: PrediccionesDelGrupo; filtro: Filtro | null }) {
-  const { t } = useTranslation();
+  const { t: t0 } = useTranslation();
+  const t = t0 as unknown as Traducir;
   const [bajando, setBajando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pct = (x: number | null) => (x === null ? "—" : `${numero(100 * x, 1)}%`);
@@ -1109,7 +1110,7 @@ function PrediccionesDelGrupoTarjeta({ g, p, filtro }: { g: Gestion; p: Predicci
   }
   return (
     <Tarjeta titulo={t("clientesVip.filtro.predicciones.titulo")} estimacion
-             sub={t("clientesVip.filtro.predicciones.sub", { texto: g.filtro?.texto ?? "", n: numero(p.de) })}
+             sub={t("clientesVip.filtro.predicciones.sub", { texto: textoDelGrupo(t, g.filtro), n: numero(p.de) })}
              pie={<>
                {noSeFiltra(g, "aciertos") && <span className="block">{noSeFiltra(g, "aciertos")} {t("clientesVip.filtro.predicciones.totalAparte")}</span>}
                <span className="block">{t("clientesVip.filtro.predicciones.control")}</span>
@@ -1141,6 +1142,8 @@ function PrediccionesDelGrupoTarjeta({ g, p, filtro }: { g: Gestion; p: Predicci
             <>
               <dd className="mt-0.5 text-xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">{plata(p.venta_esperada.total)}</dd>
               <dd className={`text-xs ${NOTA}`}>{t("clientesVip.filtro.predicciones.esperadaDe", { n: numero(p.venta_esperada.clientes) })}</dd>
+              {/* Los grupos no suman la «Predicción» de todos (se arma de otra forma): se dice acá. */}
+              <dd className={`text-xs ${NOTA}`}>{t("clientesVip.filtro.predicciones.esperadaNoSuma")}</dd>
             </>
           ) : (
             <dd className={`mt-0.5 text-xs ${NOTA}`}>{p.venta_esperada_motivo ?? "—"}</dd>
@@ -1218,12 +1221,14 @@ function FilasDeGrupos({ grupos, bajando, onBajar }: { grupos: Grupo[]; bajando:
   );
 }
 
-/** Baja la lista de un grupo (CSV para Salesforce) y la guarda con el nombre que manda el servidor. */
+/** Baja la lista de un grupo (CSV para Salesforce) y la guarda con el nombre que manda el servidor (lo expone con
+ *  Access-Control-Expose-Headers); si el navegador no lo deja leer, con uno que dice el grupo, el filtro y el mes
+ *  (antes todas bajaban como «vip_grupo.csv»). */
 async function bajarLista(clave: string, mes: string, filtro: Filtro | null): Promise<void> {
   const r = await clientesVipApi.grupo(clave, mes, filtro);
   if (!r.ok) throw new Error(String(r.status));
   const blob = await r.blob();
-  const nombre = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "vip_grupo.csv";
+  const nombre = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? nombreDeLaLista(clave, mes, filtro);
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -1418,8 +1423,9 @@ export function SucursalPrincipal({ g }: { g: Gestion }) {
 }
 
 const NOMBRES_DEL_FILTRO: Record<string, string> = {
-  como_se_lee: "Cómo se lee el filtro", sucursal: "Sucursal principal", canal: "Canal principal",
-  quintil: "Quintil de gasto", tipo: "Tipo de cliente", categorias: "Categorías con filtro", sexo_y_edad: "Sexo y edad",
+  como_se_lee: "Cómo se lee el filtro", quienes: "Quiénes entran", estado: "Un grupo por estado",
+  sucursal: "Sucursal principal", canal: "Canal principal", quintil: "Quintil de gasto", tipo: "Tipo de cliente",
+  esperada: "Venta esperada de un grupo", categorias: "Categorías con filtro", sexo_y_edad: "Sexo y edad",
 };
 
 export function Glosario({ g }: { g: Gestion }) {
