@@ -111,6 +111,11 @@ async def lifespan(app: FastAPI):
             await recuperar_jobs_huerfanos(arranque)
         except Exception as e:
             logger.error("recuperacion de jobs huerfanos fallo: %s", e)
+        # El cronograma de proyectos (0126): cada etapa enganchada se pone al
+        # día con sus tarjetas de la pizarra (los estados de la precarga, 0128,
+        # y lo que se haya perdido si el enganche falló). Nunca traba el arranque.
+        from app.services.escuadron_proyectos import al_arrancar as cronograma_al_dia
+        await cronograma_al_dia()
 
         # La purga arranca RECIEN ACA, con la base ya migrada, y no en el cuerpo
         # del lifespan como el resto de los loops. Es el unico que hace una

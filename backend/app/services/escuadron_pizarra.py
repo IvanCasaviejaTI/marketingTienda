@@ -280,7 +280,8 @@ async def anotar(db, lado: str, titulo: str, detalle: str = "", quien: str | Non
     ultimo = (await db.execute(select(PizarraEscuadron.orden).where(PizarraEscuadron.lado == lado)
                                .order_by(PizarraEscuadron.orden.desc()).limit(1))).scalar()
     fila = PizarraEscuadron(lado=lado, titulo=titulo, detalle=_texto(detalle, MAX_DETALLE),
-                            quien=_texto(quien, MAX_QUIEN) or None, estado=estado, orden=(ultimo or 0) + 1)
+                            quien=_texto(quien, MAX_QUIEN) or None, estado=estado, orden=(ultimo or 0) + 1,
+                            en_curso_at=datetime.now(timezone.utc) if estado == "en_curso" else None)
     db.add(fila)
     await db.flush()
     await db.refresh(fila)
@@ -402,6 +403,9 @@ async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
         fila.decision_nota = con_el_origen(sin_efecto, nota_de_antes)
     if campos.get("estado") is not None:
         fila.estado = campos["estado"]
+        if fila.estado == "en_curso" and getattr(fila, "en_curso_at", None) is None:
+            # El inicio real de su etapa en el cronograma (0127): la primera vez que se empieza a construir.
+            fila.en_curso_at = datetime.now(timezone.utc)
     if campos.get("plan") is not None:
         fila.plan = str(campos["plan"]).strip()[:MAX_PLAN]
     if otro_pr and (getattr(fila, "pr", "") or "").strip():

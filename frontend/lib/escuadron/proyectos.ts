@@ -23,7 +23,8 @@ export type EtapaParaDibujar = {
 
 export type Escala = { desde: number; hasta: number; dias: number }
 export type Tramo = { izquierda: number; ancho: number }
-export type Barras = { estimado: Tramo | null; real: Tramo | null; atrasado: Tramo | null; sinFechas: boolean }
+/** `limite`: lo estimado es un solo día que no se puede volver franja (solo el fin, sin inicio): se dibuja como una marca. */
+export type Barras = { estimado: Tramo | null; limite: 'fin' | 'inicio' | null; real: Tramo | null; atrasado: Tramo | null; sinFechas: boolean }
 export type Marca = { dia: number; iso: string; izquierda: number; etiqueta: string }
 
 const DIA_MS = 86_400_000
@@ -113,9 +114,11 @@ export function estaAbierta(estado: string): boolean {
 }
 
 /**
- * Las barras de una etapa (estilo bullet): lo estimado, una franja clara; lo real, una barra fina encima, del color
- * de su estado (una abierta llega hasta hoy); y el tramo atrasado, lo real después del fin estimado (o, si nunca
- * arrancó del todo, de ahí a hoy). En fila y en pausa no tienen barra real. Sin ninguna fecha, `sinFechas`.
+ * Las barras de una etapa (estilo bullet): lo estimado, una franja con borde; lo real, una barra fina encima, del
+ * color de su estado (una abierta llega hasta hoy); y el tramo atrasado, lo real después del fin estimado (o, si nunca
+ * arrancó del todo, de ahí a hoy). Con solo el fin estimado, la franja va desde el inicio real; si tampoco hay inicio,
+ * es una marca en ese día (`limite`), no una franja de un día que parece el comienzo. En fila y en pausa no tienen
+ * barra real. Sin ninguna fecha, `sinFechas`.
  */
 export function barras(etapa: EtapaParaDibujar, e: Escala, hoy: string): Barras {
   const dHoy = aDia(hoy)
@@ -124,7 +127,12 @@ export function barras(etapa: EtapaParaDibujar, e: Escala, hoy: string): Barras 
   const ir = aDia(etapa.inicio_real)
   const fr = aDia(etapa.fin_real)
   const conEstimado = !Number.isNaN(ie) || !Number.isNaN(fe)
-  const estimado = conEstimado ? tramo(Number.isNaN(ie) ? fe : ie, Number.isNaN(fe) ? ie : fe, e) : null
+  let estimado: Tramo | null = null
+  let limite: Barras['limite'] = null
+  if (!Number.isNaN(ie) && !Number.isNaN(fe)) estimado = tramo(ie, fe, e)
+  else if (!Number.isNaN(fe) && !Number.isNaN(ir) && ir <= fe) estimado = tramo(ir, fe, e)
+  else if (!Number.isNaN(fe)) { estimado = tramo(fe, fe, e); limite = 'fin' }
+  else if (!Number.isNaN(ie)) { estimado = tramo(ie, ie, e); limite = 'inicio' }
   let real: Tramo | null = null
   let finReal = NaN
   let inicioReal = NaN
@@ -145,7 +153,23 @@ export function barras(etapa: EtapaParaDibujar, e: Escala, hoy: string): Barras 
     }
   }
   const sinFechas = !conEstimado && FECHAS.every(f => !etapa[f])
-  return { estimado, real, atrasado, sinFechas }
+  return { estimado, limite: estimado ? limite : null, real, atrasado, sinFechas }
+}
+
+/** Lo que hay que mirar de un proyecto, en el orden en que importa (para el resumen de arriba y su encabezado). */
+export type Alerta =
+  | { tipo: 'atrasadas'; n: number; dias: number }
+  | { tipo: 'esperan_a_ivan'; n: number }
+  | { tipo: 'desfasadas'; n: number }
+  | { tipo: 'sin_estimar'; n: number }
+
+export function alertasDe(p: { atrasadas?: number; atraso_max?: number; esperan_a_ivan?: number; desfasadas?: number; sin_estimar?: number }): Alerta[] {
+  const lista: Alerta[] = []
+  if (p.atrasadas) lista.push({ tipo: 'atrasadas', n: p.atrasadas, dias: p.atraso_max ?? 0 })
+  if (p.esperan_a_ivan) lista.push({ tipo: 'esperan_a_ivan', n: p.esperan_a_ivan })
+  if (p.desfasadas) lista.push({ tipo: 'desfasadas', n: p.desfasadas })
+  if (p.sin_estimar) lista.push({ tipo: 'sin_estimar', n: p.sin_estimar })
+  return lista
 }
 
 /** Lo justo de un proyecto para el resumen. */
@@ -185,6 +209,9 @@ export function valorDelHistorial(campo: string, valor: string | null | undefine
   if (/^\d{4}-\d{2}-\d{2}$/.test(valor)) return { tipo: 'texto', texto: ddmm(valor) }
   if (campo === 'tarjetas' && /^[\d,]+$/.test(valor)) return { tipo: 'texto', texto: valor.split(',').map(n => `#${n}`).join(', ') }
   if (campo === 'porcentaje') return { tipo: 'texto', texto: `${valor}%` }
+  const pr = /\/pull\/(\d+)$/.exec(valor)
+  if (campo === 'pr' && pr) return { tipo: 'texto', texto: `PR #${pr[1]}` }
+  if (campo === 'detalle' && valor.length > 80) return { tipo: 'texto', texto: `${valor.slice(0, 79).trimEnd()}…` }
   return { tipo: 'texto', texto: valor }
 }
 

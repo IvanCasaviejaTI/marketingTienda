@@ -12,7 +12,7 @@ app/services/escuadron_proyectos.py.
 """
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, SmallInteger, String, Text, func
+from sqlalchemy import Date, DateTime, ForeignKey, Index, Integer, SmallInteger, String, Text, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -26,12 +26,14 @@ CUENTAN = tuple(e for e in ESTADOS_DE_ETAPA if e != "en_pausa")
 ORIGENES = ("pizarra", "persona", "rutina", "precarga")
 
 
+# Las restricciones y los índices, con los nombres de la 0126 (así `alembic check` no propone borrarlos).
 class Proyecto(Base):
     __tablename__ = "proyectos"
+    __table_args__ = (UniqueConstraint("clave", name="uq_proyectos_clave"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # Corta y única («clientes-vip»): con ella se carga y se actualiza sin duplicar.
-    clave: Mapped[str] = mapped_column(String(60), nullable=False, unique=True)
+    clave: Mapped[str] = mapped_column(String(60), nullable=False)
     titulo: Mapped[str] = mapped_column(String(200), nullable=False)
     detalle: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     orden: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
@@ -44,6 +46,8 @@ class Proyecto(Base):
 
 class ProyectoEtapa(Base):
     __tablename__ = "proyecto_etapas"
+    __table_args__ = (UniqueConstraint("proyecto_id", "clave", name="uq_proyecto_etapas_clave"),
+                      Index("ix_proyecto_etapas_proyecto", "proyecto_id", "orden"))
 
     id: Mapped[int] = mapped_column(primary_key=True)
     proyecto_id: Mapped[int] = mapped_column(ForeignKey("proyectos.id", ondelete="CASCADE"), nullable=False)
@@ -72,6 +76,7 @@ class ProyectoEtapa(Base):
 
 class ProyectoEtapaTarjeta(Base):
     __tablename__ = "proyecto_etapa_tarjetas"
+    __table_args__ = (Index("ix_proyecto_etapa_tarjetas_tarjeta", "tarjeta_id"),)
 
     etapa_id: Mapped[int] = mapped_column(ForeignKey("proyecto_etapas.id", ondelete="CASCADE"), primary_key=True)
     tarjeta_id: Mapped[int] = mapped_column(ForeignKey("pizarra_escuadron.id", ondelete="CASCADE"), primary_key=True)
@@ -79,6 +84,8 @@ class ProyectoEtapaTarjeta(Base):
 
 class ProyectoHistorial(Base):
     __tablename__ = "proyecto_historial"
+    __table_args__ = (Index("ix_proyecto_historial_proyecto", "proyecto_id", text("cuando DESC")),
+                      Index("ix_proyecto_historial_etapa", "etapa_id"))
 
     id: Mapped[int] = mapped_column(primary_key=True)
     proyecto_id: Mapped[int] = mapped_column(ForeignKey("proyectos.id", ondelete="CASCADE"), nullable=False)

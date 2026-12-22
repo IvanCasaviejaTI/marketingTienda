@@ -25,11 +25,13 @@ DATOS = {
     "hoy": "2026-12-22",
     "esperando_a_ivan": [{"proyecto": "El Escuadrón como soporte", "etapa": "Pizarra nueva", "tarjeta_id": None,
                           "pr": "https://github.com/IvanCasaviejaTI/marketingTienda/pull/249"},
-                         {"proyecto": "Otro", "etapa": "Etapa 2", "tarjeta_id": 31, "pr": None}],
+                         {"proyecto": "Otro", "etapa": "Etapa 2", "tarjeta_id": 31, "pr": None},
+                         {"proyecto": "Clientes VIP", "etapa": "Etapa 6", "tarjeta_id": 15, "pr": None, "parte": True}],
     "proyectos": [
         {"clave": "clientes-vip", "titulo": "Clientes VIP", "id": 1,
          "resumen": "Clientes VIP: 4 de 7 etapas publicadas, 63%, la etapa 4 en curso, se estima 23/12.",
-         "etapas": [{"id": 11, "clave": "etapa-4"}, {"id": 12, "clave": "etapa-6"}]},
+         "etapas": [{"id": 11, "clave": "etapa-4", "estado": "en_curso", "nombre_corto": "Etapa 4", "sin_estimar": True},
+                    {"id": 12, "clave": "etapa-6", "estado": "en_curso", "desfasada": "publicada"}]},
         {"clave": "escuadron", "titulo": "El Escuadrón", "id": 2, "resumen": "El Escuadrón: …", "etapas": []},
     ],
 }
@@ -50,7 +52,9 @@ class Plataforma:
         if ruta.endswith("/cargar"):
             return {"proyectos": [p["clave"] for p in cuerpo["proyectos"]], "en_seco": cuerpo["en_seco"],
                     "cambios": [{"proyecto": "clientes-vip", "etapa": "etapa-4", "campo": "estado",
-                                 "antes": "en_fila", "despues": "en_curso"}]}
+                                 "antes": "en_fila", "despues": "en_curso"}],
+                    "sin_tocar": [{"proyecto": "clientes-vip", "etapa": "etapa-3", "campo": "estado",
+                                   "por_que": "lo dicen sus tarjetas (publicada)"}]}
         return {"etapa": {"estado": "en_curso", "porcentaje": 40, "fin_estimado": "2026-12-23",
                           "tarjetas": [{"id": 13}]}}
 
@@ -89,6 +93,11 @@ def test_proyectos_da_una_linea_por_proyecto_y_lo_que_espera_a_ivan(capsys):
     assert "Esperando a Ivan:" in renglones
     assert "- El Escuadrón como soporte: Pizarra nueva (https://github.com/IvanCasaviejaTI/marketingTienda/pull/249)" in renglones
     assert "- Otro: Etapa 2 (tarjeta #31)" in renglones
+    assert "- Clientes VIP: Etapa 6 (tarjeta #15, una parte)" in renglones
+    # Lo que le toca a la rutina: estimar lo abierto sin fecha y mirar lo desfasado.
+    assert "- clientes-vip etapa-4: Etapa 4 (en_curso)" in renglones
+    assert "- clientes-vip etapa-6: dice en_curso, las tarjetas dicen publicada" in renglones
+    assert any(r.startswith("Falta estimar") for r in renglones) and any(r.startswith("Desfasadas") for r in renglones)
     _, salida = _correr(["proyectos", "--json"], capsys)
     assert json.loads(salida)["hoy"] == "2026-12-22"
     assert proyectos.lineas({"proyectos": []}) == ["Todavía no hay proyectos cargados."]
@@ -155,6 +164,8 @@ def test_cargar_proyectos_desde_un_archivo(capsys, tmp_path):
     assert cuerpo["proyectos"][0]["etapas"][0]["tarjetas"] == [13]
     assert salida.splitlines()[0] == "En seco (no se guardó nada): 1 proyectos, 1 cambios."
     assert "- clientes-vip / etapa-4: estado en_fila → en_curso" in salida
+    # Lo que la carga no tocó, con el porqué (así se puede correr de nuevo sin error).
+    assert "- no se tocó clientes-vip / etapa-3: estado, lo dicen sus tarjetas (publicada)" in salida
     # Un archivo sin la forma: frena antes de entrar.
     malo = tmp_path / "malo.json"
     malo.write_text(json.dumps({"proyectos": [{"clave": "x", "titulo": "X", "etapas": [{"titulo": "sin clave"}]}]}),

@@ -8,9 +8,11 @@ comandos son para que las rutinas y Claude carguen y actualicen proyectos, etapa
 pedidos.py (las mismas credenciales: VIP_API, VIP_EMAIL y VIP_CLAVE):
 
     python3 pedidos.py proyectos [--json]
-        # una línea por proyecto y lo que espera a Ivan
+        # una línea por proyecto, lo que espera a Ivan, lo que falta estimar y lo desfasado
     python3 pedidos.py cargar-proyectos --archivo proyectos.json [--en-seco]
-        # crea o actualiza por clave; se puede correr de nuevo sin duplicar. Lo que viene null no se toca.
+        # crea o actualiza por clave; se puede correr de nuevo sin duplicar ni error. Lo que viene null no se toca;
+        # si la etapa tiene tarjetas, el estado lo dicen ellas; sin motivo, una fecha que ya estaba no se pisa (dice
+        # qué no tocó y por qué).
         # {"proyectos": [{"clave": "clientes-vip", "titulo": "...", "etapas": [
         #     {"clave": "etapa-4", "titulo": "...", "nombre_corto": "Etapa 4", "estado": "en_curso",
         #      "inicio_real": "2026-12-22", "fin_estimado": "2026-12-23", "tarjetas": [13]}]}]}
@@ -125,15 +127,27 @@ def buscar_etapa(datos: dict, proyecto: str, etapa: str) -> dict:
 
 
 def lineas(datos: dict) -> list[str]:
-    """Una línea por proyecto (el resumen del servidor) y lo que espera a Ivan."""
-    salida = [p.get("resumen") or p.get("titulo", "") for p in datos.get("proyectos", [])]
+    """Una línea por proyecto (el resumen del servidor), lo que espera a Ivan y lo que le toca a la rutina: las etapas
+    abiertas sin fecha estimada (sin ella no hay atrasos ni «cuánto se demora») y las desfasadas con sus tarjetas."""
+    proyectos = datos.get("proyectos", [])
+    salida = [p.get("resumen") or p.get("titulo", "") for p in proyectos]
     espera = datos.get("esperando_a_ivan") or []
     if espera:
-        salida.append("")
-        salida.append("Esperando a Ivan:")
+        salida += ["", "Esperando a Ivan:"]
         for x in espera:
             donde = f"tarjeta #{x['tarjeta_id']}" if x.get("tarjeta_id") else (x.get("pr") or "sin tarjeta ni PR")
-            salida.append(f"- {x.get('proyecto')}: {x.get('etapa')} ({donde})")
+            parte = ", una parte" if x.get("parte") else ""
+            salida.append(f"- {x.get('proyecto')}: {x.get('etapa')} ({donde}{parte})")
+    falta = [(p, e) for p in proyectos for e in p.get("etapas", []) if e.get("sin_estimar")]
+    if falta:
+        salida += ["", "Falta estimar (cargá --fin-estimado; sin fecha no se ven los atrasos):"]
+        salida += [f"- {p.get('clave')} {e.get('clave')}: {e.get('nombre_corto') or e.get('titulo')} ({e.get('estado')})"
+                   for p, e in falta]
+    desfasadas = [(p, e) for p in proyectos for e in p.get("etapas", []) if e.get("desfasada")]
+    if desfasadas:
+        salida += ["", "Desfasadas (sus tarjetas dicen otra cosa; se ponen al día al próximo cambio de la tarjeta):"]
+        salida += [f"- {p.get('clave')} {e.get('clave')}: dice {e.get('estado')}, las tarjetas dicen {e.get('desfasada')}"
+                   for p, e in desfasadas]
     return salida or ["Todavía no hay proyectos cargados."]
 
 
@@ -194,6 +208,8 @@ def main(argv: list[str], pedir=None, entrar=None) -> None:
               + f"{len(r.get('proyectos') or [])} proyectos, {len(cambios)} cambios.")
         for c in cambios:
             print(_cambio(c))
+        for x in r.get("sin_tocar") or []:
+            print(f"- no se tocó {x.get('proyecto')} / {x.get('etapa')}: {x.get('campo')}, {x.get('por_que')}")
     elif args.orden in ("etapa", "enganchar"):
         e = buscar_etapa(pedir("GET", RUTA + "?archivados=true"), args.proyecto, args.etapa)
         if args.orden == "etapa":
