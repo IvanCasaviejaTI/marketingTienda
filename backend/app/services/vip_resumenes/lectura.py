@@ -4,6 +4,8 @@ biblioteca estándar (gzip, json, array): la API no importa numpy y no calcula.
 - El informe del mes se sirve tal cual se guardó (ya en gzip).
 - Bajar a artículo (`articulos`) y «Dónde compraron» por producto (`donde`) se arman a pedido con los cortes de
   cada mes: de cada corte se leen solo las ranuras (subcategorías) pedidas. Milisegundos.
+- La explicación de un grupo del filtro general (etapa 3, `explicacion_filtrada`) suma las celdas del cubo del mes
+  que cumplen el filtro: las mismas cuentas de calculo.py, en Python puro. Milisegundos, sin leer el detalle.
 
 El corte de un mes (int32, little-endian, en gzip): [FORMATO=1, ranuras, n, banderas], [comienzos: ranuras+1] y
 después n de cada uno: [diferencia del código], [venta], [compras], [unidades × 100] y, si el bit 0 de las
@@ -24,7 +26,8 @@ from itertools import accumulate
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.clientes_vip_reglas import nombre_mes, sumar_meses
+from app.services.clientes_vip_reglas import lmdi, nombre_mes, sumar_meses
+from app.services.vip_resumenes import perfil as pf
 from app.services.vip_resumenes import reglas
 
 TOP = reglas.TOP_ARTICULOS
@@ -209,3 +212,264 @@ async def donde(db: AsyncSession, mes: date, categoria: str, subcategoria: str) 
                          "venta_3m", "venta_3m_antes", "contra_3m_antes"],
             "filas": filas[:reglas.TOP_DONDE],
             "resto": {"articulos": len(resto), "venta_mes": sum(r[4] for r in resto)}}
+
+
+# ---------------------------------------------------------------------------
+# La etapa 3: la explicación de un grupo, con el cubo del mes (ver perfil.py)
+# ---------------------------------------------------------------------------
+# Lo que no se puede filtrar lo dice en su lugar (disponible: false y el motivo); nunca se muestra sin filtrar como
+# si estuviera filtrado. Las cuentas son las mismas de calculo.py (comparacion, tipos_del_mes y
+# dejadas_descubiertas), en Python puro, sobre las celdas del cubo que cumplen el filtro.
+
+NO_SE_PUEDE = {
+    "subcategorias": "No se puede filtrar: la venta por subcategoría de cada cliente viene solo en los archivos de un "
+                     "mes, y por artículo no hay cliente.",
+    "articulos": "No se puede filtrar: la venta por artículo (producto × mes) viene sin cliente.",
+    "nuevos": "No se puede filtrar: la venta por artículo (producto × mes) viene sin cliente.",
+    "dejados": "No se puede filtrar: la venta por artículo (producto × mes) viene sin cliente.",
+    "alerta": "No se puede filtrar: la alerta temprana mira subcategorías y artículos, que vienen sin cliente.",
+    "donde": "No se puede filtrar: «Dónde compraron» por producto sale de la venta por artículo, que viene sin "
+             "cliente.",
+    "subcategorias_dejadas": "No se puede filtrar: las subcategorías dejadas y descubiertas no están por grupo.",
+    "calidad": "La calidad de los datos es del archivo entero: no cambia con el filtro.",
+}
+NT, NE = len(reglas.TIPOS), len(reglas.ESTADOS)
+
+
+class Suma:
+    """Lo de las celdas del cubo que cumplen un filtro, sumado."""
+
+    def __init__(self, claves: list[str] | None = None):
+        self.claves = claves or []
+        self.clientes = 0
+        self.v = [0, 0, 0]
+        self.te_cli = [[0] * NE for _ in range(NT)]
+        self.te_v0 = [[0] * NE for _ in range(NT)]
+        self.t_v = {1: [0] * NT, 2: [0] * NT}
+        self.mig = {1: [[0] * NT for _ in range(NT)], 2: [[0] * NT for _ in range(NT)]}
+        self.cat: dict[int, list[int]] = {}
+        self.dd: dict[str, dict[int, list[int]]] = {"dt": {}, "de": {}, "et": {}, "ee": {}}
+
+    def celda(self, t: int, e: int, clientes: int, v0: int, v1: int, v2: int, mig1, mig2) -> None:
+        self.clientes += clientes
+        self.v[0] += v0
+        self.v[1] += v1
+        self.v[2] += v2
+        self.te_cli[t][e] += clientes
+        self.te_v0[t][e] += v0
+        self.t_v[1][t] += v1
+        self.t_v[2][t] += v2
+        for tc in range(NT):
+            self.mig[1][tc][t] += mig1[tc]
+            self.mig[2][tc][t] += mig2[tc]
+
+    def fila(self, k: int, valores) -> None:
+        acc = self.cat.get(k)
+        if acc is None:
+            self.cat[k] = list(valores)
+        else:
+            for j, x in enumerate(valores):
+                acc[j] += x
+
+    def desglose(self, que: str, k: int, valores) -> None:
+        acc = self.dd[que].setdefault(k, [0] * len(valores))
+        for j, x in enumerate(valores):
+            acc[j] += x
+
+
+def sumar_cubo(meta: dict, c: dict, cod: dict) -> Suma:
+    """Las celdas del cubo que cumplen el filtro (`cod`: los códigos de clientes_vip_filtro.codigos), sumadas. Con
+    la sucursal sola, la tabla por sucursal; con la sucursal y otro corte, no se puede (ValueError)."""
+    s = Suma(meta.get("categorias"))
+    FI = [c["f_" + k] for k in pf.FILA]
+    if "sucursal" in cod:
+        if len(cod) > 1:
+            raise ValueError("sucursal y otro corte")
+        suc = cod["sucursal"]
+        for i, x in enumerate(c["s_suc"]):
+            if x == suc:
+                s.celda(c["s_tipo"][i], c["s_estado"][i], c["s_clientes"][i], c["s_v0"][i], c["s_v1"][i],
+                        c["s_v2"][i], c["s_mig1"][i * NT:(i + 1) * NT], c["s_mig2"][i * NT:(i + 1) * NT])
+        SF = [c["sf_" + k] for k in pf.FILA]
+        for r, x in enumerate(c["sf_suc"]):
+            if x == suc:
+                s.fila(c["sf_cat"][r], [col[r] for col in SF])
+        for r, x in enumerate(c["sd_suc"]):
+            if x == suc:
+                k = c["sd_cat"][r]
+                for que, n in (("dt", NT), ("de", NE), ("et", NT), ("ee", NE)):
+                    s.desglose(que, k, c["sd_" + que][r * n:(r + 1) * n])
+        return s
+    dims = [(c["c_" + d], v) for d, v in cod.items()]
+    ini = c["c_ini"]
+    for i in range(len(c["c_clientes"])):
+        if any(col[i] != v for col, v in dims):
+            continue
+        t, e = c["c_tipo"][i], c["c_estado"][i]
+        s.celda(t, e, c["c_clientes"][i], c["c_v0"][i], c["c_v1"][i], c["c_v2"][i],
+                c["c_mig1"][i * NT:(i + 1) * NT], c["c_mig2"][i * NT:(i + 1) * NT])
+        for r in range(ini[i], ini[i + 1]):
+            k = c["f_cat"][r]
+            s.fila(k, [col[r] for col in FI])
+            dn, en = c["f_dn"][r], c["f_en"][r]
+            if dn:
+                s.desglose("dt", k, [dn if x == t else 0 for x in range(NT)])
+                s.desglose("de", k, [dn if x == e else 0 for x in range(NE)])
+            if en:
+                s.desglose("et", k, [en if x == t else 0 for x in range(NT)])
+                s.desglose("ee", k, [en if x == e else 0 for x in range(NE)])
+    return s
+
+
+def _pct(x, base, decimales: int = 1):
+    if x is None or not base:
+        return None
+    return round(100 * float(x) / float(base), decimales)
+
+
+def _variacion_pct(ahora, antes):
+    if ahora is None or antes is None or antes <= 0:
+        return None
+    return round(100 * (float(ahora) / float(antes) - 1), 1)
+
+
+def _no(motivo: str) -> dict:
+    return {"disponible": False, "motivo": motivo, "no_se_filtra": True}
+
+
+def _comparacion(comp: dict, dias_mes: int, j: int, s: Suma, idx: dict[str, int], claves: list[str]) -> dict:
+    """Una comparación de la explicación (contra el mes anterior, j=1, o el año anterior, j=2) para el grupo: las
+    mismas cuentas que calculo.comparacion. «Vino en un solo archivo» se toma del informe sin filtro (que un grupo
+    no haya comprado una categoría no quiere decir que no vino en el archivo)."""
+    if not comp.get("disponible"):
+        return comp
+    f = dias_mes / comp["dias"]
+    vt_tot, vc_tot = s.v[0], s.v[j]
+    base = round(f * vc_tot)
+    llegada = round(vt_tot)
+    delta = llegada - base
+    parte_ok = base > 0 and abs(delta) >= reglas.PARTE_MINIMA_DE_LA_VARIACION * base and delta != 0
+
+    def puntos(x):
+        return round(100 * x / base, 2) if base > 0 else None
+
+    def parte(x):
+        return round(100 * x / delta, 1) if parte_ok else None
+    solo_uno = {claves[f_[0]]: f_[1] for f_ in comp["no_vino"]["filas"]}
+    filas_cat, no_vino = [], []
+    aporte_total = 0
+    for k, x in s.cat.items():
+        vt, vc, nt, nc, kt, kc = x[0], x[j], x[3], x[3 + j], x[6], x[6 + j]
+        if not (vt or vc or nt or nc or kt or kc):
+            continue
+        clave_k = s.claves[k]
+        vc_aj = round(f * vc)
+        ap = round(vt) - vc_aj
+        aporte_total += ap
+        i = idx[clave_k]
+        if clave_k in solo_uno:
+            no_vino.append([i, solo_uno[clave_k], round(vt), round(vc), vc_aj, ap, puntos(ap)])
+            continue
+        efectos = lmdi((nt, kt, vt), (nc, f * kc, f * vc))
+        ef = {y["factor"]: y["efecto"] for y in efectos["factores"]} if efectos else None
+        filas_cat.append([
+            i, round(vt), round(vc), vc_aj, ap, puntos(ap), parte(ap), int(nt), int(nc), int(round(kt)), round(f * kc),
+            ef["clientes"] if ef else None, ef["compras_por_cliente"] if ef else None,
+            ef["gasto_por_compra"] if ef else None,
+            round(kt / nt, 2) if nt else None, round(f * kc / nc, 2) if nc else None,
+            round(vt / kt) if kt else None, round(vc / kc) if kc else None,
+        ])
+    filas_cat.sort(key=lambda r: (r[4], claves[r[0]]))
+    no_vino.sort(key=lambda r: (-abs(r[5]), claves[r[0]]))
+    filas_tipo = []
+    for t, nombre_t in enumerate(reglas.TIPOS):
+        cli, v_t, v_c = sum(s.te_cli[t]), sum(s.te_v0[t]), s.t_v[j][t]
+        v_c_aj = round(f * v_c)
+        filas_tipo.append([nombre_t, cli, v_t, v_c_aj, v_t - v_c_aj, _variacion_pct(v_t, f * v_c), puntos(v_t - v_c_aj)])
+    return {
+        **{k: v for k, v in comp.items() if k not in ("total", "categorias", "no_vino", "tipos")},
+        "total": {"venta": llegada, "venta_comp": round(vc_tot), "base": base, "variacion": delta,
+                  "variacion_pct": _variacion_pct(vt_tot, f * vc_tot),
+                  "diferencia_con_el_total": int(llegada - base - aporte_total),
+                  "no_vino": int(sum(x[5] for x in no_vino)), "parte_disponible": parte_ok},
+        "categorias": {**comp["categorias"], "filas": filas_cat},
+        "no_vino": {**comp["no_vino"], "filas": no_vino},
+        "subcategorias": _no(NO_SE_PUEDE["subcategorias"]),
+        "articulos": _no(NO_SE_PUEDE["articulos"]), "nuevos": _no(NO_SE_PUEDE["nuevos"]),
+        "dejados": _no(NO_SE_PUEDE["dejados"]), "posibles_cambios_de_codigo": [],
+        "tipos": {**comp["tipos"], "filas": filas_tipo, "migracion": [list(x) for x in s.mig[j]]},
+    }
+
+
+def _dejadas(bloque: dict, que: str, s: Suma, idx: dict[str, int], nombre: dict[str, str]) -> dict:
+    """Las dejadas (que="d") o descubiertas (que="e") del grupo, con la plata de calculo.dejadas_descubiertas."""
+    if not bloque.get("disponible"):
+        return bloque
+    filas = []
+    for k, x in s.cat.items():
+        n = x[9] if que == "d" else x[11]
+        if not n:
+            continue
+        suma = x[10] if que == "d" else x[12]
+        plata = suma * 3 / 9 if que == "d" else suma * 3
+        clave_k = s.claves[k]
+        filas.append((clave_k, [idx[clave_k], int(n), round(float(plata)), s.dd[que + "t"].get(k, [0] * NT),
+                                s.dd[que + "e"].get(k, [0] * NE),
+                                reglas.accion_de(clave_k, nombre.get(clave_k, clave_k))]))
+    filas.sort(key=lambda x: (-x[1][1], x[0]))
+    return {**bloque, "filas": [x[1] for x in filas], "subcategorias": _no(NO_SE_PUEDE["subcategorias_dejadas"])}
+
+
+def explicacion_filtrada(informe: dict, cubo_blob, cod: dict, filtro: dict) -> dict:
+    """La explicación del mes (la etapa 2) para un grupo: con la misma forma que el informe guardado, las
+    categorías, la cascada (contra el mes y el año anterior, con LMDI), el tipo y las dejadas y descubiertas
+    filtradas, y lo que no se puede filtrar con disponible: false y el motivo. `filtro`: lo que se muestra arriba
+    («sobre cuántos»)."""
+    meta, c = cubo_blob if isinstance(cubo_blob, tuple) else pf.leer_cubo(cubo_blob)
+    s = sumar_cubo(meta, c, cod)
+    cats = [list(x) for x in informe.get("categorias") or []]
+    idx = {x[0]: i for i, x in enumerate(cats)}
+    for k in meta["categorias"]:
+        if k not in idx:  # una categoría del cubo que el informe no nombra (no debería pasar): con su clave
+            idx[k] = len(cats)
+            cats.append([k, k, reglas.grupo_de(k)])
+    claves = [x[0] for x in cats]
+    nombre = {x[0]: x[1] for x in cats}
+    comparaciones = {}
+    for n, j in (("mes_anterior", 1), ("anio_anterior", 2)):
+        comp = (informe.get("comparaciones") or {}).get(n) or {"disponible": False}
+        comparaciones[n] = _comparacion(comp, informe["dias"], j, s, idx, claves)
+    tipos = informe.get("tipos") or {}
+    if tipos.get("disponible"):
+        total_cli, VT = s.clientes, s.v[0]
+        filas = [[t, sum(s.te_cli[i]), _pct(sum(s.te_cli[i]), total_cli), sum(s.te_v0[i]), _pct(sum(s.te_v0[i]), VT)]
+                 for i, t in enumerate(reglas.TIPOS)]
+        nt = NT - 1
+        tipos = {**tipos, "filas": filas,
+                 "por_estado": {"clientes": [list(s.te_cli[i]) for i in range(nt)],
+                                "venta": [list(s.te_v0[i]) for i in range(nt)]}}
+    no_se_puede = {k: NO_SE_PUEDE[k] for k in ("subcategorias", "articulos", "nuevos", "dejados", "alerta", "donde",
+                                                "subcategorias_dejadas", "calidad")}
+    return {
+        **{k: v for k, v in informe.items() if k not in ("categorias", "comparaciones", "tipos", "dejadas",
+                                                         "descubiertas", "alerta", "donde", "panel")},
+        "panel": {**(informe.get("panel") or {}), "clientes": s.clientes},
+        "categorias": cats,
+        "comparaciones": comparaciones,
+        "tipos": tipos,
+        "dejadas": _dejadas(informe.get("dejadas") or {"disponible": False}, "d", s, idx, nombre),
+        "descubiertas": _dejadas(informe.get("descubiertas") or {"disponible": False}, "e", s, idx, nombre),
+        "alerta": _no(NO_SE_PUEDE["alerta"]),
+        "donde": _no(NO_SE_PUEDE["donde"]),
+        "filtro": filtro,
+        "no_se_puede": no_se_puede,
+    }
+
+
+def categorias_del_grupo(cubo_blob: bytes, cod: dict) -> tuple[dict[str, list[int]], int, int]:
+    """Para «Por categoría» de la etapa 1 con filtro: clave de la categoría → las 13 cuentas del cubo (venta,
+    clientes y compras del mes, del anterior y del año anterior...), y la venta del grupo del mes y del año
+    anterior (de vip_cliente_mes)."""
+    meta, c = pf.leer_cubo(cubo_blob)
+    s = sumar_cubo(meta, c, cod)
+    return {meta["categorias"][k]: x for k, x in s.cat.items()}, s.v[0], s.v[2]

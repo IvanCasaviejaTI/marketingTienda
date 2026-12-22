@@ -3,6 +3,11 @@
   GET  /clientes-vip/tablero               — todo lo de la pantalla de una vez
   GET  /clientes-vip/gestion?mes=AAAA-MM   — el informe del mes para la gerencia (por defecto, el último)
   GET  /clientes-vip/gestion/grupo?clave=… — la lista de un grupo para accionar (CSV, con grupo de control)
+  GET  /clientes-vip/gestion/comparar?mes=&…&vs_… — comparar dos grupos del filtro general (etapa 3)
+  GET  /clientes-vip/gestion/perfil?mes=&… — cómo se reparten los VIP (o un grupo): sucursal, canal, quintil, tipo
+       El filtro general (etapa 3, 21/12/2026) va en /gestion, /gestion/explicacion, /gestion/grupo, /clientes,
+       /gestion/comparar y /gestion/perfil: sucursal, canal (salon | ecommerce), estado, quintil (1 a 5) y tipo.
+       400 si un valor no existe; 409, con el motivo, si todavía no hay perfil de ese mes.
   GET  /clientes-vip/gestion/explicacion?mes=AAAA-MM — la etapa 2 del mes (productos y subcategorías), ya
                                              armada, en gzip; o en qué está si todavía se arma
   GET  /clientes-vip/gestion/explicacion/estado — qué meses están listos y cómo terminó la última corrida
@@ -34,11 +39,15 @@ economista del Escuadrón Lechuza, que corre en la nube) entra con su propia
 cuenta con esos dos permisos. Los datos son confidenciales: ninguna ruta
 devuelve nada a quien no tiene el permiso, ni a las cuentas externas.
 """
+import gzip
+import hashlib
+import json
 import logging
 from datetime import datetime, time
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, delete, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -56,6 +65,7 @@ from app.models.clientes_vip import (
 from app.models.audit_log import AuditLog
 from app.models.user import User
 from app.services import clientes_vip as vip
+from app.services import clientes_vip_filtro as filtro_vip
 from app.services import clientes_vip_gestion as gestion_vip
 from app.services.vip_resumenes import lectura as lectura_vip
 from app.services.vip_resumenes import servicio as resumenes_vip
@@ -110,21 +120,96 @@ def _mes_pedido(mes: str | None):
         raise HTTPException(400, "Ese mes no es válido (va AAAA-MM)") from None
 
 
+def _filtro(request: Request, prefijo: str = "") -> filtro_vip.Filtro:
+    """El filtro general de los parámetros del pedido (etapa 3). 400 si un valor no existe."""
+    try:
+        return filtro_vip.leer_filtro(request.query_params, prefijo)
+    except filtro_vip.FiltroInvalido as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+def _sin_perfil(exc: filtro_vip.SinPerfil) -> HTTPException:
+    """409: todavía no hay perfil de ese mes (se está armando, espera su turno, falló…). Sin filtro, todo anda."""
+    return HTTPException(409, exc.mensaje)
+
+
 @router.get("/gestion")
-async def gestion(mes: str | None = Query(None, max_length=7), db: AsyncSession = Depends(get_db),
-                  _: User = Depends(require_permission(vip.PERMISO_VER))):
+async def gestion(request: Request, mes: str | None = Query(None, max_length=7), db: AsyncSession = Depends(get_db),
+                  usuario: User = Depends(require_permission(vip.PERMISO_VER))):
     """El informe del mes para la gerencia (Emilia y Carolina, 20/12/2026): ¿cómo
     nos fue?, ¿qué lo explica?, ¿qué podemos hacer? y la calidad de los datos.
     Sin `mes`, el último cargado. Ya armado, queda guardado hasta que cambian
     los datos (21/12/2026: armarlo tarda 1 a 2 segundos; traerlo guardado, una
-    consulta). Ver app/services/clientes_vip_gestion.py."""
+    consulta). Ver app/services/clientes_vip_gestion.py.
+
+    Con el filtro general (etapa 3), el de ese grupo: lo que no se puede filtrar
+    va en `no_se_puede`, con su motivo, y `filtro` dice sobre cuántos clientes se
+    calcula. Ver /clientes-vip/gestion/comparar y /gestion/perfil."""
+    filtro = _filtro(request)
     try:
-        cuerpo = await gestion_vip.informe(db, _mes_pedido(mes))
+        cuerpo = await gestion_vip.informe(db, _mes_pedido(mes), filtro, puede_tener(usuario, vip.PERMISO_CARGAR))
+    except filtro_vip.FiltroInvalido as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except filtro_vip.SinPerfil as exc:
+        raise _sin_perfil(exc) from exc
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
     if cuerpo is None:
         raise HTTPException(404, "Todavía no hay datos cargados")
+    if not filtro.vacio():
+        await _anotar_acceso(db, usuario, request, "clientes_vip.gestion.filtrar", filtro.clave()[:60],
+                             {"filtro": filtro.clave(), "mes": mes})
     return Response(cuerpo, media_type="application/json")
+
+
+@router.get("/gestion/comparar")
+async def comparar_grupos(request: Request, mes: str | None = Query(None, max_length=7),
+                          db: AsyncSession = Depends(get_db),
+                          usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """Comparar dos grupos lado a lado (Emilia: por ejemplo Ecommerce contra Salón): el grupo A con el filtro de
+    siempre y el B con `vs_` adelante (vs_canal=salon). Venta, clientes, frecuencia, ticket y riesgo de cada uno, con
+    su variación contra un año antes (los mismos clientes), y cuántos comparten. No se guarda (una consulta)."""
+    a, b = _filtro(request), _filtro(request, "vs_")
+    try:
+        datos = await filtro_vip.comparar(db, _mes_pedido(mes), a, b, puede_tener(usuario, vip.PERMISO_CARGAR))
+    except filtro_vip.FiltroInvalido as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except filtro_vip.SinPerfil as exc:
+        raise _sin_perfil(exc) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    await _anotar_acceso(db, usuario, request, "clientes_vip.gestion.comparar", datos["mes"],
+                         {"a": a.clave(), "b": b.clave()})
+    return datos
+
+
+@router.get("/gestion/perfil")
+async def perfil_de_los_vip(request: Request, mes: str | None = Query(None, max_length=7),
+                            db: AsyncSession = Depends(get_db),
+                            usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """El Perfil (no es mensual: la foto de un mes): cómo se reparten los VIP, o el grupo del filtro, por sucursal
+    principal, canal principal, quintil de gasto, tipo y estado, con sobre cuántos hay dato. Sexo y edad, «Acá va»
+    (los sube Fidelidad, tarjeta #14)."""
+    filtro = _filtro(request)
+    try:
+        elegido, ultimo, perfil, pos = await filtro_vip.grupo(db, _mes_pedido(mes), filtro,
+                                                              puede_tener(usuario, vip.PERMISO_CARGAR))
+    except filtro_vip.FiltroInvalido as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except filtro_vip.SinPerfil as exc:
+        raise _sin_perfil(exc) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    if not filtro.vacio():
+        await _anotar_acceso(db, usuario, request, "clientes_vip.gestion.perfil", filtro.clave()[:60],
+                             {"filtro": filtro.clave(), "mes": perfil.mes})
+    return {"mes": perfil.mes, "ultimo_mes": ultimo.strftime("%Y-%m"),
+            "filtro": filtro_vip.describir(filtro, perfil, len(pos), elegido, ultimo) if not filtro.vacio() else
+            {"clave": "", "texto": "Todos los clientes VIP", "clientes": len(perfil), "de": len(perfil),
+             "sobre": filtro_vip.sobre_cuantos(len(perfil), len(perfil), elegido, False), "mes_del_perfil": perfil.mes},
+            "sucursales": perfil.sucursales, "hay_canal": perfil.hay_canal,
+            "perfil": filtro_vip.perfil_del_grupo(perfil, pos),
+            "definiciones": gestion_vip.DEFINICIONES_DEL_FILTRO}
 
 
 @router.get("/gestion/grupo")
@@ -138,19 +223,29 @@ async def bajar_grupo(request: Request, clave: str = Query(..., min_length=3, ma
     análisis de Valentina) y una huella de la lista: así después se puede
     saber si un cliente estaba en una lista que se llevó a Salesforce, sin
     guardar otra copia de los números de cliente."""
+    filtro = _filtro(request)
     try:
-        nombre, ids, usado = await gestion_vip.ids_del_grupo(db, clave, _mes_pedido(mes))
+        nombre, ids, usado = await gestion_vip.ids_del_grupo(db, clave, _mes_pedido(mes), filtro)
+    except filtro_vip.FiltroInvalido as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except filtro_vip.SinPerfil as exc:
+        raise _sin_perfil(exc) from exc
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
+    # Con el filtro (etapa 3), queda anotado con qué filtro y de qué mes es el grupo (sin copiar los números) y, si
+    # no es la del grupo, la clave del sorteo del control.
+    control = usado.pop("control", None) or clave
     await _anotar_acceso(db, usuario, request, "clientes_vip.grupo.bajar", clave,
-                         {"clientes": len(ids), **usado, "huella": gestion_vip.huella(ids)})
-    return StreamingResponse(gestion_vip.csv_del_grupo(nombre, clave, ids), media_type="text/csv; charset=utf-8",
+                         {"clientes": len(ids), **usado, **({"control": control} if control != clave else {}),
+                          "huella": gestion_vip.huella(ids)})
+    return StreamingResponse(gestion_vip.csv_del_grupo(nombre, control, ids), media_type="text/csv; charset=utf-8",
                              headers={"Content-Disposition": f'attachment; filename="{gestion_vip.nombre_de_archivo(nombre)}"',
                                       "Cache-Control": "no-store"})
 
 
 @router.get("/clientes")
 async def clientes(
+    request: Request,
     segmento: str | None = None,
     q: str | None = Query(None, max_length=40),
     orden: str = "riesgo",
@@ -158,14 +253,39 @@ async def clientes(
     pagina: int = Query(1, ge=1, le=10_000),
     por_pagina: int = Query(50, ge=10, le=200),
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_permission(vip.PERMISO_VER)),
+    usuario: User = Depends(require_permission(vip.PERMISO_VER)),
 ):
     """La lista de clientes. Con `mes` (AAAA-MM), solo los que compraron ese
-    mes y lo que compraron (Ivan, 15/12/2026: «ver los datos de enero nomás»)."""
+    mes y lo que compraron (Ivan, 15/12/2026: «ver los datos de enero nomás»).
+
+    Etapa 3: cada fila trae su perfil del mes (o del último): quintil de gasto,
+    canal principal, tipo y sucursal principal (Carolina). Con el filtro general,
+    solo los del grupo (como estaban en ese mes), y `filtro` dice sobre cuántos."""
     if segmento and segmento not in vip.SEGMENTOS:
         raise HTTPException(400, "Ese segmento no existe")
-    return await vip.lista_de_clientes(db, segmento=segmento, texto=q, orden=orden, mes=_mes_pedido(mes),
-                                       pagina=pagina, por_pagina=por_pagina)
+    filtro = _filtro(request)
+    elegido = _mes_pedido(mes)
+    ids = None
+    info = None
+    if not filtro.vacio():
+        try:
+            mes_g, ultimo, perfil, pos = await filtro_vip.grupo(db, elegido, filtro,
+                                                                puede_tener(usuario, vip.PERMISO_CARGAR))
+        except filtro_vip.FiltroInvalido as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except filtro_vip.SinPerfil as exc:
+            raise _sin_perfil(exc) from exc
+        except ValueError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        ids = [perfil.ids[i] for i in pos]
+        info = filtro_vip.describir(filtro, perfil, len(ids), mes_g, ultimo)
+    else:
+        perfil = None
+    datos = await vip.lista_de_clientes(db, segmento=segmento, texto=q, orden=orden, mes=elegido,
+                                        pagina=pagina, por_pagina=por_pagina, ids=ids, perfil=perfil,
+                                        traer_perfil=True)
+    datos["filtro"] = info
+    return datos
 
 
 @router.get("/periodo")
@@ -196,8 +316,12 @@ async def cliente(id_cliente: int, request: Request, db: AsyncSession = Depends(
     if not c and not meses:
         raise HTTPException(404, "Ese cliente no está en los datos cargados")
     suya = await db.get(VipClienteValentina, id_cliente)
+    # Etapa 3 (Carolina): el quintil de gasto, el canal principal (con la parte online), el tipo y la sucursal
+    # principal, del perfil del último mes (como los calculó el trabajo).
+    _ultimo, _mes, _cargado, perfil = await filtro_vip.del_mes(db)
     return {
         "cliente": _fila_cliente(c) if c else None,
+        "perfil": perfil.de(id_cliente) if perfil is not None else None,
         "valentina": _fila_valentina(suya) if suya else None,
         "meses": [
             {"mes": m.mes.strftime("%Y-%m"), "venta": m.venta, "margen": m.margen, "unidades": m.unidades,
@@ -650,6 +774,9 @@ async def explicacion(request: Request, mes: str = Query(..., max_length=7), db:
     alerta temprana, el tipo de cliente y las categorías dejadas y descubiertas. Ya armado y en gzip: se manda
     tal cual (Content-Encoding: gzip), con ETag. Si el mes todavía no está armado, dice en qué está."""
     elegido = _mes_pedido(mes)
+    filtro = _filtro(request)
+    if not filtro.vacio():
+        return await _explicacion_filtrada(request, mes, elegido, filtro, db, usuario)
     fila = (await db.execute(text(_EXPLICACION), {"mes": elegido, "clave": f"informe:{mes}"})).one()
     cargado, datos, huella, version, corrida = fila
     if not cargado:
@@ -662,6 +789,11 @@ async def explicacion(request: Request, mes: str = Query(..., max_length=7), db:
             return Response(status_code=304, headers=cabeceras)
         await _anotar_acceso(db, usuario, request, "clientes_vip.explicacion.ver", mes)
         return Response(bytes(datos), media_type="application/json", headers={**cabeceras, "Content-Encoding": "gzip"})
+    return await _todavia_no(db, mes, elegido, usuario)
+
+
+async def _todavia_no(db: AsyncSession, mes: str, elegido, usuario: User) -> dict:
+    """En qué está la explicación de un mes que todavía no está armada (o su cubo, con filtro)."""
     est = await resumenes_vip.estado(db)
     if mes in est["sin_detalle"]:
         cual = "sin_detalle"
@@ -674,6 +806,47 @@ async def explicacion(request: Request, mes: str = Query(..., max_length=7), db:
     return {"estado": cual, "mensaje": _MENSAJES[cual].format(mes=nombre, Mes=nombre.capitalize(),
                                                               n=est["meses_con_informe"], rearmar=rearmar),
             "corrida": est["corrida"]}
+
+
+# Con el filtro general (etapa 3): el informe del mes y su cubo, en una consulta.
+_EXPLICACION_FILTRADA = """
+SELECT EXISTS (SELECT 1 FROM vip_cliente_mes WHERE mes = :mes), r.datos, r.huella, r.version, r.corrida_id, c.datos
+FROM (SELECT 1) x LEFT JOIN vip_resumen r ON r.clave = :clave LEFT JOIN vip_resumen c ON c.clave = :cubo
+"""
+
+
+async def _explicacion_filtrada(request: Request, mes: str, elegido, filtro: filtro_vip.Filtro, db: AsyncSession,
+                                usuario: User):
+    """La explicación de un grupo del filtro general: se arma con lo guardado (el informe y el cubo del mes),
+    sumando las celdas que cumplen, en milisegundos. Lo que no se puede filtrar va con disponible: false y el motivo.
+    Con la sucursal y otro corte juntos, no se puede (lo dice: sacá uno). ETag con la huella y el filtro."""
+    fila = (await db.execute(text(_EXPLICACION_FILTRADA), {"mes": elegido, "clave": f"informe:{mes}",
+                                                           "cubo": f"cubo:{mes}"})).one()
+    cargado, datos, huella, version, corrida, cubo = fila
+    if not cargado:
+        raise HTTPException(404, "No hay datos de ese mes")
+    if datos is None or cubo is None:
+        return await _todavia_no(db, mes, elegido, usuario)
+    if filtro.sucursal_y_otro():
+        return {"estado": "no_se_puede", "mensaje": filtro_vip.SUCURSAL_Y_OTRO, "corrida": None}
+    marca = hashlib.sha256(f"{filtro.clave()}|{gestion_vip.HUELLA_DEL_CODIGO}".encode()).hexdigest()[:12]
+    etag = f'"{huella}-{version}-{corrida or 0}-{marca}"'
+    cabeceras = {"ETag": etag, "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=cabeceras)
+    meta, columnas = lectura_vip.pf.leer_cubo(bytes(cubo))
+    try:
+        cod = filtro_vip.codigos(filtro, meta["sucursales"], meta.get("hay_canal", True))
+    except filtro_vip.FiltroInvalido as exc:
+        raise HTTPException(400, str(exc)) from exc
+    informe = json.loads(gzip.decompress(bytes(datos)))
+    salida = lectura_vip.explicacion_filtrada(informe, (meta, columnas), cod, {})
+    n, total = salida["panel"]["clientes"], (informe.get("panel") or {}).get("clientes") or 0
+    salida["filtro"] = {"clave": filtro.clave(), "parametros": filtro.parametros(),
+                        "texto": filtro_vip.texto(filtro, meta["sucursales"]), "mes_del_perfil": mes,
+                        "clientes": n, "de": total, "sobre": filtro_vip.sobre_cuantos(n, total, elegido)}
+    await _anotar_acceso(db, usuario, request, "clientes_vip.explicacion.ver", mes, {"filtro": filtro.clave()})
+    return JSONResponse(jsonable_encoder(salida), headers=cabeceras)
 
 
 @router.get("/gestion/explicacion/estado")

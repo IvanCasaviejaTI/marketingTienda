@@ -21,6 +21,7 @@ import logging
 from datetime import date, datetime, timezone
 
 from sqlalchemy import select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import aparte, memoria
@@ -164,10 +165,11 @@ async def pedir(corrida_id: int, forzar: bool = False) -> str:
         await _anotar(corrida_id, codigo=0, segundos=float(r["segundos"]),
                       **({"pico_mb": float(pico)} if pico is not None else {}))
         if estado == "lista":
-            # Cada corrida reescribe los cortes, el catálogo y los informes que rearmó: se devuelve ese lugar.
+            # Cada corrida reescribe los cortes, el catálogo, los informes y los perfiles que rearmó: se devuelve ese lugar.
             from app.services.espacio import compactar_en_segundo_plano  # noqa: PLC0415
 
-            tarea = asyncio.get_running_loop().create_task(compactar_en_segundo_plano(["vip_resumen"]))
+            tarea = asyncio.get_running_loop().create_task(compactar_en_segundo_plano(["vip_resumen",
+                                                                                       "vip_cliente_perfil"]))
             _tareas.add(tarea)
             tarea.add_done_callback(_tareas.discard)
         return estado
@@ -258,8 +260,10 @@ async def _revisar_una_vez(motivo: str, forzar: bool, corrida_id: int | None, do
         async with _sesion() as db:
             plan = await leer_plan(db, forzar)
             if plan.get("borrar") and (plan["vacio"] or not plan["objetivo"]):
-                await db.execute(text("DELETE FROM vip_resumen WHERE bloque = 'informe' AND mes = ANY(:meses)"),
-                                 {"meses": [date(a // 12, a % 12 + 1, 1) for a in plan["borrar"]]})
+                meses_viejos = {"meses": [date(a // 12, a % 12 + 1, 1) for a in plan["borrar"]]}
+                await db.execute(text("DELETE FROM vip_resumen WHERE bloque IN ('informe', 'cubo') AND mes = ANY(:meses)"),
+                                 meses_viejos)
+                await _borrar_perfiles(db, meses_viejos)
                 await db.commit()
             if plan["vacio"] or not plan["objetivo"]:
                 if corrida_id is not None:
@@ -293,6 +297,34 @@ async def _revisar_una_vez(motivo: str, forzar: bool, corrida_id: int | None, do
             intento = 2
             continue
         return r
+
+
+async def _borrar_perfiles(db: AsyncSession, params: dict) -> None:
+    """Los perfiles de la etapa 3 de esos meses (la tabla es de la 0123: mientras la migración corre, no está)."""
+    try:
+        async with db.begin_nested():
+            await db.execute(text("DELETE FROM vip_cliente_perfil WHERE mes = ANY(:meses)"), params)
+    except SQLAlchemyError as exc:
+        logger.warning("vip_resumenes: no se pudieron borrar los perfiles viejos (%s)", type(exc).__name__)
+
+
+_HAY_PERFILES = {"vista": False}
+
+
+async def perfiles_guardados(db: AsyncSession) -> dict[str, str]:
+    """Los meses con el perfil de cada cliente (etapa 3) → su huella. Vacío si la tabla todavía no está (la 0123
+    corriendo con el servidor ya atendiendo): en un punto de guardado solo hasta verla una vez."""
+    sql = text("SELECT mes, huella FROM vip_cliente_perfil")
+    if _HAY_PERFILES["vista"]:
+        filas = (await db.execute(sql)).all()
+    else:
+        try:
+            async with db.begin_nested():
+                filas = (await db.execute(sql)).all()
+        except SQLAlchemyError:
+            return {}
+        _HAY_PERFILES["vista"] = True
+    return {m.strftime("%Y-%m"): h for m, h in filas}
 
 
 async def despues_de_una_carga(motivo: str) -> None:
@@ -412,7 +444,10 @@ async def estado(db: AsyncSession) -> dict:
     elif est == "fallo":
         aviso = ("No se pudieron armar los productos y las subcategorías. Ya quedó anotado: se vuelven a armar con la "
                  "próxima carga o con «Rearmar los bloques», que puede apretar quien carga los archivos.")
-    return {"estado": est, "version": reglas.VERSION,
+    # Los meses con el perfil de cada cliente al día (el filtro general de la etapa 3 los necesita).
+    perfiles = await perfiles_guardados(db)
+    con_perfil = [pl.mes_txt(m) for m in plan.get("meses", []) if perfiles.get(pl.mes_txt(m)) == huellas.get(m)]
+    return {"estado": est, "version": reglas.VERSION, "con_perfil": con_perfil,
             "listos": [pl.mes_txt(m) for m in listos], "desactualizados": [pl.mes_txt(m) for m in desactualizados],
             "pendientes": [pl.mes_txt(m) for m in pendientes],
             "sin_detalle": [pl.mes_txt(m) for m in plan.get("sin_detalle", [])],

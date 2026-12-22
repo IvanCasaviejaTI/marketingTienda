@@ -188,3 +188,14 @@ def clave(texto) -> str:
         texto = texto.decode("utf-8", "replace")
     t = unicodedata.normalize("NFKD", str(texto or "").replace("=", "-"))
     return " ".join("".join(c for c in t if not unicodedata.combining(c)).upper().split())
+
+
+def clave_de_nombre(valor) -> str:
+    """El nombre de una sucursal o categoría para comparar entre meses: sin tildes, sin mayúsculas y sin espacios de
+    más («Atlántico», «ATLANTICO» y «Atlantico » son la misma). Nada más: no se inventan equivalencias («Punta del
+    Este Shopping» y «Punta Shopping» siguen siendo dos). Un nombre que no tiene letras ni números se queda como
+    vino, así dos distintos no se juntan. La usan la etapa 1 (clientes_vip_gestion, que la vuelve a exportar) y el
+    perfil de cada cliente de la etapa 3 (la sucursal principal). Pura."""
+    texto = str(valor if valor is not None else "")
+    simple = " ".join(unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().casefold().split())
+    return simple if any(ch.isalnum() for ch in simple) else texto

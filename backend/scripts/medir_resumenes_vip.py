@@ -17,6 +17,10 @@ Qué hace:
 Verde si el pico es de 140 MB o menos en los tres primeros, 170 MB o menos en fin de 2027 y la CPU de 30 s o
 menos. Antes (prototipo, 20/12/2026): 105 MB de pico y de 13 a 17 s de CPU en la primera vuelta.
 
+Etapa 3 (21/12/2026): vip_cliente_mes lleva también la venta online y la sucursal de cada cliente (inventadas, de
+su número y del mes: unos 25 nombres, uno escrito de dos formas), así el perfil y el cubo del filtro general salen
+del tamaño real; y al final dice cuánto pesan los cubos (vip_resumen, «cubo:») y los perfiles (vip_cliente_perfil).
+
 Se niega a correr si la base no es TEST_DATABASE_URL o si es la de backend/.env (la de producción).
 """
 from __future__ import annotations
@@ -58,7 +62,7 @@ CATEGORIAS = [
 SUBS_POR_CATEGORIA = 20
 TABLAS = ("cliente_mes_categoria", "cliente_subcategoria", "producto_mes", "productos")
 VIP = ("vip_resumen", "vip_resumen_corridas", "vip_detalle", "vip_cliente_mes", "vip_mes_dimension", "vip_clientes",
-       "vip_informes", "vip_cargas")
+       "vip_informes", "vip_cargas", "vip_cliente_perfil")
 VERDE = {"primera vuelta": 140, "carga mensual": 140, "al día": 140, "fin de 2027": 170}
 CPU_MAX = 30
 
@@ -269,6 +273,21 @@ async def _llenar(conn, d: dict) -> None:
     await _cliente_mes(conn, {c: d[c]["cliente_mes_categoria"] for c in (3, 4, 5)})
 
 
+def _sucursal(cliente: int, mes: str) -> str | None:
+    """La sucursal donde más compró (inventada): unas 25, una escrita de dos formas según el año, y algunos sin."""
+    k = cliente % 29
+    if k == 28:
+        return None
+    if k == 4:
+        return "ATLANTICO" if mes < "2026-01" else "Atlántico"
+    return f"SUCURSAL {k:02d}" if (cliente // 29 + int(mes[5:])) % 11 else f"SUCURSAL {(k + 1) % 25:02d}"
+
+
+def _online(cliente: int, venta: int) -> int:
+    """La venta online (inventada): uno de cada seis compra casi todo online; otros, una parte."""
+    return int(venta * (0.8 if cliente % 6 == 0 else 0.3 if cliente % 6 == 1 else 0.02))
+
+
 async def _cliente_mes(conn, por_carga: dict[int, list[bytes]], cambio: tuple[str, str] | None = None) -> None:
     """vip_cliente_mes y vip_mes_dimension: las sumas por cliente y mes, y por mes y categoría, del detalle."""
     venta: dict[tuple[int, str], list[int]] = {}
@@ -286,7 +305,7 @@ async def _cliente_mes(conn, por_carga: dict[int, list[bytes]], cambio: tuple[st
                 x[0] += int(v)
                 x[1] += int(tk)
                 dim[(mes, cat)] = dim.get((mes, cat), 0) + int(v)
-    filas = [(i, _fecha(m), v, v // 4, 1, t, min(28, max(1, t // 2)), 0, 0, 0, None, None, c)
+    filas = [(i, _fecha(m), v, v // 4, 1, t, min(28, max(1, t // 2)), _online(i, v), 0, 0, _sucursal(i, m), None, c)
              for (i, m), (v, t, c) in venta.items()]
     await conn.copy_records_to_table("vip_cliente_mes", records=filas, columns=[
         "id_cliente", "mes", "venta", "margen", "unidades", "tickets", "dias", "venta_ecommerce", "venta_smart",
@@ -358,7 +377,8 @@ async def _correr(url: str, forzar: bool) -> dict:
     res = r["resultado"] or {}
     return {"ok": r["ok"], "codigo": r["codigo"], "pico_mb": round(v.pico, 1), "pico_propio_mb": res.get("pico_mb"),
             "cpu_s": res.get("cpu_s"), "segundos": r["segundos"], "resultado": res.get("resultado"),
-            "meses": len(res.get("meses") or []), "bytes": res.get("bytes"), "fases": res.get("fases")}
+            "meses": len(res.get("meses") or []), "bytes": res.get("bytes"), "bytes_cubos": res.get("bytes_cubos"),
+            "bytes_perfiles": res.get("bytes_perfiles"), "fases": res.get("fases")}
 
 
 async def main(args) -> int:
@@ -385,6 +405,10 @@ async def main(args) -> int:
             print("4/4 fin de 2027 (35 meses, rearmando todo)…", flush=True)
             resultados["fin de 2027"] = await _correr(url, True)
         tam = await conn.fetchval("SELECT pg_total_relation_size('vip_resumen')")
+        cubos = await conn.fetchval("SELECT coalesce(sum(length(datos)), 0) FROM vip_resumen WHERE bloque = 'cubo'")
+        perfiles = await conn.fetchval("SELECT coalesce(sum(length(datos)), 0) FROM vip_cliente_perfil")
+        n_perfiles = await conn.fetchval("SELECT count(*) FROM vip_cliente_perfil")
+        tam_perfiles = await conn.fetchval("SELECT pg_total_relation_size('vip_cliente_perfil')")
     finally:
         if not args.dejar:
             await conn.execute("TRUNCATE " + ", ".join(VIP) + " RESTART IDENTITY CASCADE")
@@ -397,9 +421,13 @@ async def main(args) -> int:
         print(f"{nombre:16} {r['pico_mb']:8.1f}  ({VERDE[nombre]})  {r['cpu_s'] or 0:5.1f}  {r['segundos']:7}  "
               f"{r['meses']:5}  {r['resultado']}  {'VERDE' if ok else 'ROJO'}")
     print(f"\nvip_resumen: {tam / 2**20:.1f} MB (antes de compactar). Prototipo: 105 MB y 13 a 17 s de CPU.")
+    print(f"etapa 3: cubos {cubos / 2**20:.2f} MB (en vip_resumen), perfiles {perfiles / 2**20:.2f} MB en {n_perfiles} "
+          f"meses (vip_cliente_perfil: {tam_perfiles / 2**20:.2f} MB con la tabla)")
     print("RESULTADO:", "VERDE" if verde else "ROJO")
     if args.salida:
-        Path(args.salida).write_text(json.dumps({"resultados": resultados, "vip_resumen_bytes": tam, "verde": verde},
+        Path(args.salida).write_text(json.dumps({"resultados": resultados, "vip_resumen_bytes": tam, "verde": verde,
+                                                 "cubos_bytes": cubos, "perfiles_bytes": perfiles,
+                                                 "perfiles_tabla_bytes": tam_perfiles, "meses_con_perfil": n_perfiles},
                                                 ensure_ascii=False, indent=1), encoding="utf-8")
     return 0 if verde else 1
 

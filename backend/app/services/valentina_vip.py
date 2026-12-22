@@ -10,6 +10,11 @@ pone, el mes también (pedido #7 de la pizarra, 15/12/2026).
 
 Es confidencial: solo con `clientes_vip.view` (la ruta), cada ficha que mira queda anotada como
 las de la pantalla y nada sale de acá (ni mails ni nombres de otros lados).
+
+Etapa 3 (21/12/2026): el filtro que deja tiene también las dimensiones del filtro general (sucursal
+principal, canal, estado, quintil de gasto y tipo) y la pantalla lo pone en todo el tablero. Y
+contesta cómo viene un grupo («¿cómo vienen los de Ecommerce del quintil más alto?») con
+`como_viene_un_grupo`: solo totales y porcentajes, nunca un cliente; con menos de 10, sin montos.
 """
 from __future__ import annotations
 
@@ -24,6 +29,7 @@ from app.core.config import settings
 from app.models.clientes_vip import VipCliente, VipClienteMes, VipClienteValentina
 from app.services import agentes, escuadron
 from app.services import clientes_vip as vip
+from app.services import clientes_vip_filtro as filtro_vip
 from app.services.ai_usage_service import log_ai_usage
 from app.services.tino_personas import REGLA_DE_SOPORTE
 
@@ -53,16 +59,51 @@ def mes_valido(texto, meses: list[str] | None = None) -> str | None:
     return texto if meses is None or texto in meses else None
 
 
+def _de_la_lista(valor, valores: dict) -> str | None:
+    """El valor corto de una lista cerrada (en_riesgo, ecommerce, frescos), o None si no está."""
+    if valor is None or str(valor).strip() == "":
+        return None
+    corto = filtro_vip._slug(str(valor))
+    return corto if corto in valores else None
+
+
+def _quintil(valor) -> int | None:
+    texto = str(valor if valor is not None else "").strip().upper().removeprefix("Q")
+    return int(texto) if texto.isdigit() and int(texto) in filtro_vip.QUINTILES else None
+
+
 def filtro_valido(entrada: dict, meses: list[str] | None = None) -> dict:
-    """Lo que Valentina pide poner en la lista, limpio: un segmento que existe, una búsqueda corta, un
-    orden de los que hay y un mes cargado (o ninguno: todos los meses). Pura."""
-    segmento = entrada.get("segmento") or None
-    if segmento not in vip.SEGMENTOS:
-        segmento = None
+    """Lo que Valentina pide poner en la pantalla, limpio: una búsqueda corta, un orden de los que hay, un mes
+    cargado (o ninguno: todos los meses) y el filtro general (etapa 3) con valores de las listas cerradas: sucursal
+    principal, canal (salon o ecommerce), estado, quintil (1 a 5: 5 es el 20% que más gasta) y tipo. Lo que no existe
+    queda afuera. `segmento` es el estado (lo de antes: así la pantalla de antes lo sigue poniendo). Pura."""
+    estado = _de_la_lista(entrada.get("estado") or entrada.get("segmento"), filtro_vip.ESTADOS)
     buscar = " ".join(str(entrada.get("buscar") or "").split())[:40]
     orden = entrada.get("orden") if entrada.get("orden") in ORDENES else "riesgo"
-    return {"segmento": segmento, "buscar": buscar, "orden": orden, "mes": mes_valido(entrada.get("mes"), meses)}
+    sucursal = " ".join(str(entrada.get("sucursal") or "").split())[:filtro_vip.MAX_SUCURSAL] or None
+    return {"segmento": filtro_vip.ESTADOS[estado] if estado else None, "buscar": buscar, "orden": orden,
+            "mes": mes_valido(entrada.get("mes"), meses), "sucursal": sucursal,
+            "canal": _de_la_lista(entrada.get("canal"), filtro_vip.CANALES), "estado": estado,
+            "quintil": _quintil(entrada.get("quintil")), "tipo": _de_la_lista(entrada.get("tipo"), filtro_vip.TIPOS)}
 
+
+def filtro_general(pedido: dict) -> filtro_vip.Filtro:
+    """El filtro general de lo que pidió Valentina (ya limpio con filtro_valido)."""
+    return filtro_vip.leer_filtro({d: pedido.get(d) for d in filtro_vip.DIMENSIONES if pedido.get(d) is not None})
+
+
+# El filtro general (etapa 3), igual en las tres herramientas que filtran.
+_DIMENSIONES = {
+    "sucursal": {"type": "string", "description": "Sucursal principal (la de más venta en 12 meses), como se llama"},
+    "canal": {"type": "string", "enum": list(filtro_vip.CANALES),
+              "description": "Canal principal: ecommerce (más de la mitad online) o salon"},
+    "estado": {"type": "string", "enum": list(vip.SEGMENTOS),
+               "description": "El estado del cliente en el mes (Creciendo, Estable, Nuevo, Bajando, En riesgo, Perdido)"},
+    "quintil": {"type": "integer", "minimum": 1, "maximum": 5,
+                "description": "Quintil de gasto de 12 meses: 5 es el 20% que más gasta («el quintil más alto»), 1 el "
+                               "que menos"},
+    "tipo": {"type": "string", "enum": list(filtro_vip.TIPOS.values()), "description": "Tipo de cliente por lo que compra"},
+}
 
 HERRAMIENTAS = [
     {
@@ -75,7 +116,7 @@ HERRAMIENTAS = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "segmento": {"type": "string", "enum": vip.SEGMENTOS},
+                **_DIMENSIONES,
                 "texto": {"type": "string", "description": "Sucursal, categoría o número de cliente"},
                 "orden": {"type": "string", "enum": list(ORDENES),
                           "description": "Con mes, «venta» es lo que compraron ese mes"},
@@ -96,16 +137,17 @@ HERRAMIENTAS = [
     {
         "name": "mostrar_en_la_lista",
         "description": (
-            "Pone ese filtro en la lista de clientes de la pantalla, para que la persona los vea (y los baje si "
-            "quiere). Usala cuando te pidan ver, mostrar, filtrar u ordenar clientes. Solo lo que existe: un "
-            "segmento, una búsqueda por sucursal, categoría o número, un orden y un mes. El mes también cambia los "
-            "números de arriba de la pantalla (los indicadores y lo de cada categoría y sucursal) a los de ese mes. "
-            "Sin mes, la pantalla vuelve a mostrar todos los meses."
+            "Pone ese filtro en la pantalla, para que la persona los vea (y los baje si quiere). Usala cuando te "
+            "pidan ver, mostrar, filtrar u ordenar clientes. Solo lo que existe: el filtro general (sucursal "
+            "principal, canal, estado, quintil de gasto y tipo: filtra todo el tablero a la vez, la lista, los "
+            "números y los gráficos), una búsqueda por sucursal, categoría o número, un orden y un mes. El mes "
+            "también cambia los números de arriba de la pantalla a los de ese mes. Sin mes, la pantalla vuelve a "
+            "mostrar todos los meses."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "segmento": {"type": "string", "enum": vip.SEGMENTOS},
+                **_DIMENSIONES,
                 "buscar": {"type": "string", "description": "Sucursal, categoría o número de cliente"},
                 "orden": {"type": "string", "enum": list(ORDENES),
                           "description": "riesgo (por defecto), venta (12 meses; con mes, lo de ese mes), esperada, "
@@ -113,6 +155,17 @@ HERRAMIENTAS = [
                 "mes": _MES,
             },
         },
+    },
+    {
+        "name": "como_viene_un_grupo",
+        "description": (
+            "Cómo viene un grupo de clientes VIP («los de Ecommerce del quintil más alto», «los En riesgo de "
+            "Carrasco»): venta, clientes que compraron, frecuencia, ticket y riesgo contra los mismos clientes un año "
+            "antes, cómo se reparte (sucursal, canal, quintil, tipo) y las predicciones del grupo. Devuelve solo "
+            "totales y porcentajes (nunca un cliente); con menos de 10 clientes, sin montos. También pone ese grupo "
+            "en la pantalla."
+        ),
+        "input_schema": {"type": "object", "properties": {**_DIMENSIONES, "mes": _MES}},
     },
 ]
 
@@ -128,7 +181,11 @@ def sistema(tablero: dict, notas: list[dict]) -> str:
         "confidencial: quien te escribe tiene acceso, pero no saques nada de esta pantalla (ni mails ni nombres "
         "de otros lados). Para datos puntuales usá las herramientas: nunca inventes un número. Decí cuánta "
         "confianza tiene lo que afirmás. Si te piden ver o filtrar clientes, usá mostrar_en_la_lista y contá "
-        "qué dejaste a la vista. Contestá corto, en castellano rioplatense.",
+        "qué dejaste a la vista. Si te preguntan cómo viene un grupo (por canal, quintil de gasto, estado, "
+        "sucursal principal o tipo), usá como_viene_un_grupo: de un grupo contestás con totales y porcentajes, sin "
+        "nombrar ni dar el número de ningún cliente ni datos de uno solo; si el grupo es chico (menos de 10), sin "
+        "montos. «El quintil más alto» es el 5 (el 20% que más gasta). Sexo y edad todavía no están: los sube "
+        "Fidelidad. Contestá corto, en castellano rioplatense.",
         agentes.TONO,
         REGLA_DE_SOPORTE,
     ]
@@ -167,11 +224,19 @@ async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, st
             return json.dumps({"error": f"Ese mes no está cargado. Hay de {meses[0]} a {meses[-1]}."
                                if meses else "Ese mes no está cargado."}, ensure_ascii=False)
         limite = max(1, min(int(entrada.get("limite") or 10), MAX_FILAS))
-        lista = await vip.lista_de_clientes(db, segmento=pedido["segmento"], texto=pedido["buscar"],
-                                            orden=pedido["orden"],
-                                            mes=vip.mes_de(pedido["mes"]) if pedido["mes"] else None,
-                                            por_pagina=limite)
-        return json.dumps({"total": lista["total"], "mes": pedido["mes"], "clientes": lista["filas"]},
+        mes = vip.mes_de(pedido["mes"]) if pedido["mes"] else None
+        ids, perfil, sobre = None, None, None
+        general = filtro_general(pedido)
+        if not general.vacio():
+            try:
+                mes_g, _ultimo, perfil, pos = await filtro_vip.grupo(db, mes, general)
+            except (filtro_vip.FiltroInvalido, filtro_vip.SinPerfil, ValueError) as exc:
+                return json.dumps({"error": getattr(exc, "mensaje", None) or str(exc)}, ensure_ascii=False)
+            ids = [perfil.ids[i] for i in pos]
+            sobre = filtro_vip.sobre_cuantos(len(ids), len(perfil), mes_g)
+        lista = await vip.lista_de_clientes(db, texto=pedido["buscar"], orden=pedido["orden"], mes=mes,
+                                            por_pagina=limite, ids=ids, perfil=perfil, traer_perfil=True)
+        return json.dumps({"total": lista["total"], "mes": pedido["mes"], "sobre": sobre, "clientes": lista["filas"]},
                           ensure_ascii=False, default=str)
     if nombre == "ficha_cliente":
         id_cliente = int(entrada.get("id_cliente") or 0)
@@ -191,9 +256,36 @@ async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, st
                             if suya else None),
             "ultimos_meses": [{"mes": m.mes.strftime("%Y-%m"), "venta": m.venta, "tickets": m.tickets} for m in meses],
         }, ensure_ascii=False, default=str)
+    if nombre == "como_viene_un_grupo":
+        pedido = filtro_valido(entrada, meses)
+        if entrada.get("mes") and not pedido["mes"]:
+            return json.dumps({"error": f"Ese mes no está cargado. Hay de {meses[0]} a {meses[-1]}."
+                               if meses else "Ese mes no está cargado."}, ensure_ascii=False)
+        general = filtro_general(pedido)
+        try:
+            datos = await filtro_vip.como_viene(db, vip.mes_de(pedido["mes"]) if pedido["mes"] else None, general)
+        except (filtro_vip.FiltroInvalido, filtro_vip.SinPerfil, ValueError) as exc:
+            return json.dumps({"error": getattr(exc, "mensaje", None) or str(exc)}, ensure_ascii=False)
+        await anotar("clientes_vip.valentina.grupo", general.clave()[:60] or "todos")
+        filtro.clear()
+        filtro.update({**pedido, "buscar": "", "orden": pedido["orden"]})
+        return json.dumps(datos, ensure_ascii=False, default=str)
     if nombre == "mostrar_en_la_lista":
         filtro.clear()
         filtro.update(filtro_valido(entrada, meses))
+        general = filtro_general(filtro)
+        if not general.vacio():
+            try:
+                _mes, _ultimo, perfil, pos = await filtro_vip.grupo(
+                    db, vip.mes_de(filtro["mes"]) if filtro["mes"] else None, general)
+            except (filtro_vip.FiltroInvalido, filtro_vip.SinPerfil, ValueError) as exc:
+                for d in filtro_vip.DIMENSIONES:
+                    filtro[d] = None
+                filtro["segmento"] = None
+                return (f"No pude poner el filtro general ({getattr(exc, 'mensaje', None) or exc}): dejé la lista sin "
+                        "ese filtro.")
+            texto = filtro_vip.sobre_cuantos(len(pos), len(perfil), None)
+            return f"Listo: la pantalla ya muestra {filtro_vip.texto(general, perfil.sucursales)} ({texto})."
         if entrada.get("mes") and not filtro["mes"]:
             return (f"Ese mes no está cargado (hay de {meses[0]} a {meses[-1]}): dejé la lista con todos los meses."
                     if meses else "Ese mes no está cargado: dejé la lista con todos los meses.")

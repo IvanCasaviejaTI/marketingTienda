@@ -225,6 +225,29 @@ def mes_abs(t: str) -> int:
     return int(t[:4]) * 12 + int(t[5:7]) - 1
 
 
+def sucursal_inventada(cli: int, mes: str) -> str | None:
+    """La sucursal donde más compró cada cliente en el mes (inventada, para el perfil de la etapa 3). Trampas: la
+    misma escrita distinto según el año («ATLANTICO» y «Atlántico»), clientes sin sucursal y uno que un mes compra
+    en otra."""
+    if cli % 5 == 2:
+        return None
+    if cli % 3 == 0:
+        return "Carrasco" if mes[5:] != "06" else "Punta Carretas"
+    if cli % 3 == 1:
+        return "ATLANTICO" if mes < "2026-01" else "Atlántico"
+    return "Punta Carretas"
+
+
+def ecommerce_inventado(cli: int, venta: int) -> int:
+    """La venta online de cada cliente en el mes (inventada): uno de cada cuatro compra casi todo online, otro,
+    exactamente la mitad (no pasa la mitad: es de Salón) y el resto, un poco."""
+    if cli % 4 == 0:
+        return int(venta * 0.8)
+    if cli == 1001:
+        return venta // 2 if venta % 2 == 0 else (venta - 1) // 2
+    return int(venta * 0.1)
+
+
 class FuenteEnMemoria:
     """Lo que el trabajo lee de la base, en memoria: vip_cargas, vip_detalle, vip_cliente_mes y vip_mes_dimension."""
 
@@ -273,9 +296,15 @@ class FuenteEnMemoria:
         return None if x is None else x[4]
 
     async def cliente_mes(self, mes: date):
-        filas = self.cm.get(f"{mes.year:04d}-{mes.month:02d}", {})
+        texto = f"{mes.year:04d}-{mes.month:02d}"
+        filas = self.cm.get(texto, {})
         ids = sorted(filas)
-        return ids, [filas[i][0] for i in ids], [filas[i][1] for i in ids]
+        if getattr(self, "sin_canal", False):
+            ecom = [0 for i in ids]
+        else:
+            ecom = [ecommerce_inventado(i, filas[i][0]) for i in ids]
+        return (ids, [filas[i][0] for i in ids], [filas[i][1] for i in ids], ecom,
+                [sucursal_inventada(i, texto) for i in ids])
 
     async def totales_por_mes(self, excluidos=()):
         return {mes_abs(m): sum(v for c, (v, _t) in f.items() if c not in excluidos) for m, f in self.cm.items()}

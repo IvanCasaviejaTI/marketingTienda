@@ -43,6 +43,13 @@ y vuelta (25 a 40 ms desde Render), y el informe hacía 17. Ahora lo de la base
 sale de una consulta (y otra si hay grupos de Valentina o listas que
 comparar), y el informe ya armado queda guardado en la base
 (vip_gestion_guardada) hasta que cambian los datos: ver `informe`.
+
+Etapa 3 (21/12/2026, Carolina y Emilia): el filtro general. El informe de un
+grupo (por sucursal principal, canal, estado, quintil de gasto y tipo) sale de
+la misma consulta con la lista de clientes adentro (_TODO_FILTRADO), las
+categorías del cubo del mes y lo que no se puede filtrar, como sin filtro y
+dicho en `no_se_puede`. También queda guardado, por filtro: ver
+`informe_filtrado` y app/services/clientes_vip_filtro.py.
 """
 from __future__ import annotations
 
@@ -71,10 +78,13 @@ from app.models.clientes_vip import (
 )
 from app.services import clientes_vip as vip
 from app.services import clientes_vip_eventos as ev
+from app.services import clientes_vip_filtro as filtro_vip
 from app.services import clientes_vip_reglas as reglas
 # El LMDI y lo de los meses viven en clientes_vip_reglas (los usa también el trabajo de la etapa 2): se vuelven a
 # exportar acá con el mismo nombre.
-from app.services.clientes_vip_reglas import _cerrar_al_peso, _media_log, dias_del_mes, lmdi, variacion  # noqa: F401
+from app.services.clientes_vip_reglas import (  # noqa: F401
+    _cerrar_al_peso, _media_log, clave_de_nombre, dias_del_mes, lmdi, variacion,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +107,7 @@ GRUPO_RIESGO = "riesgo"
 GRUPO_FRECUENCIA = "frecuencia"
 GRUPO_DEJARON = "dejaron:"            # + el nombre de la categoría, como viene en el archivo
 GRUPO_DESCUBRIERON = "descubrieron:"  # + el nombre de la categoría, como viene en el archivo
+GRUPO_SEGMENTO = "segmento"           # el grupo del filtro general (etapa 3); su control va por «segmento:<filtro>»
 
 ACCIONES = {
     GRUPO_RIESGO: "Contacto personal o un beneficio para que se queden (por ejemplo, un cupón de lo que más compran).",
@@ -409,6 +420,8 @@ def huella(ids) -> str:
 
 
 def nombre_del_grupo(clave: str) -> str:
+    if clave == GRUPO_SEGMENTO:
+        return "Segmento"
     if clave == GRUPO_RIESGO:
         return "Alto riesgo de abandono"
     if clave == GRUPO_FRECUENCIA:
@@ -488,16 +501,6 @@ PROPORCIONES = {
     "venta_smart": "La parte Smart",
     "margen": "El margen",
 }
-
-
-def clave_de_nombre(valor: str | None) -> str:
-    """El nombre de una sucursal o categoría para comparar entre meses: sin tildes, sin mayúsculas y sin espacios de
-    más («Atlántico», «ATLANTICO» y «Atlantico » son la misma). Nada más: no se inventan equivalencias («Punta del
-    Este Shopping» y «Punta Shopping» siguen siendo dos). Un nombre que no tiene letras ni números se queda como
-    vino, así dos distintos no se juntan. Pura."""
-    texto = str(valor if valor is not None else "")
-    simple = " ".join(unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().casefold().split())
-    return simple if any(ch.isalnum() for ch in simple) else texto
 
 
 def unir_nombres(por_valor: dict[str | None, dict[date, Dim]]) -> dict[str | None, dict[date, Dim]]:
@@ -776,7 +779,7 @@ _FRECUENCIA = """
                COALESCE(SUM(dias) FILTER (WHERE mes BETWEEN :desde_antes AND :hasta_antes), 0) AS d_antes,
                COALESCE(SUM(venta) FILTER (WHERE mes BETWEEN :desde AND :hasta), 0) AS v_ahora,
                COALESCE(SUM(venta) FILTER (WHERE mes BETWEEN :desde_antes AND :hasta_antes), 0) AS v_antes
-        FROM vip_cliente_mes
+        FROM vip_cliente_mes @@J_CM@@
         WHERE mes BETWEEN :desde AND :hasta OR mes BETWEEN :desde_antes AND :hasta_antes
         GROUP BY id_cliente
     ) x
@@ -952,7 +955,7 @@ _ULTIMO_ANALISIS = "(SELECT max(vip_cliente_valentina.mes) FROM vip_cliente_vale
 _EN_ORDEN_EXPUESTOS = "ORDER BY expuesta DESC, id_cliente"
 _EN_ORDEN_PROXIMA = "ORDER BY n DESC, categoria"
 _TODO_CON_LUGAR = f"""
-WITH serie AS (
+WITH @@FILTRO@@serie AS (
     SELECT mes, sum(venta) AS venta, sum(margen) AS margen, count(*) FILTER (WHERE venta > 0) AS clientes,
            sum(tickets) AS tickets, sum(venta_ecommerce) AS venta_ecommerce, sum(venta_smart) AS venta_smart,
            sum(venta_marca_propia) AS venta_marca_propia, count(*) AS filas,
@@ -960,17 +963,17 @@ WITH serie AS (
            count(*) FILTER (WHERE venta_marca_propia > 0) AS con_marca_propia, count(sucursal) AS con_sucursal,
            count(categorias) AS con_categorias, count(*) FILTER (WHERE venta > 0 AND margen <= 0) AS margen_no_positivo,
            max(dias) AS dias_max
-    FROM vip_cliente_mes GROUP BY mes
+    FROM vip_cliente_mes @@J_CM@@ GROUP BY mes
 ), expuestos AS (
     SELECT c.id_cliente, c.segmento, c.riesgo, v.riesgo_abandono, greatest(c.venta_3m, c.venta_3m_antes) AS trimestral,
            greatest(c.venta_3m, c.venta_3m_antes) * v.riesgo_abandono AS expuesta, v.accion
-    FROM vip_clientes c JOIN vip_cliente_valentina v ON v.id_cliente = c.id_cliente
+    FROM vip_clientes c JOIN vip_cliente_valentina v ON v.id_cliente = c.id_cliente @@J_C@@
     WHERE v.mes = {_ULTIMO_ANALISIS} AND v.riesgo_abandono IS NOT NULL
     ORDER BY greatest(c.venta_3m, c.venta_3m_antes) * v.riesgo_abandono DESC, c.id_cliente LIMIT :expuestos
 ), proxima AS (
     SELECT v.proxima_categoria AS categoria, count(*) AS n, coalesce(sum(v.potencial_mensual), 0) AS potencial,
            avg(v.probabilidad_proxima) AS probabilidad
-    FROM vip_cliente_valentina v JOIN vip_clientes c ON c.id_cliente = v.id_cliente
+    FROM vip_cliente_valentina v JOIN vip_clientes c ON c.id_cliente = v.id_cliente @@J_C@@
     WHERE v.mes = {_ULTIMO_ANALISIS} AND v.proxima_categoria IS NOT NULL AND v.proxima_categoria != ''
     GROUP BY v.proxima_categoria ORDER BY count(*) DESC, v.proxima_categoria LIMIT 6
 )
@@ -986,16 +989,16 @@ SELECT json_build_object(
         SELECT c.segmento, count(*) FILTER (WHERE m.mes = :mes AND m.venta > 0) AS n1,
                count(*) FILTER (WHERE m.mes = :anterior AND m.venta > 0) AS n0,
                sum(m.venta) FILTER (WHERE m.mes = :mes) AS v1, sum(m.venta) FILTER (WHERE m.mes = :anterior) AS v0
-        FROM vip_cliente_mes m LEFT OUTER JOIN vip_clientes c ON c.id_cliente = m.id_cliente
+        FROM vip_cliente_mes m LEFT OUTER JOIN vip_clientes c ON c.id_cliente = m.id_cliente @@J_M@@
         WHERE m.mes IN (:mes, :anterior) GROUP BY c.segmento) x),
   'valentina', (SELECT json_build_array(count(*), max(v.mes), count(v.riesgo_abandono),
                                         count(*) FILTER (WHERE v.potencial_mensual > 0), coalesce(sum(v.potencial_mensual), 0))
-                FROM vip_cliente_valentina v JOIN vip_clientes c ON c.id_cliente = v.id_cliente
+                FROM vip_cliente_valentina v JOIN vip_clientes c ON c.id_cliente = v.id_cliente @@J_C@@
                 WHERE v.mes = {_ULTIMO_ANALISIS}),
   'alto', (SELECT json_build_array(count(*), coalesce(sum(c.venta_3m), 0))
-           FROM vip_cliente_valentina v JOIN vip_clientes c ON c.id_cliente = v.id_cliente
+           FROM vip_cliente_valentina v JOIN vip_clientes c ON c.id_cliente = v.id_cliente @@J_C@@
            WHERE v.mes = {_ULTIMO_ANALISIS} AND v.riesgo_abandono >= :riesgo_alto),
-  'frecuencia', CASE WHEN (SELECT count(*) FROM serie WHERE mes = ANY(CAST(:meses_frecuencia AS date[]))) = :cuantos_frecuencia
+  'frecuencia', CASE WHEN @@COND_FREC@@
                 THEN (SELECT json_build_array(COUNT(*), COALESCE(SUM(GREATEST(perdida, 0)), 0)) FROM ({_FRECUENCIA}) g) END,
   'eventos', (SELECT json_agg(json_build_array(banda, nombre, desde, hasta) ORDER BY desde, hasta, banda, nombre, id)
               FROM calendario_barras WHERE mundo = :mundo AND seccion = :seccion
@@ -1003,15 +1006,15 @@ SELECT json_build_object(
 @@DIAS@@  'cat_meses', (SELECT json_agg(DISTINCT valor) FROM vip_mes_dimension WHERE dimension = 'categoria'),
   'cat_clientes', (SELECT json_agg(DISTINCT categoria) FROM vip_clientes WHERE categoria IS NOT NULL),
   'de_valentina', (SELECT json_agg(json_build_array(v.id_cliente, v.dejo, v.descubrio))
-                   FROM vip_cliente_valentina v JOIN vip_clientes c ON c.id_cliente = v.id_cliente
+                   FROM vip_cliente_valentina v JOIN vip_clientes c ON c.id_cliente = v.id_cliente @@J_C@@
                    WHERE v.mes = {_ULTIMO_ANALISIS}
                      AND (v.dejo IS NOT NULL AND v.dejo != '' OR v.descubrio IS NOT NULL AND v.descubrio != '')),
-  'recuperar', (SELECT json_build_array(count(*), coalesce(sum(greatest(venta_3m_antes - venta_3m, 0)), 0))
-                FROM vip_clientes WHERE segmento IN ('Bajando', 'En riesgo')),
+  'recuperar', (SELECT json_build_array(count(*), coalesce(sum(greatest(c.venta_3m_antes - c.venta_3m, 0)), 0))
+                FROM vip_clientes c @@J_C@@ WHERE c.segmento IN ('Bajando', 'En riesgo')),
   'sucursal_principal', (SELECT json_agg(json_build_array(s.sucursal, s.n, s.v12, s.b)) FROM (
-        SELECT sucursal, count(*) AS n, coalesce(sum(venta_12m), 0) AS v12,
-               count(*) FILTER (WHERE segmento IN ('Bajando', 'En riesgo', 'Perdido')) AS b
-        FROM vip_clientes GROUP BY sucursal ORDER BY coalesce(sum(venta_12m), 0) DESC) s),
+        SELECT c.sucursal, count(*) AS n, coalesce(sum(c.venta_12m), 0) AS v12,
+               count(*) FILTER (WHERE c.segmento IN ('Bajando', 'En riesgo', 'Perdido')) AS b
+        FROM vip_clientes c @@J_C@@ GROUP BY c.sucursal ORDER BY coalesce(sum(c.venta_12m), 0) DESC) s),
   'informes', (SELECT json_agg(i.prediccion ORDER BY i.id DESC) FROM (
         SELECT id, prediccion FROM vip_informes ORDER BY id DESC LIMIT 24) i),
   'cargas', (SELECT json_agg(json_build_array(id, archivo, meses, estado,
@@ -1022,7 +1025,7 @@ SELECT json_build_object(
               THEN (SELECT json_agg(json_build_array(x.mes, x.carga_id)) FROM (
                     SELECT DISTINCT mes, carga_id FROM vip_cliente_mes
                     WHERE carga_id IN (SELECT id FROM vip_cargas WHERE estado = 'cargando')
-                      AND mes IN (:mes, :previo, :anterior)) x) END
+                      AND mes IN (:mes, :previo, :anterior)) x) END@@EXTRA@@
 ),
   (SELECT array_agg(id_cliente {_EN_ORDEN_EXPUESTOS}) FROM expuestos),
   (SELECT array_agg(segmento {_EN_ORDEN_EXPUESTOS}) FROM expuestos),
@@ -1034,7 +1037,7 @@ SELECT json_build_object(
   (SELECT array_agg(categoria {_EN_ORDEN_PROXIMA}) FROM proxima),
   (SELECT array_agg(n {_EN_ORDEN_PROXIMA}) FROM proxima),
   (SELECT array_agg(potencial {_EN_ORDEN_PROXIMA}) FROM proxima),
-  (SELECT array_agg(probabilidad {_EN_ORDEN_PROXIMA}) FROM proxima)
+  (SELECT array_agg(probabilidad {_EN_ORDEN_PROXIMA}) FROM proxima)@@CUBO@@
 """
 # La venta por día del mes (0121), para medir los eventos. La tabla la crea la 0121, que en Render corre con el
 # servidor ya atendiendo: hasta ver que existe, el informe se arma también sin ella (ver `_todo`).
@@ -1043,21 +1046,55 @@ _DIAS = """  'dias', (SELECT json_agg(json_build_array(fecha, venta) ORDER BY fe
   'dias_cat', (SELECT json_agg(json_build_array(fecha, categoria, venta) ORDER BY fecha, categoria)
                FROM vip_dia_categoria WHERE fecha >= :mes AND fecha < :fin_mes),
 """
-_TODO = _TODO_CON_LUGAR.replace("@@DIAS@@", _DIAS)
-_TODO_SIN_DIAS = _TODO_CON_LUGAR.replace("@@DIAS@@", "")
+# Con el filtro general (etapa 3): la lista de clientes del grupo va como parámetro (:ids, nunca pegada al SQL) y
+# entra en cada parte que es por cliente; lo que es del archivo entero (dims, eventos, días, cargas, informes de
+# Valentina) queda igual: la pantalla lo muestra «sin filtrar» con su aviso. Suma las predicciones del grupo y el
+# cubo del mes (las categorías del grupo, ver vip_resumenes/lectura.py).
+_FILTRO = "filtro AS (SELECT DISTINCT x AS id_cliente FROM unnest(CAST(:ids AS bigint[])) AS x), "
+_EXTRA = f""",
+  'predicciones', (SELECT json_build_array(count(v.riesgo_abandono), avg(v.riesgo_abandono),
+                                           count(*) FILTER (WHERE v.riesgo_abandono >= :riesgo_alto))
+                   FROM vip_cliente_valentina v JOIN vip_clientes c ON c.id_cliente = v.id_cliente
+                   JOIN filtro f ON f.id_cliente = c.id_cliente
+                   WHERE v.mes = {_ULTIMO_ANALISIS}),
+  'esperada', (SELECT json_build_array(count(*), coalesce(sum(c.venta_esperada), 0))
+               FROM vip_clientes c JOIN filtro f ON f.id_cliente = c.id_cliente)"""
+_SIN_FILTRO = {"@@FILTRO@@": "", "@@J_CM@@": "", "@@J_C@@": "", "@@J_M@@": "", "@@EXTRA@@": "", "@@CUBO@@": "",
+               "@@COND_FREC@@": "(SELECT count(*) FROM serie WHERE mes = ANY(CAST(:meses_frecuencia AS date[]))) "
+                                "= :cuantos_frecuencia"}
+_CON_FILTRO = {"@@FILTRO@@": _FILTRO, "@@J_CM@@": "JOIN filtro USING (id_cliente)",
+               "@@J_C@@": "JOIN filtro f ON f.id_cliente = c.id_cliente",
+               "@@J_M@@": "JOIN filtro f ON f.id_cliente = m.id_cliente", "@@EXTRA@@": _EXTRA,
+               "@@CUBO@@": ",\n  (SELECT datos FROM vip_resumen WHERE clave = :cubo)",
+               # Si están los 6 meses de la regla se mira con todos los clientes (la serie del grupo puede no tenerlos).
+               "@@COND_FREC@@": "CAST(:hay_frecuencia AS boolean)"}
+
+
+def _armar_todo(filtrado: bool, dias: bool) -> str:
+    sql = _TODO_CON_LUGAR.replace("@@DIAS@@", _DIAS if dias else "")
+    for lugar, valor in (_CON_FILTRO if filtrado else _SIN_FILTRO).items():
+        sql = sql.replace(lugar, valor)
+    return sql
+
+
+_TODO = _armar_todo(False, True)
+_TODO_SIN_DIAS = _armar_todo(False, False)
+_TODO_FILTRADO = _armar_todo(True, True)
+_TODO_FILTRADO_SIN_DIAS = _armar_todo(True, False)
 _HAY_DIAS = {"vista": False}
 
 
-async def _todo(db: AsyncSession, params: dict):
-    """_TODO; mientras la tabla de la venta por día no exista (la migración corriendo), sin ella."""
+async def _todo(db: AsyncSession, params: dict, filtrado: bool = False):
+    """_TODO (o _TODO_FILTRADO); mientras la tabla de la venta por día no exista (la migración corriendo), sin ella."""
+    con, sin = (_TODO_FILTRADO, _TODO_FILTRADO_SIN_DIAS) if filtrado else (_TODO, _TODO_SIN_DIAS)
     if _HAY_DIAS["vista"]:
-        return (await db.execute(text(_TODO), params)).one()
+        return (await db.execute(text(con), params)).one()
     try:
         async with db.begin_nested():
-            fila = (await db.execute(text(_TODO), params)).one()
+            fila = (await db.execute(text(con), params)).one()
     except SQLAlchemyError as exc:
         logger.warning("clientes_vip: todavía no está la venta por día (%s); el informe sale sin ella", type(exc).__name__)
-        return (await db.execute(text(_TODO_SIN_DIAS), params)).one()
+        return (await db.execute(text(sin), params)).one()
     _HAY_DIAS["vista"] = True
     return fila
 
@@ -1071,16 +1108,22 @@ def _fecha_hora(texto: str | None) -> datetime | None:
     return datetime.fromisoformat(texto).replace(tzinfo=timezone.utc) if texto else None
 
 
-async def _leer(db: AsyncSession, mes: date, previo: date, anterior: date) -> dict:
+async def _leer(db: AsyncSession, mes: date, previo: date, anterior: date, grupo: "Grupo | None" = None) -> dict:
     """Lo del informe de `mes` que está en la base, de una vez (_TODO), con la misma forma que tenía cuando
-    salía de una consulta por cosa."""
+    salía de una consulta por cosa. Con un `grupo` del filtro general, lo que es por cliente es solo de esos
+    clientes (_TODO_FILTRADO) y viene además el cubo del mes y lo de Valentina del grupo."""
     para_frecuencia = meses_para_frecuencia(mes)
-    fila = await _todo(db, {
+    params = {
         "mes": mes, "previo": previo, "anterior": anterior, "riesgo_alto": RIESGO_ALTO, "expuestos": CLIENTES_EXPUESTOS,
-        "meses_frecuencia": para_frecuencia, "cuantos_frecuencia": len(set(para_frecuencia)), **_params_frecuencia(mes),
-        "mundo": ev.MUNDO, "seccion": ev.SECCION, "fin_mes": vip.sumar_meses(mes, 1),
+        **_params_frecuencia(mes), "mundo": ev.MUNDO, "seccion": ev.SECCION, "fin_mes": vip.sumar_meses(mes, 1),
         "fin_anterior": vip.sumar_meses(anterior, 1),
-    })
+    }
+    if grupo is None:
+        params.update({"meses_frecuencia": para_frecuencia, "cuantos_frecuencia": len(set(para_frecuencia))})
+    else:
+        params.update({"ids": grupo.ids, "cubo": f"cubo:{mes:%Y-%m}",
+                       "hay_frecuencia": set(para_frecuencia) <= set(grupo.meses)})
+    fila = await _todo(db, params, grupo is not None)
     t = _de_json(fila[0])
     serie = {date.fromisoformat(s[0]): {k: int(v or 0) for k, v in zip(_CLAVES_SERIE, s[1:])} for s in t["serie"] or []}
     dims: dict[str, dict[str, dict[date, Dim]]] = {dim: {} for dim in vip.DIMENSIONES}
@@ -1115,6 +1158,8 @@ async def _leer(db: AsyncSession, mes: date, previo: date, anterior: date) -> di
         "dias": {date.fromisoformat(f): int(v or 0) for f, v in t.get("dias") or []},
         "dias_cat": _por_dia_y_categoria(t.get("dias_cat") or []),
         "proxima": list(zip(*(x or [] for x in fila[8:12]))),
+        **({"predicciones": t.get("predicciones"), "esperada": t.get("esperada"),
+            "cubo": bytes(fila[12]) if fila[12] is not None else None} if grupo is not None else {}),
     }
 
 
@@ -1142,7 +1187,8 @@ async def _lo_que_sigue(db: AsyncSession, venta: dict | None, listas: dict | Non
     return t.get("venta") or [], t.get("listas")
 
 
-async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = None) -> dict | None:
+async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = None,
+                  grupo: "Grupo | None" = None) -> dict | None:
     """El informe del mes (por defecto, el último cargado). None si no hay
     datos; ValueError si ese mes no está cargado. `hoy`: para saber si el mes
     todavía no terminó (por defecto, hoy en Montevideo).
@@ -1155,8 +1201,14 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
             return None
     hoy = hoy or hoy_en_uruguay()
     anterior, previo = vip.sumar_meses(mes, -12), vip.sumar_meses(mes, -1)
-    leido = await _leer(db, mes, previo, anterior)
+    leido = await _leer(db, mes, previo, anterior, grupo)
     serie = leido["serie"]
+    if grupo is not None:
+        # La serie del grupo tiene todos los meses cargados (en cero los que no compró): contra el año anterior se
+        # compara con los mismos clientes aunque ese mes no hayan comprado.
+        for m in grupo.meses:
+            serie.setdefault(m, dict.fromkeys(_CLAVES_SERIE, 0))
+        serie = leido["serie"] = dict(sorted(serie.items()))
     if not serie:
         return None
     meses = sorted(serie)
@@ -1274,7 +1326,8 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
     # La calidad de los datos: de qué carga viene cada mes (también para la venta de los grupos de Valentina y
     # para «mismos clientes», que se cuentan en la misma consulta).
     cargas = leido["cargas"]
-    para_listas = _para_listas(mes, serie, fuentes_por_mes(cargas)) if hay_anterior else None
+    # «Mismos clientes» es de la calidad, que es del archivo entero: con filtro no se cuenta.
+    para_listas = _para_listas(mes, serie, fuentes_por_mes(cargas)) if hay_anterior and grupo is None else None
 
     # Grupos para accionar.
     grupos: list[dict] = []
@@ -1360,7 +1413,7 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
         categorias=[v for v, x in dims["categoria"].items() if mes in x],
         venta=leido["dias"], por_categoria=leido["dias_cat"], venta_del_mes=fila["venta"])
 
-    return {
+    salida = {
         "mes": mes.strftime("%Y-%m"), "ultimo_mes": ultimo.strftime("%Y-%m"), "primer_mes": meses[0].strftime("%Y-%m"),
         "anterior": anterior.strftime("%Y-%m"), "hay_anterior": hay_anterior,
         "dias": {"mes": dias_del_mes(mes), "anterior": dias_del_mes(anterior)},
@@ -1415,8 +1468,164 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
             "riesgo": vip.QUE_MIDE_EL_RIESGO,
             "riesgo_alto": RIESGO_ALTO, "menos_dias_por_mes": MENOS_DIAS_POR_MES, "meses_frecuencia": MESES_FRECUENCIA,
             "salto_puntos": SALTO_PUNTOS, "peso_minimo": PESO_MINIMO,
+            "filtro": DEFINICIONES_DEL_FILTRO,
         },
     }
+    if grupo is not None:
+        _con_el_filtro(salida, grupo, leido, mes, anterior, ultimo, factor, venta_antes_aj, hay_anterior)
+    return salida
+
+
+# ---------------------------------------------------------------------------
+# El informe de un grupo (el filtro general, etapa 3)
+# ---------------------------------------------------------------------------
+
+DEFINICIONES_DEL_FILTRO = {
+    "como_se_lee": ("El grupo se arma con cómo estaba cada cliente en el mes que se mira (para el último mes, la foto "
+                    "de hoy). La comparación contra el año anterior es con esos mismos clientes. En un mes viejo, el "
+                    "estado de la lista y de la ficha es el de hoy. Ojo: los «Creciendo» crecen por cómo se definen."),
+    "sucursal": "La de más venta en los 12 meses hasta ese mes (los nombres escritos distinto van juntos).",
+    "canal": ("Ecommerce si más de la mitad de su compra de 12 meses fue online; Salón si no (tienda, Smart y sin "
+              "clasificar)."),
+    "quintil": ("Por la venta de 12 meses, entre los VIP que compraron en esos 12 meses: Q5 es el 20% que más gasta "
+                "(los empates, por número de cliente). Los que no compraron quedan aparte."),
+    "tipo": "El de la etapa 2: el grupo de categorías que pasa la mitad de su venta de 12 meses (si no, Mixto).",
+    "categorias": ("Con filtro, las categorías salen del detalle de cada cliente y no de los totales del mes: pueden "
+                   "diferir unas décimas de «Por categoría» sin filtro."),
+    "sexo_y_edad": "Acá va: falta el sexo y la fecha de nacimiento; los sube Fidelidad (tarjeta #14).",
+}
+# Lo que no se puede filtrar: se manda lo de todos (como sin filtro) y la pantalla pone en su lugar este aviso.
+NO_SE_FILTRA = {
+    "sucursales": "No se puede filtrar: la venta por sucursal del mes viene en totales, sin cliente.",
+    "margen_por_categoria": "No se puede filtrar: el detalle por categoría no trae el margen.",
+    "eventos": "No se puede filtrar: la venta por día viene sin cliente.",
+    "aciertos": "No se puede filtrar: la predicción de Valentina es del total de los clientes VIP.",
+    "calidad": "La calidad de los datos es del archivo entero: no cambia con el filtro.",
+}
+NOTA_CANALES = ("Con filtro, el canal sale de la venta online y Smart de cada cliente («Tienda Inglesa» incluye lo sin "
+                "clasificar) y el margen por canal va «—»: el archivo trae el margen de cada cliente, no por canal.")
+NOTA_MARCA_PROPIA = ("Con filtro, la marca propia sale de la venta de marca propia de cada cliente («Otras marcas» "
+                     "incluye lo sin dato) y el margen va «—»: el archivo no lo trae por marca para cada cliente.")
+
+
+class Grupo(NamedTuple):
+    """Un grupo del filtro general, listo para armar su informe."""
+    ids: list[int]
+    base: dict                 # el informe sin filtro (lo que no se filtra se copia de acá)
+    cod: dict | None           # los códigos del cubo; None con la sucursal y otro corte (las categorías no se pueden)
+    info: dict                 # lo que va en `filtro` (el texto, sobre cuántos)
+    meses: list[date]          # los meses cargados
+
+
+def _sin_margen(filas: list[dict], sin_clientes: str | None) -> list[dict]:
+    for x in filas:
+        x["margen_pct"] = x["margen_pct_antes"] = None
+        if x["valor"] == sin_clientes:
+            x["clientes"] = x["clientes_antes"] = None
+    return filas
+
+
+def _repartos_del_grupo(serie: dict, mes: date, anterior: date, hay_anterior: bool, factor: float,
+                        base: dict) -> tuple[list, list]:
+    """El canal y la marca propia del grupo, de la venta online, Smart y de marca propia de cada cliente (la de
+    vip_cliente_mes): sin margen. Solo si el informe sin filtro los trae (si el archivo no tiene canal, tampoco)."""
+    def canal(f):
+        if f is None:
+            return None
+        e, sm = f["venta_ecommerce"], f["venta_smart"]
+        return {"E-commerce": Dim(e, 0, 0, f["con_ecommerce"]), "Smart": Dim(sm, 0, 0, f["con_smart"]),
+                "Tienda Inglesa": Dim(f["venta"] - e - sm, 0, 0, 0)}
+
+    def marca(f):
+        if f is None:
+            return None
+        mp = f["venta_marca_propia"]
+        return {"Marca propia": Dim(mp, 0, 0, f["con_marca_propia"]), "Otras marcas": Dim(f["venta"] - mp, 0, 0, 0)}
+    a, b = serie[mes], serie.get(anterior) if hay_anterior else None
+    canales = marca_propia = []
+    if base.get("canales"):
+        ca, cb = canal(a), canal(b)
+        canales = _sin_margen(reparto({k: (ca[k], cb[k] if cb else None) for k in ca}, factor), "Tienda Inglesa")
+    if base.get("marca_propia"):
+        ma, mb = marca(a), marca(b)
+        marca_propia = _sin_margen(reparto({k: (ma[k], mb[k] if mb else None) for k in ma}, factor), "Otras marcas")
+    return canales, marca_propia
+
+
+def _categorias_del_grupo(grupo: Grupo, cubo: bytes | None, fila: dict, fila_ant: dict | None, factor: float,
+                          base_venta: float, hay_anterior: bool) -> tuple[list | None, str | None, bool]:
+    """«Por categoría» del grupo, del cubo del mes (las mismas reglas que sin filtro: lo que no vino en el archivo
+    del año anterior, o este mes, va aparte y no suma). (filas, motivo si no se puede, cuadra)."""
+    from app.services.vip_resumenes import lectura as lectura2  # noqa: PLC0415
+
+    if grupo.cod is None:
+        return None, filtro_vip.SUCURSAL_Y_OTRO, True
+    if cubo is None:
+        return None, ("Las categorías del grupo todavía se están armando (salen del detalle de cada cliente): unos "
+                      "minutos."), True
+    por_clave, _v0, _v2 = lectura2.categorias_del_grupo(cubo, grupo.cod)
+    nombres = {reglas.clave(x["valor"]): x["valor"] for x in grupo.base.get("categorias") or []}
+    afuera = {reglas.clave(x["valor"]) for x in (grupo.base.get("ausentes") or {}).get("categoria") or []}
+    filas, clave_de = {}, {}
+    for k, x in por_clave.items():
+        if k in afuera or not (x[0] or x[2]):
+            continue
+        nombre = nombres.get(k, k)
+        filas[nombre] = (x[0], x[2], x[3])
+        clave_de[nombre] = k
+    if hay_anterior:
+        salida = aportes(filas, base_venta, factor)
+    else:
+        salida = [{"valor": v, "venta": a, "venta_antes": None, "diferencia": None, "variacion": None, "puntos": None,
+                   "clientes": n} for v, (a, _, n) in sorted(filas.items(), key=lambda x: -x[1][0])]
+    for f_ in salida:
+        x = por_clave[clave_de[f_["valor"]]]
+        f_["factores"] = efectos_de(Dim(x[0], 0, x[6], x[3]), Dim(x[2], 0, x[8], x[5]), factor) if hay_anterior else None
+    suma = sum(x[0] for k, x in por_clave.items() if k not in afuera)
+    suma_ant = sum(x[2] for k, x in por_clave.items() if k not in afuera)
+    # Un grupo sin venta (por ejemplo, uno que no compró ese mes) no tiene nada que cuadrar.
+    cuadra = fila["venta"] <= 0 or (not afuera and _cuadra(suma, fila["venta"]) and (
+        not hay_anterior or not fila_ant or fila_ant["venta"] <= 0 or _cuadra(suma_ant, fila_ant["venta"])))
+    return salida, None, cuadra
+
+
+def _con_el_filtro(salida: dict, grupo: Grupo, leido: dict, mes: date, anterior: date, ultimo: date, factor: float,
+                   base_venta: float | None, hay_anterior: bool) -> None:
+    """Lo que cambia en el informe de un grupo: lo que no se puede filtrar va como sin filtro y en `no_se_puede`
+    (la pantalla pone el aviso en su lugar); el canal y la marca propia salen de la venta de cada cliente; «Por
+    categoría», del cubo; y se suman las predicciones del grupo y `filtro` (sobre cuántos se calcula)."""
+    b = grupo.base
+    no_se_puede = {}
+    for k, motivo in NO_SE_FILTRA.items():
+        salida[k] = b.get(k)
+        no_se_puede[k] = motivo
+    salida["ausentes"] = b.get("ausentes")
+    serie = leido["serie"]
+    salida["canales"], salida["marca_propia"] = _repartos_del_grupo(serie, mes, anterior, hay_anterior, factor, b)
+    salida["notas"] = {"canales": NOTA_CANALES, "marca_propia": NOTA_MARCA_PROPIA}
+    filas, motivo, cuadra = _categorias_del_grupo(grupo, leido.get("cubo"), serie[mes], serie.get(anterior), factor,
+                                                  base_venta or 0, hay_anterior)
+    if motivo:
+        salida["categorias"] = b.get("categorias")
+        no_se_puede["categorias"] = motivo
+    else:
+        salida["categorias"] = filas
+    salida["cuadra"] = {"sucursal": (b.get("cuadra") or {}).get("sucursal", True), "categoria": cuadra}
+    pred = leido.get("predicciones") or [0, None, 0]
+    esp = leido.get("esperada") or [0, 0]
+    salida["predicciones"] = {
+        "analisis": salida["valentina"]["mes"], "de": len(grupo.ids), "con_analisis": int(pred[0] or 0),
+        "probabilidad_promedio": round(float(pred[1]), 3) if pred[1] is not None else None,
+        "alto_riesgo": int(pred[2] or 0), "umbral_alto": RIESGO_ALTO,
+        "venta_esperada": ({"mes": vip.sumar_meses(mes, 1).strftime("%Y-%m"), "total": int(esp[1] or 0),
+                            "clientes": int(esp[0] or 0)} if mes == ultimo else None),
+        "venta_esperada_motivo": (None if mes == ultimo else
+                                  "La venta esperada es la del mes que viene: se muestra con el último mes cargado."),
+        "proximas": salida["valentina"]["proxima"],
+        "es_estimacion": True,
+    }
+    salida["filtro"] = grupo.info
+    salida["no_se_puede"] = no_se_puede
 
 
 # ---------------------------------------------------------------------------
@@ -1434,9 +1643,14 @@ TOPE_GUARDADOS = 12
 
 def _huella_del_codigo() -> str:
     """El código que arma el informe: con otra versión de este archivo, de clientes_vip.py, de
-    clientes_vip_eventos.py o de clientes_vip_reglas.py, lo guardado antes no vale (se vuelve a armar)."""
+    clientes_vip_eventos.py, de clientes_vip_reglas.py o de lo del filtro general (clientes_vip_filtro.py y, de la
+    etapa 2, lectura.py y perfil.py), lo guardado antes no vale (se vuelve a armar)."""
+    from app.services.vip_resumenes import lectura as lectura2  # noqa: PLC0415
+    from app.services.vip_resumenes import perfil as perfil2  # noqa: PLC0415
+
     h = hashlib.sha256()
-    for archivo in (__file__, vip.__file__, ev.__file__, reglas.__file__):
+    for archivo in (__file__, vip.__file__, ev.__file__, reglas.__file__, filtro_vip.__file__, lectura2.__file__,
+                    perfil2.__file__):
         try:
             h.update(Path(archivo).read_bytes())
         except OSError:  # sin el código a mano, que no valga nada de lo guardado antes de este arranque
@@ -1471,6 +1685,25 @@ SELECT v.version, v.ultimo, EXISTS (SELECT 1 FROM vip_cliente_mes WHERE mes = CO
        g.cuerpo
 FROM (SELECT {_VERSION} AS version, (SELECT max(mes) FROM vip_cliente_mes) AS ultimo) v
 LEFT JOIN vip_gestion_guardada g ON g.version = v.version AND g.mes = COALESCE(CAST(:mes AS date), v.ultimo)
+                                 AND g.filtro = ''
+"""
+# Lo mismo para un grupo del filtro general (etapa 3), en una consulta. Su versión suma la marca del perfil y del
+# cubo del mes (lo que arma el trabajo de la etapa 2), así el informe sin filtro no se invalida con cada corrida del
+# trabajo: los primeros 16 caracteres son los de la versión sin filtro (así se sabe de qué datos es). Si no está
+# guardado, trae el perfil del mes (para elegir los clientes sin otra consulta).
+_BUSCAR_FILTRADO = f"""
+WITH v AS (SELECT {_VERSION} AS version, (SELECT max(mes) FROM vip_cliente_mes) AS ultimo),
+     m AS (SELECT COALESCE(CAST(:mes AS date), v.ultimo) AS mes, v.version, v.ultimo FROM v),
+     p AS (SELECT p.datos, concat_ws(',', p.huella, p.corrida_id, p.created_at) AS marca
+           FROM vip_cliente_perfil p JOIN m ON p.mes = m.mes),
+     c AS (SELECT concat_ws(',', r.huella, r.corrida_id, r.created_at) AS marca
+           FROM vip_resumen r JOIN m ON r.clave = 'cubo:' || to_char(m.mes, 'YYYY-MM')),
+     f AS (SELECT left(m.version, 16) || left(md5(concat_ws('|', m.version, (SELECT marca FROM p),
+                                                            (SELECT marca FROM c))), 16) AS version FROM m)
+SELECT m.version, m.ultimo, EXISTS (SELECT 1 FROM vip_cliente_mes WHERE mes = m.mes), f.version, g.cuerpo,
+       CASE WHEN g.cuerpo IS NULL THEN (SELECT datos FROM p) END, m.mes
+FROM m CROSS JOIN f
+LEFT JOIN vip_gestion_guardada g ON g.version = f.version AND g.mes = m.mes AND g.filtro = :filtro
 """
 # Guarda uno y borra lo de otras versiones y, de esta, lo que pasa del tope (los más viejos): la tabla nunca pasa de
 # TOPE_GUARDADOS informes (unos 600 KB), así que no mira el freno de espacio (`espacio.hay_lugar`: medir la base
@@ -1478,12 +1711,22 @@ LEFT JOIN vip_gestion_guardada g ON g.version = v.version AND g.mes = COALESCE(C
 _GUARDAR = """
 WITH viejos AS (
     DELETE FROM vip_gestion_guardada
-    WHERE version <> :version
-       OR mes NOT IN (SELECT mes FROM vip_gestion_guardada WHERE version = :version ORDER BY creado DESC LIMIT :quedan)
+    WHERE (CAST(:filtro AS text) = '' AND filtro = '' AND (
+              version <> :version
+              OR mes NOT IN (SELECT mes FROM vip_gestion_guardada WHERE version = :version AND filtro = ''
+                             ORDER BY creado DESC LIMIT :quedan)))
+       OR (filtro <> '' AND left(version, 16) <> left(:version, 16))
+       OR (CAST(:filtro AS text) <> '' AND filtro = :filtro AND mes = :mes AND version <> :version)
+       OR (CAST(:filtro AS text) <> '' AND filtro <> '' AND (version, mes, filtro) NOT IN (
+              SELECT version, mes, filtro FROM vip_gestion_guardada WHERE filtro <> ''
+              ORDER BY creado DESC LIMIT :quedan_filtrados))
 )
-INSERT INTO vip_gestion_guardada (version, mes, cuerpo, creado) VALUES (:version, :mes, :cuerpo, clock_timestamp())
-ON CONFLICT (version, mes) DO NOTHING
+INSERT INTO vip_gestion_guardada (version, mes, filtro, cuerpo, creado)
+VALUES (:version, :mes, :filtro, :cuerpo, clock_timestamp())
+ON CONFLICT (version, mes, filtro) DO NOTHING
 """
+# Los informes de grupos que se guardan (los últimos que se armaron).
+TOPE_FILTRADOS = 24
 # La tabla la crea la migración 0120, que en Render corre con el servidor ya atendiendo: hasta ver que existe, la
 # búsqueda va en un punto de guardado, así si falla el pedido sigue (armándolo sin guardar).
 _HAY_TABLA = {"vista": False}
@@ -1508,20 +1751,96 @@ async def _buscar(db: AsyncSession, codigo: str, mes: date | None):
     return fila
 
 
-async def _guardar(db: AsyncSession, version: str, mes: date, cuerpo: bytes) -> None:
+async def _guardar(db: AsyncSession, version: str, mes: date, cuerpo: bytes, filtro: str = "") -> None:
     try:
         async with db.begin_nested():
-            await db.execute(text(_GUARDAR), {"version": version, "mes": mes, "cuerpo": cuerpo,
-                                              "quedan": TOPE_GUARDADOS - 1})
+            await db.execute(text(_GUARDAR), {"version": version, "mes": mes, "cuerpo": cuerpo, "filtro": filtro,
+                                              "quedan": TOPE_GUARDADOS - 1, "quedan_filtrados": TOPE_FILTRADOS - 1})
     except SQLAlchemyError as exc:  # sin guardar (por ejemplo, la base llena y en solo lectura), el informe sale igual
         logger.warning("clientes_vip: no se pudo guardar el informe armado (%s)", type(exc).__name__)
 
 
-async def informe(db: AsyncSession, mes: date | None = None) -> bytes | None:
+_HAY_FILTRO = {"vista": False}
+
+
+async def _buscar_filtrado(db: AsyncSession, codigo: str, mes: date | None, filtro: str):
+    """La versión, el informe guardado del grupo y, si no está, el perfil del mes. None si todavía no está la tabla
+    del perfil o la columna del filtro (la 0123 corriendo con el servidor ya atendiendo): se arma sin guardar. Como
+    `_buscar`: en un punto de guardado solo hasta verlas una vez."""
+    params = {"codigo": codigo, "mes": mes, "filtro": filtro}
+    if _HAY_FILTRO["vista"]:
+        return (await db.execute(text(_BUSCAR_FILTRADO), params)).one()
+    try:
+        async with db.begin_nested():
+            fila = (await db.execute(text(_BUSCAR_FILTRADO), params)).one()
+    except SQLAlchemyError as exc:
+        logger.warning("clientes_vip: no se pudo buscar el informe del grupo (%s); se arma sin guardar", type(exc).__name__)
+        return None
+    _HAY_FILTRO["vista"] = True
+    return fila
+
+
+async def informe_filtrado(db: AsyncSession, mes: date | None, filtro: "filtro_vip.Filtro",
+                           puede_cargar: bool = False) -> bytes | None:
+    """El informe de un grupo del filtro general (etapa 3), en JSON: el guardado si nada cambió (una consulta); si
+    no, lo arma con el perfil del mes (`gestion` con el grupo) y lo guarda. None si no hay datos; ValueError si ese
+    mes no está cargado; filtro_vip.SinPerfil si todavía no hay perfil de ese mes (409, con el motivo);
+    filtro_vip.FiltroInvalido si un valor no existe ese mes (400)."""
+    hoy = hoy_en_uruguay()
+    clave_filtro = filtro.clave()
+    fila = await _buscar_filtrado(db, f"{HUELLA_DEL_CODIGO}|{hoy:%Y-%m}", mes, clave_filtro)
+    perfil = None
+    version_f = None
+    if fila is None:
+        ultimo = await filtro_vip.ultimo_mes(db)
+        if ultimo is None:
+            return None
+        m = mes or ultimo
+        if not await _mes_cargado(db, m):
+            raise ValueError(f"No hay datos de {vip.nombre_mes(m)}")
+        perfil = (await filtro_vip.perfiles(db, [m])).get(m)
+    else:
+        _version, ultimo, esta, version_f, cuerpo, blob, m = fila
+        if ultimo is None:
+            return None
+        if not esta:
+            raise ValueError(f"No hay datos de {vip.nombre_mes(mes)}")
+        if cuerpo is not None:
+            return bytes(cuerpo)
+        perfil = filtro_vip.pf.leer_perfil(bytes(blob)) if blob is not None else None
+    if perfil is None:
+        raise await filtro_vip.sin_perfil(db, m, puede_cargar)
+    pos = filtro_vip.posiciones(perfil, filtro)
+    ids = [perfil.ids[i] for i in pos]
+    base_bytes = await informe(db, m)
+    if base_bytes is None:  # se borró todo entre una consulta y la otra
+        return None
+    base = json.loads(base_bytes)
+    cod = None if filtro.sucursal_y_otro() else filtro_vip.codigos(filtro, perfil.sucursales, perfil.hay_canal)
+    grupo = Grupo(ids=ids, base=base, cod=cod, info=filtro_vip.describir(filtro, perfil, len(ids), m, ultimo),
+                  meses=[vip.mes_de(x["mes"]) for x in base.get("serie") or []])
+    datos = await gestion(db, m, hoy, grupo)
+    if datos is None:
+        return None
+    cuerpo = a_json(datos)
+    if version_f:
+        await _guardar(db, version_f, m, cuerpo, clave_filtro)
+    return cuerpo
+
+
+async def _mes_cargado(db: AsyncSession, mes: date) -> bool:
+    return (await db.execute(text("SELECT 1 FROM vip_cliente_mes WHERE mes = :m LIMIT 1"), {"m": mes})).first() is not None
+
+
+async def informe(db: AsyncSession, mes: date | None = None, filtro: "filtro_vip.Filtro | None" = None,
+                  puede_cargar: bool = False) -> bytes | None:
     """El informe del mes (por defecto, el último cargado) en JSON, listo para
     mandar: el guardado si los datos no cambiaron desde que se armó; si no, lo
     arma (`gestion`) y lo guarda. Lo mismo que `gestion`, byte por byte. None si
-    no hay datos; ValueError si ese mes no está cargado."""
+    no hay datos; ValueError si ese mes no está cargado. Con un `filtro` (etapa
+    3), el de ese grupo (`informe_filtrado`)."""
+    if filtro is not None and not filtro.vacio():
+        return await informe_filtrado(db, mes, filtro, puede_cargar)
     hoy = hoy_en_uruguay()
     fila = await _buscar(db, f"{HUELLA_DEL_CODIGO}|{hoy:%Y-%m}", mes)
     if fila is None:
@@ -1559,11 +1878,31 @@ def _regla_del_grupo(clave: str) -> str:
             "sin dato).")
 
 
-async def ids_del_grupo(db: AsyncSession, clave: str, mes: date | None = None) -> tuple[str, list[int], dict]:
+async def ids_del_grupo(db: AsyncSession, clave: str, mes: date | None = None,
+                        filtro: "filtro_vip.Filtro | None" = None) -> tuple[str, list[int], dict]:
     """El nombre y los clientes de un grupo para accionar, ordenados, y qué se
     usó para armarla (el mes, para «Bajaron la frecuencia»; el análisis de
     Valentina, para los demás), para el registro. Las mismas reglas que
-    `gestion`: ValueError si el grupo no existe o no se puede armar."""
+    `gestion`: ValueError si el grupo no existe o no se puede armar.
+
+    Con un `filtro` (etapa 3), solo los de ese grupo (como estaban en `mes`, o
+    en el último mes); y «segmento» es el grupo del filtro entero. Devuelve
+    también, en lo usado, la clave del control: la del grupo (así cada cliente
+    cae siempre del mismo lado de esa acción) o «segmento:<filtro>»."""
+    if filtro is not None and not filtro.vacio():
+        m, _ultimo, perfil, pos = await filtro_vip.grupo(db, mes, filtro)
+        del_filtro = [perfil.ids[i] for i in pos]
+        texto_filtro = filtro_vip.texto(filtro, perfil.sucursales)
+        usado_filtro = {"filtro": filtro.clave(), "mes_del_perfil": perfil.mes}
+        if clave == GRUPO_SEGMENTO:
+            return (f"Segmento {texto_filtro}", del_filtro,
+                    {**usado_filtro, "control": f"{GRUPO_SEGMENTO}:{filtro.clave()}"})
+        nombre, ids, usado = await ids_del_grupo(db, clave, mes, None)
+        elegidos = set(del_filtro)
+        return (f"{nombre} ({texto_filtro})", [i for i in ids if i in elegidos],
+                {**usado, **usado_filtro, "control": clave})
+    if clave == GRUPO_SEGMENTO:
+        raise ValueError("El grupo «segmento» es el del filtro general: elegí al menos un corte")
     nombre = nombre_del_grupo(clave)
     v, c = VipClienteValentina, VipCliente
     if clave == GRUPO_FRECUENCIA:
@@ -1576,12 +1915,13 @@ async def ids_del_grupo(db: AsyncSession, clave: str, mes: date | None = None) -
         falta = _falta_para_frecuencia(mes, cargados, hoy_en_uruguay())
         if falta:
             raise ValueError(falta)
-        ids = (await db.execute(text(f"SELECT id_cliente FROM ({_FRECUENCIA}) g"), _params_frecuencia(mes))).scalars().all()
-        return nombre, sorted(int(i) for i in ids), {"mes": mes.strftime("%Y-%m")}
+        ids = (await db.execute(text(f"SELECT id_cliente FROM ({_FRECUENCIA.replace('@@J_CM@@', '')}) g"),
+                                _params_frecuencia(mes))).scalars().all()
+        return nombre, sorted(int(i) for i in ids), {"mes": mes.strftime("%Y-%m"), "control": clave}
     mes_val = await db.scalar(select(func.max(v.mes)))
     if not mes_val:
         raise ValueError("Valentina todavía no publicó su análisis de cada cliente")
-    usado = {"analisis": mes_val.strftime("%Y-%m")}
+    usado = {"analisis": mes_val.strftime("%Y-%m"), "control": clave}
     if clave == GRUPO_RIESGO:
         ids = (await db.execute(select(v.id_cliente).join(c, c.id_cliente == v.id_cliente)
                                 .where(v.mes == mes_val, v.riesgo_abandono >= RIESGO_ALTO))).scalars().all()

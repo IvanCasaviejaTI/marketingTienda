@@ -24,7 +24,7 @@ URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="Sin TEST_DATABASE_URL: estas pruebas necesitan una base Postgres")
 
 TABLAS = ("vip_resumen", "vip_resumen_corridas", "vip_detalle", "vip_cliente_mes", "vip_mes_dimension", "vip_clientes",
-          "vip_informes", "vip_cargas")
+          "vip_informes", "vip_cargas", "vip_cliente_perfil")
 
 
 def _fecha(m: str) -> date:
@@ -44,7 +44,8 @@ async def cargar_en_la_base(conn, cargas: dict, fuente: vi.FuenteEnMemoria) -> N
     for cid in sorted(cargas):
         for m in cargas[cid][1]:
             duena[m] = cid
-    filas = [(cli, _fecha(m), v, v // 3, 1, t, t, 0, 0, 0, None, None, duena[m])
+    filas = [(cli, _fecha(m), v, v // 3, 1, t, t, vi.ecommerce_inventado(cli, v), 0, 0, vi.sucursal_inventada(cli, m),
+              None, duena[m])
              for m, x in fuente.cm.items() for cli, (v, t) in x.items()]
     await conn.executemany(
         "INSERT INTO vip_cliente_mes (id_cliente, mes, venta, margen, unidades, tickets, dias, venta_ecommerce, "
@@ -153,12 +154,37 @@ def test_de_punta_a_punta_y_despues_al_dia(base):
         assert bytes(r["datos"])[:2] == b"\x1f\x8b"
     informe = json.loads(gzip.decompress(_informes(base)["informe:2026-02"][1]))
     assert "1000" not in json.dumps(informe)
-    assert base.compactadas == [["vip_resumen"]]
+    assert base.compactadas == [["vip_resumen", "vip_cliente_perfil"]]
+    # Etapa 3: el cubo de cada mes (agregado, sin ids, en vip_resumen) y el perfil de cada cliente (con ids, en su
+    # propia tabla), en la misma transacción.
+    from app.services.vip_resumenes import perfil as pf
+
+    assert por["cubo"] == 15
+    meta, columnas = pf.leer_cubo(_informes(base)["cubo:2026-02"][1])
+    assert "ids" not in columnas and not any(k.startswith("id") for k in meta)
+    perfiles = base.q("SELECT mes, huella, clientes, bytes, datos FROM vip_cliente_perfil ORDER BY mes")
+    assert len(perfiles) == 15 and all(r["clientes"] == 30 and r["bytes"] == len(r["datos"]) for r in perfiles)
+    huellas = {r["clave"].split(":")[1]: r["huella"] for r in base.q("SELECT clave, huella FROM vip_resumen "
+                                                                       "WHERE bloque = 'informe'")}
+    assert {r["mes"].strftime("%Y-%m"): r["huella"] for r in perfiles} == huellas
+    assert list(pf.leer_perfil(bytes(perfiles[-1]["datos"])).ids) == list(range(1000, 1030))
     # Otra vez sin cambios: no hace nada.
     assert _revisar(base) == "al_dia"
     assert len(base.q("SELECT id FROM vip_resumen_corridas")) == 1
     est = asyncio.run(_estado(base))
     assert est["estado"] == "al_dia" and len(est["listos"]) == 15 and est["corrida"]["estado"] == "lista"
+    assert est["con_perfil"] == est["listos"]
+
+
+def test_los_meses_que_ya_no_van_se_borran_con_su_cubo_y_su_perfil(base):
+    """Un mes que se queda sin detalle (o sale de los 24) pierde su informe, su cubo y el perfil de sus clientes."""
+    assert _revisar(base) == "lista"
+    base.q("DELETE FROM vip_detalle WHERE carga_id IN (1, 2)")
+    assert _revisar(base) == "lista"
+    perfiles = [r["mes"].strftime("%Y-%m") for r in base.q("SELECT mes FROM vip_cliente_perfil ORDER BY mes")]
+    assert perfiles == ["2026-01", "2026-02", "2026-03"]
+    bloques = base.q("SELECT bloque, count(*) AS n FROM vip_resumen WHERE bloque IN ('informe', 'cubo') GROUP BY bloque")
+    assert {r["bloque"]: r["n"] for r in bloques} == {"informe": 3, "cubo": 3}
 
 
 async def _estado(b):
@@ -181,6 +207,12 @@ def test_el_estado_del_ultimo_mes_es_el_de_vip_clientes(base):
     por_estado = [sum(fila[j] for fila in t["por_estado"]["clientes"]) for j in range(len(t["estados"]))]
     segmentos = {r["segmento"]: r["n"] for r in base.q("SELECT segmento, count(*) AS n FROM vip_clientes GROUP BY segmento")}
     assert {e: n for e, n in zip(t["estados"], por_estado) if n} == segmentos
+    # Y el del perfil de cada cliente (etapa 3), el de su fila en vip_clientes.
+    from app.services.vip_resumenes import perfil as pf
+
+    p = pf.leer_perfil(bytes(base.q("SELECT datos FROM vip_cliente_perfil WHERE mes = '2026-03-01'")[0]["datos"]))
+    foto = {r["id_cliente"]: r["segmento"] for r in base.q("SELECT id_cliente, segmento FROM vip_clientes")}
+    assert foto and all(p.de(c)["estado"] == s for c, s in foto.items())
 
 
 def test_un_corte_a_la_mitad_deja_lo_anterior_y_se_relanza_una_vez(base):

@@ -19,17 +19,22 @@ import pytest
 import vip_detalle_inventado as vi
 from app.services.clientes_vip_reglas import clave, perfil
 from app.services.vip_resumenes import calculo, lectura, reglas
+from app.services.vip_resumenes import perfil as pf
 from app.services.vip_resumenes import plan as pl
 
 CALCULADO = "2026-12-21T10:00:00-03:00"
 
 
-def _correr(cargas, guardadas=None, forzar=False, sin_dato_mp=(4,)):
+def _correr(cargas, guardadas=None, forzar=False, sin_dato_mp=(4,), sin_canal=False):
     f = vi.FuenteEnMemoria(cargas, sin_dato_mp=sin_dato_mp)
+    f.sin_canal = sin_canal
     p = pl.armar_plan(pl.cargas_de(f.filas_cargas()), f.indice(), guardadas or {}, forzar=forzar)
     r = asyncio.run(calculo.calcular(p, f, corrida=1, calculado=CALCULADO))
-    salida = {"plan": p, "fuente": f, "informes": {}, "cortes": {}, "catalogo": {}, "huellas": p["huellas"]}
+    salida = {"plan": p, "fuente": f, "informes": {}, "cortes": {}, "catalogo": {}, "huellas": p["huellas"],
+              "cubos": {}, "perfiles": {m.strftime("%Y-%m"): pf.leer_perfil(d) for m, d, _h, _n in r["perfiles"]}}
     for c, _m, bloque, datos, _h in r["filas"]:
+        if bloque == "cubo":
+            salida["cubos"][c.split(":")[1]] = pf.leer_cubo(datos)
         if bloque == "informe":
             salida["informes"][c.split(":")[1]] = json.loads(gzip.decompress(datos))
         elif bloque == "articulos":
@@ -598,3 +603,98 @@ def test_lo_incremental_da_lo_mismo_que_rearmar_todo():
     for mes in ("2026-02", "2026-03"):
         a, b = incremental["informes"][mes], completa["informes"][mes]
         assert a == b
+        # Etapa 3: el perfil de cada cliente y el cubo del mes, también iguales (no dependen de qué meses se leyeron).
+        pa, pb = incremental["perfiles"][mes], completa["perfiles"][mes]
+        assert pa.meta == pb.meta
+        assert all(list(getattr(pa, n)) == list(getattr(pb, n)) for n, _t in pf.COLUMNAS_PERFIL)
+        (ma, ca), (mb, cb) = incremental["cubos"][mes], completa["cubos"][mes]
+        assert ma == mb and {k: list(v) for k, v in ca.items()} == {k: list(v) for k, v in cb.items()}
+
+
+# ---------------------------------------------------------------------------
+# Etapa 3: el perfil de cada cliente en cada mes
+# ---------------------------------------------------------------------------
+
+def _oraculo_perfil(cm: dict, T: str) -> dict[int, dict]:
+    """Lo que tiene que dar el perfil de T, con las reglas dichas en palabras (sin el código del trabajo)."""
+    from app.services.clientes_vip_reglas import clave_de_nombre
+
+    meses = [pl.mes_txt(pl.mes_abs(T) - k) for k in range(12)]
+    salida = {}
+    for cli in range(1000, 1030):
+        filas = [(m, cm[m][cli][0]) for m in meses if m in cm and cli in cm[m]]
+        v12 = sum(v for _m, v in filas)
+        e12 = sum(vi.ecommerce_inventado(cli, v) for _m, v in filas)
+        por_suc: dict[str, int] = {}
+        for m, v in filas:
+            s_ = vi.sucursal_inventada(cli, m)
+            if s_:
+                por_suc[clave_de_nombre(s_)] = por_suc.get(clave_de_nombre(s_), 0) + v
+        # La de más venta; si empatan, la de clave menor.
+        suc = min(por_suc, key=lambda k: (-por_suc[k], k)) if por_suc else None
+        salida[cli] = {"v12": v12, "canal": None if v12 <= 0 else ("Ecommerce" if e12 > 0.5 * v12 else "Salón"),
+                       "sucursal": suc}
+    compraron = sorted((x["v12"], c) for c, x in salida.items() if x["v12"] > 0)
+    for rango, (_v, c) in enumerate(compraron):
+        salida[c]["quintil"] = 1 + rango * 5 // len(compraron)
+    return salida
+
+
+@pytest.mark.parametrize("T", ["2025-06", "2026-02", "2026-03"])
+def test_el_perfil_de_cada_cliente_sigue_las_reglas(corrida, T):
+    """Canal (más de la mitad online: Ecommerce; justo la mitad: Salón), quintil (por la venta de 12 meses, entre los
+    que compraron; empates por número), sucursal principal (los nombres escritos distinto, juntos) y la venta."""
+    from app.services.clientes_vip_reglas import clave_de_nombre
+
+    p = corrida["perfiles"][T]
+    esperado = _oraculo_perfil(corrida["cm"], T)
+    assert list(p.ids) == sorted(p.ids) and set(p.ids) <= set(esperado)
+    for cli in p.ids:
+        x, e = p.de(cli), esperado[cli]
+        assert x["venta_12m"] == e["v12"], cli
+        assert x["canal"] == e["canal"], cli
+        assert x["quintil"] == e.get("quintil"), cli
+        assert (clave_de_nombre(x["sucursal"]) if x["sucursal"] else None) == e["sucursal"], cli
+    assert p.de(1001)["online_pct"] == 50 and p.de(1001)["canal"] == "Salón"   # justo la mitad: no pasa
+    # Cada quintil, el 20% (30 clientes que compraron: 6 por quintil).
+    assert sorted(sum(1 for c in p.ids if p.de(c)["quintil"] == q) for q in range(1, 6)) == [6] * 5
+    # «ATLANTICO» (2025) y «Atlántico» (2026) son una sola, con el nombre del mes más nuevo de los 12.
+    nombres = p.sucursales
+    assert sum(1 for n in nombres if clave_de_nombre(n) == "atlantico") == 1
+    assert ("Atlántico" if T >= "2026-01" else "ATLANTICO") in nombres
+
+
+def test_el_estado_del_perfil_del_ultimo_mes_es_el_de_la_foto(corrida):
+    """El estado del perfil del último mes es el segmento de vip_clientes (la foto que arma `recalcular`)."""
+    from datetime import date as d_
+
+    from app.services import clientes_vip as vip
+
+    cm = corrida["cm"]
+    T = "2026-03"
+    ultimo = d_(2026, 3, 1)
+    p = corrida["perfiles"][T]
+    comparados = 0
+    for cli in range(1000, 1030):
+        filas = []
+        for k in range(vip.VENTANA_MESES):
+            m = pl.mes_txt(pl.mes_abs(T) - k)
+            if m in cm and cli in cm[m]:
+                v, t = cm[m][cli]
+                filas.append((d_(int(m[:4]), int(m[5:]), 1), v, 0, t, vi.ecommerce_inventado(cli, v),
+                              vi.sucursal_inventada(cli, m), None))
+        if not filas:
+            continue
+        foto = vip.ficha(cli, sorted(filas), ultimo, d_(2025, 1, 1), 1.0)
+        assert p.de(cli)["estado"] == foto["segmento"], cli
+        comparados += 1
+    assert comparados == 30
+
+
+def test_sin_venta_online_en_el_archivo_el_canal_queda_en_aca_va():
+    """Si el archivo no trae e-commerce de nadie en esos 12 meses, no se dice que son todos de Salón."""
+    r = _correr(vi.cargas_de_prueba(vi.verdad()), sin_canal=True)
+    p = r["perfiles"]["2026-03"]
+    assert not p.hay_canal and all(p.de(c)["canal"] is None for c in p.ids)
+    meta, _c = r["cubos"]["2026-03"]
+    assert meta["hay_canal"] is False

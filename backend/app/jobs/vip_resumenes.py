@@ -12,7 +12,8 @@ importa la configuración, SQLAlchemy ni app.services.clientes_vip: solo numpy, 
 
 Lee el detalle de a una parte, cada una en su propia sentencia (no frena la compactación de vip_detalle),
 arma los meses que cambiaron y guarda todo en UNA transacción: hasta el commit, la pantalla ve lo anterior
-entero. Termina con:
+entero. Desde la etapa 3, también el cubo de cada mes (vip_resumen, «cubo:AAAA-MM») y el perfil de cada cliente
+(vip_cliente_perfil, una fila por mes: con ids, por eso en su propia tabla). Termina con:
   0  bien (la última línea de la salida dice cómo le fue y su pico de memoria);
   1  error;
   97 la base está casi llena (no se escribió nada);
@@ -108,8 +109,12 @@ class FuenteAsyncpg:
         return await self.conn.fetchval("SELECT datos FROM vip_detalle WHERE id = $1", id_parte)
 
     async def cliente_mes(self, mes: date):
-        filas = await self.conn.fetch("SELECT id_cliente, venta, tickets FROM vip_cliente_mes WHERE mes = $1", mes)
-        return [f[0] for f in filas], [f[1] for f in filas], [f[2] for f in filas]
+        """(ids, venta, compras, venta online, sucursal) de cada cliente en el mes (la venta online y la sucursal,
+        para el perfil de la etapa 3)."""
+        filas = await self.conn.fetch("SELECT id_cliente, venta, tickets, venta_ecommerce, sucursal FROM vip_cliente_mes "
+                                      "WHERE mes = $1", mes)
+        return ([f[0] for f in filas], [f[1] for f in filas], [f[2] for f in filas], [f[3] for f in filas],
+                [f[4] for f in filas])
 
     async def totales_por_mes(self, excluidos=()):
         filas = await self.conn.fetch("SELECT mes, sum(venta) FROM vip_cliente_mes WHERE NOT (id_cliente = ANY($1::bigint[])) "
@@ -139,26 +144,42 @@ async def leer_plan(conn, excluidos, forzar: bool) -> dict:
     return pl.armar_plan(cargas, indice, guardadas, excluidos, forzar)
 
 
+# Los bloques que van por mes y se rehacen solo en los meses rearmados (el resto se rehace en cada corrida).
+POR_MES = "('informe', 'cubo')"
+
+
+async def borrar_meses(conn, meses: list[date]) -> None:
+    """Lo de esos meses: el informe, el cubo y el perfil de cada cliente (etapa 3)."""
+    await conn.execute(f"DELETE FROM vip_resumen WHERE bloque IN {POR_MES} AND mes = ANY($1::date[])", meses)
+    await conn.execute("DELETE FROM vip_cliente_perfil WHERE mes = ANY($1::date[])", meses)
+
+
 async def guardar(conn, plan: dict, filas: list, corrida: int | None, base_tope_mb: int, resumen: dict,
-                  med) -> None:
-    """Todo en una transacción: los informes de los meses rearmados, los cortes, el catálogo, el diccionario y la
-    calidad (que se rehacen siempre) y la corrida «lista»."""
+                  med, perfiles: list | None = None) -> None:
+    """Todo en una transacción: los informes, los cubos y los perfiles de los meses rearmados, los cortes, el
+    catálogo, el diccionario y la calidad (que se rehacen siempre) y la corrida «lista»."""
     from app.services.vip_resumenes import reglas  # noqa: PLC0415
 
-    nuevos = sum(len(f[3]) for f in filas)
+    perfiles = perfiles or []
+    nuevos = sum(len(f[3]) for f in filas) + sum(len(x[1]) for x in perfiles)
     if base_tope_mb > 0:
         tamano = await conn.fetchval("SELECT pg_database_size(current_database())")
         if tamano + 2 * nuevos > base_tope_mb * 1024 * 1024:
             raise SinLugar(f"la base ocupa {tamano / 2**20:.0f} MB y el tope es {base_tope_mb} MB")
     meses = [_fecha(a) for a in plan["objetivo"]] + [_fecha(a) for a in plan.get("borrar", [])]
     async with conn.transaction():
-        await conn.execute("DELETE FROM vip_resumen WHERE bloque = 'informe' AND mes = ANY($1::date[])", meses)
-        await conn.execute("DELETE FROM vip_resumen WHERE bloque <> 'informe'")
+        await borrar_meses(conn, meses)
+        await conn.execute(f"DELETE FROM vip_resumen WHERE bloque NOT IN {POR_MES}")
         await conn.executemany(
             "INSERT INTO vip_resumen (clave, mes, bloque, datos, huella, version, corrida_id, bytes, created_at) "
             "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())",
             [(clave, mes, bloque, datos, huella, reglas.VERSION, corrida, len(datos))
              for clave, mes, bloque, datos, huella in filas])
+        if perfiles:
+            await conn.executemany(
+                "INSERT INTO vip_cliente_perfil (mes, datos, huella, version, corrida_id, clientes, bytes, created_at) "
+                "VALUES ($1, $2, $3, $4, $5, $6, $7, now())",
+                [(mes, datos, huella, reglas.VERSION, corrida, n, len(datos)) for mes, datos, huella, n in perfiles])
         if corrida:
             await conn.execute(
                 "UPDATE vip_resumen_corridas SET estado = 'lista', termino_at = now(), huella = $2, meses = $3::json, "
@@ -185,8 +206,8 @@ async def _hacer(entrada: dict) -> dict:
         med.fase("plan")
         if plan["vacio"] or not plan["objetivo"]:
             if plan.get("borrar"):
-                await conn.execute("DELETE FROM vip_resumen WHERE bloque = 'informe' AND mes = ANY($1::date[])",
-                                   [_fecha(a) for a in plan["borrar"]])
+                async with conn.transaction():
+                    await borrar_meses(conn, [_fecha(a) for a in plan["borrar"]])
             if corrida:
                 await conn.execute("UPDATE vip_resumen_corridas SET estado = 'al_dia', termino_at = now(), codigo = 0 "
                                    "WHERE id = $1", corrida)
@@ -197,7 +218,8 @@ async def _hacer(entrada: dict) -> dict:
         ahora = datetime.now().astimezone(_zona()).isoformat(timespec="seconds")
         r = await calculo.calcular(plan, FuenteAsyncpg(conn), excluidos=excluidos, corrida=corrida or 0,
                                    calculado=ahora, med=med)
-        await guardar(conn, plan, r["filas"], corrida, int(entrada.get("base_tope_mb") or 0), r["resumen"], med)
+        await guardar(conn, plan, r["filas"], corrida, int(entrada.get("base_tope_mb") or 0), r["resumen"], med,
+                      r.get("perfiles"))
         med.fase("guardado")
         for f in med.fases:
             log.info("vip_resumenes: fase %s, %.2f s de CPU, %s MB", f["fase"], f["cpu_s"], f["rss_mb"])
@@ -206,6 +228,7 @@ async def _hacer(entrada: dict) -> dict:
             # partes_camino_seguro: las partes con comillas, «;» o saltos en un nombre (se leen con el módulo csv).
             log.info("vip_resumenes: al leer: %s", ", ".join(f"{k} {v}" for k, v in avisos.items()))
         return {"resultado": "lista", "meses": r["resumen"]["meses"], "bytes": r["resumen"]["bytes"],
+                "bytes_cubos": r["resumen"].get("bytes_cubos"), "bytes_perfiles": r["resumen"].get("bytes_perfiles"),
                 "filas": r["resumen"]["filas"], "cpu_s": med.cpu(), "segundos": med.segundos(), "fases": med.fases}
     finally:
         await conn.close()
